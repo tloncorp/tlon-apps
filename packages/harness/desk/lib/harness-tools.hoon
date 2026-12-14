@@ -962,7 +962,7 @@
 ++  def-browser-share
   %:  fun
     'browser_share'
-    'Send the owner an Open browser card to view or take control of the current session. Keep it open. After the owner hands back and asks to continue, inspect the same session.'
+    'Send an Open browser card privately to the owner to view or take control of the current session. Keep it open. After the owner hands back and asks to continue, inspect the same session.'
     ~[['session_id' (argument 'string' 'Opaque Kernel browser session ID')]]
     ~['session_id']
   ==
@@ -971,7 +971,7 @@
   ^-  json
   %:  fun
     'browser_secure_entry'
-    'Send the owner a Messenger secure-entry card for marked fields in this browser session. Use from the owner DM. Waits for the result before continuing.'
+    'Send a secure-entry card to the owner DM for marked fields in this browser session. Waits for the result before continuing.'
     :~  ['session_id' (argument 'string' 'Opaque Kernel browser session ID')]
         :-  'markers'
         %-  pairs:enjs:format
@@ -988,7 +988,7 @@
   ^-  json
   %:  fun
     'browser_approve_login'
-    'Send the owner a Messenger approval card for the selected Vault login. Use the form ID returned by browser_login prepare and the record from browser_login list. Waits for the owner to approve and fill.'
+    'Send an approval card to the owner DM for the selected Vault login. Use the form ID returned by browser_login prepare and the record from browser_login list. Waits for the owner to approve and fill.'
     :~  ['session_id' (argument 'string' 'Opaque Kernel browser session ID')]
         ['form_id' (argument 'string' 'formId returned by browser_login prepare')]
         :-  'record'
@@ -1014,7 +1014,7 @@
 ++  def-request-payment
   %^  fun-json
     'browser_request_payment'
-    'Request owner approval before placing an order with Stripe Link or a method saved on the site. Discover the Kernel payment_request schema first. Sends the exact checkout for review in Messenger and waits for the result.'
+    'Request owner approval before placing an order with Stripe Link or a method saved on the site. Discover the Kernel payment_request schema first. Sends the exact checkout to the owner DM for review and waits for the result.'
   ~[['arguments' 'The payment_request arguments as a JSON object string']]
 ::
 ++  def-connect-wallet

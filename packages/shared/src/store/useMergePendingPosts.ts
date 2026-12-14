@@ -27,29 +27,23 @@ export const mergePendingPosts = ({
   hasNewest: boolean;
   filterDeleted?: boolean;
 }): db.Post[] => {
-  const postMergeKeys = (post: db.Post) => {
-    const keys = [`${post.channelId}:${post.sentAt}`];
-    if (post.authorId) {
-      keys.push(`${post.channelId}:${post.authorId}:${post.sentAt}`);
-    }
-    return keys;
-  };
+  // Deleted rows can lose their author. Every overlay must match by
+  // channel and send time even when the two copies have different ids.
+  const mergeKey = (post: db.Post) => `${post.channelId}:${post.sentAt}`;
+  let hasStubs = false;
   const deletedPostKeys = new Set<string>();
   const deletedPostIds = new Set<string>();
-  [...newPosts, ...pendingPosts, ...existingPosts].forEach((post) => {
-    if (post.isDeleted || deletedPosts[post.id]) {
-      deletedPostIds.add(post.id);
-      postMergeKeys(post).forEach((key) => deletedPostKeys.add(key));
+  for (const posts of [newPosts, pendingPosts, existingPosts]) {
+    for (const post of posts) {
+      if (post.isSequenceStub) hasStubs = true;
+      if (post.isDeleted || deletedPosts[post.id]) {
+        deletedPostIds.add(post.id);
+        deletedPostKeys.add(mergeKey(post));
+      }
     }
-  });
-  const hasDeletedOverlay = (post: db.Post) => {
-    return (
-      post.isDeleted ||
-      deletedPosts[post.id] ||
-      deletedPostIds.has(post.id) ||
-      postMergeKeys(post).some((key) => deletedPostKeys.has(key))
-    );
-  };
+  }
+  const hasDeletedOverlay = (post: db.Post) =>
+    deletedPostIds.has(post.id) || deletedPostKeys.has(mergeKey(post));
 
   // Drop **truly local-only** rows the user has locally cleared. The send
   // either failed outright or was never acknowledged by the server, so the
@@ -73,22 +67,31 @@ export const mergePendingPosts = ({
   // immediately. A deleted DB-backed pending row may be filtered out by a
   // same-sentAt existing post below, so carry deletion by merge key as well as
   // exact id.
-  const applyDeletedOverlay = (posts: db.Post[]) =>
-    posts.map((p) =>
-      !p.isDeleted && hasDeletedOverlay(p) ? { ...p, isDeleted: true } : p
-    );
-  const finalizePosts = (posts: db.Post[]) =>
-    posts.filter((p) => {
-      return !p.isSequenceStub && (!filterDeleted || !p.isDeleted);
-    });
+  const finalizePosts = (posts: db.Post[]) => {
+    if (!hasStubs && !deletedPostIds.size) return posts;
+    const result: db.Post[] = [];
+    for (const post of posts) {
+      if (post.isSequenceStub) continue;
+      const deleted = deletedPostIds.size > 0 && hasDeletedOverlay(post);
+      if (filterDeleted && deleted) continue;
+      result.push(
+        deleted && !post.isDeleted ? { ...post, isDeleted: true } : post
+      );
+    }
+    return result;
+  };
+  if (!newPosts.length && !pendingPosts.length) {
+    return finalizePosts(existingPosts);
+  }
+
   const sentAtMap = new Map<number, db.Post>();
-  [...newPosts, ...pendingPosts]
-    .filter((post) => !isLocallyClearedOptimistic(post))
-    .forEach((post) => {
-      if (!sentAtMap.has(post.sentAt)) {
+  for (const posts of [newPosts, pendingPosts]) {
+    for (const post of posts) {
+      if (!sentAtMap.has(post.sentAt) && !isLocallyClearedOptimistic(post)) {
         sentAtMap.set(post.sentAt, post);
       }
-    });
+    }
+  }
   const newAndPendingPosts = Array.from(sentAtMap.values()).sort((a, b) => {
     const aUnconfirmed = a.sequenceNum === 0;
     const bUnconfirmed = b.sequenceNum === 0;
@@ -96,7 +99,7 @@ export const mergePendingPosts = ({
     return aUnconfirmed ? b.sentAt - a.sentAt : b.receivedAt - a.receivedAt;
   });
   if (!existingPosts.length) {
-    return finalizePosts(applyDeletedOverlay(newAndPendingPosts));
+    return finalizePosts(newAndPendingPosts);
   }
 
   // --- Step 2: Establish the Filtering Window for pendingPosts ---
@@ -108,19 +111,22 @@ export const mergePendingPosts = ({
   // host-assigned id time rather than `essay.sent`, so the same post arrives
   // here with two different `sentAt` values and would otherwise be woven in
   // twice under one key.
-  const existingPostIds = new Set(existingPosts.map((p) => p.id));
+  const unmatchedIds = new Set(newAndPendingPosts.map((post) => post.id));
+  for (const post of existingPosts) {
+    unmatchedIds.delete(post.id);
+    sentAtMap.delete(post.sentAt);
+  }
   const filteredNewPosts = newAndPendingPosts.filter((p) => {
     return (
-      !existingPostIds.has(p.id) &&
+      unmatchedIds.has(p.id) &&
       p.sentAt > lowerPaginationBound &&
       p.sentAt < upperPaginationBound &&
-      !existingPosts.some((existing) => existing.sentAt === p.sentAt)
+      sentAtMap.has(p.sentAt)
     );
   });
-  const finalPosts = applyDeletedOverlay([
-    ...filteredNewPosts,
-    ...existingPosts,
-  ]);
-
-  return finalizePosts(finalPosts);
+  return finalizePosts(
+    filteredNewPosts.length
+      ? [...filteredNewPosts, ...existingPosts]
+      : existingPosts
+  );
 };

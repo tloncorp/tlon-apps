@@ -1,7 +1,8 @@
 import { QueryObserver } from '@tanstack/react-query';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setupDb } from '../test/helpers';
+import { handleChange } from './changeListener';
 import { client } from './client';
 import { QueryCtx, createWriteQuery, withTransactionCtx } from './query';
 import { queryClient } from './reactQuery';
@@ -78,6 +79,79 @@ describe('withTransactionCtx', () => {
 describe('query invalidation', () => {
   afterEach(() => {
     queryClient.clear();
+  });
+
+  it('batches table writes and post changes without refetching unrelated posts', async () => {
+    const post = ['post', 'one'];
+    const reference = [...post, 'reference'];
+    const other = ['post', 'two'];
+    const chats = ['chats', new Set(['channels', 'posts'])];
+    for (const key of [post, reference, other, chats]) {
+      queryClient.setQueryData(key, null);
+    }
+
+    const fetchPost = vi.fn(async () => 'fresh');
+    const observer = new QueryObserver(queryClient, {
+      queryKey: post,
+      queryFn: fetchPost,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    try {
+      const write = createWriteQuery('write', async (_ctx: QueryCtx) => {}, [
+        'posts',
+      ]);
+      await write();
+      await write();
+      handleChange({ table: 'posts', operation: 'INSERT', row: { id: 'one' } });
+      handleChange({
+        table: 'post_reactions',
+        operation: 'UPDATE',
+        row: { post_id: 'one' },
+      });
+      handleChange({
+        table: 'volume_settings',
+        operation: 'UPDATE',
+        row: { item_type: 'channel', item_id: 'two' },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(invalidate).toHaveBeenCalledTimes(1);
+      expect(fetchPost).toHaveBeenCalledTimes(1);
+      expect(queryClient.getQueryData(post)).toBe('fresh');
+      expect(queryClient.getQueryState(reference)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(chats)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
+    } finally {
+      unsubscribe();
+      invalidate.mockRestore();
+    }
+  });
+
+  it('flushes a late change-log drain without another read or write', async () => {
+    for (const id of ['post', 'reaction', 'thread', 'volume']) {
+      queryClient.setQueryData(['post', id], null);
+    }
+    handleChange({ table: 'posts', operation: 'INSERT', row: { id: 'post' } });
+    handleChange({
+      table: 'post_reactions',
+      operation: 'DELETE',
+      row: { post_id: 'reaction' },
+    });
+    handleChange({
+      table: 'thread_unreads',
+      operation: 'UPDATE',
+      row: { thread_id: 'thread' },
+    });
+    handleChange({
+      table: 'volume_settings',
+      operation: 'INSERT',
+      row: { item_type: 'thread', item_id: 'volume' },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    for (const id of ['post', 'reaction', 'thread', 'volume']) {
+      expect(queryClient.getQueryState(['post', id])?.isInvalidated).toBe(true);
+    }
   });
 
   it('invalidates table-dependent queries that are already fetching', async () => {

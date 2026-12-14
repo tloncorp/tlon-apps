@@ -278,6 +278,7 @@ export const HomeSidebar = memo(
 
     return (
       <ChatOptionsProvider
+        listChats={resolvedChats}
         {...useChatSettingsNavigation()}
         onPressInvite={handlePressInvite}
       >
@@ -347,7 +348,7 @@ export const HomeSidebar = memo(
               onInviteComplete={() => setInviteSheetGroup(null)}
               groupId={inviteSheetGroup ?? undefined}
             />
-            <SplashModal open={showSplash} setOpen={() => {}} />
+            {showSplash && <SplashModal open setOpen={() => {}} />}
           </View>
         </NavigationProvider>
       </ChatOptionsProvider>

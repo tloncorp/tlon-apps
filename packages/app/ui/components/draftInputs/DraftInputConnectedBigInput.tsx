@@ -1,7 +1,7 @@
 import { Dispatch, SetStateAction } from 'react';
 import { View } from 'tamagui';
 
-import { BigInput } from '../BigInput';
+import { BigInput } from '../BigInputLoader';
 import { DraftInputContext, GalleryDraftType } from './shared';
 
 /**

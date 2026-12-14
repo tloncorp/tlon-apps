@@ -46,6 +46,7 @@ vi.mock('@tloncorp/shared', () => ({
 vi.mock('@tloncorp/shared/db', () => ({}));
 vi.mock('@tloncorp/ui', () => ({
   ConfirmDialog: () => null,
+  LoadingSpinner: () => null,
   Text: () => null,
   useToast: () => mocks.showToast,
 }));
@@ -57,23 +58,27 @@ vi.mock('react-native', () => ({
   Linking: { openURL: vi.fn() },
   useWindowDimensions: () => ({ height: 800, width: 400 }),
 }));
+vi.mock('../../ui/components/BucketsChannel/BucketFileViewer.shared', () => ({
+  canPreviewFromText: () => false,
+}));
+vi.mock('../../ui/components/BucketsChannel', () => ({
+  BucketFileViewer: mocks.viewer,
+  BucketsHeaderActions: () => null,
+  BucketsMoveSheet: () => null,
+  BucketsNewSheet: () => null,
+  BucketsPane: mocks.pane,
+  BucketsRenameSheet: () => null,
+  BucketsSearchScreen: mocks.search,
+}));
 vi.mock('../../ui', () => {
   const Container = ({ children }: { children?: React.ReactNode }) => children;
   return {
-    BucketFileViewer: mocks.viewer,
-    BucketsHeaderActions: () => null,
-    BucketsMoveSheet: () => null,
-    BucketsNewSheet: () => null,
-    BucketsPane: mocks.pane,
-    BucketsRenameSheet: () => null,
-    BucketsSearchScreen: mocks.search,
     ChannelHeader: () => null,
     ChannelHeaderItemsProvider: Container,
     ChannelNestedSidebar: Container,
     ScreenHeader: () => null,
     XStack: Container,
     YStack: Container,
-    canPreviewFromText: () => false,
     useCalm: () => ({ disableNicknames: false }),
     useCanWrite: () => mocks.canEdit,
     useContactIndex: () => ({}),
@@ -206,6 +211,29 @@ beforeEach(() => {
   mocks.search.mockClear();
   mocks.viewer.mockClear();
   mocks.readGrant.mockReset().mockImplementation(() => new Promise(() => {}));
+});
+
+it('loads the web folder and file views when opened directly', async () => {
+  const views = await import('./BucketViews.web');
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <views.BucketsLiveChannel
+        channel={channel}
+        flag={flag}
+        folderId={1}
+        embedded
+      />
+    );
+  });
+  expect(stackPane().items.map((item) => item.name)).toEqual(['notes.txt']);
+  await act(async () => {
+    tree.update(
+      <views.BucketsLiveFile entryId={2} flag={flag} onClose={vi.fn()} />
+    );
+  });
+  expect(mocks.viewer).toHaveBeenCalled();
+  act(() => tree.unmount());
 });
 
 describe('BucketsLiveChannel on the narrow layout', () => {

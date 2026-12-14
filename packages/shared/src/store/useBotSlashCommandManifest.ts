@@ -5,6 +5,17 @@ import * as db from '../db';
 import * as domain from '../domain';
 import { useChannelHasBotPost, useContact } from './dbHooks';
 
+type BotRoster = readonly Readonly<
+  Pick<db.ChatMember, 'contactId' | 'status'>
+>[];
+
+// Every message and the composer see the same immutable React Query roster.
+// A membership change replaces the array, and old rosters can be collected.
+const rosterBots = new WeakMap<
+  BotRoster,
+  { userId: string; shipId: string | null }
+>();
+
 // Which group-channel member is the user's bot, per the membership signal:
 // a joined (not merely invited) member that is a moon of the user. Returns
 // the member's ship — lowercase, sigged, the exact key the contact lookup
@@ -13,25 +24,31 @@ import { useChannelHasBotPost, useContact } from './dbHooks';
 // has a recipient and the popup is suppressed until disambiguation exists.
 export function resolveGroupChannelBotShipId(args: {
   channel?: db.Channel | null;
-  // DB relations are optional/nullable; keep the helper structural so tests
-  // don't have to build full rows.
-  groupMembers?: { contactId: string; status?: string | null }[] | null;
+  groupMembers?: BotRoster | null;
   currentUserId: string;
 }): string | null {
-  if (args.channel?.type !== 'chat') {
-    return null;
+  const { channel, groupMembers, currentUserId } = args;
+  if (channel?.type !== 'chat' || !groupMembers?.length) return null;
+
+  const cached = rosterBots.get(groupMembers);
+  if (cached?.userId === currentUserId) return cached.shipId;
+
+  let shipId: string | null = null;
+  for (const member of groupMembers) {
+    if (
+      member.status === 'invited' ||
+      !api.isMoonOfUser(member.contactId, currentUserId)
+    )
+      continue;
+    if (shipId !== null) {
+      shipId = null;
+      break;
+    }
+    // The contact lookup needs an exact match, including case and sig.
+    shipId = api.preSig(member.contactId.toLowerCase());
   }
-  const candidates = (args.groupMembers ?? []).filter(
-    (member) =>
-      member.status !== 'invited' &&
-      api.isMoonOfUser(member.contactId, args.currentUserId)
-  );
-  if (candidates.length !== 1) {
-    return null;
-  }
-  // isMoonOfUser lowercases only while checking, and preSig alone does not
-  // lowercase, so both steps are needed for the exact-equality contact lookup.
-  return api.preSig(candidates[0].contactId.toLowerCase());
+  rosterBots.set(groupMembers, { userId: currentUserId, shipId });
+  return shipId;
 }
 
 // The bot's identity claim lives on its own contact record. DMs carry the bot

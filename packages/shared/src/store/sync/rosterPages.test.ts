@@ -65,6 +65,25 @@ afterEach(() => {
 });
 
 describe('syncGroup on a big group', () => {
+  test('reopening a synced group does not reload the roster', async () => {
+    const now = Date.now();
+    await queries.insertGroups({
+      groups: [group({ memberCount: 600, syncedAt: now })],
+    });
+    updateSession({ startTime: now - 1000 });
+    const hydrate = vi.spyOn(dbIndex, 'getGroup');
+    const seats = vi.spyOn(dbIndex, 'getGroupMemberIds');
+    const fetch = vi.spyOn(api, 'getGroup');
+    try {
+      await syncGroup(groupId, undefined, { wholeRoster: true });
+      expect(hydrate).not.toHaveBeenCalled();
+      expect(seats).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      updateSession(null);
+    }
+  });
+
   test('syncs light, without pruning or claiming a whole roster', async () => {
     await queries.insertGroups({
       groups: [
@@ -121,6 +140,7 @@ describe('syncGroup on a big group', () => {
     vi.spyOn(dbIndex, 'getGroupMemberIds').mockImplementation(
       async (...args) => {
         const ids = await memberIds(...args);
+        if (args[0].seatedOnly) return ids;
         // the first attempt's completeness check finds ~nec missing
         return ++reads === 2 ? ids.filter((id) => id !== '~nec') : ids;
       }
@@ -611,6 +631,33 @@ test('compareShips orders by @p value, non-ships last', () => {
   expect(
     ['~sampel-palnet', 'nope', '~wes', '~zod', '~nec'].sort(compareShips)
   ).toEqual(['~zod', '~nec', '~wes', '~sampel-palnet', 'nope']);
+});
+
+test('suggestions include three joined groups but stop at the fourth', async () => {
+  const ids = ['~zod/a', '~zod/b', '~zod/c'];
+  await queries.insertGroups({
+    groups: [
+      ...ids.map((id) => group({ id, roles: [] })),
+      group({ id: '~zod/d', roles: [], currentUserIsMember: false }),
+    ],
+  });
+  expect((await queries.getSuggestionGroupIds()).sort()).toEqual(ids);
+  await queries.updateGroup({ id: '~zod/d', currentUserIsMember: true });
+  expect(await queries.getSuggestionGroupIds()).toEqual([]);
+});
+
+test('a group at the local threshold is eligible when its count is unknown', async () => {
+  await queries.insertGroups({
+    groups: [
+      group({ memberCount: null, members: [member('~zod'), member('~bus')] }),
+    ],
+  });
+  const [small] = await queries.getGroupsWithMemberThreshold(2);
+  expect(small.members.map((m) => m.contactId).sort()).toEqual([
+    '~bus',
+    '~zod',
+  ]);
+  expect(await queries.getGroupsWithMemberThreshold(1)).toEqual([]);
 });
 
 test('getGroupsWithMemberThreshold reads the count, not the stored roster', async () => {

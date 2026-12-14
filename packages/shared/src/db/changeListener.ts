@@ -1,9 +1,14 @@
-import { queryClient } from '../db/reactQuery';
 import { createDevLogger } from '../debug';
+import { perfEnabled, perfMark } from '../perfLog';
+import { queryClient } from './reactQuery';
+import type { TableName } from './types';
 
 const logger = createDevLogger('db:changeListener', false);
 
 let postEvents = new Set<string>();
+let tableEffects = new Set<TableName>();
+let pendingFlush: ReturnType<typeof setTimeout> | undefined;
+let writeLabel: string | undefined;
 
 type ChangeRow = {
   id?: string;
@@ -13,17 +18,62 @@ type ChangeRow = {
   item_id?: string;
 };
 
-/**
- * Flush current pending change batch
- */
+function scheduleFlush() {
+  pendingFlush ??= setTimeout(flush, 0);
+}
+
+export function invalidateTables(effects: Set<TableName>, label?: string) {
+  if (!effects.size) return;
+  writeLabel = tableEffects.size ? 'batch' : label;
+  effects.forEach((table) => tableEffects.add(table));
+  scheduleFlush();
+}
+
+// React Query scans its cache for every invalidateQueries call, including
+// exact-key calls. Match the whole batch in one pass over each candidate set.
 export function flush() {
-  if (postEvents.size) {
-    postEvents.forEach((id) => {
-      queryClient.invalidateQueries({
-        queryKey: ['post', id],
-      });
+  if (pendingFlush == null) return;
+  clearTimeout(pendingFlush);
+  pendingFlush = undefined;
+  const posts = postEvents;
+  const tables = tableEffects;
+  const label = writeLabel;
+  writeLabel = undefined;
+  postEvents = new Set();
+  tableEffects = new Set();
+
+  const stop = perfMark('invalidateQueries');
+  let scanned = 0;
+  let invalidated = 0;
+  queryClient.invalidateQueries({
+    predicate: ({ queryKey }) => {
+      scanned++;
+      const [key, deps] = queryKey;
+      // The prefix also covers ['post', id, 'reference']. Inactive entries
+      // must be marked stale so they refetch on their next mount.
+      if (key === 'post' && typeof deps === 'string' && posts.has(deps)) {
+        invalidated++;
+        return true;
+      }
+      if (tables.size && deps instanceof Set) {
+        for (const table of deps) {
+          if (tables.has(table)) {
+            invalidated++;
+            return true;
+          }
+        }
+      }
+      return false;
+    },
+  });
+  if (perfEnabled()) {
+    stop({
+      label: label ?? 'postChanges',
+      scanned,
+      invalidated,
+      posts: posts.size,
+      effects: Array.from(tables).join(','),
     });
-    postEvents = new Set<string>();
   }
 }
 
@@ -34,46 +84,24 @@ export function handleChange({
 }: {
   table: string;
   operation: 'INSERT' | 'UPDATE' | 'DELETE';
-  /** Set on insert and update, contains raw data for updated row w/ snake case
-   * keys (`id`, `channel_id`, 'group_id`, etc.) */
+  /** Raw row data with snake case keys, including the old row on delete. */
   row?: ChangeRow;
 }) {
   logger.log('handleChange, Received change', { table, operation, row });
-  // A post-specific query can already be cached as `null` before sync inserts
-  // the row. Invalidate the exact key for inserts too, without falling back to
-  // broad table-level invalidation for every cached post query.
-  if (table === 'posts' && row?.id) {
-    postEvents.add(row.id);
-  }
-  // Reactions, thread unreads, and thread-scoped volume settings all feed
-  // data that's joined into ['post', id] queries. invalidateQueries uses
-  // prefix matching, so ['post', id] also covers usePostReference's
-  // ['post', id, 'reference'] entries. Use invalidateQueries (not refetch)
-  // so only queries with observers actually refetch — the rest just get
-  // marked stale for next mount.
-  if (table === 'post_reactions' && row) {
-    logger.log('handleChange, Received post reaction change:', row);
-    queryClient.invalidateQueries({
-      queryKey: ['post', row.post_id],
-    });
-  }
+  if (!row) return;
 
-  if (table === 'thread_unreads' && row) {
-    queryClient.invalidateQueries({
-      queryKey: ['post', row.thread_id],
-    });
+  // A post can already be cached as null before its first insert. Reactions,
+  // unreads and thread volume settings are joined into the same post query.
+  let postId: string | undefined;
+  if (table === 'posts') postId = row.id;
+  if (table === 'post_reactions') postId = row.post_id;
+  if (table === 'thread_unreads') postId = row.thread_id;
+  if (table === 'volume_settings' && row.item_type === 'thread') {
+    postId = row.item_id;
   }
-
-  // Volume settings use item_id as the scope key; for thread volumes that's
-  // the parent post id, which matches our ['post', id] queryKey directly.
-  if (
-    table === 'volume_settings' &&
-    row &&
-    row.item_type === 'thread' &&
-    row.item_id
-  ) {
-    queryClient.invalidateQueries({
-      queryKey: ['post', row.item_id],
-    });
+  if (postId) {
+    postEvents.add(postId);
+    // The platform may drain the change log after the write's own tick.
+    scheduleFlush();
   }
 }

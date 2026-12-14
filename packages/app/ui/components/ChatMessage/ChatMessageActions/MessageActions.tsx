@@ -16,7 +16,7 @@ import {
   useChannelBotShips,
   useChannelContext,
 } from '../../../contexts/channel';
-import { triggerHaptic, useIsAdmin } from '../../../utils';
+import { triggerHaptic, useCanWrite, useIsAdmin } from '../../../utils';
 import ActionList from '../../ActionList';
 import { getOwnContextLensStamp } from '../../Channel/ContextLens/lensPost';
 import { useForwardPostSheet } from '../../ForwardPostSheet';
@@ -49,6 +49,19 @@ type DraftTextTarget = Pick<
 >;
 
 type RunAfterDismiss = (action: () => void) => void;
+
+// Web rows read permissions when the menu opens. The native iOS menu needs these
+// permissions as soon as it registers the long-press actions.
+export function useMessagePermissions(channel: db.Channel | null | undefined) {
+  const currentUserId = useCurrentUserId();
+  const canWrite = useCanWrite(channel, currentUserId);
+  const postActionIds = useMemo(
+    () =>
+      channel ? ChannelAction.channelActionIdsFor({ channel, canWrite }) : [],
+    [channel, canWrite]
+  );
+  return { canWrite, postActionIds };
+}
 
 export default function MessageActions({
   dismiss,

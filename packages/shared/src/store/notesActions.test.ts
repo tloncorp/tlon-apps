@@ -1962,6 +1962,43 @@ test('ensureNotesNotebookJoined does not join a notebook the channel list withho
   expect(join).not.toHaveBeenCalled();
 });
 
+test('the channel list and notebook only honor a current role in this group', async () => {
+  const groupId = '~zod/notes-group';
+  const otherGroupId = '~zod/other';
+  const roleId = 'reader';
+  const contactIds = [api.getCurrentUserId()];
+  await insertNotebookChannel(false, { readerRoleIds: ['admin', roleId] });
+  await db.insertGroups({
+    groups: [
+      {
+        id: otherGroupId,
+        currentUserIsMember: true,
+        currentUserIsHost: false,
+        hostUserId: '~zod',
+      },
+    ],
+  });
+  await db.addGroupRole({ groupId, roleId });
+  await db.addGroupRole({ groupId: otherGroupId, roleId });
+  await db.addMembersToRole({ groupId: otherGroupId, roleId, contactIds });
+  await db.addMembersToRole({ groupId, roleId, contactIds: ['~bus'] });
+
+  const check = async (offered: boolean) => {
+    const channels = await db.getUnjoinedGroupChannels(groupId);
+    expect(channels.map((c) => c.id)).toEqual(
+      offered ? [api.notesChannelId(notebookFlag)] : []
+    );
+    await expect(ensureNotesNotebookJoined(notebookFlag)).resolves.toBe(
+      offered ? 'notMember' : false
+    );
+  };
+  await check(false);
+  await db.addMembersToRole({ groupId, roleId, contactIds });
+  await check(true);
+  await db.deleteGroupRole({ groupId, roleId });
+  await check(false);
+});
+
 test('ensureNotesNotebookJoined does not point at the channel list of a group the user left', async () => {
   await insertNotebookChannel(false, { inGroup: false });
   const join = vi.spyOn(api, 'joinNotesNotebook').mockResolvedValue(1);

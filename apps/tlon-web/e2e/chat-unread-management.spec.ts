@@ -70,14 +70,20 @@ test('should show and clear unread message counts', async ({
     true
   );
 
-  // Open the chat as ~ten and wait for the unread posts to render, so the
-  // channel has been read before we leave it
+  // The read is scheduled after the posts render and cancelled on blur.
+  // Wait for the channel count to clear before checking the group on Home.
   await tenPage.getByText(groupName).first().click();
   await expect(
     tenPage
       .getByTestId('Post')
       .getByText('Second unread message', { exact: true })
   ).toBeVisible({ timeout: 15000 });
+
+  await expect(
+    tenPage
+      .getByTestId('ChannelListItem-General')
+      .getByTestId('UnreadCountNumber')
+  ).toHaveText('0');
 
   // Navigate back to home and verify unread count is cleared
   await tenPage.getByTestId('HomeNavIcon').click();

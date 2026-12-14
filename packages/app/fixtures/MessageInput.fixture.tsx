@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BigInput, MessageInput, View } from '../ui';
+import { BigInput, View } from '../ui';
+import { MessageInput } from '../ui/components/MessageInput';
 import { FixtureWrapper } from './FixtureWrapper';
 import { group } from './fakeData';
 

@@ -46,7 +46,6 @@ const mockFunctions = {
 interface MockDataResult {
   channel?: db.Channel;
   group?: db.Group;
-  groupUnread?: db.GroupUnread;
 }
 
 /**
@@ -87,10 +86,7 @@ const createMockData = (params: {
       channels: [],
     } as unknown as db.Group;
 
-    // @ts-expect-error - dynamic property for UI display
-    group.unread = { count: unreadCount };
-
-    const groupUnread = {
+    group.unread = {
       groupId: group.id,
       updatedAt: timestamp,
       count: unreadCount,
@@ -98,7 +94,7 @@ const createMockData = (params: {
       notify: false,
     } as db.GroupUnread;
 
-    return { group, groupUnread };
+    return { group };
   }
 
   if (type === 'dm' || type === 'groupDm') {
@@ -202,7 +198,6 @@ const GroupOptions = () => {
   const hostStatus = isHost ? "you're the host" : "you're a member";
   const titleWithPrivacy = `${privacy.charAt(0).toUpperCase() + privacy.slice(1)} Group (${hostStatus})`;
 
-  // Make sure we have a valid group and groupUnread
   if (!mock.group) {
     return null;
   }
@@ -217,7 +212,6 @@ const GroupOptions = () => {
           <GroupOptionsSheetContent
             chatTitle={titleWithPrivacy}
             group={mock.group}
-            groupUnread={mock.groupUnread || null}
             currentUserIsAdmin={isHost}
             onPressNotifications={() => {}}
             onPressSort={() => {}}

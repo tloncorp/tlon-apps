@@ -167,9 +167,6 @@ test('a workspace opens on its main chat, with its channels on a page and pins',
   await helpers.fillFormField(page, 'ChannelTitleInput', 'Flooring');
   await page.getByText('Create channel').click();
   await expect(headerTitle(page, 'Flooring')).toBeVisible({ timeout: 10000 });
-  await expect(page.getByTestId('ProjectCaption').last()).toHaveText(
-    'Untitled workspace'
-  );
   await helpers.navigateBack(page);
   await expect(headerTitle(page, 'Untitled workspace')).toBeVisible();
   // The main chat stays put, and the new channel shows in its pins because it

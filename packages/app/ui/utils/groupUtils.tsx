@@ -5,6 +5,33 @@ export function getGroupHost(groupId: string) {
   return groupId.split('/')[0];
 }
 
+export function groupChannelsBySection(
+  channels: db.Channel[],
+  navSections: db.GroupNavSection[]
+) {
+  const byId = new Map(
+    channels.map((channel, order) => [channel.id, { channel, order }])
+  );
+  const assigned = new Set<string>();
+  const sections = navSections.map((section) => {
+    const entries = [];
+    for (const { channelId, channelIndex } of section.channels ?? []) {
+      const match = channelId && byId.get(channelId);
+      if (match) {
+        assigned.add(match.channel.id);
+        entries.push({ ...match, index: channelIndex ?? 0 });
+      }
+    }
+    // Preserve the group's channel order when positions are tied or unset.
+    entries.sort((a, b) => a.index - b.index || a.order - b.order);
+    return { section, entries };
+  });
+  return {
+    sections,
+    ungrouped: channels.filter((channel) => !assigned.has(channel.id)),
+  };
+}
+
 /**
  * A group's roles in the order every screen lists them: admin first, then by
  * title. The ship sends them in no fixed order, so lists would otherwise

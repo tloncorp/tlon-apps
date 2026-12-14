@@ -20,30 +20,50 @@ export function useOptimizedQueryResults<T extends { id: string }>(
   value: T[] | null | undefined
 ) {
   const lastValueRef = useRef(value);
-  return useMemo(() => {
-    const lastPostsMap: Record<string, T> =
-      lastValueRef.current?.reduce<Record<string, T>>((memo, p) => {
-        memo[p.id] = p;
-        return memo;
-      }, {}) ?? {};
-    lastValueRef.current = value;
-    return (
-      value?.map((p) =>
-        lastPostsMap[p.id] ? replaceEqualDeep(lastPostsMap[p.id], p) : p
-      ) ?? null
-    );
-  }, [value]);
+  const result = useMemo(
+    () => (value ? shareRows(lastValueRef.current, value) : null),
+    [value]
+  );
+  useEffect(() => {
+    lastValueRef.current = result;
+  }, [result]);
+  return result;
+}
+
+export function shareRows<T extends { id: string }>(
+  previous: T[] | undefined | null,
+  value: T[]
+): T[] {
+  if (!previous || previous === value) return value;
+  if (!previous.length) return value.length ? value : previous;
+
+  // Most refetches preserve row order. Only index by id when an insert,
+  // removal or reorder moves a row out of its previous slot.
+  let byId: Map<string, T> | undefined;
+  let unchanged = value.length === previous.length;
+  const rows = value.map((row, index) => {
+    let old: T | undefined = previous[index];
+    if (old?.id !== row.id) {
+      byId ??= new Map(previous.map((item) => [item.id, item]));
+      old = byId.get(row.id);
+    }
+    const shared = old && old !== row ? replaceEqualDeep(old, row) : row;
+    if (shared !== previous[index]) unchanged = false;
+    return shared;
+  });
+  return unchanged ? previous : rows;
 }
 
 export function useDebouncedValue<T>(value: T, delay: number) {
   const [debouncedValue, setDebouncedValue] = useState(value);
 
   useEffect(() => {
+    if (Object.is(value, debouncedValue)) return;
     const timeout = setTimeout(() => {
       setDebouncedValue(value);
     }, delay);
     return () => clearTimeout(timeout);
-  }, [value, delay]);
+  }, [value, delay, debouncedValue]);
 
   return debouncedValue;
 }

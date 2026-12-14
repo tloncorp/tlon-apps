@@ -25,14 +25,10 @@ const emojiSearchOptions = {
   ],
   threshold: 0.2,
 };
-const emojiSearchIndex = Fuse.createIndex(
-  emojiSearchOptions.keys,
-  ALL_EMOJI_VALUES
-);
-const fuse = new Fuse(ALL_EMOJI_VALUES, emojiSearchOptions, emojiSearchIndex);
+// Rendering reactions needs only the shortcode map. Build the fuzzy index
+// when someone first searches the picker.
+let fuse: Fuse<EmojiObject> | undefined;
 
-// first used early in the app to precompute the index
-// before it's needed
 export function usePreloadedEmojis() {
   return useMemo(() => ALL_EMOJIS, []);
 }
@@ -81,6 +77,7 @@ export function getNativeEmoji(input: string): string | undefined {
 
 export function searchEmojis(query: string): EmojiObject[] {
   if (!query) return Object.values(EMOJI_MAP);
+  fuse ??= new Fuse(ALL_EMOJI_VALUES, emojiSearchOptions);
   return fuse.search(query).map((result) => result.item);
 }
 

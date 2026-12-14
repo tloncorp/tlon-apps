@@ -8,13 +8,6 @@ import type * as db from '@tloncorp/api/types/models';
 
 export const WORKSPACE_ACTIVITY_QUIET_MS = 15 * 60 * 1000;
 
-/** A chat or thread stretch needs this many messages for a system line. */
-export const LINE_MIN_MESSAGES = 8;
-/** ...from at least this many people. */
-export const LINE_MIN_PEOPLE = 2;
-/** Gallery posts close together that earn a system line. */
-export const LINE_MIN_GALLERY_POSTS = 3;
-
 export type WorkspaceActivityKind = 'messages' | 'replies' | 'posts' | 'notes';
 
 /**
@@ -211,40 +204,89 @@ export function groupWorkspaceActivity(
   return extendWorkspaceActivity(null, posts, options).newestFirst;
 }
 
-/** Whether a row is busy enough to be shown as a line in the main chat. */
-export function isLineWorthy(row: WorkspaceActivityRow) {
-  if (row.isMention) {
-    return false;
-  }
-  switch (row.kind) {
-    case 'messages':
-    case 'replies':
-      return (
-        row.posts.length >= LINE_MIN_MESSAGES &&
-        row.authorIds.length >= LINE_MIN_PEOPLE
-      );
-    case 'posts':
-      return row.posts.length >= LINE_MIN_GALLERY_POSTS;
-    case 'notes':
-      return true;
-  }
-}
-
 /**
- * The rows the main chat shows as system lines at `now`: busy rows from other
- * channels that have gone quiet, oldest first. A line appears when its row
- * closes and never changes after that.
+ * The rows the main chat shows as system lines at `now`: every row from
+ * another channel that has gone quiet, however small, oldest first.
  */
 export function getWorkspaceActivityLines(
   rows: WorkspaceActivityRow[],
   { now, mainChatId }: { now: number; mainChatId: string }
 ): WorkspaceActivityRow[] {
   return rows
-    .filter(
-      (row) =>
-        row.channelId !== mainChatId && row.closesAt <= now && isLineWorthy(row)
-    )
+    .filter((row) => row.channelId !== mainChatId && row.closesAt <= now)
     .sort((a, b) => a.closesAt - b.closesAt);
+}
+
+/**
+ * Lines with no message between them, with a channel's repeats added up: one
+ * line for its messages and one for its replies, so a quiet main chat doesn't
+ * fill with them. Mentions stay apart. Replies from more than one thread have
+ * no `parentId`.
+ */
+function mergeWorkspaceActivityLines(
+  lines: WorkspaceActivityRow[]
+): WorkspaceActivityRow[] {
+  const merged = new Map<string, WorkspaceActivityRow>();
+  for (const line of lines) {
+    const key = line.isMention ? line.key : `${line.channelId}:${line.kind}`;
+    const held = merged.get(key);
+    if (!held) {
+      merged.set(key, line);
+      continue;
+    }
+    // Moved to the end, where its newest activity belongs.
+    merged.delete(key);
+    merged.set(key, {
+      ...held,
+      parentId: held.parentId === line.parentId ? held.parentId : null,
+      posts: [...held.posts, ...line.posts].sort((a, b) => a.sentAt - b.sentAt),
+      authorIds: [...new Set([...line.authorIds, ...held.authorIds])],
+      firstAt: Math.min(held.firstAt, line.firstAt),
+      lastAt: Math.max(held.lastAt, line.lastAt),
+      closesAt: line.closesAt,
+    });
+  }
+  return [...merged.values()];
+}
+
+/** What a line says happened, without where. */
+export function describeWorkspaceActivityLine(line: WorkspaceActivityRow) {
+  const count = line.posts.length;
+  if (line.isMention) {
+    return 'New mention';
+  }
+  switch (line.kind) {
+    case 'messages':
+      return count === 1 ? '1 new message' : `${count} new messages`;
+    case 'replies': {
+      const replies = count === 1 ? '1 new reply' : `${count} new replies`;
+      const threads = new Set(line.posts.map((post) => post.parentId)).size;
+      return threads === 1
+        ? `${replies} in a thread`
+        : `${replies} in ${threads} threads`;
+    }
+    case 'posts':
+    case 'notes':
+      return count === 1 ? 'New post' : `${count} new posts`;
+  }
+}
+
+/**
+ * The line at the end of the main chat, or null when its last post is newer
+ * than every line.
+ */
+export function getLatestWorkspaceActivityLine(
+  rows: WorkspaceActivityRow[],
+  {
+    now,
+    mainChatId,
+    lastPostSentAt,
+  }: { now: number; mainChatId: string; lastPostSentAt: number | null }
+): WorkspaceActivityRow | null {
+  const lines = getWorkspaceActivityLines(rows, { now, mainChatId }).filter(
+    (line) => lastPostSentAt === null || line.closesAt > lastPostSentAt
+  );
+  return mergeWorkspaceActivityLines(lines).at(-1) ?? null;
 }
 
 /**
@@ -252,7 +294,8 @@ export function getWorkspaceActivityLines(
  * after it appeared; lines newer than every post, or every line when the chat
  * has no posts, come back as `trailing`. Lines older than the loaded posts are
  * left out while `hasOlderPosts` (unloaded history) remains, and otherwise go
- * before the first post. `posts` may be in either order.
+ * before the first post. Lines that land together are merged. `posts` may be in
+ * either order.
  */
 export function placeWorkspaceActivityLines(
   lines: WorkspaceActivityRow[],
@@ -265,7 +308,7 @@ export function placeWorkspaceActivityLines(
   const ascending = [...posts].sort((a, b) => a.sentAt - b.sentAt);
   const beforePost = new Map<string, WorkspaceActivityRow[]>();
   if (!ascending.length) {
-    return { beforePost, trailing: [...lines] };
+    return { beforePost, trailing: mergeWorkspaceActivityLines(lines) };
   }
   const trailing: WorkspaceActivityRow[] = [];
   const oldest = ascending[0].sentAt;
@@ -283,7 +326,10 @@ export function placeWorkspaceActivityLines(
     list.push(line);
     beforePost.set(next.id, list);
   }
-  return { beforePost, trailing };
+  beforePost.forEach((list, postId) =>
+    beforePost.set(postId, mergeWorkspaceActivityLines(list))
+  );
+  return { beforePost, trailing: mergeWorkspaceActivityLines(trailing) };
 }
 
 interface UnreadMark {

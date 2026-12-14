@@ -1,13 +1,18 @@
 // Copyright 2025, Tlon Corporation
 import {
   NavigationContainer,
+  NavigationContainerRef,
   NavigationContainerRefWithCurrent,
   NavigationState,
   PartialState,
-  Route,
+  useNavigation,
   useNavigationContainerRef,
 } from '@react-navigation/native';
-import { ENABLED_LOGGERS } from '@tloncorp/app/constants';
+import { RootErrorBoundary } from '@tloncorp/app/RootErrorBoundary';
+import {
+  ENABLED_LOGGERS,
+  MOBILE_VIEWPORT_QUERY,
+} from '@tloncorp/app/constants';
 import { DeskOutdatedScreen } from '@tloncorp/app/features/DeskOutdatedScreen';
 import useBrowserNotifications from '@tloncorp/app/hooks/useBrowserNotifications';
 import { useConfigureUrbitClient } from '@tloncorp/app/hooks/useConfigureUrbitClient';
@@ -37,7 +42,10 @@ import {
   getMobileLinkingConfig,
   isBasePath,
 } from '@tloncorp/app/navigation/linking';
-import { CombinedParamList } from '@tloncorp/app/navigation/types';
+import {
+  ChannelScreenParamList,
+  CombinedParamList,
+} from '@tloncorp/app/navigation/types';
 import { useAppNavigationTheme } from '@tloncorp/app/navigation/useAppNavigationTheme';
 import { AppDataProvider } from '@tloncorp/app/provider/AppDataProvider';
 import { BaseProviderStack } from '@tloncorp/app/provider/BaseProviderStack';
@@ -50,42 +58,41 @@ import {
 import {
   AnalyticsEvent,
   AnalyticsSeverity,
+  QueryClientProvider,
   createDevLogger,
   getAuthInfo,
+  queryClient,
 } from '@tloncorp/shared';
 import { sync } from '@tloncorp/shared';
-import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
 import { useEventEmitter } from '@tloncorp/shared/utils';
 import cookies from 'browser-cookies';
-import { usePostHog } from 'posthog-js/react';
+import { PostHogProvider, usePostHog } from 'posthog-js/react';
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import { Helmet } from 'react-helmet';
 
+import { analyticsClient } from '@/logic/analytics';
 import useAppUpdates from '@/logic/useAppUpdates';
 import useErrorHandler from '@/logic/useErrorHandler';
 import useIsStandaloneMode from '@/logic/useIsStandaloneMode';
-import { useIsDark, useIsMobile } from '@/logic/useMedia';
+import { useIsDark } from '@/logic/useMedia';
 import { preSig } from '@/logic/utils';
 import { toggleDevTools, useLocalState, useShowDevTools } from '@/state/local';
 import { useTheme } from '@/state/settings';
 
 import { DesktopLoginScreen } from './components/DesktopLoginScreen';
+import { checkDb, useMigrations } from './database';
 import { isElectron } from './electron-bridge';
 
 const logger = createDevLogger('app', false);
-
-// Conditionally import the appropriate database functions
-const { checkDb, useMigrations } = isElectron()
-  ? await import('@tloncorp/app/lib/electronDb')
-  : await import('@tloncorp/app/lib/webDb');
 
 const ReactQueryDevtoolsProduction = React.lazy(() =>
   import('@tanstack/react-query-devtools/production').then((d) => ({
@@ -140,27 +147,58 @@ function getFriendlyName(routeName: string) {
   );
 }
 
-const extractNestedRouteMobile = (state: any) => {
-  if (!state) return null;
-  const route = state.routes[state.index];
-  return route.state?.routes[route.state?.index || 0] || null;
-};
+// Keep title subscriptions below the container. A channel or workspace
+// refresh should not render the entire navigation tree again.
+function DocumentTitle({ isMobile }: { isMobile: boolean }) {
+  const navigation =
+    useNavigation<
+      NavigationContainerRef<CombinedParamList & ChannelScreenParamList>
+    >();
+  const [route, setRoute] = useState(navigation.getCurrentRoute);
+  useEffect(() => {
+    const update = () => setRoute(navigation.getCurrentRoute());
+    update();
+    return navigation.addListener('state', update);
+  }, [navigation]);
 
-const extractNestedRouteDesktop = (state: any) => {
-  if (!state) return null;
-  const route = state.routes[state.index];
-  const nestedRoute = route.state?.routes[route.state?.index || 0];
+  const params = route?.params;
+  const isChannel = route?.name === 'Channel' || route?.name === 'ChannelRoot';
+  const isDm = route?.name === 'DM';
+  const { data: channel } = store.useChannel({
+    id:
+      (isChannel || isDm || (isMobile && route?.name === 'GroupDM')) &&
+      params &&
+      'channelId' in params
+        ? params.channelId
+        : undefined,
+  });
+  const { data: group } = store.useGroup({
+    id:
+      (isChannel || (isMobile && route?.name === 'GroupChannels')) &&
+      params &&
+      'groupId' in params
+        ? params.groupId
+        : undefined,
+  });
 
-  if (
-    nestedRoute &&
-    (nestedRoute.name === 'BotChat' ||
-      nestedRoute.name === 'Home' ||
-      nestedRoute.name === 'Messages')
-  ) {
-    return nestedRoute.state?.routes[nestedRoute.state?.index || 0] || null;
+  let title = route?.name ? getFriendlyName(route.name) : 'Tlon';
+  if (isMobile && route?.name === 'GroupChannels') {
+    title = group?.title || 'Workspace Channels';
+  } else if (isMobile && route?.name === 'GroupDM') {
+    title = channel?.title ?? 'Group DM';
+  } else if (isChannel && channel?.title && group?.title) {
+    title = `${channel.title} - ${group.title}`;
+  } else if (isDm || (isChannel && !isMobile)) {
+    title =
+      channel?.title ||
+      channel?.contact?.peerNickname ||
+      channel?.contact?.customNickname ||
+      channel?.contactId ||
+      'Chat';
   }
-  return null;
-};
+
+  return <Helmet title={title} />;
+}
 
 // Mobile notifications can mount directly under the NavigationContainer.
 // Desktop mounts the hook from TopLevelDrawer, below GlobalSearchProvider, so
@@ -172,154 +210,25 @@ function MobileBrowserNotifications() {
 
 function AppRoutes() {
   useFindSuggestedContacts();
-  const contactsQuery = store.useContacts();
   const { needsUpdate, triggerUpdate } = useAppUpdates();
-  const [currentRouteParams, setCurrentRouteParams] = useState<any>(null);
-  const currentRouteRef = useRef<any>(null);
   const navigationRef = useNavigationContainerRef<
     MobileBasePathStackParamList | DesktopBasePathStackParamList
   >();
 
-  const channelId = useMemo(
-    () => currentRouteParams?.channelId,
-    [currentRouteParams?.channelId]
-  );
-  const groupId = useMemo(
-    () => currentRouteParams?.groupId,
-    [currentRouteParams?.groupId]
-  );
-
-  const { data: channelData } = store.useChannel({
-    id: channelId,
-  });
-  const { data: groupData } = store.useGroup({
-    id: groupId,
-  });
-
-  const isMobile = useIsMobile();
+  const {
+    isMobile,
+    initialState,
+    hasSwitchedNavigator,
+    onNavigationStateChange,
+  } = useNavigationLayout();
   const theme = useAppNavigationTheme();
 
   useRenderCount('AppRoutes');
-
-  const handleStateChangeMobile = useCallback((state: any) => {
-    const nestedRoute = extractNestedRouteMobile(state);
-    if (nestedRoute) {
-      // Only update state if needed for specific param changes
-      if (
-        nestedRoute.params?.channelId !==
-          currentRouteRef.current?.params?.channelId ||
-        nestedRoute.params?.groupId !== currentRouteRef.current?.params?.groupId
-      ) {
-        setCurrentRouteParams(nestedRoute.params);
-      }
-      currentRouteRef.current = nestedRoute;
-    }
-  }, []);
-
-  const handleStateChangeDesktop = useCallback((state: any) => {
-    const nestedRoute = extractNestedRouteDesktop(state);
-    if (nestedRoute) {
-      // Only update state if needed for specific param changes
-      if (
-        nestedRoute.params?.channelId !==
-          currentRouteRef.current?.params?.channelId ||
-        nestedRoute.params?.groupId !== currentRouteRef.current?.params?.groupId
-      ) {
-        setCurrentRouteParams(nestedRoute.params);
-      }
-      currentRouteRef.current = nestedRoute;
-    }
-  }, []);
-
-  const documentTitleFormatterMobile = useCallback(
-    (_options: any, route: Route<string> | undefined) => {
-      if (!route?.name) return 'Tlon';
-
-      if (route.name === 'GroupChannels') {
-        if (groupData?.title) {
-          return `${groupData.title}`;
-        }
-        return 'Workspace Channels';
-      }
-
-      // For channel routes
-      if (route.name === 'Channel' || route.name === 'ChannelRoot') {
-        if (channelData?.title && groupData?.title) {
-          return `${channelData.title} - ${groupData.title}`;
-        }
-      }
-
-      // For DM routes
-      if (route.name === 'DM') {
-        const title =
-          channelData?.title ||
-          channelData?.contact?.peerNickname ||
-          channelData?.contact?.customNickname ||
-          channelData?.contactId ||
-          'Chat';
-        return `${title}`;
-      }
-
-      // For Group DM routes
-      if (route.name === 'GroupDM') {
-        return `${channelData?.title ?? 'Group DM'}`;
-      }
-
-      // For other routes
-      const screenName = getFriendlyName(route.name);
-      return `${screenName}`;
-    },
-    [
-      groupData?.title,
-      channelData?.title,
-      channelData?.contact?.peerNickname,
-      channelData?.contact?.customNickname,
-      channelData?.contactId,
-    ]
-  );
-
-  const documentTitleFormatterDesktop = useCallback(
-    (_options: any, route: Route<string> | undefined) => {
-      if (!route?.name) return 'Tlon';
-
-      // For channel routes
-      if (
-        route.name === 'Channel' ||
-        route.name === 'ChannelRoot' ||
-        route.name === 'DM' // we are briefly routed to DM before going to ChannelRoot
-      ) {
-        if (groupData?.title && channelData?.title) {
-          return `${channelData.title} - ${groupData.title}`;
-        }
-
-        const title =
-          channelData?.title ||
-          channelData?.contact?.peerNickname ||
-          channelData?.contact?.customNickname ||
-          channelData?.contactId ||
-          'Chat';
-        return title;
-      }
-
-      // For other routes
-      const screenName = getFriendlyName(route.name);
-      return screenName;
-    },
-    [
-      groupData?.title,
-      channelData?.title,
-      channelData?.contact?.peerNickname,
-      channelData?.contact?.customNickname,
-      channelData?.contactId,
-    ]
-  );
 
   const mobileLinkingConfig = useMemo(() => getMobileLinkingConfig(), []);
 
   const desktopLinkingConfig = useMemo(() => getDesktopLinkingConfig(), []);
 
-  const { onNavigationStateChange, initialStateRef, hasSwitchedNavigator } =
-    useDeriveInitialNavState(isMobile ? 'mobile' : 'desktop');
   // Only the bare app URL opens on the bot DM; a bookmarked route such as
   // /Home keeps the destination it names.
   const [openedAtBasePath] = useState(() =>
@@ -334,9 +243,6 @@ function AppRoutes() {
     navigationLogging.onReady(state);
   }, [navigationLogging, navigationRef]);
 
-  const platformHandleStateChange = isMobile
-    ? handleStateChangeMobile
-    : handleStateChangeDesktop;
   const combinedStateChangeHandler = useCallback(
     (state: NavigationState | undefined) => {
       // NavigationContainer types onStateChange against ParamListBase, but both
@@ -345,11 +251,10 @@ function AppRoutes() {
       const combinedState = state as
         | NavigationState<CombinedParamList>
         | undefined;
-      platformHandleStateChange(combinedState);
       onNavigationStateChange(combinedState);
       navigationLogging.onStateChange(combinedState);
     },
-    [platformHandleStateChange, onNavigationStateChange, navigationLogging]
+    [onNavigationStateChange, navigationLogging]
   );
 
   return (
@@ -363,17 +268,15 @@ function AppRoutes() {
           ref={
             navigationRef as NavigationContainerRefWithCurrent<MobileBasePathStackParamList>
           }
-          initialState={initialStateRef.current.mobile}
+          initialState={initialState}
           linking={mobileLinkingConfig}
           theme={theme}
           onReady={handleNavigationReady}
           onStateChange={combinedStateChangeHandler}
-          documentTitle={{
-            enabled: true,
-            formatter: documentTitleFormatterMobile,
-          }}
+          documentTitle={{ enabled: false }}
           navigationInChildEnabled
         >
+          <DocumentTitle isMobile={isMobile} />
           <ForwardPostSheetProvider>
             <MobileBrowserNotifications />
             <BasePathNavigator
@@ -388,17 +291,15 @@ function AppRoutes() {
           ref={
             navigationRef as NavigationContainerRefWithCurrent<DesktopBasePathStackParamList>
           }
-          initialState={initialStateRef.current.desktop}
+          initialState={initialState}
           linking={desktopLinkingConfig}
           theme={theme}
           onReady={handleNavigationReady}
           onStateChange={combinedStateChangeHandler}
-          documentTitle={{
-            enabled: true,
-            formatter: documentTitleFormatterDesktop,
-          }}
+          documentTitle={{ enabled: false }}
           navigationInChildEnabled
         >
+          <DocumentTitle isMobile={isMobile} />
           <ForwardPostSheetProvider>
             <BasePathNavigator
               isMobile={false}
@@ -882,60 +783,65 @@ function RoutedApp() {
   );
 }
 
-export default RoutedApp;
+export default function WebApp() {
+  return (
+    <RootErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <PostHogProvider client={analyticsClient}>
+          <RoutedApp />
+        </PostHogProvider>
+      </QueryClientProvider>
+    </RootErrorBoundary>
+  );
+}
 
-const flipNavigator = (navigatorType: 'mobile' | 'desktop') =>
-  navigatorType === 'mobile' ? 'desktop' : 'mobile';
-
-/*
- * On every nav state change, derive a corresponding navigation `initialState`
- * that can be passed to a `NavigationContainer`.
- *
- * This conversion loses any history in the navigation state - this means
- * that `goBack` will not work directly after switching navigators. Supporting
- * history here seems too complex, so it's just a limitation until we have a
- * unified router.
- */
-function useDeriveInitialNavState(navigatorType: 'mobile' | 'desktop') {
-  const [hasSwitchedNavigator, setHasSwitchedNavigator] = useState(false);
-  const [lastNavigatorType, setLastNavigatorType] = useState(navigatorType);
-  if (lastNavigatorType !== navigatorType) {
-    setLastNavigatorType(navigatorType);
-    setHasSwitchedNavigator(true);
-  }
-  const initialStateRef = useRef<
-    Partial<
-      Record<
-        typeof navigatorType,
-        | NavigationState<CombinedParamList>
-        | PartialState<NavigationState<CombinedParamList>>
-      >
-    >
-  >({});
+// Converting a route for the other navigator loses its history. Keep the
+// original state and do the conversion only when crossing the breakpoint.
+function useNavigationLayout() {
+  type State = NavigationState<CombinedParamList>;
+  const [query] = useState(() => window.matchMedia(MOBILE_VIEWPORT_QUERY));
+  const [layout, setLayout] = useState<{
+    isMobile: boolean;
+    hasSwitchedNavigator: boolean;
+    initialState?: State | PartialState<State>;
+  }>(() => ({ isMobile: query.matches, hasSwitchedNavigator: false }));
+  const type = layout.isMobile ? 'mobile' : 'desktop';
+  const last = useRef<{ type: typeof type; state: State } | null>(null);
 
   const onNavigationStateChange = useCallback(
-    (state: NavigationState<CombinedParamList> | undefined) => {
-      if (!state) {
-        initialStateRef.current = {};
+    (state: State | undefined) => {
+      last.current = state ? { type, state } : null;
+    },
+    [type]
+  );
+
+  useLayoutEffect(() => {
+    const switchLayout = () => {
+      const isMobile = query.matches;
+      const next = isMobile ? 'mobile' : 'desktop';
+      const previous = last.current;
+      if (!previous || previous.type === next) {
+        setLayout({
+          isMobile,
+          hasSwitchedNavigator: true,
+          initialState: previous?.state,
+        });
         return;
       }
 
-      initialStateRef.current[navigatorType] = state;
-      const navIntent = getNavigationIntentFromState(state, navigatorType);
-      if (navIntent) {
-        initialStateRef.current[flipNavigator(navigatorType)] =
-          getStateFromNavigationIntent(
-            navIntent,
-            flipNavigator(navigatorType)
-          ) ?? undefined;
-      }
-    },
-    [navigatorType]
-  );
+      const intent = getNavigationIntentFromState(
+        previous.state,
+        previous.type
+      );
+      setLayout({
+        isMobile,
+        hasSwitchedNavigator: true,
+        initialState: getStateFromNavigationIntent(intent, next) ?? undefined,
+      });
+    };
+    query.addEventListener('change', switchLayout);
+    return () => query.removeEventListener('change', switchLayout);
+  }, [query]);
 
-  return {
-    onNavigationStateChange,
-    initialStateRef,
-    hasSwitchedNavigator,
-  };
+  return { ...layout, onNavigationStateChange };
 }

@@ -65,7 +65,13 @@ export abstract class BaseDb {
 
     const perfStop = perfMark('processChanges');
     try {
-      const changes = await this.client.select().from(changeLogTable).all();
+      // A separate DELETE could discard rows written while the SELECT
+      // result was in transit from SQLite.
+      const changes = await this.client.delete(changeLogTable).returning({
+        table_name: changeLogTable.table_name,
+        operation: changeLogTable.operation,
+        row_data: changeLogTable.row_data,
+      });
       for (const change of changes) {
         sharedDb.handleChange({
           table: change.table_name,
@@ -73,7 +79,6 @@ export abstract class BaseDb {
           row: JSON.parse(change.row_data ?? ''),
         });
       }
-      await this.client.delete(changeLogTable).run();
       perfStop({ changes: changes.length });
     } catch (e) {
       logger.error('failed to process changes:', e);

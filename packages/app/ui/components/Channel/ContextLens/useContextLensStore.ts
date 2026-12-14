@@ -183,8 +183,9 @@ function useContextLensAvailable(
     : channel.type === 'groupDm'
       ? channel.id
       : (channel.groupId ?? null);
-  const { data: botsInChat } = store.useContextLensBotsInChat({
+  const { data: hasBotInChat } = store.useHasContextLensBotInChat({
     chatId,
+    botShips,
   });
 
   if (!channel) {
@@ -198,7 +199,7 @@ function useContextLensAvailable(
   if (isDm) {
     return (botShips ?? []).includes(preSig(channel.id));
   }
-  return (botsInChat ?? []).length > 0;
+  return hasBotInChat ?? false;
 }
 
 export function useContextLensEvents(): LensStreamState {

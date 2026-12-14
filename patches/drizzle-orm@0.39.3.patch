@@ -2609,3 +2609,49 @@ index 844aa3ddf68cf53b24087d8d4d5c2f07a53cc654..f0d938b0dab6c8aec0926392be9cd67a
        return void 0;
      }
      if (this.customResultMapper) {
+diff --git a/sqlite-proxy/driver.cjs b/sqlite-proxy/driver.cjs
+--- a/sqlite-proxy/driver.cjs
++++ b/sqlite-proxy/driver.cjs
+@@ -29,4 +29,12 @@
+ var import_dialect = require("../sqlite-core/dialect.cjs");
+ var import_session = require("./session.cjs");
++var import_sql = require("../sql/sql.cjs");
++class SQLiteProxyDialect extends import_dialect.SQLiteAsyncDialect {
++  buildLimit(limit) {
++    // Rebinding even a constant LIMIT makes SQLite recompile a prepared read.
++    if (Number.isSafeInteger(limit) && limit >= 0) return import_sql.sql.raw(" limit " + limit);
++    return super.buildLimit(limit);
++  }
++}
+ class SqliteRemoteDatabase extends import_db.BaseSQLiteDatabase {
+   static [import_entity.entityKind] = "SqliteRemoteDatabase";
+@@ -36,5 +44,5 @@
+ }
+ function drizzle(callback, batchCallback, config) {
+-  const dialect = new import_dialect.SQLiteAsyncDialect({ casing: config?.casing });
++  const dialect = new SQLiteProxyDialect({ casing: config?.casing });
+   let logger;
+   let _batchCallback;
+diff --git a/sqlite-proxy/driver.js b/sqlite-proxy/driver.js
+--- a/sqlite-proxy/driver.js
++++ b/sqlite-proxy/driver.js
+@@ -5,4 +5,12 @@
+ import { SQLiteAsyncDialect } from "../sqlite-core/dialect.js";
+ import { SQLiteRemoteSession } from "./session.js";
++import { sql } from "../sql/sql.js";
++class SQLiteProxyDialect extends SQLiteAsyncDialect {
++  buildLimit(limit) {
++    // Rebinding even a constant LIMIT makes SQLite recompile a prepared read.
++    if (Number.isSafeInteger(limit) && limit >= 0) return sql.raw(" limit " + limit);
++    return super.buildLimit(limit);
++  }
++}
+ class SqliteRemoteDatabase extends BaseSQLiteDatabase {
+   static [entityKind] = "SqliteRemoteDatabase";
+@@ -12,5 +20,5 @@
+ }
+ function drizzle(callback, batchCallback, config) {
+-  const dialect = new SQLiteAsyncDialect({ casing: config?.casing });
++  const dialect = new SQLiteProxyDialect({ casing: config?.casing });
+   let logger;
+   let _batchCallback;

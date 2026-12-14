@@ -5,7 +5,7 @@ import { ComponentProps, ReactElement, useMemo } from 'react';
 import { ColorTokens, styled, withStaticProperties } from 'tamagui';
 import { View, XStack, YStack } from 'tamagui';
 
-import { useBlockedAuthor } from '../../hooks/useBlockedAuthor';
+import { useContact } from '../contexts/appDataContext';
 import { getAndroidRoundedBackgroundKey, numberWithMax } from '../utils';
 import {
   ChannelAvatar,
@@ -247,7 +247,7 @@ export const ListItemPostPreview = ({
   post: Pick<db.Post, 'authorId' | 'textContent' | 'hidden'>;
   showAuthor?: boolean;
 }) => {
-  const { isAuthorBlocked } = useBlockedAuthor(post as db.Post);
+  const isAuthorBlocked = useContact(post.authorId)?.isBlocked;
 
   const getPreviewContent = () => {
     if (isAuthorBlocked) {

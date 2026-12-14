@@ -36,7 +36,7 @@ vi.mock('@tloncorp/ui', () => ({ Text: 'Text' }));
 
 vi.mock('tamagui', () => ({ YStack: 'YStack' }));
 
-vi.mock('../../../features/buckets/BucketsLiveChannel', () => ({
+vi.mock('../../../features/buckets/BucketViews', () => ({
   BucketsLiveChannel: mocks.liveChannel,
 }));
 

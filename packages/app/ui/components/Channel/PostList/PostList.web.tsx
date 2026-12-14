@@ -16,6 +16,8 @@ import {
 const FORCE_MANUAL_SCROLL_ANCHORING: boolean = false;
 const isWithinAnchorDistance = (distance: number) => distance < 100;
 const IS_FIREFOX = navigator.userAgent.includes('Firefox');
+// Keep the ChatMessageActions trigger from changing scroll height on hover.
+const rowStyle = { contain: 'layout' };
 
 export const PostList: PostListComponent = React.forwardRef(
   (props, forwardedRef) => {
@@ -140,15 +142,15 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
       }, []),
     });
 
-    const scrollHeight =
-      useTrackContentRect(scrollerContentContainerRef.current)?.height ?? 0;
+    const scrollHeight = useContentHeight(scrollerContentContainerRef.current);
     useBoundaryCallbacks({
       element: scrollerRef.current,
       onEndReached,
       onEndReachedThreshold,
       onStartReached,
       onStartReachedThreshold,
-      scrollerContentKey: scrollHeight,
+      // A short page can add posts without growing the full-height container.
+      scrollerContentKey: `${scrollHeight}:${orderedData.length}`,
     });
 
     const [insideScrolledToBottomBoundary] = useScrollBoundary(
@@ -165,10 +167,18 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
       onScrolledAwayFromBottom,
     });
 
-    const viewportHeight =
-      useTrackContentRect(scrollerRef.current)?.height ?? 0;
+    const viewportHeight = useContentHeight(scrollerRef.current);
 
-    const scrollerContentsKey = useIdentityHash(
+    const hasInFlightPost = React.useMemo(
+      () =>
+        postsWithNeighbors.some(
+          (x) =>
+            x.post.deliveryStatus === 'pending' ||
+            x.post.deliveryStatus === 'enqueued'
+        ),
+      [postsWithNeighbors]
+    );
+    useStickToAnchorEdge({
       scrollHeight,
       orderedData,
       // HACK: When the viewport shrinks in height, the browser prioritizes
@@ -183,19 +193,7 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
       // On Firefox, if we just avoid sticking to bottom while viewport is
       // resizing, we keep stuck to the bottom _after_ the send (although the
       // chat gets hidden during drafting), which is better than unsticking.
-      IS_FIREFOX ? undefined : viewportHeight
-    );
-    const hasInFlightPost = React.useMemo(
-      () =>
-        postsWithNeighbors.some(
-          (x) =>
-            x.post.deliveryStatus === 'pending' ||
-            x.post.deliveryStatus === 'enqueued'
-        ),
-      [postsWithNeighbors]
-    );
-    useStickToAnchorEdge({
-      scrollerContentsKey,
+      viewportHeight: IS_FIREFOX ? undefined : viewportHeight,
       scrollerRef,
       anchorToEnd,
       // - If we don't have all the newest posts, we want to wait to autoscroll
@@ -240,6 +238,16 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
       },
     }));
 
+    const rows = React.useMemo(
+      () =>
+        orderedData.map((item, index) => (
+          <div key={item.post.id} data-postid={item.post.id} style={rowStyle}>
+            {renderItem({ item, index })}
+          </div>
+        )),
+      [orderedData, renderItem]
+    );
+
     return (
       <View style={[{ flex: 1 }, style]}>
         <div
@@ -262,11 +270,7 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
           >
             <View style={contentContainerStyle}>
               {listHeaderComponent}
-              {orderedData.map((item, index) => (
-                <PostListItem key={item.post.id} item={item} index={index}>
-                  {renderItem({ item, index })}
-                </PostListItem>
-              ))}
+              {rows}
 
               {orderedData.length === 0 && (
                 <View style={{ flex: 1 }}>{renderEmptyComponent?.()}</View>
@@ -280,30 +284,6 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
   }
 );
 PostListSingleColumn.displayName = 'PostListSingleColumn';
-
-function PostListItem({
-  item,
-  index,
-  children,
-}: React.PropsWithChildren<{
-  item: PostWithNeighbors;
-  index: number;
-}>) {
-  return (
-    <div
-      data-postid={item.post.id}
-      // Used when determining minVisibleIndex
-      data-itemindex={index}
-      style={{
-        // Without this, our ChatMessageActions trigger button can add to the
-        // scroll height, causing jumps to scroll height on message hover.
-        contain: 'layout',
-      }}
-    >
-      {children}
-    </div>
-  );
-}
 
 function isElementScrolledNearTop(
   element: HTMLElement,
@@ -565,13 +545,16 @@ function useManualScrollAnchoring<Data>({
 
 function useStickToAnchorEdge({
   anchorToEnd,
-  scrollerContentsKey,
+  scrollHeight,
+  viewportHeight,
+  orderedData,
   scrollerRef,
   disable,
 }: {
   anchorToEnd: boolean;
-  /** This value must change when the scroll height of the scroller changes */
-  scrollerContentsKey: unknown;
+  scrollHeight: number;
+  viewportHeight?: number;
+  orderedData: PostWithNeighbors[];
   scrollerRef: React.RefObject<HTMLDivElement | null>;
   disable: boolean;
 }) {
@@ -596,7 +579,7 @@ function useStickToAnchorEdge({
       return;
     }
     scroller.scrollTo({ top: anchorToEnd ? scroller.scrollHeight : 0 });
-  }, [anchorToEnd, scrollerRef, scrollerContentsKey]);
+  }, [anchorToEnd, scrollerRef, scrollHeight, viewportHeight, orderedData]);
 }
 
 function useScrollToAnchorOnMount({
@@ -732,6 +715,9 @@ function useBoundaryCallbacks({
    */
   scrollerContentKey: unknown;
 }) {
+  // Enabling pagination after a preview need not change the scroll height.
+  const canLoadStart = !!onStartReached;
+  const canLoadEnd = !!onEndReached;
   const onStartReachedGuarded = useDeduplicateInvocationBy(
     () => scrollerContentKey,
     isEqual,
@@ -742,7 +728,7 @@ function useBoundaryCallbacks({
     side: 'top',
   });
   useEffect(() => {
-    if (getReachedStart() ?? false) {
+    if (canLoadStart && getReachedStart()) {
       onStartReachedGuarded?.();
     } else {
       // If user scrolled away from the boundary, make sure we always allow the
@@ -753,6 +739,7 @@ function useBoundaryCallbacks({
       );
     }
   }, [
+    canLoadStart,
     getReachedStart,
     reachedStart,
     onStartReachedGuarded,
@@ -781,7 +768,7 @@ function useBoundaryCallbacks({
     side: 'bottom',
   });
   useEffect(() => {
-    if (getReachedEnd() ?? false) {
+    if (canLoadEnd && getReachedEnd()) {
       onEndReachedGuarded?.();
     } else {
       // If user scrolled away from the boundary, make sure we always allow the
@@ -791,6 +778,7 @@ function useBoundaryCallbacks({
       );
     }
   }, [
+    canLoadEnd,
     getReachedEnd,
     reachedEnd,
     onEndReachedGuarded,
@@ -846,49 +834,17 @@ function useDeduplicateInvocationBy<Key>(
   return out;
 }
 
-function useTrackContentRect(element: HTMLElement | null) {
-  const [contentRect, setContentRect] = React.useState<DOMRectReadOnly | null>(
-    null
-  );
-  const resizeObserver = React.useMemo(
-    () =>
-      new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          if (entry.target === element) {
-            setContentRect(entry.contentRect);
-          }
-        }
-      }),
-    [element]
-  );
+function useContentHeight(element: HTMLElement | null) {
+  const [height, setHeight] = React.useState(0);
   useEffect(() => {
-    if (element) {
-      resizeObserver.observe(element);
-      return () => resizeObserver.unobserve(element);
-    }
-  }, [resizeObserver, element]);
-  return contentRect;
-}
-
-// returns a value with a new identity whenever any of the deps' identities change
-function useIdentityHash(...deps: unknown[]): unknown {
-  const [hash, newHash] = React.useReducer((x) => x + 1, 0);
-  const prevDepsRef = useRef(deps);
-  useEffect(() => {
-    if (prevDepsRef.current.length !== deps.length) {
-      prevDepsRef.current = deps;
-      newHash();
-      return;
-    }
-    for (let i = 0; i < deps.length; i++) {
-      if (prevDepsRef.current[i] !== deps[i]) {
-        prevDepsRef.current = deps;
-        newHash();
-        return;
-      }
-    }
-  }, [deps]);
-  return hash;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setHeight(entry.contentRect.height);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return height;
 }
 
 /**

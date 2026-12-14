@@ -35,7 +35,6 @@ import { useSettledHeaderHeight } from './settledHeaderHeight';
 export {
   floatingChromeMetrics,
   floatingComposerEstimatedHeight,
-  floatingHeaderCaptionClearance,
   floatingPinnedPostBannerClearance,
   floatingPinnedPostBannerGap,
   floatingPinnedPostBannerHeight,

@@ -52,6 +52,23 @@ textarea[data-testid='BotSystemPromptEditor'],
   scrollbar-width: auto;
 }
 
+/* A local channel read usually finishes in one frame. Avoid flashing the
+   spinner during that frame without delaying the conversation itself. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-testid='ConversationLoading'] {
+    animation: showConversationLoader 80ms ease-out 120ms backwards;
+  }
+}
+
+@keyframes showConversationLoader {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 * {
   /* Hide gray box when tapping a link on iOS */
   -webkit-tap-highlight-color: transparent;

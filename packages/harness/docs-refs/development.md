@@ -194,9 +194,9 @@ On a disposable Harness ship with a model and the Tlon hand configured, run
 input is a JSON object with the Kernel MCP `url` and optional `headers` array
 of `{ "name": "...", "value": "..." }` entries for the test bot's endpoint
 credentials. The script registers `kernel-browser` as a separate MCP server.
-Only turns from the configured owner's Messenger DM can discover or call it.
-For a hosted-style setup, enable the `browser` upstream on the ship's MCP
-proxy. The owner's DM can use the same browser tools and skills through the
+The configured owner can also use it in channels and threads whose grants
+include that route. For a hosted-style setup, enable the `browser` upstream
+on the ship's MCP proxy. The owner can use the same tools through the
 automatically registered `~<ship>-mcp` server. If both routes are enabled,
 use the direct registration for the session and its handoffs.
 
@@ -246,11 +246,14 @@ simulated Link approval lets the bot submit the order once and report the
 merchant’s confirmation number in the DM. The same run covers secure entry,
 Link connection, authorization, and form revocation. With only the ship's MCP
 proxy configured, it also verifies the owner's browser share and secure entry
-after a saved-login lookup fails. It uses two fake ships, a local MCP fixture,
-and a scripted model. For two already-running disposable ships, map
+after a saved-login lookup fails. It runs scheduled prompts in a DM and a
+channel. It checks that channel takeover and wallet cards go to the owner DM
+and the wallet result resumes the channel. It uses two fake ships, a local
+MCP fixture and a scripted model. For two already-running disposable ships, map
 `browser-session-harness-fixture.test.tlon.systems` to `127.0.0.1` on the test
 process's host and both ships. With fresh Harness state, set `SHIP_URL`,
-`SHIP_COOKIE`, `PEER_URL`, and `PEER_COOKIE` and run
+`SHIP_COOKIE`, `PEER_URL`, `PEER_COOKIE` and `TEST_NEST` (a shared chat channel)
+and run
 `node tests-js/kernel-browser-conformance.mjs`. The test runner configures
 this mapping automatically.
 

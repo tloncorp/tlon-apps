@@ -9,6 +9,16 @@ import { useBucketPreview } from '../features/buckets/useBucketPreview';
 import { toViewerItem } from '../features/buckets/BucketsLiveChannel';
 import { imagePickerAssetsToBucketUploadCandidates } from '../features/buckets/bucketMediaPicker';
 import {
+  ChannelHeader,
+  ChannelHeaderItemsProvider,
+  ChannelNestedSidebar,
+  ScreenHeader,
+  XStack,
+  YStack,
+  useIsWindowNarrow,
+  useRegisterChannelHeaderItem,
+} from '../ui';
+import {
   BucketFileViewer,
   BucketFileViewerItem,
   BucketItem,
@@ -19,15 +29,7 @@ import {
   BucketsPane,
   BucketsPaneState,
   BucketsSearchScreen,
-  ChannelHeader,
-  ChannelHeaderItemsProvider,
-  ChannelNestedSidebar,
-  ScreenHeader,
-  XStack,
-  YStack,
-  useIsWindowNarrow,
-  useRegisterChannelHeaderItem,
-} from '../ui';
+} from '../ui/components/BucketsChannel';
 import { FixtureWrapper } from './FixtureWrapper';
 
 const rootFolders: BucketItem[] = [

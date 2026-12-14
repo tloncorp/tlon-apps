@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { getNativeEmoji } from './data';
+import { getNativeEmoji, searchEmojis } from './data';
 
 describe('getNativeEmoji', () => {
   test('resolves shortcodes to native glyphs', () => {
@@ -32,4 +32,10 @@ describe('getNativeEmoji', () => {
     expect(getNativeEmoji('this is a whole sentence')).toBeUndefined();
     expect(getNativeEmoji('👍 and some trailing words')).toBeUndefined();
   });
+});
+
+test('emoji search resolves shortcodes and keywords after loading the picker', () => {
+  expect(searchEmojis('').length).toBeGreaterThan(0);
+  expect(searchEmojis('rocket').map((emoji) => emoji.id)).toContain('rocket');
+  expect(searchEmojis('thumb').map((emoji) => emoji.id)).toContain('+1');
 });

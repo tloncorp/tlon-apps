@@ -1161,6 +1161,19 @@ const ConversationPostListAttempt = React.forwardRef<
     const finishUserNavigation = React.useCallback(() => {
       userNavigationActive.current = false;
     }, []);
+    // LegendList shares a gate between both edges. A fling across a short
+    // page can reach the top without ever leaving both prefetch thresholds.
+    const checkStartOnSettle = React.useRef(false);
+    const handleStartReached = React.useCallback(() => {
+      checkStartOnSettle.current = false;
+      onStartReached?.();
+    }, [onStartReached]);
+    const finishGesture = React.useCallback(() => {
+      finishUserNavigation();
+      if (checkStartOnSettle.current && listRef.current?.getState().isAtStart) {
+        handleStartReached();
+      }
+    }, [finishUserNavigation, handleStartReached]);
     const markUserScrolled = React.useCallback(() => {
       followsViewportEnd.current = false;
       userNavigationActive.current = true;
@@ -1654,12 +1667,13 @@ const ConversationPostListAttempt = React.forwardRef<
         onScroll={scrollDiagnostics.onScroll}
         onScrollBeginDrag={() => {
           noteScrollBeginDrag();
+          checkStartOnSettle.current = true;
           markUserScrolled();
           releaseHistoryReshape();
         }}
         onScrollEndDrag={() => {
           noteScrollEndDrag();
-          finishUserNavigation();
+          finishGesture();
         }}
         onMomentumScrollBegin={() => {
           noteMomentumScrollBegin();
@@ -1667,9 +1681,9 @@ const ConversationPostListAttempt = React.forwardRef<
         }}
         onMomentumScrollEnd={() => {
           noteMomentumScrollEnd();
-          finishUserNavigation();
+          finishGesture();
         }}
-        onStartReached={onStartReached}
+        onStartReached={handleStartReached}
         onStartReachedThreshold={onStartReachedThreshold}
         onEndReached={onEndReached}
         onEndReachedThreshold={onEndReachedThreshold}

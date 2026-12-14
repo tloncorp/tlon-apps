@@ -1,5 +1,7 @@
 import type { StorageItemConfig } from '../storageItem';
 
+export type BinaryStorageValue = Blob | ArrayBuffer | string;
+
 export interface StorageMethods<V = string> {
   getItem: (key: string) => Promise<V | null>;
   setItem: (key: string, value: V) => Promise<void>;

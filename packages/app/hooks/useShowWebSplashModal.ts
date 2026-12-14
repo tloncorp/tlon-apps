@@ -2,12 +2,15 @@ import * as api from '@tloncorp/api';
 import { getConstants } from '@tloncorp/api/types/constants';
 import * as store from '@tloncorp/shared/store';
 
-// Matches the web app's mobile routing breakpoint.
-const MOBILE_VIEWPORT_QUERY = '(max-width: 767px)';
+import { MOBILE_VIEWPORT_QUERY } from '../constants';
 
-export const useShowWebSplashModal = () => {
-  const { data: wayfinding, isLoading } = store.useWayfindingCompletion();
-  const { data: personalGroup } = store.usePersonalGroup();
+function canShowWebSplash() {
+  if (
+    typeof window === 'undefined' ||
+    !window.matchMedia(MOBILE_VIEWPORT_QUERY).matches
+  ) {
+    return false;
+  }
 
   try {
     const constants = getConstants();
@@ -19,22 +22,17 @@ export const useShowWebSplashModal = () => {
   }
 
   try {
-    if (!api.getCurrentUserIsHosted()) {
-      return false;
-    }
+    return api.getCurrentUserIsHosted();
   } catch (e) {
     // getCurrentUserIsHosted() can throw before client init; hide modal until ready.
     return false;
   }
+}
 
-  const isMobileDevice =
-    typeof window !== 'undefined' &&
-    window.matchMedia(MOBILE_VIEWPORT_QUERY).matches;
-  if (!isMobileDevice) {
-    return false;
-  }
-
-  return Boolean(
-    personalGroup && !isLoading && !(wayfinding?.completedSplash ?? true)
-  );
+export const useShowWebSplashModal = () => {
+  const { data: wayfinding, isLoading } = store.useWayfindingCompletion();
+  const eligible =
+    !isLoading && wayfinding?.completedSplash === false && canShowWebSplash();
+  const { data: personalGroup } = store.usePersonalGroup({ enabled: eligible });
+  return eligible && !!personalGroup;
 };

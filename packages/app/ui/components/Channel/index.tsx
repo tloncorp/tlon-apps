@@ -58,7 +58,6 @@ import { PostCollectionView } from '../PostCollectionView';
 import SystemNotices, { hasRelevantJoinRequests } from '../SystemNotices';
 import { AgentOnboardingBackTooltip } from '../Wayfinding/Notices';
 import {
-  floatingHeaderCaptionClearance,
   floatingPinnedPostBannerClearance,
   getPostCollectionTopInset,
   useConversationInsets,
@@ -84,7 +83,6 @@ import { ConversationLayout } from './ConversationLayout';
 import { ConversationSkeleton } from './ConversationSkeleton';
 import { PinnedPostBanner } from './PinnedPostBanner';
 import { PostView } from './PostView';
-import { ProjectCaption } from './ProjectCaption';
 import { ProjectEmptyChat } from './ProjectEmptyChat';
 import { type ChannelProject, ProjectPinsBar } from './ProjectPinsBar';
 import { ReadOnlyNotice } from './ReadOnlyNotice';
@@ -291,6 +289,7 @@ interface ChannelProps {
   initialChannelUnread?: db.ChannelUnread | null;
   /** Called once the list's first screen of posts is on display. */
   onFirstScreenShown?: () => void;
+  showingPreview?: boolean;
   selectedPostId?: string | null;
   posts: db.Post[] | null;
   group: db.Group | null;
@@ -348,6 +347,7 @@ export function Channel({
   channel,
   initialChannelUnread,
   onFirstScreenShown,
+  showingPreview,
   posts,
   selectedPostId,
   group,
@@ -567,7 +567,7 @@ export function Channel({
   const { attachAssets } = useAttachmentContext();
 
   const isUserActive = useIsUserActive();
-  const hasLoaded = !!(posts && channel);
+  const hasLoaded = !!(posts && channel && !showingPreview);
   const shouldCheckThreadUnreadActivity =
     channel?.type === 'dm' ||
     channel?.type === 'groupDm' ||
@@ -893,7 +893,6 @@ export function Channel({
   );
 
   const isProjectMainChat = project?.isMainChat ?? false;
-  const groupTitle = utils.useGroupTitle(group);
   const projectHasPanel = !!project?.panel;
   const onPressAddProjectChannel = project?.onPressAddChannel;
   // Where there is a side nav; a desktop sidebar keeps the usual welcome.
@@ -950,17 +949,10 @@ export function Channel({
   const shouldRenderPinnedPostBanner =
     shouldShowPinnedPostBanner && !!pinnedPost && !isPinnedPostBannerDismissed;
   const usesFloatingPinnedPostBanner = isChatChannel && supportsLiquidGlass();
-  const projectCaption =
-    project?.panel &&
-    !project.isMainChat &&
-    draftInputPresentationMode !== 'fullscreen'
-      ? groupTitle
-      : null;
-  const captionHeight = projectCaption ? floatingHeaderCaptionClearance : 0;
-  const floatingBannersHeight = usesFloatingPinnedPostBanner
-    ? captionHeight +
-      (shouldRenderPinnedPostBanner ? floatingPinnedPostBannerClearance : 0)
-    : 0;
+  const floatingBannersHeight =
+    usesFloatingPinnedPostBanner && shouldRenderPinnedPostBanner
+      ? floatingPinnedPostBannerClearance
+      : 0;
   const usesBotBauble =
     isBotDm &&
     isNarrow &&
@@ -1149,20 +1141,11 @@ export function Channel({
                             }
                           />
                         ) : null}
-                        {projectCaption ? (
-                          <ProjectCaption
-                            title={projectCaption}
-                            floating={usesFloatingPinnedPostBanner}
-                            floatingHeaderHeight={floatingHeaderHeight}
-                          />
-                        ) : null}
                         {shouldRenderPinnedPostBanner && pinnedPost && (
                           <PinnedPostBanner
                             post={pinnedPost}
                             floating={usesFloatingPinnedPostBanner}
-                            floatingHeaderHeight={
-                              floatingHeaderHeight + captionHeight
-                            }
+                            floatingHeaderHeight={floatingHeaderHeight}
                             onPressPost={goToPost}
                             onDismiss={() => {
                               if (pinnedPostId) {

@@ -1,21 +1,19 @@
 import { sql } from 'drizzle-orm';
 
-import { createDevLogger, escapeLog, listDebugLabel } from '../debug';
+import { createDevLogger } from '../debug';
 import { AnalyticsEvent, AnalyticsSeverity } from '../domain';
-import { perfEnabled, perfLog } from '../perfLog';
-import * as changeListener from './changeListener';
+import { invalidateTables } from './changeListener';
 import {
   AnySqliteDatabase,
   AnySqliteTransaction,
   client,
   shouldReportQueryError,
 } from './client';
-import { queryClient } from './reactQuery';
 import { TableName } from './types';
 
 const logger = createDevLogger('query', false);
 
-export interface QueryMeta<TOptions> {
+export interface QueryMeta<TOptions, TReturn> {
   /**
    * Used to label logs.
    */
@@ -23,7 +21,7 @@ export interface QueryMeta<TOptions> {
   /**
    * Tables which should be considered changed after this query is executed.
    */
-  tableEffects: TableParam<TOptions>;
+  tableEffects: TableParam<TOptions, TReturn>;
   /**
    * Tables where changes cause this query to become stale. (If it's a live
    * query, changes to these tables should trigger a re-fetch)
@@ -34,7 +32,7 @@ export interface QueryMeta<TOptions> {
 export interface QueryCtx {
   db: AnySqliteTransaction | AnySqliteDatabase;
   pendingEffects: Set<TableName>;
-  meta: QueryMeta<any>;
+  meta: QueryMeta<any, never>;
   /**
    * Label of the outermost transaction on this ctx. Lives on the ctx (not
    * meta) because meta is shared across concurrent invocations of the same
@@ -47,18 +45,18 @@ export interface QueryCtx {
 export type WrappedQuery<TOptions, TReturn> = (TOptions extends QueryCtx
   ? (ctx?: QueryCtx) => Promise<TReturn>
   : (options: TOptions, ctx?: QueryCtx) => Promise<TReturn>) & {
-  meta: QueryMeta<TOptions>;
+  meta: QueryMeta<TOptions, TReturn>;
 };
 
 type QueryFn<TOptions, TReturn> = TOptions extends QueryCtx
   ? (ctx: QueryCtx) => Promise<TReturn>
   : (options: TOptions, ctx: QueryCtx) => Promise<TReturn>;
 
-type TableParam<TOptions> =
+type TableParam<TOptions, TReturn = void> =
   | TableName[]
   | (TOptions extends QueryCtx
       ? () => TableName[]
-      : (options: TOptions) => TableName[]);
+      : (options: TOptions, result: TReturn) => TableName[]);
 
 export const createReadQuery = <TOptions, TReturn>(
   label: string,
@@ -75,7 +73,7 @@ export const createReadQuery = <TOptions, TReturn>(
 export const createWriteQuery = <TOptions, TReturn>(
   label: string,
   queryFn: QueryFn<TOptions, TReturn>,
-  tableEffects: TableParam<TOptions>
+  tableEffects: TableParam<TOptions, TReturn>
 ): WrappedQuery<TOptions, TReturn> => {
   return createQuery(queryFn, {
     label,
@@ -86,7 +84,7 @@ export const createWriteQuery = <TOptions, TReturn>(
 
 export const createQuery = <TOptions, TReturn>(
   queryFn: QueryFn<TOptions, TReturn>,
-  meta: QueryMeta<TOptions>
+  meta: QueryMeta<TOptions, TReturn>
 ): WrappedQuery<TOptions, TReturn> => {
   if (queryFn.length === 0) {
     console.warn(
@@ -121,7 +119,7 @@ export const createQuery = <TOptions, TReturn>(
         if (meta?.tableEffects) {
           const effects =
             typeof meta.tableEffects === 'function'
-              ? meta.tableEffects(options!)
+              ? meta.tableEffects(options!, result)
               : meta.tableEffects;
           if (effects.length) {
             effects.forEach((e) => resolvedCtx.pendingEffects.add(e));
@@ -171,7 +169,7 @@ export async function batchEffects<T>(
  * create one if missing.
  */
 export async function withCtxOrDefault<T>(
-  meta: QueryMeta<any>,
+  meta: QueryCtx['meta'],
   ctx: QueryCtx | null | undefined,
   queryFn: (ctx: QueryCtx) => T
 ) {
@@ -184,51 +182,7 @@ export async function withCtxOrDefault<T>(
   const pendingEffects = new Set<TableName>();
   const result = await queryFn({ meta, pendingEffects, db: client });
 
-  // Invalidate queries based on affected tables. We run in the next tick to
-  // prevent possible loops.
-  setTimeout(() => {
-    changeListener.flush();
-    if (!pendingEffects.size) {
-      return;
-    }
-    const invalidated: string[] = [];
-    const scanStart = perfEnabled()
-      ? typeof performance !== 'undefined' && performance.now
-        ? performance.now()
-        : Date.now()
-      : 0;
-    let scanned = 0;
-    queryClient.invalidateQueries({
-      predicate: (query) => {
-        scanned++;
-        const tableKey = query.queryKey[1];
-        const shouldInvalidate =
-          tableKey instanceof Set && setsOverlap(tableKey, pendingEffects);
-        if (shouldInvalidate) {
-          invalidated.push(query.queryHash);
-        }
-        return shouldInvalidate;
-      },
-    });
-    if (perfEnabled()) {
-      const now =
-        typeof performance !== 'undefined' && performance.now
-          ? performance.now()
-          : Date.now();
-      perfLog('invalidateQueries', {
-        ms: +(now - scanStart).toFixed(1),
-        label: meta.label ?? 'unknown',
-        scanned,
-        invalidated: invalidated.length,
-        effects: Array.from(pendingEffects).join(','),
-      });
-    }
-    logger.log(
-      `${meta.label}:triggered:${listDebugLabel(pendingEffects)}`,
-      'invalidating',
-      invalidated.map(escapeLog)
-    );
-  }, 0);
+  invalidateTables(pendingEffects, meta.label);
   return result;
 }
 
@@ -333,13 +287,4 @@ export async function withTransactionCtx<T>(
       }
     });
   });
-}
-
-function setsOverlap(setA: Set<unknown>, setB: Set<unknown>) {
-  for (const v of setA) {
-    if (setB.has(v)) {
-      return true;
-    }
-  }
-  return false;
 }

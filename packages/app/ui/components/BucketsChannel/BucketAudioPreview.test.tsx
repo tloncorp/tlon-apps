@@ -41,7 +41,6 @@ vi.mock('../../../hooks/useAppStatusChange', () => ({
   useAppStatusChange: vi.fn(),
 }));
 vi.mock('react-native', () => ({ Linking: { openURL: vi.fn() } }));
-vi.mock('../../../ui', () => ({ canPreviewFromText: () => false }));
 vi.mock('@tloncorp/ui', () => ({
   FilePreview: Object.assign(() => null, { fileExtensionFrom: () => 'MP3' }),
   Pressable: 'Pressable',

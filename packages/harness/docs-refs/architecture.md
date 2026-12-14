@@ -397,6 +397,13 @@ Arvo and durable ACP queues; there is no direct executor-to-client stream.
   tools, the check is by the host's name, not the address it resolves to;
   address-level isolation belongs to the host. MCP and model catalog requests
   do not follow redirects.
+- Results of the administrative tool list each saved header of a model
+  configuration or MCP server by name with `set: true`, without its value; a
+  configure call may send such an entry back without a value, which keeps the
+  saved one only for the same setting, name and URL. Provider credentials are
+  owner-only there: `harness/credential/set`, a non-empty `key` on a configure
+  call and every `harness/provider/login` action except `status` are refused
+  (see [methods](acp.md#methods)).
 - External channels and remote peers require narrow typed adapters.
 
 ## Durable workspace records

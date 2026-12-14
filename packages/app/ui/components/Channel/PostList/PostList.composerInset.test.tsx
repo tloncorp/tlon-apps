@@ -145,6 +145,7 @@ vi.mock('@legendapp/list/keyboard', async () => {
         useImperativeHandle(ref, () => ({
           getState: () => ({
             ...state.geometry,
+            isAtStart: state.geometry.scroll === 0,
             isNearEnd: true,
             listen: () => () => {},
           }),
@@ -206,7 +207,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderList() {
+function renderList(onStartReached?: () => void) {
   return (
     <PostList
       anchor={null}
@@ -214,6 +215,7 @@ function renderList() {
       channel={{ id: 'chat' } as never}
       collectionLayoutType="compact-list-bottom-to-top"
       numColumns={1}
+      onStartReached={onStartReached}
       postsWithNeighbors={
         [{ post: { id: 'post' }, previous: null, next: null }] as never
       }
@@ -222,9 +224,9 @@ function renderList() {
   );
 }
 
-function mount() {
+function mount(onStartReached?: () => void) {
   act(() => {
-    renderer = create(renderList());
+    renderer = create(renderList(onStartReached));
   });
 }
 
@@ -239,6 +241,26 @@ function tick() {
   frames.clear();
   act(() => callbacks.forEach((callback) => callback(0)));
 }
+
+it('requests a missed history page at the top only once per gesture', () => {
+  const loadOlder = vi.fn();
+  mount(loadOlder);
+  const fire = (event: string) =>
+    act(() => (state.listProps[event] as () => void)());
+
+  fire('onScrollBeginDrag');
+  fire('onScrollEndDrag');
+  expect(loadOlder).not.toHaveBeenCalled();
+  state.geometry.scroll = 0;
+  fire('onMomentumScrollEnd');
+  expect(loadOlder).toHaveBeenCalledTimes(1);
+
+  fire('onScrollBeginDrag');
+  fire('onStartReached');
+  fire('onScrollEndDrag');
+  fire('onMomentumScrollEnd');
+  expect(loadOlder).toHaveBeenCalledTimes(2);
+});
 
 describe('conversation composer and keyboard insets', () => {
   it('collapses tab clearance with the keyboard and preserves it across a send', () => {

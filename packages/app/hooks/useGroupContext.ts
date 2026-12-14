@@ -67,32 +67,6 @@ export const useGroupContext = ({
     return group?.members.filter((m) => m.status === 'invited') ?? [];
   }, [group?.members]);
 
-  const groupNavSectionsWithChannels = useMemo(() => {
-    return groupNavSections.map((section) => ({
-      ...section,
-      channels: groupChannels
-        .filter((channel) =>
-          section.channels.map((c) => c.channelId).includes(channel.id)
-        )
-        .map((c) => ({
-          ...c,
-          index:
-            section.channels.find((ch) => ch.channelId === c.id)
-              ?.channelIndex ?? 0,
-        }))
-        .sort((a, b) => {
-          const aIndex =
-            section.channels.find((c) => c.channelId === a.id)?.channelIndex ??
-            0;
-          const bIndex =
-            section.channels.find((c) => c.channelId === b.id)?.channelIndex ??
-            0;
-
-          return aIndex - bIndex;
-        }),
-    }));
-  }, [groupNavSections, groupChannels]);
-
   const setGroupMetadata = useCallback(
     async (metadata: db.ClientMeta) => {
       if (group) {
@@ -437,7 +411,6 @@ export const useGroupContext = ({
     groupInvites,
     groupChannels,
     groupNavSections,
-    groupNavSectionsWithChannels,
     currentUserId,
     currentUserIsAdmin,
     setGroupMetadata,

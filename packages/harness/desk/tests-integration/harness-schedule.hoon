@@ -866,11 +866,11 @@
     `!>(`hand-authority:adapter`?~(found [| ~] [& ceiling.u.found]))
   ?:  ?=([%gx @ %harness-tlon @ %browser-owner @ %noun ~] path)
     =/  found  (~(get by lanes) (snag 5 `(list @ta)`path))
-    ?.  ?&  ?=(^ found)  dm.u.found  =(~nec actor.u.found)
+    ?.  ?&  ?=(^ found)  =(~nec actor.u.found)
             =(%source (snag 5 `(list @ta)`path))
         ==
       `!>(`(unit [@t @t @t])`~)
-    `!>(`(unit [@t @t @t])`[~ 'source-binding' owner-dm '~nec'])
+    `!>(`(unit [@t @t @t])`[~ 'source-binding' ?:(dm.u.found owner-dm room) '~nec'])
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] path)
     =/  found  (~(get by lanes) (snag 5 `(list @ta)`path))
     `!>(?~(found | &(=(~nec actor.u.found) dm.u.found)))
@@ -1652,11 +1652,12 @@
 ::  call. The old desk omitted the direct server from the run's config.
 ::
 ++  ex-scheduled-browser
-  |=  mode=?(%legacy %narrowed %group %revoked %retry %follow-up)
+  |=  mode=?(%legacy %narrowed %group %group-revoked %revoked %retry %follow-up)
   =/  m  (mare ,~)
   ^-  form:m
-  =/  address  ?:(=(%group mode) room owner-dm)
-  =/  server  ?:(=(%group mode) '~zod-mcp' 'kernel-browser')
+  =/  group  ?=(?(%group %group-revoked) mode)
+  =/  address  ?:(group room owner-dm)
+  =/  server  ?:(group '~zod-mcp' 'kernel-browser')
   =/  held=(list tool-grant:h)  ~[[%mcp server]]
   =/  work  (tlon-job ~nec address)
   =.  tools.work  held
@@ -1668,7 +1669,7 @@
         ['~zod-mcp' ['Aggregate' 'urbit://~zod/mcp-proxy' ~ &]]
     ==
   =/  run-tools=(list tool-grant:h)
-    ?:(=(%group mode) [%scheduled-browser held] ~)
+    ?:(group held ~)
   =.  s  (with-tools s run-sid.work run-tools)
   =?  sessions.s  =(%narrowed mode)
     =/  run  (~(got by sessions.s) run-sid.work)
@@ -1683,15 +1684,19 @@
   =/  request  (snag 0 (requests ran))
   ;<  ~  bind:m  (ex-equal !>((offers (catalog ran) 'browser_share')) !>(|))
   ::  Remove ownership after the model request, before its tool call arrives.
-  =?  lanes  =(%revoked mode)  (my ~[['source' (tlon-lane ~bus address ~)]])
+  =?  lanes  ?=(?(%revoked %group-revoked) mode)  (my ~[['source' (tlon-lane ~bus address ~)]])
   ;<  ~  bind:m  (set-scry-gate (tlon-scry lanes))
   ;<  active=http-card:renew  bind:m
     ?.  ?=(?(%retry %follow-up) mode)  (pure:(mare ,http-card:renew) request)
     (scheduled-browser-request mode request run-sid.work)
-  =/  name  ?:(=(%group mode) 'browser_browser_session_create' 'browser_session_create')
+  =/  name  ?:(group 'browser_browser_session_create' 'browser_session_create')
   =/  args  (en:json:html (pairs:enjs:format ~[['server' %s server] ['name' %s name] ['arguments' %s '{}']]))
   ;<  result=(list card)  bind:m
     (do-arvo wire.active (answer:hand '' ~[['browse' 'call_mcp_tool' args]]))
+  ?:  =(%group mode)
+    %+  ex-equal
+      !>((lien result |=(=card ?=([%pass [%local-mcp-request *] %agent *] card))))
+    !>(&)
   ?:  ?=(?(%legacy %retry) mode)
     %+  ex-equal
       !>((lien result |=(=card ?=([%pass [%tool-2 *] %arvo %i %request *] card))))
@@ -1711,9 +1716,12 @@
 ++  test-removing-the-direct-route-from-a-schedules-config-stops-browser-calls
   %-  eval-mare
   (ex-scheduled-browser %narrowed)
-++  test-an-owners-channel-schedule-cannot-grant-itself-the-browser
+++  test-an-owners-channel-schedule-can-use-its-saved-proxy-grant
   %-  eval-mare
   (ex-scheduled-browser %group)
+++  test-a-channel-schedule-losing-its-owner-before-dispatch-cannot-use-the-browser
+  %-  eval-mare
+  (ex-scheduled-browser %group-revoked)
 ++  test-an-owner-dm-schedule-losing-its-owner-before-dispatch-cannot-use-the-browser
   %-  eval-mare
   (ex-scheduled-browser %revoked)

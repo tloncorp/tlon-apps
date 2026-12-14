@@ -13,27 +13,33 @@ import {
   MatchingResponse,
 } from '@tloncorp/api/urbit/negotiation';
 import { debounce } from 'lodash';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 
 import { queryClient } from '../db';
 import { createDevLogger } from '../debug';
+import { getClientGeneration } from './session';
 
 const logger = createDevLogger('useNegotiation', false);
 
 // The agents whose protocol version the client negotiates.
 export type NegotiatedApp = 'groups' | 'chat' | 'channels';
 
-function watchNegotiation(
+async function watchNegotiation(
   app: NegotiatedApp,
-  handler: (event: MatchingEvent) => void
+  handler: (event: MatchingEvent) => void,
+  onRejected: (error: unknown) => void
 ) {
   switch (app) {
     case 'groups':
-      return subscribeRequest(groups.negotiateNotify)({}, handler);
+      return subscribeRequest(groups.negotiateNotify)({}, handler, onRejected);
     case 'chat':
-      return subscribeRequest(chat.negotiateNotify)({}, handler);
+      return subscribeRequest(chat.negotiateNotify)({}, handler, onRejected);
     case 'channels':
-      return subscribeRequest(channels.negotiateNotify)({}, handler);
+      return subscribeRequest(channels.negotiateNotify)(
+        {},
+        handler,
+        onRejected
+      );
   }
 }
 
@@ -48,66 +54,54 @@ function scryNegotiation(app: NegotiatedApp) {
   }
 }
 
-function negotiationUpdater(
-  event: MatchingEvent | null,
-  queryKey: string[],
-  invalidate: React.MutableRefObject<() => void>
-) {
-  if (event && event.match === true) {
-    queryClient.setQueryData(queryKey, (prev: MatchingResponse | undefined) => {
-      if (prev === undefined) {
-        return prev;
+// Each desk app publishes one feed covering all hosts. Urbit replays it on
+// reconnect, so it belongs to the login, not an individual channel screen.
+const watchedGeneration = new Map<NegotiatedApp, number>();
+
+function ensureNegotiationWatch(app: NegotiatedApp, queryKey: string[]) {
+  const generation = getClientGeneration();
+  if (watchedGeneration.get(app) === generation) return;
+  watchedGeneration.set(app, generation);
+
+  const invalidate = debounce(
+    () => {
+      if (generation === getClientGeneration()) {
+        queryClient.invalidateQueries({ queryKey, refetchType: 'none' });
       }
+    },
+    300,
+    { leading: true, trailing: true }
+  );
 
-      const newPrev = { ...prev };
-
-      newPrev[event.gill] = 'match';
-
-      return newPrev;
-    });
-  } else if (event && event.match === false) {
-    queryClient.setQueryData(queryKey, (prev: MatchingResponse | undefined) => {
-      if (prev === undefined) {
-        return prev;
-      }
-
-      const newPrev = { ...prev };
-
-      newPrev[event.gill] = 'clash';
-
-      return newPrev;
-    });
-  }
-
-  invalidate.current();
+  const onEvent = (event: MatchingEvent | null) => {
+    if (generation !== getClientGeneration()) return;
+    if (event) {
+      queryClient.setQueryData<MatchingResponse>(
+        queryKey,
+        (prev) =>
+          prev && { ...prev, [event.gill]: event.match ? 'match' : 'clash' }
+      );
+    }
+    invalidate();
+  };
+  const onRejected = (error: unknown) => {
+    if (watchedGeneration.get(app) !== generation) return;
+    watchedGeneration.delete(app);
+    invalidate.cancel();
+    logger.trackError('Failed to watch negotiations', { app, error });
+  };
+  watchNegotiation(app, onEvent, onRejected).catch(onRejected);
 }
 
 export function useNegotiation(
   app: NegotiatedApp,
-  agent: string,
   { enabled = true }: { enabled?: boolean } = {}
 ) {
   const queryKey = useMemo(() => ['negotiation', app], [app]);
 
-  const invalidate = useRef(
-    debounce(
-      () => {
-        queryClient.invalidateQueries({ queryKey, refetchType: 'none' });
-      },
-      300,
-      {
-        leading: true,
-        trailing: true,
-      }
-    )
-  );
-
   useEffect(() => {
-    if (!enabled) return;
-    watchNegotiation(app, (event: MatchingEvent) =>
-      negotiationUpdater(event, queryKey, invalidate)
-    );
-  }, [agent, app, enabled, queryKey]);
+    if (enabled) ensureNegotiationWatch(app, queryKey);
+  }, [app, enabled, queryKey]);
 
   return useQuery<MatchingResponse>({
     queryKey,
@@ -118,7 +112,7 @@ export function useNegotiation(
 }
 
 export function useNegotiate(ship: string, app: NegotiatedApp, agent: string) {
-  const { data, ...rest } = useNegotiation(app, agent);
+  const { data, ...rest } = useNegotiation(app);
 
   if (rest.isLoading || rest.isError || data === undefined) {
     return { ...rest, status: 'await', matchedOrPending: true };
@@ -130,12 +124,6 @@ export function useNegotiate(ship: string, app: NegotiatedApp, agent: string) {
     data[`${ship}/${agent}`] === 'match' ||
     data[`${ship}/${agent}`] === 'await';
 
-  logger.log(
-    'Negotiation data:',
-    status,
-    matchedOrPending,
-    JSON.stringify(data)
-  );
   if (isInData) {
     return {
       ...rest,
@@ -152,7 +140,7 @@ export function useNegotiateMulti(
   app: NegotiatedApp,
   agent: string
 ) {
-  const { data, ...rest } = useNegotiation(app, agent);
+  const { data, ...rest } = useNegotiation(app);
 
   if (rest.isLoading || rest.isError || data === undefined) {
     return { ...rest, matchedOrPending: true };
@@ -179,7 +167,7 @@ export function useNegotiateMulti(
 export function useGroupsNegotiationClashes({
   enabled = true,
 }: { enabled?: boolean } = {}): string[] {
-  const { data } = useNegotiation('groups', 'groups', { enabled });
+  const { data } = useNegotiation('groups', { enabled });
   return useMemo(() => {
     if (!data) return [];
     return Object.entries(data)
@@ -190,7 +178,7 @@ export function useGroupsNegotiationClashes({
 
 // Only %chat accepts the chat-negotiate mark.
 export function useForceNegotiationUpdate(ships: string[], app: 'chat') {
-  const { data } = useNegotiation(app, app);
+  const { data } = useNegotiation(app);
   const unknownShips = useMemo(
     () =>
       ships.filter(

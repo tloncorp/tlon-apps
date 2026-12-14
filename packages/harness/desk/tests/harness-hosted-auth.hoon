@@ -19,6 +19,7 @@
     keys:fixture-start
     'test-login'
     1
+    |
     (reply 200 '{"device_auth_id":"PRIVATE_DEVICE","user_code":"VISIBLE_CODE","interval":"5"}')
     now
   ==
@@ -32,18 +33,31 @@
     keys:fixture-poll
     'test-login'
     2
+    |
     (reply 200 '{"authorization_code":"PRIVATE_CODE","code_verifier":"PRIVATE_VERIFIER"}')
     (add now ~s6)
   ==
-++  fixture-verify
+++  fixture-release
   ^-  result:hosted
   %:  receive:hosted
     db:fixture-exchange
     keys:fixture-exchange
     'test-login'
     3
+    |
     (reply 200 '{"access_token":"PRIVATE_ACCESS","refresh_token":"PRIVATE_REFRESH"}')
     (add now ~s7)
+  ==
+++  fixture-verify
+  ^-  result:hosted
+  %:  receive:hosted
+    db:fixture-release
+    keys:fixture-release
+    'test-login'
+    4
+    |
+    (reply 200 '{"version":"1.234.5"}')
+    (add now ~s8)
   ==
 ++  fixture-done
   ^-  result:hosted
@@ -51,9 +65,63 @@
     db:fixture-verify
     keys:fixture-verify
     'test-login'
-    4
+    5
+    &
     (reply 200 '{"models":[{"slug":"fixture-model","display_name":"Fixture"}]}')
-    (add now ~s8)
+    (add now ~s9)
+  ==
+++  test-openai-verifies-the-login-with-the-published-codex-version
+  =/  release  (first-request cards:fixture-release)
+  =/  verify  (first-request cards:fixture-verify)
+  ;:  weld
+      (expect-eq !>([%'GET' codex-release-url:auth ~ ~]) !>(release))
+      %+  expect-eq
+        !>('https://chatgpt.com/backend-api/codex/models?client_version=1.234.5')
+      !>(url.verify)
+      %+  expect-eq
+        !>(~[['authorization' 'Bearer PRIVATE_ACCESS'] ['accept' 'application/json']])
+      !>(header-list.verify)
+  ==
+++  first-request
+  |=  cards=(list card:hosted)
+  ^-  request:http
+  =/  raw  (snag 0 cards)
+  ?>  ?=([%pass * %arvo %i %request *] raw)
+  =/  http=http-card:renew  raw
+  request.http
+++  test-release-timeout-uses-the-fallback-and-fences-the-late-response
+  =/  stale  (add now ~s10)
+  =/  timed  (wake:hosted db:fixture-release ~ 'test-login' 4 & stale)
+  =/  request  (first-request cards.timed)
+  =/  late  (receive:hosted db.timed ~ 'test-login' 4 | (reply 200 '{"version":"2.3.4"}') stale)
+  ;:  weld
+      (expect-eq !>(device-models:auth) !>(url.request))
+      (expect-eq !>(%verify) !>(phase:(~(got by flows.db.timed) 'test-login')))
+      (expect-eq !>(db.timed) !>(db.late))
+      (expect-eq !>(~) !>(cards.late))
+  ==
+++  test-late-release-reply-before-timeout-wake-verifies-once
+  =/  at  (add now ~s10)
+  =/  late  (receive:hosted db:fixture-release ~ 'test-login' 4 | (reply 200 '{"version":"9.9.9"}') at)
+  =/  stale  (wake:hosted db.late ~ 'test-login' 4 & at)
+  ;:  weld
+      (expect-eq !>(device-models:auth) !>(url:(first-request cards.late)))
+      (expect-eq !>(~) !>(cards.stale))
+      (expect-eq !>(db.late) !>(db.stale))
+  ==
+++  test-refused-discovered-version-retries-sign-in-once
+  =/  at  (add now ~s9)
+  =/  rejected  (reply 400 '{}')
+  =/  retry  (receive:hosted db:fixture-verify ~ 'test-login' 5 & rejected at)
+  =/  last  (receive:hosted db.retry ~ 'test-login' 6 | rejected at)
+  =/  first  (snag 0 cards:fixture-verify)
+  =/  second  (snag 0 cards.retry)
+  ;:  weld
+      (expect !>(?=([%pass [%hosted-auth-catalog *] %arvo %i %request *] first)))
+      (expect !>(?=([%pass [%hosted-auth *] %arvo %i %request *] second)))
+      (expect-eq !>(device-models:auth) !>(url:(first-request cards.retry)))
+      (expect-eq !>(%error) !>(phase:(~(got by flows.db.last) 'test-login')))
+      (expect-eq !>(~) !>(cards.last))
   ==
 ++  test-model-catalog-allows-large-provider-metadata
   =/  body
@@ -69,9 +137,10 @@
       db:fixture-verify
       keys:fixture-verify
       'test-login'
-      4
+      5
+      &
       (reply 200 body)
-      (add now ~s8)
+      (add now ~s9)
     ==
   =/  expected  [%a ~[(pairs:enjs:format ~[['id' %s 'fixture-model'] ['name' %s 'Fixture']])]]
   =/  catalog  (~(get by catalogs.db.done) 'openai')
@@ -88,9 +157,10 @@
       db:fixture-verify
       keys:fixture-verify
       'test-login'
-      4
+      5
+      &
       response
-      (add now ~s8)
+      (add now ~s9)
     ==
   =/  f  (~(got by flows.db.failed) 'test-login')
   ;:  weld
@@ -109,6 +179,7 @@
       keys:fixture-exchange
       'test-login'
       3
+      |
       response
       (add now ~s7)
     ==
@@ -125,6 +196,7 @@
       keys:fixture-exchange
       'test-login'
       3
+      |
       (reply 200 '{"access_token":null,"refresh_token":"PRIVATE_REFRESH"}')
       (add now ~s7)
     ==
@@ -140,9 +212,10 @@
       db:fixture-verify
       keys:fixture-verify
       'test-login'
-      4
+      5
+      &
       (reply 200 'PRIVATE_PROVIDER_BODY')
-      (add now ~s8)
+      (add now ~s9)
     ==
   ;:  weld
       %+  expect-eq
@@ -200,6 +273,7 @@
       keys.cleared
       'test-login'
       3
+      |
       (reply 200 '{"access_token":"MUST_NOT_SAVE"}')
       now
     ==
@@ -215,6 +289,7 @@
       keys:fixture-poll
       'test-login'
       2
+      |
       (reply 403 'PRIVATE_PROVIDER_BODY')
       now
     ==
@@ -231,6 +306,7 @@
       keys.timed
       'test-login'
       1
+      |
       (reply 200 '{"device_auth_id":"late","user_code":"late"}')
       (add now ~s32)
     ==
@@ -242,6 +318,7 @@
       keys:fixture-start
       'test-login'
       1
+      |
       (reply 200 '{"device_auth_id":"late","user_code":"late"}')
       (add now ~s31)
     ==
@@ -253,6 +330,7 @@
       keys:fixture-start
       'test-login'
       1
+      |
       (reply 500 'PRIVATE_TOKEN')
       now
     ==
@@ -281,6 +359,7 @@
       keys.sent
       'test-login'
       1
+      |
       (reply 200 '{"data":[{"id":"fixture-model"}]}')
       now
     ==
@@ -321,9 +400,10 @@
       db:fixture-verify
       changed
       'test-login'
-      4
+      5
+      &
       (reply 200 '{"models":[]}')
-      (add now ~s8)
+      (add now ~s9)
     ==
   =/  login  (~(got by flows.db.result) 'test-login')
   ;:  weld

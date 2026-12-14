@@ -4,7 +4,7 @@
 /-  h=harness, ac=acp, *harness-store, renew=harness-oauth
 /+  *test-agent, admin=harness-admin, policy=harness-defaults, hl=harness,
     hj=harness-json, corpus-json=harness-corpus-json, peer-policy=harness-peer-policy,
-    j=harness-provider-wire, auth=harness-auth, mc=harness-model-context,
+    j=harness-provider-wire, auth=harness-auth,
     effects=harness-effects, local-mcp=harness-local-mcp
 /=  head  /app/harness
 |%
@@ -83,12 +83,11 @@
 ::
 ++  setup
   |=  saved=current-state
-  =/  m  (mare ,~)
+  =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.12.11)))
   ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
-  ;<  *  bind:m  (do-load head `!>(saved))
-  (pure:m ~)
+  (do-load head `!>(saved))
 ::
 ++  get-state
   =/  m  (mare ,current-state)
@@ -165,7 +164,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ?~  calls  (pure:m ~)
-  ;<  ~  bind:m  (setup fixture)
+  ;<  *  bind:m  (setup fixture)
   ;<  before=current-state  bind:m  get-state
   ;<  caz=(list card)  bind:m  (do-frame connection method i.calls)
   ;<  after=current-state  bind:m  get-state
@@ -180,7 +179,7 @@
   |=  [connection=@t method=@t params=json]
   =/  m  (mare ,current-state)
   ^-  form:m
-  ;<  ~  bind:m  (setup fixture)
+  ;<  *  bind:m  (setup fixture)
   ;<  caz=(list card)  bind:m  (do-frame connection method params)
   ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((error-message (response caz))) !>(~))
@@ -203,13 +202,17 @@
 ++  session-params
   |=  url=@t
   ^-  json
+  (keyed-session-params url '')
+++  keyed-session-params
+  |=  [url=@t key=@t]
+  ^-  json
   %-  pairs:enjs:format
   :~  ['sessionId' %s 's']
       :-  'config'
       %-  pairs:enjs:format
       :~  ['url' %s url]  ['model' %s 'chosen']  ['headers' %a ~]
           ['max-context' (numb:enjs:format 64.000)]  ['tools' %a ~]
-          ['key' %s 'k-new']
+          ['key' %s key]
       ==
   ==
 ++  session-url
@@ -295,7 +298,6 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ::  A refused call that carries a key leaves the stored keys as they were.
   ;<  ~  bind:m
     %:  refuses
       admin-call  'harness/session/configure'
@@ -335,7 +337,7 @@
   ^-  form:m
   =/  url  (snag 0 custom-models)
   ;<  after=current-state  bind:m
-    (accepts owner-call 'harness/session/configure' (session-params url))
+    (accepts owner-call 'harness/session/configure' (keyed-session-params url 'k-new'))
   ;<  ~  bind:m  (ex-equal !>((session-url after)) !>(url))
   (ex-equal !>((key:auth provider-keys.after 'custom')) !>('k-new'))
 ::
@@ -541,7 +543,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ?~  calls  (pure:m ~)
-  ;<  ~  bind:m  (setup fixture)
+  ;<  *  bind:m  (setup fixture)
   ;<  before=current-state  bind:m  get-state
   ;<  caz=(list card)  bind:m
     (do-frame connection 'harness/provider/models' (catalog-params i.calls))
@@ -550,17 +552,33 @@
   ;<  ~  bind:m  (ex-equal !>((error-message (response caz))) !>(`catalog-refusal))
   ;<  ~  bind:m  (ex-equal !>(model-requests.after) !>(model-requests.before))
   $(calls t.calls)
-::  Each call sends one GET to its URL on a %models wire, with .header.
+::  The registry lookup carries no credentials. A failed lookup selects
+::  the bundled version so the catalog URL and wire are deterministic.
+::
+++  catalog-cards
+  |=  [url=@t cards=(list card)]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ?.  =(url device-models:auth)  (pure:m cards)
+  =/  sent  (requests cards)
+  ;<  ~  bind:m  (ex-equal !>((lent sent)) !>(1))
+  ?>  ?=(^ sent)
+  ;<  ~  bind:m  (ex-equal !>(url.request.i.sent) !>(codex-release-url:auth))
+  ;<  ~  bind:m  (ex-equal !>(header-list.request.i.sent) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(outbound-config.i.sent) !>([0 0]))
+  (do-arvo wire.i.sent [%iris %http-response %finished [503 ~] ~])
+::  Each call sends one catalog GET to its URL on a %models wire, with .header.
 ::
 ++  catalog-sent
   |=  [connection=@t calls=(list [provider=@t url=@t header=[@t @t]])]
   =/  m  (mare ,~)
   ^-  form:m
   ?~  calls  (pure:m ~)
-  ;<  ~  bind:m  (setup fixture)
+  ;<  *  bind:m  (setup fixture)
   ;<  caz=(list card)  bind:m
     (do-frame connection 'harness/provider/models' (catalog-params [provider url]:i.calls))
-  =/  sent  (requests caz)
+  ;<  fetched=(list card)  bind:m  (catalog-cards url.i.calls caz)
+  =/  sent  (requests fetched)
   ;<  ~  bind:m  (ex-equal !>((lent sent)) !>(1))
   ?>  ?=(^ sent)
   ;<  ~  bind:m  (ex-equal !>(wire.i.sent) !>(`wire`/models/0))
@@ -580,6 +598,9 @@
       ['openrouter' 'https://models.example.com/v1/models']
       ['xai' 'https://api.openai.com/v1/models']
       ['openai' device-url:auth]
+      ['openai' (cat 3 catalog-prefix:auth '1.2.3&extra=yes')]
+      ['openai' (cat 3 catalog-prefix:auth '1.2.3-beta')]
+      ['anthropic' (cat 3 catalog-prefix:auth '1.2.3')]
       ['openai-device' 'https://models.example.com/v1/models']
       ['xai-device' 'https://api.x.ai/v1/models']
       ['anthropic' xai-url:auth]
@@ -635,7 +656,12 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  sent  (requests (request:mc (my ~[['openai' 'k-openai']]) 'openai'))
+  =/  saved  fixture
+  =.  url.defaults.saved  'https://api.openai.com/v1/responses'
+  ;<  loaded=(list card)  bind:m  (setup saved)
+  =/  sent
+    %+  skim  (requests loaded)
+    |=(r=http-card:renew ?=([%model-context %openai *] wire.r))
   ;<  ~  bind:m  (ex-equal !>((lent sent)) !>(1))
   ?>  ?=(^ sent)
   ;<  ~  bind:m  (ex-equal !>(url.request.i.sent) !>('https://api.openai.com/v1/models'))

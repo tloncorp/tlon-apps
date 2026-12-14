@@ -75,19 +75,24 @@ export function useFilteredChats({
       activeTab === 'talk' ? (data ?? 'Direct Messages') : 'Direct Messages',
     [data, activeTab]
   );
-  const chats = useMemo(
-    () => [...pinned, ...unpinned, ...pending],
-    [pinned, unpinned, pending]
-  );
-  const searchableChats = useMemo(
-    () =>
-      filterChatsByListFilter(
-        filterChats(chats, activeTab, talkFilter),
-        listFilter,
-        filterIds
-      ),
-    [activeTab, chats, filterIds, listFilter, talkFilter]
-  );
+  const isSearching = searchQuery.trim() !== '';
+  const searchableChats = useMemo(() => {
+    if (!isSearching) return [];
+    return filterChatsByListFilter(
+      filterChats([...pinned, ...unpinned, ...pending], activeTab, talkFilter),
+      listFilter,
+      filterIds
+    );
+  }, [
+    activeTab,
+    filterIds,
+    isSearching,
+    listFilter,
+    pending,
+    pinned,
+    talkFilter,
+    unpinned,
+  ]);
   const { results: searchResults } = useChatSearch({
     chats: searchableChats,
     searchQuery,
@@ -114,7 +119,6 @@ export function useFilteredChats({
   );
 
   return useMemo(() => {
-    const isSearching = searchQuery && searchQuery.trim() !== '';
     if (!isSearching) {
       const pinnedSection = {
         title: 'Pinned',
@@ -145,7 +149,7 @@ export function useFilteredChats({
     allChats,
     listFilter,
     pinnedChats,
-    searchQuery,
+    isSearching,
     searchResults,
     talkFilter,
   ]);

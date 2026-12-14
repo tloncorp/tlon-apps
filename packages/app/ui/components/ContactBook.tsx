@@ -12,10 +12,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { View, XStack, getTokenValue, useStyle } from 'tamagui';
 
-import { useContactIndex, useContacts } from '../contexts/appDataContext';
+import { useContacts } from '../contexts/appDataContext';
 import {
   useAlphabeticallySegmentedContacts,
-  useSortedContacts,
+  useContactSearch,
 } from '../hooks/contactSorters';
 import { useSheetCoveredHeight } from '../hooks/useSheetCoveredHeight';
 import { ContactRow } from './ContactRow';
@@ -71,18 +71,10 @@ export function ContactBook({
   );
   const immutableSet = useMemo(() => new Set(immutableIds), [immutableIds]);
   const disabledSet = useMemo(() => new Set(disabledIds), [disabledIds]);
-  const contactsIndex = useContactIndex();
-  const segmentedContacts = useAlphabeticallySegmentedContacts(
-    contactsForBook ?? [],
-    contactsIndex ?? {}
-  );
+  const segmentedContacts = useAlphabeticallySegmentedContacts(contactsForBook);
 
   const [query, setQuery] = useState('');
-  const queryContacts = useSortedContacts({
-    contacts: contacts ?? [],
-    query,
-    sortOrder: [],
-  });
+  const queryContacts = useContactSearch(contacts ?? [], query);
   const showSearchResults = searchable && query.length > 0;
   const isPlain = appearance === 'plain';
   const sections = useMemo(() => {

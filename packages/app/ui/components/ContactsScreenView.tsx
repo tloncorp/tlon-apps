@@ -6,7 +6,7 @@ import { View, XStack, getTokenValue } from 'tamagui';
 
 import { useTopLevelTabBarContentInset } from '../../navigation/useTopLevelTabBarContentInset';
 import { useContact, useCurrentUserId } from '../contexts/appDataContext';
-import { useSortedContacts } from '../hooks/contactSorters';
+import { sortContacts } from '../hooks/contactSorters';
 import { SystemIconAvatar } from './Avatar';
 import { Badge } from './Badge';
 import { ContactListItem, SystemContactListItem } from './listItems';
@@ -33,10 +33,10 @@ export function ContactsScreenView(props: Props) {
   const currentUserId = useCurrentUserId();
   const userContact = useContact(currentUserId);
 
-  const sortedContacts = useSortedContacts({
-    contacts: props.contacts,
-    query: '',
-  });
+  const sortedContacts = useMemo(
+    () => sortContacts(props.contacts),
+    [props.contacts]
+  );
 
   const sortedSystemContacts = useMemo(() => {
     return sortSystemContacts(props.systemContacts);

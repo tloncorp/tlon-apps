@@ -130,6 +130,70 @@
   :~  ['name' %s name]
       ['value' %s value]
   ==
+::  .value with each object entry of a headers array giving its name and
+::  set true in place of its value: the administrative tool's view.
+::
+++  withhold-headers
+  |=  value=json
+  ^-  json
+  ?+  value  value
+    [%a *]  [%a (turn p.value withhold-headers)]
+  ::
+      [%o *]
+    :-  %o
+    %-  ~(urn by p.value)
+    |=  [key=@t item=json]
+    ^-  json
+    ?.  &(=('headers' key) ?=([%a *] item))
+      (withhold-headers item)
+    :-  %a
+    %+  turn  p.item
+    |=  entry=json
+    ^-  json
+    ?.  ?=([%o *] entry)  entry
+    [%o (~(put by (~(del by p.entry) 'value')) 'set' [%b &])]
+  ==
+::  .config, a model configuration or an MCP server entry from the
+::  administrative tool, with each header sent without a value given the
+::  .saved value of that name at the same place among the entries of that
+::  name, whether or not the others carry a value. ~ when there is none, or
+::  when .config names a URL other than the saved one. Entries the decoders
+::  refuse are left to them.
+::
+++  keep-headers
+  |=  [config=json saved=(unit [url=@t headers=(list [name=@t value=@t])])]
+  ^-  (unit json)
+  ?.  ?=([%o *] config)  `config
+  =/  raw  (~(get by p.config) 'headers')
+  ?.  ?=([~ %a *] raw)  `config
+  =/  url  (~(get by p.config) 'url')
+  =/  same-url=?
+    ?~  saved  |
+    |(?=(~ url) =(url `[%s url.u.saved]))
+  =|  used=(map @t @ud)
+  =|  kept=(list json)
+  =/  entries=(list json)  p.u.raw
+  |-
+  ^-  (unit json)
+  ?~  entries
+    `[%o (~(put by p.config) 'headers' [%a (flop kept)])]
+  =/  entry=json  i.entries
+  ?.  ?=([%o *] entry)
+    $(entries t.entries, kept [entry kept])
+  =/  name  (~(get by p.entry) 'name')
+  ?.  ?=([~ %s *] name)
+    $(entries t.entries, kept [entry kept])
+  =/  count  (~(gut by used) p.u.name 0)
+  =.  used  (~(put by used) p.u.name +(count))
+  ?:  (~(has by p.entry) 'value')
+    $(entries t.entries, kept [entry kept])
+  ?.  &(same-url ?=(^ saved))  ~
+  =/  matches  (skim headers.u.saved |=([key=@t *] =(key p.u.name)))
+  ?:  (lte (lent matches) count)  ~
+  %=  $
+    entries  t.entries
+    kept  [[%o (~(put by p.entry) 'value' [%s value:(snag count matches)])] kept]
+  ==
 ++  usage-json
   |=  usage=usage:h
   ^-  json

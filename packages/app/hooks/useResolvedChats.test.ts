@@ -1,10 +1,7 @@
 import type * as db from '@tloncorp/shared/db';
 import { expect, test } from 'vitest';
 
-import {
-  getChatNotesActivitySignature,
-  getChatTimestampsSignature,
-} from './useResolvedChats';
+import { useResolvedChats as resolveChats } from './useResolvedChats';
 
 function makeGroupChat(timestamp: number): db.Chat {
   return {
@@ -23,16 +20,15 @@ function makeGroupChat(timestamp: number): db.Chat {
   };
 }
 
-test('chat signature changes when recency advances without reordering', () => {
-  const before = [makeGroupChat(100)];
-  const after = [makeGroupChat(200)];
-
-  expect(getChatTimestampsSignature(after)).not.toBe(
-    getChatTimestampsSignature(before)
-  );
+test('shares the loading fallback and forwards the current query result', () => {
+  const chats = { pinned: [], unpinned: [makeGroupChat(100)], pending: [] };
+  expect(resolveChats(undefined)).toBe(resolveChats(null));
+  expect(resolveChats(chats)).toBe(chats);
+  const newer = { ...chats, unpinned: [makeGroupChat(200)] };
+  expect(resolveChats(newer).unpinned[0].timestamp).toBe(200);
 });
 
-test('notes activity signature changes when a title arrives at the same recency', () => {
+test('forwards a new note title even at the same recency', () => {
   const before = makeGroupChat(200);
   const after = makeGroupChat(200);
   if (before.type !== 'group' || after.type !== 'group') {
@@ -53,10 +49,13 @@ test('notes activity signature changes when a title arrives at the same recency'
     noteTitle: 'Weekly plan',
   };
 
-  expect(getChatNotesActivitySignature([after])).not.toBe(
-    getChatNotesActivitySignature([before])
-  );
-  expect(getChatTimestampsSignature([after])).toBe(
-    getChatTimestampsSignature([before])
-  );
+  const previous = resolveChats({
+    pinned: [before],
+    unpinned: [],
+    pending: [],
+  });
+  const next = resolveChats({ ...previous, pinned: [after] });
+  expect(next.pinned[0]).toMatchObject({
+    notesActivity: { noteTitle: 'Weekly plan' },
+  });
 });

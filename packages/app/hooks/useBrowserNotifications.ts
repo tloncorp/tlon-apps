@@ -184,9 +184,12 @@ async function getContactName(
   contactId: string | null | undefined,
   disableNicknames: boolean
 ) {
-  const contact = contactId ? await db.getContact({ id: contactId }) : null;
+  const [contact] =
+    contactId && !disableNicknames
+      ? await db.getContactsBatch({ contactIds: [contactId] })
+      : [];
   return getBrowserNotificationContactName({
-    contact,
+    contact: contact ?? null,
     contactId,
     disableNicknames,
   });
@@ -218,11 +221,10 @@ async function showGroupNotification({
     return false;
   }
 
-  const group = await db.getGroup({ id: groupId });
-  const contactName = await getContactName(
-    activityEvent.groupEventUserId,
-    disableNicknames
-  );
+  const [[group], contactName] = await Promise.all([
+    db.getGroupPreviews([groupId]),
+    getContactName(activityEvent.groupEventUserId, disableNicknames),
+  ]);
 
   if (!hasNotificationPermission() || shouldSuppressNotification()) {
     return false;
@@ -330,7 +332,7 @@ export default function useBrowserNotifications() {
         }
 
         const channel = await getBrowserNotificationTargetWithRetry(
-          () => db.getChannelWithRelations({ id: channelId }),
+          () => db.getChannel({ id: channelId }),
           CHANNEL_LOOKUP_RETRY_DELAYS_MS
         );
         if (!channel) {
@@ -341,10 +343,12 @@ export default function useBrowserNotifications() {
           return;
         }
 
-        const contactName = await getContactName(
-          activityEvent.authorId,
-          disableNicknames
-        );
+        const [[group], contactName] = await Promise.all([
+          activityEvent.groupId
+            ? db.getGroupPreviews([activityEvent.groupId])
+            : [],
+          getContactName(activityEvent.authorId, disableNicknames),
+        ]);
         const isReact = isReactActivityType(activityEvent.type);
         const reactValue = isReact
           ? reactDisplayValue(activityEvent.content)
@@ -353,9 +357,6 @@ export default function useBrowserNotifications() {
           !isReact && activityEvent.content
             ? (getTextContent(activityEvent.content as api.PostContent) ?? '')
             : '';
-        const group = activityEvent.groupId
-          ? await db.getGroup({ id: activityEvent.groupId })
-          : null;
         const { title, body } = getNotificationCopy({
           activityType: activityEvent.type,
           channelTitle: channel.title,

@@ -28,7 +28,6 @@ export function AppDataProvider({
 }>) {
   const canUpload = store.useCanUpload();
   const currentUserId = useCurrentUserId();
-  const session = store.useCurrentSession();
   const contactsQuery = store.useContacts();
   const calmSettingsQuery = store.useCalmSettings();
 
@@ -67,7 +66,6 @@ export function AppDataProvider({
       inviteServiceEndpoint={INVITE_SERVICE_ENDPOINT}
       inviteServiceIsDev={INVITE_SERVICE_IS_DEV}
       calmSettings={calmSettingsQuery.data}
-      session={session}
       webAppNeedsUpdate={webAppNeedsUpdate}
       triggerWebAppUpdate={triggerWebAppUpdate}
       inviteSystemContacts={inviteSystemContacts}

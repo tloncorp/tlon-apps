@@ -59,7 +59,7 @@ import {
   ContentReferenceLoaderProps,
 } from '../ContentReference/types';
 import { FileUploadPreview } from '../FileUploadPreview';
-import { HighlightedCode } from '../HighlightedCode';
+import { HighlightedCode } from '../HighlightedCodeLoader';
 import { VideoPreview } from '../VideoPreview';
 import { A2UIBlock } from './A2UIBlock';
 import { BrowserCardBlock } from '../../../features/browser/BrowserCard';

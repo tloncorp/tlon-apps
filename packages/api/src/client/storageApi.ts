@@ -1,5 +1,3 @@
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { da, render } from '@urbit/aura';
 
 import { createDevLogger } from '../lib/logger';
@@ -259,6 +257,7 @@ export async function uploadFile(
     throw new Error('No storage credentials configured');
   }
 
+  const { PutObjectCommand, S3Client, getSignedUrl } = await import('./s3');
   const endpointUrl = prefixEndpoint(credentials.endpoint);
   const client = new S3Client({
     // Keep the AWS S3 SDK lockfile resolution at 3.190.0. Newer checksum

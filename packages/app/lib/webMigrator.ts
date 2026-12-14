@@ -2,7 +2,6 @@ import { createDevLogger } from '@tloncorp/shared';
 import { migrations as sharedMigrations } from '@tloncorp/shared/db/migrations';
 import { sql } from 'drizzle-orm';
 import type { SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
-import { SQLocalDrizzle } from 'sqlocal/drizzle';
 
 const logger = createDevLogger('migrator', false);
 
@@ -35,40 +34,9 @@ async function runWithRetry<T>(
   throw new Error(`All retries failed for operation ${operationName}`);
 }
 
-async function testDatabaseConnection(
-  db: SqliteRemoteDatabase<Record<string, unknown>>
-) {
-  logger.log('Testing database connection');
-  try {
-    await runWithRetry(
-      () => db.run(sql`SELECT 1`),
-      3,
-      1000,
-      'Test database connection'
-    );
-    logger.log('Database connection successful');
-  } catch (error) {
-    logger.error('Database connection test failed:', error);
-    throw error;
-  }
-}
-
-async function getDatabaseInfo(sqlocal: SQLocalDrizzle) {
-  logger.log('Fetching database info');
-  try {
-    const info = await sqlocal.getDatabaseInfo();
-    logger.log('Database info:', info);
-    return info;
-  } catch (error) {
-    logger.error('Failed to fetch database info:', error);
-    throw error;
-  }
-}
-
 export default async function migrate<TSchema extends Record<string, unknown>>(
   db: SqliteRemoteDatabase<TSchema>,
   migrationConfig: typeof sharedMigrations,
-  sqlocal: SQLocalDrizzle,
   {
     dryRun = false,
   }: {
@@ -84,8 +52,6 @@ export default async function migrate<TSchema extends Record<string, unknown>>(
   logger.log('Migrating database', { db, journal, migrations });
 
   try {
-    await testDatabaseConnection(db);
-    await getDatabaseInfo(sqlocal);
     logger.log('Creating migrations table if not exists');
 
     await runWithRetry(

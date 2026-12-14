@@ -43,7 +43,7 @@ export async function snapshotRoster(
   return {
     seats: await db.getGroupMemberIds({ groupId, seatedOnly: true }, ctx),
     roles: rolesByMember(await db.getGroupMemberRoles({ groupId }, ctx)),
-    count: await db.getStoredMemberCount({ groupId }, ctx),
+    count: (await db.getGroupSyncState({ groupId }, ctx))?.memberCount ?? null,
   };
 }
 
@@ -170,7 +170,8 @@ export async function syncGroupMembersPage(
     }
     // a live seat event that moved the count mid-fetch is newer than the
     // page's total, which may predate it
-    const countNow = await db.getStoredMemberCount({ groupId }, ctx);
+    const countNow =
+      (await db.getGroupSyncState({ groupId }, ctx))?.memberCount ?? null;
     if (abandoned() || countNow !== snapshot.count) return;
     await db.updateGroup({ id: groupId, memberCount: page.total }, ctx);
   });

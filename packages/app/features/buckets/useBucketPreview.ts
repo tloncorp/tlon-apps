@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 
+import type { BucketItem } from '../../ui';
 import {
-  type BucketItem,
   canPreviewFromText,
   getBucketPreviewKind,
   readPreviewText,
-} from '../../ui';
+} from '../../ui/components/BucketsChannel/BucketFileViewer.shared';
 
 type ReadGrant = (
   entryId: number

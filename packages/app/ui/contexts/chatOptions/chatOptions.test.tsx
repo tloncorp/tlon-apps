@@ -1,3 +1,4 @@
+import { syncGroup } from '@tloncorp/shared/store';
 import React, { useContext } from 'react';
 import { act, create } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -90,6 +91,19 @@ function renderProvider(
     },
   };
 }
+
+it('shares the parent workspace sync and still syncs a different menu target', () => {
+  vi.mocked(syncGroup).mockClear();
+  const provider = renderProvider({
+    initialChat: { type: 'channel', id: 'channel' },
+    parentGroupId: 'channel-group',
+  });
+  expect(syncGroup).not.toHaveBeenCalled();
+  provider.open('other-group');
+  expect(syncGroup).toHaveBeenCalledOnce();
+  expect(vi.mocked(syncGroup).mock.calls[0][0]).toBe('other-group');
+  provider.unmount();
+});
 
 describe('Chat Options invite handoff', () => {
   it.each(['group', 'channel'] as const)(

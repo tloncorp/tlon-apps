@@ -322,17 +322,6 @@ export function markNotesNotebookStale(channelId: string) {
   nudge();
 }
 
-// The group's channel list offers a channel to join only while the group
-// is still ours and the channel is one we can read.
-async function channelListOffersJoin(channelId: string, groupId: string) {
-  const group = await db.getGroup({ id: groupId });
-  if (group?.currentUserIsMember !== true) {
-    return false;
-  }
-  const joinable = await db.getUnjoinedGroupChannels(groupId);
-  return joinable.some((c) => c.id === channelId);
-}
-
 export async function ensureNotesNotebookJoined(
   flagInput: api.NotesFlag | string
 ): Promise<boolean | 'notMember'> {
@@ -348,11 +337,9 @@ export async function ensureNotesNotebookJoined(
   // request can't leave a stale answer standing either way.
   const channel = isHost
     ? null
-    : await db.getChannel({ id: api.notesChannelId(parsed) });
+    : await db.getChannelJoinState(api.notesChannelId(parsed));
   if (channel?.groupId && channel.currentUserIsMember === false) {
-    return (await channelListOffersJoin(channel.id, channel.groupId))
-      ? 'notMember'
-      : false;
+    return channel.canJoin ? 'notMember' : false;
   }
   const groupMember =
     !!channel?.groupId && channel.currentUserIsMember === true;

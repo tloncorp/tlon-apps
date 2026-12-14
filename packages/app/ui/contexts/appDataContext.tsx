@@ -1,6 +1,5 @@
 import * as db from '@tloncorp/shared/db';
 import * as domain from '@tloncorp/shared/domain';
-import { Session } from '@tloncorp/shared/store';
 import { PropsWithChildren, createContext, useContext, useMemo } from 'react';
 
 export type CalmState = {
@@ -17,7 +16,6 @@ export type CurrentAppDataState = {
   branchKey: string;
   inviteServiceEndpoint: string;
   inviteServiceIsDev: boolean;
-  session: Session | null;
   calmSettings: CalmState;
   webAppNeedsUpdate?: boolean;
   triggerWebAppUpdate?: (returnToRoot?: boolean) => Promise<void>;
@@ -39,16 +37,19 @@ export const AppDataContextProvider = ({
   inviteServiceEndpoint,
   inviteServiceIsDev,
   calmSettings,
-  session,
   webAppNeedsUpdate,
   triggerWebAppUpdate,
   inviteSystemContacts,
 }: PropsWithChildren<Partial<CurrentAppDataState>>) => {
+  const contactIndex = useMemo(
+    () => buildContactIndex(contacts ?? []),
+    [contacts]
+  );
   const value = useMemo(
     () => ({
       currentUserId: currentUserId ?? '',
       contacts: contacts ?? [],
-      contactIndex: buildContactIndex(contacts ?? []),
+      contactIndex,
       branchDomain: branchDomain ?? '',
       branchKey: branchKey ?? '',
       inviteServiceEndpoint: inviteServiceEndpoint ?? '',
@@ -58,7 +59,6 @@ export const AppDataContextProvider = ({
         disableAvatars: false,
         disableNicknames: false,
       },
-      session: session ?? null,
       webAppNeedsUpdate,
       triggerWebAppUpdate,
       inviteSystemContacts,
@@ -66,12 +66,12 @@ export const AppDataContextProvider = ({
     [
       currentUserId,
       contacts,
+      contactIndex,
       branchDomain,
       branchKey,
       inviteServiceEndpoint,
       inviteServiceIsDev,
       calmSettings,
-      session,
       webAppNeedsUpdate,
       triggerWebAppUpdate,
       inviteSystemContacts,

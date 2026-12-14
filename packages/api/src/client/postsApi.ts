@@ -751,10 +751,10 @@ export const getLatestPosts = async ({
       };
     });
   } catch (e) {
+    if (throwOnError) throw e;
     logger.trackError('failed to sync heads', {
       error: e,
     });
-    if (throwOnError) throw e;
     return [];
   }
 };

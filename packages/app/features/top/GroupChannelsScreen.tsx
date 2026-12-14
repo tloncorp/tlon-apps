@@ -157,6 +157,7 @@ export function GroupChannelsScreenContent({
   return (
     <ChatOptionsProvider
       onPressInvite={handlePressInvite}
+      parentGroupId={id}
       initialChat={{ type: 'group', id }}
       {...chatSettingsNav}
       onLeaveChannel={handleLeaveChannel}

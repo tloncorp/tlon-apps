@@ -7,7 +7,7 @@ How local SQLite reads reach the UI, and how they get refreshed. Read this befor
 **Wrapped DB queries** (`packages/shared/src/db/query.ts`). Queries in `packages/shared/src/db/queries.ts` are wrapped in `createReadQuery` or `createWriteQuery`. The wrapper's third argument declares table metadata:
 
 -   `createReadQuery(label, fn, tableDependencies)` — tables whose contents, when changed, make this read stale.
--   `createWriteQuery(label, fn, tableEffects)` — tables this write dirties. May be a function of the query's options, so a write that turns out to be a no-op can declare no effects — see `insertThreadUnreads`, whose effects are `(unreads) => (unreads.length ? ['threadUnreads', 'channelUnreads'] : [])`.
+-   `createWriteQuery(label, fn, tableEffects)` — tables this write dirties. An effects function can use the options and the resolved write result. For example, `insertThreadUnreads` checks for an empty input, while `setVolumes` uses the result to skip invalidation when a snapshot matches the stored settings.
 
 **React Query** (`packages/shared/src/db/reactQuery.ts`) is the cache and subscription layer. Hooks in `packages/shared/src/store/dbHooks.ts` wrap the DB queries in `useQuery`.
 
@@ -23,16 +23,7 @@ So there are exactly two ways cached data gets refreshed, and both are explicit.
 
 ## Invalidation channel 1: table-level
 
-In `withCtxOrDefault` (`db/query.ts`), a write's `tableEffects` accumulate into `pendingEffects`, and on the next tick:
-
-```ts
-queryClient.invalidateQueries({
-    predicate: (query) => {
-        const tableKey = query.queryKey[1];
-        return tableKey instanceof Set && setsOverlap(tableKey, pendingEffects);
-    },
-});
-```
+In `withCtxOrDefault` (`db/query.ts`), a write's `tableEffects` accumulate into `pendingEffects`. When the outer query finishes, `invalidateTables` adds those tables to the current batch. On the next tick, `changeListener.flush()` calls `queryClient.invalidateQueries` once for all table and post changes in the batch. A query matches a table change when its dependency set overlaps the affected tables.
 
 **The `Set` of table dependencies must sit at `queryKey` index 1.** That is what `useKeyFromQueryDeps(db.someQuery)` returns, and the predicate only ever looks at position 1. A hook that puts its deps key anywhere else is silently excluded from table-level invalidation forever — it compiles, it reads correctly on first mount, and it never refreshes again.
 
@@ -46,9 +37,9 @@ Known deviation: `usePostBySentAt` (`store/dbHooks.ts`) places `deps` last, so i
 
 ## Invalidation channel 2: per-row post events
 
-`packages/shared/src/db/changeListener.ts` handles row-level change events and invalidates the exact key `['post', id]`. Events reach it via `handleChange`, fed by `BaseDb.processChanges` draining the `change_log` table (`packages/app/lib/baseDb.ts`) or by the desktop update hook (`electronDb.ts`). `posts` rows are batched into a pending set and flushed by `flush()`, which `withCtxOrDefault` calls alongside the table-level pass; `post_reactions`, `thread_unreads`, and thread-scoped `volume_settings` invalidate their parent `['post', id]` immediately.
+`handleChange` in `packages/shared/src/db/changeListener.ts` receives row events from `BaseDb.processChanges` draining `__change_log` (`packages/app/lib/baseDb.ts`) or the desktop update hook (`electronDb.ts`). It collects affected post IDs from `posts`, `post_reactions`, `thread_unreads`, and thread-scoped `volume_settings`. Each batch schedules its own flush, including when the change log arrives after the table invalidation has already run.
 
-Because React Query's key matching is positional-prefix, `['post', id]` also matches `['post', id, 'reference']`. Per-post hooks therefore use a flat `['post', id]` key and opt out of channel 1 — this keeps large numbers of transient post queries out of the table-level predicate scan, and is why `usePostReference` deliberately shares the `['post', id]` prefix.
+The predicate matches a flat `['post', id]` prefix, including `['post', id, 'reference']`. Per-post hooks deliberately use this prefix and omit table dependencies so a write to one post only refreshes that post and its references.
 
 ## What invalidation does and does not do
 
@@ -76,7 +67,7 @@ Patterns that _are_ worth flagging:
 -   **`initialData` with no `initialDataUpdatedAt`.** Under `staleTime: Infinity` the seeded value is treated as fresh forever, so once `gcTime` evicts the entry the next mount re-seeds from the placeholder and never refetches. If the seed is a partial row (a list row lacking joined relations), the missing fields are permanently absent. `initialDataUpdatedAt: 0` marks the seed as immediately stale and fixes it.
 -   **Treating an empty result as authoritative.** A query with `excludeRead`-style filters returns nothing both for "genuinely none" and "not loaded yet." If a consumer overrides fallback data whenever the result is non-null, an empty cached result suppresses real state. Prefer returning explicit zero rows over filtering them out.
 -   **A deps `Set` not at `queryKey[1]`** — see above. This one really is permanent.
--   **Table-level keys on high-cardinality queries.** Every write to a listed table re-runs the predicate over the whole cache and re-renders every subscriber. Per-post queries deliberately avoid this; new per-item hooks should too.
+-   **Table-level keys on high-cardinality queries.** Each batch touching a listed table invalidates all matching queries and refetches active ones. Per-post queries deliberately avoid this; new per-item hooks should too.
 
 ## Verifying claims about cache behavior
 

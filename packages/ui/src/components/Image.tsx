@@ -2,7 +2,8 @@ import { PLACEHOLDER_ASSET_URI, createDevLogger } from '@tloncorp/shared';
 import { Image as BaseImage, ImageErrorEventData } from 'expo-image';
 import { ReactElement, useCallback, useMemo, useState } from 'react';
 import { SizableText, View, styled } from 'tamagui';
-import { isDataURI, isURL } from 'validator';
+import isDataURI from 'validator/lib/isDataURI.js';
+import isURL from 'validator/lib/isURL.js';
 
 import { ErrorBoundary } from './ErrorBoundary';
 import { Icon } from './Icon';

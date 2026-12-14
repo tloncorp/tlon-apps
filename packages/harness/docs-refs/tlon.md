@@ -43,7 +43,8 @@ badge. Older messages with a bare-ship author keep it.
 
 ## Kernel browser skills
 
-With Kernel browser access, the owner's DM also lists `kernel-browser`,
+With Kernel browser access, the configured owner's interactive turns
+in DMs, channels and threads also list `kernel-browser`,
 `kernel-browser-secure-entry` and `kernel-browser-payments`. The desk ships
 their instructions from `packages/harness/skills/`, so a desk update refreshes
 them on existing moons. As with the product guide, an installed skill of the
@@ -600,6 +601,30 @@ instructions and tools are copied when it starts and stay its own.
 model settings again, including later changes, while preserving instructions,
 history, and tools. You can also edit each conversation's settings. Changes
 affect subsequent turns, not active or failed work. Send another message after fixing a failure.
+
+The owner can also send `/model default all` in their DM with the bot to
+preview putting every conversation back on the default model at once, and
+`/model default all confirm` to do it, including later changes: Tlon
+conversations, the owner's direct sessions, schedules' runs and conversations
+a webhook posts into. In each conversation it does what `/model default` does
+there, and changes only the model: the conversation's own zero data retention
+setting stays as it is. A conversation whose saved model is a connected runner
+(`connected://…`), whether or not that runner is still registered, a peer's, a
+subagent's, another hand's and the running proactive review's conversation
+keep their own model, and so does a fork of a peer's or a subagent's
+conversation, since a fork copies its source's history. A conversation where
+`/model default` would be refused, because its requests require zero data
+retention and the default model is not on OpenRouter, also keeps its model.
+The preview changes nothing: it names the default model, says how many
+conversations would change, and asks for `/model default all confirm`. After
+confirm the reply says how many conversations changed. Both replies also say
+how many conversations requiring zero data retention keep their model because
+the default model is not on OpenRouter, whenever that number is not zero, even
+when no conversation changes. They add that where only the conversation itself
+requires it, sending `/zdr off` there and repeating the reset puts it on the
+default.
+From a channel, even the owner's, from someone else's DM, another hand or a
+schedule's run, either form gets an owner-only reply and changes nothing.
 
 **Zero data retention**, when on in the defaults, applies to every conversation,
 including one whose model was set with `/model`. A conversation can also
@@ -1782,9 +1807,11 @@ approval commands above, with these differences.
   and `/forget` get the reply `Only the
   owner can change this conversation's settings.`; they reach no model and
   change nothing. In a channel `/work` gets the same reply; a DM's partner
-  keeps it, under their own Workspace permissions. The head asks the adapter
-  whether a speaker may, as it asks for authority. The operator's local
-  prompts keep every command.
+  keeps it, under their own Workspace permissions. `/model default all` and
+  `/model default all confirm` have their own owner-only reply, which a
+  channel gives even the owner, local prompts included. The head asks the
+  adapter whether a speaker may, as it
+  asks for authority. The operator's local prompts keep every other command.
 - The same speakers' turns cannot save or forget with the `memory` tool;
   search and read still work. The head asks the adapter whether the speaker
   whose message started the turn may change the conversation's settings:
@@ -2275,9 +2302,12 @@ Current-chat tools require a live Tlon binding and an outstanding head request.
 They are unavailable to unrelated browser sessions or unbound children.
 
 Kernel browser discovery, browser actions, and Messenger handoffs for live
-viewing, secure input, Vault logins, and payments require a turn from the
-configured owner's DM. Harness checks the turn's input against the live Messenger binding and
-owner. If that authority ends while a secure form is pending, Harness asks
+viewing, secure input, Vault logins, and payments are available to the
+configured owner in DMs, channels and threads with a browser route.
+Other speakers in that conversation cannot use the owner's browser. Harness
+checks the admitted speaker, binding and destination against the live
+Messenger route and owner. [Scheduled prompts](scheduling.md) can browse
+without interactive handoffs. If that authority ends while a secure form is pending, Harness asks
 Kernel to revoke it, including when policy changes while the head is offline.
 Harness also revokes known forms when posting fails or a handoff times out,
 and cancels known wallet requests through `payment_cancel`. An in-progress fill
@@ -2288,10 +2318,13 @@ checking the outcome or revoke the form. Harness uses the enabled
 the `browser` upstream on the ship's automatically registered MCP proxy. The
 proxy checks the upstream's availability when routing the call.
 
-In the owner's DM, `browser_share` takes a live `session_id` and posts an
-**Open browser** card. Its receipt confirms Messenger accepted the card. The
-owner can take control and hand it back in the viewer, then ask the bot to
-continue in the DM. The bot uses the same session to inspect the page again.
+`browser_share` takes a live `session_id` and posts an **Open browser** card.
+Its receipt confirms Messenger accepted the card. For channel and thread
+requests, Harness sends browser, form and wallet cards privately to the
+owner's DM. The tool result resumes the requesting conversation, where
+others can see the bot's reply. After handing control back in the viewer,
+ask the bot to continue in the original conversation. The bot uses the same
+session to inspect the page again.
 
 A purchase approval uses Kernel's `expires_at` deadline, which can be
 shorter than ten minutes when the browser session expires sooner.
