@@ -144,8 +144,9 @@ delete the owner's accepted records or the head's journal.
 
 The adapter retains the latest 64 eligible runs for sync recovery. When a
 final record's publication hash is unchanged, the adapter skips the route
-lookups for rebuilding that record. Each send, including a retry, still checks
-that the delivery lane is live.
+lookups for rebuilding that record. For other records it reads the schedule
+once to find the conversation and check that the run can still use it. Each
+send, including a retry, still checks that the delivery lane is live.
 
 Steward updates are idempotent. The adapter limits automatic attempts.
 **Retry sync** retries pending records without rerunning inference or
