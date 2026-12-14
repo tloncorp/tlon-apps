@@ -102,6 +102,7 @@
   :~  ' '  (scot %ud refused)  ' requiring zero data retention '  kept
       ?:(=(1 refused) ' its model' ' their model')
       ', since the default model is not on OpenRouter.'
+      ' If only the conversation requires it, send /zdr off there, then repeat the reset.'
   ==
 ++  help
   ^-  @t

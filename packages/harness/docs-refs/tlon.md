@@ -619,7 +619,9 @@ conversations would change, and asks for `/model default all confirm`. After
 confirm the reply says how many conversations changed. Both replies also say
 how many conversations requiring zero data retention keep their model because
 the default model is not on OpenRouter, whenever that number is not zero, even
-when no conversation changes.
+when no conversation changes. They add that where only the conversation itself
+requires it, sending `/zdr off` there and repeating the reset puts it on the
+default.
 From a channel, even the owner's, from someone else's DM, another hand or a
 schedule's run, either form gets an owner-only reply and changes nothing.
 

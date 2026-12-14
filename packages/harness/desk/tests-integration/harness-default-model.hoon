@@ -1009,14 +1009,16 @@
       !>  %+  rap  3
           :~  '1 conversation would go back to the default model: anthropic / first. '
               '1 requiring zero data retention would keep its model, since the default '
-              'model is not on OpenRouter. Send /model default all confirm to apply.'
+              'model is not on OpenRouter. If only the conversation requires it, send '
+              '/zdr off there, then repeat the reset. Send /model default all confirm to apply.'
           ==
     ;<  ~  bind:m
       %+  ex-equal  !>((answer log:(~(got by sessions.after) 'fixture')))
       !>  %+  rap  3
           :~  'Using the default model, including later changes, in 1 more conversation: '
               'anthropic / first. 1 requiring zero data retention kept its model, since '
-              'the default model is not on OpenRouter.'
+              'the default model is not on OpenRouter. If only the conversation requires '
+              'it, send /zdr off there, then repeat the reset.'
           ==
     ;<  ~  bind:m  (ex-equal !>((told-resets confirmed)) !>((told 'command' '1' '1')))
     (ex-equal !>((logs after ~['private'])) !>((logs before ~['private'])))
