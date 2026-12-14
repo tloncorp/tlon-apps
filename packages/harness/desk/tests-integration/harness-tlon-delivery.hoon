@@ -26,7 +26,7 @@
   =/  saved=state-11:t  *state-11:t
   =.  saved
     %=  saved  owner-initialized  1  enabled.policy  |  deliveries
-        (my ~[[0v1 [7 %send %uncertain 'external']]])
+        (my ~[[0v1 [7 %send %uncertain 'external' ~]]])
     ==
   =/  ledger=state:hh  *state:hh
   =.  outbox.ledger
@@ -62,7 +62,7 @@
   ;<  ~  bind:m
     %+  ex-equal
       !>((~(got by deliveries.result) 0v1))
-    !>(`delivery:t`[7 %send %uncertain 'external'])
+    !>(`delivery:t`[7 %send %uncertain 'external' ~])
   (ex-equal !>(receipts.result) !>(~))
 ::
 ++  test-dm-ack-and-rejection-record-only-the-current-attempt
@@ -78,11 +78,11 @@
   ;<  ~  bind:m
     %+  ex-equal
       !>((~(got by deliveries.accepted) 0v1))
-    !>(`delivery:t`[7 %receipt %delivered 'external'])
+    !>(`delivery:t`[7 %receipt %delivered 'external' ~])
   ;<  ~  bind:m
     %+  ex-equal
       !>((~(got by deliveries.rejected) 0v1))
-    !>(`delivery:t`[7 %receipt %failed 'external'])
+    !>(`delivery:t`[7 %receipt %failed 'external' ~])
   ;<  ~  bind:m
     %+  ex-equal
       !>(receipts.accepted)
@@ -94,7 +94,7 @@
   ;<  ~  bind:m
     %+  ex-equal
       !>((~(got by deliveries.stale) 0v1))
-    !>(`delivery:t`[7 %send %uncertain 'external'])
+    !>(`delivery:t`[7 %send %uncertain 'external' ~])
   (ex-equal !>(receipts.stale) !>(`(list action:hh)`~))
 ::  A claimed reply to ~bus in a channel conversation the owner opened.
 ::  ~bus asked at .asked under .policy, with authority cutoffs .cuts.
@@ -127,7 +127,7 @@
       sibling-owner-after  siblings
       lanes  (my ~[['room' [to 1 ~[%web]]]])
       routes  (my ~[['room' ['binding' %ready]]])
-      deliveries  (my ~[[0v1 [0 %claim %uncertain '']]])
+      deliveries  (my ~[[0v1 [0 %claim %uncertain '' ~]]])
     ==
   =/  ledger=state:hh  *state:hh
   =.  observations.ledger
@@ -427,7 +427,7 @@
     policy  [& `~nec ~ %mentions ~ ~ ~ ~ & ~]
     lanes  (my ~[['room' [to 1 ~]]])
     routes  (my ~[['room' ['binding' %ready]]])
-    deliveries  (my ~[[0v1 [0 %claim %uncertain '']]])
+    deliveries  (my ~[[0v1 [0 %claim %uncertain '' ~]]])
   ==
 ++  hand-result
   |=  [=wire result=(each json @t)]
@@ -472,7 +472,7 @@
   =/  =wire  /hand/claim/(scot %uv id)
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now))
   ;<  ~  bind:m  (set-scry-gate (quiet-gate taken scheduled))
-  ;<  *  bind:m  (do-load adapter `!>(s(deliveries (my ~[[id [0 %claim %uncertain '']]]))))
+  ;<  *  bind:m  (do-load adapter `!>(s(deliveries (my ~[[id [0 %claim %uncertain '' ~]]]))))
   ;<  ~  bind:m  connected
   ;<  ~  bind:m
     %-  jab-bowl
@@ -497,7 +497,7 @@
   ;<  ~  bind:m  (ex-equal !>(acts.out) !>(`(list action:hh)`~[(abandoned-as reason)]))
   ;<  ~  bind:m  (ex-equal !>(told.out) !>(`(list notified)`~))
   %+  ex-equal  !>(deliveries.saved.out)
-  !>(`(map @uv delivery:t)`(my ~[[0v1 [1 %claim %uncertain 'no-reply']]]))
+  !>(`(map @uv delivery:t)`(my ~[[0v1 [1 %claim %uncertain 'no-reply' ~]]]))
 ++  ex-sent
   |=  out=claimed
   =/  m  (mare ,~)
@@ -896,7 +896,7 @@
     !>(`(list action:hh)`~[[%resolve 'tlon' id 1 %abandoned '' withheld-reason]])
   ;<  ~  bind:m  (ex-equal !>(told.out) !>(told))
   %+  ex-equal  !>((~(get by deliveries.saved.out) id))
-  !>(`(unit delivery:t)``[1 %claim %uncertain 'owner-notice'])
+  !>(`(unit delivery:t)``[1 %claim %uncertain 'owner-notice' ~])
 ::  The adapter's feed entries for the owner's notices, without their
 ::  sequence numbers.
 ::
@@ -1263,7 +1263,7 @@
   ;<  ~  bind:m  (ex-equal !>((published all)) !>(|))
   ;<  ~  bind:m  (ex-equal !>((owner-dms all)) !>(`(list notified)`~))
   ;<  s=state-11:t  bind:m  saved
-  (ex-equal !>((~(get by deliveries.s) 0v1)) !>(`(unit delivery:t)``[1 %claim %uncertain 'owner-notice']))
+  (ex-equal !>((~(get by deliveries.s) 0v1)) !>(`(unit delivery:t)``[1 %claim %uncertain 'owner-notice' ~]))
 ::  Messenger rejected the DM: it is reported, the window is spent, and the
 ::  channel post stays withheld.
 ::
@@ -1282,7 +1282,7 @@
     %+  ex-equal  !>(error.s)
     !>('Messenger rejected a failure notice to the owner; inspect the ship log.')
   ;<  ~  bind:m
-    (ex-equal !>((~(get by deliveries.s) 0v1)) !>(`(unit delivery:t)``[1 %claim %uncertain 'owner-notice']))
+    (ex-equal !>((~(get by deliveries.s) 0v1)) !>(`(unit delivery:t)``[1 %claim %uncertain 'owner-notice' ~]))
   ;<  ~  bind:m  (ex-equal !>((lent (owner-notes s))) !>(1))
   ;<  [* again=claimed]  bind:m
     (claim-next s (add quiet-now ~m1) 0v3 [room '0v3' %failure provider-error])
@@ -1320,7 +1320,7 @@
     %=  s
       lanes  (my ~[['room' [room 1 ~]] ['other' [other 1 ~]]])
       routes  (my ~[['room' ['binding' %ready]] ['other' ['binding-2' %ready]]])
-      deliveries  (my ~[[0v1 [0 %claim %uncertain '']] [0v2 [0 %claim %uncertain '']]])
+      deliveries  (my ~[[0v1 [0 %claim %uncertain '' ~]] [0v2 [0 %claim %uncertain '' ~]]])
     ==
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now quiet-now))
   ;<  ~  bind:m  connected
@@ -1358,7 +1358,7 @@
     %+  ex-equal  !>((receipts claims))
     !>(`(list action:hh)`~[[%claim 'tlon' 0v1 'harness-tlon']])
   ;<  ~  bind:m
-    (ex-equal !>((~(get by deliveries.s) 0v1)) !>(`(unit delivery:t)``[0 %claim %uncertain '']))
+    (ex-equal !>((~(get by deliveries.s) 0v1)) !>(`(unit delivery:t)``[0 %claim %uncertain '' `room]))
   =/  later  (add quiet-now ~m16)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now later)))
   =/  [taken=state:hh claim=(each json @t)]  (applied db.retried [%claim 'tlon' 0v1 'harness-tlon'])
@@ -1376,7 +1376,7 @@
     %+  ex-equal  !>((owner-dms caz))
     !>(`(list notified)`~[[~nec (told-in 'chat/~lux/test' provider-error) later]])
   %+  ex-equal  !>((~(get by deliveries.after) 0v1))
-  !>(`(unit delivery:t)``[3 %claim %uncertain 'owner-notice'])
+  !>(`(unit delivery:t)``[3 %claim %uncertain 'owner-notice' ~])
 ::  The owner's DMs and the publications among .caz, in order, each with its
 ::  message stamp.
 ::
@@ -1427,7 +1427,7 @@
     %=  s
       lanes  (my ~[['room' [room 1 ~]] ['other' [other 1 ~]]])
       routes  (my ~[['room' ['binding' %ready]] ['other' ['binding-2' %ready]]])
-      deliveries  (my ~[[0v1 [0 %claim %uncertain '']] [0v2 [0 %claim %uncertain '']]])
+      deliveries  (my ~[[0v1 [0 %claim %uncertain '' ~]] [0v2 [0 %claim %uncertain '' ~]]])
     ==
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now quiet-now))
   ;<  ~  bind:m  connected
@@ -1599,6 +1599,10 @@
     !>(&)
   =/  created=note:notes
     [77 41 42 'Morning Brief' ~ 'All systems green.' ~zod quiet-now ~zod quiet-now 0]
+  ::  A %pending response from a slow remote host keeps the watch open until %ok arrives.
+  ;<  still=(list card)  bind:m
+    (do-agent /publish-notes/0v1/1 [~zod %notes] [%fact %notes-response-1 !>(`response:v1:notes`[req-id %pending %acked])])
+  ;<  ~  bind:m  (ex-equal !>(still) !>(~))
   =/  resp=response:v1:notes
     [req-id %ok %update [~lux %briefs] quiet-now [%note 77 %created created]]
   ;<  done=(list card)  bind:m
@@ -1614,7 +1618,7 @@
   =/  db  (notes-ledger %reply '# Brief\0aBody')
   =/  [taken=state:hh *]  (applied db [%claim 'tlon' 0v1 'harness-tlon'])
   =/  s  (quiet-saved book)
-  =.  deliveries.s  (my ~[[0v1 [1 %send %uncertain 'notes/~lux/briefs/req/0v1']]])
+  =.  deliveries.s  (my ~[[0v1 [1 %send %uncertain 'notes/~lux/briefs/req/0v1' `book]]])
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now quiet-now))
   ;<  ~  bind:m  (set-scry-gate (quiet-gate taken `notes-job))
   ;<  loaded=(list card)  bind:m  (do-load adapter `!>(s))

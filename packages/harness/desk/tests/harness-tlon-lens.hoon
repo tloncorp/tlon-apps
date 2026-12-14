@@ -131,12 +131,12 @@
 ++  test-state-migration-preserves-policy-and-delivery-with-sync-off
   =/  saved  *state-1:migration
   =.  policy.saved  [& `~bud ~ %mentions ~ ~]
-  =.  deliveries.saved  (my ~[[0v1 `delivery:t`[2 %send %uncertain 'external']]])
+  =.  deliveries.saved  (my ~[[0v1 `delivery-10:migration`[2 %send %uncertain 'external']]])
   =/  current  (load:migration !>(saved))
   ;:  weld
       %+  expect-eq  !>(policy.saved)
       !>([enabled owner trusted response allowed channels]:policy.current)
-      (expect-eq !>(deliveries.saved) !>(deliveries.current))
+      (expect-eq !>((my ~[[0v1 `delivery:t`[2 %send %uncertain 'external' ~]]])) !>(deliveries.current))
       (expect !>(!enabled.lens.current))
       (expect-eq !>(current) !>((load:migration !>(current))))
   ==

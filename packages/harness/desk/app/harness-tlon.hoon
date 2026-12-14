@@ -579,6 +579,16 @@
 ++  conversation-binding
   |=  to=destination:t
   ^-  (each @t @t)
+  ::  A notes notebook's write permission can be revoked after its route was
+  ::  opened, so verify current writability even when reusing a ready route.
+  ?:  ?=(%notes -.to)
+    =/  reason  (unopenable to)
+    ?^  reason  [%| u.reason]
+    =/  ready  (ready-binding to)
+    ?^  ready  [%& u.ready]
+    =/  [sid=@t generation=@ud]  (lane-for to)
+    =/  route  (~(get by routes) sid)
+    [%& ?~(route (binding:continuity sid generation) binding.u.route)]
   =/  ready  (ready-binding to)
   ?^  ready  [%& u.ready]
   =/  reason  (unopenable to)
@@ -4034,8 +4044,10 @@
   ?.  =((slav %ud i.t.t.wire) attempt.u.delivery)  cor
   ?.  =(%send stage.u.delivery)  cor
   =/  publication  (~(got by outbox:ledger) id)
-  =/  lane  (delivery-lane sid.publication)
-  =/  target=(unit destination:t)  ?~(lane ~ (delivery-target publication u.lane))
+  =/  target=(unit destination:t)
+    ?^  target.u.delivery  target.u.delivery
+    =/  lane  (delivery-lane sid.publication)
+    ?~(lane ~ (delivery-target publication u.lane))
   =/  is-channel=?
     ?^  target  ?=(%channel -.u.target)
     !=('dm/' (cut 3 [0 3] address.publication))
@@ -4100,12 +4112,16 @@
     =.  deliveries  (~(put by deliveries) id updated)
     (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %uncertain external.updated])
   ?.  ?=(%fact -.sign)  cor
-  =.  cor  (emit [%pass wire %agent [our.bowl %notes] %leave ~])
   ?.  =(%notes-response-1 p.cage.sign)
+    =.  cor  (emit [%pass wire %agent [our.bowl %notes] %leave ~])
     =/  updated  u.delivery(stage %receipt, status %uncertain)
     =.  deliveries  (~(put by deliveries) id updated)
     (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %uncertain external.updated])
   =/  response  !<(response:v1:notes q.cage.sign)
+  ::  A remote notebook host emits %pending after 20s and keeps the watch open
+  ::  for the terminal %ok or %error fact; stay subscribed.
+  ?:  ?=(%pending -.body.response)  cor
+  =.  cor  (emit [%pass wire %agent [our.bowl %notes] %leave ~])
   =/  [status=?(%delivered %failed %uncertain) ext=@t]
     ?+  -.body.response  [%uncertain external.u.delivery]
         %error  [%failed '']
@@ -5807,8 +5823,9 @@
       (claimed:engine id result)
     ?.  =(attempt attempt.delivery)
       engine(deliveries (~(del by deliveries.engine) id))
-    =/  lane  (delivery-lane:engine sid.u.publication)
     =/  target=(unit destination:t)
+      ?^  target.delivery  target.delivery
+      =/  lane  (delivery-lane:engine sid.u.publication)
       ?~(lane ~ (delivery-target:engine u.publication u.lane))
     =/  proof
       ?:  |(!=(%send stage.delivery) ?=(~ target))  ~
@@ -5834,8 +5851,11 @@
   =/  found  (~(get by outbox.hands) id)
   ?~  found  engine
   =/  publication  u.found
-  =/  lane  (delivery-lane:engine sid.publication)
+  =/  delivery  (~(get by deliveries.engine) id)
   =/  target-address=@t
+    ?:  &(?=(^ delivery) ?=(^ target.u.delivery))
+      (address:p u.target.u.delivery)
+    =/  lane  (delivery-lane:engine sid.publication)
     ?~  lane  address.publication
     =/  target  (delivery-target:engine publication u.lane)
     ?~(target address.publication (address:p u.target))
@@ -5845,12 +5865,12 @@
           ?=(?(%claimed %uncertain) status.publication)
       ==
     engine
-  =/  delivery  (~(get by deliveries.engine) id)
   =/  attempt  attempt:(get-control:hd hands id)
   ?:  &(?=(^ delivery) !=(attempt attempt.u.delivery))  engine
   =/  external  ?~(delivery external.publication external.u.delivery)
   ?.  =(client-id external)  engine
-  =.  deliveries.engine  (~(put by deliveries.engine) id [attempt %receipt %delivered native-id])
+  =.  deliveries.engine
+    (~(put by deliveries.engine) id [attempt %receipt %delivered native-id ?~(delivery ~ target.u.delivery)])
   (hand:engine %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %delivered native-id])
 ::
 ++  reconcile
@@ -5894,22 +5914,23 @@
   ?.  (cron-lane-live:engine sid.publication)  engine
   ::  The ledger, not this worker's cache, owns uncertainty. A recovered or
   ::  operator-owned claim also blocks later sends to the same destination.
+  =/  target-addr=@t  (address:p u.target)
   =/  unsettled
     %+  lien  ~(tap in open.index.indexed)
     |=  other-id=@uv
     =/  other  (~(get by outbox.hands) other-id)
     ?&  ?=(^ other)
         =('tlon' hand.u.other)
-        =(address.publication address.u.other)
+        =(target-addr (delivery-address:engine hands other-id))
         ?=(?(%claimed %uncertain) status.u.other)
     ==
   ?:  unsettled  engine
   =/  dispatching
     %+  lien  ~(tap by deliveries.engine)
     |=  [effect=@uv delivery:t]
-    =(address.publication address:(~(got by outbox.hands) effect))
+    =(target-addr (delivery-address:engine hands effect))
   ?:  dispatching  engine
-  =.  deliveries.engine  (~(put by deliveries.engine) id [0 %claim %uncertain ''])
+  =.  deliveries.engine  (~(put by deliveries.engine) id [0 %claim %uncertain '' `u.target])
   (hand:engine %claim id [%claim 'tlon' id 'harness-tlon'])
 ::
 ++  lens-status
@@ -6091,19 +6112,19 @@
           (publication-speaker-granted hands publication u.lane)
           (cron-lane-live sid.publication)
       ==
-    =.  deliveries  (~(put by deliveries) id [attempt %receipt %failed ''])
+    =.  deliveries  (~(put by deliveries) id [attempt %receipt %failed '' ~])
     =.  cor  (observe-request hands publication attempt)
     (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %failed ''])
   ::  Nothing has been sent, so a reply the bot chose not to give, or a
   ::  failure notice it need not give, is abandoned at this attempt. The
   ::  entry lets recovery find it until the ledger has it.
   ?:  (silent hands publication u.lane)
-    =.  deliveries  (~(put by deliveries) id [attempt %claim %uncertain no-reply])
+    =.  deliveries  (~(put by deliveries) id [attempt %claim %uncertain no-reply ~])
     (abandon id attempt no-reply kind.publication)
   ::  The entry, the owner's DM and the abandonment commit in one event, so
   ::  recovery sends only the abandonment again.
   ?:  (for-owner hands publication u.lane)
-    =.  deliveries  (~(put by deliveries) id [attempt %claim %uncertain owner-notice])
+    =.  deliveries  (~(put by deliveries) id [attempt %claim %uncertain owner-notice ~])
     =.  cor  (tell-owner hands publication to.u.lane)
     (abandon id attempt owner-notice kind.publication)
   ?:  ?=(%notes -.u.target)
@@ -6114,7 +6135,7 @@
         /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0/notebook/(scot %p ship.flag.u.target)/[name.flag.u.target]/noun
       ==
     ?~  detail
-      =.  deliveries  (~(put by deliveries) id [attempt %receipt %failed ''])
+      =.  deliveries  (~(put by deliveries) id [attempt %receipt %failed '' `u.target])
       =.  cor  (observe-request hands publication attempt)
       (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %failed ''])
     =/  root-folder=@ud  +(id.notebook.u.detail)
@@ -6124,7 +6145,7 @@
     =/  external=@t
       (rap 3 'notes/' (scot %p ship.flag.u.target) '/' name.flag.u.target '/req/' (scot %uv req-id) ~)
     ::  Persist the attempt and external identity before emitting Notes work.
-    =.  deliveries  (~(put by deliveries) id [attempt %send %uncertain external])
+    =.  deliveries  (~(put by deliveries) id [attempt %send %uncertain external `u.target])
     =.  cor  (observe-request hands publication attempt)
     %-  emit
     :*  %pass  /publish-notes-poke/(scot %uv id)/(scot %ud attempt)
@@ -6134,7 +6155,7 @@
   =.  last-sent  (next-message-stamp:p now.bowl last-sent)
   =/  external=@t  (rap 3 (scot %p our.bowl) '/' (scot %da last-sent) ~)
   ::  Persist the attempt and external identity before emitting Messenger work.
-  =.  deliveries  (~(put by deliveries) id [attempt %send %uncertain external])
+  =.  deliveries  (~(put by deliveries) id [attempt %send %uncertain external `u.target])
   =/  blob=(unit @t)
     ?.  ?=(%dm -.u.target)  ~
     ::  Optional presentation cannot prevent delivery of the ordinary reply.
@@ -6188,6 +6209,22 @@
   ?.  ?=(%notes -.to.lane)  `to.lane
   ?~  owner.policy  ~
   `[%dm u.owner.policy ~]
+::
+::  +delivery-address: the resolved address a publication in .hands is being
+::  delivered to, preferring the persisted delivery target when recorded.
+::
+++  delivery-address
+  |=  [hands=state:hh id=@uv]
+  ^-  @t
+  =/  del  (~(get by deliveries) id)
+  ?:  &(?=(^ del) ?=(^ target.u.del))
+    (address:p u.target.u.del)
+  =/  pub  (~(get by outbox.hands) id)
+  ?~  pub  ''
+  =/  lane  (delivery-lane sid.u.pub)
+  ?~  lane  address.u.pub
+  =/  target  (delivery-target u.pub u.lane)
+  ?~(target address.u.pub (address:p u.target))
 ++  observe-request
   |=  [hands=state:hh publication=publication:hh attempt=@ud]
   ^+  cor

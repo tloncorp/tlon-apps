@@ -202,13 +202,17 @@
         open.e
         owner.e
     ==
+  =/  widen-delivery
+    |=  d=delivery-10:mt
+    ^-  delivery:t
+    [attempt.d stage.d status.d external.d `[%dm ~nec ~]]
   =/  auto=automation:t
     :*  schedules.automation.p
         (~(run by names.automation.p) widen-names)
         (~(run by edits.automation.p) widen-edit)
         projected.automation.p
     ==
-  [%11 +:p(automation auto)]
+  [%11 +:p(automation auto, deliveries (~(run by deliveries.p) widen-delivery))]
 ::  The hand's last shape before schedule failure destinations.
 ++  populated-10
   ^-  state-10:mt

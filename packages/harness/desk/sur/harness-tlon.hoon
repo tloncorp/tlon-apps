@@ -50,6 +50,7 @@
                   stage=?(%claim %send %receipt)
                   status=?(%delivered %failed %uncertain)
                   external=@t
+                  target=(unit destination)
               ==
 +$  publication-proof  [to=destination sent=@da id=@da]
 +$  notice  [sequence=@ud at=@da kind=@t actor=@p address=@t event=@t]

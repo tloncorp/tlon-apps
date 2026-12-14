@@ -162,9 +162,11 @@
   =/  clear-edit
     |=  ed=task-edit:t
     ed(names (bind names.ed |=([id=@uv n=task-names:t] [id (clear-names n)])))
+  =/  clear-delivery  |=(d=delivery:t d(target ~))
   %=  e
     names.automation  (~(run by names.automation.e) clear-names)
     edits.automation  (~(run by edits.automation.e) clear-edit)
+    deliveries  (~(run by deliveries.e) clear-delivery)
   ==
 ++  test-reload-keeps-populated-state
   (expect-populated-reload !>(populated-11:up) populated-11:up)

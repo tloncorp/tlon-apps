@@ -413,7 +413,8 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
   let existingFailures = {}
   try {
     existingFailures = (await client.call('harness/tlon/schedule-failure', { owner })) ?? {}
-  } catch {
+  } catch (error) {
+    if (error?.message !== 'Unknown Tlon method' && error?.code !== -32601) throw error
     existingFailures = {}
   }
   const status = new Map()
@@ -471,12 +472,22 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     } else {
       try {
         if (row.import.needsOpen) await openDestination(client, owner, row.import.address, row.import.binding)
-        const made = await client.call('harness/cron/add', { id: row.import.id, binding: row.import.binding, actor: owner, kind: row.import.kind, args: row.import.args })
+        let failureSet = false
         if (!prior && row.import.failureDestination) {
           const set = await client.call('harness/tlon/schedule-failure', { owner, id: row.import.id, address: row.import.failureDestination })
           if (set?.refuse) throw new Error(set.refuse)
-          existingFailures[row.import.id] = row.import.failureDestination
+          failureSet = true
         }
+        let made
+        try {
+          made = await client.call('harness/cron/add', { id: row.import.id, binding: row.import.binding, actor: owner, kind: row.import.kind, args: row.import.args })
+        } catch (addError) {
+          if (failureSet) {
+            await client.call('harness/tlon/schedule-failure', { owner, id: row.import.id, address: null }).catch(() => {})
+          }
+          throw addError
+        }
+        if (failureSet) existingFailures[row.import.id] = row.import.failureDestination
         detail = `, next run ${minute(timeOf(made.next))}`
         if (!prior) [kind, room] = ['imported', room - 1]
         else [kind, stop] = [matches(made, row.import, owner, existingFailures[row.import.id] ?? null) ? 'already there' : 'exists but differs', stopOf(made, now)]

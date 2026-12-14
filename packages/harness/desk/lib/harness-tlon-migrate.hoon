@@ -34,6 +34,13 @@
       [%revoke ~]
   ==
 +$  browser-entry-4  [next=@da phase=browser-phase-4]
+::  Versions 0 through 10 saved deliveries without a resolved send target.
++$  delivery-10
+  $:  attempt=@ud
+      stage=?(%claim %send %receipt)
+      status=?(%delivered %failed %uncertain)
+      external=@t
+  ==
 ::  Versions 5 through 10 saved automation task-names without failure destinations.
 +$  task-names-10
   $:  zone=(unit @t)
@@ -82,7 +89,7 @@
       after=@da
       lanes=(map @t lane)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -116,7 +123,7 @@
       after=@da
       lanes=(map @t lane)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -152,7 +159,7 @@
       after=@da
       lanes=(map @t lane)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -187,7 +194,7 @@
       after=@da
       lanes=(map @t lane)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -224,7 +231,7 @@
       after=@da
       lanes=(map @t lane)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -258,7 +265,7 @@
       after=@da
       lanes=(map @t lane-3)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -289,7 +296,7 @@
       after=@da
       lanes=(map @t lane-3)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -319,7 +326,7 @@
       after=@da
       lanes=(map @t lane-3)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -349,7 +356,7 @@
       after=@da
       lanes=(map @t lane-2)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -378,7 +385,7 @@
       after=@da
       lanes=(map @t lane-2)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -406,7 +413,7 @@
       after=@da
       lanes=(map @t lane-2)  ::  admitted authorization generations; head keeps history
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -633,13 +640,17 @@
         open.e
         owner.e
     ==
+  =/  widen-delivery
+    |=  d=delivery-10
+    ^-  delivery
+    [attempt.d stage.d status.d external.d ~]
   =/  auto=automation
     :*  schedules.automation.old
         (~(run by names.automation.old) widen-names)
         (~(run by edits.automation.old) widen-edit)
         projected.automation.old
     ==
-  [%11 +:old(automation auto)]
+  [%11 +:old(automation auto, deliveries (~(run by deliveries.old) widen-delivery))]
 ::
 ++  zero-to-one
   |=  saved=state-0

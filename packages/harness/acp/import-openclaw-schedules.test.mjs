@@ -552,6 +552,39 @@ test('a notebook task with a failureDestination imports, carries its failure des
   assert.match(second.output, /\| already there, /)
 })
 
+test('a failure-destination setter error prevents activating the cron job, and non-method-not-found lookup errors propagate', async () => {
+  const book = `notes/${host}/briefings`
+  const task = job({
+    id: 'atomic-note',
+    name: 'Atomic briefing',
+    delivery: {
+      mode: 'announce',
+      channel: 'tlon',
+      to: book,
+      failureDestination: { mode: 'announce', channel: 'tlon', to: nest },
+    },
+  })
+  const base = ship()
+  const failingSetter = {
+    call: async (method, params) => {
+      if (method === 'harness/tlon/schedule-failure' && params.id) return { refuse: 'failure setter refused' }
+      return base.client.call(method, params)
+    },
+  }
+  const failed = await importing(failingSetter, [task])
+  assert.equal(failed.code, 1)
+  assert.match(failed.output, /failed: failure setter refused/)
+  assert.equal(base.calls.some(({ method }) => method === 'harness/cron/add'), false)
+
+  const failingLookup = {
+    call: async (method, params) => {
+      if (method === 'harness/tlon/schedule-failure' && !params.id && !params.check) throw new Error('Harness head disconnected')
+      return base.client.call(method, params)
+    },
+  }
+  await assert.rejects(() => importing(failingLookup, [task]), /Harness head disconnected/)
+})
+
 test('a malformed export names at most a position, never its text', () => {
   const text = '{"jobs":[{"payload":{"message":Invented secret prompt}}]}'
   assert.throws(() => parseExport(text), (error) => /^The export is not valid JSON( \(at position \d+\))?; nothing was imported\.$/.test(error.message) && !error.message.includes('Invented'))

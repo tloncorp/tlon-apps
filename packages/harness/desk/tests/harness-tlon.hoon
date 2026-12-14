@@ -156,7 +156,7 @@
   =.  watching.state  &
   =.  wake.state  `~2026.9.4
   =.  lanes.state  (my ~[['s' [[%dm ~bud ~] 0 ~]]])
-  =.  deliveries.state  (~(put by deliveries.state) 0v1 `delivery:t`[1 %send %uncertain 'external'])
+  =.  deliveries.state  (~(put by deliveries.state) 0v1 `delivery:t`[1 %send %uncertain 'external' ~])
   (expect-eq !>(`(unit @da)`~) !>((deadline:clock ~2026.9.5 state)))
 ++  test-maintenance-renews-the-presence-lease-at-its-deadline
   =/  state=state-11:t  *state-11:t

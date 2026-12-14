@@ -215,7 +215,7 @@
   ^-  ?
   ?-  -.to.lane
     %dm  (actor-changed before after who.to.lane)
-    %notes  !=(enabled.before enabled.after)
+    %notes  |(!=(enabled.before enabled.after) !=(owner.before owner.after))
   ::
       %channel
     ?|  !=(enabled.before enabled.after)

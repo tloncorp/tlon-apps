@@ -165,7 +165,7 @@
     lens  ?.(lensed *lens-sync:t [& `~nec `@da`0 ~ ''])
     routes  (malt (turn ks |=(k=@ud [(sid k) [(bid k) %ready]])))
     lanes  (malt (turn ks |=(k=@ud [(sid k) [[%channel [%chat ~zod (chan k)] ~] 0 ~]])))
-    deliveries  (my ~[[claimed-id [1 %send %uncertain client-id]]])
+    deliveries  (my ~[[claimed-id [1 %send %uncertain client-id ~]]])
   ==
 ++  adapter-scry
   |=  ledger=indexed:hh
