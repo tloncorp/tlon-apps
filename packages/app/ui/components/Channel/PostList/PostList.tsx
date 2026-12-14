@@ -6,6 +6,7 @@ import { layoutForType } from '@tloncorp/shared';
 import * as React from 'react';
 import {
   Platform,
+  useWindowDimensions,
   type LayoutChangeEvent,
   type ScrollViewInstance,
 } from 'react-native';
@@ -69,6 +70,8 @@ const ESTIMATED_ITEM_SIZE = 120;
 // slows the open and moves the post it lands on. Switching once, as the first
 // drag starts, avoids re-rendering the list mid-fling.
 const SCROLLED_DRAW_DISTANCE = 750;
+// Keep the initial buffer to about one short message until the reader scrolls.
+const INITIAL_DRAW_DISTANCE = 50;
 const MAX_ANCHOR_SETTLE_ATTEMPTS = 2;
 const ANCHOR_SETTLE_TOLERANCE = 2;
 const nextFrame = () =>
@@ -850,7 +853,9 @@ const ConversationPostListAttempt = React.forwardRef<
     const dockedBottomInsetRef = React.useRef(0);
     // The docked scroll view's content height, as native layout last sized it.
     const dockedContentHeightRef = React.useRef(0);
+    const windowSize = useWindowDimensions();
     const nativeBottomAligned = docked && anchorToEnd && Platform.OS === 'ios';
+    const opensAtNativeEnd = nativeBottomAligned && !anchor;
     const scrollToConversationEnd = React.useCallback(
       (animated = false) =>
         scrollConversationToEnd(listRef, {
@@ -1472,10 +1477,14 @@ const ConversationPostListAttempt = React.forwardRef<
       onScrolledToBottom,
       onScrolledAwayFromBottom,
     });
-    const isListHidden = !(
-      isInitialAnchorReady &&
-      (didFinishInitialScroll || (isLoading && postsWithNeighbors.length === 0))
-    );
+    // The iOS viewport holds the newest row while measurements settle. Indexed jumps still need the exact target.
+    const isListHidden =
+      !opensAtNativeEnd &&
+      !(
+        isInitialAnchorReady &&
+        (didFinishInitialScroll ||
+          (isLoading && postsWithNeighbors.length === 0))
+      );
     React.useLayoutEffect(() => {
       if (!scrollDiagnostics.enabled) {
         return;
@@ -1566,9 +1575,15 @@ const ConversationPostListAttempt = React.forwardRef<
         keyExtractor={getPostListKey}
         renderItem={renderAnimatedItem}
         getItemType={getPostRowType}
+        // Fabric starts with a zero-length viewport until the first native layout.
+        estimatedListSize={opensAtNativeEnd ? windowSize : undefined}
         estimatedItemSize={ESTIMATED_ITEM_SIZE}
         drawDistance={
-          anchorToEnd && hasUserScrolled ? SCROLLED_DRAW_DISTANCE : undefined
+          anchorToEnd && hasUserScrolled
+            ? SCROLLED_DRAW_DISTANCE
+            : opensAtNativeEnd
+              ? INITIAL_DRAW_DISTANCE
+              : undefined
         }
         // Chat rows are stateful and highly variable-height; recycling them can
         // briefly reuse stale row state and measurements for another post.
