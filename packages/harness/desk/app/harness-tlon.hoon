@@ -2567,9 +2567,12 @@
 ++  delivery-lane
   |=  sid=@t
   ^-  (unit lane:t)
-  =/  job  (scheduled sid)
-  ?~  job  (~(get by lanes) sid)
-  (~(get by lanes) sid.u.job)
+  (delivery-lane-for sid (scheduled sid))
+::
+++  delivery-lane-for
+  |=  [sid=@t job=(unit schedule:cr)]
+  ^-  (unit lane:t)
+  (~(get by lanes) ?~(job sid sid.u.job))
 ::
 ++  cron-lane-live
   |=  sid=@t
@@ -2631,7 +2634,7 @@
 ++  lane-live
   |=  [sid=@t job=(unit schedule:cr)]
   ^-  ?
-  =/  lane  (~(get by lanes) ?~(job sid sid.u.job))
+  =/  lane  (delivery-lane-for sid job)
   ?~  lane  |
   ?&  (lane-open to.u.lane)
       (route-ready-for sid job)
@@ -5789,8 +5792,9 @@
       engine
     =/  binding  (~(got by bindings.hands) binding.observation)
     =/  sid  sid.binding
-    =/  lane  (delivery-lane:engine sid)
-    ?.  &(?=(^ lane) (lane-live:engine sid (scheduled:engine sid)))  engine
+    =/  job  (scheduled:engine sid)
+    =/  lane  (delivery-lane-for:engine sid job)
+    ?.  &(?=(^ lane) (lane-live:engine sid job))  engine
     =/  snapshot
       %-  mole
       |.
