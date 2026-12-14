@@ -58,7 +58,6 @@ import { PostCollectionView } from '../PostCollectionView';
 import SystemNotices, { hasRelevantJoinRequests } from '../SystemNotices';
 import { AgentOnboardingBackTooltip } from '../Wayfinding/Notices';
 import {
-  floatingHeaderCaptionClearance,
   floatingPinnedPostBannerClearance,
   getPostCollectionTopInset,
   useConversationInsets,
@@ -83,7 +82,6 @@ import { DraftInputView } from './DraftInputView';
 import { ConversationLayout } from './ConversationLayout';
 import { PinnedPostBanner } from './PinnedPostBanner';
 import { PostView } from './PostView';
-import { ProjectCaption } from './ProjectCaption';
 import { ProjectEmptyChat } from './ProjectEmptyChat';
 import { type ChannelProject, ProjectPinsBar } from './ProjectPinsBar';
 import { ReadOnlyNotice } from './ReadOnlyNotice';
@@ -886,7 +884,6 @@ export function Channel({
   const channelProviderValue = useMemo(() => ({ channel }), [channel]);
 
   const isProjectMainChat = project?.isMainChat ?? false;
-  const groupTitle = utils.useGroupTitle(group);
   const projectHasPanel = !!project?.panel;
   const onPressAddProjectChannel = project?.onPressAddChannel;
   // Where there is a side nav; a desktop sidebar keeps the usual welcome.
@@ -943,17 +940,10 @@ export function Channel({
   const shouldRenderPinnedPostBanner =
     shouldShowPinnedPostBanner && !!pinnedPost && !isPinnedPostBannerDismissed;
   const usesFloatingPinnedPostBanner = isChatChannel && supportsLiquidGlass();
-  const projectCaption =
-    project?.panel &&
-    !project.isMainChat &&
-    draftInputPresentationMode !== 'fullscreen'
-      ? groupTitle
-      : null;
-  const captionHeight = projectCaption ? floatingHeaderCaptionClearance : 0;
-  const floatingBannersHeight = usesFloatingPinnedPostBanner
-    ? captionHeight +
-      (shouldRenderPinnedPostBanner ? floatingPinnedPostBannerClearance : 0)
-    : 0;
+  const floatingBannersHeight =
+    usesFloatingPinnedPostBanner && shouldRenderPinnedPostBanner
+      ? floatingPinnedPostBannerClearance
+      : 0;
   const usesBotBauble =
     isBotDm &&
     isNarrow &&
@@ -1140,20 +1130,11 @@ export function Channel({
                             }
                           />
                         ) : null}
-                        {projectCaption ? (
-                          <ProjectCaption
-                            title={projectCaption}
-                            floating={usesFloatingPinnedPostBanner}
-                            floatingHeaderHeight={floatingHeaderHeight}
-                          />
-                        ) : null}
                         {shouldRenderPinnedPostBanner && pinnedPost && (
                           <PinnedPostBanner
                             post={pinnedPost}
                             floating={usesFloatingPinnedPostBanner}
-                            floatingHeaderHeight={
-                              floatingHeaderHeight + captionHeight
-                            }
+                            floatingHeaderHeight={floatingHeaderHeight}
                             onPressPost={goToPost}
                             onDismiss={() => {
                               if (pinnedPostId) {
