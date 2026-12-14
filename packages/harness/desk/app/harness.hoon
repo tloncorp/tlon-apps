@@ -3759,10 +3759,7 @@
     ?:  =('provision' action.request)  provision
     ?:  =('reset-models' action.request)
       =/  dry  (reset-dry-run args.request)
-      ?:  ?|  ?=(~ dry)
-              ?.  ?=(%o -.args.request)  &
-              ?=(^ (~(del by p.args.request) 'dryRun'))
-          ==
+      ?~  dry
         [~[(reply (error:hosted-auth 400 'Invalid model reset request.'))] state]
       =/  done  (reset-models u.dry %hosted)
       =.  state  new.done
@@ -4545,17 +4542,18 @@
   =+  rpc
   =/  dry  (reset-dry-run (fall params [%o ~]))
   ?~  dry
-    (acp-fail rpc '-32602' 'Expected dryRun to be a boolean')
+    (acp-fail rpc '-32602' 'Expected {} or {dryRun: boolean}, with no other field')
   =/  done  (reset-models u.dry %acp)
   =.  state  new.done
   (acp-respond rpc cards.done (reset-json [reset zdr]:done))
-::  Whether a reset request's .args ask for a dry run; ~ unless dryRun is
-::  absent or a boolean.
+::  Whether a reset request's .args ask for a dry run; ~ unless they are an
+::  object with no field but dryRun, and dryRun, when present, is a boolean.
 ::
 ++  reset-dry-run
   |=  args=json
   ^-  (unit ?)
   ?.  ?=(%o -.args)  ~
+  ?^  (~(del by p.args) 'dryRun')  ~
   =/  value  (~(get by p.args) 'dryRun')
   ?~  value  `|
   ?.  ?=(%b -.u.value)  ~

@@ -40,11 +40,13 @@
   (do-poke %harness-action !>(`action:h`[%defaults changed]))
 ++  do-rpc
   |=  [id=@ud method=@t params=@t]
-  =/  frame
-    %+  rap  3
-    :~  '{"jsonrpc":"2.0","id":'  (scot %ud id)  ',"method":"'  method
-        '","params":'  params  '}'
-    ==
+  %+  do-frame  id
+  %+  rap  3
+  :~  '{"jsonrpc":"2.0","id":'  (scot %ud id)  ',"method":"'  method
+      '","params":'  params  '}'
+  ==
+++  do-frame
+  |=  [id=@ud frame=@t]
   =/  =update:v1:ac  [%messages 'client' %agent ~[[id t0 frame]]]
   (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
 ::  The result of the JSON-RPC reply among .cards.
@@ -1140,6 +1142,28 @@
   ;<  ~  bind:m  (ex-equal !>((result dry)) !>((result real)))
   ;<  ~  bind:m  (ex-equal !>((reset-count dry)) !>(`(unit json)`[~ %n '9']))
   (ex-equal !>(=(sessions.after sessions.before)) !>(|))
+::  A reset request with any field but dryRun is refused and changes
+::  nothing; one without params applies, as {} does.
+::
+++  test-a-reset-request-with-another-field-is-refused-and-changes-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup everyone)
+  ;<  before=current-state  bind:m  get-state
+  ;<  snake=(list card)  bind:m  (do-rpc 1 'harness/models/reset' '{"dry_run":true}')
+  ;<  extra=(list card)  bind:m  (do-rpc 2 'harness/models/reset' '{"dryRun":true,"x":1}')
+  ;<  refused=current-state  bind:m  get-state
+  ;<  bare=(list card)  bind:m
+    (do-frame 3 '{"jsonrpc":"2.0","id":3,"method":"harness/models/reset"}')
+  =/  invalid  `(unit json)`[~ %n '-32602']
+  ;<  ~  bind:m  (ex-equal !>((get:j (result-error snake) 'code')) !>(invalid))
+  ;<  ~  bind:m  (ex-equal !>((get:j (result-error extra) 'code')) !>(invalid))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((get:j (result-error snake) 'message'))
+    !>(`(unit json)`[~ %s 'Expected {} or {dryRun: boolean}, with no other field'])
+  ;<  ~  bind:m  (ex-equal !>(sessions.refused) !>(sessions.before))
+  (ex-equal !>((reset-count bare)) !>(`(unit json)`[~ %n '9']))
 ::  Each applied reset is told in telemetry once, with its counts and where
 ::  it came from, even when it changes nothing; a preview or a dry run is
 ::  not told.

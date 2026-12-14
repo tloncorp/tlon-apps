@@ -225,7 +225,8 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   there: their requests require zero data retention (by their own `zdr`, the
   defaults' or their source's) and the default model is not on OpenRouter.
   With `dryRun: true` it changes nothing and answers the numbers a reset would
-  give now; a `dryRun` that is not a boolean is `-32602`. A session whose saved
+  give now. Any other field, or a `dryRun` that is not a boolean, is `-32602`
+  and changes nothing. A session whose saved
   model route is a connected runner (`connected://…`), whether or not that
   runner is still registered, a peer's, a delegated, another hand's and the
   running proactive review's session keep their own model, as does a fork of a
