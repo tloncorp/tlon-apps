@@ -53,6 +53,7 @@ import type {
 import { useSetConversationScrollToBottomControl } from '../../contexts/scroll';
 import useOnEmojiSelect from '../../hooks/useOnEmojiSelect';
 import { ChatMessageActions } from '../ChatMessage/ChatMessageActions/Component';
+import { RememberGroupAgent } from '../ChatMessage/StaticChatMessage';
 import { ViewReactionsSheet } from '../ChatMessage/ViewReactionsSheet';
 import { getA2UIActionCompletions } from '../ChatMessage/a2uiActionCompletion';
 import { EmojiPickerSheet } from '../Emoji';
@@ -755,6 +756,9 @@ const Scroller = forwardRef(
         flex={1}
         onLayout={listOwnsComposerInset ? handleListFrameLayout : undefined}
       >
+        {channel.type === 'chat' && !!visiblePosts?.length && (
+          <RememberGroupAgent channel={channel} />
+        )}
         {postsWithNeighbors != null && (
           <PostList
             anchor={anchor}
@@ -769,15 +773,21 @@ const Scroller = forwardRef(
             // we need to switch from 1 to 2 columns or vice versa.
             key={channel.type + '-' + columns}
             numColumns={columns}
-            onEndReached={handleEndReached}
+            onEndReached={onEndReached ? handleEndReached : undefined}
             onEndReachedThreshold={1}
             onInitialScrollPending={onInitialScrollPending}
             onInitialScrollCompleted={onInitialScrollCompleted}
             onScrolledAwayFromBottom={onScrolledAwayFromBottom}
             onScrolledToBottom={onScrolledToBottom}
             onScrolledToBottomThreshold={1}
-            onStartReached={handleStartReached}
-            onStartReachedThreshold={1}
+            onStartReached={onStartReached ? handleStartReached : undefined}
+            // A full viewport of overscan immediately mounts another page
+            // even when the newest web chat already fills the screen.
+            onStartReachedThreshold={
+              Platform.OS === 'web' && !isWindowNarrow && anchorToEnd && !anchor
+                ? 0.25
+                : 1
+            }
             postsWithNeighbors={postsWithNeighbors}
             ref={listRef}
             renderEmptyComponent={renderEmptyComponent}
@@ -870,7 +880,6 @@ const Scroller = forwardRef(
                 }
                 setViewBotRunPost(post);
               }}
-              mode="immediate"
             />
           </Modal>
         )}
@@ -1063,7 +1072,7 @@ const BaseScrollerItem = ({
 
   return (
     <View
-      onLayout={handleLayout}
+      onLayout={onLayout ? handleLayout : undefined}
       width={columnCount === 1 ? '100%' : itemWidth}
       aspectRatio={itemAspectRatio}
     >
@@ -1106,7 +1115,11 @@ export const PostBlockSeparator = styled(View, {
 
 const ScrollerItem = React.memo(BaseScrollerItem, (prev, next) => {
   const isItemEqual = isEqual(prev.item, next.item);
-  const isIndexEqual = prev.index === next.index;
+  // Only FlatList's scroll anchor uses the index. Prepending history shifts
+  // every index without changing the content of the existing messages.
+  const isLayoutEqual =
+    prev.onLayout === next.onLayout &&
+    (!next.onLayout || prev.index === next.index);
 
   const areOtherPropsEqual =
     prev.isSelected === next.isSelected &&
@@ -1130,7 +1143,7 @@ const ScrollerItem = React.memo(BaseScrollerItem, (prev, next) => {
     prev.displayDebugMode === next.displayDebugMode &&
     prev.isFirstPostOfBlock === next.isFirstPostOfBlock;
 
-  return isItemEqual && areOtherPropsEqual && isIndexEqual;
+  return isItemEqual && areOtherPropsEqual && isLayoutEqual;
 });
 
 const PressableMessage = React.memo(

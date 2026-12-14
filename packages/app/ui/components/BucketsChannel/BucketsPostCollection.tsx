@@ -4,7 +4,7 @@ import { Text } from '@tloncorp/ui';
 import { type ReactElement, forwardRef } from 'react';
 import { YStack } from 'tamagui';
 
-import { BucketsLiveChannel } from '../../../features/buckets/BucketsLiveChannel';
+import { BucketsLiveChannel } from '../../../features/buckets/BucketViews';
 import { usePostCollectionContext } from '../../contexts/postCollection';
 import { IPostCollectionView } from '../postCollectionViews/shared';
 

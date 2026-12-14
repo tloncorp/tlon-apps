@@ -1,6 +1,7 @@
 import * as api from '@tloncorp/api';
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { getGroupPreviews } from '../db/queries';
 import * as schema from '../db/schema';
 import { getClient, setupDatabaseTestSuite } from '../test/helpers';
 import {
@@ -139,6 +140,22 @@ test('updateWorkspaceConfig never overwrites a foreign blob', async () => {
     }))
   ).rejects.toBeInstanceOf(api.WorkspaceConfigWriteError);
   expect(updateGroupBlobApi).not.toHaveBeenCalled();
+});
+
+test('a failed workspace config edit restores the blob used for the merge', async () => {
+  const blob = '{"version":2,"bot":"~bot","future":1}';
+  await insertGroup(null);
+  mockShipBlob(blob);
+  const failure = new Error('write failed');
+  vi.spyOn(api, 'updateGroupBlob').mockRejectedValue(failure);
+  await expect(
+    updateWorkspaceConfig(
+      groupId,
+      (config) => ({ ...config, instructions: 'Edited' }),
+      { shouldThrow: true }
+    )
+  ).rejects.toBe(failure);
+  expect((await getGroupPreviews([groupId]))[0].blob).toBe(blob);
 });
 
 // A %notes notebook can't ride the %groups create poke; it has to be created

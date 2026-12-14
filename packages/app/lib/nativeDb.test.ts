@@ -1,5 +1,6 @@
 import { Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ACTIVITY_PAGE_INDEXES } from './dbIndexes';
 import {
   DbInitAbandonedError,
   NativeDb,
@@ -36,10 +37,7 @@ const sqliteRuntime = vi.hoisted(() => {
     close: vi.fn(),
     createClient: vi.fn(() => ({
       all: vi.fn(async () => [{ name: 'posts' }]),
-      delete: vi.fn(() => ({ run: vi.fn(async () => undefined) })),
-      select: vi.fn(() => ({
-        from: vi.fn(() => ({ all: vi.fn(async () => []) })),
-      })),
+      delete: vi.fn(() => ({ returning: vi.fn(async () => []) })),
     })),
     delete: vi.fn(),
     execute: vi.fn(async () => undefined),
@@ -343,6 +341,7 @@ describe('NativeDb', () => {
       ])
     );
     expect(connection.execute).toHaveBeenCalledWith(TRIGGER_SETUP);
+    expect(connection.execute).toHaveBeenCalledWith(ACTIVITY_PAGE_INDEXES);
 
     await db.ensureDbReady();
     await db.runMigrations();

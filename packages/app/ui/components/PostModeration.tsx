@@ -1,7 +1,7 @@
 import * as db from '@tloncorp/shared/db';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
-import { useBlockedAuthor } from '../../hooks/useBlockedAuthor';
+import { useContact } from '../contexts/appDataContext';
 import { ForwardingProps } from '../utils';
 import { PostErrorMessage } from './PostErrorMessage';
 
@@ -152,7 +152,7 @@ export function PostModeration({
     moderationResult: 'deleted' | 'hidden' | 'blocked' | 'ok'
   ) => React.ReactNode;
 }) {
-  const { isAuthorBlocked } = useBlockedAuthor(post);
+  const isAuthorBlocked = useContact(post.authorId)?.isBlocked;
   const [moderationBypassed, setModerationBypassed] = useState(false);
 
   // If user bypass is disabled, we want to reset

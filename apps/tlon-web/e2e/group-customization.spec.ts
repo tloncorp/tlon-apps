@@ -98,11 +98,22 @@ test('should customize group name, icon, and description', async ({
     )
     .click();
 
-  // Change the group description
-  await helpers.changeGroupDescription(page, 'This is a test group');
+  // A long description shares the channel header with the workspace name.
+  const description = 'This is a test group. '.repeat(12).trim();
+  await helpers.changeGroupDescription(page, description);
 
   // Navigate back to verify the changes
   await helpers.navigateBack(page);
+
+  const header = page.getByTestId('ChannelHeaderTitle');
+  const title = header.getByTestId('ScreenHeaderTitle');
+  const subtitle = header.getByTestId('ScreenHeaderSubtitle');
+  await expect(subtitle).toHaveText(description);
+  await expect(title).toBeVisible();
+  await expect(subtitle).toBeVisible();
+  const titleBox = (await title.boundingBox())!;
+  const subtitleBox = (await subtitle.boundingBox())!;
+  expect(titleBox.x + titleBox.width).toBeLessThan(subtitleBox.x);
 
   // Optionally verify the description was saved by opening customization again
   await helpers.openGroupSettings(page);
@@ -113,7 +124,7 @@ test('should customize group name, icon, and description', async ({
     .click();
   const descriptionField = page.getByTestId('GroupDescriptionInput');
   if (await descriptionField.isVisible()) {
-    await expect(descriptionField).toHaveValue('This is a test group');
+    await expect(descriptionField).toHaveValue(description);
   }
   await page.getByText('Save').click();
 });

@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import { getCurrentUserId } from '@tloncorp/api';
 import {
   reel,
   scryRequest,
@@ -11,11 +10,10 @@ import produce from 'immer';
 import { useEffect, useMemo, useState } from 'react';
 import create from 'zustand';
 
-import * as db from '../db';
 import { createDevLogger } from '../debug';
 import { AnalyticsEvent } from '../domain';
 import { extractNormalizedInviteLink } from '../logic';
-import { createGroupInviteLink } from './inviteActions';
+import { createGroupInviteLink, getGroupInviteDetails } from './inviteActions';
 
 interface LureMetadata {
   tag: string;
@@ -91,9 +89,10 @@ export const useLureState = create<LureState>((set, get) => ({
       });
 
     let url = localUrl;
+    let details: Awaited<ReturnType<typeof getGroupInviteDetails>> | undefined;
     if (!url || checkOldLureToken(url)) {
       // start the process of creating the lure
-      await createGroupInviteLink(flag);
+      details = await createGroupInviteLink(flag);
       // listen for the result
       url = await asyncWithDefault<string | undefined>(async () => {
         lureLogger.crumb(performance.now(), 'fetching url with sub', flag);
@@ -121,9 +120,8 @@ export const useLureState = create<LureState>((set, get) => ({
 
     let deepLinkUrl: string | undefined;
     if (checkLureToken(url)) {
-      const currentUserId = getCurrentUserId();
-      const group = await db.getGroup({ id: flag });
-      const user = await db.getContact({ id: currentUserId });
+      const { currentUserId, group, user } =
+        details ?? (await getGroupInviteDetails(flag));
       const metadata: DeepLinkMetadata = {
         inviteType: 'group',
         inviterUserId: currentUserId,

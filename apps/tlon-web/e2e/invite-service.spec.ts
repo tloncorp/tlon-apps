@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { type Page, expect } from '@playwright/test';
 
 import * as helpers from './helpers';
 import shipManifest from './shipManifest.json';
@@ -7,6 +7,17 @@ import { test } from './test-fixtures';
 const INCLUDE_OPTIONAL_SHIPS = process.env.INCLUDE_OPTIONAL_SHIPS === 'true';
 
 test.use({ permissions: ['clipboard-write', 'clipboard-read'] });
+
+async function copyInviteToken(page: Page) {
+  const link = page.getByText(/^(join|invite)\.tlon\.io\/\S+$/);
+  await expect(link).toBeVisible({ timeout: 15000 });
+  const url = `https://${await link.innerText()}`;
+  await page.getByText('Copy', { exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(url);
+  return url.split('/').pop();
+}
 
 test('should generate an invite link and be able to redeem group/personal invites', async ({
   zodSetup,
@@ -38,47 +49,23 @@ test('should generate an invite link and be able to redeem group/personal invite
   await helpers.openGroupSettings(zodPage);
   await helpers.setGroupPrivacy(zodPage, 'public');
 
-  await helpers.openGroupSettings(zodPage);
-  await helpers.navigateBack(zodPage);
+  await helpers.openInvitePeople(zodPage);
 
-  const groupInviteCopyButton = zodPage.getByRole('button', {
-    name: 'Copy invite link',
-  });
-  await expect(groupInviteCopyButton).toBeVisible({
-    timeout: 15000,
-  });
+  const token = await copyInviteToken(zodPage);
+  await zodPage.keyboard.press('Escape');
+  await expect(zodPage.getByText('Select people to invite')).toBeHidden();
 
-  await groupInviteCopyButton.click();
-
-  const clipboardText: string = await zodPage.evaluate(
-    'navigator.clipboard.readText()'
-  );
-  // either canonical host passes so flipping CANONICAL_INVITE_HOST
-  // after the DNS flip doesn't break this spec
-  expect(clipboardText).toMatch(/https:\/\/(join|invite)\.tlon\.io\//);
-  const token = clipboardText.split('/').pop();
-  expect(token).toBeDefined();
-
-  // Grab zod's personal invite token
   await zodPage.getByTestId('PersonalInviteNavIcon').click();
-  const personalInviteSheet = zodPage.getByRole('dialog', {
-    name: 'Invite Friends to Sato',
-  });
-  await personalInviteSheet
-    .getByRole('button', { name: 'Copy invite link' })
-    .click();
-  const zodClipboardText: string = await zodPage.evaluate(
-    'navigator.clipboard.readText()'
-  );
-  const zodPersonalInviteToken = zodClipboardText.split('/').pop();
-  // Reload closes the dialog. TODO: find a better way to do this.
-  await zodPage.reload();
+  const zodPersonalInviteToken = await copyInviteToken(zodPage);
+  expect(zodPersonalInviteToken).not.toEqual(token);
+  await zodPage.keyboard.press('Escape');
 
   // Confirm you receive an group invite after clicking a group invite link
   const tenInviteUrl = `${shipManifest['~ten'].webUrl}/apps/groups/Home?inviteToken=${token}`;
   await tenPage.goto(tenInviteUrl);
-  await tenPage.waitForTimeout(3000);
-  await expect(tenPage.getByText('Accept invite')).toBeVisible();
+  await expect(tenPage.getByText('Accept invite')).toBeVisible({
+    timeout: 15000,
+  });
 
   // Confirm you open the contact profile after clicking a user invite link
   const tenUserInviteUrl = `${shipManifest['~ten'].webUrl}/apps/groups/Home?inviteToken=${zodPersonalInviteToken}`;

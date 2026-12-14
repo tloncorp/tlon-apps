@@ -135,26 +135,31 @@ export async function removeContactSuggestion(contactId: string) {
 }
 
 export async function addContactSuggestions(contactIds: string[]) {
-  // optimistic update
-  const contacts = await db.getContacts();
+  const contacts = await db.getContactsBatch({ contactIds });
   const toUpdate = contacts.filter(
-    (c) => contactIds.includes(c.id) && !c.isContact
+    (c) => !c.isContact && !c.isContactSuggestion
   );
-  const optimisticUpdates = toUpdate.map((contact) =>
-    db.updateContact({ id: contact.id, isContactSuggestion: true })
-  );
-  await Promise.all(optimisticUpdates);
+  await db.markContactSuggestions(toUpdate.map((c) => c.id));
 
   try {
     await api.addContactSuggestions(contactIds);
+    return true;
   } catch (e) {
-    // Intentionally unhandled, make a best effort to persist the suggestions
-    // failure is acceptable
+    logger.trackError('Failed to persist contact suggestions', e);
+    await Promise.all(
+      toUpdate.map(({ id, isContactSuggestion }) =>
+        db.updateContact({ id, isContactSuggestion })
+      )
+    );
+    return false;
   }
 }
 
-export async function findContactSuggestions() {
-  const runContext: Record<string, any> = {};
+export async function findContactSuggestions(groupIds: string[]) {
+  const runContext: Record<string, any> = {
+    joinedGroups: groupIds.length,
+    hasFewGroups: true,
+  };
   const currentUserId = api.getCurrentUserId();
   const GROUP_SIZE_LIMIT = 14; // arbitrary smaller than trimmed member max
   const MAX_SUGGESTIONS = 6; // arbitrary
@@ -169,107 +174,59 @@ export async function findContactSuggestions() {
     }
 
     const numExistingSuggestions = await db.getSuggestedContacts();
-    if (numExistingSuggestions.length >= 6) {
+    if (numExistingSuggestions.length >= MAX_SUGGESTIONS) {
       logger.log('Sufficient suggestions already exist, skipping');
       return;
     }
 
-    // first see if we have any joined groups and seem to be a somewhat
-    // new user
-    const groups = await db.getGroups({ includeUnjoined: false });
-    runContext.joinedGroups = groups.length;
-    const hasFewGroups = groups.length < 4;
-    runContext.hasFewGroups = hasFewGroups;
+    await Promise.all(groupIds.map((id) => syncGroup(id)));
 
-    if (groups.length > 0 && hasFewGroups) {
-      logger.crumb('Found joined groups');
-      // if yes, see if we have new groups and if some are small enough that
-      // grabbing suggestions at random might be worthwhile
-      const groupSyncs = groups.map((group) => syncGroup(group.id)); // sync member lists
-      await Promise.all(groupSyncs);
+    const groupchats = await db.getGroupsWithMemberThreshold(GROUP_SIZE_LIMIT);
+    runContext.groupsWithinSizeLimit = groupchats.length;
+    const groupsFromLastRun = await db.groupsUsedForSuggestions.getValue();
+    const haveSomeNewGroups = groupchats.some(
+      (gc) => !groupsFromLastRun.includes(gc.id)
+    );
+    runContext.haveSomeNewGroups = haveSomeNewGroups;
+    if (groupchats.length > 0 && haveSomeNewGroups) {
+      logger.crumb('Found groups under size limit');
+      const allRelevantMembers = Array.from(
+        new Set(
+          groupchats.flatMap((group) =>
+            group.members.map((member) => member.contactId)
+          )
+        )
+      ).filter((id) => id !== currentUserId);
 
-      const groupchats =
-        await db.getGroupsWithMemberThreshold(GROUP_SIZE_LIMIT);
-      runContext.groupsWithinSizeLimit = groupchats.length;
-      const groupsFromLastRun = await db.groupsUsedForSuggestions.getValue();
-      const haveSomeNewGroups = groupchats.some(
-        (gc) => !groupsFromLastRun.includes(gc.id)
-      );
-      runContext.haveSomeNewGroups = haveSomeNewGroups;
-      if (groupchats.length > 0 && haveSomeNewGroups) {
-        logger.crumb('Found groups under size limit');
-        // if some are, load the profiles of all(?) members
-        const allRelevantMembers = groupchats
-          .reduce((acc, group) => {
-            return acc.concat(group.members.map((mem) => mem.contactId));
-          }, [] as string[])
-          .filter((mem) => mem !== currentUserId);
+      logger.crumb(`Found ${allRelevantMembers.length} relevant members`);
 
-        logger.crumb(`Found ${allRelevantMembers.length} relevant members`);
+      if (!allRelevantMembers.length) return false;
+      await api.syncUserProfiles(allRelevantMembers);
+      // hack: we don't track when the profiles actually populate, so wait a bit then resync
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      await syncContacts();
 
-        await api.syncUserProfiles(allRelevantMembers);
-        // hack: we don't track when the profiles actually populate, so wait a bit then resync
-        await new Promise((resolve) => setTimeout(resolve, 5000));
-        await syncContacts();
+      logger.crumb('Synced profiles and contacts');
 
-        logger.crumb('Synced profiles and contacts');
+      const candidates =
+        await db.getContactSuggestionCandidates(allRelevantMembers);
+      runContext.relevantMembers = candidates.length;
+      const suggestions = candidates.slice(0, MAX_SUGGESTIONS);
+      runContext.suggestions = suggestions.length;
 
-        const contacts = await db.getContacts();
-        const memberSet = new Set(allRelevantMembers);
-        const memberContacts = contacts.filter(
-          (c) =>
-            memberSet.has(c.id) &&
-            !c.isContact &&
-            !c.isContactSuggestion &&
-            c.nickname
-        );
-        runContext.relevantMembers = memberContacts.length;
+      logger.crumb(`Found ${suggestions.length} suggestions`);
 
-        // welcome to my suggestion ranking algorithm
-        const contactScores = memberContacts.map((contact) => {
-          let score = 0;
-
-          if (contact.avatarImage) {
-            score += 20;
-          }
-
-          if (contact.pinnedGroups.length > 0) {
-            score += 5;
-          }
-
-          if (contact.bio) {
-            score += 2;
-          }
-
-          if (contact.status) {
-            score += 1;
-          }
-
-          return { userId: contact.id, score };
+      if (
+        suggestions.length > 0 &&
+        (await addContactSuggestions(suggestions))
+      ) {
+        await db.groupsUsedForSuggestions.setValue(groupchats.map((g) => g.id));
+        await db.lastAddedSuggestionsAt.setValue(Date.now());
+        logger.trackEvent('Client Contact Suggestions', {
+          ...runContext,
+          suggestionsFound: true,
         });
-
-        contactScores
-          .filter((item) => item.score > 0)
-          .sort((a, b) => b.score - a.score);
-        logger.crumb('Scored relevant members');
-
-        const suggestions = contactScores
-          .slice(0, MAX_SUGGESTIONS)
-          .map((s) => s.userId);
-        runContext.suggestions = suggestions.length;
-
-        logger.crumb(`Found ${suggestions.length} suggestions`);
-
-        if (suggestions.length > 0) {
-          addContactSuggestions(suggestions);
-          db.groupsUsedForSuggestions.setValue(groupchats.map((g) => g.id));
-          db.lastAddedSuggestionsAt.setValue(Date.now());
-          logger.trackEvent('Client Contact Suggestions', {
-            ...runContext,
-            suggestionsFound: true,
-          });
-          return true;
-        }
+        return true;
       }
     }
     logger.trackEvent('Client Contact Suggestions', {
@@ -296,7 +253,9 @@ export async function updateContactMetadata(
   });
   const { nickname, avatarImage } = metadata;
 
-  const existingContact = await db.getContact({ id: contactId });
+  const [existingContact] = await db.getContactsBatch({
+    contactIds: [contactId],
+  });
 
   // optimistic update
   await db.updateContact({
@@ -332,20 +291,14 @@ export async function updateCurrentUserProfile(
   config?: { shouldThrow?: boolean }
 ) {
   const currentUserId = api.getCurrentUserId();
-  const currentUserContact = await db.getContact({ id: currentUserId });
+  const currentUserContact = await db.getProfileFields(currentUserId);
 
-  const startFields: Partial<db.Contact> = {
-    peerNickname: currentUserContact?.peerNickname,
-    status: currentUserContact?.status,
-    bio: currentUserContact?.bio,
-    peerAvatarImage: currentUserContact?.peerAvatarImage,
-  };
-
-  const editedFields: Partial<db.Contact> = {
+  const editedFields = {
     peerNickname: update.nickname,
     status: update.status,
     bio: update.bio,
     peerAvatarImage: update.avatarImage,
+    coverImage: update.coverImage,
   };
   const hasNicknameUpdate = update.nickname !== undefined;
   const changedNickname =
@@ -359,38 +312,38 @@ export async function updateCurrentUserProfile(
     editedPinnedGroups: false,
   });
 
-  // Optimistic update
-  await db.updateContact({ id: currentUserId, ...editedFields });
+  // The directory omits empty profiles, including our own before the first edit.
+  await db.upsertContactFields({ id: currentUserId, ...editedFields });
 
   try {
     await api.updateCurrentUserProfile(update);
-
-    // handle updating the personal group title if user sets their nickname
-    const personalGroup = await db.getPersonalGroup();
-    if (personalGroup) {
-      const hasDefaultTitle = logic.personalGroupHasDefaultTitle(personalGroup);
-
-      if (hasDefaultTitle && changedNickname) {
-        const newTitle = logic.generatePersonalGroupTitle({
-          id: currentUserId,
-          nickname: update.nickname,
-        });
-        await GroupActions.updateGroupMeta(
-          {
-            ...personalGroup,
-            title: newTitle,
-          },
-          config
-        );
+  } catch (e) {
+    // A separate color edit can succeed while this request is in flight.
+    const rollback: Partial<db.Contact> = {};
+    for (const key of Object.keys(
+      editedFields
+    ) as (keyof typeof editedFields)[]) {
+      if (editedFields[key] !== undefined) {
+        rollback[key] = currentUserContact?.[key] ?? null;
       }
     }
-  } catch (e) {
-    console.error('Error updating profile', e);
-    // Rollback the update
-    await db.updateContact({ id: currentUserId, ...startFields });
+    await db.updateContact({ id: currentUserId, ...rollback });
     if (config?.shouldThrow) {
       throw e;
     }
+    logger.trackError('Error updating profile', e);
+    return;
+  }
+
+  if (!changedNickname) return;
+  const { groupId } = logic.getPersonalGroupKeys(currentUserId);
+  const [personalGroup] = await db.getGroupPreviews([groupId]);
+  if (personalGroup && logic.personalGroupHasDefaultTitle(personalGroup)) {
+    const title = logic.generatePersonalGroupTitle({
+      id: currentUserId,
+      nickname: update.nickname,
+    });
+    await GroupActions.updateGroupMeta({ ...personalGroup, title }, config);
   }
 }
 
@@ -448,9 +401,9 @@ export async function updateSigilColor(color: string | null) {
     editedSigilColor: true,
   });
   const currentUserId = api.getCurrentUserId();
-  const existingContact = await db.getContact({ id: currentUserId });
+  const existingContact = await db.getProfileFields(currentUserId);
   const existingColor = existingContact?.color ?? null;
-  await db.updateContact({ id: currentUserId, color });
+  await db.upsertContactFields({ id: currentUserId, color });
   try {
     await api.updateSigilColor(color);
   } catch (e) {

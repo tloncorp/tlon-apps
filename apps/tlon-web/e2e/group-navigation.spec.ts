@@ -3,6 +3,30 @@ import { expect } from '@playwright/test';
 import * as helpers from './helpers';
 import { test } from './test-fixtures';
 
+test('workspace menu opens from the overflow button and right-click', async ({
+  zodPage: page,
+}) => {
+  await helpers.createGroup(page);
+  await helpers.setupMultiChannelGroup(page);
+  await helpers.navigateToHomeAndVerifyGroup(page, 'unpinned');
+
+  const workspace = page.getByTestId(
+    'GroupListItem-Untitled workspace-unpinned'
+  );
+  await workspace.hover();
+  await workspace.getByTestId('GroupOptionsSheetTrigger').click();
+  await expect(page.getByText('Sort channels', { exact: true })).toBeVisible();
+  await page.getByText('Workspace notifications', { exact: true }).click();
+  await page.getByText('Back', { exact: true }).click();
+  await page.getByText('Pin', { exact: true }).click();
+
+  await page
+    .getByTestId('GroupListItem-Untitled workspace-pinned')
+    .click({ button: 'right' });
+  await page.getByText('Unpin', { exact: true }).click();
+  await expect(workspace).toBeVisible();
+});
+
 test('returning to a group preserves the last selected channel instead of reopening a notebook', async ({
   zodPage,
 }) => {
@@ -41,6 +65,27 @@ test('returning to a group preserves the last selected channel instead of reopen
     timeout: 10_000,
   });
   await expect(page.getByTestId('NotesSidebarHeader')).not.toBeVisible();
+  await expect(page).toHaveTitle('General');
+
+  const viewport = page.viewportSize()!;
+  // The desktop navigator also puts its nested route params in the query.
+  const channelPath = new URL(page.url()).pathname;
+  const sameChannel = (url: URL) => url.pathname === channelPath;
+  await page.setViewportSize({ ...viewport, width: 390 });
+  await expect(page.getByTestId('HomeNavIcon')).toHaveCount(0);
+  await expect(page.getByTestId('MessageInput')).toBeVisible();
+  await expect(page).toHaveURL(sameChannel);
+
+  await page.setViewportSize(viewport);
+  await expect(page.getByTestId('HomeNavIcon')).toBeVisible();
+  await expect(page.getByTestId('MessageInput')).toBeVisible();
+  await expect(page).toHaveURL(sameChannel);
+  await expect(page).toHaveTitle('General');
+
+  await page.reload();
+  await expect(page.getByTestId('MessageInput')).toBeVisible();
+  await expect(page).toHaveURL(sameChannel);
+  await expect(page).toHaveTitle('General');
 });
 
 test('opening a workspace channel from the command palette shows the workspace sidebar', async ({
