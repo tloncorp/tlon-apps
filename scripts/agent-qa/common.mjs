@@ -67,7 +67,7 @@ export function verifySource(head, candidate = 'HEAD', cwd = root) {
   if (
     changed.some(
       (file) =>
-        !/^(scripts\/agent-qa\/|\.agents\/skills\/tlon-workflow\/|\.maestro\/cloud-fakeship\/|apps\/tlon-mobile\/\.eas\/workflows\/pr-agent-qa-ios.yml$|docs\/tlon-apps\/pr-agent-qa.md$)/.test(
+        !/^(scripts\/agent-qa\/|\.agents\/skills\/tlon-workflow\/|\.maestro\/cloud-fakeship\/|apps\/tlon-mobile\/\.eas\/workflows\/pr-agent-qa-ios.yml$|docs\/apps\/pr-agent-qa.md$)/.test(
           file
         )
     )

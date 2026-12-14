@@ -48,8 +48,8 @@ response is a coverage gap, not an empty result.
 Read the repository's `AGENTS.md` and `CLAUDE.md`. Load the relevant domain
 documentation before deciding how the code behaves:
 
-- Local data or caching: `docs/tlon-apps/db-react-query.md`.
-- Client/desk contracts: `docs/tlon-apps/desk-compatibility.md` and the affected
+- Local data or caching: `docs/apps/db-react-query.md`.
+- Client/desk contracts: `docs/apps/desk-compatibility.md` and the affected
   request registry entries.
 - Backend behavior: the corresponding documentation in `docs/backend/`.
 
