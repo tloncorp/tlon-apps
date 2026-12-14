@@ -9,7 +9,7 @@ Ranked by effect on these six flows. Times and frame identifiers come from the [
 | 3 | Cold Settings can block subsequent tab taps | The native tab is lazy. The first iOS SettingsList mounts an Expo SwiftUI Form. Hermes found 21 of 51 active Settings samples in getViewConfig. A native sample reproduced a 645 ms busy interval with SwiftUI view-list construction, graph updates and collection layout. Warm Settings took 39 ms on main. | Medium for reducing mount work. Large for a replacement renderer |
 | 4 | Back from a scrolled channel feels late | Chat retained its exact offset on both returns. JS ran for 183 ms on one return. The channel beneath the new screen stays subscribed. Returning re-runs focus work and renders the visible rows. The back control did not produce a detectable large pixel change until 235 ms. | Medium |
 | 5 | First load has no structure while channel data resolves | ChannelScreen returns a full-screen loader before it can use the title. During initial fill it also withholds the rows. DM first use and Park from the panel both reproduced it. | Small for a skeleton, medium for sharing header data |
-| 6 | Status sheet and profile pauses | Profile showed a 66 ms JS interval. Status had a 129 ms main interval around presentation and keyboard activation. No reload on dismissal. The precise share of system keyboard work is unverified. | Requires native isolation |
+| 6 | Status sheet and profile pauses | Profile showed a 66 ms JS interval. First Status presentation took 801 ms on main. A repeat had a 129 ms interval. No reload on dismissal. The precise share of system keyboard work is unverified. | Requires native isolation |
 | 7 | Rapid input collides with the first expensive mount | Three down/up pairs overlapped the same 469 ms main interval when Settings was still cold. Five warm tab taps ended at Home with no observed backlog. | Address the cold mount before considering navigator changes |
 
 ## Plain messages
@@ -59,3 +59,15 @@ The iOS tap starts the destination's existing query without waiting. Once the ch
 [Before](clips/open.mp4) · [Initial attempt](clips/shell-first.mp4) · [First openings and Park](clips/ready-first.mp4) · [Reopens](clips/ready.mp4) · [Initial timings](runs/shell.csv) · [Revised timings](runs/ready.csv)
 
 The initial attempt withdrew the skeleton when SQL returned. That was early enough to leave a header over a white list. Keeping it until list readiness produced visible message outlines on first opens of Untitled, Basic Group, Harbor and Park. The DM skipped straight from white to text. On repeat all five went directly to messages after an unfilled incoming surface, with no visible spinner. Peak JS in the DM, group and Harbor went from 138, 197 and 213 ms before the change to 139, 199 and 212 in the initial attempt and 128, 195 and 207 in the revised one. First repeat text was about 281, 349 and 366 ms after touch down. Frame 790 in the revised repeat shows a short list briefly at the wrong offset in Park. The next frame has the correct bottom alignment.
+
+## Size the initial text rows
+
+The 46-message Chat scroll view measured 2,545.7 pt, about 55 pt per message including insets. LegendList started at 120 pt per row, so the estimated height of ten Park messages was greater than the screen. The measured list fit with space to spare. Frame 790 showed only the last few rows, then frame 791 jumped to the full list. Use 56 pt on docked iOS newest-page opens. Keep 120 pt for other lists and exact jumps. This estimate needs a further trial with media-heavy conversations.
+
+[Before](clips/ready-first.mp4) · [After](clips/estimate-first.mp4) · [Reopens](clips/estimate.mp4) · [Timings](runs/estimate.csv)
+
+Park showed the entire short list from frame 727 in the repeat trial. The one-frame correction did not recur. First stable Park text went from 274 to 252 ms. Repeat JS peaks went from 128 to 126 ms for DM, 195 to 178 for Basic Group, 207 to 192 for Harbor and 165 to 168 for Park. A separate Harbor Hermes pass had 103 of 116 non-idle stacks in React Fabric, 83 in synchronous root rendering, 25 in dbHooks and 15 in storageItem. The initial render still dominates.
+
+## Native presentation
+
+On a separate cold Status trial the main-thread interval was 623 ms. The three-second native sample included 31 stacks in UIKeyboardSceneDelegate input-view pinning, 19 setting input views and 21 laying out a SwiftUI hosting view. The stacks overlap and cover only part of the pause. This implicates first presentation and focus work, without isolating a single blocking call. Returning to the previous context kept the profile in place.

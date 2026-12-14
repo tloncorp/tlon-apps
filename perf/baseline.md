@@ -29,7 +29,8 @@ Milliseconds from touch down. Response includes the pressed appearance. Settle i
 | Home return | 49 | 299 | 25 | 27 | Existing list |
 | Thread / back | 21 / 178 | 691 / 575 | 50 / 36 | 131 / 73 | Replies visible during slide, no spinner seen |
 | Profile / back | 229 / 86 | 681 / 571 | 38 / 31 | 66 / 44 | No spinner seen |
-| Status sheet / dismiss | 36 / 158 | 604 / 271 | 129 / 72 | 20 / <9 | Field visible, pause as keyboard activates |
+| Status sheet first | 20 | 1141 | 801 | 53 | Field appeared after a long pause |
+| Status sheet repeat / dismiss | 36 / 158 | 604 / 271 | 129 / 72 | 20 / <9 | Field visible, pause as keyboard activates |
 | Back from Harbor while scrolled | 235 | 644 | 111 | 183 | Chat restored at 793.3 pt, no reload |
 | Five rapid warm tab taps | 1–33 | 313 last | 35 | 21 | No wrong destination observed |
 | Rapid DM, list tap, early back | — | — | 40 | 200 | No video for this trial. Returned home |
@@ -42,5 +43,7 @@ AXe 2.3.0 sent down and up separately on the simulator. A local measurement libr
 `simctl io recordVideo` captured variable-rate H.264. Two off-trial color pulses aligned presentation timestamps to the touch clock with one nominal frame allowed for presentation. At 134 × 292, excluding the status bar, response is the first frame with over 18 significantly changed pixels, settle is the first frame after the last one differing from the end state by over 125 pixels. Visual inspection checked content and spinners separately. These thresholds can miss a small press or pick up incidental movement. Sparse frames and alignment uncertainty of at least a display interval preclude proving next-frame response. Missing cells mean unrecorded or indeterminate. Frame indices are zero-based in each original recording, before clipping.
 
 On the repeat run the incoming DM showed loading until about frame 22, Untitled until 129, Basic Group until 268, Harbor until 323 and Park until 658. Those frames are about 421, 352, 547, 639 and 417 ms after touch down. The clips use original presentation timing resampled at 60 fps. The unrecorded cold replay provides a check on recording overhead.
+
+The first Status run missed a dismissal tap while the sheet was animating. Only the three confirmed touch targets through opening Status are included from that trial (firstSheet). The profile trial includes a repeat opening and successful dismissal.
 
 Separate Hermes sampling at 500 Hz used composed Metro and Hermes source maps. Xcode's Time Profiler with Hangs could identify the target but failed to connect to DTServiceHub. Host attach also failed. There is no usable Instruments trace. Used macOS `sample` on the simulator process for native attribution. Kept profiling trials separate from the table. No debugger, probe, new runtime dependency or production telemetry ships with these changes.

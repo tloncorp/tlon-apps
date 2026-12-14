@@ -64,11 +64,12 @@ import {
 
 const ANCHOR_RESOLUTION_TIMEOUT_MS = 2_000;
 const ESTIMATED_ITEM_SIZE = 120;
+// A 120 pt estimate scrolls past the end of short text chats before iOS measures the rows.
+const ESTIMATED_CHAT_ITEM_SIZE = 56;
 // How far ahead rows are rendered once the reader has scrolled the list. A
 // fast fling outruns LegendList's default 250 pt and shows blank space. Until
-// the first drag the list keeps the default: rendering more while a chat opens
-// slows the open and moves the post it lands on. Switching once, as the first
-// drag starts, avoids re-rendering the list mid-fling.
+// the first drag, a smaller buffer limits work and anchor movement during
+// initial positioning. Switch at the first drag to avoid re-rendering mid-fling.
 const SCROLLED_DRAW_DISTANCE = 750;
 // Keep the initial buffer to about one short message until the reader scrolls.
 const INITIAL_DRAW_DISTANCE = 50;
@@ -1577,7 +1578,9 @@ const ConversationPostListAttempt = React.forwardRef<
         getItemType={getPostRowType}
         // Fabric starts with a zero-length viewport until the first native layout.
         estimatedListSize={opensAtNativeEnd ? windowSize : undefined}
-        estimatedItemSize={ESTIMATED_ITEM_SIZE}
+        estimatedItemSize={
+          opensAtNativeEnd ? ESTIMATED_CHAT_ITEM_SIZE : ESTIMATED_ITEM_SIZE
+        }
         drawDistance={
           anchorToEnd && hasUserScrolled
             ? SCROLLED_DRAW_DISTANCE
