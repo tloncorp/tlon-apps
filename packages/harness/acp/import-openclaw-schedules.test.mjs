@@ -620,6 +620,18 @@ test('--rezone moves an active one to its zone, keeping its runs left, and leave
   assert.equal(sentTo(head.calls, 'harness/cron/edit').length, 2)
 })
 
+test('a dry run of a move dates a counted schedule\'s runs left from now in the new zone', async () => {
+  // Thursday, July 1, 2027, after 09:00 in New York.
+  const now = new Date('2027-07-01T13:30:00Z'), weekly = { schedule: { expr: '0 9 * * 4' } }
+  const head = ship({ schedules: [earlier(weekly, { schedule: '0 9 * * 4', next: '~2027.7.1..14.00.00', remaining: 5 })] })
+  const { code, output } = await importing(head.client, [job(weekly)], { now, dryRun: true, rezone: true })
+  assert.equal(code, 0)
+  assert.match(output, /\| would move to America\/New_York \| last of its 5 runs on 2027-08-05 13:00 UTC$/m)
+  assert.doesNotMatch(output, /ENDS WITHIN 30 DAYS/)
+  const unlimited = ship({ schedules: [earlier(weekly, { schedule: '0 9 * * 4', next: '~2027.7.1..14.00.00' })] })
+  assert.match((await importing(unlimited.client, [job(weekly)], { now, dryRun: true, rezone: true })).output, /\| would move to America\/New_York \| runs until cancelled$/m)
+})
+
 test('a move the head refuses is reported with its message and exits 1', async () => {
   const head = ship({ schedules: [earlier({ id: 'j1' })], refuseEdit: () => 'Work or delivery is still pending; edit after it settles' }), before = head.rows()
   const { code, output } = await importing(head.client, [job({ id: 'j1' })], { rezone: true })

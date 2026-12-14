@@ -514,7 +514,9 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
         // active again.
         if (!rezone) [kind, detail] = ['exists at the fixed offset', ` ${prior.timezone}; ${prior.state === 'active' ? `--rezone moves it to ${timezone}` : `it is ${prior.state}, so --rezone would not move it`}`]
         else if (prior.state !== 'active') [kind, detail] = ['holds the fixed offset', ` ${prior.timezone}; not moved because it is ${prior.state}`]
-        else if (dryRun) [kind, detail] = ['would move', ` to ${timezone}`]
+        // The edit dates the runs left from now in the new zone, so a counted
+        // schedule's stop is worked out that way, not from its row.
+        else if (dryRun) [kind, detail, stop] = ['would move', ` to ${timezone}`, prior.remaining === null ? stop : stopText(lastRun(parseCron(schedule), timezone, now, prior.remaining), now, false)]
         else {
           try {
             // The edit keeps the id, the run conversation and the grants, and
