@@ -368,7 +368,7 @@
           !(find-sub:ht 'already opens' (created:wp sample [~zod %trip] nests |))
       ==
 ::  The tlon tool refuses create_group and create_channel without a name,
-::  so the brief names each, the same on every call for one card.
+::  so the brief names each from the card alone.
 ::
 ++  test-brief-names-the-group-and-channels-from-the-card
   =/  plan  sample
@@ -384,9 +384,6 @@
       %+  expect-eq
         !>([%half-marathon-training-012345 ~[%notes-012345 %notes-012345-2 %chat-012345]])
       !>((slugs:wp key odd))
-      %+  expect-eq
-        !>((brief:wp key ~nec sample))
-      !>((brief:wp key ~nec sample))
   ==
 ::  A long title leaves room for the tag and a count within the tlon
 ::  tool's 64 bytes.

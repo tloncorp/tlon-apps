@@ -415,7 +415,9 @@ it needs them. A card older than that is no longer known.
   hosts it with this ship as an admin; stop when that is `rejected:`; only
   when it is `unavailable:`, make it through the MCP server that acts on the
   owner's account, or with `create_group` and `owner` when no such server is
-  granted; then its channels. Called again with the new
+  granted; then its channels. The steps name the group and each chat or
+  gallery: its title's slug and the card's tag, the same on every call for
+  the card. Called again with the new
   `group`, it requires that group to carry the card's title, to have no
   member, pending or invited ship or token for anyone but the owner and this
   ship, to belong to no other card, to make
