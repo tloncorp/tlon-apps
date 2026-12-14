@@ -27,7 +27,8 @@
     bindings=harness-effects, default-agent, dbug
 /+  onboarding=harness-onboarding, peer-access=harness-peer-access,
     admin=harness-admin, ownership=harness-ownership,
-    local-mcp-lib=harness-local-mcp, peer-rpc=harness-peer-rpc
+    local-mcp-lib=harness-local-mcp, peer-rpc=harness-peer-rpc,
+    destination=harness-destination
 /+  schedule-lib=harness-schedule, calendar=harness-cron
 /+  workspace-lib=harness-workspace, workspace-json=harness-workspace-json
 /+  notes-lib=harness-notes
@@ -4384,6 +4385,23 @@
   =.  peer-budget-resets  (~(put by peer-budget-resets) u.ship (peer-total u.ship))
   (acp-respond rpc ~ peer-settings)
 ::
+::  A model URL the administrative tool may set, besides the one already
+::  saved in that place.
+::
+++  known-model-url
+  |=  url=@t
+  ^-  ?
+  !=('custom' (provider-for-url:hp url))
+::  A server or instance URL the administrative tool may set, besides the
+::  saved one: the curl tool's destination test, on fake ships too.
+::
+++  public-url
+  |=  url=@t
+  ^-  ?
+  ?=(~ (check:destination %curl | url))
+++  admin-model-url-refusal
+  'Through harness_admin a model URL must be a known provider\'s endpoint or the URL already saved'
+::
 ++  acp-peers-configure
   |=  rpc=acp-request
   ^-  (quip card _state)
@@ -4408,6 +4426,13 @@
       rpc
       '-32602'
     'Use unique valid ships, whole nonnegative token limits, known tools, and a valid serving model'
+  =/  base=(unit config:h)  +<.p.decoded
+  ?:  ?&  ?=(^ (decode:admin connection))
+          ?=(^ base)
+          !(known-model-url url.u.base)
+          !=(`url.u.base (bind peer-base |=(saved=config:h url.saved)))
+      ==
+    (acp-fail rpc '-32602' admin-model-url-refusal)
   =.  peers  -.p.decoded
   =.  peer-base  +<.p.decoded
   =.  peer-limits  +>.p.decoded
@@ -4422,6 +4447,17 @@
   =/  decoded  (mule |.((json-models:corpus-json u.raw)))
   ?:  ?=(%| -.decoded)
     (acp-fail rpc '-32602' 'Invalid summary model settings')
+  =/  admitted
+    |=  [next=(unit config:h) saved=(unit config:h)]
+    ^-  ?
+    ?~  next  &
+    |((known-model-url url.u.next) =(`url.u.next (bind saved |=(=config:h url.config))))
+  ?:  ?&  ?=(^ (decode:admin connection))
+          ?!  ?&  (admitted compaction.p.decoded compaction.summary-models)
+                  (admitted lcm.p.decoded lcm.summary-models)
+              ==
+      ==
+    (acp-fail rpc '-32602' admin-model-url-refusal)
   =.  summary-models  p.decoded
   (acp-respond rpc refresh-model-contexts (models-json:corpus-json summary-models))
 ::
@@ -4525,6 +4561,11 @@
   =/  decoded  (mule |.((json-config:hj u.raw)))
   ?:  ?=(%| -.decoded)
     (acp-fail rpc '-32602' 'Invalid configuration')
+  ?:  ?&  ?=(^ (decode:admin connection))
+          !(known-model-url url.p.decoded)
+          !=(url.p.decoded url.defaults)
+      ==
+    (acp-fail rpc '-32602' admin-model-url-refusal)
   ?.  (prompt-fits:policy prompts %'AGENTS.md' system.p.decoded)
     (acp-fail rpc '-32602' composed-too-long)
   =^  configured  state  (handle-action [%defaults p.decoded])
@@ -4601,6 +4642,16 @@
       rpc
       '-32602'
     'Choose Brave or SearXNG with an HTTP(S) instance URL, without query, fragment or credentials.'
+  =/  instance  instance-url.p.decoded
+  ?:  ?&  ?=(^ (decode:admin connection))
+          !=('' instance)
+          !=(instance instance-url.search-config)
+          !(public-url instance)
+      ==
+    %^  acp-fail
+      rpc
+      '-32602'
+    'Through harness_admin an instance URL must be https:// with a DNS-named host, or the URL already saved'
   =.  search-config  p.decoded
   (acp-respond rpc ~ (config-json:search search-config))
 ::
@@ -4614,6 +4665,18 @@
   =/  decoded  (mule |.((json-mcp-servers:hj u.raw)))
   ?:  ?=(%| -.decoded)
     (acp-fail rpc '-32602' 'Invalid MCP configuration')
+  ?:  ?&  ?=(^ (decode:admin connection))
+          %+  lien  p.decoded
+          |=  [id=mcp-server-id:h server=mcp-server:h]
+          ?!  ?|  =((url:local-mcp-lib our.bowl) url.server)
+                  =(`url.server (bind (~(get by mcp-servers) id) |=(=mcp-server:h url.mcp-server)))
+                  (public-url url.server)
+              ==
+      ==
+    %^  acp-fail
+      rpc
+      '-32602'
+    'Through harness_admin a server URL must be https:// with a DNS-named host, this ship\'s MCP proxy, or the URL already saved for that server'
   =^  configured  state  (handle-action [%mcp-config p.decoded])
   =/  result=json  [%a (turn ~(tap by mcp-servers) mcp-server-json:hj)]
   (acp-respond rpc configured result)
@@ -4765,6 +4828,12 @@
     [%.y `p.selected]
   ?:  ?=(%| -.choice)  (acp-fail rpc '-32602' p.choice)
   =.  model.config  p.choice
+  ?:  ?&  ?=(^ (decode:admin connection))
+          ?=(^ model.config)
+          !(known-model-url url.u.model.config)
+          !=(url.u.model.config url.in-use)
+      ==
+    (acp-fail rpc '-32602' admin-model-url-refusal)
   =?  provider-keys  &(!=('' key) ?=(^ model.config))
     (put-key:auth provider-keys (credential-for-url:auth url.u.model.config) key)
   =/  current-view=view:h  (replay log:(need-session u.sid))
@@ -4855,19 +4924,20 @@
   =/  url  (acp-param-string:wire-codec params 'url')
   ?.  &(?=(^ provider) ?=(^ url))
     (acp-fail rpc '-32602' 'Expected provider and url')
+  =/  credential=@t
+    ?:  &(=('xai' u.provider) (xai-route:auth u.url))  'xai-device'
+    ?.  =('openai' u.provider)  u.provider
+    ?:  (device-route:auth u.url)  'openai-device'
+    'openai'
+  ::  The request goes only to the catalog endpoint of the credential it uses.
   ?:  ?|  =('hosted-basic' u.provider)
-          &(=('basic' u.provider) !=((endpoint:model-context 'basic') `u.url))
+          !=((endpoint:model-context credential) `u.url)
       ==
-    (acp-fail rpc '-32602' 'Invalid Tlon Default catalog route')
+    (acp-fail rpc '-32602' 'Invalid catalog route')
   =/  request=@ud  next-model-request
   =.  next-model-request  +(next-model-request)
   =.  model-requests
     (~(put by model-requests) request [connection request-id])
-  =/  credential=@t
-    ?:  (xai-route:auth u.url)  'xai-device'
-    ?.  =('openai' u.provider)  u.provider
-    ?:  (device-route:auth u.url)  'openai-device'
-    'openai'
   [(model-list-cards /models/(scot %ud request) credential u.url) state]
 ::
 ++  acp-session-rename
@@ -7141,9 +7211,9 @@
   =/  account  (provider-key 'openai-account')
   =?  headers  &(!=('' account) =('openai-device' credential) (device-route:auth url))
     [['chatgpt-account-id' account] headers]
+  ::  [redirects retries]: no redirects, the default retries.
   :*  %pass  wire
-      %arvo  %i  %request  [%'GET' url headers ~]
-      ?:((device-catalog:auth url) [0 3] *outbound-config:iris)
+      %arvo  %i  %request  [%'GET' url headers ~]  [0 3]
   ==
 ::
 ::  .last is +last-step:hl for the request.

@@ -1,6 +1,6 @@
 ::  A sent message's content as the app and the production CLI write it: a
 ::  gallery link post is a bare link card, and files and videos ride in the
-::  post's blob as typed entries (docs/tlon-apps/post-blobs.md in tlon-apps).
+::  post's blob as typed entries (docs/apps/post-blobs.md in tlon-apps).
 ::  Sizes are unknown without fetching the file, which the CLI also records
 ::  as -1.
 ::  A heard message's files, videos and voice memos are read back from its

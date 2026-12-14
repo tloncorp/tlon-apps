@@ -138,4 +138,4 @@ evidence leaves the outcome incomplete rather than inferring eligibility. The
 workflow is advisory and does not override branch protection or the existing
 human review workflow.
 
-See `docs/tlon-apps/pr-triage.md` for triggers, configuration, and limitations.
+See `docs/apps/pr-triage.md` for triggers, configuration, and limitations.

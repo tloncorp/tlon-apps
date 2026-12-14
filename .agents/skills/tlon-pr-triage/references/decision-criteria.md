@@ -38,11 +38,11 @@ impact. High sensitivity requires an explicit human-boundary check below.
 
 Tlon-specific investigation routes:
 
-- For cache claims, read `docs/tlon-apps/db-react-query.md` and the actual
+- For cache claims, read `docs/apps/db-react-query.md` and the actual
   invalidation path. Library defaults are insufficient here.
 - For navigation, trace the active navigator and relevant viewport/native
   branches. An extension or directory name alone does not establish coverage.
-- For desk compatibility, consult `docs/tlon-apps/desk-compatibility.md`,
+- For desk compatibility, consult `docs/apps/desk-compatibility.md`,
   `oxlint/desk-request-scope.json`, and affected entries under
   `packages/api/src/client/requests/`. Check deployed-version assumptions,
   including any exemption, before calling a missing guard a defect.

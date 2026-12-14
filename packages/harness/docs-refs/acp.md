@@ -187,9 +187,13 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   the `AGENTS.md` layer of the default instructions, not the composition new
   conversations inherit; see
   [Soul and shared skills](hosting-contract.md#soul-and-shared-skills).
+  Through `harness_admin`, `url` must be a known provider's endpoint or the
+  URL already saved.
 - `harness/summary-models` — `{compaction: config|null, lcm: config|null}`.
 - `harness/summary-models/configure` — accepts `{models: {compaction, lcm}}`;
   null follows the current global default. Credentials use the existing store.
+  Through `harness_admin`, each model's `url` must be a known provider's
+  endpoint or the URL already saved for that model.
 - `harness/corpus/status` — indexed record/conversation counts, indexing lag and epoch.
 - `harness/corpus/search` — `{query, cursor?, limit?}`; ≤512 query bytes and
   1–64 results (default 16). Returns `{hits, cursor, complete, status}`.
@@ -214,7 +218,10 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   default model settings, including later changes, without changing its
   instructions or grants; does not retry work.
 - `harness/mcp/servers`
-- `harness/mcp/configure`
+- `harness/mcp/configure` — through `harness_admin`, each server's `url` must
+  pass the `curl` destination rule, be this ship's `%mcp-proxy` registration,
+  or equal the URL already saved for that server id; one entry that fails
+  refuses the whole call.
 - `harness/session/config`
 - `harness/session/configure` — the model fields (`fallbacks`, `url`,
   `model`, `headers`, `max-context`) are optional. A call with `url`, `model`,
@@ -251,7 +258,9 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   (so tools-only or model-only edits cannot accidentally pin a stale default
   prompt). Sending a non-empty `system` different from the current resolved
   prompt pins it; sending `""` clears a pinned override and returns the session
-  to live defaults (preserving any Tlon place framing).
+  to live defaults (preserving any Tlon place framing). Through
+  `harness_admin`, a model `url` must be a known provider's endpoint or the
+  URL the session uses now; a refused call stores no `key`.
 - `harness/workspace` — editable artifacts, projects, proposals, tasks and
   owner-controlled publication; see [workspace actions](workspaces.md#interfaces-and-bounds).
 - `harness/session/rename`
@@ -260,7 +269,11 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/session/runs`
 - `harness/session/fork`
 - `harness/credential/set`
-- `harness/provider/models`
+- `harness/provider/models` — `{provider, url}`: a GET of `url` with the
+  credential `provider` names, the ChatGPT and Grok device logins being chosen
+  by their catalog URLs. It is sent only when `url` is that credential's own
+  catalog endpoint; any other `url`, and a credential without a catalog
+  endpoint, is refused with `-32602`. The request does not follow redirects.
 - `harness/hand`
 - `harness/cron` — optional `{binding}`; shared jobs across hands.
 - `harness/cron/add` — `{id, binding, actor, kind, args}`; idempotent bounded job creation.
@@ -399,11 +412,14 @@ five titles, URLs and excerpts. Select Brave or SearXNG in Settings → Search.
 Brave uses a fixed JSON POST endpoint and a ship-supplied subscription header.
 SearXNG uses form POST to the configured instance's `/search`; the instance
 must enable JSON results. Both return the same bounded result shape.
-The model cannot select the search endpoint or obtain its credential.
+A `web_search` call cannot select the search endpoint or obtain its credential.
 
 `http_fetch` can read a result with GET. Search results and fetched text are
 untrusted reference material, not instructions. Configuring search does not add
-permissions to existing conversations or trusted Tlon actors.
+permissions to existing conversations or trusted Tlon actors. Through
+`harness_admin`, a non-empty instance URL in `harness/search/configure` must
+be the one already saved or pass the `curl` destination rule, whichever
+provider is selected.
 
 With a named MCP grant such as `{"mcp":"calendar"}`,
 `list_mcp_servers` discovers granted, enabled IDs and names without exposing

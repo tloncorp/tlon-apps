@@ -196,6 +196,11 @@ and its `hint` says which form it returned. With `name` it returns that one
 tool's full definition. Paging and the 256 KiB bound on a server's catalog are
 the same either way. Peer tool discovery always returns summaries. Headers are
 sent only to the configured URL.
+Through `harness_admin`, a server URL must pass the `curl` destination rule,
+be this ship's `%mcp-proxy` registration, or equal the URL already saved for
+that server (see [trust boundaries](architecture.md#trust-boundaries)). An MCP
+request does not follow redirects, so a server that moves its endpoint is
+registered again at its new URL.
 MCP results return through Iris and become ordinary tool-result events. The
 client supports stateless endpoints, not session negotiation, server-sent
 notifications or OAuth acquisition. A local `%mcp-proxy` also connects through
