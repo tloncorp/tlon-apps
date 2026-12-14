@@ -18,10 +18,11 @@ import {
 } from '@tloncorp/shared/store';
 import { Text } from '@tloncorp/ui';
 import { isEqual } from 'lodash';
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   type FlatListProps,
+  type GestureResponderEvent,
   Keyboard,
   Platform,
   ScrollView,
@@ -246,6 +247,27 @@ function UniversalSearchView({
     error,
     retry,
   } = useUniversalSearch(user, input, filters);
+  // Android won't start a native scroll when the first page fits. Take
+  // the responder from the pressed row on a vertical drag, so releasing
+  // the finger can't open a message while we're filling the page.
+  const touchY = useRef(0);
+  const isDrag = (event: GestureResponderEvent) =>
+    Math.abs(event.nativeEvent.pageY - touchY.current) > 10;
+  const dragHandlers =
+    Platform.OS === 'android'
+      ? {
+          onTouchStart: (event: GestureResponderEvent) => {
+            touchY.current = event.nativeEvent.pageY;
+          },
+          onMoveShouldSetResponderCapture: isDrag,
+          onResponderGrant: (event: GestureResponderEvent) => {
+            if (isDrag(event)) {
+              Keyboard.dismiss();
+              fillFirstPage();
+            }
+          },
+        }
+      : undefined;
   const {
     value: history,
     setValue: saveHistory,
@@ -541,6 +563,7 @@ function UniversalSearchView({
               data={results}
               initialNumToRender={5}
               maxToRenderPerBatch={5}
+              {...dragHandlers}
               onScrollBeginDrag={fillFirstPage}
               CellRendererComponent={
                 Platform.OS === 'ios' ? SearchCell : undefined
