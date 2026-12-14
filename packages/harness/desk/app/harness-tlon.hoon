@@ -52,7 +52,8 @@
 +$  cited  [raw=@t chan=nest:dv parent=(unit @da) id=@da]
 --
 %-  agent:dbug
-=|  state-10:t
+=|  [post-proofs=(map @uv @da) state-10:t]
+=*  hand-state  +.-
 =*  state  -
 ^-  agent:gall
 =<
@@ -70,10 +71,16 @@
     ::  Boot runs on a next-tick wake so no peer agent is scried during load.
     =.  state  state(policy [& ~ ~ %mentions ~ ~ ~ ~ & ~], watching |, activity-through now.bowl)
     [[%pass /boot %arvo %b %wait +(now.bowl)]~ this]
-  ++  on-save  !>(state)
+  ::  The replay window survives reload. Keep the original save when
+  ::  there are no receipts, including on ships with only DM traffic.
+  ++  on-save  ?~(post-proofs !>(hand-state) !>([%11 state]))
   ++  on-load
     |=  old=vase
-    =.  state  (load:migration old)
+    =^  receipts  old
+      ?.  ?=([%11 *] q.old)  [~ old]
+      =/  saved  !<([%11 (map @uv @da) state-10:t] old)
+      [+<.saved !>(+>.saved)]
+    =.  state  [receipts (load:migration old)]
     =?  watching  !enabled.policy  |
     =/  engine  (retire-dropped:cor (dropped:migration old))
     =^  cards  state
@@ -118,7 +125,7 @@
     |=  =path
     ?>  =(our.bowl src.bowl)
     ?+  path  (on-peek:def path)
-      [%x %state ~]  ``noun+!>(state)
+      [%x %state ~]  ``noun+!>(hand-state)
       [%x %status ~]  ``json+!>(status:cor)
       ::  Trust consumers must not render cron jobs or read head ledgers.
       [%x %peer-trust ~]  ``noun+!>([policy sibling-moon-owners])
@@ -958,7 +965,7 @@
   ::  Head invalidations and receipts drive message delivery.
   =/  deadline
     ?:  head-retry  `(add now.bowl ~s5)
-    (deadline:clock now.bowl state)
+    (deadline:clock now.bowl hand-state)
   =?  deadline  ?&(?=(^ renew) |(?=(~ deadline) (lth u.renew (need deadline))))
     renew
   ?:  =(deadline wake)  cor
@@ -1273,7 +1280,7 @@
         =/  hands=state:hh
           ?.  connected  *state:hh
           ledger
-        (page:work state hands before)
+        (page:work hand-state hands before)
       ?~  found  (emit (fail '-32602' 'Invalid work-page cursor'))
       ?>  ?=(%o -.u.found)
       (emit (reply [%o (~(put by p.u.found) 'headConnected' [%b connected])]))
@@ -4426,6 +4433,17 @@
 ::
 ++  setup-line  'Let\'s get set up.'
 ::
+::  The host reports the actor. Only our own ship and the configured
+::  owner may vouch for an owner turn without a sender proof.
+++  needs-proof
+  |=  [actor=@p to=destination:t]
+  ^-  ?
+  ?&  ?=(%channel -.to)
+      !=(our.bowl ship.nest.to)
+      !=(owner.policy `ship.nest.to)
+      (actor-owner actor)
+  ==
+::
 ++  admit-message
   |=  event=incoming-event:v8:a
   ^+  cor
@@ -4443,6 +4461,31 @@
       (normalize-heard:p our.bowl now.bowl policy addressed actor-owner alone-with attached)
     |=([=input:t ?] input)
   ?~  input  cor
+  =/  to  to.u.input
+  =/  actor  actor.u.input
+  =/  cutoff  ?^(floor u.floor (admission-cutoff actor to))
+  ?:  (lte (posted-at:continuity event) cutoff)  cor
+  =/  auth=(each (map @uv @da) @t)
+    ?.  (needs-proof actor to)  [%& post-proofs]
+    =/  checked  (mole |.((owner-proof:messenger event)))
+    ?.  ?=([~ ~ *] checked)
+      [%| 'owner-unverified']
+    =*  receipt  u.u.checked
+    =.  post-proofs
+      %-  my
+      %+  skim  ~(tap by post-proofs)
+      |=([id=@uv expires=@da] (gte expires now.bowl))
+    =/  expires  (add at.receipt ~m10)
+    ?.  ?&  (gth at.receipt cutoff)
+            (lte at.receipt (add now.bowl ~m1))
+            (gte expires now.bowl)
+            !(~(has by post-proofs) id.receipt)
+            (lth ~(wyt by post-proofs) 4.096)
+        ==
+      [%| 'owner-proof-refused']
+    [%& (~(put by post-proofs) id.receipt expires)]
+  ?:  ?=(%| -.auth)  (note p.auth actor (address:p to) event.u.input)
+  =.  post-proofs  p.auth
   =?  text.u.input  ?=(^ introduction)  prompt.u.introduction
   =?  cor  &(?=(^ introduction) ?=(^ timezone.u.introduction))
     (head /owner-timezone [%timezone-default u.timezone.u.introduction])
@@ -4477,9 +4520,6 @@
     %+  cat  3
     :-  text.u.input
     (note:owner-confirm ?~(posts ~ u.posts) our.bowl u.answered)
-  ::  All applicable authority cutoffs precede admission and identity updates.
-  =/  cutoff  ?^(floor u.floor (admission-cutoff actor.u.input to.u.input))
-  ?:  (lte (posted-at:continuity event) cutoff)  cor
   ::  A ready route does not recheck native read permission on its own.
   ?~  (speaker-grants actor.u.input to.u.input ~)  cor
   =/  [sid=@t generation=@ud]  (lane-for to.u.input)
@@ -4537,6 +4577,8 @@
   |=  [at=@da =reaction:p]
   ^+  cor
   =/  [actor=@p to=destination:t]  [actor to]:reaction
+  ::  The signature covers the message, never a reaction to it.
+  ?:  (needs-proof actor to)  cor
   ?:  (lte at (admission-cutoff actor to))  cor
   ?~  (speaker-grants actor to ~)  cor
   ::  Activity keeps a row from before the owner blocked its reactor.
@@ -5685,7 +5727,7 @@
   =/  hands  ledger
   =/  indexed=indexed:hh  [hands hand-index]
   =.  cor  (sync-lenses indexed)
-  =.  state  (detach-routes:continuity state hands)
+  =.  hand-state  (detach-routes:continuity hand-state hands)
   =.  cor  (sync-presence hands)
   =.  cor  schedule
   ::  Honor explicit reconciliation and retirement in the shared ledger.

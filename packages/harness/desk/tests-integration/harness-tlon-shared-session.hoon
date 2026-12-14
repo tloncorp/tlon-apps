@@ -152,12 +152,16 @@
   ^-  ?
   (lien (head-acts caz) |=(act=* =(act [%fence sid])))
 ::
+++  owner-hosted
+  =/  s  ready
+  s(owner.policy `~lux)
+::
 ++  test-two-speakers-in-one-channel-share-one-identity
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  [caz=(list card) s=state-10:t]  bind:m
-    (admit ready ~[[~bus ~2026.9.9..12.00.00] [~nec ~2026.9.9..12.00.01]])
+    (admit owner-hosted ~[[~bus ~2026.9.9..12.00.00] [~lux ~2026.9.9..12.00.01]])
   =/  bind
     `action:hh`[%bind 'binding-room' ['tlon' 'chat/~lux/test' room-sid ~['*'] &]]
   =/  start  ready
@@ -165,15 +169,15 @@
   ;<  ~  bind:m
     %+  ex-equal
       !>((silt (turn ~(val by jobs.s) |=(=job:t [actor.input.job sid.job]))))
-    !>((silt ~[[~bus room-sid] [~nec room-sid]]))
+    !>((silt ~[[~bus room-sid] [~lux room-sid]]))
   (ex-equal !>((skim (hand-acts caz) |=(act=action:hh ?=(%bind -.act)))) !>(~[bind bind]))
 ++  test-second-speaker-is-observed-on-the-same-binding
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  [* s=state-10:t]  bind:m
-    (admit ready ~[[~bus ~2026.9.9..12.00.00] [~nec ~2026.9.9..12.00.01]])
-  =/  second  (skim ~(tap by jobs.s) |=([* =job:t] =(~nec actor.input.job)))
+    (admit owner-hosted ~[[~bus ~2026.9.9..12.00.00] [~lux ~2026.9.9..12.00.01]])
+  =/  second  (skim ~(tap by jobs.s) |=([* =job:t] =(~lux actor.input.job)))
   ?>  ?=([* ~] second)
   =/  [id=@uv =job:t]  i.second
   ;<  caz=(list card)  bind:m
@@ -181,7 +185,7 @@
     [%fact %noun !>(`(each json @t)`[%& ~])]
   %+  ex-equal
     !>((hand-acts caz))
-  !>(`(list action:hh)`~[[%observe 'binding-room' event.input.job '~nec' '~nec: hello']])
+  !>(`(list action:hh)`~[[%observe 'binding-room' event.input.job '~lux' '~lux: hello']])
 ::  A message the head parses as a command reaches it as written, so it still
 ::  runs; one that only starts with a slash, such as a path, is attributed.
 ::
@@ -195,9 +199,9 @@
     ^-  form:m
     =/  at  ~2026.9.9..12.00.00
     =/  event=incoming-event:v8:a
-      [%post [[~nec at] at] [%chat ~lux %test] [~lux %test] ~[[%inline content]] &]
+      [%post [[~lux at] at] [%chat ~lux %test] [~lux %test] ~[[%inline content]] &]
     ;<  [* s=state-10:t]  bind:m
-      (admit-stream ready (put:on-stream:v10:a *stream:v10:a at [event | |]))
+      (admit-stream owner-hosted (put:on-stream:v10:a *stream:v10:a at [event | |]))
     =/  admitted  ~(tap by jobs.s)
     ?>  ?=([* ~] admitted)
     ;<  caz=(list card)  bind:m
@@ -207,7 +211,7 @@
   ;<  command=(list @t)  bind:m  (observed ~[[%ship ~zod] ' /model'])
   ;<  ~  bind:m  (ex-equal !>(command) !>(`(list @t)`~['/model']))
   ;<  path=(list @t)  bind:m  (observed ~['/tmp/file is broken'])
-  (ex-equal !>(path) !>(`(list @t)`~['~nec: /tmp/file is broken']))
+  (ex-equal !>(path) !>(`(list @t)`~['~lux: /tmp/file is broken']))
 ::  A guest's message opens the room, but the session is saved with the
 ::  owner's Defaults; the guest's own ceiling narrows each of its turns.
 ::

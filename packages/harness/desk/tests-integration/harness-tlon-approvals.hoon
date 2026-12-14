@@ -4,7 +4,7 @@
 ::  -test /=harness=/tests-integration/harness-tlon-approvals
 /-  t=harness-tlon, ad=harness-adapter, h=harness, g=groups-ver,
     a=activity-ver, hh=harness-hand, dv=channels-ver, cv=chat-ver
-/+  *test-agent, policy-lib=harness-tlon-policy, hj=harness-json,
+/+  *test-agent, proof=channel-proof, policy-lib=harness-tlon-policy, hj=harness-json,
     story=harness-tlon-story, ht=harness-tools, ask=harness-tlon-approval,
     continuity=harness-tlon-continuity, hd=harness-hand
 /=  adapter  /app/harness-tlon
@@ -2255,7 +2255,7 @@
   ^-  form:m
   =/  events
     %-  stream
-    :~  [told (addressed ~nec room-nest '/allow c0001' told)]
+    :~  [told (addressed ~nec home-nest '/allow c0001' told)]
         [(add told ~s1) (addressed ~dev room-nest '/allow c0001' (add told ~s1))]
     ==
   ;<  ~  bind:m  (boot asked later events)
@@ -2276,11 +2276,89 @@
     %+  ex-equal  !>((turn ~(val by jobs.s) |=(=job:t actor.input.job)))
     !>(`(list @p)`~[~nec])
   (ex-equal !>((kinds s 'permission-denied')) !>(1))
+++  home-nest  `nest:dv`[%chat ~nec %home]
+::  The host chooses the post id. Replaying a valid message under a new
+::  id, changing its story in Activity or rebroadcasting an old post must
+::  not give the owner another turn.
+::
+++  test-foreign-owner-turn-needs-a-fresh-matching-proof-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cic  (pit:nu:cric:crypto 8 ~nec %b ~)
+  =/  signed
+    |=  [id=@da at=@da]
+    ^-  [@da (may:v10:dv post:v10:dv)]
+    =/  post  *post:v10:dv
+    =.  post  post(id id, author ~nec, sent at, content ~[[%inline ~['hello there']]])
+    =/  msg  (with-blob:proof [%post +.+.post] '[]')
+    =/  data  (payload:proof ~nec 1 0 at room-nest ~ msg)
+    =/  sig  (sigh:as:cic data)
+    [id %& post(blob `(append:proof '[]' at sig))]
+  =/  two  (add told ~s1)
+  =/  three  (add told ~s2)
+  =/  four  (add told ~s3)
+  =/  posts=paged-posts:v10:dv
+    :_  [~ ~ 0 0]
+    %+  gas:on-posts:v10:dv  ~
+    :~  (signed told told)
+        (signed two told)
+        (signed three three)
+        (signed four (sub later ~m11))
+    ==
+  =/  events
+    %-  stream
+    :~  [told (mention ~nec room-nest told)]
+        [two (mention ~nec room-nest two)]
+        [three (addressed ~nec room-nest 'different' three)]
+        [four (mention ~nec room-nest four)]
+    ==
+  ::  A ready route lets all four events through the same catch-up.
+  =/  ready  fixture
+  =/  to=destination:t  [%channel room-nest ~]
+  =/  sid  (identity:continuity to)
+  =.  identities.ready  (my ~[[to sid]])
+  =.  lanes.ready  (my ~[[sid [to 1 ~[%web]]]])
+  =.  routes.ready  (my ~[[sid ['binding-room' %ready]]])
+  =/  hands  *state:hh
+  =.  bindings.hands  (my ~[['binding-room' ['tlon' 'chat/~lux/test' sid ~['*'] &]]])
+  ;<  ~  bind:m  (boot ready later events)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(hands)
+    ?+  path  ((scries events) path)
+      [%gx @ %channels @ %v5 @ @ @ %posts %older *]  `!>(posts)
+      [%j @ %lyfe @ @ ~]    `!>((some 1))
+      [%j @ %ryft @ @ ~]    `!>((some 0))
+      [%j @ %deed @ @ @ ~]  `!>([1 pub:ex:cic ~])
+    ==
+  ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
+  ;<  saved=vase  bind:m  get-save
+  =/  loaded  !<([%11 (map @uv @da) state-10:t] saved)
+  =/  s  +>.loaded
+  %+  ex-equal
+    !>  :*  ~(wyt by jobs.s)
+            (kinds s 'message')
+            (kinds s 'owner-unverified')
+            (kinds s 'owner-proof-refused')
+        ==
+  !>([1 1 1 2])
+::
+++  test-unverified-owner-on-foreign-host-cannot-start-a-turn
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [caz=(list card) s=state-10:t]  bind:m
+    (admit fixture later ~[[told (addressed ~nec room-nest 'use my browser' told)]])
+  ;<  ~  bind:m  (ex-equal !>((kinds s 'owner-unverified')) !>(1))
+  ;<  ~  bind:m  (ex-equal !>(jobs.s) !>(`(map @uv job:t)`~))
+  (ex-equal !>((turned caz)) !>(|))
+::
 ::  The owner hosts .home-nest, which has no rule of its own, so the owner is
 ::  heard there without a mention: admitted as a turn, with no request or
 ::  card, and the open requests unchanged.
 ::
-++  home-nest  `nest:dv`[%chat ~nec %home]
 ++  test-an-unmentioned-owner-post-in-an-owner-hosted-channel-is-admitted-and-opens-no-request
   %-  eval-mare
   =/  m  (mare ,~)
@@ -3045,7 +3123,7 @@
   ^-  form:m
   =/  events
     %-  stream
-    :~  [told (addressed ~nec room-nest '/pending' told)]
+    :~  [told (addressed ~nec home-nest '/pending' told)]
         [(add told ~s1) (addressed ~dev room-nest '/unban ~bel' (add told ~s1))]
     ==
   ;<  ~  bind:m  (boot asked later events)
@@ -3087,7 +3165,7 @@
   =/  saved  asked
   =.  channel-grants.policy.saved  (my ~[[room-nest (silt ~[~bus])]])
   ;<  [caz=(list card) s=state-10:t]  bind:m
-    (admit saved later ~[[told (addressed ~nec room-nest text told)]])
+    (admit saved later ~[[told (addressed ~nec home-nest text told)]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals:asked))
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy.saved))
   ;<  ~  bind:m  (ex-equal !>((answered caz)) !>(`(list [@t @t])`~))
@@ -4009,30 +4087,30 @@
   ^-  form:m
   =/  saved  fixture
   =.  allowed.policy.saved  (silt ~[~bus])
-  =.  heard.policy.saved  (my ~[[room-nest &]])
+  =.  heard.policy.saved  (my ~[[home-nest &]])
   =/  quoted=incoming-event:v8:a
     =/  at  (add told ~s4)
-    :*  %post  [[~nec at] at]  room-nest  [~lux %test]
+    :*  %post  [[~nec at] at]  home-nest  [~nec %home]
         ~[[%inline ~[[%ship ~zod] ' ' [%blockquote ~['/owner-listen all off']]]]]
         &
     ==
   ;<  [caz=(list card) s=state-10:t]  bind:m
     %^  admit  saved  later
-    :~  [told (addressed ~nec room-nest '/owner-listen all off' told)]
+    :~  [told (addressed ~nec home-nest '/owner-listen all off' told)]
         [(add told ~s1) (addressed ~bus room-nest '/owner-listen chat/~nec/home off' (add told ~s1))]
         :-  (add told ~s2)
         [%post [[~bus (add told ~s2)] (add told ~s2)] room-nest [~lux %test] ~[[%inline ~['/owner-listen all off']]] |]
         :-  (add told ~s3)
-        [%post [[~nec (add told ~s3)] (add told ~s3)] room-nest [~lux %test] ~[[%inline ~['/owner-listen all off']]] |]
+        [%post [[~nec (add told ~s3)] (add told ~s3)] home-nest [~nec %home] ~[[%inline ~['/owner-listen all off']]] |]
         [(add told ~s4) quoted]
     ==
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy.saved))
   ;<  ~  bind:m
     %+  ex-equal  !>((answered caz))
     !>  ^-  (list [@t @t])
-    :~  ['chat/~lux/test' 'Send /owner-listen in a DM with me.']
+    :~  ['chat/~nec/home' 'Send /owner-listen in a DM with me.']
         ['chat/~lux/test' 'Send /owner-listen in a DM with me.']
-        ['chat/~lux/test' 'Send /owner-listen in a DM with me.']
+        ['chat/~nec/home' 'Send /owner-listen in a DM with me.']
     ==
   %+  ex-equal  !>((turn ~(val by jobs.s) |=(=job:t actor.input.job)))
   !>(`(list @p)`~[~nec])

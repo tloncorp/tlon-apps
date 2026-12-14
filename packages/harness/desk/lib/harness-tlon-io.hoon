@@ -2,7 +2,7 @@
 ::  public Gall marks a DM, channel post, or invitation needs.
 /-  t=harness-tlon, dv=channels-ver, cv=chat-ver,
     ct=contacts, a=activity-ver, mt=meta, d=story
-/+  story=harness-tlon-story, profile=harness-tlon-profile,
+/+  proof=channel-proof, story=harness-tlon-story, profile=harness-tlon-profile,
     ht=harness-tools, publication=harness-tlon-publication,
     hist=harness-tlon-history, onboarding=harness-tlon-onboarding,
     paths=harness-tlon-paths, authors=harness-tlon-author,
@@ -199,6 +199,37 @@
       (story-to-text:story content:+.post)
     blob:+.post
   (sort rows |=([a=[at=@da *] b=[at=@da *]] (lth at.a at.b)))
+::
+::  +owner-proof: authenticate exactly the message the hand will admit.
+::  activity carries the story separately. An edit, deletion or a different
+::  host copy between the event and this read must not authorize that story.
+::
+++  owner-proof
+  |=  event=incoming-event:v8:a
+  ^-  (unit [id=@uv at=@da])
+  ?.  ?=(?(%post %reply) -.event)  ~
+  =/  who  p.id.key.event
+  =/  id  time.key.event
+  =/  read  ~(. message bowl)
+  =/  [nest=nest:dv story=story:v10:dv]
+    ?:  ?=(%post -.event)  [channel.event content.event]
+    [channel.event content.event]
+  =/  msg=message:proof
+    ?:  ?=(%post -.event)
+      =/  post  (channel-post:read channel.event id)
+      [%post +.+.post]
+    =/  parent  time.parent.event
+    =/  reply  (channel-reply:read channel.event parent id)
+    [%reply parent +.+.reply]
+  =/  memo=memo:v10:dv
+    ?:(?=(%post -.msg) -.essay.msg -.reply-essay.msg)
+  ?.  &(=(who (author-ship:authors author.memo)) =(story content.memo))  ~
+  =/  signed  (verify:proof our.bowl now.bowl who nest ~ msg)
+  ?~  signed  ~
+  ::  The host assigns ids and can resend under a new one. Deduplicate by
+  ::  the sender's client id in this channel or thread, including retries.
+  =/  parent=(unit @da)  ?:(?=(%post -.msg) ~ `parent.msg)
+  `[(sham [who nest parent sent.memo]) u.signed]
 ::
 ::  +event-blob: the blob of the exact message an activity event names
 ::

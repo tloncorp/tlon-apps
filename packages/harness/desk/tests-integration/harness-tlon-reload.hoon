@@ -38,6 +38,18 @@
     (ex-equal !>((lien caz |=(c=card ?=([%pass * %arvo %i %request *] c)))) !>(|))
   (pure:m loaded)
 ::
+++  test-reload-retains-signed-message-receipts
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  receipts=(map @uv @da)  (my ~[[0v1 ~2026.9.6..00.09.00]])
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now ~2026.9.6)))
+  ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
+  ;<  *  bind:m  (do-load adapter `!>([%11 receipts *state-10:t]))
+  ;<  saved=vase  bind:m  get-save
+  =/  loaded  !<([%11 (map @uv @da) state-10:t] saved)
+  (ex-equal !>(+<.loaded) !>(receipts))
+::
 ++  test-reload-retains-pending-browser-form-without-publishing-its-url
   =/  state  *state-10:t
   =.  enabled.policy.state  |

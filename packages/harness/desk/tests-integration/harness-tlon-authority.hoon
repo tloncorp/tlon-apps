@@ -355,6 +355,9 @@
   =/  m  (mare ,state-10:t)
   ^-  form:m
   =/  s  shared-room
+  ::  Isolate the two-seat rule from automatic listening on the owner's host.
+  =.  owner.policy.s  `~lux
+  =.  owner-listen.policy.s  |
   =/  to=destination:t  [%channel [%chat ~lux %test] ~]
   =.  identities.s  (my ~[[to 'source']])
   =.  activity-through.s  ~2026.9.9
@@ -421,9 +424,9 @@
     =/  group  room-group
     group(seats (~(gas by *(map ship seat:v9:g)) (turn ships |=(=ship [ship *seat:v9:g]))))
   =/  soon  ~2026.9.9..12.05.00
-  ;<  pair=state-10:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec]))
-  ;<  crowd=state-10:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec ~bus]))
-  ;<  late=state-10:t  bind:m  (post ~nec | ~2026.9.10 (seated ~[~zod ~nec]))
+  ;<  pair=state-10:t  bind:m  (post ~lux | soon (seated ~[~zod ~lux]))
+  ;<  crowd=state-10:t  bind:m  (post ~lux | soon (seated ~[~zod ~lux ~bus]))
+  ;<  late=state-10:t  bind:m  (post ~lux | ~2026.9.10 (seated ~[~zod ~lux]))
   ::  ~bus is not the owner.
   ;<  guest=state-10:t  bind:m  (post ~bus | soon (seated ~[~zod ~bus]))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.pair)) !>(1))
