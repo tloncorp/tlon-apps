@@ -135,6 +135,7 @@ export const UniversalSearchRow = memo(function UniversalSearchRow({
       accessibilityRole="button"
     >
       <YStack
+        overflow="hidden"
         borderBottomWidth={1}
         borderColor="$border"
         paddingVertical="$xl"
@@ -508,8 +509,7 @@ function UniversalSearchView({
               data={results}
               initialNumToRender={5}
               maxToRenderPerBatch={5}
-              onEndReached={fillFirstPage}
-              onEndReachedThreshold={0.2}
+              onScrollBeginDrag={fillFirstPage}
               keyExtractor={(hit) => hit.key}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
@@ -536,12 +536,20 @@ function UniversalSearchView({
                 ) : undefined
               }
               ListFooterComponent={
-                <YStack paddingVertical="$l" alignItems="center">
-                  {loading ? (
-                    <Text color="$secondaryText">Searching…</Text>
-                  ) : more ? (
-                    <Pressable onPress={loadMore}>
-                      <Text color="$positiveActionText">Load more</Text>
+                <YStack
+                  paddingVertical="$l"
+                  alignItems="center"
+                  overflow="hidden"
+                >
+                  {loading || more ? (
+                    <Pressable disabled={loading} onPress={loadMore}>
+                      <Text
+                        color={
+                          loading ? '$secondaryText' : '$positiveActionText'
+                        }
+                      >
+                        {loading ? 'Searching…' : 'Load more'}
+                      </Text>
                     </Pressable>
                   ) : null}
                 </YStack>
