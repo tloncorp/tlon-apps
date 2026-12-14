@@ -152,22 +152,29 @@ export const ScreenHeaderComponent = ({
   const subtitleOpacity = useSharedValue(isLoadingActive ? 0 : 1);
 
   useEffect(() => {
+    // Avoid scheduling a sequence of frames to restore the initial opacity
+    // on every navigation, before the header has shown any loading text.
+    if (!lastLoadingTextRef.current) return;
     cancelAnimation(subtitleOpacity);
 
     if (isLoadingActive) {
-      subtitleOpacity.value = withTiming(0, {
-        duration: 120,
-        easing: Easing.out(Easing.cubic),
-      });
+      subtitleOpacity.set(
+        withTiming(0, {
+          duration: 120,
+          easing: Easing.out(Easing.cubic),
+        })
+      );
       return;
     }
 
-    subtitleOpacity.value = withDelay(
-      68,
-      withTiming(1, {
-        duration: 210,
-        easing: Easing.out(Easing.cubic),
-      })
+    subtitleOpacity.set(
+      withDelay(
+        68,
+        withTiming(1, {
+          duration: 210,
+          easing: Easing.out(Easing.cubic),
+        })
+      )
     );
   }, [isLoadingActive, subtitleOpacity]);
 
@@ -458,33 +465,44 @@ function HeaderAnimatedCluster({
   const clusterTranslateY = useSharedValue(0);
   const clusterScale = useSharedValue(1);
   const clusterWidth = useSharedValue(0);
+  const wasLoading = useRef(false);
 
   useEffect(() => {
+    if (!isLoading && !wasLoading.current) return;
+    wasLoading.current = isLoading;
     if (isLoading) {
-      clusterTranslateY.value = withTiming(-9, {
-        duration: 195,
-        easing: Easing.out(Easing.cubic),
-      });
-      clusterScale.value = withTiming(0.86, {
-        duration: 195,
-        easing: Easing.out(Easing.cubic),
-      });
+      clusterTranslateY.set(
+        withTiming(-9, {
+          duration: 195,
+          easing: Easing.out(Easing.cubic),
+        })
+      );
+      clusterScale.set(
+        withTiming(0.86, {
+          duration: 195,
+          easing: Easing.out(Easing.cubic),
+        })
+      );
       return;
     }
 
-    clusterTranslateY.value = withDelay(
-      68,
-      withTiming(0, {
-        duration: 195,
-        easing: Easing.out(Easing.cubic),
-      })
+    clusterTranslateY.set(
+      withDelay(
+        68,
+        withTiming(0, {
+          duration: 195,
+          easing: Easing.out(Easing.cubic),
+        })
+      )
     );
-    clusterScale.value = withDelay(
-      68,
-      withTiming(1, {
-        duration: 195,
-        easing: Easing.out(Easing.cubic),
-      })
+    clusterScale.set(
+      withDelay(
+        68,
+        withTiming(1, {
+          duration: 195,
+          easing: Easing.out(Easing.cubic),
+        })
+      )
     );
   }, [clusterScale, clusterTranslateY, isLoading]);
 
@@ -552,7 +570,7 @@ function HeaderAnimatedTitle({
 }) {
   const theme = useTheme();
   const loadingOpacity = useSharedValue(0);
-  const loadingTranslateY = useSharedValue(6);
+  const loadingTranslateY = useSharedValue(isLoading ? 6 : -6);
   const spinnerRotation = useSharedValue(0);
   const isAndroid = Platform.OS === 'android';
   const spinnerSize = isAndroid ? 10 : 8;
@@ -562,8 +580,10 @@ function HeaderAnimatedTitle({
   const loadingRowWidth =
     loadingTextMaxWidth +
     loadingAccessoryWidth * (leftAlignLoadingText ? 1 : 2);
+  const hasLoadingText = !!loadingText;
 
   useEffect(() => {
+    if (!hasLoadingText) return;
     if (isLoading) {
       loadingOpacity.value = withTiming(1, {
         duration: 135,
@@ -597,7 +617,13 @@ function HeaderAnimatedTitle({
       cancelAnimation(spinnerRotation);
       spinnerRotation.value = 0;
     };
-  }, [isLoading, loadingOpacity, loadingTranslateY, spinnerRotation]);
+  }, [
+    hasLoadingText,
+    isLoading,
+    loadingOpacity,
+    loadingTranslateY,
+    spinnerRotation,
+  ]);
 
   const animatedLoadingStyle = useAnimatedStyle(() => {
     return {

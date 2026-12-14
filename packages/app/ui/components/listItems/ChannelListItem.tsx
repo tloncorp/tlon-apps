@@ -34,8 +34,27 @@ function BucketsChannelSubtitle({ channel }: { channel: db.Channel }) {
   return subtitle ? <ListItem.Subtitle>{subtitle}</ListItem.Subtitle> : null;
 }
 
-export function ChannelListItem({
+type ChannelListItemProps = {
+  showGroupTitle?: boolean;
+  /** The latest post preview, its time and the unread count. */
+  showActivity?: boolean;
+  useTypeIcon?: boolean;
+  customSubtitle?: string;
+  dimmed?: boolean;
+  disableFocusedStyle?: boolean;
+  onLayout?: ComponentProps<typeof ListItem>['onLayout'];
+} & ListItemProps<db.Channel>;
+
+export function ChannelListItem(props: ChannelListItemProps) {
+  // A sidebar selection changes the navigation context for every row.
+  // Only the old and new selections need to rebuild their previews.
+  const isFocused = useNavigation().focusedChannelId === props.model.id;
+  return <ChannelRow {...props} isFocused={isFocused} />;
+}
+
+const ChannelRow = React.memo(function ChannelRow({
   model,
+  isFocused,
   StartIcon,
   useTypeIcon,
   customSubtitle,
@@ -50,16 +69,7 @@ export function ChannelListItem({
   onLayout,
   hoverStyle,
   ...props
-}: {
-  showGroupTitle?: boolean;
-  /** The latest post preview, its time and the unread count. */
-  showActivity?: boolean;
-  useTypeIcon?: boolean;
-  customSubtitle?: string;
-  dimmed?: boolean;
-  disableFocusedStyle?: boolean;
-  onLayout?: ComponentProps<typeof ListItem>['onLayout'];
-} & ListItemProps<db.Channel>) {
+}: ChannelListItemProps & { isFocused: boolean }) {
   const [open, setOpen] = useState(false);
   const { setChat } = useChatOptions(disableOptions);
   const [isHovered, setIsHovered] = useState(false);
@@ -126,7 +136,6 @@ export function ChannelListItem({
     }
   }, [model, memberCount]);
 
-  const isFocused = useNavigation().focusedChannelId === model.id;
   const groupTitle = utils.useGroupTitle(model.group);
   const isDmType = model.type === 'dm' || model.type === 'groupDm';
   const dmMembers = isDmType ? model.members : [];
@@ -140,6 +149,9 @@ export function ChannelListItem({
         backgroundColor={
           !disableFocusedStyle && isFocused ? '$shadow' : undefined
         }
+        {...(isWeb && !disableFocusedStyle && onPress
+          ? { pressStyle: { backgroundColor: '$shadow' } }
+          : {})}
         hoverStyle={hoverStyle ?? { backgroundColor: '$secondaryBackground' }}
         onMouseEnter={handleHoverIn}
         onMouseLeave={handleHoverOut}
@@ -250,4 +262,4 @@ export function ChannelListItem({
       </Pressable>
     </View>
   );
-}
+});

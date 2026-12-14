@@ -781,7 +781,13 @@ const Scroller = forwardRef(
             onScrolledToBottom={onScrolledToBottom}
             onScrolledToBottomThreshold={1}
             onStartReached={handleStartReached}
-            onStartReachedThreshold={1}
+            // A full viewport of overscan immediately mounts another page
+            // even when the newest web chat already fills the screen.
+            onStartReachedThreshold={
+              Platform.OS === 'web' && !isWindowNarrow && anchorToEnd && !anchor
+                ? 0.25
+                : 1
+            }
             postsWithNeighbors={postsWithNeighbors}
             ref={listRef}
             renderEmptyComponent={renderEmptyComponent}

@@ -290,6 +290,7 @@ interface ChannelProps {
   initialChannelUnread?: db.ChannelUnread | null;
   /** Called once the list's first screen of posts is on display. */
   onFirstScreenShown?: () => void;
+  showingPreview?: boolean;
   selectedPostId?: string | null;
   posts: db.Post[] | null;
   group: db.Group | null;
@@ -346,6 +347,7 @@ export function Channel({
   channel,
   initialChannelUnread,
   onFirstScreenShown,
+  showingPreview,
   posts,
   selectedPostId,
   group,
@@ -564,7 +566,7 @@ export function Channel({
   const { attachAssets } = useAttachmentContext();
 
   const isUserActive = useIsUserActive();
-  const hasLoaded = !!(posts && channel);
+  const hasLoaded = !!(posts && channel && !showingPreview);
   const shouldCheckThreadUnreadActivity =
     channel?.type === 'dm' ||
     channel?.type === 'groupDm' ||

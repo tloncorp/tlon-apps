@@ -423,7 +423,7 @@ function BareChatInput(
       setInitializedDraft({ getDraft, editingPostId: undefined });
     });
   }, [clearDraft, getDraft]);
-  const [hasAutoFocused, setHasAutoFocused] = useState(false);
+  const hasAutoFocused = useRef(false);
   const [needsHeightAdjustmentAfterLoad, setNeedsHeightAdjustmentAfterLoad] =
     useState(false);
 
@@ -1084,13 +1084,37 @@ function BareChatInput(
     submit(true);
   }, [submit, editingPost, disableSend]);
 
-  // Handle autofocus
   useEffect(() => {
-    if (!shouldBlur && shouldAutoFocus && !hasAutoFocused) {
+    if (shouldBlur || !shouldAutoFocus || hasAutoFocused.current) return;
+    if (!isWeb || editingPost) {
+      hasAutoFocused.current = true;
       inputRef.current?.focus();
-      setHasAutoFocused(true);
+      return;
     }
-  }, [shouldBlur, shouldAutoFocus, hasAutoFocused]);
+
+    // Focus can trigger synchronous extension scans of the whole document.
+    // Let the channel paint first, unless typing starts right away.
+    const previous = document.activeElement;
+    const cleanup = () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('keydown', focus, true);
+      window.removeEventListener('pointerdown', cancel, true);
+    };
+    const cancel = () => {
+      hasAutoFocused.current = true;
+      cleanup();
+    };
+    const focus = () => {
+      cancel();
+      if (document.activeElement === previous) inputRef.current?.focus();
+    };
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(focus);
+    });
+    window.addEventListener('keydown', focus, true);
+    window.addEventListener('pointerdown', cancel, true);
+    return cleanup;
+  }, [shouldBlur, shouldAutoFocus, editingPost]);
 
   // Blur input when needed
   useEffect(() => {
@@ -1642,7 +1666,7 @@ function BareChatInput(
                   }
                 : undefined
             }
-            onLayout={isWeb ? adjustTextInputSize : undefined}
+            onLayout={isWeb && controlledText ? adjustTextInputSize : undefined}
             onBlur={handleBlur}
             onFocus={handleFocus}
             onKeyPress={handleKeyPress}

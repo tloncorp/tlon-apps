@@ -321,7 +321,7 @@ export default function ChannelScreen(props: Props) {
       async function initializeChannelUnread() {
         let unread: db.ChannelUnread | null | undefined;
         try {
-          unread = await db.getChannelUnread({ channelId: currentChannelId });
+          unread = await store.fetchChannelUnread(currentChannelId);
         } catch (error) {
           logger.trackError('failed to initialize channel unread', error);
         }
@@ -359,7 +359,8 @@ export default function ChannelScreen(props: Props) {
       return;
     }
     let isCurrent = true;
-    db.getChannelUnread({ channelId: currentChannelId })
+    store
+      .fetchChannelUnread(currentChannelId)
       .catch((error) => {
         logger.trackError('failed to initialize channel unread', error);
         return null;
@@ -506,6 +507,11 @@ export default function ChannelScreen(props: Props) {
     }
   }, [channel?.id, cursor]);
 
+  const isWideWebChat =
+    Platform.OS === 'web' &&
+    !isWindowNarrow &&
+    !!channel &&
+    isChatChannel(channel);
   const {
     posts,
     query: postsQuery,
@@ -525,13 +531,10 @@ export default function ChannelScreen(props: Props) {
         }
       : {
           mode: 'newest',
-          firstPageCount: 50,
-          // Wide chats often reach the scroll boundary with 30 short posts.
-          prefetchFirstPage:
-            Platform.OS === 'web' &&
-            !isWindowNarrow &&
-            !!channel &&
-            isChatChannel(channel),
+          // Mount just over a screen of short rows. The ship still supplies
+          // the rest of the history page in one trip.
+          firstPageCount: isWideWebChat ? 36 : 50,
+          prefetchFirstPage: isWideWebChat,
         }),
   });
 
@@ -614,8 +617,7 @@ export default function ChannelScreen(props: Props) {
     canLoadPosts,
   ]);
 
-  // Hold the posts back until that first screenful is in, so the list
-  // positions itself once rather than on pages landing after it is shown.
+  const opensAtLatestOnWeb = isWideWebChat && !usesCursor;
   const isInitialFillPending = useInitialPostFill({
     scopeKey: `${currentChannelId}:${usesCursor ? cursor : 'newest'}`,
     // Before the first read returns there are no posts to count, as distinct
@@ -626,13 +628,26 @@ export default function ChannelScreen(props: Props) {
         ? (posts?.length ?? null)
         : null,
     postsBeforeAnchor,
-    hasOlderPosts: postsQuery.hasNextPage,
+    // React Query has no page boundaries yet for a placeholder. A prior
+    // one-row preview must not finish the fill or queue another range read.
+    hasOlderPosts:
+      postsQuery.hasNextPage ||
+      (opensAtLatestOnWeb && postsQuery.isPlaceholderData),
     hasError: postsQuery.isError,
   });
 
   const filteredPosts = useMemo(
     () => (includeDeletedPosts ? posts : posts?.filter((p) => !p.isDeleted)),
     [posts, includeDeletedPosts]
+  );
+  // The web list pins the newest row while history is prepended. A cursor
+  // needs both sides of its anchor before it can be positioned.
+  const showingPreview = Boolean(
+    isInitialFillPending &&
+    opensAtLatestOnWeb &&
+    postsQuery.data &&
+    !postsQuery.hasPreviousPage &&
+    filteredPosts?.length
   );
   const agentGroupSetupActive = useMemo(() => {
     return isAgentGroupSetupActive(
@@ -894,6 +909,7 @@ export default function ChannelScreen(props: Props) {
         flex={1}
         alignItems="center"
         justifyContent="center"
+        testID="ConversationLoading"
         accessibilityRole="progressbar"
         accessibilityLabel="Loading conversation"
       >
@@ -905,6 +921,7 @@ export default function ChannelScreen(props: Props) {
   return (
     <ChatOptionsProvider
       initialChat={initialChat}
+      parentGroupId={channel.groupId ?? undefined}
       {...chatOptionsNavProps}
       onPressInvite={handlePressInvite}
     >
@@ -923,7 +940,10 @@ export default function ChannelScreen(props: Props) {
                   ? undefined
                   : initialChannelUnread
               }
-              onFirstScreenShown={handleFirstScreenShown}
+              showingPreview={showingPreview}
+              onFirstScreenShown={
+                showingPreview ? undefined : handleFirstScreenShown
+              }
               isLoadingPosts={isLoadingPosts || isInitialFillPending}
               loadPostsError={postsQuery.error}
               hasNewerPosts={postsQuery.hasPreviousPage}
@@ -931,7 +951,11 @@ export default function ChannelScreen(props: Props) {
               hasOlderPosts={postsQuery.hasNextPage && !postsQuery.isError}
               group={group}
               groupIsLoading={groupIsLoading}
-              posts={isInitialFillPending ? null : (filteredPosts ?? null)}
+              posts={
+                isInitialFillPending && !showingPreview
+                  ? null
+                  : (filteredPosts ?? null)
+              }
               selectedPostId={
                 clearedCursor || cursorPostIsHidden ? undefined : selectedPostId
               }
@@ -953,7 +977,9 @@ export default function ChannelScreen(props: Props) {
               goToUserProfile={handleGoToUserProfile}
               goToGroupSettings={handleGoToGroupSettings}
               onLoadNewerPosts={loadNewer}
-              onLoadOlderPosts={loadOlder}
+              // While the screen is filling, its auto-load effect owns paging.
+              // A single preview row is always inside the top boundary.
+              onLoadOlderPosts={showingPreview ? undefined : loadOlder}
               onPressRef={navigateToRef}
               markRead={handleMarkRead}
               onGroupAction={performGroupAction}

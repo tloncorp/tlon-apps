@@ -25,6 +25,8 @@ export type { ChatOptionsContextValue };
 type ChatOptionsProviderProps = {
   children: ReactNode;
   listChats?: db.GroupedChats;
+  /** The parent already requests a sync for this workspace. */
+  parentGroupId?: string;
   onPressGroupMeta?: (
     groupId: string,
     fromBlankChannel?: boolean,
@@ -55,6 +57,7 @@ type ChatOptionsProviderProps = {
 export const ChatOptionsProvider = ({
   children,
   listChats,
+  parentGroupId,
   initialChat,
   onPressGroupMeta,
   onPressGroupMembers = noop,
@@ -211,7 +214,7 @@ export const ChatOptionsProvider = ({
 
   useEffect(() => {
     async function syncGroup() {
-      if (!groupId) return;
+      if (!groupId || groupId === parentGroupId) return;
 
       try {
         await store.syncGroup(groupId, {
@@ -223,7 +226,7 @@ export const ChatOptionsProvider = ({
     }
 
     syncGroup();
-  }, [groupId]);
+  }, [groupId, parentGroupId]);
 
   const togglePinned = useCallback(async () => {
     if (!chat) return;
