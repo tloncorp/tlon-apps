@@ -130,10 +130,15 @@ change an in-flight request's frozen route. ChatGPT subscription sign-in reads t
 `@openai/codex` version from npm. The model picker, chat model commands and
 context refresh share a six-hour in-memory cache of the catalog URL. On a
 cache miss they look up the version before asking ChatGPT for the catalog.
-Only the ChatGPT request carries credentials. If npm fails, returns invalid
-metadata or takes three seconds, Harness uses the bundled version. If ChatGPT
-rejects a discovered version with an HTTP error, Harness retries once with
-the bundled version.
+Concurrent refreshes for the same ChatGPT credential share one pending
+lookup and one three-second timer. Only the ChatGPT request carries credentials.
+If npm fails, returns invalid metadata or times out, Harness caches the
+bundled catalog URL for six hours. Sign-in does its own lookup.
+
+If ChatGPT returns a non-200 status for a discovered version, Harness retries
+once with the bundled version. An upgrade request (HTTP 426) or a validation
+error (400 or 422) naming the client version switches the cache to the bundled
+URL for the rest of its original lifetime. Other errors leave the cache alone.
 
 Catalog capacities persist per authenticated provider route and include models
 in fallback chains. Failover checks each candidate against its own reported

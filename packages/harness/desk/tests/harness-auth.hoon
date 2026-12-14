@@ -35,6 +35,19 @@
       (expect-eq !>(device-models:auth) !>((catalog-for-release:auth unavailable)))
       (expect !>(!(device-route:auth (cat 3 catalog-prefix:auth '1.2.3&foo=bar'))))
   ==
+++  test-only-client-version-errors-change-the-catalog-cache
+  =/  rejected
+    |=  [status=@ud text=@t]
+    (version-rejected:auth (release-reply status text))
+  ;:  weld
+      (expect !>((rejected 400 'Invalid client_version')))
+      (expect !>((rejected 422 'Unsupported client version')))
+      (expect !>((rejected 426 '')))
+      (expect !>(!(rejected 400 'Invalid account')))
+      (expect !>(!(rejected 401 'client_version')))
+      (expect !>(!(rejected 429 'client_version')))
+      (expect !>(!(rejected 503 'client_version')))
+  ==
 ++  test-hosted-and-personal-openrouter-credentials-are-isolated
   =/  keys  (my ~[['hosted-basic' 'included'] ['openrouter' 'personal']])
   =/  =config:h  *config:h

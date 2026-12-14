@@ -1063,16 +1063,20 @@
   ;<  listed=(list card)  bind:m  (answer-release asked)
   ;<  first=http-card:renew  bind:m  (one listed)
   ;<  *  bind:m  (respond first 200 '{"models":[{"slug":"gpt-a"}]}')
+  ;<  ~  bind:m  (wait ~h1)
   ;<  checked=(list card)  bind:m  (hear 'source' 'alice' 'check' '/model gpt-a')
   ;<  ~  bind:m  (ex-equal !>((lent (requests checked))) !>(1))
   ;<  next=http-card:renew  bind:m  (one checked)
   ;<  ~  bind:m  (ex-equal !>(url.request.next) !>(published-catalog))
-  ;<  retried=(list card)  bind:m  (respond next 400 '{}')
+  ;<  retried=(list card)  bind:m  (respond next 400 '{"error":"invalid client_version"}')
   ;<  fallback=http-card:renew  bind:m  (one retried)
   ;<  ~  bind:m  (ex-equal !>(url.request.fallback) !>(device-models:auth))
   ;<  done=(list card)  bind:m  (respond fallback 400 '{}')
   ;<  ~  bind:m  (ex-equal !>((catalog done)) !>(~))
-  ;<  ~  bind:m  (wait ~h6)
+  ;<  cached=(list card)  bind:m  (hear 'source' 'alice' 'again' '/models openai')
+  ;<  bundled=http-card:renew  bind:m  (one cached)
+  ;<  ~  bind:m  (ex-equal !>(url.request.bundled) !>(device-models:auth))
+  ;<  ~  bind:m  (wait ~h5)
   ;<  expired=(list card)  bind:m  (hear 'source' 'alice' 'later' '/models openai')
   (ex-equal !>((turn (requests expired) |=(r=http-card:renew url.request.r))) !>(~[codex-release-url:auth]))
 ::  Another provider is listed through the route /model would select: here,
@@ -1388,23 +1392,47 @@
   |=  [r=http-card:renew name=@t value=@t]
   ^-  ?
   (lien header-list.request.r |=([n=@t v=@t] &(=(name n) =(value v))))
-::  An ACP client asks the model picker for .provider's models at .url; the
-::  requests sent.
+++  ask-picker
+  |=  [id=@ud provider=@t url=@t]
+  %+  do-acp-frame  id
+  %-  en:json:html
+  %-  pairs:enjs:format
+  :~  ['jsonrpc' %s '2.0']  ['id' (numb:enjs:format id)]
+      ['method' %s 'harness/provider/models']
+      ['params' (pairs:enjs:format ~[['provider' %s provider] ['url' %s url]])]
+  ==
+::  The picker's HTTP requests after answering any registry lookup.
 ::
 ++  picker
   |=  [id=@ud provider=@t url=@t]
   =/  m  (mare ,(list http-card:renew))
   ^-  form:m
-  ;<  cards=(list card)  bind:m
-    %+  do-acp-frame  id
-    %-  en:json:html
-    %-  pairs:enjs:format
-    :~  ['jsonrpc' %s '2.0']  ['id' (numb:enjs:format id)]
-        ['method' %s 'harness/provider/models']
-        ['params' (pairs:enjs:format ~[['provider' %s provider] ['url' %s url]])]
-    ==
+  ;<  cards=(list card)  bind:m  (ask-picker id provider url)
   ;<  fetched=(list card)  bind:m  (answer-release cards)
   (pure:m (requests fetched))
+++  test-a-temporary-error-and-a-late-rejection-preserve-the-current-version
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start (keyed (my ~[['openai-device' 'fixture-token']])))
+  ;<  first=(list http-card:renew)  bind:m  (picker 1 'openai' device-models:auth)
+  ?>  ?=([* ~] first)
+  ;<  retry=(list card)  bind:m  (respond i.first 503 '{}')
+  ;<  bundled=http-card:renew  bind:m  (one retry)
+  ;<  ~  bind:m  (ex-equal !>(url.request.bundled) !>(device-models:auth))
+  ;<  pending=(list http-card:renew)  bind:m  (picker 2 'openai' device-models:auth)
+  ?>  ?=([* ~] pending)
+  ;<  ~  bind:m  (ex-equal !>(url.request.i.pending) !>(published-catalog))
+  ;<  ~  bind:m  (wait ~h6)
+  ;<  fresh=(list card)  bind:m  (ask-picker 3 'openai' device-models:auth)
+  =/  lookup  (requests fresh)
+  ?>  ?=([* ~] lookup)
+  ;<  ~  bind:m  (ex-equal !>(url.request.i.lookup) !>(codex-release-url:auth))
+  ;<  *  bind:m  (respond i.lookup 200 '{"version":"3.4.5"}')
+  ;<  *  bind:m  (respond i.pending 426 '{}')
+  ;<  current=(list http-card:renew)  bind:m  (picker 4 'openai' device-models:auth)
+  ?>  ?=([* ~] current)
+  (ex-equal !>(url.request.i.current) !>((cat 3 catalog-prefix:auth '3.4.5')))
 ++  test-the-model-picker-sends-the-chatgpt-account-only-to-the-subscription-catalog
   %-  eval-mare
   =/  m  (mare ,~)

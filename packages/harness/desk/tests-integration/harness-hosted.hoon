@@ -321,7 +321,7 @@
   =/  frame
     %+  rap  3
     :~  '{"jsonrpc":"2.0","id":1,"method":"harness/provider/models","params":{"provider":"openai","url":'
-        (en:json:html s+device-models:auth)  '}}'
+        (en:json:html s+(cat 3 catalog-prefix:auth '2.3.4'))  '}}'
     ==
   ;<  first=(list card)  bind:m  (do-acp-frame 1 'fixture' frame)
   ;<  =bowl  bind:m  get-bowl

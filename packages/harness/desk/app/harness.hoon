@@ -93,6 +93,7 @@
       unseen=(map session-id:h input-id:h)
       trace-clocks=active:observe
       codex-catalog=(unit [expires=@da url=@t])
+      codex-refresh=(unit [dest=wire at=@da])
   ==
 --
 %-  agent:dbug
@@ -207,6 +208,7 @@
         =^  spans  trace-clocks
           ?:  =(before-sessions sessions)  [~ trace-clocks]
           (track:observe bowl trace-clocks before-sessions sessions cards trace-resolver:hc)
+        =^  cards  codex-refresh  (arm-codex-lookups:hc cards)
         [(dispatch:observe bowl (weld cards spans)) this]
   ::
   ++  on-init
@@ -247,6 +249,7 @@
     =.  hand-index  (reindex:hd hands)
     =.  browser-images  ~
     =.  codex-catalog  ~
+    =.  codex-refresh  ~
     =.  trace-clocks  ~
     =.  references  ~
     =.  unseen  ~
@@ -908,6 +911,9 @@
         ?.  ?=(?([%behn %wake *] [%iris %http-response *]) sign)  (on-arvo:def wire sign)
         ?:  &(?=([%iris %http-response *] sign) |((gte now.bowl at) ?=(%progress -.client-response.sign)))
           `this
+        =/  refresh  ?=([%model-context *] dest)
+        ?:  &(refresh !=(codex-refresh `[dest at]))  `this
+        =?  codex-refresh  refresh  ~
         =/  [cleanup=card url=@t]
           ?:  ?=([%behn %wake *] sign)
             [`card`[%pass wire %arvo %i %cancel-request ~] device-models:auth]
@@ -923,15 +929,22 @@
           [~[cleanup] this]
         [~[cleanup (codex-card:hc dest url)] this]
       ::
-          [?(%models %model-context) %codex-catalog @ *]
+          [?(%models %model-context) %codex-catalog @ @ *]
         ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
-        =/  dest=path  [i.wire t.t.t.wire]
+        =/  dest=path  [i.wire t.t.t.t.wire]
         =/  same  =((slav %uv i.t.t.wire) (identity:oauth provider-keys 'openai'))
         ?:  &(!same !?=(%progress -.client-response.sign))
           request-response(wire dest, sign [%iris %http-response %cancel ~])
         ?:  ?&  ?=(%finished -.client-response.sign)
                 !=(200 status-code.response-header.client-response.sign)
             ==
+          ::  A late rejection cannot displace a newly discovered version.
+          =?  codex-catalog
+            ?&  ?=(^ codex-catalog)
+                =(i.t.t.t.wire (scot %uv (sham url.u.codex-catalog)))
+                (version-rejected:auth client-response.sign)
+            ==
+            `[expires.u.codex-catalog device-models:auth]
           [~[(model-list-card:hc dest 'openai-device' device-models:auth)] this]
         request-response(wire dest)
       ::
@@ -3910,7 +3923,7 @@
   ^-  (quip card _state)
   ?~  failed  [cards state]
   =/  =wire  wire.i.failed
-  =?  wire  ?=([%models %codex-catalog @ *] wire)  [%models t.t.t.wire]
+  =?  wire  ?=([%models %codex-catalog @ @ *] wire)  [%models t.t.t.t.wire]
   =/  message=@t  error.i.failed
   ?:  ?=([%models @ ~] wire)
     =/  request-id  (slav %ud i.t.wire)
@@ -4929,16 +4942,17 @@
     ?.  =('openai' u.provider)  u.provider
     ?:  (device-route:auth u.url)  'openai-device'
     'openai'
-  ::  The request goes only to the catalog endpoint of the credential it uses.
-  ?:  ?|  =('hosted-basic' u.provider)
-          !=((endpoint:model-context credential) `u.url)
-      ==
+  ::  A device picker selects the catalog. The agent supplies its version.
+  =/  endpoint  (endpoint:model-context credential)
+  ?:  |(=('hosted-basic' u.provider) ?=(~ endpoint))
+    (acp-fail rpc '-32602' 'Invalid catalog route')
+  ?.  |(=(u.endpoint u.url) &(=('openai-device' credential) (device-catalog:auth u.url)))
     (acp-fail rpc '-32602' 'Invalid catalog route')
   =/  request=@ud  next-model-request
   =.  next-model-request  +(next-model-request)
   =.  model-requests
     (~(put by model-requests) request [connection request-id])
-  [(model-list-cards /models/(scot %ud request) credential u.url) state]
+  [(model-list-cards /models/(scot %ud request) credential u.endpoint) state]
 ::
 ++  acp-session-rename
   |=  rpc=acp-request
@@ -7187,14 +7201,39 @@
     ~[(model-list-card wire credential url)]
   ?:  &(?=(^ codex-catalog) (lth now.bowl expires.u.codex-catalog))
     ~[(codex-card wire url.u.codex-catalog)]
-  (codex-release-cards:auth [%codex-release wire] now.bowl)
+  ~[[%pass [%codex-release wire] %arvo %i %request [%'GET' codex-release-url:auth ~ ~] [0 0]]]
+::
+::  Several sessions in one ACP batch can request the same context. Arm
+::  one timer per lookup at dispatch, when all the event's cards are known.
+::  Picker and chat requests have their own destinations and need replies.
+++  arm-codex-lookups
+  |=  cards=(list card)
+  ^-  [(list card) _codex-refresh]
+  =|  out=(list card)
+  |-
+  ?~  cards  [(flop out) codex-refresh]
+  =/  c  i.cards
+  ?.  ?=([%pass [%codex-release *] %arvo %i %request *] c)
+    $(cards t.cards, out [c out])
+  =/  dest=wire  t.p.c
+  =/  at  (add now.bowl ~s3)
+  ?:  ?&  ?=(^ codex-refresh)
+          =(dest dest.u.codex-refresh)
+          (lth now.bowl at.u.codex-refresh)
+      ==
+    $(cards t.cards)
+  =?  codex-refresh  ?=([%model-context *] dest)  `[dest at]
+  =.  p.c  [%codex-release (snoc dest (scot %da at))]
+  =/  timer=card  [%pass p.c %arvo %b %wait at]
+  $(cards t.cards, out [timer c out])
 ::
 ++  codex-card
   |=  [=wire url=@t]
   ^-  card
   ?>  ?=(^ wire)
   =?  wire  !=(device-models:auth url)
-    [i.wire %codex-catalog (scot %uv (identity:oauth provider-keys 'openai')) t.wire]
+    =/  login  (scot %uv (identity:oauth provider-keys 'openai'))
+    [i.wire %codex-catalog login (scot %uv (sham url)) t.wire]
   (model-list-card wire 'openai-device' url)
 ::
 ++  model-list-card

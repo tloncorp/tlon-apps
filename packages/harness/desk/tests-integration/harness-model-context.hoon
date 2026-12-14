@@ -1,5 +1,5 @@
 ::  Catalog metadata updates capacity without admitting or retrying model work.
-/-  h=harness, *harness-store, renew=harness-oauth
+/-  h=harness, *harness-store, renew=harness-oauth, ac=acp
 /+  hs=harness-session, *test-agent, policy=harness-defaults, hl=harness, auth=harness-auth, mc=harness-model-context
 /=  head  /app/harness
 |%
@@ -141,6 +141,38 @@
   %+  ex-equal
     !>(!(lien updated |=(c=card ?=([%pass * %arvo %i %request *] c))))
   !>(&)
+++  test-concurrent-context-refreshes-share-one-lookup-and-timer
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  loaded=(list card)  bind:m  setup
+  =/  initial  (release-request loaded)
+  ;<  *  bind:m  (do-arvo wire.initial [%iris %http-response (reply '{}')])
+  ;<  ~  bind:m  (wait ~h6)
+  ;<  =bowl  bind:m  get-bowl
+  =/  first  '{"jsonrpc":"2.0","id":1,"method":"session/new"}'
+  =/  second  '{"jsonrpc":"2.0","id":2,"method":"session/new"}'
+  =/  =update:v1:ac  [%messages 'fixture' %agent ~[[1 now.bowl first] [2 now.bowl second]]]
+  ;<  batch=(list card)  bind:m
+    (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
+  =/  lookup  (release-request batch)
+  =/  timers  (skim batch |=(c=card ?=([%pass [%codex-release *] %arvo %b %wait *] c)))
+  ;<  ~  bind:m  (ex-equal !>((lent timers)) !>(1))
+  ;<  ~  bind:m  (wait ~s1)
+  ;<  more=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%new 'another' [~ | '' ~]]))
+  ;<  ~  bind:m  (ex-equal !>((lien more |=(c=card ?=([%pass [%codex-release *] *] c)))) !>(|))
+  ;<  fetched=(list card)  bind:m
+    (do-arvo wire.lookup [%iris %http-response (reply '{"version":"2.3.4"}')])
+  ;<  ~  bind:m  (ex-equal !>((lent (requests fetched))) !>(1))
+  ;<  ~  bind:m  (wait ~s2)
+  ;<  stale=(list card)  bind:m  (do-arvo wire.lookup [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((requests stale)) !>(~))
+  ;<  cached=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%new 'cached' [~ | '' ~]]))
+  =/  sent  (requests cached)
+  ?>  ?=([* ~] sent)
+  (ex-equal !>(url.request.i.sent) !>((cat 3 catalog-prefix:auth '2.3.4')))
 ++  test-registry-timeout-refreshes-model-context-once
   %-  eval-mare
   =/  m  (mare ,~)
@@ -148,9 +180,9 @@
   ;<  loaded=(list card)  bind:m  setup
   =/  lookup  (release-request loaded)
   =/  deadline=@da  (add ~2026.10.2 ~s3)
-  =/  wait=card  [%pass wire.lookup %arvo %b %wait deadline]
+  =/  timer=card  [%pass wire.lookup %arvo %b %wait deadline]
   ;<  ~  bind:m  (ex-equal !>((rear wire.lookup)) !>((scot %da deadline)))
-  ;<  ~  bind:m  (ex-equal !>((lien loaded |=(c=card =(c wait)))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((lien loaded |=(c=card =(c timer)))) !>(&))
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now deadline)))
   ;<  woken=(list card)  bind:m  (do-arvo wire.lookup [%behn %wake ~])
   =/  cancel=card  [%pass wire.lookup %arvo %i %cancel-request ~]
@@ -163,6 +195,12 @@
     (do-arvo wire.lookup [%iris %http-response (reply '{"version":"1.2.3"}')])
   ;<  ~  bind:m  (ex-equal !>(late) !>(~))
   ;<  *  bind:m  (do-arvo wire.request [%iris %http-response catalog])
+  ;<  ~  bind:m  (wait ~h5)
+  ;<  cached=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%new 'cached' [~ | '' ~]]))
+  =/  reuse  (requests cached)
+  ?>  ?=([* ~] reuse)
+  ;<  ~  bind:m  (ex-equal !>(url.request.i.reuse) !>(device-models:auth))
   ;<  saved=current-state  bind:m  get-state
   (ex-equal !>(max-context.defaults.saved) !>(872.000))
 ::  Each response lands on a freshly loaded agent.
