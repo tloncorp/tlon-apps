@@ -6,8 +6,8 @@ Measured 14 December 2026 on develop `9edfa38245`. [Reopen a DM, a workspace and
 
 - iPhone 17, iOS 26.5 (23F77), 402 × 874 points at 3×, simulator E774313D-7810-4B87-9DD7-96BF985B9608. No devices were booted initially. Used the same simulator throughout.
 - Mac mini M1, 8 GB, Xcode 26.6 (17F113), Landscape Release arm64, RN 0.88, production Metro bundle compiled with Hermes `-O`. Simulator signing with the app's own entitlements. CocoaPods locally resolved the two existing note modules missing from develop's lockfile. No dependency or lockfile changes in this pass.
-- Disposable local Rube ships on the same Mac. As the owner of Basic Group, open Chat (45 numbered messages and Weekend plans with two replies), Harbor (32) and Park (20). Also open Untitled workspace and the DM with ~ten. Text of varying length, no heavy media. Cold means first open in this process. The separate first-use trials also start without a previous visit on this install. SQLite can contain synced data in both cases.
-- For the paired runs, restart and allow startup to settle. Open DM, back, second group, back, Basic Group, Harbor shortcut, back, replies, back, channel list, Park, back three times. Repeat in the same process. Separately open Activity, Settings, Home twice, then alternate tabs five times at about 180 ms intervals. Also tap the DM author's avatar, open and dismiss Status, go back, and navigate away from the middle of Chat and back. Use the same build, fixture, tap order and delay for each comparison. All timings are simulator observations, not estimates for a phone.
+- Disposable local Rube ships on the same Mac. As the owner of Basic Group, open Chat (45 numbered messages and Weekend plans with two replies), Harbor (32) and Park (10). Also open Untitled workspace (9) and the DM with ~ten (12). Text of varying length, no heavy media. Cold means first open in this process. The separate first-use trials also start without a previous visit on this install. SQLite can contain synced data in both cases.
+- For the paired runs, restart and allow startup to settle. Open DM, back, second group, back, Basic Group, Harbor shortcut, back, replies, back, channel list, Park, back three times. Repeat in the same process. Separately open Activity, Settings, Home twice, then alternate tabs five times at about 180 ms intervals. Also tap the DM author's avatar, open and dismiss Status, go back, and navigate away from the middle of Chat and back. Use the same build, fixture, tap order and delay for each comparison. Use timings only for comparisons on this simulator.
 
 ## Results
 
@@ -29,7 +29,7 @@ Milliseconds from touch down. Response includes the pressed appearance. Settle i
 | Home return | 49 | 299 | 25 | 27 | Existing list |
 | Thread / back | 21 / 178 | 691 / 575 | 50 / 36 | 131 / 73 | Replies visible during slide, no spinner seen |
 | Profile / back | 229 / 86 | 681 / 571 | 38 / 31 | 66 / 44 | No spinner seen |
-| Status sheet / dismiss | 36 / 158 | 604 / 271 | 129 / 72 | <9 / <9 | Field visible, pause as keyboard activates |
+| Status sheet / dismiss | 36 / 158 | 604 / 271 | 129 / 72 | 20 / <9 | Field visible, pause as keyboard activates |
 | Back from Harbor while scrolled | 235 | 644 | 111 | 183 | Chat restored at 793.3 pt, no reload |
 | Five rapid warm tab taps | 1–33 | 313 last | 35 | 21 | No wrong destination observed |
 | Rapid DM, list tap, early back | — | — | 40 | 200 | No video for this trial. Returned home |

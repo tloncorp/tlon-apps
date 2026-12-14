@@ -51,3 +51,11 @@ LegendList starts at zero height on Fabric without an estimate. An initial windo
 [Viewport timings](runs/size.csv) · [Visibility timings](runs/open.csv)
 
 In the last trial the repeat DM and group displayed text at about 267 and 372 ms. No centered spinner was visible on these newest-page opens. There were still white frames on the incoming surface. First process visits varied substantially, including a 389 ms JS interval in Harbor. The full transition was still slower than baseline on the shortcut. The timings favor earlier content, without a consistent reduction in JS cost on first use.
+
+## Start the local channel read on selection
+
+The iOS tap starts the destination's existing query without waiting. Once the channel is available, the chat header and composer can mount while the unread snapshot resolves. A static, non-interactive skeleton covers the missing rows. This also replaces the iOS conversation spinner during indexed positioning. The existing read, mark-as-read and anchor gates still apply.
+
+[Before](clips/open.mp4) · [Initial attempt](clips/shell-first.mp4) · [First openings and Park](clips/ready-first.mp4) · [Reopens](clips/ready.mp4) · [Initial timings](runs/shell.csv) · [Revised timings](runs/ready.csv)
+
+The initial attempt withdrew the skeleton when SQL returned. That was early enough to leave a header over a white list. Keeping it until list readiness produced visible message outlines on first opens of Untitled, Basic Group, Harbor and Park. The DM skipped straight from white to text. On repeat all five went directly to messages after an unfilled incoming surface, with no visible spinner. Peak JS in the DM, group and Harbor went from 138, 197 and 213 ms before the change to 139, 199 and 212 in the initial attempt and 128, 195 and 207 in the revised one. First repeat text was about 281, 349 and 366 ms after touch down. Frame 790 in the revised repeat shows a short list briefly at the wrong offset in Park. The next frame has the correct bottom alignment.

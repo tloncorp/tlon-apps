@@ -53,6 +53,7 @@ import type {
 import { useSetConversationScrollToBottomControl } from '../../contexts/scroll';
 import useOnEmojiSelect from '../../hooks/useOnEmojiSelect';
 import { ChatMessageActions } from '../ChatMessage/ChatMessageActions/Component';
+import { ConversationSkeleton } from './ConversationSkeleton';
 import { RememberGroupAgent } from '../ChatMessage/StaticChatMessage';
 import { ViewReactionsSheet } from '../ChatMessage/ViewReactionsSheet';
 import { getA2UIActionCompletions } from '../ChatMessage/a2uiActionCompletion';
@@ -801,7 +802,10 @@ const Scroller = forwardRef(
             contentInsets={contentInsets}
           />
         )}
-        {showsLoadingOverlay && (
+        {listOwnsComposerInset && showsLoadingOverlay && (
+          <ConversationSkeleton />
+        )}
+        {!listOwnsComposerInset && showsLoadingOverlay && (
           <View
             position="absolute"
             inset={0}
