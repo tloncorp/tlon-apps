@@ -71,6 +71,8 @@ export type ScreenHeaderActionPresentation =
 
 export interface UseNativeHeaderOptions {
   enabled: boolean;
+  /** Keeps the header from installing while another has its place. */
+  paused?: boolean;
   title: string;
   titleElement: ReactNode;
   usesCustomTitle: boolean;
