@@ -412,10 +412,18 @@
   ;<  *  bind:m  (do-agent heed [~zod %groups] %watch-ack ~)
   ;<  *  bind:m  (do-agent heed [~zod %groups] %fact %noun !>(%3))
   ;<  *  bind:m  (do-agent sub [~zod %groups] %watch-ack ~)
+  ::  a member that stays subscribed is kicked
+  ::
+  =/  updates=path  /chat/plans/updates
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=  =bowl:gall
+    =/  =duct  [%test-sub (scot %p ~bus) updates]~
+    bowl(sup (~(put by sup.bowl) duct [~bus updates]))
   ;<  caz=(list card)  bind:m
     %^  do-agent  sub  [~zod %groups]
     [%fact %group-response-1 !>(`r-groups:v9:gv`[[~zod %old] %delete ~])]
-  ;<  ~  bind:m  (ex-cards caz ~)
+  ;<  ~  bind:m  (ex-cards caz (ex-card [%give %kick ~[updates] ~]) ~)
   ;<  chans=v-channels:c  bind:m  got-channels
   (ex-equal !>(~(key by chans)) !>((sy kept ~)))
 ::  the channels of groups deleted before purging existed are purged

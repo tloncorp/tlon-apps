@@ -855,7 +855,9 @@
 ::
 ::    %groups leaves a deleted group's channels on every member, but the
 ::    host's copies would stay here forever and hold their names, so a new
-::    channel of the same name would never be made.
+::    channel of the same name would never be made.  subscribers are
+::    kicked first: a ship that stayed subscribed would otherwise get the
+::    updates of a later channel that reuses the name.
 ::
 ++  purge
   |=  nests=(list nest:c)
@@ -863,6 +865,8 @@
   %+  roll  nests
   |=  [=nest:c =_cor]
   =/  ca  (ca-abed:ca-core:(purge-hooks:cor nest) nest)
+  =/  paths  ca-subscription-paths:ca
+  =?  ca  ?=(^ paths)  (give:ca %kick paths ~)
   ca-abet:ca(gone &)
 ::  +purge-hooks: forget the hook order and cron jobs of .nest
 ::
