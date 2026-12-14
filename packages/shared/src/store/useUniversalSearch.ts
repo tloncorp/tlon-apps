@@ -68,6 +68,17 @@ export function useUniversalSearch(
     enabled: active && !!fileIds.length,
     gcTime: 0,
   });
+  // Fast typing can queue a full SQLite scan per character and briefly
+  // paint matches for a prefix. Coalesce bursts without delaying a query
+  // that was already present when the screen opened.
+  const [localQuery, setLocalQuery] = useState(query);
+  useEffect(() => {
+    if (localQuery === query) return;
+    const timer = setTimeout(() => setLocalQuery(query), 40);
+    return () => clearTimeout(timer);
+  }, [localQuery, query]);
+  const waitingForLocal =
+    localQuery !== query && !!(ids.length || noteIds.length);
   const params = {
     ids,
     everywhere:
@@ -85,7 +96,7 @@ export function useUniversalSearch(
       params,
     ],
     queryFn: () => db.getSearchMessages(params),
-    enabled: active && !!ids.length,
+    enabled: active && !waitingForLocal && !!ids.length,
     gcTime: 0,
   });
   const noteParams = { ids: noteIds, words, limit: limit + 1 };
@@ -97,7 +108,7 @@ export function useUniversalSearch(
       noteParams,
     ],
     queryFn: () => db.getSearchNotes(noteParams),
-    enabled: active && !!noteIds.length,
+    enabled: active && !waitingForLocal && !!noteIds.length,
     gcTime: 0,
   });
   const needShip = active && support && !!(ids.length || noteIds.length);
@@ -207,6 +218,7 @@ export function useUniversalSearch(
     filters,
   ]);
   const loading =
+    waitingForLocal ||
     directory.isFetching ||
     messages.isFetching ||
     notes.isFetching ||

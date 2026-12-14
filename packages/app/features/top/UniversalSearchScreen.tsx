@@ -508,13 +508,15 @@ function UniversalSearchView({
               )}
               ListEmptyComponent={
                 !loading && !error && !partial ? (
-                  <Text color="$secondaryText">
-                    {more
-                      ? 'No matches on this page.'
-                      : limited
-                        ? 'No saved matches.'
-                        : 'No matches. Try another search or change the filters.'}
-                  </Text>
+                  <YStack paddingVertical="$l">
+                    <Text color="$secondaryText" size="$label/m">
+                      {more
+                        ? 'No matches on this page.'
+                        : limited
+                          ? 'No saved matches.'
+                          : 'No matches. Try another search or change the filters.'}
+                    </Text>
+                  </YStack>
                 ) : undefined
               }
               ListFooterComponent={
