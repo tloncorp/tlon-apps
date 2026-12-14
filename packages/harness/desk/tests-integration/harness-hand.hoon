@@ -3293,7 +3293,7 @@
   =/  room  log:(~(got by sessions.after) 'room')
   =/  answer  (need (de:json:html (tool-result room)))
   =/  counts
-    (pairs:enjs:format ~[['conversationsReset' %n '4'] ['skippedZdr' %n '0']])
+    (pairs:enjs:format ~[['conversationsReset' %n '4'] ['defaultRefused' %n '0']])
   ;<  ~  bind:m  (ex-equal !>((get:j answer 'result')) !>(`(unit json)`[~ counts]))
   ;<  ~  bind:m
     %+  ex-equal  !>((turn ~['room' 'owner-dm' 'dm' 'schedule-0v1'] own))

@@ -72,7 +72,7 @@
   ^-  @t
   'Only the owner can put every conversation on the default model, from their DM with the bot.'
 ++  preview-reset
-  |=  [count=@ud zdr=@ud defaults=config:h]
+  |=  [count=@ud refused=@ud defaults=config:h]
   ^-  @t
   %+  rap  3
   :~  (scot %ud count)
@@ -80,11 +80,11 @@
       ' would go back to the default model: '
       (model-label defaults)
       '.'
-      (zdr-kept zdr 'would keep')
+      (zdr-kept refused 'would keep')
       ' Send /model default all confirm to apply.'
   ==
 ++  reset
-  |=  [count=@ud zdr=@ud defaults=config:h]
+  |=  [count=@ud refused=@ud defaults=config:h]
   ^-  @t
   %+  rap  3
   :~  'Using the default model, including later changes, in '
@@ -92,15 +92,15 @@
       ?:(=(1 count) ' more conversation: ' ' more conversations: ')
       (model-label defaults)
       '.'
-      (zdr-kept zdr 'kept')
+      (zdr-kept refused 'kept')
   ==
 ++  zdr-kept
-  |=  [zdr=@ud kept=@t]
+  |=  [refused=@ud kept=@t]
   ^-  @t
-  ?:  =(0 zdr)  ''
+  ?:  =(0 refused)  ''
   %+  rap  3
-  :~  ' '  (scot %ud zdr)  ' requiring zero data retention '  kept
-      ?:(=(1 zdr) ' its model' ' their model')
+  :~  ' '  (scot %ud refused)  ' requiring zero data retention '  kept
+      ?:(=(1 refused) ' its model' ' their model')
       ', since the default model is not on OpenRouter.'
   ==
 ++  help

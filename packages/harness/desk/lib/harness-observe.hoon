@@ -471,13 +471,13 @@
     ==
   (local-log bowl %error 'harness.agent.failed' data)
 ++  reset
-  |=  [=bowl:gall source=?(%command %acp %hosted) reset=@ud zdr=@ud]
+  |=  [=bowl:gall source=?(%command %acp %hosted) reset=@ud refused=@ud]
   ^-  card:agent:gall
   ::  A reset spans every conversation, so it names none.
   =/  data=log-data:l
     :~  ['source' %s source]
         ['conversations_reset' (numb:enjs:format reset)]
-        ['skipped_zdr' (numb:enjs:format zdr)]
+        ['default_refused' (numb:enjs:format refused)]
     ==
   (local-log bowl %info 'harness.models.reset' data)
 --

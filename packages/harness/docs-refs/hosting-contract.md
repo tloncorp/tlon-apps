@@ -256,7 +256,7 @@ retention (by its own setting, the defaults' or its source's) and the default
 model is not on OpenRouter, keeps its model too. Each keeps its instructions,
 history, tool permissions and its own zero data retention setting; a turn in
 progress finishes on the settings it started with, and nothing is retried. The
-answer, in the hosted envelope, is `{conversationsReset, skippedZdr}`: the
+answer, in the hosted envelope, is `{conversationsReset, defaultRefused}`: the
 number of conversations changed and the number kept because `/model default`
 would be refused there; a second reset changes none. `{"dryRun": true}`
 changes nothing and answers the numbers a reset would give now. Any other field, or a `dryRun` that is not a boolean, is refused with

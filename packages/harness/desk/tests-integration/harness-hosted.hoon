@@ -415,7 +415,7 @@
   =/  status  |=(reply=json (get:j reply 'status'))
   =/  bad  `(unit json)`[~ %n '400']
   =/  counts
-    `(unit json)`[~ (pairs:enjs:format ~[['conversationsReset' %n '1'] ['skippedZdr' %n '0']])]
+    `(unit json)`[~ (pairs:enjs:format ~[['conversationsReset' %n '1'] ['defaultRefused' %n '0']])]
   ;<  ~  bind:m
     %+  ex-equal  !>((hosted-reply 'flag' flag))
     !>((error:ha 400 'Unsupported model setting. Read hosted capabilities.'))

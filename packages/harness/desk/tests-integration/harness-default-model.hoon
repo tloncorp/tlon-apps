@@ -649,7 +649,7 @@
 ::  settings require zero data retention, since the default model is on
 ::  OpenRouter. A connected runner's session, a peer's, a subagent, a
 ::  rehearsal, a conversation of another hand and the running review keep
-::  theirs, and none is counted as skipped.
+::  theirs, and none is counted as refused.
 ::
 ++  reset-scope
   ^-  (list @t)
@@ -770,7 +770,7 @@
     =/  own  config:(play:hl log)
     [`event:h`[%config-replaced own(model ~)] log]
   ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '9']))
-  ;<  ~  bind:m  (ex-equal !>((skipped-count replied)) !>(`(unit json)`[~ %n '0']))
+  ;<  ~  bind:m  (ex-equal !>((refused-count replied)) !>(`(unit json)`[~ %n '0']))
   ;<  ~  bind:m  (ex-equal !>((logs after reset-scope)) !>(unpinned))
   ::  One event each, in the order the sessions are visited.
   ;<  ~  bind:m
@@ -927,10 +927,10 @@
   ^-  session-config:h
   =/  own  pinned
   own(zdr &)
-++  skipped-count
+++  refused-count
   |=  cards=(list card)
   ^-  (unit json)
-  (get:j (result cards) 'skippedZdr')
+  (get:j (result cards) 'defaultRefused')
 ++  test-a-reset-keeps-a-conversations-own-zdr-for-its-request-and-fallback
   %-  eval-mare
   =/  m  (mare ,~)
@@ -946,7 +946,7 @@
   ;<  ~  bind:m  (ex-equal !>((model-sent backup)) !>('first-backup'))
   ;<  ~  bind:m  (ex-equal !>((get:j (body backup) 'provider')) !>(zdr-routing))
   ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '1']))
-  (ex-equal !>((skipped-count replied)) !>(`(unit json)`[~ %n '0']))
+  (ex-equal !>((refused-count replied)) !>(`(unit json)`[~ %n '0']))
 ::
 ++  test-a-reset-puts-a-zdr-conversation-on-a-default-with-zdr-and-keeps-its-own
   %-  eval-mare
@@ -959,11 +959,11 @@
   ;<  ~  bind:m  (ex-equal !>(model.own.view) !>(`(unit model-settings:h)`~))
   ;<  ~  bind:m  (ex-equal !>(zdr.own.view) !>(&))
   ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '1']))
-  (ex-equal !>((skipped-count replied)) !>(`(unit json)`[~ %n '0']))
+  (ex-equal !>((refused-count replied)) !>(`(unit json)`[~ %n '0']))
 ::  Where /model default would be refused, because the conversation's
 ::  requests require zero data retention and the default model is not on
 ::  OpenRouter, a reset keeps the model, changes nothing in the conversation
-::  and counts it as skipped, whether the requirement is the conversation's
+::  and counts it as refused, whether the requirement is the conversation's
 ::  own, its source's or the default's.
 ::
 ++  off-router
@@ -989,7 +989,7 @@
   (get:j (snag 0 replies) 'body')
 ++  one-kept
   ^-  json
-  (pairs:enjs:format ~[['conversationsReset' %n '1'] ['skippedZdr' %n '1']])
+  (pairs:enjs:format ~[['conversationsReset' %n '1'] ['defaultRefused' %n '1']])
 ++  test-a-reset-keeps-and-counts-a-conversation-model-default-would-refuse
   ;:  weld
     %-  eval-mare
@@ -1069,7 +1069,7 @@
   ;<  replied=(list card)  bind:m  (do-rpc 1 'harness/models/reset' '{}')
   ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '0']))
-  ;<  ~  bind:m  (ex-equal !>((skipped-count replied)) !>(`(unit json)`[~ %n '1']))
+  ;<  ~  bind:m  (ex-equal !>((refused-count replied)) !>(`(unit json)`[~ %n '1']))
   =/  both  ~['dm' 'schedule-0v1']
   (ex-equal !>((logs after both)) !>((logs s both)))
 ::  The default requires zero data retention and has no OpenRouter fallback;
@@ -1086,7 +1086,7 @@
   ;<  replied=(list card)  bind:m  (do-rpc 1 'harness/models/reset' '{}')
   ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '0']))
-  ;<  ~  bind:m  (ex-equal !>((skipped-count replied)) !>(`(unit json)`[~ %n '1']))
+  ;<  ~  bind:m  (ex-equal !>((refused-count replied)) !>(`(unit json)`[~ %n '1']))
   (ex-equal !>((logs after ~['fixture'])) !>((logs s ~['fixture'])))
 ::  The preview changes nothing but its own conversation, where it records
 ::  the command and an answer with the numbers the confirmed reset then gives.
@@ -1180,12 +1180,12 @@
   ?.  =(~[leaf+"harness.models.reset"] echo.event.report)  ~
   `data.report
 ++  told
-  |=  [source=@t reset=@t zdr=@t]
+  |=  [source=@t reset=@t refused=@t]
   ^-  (list log-data:l)
   :~  :~  ['src' %s '~zod']
           ['source' %s source]
           ['conversations_reset' %n reset]
-          ['skipped_zdr' %n zdr]
+          ['default_refused' %n refused]
   ==  ==
 ++  do-hosted
   |=  [id=@t args=@t]

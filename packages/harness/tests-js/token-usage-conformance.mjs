@@ -34,7 +34,7 @@ try {
   assert.equal((await hosted('hosted-capabilities')).tokenUsage, true)
   // The model reset's own thread; a dry run changes no conversation.
   const counted = await hosted('hosted-reset-models', '{"dryRun":true}')
-  assert.ok(Number.isInteger(counted.conversationsReset) && Number.isInteger(counted.skippedZdr))
+  assert.ok(Number.isInteger(counted.conversationsReset) && Number.isInteger(counted.defaultRefused))
   const before = await hosted('hosted-token-usage')
   const today = new Date().toISOString().slice(0, 10)
   assert.equal(before.startDate, `${today.slice(0, 8)}01`)

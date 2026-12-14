@@ -3763,7 +3763,7 @@
         [~[(reply (error:hosted-auth 400 'Invalid model reset request.'))] state]
       =/  done  (reset-models u.dry %hosted)
       =.  state  new.done
-      [(snoc cards.done (reply (envelope:hosted-auth 200 (reset-json [reset zdr]:done)))) state]
+      [(snoc cards.done (reply (envelope:hosted-auth 200 (reset-json [reset refused]:done)))) state]
     ?:  =('settings' action.request)
       =/  attempted
         %-  mule
@@ -4545,7 +4545,7 @@
     (acp-fail rpc '-32602' 'Expected {} or {dryRun: boolean}, with no other field')
   =/  done  (reset-models u.dry %acp)
   =.  state  new.done
-  (acp-respond rpc cards.done (reset-json [reset zdr]:done))
+  (acp-respond rpc cards.done (reset-json [reset refused]:done))
 ::  Whether a reset request's .args ask for a dry run; ~ unless they are an
 ::  object with no field but dryRun, and dryRun, when present, is a boolean.
 ::
@@ -4559,11 +4559,11 @@
   ?.  ?=(%b -.u.value)  ~
   `p.u.value
 ++  reset-json
-  |=  [reset=@ud zdr=@ud]
+  |=  [reset=@ud refused=@ud]
   ^-  json
   %-  pairs:enjs:format
   :~  ['conversationsReset' (numb:enjs:format reset)]
-      ['skippedZdr' (numb:enjs:format zdr)]
+      ['defaultRefused' (numb:enjs:format refused)]
   ==
 ::
 ++  timezone-json
@@ -5154,8 +5154,8 @@
     =/  done  (reset-models u.previewing %command)
     =.  state  new.done
     =/  answer
-      ?:  u.previewing  (preview-reset:command reset.done zdr.done defaults)
-      (reset:command reset.done zdr.done defaults)
+      ?:  u.previewing  (preview-reset:command reset.done refused.done defaults)
+      (reset:command reset.done refused.done defaults)
     =^  completed  session
       %^  record-all  sid  (need-session sid)
       ~[[%command-completed id.input.event 'model' answer]]
@@ -7217,24 +7217,24 @@
 ::  /model default in each would, keeping its stored instructions and tools.
 ::  Nothing is driven: a turn under way keeps the settings it started with.
 ::  Gives how many conversations changed and how many kept their model
-::  because /model default there would be refused for zero data retention;
+::  because /model default there would be refused (+refuses-default:command);
 ::  a .dry run changes nothing and gives the same counts.
 ::  An applied reset, even of nothing, is told in telemetry with its .source.
 ::
 ++  reset-models
   |=  [dry=? source=?(%command %acp %hosted)]
-  ^-  [reset=@ud zdr=@ud cards=(list card) new=_state]
-  =|  [reset=@ud zdr=@ud batches=(list (list card))]
+  ^-  [reset=@ud refused=@ud cards=(list card) new=_state]
+  =|  [reset=@ud refused=@ud batches=(list (list card))]
   =/  remaining  ~(tap by sessions)
-  |-  ^-  [reset=@ud zdr=@ud cards=(list card) new=_state]
+  |-  ^-  [reset=@ud refused=@ud cards=(list card) new=_state]
       ?~  remaining
-        =?  batches  !dry  [~[(reset:observe bowl source reset zdr)] batches]
-        [reset zdr (zing (flop batches)) state]
+        =?  batches  !dry  [~[(reset:observe bowl source reset refused)] batches]
+        [reset refused (zing (flop batches)) state]
       =/  [sid=session-id:h session=session:h]  i.remaining
       =/  own  config:(play:hl log.session)
       ?-  (model-reset sid session own)
         ?(%follows %keeps)  $(remaining t.remaining)
-        %zdr  $(remaining t.remaining, zdr +(zdr))
+        %refused  $(remaining t.remaining, refused +(refused))
           %reset
         ?:  dry  $(remaining t.remaining, reset +(reset))
         =^  recorded  session
@@ -7250,10 +7250,10 @@
 ::
 ++  model-reset
   |=  [sid=session-id:h =session:h own=session-config:h]
-  ^-  ?(%follows %keeps %zdr %reset)
+  ^-  ?(%follows %keeps %refused %reset)
   ?~  model.own  %follows
   ?:  (keeps-model sid session own)  %keeps
-  ?:  (refuses-default:command own defaults (source-zdr sid log.session))  %zdr
+  ?:  (refuses-default:command own defaults (source-zdr sid log.session))  %refused
   %reset
 ::  Whether .sid keeps its own model through a reset: its saved model route
 ::  is a connected runner's (connected://...), whether or not that runner is

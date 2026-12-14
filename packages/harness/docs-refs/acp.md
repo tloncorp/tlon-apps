@@ -220,7 +220,7 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/models/reset` — `{dryRun?}`; records in every conversation that may
   follow the default model the change `harness/session/use-default-model`
   records, which leaves the session's own `zdr` as it is, and answers
-  `{conversationsReset, skippedZdr}`: the number changed and the number that
+  `{conversationsReset, defaultRefused}`: the number changed and the number that
   kept their model because the `/model default` command would be refused
   there: their requests require zero data retention (by their own `zdr`, the
   defaults' or their source's) and the default model is not on OpenRouter.
@@ -231,7 +231,7 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   runner is still registered, a peer's, a delegated, another hand's and the
   running proactive review's session keep their own model, as does a fork of a
   peer's or a delegated session, which copies its source's history; these are
-  not counted in `skippedZdr`. It does not retry work; a turn in progress
+  not counted in `defaultRefused`. It does not retry work; a turn in progress
   finishes on its settings.
 - `harness/mcp/servers`
 - `harness/mcp/configure` — through `harness_admin`, each server's `url` must
