@@ -136,9 +136,15 @@ participants. Changing owners disables sync and clears the adapter's retry
 cache; it never retargets previously captured records. Disabling sync does not
 delete the owner's accepted records or the head's journal.
 
-The adapter retains the latest 64 eligible runs for sync recovery. Updates are
-idempotent Steward entries with bounded automatic attempts; **Retry sync**
-retries pending records without rerunning inference or resending chat replies.
+The adapter retains the latest 64 eligible runs for sync recovery. When a
+record is final and its publication is unchanged, the adapter skips the lane
+lookup. For other records it reads the schedule once to find the conversation
+and check that the run can still use it. Each send or retry checks the lane
+again.
+
+Updates are idempotent Steward entries with bounded automatic attempts.
+**Retry sync** retries pending records without rerunning inference or
+resending chat replies.
 Sync health is separate from message delivery. Steward's run **Retry** action
 admits a fresh, deduplicated input only for failed or interrupted runs that still
 have current conversation authority and no active run. It uses current context
