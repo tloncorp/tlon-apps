@@ -1236,11 +1236,14 @@
   [%| [sent ~nec 1 now]]
 ::  Native reads of a thread's first message: .post is the row %channels
 ::  holds at .sent in chat/~zod/general, if any, and .writ the durable id
-::  of the message %chat holds with ~nec, if any. %chat stored that one at
-::  .stored, so a page of the DM read by .sent finds nothing.
+::  of the message %chat holds with ~nec, if any, and whether it is live.
+::  %chat stored that one at .stored, so a page of the DM read by .sent finds
+::  nothing. The page around a message is served as %chat serves it, one
+::  entry at its stored time; reading it for an id %chat lacks fails the
+::  test, since %chat answers that under another mark.
 ::
 ++  first-messages
-  |=  [post=(unit (may:v9:d post:v9:d)) writ=(unit [@p @da])]
+  |=  [post=(unit (may:v9:d post:v9:d)) writ=(unit [id=[@p @da] live=?])]
   =/  base  (scries & &)
   |=  =path
   ^-  (unit vase)
@@ -1253,8 +1256,18 @@
       ~[[sent u.post]]
     `!>(`paged-posts:v9:d`[(gas:on-posts:v9:d ~ rows) ~ ~ 0 0])
   ?:  ?=([%gu @ %chat @ %dm %'~nec' ~] path)  `!>(&)
+  =/  asked  |.([(slav %p (snag 9 parts)) `@da`(slav %ud (snag 10 parts))])
   ?:  ?=([%gu @ %chat @ %dm %'~nec' %writs %writ %id @ @ ~] path)
-    `!>(=(writ `[(slav %p (snag 9 parts)) `@da`(slav %ud (snag 10 parts))]))
+    `!>(&(?=(^ writ) =(id.u.writ (asked))))
+  ?:  ?=  [%gx @ %chat @ %v4 %dm %'~nec' %writs %around @ @ %'0' %light %chat-paged-writs-4 ~]
+      path
+    ?.  &(?=(^ writ) =(id.u.writ (asked)))  ~|(%around-read-for-an-unknown-id !!)
+    =/  message=writ:v7:cv  *writ:v7:cv
+    =/  row=[@da (may:v7:cv writ:v7:cv)]
+      ?.  live.u.writ  [stored %| [id.u.writ 1 stored -.id.u.writ now]]
+      [stored %& message(id id.u.writ, author -.id.u.writ)]
+    =/  page=paged-writs:v7:cv  *paged-writs:v7:cv
+    `!>(page(writs (gas:on:writs:v7:cv ~ ~[row])))
   ?:  ?=([%gx @ %chat @ %v4 %dm %'~nec' %writs *] path)  `!>(*paged-writs:v7:cv)
   (base path)
 ::
@@ -1382,7 +1395,7 @@
     |=  author=@p
     =/  n  (mare ,~)
     ^-  form:n
-    ;<  ~  bind:n  (importing (first-messages ~ `[author sent]))
+    ;<  ~  bind:n  (importing (first-messages ~ `[[author sent] &]))
     ;<  [answer=json caz=(list card)]  bind:n
       (destination-request (address:p (dm-thread author)) |)
     ;<  ~  bind:n  (ex-equal !>(answer) !>((bound (dm-thread author))))
@@ -1398,7 +1411,24 @@
     |=  open=?
     =/  n  (mare ,~)
     ^-  form:n
-    ;<  ~  bind:n  (importing (first-messages ~ `[~nec stored]))
+    ;<  ~  bind:n  (importing (first-messages ~ `[[~nec stored] &]))
+    ;<  [answer=json caz=(list card)]  bind:n
+      (destination-request (address:p (dm-thread ~nec)) open)
+    ;<  ~  bind:n  (ex-equal !>(answer) !>((orphan 'the DM with ~nec')))
+    (ex-unopened caz)
+  ;<  ~  bind:m  (refused |)
+  (refused &)
+::  %chat keeps a deleted DM message under its id, as a tombstone.
+::
+++  test-a-dm-thread-whose-first-message-was-deleted-is-refused-and-opens-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  refused
+    |=  open=?
+    =/  n  (mare ,~)
+    ^-  form:n
+    ;<  ~  bind:n  (importing (first-messages ~ `[[~nec sent] |]))
     ;<  [answer=json caz=(list card)]  bind:n
       (destination-request (address:p (dm-thread ~nec)) open)
     ;<  ~  bind:n  (ex-equal !>(answer) !>((orphan 'the DM with ~nec')))
@@ -1531,7 +1561,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  to  (dm-thread ~zod)
-  ;<  caz=(list card)  bind:m  (run-in-thread to (first-messages ~ `[~zod sent]))
+  ;<  caz=(list card)  bind:m  (run-in-thread to (first-messages ~ `[[~zod sent] &]))
   =/  dms  (pokes caz %chat %chat-dm-action-2)
   ?>  ?=([[@ [@ @] %reply *] ~] dms)
   %+  ex-equal  !>(`[* * *]`[-.i.dms +<.i.dms +>-.i.dms])

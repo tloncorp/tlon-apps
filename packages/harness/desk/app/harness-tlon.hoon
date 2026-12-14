@@ -608,9 +608,9 @@
   ==
 ::
 ::  +orphaned: why a thread at .to cannot take a schedule: its first message
-::  is not on this ship, so no run could post under it. A DM's is found by
-::  its durable id, since %chat may store it at another time; that read
-::  cannot tell a deleted message from a live one.
+::  is missing or deleted on this ship, so no run could post under it. A
+::  DM's is found by its durable id, since %chat may store it at another
+::  time.
 ::
 ++  orphaned
   |=  to=destination:t
@@ -618,7 +618,7 @@
   =/  read  ~(. history-read bowl)
   =/  held=?
     ?-  -.to
-      %dm  ?~(parent.to & (dm-has:read who.to u.parent.to))
+      %dm  ?~(parent.to & (dm-live:read who.to u.parent.to))
     ::
         %channel
       ?~  parent.to  &

@@ -186,12 +186,10 @@ The address is a DM or channel as a binding names it (`dm/~owner`,
 it. The hand answers with the binding a schedule there runs in and whether it
 is ready, or with `refuse` and the reason, and opens the conversation only
 when `open` is true. Before either, a thread's first message must be on the
-bot's ship: a channel post that %channels holds and that is not deleted, or a
-DM message %chat holds under the id in the address. Otherwise the answer is
+bot's ship and not deleted: a channel post that %channels holds, or a DM
+message %chat holds under the id in the address. Otherwise the answer is
 `the first message of that thread is not in chat/~host/name; it may have been
-deleted` (`in the DM with ~owner` for a DM) and nothing is opened. %chat
-answers for a deleted DM message as for a live one, so a DM thread whose
-first message was deleted is still accepted.
+deleted` (`in the DM with ~owner` for a DM) and nothing is opened.
 
 Each task is mapped this way:
 
