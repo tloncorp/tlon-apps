@@ -1,14 +1,10 @@
 import { preSig } from '@tloncorp/api/lib/urbit';
 import { createDevLogger, logSyncDuration } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
+import { getFirstAlphabeticalChar } from '@tloncorp/ui';
 import { valid } from '@urbit/aura';
 import anyAscii from 'any-ascii';
 import { useMemo } from 'react';
-
-import * as utils from '../utils';
-
-type UrbitSort = 'pals' | 'nickname' | 'alphabetical';
-const DEFAULT_SORT_ORDER: UrbitSort[] = ['nickname', 'alphabetical'];
 
 const logger = createDevLogger('urbitSorter', false);
 
@@ -20,192 +16,74 @@ export type AlphaContactsSegment = {
 export type AlphaSegmentedContacts = AlphaContactsSegment[];
 
 export function useAlphabeticallySegmentedContacts(
-  contacts: db.Contact[],
-  contactsIndex: Record<string, db.Contact>
+  contacts: db.Contact[]
 ): AlphaSegmentedContacts {
-  const segmentedContacts = useMemo(() => {
+  return useMemo(() => {
     return logSyncDuration('useAlphabeticallySegmentedContacts', logger, () => {
-      const segmented: Record<
-        string,
-        { id: string; sortable: string; contact: db.Contact }[]
-      > = {};
-
-      // convert contact to alphabetical representation and bucket by first letter
+      const segmented: Record<string, db.Contact[]> = {};
       for (const contact of contacts) {
         const sortableName = contact.nickname
-          ? anyAscii(contact.nickname!.replace(/[~-]/g, ''))
+          ? anyAscii(contact.nickname.replace(/[~-]/g, ''))
           : contact.id.replace(/[~-]/g, '');
-        const firstAlpha = utils.getFirstAlphabeticalChar(sortableName);
-        if (!segmented[firstAlpha]) {
-          segmented[firstAlpha] = [];
-        }
-        segmented[firstAlpha].push({
-          id: contact.id,
-          sortable: sortableName,
-          contact,
-        });
+        const label = getFirstAlphabeticalChar(sortableName);
+        if (!segmented[label]) segmented[label] = [];
+        segmented[label].push(contact);
       }
 
-      // pull out non-alphabetical names
-      const nonAlphaNames = segmented['Other'];
-      delete segmented['Other'];
-
-      // order groupings alphabetically and sort hits within each bucket
-      const segmentedContacts = Object.entries(segmented)
-        .filter(([_k, results]) => results.length > 0)
+      const { Other: other, ...letters } = segmented;
+      const sections = Object.entries(letters)
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([label, results]) => {
-          const segmentContacts = sortContacts(
-            results.map((r) => r.contact),
-            ['nickname', 'alphabetical'],
-            new Set()
-          );
-          // .sort((a, b) => a.sortable.localeCompare(b.sortable))
-          // .map((result) => contactsIndex[result.id]);
-          return { label, data: segmentContacts };
-        });
+        .map(([label, data]) => ({ label, data: sortContacts(data) }));
 
-      // add non-alphabetical names to the end
-      if (nonAlphaNames && nonAlphaNames.length) {
-        segmentedContacts.push({
-          label: '_',
-          data: nonAlphaNames.map((result) => contactsIndex[result.id]),
-        });
+      if (other) {
+        sections.push({ label: '_', data: other });
       }
-
-      return segmentedContacts;
+      return sections;
     });
-  }, [contacts, contactsIndex]);
-
-  return segmentedContacts;
+  }, [contacts]);
 }
 
-export function useSortedContacts({
-  contacts,
-  query,
-  sortOrder = DEFAULT_SORT_ORDER,
-}: {
-  contacts: db.Contact[];
-  query: string;
-  sortOrder?: UrbitSort[]; // ordered list of priorities in the sort
-}) {
-  // no longer used in mocks, we can implement once needed.
-  // for now pals sorter is a no op
-  const pals = useMemo(() => new Set([]), []);
-  const sortedContacts = useMemo(() => {
-    if (sortOrder.length === 0) {
-      return contacts;
-    } else {
-      return sortContacts(contacts, sortOrder, pals);
+export function useContactSearch(contacts: db.Contact[], query: string) {
+  return useMemo(() => {
+    const trimmed = query.trim();
+    if (!trimmed) return contacts;
+    const filtered = filterContactsOnQuery(contacts, trimmed);
+    const exactMatch = preSig(trimmed.toLocaleLowerCase());
+    if (valid('p', exactMatch) && !filtered.some((c) => c.id === exactMatch)) {
+      filtered.push(db.getFallbackContact(exactMatch));
     }
-  }, [contacts, sortOrder, pals]);
-
-  const finalContacts = useMemo(() => {
-    if (isValidQuery(query)) {
-      const filtered = filterContactsOnQuery(sortedContacts, query);
-      const exactMatchCheck = preSig(query.trim().toLocaleLowerCase());
-      if (valid('p', exactMatchCheck)) {
-        const exactMatch = db.getFallbackContact(exactMatchCheck);
-        if (filtered.find((c) => c.id === exactMatchCheck)) {
-          return filtered;
-        }
-
-        filtered.push(exactMatch);
-      }
-      return filtered;
-    }
-    return sortedContacts;
-  }, [query, sortedContacts]);
-
-  return finalContacts;
+    return filtered;
+  }, [contacts, query]);
 }
 
-function sortContacts(
-  contacts: db.Contact[],
-  sortOrder: UrbitSort[],
-  pals: Set<string>
-) {
+export function sortContacts(contacts: readonly db.Contact[]) {
   return logSyncDuration('sortContacts', logger, () => {
-    // copy before sorting: `contacts` is often a cached query result, and
-    // Array.prototype.sort mutates in place
-    return [...contacts].sort((a, b) => {
-      for (const sorter of sortOrder) {
-        const result = sorters[sorter](a, b, { pals });
-        if (result !== 0) {
-          return result;
-        }
-      }
-      return 0;
-    });
+    // Compute each key once and keep the cached contact array in its original order.
+    // Human nicknames precede @p nicknames, then contacts without a nickname.
+    return contacts
+      .map((contact) => {
+        const { nickname, id } = contact;
+        const rank = !nickname
+          ? 2
+          : valid('p', anyAscii(nickname.trim()))
+            ? 1
+            : 0;
+        return { contact, rank, name: (nickname ?? id).replace(/[~-]/g, '') };
+      })
+      .sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name))
+      .map(({ contact }) => contact);
   });
-}
-
-const sorters = {
-  pals: palsSorter,
-  nickname: nicknameSorter,
-  alphabetical: alphabeticalSorter,
-};
-
-function palsSorter(
-  a: db.Contact,
-  b: db.Contact,
-  { pals }: { pals: Set<string> }
-): number {
-  if (pals.has(a.id) && !pals.has(b.id)) {
-    return -1;
-  }
-
-  if (!pals.has(a.id) && pals.has(b.id)) {
-    return 1;
-  }
-
-  return 0;
-}
-
-function nicknameSorter(a: db.Contact, b: db.Contact): number {
-  if (a.nickname && !b.nickname) {
-    return -1;
-  }
-
-  if (b.nickname && !a.nickname) {
-    return 1;
-  }
-
-  // prioritize nicknames that aren't just @p's
-  if (b.nickname && a.nickname) {
-    const aIsPatp = valid('p', anyAscii(a.nickname!.trim()));
-    const bIsPatp = valid('p', anyAscii(b.nickname!.trim()));
-    if (aIsPatp && !bIsPatp) {
-      return 1;
-    }
-    if (!aIsPatp && bIsPatp) {
-      return -1;
-    }
-  }
-
-  return 0;
-}
-
-function alphabeticalSorter(a: db.Contact, b: db.Contact): number {
-  const aName = a.nickname?.replace(/[~-]/g, '') ?? a.id.replace(/[~-]/g, '');
-  const bName = b.nickname?.replace(/[~-]/g, '') ?? b.id.replace(/[~-]/g, '');
-  return aName.localeCompare(bName);
 }
 
 function filterContactsOnQuery(contacts: db.Contact[], query: string) {
-  if (!isValidQuery(query)) return [];
-  const processedQuery = query.trim().toLowerCase().replace(/[~-]/g, '');
+  const processedQuery = query.toLowerCase().replace(/[~-]/g, '');
   return logSyncDuration('filterContactsOnQuery', logger, () => {
     return contacts.filter((contact) => {
       const nickname = contact.nickname?.toLowerCase() ?? '';
-      const id = contact.id.replace(/[~-]/g, '');
       return (
-        nickname.startsWith(processedQuery) || id.startsWith(processedQuery)
+        nickname.startsWith(processedQuery) ||
+        contact.id.replace(/[~-]/g, '').startsWith(processedQuery)
       );
     });
   });
-}
-
-function isValidQuery(query: string) {
-  return query.length && query.trim() !== '';
 }

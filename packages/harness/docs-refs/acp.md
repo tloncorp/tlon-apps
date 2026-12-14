@@ -276,7 +276,7 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   prompt pins it; sending `""` clears a pinned override and returns the session
   to live defaults (preserving any Tlon place framing). Through
   `harness_admin`, a model `url` must be a known provider's endpoint or the
-  URL the session uses now; a refused call stores no `key`.
+  URL the session uses now, and a non-empty `key` is refused.
 - `harness/workspace` — editable artifacts, projects, proposals, tasks and
   owner-controlled publication; see [workspace actions](workspaces.md#interfaces-and-bounds).
 - `harness/session/rename`
@@ -284,7 +284,7 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/session/history`
 - `harness/session/runs`
 - `harness/session/fork`
-- `harness/credential/set`
+- `harness/credential/set` — owner-only: refused through `harness_admin`.
 - `harness/provider/models` — `{provider, url}`: a GET of `url` with the
   credential `provider` names, the ChatGPT and Grok device logins being chosen
   by their catalog URLs. It is sent only when `url` is that credential's own
@@ -301,6 +301,22 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 
 See [shared scheduling](scheduling.md) for the native equivalent, authority,
 and limits.
+
+Through `harness_admin`, results list each saved header of a model
+configuration or MCP server as `{name, set: true}`, without its value. A
+configure call may send such an entry back without `value`: it takes the value
+saved under that name in the same setting, provided the call keeps that
+setting's URL. When a name repeats, an entry takes the saved value at its own
+place among the entries of that name, whether or not the others carry a
+value. A call with an entry that
+has no such value is refused with `-32602` before anything is written. An entry
+sent with a `value` is written as sent, and one left out is removed.
+Provider credentials are owner-only: through `harness_admin`,
+`harness/credential/set`, a non-empty `key` on `harness/defaults/configure` or
+`harness/session/configure`, and every `harness/provider/login` action except
+`status` are refused with `-32602`. A `harness/defaults/configure` call there
+without `key` is taken with an empty one, so a `harness/defaults` read can be
+sent back as returned.
 
 `harness/hand` connects chat adapters. `initialize` advertises version 2 and
 the `publish` capability under `_meta["harness/hand"]`. These clients have owner

@@ -1,6 +1,6 @@
 import * as store from '@tloncorp/shared/store';
 import React, { useEffect, useState } from 'react';
-import { Dimensions, LayoutChangeEvent, Platform } from 'react-native';
+import { Dimensions, LayoutChangeEvent } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -8,7 +8,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Popover, View, XStack, YStack } from 'tamagui';
+import { View, YStack } from 'tamagui';
 
 import { useCurrentUserId } from '../../../contexts/appDataContext';
 import { triggerHaptic } from '../../../utils';
@@ -37,9 +37,6 @@ export function ChatMessageActions({
   onViewReactions,
   onViewBotRun,
   onShowEmojiPicker,
-  trigger,
-  onOpenChange,
-  mode,
 }: ChatMessageActionsProps) {
   const currentUserId = useCurrentUserId();
   const channel = store.useChannel({ id: post.channelId });
@@ -135,94 +132,35 @@ export function ChatMessageActions({
     [translateX, translateY, scale, opacity.value]
   );
 
-  switch (mode) {
-    case 'await-trigger': {
-      return (
-        <Popover
-          onOpenChange={(open) => {
-            // Only dismiss when explicitly closed (e.g. clicking outside or trigger button)
-            if (!open) {
-              onDismiss();
-            }
-            onOpenChange?.(open);
-          }}
-          placement="top-end"
-          allowFlip
-          // Flipping cannot fit a tall menu on either side of a centered post.
-          // On web, also shift vertically so the reaction toolbar stays reachable.
-          stayInFrame={
-            Platform.OS === 'web'
-              ? { mainAxis: true, crossAxis: true, padding: 10 }
-              : true
-          }
-          offset={-12}
-        >
-          <Popover.Trigger asChild>{trigger}</Popover.Trigger>
-          <Popover.Content
-            elevate
-            zIndex={1000000}
-            position="relative"
-            borderColor="$border"
-            borderWidth={1}
-            padding={1}
-            testID="ChatMessageActions"
-          >
-            <YStack gap="$xs">
-              {canWrite && (
-                <XStack justifyContent="center">
-                  <EmojiToolbar
-                    post={post}
-                    onDismiss={onDismiss}
-                    openExternalSheet={onShowEmojiPicker}
-                  />
-                </XStack>
-              )}
-              <MessageActions
-                post={post}
-                postActionIds={postActionIds}
-                dismiss={onDismiss}
-                onReply={onReply}
-                onEdit={onEdit}
-                onViewReactions={onViewReactions}
-                onViewBotRun={onViewBotRun}
-              />
-            </YStack>
-          </Popover.Content>
-        </Popover>
-      );
-    }
-    case 'immediate': {
-      return (
-        <Animated.View style={animatedStyles} pointerEvents="box-none">
-          <View
-            width={width}
-            height={height}
-            onLayout={handleLayout}
-            paddingHorizontal="$xl"
-            pointerEvents="box-none"
-          >
-            <YStack gap="$xs" pointerEvents="box-none">
-              {canWrite && (
-                <EmojiToolbar
-                  post={post}
-                  onDismiss={onDismiss}
-                  openExternalSheet={onShowEmojiPicker}
-                />
-              )}
-              <MessageContainer post={post} />
-              <MessageActions
-                post={post}
-                postActionIds={postActionIds}
-                dismiss={onDismiss}
-                onReply={onReply}
-                onEdit={onEdit}
-                onViewReactions={onViewReactions}
-                onViewBotRun={onViewBotRun}
-              />
-            </YStack>
-          </View>
-        </Animated.View>
-      );
-    }
-  }
+  return (
+    <Animated.View style={animatedStyles} pointerEvents="box-none">
+      <View
+        width={width}
+        height={height}
+        onLayout={handleLayout}
+        paddingHorizontal="$xl"
+        pointerEvents="box-none"
+      >
+        <YStack gap="$xs" pointerEvents="box-none">
+          {canWrite && (
+            <EmojiToolbar
+              post={post}
+              onDismiss={onDismiss}
+              openExternalSheet={onShowEmojiPicker}
+            />
+          )}
+          <MessageContainer post={post} />
+          <MessageActions
+            post={post}
+            postActionIds={postActionIds}
+            dismiss={onDismiss}
+            onReply={onReply}
+            onEdit={onEdit}
+            onViewReactions={onViewReactions}
+            onViewBotRun={onViewBotRun}
+          />
+        </YStack>
+      </View>
+    </Animated.View>
+  );
 }

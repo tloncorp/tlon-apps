@@ -32,6 +32,13 @@ const agentGroupFurnishingFlights = new Map<
   Promise<AgentGroupFurnishingStart>
 >();
 
+export function rememberGroupAgent(groupId: string, agentShipId: string) {
+  return db.agentGroupAgents.setValue((current) => ({
+    ...current,
+    [groupId]: agentShipId,
+  }));
+}
+
 function getClientDateTimeContext() {
   const resolved = Intl.DateTimeFormat().resolvedOptions();
   return {
@@ -163,10 +170,7 @@ async function startAgentGroupFurnishingOnce(
         title: params.title ?? DEFAULT_AGENT_GROUP_TITLE,
       });
   const chatChannel = await ensureChatChannel(group);
-  await db.agentGroupAgents.setValue((current) => ({
-    ...current,
-    [group.id]: resolved.agentShipId!,
-  }));
+  await rememberGroupAgent(group.id, resolved.agentShipId);
   const initialGroupTitle = group.title ?? null;
   // A newly created placeholder can be renamed for any agent group. An
   // adopted group needs explicit permission and must still have a Hosting

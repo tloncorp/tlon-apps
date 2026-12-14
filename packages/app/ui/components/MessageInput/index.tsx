@@ -34,7 +34,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Keyboard, Platform } from 'react-native';
+import { Keyboard } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WebViewMessageEvent } from 'react-native-webview';
 import {
@@ -48,10 +48,12 @@ import {
 import { useBranchDomain, useBranchKey } from '../../contexts/appDataContext';
 import { useAttachmentContext } from '../../contexts/attachment';
 import { AttachmentPreviewList } from './AttachmentPreviewList';
-import { MessageInputContainer, MessageInputProps } from './MessageInputBase';
+import {
+  DEFAULT_MESSAGE_INPUT_HEIGHT,
+  MessageInputContainer,
+  MessageInputProps,
+} from './MessageInputBase';
 import { hydrateEditPost, processReferenceAndUpdateEditor } from './helpers';
-
-export const DEFAULT_MESSAGE_INPUT_HEIGHT = Platform.OS === 'web' ? 38 : 44;
 
 const messageInputLogger = createDevLogger('MessageInput', false);
 

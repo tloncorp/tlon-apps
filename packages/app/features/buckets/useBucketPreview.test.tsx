@@ -9,10 +9,6 @@ import { MAX_TEXT_PREVIEW_BYTES } from '../../ui/components/BucketsChannel/Bucke
 import { useBucketPreview } from './useBucketPreview';
 
 vi.mock('react-native', () => ({ Linking: { openURL: vi.fn() } }));
-vi.mock(
-  '../../ui',
-  () => import('../../ui/components/BucketsChannel/BucketFileViewer.shared')
-);
 
 setupReactTestEnvironment();
 afterEach(() => {

@@ -9,7 +9,8 @@
 //     node acp/import-openclaw-schedules.mjs --from export.json --owner '~sampel-palnet' [--dry-run]
 //
 // A recurring task runs until it is cancelled, as it did in OpenClaw;
-// --runs N limits each one to N runs.
+// --runs N limits each one to N runs. --rezone moves a task an earlier
+// import made at a fixed offset to its named zone.
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
@@ -27,7 +28,7 @@ const soon = 30 * day
 const century = 36525 * day
 // The @da of the Unix epoch.
 const epoch = 170141184475152167957503069145530368000n
-const flags = { '--dry-run': 'dryRun', '--widen-tools': 'widenTools', '--none-to-owner-dm': 'noneToOwnerDm', '--threads-to-parent': 'threadsToParent' }
+const flags = { '--dry-run': 'dryRun', '--widen-tools': 'widenTools', '--none-to-owner-dm': 'noneToOwnerDm', '--threads-to-parent': 'threadsToParent', '--rezone': 'rezone' }
 const usage = `Usage: SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt node acp/import-openclaw-schedules.mjs --from export.json --owner '~sampel-palnet' [${Object.keys(flags).join('] [')}] [--runs N]\n`
 // What a head from before optional run counts answers a recurring create
 // without one: its general validation refusal.
@@ -53,18 +54,25 @@ export const labelOf = (job) => job.displayName ?? job.name
 
 export const uv = (value) => `0v${value.toString(32).replace(/\B(?=(.{5})+$)/g, '.')}`
 
-// The same OpenClaw job gives the same id on every run, so a rerun repeats a
-// create the head answers with the existing schedule.
+// The same OpenClaw job gives the same id on every run, so a rerun finds the
+// schedule an earlier run made.
 export function idOf(job) {
   return uv(BigInt(`0x${createHash('sha256').update(`openclaw-cron:${job.id}`).digest('hex').slice(0, 32)}`))
+}
+
+// What Intl calls the zone's offset at that instant, such as GMT-05:00.
+// Making a format is slow, and the preview asks often.
+const formats = new Map()
+function offsetName(zone, at) {
+  let format = formats.get(zone)
+  if (!format) formats.set(zone, format = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' }))
+  return format.formatToParts(at).find(({ type }) => type === 'timeZoneName').value
 }
 
 // The zone's offset at that instant, as Harness spells a fixed offset; null
 // when it is not whole minutes.
 export function offsetOf(zone, at) {
-  const name = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' })
-    .formatToParts(at).find(({ type }) => type === 'timeZoneName').value
-  const match = name.match(/^GMT(?:([+-])(\d{2}):(\d{2}))?$/)
+  const match = offsetName(zone, at).match(/^GMT(?:([+-])(\d{2}):(\d{2}))?$/)
   if (!match || Number(match[2]) > 14 || (match[2] === '14' && match[3] !== '00')) return null
   // A zone at UTC+0 is sent as UTC, never as -00:00.
   return !match[1] || match[2] + match[3] === '0000' ? 'UTC' : `${match[1]}${match[2]}:${match[3]}`
@@ -72,6 +80,13 @@ export function offsetOf(zone, at) {
 
 const offsetMinutes = (offset) =>
   offset === 'UTC' ? 0 : (offset[0] === '-' ? -1 : 1) * (Number(offset.slice(1, 3)) * 60 + Number(offset.slice(4)))
+// UTC or a fixed offset, as a schedule holds one; anything else names a zone.
+const fixed = (zone) => zone === 'UTC' || /^[+-]\d{2}:\d{2}$/.test(zone)
+// A named zone's offset at that instant, in ms.
+function shiftAt(zone, at) {
+  const [, sign, hours = 0, minutes = 0, seconds = 0] = offsetName(zone, at).match(/^GMT(?:([+-])(\d{2}):(\d{2})(?::(\d{2}))?)?$/)
+  return (sign === '-' ? -1 : 1) * ((Number(hours) * 60 + Number(minutes)) * 60 + Number(seconds)) * 1000
+}
 
 // The grammar of desk/lib/harness-cron.hoon, which decides what runs; this
 // copy only dates the runs, and throws where the head would refuse.
@@ -117,10 +132,54 @@ function dayMatches(pattern, date) {
   if (pattern.anyWeekday) return monthDay
   return monthDay || weekDay
 }
-// The first run after `after` (ms), on the calendar at that offset, searched
-// over four years as the head does; null if there is none.
-export function nextRun(pattern, offset, after) {
-  const shift = offsetMinutes(offset) * 60_000, local = after + shift
+// The instant of a wall time in a named zone, as +resolve-wall in
+// desk/lib/harness-timezone.hoon gives it: a time that occurs twice is its
+// first occurrence, and one a change skips is the change. earlier and later
+// are the zone's offsets either side of the change.
+function resolveWall(zone, wall, earlier, later) {
+  const valid = [earlier, later].filter((shift) => shiftAt(zone, wall - shift) === shift).map((shift) => wall - shift)
+  if (valid.length) return Math.min(...valid)
+  let low = wall - Math.max(earlier, later), high = wall - Math.min(earlier, later)
+  const after = shiftAt(zone, high)
+  while (high - low > 60_000) {
+    const middle = low + Math.floor((high - low) / 120_000) * 60_000
+    if (shiftAt(zone, middle) === after) high = middle
+    else low = middle
+  }
+  return high
+}
+// As +next-in-zone: matching wall times by local date, from the date that
+// holds `after`, the first whose instant is after it. Scanning UTC minutes
+// instead would miss a skipped time and run a repeated one twice.
+// Intl is slow and lastRun asks about one date many times, so the offsets
+// around the last date asked about are kept.
+const around = {}
+function nextInZone(pattern, zone, after) {
+  const steady = around.zone === zone && around.earlier === around.later && after >= around.start - day && after < around.start + 2 * day
+  const local = after + (steady ? around.earlier : shiftAt(zone, after))
+  let start = local - (local % day)
+  for (let searched = 0; searched < 1461; searched++, start += day) {
+    if (!dayMatches(pattern, new Date(start))) continue
+    // The same offset either side of the date means no change within it.
+    if (around.zone !== zone || around.start !== start) Object.assign(around, { zone, start, earlier: shiftAt(zone, start - day), later: shiftAt(zone, start + 2 * day) })
+    const { earlier, later } = around
+    for (const slot of pattern.slots) {
+      const wall = start + slot * 60_000
+      // Every reading of the wall time lies between its two offsets.
+      if (wall - Math.min(earlier, later) <= after) continue
+      const at = earlier === later ? wall - earlier : resolveWall(zone, wall, earlier, later)
+      if (at > after) return at
+    }
+  }
+  return null
+}
+// The first run after `after` (ms), on the calendar of that zone, offset or
+// UTC, searched over four years as the head does; null if there is none.
+// The head reads a zone from its own table, so for a name this is the
+// runtime's account of it, which can differ.
+export function nextRun(pattern, zone, after) {
+  if (!fixed(zone)) return nextInZone(pattern, zone, after)
+  const shift = offsetMinutes(zone) * 60_000, local = after + shift
   let start = local - (local % day)
   for (let searched = 0; searched < 1461; searched++, start += day) {
     if (!dayMatches(pattern, new Date(start))) continue
@@ -131,11 +190,11 @@ export function nextRun(pattern, offset, after) {
 // When a schedule of `limit` runs stops: the time of its last run, or of the
 // last the search finds if it ends first. A count can reach a million, so the
 // walk stops a century on, and `beyond` says the schedule outlasts it.
-export function lastRun(pattern, offset, now, limit, first) {
+export function lastRun(pattern, zone, now, limit, first) {
   let at = first ?? now.getTime(), count = first === undefined ? 0 : 1
   for (; count < limit; count++) {
     if (at - now.getTime() > century) return { count, at, beyond: true }
-    const next = nextRun(pattern, offset, at)
+    const next = nextRun(pattern, zone, at)
     if (next === null) break
     at = next
   }
@@ -308,16 +367,15 @@ export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = fals
     if (!schedule.tz) return refuse('no timezone in the export; recreate it by hand')
     let timezone
     try {
-      timezone = offsetOf(schedule.tz, now)
+      // A name goes as it is, so the head follows the zone's changes; an
+      // offset is spelled as Harness spells one.
+      const offset = offsetOf(schedule.tz, now)
+      timezone = /^[+-]\d/.test(schedule.tz) ? offset : schedule.tz
     } catch {
       return refuse(`unknown timezone ${schedule.tz}`)
     }
     if (!timezone) return refuse(`${schedule.tz} has no whole-minute offset`)
     args = { schedule: schedule.expr, timezone, prompt, ...(runs ? { runs: String(runs) } : {}) }
-    if (timezone !== 'UTC' || schedule.tz !== 'UTC') {
-      const shifts = offsetOf(schedule.tz, new Date(now.getTime() + 182 * day)) !== timezone
-      notes.push(`${schedule.tz} sent as the fixed offset ${timezone}${shifts ? ', which does not follow daylight saving' : ''}`)
-    }
     let pattern
     try {
       pattern = parseCron(schedule.expr)
@@ -408,11 +466,12 @@ export async function conversationsOf(client) {
   return [...found.values()]
 }
 
-const scheduleText = ({ schedule = {} }) =>
-  schedule.kind === 'cron' ? `cron "${schedule.expr}" ${schedule.tz ?? '(no zone)'}` : schedule.kind === 'at' ? `at ${schedule.at}` : schedule.kind === 'every' ? `every ${schedule.everyMs} ms` : String(schedule.kind)
+// A planned cron task shows the zone it sends.
+const scheduleText = ({ schedule = {} }, timezone) =>
+  schedule.kind === 'cron' ? `cron "${schedule.expr}" ${timezone ?? schedule.tz ?? '(no zone)'}` : schedule.kind === 'at' ? `at ${schedule.at}` : schedule.kind === 'every' ? `every ${schedule.everyMs} ms` : String(schedule.kind)
 
 // Does the schedule Harness holds do what this import asks? An edit in
-// Harness keeps the id, so a repeated create returns the edited row. Under a
+// Harness keeps the id, so the listing holds the edited row. Under a
 // count, a row with no count or more runs left than it was given differs; fewer
 // left are runs used up.
 export const matches = (row, { binding, address, kind, args }, owner) =>
@@ -420,9 +479,20 @@ export const matches = (row, { binding, address, kind, args }, owner) =>
   (args.at ? row.schedule === args.at : row.schedule === args.schedule && row.timezone === args.timezone) &&
   (args.runs === undefined || (row.remaining !== null && row.remaining <= Number(args.runs)))
 
-// Returns the exit code: 1 when a create failed, a schedule differs from its
-// task or the ship is not set up for the owner, 0 otherwise, refusals included. client needs call(method, params).
-export async function run({ client, exported, owner, now = new Date(), dryRun = false, widenTools = false, noneToOwnerDm = false, threadsToParent = false, runs, print = console.log }) {
+// Is the row an earlier import of this task, made when the import sent the
+// zone's offset on the day? It is when only its zone differs and it holds one
+// of the offsets the zone has during the year. An owner's edit to that offset
+// reads the same, so moving it is left to --rezone.
+export function heldOffset(row, { args, ...rest }, owner, now) {
+  if (!args.schedule || fixed(args.timezone)) return false
+  const year = now.getUTCFullYear()
+  const offsets = [0, 6].map((month) => offsetOf(args.timezone, new Date(Date.UTC(year, month, 15))))
+  return offsets.includes(row.timezone) && matches(row, { ...rest, args: { ...args, timezone: row.timezone } }, owner)
+}
+
+// Returns the exit code: 1 when a create or a move failed, a schedule differs
+// from its task or the ship is not set up for the owner, 0 otherwise, refusals included. client needs call(method, params).
+export async function run({ client, exported, owner, now = new Date(), dryRun = false, widenTools = false, noneToOwnerDm = false, threadsToParent = false, rezone = false, runs, print = console.log }) {
   const jobs = exported?.jobs ?? [], tasks = tasksOf(exported)
   const { policy } = await client.call('harness/tlon')
   if (!policy.enabled || policy.owner !== owner) {
@@ -467,7 +537,7 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     if (!hand?.enabled || hand.hand !== 'tlon') row.refuse = `the conversation in ${found.address} is not enabled`
   }
   print(`${tasks.length} tasks from the export, ${jobs.length - tasks.length} built-in OpenClaw jobs left out, ${conversations.length} Tlon conversations with recorded input${dryRun ? ' (dry run, nothing will be created)' : ''}`)
-  const totals = Object.fromEntries(['imported', 'would import', 'already there', 'exists with a run limit', 'exists but differs', 'refused', 'disabled', 'failed'].map((kind) => [kind, 0]))
+  const totals = Object.fromEntries(['imported', 'would import', 'already there', 'moved', 'would move', 'exists at the fixed offset', 'holds the fixed offset', 'exists with a run limit', 'exists but differs', 'refused', 'disabled', 'failed'].map((kind) => [kind, 0]))
   // Capacity counts every kept record and each create that succeeds; a repeat
   // of an id Harness holds needs no room.
   let room = capacity - existing.size
@@ -477,36 +547,63 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     const prior = row.import && existing.get(row.import.id)
     if (!row.refuse && row.import && !prior && room <= 0) row.refuse = `would pass Harness's limit of ${capacity} schedules`
     const planned = row.import && !row.refuse
-    // A create without a count over a schedule an earlier import made with
-    // one would be refused as a different request, so none is sent; the
-    // schedule is the same task unless it was edited since.
-    const limited = planned && prior && !runs && row.import.args.schedule && prior.remaining !== null
     if (row.disabled) [kind, detail] = ['disabled', ', not imported']
     else if (row.refuse) [kind, detail] = ['refused', `: ${row.refuse}`]
-    else if (limited) {
-      const same = matches(prior, row.import, owner)
-      ;[kind, detail, stop] = [same ? 'exists with a run limit' : 'exists but differs', same ? ' (imported earlier); left as it is' : '', stopOf(prior, now)]
+    // A schedule Harness holds is judged from the listing, and no create is
+    // sent for it: the head refuses a create that differs from the schedule's
+    // first, as one does after a move or with other options.
+    else if (prior) {
+      const { schedule, timezone, prompt } = row.import.args
+      stop = stopOf(prior, now)
+      if (heldOffset(prior, row.import, owner, now)) {
+        // Only an active schedule is moved: an edit would make a completed one
+        // active again.
+        if (!rezone) [kind, detail] = ['exists at the fixed offset', ` ${prior.timezone}; ${prior.state === 'active' ? `--rezone moves it to ${timezone}` : `it is ${prior.state}, so --rezone would not move it`}`]
+        else if (prior.state !== 'active') [kind, detail] = ['holds the fixed offset', ` ${prior.timezone}; not moved because it is ${prior.state}`]
+        // The edit dates the runs left from now in the new zone, so a counted
+        // schedule's stop is worked out that way, not from its row.
+        else if (dryRun) [kind, detail, stop] = ['would move', ` to ${timezone}`, prior.remaining === null ? stop : stopText(lastRun(parseCron(schedule), timezone, now, prior.remaining), now, false)]
+        else {
+          try {
+            // The edit keeps the id, the run conversation and the grants, and
+            // replaces the timing, so the runs left are sent again.
+            const moved = await client.call('harness/cron/edit', { id: prior.id, revision: prior.revision, args: { schedule, timezone, prompt, ...(prior.remaining > 0 ? { runs: String(prior.remaining) } : {}) } })
+            ;[kind, detail, stop] = ['moved', ` to ${timezone}, next run ${minute(timeOf(moved.next))}`, stopOf(moved, now)]
+          } catch (error) {
+            ;[kind, detail] = ['failed', `: ${error.message}`]
+          }
+        }
+      // Without a count, a schedule an earlier import made with one is the
+      // same task unless it was edited since.
+      } else if (!runs && schedule && prior.remaining !== null) {
+        const same = matches(prior, row.import, owner)
+        ;[kind, detail] = [same ? 'exists with a run limit' : 'exists but differs', same ? ' (imported earlier); left as it is' : '']
+      } else [kind, detail] = [matches(prior, row.import, owner) ? 'already there' : 'exists but differs', dryRun ? '' : `, next run ${minute(timeOf(prior.next))}`]
     }
-    else if (dryRun) {
-      if (!prior) [kind, room] = ['would import', room - 1]
-      else [kind, detail, stop] = [matches(prior, row.import, owner) ? 'already there' : 'exists but differs', '', stopOf(prior, now)]
-    } else {
+    else if (dryRun) [kind, room] = ['would import', room - 1]
+    else {
+      let adding = false
       try {
         if (row.import.needsOpen) await openDestination(client, owner, row.import.address, row.import.binding)
+        adding = true
         const made = await client.call('harness/cron/add', { id: row.import.id, binding: row.import.binding, actor: owner, kind: row.import.kind, args: row.import.args })
-        detail = `, next run ${minute(timeOf(made.next))}`
-        if (!prior) [kind, room] = ['imported', room - 1]
-        else [kind, stop] = [matches(made, row.import, owner) ? 'already there' : 'exists but differs', stopOf(made, now)]
+        ;[kind, detail, room] = ['imported', `, next run ${minute(timeOf(made.next))}`, room - 1]
       } catch (error) {
-        const hint = !runs && row.import.args.schedule && error.message === countRequired ? '; if this desk predates optional run counts, rerun with --runs 100' : ''
-        ;[kind, detail] = ['failed', `: ${error.message}${hint}`]
+        // No read says which names the ship's zone table holds.
+        const { schedule, timezone } = row.import.args, named = timezone && !fixed(timezone)
+        const zone = adding && named ? ` (the ship may not know the zone ${timezone})` : ''
+        // A desk from before optional run counts takes no zone name either,
+        // so a count alone would not get a named task past it.
+        const old = schedule && error.message === countRequired
+        const hint = old && named ? '; this desk may predate named zones: update Harness before importing it' : old && !runs ? '; if this desk predates optional run counts, rerun with --runs 100' : ''
+        ;[kind, detail] = ['failed', `: ${error.message}${zone}${hint}`]
       }
     }
     if (kind === 'exists but differs') detail = ` (edited since import?); left as it is${detail}`
     totals[kind]++
     const notes = [...(row.notes ?? []), ...(planned && stop ? [stop] : !planned && row.stop ? [row.stop] : [])]
     const where = planned ? row.import.address : row.job.delivery?.to ?? (row.job.delivery?.mode ? `(${row.job.delivery.mode})` : '(no delivery)')
-    print(`- ${row.label} | ${scheduleText(row.job)} | ${where} | ${kind}${detail}${notes.length ? ` | ${notes.join('; ')}` : ''}`)
+    print(`- ${row.label} | ${scheduleText(row.job, planned ? row.import.args.timezone : undefined)} | ${where} | ${kind}${detail}${notes.length ? ` | ${notes.join('; ')}` : ''}`)
   }
   print(`${dryRun ? 'Dry run: ' : ''}${Object.entries(totals).filter(([, count]) => count).map(([kind, count]) => `${kind} ${count}`).join(', ') || 'nothing'}, of ${tasks.length} tasks.`)
   return totals.failed || totals['exists but differs'] ? 1 : 0

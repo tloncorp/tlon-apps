@@ -126,7 +126,7 @@ async function runSyncInitialPostsCheck() {
     throw new Error('didSyncInitialPosts was not set');
   }
 
-  const chats = await db.getChats();
+  const chats = await db.getChats({});
   const chatCount = chats.pinned.length + chats.unpinned.length;
   return `initial posts synced, chats=${chatCount}`;
 }

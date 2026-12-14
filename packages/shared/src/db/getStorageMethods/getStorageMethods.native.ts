@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 
-import { GetStorageMethods, StorageMethods } from './types';
+import { BinaryStorageValue, GetStorageMethods, StorageMethods } from './types';
 
 export const getStorageMethods: GetStorageMethods = ({ isSecure }) => {
   if (isSecure) {
@@ -32,4 +32,5 @@ export const getStorageMethods: GetStorageMethods = ({ isSecure }) => {
 };
 
 // Only the web database snapshot uses binary storage.
-export const largeBinaryStorage: StorageMethods<Blob | string> | null = null;
+export const largeBinaryStorage: StorageMethods<BinaryStorageValue> | null =
+  null;
