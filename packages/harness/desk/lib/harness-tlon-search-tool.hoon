@@ -47,8 +47,8 @@
       ['messages_scanned_per_chat' (numb:enjs:format tries)]
       :*  'note'  %s
           ?:  =(~ shown)
-            'No keyword matches found. A message described by topic may not use those exact words; find the chat with list_channels or list_dms and read it with history(ship OR channel).'
-          'Newest matches first. Check each hit\'s author against who was asked about; a keyword hit may be the question rather than the answer, so call history_around(ship OR channel, message_id, parent?) to inspect neighboring posts. Each chat is searched to a fixed depth; use search_history with ship, club or channel to page further back in one chat.'
+            'No keyword matches found. A message described by topic may not use those exact words; find the chat with list_channels, list_dms or list_clubs and read it with history(ship OR channel) or club_history(club).'
+          'Newest matches first. Check each hit\'s author against who was asked about; a keyword hit may be the question rather than the answer. For a ship or channel hit, call history_around(ship OR channel, message_id, parent?) for same-level neighbors or history with parent set to a top-level hit\'s message_id for its thread replies; for a club hit, call club_history(club, parent?) or get_club_message. Each chat is searched to a fixed depth; use search_history(ship OR channel, query) or search_club_history(club, query) to page further back in one chat.'
       ==
   ==
 ::

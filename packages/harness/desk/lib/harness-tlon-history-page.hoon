@@ -120,21 +120,37 @@
       ['text_truncated' %b |(clipped.message (gth (met 3 text.message) 800))]
   ==
 ++  search-note
-  |=  [page=page needle=@t]
+  |=  [page=page parent=(unit message) needle=@t club=?]
   ^-  (unit @t)
   ?:  =('' needle)  ~
+  =/  parent-hit=?  ?~(parent | (matches needle u.parent))
+  =/  read-cmd=@t  ?:(club 'club_history' 'history')
   ?^  messages.page
-    `'Check each hit\'s author against who was asked about; a keyword hit may be the question rather than the answer, so call history_around with message_id to read neighboring posts.'
+    ?:  club
+      `'Check each hit\'s author against who was asked about; a keyword hit may be the question rather than the answer, so call club_history without query (or with parent set to a top-level hit\'s message_id for its thread replies) to inspect surrounding messages.'
+    `'Check each hit\'s author against who was asked about; a keyword hit may be the question rather than the answer, so call history_around with message_id for same-level neighbors or history with parent set to a top-level hit\'s message_id for its thread replies.'
   ?^  before.page
-    `'No matches on this page. Follow next_cursor to search older messages, or call history without query to read recent messages when the target uses different words.'
-  `'No keyword matches in this conversation. A message described by topic may not use those exact words; call history without query to read the conversation.'
+    ?:  parent-hit
+      `(rap 3 'The thread parent matched, but no replies matched on this page. Follow next_cursor to search older replies, or call ' read-cmd ' with parent and no query to read replies directly.' ~)
+    `(rap 3 'No matching rows on this page. Follow next_cursor to search older messages, or call ' read-cmd ' without query to read recent messages when the target uses different words.' ~)
+  ?:  parent-hit
+    `(rap 3 'The thread parent matched, and no replies matched on this page (no older rows remain). Call ' read-cmd ' with parent and no query to read replies directly.' ~)
+  `(rap 3 'No matching rows on this page and no older rows remain. A message described by topic may not use those exact words; call ' read-cmd ' without query to read the chat.' ~)
 ++  encode
   |=  [scope=@uv page=page parent=(unit message) needle=@t]
+  ^-  json
+  (encode-with scope page parent needle |)
+++  encode-club
+  |=  [scope=@uv page=page parent=(unit message) needle=@t]
+  ^-  json
+  (encode-with scope page parent needle &)
+++  encode-with
+  |=  [scope=@uv page=page parent=(unit message) needle=@t club=?]
   ^-  json
   =;  result=json
     ?>  (lte (met 3 (en:json:html result)) 23.000)
     result
-  =/  note=(unit @t)  (search-note page needle)
+  =/  note=(unit @t)  (search-note page parent needle club)
   %-  pairs:enjs:format
   %+  weld
     ^-  (list [@t json])

@@ -435,9 +435,25 @@
     =/  composed  (compose:attachment args (destination:spec args))
     ?:(?=(%| -.composed) `p.composed ~)
   ?^  refusal  [(cat 3 'error: ' u.refusal) ~]
+  ::  Edit/delete reuse the target record read when building the card so we
+  ::  don't scry or traverse DM replies a second time for the receipt.
+  ?:  |(=('edit_message' action) =('delete_message' action))
+    =/  [target=message:hp =card:agent:gall]
+      (change-with-target:~(. message bowl) args wire)
+    [(quote-receipt (accepted-body action) action target) `card]
   ::  Mutations build one native card; the adapter observes its receipt.
   =/  =card:agent:gall  (mutation args wire sent action)
   [(receipt args action) `card]
+::
+++  accepted-body
+  |=  action=@t
+  ^-  @t
+  %-  rap
+  :-  3
+  :~  'accepted: local Tlon acknowledged '
+      action
+      '; remote delivery or completion is not confirmed'
+  ==
 ::
 ::  +receipt: a mutation's acknowledgement. Posts sent together differ only
 ::  in their last id digits, and a keyword search can land on the wrong
@@ -445,15 +461,8 @@
 ++  receipt
   |=  [args=json action=@t]
   ^-  @t
-  =/  body
-    %-  rap
-    :-  3
-    :~  'accepted: local Tlon acknowledged '
-        action
-        '; remote delivery or completion is not confirmed'
-    ==
-  ?.  ?|(=('react' action) =('edit_message' action) =('delete_message' action))
-    body
+  =/  body  (accepted-body action)
+  ?.  =('react' action)  body
   (quote-receipt body action (get:~(. message bowl) args))
 ::
 ++  quote-receipt

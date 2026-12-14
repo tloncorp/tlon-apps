@@ -252,7 +252,10 @@ invitation. Harness's ship remains the host; the recipient must still join from
 their own ship. A pre-created seat is not proof of a completed join. Existing
 group names are rejected rather than replacing the group.
 Mutation receipts confirm local acceptance only, not remote delivery or completed
-joining. Pending calls become uncertain after one minute and are never retried
+joining. For `react`, `edit_message`, `delete_message`, `forward_message` and
+`pin_message`, the receipt quotes the target post's author and clipped text
+(`edit_message` quoting the pre-edit text) so the caller can see when a lookup
+landed on the wrong post or speaker. Pending calls become uncertain after one minute and are never retried
 automatically, including after reload. Directory pages return at most 100 entries
 within the tool's JSON byte budget. Continue with `next_offset`; these are live
 views, so concurrent directory changes can shift positions.
@@ -262,7 +265,12 @@ views, so concurrent directory changes can shift positions.
 including the author prefix for DMs. Each page returns up to 20 messages, with
 800-byte text previews and explicit truncation flags. Search scans at most 64
 rows per page; follow `next_cursor` even when a page has no matches. Cursors are
-bound to the destination, parent and query. `search_history` with neither `ship`
+bound to the destination, parent and query. Search results include a `note`
+reminding callers to check hit authors, inspect same-level neighbors with
+`history_around` (or thread replies via `history` with `parent` set to a
+top-level hit's `message_id`), and read a named chat without `query` when
+keyword search finds no matching rows (`club_history`/`search_club_history` for
+group DMs). Plain `history` pages omit `note`. `search_history` with neither `ship`
 nor `channel` searches every DM, group DM and joined chat or gallery channel with
 the native bounded search: the newest 500 messages and their replies in up to 40
 chats, returning the 20 newest matches with where each was. `react`/`unreact` accept only messages

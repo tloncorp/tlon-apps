@@ -61,7 +61,13 @@
   =/  hits  (encode:p 0v1 (scan:p (fixture 5 'hello') 'hello') ~ 'hello')
   =/  miss-more  (encode:p 0v1 (scan:p (fixture 65 'hello') 'absent') ~ 'absent')
   =/  miss-done  (encode:p 0v1 (scan:p (fixture 5 'hello') 'absent') ~ 'absent')
-  ?>  &(?=(%o -.plain) ?=(%o -.hits) ?=(%o -.miss-more) ?=(%o -.miss-done))
+  =/  root=message:p  ['root' ~lux ~2026.9.1 'pour-over question' |]
+  =/  parent-only  (encode:p 0v1 (scan:p (fixture 5 'grind finer') 'pour-over') `root 'pour-over')
+  =/  club-hits  (encode-club:p 0v1 (scan:p (fixture 5 'hello') 'hello') ~ 'hello')
+  =/  club-miss  (encode-club:p 0v1 (scan:p (fixture 5 'hello') 'absent') ~ 'absent')
+  ?>  ?&  ?=(%o -.plain)  ?=(%o -.hits)  ?=(%o -.miss-more)  ?=(%o -.miss-done)
+          ?=(%o -.parent-only)  ?=(%o -.club-hits)  ?=(%o -.club-miss)
+      ==
   =/  get-note
     |=  obj=(map @t json)
     ^-  @t
@@ -72,12 +78,20 @@
   =/  hits-note  (get-note p.hits)
   =/  more-note  (get-note p.miss-more)
   =/  done-note  (get-note p.miss-done)
+  =/  parent-note  (get-note p.parent-only)
+  =/  club-hits-note  (get-note p.club-hits)
+  =/  club-miss-note  (get-note p.club-miss)
   %-  expect
   !>  ?&  !(~(has by p.plain) 'note')
           ?=(^ (find "history_around" (trip hits-note)))
+          ?=(^ (find "parent set to" (trip hits-note)))
           ?=(^ (find "author" (trip hits-note)))
           ?=(^ (find "next_cursor" (trip more-note)))
           ?=(^ (find "history without query" (trip more-note)))
-          ?=(^ (find "history without query" (trip done-note)))
+          ?=(^ (find "No matching rows on this page and no older rows remain" (trip done-note)))
+          ?=(^ (find "The thread parent matched" (trip parent-note)))
+          =(~ (find "history_around" (trip club-hits-note)))
+          ?=(^ (find "club_history" (trip club-hits-note)))
+          ?=(^ (find "club_history without query" (trip club-miss-note)))
       ==
 --
