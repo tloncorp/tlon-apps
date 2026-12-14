@@ -14,7 +14,7 @@ import {
 } from '@tloncorp/shared/store';
 import { Text } from '@tloncorp/ui';
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, Keyboard, ScrollView } from 'react-native';
+import { FlatList, Keyboard, ScrollView, View } from 'react-native';
 import { XStack, YStack } from 'tamagui';
 
 import type { RootStackParamList } from '../../navigation/types';
@@ -508,15 +508,21 @@ function UniversalSearchView({
               )}
               ListEmptyComponent={
                 !loading && !error && !partial ? (
-                  <YStack paddingVertical="$l">
-                    <Text color="$secondaryText" size="$label/m">
+                  // FlatList injects a style array. View flattens it on web
+                  // before it reaches the DOM.
+                  <View>
+                    <Text
+                      paddingVertical="$l"
+                      color="$secondaryText"
+                      size="$label/m"
+                    >
                       {more
                         ? 'No matches on this page.'
                         : limited
                           ? 'No saved matches.'
                           : 'No matches. Try another search or change the filters.'}
                     </Text>
-                  </YStack>
+                  </View>
                 ) : undefined
               }
               ListFooterComponent={

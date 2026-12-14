@@ -22,6 +22,14 @@ test('search opens the matching reply and Back restores the query', async ({
   }
   await page.getByTestId('openUniversalSearch').click();
   const input = page.getByTestId('universalSearchInput');
+  await input.fill('qvjzbfxwk');
+  await expect(
+    page.getByText('No matches. Try another search or change the filters.')
+  ).toBeVisible();
+  await input.fill('relesae');
+  await expect(
+    page.getByTestId('universalSearchResult').filter({ hasText: parent })
+  ).toBeVisible();
   await input.fill('"apricot samples"');
   const result = page
     .getByTestId('universalSearchResult')

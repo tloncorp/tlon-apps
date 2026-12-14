@@ -5,11 +5,12 @@ import {
   type IndexedHit,
   type IndexedSource,
 } from '@tloncorp/api';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import * as db from '../db';
 import { createDevLogger } from '../debug';
 import { deskVersionSupportsSearch } from '../logic/searchSupport';
+import { useDebouncedValue } from '../logic/utilHooks';
 import {
   combineSearchHits,
   matchesScope,
@@ -21,6 +22,9 @@ import { useKeyFromQueryDeps } from './useKeyFromQueryDeps';
 
 const logger = createDevLogger('universal search', false);
 const pageSize = 50;
+const burstDelay = 40;
+const shipDelay = 170;
+
 export function useUniversalSearch(
   user: string,
   input: string,
@@ -28,7 +32,7 @@ export function useUniversalSearch(
 ) {
   const { value: info } = db.appInfo.useStorageItem();
   const support = deskVersionSupportsSearch(info?.groupsVersion);
-  const { query, words } = searchTerms(input);
+  const { query, words, phrase } = searchTerms(input);
   const [pagination, setPagination] = useState({ query: '', limit: pageSize });
   const limit = pagination.query === query ? pagination.limit : pageSize;
   const directory = useQuery({
@@ -71,12 +75,7 @@ export function useUniversalSearch(
   // Fast typing can queue a full SQLite scan per character and briefly
   // paint matches for a prefix. Coalesce bursts without delaying a query
   // that was already present when the screen opened.
-  const [localQuery, setLocalQuery] = useState(query);
-  useEffect(() => {
-    if (localQuery === query) return;
-    const timer = setTimeout(() => setLocalQuery(query), 40);
-    return () => clearTimeout(timer);
-  }, [localQuery, query]);
+  const localQuery = useDebouncedValue(query, burstDelay);
   const waitingForLocal =
     localQuery !== query && !!(ids.length || noteIds.length);
   const params = {
@@ -120,11 +119,21 @@ export function useUniversalSearch(
         : filters.kind === 'messages'
           ? 'channels'
           : undefined;
-  const [settled, setSettled] = useState('');
+  // Start the index alongside SQLite for terms eligible for single-edit
+  // correction (+nearby in desk/lib/search.hoon). Space early lookups
+  // apart while typing a longer word.
+  const canCorrect =
+    !phrase && words.some((word) => /^[a-z]{5,11}$/.test(word));
+  const nextCorrectionAt = useRef(0);
+  const [submitted, setSubmitted] = useState('');
   useEffect(() => {
-    const timer = setTimeout(() => setSettled(query), 170);
+    const delay = canCorrect
+      ? Math.max(burstDelay, nextCorrectionAt.current - performance.now())
+      : shipDelay;
+    const timer = setTimeout(() => setSubmitted(query), delay);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, canCorrect]);
+  const shipReady = !waitingForLocal && query === submitted;
   const status = useQuery({
     queryKey: ['searchStatus', user],
     queryFn: getSearchIndexStatus,
@@ -153,9 +162,15 @@ export function useUniversalSearch(
       ids,
       noteIds,
     ],
-    enabled: needShip && query === settled,
+    enabled: needShip && shipReady,
     initialPageParam: 0,
-    queryFn: ({ pageParam }) => searchIndex(lookup, pageParam, request),
+    queryFn: ({ pageParam }) => {
+      // Only charge the interval for a lookup we actually send. A prefix
+      // can be superseded between its timer firing and the query starting.
+      if (canCorrect && pageParam === 0)
+        nextCorrectionAt.current = performance.now() + shipDelay;
+      return searchIndex(lookup, pageParam, request);
+    },
     getNextPageParam: (page) => page.next,
     retry: false,
     gcTime: 0,
@@ -224,7 +239,7 @@ export function useUniversalSearch(
     notes.isFetching ||
     files.isFetching ||
     remote.isFetching ||
-    (needShip && query !== settled);
+    (needShip && !shipReady);
   const more = !!(
     remote.hasNextPage ||
     hits.length > limit ||
