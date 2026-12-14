@@ -172,10 +172,26 @@ On a moon, in this order:
 1. Save the export while OpenClaw still runs.
 2. Stop OpenClaw, so that the two runtimes never both run a task.
 3. Start Harness with the owner set. The importer can open the owner's DM
-   and channels the bot may post in, even before the first message. A task
-   targeting a thread needs an existing conversation in that thread.
+   and channels the bot may post in, even before the first message, and a
+   thread in either while the thread's first message is on the bot's ship.
 4. Run with `--dry-run`, which creates nothing, and read what it prints.
 5. Run again without it.
+
+The script sets each destination up through the Tlon hand's
+`harness/tlon/schedule-destination`, given the owner, an address and `open`.
+The address is a DM or channel as a binding names it (`dm/~owner`,
+`chat/~host/name`, `heap/…`, `diary/…`) or a thread in one:
+`dm/~owner/~author/~da`, where `~author` wrote the thread's first message and
+`~da` is when it was sent, or `chat/~host/name/~da` for the post that starts
+it. The hand answers with the binding a schedule there runs in and whether it
+is ready, or with `refuse` and the reason, and opens the conversation only
+when `open` is true. Before either, a thread's first message must be on the
+bot's ship: a channel post that %channels holds and that is not deleted, or a
+DM message %chat holds under the id in the address. Otherwise the answer is
+`the first message of that thread is not in chat/~host/name; it may have been
+deleted` (`in the DM with ~owner` for a DM) and nothing is opened. %chat
+answers for a deleted DM message as for a live one, so a DM thread whose
+first message was deleted is still accepted.
 
 Each task is mapped this way:
 
@@ -192,9 +208,16 @@ Each task is mapped this way:
   with or without `tlon:`) posts to the owner's DM; a nest such as
   `chat/~host/name`, `heap/…` or `diary/…`, with or without `tlon:`, `group:`
   or `room:`, posts to that channel. Before opening a channel, the hand checks that it exists on the bot’s ship and that the bot is allowed to post there.
-- A task with a `threadId` posts to the existing conversation in that thread.
-  With none, it is refused, unless `--threads-to-parent` sends it to the DM
-  or channel instead.
+- A task with a `threadId` posts into that thread: to the bot's conversation
+  there, or, where there is none yet, to one the script opens, as for a DM or
+  channel. A channel thread's address names no author, so the one in the
+  export's `threadId` is dropped. Every task for a thread, conversation or
+  not, is checked as above before anything is created, in the preview, the
+  dry run and the import. A thread whose first message is not on the bot's
+  ship is refused with the hand's reason and
+  `--threads-to-parent posts to its DM or channel instead`.
+- `--threads-to-parent` posts a thread's task to its DM or channel instead,
+  unless the bot already has a conversation in that thread.
 
 These are refused, with the reason:
 
@@ -217,6 +240,8 @@ These are refused, with the reason:
   schedule posts its result. `--none-to-owner-dm` posts these to the owner's
   DM;
 - another ship's DM, a notebook, a webhook or another transport;
+- a DM thread whose `threadId` does not say who wrote its first message,
+  unless `--threads-to-parent` posts it to the DM;
 - a task past the head's 64 schedule records, counting those already held.
 
 Disabled tasks are listed and not imported, and OpenClaw's own heartbeat,
