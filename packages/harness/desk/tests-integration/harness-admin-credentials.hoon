@@ -273,6 +273,88 @@
       ['config' config]
   ==
 ::
+::  The error message of a completed call, or ~.
+::
+++  error-message
+  |=  body=@t
+  ^-  (unit @t)
+  =/  error  (get:j (need (de:json:html body)) 'error')
+  ?~  error  ~
+  =/  message  (get:j u.error 'message')
+  ?.  ?=([~ %s *] message)  ~
+  `p.u.message
+++  header-refusal
+  %+  rap  3
+  :~  'Through harness_admin a header sent without a value keeps its saved value, '
+      'which needs a saved header of that name and an unchanged URL; '
+      'send the value or leave the header out'
+  ==
+::  The saved headers of every place.
+::
+++  saved-headers
+  |=  s=current-state
+  :*  headers.defaults.s
+      =/  own  config:(play:hl log:(~(got by sessions.s) 's'))
+      ?~(model.own ~ headers.u.model.own)
+      (turn ~(tap by mcp-servers.s) |=([id=@t server=mcp-server:h] [id headers.server]))
+      ?~(peer-base.s ~ headers.u.peer-base.s)
+      ?~(compaction.summary-models.s ~ headers.u.compaction.summary-models.s)
+      ?~(lcm.summary-models.s ~ headers.u.lcm.summary-models.s)
+  ==
+::  The saved settings the configure methods write.
+::
+++  settings
+  |=  s=current-state
+  :*  (~(got by sessions.s) 's')  defaults.s  provider-keys.s  summary-models.s
+      peers.s  peer-base.s  peer-limits.s  mcp-servers.s
+  ==
+::  .method with .params, read back from a result as the tool returned it.
+::
+++  reread
+  |=  [method=@t params=json]
+  =/  m  (mare ,json)
+  ^-  form:m
+  ;<  [body=@t *]  bind:m  (admin-call fixture method params)
+  (pure:m (result body))
+::  .method with .params is accepted, and the state after it.
+::
+++  accepted
+  |=  [method=@t params=json]
+  =/  m  (mare ,current-state)
+  ^-  form:m
+  ;<  [body=@t after=current-state]  bind:m  (admin-call fixture method params)
+  ;<  ~  bind:m  (ex-equal !>((error-message body)) !>(~))
+  (pure:m after)
+::  Each call is refused with .message and changes no saved setting.
+::
+++  refused
+  |=  [calls=(list [method=@t params=json]) message=@t]
+  =/  m  (mare ,~)
+  ^-  form:m
+  |-
+  ^-  form:m
+  ?~  calls  (pure:m ~)
+  ;<  [body=@t after=current-state]  bind:m  (admin-call fixture i.calls)
+  ;<  ~  bind:m  (ex-equal !>((error-message body)) !>(`message))
+  ;<  ~  bind:m  (ex-equal !>((settings after)) !>((settings fixture)))
+  $(calls t.calls)
+::  A configuration with .url and .headers, each given as [name value]
+::  or, with no value, as [name ~].
+::
+++  edited
+  |=  [config=json url=(unit @t) headers=(list [@t (unit @t)])]
+  ^-  json
+  ?>  ?=([%o *] config)
+  =/  entries
+    %+  turn  headers
+    |=  [name=@t value=(unit @t)]
+    ^-  json
+    %-  pairs:enjs:format
+    ?~  value  ~[['name' %s name]]
+    ~[['name' %s name] ['value' %s u.value]]
+  =/  edited  (~(put by p.config) 'headers' [%a entries])
+  [%o ?~(url edited (~(put by edited) 'url' [%s u.url]))]
+::
 ++  test-an-admin-read-lists-header-names-without-values
   %-  eval-mare
   =/  m  (mare ,~)
@@ -353,4 +435,95 @@
       shown  (weld shown (skim header-values |=(value=@t ?=(^ (find (trip value) text)))))
     ==
   (ex-equal !>((sort shown aor)) !>((sort header-values aor)))
+::
+++  test-an-admin-edit-without-a-value-keeps-the-saved-header
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  expected  (saved-headers fixture)
+  ::  Each place's settings, sent back as the tool read them.
+  ;<  read=json  bind:m  (reread 'harness/defaults' [%o ~])
+  ?>  ?=([%o *] read)
+  =.  p.read  (~(put by p.read) 'key' [%s ''])
+  ;<  after=current-state  bind:m
+    (accepted 'harness/defaults/configure' (frond:enjs:format 'config' read))
+  ;<  ~  bind:m  (ex-equal !>((saved-headers after)) !>(expected))
+  =/  sid  (frond:enjs:format 'sessionId' [%s 's'])
+  ;<  session=json  bind:m  (reread 'harness/session/config' sid)
+  ;<  after=current-state  bind:m
+    %+  accepted  'harness/session/configure'
+    (pairs:enjs:format ~[['sessionId' %s 's'] ['config' session]])
+  ;<  ~  bind:m  (ex-equal !>((saved-headers after)) !>(expected))
+  ;<  servers=json  bind:m  (reread 'harness/mcp/servers' [%o ~])
+  ;<  after=current-state  bind:m
+    (accepted 'harness/mcp/configure' (frond:enjs:format 'servers' servers))
+  ;<  ~  bind:m  (ex-equal !>((saved-headers after)) !>(expected))
+  ;<  models=json  bind:m  (reread 'harness/summary-models' [%o ~])
+  ;<  after=current-state  bind:m
+    (accepted 'harness/summary-models/configure' (frond:enjs:format 'models' models))
+  ;<  ~  bind:m  (ex-equal !>((saved-headers after)) !>(expected))
+  ;<  peers=json  bind:m  (reread 'harness/peers' [%o ~])
+  =/  field  |=(key=@t (need (get:j peers key)))
+  ;<  after=current-state  bind:m
+    %+  accepted  'harness/peers/configure'
+    %-  pairs:enjs:format
+    :~  ['revision' (field 'revision')]  ['grants' (field 'grants')]
+        ['config' (field 'config')]  ['limits' (field 'limits')]
+    ==
+  ;<  ~  bind:m  (ex-equal !>((saved-headers after)) !>(expected))
+  ::  A header sent with a value is written as sent, and one left out is
+  ::  removed.
+  ;<  after=current-state  bind:m
+    %+  accepted  'harness/defaults/configure'
+    %+  frond:enjs:format  'config'
+    %^  edited  (config-params defaults:fixture)  ~
+    ~[['x-repeat' ~] ['x-defaults' `'hv-new']]
+  %+  ex-equal  !>(headers.defaults.after)
+  !>(`(list [@t @t])`~[['x-repeat' 'hv-defaults-first'] ['x-defaults' 'hv-new']])
+::
+++  test-an-admin-edit-to-another-url-needs-header-values
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (config-params defaults:fixture)
+  =/  defaults-with
+    |=  [url=(unit @t) headers=(list [@t (unit @t)])]
+    ^-  json
+    (frond:enjs:format 'config' (edited saved url headers))
+  =/  servers-with
+    |=  extra=(list json)
+    ^-  json
+    %+  frond:enjs:format  'servers'
+    [%a (weld (turn ~(tap by mcp-servers:fixture) mcp-server-json:hj) extra)]
+  =/  local  (mcp-server-json:hj 'local-tools' (~(got by mcp-servers:fixture) 'local-tools'))
+  =/  session
+    %-  pairs:enjs:format
+    :~  ['url' %s provider-model]  ['model' %s 'local']
+        ['headers' %a ~[(frond:enjs:format 'name' [%s 'x-session'])]]
+        ['max-context' (numb:enjs:format 64.000)]  ['tools' %a ~]
+    ==
+  %+  refused
+    :~  :-  'harness/mcp/configure'
+        %-  servers-with
+        ~[(edited local `'https://tools.example.org/mcp' ~[['x-mcp' ~]])]
+      ::
+        ['harness/defaults/configure' (defaults-with `provider-model ~[['x-defaults' ~]])]
+      ::
+        :-  'harness/session/configure'
+        (pairs:enjs:format ~[['sessionId' %s 's'] ['config' session]])
+      ::
+        ['harness/defaults/configure' (defaults-with ~ ~[['x-other' ~]])]
+        ['harness/defaults/configure' (defaults-with ~ ~[['X-Defaults' ~]])]
+        ['harness/defaults/configure' (defaults-with ~ ~[['x-defaults' ~] ['x-defaults' ~]])]
+      ::
+        :-  'harness/mcp/configure'
+        %-  servers-with
+        :~  %-  pairs:enjs:format
+            :~  ['id' %s 'fresh']  ['name' %s 'Fresh']
+                ['url' %s 'https://tools.example.org/mcp']  ['enabled' %b &]
+                ['headers' %a ~[(frond:enjs:format 'name' [%s 'x-mcp'])]]
+            ==
+        ==
+    ==
+  header-refusal
 --

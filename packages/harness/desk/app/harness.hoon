@@ -4420,6 +4420,18 @@
   ?=(~ (check:destination %curl | url))
 ++  admin-model-url-refusal
   'Through harness_admin a model URL must be a known provider\'s endpoint or the URL already saved'
+++  admin-header-refusal
+  %+  rap  3
+  :~  'Through harness_admin a header sent without a value keeps its saved value, '
+      'which needs a saved header of that name and an unchanged URL; '
+      'send the value or leave the header out'
+  ==
+::  The URL and headers of a saved model configuration.
+::
+++  saved-headers
+  |=  =config:h
+  ^-  [url=@t headers=(list [name=@t value=@t])]
+  [url headers]:config
 ::
 ++  acp-peers-configure
   |=  rpc=acp-request
@@ -4433,11 +4445,16 @@
   =/  raw-limits  (acp-param-json:wire-codec params 'limits')
   ?.  &(?=(^ raw-grants) ?=(^ raw-config))
     (acp-fail rpc '-32602' 'Expected peer grants and serving configuration')
+  =/  kept=(unit json)
+    ?~  (decode:admin connection)  raw-config
+    (keep-headers:hj u.raw-config (bind peer-base saved-headers))
+  ?~  kept
+    (acp-fail rpc '-32602' admin-header-refusal)
   =/  decoded
     %-  mule
     |.
     :*  (json-grants:peer-policy u.raw-grants)
-        (json-config:peer-policy u.raw-config)
+        (json-config:peer-policy u.kept)
         ?~(raw-limits peer-limits (json-limits:peer-policy u.raw-limits))
     ==
   ?:  ?=(%| -.decoded)
@@ -4463,7 +4480,24 @@
   =+  rpc
   =/  raw  (acp-param-json:wire-codec params 'models')
   ?~  raw  (acp-fail rpc '-32602' 'Expected summary model settings')
-  =/  decoded  (mule |.((json-models:corpus-json u.raw)))
+  ::  Each model keeps the headers saved for it.
+  =/  keep
+    |=  [models=(unit json) key=@t saved=(unit config:h)]
+    ^-  (unit json)
+    ?.  ?=([~ %o *] models)  models
+    =/  value  (~(get by p.u.models) key)
+    ?~  value  models
+    =/  filled  (keep-headers:hj u.value (bind saved saved-headers))
+    ?~  filled  ~
+    `[%o (~(put by p.u.models) key u.filled)]
+  =/  kept=(unit json)
+    ?~  (decode:admin connection)  raw
+    %^  keep  (keep raw 'compaction' compaction.summary-models)
+      'lcm'
+    lcm.summary-models
+  ?~  kept
+    (acp-fail rpc '-32602' admin-header-refusal)
+  =/  decoded  (mule |.((json-models:corpus-json u.kept)))
   ?:  ?=(%| -.decoded)
     (acp-fail rpc '-32602' 'Invalid summary model settings')
   =/  admitted
@@ -4577,7 +4611,12 @@
   =/  raw  (acp-param-json:wire-codec params 'config')
   ?~  raw
     (acp-fail rpc '-32602' 'Expected config')
-  =/  decoded  (mule |.((json-config:hj u.raw)))
+  =/  kept=(unit json)
+    ?~  (decode:admin connection)  raw
+    (keep-headers:hj u.raw `(saved-headers defaults))
+  ?~  kept
+    (acp-fail rpc '-32602' admin-header-refusal)
+  =/  decoded  (mule |.((json-config:hj u.kept)))
   ?:  ?=(%| -.decoded)
     (acp-fail rpc '-32602' 'Invalid configuration')
   ?:  ?&  ?=(^ (decode:admin connection))
@@ -4711,7 +4750,22 @@
   =/  raw  (acp-param-json:wire-codec params 'servers')
   ?~  raw
     (acp-fail rpc '-32602' 'Expected servers')
-  =/  decoded  (mule |.((json-mcp-servers:hj u.raw)))
+  ::  Each entry keeps the headers of the server saved under its id.
+  =/  kept=(unit json)
+    ?~  (decode:admin connection)  raw
+    ?.  ?=([%a *] u.raw)  raw
+    =/  entries=(list (unit json))
+      %+  turn  p.u.raw
+      |=  entry=json
+      ^-  (unit json)
+      =/  id  ?.(?=([%o *] entry) ~ (~(get by p.entry) 'id'))
+      =/  server  ?.(?=([~ %s *] id) ~ (~(get by mcp-servers) p.u.id))
+      (keep-headers:hj entry (bind server |=(=mcp-server:h [url headers]:mcp-server)))
+    ?:  (lien entries |=(entry=(unit json) ?=(~ entry)))  ~
+    `[%a (murn entries |=(entry=(unit json) entry))]
+  ?~  kept
+    (acp-fail rpc '-32602' admin-header-refusal)
+  =/  decoded  (mule |.((json-mcp-servers:hj u.kept)))
   ?:  ?=(%| -.decoded)
     (acp-fail rpc '-32602' 'Invalid MCP configuration')
   ?:  ?&  ?=(^ (decode:admin connection))
@@ -4858,7 +4912,12 @@
   ::  A partial edit changes the session's choice, not the turn under way.
   =/  own  config:(play:hl log:(need-session u.sid))
   =/  in-use  (model-of:hl (fill:hl own defaults))
-  =/  decoded  (mule |.((json-session-config:hj u.raw `in-use `own)))
+  =/  kept=(unit json)
+    ?~  (decode:admin connection)  raw
+    (keep-headers:hj u.raw (some [url headers]:in-use))
+  ?~  kept
+    (acp-fail rpc '-32602' admin-header-refusal)
+  =/  decoded  (mule |.((json-session-config:hj u.kept `in-use `own)))
   ?:  ?=(%| -.decoded)
     (acp-fail rpc '-32602' 'Invalid configuration')
   ::  Credentials belong to the shared provider store, never the transcript.
@@ -4866,7 +4925,7 @@
   =/  explicit-basic
     ?&  ?=(^ model.config)
         =(basic-url:hp url.u.model.config)
-        ?=(^ (get:workspace-json u.raw 'model'))
+        ?=(^ (get:workspace-json u.kept 'model'))
     ==
   =/  choice=(each (unit model-settings:h) @t)
     ?.  explicit-basic  [%.y model.config]
@@ -4886,7 +4945,7 @@
   =?  provider-keys  &(!=('' key) ?=(^ model.config))
     (put-key:auth provider-keys (credential-for-url:auth url.u.model.config) key)
   =/  current-view=view:h  (replay log:(need-session u.sid))
-  =/  has-system=?  &(?=(%o -.u.raw) (~(has by p.u.raw) 'system'))
+  =/  has-system=?  &(?=(%o -.u.kept) (~(has by p.u.kept) 'system'))
   =/  keep-prompt=?
     ?|  !has-system
         &(!prompt-pinned.current-view =(system.config system.config.current-view))
