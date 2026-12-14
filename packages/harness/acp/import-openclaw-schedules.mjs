@@ -9,7 +9,9 @@
 //     node acp/import-openclaw-schedules.mjs --from export.json --owner '~sampel-palnet' [--dry-run]
 //
 // A recurring task runs until it is cancelled, as it did in OpenClaw;
-// --runs N limits each one to N runs.
+// --runs N limits each one to N runs. A task whose delivery mode is none
+// becomes a schedule that runs without posting its result; its failures post
+// to the owner's DM.
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
@@ -28,7 +30,8 @@ const century = 36525 * day
 // The @da of the Unix epoch.
 const epoch = 170141184475152167957503069145530368000n
 const flags = { '--dry-run': 'dryRun', '--widen-tools': 'widenTools', '--none-to-owner-dm': 'noneToOwnerDm', '--threads-to-parent': 'threadsToParent' }
-const usage = `Usage: SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt node acp/import-openclaw-schedules.mjs --from export.json --owner '~sampel-palnet' [${Object.keys(flags).join('] [')}] [--runs N]\n`
+const usage = `Usage: SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt node acp/import-openclaw-schedules.mjs --from export.json --owner '~sampel-palnet' [${Object.keys(flags).join('] [')}] [--runs N]\n` +
+  'A task with delivery mode none runs without posting, in the owner\'s DM; --none-to-owner-dm posts a task with no recorded destination there.\n'
 // What a head from before optional run counts answers a recurring create
 // without one: its general validation refusal.
 const countRequired = 'Require an authorized actor and prompt 1..4096 bytes with either a future RFC3339 at timestamp (explicit offset or Z) or a five-field schedule with timezone UTC or a fixed +HH:MM/-HH:MM offset and runs 1..100. Literal reminders require at and text, and a destination only if it names this conversation.'
@@ -230,10 +233,11 @@ function notesOf(job) {
 
 function destinationOf(job, owner, options) {
   const delivery = job.delivery
-  const unrecorded = !delivery || (delivery.mode === 'announce' && !delivery.to)
-  if (unrecorded || delivery.mode === 'none') {
-    const why = unrecorded ? 'no destination in the export (OpenClaw chose its last conversation)' : 'delivery is off (mode none)'
-    if (!options.noneToOwnerDm) return { refuse: `${why}; every Harness schedule posts its result, and --none-to-owner-dm sends it to the owner's DM` }
+  // A run that posts nothing runs in the owner's DM, where its failures post.
+  if (delivery?.mode === 'none') return { address: `dm/${owner}`, parent: null, mode: 'none', notes: ['runs without posting; failures go to the owner\'s DM'] }
+  if (!delivery || (delivery.mode === 'announce' && !delivery.to)) {
+    const why = 'no destination in the export (OpenClaw chose its last conversation)'
+    if (!options.noneToOwnerDm) return { refuse: `${why}; --none-to-owner-dm sends it to the owner's DM` }
     return { address: `dm/${owner}`, parent: null, notes: [`${why}; posts to the owner's DM`] }
   }
   if (delivery.mode !== 'announce') return { refuse: `delivery mode ${delivery.mode} has no Harness equivalent` }
@@ -261,6 +265,7 @@ export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = fals
   const refuse = (reason) => ({ refuse: reason, notes, stop })
   if (!job.enabled) return { disabled: true, notes }
   const { payload = {}, schedule = {} } = job
+  if (payload.kind === 'systemEvent' && job.delivery?.mode === 'none') return refuse('a reminder that posts nowhere does nothing')
   if (payload.kind !== 'agentTurn') return refuse(`a ${payload.kind} task, not an agent turn`)
   // OpenClaw wraps such a prompt as untrusted outside content; Harness would
   // run it as the owner's own instruction.
@@ -319,6 +324,7 @@ export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = fals
   const destination = destinationOf(job, owner, { noneToOwnerDm })
   if (destination.refuse) return refuse(destination.refuse)
   notes.push(...destination.notes)
+  if (destination.mode === 'none') args = { ...args, deliveryMode: 'none' }
   return { import: { id: idOf(job), destination: { address: destination.address, parent: destination.parent }, kind: 'prompt', args }, notes, stop }
 }
 
@@ -379,9 +385,10 @@ const scheduleText = ({ schedule = {} }) =>
 // Does the schedule Harness holds do what this import asks? An edit in
 // Harness keeps the id, so a repeated create returns the edited row. Under a
 // count, a row with no count or more runs left than it was given differs; fewer
-// left are runs used up.
+// left are runs used up. A row from a desk without delivery modes posts.
 export const matches = (row, { binding, address, kind, args }, owner) =>
   row.sourceBinding === binding && row.destination === address && row.kind === kind && row.actor === owner && row.prompt === args.prompt &&
+  (row.deliveryMode ?? 'announce') === (args.deliveryMode ?? 'announce') &&
   (args.at ? row.schedule === args.at : row.schedule === args.schedule && row.timezone === args.timezone) &&
   (args.runs === undefined || (row.remaining !== null && row.remaining <= Number(args.runs)))
 
@@ -448,6 +455,12 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
       try {
         if (row.import.needsOpen) await openDestination(client, owner, row.import.address, row.import.binding)
         const made = await client.call('harness/cron/add', { id: row.import.id, binding: row.import.binding, actor: owner, kind: row.import.kind, args: row.import.args })
+        // A desk without delivery modes ignores the argument and would post
+        // every run, so the schedule it made is cancelled before it runs.
+        if (row.import.args.deliveryMode === 'none' && made.deliveryMode !== 'none') {
+          await client.call('harness/cron/cancel', { id: row.import.id })
+          throw new Error('this desk cannot run a task without posting; update Harness first')
+        }
         detail = `, next run ${minute(timeOf(made.next))}`
         if (!prior) [kind, room] = ['imported', room - 1]
         else [kind, stop] = [matches(made, row.import, owner) ? 'already there' : 'exists but differs', stopOf(made, now)]
@@ -459,7 +472,7 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     if (kind === 'exists but differs') detail = ` (edited since import?); left as it is${detail}`
     totals[kind]++
     const notes = [...(row.notes ?? []), ...(planned && stop ? [stop] : !planned && row.stop ? [row.stop] : [])]
-    const where = planned ? row.import.address : row.job.delivery?.to ?? (row.job.delivery?.mode ? `(${row.job.delivery.mode})` : '(no delivery)')
+    const where = planned ? `${row.import.address}${row.import.args.deliveryMode === 'none' ? ' (delivery none)' : ''}` : row.job.delivery?.to ?? (row.job.delivery?.mode ? `(${row.job.delivery.mode})` : '(no delivery)')
     print(`- ${row.label} | ${scheduleText(row.job)} | ${where} | ${kind}${detail}${notes.length ? ` | ${notes.join('; ')}` : ''}`)
   }
   print(`${dryRun ? 'Dry run: ' : ''}${Object.entries(totals).filter(([, count]) => count).map(([kind, count]) => `${kind} ${count}`).join(', ') || 'nothing'}, of ${tasks.length} tasks.`)

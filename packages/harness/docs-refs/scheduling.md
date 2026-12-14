@@ -217,12 +217,21 @@ Each task is mapped this way:
 - A task with a `threadId` posts to the existing conversation in that thread.
   With none, it is refused, unless `--threads-to-parent` sends it to the DM
   or channel instead.
+- A task whose delivery is off (`mode: none`) becomes a schedule with
+  `deliveryMode` `none`, which runs without posting, in the owner's DM, where
+  its failures post. Its `to` and `threadId` are not used. Its line shows
+  `(delivery none)` after the destination and notes that it runs without
+  posting. A desk from before delivery modes ignores the mode and would post
+  every run, so when the created schedule does not report `deliveryMode`
+  `none`, the script cancels it and reports `failed: this desk cannot run a
+  task without posting; update Harness first`.
 
 These are refused, with the reason:
 
 - a task that is not an agent turn (a system event, command, script or
   heartbeat), one with a trigger script, which would run every time, and one
-  on an interval (`every`) or another schedule kind;
+  on an interval (`every`) or another schedule kind. A system event with
+  delivery off is refused as `a reminder that posts nowhere does nothing`;
 - a task whose prompt OpenClaw treats as untrusted outside content: one in a
   hook session (`session:hook:…`), one whose payload has an
   `externalContentSource`, and one that sets `allowUnsafeExternalContent`.
@@ -235,9 +244,9 @@ These are refused, with the reason:
   giving the list's size. Any other list, an empty one included whatever its
   marker, is refused; `--widen-tools` imports these tasks with a warning on
   each, giving the size of the list it had;
-- delivery off (`mode: none`), or no destination in the export, since every
-  schedule posts its result. `--none-to-owner-dm` posts these to the owner's
-  DM;
+- no destination in the export: no `delivery`, or an `announce` delivery
+  with no `to`, for which OpenClaw chose its last conversation.
+  `--none-to-owner-dm` posts these to the owner's DM;
 - another ship's DM, a notebook, a webhook or another transport;
 - a task past the head's 64 schedule records, counting those already held.
 
@@ -272,7 +281,8 @@ ends within 30 days is marked, so the operator can tell the owner.
 
 The schedule id is derived from the OpenClaw task's id, so a rerun repeats the
 same creates. The head answers each with the schedule it holds, and the script
-compares that schedule's timing, prompt, conversation and kind with the task:
+compares that schedule's timing, prompt, conversation, kind and delivery mode
+with the task, a row with no mode counting as `announce`:
 the same is reported as already there, and a schedule edited in Harness since
 the import as existing but different, left as it is. A rerun without
 `--runs` over a task an earlier import made with a count, unchanged since,
@@ -385,7 +395,8 @@ fixture schedules without changing global defaults or Tlon policy.
 refusals, ids, offsets, run counts and stop dates offline.
 `tests-js/import-openclaw-schedules-conformance.mjs` opens a DM and a channel
 conversation with the owner on fake ships, then checks a dry run, an import
-read back from `harness/cron`, a rerun that creates nothing, a task aimed at a
-missing conversation, `--widen-tools` and `--none-to-owner-dm`, a rerun
+read back from `harness/cron`, a task with delivery off imported silent, a
+rerun that creates nothing, a task aimed at a missing conversation,
+`--widen-tools` and `--none-to-owner-dm`, a rerun
 after an imported schedule is edited, and an import with `--runs 100` followed
 by a rerun without it.

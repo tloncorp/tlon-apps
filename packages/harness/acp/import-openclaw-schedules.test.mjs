@@ -144,13 +144,25 @@ test('a task in a hook session, or with outside content, is refused', () => {
   assert.ok(planned({ sessionTarget: 'session:agent:main:tlon:direct:~sampel-palnet' }).import)
 })
 
-test('a task that posts nothing is refused unless --none-to-owner-dm, which posts it to the owner\'s DM', () => {
-  assert.match(planned({ delivery: { mode: 'none', to: undefined, channel: undefined } }).refuse, /^delivery is off \(mode none\); .*--none-to-owner-dm/)
-  assert.match(planned({ delivery: null }).refuse, /^no destination in the export/)
-  assert.match(planned({ delivery: { to: undefined } }).refuse, /^no destination in the export/)
-  for (const delivery of [{ mode: 'none', to: `tlon:${nest}`, threadId: `${owner}/170.141.184.507.774.836.402.186.419.052.111.462.400` }, null]) {
+test('a task that posts nothing is imported silent in the owner\'s DM, with no flag', () => {
+  for (const delivery of [{ mode: 'none', to: undefined, channel: undefined }, { mode: 'none', to: `tlon:${nest}`, threadId: `${owner}/170.141.184.507.774.836.402.186.419.052.111.462.400` }]) {
+    for (const noneToOwnerDm of [false, true]) {
+      const result = planned({ delivery }, { noneToOwnerDm })
+      assert.deepEqual(result.import.destination, { address: `dm/${owner}`, parent: null })
+      assert.equal(result.import.args.deliveryMode, 'none')
+      assert.ok(result.notes.includes('runs without posting; failures go to the owner\'s DM'))
+    }
+  }
+  assert.ok(!('deliveryMode' in planned().import.args), 'a task that posts sends no mode')
+  assert.equal(planned({ payload: { kind: 'systemEvent', message: undefined, text: 'Check the greenhouse.' }, delivery: { mode: 'none' } }).refuse, 'a reminder that posts nowhere does nothing')
+})
+
+test('a task with no recorded destination is refused unless --none-to-owner-dm, which posts it to the owner\'s DM', () => {
+  for (const delivery of [null, { to: undefined }]) {
+    assert.match(planned({ delivery }).refuse, /^no destination in the export .*--none-to-owner-dm/)
     const result = planned({ delivery }, { noneToOwnerDm: true })
     assert.deepEqual(result.import.destination, { address: `dm/${owner}`, parent: null })
+    assert.ok(!('deliveryMode' in result.import.args))
     assert.ok(result.notes.some((note) => note.endsWith('posts to the owner\'s DM')))
   }
 })
@@ -275,7 +287,7 @@ test('a thread task goes to the existing thread conversation, else is refused un
 // A stand-in head: it keeps schedules, answers an identical repeat with the
 // row it holds, refuses a different one, and lets a test edit a row as
 // harness/cron/edit does, keeping the id. calls records what was sent.
-function ship({ schedules = [], conversations = [{ binding: 'b-dm', destination: `dm/${owner}` }, { binding: 'b-channel', destination: nest }], policy = { enabled: true, owner }, headConnected = true, refuse = () => null } = {}) {
+function ship({ schedules = [], conversations = [{ binding: 'b-dm', destination: `dm/${owner}` }, { binding: 'b-channel', destination: nest }], policy = { enabled: true, owner }, headConnected = true, refuse = () => null, modes = true } = {}) {
   const calls = [], held = new Map(schedules.map((row) => [row.id, { row }]))
   const pages = [conversations.slice(0, 1), conversations.slice(1)]
   const client = { call: async (method, params) => {
@@ -310,9 +322,15 @@ function ship({ schedules = [], conversations = [{ binding: 'b-dm', destination:
         id: params.id, sourceBinding: params.binding, actor: params.actor, kind: params.kind, prompt: args.prompt,
         destination: conversations.find(({ binding }) => binding === params.binding).destination,
         schedule: args.schedule ?? args.at, timezone: args.timezone ?? 'UTC', next: '~2026.1.15..14.00.00', remaining: args.at ? 1 : args.runs ? Number(args.runs) : null, state: 'active',
+        // A desk from before delivery modes ignores the argument and lists none.
+        ...(modes ? { deliveryMode: args.deliveryMode ?? 'announce' } : {}),
       }
       held.set(params.id, { row, request })
       return { ...row }
+    }
+    if (method === 'harness/cron/cancel') {
+      held.get(params.id).row.state = 'cancelled'
+      return [...held.values()].map(({ row }) => ({ ...row }))
     }
     throw new Error(`unexpected ${method}`)
   } }
@@ -510,6 +528,31 @@ test('a desk that refuses a recurring create without a count gets a hint to reru
   assert.equal(fixed.code, 0)
   assert.match(fixed.output, /\| imported, /)
   assert.doesNotMatch((await importing(ship({ refuse: () => 'Invalid schedule request' }).client, [job()])).output, /rerun with --runs/)
+})
+
+test('a task that posts nothing is created silent, shown so, and matched on a rerun', async () => {
+  const head = ship(), jobs = [job({ delivery: { mode: 'none', to: undefined, channel: undefined } })]
+  const { code, output } = await importing(head.client, jobs)
+  assert.equal(code, 0)
+  const [add] = head.calls.filter(({ method }) => method === 'harness/cron/add').map(({ params }) => params)
+  assert.deepEqual([add.binding, add.args.deliveryMode], ['b-dm', 'none'])
+  assert.match(output, /\| dm\/~sampel-palnet \(delivery none\) \| imported, next run .*runs without posting; failures go to the owner's DM/)
+  assert.equal(head.rows()[0].deliveryMode, 'none')
+  const again = await importing(head.client, jobs)
+  assert.equal(again.code, 0)
+  assert.match(again.lines.at(-1), /^already there 1, of 1 tasks\.$/)
+  head.edit(head.rows()[0].id, { deliveryMode: 'announce' })
+  assert.match((await importing(head.client, jobs, { dryRun: true })).output, /exists but differs/, 'a schedule that posts is not the silent task')
+})
+
+test('a desk without delivery modes gets no silent task: the schedule it made is cancelled and the import fails', async () => {
+  const head = ship({ modes: false }), jobs = [job({ delivery: { mode: 'none' } }), job({ id: 'j2' })]
+  const { code, output } = await importing(head.client, jobs)
+  assert.equal(code, 1)
+  assert.match(output, /\| failed: this desk cannot run a task without posting; update Harness first/)
+  assert.match(output, /imported, next run/, 'a task that posts is still imported')
+  assert.deepEqual(head.calls.filter(({ method }) => method === 'harness/cron/cancel').map(({ params }) => params), [{ id: idOf(jobs[0]) }])
+  assert.equal(head.rows().find(({ id }) => id === idOf(jobs[0])).state, 'cancelled')
 })
 
 test('a malformed export names at most a position, never its text', () => {
