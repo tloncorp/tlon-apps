@@ -150,7 +150,9 @@ export const useScrollDirectionTracker = ({
         event.layoutMeasurement.height +
         (event.contentInset?.bottom ?? 0)
     );
-    const distanceFromBottom = bottomAtEnd ? maxOffset - y : y;
+    // Native bounce and fractional iOS offsets can finish just past the
+    // end. Discarding that event leaves the jump control stuck on screen.
+    const distanceFromBottom = bottomAtEnd ? Math.max(0, maxOffset - y) : y;
 
     if (
       distanceFromBottom < 0 ||

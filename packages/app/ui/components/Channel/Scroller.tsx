@@ -775,7 +775,9 @@ const Scroller = forwardRef(
             onInitialScrollCompleted={onInitialScrollCompleted}
             onScrolledAwayFromBottom={onScrolledAwayFromBottom}
             onScrolledToBottom={onScrolledToBottom}
-            onScrolledToBottomThreshold={1}
+            // Keep the native jump control available until the last line clears
+            // the composer. This threshold is a fraction of the viewport.
+            onScrolledToBottomThreshold={Platform.OS === 'web' ? 1 : 0.02}
             onStartReached={handleStartReached}
             onStartReachedThreshold={1}
             postsWithNeighbors={postsWithNeighbors}
