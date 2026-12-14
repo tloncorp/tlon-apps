@@ -544,9 +544,22 @@
         'chat/bus/general/~2026.11.20'
         'notes/~bus/plans/~2026.11.20'
         'chat/~bus/general/~2026.11.20/~2026.11.21'
+        'dm/~nec/~nec/~2026.01.05..00.00.00..0001.0002.0003.0004.0005'
+        'chat/~bus/general/~2026.01.05..00.00.00..0001.0002.0003.0004.0005'
     ==
   |=  address=@t
   (expect-eq !>(`(unit destination:t)`~) !>((place:automation address)))
+::  Kernels print a date's month and day with or without padding.
+::
+++  test-a-thread-date-padded-or-not-is-one-place
+  ;:  weld
+      %+  expect-eq  !>((place:automation 'dm/~nec/~zod/~2026.1.5..03.04.05'))
+      !>((place:automation 'dm/~nec/~zod/~2026.01.05..03.04.05'))
+      %+  expect-eq  !>((place:automation 'chat/~bus/general/~2026.1.5..03.04.05'))
+      !>((place:automation 'chat/~bus/general/~2026.01.05..03.04.05'))
+      %+  expect-eq  !>(`(unit destination:t)``[%dm ~nec `[~zod ~2026.1.5..03.04.05]])
+      !>((place:automation 'dm/~nec/~zod/~2026.01.05..03.04.05'))
+  ==
 ::  A Steward edit names the conversation, never the thread, so a job in a
 ::  thread is edited in place, and projected without its thread.
 ::
