@@ -1,5 +1,6 @@
 import { hashKey, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
+  getChannelPosts,
   getInitialPosts,
   getSearchIndexStatus,
   searchIndex,
@@ -14,6 +15,7 @@ import { deskVersionSupportsSearch } from '../logic/searchSupport';
 import { useDebouncedValue } from '../logic/utilHooks';
 import {
   canCorrectWord,
+  mergeChannelPreview,
   messageHit,
   recentMessages,
   searchPreview,
@@ -39,7 +41,8 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export function useUniversalSearch(
   user: string,
   input: string,
-  filters: SearchFilters
+  filters: SearchFilters,
+  { prefetchChannel = false } = {}
 ) {
   const { value: info } = db.appInfo.useStorageItem();
   const support = deskVersionSupportsSearch(info?.groupsVersion);
@@ -84,6 +87,38 @@ export function useUniversalSearch(
     retry: false,
     gcTime: 0,
   });
+  // Limit the deeper preview to a single explicitly selected chat.
+  // Keep only search excerpts while this scope is open. Neither typing
+  // nor the full-index request waits for this optional page.
+  const channelId =
+    prefetchChannel &&
+    support &&
+    (filters.channelId || filters.groupId) &&
+    ids.length === 1 &&
+    rooms.some((room) => room.id === ids[0] && room.type === 'chat')
+      ? ids[0]
+      : undefined;
+  const outline = useQuery({
+    queryKey: ['searchChannelPreview', user, channelId],
+    enabled: !!channelId,
+    queryFn: async () => {
+      if (!channelId) return null;
+      const { posts } = await getChannelPosts({
+        channelId,
+        mode: 'newest',
+        count: 200,
+        includeReplies: false,
+        skipGapFill: true,
+      });
+      return {
+        channelId,
+        rows: searchPreview(posts),
+        postIds: posts.map((post) => post.id),
+      };
+    },
+    retry: false,
+    gcTime: 0,
+  });
   const recent = useQuery({
     queryKey: [
       'recentSearchMessages',
@@ -91,10 +126,14 @@ export function useUniversalSearch(
       user,
       ids,
       preview.dataUpdatedAt,
+      outline.dataUpdatedAt,
     ],
     enabled: !!ids.length,
     queryFn: () =>
-      db.getRecentSearchMessages({ ids, preview: preview.data ?? [] }),
+      db.getRecentSearchMessages({
+        ids,
+        preview: mergeChannelPreview(preview.data ?? [], outline.data),
+      }),
     // A snapshot is an addition to the same user's saved rows. Scope and
     // visibility are checked again against the current directory on merge.
     placeholderData: (previous, previousQuery) =>
@@ -123,9 +162,10 @@ export function useUniversalSearch(
   const localQuery = useDebouncedValue(query, burstDelay);
   const waitingForLocal =
     localQuery !== query && !!(ids.length || noteIds.length);
-  // A single letter can match nearly every recent row. Painting those
-  // rows during a burst can briefly cover the completed word's results.
-  const deferRecent = waitingForLocal && query.length < 5;
+  // Short prefixes match too many rows. In an expanded chat preview
+  // even a long prefix can paint a different message (e.g. "schedule"
+  // while typing "scheduled"). Give that preview the same pause as SQLite.
+  const deferRecent = waitingForLocal && (query.length < 5 || !!channelId);
   const params = {
     ids,
     everywhere:
@@ -249,12 +289,12 @@ export function useUniversalSearch(
     remote.error ||
     status.error;
   useEffect(() => {
-    if (error || recent.error || preview.error)
+    if (error || recent.error || preview.error || outline.error)
       logger.trackError(
         'Search request failed',
         new Error('Search unavailable')
       );
-  }, [error, recent.error, preview.error]);
+  }, [error, recent.error, preview.error, outline.error]);
   const hits = useMemo(() => {
     if (!active || !directory.data) return [];
     const local: IndexedHit[] = [

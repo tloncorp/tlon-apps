@@ -1,7 +1,12 @@
 import type { Post } from '@tloncorp/api';
 import { expect, test } from 'vitest';
 
-import { oneEdit, recentMessages, searchPreview } from './recentSearch';
+import {
+  mergeChannelPreview,
+  oneEdit,
+  recentMessages,
+  searchPreview,
+} from './recentSearch';
 import {
   combineSearchHits,
   type Directory,
@@ -137,4 +142,23 @@ test('corrected replies retain navigation and respect date, author, blocked cont
       searchPreview([{ ...post, replies: [{ ...reply, ...hidden }] }])
     ).toHaveLength(1);
   }
+});
+
+test('a chat outline updates the same post once without dropping live replies', () => {
+  const initial = searchPreview([{ ...post, replies: [reply] }, other]);
+  expect(mergeChannelPreview(initial, undefined)).toBe(initial);
+  const outline = {
+    channelId: post.channelId,
+    rows: searchPreview([{ ...post, textContent: 'Revised' }]),
+    postIds: [post.id],
+  };
+  expect(mergeChannelPreview(initial, outline)).toMatchObject([
+    { id: post.id, snippet: 'Revised' },
+    { id: reply.id, parentId: post.id },
+  ]);
+  // A tombstone in the outline wins over both the old parent and reply.
+  expect(mergeChannelPreview(initial, { ...outline, rows: [] })).toEqual([]);
+  expect(
+    mergeChannelPreview(initial, { ...outline, rows: [], postIds: [] })
+  ).toEqual(initial.slice(0, 2));
 });

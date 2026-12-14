@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  getChannelPosts,
   getInitialPosts,
   getSearchIndexStatus,
   searchIndex,
@@ -12,6 +13,7 @@ import { getRecentSearchMessages, getSearchMessages } from '../db';
 import { useUniversalSearch } from './useUniversalSearch';
 
 vi.mock('@tloncorp/api', () => ({
+  getChannelPosts: vi.fn(async () => ({ posts: [] })),
   getInitialPosts: vi.fn(async () => []),
   getSearchIndexStatus: vi.fn(async () => ({ pending: 0 })),
   searchIndex: vi.fn(async () => ({ hits: [] })),
@@ -24,7 +26,7 @@ vi.mock('../db', () => {
     appInfo: { useStorageItem: () => ({ value: { groupsVersion } }) },
     getSearchDirectory: Object.assign(
       async () => ({
-        rooms: [{ id: 'chat/~zod/test', type: 'chat' }],
+        rooms: testRooms,
         people: [],
       }),
       { meta }
@@ -61,13 +63,23 @@ const matchPage = {
   next: undefined,
 };
 
+const chat = { id: 'chat/~zod/test', groupId: '~zod/test', type: 'chat' };
+let testRooms: (typeof chat)[];
+let selected: { groupId?: string; channelId?: string };
+let prefetchChannel: boolean;
 let current: ReturnType<typeof useUniversalSearch>;
 function Search({ input }: { input: string }) {
-  const search = useUniversalSearch('~zod', input, {
-    kind: 'all',
-    from: '',
-    since: 0,
-  });
+  const search = useUniversalSearch(
+    '~zod',
+    input,
+    {
+      kind: 'all',
+      from: '',
+      since: 0,
+      ...selected,
+    },
+    { prefetchChannel }
+  );
   React.useLayoutEffect(() => {
     current = search;
   });
@@ -98,6 +110,9 @@ async function advance(ms: number) {
 
 beforeEach(async () => {
   groupsVersion = '12.7.0';
+  testRooms = [chat];
+  selected = {};
+  prefetchChannel = false;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers({
     toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'],
@@ -440,4 +455,144 @@ test('continues past a first page that is empty after visibility filtering', asy
     45
   );
   expect(renderer?.toJSON()).toBe('search plan');
+});
+
+test('only a selected chat warms a deeper outline, once across edits', async () => {
+  prefetchChannel = true;
+  render('');
+  await advance(10);
+  expect(getChannelPosts).not.toHaveBeenCalled();
+  selected = { groupId: chat.groupId };
+  render('');
+  await advance(10);
+  expect(getChannelPosts).toHaveBeenCalledWith({
+    channelId: chat.id,
+    mode: 'newest',
+    count: 200,
+    includeReplies: false,
+    skipGapFill: true,
+  });
+  render('singed');
+  await advance(100);
+  render('schedlued');
+  await advance(100);
+  expect(getChannelPosts).toHaveBeenCalledTimes(1);
+  expect(getInitialPosts).toHaveBeenCalledTimes(1);
+});
+
+test('skip the preview on other clients, unsupported desks, DMs and multi-chat groups', async () => {
+  selected = { groupId: chat.groupId };
+  render('');
+  await advance(10);
+  groupsVersion = '12.6.0';
+  prefetchChannel = true;
+  render('');
+  await advance(10);
+  testRooms = [
+    chat,
+    { ...chat, id: 'chat/~zod/second' },
+    { id: '~bus', groupId: '', type: 'dm' },
+  ];
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ['searchDirectory'] });
+  });
+  await advance(10);
+  groupsVersion = '12.7.0';
+  render('');
+  await advance(10);
+  selected = { channelId: '~bus' };
+  render('');
+  await advance(10);
+  expect(getChannelPosts).not.toHaveBeenCalled();
+  selected = { channelId: chat.id };
+  render('');
+  await advance(10);
+  expect(getChannelPosts).toHaveBeenCalledTimes(1);
+});
+
+test.each(['pending', 'failed'])(
+  'a %s outline cannot delay index results',
+  async (state) => {
+    prefetchChannel = true;
+    selected = { channelId: chat.id };
+    if (state === 'failed')
+      vi.mocked(getChannelPosts).mockRejectedValueOnce(new Error('offline'));
+    else
+      vi.mocked(getChannelPosts).mockImplementationOnce(
+        () => new Promise(() => {})
+      );
+    vi.mocked(searchIndex).mockResolvedValueOnce(matchPage);
+    render('serach');
+    await advance(65);
+    await advance(10);
+    expect(getChannelPosts).toHaveBeenCalledTimes(1);
+    expect(current.error).toBeFalsy();
+    expect(renderer?.toJSON()).toBe('search plan');
+  }
+);
+
+test('a rapid edit in a deeper chat preview never paints the earlier word', async () => {
+  const cached = { ...matchPage.hits[0], parentId: null, parentAuthor: null };
+  vi.mocked(getRecentSearchMessages).mockResolvedValueOnce([
+    { ...cached, id: '2', time: 2, snippet: 'schedule the meeting' },
+    { ...cached, snippet: 'scheduled already' },
+  ]);
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ['recentSearchMessages'] });
+  });
+  await advance(10);
+  prefetchChannel = true;
+  selected = { channelId: chat.id };
+  vi.mocked(getChannelPosts).mockImplementationOnce(
+    () => new Promise(() => {})
+  );
+  render('schedule');
+  await advance(15);
+  expect(renderer?.toJSON()).toBe('loading');
+  render('scheduled');
+  await advance(25);
+  expect(renderer?.toJSON()).toBe('loading');
+  await advance(20);
+  expect(current.results[0]?.snippet).toBe('scheduled already');
+});
+
+test('a preview goes through local visibility checks and disappears on leaving the chat', async () => {
+  vi.mocked(getChannelPosts).mockResolvedValueOnce({
+    posts: [
+      {
+        id: '101',
+        type: 'chat',
+        channelId: chat.id,
+        authorId: '~zod',
+        textContent: 'reviewed yesterday',
+        sentAt: 42,
+        receivedAt: 43,
+      },
+    ],
+    numStubs: 0,
+    numDeletes: 0,
+    newestSequenceNum: 101,
+  });
+  vi.mocked(getRecentSearchMessages).mockImplementationOnce(
+    async ({ preview }) => preview
+  );
+  prefetchChannel = true;
+  selected = { groupId: chat.groupId };
+  render('');
+  await advance(20);
+  expect(getRecentSearchMessages).toHaveBeenLastCalledWith({
+    ids: [chat.id],
+    preview: [
+      expect.objectContaining({ id: '101', snippet: 'reviewed yesterday' }),
+    ],
+  });
+  render('reveiwed');
+  await advance(60);
+  expect(renderer?.toJSON()).toBe('reviewed yesterday');
+  selected = { channelId: 'chat/~zod/elsewhere' };
+  render('reveiwed');
+  expect(current.results).toEqual([]);
+  await advance(60);
+  expect(current.results).toEqual([]);
+  expect(getChannelPosts).toHaveBeenCalledTimes(1);
 });

@@ -47,6 +47,29 @@ export function searchPreview(posts: Post[]) {
   return result;
 }
 
+// The newest outline has no reply bodies. Keep those from the small
+// chat-list preview unless their parent has since been hidden or deleted.
+export function mergeChannelPreview(
+  initial: SearchMessage[],
+  outline:
+    | { channelId: string; rows: SearchMessage[]; postIds: string[] }
+    | null
+    | undefined
+) {
+  if (!outline) return initial;
+  const seen = new Set(outline.postIds);
+  const visible = new Set(outline.rows.map((row) => row.id));
+  return [
+    ...outline.rows,
+    ...initial.filter(
+      (row) =>
+        row.channelId === outline.channelId &&
+        !seen.has(row.id) &&
+        (!row.parentId || !seen.has(row.parentId) || visible.has(row.parentId))
+    ),
+  ];
+}
+
 type MessageHit = Extract<IndexedHit, { kind: 'message' }>;
 
 export function messageHit(row: SearchMessage): MessageHit {

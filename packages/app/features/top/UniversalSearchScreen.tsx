@@ -246,7 +246,9 @@ function UniversalSearchView({
     limited,
     error,
     retry,
-  } = useUniversalSearch(user, input, filters);
+  } = useUniversalSearch(user, input, filters, {
+    prefetchChannel: Platform.OS === 'android',
+  });
   // Android won't start a native scroll when the first page fits. Take
   // the responder from the pressed row on a vertical drag, so releasing
   // the finger can't open a message while we're filling the page.
