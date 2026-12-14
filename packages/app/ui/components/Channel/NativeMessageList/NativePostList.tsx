@@ -389,6 +389,7 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
           rows={rows}
           avatars={avatars}
           initialAnchor={initialAnchor}
+          followsEnd={anchorToEnd && !hasNewerPosts}
           topInset={contentInsets.top}
           bottomInset={contentInsets.bottom}
           keyboardOpenedOffset={keyboardOpenedOffset}

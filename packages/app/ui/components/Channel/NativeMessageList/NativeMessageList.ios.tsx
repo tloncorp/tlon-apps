@@ -130,6 +130,7 @@ type NativeProps = {
   highlightKeys: string[];
   arrivals: NativeMessageListArrival[];
   scrollEnabled: boolean;
+  followsEnd: boolean;
   fontScale: number;
   initialAnchor: NativeMessageListProps['initialAnchor'];
   onStartReached?: () => void;
@@ -181,6 +182,7 @@ export const NativeMessageList = forwardRef<
     highlightKeys = NO_KEYS,
     arrivals = NO_ARRIVALS,
     scrollEnabled = true,
+    followsEnd = true,
     onStartReached,
     onEndReached,
     onVisibleRowsChange,
@@ -254,6 +256,7 @@ export const NativeMessageList = forwardRef<
       highlightKeys={highlightKeys}
       arrivals={arrivals}
       scrollEnabled={scrollEnabled}
+      followsEnd={followsEnd}
       fontScale={fontScale}
       initialAnchor={initialAnchor}
       onStartReached={onStartReached}

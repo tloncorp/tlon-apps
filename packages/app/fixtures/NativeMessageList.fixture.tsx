@@ -232,8 +232,12 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
 
   const firstUnreadId =
     preset.firstUnread != null ? makePost(preset.firstUnread).id : null;
-  const anchorKey =
-    preset.linked != null ? makePost(preset.linked).id : firstUnreadId;
+  const [wentToNewest, setWentToNewest] = useState(false);
+  const anchorKey = wentToNewest
+    ? null
+    : preset.linked != null
+      ? makePost(preset.linked).id
+      : firstUnreadId;
   const unreadCount =
     preset.firstUnread != null ? preset.last - preset.firstUnread + 1 : 0;
 
@@ -410,6 +414,12 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
         const oldest = numberOfPost(postsRef.current[0]);
         setPosts((latest) => [...range(oldest - count, oldest - 1), ...latest]);
       },
+      // The newest page without the opening anchor, as the channel screen
+      // shows once the reader asks for the newest messages.
+      goToNewest: () => {
+        setWentToNewest(true);
+        setPosts(range(newest.current - PAGE_SIZE + 1, newest.current));
+      },
       footer: (height: number) => setFooterHeight(height),
       composer: (extra: number) => setComposerExtra(extra),
       end: (animated = true) => listRef.current?.scrollToEnd(animated),
@@ -535,6 +545,7 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
         rows={rows}
         avatars={avatars}
         initialAnchor={initialAnchor}
+        followsEnd={numberOfPost(posts[posts.length - 1]) >= newest.current}
         topInset={topInset}
         bottomInset={composerHeight + composerExtra}
         footer={
@@ -755,6 +766,15 @@ export default {
     newest: 0,
     linked: -50,
     pageDelayMs: 300,
+  }),
+  // Older history with newer pages still to load, slow enough that the end
+  // of it is reached before the next page lands there.
+  slowNewerPages: fixture({
+    first: -80,
+    last: -41,
+    newest: 0,
+    linked: -60,
+    pageDelayMs: 2000,
   }),
   longHistory: fixture({ first: -79, last: 0, pageDelayMs: 300 }),
   shortChat: fixture({ first: -2, last: 0, pageDelayMs: 300 }),

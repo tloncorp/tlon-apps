@@ -51,6 +51,12 @@ export type NativeMessageListProps = {
   avatars?: Record<string, NativeAvatar>;
   /** The row a chat opens on; it opens at the end without one. */
   initialAnchor?: { key: string; position: 'top' | 'center' } | null;
+  /**
+   * The last row is the conversation's newest, so the list follows rows that
+   * arrive after it. False while newer pages are still to load: a page landing
+   * below leaves the reader where they are. On by default.
+   */
+  followsEnd?: boolean;
   topInset?: number;
   /** Space the composer covers above the safe area or the keyboard. */
   bottomInset?: number;

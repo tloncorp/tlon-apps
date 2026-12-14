@@ -36,6 +36,13 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     /// PostArrival fades a row that mounts before the posts change again.
     var arrivals: [String: (delay: TimeInterval, duration: TimeInterval)] = [:]
     var initialAnchor: MessageListAnchor?
+    /// Whether the last row is the conversation's newest. While it is not, a
+    /// page landing below the last row is more to read, not a message to
+    /// follow.
+    var followsEnd = true
+    /// `followsEnd` as it was for the rows now shown: the last page of newer
+    /// rows turns it on, and must not itself be followed.
+    private var shownFollowsEnd = true
     /// When each highlighted row's highlight began, by key.
     private var highlightStarts: [String: CFTimeInterval] = [:]
 
@@ -200,7 +207,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
 
     func commitProps() {
         let otherChanges = pendingStyle != nil || fontScale != RNFont.fontScale || themeChanged
-            || (hasPlaced && initialAnchor != nil && initialAnchor != placedAnchor)
+            || (hasPlaced && initialAnchor != placedAnchor)
         if let pendingRows, !otherChanges, measureAhead(pendingRows) {
             self.pendingRows = nil
             return
@@ -233,10 +240,13 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             if let newRows {
                 takeRows(newRows)
             }
-            if hasPlaced, let initialAnchor, initialAnchor != placedAnchor {
+            // Without an anchor any more (the reader asked for the newest
+            // messages), the list opens again at its end.
+            if hasPlaced, initialAnchor != placedAnchor {
                 resetPlacement()
             }
         }
+        shownFollowsEnd = followsEnd
     }
 
     private func takeRows(_ newRows: [MessageRow]) {
@@ -284,7 +294,12 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         // after a change that threw the measured rows away, they are measured
         // now, so rows can't wait on a stream of image loads.
         if adopted, measureAhead(newRows) { return }
+        showRows(newRows)
+    }
+
+    private func showRows(_ newRows: [MessageRow]) {
         update(reason: "rows") { takeRows(newRows) }
+        shownFollowsEnd = followsEnd
     }
 
     private func takeRowsBeingMeasured() -> [MessageRow]? {
@@ -296,7 +311,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     /// them.
     private func showRowsBeingMeasured() {
         guard let newRows = takeRowsBeingMeasured() else { return }
-        update(reason: "rows") { takeRows(newRows) }
+        showRows(newRows)
     }
 
     private func resetPlacement() {
@@ -339,7 +354,8 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         let start = CACurrentMediaTime()
         let drawnBefore = MessageListCell.drawnRows
         let wasDecelerating = collectionView.isDecelerating
-        let anchor = hasPlaced ? captureAnchor() : nil
+        let rowsChange = reason == "rows" || reason == "images" || reason == "slots"
+        let anchor = hasPlaced ? captureAnchor(rowsChange: rowsChange) : nil
         let newestBefore = rows.last?.key
         let offsetBefore = collectionView.contentOffset.y
         isUpdating = true
@@ -350,7 +366,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         let width = bounds.width
         var timings: [String: Double] = [:]
         measurer.windowSize = window?.bounds.size ?? UIScreen.main.bounds.size
-        if width != measuredWidth || layouts.count != rows.count || reason == "rows" || reason == "images" || reason == "slots" {
+        if width != measuredWidth || layouts.count != rows.count || rowsChange {
             let restyled = width != measuredWidth
             measuredWidth = width
             var mark = CACurrentMediaTime()
@@ -555,7 +571,10 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         }
     }
 
-    private func captureAnchor() -> Anchor? {
+    /// What to hold still through a change. At the end that is the end, except
+    /// that rows changing at the end of older history leave the rows in view
+    /// where they are.
+    private func captureAnchor(rowsChange: Bool) -> Anchor? {
         guard !rows.isEmpty, layout.heights.count == rows.count else { return nil }
         let offsetY = collectionView.contentOffset.y
         let stretch = (top: max(0, minOffsetY - offsetY), bottom: max(0, offsetY - maxOffsetY))
@@ -566,8 +585,10 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         if isAtEnd || isFollowingEnd {
             if isUserScrolling {
                 // Never move what is under a finger or carried by momentum.
-                endHeldDuringScroll = maxOffsetY
-            } else if !spring.isRunning {
+                if shownFollowsEnd {
+                    endHeldDuringScroll = maxOffsetY
+                }
+            } else if !spring.isRunning, shownFollowsEnd || !rowsChange {
                 return .end(stretch: stretch.bottom)
             }
         }

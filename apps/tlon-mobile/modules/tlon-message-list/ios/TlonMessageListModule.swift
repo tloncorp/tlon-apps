@@ -58,6 +58,10 @@ public class TlonMessageListModule: Module {
                 view.setScrollEnabled(enabled)
             }
 
+            Prop("followsEnd") { (view, follows: Bool) in
+                view.followsEnd = follows
+            }
+
             Prop("fontScale") { (view, scale: Double) in
                 view.fontScale = CGFloat(scale)
             }
