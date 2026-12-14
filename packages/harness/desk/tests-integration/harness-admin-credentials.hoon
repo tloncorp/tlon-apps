@@ -1,10 +1,10 @@
 ::  Saved headers and provider credentials through harness_admin, by the
 ::  full head: the model asks for the call, the head dispatches it, and its
 ::  result completes the call as the model receives it.
-/-  h=harness, ac=acp, *harness-store
+/-  h=harness, ac=acp, *harness-store, renew=harness-oauth
 /+  *test-agent, policy=harness-defaults, hl=harness, hj=harness-json,
     corpus-json=harness-corpus-json, peer-policy=harness-peer-policy,
-    j=harness-provider-wire
+    j=harness-provider-wire, auth=harness-auth
 /=  head  /app/harness
 |%
 ++  saved-defaults  'http://127.0.0.1:11434/v1/chat/completions'
@@ -87,11 +87,12 @@
   ;<  =vase  bind:m  get-save
   (pure:m !<(current-state vase))
 ::  .method with .params as a harness_admin call from conversation 'admin',
-::  on .saved. Produces the completed tool result and the state after it.
+::  on .saved. Produces the completed tool result, the state after it, the
+::  cards the call emitted and the state before it.
 ::
 ++  admin-call
   |=  [saved=current-state method=@t params=json]
-  =/  m  (mare ,[body=@t after=current-state])
+  =/  m  (mare ,[body=@t after=current-state sent=(list card) before=current-state])
   ^-  form:m
   ;<  ~  bind:m  (setup saved)
   =/  cfg  builtin-config:policy
@@ -107,6 +108,7 @@
     ==
   ;<  called=(list card)  bind:m
     (do-arvo (snag 0 (model-wires asked)) (answer 'call' 'harness_admin' args))
+  ;<  before=current-state  bind:m  get-state
   ;<  sent=(list card)  bind:m
     (do-poke %harness-effect (snag 0 (self-pokes called %harness-effect)))
   ;<  *  bind:m
@@ -114,12 +116,13 @@
   ;<  after=current-state  bind:m  get-state
   =/  done  (completions after 'admin' 'call')
   ?>  ?=([@ ~] done)
-  (pure:m i.done after)
-::  The same call from the owner's client, on .saved: its JSON-RPC response.
+  (pure:m i.done after sent before)
+::  The same call from the owner's client, on .saved: its JSON-RPC response,
+::  the state after it and the cards it emitted.
 ::
 ++  owner-call
   |=  [saved=current-state method=@t params=json]
-  =/  m  (mare ,[reply=json after=current-state])
+  =/  m  (mare ,[reply=json after=current-state sent=(list card)])
   ^-  form:m
   ;<  ~  bind:m  (setup saved)
   ;<  b=bowl  bind:m  get-bowl
@@ -133,7 +136,7 @@
   ;<  caz=(list card)  bind:m
     (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
   ;<  after=current-state  bind:m  get-state
-  (pure:m (response caz) after)
+  (pure:m (response caz) after caz)
 ::  The JSON-RPC response to the owner among .cards.
 ::
 ++  response
@@ -322,7 +325,7 @@
   |=  [method=@t params=json]
   =/  m  (mare ,current-state)
   ^-  form:m
-  ;<  [body=@t after=current-state]  bind:m  (admin-call fixture method params)
+  ;<  [body=@t after=current-state *]  bind:m  (admin-call fixture method params)
   ;<  ~  bind:m  (ex-equal !>((error-message body)) !>(~))
   (pure:m after)
 ::  Each call is refused with .message and changes no saved setting.
@@ -334,7 +337,7 @@
   |-
   ^-  form:m
   ?~  calls  (pure:m ~)
-  ;<  [body=@t after=current-state]  bind:m  (admin-call fixture i.calls)
+  ;<  [body=@t after=current-state *]  bind:m  (admin-call fixture i.calls)
   ;<  ~  bind:m  (ex-equal !>((error-message body)) !>(`message))
   ;<  ~  bind:m  (ex-equal !>((settings after)) !>((settings fixture)))
   $(calls t.calls)
@@ -354,6 +357,27 @@
     ~[['name' %s name] ['value' %s u.value]]
   =/  edited  (~(put by p.config) 'headers' [%a entries])
   [%o ?~(url edited (~(put by edited) 'url' [%s u.url]))]
+::
+::  The provider credentials and logins.
+::
+++  credentials
+  |=  s=current-state
+  [provider-keys.s api-key.s hosted.s]
+::  The same with the renewal state of the logins.
+::
+++  logins
+  |=  s=current-state
+  [(credentials s) openai-auth.s xai-auth.s]
+::  HTTP requests among .cards.
+::
+++  requests
+  |=  cards=(list card)
+  ^-  (list http-card:renew)
+  %+  murn  cards
+  |=  c=card
+  ^-  (unit http-card:renew)
+  ?.  ?=([%pass * %arvo %i %request *] c)  ~
+  `c
 ::
 ++  test-an-admin-read-lists-header-names-without-values
   %-  eval-mare
@@ -442,9 +466,8 @@
   ^-  form:m
   =/  expected  (saved-headers fixture)
   ::  Each place's settings, sent back as the tool read them.
+  ::  harness/defaults returns no key.
   ;<  read=json  bind:m  (reread 'harness/defaults' [%o ~])
-  ?>  ?=([%o *] read)
-  =.  p.read  (~(put by p.read) 'key' [%s ''])
   ;<  after=current-state  bind:m
     (accepted 'harness/defaults/configure' (frond:enjs:format 'config' read))
   ;<  ~  bind:m  (ex-equal !>((saved-headers after)) !>(expected))
@@ -526,4 +549,109 @@
         ==
     ==
   header-refusal
+::
+++  test-the-admin-tool-is-refused-provider-credentials
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  session
+    %-  pairs:enjs:format
+    :~  ['url' %s saved-session]  ['model' %s 'local']
+        ['headers' (headers-json:hj session-headers)]
+        ['max-context' (numb:enjs:format 64.000)]  ['tools' %a ~]
+        ['key' %s 'k-new']
+    ==
+  =/  defaults  (config-params defaults:fixture)
+  ?>  ?=([%o *] defaults)
+  =/  login
+    |=  [action=@t provider=@t]
+    ^-  json
+    %-  pairs:enjs:format
+    :~  ['action' %s action]  ['provider' %s provider]
+        ['requestId' %s 'login-1']  ['flowId' %s 'login-1']
+    ==
+  =/  calls=(list [method=@t params=json])
+    :~  ['harness/credential/set' (pairs:enjs:format ~[['provider' %s 'openai'] ['key' %s 'k-new']])]
+        ['harness/credential/set' (pairs:enjs:format ~[['provider' %s 'openrouter'] ['key' %s '']])]
+        ['harness/session/configure' (pairs:enjs:format ~[['sessionId' %s 's'] ['config' session]])]
+      ::
+        :-  'harness/defaults/configure'
+        (frond:enjs:format 'config' [%o (~(put by p.defaults) 'key' [%s 'k-new'])])
+      ::
+        ['harness/provider/login' (login 'start' 'xai')]
+        ['harness/provider/login' (login 'start' 'openai')]
+        ['harness/provider/login' (login 'flow' 'openai')]
+        ['harness/provider/login' (login 'disconnect' 'openai')]
+    ==
+  |-
+  ^-  form:m
+  ?^  calls
+    ;<  [body=@t after=current-state sent=(list card) before=current-state]  bind:m
+      (admin-call fixture i.calls)
+    ;<  ~  bind:m
+      (ex-equal !>((error-message body)) !>(`'Provider credentials are owner-only'))
+    ;<  ~  bind:m  (ex-equal !>((credentials after)) !>((credentials fixture)))
+    ;<  ~  bind:m  (ex-equal !>((logins after)) !>((logins before)))
+    ;<  ~  bind:m  (ex-equal !>((settings after)) !>((settings fixture)))
+    ;<  ~  bind:m  (ex-equal !>((requests sent)) !>(~))
+    $(calls t.calls)
+  ::  An empty key still configures, and status still answers.
+  ?>  ?=([%o *] session)
+  =/  keyless  [%o (~(put by p.session) 'key' [%s ''])]
+  ;<  after=current-state  bind:m
+    %+  accepted  'harness/session/configure'
+    %-  pairs:enjs:format
+    :~  ['sessionId' %s 's']
+        ['config' (edited keyless `provider-model ~[['x-session' `'hv-new']])]
+    ==
+  =/  own  config:(play:hl log:(~(got by sessions.after) 's'))
+  ;<  ~  bind:m  (ex-equal !>(?~(model.own '' url.u.model.own)) !>(provider-model))
+  ;<  ~  bind:m  (ex-equal !>((credentials after)) !>((credentials fixture)))
+  ;<  after=current-state  bind:m
+    %+  accepted  'harness/defaults/configure'
+    (frond:enjs:format 'config' (edited defaults `provider-model ~[['x-defaults' `'hv-new']]))
+  ;<  ~  bind:m  (ex-equal !>(url.defaults.after) !>(provider-model))
+  ;<  ~  bind:m  (ex-equal !>((credentials after)) !>((credentials fixture)))
+  ;<  [body=@t after=current-state *]  bind:m
+    (admin-call fixture 'harness/provider/login' (login 'status' 'openai'))
+  =/  status  (result body)
+  ;<  ~  bind:m  (ex-equal !>((get:j status 'status')) !>(`[%n '200']))
+  ;<  ~  bind:m
+    (ex-equal !>(?=([~ %a *] (get:j (need (get:j status 'body')) 'providers'))) !>(&))
+  (ex-equal !>((credentials after)) !>((credentials fixture)))
+::
+++  test-the-owner-client-sets-credentials-as-before
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [reply=json after=current-state *]  bind:m
+    %^  owner-call  fixture  'harness/credential/set'
+    (pairs:enjs:format ~[['provider' %s 'openai'] ['key' %s 'k-owner-set']])
+  ;<  ~  bind:m  (ex-equal !>((get:j reply 'error')) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((key:auth provider-keys.after 'openai')) !>('k-owner-set'))
+  =/  session
+    %-  pairs:enjs:format
+    :~  ['url' %s saved-session]  ['model' %s 'local']  ['headers' %a ~]
+        ['max-context' (numb:enjs:format 64.000)]  ['tools' %a ~]
+        ['key' %s 'k-owner-session']
+    ==
+  ;<  [reply=json after=current-state *]  bind:m
+    %^  owner-call  fixture  'harness/session/configure'
+    (pairs:enjs:format ~[['sessionId' %s 's'] ['config' session]])
+  ;<  ~  bind:m  (ex-equal !>((get:j reply 'error')) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((key:auth provider-keys.after 'custom')) !>('k-owner-session'))
+  =/  defaults  (config-params defaults:fixture)
+  ?>  ?=([%o *] defaults)
+  ;<  [reply=json after=current-state *]  bind:m
+    %^  owner-call  fixture  'harness/defaults/configure'
+    (frond:enjs:format 'config' [%o (~(put by p.defaults) 'key' [%s 'k-owner-defaults'])])
+  ;<  ~  bind:m  (ex-equal !>((get:j reply 'error')) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((key:auth provider-keys.after 'custom')) !>('k-owner-defaults'))
+  ;<  [reply=json after=current-state sent=(list card)]  bind:m
+    %^  owner-call  fixture  'harness/provider/login'
+    %-  pairs:enjs:format
+    ~[['action' %s 'start'] ['provider' %s 'xai'] ['requestId' %s 'login-1']]
+  ;<  ~  bind:m  (ex-equal !>((get:j reply 'error')) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests sent))) !>(1))
+  (ex-equal !>(=(hosted.after hosted:fixture)) !>(|))
 --

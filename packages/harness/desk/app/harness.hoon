@@ -4420,6 +4420,7 @@
   ?=(~ (check:destination %curl | url))
 ++  admin-model-url-refusal
   'Through harness_admin a model URL must be a known provider\'s endpoint or the URL already saved'
+++  admin-credential-refusal  'Provider credentials are owner-only'
 ++  admin-header-refusal
   %+  rap  3
   :~  'Through harness_admin a header sent without a value keeps its saved value, '
@@ -4611,6 +4612,12 @@
   =/  raw  (acp-param-json:wire-codec params 'config')
   ?~  raw
     (acp-fail rpc '-32602' 'Expected config')
+  =/  key  ?.(?=([%o *] u.raw) ~ (~(get by p.u.raw) 'key'))
+  ?:  &(?=(^ (decode:admin connection)) ?=([~ %s *] key) !=('' p.u.key))
+    (acp-fail rpc '-32602' admin-credential-refusal)
+  ::  harness/defaults returns no key, so a read sent back has none.
+  =?  u.raw  &(?=(^ (decode:admin connection)) ?=([%o *] u.raw) ?=(~ key))
+    [%o (~(put by p.u.raw) 'key' [%s ''])]
   =/  kept=(unit json)
     ?~  (decode:admin connection)  raw
     (keep-headers:hj u.raw `(saved-headers defaults))
@@ -4922,6 +4929,8 @@
     (acp-fail rpc '-32602' 'Invalid configuration')
   ::  Credentials belong to the shared provider store, never the transcript.
   =/  [key=@t config=session-config:h]  p.decoded
+  ?:  &(?=(^ (decode:admin connection)) !=('' key))
+    (acp-fail rpc '-32602' admin-credential-refusal)
   =/  explicit-basic
     ?&  ?=(^ model.config)
         =(basic-url:hp url.u.model.config)
@@ -4981,6 +4990,8 @@
   |=  rpc=acp-request
   ^-  (quip card _state)
   =+  rpc
+  ?^  (decode:admin connection)
+    (acp-fail rpc '-32602' admin-credential-refusal)
   =/  key  (acp-param-string:wire-codec params 'key')
   =/  provider=@t  (fall (acp-param-string:wire-codec params 'provider') 'openrouter')
   ?~  key
@@ -5006,6 +5017,10 @@
   |=  rpc=acp-request
   ^-  (quip card _state)
   =+  rpc
+  ?:  ?&  ?=(^ (decode:admin connection))
+          !=(`'status' (acp-param-string:wire-codec params 'action'))
+      ==
+    (acp-fail rpc '-32602' admin-credential-refusal)
   =/  attempted
     %-  mule
     |.
