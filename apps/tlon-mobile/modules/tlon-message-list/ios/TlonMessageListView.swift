@@ -635,10 +635,16 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         collectionView.alpha = 1
     }
 
+    /// The space between the header and the composer or keyboard. The footer
+    /// scrolls through it with the rows, though its height is in the inset.
+    private var visibleHeight: CGFloat {
+        let insets = layout.viewportInsets
+        return collectionView.bounds.height - insets.top - (insets.bottom - footerHeight)
+    }
+
     private func offset(toShow index: Int, centered: Bool) -> CGFloat {
         let frame = layout.frame(at: index)
         let insets = layout.viewportInsets
-        let visibleHeight = collectionView.bounds.height - insets.top - insets.bottom
         let y = centered
             ? frame.midY - insets.top - visibleHeight / 2
             : frame.minY - insets.top
@@ -984,10 +990,9 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         }
 
         let insets = layout.viewportInsets
-        let visibleHeight = collectionView.bounds.height - insets.top - insets.bottom
-        let first = layout.firstIndex(below: offsetY + insets.top) ?? 0
-        let last = layout.firstIndex(below: offsetY + collectionView.bounds.height - insets.bottom - 0.5)
-            ?? rows.count - 1
+        // Past the rows, the footer alone is on screen, below the last of them.
+        let first = layout.firstIndex(below: offsetY + insets.top) ?? rows.count - 1
+        let last = layout.firstIndex(below: offsetY + insets.top + visibleHeight - 0.5) ?? rows.count - 1
         let visible: [String: Any] = [
             "firstKey": rows[first].key,
             "lastKey": rows[last].key,
