@@ -96,7 +96,11 @@ export async function searchIndex(
     skip: render('ud', BigInt(skip)),
     count: render('ud', BigInt(count)),
   };
-  const page = await scryRequest(search.matches)<Page>(params);
+  // On hosted ships, small gzipped responses can close the connection.
+  // Keep it reusable while typing. Larger pages still use compression.
+  const page = await scryRequest(search.matches)<Page>(params, {
+    uncompressed: skip === 0 && count <= 5,
+  });
   const next = page.skip + page.hits.length;
   return {
     hits: page.hits.map(fromSearchHit),

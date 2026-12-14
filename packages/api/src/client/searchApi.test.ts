@@ -1,30 +1,63 @@
 import { da, render } from '@urbit/aura';
-import { test, expect, vi } from 'vitest';
-import { fromSearchHit, searchIndex } from './searchApi';
-import { scry } from './urbit';
-
-vi.mock('./urbit', async () => ({
-  ...(await vi.importActual<typeof import('./urbit')>('./urbit')),
-  getDeskSupportsSearchState: () => true,
-  scry: vi.fn(),
-}));
+import { afterEach, expect, test } from 'vitest';
+import { Urbit } from '../http-api';
+import { fromSearchHit, getSearchIndexStatus, searchIndex } from './searchApi';
+import { setClientResolver } from './urbit';
 
 const t = da.fromUnix(1700000000000);
 const time = render('da', t);
 const reply = render('da', t + 1n);
 const fields = { title: '', snippet: 'hi', author: '~zod', time, context: '' };
+afterEach(() => setClientResolver(null));
+
+function captureRequests(pages: unknown[]) {
+  const calls: { url: string; encoding: string | null }[] = [];
+  const client = new Urbit(
+    'http://example.test',
+    undefined,
+    'groups',
+    async (url, init) => {
+      calls.push({
+        url: String(url),
+        encoding: new Headers(init?.headers).get('Accept-Encoding'),
+      });
+      return new Response(JSON.stringify(pages.shift()));
+    }
+  );
+  setClientResolver(() => client);
+  return calls;
+}
+
 test('request a small first page and continue at the actual number returned', async () => {
   const channel = { nest: 'chat/~zod/room', post: time, reply: null };
   const record = { doc: { ...fields, target: { channel } }, score: 2 };
-  vi.mocked(scry)
-    .mockResolvedValueOnce({ skip: 0, total: 3, hits: [record, record] })
-    .mockResolvedValueOnce({ skip: 2, total: 3, hits: [record] });
+  const calls = captureRequests([
+    { skip: 0, total: 3, hits: [record, record] },
+    { skip: 2, total: 3, hits: [record] },
+  ]);
   const page = await searchIndex('serch', 0, {}, 5);
   expect(page.next).toBe(2);
   expect((await searchIndex('serch', page.next, {}, 48)).next).toBeUndefined();
-  expect(vi.mocked(scry).mock.calls.map(([call]) => call.path)).toEqual([
+  expect(calls.map((call) => call.url)).toEqual([
     expect.stringContaining('/v1/matches/all/all/all/all/0/5/'),
     expect.stringContaining('/v1/matches/all/all/all/all/2/48/'),
+  ]);
+  expect(calls.map((call) => call.encoding)).toEqual(['identity', null]);
+});
+test('only small first pages opt out of compression outside the browser', async () => {
+  const page = { skip: 0, total: 0, hits: [] };
+  const calls = captureRequests([page, page, page, page, { pending: 0 }]);
+  await searchIndex('serch', 0, {}, 1);
+  await searchIndex('serch', 0, {}, 6);
+  await searchIndex('serch', 5, {}, 5);
+  await searchIndex('serch');
+  await getSearchIndexStatus();
+  expect(calls.map((c) => c.encoding)).toEqual([
+    'identity',
+    null,
+    null,
+    null,
+    null,
   ]);
 });
 test('keeps submillisecond parent and reply ids distinct', () => {

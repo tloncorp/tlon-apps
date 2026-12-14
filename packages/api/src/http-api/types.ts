@@ -113,6 +113,8 @@ export interface Scry {
   path: Path;
   /** {@inheritDoc Timeout} */
   timeout?: number;
+  /** Request an uncompressed JSON response where the client controls encoding. */
+  uncompressed?: boolean;
 }
 
 /**

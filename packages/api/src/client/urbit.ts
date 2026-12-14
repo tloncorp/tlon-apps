@@ -8,6 +8,7 @@ import {
   ChannelStatus,
   NounPokeInterface,
   ReapError,
+  type Scry,
   SSEBadResponseError,
   SSETimeoutError,
   SpinAbortedError,
@@ -1500,15 +1501,7 @@ export function startSpinHintCheck(): SpinHintCheck {
   };
 }
 
-export async function scry<T>({
-  app,
-  path,
-  timeout,
-}: {
-  app: string;
-  path: string;
-  timeout?: number;
-}) {
+export async function scry<T>({ app, path, timeout, uncompressed }: Scry) {
   const activeClient = resolveClient();
   if (!activeClient) {
     throw new Error('Client not initialized');
@@ -1523,13 +1516,17 @@ export async function scry<T>({
     shouldTimeoutAfter: timeout ?? DEFAULT_SCRY_TIMEOUT,
   });
   const sent = captureSendContext(activeClient);
+  // Keep the same response encoding and timeout on retry. An un-timed
+  // retry could otherwise block its caller's sync queue indefinitely.
+  const params = {
+    app,
+    path,
+    timeout: timeout ?? DEFAULT_SCRY_TIMEOUT,
+    ...(uncompressed ? { uncompressed } : {}),
+  };
   try {
     const { result, responseSizeInBytes, responseStatus } =
-      await activeClient.scryWithInfo<T>({
-        app,
-        path,
-        timeout: timeout ?? DEFAULT_SCRY_TIMEOUT,
-      });
+      await activeClient.scryWithInfo<T>(params);
     trackDuration('success', { responseSizeInBytes, responseStatus });
     return result;
   } catch (res) {
@@ -1538,14 +1535,7 @@ export async function scry<T>({
       logger.log('scry failed with 403, authing to try again');
       await reauthOnce(sent);
       const { result, responseSizeInBytes, responseStatus } =
-        await activeClient.scryWithInfo<T>({
-          app,
-          path,
-          // Same bound as the first attempt: an un-timed retry has nothing to
-          // abort it, so a hung one never settles and holds its caller — and,
-          // for queued work, its sync queue thread — forever.
-          timeout: timeout ?? DEFAULT_SCRY_TIMEOUT,
-        });
+        await activeClient.scryWithInfo<T>(params);
       trackDuration('success', { responseSizeInBytes, responseStatus });
       return result;
     }

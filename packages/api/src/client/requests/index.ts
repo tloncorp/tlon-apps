@@ -222,13 +222,14 @@ export function entryPath<E extends ScryReg | SubscribeReg>(
 export function scryRequest<E extends ScryReg>(entry: One<E>) {
   return <T = unknown>(
     params: Params<E['path']>,
-    opts?: { timeout?: number }
+    opts?: { timeout?: number; uncompressed?: boolean }
   ): Promise<T> => {
     assertGuard(entry);
     return scry<T>({
       app: entry.agent,
       path: fillPath(entry, params),
       ...timeoutOf(opts),
+      ...(opts?.uncompressed ? { uncompressed: true } : {}),
     });
   };
 }
