@@ -4347,7 +4347,10 @@
   =/  old  (~(get by skills) u.name)
   ?:  =('harness/skill' method)
     ?~  old
-      (acp-fail rpc '-32602' 'Unknown skill')
+      %^  acp-fail
+        rpc
+        '-32602'
+      'Unknown skill in the shared library. Use read_skill for built-ins listed this turn.'
     (acp-respond rpc ~ (skill-json:hj u.name u.old))
   =/  expected  (acp-param-string:wire-codec params 'revision')
   ?.  ?&  ?=(^ expected)
