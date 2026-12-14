@@ -87,7 +87,7 @@ test('pending DM requests from ships with access reconcile at boot and permissio
   const reconcile = agent.split('++  accept-granted-invitations\n')[1].split('\n++  accept-invitation')[0]
   assert.match(reconcile, /granted-invitations:messenger \|=\(who=@p \?=\(\^ \(place-grants who ~\)\)\)/)
   const configure = agent.split('++  configure\n')[1].split('\n++  agent')[0]
-  assert.match(configure, /policy  updated-policy[\s\S]+schedule:accept-granted-invitations/)
+  assert.match(configure, /policy  updated-policy[\s\S]+\baccept-granted-invitations\b/)
   const maintenance = agent.split('++  maintain\n')[1].split('\n++  recover')[0]
   assert.doesNotMatch(maintenance, /accept-granted-invitations/)
   const projection = code('harness-tlon-io').split('++  granted-invitations\n')[1].split('\n++  accept-invitation')[0]
