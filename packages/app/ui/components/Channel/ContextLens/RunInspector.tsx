@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { SizableText, View, XStack, YStack } from 'tamagui';
 
 import {
+  formatToolArguments,
   formatWallTime,
   pluralize,
   summarizeContext,
@@ -205,11 +206,13 @@ function ToolRunItem({ run }: { run: ContextLensToolRun }) {
             ) : null}
           </XStack>
         </XStack>
-        <SizableText size="$s" color="$secondaryText">
-          {detail}
-        </SizableText>
+        {detail ? (
+          <SizableText size="$s" color="$secondaryText">
+            {detail}
+          </SizableText>
+        ) : null}
         {expanded && run.argumentDetail ? (
-          <PreviewText value={run.argumentDetail} />
+          <PreviewText value={formatToolArguments(run.argumentDetail)} />
         ) : null}
       </YStack>
     </XStack>
