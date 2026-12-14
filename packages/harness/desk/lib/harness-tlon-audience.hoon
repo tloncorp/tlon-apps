@@ -179,6 +179,20 @@
     %+  levy  ~(tap in u.upper)
     |=(who=@p (source-can-read gate who nest.source))
   ==
+::  Share a group's native gate only within this traversal. A channel may be
+::  listed in a different group from its verified owner. Always use the
+::  owner's gate, and still apply it to each individual reader and channel.
+::
+++  group-scope
+  |=  [sc=scope outer=flag:g]
+  ^-  scope
+  =/  gate  (gate-of.sc outer)
+  =/  lookup
+    |=  queried=flag:g
+    ^-  (unit $-([@p nest:g] ?))
+    ?:  =(queried outer)  gate
+    (gate-of.sc queried)
+  sc(gate-of lookup)
 ::  All channels whose audience contains .reader's audience.
 ::
 ++  visible-channels
@@ -186,6 +200,9 @@
   ^-  (set [@t @p @t])
   %+  roll  ~(tap by groups.scope)
   |=  [[=flag:g =group:v11:g] acc=(set [@t @p @t])]
+  ::  Channel readers have sibling and fail-closed paths that need no gate.
+  =?  scope  &(?=(%dm -.reader) (gth ~(wyt by channels.group) 1))
+    (group-scope scope flag)
   %+  roll  ~(tap by channels.group)
   |=  [[=nest:g =channel:v11:g] inner=_acc]
   ?.  (audience-contains our scope reader [%channel nest])  inner
