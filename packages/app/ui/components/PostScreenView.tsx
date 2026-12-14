@@ -49,7 +49,7 @@ import { NavigationProvider } from '../contexts/navigation';
 import { ScrollContextProvider } from '../contexts/scroll';
 import * as utils from '../utils';
 import BareChatInput from './BareChatInput';
-import { BigInput } from './BigInput';
+import { BigInput } from './BigInputLoader';
 import {
   ChannelHeader,
   ChannelHeaderItemsProvider,

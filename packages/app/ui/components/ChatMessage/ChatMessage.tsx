@@ -1,5 +1,4 @@
 import * as api from '@tloncorp/api';
-import { ChannelAction } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import { Pressable } from '@tloncorp/ui';
 import { isEqual } from 'lodash';
@@ -7,15 +6,14 @@ import { ComponentProps, memo, useCallback, useMemo, useState } from 'react';
 import { View, isWeb } from 'tamagui';
 
 import { useCurrentUserId } from '../../contexts/appDataContext';
-import { useChannelBotShips, useChannelContext } from '../../contexts/channel';
+import { useChannelBotShips } from '../../contexts/channel';
 import type { A2UIActionCompletion } from '../../contexts/componentsKits';
-import { useCanWrite } from '../../utils/channelUtils';
 import AuthorRow from '../AuthorRow';
 import { getOwnContextLensStamp } from '../Channel/ContextLens/lensPost';
 import { OverflowTriggerButton } from '../OverflowMenuButton';
 import { MaskedChatMessage } from '../PostModeration';
 import { BotFeedbackRow } from './BotFeedbackRow';
-import { ChatMessageActions } from './ChatMessageActions/Component';
+import { HoverMessageActions } from './ChatMessageActions/HoverMessageActions';
 import { MessageContextMenu } from './MessageContextMenu';
 import { StaticChatMessage } from './StaticChatMessage';
 
@@ -68,13 +66,7 @@ const ChatMessage = ({
 }) => {
   const [isHovered, setIsHovered] = useState(false);
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
-  const channel = useChannelContext();
   const currentUserId = useCurrentUserId();
-  const canWrite = useCanWrite(channel, currentUserId);
-  const postActionIds = useMemo(
-    () => ChannelAction.channelActionIdsFor({ channel, canWrite }),
-    [channel, canWrite]
-  );
   // Rating feedback is only supported for the user's Tlon-hosted bot, but
   // lens-stamped posts from any owned bot ship (e.g. self-hosted bots) still
   // get the row for the Context Lens action.
@@ -140,8 +132,6 @@ const ChatMessage = ({
           searchQuery,
         ])}
         post={post}
-        postActionIds={postActionIds}
-        canReact={canWrite}
         onReply={handleRepliesPressed}
         onEdit={handleEditPressed}
         onViewReactions={setViewReactionsPost}
@@ -196,13 +186,13 @@ const ChatMessage = ({
             />
             {!hideOverflowMenu && (isHovered || isPopoverOpen) && (
               <View position="absolute" top={showAuthor ? 8 : 2} right={12}>
-                <ChatMessageActions
+                <HoverMessageActions
                   post={post}
-                  postActionIds={postActionIds}
                   onDismiss={() => {
                     setIsPopoverOpen(false);
                     setIsHovered(false);
                   }}
+                  open={isPopoverOpen}
                   onOpenChange={setIsPopoverOpen}
                   onReply={handleRepliesPressed}
                   onEdit={handleEditPressed}
@@ -212,7 +202,6 @@ const ChatMessage = ({
                   trigger={
                     <OverflowTriggerButton testID="MessageActionsTrigger" />
                   }
-                  mode="await-trigger"
                 />
               </View>
             )}

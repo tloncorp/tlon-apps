@@ -23,8 +23,6 @@ export const floatingPinnedPostBannerHeight = 44;
 export const floatingPinnedPostBannerGap = 8;
 export const floatingPinnedPostBannerClearance =
   floatingPinnedPostBannerHeight + floatingPinnedPostBannerGap;
-/** A line of text under the header, and the space below it. */
-export const floatingHeaderCaptionClearance = 28;
 export const unobscuredConversationBottomGap = 8;
 /**
  * Below a workspace's pins. With the composer's 8pt padding it leaves 9pt to
@@ -64,7 +62,7 @@ export function getConversationContentInsets({
   hasFloatingComposer: boolean;
   hasBottomSafeAreaClearance: boolean;
   hasTransparentHeader: boolean;
-  /** What floats under the header: pinned bars, or a project's name. */
+  /** What floats under the header: pinned bars. */
   floatingBannersHeight: number;
 }): ConversationContentInsets {
   const usesNativeFloatingChrome = platform !== 'web';

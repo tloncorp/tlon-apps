@@ -1,6 +1,8 @@
 import {
+  QueryFunctionContext,
   UseQueryOptions,
   UseQueryResult,
+  skipToken,
   useQuery,
 } from '@tanstack/react-query';
 import * as api from '@tloncorp/api';
@@ -78,14 +80,30 @@ export const useAgentA2UIProtocolReceipts = ({
   });
 };
 
+// A new message can move a chat to the top. Comparing by position would
+// replace every row it passed, defeating the memoized chat list items.
+function shareChats(previous: unknown, next: unknown): GroupedChats {
+  const old = previous as GroupedChats | undefined;
+  const chats = next as GroupedChats;
+  if (!old) return chats;
+
+  const pinned = logic.shareRows(old.pinned, chats.pinned);
+  const pending = logic.shareRows(old.pending, chats.pending);
+  const unpinned = logic.shareRows(old.unpinned, chats.unpinned);
+  return pinned === old.pinned &&
+    pending === old.pending &&
+    unpinned === old.unpinned
+    ? old
+    : { pinned, pending, unpinned };
+}
+
 export const useCurrentChats = (
   queryConfig?: CustomQueryConfig<GroupedChats>
 ): UseQueryResult<GroupedChats | null> => {
   return useQuery({
-    queryFn: async () => {
-      return db.getChats();
-    },
+    queryFn: ({ queryKey }) => db.getChats({ queryKey }),
     queryKey: ['currentChats', useKeyFromQueryDeps(db.getChats)],
+    structuralSharing: shareChats,
     ...queryConfig,
   });
 };
@@ -116,13 +134,28 @@ export const usePins = (
   });
 };
 
-export const useSettings = () => {
+// All settings live in one row. Cache it once and let each observer select
+// its own fields. A fresh database has no row until the first settings sync.
+async function readSettings() {
+  return (await db.getSettings()) ?? null;
+}
+
+type SettingsRow = Awaited<ReturnType<typeof readSettings>>;
+
+function useSettingsQuery<T = SettingsRow>(
+  select?: (row: SettingsRow) => T,
+  enabled = true
+) {
   const deps = useKeyFromQueryDeps(db.getSettings);
   return useQuery({
     queryKey: ['settings', deps],
-    queryFn: () => db.getSettings(),
+    queryFn: readSettings,
+    select,
+    enabled,
   });
-};
+}
+
+export const useSettings = () => useSettingsQuery();
 
 export const useContextLensRun = ({
   botShip,
@@ -176,53 +209,35 @@ export const useContextLensBotShips = () => {
   });
 };
 
-export const useContextLensBotsInChat = ({
+export const useHasContextLensBotInChat = ({
   chatId,
+  botShips,
 }: {
   chatId: string | null;
+  botShips?: string[];
 }) => {
-  const deps = useKeyFromQueryDeps(db.getContextLensBotsInChat);
+  const deps = useKeyFromQueryDeps(db.hasContextLensBotInChat);
   return useQuery({
-    queryKey: ['contextLensBotsInChat', deps, chatId],
-    queryFn: () =>
-      chatId ? db.getContextLensBotsInChat({ chatId }) : Promise.resolve([]),
+    queryKey: ['hasContextLensBotInChat', deps, chatId, botShips],
+    queryFn:
+      chatId && botShips?.length
+        ? () => db.hasContextLensBotInChat({ chatId, botShips })
+        : skipToken,
   });
 };
 
-export const useCalmSettings = () => {
-  const deps = useKeyFromQueryDeps(db.getSettings);
-  return useQuery({
-    queryKey: ['calmSettings', deps],
-    queryFn: () =>
-      db.getSettings().then((r) => ({
-        disableAvatars: r?.disableAvatars ?? false,
-        disableNicknames: r?.disableNicknames ?? false,
-        disableRemoteContent: r?.disableRemoteContent ?? false,
-      })),
-  });
-};
+export const useCalmSettings = () =>
+  useSettingsQuery((settings) => ({
+    disableAvatars: settings?.disableAvatars ?? false,
+    disableNicknames: settings?.disableNicknames ?? false,
+    disableRemoteContent: settings?.disableRemoteContent ?? false,
+  }));
 
-export const useMessagesFilter = () => {
-  const deps = useKeyFromQueryDeps(db.getSettings);
-  return useQuery({
-    queryKey: ['messagesFilter', deps],
-    queryFn: async () => {
-      const settings = await db.getSettings();
-      return getMessagesFilter(settings?.messagesFilter);
-    },
-  });
-};
+export const useMessagesFilter = () =>
+  useSettingsQuery((settings) => getMessagesFilter(settings?.messagesFilter));
 
-export const useActivitySeenMarker = () => {
-  const deps = useKeyFromQueryDeps(db.getSettings);
-  return useQuery({
-    queryKey: ['activitySeenMarker', deps],
-    queryFn: async () => {
-      const settings = await db.getSettings();
-      return settings?.activitySeenTimestamp ?? 1;
-    },
-  });
-};
+export const useActivitySeenMarker = () =>
+  useSettingsQuery((settings) => settings?.activitySeenTimestamp ?? 1);
 
 export const useCanUpload = () => {
   return (
@@ -369,25 +384,37 @@ export const useUnreadUnseenActivityCount = ({
 export const useHaveUnreadUnseenActivity = () =>
   useUnreadUnseenActivityCount() > 0;
 
-const channelUnreadKey = (channelId?: string | null) =>
-  ['channelUnread', keyFromQueryDeps(db.getChannelUnread), channelId] as const;
+const channelUnreadOptions = (channelId?: string | null) => ({
+  queryKey: ['channelUnread', keyFromQueryDeps(db.getChannelUnread), channelId],
+  queryFn: async () =>
+    (await db.getChannelUnread({ channelId: channelId ?? '' })) ?? null,
+});
 
 // A missing cache entry and a checked channel with no unread row are distinct.
 export function getCachedChannelUnread(channelId: string) {
   const entry = db.queryClient.getQueryState<db.ChannelUnread | null>(
-    channelUnreadKey(channelId)
+    channelUnreadOptions(channelId).queryKey
   );
   return entry?.status === 'success' && !entry.isInvalidated
     ? entry.data
     : undefined;
 }
 
+// The entry snapshot and the live observer mount together. Share the first
+// read, but always ask SQLite again when returning to a cached channel.
+export const fetchChannelUnread = (channelId: string) => {
+  const options = channelUnreadOptions(channelId);
+  // A live invalidation can cancel a refetch of a populated query. The
+  // snapshot still needs its own answer in that case.
+  return db.queryClient.getQueryData(options.queryKey) === undefined
+    ? db.queryClient.fetchQuery(options)
+    : options.queryFn();
+};
+
 const useChannelUnreadRow = (channelId?: string | null) => {
   const { data } = useQuery({
+    ...channelUnreadOptions(channelId),
     enabled: !!channelId,
-    queryKey: useMemo(() => channelUnreadKey(channelId), [channelId]),
-    queryFn: async () =>
-      (await db.getChannelUnread({ channelId: channelId ?? '' })) ?? null,
   });
   return data ?? null;
 };
@@ -605,11 +632,11 @@ export const useSharedGroups = ({ contactId }: { contactId?: string }) => {
 
 const getGroupQueryOptions = (id?: string) => ({
   queryKey: [['group', id], keyFromQueryDeps(db.getGroup, id)],
-  queryFn: () => {
+  queryFn: ({ queryKey }: QueryFunctionContext) => {
     if (!id) {
       throw new Error('missing group id');
     }
-    return db.getGroup({ id });
+    return db.getGroup({ id, queryKey });
   },
 });
 
@@ -668,11 +695,11 @@ export const useWorkspaceUnreads = (groupId?: string | null) => {
   return data ?? null;
 };
 
-export const useJoinedGroupsCount = () => {
-  const deps = useKeyFromQueryDeps(db.getJoinedGroupsCount);
+export const useSuggestionGroupIds = () => {
+  const deps = useKeyFromQueryDeps(db.getSuggestionGroupIds);
   return useQuery({
-    queryKey: ['joinedGroupsCount', deps],
-    queryFn: () => db.getJoinedGroupsCount(),
+    queryKey: ['suggestionGroupIds', deps],
+    queryFn: () => db.getSuggestionGroupIds(),
   });
 };
 
@@ -1109,8 +1136,7 @@ const PER_POST_GC_TIME_MS = 30_000;
 
 // Per-post queries invalidate via changeListener's per-post events instead of
 // the table-level invalidation path. The queryKey must be a flat
-// ['post', id] so changeListener's invalidateQueries({ queryKey: ['post', id] })
-// actually matches (partial-key matching is positional).
+// ['post', id] prefix so the batched predicate can match the post id.
 export const usePostWithThreadUnreads = (options: { id: string }) => {
   return useQuery({
     queryKey: ['post', options.id],
@@ -1178,10 +1204,11 @@ export const useCurrentUserPhoneAttestation = () => {
   return phoneAttest ?? null;
 };
 
-export const usePersonalGroup = () => {
+export const usePersonalGroup = ({ enabled = true } = {}) => {
   const deps = useKeyFromQueryDeps(db.getPersonalGroup);
   return useQuery({
     queryKey: ['personalGroup', deps],
+    enabled,
     queryFn: async () => {
       const currentUserId = api.getCurrentUserId();
       const group = await db.getPersonalGroup();
@@ -1192,19 +1219,11 @@ export const usePersonalGroup = () => {
   });
 };
 
-export const useWayfindingCompletion = () => {
-  const deps = useKeyFromQueryDeps(db.getSettings);
-  return useQuery({
-    queryKey: ['wayfindingCompletion', deps],
-    queryFn: async () => {
-      const settings = await db.getSettings();
-      return {
-        completedSplash: settings?.completedWayfindingSplash,
-        completedPersonalGroupTutorial: settings?.completedWayfindingTutorial,
-      };
-    },
-  });
-};
+export const useWayfindingCompletion = () =>
+  useSettingsQuery((settings) => ({
+    completedSplash: settings?.completedWayfindingSplash,
+    completedPersonalGroupTutorial: settings?.completedWayfindingTutorial,
+  }));
 
 export const useShowChatInputWayfinding = (channelId: string) => {
   const wayfindingProgress = db.wayfindingProgress.useValue();
@@ -1248,78 +1267,31 @@ export const useShowNotebookAddTooltip = (channelId: string) => {
 
 export const useThemeSettings = ({
   enabled = true,
-}: { enabled?: boolean } = {}) => {
-  const deps = useKeyFromQueryDeps(db.getSettings);
-  return useQuery({
-    enabled,
-    queryKey: ['themeSettings', deps],
-    queryFn: async () => {
-      const settings = await db.getSettings();
-      return settings?.theme || null;
-    },
-  });
-};
+}: { enabled?: boolean } = {}) =>
+  useSettingsQuery((settings) => settings?.theme || null, enabled);
 
-export const useTelemetryEnabled = () => {
-  const deps = useKeyFromQueryDeps(db.getSettings);
-  return useQuery({
-    queryKey: ['enableTelemetry', deps],
-    queryFn: async () => {
-      const settings = await db.getSettings();
-      return settings?.enableTelemetry ?? false;
-    },
-  });
-};
+export const useTelemetryEnabled = () =>
+  useSettingsQuery((settings) => settings?.enableTelemetry ?? false);
 
 // Legacy setting retained for older clients. Current clients make Context Lens
 // available by default and do not use this value as an availability gate.
-export const useContextLensEnabled = () => {
-  const deps = useKeyFromQueryDeps(db.getSettings);
-  return useQuery({
-    queryKey: ['contextLensEnabled', deps],
-    queryFn: async () => {
-      const settings = await db.getSettings();
-      return settings?.contextLensEnabled ?? false;
-    },
-  });
-};
+export const useContextLensEnabled = () =>
+  useSettingsQuery((settings) => settings?.contextLensEnabled ?? false);
 
 /** Groups and channels pinned to the phone's tab bar, in order. */
-export const useTabBarPins = () => {
-  const deps = useKeyFromQueryDeps(db.getSettings);
-  return useQuery({
-    queryKey: ['tabBarPins', deps],
-    queryFn: async () => {
-      const settings = await db.getSettings();
-      return Array.isArray(settings?.tabBarPins) ? settings.tabBarPins : [];
-    },
-  });
-};
+export const useTabBarPins = () =>
+  useSettingsQuery((settings) =>
+    Array.isArray(settings?.tabBarPins) ? settings.tabBarPins : []
+  );
 
-export const useShowDeleteMarkers = () => {
-  const deps = useKeyFromQueryDeps(db.getSettings);
-  return useQuery({
-    queryKey: ['showDeleteMarkers', deps],
-    queryFn: async () => {
-      const settings = await db.getSettings();
-      return settings?.showDeleteMarkers ?? false;
-    },
-  });
-};
+export const useShowDeleteMarkers = () =>
+  useSettingsQuery((settings) => settings?.showDeleteMarkers ?? false);
 
-export const useTelemetrySettings = () => {
-  const deps = useKeyFromQueryDeps(db.getSettings);
-  return useQuery({
-    queryKey: ['telemetrySettings', deps],
-    queryFn: async () => {
-      const settings = await db.getSettings();
-      return {
-        enableTelemetry: settings?.enableTelemetry,
-        logActivity: settings?.logActivity,
-      };
-    },
-  });
-};
+export const useTelemetrySettings = () =>
+  useSettingsQuery((settings) => ({
+    enableTelemetry: settings?.enableTelemetry,
+    logActivity: settings?.logActivity,
+  }));
 
 export const useBotReplyFeedback = (messageId: string) => {
   return useQuery({
@@ -1329,15 +1301,7 @@ export const useBotReplyFeedback = (messageId: string) => {
   });
 };
 
-export const useChannelLatestSequenceNum = (channelId: string) => {
-  const deps = useKeyFromQueryDeps(db.getLatestChannelSequenceNum);
-  const { data } = useQuery({
-    queryKey: [['channelLatestSeqNum', channelId], deps],
-    queryFn: () => db.getLatestChannelSequenceNum({ channelId }),
-    enabled: Boolean(channelId),
-  });
-  return data ?? null;
-};
+const emptyPendingPosts: db.Post[] = [];
 
 export const usePendingPostsInChannel = (channelId: string) => {
   const deps = useKeyFromQueryDeps(db.getPendingPosts);
@@ -1348,7 +1312,7 @@ export const usePendingPostsInChannel = (channelId: string) => {
   });
 
   const pendingPosts = logic.useOptimizedQueryResults(data);
-  return pendingPosts ?? [];
+  return pendingPosts ?? emptyPendingPosts;
 };
 
 /**
