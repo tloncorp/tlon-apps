@@ -289,7 +289,10 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   credential `provider` names, the ChatGPT and Grok device logins being chosen
   by their catalog URLs. It is sent only when `url` is that credential's own
   catalog endpoint; any other `url`, and a credential without a catalog
-  endpoint, is refused with `-32602`. The request does not follow redirects.
+  endpoint, is refused with `-32602`. For the ChatGPT subscription catalog,
+  the picker supplies the fixed catalog URL with a single stable
+  `client_version` (three decimal components). Harness selects the version
+  it sends to ChatGPT. The request does not follow redirects.
 - `harness/hand`
 - `harness/cron` — optional `{binding}`; shared jobs across hands.
 - `harness/cron/add` — `{id, binding, actor, kind, args}`; idempotent bounded job creation.
