@@ -17,7 +17,7 @@
 /+  utils=channel-utils, volume, s=subscriber,
     em=emojimart, ccv=channel-conv
 ::  performance, keep warm
-/+  channel-json
+/+  channel-json, signer=channel-sign
 ::
 %-  %-  discipline
     :+  ::  unchanging marks
@@ -2101,6 +2101,8 @@
         last-read       `@da`(add now.bowl (div ~s1 100))
         unread-threads  *(set id-post:c)
       ==
+    =?  c-channel.command  ?=(%post -.c-channel.command)
+      [%post (command:signer our.bowl now.bowl nest size-limit c-post.c-channel.command)]
     =^  new-pending  ca-core
       =*  pending  pending.channel
       ?+  -.c-channel.command  [pending ca-core]
