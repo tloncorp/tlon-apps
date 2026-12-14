@@ -66,7 +66,7 @@ function Harness({
     enabled: true,
     channelId: 'chat/~zod/test',
     count: 30,
-    firstPageCount: 50,
+    firstPageCount: prefetchFirstPage ? 36 : 50,
     prefetchFirstPage,
     mode: cursor ? 'around' : 'newest',
     cursorPostId: cursor,

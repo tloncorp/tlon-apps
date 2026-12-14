@@ -18,6 +18,7 @@ import {
   updateChannel,
   upsertDmChannel,
 } from './channelActions';
+import { fetchChannelUnread } from './dbHooks';
 import { markGroupRead } from './groupActions';
 import { handleDmStatus } from './sync';
 
@@ -659,6 +660,18 @@ test('leaveGroupChannel routes notes channels through the notes API', async () =
   await expect(db.getChannel({ id: notesChannelId })).resolves.toMatchObject({
     currentUserIsMember: false,
   });
+});
+
+test('reopening a channel takes a fresh unread snapshot before invalidation', async () => {
+  await insertGroupAndChannel();
+  await expect(fetchChannelUnread(channelId)).resolves.toBeNull();
+  const unread = makeChannelUnread({
+    count: 1,
+    countWithoutThreads: 1,
+    firstUnreadPostId: 'first',
+  });
+  await db.insertChannelUnreads([unread]);
+  await expect(fetchChannelUnread(channelId)).resolves.toMatchObject(unread);
 });
 
 test('markChannelRead clears stale notification-only group unread after channel notification is read', async () => {

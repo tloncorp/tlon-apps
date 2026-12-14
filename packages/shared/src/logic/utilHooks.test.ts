@@ -2,7 +2,38 @@ import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { expect, test, vi } from 'vitest';
 
-import { useOptimizedQueryResults } from './utilHooks';
+import { useDebouncedValue, useOptimizedQueryResults } from './utilHooks';
+
+test('debouncing only leaves a timer for a pending change', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  let tree: ReactTestRenderer | undefined;
+  function Title({ text }: { text: string }) {
+    return React.createElement('output', {
+      value: useDebouncedValue(text, 200),
+    });
+  }
+  const title = (text: string) => React.createElement(Title, { text });
+  try {
+    act(() => {
+      tree = create(title('General'));
+    });
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => tree!.update(title('Pending')));
+    act(() => tree!.update(title('General')));
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => tree!.update(title('Projects')));
+    expect(tree!.root.findByType('output').props.value).toBe('General');
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(tree!.root.findByType('output').props.value).toBe('Projects');
+  } finally {
+    act(() => tree?.unmount());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
 
 test('refetches reuse the rendered rows across repeated copies, edits and prepends', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

@@ -58,11 +58,12 @@ export function useDebouncedValue<T>(value: T, delay: number) {
   const [debouncedValue, setDebouncedValue] = useState(value);
 
   useEffect(() => {
+    if (Object.is(value, debouncedValue)) return;
     const timeout = setTimeout(() => {
       setDebouncedValue(value);
     }, delay);
     return () => clearTimeout(timeout);
-  }, [value, delay]);
+  }, [value, delay, debouncedValue]);
 
   return debouncedValue;
 }

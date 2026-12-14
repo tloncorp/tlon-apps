@@ -4,6 +4,7 @@ import * as db from '../../db';
 import type { CursorPageParam } from './normalizeCursor';
 
 export const queryKeyPrefix = ['channelPosts'];
+export const NEWEST_SYNC_COUNT = 50;
 
 export type PageParam = CursorPageParam & {
   syncCount?: number;
@@ -31,7 +32,7 @@ export function getOlderPageParam(
   // Fill the rest in one trip to the ship, but keep the local render size.
   const count = options.count ?? 50;
   const remaining =
-    page?.mode === 'newest' ? (page.count ?? 0) - posts.length : 0;
+    page?.mode === 'newest' ? NEWEST_SYNC_COUNT - posts.length : 0;
   return {
     channelId: options.channelId,
     count,

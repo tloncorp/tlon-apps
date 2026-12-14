@@ -384,12 +384,27 @@ export const useUnreadUnseenActivityCount = ({
 export const useHaveUnreadUnseenActivity = () =>
   useUnreadUnseenActivityCount() > 0;
 
+const channelUnreadOptions = (channelId?: string | null) => ({
+  queryKey: ['channelUnread', keyFromQueryDeps(db.getChannelUnread), channelId],
+  queryFn: async () =>
+    (await db.getChannelUnread({ channelId: channelId ?? '' })) ?? null,
+});
+
+// The entry snapshot and the live observer mount together. Share the first
+// read, but always ask SQLite again when returning to a cached channel.
+export const fetchChannelUnread = (channelId: string) => {
+  const options = channelUnreadOptions(channelId);
+  // A live invalidation can cancel a refetch of a populated query. The
+  // snapshot still needs its own answer in that case.
+  return db.queryClient.getQueryData(options.queryKey) === undefined
+    ? db.queryClient.fetchQuery(options)
+    : options.queryFn();
+};
+
 const useChannelUnreadRow = (channelId?: string | null) => {
-  const depsKey = useKeyFromQueryDeps(db.getChannelUnread);
   const { data } = useQuery({
+    ...channelUnreadOptions(channelId),
     enabled: !!channelId,
-    queryKey: ['channelUnread', depsKey, channelId],
-    queryFn: () => db.getChannelUnread({ channelId: channelId ?? '' }),
   });
   return data ?? null;
 };

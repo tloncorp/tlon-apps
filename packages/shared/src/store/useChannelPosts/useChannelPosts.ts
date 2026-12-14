@@ -22,6 +22,7 @@ import { mergePendingPosts } from '../useMergePendingPosts';
 import {
   type PageParam,
   getLatestChannelPostsInitialPage,
+  NEWEST_SYNC_COUNT,
   getOlderPageParam,
   queryKeyPrefix,
 } from './queries';
@@ -290,7 +291,11 @@ async function getLocalFirstPosts(options: PageParam) {
   // if we don't, sync the posts from the API...
   if (options.mode === 'newest') {
     await sync.syncPosts(
-      { channelId: options.channelId, mode: 'newest', count: 50 },
+      {
+        channelId: options.channelId,
+        mode: 'newest',
+        count: NEWEST_SYNC_COUNT,
+      },
       { priority: SyncPriority.High }
     );
   } else {
