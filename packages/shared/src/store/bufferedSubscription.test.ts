@@ -57,6 +57,25 @@ test('a new post does not start an early flush during an active handler', async 
   expect(handler.mock.calls.map(([id]) => id)).toEqual([1, 2]);
 });
 
+test('a regular flush waits for an urgent insert before applying its delete', async () => {
+  const gate = createDeferred<void>();
+  const applied: string[] = [];
+  const update = createHandler(
+    async (event: string) => {
+      if (event === 'insert') await gate.promise;
+      applied.push(event);
+    },
+    (event) => event === 'insert'
+  );
+  update('insert');
+  await vi.advanceTimersByTimeAsync(16);
+  update('delete');
+  await vi.advanceTimersByTimeAsync(1000);
+  gate.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(applied).toEqual(['insert', 'delete']);
+});
+
 test('post changes arrive immediately while a burst shares one table refresh', async () => {
   const post = ['post', 'one'];
   const channels = ['channels', new Set(['channels'])];

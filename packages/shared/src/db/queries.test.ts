@@ -15,6 +15,7 @@ import * as schema from '../db/schema';
 import { useDebugStore } from '../debug';
 import { AnalyticsEvent } from '../domain';
 import { perfRefresh } from '../perfLog';
+import { countUnseenActivity } from '../store/activityBadges';
 import { syncContacts, syncGroup, syncInitData } from '../store/sync';
 import {
   getInitializedClient,
@@ -4920,6 +4921,26 @@ describe('last post repair after channel metadata insert', () => {
     });
   });
 
+  test('a delayed page cannot rewind or invalidate a newer channel head', async () => {
+    const channelId = 'chat/~zod/delayed/general';
+    await queries.insertChannels([{ id: channelId, type: 'chat' }]);
+    const update = (sequenceNum: number) =>
+      batchEffects('channel head', async (ctx) => {
+        await queries.setLatestChannelSequenceNum(
+          { channelId, sequenceNum },
+          ctx
+        );
+        return ctx.pendingEffects.has('channels');
+      });
+    expect(await update(101)).toBe(true);
+    expect(await update(100)).toBe(false);
+    expect(await update(101)).toBe(false);
+    expect(
+      (await queries.getChannel({ id: channelId }))?.lastPostSequenceNum
+    ).toBe(101);
+    expect(await update(102)).toBe(true);
+  });
+
   test('metadata repair preserves newer server sequence watermarks', async () => {
     const groupId = '~zod/sequence-watermark-repair';
     const channelId = 'chat/~zod/sequence-watermark-repair/general';
@@ -5508,6 +5529,29 @@ function makeActivityPostEvents(channelIds: string[]) {
       }) as ActivityEvent
   );
 }
+
+test('unseen activity excludes posts in groups with their own tab badge', async () => {
+  const channelId = 'chat/~zod/pinned/general';
+  const ids = [channelId, '~bus'];
+  await insertActivityMembershipFixtures([
+    { id: channelId, type: 'chat', groupId: activityMembershipGroupId },
+    { id: '~bus', type: 'dm' },
+  ]);
+  await queries.insertActivityEvents(
+    makeActivityPostEvents(ids).map((event) => ({
+      ...event,
+      shouldNotify: true,
+    }))
+  );
+  await queries.insertChannelUnreads(
+    ids.map((id) => makeChannelUnread({ channelId: id, count: 1 }))
+  );
+  const rows = await queries.getUnreadUnseenActivityEvents({ seenMarker: 0 });
+  expect(countUnseenActivity(rows)).toBe(2);
+  expect(
+    countUnseenActivity(rows, { excludeIds: [activityMembershipGroupId] })
+  ).toBe(1);
+});
 
 test('activity batches only refresh channel membership on the first join', async () => {
   await insertActivityMembershipFixtures([{ id: '~bus', type: 'dm' }]);

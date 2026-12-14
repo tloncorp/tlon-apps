@@ -42,7 +42,7 @@ export function createBatchHandler<T>(
   return (update: T) => {
     bufferedSubscription.buffered.push(update);
     triggerPending();
-    if (isUrgent?.(update) && activeBatches === 0) {
+    if (isUrgent?.(update) && !flushing) {
       bufferedSubscription.urgent = true;
       urgentTimer ??= setTimeout(() => flushPending(true), 16);
       // Keep table refreshes bounded even in a continuous stream of posts.
@@ -58,7 +58,8 @@ const triggerPending = _.debounce(() => flushPending(false), 200);
 const pendingTables = new Set<TableName>();
 let urgentTimer: ReturnType<typeof setTimeout> | undefined;
 let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
-let activeBatches = 0;
+let flushing = false;
+let regularFlushDue = false;
 
 async function flushPending(urgent: boolean) {
   clearTimeout(urgentTimer);
@@ -67,7 +68,12 @@ async function flushPending(urgent: boolean) {
     clearTimeout(deadlineTimer);
     deadlineTimer = undefined;
   }
-  activeBatches++;
+  // A later delete must not overtake an insert waiting for its transaction.
+  if (flushing) {
+    regularFlushDue = true;
+    return;
+  }
+  flushing = true;
   try {
     await batchEffects('pendingSubscriptions', async (ctx) => {
       if (!urgent) {
@@ -92,13 +98,17 @@ async function flushPending(urgent: boolean) {
         }
       }
       // Row changes update individual posts immediately. Share table reads
-      // with the regular batch unless it already ran during a slow handler.
+      // with the regular batch unless it came due during a slow handler.
       if (urgent && deadlineTimer !== undefined) {
         ctx.pendingEffects.forEach((table) => pendingTables.add(table));
         ctx.pendingEffects.clear();
       }
     });
   } finally {
-    activeBatches--;
+    flushing = false;
+    if (regularFlushDue) {
+      regularFlushDue = false;
+      void flushPending(false);
+    }
   }
 }

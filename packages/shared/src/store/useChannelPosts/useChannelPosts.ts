@@ -539,8 +539,9 @@ function useLoadActionsWithPendingHandlers(
       // Read the live fetch direction so we share the same page but keep a
       // request for the opposite boundary of a short page.
       const state = client.getQueryState(queryKey);
-      if (state?.fetchStatus !== 'idle' || queryRef.current.isFetching) {
-        if (state?.fetchMeta?.fetchMore?.direction !== direction) {
+      if (!state) return;
+      if (state.fetchStatus !== 'idle' || queryRef.current.isFetching) {
+        if (state.fetchMeta?.fetchMore?.direction !== direction) {
           pending.current[direction] = queryKey;
         }
         return;

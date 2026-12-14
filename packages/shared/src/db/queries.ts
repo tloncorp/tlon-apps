@@ -1943,16 +1943,22 @@ function prepareChatQueries(db: QueryCtx['db']) {
     previous.set(queryKey, next);
     return result;
   }
-  const prepared = { groups, readChannels };
-  preparedChats.set(db.query, prepared);
-  return prepared;
+  return { groups, readChannels };
 }
 
 // The client is a long-lived proxy. Its query builders change on reset.
-const preparedChats = new WeakMap<
-  QueryCtx['db']['query'],
-  ReturnType<typeof prepareChatQueries>
->();
+function preparePerDatabase<T>(prepare: (db: QueryCtx['db']) => T) {
+  const cache = new WeakMap<QueryCtx['db']['query'], T>();
+  return (db: QueryCtx['db']) => {
+    const cached = cache.get(db.query);
+    if (cached !== undefined) return cached;
+    const prepared = prepare(db);
+    cache.set(db.query, prepared);
+    return prepared;
+  };
+}
+
+const getChatQueries = preparePerDatabase(prepareChatQueries);
 
 export const getChats = createReadQuery(
   'getChats',
@@ -1960,8 +1966,7 @@ export const getChats = createReadQuery(
     { queryKey }: { queryKey?: readonly unknown[] },
     ctx: QueryCtx
   ): Promise<{ pinned: Chat[]; pending: Chat[]; unpinned: Chat[] }> => {
-    const queries =
-      preparedChats.get(ctx.db.query) ?? prepareChatQueries(ctx.db);
+    const queries = getChatQueries(ctx.db);
     const [groupRows, channels] = await Promise.all([
       queries.groups.all(),
       queries.readChannels(queryKey),
@@ -4857,14 +4862,24 @@ type ChannelHead = { channelId: string; sequenceNum: number };
 export const setLatestChannelSequenceNum = createWriteQuery(
   'setLatestChannelSequenceNum',
   async (options: ChannelHead, ctx: QueryCtx) => {
-    await ctx.db
+    // A delayed page can describe an older head than a live post already stored.
+    const changed = await ctx.db
       .update($channels)
-      .set({
-        lastPostSequenceNum: options.sequenceNum,
-      })
-      .where(eq($channels.id, options.channelId));
+      .set({ lastPostSequenceNum: options.sequenceNum })
+      .where(
+        and(
+          eq($channels.id, options.channelId),
+          or(
+            isNull($channels.lastPostSequenceNum),
+            lt($channels.lastPostSequenceNum, options.sequenceNum)
+          )
+        )
+      )
+      .returning(changeMarker)
+      .get();
+    return !!changed;
   },
-  ['channels']
+  (_, changed) => (changed ? ['channels'] : [])
 );
 
 export const getNextSequenceNumber = createReadQuery(
@@ -5582,7 +5597,8 @@ async function insertPostsBatch(
               : setLastPosts(posts, ctx),
           { channels: uniqueChannels }
         );
-        if (historyOnly && recovered) ctx.pendingEffects.add('channels');
+        // Edits can change the visible preview without advancing the server head.
+        ctx.pendingEffects.add('channels');
       }
       logger.log('set last posts');
       await perfTime('insertPostsBatch.clearMatchedPendingPosts', () =>
@@ -6923,14 +6939,10 @@ function prepareGroupRead(db: QueryCtx['db']) {
     previous.set(queryKey, { row, value });
     return value;
   }
-  preparedGroupReads.set(db.query, read);
   return read;
 }
 
-const preparedGroupReads = new WeakMap<
-  QueryCtx['db']['query'],
-  ReturnType<typeof prepareGroupRead>
->();
+const getGroupRead = preparePerDatabase(prepareGroupRead);
 
 export const getGroup = createReadQuery(
   'getGroup',
@@ -6947,8 +6959,7 @@ export const getGroup = createReadQuery(
     ctx: QueryCtx
   ) => {
     if (queryKey && !includeUnjoinedChannels) {
-      const read =
-        preparedGroupReads.get(ctx.db.query) ?? prepareGroupRead(ctx.db);
+      const read = getGroupRead(ctx.db);
       return read(id, queryKey);
     }
     return ctx.db.query.groups
@@ -8186,6 +8197,7 @@ export const getUnreadUnseenActivityEvents = createReadQuery(
         activity_events: {
           id: $activityEvents.id,
           channelId: $activityEvents.channelId,
+          groupId: $activityEvents.groupId,
         },
       })
       .from($activityEvents)
