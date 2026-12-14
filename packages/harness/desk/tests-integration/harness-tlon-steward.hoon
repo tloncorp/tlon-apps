@@ -305,6 +305,86 @@
   ;<  wake=(unit @da)  bind:m  saved-wake
   (ex-equal !>(wake) !>(`(unit @da)``~2026.10.1..00.11.00))
 ::
+::  The gateway watch is active. An empty expiry below makes a redundant
+::  read visible as a second lease poke.
+::
+++  with-renewal
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec | &)
+  ;<  ~  bind:m  (set-scry-gate (leased & `~2026.10.1..00.15.10))
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
+  ;<  *  bind:m  (do-agent /command [~zod %harness] [%poke-ack ~])
+  (set-scry-gate (leased & ~))
+::
+++  test-delivery-reuses-a-healthy-renewal-only-at-the-same-event-time
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  with-renewal
+  ;<  same=(list card)  bind:m  (do-agent /presence [~zod %presence] [%poke-ack ~])
+  ;<  ~  bind:m  (ex-equal !>(same) !>(`(list card)`~))
+  ;<  wake=(unit @da)  bind:m  saved-wake
+  ;<  ~  bind:m  (ex-equal !>(wake) !>(`(unit @da)``~2026.10.1..00.10.10))
+  ;<  ~  bind:m  (wait ~s1)
+  ;<  later=(list card)  bind:m  (do-agent /command [~zod %harness] [%poke-ack ~])
+  (ex-equal !>((leases later)) !>(1))
+::
+++  test-a-lease-ack-replaces-the-renewal-within-the-same-event
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  with-renewal
+  ;<  ~  bind:m  (set-scry-gate (leased & `~2026.10.1..00.21.00))
+  ;<  *  bind:m  (do-agent /steward/lease [~zod %steward] [%poke-ack ~])
+  ;<  *  bind:m  (do-agent /command [~zod %harness] [%poke-ack ~])
+  ;<  wake=(unit @da)  bind:m  saved-wake
+  (ex-equal !>(wake) !>(`(unit @da)``~2026.10.1..00.16.00))
+::
+++  test-losing-the-head-still-arms-the-five-second-retry
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  with-renewal
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=(b=bowl b(wex (~(del by wex.b) /head ~zod %harness)))
+  ;<  caz=(list card)  bind:m  (do-agent /command [~zod %harness] [%poke-ack ~])
+  ;<  ~  bind:m  (ex-equal !>((leases caz)) !>(0))
+  ;<  wake=(unit @da)  bind:m  saved-wake
+  (ex-equal !>(wake) !>(`(unit @da)``~2026.10.1..00.00.15))
+::
+++  test-a-refusal-breaks-the-chain-of-delivery-acks
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  with-renewal
+  ;<  caz=(list card)  bind:m  (do-agent /command [~zod %harness] [%poke-ack `~])
+  (ex-equal !>((leases caz)) !>(1))
+::
+++  test-clearing-presence-recomputes-the-wake-even-with-a-healthy-lease
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec | &)
+  ;<  ~  bind:m  (set-scry-gate (leased & `~2026.10.1..00.15.10))
+  =/  initial  (saved `~nec |)
+  =.  computing.initial  (my ~[[/dm/~nec [~2026.10.1..00.00.10 ~]]])
+  ;<  *  bind:m  (do-load adapter `!>(initial))
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=  b=bowl
+    =.  wex.b  (~(put by wex.b) [/head ~zod %harness] [& /hand-events])
+    b(wex (~(put by wex.b) [/steward/gateway ~zod %steward] [& /v1/gateway]))
+  ;<  *  bind:m  (do-agent /command [~zod %harness] [%poke-ack ~])
+  ;<  first=(unit @da)  bind:m  saved-wake
+  ;<  ~  bind:m  (ex-equal !>(first) !>(`(unit @da)``~2026.10.1..00.00.20))
+  ;<  ~  bind:m  (set-scry-gate (leased & ~))
+  ;<  caz=(list card)  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
+  ;<  ~  bind:m  (ex-equal !>((leases caz)) !>(0))
+  ;<  next=(unit @da)  bind:m  saved-wake
+  (ex-equal !>(next) !>(`(unit @da)``~2026.10.1..00.10.10))
+::
 ++  test-status-distinguishes-head-connection-from-lease-renewal
   %-  eval-mare
   =/  m  (mare ,~)

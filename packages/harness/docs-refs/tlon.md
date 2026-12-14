@@ -136,9 +136,15 @@ participants. Changing owners disables sync and clears the adapter's retry
 cache; it never retargets previously captured records. Disabling sync does not
 delete the owner's accepted records or the head's journal.
 
-The adapter retains the latest 64 eligible runs for sync recovery. Updates are
-idempotent Steward entries with bounded automatic attempts; **Retry sync**
-retries pending records without rerunning inference or resending chat replies.
+The adapter retains the latest 64 eligible runs for sync recovery. When a
+record is final and its publication is unchanged, the adapter skips the lane
+lookup. For other records it reads the schedule once to find the conversation
+and check that the run can still use it. Each send or retry checks the lane
+again.
+
+Updates are idempotent Steward entries with bounded automatic attempts.
+**Retry sync** retries pending records without rerunning inference or
+resending chat replies.
 Sync health is separate from message delivery. Steward's run **Retry** action
 admits a fresh, deduplicated input only for failed or interrupted runs that still
 have current conversation authority and no active run. It uses current context
@@ -844,6 +850,13 @@ preserving the rest of the profile and skipping unchanged claims. Reload and
 reconnection repair the claim. A failed Contacts read or edit retries on the
 next adapter event without blocking chat or creating a nack loop. If the whole
 ship stops, peers retain the last published claim until the ship returns.
+
+During a single Urbit event, successive local delivery callbacks can share
+a healthy Steward renewal time. Each callback still checks the head and
+updates its own deadlines, including presence and Lens retries. A new event,
+subscription change, refusal or lease acknowledgment requires a fresh check.
+The hand reads the schedule once when deciding to claim a publication and
+again before dispatch so changes in permission still take effect.
 
 The same reconciliation publishes the `bot-info` claim that identifies the
 runtime to the app (`docs/bot-info.md`):
