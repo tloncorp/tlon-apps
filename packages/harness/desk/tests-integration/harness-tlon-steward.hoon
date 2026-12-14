@@ -305,6 +305,29 @@
   ;<  wake=(unit @da)  bind:m  saved-wake
   (ex-equal !>(wake) !>(`(unit @da)``~2026.10.1..00.11.00))
 ::
+++  test-status-distinguishes-head-connection-from-lease-renewal
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  initial  (saved `~nec |)
+  ;<  *  bind:m  (boot-with initial(enabled.policy |) & &)
+  ;<  ~  bind:m  (set-scry-gate (leased & `~2026.10.1..00.15.10))
+  ;<  off-cage=cage  bind:m  (got-peek /x/status)
+  =/  off  !<(json q.off-cage)
+  ?>  ?=(%o -.off)
+  ;<  ~  bind:m  (ex-equal !>((~(got by p.off) 'headConnected')) !>(`json`[%b &]))
+  ;<  ~  bind:m  (ex-equal !>((~(got by p.off) 'leaseRenewal')) !>(`json`~))
+  ;<  *  bind:m  (boot `~nec | &)
+  ;<  ~  bind:m  (set-scry-gate (leased & `~2026.10.1..00.15.10))
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
+  ;<  wake=(unit @da)  bind:m  saved-wake
+  ;<  on-cage=cage  bind:m  (got-peek /x/status)
+  =/  on  !<(json q.on-cage)
+  ?>  ?=(%o -.on)
+  %+  ex-equal
+    !>((~(got by p.on) 'leaseRenewal'))
+  !>(`json`[%s (scot %da (need wake))])
+::
 ++  test-the-first-lease-ack-arms-its-renewal
   %-  eval-mare
   =/  m  (mare ,~)

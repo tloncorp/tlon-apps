@@ -2154,7 +2154,7 @@ subscriptions (`/head`, `/publications`, `/activity`, Steward), liveness sync,
 and Activity catch-up.
 
 Tlon maintenance timers are reserved for presence-lease renewal, tool
-acknowledgement timeouts, Activity subscription recovery, bounded catch-up and
+acknowledgement timeouts, head and Activity subscription recovery, bounded catch-up and
 renewing Steward's gateway lease. Schedule deadlines belong to the head's shared
 scheduler. An otherwise idle, connected Tlon hand has no maintenance wake but
 that renewal, which comes about every ten minutes while the hand has an owner
@@ -2162,6 +2162,12 @@ and Steward runs. Status exposes `deliveryMode: "events"`, `headConnected`,
 `publicationsConnected`, `automationHeld` (see Scheduled Tasks in Tlon
 Messenger), and nullable `maintenanceWake` and `leaseRenewal`; `connected`
 continues to describe the Activity subscription.
+
+An enabled hand with a disconnected head retries in five seconds. With
+the head live, a disconnected Activity watch has its own two-second retry.
+A disabled hand schedules neither retry. Status and maintenance use the
+same rule for Steward renewal. The hand must be enabled with both
+subscriptions live.
 
 Activity catch-up uses a durable native ingestion-time cursor
 (`activityThrough`) plus per-conversation deferred ranges. Each wake is
