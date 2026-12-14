@@ -263,6 +263,10 @@ test('a named zone\'s runs follow its changes as the head\'s +next-in-zone does'
   assert.equal(next('0 9 * * *', sydney, '2027-04-02T23:00:00Z'), '2027-04-03T23:00:00.000Z')
   assert.equal(next('0 9 * * *', sydney, '2027-10-01T12:00:00Z'), '2027-10-01T23:00:00.000Z')
   assert.equal(next('0 9 * * *', sydney, '2027-10-01T23:00:00Z'), '2027-10-02T22:00:00.000Z')
+  // Offsets that are not whole hours: Kolkata's, and Lord Howe's change of
+  // 30 minutes, 02:00 to 02:30 on October 3, 2027.
+  assert.equal(next('0 9 * * *', 'Asia/Kolkata', '2027-03-14T00:00:00Z'), '2027-03-14T03:30:00.000Z')
+  assert.equal(next('15 2 * * *', 'Australia/Lord_Howe', '2027-10-02T12:00:00Z'), '2027-10-02T15:30:00.000Z')
   // UTC and a fixed offset keep their one calendar.
   assert.equal(next('30 1 * * *', 'UTC', '2027-11-07T04:00:00Z'), '2027-11-08T01:30:00.000Z')
   assert.equal(next('30 1 * * *', '-05:00', '2027-11-07T04:00:00Z'), '2027-11-07T06:30:00.000Z')
@@ -340,7 +344,7 @@ function ship({ schedules = [], conversations = [{ binding: 'b-dm', destination:
       const { row } = held.get(params.id), refusal = refuseEdit(params), { args } = params
       if (refusal) throw new Error(refusal)
       if (params.revision !== revisionOf(row)) throw new Error('Schedule changed; list schedules again before editing')
-      Object.assign(row, { schedule: args.schedule, timezone: args.timezone, prompt: args.prompt, remaining: args.runs ? Number(args.runs) : null, next: '~2026.7.16..13.00.00' })
+      Object.assign(row, { schedule: args.schedule, timezone: args.timezone, prompt: args.prompt, remaining: args.runs ? Number(args.runs) : null, next: '~2026.7.17..13.00.00' })
       return { ...row, revision: revisionOf(row) }
     }
     if (method === 'harness/hand') return { binding: params.status.binding, hand: 'tlon', enabled: true }
@@ -600,8 +604,8 @@ test('--rezone moves an active one to its zone, keeping its runs left, and leave
     { id: idOf(jobs[0]), revision: listed.get(idOf(jobs[0])).revision, args: { schedule, timezone: 'America/New_York', prompt } },
     { id: idOf(jobs[1]), revision: listed.get(idOf(jobs[1])).revision, args: { schedule, timezone: 'America/New_York', prompt, runs: '40' } },
   ])
-  assert.match(output, /^- j1 .*\| moved to America\/New_York, next run 2026-07-16 13:00 UTC \| runs until cancelled$/m)
-  assert.match(output, /^- j2 .*\| moved to America\/New_York, next run 2026-07-16 13:00 UTC \| last of its 40 runs on /m)
+  assert.match(output, /^- j1 .*\| moved to America\/New_York, next run 2026-07-17 13:00 UTC \| runs until cancelled$/m)
+  assert.match(output, /^- j2 .*\| moved to America\/New_York, next run 2026-07-17 13:00 UTC \| last of its 40 runs on /m)
   assert.match(output, /^- j3 .*\| holds the fixed offset -05:00; not moved because it is complete \| /m)
   assert.match(output, /^- j4 .*\| holds the fixed offset -05:00; not moved because it is cancelled \| /m)
   assert.match(output, /^- j5 .*\| holds the fixed offset -05:00; not moved because it is paused \| /m)
@@ -636,6 +640,18 @@ test('a row at an offset its zone never has, or that differs otherwise, differs 
     assert.deepEqual(sentTo(head.calls, 'harness/cron/edit'), [])
   }
   assert.equal(heldOffset(earlier({}, {}), { ...planned().import, binding: 'b-dm', address: `dm/${owner}` }, owner, winter), true)
+})
+
+test('under --runs, a held offset with no count differs and is not moved', async () => {
+  const counted = { ...planned({}, { runs: 100 }).import, binding: 'b-dm', address: `dm/${owner}` }
+  assert.equal(heldOffset(earlier({}, { remaining: null }), counted, owner, winter), false)
+  const head = ship({ schedules: [earlier({}, { remaining: null })] })
+  for (const dryRun of [false, true]) {
+    const { code, output } = await importing(head.client, [job()], { dryRun, runs: 100, rezone: true })
+    assert.equal(code, 1)
+    assert.match(output, /\| exists but differs \(edited since import\?\); left as it is/)
+  }
+  assert.deepEqual(sentTo(head.calls, 'harness/cron/edit'), [])
 })
 
 test('a desk that refuses a recurring create without a count gets a hint to rerun with --runs, or to update for a named zone', async () => {
