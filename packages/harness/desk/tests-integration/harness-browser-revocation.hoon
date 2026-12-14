@@ -8,15 +8,15 @@
 ++  minute-seven  ~2026.9.6..00.07.00
 ++  run
   |=  [phase=browser-phase:t live=? changed=? tool=@t clock=@da]
-  (run-via phase live changed tool clock |)
+  (run-via phase live changed tool clock | [%dm ~nec ~])
 ++  run-via
-  |=  [phase=browser-phase:t live=? changed=? tool=@t clock=@da proxy=?]
+  |=  [phase=browser-phase:t live=? changed=? tool=@t clock=@da proxy=? to=destination:t]
   =/  m  (mare ,[(list card) state-10:t])
   ^-  form:m
   =/  saved  *state-10:t
   =.  owner-initialized.saved  1
   =.  policy.saved  [& `~nec ~ %mentions ~ ~ ~ ~ & ~]
-  =.  lanes.saved  (my ~[['source' [[%dm ~nec ~] 1 ~[%web]]]])
+  =.  lanes.saved  (my ~[['source' [to 1 ~[%web]]]])
   =.  routes.saved  (my ~[['source' ['binding' %ready]]])
   =/  requested=tool-call:h
     :+  'call'  tool
@@ -89,6 +89,16 @@
 ::
 ++  test-owner-change-revokes-a-form-with-the-head-offline
   (eval-mare (check [%wait [%form form-url]] | & |))
+++  test-owner-change-revokes-a-channel-thread-form-even-when-the-route-survives
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  thread=destination:t  [%channel [%chat ~lux %test] `~2026.9.5]
+  ;<  [caz=(list card) saved=state-10:t]  bind:m
+    (run-via [%wait [%form form-url]] | & 'browser_secure_entry' minute-seven | thread)
+  ;<  ~  bind:m  (ex-equal !>((~(has by routes.saved) 'source')) !>(&))
+  =/  fetch  (only-request caz)
+  (ex-equal !>([method.fetch url.fetch]) !>([%'DELETE' 'http://127.0.0.1:8787/credentials/fixture']))
 ++  test-form-timeout-revokes-the-form-before-settling
   (eval-mare (check [%wait [%form form-url]] & | |))
 ++  test-unacknowledged-post-revokes-the-form
@@ -100,7 +110,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  [caz=(list card) saved=state-10:t]  bind:m
-    (run-via [%wait [%payment payment-id]] & | 'browser_connect_wallet' minute-seven &)
+    (run-via [%wait [%payment payment-id]] & | 'browser_connect_wallet' minute-seven & [%dm ~nec ~])
   =/  fetch  (only-request caz)
   ;<  ~  bind:m  (ex-equal !>(url.fetch) !>('http://127.0.0.1:8787/apps/mcp/mcp/browser'))
   ;<  ~  bind:m  (ex-equal !>((get-header:http 'x-api-key' header-list.fetch)) !>(`'fixture-key'))

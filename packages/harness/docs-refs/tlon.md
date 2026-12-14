@@ -43,7 +43,8 @@ badge. Older messages with a bare-ship author keep it.
 
 ## Kernel browser skills
 
-With Kernel browser access, the owner's DM also lists `kernel-browser`,
+With Kernel browser access, the configured owner's interactive turns
+in DMs, channels and threads also list `kernel-browser`,
 `kernel-browser-secure-entry` and `kernel-browser-payments`. The desk ships
 their instructions from `packages/harness/skills/`, so a desk update refreshes
 them on existing moons. As with the product guide, an installed skill of the
@@ -2301,9 +2302,12 @@ Current-chat tools require a live Tlon binding and an outstanding head request.
 They are unavailable to unrelated browser sessions or unbound children.
 
 Kernel browser discovery, browser actions, and Messenger handoffs for live
-viewing, secure input, Vault logins, and payments require a turn from the
-configured owner's DM. Harness checks the turn's input against the live Messenger binding and
-owner. If that authority ends while a secure form is pending, Harness asks
+viewing, secure input, Vault logins, and payments are available to the
+configured owner in DMs, channels and threads with a browser route.
+Other speakers in that conversation cannot use the owner's browser. Harness
+checks the admitted speaker, binding and destination against the live
+Messenger route and owner. [Scheduled prompts](scheduling.md) can browse
+without interactive handoffs. If that authority ends while a secure form is pending, Harness asks
 Kernel to revoke it, including when policy changes while the head is offline.
 Harness also revokes known forms when posting fails or a handoff times out,
 and cancels known wallet requests through `payment_cancel`. An in-progress fill
@@ -2314,10 +2318,13 @@ checking the outcome or revoke the form. Harness uses the enabled
 the `browser` upstream on the ship's automatically registered MCP proxy. The
 proxy checks the upstream's availability when routing the call.
 
-In the owner's DM, `browser_share` takes a live `session_id` and posts an
-**Open browser** card. Its receipt confirms Messenger accepted the card. The
-owner can take control and hand it back in the viewer, then ask the bot to
-continue in the DM. The bot uses the same session to inspect the page again.
+`browser_share` takes a live `session_id` and posts an **Open browser** card.
+Its receipt confirms Messenger accepted the card. For channel and thread
+requests, Harness sends browser, form and wallet cards privately to the
+owner's DM. The tool result resumes the requesting conversation, where
+others can see the bot's reply. After handing control back in the viewer,
+ask the bot to continue in the original conversation. The bot uses the same
+session to inspect the page again.
 
 A purchase approval uses Kernel's `expires_at` deadline, which can be
 shorter than ten minutes when the browser session expires sooner.
