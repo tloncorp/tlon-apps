@@ -1,6 +1,6 @@
 ::  Persisted Tlon state conversion. Runtime policy uses only the current shape.
 /-  *harness-tlon, h=harness, ad=harness-adapter, c=channels, cr=harness-cron,
-    hv=harness-ver
+    sa=steward-automation, hv=harness-ver
 |%
 ::  Saved shapes are frozen here, so a change to the current lane cannot
 ::  silently change what an older state decodes as.
@@ -35,13 +35,76 @@
       [%revoke ~]
   ==
 +$  browser-entry-4  [next=@da phase=browser-phase-4]
+::  Versions 0 through 11 saved deliveries without a resolved send target.
++$  delivery-10
+  $:  attempt=@ud
+      stage=?(%claim %send %receipt)
+      status=?(%delivered %failed %uncertain)
+      external=@t
+  ==
+::  Versions 5 through 11 saved automation task-names without failure destinations.
++$  task-names-10
+  $:  zone=(unit @t)
+      every=(unit cadence)
+      name=(unit @t)
+      description=(unit @t)
+  ==
++$  task-edit-10
+  $:  steps=(list action:cr)
+      answer=response-body:v1:sa
+      names=(unit [id=@uv =task-names-10])
+      open=(unit destination)
+      owner=@p
+  ==
 ::  Versions 5 through 10 saved the Steward automation before a schedule
 ::  had a delivery mode.
 +$  automation-10
   $:  schedules=(map @uv schedule:cron:v1:hv)
-      names=(map @uv task-names)
-      edits=(map @uv task-edit)
+      names=(map @uv task-names-10)
+      edits=(map @uv task-edit-10)
       projected=$~(| ?)
+  ==
+::  Version 11 added schedule delivery mode before failure destinations.
++$  automation-11
+  $:  =schedules:cr
+      names=(map @uv task-names-10)
+      edits=(map @uv task-edit-10)
+      projected=$~(| ?)
+  ==
++$  state-11
+  $:  %11
+      deferred=(map destination [after=@da until=@da])
+      =approvals
+      automation=automation-11
+      browser-entries=(map @uv browser-entry)
+      lens=lens-sync
+      owner-initialized=@ud
+      sibling-moon-owners=$~(| ?)
+      sibling-owner-after=@da
+      activity-through=@da
+      catching-up=$~(| ?)
+      identities=(map destination @t)
+      routes=(map @t route)
+      cuts=(map @p @da)
+      place-cuts=(map [@p place] @da)
+      channel-after=@da
+      channel-cuts=(map nest:c @da)
+      uploads=(map @uv upload)
+      last-sent=@da
+      tool-receipts=(map @uv tool-receipt)
+      computing=(map path presence-lease)
+      policy=policy
+      epoch=@ud
+      after=@da
+      lanes=(map @t lane)
+      jobs=(map @uv job)
+      deliveries=(map @uv delivery-10)
+      notices=(list notice)
+      next-notice=@ud
+      listeners=(set @t)
+      watching=?
+      wake=(unit @da)
+      error=@t
   ==
 ::  Version 10 added the owner-listen setting.
 +$  state-10
@@ -71,7 +134,7 @@
       after=@da
       lanes=(map @t lane)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -105,7 +168,7 @@
       after=@da
       lanes=(map @t lane)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -141,7 +204,7 @@
       after=@da
       lanes=(map @t lane)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -176,7 +239,7 @@
       after=@da
       lanes=(map @t lane)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -213,7 +276,7 @@
       after=@da
       lanes=(map @t lane)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -247,7 +310,7 @@
       after=@da
       lanes=(map @t lane-3)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -278,7 +341,7 @@
       after=@da
       lanes=(map @t lane-3)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -308,7 +371,7 @@
       after=@da
       lanes=(map @t lane-3)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -338,7 +401,7 @@
       after=@da
       lanes=(map @t lane-2)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -367,7 +430,7 @@
       after=@da
       lanes=(map @t lane-2)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -395,7 +458,7 @@
       after=@da
       lanes=(map @t lane-2)  ::  admitted authorization generations; head keeps history
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -411,7 +474,7 @@
 ::
 ++  load
   |=  old=vase
-  ^-  state-11
+  ^-  state-12
   =/  loaded  (load-saved old)
   ::  run_js and its %code grant are gone. A trusted ship's saved grant
   ::  would fail the tool check of every later policy save, and a lane's
@@ -424,8 +487,10 @@
   ==
 ++  load-saved
   |=  old=vase
-  ^-  state-11
+  ^-  state-12
   ?>  ?=(^ q.old)
+  ?:  =(%12 -.q.old)  !<(state-12 old)
+  %-  eleven-to-twelve
   ?:  =(%11 -.q.old)  !<(state-11 old)
   %-  ten-to-eleven
   ?:  =(%10 -.q.old)  !<(state-10 old)
@@ -449,7 +514,7 @@
   |=  old=vase
   ^-  (list [sid=@t binding=@t])
   ?>  ?=(^ q.old)
-  ?:  ?=(?(%3 %4 %5 %6 %7 %8 %9 %10 %11) -.q.old)  ~
+  ?:  ?=(?(%3 %4 %5 %6 %7 %8 %9 %10 %11 %12) -.q.old)  ~
   =/  saved  (two old)
   %+  murn  ~(tap by lanes.saved)
   |=  [sid=@t lane=lane-2]
@@ -622,6 +687,36 @@
         remaining.value  state.value  reason.value  last.value  %announce
     ==
   [%11 +:old(automation [schedules names.saved edits.saved projected.saved])]
+::  Saved schedules have no separate failure destination and saved deliveries
+::  have no pinned send target.
+::
+++  eleven-to-twelve
+  |=  old=state-11
+  ^-  state-12
+  =/  widen-names
+    |=  n=task-names-10
+    ^-  task-names
+    [zone.n every.n name.n description.n ~]
+  =/  widen-edit
+    |=  e=task-edit-10
+    ^-  task-edit
+    :*  steps.e
+        answer.e
+        (bind names.e |=([id=@uv n=task-names-10] [id (widen-names n)]))
+        open.e
+        owner.e
+    ==
+  =/  widen-delivery
+    |=  d=delivery-10
+    ^-  delivery
+    [attempt.d stage.d status.d external.d ~]
+  =/  auto=automation
+    :*  schedules.automation.old
+        (~(run by names.automation.old) widen-names)
+        (~(run by edits.automation.old) widen-edit)
+        projected.automation.old
+    ==
+  [%12 +:old(automation auto, deliveries (~(run by deliveries.old) widen-delivery))]
 ::
 ++  zero-to-one
   |=  saved=state-0

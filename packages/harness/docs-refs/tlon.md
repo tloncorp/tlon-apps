@@ -56,9 +56,11 @@ A turn of a Tlon conversation whose tools include Skills gets two things the
 head adds as it sends the request, saved nowhere: a paragraph after the
 conversation's instructions, before a scheduled run's line on staying quiet,
 and an entry for Tlon's product guide in the skills catalog. The paragraph
-says the bot runs in Tlon Messenger as its owner's agent, how to catch someone
-up, and to read the guide before answering about Tlon, Tlon Messenger, Urbit
-or the bot itself. It is `+tlon-paragraph` in `desk/lib/harness-provider.hoon`.
+says the bot is its owner's Sato, an agent in the Sato app; what to call the
+app and itself, since its tools may still use the old names Tlon Messenger and
+Tlonbot; how to catch someone up; and to read the guide before answering about
+Tlon, Sato, Urbit or the bot itself. It is `+tlon-paragraph` in
+`desk/lib/harness-provider.hoon`.
 Those are the owner's turns, those of a ship the owner granted skills to, and
 a schedule's run with skills. A guest's turn without skills, a subagent, a
 rehearsal, a peer conversation, the proactivity review and conversations
@@ -2479,7 +2481,7 @@ and tool grants never reach Steward. Each maps as:
 | `enabled` | true for an active job; false for a paused, cancelled or completed one, which stays listed so the owner can delete it |
 | `schedule` | `every` with the interval and anchor it was made from, while the job still runs the expression the hand made of them; otherwise `cron` with the expression and the job's timezone, a zone name, `UTC` or an offset, or for a job held at an offset of the zone it was made in, that zone's name; `at` with the instant for a one-time job |
 | `payload` | `agentTurn` with the prompt; a literal reminder is a `systemEvent`, OpenClaw's kind for text that runs no agent turn |
-| `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel; `none` on `tlon` with no `to` for a job that posts nothing |
+| `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel or `notes/~host/name` for a notes notebook, or `none` on `tlon` with no `to` for a job that posts nothing, plus `failureDestination` when set |
 
 Agent, session, wake mode and timestamps are left absent.
 
@@ -2530,7 +2532,7 @@ its id, must fit the head's 128-byte limit.
   cancelled. It delivers to the owner's DM when its delivery names that DM or
   is absent, and otherwise to the channel it names. A delivery with mode
   `none` makes a job that posts nothing: it runs in the owner's DM, where its
-  failures post, so its `to` is left out or names the owner; one that names
+  failures post unless `failureDestination` is set, so its `to` is left out or names the owner; one that names
   any other conversation answers `invalid` with `a task that delivers nowhere
   runs in your DM; leave delivery.to out`. A delivery without a mode is
   `announce`. The
@@ -2547,11 +2549,22 @@ its id, must fit the head's 128-byte limit.
   mention, and the bot can post in it: it hosts the channel, or it has joined the
   channel and the channel's group, is not banned there, and is an admin there, or the channel
   has no writer roles, or one of its roles is a writer, as the group's
-  can-write scry answers. Otherwise the create answers `invalid`
-  with the reason: `the bot cannot post in chat/~host/name; add it to the
-  channel with permission to write`, `the bot's replies are off in
-  chat/~host/name; turn them on in its Tlon settings`, or, with the hand off,
-  `the bot is turned off; turn it on in its Tlon settings`, and opens
+  can-write scry answers. A notes notebook (`notes/~host/name`) can be opened
+  while `%notes` is running, the bot can view the notebook, and the bot holds
+  an `%owner` or `%editor` role there. Each non-silent run writes one note to
+  the notebook's root folder with a title derived from the first non-empty
+  line (defaulting to `Update`, with a leading Markdown heading stripped from
+  the body) and settles through the outbox receipt so retries and reloads do
+  not write a second note. A silent run writes no note. A task may also set
+  `delivery.failureDestination` to the owner's DM or a writable `chat`, `heap`
+  or `diary` channel (never a notes notebook); failed and cancelled runs post
+  there instead of the main destination, and a notes notebook task with no
+  `failureDestination` sends failures to the owner's DM. Otherwise the create
+  answers `invalid` with the reason: `the bot cannot post in chat/~host/name;
+  add it to the channel with permission to write`, `the bot cannot write in
+  notes/~host/name; add it to the notebook as an editor`, `the bot's replies
+  are off in chat/~host/name; turn them on in its Tlon settings`, or, with the
+  hand off, `the bot is turned off; turn it on in its Tlon settings`, and opens
   nothing. Creates for one conversation that arrive while it is being opened
   share the one opening. If the head refuses to set the conversation up or to
   bind it, the create answers `harness-error`. So does a settings change that
@@ -2606,8 +2619,10 @@ value that says what a job here does, the values Messenger's own create sends:
 `agentId` `main` (OpenClaw's default agent), `sessionTarget` `isolated` (a
 fresh session for each run) and `wakeMode` `now` (a run at its time, not at the
 next heartbeat); any other value is refused, as are a `staggerMs` other than 0,
-`payload.toolsAllow`, `webhook` delivery, `delivery.failureDestination`, `delivery.accountId` and delivery to a
-notes channel. Every other field is applied, except `createdAtMs` and
+`payload.toolsAllow`, `webhook` delivery, `delivery.accountId`,
+`delivery.failureDestination` targeting a notes notebook, webhook, non-Tlon
+channel or non-owner DM, and `delivery.failureDestination.accountId`. Every
+other field is applied, except `createdAtMs` and
 `updatedAtMs`, the host's record of the task, which an edit does not set and
 the hand ignores. An id that is not one of the owner's Tlon schedules answers
 `not-found`. A head refusal, such as editing a job whose run is still in

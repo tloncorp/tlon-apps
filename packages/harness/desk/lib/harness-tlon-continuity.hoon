@@ -5,8 +5,8 @@
 |%
 ::
 ++  detach-routes
-  |=  [saved=state-11:t hands=state:hh]
-  ^-  state-11:t
+  |=  [saved=state-12:t hands=state:hh]
+  ^-  state-12:t
   ::  Disabled bindings cannot authorize new input. Keep send receipts, but
   ::  start a fresh conversation so late results cannot enter its new history.
   =/  detached
@@ -215,6 +215,7 @@
   ^-  ?
   ?-  -.to.lane
     %dm  (actor-changed before after who.to.lane)
+    %notes  |(!=(enabled.before enabled.after) !=(owner.before owner.after))
   ::
       %channel
     ?|  !=(enabled.before enabled.after)

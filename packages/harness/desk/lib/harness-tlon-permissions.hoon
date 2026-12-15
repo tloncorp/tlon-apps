@@ -1,5 +1,5 @@
 ::  One revision-checked conversation policy for native and hosted settings.
-/-  t=harness-tlon, g=groups-ver, c=channels, d=channels-ver
+/-  t=harness-tlon, g=groups-ver, c=channels, d=channels-ver, n=notes
 /+  p=harness-tlon-policy, j=harness-workspace-json, paths=harness-tlon-paths,
     membership=harness-tlon-membership
 |%
@@ -287,5 +287,25 @@
       ==
     ?~  write  |
     (writable writers.u.perm u.write)
+  ::  +can-write-note: whether our ship may create notes in notebook .flag.
+  ::  Requires %notes running, live view access (which rechecks group access
+  ::  for group-mode notebooks), and an %owner or %editor role.
+  ::
+  ++  can-write-note
+    |=  =flag:n
+    ^-  ?
+    ?.  .^(? %gu /(scot %p our.bowl)/notes/(scot %da now.bowl)/$)  |
+    ?.  .^(? %gu /(scot %p our.bowl)/notes/(scot %da now.bowl)/joined/(scot %p ship.flag)/[name.flag])
+      |
+    =/  prefix=path  /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0
+    =/  books=(list notebook-summary:n)
+      .^((list notebook-summary:n) %gx (weld prefix /notebooks/noun))
+    ?.  (lien books |=(item=notebook-summary:n =(flag flag.item)))  |
+    =/  suffix=path  /(scot %p ship.flag)/[name.flag]
+    =/  members=(list member-record:n)
+      .^((list member-record:n) %gx (weld prefix (weld /members (weld suffix /noun))))
+    %+  lien  members
+    |=  item=member-record:n
+    &(=(our.bowl ship.item) ?=(?(%owner %editor) role.item))
   --
 --

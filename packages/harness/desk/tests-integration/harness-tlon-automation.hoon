@@ -18,8 +18,8 @@
 ::
 ++  saved
   |=  owner=(unit @p)
-  ^-  state-11:t
-  =/  saved=state-11:t  *state-11:t
+  ^-  state-12:t
+  =/  saved=state-12:t  *state-12:t
   %=  saved  owner-initialized  1  policy  [& owner ~ %mentions ~ ~ ~ ~ & ~]  watching  &
     activity-through  now
     identities  (my ~[[[%dm ~nec ~] 'nec-dm']])
@@ -36,14 +36,14 @@
   (boot-from (saved owner) running lease)
 ::
 ++  boot-from
-  |=  [saved=state-11:t running=? lease=?]
+  |=  [saved=state-12:t running=? lease=?]
   (boot-left saved running lease `~)
 ::
 ::  Loads the hand as +boot does, with .left Steward's task map, and returns
 ::  the cards of loading and of the watch's acknowledgement.
 ::
 ++  boot-left
-  |=  [saved=state-11:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
+  |=  [saved=state-12:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  loaded=(list card)  bind:m  (load-only saved running lease left)
@@ -53,7 +53,7 @@
   (pure:m (weld loaded acked))
 ::
 ++  load-only
-  |=  [saved=state-11:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
+  |=  [saved=state-12:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now))
@@ -96,9 +96,10 @@
   ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(*state:hh)
   ?:  (lien path |=(part=@ta =(%hand-index part)))  `!>(*index:hh)
   ?:  (lien path |=(part=@ta =(%activity part)))  `!>(~)
-  ::  The bot hosts general and has joined no remote channels.
+  ::  The bot hosts general and has joined no remote channels or notebooks.
   ?:  ?=([%gu @ %channels @ %v0 %chat @ @ ~] path)
     `!>(?=([%gu @ %channels @ %v0 %chat %'~zod' %general ~] path))
+  ?:  ?=([%gu @ %notes @ %joined @ @ ~] path)  `!>(|)
   ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)  `!>(~)
   ::  A new conversation has no saved session; the owner's Defaults.
   ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
@@ -589,7 +590,7 @@
   ;<  ~  bind:m  (ex-equal !>(name.task) !>(`'Brief'))
   ;<  ~  bind:m  (ex-equal !>(schedule.task) !>(`[%cron `'0 9 * * *' `'America/New_York' ~]))
   ;<  =vase  bind:m  get-save
-  (ex-equal !>(zone:(~(got by names.automation:!<(state-11:t vase)) 0v9)) !>(`(unit @t)`~))
+  (ex-equal !>(zone:(~(got by names.automation:!<(state-12:t vase)) 0v9)) !>(`(unit @t)`~))
 ::
 ::  A channel's conversation is shared, whoever opened it. The owner's task
 ::  there runs in it as the owner.
@@ -641,7 +642,7 @@
         %*(. *task:v1:sa schedule `[%cron `'0 9 * * *' ~ `~s30])
         %*(. *task:v1:sa payload `[`'agentTurn' `'Brief' `~['web']])
         %*(. *task:v1:sa delivery `[`%webhook ~ `'https://x.example' ~ ~])
-        =/  away  [`%announce `'tlon' `'~nec' ~]
+        =/  away  [`%announce `'tlon' `'notes/~bus/plans' ~]
         %*(. *task:v1:sa delivery `[`%announce `'tlon' `'~nec' ~ `away])
         %*(. *task:v1:sa delivery `[`%announce `'tlon' `'~nec' `'default' ~])
     ==
@@ -981,7 +982,7 @@
 ::  The owner with no conversation yet, in his DM or anywhere else.
 ::
 ++  unopened
-  ^-  state-11:t
+  ^-  state-12:t
   =/  s  (saved `~nec)
   s(identities ~, routes ~, lanes ~)
 ::
@@ -1086,7 +1087,7 @@
     %+  refused  'chat/~bus/general'
     "the bot cannot post in chat/~bus/general; add it to the channel with permission to write"
   ;<  =vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>(identities:!<(state-11:t vase)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(identities:!<(state-12:t vase)) !>(~))
   ;<  *  bind:m  (boot-from closed & &)
   %+  refused  'chat/~bus/general'
   "the bot's replies are off in chat/~bus/general; turn them on in its Tlon settings"
@@ -1450,7 +1451,7 @@
   ;<  ~  bind:m  (ex-equal !>((head-acts caz)) !>(`(list action:h)`~))
   ;<  ~  bind:m  (ex-equal !>((hand-acts caz)) !>(`(list action:hh)`~))
   ;<  =vase  bind:m  get-save
-  =/  s  !<(state-11:t vase)
+  =/  s  !<(state-12:t vase)
   ;<  ~  bind:m  (ex-equal !>(identities.s) !>(~))
   ;<  ~  bind:m  (ex-equal !>(lanes.s) !>(~))
   (ex-equal !>(routes.s) !>(~))
@@ -1553,7 +1554,7 @@
   =/  error
     %-  pairs:enjs:format
     :~  ['code' %n '-32602']
-        ['message' %s 'Expected a DM or channel address']
+        ['message' %s 'Expected a DM, channel or notes address']
     ==
   ;<  ~  bind:m  (importing (first-messages ~ ~))
   =/  date  '~2026.01.05..00.00.00..0001.0002.0003.0004.0005'
@@ -1675,6 +1676,18 @@
   ?>  ?=([[@ [@ @] %reply *] ~] dms)
   %+  ex-equal  !>(`[* * *]`[-.i.dms +<.i.dms +>-.i.dms])
   !>(`[* * *]`[~nec [~zod sent] %reply])
+++  test-creating-a-task-for-an-unheld-notes-notebook-is-refused-without-crashing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec & &)
+  ;<  *  bind:m  (schedules snapshot)
+  =/  missing  [%create (client-create '0 9 * * *' ~ `'notes/~bus/missing')]
+  ;<  caz=(list card)  bind:m  (dispatch 0v9 missing)
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~))
+  %+  ex-equal  !>((answers caz))
+  !>  ^-  (list response:v1:sa)
+      ~[[0v9 %error %invalid ~[leaf+"the bot cannot write in notes/~bus/missing; add it to the notebook as an editor"]]]
 ::
 ::  Tasks Steward made before the hand sent zone names: the head holds 0v1
 ::  at Chicago's November offset and 0v5 at an offset Chicago never has.
@@ -1691,11 +1704,11 @@
   (create:schedule [%add id 'owner-dm' '~nec' %prompt args] source ~ now)
 ::
 ++  zoned
-  ^-  state-11:t
+  ^-  state-12:t
   =/  s  (saved `~nec)
   =.  schedules.automation.s  (my ~[[0v1 (held 0v1 '-06:00')] [0v5 (held 0v5 '-07:00')]])
   =.  names.automation.s
-    (my ~[[0v1 [`'America/Chicago' ~ `'Brief' ~]] [0v5 [`'America/Chicago' ~ ~ ~]]])
+    (my ~[[0v1 [`'America/Chicago' ~ `'Brief' ~ ~]] [0v5 [`'America/Chicago' ~ ~ ~ ~]]])
   s
 ::  The snapshot once the head holds 0v1 at the zone's name.
 ::
@@ -1748,7 +1761,7 @@
   =/  m  (mare ,[kept=(unit @t) shown=(unit @t)])
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  =/  saved  !<(state-11:t vase)
+  =/  saved  !<(state-12:t vase)
   =/  tasks  (project:automation schedules.automation.saved names.automation.saved ~nec)
   =/  task  (snag 0 (skim tasks |=(i=identified-task:v1:sa =('0v1' id.i))))
   ?>  ?=([~ %cron *] schedule.task.task)
@@ -1804,8 +1817,8 @@
   ;<  ~  bind:m  (ex-equal !>(shown) !>(forgotten))
   ;<  =vase  bind:m  get-save
   ;<  ~  bind:m
-    %+  ex-equal  !>((~(got by names.automation:!<(state-11:t vase)) 0v1))
-    !>(`task-names:t`[~ ~ `'Brief' ~])
+    %+  ex-equal  !>((~(got by names.automation:!<(state-12:t vase)) 0v1))
+    !>(`task-names:t`[~ ~ `'Brief' ~ ~])
   ;<  caz=(list card)  bind:m  reload
   (ex-equal !>((moves caz)) !>(`(list [id=@uv =action:c])`~))
 ::  The snapshot can come before the result. The zone is forgotten with
@@ -1873,7 +1886,7 @@
   ;<  ~  bind:m  head-acked
   ;<  caz=(list card)  bind:m  (configure &)
   ;<  =vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>(enabled.policy:!<(state-11:t vase)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(enabled.policy:!<(state-12:t vase)) !>(&))
   (ex-equal !>((moves caz)) !>(`(list [id=@uv =action:c])`~))
 ::  The rig's Steward runs; the head's watch is not acknowledged, so the
 ::  head is not live and nothing is moved.

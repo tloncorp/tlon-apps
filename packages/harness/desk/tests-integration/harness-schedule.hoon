@@ -2458,7 +2458,7 @@
 ++  zone-moves-to
   |=  [s=current-state at=@da zone=@t]
   ^-  (list [id=@uv =action:c])
-  =/  names  (my ~[[0v1 `task-names:t`[`zone ~ ~ ~]]])
+  =/  names  (my ~[[0v1 `task-names:t`[`zone ~ ~ ~ ~]]])
   (rezone:automation schedules.s names ~ ~nec at)
 ::  The head applies .action at .at, and gives its result and saved state.
 ::
