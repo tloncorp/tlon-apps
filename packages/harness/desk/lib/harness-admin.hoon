@@ -36,7 +36,7 @@
   ?~  input  ~
   =/  source  source.u.input
   ?+  -.source  ~
-    %acp  ?:(=(`our actor.u.input) `%local ~)
+    %acp  ?:(&(!(reserved client.source) =(`our actor.u.input)) `%local ~)
       %poke
     ?.  &(=(ship.source our) =(`our actor.u.input))  ~
     `%local
@@ -83,7 +83,7 @@
       'encoded as a string. Empty reads use {}.\0a\0a'
       'Read methods: harness/defaults, harness/timezone, harness/proactive, harness/tools, harness/status (provider), '
       'harness/peers, harness/peers/remote, harness/mcp/servers, harness/search, '
-      'harness/summary-models, harness/skills, harness/skill (name), harness/tlon, '
+      'harness/summary-models, harness/tlon, '
       'harness/tlon/profile, harness/tlon/contacts, harness/cron, '
       'harness/tlon/work, session/list, harness/session/config (sessionId), '
       'harness/session/snapshot (sessionId), harness/session/history (sessionId, before).\0a\0a'
@@ -110,7 +110,12 @@
       'harness/tlon/profile/set (read the profile first); '
       'harness/cron/add {id,binding,actor,kind,args}; '
       'harness/cron/edit {id,revision,args} replaces future timing/content; harness/cron/retry {id,input} resumes the failed lastInput with current credentials; harness/cron/cancel {id}; harness/cron/delete {id}; harness/cron/clear {id}. Read schedules first; only retry on an explicit human request, never uncertain delivery.\0a\0a'
-      'Skills: harness/skill/save {name,desc,body}; harness/skill/delete {name}. '
+      'harness/skills lists saved shared skills. It can be empty even when your '
+      'context lists built-in skills. Use read_skill for skills listed this turn. '
+      'harness/skill {name} reads a saved skill and its revision. '
+      'For harness/skill/save {name,desc,body,revision}, use "" to create or the '
+      'current revision to update. A saved skill overrides a built-in of the same name. '
+      'harness/skill/delete {name,revision} requires the current revision.\0a\0a'
       'Sessions: session/new {name,cwd:"/",mcpServers:[]}; session/delete {sessionId}; '
       'session/cancel {sessionId}; harness/session/rename {sessionId,name}; '
       'harness/session/fork {sessionId,name,eventCount}. '

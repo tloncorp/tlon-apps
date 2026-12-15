@@ -116,7 +116,9 @@ try {
     const result = results.get(mode)
     assert.ok(result, `missing ${mode} receipt`)
     if (mode === 'denied') assert.match(result, /not granted|rejected/)
-    else if (['invalid', 'missing-channel', 'missing-parent', 'ambiguous-destination', 'empty-profile-edit'].includes(mode)) assert.match(result, /^error: invalid Tlon action/)
+    else if (['invalid', 'missing-channel', 'missing-parent', 'ambiguous-destination', 'empty-profile-edit'].includes(mode)) {
+      assert.ok(result.startsWith(`error: invalid arguments or unavailable native state for action "${args.action}";`), result)
+    }
     else if (['create', 'channel', 'post', 'dm', 'invite', 'profile-edit', 'group-edit', 'channel-edit', 'reply-channel', 'reply-dm', 'contact-add', 'contact-remove'].includes(mode) || /^(un)?react-/.test(mode)) assert.match(result, /^accepted:/)
     if (mode === 'contacts') {
       assert.equal(JSON.parse(result).has_more, false, 'Need a complete contact list before choosing a disposable fixture')

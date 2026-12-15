@@ -651,35 +651,93 @@
   :(weld rename privacy moves)
 ::
 ++  nest-id  nest-id:spec
+::  +slugs: the names the brief asks for, the group's and one per row
+::
+::    each is its title's slug and the card's own tag, so a retry asks for
+::    the same names, and a group or channel of the owner's that this ship
+::    cannot see is unlikely to hold one. %channels-server skips a create
+::    whose name its host already uses, and %groups refuses one.
+::
+++  slugs
+  |=  [id=@t =plan]
+  ^-  [group=@tas rows=(list @tas)]
+  =/  tag  (end [3 6] (rsh [3 (met 3 prefix)] id))
+  =/  name
+    |=  [title=@t fallback=@tas]
+    ^-  @tas
+    (rap 3 (slug title fallback) '-' tag ~)
+  :-  (name title.plan %workspace)
+  =|  taken=(set @tas)
+  =/  rows  channels.plan
+  |-  ^-  (list @tas)
+  ?~  rows  ~
+  =/  base  (name title.i.rows kind.i.rows)
+  =/  pick  base
+  =/  n=@ud  2
+  |-  ^-  (list @tas)
+  ?:  (~(has in taken) pick)
+    $(pick (rap 3 base '-' (crip (a-co:co n)) ~), n +(n))
+  [pick ^$(rows t.rows, taken (~(put in taken) pick))]
+::  +slug: .title as a name, or .fallback when it has no letter
+::
+::    lowercase letters and digits from its first letter on, each other run
+::    one hyphen, at most 50 bytes so the tag and a count still fit in 64
+::
+++  slug
+  |=  [title=@t fallback=@tas]
+  ^-  @tas
+  =/  chars=tape  (cass (trip title))
+  =|  out=tape
+  |-  ^-  @tas
+  ?:  |(?=(~ chars) (gte (lent out) 50))
+    =?  out  &(?=(^ out) =('-' i.out))  t.out
+    ?~(out fallback (crip (flop out)))
+  =/  char  i.chars
+  ?:  &((gte char 'a') (lte char 'z'))
+    $(chars t.chars, out [char out])
+  ?:  &(?=(^ out) (gte char '0') (lte char '9'))
+    $(chars t.chars, out [char out])
+  ?:  |(?=(~ out) =('-' i.out))
+    $(chars t.chars)
+  $(chars t.chars, out ['-' out])
 ::  +brief: what the model does between the tap and the second call
 ::
 ++  brief
   |=  [id=@t owner=@p =plan]
   ^-  @t
   ?>  ?=(^ channels.plan)
+  =/  names  (slugs id plan)
+  ?>  ?=(^ rows.names)
   =/  rest=(list @t)
-    %+  turn  t.channels.plan
-    |=  row=channel
-    ?:  =(%notebook kind.row)
-      (rap 3 '\0a   - title "' title.row '", kind notes, and no description' ~)
+    =/  rows  t.channels.plan
+    =/  left  t.rows.names
+    |-  ^-  (list @t)
+    ?:  |(?=(~ rows) ?=(~ left))  ~
+    :_  $(rows t.rows, left t.left)
+    ?:  =(%notebook kind.i.rows)
+      (rap 3 '\0a   - title "' title.i.rows '", kind notes, and no description' ~)
     %+  rap  3
-    :~  '\0a   - title "'  title.row  '", kind '  (native-kind kind.row)
-        ', description "'  purpose.row  '"'
+    :~  '\0a   - name "'  i.left  '", title "'  title.i.rows  '", kind '
+        (native-kind kind.i.rows)  ', description "'  purpose.i.rows  '"'
     ==
   %+  rap  3
   ;:  weld
       :~  'Approved: the owner tapped Create on "'
           title.plan
           '". Make it now, exactly as the card listed, and nothing else:\0a'
-          '1. Call the tlon tool\'s create_group with title "'
+          '1. Call the tlon tool\'s create_group with name "'
+          group.names
+          '", title "'
           title.plan
           '", description "'
           description.plan
-          '" and account "owner", so the workspace is on your owner\'s ship with you as an admin. If the result starts with "rejected:", your owner\'s ship refused: stop, make nothing by any other route and tell your owner. Only if it starts with "unavailable:", check the MCP servers listed in your context, or run list_mcp_servers when none are listed: if a server acts on your owner\'s account, call its create_group with that title and description, and only when no such server is granted call the tlon tool\'s create_group without account and with owner '
+          '" and account "owner", so the workspace is on your owner\'s ship with you as an admin. If the result starts with "rejected:", your owner\'s ship refused: stop, make nothing by any other route and tell your owner. Only if it starts with "unavailable:", check the MCP servers listed in your context, or run list_mcp_servers when none are listed: if a server acts on your owner\'s account, call its create_group with that title and description, and only when no such server is granted call the tlon tool\'s create_group with that name, title and description, without account and with owner '
           (scot %p owner)
           '.\0a2. Its first channel is the chat "'
           title.i.channels.plan
-          '". A group an MCP server made already has one chat; leave it, it is renamed for you. A group the tlon tool made has none, so create that chat first, with create_channel and, when the group was made with account "owner", account "owner".'
+          '". A group an MCP server made already has one chat; leave it, it is renamed for you. A group the tlon tool made has none, so create that chat first, with create_channel, name "'
+          i.rows.names
+          '" and, when the group was made with account "owner", account "owner".'
       ==
       ?~  rest  ~
       :-  ' Then create these in this order, the way the group was made: with the tlon tool\'s create_channel and account "owner" (a kind notes row takes create_notebook with account "owner", the group and that title instead), with the same server\'s create_channel, or with the tlon tool\'s create_channel alone:'

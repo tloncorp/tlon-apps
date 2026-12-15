@@ -294,12 +294,20 @@ Group role and membership workflows use the same broad `tlon` grant:
   `reject_join_request`, `revoke_group_invite`, and `set_group_privacy` cover
   admission decisions.
 - `list_group_invites` shows this ship's invitations and join progress.
+  A row with `progress: "error"` reports a failed group operation. Only
+  `has_invite: true` indicates a valid invitation.
   `request_group_invite`, `accept_group_invite`, `decline_group_invite`, and
   `cancel_group_join` operate on that foreign-group state.
 
 Group administration requires native host or admin privileges. Refresh stale
 state before a fresh request. Group changes do not change Harness ownership
 or trusted-ship permissions.
+
+Direct reads and `resolve_citation` report which object the ship cannot
+read. For a group, channel or notebook the ship has not joined, check the
+ID and membership. A joined notebook can also lose its group read grant.
+A missing note, post, parent or reply gets a separate error. These errors
+leave the Tlon tool available for the next call.
 
 The same grant also covers:
 
@@ -418,7 +426,9 @@ it needs them. A card older than that is no longer known.
   hosts it with this ship as an admin; stop when that is `rejected:`; only
   when it is `unavailable:`, make it through the MCP server that acts on the
   owner's account, or with `create_group` and `owner` when no such server is
-  granted; then its channels. Called again with the new
+  granted; then its channels. The steps name the group and each chat or
+  gallery: its title's slug and the card's tag, the same on every call for
+  the card. Called again with the new
   `group`, it requires that group to carry the card's title, to have no
   member, pending or invited ship or token for anyone but the owner and this
   ship, to belong to no other card, to make
@@ -2405,7 +2415,7 @@ it watches again only when it loads, its owner changes, or it next takes a
 lease Steward does not hold, so a Steward updated in between is found then.
 Such a Steward still gets the owner and the gateway lease, which it serves.
 
-The hand watches the head's `/v1/schedule-events` and pokes Steward
+The hand watches the head's `/v2/schedule-events` and pokes Steward
 `%steward-automation-action-1` `%project` with the complete task set: when
 Steward acknowledges the watch on its feed, when a change alters the tasks,
 when its schedule watch is acknowledged, and when Steward holds no gateway
@@ -2419,9 +2429,9 @@ and tool grants never reach Steward. Each maps as:
 | id | the schedule's `@uv` id as text |
 | `name`, `description` | the ones a Steward edit gave it; otherwise the prompt's first line, up to 64 characters, and none |
 | `enabled` | true for an active job; false for a paused, cancelled or completed one, which stays listed so the owner can delete it |
-| `schedule` | `every` with the interval and anchor it was made from, while the job still runs the expression the hand made of them; otherwise `cron` with the expression and the IANA zone it was created with, or else the job's `UTC` or offset; `at` with the instant for a one-time job |
+| `schedule` | `every` with the interval and anchor it was made from, while the job still runs the expression the hand made of them; otherwise `cron` with the expression and the job's timezone, a zone name, `UTC` or an offset, or for a job held at an offset of the zone it was made in, that zone's name; `at` with the instant for a one-time job |
 | `payload` | `agentTurn` with the prompt; a literal reminder is a `systemEvent`, OpenClaw's kind for text that runs no agent turn |
-| `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel |
+| `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel; `none` on `tlon` with no `to` for a job that posts nothing |
 
 Agent, session, wake mode and timestamps are left absent.
 
@@ -2454,9 +2464,10 @@ bits, which the hand truncates because the job's run binding, `schedule-` and
 its id, must fit the head's 128-byte limit.
 
 - `create` needs a schedule and a prompt. A `cron` schedule's `tz` is `UTC`
-  when absent, or an IANA name looked up in the
-  [zone table](scheduling.md#tlon-messengers-scheduled-tasks), and the hand
-  keeps the name to show it back. An `every` schedule becomes the cron
+  when absent, a fixed offset, or an IANA name the head's
+  [timezone table](scheduling.md#tlon-messengers-scheduled-tasks) knows. The
+  head keeps the name and runs the job on the zone's clock through its
+  daylight-saving changes. An `every` schedule becomes the cron
   expression on `UTC` that runs at the same instants, which exists for an
   interval of whole minutes that divides an hour (15 minutes anchored at :05
   is `5,20,35,50 * * * *`), of whole hours that divides a day (4 hours
@@ -2469,7 +2480,12 @@ its id, must fit the head's 128-byte limit.
   otherwise from the update. The hand keeps the interval and anchor to show
   them back. A recurring job has no run limit and runs until it is
   cancelled. It delivers to the owner's DM when its delivery names that DM or
-  is absent, and otherwise to the channel it names. The
+  is absent, and otherwise to the channel it names. A delivery with mode
+  `none` makes a job that posts nothing: it runs in the owner's DM, where its
+  failures post, so its `to` is left out or names the owner; one that names
+  any other conversation answers `invalid` with `a task that delivers nowhere
+  runs in your DM; leave delivery.to out`. A delivery without a mode is
+  `announce`. The
   job runs as the owner in the bot's conversation there, which in a channel
   is the one shared by everyone there. It answers `created` with the new
   job's id.
@@ -2497,7 +2513,11 @@ its id, must fit the head's 128-byte limit.
 - `update` patches: `enabled` false cancels the job; a new schedule or prompt
   edits it in place, keeping its run limit if it has one, such as one the bot
   gave it in conversation, and otherwise none; a name or description only
-  updates what the hand shows. It answers `updated`.
+  updates what the hand shows. It answers `updated`. A task keeps its delivery
+  mode: an update with no `delivery`, or one with no `mode`, keeps it, and one
+  that names the other mode answers `invalid` with `a task's delivery cannot
+  change between posting and not posting; delete it and create a new one`. A
+  `delivery` with no `to` on a job that posts nothing does not move it.
 - `delete` removes the job. It answers `deleted`.
 
 These answer `invalid` with a message: an unknown zone, an `every` interval
@@ -2505,20 +2525,42 @@ under a minute, with a seconds remainder or with no cron expression (such as 45
 or 90 minutes, 7 or 36 hours, or 10 days), a create without a schedule or
 prompt, a payload kind other than the job's, a target that is not the owner's
 DM or a channel the hand can open as above, moving a task to another
-conversation, re-enabling a disabled task, and `test`, since the head cannot
-run a job once without delivering it. So does any field the hand cannot honor,
+conversation, re-enabling a disabled task, and `test`, which is not
+supported. So does any field the hand cannot honor,
 named in the message, rather than be dropped. Three are accepted at the one
 value that says what a job here does, the values Messenger's own create sends:
 `agentId` `main` (OpenClaw's default agent), `sessionTarget` `isolated` (a
 fresh session for each run) and `wakeMode` `now` (a run at its time, not at the
 next heartbeat); any other value is refused, as are a `staggerMs` other than 0,
-`payload.toolsAllow`, `webhook` delivery, `none` delivery (every run posts its
-result), `delivery.failureDestination`, `delivery.accountId` and delivery to a
+`payload.toolsAllow`, `webhook` delivery, `delivery.failureDestination`, `delivery.accountId` and delivery to a
 notes channel. Every other field is applied, except `createdAtMs` and
 `updatedAtMs`, the host's record of the task, which an edit does not set and
 the hand ignores. An id that is not one of the owner's Tlon schedules answers
 `not-found`. A head refusal, such as editing a job whose run is still in
 flight, answers `harness-error` with the head's message.
+
+A task created before the hand sent zone names is held by the head at a fixed
+offset, the one a table since retired gave its zone, and the hand remembers the zone's name and shows it.
+Each time the hand loads, in the wake that follows the load and in no other
+event, it reads its saved schedule snapshot and moves each such task to its
+zone with a `%harness-cron` `%edit` request of its own: the job as it is, with
+only the timezone changed, its runs left included, and
+[`keepNext`](scheduling.md#timing-delivery-and-retention) set. It moves a task
+that is the owner's, active and recurring, not made from an `every`, held at
+the zone's standard or daylight offset, not due, whose next run in the zone
+is its pending run at the same local date and time, and that no Steward edit
+in flight names; and only while the head is live. Each move watches `/crons/rezone-<id>`
+on its own wire before it pokes. Its result only ends the watch: the hand
+forgets the remembered zone when the schedule snapshot shows the job at the
+name, so Messenger shows the name throughout. A move the head refuses, a
+nack or a kick is logged and changes nothing, and the next load considers the
+task again; nothing is retried in between. Between the zone's run time and
+the offset's, a task waits for a later load: a 09:00 job at a winter offset in
+summer would skip its pending run, and one at a summer offset in winter would
+run again the 09:00 it has just run. A task that runs as often as its offset
+is from its zone, such as an hourly one held an hour off, is not moved while
+the two differ: the zone's next run is then a different local hour from the
+pending one. It moves once they agree.
 
 Steward admits an edit only from its configured owner, and the hand sets that
 owner whenever its own changes, so new edits come from the current owner. A
@@ -2535,8 +2577,10 @@ has it. A job created in a Tlon conversation saves none of the families that
 conversation is not offered; a job that saved them keeps them.
 
 Known limits: pausing cancels, and a cancelled job cannot be resumed; an
-`every` must have a cron expression; test runs are not supported; a zone's
-offset is fixed when the task is created; a job created in the owner's DM
+`every` must have a cron expression; test runs are not supported; a task
+created before the hand sent zone names stays at its offset until a load finds
+its pending run would keep its local date and time, which may never happen for
+a task whose window no load falls in; a job created in the owner's DM
 before the owner has written there has the narrower tools above; while the
 list is held, Messenger shows the old tasks with nothing saying they are held,
 and a delete of one answers `not-found`, so its row disappears and comes back

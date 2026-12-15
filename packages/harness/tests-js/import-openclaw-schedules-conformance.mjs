@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { Client, cookie } from './lib/ship-client.mjs'
-import { conversationsOf, idOf, nextRun, offsetOf, parseCron, run, timeOf } from '../acp/import-openclaw-schedules.mjs'
+import { conversationsOf, idOf, nextRun, parseCron, run, timeOf } from '../acp/import-openclaw-schedules.mjs'
 
 const peerUrl = process.env.PEER_URL, nest = process.env.TEST_NEST
 assert.ok(peerUrl && nest && process.env.PEER_COOKIE, 'Set PEER_URL, PEER_COOKIE and TEST_NEST')
@@ -23,10 +23,13 @@ const client = new Client()
 const marker = `schedules-${Date.now()}`
 let adds = 0, policy, directory
 // Counts the creates the import sends, repeats included.
-const counted = { call: (method, params) => {
-  if (method === 'harness/cron/add') adds++
-  return client.call(method, params)
-} }
+const counted = {
+  call: (method, params) => {
+    if (method === 'harness/cron/add') adds++
+    return client.call(method, params)
+  },
+  get initialized() { return client.initialized },
+}
 
 const now = new Date()
 // A month that is never this one, so no schedule fires during the run.
@@ -54,6 +57,7 @@ const jobs = {
   missingLocal: job({ name: 'missing-local', schedule: cron(20, 'UTC'), delivery: { to: `chat/~${client.ship}/no-such-channel` } }),
   tools: job({ name: 'tools', schedule: cron(25, 'America/Chicago'), delivery: { to: `tlon:${nest}` }, payload: { toolsAllow: ['web_search', 'web_fetch'] } }),
   silent: job({ name: 'silent', schedule: cron(30, 'UTC'), delivery: { mode: 'none' } }),
+  unrecorded: job({ name: 'unrecorded', schedule: cron(50, 'UTC'), delivery: null }),
   off: job({ name: 'off', enabled: false, schedule: cron(35, 'UTC'), delivery: { to: owner } }),
   interval: job({ name: 'interval', schedule: { kind: 'every', everyMs: 3_600_000, anchorMs: now.getTime() }, delivery: { to: owner } }),
   event: job({ name: 'event', schedule: cron(40, 'UTC'), payload: { kind: 'systemEvent', message: undefined, text: 'Fixture event text.' }, delivery: null }),
@@ -62,9 +66,9 @@ const jobs = {
 // Imported separately, with --runs.
 jobs.limited = job({ name: 'limited', schedule: cron(45, 'UTC'), delivery: { to: owner } })
 const limitedExport = { jobs: [jobs.limited], snapshotRevision: 's2', total: 1, offset: 0, limit: 200, hasMore: false, nextOffset: null, deliveryPreviews: {} }
-const exported = { jobs: Object.values(jobs).filter((entry) => entry !== jobs.limited), snapshotRevision: 's1', total: 13, offset: 0, limit: 200, hasMore: false, nextOffset: null, deliveryPreviews: {} }
-const imported = ['dm', 'dmBare', 'channel', 'channelBare', 'once']
-const expected = (name) => ({ dm: `dm/${owner}`, dmBare: `dm/${owner}`, once: `dm/${owner}`, silent: `dm/${owner}` })[name] ?? nest
+const exported = { jobs: Object.values(jobs).filter((entry) => entry !== jobs.limited), snapshotRevision: 's1', total: 14, offset: 0, limit: 200, hasMore: false, nextOffset: null, deliveryPreviews: {} }
+const imported = ['dm', 'dmBare', 'channel', 'channelBare', 'once', 'silent']
+const expected = (name) => ({ dm: `dm/${owner}`, dmBare: `dm/${owner}`, once: `dm/${owner}`, silent: `dm/${owner}`, unrecorded: `dm/${owner}` })[name] ?? nest
 
 async function importing(options = {}) {
   adds = 0
@@ -130,29 +134,30 @@ try {
   assert.match(line(first.output, 'missing'), /refused: .*no-such-channel/)
   assert.match(line(first.output, 'missing-local'), /refused: .*no-such-channel/)
   assert.match(line(first.output, 'tools'), /refused: limited to 2 tools; .*--widen-tools/)
-  assert.match(line(first.output, 'silent'), /refused: delivery is off \(mode none\); .*--none-to-owner-dm/)
+  assert.match(line(first.output, 'silent'), /\(delivery none\) \| imported, next run .*runs without posting; failures go to the owner's DM/)
+  assert.match(line(first.output, 'unrecorded'), /refused: no destination in the export .*--none-to-owner-dm/)
   assert.match(line(first.output, 'off'), /disabled, not imported/)
   assert.match(line(first.output, 'interval'), /refused: Harness has no interval schedules/)
   assert.match(line(first.output, 'event'), /refused: a systemEvent task, not an agent turn/)
   assert.equal(line(first.output, 'heartbeat'), undefined, 'built-in jobs are left out')
-  assert.match(first.output, /^imported 5, refused 6, disabled 1, of 12 tasks\.$/m)
+  assert.match(first.output, /^imported 6, refused 6, disabled 1, of 13 tasks\.$/m)
   const held = await schedules()
   assert.equal(held.size, before.size + imported.length)
-  for (const name of ['missing', 'missingLocal', 'tools', 'silent', 'off', 'interval', 'event']) assert.ok(!held.has(idOf(jobs[name])), name)
+  for (const name of ['missing', 'missingLocal', 'tools', 'unrecorded', 'off', 'interval', 'event']) assert.ok(!held.has(idOf(jobs[name])), name)
   for (const name of imported) {
     const { schedule, payload } = jobs[name], made = held.get(idOf(jobs[name]))
     assert.ok(made, name)
-    const timezone = schedule.kind === 'cron' ? offsetOf(schedule.tz, now) : 'UTC'
+    const timezone = schedule.kind === 'cron' ? schedule.tz : 'UTC'
     assert.deepEqual(
-      { schedule: made.schedule, timezone: made.timezone, destination: made.destination, remaining: made.remaining, actor: made.actor, binding: made.sourceBinding, prompt: made.prompt, state: made.state, kind: made.kind },
+      { schedule: made.schedule, timezone: made.timezone, destination: made.destination, remaining: made.remaining, actor: made.actor, binding: made.sourceBinding, prompt: made.prompt, state: made.state, kind: made.kind, deliveryMode: made.deliveryMode },
       { schedule: schedule.kind === 'cron' ? schedule.expr : once, timezone, destination: expected(name), remaining: schedule.kind === 'cron' ? null : 1,
-        actor: owner, binding: conversations[expected(name)], prompt: payload.message, state: 'active', kind: 'prompt' }, name)
+        actor: owner, binding: conversations[expected(name)], prompt: payload.message, state: 'active', kind: 'prompt', deliveryMode: name === 'silent' ? 'none' : 'announce' }, name)
     // The import's copy of the head's calendar dates the first run as the head does.
     const first = schedule.kind === 'cron' ? nextRun(parseCron(schedule.expr), timezone, now.getTime()) : Date.parse(once)
     assert.equal(timeOf(made.next), first, `${name} next run`)
   }
-  assert.ok(['-05:00', '-04:00'].includes(held.get(idOf(jobs.dm)).timezone))
-  assert.equal(held.get(idOf(jobs.dmBare)).timezone, '+05:30')
+  assert.equal(held.get(idOf(jobs.dm)).timezone, 'America/New_York')
+  assert.equal(held.get(idOf(jobs.dmBare)).timezone, 'Asia/Kolkata')
   assert.equal(held.get(idOf(jobs.channel)).timezone, 'UTC')
   // Worked out by hand: 09:05 at +05:30 on the 1st is 03:35 UTC that day, in
   // the first year whose `month` is still ahead.
@@ -163,9 +168,9 @@ try {
   console.log('--- second run of the same file')
   const second = await importing()
   assert.equal(second.code, 0)
-  assert.equal(adds, imported.length, 'the repeats go to the head, which checks them')
+  assert.equal(adds, 0, 'a rerun is judged from the listing and sends no create')
   for (const name of imported) assert.match(line(second.output, jobs[name].name), /\| already there, next run /, name)
-  assert.match(second.output, /^already there 5, refused 6, disabled 1, of 12 tasks\.$/m)
+  assert.match(second.output, /^already there 6, refused 6, disabled 1, of 13 tasks\.$/m)
   assert.deepEqual(await schedules(), held, 'a second run creates nothing')
   const repeat = await cli('--dry-run')
   assert.equal(repeat.code, 0)
@@ -176,15 +181,17 @@ try {
   quiet(widened.output)
   assert.equal(widened.code, 0)
   assert.match(line(widened.output, 'tools'), /\| imported, next run .*WARNING: was limited to 2 tools/)
-  assert.match(line(widened.output, 'silent'), /\| imported, next run .*posts to the owner's DM/)
-  assert.match(widened.output, /^imported 2, already there 5, refused 4, disabled 1, of 12 tasks\.$/m)
+  assert.match(line(widened.output, 'unrecorded'), /\| imported, next run .*posts to the owner's DM/)
+  assert.match(line(widened.output, 'silent'), /\| already there/)
+  assert.match(widened.output, /^imported 2, already there 6, refused 4, disabled 1, of 13 tasks\.$/m)
   const after = await schedules()
   assert.equal(after.size, held.size + 2)
-  for (const name of ['tools', 'silent']) {
+  for (const name of ['tools', 'unrecorded']) {
     const made = after.get(idOf(jobs[name]))
     assert.equal(made.destination, expected(name), name)
     assert.equal(made.sourceBinding, conversations[expected(name)], name)
     assert.equal(made.remaining, null, name)
+    assert.equal(made.deliveryMode, 'announce', name)
   }
 
   console.log('--- after the owner edits an imported schedule')
@@ -196,7 +203,7 @@ try {
   assert.equal(rerun.code, 1, 'a schedule that differs from its task fails the run')
   assert.match(line(rerun.output, 'dm'), /\| exists but differs \(edited since import\?\); left as it is/)
   assert.match(line(rerun.output, 'channel'), /\| already there/)
-  assert.match(rerun.output, /^already there 4, exists but differs 1, refused 6, disabled 1, of 12 tasks\.$/m)
+  assert.match(rerun.output, /^already there 5, exists but differs 1, refused 6, disabled 1, of 13 tasks\.$/m)
   assert.deepEqual(await schedules(), edited, 'the edited schedule is left as it is')
   assert.equal(edited.get(original.id).schedule, `0 17 1 ${month} *`)
 

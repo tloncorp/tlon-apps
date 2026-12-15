@@ -58,6 +58,13 @@ offset rather than guessing. When due, the head admits a literal notification
 and publication without inference or command parsing. `/cancel` in its text
 remains text. Provider availability and credits are not needed at delivery time.
 
+`cron_add` and `schedule_once` take an optional `deliveryMode`. `announce`,
+the default, posts each run's final message; `none` makes a task that runs
+without posting it. Any other value is refused. A literal reminder's text is
+its only output, so a reminder refuses `none`, whoever asks. Listings give each
+row's `deliveryMode`; a row's `delivery` is still the status of its last run's
+publication.
+
 Scheduled agents receive the source configuration and permitted tools, not its
 transcript or document membership. A source conversation that uses the default
 model gives its schedule the default in force when each run starts; one with a
@@ -90,10 +97,25 @@ coalesces to one run, never a missed-run backlog. A limited job's count advances
 in the same Gall transaction as ledger admission. Pending execution or pending,
 claimed or uncertain publication blocks another run of that schedule.
 
-A run's final message goes to the conversation that created the job. To post
-elsewhere, the run uses the ship-wide `tlon` tool, which it has when the creating
+A run of a task that posts (`announce`) sends its final message to the
+conversation that created the job. To post elsewhere, the run uses the ship-wide `tlon` tool, which it has when the creating
 conversation's grants include `tlon`. An owner DM has it; other conversations take
 their grants from Settings → Defaults when they are created.
+
+A task whose `deliveryMode` is `none` posts no reply. Its run conversation is
+told so when the task is created: its final message is posted nowhere, it does
+the work with its tools, and what the brief says to post or send it posts with
+a tool. A run of it that ends with a reply is settled as completed with no
+outbox record, as a silent turn is, so the reply stays in the run's
+conversation. A failed run still posts its failure notice to the task's
+conversation and can be retried; a retry that succeeds posts nothing. A
+cancelled run is posted as any other. The next run, the count and completion
+advance when a run is admitted, whatever its outcome.
+
+An edit cannot change a task's delivery mode. `deliveryMode` in an edit's
+`args` is accepted when it is left out or equals the task's, so timing and
+prompt edits work on a silent task; any other value is refused with `A
+schedule's delivery mode cannot change; delete it and create a new one`.
 
 A prompt the configured owner schedules in a DM, channel or thread can open
 Kernel browser sessions and use an existing website sign-in through its
@@ -121,9 +143,9 @@ the Tlon hand's Context Lens record for it is final.
 A turn is silent when its reply says nothing, by the rule the Tlon hand uses
 for a [channel message heard without a mention](tlon.md): empty or whitespace,
 or only the token `NO_REPLY` in any letter case, with ASCII punctuation at
-either end allowed. A reply with any other text, such as `Sure. NO_REPLY`, is
-posted as written. The answer must also have ended on its own. An answer with
-no text that stopped cleanly counts on every provider route, including the two
+either end allowed. In a task that posts, a reply with any other text, such
+as `Sure. NO_REPLY`, is posted as written. The answer must also have ended on
+its own. An answer with no text that stopped cleanly counts on every provider route, including the two
 that report it as a failed request: the Chat Completions streaming route, and
 the Anthropic route for an `end_turn` with no text and no tool call. That
 failed request settles the run silent at once; it does not move to a fallback
@@ -140,6 +162,19 @@ uncertain sends are not retried automatically. See [hand receipts](hands.md#clai
 Listings give `remaining` as the runs a job has left, or `null` for a job with
 no limit. An edit replaces the count: `args` without `runs` removes the limit.
 
+An edit (`harness/cron/edit`, or `%edit` on `%harness-cron`) may move a job's
+next run anywhere, as an owner's retime may mean to. With `keepNext: true` in
+its `args`, the edit must keep the job's pending run at its local date and
+time: the head reads the job's current next run as a wall-clock date and time
+on its current timezone, reads that wall time in the replacement's timezone (a
+time a clock change skips is the change, one it repeats the first, as for any
+run), and refuses the edit with `The next run would not keep its local date
+and time; edit again later` unless the replacement's next run is that instant.
+An earlier next run would run a slot the job already ran, a later one skip the
+pending run. The check is made when the edit applies, where the next run is
+computed. A `keepNext` that is not a boolean is refused with `keepNext must be
+true or false`; the head does not store it.
+
 The head retains up to 64 schedule records across all hands. Cancel stops future
 work but cannot retract dispatched effects. Clear is allowed only for completed
 or cancelled jobs whose work is settled. An unfired cancellation's unused run
@@ -148,6 +183,9 @@ receipts remain; clearing disables the run binding and strips its tool grants.
 
 The head's one schedule wake also carries owner proactivity's hourly check
 while it is on and has its wording; see [owner proactivity](proactivity.md).
+A run or hourly check on a subscription login that is about to expire renews
+the login before its first request; see
+[provider authentication](acp.md#provider-authentication).
 
 ## Importing OpenClaw scheduled tasks
 
@@ -172,35 +210,77 @@ On a moon, in this order:
 1. Save the export while OpenClaw still runs.
 2. Stop OpenClaw, so that the two runtimes never both run a task.
 3. Start Harness with the owner set. The importer can open the owner's DM
-   and channels the bot may post in, even before the first message. A task
-   targeting a thread needs an existing conversation in that thread.
+   and channels the bot may post in, even before the first message, and a
+   thread in either while the thread's first message is on the bot's ship.
 4. Run with `--dry-run`, which creates nothing, and read what it prints.
 5. Run again without it.
+
+The script sets each destination up through the Tlon hand's
+`harness/tlon/schedule-destination`, given the owner, an address and `open`.
+The address is a DM or channel as a binding names it (`dm/~owner`,
+`chat/~host/name`, `heap/…`, `diary/…`) or a thread in one:
+`dm/~owner/~author/~da`, where `~author` wrote the thread's first message and
+`~da` is when it was sent, or `chat/~host/name/~da` for the post that starts
+it. The hand answers with the binding a schedule there runs in and whether it
+is ready, or with `refuse` and the reason, and opens the conversation only
+when `open` is true. Before either, a thread's first message must be on the
+bot's ship and not deleted: a channel post that %channels holds, or a DM
+message %chat holds under the id in the address. Otherwise the answer is
+`the first message of that thread is not in chat/~host/name; it may have been
+deleted` (`in the DM with ~owner` for a DM) and nothing is opened.
 
 Each task is mapped this way:
 
 - A cron task becomes a recurring prompt with no run count, so it runs until
-  it is cancelled, as it did in OpenClaw. Its timezone becomes the
-  zone's offset on the day of the import, such as `-05:00` for
-  America/New_York in winter; a zone at UTC+0 is sent as `UTC`. The offset is
-  fixed: a task imported in winter runs an hour off, in local time, while
-  daylight saving is in effect. A cron task with no `tz` is refused, because
-  it ran in the OpenClaw host's zone, which the export does not record.
+  it is cancelled, as it did in OpenClaw. Its timezone is the zone's name,
+  such as `America/New_York`, so it follows the zone's daylight-saving
+  changes. A `tz` that is itself an offset is sent as that fixed offset, and
+  a zero offset as `UTC`. A cron task with no `tz` is refused, because it ran
+  in the OpenClaw host's zone, which the export does not record; so is a zone
+  name the script's runtime does not know. The ship reads a name from its own
+  zone table, which no read exposes, so a dry run cannot tell whether the
+  ship knows the zone. When the ship refuses a create, the task's line keeps
+  the ship's message and adds "(the ship may not know the zone <name>)".
 - A one-time (`at`) task becomes a one-time prompt at the same instant, in UTC.
   One whose time has passed, or is more than ten years away, is refused.
 - A delivery `to` naming the owner's ship (`~ship`, `dm/~ship`, `dm:~ship`,
   with or without `tlon:`) posts to the owner's DM; a nest such as
   `chat/~host/name`, `heap/…` or `diary/…`, with or without `tlon:`, `group:`
   or `room:`, posts to that channel. Before opening a channel, the hand checks that it exists on the bot’s ship and that the bot is allowed to post there.
-- A task with a `threadId` posts to the existing conversation in that thread.
-  With none, it is refused, unless `--threads-to-parent` sends it to the DM
-  or channel instead.
+- A task with a `threadId` posts into that thread: to the bot's conversation
+  there, or, where there is none yet, to one the script opens, as for a DM or
+  channel. A channel thread's address names no author, so the one in the
+  export's `threadId` is dropped. A DM `threadId` without an author is read
+  as a message the DM's other ship wrote, which is how OpenClaw sends a reply
+  to it. Every task for a thread, conversation or
+  not, is checked as above before anything is created, in the preview, the
+  dry run and the import. A thread whose first message is not on the bot's
+  ship is refused with the hand's reason and
+  `--threads-to-parent posts to its DM or channel instead`.
+- `--threads-to-parent` posts a thread's task to its DM or channel instead,
+  unless the bot already has a conversation in that thread whose first
+  message is still there. A thread refused for another reason, such as
+  replies being off, stays refused.
+- A rerun compares the thread an existing schedule names by its parent's
+  time, not as text, since kernels print a date differently
+  (`~2026.1.5` or `~2026.01.05`).
+- A task whose delivery is off (`mode: none`) becomes a schedule with
+  `deliveryMode` `none`, which runs without posting, in the owner's DM, where
+  its failures post. Its `to` and `threadId` are not used. Its line shows
+  `(delivery none)` after the destination and notes that it runs without
+  posting. A desk from before delivery modes would ignore the mode and post
+  every run, so the script checks the desk before it opens a conversation for
+  or creates such a task: unless the desk's `initialize` lists `silent` among
+  `_meta["harness/cron"]` capabilities, the task is refused with `this desk
+  cannot run a task without posting; update Harness first`, and the rest are
+  imported.
 
 These are refused, with the reason:
 
 - a task that is not an agent turn (a system event, command, script or
   heartbeat), one with a trigger script, which would run every time, and one
-  on an interval (`every`) or another schedule kind;
+  on an interval (`every`) or another schedule kind. A system event with
+  delivery off is refused as `a reminder that posts nowhere does nothing`;
 - a task whose prompt OpenClaw treats as untrusted outside content: one in a
   hook session (`session:hook:…`), one whose payload has an
   `externalContentSource`, and one that sets `allowUnsafeExternalContent`.
@@ -213,9 +293,9 @@ These are refused, with the reason:
   giving the list's size. Any other list, an empty one included whatever its
   marker, is refused; `--widen-tools` imports these tasks with a warning on
   each, giving the size of the list it had;
-- delivery off (`mode: none`), or no destination in the export, since every
-  schedule posts its result. `--none-to-owner-dm` posts these to the owner's
-  DM;
+- no destination in the export: no `delivery`, or an `announce` delivery
+  with no `to`, for which OpenClaw chose its last conversation.
+  `--none-to-owner-dm` posts these to the owner's DM;
 - another ship's DM, a notebook, a webhook or another transport;
 - a task past the head's 64 schedule records, counting those already held.
 
@@ -233,13 +313,20 @@ session the task used.
 count of N runs instead, after which it stops. A desk with optional run
 counts accepts any N up to 1,000,000; a desk from before them accepts only 1
 to 100, its own ceiling, and refuses a recurring schedule without one, with
-its general validation message; the script then adds "if this desk predates
-optional run counts, rerun with --runs 100" to the task's line, and a rerun
-with `--runs 100` imports those tasks. Nothing is retried on its own.
+its general validation message. It also takes only `UTC` or a fixed offset as
+a timezone. For a task in `UTC` or at a fixed offset, the script then adds
+"if this desk predates optional run counts, rerun with --runs 100" to the
+task's line, and a rerun with `--runs 100` imports those tasks. A task in a
+named zone needs a desk that knows named zones, so its line says "this desk
+may predate named zones: update Harness before importing it" instead. Nothing
+is retried on its own, and a named zone is never sent as an offset instead.
 
 For each new cron task the script prints "runs until cancelled", or with
 `--runs` the date of its last run, worked out from the expression and the
-offset; when the four-year search runs out first, it prints the last run it
+zone. For a named zone it follows the head's rule for daylight-saving
+changes, but from the runtime's time zone data rather than the head's own
+table, so it is the script's best account, not a guarantee. When the
+four-year search runs out first, it prints the last run it
 finds, and a date more than a hundred years away is not worked out: the line
 says it runs for more than a hundred years. For an expression outside the
 grammar above it says so; the head decides whether to accept it. For a
@@ -248,24 +335,55 @@ and the runs it has left, or says it runs until cancelled when it has no
 count; a stopped schedule with no count shows only its state. A schedule that
 ends within 30 days is marked, so the operator can tell the owner.
 
-The schedule id is derived from the OpenClaw task's id, so a rerun repeats the
-same creates. The head answers each with the schedule it holds, and the script
-compares that schedule's timing, prompt, conversation and kind with the task:
-the same is reported as already there, and a schedule edited in Harness since
-the import as existing but different, left as it is. A rerun without
-`--runs` over a task an earlier import made with a count, unchanged since,
-reports it as existing with a run limit and leaves it as it is, without
-sending its create; that is not a failure. With `--runs N`, a schedule that
+The schedule id is derived from the OpenClaw task's id, so a rerun finds the
+schedules an earlier run made in the ship's listing, and sends no create for
+them: the head keeps a schedule's first create and refuses a different one
+under the same id. The script compares the listed schedule's timing, prompt,
+conversation, kind and delivery mode with the task, a row with no mode
+counting as `announce`: the same is reported as already there, and a schedule
+edited in Harness since the import as existing but different, left as it is.
+A rerun without `--runs` over a task an earlier import made with a count,
+unchanged since, reports it as existing with a run limit and leaves it as it
+is; that is not a failure. With `--runs N`, a schedule that
 has no count or more than N runs left differs from the task, since an edit
-in Harness gave it that; fewer runs left are runs already used. A rerun that
-would create a task differently is refused by the head. That happens after
-the zone's offset changes, after the conversation gets a new binding, or with
-a different choice of options.
+in Harness gave it that; fewer runs left are runs already used.
+
+A cron task imported before the script sent zone names holds the offset its
+zone had on the day of the import. A rerun reports such a schedule, one that
+differs from its task only in holding one of the offsets its zone has during
+the year, as "exists at the fixed offset -05:00; --rezone moves it to
+America/New_York", changes nothing, and does not fail. The script cannot tell
+it from a schedule the owner edited to that offset, so the move is asked for:
+with `--rezone`, it edits each active one to the named zone, keeping its id,
+run conversation, destination, grants and runs left, and prints "moved to
+<zone>" with the next run. Only an active schedule is moved, since an edit
+would make a completed one active again: without `--rezone`, the line of a
+completed, cancelled or paused one says "it is <state>, so --rezone would not
+move it", and with it, that it holds the offset and why it was not moved. A
+dry run with `--rezone` prints "would move to <zone>" and changes nothing.
+
+A move keeps the schedule's pending run at its local date and time: the
+zone's next run must be that wall time read in the zone. Between the zone's
+run time and the offset's it is not. For a 09:00 schedule at `-05:00` while
+New York is at `-04:00`, between 13:00Z and 14:00Z the zone's next run is the
+next day's, which would skip today's; for one at `+11:00` while Sydney is at
+`+10:00`, between its 22:00Z run and 23:00Z Sydney's next 09:00 is the one it
+has just run. Then the script sends no edit, in a dry run or a real one, and
+prints "holds the fixed offset -05:00; not moved because its next run would
+not keep its local date and time; run again after <time>", with the zone's
+next run when that comes first and otherwise the schedule's; that is not a
+failure. Its edit sends `keepNext: true`, so the head checks the same at the
+moment it applies the edit. A head from before `keepNext` would ignore the
+key, and there only the script's check applies. A move the head refuses,
+because the schedule changed since it was listed, a run or delivery is
+pending, its next run would not keep its local date and time, or its
+authority is gone, is reported with the head's message.
 
 The script prints one line per task, with its label, schedule, destination,
 outcome and notes, then totals. It prints no prompt. It exits non-zero when a
-create fails, a schedule differs from its task, or the ship is not set up for
-the owner, and zero otherwise, refusals included. A malformed export is
+create or a move fails, a schedule differs from its task, or the ship is not
+set up for the owner, and zero otherwise, refusals and schedules left at a
+fixed offset included. A malformed export is
 reported by position only, without its text.
 
 ## Native and ACP API
@@ -282,8 +400,10 @@ Owner-authenticated ACP clients use:
 `id` is a canonical native `@uv` string, such as `0v1`; use a fresh id for new
 work. Repeating a create with the same id and payload returns the existing job;
 a conflicting payload is rejected. `kind` is `prompt` or `reminder`, and `args`
-contains that tool's fields. On a Tlon binding, an `actor` who is not the bot's
-owner is rejected. The source binding supplies the hand, destination
+contains that tool's fields, `deliveryMode` included. `initialize` advertises
+`_meta["harness/cron"]` version 1 with capabilities `prompt`, `reminder` and
+`silent`; `silent` says the scheduler takes `deliveryMode`. On a Tlon binding, an
+`actor` who is not the bot's owner is rejected. The source binding supplies the hand, destination
 and source session; callers cannot replace these through the job arguments.
 
 Native applications watch `/crons/[request-id]` on `%harness`, then poke mark
@@ -295,8 +415,8 @@ Model tools additionally require an exact outstanding request and source input;
 listing and cancellation cannot expose another source binding's schedules.
 
 To follow changes instead of polling, a same-ship agent watches
-`/v1/schedule-events` on `%harness`. Each fact has mark `%harness-schedules-1`
-(`mar/harness/schedules-1.hoon`) and holds the whole schedule set, typed
+`/v2/schedule-events` on `%harness`. Each fact has mark `%harness-schedules-2`
+(`mar/harness/schedules-2.hoon`) and holds the whole schedule set, typed
 `schedules:harness-cron`, a `(map @uv schedule)`. A new subscriber first
 receives one such fact, empty when there are none; that fact goes to it only.
 After any event that changes a schedule (create, edit, cancel, delete, clear,
@@ -309,8 +429,10 @@ many rows a snapshot carries. When the subscription is kicked, the subscriber
 watches the path again and replaces its copy from the fresh snapshot that
 watch gives. The map holds stored schedule fields only; the row fields that
 `/cron/json` derives from hand state, such as `execution` and `delivery`, are
-not part of it. A change to the fact's shape would come as a new mark on a
-new path version, leaving this one as it is. Foreign ships cannot watch the
+not part of it. A change to the fact's shape comes as a new mark on a new
+path version. The earlier `/v1/schedule-events`, whose schedules had no
+delivery mode, is no longer served: a load of `%harness` kicks its
+subscribers, and a watch on it is refused. Foreign ships cannot watch the
 path.
 
 The JavaScript `HandClient` wraps these as `schedule(binding, options)`,
@@ -326,30 +448,45 @@ a cancelled job cannot be resumed, a job cannot move to another conversation,
 an `every` schedule runs only as a cron expression, so its interval must divide
 an hour or a day or be a week, and there are no test runs. A task can go to
 the owner's DM or any channel the bot can post in; the hand opens the
-conversation if nobody has written there yet. A recurring job
+conversation if nobody has written there yet. A task with `delivery.mode`
+`none` is a schedule that posts nothing, run in the owner's DM, and an edit
+cannot change a task between posting and not posting. A recurring job
 created there has no run limit and runs until it is cancelled; an edit there
 keeps the limit a job already has. Tasks another runtime left in Steward stay
 on the screen, not replaced, until the hand has a task of its own.
 
 Messenger names the owner's timezone as an IANA zone, such as
-`America/Chicago`. `desk/lib/harness-zones.hoon` maps every zone and link in the
-tz database to the UTC offset it had on its generation date, 2026-11-23, and
-the job is created at that fixed offset. A zone that observes daylight saving
-therefore runs an hour off for part of the year, until the table is regenerated
-with `python3 scripts/generate-zones.py` from `packages/harness` and the task is
-created again. A zone the table does not know is refused.
+`America/Chicago`. The hand sends the name, and the job keeps it and runs on
+the zone's clock through its daylight-saving changes. The names known are
+those of the head's timezone table, `desk/lib/harness-timezone.hoon`: the
+current Region/City zones, `UTC`, and the older names its generator keeps
+because browsers and phones send them. Any other name is refused as an unknown
+timezone, including an old alias the table does not have, such as `Japan`,
+`US/Michigan` or `EST5EDT`. A fixed offset such as `-05:00` is sent as it is.
+
+A task made there before the hand sent zone names is held at a fixed offset,
+the one a table since retired gave its zone. The hand considers such tasks again each time it loads, and
+moves each to its zone, keeping its id, run conversation, runs left and
+delivery mode, when its pending run keeps its local date and time: the task
+is active and recurring, its offset is one its zone has, it is not due, and
+its next run in the zone is its pending run's wall time read in the zone. A
+task that fails any of these, or whose move the head refuses, is left as it is
+until a later load. A task that runs as often as its offset is from its zone,
+such as an hourly one held an hour off, is not moved while the two differ: the
+zone's next run is then a different local hour from the pending one. It moves
+once they agree.
 
 ## Verification
 
 `desk/tests/harness-cron.hoon` tests strict calendar parsing;
 `desk/tests/harness-schedule.hoon` tests shared validation, isolation, evidence
-gates and advancement with and without a run count;
-`desk/tests/harness-zones.hoon` pins the zone table and checks every offset
-parses. `desk/tests/harness.hoon` tests which turns are silent. The opt-in
+gates and advancement with and without a run count.
+`desk/tests/harness.hoon` tests which turns are silent. The opt-in
 `desk/tests-integration/harness-schedule.hoon` exercises full-agent reload,
 single-timer replacement, durable schedule ownership, scheduling within a
-hand's ceiling and silent runs on the Responses, Chat Completions and Anthropic
-routes. Run
+hand's ceiling, silent runs on the Responses, Chat Completions and Anthropic
+routes, the Tlon hand's move of a task to its zone under `keepNext`, and a
+zone's local time across a clock change. Run
 `tests-js/cron-conformance.mjs` with `SHIP_URL` and `SHIP_COOKIE` on a development
 ship to exercise a non-Tlon hand, native/ACP parity, model-created schedules,
 literal delivery, recursive-call denial and source revocation. It uses a local
@@ -359,7 +496,8 @@ fixture schedules without changing global defaults or Tlon policy.
 refusals, ids, offsets, run counts and stop dates offline.
 `tests-js/import-openclaw-schedules-conformance.mjs` opens a DM and a channel
 conversation with the owner on fake ships, then checks a dry run, an import
-read back from `harness/cron`, a rerun that creates nothing, a task aimed at a
-missing conversation, `--widen-tools` and `--none-to-owner-dm`, a rerun
+read back from `harness/cron`, a task with delivery off imported silent, a
+rerun that creates nothing, a task aimed at a missing conversation,
+`--widen-tools` and `--none-to-owner-dm`, a rerun
 after an imported schedule is edited, and an import with `--runs 100` followed
 by a rerun without it.
