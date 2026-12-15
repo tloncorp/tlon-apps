@@ -113,6 +113,7 @@
   `[vol p.q.i.named]
 ++  command-wire  ^-  wire  /deputy/command/(scot %uv cid)
 ++  run-wire  ^-  wire  /deputy/run/(scot %p peer)/(scot %uv cid)
+++  book-wire  ^-  wire  /deputy/notebook/(scot %p peer)/(scot %uv cid)
 ++  bucket-wire  ^-  wire  /deputy/bucket/(scot %p peer)/(scot %uv cid)
 ++  answer-path  ^-  path  /v1/deputy/(scot %uv cid)
 ::
@@ -252,6 +253,19 @@
   ;<  ~  bind:m  setup-bot
   ;<  caz=(list card)  bind:m  ((do-as peer) (do-response %done ~))
   (ex-cards caz (ex-answer %done ~))
+::
+++  test-only-the-owner-can-forward-a-notebook-receipt
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-bot
+  =/  res=response:v1:n  [cid %notebook [peer %plans] *notebook:n %private]
+  ;<  caz=(list card)  bind:m
+    ((do-as peer) (do-poke %notes-response-1 !>(res)))
+  ;<  ~  bind:m  (ex-cards caz ~[(ex-fact ~[answer-path] %notes-response-1 !>(res))])
+  %-  ex-fail
+  %-  (do-as ~zod)
+  (do-poke %notes-response-1 !>(res))
 ::
 ++  test-deputy-owner-failure-reaches-the-harness
   %-  eval-mare
@@ -492,9 +506,24 @@
   ;<  ~  bind:m  setup-owner
   ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
   ;<  caz=(list card)  bind:m  ((do-as peer) (do-command notebook))
-  %+  ex-cards  caz
-  %^  ex-run  %notes  %notes-action-1
-  !>(`action:v1:n`[cid %create-group-notebook 'Plans' [~dev %club] ~])
+  ;<  ack=(list card)  bind:m
+    (do-agent book-wire [~dev %notes] %poke-ack ~)
+  =/  res=response:v1:n  [cid %notebook [~dev %plans] *notebook:n %private]
+  ;<  got=(list card)  bind:m
+    (do-agent book-wire [~dev %notes] %fact %notes-response-1 !>(res))
+  ;<  ~  bind:m
+    %+  ex-cards  caz
+    :~  %^  ex-poke  book-wire  [~dev %notes]
+        :-  %notes-action-1
+        !>(`action:v1:n`[cid %create-group-notebook 'Plans' [~dev %club] ~])
+    ==
+  ;<  ~  bind:m
+    %+  ex-cards  ack
+    ~[(ex-task book-wire [~dev %notes] %watch /v1/request/(scot %uv cid))]
+  %+  ex-cards  got
+  :-  (ex-task book-wire [~dev %notes] %leave ~)
+  :-  (ex-poke /deputy/response [peer %steward] %notes-response-1 !>(res))
+  (ex-reply %done ~)
 ::
 ++  test-deputy-create-notebook-in-an-unknown-group-is-answered-refused
   %-  eval-mare
