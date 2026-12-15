@@ -79,9 +79,10 @@
   ==
 +$  lens-sync
   [enabled=$~(| ?) owner=(unit @p) after=@da records=(map input-id:h lens-record) error=@t]
-::  What a schedule took from a Steward edit: the IANA zone it was created
-::  in, which the head keeps only as an offset, the every schedule it was
-::  made from, and the name and description Harness jobs do not have.
+::  What a schedule took from a Steward edit: the IANA zone of a job the
+::  head holds at a fixed offset of that zone, which projection shows in
+::  the offset's place, the every schedule it was made from, and the name
+::  and description Harness jobs do not have.
 +$  task-names
   $:  zone=(unit @t)
       every=(unit cadence)
