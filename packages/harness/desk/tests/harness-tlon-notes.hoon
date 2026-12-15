@@ -10,7 +10,8 @@
     %-  tree:imports
     %-  args
     '[{"type":"note","title":"First","text":""},{"type":"folder","title":"Folder","children":[{"type":"note","title":"Nested","text":"Body"}]}]'
-  (expect-eq !>([2 1 4]) !>((sizes:imports tree)))
+  ?>  ?=(%& -.tree)
+  (expect-eq !>([2 1 4]) !>((sizes:imports p.tree)))
 ++  test-import-rejects-malformed-or-lossy-payload
   =/  bad=(list @t)
     :~  '[]'  '{}'  '[{"type":"note","title":"A"}]'
@@ -20,10 +21,10 @@
         '[{"type":"folder","title":"A","children":{}}]'
         '[{"type":"unknown","title":"A"}]'
     ==
-  (expect !>((levy bad |=(raw=@t =(~ (mole |.((tree:imports (args raw)))))))))
+  (expect !>((levy bad |=(raw=@t ?=([%| @] (tree:imports (args raw)))))))
 ++  test-import-node-cap
   =/  value=json  [%a (reap 101 (need (de:json:html '{"type":"note","title":"A","text":""}')))]
-  (expect !>(=(~ (mole |.((tree:imports (args (en:json:html value))))))))
+  (expect !>(?=([%| @] (tree:imports (args (en:json:html value))))))
 ++  test-import-depth-cap
   =/  value=json  [%a ~[[%o (~(put by *(map @t json)) 'unused' ~)]]]
   (expect !>(=(~ (mole |.((nodes:imports value 9 0))))))
@@ -125,6 +126,31 @@
     ~
   ?>  ?=(%0 -.checked)
   ;;([body=@t action=(unit action:v1:n)] product.checked)
+::
+++  test-moves-check-the-parent-chain-before-sending
+  =/  move
+    |=  [fid=@t parent=@t]
+    =/  args
+      %-  pairs:enjs:format
+      :~  ['action' %s 'move_folder']
+          ['notebook' %s '~lux/book']
+          ['folder_id' %s fid]
+          ['new_parent' %s parent]
+      ==
+    (notes-request args |)
+  =/  self  (move '3' '3')
+  =/  child  (move '3' '4')
+  =/  missing  (move '3' '999')
+  =/  allowed  (move '4' '1')
+  %-  expect
+  !>  ?&  =(~ action.self)
+          =(~ action.child)
+          =(~ action.missing)
+          =(`0 (find "error: cycle" (trip body.self)))
+          =(`0 (find "error: cycle" (trip body.child)))
+          =(`0 (find "error: not_found(folder)" (trip body.missing)))
+          ?=([~ @ %notebook * %folder %4 %move %1] action.allowed)
+      ==
 ::
 ++  test-folder-children-require-explicit-recursion
   =/  args

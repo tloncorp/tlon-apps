@@ -479,9 +479,12 @@ returned `group_listing_verified`; if false, creation did happen, but inspect
 `create_folder` takes the existing parent’s `folder_id`. Notes assigns the new
 folder ID. Use `root_folder_id` from `get_notebook` or choose a folder from
 `list_folders` for either `create_folder` or `create_note`. A missing destination
-returns `not_found(folder)`. If `delete_folder` returns `folder_not_empty`, move
-the contents first or get explicit permission to delete the whole subtree
-with `recursive="true"`.
+returns `not_found(folder)`.
+
+For `move_folder`, choose an existing `new_parent` outside the folder’s
+subtree. Moving a folder into itself or any descendant returns `cycle`.
+If `delete_folder` returns `folder_not_empty`, move the contents first or
+get explicit permission to delete the whole subtree with `recursive="true"`.
 
 `delete_note` requires `confirm` to match `note_id` exactly. A mismatch returns
 `confirmation_mismatch`. Editing or deleting a missing note returns
@@ -510,6 +513,10 @@ required. Group-mode visibility changes are rejected; use group readers.
   ]}
 ]
 ```
+
+Both import actions distinguish malformed JSON from an invalid tree. The
+top-level array must contain at least one node. Each node needs `type` and
+`title`, plus `text` for notes or a `children` array for folders.
 
 Then `import_notes` takes the same arguments plus the returned `revision` and
 `confirm`. Plans bind the tree, folder, and destination contents. Any destination change

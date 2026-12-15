@@ -99,14 +99,25 @@ try {
   assert.equal(plan.notes, 2); assert.equal(plan.folders, 1)
   await invoke('import_notes', { ...target, tree, revision: plan.revision, confirm: 'wrong' }, 'error')
   await invoke('import_notes', { ...target, tree, revision: '0v0', confirm: plan.confirm }, 'error')
-  await invoke('plan_notes_import', { ...target, folder_id: '999.999', tree }, 'error')
-  await invoke('plan_notes_import', { ...target, tree: '[{"type":"note","title":"Missing body"}]' }, 'error')
+  assert.match(await invoke('plan_notes_import', { ...target, folder_id: '999.999', tree }, 'error'), /^error: not_found\(folder\)/)
+  for (const action of ['plan_notes_import', 'import_notes']) {
+    const params = { ...target, revision: plan.revision, confirm: plan.confirm }
+    assert.match(await invoke(action, { ...params, tree: '[{' }, 'error'), /tree is not valid JSON/)
+    assert.match(await invoke(action, { ...params, tree: '[{"type":"note","title":"Missing body"}]' }, 'error'), /tree must be a nonempty array/)
+  }
   await invoke('import_notes', { ...target, tree, revision: plan.revision, confirm: plan.confirm }, 'saved')
   await invoke('import_notes', { ...target, tree, revision: plan.revision, confirm: plan.confirm }, 'error')
   let folders = (await invoke('list_folders', { notebook: target.notebook }, 'read')).items
   let notes = (await invoke('list_notes', { notebook: target.notebook }, 'read')).items
   const nested = folders.find((f) => f.name === 'Nested'), child = notes.find((n) => n.title === 'Child note')
   assert.equal(child.folder_id, nested.folder_id)
+  const parent = { ...target, folder_id: nested.folder_id }
+  await invoke('create_folder', { ...parent, title: 'Subfolder' }, 'saved')
+  const sub = (await invoke('list_folders', { notebook: target.notebook }, 'read')).items.find((f) => f.name === 'Subfolder')
+  assert.equal(sub.parent_folder_id, nested.folder_id)
+  assert.match(await invoke('move_folder', { ...parent, new_parent: sub.folder_id }, 'error'), /^error: cycle/)
+  assert.match(await invoke('move_folder', { ...parent, new_parent: '999' }, 'error'), /^error: not_found\(folder\)/)
+  await invoke('move_folder', { ...target, folder_id: sub.folder_id, new_parent: target.folder_id }, 'saved')
   const childTarget = { notebook: target.notebook, note_id: child.note_id }
   assert.match(await invoke('delete_folder', { ...target, folder_id: nested.folder_id, confirm: nested.folder_id }, 'error'), /^error: folder_not_empty.*recursive/)
   assert.match(await invoke('delete_note', { ...childTarget, confirm: '999' }, 'error'), /^error: confirmation_mismatch/)

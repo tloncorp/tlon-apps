@@ -110,23 +110,23 @@
       'Notebook created; group listing/readers are not yet verified. Inspect get_notebook before writing; do not repeat creation.'
   ==
 ::
-++  import-data
-  |=  args=json
-  ^-  [flag=flag:n folder=@ud tree=(list import-node:n) revision=@t]
-  =/  =flag:n  (flag:spec (required:spec args 'notebook' 256))
+++  run-import
+  |=  [args=json flag=flag:n prefix=path suffix=path wire=wire plan=?]
+  ^-  [body=@t effect=(unit card:agent:gall)]
+  =/  parsed  (tree:imports args)
+  ?:  ?=(%| -.parsed)  [p.parsed ~]
   =/  folder  (number:spec args 'folder_id' 0)
-  =/  folders=(list folder:n)
-    .^  (list folder:n)  %gx
-      /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0/folders/(scot %p ship.flag)/[name.flag]/noun
-    ==
-  ?>  (lien folders |=(item=folder:n =(folder id.item)))
-  =/  notes=(list note:n)
-    .^  (list note:n)  %gx
-      /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0/notes/(scot %p ship.flag)/[name.flag]/noun
-    ==
-  =/  tree  (tree:imports args)
+  =/  folders  (live-folders prefix suffix)
+  ?.  (lien folders |=(item=folder:n =(folder id.item)))
+    [missing-folder ~]
+  =/  notes  (live-notes prefix suffix)
   ::  The plan token binds the tree to the current destination contents.
-  [flag folder tree (scot %uv (sham [%notes-import flag folder folders notes tree]))]
+  =/  revision  (scot %uv (sham [%notes-import flag folder folders notes p.parsed]))
+  =/  confirm  (rap 3 (id flag) '/folder/' (scot %ud folder) ~)
+  ?:  plan  (run-plan-import p.parsed revision confirm)
+  ?>  =(revision (required:spec args 'revision' 128))
+  ?>  =(confirm (required:spec args 'confirm' 384))
+  (send wire [%notebook flag %batch-import-tree folder p.parsed])
 ::
 ++  deletion-confirmed
   |=  args=json
@@ -208,8 +208,10 @@
     (run-publication args flag)
   =/  refusal=(unit @t)
     =/  check-write
-      ?=(?(%'create_folder' %'create_note' %'delete_folder' %'edit_note' %'delete_note') action)
-    ?:  &(!check-write (mutates action))  ~
+      ?|  ?=(?(%'create_folder' %'move_folder' %'delete_folder') action)
+          ?=(?(%'create_note' %'edit_note' %'delete_note') action)
+      ==
+    ?:  &(!check-write !=('import_notes' action) (mutates action))  ~
     ::  A joined notebook can lose its group read grant. Only the notebook
     ::  directory filters those books before a per-notebook read can fail.
     =/  root=path  /(scot %p our.bowl)/notes/(scot %da now.bowl)
@@ -220,8 +222,8 @@
       `'error: this ship is not allowed to read that notebook; ask for access, or for the text'
     ?:(check-write (write-error args action prefix suffix) ~)
   ?^  refusal  [u.refusal ~]
-  ?:  =('plan_notes_import' action)
-    (run-plan-import args)
+  ?:  |(=('plan_notes_import' action) =('import_notes' action))
+    (run-import args flag prefix suffix wire =('plan_notes_import' action))
   ?:  =('get_notebook' action)
     (run-notebook flag prefix suffix)
   ?:  =('list_notebook_members' action)
@@ -232,8 +234,12 @@
     (run-notes args prefix suffix)
   ?:  |(=('get_note' action) =('note_revisions' action))
     (run-note args action prefix suffix)
-  ::  Native Notes reports mutation outcomes through the request subscription.
-  =/  command=a-notes:n  (mutation args action flag prefix suffix)
+  (send wire (mutation args action flag prefix suffix))
+::
+::  Native Notes reports mutation outcomes through the request subscription.
+++  send
+  |=  [wire=wire command=a-notes:n]
+  ^-  [body=@t effect=(unit card:agent:gall)]
   ?>  ?=([@ @ ~] wire)
   =/  request-id=@uv  (slav %uv i.t.wire)
   :*  'pending: awaiting native Notes result'
@@ -244,17 +250,16 @@
   ==
 ::
 ++  run-plan-import
-  |=  args=json
+  |=  [tree=(list import-node:n) revision=@t confirm=@t]
   ^-  [body=@t effect=(unit card:agent:gall)]
-  =/  data  (import-data args)
-  =/  sizes  (sizes:imports tree.data)
+  =/  sizes  (sizes:imports tree)
   =/  preview
     %-  pairs:enjs:format
-    :~  ['revision' %s revision.data]
+    :~  ['revision' %s revision]
         ['notes' (numb:enjs:format notes.sizes)]
         ['folders' (numb:enjs:format folders.sizes)]
         ['body_bytes' (numb:enjs:format bytes.sizes)]
-        ['confirm' %s (rap 3 (id flag.data) '/folder/' (scot %ud folder.data) ~)]
+        ['confirm' %s confirm]
         :*  'note'  %s
             'Adds new items without overwriting existing items. Confirm this exact tree and destination. Never repeat an uncertain import automatically.'
         ==
@@ -445,6 +450,23 @@
     ==
   [(en:json:html result) ~]
 ::
+++  missing-folder
+  'error: not_found(folder). Use list_folders or get_notebook to find a folder_id.'
+::
+::  Walk up from the proposed parent. Bound the walk even for a damaged tree.
+++  move-error
+  |=  [folders=(list folder:n) fid=@ud parent=@ud]
+  ^-  (unit @t)
+  =/  parents  (malt (turn folders |=(f=folder:n [id.f parent-folder-id.f])))
+  =/  left  (lent folders)
+  |-
+  ?:  |(=(fid parent) =(0 left))
+    `'error: cycle. A folder cannot move into itself or one of its descendants.'
+  =/  next  (~(get by parents) parent)
+  ?~  next  `'error: not_found(folder). Choose an existing new_parent from list_folders.'
+  ?~  u.next  ~
+  $(parent u.u.next, left (dec left))
+::
 ::  Native Notes reports these failed assertions as %unknown. Check the
 ::  readable directory first, leaving permissions and revision checks to Notes.
 ++  write-error
@@ -461,8 +483,9 @@
   ?>  (gth fid 0)
   =/  folders  (live-folders prefix suffix)
   =/  found  (skim folders |=(item=folder:n =(fid id.item)))
-  ?~  found
-    `'error: not_found(folder). Use list_folders or get_notebook to find a folder_id.'
+  ?~  found  `missing-folder
+  ?:  =('move_folder' action)
+    (move-error folders fid (number:spec args 'new_parent' 0))
   ?.  =('delete_folder' action)  ~
   ?~  parent-folder-id.i.found  `'error: the root folder cannot be deleted.'
   ?:  =('true' (string:spec args 'recursive' 'false' 5))  ~
@@ -492,12 +515,6 @@
   ?:  =('decline_notebook_invite' action)  [%decline-invite flag]
   :-  %notebook
   :-  flag
-  ?:  =('import_notes' action)
-    =/  data  (import-data args)
-    ?>  =(revision.data (required:spec args 'revision' 128))
-    ?>  .=  (rap 3 (id flag) '/folder/' (scot %ud folder.data) ~)
-        (required:spec args 'confirm' 384)
-    [%batch-import-tree folder.data tree.data]
   ?:  =('set_notebook_visibility' action)
     ?>  =((id flag) (required:spec args 'confirm' 256))
     ?>  =(~ (affiliations flag))
