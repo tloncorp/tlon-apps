@@ -23,6 +23,9 @@ const GALLERY_TILES = 4;
 const GALLERY_TILE_SIZE = 72;
 const SHOWN_FILES = 3;
 const SHOWN_MESSAGES = 2;
+// Keeps a note's snippet near 70 characters a line on desktop. The rest of the
+// row width is the channel tile's indent (36) and the row's padding (2 × 12).
+const ROW_MAX_WIDTH = 480 + 36 + 24;
 
 /**
  * Activity from a workspace's other channels, shown in its main chat as quiet
@@ -38,7 +41,7 @@ export function WorkspaceActivityRowGroup({
 }) {
   const since = Math.min(...rows.map((row) => row.firstAt));
   return (
-    <YStack paddingVertical="$m">
+    <YStack paddingVertical="$m" maxWidth={ROW_MAX_WIDTH}>
       {rows.length > 1 && (
         <XStack alignItems="center" gap="$m" paddingHorizontal="$xl">
           <View flex={1} height={1} backgroundColor="$border" />
@@ -120,15 +123,14 @@ function RowFrame({
             />
           </View>
           <Text
-            size="$label/m"
-            fontSize={15}
+            size="$label/l"
             color="$secondaryText"
             numberOfLines={1}
             flex={1}
           >
             {summary}
           </Text>
-          <Text size="$label/s" fontSize={13} color="$tertiaryText">
+          <Text size="$label/m" color="$tertiaryText">
             {formatClock(row.lastAt)}
           </Text>
         </XStack>
@@ -377,18 +379,13 @@ function NoteCard({
           fallback={null}
         />
       ) : null}
-      <YStack padding="$l" gap="$2xs">
-        <Text size="$label/m" fontSize={15} numberOfLines={2}>
+      {/* Type as a note reference in a message shows it. */}
+      <YStack padding="$l" gap="$m">
+        <Text size="$label/3xl" numberOfLines={2}>
           {title || 'Untitled note'}
         </Text>
         {body ? (
-          <Text
-            size="$label/s"
-            fontSize={13}
-            lineHeight={18}
-            color="$secondaryText"
-            numberOfLines={2}
-          >
+          <Text size="$body" color="$secondaryText" numberOfLines={3}>
             {body}
           </Text>
         ) : null}
@@ -523,8 +520,7 @@ function FilesRow({ row, channel }: { row: Row; channel: db.Channel }) {
                 color="$secondaryText"
               />
               <Text
-                size="$label/s"
-                fontSize={13}
+                size="$label/m"
                 color="$secondaryText"
                 numberOfLines={1}
                 flexShrink={1}
@@ -553,7 +549,7 @@ function FilesRow({ row, channel }: { row: Row; channel: db.Channel }) {
               borderColor="$border"
               paddingVertical="$m"
             >
-              <Text size="$label/s" fontSize={13} color="$secondaryText">
+              <Text size="$label/m" color="$secondaryText">
                 {`and ${more} more`}
               </Text>
             </Pressable>
