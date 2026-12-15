@@ -778,6 +778,40 @@ describe('getChats group recency workaround', () => {
     await client.insert(schema.activityEvents).values(event);
   }
 
+  test('breaks ties by event id and bucket after filtering for Notes events', async () => {
+    const groupId = '~zod/tied-notes';
+    const channelId = 'notes/~zod/tied-notes';
+    await queries.insertGroups({ groups: [testGroup(groupId, 100_000)] });
+    await queries.insertChannels([
+      { id: channelId, type: 'notes', groupId, currentUserIsMember: true },
+    ]);
+    const event = noteActivityEvent({
+      id: 'event-b',
+      groupId,
+      channelId,
+      title: 'Newest note',
+      timestamp: 300_000,
+      type: 'note-edit',
+    });
+    await insertNoteActivityEvent({ ...event, bucketId: 'mentions' });
+    await insertNoteActivityEvent({ ...event, postId: '43' });
+    await insertNoteActivityEvent({ ...event, id: 'event-a', postId: '44' });
+    await insertNoteActivityEvent({
+      ...event,
+      id: 'event-c',
+      postId: '45',
+      timestamp: 400_000,
+      type: 'post',
+    });
+    const chat = (await queries.getChats({})).unpinned.find(
+      (c) => c.id === groupId
+    );
+    expect(chat).toMatchObject({
+      type: 'group',
+      notesActivity: { noteId: '42', timestamp: 300_000 },
+    });
+  });
+
   test('ignores broad group activity and legacy notebook activity', async () => {
     const recentGroupId = '~zod/recent-post';
     const noisyGroupId = '~zod/noisy-activity';

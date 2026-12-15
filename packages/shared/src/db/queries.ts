@@ -1629,7 +1629,23 @@ async function getLatestNoteEventsByChannel(
   channelIds: string[],
   ctx: QueryCtx
 ): Promise<Map<string, NotesActivityEventDetail>> {
-  const $newerEvents = alias($activityEvents, 'newerNoteActivityEvents');
+  // Drive the lookup from the requested notebooks. The channel/timestamp
+  // index lets SQLite stop after the newest matching timestamp and its ties.
+  const latestRow = ctx.db
+    .select({ rowId: sql<number>`rowid` })
+    .from($activityEvents)
+    .where(
+      and(
+        eq($activityEvents.channelId, sql`notebook.value`),
+        inArray($activityEvents.type, ['note-create', 'note-edit'])
+      )
+    )
+    .orderBy(
+      desc($activityEvents.timestamp),
+      desc($activityEvents.id),
+      desc($activityEvents.bucketId)
+    )
+    .limit(1);
   const rows = await ctx.db
     .select({
       channelId: $activityEvents.channelId,
@@ -1639,36 +1655,9 @@ async function getLatestNoteEventsByChannel(
       content: $activityEvents.content,
       timestamp: $activityEvents.timestamp,
     })
-    .from($activityEvents)
-    .where(
-      and(
-        inArray($activityEvents.type, ['note-create', 'note-edit']),
-        inArray($activityEvents.channelId, channelIds),
-        notExists(
-          ctx.db
-            .select({ id: $newerEvents.id })
-            .from($newerEvents)
-            .where(
-              and(
-                eq($newerEvents.channelId, $activityEvents.channelId),
-                inArray($newerEvents.type, ['note-create', 'note-edit']),
-                or(
-                  gt($newerEvents.timestamp, $activityEvents.timestamp),
-                  and(
-                    eq($newerEvents.timestamp, $activityEvents.timestamp),
-                    gt($newerEvents.id, $activityEvents.id)
-                  ),
-                  and(
-                    eq($newerEvents.timestamp, $activityEvents.timestamp),
-                    eq($newerEvents.id, $activityEvents.id),
-                    gt($newerEvents.bucketId, $activityEvents.bucketId)
-                  )
-                )
-              )
-            )
-        )
-      )
-    );
+    .from($activityEvents).where(sql`rowid IN (
+      SELECT ${latestRow} FROM json_each(${JSON.stringify(channelIds)}) AS notebook
+    )`);
 
   // Only the selected events can be suppressed, and the filter above leaves
   // at most one per channel. Tombstones outlive the notes they suppress, so
