@@ -4,7 +4,8 @@
 /-  h=harness, ac=acp, *harness-store, renew=harness-oauth
 /+  *test-agent, policy=harness-defaults, hl=harness, hj=harness-json,
     corpus-json=harness-corpus-json, peer-policy=harness-peer-policy,
-    j=harness-provider-wire, auth=harness-auth
+    j=harness-provider-wire, auth=harness-auth, admin=harness-admin,
+    command=harness-command
 /=  head  /app/harness
 |%
 ++  saved-defaults  'http://127.0.0.1:11434/v1/chat/completions'
@@ -824,4 +825,141 @@
         ['eventCount' (numb:enjs:format 3)]
     ==
   (ex-equal !>((~(has by sessions.after) 'branch')) !>(&))
+::
+::  A connection name the head gives a harness_admin call.
+::
+++  admin-name  (connection:admin ['admin' 0 'call'])
+::  An ACP prompt of .text from .client, as the ship.
+::
+++  prompted
+  |=  [client=@t text=@t]
+  ^-  admitted-input:h
+  [0v1 [%acp client] `~zod `[%acp client] ~2026.12.11 [%user text]]
+::  .fixture with conversation 'held', prompted by .client, whose model has
+::  asked for harness_admin.
+::
+++  held
+  |=  client=@t
+  ^-  current-state
+  =/  saved  fixture
+  =/  call=tool-call:h  ['call' 'harness_admin' '{"method":"harness/defaults","params":"{}"}']
+  =/  log=(list event:h)
+    :~  [%tool-requested-2 1 'call' 'harness_admin']
+        [%llm-completed 0 %tool-calls [0 0] [%assistant '' ~[call]]]
+        [%llm-requested 0 %turn]
+        [%input-received (prompted client 'Change the settings.')]
+        [%config-replaced (pin:hl defaults.saved)]
+    ==
+  saved(sessions (~(put by sessions.saved) 'held' [log 1]))
+::  .fixture with conversation 'settled', prompted by .client and answered.
+::
+++  settled
+  |=  client=@t
+  ^-  current-state
+  =/  saved  fixture
+  =/  log=(list event:h)
+    :~  [%llm-completed 0 %stop [0 0] [%assistant 'Done.' ~]]
+        [%input-received (prompted client 'Hello.')]
+        [%config-replaced (pin:hl defaults.saved)]
+    ==
+  saved(sessions (~(put by sessions.saved) 'settled' [log 1]))
+::  .fixture with conversation 'held', prompted by .client through an ACP
+::  prompt still attached, and its model request in flight.
+::
+++  asking
+  |=  client=@t
+  ^-  current-state
+  =/  saved  fixture
+  =/  log=(list event:h)
+    :~  [%llm-requested 0 %turn]
+        [%input-received (prompted client 'Change the settings.')]
+        [%config-replaced (pin:hl defaults.saved)]
+    ==
+  %=  saved
+    sessions  (~(put by sessions.saved) 'held' [log 1])
+    acp-prompts  (my ~[['held' [client [%n '1'] 0]]])
+  ==
+::  A chat completion that answers .text and stops.
+::
+++  said
+  |=  text=@t
+  ^-  sign-arvo
+  =/  message  (pairs:enjs:format ~[['role' %s 'assistant'] ['content' %s text]])
+  =/  body
+    %-  en:json:html
+    %-  pairs:enjs:format
+    :~  :+  'choices'  %a
+        ~[(pairs:enjs:format ~[['message' message] ['finish_reason' %s 'stop']])]
+    ==
+  [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+::  The body of the latest command reply in .log.
+::
+++  command-reply
+  |=  log=(list event:h)
+  ^-  @t
+  ?~  log  !!
+  ?:  ?=(%command-completed -.i.log)  body.i.log
+  $(log t.log)
+::
+++  test-an-administrative-connection-input-gives-no-administrative-authority
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (held admin-name))
+  ;<  refused=cage  bind:m  (got-peek /x/admin-call/held/1/call)
+  ;<  ~  bind:m  (setup (held 'client'))
+  ;<  allowed=cage  bind:m  (got-peek /x/admin-call/held/1/call)
+  (ex-equal !>([;;(? q.q.refused) ;;(? q.q.allowed)]) !>([| &]))
+::  /model default all needs a conversation whose every input is the owner's
+::  own; one recorded on an administrative connection is not.
+::
+++  test-an-administrative-connection-input-is-not-the-owners-history
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  answered
+    |=  client=@t
+    =/  m  (mare ,@t)
+    ^-  form:m
+    ;<  ~  bind:m  (setup (settled client))
+    ;<  *  bind:m
+      (do-poke %harness-action !>(`action:h`[%send 'settled' '/model default all']))
+    ;<  after=current-state  bind:m  get-state
+    (pure:m (command-reply log:(~(got by sessions.after) 'settled')))
+  ;<  refused=@t  bind:m  (answered admin-name)
+  ;<  allowed=@t  bind:m  (answered 'client')
+  %+  ex-equal
+    !>([=(refused-reset:command refused) =(refused-reset:command allowed)])
+  !>([& |])
+::  A turn in flight from an input recorded on an administrative connection
+::  continues when its response arrives, without harness_admin, and settles
+::  its prompt. The same turn from a client is given the call.
+::
+++  test-a-running-administrative-connection-turn-continues-without-the-admin-tool
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  args  '{"method":"harness/defaults","params":"{}"}'
+  ;<  ~  bind:m  (setup (asking admin-name))
+  ;<  next=(list card)  bind:m
+    (do-arvo /llm/held/0/turn (answer 'call' 'harness_admin' args))
+  ;<  mid=current-state  bind:m  get-state
+  ;<  ~  bind:m
+    %+  ex-equal  !>((completions mid 'held' 'call'))
+    !>(`(list @t)`~['rejected: tool is not granted for this session'])
+  =/  bodies  (model-bodies next 'held')
+  ;<  ~  bind:m  (ex-equal !>((lent bodies)) !>(1))
+  =/  tools  (get:j (need (de:json:html (snag 0 bodies))) 'tools')
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %a ^] tools)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((offers-admin (snag 0 bodies))) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.mid) 'held')) !>(&))
+  ;<  *  bind:m  (do-arvo /llm/held/1/turn (said 'Done.'))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.after) 'held')) !>(|))
+  ;<  ~  bind:m  (setup (asking 'client'))
+  ;<  granted=(list card)  bind:m
+    (do-arvo /llm/held/0/turn (answer 'call' 'harness_admin' args))
+  %+  ex-equal
+    !>([(lent (self-pokes granted %harness-effect)) (lent (model-bodies granted 'held'))])
+  !>([1 0])
 --
