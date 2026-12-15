@@ -127,6 +127,9 @@
               (span-label backup-span 'model')
           ==
     !>([[%s 'fallback'] [%s 'success'] [%s 'backup']])
+  ;<  ~  bind:m  (ex-equal !>((span-label a 'fallback_decision')) !>([%s 'taken']))
+  ;<  ~  bind:m  (ex-equal !>((span-label root 'model_attempts')) !>([%n '2']))
+  ;<  ~  bind:m  (ex-equal !>((span-label root 'model_ms')) !>([%n '5000']))
   ;<  ~  bind:m  (ex-equal !>((span-label backup-span 'provider')) !>([%s 'openrouter']))
   ;<  ~  bind:m  (ex-equal !>([trace-id.a trace-id.backup-span]) !>([trace-id.root trace-id.root]))
   ;<  ~  bind:m  (ex-equal !>([parent.a parent.backup-span]) !>([`span-id.root `span-id.root]))
@@ -164,6 +167,9 @@
   ;<  done=(list card)  bind:m  (do-arvo wire.backup [%iris %http-response failed])
   ;<  saved=current-state  bind:m  get-state
   =/  view  (play:hl log:(~(got by sessions.saved) 'fixture'))
+  =/  last  (only (named done 'harness.model.attempt'))
+  ;<  ~  bind:m  (ex-equal !>((span-label last 'fallback_decision')) !>([%s 'skipped']))
+  ;<  ~  bind:m  (ex-equal !>((span-label last 'fallback_reason')) !>([%s 'exhausted']))
   ::  Cancel instead, straight after the send.
   ;<  ~  bind:m  (restore after-send)
   ;<  cancelled=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'fixture']))
@@ -199,6 +205,7 @@
   =/  model  (only (named done 'harness.model.attempt'))
   ;<  ~  bind:m  (ex-equal !>([trace-id.model parent.model]) !>([trace-id.root `span-id.root]))
   ;<  ~  bind:m  (ex-equal !>([start.root start.model]) !>([~2026.9.17 ~2026.9.17]))
+  ;<  ~  bind:m  (ex-equal !>((span-label root 'model_ms')) !>([%n '5000']))
   ;<  next=(list card)  bind:m  (do-send 'New turn')
   =/  fresh  (snag 0 (requests next))
   ;<  again=(list card)  bind:m  (do-arvo wire.fresh [%iris %http-response answered])
@@ -207,6 +214,7 @@
   ;<  *  bind:m  (do-load head `!>(saved))
   ;<  restored=(list card)  bind:m  (do-arvo wire.request [%iris %http-response answered])
   =/  recovered  (only (named restored 'harness.turn'))
+  ;<  ~  bind:m  (ex-equal !>((~(has by (my data.recovered)) 'model_ms')) !>(|))
   (ex-equal !>([trace-id.recovered start.recovered]) !>([trace-id.root start.root]))
 ++  test-retrying-a-terminal-failure-starts-a-new-trace
   %-  eval-mare
@@ -216,6 +224,7 @@
   =/  primary  (snag 0 (requests sent))
   ;<  routed=(list card)  bind:m  (do-arvo wire.primary [%iris %http-response failed])
   =/  backup  (snag 0 (requests routed))
+  ;<  *  bind:m  (do-send 'Joined detail')
   ;<  stopped=(list card)  bind:m  (do-arvo wire.backup [%iris %http-response failed])
   =/  original  (only (named stopped 'harness.turn'))
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add now.b ~m2))))
@@ -231,6 +240,11 @@
   ;<  ~  bind:m  (ex-equal !>(=(trace-id.original trace-id.root)) !>(|))
   ;<  ~  bind:m  (ex-equal !>(=(span-id.original span-id.root)) !>(|))
   ;<  ~  bind:m  (ex-equal !>([trace-id.model parent.model]) !>([trace-id.root `span-id.root]))
+  =/  link  [%s (crip ((x-co:co 32) trace-id.original))]
+  ;<  ~  bind:m  (ex-equal !>((span-label original 'model_attempts')) !>([%n '2']))
+  ;<  ~  bind:m  (ex-equal !>((span-label root 'retry_of_trace_id')) !>(link))
+  ;<  ~  bind:m  (ex-equal !>((span-label root 'model_attempts')) !>([%n '1']))
+  ;<  ~  bind:m  (ex-equal !>((span-label root 'model_ms')) !>([%n '3000']))
   ;<  ~  bind:m  (ex-equal !>((sub finish.root start.root)) !>(~s3))
   ;<  ~  bind:m
     %+  ex-equal
@@ -240,6 +254,7 @@
   ;<  *  bind:m  (do-load head `!>(saved))
   ;<  after-load=(list card)  bind:m  (do-arvo wire.resumed [%iris %http-response answered])
   =/  restored  (only (named after-load 'harness.turn'))
+  ;<  ~  bind:m  (ex-equal !>((span-label restored 'retry_of_trace_id')) !>(link))
   (ex-equal !>([trace-id.restored span-id.restored]) !>([trace-id.root span-id.root]))
 ++  test-renewal-failure-and-successful-fallback-share-a-root
   %-  eval-mare

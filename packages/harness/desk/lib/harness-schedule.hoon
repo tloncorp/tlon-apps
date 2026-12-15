@@ -171,6 +171,25 @@
   =/  iana  (lookup:tz timezone)
   ?^  iana  (next-in-zone:tz pattern u.iana after)
   (next-at-offset:calendar pattern (offset:reminder timezone) after)
+::  +kept-next: the instant in .timezone with the local date and time that
+::  .next has in .held, the timezone it is held in: what a run keeps when
+::  its job moves between timezones. A time a clock change skips is the
+::  change, and one it repeats the first, as for any run.
+::
+++  kept-next
+  |=  [held=@t timezone=@t next=@da]
+  ^-  @da
+  =/  wall=@da
+    ?:  =('UTC' held)  next
+    =/  iana  (lookup:tz held)
+    ?^  iana  (shift:tz next (offset-at:tz u.iana next))
+    =/  [east=? delta=@dr]  (offset:reminder held)
+    ?:(east (add next delta) (sub next delta))
+  ?:  =('UTC' timezone)  wall
+  =/  iana  (lookup:tz timezone)
+  ?^  iana  (resolve-wall:tz u.iana wall)
+  =/  [east=? delta=@dr]  (offset:reminder timezone)
+  ?:(east (sub wall delta) (add wall delta))
 ::
 ++  busy
   |=  [job=job:c ledger=indexed:hh]
