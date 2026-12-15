@@ -98,7 +98,7 @@
   ^-  (each json @t)
   ?>  ?=(%o -.args)
   =/  search  =('search_history' action)
-  ?:  &(search (~(has by p.args) 'club'))
+  ?:  &(search (has:spec args 'club'))
     |+'error: invalid_arg(club) use search_club_history with club and query for a group DM'
   ?:  &(search ?=(~ (mole |.((query:hp args)))))
     |+'error: invalid_arg(query) supply 1..128 bytes of nonblank text'

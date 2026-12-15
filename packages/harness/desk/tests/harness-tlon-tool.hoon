@@ -64,6 +64,9 @@
   =/  chan=destination:t  [%channel [%chat ~nec %test] `~2026.9.9]
   =/  empty=json  [%o ~]
   =/  search  (pairs:enjs:format ~[['query' %s 'test']])
+  =/  blank-club
+    (pairs:enjs:format ~[['query' %s 'test'] ['ship' %s '~bud'] ['club' %s '']])
+  =/  null-club  (pairs:enjs:format ~[['query' %s 'test'] ['club' ~]])
   =/  all  (pairs:enjs:format ~[['query' %s 'test'] ['scope' %s 'all']])
   =/  explicit  (pairs:enjs:format ~[['ship' %s '~bud']])
   =/  post  (pairs:enjs:format ~[['scope' %s 'here'] ['message_id' %s (scot %da ~2026.9.10)]])
@@ -74,6 +77,8 @@
   %-  expect
   !>  ?&  =(dm (resolved (read-args:lib empty 'history' `dm)))
           =(dm (resolved (read-args:lib search 'search_history' `dm)))
+          =(&+blank-club (read-args:lib blank-club 'search_history' `dm))
+          =(dm (resolved (read-args:lib null-club 'search_history' `dm)))
           =(chan (resolved (read-args:lib post 'get_message' `chan)))
           =(chan (resolved (read-args:lib post 'history_around' `chan)))
           =(&+explicit (read-args:lib explicit 'history' `dm))
