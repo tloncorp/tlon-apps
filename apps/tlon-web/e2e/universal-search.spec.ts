@@ -217,6 +217,40 @@ test('revoking a channel role removes its hits from an open search', async ({
   await expect(rows.filter({ hasText: restricted })).toHaveCount(0);
 });
 
+test('losing access to the selected channel returns search to its workspace', async ({
+  zodSetup,
+  tenSetup,
+}) => {
+  test.setTimeout(150_000);
+  const host = zodSetup.page;
+  const reader = tenSetup.page;
+  const { word, general, restricted, revoke } = await setUpRestrictedChannel(
+    host,
+    reader
+  );
+  await reader.getByTestId('channel-search').click();
+  await reader.getByText('This workspace', { exact: true }).click();
+  const input = reader.getByTestId('universalSearchInput');
+  const rows = reader.getByTestId('universalSearchResult');
+  const workspace = reader.getByText(/^~zod\/\S+ ▾$/);
+  const picker = reader.getByLabel('Search locations');
+  await input.fill(word);
+  await workspace.click();
+  await picker.getByText('Archive', { exact: true }).click();
+  await expect(reader.getByText('Archive ▾')).toBeVisible();
+  await expect(rows.filter({ hasText: restricted })).toBeVisible();
+  await expect(rows.filter({ hasText: general })).toHaveCount(0);
+
+  await revoke();
+  await expect(workspace).toBeVisible();
+  await expect(input).toHaveValue(word);
+  await expect(rows.filter({ hasText: general })).toBeVisible();
+  await expect(rows.filter({ hasText: restricted })).toHaveCount(0);
+  await workspace.click();
+  await expect(picker.getByText('General', { exact: true })).toBeVisible();
+  await expect(picker.getByText('Archive', { exact: true })).toHaveCount(0);
+});
+
 test('losing a reader role clears an open channel search and its preview', async ({
   zodSetup,
   tenSetup,

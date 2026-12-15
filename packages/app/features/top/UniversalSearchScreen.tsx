@@ -238,6 +238,7 @@ function UniversalSearchView({
   const {
     results,
     rooms,
+    directoryReady,
     more,
     loadMore,
     fillFirstPage,
@@ -288,6 +289,11 @@ function UniversalSearchView({
     [rooms]
   );
   const selected = rooms.find((room) => room.id === filters.channelId);
+  // A deleted or unreadable channel leaves the picker. Drop its filter
+  // too, but never infer lost access from a pending or failed read.
+  if (filters.channelId && directoryReady && !selected) {
+    setFilters({ ...filters, channelId: undefined });
+  }
   const scope =
     selected?.title ||
     selected?.id ||
@@ -454,6 +460,7 @@ function UniversalSearchView({
         ) : null}
         {panel === 'scope' ? (
           <ScrollView
+            accessibilityLabel="Search locations"
             style={{ maxHeight: 215 }}
             keyboardShouldPersistTaps="handled"
           >

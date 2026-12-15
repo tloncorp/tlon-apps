@@ -399,6 +399,7 @@ export function useUniversalSearch(
   return {
     results: hits.slice(0, limit),
     rooms: directory.data?.rooms ?? [],
+    directoryReady: directory.isSuccess && !directory.isFetching,
     partial,
     limited: !support && !!(ids.length || noteIds.length),
     loading,
