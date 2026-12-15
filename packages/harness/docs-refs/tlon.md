@@ -312,12 +312,20 @@ Group role and membership workflows use the same broad `tlon` grant:
   `reject_join_request`, `revoke_group_invite`, and `set_group_privacy` cover
   admission decisions.
 - `list_group_invites` shows this ship's invitations and join progress.
+  A row with `progress: "error"` reports a failed group operation. Only
+  `has_invite: true` indicates a valid invitation.
   `request_group_invite`, `accept_group_invite`, `decline_group_invite`, and
   `cancel_group_join` operate on that foreign-group state.
 
 Group administration requires native host or admin privileges. Refresh stale
 state before a fresh request. Group changes do not change Harness ownership
 or trusted-ship permissions.
+
+Direct reads and `resolve_citation` report which object the ship cannot
+read. For a group, channel or notebook the ship has not joined, check the
+ID and membership. A joined notebook can also lose its group read grant.
+A missing note, post, parent or reply gets a separate error. These errors
+leave the Tlon tool available for the next call.
 
 The same grant also covers:
 
@@ -436,7 +444,9 @@ it needs them. A card older than that is no longer known.
   hosts it with this ship as an admin; stop when that is `rejected:`; only
   when it is `unavailable:`, make it through the MCP server that acts on the
   owner's account, or with `create_group` and `owner` when no such server is
-  granted; then its channels. Called again with the new
+  granted; then its channels. The steps name the group and each chat or
+  gallery: its title's slug and the card's tag, the same on every call for
+  the card. Called again with the new
   `group`, it requires that group to carry the card's title, to have no
   member, pending or invited ship or token for anyone but the owner and this
   ship, to belong to no other card, to make

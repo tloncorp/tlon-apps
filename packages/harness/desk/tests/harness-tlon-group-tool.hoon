@@ -88,12 +88,14 @@
       (expect-eq !>(~) !>(effect.result))
       (expect-eq !>(expected) !>((need (de:json:html body.result))))
   ==
-++  test-native-availability-and-request-admin-checks-reject
+++  test-stopped-groups-reports-the-agent-and-requests-still-require-admin
   =/  roles  (need (de:json:html '{"action":"list_roles","group":"~lux/test"}'))
   =/  requests
     (need (de:json:html '{"action":"list_group_requests","group":"~lux/test"}'))
   ;:  weld
-      (expect-eq !>(~) !>((native-request roles ~lux |)))
+      %+  expect-eq
+        !>(`['error: native %groups is not running on this ship' ~])
+      !>((native-request roles ~lux |))
       %+  expect-eq
         !>(`['error: permission_denied only a group admin can read requests' ~])
       !>((native-request requests ~bus &))

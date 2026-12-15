@@ -68,6 +68,9 @@ try {
   await client.call('session/new', { name: slug }); session = true
   await configure(['tlon'])
   assert.ok(!(await scry('groups/v2/groups'))[group])
+  for (const action of ['get_group', 'list_channels', 'list_members', 'list_roles', 'list_group_requests']) {
+    assert.match(await invoke(action, { group }, 'error'), /^error: this ship has not joined that group/)
+  }
   createdGroup = true
   await invoke('create_group', { name: slug, title: slug })
   await invoke('create_channel', { group, name: slug, title: 'Fixture' })
@@ -101,6 +104,11 @@ try {
     const history = await invoke('history', target, 'read')
     const post = history.messages.find((p) => p.text.startsWith(slug)); assert.ok(post)
     assert.equal(post.text_truncated, true)
+    const missing = target.ship ? `${ship}/~2000.01.01` : '~2000.01.01'
+    for (const action of ['get_message', 'history_around']) {
+      assert.match(await invoke(action, { ...target, message_id: missing }, 'error'), /^error: that post is not there/)
+      assert.match(await invoke(action, { ...target, parent: missing, message_id: post.message_id }, 'error'), /^error: the post that reply belongs to is not there/)
+    }
     const found = await invoke('search_history', { ...target, query: 'ending-search-marker' }, 'read')
     assert.ok(found.messages.some((p) => p.message_id === post.message_id))
     let body = '', offset
@@ -165,11 +173,11 @@ try {
     }
     await invoke('history_around', { ...target, parent: post.message_id, message_id: reply.message_id }, 'read')
     await invoke('delete_message', { ...target, parent: post.message_id, message_id: reply.message_id, confirm: reply.message_id })
-    await invoke('get_message', { ...target, parent: post.message_id, message_id: reply.message_id }, 'error')
+    assert.match(await invoke('get_message', { ...target, parent: post.message_id, message_id: reply.message_id }, 'error'), /^error: that reply is not there/)
     if (!target.ship) await refused({ citation: replyCitation }, 'error: that reply is not there; it may have been deleted. Ask for another reference or for the text')
     await invoke('delete_message', { ...target, message_id: post.message_id, confirm: 'wrong' }, 'error')
     await invoke('delete_message', { ...target, message_id: post.message_id, confirm: post.message_id })
-    await invoke('get_message', { ...target, message_id: post.message_id }, 'error')
+    assert.match(await invoke('get_message', { ...target, message_id: post.message_id }, 'error'), /^error: that post is not there/)
     if (!target.ship) {
       await refused({ citation: `/1/chan/${channel}/msg/${plainId}` }, 'error: that post is not there; it may have been deleted. Ask for another reference or for the text')
       await refused({ citation: replyCitation }, 'error: the post that reply belongs to is not there; it may have been deleted. Ask for another reference or for the text')

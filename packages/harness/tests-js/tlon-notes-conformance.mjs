@@ -75,6 +75,12 @@ try {
 
   const standalone = await createBook({ title: `${slug}-solo` })
   let target = { notebook: standalone.notebook, folder_id: standalone.root_folder_id }
+  const missing = { notebook: `${ship}/missing-${slug}` }
+  for (const action of ['get_notebook', 'list_notes', 'list_folders', 'list_notebook_members']) {
+    assert.match(await invoke(action, missing, 'error'), /^error: this ship has not joined that notebook/)
+  }
+  assert.match(await invoke('get_note', { ...target, note_id: '999' }, 'error'), /^error: that note is not there/)
+  assert.match(await invoke('get_note', { ...target, note_id: 'bad' }, 'error'), /^error: invalid Tlon action/)
   const members = await invoke('list_notebook_members', { notebook: target.notebook }, 'read')
   assert.ok(members.items.some((m) => m.ship === ship && m.role === 'owner'))
   assert.deepEqual((await invoke('list_notebook_members', { notebook: target.notebook, offset: '100' }, 'read')).items, [])
@@ -84,6 +90,7 @@ try {
   await invoke('set_notebook_visibility', { notebook: target.notebook, visibility: 'private', confirm: target.notebook }, 'saved')
 
   const tree = JSON.stringify([{ type: 'note', title: 'Root note', text: 'α👍 **Markdown**' }, { type: 'folder', title: 'Nested', children: [{ type: 'note', title: 'Child note', text: 'nested\nbody' }] }])
+  assert.match(await invoke('plan_notes_import', { ...missing, tree }, 'error'), /^error: this ship has not joined that notebook/)
   let plan = await invoke('plan_notes_import', { ...target, tree }, 'read')
   assert.equal(plan.notes, 2); assert.equal(plan.folders, 1)
   await invoke('import_notes', { ...target, tree, revision: plan.revision, confirm: 'wrong' }, 'error')
@@ -96,6 +103,7 @@ try {
   let notes = (await invoke('list_notes', { notebook: target.notebook }, 'read')).items
   const nested = folders.find((f) => f.name === 'Nested'), child = notes.find((n) => n.title === 'Child note')
   assert.equal(child.folder_id, nested.folder_id)
+  assert.match(await invoke('get_note', { ...target, note_id: child.note_id, revision: '999' }, 'error'), /^error: that revision is not there/)
   assert.equal((await invoke('get_note', { notebook: target.notebook, note_id: child.note_id }, 'read')).body.text, 'nested\nbody')
   plan = await invoke('plan_notes_import', { ...target, tree }, 'read')
   await invoke('create_note', { ...target, title: 'Concurrent change', text: '' }, 'read')
