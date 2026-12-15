@@ -800,6 +800,15 @@
   ;<  other=(list card)  bind:m  (workspace-call 'other')
   ;<  ack=(list card)  bind:m  (workspace-ack 'main')
   ?>  ?=([[%pass [%group-read @ @ ~] %arvo %b %wait *] ~] ack)
+  =/  =wire  +<.i.ack
+  ;<  ~  bind:m  (wait ~s1)
+  ;<  b=bowl  bind:m  get-bowl
+  ;<  retry=(list card)  bind:m  (do-arvo wire [%behn %wake ~])
+  =/  reads  (skim retry |=(=card ?=([%pass [%group-read *] *] card)))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(reads)
+    !>(`(list card)`~[[%pass wire %arvo %b %wait (add now.b ~s1)]])
+  ;<  ~  bind:m  (ex-equal !>([(group-writes retry) (bodies retry)]) !>([~ ~]))
   ;<  stale=(list card)  bind:m  (workspace-call 'stale')
   =/  refused
     'rejected: another edit to this workspace is pending. Wait for it to appear before retrying.'
@@ -811,8 +820,10 @@
     !>(`(list @ud)`~[1 0 1 0])
   ;<  ~  bind:m  (wait ~s1)
   ;<  ~  bind:m  (set-scry-gate (workspace-scries `'{"version":2,"mainChat":"chat/~zod/new"}'))
-  ;<  done=(list card)  bind:m  (do-arvo +<.i.ack [%behn %wake ~])
-  ;<  ~  bind:m  (ex-equal !>((lent (bodies done))) !>(1))
+  ;<  done=(list card)  bind:m  (do-arvo wire [%behn %wake ~])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((bodies done))
+    !>(`(list @t)`~['accepted: set_main_chat is visible in local Groups'])
   ;<  after=(list card)  bind:m  (workspace-call 'after')
   =/  write  (snag 0 (group-writes after))
   ?>  ?=([%pass * %agent [@ %groups] %poke %group-action-5 *] write)
