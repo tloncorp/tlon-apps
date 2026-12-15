@@ -9,6 +9,7 @@
     hj=harness-json, migrate=harness-tlon-migrate, p=harness-tlon-policy,
     hd=harness-hand, calendar=harness-cron
 /=  adapter  /app/harness-tlon
+/=  observed  /tests/harness-observe
 |%
 ++  now  ~2026.11.23..12.00.00
 ::  The owner ~nec has a ready DM conversation with the bot.
@@ -382,6 +383,17 @@
   ;<  ~  bind:m
     (ex-equal !>((watches caz)) !>(`(list wire)`~[/steward/schedules /steward/dispatch]))
   (ex-equal !>((projections caz)) !>(`(list (list identified-task:v1:sa))`~))
+++  ex-rejection
+  |=  [caz=(list card) hook=@t]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (ex-equal !>((lent caz)) !>(1))
+  =/  records
+    %+  turn  (told:observed caz)
+    |=  [name=@t fields=(map @t json)]
+    [name (~(get by fields) 'hook')]
+  (ex-equal !>(records) !>(~[['harness.adapter.rejected' `[%s hook]]]))
+::
 ::  Steward before the automation module refuses the watch on its feed and
 ::  crashes a read of its tasks, as the fixture does. It still gets the
 ::  owner and the lease; the hand sends it no projection, does not watch
@@ -396,7 +408,7 @@
   ;<  ~  bind:m  (ex-equal !>((lent (configures caz))) !>(1))
   ;<  ~  bind:m  (ex-equal !>((lent (leases caz))) !>(1))
   ;<  caz=(list card)  bind:m  (do-agent /steward/dispatch [~zod %steward] refusal)
-  ;<  ~  bind:m  (ex-equal !>(caz) !>(`(list card)`~))
+  ;<  ~  bind:m  (ex-rejection caz 'steward_automation')
   ::  Steward has taken the lease.
   ;<  ~  bind:m  (set-scry-gate (scries-left & & ~))
   ;<  caz=(list card)  bind:m  schedule-watch
@@ -412,14 +424,14 @@
   ;<  ~  bind:m  (ex-equal !>((projections caz)) !>(`(list (list identified-task:v1:sa))`~))
   ;<  held=?  bind:m  held-status
   ;<  ~  bind:m  (ex-equal !>(held) !>(|))
-  ::  A reload asks once more, and its refusal again sends nothing.
+  ::  A reload asks once more, and its refusal again emits only telemetry.
   ;<  =vase  bind:m  get-save
   ;<  *  bind:m  (do-load adapter `vase)
   ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  ~  bind:m  (ex-equal !>((watches caz)) !>(`(list wire)`~[/steward/dispatch]))
   ;<  ~  bind:m  (ex-equal !>((projections caz)) !>(`(list (list identified-task:v1:sa))`~))
   ;<  caz=(list card)  bind:m  (do-agent /steward/dispatch [~zod %steward] refusal)
-  (ex-equal !>(caz) !>(`(list card)`~))
+  (ex-rejection caz 'steward_automation')
 ::  The upgrade from a %4 save, which has no automation, on a ship whose
 ::  Steward lacks the module.
 ::
@@ -454,7 +466,7 @@
   ;<  ~  bind:m  (ex-equal !>((projections caz)) !>(`(list (list identified-task:v1:sa))`~))
   ;<  caz=(list card)  bind:m
     (do-agent /steward/dispatch [~zod %steward] [%watch-ack `~[leaf+"bad-watch-path"]])
-  (ex-equal !>(caz) !>(`(list card)`~))
+  (ex-rejection caz 'steward_automation')
 ::
 ::  The paths of the hand's watches on the head's schedule feed.
 ::
@@ -707,7 +719,7 @@
 ::  Gall hands an ack back before a poke queued behind it, so an ack that
 ::  sent again would poke Steward without end.
 ::
-++  test-a-steward-ack-sends-nothing
+++  test-a-steward-ack-never-retries-the-poke
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -717,15 +729,15 @@
   ;<  caz=(list card)  bind:m  (do-agent /steward/project [~zod %steward] [%poke-ack ~])
   ;<  ~  bind:m  (ex-equal !>(caz) !>(`(list card)`~))
   ;<  caz=(list card)  bind:m  (do-agent /steward/project [~zod %steward] refused)
-  ;<  ~  bind:m  (ex-equal !>(caz) !>(`(list card)`~))
+  ;<  ~  bind:m  (ex-rejection caz 'steward_project')
   ;<  caz=(list card)  bind:m  (do-agent /steward/finalize [~zod %steward] [%poke-ack ~])
   ;<  ~  bind:m  (ex-equal !>(caz) !>(`(list card)`~))
   ;<  caz=(list card)  bind:m  (do-agent /steward/finalize [~zod %steward] refused)
-  ;<  ~  bind:m  (ex-equal !>(caz) !>(`(list card)`~))
+  ;<  ~  bind:m  (ex-rejection caz 'steward_finalize')
   ;<  caz=(list card)  bind:m  (do-agent /steward/lease [~zod %steward] refused)
-  ;<  ~  bind:m  (ex-equal !>(caz) !>(`(list card)`~))
+  ;<  ~  bind:m  (ex-rejection caz 'steward_lease')
   ;<  caz=(list card)  bind:m  (do-agent /claims [~zod %contacts] refused)
-  (ex-equal !>(caz) !>(`(list card)`~))
+  (ex-rejection caz 'claims')
 ::  A kicked head watch lost the edit's result. The edit answers an error
 ::  and ends, so Steward's replay of it is applied rather than ignored.
 ::

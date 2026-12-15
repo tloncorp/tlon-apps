@@ -52,6 +52,7 @@
 +$  cited  [raw=@t chan=nest:dv parent=(unit @da) id=@da]
 --
 %-  agent:dbug
+=|  heartbeat-wake=(unit @da)
 =|  state-11:t
 =*  state  -
 ^-  agent:gall
@@ -74,6 +75,7 @@
   ++  on-load
     |=  old=vase
     =.  state  (load:migration old)
+    =.  heartbeat-wake  ~
     =?  watching  !enabled.policy  |
     =/  engine  (retire-dropped:cor (dropped:migration old))
     =^  cards  state
@@ -170,17 +172,25 @@
     ?:  ?=(?([%claims ~] [%steward ?(%lease %project %finalize) ~]) wire)
       ?^  error=?:(?=(%poke-ack -.sign) p.sign ~)
         %-  (slog (poke-refused:cor wire) u.error)
-        `this
+        =/  hook=@t
+          ?+  wire  'poke'
+            [%claims ~]             'claims'
+            [%steward %lease ~]     'steward_lease'
+            [%steward %project ~]   'steward_project'
+            [%steward %finalize ~]  'steward_finalize'
+          ==
+        [(dispatch:observe bowl ~[(adapter-rejected:observe bowl hook)]) this]
       ?.  =(/steward/lease wire)  `this
       =^  cards  state  rearm:cor
       [cards this]
     ?:  =(/steward/configure wire)
       ?~  error=?:(?=(%poke-ack -.sign) p.sign ~)  `this
+      =/  rejected  (dispatch:observe bowl ~[(adapter-rejected:observe bowl 'steward_owner')])
       ::  Lens's Retry sync sends the owner again, so only Lens shows the refusal.
       ?.  &(enabled.lens =(owner.lens owner.policy))
         %-  (slog 'harness-tlon: steward owner refused' u.error)
-        `this
-      :-  ~
+        [rejected this]
+      :-  rejected
       %=  this  lens
         lens(error 'Steward is unavailable on this ship. Install or update Tlon, then retry sync.')
       ==
@@ -194,7 +204,7 @@
     ?:  &(=(/steward/dispatch wire) ?=(%watch-ack -.sign))
       ?^  p.sign
         %-  (slog 'harness-tlon: steward automation feed refused' u.p.sign)
-        `this
+        [(dispatch:observe bowl ~[(adapter-rejected:observe bowl 'steward_automation')]) this]
       =^  cards  state  rearm:first-projection:cor
       [cards this]
     ::  Only the watch's ack builds effects: it is how a Steward that starts
@@ -209,7 +219,7 @@
           %watch-ack
         ?^  p.sign
           %-  (slog 'harness-tlon: steward gateway watch refused' u.p.sign)
-          `this
+          [(dispatch:observe bowl ~[(adapter-rejected:observe bowl 'steward_gateway')]) this]
         =^  cards  state  abet:cor
         [cards this]
       ==
@@ -233,7 +243,27 @@
     ?:  &(?=([%boot ~] wire) ?=([%behn %wake *] sign))
       =.  state  initialize-owner:cor
       =^  cards  state  abet:boot:refresh-peers:cor
-      [cards this]
+      =/  at=@da  (add now.bowl ~h1)
+      :_  this(heartbeat-wake `at)
+      (snoc cards [%pass /telemetry/heartbeat/(scot %da at) %arvo %b %wait at])
+    ?:  &(?=([%telemetry %heartbeat @ ~] wire) ?=([%behn %wake *] sign))
+      ?.  =(`(slav %da i.t.t.wire) heartbeat-wake)  `this
+      =/  next=@da  (add now.bowl ~h1)
+      =/  lease=(unit @da)  steward-lease:cor
+      =/  lease-live=?  &(?=(^ lease) (gth u.lease now.bowl))
+      =/  beat=card
+        %:  heartbeat:observe  bowl
+          :~  ['enabled' %b enabled.policy]
+              ['owner_configured' %b ?=(^ owner.policy)]
+              ['steward_lease_active' %b lease-live]
+              ['watching' %b watching]
+              ['head_live' %b head-live:cor]
+              ['pending_approvals' (numb:enjs:format ~(wyt by by-id.approvals))]
+          ==
+        ==
+      :_  this(heartbeat-wake `next)
+      %+  snoc  (dispatch:observe bowl ~[beat])
+      [%pass /telemetry/heartbeat/(scot %da next) %arvo %b %wait next]
     ?.  &(?=([%poll ~] wire) ?=([%behn %wake *] sign))  `this
     =.  wake  ~
     =^  cards  state  abet:maintain:due
@@ -507,7 +537,7 @@
       %watch-ack
     ?~  p.sign  project
     %-  (slog 'harness-tlon: head schedule feed refused' u.p.sign)
-    cor
+    (emit (adapter-rejected:observe bowl 'schedule_feed'))
   ::
       %fact
     ?.  =(%harness-schedules-2 p.cage.sign)  cor
@@ -1847,6 +1877,10 @@
   ?:  |(=(`[%s 'upload_image'] action) =(`[%s 'upload_file'] action))
     ?:  (has:tlon-spec u.parsed 'path')  (start-file-upload id u.parsed)
     (start-upload id u.parsed)
+  ?.  ?=([~ %s *] action)
+    (finish-tool id 'error: missing required argument "action"; use action help for supported actions')
+  ?:  =('' p.u.action)
+    (finish-tool id 'error: missing required argument "action"; use action help for supported actions')
   =.  last-sent  (next-message-stamp:p now.bowl last-sent)
   =/  built
     %-  mole
@@ -1856,9 +1890,15 @@
       /tlon-tool/(scot %uv id)
     last-sent
   ?~  built
+    ?.  (known-action:tlon-spec p.u.action)
+      (finish-tool id 'error: unknown Tlon action; use action help for supported actions')
     %+  finish-tool
       id
-    'error: invalid Tlon action, arguments or unavailable native state; use action help for supported arguments and list_groups/list_channels for exact IDs'
+    %+  rap  3
+    :~  'error: invalid arguments or unavailable native state for action "'
+        p.u.action
+        '"; use action help for supported arguments and list_groups/list_channels for exact IDs'
+    ==
   ?~  effect.u.built  (finish-tool id (clip:ht body.u.built 24.000))
   ::  Built first, so no card asks about a group this call could not delete.
   =/  held  ?.(=(`[%s 'delete_group'] action) ~ (delete-held id u.parsed))
@@ -3867,6 +3907,31 @@
 ::  A kept refused job counts against its conversation's admission room and
 ::  against the adapter's 64-job limit. End the admission now. The notice is
 ::  sent in this same event, outside the ledger, so a reload cannot repeat it.
+++  approval-kind
+  |=  =topic:t
+  ^-  @t
+  ?-  -.topic
+    %group  'group_join'
+    %place  ?~(place.topic 'dm_access' 'channel_access')
+  ==
+++  approval-surface
+  |=  =topic:t
+  ^-  @t
+  ?-  -.topic
+    %group  'group'
+    %place  ?~(place.topic 'dm' 'group')
+  ==
+++  refusal-reason
+  |=  reason=@t
+  ^-  @t
+  ?:  (contains:failure reason 'full')  'queue_full'
+  ?:  (contains:failure reason 'limit')  'queue_full'
+  ?:  (contains:failure reason 'ban')  'banned'
+  ?:  (contains:failure reason 'block')  'banned'
+  ?:  (contains:failure reason 'offline')  'offline_lease'
+  ?:  (contains:failure reason 'lease')  'offline_lease'
+  ?:  |((contains:failure reason 'owner') (contains:failure reason 'authoriz'))  'non_owner'
+  'other'
 ++  refused
   |=  [id=@uv =job:t reason=@t]
   ^+  cor
@@ -3874,6 +3939,7 @@
   =.  jobs  (~(del by jobs) id)
   =/  [actor=@p to=destination:t]  [actor to]:input.job
   =/  address  (address:p to)
+  =.  cor  (emit (input-refused:observe bowl (refusal-reason reason) (address-surface:observe address)))
   =/  lane  (~(get by lanes) sid.job)
   ::  A reaction's turn is quiet, its refusal too.
   ?.  ?&  ?=(^ lane)
@@ -3897,6 +3963,7 @@
   ?.  ?=(%poke-ack -.sign)  cor
   ?~  p.sign  cor
   %-  (slog 'harness-tlon: refusal notice rejected' u.p.sign)
+  =.  cor  (emit (adapter-rejected:observe bowl 'refusal_notice'))
   cor(error 'Messenger rejected a refusal notice; inspect the ship log.')
 ::  +agent-approval: a rejected card closes its request, so no request
 ::  stays open that the owner was never told of; the ship's next attempt
@@ -3936,6 +4003,7 @@
   ::  open again: it stays for /pending to show.
   ?:  ?=(%group -.topic.u.found)  cor
   =.  approvals  (close:ask approvals id)
+  =.  cor  (emit (approval-resolved:observe bowl (approval-kind topic.u.found) 'cancelled' at.u.found))
   (tell-waiting who.u.found to |)
 ::
 ++  agent-approval-full
@@ -3977,6 +4045,7 @@
   =.  cor
     ?~  p.sign  cor
     %-  (slog 'harness-tlon: publication rejected' u.p.sign)
+    =.  cor  (emit (adapter-rejected:observe bowl 'publication'))
     cor(error 'Messenger rejected a publication; inspect its hand receipt and the ship log.')
   =/  updated
     %*  .  u.delivery
@@ -4648,6 +4717,7 @@
   =/  id  (fresh-id:ask approvals topic eny.bowl)
   =/  =approval:t  [who topic now.bowl]
   =.  approvals  (open:ask approvals id approval)
+  =.  cor  (emit (approval-requested:observe bowl (approval-kind topic) (approval-surface topic)))
   =.  cor  (note 'approval-request' who (address:ask approval) id)
   =/  [notice=story:v9:dv blob=@t]
     (card:ask id approval (approval-named topic) (approval-preview who event cutoff))
@@ -4757,6 +4827,7 @@
   =/  owner  owner.policy
   ?~  owner  cor
   ?.  (full-allowed:ask now.bowl notices)  cor
+  =.  cor  (emit (input-refused:observe bowl 'queue_full' (approval-surface topic)))
   =.  cor  (note 'approval-cap' who (address:ask [who topic now.bowl]) (crip (a-co:co total)))
   =.  last-sent  (next-message-stamp:p now.bowl last-sent)
   %-  emit
@@ -4786,6 +4857,7 @@
   %+  roll  (expired:ask approvals now.bowl)
   |=  [[id=@t =approval:t] engine=_cor]
   =.  approvals.engine  (close:ask approvals.engine id)
+  =.  engine  (emit:engine (approval-resolved:observe bowl (approval-kind topic.approval) 'expired' at.approval))
   =.  engine  (note:engine 'approval-expired' who.approval (address:ask approval) id)
   ?-    -.topic.approval
       %place  ?^(place.topic.approval engine (decline-invitation:engine who.approval))
@@ -4881,12 +4953,14 @@
     ::  accepts the ship's pending invitation.
     =.  cor  (configure granted sibling-moon-owners)
     =.  approvals  (close:ask approvals id)
+    =.  cor  (emit (approval-resolved:observe bowl (approval-kind topic.approval) 'approved' at.approval))
     =.  cor  (note 'approval-allowed' who.approval address id)
     =.  cor  (answer-waiting who.approval place floor)
     (answer-story to (confirmation:ask %allow who.approval (place-label place)))
   ::
       %reject
     =.  approvals  (close:ask approvals id)
+    =.  cor  (emit (approval-resolved:observe bowl (approval-kind topic.approval) 'declined' at.approval))
     =.  cor  (note 'approval-rejected' who.approval address id)
     ::  Left pending, the invitation would keep the ship from asking again.
     =?  cor  ?=(~ place)  (decline-invitation who.approval)
@@ -4959,10 +5033,14 @@
   =/  address  (address:ask approval)
   ?-    why
       %ban
+    =.  cor  (emit (approval-resolved:observe bowl (approval-kind topic.approval) 'declined' at.approval))
     =.  cor  (note 'approval-banned' who.approval address id)
     (answer-story to (confirmation:ask %ban who.approval ~))
   ::
       ?(%allow %reject)
+    =.  cor
+      %-  emit
+      (approval-resolved:observe bowl (approval-kind topic.approval) ?:(?=(%allow why) 'approved' 'declined') at.approval)
     =.  cor  (note ?:(?=(%allow why) 'approval-allowed' 'approval-rejected') who.approval address id)
     =/  label  (group-label:ask flag.topic.approval (group-title flag.topic.approval))
     (answer-story to (group-confirmation:ask why who.approval label))
@@ -4975,6 +5053,7 @@
   ^+  cor
   ?>  ?=(%group -.topic.approval)
   =.  approvals  (close:ask approvals id)
+  =.  cor  (emit (approval-resolved:observe bowl (approval-kind topic.approval) 'cancelled' at.approval))
   =.  cor  (note 'approval-invite-gone' who.approval (address:ask approval) id)
   =/  label  (group-label:ask flag.topic.approval (group-title flag.topic.approval))
   (answer-story to (invite-gone:ask who.approval label))
@@ -5169,6 +5248,8 @@
   =?  error  =(error block-refused)  ''
   =.  cor
     ?^  group  (decline-request %ban id u.group to)
+    =?  cor  ?=(^ found)
+      (emit (approval-resolved:observe bowl (approval-kind topic.u.found) 'declined' at.u.found))
     =.  cor  (note 'approval-banned' who ?~(found (scot %p who) (address:ask u.found)) id)
     (answer-story to (confirmation:ask %ban who ~))
   ::  One at a time, so that each request opened counts toward its ship's
