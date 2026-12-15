@@ -2072,6 +2072,15 @@ What it carries:
 - On a desk from before the owner-listen setting, whose `harness/tlon` policy
   has no `ownerListen`, neither of the two above is carried or sent; each is
   reported as not carried, and the rest of the import is saved.
+- A ship on `groupInviteAllowlist` other than the owner, the bot itself and
+  a ship on `%chat`'s block list is added to the hand's group invite list
+  (`inviteAllowed`), so its invitation to a group joins without asking. It is
+  added even when it is on the allowed or trusted list, which does not let a
+  ship add the bot to a group. A blocked ship is reported as not carried, and
+  the bot itself as already there.
+  On a desk from before the group invite list, whose `harness/tlon` policy has
+  no `inviteAllowed`, these ships are not carried or sent; each is reported as
+  not carried, and the rest of the import is saved.
 
 A key in `channelRules` must already be a `chat/`, `diary/` or `heap/` nest as
 Harness spells it, since OpenClaw looked rules up by the exact nest. An entry
@@ -2083,8 +2092,8 @@ What it does not carry, each reported with its reason:
 - a named grant for a ship on `%chat`'s block list; unblocking it later does
   not grant it, though a channel that answers everyone includes it once it is
   unblocked;
-- the owner, the bot itself and a ship on the allowed or trusted list, which
-  already have access;
+- a DM or channel grant for the owner, the bot itself or a ship on the
+  allowed or trusted list, which already have access;
 - a `channelRules` key not spelled as its nest, a notebook (`notes/`), a group,
   and a channel the moon does not hold; an entry on
   `ownerListenDisabledChannels` that is not a channel, is a notebook, or has a
@@ -2097,8 +2106,6 @@ What it does not carry, each reported with its reason:
   the default, which is left as it is;
 - `defaultAuthorizedShips` other than the owner: OpenClaw answered them in
   channels without a rule, and Harness needs each approved per channel;
-- `groupInviteAllowlist` other than the owner: a group invite from such a ship
-  now asks the owner;
 - pending approval requests, which are dropped; the script prints how many;
 - `groupChannels`, `autoDiscoverChannels`, the `autoAccept…` settings and
   `ownerShip`, which are not access.
