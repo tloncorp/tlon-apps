@@ -123,9 +123,7 @@ describe('the model screen rows', () => {
     ]);
     const subscriptions = rows[1];
     expect(subscriptions.name).toBe('Your subscription');
-    expect(subscriptions.meta).toBe(
-      'A ChatGPT, Claude or Grok plan you pay for'
-    );
+    expect(subscriptions.meta).toBe('A ChatGPT or Claude plan you pay for');
     expect(subscriptions.primaryLabel).toBe('Sign in to your subscription');
     expect(subscriptions.plans?.map((plan) => plan.id)).toEqual([
       'subscription:openai',
