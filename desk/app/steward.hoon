@@ -384,7 +384,7 @@
     ?>  =(`src.bowl owner.state)
     ?>  ?=(%notebook -.body.res)
     ?>  =(src.bowl ship.flag.summary.body.res)
-    (give %fact ~[(de-path:de-core id.res)] %notes-response-1 vase)
+    (give %fact ~[(de-path:de-core %v2 id.res)] %notes-response-1 vase)
   ::
   ::  the HTTP surface for both modules. this is also the auth check:
   ::  eyre pokes as our ship only for a session logged in as us. a guest
@@ -471,7 +471,7 @@
   ::
   ::  the harness's answer to one deputy command (bot side): local only
   ::
-      [%v1 %deputy @ ~]
+      [?(%v1 %v2) %deputy @ ~]
     ?>  =(src.bowl our.bowl)
     cor
   ==
@@ -1542,9 +1542,9 @@
     ^-  log-data:v1:lg
     ~['commandId'^s+(scot %uv id) key^s+(scot %p who)]
   ++  de-path
-    |=  =id:v1:sd
+    |=  [version=?(%v1 %v2) =id:v1:sd]
     ^-  path
-    /v1/deputy/(scot %uv id)
+    /[version]/deputy/(scot %uv id)
   ::
   ::  bot side
   ::
@@ -1612,7 +1612,9 @@
   ++  de-give-response
     |=  =response:v1:sd
     ^+  cor
-    =/  paths=(list path)  ~[(de-path id.response)]
+    ::  Only v2 carries a notebook receipt. Both paths end with the
+    ::  same deputy answer and kick.
+    =/  paths=(list path)  ~[(de-path %v1 id.response) (de-path %v2 id.response)]
     =.  cor  (give %fact paths %steward-deputy-response-1 !>(response))
     (give %kick paths ~)
   ::

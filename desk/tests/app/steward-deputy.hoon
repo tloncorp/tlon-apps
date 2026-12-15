@@ -116,6 +116,7 @@
 ++  book-wire  ^-  wire  /deputy/notebook/(scot %p peer)/(scot %uv cid)
 ++  bucket-wire  ^-  wire  /deputy/bucket/(scot %p peer)/(scot %uv cid)
 ++  answer-path  ^-  path  /v1/deputy/(scot %uv cid)
+++  receipt-path  ^-  path  /v2/deputy/(scot %uv cid)
 ::
 ++  do-action
   |=  [owner=ship =command:v1:d]
@@ -134,9 +135,10 @@
 ++  ex-answer
   |=  =result:v1:d
   ^-  (list $-(card tang))
-  :~  %^  ex-fact  ~[answer-path]  %steward-deputy-response-1
+  =/  paths  ~[answer-path receipt-path]
+  :~  %^  ex-fact  paths  %steward-deputy-response-1
       !>(`response:v1:d`[cid result])
-      (ex-card %give %kick ~[answer-path] ~)
+      (ex-card %give %kick paths ~)
   ==
 ::  a command reaches exactly one local agent, as one poke
 ::
@@ -262,10 +264,25 @@
   =/  res=response:v1:n  [cid %notebook [peer %plans] *notebook:n %private]
   ;<  caz=(list card)  bind:m
     ((do-as peer) (do-poke %notes-response-1 !>(res)))
-  ;<  ~  bind:m  (ex-cards caz ~[(ex-fact ~[answer-path] %notes-response-1 !>(res))])
+  ;<  ~  bind:m  (ex-cards caz ~[(ex-fact ~[receipt-path] %notes-response-1 !>(res))])
   %-  ex-fail
   %-  (do-as ~zod)
   (do-poke %notes-response-1 !>(res))
+::
+++  test-notebook-v1-gets-only-the-deputy-result-and-kick
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-bot
+  ;<  *  bind:m  (do-watch answer-path)
+  ;<  *  bind:m  (do-watch receipt-path)
+  =/  res=response:v1:n  [cid %notebook [peer %plans] *notebook:n %private]
+  ;<  receipt=(list card)  bind:m
+    ((do-as peer) (do-poke %notes-response-1 !>(res)))
+  ;<  result=(list card)  bind:m  ((do-as peer) (do-response %done ~))
+  %+  ex-cards  (weld receipt result)
+  :-  (ex-fact ~[receipt-path] %notes-response-1 !>(res))
+  (ex-answer %done ~)
 ::
 ++  test-deputy-owner-failure-reaches-the-harness
   %-  eval-mare
@@ -300,6 +317,7 @@
   ;<  ~  bind:m  setup-bot
   ;<  caz=(list card)  bind:m  (do-watch answer-path)
   ;<  ~  bind:m  (ex-cards caz ~)
+  ;<  ~  bind:m  (ex-fail ((do-as peer) (do-watch receipt-path)))
   %-  ex-fail
   %-  (do-as peer)
   (do-watch answer-path)
