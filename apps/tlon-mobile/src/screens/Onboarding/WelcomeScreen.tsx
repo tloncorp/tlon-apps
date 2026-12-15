@@ -124,7 +124,7 @@ export const WelcomeScreen = ({ navigation }: Props) => {
             accessibilityLabel="Sato"
             testID="welcome-mark"
           >
-            <BrushFlower paused={!isFocused} />
+            <BrushFlower paused={!isFocused} settles />
           </View>
         </SatoFlowerSpot>
         <TlonText.Text

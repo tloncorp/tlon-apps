@@ -15,7 +15,7 @@ function Welcome() {
   return (
     <View flex={1}>
       <SatoFlowerSpot>
-        <BrushFlower />
+        <BrushFlower settles />
       </SatoFlowerSpot>
     </View>
   );
@@ -35,9 +35,12 @@ function Launch({
     if (readyAfter == null) {
       return;
     }
-    const timer = setTimeout(() => setReady(!ready), ready ? 2000 : readyAfter);
+    const timer = setTimeout(
+      () => setReady(!ready),
+      ready ? (welcome ? 3500 : 2000) : readyAfter
+    );
     return () => clearTimeout(timer);
-  }, [ready, readyAfter]);
+  }, [ready, readyAfter, welcome]);
 
   return (
     <FixtureWrapper fillWidth fillHeight>
