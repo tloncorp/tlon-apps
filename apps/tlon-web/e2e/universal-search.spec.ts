@@ -1,7 +1,61 @@
-import { expect } from '@playwright/test';
+import { expect, type Page, type Route } from '@playwright/test';
 
 import * as helpers from './helpers';
 import { test } from './test-fixtures';
+
+async function openSearch(page: Page) {
+  await page.getByTestId('HomeNavIcon').click();
+  if (await helpers.isMobileViewport(page)) {
+    await page.getByTestId('HomeSearchTrigger').click();
+  } else {
+    await page.keyboard.press('Control+k');
+  }
+  await page.getByTestId('openUniversalSearch').click();
+  return page.getByTestId('universalSearchInput');
+}
+
+async function holdFirstPage(page: Page, query: string) {
+  const pending = Promise.withResolvers<Route>();
+  await page.route(
+    /\/search\/v1\/matches\/.*\/0\/5\/[^/]+\.json/,
+    (route) => pending.resolve(route),
+    { times: 1 }
+  );
+  await page.getByTestId('universalSearchInput').fill(query);
+  return pending.promise;
+}
+
+async function lookup(page: Page, word: string) {
+  const url = new URL(
+    '/~/scry/search/v1/matches/channels/all/all/all/0/50/' + word + '.json',
+    page.url()
+  );
+  const response = await page.request.get(url.href);
+  expect(response.ok()).toBeTruthy();
+  const { hits } = await response.json();
+  return hits
+    .map((hit: { doc: { snippet: string } }) => hit.doc.snippet.trim())
+    .sort();
+}
+
+const check = async (page: Page, word: string, expected: string[]) =>
+  expect
+    .poll(() => lookup(page, word), {
+      timeout: 20000,
+      intervals: [250, 500, 1000],
+    })
+    .toEqual(expected);
+
+async function joinWorkspace(host: Page, reader: Page) {
+  const groupName = '~ten, ~zod';
+  await helpers.inviteMembersToGroup(host, ['ten']);
+  await host.getByTestId('HomeNavIcon').click();
+  await helpers.navigateToGroupByTestId(host, {
+    expectedDisplayName: groupName,
+  });
+  await helpers.acceptGroupInvite(reader, groupName);
+  await helpers.navigateToChannel(reader, 'General');
+}
 
 test('search opens the matching reply and Back restores the query', async ({
   zodSetup,
@@ -14,14 +68,7 @@ test('search opens the matching reply and Back restores the query', async ({
   await helpers.startThread(page, parent);
   await helpers.sendThreadReply(page, reply);
   await helpers.navigateBack(page);
-  await page.getByTestId('HomeNavIcon').click();
-  if (await helpers.isMobileViewport(page)) {
-    await page.getByTestId('HomeSearchTrigger').click();
-  } else {
-    await page.keyboard.press('Control+k');
-  }
-  await page.getByTestId('openUniversalSearch').click();
-  const input = page.getByTestId('universalSearchInput');
+  const input = await openSearch(page);
   await input.fill('qvjzbfxwk');
   await expect(
     page.getByText('No matches. Try another search or change the filters.')
@@ -30,25 +77,10 @@ test('search opens the matching reply and Back restores the query', async ({
     .getByTestId('universalSearchResult')
     .filter({ hasText: reply });
   // Hold the index response until a corrected reply is readable locally.
-  const matches = /\/search\/v1\/matches\/.*\/0\/5\/[^/]+\.json/;
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(
-    matches,
-    async (route) => {
-      await held;
-      await route.continue();
-    },
-    { times: 1 }
-  );
-  const request = page.waitForRequest(matches);
-  await input.fill('sampels');
-  const pending = await request;
+  const pending = await holdFirstPage(page, 'sampels');
   await expect(result).toBeVisible();
-  release();
-  expect((await pending.response())?.ok()).toBeTruthy();
+  await pending.continue();
+  expect((await pending.request().response())?.ok()).toBeTruthy();
   await expect(page.getByText('Searching…', { exact: true })).toBeHidden();
   await expect(result).toHaveCount(1);
   await input.fill('relesae');
@@ -72,35 +104,8 @@ test('the receiving ship drops edited, deleted and inaccessible messages', async
   test.setTimeout(150_000);
   const host = zodSetup.page;
   const reader = tenSetup.page;
-  const groupName = '~ten, ~zod';
-  const lookup = async (page: typeof reader, word: string) => {
-    const url = new URL(
-      '/~/scry/search/v1/matches/channels/all/all/all/0/50/' + word + '.json',
-      page.url()
-    );
-    const response = await page.request.get(url.href);
-    expect(response.ok()).toBeTruthy();
-    const { hits } = await response.json();
-    return hits.map((hit: { doc: { snippet: string } }) =>
-      hit.doc.snippet.trim()
-    );
-  };
-  const check = async (page: typeof reader, word: string, expected: string[]) =>
-    expect
-      .poll(() => lookup(page, word), {
-        timeout: 20000,
-        intervals: [250, 500, 1000],
-      })
-      .toEqual(expected);
-
   await helpers.createGroup(host);
-  await helpers.inviteMembersToGroup(host, ['ten']);
-  await host.getByTestId('HomeNavIcon').click();
-  await helpers.navigateToGroupByTestId(host, {
-    expectedDisplayName: groupName,
-  });
-  await helpers.acceptGroupInvite(reader, groupName);
-  await helpers.navigateToChannel(reader, 'General');
+  await joinWorkspace(host, reader);
 
   await helpers.sendMessage(host, 'saffronquartz');
   await check(reader, 'saffronquartz', ['saffronquartz']);
@@ -115,4 +120,141 @@ test('the receiving ship drops edited, deleted and inaccessible messages', async
   await helpers.kickUserFromGroup(host, '~ten');
   await check(reader, 'cedarharbor', []);
   await check(host, 'cedarharbor', ['cedarharbor']);
+});
+
+async function setUpRestrictedChannel(host: Page, reader: Page) {
+  const role = 'Archive readers';
+  const word = 'paperfern';
+  const general = word + ' general';
+  const restricted = word + ' private';
+
+  await helpers.createGroup(host);
+  await helpers.openGroupSettings(host);
+  await host.getByTestId('GroupRoles').click();
+  await helpers.createRole(host, role, 'Can read the archive');
+  await helpers.navigateBack(host);
+  await joinWorkspace(host, reader);
+  await helpers.sendMessage(host, general);
+  await check(reader, word, [general]);
+
+  const toggleReaderRole = async () => {
+    await host.getByTestId('GroupMembers').click();
+    await host.getByTestId('MemberRow').filter({ hasText: '~ten' }).click();
+    await host.getByText('Assign role').click();
+    await host.getByRole('dialog').getByText(role).click();
+    await expect(host.getByRole('dialog').getByText(role)).toBeHidden();
+  };
+  await helpers.openGroupSettings(host);
+  await toggleReaderRole();
+  await expect(host.getByText(role, { exact: true })).toBeVisible();
+  await helpers.navigateBack(host);
+  await host.getByTestId('GroupChannels').click();
+  await host.getByText('New', { exact: true }).click();
+  await host.getByText('New channel', { exact: true }).click();
+  await helpers.fillFormField(host, 'ChannelTitleInput', 'Archive');
+  await host.getByTestId('PrivateChannelToggle').click();
+  await host.getByText('Next', { exact: true }).click();
+  await helpers.expectAccessLevel(host, 'Everyone', 'No access');
+  await helpers.setAccessLevel(host, role, 'Can view');
+  await host.getByTestId('CreateChannelButton').click();
+  await expect(
+    host.getByTestId('ChannelHeaderTitle').getByText('Archive')
+  ).toBeVisible({ timeout: 10000 });
+  await helpers.navigateToChannel(reader, 'Archive');
+  await helpers.sendMessage(host, restricted);
+  await check(reader, word, [general, restricted]);
+
+  await helpers.openGroupSettings(host);
+  return { word, general, restricted, revoke: toggleReaderRole };
+}
+
+test('revoking a channel role removes its hits from an open search', async ({
+  zodSetup,
+  tenSetup,
+}) => {
+  test.setTimeout(150_000);
+  const host = zodSetup.page;
+  const reader = tenSetup.page;
+  const { word, general, restricted, revoke } = await setUpRestrictedChannel(
+    host,
+    reader
+  );
+  const input = await openSearch(reader);
+  // Capture a real pre-revocation response. The reader sees both cached
+  // messages while this request is still in flight.
+  const pending = await holdFirstPage(reader, word);
+  const before = await pending.fetch();
+  expect(await before.text()).toContain(restricted);
+  const rows = reader.getByTestId('universalSearchResult');
+  await expect(rows.filter({ hasText: general })).toBeVisible();
+  await expect(rows.filter({ hasText: restricted })).toBeVisible();
+  await revoke();
+  await check(reader, word, [general]);
+  await expect(rows.filter({ hasText: restricted })).toHaveCount(0);
+  await expect(rows.filter({ hasText: general })).toBeVisible();
+
+  // A late response must not put a forbidden snippet back on screen.
+  await pending.fulfill({ response: before });
+  expect((await pending.request().response())?.ok()).toBeTruthy();
+  await expect(reader.getByText('Searching…', { exact: true })).toBeHidden();
+  await expect(input).toHaveValue(word);
+  await expect(rows.filter({ hasText: general })).toBeVisible();
+  await expect(rows.filter({ hasText: restricted })).toHaveCount(0);
+  const preview = reader
+    .getByTestId(/^GroupListItem-/)
+    .filter({ hasText: '~ten' });
+  await expect(preview).toContainText(general);
+  await expect(preview).not.toContainText(restricted);
+  await check(host, word, [general, restricted]);
+
+  // Init must replace an old cached seat even when its new roles are empty.
+  await reader.getByTestId('HomeNavIcon').click();
+  await reader.reload();
+  await expect(preview).toContainText(general, { timeout: 20000 });
+  const reopened = await openSearch(reader);
+  await reopened.fill(word);
+  await expect(rows.filter({ hasText: general })).toBeVisible();
+  await expect(rows.filter({ hasText: restricted })).toHaveCount(0);
+});
+
+test('losing a reader role clears an open channel search and its preview', async ({
+  zodSetup,
+  tenSetup,
+}) => {
+  test.setTimeout(150_000);
+  const host = zodSetup.page;
+  const reader = tenSetup.page;
+  const { word, general, restricted, revoke } = await setUpRestrictedChannel(
+    host,
+    reader
+  );
+  await reader.getByTestId('channel-search').click();
+  // Replay the first page, not the empty page at the end of the scan.
+  const firstPage = reader.waitForResponse(/\/search\/bounded\/text\/\//);
+  await reader.getByPlaceholder('Search Archive').fill(word);
+  const response = await firstPage;
+  expect(await response.text()).toContain(restricted);
+  const result = reader
+    .getByTestId('Post')
+    .filter({ hasText: restricted, visible: true });
+  await expect(result).toBeVisible();
+  await expect(reader.getByTestId('ChannelListItem-Archive')).toContainText(
+    restricted
+  );
+
+  await revoke();
+  await check(reader, word, [general]);
+  const replay = await reader.request.get(response.url());
+  expect(replay.ok()).toBeTruthy();
+  expect(await replay.json()).toMatchObject({ scan: [], last: null });
+  await expect(
+    reader
+      .getByTestId('read-only-notice-no-longer-read')
+      .filter({ visible: true })
+  ).toBeVisible();
+  await expect(result).toHaveCount(0);
+  await expect(reader.getByTestId('ChannelListItem-Archive')).toBeHidden();
+  await expect(reader.getByTestId('ChannelListItem-General')).toContainText(
+    general
+  );
 });
