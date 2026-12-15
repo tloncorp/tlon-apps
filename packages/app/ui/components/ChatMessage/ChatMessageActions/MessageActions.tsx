@@ -181,11 +181,16 @@ export function useMessageActionModel({
     onViewBotRun && getOwnContextLensStamp(post, ownedBotShips ?? [])
   );
 
-  // A thread's volume is kept on its root post, also when a reply is held.
-  const { data: threadVolume } = store.useVolumeSetting(
-    post.parentId ?? post.id
+  // A thread's mute is kept on its root post, also when a reply is held. The
+  // root is on screen in its thread, so its live post is already cached when
+  // the menu, presented from its first render, asks.
+  const { data: threadRoot } = store.usePostWithRelations(
+    post.parentId ? { id: post.parentId } : null
   );
-  const isThreadMuted = logic.isMuted(threadVolume?.level, 'thread');
+  const isThreadMuted = logic.isMuted(
+    (post.parentId ? threadRoot : post)?.volumeSettings?.level,
+    'thread'
+  );
 
   const contentKey = messageContentKey(post);
   const actionContentKey = messageActionContentKey(post);
