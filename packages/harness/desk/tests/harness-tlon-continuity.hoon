@@ -2,11 +2,11 @@
 /+  *test, c=harness-tlon-continuity
 |%
 ++  test-detached-route-keeps-receipts-and-starts-a-fresh-conversation
-  =/  saved=state-11:t  *state-11:t
+  =/  saved=state-12:t  *state-12:t
   =.  saved
     %=  saved  epoch  7  lanes  (my ~[['s' dm] ['other' dm]])  routes
         (my ~[['s' ['binding' %ready]] ['other' ['other-binding' %ready]]])  identities
-        (my ~[[[%dm ~bud ~] 's']])  deliveries  (my ~[[0v1 [1 %send %uncertain 'external']]])
+        (my ~[[[%dm ~bud ~] 's']])  deliveries  (my ~[[0v1 [1 %send %uncertain 'external' ~]]])
     ==
   =.  jobs.saved  (my ~[[0v1 [[~bud 'event' [%dm ~bud ~] 'Hello'] 's' %observe '']]])
   =/  db=state:hh  *state:hh

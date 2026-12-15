@@ -275,7 +275,7 @@
   !>  ^-  [@ud [? ?] [? ?]]
       [(lent full) (bot-run:deny here full) (bot-run:deny here next)]
 ++  test-tool-deadline-with-tlon-replies-disabled
-  =/  state=state-11:t  *state-11:t
+  =/  state=state-12:t  *state-12:t
   =.  enabled.policy.state  |
   =.  tool-receipts.state
     %-  my

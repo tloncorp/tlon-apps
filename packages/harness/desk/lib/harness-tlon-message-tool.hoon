@@ -95,6 +95,7 @@
   |=  [args=json to=destination:t]
   ^-  (each message:hp @t)
   =/  raw  (required:spec args 'message_id' 256)
+  ?:  ?=(%notes -.to)  !!
   =/  absent  ?~(parent.to 'that post' 'the post that reply belongs to')
   ?-  -.to
       %dm
@@ -210,6 +211,8 @@
       |=  [at=@da value=(may:v9:dv post:v9:dv)]
       ?:  ?=(%| -.value)  ~
       `(channel-post:hp +.value)
+        %notes
+      !!
     ==
   ::  Shorter previews leave room for escaped text in eleven context rows.
   =/  rows
@@ -271,5 +274,7 @@
       ?>  =(our.bowl (author-ship:authors author:+.+.reply))
       [%channel nest.to %post %reply u.parent.to %edit id +.+.reply(content content)]
     [target [%pass wire %agent [our.bowl %channels] %poke %channel-action-2 !>(command)]]
+      %notes
+    !!
   ==
 --

@@ -182,14 +182,20 @@ test('destinations: the owner\'s DM or a channel, in every spelling the plugin w
   assert.equal(targetOf('https://example.com/hook'), null)
   assert.deepEqual(planned({ delivery: { to: `tlon:${nest}` } }).import.destination, { address: nest, parent: null })
   assert.deepEqual(planned({ delivery: { to: owner } }).import.destination, { address: `dm/${owner}`, parent: null })
+  assert.deepEqual(planned({ delivery: { to: `notes/${host}/book` } }).import.destination, { address: `notes/${host}/book`, parent: null })
+  assert.equal(planned({ delivery: { to: `notes/${host}/book`, failureDestination: { mode: 'announce', channel: 'tlon', to: nest } } }).import.failureDestination, nest)
+  assert.equal(planned({ delivery: { to: `notes/${host}/book`, failureDestination: { mode: 'announce', to: owner } } }).import.failureDestination, `dm/${owner}`)
 })
 
-test('another ship\'s DM, a notebook, another transport and an unknown target are refused', () => {
+test('another ship\'s DM, another transport, an unknown target and invalid failure destinations are refused', () => {
   assert.equal(planned({ delivery: { to: `tlon:${other}` } }).refuse, `a DM with ${other}, not the owner`)
-  assert.equal(planned({ delivery: { to: `notes/${host}/book` } }).refuse, `notes/${host}/book is a notebook; Harness has no conversation there`)
+  assert.equal(planned({ delivery: { to: `notes/${host}/book`, threadId: '1701411845000000' } }).refuse, `notes/${host}/book is a notebook and has no threads`)
   assert.equal(planned({ delivery: { channel: 'telegram', to: '12345' } }).refuse, 'delivers through telegram, not Tlon')
   assert.equal(planned({ delivery: { mode: 'webhook', to: 'https://example.com/hook' } }).refuse, 'delivery mode webhook has no Harness equivalent')
   assert.equal(planned({ delivery: { to: 'chat/not-a-ship!/x' } }).refuse, 'unrecognized destination chat/not-a-ship!/x')
+  assert.match(planned({ delivery: { to: `notes/${host}/book`, failureDestination: { mode: 'announce', to: `notes/${host}/other` } } }).refuse, /is a notebook/)
+  assert.match(planned({ delivery: { to: `notes/${host}/book`, failureDestination: { mode: 'webhook', to: 'https://example.com' } } }).refuse, /webhook/)
+  assert.match(planned({ delivery: { to: `notes/${host}/book`, failureDestination: { mode: 'announce', to: other } } }).refuse, /not the owner/)
 })
 
 test('what Harness does not carry is reported without refusing', () => {
@@ -199,10 +205,12 @@ test('what Harness does not carry is reported without refusing', () => {
     delivery: { accountId: 'second', failureDestination: { mode: 'announce', to: owner } },
   })
   assert.ok(result.import)
+  assert.equal(result.import.failureDestination, `dm/${owner}`)
   for (const expected of [/stagger of 30000 ms/, /model fixture\/model-a/, /ran in a named session; a Harness run gets no transcript/, /deleted after its run/,
-    /wake mode next-heartbeat/, /pacing/, /failure alert/, /failure destination/, /account second/]) {
+    /wake mode next-heartbeat/, /pacing/, /failure alert/, /account second/]) {
     assert.ok(result.notes.some((note) => expected.test(note)), String(expected))
   }
+  assert.ok(!result.notes.some((note) => /failure destination is not carried/.test(note)))
   assert.ok(!planned({ failureAlert: false }).notes.some((note) => /failure alert/.test(note)))
 })
 
@@ -359,8 +367,8 @@ test('a thread task goes to the existing thread conversation, else to the thread
 // destinations are the Tlon hand's answers by address; an address it opens
 // is ready from then on, with no recorded input.
 const revisionOf = (row) => createHash('sha256').update(JSON.stringify(row)).digest('hex').slice(0, 16)
-function ship({ schedules = [], conversations = [{ binding: 'b-dm', destination: `dm/${owner}` }, { binding: 'b-channel', destination: nest }], destinations = {}, policy = { enabled: true, owner }, headConnected = true, refuse = () => null, refuseEdit = () => null, silent = true, now = winter } = {}) {
-  const calls = [], held = new Map(schedules.map((row) => [row.id, { row }])), opened = new Set()
+function ship({ schedules = [], failures = {}, conversations = [{ binding: 'b-dm', destination: `dm/${owner}` }, { binding: 'b-channel', destination: nest }], destinations = {}, policy = { enabled: true, owner }, headConnected = true, refuse = () => null, refuseEdit = () => null, silent = true, now = winter } = {}) {
+  const calls = [], held = new Map(schedules.map((row) => [row.id, { row }])), heldFailures = { ...failures }, opened = new Set()
   let capable = silent
   const answers = { [`dm/${owner}`]: { binding: 'owner-dm' }, ...destinations }
   const addressOfBinding = (binding) =>
@@ -378,10 +386,18 @@ function ship({ schedules = [], conversations = [{ binding: 'b-dm', destination:
       return { records, next: index ? null : 'cursor', limit: 16, headConnected }
     }
     if (method === 'harness/tlon/schedule-destination') {
-      const answer = answers[params.address] ?? { refuse: 'the bot cannot post there' }
+      const answer = answers[params.address] ?? (params.address.startsWith('notes/') ? (answers[params.address] = { binding: `notes-${params.address}` }) : { refuse: 'the bot cannot post there' })
       if (answer.refuse) return { refuse: answer.refuse }
       if (params.open) opened.add(answer.binding)
       return { binding: answer.binding, ready: opened.has(answer.binding) || conversations.some(({ binding }) => binding === answer.binding) }
+    }
+    if (method === 'harness/tlon/schedule-failure') {
+      if (!params.id && !params.check) return { ...heldFailures }
+      if (params.address && params.address.startsWith('notes/')) return { refuse: 'delivery.failureDestination cannot be a notes channel' }
+      if (params.check) return { ok: true, address: params.address ?? null }
+      if (params.address) heldFailures[params.id] = params.address
+      else delete heldFailures[params.id]
+      return { ok: true, id: params.id, address: params.address ?? null }
     }
     if (method === 'harness/cron') return [...held.values()].map(({ row }) => ({ ...row, revision: revisionOf(row) }))
     if (method === 'harness/cron/edit') {
@@ -1031,6 +1047,81 @@ test('a task that posts nothing ignores its thread id and runs in the owner\'s D
   const refused = await importing(old.client, jobs.slice(0, 1))
   assert.match(refused.output, /\| refused: this desk cannot run a task without posting; update Harness first/)
   assert.deepEqual(checks(old.calls), [], 'the capability refusal comes before any check or open')
+})
+
+test('a notebook task with a failureDestination imports, carries its failure destination, and reruns idempotently', async () => {
+  const target = ship()
+  const book = `notes/${host}/briefings`
+  const task = job({
+    id: 'onboarding-note',
+    name: 'Daily briefing',
+    delivery: {
+      mode: 'announce',
+      channel: 'tlon',
+      to: book,
+      failureDestination: { mode: 'announce', channel: 'tlon', to: nest },
+    },
+  })
+  const first = await importing(target.client, [task])
+  assert.equal(first.code, 0)
+  assert.match(first.output, /\| notes\/~marzod\/briefings \| imported, /)
+  const failureSets = target.calls.filter(({ method, params }) => method === 'harness/tlon/schedule-failure' && params.id)
+  assert.equal(failureSets.length, 2, 'sets failureDestination before cron/add and re-applies after cron/add')
+  assert.deepEqual(failureSets[0].params, { owner, id: idOf(task), address: nest })
+  assert.deepEqual(failureSets[1].params, { owner, id: idOf(task), address: nest })
+  const firstSetIdx = target.calls.indexOf(failureSets[0])
+  const addIdx = target.calls.findIndex(({ method }) => method === 'harness/cron/add')
+  const secondSetIdx = target.calls.indexOf(failureSets[1])
+  assert.ok(firstSetIdx < addIdx && addIdx < secondSetIdx)
+  const second = await importing(target.client, [task])
+  assert.equal(second.code, 0)
+  assert.match(second.output, /\| already there, /)
+})
+
+test('a silent task with a separate failureDestination reports that failure destination in its note', () => {
+  const result = planned({
+    delivery: {
+      mode: 'none',
+      failureDestination: { mode: 'announce', channel: 'tlon', to: nest },
+    },
+  })
+  assert.equal(result.import.args.deliveryMode, 'none')
+  assert.equal(result.import.failureDestination, nest)
+  assert.ok(result.notes.includes(`runs without posting; failures go to ${nest}`))
+  assert.ok(!result.notes.some((note) => note.includes("owner's DM")))
+})
+
+test('a failure-destination setter error prevents activating the cron job, and non-method-not-found lookup errors propagate', async () => {
+  const book = `notes/${host}/briefings`
+  const task = job({
+    id: 'atomic-note',
+    name: 'Atomic briefing',
+    delivery: {
+      mode: 'announce',
+      channel: 'tlon',
+      to: book,
+      failureDestination: { mode: 'announce', channel: 'tlon', to: nest },
+    },
+  })
+  const base = ship()
+  const failingSetter = {
+    call: async (method, params) => {
+      if (method === 'harness/tlon/schedule-failure' && params.id) return { refuse: 'failure setter refused' }
+      return base.client.call(method, params)
+    },
+  }
+  const failed = await importing(failingSetter, [task])
+  assert.equal(failed.code, 1)
+  assert.match(failed.output, /failed: failure setter refused/)
+  assert.equal(base.calls.some(({ method }) => method === 'harness/cron/add'), false)
+
+  const failingLookup = {
+    call: async (method, params) => {
+      if (method === 'harness/tlon/schedule-failure' && !params.id && !params.check) throw new Error('Harness head disconnected')
+      return base.client.call(method, params)
+    },
+  }
+  await assert.rejects(() => importing(failingLookup, [task]), /Harness head disconnected/)
 })
 
 test('a malformed export names at most a position, never its text', () => {
