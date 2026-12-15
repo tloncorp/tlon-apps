@@ -468,9 +468,10 @@ delivery mode, when its pending run keeps its local date and time: the task
 is active and recurring, its offset is one its zone has, it is not due, and
 its next run in the zone is its pending run's wall time read in the zone. A
 task that fails any of these, or whose move the head refuses, is left as it is
-until a later load. A task with a run every hour is not moved while its offset
-and its zone differ, since its pending run's time in the zone has always just
-passed; it moves once they agree.
+until a later load. A task that runs as often as its offset is from its zone,
+such as an hourly one held an hour off, is not moved while the two differ: the
+zone's next run is then a different local hour from the pending one. It moves
+once they agree.
 
 ## Verification
 

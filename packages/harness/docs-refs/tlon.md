@@ -2547,9 +2547,10 @@ nack or a kick is logged and changes nothing, and the next load considers the
 task again; nothing is retried in between. Between the zone's run time and
 the offset's, a task waits for a later load: a 09:00 job at a winter offset in
 summer would skip its pending run, and one at a summer offset in winter would
-run again the 09:00 it has just run. A task with a run every hour is not moved
-while its offset and its zone differ, since its pending run's time in the zone
-has always just passed; it moves once they agree.
+run again the 09:00 it has just run. A task that runs as often as its offset
+is from its zone, such as an hourly one held an hour off, is not moved while
+the two differ: the zone's next run is then a different local hour from the
+pending one. It moves once they agree.
 
 Steward admits an edit only from its configured owner, and the hand sets that
 owner whenever its own changes, so new edits come from the current owner. A
