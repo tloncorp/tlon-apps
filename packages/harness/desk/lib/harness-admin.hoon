@@ -36,7 +36,7 @@
   ?~  input  ~
   =/  source  source.u.input
   ?+  -.source  ~
-    %acp  ?:(=(`our actor.u.input) `%local ~)
+    %acp  ?:(&(!(reserved client.source) =(`our actor.u.input)) `%local ~)
       %poke
     ?.  &(=(ship.source our) =(`our actor.u.input))  ~
     `%local

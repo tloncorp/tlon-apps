@@ -132,11 +132,9 @@
           +(writes.workspace)
         =^  cards  state
           ?.  settle-live  [-.result state]
-          =/  out  (filter:oauth -.result openai-auth provider-keys now.bowl 'openai')
-          =^  c1  state  (accept-auth:hc out 'openai')
-          =/  out  (filter:oauth c1 xai-auth provider-keys now.bowl 'xai')
-          (accept-auth:hc out 'xai')
-        ::  Schedules and runners may add work after credential renewal.
+          (renew-logins:hc -.result)
+        ::  Schedules and runners may start provider requests in this event, so
+        ::  their cards pass the same login renewal before they are sent.
         ::
         =^  scheduled  state
           ::  Reads and transport acknowledgements cannot invalidate schedules.
@@ -154,11 +152,13 @@
           =^  reviewing  state  proactive-check:hc
           =^  waking  state  wake-schedules:hc
           [:(weld started reviewing waking) state]
-        =.  cards  (weld cards scheduled)
         =^  runner-cards  state
           ?.  settle-live  `state
           runner-maintain:hc
-        =.  cards  (weld cards runner-cards)
+        =^  late  state
+          ?.  settle-live  [(weld scheduled runner-cards) state]
+          (renew-logins:hc (weld scheduled runner-cards))
+        =.  cards  (weld cards late)
         ::  Update projections only from the state changes they depend on.
         ::
         =/  listed  listed-sessions:hc
@@ -1388,6 +1388,8 @@
     [[%| 'Work or delivery is still pending; edit after it settles'] ~ state]
   ?.  (schedule-live job)
     [[%| 'Only an authorized active or completed schedule can be edited'] ~ state]
+  ?^  error=(edit-error:schedule-lib args.action)
+    [[%| u.error] ~ state]
   ::  The run's conversation was told at creation whether its reply posts.
   =/  mode=(unit json)  ?.(?=(%o -.args.action) ~ (~(get by p.args.action) 'deliveryMode'))
   ?:  &(?=(^ mode) !=(u.mode [%s delivery.job]))
@@ -4041,6 +4043,14 @@
   =^  recorded  session  (record-all sid session ~[event])
   =^  settled  state  (drive-put sid session)
   $(failed t.failed, cards :(weld cards recorded settled))
+::
+++  renew-logins
+  |=  cards=(list card)
+  ^-  (quip card _state)
+  =/  out  (filter:oauth cards openai-auth provider-keys now.bowl 'openai')
+  =^  renewed  state  (accept-auth out 'openai')
+  =/  out  (filter:oauth renewed xai-auth provider-keys now.bowl 'xai')
+  (accept-auth out 'xai')
 ::  Client ingress: ordered admission belongs here; frame encoding does not.
 ++  handle-acp-update
   |=  update=update:v1:ac
@@ -5167,6 +5177,8 @@
   |=  rpc=acp-request
   ^-  (quip card _state)
   =+  rpc
+  ?^  (decode:admin connection)
+    (acp-fail rpc '-32602' 'Session prompting is owner-only')
   =/  sid  (acp-param-string:wire-codec params 'sessionId')
   =/  text  (acp-prompt-text:wire-codec params)
   ?~  sid

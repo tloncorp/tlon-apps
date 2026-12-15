@@ -4,7 +4,7 @@
     adapter=harness-adapter, t=harness-tlon, l=logs, *harness-store, hv=harness-ver
 /+  *test-agent, schedule=harness-schedule, defaults=harness-defaults, hl=harness,
     tools=harness-tools, auth=harness-auth, hd=harness-hand, observe=harness-observe,
-    automation=harness-tlon-automation
+    automation=harness-tlon-automation, admin=harness-admin
 /=  head  /app/harness
 /=  hand  /tests-integration/harness-hand
 /=  observed  /tests/harness-observe
@@ -1966,6 +1966,7 @@
   (ex-equal !>([;;(? q.q.own) ;;(? q.q.other)]) !>([& |]))
 ::  The hand grants only ~zod, our ship. A local ACP or poke prompt is the
 ::  operator's; a timer, peer or idle hand input, even one naming ~zod, is not.
+::  Nor is an ACP prompt recorded on an administrative connection.
 ::
 ++  test-only-a-local-prompt-is-answered-as-the-operator
   %-  eval-mare
@@ -1994,6 +1995,8 @@
     (pure:m ?=(^ ;;((unit tool-authority:adapter) q.q.cage)))
   ;<  poke=?  bind:m  (granted (as-input [%poke ~zod] `~zod))
   ;<  acp=?  bind:m  (granted (as-input [%acp 'client'] `~zod))
+  ;<  administrative=?  bind:m
+    (granted (as-input [%acp (connection:admin ['source' 3 'control'])] `~zod))
   ;<  timer=?  bind:m  (granted (as-input [%timer %check] ~))
   ;<  peer=?  bind:m  (granted (as-input [%peer ~zod 0v1] `~zod))
   ;<  idle-hand=?  bind:m
@@ -2002,8 +2005,8 @@
   =/  running  (as-input [%poke ~zod] `~zod)
   ;<  hand=?  bind:m  (granted running(active.hands active.hands.base))
   %+  ex-equal
-    !>([poke acp timer peer idle-hand hand])
-  !>([& & | | | |])
+    !>([poke acp administrative timer peer idle-hand hand])
+  !>([& & | | | | |])
 ::  The owner's administrative DM turn holds the first five; a child is never
 ::  given them, so its saved config must not claim them either. A Tlon
 ::  conversation does not hold %workspace, so its child does not either.
@@ -2279,8 +2282,7 @@
   ;<  number=(list card)  bind:m  (edit [%n '0'])
   ;<  null=(list card)  bind:m  (edit ~)
   ;<  final=current-state  bind:m  get-state
-  =/  refusal
-    `[%| 'A schedule\'s delivery mode cannot change; delete it and create a new one']
+  =/  refusal  `[%| 'deliveryMode must be a string']
   ;<  ~  bind:m  (ex-equal !>((cron-result number)) !>(refusal))
   ;<  ~  bind:m  (ex-equal !>((cron-result null)) !>(refusal))
   (ex-equal !>(schedules.final) !>(schedules.s))
@@ -2332,6 +2334,27 @@
 ++  has-text
   |=  [body=@t text=tape]
   ?=(^ (find text (trip body)))
+++  test-cron-update-identifies-a-numeric-runs-and-accepts-the-string
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  update
+    |=  runs=@t
+    %+  rap  3
+    :~  '{"id":"0v1","revision":"'  (scot %uv (sham job))
+        '","args":{"schedule":"0 9 * * *","timezone":"UTC","prompt":"Check","runs":'
+        runs  '}}'
+    ==
+  =/  bad  (update '1')
+  ;<  ~  bind:m  (setup (tool-fixture 'cron_update' bad 'alice'))
+  ;<  [body=@t same=current-state]  bind:m  (tool-answer 'cron_update' bad)
+  ;<  ~  bind:m  (ex-equal !>((has-text body "runs must be a string")) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((~(got by schedules.same) 0v1)) !>(job))
+  =/  good  (update '"1"')
+  ;<  ~  bind:m  (setup (tool-fixture 'cron_update' good 'alice'))
+  ;<  [* next=current-state]  bind:m  (tool-answer 'cron_update' good)
+  (ex-equal !>(remaining:(~(got by schedules.next) 0v1)) !>(`1))
+::
 ::  A model may ask for a background task that posts nothing, recurring or
 ::  once, and the listing shows it. A literal reminder cannot be silent, and
 ::  an update cannot change a task's mode.

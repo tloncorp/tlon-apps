@@ -5,6 +5,7 @@
     failure=harness-failure
 /=  head  /app/harness
 /=  observed  /tests/harness-observe
+/=  hand  /tests-integration/harness-hand
 |%
 ::  Load saved state as ~zod with the local telemetry sink running.
 ::  Produces the load's cards.
@@ -286,6 +287,41 @@
     !>([[%s 'authentication'] [%s 'success'] [%s 'fallback']])
   ;<  ~  bind:m  (ex-equal !>([trace-id.a trace-id.b]) !>([trace-id.root trace-id.root]))
   (ex-equal !>([parent.a parent.b]) !>([`span-id.root `span-id.root]))
+::  A scheduled run renews its expired login before its first request. When
+::  the renewal is refused, the run completes on its fallback, and both
+::  attempts share the run's root.
+::
+++  test-a-scheduled-runs-refused-renewal-falls-back-under-one-root
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  owned:hand
+  =.  fallbacks.defaults.saved  ~[['openrouter' 'backup']]
+  =/  [run=@t scheduled=current-state]
+    %-  owner-schedule:hand
+    (expired-subscription:hand saved 'openai' 'https://chatgpt.com/backend-api/codex/responses')
+  =/  logged
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gu @ %logs @ %$ ~] path)  `!>(&)
+    ((scheduled-scry:hand run) path)
+  ;<  fired=(list card)  bind:m  (fire-run-with:hand scheduled logged)
+  ;<  ~  bind:m  (ex-equal !>((requests fired)) !>(~))
+  ;<  retried=(list card)  bind:m  (answer-renewal:hand fired 401)
+  =/  backup  (snag 0 (requests retried))
+  ;<  done=(list card)  bind:m  (do-arvo wire.backup [%iris %http-response answered])
+  ;<  after=current-state  bind:m  get-state
+  =/  a  (only (named retried 'harness.model.attempt'))
+  =/  b  (only (named done 'harness.model.attempt'))
+  =/  root  (only (named done 'harness.turn'))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>([(span-label a 'outcome') (span-label b 'outcome') (span-label b 'route')])
+    !>([[%s 'authentication'] [%s 'success'] [%s 'fallback']])
+  ;<  ~  bind:m  (ex-equal !>([trace-id.a trace-id.b]) !>([trace-id.root trace-id.root]))
+  ;<  ~  bind:m  (ex-equal !>([parent.a parent.b]) !>([`span-id.root `span-id.root]))
+  ;<  ~  bind:m  (ex-equal !>((string:j (body backup) 'model')) !>('backup'))
+  (ex-equal !>((last-run:hand after)) !>(%completed))
 ++  test-failed-subagent-emits-one-root-for-its-first-model
   %-  eval-mare
   =/  m  (mare ,~)

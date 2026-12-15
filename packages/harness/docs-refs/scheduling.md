@@ -26,6 +26,10 @@ It runs inference once at that exact time. Include the necessary brief and
 authorized sources: the isolated agent does not receive the source transcript.
 Use this for one-time work and `cron_add` for recurring work.
 
+Pass the replacement fields in `cron_update.args` as strings. For example,
+`"runs": "1"` limits a recurring task to one run. A type error names the
+field and leaves the schedule unchanged.
+
 `cron_add` requires `schedule`, `timezone`, and `prompt` (1–8,192 UTF-8 bytes).
 `runs` is optional: a decimal string for a count from 1 to 1,000,000, after
 which the job completes. The ceiling only keeps the count exact in listings,
@@ -187,6 +191,9 @@ receipts remain; clearing disables the run binding and strips its tool grants.
 
 The head's one schedule wake also carries owner proactivity's hourly check
 while it is on and has its wording; see [owner proactivity](proactivity.md).
+A run or hourly check on a subscription login that is about to expire renews
+the login before its first request; see
+[provider authentication](acp.md#provider-authentication).
 
 ## Importing OpenClaw scheduled tasks
 

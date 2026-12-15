@@ -4,7 +4,8 @@
 /-  h=harness, ac=acp, *harness-store, renew=harness-oauth
 /+  *test-agent, policy=harness-defaults, hl=harness, hj=harness-json,
     corpus-json=harness-corpus-json, peer-policy=harness-peer-policy,
-    j=harness-provider-wire, auth=harness-auth
+    j=harness-provider-wire, auth=harness-auth, admin=harness-admin,
+    command=harness-command
 /=  head  /app/harness
 |%
 ++  saved-defaults  'http://127.0.0.1:11434/v1/chat/completions'
@@ -95,6 +96,13 @@
   =/  m  (mare ,[body=@t after=current-state sent=(list card) before=current-state])
   ^-  form:m
   ;<  ~  bind:m  (setup saved)
+  (admin-call-loaded method params)
+::  The same call on the state already loaded.
+::
+++  admin-call-loaded
+  |=  [method=@t params=json]
+  =/  m  (mare ,[body=@t after=current-state sent=(list card) before=current-state])
+  ^-  form:m
   =/  cfg  builtin-config:policy
   =.  cfg  cfg(url provider-model)
   ;<  *  bind:m  (do-poke %harness-action-1 !>(`action:h`[%new 'admin' (pin:hl cfg)]))
@@ -111,8 +119,14 @@
   ;<  before=current-state  bind:m  get-state
   ;<  sent=(list card)  bind:m
     (do-poke %harness-effect (snag 0 (self-pokes called %harness-effect)))
-  ;<  *  bind:m
-    (do-poke %harness-admin-result (snag 0 (self-pokes sent %harness-admin-result)))
+  ::  The call's result is the frame with its request id; a prompt's
+  ::  notifications come first.
+  =/  results
+    %+  skim  (self-pokes sent %harness-admin-result)
+    |=  =vase
+    =/  frame  (de:json:html +:!<([@t @t] vase))
+    &(?=(^ frame) =(`[%s 'admin-result'] (get:j u.frame 'id')))
+  ;<  *  bind:m  (do-poke %harness-admin-result (snag 0 results))
   ;<  after=current-state  bind:m  get-state
   =/  done  (completions after 'admin' 'call')
   ?>  ?=([@ ~] done)
@@ -125,6 +139,13 @@
   =/  m  (mare ,[reply=json after=current-state sent=(list card)])
   ^-  form:m
   ;<  ~  bind:m  (setup saved)
+  (owner-call-loaded method params)
+::  The same call on the state already loaded.
+::
+++  owner-call-loaded
+  |=  [method=@t params=json]
+  =/  m  (mare ,[reply=json after=current-state sent=(list card)])
+  ^-  form:m
   ;<  b=bowl  bind:m  get-bowl
   =/  frame
     %-  en:json:html
@@ -668,4 +689,277 @@
   ;<  ~  bind:m  (ex-equal !>((get:j reply 'error')) !>(~))
   ;<  ~  bind:m  (ex-equal !>((lent (requests sent))) !>(1))
   (ex-equal !>(=(hosted.after hosted:fixture)) !>(|))
+::
+::  session/prompt parameters with .text for .sid.
+::
+++  prompt-params
+  |=  [sid=@t text=@t]
+  ^-  json
+  %-  pairs:enjs:format
+  :~  ['sessionId' %s sid]
+      ['prompt' %a ~[(pairs:enjs:format ~[['type' %s 'text'] ['text' %s text]])]]
+  ==
+++  prompt-refusal  'Session prompting is owner-only'
+::  Bodies of the model requests for .sid among .cards.
+::
+++  model-bodies
+  |=  [cards=(list card) sid=@t]
+  ^-  (list @t)
+  %+  murn  (requests cards)
+  |=  c=http-card:renew
+  ^-  (unit @t)
+  ?.  ?=([%llm @ *] wire.c)  ~
+  ?.  =(sid i.t.wire.c)  ~
+  `q:(need body.request.c)
+::  Whether a model request body offers harness_admin among its tools.
+::
+++  offers-admin
+  |=  body=@t
+  ^-  ?
+  =/  tools  (get:j (need (de:json:html body)) 'tools')
+  ?.  ?=([~ %a *] tools)  |
+  %+  lien  p.u.tools
+  |=  tool=json
+  =/  function  (get:j tool 'function')
+  &(?=(^ function) =(`[%s 'harness_admin'] (get:j u.function 'name')))
+::
+++  test-a-prompt-on-an-administrative-connection-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [body=@t after=current-state sent=(list card) *]  bind:m
+    (admin-call fixture 'session/prompt' (prompt-params 's' 'Hello.'))
+  ;<  ~  bind:m  (ex-equal !>((error-message body)) !>(`prompt-refusal))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(log:(~(got by sessions.after) 's'))
+    !>(log:(~(got by sessions:fixture) 's'))
+  ;<  ~  bind:m  (ex-equal !>((model-bodies sent 's')) !>(`(list @t)`~))
+  (ex-equal !>((~(has by acp-prompts.after) 's')) !>(|))
+::  A /stop prompt through harness_admin is refused too: the turn the owner's
+::  client started keeps its request, its log and its prompt.
+::
+++  test-a-stop-on-an-administrative-connection-leaves-the-running-turn
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup fixture)
+  ;<  [* running=current-state started=(list card)]  bind:m
+    (owner-call-loaded 'session/prompt' (prompt-params 's' 'Hello.'))
+  ;<  ~  bind:m  (ex-equal !>((lent (model-bodies started 's'))) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.running) 's')) !>(&))
+  ;<  [body=@t after=current-state sent=(list card) *]  bind:m
+    (admin-call-loaded 'session/prompt' (prompt-params 's' '/stop'))
+  ;<  ~  bind:m  (ex-equal !>((error-message body)) !>(`prompt-refusal))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(log:(~(got by sessions.after) 's'))
+    !>(log:(~(got by sessions.running) 's'))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((skim sent |=(c=card ?=([%pass [%llm *] %arvo %i %cancel-request ~] c))))
+    !>(`(list card)`~)
+  %+  ex-equal  !>((~(get by acp-prompts.after) 's'))
+  !>((~(get by acp-prompts.running) 's'))
+::  The owner's client prompts as before: the prompt is admitted, and its
+::  turn is offered harness_admin.
+::
+++  test-the-owner-client-prompts-as-before
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [* after=current-state sent=(list card)]  bind:m
+    (owner-call fixture 'session/prompt' (prompt-params 's' 'Hello.'))
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.after) 's')) !>(&))
+  =/  bodies  (model-bodies sent 's')
+  ;<  ~  bind:m  (ex-equal !>((lent bodies)) !>(1))
+  (ex-equal !>((offers-admin (snag 0 bodies))) !>(&))
+::  The session methods harness_admin describes still answer through it.
+::
+++  test-the-admin-tool-keeps-its-session-methods
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  fixture
+  =/  replied=(list event:h)
+    :~  [%llm-completed 0 %stop [0 0] [%assistant 'Earlier answer.' ~]]
+        [%input-admitted [%user 'Earlier question.']]
+        [%config-replaced (pin:hl defaults.saved)]
+    ==
+  =.  sessions.saved  (~(put by sessions.saved) 'replied' [replied 1])
+  =/  call
+    |=  [method=@t params=json]
+    =/  m  (mare ,current-state)
+    ^-  form:m
+    ;<  [body=@t after=current-state *]  bind:m  (admin-call saved method params)
+    ;<  ~  bind:m  (ex-equal !>((error-message body)) !>(~))
+    (pure:m after)
+  ;<  after=current-state  bind:m
+    (call 'session/new' (frond:enjs:format 'name' [%s 'made']))
+  ;<  ~  bind:m  (ex-equal !>((~(has by sessions.after) 'made')) !>(&))
+  ;<  after=current-state  bind:m
+    (call 'session/delete' (frond:enjs:format 'sessionId' [%s 's']))
+  ;<  ~  bind:m  (ex-equal !>((~(has by sessions.after) 's')) !>(|))
+  ::  Cancelling a turn the owner's client started stops its request and
+  ::  settles its prompt.
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m  (owner-call-loaded 'session/prompt' (prompt-params 's' 'Hello.'))
+  ;<  running=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.running) 's')) !>(&))
+  ;<  [body=@t after=current-state sent=(list card) *]  bind:m
+    (admin-call-loaded 'session/cancel' (frond:enjs:format 'sessionId' [%s 's']))
+  ;<  ~  bind:m  (ex-equal !>((error-message body)) !>(~))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((lent (skim sent |=(c=card ?=([%pass [%llm %s *] %arvo %i %cancel-request ~] c)))))
+    !>(1)
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.after) 's')) !>(|))
+  ;<  after=current-state  bind:m
+    %+  call  'harness/session/rename'
+    (pairs:enjs:format ~[['sessionId' %s 's'] ['name' %s 'renamed']])
+  ;<  ~  bind:m
+    %+  ex-equal  !>([(~(has by sessions.after) 's') (~(has by sessions.after) 'renamed')])
+    !>([| &])
+  ;<  after=current-state  bind:m
+    %+  call  'harness/session/fork'
+    %-  pairs:enjs:format
+    :~  ['sessionId' %s 'replied']  ['name' %s 'branch']
+        ['eventCount' (numb:enjs:format 3)]
+    ==
+  (ex-equal !>((~(has by sessions.after) 'branch')) !>(&))
+::
+::  A connection name the head gives a harness_admin call.
+::
+++  admin-name  (connection:admin ['admin' 0 'call'])
+::  An ACP prompt of .text from .client, as the ship.
+::
+++  prompted
+  |=  [client=@t text=@t]
+  ^-  admitted-input:h
+  [0v1 [%acp client] `~zod `[%acp client] ~2026.12.11 [%user text]]
+::  .fixture with conversation 'held', prompted by .client, whose model has
+::  asked for harness_admin.
+::
+++  held
+  |=  client=@t
+  ^-  current-state
+  =/  saved  fixture
+  =/  call=tool-call:h  ['call' 'harness_admin' '{"method":"harness/defaults","params":"{}"}']
+  =/  log=(list event:h)
+    :~  [%tool-requested-2 1 'call' 'harness_admin']
+        [%llm-completed 0 %tool-calls [0 0] [%assistant '' ~[call]]]
+        [%llm-requested 0 %turn]
+        [%input-received (prompted client 'Change the settings.')]
+        [%config-replaced (pin:hl defaults.saved)]
+    ==
+  saved(sessions (~(put by sessions.saved) 'held' [log 1]))
+::  .fixture with conversation 'settled', prompted by .client and answered.
+::
+++  settled
+  |=  client=@t
+  ^-  current-state
+  =/  saved  fixture
+  =/  log=(list event:h)
+    :~  [%llm-completed 0 %stop [0 0] [%assistant 'Done.' ~]]
+        [%input-received (prompted client 'Hello.')]
+        [%config-replaced (pin:hl defaults.saved)]
+    ==
+  saved(sessions (~(put by sessions.saved) 'settled' [log 1]))
+::  .fixture with conversation 'held', prompted by .client through an ACP
+::  prompt still attached, and its model request in flight.
+::
+++  asking
+  |=  client=@t
+  ^-  current-state
+  =/  saved  fixture
+  =/  log=(list event:h)
+    :~  [%llm-requested 0 %turn]
+        [%input-received (prompted client 'Change the settings.')]
+        [%config-replaced (pin:hl defaults.saved)]
+    ==
+  %=  saved
+    sessions  (~(put by sessions.saved) 'held' [log 1])
+    acp-prompts  (my ~[['held' [client [%n '1'] 0]]])
+  ==
+::  A chat completion that answers .text and stops.
+::
+++  said
+  |=  text=@t
+  ^-  sign-arvo
+  =/  message  (pairs:enjs:format ~[['role' %s 'assistant'] ['content' %s text]])
+  =/  body
+    %-  en:json:html
+    %-  pairs:enjs:format
+    :~  :+  'choices'  %a
+        ~[(pairs:enjs:format ~[['message' message] ['finish_reason' %s 'stop']])]
+    ==
+  [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+::  The body of the latest command reply in .log.
+::
+++  command-reply
+  |=  log=(list event:h)
+  ^-  @t
+  ?~  log  !!
+  ?:  ?=(%command-completed -.i.log)  body.i.log
+  $(log t.log)
+::
+++  test-an-administrative-connection-input-gives-no-administrative-authority
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (held admin-name))
+  ;<  refused=cage  bind:m  (got-peek /x/admin-call/held/1/call)
+  ;<  ~  bind:m  (setup (held 'client'))
+  ;<  allowed=cage  bind:m  (got-peek /x/admin-call/held/1/call)
+  (ex-equal !>([;;(? q.q.refused) ;;(? q.q.allowed)]) !>([| &]))
+::  /model default all needs a conversation whose every input is the owner's
+::  own; one recorded on an administrative connection is not.
+::
+++  test-an-administrative-connection-input-is-not-the-owners-history
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  answered
+    |=  client=@t
+    =/  m  (mare ,@t)
+    ^-  form:m
+    ;<  ~  bind:m  (setup (settled client))
+    ;<  *  bind:m
+      (do-poke %harness-action !>(`action:h`[%send 'settled' '/model default all']))
+    ;<  after=current-state  bind:m  get-state
+    (pure:m (command-reply log:(~(got by sessions.after) 'settled')))
+  ;<  refused=@t  bind:m  (answered admin-name)
+  ;<  allowed=@t  bind:m  (answered 'client')
+  %+  ex-equal
+    !>([=(refused-reset:command refused) =(refused-reset:command allowed)])
+  !>([& |])
+::  A turn in flight from an input recorded on an administrative connection
+::  continues when its response arrives, without harness_admin, and settles
+::  its prompt. The same turn from a client is given the call.
+::
+++  test-a-running-administrative-connection-turn-continues-without-the-admin-tool
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  args  '{"method":"harness/defaults","params":"{}"}'
+  ;<  ~  bind:m  (setup (asking admin-name))
+  ;<  next=(list card)  bind:m
+    (do-arvo /llm/held/0/turn (answer 'call' 'harness_admin' args))
+  ;<  mid=current-state  bind:m  get-state
+  ;<  ~  bind:m
+    %+  ex-equal  !>((completions mid 'held' 'call'))
+    !>(`(list @t)`~['rejected: tool is not granted for this session'])
+  =/  bodies  (model-bodies next 'held')
+  ;<  ~  bind:m  (ex-equal !>((lent bodies)) !>(1))
+  =/  tools  (get:j (need (de:json:html (snag 0 bodies))) 'tools')
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %a ^] tools)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((offers-admin (snag 0 bodies))) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.mid) 'held')) !>(&))
+  ;<  *  bind:m  (do-arvo /llm/held/1/turn (said 'Done.'))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.after) 'held')) !>(|))
+  ;<  ~  bind:m  (setup (asking 'client'))
+  ;<  granted=(list card)  bind:m
+    (do-arvo /llm/held/0/turn (answer 'call' 'harness_admin' args))
+  %+  ex-equal
+    !>([(lent (self-pokes granted %harness-effect)) (lent (model-bodies granted 'held'))])
+  !>([1 0])
 --

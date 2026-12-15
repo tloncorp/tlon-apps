@@ -226,11 +226,18 @@ try {
   assert.equal((await invoke('resolve_citation', { citation: noteCitation }, 'read')).body.text, '# Revised\nSaved once')
   await refused({ citation: `/1/chan/notes/${notebook}/msg/${note.note_id}` }, 'error: not a supported native reference; pass /1/group/~ship/name, /1/chan/<kind>/~ship/name/msg/<post id>[/<reply id>] or /1/chan/notes/~ship/name/note/<note id>, alone or as the whole [citation: ...] text')
   const revisions = await invoke('note_revisions', { notebook, note_id: note.note_id }, 'read'); assert.ok(revisions.items.length)
-  await invoke('restore_note', { notebook, note_id: note.note_id, revision: revisions.items.at(-1).revision }, 'saved')
+  const targetNote = { notebook, note_id: note.note_id }
+  assert.match(await invoke('restore_note', { ...targetNote, revision: '999' }, 'error'), /revision not archived/)
+  await invoke('restore_note', { ...targetNote, revision: revisions.items.at(-1).revision }, 'saved')
   await invoke('rename_note', { notebook, note_id: note.note_id, title: 'Renamed note' }, 'saved')
   await invoke('move_note', { notebook, note_id: note.note_id, folder_id: detail.root_folder_id }, 'saved')
   await invoke('delete_note', { notebook, note_id: note.note_id, confirm: 'wrong' }, 'error')
   await invoke('delete_note', { notebook, note_id: note.note_id, confirm: note.note_id }, 'saved')
+  const deleted = /note not found.*Deletion removes all revisions/
+  assert.match(await invoke('note_revisions', targetNote, 'error'), deleted)
+  for (const revision of ['0', '1']) {
+    assert.match(await invoke('restore_note', { ...targetNote, revision }, 'error'), deleted)
+  }
   await refused({ citation: noteCitation }, 'error: that note is not there; it may have been deleted. Ask for another reference or for the text')
   await invoke('delete_folder', { notebook, folder_id: folder.folder_id, confirm: folder.folder_id }, 'saved')
 
@@ -259,10 +266,22 @@ try {
   }
   // The group's only chat is its main chat, which the app opens on, so it
   // can't be deleted; a channel that isn't the main chat can.
-  await invoke('delete_channel', { group, channel, confirm: channel }, 'error')
+  assert.match(await invoke('delete_channel', { group, channel, confirm: channel }, 'error'), /set_main_chat/)
   const gallery = `heap/${ship}/${slug}-gallery`
   await invoke('create_channel', { group, name: `${slug}-gallery`, title: 'Gallery', kind: 'heap' })
+  assert.match(await invoke('set_main_chat', { group, channel: gallery }, 'error'), /requires a chat/)
+  assert.equal((await invoke('get_group', { group }, 'read')).main_chat, channel)
+  assert.match(await invoke('pin_channel', { channel: gallery }), /visible in local Groups/)
+  assert.match(await invoke('unpin_channel', { channel: gallery }), /visible in local Groups/)
   await invoke('delete_channel', { group, channel: gallery, confirm: gallery })
+  const replacement = `chat/${ship}/${slug}-new`
+  await invoke('create_channel', { group, name: `${slug}-new`, title: 'New main' })
+  await until('replacement chat', async () => (await scry('groups/v2/groups'))[group].channels[replacement])
+  assert.match(await invoke('set_main_chat', { group, channel: replacement }), /visible in local Groups/)
+  assert.equal((await invoke('get_group', { group }, 'read')).main_chat, replacement)
+  await invoke('delete_channel', { group, channel: replacement, confirm: replacement }, 'error')
+  await invoke('delete_channel', { group, channel, confirm: channel })
+  await until('old chat deleted', async () => !(await scry('groups/v2/groups'))[group].channels[channel])
   // A group is deleted only on the owner's tap on a card in their DM, and
   // this ship is its own owner, so there is nobody to ask: the call deletes
   // nothing, and the cleanup below deletes the group directly.

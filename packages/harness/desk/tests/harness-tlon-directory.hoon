@@ -34,6 +34,12 @@
     |=  [ref=* raw=*]
     ^-  (unit (unit noun))
     =/  path  ;;(path raw)
+    ?:  ?=([%gd @ %groups @ %$ ~] path)  ``%groups
+    ?:  ?=([%cu @ %groups @ %mar %groups-3 %hoon ~] path)  ``&
+    ?:  ?=([%gx @ %groups @ %v3 %groups %noun ~] path)
+      =/  workspace  *group:v11:g
+      =.  channels.workspace  (my ~[[[%chat ~lux %test] *channel:v11:g]])
+      ``(my ~[[[~lux %test] workspace]])
     ?:  =(%$ (rear path))  ``&
     ?:  (lien path |=(part=@ta =(%groups part)))
       ``(my ~[[[~lux %test] group]])
@@ -63,6 +69,7 @@
   ;:  weld
       (expect-eq !>(direct) !>(citation))
       (expect-eq !>([%s 'Fixture']) !>((field direct 'title')))
+      (expect-eq !>([%s 'chat/~lux/test']) !>((field direct 'main_chat')))
       (expect-eq !>([%n '1']) !>((field direct 'member_count')))
       (expect-eq !>([%s '~nec']) !>((field i.p.seats 'ship')))
       (expect-eq !>([%a ~[[%s 'editors']]]) !>((field i.p.seats 'roles')))

@@ -14,6 +14,7 @@
     section=harness-tlon-section-tool, attachment=harness-tlon-attachment,
     search=harness-tlon-search-tool, invite=harness-tlon-invite-tool,
     bucket=harness-tlon-bucket-tool
+/+  project=harness-tlon-project
 /+  migration=harness-tlon-notes-migration, paths=harness-tlon-paths, ht=harness-tools
 |_  bowl=bowl:gall
 +*  read-path  ~(. paths [our now]:bowl)
@@ -209,7 +210,15 @@
     ==
   =/  next-offset  (add (offset:spec args) 100)
   =/  more  (gth (lent rows) next-offset)
+  =/  extra=(list [@t json])
+    ?.  =('get_group' action)  ~
+    =/  all  project-groups:~(. group-tool bowl)
+    =/  workspace  ?~(all ~ (~(get by u.all) flag))
+    =/  main  ?~(workspace ~ (main-chat:project u.workspace))
+    ~[['main_chat' ?~(main ~ [%s (nest-id:project u.main)])]]
   %-  pairs:enjs:format
+  %+  weld  extra
+  ^-  (list [@t json])
   :~  ['group' %s (group-id flag)]
       ['title' %s title.meta.group]
       ['description' %s description.meta.group]
