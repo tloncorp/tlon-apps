@@ -125,6 +125,28 @@
     %diary  `[%channel [%diary u.host name] ~]
   ==
 ::
+::  +place: an address as +address:p writes it back to its destination, a
+::  thread's included, or any form +conversation reads. A date with more
+::  than four fraction chunks parses, then crashes in +slaw, so it is read
+::  under +mole.
+::
+++  place
+  |=  address=@t
+  ^-  (unit destination:t)
+  =/  parts  (split:calendar address '/')
+  =/  date  |=(text=@t `(unit @da)`(fall (mole |.((slaw %da text))) ~))
+  ?:  ?=([%dm @ @ @ ~] parts)
+    =/  who  (slaw %p i.t.parts)
+    =/  author  (slaw %p i.t.t.parts)
+    =/  sent  (date i.t.t.t.parts)
+    ?.  &(?=(^ who) ?=(^ author) ?=(^ sent))  ~
+    `[%dm u.who `[u.author u.sent]]
+  ?.  ?=([@ @ @ @ ~] parts)  (conversation address)
+  =/  top  (conversation (rap 3 i.parts '/' i.t.parts '/' i.t.t.parts ~))
+  =/  sent  (date i.t.t.t.parts)
+  ?.  &(?=([~ %channel *] top) ?=(^ sent))  ~
+  `[%channel nest.u.top sent]
+::
 ::  +unsupported: the first field of a task the hand cannot honor, named
 ::  as Messenger sends it. The hand applies every other field but two:
 ::  createdAtMs and updatedAtMs are the host's record of the task, which an

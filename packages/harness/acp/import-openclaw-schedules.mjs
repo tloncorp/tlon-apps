@@ -37,6 +37,9 @@ const usage = `Usage: SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.
 // without one: its general validation refusal.
 const countRequired = 'Require an authorized actor and prompt 1..4096 bytes with either a future RFC3339 at timestamp (explicit offset or Z) or a five-field schedule with timezone UTC or a fixed +HH:MM/-HH:MM offset and runs 1..100. Literal reminders require at and text, and a destination only if it names this conversation.'
 
+// How the Tlon hand's refusal of a thread whose first message is gone begins.
+const firstMessageGone = 'the first message of that thread is not in '
+
 const bytes = (text) => Buffer.byteLength(text, 'utf8')
 const minute = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
 
@@ -250,7 +253,10 @@ export function parentOf(threadId) {
   const text = String(threadId).trim()
   const match = text.match(/^(?:(~[a-z-]+)\/)?(\d[\d.]*)$/)
   if (!match) return null
-  return { author: match[1] ? canonicalShip(match[1]) : null, id: BigInt(match[2].replaceAll('.', '')) }
+  const id = BigInt(match[2].replaceAll('.', ''))
+  // The dates daText and daValue support: 1970 through 9999.
+  if (id < epoch || id >= epoch + (BigInt(Date.UTC(10000, 0, 1) / 1000) << 64n)) return null
+  return { author: match[1] ? canonicalShip(match[1]) : null, id }
 }
 export function daValue(text) {
   const match = text.match(/^~(\d+)\.(\d+)\.(\d+)(?:\.\.(\d+)\.(\d+)\.(\d+)(?:\.\.([0-9a-f]{4}(?:\.[0-9a-f]{4})*))?)?$/)
@@ -259,6 +265,21 @@ export function daValue(text) {
   const unix = BigInt(Date.UTC(Number(year), Number(month) - 1, Number(date), Number(hour), Number(minutes), Number(seconds)) / 1000)
   const chunks = fraction ? fraction.split('.') : []
   return epoch + (unix << 64n) + chunks.reduce((sum, chunk, index) => sum + (BigInt(`0x${chunk}`) << BigInt(48 - 16 * index)), 0n)
+}
+// A @da as `scot %da` prints it, for years 1970 to 9999: month and day in two
+// digits, and the fraction, the low 64 bits, in 16-bit chunks without trailing
+// zero chunks. It keeps the timestamp's exact value, which milliseconds would
+// lose. Kernels differ, and older ones print month and day unpadded, so
+// nothing compares this output as text; sameAddress compares addresses.
+export function daText(id) {
+  const offset = id - epoch
+  const date = new Date(Number(offset >> 64n) * 1000)
+  const fraction = (offset & ((1n << 64n) - 1n)).toString(16).padStart(16, '0').match(/.{4}/g).join('.').replace(/(\.?0000)+$/, '')
+  const two = (value) => String(value).padStart(2, '0')
+  const day = `~${date.getUTCFullYear()}.${two(date.getUTCMonth() + 1)}.${two(date.getUTCDate())}`
+  const time = `${two(date.getUTCHours())}.${two(date.getUTCMinutes())}.${two(date.getUTCSeconds())}`
+  if (time === '00.00.00' && !fraction) return day
+  return `${day}..${time}${fraction ? `..${fraction}` : ''}`
 }
 export const timeOf = (da) => {
   const value = daValue(da) - epoch
@@ -272,6 +293,15 @@ export function addressOf(address) {
   const channel = address.match(/^([a-z]+\/~[a-z-]+\/[^/]+)(?:\/(~[^/]+))?$/)
   if (channel) return { conversation: channel[1], parent: channel[2] ? { author: null, id: daValue(channel[2]) } : null }
   return null
+}
+// Whether two Tlon addresses name the same place: kernels print a thread's
+// @da differently, so its parent is compared as a number, never as text.
+export function sameAddress(a, b) {
+  const [x, y] = [addressOf(a), addressOf(b)]
+  if (!x || !y) return a === b
+  if (x.conversation !== y.conversation) return false
+  if (!x.parent || !y.parent) return !x.parent && !y.parent
+  return x.parent.id === y.parent.id && x.parent.author === y.parent.author
 }
 
 // What OpenClaw did that a Harness schedule does not, reported without
@@ -309,9 +339,11 @@ function destinationOf(job, owner, options) {
   if (delivery.threadId === undefined || delivery.threadId === null || delivery.threadId === '') return { address, parent: null, notes: [] }
   const parent = parentOf(delivery.threadId)
   if (!parent) return { refuse: `unreadable thread id ${delivery.threadId}` }
-  // A DM reply with no author names the partner's message, as the plugin sends it.
-  if (target.kind === 'dm' && !parent.author) parent.author = target.ship
-  return { address, parent, notes: [] }
+  // A channel thread's address names only its first post's time.
+  if (target.kind !== 'dm') return { address, parent: { author: null, id: parent.id }, notes: [] }
+  // A DM thread id with no author names the DM's other ship's message, as
+  // OpenClaw sends a reply to it.
+  return { address, parent: { author: parent.author ?? target.ship, id: parent.id }, notes: [] }
 }
 
 // Plans one task without the ship: { import: {id, destination, kind, args},
@@ -388,8 +420,13 @@ export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = fals
 
 const sameParent = (a, b) => a.id === b.id && (!a.author || !b.author || a.author === b.author)
 
-// Match the exact thread first. A top-level address without a recorded
-// input is resolved by the Tlon hand under the current delivery policy.
+// A thread's Harness address, as the ship writes it.
+export const threadAddress = ({ address, parent }) =>
+  `${address}${parent.author ? `/${parent.author}` : ''}/${daText(parent.id)}`
+
+// Match the exact thread first. An address without a recorded input, a
+// thread's included, is resolved by the Tlon hand under the current delivery
+// policy.
 export function resolve(destination, conversations, { threadsToParent = false } = {}) {
   const find = (parent) => conversations.find(({ destination: address }) => {
     const parsed = addressOf(address)
@@ -399,7 +436,7 @@ export function resolve(destination, conversations, { threadsToParent = false } 
   if (destination.parent) {
     const thread = find(destination.parent)
     if (thread) return { binding: thread.binding, address: thread.destination, notes: [] }
-    if (!threadsToParent) return { refuse: 'no conversation in that thread yet; --threads-to-parent posts to its DM or channel instead' }
+    if (!threadsToParent) return { address: threadAddress(destination), notes: [] }
   }
   const found = find(null)
   const notes = destination.parent ? ['posts to the conversation, not the thread'] : []
@@ -446,7 +483,7 @@ const scheduleText = ({ schedule = {} }, timezone) =>
 // count, a row with no count or more runs left than it was given differs; fewer
 // left are runs used up. A row from a desk without delivery modes posts.
 export const matches = (row, { binding, address, kind, args }, owner) =>
-  row.sourceBinding === binding && row.destination === address && row.kind === kind && row.actor === owner && row.prompt === args.prompt &&
+  row.sourceBinding === binding && sameAddress(row.destination, address) && row.kind === kind && row.actor === owner && row.prompt === args.prompt &&
   (row.deliveryMode ?? 'announce') === (args.deliveryMode ?? 'announce') &&
   (args.at ? row.schedule === args.at : row.schedule === args.schedule && row.timezone === args.timezone) &&
   (args.runs === undefined || (row.remaining !== null && row.remaining <= Number(args.runs)))
@@ -484,19 +521,30 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     // A desk that does not say it runs silent tasks would post every run of
     // one, so none is opened or created there.
     if (row.import.args.deliveryMode === 'none' && !silent) { row.refuse = 'this desk cannot run a task without posting; update Harness first'; continue }
-    const found = resolve(row.import.destination, conversations, { threadsToParent })
-    if (found.refuse) { row.refuse = found.refuse; continue }
+    const check = (address) => client.call('harness/tlon/schedule-destination', { owner, address, open: false })
+    let found = resolve(row.import.destination, conversations, { threadsToParent })
+    // A thread's first message may be gone even where its conversation is
+    // recorded, and then no run could post there.
+    let target = !found.binding || addressOf(found.address)?.parent ? await check(found.address) : null
+    const gone = !!target?.refuse?.startsWith(firstMessageGone)
+    if (gone && threadsToParent) {
+      found = { ...resolve({ address: row.import.destination.address, parent: null }, conversations), notes: ['posts to the conversation, not the thread'] }
+      target = found.binding ? null : await check(found.address)
+    }
     row.notes.push(...found.notes)
     Object.assign(row.import, found)
-    if (!found.binding) {
-      const target = await client.call('harness/tlon/schedule-destination', { owner, address: found.address, open: false })
-      if (target.refuse) row.refuse = target.refuse
-      else {
+    if (target) {
+      if (target.refuse) {
+        const hint = gone && !threadsToParent ? '; --threads-to-parent posts to its DM or channel instead' : ''
+        row.refuse = `${target.refuse}${hint}`
+        continue
+      }
+      if (!found.binding) {
         row.import.binding = target.binding
         row.import.needsOpen = !target.ready
         if (!target.ready) row.notes.push('opens the conversation for delivery')
+        continue
       }
-      continue
     }
     if (!status.has(found.binding)) status.set(found.binding, await client.call('harness/hand', { status: { binding: found.binding } }))
     const hand = status.get(found.binding)
