@@ -13,6 +13,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
@@ -106,8 +107,11 @@ export function ProjectPanelDrawer({
     if (!dragging.value && target.value !== open) settle(open);
   }, [dragging, open, settle, target]);
 
+  // A screen pushed over the chat, such as Activity from the panel, leaves the
+  // panel open underneath; Back there belongs to that screen.
+  const isFocused = useIsFocused();
   useEffect(() => {
-    if (!open) return;
+    if (!open || !isFocused) return;
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
@@ -116,7 +120,7 @@ export function ProjectPanelDrawer({
       }
     );
     return () => subscription.remove();
-  }, [onOpenChange, open]);
+  }, [isFocused, onOpenChange, open]);
 
   const handleDragStart = useCallback(() => {
     Keyboard.dismiss();
