@@ -4,7 +4,7 @@ import { handleChange } from '../db/changeListener';
 import { getSettings, insertSettings } from '../db/queries';
 import { batchEffects, withTransactionCtx } from '../db/query';
 import { queryClient } from '../db/reactQuery';
-import { setupDb } from '../test/helpers';
+import { getClient, setupDb } from '../test/helpers';
 import { createDeferred } from '../utils/deferred';
 import { createBatchHandler, createHandler } from './bufferedSubscription';
 import { updateInitializedClient } from './session';
@@ -116,6 +116,31 @@ test('a write queued behind another transaction expires on logout', async () => 
   await vi.advanceTimersByTimeAsync(0);
   expect(started).toHaveBeenCalledOnce();
   expect((await getSettings())?.messagesFilter).toBeUndefined();
+});
+
+test('an active transaction cannot follow a login into its new database', async () => {
+  setupDb();
+  const previous = getClient()!;
+  const gate = createDeferred<void>();
+  const started = vi.fn();
+  const save = createHandler(async (_, ctx) => {
+    await withTransactionCtx(ctx, async (tx) => {
+      await insertSettings({ messagesFilter: 'all' }, tx);
+      started();
+      await gate.promise;
+      await insertSettings({ messagesFilter: 'all' }, tx);
+    });
+  });
+  save(1);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(started).toHaveBeenCalledOnce();
+  updateInitializedClient(false);
+  setupDb();
+  updateInitializedClient(true);
+  gate.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect((await getSettings())?.messagesFilter).toBeUndefined();
+  expect(await previous.query.settings.findFirst()).toBeUndefined();
 });
 
 test('a regular flush waits for an urgent insert before applying its delete', async () => {

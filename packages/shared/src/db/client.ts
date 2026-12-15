@@ -28,7 +28,17 @@ export class DatabaseNotSetError extends Error {
   }
 }
 
-let clientInstance: AnySqliteDatabase | null = null;
+// Each query context captures the connection it started with. Looking up the
+// current client on every property access can redirect an in-flight write
+// (including COMMIT or ROLLBACK) into the next login's database.
+export let client = new Proxy(
+  {},
+  {
+    get() {
+      throw new DatabaseNotSetError();
+    },
+  }
+) as AnySqliteDatabase;
 let didReportMissingClient = false;
 
 /**
@@ -47,13 +57,13 @@ export function shouldReportQueryError(error: unknown) {
   return true;
 }
 
-export function setClient<T extends AnySqliteDatabase>(client: T) {
-  clientInstance = client;
+export function setClient<T extends AnySqliteDatabase>(database: T) {
+  client = database;
   didReportMissingClient = false;
 
   if (__DEV__) {
     const exec = (strings: TemplateStringsArray, ...values: any[]) =>
-      (client as any).$client.execute(strings.join('?'), values);
+      (database as any).$client.execute(strings.join('?'), values);
     const execSimple = (strings: TemplateStringsArray, ...values: any[]) => {
       const result = exec(strings, ...values);
       return Array(result.rows.length)
@@ -61,21 +71,9 @@ export function setClient<T extends AnySqliteDatabase>(client: T) {
         .map((_, i) => result.rows.item(i));
     };
     Object.assign(global, {
-      __db: client,
+      __db: database,
       __sql: execSimple,
       __sqlRaw: exec,
     });
   }
 }
-
-export const client = new Proxy(
-  {},
-  {
-    get: function (target, prop, receiver) {
-      if (!clientInstance) {
-        throw new DatabaseNotSetError();
-      }
-      return Reflect.get(clientInstance, prop, receiver);
-    },
-  }
-) as AnySqliteDatabase;

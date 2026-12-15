@@ -46,7 +46,7 @@ export interface QueryCtx {
    * write cannot accidentally join another handler's transaction.
    */
   queryAccess?: 'queued' | 'exclusive';
-  /** Recheck the owner of a queued batch before using the client proxy. */
+  /** Recheck the owner of a subscription before starting work and committing. */
   isCurrent?: () => boolean;
 }
 
@@ -210,13 +210,17 @@ async function runQueries() {
   isRunning = false;
 }
 
+function checkOwner(ctx: QueryCtx) {
+  if (ctx.isCurrent?.() === false) {
+    throw new Error('Query cancelled after client change');
+  }
+}
+
 function enqueueQuery<T>(ctx: QueryCtx, fn: () => Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     pendingQueries.push(async () => {
       try {
-        if (ctx.isCurrent?.() === false) {
-          throw new Error('Query cancelled after client change');
-        }
+        checkOwner(ctx);
         resolve(await fn());
       } catch (error) {
         reject(error);
@@ -278,13 +282,14 @@ export async function withTransactionCtx<T>(
       const result = await handler(ctx);
       txLogger.log(ctx.meta.label, 'tx:run');
 
+      checkOwner(ctx);
       await ctx.db.run(sql`COMMIT`);
       ctx.rootTransaction = null;
       txLogger.log(ctx.meta.label, 'tx:commit');
       return result;
     } catch (e) {
       txLogger.log('tx:error', e);
-      if (shouldReportQueryError(e)) {
+      if (ctx.isCurrent?.() !== false && shouldReportQueryError(e)) {
         txLogger.trackError('DB Transaction Error', {
           label: ctx.meta.label,
           error: e,
