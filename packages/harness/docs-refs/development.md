@@ -520,18 +520,62 @@ The first dispatched request is `initial`, including when a candidate was
 skipped before dispatch because it lacked credentials. A 402 appears as
 `credits` and a 429 as `rate-limit`. A request dispatched to a backup model appears
 on the `fallback` route. Retrying without rejected images keeps the original
-route label and records both attempts. Each `harness.model.attempt` and `harness.tool.execution`
-span includes its elapsed time. The tool failures panel counts error returns by
-tool name. Unknown tool names share the label `unknown`. A synchronous Hoon
-tool completes in one Gall event, so its measured duration is zero. Timing
-starts are transient across desk reloads. The trace omits unfinished operations
-whose start was lost, and newly dispatched requests can resume the same trace.
+route label and records both attempts. Each `harness.model.attempt` span and
+record includes its elapsed time and, when the provider reported usage, its
+`prompt_tokens` and `completion_tokens`.
+
+When a model request fails, the attempt records the routing decision in
+`fallback_decision` (`taken`, `skipped`, or `retry_without_images`). For example,
+a timeout with `fallback_reason=not_configured` had no backup configured.
+`exhausted` means the last dispatched backup had no further routes.
+`output_streamed` means output had already started. When several candidates
+are rejected, the reason describes the last rejection, such as
+`missing_credentials`, `privacy_policy`, or `context_limit`. A decision to
+try another model does not predict whether that request will succeed.
+
+Each `harness.tool.execution` span and record includes its elapsed time,
+active `model`, and `subtool` for known Tlon actions and ordinary Kernel
+browser calls through the `kernel-browser` registration. Other MCP calls and
+unknown actions share the label `unknown`. Errors include an allowlisted
+`error_kind` and, for a missing action, `arg=action`.
+`harness.run.settled` and the root `harness.turn` span also carry `surface`
+(`dm`, `group`, `thread`, `club`, `acp`, `internal`), `actor_role` (`owner`,
+`member`, `peer`, `subagent`, `system`), `is_subagent`, rolled-up
+`total_prompt_tokens`, `total_completion_tokens`, `model_attempts`,
+`tool_errors`, and `tool_recovery` (`none`, `self_recovered`, `abandoned`,
+`repeated_abandoned`, `terminal`). A turn counts as `self_recovered` when every
+tool and subtool pair that failed later succeeded in the same turn. This
+heuristic cannot establish that the later call solved the original problem.
+
+When the ship observed the full turn, the settlement and root span split out
+`queue_ms` before execution, `model_ms` across all model requests including
+fallback and compaction, and `tool_wait_ms` across tool batches. Parallel
+calls count once from dispatch until the last one finishes. Other work and
+rounding can make these numbers add up to less than `duration_ms`. The ship
+omits the breakdown when a reload interrupts the clocks.
+
+Compactions emit
+`harness.compaction.completed` with `reason`, `before_tokens`, `after_tokens`,
+`duration_ms`, and token usage. `%harness-tlon` emits
+`harness.approval.requested`, `harness.approval.resolved`,
+`harness.input.refused`, and `harness.adapter.rejected` (for refused Steward,
+schedule-feed, refusal-notice, and publication acks), and both `%harness` and
+`%harness-tlon` emit an hourly `harness.heartbeat` readiness record. The
+`%harness` heartbeat counts all retained hand bindings, including disabled
+bindings and those created for schedules.
+
+A synchronous Hoon tool completes in one Gall event, so its measured duration is
+zero. Timing starts are transient across desk reloads. The trace omits
+unfinished operations whose start was lost, and newly dispatched requests can
+resume the same trace.
 
 A native message sent while a model request or tool call is pending joins
 the active trace. The operation keeps its original start time and parent.
 
-An explicit retry after a terminal failure starts a new trace. A native
-retry of a failed ACP prompt records its own settlement, even after the ACP
+An explicit retry after a terminal failure starts a new trace. Its root span
+and settlement carry `retry_of_trace_id`, the original turn's trace ID, even
+after multiple retries. Each retry counts only its own attempts and tokens.
+A native retry of a failed ACP prompt records its own settlement, even after the ACP
 client has received the original failure. Automatic
 model fallback and repeated retry requests while a model call is pending
 stay on the current trace. A scheduled retry shares its trace ID with its

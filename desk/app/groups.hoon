@@ -2159,7 +2159,7 @@
         %-  ~(gas by roles.group)
         %+  turn  ~(tap in roles)
         |=  =role-id:g
-        [role-id *role:g]
+        [role-id (~(gut by roles.group) role-id *role:g)]
       group
     ::  populate the admin seat. nb this must follow group member
     ::  seats population above, otherwise the group host might lose the
