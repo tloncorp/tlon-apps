@@ -336,14 +336,6 @@ export const useVolumeExceptions = () => {
   });
 };
 
-export const useVolumeSetting = (itemId: string) => {
-  const deps = useKeyFromQueryDeps(db.getVolumeSetting);
-  return useQuery({
-    queryKey: ['volumeSetting', itemId, deps],
-    queryFn: async () => (await db.getVolumeSetting(itemId)) ?? null,
-  });
-};
-
 export const useBaseVolumeLevel = (): ub.NotificationLevel => {
   const deps = useKeyFromQueryDeps(db.getVolumeSetting);
 
