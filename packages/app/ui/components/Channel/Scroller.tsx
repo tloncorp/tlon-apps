@@ -234,6 +234,10 @@ const Scroller = forwardRef(
     }, [availableSpace, columns]);
 
     const [hasPressedGoToBottom, setHasPressedGoToBottom] = useState(false);
+    // A jump to the newest messages keeps the posts it started from while
+    // the channel loads the newest, which it shows as no posts at all, so the
+    // native list stays up and its rows can leave on screen.
+    const [jumpFrom, setJumpFrom] = useState<db.Post[] | null>(null);
     const [viewReactionsPost, setViewReactionsPost] = useState<null | db.Post>(
       null
     );
@@ -267,6 +271,14 @@ const Scroller = forwardRef(
 
     const pressedGoToBottom = useCallback(() => {
       setHasPressedGoToBottom(true);
+      // Started before the newest messages are asked for, so the rows on
+      // screen can leave as they go.
+      if (hasNewerPosts && posts?.length && listRef.current?.jumpToNewest) {
+        setJumpFrom(posts);
+        listRef.current.jumpToNewest();
+        onPressScrollToBottom?.();
+        return;
+      }
       onPressScrollToBottom?.();
 
       if (listRef.current && !isLoading) {
@@ -274,7 +286,7 @@ const Scroller = forwardRef(
           listRef.current?.scrollToEnd({ animated: true });
         });
       }
-    }, [isLoading, onPressScrollToBottom]);
+    }, [hasNewerPosts, isLoading, onPressScrollToBottom, posts]);
 
     const activeMessageRefs = useRef<
       Record<string, RefObject<ViewInstance | null>>
@@ -298,9 +310,10 @@ const Scroller = forwardRef(
 
     const theme = useTheme();
 
+    const shownSourcePosts = posts ?? jumpFrom;
     const visiblePosts = useMemo(
       () =>
-        posts?.filter((post) =>
+        shownSourcePosts?.filter((post) =>
           isVisibleChannelPost(
             post,
             currentUserId,
@@ -308,7 +321,7 @@ const Scroller = forwardRef(
             group?.hostUserId
           )
         ),
-      [channel.id, currentUserId, group?.hostUserId, posts]
+      [channel.id, currentUserId, group?.hostUserId, shownSourcePosts]
     );
 
     const heldBackPost =
@@ -624,6 +637,22 @@ const Scroller = forwardRef(
       null
     );
     const readyToDisplayPosts = completedAnchorKey === anchorKey;
+    // The jump is over once other posts are in and placed, or after a while
+    // if they never come.
+    useEffect(() => {
+      if (!jumpFrom) return;
+      if (
+        posts?.length &&
+        readyToDisplayPosts &&
+        (posts[0].id !== jumpFrom[0].id ||
+          posts.at(-1)?.id !== jumpFrom.at(-1)?.id)
+      ) {
+        setJumpFrom(null);
+        return;
+      }
+      const timeout = setTimeout(() => setJumpFrom(null), 4000);
+      return () => clearTimeout(timeout);
+    }, [jumpFrom, posts, readyToDisplayPosts]);
     useEffect(() => {
       if (readyToDisplayPosts) {
         onReadyToDisplay?.();
@@ -877,7 +906,8 @@ const Scroller = forwardRef(
         )}
         {postsWithNeighbors != null &&
           postsWithNeighbors.length > 0 &&
-          !readyToDisplayPosts && (
+          !readyToDisplayPosts &&
+          !jumpFrom && (
             <View
               position="absolute"
               inset={0}

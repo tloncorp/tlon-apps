@@ -56,6 +56,18 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     fileprivate let scrubDelegate = ScrubGestureDelegate()
     /// The waveform being scrubbed: its row, frame and "row:seek:" id.
     fileprivate var scrubbing: (key: String, frame: CGRect, id: String)?
+    /// A jump to newest messages not loaded yet: the newest row when it began,
+    /// how far the rows travel, and whether they have left and the newest
+    /// have arrived.
+    private var jump: Jump?
+    private struct Jump {
+        let newestKey: String?
+        let distance: CGFloat
+        let reduceMotion: Bool
+        var left = false
+        var arrived = false
+        let id = UUID()
+    }
     private let avatars = MessageAvatarStore()
     private let images = MessageImageStore()
     private var pendingStyle: MessageListStyle?
@@ -452,6 +464,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             anchorKey ?? (hasPlaced ? "end" : "-")
         ))
         isUpdating = false
+        noteJumpArrival()
         scrollStateChanged()
     }
 
@@ -653,7 +666,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         hasPlaced = true
         placedAnchor = initialAnchor
         isOpening = true
-        collectionView.alpha = 1
+        collectionView.alpha = jump == nil ? 1 : 0
     }
 
     /// The space between the header and the composer or keyboard. The footer
@@ -882,6 +895,84 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             stopSpring()
             endHeldDuringScroll = nil
             setOffsetY(maxOffsetY)
+        }
+    }
+
+    /// Telegram-style jump to the newest messages when they are not loaded:
+    /// the rows on screen slide up and fade, and once newer rows land the
+    /// list shows its end, rising into place. Without newer rows within a
+    /// few seconds the list fades back where it is.
+    func jumpToNewest() {
+        guard jump == nil, hasPlaced, let snapshot = collectionView.snapshotView(afterScreenUpdates: false) else {
+            scrollToEnd(animated: true)
+            return
+        }
+        stopSpring()
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        let distance = reduceMotion ? 0 : min(bounds.height * 0.3, 240)
+        let started = Jump(newestKey: rows.last?.key, distance: distance, reduceMotion: reduceMotion)
+        jump = started
+        snapshot.frame = collectionView.frame
+        insertSubview(snapshot, aboveSubview: collectionView)
+        collectionView.alpha = 0
+        UIView.animate(
+            withDuration: reduceMotion ? 0.15 : 0.22,
+            delay: 0,
+            options: [.curveEaseIn, .beginFromCurrentState]
+        ) {
+            snapshot.transform = CGAffineTransform(translationX: 0, y: -distance)
+            snapshot.alpha = 0
+        } completion: { _ in
+            snapshot.removeFromSuperview()
+        }
+        // The newest may rise in once the rows are well on their way out, so
+        // the two overlap rather than leave a blank beat between them.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.1 : 0.12)) { [weak self] in
+            guard let self, jump?.id == started.id else { return }
+            jump?.left = true
+            if jump?.arrived == true { showJumpArrival() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            guard let self, let pending = jump, pending.id == started.id, !pending.arrived else { return }
+            // Nothing newer landed: show the rows where they are.
+            jump = nil
+            UIView.animate(withDuration: 0.2) { self.collectionView.alpha = self.hasPlaced ? 1 : 0 }
+        }
+    }
+
+    /// Newer rows have landed and the list has been placed: show its end.
+    private func noteJumpArrival() {
+        guard var pending = jump, !pending.arrived, hasPlaced,
+              let newest = rows.last?.key, newest != pending.newestKey
+        else { return }
+        pending.arrived = true
+        jump = pending
+        isOpening = false
+        setOffsetY(maxOffsetY)
+        collectionView.layoutIfNeeded()
+        positionSlots()
+        collectionView.alpha = 0
+        if pending.left {
+            // Outside the update, whose changes run without animation.
+            DispatchQueue.main.async { [weak self] in self?.showJumpArrival() }
+        }
+    }
+
+    private func showJumpArrival() {
+        guard let pending = jump, pending.arrived else { return }
+        jump = nil
+        collectionView.transform = CGAffineTransform(translationX: 0, y: pending.distance)
+        UIView.animate(withDuration: pending.reduceMotion ? 0.2 : 0.25, delay: 0, options: [.curveEaseOut]) {
+            self.collectionView.alpha = 1
+        }
+        UIView.animate(
+            withDuration: 0.5,
+            delay: 0,
+            usingSpringWithDamping: 0.88,
+            initialSpringVelocity: 0,
+            options: [.allowUserInteraction]
+        ) {
+            self.collectionView.transform = .identity
         }
     }
 

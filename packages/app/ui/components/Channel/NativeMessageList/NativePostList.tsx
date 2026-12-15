@@ -472,6 +472,9 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
         scrollToEnd: ({ animated }) => {
           void listRef.current?.scrollToEnd(!!animated);
         },
+        jumpToNewest: () => {
+          void listRef.current?.jumpToNewest();
+        },
         scrollToPost: ({ postId, animated, viewPosition }) => {
           void listRef.current?.scrollToKey(
             postId,

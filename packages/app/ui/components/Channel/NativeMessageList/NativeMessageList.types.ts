@@ -119,6 +119,11 @@ export type NativeMessageListHandle = {
   /** Shows a held message's menu; false when it was let go meanwhile. */
   presentMenu: (postId: string, menu: NativeMessageMenu) => Promise<boolean>;
   scrollToEnd: (animated: boolean) => Promise<void>;
+  /**
+   * The newest messages, not loaded yet, are about to replace these: the rows
+   * leave upwards and the newest rise in once they land.
+   */
+  jumpToNewest: () => Promise<void>;
   scrollToKey: (
     key: string,
     position: 'top' | 'center',

@@ -110,6 +110,12 @@ public class TlonMessageListModule: Module {
                 view.scrollToEnd(animated: animated)
             }.runOnQueue(.main)
 
+            // The newest messages are about to replace these: they leave
+            // upwards and the newest rise in once they land.
+            AsyncFunction("jumpToNewest") { (view: TlonMessageListView) in
+                view.jumpToNewest()
+            }.runOnQueue(.main)
+
             AsyncFunction("scrollToKey") {
                 (view: TlonMessageListView, key: String, position: String, animated: Bool) -> Bool in
                 view.scrollToKey(key, centered: position == "center", animated: animated)

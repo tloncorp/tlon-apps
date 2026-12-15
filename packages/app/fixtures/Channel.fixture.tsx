@@ -645,6 +645,9 @@ export default {
   ),
   chatWithSimulatedLoad: <ChannelWithControlledPostLoading />,
   chatWithLiveArrivals: <ChannelWithLiveArrivals />,
+  // Opened on an older post: the scroll-to-bottom button empties the posts
+  // for a moment, as the channel screen does while it loads the newest.
+  chatJumpToNewest: <ChannelJumpToNewest />,
   // Every control a native row draws besides text: voice memos, code, group
   // mentions, a bot's badge, and messages that open no menu.
   chatWithRowControls: (
@@ -709,4 +712,31 @@ function rowControlPosts(): db.Post[] {
       receivedAt: start + index * 60_000,
     }))
     .reverse();
+}
+
+const jumpHistory = createFakePosts(120).sort(
+  (a, b) => b.receivedAt - a.receivedAt
+);
+
+function ChannelJumpToNewest() {
+  const [state, setState] = useState<'older' | 'loading' | 'newest'>('older');
+  const older = useMemo(() => jumpHistory.slice(60, 100), []);
+  const newest = useMemo(() => jumpHistory.slice(0, 40), []);
+  const onPressScrollToBottom = useCallback(() => {
+    setState('loading');
+    setTimeout(() => setState('newest'), 250);
+  }, []);
+  return (
+    <ChannelFixture
+      negotiationMatch={true}
+      theme={'light'}
+      passedProps={() => ({
+        posts: state === 'older' ? older : state === 'newest' ? newest : null,
+        isLoadingPosts: state === 'loading',
+        selectedPostId: state === 'older' ? older[20].id : undefined,
+        hasNewerPosts: state === 'older',
+        onPressScrollToBottom,
+      })}
+    />
+  );
 }

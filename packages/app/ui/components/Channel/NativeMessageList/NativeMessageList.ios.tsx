@@ -221,6 +221,8 @@ export const NativeMessageList = forwardRef<
         nativeRef.current?.presentMenu(postId, menu) ?? Promise.resolve(false),
       scrollToEnd: (animated) =>
         nativeRef.current?.scrollToEnd(animated) ?? Promise.resolve(),
+      jumpToNewest: () =>
+        nativeRef.current?.jumpToNewest() ?? Promise.resolve(),
       scrollToKey: (key, position, animated) =>
         nativeRef.current?.scrollToKey(key, position, animated) ??
         Promise.resolve(false),

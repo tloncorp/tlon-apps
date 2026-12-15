@@ -420,6 +420,12 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
         setWentToNewest(true);
         setPosts(range(newest.current - PAGE_SIZE + 1, newest.current));
       },
+      // The scroll-to-bottom button with newer pages unloaded: the jump
+      // starts, then the newest page lands after the preset's delay.
+      jump: (delayMs = preset.pageDelayMs) => {
+        void listRef.current?.jumpToNewest();
+        setTimeout(() => actions.goToNewest(), delayMs);
+      },
       footer: (height: number) => setFooterHeight(height),
       composer: (extra: number) => setComposerExtra(extra),
       end: (animated = true) => listRef.current?.scrollToEnd(animated),
@@ -454,7 +460,7 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
       ...actions,
       result: () => probeResult,
     };
-  }, [append, postNear]);
+  }, [append, postNear, preset.pageDelayMs]);
 
   const onLayoutReport = useCallback(
     (report: NativeMessageListLayoutReport) => {
