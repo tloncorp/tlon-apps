@@ -3,6 +3,7 @@ import { searchChannel } from '@tloncorp/api';
 import { da } from '@urbit/aura';
 import { useEffect, useMemo } from 'react';
 
+import type { Contact } from '../db';
 import { createDevLogger } from '../debug';
 import { searchToken } from './channelSearchText';
 import { useAttachAuthorToPosts } from './useAttachAuthorToPosts';
@@ -11,8 +12,16 @@ const MIN_RESULT_LOAD_THRESHOLD = 20;
 
 const logger = createDevLogger('channel search', true);
 
-export function useChannelSearch(channelId: string, query: string) {
-  const token = channelId.startsWith('chat/') ? searchToken(query) : query;
+export function useChannelSearch(
+  channelId: string,
+  query: string,
+  contacts?: readonly Pick<Contact, 'nickname'>[] | null
+) {
+  const token = useMemo(
+    () =>
+      channelId.startsWith('chat/') ? searchToken(query, contacts) : query,
+    [channelId, query, contacts]
+  );
   const {
     results,
     searchedThroughDate,

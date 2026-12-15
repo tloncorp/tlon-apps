@@ -38,3 +38,22 @@ test('does not rewrite literal IDs or unrelated hits', () => {
   expect(mentionedContacts(post)).toEqual([]);
   expect(matchesPhrase(post, 'bill M20', contacts)).toBe(false);
 });
+
+test.each(['Astra', 'Astra Moon'])(
+  'finds a visible trailing mention named %s across styled spans',
+  (nickname) => {
+    const people = new Map([['~zod', { nickname }]]);
+    const post = fromStory([
+      { inline: [{ bold: ['bright'] }, ' violet ', { ship: '~zod' }, ' fin.'] },
+    ]);
+    for (const name of [nickname, '@' + nickname, nickname.toUpperCase()]) {
+      const phrase = 'bright violet ' + name;
+      expect(searchToken(phrase, [...people.values()])).toBe('violet');
+      expect(matchesPhrase(post, phrase, people)).toBe(true);
+      expect(matchesPhrase(post, phrase + ' fin', people)).toBe(true);
+      expect(matchesPhrase(post, 'dark violet ' + name, people)).toBe(false);
+    }
+    expect(matchesPhrase(post, 'violet ~zod', people)).toBe(true);
+    expect(searchToken('bright violet', [...people.values()])).toBe('violet');
+  }
+);

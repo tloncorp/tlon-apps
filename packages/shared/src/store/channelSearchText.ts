@@ -7,12 +7,25 @@ type SearchPost = Pick<
   'content' | 'textContent' | 'title' | 'description'
 >;
 
-// The channels agent searches each inline span in isolation. Fetch one
-// bounded page of candidates, then check the phrase across span boundaries.
-// Prefer the last word so a leading display name need not exist on the ship.
-export function searchToken(query: string) {
-  const words = query.split(/\s+/);
-  return words.findLast((word) => !word.startsWith('@')) ?? query;
+// The ship matches one inline span at a time and stores mentions as
+// ship IDs. Look for a word outside a trailing display name, then verify
+// the whole phrase locally. Keep one search cursor per query.
+export function searchToken(
+  query: string,
+  contacts?: readonly Pick<db.Contact, 'nickname'>[] | null
+) {
+  const words = query.trim().split(/\s+/);
+  if (words.length < 2) return query;
+  const phrase = normalize(query);
+  let end = words.length;
+  for (const { nickname } of contacts ?? []) {
+    if (!nickname) continue;
+    const name = normalize(nickname);
+    if (phrase.endsWith(' ' + name) || phrase.endsWith(' @' + name)) {
+      end = Math.min(end, words.length - name.split(' ').length);
+    }
+  }
+  return words.slice(0, end).findLast((word) => !word.startsWith('@')) ?? query;
 }
 
 function normalize(text: string) {
@@ -43,10 +56,13 @@ export function matchesPhrase(
   if (typeof post.content !== 'string' || !post.content.includes('"ship"'))
     return false;
   // Substitute only structured mentions. Leave literal ship names untouched.
-  const story = JSON.parse(post.content, (key, value) =>
-    key === 'ship' && typeof value === 'string' && contacts.get(value)?.nickname
-      ? '@' + contacts.get(value)?.nickname
-      : value
-  );
+  const story = JSON.parse(post.content, (key, value) => {
+    if (key !== 'ship' || typeof value !== 'string') return value;
+    const nickname = contacts.get(value)?.nickname;
+    if (!nickname) return value;
+    return phrase.includes('@' + normalize(nickname))
+      ? '@' + nickname
+      : nickname;
+  });
   return matches(getTextContent(story));
 }
