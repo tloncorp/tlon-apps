@@ -80,6 +80,7 @@ import { ContextLensPanel, useContextLensController } from './ContextLens';
 import { DmInviteOptions } from './DmInviteOptions';
 import { DraftInputView } from './DraftInputView';
 import { ConversationLayout } from './ConversationLayout';
+import { ConversationSkeleton } from './ConversationSkeleton';
 import { PinnedPostBanner } from './PinnedPostBanner';
 import { PostView } from './PostView';
 import { ProjectEmptyChat } from './ProjectEmptyChat';
@@ -315,6 +316,7 @@ interface ChannelProps {
   onLoadNewerPosts?: () => void;
   onLoadOlderPosts?: () => void;
   isLoadingPosts?: boolean;
+  showConversationSkeleton?: boolean;
   loadPostsError?: Error | null;
   onPressRef: (channel: db.Channel, post: db.Post) => void;
   markRead: () => void;
@@ -369,6 +371,7 @@ export function Channel({
   onLoadNewerPosts,
   onLoadOlderPosts,
   isLoadingPosts,
+  showConversationSkeleton,
   loadPostsError,
   markRead,
   onPressRef,
@@ -1115,7 +1118,9 @@ export function Channel({
                               contextLensAvailable && contextLensOpen
                             }
                             contextLensActive={contextLensActive}
-                            showSpinner={showHeaderLoading}
+                            showSpinner={
+                              showHeaderLoading && !showConversationSkeleton
+                            }
                             // A workspace's panel has the search row.
                             showSearchButton={isChatChannel && !project?.panel}
                           />
@@ -1247,6 +1252,9 @@ export function Channel({
                                         channel={channel}
                                       />
                                     </PostCollectionContext.Provider>
+                                    {showConversationSkeleton && (
+                                      <ConversationSkeleton />
+                                    )}
                                   </View>
                                 )}
                               </AnimatePresence>

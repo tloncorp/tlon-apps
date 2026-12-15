@@ -45,6 +45,7 @@ vi.mock('@tloncorp/shared', () => ({
   layoutForType: () => ({ shouldMaintainVisibleContentPosition: true }),
 }));
 vi.mock('react-native', () => ({
+  useWindowDimensions: () => ({ width: 402, height: 874 }),
   StyleSheet: { flatten: (style: unknown) => style },
   Platform: {
     get OS() {
@@ -451,6 +452,14 @@ describe('floating conversation composer', () => {
     tick();
     expect(state.nativeScrolls).toEqual([]);
   });
+});
+
+it('keeps the newest docked iOS messages visible through initial layout', async () => {
+  state.docked = true;
+  mount();
+  expect(state.listProps.style).not.toContainEqual({ opacity: 0 });
+  await act(async () => (state.listProps.onLoad as () => void)());
+  expect(state.listProps.style).not.toContainEqual({ opacity: 0 });
 });
 
 it('honors a history scroll delivered from the worklet after the drag ends', async () => {

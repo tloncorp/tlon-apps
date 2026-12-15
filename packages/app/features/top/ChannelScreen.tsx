@@ -49,6 +49,7 @@ import {
   EditingAttachmentProvider,
   ScopedAttachmentProvider,
 } from '../../ui/contexts/attachment';
+import { ConversationSkeleton } from '../../ui/components/Channel/ConversationSkeleton';
 import { isAgentGroupSetupActive } from '../../ui/components/Channel/postVisibility';
 import { ProjectPanelSwipeArea } from '../../ui/components/ProjectPanel';
 import { postCursorFor } from './channelCursor';
@@ -264,7 +265,14 @@ export default function ChannelScreen(props: Props) {
   // move as the channel is marked read; see nextChannelUnreadSnapshot for when
   // a return to the channel takes a new one.
   const [initialChannelUnreadSnapshot, setInitialChannelUnreadSnapshot] =
-    React.useState<ChannelUnreadSnapshot | null>(null);
+    React.useState<ChannelUnreadSnapshot | null>(() => {
+      if (Platform.OS !== 'ios' || selectedPostId || !channel) return null;
+      const unread = store.getCachedChannelUnread(currentChannelId);
+      // Only preview the newest page. A fresh focus read still owns the divider and read receipts.
+      return unread !== undefined && !unread?.countWithoutThreads
+        ? { channelId: currentChannelId, unread }
+        : null;
+    });
   const [unreadSnapshotIsFresh, setUnreadSnapshotIsFresh] =
     React.useState(false);
   const [clearedCursor, setClearedCursor] = React.useState(false);
@@ -617,7 +625,6 @@ export default function ChannelScreen(props: Props) {
     canLoadPosts,
   ]);
 
-  const opensAtLatestOnWeb = isWideWebChat && !usesCursor;
   const isInitialFillPending = useInitialPostFill({
     scopeKey: `${currentChannelId}:${usesCursor ? cursor : 'newest'}`,
     // A cached preview has no page boundaries. Start the fill timeout only
@@ -636,11 +643,19 @@ export default function ChannelScreen(props: Props) {
     () => (includeDeletedPosts ? posts : posts?.filter((p) => !p.isDeleted)),
     [posts, includeDeletedPosts]
   );
-  // The web list pins the newest row while history is prepended. A cursor
-  // needs both sides of its anchor before it can be positioned.
+  // A first SQL result can arrive before the native list has laid out any rows.
+  const [cachedPageChannelId] = useState(() =>
+    postsQuery.isPlaceholderData ? currentChannelId : null
+  );
+  const isIosChat =
+    Platform.OS === 'ios' && !!channel && isChatChannel(channel);
+  const canPreviewCachedPage =
+    isIosChat && cachedPageChannelId === currentChannelId && hasUnreadSnapshot;
+  // A cursor needs both sides of its anchor before it can be positioned.
   const showingPreview = Boolean(
     isInitialFillPending &&
-    opensAtLatestOnWeb &&
+    !usesCursor &&
+    (isWideWebChat || canPreviewCachedPage) &&
     postsQuery.data &&
     !postsQuery.hasPreviousPage &&
     filteredPosts?.length
@@ -745,6 +760,7 @@ export default function ChannelScreen(props: Props) {
   }, [currentChannelId, groupId, navigation]);
   const handlePressProjectPin = useCallback(
     (pinned: db.Channel) => {
+      if (Platform.OS === 'ios') void store.prefetchChannel(pinned.id);
       if (isTabRoot) {
         navigation.navigate('Channel', {
           channelId: pinned.id,
@@ -896,10 +912,11 @@ export default function ChannelScreen(props: Props) {
     [currentChannelId, isTabRoot, routeGroupId, channel?.groupId]
   );
 
-  if (
-    !channel ||
-    initialChannelUnreadSnapshot?.channelId !== currentChannelId
-  ) {
+  const waitingForSnapshot = !hasUnreadSnapshot;
+  const holdPosts =
+    waitingForSnapshot || (isInitialFillPending && !showingPreview);
+  if (!channel || (waitingForSnapshot && !isIosChat)) {
+    if (Platform.OS === 'ios') return <ConversationSkeleton fullScreen />;
     return (
       <View
         flex={1}
@@ -940,18 +957,25 @@ export default function ChannelScreen(props: Props) {
               onFirstScreenShown={
                 showingPreview ? undefined : handleFirstScreenShown
               }
-              isLoadingPosts={isLoadingPosts || isInitialFillPending}
+              isLoadingPosts={
+                isLoadingPosts || (isIosChat ? holdPosts : isInitialFillPending)
+              }
+              showConversationSkeleton={
+                isIosChat &&
+                cachedPageChannelId !== currentChannelId &&
+                !firstScreenShown &&
+                !postsQueryNeverRuns &&
+                !postsQuery.isError &&
+                (holdPosts || !!filteredPosts?.length) &&
+                !usesCursor
+              }
               loadPostsError={postsQuery.error}
               hasNewerPosts={postsQuery.hasPreviousPage}
               // An older page that failed may never arrive.
               hasOlderPosts={postsQuery.hasNextPage && !postsQuery.isError}
               group={group}
               groupIsLoading={groupIsLoading}
-              posts={
-                isInitialFillPending && !showingPreview
-                  ? null
-                  : (filteredPosts ?? null)
-              }
+              posts={holdPosts ? null : (filteredPosts ?? null)}
               selectedPostId={
                 clearedCursor || cursorPostIsHidden ? undefined : selectedPostId
               }

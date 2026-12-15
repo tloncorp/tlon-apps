@@ -390,6 +390,16 @@ const channelUnreadOptions = (channelId?: string | null) => ({
     (await db.getChannelUnread({ channelId: channelId ?? '' })) ?? null,
 });
 
+// A missing cache entry and a checked channel with no unread row are distinct.
+export function getCachedChannelUnread(channelId: string) {
+  const entry = db.queryClient.getQueryState<db.ChannelUnread | null>(
+    channelUnreadOptions(channelId).queryKey
+  );
+  return entry?.status === 'success' && !entry.isInvalidated
+    ? entry.data
+    : undefined;
+}
+
 // The entry snapshot and the live observer mount together. Share the first
 // read, but always ask SQLite again when returning to a cached channel.
 export const fetchChannelUnread = (channelId: string) => {
@@ -1094,14 +1104,12 @@ export const useBucketUploads = (options: { channelId?: string }) => {
   });
 };
 
-export const useChannel = (options: { id?: string }) => {
-  const { id } = options;
-  return useQuery({
-    enabled: !!id,
+function channelQueryOptions(id?: string) {
+  return {
     queryKey: [
       'channelWithRelations',
-      useKeyFromQueryDeps(db.getChannelWithRelations),
-      options.id,
+      keyFromQueryDeps(db.getChannelWithRelations),
+      id,
     ],
     queryFn: () => {
       if (!id) {
@@ -1109,8 +1117,17 @@ export const useChannel = (options: { id?: string }) => {
       }
       return db.getChannelWithRelations({ id });
     },
-  });
+  };
+}
+
+export const useChannel = ({ id }: { id?: string }) => {
+  const options = useMemo(() => channelQueryOptions(id), [id]);
+  return useQuery({ ...options, enabled: !!id });
 };
+
+// Start the same local read as the destination, once the tap has chosen a channel.
+export const prefetchChannel = (id: string) =>
+  db.queryClient.prefetchQuery(channelQueryOptions(id));
 
 // Transient per-post queries can accumulate in the cache after threads/action
 // menus close. The default 5m gcTime keeps them sitting in the invalidation

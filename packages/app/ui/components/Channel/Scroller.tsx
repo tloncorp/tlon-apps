@@ -62,8 +62,10 @@ import { ConversationScrollToBottomButton } from '../conversationScrollChrome';
 import { ChannelDivider } from './ChannelDivider';
 import {
   useConversationComposerLayout,
+  useIsConversationDocked,
   useConversationKeyboardLiftStyle,
 } from './ConversationLayout';
+import { ConversationSkeleton } from './ConversationSkeleton';
 import { ContextLensRunSheet } from './ContextLens/ContextLensRunSheet';
 import {
   ConversationContentInsets,
@@ -604,8 +606,13 @@ const Scroller = forwardRef(
     const [showsDiagnosticsTimecode] = useState(
       () => Platform.OS !== 'web' && isScrollDiagnosticsTimecodeEnabled()
     );
+    const docked = useIsConversationDocked();
+    const opensAtNativeEnd =
+      Platform.OS === 'ios' && docked && anchorToEnd && !anchor;
     const showsLoadingOverlay =
-      (postsWithNeighbors?.length ?? 0) > 0 && !readyToDisplayPosts;
+      (postsWithNeighbors?.length ?? 0) > 0 &&
+      !readyToDisplayPosts &&
+      !opensAtNativeEnd;
     const wasDisplayedRef = useRef<string | null>(null);
     useEffect(() => {
       if (!scrollDiagnostics.enabled) {
@@ -801,19 +808,20 @@ const Scroller = forwardRef(
             contentInsets={contentInsets}
           />
         )}
-        {postsWithNeighbors != null &&
-          postsWithNeighbors.length > 0 &&
-          !readyToDisplayPosts && (
-            <View
-              position="absolute"
-              inset={0}
-              alignItems="center"
-              justifyContent="center"
-              pointerEvents="auto"
-            >
-              <LoadingSpinner size="small" />
-            </View>
-          )}
+        {listOwnsComposerInset && showsLoadingOverlay && (
+          <ConversationSkeleton />
+        )}
+        {!listOwnsComposerInset && showsLoadingOverlay && (
+          <View
+            position="absolute"
+            inset={0}
+            alignItems="center"
+            justifyContent="center"
+            pointerEvents="auto"
+          >
+            <LoadingSpinner size="small" />
+          </View>
+        )}
         {!hostsScrollButtonInComposer && (
           <View
             position="absolute"
