@@ -323,7 +323,8 @@ Provider credentials are owner-only: through `harness_admin`,
 `harness/session/configure`, and every `harness/provider/login` action except
 `status` are refused with `-32602`. A `harness/defaults/configure` call there
 without `key` is taken with an empty one, so a `harness/defaults` read can be
-sent back as returned.
+sent back as returned. `session/prompt` is refused through `harness_admin`
+with `-32602`; send prompts from the owner's client.
 
 `harness/hand` connects chat adapters. `initialize` advertises version 2 and
 the `publish` capability under `_meta["harness/hand"]`. These clients have owner
