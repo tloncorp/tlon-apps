@@ -3,11 +3,13 @@
 ::  Pure; the hand sends the actions and the answers.
 /-  t=harness-tlon, cr=harness-cron, sa=steward-automation
 /+  p=harness-tlon-policy, calendar=harness-cron, reminder=harness-reminder,
-    zones=harness-zones
+    tz=harness-timezone, schedule=harness-schedule
 |%
 +$  refusal  [type=action-error:v1:sa message=@t]
 ::  A Steward schedule as head job arguments, with what the hand keeps of
-::  it: the zone name its offset came from, or the every it was made from.
+::  it: the every it was made from, and the zone it remembers for a job the
+::  head holds at an offset, which only a new message alone carries over.
+::  A schedule timed now has no zone, since the head keeps a zone's name.
 +$  timed  [args=json zone=(unit @t) every=(unit cadence:t)]
 ::  +owned: a schedule Steward mirrors, the owner's own on the Tlon hand.
 ::  Other hands' schedules and other actors' never leave Harness.
@@ -302,17 +304,17 @@
       %cron
     ?:  reminder  [%| 'a reminder runs once; give it a time, not a cron expression']
     ?~  expr.schedule  [%| 'schedule.expr is required']
-    =/  zone  (offset tz.schedule)
+    =/  zone  (timezone tz.schedule)
     ?:  ?=(%| -.zone)  [%| p.zone]
     :+  %&
       %-  pairs:enjs:format
       %+  weld
         :~  ['schedule' %s u.expr.schedule]
-            ['timezone' %s offset.p.zone]
+            ['timezone' %s p.zone]
             [text-key %s message]
         ==
       (count runs)
-    [name.p.zone ~]
+    [~ ~]
   ==
 ::
 ::  +every-cron: an interval counted from an anchor as the cron expression
@@ -371,20 +373,19 @@
   ^-  @ud
   (mod :(add 6 (div at ~d1) (mul 6 (div ~2000.1.1 ~d1))) 7)
 ::
-::  +offset: the scheduler's timezone for a task's tz, and the zone name to
-::  remember when it came from the table. Absent means UTC; an offset the
-::  scheduler takes passes through, as projection shows one.
+::  +timezone: the scheduler's timezone for a task's tz. Absent means UTC.
+::  A zone name the head's table knows passes through, and the head follows
+::  its clock changes. A fixed offset passes through too, as projection
+::  shows one, and stays fixed.
 ::
-++  offset
-  |=  tz=(unit @t)
-  ^-  (each [offset=@t name=(unit @t)] @t)
-  ?~  tz  [%& 'UTC' ~]
-  ?:  =('UTC' u.tz)  [%& 'UTC' ~]
-  =/  zone  (offset:zones u.tz)
-  ?^  zone  [%& u.zone tz]
-  =/  fixed  (mule |.((offset:reminder u.tz)))
-  ?:  ?=(%& -.fixed)  [%& u.tz ~]
-  [%| (cat 3 'unknown timezone: ' u.tz)]
+++  timezone
+  |=  zone=(unit @t)
+  ^-  (each @t @t)
+  ?~  zone  [%& 'UTC']
+  ?:  (valid:tz u.zone)  [%& u.zone]
+  =/  fixed  (mule |.((offset:reminder u.zone)))
+  ?:  ?=(%& -.fixed)  [%& u.zone]
+  [%| (cat 3 'unknown timezone: ' u.zone)]
 ::
 ::  +stamp: an instant as RFC3339 UTC, to the second
 ::
@@ -420,6 +421,72 @@
   ^-  (list [@t json])
   ?~  runs  ~
   ~[['runs' %s (crip (a-co:co u.runs))]]
+::
+::  +rezone: the head edits that move the owner's tasks the head holds at
+::  a fixed offset to the zone the hand remembers for them. A job qualifies
+::  when it is active and recurring, the zone has its offset in standard or
+::  daylight time, the job is not due, and its next run in the zone is its
+::  pending run at the same local date and time. An earlier one would run
+::  a slot the offset already ran, a later one skip the pending one, so
+::  such a job waits for a later load. The head checks that again when it
+::  applies the edit, through keepNext. An edit is the job with only its
+::  timezone changed, its runs left included; a job a Steward edit in
+::  flight names is left to that edit.
+::
+++  rezone
+  |=  $:  schedules=(map @uv schedule:cr)
+          names=(map @uv task-names:t)
+          edits=(map @uv task-edit:t)
+          owner=@p
+          now=@da
+      ==
+  ^-  (list [id=@uv =action:cr])
+  ::  An edit's request id is not its job's, and its steps leave as they are
+  ::  sent, so only its answer names the job.
+  =/  editing=(set @t)
+    %-  silt
+    %+  murn  ~(val by edits)
+    |=  edit=task-edit:t
+    ^-  (unit @t)
+    ?+  -.answer.edit  ~
+      %created  `id.answer.edit
+      %updated  `id.answer.edit
+      %deleted  `id.answer.edit
+    ==
+  %+  murn  ~(tap by schedules)
+  |=  [id=@uv job=schedule:cr]
+  ^-  (unit [id=@uv =action:cr])
+  ?.  (owned job owner)  ~
+  ?.  &(=(%active state.job) =(%prompt kind.job) !(once job))  ~
+  ?:  (~(has in editing) (scot %uv id))  ~
+  =/  kept  (~(get by names) id)
+  ?~  kept  ~
+  =/  zone  zone.u.kept
+  ?~  zone  ~
+  =/  every  every.u.kept
+  ?:  &(?=(^ every) =(expression.u.every expression.job))  ~
+  =/  fixed  (mule |.((offset:reminder timezone.job)))
+  ?:  ?=(%| -.fixed)  ~
+  =/  rule  (lookup:tz u.zone)
+  ?~  rule  ~
+  =/  offsets=(list @sd)
+    ?~(dst.u.rule ~[std.u.rule] ~[std.u.rule offset.u.dst.u.rule])
+  ?.  (lien offsets |=(offset=@sd =(timezone.job (format-offset:tz offset))))  ~
+  ?.  (gth next.job now)  ~
+  ?.  .=  (next-in-zone:tz pattern.job u.rule now)
+      `(kept-next:schedule timezone.job u.zone next.job)
+    ~
+  :+  ~  id
+  :^  %edit  id  (sham job)
+  %-  pairs:enjs:format
+  %+  weld
+    ^-  (list [@t json])
+    :~  ['schedule' %s expression.job]
+        ['timezone' %s u.zone]
+        ['prompt' %s prompt.job]
+        ['keepNext' %b &]
+    ==
+  (count (runs job))
 ::
 ::  +job-id: the head schedule id a create makes from its Steward request
 ::  id. Steward mints a request id from all 512 bits of entropy when the

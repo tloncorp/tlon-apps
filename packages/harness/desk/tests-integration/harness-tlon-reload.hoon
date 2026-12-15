@@ -290,6 +290,29 @@
   ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  twice=vase  bind:m  get-save
   (ex-same:up twice !>(e))
+++  test-reload-ignores-the-previous-heartbeat
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  start=@da  ~2026.9.6
+  =/  old=@da  (add start ~h1)
+  =/  due=@da  (add old ~m1)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now start)))
+  ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
+  ;<  *  bind:m  (do-load adapter `!>(*state-12:t))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  saved=vase  bind:m  get-save
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add start ~m1))))
+  ;<  *  bind:m  (do-load adapter `saved)
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now old)))
+  ;<  stale=(list card)  bind:m  (do-arvo /telemetry/heartbeat/(scot %da old) [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>(stale) !>(~))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now due)))
+  ;<  live=(list card)  bind:m  (do-arvo /telemetry/heartbeat/(scot %da due) [%behn %wake ~])
+  =/  next=@da  (add due ~h1)
+  =/  wait=card  [%pass /telemetry/heartbeat/(scot %da next) %arvo %b %wait next]
+  (ex-equal !>(live) !>(~[wait]))
 ::  Loading or initializing the adapter defers boot to a zero-delay timer and
 ::  performs no scries.
 ::

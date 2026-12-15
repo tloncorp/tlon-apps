@@ -162,6 +162,19 @@ uncertain sends are not retried automatically. See [hand receipts](hands.md#clai
 Listings give `remaining` as the runs a job has left, or `null` for a job with
 no limit. An edit replaces the count: `args` without `runs` removes the limit.
 
+An edit (`harness/cron/edit`, or `%edit` on `%harness-cron`) may move a job's
+next run anywhere, as an owner's retime may mean to. With `keepNext: true` in
+its `args`, the edit must keep the job's pending run at its local date and
+time: the head reads the job's current next run as a wall-clock date and time
+on its current timezone, reads that wall time in the replacement's timezone (a
+time a clock change skips is the change, one it repeats the first, as for any
+run), and refuses the edit with `The next run would not keep its local date
+and time; edit again later` unless the replacement's next run is that instant.
+An earlier next run would run a slot the job already ran, a later one skip the
+pending run. The check is made when the edit applies, where the next run is
+computed. A `keepNext` that is not a boolean is refused with `keepNext must be
+true or false`; the head does not store it.
+
 The head retains up to 64 schedule records across all hands. Cancel stops future
 work but cannot retract dispatched effects. Clear is allowed only for completed
 or cancelled jobs whose work is settled. An unfired cancellation's unused run
@@ -361,8 +374,23 @@ run conversation, destination, grants and runs left, and prints "moved to
 would make a completed one active again: without `--rezone`, the line of a
 completed, cancelled or paused one says "it is <state>, so --rezone would not
 move it", and with it, that it holds the offset and why it was not moved. A
-dry run with `--rezone` prints "would move to <zone>" and changes nothing. A move the head refuses, because the
-schedule changed since it was listed, a run or delivery is pending, or its
+dry run with `--rezone` prints "would move to <zone>" and changes nothing.
+
+A move keeps the schedule's pending run at its local date and time: the
+zone's next run must be that wall time read in the zone. Between the zone's
+run time and the offset's it is not. For a 09:00 schedule at `-05:00` while
+New York is at `-04:00`, between 13:00Z and 14:00Z the zone's next run is the
+next day's, which would skip today's; for one at `+11:00` while Sydney is at
+`+10:00`, between its 22:00Z run and 23:00Z Sydney's next 09:00 is the one it
+has just run. Then the script sends no edit, in a dry run or a real one, and
+prints "holds the fixed offset -05:00; not moved because its next run would
+not keep its local date and time; run again after <time>", with the zone's
+next run when that comes first and otherwise the schedule's; that is not a
+failure. Its edit sends `keepNext: true`, so the head checks the same at the
+moment it applies the edit. A head from before `keepNext` would ignore the
+key, and there only the script's check applies. A move the head refuses,
+because the schedule changed since it was listed, a run or delivery is
+pending, its next run would not keep its local date and time, or its
 authority is gone, is reported with the head's message.
 
 The script prints one line per task, with its label, schedule, destination,
@@ -451,24 +479,37 @@ keeps the limit a job already has. Tasks another runtime left in Steward stay
 on the screen, not replaced, until the hand has a task of its own.
 
 Messenger names the owner's timezone as an IANA zone, such as
-`America/Chicago`. `desk/lib/harness-zones.hoon` maps every zone and link in the
-tz database to the UTC offset it had on its generation date, 2026-11-23, and
-the job is created at that fixed offset. A zone that observes daylight saving
-therefore runs an hour off for part of the year, until the table is regenerated
-with `python3 scripts/generate-zones.py` from `packages/harness` and the task is
-created again. A zone the table does not know is refused.
+`America/Chicago`. The hand sends the name, and the job keeps it and runs on
+the zone's clock through its daylight-saving changes. The names known are
+those of the head's timezone table, `desk/lib/harness-timezone.hoon`: the
+current Region/City zones, `UTC`, and the older names its generator keeps
+because browsers and phones send them. Any other name is refused as an unknown
+timezone, including an old alias the table does not have, such as `Japan`,
+`US/Michigan` or `EST5EDT`. A fixed offset such as `-05:00` is sent as it is.
+
+A task made there before the hand sent zone names is held at a fixed offset,
+the one a table since retired gave its zone. The hand considers such tasks again each time it loads, and
+moves each to its zone, keeping its id, run conversation, runs left and
+delivery mode, when its pending run keeps its local date and time: the task
+is active and recurring, its offset is one its zone has, it is not due, and
+its next run in the zone is its pending run's wall time read in the zone. A
+task that fails any of these, or whose move the head refuses, is left as it is
+until a later load. A task that runs as often as its offset is from its zone,
+such as an hourly one held an hour off, is not moved while the two differ: the
+zone's next run is then a different local hour from the pending one. It moves
+once they agree.
 
 ## Verification
 
 `desk/tests/harness-cron.hoon` tests strict calendar parsing;
 `desk/tests/harness-schedule.hoon` tests shared validation, isolation, evidence
-gates and advancement with and without a run count;
-`desk/tests/harness-zones.hoon` pins the zone table and checks every offset
-parses. `desk/tests/harness.hoon` tests which turns are silent. The opt-in
+gates and advancement with and without a run count.
+`desk/tests/harness.hoon` tests which turns are silent. The opt-in
 `desk/tests-integration/harness-schedule.hoon` exercises full-agent reload,
 single-timer replacement, durable schedule ownership, scheduling within a
-hand's ceiling and silent runs on the Responses, Chat Completions and Anthropic
-routes. Run
+hand's ceiling, silent runs on the Responses, Chat Completions and Anthropic
+routes, the Tlon hand's move of a task to its zone under `keepNext`, and a
+zone's local time across a clock change. Run
 `tests-js/cron-conformance.mjs` with `SHIP_URL` and `SHIP_COOKIE` on a development
 ship to exercise a non-Tlon hand, native/ACP parity, model-created schedules,
 literal delivery, recursive-call denial and source revocation. It uses a local

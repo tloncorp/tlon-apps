@@ -25,7 +25,6 @@ test('Context Lens includes the versioned Steward protocol, not another agent', 
 test('Scheduled Tasks include the versioned Steward automation protocol', async () => {
   await access(new URL('sur/steward/automation.hoon', desk))
   await access(new URL('lib/harness-tlon-automation.hoon', desk))
-  await access(new URL('lib/harness-zones.hoon', desk))
   await access(new URL('mar/steward/automation/action-1.hoon', desk))
   await access(new URL('mar/steward/automation/dispatch-1.hoon', desk))
 })

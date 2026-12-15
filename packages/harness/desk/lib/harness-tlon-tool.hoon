@@ -531,4 +531,58 @@
   ?>  ?=([@ @ @ ~] parts)
   ?>  ?=(?(%chat %diary %heap %notes) i.parts)
   [i.parts (ship i.t.parts) (slug i.t.t.parts)]
+::  +known-action: whether .action is a documented Tlon tool action name
+::
+++  known-action
+  |=  action=@t
+  ^-  ?
+  (~(has in known-actions) action)
+++  known-actions
+  ^-  (set @t)
+  %-  silt
+  ^-  (list @t)
+  :~  'accept_club_invite'  'accept_dm'  'accept_group_invite'
+      'accept_notebook_invite'  'activity_inbox'  'add_channel_readers'
+      'add_channel_writers'  'add_contact'  'add_hook'  'approve_join_request'
+      'assign_role'  'ban_member'  'cancel_group_join'  'club_history'
+      'configure_hook'  'create_bucket'  'create_bucket_folder'
+      'create_channel'  'create_club'  'create_folder'  'create_group'
+      'create_invite_link'  'create_note'  'create_notebook'  'create_role'
+      'create_section'  'decline_club_invite'  'decline_dm'
+      'decline_group_invite'  'decline_notebook_invite'
+      'delete_bucket_folder'  'delete_channel'  'delete_club_message'
+      'delete_folder'  'delete_group'  'delete_hook'  'delete_message'
+      'delete_note'  'delete_notebook'  'delete_role'  'delete_section'
+      'demote_member'  'edit_hook'  'edit_message'  'edit_note'
+      'forward_message'  'get_channel_permissions'  'get_club'
+      'get_club_message'  'get_group'  'get_hook'  'get_hook_order'
+      'get_message'  'get_note'  'get_note_publication'  'get_notebook'
+      'get_notification_levels'  'get_profile'  'get_publication'  'help'
+      'history'  'history_around'  'hook_template'  'import_notes'
+      'invite_to_club'  'invite_to_group'  'invite_to_notebook'
+      'join_channel'  'join_group'  'join_notebook'  'kick_member'
+      'leave_channel'  'leave_club'  'leave_group'  'leave_notebook'
+      'list_bucket_files'  'list_buckets'  'list_channels'  'list_clubs'
+      'list_contacts'  'list_dms'  'list_folders'  'list_group_invites'
+      'list_group_requests'  'list_groups'  'list_hooks'  'list_members'
+      'list_notebook_invites'  'list_notebook_members'  'list_notebooks'
+      'list_notes'  'list_publications'  'list_published_notes'  'list_roles'
+      'list_sections'  'mark_read'  'migrate_notes'  'move_bucket_entry'
+      'move_channel'  'move_folder'  'move_note'  'mute'  'note_revisions'
+      'order_sections'  'pin_channel'  'pin_message'  'plan_notes_import'
+      'plan_notes_migration'  'promote_member'  'publish_note'  'publish_post'
+      'react'  'refresh_contact'  'reject_join_request'
+      'remove_channel_readers'  'remove_channel_writers'  'remove_contact'
+      'remove_role'  'rename_bucket_entry'  'rename_folder'  'rename_note'
+      'rename_notebook'  'rename_section'  'request_group_invite'
+      'resolve_citation'  'restore_note'  'revoke_group_invite'
+      'schedule_hook'  'search_bucket_files'  'search_club_history'
+      'search_history'  'send_channel'  'send_club'  'send_dm'
+      'set_bucket_writers'  'set_group_privacy'  'set_hook_order'
+      'set_notebook_visibility'  'set_notification_level'  'stop_hook'
+      'unban_member'  'unmute'  'unpin_channel'  'unpin_message'
+      'unpublish_note'  'unpublish_post'  'unreact'  'update_channel'
+      'update_group'  'update_profile'  'update_role'  'upload_file'
+      'upload_image'
+  ==
 --

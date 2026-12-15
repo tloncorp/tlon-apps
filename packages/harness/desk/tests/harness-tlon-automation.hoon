@@ -126,18 +126,39 @@
       (expect-eq !>(`'America/Chicago') !>(?>(?=([~ %cron *] schedule.task) tz.u.schedule.task)))
   ==
 ::
-++  test-a-create-with-a-zone-name-runs-at-that-zones-offset
-  =/  planned  (plan (create [%cron `'0 9 * * *' `'Asia/Kolkata' ~] `'Brief me' `'~nec') ~)
+::  The head keeps a zone's name and follows its clock changes, so the
+::  hand sends the name and remembers no zone of its own.
+::
+++  test-a-create-with-a-zone-name-sends-the-name-and-remembers-no-zone
+  =/  planned  (plan (create [%cron `'0 9 * * *' `'America/New_York' ~] `'Brief me' `'~nec') ~)
   ?>  ?=(%& -.planned)
   =/  args=json
     %-  pairs:enjs:format
-    :~  ['schedule' %s '0 9 * * *']  ['timezone' %s '+05:30']
+    :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'America/New_York']
         ['prompt' %s 'Brief me']
     ==
   ;:  weld
       (expect-eq !>(~[[%add 0v9 'owner-dm' '~nec' %prompt args]]) !>(steps.p.planned))
       (expect-eq !>([%created '0v9']) !>(answer.p.planned))
-      (expect-eq !>(`[0v9 `'Asia/Kolkata' ~ `'Brief' ~ ~]) !>(names.p.planned))
+      (expect-eq !>(`[0v9 ~ ~ `'Brief' ~ ~]) !>(names.p.planned))
+  ==
+::
+++  test-a-tz-is-a-known-zone-name-utc-or-a-fixed-offset
+  ;:  weld
+      (expect-eq !>([%& 'UTC']) !>((timezone:automation ~)))
+      (expect-eq !>([%& 'UTC']) !>((timezone:automation `'UTC')))
+      (expect-eq !>([%& 'America/New_York']) !>((timezone:automation `'America/New_York')))
+      (expect-eq !>([%& 'Asia/Kolkata']) !>((timezone:automation `'Asia/Kolkata')))
+      (expect-eq !>([%& '-05:00']) !>((timezone:automation `'-05:00')))
+  ==
+::  The head's table holds current zones and the compatibility names devices
+::  send. An old alias it lacks, such as Japan, is refused like nonsense.
+::
+++  test-an-old-alias-or-an-unknown-tz-is-refused
+  ;:  weld
+      (expect-eq !>([%| 'unknown timezone: Japan']) !>((timezone:automation `'Japan')))
+      (expect-eq !>([%| 'unknown timezone: Mars/Olympus']) !>((timezone:automation `'Mars/Olympus')))
+      (expect-eq !>([%| 'unknown timezone: -00:00']) !>((timezone:automation `'-00:00')))
   ==
 ::
 ++  test-a-create-without-delivery-or-zone-goes-to-the-owner-dm-at-utc
@@ -184,16 +205,42 @@
   ?>  ?=([[%edit *] [%cancel *] ~] steps.p.planned)
   (expect-eq !>([%cancel 0v1]) !>(i.t.steps.p.planned))
 ::
+::  A new message alone keeps the job's stored timezone, and the zone the
+::  hand remembers for it.
+::
 ++  test-a-new-message-edits-the-job-at-its-stored-schedule
   =/  old  (~(got by schedules) 0v1)
-  =/  planned  (plan [%update '0v1' %*(. *task:v1:sa payload `[`'agentTurn' `'New brief' ~])] ~)
+  =/  kept  (my ~[[0v1 [`'America/Chicago' ~ `'Brief' ~ ~]]])
+  =/  planned  (plan [%update '0v1' %*(. *task:v1:sa payload `[`'agentTurn' `'New brief' ~])] kept)
   ?>  ?=(%& -.planned)
   =/  args=json
     %-  pairs:enjs:format
     :~  ['schedule' %s '0 9 * * 1-5']  ['timezone' %s '-06:00']
         ['prompt' %s 'New brief']  ['runs' %s '7']
     ==
-  (expect-eq !>(~[[%edit 0v1 (sham old) args]]) !>(steps.p.planned))
+  ;:  weld
+      (expect-eq !>(~[[%edit 0v1 (sham old) args]]) !>(steps.p.planned))
+      (expect-eq !>(`[0v1 `'America/Chicago' ~ `'Brief' ~ ~]) !>(names.p.planned))
+  ==
+::  A retime sends the zone name and forgets a zone the hand remembered
+::  for the offset the job held.
+::
+++  test-an-update-that-retimes-a-job-sends-the-zone-name
+  =/  edit  [%update '0v1' %*(. *task:v1:sa schedule `[%cron `'0 8 * * *' `'America/Chicago' ~])]
+  =/  kept  (my ~[[0v1 [`'America/Chicago' ~ `'Brief' ~ ~]]])
+  =/  planned  (plan edit kept)
+  ?>  ?=(%& -.planned)
+  =/  args=json
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 8 * * *']  ['timezone' %s 'America/Chicago']
+        ['prompt' %s '  Morning brief\0aRead the overnight channels.']  ['runs' %s '7']
+    ==
+  ;:  weld
+      %+  expect-eq
+        !>(~[[%edit 0v1 (sham (~(got by schedules) 0v1)) args]])
+      !>(steps.p.planned)
+      (expect-eq !>(`[0v1 ~ ~ `'Brief' ~ ~]) !>(names.p.planned))
+  ==
 ::  The screen has no run count, so an edit from it keeps a limit the bot
 ::  gave a job in conversation and adds none to a job without one.
 ::
@@ -780,4 +827,202 @@
         ['prompt' %s 'New brief']  ['runs' %s '7']
     ==
   (expect-eq !>(~[[%edit 0v1 (sham (~(got by jobs) 0v1)) args]]) !>(steps.p.planned))
+::  A daily 09:00 job of the owner's in his DM at .tz, made at .at, with
+::  .runs runs.
+::
+++  daily
+  |=  [tz=@t runs=(unit @ud) at=@da]
+  ^-  schedule:c
+  =/  source=binding:hh  ['tlon' 'dm/~nec' 'source' ~['~nec'] &]
+  =/  args=json
+    %-  pairs:enjs:format
+    %+  weld
+      ~[['schedule' %s '0 9 * * *'] ['timezone' %s tz] ['prompt' %s 'Brief']]
+    ?~(runs ~ ~[['runs' %s (crip (a-co:co u.runs))]])
+  (create:schedule [%add 0v1 'owner-dm' '~nec' %prompt args] source ~ at)
+::
+++  chicago
+  ^-  (map @uv task-names:t)
+  (my ~[[0v1 [`'America/Chicago' ~ ~ ~ ~]]])
+::
+++  moves
+  |=  [job=schedule:c names=(map @uv task-names:t) at=@da]
+  (rezone:automation (my ~[[0v1 job]]) names ~ ~nec at)
+::  The edit that moves .job to .zone: the job with only its timezone
+::  changed, sent with keepNext.
+::
+++  moved
+  |=  [job=schedule:c zone=@t runs=(list [@t json])]
+  ^-  (list [id=@uv =action:c])
+  =/  args=json
+    %-  pairs:enjs:format
+    %+  weld
+      ^-  (list [@t json])
+      :~  ['schedule' %s '0 9 * * *']  ['timezone' %s zone]
+          ['prompt' %s 'Brief']  ['keepNext' %b &]
+      ==
+    runs
+  ~[[0v1 [%edit 0v1 (sham job) args]]]
+::  In November Chicago is at -06:00, so a job held there runs when the
+::  zone's job would, and moving it keeps its next run.
+::
+++  test-a-task-held-at-its-zones-offset-is-moved-to-the-zone
+  =/  job  (daily '-06:00' `3 now)
+  (expect-eq !>((moved job 'America/Chicago' ~[['runs' %s '3']])) !>((moves job chicago now)))
+::
+++  test-a-move-keeps-the-runs-left-and-a-silent-tasks-mode
+  =/  counted  (daily '-06:00' `5 now)
+  =.  remaining.counted  `2
+  =/  unlimited  (daily '-06:00' ~ now)
+  =/  silent  unlimited(delivery %none)
+  ;:  weld
+      %+  expect-eq  !>((moved counted 'America/Chicago' ~[['runs' %s '2']]))
+      !>((moves counted chicago now))
+      (expect-eq !>((moved unlimited 'America/Chicago' ~)) !>((moves unlimited chicago now)))
+      (expect-eq !>((moved silent 'America/Chicago' ~)) !>((moves silent chicago now)))
+  ==
+::  Each job that does not qualify, named for what excludes it.
+::
+++  test-a-task-that-does-not-qualify-is-not-moved
+  =/  job  (daily '-06:00' `3 now)
+  =/  none  `(list [id=@uv =action:c])`~
+  =/  once
+    =/  args=json
+      (pairs:enjs:format ~[['at' %s '2026-11-24T09:00:00-06:00'] ['prompt' %s 'Brief']])
+    %:  create:schedule
+      [%add 0v1 'owner-dm' '~nec' %prompt args]
+      ['tlon' 'dm/~nec' 'source' ~['~nec'] &]
+      ~
+      now
+    ==
+  =/  every=(map @uv task-names:t)
+    (my ~[[0v1 [`'America/Chicago' `[~d1 now '0 9 * * *'] ~ ~ ~]]])
+  ;:  weld
+      (expect-eq !>(none) !>((moves job(actor '~bus') chicago now)))
+      (expect-eq !>(none) !>((moves job(hand 'web') chicago now)))
+      (expect-eq !>(none) !>((moves job(state %cancelled) chicago now)))
+      (expect-eq !>(none) !>((moves job(state %complete) chicago now)))
+      (expect-eq !>(none) !>((moves job(state %paused) chicago now)))
+      (expect-eq !>(none) !>((moves once chicago now)))
+      (expect-eq !>(none) !>((moves job every now)))
+      (expect-eq !>(none) !>((moves job ~ now)))
+      (expect-eq !>(none) !>((moves job (my ~[[0v1 [~ ~ `'Brief' ~ ~]]]) now)))
+      (expect-eq !>(none) !>((moves (daily 'America/Chicago' ~ now) chicago now)))
+      (expect-eq !>(none) !>((moves (daily 'UTC' ~ now) chicago now)))
+      (expect-eq !>(none) !>((moves (daily '+09:00' ~ now) (my ~[[0v1 [`'Japan' ~ ~ ~ ~]]]) now)))
+      (expect-eq !>(none) !>((moves (daily '-07:00' ~ now) chicago now)))
+      (expect-eq !>(none) !>((moves job chicago next.job)))
+  ==
+::  In July Chicago is at -05:00. A 09:00 job held at -06:00 runs at
+::  15:00Z, the zone's 09:00 is 14:00Z. Before 14:00Z the move runs the job
+::  an hour sooner; from 14:00Z the zone's next 09:00 is tomorrow's, which
+::  would skip today's run, so the job waits for a later load.
+::
+++  test-a-task-whose-next-run-in-the-zone-is-later-waits
+  =/  job  (daily '-06:00' ~ ~2027.7.1..12.00.00)
+  ;:  weld
+      (expect-eq !>(~2027.7.1..15.00.00) !>(next.job))
+      %+  expect-eq  !>((moved job 'America/Chicago' ~))
+      !>((moves job chicago ~2027.7.1..13.59.59))
+      %+  expect-eq  !>(`(list [id=@uv =action:c])`~)
+      !>((moves job chicago ~2027.7.1..14.00.00))
+      %+  expect-eq  !>(`(list [id=@uv =action:c])`~)
+      !>((moves job chicago ~2027.7.1..14.30.00))
+  ==
+::  A Steward edit names its job only in its answer: its request id is
+::  another, and a one-step update has no steps left once it is sent.
+::
+++  test-a-task-a-steward-edit-in-flight-names-is-not-moved
+  =/  job  (daily '-06:00' `3 now)
+  =/  edits=(map @uv task-edit:t)  (my ~[[0v77 [~ [%updated '0v1'] ~ ~ ~nec]]])
+  %+  expect-eq  !>(`(list [id=@uv =action:c])`~)
+  !>((rezone:automation (my ~[[0v1 job]]) chicago edits ~nec now))
+::  Whether a job on .expression at .tz, as the head holds it at .at, is
+::  moved to .zone at .at. A job made at .at has the next run the head
+::  would hold then, the one after any run at .at itself.
+::
+++  moved-at
+  |=  [expression=@t tz=@t zone=@t at=@da]
+  ^-  ?
+  =/  args=json
+    %-  pairs:enjs:format
+    ~[['schedule' %s expression] ['timezone' %s tz] ['prompt' %s 'Brief']]
+  =/  source=binding:hh  ['tlon' 'dm/~nec' 'source' ~['~nec'] &]
+  =/  job  (create:schedule [%add 0v1 'owner-dm' '~nec' %prompt args] source ~ at)
+  =/  sent  (moves job (my ~[[0v1 [`zone ~ ~ ~ ~]]]) at)
+  ?~  sent  |
+  ?>  ?=([[@ %edit *] ~] sent)
+  =/  args  args.action.i.sent
+  ?>  ?=(%o -.args)
+  ?>  =(`[%s zone] (~(get by p.args) 'timezone'))
+  &
+::  A job held at -05:00 while New York is at -04:00 runs its 09:00 at
+::  14:00Z, New York's 09:00 is 13:00Z. Before 13:00Z the move keeps
+::  today's 09:00; between the two it would skip it; after 14:00Z it keeps
+::  tomorrow's.
+::
+++  test-a-job-behind-its-zone-moves-before-and-after-the-two-instants
+  ;:  weld
+      (expect !>((moved-at '0 9 * * *' '-05:00' 'America/New_York' ~2027.7.1..12.30.00)))
+      (expect !>(!(moved-at '0 9 * * *' '-05:00' 'America/New_York' ~2027.7.1..13.30.00)))
+      (expect !>((moved-at '0 9 * * *' '-05:00' 'America/New_York' ~2027.7.1..14.30.00)))
+  ==
+::  A job held at -04:00 while New York is at -05:00 runs its 09:00 at
+::  13:00Z, New York's at 14:00Z. Between the two, after its run, the zone's
+::  next 09:00 is today's again, which would run it twice.
+::
+++  test-a-job-ahead-of-its-zone-waits-between-its-run-and-the-zones
+  ;:  weld
+      (expect !>((moved-at '0 9 * * *' '-04:00' 'America/New_York' ~2027.1.14..12.30.00)))
+      (expect !>(!(moved-at '0 9 * * *' '-04:00' 'America/New_York' ~2027.1.14..13.30.00)))
+      (expect !>((moved-at '0 9 * * *' '-04:00' 'America/New_York' ~2027.1.14..14.30.00)))
+  ==
+::  A job held at +11:00 while Sydney is at +10:00 runs its 09:00 at 22:00Z,
+::  Sydney's at 23:00Z. From 23:00Z the move keeps the next day's 09:00,
+::  an hour later in UTC.
+::
+++  test-a-job-ahead-of-sydney-moves-before-its-run-and-from-the-zones
+  ;:  weld
+      (expect !>((moved-at '0 9 * * *' '+11:00' 'Australia/Sydney' ~2027.7.1..21.30.00)))
+      (expect !>(!(moved-at '0 9 * * *' '+11:00' 'Australia/Sydney' ~2027.7.1..22.30.00)))
+      (expect !>((moved-at '0 9 * * *' '+11:00' 'Australia/Sydney' ~2027.7.1..23.00.00)))
+      (expect !>((moved-at '0 9 * * *' '+11:00' 'Australia/Sydney' ~2027.7.1..23.30.00)))
+  ==
+::
+++  test-a-job-at-its-zones-current-offset-moves
+  ;:  weld
+      (expect !>((moved-at '0 9 * * *' '-05:00' 'America/New_York' ~2027.1.14..13.30.00)))
+      (expect !>((moved-at '0 9 * * *' '+11:00' 'Australia/Sydney' ~2027.1.14..21.30.00)))
+  ==
+::  At 13:30Z the pending run is 09:00 at -05:00, New York's 09:00 has
+::  passed and its next run is 10:00. After the 10:00 run at 15:00Z, the
+::  pending run is tomorrow's 09:00, as New York's is.
+::
+++  test-a-job-with-two-runs-a-day-waits-between-them
+  ;:  weld
+      (expect !>(!(moved-at '0 9,10 * * *' '-05:00' 'America/New_York' ~2027.7.1..13.30.00)))
+      (expect !>((moved-at '0 9,10 * * *' '-05:00' 'America/New_York' ~2027.7.1..15.30.00)))
+  ==
+::  An hourly job's pending run, read on New York's clock, is always the
+::  hour that has just passed, so it moves only while the offsets agree.
+::
+++  test-an-hourly-job-moves-only-while-its-offset-and-zone-agree
+  ;:  weld
+      (expect !>(!(moved-at '0 * * * *' '-05:00' 'America/New_York' ~2027.7.1..13.30.00)))
+      (expect !>(!(moved-at '0 * * * *' '-05:00' 'America/New_York' ~2027.7.1..14.10.00)))
+      (expect !>((moved-at '0 * * * *' '-05:00' 'America/New_York' ~2027.1.14..13.30.00)))
+  ==
+::  New York's clocks skip 02:00 to 03:00 on 2027-03-14, so the pending
+::  02:30 is the change at 07:00Z. On 2027-11-07 they repeat 01:00 to 02:00,
+::  and the pending 01:30 is the first, at 05:30Z.
+::
+++  test-a-pending-run-in-a-clock-change-keeps-the-zones-reading-of-it
+  ;:  weld
+      %+  expect-eq  !>(~2027.3.14..07.00.00)
+      !>((kept-next:schedule '-05:00' 'America/New_York' ~2027.3.14..07.30.00))
+      (expect !>((moved-at '30 2 * * *' '-05:00' 'America/New_York' ~2027.3.14..06.00.00)))
+      %+  expect-eq  !>(~2027.11.7..05.30.00)
+      !>((kept-next:schedule '-05:00' 'America/New_York' ~2027.11.7..06.30.00))
+      (expect !>((moved-at '30 1 * * *' '-05:00' 'America/New_York' ~2027.11.7..05.00.00)))
+  ==
 --
