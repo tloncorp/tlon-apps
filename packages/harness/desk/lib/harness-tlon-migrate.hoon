@@ -25,6 +25,19 @@
       dm-grants=(set @p)
       channel-grants=(map nest:c (set @p))
   ==
+::  Versions 10 and 11 saved the policy before the group invite list.
++$  policy-10
+  $:  enabled=?
+      owner=(unit @p)
+      trusted=(map @p (list tool-grant:h))
+      response=$~(%mentions response)
+      allowed=(set @p)
+      channels=(map nest:c channel-rule)
+      dm-grants=(set @p)
+      channel-grants=(map nest:c (set @p))
+      owner-listen=$~(& ?)
+      heard=(map nest:c ?)
+  ==
 ::  Version 4 added pending browser handoffs ahead of the version 3 fields.
 ::  Its lanes are version 3's.
 +$  browser-result-4  $%([%form url=@t] [%payment id=@t])
@@ -42,6 +55,42 @@
       names=(map @uv task-names)
       edits=(map @uv task-edit)
       projected=$~(| ?)
+  ==
+::  Version 11 gave each schedule a delivery mode.
++$  state-11
+  $:  %11
+      deferred=(map destination [after=@da until=@da])
+      =approvals
+      automation=automation
+      browser-entries=(map @uv browser-entry)
+      lens=lens-sync
+      owner-initialized=@ud
+      sibling-moon-owners=$~(| ?)
+      sibling-owner-after=@da
+      activity-through=@da
+      catching-up=$~(| ?)
+      identities=(map destination @t)
+      routes=(map @t route)
+      cuts=(map @p @da)
+      place-cuts=(map [@p place] @da)
+      channel-after=@da
+      channel-cuts=(map nest:c @da)
+      uploads=(map @uv upload)
+      last-sent=@da
+      tool-receipts=(map @uv tool-receipt)
+      computing=(map path presence-lease)
+      policy=policy-10
+      epoch=@ud
+      after=@da
+      lanes=(map @t lane)
+      jobs=(map @uv job)
+      deliveries=(map @uv delivery)
+      notices=(list notice)
+      next-notice=@ud
+      listeners=(set @t)
+      watching=?
+      wake=(unit @da)
+      error=@t
   ==
 ::  Version 10 added the owner-listen setting.
 +$  state-10
@@ -66,7 +115,7 @@
       last-sent=@da
       tool-receipts=(map @uv tool-receipt)
       computing=(map path presence-lease)
-      policy=policy
+      policy=policy-10
       epoch=@ud
       after=@da
       lanes=(map @t lane)
@@ -407,11 +456,12 @@
 ::  +three-to-four, every %4 through +four-to-five, every %5 through
 ::  +five-to-six, every %6 through +six-to-seven, every %7 through
 ::  +seven-to-eight, every %8 through +eight-to-nine, every %9 through
-::  +nine-to-ten, then every %10 through +ten-to-eleven.
+::  +nine-to-ten, every %10 through +ten-to-eleven, then every %11 through
+::  +eleven-to-twelve.
 ::
 ++  load
   |=  old=vase
-  ^-  state-11
+  ^-  state-12
   =/  loaded  (load-saved old)
   ::  run_js and its %code grant are gone. A trusted ship's saved grant
   ::  would fail the tool check of every later policy save, and a lane's
@@ -424,8 +474,10 @@
   ==
 ++  load-saved
   |=  old=vase
-  ^-  state-11
+  ^-  state-12
   ?>  ?=(^ q.old)
+  ?:  =(%12 -.q.old)  !<(state-12 old)
+  %-  eleven-to-twelve
   ?:  =(%11 -.q.old)  !<(state-11 old)
   %-  ten-to-eleven
   ?:  =(%10 -.q.old)  !<(state-10 old)
@@ -449,7 +501,7 @@
   |=  old=vase
   ^-  (list [sid=@t binding=@t])
   ?>  ?=(^ q.old)
-  ?:  ?=(?(%3 %4 %5 %6 %7 %8 %9 %10 %11) -.q.old)  ~
+  ?:  ?=(?(%3 %4 %5 %6 %7 %8 %9 %10 %11 %12) -.q.old)  ~
   =/  saved  (two old)
   %+  murn  ~(tap by lanes.saved)
   |=  [sid=@t lane=lane-2]
@@ -598,7 +650,7 @@
     %+  murn  ~(tap by channels.saved)
     |=  [=nest:c rule=channel-rule]
     ?:(=(%all response.rule) ~ `[nest |])
-  =/  =policy
+  =/  policy=policy-10
     :*  enabled.saved  owner.saved  trusted.saved  response.saved  allowed.saved
         channels.saved  dm-grants.saved  channel-grants.saved
         !=(%off response.saved)  heard
@@ -622,6 +674,20 @@
         remaining.value  state.value  reason.value  last.value  %announce
     ==
   [%11 +:old(automation [schedules names.saved edits.saved projected.saved])]
+::  The group invite list starts empty, so only an owner's invite joins a
+::  group without asking; a ship allowed or trusted is asked about like any
+::  other. Everything else is kept as saved.
+::
+++  eleven-to-twelve
+  |=  old=state-11
+  ^-  state-12
+  =*  saved  policy.old
+  =/  =policy
+    :*  enabled.saved  owner.saved  trusted.saved  response.saved  allowed.saved
+        channels.saved  dm-grants.saved  channel-grants.saved  owner-listen.saved
+        heard.saved  ~
+    ==
+  [%12 +:old(policy policy)]
 ::
 ++  zero-to-one
   |=  saved=state-0

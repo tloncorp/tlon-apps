@@ -2,9 +2,9 @@
 /+  *test, w=harness-tlon-work, hd=harness-hand
 |%
 ++  state
-  ^-  state-11:t
-  =/  s=state-11:t  *state-11:t
-  s(policy [& `~bud ~ %mentions ~ ~ ~ ~ & ~], routes (my ~[['s' ['b' %ready]]]))
+  ^-  state-12:t
+  =/  s=state-12:t  *state-12:t
+  s(policy [& `~bud ~ %mentions ~ ~ ~ ~ & ~ ~], routes (my ~[['s' ['b' %ready]]]))
 ++  ledger
   ^-  state:hh
   =/  db=state:hh  *state:hh

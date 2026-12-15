@@ -16,9 +16,9 @@
 ::
 ++  saved
   |=  owner=(unit @p)
-  ^-  state-11:t
-  =/  saved=state-11:t  *state-11:t
-  %=  saved  owner-initialized  1  policy  [& owner ~ %mentions ~ ~ ~ ~ & ~]  watching  &
+  ^-  state-12:t
+  =/  saved=state-12:t  *state-12:t
+  %=  saved  owner-initialized  1  policy  [& owner ~ %mentions ~ ~ ~ ~ & ~ ~]  watching  &
     activity-through  now
     identities  (my ~[[[%dm ~nec ~] 'nec-dm']])
     routes  (my ~[['nec-dm' ['owner-dm' %ready]]])
@@ -34,14 +34,14 @@
   (boot-from (saved owner) running lease)
 ::
 ++  boot-from
-  |=  [saved=state-11:t running=? lease=?]
+  |=  [saved=state-12:t running=? lease=?]
   (boot-left saved running lease `~)
 ::
 ::  Loads the hand as +boot does, with .left Steward's task map, and returns
 ::  the cards of loading and of the watch's acknowledgement.
 ::
 ++  boot-left
-  |=  [saved=state-11:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
+  |=  [saved=state-12:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  loaded=(list card)  bind:m  (load-only saved running lease left)
@@ -51,7 +51,7 @@
   (pure:m (weld loaded acked))
 ::
 ++  load-only
-  |=  [saved=state-11:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
+  |=  [saved=state-12:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now))
@@ -587,7 +587,7 @@
   ;<  ~  bind:m  (ex-equal !>(name.task) !>(`'Brief'))
   ;<  ~  bind:m  (ex-equal !>(schedule.task) !>(`[%cron `'0 9 * * *' `'America/New_York' ~]))
   ;<  =vase  bind:m  get-save
-  (ex-equal !>(zone:(~(got by names.automation:!<(state-11:t vase)) 0v9)) !>(`(unit @t)`~))
+  (ex-equal !>(zone:(~(got by names.automation:!<(state-12:t vase)) 0v9)) !>(`(unit @t)`~))
 ::
 ::  A channel's conversation is shared, whoever opened it. The owner's task
 ::  there runs in it as the owner.
@@ -979,7 +979,7 @@
 ::  The owner with no conversation yet, in his DM or anywhere else.
 ::
 ++  unopened
-  ^-  state-11:t
+  ^-  state-12:t
   =/  s  (saved `~nec)
   s(identities ~, routes ~, lanes ~)
 ::
@@ -1084,7 +1084,7 @@
     %+  refused  'chat/~bus/general'
     "the bot cannot post in chat/~bus/general; add it to the channel with permission to write"
   ;<  =vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>(identities:!<(state-11:t vase)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(identities:!<(state-12:t vase)) !>(~))
   ;<  *  bind:m  (boot-from closed & &)
   %+  refused  'chat/~bus/general'
   "the bot's replies are off in chat/~bus/general; turn them on in its Tlon settings"
@@ -1448,7 +1448,7 @@
   ;<  ~  bind:m  (ex-equal !>((head-acts caz)) !>(`(list action:h)`~))
   ;<  ~  bind:m  (ex-equal !>((hand-acts caz)) !>(`(list action:hh)`~))
   ;<  =vase  bind:m  get-save
-  =/  s  !<(state-11:t vase)
+  =/  s  !<(state-12:t vase)
   ;<  ~  bind:m  (ex-equal !>(identities.s) !>(~))
   ;<  ~  bind:m  (ex-equal !>(lanes.s) !>(~))
   (ex-equal !>(routes.s) !>(~))
@@ -1689,7 +1689,7 @@
   (create:schedule [%add id 'owner-dm' '~nec' %prompt args] source ~ now)
 ::
 ++  zoned
-  ^-  state-11:t
+  ^-  state-12:t
   =/  s  (saved `~nec)
   =.  schedules.automation.s  (my ~[[0v1 (held 0v1 '-06:00')] [0v5 (held 0v5 '-07:00')]])
   =.  names.automation.s
@@ -1746,7 +1746,7 @@
   =/  m  (mare ,[kept=(unit @t) shown=(unit @t)])
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  =/  saved  !<(state-11:t vase)
+  =/  saved  !<(state-12:t vase)
   =/  tasks  (project:automation schedules.automation.saved names.automation.saved ~nec)
   =/  task  (snag 0 (skim tasks |=(i=identified-task:v1:sa =('0v1' id.i))))
   ?>  ?=([~ %cron *] schedule.task.task)
@@ -1802,7 +1802,7 @@
   ;<  ~  bind:m  (ex-equal !>(shown) !>(forgotten))
   ;<  =vase  bind:m  get-save
   ;<  ~  bind:m
-    %+  ex-equal  !>((~(got by names.automation:!<(state-11:t vase)) 0v1))
+    %+  ex-equal  !>((~(got by names.automation:!<(state-12:t vase)) 0v1))
     !>(`task-names:t`[~ ~ `'Brief' ~])
   ;<  caz=(list card)  bind:m  reload
   (ex-equal !>((moves caz)) !>(`(list [id=@uv =action:c])`~))
@@ -1871,7 +1871,7 @@
   ;<  ~  bind:m  head-acked
   ;<  caz=(list card)  bind:m  (configure &)
   ;<  =vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>(enabled.policy:!<(state-11:t vase)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(enabled.policy:!<(state-12:t vase)) !>(&))
   (ex-equal !>((moves caz)) !>(`(list [id=@uv =action:c])`~))
 ::  The rig's Steward runs; the head's watch is not acknowledged, so the
 ::  head is not live and nothing is moved.

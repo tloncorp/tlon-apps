@@ -18,6 +18,9 @@
       ::  where the bot or an owner hosts the channel
       owner-listen=$~(& ?)
       heard=(map nest:c ?)
+      ::  ships besides an owner whose invite to a group the bot accepts
+      ::  without asking the owner; access elsewhere does not count
+      invite-allowed=(set @p)
   ==
 ::  $place: where a per-place grant applies; ~ is the ship's DM with the bot
 ::
@@ -113,8 +116,8 @@
       edits=(map @uv task-edit)
       projected=$~(| ?)
   ==
-+$  state-11
-  $:  %11
++$  state-12
+  $:  %12
       deferred=(map destination [after=@da until=@da])
       =approvals
       automation=automation

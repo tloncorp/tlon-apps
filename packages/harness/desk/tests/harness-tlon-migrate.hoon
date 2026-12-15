@@ -45,7 +45,7 @@
   =/  old  every-field
   =/  new  (load:migrate !>(old))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       (expect-eq !>(*approvals:t) !>(approvals.new))
       (expect-eq !>(lens.old) !>(lens.new))
@@ -68,7 +68,7 @@
         !>(policy.old)
       !>([enabled owner trusted response allowed channels]:policy.new)
       (expect-eq !>([~ ~]) !>([dm-grants channel-grants]:policy.new))
-      (expect-eq !>([& ~]) !>([owner-listen heard]:policy.new))
+      (expect-eq !>([& ~ ~]) !>([owner-listen heard invite-allowed]:policy.new))
       (expect-eq !>(epoch.old) !>(epoch.new))
       (expect-eq !>(after.old) !>(after.new))
       (expect-eq !>(`(map @t lane:t)`(my ~[[dm-sid [dm-to 4 ~[%web]]]])) !>(lanes.new))
@@ -148,6 +148,30 @@
       (expect-eq !>(current) !>((load:migrate !>(current))))
       (expect-eq !>(~) !>((dropped:migrate !>(current))))
   ==
+::  The upgrade that adds the group invite list leaves it empty: a ship
+::  allowed or trusted keeps its access, but its invite to a group now asks
+::  the owner. Every other field is kept as saved.
+::
+++  test-version-eleven-upgrade-starts-an-empty-invite-list-beside-allowed-and-trusted-ships
+  =/  old  *state-11:migrate
+  =.  policy.old
+    %=  policy.old
+      owner  `~nec
+      allowed  (silt ~[~bud])
+      trusted  (my ~[[~wes ~[%web]]])
+      dm-grants  (silt ~[~bus])
+      heard  (my ~[[[%chat ~lux %test] |]])
+    ==
+  =.  epoch.old  7
+  =/  new  (load:migrate !>(old))
+  ;:  weld
+      (expect-eq !>(%12) !>(-.new))
+      (expect-eq !>(`(set @p)`~) !>(invite-allowed.policy.new))
+      %+  expect-eq  !>(policy.old)
+      !>([enabled owner trusted response allowed channels dm-grants channel-grants owner-listen heard]:policy.new)
+      (expect-eq !>(+.old) !>(+:new(policy policy.old)))
+      (expect-eq !>(~) !>((dropped:migrate !>(old))))
+  ==
 ++  test-state-zero-and-one-still-load
   =/  zero  *state-0:migrate
   =.  zero
@@ -163,7 +187,7 @@
   =/  from-zero  (load:migrate !>(zero))
   =/  from-one  (load:migrate !>(one))
   ;:  weld
-      (expect-eq !>(`policy:t`[& `~nec (my ~[[~bud ~[%web]]]) %all ~ ~ ~ ~ & ~]) !>(policy.from-zero))
+      (expect-eq !>(`policy:t`[& `~nec (my ~[[~bud ~[%web]]]) %all ~ ~ ~ ~ & ~ ~]) !>(policy.from-zero))
       (expect-eq !>([17 9]) !>([epoch.from-zero next-notice.from-zero]))
       (expect-eq !>((my ~[[dm-to 'retained']])) !>(identities.from-zero))
       (expect-eq !>(18) !>(epoch.from-one))
@@ -178,7 +202,7 @@
   =/  three  (two-to-three:migrate every-field)
   =/  new  (load:migrate !>(three))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       (expect !>(&(?=(^ trusted.policy.three) ?=(^ allowed.policy.three))))
       (expect !>(?=(^ channels.policy.three)))
@@ -201,7 +225,7 @@
     (my ~[[0v1 `browser-entry:t`[~2026.11.2 [%wait [%form 'http://127.0.0.1/credential-result/fixture']]]]])
   =/  new  (load:migrate !>(four))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect-eq !>(browser-entries.four) !>(browser-entries.new))
       (expect !>(&(?=(^ trusted.policy.four) ?=(^ allowed.policy.four))))
       (expect !>(?=(^ channels.policy.four)))
@@ -228,10 +252,10 @@
   =.  place-cuts.six  (my ~[[[~bus ~] ~2026.1.13]])
   =/  new  (load:migrate !>(six))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       (expect-eq !>(*approvals:t) !>(approvals.new))
-      (expect-eq !>([& ~]) !>([owner-listen heard]:policy.new))
+      (expect-eq !>([& ~ ~]) !>([owner-listen heard invite-allowed]:policy.new))
       =/  same  new(policy policy.six, automation automation.six)
       (expect-eq !>(+.six) !>(+>+.same))
       (expect-eq !>(~) !>((dropped:migrate !>(six))))
@@ -246,7 +270,7 @@
   =.  names.automation.five  (my ~[[0v1 [`'UTC' ~ `'Brief' ~]]])
   =/  new  (load:migrate !>(five))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       %+  expect-eq  !>([names edits projected]:automation.five)
       !>([names edits projected]:automation.new)
       (expect-eq !>(~) !>(schedules.automation.new))
@@ -320,7 +344,7 @@
     (my ~[[[~dev ~] 'd0001'] [[~dev room] 'c0001']])
   =/  new  (load:migrate !>(old))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       %+  expect-eq
         !>  ^-  approvals:t
@@ -368,7 +392,7 @@
   =.  epoch.old  7
   =/  new  (load:migrate !>(old))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect !>(owner-listen.policy.new))
       %+  expect-eq
         !>((my `(list [p=[?(%chat %diary %heap) @p @tas] q=?])`~[[[%chat ~lux %quiet] |] [[%chat ~lux %closed] |]]))
