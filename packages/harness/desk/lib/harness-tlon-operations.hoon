@@ -91,6 +91,49 @@
       ['profile' (encode:contact details)]
   ==
 ::
+::  Resolve only read targets. An unbound session can still search all chats.
+::
+++  read-args
+  |=  [args=json action=@t here=(unit destination:t)]
+  ^-  (each json @t)
+  ?>  ?=(%o -.args)
+  =/  search  =('search_history' action)
+  ?:  &(search ?=(~ (mole |.((query:hp args)))))
+    |+'error: invalid_arg(query) supply 1..128 bytes of nonblank text'
+  =/  scope  (argument:spec args 'scope')
+  =/  explicit  |((has:spec args 'ship') (has:spec args 'channel'))
+  ?:  ?&  search  !explicit  !(has:spec args 'parent')
+          |(=(`[%s 'all'] scope) &(?=(~ scope) ?=(~ here)))
+      ==
+    &+args
+  ?:  &(?=(^ scope) |(explicit !=(`[%s 'here'] scope)))
+    |+'error: invalid_arg(scope) use here without a target, or all for a cross-chat search'
+  ?:  &(!explicit ?=(~ here))
+    |+'error: invalid_arg(target) no current Tlon conversation. Supply ship or channel.'
+  =?  args  !explicit
+    ?>  ?=(^ here)
+    =/  to  u.here
+    =.  p.args
+      ?:  ?=(%dm -.to)  (~(put by p.args) 'ship' [%s (scot %p who.to)])
+      (~(put by p.args) 'channel' [%s (nest-id:spec nest.to)])
+    =?  p.args  &(?=(^ parent.to) !(has:spec args 'parent'))
+      =/  parent
+        ?:  ?=(%dm -.to)  (dm-id:hist (need parent.to))
+        (scot %da (need parent.to))
+      (~(put by p.args) 'parent' [%s parent])
+    args
+  =/  target  (mole |.((destination:spec args)))
+  ?~  target  |+'error: invalid_arg(target) supply one ship or channel and a valid optional parent'
+  ?:  |(search =('history' action))  &+args
+  =/  valid
+    %-  mole
+    |.
+    =/  id  (required:spec args 'message_id' 256)
+    ?:  ?=(%dm -.u.target)  (dm-id:spec id)
+    (timestamp:spec id)
+  ?~  valid  |+'error: invalid_arg(message_id) supply an exact ID from history'
+  &+args
+::
 ++  group-directory
   |=  args=json
   ^-  json
@@ -370,49 +413,6 @@
   ^-  ?
   =/  offset  (offset:spec args)
   &((lte offset (met 3 text)) (boundary:spec text offset))
-::
-::  Resolve only read targets. An unbound session can still search all chats.
-::
-++  read-args
-  |=  [args=json action=@t here=(unit destination:t)]
-  ^-  (each json @t)
-  ?>  ?=(%o -.args)
-  =/  search  =('search_history' action)
-  ?:  &(search ?=(~ (mole |.((query:hp args)))))
-    |+'error: invalid_arg(query) supply 1..128 bytes of nonblank text'
-  =/  scope  (argument:spec args 'scope')
-  =/  explicit  |((has:spec args 'ship') (has:spec args 'channel'))
-  ?:  ?&  search  !explicit  !(has:spec args 'parent')
-          |(=(`[%s 'all'] scope) &(?=(~ scope) ?=(~ here)))
-      ==
-    &+args
-  ?:  &(?=(^ scope) |(explicit !=(`[%s 'here'] scope)))
-    |+'error: invalid_arg(scope) use here without a target, or all for a cross-chat search'
-  ?:  &(!explicit ?=(~ here))
-    |+'error: invalid_arg(target) no current Tlon conversation. Supply ship or channel.'
-  =?  args  !explicit
-    ?>  ?=(^ here)
-    =/  to  u.here
-    =.  p.args
-      ?:  ?=(%dm -.to)  (~(put by p.args) 'ship' [%s (scot %p who.to)])
-      (~(put by p.args) 'channel' [%s (nest-id:spec nest.to)])
-    =?  p.args  &(?=(^ parent.to) !(has:spec args 'parent'))
-      =/  parent
-        ?:  ?=(%dm -.to)  (dm-id:hist (need parent.to))
-        (scot %da (need parent.to))
-      (~(put by p.args) 'parent' [%s parent])
-    args
-  =/  target  (mole |.((destination:spec args)))
-  ?~  target  |+'error: invalid_arg(target) supply one ship or channel and a valid optional parent'
-  ?:  |(search =('history' action))  &+args
-  =/  valid
-    %-  mole
-    |.
-    =/  id  (required:spec args 'message_id' 256)
-    ?:  ?=(%dm -.u.target)  (dm-id:spec id)
-    (timestamp:spec id)
-  ?~  valid  |+'error: invalid_arg(message_id) supply an exact ID from history'
-  &+args
 ::
 ++  run
   |=  [args=json wire=wire sent=@da]

@@ -963,7 +963,7 @@
     renew
   ::  A busy feed must not keep postponing a one-second seat check.
   ?:  ?&  ?=(^ wake)  ?=(^ deadline)
-          (lte u.wake u.deadline)
+          (lte u.wake (need deadline))
           (lte u.wake (add now.bowl ~s1))
       ==
     cor
