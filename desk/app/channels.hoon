@@ -1420,6 +1420,17 @@
   =/  ca  (ca-abed:ca-core:co nest)
   ca-abet:(ca-recheck:ca sects)
 ::
+::  +can-search: check our current seat before searching a retained channel
+::
+++  can-search
+  |=  [g=flag:gv n=nest:c]
+  ^-  ?
+  =/  base  (scry-path %groups /)
+  ?.  .^(? %gu (weld base /groups/(scot %p p.g)/[q.g]))  |
+  =/  pax  (weld base /v2/groups/(scot %p p.g)/[q.g]/channels/can-read/noun)
+  =/  allowed  .^($-([ship nest:gv] ?) %gx pax)
+  (allowed our.bowl n)
+::
 ::  +search-entry: re-read the post under the current group permissions
 ::
 ++  search-entry
@@ -1435,11 +1446,7 @@
           =(scope (rap 3 kind.n '/' (scot %p ship.n) '/' name.n ~))
       ==
     ~
-  =/  base  (scry-path %groups /)
-  ?.  .^(? %gu (weld base /groups/(scot %p p.g)/[q.g]))  ~
-  =/  pax  (weld base /v2/groups/(scot %p p.g)/[q.g]/channels/can-read/noun)
-  =/  allowed  .^($-([ship nest:gv] ?) %gx pax)
-  ?.  (allowed our.bowl n)  ~
+  ?.  (can-search g n)  ~
   ?:  (~(has in hidden-posts) post.t)  ~
   ?~  pm=(get:on-v-posts:c posts.u.ch post.t)  ~
   ?:  ?=(%| -.u.pm)  ~
@@ -3528,6 +3535,7 @@
     ++  scour-tries
       |=  [from=(unit id-post:c) tries=@ud =match-type]
       ~>  %spin.['scour-tries']
+      ?.  (can-search group.perm.channel nest)  [~ ~]
       =*  posts  posts.channel
       =.  posts  (lot:on-v-posts:c posts ~ from)  ::  verified correct
       =|  s=[tries=_tries last=(unit id-post:c) =scan:c]
@@ -3571,6 +3579,7 @@
     ++  scour-count
       |=  [skip=@ud len=@ud =match-type]
       ~>  %spin.['scour-count']
+      ?.  (can-search group.perm.channel nest)  ~
       =*  posts  posts.channel
       ?>  (gth len 0)
       =+  s=[skip=skip len=len *=scan:c]
