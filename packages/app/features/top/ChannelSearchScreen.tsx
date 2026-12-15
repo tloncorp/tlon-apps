@@ -32,19 +32,29 @@ import {
   useGroupTitle,
   useIsWindowNarrow,
 } from '../../ui';
+import { ReadOnlyNotice } from '../../ui/components/Channel/ReadOnlyNotice';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ChannelSearch'>;
 
 export default function ChannelSearchScreen(props: Props) {
   const contacts = useContacts();
   const channelId = props.route.params.channelId;
-  const groupId = props.route.params.groupId;
   const channelQuery = useChannel({
     id: channelId,
   });
+  const groupId = channelQuery.data?.groupId || props.route.params.groupId;
   const groupQuery = useGroup({
     id: groupId,
   });
+  // The channel row and its infinite-query pages can outlive a reader role.
+  // The joined group list already checks the current user's access.
+  const canSearch =
+    channelQuery.data != null &&
+    (groupId
+      ? groupQuery.data?.currentUserIsMember &&
+        groupQuery.data.channels.some((channel) => channel.id === channelId)
+      : channelQuery.data.type === 'dm' ||
+        channelQuery.data.type === 'groupDm');
   const isSingleChannelGroup = groupQuery.data?.channels.length === 1;
   // A workspace's main chat goes by the workspace's name, as in its header.
   const isProjectMainChat =
@@ -77,7 +87,7 @@ export default function ChannelSearchScreen(props: Props) {
     loadMore,
     searchedThroughDate,
     parentAuthorIds,
-  } = useChannelSearch(channelId, query, contacts);
+  } = useChannelSearch(channelId, canSearch ? query : '', contacts);
 
   useEffect(() => {
     trackEvent(AnalyticsEvent.ChannelSearchOpened);
@@ -116,6 +126,21 @@ export default function ChannelSearchScreen(props: Props) {
   );
 
   const isWindowNarrow = useIsWindowNarrow();
+
+  if (!canSearch) {
+    return (
+      <YStack flex={1} backgroundColor="$background">
+        <ScreenHeader
+          title="Search"
+          backAction={props.navigation.goBack}
+          borderBottom
+        />
+        {!channelQuery.isLoading && !groupQuery.isLoading && (
+          <ReadOnlyNotice type="no-longer-read" />
+        )}
+      </YStack>
+    );
+  }
 
   return (
     <YStack flex={1} backgroundColor="$background">
