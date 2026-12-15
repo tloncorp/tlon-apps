@@ -110,23 +110,24 @@
       'Notebook created; group listing/readers are not yet verified. Inspect get_notebook before writing; do not repeat creation.'
   ==
 ::
-++  import-data
-  |=  args=json
-  ^-  [flag=flag:n folder=@ud tree=(list import-node:n) revision=@t]
-  =/  =flag:n  (flag:spec (required:spec args 'notebook' 256))
+++  run-import
+  |=  [args=json flag=flag:n prefix=path suffix=path wire=wire plan=?]
+  ^-  [body=@t effect=(unit card:agent:gall)]
+  =/  parsed  (tree:imports args)
+  ?:  ?=(%| -.parsed)  [p.parsed ~]
   =/  folder  (number:spec args 'folder_id' 0)
-  =/  folders=(list folder:n)
-    .^  (list folder:n)  %gx
-      /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0/folders/(scot %p ship.flag)/[name.flag]/noun
-    ==
-  ?>  (lien folders |=(item=folder:n =(folder id.item)))
-  =/  notes=(list note:n)
-    .^  (list note:n)  %gx
-      /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0/notes/(scot %p ship.flag)/[name.flag]/noun
-    ==
-  =/  tree  (tree:imports args)
+  =/  folders  (live-folders prefix suffix)
+  ?.  (lien folders |=(item=folder:n =(folder id.item)))
+    ?:  =(ship.flag our.bowl)  [missing-folder ~]
+    ['error: not_found(folder) in the local copy. Check list_folders and plan again.' ~]
+  =/  notes  (live-notes prefix suffix)
   ::  The plan token binds the tree to the current destination contents.
-  [flag folder tree (scot %uv (sham [%notes-import flag folder folders notes tree]))]
+  =/  revision  (scot %uv (sham [%notes-import flag folder folders notes p.parsed]))
+  =/  confirm  (rap 3 (id flag) '/folder/' (scot %ud folder) ~)
+  ?:  plan  (run-plan-import p.parsed revision confirm)
+  ?>  =(revision (required:spec args 'revision' 128))
+  ?>  =(confirm (required:spec args 'confirm' 384))
+  (send wire [%notebook flag %batch-import-tree folder p.parsed])
 ::
 ++  deletion-confirmed
   |=  args=json
@@ -206,19 +207,25 @@
   =/  suffix=path  /(scot %p ship.flag)/[name.flag]
   ?:  =('get_note_publication' action)
     (run-publication args flag)
-  ::  A joined notebook can lose its group read grant. Only the notebook
-  ::  directory filters those books before a per-notebook read can fail.
   =/  refusal=(unit @t)
-    ?:  (mutates action)  ~
+    =/  check-write
+      ?|  ?=(?(%'create_folder' %'move_folder' %'delete_folder') action)
+          ?=(?(%'create_note' %'edit_note' %'delete_note') action)
+      ==
+    ?:  &(!check-write !=('import_notes' action) (mutates action))  ~
+    ::  A joined notebook can lose its group read grant. Only the notebook
+    ::  directory filters those books before a per-notebook read can fail.
     =/  root=path  /(scot %p our.bowl)/notes/(scot %da now.bowl)
     ?.  .^(? %gu (weld root (weld /joined suffix)))  `(absent:spec 'notebook')
     ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
       `(stopped:spec %groups)
-    ?:  (lien notebooks |=(item=notebook-summary:n =(flag flag.item)))  ~
-    `'error: this ship is not allowed to read that notebook; ask for access, or for the text'
+    ?.  (lien notebooks |=(item=notebook-summary:n =(flag flag.item)))
+      `'error: this ship is not allowed to read that notebook; ask for access, or for the text'
+    ?.  check-write  ~
+    (write-error args action prefix suffix =(ship.flag our.bowl))
   ?^  refusal  [u.refusal ~]
-  ?:  =('plan_notes_import' action)
-    (run-plan-import args)
+  ?:  |(=('plan_notes_import' action) =('import_notes' action))
+    (run-import args flag prefix suffix wire =('plan_notes_import' action))
   ?:  =('get_notebook' action)
     (run-notebook flag prefix suffix)
   ?:  =('list_notebook_members' action)
@@ -233,8 +240,12 @@
   ?^  refusal  [u.refusal ~]
   ?:  |(=('get_note' action) =('note_revisions' action))
     (run-note args action prefix suffix)
-  ::  Native Notes reports mutation outcomes through the request subscription.
-  =/  command=a-notes:n  (mutation args action flag prefix suffix)
+  (send wire (mutation args action flag prefix suffix))
+::
+::  Native Notes reports mutation outcomes through the request subscription.
+++  send
+  |=  [wire=wire command=a-notes:n]
+  ^-  [body=@t effect=(unit card:agent:gall)]
   ?>  ?=([@ @ ~] wire)
   =/  request-id=@uv  (slav %uv i.t.wire)
   :*  'pending: awaiting native Notes result'
@@ -269,17 +280,16 @@
   `'error: revision not archived. Choose a revision from note_revisions.'
 ::
 ++  run-plan-import
-  |=  args=json
+  |=  [tree=(list import-node:n) revision=@t confirm=@t]
   ^-  [body=@t effect=(unit card:agent:gall)]
-  =/  data  (import-data args)
-  =/  sizes  (sizes:imports tree.data)
+  =/  sizes  (sizes:imports tree)
   =/  preview
     %-  pairs:enjs:format
-    :~  ['revision' %s revision.data]
+    :~  ['revision' %s revision]
         ['notes' (numb:enjs:format notes.sizes)]
         ['folders' (numb:enjs:format folders.sizes)]
         ['body_bytes' (numb:enjs:format bytes.sizes)]
-        ['confirm' %s (rap 3 (id flag.data) '/folder/' (scot %ud folder.data) ~)]
+        ['confirm' %s confirm]
         :*  'note'  %s
             'Adds new items without overwriting existing items. Confirm this exact tree and destination. Never repeat an uncertain import automatically.'
         ==
@@ -378,11 +388,18 @@
     (pairs:enjs:format ~[['ship' %s (scot %p ship.item)] ['role' %s role.item]])
   [(en:json:html (directory:spec args items)) ~]
 ::
+++  live-folders
+  |=  [prefix=path suffix=path]
+  .^((list folder:n) %gx (weld prefix (weld /folders (weld suffix /noun))))
+::
+++  live-notes
+  |=  [prefix=path suffix=path]
+  .^((list note:n) %gx (weld prefix (weld /notes (weld suffix /noun))))
+::
 ++  run-folders
   |=  [args=json prefix=path suffix=path]
   ^-  [body=@t effect=(unit card:agent:gall)]
-  =/  rows=(list folder:n)
-    .^((list folder:n) %gx (weld prefix (weld /folders (weld suffix /noun))))
+  =/  rows  (live-folders prefix suffix)
   =/  items
     %+  turn  rows
     |=  folder=folder:n
@@ -398,8 +415,7 @@
 ++  run-notes
   |=  [args=json prefix=path suffix=path]
   ^-  [body=@t effect=(unit card:agent:gall)]
-  =/  rows=(list note:n)
-    .^((list note:n) %gx (weld prefix (weld /notes (weld suffix /noun))))
+  =/  rows  (live-notes prefix suffix)
   =/  items
     %+  turn  rows
     |=  note=note:n
@@ -432,8 +448,7 @@
       ==
     [(en:json:html (directory:spec args items)) ~]
   ::  The exact note scry fails on a miss. The directory includes the body.
-  =/  rows=(list note:n)
-    .^((list note:n) %gx (weld prefix (weld /notes (weld suffix /noun))))
+  =/  rows  (live-notes prefix suffix)
   =/  current  (skim rows |=(item=note:n =(note-id id.item)))
   ?~  current  [(missing:spec 'that note') ~]
   =/  =note:n  i.current
@@ -445,7 +460,7 @@
       ==
     =/  found  (skim rows |=(item=note-revision:n =(revision rev.item)))
     ?~  found  [(missing:spec 'that revision') ~]
-    ?.  (chunk-start:spec args body-md.i.found)  [unusable-offset:spec ~]
+    ?^  error=(chunk-error:spec args body-md.i.found)  [u.error ~]
     =/  result
       %-  pairs:enjs:format
       :~  ['note_id' %s (scot %ud note-id)]
@@ -454,7 +469,7 @@
           ['body' (chunk args body-md.i.found)]
       ==
     [(en:json:html result) ~]
-  ?.  (chunk-start:spec args body-md.note)  [unusable-offset:spec ~]
+  ?^  error=(chunk-error:spec args body-md.note)  [u.error ~]
   =/  result
     %-  pairs:enjs:format
     :~  ['note_id' %s (scot %ud note-id)]
@@ -464,6 +479,53 @@
         ['body' (chunk args body-md.note)]
     ==
   [(en:json:html result) ~]
+::
+++  missing-folder
+  'error: not_found(folder). Use list_folders or get_notebook to find a folder_id.'
+::
+::  Walk up from the proposed parent. Bound the walk even for a damaged tree.
+++  move-error
+  |=  [folders=(list folder:n) fid=@ud parent=@ud]
+  ^-  (unit @t)
+  =/  parents  (malt (turn folders |=(f=folder:n [id.f parent-folder-id.f])))
+  =/  left  (lent folders)
+  |-
+  ?:  |(=(fid parent) =(0 left))
+    `'error: cycle. A folder cannot move into itself or one of its descendants.'
+  =/  next  (~(get by parents) parent)
+  ?~  next  `'error: not_found(folder). Choose an existing new_parent from list_folders.'
+  ?~  u.next  ~
+  $(parent u.u.next, left (dec left))
+::
+::  A remote host can acknowledge a write before its update reaches this
+::  ship. Only the host's directory can rule out a note or folder change.
+++  write-error
+  |=  [args=json action=@t prefix=path suffix=path local=?]
+  ^-  (unit @t)
+  ?:  |(=('edit_note' action) =('delete_note' action))
+    =/  nid  (number:spec args 'note_id' 0)
+    ?>  (gth nid 0)
+    ?:  &(=('delete_note' action) !=(`[%s (scot %ud nid)] (argument:spec args 'confirm')))
+      `'error: confirmation_mismatch. To delete a note, confirm must match note_id exactly.'
+    ?.  local  ~
+    ?:  (lien (live-notes prefix suffix) |=(item=note:n =(nid id.item)))  ~
+    `'error: not_found(note). The note may have been deleted. Check list_notes.'
+  =/  fid  (number:spec args 'folder_id' 0)
+  ?>  (gth fid 0)
+  ?.  local  ~
+  =/  folders  (live-folders prefix suffix)
+  =/  found  (skim folders |=(item=folder:n =(fid id.item)))
+  ?~  found  `missing-folder
+  ?:  =('move_folder' action)
+    (move-error folders fid (number:spec args 'new_parent' 0))
+  ?.  =('delete_folder' action)  ~
+  ?~  parent-folder-id.i.found  `'error: the root folder cannot be deleted.'
+  ?:  =('true' (string:spec args 'recursive' 'false' 5))  ~
+  ?:  ?|  (lien folders |=(item=folder:n =(`fid parent-folder-id.item)))
+          (lien (live-notes prefix suffix) |=(item=note:n =(fid folder-id.item)))
+      ==
+    `'error: folder_not_empty. Move contents or authorize deleting them with recursive="true".'
+  ~
 ::
 ++  mutation
   |=  [args=json action=@t flag=flag:n prefix=path suffix=path]
@@ -485,12 +547,6 @@
   ?:  =('decline_notebook_invite' action)  [%decline-invite flag]
   :-  %notebook
   :-  flag
-  ?:  =('import_notes' action)
-    =/  data  (import-data args)
-    ?>  =(revision.data (required:spec args 'revision' 128))
-    ?>  .=  (rap 3 (id flag) '/folder/' (scot %ud folder.data) ~)
-        (required:spec args 'confirm' 384)
-    [%batch-import-tree folder.data tree.data]
   ?:  =('set_notebook_visibility' action)
     ?>  =((id flag) (required:spec args 'confirm' 256))
     ?>  =(~ (affiliations flag))

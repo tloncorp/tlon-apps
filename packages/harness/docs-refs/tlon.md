@@ -331,9 +331,11 @@ The same grant also covers:
   Destructive calls require `confirm` to repeat the exact target ID after user
   authorization. The host is protected, only the host can delete a group, and
   admin-marked roles cannot be deleted through the tool.
-- `get_message` reads a full post or reply in UTF-8-safe chunks. Search examines
-  full text, not just the displayed preview. `history_around` reads five nearby
-  messages on either side; `resolve_citation` follows native group, channel and
+- `get_message` reads a full post or reply in UTF-8-safe chunks. To continue,
+  pass `next_offset` as `offset`. Offsets count bytes and must fall on a UTF-8
+  code point boundary. Search examines the full text, including content beyond
+  the preview. `history_around` reads five nearby messages on either side.
+  `resolve_citation` follows native group, channel and
   Notes references without joining anything or executing a desk converter. It
   takes the path alone or the whole `[citation: …]` text a message shows, with
   ids in plain or dot-grouped decimal, and a post or reply it reads names its
@@ -486,6 +488,26 @@ and `description`, then use `update_channel` for listing metadata. Check the
 returned `group_listing_verified`; if false, creation did happen, but inspect
 `get_notebook` before writing instead of creating another notebook.
 
+The directory errors below apply to notebooks this ship hosts. A remote host
+can confirm a write before this ship sees the update, so Harness sends note
+and folder changes to that host for validation. Access and confirmation checks
+apply to every notebook.
+
+`create_folder` takes the existing parent’s `folder_id`. Notes assigns the new
+folder ID. Use `root_folder_id` from `get_notebook` or choose a folder from
+`list_folders` for either `create_folder` or `create_note`. A missing destination
+returns `not_found(folder)`.
+
+For `move_folder`, choose an existing `new_parent` outside the folder’s
+subtree. Moving a folder into itself or any descendant returns `cycle`.
+If `delete_folder` returns `folder_not_empty`, move the contents first or
+get explicit permission to delete the whole subtree with `recursive="true"`.
+
+`delete_note` requires `confirm` to match `note_id` exactly. A mismatch returns
+`confirmation_mismatch`. Editing or deleting a missing note returns
+`not_found(note)`. A missing ID alone cannot establish whether the note was
+deleted or never existed.
+
 `get_notebook` includes the observed group listings and their readers.
 `list_notebook_members` paginates native owner/editor/viewer records. These are
 not an effective-access list: native Notes also rechecks group read access, and
@@ -514,9 +536,15 @@ report a missing note after deletion.
 ]
 ```
 
+Both import actions distinguish malformed JSON from an invalid tree. The
+top-level array must contain at least one node. Each node needs `type` and
+`title`, plus `text` for notes or a `children` array for folders.
+
 Then `import_notes` takes the same arguments plus the returned `revision` and
-`confirm`. Plans bind the tree, folder, and destination contents. Any destination change
-invalidates them. Imports add items without overwriting existing ones.
+`confirm`. Plans bind the tree, folder, and destination contents visible on
+this ship. For a remote notebook, wait until the destination appears in
+`list_folders` before planning. A change to the local copy invalidates the plan.
+Imports add items without overwriting existing ones.
 The entire payload is validated before the native action: at most 65,536 JSON
 bytes, 100 total nodes, eight folder levels, 128-byte titles and 16,384-byte
 Markdown bodies. The destination folder must exist. The tree supplies content directly; import does not read desktop or Clay files.
