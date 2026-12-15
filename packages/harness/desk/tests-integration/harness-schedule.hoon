@@ -2362,4 +2362,93 @@
   ;<  [body=@t next=current-state]  bind:m  (tool-answer 'cron_update' update)
   ;<  ~  bind:m  (ex-equal !>((has-text body "delivery mode cannot change")) !>(&))
   (ex-equal !>(delivery:(~(got by schedules.next) 0v1)) !>(%announce))
+::  A scheduled run refused at ledger capacity leaves the schedule active
+::  with its budget and last run untouched, so it can be edited, deleted, or
+::  cancelled and cleared.
+::
+++  full-queue-fixture
+  ^-  current-state
+  =/  s  fixture
+  =.  schedules.s  (my ~[[0v1 job]])
+  =.  sessions.s  (~(put by sessions.s) 'other' [~[[%config-replaced (pin:hl defaults.s)]] 3])
+  =.  bindings.hands.s
+    (~(put by bindings.hands.s) 'other-binding' ['fixture-chat' 'other-room' 'other' ~['alice'] &])
+  =/  ids=(list input-id:h)
+    (turn (gulf 1 128) |=(k=@ud (input-id:hd 'other-binding' (cat 3 'q-' (scot %ud k)))))
+  =.  observations.hands.s
+    %-  ~(gas by observations.hands.s)
+    %+  turn  (gulf 1 128)
+    |=  k=@ud
+    =/  ev  (cat 3 'q-' (scot %ud k))
+    [(input-id:hd 'other-binding' ev) ['other-binding' ev 'alice' 'queued' t0 %queued]]
+  =.  queue.hands.s  ids
+  s
+++  test-a-schedule-refused-at-ledger-capacity-can-be-edited-deleted-and-cleared
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  refuse
+    =/  m  (mare ,current-state)
+    ^-  form:m
+    ;<  ~  bind:m  prepare
+    ;<  ~  bind:m  (wait ~m2)
+    ;<  *  bind:m  (reload full-queue-fixture)
+    get-state
+  ;<  after=current-state  bind:m  refuse
+  =/  j  (~(got by schedules.after) 0v1)
+  =/  ran=?
+    (lien ~(val by observations.hands.after) |=(o=observation:hh =('schedule-0v1' binding.o)))
+  ;<  ~  bind:m  (ex-equal !>(ran) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(last.j) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(remaining.j) !>(`2))
+  ;<  ~  bind:m  (ex-equal !>(state.j) !>(%active))
+  =/  args
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Updated after refusal']
+        ['runs' %s '5']
+    ==
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['edit' [%edit 0v1 (sham j) args]]))
+  ;<  edited=current-state  bind:m  get-state
+  =/  ej  (~(got by schedules.edited) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(prompt.ej) !>('Updated after refusal'))
+  ;<  ~  bind:m  (ex-equal !>(remaining.ej) !>(`5))
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['delete' [%delete 0v1]]))
+  ;<  deleted=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by schedules.deleted) 0v1)) !>(|))
+  ::  Cancel and clear also succeed from the same refused state.
+  ;<  *  bind:m  refuse
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['cancel' [%cancel 0v1]]))
+  ;<  cancelled=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.cancelled) 0v1)) !>(%cancelled))
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['clear' [%clear 0v1]]))
+  ;<  cleared=current-state  bind:m  get-state
+  (ex-equal !>((~(has by schedules.cleared) 0v1)) !>(|))
+++  test-a-schedule-paused-by-non-capacity-refusal-has-no-dangling-last-and-can-be-deleted-or-cleared
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  refuse
+    =/  m  (mare ,current-state)
+    ^-  form:m
+    =/  s  fixture
+    =.  schedules.s  (my ~[[0v1 job]])
+    =.  bindings.hands.s
+      (~(put by bindings.hands.s) 'schedule-0v1' ['fixture-chat' 'room' 'schedule-0v1' ~['alice'] |])
+    ;<  ~  bind:m  prepare
+    ;<  ~  bind:m  (wait ~m2)
+    ;<  *  bind:m  (reload s)
+    get-state
+  ;<  paused=current-state  bind:m  refuse
+  =/  j  (~(got by schedules.paused) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(state.j) !>(%paused))
+  ;<  ~  bind:m  (ex-equal !>(last.j) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(remaining.j) !>(`2))
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['delete' [%delete 0v1]]))
+  ;<  deleted=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by schedules.deleted) 0v1)) !>(|))
+  ;<  *  bind:m  refuse
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['cancel' [%cancel 0v1]]))
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['clear' [%clear 0v1]]))
+  ;<  cleared=current-state  bind:m  get-state
+  (ex-equal !>((~(has by schedules.cleared) 0v1)) !>(|))
 --
