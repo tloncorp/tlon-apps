@@ -34,13 +34,13 @@ test('should allow users to edit their own profile', async ({ zodSetup }) => {
   await zodPage.getByText('Add a workspace').click();
   await zodPage.getByTestId('CloseFavoriteGroupSelectorSheet').click();
 
-  // Save changes
-  await zodPage.getByText('Save').click();
-
-  // TODO: figure out why we need to reload here. This should be fixed.
+  await zodPage.getByTestId('ProfileSaveButton').click();
+  await expect(
+    zodPage.getByTestId('UserProfileScreen').getByText('Zod Testing bio')
+  ).toBeVisible();
   await zodPage.reload();
 
-  // Verify changes were saved
+  // Verify the changes survive a reload.
   await zodPage.getByTestId('AvatarNavIcon').click();
   await expect(zodPage.getByText('Zod Testing nickname').first()).toBeVisible();
   await expect(zodPage.getByText('Zod Testing status').first()).toBeVisible();

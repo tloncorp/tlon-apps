@@ -113,6 +113,10 @@
     ^-  (unit (unit noun))
     =/  path  ;;(path raw)
     ?:  =(%$ (rear path))  ``&
+    ?:  ?=([%gu @ %notes @ %joined @ %book ~] path)  ``&
+    ?:  ?=([%gx @ %notes @ %v0 %notebooks %noun ~] path)
+      =/  book  *notebook-summary:n
+      ``~[book(flag [~lux %book])]
     ?:  (lien path |=(part=@ta =(%folders part)))  ``~[folder]
     ?:  ?=([%gx @ %notes @ %v0 %notes *] path)
       ``?:(changed ~[note] `(list note:n)`~)

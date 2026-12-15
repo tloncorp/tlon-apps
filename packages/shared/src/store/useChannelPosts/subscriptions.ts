@@ -11,18 +11,25 @@ type SubscriptionPost = db.Post;
 
 export type SubscriptionPostListener = (post: SubscriptionPost) => void;
 
-const newPostListeners: SubscriptionPostListener[] = [];
+const newPostListeners = new Map<SubscriptionPostListener, string>();
 
-export const useNewPostListener = (listener: SubscriptionPostListener) => {
+export function hasNewPostListener(channelId: string) {
+  for (const id of newPostListeners.values()) {
+    if (id === channelId) return true;
+  }
+  return false;
+}
+
+export const useNewPostListener = (
+  channelId: string,
+  listener: SubscriptionPostListener
+) => {
   useEffect(() => {
-    newPostListeners.push(listener);
+    newPostListeners.set(listener, channelId);
     return () => {
-      const index = newPostListeners.indexOf(listener);
-      if (index !== -1) {
-        newPostListeners.splice(index, 1);
-      }
+      newPostListeners.delete(listener);
     };
-  }, [listener]);
+  }, [channelId, listener]);
 };
 
 type DeletedPostListener = (postId: string, isDeleted: boolean) => void;
@@ -60,7 +67,9 @@ export const useDeletedPosts = (channelId: string) => {
  * External interface for transmitting new post events to listener
  */
 export const addToChannelPosts = (post: SubscriptionPost) => {
-  newPostListeners.forEach((listener) => listener(post));
+  newPostListeners.forEach((channelId, listener) => {
+    if (channelId === post.channelId) listener(post);
+  });
 };
 
 export const deleteFromChannelPosts = (post: db.Post) => {

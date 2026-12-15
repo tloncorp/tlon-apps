@@ -8,6 +8,7 @@ import {
   useContactIndex,
   useCurrentUserId,
 } from '../../contexts/appDataContext';
+import { useChannelContext } from '../../contexts/channel';
 import { useIsScreenReaderEnabled } from '../../hooks/useIsScreenReaderEnabled';
 import useOnEmojiSelect from '../../hooks/useOnEmojiSelect';
 import { useReactionDetails } from '../../utils/postUtils';
@@ -15,6 +16,7 @@ import {
   MessageMenuActionDescriptor,
   MessageMenuActionId,
   useMessageActionModel,
+  useMessagePermissions,
 } from './ChatMessageActions/MessageActions';
 import {
   resolveReactionSlot,
@@ -69,8 +71,6 @@ function EnabledMessageContextMenu({
   children,
   previewKey,
   post,
-  postActionIds,
-  canReact,
   onReply,
   onEdit,
   onViewReactions,
@@ -78,6 +78,8 @@ function EnabledMessageContextMenu({
   onShowEmojiPicker,
 }: MessageContextMenuProps) {
   const theme = useTheme();
+  const channel = useChannelContext();
+  const { canWrite: canReact, postActionIds } = useMessagePermissions(channel);
   const currentUserId = useCurrentUserId();
   const contactIndex = useContactIndex();
   const reactionDetails = useReactionDetails(

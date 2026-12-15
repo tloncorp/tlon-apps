@@ -45,7 +45,7 @@
   =/  old  every-field
   =/  new  (load:migrate !>(old))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       (expect-eq !>(*approvals:t) !>(approvals.new))
       (expect-eq !>(lens.old) !>(lens.new))
@@ -178,7 +178,7 @@
   =/  three  (two-to-three:migrate every-field)
   =/  new  (load:migrate !>(three))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       (expect !>(&(?=(^ trusted.policy.three) ?=(^ allowed.policy.three))))
       (expect !>(?=(^ channels.policy.three)))
@@ -201,7 +201,7 @@
     (my ~[[0v1 `browser-entry:t`[~2026.11.2 [%wait [%form 'http://127.0.0.1/credential-result/fixture']]]]])
   =/  new  (load:migrate !>(four))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect-eq !>(browser-entries.four) !>(browser-entries.new))
       (expect !>(&(?=(^ trusted.policy.four) ?=(^ allowed.policy.four))))
       (expect !>(?=(^ channels.policy.four)))
@@ -228,7 +228,7 @@
   =.  place-cuts.six  (my ~[[[~bus ~] ~2026.1.13]])
   =/  new  (load:migrate !>(six))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       (expect-eq !>(*approvals:t) !>(approvals.new))
       (expect-eq !>([& ~]) !>([owner-listen heard]:policy.new))
@@ -246,9 +246,10 @@
   =.  names.automation.five  (my ~[[0v1 [`'UTC' ~ `'Brief' ~]]])
   =/  new  (load:migrate !>(five))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect-eq !>(&) !>(projected.automation.new))
       (expect-eq !>((my ~[[0v1 [`'UTC' ~ `'Brief' ~ ~]]])) !>(names.automation.new))
+      (expect-eq !>(~) !>(schedules.automation.new))
       (expect !>(&(?=(^ trusted.policy.five) ?=(^ allowed.policy.five))))
       (expect !>(?=(^ channels.policy.five)))
       %+  expect-eq
@@ -319,7 +320,7 @@
     (my ~[[[~dev ~] 'd0001'] [[~dev room] 'c0001']])
   =/  new  (load:migrate !>(old))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       %+  expect-eq
         !>  ^-  approvals:t
@@ -367,7 +368,7 @@
   =.  epoch.old  7
   =/  new  (load:migrate !>(old))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect !>(owner-listen.policy.new))
       %+  expect-eq
         !>((my `(list [p=[?(%chat %diary %heap) @p @tas] q=?])`~[[[%chat ~lux %quiet] |] [[%chat ~lux %closed] |]]))

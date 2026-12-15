@@ -42,7 +42,7 @@ import _ from 'lodash';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import ob from 'urbit-ob';
 // import { useCopyToClipboard } from 'usehooks-ts';
-import isURL from 'validator/es/lib/isURL';
+import isURL from 'validator/lib/isURL.js';
 
 export const isStagingHosted =
   import.meta.env.DEV ||

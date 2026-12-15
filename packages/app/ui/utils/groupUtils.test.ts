@@ -1,7 +1,42 @@
 import type * as db from '@tloncorp/shared/db';
 import { describe, expect, it } from 'vitest';
 
-import { getGroupMemberCount, pagedMembers } from './groupUtils';
+import {
+  getGroupMemberCount,
+  groupChannelsBySection,
+  pagedMembers,
+} from './groupUtils';
+
+it('orders joined channels by section, keeping ties stable and ungrouped channels separate', () => {
+  const channels = ['a', 'b', 'c', 'd'].map((id) => ({
+    id,
+    type: 'chat' as const,
+  }));
+  const { sections, ungrouped } = groupChannelsBySection(channels, [
+    {
+      id: '1',
+      sectionId: 'one',
+      channels: [
+        { channelId: 'a', channelIndex: 1 },
+        { channelId: 'c', channelIndex: null },
+        { channelId: 'b', channelIndex: 0 },
+        { channelId: 'unjoined', channelIndex: 2 },
+      ],
+    },
+    { id: '2', sectionId: 'empty', channels: [] },
+    // The channel editor detects memberships in multiple sections to repair them.
+    {
+      id: '3',
+      sectionId: 'three',
+      channels: [{ channelId: 'a', channelIndex: 0 }],
+    },
+  ]);
+  expect(
+    sections.map(({ entries }) => entries.map(({ channel }) => channel.id))
+  ).toEqual([['b', 'c', 'a'], [], ['a']]);
+  expect(sections[0].entries[0].channel).toBe(channels[1]);
+  expect(ungrouped).toEqual([channels[3]]);
+});
 
 function members(joined: number, invited = 0): db.ChatMember[] {
   return [

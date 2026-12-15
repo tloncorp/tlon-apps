@@ -1,5 +1,3 @@
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { RNFile, getCurrentUserId } from '@tloncorp/api';
 import { desig } from '@tloncorp/api/lib/urbit';
 import { Attachment } from '@tloncorp/api/types/attachment';
@@ -368,6 +366,8 @@ export const performUpload = async (
     );
     return hostedUrl;
   } else if (hasCustomS3Creds(config, credentials)) {
+    const { PutObjectCommand, S3Client, getSignedUrl } =
+      await import('@tloncorp/api/client/s3');
     const endpointUrl = prefixEndpoint(credentials.endpoint);
     const client = new S3Client({
       endpoint: endpointUrl,
