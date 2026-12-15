@@ -319,9 +319,11 @@ The same grant also covers:
   Destructive calls require `confirm` to repeat the exact target ID after user
   authorization. The host is protected, only the host can delete a group, and
   admin-marked roles cannot be deleted through the tool.
-- `get_message` reads a full post or reply in UTF-8-safe chunks. Search examines
-  full text, not just the displayed preview. `history_around` reads five nearby
-  messages on either side; `resolve_citation` follows native group, channel and
+- `get_message` reads a full post or reply in UTF-8-safe chunks. To continue,
+  pass `next_offset` as `offset`. Offsets count bytes and must fall on a UTF-8
+  code point boundary. Search examines the full text, including content beyond
+  the preview. `history_around` reads five nearby messages on either side.
+  `resolve_citation` follows native group, channel and
   Notes references without joining anything or executing a desk converter. It
   takes the path alone or the whole `[citation: …]` text a message shows, with
   ids in plain or dot-grouped decimal, and a post or reply it reads names its
@@ -473,6 +475,18 @@ IDs; `[]` means all group members. Native Notes assigns the notebook flag and re
 and `description`, then use `update_channel` for listing metadata. Check the
 returned `group_listing_verified`; if false, creation did happen, but inspect
 `get_notebook` before writing instead of creating another notebook.
+
+`create_folder` takes the existing parent’s `folder_id`. Notes assigns the new
+folder ID. Use `root_folder_id` from `get_notebook` or choose a folder from
+`list_folders` for either `create_folder` or `create_note`. A missing destination
+returns `not_found(folder)`. If `delete_folder` returns `folder_not_empty`, move
+the contents first or get explicit permission to delete the whole subtree
+with `recursive="true"`.
+
+`delete_note` requires `confirm` to match `note_id` exactly. A mismatch returns
+`confirmation_mismatch`. Editing or deleting a missing note returns
+`not_found(note)`. A missing ID alone cannot establish whether the note was
+deleted or never existed.
 
 `get_notebook` includes the observed group listings and their readers.
 `list_notebook_members` paginates native owner/editor/viewer records. These are

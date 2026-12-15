@@ -91,7 +91,7 @@
           =(~ (provenance:lib (cat 3 marker '\0aunrelated')))
       ==
 ::
-++  import-request
+++  notes-request
   |=  [args=json changed=?]
   ^-  [body=@t action=(unit action:v1:n)]
   =/  =bowl:gall  *bowl:gall
@@ -117,12 +117,32 @@
     ?:  ?=([%gx @ %notes @ %v0 %notebooks %noun ~] path)
       =/  book  *notebook-summary:n
       ``~[book(flag [~lux %book])]
-    ?:  (lien path |=(part=@ta =(%folders part)))  ``~[folder]
+    ?:  (lien path |=(part=@ta =(%folders part)))
+      =/  parent  folder(id 3, parent-folder-id `1, name 'Parent')
+      ``~[folder parent folder(id 4, parent-folder-id `3, name 'Child')]
     ?:  ?=([%gx @ %notes @ %v0 %notes *] path)
       ``?:(changed ~[note] `(list note:n)`~)
     ~
   ?>  ?=(%0 -.checked)
   ;;([body=@t action=(unit action:v1:n)] product.checked)
+::
+++  test-folder-children-require-explicit-recursion
+  =/  args
+    %-  pairs:enjs:format
+    :~  ['action' %s 'delete_folder']
+        ['notebook' %s '~lux/book']
+        ['folder_id' %s '3']
+        ['confirm' %s '3']
+    ==
+  =/  refused  (notes-request args |)
+  ?>  ?=(%o -.args)
+  =.  p.args  (~(put by p.args) 'recursive' [%s 'true'])
+  =/  allowed  (notes-request args |)
+  %-  expect
+  !>  ?&  =(~ action.refused)
+          =(`0 (find "error: folder_not_empty" (trip body.refused)))
+          ?=([~ @ %notebook * %folder %3 %delete %&] action.allowed)
+      ==
 ::
 ++  test-import-plan-binds-tree-and-current-destination
   =/  args
@@ -132,14 +152,14 @@
         ['folder_id' %s '1']
         ['tree' %s '[{"type":"note","title":"Title","text":"Body"}]']
     ==
-  =/  planned  (import-request args |)
+  =/  planned  (notes-request args |)
   =/  preview  (need (de:json:html body.planned))
   ?>  ?=(%o -.preview)
   ?>  ?=(%o -.args)
   =.  p.args  (~(put by p.args) 'action' [%s 'import_notes'])
   =.  p.args  (~(put by p.args) 'revision' (~(got by p.preview) 'revision'))
   =.  p.args  (~(put by p.args) 'confirm' (~(got by p.preview) 'confirm'))
-  =/  applied  (import-request args |)
+  =/  applied  (notes-request args |)
   =/  changed-tree
     args(p (~(put by p.args) 'tree' [%s '[{"type":"note","title":"Title","text":"Changed"}]']))
   =/  expected=action:v1:n
@@ -147,7 +167,7 @@
   ;:  weld
       (expect-eq !>(~) !>(action.planned))
       (expect-eq !>(`expected) !>(action.applied))
-      (expect-eq !>(~) !>((mole |.((import-request changed-tree |)))))
-      (expect-eq !>(~) !>((mole |.((import-request args &)))))
+      (expect-eq !>(~) !>((mole |.((notes-request changed-tree |)))))
+      (expect-eq !>(~) !>((mole |.((notes-request args &)))))
   ==
 --
