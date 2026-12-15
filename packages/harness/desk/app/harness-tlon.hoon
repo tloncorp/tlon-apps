@@ -143,6 +143,8 @@
       ``noun+!>(`(unit @t)`(proactive-post:cor waiting))
         [%x %browser-owner @ ~]
       ``noun+!>((browser-owner:cor i.t.t.path))
+        [%x %schedule-source @ @ ~]
+      ``noun+!>((schedule-source:cor i.t.t.path i.t.t.t.path))
       ::  The fourth segment is the hand event being admitted, whole.
         [%x %context @ @ @ @ ~]
       =/  speaker  (slaw %p i.t.t.t.t.path)
@@ -1591,6 +1593,30 @@
   ?.  (lane-open to)  ~
   =/  route  (~(got by routes) sid)
   `[binding.route (address:p to) (scot %p u.owner.policy)]
+::
+::  +schedule-source: the current route of conversation .sid for a task of
+::  .actor's, which the head moves a paused task to when the owner turns it
+::  back on, or why there is none. Only the owner's tasks are mirrored, so
+::  only the configured owner's may move.
+::
+++  schedule-source
+  |=  [sid=@t actor=@t]
+  ^-  (each [binding=@t address=@t actor=@t] @t)
+  ?.  &(?=(^ owner.policy) =(actor (scot %p u.owner.policy)))
+    [%| 'This task\'s actor is no longer the bot\'s owner']
+  =/  places  (skim ~(tap by identities) |=([* id=@t] =(sid id)))
+  ?.  ?=([* ~] places)
+    [%| 'The original source conversation no longer exists; recreate this task']
+  =/  reason  (unopenable p.i.places)
+  ?^  reason  [%| u.reason]
+  =/  found  (browser-owner sid)
+  ?^  found  [%& u.found]
+  :-  %|
+  %+  rap  3
+  :~  'The source conversation must be opened first; use '
+      'harness/tlon/schedule-destination with its saved address and open:true, '
+      'wait for ready:true, then retry'
+  ==
 ::
 ++  browser-recipient
   |=  [request=tool-request:ad server=@t]

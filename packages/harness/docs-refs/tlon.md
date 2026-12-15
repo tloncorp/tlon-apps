@@ -1741,9 +1741,9 @@ approval commands above, with these differences.
   and posts there too, as the owner's own turn. An `off` channel another
   ship hosts with owner-listen off stays off for the owner too: nothing
   runs or posts there. Turning a channel `off` still
-  resets its conversation, so a schedule set there before is paused, and
-  its old binding no longer runs it: Messenger's switch cannot turn it back
-  on, and the owner sets it again.
+  resets its conversation, so a schedule set there before is paused.
+  Switched back on, it moves to the conversation's new binding if the
+  conversation can be opened again.
 - Upgrading to the version with this setting turned the switch on, unless the
   default response was `off`, which had kept the owner rule out everywhere,
   and chose owner-listen off, once, in each channel whose own rule was
@@ -1928,8 +1928,9 @@ Grant order alone is not a revocation. Disabling Tlon affects every route.
 
 Affected queued/running work is cancelled, old bindings are disabled, native
 timers and delegated work are fenced, and source schedules are paused. Their
-old bindings stay disabled, so Messenger's switch cannot turn them back on;
-they are rescheduled explicitly. The head retains its transcript, shared knowledge and chosen
+old bindings stay disabled. The owner's task, switched back on, moves to its
+conversation's fresh binding when the head's checks pass; the hand's
+`schedule-source` scry gives the head that route. The head retains its transcript, shared knowledge and chosen
 configuration. New authorized input resumes that same head only after cancellation
 and a tools-only configuration update have been acknowledged, using a fresh
 binding. Old publications cannot move to the new binding. Actor-specific admission

@@ -88,7 +88,10 @@ turns does not count as removing them from a schedule that saved them. A Tlon
 job whose actor is not the bot's owner is paused,
 including after an ownership change. Re-enabling the source does not resume them;
 the owner turns one back on with an edit that sets `enabled` (below), which
-checks the source again. Stopping the Tlon adapter pauses nothing: its jobs wait,
+checks the source again. When the Tlon hand has retired the job's source
+binding, as turning the bot off and on does, that edit moves the job to its
+conversation's current binding; the old binding and its publications stay
+retired. Stopping the Tlon adapter pauses nothing: its jobs wait,
 and a job that came due meanwhile runs once when it's back. Hand workers
 authenticate actors and deliver results.
 
@@ -214,9 +217,28 @@ changes nothing when a check fails:
    `The adapter is stopped; authority is unknown. Try again when it is running`.
 4. The source may schedule. Otherwise:
    `This conversation is not permitted to schedule`.
-5. The source is live and every grant the job saved is still available,
-   which a job whose source binding is gone never is. Otherwise:
+5. The source is live and every grant the job saved is still available.
+   Otherwise:
    `Source authority or a saved tool grant is no longer available`.
+   For an activation of a Tlon job whose saved source binding is no longer
+   live, the head first asks the Tlon hand for the current route of the
+   job's source conversation and checks it without writing anything: the
+   route's binding is enabled in the ledger, names the job's conversation,
+   hand and address (a thread's included) and admits its actor, and the
+   hand's actor is the job's and the bot's configured owner. Steps 4 and 5
+   are then judged on that binding, and the refusals are:
+   `This task's actor is no longer the bot's owner`;
+   `The original source conversation no longer exists; recreate this task`
+   when the conversation's identity or source session is gone or the route
+   does not match;
+   `The source conversation must be opened first; use harness/tlon/schedule-destination with its saved address and open:true, wait for ready:true, then retry`
+   when it has no ready route, or the hand's own reason it cannot be
+   opened; and
+   `The source conversation no longer has every tool saved by this task`.
+   Only the job's source binding moves, in the same commit as the
+   activation: its creation fingerprint, so a replayed creation still
+   answers the same job, its run conversation, tools, last run and count
+   are kept, and its tools are not widened to what the source has now.
 6. The run conversation and run binding still exist; deleting the run
    conversation cancels the job for good. Otherwise:
    `The run conversation or binding no longer exists; create the task again`.

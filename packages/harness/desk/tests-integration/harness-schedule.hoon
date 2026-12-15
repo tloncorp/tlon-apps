@@ -904,14 +904,18 @@
   |=  [actor=@p address=@t]
   ^-  schedule:c
   =/  who  (scot %p actor)
-  =/  act=action:c
-    :*  %add  0v1  'source-binding'  who  %prompt
-        %-  pairs:enjs:format
-        :~  ['schedule' %s '* * * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Check status']
-            ['runs' %s '2']
-        ==
-    ==
-  (create:schedule act ['tlon' address 'source' ~[who] &] ~ t0)
+  (create:schedule (tlon-add actor) ['tlon' address 'source' ~[who] &] ~ t0)
+::  The creation of +tlon-job.
+::
+++  tlon-add
+  |=  actor=@p
+  ^-  action:c
+  :*  %add  0v1  'source-binding'  (scot %p actor)  %prompt
+      %-  pairs:enjs:format
+      :~  ['schedule' %s '* * * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Check status']
+          ['runs' %s '2']
+      ==
+  ==
 ::  A human's Tlon message with one outstanding model call. .jobs are the
 ::  caller's own schedules in this conversation.
 ::
@@ -2991,8 +2995,9 @@
       ['schedule-0v1' ['tlon' owner-dm 'schedule-0v1' ~['~nec'] &]]
   ==
 ::  A stopped adapter says nothing of authority, and a source whose ceiling
-::  leaves out scheduling, or whose binding is gone, cannot turn its
-::  schedule back on. A source that may schedule can.
+::  leaves out scheduling cannot turn its schedule back on, nor can one
+::  whose binding is gone while its conversation has no ready route. A
+::  source that may schedule can.
 ::
 ++  test-a-tlon-activation-needs-the-adapter-and-a-source-that-may-schedule
   %-  eval-mare
@@ -3007,11 +3012,15 @@
   ;<  r=(unit (each json @t))  bind:m  (tlon-paused tlon-bindings `limited)
   ;<  ~  bind:m
     (ex-equal !>(r) !>((refusal 'This conversation is not permitted to schedule')))
-  =/  retired  (~(del by tlon-bindings) 'source-binding')
-  ;<  r=(unit (each json @t))  bind:m  (tlon-paused retired `owner)
-  ;<  ~  bind:m
-    %+  ex-equal  !>(r)
-    !>((refusal 'Source authority or a saved tool grant is no longer available'))
+  =/  closed
+    %+  rap  3
+    :~  'The source conversation must be opened first; use '
+        'harness/tlon/schedule-destination with its saved address and open:true, '
+        'wait for ready:true, then retry'
+    ==
+  ;<  [r=(unit (each json @t)) *]  bind:m
+    (retired-on (retired-fixture owner-dm ~ ~) owner-dm [%| closed])
+  ;<  ~  bind:m  (ex-equal !>(r) !>((refusal closed)))
   ;<  r=(unit (each json @t))  bind:m  (tlon-paused tlon-bindings `owner)
   (ex-equal !>(?=([~ %& *] r)) !>(&))
 ::  Deleting the run conversation cancels its job, which then has nowhere
@@ -3283,4 +3292,212 @@
   =/  id  (job-id:automation 0v9)
   ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.made) id)) !>(%paused))
   (ex-equal !>((shown-enabled made id)) !>(`|))
+::
+::  A paused task whose source binding the hand retired, as turning the bot
+::  off and on does, is moved to its conversation's current binding when
+::  the owner turns it back on. +retired-fixture holds the owner's task at
+::  .address, saved with .tools, its source granting .granted; the old
+::  binding disabled and the conversation's current one, fresh-binding.
+::
+++  retired-fixture
+  |=  [address=@t tools=(list tool-grant:h) granted=(list tool-grant:h)]
+  ^-  current-state
+  =/  j  (tlon-job ~nec address)
+  =:  state.j  %paused
+      reason.j  'Source hand or conversation authority changed; explicit rescheduling is required'
+      tools.j  tools
+    ==
+  =/  s  fixture
+  =/  cfg  defaults.s(tools granted)
+  =.  sessions.s  (~(put by sessions.s) 'source' [~[[%config-replaced (pin:hl cfg)]] 1])
+  =/  speakers=(list @t)  ?:(=('dm/' (end [3 3] address)) ~['~nec'] ~['*'])
+  =.  bindings.hands.s
+    %-  my
+    :~  ['source-binding' ['tlon' address 'source' ~['~nec'] |]]
+        ['fresh-binding' ['tlon' address 'source' speakers &]]
+        ['schedule-0v1' ['tlon' address 'schedule-0v1' ~['~nec'] &]]
+    ==
+  =.  schedules.s  (my ~[[0v1 j]])
+  s
+::  The hand's answer for the current route of the source conversation.
+::
++$  route-answer  (each [binding=@t address=@t actor=@t] @t)
+++  fresh
+  |=  address=@t
+  ^-  route-answer
+  [%& 'fresh-binding' address '~nec']
+++  retired-setup
+  |=  [s=current-state address=@t answer=route-answer]
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  lanes  (my ~[['source' (tlon-lane ~nec address ~)]])
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gx @ %harness-tlon @ %schedule-source %source %'~nec' %noun ~] path)
+      `!>(answer)
+    ((tlon-scry lanes) path)
+  ;<  *  bind:m  (do-load head `!>(s))
+  (pure:m ~)
+::  The answer to turning the task of .s on, and the state after it.
+::
+++  retired-on
+  |=  [s=current-state address=@t answer=route-answer]
+  =/  m  (mare ,[result=(unit (each json @t)) next=current-state])
+  ^-  form:m
+  ;<  ~  bind:m  (retired-setup s address answer)
+  ;<  [* result=(unit (each json @t)) next=current-state]  bind:m
+    (control (enabling (~(got by schedules.s) 0v1)))
+  (pure:m [result next])
+::  Turned back on, the task moves to the conversation's current binding
+::  and nothing else of it changes: not its creation fingerprint, which a
+::  replay of its creation still matches, nor its run conversation, tools,
+::  last run or count. Its next run is admitted on the new binding. So in
+::  a DM and in a channel.
+::
+++  test-a-task-turned-on-after-its-binding-was-retired-moves-to-the-current-one
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (moves-to-the-current-binding owner-dm)
+  (moves-to-the-current-binding room)
+++  moves-to-the-current-binding
+  |=  address=@t
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (retired-fixture address ~ ~)
+  =/  before  (~(got by schedules.s) 0v1)
+  ;<  [result=(unit (each json @t)) next=current-state]  bind:m
+    (retired-on s address (fresh address))
+  =/  after  (~(got by schedules.next) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] result)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>([binding state]:after) !>(['fresh-binding' %active]))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>([fingerprint sid destination actor hand run-sid tools last remaining]:after)
+    !>([fingerprint sid destination actor hand run-sid tools last remaining]:before)
+  ;<  ~  bind:m
+    (ex-equal !>(enabled:(~(got by bindings.hands.next) 'source-binding')) !>(|))
+  ;<  replay=(list card)  bind:m
+    (do-poke %harness-cron !>(`request:c`['replay' (tlon-add ~nec)]))
+  ;<  replayed=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] (cron-result replay))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(schedules.replayed) !>(schedules.next))
+  ;<  ran=current-state  bind:m  fire-wake
+  =/  run  (~(got by schedules.ran) 0v1)
+  ;<  ~  bind:m  (ex-equal !>([state binding remaining]:run) !>([%active 'fresh-binding' `1]))
+  %+  ex-equal
+    !>((lien ~(val by observations.hands.ran) |=(o=observation:hh =('schedule-0v1' binding.o))))
+  !>(&)
+::  The hand's refusals pass through: a task whose actor is no longer the
+::  bot's owner, or whose conversation must be opened first, stays as it
+::  is; once the conversation is ready the same edit applies.
+::
+++  test-a-retired-task-is-refused-what-the-hand-refuses-and-unchanged
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (retired-fixture owner-dm ~ ~)
+  =/  owner  'This task\'s actor is no longer the bot\'s owner'
+  ;<  [r=(unit (each json @t)) next=current-state]  bind:m  (retired-on s owner-dm [%| owner])
+  ;<  ~  bind:m  (ex-equal !>(r) !>((refusal owner)))
+  ;<  ~  bind:m  (ex-equal !>(schedules.next) !>(schedules.s))
+  =/  closed
+    %+  rap  3
+    :~  'The source conversation must be opened first; use '
+        'harness/tlon/schedule-destination with its saved address and open:true, '
+        'wait for ready:true, then retry'
+    ==
+  =/  edit
+    %-  en:json:html
+    %-  pairs:enjs:format
+    :~  ['jsonrpc' %s '2.0']  ['id' %n '7']  ['method' %s 'harness/cron/edit']
+        :-  'params'
+        %-  pairs:enjs:format
+        :~  ['id' %s '0v1']  ['revision' %s (scot %uv (sham (~(got by schedules.s) 0v1)))]
+            ['args' (pairs:enjs:format ~[['enabled' %b &]])]
+        ==
+    ==
+  ;<  ~  bind:m  (retired-setup s owner-dm [%| closed])
+  ;<  sent=(list card)  bind:m  (do-frame edit)
+  ;<  waiting=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(?=(^ (find (trip closed) (acp-sent sent)))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(schedules.waiting) !>(schedules.s))
+  ;<  ~  bind:m  (retired-setup s owner-dm (fresh owner-dm))
+  ;<  *  bind:m  (do-frame edit)
+  ;<  ready=current-state  bind:m  get-state
+  (ex-equal !>([binding state]:(~(got by schedules.ready) 0v1)) !>(['fresh-binding' %active]))
+::  The current binding must be the job's own conversation at its own
+::  address, admitting its actor, and the hand's route must name the same
+::  address and actor. Anything else is refused and moves nothing.
+::
+++  test-a-current-binding-of-another-conversation-address-or-actor-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (retired-fixture owner-dm ~ ~)
+  =/  gone  'The original source conversation no longer exists; recreate this task'
+  =/  with
+    |=  =binding:hh
+    s(bindings.hands (~(put by bindings.hands.s) 'fresh-binding' binding))
+  =/  cases=(list [state=current-state answer=route-answer])
+    :~  [(with ['tlon' owner-dm 'other' ~['~nec'] &]) (fresh owner-dm)]
+        [(with ['tlon' bus-dm 'source' ~['~nec'] &]) (fresh owner-dm)]
+        [(with ['tlon' owner-dm 'source' ~['~bus'] &]) (fresh owner-dm)]
+        [(with ['tlon' owner-dm 'source' ~['~nec'] |]) (fresh owner-dm)]
+        [s (fresh bus-dm)]
+        [s [%& 'fresh-binding' owner-dm '~bus']]
+    ==
+  |-  ^-  form:m
+  ?~  cases  (pure:m ~)
+  ;<  [r=(unit (each json @t)) next=current-state]  bind:m
+    (retired-on state.i.cases owner-dm answer.i.cases)
+  ;<  ~  bind:m  (ex-equal !>(r) !>((refusal gone)))
+  ;<  ~  bind:m  (ex-equal !>(schedules.next) !>(schedules.state.i.cases))
+  $(cases t.cases)
+::  A source that took back a tool the task saved refuses it; one that
+::  grants more moves it with the tools it saved.
+::
+++  test-a-retired-task-needs-every-tool-it-saved-and-gains-none
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  narrow  (retired-fixture room ~[%web] ~)
+  ;<  [r=(unit (each json @t)) next=current-state]  bind:m  (retired-on narrow room (fresh room))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(r)
+    !>((refusal 'The source conversation no longer has every tool saved by this task'))
+  ;<  ~  bind:m  (ex-equal !>(schedules.next) !>(schedules.narrow))
+  =/  wide  (retired-fixture room ~[%web] ~[%web %workspace])
+  ;<  [r=(unit (each json @t)) next=current-state]  bind:m  (retired-on wide room (fresh room))
+  =/  after  (~(got by schedules.next) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] r)) !>(&))
+  (ex-equal !>([binding tools]:after) !>(['fresh-binding' `(list tool-grant:h)`~[%web]]))
+::  A stale revision or a run still settling is refused before the task
+::  moves.
+::
+++  test-a-retired-task-refused-for-its-revision-or-pending-work-keeps-its-binding
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (retired-fixture owner-dm ~ ~)
+  =/  j  (~(got by schedules.s) 0v1)
+  ;<  ~  bind:m  (retired-setup s owner-dm (fresh owner-dm))
+  ;<  [* r=(unit (each json @t)) next=current-state]  bind:m  (control (enabling j(reason '')))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(r)
+    !>((refusal 'Schedule changed; list schedules again before editing'))
+  ;<  ~  bind:m  (ex-equal !>(binding:(~(got by schedules.next) 0v1)) !>('source-binding'))
+  =/  busy  s
+  =.  schedules.busy  (my ~[[0v1 j(last `0v9)]])
+  =.  observations.hands.busy
+    (my ~[[0v9 ['schedule-0v1' 'tick' '~nec' 'Check status' t0 %running]]])
+  ;<  [r=(unit (each json @t)) next=current-state]  bind:m
+    (retired-on busy owner-dm (fresh owner-dm))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(r)
+    !>((refusal 'Work or delivery is still pending; resume after it settles'))
+  (ex-equal !>(binding:(~(got by schedules.next) 0v1)) !>('source-binding'))
 --

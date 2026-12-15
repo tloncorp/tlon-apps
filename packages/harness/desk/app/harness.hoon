@@ -1545,10 +1545,19 @@
   =/  changed=schedule:cr  p.parsed
   ?:  (schedule-adapter-down job)
     (refuse 'adapter' 'The adapter is stopped; authority is unknown. Try again when it is running')
-  ?:  (schedule-forbidden job)
+  ::  Only an activation moves a job to its conversation's current binding.
+  =/  current=(each schedule:cr [category=@t message=@t])
+    ?.  on  [%& job]
+    (current-source job)
+  ?:  ?=(%| -.current)  (refuse category.p.current message.p.current)
+  =/  source=schedule:cr  p.current
+  ?:  (schedule-forbidden source)
     (refuse 'forbidden' 'This conversation is not permitted to schedule')
-  ?.  (schedule-authorized job)
-    (refuse 'authority' 'Source authority or a saved tool grant is no longer available')
+  ?.  (schedule-authorized source)
+    %+  refuse  'authority'
+    ?:  =(binding.source binding.job)
+      'Source authority or a saved tool grant is no longer available'
+    'The source conversation no longer has every tool saved by this task'
   ?.  &((~(has by sessions) run-sid.job) (~(has by bindings.hands) run-sid.job))
     (refuse 'run' 'The run conversation or binding no longer exists; create the task again')
   ::  Stopping abandons a run's unsent output, but a job an older desk
@@ -1583,7 +1592,7 @@
     (zone-next:schedule-lib pattern.changed timezone.changed now.bowl)
   ?~  at
     (refuse 'no-future-run' 'No future run exists; provide a new future time or schedule')
-  =.  changed  changed(state %active, reason '', next u.at)
+  =.  changed  changed(state %active, reason '', next u.at, binding binding.source)
   =:  hands  db.ledger
       hand-index  index.ledger
       schedules  (~(put by schedules) id.action changed)
@@ -1593,6 +1602,42 @@
     :-  (schedule-control:observe bowl %activate ?:(=(%active state.job) %noop %applied) '')
     (weld abandoned restored)
   state
+::  +current-source: .job, or a Tlon job whose saved source binding the
+::  hand retired on its conversation's current binding. Only the binding
+::  moves: the hand vouches that the route is the conversation's and the
+::  actor the configured owner, and the ledger that the binding is enabled
+::  and admits that actor at the job's own conversation and address.
+::
+++  current-source
+  |=  job=schedule:cr
+  ^-  (each schedule:cr [category=@t message=@t])
+  ?.  =('tlon' hand.job)  [%& job]
+  ?:  (hand-source-live binding.job sid.job hand.job destination.job actor.job)  [%& job]
+  =/  gone=[category=@t message=@t]
+    ['source' 'The original source conversation no longer exists; recreate this task']
+  ?.  (~(has by sessions) sid.job)  [%| gone]
+  =/  found
+    %-  mole
+    |.
+    .^  (each [binding=@t address=@t actor=@t] @t)  %gx
+      /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/schedule-source/[sid.job]/[actor.job]/noun
+    ==
+  ?~  found
+    [%| 'adapter' 'The adapter is stopped; authority is unknown. Try again when it is running']
+  ?:  ?=(%| -.u.found)  [%| 'source' p.u.found]
+  =/  candidate  p.u.found
+  =/  bound  (~(get by bindings.hands) binding.candidate)
+  ?.  ?&  ?=(^ bound)
+          enabled.u.bound
+          =(sid.job sid.u.bound)
+          =(hand.job hand.u.bound)
+          =(destination.job address.u.bound)
+          =(destination.job address.candidate)
+          (actor-allowed:hd actors.u.bound actor.job)
+          =(actor.job actor.candidate)
+      ==
+    [%| gone]
+  [%& job(binding binding.candidate)]
 ::  +restore-run: give a stopped schedule's run back what stopping took:
 ::  its binding, and the tools creation gave its conversation. The caller
 ::  has checked that every grant the job saved is still available.
