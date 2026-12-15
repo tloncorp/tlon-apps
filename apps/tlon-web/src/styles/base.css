@@ -130,6 +130,34 @@ button {
   background-color: transparent;
 }
 
+.startup-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 16px;
+  font-family: system-ui, sans-serif;
+  color: CanvasText;
+  background: Canvas;
+}
+
+.startup-error h1 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.startup-error button {
+  padding: 10px 20px;
+  border: 0;
+  border-radius: 8px;
+  color: Canvas;
+  background: CanvasText;
+  font: inherit;
+  cursor: pointer;
+}
+
 iframe {
   max-width: 100%;
 }

@@ -17,6 +17,7 @@ import './sentry-init';
 // This is a temporary fix until we can figure out why this is happening.
 // This was most likely caused by a recent dependency change.
 import regeneratorRuntime from '@babel/runtime/regenerator';
+import { captureException } from '@sentry/react';
 import { connectWebDb } from '@tloncorp/app/lib/webDbConnection';
 import { createRoot } from 'react-dom/client';
 
@@ -24,6 +25,9 @@ import { isElectron } from './electron-bridge';
 import './styles/index.css';
 
 window.regeneratorRuntime = regeneratorRuntime;
+
+// Strict mode breaks react-navigation on web.
+const root = createRoot(document.getElementById('app')!);
 
 async function start() {
   // Start the SQLite download before evaluating the store and screens.
@@ -47,9 +51,19 @@ async function start() {
 
   window.our = `~${window.ship}`;
 
-  const container = document.getElementById('app') as HTMLElement;
-  // Strict mode breaks react-navigation on web.
-  createRoot(container).render(<App />);
+  root.render(<App />);
 }
 
-void start();
+void start().catch((error) => {
+  // The app's error boundary hasn't mounted yet. Reload the document on
+  // request so the browser can fetch a previously rejected module again.
+  captureException(error);
+  root.render(
+    <main className="startup-error">
+      <h1 role="alert">Couldn’t start Tlon</h1>
+      <button type="button" onClick={() => window.location.reload()}>
+        Try again
+      </button>
+    </main>
+  );
+});
