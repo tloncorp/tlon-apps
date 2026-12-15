@@ -5,6 +5,7 @@
     h=harness, a=activity-ver, steward, steward-gateway, sa=steward-automation,
     deputy=steward-deputy, cv=chat-ver, gv=groups-ver
 /+  *test-agent, oc=harness-tlon-owner-confirm
+/+  project=harness-tlon-project
 /=  adapter  /app/harness-tlon
 |%
 ++  saved
@@ -741,6 +742,117 @@
   %+  skim  cards
   |=  =card
   ?=([%pass [%tlon-tool @ ~] %agent [@ %groups] %poke *] card)
+::
+::  Different call IDs in one generation share the same local Groups view.
+++  workspace-request
+  |=  id=@t
+  ^-  tool-request:ad
+  =/  args
+    ?:  =('main' id)
+      '{"action":"set_main_chat","group":"~zod/camp","channel":"chat/~zod/new"}'
+    ?:  =('other' id)
+      '{"action":"pin_channel","channel":"heap/~zod/other"}'
+    ?:  =('unpin' id)
+      '{"action":"unpin_channel","channel":"heap/~zod/gallery"}'
+    '{"action":"pin_channel","channel":"heap/~zod/gallery"}'
+  ['sid' 0 id 'tlon' args]
+::
+++  workspace-scries
+  |=  blob=(unit @t)
+  |=  =path
+  ^-  (unit vase)
+  ?:  ?=([%gx @ %harness @ %tool-call @ @ @ %noun ~] path)
+    =/  [* * * * * * * id=@ta *]  path
+    =/  request  (workspace-request id)
+    `!>(`(unit tool-authority:ad)``[call.request ~])
+  ?:  ?=([%gd @ %groups @ %$ ~] path)  `!>(%groups)
+  ?:  ?=([%cu @ %groups @ %mar *] path)  `!>(&)
+  ?:  ?=([%gx @ %groups @ %v3 %groups %noun ~] path)
+    =/  group  *group:v11:gv
+    =/  channel  *channel:v11:gv
+    =.  channels.group
+      %-  my
+      :~  [[%chat ~zod %old] channel]
+          [[%chat ~zod %new] channel]
+          [[%heap ~zod %gallery] channel]
+      ==
+    =/  other  group(channels (my ~[[[%heap ~zod %other] channel]]))
+    `!>(`groups:v11:gv`(my ~[[[~zod %camp] group(blob blob)] [[~zod %other] other]]))
+  ((scries &) path)
+::
+++  workspace-call
+  |=  id=@t
+  (do-poke %harness-tool !>((workspace-request id)))
+::
+++  workspace-ack
+  |=  id=@t
+  =/  =wire  /tlon-tool/(scot %uv (sham (workspace-request id)))
+  (do-agent wire [~zod %groups] [%poke-ack ~])
+::
+++  test-a-pin-waits-for-the-new-main-chat-in-its-own-group
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec | &)
+  ;<  ~  bind:m  (set-scry-gate (workspace-scries ~))
+  ;<  main=(list card)  bind:m  (workspace-call 'main')
+  ;<  pin=(list card)  bind:m  (workspace-call 'pin')
+  ;<  other=(list card)  bind:m  (workspace-call 'other')
+  ;<  ack=(list card)  bind:m  (workspace-ack 'main')
+  ?>  ?=([[%pass [%group-read @ @ ~] %arvo %b %wait *] ~] ack)
+  ;<  stale=(list card)  bind:m  (workspace-call 'stale')
+  =/  refused
+    'rejected: another edit to this workspace is pending. Wait for it to appear before retrying.'
+  ;<  ~  bind:m
+    %+  ex-equal  !>((weld (bodies pin) (bodies stale)))
+    !>(`(list @t)`~[refused refused])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((turn ~[main pin other stale] |=(cs=(list card) (lent (group-writes cs)))))
+    !>(`(list @ud)`~[1 0 1 0])
+  ;<  ~  bind:m  (wait ~s1)
+  ;<  ~  bind:m  (set-scry-gate (workspace-scries `'{"version":2,"mainChat":"chat/~zod/new"}'))
+  ;<  done=(list card)  bind:m  (do-arvo +<.i.ack [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((lent (bodies done))) !>(1))
+  ;<  after=(list card)  bind:m  (workspace-call 'after')
+  =/  write  (snag 0 (group-writes after))
+  ?>  ?=([%pass * %agent [@ %groups] %poke %group-action-5 *] write)
+  =/  [* * * * * * data=vase]  write
+  =/  command  !<(a-groups:v11:gv data)
+  ?>  ?=([%group * %blob *] command)
+  =/  layout  (read-layout:project blob.a-group.command)
+  (ex-equal !>(layout) !>(`layout:project`[`[%chat ~zod %new] ~[[%heap ~zod %gallery]]]))
+::
+++  test-a-pending-pin-blocks-the-main-chat-change-after-ack
+  (blocked-main 'pin' ~)
+++  test-a-pending-unpin-blocks-the-main-chat-change-after-ack
+  (blocked-main 'unpin' `'{"version":2,"pins":["heap/~zod/gallery"]}')
+++  blocked-main
+  |=  [id=@t blob=(unit @t)]
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec | &)
+  ;<  ~  bind:m  (set-scry-gate (workspace-scries blob))
+  ;<  *  bind:m  (workspace-call id)
+  ;<  ack=(list card)  bind:m  (workspace-ack id)
+  ?>  ?=([[%pass [%group-read @ @ ~] %arvo %b %wait *] ~] ack)
+  ;<  main=(list card)  bind:m  (workspace-call 'main')
+  (ex-equal !>((group-writes main)) !>(`(list card)`~))
+::
+++  test-the-main-chat-timeout-names-the-read-to-check
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec | &)
+  ;<  ~  bind:m  (set-scry-gate (workspace-scries ~))
+  ;<  *  bind:m  (workspace-call 'main')
+  ;<  ack=(list card)  bind:m  (workspace-ack 'main')
+  ?>  ?=([[%pass [%group-read @ @ ~] %arvo %b %wait *] ~] ack)
+  ;<  ~  bind:m  (wait ~s5)
+  ;<  done=(list card)  bind:m  (do-arvo +<.i.ack [%behn %wake ~])
+  =/  expected
+    'accepted: check main_chat in get_group(group) before deleting the old chat. Do not resend.'
+  (ex-equal !>((bodies done)) !>(`(list @t)`~[expected]))
 ::
 ++  test-an-unconfirmed-rename-waits-for-the-read-without-resending
   %-  eval-mare

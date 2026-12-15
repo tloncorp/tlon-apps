@@ -269,11 +269,15 @@ try {
   const gallery = `heap/${ship}/${slug}-gallery`
   await invoke('create_channel', { group, name: `${slug}-gallery`, title: 'Gallery', kind: 'heap' })
   assert.match(await invoke('set_main_chat', { group, channel: gallery }, 'error'), /requires a chat/)
+  assert.equal((await invoke('get_group', { group }, 'read')).main_chat, channel)
+  assert.match(await invoke('pin_channel', { channel: gallery }), /visible in local Groups/)
+  assert.match(await invoke('unpin_channel', { channel: gallery }), /visible in local Groups/)
   await invoke('delete_channel', { group, channel: gallery, confirm: gallery })
   const replacement = `chat/${ship}/${slug}-new`
   await invoke('create_channel', { group, name: `${slug}-new`, title: 'New main' })
   await until('replacement chat', async () => (await scry('groups/v2/groups'))[group].channels[replacement])
   assert.match(await invoke('set_main_chat', { group, channel: replacement }), /visible in local Groups/)
+  assert.equal((await invoke('get_group', { group }, 'read')).main_chat, replacement)
   await invoke('delete_channel', { group, channel: replacement, confirm: replacement }, 'error')
   await invoke('delete_channel', { group, channel, confirm: channel })
   await until('old chat deleted', async () => !(await scry('groups/v2/groups'))[group].channels[channel])

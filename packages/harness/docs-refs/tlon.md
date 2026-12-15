@@ -279,11 +279,17 @@ re-subscribes to a peer's profile without adding them as a contact. These action
 change Harness ownership or grants. Adding a Tlon contact does not authorize it
 to use the bot.
 
-After Groups accepts an `update_group` or `set_main_chat` write, the tool
-checks the local group for up to five seconds. A confirmed receipt means the
-local view reflects the requested fields. If the receipt says the change is
-unconfirmed, read the group again before relying on it. Repeating the write
-can overwrite a concurrent edit.
+After Groups accepts `update_group`, `set_main_chat`, `pin_channel` or
+`unpin_channel`, Harness checks the local group for up to five seconds.
+The three workspace actions replace the same settings record. Wait for
+one change to appear before sending the next for that group. Harness
+refuses a second write while the first is pending. Edits in other groups
+can proceed independently.
+
+If confirmation times out, check the local state before continuing. Repeating
+a write can overwrite a concurrent edit. For a main chat change, check that
+`get_group(group)` returns the requested channel in `main_chat` before
+deleting the former chat.
 
 Group role and membership workflows use the same broad `tlon` grant:
 
@@ -867,8 +873,9 @@ without that mark gets an error instead.
 
 `set_main_chat(group, channel)` lets the group host or an admin choose a chat
 listed in the group. It changes only `mainChat` and preserves pins, instructions
-and other workspace settings. `delete_channel` protects the configured chat
-while it exists and otherwise protects the oldest chat. To remove the only
+and other workspace settings. `get_group` reports the chat protected by
+`delete_channel` in `main_chat`. This is the configured chat while it exists,
+otherwise the oldest chat, or `null` when no main chat is available. To remove the only
 chat, create another chat and make it the main chat first.
 
 A ship that has a Contacts nickname is shown with it, as `~ship (Nickname)`:

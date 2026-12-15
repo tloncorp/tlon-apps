@@ -43,6 +43,40 @@
   ^-  groups:v9:g
   .^(groups:v9:g %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v2/groups/noun)
 ::
+::  +project-groups: every group with its blob, which Groups reads out from
+::  its third version of the path on. A read it does not serve would crash
+::  the event, so its desk is asked for that version's mark first.
+::
+++  project-groups
+  ^-  (unit groups:v11:g)
+  ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)  ~
+  =/  =desk  .^(desk %gd /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
+  ?.  .^(? %cu /(scot %p our.bowl)/[desk]/(scot %da now.bowl)/mar/groups-3/hoon)  ~
+  `.^(groups:v11:g %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun)
+::  The receipt uses the resolved group even when a pin names only a channel.
+++  workspace-key
+  |=  =flag:g
+  (cat 3 workspace-prefix (group-id flag))
+::
+++  workspace-prefix  'pending: workspace '
+::
+++  workspace-pending
+  |=  body=@t
+  =(workspace-prefix (end [3 (met 3 workspace-prefix)] body))
+::
+++  workspace-visible
+  |=  [key=@t action=@t args=json]
+  ^-  ?
+  =/  target  (need (read-nest:project (required:spec args 'channel' 256)))
+  %+  lien  ~(tap by (need project-groups))
+  |=  [=flag:g =group:v11:g]
+  ?.  =(key (workspace-key flag))  |
+  =/  layout  (read-layout:project blob.group)
+  ?:  =('set_main_chat' action)
+    &((~(has by channels.group) target) =(`target main.layout))
+  =/  pinned  (lien pins.layout |=(=nest:g =(target nest)))
+  =(pinned =('pin_channel' action))
+::
 ++  foreigns
   ^-  foreigns:v8:g
   .^(foreigns:v8:g %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v1/foreigns/noun)
@@ -235,7 +269,7 @@
     ?:  main  'error: choose a chat listed in this group by list_channels'
     'error: that channel is not in exactly one of your groups; use list_channels for its exact ID'
   =/  =flag:g  p.i.listing
-  =/  group=group:v11:g  q.i.listing
+  =/  =group:v11:g  q.i.listing
   =/  seat  (~(get by seats.group) our.bowl)
   ?.  ?|  =(our.bowl p.flag)
           &(?=(^ seat) !=(~ (~(int in roles.u.seat) admins.group)))
@@ -262,10 +296,7 @@
     'error: this workspace\'s settings are in a form this tool does not write; change it in the app'
   ::
       %ok
-    :-  ?:  main  'accepted: changed the main chat'
-        ?:  pinning
-          'accepted: pinned to the main chat; it shows for everyone who can open it'
-        'accepted: unpinned from the main chat'
+    :-  (workspace-key flag)
     :-  ~
     :*  %pass  wire  %agent  [our.bowl %groups]  %poke  %group-action-5
         !>(`a-groups:v11:g`[%group flag [%blob blob.next]])

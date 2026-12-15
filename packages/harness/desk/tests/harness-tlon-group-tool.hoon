@@ -267,7 +267,7 @@
 ++  test-an-admin-pins-by-writing-the-blob
   =/  result  (need (pin-request (pin-args 'pin_channel' 'heap/~lux/photos') ~nec ~))
   ;:  weld
-      (expect !>((starts "accepted" body.result)))
+      (expect-eq !>('pending: workspace ~lux/test') !>(body.result))
       (expect !>(?=(^ effect.result)))
   ==
 ++  test-pins-are-for-admins
