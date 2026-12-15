@@ -42,16 +42,36 @@ export function resolveSearchMentions(
   query: string,
   people: Directory['people']
 ) {
-  return query
-    .split(' ')
-    .map((term) => {
-      if (!term.startsWith('@') || term.length < 2) return term;
-      const matches = people.filter(
-        (p) => !p.blocked && p.name?.toLowerCase() === term.slice(1)
-      );
-      return matches.length === 1 ? matches[0].id : term;
-    })
-    .join(' ');
+  const mentions = new Set<string>();
+  if (!query.includes('@')) return { lookup: query, mentions };
+
+  const names = new Map<string, string | null>();
+  for (const person of people) {
+    if (person.blocked || !person.name) continue;
+    const name = person.name.trim().replace(/\s+/g, ' ');
+    if (!name) continue;
+    const key = '@' + name.toLowerCase();
+    names.set(key, names.has(key) ? null : person.id);
+  }
+  const words = query.split(' ');
+  for (let i = 0; i < words.length; i++) {
+    if (!words[i].startsWith('@')) continue;
+    // Prefer the longest whole name. An ambiguous full name must not
+    // silently select a different person with a shorter name.
+    for (let end = words.length; end > i; end--) {
+      const candidate = words.slice(i, end).join(' ');
+      const id = names.get(candidate);
+      if (id === undefined) continue;
+      if (id) {
+        mentions.add(id);
+        words.splice(i, end - i, id);
+      } else {
+        i = end - 1;
+      }
+      break;
+    }
+  }
+  return { lookup: words.join(' '), mentions };
 }
 
 export function matchesScope(room: Room, filters: SearchFilters) {
@@ -118,7 +138,8 @@ export function combineSearchHits(
   input: string,
   files: FileRow[],
   indexed: IndexedHit[],
-  local: IndexedHit[]
+  local: IndexedHit[],
+  mentions?: ReadonlySet<string>
 ): SearchResult[] {
   const { query, words, phrase } = searchTerms(input);
   if (!query) return [];
@@ -155,12 +176,9 @@ export function combineSearchHits(
     )
       continue;
     const snippet =
-      hit.kind === 'message' && query.includes('@')
+      hit.kind === 'message' && mentions?.size
         ? hit.snippet.replace(/~[a-z]+(?:-+[a-z]+)*/g, (ship) =>
-            people.get(ship)?.name &&
-            query.includes('@' + name(ship).toLowerCase())
-              ? '@' + name(ship)
-              : ship
+            mentions.has(ship) ? '@' + name(ship).trim() : ship
           )
         : hit.snippet;
     const body = (title + ' ' + snippet).toLowerCase().replace(/\s+/g, ' ');

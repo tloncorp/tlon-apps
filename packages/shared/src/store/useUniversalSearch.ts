@@ -47,9 +47,6 @@ export function useUniversalSearch(
 ) {
   const { value: info } = db.appInfo.useStorageItem();
   const support = deskVersionSupportsSearch(info?.groupsVersion);
-  const { query, words, phrase } = searchTerms(input);
-  const [pagination, setPagination] = useState({ query: '', limit: pageSize });
-  const limit = pagination.query === query ? pagination.limit : pageSize;
   const directory = useQuery({
     queryKey: [
       'searchDirectory',
@@ -59,7 +56,15 @@ export function useUniversalSearch(
     queryFn: () => db.getSearchDirectory(user),
     gcTime: 0,
   });
-  const lookup = resolveSearchMentions(query, directory.data?.people ?? []);
+  const { query, words, phrase, lookup, mentions } = useMemo(() => {
+    const terms = searchTerms(input);
+    return {
+      ...terms,
+      ...resolveSearchMentions(terms.query, directory.data?.people ?? []),
+    };
+  }, [input, directory.data?.people]);
+  const [pagination, setPagination] = useState({ query: '', limit: pageSize });
+  const limit = pagination.query === query ? pagination.limit : pageSize;
   const rooms =
     directory.data?.rooms.filter((room) => matchesScope(room, filters)) ?? [];
   const fileIds = rooms.filter((r) => r.type === 'buckets').map((r) => r.id);
@@ -319,7 +324,8 @@ export function useUniversalSearch(
       needShip && !remote.isRefetching
         ? (remote.data?.pages.flatMap((p) => p.hits) ?? [])
         : [],
-      local
+      local,
+      mentions
     );
   }, [
     active,
@@ -327,6 +333,7 @@ export function useUniversalSearch(
     deferRecent,
     findRecent,
     lookup,
+    mentions,
     phrase,
     messages.data,
     notes.data,

@@ -10,6 +10,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { getRecentSearchMessages, getSearchMessages } from '../db';
+import type { Directory } from './searchResults';
 import { useUniversalSearch } from './useUniversalSearch';
 
 vi.mock('@tloncorp/api', () => ({
@@ -27,7 +28,7 @@ vi.mock('../db', () => {
     getSearchDirectory: Object.assign(
       async () => ({
         rooms: testRooms,
-        people: [],
+        people: testPeople,
       }),
       { meta }
     ),
@@ -65,6 +66,7 @@ const matchPage = {
 
 const chat = { id: 'chat/~zod/test', groupId: '~zod/test', type: 'chat' };
 let testRooms: (typeof chat)[];
+let testPeople: Directory['people'];
 let selected: { groupId?: string; channelId?: string };
 let prefetchChannel: boolean;
 let current: ReturnType<typeof useUniversalSearch>;
@@ -111,6 +113,7 @@ async function advance(ms: number) {
 beforeEach(async () => {
   groupsVersion = '12.7.0';
   testRooms = [chat];
+  testPeople = [];
   selected = {};
   prefetchChannel = false;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -131,6 +134,39 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+test('a multiword @mention uses one ship ID for the preview, SQLite and the ship index', async () => {
+  testPeople = [{ id: '~zod', name: 'Astra Moon', blocked: false }];
+  const cached = {
+    ...matchPage.hits[0],
+    author: '~ten',
+    snippet: 'bright violet ~zod',
+    parentId: null,
+    parentAuthor: null,
+  };
+  vi.mocked(getRecentSearchMessages).mockResolvedValueOnce([cached]);
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ['searchDirectory'] });
+    await client.invalidateQueries({ queryKey: ['recentSearchMessages'] });
+  });
+  await advance(10);
+  render('@Astra Moon');
+  expect(renderer?.toJSON()).toBe('bright violet @Astra Moon');
+  await advance(200);
+  expect(getSearchMessages).toHaveBeenCalledWith(
+    expect.objectContaining({ words: ['~zod'] })
+  );
+  expect(vi.mocked(searchIndex).mock.calls[0][0]).toBe('~zod');
+
+  testPeople = [{ id: '~zod', name: 'Orion Finch', blocked: false }];
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ['searchDirectory'] });
+  });
+  await advance(200);
+  expect(renderer?.toJSON()).toBe('empty');
+  render('"bright violet @Orion Finch"');
+  expect(renderer?.toJSON()).toBe('bright violet @Orion Finch');
 });
 
 test('a typing burst starts only the final word on disk and on the ship', async () => {
