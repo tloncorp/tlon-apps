@@ -20,7 +20,7 @@ import {
   interleaveActivityEvents,
   toSourceActivityEvents,
 } from '@tloncorp/api/client/activity';
-import { preSig } from '@tloncorp/api/lib/urbit';
+import { desig, preSig } from '@tloncorp/api/lib/urbit';
 import { Rank } from '@tloncorp/api/urbit';
 import {
   AnyColumn,
@@ -52,20 +52,19 @@ import {
   or,
   sql,
 } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { type AnySQLiteColumn, alias } from 'drizzle-orm/sqlite-core';
+import { RemotePreparedQuery } from 'drizzle-orm/sqlite-proxy/session';
+import { isEqual } from 'lodash';
 
 import { trackEvent } from '../analytics';
 import { createDevLogger } from '../debug';
 import type { WorkspaceActivityPost } from '../logic/workspaceActivity';
 import * as domain from '../domain';
 import { reduceUrls } from '../errorReporting';
-import {
-  appendContactIdToReplies,
-  getCompositeGroups,
-  noteTimestampMs,
-} from '../logic';
+import { appendContactIdToReplies, noteTimestampMs } from '../logic';
 import { perfTime } from '../perfLog';
-import { unreadableChannelIds } from './channelAccess';
+import { omit } from '../utils/omit';
+import { canReadCachedChannel, canReadGroupChannel } from './channelAccess';
 import { processBatchOperation } from './dbUtils';
 import { createDmChannelsForNewContacts } from './modelBuilders';
 import {
@@ -160,17 +159,15 @@ import { ObservableField, notifyWriteObservers } from './writeObservers';
 
 const logger = createDevLogger('queries', false);
 
-const GROUP_META_COLUMNS = {
-  id: true,
-  title: true,
-  description: true,
-  iconImage: true,
-  iconImageColor: true,
-  coverImage: true,
-  coverImageColor: true,
-  // only foreign previews carry a count; a /gangs preview must not clear it
-  memberCount: true,
-};
+const GROUP_META_COLUMNS = [
+  'title',
+  'description',
+  'iconImage',
+  'iconImageColor',
+  'coverImage',
+  'coverImageColor',
+  'memberCount',
+] as const;
 
 export interface GetGroupsOptions {
   includeUnjoined?: boolean;
@@ -207,7 +204,7 @@ export const insertPendingMemberDismissals = createWriteQuery(
         .where(inArray($groups.id, groupIds));
     });
   },
-  ['groups']
+  ({ dismissals }) => (dismissals.length ? ['groups'] : [])
 );
 
 export const insertSettings = createWriteQuery(
@@ -333,38 +330,45 @@ export const getGroupPreviews = createReadQuery(
   ['groups']
 );
 
-export const getJoinedGroupsCount = createReadQuery(
-  'getJoinedGroupCount',
+// Contact suggestions only run for accounts in one to three groups.
+// A fourth membership rules the account out without reading the rest.
+export const getSuggestionGroupIds = createReadQuery(
+  'getSuggestionGroupIds',
   async (ctx: QueryCtx) => {
-    const result = await ctx.db
-      .select({ count: count() })
+    const groups = await ctx.db
+      .select({ id: $groups.id })
       .from($groups)
-      .where(eq($groups.currentUserIsMember, true));
-
-    return result[0]?.count ?? 0;
+      .where(eq($groups.currentUserIsMember, true))
+      .limit(4);
+    return groups.length < 4 ? groups.map((group) => group.id) : [];
   },
   ['groups']
 );
 
-// TODO: inefficient, should optimize
 export const getGroupsWithMemberThreshold = createReadQuery(
   'getGroupsWithMemberThreshold',
   async (threshold: number, ctx: QueryCtx) => {
-    const allJoinedWithMembers = await ctx.db.query.groups.findMany({
-      where: eq($groups.currentUserIsMember, true),
+    // Large groups can have partial rosters. The stored count excludes
+    // invites, so one extra local row can also put a group over the limit.
+    const groups = await ctx.db.query.groups.findMany({
+      columns: { id: true },
+      where: and(
+        eq($groups.currentUserIsMember, true),
+        or(isNull($groups.memberCount), lte($groups.memberCount, threshold))
+      ),
       with: {
-        members: true,
+        members: { columns: { contactId: true }, limit: threshold + 1 },
       },
     });
-
-    // the stored roster of a big group is partial, so its count decides.
-    // The stored rows include invites, which the count leaves out, so they
-    // decide too.
-    return allJoinedWithMembers.filter(
-      (g) => Math.max(g.memberCount ?? 0, g.members.length) <= threshold
-    );
+    return groups.filter((group) => group.members.length <= threshold);
   },
-  ['groups']
+  ['groups', 'chatMembers']
+);
+
+// Only invite flows set status. An unset status counts as joined.
+const joinedMember = or(
+  isNull($chatMembers.status),
+  ne($chatMembers.status, 'invited')
 );
 
 /**
@@ -383,9 +387,7 @@ export const getSharedGroups = createReadQuery(
         and(
           eq($chatMembers.membershipType, 'group'),
           eq($chatMembers.contactId, contactId),
-          // status is only set for invite flows; anything but 'invited' is a
-          // joined seat (see getJoinedGroupSeats).
-          or(isNull($chatMembers.status), ne($chatMembers.status, 'invited')),
+          joinedMember,
           eq($groups.currentUserIsMember, true)
         )
       );
@@ -437,78 +439,54 @@ export const getGroups = createReadQuery(
   ]
 );
 
+const channelJoinTables: TableName[] = [
+  'channels',
+  'groups',
+  'channelReaders',
+  'chatMemberGroupRoles',
+  'groupRoles',
+];
+
 export const getUnjoinedGroupChannels = createReadQuery(
   'getUnjoinedGroupChannels',
   async (groupId: string, ctx: QueryCtx) => {
-    const currentUserId = getCurrentUserId();
-    logger.log(
-      'getUnjoinedGroupChannels: checking for user',
-      currentUserId,
-      'in group',
-      groupId
-    );
-
-    const group = await ctx.db.query.groups.findFirst({
-      where: eq($groups.id, groupId),
-      with: {
-        roles: {
-          with: {
-            members: true,
-          },
-        },
-      },
-    });
-
-    if (!group) return [];
-
-    const userRolesForGroup =
-      group.roles
-        ?.filter((role) =>
-          role.members?.map((m) => m.contactId).includes(currentUserId)
-        )
-        .map((role) => role.id) ?? [];
-
-    logger.log('getUnjoinedGroupChannels: user roles', userRolesForGroup);
-
-    const allUnjoined = await ctx.db.query.channels.findMany({
+    return ctx.db.query.channels.findMany({
       where: and(
-        eq($channels.groupId, groupId),
-        eq($channels.currentUserIsMember, false)
+        inArray(
+          $channels.groupId,
+          ctx.db
+            .select({ id: $groups.id })
+            .from($groups)
+            .where(eq($groups.id, groupId))
+        ),
+        eq($channels.currentUserIsMember, false),
+        canReadGroupChannel(ctx.db, getCurrentUserId())
       ),
-      with: {
-        readerRoles: true,
-      },
-    });
-
-    logger.log(
-      'getUnjoinedGroupChannels: found unjoined channels',
-      allUnjoined.map((c) => ({
-        id: c.id,
-        readerRoles: c.readerRoles,
-      }))
-    );
-
-    return allUnjoined.filter((channel) => {
-      const isOpenChannel = channel.readerRoles?.length === 0;
-      const isClosedButCanRead = channel.readerRoles
-        ?.map((r) => r.roleId)
-        .some((r) => userRolesForGroup.includes(r));
-
-      const canRead = isOpenChannel || isClosedButCanRead;
-      logger.log(
-        'getUnjoinedGroupChannels: channel',
-        channel.id,
-        'isOpen:',
-        isOpenChannel,
-        'hasPermission:',
-        isClosedButCanRead,
-        'canRead:',
-        canRead
-      );
-      return canRead;
+      with: { readerRoles: true },
     });
   },
-  ['channels', 'groups', 'channelReaders', 'chatMemberGroupRoles', 'groupRoles']
+  channelJoinTables
+);
+
+export const getChannelJoinState = createReadQuery(
+  'getChannelJoinState',
+  async (channelId: string, ctx: QueryCtx) => {
+    const [channel] = await ctx.db
+      .select({
+        groupId: $channels.groupId,
+        currentUserIsMember: $channels.currentUserIsMember,
+        canJoin: sql<boolean>`case
+          when ${$groups.currentUserIsMember} and ${$channels.currentUserIsMember} = 0
+          then ${canReadGroupChannel(ctx.db, getCurrentUserId())} else 0 end`
+          .mapWith(Boolean)
+          .as('canJoin'),
+      })
+      .from($channels)
+      .leftJoin($groups, eq($groups.id, $channels.groupId))
+      .where(eq($channels.id, channelId));
+    return channel ?? null;
+  },
+  channelJoinTables
 );
 
 export const getAnalyticsDigest = createReadQuery(
@@ -950,7 +928,7 @@ export const confirmNotesActivityEventsDeleted = createWriteQuery(
       );
     });
   },
-  ['notesActivityEventTombstones']
+  ({ noteIds }) => (noteIds.length ? ['notesActivityEventTombstones'] : [])
 );
 
 export const deleteNotesFolders = createWriteQuery(
@@ -982,7 +960,7 @@ export const deleteNotesFolders = createWriteQuery(
         );
     });
   },
-  ['notesFolders', 'notesNotes']
+  ({ folderIds }) => (folderIds.length ? ['notesFolders', 'notesNotes'] : [])
 );
 
 export const setNotesNotebookLastOpened = createWriteQuery(
@@ -1070,7 +1048,10 @@ export const insertSystemContacts = createWriteQuery(
       }
     });
   },
-  ['systemContacts', 'systemContactSentInvites', 'contacts']
+  ({ systemContacts }) =>
+    systemContacts.length
+      ? ['systemContacts', 'systemContactSentInvites', 'contacts']
+      : []
 );
 
 export async function updateSystemContactIds(
@@ -1151,7 +1132,10 @@ export const linkSystemContacts = createWriteQuery(
       await insertChannelsInternal(newChannels, txCtx);
     });
   },
-  ['systemContacts', 'systemContactSentInvites', 'contacts']
+  ({ matches }) =>
+    matches.length
+      ? ['systemContacts', 'systemContactSentInvites', 'contacts']
+      : []
 );
 
 export const insertSystemContactSentInvites = createWriteQuery(
@@ -1170,7 +1154,10 @@ export const insertSystemContactSentInvites = createWriteQuery(
         set: conflictUpdateSetAll($systemContactSentInvites),
       });
   },
-  ['systemContacts', 'systemContactSentInvites', 'contacts']
+  ({ sentInvites }) =>
+    sentInvites.length
+      ? ['systemContacts', 'systemContactSentInvites', 'contacts']
+      : []
 );
 
 export const getSystemContacts = createReadQuery(
@@ -1230,52 +1217,56 @@ export const getUninvitedSystemContactsShortlist = createReadQuery(
   ['systemContacts', 'systemContactSentInvites']
 );
 
+// With .get(), only one marker crosses the worker boundary even when a
+// snapshot changes thousands of rows. No marker means no invalidation.
+const changeMarker = { changed: sql`1` };
+
 export const insertCurrentUserAttestations = createWriteQuery(
   'insertCurrentUserAttestations',
   async ({ attestations }: { attestations: Attestation[] }, ctx: QueryCtx) => {
     const currentUserId = getCurrentUserId();
 
-    await withTransactionCtx(ctx, async (txCtx) => {
-      if (attestations.length === 0) {
-        await txCtx.db
-          .delete($attestations)
-          .where(and(eq($attestations.contactId, currentUserId)));
-      } else {
-        await txCtx.db.delete($attestations).where(
+    return withTransactionCtx(ctx, async (txCtx) => {
+      const removed = await txCtx.db
+        .delete($attestations)
+        .where(
           and(
             eq($attestations.contactId, currentUserId),
-            not(
-              inArray(
-                $attestations.id,
-                attestations.map((v) => v.id)
-              )
+            notInArray(
+              $attestations.id,
+              attestations.map((v) => v.id)
             )
           )
-        );
-      }
+        )
+        .returning(changeMarker)
+        .get();
+      if (!attestations.length) return !!removed;
 
       const contactAttestations = attestations.map((v) => ({
         contactId: v.contactId,
         attestationId: v.id,
       }));
 
-      if (contactAttestations.length > 0) {
-        await txCtx.db
-          .insert($attestations)
-          .values(attestations)
-          .onConflictDoUpdate({
-            target: [$attestations.id],
-            set: conflictUpdateSetAll($attestations),
-          });
+      const updated = await txCtx.db
+        .insert($attestations)
+        .values(attestations)
+        .onConflictDoUpdate({
+          target: [$attestations.id],
+          ...conflictUpdateIfChanged($attestations),
+        })
+        .returning(changeMarker)
+        .get();
 
-        await txCtx.db
-          .insert($contactAttestations)
-          .values(contactAttestations)
-          .onConflictDoNothing();
-      }
+      const linked = await txCtx.db
+        .insert($contactAttestations)
+        .values(contactAttestations)
+        .onConflictDoNothing()
+        .returning(changeMarker)
+        .get();
+      return !!(removed || updated || linked);
     });
   },
-  ['attestations', 'contacts']
+  (_, changed) => (changed ? ['attestations', 'contactAttestations'] : [])
 );
 
 export const deleteAttestation = createWriteQuery(
@@ -1288,7 +1279,7 @@ export const deleteAttestation = createWriteQuery(
       .delete($attestations)
       .where(and(eq($attestations.type, type), eq($attestations.value, value)));
   },
-  ['attestations', 'contacts']
+  ['attestations', 'contactAttestations']
 );
 
 export const getAttestations = createReadQuery(
@@ -1328,6 +1319,20 @@ export const getUserAttestations = createReadQuery(
     });
   },
   ['attestations']
+);
+
+export const getChatForPin = createReadQuery(
+  'getChatForPin',
+  async ({ type, id }: Pick<Chat, 'type' | 'id'>, ctx: QueryCtx) => {
+    const fields = { columns: { id: true }, with: { pin: true } } as const;
+    return type === 'group'
+      ? ctx.db.query.groups.findFirst({ ...fields, where: eq($groups.id, id) })
+      : ctx.db.query.channels.findFirst({
+          ...fields,
+          where: eq($channels.id, id),
+        });
+  },
+  ['groups', 'channels', 'pins']
 );
 
 export const getPins = createReadQuery(
@@ -1757,13 +1762,92 @@ async function getLatestNotesByNotebook(
   return latest;
 }
 
-export const getChats = createReadQuery(
-  'getChats',
-  async (
-    ctx: QueryCtx
-  ): Promise<{ pinned: Chat[]; pending: Chat[]; unpinned: Chat[] }> => {
-    const denied = unreadableChannelIds(ctx, getCurrentUserId());
-    const groups = await ctx.db.query.groups.findMany({
+const standaloneChannelRelations = new Set([
+  'group',
+  'members',
+  'volumeSettings',
+  'pin',
+] as const);
+
+// Titles and search use the effective nickname. Avatars look up the
+// profile by contactId, so avoid copying it into every conversation.
+const chatListContact = { columns: { id: true, nickname: true } } as const;
+
+// The preview uses plain text and must still mask hidden posts and
+// blocked authors. Leave rich content and edit drafts in the post query.
+const chatListPost = {
+  columns: {
+    id: true,
+    channelId: true,
+    authorId: true,
+    type: true,
+    receivedAt: true,
+    sentAt: true,
+    textContent: true,
+    hidden: true,
+  },
+} as const;
+
+const chatChannelSelection = {
+  columns: {
+    id: true,
+    type: true,
+    groupId: true,
+    contactId: true,
+    title: true,
+    description: true,
+    iconImage: true,
+    iconImageColor: true,
+    currentUserIsMember: true,
+    currentUserIsHost: true,
+    lastPostId: true,
+    lastPostAt: true,
+    isPendingChannel: true,
+    isNewMatchedContact: true,
+    isDmInvite: true,
+  },
+  with: {
+    // Only the workspace title and avatar are shown here. Including
+    // group.lastPostAt would change every sibling row on a new post.
+    group: {
+      columns: {
+        id: true,
+        hostUserId: true,
+        currentUserIsMember: true,
+        currentUserIsHost: true,
+        title: true,
+        iconImage: true,
+        iconImageColor: true,
+        privacy: true,
+        haveInvite: true,
+        joinStatus: true,
+      },
+    },
+    volumeSettings: true,
+    unread: true,
+    members: {
+      with: {
+        contact: chatListContact,
+      },
+    },
+    pin: true,
+    lastPost: chatListPost,
+  },
+} as const;
+
+// Give the CTE and json_array the same column list to preserve Drizzle's
+// result order without depending on the schema's physical column names.
+const chatChannelFields = sql.join(
+  [
+    ...Object.keys(chatChannelSelection.columns),
+    ...Object.keys(chatChannelSelection.with),
+  ].map((name) => sql.identifier(name)),
+  sql`, `
+);
+
+function prepareChatQueries(db: QueryCtx['db'], user: string) {
+  const groups = db.query.groups
+    .findMany({
       where: or(
         eq($groups.currentUserIsMember, true),
         eq($groups.isNew, true),
@@ -1774,57 +1858,128 @@ export const getChats = createReadQuery(
       with: {
         volumeSettings: true,
         unread: true,
-        channels: {
-          where: (channel) => notInArray(channel.id, denied),
-          orderBy: [desc($channels.lastPostAt)],
-          with: {
-            lastPost: true,
-            unread: true,
-          },
-        },
         // Just need the first 4 members for avatar display
         members: {
           limit: 4,
           orderBy: [asc($chatMembers.joinedAt)],
           with: {
-            contact: true,
+            contact: chatListContact,
           },
         },
         pin: true,
-        lastPost: true,
+        lastPost: chatListPost,
       },
-    });
+    })
+    .prepare();
+  const query = db.query.channels.findMany({
+    ...chatChannelSelection,
+    where: canReadCachedChannel(db, user),
+  });
+  const channels = query.prepare();
+  if (!(channels instanceof RemotePreparedQuery)) {
+    return { groups, readChannels: () => channels.all() };
+  }
 
-    const channels = await ctx.db.query.channels.findMany({
-      where: (channel) => notInArray(channel.id, denied),
-      with: {
-        group: true,
-        volumeSettings: true,
-        unread: true,
-        members: {
-          with: {
-            contact: true,
-          },
-        },
-        pin: true,
-        lastPost: true,
-      },
+  // One string per channel avoids copying every field through WASM and
+  // the worker. It covers all joined data, even edits to a post in place.
+  const encoded = db.values<[string]>(sql`
+    WITH chats(${chatChannelFields}) AS ${query}
+    SELECT json_array(${chatChannelFields}) FROM chats
+  `);
+  type Channels = Awaited<typeof query>;
+
+  // The query key stays the same across refetches. Keep only the latest
+  // rows while that key and this database are still live.
+  const previous = new WeakMap<
+    readonly unknown[],
+    Map<string, Channels[number]>
+  >();
+  async function readChannels(
+    queryKey?: readonly unknown[]
+  ): Promise<Channels> {
+    if (!queryKey) return channels.all();
+    const rows = await encoded;
+    const last = previous.get(queryKey);
+    const next = new Map<string, Channels[number]>();
+    const result = rows.map(([row]) => {
+      const channel =
+        last?.get(row) ??
+        (channels.mapAllResult([JSON.parse(row)]) as Channels)[0];
+      next.set(row, channel);
+      return channel;
+    });
+    previous.set(queryKey, next);
+    return result;
+  }
+  return { groups, readChannels };
+}
+
+// The client is a long-lived proxy. Its query builders change on reset.
+// The prepared permission checks also bind the current account.
+function preparePerDatabase<T>(
+  prepare: (db: QueryCtx['db'], user: string) => T
+) {
+  const cache = new WeakMap<
+    QueryCtx['db']['query'],
+    { user: string; value: T }
+  >();
+  return (db: QueryCtx['db']) => {
+    const user = getCurrentUserId();
+    const cached = cache.get(db.query);
+    if (cached?.user === user) return cached.value;
+    const value = prepare(db, user);
+    cache.set(db.query, { user, value });
+    return value;
+  };
+}
+
+const getChatQueries = preparePerDatabase(prepareChatQueries);
+
+export const getChats = createReadQuery(
+  'getChats',
+  async (
+    { queryKey }: { queryKey?: readonly unknown[] },
+    ctx: QueryCtx
+  ): Promise<{ pinned: Chat[]; pending: Chat[]; unpinned: Chat[] }> => {
+    const queries = getChatQueries(ctx.db);
+    const [groupRows, channels] = await Promise.all([
+      queries.groups.all(),
+      queries.readChannels(queryKey),
+    ]);
+
+    // The channel list already includes lastPost and unread. Reuse them
+    // instead of joining and serializing both relations again for each group.
+    const channelsByGroup = new Map<string, Channel[]>();
+    for (const channel of channels) {
+      if (!channel.groupId) continue;
+      const summary = omit(channel, standaloneChannelRelations);
+      const list = channelsByGroup.get(channel.groupId);
+      if (list) list.push(summary);
+      else channelsByGroup.set(channel.groupId, [summary]);
+    }
+    const groups = groupRows.map((group) => {
+      const visible = (channelsByGroup.get(group.id) ?? []).sort(
+        (a, b) => (b.lastPostAt ?? -1) - (a.lastPostAt ?? -1)
+      );
+      const last = group.lastPost;
+      if (!last || visible.some((channel) => channel.id === last.channelId)) {
+        return { ...group, channels: visible };
+      }
+      // A saved workspace preview can point into a revoked channel.
+      // Fall back to the most recent readable post without rewriting the cache.
+      const head = visible.find((channel) => channel.lastPost);
+      return {
+        ...group,
+        channels: visible,
+        lastPost: head?.lastPost ?? null,
+        lastPostId: head?.lastPost?.id ?? null,
+        lastPostAt: head?.lastPostAt ?? null,
+      };
     });
 
     const notesActivityByGroup = await getGroupNotesActivity(groups, ctx);
 
     const groupChats: Chat[] = groups.map((g) => {
-      // The saved group head can still point into a revoked channel.
-      // The remaining channels are already ordered by last post time.
-      if (
-        g.lastPost &&
-        !g.channels.some((c) => c.id === g.lastPost?.channelId)
-      ) {
-        const head = g.channels.find((c) => c.lastPost);
-        g.lastPost = head?.lastPost ?? null;
-        g.lastPostId = g.lastPost?.id ?? null;
-        g.lastPostAt = head?.lastPostAt ?? null;
-      }
       // Temporary client-side workaround for TLON-6417. Group activity
       // recency includes membership and other events that should not reorder
       // the chat list. Keep the old post-based ordering, plus the narrower
@@ -1892,10 +2047,7 @@ export const getChats = createReadQuery(
     };
   },
   [
-    'groups',
-    'channels',
-    'channelReaders',
-    'chatMemberGroupRoles',
+    ...channelJoinTables,
     'posts',
     'contacts',
     'channelUnreads',
@@ -1936,7 +2088,7 @@ export const insertMembers = createWriteQuery(
       }
     }
   },
-  ['groups', 'chatMembers']
+  ({ members }) => (members.length ? ['groups', 'chatMembers'] : [])
 );
 
 export const insertGroups = createWriteQuery(
@@ -1945,16 +2097,11 @@ export const insertGroups = createWriteQuery(
     { groups, overWrite = true }: { groups: Group[]; overWrite?: boolean },
     ctx: QueryCtx
   ) => {
+    if (groups.length === 0) return;
     return withTransactionCtx(ctx, async (txCtx) => {
-      if (groups.length === 0) return;
       logger.log(
         'insertGroups: attempting to insert',
         groups.map((g) => g.id)
-      );
-      const currentGroups = await txCtx.db.query.groups.findMany();
-      logger.log(
-        'insertGroups: existing groups',
-        currentGroups.map((g) => g.id)
       );
       for (const group of groups) {
         logger.log('insertGroups: inserting group', group.id);
@@ -2016,34 +2163,34 @@ export const insertGroups = createWriteQuery(
               ),
             });
 
-          const channels = await txCtx.db.query.channels.findMany({
-            where: eq($channels.groupId, group.id),
-          });
-          const toDelete = channels
-            .map((c) => c.id)
-            .filter(
-              (id) => group.channels?.find((c) => c.id === id) === undefined
+          await txCtx.db.delete($channels).where(
+            and(
+              eq($channels.groupId, group.id),
+              notInArray(
+                $channels.id,
+                group.channels.map((channel) => channel.id)
+              )
+            )
+          );
+
+          // An omitted role list leaves existing permissions alone. An
+          // explicit empty list clears them.
+          const channelsWithReaders = group.channels.filter(
+            (channel) => channel.readerRoles != null
+          );
+          if (channelsWithReaders.length) {
+            await txCtx.db.delete($channelReaders).where(
+              inArray(
+                $channelReaders.channelId,
+                channelsWithReaders.map((channel) => channel.id)
+              )
             );
-          logger.log('insertGroups: deleting channels', toDelete);
-          await txCtx.db
-            .delete($channels)
-            .where(inArray($channels.id, toDelete));
-
-          // Then handle reader roles separately
-          for (const channel of group.channels) {
-            if (channel.readerRoles) {
-              // Clear existing reader roles
-              await txCtx.db
-                .delete($channelReaders)
-                .where(eq($channelReaders.channelId, channel.id));
-
-              if (channel.readerRoles.length > 0) {
-                // Insert new reader roles
-                await txCtx.db
-                  .insert($channelReaders)
-                  .values(channel.readerRoles);
-              }
-            }
+            const readers = channelsWithReaders.flatMap(
+              (channel) => channel.readerRoles ?? []
+            );
+            await batchAction(readers, async (batch) => {
+              await txCtx.db.insert($channelReaders).values(batch);
+            });
           }
 
           logger.log('insertGroups: finished inserting channels');
@@ -2296,36 +2443,34 @@ export const insertUnjoinedGroups = createWriteQuery(
     if (groups.length === 0) return;
     logger.log('insertUnjoinedGroups', groups.length);
 
+    // Foreigns can omit the whole preview, and /gangs previews omit the
+    // member count. Keep omitted fields on conflict, but apply explicit nulls.
+    const batches = new Map<string, { omitted: string[]; rows: Group[] }>();
+    for (const group of groups) {
+      const omitted = GROUP_META_COLUMNS.filter((key) => !(key in group));
+      const key = omitted.join(',');
+      const batch = batches.get(key);
+      if (batch) {
+        batch.rows.push(group);
+      } else {
+        batches.set(key, { omitted, rows: [group] });
+      }
+    }
+
     return withTransactionCtx(ctx, async (txCtx) => {
-      if (groups.length === 0) return;
-
-      // ensure we never delete metadata if we get a partial for some reason
-      // during the join process
-      const existingUnjoined = await getUnjoinedGroupMeta(txCtx);
-      const compositeUnjoined = getCompositeGroups(groups, existingUnjoined);
-
-      await txCtx.db
-        .insert($groups)
-        .values(compositeUnjoined)
-        .onConflictDoUpdate({
-          target: $groups.id,
-          setWhere: eq($groups.currentUserIsMember, false),
-          set: conflictUpdateSetAll($groups),
-        });
+      for (const { omitted, rows } of batches.values()) {
+        await txCtx.db
+          .insert($groups)
+          .values(rows)
+          .onConflictDoUpdate({
+            target: $groups.id,
+            setWhere: eq($groups.currentUserIsMember, false),
+            set: conflictUpdateSetAll($groups, omitted),
+          });
+      }
     });
   },
-  ['groups']
-);
-
-export const getUnjoinedGroupMeta = createReadQuery(
-  'getUnjoinedGroupMeta',
-  async (ctx: QueryCtx) => {
-    return ctx.db.query.groups.findMany({
-      where: eq($groups.currentUserIsMember, false),
-      columns: GROUP_META_COLUMNS,
-    });
-  },
-  ['groups']
+  (groups) => (groups.length ? ['groups'] : [])
 );
 
 export const getUnjoinedGroups = createReadQuery(
@@ -2383,7 +2528,7 @@ export const insertContextLensRuns = createWriteQuery(
         setWhere: lte($contextLensRuns.receivedAt, sql`excluded.received_at`),
       });
   },
-  ['contextLensRuns']
+  (runs) => (runs.length ? ['contextLensRuns'] : [])
 );
 
 export const getContextLensRun = createReadQuery(
@@ -2468,33 +2613,29 @@ export const getContextLensBotShips = createReadQuery(
   ['contextLensRuns']
 );
 
-export const getContextLensBotsInChat = createReadQuery(
-  'getContextLensBotsInChat',
-  async ({ chatId }: { chatId: string }, ctx: QueryCtx) => {
-    const [botRows, memberRows] = await Promise.all([
-      ctx.db
-        .selectDistinct({ botShip: $contextLensRuns.botShip })
-        .from($contextLensRuns),
-      ctx.db
-        .select({
-          contactId: $chatMembers.contactId,
-          status: $chatMembers.status,
-        })
-        .from($chatMembers)
-        .where(eq($chatMembers.chatId, chatId)),
-    ]);
-    // chatMembers.status is only set for invite flows; anything but 'invited'
-    // counts as present. Compare sig-normalized since botShip comes from the
-    // gateway and contactId from groups sync.
-    const members = new Set(
-      memberRows
-        .filter((row) => row.status !== 'invited')
-        .map((row) => preSig(row.contactId))
-    );
-    const botShips = new Set(botRows.map((row) => preSig(row.botShip)));
-    return [...botShips].filter((ship) => members.has(ship));
+export const hasContextLensBotInChat = createReadQuery(
+  'hasContextLensBotInChat',
+  async (
+    { chatId, botShips }: { chatId: string; botShips: string[] },
+    ctx: QueryCtx
+  ) => {
+    // Probe both ship spellings by (chat, contact) so the lookup can use
+    // the membership key without normalizing every member of a large group.
+    const ids = botShips.flatMap((ship) => [preSig(ship), desig(ship)]);
+    const [member] = await ctx.db
+      .select({ contactId: $chatMembers.contactId })
+      .from($chatMembers)
+      .where(
+        and(
+          eq($chatMembers.chatId, chatId),
+          inArray($chatMembers.contactId, ids),
+          joinedMember
+        )
+      )
+      .limit(1);
+    return !!member;
   },
-  ['contextLensRuns', 'chatMembers']
+  ['chatMembers']
 );
 
 type BucketEntryRow = typeof $bucketEntries.$inferInsert;
@@ -2843,6 +2984,7 @@ export const getBucketCountsByChannel = createReadQuery(
 export const insertChannelPerms = createWriteQuery(
   'insertChannelPerms',
   async (channelsInit: Omit<ChannelInit, 'order'>[], ctx: QueryCtx) => {
+    if (!channelsInit.length) return;
     const writers = channelsInit.flatMap((chanInit) =>
       (chanInit.writers || []).map((writer) => ({
         channelId: chanInit.channelId,
@@ -2895,7 +3037,8 @@ export const insertChannelPerms = createWriteQuery(
         });
     }
   },
-  ['channelWriters', 'channelReaders', 'channels']
+  (channels) =>
+    channels.length ? ['channelWriters', 'channelReaders', 'channels'] : []
 );
 
 export const insertChannelOrder = createWriteQuery(
@@ -2904,20 +3047,25 @@ export const insertChannelOrder = createWriteQuery(
     channelsInit: Pick<ChannelInit, 'channelId' | 'order'>[],
     ctx: QueryCtx
   ) => {
-    await withTransactionCtx(ctx, async (txc) => {
-      await Promise.all(
-        channelsInit.map(async (chanInit) => {
-          if (!chanInit.order) return;
-
-          await txc.db
-            .update($channels)
-            .set({ order: chanInit.order })
-            .where(eq($channels.id, chanInit.channelId));
-        })
-      );
-    });
+    if (!channelsInit.length) return;
+    await withTransactionCtx(ctx, (txCtx) =>
+      batchAction(channelsInit, async (batch) => {
+        // Init includes an order for every channel, usually an empty array.
+        // Update existing rows together without creating absent channels.
+        const rows = batch.map(
+          ({ channelId, order }) =>
+            sql`(${channelId}, ${sql.param(order, $channels.order)})`
+        );
+        await txCtx.db.run(sql`
+          WITH orders(channel_id, value) AS (VALUES ${sql.join(rows, sql`, `)})
+          UPDATE ${$channels} SET posts_order = orders.value
+          FROM orders WHERE ${$channels.id} = orders.channel_id
+            AND ${$channels.order} IS NOT orders.value
+        `);
+      })
+    );
   },
-  ['channels']
+  (channels) => (channels.length ? ['channels'] : [])
 );
 
 export const getChannelHasBotPost = createReadQuery(
@@ -3038,9 +3186,7 @@ export const getJoinedGroupSeats = createReadQuery(
       .where(
         and(
           eq($chatMembers.membershipType, 'group'),
-          // status is only set for invite flows; anything but 'invited' is a
-          // joined seat (see getContextLensBotsInChat).
-          or(isNull($chatMembers.status), ne($chatMembers.status, 'invited')),
+          joinedMember,
           inArray($chatMembers.contactId, contactIds)
         )
       );
@@ -3146,7 +3292,7 @@ export const addGroupInvites = createWriteQuery(
       )
       .onConflictDoNothing();
   },
-  ['groupMemberInvites']
+  ({ contactIds }) => (contactIds.length ? ['groupMemberInvites'] : [])
 );
 
 export const getGroupInvites = createReadQuery(
@@ -3186,7 +3332,7 @@ export const insertGroupJoinRequests = createWriteQuery(
         set: conflictUpdateSetAll($groupJoinRequests),
       });
   },
-  ['groupJoinRequests']
+  (requests) => (requests.length ? ['groupJoinRequests'] : [])
 );
 
 export const getGroupJoinRequests = createReadQuery(
@@ -3215,7 +3361,7 @@ export const deleteGroupJoinRequests = createWriteQuery(
         )
       );
   },
-  ['groupJoinRequests']
+  ({ contactIds }) => (contactIds.length ? ['groupJoinRequests'] : [])
 );
 
 export const addGroupMemberBans = createWriteQuery(
@@ -3232,7 +3378,7 @@ export const addGroupMemberBans = createWriteQuery(
       )
       .onConflictDoNothing();
   },
-  ['groupMemberBans']
+  ({ contactIds }) => (contactIds.length ? ['groupMemberBans'] : [])
 );
 
 export const getGroupMemberBans = createReadQuery(
@@ -3258,7 +3404,7 @@ export const deleteGroupMemberBans = createWriteQuery(
         )
       );
   },
-  ['groupMemberBans']
+  ({ contactIds }) => (contactIds.length ? ['groupMemberBans'] : [])
 );
 
 export const addGroupRankBans = createWriteQuery(
@@ -3275,7 +3421,7 @@ export const addGroupRankBans = createWriteQuery(
       )
       .onConflictDoNothing();
   },
-  ['groupRankBans']
+  ({ ranks }) => (ranks.length ? ['groupRankBans'] : [])
 );
 
 export const getGroupRankBans = createReadQuery(
@@ -3301,7 +3447,7 @@ export const deleteGroupRankBans = createWriteQuery(
         )
       );
   },
-  ['groupRankBans']
+  ({ ranks }) => (ranks.length ? ['groupRankBans'] : [])
 );
 
 export const addChatMembersToRoles = createWriteQuery(
@@ -3338,7 +3484,10 @@ export const addChatMembersToRoles = createWriteQuery(
         ],
       });
   },
-  ['chatMembers', 'chatMemberGroupRoles']
+  ({ contactIds, roleIds }) =>
+    contactIds.length && roleIds.length
+      ? ['chatMembers', 'chatMemberGroupRoles']
+      : []
 );
 
 export const removeChatMembersFromRoles = createWriteQuery(
@@ -3366,7 +3515,8 @@ export const removeChatMembersFromRoles = createWriteQuery(
         )
       );
   },
-  ['chatMemberGroupRoles']
+  ({ contactIds, roleIds }) =>
+    contactIds.length && roleIds.length ? ['chatMemberGroupRoles'] : []
 );
 
 export const removeChatMembers = createWriteQuery(
@@ -3385,7 +3535,7 @@ export const removeChatMembers = createWriteQuery(
         )
       );
   },
-  ['chatMembers', 'groups']
+  ({ contactIds }) => (contactIds.length ? ['chatMembers', 'groups'] : [])
 );
 
 // Stores the members of one roster page. A page carries every role each of
@@ -3443,18 +3593,18 @@ export const insertGroupMembersPage = createWriteQuery(
       }
     });
   },
-  ['groups', 'chatMembers', 'chatMemberGroupRoles']
+  ({ members }) =>
+    members.length ? ['groups', 'chatMembers', 'chatMemberGroupRoles'] : []
 );
 
-// The stored count alone, without loading the group's members.
-export const getStoredMemberCount = createReadQuery(
-  'getStoredMemberCount',
+// Checking whether a group needs a sync must not hydrate its roster.
+export const getGroupSyncState = createReadQuery(
+  'getGroupSyncState',
   async ({ groupId }: { groupId: string }, ctx: QueryCtx) => {
-    const row = await ctx.db.query.groups.findFirst({
+    return ctx.db.query.groups.findFirst({
       where: eq($groups.id, groupId),
-      columns: { memberCount: true },
+      columns: { memberCount: true, syncedAt: true },
     });
-    return row?.memberCount ?? null;
   },
   ['groups']
 );
@@ -3488,12 +3638,7 @@ export const getGroupMemberIds = createReadQuery(
         and(
           eq($chatMembers.chatId, groupId),
           eq($chatMembers.membershipType, 'group'),
-          seatedOnly
-            ? or(
-                isNull($chatMembers.status),
-                not(eq($chatMembers.status, 'invited'))
-              )
-            : undefined
+          seatedOnly ? joinedMember : undefined
         )
       );
     return rows.map((row) => row.contactId);
@@ -3648,23 +3793,31 @@ export const setVolumes = createWriteQuery(
     }: { volumes: VolumeSettings[]; deleteOthers?: boolean },
     ctx: QueryCtx
   ) => {
-    if (!volumes.length) return;
-    await ctx.db
+    if (!volumes.length) return false;
+    const updated = await ctx.db
       .insert($volumeSettings)
       .values(volumes)
       .onConflictDoUpdate({
         target: $volumeSettings.itemId,
-        set: conflictUpdateSetAll($volumeSettings),
-      });
+        ...conflictUpdateIfChanged($volumeSettings),
+      })
+      .returning(changeMarker)
+      .get();
 
-    if (deleteOthers) {
-      const ids = volumes.map((v) => v.itemId);
-      await ctx.db
-        .delete($volumeSettings)
-        .where(not(inArray($volumeSettings.itemId, ids)));
-    }
+    if (!deleteOthers) return !!updated;
+    const removed = await ctx.db
+      .delete($volumeSettings)
+      .where(
+        notInArray(
+          $volumeSettings.itemId,
+          volumes.map((v) => v.itemId)
+        )
+      )
+      .returning(changeMarker)
+      .get();
+    return !!(updated || removed);
   },
-  ['volumeSettings']
+  (_, changed) => (changed ? ['volumeSettings'] : [])
 );
 
 export const removeVolumeLevels = createWriteQuery(
@@ -3672,9 +3825,11 @@ export const removeVolumeLevels = createWriteQuery(
   async ({ itemIds }: { itemIds: string[] }, ctx: QueryCtx) => {
     return ctx.db
       .delete($volumeSettings)
-      .where(inArray($volumeSettings.itemId, itemIds));
+      .where(inArray($volumeSettings.itemId, itemIds))
+      .returning(changeMarker)
+      .get();
   },
-  ['volumeSettings']
+  (_, removed) => (removed ? ['volumeSettings'] : [])
 );
 
 export const getVolumeSetting = createReadQuery(
@@ -3833,6 +3988,16 @@ export const getGroupUnread = createReadQuery(
   ['groupUnreads']
 );
 
+export const getGroupWithUnread = createReadQuery(
+  'getGroupWithUnread',
+  async (groupId: string, ctx: QueryCtx) =>
+    ctx.db.query.groups.findFirst({
+      where: eq($groups.id, groupId),
+      with: { unread: true },
+    }),
+  ['groups', 'groupUnreads']
+);
+
 export const getBaseUnread = createReadQuery(
   'getBaseUnread',
   async (ctx: QueryCtx) => {
@@ -3964,30 +4129,69 @@ export const deleteAbsentDmChannels = createWriteQuery(
   ['channels', 'posts', 'chatMembers']
 );
 
-export const getAllMultiDms = createReadQuery(
-  'getAllMultiDms',
-  async (ctx: QueryCtx) => {
-    return ctx.db.query.channels.findMany({
-      where: eq($channels.type, 'groupDm'),
-      with: {
-        members: true,
-      },
+export const getMultiDm = createReadQuery(
+  'getMultiDm',
+  async (memberIds: string[], ctx: QueryCtx) => {
+    // Membership is unique per (chat, contact). These chats include every
+    // participant, but may also include others who must not see this DM.
+    const candidates = ctx.db
+      .select({ chatId: $chatMembers.chatId })
+      .from($chatMembers)
+      .where(inArray($chatMembers.contactId, memberIds))
+      .groupBy($chatMembers.chatId)
+      .having(eq(count(), memberIds.length));
+    const dms = await ctx.db.query.channels.findMany({
+      where: and(
+        eq($channels.type, 'groupDm'),
+        inArray($channels.id, candidates)
+      ),
+      with: { members: true },
     });
+    return dms.find((dm) => dm.members.length === memberIds.length);
   },
-  []
+  ['channels', 'chatMembers']
 );
 
-export const getAllSingleDms = createReadQuery(
-  'getAllSingleDms',
-  async (ctx: QueryCtx) => {
-    return ctx.db.query.channels.findMany({
-      where: eq($channels.type, 'dm'),
+export const getSingleDm = createReadQuery(
+  'getSingleDm',
+  async (id: string, ctx: QueryCtx) => {
+    return ctx.db.query.channels.findFirst({
+      where: and(eq($channels.id, id), eq($channels.type, 'dm')),
+      with: { members: true },
+    });
+  },
+  ['channels', 'chatMembers']
+);
+
+export const getPostActionChannel = createReadQuery(
+  'getPostActionChannel',
+  async (id: string, ctx: QueryCtx) => {
+    return ctx.db.query.channels.findFirst({
+      where: eq($channels.id, id),
+      columns: {
+        id: true,
+        type: true,
+        groupId: true,
+        contactId: true,
+        isPendingChannel: true,
+      },
       with: {
-        members: true,
+        group: {
+          columns: { id: true, privacy: true },
+          // getModelAnalytics only distinguishes single and multi-topic
+          // groups. Match getGroup's joined channels without its roster.
+          with: {
+            channels: {
+              where: eq($channels.currentUserIsMember, true),
+              columns: { id: true },
+              limit: 2,
+            },
+          },
+        },
       },
     });
   },
-  []
+  ['channels', 'groups']
 );
 
 export const getChannelWithRelations = createReadQuery(
@@ -4099,7 +4303,7 @@ export const insertChannels = createWriteQuery(
       await insertChannelsInternal(channels, txCtx);
     });
   },
-  ['channels', 'posts', 'groups']
+  (channels) => (channels.length ? ['channels', 'posts', 'groups'] : [])
 );
 
 export const updateChannel = createWriteQuery(
@@ -4151,6 +4355,7 @@ export const updateChannel = createWriteQuery(
 export const deleteChannels = createWriteQuery(
   'deleteChannels',
   async (channels: string[], ctx: QueryCtx) => {
+    if (!channels.length) return;
     logger.log(`deleteChannels`, channels);
     await ctx.db.delete($posts).where(inArray($posts.channelId, channels));
     await ctx.db
@@ -4169,14 +4374,17 @@ export const deleteChannels = createWriteQuery(
     await ctx.db.delete($channels).where(inArray($channels.id, channels));
     return;
   },
-  [
-    'channels',
-    'posts',
-    'chatMembers',
-    'buckets',
-    'bucketEntries',
-    'bucketUploads',
-  ]
+  (channels) =>
+    channels.length
+      ? [
+          'channels',
+          'posts',
+          'chatMembers',
+          'buckets',
+          'bucketEntries',
+          'bucketUploads',
+        ]
+      : []
 );
 
 export const addNavSectionToGroup = createWriteQuery(
@@ -4523,6 +4731,15 @@ export const setLeftGroups = createWriteQuery(
   ['groups', 'channels']
 );
 
+// SQLite only uses the partial channel indexes when it can prove their
+// predicates at prepare time. Keep these constants literal, including the
+// != operator (NOT (type = ?) doesn't match posts_channel_last_seq).
+const nonReplyPost = sql`${$posts.type} != 'reply'`;
+const previewablePost = and(
+  nonReplyPost,
+  or(isNull($posts.isDeleted), sql`${$posts.isDeleted} = 0`)
+);
+
 export const checkUnreadChannelBackfill = createReadQuery(
   'checkUnreadChannelBackfill',
   async (
@@ -4536,6 +4753,7 @@ export const checkUnreadChannelBackfill = createReadQuery(
     ctx: QueryCtx
   ) => {
     const post = await ctx.db.query.posts.findFirst({
+      columns: { id: true, sequenceNum: true },
       where: eq($posts.id, postId),
     });
     if (!post?.sequenceNum) {
@@ -4543,9 +4761,10 @@ export const checkUnreadChannelBackfill = createReadQuery(
     }
 
     const newerPosts = await ctx.db.query.posts.findMany({
+      columns: { id: true, sequenceNum: true },
       where: and(
         eq($posts.channelId, channelId),
-        not(eq($posts.type, 'reply')),
+        nonReplyPost,
         gte($posts.sequenceNum, post.sequenceNum)
       ),
       orderBy: [asc($posts.sequenceNum)],
@@ -4603,6 +4822,7 @@ export const getLatestChannelSequenceNum = createReadQuery(
     ctx: QueryCtx
   ): Promise<number | null> => {
     const channel = await ctx.db.query.channels.findFirst({
+      columns: { lastPostSequenceNum: true },
       where: eq($channels.id, options.channelId),
     });
 
@@ -4641,29 +4861,39 @@ export const getLatestChannelSequenceNums = createReadQuery(
   ['channels']
 );
 
+type ChannelHead = { channelId: string; sequenceNum: number };
+
 export const setLatestChannelSequenceNum = createWriteQuery(
   'setLatestChannelSequenceNum',
-  async (
-    options: { channelId: string; sequenceNum: number },
-    ctx: QueryCtx
-  ) => {
-    await ctx.db
+  async (options: ChannelHead, ctx: QueryCtx) => {
+    // A delayed page can describe an older head than a live post already stored.
+    const changed = await ctx.db
       .update($channels)
-      .set({
-        lastPostSequenceNum: options.sequenceNum,
-      })
-      .where(eq($channels.id, options.channelId));
+      .set({ lastPostSequenceNum: options.sequenceNum })
+      .where(
+        and(
+          eq($channels.id, options.channelId),
+          or(
+            isNull($channels.lastPostSequenceNum),
+            lt($channels.lastPostSequenceNum, options.sequenceNum)
+          )
+        )
+      )
+      .returning(changeMarker)
+      .get();
+    return !!changed;
   },
-  ['channels']
+  (_, changed) => (changed ? ['channels'] : [])
 );
 
 export const getNextSequenceNumber = createReadQuery(
   'getNextSequenceNumber',
   async (options: { channelId: string }, ctx: QueryCtx): Promise<number> => {
     const channel = await ctx.db.query.channels.findFirst({
+      columns: {},
       where: eq($channels.id, options.channelId),
       with: {
-        lastPost: true,
+        lastPost: { columns: { sequenceNum: true } },
       },
     });
 
@@ -4699,7 +4929,7 @@ export const getSequencedChannelPosts = createReadQuery(
       const dbPosts = await ctx.db.query.posts.findMany({
         where: and(
           eq($posts.channelId, options.channelId),
-          not(eq($posts.type, 'reply')),
+          nonReplyPost,
           gt($posts.sequenceNum, 0),
           isNull($posts.deliveryStatus)
         ),
@@ -4744,7 +4974,7 @@ export const getSequencedChannelPosts = createReadQuery(
       const dbPosts = await ctx.db.query.posts.findMany({
         where: and(
           eq($posts.channelId, options.channelId),
-          not(eq($posts.type, 'reply')),
+          nonReplyPost,
           gt($posts.sequenceNum, 0),
           lt($posts.sequenceNum, options.cursorSequenceNum),
           isNull($posts.deliveryStatus)
@@ -4802,7 +5032,7 @@ export const getSequencedChannelPosts = createReadQuery(
       const dbPosts = await ctx.db.query.posts.findMany({
         where: and(
           eq($posts.channelId, options.channelId),
-          not(eq($posts.type, 'reply')),
+          nonReplyPost,
           gt($posts.sequenceNum, options.cursorSequenceNum),
           isNull($posts.deliveryStatus)
         ),
@@ -4842,7 +5072,7 @@ export const getSequencedChannelPosts = createReadQuery(
         if (post.sequenceNum !== seq + 1) {
           break;
         }
-        contiguousNewerPosts.unshift(post);
+        contiguousNewerPosts.push(post);
         seq++;
       }
 
@@ -4851,7 +5081,7 @@ export const getSequencedChannelPosts = createReadQuery(
         contiguousNewerPosts
       );
 
-      return contiguousNewerPosts;
+      return contiguousNewerPosts.reverse();
     }
 
     // mode: around
@@ -4863,7 +5093,7 @@ export const getSequencedChannelPosts = createReadQuery(
       const dbPosts = await ctx.db.query.posts.findMany({
         where: and(
           eq($posts.channelId, options.channelId),
-          not(eq($posts.type, 'reply')),
+          nonReplyPost,
           gt($posts.sequenceNum, 0),
           gte($posts.sequenceNum, lowerBound),
           lte($posts.sequenceNum, upperBound),
@@ -5057,9 +5287,23 @@ export const getChannelSearchResults = createReadQuery(
   []
 );
 
+export function hasChanges(result: ChangesResult) {
+  return (
+    result.posts.length > 0 ||
+    result.groups.length > 0 ||
+    result.contacts.length > 0 ||
+    result.deletedChannelIds.length > 0 ||
+    result.unreads.channelUnreads.length > 0 ||
+    result.unreads.groupUnreads.length > 0 ||
+    result.unreads.threadActivity.length > 0 ||
+    !!result.unreads.baseUnread
+  );
+}
+
 export const insertChanges = createWriteQuery(
   'insertChanges',
   async (input: ChangesResult, ctx: QueryCtx) => {
+    if (!hasChanges(input)) return;
     try {
       await perfTime(
         'insertChanges.transaction',
@@ -5115,20 +5359,65 @@ export const insertChanges = createWriteQuery(
       throw e;
     }
   },
-  ['channels']
+  ({ posts }) => (posts.length ? ['channels'] : [])
 );
+
+// A range can include a changed preview even when the server head is
+// unchanged. Only skip preview maintenance for a page strictly behind both
+// stored previews. Read their keys in the same transaction as the insert.
+async function isHistoryOnly(posts: Post[], head: ChannelHead, ctx: QueryCtx) {
+  if (
+    posts.some(
+      (p) =>
+        p.channelId !== head.channelId ||
+        (p.sequenceNum ?? 0) >= head.sequenceNum ||
+        p.replies?.length
+    )
+  ) {
+    return false;
+  }
+  const [preview] = await ctx.db
+    .select({
+      id: $posts.id,
+      sentAt: $posts.sentAt,
+      at: $channels.lastPostAt,
+      groupAt: $groups.lastPostAt,
+      groupId: $channels.groupId,
+    })
+    .from($channels)
+    .innerJoin($posts, eq($channels.lastPostId, $posts.id))
+    .leftJoin($groups, eq($channels.groupId, $groups.id))
+    .where(
+      and(
+        eq($channels.id, head.channelId),
+        gte($channels.lastPostSequenceNum, head.sequenceNum)
+      )
+    );
+  if (!preview?.at || (preview.groupId && !preview.groupAt)) return false;
+  const cutoff = Math.min(preview.at, preview.groupAt ?? preview.at);
+  return posts.every(
+    (p) =>
+      p.receivedAt < cutoff &&
+      p.id !== preview.id &&
+      // A confirmed post can replace a pending one under a different id.
+      p.sentAt !== preview.sentAt
+  );
+}
 
 export const insertChannelPosts = createWriteQuery(
   'insertChannelPosts',
   async (
     {
       posts,
+      head,
     }: {
       posts: Post[];
+      head?: ChannelHead;
     },
     ctx: QueryCtx
   ) => {
     if (!posts.length) {
+      if (head) await setLatestChannelSequenceNum(head, ctx);
       return;
     }
     return withTransactionCtx(ctx, async (txCtx) => {
@@ -5136,7 +5425,9 @@ export const insertChannelPosts = createWriteQuery(
         'inserting posts',
         posts.map((p) => p.id)
       );
-      await insertPosts(posts, txCtx);
+      const historyOnly = head && (await isHistoryOnly(posts, head, txCtx));
+      await insertPosts(posts, txCtx, historyOnly);
+      if (head && !historyOnly) await setLatestChannelSequenceNum(head, txCtx);
       logger.log('inserted posts');
     });
   },
@@ -5157,12 +5448,12 @@ export const insertLatestPosts = createWriteQuery(
       await insertPosts(posts, txCtx);
     });
   },
-  ['posts', 'channels']
+  (posts) => (posts.length ? ['posts', 'channels'] : [])
 );
 
 const insertPostsBatchSize = 300;
 
-async function insertPosts(posts: Post[], ctx: QueryCtx) {
+async function insertPosts(posts: Post[], ctx: QueryCtx, historyOnly = false) {
   // Snapshots can include nested replies already reflected in the parent's
   // replyCount. Persist both in the same transaction so later reply events
   // recognize those rows instead of incrementing the count a second time.
@@ -5172,11 +5463,15 @@ async function insertPosts(posts: Post[], ctx: QueryCtx) {
   ]);
   for (let i = 0; i < postsWithReplies.length; i += insertPostsBatchSize) {
     const batch = postsWithReplies.slice(i, i + insertPostsBatchSize);
-    await insertPostsBatch(batch, ctx);
+    await insertPostsBatch(batch, ctx, historyOnly);
   }
 }
 
-async function insertPostsBatch(posts: Post[], ctx: QueryCtx) {
+async function insertPostsBatch(
+  posts: Post[],
+  ctx: QueryCtx,
+  historyOnly: boolean
+) {
   logger.log(
     'inserting post batch',
     posts.map((p) => [p.id, p.channelId])
@@ -5294,17 +5589,21 @@ async function insertPostsBatch(posts: Post[], ctx: QueryCtx) {
       }
 
       logger.log('inserted posts');
-      await perfTime(
-        'insertPostsBatch.setLastPosts',
-        () =>
-          recovered
-            ? reconcileLastPosts(
-                [...new Set(posts.map((p) => p.channelId))],
-                ctx
-              )
-            : setLastPosts(posts, ctx),
-        { channels: uniqueChannels }
-      );
+      if (!historyOnly || recovered) {
+        await perfTime(
+          'insertPostsBatch.setLastPosts',
+          () =>
+            recovered
+              ? reconcileLastPosts(
+                  [...new Set(posts.map((p) => p.channelId))],
+                  ctx
+                )
+              : setLastPosts(posts, ctx),
+          { channels: uniqueChannels }
+        );
+        // Edits can change the visible preview without advancing the server head.
+        ctx.pendingEffects.add('channels');
+      }
       logger.log('set last posts');
       await perfTime('insertPostsBatch.clearMatchedPendingPosts', () =>
         clearMatchedPendingPosts(
@@ -5321,18 +5620,73 @@ async function insertPostsBatch(posts: Post[], ctx: QueryCtx) {
   );
 }
 
+// Keep large bodies out of the JSON metadata. SQLite would otherwise read
+// the whole message for every json_extract, even to get a single flag.
+const postBodies = [
+  'content',
+  'textContent',
+  'blob',
+  'draft',
+  'lastEditContent',
+] as const;
+const postColumns = Object.entries(getTableColumns($posts)).filter(
+  ([, column]) => !column.generated
+);
+const postFields = postColumns.filter(
+  ([key]) => !['groupId', ...postBodies].includes(key)
+);
+const postValues = Object.fromEntries(
+  postFields.map(([key], i) => [key, snapshotValue(i)])
+);
+
+function postGroupId(channelId: string | SQLWrapper) {
+  return sql`(SELECT ${$channels.groupId} FROM ${$channels} WHERE ${$channels.id} = ${channelId})`;
+}
+
+const postProjection = sql.join(
+  postColumns.map(([key]) => {
+    if (key === 'groupId') return postGroupId(postValues.channelId);
+    return postValues[key] ?? sql.identifier(key);
+  }),
+  sql`, `
+);
+const postBodyNames = sql.join(
+  postBodies.map((key) => sql.identifier(key)),
+  sql`, `
+);
+const postUpdate = conflictUpdateSetAll($posts, ['hidden']);
+
+function postInsert(posts: Post[], ctx: QueryCtx) {
+  const insert = ctx.db.insert($posts);
+  if (posts.length === 1) {
+    const post = posts[0];
+    return insert.values({ ...post, groupId: postGroupId(post.channelId) });
+  }
+
+  const rows = posts.map((post) => {
+    const values = postFields.map(([key, column]) => {
+      const field = post[key as keyof Post];
+      const value = field === undefined ? column.default : field;
+      return value == null ? null : column.mapToDriverValue(value);
+    });
+    const bodies = postBodies.map((key) =>
+      sql.param(post[key] ?? null, $posts[key])
+    );
+    return sql`(${JSON.stringify(values)}, ${sql.join(bodies, sql`, `)})`;
+  });
+  // Match Drizzle's column order, scalar defaults and JSON encoders. SQLite
+  // requires WHERE before ON CONFLICT in INSERT ... SELECT.
+  return insert.select(sql`
+    WITH snapshot(value, ${postBodyNames}) AS (VALUES ${sql.join(rows, sql`, `)})
+    SELECT ${postProjection} FROM snapshot WHERE true
+  `);
+}
+
 function upsertPosts(posts: Post[], ctx: QueryCtx) {
-  return ctx.db
-    .insert($posts)
-    .values(
-      posts.map((p) => ({
-        ...p,
-        groupId: sql`(SELECT ${$channels.groupId} FROM ${$channels} WHERE ${$channels.id} = ${p.channelId})`,
-      }))
-    )
+  return postInsert(posts, ctx)
     .onConflictDoUpdate({
       target: $posts.id,
-      set: conflictUpdateSetAll($posts, ['hidden']),
+      set: postUpdate,
     })
     .onConflictDoUpdate({
       target: [
@@ -5341,7 +5695,7 @@ function upsertPosts(posts: Post[], ctx: QueryCtx) {
         $posts.sentAt,
         $posts.sequenceNum,
       ],
-      set: conflictUpdateSetAll($posts, ['hidden']),
+      set: postUpdate,
     });
 }
 
@@ -5417,26 +5771,22 @@ function channelKind(channelId: string) {
 
 async function deleteReplacedCachedPosts(replacers: Post[], ctx: QueryCtx) {
   if (!replacers.length) return;
-  // Delete outstanding optimistic top-level rows whose (channelId, sentAt,
-  // authorId) tuple matches an incoming real post.
-  //
-  // Replies also have sequence_number = 0 (see toPostReplyData), so we also
-  // require parent_id IS NULL — keeps the lookup scoped to the
-  // posts_cached_index partial index (which shares this predicate) and rules
-  // out the theoretical case where a reply and a real top-level post share
-  // the composite tuple.
-  const matches = replacers.map((p) =>
+  // Look up each incoming tuple in cache_id before excluding replies (which
+  // also have sequence_number = 0). With parent_id IS NULL inside the lookup,
+  // SQLite can scan every top-level message for a single page.
+  const keys = replacers.map((p) => [p.channelId, p.authorId, p.sentAt]);
+  await ctx.db.delete($posts).where(
     and(
-      eq($posts.channelId, p.channelId),
-      eq($posts.sentAt, p.sentAt),
-      eq($posts.authorId, p.authorId)
+      isNull($posts.parentId),
+      sql`rowid IN (
+          SELECT ${$posts}.rowid FROM json_each(${JSON.stringify(keys)}) AS incoming
+          JOIN ${$posts} ON ${$posts.channelId} = json_extract(incoming.value, '$[0]')
+            AND ${$posts.authorId} = json_extract(incoming.value, '$[1]')
+            AND ${$posts.sentAt} = json_extract(incoming.value, '$[2]')
+            AND ${$posts.sequenceNum} = 0
+        )`
     )
   );
-  await ctx.db
-    .delete($posts)
-    .where(
-      and(eq($posts.sequenceNum, 0), isNull($posts.parentId), or(...matches))
-    );
 }
 
 export const resetHiddenPosts = createWriteQuery(
@@ -5453,7 +5803,7 @@ export const resetHiddenPosts = createWriteQuery(
       .set({ hidden: inArray($posts.id, postIds) })
       .where(or($posts.hidden, inArray($posts.id, postIds)));
   },
-  ['posts']
+  (postIds) => (postIds.length ? ['posts'] : [])
 );
 
 export const getHiddenPosts = createReadQuery(
@@ -5499,40 +5849,41 @@ async function setLastPosts(
   const channelIdFilter = channelIds?.length
     ? inArray($channels.id, channelIds)
     : undefined;
-  const postChannelIdFilter = channelIds?.length
-    ? inArray($posts.channelId, channelIds)
-    : undefined;
   const latestLocalSequenceNum = ctx.db
     .select({ sequenceNum: $posts.sequenceNum })
     .from($posts)
     .where(
       and(
         eq($posts.channelId, $channels.id),
-        not(eq($posts.type, 'reply')),
+        nonReplyPost,
         isNotNull($posts.sequenceNum)
       )
     )
     .orderBy(desc($posts.sequenceNum))
     .limit(1);
 
-  // Backfill posts whose group could not be known when they were inserted
-  // before their channel row existed.
-  await ctx.db
-    .update($posts)
-    .set({
-      groupId: sql`(SELECT ${$channels.groupId} FROM ${$channels} WHERE ${$channels.id} = ${$posts.channelId})`,
-    })
-    .where(
-      and(
-        isNull($posts.groupId),
-        postChannelIdFilter,
-        sql`EXISTS (
-          SELECT 1 FROM ${$channels}
-          WHERE ${$channels.id} = ${$posts.channelId}
-            AND ${$channels.groupId} IS NOT NULL
-        )`
-      )
-    );
+  // Only channel metadata can fill in a previously missing group.
+  // Normal post batches already resolve it in upsertPosts. Scanning all
+  // ungrouped rows on those batches would also revisit every DM.
+  if (!newPosts) {
+    await ctx.db
+      .update($posts)
+      .set({
+        groupId: postGroupId($posts.channelId),
+      })
+      .where(
+        and(
+          isNull($posts.groupId),
+          inArray(
+            $posts.channelId,
+            ctx.db
+              .select({ id: $channels.id })
+              .from($channels)
+              .where(and(channelIdFilter, isNotNull($channels.groupId)))
+          )
+        )
+      );
+  }
 
   // lastPostId/lastPostAt: newest previewable post (not deleted).
   // lastPostSequenceNum: newest sequenced non-reply post for sync tracking,
@@ -5544,33 +5895,20 @@ async function setLastPosts(
       lastPostId: sql`${ctx.db
         .select({ id: $posts.id })
         .from($posts)
-        .where(
-          and(
-            eq($posts.channelId, $channels.id),
-            not(eq($posts.type, 'reply')),
-            or(isNull($posts.isDeleted), eq($posts.isDeleted, false))
-          )
-        )
+        .where(and(eq($posts.channelId, $channels.id), previewablePost))
         .orderBy(desc($posts.receivedAt))
         .limit(1)}`,
       lastPostAt: sql`${ctx.db
         .select({ receivedAt: $posts.receivedAt })
         .from($posts)
-        .where(
-          and(
-            eq($posts.channelId, $channels.id),
-            not(eq($posts.type, 'reply')),
-            or(isNull($posts.isDeleted), eq($posts.isDeleted, false))
-          )
-        )
+        .where(and(eq($posts.channelId, $channels.id), previewablePost))
         .orderBy(desc($posts.receivedAt))
         .limit(1)}`,
-      lastPostSequenceNum: sql`CASE
-        WHEN ${latestLocalSequenceNum} IS NULL THEN ${$channels.lastPostSequenceNum}
-        WHEN ${$channels.lastPostSequenceNum} IS NULL THEN ${latestLocalSequenceNum}
-        WHEN ${latestLocalSequenceNum} > ${$channels.lastPostSequenceNum} THEN ${latestLocalSequenceNum}
-        ELSE ${$channels.lastPostSequenceNum}
-      END`,
+      // Scalar max returns NULL if either input is NULL.
+      lastPostSequenceNum: sql`coalesce(
+        max(${latestLocalSequenceNum}, ${$channels.lastPostSequenceNum}),
+        ${$channels.lastPostSequenceNum}, ${latestLocalSequenceNum}
+      )`,
     })
     .where(
       and(
@@ -5705,20 +6043,14 @@ async function setLastPostsMonotonic(newPosts: Post[], ctx: QueryCtx) {
     setClauses.lastPostSequenceNum = sql`CASE WHEN ${$channels.lastPostSequenceNum} IS NULL OR ${newSeq} > ${$channels.lastPostSequenceNum} THEN ${newSeq} ELSE ${$channels.lastPostSequenceNum} END`;
   }
 
-  await ctx.db
+  const [channel] = await ctx.db
     .update($channels)
     .set(setClauses)
-    .where(eq($channels.id, channelId));
-
-  // Mirror to the parent group's lastPost* if applicable. Skip when there's
-  // no previewable (e.g., all-deleted batch) — groups only care about the
-  // visible newest.
-  if (!previewable) return;
-  const [channel] = await ctx.db
-    .select({ groupId: $channels.groupId })
-    .from($channels)
     .where(eq($channels.id, channelId))
-    .limit(1);
+    .returning({ groupId: $channels.groupId });
+
+  // Mirror to the parent group only when the batch has a visible newest post.
+  if (!previewable) return;
   const groupId = channel?.groupId;
   if (!groupId) return;
 
@@ -5736,22 +6068,18 @@ async function setLastPostsMonotonic(newPosts: Post[], ctx: QueryCtx) {
 // Delete any pending posts whose sentAt matches the incoming sentAt.
 // We do this manually as pending post ids do not correspond to server-side post ids.
 async function clearMatchedPendingPosts(posts: Post[], ctx: QueryCtx) {
-  const deliveredPosts = posts.filter((p) => p.deliveryStatus !== 'pending');
-  if (!deliveredPosts.length) {
+  if (!posts.length) {
     return;
   }
-  return await ctx.db
-    .delete($posts)
-    .where(
-      and(
-        eq($posts.deliveryStatus, 'pending'),
-        inArray(
-          $posts.sentAt,
-          deliveredPosts.map((p) => p.sentAt)
-        )
+  return await ctx.db.delete($posts).where(
+    and(
+      eq($posts.deliveryStatus, 'pending'),
+      inArray(
+        $posts.sentAt,
+        posts.map((p) => p.sentAt)
       )
     )
-    .returning({ id: $posts.id });
+  );
 }
 
 export const updatePost = createWriteQuery(
@@ -6277,13 +6605,7 @@ export const recomputeChannelLastPost = createWriteQuery(
       const newest = await txCtx.db
         .select({ id: $posts.id, receivedAt: $posts.receivedAt })
         .from($posts)
-        .where(
-          and(
-            eq($posts.channelId, channelId),
-            not(eq($posts.type, 'reply')),
-            or(isNull($posts.isDeleted), eq($posts.isDeleted, false))
-          )
-        )
+        .where(and(eq($posts.channelId, channelId), previewablePost))
         .orderBy(desc($posts.receivedAt))
         .limit(1);
       const head = newest[0];
@@ -6344,7 +6666,7 @@ export const getPendingPosts = createReadQuery(
       where: and(
         eq($posts.channelId, channelId),
         isNotNull($posts.deliveryStatus),
-        not(eq($posts.type, 'reply')),
+        nonReplyPost,
         // Exclude only truly local-only deleted sends. Deleted rows whose
         // `deliveryStatus` is `'sent'` or `'needs_verification'` may still
         // be server-backed but not yet sequenced; keep them as a DB-backed
@@ -6391,7 +6713,8 @@ export const getDeliveryPendingPosts = createReadQuery(
     return ctx.db.query.posts.findMany({
       where: and(
         eq($posts.channelId, channelId),
-        not(eq($posts.type, 'reply')),
+        nonReplyPost,
+        isNotNull($posts.deliveryStatus),
         or(
           eq($posts.deliveryStatus, 'enqueued'),
           eq($posts.deliveryStatus, 'pending'),
@@ -6468,6 +6791,19 @@ export const getPostBySentAt = createReadQuery(
   ['posts']
 );
 
+// All three readers join members.contact, which can change independently of membership.
+const groupDetailDependencies: TableName[] = [
+  ...channelJoinTables,
+  'contacts',
+  'channelUnreads',
+  'groupUnreads',
+  'volumeSettings',
+  'groupJoinRequests',
+  'groupMemberBans',
+  'groupNavSections',
+  'groupNavSectionChannels',
+];
+
 export const getPersonalGroup = createReadQuery(
   'getPersonalGroup',
   async (ctx: QueryCtx) => {
@@ -6476,18 +6812,7 @@ export const getPersonalGroup = createReadQuery(
     const group = await getGroup({ id: groupId }, ctx);
     return group;
   },
-  [
-    'groups',
-    'channelUnreads',
-    'groupUnreads',
-    'volumeSettings',
-    'channels',
-    'groupJoinRequests',
-    'groupMemberBans',
-    'groupNavSections',
-    'groupNavSectionChannels',
-    'groupRoles',
-  ]
+  groupDetailDependencies
 );
 
 export const getBotHomeGroup = createReadQuery(
@@ -6498,19 +6823,129 @@ export const getBotHomeGroup = createReadQuery(
     const group = await getGroup({ id: groupId }, ctx);
     return group;
   },
-  [
-    'groups',
-    'channelUnreads',
-    'groupUnreads',
-    'volumeSettings',
-    'channels',
-    'groupJoinRequests',
-    'groupMemberBans',
-    'groupNavSections',
-    'groupNavSectionChannels',
-    'groupRoles',
-  ]
+  groupDetailDependencies
 );
+
+function groupRelations(
+  db: QueryCtx['db'],
+  user: string,
+  includeUnjoinedChannels: boolean
+) {
+  return {
+    unread: true,
+    pin: true,
+    channels: {
+      where: includeUnjoinedChannels
+        ? undefined
+        : (channel: typeof $channels._.columns) =>
+            and(
+              eq(channel.currentUserIsMember, true),
+              canReadCachedChannel(db, user, channel)
+            ),
+      with: {
+        lastPost: true,
+        unread: true,
+        volumeSettings: true,
+        writerRoles: true,
+        readerRoles: true,
+      },
+    },
+    roles: true,
+    members: {
+      with: {
+        contact: true,
+        roles: true,
+      },
+    },
+    joinRequests: true,
+    bannedMembers: true,
+    // In their saved order: rows land in the table in whatever order
+    // this device learned of them, such as a new section after the rest.
+    // A section added since the last full sync has no index yet and
+    // sorts first, which is where the backend puts a new section.
+    navSections: {
+      orderBy: asc($groupNavSections.sectionIndex),
+      with: {
+        channels: true,
+      },
+    },
+    volumeSettings: true,
+  } as const;
+}
+
+// Drizzle accepts either JSON or parsed rows for a relation. Give it only
+// the changed rows, then put the mapped results back in SQL order. A grant
+// to one member should not rebuild thousands of unrelated profiles.
+function reuseGroupRows<T>(
+  row: unknown[],
+  index: number,
+  previousRow: unknown[],
+  previous: T[]
+) {
+  if (row[index] === previousRow[index]) {
+    row[index] = [];
+    return () => previous;
+  }
+
+  const before: unknown[] = JSON.parse(previousRow[index] as string);
+  const current: unknown[] = JSON.parse(row[index] as string);
+  const same = current.map((item, i) => isEqual(item, before[i]));
+  row[index] = current.filter((_, i) => !same[i]);
+  return (changed: T[]) => {
+    let next = 0;
+    return same.map((reuse, i) => (reuse ? previous[i] : changed[next++]));
+  };
+}
+
+function prepareGroupRead(db: QueryCtx['db'], user: string) {
+  const relations = groupRelations(db, user, false);
+  const query = db.query.groups.findFirst({
+    where: eq($groups.id, sql.placeholder('id')),
+    with: relations,
+  });
+  const statement = query.prepare();
+  if (!(statement instanceof RemotePreparedQuery)) {
+    return async (id: string) => (await statement.get({ id })) ?? null;
+  }
+
+  // Drizzle returns the relations as JSON columns after the group's own
+  // columns, in the order of the with clause. Compare the complete JSON so
+  // edits to a contact, permission or last post also invalidate the array.
+  const fields = [
+    ...Object.keys(getTableColumns($groups)),
+    ...Object.keys(relations),
+  ];
+  const membersIndex = fields.indexOf('members');
+  const channelsIndex = fields.indexOf('channels');
+  type Result = NonNullable<Awaited<typeof query>>;
+  const previous = new WeakMap<
+    readonly unknown[],
+    { row: unknown[]; value: Result }
+  >();
+
+  async function read(id: string, queryKey: readonly unknown[]) {
+    const [row] = (await statement.values({ id })) as unknown[][];
+    if (!row) {
+      previous.delete(queryKey);
+      return null;
+    }
+    const last = previous.get(queryKey);
+    const input = row.slice();
+    const restoreMembers =
+      last && reuseGroupRows(input, membersIndex, last.row, last.value.members);
+    const restoreChannels =
+      last &&
+      reuseGroupRows(input, channelsIndex, last.row, last.value.channels);
+    const value = statement.mapGetResult(input) as Result;
+    if (restoreMembers) value.members = restoreMembers(value.members);
+    if (restoreChannels) value.channels = restoreChannels(value.channels);
+    previous.set(queryKey, { row, value });
+    return value;
+  }
+  return read;
+}
+
+const getGroupRead = preparePerDatabase(prepareGroupRead);
 
 export const getGroup = createReadQuery(
   'getGroup',
@@ -6518,72 +6953,30 @@ export const getGroup = createReadQuery(
     {
       id,
       includeUnjoinedChannels = false,
-    }: { id: string; includeUnjoinedChannels?: boolean },
+      queryKey,
+    }: {
+      id: string;
+      includeUnjoinedChannels?: boolean;
+      queryKey?: readonly unknown[];
+    },
     ctx: QueryCtx
   ) => {
+    if (queryKey && !includeUnjoinedChannels) {
+      const read = getGroupRead(ctx.db);
+      return read(id, queryKey);
+    }
     return ctx.db.query.groups
       .findFirst({
-        where: (groups, { eq }) => eq(groups.id, id),
-        with: {
-          unread: true,
-          pin: true,
-          channels: {
-            where: includeUnjoinedChannels
-              ? undefined
-              : (channel) =>
-                  and(
-                    eq(channel.currentUserIsMember, true),
-                    notInArray(
-                      channel.id,
-                      unreadableChannelIds(ctx, getCurrentUserId(), id)
-                    )
-                  ),
-            with: {
-              lastPost: true,
-              unread: true,
-              volumeSettings: true,
-              writerRoles: true,
-              readerRoles: true,
-            },
-          },
-          roles: true,
-          members: {
-            with: {
-              contact: true,
-              roles: true,
-            },
-          },
-          joinRequests: true,
-          bannedMembers: true,
-          // In their saved order: rows land in the table in whatever order
-          // this device learned of them, such as a new section after the rest.
-          // A section added since the last full sync has no index yet and
-          // sorts first, which is where the backend puts a new section.
-          navSections: {
-            orderBy: [asc($groupNavSections.sectionIndex)],
-            with: {
-              channels: true,
-            },
-          },
-          volumeSettings: true,
-        },
+        where: eq($groups.id, id),
+        with: groupRelations(
+          ctx.db,
+          getCurrentUserId(),
+          includeUnjoinedChannels
+        ),
       })
       .then(returnNullIfUndefined);
   },
-  [
-    'groups',
-    'channelReaders',
-    'chatMemberGroupRoles',
-    'channelUnreads',
-    'groupUnreads',
-    'volumeSettings',
-    'channels',
-    'groupJoinRequests',
-    'groupMemberBans',
-    'groupNavSections',
-    'groupNavSectionChannels',
-    'groupRoles',
-  ]
+  groupDetailDependencies
 );
 
 export const getGroupByChannel = createReadQuery(
@@ -6627,7 +7020,7 @@ export const insertBlockedContacts = createWriteQuery(
         set: conflictUpdateSet($contacts.isBlocked),
       });
   },
-  ['contacts']
+  ({ blockedIds }) => (blockedIds.length ? ['contacts'] : [])
 );
 
 export const getBlockedUsers = createReadQuery(
@@ -6658,7 +7051,7 @@ export const getContacts = createReadQuery(
       },
     });
   },
-  ['contacts', 'contactAttestations']
+  ['contacts', 'contactGroups', 'contactAttestations', 'attestations']
 );
 
 export const getContactsBatch = createReadQuery(
@@ -6672,6 +7065,31 @@ export const getContactsBatch = createReadQuery(
   ['contacts']
 );
 
+export const getContactSuggestionCandidates = createReadQuery(
+  'getContactSuggestionCandidates',
+  async (contactIds: string[], ctx: QueryCtx) => {
+    if (!contactIds.length) return [];
+    const rows = await ctx.db
+      .select({ id: $contacts.id })
+      .from($contacts)
+      .where(
+        and(
+          inArray($contacts.id, contactIds),
+          or(isNull($contacts.isContact), eq($contacts.isContact, false)),
+          or(
+            isNull($contacts.isContactSuggestion),
+            eq($contacts.isContactSuggestion, false)
+          ),
+          ne($contacts.nickname, '')
+        )
+      )
+      // Keep the original contact list order when taking the first six.
+      .orderBy(sql`rowid`);
+    return rows.map((row) => row.id);
+  },
+  ['contacts']
+);
+
 export const getContactsCount = createReadQuery(
   'getContactsCount',
   async (ctx: QueryCtx) => {
@@ -6679,6 +7097,18 @@ export const getContactsCount = createReadQuery(
     return result[0].count;
   },
   ['contacts']
+);
+
+export const markContactSuggestions = createWriteQuery(
+  'markContactSuggestions',
+  async (contactIds: string[], ctx: QueryCtx) => {
+    if (!contactIds.length) return;
+    await ctx.db
+      .update($contacts)
+      .set({ isContactSuggestion: true })
+      .where(inArray($contacts.id, contactIds));
+  },
+  (ids) => (ids.length ? ['contacts'] : [])
 );
 
 export const getContact = createReadQuery(
@@ -6702,7 +7132,25 @@ export const getContact = createReadQuery(
       })
       .then(returnNullIfUndefined);
   },
-  ['contacts', 'groups', 'contactAttestations']
+  ['contacts', 'contactGroups', 'groups', 'contactAttestations', 'attestations']
+);
+
+export const getProfileFields = createReadQuery(
+  'getProfileFields',
+  async (id: string, ctx: QueryCtx) =>
+    ctx.db
+      .select({
+        peerNickname: $contacts.peerNickname,
+        status: $contacts.status,
+        bio: $contacts.bio,
+        peerAvatarImage: $contacts.peerAvatarImage,
+        coverImage: $contacts.coverImage,
+        color: $contacts.color,
+      })
+      .from($contacts)
+      .where(eq($contacts.id, id))
+      .get(),
+  ['contacts']
 );
 
 export const updateContact = createWriteQuery(
@@ -6728,7 +7176,7 @@ export const markContactsAsMatched = createWriteQuery(
       .set({ matchedAt })
       .where(inArray($contacts.id, contactIds));
   },
-  ['contacts']
+  ({ contactIds }) => (contactIds.length ? ['contacts'] : [])
 );
 
 export const clearContactsMatchedAt = createWriteQuery(
@@ -6778,29 +7226,24 @@ export const resetContactAttestations = createWriteQuery(
   ['contactAttestations']
 );
 
+export const upsertContactFields = createWriteQuery(
+  'upsertContactFields',
+  async (contact: Contact, ctx: QueryCtx) => {
+    // A peer update can omit isContact. Only default it on insert.
+    const { isContact = false } = contact;
+    await ctx.db
+      .insert($contacts)
+      .values({ ...contact, isContact })
+      .onConflictDoUpdate({ target: $contacts.id, set: contact });
+  },
+  ['contacts']
+);
+
 export const upsertContact = createWriteQuery(
   'upsertContact',
   async (contact: Contact, ctx: QueryCtx) => {
     await withTransactionCtx(ctx, async (txCtx) => {
-      const existingContact = await ctx.db.query.contacts.findFirst({
-        where: (contacts, { eq }) => eq(contacts.id, contact.id),
-      });
-
-      if (existingContact) {
-        await ctx.db
-          .update($contacts)
-          .set(contact)
-          .where(eq($contacts.id, contact.id));
-      } else {
-        // for new inserts, default to non contact if unspecified
-        const newContact: Contact = {
-          ...contact,
-          isContact:
-            contact.isContact !== undefined ? contact.isContact : false,
-        };
-        await ctx.db.insert($contacts).values(newContact);
-      }
-
+      await upsertContactFields(contact, txCtx);
       await resetContactAttestations(
         { contactId: contact.id, attestations: contact.attestations },
         txCtx
@@ -6829,7 +7272,7 @@ export const getUserContacts = createReadQuery(
       },
     });
   },
-  ['contacts']
+  ['contacts', 'contactGroups', 'contactAttestations', 'attestations']
 );
 
 export const getSuggestedContacts = createReadQuery(
@@ -6851,7 +7294,7 @@ export const getSuggestedContacts = createReadQuery(
       },
     });
   },
-  ['contacts']
+  ['contacts', 'contactGroups']
 );
 
 export const addPinnedGroup = createWriteQuery(
@@ -6918,6 +7361,39 @@ export const insertContact = createWriteQuery(
   ['contacts']
 );
 
+type UnreadTable =
+  | typeof $groupUnreads
+  | typeof $channelUnreads
+  | typeof $threadUnreads;
+type SnapshotTable = typeof $contacts | UnreadTable;
+
+// These snapshots contain only text, integers and booleans, with no column
+// defaults. Match Drizzle's insert order and leave generated fields to SQLite.
+// One JSON parameter replaces thousands of bindings on the main thread.
+function snapshotRows<T extends SnapshotTable>(table: T) {
+  const fields = Object.entries(getTableColumns(table))
+    .filter(([, column]) => !column.generated)
+    .map(([key]) => key as keyof T['$inferInsert']);
+  const values = fields.map((_, i) => snapshotValue(i));
+  const projection = sql.join(values, sql`, `);
+  return {
+    column: (key: keyof T['$inferInsert']) => values[fields.indexOf(key)],
+    insert(db: QueryCtx['db'], batch: T['$inferInsert'][], filter = sql`true`) {
+      const insert = db.insert<SnapshotTable>(table);
+      if (batch.length === 1) return insert.values(batch);
+      const rows = batch.map((row) => fields.map((key) => row[key]));
+      // SQLite requires WHERE before ON CONFLICT in INSERT ... SELECT.
+      return insert.select(sql`
+        SELECT ${projection} FROM json_each(${JSON.stringify(rows)}) AS snapshot
+        WHERE ${filter}
+      `);
+    },
+  };
+}
+
+const contactRows = snapshotRows($contacts);
+const SNAPSHOT_BATCH_SIZE = 500;
+
 async function writeContacts(
   contactsData: Contact[],
   ctx: QueryCtx,
@@ -6928,9 +7404,7 @@ async function writeContacts(
   { fillMissingOnly }: { fillMissingOnly: boolean }
 ) {
   const currentUserId = getCurrentUserId();
-  if (contactsData.length === 0) {
-    return;
-  }
+  if (!contactsData.length) return [];
 
   const contactGroups = contactsData.flatMap(
     (contact) => contact.pinnedGroups || []
@@ -6954,70 +7428,113 @@ async function writeContacts(
     };
   });
 
-  await withTransactionCtx(ctx, async (txCtx) => {
-    // Batch size to avoid SQLite variable limits
-    const BATCH_SIZE = 100;
+  return withTransactionCtx(ctx, async (txCtx) => {
+    const effects = new Set<TableName>();
+    // Check the id first so a cache hit skips decoding the rest of the
+    // profile.
+    const filter = fillMissingOnly
+      ? notExists(
+          txCtx.db
+            .select({ id: $contacts.id })
+            .from($contacts)
+            .where(eq($contacts.id, contactRows.column('id')))
+        )
+      : sql`true`;
+    const current = conflictUpdateIfChanged($contacts, ['isBlocked']);
+    await batchAction(
+      contactsData,
+      async (batch) => {
+        const insert = contactRows.insert(txCtx.db, batch, filter);
+        const changed = await (
+          fillMissingOnly
+            ? insert.onConflictDoNothing()
+            : insert.onConflictDoUpdate({ target: $contacts.id, ...current })
+        )
+          .returning(changeMarker)
+          .get();
+        if (changed) effects.add('contacts');
+      },
+      SNAPSHOT_BATCH_SIZE
+    );
 
-    for (let i = 0; i < contactsData.length; i += BATCH_SIZE) {
-      const batch = contactsData.slice(i, i + BATCH_SIZE);
-
-      const insert = txCtx.db.insert($contacts).values(batch);
-      await (fillMissingOnly
-        ? insert.onConflictDoNothing()
-        : insert.onConflictDoUpdate({
-            target: $contacts.id,
-            set: conflictUpdateSetAll($contacts, ['isBlocked']),
-          }));
-    }
-
-    if (targetGroups.length) {
-      for (let i = 0; i < targetGroups.length; i += BATCH_SIZE) {
-        const batch = targetGroups.slice(i, i + BATCH_SIZE);
-        await txCtx.db.insert($groups).values(batch).onConflictDoNothing();
-      }
-    }
+    await batchAction(
+      targetGroups,
+      async (batch) => {
+        const added = await txCtx.db
+          .insert($groups)
+          .values(batch)
+          .onConflictDoNothing()
+          .returning(changeMarker)
+          .get();
+        if (added) {
+          effects.add('groups');
+          effects.add('contactGroups');
+        }
+      },
+      100
+    );
     // TODO: Remove stale pinned groups
-    if (contactGroups.length) {
-      for (let i = 0; i < contactGroups.length; i += BATCH_SIZE) {
-        const batch = contactGroups.slice(i, i + BATCH_SIZE);
-        await txCtx.db
-          .insert($contactGroups)
-          .values(batch)
-          .onConflictDoNothing();
-      }
-    }
+    await batchAction(contactGroups, async (batch) => {
+      const added = await txCtx.db
+        .insert($contactGroups)
+        .values(batch)
+        .onConflictDoNothing()
+        .returning(changeMarker)
+        .get();
+      if (added) effects.add('contactGroups');
+    });
 
-    // clear existing — skipped for a non-authoritative source, which cannot
-    // tell an attestation that is gone from one it simply never captured.
+    const attestations = contactAttestations.map(
+      (a) => a.attestation as Attestation
+    );
+    // Only the ship can tell us a verification disappeared. Keep existing
+    // ids so their contact links survive an unchanged sync.
     if (!fillMissingOnly) {
-      await txCtx.db
+      const ids = JSON.stringify(attestations.map((a) => a.id));
+      const removed = await txCtx.db
         .delete($attestations)
-        .where(not(eq($attestations.contactId, currentUserId)));
+        .where(
+          and(
+            ne($attestations.contactId, currentUserId),
+            sql`${$attestations.id} NOT IN (SELECT value FROM json_each(${ids}))`
+          )
+        )
+        .returning(changeMarker)
+        .get();
+      if (removed) {
+        effects.add('attestations');
+        effects.add('contactAttestations');
+      }
     }
 
-    if (contactAttestations.length) {
-      const attestationsToInsert = contactAttestations.map(
-        (a) => a.attestation as Attestation
-      );
-      for (let i = 0; i < attestationsToInsert.length; i += BATCH_SIZE) {
-        const batch = attestationsToInsert.slice(i, i + BATCH_SIZE);
+    await batchAction(
+      attestations,
+      async (batch) => {
         const insert = txCtx.db.insert($attestations).values(batch);
-        await (fillMissingOnly
-          ? insert.onConflictDoNothing()
-          : insert.onConflictDoUpdate({
-              target: $attestations.id,
-              set: conflictUpdateSetAll($attestations),
-            }));
-      }
-
-      for (let i = 0; i < contactAttestations.length; i += BATCH_SIZE) {
-        const batch = contactAttestations.slice(i, i + BATCH_SIZE);
-        await txCtx.db
-          .insert($contactAttestations)
-          .values(batch)
-          .onConflictDoNothing();
-      }
-    }
+        const changed = await (
+          fillMissingOnly
+            ? insert.onConflictDoNothing()
+            : insert.onConflictDoUpdate({
+                target: $attestations.id,
+                ...conflictUpdateIfChanged($attestations),
+              })
+        )
+          .returning(changeMarker)
+          .get();
+        if (changed) effects.add('attestations');
+      },
+      100
+    );
+    await batchAction(contactAttestations, async (batch) => {
+      const added = await txCtx.db
+        .insert($contactAttestations)
+        .values(batch)
+        .onConflictDoNothing()
+        .returning(changeMarker)
+        .get();
+      if (added) effects.add('contactAttestations');
+    });
+    return [...effects];
   });
 }
 
@@ -7025,10 +7542,7 @@ export const insertContacts = createWriteQuery(
   'insertContacts',
   (contactsData: Contact[], ctx: QueryCtx) =>
     writeContacts(contactsData, ctx, { fillMissingOnly: false }),
-  (contacts) =>
-    contacts.length
-      ? ['contacts', 'groups', 'contactGroups', 'contactAttestations']
-      : []
+  (_, effects) => effects
 );
 
 // Contacts from a source that may be out of date: rows we lack are inserted,
@@ -7037,10 +7551,7 @@ export const insertMissingContacts = createWriteQuery(
   'insertMissingContacts',
   (contactsData: Contact[], ctx: QueryCtx) =>
     writeContacts(contactsData, ctx, { fillMissingOnly: true }),
-  (contacts) =>
-    contacts.length
-      ? ['contacts', 'groups', 'contactGroups', 'contactAttestations']
-      : []
+  (_, effects) => effects
 );
 
 export const deleteContact = createWriteQuery(
@@ -7051,23 +7562,48 @@ export const deleteContact = createWriteQuery(
   ['contacts']
 );
 
+function unreadWriter<T extends UnreadTable>(
+  table: T,
+  target: AnySQLiteColumn[]
+) {
+  const rows = snapshotRows(table);
+  const update = conflictUpdateIfChanged(table);
+  return async (unreads: T['$inferInsert'][], ctx: QueryCtx) => {
+    let changed = false;
+    await batchAction(
+      unreads,
+      async (batch) => {
+        const result = await rows
+          .insert(ctx.db, batch)
+          .onConflictDoUpdate({ target, ...update })
+          .returning(changeMarker)
+          .get();
+        if (result) changed = true;
+      },
+      SNAPSHOT_BATCH_SIZE
+    );
+    return changed;
+  };
+}
+
+const writeGroupUnreads = unreadWriter($groupUnreads, [$groupUnreads.groupId]);
+const writeChannelUnreads = unreadWriter($channelUnreads, [
+  $channelUnreads.channelId,
+]);
+const writeThreadUnreads = unreadWriter($threadUnreads, [
+  $threadUnreads.channelId,
+  $threadUnreads.threadId,
+]);
+
 export const insertGroupUnreads = createWriteQuery(
   'insertGroupUnreads',
   async (unreads: GroupUnread[], ctx: QueryCtx) => {
-    if (!unreads.length) return;
+    if (!unreads.length) return false;
     return withTransactionCtx(ctx, (txCtx) =>
-      batchAction(unreads, async (batch) => {
-        await txCtx.db
-          .insert($groupUnreads)
-          .values(batch)
-          .onConflictDoUpdate({
-            target: [$groupUnreads.groupId],
-            set: conflictUpdateSetAll($groupUnreads),
-          });
-      })
+      writeGroupUnreads(unreads, txCtx)
     );
   },
-  (unreads) => (unreads.length ? ['groupUnreads'] : [])
+  (_, changed) => (changed ? ['groupUnreads'] : [])
 );
 
 export const insertBaseUnread = createWriteQuery(
@@ -7139,42 +7675,20 @@ export const clearGroupUnread = createWriteQuery(
 export const insertChannelUnreads = createWriteQuery(
   'insertChannelUnreads',
   async (unreads: ChannelUnread[], ctx: QueryCtx) => {
-    if (!unreads.length) return;
+    if (!unreads.length) return false;
 
     logger.log('insertChannelUnreads', unreads.length);
     return withTransactionCtx(ctx, async (txCtx) => {
-      // Every DM and channel on the ship arrives here at once on init, and one
-      // statement for all of them outgrows SQLite's bound-parameter limit.
-      await batchAction(unreads, async (batch) => {
-        await txCtx.db
-          .insert($channelUnreads)
-          .values(batch)
-          .onConflictDoUpdate({
-            target: [$channelUnreads.channelId],
-            set: conflictUpdateSetAll($channelUnreads),
-          });
-      });
-      const threadUnreads = unreads.flatMap((u) => {
-        return u.threadUnreads ?? [];
-      });
-      await batchAction(threadUnreads, async (batch) => {
-        await txCtx.db
-          .insert($threadUnreads)
-          .values(batch)
-          .onConflictDoUpdate({
-            target: [$threadUnreads.threadId, $threadUnreads.channelId],
-            set: conflictUpdateSetAll($threadUnreads),
-          });
-      });
+      const changed = await writeChannelUnreads(unreads, txCtx);
+      const threads = unreads.flatMap((u) => u.threadUnreads ?? []);
+      const threadsChanged = await writeThreadUnreads(threads, txCtx);
+      return { changed, threadsChanged };
     });
   },
-  (unreads) => {
-    if (unreads.length === 0) {
-      return [];
-    }
-    return unreads.some((u) => (u.threadUnreads?.length ?? 0) > 0)
-      ? ['channelUnreads', 'threadUnreads']
-      : ['channelUnreads'];
+  (_, result) => {
+    if (!result) return [];
+    if (result.threadsChanged) return ['channelUnreads', 'threadUnreads'];
+    return result.changed ? ['channelUnreads'] : [];
   }
 );
 
@@ -7234,31 +7748,35 @@ export const updateChannelUnreadCount = createWriteQuery(
 export const insertThreadUnreads = createWriteQuery(
   'insertThreadUnreads',
   async (unreads: ThreadUnreadState[], ctx: QueryCtx) => {
-    if (!unreads.length) return;
+    if (!unreads.length) return false;
     return withTransactionCtx(ctx, (txCtx) =>
-      batchAction(unreads, async (batch) => {
-        await txCtx.db
-          .insert($threadUnreads)
-          .values(batch)
-          .onConflictDoUpdate({
-            target: [$threadUnreads.threadId, $threadUnreads.channelId],
-            set: conflictUpdateSetAll($threadUnreads),
-          });
-      })
+      writeThreadUnreads(unreads, txCtx)
     );
   },
-  (unreads) => (unreads.length ? ['threadUnreads', 'channelUnreads'] : [])
+  (_, changed) => (changed ? ['threadUnreads', 'channelUnreads'] : [])
 );
+
+type ChannelThreads = { channelId: string; threadIds?: string[] };
+
+function channelThreadsPredicate({ channelId, threadIds }: ChannelThreads) {
+  // A snapshot can exceed SQLite's parameter limit. Use the composite
+  // channel/thread key without binding a separate parameter per thread.
+  return and(
+    eq($threadUnreads.channelId, channelId),
+    threadIds &&
+      sql`${$threadUnreads.threadId} IN (SELECT value FROM json_each(${JSON.stringify(threadIds)}))`
+  );
+}
 
 export const getThreadUnreadsByChannel = createReadQuery(
   'getThreadUnreadsByChannel',
   async (
-    { channelId, excludeRead }: { channelId: string; excludeRead?: boolean },
+    { excludeRead, ...threads }: ChannelThreads & { excludeRead?: boolean },
     ctx: QueryCtx
   ): Promise<ThreadUnreadState[]> => {
     return ctx.db.query.threadUnreads.findMany({
       where: and(
-        eq($threadUnreads.channelId, channelId),
+        channelThreadsPredicate(threads),
         excludeRead ? threadUnreadActivityPredicate() : undefined
       ),
     });
@@ -7541,20 +8059,21 @@ export const clearThreadUnread = createWriteQuery(
 
 export const clearChannelThreadUnreads = createWriteQuery(
   'clearChannelThreadUnreads',
-  async ({ channelId }: { channelId: string }, ctx: QueryCtx) => {
+  async (threads: ChannelThreads, ctx: QueryCtx) => {
+    if (threads.threadIds?.length === 0) return;
     return ctx.db
       .update($threadUnreads)
       .set({ count: 0, notify: false, firstUnreadPostId: null })
-      .where(eq($threadUnreads.channelId, channelId));
+      .where(channelThreadsPredicate(threads));
   },
-  ['threadUnreads']
+  ({ threadIds }) => (threadIds?.length === 0 ? [] : ['threadUnreads'])
 );
 
 export const insertActivityEvents = createWriteQuery(
   'insertActivityEvents',
   async (events: ActivityEvent[], ctx: QueryCtx) => {
+    if (!events.length) return false;
     const currentUserId = getCurrentUserId();
-    if (events.length === 0) return;
 
     // Only DMs and group DMs. %groups' active-channels owns group-channel
     // membership (reconcileJoinedGroupChannels, active-channel deltas), and
@@ -7579,7 +8098,7 @@ export const insertActivityEvents = createWriteQuery(
       };
     });
 
-    await withTransactionCtx(ctx, async (txCtx) => {
+    return withTransactionCtx(ctx, async (txCtx) => {
       await txCtx.db
         .insert($activityEvents)
         .values(events)
@@ -7602,27 +8121,49 @@ export const insertActivityEvents = createWriteQuery(
           .onConflictDoNothing();
       }
 
-      if (activityEventChannels.length) {
-        await Promise.all(
-          activityEventChannels.map((channelId) => {
-            return txCtx.db
-              .update($channels)
-              .set({ currentUserIsMember: true })
-              .where(eq($channels.id, channelId));
-          })
-        );
-      }
+      let joined = false;
+      await batchAction([...new Set(activityEventChannels)], async (ids) => {
+        const updated = await txCtx.db
+          .update($channels)
+          .set({ currentUserIsMember: true })
+          .where(
+            and(
+              inArray($channels.id, ids),
+              sql`${$channels.currentUserIsMember} IS NOT 1`
+            )
+          )
+          .returning(changeMarker)
+          .get();
+        if (updated) joined = true;
+      });
+      return joined;
     });
   },
-  ['activityEvents'] // should this have 'channels' as well?
+  (events, joined) => {
+    if (!events.length) return [];
+    return joined ? ['activityEvents', 'channels'] : ['activityEvents'];
+  }
 );
 
-export const clearActivityEvents = createWriteQuery(
-  'clearActivityEvents',
-  async (ctx: QueryCtx) => {
-    return ctx.db.delete($activityEvents);
+export const replaceActivityEvents = createWriteQuery(
+  'replaceActivityEvents',
+  async (events: ActivityEvent[], ctx: QueryCtx) => {
+    if (!events.length) {
+      return !!(await ctx.db
+        .delete($activityEvents)
+        .returning(changeMarker)
+        .get());
+    }
+
+    // Keep the fast whole-table delete for populated feeds. The insert
+    // already invalidates activity readers in this transaction.
+    await withTransactionCtx(ctx, async (txCtx) => {
+      await txCtx.db.delete($activityEvents);
+      await insertActivityEvents(events, txCtx);
+    });
+    return true;
   },
-  ['activityEvents']
+  (_, changed) => (changed ? ['activityEvents'] : [])
 );
 
 export const getLatestActivityEvent = createReadQuery(
@@ -7648,7 +8189,13 @@ export const getUnreadUnseenActivityEvents = createReadQuery(
     // note id (postId), not parentId, so they need their own join
     const $noteThreadUnreads = alias($threadUnreads, 'noteThreadUnreads');
     return ctx.db
-      .select()
+      .select({
+        activity_events: {
+          id: $activityEvents.id,
+          channelId: $activityEvents.channelId,
+          groupId: $activityEvents.groupId,
+        },
+      })
       .from($activityEvents)
       .leftJoin(
         $channelUnreads,
@@ -7656,7 +8203,10 @@ export const getUnreadUnseenActivityEvents = createReadQuery(
       )
       .leftJoin(
         $threadUnreads,
-        eq($threadUnreads.threadId, $activityEvents.parentId)
+        and(
+          eq($threadUnreads.channelId, $activityEvents.channelId),
+          eq($threadUnreads.threadId, $activityEvents.parentId)
+        )
       )
       .leftJoin(
         $noteThreadUnreads,
@@ -7727,11 +8277,12 @@ export const getUnreadUnseenActivityEvents = createReadQuery(
 export const checkActivityEmpty = createReadQuery(
   'checkActivityEmpty',
   async (ctx: QueryCtx) => {
-    const countResult = await ctx.db
-      .select({ count: count() })
-      .from($activityEvents);
-    const countValue = countResult[0]?.count ?? 0;
-    return countValue === 0;
+    const first = await ctx.db
+      .select({ id: $activityEvents.id })
+      .from($activityEvents)
+      .limit(1)
+      .get();
+    return !first;
   },
   ['activityEvents']
 );
@@ -7828,10 +8379,10 @@ export const getAllOrRepliesPage = createReadQuery(
     const resolvedCursor = startCursor ?? Date.now();
 
     try {
-      // get the first N activity sources where the most recent message
-      // is older than the cursor
-      const sources = ctx.db
-        .selectDistinct({ sourceId: $activityEvents.sourceId })
+      // DISTINCT before ORDER BY can pick a source's oldest event. Read
+      // newest first so a previously quiet source makes it onto this page.
+      const orderedEvents = ctx.db
+        .select({ sourceId: $activityEvents.sourceId })
         .from($activityEvents)
         .where(
           and(
@@ -7851,83 +8402,69 @@ export const getAllOrRepliesPage = createReadQuery(
           )
         )
         .orderBy(desc($activityEvents.timestamp))
+        // An unbounded LIMIT prevents SQLite flattening the inner sort
+        // into DISTINCT. The outer limit stops the index walk after one page.
+        .limit(Number.MAX_SAFE_INTEGER)
+        .as('orderedEvents');
+
+      const sources = ctx.db
+        .selectDistinct({ sourceId: orderedEvents.sourceId })
+        .from(orderedEvents)
         .limit(ACTIVITY_SOURCE_PAGESIZE)
         .as('sources');
 
-      // then get all the posts for those sources
-      const rankedEvents = ctx.db
-        .select({
-          id: $activityEvents.id,
-          rowNumber:
-            sql`ROW_NUMBER() OVER(PARTITION BY ${$activityEvents.sourceId} ORDER BY ${$activityEvents.timestamp} DESC)`.as(
-              'rowNumber'
-            ),
-        })
+      // Seek to the newest six events in each source. Ranking every row
+      // in a busy source would sort its entire history to return six rows.
+      const newestInSource = ctx.db
+        .select({ eventRow: sql<number>`rowid` })
         .from($activityEvents)
         .where(
           and(
+            eq($activityEvents.sourceId, sources.sourceId),
+            eq($activityEvents.bucketId, bucket),
             or(
               eq($activityEvents.shouldNotify, true),
               eq($activityEvents.type, 'contact')
-            ),
-            eq($activityEvents.bucketId, bucket)
+            )
           )
         )
-        .innerJoin(sources, eq($activityEvents.sourceId, sources.sourceId))
-        .as('rankedEvents');
+        .orderBy(desc($activityEvents.timestamp))
+        .limit(6);
 
-      // then trim to the newest 6 posts per source
-      const limitedEventIds = await ctx.db
-        .select({ id: rankedEvents.id })
-        .from(rankedEvents)
-        .where(lte(rankedEvents.rowNumber, 6));
+      const eventRow = sql<number>`${$activityEvents}.rowid`;
+      const limitedEvents = ctx.db
+        .select({ eventRow })
+        .from(sources)
+        .innerJoin($activityEvents, inArray(eventRow, newestInSource));
 
-      let sourceEvents: ActivityEvent[];
-      if (limitedEventIds && limitedEventIds.length > 0) {
-        const ids = limitedEventIds
-          .map((e) => e.id)
-          .filter(Boolean) as string[];
-
-        if (ids.length === 0) {
-          return [];
-        }
-
-        // we should probably try to do this through the main query, but this will suffice
-        sourceEvents = await ctx.db.query.activityEvents.findMany({
-          where: and(
-            inArray($activityEvents.id, ids),
-            eq($activityEvents.bucketId, bucket)
-          ),
-          orderBy: desc($activityEvents.timestamp),
-          with: {
-            group: {
-              with: {
-                unread: true,
-              },
-            },
-            post: true,
-            channel: {
-              with: {
-                unread: true,
-              },
-            },
-            parent: {
-              with: {
-                threadUnread: true,
-              },
-            },
-            groupEventUser: true,
-            contactUpdateGroups: {
-              with: {
-                group: true,
-              },
+      const sourceEvents = await ctx.db.query.activityEvents.findMany({
+        where: inArray(sql`rowid`, limitedEvents),
+        orderBy: desc($activityEvents.timestamp),
+        with: {
+          group: {
+            with: {
+              unread: true,
             },
           },
-        });
-      } else {
-        sourceEvents = [];
-      }
-
+          post: true,
+          channel: {
+            with: {
+              unread: true,
+            },
+          },
+          parent: {
+            with: {
+              threadUnread: true,
+            },
+          },
+          groupEventUser: true,
+          contactUpdateGroups: {
+            with: {
+              group: true,
+            },
+          },
+        },
+      });
       let allEvents: ActivityEvent[];
       if (sourceEvents.length === 0) {
         return [];
@@ -7936,10 +8473,10 @@ export const getAllOrRepliesPage = createReadQuery(
         // but we need them all to accurately represent an "all" timeline so we
         // grab separately
         const stopCursor = sourceEvents[sourceEvents.length - 1]?.timestamp;
-        const mentionEvents = await getMentionEvents({
-          startCursor,
-          stopCursor,
-        });
+        const mentionEvents = await getMentionEvents(
+          { startCursor, stopCursor },
+          ctx
+        );
         allEvents = interleaveActivityEvents(sourceEvents, mentionEvents);
       } else {
         allEvents = sourceEvents;
@@ -8010,11 +8547,10 @@ export const getBucketedActivity = createReadQuery(
 export const insertPinnedItems = createWriteQuery(
   'insertPinnedItems',
   async (pinnedItems: Pin[], ctx: QueryCtx) => {
+    if (!pinnedItems.length) return;
     return withTransactionCtx(
       { ...ctx, meta: { ...ctx.meta, label: 'pins' } },
       async (txCtx) => {
-        // users may not have pinned items
-        if (!pinnedItems.length) return;
         const pinnedItemIds = pinnedItems.map((item) => item.itemId);
 
         await txCtx.db
@@ -8030,7 +8566,7 @@ export const insertPinnedItems = createWriteQuery(
       }
     );
   },
-  ['pins', 'groups']
+  (pinnedItems) => (pinnedItems.length ? ['pins', 'groups'] : [])
 );
 
 // Rewrites each pin's index to its position in `orderedItemIds`. Expects the
@@ -8254,6 +8790,10 @@ function allQueryColumns<T extends Subquery>(
   return subquery._.selectedFields;
 }
 
+function snapshotValue(index: number) {
+  return sql.raw(`json_extract(snapshot.value, '$[${index}]')`);
+}
+
 function conflictUpdateSetAll(table: Table, exclude?: string[]) {
   const columns = getTableColumns(table);
   return conflictUpdateSet(
@@ -8262,6 +8802,18 @@ function conflictUpdateSetAll(table: Table, exclude?: string[]) {
       .filter(([_, c]) => c.generated === undefined)
       .map(([_, v]) => v)
   );
+}
+
+// IS NOT also detects a change to or from NULL in optional fields.
+function conflictUpdateIfChanged(table: Table, exclude?: string[]) {
+  const columns = getTableColumns(table);
+  const set = conflictUpdateSetAll(table, exclude);
+  const setWhere = or(
+    ...Object.entries(set).map(
+      ([key, excluded]) => sql`${columns[key]} IS NOT ${excluded}`
+    )
+  );
+  return { set, setWhere };
 }
 
 function conflictUpdateSet(...columns: Column[]) {

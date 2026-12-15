@@ -74,7 +74,10 @@ import {
   recordThreadPostDeleted,
 } from '../threadSyncTelemetry';
 import { clearChannelPostsQueries } from '../useChannelPosts/queries';
-import { addToChannelPosts } from '../useChannelPosts/subscriptions';
+import {
+  addToChannelPosts,
+  hasNewPostListener,
+} from '../useChannelPosts/subscriptions';
 import { logger } from './logger';
 import { syncContacts } from './syncContacts';
 import { syncGroup } from './syncGroup';
@@ -421,41 +424,34 @@ export const syncSince = async ({
   let postsCount: number | null = null;
   let neededToSyncLatestPosts = false;
   try {
-    await (queryCtx
-      ? syncLatestChanges({
-          since,
-          syncCtx,
-          queryCtx,
-          callCtx,
-          onFirstSyncQueued,
-        }).then((summary) => {
-          hadChanges = summary.hadChanges;
-          unreadTargets = summary.unreadTargets;
-          nodeBusyStatus = summary.nodeBusyStatus;
-          postsCount = summary.postsCount;
-        })
-      : batchEffects('syncSince', async (batchCtx) => {
-          const summary = await syncLatestChanges({
-            since,
-            syncCtx,
-            queryCtx: batchCtx,
-            callCtx,
-            onFirstSyncQueued,
+    const applyChanges = async (ctx: QueryCtx) => {
+      const summary = await syncLatestChanges({
+        since,
+        syncCtx,
+        queryCtx: ctx,
+        callCtx,
+        onFirstSyncQueued,
+      });
+      hadChanges = summary.hadChanges;
+      unreadTargets = summary.unreadTargets;
+      nodeBusyStatus = summary.nodeBusyStatus;
+      postsCount = summary.postsCount;
+    };
+    if (queryCtx) {
+      await applyChanges(queryCtx);
+    } else {
+      await batchEffects('syncSince', async (batchCtx) => {
+        await applyChanges(batchCtx);
+        // Standalone syncs also need heads if startup hasn't fetched them yet.
+        const latestPostsSyncedAt = await db.headsSyncedAt.getValue();
+        if (!latestPostsSyncedAt) {
+          neededToSyncLatestPosts = true;
+          await syncLatestPosts(syncCtx, batchCtx, false, {
+            throwOnError: true,
           });
-          hadChanges = summary.hadChanges;
-          unreadTargets = summary.unreadTargets;
-          nodeBusyStatus = summary.nodeBusyStatus;
-          postsCount = summary.postsCount;
-
-          // make sure we attempt to get latest posts if we haven't succeeded yet
-          const latestPostsSyncedAt = await db.headsSyncedAt.getValue();
-          if (!latestPostsSyncedAt) {
-            neededToSyncLatestPosts = true;
-            await syncLatestPosts(syncCtx, batchCtx, false, {
-              throwOnError: true,
-            });
-          }
-        }));
+        }
+      });
+    }
   } catch (e) {
     result = 'error';
     if (e instanceof StaleSyncDataError) {
@@ -646,15 +642,7 @@ export const syncLatestChanges = async ({
     msToFetch,
     msToWrite,
   });
-  const hadChanges =
-    result.posts.length > 0 ||
-    result.groups.length > 0 ||
-    result.contacts.length > 0 ||
-    result.deletedChannelIds.length > 0 ||
-    result.unreads.channelUnreads.length > 0 ||
-    result.unreads.groupUnreads.length > 0 ||
-    result.unreads.threadActivity.length > 0 ||
-    !!result.unreads.baseUnread;
+  const hadChanges = db.hasChanges(result);
   const channelUnreadCounts = Object.fromEntries(
     result.unreads.channelUnreads.map((u) => [u.channelId, u.count ?? 0])
   );
@@ -724,7 +712,8 @@ export const syncLatestPosts = async (
     const result = await syncQueue.add('latestPosts', ctx, () =>
       api.getLatestPosts({
         afterCursor: new Date(syncedAt),
-        throwOnError: options?.throwOnError,
+        // Only a successful response can advance the heads cursor.
+        throwOnError: true,
       })
     );
     logger.crumb('got latest posts from api');
@@ -742,10 +731,10 @@ export const syncLatestPosts = async (
       return () => Promise.resolve();
     }
   } catch (e) {
+    if (options?.throwOnError) throw e;
     logger.trackError('failed to sync latest posts', {
       error: e,
     });
-    if (options?.throwOnError) throw e;
     return () => Promise.resolve();
   }
 };
@@ -1236,17 +1225,10 @@ export const syncUnreads = async (ctx?: SyncCtx, queryCtx?: QueryCtx) => {
 };
 
 export const syncChannelThreadUnreads = async (
-  channelId: string,
+  channel: Pick<db.Channel, 'id' | 'type' | 'groupId'>,
   ctx?: SyncCtx
 ) => {
-  const channel = await db.getChannel({ id: channelId });
-  if (!channel) {
-    console.warn(
-      'cannot get thread unreads for non-existent channel',
-      channelId
-    );
-    return;
-  }
+  const channelId = channel.id;
   // Buckets are file manifests, not post collections. They have no activity
   // thread endpoint, so never enqueue a thread-unread scry for them.
   if (channel.type === 'buckets') {
@@ -1261,53 +1243,45 @@ export const syncChannelThreadUnreads = async (
     // answer we never got
     return;
   }
-  const existingUnreads = await db.getThreadUnreadsByChannel({ channelId });
+  // Only notebooks are authoritative for missing rows. For chats and DMs
+  // compare just the threads in the response, even in a long-lived channel.
+  const isNotebook = channel.type === 'notes';
+  if (!isNotebook && unreads.length === 0) return;
 
-  // filter out any unreads that we already have in the db so we can avoid
-  // invalidating queries that don't need to be invalidated
+  const existingUnreads = await db.getThreadUnreadsByChannel({
+    channelId,
+    threadIds: isNotebook
+      ? undefined
+      : _.compact(unreads.map((row) => row.threadId)),
+  });
+  const byThread = new Map(existingUnreads.map((row) => [row.threadId, row]));
   const newUnreads = unreads.filter((unread) => {
-    const existing = existingUnreads.find(
-      (u) => u.threadId === unread.threadId
-    );
-
-    if (!existing) {
-      return true;
-    }
-
-    return !_.isEqual(unread, existing);
+    const existing = byThread.get(unread.threadId);
+    if (isNotebook) byThread.delete(unread.threadId);
+    return !existing || !_.isEqual(unread, existing);
   });
 
-  // the notes scry returns the notebook's full set of per-note unreads, so
-  // a local row missing from the response is stale (read from another
-  // client) and must be cleared or its note/folder dots stay lit
-  const staleUnreads =
-    channel.type === 'notes'
-      ? existingUnreads.filter(
-          (existing) =>
-            (existing.count ?? 0) > 0 &&
-            !unreads.some((u) => u.threadId === existing.threadId)
-        )
-      : [];
-
-  if (newUnreads.length === 0 && staleUnreads.length === 0) {
-    return;
-  }
-
-  for (const stale of staleUnreads) {
-    if (stale.threadId) {
-      await db.clearThreadUnread({ channelId, threadId: stale.threadId });
+  const staleThreadIds: string[] = [];
+  if (isNotebook) {
+    for (const { threadId, count } of byThread.values()) {
+      if (threadId && (count ?? 0) > 0) staleThreadIds.push(threadId);
     }
   }
-  // the cleared rows were rolled up into the channel/group counts too. A
-  // notebook's channel count is by construction the sum of its notes
-  // (notebooks have no events of their own) and the scry response is the
-  // authoritative full set, so SET the channel row from it rather than
-  // decrementing by the stale rows — the rollup may already have been
-  // corrected by a summary push or changes sync, and arithmetic would
-  // double-subtract. The group rollup has no cheap authoritative read, so
-  // apply the channel row's own correction as a bounded delta (channel
-  // and group staleness always move together in the summary pushes).
-  if (staleUnreads.length > 0) {
+  if (staleThreadIds.length) {
+    await db.clearChannelThreadUnreads({
+      channelId,
+      threadIds: staleThreadIds,
+    });
+
+    // the cleared rows were rolled up into the channel/group counts too. A
+    // notebook's channel count is by construction the sum of its notes
+    // (notebooks have no events of their own) and the scry response is the
+    // authoritative full set, so SET the channel row from it rather than
+    // decrementing by the stale rows — the rollup may already have been
+    // corrected by a summary push or changes sync, and arithmetic would
+    // double-subtract. The group rollup has no cheap authoritative read, so
+    // apply the channel row's own correction as a bounded delta (channel
+    // and group staleness always move together in the summary pushes).
     const authoritativeCount = unreads.reduce(
       (sum, unread) => sum + (unread.count ?? 0),
       0
@@ -1403,8 +1377,7 @@ export const resetActivity = async (syncCtx?: SyncCtx) => {
   );
   await perfTime('resetActivity.write', () =>
     batchEffects('resetActivity', async (ctx) => {
-      await db.clearActivityEvents(ctx);
-      await db.insertActivityEvents(events, ctx);
+      await db.replaceActivityEvents(events, ctx);
       await persistUnreads({ unreads: relevantUnreads, ctx });
     })
   );
@@ -1471,7 +1444,6 @@ export async function handleGroupUpdate(
   updateLastActivityTime();
 
   let channelNavSection: db.GroupNavSectionChannel | null | undefined;
-  let group: db.Group | null | undefined;
   const currentUserId = api.getCurrentUserId();
 
   switch (update.type) {
@@ -1584,18 +1556,19 @@ export async function handleGroupUpdate(
     case 'setGroupAsPublic':
       await db.updateGroup({ id: update.groupId, privacy: 'public' }, ctx);
       break;
-    case 'setGroupAsPrivate':
-      group = await db.getGroup({ id: update.groupId }, ctx);
+    case 'setGroupAsPrivate': {
+      const [group] = await db.getGroupPreviews([update.groupId], ctx);
 
       if (group?.privacy !== 'secret') {
         await db.updateGroup({ id: update.groupId, privacy: 'private' }, ctx);
       }
       break;
+    }
     case 'setGroupAsSecret':
       await db.updateGroup({ id: update.groupId, privacy: 'secret' }, ctx);
       break;
-    case 'setGroupAsNotSecret':
-      group = await db.getGroup({ id: update.groupId }, ctx);
+    case 'setGroupAsNotSecret': {
+      const [group] = await db.getGroupPreviews([update.groupId], ctx);
       await db.updateGroup(
         {
           id: update.groupId,
@@ -1604,6 +1577,7 @@ export async function handleGroupUpdate(
         ctx
       );
       break;
+    }
     // The stored roster can't tell whether a seat event changed the count:
     // init keeps only 15 seats, and kicks and accepted joins are written
     // optimistically before their event arrives. So trust the event; a no-op
@@ -2477,19 +2451,14 @@ export async function syncSequencedPosts(
     api.getSequencedChannelPosts({ channelId: options.channelId, start, end })
   );
 
-  if (result.posts.length) {
-    await db.insertChannelPosts({
-      posts: result.posts,
-    });
-    updateLastActivityTime();
-  }
-
-  if (result.newestSequenceNum != null) {
-    await db.setLatestChannelSequenceNum({
+  await db.insertChannelPosts({
+    posts: result.posts,
+    head: {
       channelId: options.channelId,
       sequenceNum: result.newestSequenceNum,
-    });
-  }
+    },
+  });
+  if (result.posts.length) updateLastActivityTime();
 
   return result;
 }
@@ -3075,11 +3044,16 @@ export const syncStart = async (
         clearTimeout(timer);
         ready();
       };
-      void syncSince({
-        syncCtx: { priority: SyncPriority.High },
-        callCtx: { cause: 'sync-start' },
-        onFirstSyncQueued,
-      }).catch((error) =>
+      // Keep changes in their own batch. The high-priority batch already
+      // fetches heads, so the changes sync must not fetch them again.
+      void batchEffects('sync start (changes)', (queryCtx) =>
+        syncSince({
+          queryCtx,
+          syncCtx: { priority: SyncPriority.High },
+          callCtx: { cause: 'sync-start' },
+          onFirstSyncQueued,
+        })
+      ).catch((error) =>
         logger.trackError('sync start: changes sync failed', { error })
       );
     });
@@ -3346,12 +3320,23 @@ function watchBucketsSupport() {
   api.onDeskSupportsBucketsChange(subscribeToBucketsIfMissed);
 }
 
+function isVisiblePost(update: api.ChannelsUpdate | api.ChatEvent) {
+  return (
+    update.type === 'addPost' &&
+    typeof document !== 'undefined' &&
+    document.visibilityState === 'visible' &&
+    hasNewPostListener(update.post.channelId)
+  );
+}
+
 export const setupHighPrioritySubscriptions = async (ctx?: SyncCtx) => {
   return syncQueue.add('setupHighPrioritySubscriptions', ctx, () => {
     bucketsCheckedGeneration = getClientGeneration();
     watchBucketsSupport();
     return Promise.all([
-      api.subscribeToChannelsUpdates(createHandler(handleChannelsUpdate)),
+      api.subscribeToChannelsUpdates(
+        createHandler(handleChannelsUpdate, isVisiblePost)
+      ),
       // Gated on the same capability that picks the init endpoint. The desk
       // gate admits anything at or above MIN_GROUPS_VERSION (12.2.0) while
       // %buckets arrives at 12.3.0, so there is a supported band where the
@@ -3359,7 +3344,9 @@ export const setupHighPrioritySubscriptions = async (ctx?: SyncCtx) => {
       // rejection in this Promise.all takes every high-priority subscription
       // down with it.
       subscribeToBucketsOnce(),
-      api.subscribeToChatUpdates(createHandler(handleChatUpdate)),
+      api.subscribeToChatUpdates(
+        createHandler(handleChatUpdate, isVisiblePost)
+      ),
       api.subscribeGroups(createHandler(handleGroupUpdate)),
       api.subscribeToPresenceUpdates(handlePresenceEvent),
     ]);

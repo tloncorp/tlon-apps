@@ -43,7 +43,8 @@ badge. Older messages with a bare-ship author keep it.
 
 ## Kernel browser skills
 
-With Kernel browser access, the owner's DM also lists `kernel-browser`,
+With Kernel browser access, the configured owner's interactive turns
+in DMs, channels and threads also list `kernel-browser`,
 `kernel-browser-secure-entry` and `kernel-browser-payments`. The desk ships
 their instructions from `packages/harness/skills/`, so a desk update refreshes
 them on existing moons. As with the product guide, an installed skill of the
@@ -415,7 +416,9 @@ it needs them. A card older than that is no longer known.
   hosts it with this ship as an admin; stop when that is `rejected:`; only
   when it is `unavailable:`, make it through the MCP server that acts on the
   owner's account, or with `create_group` and `owner` when no such server is
-  granted; then its channels. Called again with the new
+  granted; then its channels. The steps name the group and each chat or
+  gallery: its title's slug and the card's tag, the same on every call for
+  the card. Called again with the new
   `group`, it requires that group to carry the card's title, to have no
   member, pending or invited ship or token for anyone but the owner and this
   ship, to belong to no other card, to make
@@ -600,6 +603,30 @@ instructions and tools are copied when it starts and stay its own.
 model settings again, including later changes, while preserving instructions,
 history, and tools. You can also edit each conversation's settings. Changes
 affect subsequent turns, not active or failed work. Send another message after fixing a failure.
+
+The owner can also send `/model default all` in their DM with the bot to
+preview putting every conversation back on the default model at once, and
+`/model default all confirm` to do it, including later changes: Tlon
+conversations, the owner's direct sessions, schedules' runs and conversations
+a webhook posts into. In each conversation it does what `/model default` does
+there, and changes only the model: the conversation's own zero data retention
+setting stays as it is. A conversation whose saved model is a connected runner
+(`connected://…`), whether or not that runner is still registered, a peer's, a
+subagent's, another hand's and the running proactive review's conversation
+keep their own model, and so does a fork of a peer's or a subagent's
+conversation, since a fork copies its source's history. A conversation where
+`/model default` would be refused, because its requests require zero data
+retention and the default model is not on OpenRouter, also keeps its model.
+The preview changes nothing: it names the default model, says how many
+conversations would change, and asks for `/model default all confirm`. After
+confirm the reply says how many conversations changed. Both replies also say
+how many conversations requiring zero data retention keep their model because
+the default model is not on OpenRouter, whenever that number is not zero, even
+when no conversation changes. They add that where only the conversation itself
+requires it, sending `/zdr off` there and repeating the reset puts it on the
+default.
+From a channel, even the owner's, from someone else's DM, another hand or a
+schedule's run, either form gets an owner-only reply and changes nothing.
 
 **Zero data retention**, when on in the defaults, applies to every conversation,
 including one whose model was set with `/model`. A conversation can also
@@ -1782,9 +1809,11 @@ approval commands above, with these differences.
   and `/forget` get the reply `Only the
   owner can change this conversation's settings.`; they reach no model and
   change nothing. In a channel `/work` gets the same reply; a DM's partner
-  keeps it, under their own Workspace permissions. The head asks the adapter
-  whether a speaker may, as it asks for authority. The operator's local
-  prompts keep every command.
+  keeps it, under their own Workspace permissions. `/model default all` and
+  `/model default all confirm` have their own owner-only reply, which a
+  channel gives even the owner, local prompts included. The head asks the
+  adapter whether a speaker may, as it
+  asks for authority. The operator's local prompts keep every other command.
 - The same speakers' turns cannot save or forget with the `memory` tool;
   search and read still work. The head asks the adapter whether the speaker
   whose message started the turn may change the conversation's settings:
@@ -2275,9 +2304,12 @@ Current-chat tools require a live Tlon binding and an outstanding head request.
 They are unavailable to unrelated browser sessions or unbound children.
 
 Kernel browser discovery, browser actions, and Messenger handoffs for live
-viewing, secure input, Vault logins, and payments require a turn from the
-configured owner's DM. Harness checks the turn's input against the live Messenger binding and
-owner. If that authority ends while a secure form is pending, Harness asks
+viewing, secure input, Vault logins, and payments are available to the
+configured owner in DMs, channels and threads with a browser route.
+Other speakers in that conversation cannot use the owner's browser. Harness
+checks the admitted speaker, binding and destination against the live
+Messenger route and owner. [Scheduled prompts](scheduling.md) can browse
+without interactive handoffs. If that authority ends while a secure form is pending, Harness asks
 Kernel to revoke it, including when policy changes while the head is offline.
 Harness also revokes known forms when posting fails or a handoff times out,
 and cancels known wallet requests through `payment_cancel`. An in-progress fill
@@ -2288,10 +2320,13 @@ checking the outcome or revoke the form. Harness uses the enabled
 the `browser` upstream on the ship's automatically registered MCP proxy. The
 proxy checks the upstream's availability when routing the call.
 
-In the owner's DM, `browser_share` takes a live `session_id` and posts an
-**Open browser** card. Its receipt confirms Messenger accepted the card. The
-owner can take control and hand it back in the viewer, then ask the bot to
-continue in the DM. The bot uses the same session to inspect the page again.
+`browser_share` takes a live `session_id` and posts an **Open browser** card.
+Its receipt confirms Messenger accepted the card. For channel and thread
+requests, Harness sends browser, form and wallet cards privately to the
+owner's DM. The tool result resumes the requesting conversation, where
+others can see the bot's reply. After handing control back in the viewer,
+ask the bot to continue in the original conversation. The bot uses the same
+session to inspect the page again.
 
 A purchase approval uses Kernel's `expires_at` deadline, which can be
 shorter than ten minutes when the browser session expires sooner.
@@ -2370,7 +2405,7 @@ it watches again only when it loads, its owner changes, or it next takes a
 lease Steward does not hold, so a Steward updated in between is found then.
 Such a Steward still gets the owner and the gateway lease, which it serves.
 
-The hand watches the head's `/v1/schedule-events` and pokes Steward
+The hand watches the head's `/v2/schedule-events` and pokes Steward
 `%steward-automation-action-1` `%project` with the complete task set: when
 Steward acknowledges the watch on its feed, when a change alters the tasks,
 when its schedule watch is acknowledged, and when Steward holds no gateway
@@ -2386,7 +2421,7 @@ and tool grants never reach Steward. Each maps as:
 | `enabled` | true for an active job; false for a paused, cancelled or completed one, which stays listed so the owner can delete it |
 | `schedule` | `every` with the interval and anchor it was made from, while the job still runs the expression the hand made of them; otherwise `cron` with the expression and the IANA zone it was created with, or else the job's `UTC` or offset; `at` with the instant for a one-time job |
 | `payload` | `agentTurn` with the prompt; a literal reminder is a `systemEvent`, OpenClaw's kind for text that runs no agent turn |
-| `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel |
+| `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel; `none` on `tlon` with no `to` for a job that posts nothing |
 
 Agent, session, wake mode and timestamps are left absent.
 
@@ -2434,7 +2469,12 @@ its id, must fit the head's 128-byte limit.
   otherwise from the update. The hand keeps the interval and anchor to show
   them back. A recurring job has no run limit and runs until it is
   cancelled. It delivers to the owner's DM when its delivery names that DM or
-  is absent, and otherwise to the channel it names. The
+  is absent, and otherwise to the channel it names. A delivery with mode
+  `none` makes a job that posts nothing: it runs in the owner's DM, where its
+  failures post, so its `to` is left out or names the owner; one that names
+  any other conversation answers `invalid` with `a task that delivers nowhere
+  runs in your DM; leave delivery.to out`. A delivery without a mode is
+  `announce`. The
   job runs as the owner in the bot's conversation there, which in a channel
   is the one shared by everyone there. It answers `created` with the new
   job's id.
@@ -2462,7 +2502,11 @@ its id, must fit the head's 128-byte limit.
 - `update` patches: `enabled` false cancels the job; a new schedule or prompt
   edits it in place, keeping its run limit if it has one, such as one the bot
   gave it in conversation, and otherwise none; a name or description only
-  updates what the hand shows. It answers `updated`.
+  updates what the hand shows. It answers `updated`. A task keeps its delivery
+  mode: an update with no `delivery`, or one with no `mode`, keeps it, and one
+  that names the other mode answers `invalid` with `a task's delivery cannot
+  change between posting and not posting; delete it and create a new one`. A
+  `delivery` with no `to` on a job that posts nothing does not move it.
 - `delete` removes the job. It answers `deleted`.
 
 These answer `invalid` with a message: an unknown zone, an `every` interval
@@ -2470,15 +2514,14 @@ under a minute, with a seconds remainder or with no cron expression (such as 45
 or 90 minutes, 7 or 36 hours, or 10 days), a create without a schedule or
 prompt, a payload kind other than the job's, a target that is not the owner's
 DM or a channel the hand can open as above, moving a task to another
-conversation, re-enabling a disabled task, and `test`, since the head cannot
-run a job once without delivering it. So does any field the hand cannot honor,
+conversation, re-enabling a disabled task, and `test`, which is not
+supported. So does any field the hand cannot honor,
 named in the message, rather than be dropped. Three are accepted at the one
 value that says what a job here does, the values Messenger's own create sends:
 `agentId` `main` (OpenClaw's default agent), `sessionTarget` `isolated` (a
 fresh session for each run) and `wakeMode` `now` (a run at its time, not at the
 next heartbeat); any other value is refused, as are a `staggerMs` other than 0,
-`payload.toolsAllow`, `webhook` delivery, `none` delivery (every run posts its
-result), `delivery.failureDestination`, `delivery.accountId` and delivery to a
+`payload.toolsAllow`, `webhook` delivery, `delivery.failureDestination`, `delivery.accountId` and delivery to a
 notes channel. Every other field is applied, except `createdAtMs` and
 `updatedAtMs`, the host's record of the task, which an edit does not set and
 the hand ignores. An id that is not one of the owner's Tlon schedules answers

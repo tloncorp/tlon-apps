@@ -243,7 +243,7 @@ export async function setGroupVolumeLevel(params: {
   level: ub.NotificationLevel | null;
 }) {
   logger.log(`setting group volume level`, params.group, params.level);
-  const existingGroup = await db.getGroup({ id: params.group.id });
+  const existingSetting = await db.getVolumeSetting(params.group.id);
   const source: ub.Source = { group: params.group.id };
 
   // optimistic update
@@ -270,8 +270,10 @@ export async function setGroupVolumeLevel(params: {
       ...logic.getModelAnalytics({ group: params.group }),
       level: params.level ?? 'removed',
     });
-    if (existingGroup?.volumeSettings) {
-      await db.setVolumes({ volumes: [existingGroup.volumeSettings] });
+    if (existingSetting) {
+      await db.setVolumes({ volumes: [existingSetting] });
+    } else {
+      await db.clearVolumeSetting(params.group.id);
     }
     return false;
   }

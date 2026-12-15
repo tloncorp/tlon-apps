@@ -62,6 +62,7 @@ test('membership and reader role changes remove even an indexed reply', async ()
       []
     );
   expect(await search()).toHaveLength(1);
+  await db.insert(s.groupRoles).values({ groupId, id: 'design' });
   await db.insert(s.channelReaders).values({ channelId, roleId: 'design' });
   expect(await search()).toHaveLength(0);
   await db
@@ -101,19 +102,21 @@ test('a role downgrade hides the cached channel and its last post in both sideba
   });
   await db.update(s.groups).set({ lastPostId: '20', lastPostAt: 20 });
   const roles = ['reviewer', 'designer'];
+  await db.insert(s.groupRoles).values(roles.map((id) => ({ id, groupId })));
   await db
     .insert(s.channelReaders)
     .values(roles.map((roleId) => ({ channelId: archive, roleId })));
   await db
     .insert(s.chatMemberGroupRoles)
     .values(roles.map((roleId) => ({ groupId, roleId, contactId: viewer })));
+  const queryKey = ['live', groupId];
   const verify = async (allowed: boolean) => {
     const visible = allowed ? [archive, channelId] : [channelId];
     const directory = await getSearchDirectory(viewer);
     expect(directory.rooms.map((c) => c.id).sort()).toEqual(visible);
-    const group = await getGroup({ id: groupId });
+    const group = await getGroup({ id: groupId, queryKey });
     expect(group?.channels.map((c) => c.id).sort()).toEqual(visible);
-    const { unpinned } = await getChats();
+    const { unpinned } = await getChats({ queryKey });
     expect(
       unpinned
         .filter((c) => c.type === 'channel')
@@ -135,6 +138,13 @@ test('a role downgrade hides the cached channel and its last post in both sideba
     });
     await verify(roleId === 'reviewer');
   }
+  // An obsolete assignment alone cannot restore a deleted role.
+  await db
+    .insert(s.chatMemberGroupRoles)
+    .values({ groupId, roleId: roles[0], contactId: viewer });
+  await verify(true);
+  await db.delete(s.groupRoles).where(eq(s.groupRoles.id, roles[0]));
+  await verify(false);
   await db.update(s.groups).set({ currentUserIsHost: true });
   await verify(true);
 });
@@ -161,7 +171,7 @@ test('a matching post id cannot leak a private snippet through a public channel'
   const group = await getGroup({ id: groupId });
   expect(group?.channels.map((channel) => channel.id)).toEqual([channelId]);
   expect(group?.channels[0].lastPost).toBeNull();
-  const { unpinned } = await getChats();
+  const { unpinned } = await getChats({});
   for (const chat of unpinned) {
     const item = chat.type === 'channel' ? chat.channel : chat.group;
     expect(item.lastPost).toBeNull();

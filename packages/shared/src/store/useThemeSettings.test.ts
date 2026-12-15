@@ -22,7 +22,7 @@ vi.mock('../db', async (importOriginal) => {
 });
 
 import * as db from '../db';
-import { useThemeSettings } from './dbHooks';
+import { useCalmSettings, useSettings, useThemeSettings } from './dbHooks';
 
 const RESULT_NODE = 'Result';
 
@@ -91,4 +91,38 @@ test('reads settings when called without options', async () => {
 
   await settle(() => expect(resultOf(renderer).data).toBe('dark'));
   expect(db.getSettings).toHaveBeenCalledTimes(1);
+});
+
+test('settings observers share one read per refresh, including an empty table', async () => {
+  vi.mocked(db.getSettings).mockResolvedValueOnce(undefined);
+  function Settings() {
+    return React.createElement(RESULT_NODE, {
+      theme: useThemeSettings().data,
+      calm: useCalmSettings().data?.disableAvatars,
+      row: useSettings().data,
+    });
+  }
+  let renderer!: ReactTestRenderer;
+  await act(async () => {
+    renderer = create(
+      React.createElement(
+        QueryClientProvider,
+        { client },
+        React.createElement(Settings)
+      )
+    );
+  });
+  const values = () =>
+    renderer.root.find((node) => (node.type as unknown) === RESULT_NODE).props;
+  await settle(() => expect(values().theme).toBeNull());
+  expect(db.getSettings).toHaveBeenCalledTimes(1);
+  expect(values()).toMatchObject({ calm: false, row: null });
+
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ['settings'] });
+  });
+  await settle(() => expect(values().theme).toBe('dark'));
+  expect(db.getSettings).toHaveBeenCalledTimes(2);
+  expect(values().row.theme).toBe('dark');
+  act(() => renderer.unmount());
 });

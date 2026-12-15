@@ -9,13 +9,13 @@ import { Pressable } from '@tloncorp/ui';
 import { TamaguiWebElement, View, isWeb } from 'tamagui';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useWorkspacePreview } from '../../../hooks/useWorkspacePreview';
 import { useContact } from '../../contexts/appDataContext';
 import { useChatOptions } from '../../contexts/chatOptions/useChatOptions';
 import { useGroupTitle } from '../../utils';
 import { Badge } from '../Badge';
 import { ChatOptionsSheet } from '../ChatOptionsSheet';
 import { ContactName } from '../ContactNameV2';
-import { OverflowTriggerButton } from '../OverflowMenuButton';
 import { ListItem, ListItemProps } from '../ListItem';
 import { getGroupStatus, getPostTypeIcon } from './listItemUtils';
 import type { GroupRecencyOverride } from './chatListRecency';
@@ -71,19 +71,6 @@ export const GroupListItem = ({
     }
   }, []);
 
-  const triggerButton = useMemo(
-    () => (
-      <OverflowTriggerButton
-        paddingRight="$s"
-        marginHorizontal="$-m"
-        onPress={(e) => {
-          e.stopPropagation();
-        }}
-      />
-    ),
-    []
-  );
-
   useEffect(() => {
     if (isWeb && !isPending && !disableOptions && containerRef.current) {
       const handleContextMenu = (e: MouseEvent) => {
@@ -121,6 +108,7 @@ export const GroupListItem = ({
   });
 
   const isSingleChannel = model.channels?.length === 1;
+  const preview = useWorkspacePreview(model);
 
   const wayfindingProgress = db.wayfindingProgress.useValue();
   const shouldHighlight = useMemo(() => {
@@ -165,13 +153,17 @@ export const GroupListItem = ({
           />
           <ListItem.MainContent>
             <ListItem.Title>{title}</ListItem.Title>
-            {recencyOverride ? (
+            {recencyOverride && !preview ? (
               <NotesActivitySubtitle override={recencyOverride} />
             ) : customSubtitle ? (
               <ListItem.Subtitle>{customSubtitle}</ListItem.Subtitle>
             ) : isSingleChannel ? (
               <ListItem.SubtitleWithIcon icon="ChannelMultiDM">
                 Workspace
+              </ListItem.SubtitleWithIcon>
+            ) : preview ? (
+              <ListItem.SubtitleWithIcon icon={getPostTypeIcon('chat')}>
+                {preview.mainChat.title || 'Main chat'}
               </ListItem.SubtitleWithIcon>
             ) : model.lastPost ? (
               <ListItem.SubtitleWithIcon
@@ -192,7 +184,11 @@ export const GroupListItem = ({
                 </ListItem.Subtitle>
               </>
             ) : null}
-            {recencyOverride ? null : model.lastPost ? (
+            {preview?.line ? (
+              <ListItem.Subtitle>{preview.line}</ListItem.Subtitle>
+            ) : preview?.post ? (
+              <ListItem.PostPreview post={preview.post} />
+            ) : recencyOverride ? null : model.lastPost ? (
               <ListItem.PostPreview post={model.lastPost} />
             ) : !isPending ? (
               model.isPersonalGroup ? (
@@ -234,7 +230,6 @@ export const GroupListItem = ({
               open={open}
               onOpenChange={handleOpenChange}
               chat={{ type: 'group', id: model.id }}
-              trigger={triggerButton}
             />
           </View>
         )}

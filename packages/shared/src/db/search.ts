@@ -1,16 +1,7 @@
-import {
-  and,
-  desc,
-  eq,
-  inArray,
-  isNull,
-  notInArray,
-  or,
-  sql,
-} from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 
-import { unreadableChannelIds } from './channelAccess';
+import { canReadCachedChannel } from './channelAccess';
 import { type QueryCtx, createReadQuery } from './query';
 import {
   bucketEntries,
@@ -50,7 +41,7 @@ export const getSearchDirectory = createReadQuery(
             and(
               eq(channels.currentUserIsMember, true),
               eq(groups.currentUserIsMember, true),
-              notInArray(channels.id, unreadableChannelIds(ctx, user))
+              canReadCachedChannel(ctx.db, user)
             )
           )
         )
@@ -68,6 +59,7 @@ export const getSearchDirectory = createReadQuery(
     'channels',
     'groups',
     'channelReaders',
+    'groupRoles',
     'chatMemberGroupRoles',
     'chatMembers',
     'contacts',

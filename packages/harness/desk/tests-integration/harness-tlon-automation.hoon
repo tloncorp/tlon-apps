@@ -14,8 +14,8 @@
 ::
 ++  saved
   |=  owner=(unit @p)
-  ^-  state-10:t
-  =/  saved=state-10:t  *state-10:t
+  ^-  state-11:t
+  =/  saved=state-11:t  *state-11:t
   %=  saved  owner-initialized  1  policy  [& owner ~ %mentions ~ ~ ~ ~ & ~]  watching  &
     activity-through  now
     identities  (my ~[[[%dm ~nec ~] 'nec-dm']])
@@ -32,14 +32,14 @@
   (boot-from (saved owner) running lease)
 ::
 ++  boot-from
-  |=  [saved=state-10:t running=? lease=?]
+  |=  [saved=state-11:t running=? lease=?]
   (boot-left saved running lease `~)
 ::
 ::  Loads the hand as +boot does, with .left Steward's task map, and returns
 ::  the cards of loading and of the watch's acknowledgement.
 ::
 ++  boot-left
-  |=  [saved=state-10:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
+  |=  [saved=state-11:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  loaded=(list card)  bind:m  (load-only saved running lease left)
@@ -49,7 +49,7 @@
   (pure:m (weld loaded acked))
 ::
 ++  load-only
-  |=  [saved=state-10:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
+  |=  [saved=state-11:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now))
@@ -126,7 +126,7 @@
 ++  schedules
   |=  jobs=(map @uv schedule:c)
   %+  do-agent  /steward/schedules
-  [[~zod %harness] [%fact %harness-schedules-1 !>(`schedules:c`jobs)]]
+  [[~zod %harness] [%fact %harness-schedules-2 !>(`schedules:c`jobs)]]
 ::
 ++  dispatch
   |=  [id=@uv =edit:v1:sa]
@@ -454,6 +454,30 @@
   ;<  caz=(list card)  bind:m
     (do-agent /steward/dispatch [~zod %steward] [%watch-ack `~[leaf+"bad-watch-path"]])
   (ex-equal !>(caz) !>(`(list card)`~))
+::
+::  The paths of the hand's watches on the head's schedule feed.
+::
+++  schedule-paths
+  |=  cards=(list card)
+  ^-  (list path)
+  %+  murn  cards
+  |=  =card
+  ^-  (unit path)
+  ?.  ?=([%pass [%steward %schedules ~] %agent [@ %harness] %watch *] card)  ~
+  =/  [* * * * * =path]  card
+  `path
+::  The hand takes the schedule feed from /v2 at boot, and again when the
+::  head kicks it, as a head reload kicks a watch on /v1.
+::
+++  test-the-hand-watches-the-v2-schedule-feed-at-boot-and-after-a-kick
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  v2  `(list path)`~[/v2/schedule-events]
+  ;<  caz=(list card)  bind:m  (boot `~nec & &)
+  ;<  ~  bind:m  (ex-equal !>((schedule-paths caz)) !>(v2))
+  ;<  caz=(list card)  bind:m  (do-agent /steward/schedules [~zod %harness] [%kick ~])
+  (ex-equal !>((schedule-paths caz)) !>(v2))
 ::
 ++  test-the-projection-holds-exactly-the-owners-tlon-schedules
   %-  eval-mare
@@ -868,10 +892,79 @@
   ;<  caz=(list card)  bind:m
     (dispatch 0vc [%update '0v1' %*(. *task:v1:sa enabled `|)])
   (ex-equal !>((requests caz)) !>(`(list action:c)`~[[%cancel 0v1]]))
+::  A Steward create of a task that delivers nowhere, to .to.
+::
+++  nowhere
+  |=  to=(unit @t)
+  ^-  edit:v1:sa
+  =/  base  (create [%cron `'0 9 * * *' ~ ~] `'Brief me' ~)
+  ?>  ?=(%create -.base)
+  [%create task.base(delivery `[`%none `'tlon' to ~ ~])]
+::  A task that delivers nowhere is made silent in the owner's DM, with or
+::  without the owner's ship as its .to, and projects back as nowhere. One
+::  that names a channel is refused.
+::
+++  test-a-task-that-delivers-nowhere-runs-silent-in-the-owners-dm
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  args=json
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Brief me']
+        ['deliveryMode' %s 'none']
+    ==
+  =/  add  |=(id=@uv `(list action:c)`~[[%add id 'owner-dm' '~nec' %prompt args]])
+  ;<  *  bind:m  (boot `~nec & &)
+  ;<  *  bind:m  (schedules snapshot)
+  ;<  caz=(list card)  bind:m  (dispatch 0v9 (nowhere ~))
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>((add 0v9)))
+  ;<  *  bind:m  (head-result 0v9 [%& ~])
+  ;<  caz=(list card)  bind:m  (dispatch 0va (nowhere `'~nec'))
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>((add 0va)))
+  ;<  *  bind:m  (head-result 0va [%& ~])
+  ;<  ~  bind:m  (refuses (nowhere `'chat/~bus/general') %invalid)
+  =/  created
+    %:  create:schedule
+      [%add 0v9 'owner-dm' '~nec' %prompt args]
+      ['tlon' 'dm/~nec' 'nec-dm' ~['~nec'] &]
+      ~  now
+    ==
+  ;<  caz=(list card)  bind:m  (schedules (~(put by snapshot) 0v9 created))
+  =/  projected  (projections caz)
+  ?>  ?=([* ~] projected)
+  =/  =task:v1:sa  task:(snag 1 i.projected)
+  (ex-equal !>(delivery.task) !>(`(unit delivery:v1:sa)``[`%none `'tlon' ~ ~ ~]))
+::  A silent task's timing edit, with no delivery or with one that has no
+::  mode, keeps it silent and does not name the mode to the head. One that
+::  names the other mode is refused.
+::
+++  test-a-silent-tasks-timing-edits-keep-it-silent-and-its-mode-cannot-change
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  jobs  (~(jab by snapshot) 0v1 |=(j=schedule:c j(delivery %none)))
+  =/  retimed  %*(. *task:v1:sa schedule `[%cron `'30 7 * * *' ~ ~])
+  =/  args=json
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '30 7 * * *']  ['timezone' %s 'UTC']
+        ['prompt' %s 'Morning brief']  ['runs' %s '5']
+    ==
+  =/  edit  `(list action:c)`~[[%edit 0v1 (sham (~(got by jobs) 0v1)) args]]
+  ;<  *  bind:m  (boot `~nec & &)
+  ;<  *  bind:m  (schedules jobs)
+  ;<  caz=(list card)  bind:m  (dispatch 0v9 [%update '0v1' retimed])
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(edit))
+  ;<  *  bind:m  (head-result 0v9 [%& ~])
+  ;<  caz=(list card)  bind:m
+    (dispatch 0va [%update '0v1' retimed(delivery `[~ `'tlon' ~ ~ ~])])
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(edit))
+  ;<  *  bind:m  (head-result 0va [%& ~])
+  (refuses [%update '0v1' retimed(delivery `[`%announce `'tlon' `'~nec' ~ ~])] %invalid)
+::
 ::  The owner with no conversation yet, in his DM or anywhere else.
 ::
 ++  unopened
-  ^-  state-10:t
+  ^-  state-11:t
   =/  s  (saved `~nec)
   s(identities ~, routes ~, lanes ~)
 ::
@@ -976,7 +1069,7 @@
     %+  refused  'chat/~bus/general'
     "the bot cannot post in chat/~bus/general; add it to the channel with permission to write"
   ;<  =vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>(identities:!<(state-10:t vase)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(identities:!<(state-11:t vase)) !>(~))
   ;<  *  bind:m  (boot-from closed & &)
   %+  refused  'chat/~bus/general'
   "the bot's replies are off in chat/~bus/general; turn them on in its Tlon settings"

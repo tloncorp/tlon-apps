@@ -1,40 +1,74 @@
-import { and, count, eq } from 'drizzle-orm';
+import { and, eq, exists, notExists, or } from 'drizzle-orm';
 
 import type { QueryCtx } from './query';
 import {
   channelReaders,
   channels,
   chatMemberGroupRoles,
+  groupRoles,
   groups,
 } from './schema';
 
-// A role change can arrive while the channel, membership and last post
-// are all still cached. Start with restricted channels only. One matching
-// reader role in this group is enough, and the host always has access.
-export function unreadableChannelIds(
-  ctx: QueryCtx,
+type ChannelRef = Pick<typeof channels, 'id' | 'groupId'>;
+
+// A role id is local to a group. A stored assignment only grants access
+// while the group still defines that role.
+export function canReadGroupChannel(
+  db: QueryCtx['db'],
   user: string,
-  groupId?: string
+  channel: ChannelRef = channels
 ) {
-  return ctx.db
-    .select({ id: channelReaders.channelId })
-    .from(channelReaders)
-    .innerJoin(channels, eq(channels.id, channelReaders.channelId))
-    .innerJoin(groups, eq(groups.id, channels.groupId))
-    .leftJoin(
-      chatMemberGroupRoles,
-      and(
-        eq(chatMemberGroupRoles.groupId, groups.id),
-        eq(chatMemberGroupRoles.contactId, user),
-        eq(chatMemberGroupRoles.roleId, channelReaders.roleId)
-      )
+  const forChannel = eq(channelReaders.channelId, channel.id);
+  return or(
+    notExists(
+      db
+        .select({ id: channelReaders.roleId })
+        .from(channelReaders)
+        .where(forChannel)
+    ),
+    exists(
+      db
+        .select({ id: channelReaders.roleId })
+        .from(channelReaders)
+        .innerJoin(
+          chatMemberGroupRoles,
+          and(
+            eq(chatMemberGroupRoles.groupId, channel.groupId),
+            eq(chatMemberGroupRoles.contactId, user),
+            eq(chatMemberGroupRoles.roleId, channelReaders.roleId)
+          )
+        )
+        .innerJoin(
+          groupRoles,
+          and(
+            eq(groupRoles.groupId, channel.groupId),
+            eq(groupRoles.id, channelReaders.roleId)
+          )
+        )
+        .where(forChannel)
     )
-    .where(
-      and(
-        eq(groups.currentUserIsHost, false),
-        groupId ? eq(channels.groupId, groupId) : undefined
-      )
+  );
+}
+
+// The host retains access even when the cached seat has no reader role.
+// Use the outer channel reference so nested and standalone queries agree.
+export function canReadCachedChannel(
+  db: QueryCtx['db'],
+  user: string,
+  channel: ChannelRef = channels
+) {
+  return or(
+    canReadGroupChannel(db, user, channel),
+    exists(
+      db
+        .select({ id: groups.id })
+        .from(groups)
+        .where(
+          and(
+            eq(groups.id, channel.groupId),
+            eq(groups.currentUserIsHost, true)
+          )
+        )
     )
-    .groupBy(channelReaders.channelId)
-    .having(eq(count(chatMemberGroupRoles.roleId), 0));
+  );
 }

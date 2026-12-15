@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { GetStorageMethods, StorageMethods } from './types';
+import { BinaryStorageValue, GetStorageMethods, StorageMethods } from './types';
 
 class IndexedDbKeyValueStorage<V> implements StorageMethods<V> {
   constructor(private getStore: () => IDBObjectStore) {}
@@ -90,7 +90,7 @@ const indexedDbStorage = createIndexedDbStorage<string>();
  * structured clone, so large binary values skip string serialization on the
  * main thread. Strings are values written by a string-serialized item.
  */
-export const largeBinaryStorage = createIndexedDbStorage<Blob | string>();
+export const largeBinaryStorage = createIndexedDbStorage<BinaryStorageValue>();
 
 export const getStorageMethods: GetStorageMethods = (config) => {
   if (config.isLarge) {

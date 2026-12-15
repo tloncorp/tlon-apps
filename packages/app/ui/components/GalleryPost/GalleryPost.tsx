@@ -1,7 +1,6 @@
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
-  ChannelAction,
   JSONValue,
   createDevLogger,
   makePrettyDaysSince,
@@ -24,12 +23,9 @@ import { View, XStack, styled } from 'tamagui';
 
 import { RootStackParamList } from '../../../navigation/types';
 import { getPostImageViewerId } from '../../../utils/mediaViewer';
-import { useCurrentUserId } from '../../contexts/appDataContext';
-import { useChannelContext } from '../../contexts/channel';
 import type { MinimalRenderItemProps } from '../../contexts/componentsKits';
-import { useCanWrite } from '../../utils/channelUtils';
 import { DetailViewAuthorRow } from '../AuthorRow';
-import { ChatMessageActions } from '../ChatMessage/ChatMessageActions/Component';
+import { HoverMessageActions } from '../ChatMessage/ChatMessageActions/HoverMessageActions';
 import { ReactionsDisplay } from '../ChatMessage/ReactionsDisplay';
 import { ViewReactionsSheet } from '../ChatMessage/ViewReactionsSheet';
 import ContactName from '../ContactName';
@@ -65,13 +61,6 @@ export function GalleryPost({
   Omit<ComponentProps<typeof GalleryPostFrame>, 'onPress' | 'onLongPress'> & {
     hideOverflowMenu?: boolean;
   }) {
-  const channel = useChannelContext();
-  const currentUserId = useCurrentUserId();
-  const canWrite = useCanWrite(channel, currentUserId);
-  const postActionIds = useMemo(
-    () => ChannelAction.channelActionIdsFor({ channel, canWrite }),
-    [channel, canWrite]
-  );
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const showHeaderFooter = showAuthor && !post.hidden && !post.isDeleted;
@@ -206,17 +195,16 @@ export function GalleryPost({
                       right={4}
                       onPress={handleOverflowPress}
                     >
-                      <ChatMessageActions
+                      <HoverMessageActions
                         post={post}
-                        postActionIds={postActionIds}
                         onDismiss={() => {
                           setIsPopoverOpen(false);
                           setIsHovered(false);
                         }}
+                        open={isPopoverOpen}
                         onOpenChange={setIsPopoverOpen}
                         onReply={handlePress}
                         onEdit={handleEditPressed}
-                        mode="await-trigger"
                         trigger={
                           <Button
                             icon="Overflow"
