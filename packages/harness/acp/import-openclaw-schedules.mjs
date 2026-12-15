@@ -10,7 +10,9 @@
 //
 // A recurring task runs until it is cancelled, as it did in OpenClaw;
 // --runs N limits each one to N runs. --rezone moves a task an earlier
-// import made at a fixed offset to its named zone.
+// import made at a fixed offset to its named zone. A task whose delivery mode
+// is none becomes a schedule that runs without posting its result; its
+// failures post to the owner's DM.
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
@@ -29,7 +31,8 @@ const century = 36525 * day
 // The @da of the Unix epoch.
 const epoch = 170141184475152167957503069145530368000n
 const flags = { '--dry-run': 'dryRun', '--widen-tools': 'widenTools', '--none-to-owner-dm': 'noneToOwnerDm', '--threads-to-parent': 'threadsToParent', '--rezone': 'rezone' }
-const usage = `Usage: SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt node acp/import-openclaw-schedules.mjs --from export.json --owner '~sampel-palnet' [${Object.keys(flags).join('] [')}] [--runs N]\n`
+const usage = `Usage: SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt node acp/import-openclaw-schedules.mjs --from export.json --owner '~sampel-palnet' [${Object.keys(flags).join('] [')}] [--runs N]\n` +
+  'A task with delivery mode none runs without posting, in the owner\'s DM; --none-to-owner-dm posts a task with no recorded destination there.\n'
 // What a head from before optional run counts answers a recurring create
 // without one: its general validation refusal.
 const countRequired = 'Require an authorized actor and prompt 1..4096 bytes with either a future RFC3339 at timestamp (explicit offset or Z) or a five-field schedule with timezone UTC or a fixed +HH:MM/-HH:MM offset and runs 1..100. Literal reminders require at and text, and a destination only if it names this conversation.'
@@ -319,10 +322,11 @@ function notesOf(job) {
 
 function destinationOf(job, owner, options) {
   const delivery = job.delivery
-  const unrecorded = !delivery || (delivery.mode === 'announce' && !delivery.to)
-  if (unrecorded || delivery.mode === 'none') {
-    const why = unrecorded ? 'no destination in the export (OpenClaw chose its last conversation)' : 'delivery is off (mode none)'
-    if (!options.noneToOwnerDm) return { refuse: `${why}; every Harness schedule posts its result, and --none-to-owner-dm sends it to the owner's DM` }
+  // A run that posts nothing runs in the owner's DM, where its failures post.
+  if (delivery?.mode === 'none') return { address: `dm/${owner}`, parent: null, mode: 'none', notes: ['runs without posting; failures go to the owner\'s DM'] }
+  if (!delivery || (delivery.mode === 'announce' && !delivery.to)) {
+    const why = 'no destination in the export (OpenClaw chose its last conversation)'
+    if (!options.noneToOwnerDm) return { refuse: `${why}; --none-to-owner-dm sends it to the owner's DM` }
     return { address: `dm/${owner}`, parent: null, notes: [`${why}; posts to the owner's DM`] }
   }
   if (delivery.mode !== 'announce') return { refuse: `delivery mode ${delivery.mode} has no Harness equivalent` }
@@ -352,6 +356,7 @@ export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = fals
   const refuse = (reason) => ({ refuse: reason, notes, stop })
   if (!job.enabled) return { disabled: true, notes }
   const { payload = {}, schedule = {} } = job
+  if (payload.kind === 'systemEvent' && job.delivery?.mode === 'none') return refuse('a reminder that posts nowhere does nothing')
   if (payload.kind !== 'agentTurn') return refuse(`a ${payload.kind} task, not an agent turn`)
   // OpenClaw wraps such a prompt as untrusted outside content; Harness would
   // run it as the owner's own instruction.
@@ -409,6 +414,7 @@ export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = fals
   const destination = destinationOf(job, owner, { noneToOwnerDm })
   if (destination.refuse) return refuse(destination.refuse)
   notes.push(...destination.notes)
+  if (destination.mode === 'none') args = { ...args, deliveryMode: 'none' }
   return { import: { id: idOf(job), destination: { address: destination.address, parent: destination.parent }, kind: 'prompt', args }, notes, stop }
 }
 
@@ -475,9 +481,10 @@ const scheduleText = ({ schedule = {} }, timezone) =>
 // Does the schedule Harness holds do what this import asks? An edit in
 // Harness keeps the id, so the listing holds the edited row. Under a
 // count, a row with no count or more runs left than it was given differs; fewer
-// left are runs used up.
+// left are runs used up. A row from a desk without delivery modes posts.
 export const matches = (row, { binding, address, kind, args }, owner) =>
   row.sourceBinding === binding && sameAddress(row.destination, address) && row.kind === kind && row.actor === owner && row.prompt === args.prompt &&
+  (row.deliveryMode ?? 'announce') === (args.deliveryMode ?? 'announce') &&
   (args.at ? row.schedule === args.at : row.schedule === args.schedule && row.timezone === args.timezone) &&
   (args.runs === undefined || (row.remaining !== null && row.remaining <= Number(args.runs)))
 
@@ -493,9 +500,11 @@ export function heldOffset(row, { args, ...rest }, owner, now) {
 }
 
 // Returns the exit code: 1 when a create or a move failed, a schedule differs
-// from its task or the ship is not set up for the owner, 0 otherwise, refusals included. client needs call(method, params).
+// from its task or the ship is not set up for the owner, 0 otherwise, refusals included. client needs call(method, params)
+// and .initialized, the agent's answer to its initialize.
 export async function run({ client, exported, owner, now = new Date(), dryRun = false, widenTools = false, noneToOwnerDm = false, threadsToParent = false, rezone = false, runs, print = console.log }) {
   const jobs = exported?.jobs ?? [], tasks = tasksOf(exported)
+  const silent = client.initialized?._meta?.['harness/cron']?.capabilities?.includes('silent') === true
   const { policy } = await client.call('harness/tlon')
   if (!policy.enabled || policy.owner !== owner) {
     print(`Refused: the Tlon hand is ${policy.enabled ? `owned by ${policy.owner ?? 'nobody'}` : 'disabled'}, and every schedule is made as ${owner}, its owner. Nothing was imported.`)
@@ -509,6 +518,9 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     const row = { job, label: labelOf(job), ...plan(job, { owner, now, widenTools, noneToOwnerDm, runs }) }
     rows.push(row)
     if (!row.import) continue
+    // A desk that does not say it runs silent tasks would post every run of
+    // one, so none is opened or created there.
+    if (row.import.args.deliveryMode === 'none' && !silent) { row.refuse = 'this desk cannot run a task without posting; update Harness first'; continue }
     const check = (address) => client.call('harness/tlon/schedule-destination', { owner, address, open: false })
     let found = resolve(row.import.destination, conversations, { threadsToParent })
     // A thread's first message may be gone even where its conversation is
@@ -604,7 +616,7 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     if (kind === 'exists but differs') detail = ` (edited since import?); left as it is${detail}`
     totals[kind]++
     const notes = [...(row.notes ?? []), ...(planned && stop ? [stop] : !planned && row.stop ? [row.stop] : [])]
-    const where = planned ? row.import.address : row.job.delivery?.to ?? (row.job.delivery?.mode ? `(${row.job.delivery.mode})` : '(no delivery)')
+    const where = planned ? `${row.import.address}${row.import.args.deliveryMode === 'none' ? ' (delivery none)' : ''}` : row.job.delivery?.to ?? (row.job.delivery?.mode ? `(${row.job.delivery.mode})` : '(no delivery)')
     print(`- ${row.label} | ${scheduleText(row.job, planned ? row.import.args.timezone : undefined)} | ${where} | ${kind}${detail}${notes.length ? ` | ${notes.join('; ')}` : ''}`)
   }
   print(`${dryRun ? 'Dry run: ' : ''}${Object.entries(totals).filter(([, count]) => count).map(([kind, count]) => `${kind} ${count}`).join(', ') || 'nothing'}, of ${tasks.length} tasks.`)

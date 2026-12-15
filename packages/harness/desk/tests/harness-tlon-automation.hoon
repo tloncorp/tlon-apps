@@ -495,16 +495,30 @@
       (expect-eq !>([%created (scot %uv id)]) !>(answer.p.planned))
       (expect-eq !>(p.planned) !>(?>(?=(%& -.again) p.again)))
   ==
-::  Mode none keeps a run's output in the run; every run here posts it, so
-::  a create or update that asks for none is refused, not sent to the DM.
+::  Mode none makes a job that posts nothing, run in the owner's DM, where
+::  its failures post. A task that names any other conversation is refused.
 ::
-++  test-a-task-that-delivers-nowhere-is-refused
-  =/  nowhere=delivery:v1:sa  [`%none ~ ~ ~ ~]
+++  test-a-task-that-delivers-nowhere-runs-silent-in-the-owners-dm
   =/  base  (create [%cron `'0 9 * * *' ~ ~] `'Brief' ~)
   ?>  ?=(%create -.base)
+  =/  nowhere
+    |=  to=(unit @t)
+    ^-  edit:v1:sa
+    [%create task.base(delivery `[`%none ~ to ~ ~])]
+  =/  args=json
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Brief']
+        ['deliveryMode' %s 'none']
+    ==
+  =/  planned  (plan (nowhere ~) ~)
+  ?>  ?=(%& -.planned)
   ;:  weld
-      (refused-naming [%create task.base(delivery `nowhere)] 'delivers nowhere')
-      (refused-naming [%update '0v1' %*(. *task:v1:sa delivery `nowhere)] 'delivers nowhere')
+      (expect-eq !>(~[[%add 0v9 'owner-dm' '~nec' %prompt args]]) !>(steps.p.planned))
+      (expect-eq !>(`[%dm ~nec ~]) !>(open.p.planned))
+      (expect-eq !>(planned) !>((plan (nowhere `'~nec') ~)))
+      (expect-eq !>(planned) !>((plan (nowhere `'dm/~nec') ~)))
+      (refused-naming (nowhere `'chat/~bus/general') 'runs in your DM; leave delivery.to out')
+      (refused-naming (nowhere `'~bus') 'runs in your DM; leave delivery.to out')
   ==
 ::  A schedule's destination comes back from the address the policy writes
 ::  for it, a thread's parent included.
@@ -637,4 +651,89 @@
       (expect-eq !>((at '~nec')) !>((to 0v5)))
       (expect-eq !>((at 'chat/~bus/general')) !>((to 0v6)))
   ==
+::  The owner's schedules with .id posting nothing.
+::
+++  silenced
+  |=  id=@uv
+  ^-  (map @uv schedule:c)
+  (~(jab by schedules) id |=(j=schedule:c j(delivery %none)))
+::
+++  test-a-job-that-posts-nothing-projects-as-delivering-nowhere
+  =/  tasks  (project:automation (silenced 0v1) ~ ~nec)
+  (expect-eq !>(`[`%none `'tlon' ~ ~ ~]) !>(delivery.task:(snag 0 tasks)))
+::  An update with no delivery, or one with no mode, keeps a silent task
+::  silent, and its edit does not name the mode.
+::
+++  test-an-update-without-a-mode-keeps-a-silent-task-silent
+  =/  jobs  (silenced 0v1)
+  =/  timing  %*(. *task:v1:sa schedule `[%cron `'0 7 * * *' ~ ~])
+  =/  plain  (plan:automation [%update '0v1' timing] 0v9 now ~nec jobs ~ binding)
+  =/  modeless
+    %:  plan:automation
+      [%update '0v1' timing(delivery `[~ `'tlon' ~ ~ ~])]
+      0v9  now  ~nec  jobs  ~  binding
+    ==
+  =/  args=json
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 7 * * *']  ['timezone' %s 'UTC']
+        ['prompt' %s '  Morning brief\0aRead the overnight channels.']  ['runs' %s '7']
+    ==
+  ?>  ?=(%& -.plain)
+  ;:  weld
+      %+  expect-eq
+        !>(~[[%edit 0v1 (sham (~(got by jobs) 0v1)) args]])
+      !>(steps.p.plain)
+      (expect-eq !>(plain) !>(modeless))
+  ==
+::  A task cannot switch between posting and not posting.
+::
+++  test-an-update-naming-the-other-mode-is-refused
+  =/  to-mode
+    |=  mode=?(%announce %none)
+    %*(. *task:v1:sa delivery `[`mode `'tlon' ~ ~ ~])
+  =/  silent
+    (plan:automation [%update '0v1' (to-mode %announce)] 0v9 now ~nec (silenced 0v1) ~ binding)
+  =/  posting  (plan [%update '0v1' (to-mode %none)] ~)
+  =/  says
+    |=  planned=(each task-edit:t refusal:automation)
+    ?.  ?=(%| -.planned)  |
+    ?=(^ (find "cannot change between posting and not posting" (trip message.p.planned)))
+  ;:  weld
+      (expect !>((says silent)))
+      (expect !>((says posting)))
+  ==
+::  An update to a silent task with no destination still names a Tlon
+::  transport, or none; another is refused, as on a create.
+::
+++  test-a-silent-tasks-update-checks-its-transport
+  =/  update
+    |=  [channel=(unit @t) mode=(unit ?(%announce %none %webhook))]
+    %:  plan:automation
+      [%update '0v1' %*(. *task:v1:sa delivery `[mode channel ~ ~ ~])]
+      0v9  now  ~nec  (silenced 0v1)  ~  binding
+    ==
+  =/  says
+    |=  planned=(each task-edit:t refusal:automation)
+    ?.  ?=(%| -.planned)  |
+    =(message.p.planned 'only Tlon delivery is supported')
+  ;:  weld
+      (expect !>((says (update `'slack' ~))))
+      (expect !>((says (update `'slack' `%none))))
+      (expect-eq !>(&) !>(-:(update `'tlon' ~)))
+      (expect-eq !>(&) !>(-:(update `'tlon' `%none)))
+  ==
+::  A new prompt alone on a silent task edits it without naming the mode,
+::  which the head keeps.
+::
+++  test-a-prompt-update-keeps-a-silent-task-silent
+  =/  jobs  (silenced 0v1)
+  =/  edit  [%update '0v1' %*(. *task:v1:sa payload `[`'agentTurn' `'New brief' ~])]
+  =/  planned  (plan:automation edit 0v9 now ~nec jobs ~ binding)
+  ?>  ?=(%& -.planned)
+  =/  args=json
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 9 * * 1-5']  ['timezone' %s '-06:00']
+        ['prompt' %s 'New brief']  ['runs' %s '7']
+    ==
+  (expect-eq !>(~[[%edit 0v1 (sham (~(got by jobs) 0v1)) args]]) !>(steps.p.planned))
 --

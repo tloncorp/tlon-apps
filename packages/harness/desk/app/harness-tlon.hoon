@@ -52,7 +52,7 @@
 +$  cited  [raw=@t chan=nest:dv parent=(unit @da) id=@da]
 --
 %-  agent:dbug
-=|  state-10:t
+=|  state-11:t
 =*  state  -
 ^-  agent:gall
 =<
@@ -394,7 +394,7 @@
   ^+  cor
   ?:  =(~ owner.policy)  cor
   ?.  steward-running  cor
-  =.  cor  (watch-once /steward/schedules %harness /v1/schedule-events)
+  =.  cor  (watch-once /steward/schedules %harness /v2/schedule-events)
   (watch-once /steward/dispatch %steward /v1/automation/harness)
 ::
 ::  Booting and a new Steward can both ask in one event; Gall refuses a
@@ -510,7 +510,7 @@
     cor
   ::
       %fact
-    ?.  =(%harness-schedules-1 p.cage.sign)  cor
+    ?.  =(%harness-schedules-2 p.cage.sign)  cor
     =/  before  projection
     =.  schedules.automation  !<(schedules:cr q.cage.sign)
     =.  names.automation

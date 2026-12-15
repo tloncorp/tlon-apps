@@ -1,6 +1,6 @@
 ::  Gall persistence loads every saved shape of the head and brings it to the
 ::  current one.
-/-  *harness-store, cron=harness-cron, hv=harness-ver
+/-  *harness-store, hv=harness-ver
 /-  h=harness, c=harness-corpus
 /-  runner=harness-runner, memory=harness-memory, pv=harness-proactivity
 /+  mem=harness-memory, policy=harness-defaults, index=harness-memory-index,
@@ -280,8 +280,25 @@
   =?  old  ?=(%6 -.old)  [%7 ~ +.old]
   =?  old  ?=(%7 -.old)  (state-7-to-8 old)
   =?  old  ?=(%8 -.old)  (state-8-to-9 old)
-  ?>  ?=(%9 -.old)
+  =?  old  ?=(%9 -.old)  (state-9-to-10 old)
+  ?>  ?=(%10 -.old)
   (migrate-memory-prefixes old)
+::  Every saved schedule posted its runs' replies, and keeps every other
+::  field, its fingerprint included.
+++  state-9-to-10
+  |=  old=state-9
+  ^-  state-10
+  =/  schedules
+    %-  ~(run by schedules.old)
+    |=  job=schedule:cron:v1:hv
+    ^-  schedule:cron:v9:hv
+    =/  [binding=@t actor=@t hand=@t fingerprint=@uvH value=job:cron:v1:hv]  job
+    :*  binding  actor  hand  fingerprint
+        kind.value  timezone.value  destination.value  sid.value  run-sid.value
+        expression.value  pattern.value  prompt.value  tools.value  next.value
+        remaining.value  state.value  reason.value  last.value  %announce
+    ==
+  [%10 +:old(schedules schedules)]
 ::  A log may hold a context reset. Every %8 value is a %9 value.
 ++  state-8-to-9
   |=  old=state-8
@@ -508,7 +525,7 @@
   ^-  state-4
   =/  peers  (~(run by peers.old) |=(g=peer-grant:h g(tools (drop-code tools.g))))
   =/  schedules
-    (~(run by schedules.old) |=(job=schedule:cron job(tools (drop-code tools.job))))
+    (~(run by schedules.old) |=(job=schedule:cron:v1:hv job(tools (drop-code tools.job))))
   =/  defaults  defaults.old(tools (drop-code tools.defaults.old))
   =/  peer-base  (bind peer-base.old |=(c=config:h c(tools (drop-code tools.c))))
   =/  o  old(peers peers, schedules schedules, defaults defaults, peer-base peer-base)
@@ -588,7 +605,7 @@
   =/  schedules
     %-  ~(run by schedules.old)
     |=  job=schedule-s0
-    ^-  schedule:cron
+    ^-  schedule:cron:v1:hv
     =/  [binding=@t actor=@t hand=@t fingerprint=@uvH value=job-s0]  job
     :*  binding  actor  hand  fingerprint
         kind.value  timezone.value  destination.value  sid.value  run-sid.value
