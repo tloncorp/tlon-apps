@@ -181,7 +181,7 @@ function DocumentTitle({ isMobile }: { isMobile: boolean }) {
         : undefined,
   });
 
-  let title = route?.name ? getFriendlyName(route.name) : 'Tlon';
+  let title = route?.name ? getFriendlyName(route.name) : 'Sato';
   if (isMobile && route?.name === 'GroupChannels') {
     title = group?.title || 'Workspace Channels';
   } else if (isMobile && route?.name === 'GroupDM') {
@@ -768,7 +768,7 @@ function RoutedApp() {
   return (
     <>
       <Helmet>
-        <title>Tlon</title>
+        <title>Sato</title>
         <meta name="theme-color" content={userThemeColor} />
       </Helmet>
       <App />
