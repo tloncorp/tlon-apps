@@ -1,3 +1,4 @@
+import { StackActions } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { isChatChannel } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
@@ -71,11 +72,6 @@ function ProjectPanelContent({
     () => logic.getProjectNavSections(group, sortBy),
     [group, sortBy]
   );
-  const pinnedChannelIds = useMemo(
-    () =>
-      new Set(logic.getProjectPinnedChannels(group).map((pinned) => pinned.id)),
-    [group]
-  );
 
   const handlePressChannel = useCallback(
     (channel: db.Channel) => {
@@ -83,7 +79,23 @@ function ProjectPanelContent({
         onBack();
         return;
       }
-      navigation.push('Channel', { channelId: channel.id, groupId });
+      // Like a sidebar: the chat under the page becomes the one picked, and
+      // the page closes onto it.
+      const state = navigation.getState();
+      const below = state.routes[state.index - 1];
+      const params = { channelId: channel.id, groupId };
+      if (below?.name === 'Channel') {
+        navigation.dispatch({
+          ...StackActions.replace('Channel', params),
+          source: below.key,
+          target: state.key,
+        });
+        navigation.goBack();
+        return;
+      }
+      // A pinned tab's main chat stays the tab; the channel goes over it.
+      navigation.goBack();
+      navigation.dispatch(StackActions.push('Channel', params));
     },
     [channelId, groupId, navigation, onBack]
   );
@@ -187,7 +199,6 @@ function ProjectPanelContent({
         sections={sections}
         available={unjoinedChannels ?? []}
         currentChannelId={channelId}
-        pinnedChannelIds={pinnedChannelIds}
         canEditChannels={
           isAdmin && hostStatus.complete && hostStatus.status === 'yes'
         }
