@@ -30,6 +30,7 @@ const hiddenNativeHeaderOptions: NativeStackNavigationOptions = {
 
 export function useNativeHeader({
   enabled,
+  paused = false,
   title,
   titleElement,
   usesCustomTitle,
@@ -108,7 +109,8 @@ export function useNativeHeader({
     navigation,
     options,
     shouldUseNativeHeader,
-    hiddenNativeHeaderOptions
+    hiddenNativeHeaderOptions,
+    paused
   );
 
   return shouldUseNativeHeader;
