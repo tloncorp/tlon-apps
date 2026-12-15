@@ -198,6 +198,23 @@
   ^-  ?
   |(owner &(=(binding binding.job) =(actor actor.job)))
 ::
+::  An edit replaces the schedule. Point at a mistyped field before
+::  asking the caller to reconstruct the whole replacement.
+++  edit-error
+  |=  args=json
+  ^-  (unit @t)
+  ?.  ?=([%o *] args)  `'args must be an object'
+  =/  keys=(list @t)
+    ~['schedule' 'timezone' 'prompt' 'runs' 'at' 'text' 'destination' 'deliveryMode']
+  |-
+  ?~  keys  ~
+  =/  field  (~(get by p.args) i.keys)
+  ?~  field  $(keys t.keys)
+  ?.  ?=([%s *] u.field)  `(cat 3 i.keys ' must be a string')
+  ?:  &(=('runs' i.keys) ?=(~ (mole |.((count u.field)))))
+    `'runs must be a decimal string from 1 to 1000000'
+  $(keys t.keys)
+::
 ++  editable
   |=  [id=@uv job=schedule:c args=json now=@da]
   ^-  schedule:c

@@ -33,6 +33,7 @@
         'unban_member'
         'add_channel_readers'
         'remove_channel_readers'
+        'set_main_chat'
         'pin_channel'
         'unpin_channel'
     ==
@@ -95,6 +96,8 @@
     :~  'error: this ship already has a group named '  (required:spec args 'name' 64)
         '; choose a name no group uses. An existing group is not a stand-in for a new one.'
     ==
+  ?:  =('set_main_chat' action)
+    (workspace args wire %main)
   ?:  |(=('pin_channel' action) =('unpin_channel' action))
     (pin args wire =('pin_channel' action))
   =/  =card:agent:gall  (command args wire action)
@@ -194,29 +197,40 @@
   :*  %pass  wire  %agent  [our.bowl %groups]  %poke  %group-action-4
       !>(`a-groups:v8:g`[%group flag (manage:policy args our.bowl flag group)])
   ==
-::  +pin: pin a channel to its workspace's main chat, or unpin it, by
-::  rewriting the pins in the group's blob and nothing else. Admins only, as
-::  in the app.
-::
 ++  pin
   |=  [args=json =wire pinning=?]
+  (workspace args wire ?:(pinning %pin %unpin))
+::  A pin can name any uniquely listed channel. Changing the main chat
+::  names the workspace explicitly and takes only a chat listed there.
+::
+++  workspace
+  |=  [args=json =wire edit=?(%main %pin %unpin)]
   ^-  [body=@t effect=(unit card:agent:gall)]
-  ::  any kind of channel, buckets too; it must be in a group below
+  =/  main  =(%main edit)
+  =/  pinning  =(%pin edit)
   =/  parsed  (read-nest:project (required:spec args 'channel' 256))
   ?~  parsed
     :_  ~
     'error: channel must be a channel ID like chat/~ship/name; use list_channels for it'
   =/  =nest:g  u.parsed
+  ?:  &(main !=(%chat p.nest))
+    ['error: set_main_chat requires a chat channel in the group' ~]
+  =/  target=(unit flag:g)
+    ?.  main  ~
+    (mole |.((flag:spec (required:spec args 'group' 256))))
+  ?:  &(main ?=(~ target))  ['error: set_main_chat requires group=~ship/name' ~]
   ?.  blob-writes
     :_  ~
-    'error: this ship\'s Groups predates workspace settings, so its pins can only change in the app'
+    'error: this ship cannot write workspace settings'
   =/  all
     .^(groups:v11:g %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun)
   =/  listing
     %+  skim  ~(tap by all)
-    |=([* =group:v11:g] (~(has by channels.group) nest))
+    |=  [=flag:g =group:v11:g]
+    &(?~(target & =(u.target flag)) (~(has by channels.group) nest))
   ?.  ?=([* ~] listing)
     :_  ~
+    ?:  main  'error: choose a chat listed in this group by list_channels'
     'error: that channel is not in exactly one of your groups; use list_channels for its exact ID'
   =/  =flag:g  p.i.listing
   =/  group=group:v11:g  q.i.listing
@@ -224,14 +238,17 @@
   ?.  ?|  =(our.bowl p.flag)
           &(?=(^ seat) !=(~ (~(int in roles.u.seat) admins.group)))
       ==
-    [(rap 3 'error: only an admin of ' (group-id flag) ' can change its pins' ~) ~]
+    [(rap 3 'error: only an admin of ' (group-id flag) ' can change its workspace settings' ~) ~]
   ?:  &(pinning =(`nest (main-chat:project group)))
     :_  ~
     'error: that is the main chat; pins are the other channels shown on it'
-  =/  next  (with-pin:project blob.group nest pinning `~(key by channels.group))
+  =/  next
+    ?:  main  (with-main:project blob.group nest)
+    (with-pin:project blob.group nest pinning `~(key by channels.group))
   ?-  -.next
       %same
     :_  ~
+    ?:  main  'ok: already the main chat'
     ?:(pinning 'ok: already pinned' 'ok: was not pinned')
   ::
       %full
@@ -240,10 +257,11 @@
   ::
       %foreign
     :_  ~
-    'error: this workspace\'s settings are in a form this tool does not write; change its pins in the app'
+    'error: this workspace\'s settings are in a form this tool does not write; change it in the app'
   ::
       %ok
-    :-  ?:  pinning
+    :-  ?:  main  'accepted: changed the main chat'
+        ?:  pinning
           'accepted: pinned to the main chat; it shows for everyone who can open it'
         'accepted: unpinned from the main chat'
     :-  ~

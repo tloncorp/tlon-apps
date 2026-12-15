@@ -226,6 +226,10 @@
       =^  cards  state
         abet:(receive-upload:due (slav %uv i.t.wire) i.t.t.wire client-response.sign)
       [cards this]
+    ?:  &(?=([%group-read @ @ ~] wire) ?=([%behn %wake *] sign))
+      =^  cards  state
+        abet:(group-read:due (slav %uv i.t.wire) (slav %da i.t.t.wire))
+      [cards this]
     ?:  &(?=([%hello @ @ @ ~] wire) ?=([%behn %wake *] sign))
       =/  =flag:gv  [(slav %p i.t.wire) (slav %tas i.t.t.wire)]
       =^  cards  state  abet:(hello-wake:due flag (slav %ud i.t.t.t.wire))
@@ -1381,6 +1385,8 @@
     engine(tool-receipts (~(del by tool-receipts.engine) id))
   ?.  &(=(%sending stage.receipt) (gte now.bowl (add at.receipt ~m1)))  engine
   =/  body
+    ?:  =(group-pending body.receipt)
+      'uncertain: check the group before repeating this write'
     ?:  (hook-pending body.receipt)
       'uncertain: native hook result was not observed; inspect the hook before retrying and do not automatically repeat this action'
     ?:  (notes-pending body.receipt)
@@ -1815,7 +1821,7 @@
   ?:  &(=(`[%s 'delete_channel'] action) (deletes-main-chat u.parsed))
     %+  finish-tool
       id
-    'rejected: that channel is its workspace\'s main chat, which the app opens on. An admin has to make another chat the main chat in the app before it can be deleted.'
+    'rejected: that is the main chat. An admin must choose another chat with set_main_chat(group,channel) first. If this is the only chat, create a replacement first.'
   ?:  |(=(`[%s 'upload_image'] action) =(`[%s 'upload_file'] action))
     ?:  (has:tlon-spec u.parsed 'path')  (start-file-upload id u.parsed)
     (start-upload id u.parsed)
@@ -1836,7 +1842,11 @@
   =/  held  ?.(=(`[%s 'delete_group'] action) ~ (delete-held id u.parsed))
   ?^  held  u.held
   =/  receipt  (~(got by tool-receipts) id)
-  =.  tool-receipts  (~(put by tool-receipts) id receipt(body body.u.built))
+  =/  body
+    ?:  |(=(`[%s 'update_group'] action) =(`[%s 'set_main_chat'] action))
+      group-pending
+    body.u.built
+  =.  tool-receipts  (~(put by tool-receipts) id receipt(body body))
   =?  cor  =(`[%s 'accept_dm'] action)
     (accepted (ship:tlon-spec (required:tlon-spec u.parsed 'ship' 128)))
   (emit u.effect.u.built)
@@ -3432,12 +3442,46 @@
   ?:  &(=(~ p.sign) =('pending: awaiting native Notes result' body.u.receipt))
     %-  emit
     [%pass /tlon-notes/(scot %uv id) %agent [our.bowl %notes] %watch /v1/request/(scot %uv id)]
+  ?:  &(=(~ p.sign) =(group-pending body.u.receipt))
+    (group-read id (add now.bowl ~s5))
   =/  body
     ?~  p.sign  body.u.receipt
     ?:  =('browser_share' name.call.request.u.receipt)
       'failed: Messenger rejected the Open browser card'
     (cat 3 'failed: native Tlon rejected the action; ' (error-text:~(. hook-tool bowl) u.p.sign))
   (finish-tool id body)
+::
+++  group-pending  'pending: checking local Groups'
+::
+::  Groups acknowledges a write before the local replica necessarily
+::  reflects it. Retry only the read, never the write.
+::
+++  group-read
+  |=  [id=@uv until=@da]
+  ^+  cor
+  =/  receipt  (~(get by tool-receipts) id)
+  ?~  receipt  cor
+  ?.  &(=(%sending stage.u.receipt) =(group-pending body.u.receipt))  cor
+  =/  args  (need (de:json:html args.call.request.u.receipt))
+  =/  action  (required:tlon-spec args 'action' 32)
+  =/  visible
+    %-  mole
+    |.
+    =/  flag  (flag:tlon-spec (required:tlon-spec args 'group' 256))
+    ?:  =('set_main_chat' action)
+      =/  group  (~(got by (need project-groups)) flag)
+      =/  target  (nest:tlon-spec (required:tlon-spec args 'channel' 256))
+      &((~(has by channels.group) target) =(`target main:(read-layout:project-rule blob.group)))
+    =/  ops  ~(. operations bowl)
+    =/  group  (~(got by groups:ops) flag)
+    =(meta.group (metadata:ops args meta.group))
+  ?:  =(`& visible)
+    (finish-tool id (rap 3 'accepted: ' action ' is visible in local Groups' ~))
+  ?:  (gte now.bowl until)
+    %+  finish-tool  id
+    'accepted: awaiting local update. Check again without repeating the write.'
+  =/  =wire  /group-read/(scot %uv id)/(scot %da until)
+  (emit [%pass wire %arvo %b %wait (min until (add now.bowl ~s1))])
 ::
 ++  agent-tlon-hooks
   |=  [=wire =sign:agent:gall]
