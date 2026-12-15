@@ -2,7 +2,7 @@ import _ from 'lodash';
 
 import { invalidateTables } from '../db/changeListener';
 import { QueryCtx, batchEffects } from '../db/query';
-import type { TableName } from '../db/types';
+import type { QueryTable } from '../db/types';
 import { createDevLogger } from '../debug';
 import { getClientGeneration } from './session';
 
@@ -12,7 +12,7 @@ const logger = createDevLogger('bufferedSubscription', false);
 // one buffered event needs the short timer.
 type Drain = (early: boolean) => Promise<void>;
 const pending = new Map<Drain, boolean>();
-let pendingTables = new Set<TableName>();
+let pendingTables = new Set<QueryTable>();
 let urgentTimer: ReturnType<typeof setTimeout> | undefined;
 const triggerPending = _.debounce(() => flushPending(false), 200, {
   maxWait: 1000,

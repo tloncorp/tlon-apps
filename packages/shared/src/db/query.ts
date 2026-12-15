@@ -9,7 +9,7 @@ import {
   client,
   shouldReportQueryError,
 } from './client';
-import { TableName } from './types';
+import { QueryTable } from './types';
 
 const logger = createDevLogger('query', false);
 
@@ -31,7 +31,7 @@ export interface QueryMeta<TOptions, TReturn> {
 
 export interface QueryCtx {
   db: AnySqliteTransaction | AnySqliteDatabase;
-  pendingEffects: Set<TableName>;
+  pendingEffects: Set<QueryTable>;
   meta: QueryMeta<any, never>;
   /**
    * Label of the outermost transaction on this ctx. Lives on the ctx (not
@@ -61,10 +61,10 @@ type QueryFn<TOptions, TReturn> = TOptions extends QueryCtx
   : (options: TOptions, ctx: QueryCtx) => Promise<TReturn>;
 
 type TableParam<TOptions, TReturn = void> =
-  | TableName[]
+  | QueryTable[]
   | (TOptions extends QueryCtx
-      ? () => TableName[]
-      : (options: TOptions, result: TReturn) => TableName[]);
+      ? () => QueryTable[]
+      : (options: TOptions, result: TReturn) => QueryTable[]);
 
 export const createReadQuery = <TOptions, TReturn>(
   label: string,
@@ -191,7 +191,7 @@ export async function withCtxOrDefault<T>(
   }
 
   // Run query, passing pendingEffects with context to collect effects.
-  const pendingEffects = new Set<TableName>();
+  const pendingEffects = new Set<QueryTable>();
   const result = await queryFn({ meta, pendingEffects, db: client });
 
   invalidateTables(pendingEffects, meta.label);

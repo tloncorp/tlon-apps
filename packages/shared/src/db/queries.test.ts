@@ -34,6 +34,7 @@ import {
 import initResponse from '../test/init.json';
 import { makeNotesNote, makeNotesNotebook } from '../test/notesFixtures';
 import suggestedContactsResponse from '../test/suggestedContacts.json';
+import { flush } from './changeListener';
 import { setClient } from './client';
 import * as queries from './queries';
 import { batchEffects } from './query';
@@ -5043,7 +5044,7 @@ describe('last post repair after channel metadata insert', () => {
       });
 
     expect(await page([preview])).toContain('channels');
-    expect(await page([previous])).toEqual(new Set(['posts']));
+    expect(await page([previous])).toEqual(new Set(['postHistory']));
     await expectPreview({ groupId, channelId, postId: preview.id, at: 2000 });
     expect(await page([previous], 101)).toContain('channels');
     expect(await queries.getLatestChannelSequenceNum({ channelId })).toBe(101);
@@ -5063,6 +5064,58 @@ describe('last post repair after channel metadata insert', () => {
     );
     await expectPreview({ groupId, channelId, postId: previous.id, at: 1000 });
     expect(await queries.getLatestChannelSequenceNum({ channelId })).toBe(101);
+  });
+
+  test('paging history skips a mounted sidebar but still publishes posts and edits', async () => {
+    const channelId = '~bus';
+    const head = { channelId, sequenceNum: 10 };
+    const preview = testPost({
+      id: 'preview',
+      channelId,
+      at: 2000,
+      sequenceNum: 10,
+    });
+    const older = testPost({
+      id: 'older',
+      channelId,
+      at: 1000,
+      sequenceNum: 9,
+    });
+    await queries.insertChannels([{ id: channelId, type: 'dm' }]);
+    await queries.insertChannelPosts({ posts: [preview], head });
+    flush();
+
+    const queryKey = ['currentChats', keyFromQueryDeps(queries.getChats)];
+    const posts = ['messages', new Set(['posts'])];
+    queryClient.setQueryData(posts, []);
+    const read = vi.fn(() => queries.getChats({ queryKey }));
+    const observer = new QueryObserver(queryClient, {
+      queryKey,
+      queryFn: read,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      await observer.refetch({ cancelRefetch: false });
+      expect(read).toHaveBeenCalledOnce();
+      await queries.insertChannelPosts({ posts: [older], head });
+      flush();
+      expect(queryClient.getQueryState(posts)?.isInvalidated).toBe(true);
+      expect(read).toHaveBeenCalledOnce();
+
+      // A posts-only edit in the same batch must still reach the preview.
+      await queries.insertChannelPosts({ posts: [older], head });
+      await queries.updatePost({ id: preview.id, hidden: true });
+      flush();
+      await vi.waitFor(() => {
+        expect(observer.getCurrentResult().data?.unpinned[0]).toMatchObject({
+          channel: { lastPost: { id: preview.id, hidden: true } },
+        });
+      });
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+      unsubscribe();
+      queryClient.clear();
+    }
   });
 
   test('a historical send timestamp cannot clear another chat’s pending preview', async () => {
@@ -5100,6 +5153,60 @@ describe('last post repair after channel metadata insert', () => {
       (await queries.getChannelWithRelations({ id: '~ten' }))?.lastPost?.id
     ).toBe(confirmed.id);
     expect(await queries.getPendingPosts('~ten')).toHaveLength(0);
+  });
+
+  test('DM posts skip group details while group posts and member edits refresh them', async () => {
+    const groupId = '~zod/roster';
+    const channelId = 'chat/~zod/roster/general';
+    await queries.insertGroups({ groups: [testGroup(groupId, channelId)] });
+    await queries.insertChannels([{ id: '~bus', type: 'dm' }]);
+    flush();
+    const group = [['group', groupId], keyFromQueryDeps(queries.getGroup)];
+    const channels = ['channels', new Set(['channels'])];
+    const unreads = ['unreads', new Set(['channelUnreads'])];
+    queryClient.setQueryData(group, null);
+    queryClient.setQueryData(channels, null);
+    queryClient.setQueryData(unreads, null);
+    try {
+      const dm = testPost({
+        id: 'dm',
+        channelId: '~bus',
+        at: 1000,
+        sequenceNum: 1,
+      });
+      await queries.insertChannelPosts({ posts: [dm] });
+      const dmUnread = makeChannelUnread({ channelId: '~bus', type: 'dm' });
+      await queries.insertChannelUnreads([dmUnread]);
+      await queries.insertThreadUnreads([
+        makeThreadUnread({ channelId: '~bus' }),
+      ]);
+      flush();
+      expect(queryClient.getQueryState(channels)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(unreads)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(group)?.isInvalidated).toBe(false);
+      await queries.insertChannelUnreads([
+        dmUnread,
+        makeChannelUnread({ channelId }),
+      ]);
+      flush();
+      expect(queryClient.getQueryState(group)?.isInvalidated).toBe(true);
+      queryClient.setQueryData(group, null);
+      const post = testPost({
+        id: 'group',
+        channelId,
+        at: 2000,
+        sequenceNum: 1,
+      });
+      await queries.insertChannelPosts({ posts: [post] });
+      flush();
+      expect(queryClient.getQueryState(group)?.isInvalidated).toBe(true);
+      queryClient.setQueryData(group, null);
+      await queries.insertContacts([{ id: '~bus', peerNickname: 'Bus' }]);
+      flush();
+      expect(queryClient.getQueryState(group)?.isInvalidated).toBe(true);
+    } finally {
+      queryClient.clear();
+    }
   });
 });
 

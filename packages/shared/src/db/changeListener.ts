@@ -1,12 +1,12 @@
 import { createDevLogger } from '../debug';
 import { perfEnabled, perfMark } from '../perfLog';
 import { queryClient } from './reactQuery';
-import type { TableName } from './types';
+import type { QueryTable } from './types';
 
 const logger = createDevLogger('db:changeListener', false);
 
 let postEvents = new Set<string>();
-let tableEffects = new Set<TableName>();
+let tableEffects = new Set<QueryTable>();
 let pendingFlush: ReturnType<typeof setTimeout> | undefined;
 let writeLabel: string | undefined;
 
@@ -22,10 +22,27 @@ function scheduleFlush() {
   pendingFlush ??= setTimeout(flush, 0);
 }
 
-export function invalidateTables(effects: Set<TableName>, label?: string) {
+// A full table write refreshes every reader. Scoped writes skip only the
+// projections they are known to leave unchanged.
+const affectedReaders: Partial<Record<QueryTable, QueryTable[]>> = {
+  posts: ['posts', 'postPreviews'],
+  postHistory: ['posts'],
+  channels: ['channels', 'groupChannels'],
+  dmChannels: ['channels'],
+  channelUnreads: ['channelUnreads', 'groupChannelUnreads'],
+  dmUnreads: ['channelUnreads'],
+};
+
+export function invalidateTables(effects: Set<QueryTable>, label?: string) {
   if (!effects.size) return;
   writeLabel = tableEffects.size ? 'batch' : label;
-  effects.forEach((table) => tableEffects.add(table));
+  // Expand each write independently. A history page and a preview edit can
+  // arrive in the same tick, in either order.
+  for (const effect of effects) {
+    const readers = affectedReaders[effect];
+    if (readers) readers.forEach((table) => tableEffects.add(table));
+    else tableEffects.add(effect);
+  }
   scheduleFlush();
 }
 

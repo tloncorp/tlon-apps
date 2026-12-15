@@ -5,7 +5,9 @@ import {
   formatNotesFlag,
   getCurrentUserId,
   getTextContent,
+  isDmChannelId,
   isGroupChannelId,
+  isGroupDmChannelId,
   parseNotesChannelId,
 } from '@tloncorp/api';
 import { parseGroupId } from '@tloncorp/api';
@@ -146,6 +148,7 @@ import {
   Pin,
   PinType,
   Post,
+  QueryTable,
   Reaction,
   ReplyMeta,
   Settings,
@@ -2050,7 +2053,7 @@ export const getChats = createReadQuery(
   [
     'groups',
     'channels',
-    'posts',
+    'postPreviews',
     'contacts',
     'channelUnreads',
     'groupUnreads',
@@ -5363,6 +5366,7 @@ async function isHistoryOnly(posts: Post[], head: ChannelHead, ctx: QueryCtx) {
       sentAt: $posts.sentAt,
       at: $channels.lastPostAt,
       groupAt: $groups.lastPostAt,
+      groupPostId: $groups.lastPostId,
       groupId: $channels.groupId,
     })
     .from($channels)
@@ -5380,6 +5384,7 @@ async function isHistoryOnly(posts: Post[], head: ChannelHead, ctx: QueryCtx) {
     (p) =>
       p.receivedAt < cutoff &&
       p.id !== preview.id &&
+      p.id !== preview.groupPostId &&
       // A confirmed post can replace a pending one under a different id.
       p.sentAt !== preview.sentAt
   );
@@ -5409,10 +5414,11 @@ export const insertChannelPosts = createWriteQuery(
       const historyOnly = head && (await isHistoryOnly(posts, head, txCtx));
       await insertPosts(posts, txCtx, historyOnly);
       if (head && !historyOnly) await setLatestChannelSequenceNum(head, txCtx);
+      txCtx.pendingEffects.add(historyOnly ? 'postHistory' : 'posts');
       logger.log('inserted posts');
     });
   },
-  ({ posts }) => (posts.length ? ['posts'] : [])
+  []
 );
 
 export const insertLatestPosts = createWriteQuery(
@@ -5563,9 +5569,9 @@ async function insertPostsBatch(
 
       logger.log('inserted posts');
       if (!historyOnly || recovered || replaced) {
-        await perfTime(
+        const effect = await perfTime(
           'insertPostsBatch.setLastPosts',
-          () =>
+          async () =>
             recovered
               ? reconcileLastPosts(
                   [...new Set(posts.map((p) => p.channelId))],
@@ -5575,7 +5581,7 @@ async function insertPostsBatch(
           { channels: uniqueChannels }
         );
         // Edits can change the visible preview without advancing the server head.
-        ctx.pendingEffects.add('channels');
+        ctx.pendingEffects.add(effect ?? 'channels');
       }
       logger.log('set last posts');
       confirmedEdits.forEach(() =>
@@ -5818,8 +5824,7 @@ async function setLastPosts(
     channelIds?.length === 1 &&
     !(await tombstonesChannelHead(newPosts, channelIds[0], ctx))
   ) {
-    await setLastPostsMonotonic(newPosts, ctx);
-    return;
+    return setLastPostsMonotonic(newPosts, ctx);
   }
 
   // Multi-channel batches, metadata-only calls (e.g. channels inserted after
@@ -6033,6 +6038,10 @@ async function setLastPostsMonotonic(newPosts: Post[], ctx: QueryCtx) {
     .set(setClauses)
     .where(eq($channels.id, channelId))
     .returning({ groupId: $channels.groupId });
+
+  // Only narrow the invalidation when the updated row itself proves there
+  // is no group. Missing rows and multi-channel repairs stay conservative.
+  if (channel?.groupId === null) return 'dmChannels' as const;
 
   // Mirror to the parent group only when the batch has a visible newest post.
   if (!previewable) return;
@@ -6760,13 +6769,13 @@ export const getPostBySentAt = createReadQuery(
 );
 
 // All three readers join members.contact, which can change independently of membership.
-const groupDetailDependencies: TableName[] = [
+const groupDetailDependencies: QueryTable[] = [
   'groups',
   'contacts',
-  'channelUnreads',
+  'groupChannelUnreads',
   'groupUnreads',
   'volumeSettings',
-  'channels',
+  'groupChannels',
   'groupJoinRequests',
   'groupMemberBans',
   'groupNavSections',
@@ -7630,6 +7639,14 @@ export const clearGroupUnread = createWriteQuery(
   ['groupUnreads']
 );
 
+function unreadEffect(unreads: (ChannelUnread | ThreadUnreadState)[]) {
+  const onlyDms = unreads.every(
+    ({ channelId }) =>
+      channelId && (isDmChannelId(channelId) || isGroupDmChannelId(channelId))
+  );
+  return onlyDms ? 'dmUnreads' : 'channelUnreads';
+}
+
 export const insertChannelUnreads = createWriteQuery(
   'insertChannelUnreads',
   async (unreads: ChannelUnread[], ctx: QueryCtx) => {
@@ -7643,10 +7660,10 @@ export const insertChannelUnreads = createWriteQuery(
       return { changed, threadsChanged };
     });
   },
-  (_, result) => {
-    if (!result) return [];
-    if (result.threadsChanged) return ['channelUnreads', 'threadUnreads'];
-    return result.changed ? ['channelUnreads'] : [];
+  (unreads, result) => {
+    if (!result || (!result.changed && !result.threadsChanged)) return [];
+    const effect = unreadEffect(unreads);
+    return result.threadsChanged ? [effect, 'threadUnreads'] : [effect];
   }
 );
 
@@ -7711,7 +7728,8 @@ export const insertThreadUnreads = createWriteQuery(
       writeThreadUnreads(unreads, txCtx)
     );
   },
-  (_, changed) => (changed ? ['threadUnreads', 'channelUnreads'] : [])
+  (unreads, changed) =>
+    changed ? ['threadUnreads', unreadEffect(unreads)] : []
 );
 
 type ChannelThreads = { channelId: string; threadIds?: string[] };
