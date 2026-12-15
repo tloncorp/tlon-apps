@@ -116,7 +116,7 @@
 ++  book-wire  ^-  wire  /deputy/notebook/(scot %p peer)/(scot %uv cid)
 ++  bucket-wire  ^-  wire  /deputy/bucket/(scot %p peer)/(scot %uv cid)
 ++  answer-path  ^-  path  /v1/deputy/(scot %uv cid)
-++  receipt-path  ^-  path  /v2/deputy/(scot %uv cid)
+++  receipt-path  ^-  path  /v1/deputy/(scot %uv cid)/notebook
 ::
 ++  do-action
   |=  [owner=ship =command:v1:d]
@@ -135,10 +135,9 @@
 ++  ex-answer
   |=  =result:v1:d
   ^-  (list $-(card tang))
-  =/  paths  ~[answer-path receipt-path]
-  :~  %^  ex-fact  paths  %steward-deputy-response-1
+  :~  %^  ex-fact  ~[answer-path]  %steward-deputy-response-1
       !>(`response:v1:d`[cid result])
-      (ex-card %give %kick paths ~)
+      (ex-card %give %kick ~[answer-path receipt-path] ~)
   ==
 ::  a command reaches exactly one local agent, as one poke
 ::
@@ -537,10 +536,30 @@
     ==
   ;<  ~  bind:m
     %+  ex-cards  ack
-    ~[(ex-task book-wire [~dev %notes] %watch /v1/request/(scot %uv cid))]
+    :~  (ex-task book-wire [~dev %notes] %watch /v1/request/(scot %uv cid))
+        (ex-card %pass book-wire %arvo %b %wait (add ~2024.1.1 ~s5))
+    ==
+  ;<  ~  bind:m  (wait ~s5)
+  ;<  late=(list card)  bind:m  (do-arvo book-wire %behn %wake ~)
+  ;<  ~  bind:m  (ex-cards late ~)
   %+  ex-cards  got
   :-  (ex-task book-wire [~dev %notes] %leave ~)
   :-  (ex-poke /deputy/response [peer %steward] %notes-response-1 !>(res))
+  (ex-reply %done ~)
+::
+++  test-deputy-closes-a-silent-notebook-watch-after-creation
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
+  ;<  *  bind:m  ((do-as peer) (do-command notebook))
+  ;<  *  bind:m  (do-agent book-wire [~dev %notes] %poke-ack ~)
+  ;<  *  bind:m  (do-agent book-wire [~dev %notes] %watch-ack ~)
+  ;<  ~  bind:m  (wait ~s5)
+  ;<  caz=(list card)  bind:m  (do-arvo book-wire %behn %wake ~)
+  %+  ex-cards  caz
+  :-  (ex-task book-wire [~dev %notes] %leave ~)
   (ex-reply %done ~)
 ::
 ++  test-deputy-create-notebook-in-an-unknown-group-is-answered-refused

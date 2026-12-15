@@ -2060,15 +2060,20 @@
     ?.  ?=(%create-group -.command)  owner-pending
     (cat 3 owner-pending (flag-id:tlon-spec u.owner.policy name.create-group.command))
   =.  tool-receipts  (~(put by tool-receipts) id receipt(body pending))
-  =/  version  ?:(?=(%create-notebook -.command) %v2 %v1)
+  ::  The command has one answer. Notebook IDs travel separately so
+  ::  losing the optional watch cannot obscure the owner's answer.
+  =/  =wire  /tlon-owner/(scot %uv id)
+  =/  =path  /v1/deputy/(scot %uv id)
+  =/  poke=card
+    :*  %pass  /tlon-owner-poke/(scot %uv id)  %agent  [our.bowl %steward]  %poke
+        %steward-deputy-action-1
+        !>(`action:v1:deputy`[%run id u.owner.policy command])
+    ==
   %-  emil
-  :~  :*  %pass  /tlon-owner/(scot %uv id)
-          %agent  [our.bowl %steward]  %watch  /[version]/deputy/(scot %uv id)
-      ==
-      :*  %pass  /tlon-owner-poke/(scot %uv id)  %agent  [our.bowl %steward]  %poke
-          %steward-deputy-action-1
-          !>(`action:v1:deputy`[%run id u.owner.policy command])
-      ==
+  :-  [%pass wire %agent [our.bowl %steward] %watch path]
+  ?.  ?=(%create-notebook -.command)  ~[poke]
+  :~  [%pass (snoc wire %notebook) %agent [our.bowl %steward] %watch (snoc path %notebook)]
+      poke
   ==
 ::  +delete-standing: what .owner's DM with this ship says about deleting
 ::  .flag
@@ -2130,9 +2135,12 @@
 ++  owner-leave
   |=  id=@uv
   ^-  (list card)
-  =/  =wire  /tlon-owner/(scot %uv id)
+  =/  base=wire  /tlon-owner/(scot %uv id)
+  %+  murn  ~[base (snoc base %notebook)]
+  |=  =wire
+  ^-  (unit card)
   ?.  (~(has by wex.bowl) wire our.bowl %steward)  ~
-  ~[[%pass wire %agent [our.bowl %steward] %leave ~]]
+  `[%pass wire %agent [our.bowl %steward] %leave ~]
 ::
 ++  tool-conversation
   |=  [request=tool-request:ad id=@uv]
@@ -3485,7 +3493,7 @@
     [%workspace @ ~]  (agent-workspace wire sign)
     [%tlon-hooks @ ~]  (agent-tlon-hooks wire sign)
     [%tlon-hook-poke @ ~]  (agent-tlon-hook-poke wire sign)
-    [%tlon-owner @ ~]  (agent-tlon-owner wire sign)
+    [%tlon-owner @ ?(~ [%notebook ~])]  (agent-tlon-owner wire sign)
     [%tlon-owner-poke @ ~]  (agent-tlon-owner-poke wire sign)
     [%tlon-notes-migration @ ~]  (agent-tlon-notes-migration wire sign)
     [%tlon-notes @ ~]  (agent-tlon-notes wire sign)
@@ -3700,22 +3708,25 @@
 ++  agent-tlon-owner
   |=  [=wire =sign:agent:gall]
   ^+  cor
-  ?>  ?=([%tlon-owner @ ~] wire)
+  ?>  ?=([%tlon-owner @ ?(~ [%notebook ~])] wire)
+  =/  notebook  ?=(^ t.t.wire)
+  ?.  =(notebook ?=([%fact %notes-response-1 *] sign))  cor
   =/  id=@uv  (slav %uv i.t.wire)
   =/  receipt  (~(get by tool-receipts) id)
   ?~  receipt  cor
   ?.  &(=(%sending stage.u.receipt) (awaiting-owner body.u.receipt))  cor
   ?:  ?=(%kick -.sign)
+    =.  cor  (emil (owner-leave id))
     %+  finish-tool
       id
     'uncertain: the wait for your owner\'s answer closed; ask your owner what changed and do not automatically repeat this action'
   ?:  ?=(%watch-ack -.sign)
     ?~  p.sign  cor
-    ::  The notebook command can run even if the receipt watch fails.
+    =.  cor  (emil (owner-leave id))
     =/  args  (need (de:json:html args.call.request.u.receipt))
     ?:  =('create_notebook' (required:tlon-spec args 'action' 32))
       %+  finish-tool  id
-      'uncertain: could not watch for the notebook receipt. Check the group before retrying.'
+      'uncertain: could not watch for the owner\'s answer. Check the group before retrying.'
     %+  finish-tool
       id
     'unavailable: this ship runs a Tlon that cannot act on your owner\'s account, and no command was sent. An MCP server granted to act on your owner\'s account may do it instead.'
@@ -3741,7 +3752,7 @@
   ?.  =(%steward-deputy-response-1 p.cage.sign)  cor
   =/  =response:v1:deputy  !<(response:v1:deputy q.cage.sign)
   ?.  =(id id.response)  cor
-  =.  cor  (emit [%pass wire %agent [our.bowl %steward] %leave ~])
+  =.  cor  (emil (owner-leave id))
   ?:  &(?=(%done -.result.response) !=(body.u.receipt owner-pending))
     =/  group  (rsh [3 (met 3 owner-pending)] body.u.receipt)
     =/  pending  u.receipt(body (cat 3 seat-prefix:clock group), at now.bowl)

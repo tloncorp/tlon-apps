@@ -170,13 +170,14 @@ owner's own name is refused with the name to pass for their DM with this ship,
 which is this ship's. A notebook or bucket in a group this ship has not joined
 yet is refused with a hint to try again, since its roles are checked against
 this ship's copy of the group, which trails a group the owner's ship just
-made. The hand watches `/v2/deputy/<id>` for notebook creation and
-`/v1/deputy/<id>` for other commands. It sends the watch to this ship's
-`%steward` before poking `%steward-deputy-action-1` in the same event.
-Both paths carry the `%steward-deputy-response-1` answer. Only v2 also
-carries the owner's `%notes-response-1` creation summary first. The hand
-matches the request ID and host and reports `group`, `notebook` and
-`root_folder_id`. The listing may still be syncing. The poke names the owner
+made. The hand watches `/v1/deputy/<id>` on this ship's `%steward` for the
+`%steward-deputy-response-1` answer to every command. For notebook creation
+it also watches `/v1/deputy/<id>/notebook` for the owner's `%notes-response-1`
+summary. It sends the watches before a single `%steward-deputy-action-1` poke.
+The hand matches the summary's request ID and host and reports `group`,
+`notebook` and `root_folder_id`. If the optional watch fails or the summary
+never arrives, the deputy answer still settles the call without IDs.
+The listing may still be syncing. The poke names the owner
 the call was built for, and a Steward configured for another owner takes
 nothing, so a command built for one ship never runs on another. The owner's
 Steward runs a command only for a bot it trusts

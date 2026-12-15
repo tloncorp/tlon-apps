@@ -820,8 +820,16 @@
   |-
   ?~  cases  (pure:m ~)
   ;<  *  bind:m  (ask-with `~nec ~ ~ args)
+  ::  Boot renews the head watch. Until it connects, the hand schedules
+  ::  a head retry instead of the tool deadline.
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
   ;<  ack=(list card)  bind:m  (answer args [%done ~])
   ;<  ~  bind:m  (ex-equal !>((bodies ack)) !>(`(list @t)`~))
+  ;<  b=bowl  bind:m  get-bowl
+  =/  polls  (skim ack |=(=card ?=([%pass [%poll ~] %arvo %b %wait *] card)))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(polls)
+    !>(`(list card)`~[[%pass /poll %arvo %b %wait (add now.b ~s1)]])
   =/  roles  (sy %admin ~)
   =/  seat  *seat:v9:gv
   =/  group  *group:v9:gv
@@ -844,22 +852,22 @@
   ;<  ~  bind:m  (ex-equal !>((bodies caz)) !>(~[(en:json:html expected)]))
   $(cases t.cases)
 ::
+++  owner-notebook
+  '{"action":"create_notebook","group":"~nec/trip","title":"Plans","account":"owner"}'
+::
 ++  test-owner-notebook-uses-the-assigned-flag-and-root
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  args  '{"action":"create_notebook","group":"~nec/trip","title":"Plans","account":"owner"}'
+  =/  args  owner-notebook
   =/  =groups:v9:gv  (my ~[[[~nec %trip] *group:v9:gv]])
-  ;<  sent=(list card)  bind:m  (ask-with `~nec groups ~ args)
+  ;<  *  bind:m  (ask-with `~nec groups ~ args)
   =/  id  (call-id args)
-  ;<  ~  bind:m
-    %+  ex-equal  !>((snag 0 sent))
-    !>  ^-  card
-    [%pass /tlon-owner/(scot %uv id) %agent [~zod %steward] %watch /v2/deputy/(scot %uv id)]
+  =/  =wire  /tlon-owner/(scot %uv id)/notebook
   =/  book  *notebook:notes
   =/  res=response:v1:notes  [id %notebook [~nec %plans-two] book(id 41) %private]
   ;<  caz=(list card)  bind:m
-    (do-agent /tlon-owner/(scot %uv id) [~zod %steward] %fact %notes-response-1 !>(res))
+    (do-agent wire [~zod %steward] %fact %notes-response-1 !>(res))
   =/  expected
     %-  pairs:enjs:format
     :~  ['group' %s '~nec/trip']
@@ -868,7 +876,37 @@
         ['root_folder_id' %s '42']
     ==
   ;<  ~  bind:m  (ex-equal !>((bodies caz)) !>(~[(en:json:html expected)]))
-  (ex-equal !>((owner-cards caz)) !>(~[(leave args)]))
+  %+  ex-equal  !>((owner-cards caz))
+  !>(`(list card)`~[(leave args) [%pass wire %agent [~zod %steward] %leave ~]])
+::
+++  test-owner-notebook-acknowledged-without-a-receipt-watch
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  args  owner-notebook
+  =/  id  (call-id args)
+  =/  =wire  /tlon-owner/(scot %uv id)
+  =/  =path  /v1/deputy/(scot %uv id)
+  =/  =groups:v9:gv  (my ~[[[~nec %trip] *group:v9:gv]])
+  ;<  caz=(list card)  bind:m  (ask-with `~nec groups ~ args)
+  =/  cards  (owner-cards caz)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((scag 2 cards))
+    !>  ^-  (list card)
+    :~  [%pass wire %agent [~zod %steward] %watch path]
+        [%pass (snoc wire %notebook) %agent [~zod %steward] %watch (snoc path %notebook)]
+    ==
+  ;<  ~  bind:m  (ex-equal !>((lent (commands cards))) !>(1))
+  ;<  *  bind:m  (do-agent wire [~zod %steward] %watch-ack ~)
+  ;<  nack=(list card)  bind:m
+    (do-agent (snoc wire %notebook) [~zod %steward] %watch-ack `~[leaf+"no path"])
+  ;<  ~  bind:m  (ex-equal !>(nack) !>(`(list card)`~))
+  ;<  got=(list card)  bind:m  (answer args [%done ~])
+  ;<  ~  bind:m  (ex-equal !>((owner-cards got)) !>(~[(leave args)]))
+  =/  result  (bodies got)
+  ?>  ?=([* ~] result)
+  =/  prefix  "accepted: your owner's ship acknowledged create_notebook"
+  (ex-equal !>((scag (lent prefix) (trip i.result))) !>(prefix))
 ::
 ++  test-a-command-that-reached-the-owner-late-is-expired-not-uncertain
   %-  eval-mare

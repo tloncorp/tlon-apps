@@ -384,7 +384,7 @@
     ?>  =(`src.bowl owner.state)
     ?>  ?=(%notebook -.body.res)
     ?>  =(src.bowl ship.flag.summary.body.res)
-    (give %fact ~[(de-path:de-core %v2 id.res)] %notes-response-1 vase)
+    (give %fact ~[(snoc (de-path:de-core id.res) %notebook)] %notes-response-1 vase)
   ::
   ::  the HTTP surface for both modules. this is also the auth check:
   ::  eyre pokes as our ship only for a session logged in as us. a guest
@@ -471,7 +471,7 @@
   ::
   ::  the harness's answer to one deputy command (bot side): local only
   ::
-      [?(%v1 %v2) %deputy @ ~]
+      [%v1 %deputy @ ?(~ [%notebook ~])]
     ?>  =(src.bowl our.bowl)
     cor
   ==
@@ -655,6 +655,12 @@
   ::
       [%eyre %steward ~]
     cor
+  ::
+      [%deputy %notebook @ @ ~]
+    ?.  ?=([%behn %wake *] sign)  cor
+    ?.  (~(has by wex.bowl) wire our.bowl %notes)  cor
+    =.  cor  (emit %pass wire %agent [our.bowl %notes] %leave ~)
+    (de-answer:de-core (slav %p i.t.t.wire) (slav %uv i.t.t.t.wire) %done ~)
   ::
       [%automation %cleanup @ ~]
     ?.  ?=([%behn %wake *] sign)  cor
@@ -1542,9 +1548,9 @@
     ^-  log-data:v1:lg
     ~['commandId'^s+(scot %uv id) key^s+(scot %p who)]
   ++  de-path
-    |=  [version=?(%v1 %v2) =id:v1:sd]
+    |=  =id:v1:sd
     ^-  path
-    /[version]/deputy/(scot %uv id)
+    /v1/deputy/(scot %uv id)
   ::
   ::  bot side
   ::
@@ -1612,11 +1618,9 @@
   ++  de-give-response
     |=  =response:v1:sd
     ^+  cor
-    ::  Only v2 carries a notebook receipt. Both paths end with the
-    ::  same deputy answer and kick.
-    =/  paths=(list path)  ~[(de-path %v1 id.response) (de-path %v2 id.response)]
-    =.  cor  (give %fact paths %steward-deputy-response-1 !>(response))
-    (give %kick paths ~)
+    =/  route  (de-path id.response)
+    =.  cor  (give %fact ~[route] %steward-deputy-response-1 !>(response))
+    (give %kick ~[route (snoc route %notebook)] ~)
   ::
   ::  owner side
   ::
@@ -1782,7 +1786,9 @@
     ?-  -.sign
         %poke-ack
       ?^  p.sign  (de-answer bot id %failed u.p.sign)
-      (emit %pass wire %agent [our.bowl %notes] %watch /v1/request/(scot %uv id))
+      ::  The ack confirms creation even if the receipt never arrives.
+      =.  cor  (emit %pass wire %agent [our.bowl %notes] %watch /v1/request/(scot %uv id))
+      (emit %pass wire %arvo %b %wait (add now.bowl ~s5))
     ::
         %watch-ack
       ?~  p.sign  cor
