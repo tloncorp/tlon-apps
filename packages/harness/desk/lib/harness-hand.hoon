@@ -314,6 +314,13 @@
   =?  retired.db  !(generated id.action)  (~(put in retired.db) id.action)
   [%& db (pairs:enjs:format ~)]
 ::
+++  queue-full-error  'Admission queue is full; retry the same source event later'
+++  waiting-limit-error  'This binding or session has reached its waiting-work limit'
+++  capacity-error
+  |=  err=@t
+  ^-  ?
+  |(=(queue-full-error err) =(waiting-limit-error err))
+::
 ++  apply-observe
   |=  [db=state:hh action=action:hh now=@da]
   ^-  (each [db=state:hh result=json] @t)
@@ -336,10 +343,10 @@
     ?.  &(=(actor.action actor.u.seen) =(text.action text.u.seen))
       [%| 'Source event already admitted with different content']
     [%& db (admission-json id u.seen)]
-  ?:  (gte (lent queue.db) 128)  [%| 'Admission queue is full; retry the same source event later']
+  ?:  (gte (lent queue.db) 128)  [%| queue-full-error]
   =/  counts=[binding=@ud session=@ud]  (queued-counts db binding.action sid.u.config)
   ?:  |((gte binding.counts 8) (gte session.counts 16))
-    [%| 'This binding or session has reached its waiting-work limit']
+    [%| waiting-limit-error]
   =/  =observation:hh  [binding.action event.action actor.action text.action now %queued]
   =.  observations.db  (~(put by observations.db) id observation)
   =.  queue.db  (snoc queue.db id)

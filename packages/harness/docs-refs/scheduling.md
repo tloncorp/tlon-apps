@@ -102,7 +102,10 @@ A reload checks no schedule itself: with a schedule active, it sets that wake
 a tick later, so the check runs after every agent on the desk has loaded and
 no schedule asks a hand still on its previous code for authority. Downtime
 coalesces to one run, never a missed-run backlog. A limited job's count advances
-in the same Gall transaction as ledger admission. Pending execution or pending,
+in the same Gall transaction as ledger admission. If the hand ledger refuses
+admission at capacity, the run is not recorded and the schedule stays active
+to retry on the next wake, leaving it editable, deletable, and clearable after
+cancellation. Pending execution or pending,
 claimed or uncertain publication blocks another run of that schedule.
 
 A run of a task that posts (`announce`) sends its final message to the

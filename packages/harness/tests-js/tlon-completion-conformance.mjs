@@ -111,6 +111,19 @@ try {
     }
     const found = await invoke('search_history', { ...target, query: 'ending-search-marker' }, 'read')
     assert.ok(found.messages.some((p) => p.message_id === post.message_id))
+    assert.match(found.note ?? '', /history_around/)
+    assert.match(found.note ?? '', /author/)
+    const missed = await invoke('search_history', { ...target, query: `no-such-phrase-${slug}` }, 'read')
+    assert.equal(missed.messages.length, 0)
+    assert.match(missed.note ?? '', /history without query/)
+    if (!target.ship) {
+      const globalFound = await invoke('search_history', { query: 'ending-search-marker' }, 'read')
+      assert.ok(globalFound.results.some((p) => p.message_id === post.message_id))
+      assert.match(globalFound.note ?? '', /history_around/)
+      const globalMissed = await invoke('search_history', { query: `no-such-phrase-${slug}` }, 'read')
+      assert.equal(globalMissed.results.length, 0)
+      assert.match(globalMissed.note ?? '', /list_channels/)
+    }
     const inside = String(slug.length + 2)
     assert.match(await invoke('get_message', { ...target, message_id: post.message_id, offset: inside }, 'error'), /UTF-8 boundary/)
     let body = '', offset
@@ -139,7 +152,9 @@ try {
       await refused({ citation: `/1/chan/chat/${peer}/absent-${slug}/msg/${plainId}` }, 'error: this ship has not joined that channel; join it with join_channel, or ask for what it says')
       await refused({ citation: `/1/chan/${channel}/msg/1` }, 'error: that post is not there; it may have been deleted. Ask for another reference or for the text')
       await refused({ citation: `/1/chan/${channel}` }, 'error: that citation names a whole channel, not a post; read the channel with history')
-      await invoke('forward_message', { channel, message_id: post.message_id, to: channel })
+      const forwardReceipt = await invoke('forward_message', { channel, message_id: post.message_id, to: channel })
+      assert.ok(forwardReceipt.includes(`(by ${ship})`), `forward receipt should name author: ${forwardReceipt}`)
+      assert.ok(forwardReceipt.includes(slug), `forward receipt should quote text: ${forwardReceipt}`)
       const card = await (async () => {
         for (let i = 0; i < 40; i++) {
           const found = (await invoke('history', target, 'read')).messages.find((p) => p.text.startsWith('[citation: '))
@@ -153,8 +168,11 @@ try {
     }
     const around = await invoke('history_around', { ...target, message_id: post.message_id }, 'read')
     assert.ok(around.messages.some((p) => p.message_id === post.message_id))
-    await invoke('edit_message', { ...target, message_id: post.message_id, text: `${slug} edited` }, target.ship ? 'error' : 'accepted')
-    if (!target.ship) assert.equal((await invoke('get_message', { ...target, message_id: post.message_id }, 'read')).text, `${slug} edited`)
+    const editReceipt = await invoke('edit_message', { ...target, message_id: post.message_id, text: `${slug} edited` }, target.ship ? 'error' : 'accepted')
+    if (!target.ship) {
+      assert.ok(editReceipt.includes(`(by ${ship})`), `edit receipt should name author: ${editReceipt}`)
+      assert.equal((await invoke('get_message', { ...target, message_id: post.message_id }, 'read')).text, `${slug} edited`)
+    }
     await invoke(target.ship ? 'send_dm' : 'send_channel', { ...target, parent: post.message_id, text: `${slug} reply` })
     const thread = await invoke('history', { ...target, parent: post.message_id }, 'read')
     const reply = thread.messages.find((p) => p.text === `${slug} reply`); assert.ok(reply)
@@ -178,7 +196,8 @@ try {
     assert.match(await invoke('get_message', { ...target, parent: post.message_id, message_id: reply.message_id }, 'error'), /^error: that reply is not there/)
     if (!target.ship) await refused({ citation: replyCitation }, 'error: that reply is not there; it may have been deleted. Ask for another reference or for the text')
     await invoke('delete_message', { ...target, message_id: post.message_id, confirm: 'wrong' }, 'error')
-    await invoke('delete_message', { ...target, message_id: post.message_id, confirm: post.message_id })
+    const deleteReceipt = await invoke('delete_message', { ...target, message_id: post.message_id, confirm: post.message_id })
+    assert.ok(deleteReceipt.includes(`(by ${ship})`), `delete receipt should name author: ${deleteReceipt}`)
     assert.match(await invoke('get_message', { ...target, message_id: post.message_id }, 'error'), /^error: that post is not there/)
     if (!target.ship) {
       await refused({ citation: `/1/chan/${channel}/msg/${plainId}` }, 'error: that post is not there; it may have been deleted. Ask for another reference or for the text')
