@@ -101,6 +101,8 @@
       ?~  parent.to  [%channel nest.to %post %add [memo [kind.nest.to ~] meta blob]]
       [%channel nest.to %post %reply u.parent.to %add [memo blob]]
     [%pass wire %agent [our.bowl %channels] %poke %channel-action-2 !>(action)]
+      %notes
+    !!
   ==
 ::
 ++  published
@@ -331,6 +333,8 @@
         sent:+.+.post
         (clip:ht (text-with-blob:attachment content:+.+.post blob:+.+.post) 800)
     ==
+      %notes
+    ~
   ==
 ::
 ::  +dm-review: a DM's newest 50 top-level messages and the newest five
@@ -411,6 +415,8 @@
           ?~(emoji [%del-react id our.bowl] [%add-react id our.bowl u.emoji])
       ==
     [%pass wire %agent [our.bowl %channels] %poke %channel-action-1 !>(action)]
+      %notes
+    !!
   ==
 ::
 ++  self-profile

@@ -1386,6 +1386,8 @@
     [[%| 'Work or delivery is still pending; edit after it settles'] ~ state]
   ?.  (schedule-live job)
     [[%| 'Only an authorized active or completed schedule can be edited'] ~ state]
+  ?^  error=(edit-error:schedule-lib args.action)
+    [[%| u.error] ~ state]
   ::  The run's conversation was told at creation whether its reply posts.
   =/  mode=(unit json)  ?.(?=(%o -.args.action) ~ (~(get by p.args.action) 'deliveryMode'))
   ?:  &(?=(^ mode) !=(u.mode [%s delivery.job]))

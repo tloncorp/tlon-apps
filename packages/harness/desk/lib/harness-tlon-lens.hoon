@@ -6,11 +6,17 @@
   |=  [bot=@p base=json to=destination:t observation=observation:hh now=@da]
   ^-  json
   ?>  ?=(%o -.base)
-  =/  kind=@t  ?:(?=(%dm -.to) 'dm' 'channel')
+  =/  kind=@t
+    ?-  -.to
+      %dm       'dm'
+      %channel  'channel'
+      %notes    'notebook'
+    ==
   =/  conversation=@t
     ?-  -.to
-      %dm  (scot %p who.to)
+      %dm       (scot %p who.to)
       %channel  (address:policy [%channel nest.to ~])
+      %notes    (address:policy to)
     ==
   =/  owner-listen=?  (owner-listened:hd event.observation)
   =/  trigger

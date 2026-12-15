@@ -56,9 +56,11 @@ A turn of a Tlon conversation whose tools include Skills gets two things the
 head adds as it sends the request, saved nowhere: a paragraph after the
 conversation's instructions, before a scheduled run's line on staying quiet,
 and an entry for Tlon's product guide in the skills catalog. The paragraph
-says the bot runs in Tlon Messenger as its owner's agent, how to catch someone
-up, and to read the guide before answering about Tlon, Tlon Messenger, Urbit
-or the bot itself. It is `+tlon-paragraph` in `desk/lib/harness-provider.hoon`.
+says the bot is its owner's Sato, an agent in the Sato app; what to call the
+app and itself, since its tools may still use the old names Tlon Messenger and
+Tlonbot; how to catch someone up; and to read the guide before answering about
+Tlon, Sato, Urbit or the bot itself. It is `+tlon-paragraph` in
+`desk/lib/harness-provider.hoon`.
 Those are the owner's turns, those of a ship the owner granted skills to, and
 a schedule's run with skills. A guest's turn without skills, a subagent, a
 rehearsal, a peer conversation, the proactivity review and conversations
@@ -279,6 +281,18 @@ re-subscribes to a peer's profile without adding them as a contact. These action
 change Harness ownership or grants. Adding a Tlon contact does not authorize it
 to use the bot.
 
+After Groups accepts `update_group`, `set_main_chat`, `pin_channel` or
+`unpin_channel`, Harness checks the local group for up to five seconds.
+The three workspace actions replace the same settings record. Wait for
+one change to appear before sending the next for that group. Harness
+refuses a second write while the first is pending. Edits in other groups
+can proceed independently.
+
+If confirmation times out, check the local state before continuing. Repeating
+a write can overwrite a concurrent edit. For a main chat change, check that
+`get_group(group)` returns the requested channel in `main_chat` before
+deleting the former chat.
+
 Group role and membership workflows use the same broad `tlon` grant:
 
 - `list_roles`, `create_role`, `update_role`, `assign_role`, and `remove_role`
@@ -319,9 +333,11 @@ The same grant also covers:
   Destructive calls require `confirm` to repeat the exact target ID after user
   authorization. The host is protected, only the host can delete a group, and
   admin-marked roles cannot be deleted through the tool.
-- `get_message` reads a full post or reply in UTF-8-safe chunks. Search examines
-  full text, not just the displayed preview. `history_around` reads five nearby
-  messages on either side; `resolve_citation` follows native group, channel and
+- `get_message` reads a full post or reply in UTF-8-safe chunks. To continue,
+  pass `next_offset` as `offset`. Offsets count bytes and must fall on a UTF-8
+  code point boundary. Search examines the full text, including content beyond
+  the preview. `history_around` reads five nearby messages on either side.
+  `resolve_citation` follows native group, channel and
   Notes references without joining anything or executing a desk converter. It
   takes the path alone or the whole `[citation: …]` text a message shows, with
   ids in plain or dot-grouped decimal, and a post or reply it reads names its
@@ -474,6 +490,26 @@ and `description`, then use `update_channel` for listing metadata. Check the
 returned `group_listing_verified`; if false, creation did happen, but inspect
 `get_notebook` before writing instead of creating another notebook.
 
+The directory errors below apply to notebooks this ship hosts. A remote host
+can confirm a write before this ship sees the update, so Harness sends note
+and folder changes to that host for validation. Access and confirmation checks
+apply to every notebook.
+
+`create_folder` takes the existing parent’s `folder_id`. Notes assigns the new
+folder ID. Use `root_folder_id` from `get_notebook` or choose a folder from
+`list_folders` for either `create_folder` or `create_note`. A missing destination
+returns `not_found(folder)`.
+
+For `move_folder`, choose an existing `new_parent` outside the folder’s
+subtree. Moving a folder into itself or any descendant returns `cycle`.
+If `delete_folder` returns `folder_not_empty`, move the contents first or
+get explicit permission to delete the whole subtree with `recursive="true"`.
+
+`delete_note` requires `confirm` to match `note_id` exactly. A mismatch returns
+`confirmation_mismatch`. Editing or deleting a missing note returns
+`not_found(note)`. A missing ID alone cannot establish whether the note was
+deleted or never existed.
+
 `get_notebook` includes the observed group listings and their readers.
 `list_notebook_members` paginates native owner/editor/viewer records. These are
 not an effective-access list: native Notes also rechecks group read access, and
@@ -484,6 +520,11 @@ deletes the underlying notebook; native Notes removes its group listing too.
 Standalone `set_notebook_visibility` requires exact notebook confirmation;
 `public` lets others join as editors, so explicit sharing authorization is
 required. Group-mode visibility changes are rejected; use group readers.
+
+`note_revisions` lists archived versions of a live note. A new note can
+have an empty list. `restore_note` takes a revision from that list.
+`delete_note` removes the note and its archive, so both revision actions
+report a missing note after deletion.
 
 `plan_notes_import(notebook, folder_id, tree)` previews a flat or nested import.
 `tree` is a JSON-array string, for example:
@@ -497,9 +538,15 @@ required. Group-mode visibility changes are rejected; use group readers.
 ]
 ```
 
+Both import actions distinguish malformed JSON from an invalid tree. The
+top-level array must contain at least one node. Each node needs `type` and
+`title`, plus `text` for notes or a `children` array for folders.
+
 Then `import_notes` takes the same arguments plus the returned `revision` and
-`confirm`. Plans bind the tree, folder, and destination contents. Any destination change
-invalidates them. Imports add items without overwriting existing ones.
+`confirm`. Plans bind the tree, folder, and destination contents visible on
+this ship. For a remote notebook, wait until the destination appears in
+`list_folders` before planning. A change to the local copy invalidates the plan.
+Imports add items without overwriting existing ones.
 The entire payload is validated before the native action: at most 65,536 JSON
 bytes, 100 total nodes, eight folder levels, 128-byte titles and 16,384-byte
 Markdown bodies. The destination folder must exist. The tree supplies content directly; import does not read desktop or Clay files.
@@ -854,10 +901,12 @@ cannot read (another version, not an object, over 64 KB) is left for the app. Th
 write is a `%blob` group action under the `group-action-5` mark, so a Groups desk
 without that mark gets an error instead.
 
-`delete_channel` refuses a workspace's main chat: the one the config names while it
-is still a chat in the group, else the group's oldest chat, as the app picks it. An admin makes
-another chat the main chat in the app first. A Groups desk from before the blob has
-no main chat to protect.
+`set_main_chat(group, channel)` lets the group host or an admin choose a chat
+listed in the group. It changes only `mainChat` and preserves pins, instructions
+and other workspace settings. `get_group` reports the chat protected by
+`delete_channel` in `main_chat`. This is the configured chat while it exists,
+otherwise the oldest chat, or `null` when no main chat is available. To remove the only
+chat, create another chat and make it the main chat first.
 
 A ship that has a Contacts nickname is shown with it, as `~ship (Nickname)`:
 in the prefix that names a channel message's speaker, and as the author of each
@@ -2454,7 +2503,7 @@ and tool grants never reach Steward. Each maps as:
 | `enabled` | true for an active job; false for a paused, cancelled or completed one, which stays listed so the owner can delete it |
 | `schedule` | `every` with the interval and anchor it was made from, while the job still runs the expression the hand made of them; otherwise `cron` with the expression and the job's timezone, a zone name, `UTC` or an offset, or for a job held at an offset of the zone it was made in, that zone's name; `at` with the instant for a one-time job |
 | `payload` | `agentTurn` with the prompt; a literal reminder is a `systemEvent`, OpenClaw's kind for text that runs no agent turn |
-| `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel; `none` on `tlon` with no `to` for a job that posts nothing |
+| `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel or `notes/~host/name` for a notes notebook, or `none` on `tlon` with no `to` for a job that posts nothing, plus `failureDestination` when set |
 
 Agent, session, wake mode and timestamps are left absent.
 
@@ -2505,7 +2554,7 @@ its id, must fit the head's 128-byte limit.
   cancelled. It delivers to the owner's DM when its delivery names that DM or
   is absent, and otherwise to the channel it names. A delivery with mode
   `none` makes a job that posts nothing: it runs in the owner's DM, where its
-  failures post, so its `to` is left out or names the owner; one that names
+  failures post unless `failureDestination` is set, so its `to` is left out or names the owner; one that names
   any other conversation answers `invalid` with `a task that delivers nowhere
   runs in your DM; leave delivery.to out`. A delivery without a mode is
   `announce`. The
@@ -2522,11 +2571,22 @@ its id, must fit the head's 128-byte limit.
   mention, and the bot can post in it: it hosts the channel, or it has joined the
   channel and the channel's group, is not banned there, and is an admin there, or the channel
   has no writer roles, or one of its roles is a writer, as the group's
-  can-write scry answers. Otherwise the create answers `invalid`
-  with the reason: `the bot cannot post in chat/~host/name; add it to the
-  channel with permission to write`, `the bot's replies are off in
-  chat/~host/name; turn them on in its Tlon settings`, or, with the hand off,
-  `the bot is turned off; turn it on in its Tlon settings`, and opens
+  can-write scry answers. A notes notebook (`notes/~host/name`) can be opened
+  while `%notes` is running, the bot can view the notebook, and the bot holds
+  an `%owner` or `%editor` role there. Each non-silent run writes one note to
+  the notebook's root folder with a title derived from the first non-empty
+  line (defaulting to `Update`, with a leading Markdown heading stripped from
+  the body) and settles through the outbox receipt so retries and reloads do
+  not write a second note. A silent run writes no note. A task may also set
+  `delivery.failureDestination` to the owner's DM or a writable `chat`, `heap`
+  or `diary` channel (never a notes notebook); failed and cancelled runs post
+  there instead of the main destination, and a notes notebook task with no
+  `failureDestination` sends failures to the owner's DM. Otherwise the create
+  answers `invalid` with the reason: `the bot cannot post in chat/~host/name;
+  add it to the channel with permission to write`, `the bot cannot write in
+  notes/~host/name; add it to the notebook as an editor`, `the bot's replies
+  are off in chat/~host/name; turn them on in its Tlon settings`, or, with the
+  hand off, `the bot is turned off; turn it on in its Tlon settings`, and opens
   nothing. Creates for one conversation that arrive while it is being opened
   share the one opening. If the head refuses to set the conversation up or to
   bind it, the create answers `harness-error`. So does a settings change that
@@ -2555,8 +2615,10 @@ value that says what a job here does, the values Messenger's own create sends:
 `agentId` `main` (OpenClaw's default agent), `sessionTarget` `isolated` (a
 fresh session for each run) and `wakeMode` `now` (a run at its time, not at the
 next heartbeat); any other value is refused, as are a `staggerMs` other than 0,
-`payload.toolsAllow`, `webhook` delivery, `delivery.failureDestination`, `delivery.accountId` and delivery to a
-notes channel. Every other field is applied, except `createdAtMs` and
+`payload.toolsAllow`, `webhook` delivery, `delivery.accountId`,
+`delivery.failureDestination` targeting a notes notebook, webhook, non-Tlon
+channel or non-owner DM, and `delivery.failureDestination.accountId`. Every
+other field is applied, except `createdAtMs` and
 `updatedAtMs`, the host's record of the task, which an edit does not set and
 the hand ignores. An id that is not one of the owner's Tlon schedules answers
 `not-found`. A head refusal, such as editing a job whose run is still in

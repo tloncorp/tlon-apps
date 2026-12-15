@@ -5,12 +5,13 @@
     h=harness, a=activity-ver, steward, steward-gateway, sa=steward-automation,
     deputy=steward-deputy, cv=chat-ver, gv=groups-ver
 /+  *test-agent, oc=harness-tlon-owner-confirm
+/+  project=harness-tlon-project
 /=  adapter  /app/harness-tlon
 |%
 ++  saved
   |=  [owner=(unit @p) lens=?]
-  ^-  state-12:t
-  =/  saved=state-12:t  *state-12:t
+  ^-  state-13:t
+  =/  saved=state-13:t  *state-13:t
   %=  saved  owner-initialized  1  policy  [& owner ~ %mentions ~ ~ ~ ~ & ~ ~]  watching  &
     activity-through  ~2026.10.1
     lens  ?.(lens *lens-sync:t [& owner ~2026.10.1 ~ ''])
@@ -126,13 +127,13 @@
   =/  m  (mare ,(unit @da))
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m wake:!<(state-12:t vase))
+  (pure:m wake:!<(state-13:t vase))
 ::
 ++  errors
   =/  m  (mare ,[@t @t])
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  =/  state  !<(state-12:t vase)
+  =/  state  !<(state-13:t vase)
   (pure:m [error.state error.lens.state])
 ::
 ++  test-steward-gets-the-owner-and-lease-without-lens-sync
@@ -333,18 +334,18 @@
   =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
   ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(1))
   ;<  first=vase  bind:m  get-save
-  =/  state-one=state-12:t  !<(state-12:t first)
+  =/  state-one=state-13:t  !<(state-13:t first)
   =/  lens-one=lens-sync:t  lens.state-one
   ;<  ~  bind:m  (ex-equal !>([enabled.lens-one owner.lens-one]) !>([& `~nec]))
   =/  rec=lens-record:t  ['sid' 0v1 0v2 [%o ~] | %sent 1 ~]
-  =/  seeded=state-12:t
+  =/  seeded=state-13:t
     state-one(records.lens (~(put by records.lens.state-one) 0v1 rec))
   ;<  *  bind:m  (do-load adapter `!>(seeded))
   ;<  ~  bind:m  (wait ~s30)
   ;<  *  bind:m
     (do-poke %harness-hosted !>(`request:hosted`['prov2' 'provision' [%o ~]]))
   ;<  second=vase  bind:m  get-save
-  =/  lens-two=lens-sync:t  lens:!<(state-12:t second)
+  =/  lens-two=lens-sync:t  lens:!<(state-13:t second)
   ;<  ~  bind:m  (ex-equal !>(after.lens-two) !>(after.lens-one))
   (ex-equal !>(records.lens-two) !>(records.lens.seeded))
 ::
@@ -358,7 +359,7 @@
   =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
   ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(0))
   ;<  saved=vase  bind:m  get-save
-  =/  lens-state=lens-sync:t  lens:!<(state-12:t saved)
+  =/  lens-state=lens-sync:t  lens:!<(state-13:t saved)
   (ex-equal !>([enabled.lens-state owner.lens-state]) !>([| ~]))
 ::
 ++  test-hosted-provision-preserves-an-explicit-lens-opt-out
@@ -375,7 +376,7 @@
   =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
   ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(0))
   ;<  saved=vase  bind:m  get-save
-  =/  lens-state=lens-sync:t  lens:!<(state-12:t saved)
+  =/  lens-state=lens-sync:t  lens:!<(state-13:t saved)
   (ex-equal !>([enabled.lens-state owner.lens-state]) !>([| `~nec]))
 ::
 ++  test-hosted-provision-enables-lens-after-an-owner-change
@@ -393,7 +394,7 @@
   =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
   ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(1))
   ;<  saved=vase  bind:m  get-save
-  =/  lens-state=lens-sync:t  lens:!<(state-12:t saved)
+  =/  lens-state=lens-sync:t  lens:!<(state-13:t saved)
   (ex-equal !>([enabled.lens-state owner.lens-state]) !>([& `~bud]))
 ::
 ++  read-dm  '{"action":"mark_read","ship":"~bus","account":"owner"}'
@@ -733,28 +734,167 @@
   ^-  [at=@da who=@p text=@t blob=(unit @t)]
   :^  ~2026.10.1..00.00.02  ~zod  'Delete the group?'
   `(blob:oc 'group-delete-0123456789ab' [~zod %camp] 'Camp')
-::  The pokes that delete a group on this ship.
+::  Tool pokes to Groups on this ship.
 ::
-++  deletions
+++  group-writes
   |=  cards=(list card)
   ^-  (list card)
   %+  skim  cards
   |=  =card
   ?=([%pass [%tlon-tool @ ~] %agent [@ %groups] %poke *] card)
 ::
+::  Different call IDs in one generation share the same local Groups view.
+++  workspace-request
+  |=  id=@t
+  ^-  tool-request:ad
+  =/  args
+    ?:  =('main' id)
+      '{"action":"set_main_chat","group":"~zod/camp","channel":"chat/~zod/new"}'
+    ?:  =('other' id)
+      '{"action":"pin_channel","channel":"heap/~zod/other"}'
+    ?:  =('unpin' id)
+      '{"action":"unpin_channel","channel":"heap/~zod/gallery"}'
+    '{"action":"pin_channel","channel":"heap/~zod/gallery"}'
+  ['sid' 0 id 'tlon' args]
+::
+++  workspace-scries
+  |=  blob=(unit @t)
+  |=  =path
+  ^-  (unit vase)
+  ?:  ?=([%gx @ %harness @ %tool-call @ @ @ %noun ~] path)
+    =/  [* * * * * * * id=@ta *]  path
+    =/  request  (workspace-request id)
+    `!>(`(unit tool-authority:ad)``[call.request ~])
+  ?:  ?=([%gd @ %groups @ %$ ~] path)  `!>(%groups)
+  ?:  ?=([%cu @ %groups @ %mar *] path)  `!>(&)
+  ?:  ?=([%gx @ %groups @ %v3 %groups %noun ~] path)
+    =/  group  *group:v11:gv
+    =/  channel  *channel:v11:gv
+    =.  channels.group
+      %-  my
+      :~  [[%chat ~zod %old] channel]
+          [[%chat ~zod %new] channel]
+          [[%heap ~zod %gallery] channel]
+      ==
+    =/  other  group(channels (my ~[[[%heap ~zod %other] channel]]))
+    `!>(`groups:v11:gv`(my ~[[[~zod %camp] group(blob blob)] [[~zod %other] other]]))
+  ((scries &) path)
+::
+++  workspace-call
+  |=  id=@t
+  (do-poke %harness-tool !>((workspace-request id)))
+::
+++  workspace-ack
+  |=  id=@t
+  =/  =wire  /tlon-tool/(scot %uv (sham (workspace-request id)))
+  (do-agent wire [~zod %groups] [%poke-ack ~])
+::
+++  test-a-pin-waits-for-the-new-main-chat-in-its-own-group
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec | &)
+  ;<  ~  bind:m  (set-scry-gate (workspace-scries ~))
+  ;<  main=(list card)  bind:m  (workspace-call 'main')
+  ;<  pin=(list card)  bind:m  (workspace-call 'pin')
+  ;<  other=(list card)  bind:m  (workspace-call 'other')
+  ;<  ack=(list card)  bind:m  (workspace-ack 'main')
+  ?>  ?=([[%pass [%group-read @ @ ~] %arvo %b %wait *] ~] ack)
+  =/  =wire  +<.i.ack
+  ;<  ~  bind:m  (wait ~s1)
+  ;<  b=bowl  bind:m  get-bowl
+  ;<  retry=(list card)  bind:m  (do-arvo wire [%behn %wake ~])
+  =/  reads  (skim retry |=(=card ?=([%pass [%group-read *] *] card)))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(reads)
+    !>(`(list card)`~[[%pass wire %arvo %b %wait (add now.b ~s1)]])
+  ;<  ~  bind:m  (ex-equal !>([(group-writes retry) (bodies retry)]) !>([~ ~]))
+  ;<  stale=(list card)  bind:m  (workspace-call 'stale')
+  =/  refused
+    'rejected: another edit to this workspace is pending. Wait for it to appear before retrying.'
+  ;<  ~  bind:m
+    %+  ex-equal  !>((weld (bodies pin) (bodies stale)))
+    !>(`(list @t)`~[refused refused])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((turn ~[main pin other stale] |=(cs=(list card) (lent (group-writes cs)))))
+    !>(`(list @ud)`~[1 0 1 0])
+  ;<  ~  bind:m  (wait ~s1)
+  ;<  ~  bind:m  (set-scry-gate (workspace-scries `'{"version":2,"mainChat":"chat/~zod/new"}'))
+  ;<  done=(list card)  bind:m  (do-arvo wire [%behn %wake ~])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((bodies done))
+    !>(`(list @t)`~['accepted: set_main_chat is visible in local Groups'])
+  ;<  after=(list card)  bind:m  (workspace-call 'after')
+  =/  write  (snag 0 (group-writes after))
+  ?>  ?=([%pass * %agent [@ %groups] %poke %group-action-5 *] write)
+  =/  [* * * * * * data=vase]  write
+  =/  command  !<(a-groups:v11:gv data)
+  ?>  ?=([%group * %blob *] command)
+  =/  layout  (read-layout:project blob.a-group.command)
+  (ex-equal !>(layout) !>(`layout:project`[`[%chat ~zod %new] ~[[%heap ~zod %gallery]]]))
+::
+++  test-a-pending-pin-blocks-the-main-chat-change-after-ack
+  (blocked-main 'pin' ~)
+++  test-a-pending-unpin-blocks-the-main-chat-change-after-ack
+  (blocked-main 'unpin' `'{"version":2,"pins":["heap/~zod/gallery"]}')
+++  blocked-main
+  |=  [id=@t blob=(unit @t)]
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec | &)
+  ;<  ~  bind:m  (set-scry-gate (workspace-scries blob))
+  ;<  *  bind:m  (workspace-call id)
+  ;<  ack=(list card)  bind:m  (workspace-ack id)
+  ?>  ?=([[%pass [%group-read @ @ ~] %arvo %b %wait *] ~] ack)
+  ;<  main=(list card)  bind:m  (workspace-call 'main')
+  (ex-equal !>((group-writes main)) !>(`(list card)`~))
+::
+++  test-the-main-chat-timeout-names-the-read-to-check
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec | &)
+  ;<  ~  bind:m  (set-scry-gate (workspace-scries ~))
+  ;<  *  bind:m  (workspace-call 'main')
+  ;<  ack=(list card)  bind:m  (workspace-ack 'main')
+  ?>  ?=([[%pass [%group-read @ @ ~] %arvo %b %wait *] ~] ack)
+  ;<  ~  bind:m  (wait ~s5)
+  ;<  done=(list card)  bind:m  (do-arvo +<.i.ack [%behn %wake ~])
+  =/  expected
+    'accepted: check main_chat in get_group(group) before deleting the old chat. Do not resend.'
+  (ex-equal !>((bodies done)) !>(`(list @t)`~[expected]))
+::
+++  test-an-unconfirmed-rename-waits-for-the-read-without-resending
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  args  '{"action":"update_group","group":"~zod/camp","title":"Trip"}'
+  ;<  sent=(list card)  bind:m  (ask-with `~nec camp ~ args)
+  ;<  ~  bind:m  (ex-equal !>((lent (group-writes sent))) !>(1))
+  ;<  ack=(list card)  bind:m
+    (do-agent /tlon-tool/(scot %uv (call-id args)) [~zod %groups] [%poke-ack ~])
+  ?>  ?=([[%pass [%group-read @ @ ~] %arvo %b %wait *] ~] ack)
+  =/  =wire  +<.i.ack
+  ;<  ~  bind:m  (wait ~s5)
+  ;<  done=(list card)  bind:m  (do-arvo wire [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((group-writes done)) !>(`(list card)`~))
+  %+  ex-equal  !>((bodies done))
+  !>(`(list @t)`~['accepted: awaiting local update. Check again without repeating the write.'])
+::
 ++  test-a-group-this-ship-hosts-is-not-deleted-on-the-models-confirm-alone
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  asked=(list card)  bind:m  (ask-with `~nec camp ~ delete-camp)
-  ;<  ~  bind:m  (ex-equal !>((deletions asked)) !>(`(list card)`~))
+  ;<  ~  bind:m  (ex-equal !>((group-writes asked)) !>(`(list card)`~))
   ;<  ~  bind:m  (ex-equal !>((lent (posted asked))) !>(1))
   ;<  words=(list card)  bind:m
     %:  ask-with  `~nec  camp
       ~[camp-card [~2026.10.1..00.00.05 ~nec 'Delete the group ~zod/camp' ~]]
       delete-camp
     ==
-  ;<  ~  bind:m  (ex-equal !>((deletions words)) !>(`(list card)`~))
+  ;<  ~  bind:m  (ex-equal !>((group-writes words)) !>(`(list card)`~))
   ;<  ~  bind:m  (ex-equal !>((posted words)) !>(`(list card)`~))
   %+  ex-equal  !>((bodies words))
   !>  ^-  (list @t)
@@ -768,7 +908,7 @@
   ;<  caz=(list card)  bind:m
     (ask-with `~nec camp ~[camp-card (trip-tap ~nec 'delete')] delete-camp)
   ;<  ~  bind:m  (ex-equal !>((posted caz)) !>(`(list card)`~))
-  (ex-equal !>((lent (deletions caz))) !>(1))
+  (ex-equal !>((lent (group-writes caz))) !>(1))
 ::
 ++  test-no-card-asks-about-a-group-the-call-could-not-delete
   %-  eval-mare
@@ -777,7 +917,7 @@
   =/  wrong  '{"action":"delete_group","group":"~zod/camp","confirm":"~zod/other"}'
   ;<  caz=(list card)  bind:m  (ask-with `~nec camp ~ wrong)
   ;<  ~  bind:m  (ex-equal !>((posted caz)) !>(`(list card)`~))
-  (ex-equal !>((deletions caz)) !>(`(list card)`~))
+  (ex-equal !>((group-writes caz)) !>(`(list card)`~))
 ::
 ++  test-a-ship-with-nobody-to-ask-deletes-no-group
   %-  eval-mare
@@ -786,7 +926,7 @@
   ;<  ownerless=(list card)  bind:m  (ask-with ~ camp ~ delete-camp)
   ;<  own=(list card)  bind:m  (ask-with `~zod camp ~ delete-camp)
   ;<  ~  bind:m
-    %+  ex-equal  !>((zing (turn ~[ownerless own] deletions)))
+    %+  ex-equal  !>((zing (turn ~[ownerless own] group-writes)))
     !>(`(list card)`~)
   ;<  ~  bind:m
     %+  ex-equal  !>((zing (turn ~[ownerless own] posted)))

@@ -31,16 +31,25 @@
       [0v3 (job 0v3 'web' '~nec' 'room/launch')]
       [0v4 once]
   ==
-::  The owner has a ready conversation in his DM only.
+::  The owner has a ready conversation in his DM and in notes/~bus/plans.
 ::
 ++  binding
   |=  to=destination:t
   ^-  (each @t @t)
-  ?:(=(to [%dm ~nec ~]) [%& 'owner-dm'] [%| 'the bot cannot post there'])
+  ?:  =(to [%dm ~nec ~])  [%& 'owner-dm']
+  ?:  =(to [%notes [~bus %plans]])  [%& 'notes-plans']
+  [%| 'the bot cannot post there']
+::  Failures may go to the owner's DM or chat/~bus/ops.
+::
+++  can-fail
+  |=  to=destination:t
+  ^-  (unit @t)
+  ?:  |(=(to [%dm ~nec ~]) =(to [%channel [%chat ~bus %ops] ~]))  ~
+  `'the bot cannot post there'
 ::
 ++  plan
   |=  [=edit:v1:sa names=(map @uv task-names:t)]
-  (plan:automation edit 0v9 now ~nec schedules names binding)
+  (plan:automation edit 0v9 now ~nec schedules names binding can-fail)
 ::
 ++  refused
   |=  [=edit:v1:sa type=action-error:v1:sa]
@@ -107,7 +116,7 @@
 ::  A cancelled or finished job stays listed, disabled, so it can be deleted.
 ::
 ++  test-a-settled-job-projects-disabled-with-its-steward-names
-  =/  names  (my ~[[0v1 [`'America/Chicago' ~ `'Brief' `'Weekdays']]])
+  =/  names  (my ~[[0v1 [`'America/Chicago' ~ `'Brief' `'Weekdays' ~]]])
   =/  cancelled  (~(jab by schedules) 0v1 |=(j=schedule:c j(state %cancelled)))
   =/  =task:v1:sa  task:(snag 0 (project:automation cancelled names ~nec))
   ;:  weld
@@ -131,7 +140,7 @@
   ;:  weld
       (expect-eq !>(~[[%add 0v9 'owner-dm' '~nec' %prompt args]]) !>(steps.p.planned))
       (expect-eq !>([%created '0v9']) !>(answer.p.planned))
-      (expect-eq !>(`[0v9 ~ ~ `'Brief' ~]) !>(names.p.planned))
+      (expect-eq !>(`[0v9 ~ ~ `'Brief' ~ ~]) !>(names.p.planned))
   ==
 ::
 ++  test-a-tz-is-a-known-zone-name-utc-or-a-fixed-offset
@@ -180,7 +189,7 @@
 ++  test-pausing-cancels-and-a-paused-task-cannot-resume
   =/  pause  (plan [%update '0v1' %*(. *task:v1:sa enabled `|)] ~)
   =/  cancelled  (~(jab by schedules) 0v1 |=(j=schedule:c j(state %cancelled)))
-  =/  resume  (plan:automation [%update '0v1' %*(. *task:v1:sa enabled `&)] 0v9 now ~nec cancelled ~ binding)
+  =/  resume  (plan:automation [%update '0v1' %*(. *task:v1:sa enabled `&)] 0v9 now ~nec cancelled ~ binding can-fail)
   ?>  ?=(%& -.pause)
   ;:  weld
       (expect-eq !>(~[[%cancel 0v1]]) !>(steps.p.pause))
@@ -191,7 +200,7 @@
 ++  test-editing-a-finished-task-does-not-turn-it-back-on
   =/  finished  (~(jab by schedules) 0v1 |=(j=schedule:c j(state %complete)))
   =/  edit  [%update '0v1' %*(. *task:v1:sa payload `[`'agentTurn' `'New brief' ~])]
-  =/  planned  (plan:automation edit 0v9 now ~nec finished ~ binding)
+  =/  planned  (plan:automation edit 0v9 now ~nec finished ~ binding can-fail)
   ?>  ?=(%& -.planned)
   ?>  ?=([[%edit *] [%cancel *] ~] steps.p.planned)
   (expect-eq !>([%cancel 0v1]) !>(i.t.steps.p.planned))
@@ -201,7 +210,7 @@
 ::
 ++  test-a-new-message-edits-the-job-at-its-stored-schedule
   =/  old  (~(got by schedules) 0v1)
-  =/  kept  (my ~[[0v1 [`'America/Chicago' ~ `'Brief' ~]]])
+  =/  kept  (my ~[[0v1 [`'America/Chicago' ~ `'Brief' ~ ~]]])
   =/  planned  (plan [%update '0v1' %*(. *task:v1:sa payload `[`'agentTurn' `'New brief' ~])] kept)
   ?>  ?=(%& -.planned)
   =/  args=json
@@ -211,14 +220,14 @@
     ==
   ;:  weld
       (expect-eq !>(~[[%edit 0v1 (sham old) args]]) !>(steps.p.planned))
-      (expect-eq !>(`[0v1 `'America/Chicago' ~ `'Brief' ~]) !>(names.p.planned))
+      (expect-eq !>(`[0v1 `'America/Chicago' ~ `'Brief' ~ ~]) !>(names.p.planned))
   ==
 ::  A retime sends the zone name and forgets a zone the hand remembered
 ::  for the offset the job held.
 ::
 ++  test-an-update-that-retimes-a-job-sends-the-zone-name
   =/  edit  [%update '0v1' %*(. *task:v1:sa schedule `[%cron `'0 8 * * *' `'America/Chicago' ~])]
-  =/  kept  (my ~[[0v1 [`'America/Chicago' ~ `'Brief' ~]]])
+  =/  kept  (my ~[[0v1 [`'America/Chicago' ~ `'Brief' ~ ~]]])
   =/  planned  (plan edit kept)
   ?>  ?=(%& -.planned)
   =/  args=json
@@ -230,16 +239,16 @@
       %+  expect-eq
         !>(~[[%edit 0v1 (sham (~(got by schedules) 0v1)) args]])
       !>(steps.p.planned)
-      (expect-eq !>(`[0v1 ~ ~ `'Brief' ~]) !>(names.p.planned))
+      (expect-eq !>(`[0v1 ~ ~ `'Brief' ~ ~]) !>(names.p.planned))
   ==
 ::  The screen has no run count, so an edit from it keeps a limit the bot
 ::  gave a job in conversation and adds none to a job without one.
 ::
 ++  test-an-edit-keeps-a-jobs-run-limit-and-adds-none
   =/  edit  [%update '0v1' %*(. *task:v1:sa schedule `[%cron `'0 7 * * *' ~ ~])]
-  =/  limited  (plan:automation edit 0v9 now ~nec schedules ~ binding)
+  =/  limited  (plan:automation edit 0v9 now ~nec schedules ~ binding can-fail)
   =/  open  (~(jab by schedules) 0v1 |=(j=schedule:c j(remaining ~)))
-  =/  unlimited  (plan:automation edit 0v9 now ~nec open ~ binding)
+  =/  unlimited  (plan:automation edit 0v9 now ~nec open ~ binding can-fail)
   ?>  ?=(%& -.limited)
   ?>  ?=(%& -.unlimited)
   =/  args
@@ -265,7 +274,7 @@
   ?>  ?=(%& -.planned)
   ;:  weld
       (expect-eq !>(`(list action:c)`~) !>(steps.p.planned))
-      (expect-eq !>(`[0v1 ~ ~ `'Renamed' ~]) !>(names.p.planned))
+      (expect-eq !>(`[0v1 ~ ~ `'Renamed' ~ ~]) !>(names.p.planned))
   ==
 ::
 ++  test-a-task-cannot-move-to-another-conversation
@@ -307,10 +316,21 @@
   (refuses-field 'toolsAllow' |=(t=task:v1:sa t(payload `[`'agentTurn' `'Brief' `~['web']])))
 ++  test-webhook-delivery-is-refused
   (refuses-field 'webhook' |=(t=task:v1:sa t(delivery `[`%webhook ~ `'https://x.example' ~ ~])))
-++  test-a-failure-destination-is-refused
-  %+  refuses-field  'failureDestination'
-  |=  t=task:v1:sa
-  t(delivery `[`%announce `'tlon' `'~nec' ~ `[`%announce `'tlon' `'~nec' ~]])
+++  test-invalid-failure-destinations-are-refused
+  ;:  weld
+      %+  refuses-field  'failureDestination'
+      |=  t=task:v1:sa
+      t(delivery `[`%announce `'tlon' `'~nec' ~ `[`%webhook ~ `'https://x.example' ~]])
+      %+  refuses-field  'failureDestination'
+      |=  t=task:v1:sa
+      t(delivery `[`%announce `'tlon' `'~nec' ~ `[`%announce `'tlon' `'~nec' `'default']])
+      %+  refuses-field  'failureDestination'
+      |=  t=task:v1:sa
+      t(delivery `[`%announce `'tlon' `'~nec' ~ `[`%announce `'tlon' `'notes/~bus/plans' ~]])
+      %+  refuses-field  'failureDestination'
+      |=  t=task:v1:sa
+      t(delivery `[`%announce `'tlon' `'~nec' ~ `[`%announce `'tlon' `'~bus' ~]])
+  ==
 ++  test-a-delivery-account-is-refused
   %+  refuses-field  'accountId'
   |=(t=task:v1:sa t(delivery `[`%announce `'tlon' `'~nec' `'default' ~]))
@@ -393,7 +413,7 @@
   ;:  weld
       (expect-eq !>(~[[%add 0v9 'owner-dm' '~nec' %prompt args]]) !>(steps.p.planned))
       %+  expect-eq
-        !>(`[0v9 ~ `[~h4 anchor '15 2,6,10,14,18,22 * * *'] `'Brief' ~])
+        !>(`[0v9 ~ `[~h4 anchor '15 2,6,10,14,18,22 * * *'] `'Brief' ~ ~])
       !>(names.p.planned)
   ==
 ::  As in OpenClaw, an every without an anchor counts from its creation.
@@ -414,7 +434,7 @@
 ::
 ++  test-an-every-update-without-an-anchor-keeps-its-anchor
   =/  anchor  ~2026.11.1..02.15.00
-  =/  names  (my ~[[0v1 [~ `[~h4 anchor '0 9 * * 1-5'] ~ ~]]])
+  =/  names  (my ~[[0v1 [~ `[~h4 anchor '0 9 * * 1-5'] ~ ~ ~]]])
   =/  planned  (plan [%update '0v1' %*(. *task:v1:sa schedule `[%every `~h4 ~])] names)
   ?>  ?=(%& -.planned)
   %+  expect-eq  !>(`(unit cadence:t)``[~h4 anchor '15 2,6,10,14,18,22 * * *'])
@@ -422,7 +442,7 @@
 ::
 ++  test-an-every-update-with-no-cron-schedule-or-a-reminder-is-invalid
   =/  hourly  [%update '0v4' %*(. *task:v1:sa schedule `[%every `~h1 ~])]
-  =/  reminder  (plan:automation hourly 0v9 now ~nec schedules ~ binding)
+  =/  reminder  (plan:automation hourly 0v9 now ~nec schedules ~ binding can-fail)
   ;:  weld
       (refused [%update '0v1' %*(. *task:v1:sa schedule `[%every `~m45 ~])] %invalid)
       (refused (create [%every `~m45 ~] `'Brief' ~) %invalid)
@@ -434,8 +454,8 @@
 ::
 ++  test-a-job-made-from-an-every-projects-as-that-every
   =/  anchor  ~2026.11.1..09.00.00
-  =/  same  (my ~[[0v1 [~ `[~d7 anchor '0 9 * * 1-5'] ~ ~]]])
-  =/  moved  (my ~[[0v1 [~ `[~d7 anchor '0 9 * * 1'] ~ ~]]])
+  =/  same  (my ~[[0v1 [~ `[~d7 anchor '0 9 * * 1-5'] ~ ~ ~]]])
+  =/  moved  (my ~[[0v1 [~ `[~d7 anchor '0 9 * * 1'] ~ ~ ~]]])
   ;:  weld
       %+  expect-eq  !>(`(unit cron-schedule:v1:sa)``[%every `~d7 `anchor])
       !>(schedule:task:(snag 0 (project:automation schedules same ~nec)))
@@ -520,9 +540,33 @@
       (expect !>(?=(%& -.updated)))
   ==
 ::
-++  test-a-notes-channel-is-refused-by-name
-  =/  edit  (create [%cron `'0 9 * * *' ~ ~] `'Brief' `'notes/~bus/plans')
-  (refused-naming edit 'notes channel')
+++  test-a-notes-channel-and-failure-destination-are-accepted-and-projected
+  =/  base  (create [%cron `'0 9 * * *' ~ ~] `'Brief' `'notes/~bus/plans')
+  ?>  ?=(%create -.base)
+  =/  with-fail=task:v1:sa
+    task.base(delivery `[`%announce `'tlon' `'notes/~bus/plans' ~ `[`%announce `'tlon' `'chat/~bus/ops' ~]])
+  =/  planned  (plan [%create with-fail] ~)
+  ?>  ?=(%& -.planned)
+  =/  nb-sched  (job 0v9 'tlon' '~nec' 'notes/~bus/plans')
+  =/  names  (my ~[[0v9 task-names:(need names.p.planned)]])
+  =/  projected  task:(snag 0 (project:automation (my ~[[0v9 nb-sched]]) names ~nec))
+  ;:  weld
+      (expect-eq !>(`[0v9 ~ ~ `'Brief' ~ `[%channel [%chat ~bus %ops] ~]]) !>(names.p.planned))
+      (expect-eq !>(`[%notes [~bus %plans]]) !>(open.p.planned))
+      %+  expect-eq
+        !>(`[`%announce `'tlon' `'notes/~bus/plans' ~ `[`%announce `'tlon' `'chat/~bus/ops' ~]])
+      !>(delivery.projected)
+  ==
+::
+++  test-note-title-and-body-derivation
+  ;:  weld
+      (expect-eq !>('Daily Briefing') !>((note-title:automation '# Daily Briefing\0a\0aLine one')))
+      (expect-eq !>('Line one') !>((note-body:automation '# Daily Briefing\0a\0aLine one')))
+      (expect-eq !>('Bold Title') !>((note-title:automation '**Bold Title**\0aBody')))
+      (expect-eq !>('**Bold Title**\0aBody') !>((note-body:automation '**Bold Title**\0aBody')))
+      (expect-eq !>('Bullet item') !>((note-title:automation '- Bullet item\0aMore')))
+      (expect-eq !>('Update') !>((note-title:automation '   \0a  ')))
+  ==
 ::  Steward mints a request id from 512 bits of entropy when Messenger names
 ::  none. The job's id keeps its run binding, schedule- and the id, within
 ::  the head's 128-byte binding limit, and the same request makes the same id.
@@ -531,8 +575,8 @@
   =/  request=@uv  (shax 'request')
   =.  request  (cat 9 request request)
   =/  edit  (create [%cron `'0 9 * * *' ~ ~] `'Brief' ~)
-  =/  planned  (plan:automation edit request now ~nec schedules ~ binding)
-  =/  again  (plan:automation edit request now ~nec schedules ~ binding)
+  =/  planned  (plan:automation edit request now ~nec schedules ~ binding can-fail)
+  =/  again  (plan:automation edit request now ~nec schedules ~ binding can-fail)
   ?>  ?=(%& -.planned)
   ?>  ?=([[%add *] ~] steps.p.planned)
   =/  id  id.i.steps.p.planned
@@ -643,7 +687,7 @@
 ++  edited
   |=  [id=@uv =task:v1:sa]
   ^-  (each task-edit:t refusal:automation)
-  (plan:automation [%update (scot %uv id) task] 0v9 now ~nec threaded ~ binding)
+  (plan:automation [%update (scot %uv id) task] 0v9 now ~nec threaded ~ binding can-fail)
 ::
 ++  test-an-edit-naming-a-threads-conversation-keeps-the-thread
   =/  timing  `(unit cron-schedule:v1:sa)``[%cron `'0 7 * * *' ~ ~]
@@ -714,11 +758,11 @@
 ++  test-an-update-without-a-mode-keeps-a-silent-task-silent
   =/  jobs  (silenced 0v1)
   =/  timing  %*(. *task:v1:sa schedule `[%cron `'0 7 * * *' ~ ~])
-  =/  plain  (plan:automation [%update '0v1' timing] 0v9 now ~nec jobs ~ binding)
+  =/  plain  (plan:automation [%update '0v1' timing] 0v9 now ~nec jobs ~ binding can-fail)
   =/  modeless
     %:  plan:automation
       [%update '0v1' timing(delivery `[~ `'tlon' ~ ~ ~])]
-      0v9  now  ~nec  jobs  ~  binding
+      0v9  now  ~nec  jobs  ~  binding  can-fail
     ==
   =/  args=json
     %-  pairs:enjs:format
@@ -739,7 +783,7 @@
     |=  mode=?(%announce %none)
     %*(. *task:v1:sa delivery `[`mode `'tlon' ~ ~ ~])
   =/  silent
-    (plan:automation [%update '0v1' (to-mode %announce)] 0v9 now ~nec (silenced 0v1) ~ binding)
+    (plan:automation [%update '0v1' (to-mode %announce)] 0v9 now ~nec (silenced 0v1) ~ binding can-fail)
   =/  posting  (plan [%update '0v1' (to-mode %none)] ~)
   =/  says
     |=  planned=(each task-edit:t refusal:automation)
@@ -757,7 +801,7 @@
     |=  [channel=(unit @t) mode=(unit ?(%announce %none %webhook))]
     %:  plan:automation
       [%update '0v1' %*(. *task:v1:sa delivery `[mode channel ~ ~ ~])]
-      0v9  now  ~nec  (silenced 0v1)  ~  binding
+      0v9  now  ~nec  (silenced 0v1)  ~  binding  can-fail
     ==
   =/  says
     |=  planned=(each task-edit:t refusal:automation)
@@ -775,7 +819,7 @@
 ++  test-a-prompt-update-keeps-a-silent-task-silent
   =/  jobs  (silenced 0v1)
   =/  edit  [%update '0v1' %*(. *task:v1:sa payload `[`'agentTurn' `'New brief' ~])]
-  =/  planned  (plan:automation edit 0v9 now ~nec jobs ~ binding)
+  =/  planned  (plan:automation edit 0v9 now ~nec jobs ~ binding can-fail)
   ?>  ?=(%& -.planned)
   =/  args=json
     %-  pairs:enjs:format
@@ -799,7 +843,7 @@
 ::
 ++  chicago
   ^-  (map @uv task-names:t)
-  (my ~[[0v1 [`'America/Chicago' ~ ~ ~]]])
+  (my ~[[0v1 [`'America/Chicago' ~ ~ ~ ~]]])
 ::
 ++  moves
   |=  [job=schedule:c names=(map @uv task-names:t) at=@da]
@@ -852,7 +896,7 @@
       now
     ==
   =/  every=(map @uv task-names:t)
-    (my ~[[0v1 [`'America/Chicago' `[~d1 now '0 9 * * *'] ~ ~]]])
+    (my ~[[0v1 [`'America/Chicago' `[~d1 now '0 9 * * *'] ~ ~ ~]]])
   ;:  weld
       (expect-eq !>(none) !>((moves job(actor '~bus') chicago now)))
       (expect-eq !>(none) !>((moves job(hand 'web') chicago now)))
@@ -862,10 +906,10 @@
       (expect-eq !>(none) !>((moves once chicago now)))
       (expect-eq !>(none) !>((moves job every now)))
       (expect-eq !>(none) !>((moves job ~ now)))
-      (expect-eq !>(none) !>((moves job (my ~[[0v1 [~ ~ `'Brief' ~]]]) now)))
+      (expect-eq !>(none) !>((moves job (my ~[[0v1 [~ ~ `'Brief' ~ ~]]]) now)))
       (expect-eq !>(none) !>((moves (daily 'America/Chicago' ~ now) chicago now)))
       (expect-eq !>(none) !>((moves (daily 'UTC' ~ now) chicago now)))
-      (expect-eq !>(none) !>((moves (daily '+09:00' ~ now) (my ~[[0v1 [`'Japan' ~ ~ ~]]]) now)))
+      (expect-eq !>(none) !>((moves (daily '+09:00' ~ now) (my ~[[0v1 [`'Japan' ~ ~ ~ ~]]]) now)))
       (expect-eq !>(none) !>((moves (daily '-07:00' ~ now) chicago now)))
       (expect-eq !>(none) !>((moves job chicago next.job)))
   ==
@@ -905,7 +949,7 @@
     ~[['schedule' %s expression] ['timezone' %s tz] ['prompt' %s 'Brief']]
   =/  source=binding:hh  ['tlon' 'dm/~nec' 'source' ~['~nec'] &]
   =/  job  (create:schedule [%add 0v1 'owner-dm' '~nec' %prompt args] source ~ at)
-  =/  sent  (moves job (my ~[[0v1 [`zone ~ ~ ~]]]) at)
+  =/  sent  (moves job (my ~[[0v1 [`zone ~ ~ ~ ~]]]) at)
   ?~  sent  |
   ?>  ?=([[@ %edit *] ~] sent)
   =/  args  args.action.i.sent

@@ -1,6 +1,6 @@
 import { QueryClientProvider, queryClient } from '@tloncorp/shared';
 import { ToastProvider } from '@tloncorp/ui';
-import { PropsWithChildren } from 'react';
+import { PropsWithChildren, ReactNode } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import {
   SafeAreaProvider,
@@ -23,11 +23,14 @@ interface MigrationState {
 interface BaseProviderStackProps {
   migrationState: MigrationState;
   tamaguiState?: { defaultTheme?: string };
+  /** Shown while the database migrates, in place of a spinner. */
+  migrationFallback?: ReactNode;
 }
 
 export function BaseProviderStack({
   tamaguiState,
   migrationState,
+  migrationFallback,
   children,
 }: PropsWithChildren<BaseProviderStackProps>) {
   return (
@@ -36,7 +39,10 @@ export function BaseProviderStack({
         tamaguiState={tamaguiState}
         migrationsSucceeded={migrationState.success}
       >
-        <AppProviderStack migrationState={migrationState}>
+        <AppProviderStack
+          migrationState={migrationState}
+          migrationFallback={migrationFallback}
+        >
           {children}
         </AppProviderStack>
       </UIProviderStack>
@@ -50,13 +56,16 @@ export function BaseProviderStack({
 function AppProviderStack({
   children,
   migrationState,
-}: PropsWithChildren<{
-  migrationState: MigrationState;
-}>) {
+  migrationFallback,
+}: PropsWithChildren<
+  Pick<BaseProviderStackProps, 'migrationState' | 'migrationFallback'>
+>) {
   return (
     <NowPlayingProvider>
       <ToastProvider>
-        <MigrationCheck {...migrationState}>{children}</MigrationCheck>
+        <MigrationCheck {...migrationState} fallback={migrationFallback}>
+          {children}
+        </MigrationCheck>
       </ToastProvider>
     </NowPlayingProvider>
   );
@@ -105,19 +114,22 @@ function GlobalProviderStack({ children }: PropsWithChildren) {
 function MigrationCheck({
   success,
   error,
+  fallback,
   children,
-}: PropsWithChildren<MigrationState>) {
+}: PropsWithChildren<MigrationState & { fallback?: ReactNode }>) {
   if (!success && !error) {
     return (
-      <View
-        height="100%"
-        width="100%"
-        justifyContent="center"
-        alignItems="center"
-        backgroundColor="$secondaryBackground"
-      >
-        <LoadingSpinner color="$primaryText" />
-      </View>
+      fallback ?? (
+        <View
+          height="100%"
+          width="100%"
+          justifyContent="center"
+          alignItems="center"
+          backgroundColor="$secondaryBackground"
+        >
+          <LoadingSpinner color="$primaryText" />
+        </View>
+      )
     );
   }
   if (error) {

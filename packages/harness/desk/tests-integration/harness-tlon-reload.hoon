@@ -9,19 +9,19 @@
 ::
 ++  load
   |=  saved=vase
-  =/  m  (mare ,[(list card) state-12:t])
+  =/  m  (mare ,[(list card) state-13:t])
   ^-  form:m
   ;<  ~                bind:m  (jab-bowl |=(b=bowl b(now ~2026.9.6)))
   ;<  ~                bind:m  (set-scry-gate |=(path `!>(|)))
   ;<  caz=(list card)  bind:m  (do-load adapter `saved)
   ;<  =vase            bind:m  get-save
-  (pure:m caz !<(state-12:t vase))
+  (pure:m caz !<(state-13:t vase))
 ::
 ++  reload
   |=  phase=?(%fetch %put %grant %hosted-put)
-  =/  m  (mare ,state-12:t)
+  =/  m  (mare ,state-13:t)
   ^-  form:m
-  =/  state=state-12:t  *state-12:t
+  =/  state=state-13:t  *state-13:t
   =.  uploads.state
     %-  my
     :~  :*  0v1
@@ -32,14 +32,14 @@
   =.  tool-receipts.state
     %-  my
     ~[[0v1 `tool-receipt:t`[['s' 1 ['call' 'tlon_upload_image' '{}']] %sending '' ~2026.9.6]]]
-  ;<  [caz=(list card) loaded=state-12:t]  bind:m  (load !>(state))
+  ;<  [caz=(list card) loaded=state-13:t]  bind:m  (load !>(state))
   ::  Reload may cancel the old duct and publish a result, never request HTTP.
   ;<  ~  bind:m
     (ex-equal !>((lien caz |=(c=card ?=([%pass * %arvo %i %request *] c)))) !>(|))
   (pure:m loaded)
 ::
 ++  test-reload-retains-pending-browser-form-without-publishing-its-url
-  =/  state  *state-12:t
+  =/  state  *state-13:t
   =.  enabled.policy.state  |
   =/  deadline  (add ~2026.9.6 ~s10)
   =/  form=browser-entry:t  [deadline [%wait [%form 'http://127.0.0.1/credential-result/fixture']]]
@@ -65,7 +65,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) loaded=state-12:t]  bind:m  (load saved)
+  ;<  [caz=(list card) loaded=state-13:t]  bind:m  (load saved)
   ;<  watched=(list card)  bind:m  (do-watch /tools/0v1)
   ;<  ~  bind:m  (ex-equal !>(watched) !>(~))
   ;<  ~  bind:m  (ex-equal !>(automation.loaded) !>(*automation:t))
@@ -79,7 +79,7 @@
   =/  old  *state-3:migrate
   =.  enabled.policy.old  |
   =.  next-notice.old  17
-  ;<  [caz=(list card) saved=state-12:t]  bind:m  (load !>(old))
+  ;<  [caz=(list card) saved=state-13:t]  bind:m  (load !>(old))
   ;<  ~  bind:m  (ex-equal !>(=(~ browser-entries.saved)) !>(&))
   ;<  ~  bind:m  (ex-equal !>(automation.saved) !>(*automation:t))
   (ex-equal !>(next-notice.saved) !>(17))
@@ -88,7 +88,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  state=state-12:t  bind:m  (reload %fetch)
+  ;<  state=state-13:t  bind:m  (reload %fetch)
   =/  receipt  (~(got by tool-receipts.state) 0v1)
   %+  ex-equal
     !>  ?&  =(~ uploads.state)  =(%done stage.receipt)
@@ -99,7 +99,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  state=state-12:t  bind:m  (reload %grant)
+  ;<  state=state-13:t  bind:m  (reload %grant)
   =/  receipt  (~(got by tool-receipts.state) 0v1)
   %+  ex-equal
     !>  ?&  =(~ uploads.state)  =(%uncertain stage.receipt)
@@ -110,7 +110,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  state=state-12:t  bind:m  (reload %hosted-put)
+  ;<  state=state-13:t  bind:m  (reload %hosted-put)
   %+  ex-equal
     !>(&(=(~ uploads.state) =(%uncertain stage:(~(got by tool-receipts.state) 0v1))))
   !>(&)
@@ -132,7 +132,7 @@
       lanes  (my ~[['room' [~bus room 4 ~]] ['dm' [~bus dm 4 ~]]])
       routes  (my ~[['room' ['binding-room' %ready]] ['dm' ['binding-dm' %ready]]])
     ==
-  ;<  [caz=(list card) loaded=state-12:t]  bind:m  (load !>(old))
+  ;<  [caz=(list card) loaded=state-13:t]  bind:m  (load !>(old))
   =/  pokes=(list [@tas *])
     %+  murn  caz
     |=  c=card
@@ -157,51 +157,68 @@
 ::  send's timeout. The hand is disabled, so no other deadline applies. A
 ::  schedule of each delivery mode reloads as it was saved, through the
 ::  agent's load, which also asks the migration what it drops.
+++  from-eleven
+  ^-  state-13:t
+  =/  e  (before-13:up populated-13:up)
+  =/  clear-names  |=(n=task-names:t n(failure ~))
+  =/  clear-edit
+    |=  ed=task-edit:t
+    ed(names (bind names.ed |=([id=@uv n=task-names:t] [id (clear-names n)])))
+  =/  clear-delivery  |=(d=delivery:t d(target ~))
+  %=  e
+    names.automation  (~(run by names.automation.e) clear-names)
+    edits.automation  (~(run by edits.automation.e) clear-edit)
+    deliveries  (~(run by deliveries.e) clear-delivery)
+  ==
 ++  test-reload-keeps-populated-state
-  =/  e  populated-12:up
+  =/  e  populated-13:up
   =/  row  (~(got by schedules.automation.e) 0v7a)
   =.  schedules.automation.e
     (~(put by schedules.automation.e) 0v7f row(delivery %none))
   (expect-populated-reload !>(e) e)
-::  A populated %11 keeps every field and starts with no ship on the group
+::  A populated %12 keeps every field and starts with no ship on the group
 ::  invite list.
 ::
+++  test-version-twelve-upgrade-keeps-populated-state
+  (expect-populated-reload !>(populated-12:up) (before-13:up populated-13:up))
+::  A populated %11 keeps every field, with no failure destinations or pinned targets.
+::
 ++  test-version-eleven-upgrade-keeps-populated-state
-  (expect-populated-reload !>(populated-11:up) (before-12:up populated-12:up))
+  (expect-populated-reload !>(populated-11:up) from-eleven)
 ::  A populated %10 keeps every field, and each snapshot row posts its
 ::  runs' replies.
 ::
 ++  test-version-ten-upgrade-keeps-populated-state
-  (expect-populated-reload !>(populated-10:up) (before-12:up populated-12:up))
+  (expect-populated-reload !>(populated-10:up) from-eleven)
 ::  A populated %9 keeps every field, with the switch on and owner-listen
 ::  off in its %off channel.
 ::
 ++  test-version-nine-upgrade-keeps-populated-state
-  =/  e  (before-10:up (before-12:up populated-12:up))
+  =/  e  (before-10:up from-eleven)
   (expect-populated-reload !>(populated-9:up) e(owner-listen.policy &))
 ::  A populated %8 keeps every field and starts with no deferred conversations.
 ::
 ++  test-version-eight-upgrade-keeps-populated-state
-  =/  e  (before-10:up (before-12:up populated-12:up))
+  =/  e  (before-10:up from-eleven)
   =.  owner-listen.policy.e  &
   (expect-populated-reload !>(populated-8:up) e(deferred ~))
 ::  A populated %7 keeps every field and every request, each for its place.
 ::
 ++  test-version-seven-upgrade-keeps-populated-state
-  =/  e  (before-10:up (before-12:up populated-12:up))
+  =/  e  (before-10:up from-eleven)
   =.  owner-listen.policy.e  &
   (expect-populated-reload !>(populated-7:up) e(deferred ~, approvals approvals-from-7:up))
 ::  A populated %6 keeps every field and starts with no approval request.
 ::
 ++  test-version-six-upgrade-keeps-populated-state
-  =/  e  (before-10:up (before-12:up populated-12:up))
+  =/  e  (before-10:up from-eleven)
   =.  owner-listen.policy.e  &
   (expect-populated-reload !>(populated-6:up) e(deferred ~, approvals *approvals:t))
 ::  A populated %5 keeps every field and starts with no per-place grant or
 ::  approval request.
 ::
 ++  test-version-five-upgrade-keeps-populated-state
-  =/  e  (before-10:up (before-12:up populated-12:up))
+  =/  e  (before-10:up from-eleven)
   =.  owner-listen.policy.e  &
   %+  expect-populated-reload  !>(populated-5:up)
   e(deferred ~, approvals *approvals:t, place-cuts ~, dm-grants.policy ~, channel-grants.policy ~)
@@ -209,7 +226,7 @@
 ::  grant or approval request.
 ::
 ++  test-version-four-upgrade-keeps-populated-state
-  =/  e  (before-10:up (before-12:up populated-12:up))
+  =/  e  (before-10:up from-eleven)
   =.  owner-listen.policy.e  &
   %+  expect-populated-reload  !>(populated-4:up)
   %=  e
@@ -223,13 +240,13 @@
 ::  The reload retires uploads that were in flight; every other field stays.
 ::
 ++  expect-populated-reload
-  |=  [saved=vase e=state-12:t]
+  |=  [saved=vase e=state-13:t]
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  retire
-    |=  [s=state-12:t id=@uv stage=?(%done %uncertain) body=@t]
-    ^-  state-12:t
+    |=  [s=state-13:t id=@uv stage=?(%done %uncertain) body=@t]
+    ^-  state-13:t
     =/  receipt  (~(got by tool-receipts.s) id)
     s(tool-receipts (~(put by tool-receipts.s) id receipt(stage stage, body body)))
   =.  e
@@ -250,7 +267,7 @@
     ==
   =.  uploads.e  ~
   =.  wake.e  `(add at:(~(got by tool-receipts.e) 0v8e) ~m1)
-  ;<  [* loaded=state-12:t]  bind:m  (load saved)
+  ;<  [* loaded=state-13:t]  bind:m  (load saved)
   (ex-same:up !>(loaded) !>(e))
 ::  A moon with no explicit owner takes its parent as owner on the first load
 ::  only, and cuts off the owner's history before then. An owner cleared
@@ -287,7 +304,7 @@
   =/  due=@da  (add old ~m1)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now start)))
   ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
-  ;<  *  bind:m  (do-load adapter `!>(*state-12:t))
+  ;<  *  bind:m  (do-load adapter `!>(*state-13:t))
   ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  saved=vase  bind:m  get-save
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add start ~m1))))
@@ -322,7 +339,7 @@
   ;<  ~  bind:m
     (ex-equal !>(init-caz) !>(`(list card)`~[[%pass /boot %arvo %b %wait +(now.init-bowl)]]))
   ::  on-load of an enabled, online hand with Lens and watches reads nothing.
-  =/  enabled=state-12:t  *state-12:t
+  =/  enabled=state-13:t  *state-13:t
   =.  enabled
     %=  enabled
       owner-initialized  1
