@@ -168,6 +168,7 @@ export const MessagesSidebar = memo(
 
     return (
       <ChatOptionsProvider
+        listChats={resolvedChats}
         {...useChatSettingsNavigation()}
         onPressInvite={handleInvite}
       >

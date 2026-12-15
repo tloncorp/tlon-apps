@@ -1,8 +1,38 @@
 /-  t=harness-tlon, h=harness, cr=harness-cron, hh=harness-hand, ch=channels
 /+  *test, c=harness-tlon-continuity
 |%
+++  test-proof-time-window
+  =/  now  ~2026.9.10..10.00.00
+  =/  oldest  (sub now ~m10)
+  =/  newest  (add now ~m1)
+  =/  ok
+    |=  [cutoff=@da at=@da]
+    ?=(^ (accept-proof:c now cutoff ~ 0v1 at))
+  ;:  weld
+      (expect-eq !>(&) !>((ok ~2026.9.9 oldest)))
+      (expect-eq !>(|) !>((ok ~2026.9.9 (dec oldest))))
+      (expect-eq !>(&) !>((ok ~2026.9.9 newest)))
+      (expect-eq !>(|) !>((ok ~2026.9.9 +(newest))))
+      (expect-eq !>(|) !>((ok now now)))
+  ==
+::
+++  test-receipt-limit-keeps-live-proofs-until-expiry
+  =/  now  ~2026.9.10
+  =/  full=(map @uv @da)
+    %+  roll  (gulf 1 4.096)
+    |=  [n=@ saved=(map @uv @da)]
+    (~(put by saved) n ?:(=(1 n) now (add now ~m1)))
+  =/  next  (need (accept-proof:c +(now) ~2026.9.9 full 0v0 now))
+  ;:  weld
+      (expect-eq !>(~) !>((accept-proof:c now ~2026.9.9 full 0v0 now)))
+      (expect-eq !>(4.096) !>(~(wyt by next)))
+      (expect-eq !>(|) !>((~(has by next) 0v1)))
+      (expect-eq !>(&) !>((~(has by next) 0v0)))
+      (expect-eq !>(~) !>((accept-proof:c +(now) ~2026.9.9 full 0v2 now)))
+  ==
+::
 ++  test-detached-route-keeps-receipts-and-starts-a-fresh-conversation
-  =/  saved=state-10:t  *state-10:t
+  =/  saved=state-12:t  *state-12:t
   =.  saved
     %=  saved  epoch  7  lanes  (my ~[['s' dm] ['other' dm]])  routes
         (my ~[['s' ['binding' %ready]] ['other' ['other-binding' %ready]]])  identities

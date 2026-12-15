@@ -4,9 +4,23 @@
 /+  p=harness-tlon-policy, ht=harness-tools
 |%
 ::
+::  Never evict a live receipt to admit another turn. A receipt stays
+::  live through the last instant at which the signature is fresh.
+++  accept-proof
+  |=  [now=@da cutoff=@da saved=(map @uv @da) id=@uv at=@da]
+  ^-  (unit (map @uv @da))
+  =/  expires  (add at ~m10)
+  ?.  &((gth at cutoff) (lte at (add now ~m1)) (gte expires now))  ~
+  =.  saved
+    %-  my
+    %+  skim  ~(tap by saved)
+    |=([key=@uv until=@da] (gte until now))
+  ?:  |((~(has by saved) id) (gte ~(wyt by saved) 4.096))  ~
+  `(~(put by saved) id expires)
+::
 ++  detach-routes
-  |=  [saved=state-10:t hands=state:hh]
-  ^-  state-10:t
+  |=  [saved=state-12:t hands=state:hh]
+  ^-  state-12:t
   ::  Disabled bindings cannot authorize new input. Keep send receipts, but
   ::  start a fresh conversation so late results cannot enter its new history.
   =/  detached

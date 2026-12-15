@@ -200,6 +200,29 @@
     blob:+.post
   (sort rows |=([a=[at=@da *] b=[at=@da *]] (lth at.a at.b)))
 ::
+::  Only read replies while their parent is live. A missing parent's
+::  replies scry fails rather than returning an empty page.
+++  channel-message
+  |=  event=incoming-event:v8:a
+  ^-  (unit message:proof)
+  =/  read  ~(. message bowl)
+  ?+  -.event  ~
+      %post
+    ?.  (joined channel.event)  ~
+    =/  post  (find-post:read channel.event time.key.event)
+    ?~  post  ~
+    ?.  =(p.id.key.event (author-ship:authors author:+.+.u.post))  ~
+    `[%post +.+.u.post]
+  ::
+      %reply
+    ?.  (joined channel.event)  ~
+    ?~  (find-post:read channel.event time.parent.event)  ~
+    =/  reply  (find-reply:read channel.event time.parent.event time.key.event)
+    ?~  reply  ~
+    ?.  =(p.id.key.event (author-ship:authors author:+.+.u.reply))  ~
+    `[%reply time.parent.event +.+.u.reply]
+  ==
+::
 ::  +owner-proof: authenticate exactly the message the hand will admit.
 ::  activity carries the story separately. An edit, deletion or a different
 ::  host copy between the event and this read must not authorize that story.
@@ -209,21 +232,15 @@
   ^-  (unit [id=@uv at=@da])
   ?.  ?=(?(%post %reply) -.event)  ~
   =/  who  p.id.key.event
-  =/  id  time.key.event
-  =/  read  ~(. message bowl)
   =/  [nest=nest:dv story=story:v10:dv]
     ?:  ?=(%post -.event)  [channel.event content.event]
     [channel.event content.event]
-  =/  msg=message:proof
-    ?:  ?=(%post -.event)
-      =/  post  (channel-post:read channel.event id)
-      [%post +.+.post]
-    =/  parent  time.parent.event
-    =/  reply  (channel-reply:read channel.event parent id)
-    [%reply parent +.+.reply]
+  =/  found  (channel-message event)
+  ?~  found  ~
+  =*  msg  u.found
   =/  memo=memo:v10:dv
     ?:(?=(%post -.msg) -.essay.msg -.reply-essay.msg)
-  ?.  &(=(who (author-ship:authors author.memo)) =(story content.memo))  ~
+  ?.  =(story content.memo)  ~
   =/  signed  (verify:proof our.bowl now.bowl who nest ~ msg)
   ?~  signed  ~
   ::  The host assigns ids and can resend under a new one. Deduplicate by
@@ -257,21 +274,10 @@
     =/  reply  (dm-reply:read u.parent id.key.event)
     blob:+.reply
   ::
-      %post
-    ?.  (joined channel.event)  ~
-    =/  post  (find-post:read channel.event time.key.event)
-    ?~  post  ~
-    ?.  =(p.id.key.event (author-ship:authors author:+.+.u.post))  ~
-    blob:+.+.u.post
-  ::
-      %reply
-    ?.  (joined channel.event)  ~
-    ::  A deleted parent's replies cannot be read without crashing.
-    ?~  (find-post:read channel.event time.parent.event)  ~
-    =/  reply  (find-reply:read channel.event time.parent.event time.key.event)
-    ?~  reply  ~
-    ?.  =(p.id.key.event (author-ship:authors author:+.+.u.reply))  ~
-    blob:+.+.u.reply
+      ?(%post %reply)
+    =/  found  (channel-message event)
+    ?~  found  ~
+    ?:(?=(%post -.u.found) blob.essay.u.found blob.reply-essay.u.found)
   ==
 ::  +dm-writ: .who's live DM post at .key, with its replies when .mode is
 ::  %heavy; ~ when it is missing or deleted

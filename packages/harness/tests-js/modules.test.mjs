@@ -324,10 +324,12 @@ test('prompt cords escape newlines, not literal backslashes', async () => {
   assert.match(session, /\+\+  legacy-hand-marker  '\\0a\\0aThis session is a Tlon conversation '/)
   assert.match(session, /\(rap 3 a '\\0a\\0a' b ~\)/)
 })
-test('Harness CI triggers on exactly the Tlon files the desk compiles against', async () => {
+test('Harness CI covers the Tlon dependencies and the channel signer used by the test owner', async () => {
   const deps = await readFile(new URL('../desk-deps.yaml', import.meta.url), 'utf8')
   const listed = [...deps.split(/^tlon:\n/m)[1].split(/^\S/m)[0].matchAll(/^    - (\S+)$/gm)]
-    .map((match) => `desk/${match[1]}`).sort()
+    .map((match) => `desk/${match[1]}`)
+  listed.push('desk/app/channels.hoon', 'desk/lib/channel-sign.hoon')
+  listed.sort()
   const workflow = await readFile(new URL('../../../.github/workflows/harness-ci.yml', import.meta.url), 'utf8')
   const lists = [...workflow.matchAll(/^ +paths:\n((?: +- .*\n)+)/gm)]
     .map((match) => [...match[1].matchAll(/- "(desk\/[^"]*)"/g)].map((entry) => entry[1]).sort())

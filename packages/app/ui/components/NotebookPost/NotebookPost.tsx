@@ -1,17 +1,13 @@
-import { ChannelAction } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import { usePostWithRelations } from '@tloncorp/shared/store';
 import { Button, Pressable, Text, useIsWindowNarrow } from '@tloncorp/ui';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Platform } from 'react-native';
 import { XStack } from 'tamagui';
 
 import { getPostImageViewerId } from '../../../utils/mediaViewer';
-import { useCurrentUserId } from '../../contexts/appDataContext';
-import { useChannelContext } from '../../contexts/channel';
 import type { MinimalRenderItemProps } from '../../contexts/componentsKits/componentsKits';
-import { useCanWrite } from '../../utils/channelUtils';
-import { ChatMessageActions } from '../ChatMessage/ChatMessageActions/Component';
+import { HoverMessageActions } from '../ChatMessage/ChatMessageActions/HoverMessageActions';
 import { ReactionsDisplay } from '../ChatMessage/ReactionsDisplay';
 import { ViewReactionsSheet } from '../ChatMessage/ViewReactionsSheet';
 import { createContentRenderer } from '../PostContent/ContentRenderer';
@@ -50,13 +46,6 @@ export function NotebookPost({
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const isWindowNarrow = useIsWindowNarrow();
-  const channel = useChannelContext();
-  const currentUserId = useCurrentUserId();
-  const canWrite = useCanWrite(channel, currentUserId);
-  const postActionIds = useMemo(
-    () => ChannelAction.channelActionIdsFor({ channel, canWrite }),
-    [channel, canWrite]
-  );
 
   const disableLongPress = Platform.OS === 'web';
 
@@ -160,17 +149,16 @@ export function NotebookPost({
                   right={12}
                   onPress={handleOverflowPress}
                 >
-                  <ChatMessageActions
+                  <HoverMessageActions
                     post={post}
-                    postActionIds={postActionIds}
                     onDismiss={() => {
                       setIsPopoverOpen(false);
                       setIsHovered(false);
                     }}
+                    open={isPopoverOpen}
                     onOpenChange={setIsPopoverOpen}
                     onEdit={handleEditPostPressed}
                     onReply={handlePress}
-                    mode="await-trigger"
                     trigger={
                       <Button
                         icon="Overflow"

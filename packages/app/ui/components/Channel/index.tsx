@@ -288,6 +288,7 @@ interface ChannelProps {
   initialChannelUnread?: db.ChannelUnread | null;
   /** Called once the list's first screen of posts is on display. */
   onFirstScreenShown?: () => void;
+  showingPreview?: boolean;
   selectedPostId?: string | null;
   posts: db.Post[] | null;
   group: db.Group | null;
@@ -344,6 +345,7 @@ export function Channel({
   channel,
   initialChannelUnread,
   onFirstScreenShown,
+  showingPreview,
   posts,
   selectedPostId,
   group,
@@ -562,7 +564,7 @@ export function Channel({
   const { attachAssets } = useAttachmentContext();
 
   const isUserActive = useIsUserActive();
-  const hasLoaded = !!(posts && channel);
+  const hasLoaded = !!(posts && channel && !showingPreview);
   const shouldCheckThreadUnreadActivity =
     channel?.type === 'dm' ||
     channel?.type === 'groupDm' ||
@@ -868,6 +870,7 @@ export function Channel({
   });
 
   const {
+    ownedBotShips,
     contextLensAvailable,
     contextLensOpen,
     contextLensActive,
@@ -881,7 +884,10 @@ export function Channel({
 
   const backgroundColor = getVariableValue(useTheme().background);
 
-  const channelProviderValue = useMemo(() => ({ channel }), [channel]);
+  const channelProviderValue = useMemo(
+    () => ({ channel, ownedBotShips }),
+    [channel, ownedBotShips]
+  );
 
   const isProjectMainChat = project?.isMainChat ?? false;
   const projectHasPanel = !!project?.panel;

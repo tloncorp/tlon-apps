@@ -112,8 +112,9 @@
       edits=(map @uv task-edit)
       projected=$~(| ?)
   ==
-+$  state-10
-  $:  %10
++$  state-12
+  $:  %12
+      post-proofs=(map @uv @da)
       deferred=(map destination [after=@da until=@da])
       =approvals
       automation=automation

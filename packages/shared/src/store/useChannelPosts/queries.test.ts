@@ -47,6 +47,20 @@ describe('getOlderPageParam', () => {
     });
   });
 
+  it.each(['older', 'around'] as const)(
+    'does not expand the range after a partial %s page',
+    (mode) => {
+      const options = { channelId: 'channel', count: 30 };
+      const page = getOlderPageParam([{ sequenceNum: 100 }], options, {
+        channelId: options.channelId,
+        mode,
+        count: 50,
+      });
+      expect(page?.count).toBe(30);
+      expect(page?.syncCount).toBeUndefined();
+    }
+  );
+
   it('makes an unsequenced loaded page terminal to the infinite query', async () => {
     const observer = new InfiniteQueryObserver(db.queryClient, {
       queryKey: ['channelPosts', 'unsequenced-regression'],
@@ -167,6 +181,22 @@ describe('getLatestChannelPostsInitialPage', () => {
 
     expect(getLatestChannelPostsInitialPage(unreadQueryKey, unread)).toEqual(
       data(['unread', unread])
+    );
+  });
+
+  it('only reuses mounts with the same channel and deletion filter', () => {
+    const key = [...queryKeyPrefix, 'channel', undefined, false];
+    db.queryClient.setQueryData([...key, 1], data(['match', newest, 1]));
+    db.queryClient.setQueryData(
+      [...queryKeyPrefix, 'channel', undefined, true, 2],
+      data(['filtered', newest, 2])
+    );
+    db.queryClient.setQueryData(
+      [...queryKeyPrefix, 'other', undefined, false, 3],
+      data(['unrelated', newest, 3])
+    );
+    expect(getLatestChannelPostsInitialPage(key, newest)).toEqual(
+      data(['match', newest, 1])
     );
   });
 

@@ -416,7 +416,9 @@ it needs them. A card older than that is no longer known.
   hosts it with this ship as an admin; stop when that is `rejected:`; only
   when it is `unavailable:`, make it through the MCP server that acts on the
   owner's account, or with `create_group` and `owner` when no such server is
-  granted; then its channels. Called again with the new
+  granted; then its channels. The steps name the group and each chat or
+  gallery: its title's slug and the card's tag, the same on every call for
+  the card. Called again with the new
   `group`, it requires that group to carry the card's title, to have no
   member, pending or invited ship or token for anyone but the owner and this
   ship, to belong to no other card, to make
@@ -995,6 +997,8 @@ owner keep their existing admission rules.
 
 A missing or invalid signature records `owner-unverified`. A stale,
 future, repeated or over-capacity proof records `owner-proof-refused`.
+In either case the post stays visible in the channel and the bot sends no
+reply. Only the Harness activity feed shows the reason.
 Each hand retains up to 4,096 receipts across reloads, keyed by sender,
 channel, parent and client timestamp. Expired receipts are pruned on the
 next verified turn. Upgrade the owner's Groups desk before relying on owner
@@ -2421,7 +2425,7 @@ it watches again only when it loads, its owner changes, or it next takes a
 lease Steward does not hold, so a Steward updated in between is found then.
 Such a Steward still gets the owner and the gateway lease, which it serves.
 
-The hand watches the head's `/v1/schedule-events` and pokes Steward
+The hand watches the head's `/v2/schedule-events` and pokes Steward
 `%steward-automation-action-1` `%project` with the complete task set: when
 Steward acknowledges the watch on its feed, when a change alters the tasks,
 when its schedule watch is acknowledged, and when Steward holds no gateway
@@ -2437,7 +2441,7 @@ and tool grants never reach Steward. Each maps as:
 | `enabled` | true for an active job; false for a paused, cancelled or completed one, which stays listed so the owner can delete it |
 | `schedule` | `every` with the interval and anchor it was made from, while the job still runs the expression the hand made of them; otherwise `cron` with the expression and the IANA zone it was created with, or else the job's `UTC` or offset; `at` with the instant for a one-time job |
 | `payload` | `agentTurn` with the prompt; a literal reminder is a `systemEvent`, OpenClaw's kind for text that runs no agent turn |
-| `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel |
+| `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel; `none` on `tlon` with no `to` for a job that posts nothing |
 
 Agent, session, wake mode and timestamps are left absent.
 
@@ -2485,7 +2489,12 @@ its id, must fit the head's 128-byte limit.
   otherwise from the update. The hand keeps the interval and anchor to show
   them back. A recurring job has no run limit and runs until it is
   cancelled. It delivers to the owner's DM when its delivery names that DM or
-  is absent, and otherwise to the channel it names. The
+  is absent, and otherwise to the channel it names. A delivery with mode
+  `none` makes a job that posts nothing: it runs in the owner's DM, where its
+  failures post, so its `to` is left out or names the owner; one that names
+  any other conversation answers `invalid` with `a task that delivers nowhere
+  runs in your DM; leave delivery.to out`. A delivery without a mode is
+  `announce`. The
   job runs as the owner in the bot's conversation there, which in a channel
   is the one shared by everyone there. It answers `created` with the new
   job's id.
@@ -2513,7 +2522,11 @@ its id, must fit the head's 128-byte limit.
 - `update` patches: `enabled` false cancels the job; a new schedule or prompt
   edits it in place, keeping its run limit if it has one, such as one the bot
   gave it in conversation, and otherwise none; a name or description only
-  updates what the hand shows. It answers `updated`.
+  updates what the hand shows. It answers `updated`. A task keeps its delivery
+  mode: an update with no `delivery`, or one with no `mode`, keeps it, and one
+  that names the other mode answers `invalid` with `a task's delivery cannot
+  change between posting and not posting; delete it and create a new one`. A
+  `delivery` with no `to` on a job that posts nothing does not move it.
 - `delete` removes the job. It answers `deleted`.
 
 These answer `invalid` with a message: an unknown zone, an `every` interval
@@ -2521,15 +2534,14 @@ under a minute, with a seconds remainder or with no cron expression (such as 45
 or 90 minutes, 7 or 36 hours, or 10 days), a create without a schedule or
 prompt, a payload kind other than the job's, a target that is not the owner's
 DM or a channel the hand can open as above, moving a task to another
-conversation, re-enabling a disabled task, and `test`, since the head cannot
-run a job once without delivering it. So does any field the hand cannot honor,
+conversation, re-enabling a disabled task, and `test`, which is not
+supported. So does any field the hand cannot honor,
 named in the message, rather than be dropped. Three are accepted at the one
 value that says what a job here does, the values Messenger's own create sends:
 `agentId` `main` (OpenClaw's default agent), `sessionTarget` `isolated` (a
 fresh session for each run) and `wakeMode` `now` (a run at its time, not at the
 next heartbeat); any other value is refused, as are a `staggerMs` other than 0,
-`payload.toolsAllow`, `webhook` delivery, `none` delivery (every run posts its
-result), `delivery.failureDestination`, `delivery.accountId` and delivery to a
+`payload.toolsAllow`, `webhook` delivery, `delivery.failureDestination`, `delivery.accountId` and delivery to a
 notes channel. Every other field is applied, except `createdAtMs` and
 `updatedAtMs`, the host's record of the task, which an edit does not set and
 the hand ignores. An id that is not one of the owner's Tlon schedules answers

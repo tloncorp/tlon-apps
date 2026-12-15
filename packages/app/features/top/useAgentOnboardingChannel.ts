@@ -1,7 +1,6 @@
 import * as api from '@tloncorp/api';
 import { createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
-import * as store from '@tloncorp/shared/store';
 import { useEffect } from 'react';
 
 import { useAgentGroupOnboardingLock } from '../../hooks/useAgentGroupOnboardingLock';
@@ -17,6 +16,7 @@ const logger = createDevLogger('useAgentOnboardingChannel', false);
 export function useAgentOnboardingChannel({
   channelId,
   currentChannelId,
+  latestChannelSequenceNum,
   groupId,
   routeGroupId,
 }: {
@@ -24,6 +24,7 @@ export function useAgentOnboardingChannel({
   channelId: string;
   /** Channel currently rendered (can lag the route during transitions). */
   currentChannelId: string;
+  latestChannelSequenceNum?: number | null;
   /** Group resolved from the loaded channel/group records. */
   groupId?: string;
   /** Group id passed on the route, available before records load. */
@@ -55,8 +56,6 @@ export function useAgentOnboardingChannel({
   const agentShipId = agentOnboardingGroupId
     ? agentGroupAgents[agentOnboardingGroupId]
     : undefined;
-  const latestChannelSequenceNum =
-    store.useChannelLatestSequenceNum(currentChannelId);
 
   useEffect(() => {
     const provision = agentOnboarding.marker?.provision;

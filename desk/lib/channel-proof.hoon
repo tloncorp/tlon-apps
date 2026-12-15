@@ -120,8 +120,16 @@
   ?~  lyf  ~
   =/  rif  .^((unit rift) %j /[us]/ryft/[date]/[him])
   ?~  rif  ~
-  =/  pub  .^([life =pass *] %j /[us]/deed/[date]/[him]/(scot %ud u.lyf))
+  =/  ver  (scot %ud u.lyf)
+  =/  key=(unit pass)
+    =/  pub  .^((unit [suite=@ud =pass]) %j /[us]/puby/[date]/[him]/[ver])
+    ?^  pub  `pass.u.pub
+    ::  Fake Jael derives peer deeds without storing their public keys.
+    ?.  .^(? %j /[us]/fake/[date])  ~
+    =/  ded  .^([rev=life =pass *] %j /[us]/deed/[date]/[him]/[ver])
+    ?:(=(rev.ded u.lyf) `pass.ded ~)
+  ?~  key  ~
   =/  data  (payload who u.lyf u.rif at.stamp nest edit (with-blob msg raw.u.found))
-  ?.  (safe:as:(com:nu:cric:crypto pass.pub) sig.stamp data)  ~
+  ?.  (safe:as:(com:nu:cric:crypto u.key) sig.stamp data)  ~
   `at.stamp
 --

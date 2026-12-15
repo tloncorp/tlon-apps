@@ -202,13 +202,17 @@
 ++  session-params
   |=  url=@t
   ^-  json
+  (keyed-session-params url '')
+++  keyed-session-params
+  |=  [url=@t key=@t]
+  ^-  json
   %-  pairs:enjs:format
   :~  ['sessionId' %s 's']
       :-  'config'
       %-  pairs:enjs:format
       :~  ['url' %s url]  ['model' %s 'chosen']  ['headers' %a ~]
           ['max-context' (numb:enjs:format 64.000)]  ['tools' %a ~]
-          ['key' %s 'k-new']
+          ['key' %s key]
       ==
   ==
 ++  session-url
@@ -294,7 +298,6 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ::  A refused call that carries a key leaves the stored keys as they were.
   ;<  ~  bind:m
     %:  refuses
       admin-call  'harness/session/configure'
@@ -334,7 +337,7 @@
   ^-  form:m
   =/  url  (snag 0 custom-models)
   ;<  after=current-state  bind:m
-    (accepts owner-call 'harness/session/configure' (session-params url))
+    (accepts owner-call 'harness/session/configure' (keyed-session-params url 'k-new'))
   ;<  ~  bind:m  (ex-equal !>((session-url after)) !>(url))
   (ex-equal !>((key:auth provider-keys.after 'custom')) !>('k-new'))
 ::

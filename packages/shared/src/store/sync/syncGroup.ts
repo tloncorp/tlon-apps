@@ -37,7 +37,7 @@ export async function syncGroup(
   const inProgressKey = config?.wholeRoster ? wholeKey : syncKey;
   groupSyncsInProgress.add(inProgressKey);
   try {
-    const group = await db.getGroup({ id });
+    const group = await db.getGroupSyncState({ groupId: id });
     const session = getSession();
     if (group && isRosterPaged(group) && !config?.wholeRoster) {
       if (
@@ -64,10 +64,9 @@ export async function syncGroup(
           response.members ?? [],
           queryCtx
         );
-        const countNow = await db.getStoredMemberCount(
-          { groupId: id },
-          queryCtx
-        );
+        const countNow =
+          (await db.getGroupSyncState({ groupId: id }, queryCtx))
+            ?.memberCount ?? null;
         if (getClientGeneration() !== generation) return;
         await db.insertGroups(
           {
@@ -108,18 +107,18 @@ export async function syncGroup(
     // belongs to the previous client: check before every write, since the
     // database follows the current client.
     const clientChanged = () => getClientGeneration() !== generation;
+    // Only a whole roster fetch reconciles missing seats. Capture the
+    // candidates before the request and leave optimistic invitations alone.
+    const candidateIds = group
+      ? await db.getGroupMemberIds({ groupId: id, seatedOnly: true })
+      : [];
+    if (clientChanged()) return;
     // The store runs inside the queued job, so a caller's retry also covers a
     // roster that didn't fully land, not only the fetch.
     await syncQueue.add('syncGroup', ctx, async () => {
       const response = await api.getGroup(id);
       if (clientChanged()) return;
       await batchEffects('syncGroup', async (ctx) => {
-        // Only joined seats are reconciled: an invite row may be an optimistic
-        // write whose request this roster predates.
-        const candidateIds =
-          group?.members
-            ?.filter((member) => member.status !== 'invited')
-            .map((member) => member.contactId) ?? [];
         // Seats a live removal event cleared while the fetch was in flight: the
         // older snapshot must not bring them back.
         const stored = new Set(
@@ -179,7 +178,7 @@ export async function syncGroup(
 // time. Until the desk can search members, mention mode loads it whole, which
 // syncGroup does once a session.
 export async function syncRosterForMentions(groupId: string) {
-  const group = await db.getGroup({ id: groupId });
+  const group = await db.getGroupSyncState({ groupId });
   if (group && isRosterPaged(group)) {
     await syncGroup(
       groupId,

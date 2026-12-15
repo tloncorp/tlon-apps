@@ -52,8 +52,7 @@
 +$  cited  [raw=@t chan=nest:dv parent=(unit @da) id=@da]
 --
 %-  agent:dbug
-=|  [post-proofs=(map @uv @da) state-10:t]
-=*  hand-state  +.-
+=|  state-12:t
 =*  state  -
 ^-  agent:gall
 =<
@@ -71,16 +70,10 @@
     ::  Boot runs on a next-tick wake so no peer agent is scried during load.
     =.  state  state(policy [& ~ ~ %mentions ~ ~ ~ ~ & ~], watching |, activity-through now.bowl)
     [[%pass /boot %arvo %b %wait +(now.bowl)]~ this]
-  ::  The replay window survives reload. Keep the original save when
-  ::  there are no receipts, including on ships with only DM traffic.
-  ++  on-save  ?~(post-proofs !>(hand-state) !>([%11 state]))
+  ++  on-save  !>(state)
   ++  on-load
     |=  old=vase
-    =^  receipts  old
-      ?.  ?=([%11 *] q.old)  [~ old]
-      =/  saved  !<([%11 (map @uv @da) state-10:t] old)
-      [+<.saved !>(+>.saved)]
-    =.  state  [receipts (load:migration old)]
+    =.  state  (load:migration old)
     =?  watching  !enabled.policy  |
     =/  engine  (retire-dropped:cor (dropped:migration old))
     =^  cards  state
@@ -125,7 +118,7 @@
     |=  =path
     ?>  =(our.bowl src.bowl)
     ?+  path  (on-peek:def path)
-      [%x %state ~]  ``noun+!>(hand-state)
+      [%x %state ~]  ``noun+!>(state)
       [%x %status ~]  ``json+!>(status:cor)
       ::  Trust consumers must not render cron jobs or read head ledgers.
       [%x %peer-trust ~]  ``noun+!>([policy sibling-moon-owners])
@@ -401,7 +394,7 @@
   ^+  cor
   ?:  =(~ owner.policy)  cor
   ?.  steward-running  cor
-  =.  cor  (watch-once /steward/schedules %harness /v1/schedule-events)
+  =.  cor  (watch-once /steward/schedules %harness /v2/schedule-events)
   (watch-once /steward/dispatch %steward /v1/automation/harness)
 ::
 ::  Booting and a new Steward can both ask in one event; Gall refuses a
@@ -517,7 +510,7 @@
     cor
   ::
       %fact
-    ?.  =(%harness-schedules-1 p.cage.sign)  cor
+    ?.  =(%harness-schedules-2 p.cage.sign)  cor
     =/  before  projection
     =.  schedules.automation  !<(schedules:cr q.cage.sign)
     =.  names.automation
@@ -965,7 +958,7 @@
   ::  Head invalidations and receipts drive message delivery.
   =/  deadline
     ?:  head-retry  `(add now.bowl ~s5)
-    (deadline:clock now.bowl hand-state)
+    (deadline:clock now.bowl state)
   =?  deadline  ?&(?=(^ renew) |(?=(~ deadline) (lth u.renew (need deadline))))
     renew
   ?:  =(deadline wake)  cor
@@ -1280,7 +1273,7 @@
         =/  hands=state:hh
           ?.  connected  *state:hh
           ledger
-        (page:work hand-state hands before)
+        (page:work state hands before)
       ?~  found  (emit (fail '-32602' 'Invalid work-page cursor'))
       ?>  ?=(%o -.u.found)
       (emit (reply [%o (~(put by p.u.found) 'headConnected' [%b connected])]))
@@ -4470,20 +4463,9 @@
     =/  checked  (mole |.((owner-proof:messenger event)))
     ?.  ?=([~ ~ *] checked)
       [%| 'owner-unverified']
-    =*  receipt  u.u.checked
-    =.  post-proofs
-      %-  my
-      %+  skim  ~(tap by post-proofs)
-      |=([id=@uv expires=@da] (gte expires now.bowl))
-    =/  expires  (add at.receipt ~m10)
-    ?.  ?&  (gth at.receipt cutoff)
-            (lte at.receipt (add now.bowl ~m1))
-            (gte expires now.bowl)
-            !(~(has by post-proofs) id.receipt)
-            (lth ~(wyt by post-proofs) 4.096)
-        ==
-      [%| 'owner-proof-refused']
-    [%& (~(put by post-proofs) id.receipt expires)]
+    =/  accepted  (accept-proof:continuity now.bowl cutoff post-proofs u.u.checked)
+    ?~  accepted  [%| 'owner-proof-refused']
+    [%& u.accepted]
   ?:  ?=(%| -.auth)  (note p.auth actor (address:p to) event.u.input)
   =.  post-proofs  p.auth
   =?  text.u.input  ?=(^ introduction)  prompt.u.introduction
@@ -5727,7 +5709,7 @@
   =/  hands  ledger
   =/  indexed=indexed:hh  [hands hand-index]
   =.  cor  (sync-lenses indexed)
-  =.  hand-state  (detach-routes:continuity hand-state hands)
+  =.  state  (detach-routes:continuity state hands)
   =.  cor  (sync-presence hands)
   =.  cor  schedule
   ::  Honor explicit reconciliation and retirement in the shared ledger.
