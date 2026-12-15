@@ -13,11 +13,15 @@
 ::
 ++  tree
   |=  args=json
-  ^-  (list import-node:n)
-  =/  value  (need (de:json:html (required:spec args 'tree' 65.536)))
-  =/  parsed  (nodes value 0 0)
-  ?>  (gth count.parsed 0)
-  items.parsed
+  ^-  (each (list import-node:n) @t)
+  =/  raw  (mole |.((required:spec args 'tree' 65.536)))
+  ?~  raw  |+'error: tree must be a nonempty JSON string of at most 65536 bytes.'
+  =/  value  (de:json:html u.raw)
+  ?~  value  |+'error: tree is not valid JSON. Pass a JSON array of note or folder nodes.'
+  =/  parsed  (mole |.((nodes u.value 0 0)))
+  ?:  |(?=(~ parsed) =(0 count.u.parsed))
+    |+'error: tree must be a nonempty array of note (title, text) or folder (title, children).'
+  &+items.u.parsed
 ::
 ++  nodes
   |=  [value=json depth=@ud count=@ud]

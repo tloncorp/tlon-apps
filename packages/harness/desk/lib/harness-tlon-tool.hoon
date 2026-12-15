@@ -225,6 +225,7 @@
       'restore_note reverts the text of a live note to an archived revision from note_revisions. Deleting a note removes its history permanently. '
       'Notes import: plan_notes_import(notebook,folder_id,tree); import_notes(notebook,folder_id,tree,revision,confirm=notebook/folder/folder_id). tree is a JSON-array string: [{"type":"note","title":"Name","text":"Markdown"},{"type":"folder","title":"Folder","children":[...]}]. Flat and nested batches add new items, never overwrite existing items. Max 65536 encoded bytes, 100 total nodes, 8 folder levels; titles 128 bytes and note bodies 16384 bytes. Preview first, then use its revision and confirm for exactly the same payload. Destination changes or a successful prior import invalidate the token. No implicit desktop/file reads. '
       'Diary migration: plan_notes_migration(channel,notebook?,folder_id?); migrate_notes(channel,notebook,folder_id?,revision,confirm,allow_write_widening?). First preview the locally hosted diary; create_notebook using its suggested_title, group and exact readers; then re-plan with the target notebook. Target must be locally hosted in the same group with identical readers. Use the returned revision/confirm; each application imports at most 64 notes or 128KiB, then re-plan until complete=true. Up to 5000 source rows/8MiB converted content; oversized data is rejected, never clipped. write_widening=true means former readers may gain editing rights (including open public groups); proceed only with explicit user consent and allow_write_widening="true". Source and target/permission changes invalidate the plan. Exact previously imported notes are skipped; edited/moved imports or changed source posts conflict and require manual resolution. The original diary, comments, reactions and revision history are retained unchanged, never automatically renamed/deleted; native references become readable links/text, original attribution/timestamps stay in Markdown. Never retry an uncertain batch automatically; inspect/re-plan first. '
+      'For create_folder, folder_id identifies the existing parent. Notes assigns the new folder ID. '
       'create_folder(notebook,folder_id,title); rename_folder(notebook,folder_id,title); move_folder(notebook,folder_id,new_parent); delete_folder(notebook,folder_id,recursive?,confirm=folder_id). '
       'create_note(notebook,folder_id,title,text?) returns note_id and revision; edit_note(notebook,note_id,revision,text); rename_note(notebook,note_id,title); move_note(notebook,note_id,folder_id); delete_note(notebook,note_id,confirm=note_id); restore_note(notebook,note_id,revision). '
       'Use exact notebook flags and decimal-string IDs from native reads. For new items use root_folder_id or an existing folder_id; do not guess IDs. edit_note requires the latest revision from get_note, and a stale revision fails. Notes writes await a native result, not just a dispatch acknowledgement. Never repeat an uncertain write automatically. '
@@ -363,7 +364,7 @@
       ['note_id' (field 'Exact decimal-string note ID from list_notes')]
       :*  'folder_id'
           %-  field
-          'Exact decimal-string folder ID; use root_folder_id from get_notebook for the root'
+          'Existing decimal-string folder ID (parent for create_folder). Use root_folder_id from get_notebook for the root.'
       ==
       ['new_parent' (field 'Destination parent folder ID for move_folder')]
       :*  'revision'
@@ -529,13 +530,13 @@
       'Ask for another reference or for the text'
   ==
 ::
-::  +chunk-start: whether a chunked read of text can start at offset
-::
-++  chunk-start
+++  chunk-error
   |=  [args=json text=@t]
-  ^-  ?
-  =/  offset  (offset args)
-  &((lte offset (met 3 text)) (boundary text offset))
+  ^-  (unit @t)
+  =/  start  (offset args)
+  ?:  (gth start (met 3 text))  `unusable-offset
+  ?:  (boundary text start)  ~
+  `'error: offset must be on a UTF-8 boundary. Use next_offset or omit offset.'
 ::
 ++  timestamp
   |=  value=@t

@@ -352,7 +352,7 @@
   =/  found  (lookup:reader args to)
   ?:  ?=(%| -.found)  (missing:spec p.found)
   ?:  =('history_around' action)  (en:json:html (around:reader to p.found))
-  ?.  (chunk-start:spec args text.p.found)  unusable-offset:spec
+  ?^  error=(chunk-error:spec args text.p.found)  u.error
   ?:  =('get_message' action)  (en:json:html (render:reader args p.found))
   (resolved args to (timestamp:spec id.p.found) p.found)
 ::

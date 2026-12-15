@@ -111,6 +111,8 @@ try {
     }
     const found = await invoke('search_history', { ...target, query: 'ending-search-marker' }, 'read')
     assert.ok(found.messages.some((p) => p.message_id === post.message_id))
+    const inside = String(slug.length + 2)
+    assert.match(await invoke('get_message', { ...target, message_id: post.message_id, offset: inside }, 'error'), /UTF-8 boundary/)
     let body = '', offset
     do {
       const part = await invoke('get_message', { ...target, message_id: post.message_id, ...(offset ? { offset } : {}) }, 'read')
@@ -129,7 +131,7 @@ try {
       assert.equal(plain.message_id, post.message_id); assert.equal(plain.author, cited.author); assert.equal(plain.text, cited.text)
       assert.ok(plain.text.startsWith(`${slug} α👍`) && text.startsWith(plain.text))
       for (const read of [cited, plain]) { assert.equal(read.channel, channel); assert.equal(read.citation, citation); assert.equal(read.parent, null) }
-      await refused({ citation, offset: String(slug.length + 2) }, 'error: offset is not usable here; pass next_offset from an earlier read, or leave offset out')
+      await refused({ citation, offset: inside }, 'error: offset must be on a UTF-8 boundary. Use next_offset or omit offset.')
       await refused({ citation, offset: '5.000' }, 'error: offset is not usable here; pass next_offset from an earlier read, or leave offset out')
       await refused({ citation, offset: '5000' }, 'error: offset is not usable here; pass next_offset from an earlier read, or leave offset out')
       await refused({ citation: `/1/group/${peer}/absent-${slug}` }, 'error: this ship has not joined that group; join it with join_group, or ask for what it says')
