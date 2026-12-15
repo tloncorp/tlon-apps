@@ -250,7 +250,10 @@ export function parentOf(threadId) {
   const text = String(threadId).trim()
   const match = text.match(/^(?:(~[a-z-]+)\/)?(\d[\d.]*)$/)
   if (!match) return null
-  return { author: match[1] ? canonicalShip(match[1]) : null, id: BigInt(match[2].replaceAll('.', '')) }
+  const id = BigInt(match[2].replaceAll('.', ''))
+  // The dates daText and daValue support: 1970 through 9999.
+  if (id < epoch || id >= epoch + (BigInt(Date.UTC(10000, 0, 1) / 1000) << 64n)) return null
+  return { author: match[1] ? canonicalShip(match[1]) : null, id }
 }
 export function daValue(text) {
   const match = text.match(/^~(\d+)\.(\d+)\.(\d+)(?:\.\.(\d+)\.(\d+)\.(\d+)(?:\.\.([0-9a-f]{4}(?:\.[0-9a-f]{4})*))?)?$/)

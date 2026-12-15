@@ -466,6 +466,28 @@ test('a thread with no conversation yet is checked without opening, then opened 
 const bareId = '170141184507774836402186419052111462400'
 const bareJob = () => job({ id: 'tb', displayName: 'bare dm thread', delivery: { to: `tlon:${owner}`, threadId: bareId } })
 
+test('a thread id outside the dates a ship can name is unreadable', () => {
+  assert.equal(parentOf('123'), null)
+  assert.equal(parentOf('170141184475152167957503069145530367999'), null, 'just before 1970')
+  assert.equal(parentOf('170141189149599558504268239576288460800'), null, 'just past 9999')
+  assert.deepEqual(parentOf('170141189149599558504268239576288460799'), { author: null, id: 170141189149599558504268239576288460799n })
+  assert.deepEqual(parentOf(`${owner}/${ud}`), { author: owner, id: 170141184507774836402186419052111462400n })
+})
+
+test('an export with an unreadable thread id refuses only that task and imports the rest', async () => {
+  const jobs = [job({ id: 'ok', displayName: 'dm digest' }), job({ id: 'bad', displayName: 'odd thread', delivery: { to: `tlon:${owner}`, threadId: '123' } })]
+  for (const dryRun of [true, false]) {
+    const head = ship()
+    const { code, output, lines } = await importing(head.client, jobs, { dryRun })
+    assert.equal(code, 0)
+    assert.match(output, dryRun ? /^- dm digest \| .* \| would import/m : /^- dm digest \| .* \| imported/m)
+    assert.match(output, /^- odd thread \| .* \| refused: unreadable thread id 123 \| /m)
+    assert.match(lines.at(-1), dryRun ? /^Dry run: would import 1, refused 1, of 2 tasks\.$/ : /^imported 1, refused 1, of 2 tasks\.$/)
+    assert.ok(checks(head.calls).every(({ params }) => addressOf(params.address) && !params.address.includes('NaN')), 'no malformed address reaches the ship')
+    assert.deepEqual(head.rows().map(({ sourceBinding }) => sourceBinding), dryRun ? [] : ['b-dm'])
+  }
+})
+
 test('a DM thread id with no author names the same thread as one with the DM\'s other ship as author', () => {
   const bare = planned({ delivery: { to: `tlon:${owner}`, threadId: bareId } })
   const named = planned({ delivery: { to: `tlon:${owner}`, threadId: `${owner}/${ud}` } })
