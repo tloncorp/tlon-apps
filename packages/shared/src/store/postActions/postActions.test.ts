@@ -77,6 +77,32 @@ describe('sendPost', () => {
     updateSession(null);
   });
 
+  test('first send in a group DM creates it with the invited peers', async () => {
+    const participants = ['~bus', '~ten'];
+    const dm = db.buildPendingMultiDmChannel(
+      participants,
+      api.getCurrentUserId()
+    );
+    await db.insertChannels([dm]);
+    const create = vi.spyOn(api, 'createGroupDm').mockResolvedValueOnce(1);
+    vi.useFakeTimers();
+    updateSession({ startTime: Date.now(), channelStatus: 'active' });
+    try {
+      const send = finalizeAndSendPost(
+        buildTestDraft({ channelId: dm.id, channelType: 'groupDm' })
+      );
+      await vi.runOnlyPendingTimersAsync();
+      await send;
+      expect(create).toHaveBeenCalledWith({
+        id: dm.id,
+        members: expect.arrayContaining(participants),
+      });
+      expect(create.mock.calls[0][0].members).toHaveLength(2);
+    } finally {
+      create.mockRestore();
+    }
+  });
+
   test('queue post when session is inactive', async () => {
     setPostClientMetadata(CLIENT_METADATA);
     vi.useFakeTimers();

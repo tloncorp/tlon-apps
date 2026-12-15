@@ -15,6 +15,7 @@ export const SUPPORT_EMAIL = 'support@tlon.io';
 // updates, `|bump` and `+vats`.
 export const DESK_UPDATE_HELP_URL =
   'https://docs.urbit.org/user-manual/os/updates';
+export const MOBILE_VIEWPORT_QUERY = '(max-width: 767px)';
 export const CHAT_REF_LIKE_MAX_WIDTH = 600;
 // Share of the window height a single chat image may occupy, so one image
 // cannot make a conversation row taller than the window it is scrolled through.

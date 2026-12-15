@@ -2,7 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as store from '@tloncorp/shared/store';
 import { YStack } from 'tamagui';
 
-import { BucketsLiveChannel } from '../../features/buckets/BucketsLiveChannel';
+import { BucketsLiveChannel } from '../../features/buckets/BucketViews';
 import type { RootStackParamList } from '../../navigation/types';
 import { ChannelHeader, ChannelHeaderItemsProvider } from '../../ui';
 import { BucketsGate } from '../../ui/components/BucketsChannel/BucketsPostCollection';

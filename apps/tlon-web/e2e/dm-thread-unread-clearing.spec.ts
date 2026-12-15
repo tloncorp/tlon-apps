@@ -38,9 +38,10 @@ test('should clear DM thread unreads while user is viewing the thread', async ({
 
   // ~zod starts a thread on the message
   await zodPage.getByTestId('ChannelListItem-~ten').click();
+  // Accepting the DM adds a notice that shifts the parent under the pointer.
   await expect(
-    zodPage.getByText('DM thread unread test parent message').first()
-  ).toBeVisible({ timeout: 10000 });
+    zodPage.getByTestId('Post').filter({ hasText: '~ten joined the chat' })
+  ).toBeVisible({ timeout: 15000 });
   await helpers.startThread(zodPage, 'DM thread unread test parent message');
   await helpers.sendThreadReply(zodPage, 'Initial DM thread reply from zod');
 

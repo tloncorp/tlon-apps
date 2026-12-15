@@ -5,13 +5,51 @@
 /+  hp=harness-provider
 |%
 ++  device-url  'https://chatgpt.com/backend-api/codex/responses'
-++  device-models  'https://chatgpt.com/backend-api/codex/models?client_version=0.159.2'
+++  codex-release-url  'https://registry.npmjs.org/@openai%2fcodex/latest'
+++  catalog-prefix  'https://chatgpt.com/backend-api/codex/models?client_version='
+++  device-models  (cat 3 catalog-prefix '0.177.1')
+::  A version rejection changes the shared cache. Auth, quota and service
+::  failures still get a single retry without changing other requests.
+++  version-rejected
+  |=  response=client-response:iris
+  ^-  ?
+  ?.  ?=(%finished -.response)  |
+  =/  status  status-code.response-header.response
+  ?:  =(426 status)  &
+  ?.  &(|(=(400 status) =(422 status)) ?=(^ full-file.response))  |
+  =/  body  (cass (trip (end 3^8.192 q.data.u.full-file.response)))
+  |(?=(^ (find "client_version" body)) ?=(^ (find "client version" body)))
+++  stable-version
+  |=  version=@t
+  ^-  ?
+  ?:  (gth (met 3 version) 64)  |
+  =/  part  ;~(pose (just '0') ;~(plug (shim '1' '9') (star nud)))
+  ?=(^ (rush version ;~(plug part ;~(pfix dot part) ;~(pfix dot part))))
+++  catalog-for-release
+  |=  response=client-response:iris
+  ^-  @t
+  ?.  ?=(%finished -.response)  device-models
+  ?.  =(200 status-code.response-header.response)  device-models
+  ?~  full-file.response  device-models
+  ?:  (gth p.data.u.full-file.response 262.144)  device-models
+  =/  body  (de:json:html q.data.u.full-file.response)
+  ?.  ?=([~ %o *] body)  device-models
+  =/  version  (~(get by p.u.body) 'version')
+  ?.  ?=([~ %s *] version)  device-models
+  ?.  (stable-version p.u.version)  device-models
+  (cat 3 catalog-prefix p.u.version)
 ++  xai-url  'https://cli-chat-proxy.grok.com/v1/responses'
 ++  xai-models  'https://cli-chat-proxy.grok.com/v1/models'
 ++  xai-route
   |=(url=@t |(=(url xai-url) =(url xai-models)))
+++  device-catalog
+  |=  url=@t
+  ^-  ?
+  =/  size  (met 3 catalog-prefix)
+  ?.  =(catalog-prefix (end [3 size] url))  |
+  (stable-version (rsh [3 size] url))
 ++  device-route
-  |=(url=@t |(=(url device-url) =(url device-models)))
+  |=(url=@t |(=(url device-url) (device-catalog url)))
 ++  credential-for-url
   |=  url=@t
   ?:  =(basic-url:hp url)  'basic'

@@ -792,6 +792,12 @@
 ++  reindex
   |=  db=state:hh
   ^-  index:hh
+  index:(reindex-counted db)
+::
+::  Count bindings during the load-time walk, without changing /hand-index.
+++  reindex-counted
+  |=  db=state:hh
+  ^-  [count=@ud =index:hh]
   =/  open=(set input-id:h)
     %-  silt
     %+  weld
@@ -809,11 +815,11 @@
     =/  config  (~(get by bindings.db) binding.observation)
     ?~  config  rows
     (~(put by rows) hand.u.config [[at.observation id] (~(gut by rows) hand.u.config ~)])
-  =/  sessions=(jug session-id:h @t)
+  =/  [count=@ud sessions=(jug session-id:h @t)]
     %+  roll  ~(tap by bindings.db)
-    |=  [[id=@t config=binding:hh] sessions=(jug session-id:h @t)]
-    (~(put ju sessions) sid.config id)
-  [open (~(run by rows) window) sessions]
+    |=  [[id=@t config=binding:hh] count=@ud sessions=(jug session-id:h @t)]
+    [+(count) (~(put ju sessions) sid.config id)]
+  [count open (~(run by rows) window) sessions]
 ::
 ++  unfinished
   |=  [db=state:hh id=input-id:h]

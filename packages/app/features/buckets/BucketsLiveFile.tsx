@@ -3,7 +3,8 @@ import { useChannel } from '@tloncorp/shared';
 import { ConfirmDialog, useToast } from '@tloncorp/ui';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { BucketFileViewer, useCanWrite, useCurrentUserId } from '../../ui';
+import { useCanWrite, useCurrentUserId } from '../../ui';
+import { BucketFileViewer } from '../../ui/components/BucketsChannel';
 import { toItem, toViewerItem } from './BucketsLiveChannel';
 import { useBucketPreview } from './useBucketPreview';
 import { useLiveBucket } from './useLiveBucket';

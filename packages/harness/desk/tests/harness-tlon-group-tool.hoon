@@ -1,5 +1,6 @@
 /-  g=groups-ver
-/+  *test, policy=harness-tlon-group-policy, tool=harness-tlon-group-tool
+/+  *test, policy=harness-tlon-group-policy, tool=harness-tlon-group-tool,
+    spec=harness-tlon-tool
 |%
 ++  fixture
   ^-  group:v9:g
@@ -88,12 +89,14 @@
       (expect-eq !>(~) !>(effect.result))
       (expect-eq !>(expected) !>((need (de:json:html body.result))))
   ==
-++  test-native-availability-and-request-admin-checks-reject
+++  test-stopped-groups-reports-the-agent-and-requests-still-require-admin
   =/  roles  (need (de:json:html '{"action":"list_roles","group":"~lux/test"}'))
   =/  requests
     (need (de:json:html '{"action":"list_group_requests","group":"~lux/test"}'))
   ;:  weld
-      (expect-eq !>(~) !>((native-request roles ~lux |)))
+      %+  expect-eq
+        !>(`['error: native %groups is not running on this ship' ~])
+      !>((native-request roles ~lux |))
       (expect-eq !>(~) !>((native-request requests ~bus &)))
   ==
 ++  test-native-invite-request-keeps-wire-and-target
@@ -204,7 +207,7 @@
         =(~ (mole |.((manage:policy join ~lux [~lux %test] fixture))))
     ==
   (expect !>(okay))
-::  A pin_channel or unpin_channel call on ~lux/test, a workspace whose main
+::  A workspace edit on ~lux/test, a workspace whose main
 ::  chat is General, as .our, with the group's blob as given.
 ++  pin-request
   |=  [args=json our=@p blob=(unit @t)]
@@ -245,10 +248,39 @@
 ++  starts
   |=  [prefix=tape text=@t]
   =((scag (lent prefix) (trip text)) prefix)
+++  test-main-chat-help-names-both-required-arguments
+  ;:  weld
+      (expect !>((known-action:spec 'set_main_chat')))
+      (expect-eq !>('set_main_chat(group,channel)') !>((help:spec 'set_main_chat')))
+  ==
+++  test-main-chat-without-a-channel-asks-for-the-channel
+  =/  args  (pairs:enjs:format ~[['action' %s 'set_main_chat'] ['group' %s '~lux/test']])
+  =/  result  (need (pin-request args ~nec ~))
+  ;:  weld
+      (expect !>((starts "error: channel must be a channel ID" body.result)))
+      (expect-eq !>(~) !>(effect.result))
+  ==
+++  test-only-an-admin-can-select-a-chat-in-the-named-group
+  =/  args
+    |=  group=@t
+    %-  pairs:enjs:format
+    :~  ['action' %s 'set_main_chat']
+        ['group' %s group]
+        ['channel' %s 'chat/~lux/general']
+    ==
+  =/  admin  (need (pin-request (args '~lux/test') ~nec ~))
+  =/  member  (need (pin-request (args '~lux/test') ~bus ~))
+  =/  other  (need (pin-request (args '~lux/other') ~nec ~))
+  ;:  weld
+      (expect !>(?=(^ effect.admin)))
+      (expect !>((starts "error: only an admin" body.member)))
+      (expect !>((starts "error: choose a chat" body.other)))
+      (expect-eq !>([~ ~]) !>([effect.member effect.other]))
+  ==
 ++  test-an-admin-pins-by-writing-the-blob
   =/  result  (need (pin-request (pin-args 'pin_channel' 'heap/~lux/photos') ~nec ~))
   ;:  weld
-      (expect !>((starts "accepted" body.result)))
+      (expect-eq !>('pending: workspace ~lux/test') !>(body.result))
       (expect !>(?=(^ effect.result)))
   ==
 ++  test-pins-are-for-admins
