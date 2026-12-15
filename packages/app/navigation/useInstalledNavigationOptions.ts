@@ -5,12 +5,17 @@ import {
 } from '@react-navigation/native';
 import { useContext, useLayoutEffect } from 'react';
 
-/** Installs screen-owned options on the route that owns the native header. */
+/**
+ * Installs screen-owned options on the route that owns the native header.
+ * While `paused`, whatever else installed options keeps them; they go back in
+ * when it ends.
+ */
 export function useInstalledNavigationOptions(
   navigation: NavigationProp<ParamListBase> | undefined,
   options: object,
   enabled = true,
-  resetOptions?: object
+  resetOptions?: object,
+  paused = false
 ) {
   const routeKey = useContext(NavigationRouteContext)?.key;
   const isTabScreen = navigation?.getState().type === 'tab';
@@ -19,7 +24,7 @@ export function useInstalledNavigationOptions(
   const optionsNavigation = isTabScreen ? navigation?.getParent() : navigation;
 
   useLayoutEffect(() => {
-    if (!enabled || !optionsNavigation) {
+    if (!enabled || paused || !optionsNavigation) {
       return;
     }
 
@@ -41,7 +46,15 @@ export function useInstalledNavigationOptions(
     if (isTabScreen && navigation) {
       return navigation.addListener('focus', installOptions);
     }
-  }, [enabled, isTabScreen, navigation, options, optionsNavigation, routeKey]);
+  }, [
+    enabled,
+    isTabScreen,
+    navigation,
+    options,
+    optionsNavigation,
+    paused,
+    routeKey,
+  ]);
 
   useLayoutEffect(() => {
     if (!enabled || !navigation || !optionsNavigation || !resetOptions) {
