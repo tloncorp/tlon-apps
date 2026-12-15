@@ -183,6 +183,9 @@ receipts remain; clearing disables the run binding and strips its tool grants.
 
 The head's one schedule wake also carries owner proactivity's hourly check
 while it is on and has its wording; see [owner proactivity](proactivity.md).
+A run or hourly check on a subscription login that is about to expire renews
+the login before its first request; see
+[provider authentication](acp.md#provider-authentication).
 
 ## Importing OpenClaw scheduled tasks
 

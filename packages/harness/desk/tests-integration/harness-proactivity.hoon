@@ -4,9 +4,10 @@
 /-  h=harness, hh=harness-hand, t=harness-tlon, adapter=harness-adapter,
     pv=harness-proactivity, work=harness-workspace, renew=harness-oauth, *harness-store
 /+  *test-agent, policy=harness-defaults, hl=harness, ht=harness-tools, pa=harness-proactivity,
-    j=harness-provider-wire
+    j=harness-provider-wire, auth=harness-auth
 /=  head  /app/harness
 /=  acp-test  /tests-integration/harness-acp
+/=  hand  /tests-integration/harness-hand
 /=  observed  /tests/harness-observe
 |%
 ++  t0  ~2026.3.11..19.30.00
@@ -489,6 +490,19 @@
   =/  required  (de:json:html '{"zdr":true,"data_collection":"deny"}')
   ;<  ~  bind:m  (ex-equal !>((routing body.i.sent)) !>(required))
   (ex-equal !>((routing body.i.next)) !>(required))
+::  The review on a subscription route whose login has expired renews the
+::  login before its model request.
+::
+++  test-the-review-renews-an-expired-subscription-login-before-its-request
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (expired-subscription:hand reviewing 'openai' device-url:auth)
+  ;<  caz=(list card)  bind:m  (start saved scry)
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(~))
+  ;<  renewed=(list card)  bind:m  (answer-renewal:hand caz 200)
+  %+  ex-equal  !>((bearers:hand renewed %llm))
+  !>(~[[`wire`[%llm ~.~proactive ~.0 %turn ~] device-url:auth 'Bearer rotated-token']])
 ::  The review searches every conversation, so it requires zero data
 ::  retention when any conversation's own record does, with the default off.
 ::  Off OpenRouter it is skipped before a review conversation exists.
