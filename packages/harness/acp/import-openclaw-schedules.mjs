@@ -12,7 +12,7 @@
 // --runs N limits each one to N runs. --rezone moves a task an earlier
 // import made at a fixed offset to its named zone. A task whose delivery mode
 // is none becomes a schedule that runs without posting its result; its
-// failures post to the owner's DM.
+// failures post to failureDestination if set, or otherwise to the owner's DM.
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
@@ -322,8 +322,9 @@ function notesOf(job) {
 
 function destinationOf(job, owner, options) {
   const delivery = job.delivery
-  // A run that posts nothing runs in the owner's DM, where its failures post.
-  if (delivery?.mode === 'none') return { address: `dm/${owner}`, parent: null, mode: 'none', notes: ['runs without posting; failures go to the owner\'s DM'] }
+  // A run that posts nothing runs in the owner's DM; its failures post there
+  // unless failureDestination sends them elsewhere.
+  if (delivery?.mode === 'none') return { address: `dm/${owner}`, parent: null, mode: 'none', notes: [] }
   if (!delivery || (delivery.mode === 'announce' && !delivery.to)) {
     const why = 'no destination in the export (OpenClaw chose its last conversation)'
     if (!options.noneToOwnerDm) return { refuse: `${why}; --none-to-owner-dm sends it to the owner's DM` }
@@ -428,7 +429,10 @@ export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = fals
   const failure = failureDestinationOf(job, owner)
   if (failure.refuse) return refuse(failure.refuse)
   notes.push(...destination.notes)
-  if (destination.mode === 'none') args = { ...args, deliveryMode: 'none' }
+  if (destination.mode === 'none') {
+    notes.push(`runs without posting; failures go to ${failure.address && failure.address !== `dm/${owner}` ? failure.address : "the owner's DM"}`)
+    args = { ...args, deliveryMode: 'none' }
+  }
   return { import: { id: idOf(job), destination: { address: destination.address, parent: destination.parent }, ...(failure.address ? { failureDestination: failure.address } : {}), kind: 'prompt', args }, notes, stop }
 }
 
@@ -641,7 +645,13 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
           }
           throw addError
         }
-        if (failureSet) existingFailures[row.import.id] = row.import.failureDestination
+        if (failureSet) {
+          // Re-apply after cron/add in case a concurrent schedule-events fact
+          // pruned the entry before the new schedule existed.
+          const confirm = await client.call('harness/tlon/schedule-failure', { owner, id: row.import.id, address: row.import.failureDestination })
+          if (confirm?.refuse) throw new Error(confirm.refuse)
+          existingFailures[row.import.id] = row.import.failureDestination
+        }
         ;[kind, detail, room] = ['imported', `, next run ${minute(timeOf(made.next))}`, room - 1]
       } catch (error) {
         // No read says which names the ship's zone table holds.

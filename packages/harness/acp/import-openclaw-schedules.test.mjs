@@ -994,11 +994,30 @@ test('a notebook task with a failureDestination imports, carries its failure des
   const first = await importing(target.client, [task])
   assert.equal(first.code, 0)
   assert.match(first.output, /\| notes\/~marzod\/briefings \| imported, /)
-  const setFailure = target.calls.find(({ method, params }) => method === 'harness/tlon/schedule-failure' && params.id)
-  assert.deepEqual(setFailure?.params, { owner, id: idOf(task), address: nest })
+  const failureSets = target.calls.filter(({ method, params }) => method === 'harness/tlon/schedule-failure' && params.id)
+  assert.equal(failureSets.length, 2, 'sets failureDestination before cron/add and re-applies after cron/add')
+  assert.deepEqual(failureSets[0].params, { owner, id: idOf(task), address: nest })
+  assert.deepEqual(failureSets[1].params, { owner, id: idOf(task), address: nest })
+  const firstSetIdx = target.calls.indexOf(failureSets[0])
+  const addIdx = target.calls.findIndex(({ method }) => method === 'harness/cron/add')
+  const secondSetIdx = target.calls.indexOf(failureSets[1])
+  assert.ok(firstSetIdx < addIdx && addIdx < secondSetIdx)
   const second = await importing(target.client, [task])
   assert.equal(second.code, 0)
   assert.match(second.output, /\| already there, /)
+})
+
+test('a silent task with a separate failureDestination reports that failure destination in its note', () => {
+  const result = planned({
+    delivery: {
+      mode: 'none',
+      failureDestination: { mode: 'announce', channel: 'tlon', to: nest },
+    },
+  })
+  assert.equal(result.import.args.deliveryMode, 'none')
+  assert.equal(result.import.failureDestination, nest)
+  assert.ok(result.notes.includes(`runs without posting; failures go to ${nest}`))
+  assert.ok(!result.notes.some((note) => note.includes("owner's DM")))
 })
 
 test('a failure-destination setter error prevents activating the cron job, and non-method-not-found lookup errors propagate', async () => {

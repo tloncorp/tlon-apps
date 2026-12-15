@@ -295,17 +295,16 @@
     |=  =flag:n
     ^-  ?
     ?.  .^(? %gu /(scot %p our.bowl)/notes/(scot %da now.bowl)/$)  |
+    ?.  .^(? %gu /(scot %p our.bowl)/notes/(scot %da now.bowl)/joined/(scot %p ship.flag)/[name.flag])
+      |
     =/  prefix=path  /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0
+    =/  books=(list notebook-summary:n)
+      .^((list notebook-summary:n) %gx (weld prefix /notebooks/noun))
+    ?.  (lien books |=(item=notebook-summary:n =(flag flag.item)))  |
     =/  suffix=path  /(scot %p ship.flag)/[name.flag]
-    =/  detail=(unit notebook-detail:n)
-      %-  mole  |.
-      .^(notebook-detail:n %gx (weld prefix (weld /notebook (weld suffix /noun))))
-    ?~  detail  |
-    =/  members=(unit (list member-record:n))
-      %-  mole  |.
+    =/  members=(list member-record:n)
       .^((list member-record:n) %gx (weld prefix (weld /members (weld suffix /noun))))
-    ?~  members  |
-    %+  lien  u.members
+    %+  lien  members
     |=  item=member-record:n
     &(=(our.bowl ship.item) ?=(?(%owner %editor) role.item))
   --

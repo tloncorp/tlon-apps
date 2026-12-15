@@ -93,9 +93,10 @@
   ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(*state:hh)
   ?:  (lien path |=(part=@ta =(%hand-index part)))  `!>(*index:hh)
   ?:  (lien path |=(part=@ta =(%activity part)))  `!>(~)
-  ::  The bot hosts general and has joined no remote channels.
+  ::  The bot hosts general and has joined no remote channels or notebooks.
   ?:  ?=([%gu @ %channels @ %v0 %chat @ @ ~] path)
     `!>(?=([%gu @ %channels @ %v0 %chat %'~zod' %general ~] path))
+  ?:  ?=([%gu @ %notes @ %joined @ @ ~] path)  `!>(|)
   ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)  `!>(~)
   ::  A new conversation has no saved session; the owner's Defaults.
   ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
@@ -1659,4 +1660,16 @@
   ?>  ?=([[@ [@ @] %reply *] ~] dms)
   %+  ex-equal  !>(`[* * *]`[-.i.dms +<.i.dms +>-.i.dms])
   !>(`[* * *]`[~nec [~zod sent] %reply])
+++  test-creating-a-task-for-an-unheld-notes-notebook-is-refused-without-crashing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec & &)
+  ;<  *  bind:m  (schedules snapshot)
+  =/  missing  [%create (client-create '0 9 * * *' ~ `'notes/~bus/missing')]
+  ;<  caz=(list card)  bind:m  (dispatch 0v9 missing)
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~))
+  %+  ex-equal  !>((answers caz))
+  !>  ^-  (list response:v1:sa)
+      ~[[0v9 %error %invalid ~[leaf+"the bot cannot write in notes/~bus/missing; add it to the notebook as an editor"]]]
 --

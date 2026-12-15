@@ -393,9 +393,10 @@
   ?:  ?=([%gx @ %harness @ %cron-session @ %noun ~] path)
     =/  sid=@ta  (snag 5 `(list @ta)`path)
     `!>(`(unit schedule:cr)`?:(|(=('run' sid) =('schedule-0v9' sid)) scheduled ~))
-  ?:  ?=([%gx @ %notes @ %v0 %notebook @ @ %noun ~] path)
-    =/  flag=flag:notes  [(slav %p (snag 6 `(list @ta)`path)) (snag 7 `(list @ta)`path)]
-    `!>(`notebook-detail:notes`[flag [41 'Briefs' ~lux ~2026.10.1 ~2026.10.1 ~lux] %private])
+  ?:  ?=([%gu @ %notes @ %joined @ @ ~] path)
+    `!>(&)
+  ?:  ?=([%gx @ %notes @ %v0 %notebooks %noun ~] path)
+    `!>(`(list notebook-summary:notes)`~[[[~lux %briefs] [41 'Briefs' ~lux ~2026.10.1 ~2026.10.1 ~lux] %private]])
   ?:  ?=([%gx @ %harness @ %cron-authority @ %noun ~] path)  `!>(&)
   ?:  ?=([%gx @ %harness @ %work-card @ %noun ~] path)  `!>(`(unit @t)`~)
   ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
@@ -1597,6 +1598,10 @@
     %+  ex-equal
       !>((lien watched |=(c=card ?=([%pass [%publish-notes %'0v1' %'1' ~] %agent [@ %notes] %watch *] c))))
     !>(&)
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((lien watched |=(c=card ?=([%pass [%publish-notes-timeout %'0v1' %'1' ~] %arvo %b %wait @] c))))
+    !>(&)
   =/  created=note:notes
     [77 41 42 'Morning Brief' ~ 'All systems green.' ~zod quiet-now ~zod quiet-now 0]
   ::  A %pending response from a slow remote host keeps the watch open until %ok arrives.
@@ -1609,6 +1614,78 @@
     (do-agent /publish-notes/0v1/1 [~zod %notes] [%fact %notes-response-1 !>(resp)])
   %+  ex-equal  !>((receipts done))
   !>(`(list action:hh)`~[[%receipt-at 'tlon' 0v1 'harness-tlon' 1 %delivered 'notes/~lux/briefs/77']])
+::
+++  test-a-notes-delivery-when-the-notebook-is-gone-fails-without-crashing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  book=destination:t  [%notes [~lux %briefs]]
+  =/  db  (notes-ledger %reply '# Morning Brief\0aBody')
+  =/  [taken=state:hh claim=(each json @t)]  (applied db [%claim 'tlon' 0v1 'harness-tlon'])
+  =/  =wire  /hand/claim/0v1
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now quiet-now))
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gu @ %notes @ %joined @ @ ~] path)  `!>(|)
+    ?:  ?=([%gx @ %notes @ %v0 %notebooks %noun ~] path)
+      `!>(`(list notebook-summary:notes)`~)
+    ((quiet-gate taken `notes-job) path)
+  ;<  *  bind:m  (do-load adapter `!>((quiet-saved book)))
+  ;<  ~  bind:m  connected
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=(b=bowl b(wex (~(put by wex.b) [wire ~zod %harness] [& /hands/tlon-claim])))
+  ;<  caz=(list card)  bind:m  (hand-result wire claim)
+  ;<  ~  bind:m  (ex-equal !>((lent (notes-pokes caz))) !>(0))
+  %+  ex-equal  !>((receipts caz))
+  !>(`(list action:hh)`~[[%receipt-at 'tlon' 0v1 'harness-tlon' 1 %failed '']])
+::
+++  test-a-notes-delivery-timeout-leaves-watch-and-settles-uncertain
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  book=destination:t  [%notes [~lux %briefs]]
+  =/  db  (notes-ledger %reply '# Slow Brief\0aBody')
+  =/  [taken=state:hh claim=(each json @t)]  (applied db [%claim 'tlon' 0v1 'harness-tlon'])
+  =/  =wire  /hand/claim/0v1
+  =/  req-id=@uv  (sham [%notes-delivery 0v1 1])
+  =/  ext=@t  (rap 3 'notes/~lux/briefs/req/' (scot %uv req-id) ~)
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now quiet-now))
+  ;<  ~  bind:m  (set-scry-gate (quiet-gate taken `notes-job))
+  ;<  *  bind:m  (do-load adapter `!>((quiet-saved book)))
+  ;<  ~  bind:m  connected
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=(b=bowl b(wex (~(put by wex.b) [wire ~zod %harness] [& /hands/tlon-claim])))
+  ;<  *  bind:m  (hand-result wire claim)
+  ;<  *  bind:m  (do-agent /publish-notes-poke/0v1/1 [~zod %notes] [%poke-ack ~])
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=(b=bowl b(wex (~(put by wex.b) [/publish-notes/0v1/1 ~zod %notes] [& /v1/request/(scot %uv req-id)])))
+  ;<  timed=(list card)  bind:m  (do-arvo /publish-notes-timeout/0v1/1 [%behn %wake ~])
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((lien timed |=(c=card ?=([%pass [%publish-notes %'0v1' %'1' ~] %agent [@ %notes] %leave ~] c))))
+    !>(&)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((receipts timed))
+    !>(`(list action:hh)`~[[%receipt-at 'tlon' 0v1 'harness-tlon' 1 %uncertain ext]])
+  ;<  s=state-12:t  bind:m  saved
+  ;<  ~  bind:m
+    %+  ex-equal  !>(error.s)
+    !>('Notes did not confirm a publication in time; inspect the notebook before retrying.')
+  ::  A late %fact on a lingering watch after settlement emits %leave and writes no second receipt or note.
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=(b=bowl b(wex (~(put by wex.b) [/publish-notes/0v1/1 ~zod %notes] [& /v1/request/(scot %uv req-id)])))
+  ;<  late=(list card)  bind:m
+    (do-agent /publish-notes/0v1/1 [~zod %notes] [%fact %notes-response-1 !>(`response:v1:notes`[req-id %pending %acked])])
+  ;<  ~  bind:m  (ex-equal !>((receipts late)) !>(`(list action:hh)`~))
+  %+  ex-equal
+    !>((lien late |=(c=card ?=([%pass [%publish-notes %'0v1' %'1' ~] %agent [@ %notes] %leave ~] c))))
+  !>(&)
 ::
 ++  test-a-notes-delivery-reloaded-in-flight-settles-uncertain-and-never-rewrites
   %-  eval-mare

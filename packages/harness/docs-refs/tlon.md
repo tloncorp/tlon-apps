@@ -2479,7 +2479,7 @@ its id, must fit the head's 128-byte limit.
   cancelled. It delivers to the owner's DM when its delivery names that DM or
   is absent, and otherwise to the channel it names. A delivery with mode
   `none` makes a job that posts nothing: it runs in the owner's DM, where its
-  failures post, so its `to` is left out or names the owner; one that names
+  failures post unless `failureDestination` is set, so its `to` is left out or names the owner; one that names
   any other conversation answers `invalid` with `a task that delivers nowhere
   runs in your DM; leave delivery.to out`. A delivery without a mode is
   `announce`. The

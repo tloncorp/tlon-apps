@@ -213,6 +213,16 @@ message %chat holds under the id in the address. Otherwise the answer is
 `the first message of that thread is not in chat/~host/name; it may have been
 deleted` (`in the DM with ~owner` for a DM) and nothing is opened.
 
+When a task has a `delivery.failureDestination`, the script also uses
+`harness/tlon/schedule-failure`. Called with `{owner}` alone it returns the map
+of schedule ids to saved failure destinations; with `{owner, address, check:
+true}` it validates the destination without writing; with `{owner, id,
+address}` (or `address: null` to clear) it saves or removes the failure
+destination on the Tlon hand. During import, the script sets it before
+`harness/cron/add`, rolls it back if `harness/cron/add` fails, and re-applies
+it once `harness/cron/add` succeeds so a concurrent schedule-events update
+cannot prune it in the gap.
+
 Each task is mapped this way:
 
 - A cron task becomes a recurring prompt with no run count, so it runs until
@@ -256,7 +266,7 @@ Each task is mapped this way:
   (`~2026.1.5` or `~2026.01.05`).
 - A task whose delivery is off (`mode: none`) becomes a schedule with
   `deliveryMode` `none`, which runs without posting, in the owner's DM, where
-  its failures post. Its `to` and `threadId` are not used. Its line shows
+  its failures post unless `failureDestination` is set. Its `to` and `threadId` are not used. Its line shows
   `(delivery none)` after the destination and notes that it runs without
   posting. A desk from before delivery modes would ignore the mode and post
   every run, so the script checks the desk before it opens a conversation for

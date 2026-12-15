@@ -230,6 +230,10 @@
       =/  =flag:gv  [(slav %p i.t.wire) (slav %tas i.t.t.wire)]
       =^  cards  state  abet:(hello-wake:due flag (slav %ud i.t.t.t.wire))
       [cards this]
+    ?:  &(?=([%publish-notes-timeout @ @ ~] wire) ?=([%behn %wake *] sign))
+      =^  cards  state
+        abet:(publish-notes-timeout:due (slav %uv i.t.wire) (slav %ud i.t.t.wire))
+      [cards this]
     ?:  &(?=([%boot ~] wire) ?=([%behn %wake *] sign))
       =.  state  initialize-owner:cor
       =^  cards  state  abet:boot:refresh-peers:cor
@@ -4112,9 +4116,14 @@
   ?.  =(%send stage.u.delivery)  cor
   ?~  p.sign
     =/  req-id=@uv  (sham [%notes-delivery id attempt])
+    =.  cor
+      %-  emit
+      :*  %pass  /publish-notes/(scot %uv id)/(scot %ud attempt)
+          %agent  [our.bowl %notes]  %watch  /v1/request/(scot %uv req-id)
+      ==
     %-  emit
-    :*  %pass  /publish-notes/(scot %uv id)/(scot %ud attempt)
-        %agent  [our.bowl %notes]  %watch  /v1/request/(scot %uv req-id)
+    :*  %pass  /publish-notes-timeout/(scot %uv id)/(scot %ud attempt)
+        %arvo  %b  %wait  (add now.bowl ~m2)
     ==
   %-  (slog 'harness-tlon: notes publication poke rejected' u.p.sign)
   =/  updated  u.delivery(stage %receipt, status %failed, external '')
@@ -4129,32 +4138,41 @@
   =/  id=@uv  (slav %uv i.t.wire)
   =/  attempt=@ud  (slav %ud i.t.t.wire)
   =/  delivery  (~(get by deliveries) id)
-  ?~  delivery  cor
-  ?.  =(attempt attempt.u.delivery)  cor
-  ?.  =(%send stage.u.delivery)  cor
+  ?.  &(?=(^ delivery) =(attempt attempt.u.delivery) =(%send stage.u.delivery))
+    ?:  ?=(%fact -.sign)
+      (emit [%pass wire %agent [our.bowl %notes] %leave ~])
+    cor
   ?:  ?=(%watch-ack -.sign)
     ?~  p.sign  cor
+    %-  (slog 'harness-tlon: notes publication watch refused' u.p.sign)
     =/  updated  u.delivery(stage %receipt, status %uncertain)
     =.  deliveries  (~(put by deliveries) id updated)
+    =.  cor  cor(error 'Notes refused to report a publication; inspect the notebook before retrying.')
     (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %uncertain external.updated])
   ?:  ?=(%kick -.sign)
+    %-  (slog 'harness-tlon: notes publication watch kicked' ~)
     =/  updated  u.delivery(stage %receipt, status %uncertain)
     =.  deliveries  (~(put by deliveries) id updated)
+    =.  cor  cor(error 'Notes closed a publication watch early; inspect the notebook before retrying.')
     (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %uncertain external.updated])
   ?.  ?=(%fact -.sign)  cor
   ?.  =(%notes-response-1 p.cage.sign)
     =.  cor  (emit [%pass wire %agent [our.bowl %notes] %leave ~])
+    %-  (slog 'harness-tlon: unexpected notes publication response mark' ~)
     =/  updated  u.delivery(stage %receipt, status %uncertain)
     =.  deliveries  (~(put by deliveries) id updated)
     (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %uncertain external.updated])
   =/  response  !<(response:v1:notes q.cage.sign)
   ::  A remote notebook host emits %pending after 20s and keeps the watch open
-  ::  for the terminal %ok or %error fact; stay subscribed.
+  ::  for the terminal %ok or %error fact; stay subscribed until the timeout.
   ?:  ?=(%pending -.body.response)  cor
   =.  cor  (emit [%pass wire %agent [our.bowl %notes] %leave ~])
   =/  [status=?(%delivered %failed %uncertain) ext=@t]
     ?+  -.body.response  [%uncertain external.u.delivery]
-        %error  [%failed '']
+        %error
+      %-  (slog 'harness-tlon: notes publication failed' message.body.response)
+      [%failed '']
+    ::
         %ok
       =/  res=r-notes:notes  r-notes.body.response
       ?.  ?&  ?=(%update -.res)
@@ -4165,9 +4183,26 @@
       :-  %delivered
       (rap 3 'notes/' (scot %p ship.flag.res) '/' name.flag.res '/' (scot %ud nid) ~)
     ==
+  =?  cor  ?=(%error -.body.response)
+    cor(error (cat 3 'Notes rejected a publication: ' type.body.response))
   =/  updated  u.delivery(stage %receipt, status status, external ext)
   =.  deliveries  (~(put by deliveries) id updated)
   (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt status ext])
+::
+++  publish-notes-timeout
+  |=  [id=@uv attempt=@ud]
+  ^+  cor
+  =/  delivery  (~(get by deliveries) id)
+  ?.  &(?=(^ delivery) =(attempt attempt.u.delivery) =(%send stage.u.delivery))
+    cor
+  =/  =wire  /publish-notes/(scot %uv id)/(scot %ud attempt)
+  =?  cor  (~(has by wex.bowl) wire our.bowl %notes)
+    (emit [%pass wire %agent [our.bowl %notes] %leave ~])
+  %-  (slog 'harness-tlon: notes publication timed out' ~)
+  =/  updated  u.delivery(stage %receipt, status %uncertain)
+  =.  deliveries  (~(put by deliveries) id updated)
+  =.  cor  cor(error 'Notes did not confirm a publication in time; inspect the notebook before retrying.')
+  (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %uncertain external.updated])
 ++  catch-up
   ^+  cor
   ?.  enabled.policy  cor(catching-up |)
@@ -5861,6 +5896,9 @@
       ?:  |(!=(%send stage.delivery) ?=(~ target))  ~
       (published:messenger u.target external.delivery)
     ?^  proof  (confirmed:engine u.proof)
+    =/  notes-wire=wire  /publish-notes/(scot %uv id)/(scot %ud attempt)
+    =?  engine  (~(has by wex.bowl) notes-wire our.bowl %notes)
+      (emit:engine [%pass notes-wire %agent [our.bowl %notes] %leave ~])
     =/  updated  delivery(stage %receipt)
     =?  status.updated  =(%send stage.delivery)  %uncertain
     =.  deliveries.engine  (~(put by deliveries.engine) id updated)
@@ -6158,17 +6196,19 @@
     =.  cor  (tell-owner hands publication to.u.lane)
     (abandon id attempt owner-notice kind.publication)
   ?:  ?=(%notes -.u.target)
-    =/  detail=(unit notebook-detail:notes)
-      %-  mole  |.
-      ?>  .^(? %gu /(scot %p our.bowl)/notes/(scot %da now.bowl)/$)
-      .^  notebook-detail:notes  %gx
-        /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0/notebook/(scot %p ship.flag.u.target)/[name.flag.u.target]/noun
-      ==
-    ?~  detail
+    =/  summary=(unit notebook-summary:notes)
+      ?.  .^(? %gu /(scot %p our.bowl)/notes/(scot %da now.bowl)/$)  ~
+      ?.  .^(? %gu /(scot %p our.bowl)/notes/(scot %da now.bowl)/joined/(scot %p ship.flag.u.target)/[name.flag.u.target])
+        ~
+      =/  books=(list notebook-summary:notes)
+        .^((list notebook-summary:notes) %gx /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0/notebooks/noun)
+      =/  found  (skim books |=(item=notebook-summary:notes =(flag.u.target flag.item)))
+      ?~(found ~ `i.found)
+    ?~  summary
       =.  deliveries  (~(put by deliveries) id [attempt %receipt %failed '' `u.target])
       =.  cor  (observe-request hands publication attempt)
       (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %failed ''])
-    =/  root-folder=@ud  +(id.notebook.u.detail)
+    =/  root-folder=@ud  +(id.notebook.u.summary)
     =/  title=@t  (note-title:automation-lib body.publication)
     =/  body=@t  (note-body:automation-lib body.publication)
     =/  req-id=@uv  (sham [%notes-delivery id attempt])
