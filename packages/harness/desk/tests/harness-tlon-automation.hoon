@@ -805,7 +805,7 @@
   |=  [job=schedule:c names=(map @uv task-names:t) at=@da]
   (rezone:automation (my ~[[0v1 job]]) names ~ ~nec at)
 ::  The edit that moves .job to .zone: the job with only its timezone
-::  changed, sent with notLater.
+::  changed, sent with keepNext.
 ::
 ++  moved
   |=  [job=schedule:c zone=@t runs=(list [@t json])]
@@ -815,12 +815,12 @@
     %+  weld
       ^-  (list [@t json])
       :~  ['schedule' %s '0 9 * * *']  ['timezone' %s zone]
-          ['prompt' %s 'Brief']  ['notLater' %b &]
+          ['prompt' %s 'Brief']  ['keepNext' %b &]
       ==
     runs
   ~[[0v1 [%edit 0v1 (sham job) args]]]
 ::  In November Chicago is at -06:00, so a job held there runs when the
-::  zone's job would, and moving it loses no run.
+::  zone's job would, and moving it keeps its next run.
 ::
 ++  test-a-task-held-at-its-zones-offset-is-moved-to-the-zone
   =/  job  (daily '-06:00' `3 now)
@@ -893,4 +893,92 @@
   =/  edits=(map @uv task-edit:t)  (my ~[[0v77 [~ [%updated '0v1'] ~ ~ ~nec]]])
   %+  expect-eq  !>(`(list [id=@uv =action:c])`~)
   !>((rezone:automation (my ~[[0v1 job]]) chicago edits ~nec now))
+::  Whether a job on .expression at .tz, as the head holds it at .at, is
+::  moved to .zone at .at. A job made at .at has the next run the head
+::  would hold then, the one after any run at .at itself.
+::
+++  moved-at
+  |=  [expression=@t tz=@t zone=@t at=@da]
+  ^-  ?
+  =/  args=json
+    %-  pairs:enjs:format
+    ~[['schedule' %s expression] ['timezone' %s tz] ['prompt' %s 'Brief']]
+  =/  source=binding:hh  ['tlon' 'dm/~nec' 'source' ~['~nec'] &]
+  =/  job  (create:schedule [%add 0v1 'owner-dm' '~nec' %prompt args] source ~ at)
+  =/  sent  (moves job (my ~[[0v1 [`zone ~ ~ ~]]]) at)
+  ?~  sent  |
+  ?>  ?=([[@ %edit *] ~] sent)
+  =/  args  args.action.i.sent
+  ?>  ?=(%o -.args)
+  ?>  =(`[%s zone] (~(get by p.args) 'timezone'))
+  &
+::  A job held at -05:00 while New York is at -04:00 runs its 09:00 at
+::  14:00Z, New York's 09:00 is 13:00Z. Before 13:00Z the move keeps
+::  today's 09:00; between the two it would skip it; after 14:00Z it keeps
+::  tomorrow's.
+::
+++  test-a-job-behind-its-zone-moves-before-and-after-the-two-instants
+  ;:  weld
+      (expect !>((moved-at '0 9 * * *' '-05:00' 'America/New_York' ~2027.7.1..12.30.00)))
+      (expect !>(!(moved-at '0 9 * * *' '-05:00' 'America/New_York' ~2027.7.1..13.30.00)))
+      (expect !>((moved-at '0 9 * * *' '-05:00' 'America/New_York' ~2027.7.1..14.30.00)))
+  ==
+::  A job held at -04:00 while New York is at -05:00 runs its 09:00 at
+::  13:00Z, New York's at 14:00Z. Between the two, after its run, the zone's
+::  next 09:00 is today's again, which would run it twice.
+::
+++  test-a-job-ahead-of-its-zone-waits-between-its-run-and-the-zones
+  ;:  weld
+      (expect !>((moved-at '0 9 * * *' '-04:00' 'America/New_York' ~2027.1.14..12.30.00)))
+      (expect !>(!(moved-at '0 9 * * *' '-04:00' 'America/New_York' ~2027.1.14..13.30.00)))
+      (expect !>((moved-at '0 9 * * *' '-04:00' 'America/New_York' ~2027.1.14..14.30.00)))
+  ==
+::  A job held at +11:00 while Sydney is at +10:00 runs its 09:00 at 22:00Z,
+::  Sydney's at 23:00Z. From 23:00Z the move keeps the next day's 09:00,
+::  an hour later in UTC.
+::
+++  test-a-job-ahead-of-sydney-moves-before-its-run-and-from-the-zones
+  ;:  weld
+      (expect !>((moved-at '0 9 * * *' '+11:00' 'Australia/Sydney' ~2027.7.1..21.30.00)))
+      (expect !>(!(moved-at '0 9 * * *' '+11:00' 'Australia/Sydney' ~2027.7.1..22.30.00)))
+      (expect !>((moved-at '0 9 * * *' '+11:00' 'Australia/Sydney' ~2027.7.1..23.00.00)))
+      (expect !>((moved-at '0 9 * * *' '+11:00' 'Australia/Sydney' ~2027.7.1..23.30.00)))
+  ==
+::
+++  test-a-job-at-its-zones-current-offset-moves
+  ;:  weld
+      (expect !>((moved-at '0 9 * * *' '-05:00' 'America/New_York' ~2027.1.14..13.30.00)))
+      (expect !>((moved-at '0 9 * * *' '+11:00' 'Australia/Sydney' ~2027.1.14..21.30.00)))
+  ==
+::  At 13:30Z the pending run is 09:00 at -05:00, New York's 09:00 has
+::  passed and its next run is 10:00. After the 10:00 run at 15:00Z, the
+::  pending run is tomorrow's 09:00, as New York's is.
+::
+++  test-a-job-with-two-runs-a-day-waits-between-them
+  ;:  weld
+      (expect !>(!(moved-at '0 9,10 * * *' '-05:00' 'America/New_York' ~2027.7.1..13.30.00)))
+      (expect !>((moved-at '0 9,10 * * *' '-05:00' 'America/New_York' ~2027.7.1..15.30.00)))
+  ==
+::  An hourly job's pending run, read on New York's clock, is always the
+::  hour that has just passed, so it moves only while the offsets agree.
+::
+++  test-an-hourly-job-moves-only-while-its-offset-and-zone-agree
+  ;:  weld
+      (expect !>(!(moved-at '0 * * * *' '-05:00' 'America/New_York' ~2027.7.1..13.30.00)))
+      (expect !>(!(moved-at '0 * * * *' '-05:00' 'America/New_York' ~2027.7.1..14.10.00)))
+      (expect !>((moved-at '0 * * * *' '-05:00' 'America/New_York' ~2027.1.14..13.30.00)))
+  ==
+::  New York's clocks skip 02:00 to 03:00 on 2027-03-14, so the pending
+::  02:30 is the change at 07:00Z. On 2027-11-07 they repeat 01:00 to 02:00,
+::  and the pending 01:30 is the first, at 05:30Z.
+::
+++  test-a-pending-run-in-a-clock-change-keeps-the-zones-reading-of-it
+  ;:  weld
+      %+  expect-eq  !>(~2027.3.14..07.00.00)
+      !>((kept-next:schedule '-05:00' 'America/New_York' ~2027.3.14..07.30.00))
+      (expect !>((moved-at '30 2 * * *' '-05:00' 'America/New_York' ~2027.3.14..06.00.00)))
+      %+  expect-eq  !>(~2027.11.7..05.30.00)
+      !>((kept-next:schedule '-05:00' 'America/New_York' ~2027.11.7..06.30.00))
+      (expect !>((moved-at '30 1 * * *' '-05:00' 'America/New_York' ~2027.11.7..05.00.00)))
+  ==
 --

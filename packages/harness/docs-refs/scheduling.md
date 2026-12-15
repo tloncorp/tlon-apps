@@ -163,12 +163,16 @@ Listings give `remaining` as the runs a job has left, or `null` for a job with
 no limit. An edit replaces the count: `args` without `runs` removes the limit.
 
 An edit (`harness/cron/edit`, or `%edit` on `%harness-cron`) may move a job's
-next run later, as an owner's retime may mean to. With `notLater: true` in its
-`args` the head refuses the edit instead, with `The next run would move later;
-edit again after it runs`, when the next run it computes for the replacement
-is after the job's current one, so the edit cannot skip the run the job is
-about to make. The check is made when the edit applies, where the next run is
-computed. A `notLater` that is not a boolean is refused with `notLater must be
+next run anywhere, as an owner's retime may mean to. With `keepNext: true` in
+its `args`, the edit must keep the job's pending run at its local date and
+time: the head reads the job's current next run as a wall-clock date and time
+on its current timezone, reads that wall time in the replacement's timezone (a
+time a clock change skips is the change, one it repeats the first, as for any
+run), and refuses the edit with `The next run would not keep its local date
+and time; edit again later` unless the replacement's next run is that instant.
+An earlier next run would run a slot the job already ran, a later one skip the
+pending run. The check is made when the edit applies, where the next run is
+computed. A `keepNext` that is not a boolean is refused with `keepNext must be
 true or false`; the head does not store it.
 
 The head retains up to 64 schedule records across all hands. Cancel stops future
@@ -457,10 +461,13 @@ timezone, including an old alias the table does not have, such as `Japan`,
 A task made there before the hand sent zone names is held at a fixed offset,
 the one a table since retired gave its zone. The hand considers such tasks again each time it loads, and
 moves each to its zone, keeping its id, run conversation, runs left and
-delivery mode, when that loses no run: the task is active and recurring, its
-offset is one its zone has, it is not due, and its next run in the zone is no
-later than the next run it holds. A task that fails any of these, or whose
-move the head refuses, is left as it is until a later load.
+delivery mode, when its pending run keeps its local date and time: the task
+is active and recurring, its offset is one its zone has, it is not due, and
+its next run in the zone is its pending run's wall time read in the zone. A
+task that fails any of these, or whose move the head refuses, is left as it is
+until a later load. A task with a run every hour is not moved while its offset
+and its zone differ, since its pending run's time in the zone has always just
+passed; it moves once they agree.
 
 ## Verification
 
@@ -471,7 +478,7 @@ gates and advancement with and without a run count.
 `desk/tests-integration/harness-schedule.hoon` exercises full-agent reload,
 single-timer replacement, durable schedule ownership, scheduling within a
 hand's ceiling, silent runs on the Responses, Chat Completions and Anthropic
-routes, the Tlon hand's move of a task to its zone under `notLater`, and a
+routes, the Tlon hand's move of a task to its zone under `keepNext`, and a
 zone's local time across a clock change. Run
 `tests-js/cron-conformance.mjs` with `SHIP_URL` and `SHIP_COOKIE` on a development
 ship to exercise a non-Tlon hand, native/ACP parity, model-created schedules,

@@ -3,7 +3,7 @@
 ::  Pure; the hand sends the actions and the answers.
 /-  t=harness-tlon, cr=harness-cron, sa=steward-automation
 /+  p=harness-tlon-policy, calendar=harness-cron, reminder=harness-reminder,
-    tz=harness-timezone
+    tz=harness-timezone, schedule=harness-schedule
 |%
 +$  refusal  [type=action-error:v1:sa message=@t]
 ::  A Steward schedule as head job arguments, with what the hand keeps of
@@ -400,11 +400,13 @@
 ::  +rezone: the head edits that move the owner's tasks the head holds at
 ::  a fixed offset to the zone the hand remembers for them. A job qualifies
 ::  when it is active and recurring, the zone has its offset in standard or
-::  daylight time, and no run would be lost: the job is not due, and its
-::  next run in the zone is not after its next run now. The head checks
-::  that again when it applies the edit, through notLater. An edit is the
-::  job with only its timezone changed, its runs left included; a job a
-::  Steward edit in flight names is left to that edit.
+::  daylight time, the job is not due, and its next run in the zone is its
+::  pending run at the same local date and time. An earlier one would run
+::  a slot the offset already ran, a later one skip the pending one, so
+::  such a job waits for a later load. The head checks that again when it
+::  applies the edit, through keepNext. An edit is the job with only its
+::  timezone changed, its runs left included; a job a Steward edit in
+::  flight names is left to that edit.
 ::
 ++  rezone
   |=  $:  schedules=(map @uv schedule:cr)
@@ -446,9 +448,9 @@
     ?~(dst.u.rule ~[std.u.rule] ~[std.u.rule offset.u.dst.u.rule])
   ?.  (lien offsets |=(offset=@sd =(timezone.job (format-offset:tz offset))))  ~
   ?.  (gth next.job now)  ~
-  =/  zoned  (next-in-zone:tz pattern.job u.rule now)
-  ?~  zoned  ~
-  ?:  (gth u.zoned next.job)  ~
+  ?.  .=  (next-in-zone:tz pattern.job u.rule now)
+      `(kept-next:schedule timezone.job u.zone next.job)
+    ~
   :+  ~  id
   :^  %edit  id  (sham job)
   %-  pairs:enjs:format
@@ -457,7 +459,7 @@
     :~  ['schedule' %s expression.job]
         ['timezone' %s u.zone]
         ['prompt' %s prompt.job]
-        ['notLater' %b &]
+        ['keepNext' %b &]
     ==
   (count (runs job))
 ::

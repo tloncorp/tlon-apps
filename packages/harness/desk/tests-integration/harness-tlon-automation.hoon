@@ -1775,7 +1775,7 @@
   ?>  ?=(%o -.args)
   ;<  ~  bind:m  (ex-equal !>(id.i.sent) !>(0v1))
   ;<  ~  bind:m  (ex-equal !>((~(get by p.args) 'timezone')) !>(`[%s 'America/Chicago']))
-  ;<  ~  bind:m  (ex-equal !>((~(get by p.args) 'notLater')) !>(`[%b &]))
+  ;<  ~  bind:m  (ex-equal !>((~(get by p.args) 'keepNext')) !>(`[%b &]))
   ;<  ~  bind:m
     %+  ex-equal  !>((move-steps caz))
     !>(`(list [wire @tas])`~[[/steward/rezone/0v1 %watch] [/steward/rezone/0v1 %poke]])
