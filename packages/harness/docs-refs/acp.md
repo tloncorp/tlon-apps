@@ -430,7 +430,9 @@ settings; changes apply to subsequent requests.
 Subscription and API-key authentication are separate access modes; see
 [OpenAI authentication](https://learn.chatgpt.com/docs/auth). OpenAI device
 credentials renew on the ship when a request arrives within five minutes of
-expiry, including model-catalog and compaction requests. There is no browser
+expiry, including model-catalog and compaction requests. A scheduled run and
+the hourly proactive review renew before their first request, as a message
+does; loading the desk renews nothing until the next event. There is no browser
 refresh loop or idle polling. Concurrent requests share one renewal; up to 64
 credential-free requests can wait for at most 30 seconds. Cancellation removes
 waiting work. A new login fences old responses, and rotated access/refresh tokens
