@@ -1,7 +1,10 @@
+import { getCurrentUserId } from '@tloncorp/api';
 import { eq } from 'drizzle-orm';
 import { expect, test } from 'vitest';
-import { getClient, setupDatabaseTestSuite } from '../test/helpers';
+
 import { combineSearchHits, type SearchFilters } from '../store/searchResults';
+import { getClient, setupDatabaseTestSuite } from '../test/helpers';
+import { getChats, getGroup, removeChatMembersFromRoles } from './queries';
 import * as s from './schema';
 import {
   getRecentSearchMessages,
@@ -74,6 +77,97 @@ test('membership and reader role changes remove even an indexed reply', async ()
   await db.update(s.groups).set({ currentUserIsMember: false });
   expect(await search()).toHaveLength(0);
 });
+test('a role downgrade hides the cached channel and its last post in both sidebars', async () => {
+  const db = await seed();
+  const viewer = getCurrentUserId();
+  const archive = 'chat/~bus/archive';
+  const post = { type: 'chat' as const, authorId: user, receivedAt: 1 };
+  await db.insert(s.posts).values([
+    { ...post, channelId, id: '10', sentAt: 10, textContent: 'public' },
+    {
+      ...post,
+      channelId: archive,
+      id: '20',
+      sentAt: 20,
+      textContent: 'private',
+    },
+  ]);
+  await db.update(s.channels).set({ lastPostId: '10', lastPostAt: 10 });
+  await db.insert(s.channels).values({
+    ...base,
+    id: archive,
+    lastPostId: '20',
+    lastPostAt: 20,
+  });
+  await db.update(s.groups).set({ lastPostId: '20', lastPostAt: 20 });
+  const roles = ['reviewer', 'designer'];
+  await db
+    .insert(s.channelReaders)
+    .values(roles.map((roleId) => ({ channelId: archive, roleId })));
+  await db
+    .insert(s.chatMemberGroupRoles)
+    .values(roles.map((roleId) => ({ groupId, roleId, contactId: viewer })));
+  const verify = async (allowed: boolean) => {
+    const visible = allowed ? [archive, channelId] : [channelId];
+    const directory = await getSearchDirectory(viewer);
+    expect(directory.rooms.map((c) => c.id).sort()).toEqual(visible);
+    const group = await getGroup({ id: groupId });
+    expect(group?.channels.map((c) => c.id).sort()).toEqual(visible);
+    const { unpinned } = await getChats();
+    expect(
+      unpinned
+        .filter((c) => c.type === 'channel')
+        .map((c) => c.id)
+        .sort()
+    ).toEqual(visible);
+    const workspace = unpinned.find((c) => c.type === 'group');
+    expect(workspace?.group?.lastPost?.textContent).toBe(
+      allowed ? 'private' : 'public'
+    );
+    expect(workspace?.group?.channels?.[0].id).toBe(visible[0]);
+  };
+  await verify(true);
+  for (const roleId of roles) {
+    await removeChatMembersFromRoles({
+      groupId,
+      contactIds: [viewer],
+      roleIds: [roleId],
+    });
+    await verify(roleId === 'reviewer');
+  }
+  await db.update(s.groups).set({ currentUserIsHost: true });
+  await verify(true);
+});
+
+test('a matching post id cannot leak a private snippet through a public channel', async () => {
+  const db = await seed();
+  const archive = 'chat/~bus/archive';
+  await db.insert(s.channels).values({ ...base, id: archive });
+  await db
+    .insert(s.channelReaders)
+    .values({ channelId: archive, roleId: 'design' });
+  await db.insert(s.posts).values({
+    id: '20',
+    channelId: archive,
+    type: 'chat',
+    authorId: user,
+    sentAt: 20,
+    receivedAt: 20,
+    textContent: 'private',
+  });
+  // Two channels can name the same id while SQLite holds only one post.
+  await db.update(s.channels).set({ lastPostId: '20', lastPostAt: 20 });
+  await db.update(s.groups).set({ lastPostId: '20', lastPostAt: 20 });
+  const group = await getGroup({ id: groupId });
+  expect(group?.channels.map((channel) => channel.id)).toEqual([channelId]);
+  expect(group?.channels[0].lastPost).toBeNull();
+  const { unpinned } = await getChats();
+  for (const chat of unpinned) {
+    const item = chat.type === 'channel' ? chat.channel : chat.group;
+    expect(item.lastPost).toBeNull();
+  }
+});
+
 test('keeps DMs, pending invitations and group chats out of workspace results', async () => {
   const db = await seed();
   await db.insert(s.channels).values([

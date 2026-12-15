@@ -1,13 +1,21 @@
-import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 
+import { unreadableChannelIds } from './channelAccess';
 import { type QueryCtx, createReadQuery } from './query';
 import {
   bucketEntries,
   channels,
-  channelReaders,
   chatMembers,
-  chatMemberGroupRoles,
   contacts,
   groups,
   notesNotes,
@@ -42,12 +50,7 @@ export const getSearchDirectory = createReadQuery(
             and(
               eq(channels.currentUserIsMember, true),
               eq(groups.currentUserIsMember, true),
-              or(
-                eq(groups.currentUserIsHost, true),
-                sql`not exists(select 1 from ${channelReaders} where ${channelReaders.channelId}=${channels.id})`,
-                sql`exists(select 1 from ${channelReaders} join ${chatMemberGroupRoles} on ${channelReaders.roleId}=${chatMemberGroupRoles.roleId}
-      where ${channelReaders.channelId}=${channels.id} and ${chatMemberGroupRoles.groupId}=${groups.id} and ${chatMemberGroupRoles.contactId}=${user})`
-              )
+              notInArray(channels.id, unreadableChannelIds(ctx, user))
             )
           )
         )

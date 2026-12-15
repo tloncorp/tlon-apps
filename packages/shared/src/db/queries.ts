@@ -65,6 +65,7 @@ import {
   noteTimestampMs,
 } from '../logic';
 import { perfTime } from '../perfLog';
+import { unreadableChannelIds } from './channelAccess';
 import { processBatchOperation } from './dbUtils';
 import { createDmChannelsForNewContacts } from './modelBuilders';
 import {
@@ -507,7 +508,7 @@ export const getUnjoinedGroupChannels = createReadQuery(
       return canRead;
     });
   },
-  ['channels', 'groups']
+  ['channels', 'groups', 'channelReaders', 'chatMemberGroupRoles', 'groupRoles']
 );
 
 export const getAnalyticsDigest = createReadQuery(
@@ -1761,6 +1762,7 @@ export const getChats = createReadQuery(
   async (
     ctx: QueryCtx
   ): Promise<{ pinned: Chat[]; pending: Chat[]; unpinned: Chat[] }> => {
+    const denied = unreadableChannelIds(ctx, getCurrentUserId());
     const groups = await ctx.db.query.groups.findMany({
       where: or(
         eq($groups.currentUserIsMember, true),
@@ -1773,6 +1775,7 @@ export const getChats = createReadQuery(
         volumeSettings: true,
         unread: true,
         channels: {
+          where: (channel) => notInArray(channel.id, denied),
           orderBy: [desc($channels.lastPostAt)],
           with: {
             lastPost: true,
@@ -1793,6 +1796,7 @@ export const getChats = createReadQuery(
     });
 
     const channels = await ctx.db.query.channels.findMany({
+      where: (channel) => notInArray(channel.id, denied),
       with: {
         group: true,
         volumeSettings: true,
@@ -1810,6 +1814,17 @@ export const getChats = createReadQuery(
     const notesActivityByGroup = await getGroupNotesActivity(groups, ctx);
 
     const groupChats: Chat[] = groups.map((g) => {
+      // The saved group head can still point into a revoked channel.
+      // The remaining channels are already ordered by last post time.
+      if (
+        g.lastPost &&
+        !g.channels.some((c) => c.id === g.lastPost?.channelId)
+      ) {
+        const head = g.channels.find((c) => c.lastPost);
+        g.lastPost = head?.lastPost ?? null;
+        g.lastPostId = g.lastPost?.id ?? null;
+        g.lastPostAt = head?.lastPostAt ?? null;
+      }
       // Temporary client-side workaround for TLON-6417. Group activity
       // recency includes membership and other events that should not reorder
       // the chat list. Keep the old post-based ordering, plus the narrower
@@ -1879,6 +1894,8 @@ export const getChats = createReadQuery(
   [
     'groups',
     'channels',
+    'channelReaders',
+    'chatMemberGroupRoles',
     'posts',
     'contacts',
     'channelUnreads',
@@ -2117,6 +2134,23 @@ export const insertGroups = createWriteQuery(
           await insertMembers({ members: group.members }, txCtx);
 
           const validRoleNames = group.roles?.map((r) => r.id);
+          // Init can carry just a few seats, but each supplied role list is
+          // complete. An empty list must revoke a grant saved before reload.
+          if (overWrite && group.roles) {
+            const seats = group.members
+              .filter((member) => member.roles != null)
+              .map((member) => member.contactId);
+            await batchAction(seats, async (ids) => {
+              await txCtx.db
+                .delete($chatMemberGroupRoles)
+                .where(
+                  and(
+                    eq($chatMemberGroupRoles.groupId, group.id),
+                    inArray($chatMemberGroupRoles.contactId, ids)
+                  )
+                );
+            });
+          }
           const memberRoles = group.members.flatMap((m) => {
             return (m.roles ?? []).flatMap((r) => {
               // TODO: This is here because I've seen at least one instance (in
@@ -6496,7 +6530,14 @@ export const getGroup = createReadQuery(
           channels: {
             where: includeUnjoinedChannels
               ? undefined
-              : (channels, { eq }) => eq(channels.currentUserIsMember, true),
+              : (channel) =>
+                  and(
+                    eq(channel.currentUserIsMember, true),
+                    notInArray(
+                      channel.id,
+                      unreadableChannelIds(ctx, getCurrentUserId(), id)
+                    )
+                  ),
             with: {
               lastPost: true,
               unread: true,
@@ -6531,6 +6572,8 @@ export const getGroup = createReadQuery(
   },
   [
     'groups',
+    'channelReaders',
+    'chatMemberGroupRoles',
     'channelUnreads',
     'groupUnreads',
     'volumeSettings',

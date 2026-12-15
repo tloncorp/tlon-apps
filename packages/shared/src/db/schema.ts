@@ -1218,8 +1218,9 @@ export const channelRelations = relations(channels, ({ one, many }) => ({
   }),
   posts: many(posts),
   lastPost: one(posts, {
-    fields: [channels.lastPostId],
-    references: [posts.id],
+    // An id collision must never attach another channel's preview here.
+    fields: [channels.lastPostId, channels.id],
+    references: [posts.id, posts.channelId],
   }),
   unread: one(channelUnreads, {
     fields: [channels.id],
