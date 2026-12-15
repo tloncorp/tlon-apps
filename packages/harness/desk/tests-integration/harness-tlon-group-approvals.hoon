@@ -321,6 +321,20 @@
     (admit-held fixture start ~[[~2026.9.9..12.00.00 (invite ~nec)]] ~[[club ~nec]])
   ;<  ~  bind:m  (ex-equal !>((joins caz)) !>(`(list flag:g)`~[club]))
   (ex-equal !>(approvals.s) !>(*approvals:t))
+::  ~bel is on the group invite list but the bot blocks it now: its invite
+::  joins nothing, and no card asks about a ship the owner blocked.
+::
+++  test-a-blocked-ship-on-the-invite-list-does-not-make-the-bot-join
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  listed  fixture
+  =.  invite-allowed.policy.listed  (silt ~[~bel])
+  ;<  [caz=(list card) s=state-12:t]  bind:m
+    (admit-held listed start ~[[~2026.9.9..12.00.00 (invite ~bel)]] ~[[club ~bel]])
+  ;<  ~  bind:m  (ex-equal !>((joins caz)) !>(`(list flag:g)`~))
+  ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(`(list [@p @t @t])`~))
+  (ex-equal !>(approvals.s) !>(*approvals:t))
 ::  ~wes may DM the bot but is not on the group invite list: its invite
 ::  asks the owner, as any other ship's does, and joins nothing.
 ::

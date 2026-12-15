@@ -1615,15 +1615,16 @@ approval commands above, with these differences.
   `trusted` list holds at most 64 ships; the allowed list and per-place grants
   have no size limit.
 - Group invitations are accepted, while the hand is enabled, when sent by an
-  owner or by a ship on the group invite list (`inviteAllowed`), and only
-  while the ship holds that ship's invitation: an invitation reported after
+  owner or by a ship on the group invite list (`inviteAllowed`) that the bot
+  does not block, and only while the ship holds that ship's invitation: an invitation reported after
   it was declined, or after its invitation went, joins nothing, through
   another ship's invitation or a public group. The group invite list is
   separate from the ship-wide lists and starts empty on the upgrade that
   added it, so a ship trusted or allowed, or with a per-place grant, has no
   right to add the bot to a group; an invitation from any ship not on the
-  list opens a group invite request (see above). The list grants nothing
-  else. DM invitations from the
+  list opens a group invite request (see above). A ship the bot blocks is
+  not accepted without asking, even on the list, until it is unblocked; its
+  invitation opens no request either. The list grants nothing else. DM invitations from the
   owner, a trusted ship, an allowed ship or a ship with a DM grant are
   accepted; a grant for a channel does not accept a DM invitation. An invitation
   still pending when its sender gains access is accepted at that point, or when

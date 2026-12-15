@@ -2731,13 +2731,17 @@
 ::  asking the owner
 ::
 ::    Only an owner or a ship on the invite list: a ship allowed to DM the
-::    bot, or trusted, is asked about like any other.
+::    bot, or trusted, is asked about like any other. A ship blocked now is
+::    not, even on the list: %groups checks blocks only as an invite
+::    arrives, so a ship blocked since may still hold one on the ship.
 ::
 ++  may-invite
   |=  who=@p
   ^-  ?
   ?&  enabled.policy
-      |((actor-owner who) (~(has in invite-allowed.policy) who))
+      ?|  (actor-owner who)
+          &((~(has in invite-allowed.policy) who) !(blocked:messenger who))
+      ==
   ==
 ::
 ::  +place-grants: ship-wide grants, or web access where a per-place grant
