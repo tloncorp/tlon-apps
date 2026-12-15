@@ -508,6 +508,27 @@
   ^-  card
   [%pass /tlon-owner/(scot %uv (call-id args)) %agent [~zod %steward] %leave ~]
 ::
+++  test-empty-readers-allow-local-and-owner-channel-creation
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cases  `(list @t)`~['""' 'null']
+  |-
+  ?~  cases  (pure:m ~)
+  =/  args
+    %^  cat  3
+      '{"action":"create_channel","group":"~nec/trip","name":"plans","title":"Plans","readers":'
+    i.cases
+  ;<  local=(list card)  bind:m  (ask `~nec & (cat 3 args '}'))
+  ;<  owner=(list card)  bind:m  (ask `~nec & (cat 3 args ',"account":"owner"}'))
+  =/  creates
+    %+  skim  local
+    |=  =card
+    ?=([%pass * %agent [@ %channels] %poke %channel-action-2 *] card)
+  ;<  ~  bind:m  (ex-equal !>((lent creates)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>(?=([[%run @ @ %create-channel *] ~] (commands owner))) !>(&))
+  $(cases t.cases)
+::
 ++  test-restricted-chat-creation-never-dispatches-locally-or-through-steward
   %-  eval-mare
   =/  m  (mare ,~)

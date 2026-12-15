@@ -1965,7 +1965,7 @@
       ==
     (finish-tool id 'error: invalid_arg(group) use ~ship/name from list_groups')
   ?:  ?&  =('create_channel' p.u.action)
-          (~(has by p.u.parsed) 'readers')
+          (has:tlon-spec u.parsed 'readers')
           !=(`[%s 'notes'] (~(get by p.u.parsed) 'kind'))
       ==
     %+  finish-tool  id
