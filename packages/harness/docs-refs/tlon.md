@@ -2419,7 +2419,7 @@ and tool grants never reach Steward. Each maps as:
 | id | the schedule's `@uv` id as text |
 | `name`, `description` | the ones a Steward edit gave it; otherwise the prompt's first line, up to 64 characters, and none |
 | `enabled` | true for an active job; false for a paused, cancelled or completed one, which stays listed so the owner can delete it |
-| `schedule` | `every` with the interval and anchor it was made from, while the job still runs the expression the hand made of them; otherwise `cron` with the expression and the IANA zone it was created with, or else the job's `UTC` or offset; `at` with the instant for a one-time job |
+| `schedule` | `every` with the interval and anchor it was made from, while the job still runs the expression the hand made of them; otherwise `cron` with the expression and the job's timezone, a zone name, `UTC` or an offset, or for a job held at an offset of the zone it was made in, that zone's name; `at` with the instant for a one-time job |
 | `payload` | `agentTurn` with the prompt; a literal reminder is a `systemEvent`, OpenClaw's kind for text that runs no agent turn |
 | `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel; `none` on `tlon` with no `to` for a job that posts nothing |
 
@@ -2454,9 +2454,10 @@ bits, which the hand truncates because the job's run binding, `schedule-` and
 its id, must fit the head's 128-byte limit.
 
 - `create` needs a schedule and a prompt. A `cron` schedule's `tz` is `UTC`
-  when absent, or an IANA name looked up in the
-  [zone table](scheduling.md#tlon-messengers-scheduled-tasks), and the hand
-  keeps the name to show it back. An `every` schedule becomes the cron
+  when absent, a fixed offset, or an IANA name the head's
+  [timezone table](scheduling.md#tlon-messengers-scheduled-tasks) knows. The
+  head keeps the name and runs the job on the zone's clock through its
+  daylight-saving changes. An `every` schedule becomes the cron
   expression on `UTC` that runs at the same instants, which exists for an
   interval of whole minutes that divides an hour (15 minutes anchored at :05
   is `5,20,35,50 * * * *`), of whole hours that divides a day (4 hours
@@ -2543,8 +2544,9 @@ has it. A job created in a Tlon conversation saves none of the families that
 conversation is not offered; a job that saved them keeps them.
 
 Known limits: pausing cancels, and a cancelled job cannot be resumed; an
-`every` must have a cron expression; test runs are not supported; a zone's
-offset is fixed when the task is created; a job created in the owner's DM
+`every` must have a cron expression; test runs are not supported; a task
+created before the hand sent zone names keeps the offset its zone had then;
+a job created in the owner's DM
 before the owner has written there has the narrower tools above; while the
 list is held, Messenger shows the old tasks with nothing saying they are held,
 and a delete of one answers `not-found`, so its row disappears and comes back

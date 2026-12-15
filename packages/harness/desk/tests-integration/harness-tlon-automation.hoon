@@ -549,21 +549,21 @@
   ?>  ?=([* ~] projected)
   (ex-equal !>((lent i.projected)) !>(1))
 ::
-++  test-a-create-with-a-zone-name-runs-at-its-offset-and-projects-the-name
+++  test-a-create-with-a-zone-name-sends-the-name-and-projects-it
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  *  bind:m  (boot `~nec & &)
   ;<  *  bind:m  (schedules snapshot)
   ;<  caz=(list card)  bind:m
-    (dispatch 0v9 (create [%cron `'0 9 * * *' `'Asia/Kolkata' ~] `'Brief me' `'~nec'))
+    (dispatch 0v9 (create [%cron `'0 9 * * *' `'America/New_York' ~] `'Brief me' `'~nec'))
   =/  sent  (requests caz)
   ?>  ?=([[%add *] ~] sent)
   =/  args  args.i.sent
   ?>  ?=(%o -.args)
   ;<  ~  bind:m  (ex-equal !>(binding.i.sent) !>('owner-dm'))
   ;<  ~  bind:m  (ex-equal !>(actor.i.sent) !>('~nec'))
-  ;<  ~  bind:m  (ex-equal !>((~(get by p.args) 'timezone')) !>(`[%s '+05:30']))
+  ;<  ~  bind:m  (ex-equal !>((~(get by p.args) 'timezone')) !>(`[%s 'America/New_York']))
   ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~))
   ;<  caz=(list card)  bind:m  (head-result 0v9 [%& ~])
   ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~[[0v9 %created '0v9']]))
@@ -573,7 +573,9 @@
   ?>  ?=([* ~] projected)
   =/  =task:v1:sa  task:(snag 1 i.projected)
   ;<  ~  bind:m  (ex-equal !>(name.task) !>(`'Brief'))
-  (ex-equal !>(schedule.task) !>(`[%cron `'0 9 * * *' `'Asia/Kolkata' ~]))
+  ;<  ~  bind:m  (ex-equal !>(schedule.task) !>(`[%cron `'0 9 * * *' `'America/New_York' ~]))
+  ;<  =vase  bind:m  get-save
+  (ex-equal !>(zone:(~(got by names.automation:!<(state-11:t vase)) 0v9)) !>(`(unit @t)`~))
 ::
 ::  A channel's conversation is shared, whoever opened it. The owner's task
 ::  there runs in it as the owner.
@@ -823,14 +825,14 @@
       0va
       (client-create '30 7 * * *' `'America/Chicago' `'~nec')
       'owner-dm'
-      '-06:00'
+      'America/Chicago'
     ==
   ;<  ~  bind:m
     %:  creates
       0vb
       (client-create '0 18 * * 5' `'Asia/Kolkata' `'chat/~bus/general')
       'room-binding'
-      '+05:30'
+      'Asia/Kolkata'
     ==
   (creates 0vc (client-create '0 8 * * *' ~ ~) 'owner-dm' 'UTC')
 ::  Each patch buildTaskUpdate makes of a task the hand projected. The

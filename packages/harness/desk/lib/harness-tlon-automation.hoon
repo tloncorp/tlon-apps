@@ -3,11 +3,12 @@
 ::  Pure; the hand sends the actions and the answers.
 /-  t=harness-tlon, cr=harness-cron, sa=steward-automation
 /+  p=harness-tlon-policy, calendar=harness-cron, reminder=harness-reminder,
-    zones=harness-zones
+    tz=harness-timezone
 |%
 +$  refusal  [type=action-error:v1:sa message=@t]
 ::  A Steward schedule as head job arguments, with what the hand keeps of
-::  it: the zone name its offset came from, or the every it was made from.
+::  it: the every it was made from. .zone is always ~, since the head keeps
+::  a zone's name itself.
 +$  timed  [args=json zone=(unit @t) every=(unit cadence:t)]
 ::  +owned: a schedule Steward mirrors, the owner's own on the Tlon hand.
 ::  Other hands' schedules and other actors' never leave Harness.
@@ -277,17 +278,17 @@
       %cron
     ?:  reminder  [%| 'a reminder runs once; give it a time, not a cron expression']
     ?~  expr.schedule  [%| 'schedule.expr is required']
-    =/  zone  (offset tz.schedule)
+    =/  zone  (timezone tz.schedule)
     ?:  ?=(%| -.zone)  [%| p.zone]
     :+  %&
       %-  pairs:enjs:format
       %+  weld
         :~  ['schedule' %s u.expr.schedule]
-            ['timezone' %s offset.p.zone]
+            ['timezone' %s p.zone]
             [text-key %s message]
         ==
       (count runs)
-    [name.p.zone ~]
+    [~ ~]
   ==
 ::
 ::  +every-cron: an interval counted from an anchor as the cron expression
@@ -346,20 +347,18 @@
   ^-  @ud
   (mod :(add 6 (div at ~d1) (mul 6 (div ~2000.1.1 ~d1))) 7)
 ::
-::  +offset: the scheduler's timezone for a task's tz, and the zone name to
-::  remember when it came from the table. Absent means UTC; an offset the
-::  scheduler takes passes through, as projection shows one.
+::  +timezone: the scheduler's timezone for a task's tz. Absent means UTC.
+::  A zone name the head's table knows passes through, and the head follows
+::  its clock changes; so does a fixed offset, as projection shows one.
 ::
-++  offset
-  |=  tz=(unit @t)
-  ^-  (each [offset=@t name=(unit @t)] @t)
-  ?~  tz  [%& 'UTC' ~]
-  ?:  =('UTC' u.tz)  [%& 'UTC' ~]
-  =/  zone  (offset:zones u.tz)
-  ?^  zone  [%& u.zone tz]
-  =/  fixed  (mule |.((offset:reminder u.tz)))
-  ?:  ?=(%& -.fixed)  [%& u.tz ~]
-  [%| (cat 3 'unknown timezone: ' u.tz)]
+++  timezone
+  |=  zone=(unit @t)
+  ^-  (each @t @t)
+  ?~  zone  [%& 'UTC']
+  ?:  (valid:tz u.zone)  [%& u.zone]
+  =/  fixed  (mule |.((offset:reminder u.zone)))
+  ?:  ?=(%& -.fixed)  [%& u.zone]
+  [%| (cat 3 'unknown timezone: ' u.zone)]
 ::
 ::  +stamp: an instant as RFC3339 UTC, to the second
 ::

@@ -425,12 +425,13 @@ keeps the limit a job already has. Tasks another runtime left in Steward stay
 on the screen, not replaced, until the hand has a task of its own.
 
 Messenger names the owner's timezone as an IANA zone, such as
-`America/Chicago`. `desk/lib/harness-zones.hoon` maps every zone and link in the
-tz database to the UTC offset it had on its generation date, 2026-11-23, and
-the job is created at that fixed offset. A zone that observes daylight saving
-therefore runs an hour off for part of the year, until the table is regenerated
-with `python3 scripts/generate-zones.py` from `packages/harness` and the task is
-created again. A zone the table does not know is refused.
+`America/Chicago`. The hand sends the name, and the job keeps it and runs on
+the zone's clock through its daylight-saving changes. The names known are
+those of the head's timezone table, `desk/lib/harness-timezone.hoon`: the
+current Region/City zones, `UTC`, and the older names its generator keeps
+because browsers and phones send them. Any other name is refused as an unknown
+timezone, including an old alias the table does not have, such as `Japan`,
+`US/Michigan` or `EST5EDT`. A fixed offset such as `-05:00` is sent as it is.
 
 ## Verification
 

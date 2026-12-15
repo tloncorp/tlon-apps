@@ -117,18 +117,39 @@
       (expect-eq !>(`'America/Chicago') !>(?>(?=([~ %cron *] schedule.task) tz.u.schedule.task)))
   ==
 ::
-++  test-a-create-with-a-zone-name-runs-at-that-zones-offset
-  =/  planned  (plan (create [%cron `'0 9 * * *' `'Asia/Kolkata' ~] `'Brief me' `'~nec') ~)
+::  The head keeps a zone's name and follows its clock changes, so the
+::  hand sends the name and remembers no zone of its own.
+::
+++  test-a-create-with-a-zone-name-sends-the-name-and-remembers-no-zone
+  =/  planned  (plan (create [%cron `'0 9 * * *' `'America/New_York' ~] `'Brief me' `'~nec') ~)
   ?>  ?=(%& -.planned)
   =/  args=json
     %-  pairs:enjs:format
-    :~  ['schedule' %s '0 9 * * *']  ['timezone' %s '+05:30']
+    :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'America/New_York']
         ['prompt' %s 'Brief me']
     ==
   ;:  weld
       (expect-eq !>(~[[%add 0v9 'owner-dm' '~nec' %prompt args]]) !>(steps.p.planned))
       (expect-eq !>([%created '0v9']) !>(answer.p.planned))
-      (expect-eq !>(`[0v9 `'Asia/Kolkata' ~ `'Brief' ~]) !>(names.p.planned))
+      (expect-eq !>(`[0v9 ~ ~ `'Brief' ~]) !>(names.p.planned))
+  ==
+::
+++  test-a-tz-is-a-known-zone-name-utc-or-a-fixed-offset
+  ;:  weld
+      (expect-eq !>([%& 'UTC']) !>((timezone:automation ~)))
+      (expect-eq !>([%& 'UTC']) !>((timezone:automation `'UTC')))
+      (expect-eq !>([%& 'America/New_York']) !>((timezone:automation `'America/New_York')))
+      (expect-eq !>([%& 'Asia/Kolkata']) !>((timezone:automation `'Asia/Kolkata')))
+      (expect-eq !>([%& '-05:00']) !>((timezone:automation `'-05:00')))
+  ==
+::  The head's table holds current zones and the compatibility names devices
+::  send. An old alias it lacks, such as Japan, is refused like nonsense.
+::
+++  test-an-old-alias-or-an-unknown-tz-is-refused
+  ;:  weld
+      (expect-eq !>([%| 'unknown timezone: Japan']) !>((timezone:automation `'Japan')))
+      (expect-eq !>([%| 'unknown timezone: Mars/Olympus']) !>((timezone:automation `'Mars/Olympus')))
+      (expect-eq !>([%| 'unknown timezone: -00:00']) !>((timezone:automation `'-00:00')))
   ==
 ::
 ++  test-a-create-without-delivery-or-zone-goes-to-the-owner-dm-at-utc
@@ -175,16 +196,42 @@
   ?>  ?=([[%edit *] [%cancel *] ~] steps.p.planned)
   (expect-eq !>([%cancel 0v1]) !>(i.t.steps.p.planned))
 ::
+::  A new message alone keeps the job's stored timezone, and the zone the
+::  hand remembers for it.
+::
 ++  test-a-new-message-edits-the-job-at-its-stored-schedule
   =/  old  (~(got by schedules) 0v1)
-  =/  planned  (plan [%update '0v1' %*(. *task:v1:sa payload `[`'agentTurn' `'New brief' ~])] ~)
+  =/  kept  (my ~[[0v1 [`'America/Chicago' ~ `'Brief' ~]]])
+  =/  planned  (plan [%update '0v1' %*(. *task:v1:sa payload `[`'agentTurn' `'New brief' ~])] kept)
   ?>  ?=(%& -.planned)
   =/  args=json
     %-  pairs:enjs:format
     :~  ['schedule' %s '0 9 * * 1-5']  ['timezone' %s '-06:00']
         ['prompt' %s 'New brief']  ['runs' %s '7']
     ==
-  (expect-eq !>(~[[%edit 0v1 (sham old) args]]) !>(steps.p.planned))
+  ;:  weld
+      (expect-eq !>(~[[%edit 0v1 (sham old) args]]) !>(steps.p.planned))
+      (expect-eq !>(`[0v1 `'America/Chicago' ~ `'Brief' ~]) !>(names.p.planned))
+  ==
+::  A retime sends the zone name and forgets a zone the hand remembered
+::  for the offset the job held.
+::
+++  test-an-update-that-retimes-a-job-sends-the-zone-name
+  =/  edit  [%update '0v1' %*(. *task:v1:sa schedule `[%cron `'0 8 * * *' `'America/Chicago' ~])]
+  =/  kept  (my ~[[0v1 [`'America/Chicago' ~ `'Brief' ~]]])
+  =/  planned  (plan edit kept)
+  ?>  ?=(%& -.planned)
+  =/  args=json
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 8 * * *']  ['timezone' %s 'America/Chicago']
+        ['prompt' %s '  Morning brief\0aRead the overnight channels.']  ['runs' %s '7']
+    ==
+  ;:  weld
+      %+  expect-eq
+        !>(~[[%edit 0v1 (sham (~(got by schedules) 0v1)) args]])
+      !>(steps.p.planned)
+      (expect-eq !>(`[0v1 ~ ~ `'Brief' ~]) !>(names.p.planned))
+  ==
 ::  The screen has no run count, so an edit from it keeps a limit the bot
 ::  gave a job in conversation and adds none to a job without one.
 ::
