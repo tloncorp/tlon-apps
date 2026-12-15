@@ -141,6 +141,7 @@ type NativeProps = {
   arrivals: NativeMessageListArrival[];
   scrollEnabled: boolean;
   followsEnd: boolean;
+  rowTapsHandled: boolean;
   fontScale: number;
   voiceMemo?: NativeMessageListProps['voiceMemo'];
   onScrubVoiceMemo?: (
@@ -286,6 +287,9 @@ export const NativeMessageList = forwardRef<
       arrivals={arrivals}
       scrollEnabled={scrollEnabled}
       followsEnd={followsEnd}
+      // A pressable message keeps the keyboard up when tapped; otherwise a
+      // tap on the list puts it away (keyboardShouldPersistTaps "handled").
+      rowTapsHandled={onPressRow != null}
       fontScale={fontScale}
       voiceMemo={voiceMemo}
       onScrubVoiceMemo={

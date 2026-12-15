@@ -62,6 +62,7 @@ import { useNativeReferences } from './nativeReferences';
 import { useNativeRowMenu } from './nativeRowMenu';
 import { useNativeRowPresses } from './nativeRowPresses';
 import { useNativeBrowserCards } from './nativeBrowserCards';
+import { useNativeLivePosts } from './nativeLivePosts';
 import { useNativeViewerTrigger } from './nativeViewerTrigger';
 import { useNativeVoiceMemos } from './nativeVoiceMemos';
 
@@ -117,7 +118,7 @@ export type NativePostListProps = {
 export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
   function NativePostList(
     {
-      posts,
+      posts: listPosts,
       anchor,
       hasOlderPosts,
       hasNewerPosts = false,
@@ -155,6 +156,13 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
     ref
   ) {
     const listRef = useRef<NativeMessageListHandle>(null);
+    // The posts as the database has them now near the screen, as Scroller's
+    // rows read theirs.
+    const {
+      livePosts: posts,
+      watchers: livePostWatchers,
+      setVisible: setLiveVisible,
+    } = useNativeLivePosts(listPosts);
     const currentUserId = useCurrentUserId();
     const contactIndex = useContactIndex();
     const calm = useCalm();
@@ -453,6 +461,7 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
     const handleVisibleRows = useCallback(
       (visible: NativeMessageListVisibleRows) => {
         setIsAtEnd(visible.isAtEnd);
+        setLiveVisible(visible.firstKey, visible.lastKey);
         if (nearEnd.current === visible.isNearEnd) return;
         nearEnd.current = visible.isNearEnd;
         if (visible.isNearEnd) {
@@ -461,7 +470,7 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
           onScrolledAwayFromBottom?.();
         }
       },
-      [onScrolledAwayFromBottom, onScrolledToBottom]
+      [onScrolledAwayFromBottom, onScrolledToBottom, setLiveVisible]
     );
 
     // A send from the composer, as PostList's useComposerSendTransition: near
@@ -542,6 +551,7 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
 
     return (
       <>
+        {livePostWatchers}
         {resolvers}
         {cardControllers}
         {feedbackControllers}
@@ -569,11 +579,14 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
           onPressControl={pressControl}
           voiceMemo={playback}
           onScrubVoiceMemo={scrubVoiceMemo}
-          onPressRow={(key) => {
-            const post = onPressPost && posts.find((item) => item.id === key);
-            // As Scroller: a deleted message does nothing when pressed.
-            if (post && !post.isDeleted) onPressPost?.(post);
-          }}
+          onPressRow={
+            onPressPost &&
+            ((key) => {
+              const post = posts.find((item) => item.id === key);
+              // As Scroller: a deleted message does nothing when pressed.
+              if (post && !post.isDeleted) onPressPost(post);
+            })
+          }
           onLongPressRow={requestMenu}
           onMenuSelect={selectMenu}
         />

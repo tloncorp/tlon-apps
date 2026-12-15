@@ -4,6 +4,12 @@ public class TlonMessageListModule: Module {
     public func definition() -> ModuleDefinition {
         Name("TlonMessageList")
 
+        // From the start, so a list made while the keyboard is up (a chat's
+        // first message, sent from an empty chat) knows it is there.
+        OnCreate {
+            KeyboardFrame.start()
+        }
+
         // Diagnostics: watch what the list shows frame by frame, then read
         // what moved and which frames came late, as JSON.
         AsyncFunction("startProbe") {
@@ -57,6 +63,10 @@ public class TlonMessageListModule: Module {
 
             Prop("scrollEnabled") { (view, enabled: Bool) in
                 view.setScrollEnabled(enabled)
+            }
+
+            Prop("rowTapsHandled") { (view, handled: Bool) in
+                view.rowTapsHandled = handled
             }
 
             Prop("followsEnd") { (view, follows: Bool) in

@@ -55,6 +55,11 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     private let collectionView: MessageCollectionView
     private let measurer = MessageRowMeasurer()
     fileprivate let scrub = UIPanGestureRecognizer()
+    private let keyboardTouch = UILongPressGestureRecognizer()
+    private let simultaneousDelegate = SimultaneousGestureDelegate()
+    /// A row's own tap is handled (the chat opens the message), so it keeps
+    /// the keyboard up, as a pressable message does in develop.
+    var rowTapsHandled = false
     fileprivate let scrubDelegate = ScrubGestureDelegate()
     /// The waveform being scrubbed: its row, frame and "row:seek:" id.
     fileprivate var scrubbing: (key: String, frame: CGRect, id: String)?
@@ -173,6 +178,16 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         }
         collectionView.addGestureRecognizer(scrub)
         collectionView.panGestureRecognizer.require(toFail: scrub)
+        // As develop's list (keyboardShouldPersistTaps "handled"): a touch on
+        // the list that nothing handles, and that lifts without scrolling,
+        // puts the keyboard away.
+        keyboardTouch.minimumPressDuration = 0
+        keyboardTouch.allowableMovement = 20
+        keyboardTouch.cancelsTouchesInView = false
+        keyboardTouch.delaysTouchesEnded = false
+        keyboardTouch.delegate = simultaneousDelegate
+        keyboardTouch.addTarget(self, action: #selector(handleKeyboardTouch(_:)))
+        collectionView.addGestureRecognizer(keyboardTouch)
         menu.install(on: collectionView, tap: tap)
         menu.rowAt = { [weak self] point in
             guard let self, !isOnBeforeContent(point), let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count,
@@ -876,17 +891,33 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     private var keyboardLink: CADisplayLink?
     private var keyboardClockStarted = false
 
+    /// How far a keyboard at `endFrame` (in screen coordinates) lifts the
+    /// content. The composer rides the keyboard, less what it keeps below
+    /// itself, so the newest row stays above it whether or not this list
+    /// reaches the bottom of the screen under the composer.
+    private func keyboardLift(forKeyboardAt endFrame: CGRect, in window: UIWindow) -> CGFloat {
+        let keyboardInWindow = window.convert(endFrame, from: window.screen.coordinateSpace)
+        let keyboardHeight = max(0, window.bounds.maxY - keyboardInWindow.minY)
+        return max(0, keyboardHeight - (keyboardOpenedOffset ?? window.safeAreaInsets.bottom))
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // A list made while the keyboard is already up heard none of its
+        // notifications: start from where it is.
+        guard let window, let endFrame = KeyboardFrame.end else { return }
+        let lift = keyboardLift(forKeyboardAt: endFrame, in: window)
+        guard lift != keyboardTarget else { return }
+        keyboardTarget = lift
+        update(reason: "keyboard") { keyboardLift = lift }
+    }
+
     @objc private func keyboardWillChangeFrame(_ notification: Notification) {
         guard let window,
               let info = notification.userInfo,
               let endFrame = (info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
         else { return }
-        let keyboardInWindow = window.convert(endFrame, from: window.screen.coordinateSpace)
-        // The composer rides the keyboard, less what it keeps below itself, so
-        // the newest row stays above it whether or not this list reaches the
-        // bottom of the screen under the composer.
-        let keyboardHeight = max(0, window.bounds.maxY - keyboardInWindow.minY)
-        let lift = max(0, keyboardHeight - (keyboardOpenedOffset ?? window.safeAreaInsets.bottom))
+        let lift = keyboardLift(forKeyboardAt: endFrame, in: window)
         guard lift != keyboardTarget else { return }
         if isFollowingEnd {
             // The keyboard takes the list on to the end instead.
@@ -1306,6 +1337,21 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         )
     }
 
+    @objc private func handleKeyboardTouch(_ recognizer: UILongPressGestureRecognizer) {
+        guard recognizer.state == .ended, !collectionView.isDragging, !collectionView.isDecelerating else { return }
+        let point = recognizer.location(in: collectionView)
+        guard !isOnHostedContent(point) else { return }
+        if let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count {
+            if rowTapsHandled { return }
+            if let cell = collectionView.cellForItem(at: indexPath) as? MessageListCell,
+               cell.tapTarget(at: collectionView.convert(point, to: cell)) != nil
+            {
+                return
+            }
+        }
+        window?.endEditing(true)
+    }
+
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
         let point = recognizer.location(in: collectionView)
         guard !isOnHostedContent(point),
@@ -1409,11 +1455,38 @@ extension TlonMessageListView {
 }
 
 /// Lets the scrub begin only on a waveform.
+/// Lets a recognizer that only watches run alongside the list's own.
+final class SimultaneousGestureDelegate: NSObject, UIGestureRecognizerDelegate {
+    func gestureRecognizer(
+        _: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer
+    ) -> Bool {
+        true
+    }
+}
+
 final class ScrubGestureDelegate: NSObject, UIGestureRecognizerDelegate {
     var shouldBegin: (UIGestureRecognizer) -> Bool = { _ in false }
 
     func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
         shouldBegin(recognizer)
+    }
+}
+
+/// The keyboard's frame as last announced, in screen coordinates.
+enum KeyboardFrame {
+    private(set) static var end: CGRect?
+    private static var observer: NSObjectProtocol?
+
+    static func start() {
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(
+            forName: UIResponder.keyboardWillChangeFrameNotification,
+            object: nil,
+            queue: .main
+        ) { notification in
+            end = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
+        }
     }
 }
 
