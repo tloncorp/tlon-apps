@@ -5164,6 +5164,8 @@
   |=  rpc=acp-request
   ^-  (quip card _state)
   =+  rpc
+  ?^  (decode:admin connection)
+    (acp-fail rpc '-32602' 'Session prompting is owner-only')
   =/  sid  (acp-param-string:wire-codec params 'sessionId')
   =/  text  (acp-prompt-text:wire-codec params)
   ?~  sid
