@@ -298,6 +298,8 @@ interface ChannelProps {
    * and the floating tab bar would otherwise cover its message input.
    */
   isTopLevelTab?: boolean;
+  /** Something drawn over the channel, such as the workspace panel, hides it. */
+  isCovered?: boolean;
   suppressEmptyState?: boolean;
   suppressAnimatedSendScroll?: boolean;
   pendingThinkingLabel?: string;
@@ -350,6 +352,7 @@ export function Channel({
   groupIsLoading,
   goBack,
   isTopLevelTab,
+  isCovered,
   contentMaxWidth,
   suppressEmptyState,
   suppressAnimatedSendScroll,
@@ -406,7 +409,7 @@ export function Channel({
   const canRead = utils.useCanRead(channel, currentUserId);
   const isNarrow = useIsWindowNarrow();
   const tabBarClearance = useTopLevelTabBarClearance();
-  const inView = useIsFocused();
+  const inView = useIsFocused() && !isCovered;
   const collectionRef = useRef<PostCollectionHandle>(null);
   const orientationCompletePostId = useMemo(
     () => findAgentOnboardingOrientationCompletePostId(posts, groupAgentId),

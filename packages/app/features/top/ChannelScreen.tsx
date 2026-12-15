@@ -1038,6 +1038,7 @@ export default function ChannelScreen(props: Props) {
             }
             goBack={navigationRef.current.goBack}
             isTopLevelTab={isTabRoot}
+            isCovered={projectPanelOpen}
             suppressEmptyState={agentGroupSetupActive}
             suppressAnimatedSendScroll={agentGroupSetupActive}
             pendingThinkingLabel={pendingThinkingLabel}
