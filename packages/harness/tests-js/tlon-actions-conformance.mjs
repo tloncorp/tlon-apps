@@ -76,6 +76,7 @@ try {
     ['channels', { action: 'list_channels', group }],
     ['members', { action: 'list_members', group }],
     ['group-edit', { action: 'update_group', group, title: 'Renamed group' }],
+    ['immediate-channels', { action: 'list_channels', group }],
     ['channel-edit', { action: 'update_channel', group, channel, title: 'Renamed channel' }],
     ['group-check', { action: 'get_group', group }],
     ['post', { action: 'send_channel', channel, text: `${slug}-parallel-channel` }],
@@ -116,7 +117,9 @@ try {
     const result = results.get(mode)
     assert.ok(result, `missing ${mode} receipt`)
     if (mode === 'denied') assert.match(result, /not granted|rejected/)
-    else if (['invalid', 'missing-channel', 'missing-parent', 'ambiguous-destination', 'empty-profile-edit'].includes(mode)) assert.match(result, /^error: invalid Tlon action/)
+    else if (['invalid', 'missing-channel', 'missing-parent', 'ambiguous-destination', 'empty-profile-edit'].includes(mode)) {
+      assert.ok(result.startsWith(`error: invalid arguments or unavailable native state for action "${args.action}";`), result)
+    }
     else if (['create', 'channel', 'post', 'dm', 'invite', 'profile-edit', 'group-edit', 'channel-edit', 'reply-channel', 'reply-dm', 'contact-add', 'contact-remove'].includes(mode) || /^(un)?react-/.test(mode)) assert.match(result, /^accepted:/)
     if (mode === 'contacts') {
       assert.equal(JSON.parse(result).has_more, false, 'Need a complete contact list before choosing a disposable fixture')
@@ -143,6 +146,8 @@ try {
       originalChannel = originalGroup.channels[channel]
     }
     if (mode === 'members') assert.ok(JSON.parse(result).items.some((item) => item.ship === ship && item.admin))
+    if (mode === 'group-edit') assert.match(result, /visible in local Groups/)
+    if (mode === 'immediate-channels') assert.equal(JSON.parse(result).title, 'Renamed group')
     if (mode === 'group-check') {
       assert.equal(JSON.parse(result).title, 'Renamed group')
       assert.equal(JSON.parse(result).channels.find((item) => item.channel === channel).title, 'Renamed channel')

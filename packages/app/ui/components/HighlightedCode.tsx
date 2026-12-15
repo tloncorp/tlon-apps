@@ -57,12 +57,8 @@ export function highlightCodeRuns(
   return runs;
 }
 
-function getStyles(className: string[] | undefined) {
-  if (!className) {
-    return null;
-  }
-
-  const styles = StyleSheet.create({
+function createTokenStyles() {
+  return StyleSheet.create({
     'token comment': {
       color: '#999',
     },
@@ -168,10 +164,16 @@ function getStyles(className: string[] | undefined) {
       color: 'green',
     },
   });
+}
 
-  const combinedClassNames = className.join(' ');
+// React Native Web compiles every rule at creation. Share one sheet across
+// tokens and create it only when the first highlighted block is rendered.
+let tokenStyles: ReturnType<typeof createTokenStyles> | undefined;
 
-  return styles[combinedClassNames as keyof typeof styles] as TextStyle;
+function getStyles(className: string[] | undefined) {
+  if (!className) return null;
+  const styles = (tokenStyles ??= createTokenStyles());
+  return styles[className.join(' ') as keyof typeof styles] as TextStyle;
 }
 
 type TreeNodeType = 'text' | 'element' | 'root';

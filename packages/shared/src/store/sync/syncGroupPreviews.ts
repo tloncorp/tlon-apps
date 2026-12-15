@@ -3,8 +3,10 @@ import * as api from '@tloncorp/api';
 import * as db from '../../db';
 
 export async function syncGroupPreviews(groupIds: string[]) {
+  const groups = await db.getGroupPreviews(groupIds);
+  const byId = new Map(groups.map((group) => [group.id, group]));
   const promises = groupIds.map(async (groupId) => {
-    const group = await db.getGroup({ id: groupId });
+    const group = byId.get(groupId);
     if (group?.currentUserIsMember) {
       return group;
     }

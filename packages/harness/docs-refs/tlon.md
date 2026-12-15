@@ -43,7 +43,8 @@ badge. Older messages with a bare-ship author keep it.
 
 ## Kernel browser skills
 
-With Kernel browser access, the owner's DM also lists `kernel-browser`,
+With Kernel browser access, the configured owner's interactive turns
+in DMs, channels and threads also list `kernel-browser`,
 `kernel-browser-secure-entry` and `kernel-browser-payments`. The desk ships
 their instructions from `packages/harness/skills/`, so a desk update refreshes
 them on existing moons. As with the product guide, an installed skill of the
@@ -55,9 +56,11 @@ A turn of a Tlon conversation whose tools include Skills gets two things the
 head adds as it sends the request, saved nowhere: a paragraph after the
 conversation's instructions, before a scheduled run's line on staying quiet,
 and an entry for Tlon's product guide in the skills catalog. The paragraph
-says the bot runs in Tlon Messenger as its owner's agent, how to catch someone
-up, and to read the guide before answering about Tlon, Tlon Messenger, Urbit
-or the bot itself. It is `+tlon-paragraph` in `desk/lib/harness-provider.hoon`.
+says the bot is its owner's Sato, an agent in the Sato app; what to call the
+app and itself, since its tools may still use the old names Tlon Messenger and
+Tlonbot; how to catch someone up; and to read the guide before answering about
+Tlon, Sato, Urbit or the bot itself. It is `+tlon-paragraph` in
+`desk/lib/harness-provider.hoon`.
 Those are the owner's turns, those of a ship the owner granted skills to, and
 a schedule's run with skills. A guest's turn without skills, a subagent, a
 rehearsal, a peer conversation, the proactivity review and conversations
@@ -286,6 +289,18 @@ re-subscribes to a peer's profile without adding them as a contact. These action
 change Harness ownership or grants. Adding a Tlon contact does not authorize it
 to use the bot.
 
+After Groups accepts `update_group`, `set_main_chat`, `pin_channel` or
+`unpin_channel`, Harness checks the local group for up to five seconds.
+The three workspace actions replace the same settings record. Wait for
+one change to appear before sending the next for that group. Harness
+refuses a second write while the first is pending. Edits in other groups
+can proceed independently.
+
+If confirmation times out, check the local state before continuing. Repeating
+a write can overwrite a concurrent edit. For a main chat change, check that
+`get_group(group)` returns the requested channel in `main_chat` before
+deleting the former chat.
+
 Group role and membership workflows use the same broad `tlon` grant:
 
 - `list_roles`, `create_role`, `update_role`, `assign_role`, and `remove_role`
@@ -299,12 +314,20 @@ Group role and membership workflows use the same broad `tlon` grant:
   `reject_join_request`, `revoke_group_invite`, and `set_group_privacy` cover
   admission decisions.
 - `list_group_invites` shows this ship's invitations and join progress.
+  A row with `progress: "error"` reports a failed group operation. Only
+  `has_invite: true` indicates a valid invitation.
   `request_group_invite`, `accept_group_invite`, `decline_group_invite`, and
   `cancel_group_join` operate on that foreign-group state.
 
 Group administration requires native host or admin privileges. Refresh stale
 state before a fresh request. Group changes do not change Harness ownership
 or trusted-ship permissions.
+
+Direct reads and `resolve_citation` report which object the ship cannot
+read. For a group, channel or notebook the ship has not joined, check the
+ID and membership. A joined notebook can also lose its group read grant.
+A missing note, post, parent or reply gets a separate error. These errors
+leave the Tlon tool available for the next call.
 
 The same grant also covers:
 
@@ -318,9 +341,11 @@ The same grant also covers:
   Destructive calls require `confirm` to repeat the exact target ID after user
   authorization. The host is protected, only the host can delete a group, and
   admin-marked roles cannot be deleted through the tool.
-- `get_message` reads a full post or reply in UTF-8-safe chunks. Search examines
-  full text, not just the displayed preview. `history_around` reads five nearby
-  messages on either side; `resolve_citation` follows native group, channel and
+- `get_message` reads a full post or reply in UTF-8-safe chunks. To continue,
+  pass `next_offset` as `offset`. Offsets count bytes and must fall on a UTF-8
+  code point boundary. Search examines the full text, including content beyond
+  the preview. `history_around` reads five nearby messages on either side.
+  `resolve_citation` follows native group, channel and
   Notes references without joining anything or executing a desk converter. It
   takes the path alone or the whole `[citation: …]` text a message shows, with
   ids in plain or dot-grouped decimal, and a post or reply it reads names its
@@ -423,7 +448,9 @@ it needs them. A card older than that is no longer known.
   hosts it with this ship as an admin; stop when that is `rejected:`; only
   when it is `unavailable:`, make it through the MCP server that acts on the
   owner's account, or with `create_group` and `owner` when no such server is
-  granted; then its channels. Called again with the new
+  granted; then its channels. The steps name the group and each chat or
+  gallery: its title's slug and the card's tag, the same on every call for
+  the card. Called again with the new
   `group`, it requires that group to carry the card's title, to have no
   member, pending or invited ship or token for anyone but the owner and this
   ship, to belong to no other card, to make
@@ -471,6 +498,26 @@ and `description`, then use `update_channel` for listing metadata. Check the
 returned `group_listing_verified`; if false, creation did happen, but inspect
 `get_notebook` before writing instead of creating another notebook.
 
+The directory errors below apply to notebooks this ship hosts. A remote host
+can confirm a write before this ship sees the update, so Harness sends note
+and folder changes to that host for validation. Access and confirmation checks
+apply to every notebook.
+
+`create_folder` takes the existing parent’s `folder_id`. Notes assigns the new
+folder ID. Use `root_folder_id` from `get_notebook` or choose a folder from
+`list_folders` for either `create_folder` or `create_note`. A missing destination
+returns `not_found(folder)`.
+
+For `move_folder`, choose an existing `new_parent` outside the folder’s
+subtree. Moving a folder into itself or any descendant returns `cycle`.
+If `delete_folder` returns `folder_not_empty`, move the contents first or
+get explicit permission to delete the whole subtree with `recursive="true"`.
+
+`delete_note` requires `confirm` to match `note_id` exactly. A mismatch returns
+`confirmation_mismatch`. Editing or deleting a missing note returns
+`not_found(note)`. A missing ID alone cannot establish whether the note was
+deleted or never existed.
+
 `get_notebook` includes the observed group listings and their readers.
 `list_notebook_members` paginates native owner/editor/viewer records. These are
 not an effective-access list: native Notes also rechecks group read access, and
@@ -481,6 +528,11 @@ deletes the underlying notebook; native Notes removes its group listing too.
 Standalone `set_notebook_visibility` requires exact notebook confirmation;
 `public` lets others join as editors, so explicit sharing authorization is
 required. Group-mode visibility changes are rejected; use group readers.
+
+`note_revisions` lists archived versions of a live note. A new note can
+have an empty list. `restore_note` takes a revision from that list.
+`delete_note` removes the note and its archive, so both revision actions
+report a missing note after deletion.
 
 `plan_notes_import(notebook, folder_id, tree)` previews a flat or nested import.
 `tree` is a JSON-array string, for example:
@@ -494,9 +546,15 @@ required. Group-mode visibility changes are rejected; use group readers.
 ]
 ```
 
+Both import actions distinguish malformed JSON from an invalid tree. The
+top-level array must contain at least one node. Each node needs `type` and
+`title`, plus `text` for notes or a `children` array for folders.
+
 Then `import_notes` takes the same arguments plus the returned `revision` and
-`confirm`. Plans bind the tree, folder, and destination contents. Any destination change
-invalidates them. Imports add items without overwriting existing ones.
+`confirm`. Plans bind the tree, folder, and destination contents visible on
+this ship. For a remote notebook, wait until the destination appears in
+`list_folders` before planning. A change to the local copy invalidates the plan.
+Imports add items without overwriting existing ones.
 The entire payload is validated before the native action: at most 65,536 JSON
 bytes, 100 total nodes, eight folder levels, 128-byte titles and 16,384-byte
 Markdown bodies. The destination folder must exist. The tree supplies content directly; import does not read desktop or Clay files.
@@ -851,10 +909,12 @@ cannot read (another version, not an object, over 64 KB) is left for the app. Th
 write is a `%blob` group action under the `group-action-5` mark, so a Groups desk
 without that mark gets an error instead.
 
-`delete_channel` refuses a workspace's main chat: the one the config names while it
-is still a chat in the group, else the group's oldest chat, as the app picks it. An admin makes
-another chat the main chat in the app first. A Groups desk from before the blob has
-no main chat to protect.
+`set_main_chat(group, channel)` lets the group host or an admin choose a chat
+listed in the group. It changes only `mainChat` and preserves pins, instructions
+and other workspace settings. `get_group` reports the chat protected by
+`delete_channel` in `main_chat`. This is the configured chat while it exists,
+otherwise the oldest chat, or `null` when no main chat is available. To remove the only
+chat, create another chat and make it the main chat first.
 
 A ship that has a Contacts nickname is shown with it, as `~ship (Nickname)`:
 in the prefix that names a channel message's speaker, and as the author of each
@@ -2309,9 +2369,12 @@ Current-chat tools require a live Tlon binding and an outstanding head request.
 They are unavailable to unrelated browser sessions or unbound children.
 
 Kernel browser discovery, browser actions, and Messenger handoffs for live
-viewing, secure input, Vault logins, and payments require a turn from the
-configured owner's DM. Harness checks the turn's input against the live Messenger binding and
-owner. If that authority ends while a secure form is pending, Harness asks
+viewing, secure input, Vault logins, and payments are available to the
+configured owner in DMs, channels and threads with a browser route.
+Other speakers in that conversation cannot use the owner's browser. Harness
+checks the admitted speaker, binding and destination against the live
+Messenger route and owner. [Scheduled prompts](scheduling.md) can browse
+without interactive handoffs. If that authority ends while a secure form is pending, Harness asks
 Kernel to revoke it, including when policy changes while the head is offline.
 Harness also revokes known forms when posting fails or a handoff times out,
 and cancels known wallet requests through `payment_cancel`. An in-progress fill
@@ -2322,10 +2385,13 @@ checking the outcome or revoke the form. Harness uses the enabled
 the `browser` upstream on the ship's automatically registered MCP proxy. The
 proxy checks the upstream's availability when routing the call.
 
-In the owner's DM, `browser_share` takes a live `session_id` and posts an
-**Open browser** card. Its receipt confirms Messenger accepted the card. The
-owner can take control and hand it back in the viewer, then ask the bot to
-continue in the DM. The bot uses the same session to inspect the page again.
+`browser_share` takes a live `session_id` and posts an **Open browser** card.
+Its receipt confirms Messenger accepted the card. For channel and thread
+requests, Harness sends browser, form and wallet cards privately to the
+owner's DM. The tool result resumes the requesting conversation, where
+others can see the bot's reply. After handing control back in the viewer,
+ask the bot to continue in the original conversation. The bot uses the same
+session to inspect the page again.
 
 A purchase approval uses Kernel's `expires_at` deadline, which can be
 shorter than ten minutes when the browser session expires sooner.
@@ -2404,7 +2470,7 @@ it watches again only when it loads, its owner changes, or it next takes a
 lease Steward does not hold, so a Steward updated in between is found then.
 Such a Steward still gets the owner and the gateway lease, which it serves.
 
-The hand watches the head's `/v1/schedule-events` and pokes Steward
+The hand watches the head's `/v2/schedule-events` and pokes Steward
 `%steward-automation-action-1` `%project` with the complete task set: when
 Steward acknowledges the watch on its feed, when a change alters the tasks,
 when its schedule watch is acknowledged, and when Steward holds no gateway
@@ -2418,9 +2484,9 @@ and tool grants never reach Steward. Each maps as:
 | id | the schedule's `@uv` id as text |
 | `name`, `description` | the ones a Steward edit gave it; otherwise the prompt's first line, up to 64 characters, and none |
 | `enabled` | true for an active job; false for a paused, cancelled or completed one, which stays listed so the owner can delete it |
-| `schedule` | `every` with the interval and anchor it was made from, while the job still runs the expression the hand made of them; otherwise `cron` with the expression and the IANA zone it was created with, or else the job's `UTC` or offset; `at` with the instant for a one-time job |
+| `schedule` | `every` with the interval and anchor it was made from, while the job still runs the expression the hand made of them; otherwise `cron` with the expression and the job's timezone, a zone name, `UTC` or an offset, or for a job held at an offset of the zone it was made in, that zone's name; `at` with the instant for a one-time job |
 | `payload` | `agentTurn` with the prompt; a literal reminder is a `systemEvent`, OpenClaw's kind for text that runs no agent turn |
-| `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel |
+| `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel; `none` on `tlon` with no `to` for a job that posts nothing |
 
 Agent, session, wake mode and timestamps are left absent.
 
@@ -2453,9 +2519,10 @@ bits, which the hand truncates because the job's run binding, `schedule-` and
 its id, must fit the head's 128-byte limit.
 
 - `create` needs a schedule and a prompt. A `cron` schedule's `tz` is `UTC`
-  when absent, or an IANA name looked up in the
-  [zone table](scheduling.md#tlon-messengers-scheduled-tasks), and the hand
-  keeps the name to show it back. An `every` schedule becomes the cron
+  when absent, a fixed offset, or an IANA name the head's
+  [timezone table](scheduling.md#tlon-messengers-scheduled-tasks) knows. The
+  head keeps the name and runs the job on the zone's clock through its
+  daylight-saving changes. An `every` schedule becomes the cron
   expression on `UTC` that runs at the same instants, which exists for an
   interval of whole minutes that divides an hour (15 minutes anchored at :05
   is `5,20,35,50 * * * *`), of whole hours that divides a day (4 hours
@@ -2468,7 +2535,12 @@ its id, must fit the head's 128-byte limit.
   otherwise from the update. The hand keeps the interval and anchor to show
   them back. A recurring job has no run limit and runs until it is
   cancelled. It delivers to the owner's DM when its delivery names that DM or
-  is absent, and otherwise to the channel it names. The
+  is absent, and otherwise to the channel it names. A delivery with mode
+  `none` makes a job that posts nothing: it runs in the owner's DM, where its
+  failures post, so its `to` is left out or names the owner; one that names
+  any other conversation answers `invalid` with `a task that delivers nowhere
+  runs in your DM; leave delivery.to out`. A delivery without a mode is
+  `announce`. The
   job runs as the owner in the bot's conversation there, which in a channel
   is the one shared by everyone there. It answers `created` with the new
   job's id.
@@ -2496,7 +2568,11 @@ its id, must fit the head's 128-byte limit.
 - `update` patches: `enabled` false cancels the job; a new schedule or prompt
   edits it in place, keeping its run limit if it has one, such as one the bot
   gave it in conversation, and otherwise none; a name or description only
-  updates what the hand shows. It answers `updated`.
+  updates what the hand shows. It answers `updated`. A task keeps its delivery
+  mode: an update with no `delivery`, or one with no `mode`, keeps it, and one
+  that names the other mode answers `invalid` with `a task's delivery cannot
+  change between posting and not posting; delete it and create a new one`. A
+  `delivery` with no `to` on a job that posts nothing does not move it.
 - `delete` removes the job. It answers `deleted`.
 
 These answer `invalid` with a message: an unknown zone, an `every` interval
@@ -2504,20 +2580,42 @@ under a minute, with a seconds remainder or with no cron expression (such as 45
 or 90 minutes, 7 or 36 hours, or 10 days), a create without a schedule or
 prompt, a payload kind other than the job's, a target that is not the owner's
 DM or a channel the hand can open as above, moving a task to another
-conversation, re-enabling a disabled task, and `test`, since the head cannot
-run a job once without delivering it. So does any field the hand cannot honor,
+conversation, re-enabling a disabled task, and `test`, which is not
+supported. So does any field the hand cannot honor,
 named in the message, rather than be dropped. Three are accepted at the one
 value that says what a job here does, the values Messenger's own create sends:
 `agentId` `main` (OpenClaw's default agent), `sessionTarget` `isolated` (a
 fresh session for each run) and `wakeMode` `now` (a run at its time, not at the
 next heartbeat); any other value is refused, as are a `staggerMs` other than 0,
-`payload.toolsAllow`, `webhook` delivery, `none` delivery (every run posts its
-result), `delivery.failureDestination`, `delivery.accountId` and delivery to a
+`payload.toolsAllow`, `webhook` delivery, `delivery.failureDestination`, `delivery.accountId` and delivery to a
 notes channel. Every other field is applied, except `createdAtMs` and
 `updatedAtMs`, the host's record of the task, which an edit does not set and
 the hand ignores. An id that is not one of the owner's Tlon schedules answers
 `not-found`. A head refusal, such as editing a job whose run is still in
 flight, answers `harness-error` with the head's message.
+
+A task created before the hand sent zone names is held by the head at a fixed
+offset, the one a table since retired gave its zone, and the hand remembers the zone's name and shows it.
+Each time the hand loads, in the wake that follows the load and in no other
+event, it reads its saved schedule snapshot and moves each such task to its
+zone with a `%harness-cron` `%edit` request of its own: the job as it is, with
+only the timezone changed, its runs left included, and
+[`keepNext`](scheduling.md#timing-delivery-and-retention) set. It moves a task
+that is the owner's, active and recurring, not made from an `every`, held at
+the zone's standard or daylight offset, not due, whose next run in the zone
+is its pending run at the same local date and time, and that no Steward edit
+in flight names; and only while the head is live. Each move watches `/crons/rezone-<id>`
+on its own wire before it pokes. Its result only ends the watch: the hand
+forgets the remembered zone when the schedule snapshot shows the job at the
+name, so Messenger shows the name throughout. A move the head refuses, a
+nack or a kick is logged and changes nothing, and the next load considers the
+task again; nothing is retried in between. Between the zone's run time and
+the offset's, a task waits for a later load: a 09:00 job at a winter offset in
+summer would skip its pending run, and one at a summer offset in winter would
+run again the 09:00 it has just run. A task that runs as often as its offset
+is from its zone, such as an hourly one held an hour off, is not moved while
+the two differ: the zone's next run is then a different local hour from the
+pending one. It moves once they agree.
 
 Steward admits an edit only from its configured owner, and the hand sets that
 owner whenever its own changes, so new edits come from the current owner. A
@@ -2534,8 +2632,10 @@ has it. A job created in a Tlon conversation saves none of the families that
 conversation is not offered; a job that saved them keeps them.
 
 Known limits: pausing cancels, and a cancelled job cannot be resumed; an
-`every` must have a cron expression; test runs are not supported; a zone's
-offset is fixed when the task is created; a job created in the owner's DM
+`every` must have a cron expression; test runs are not supported; a task
+created before the hand sent zone names stays at its offset until a load finds
+its pending run would keep its local date and time, which may never happen for
+a task whose window no load falls in; a job created in the owner's DM
 before the owner has written there has the narrower tools above; while the
 list is held, Messenger shows the old tasks with nothing saying they are held,
 and a delete of one answers `not-found`, so its row disappears and comes back

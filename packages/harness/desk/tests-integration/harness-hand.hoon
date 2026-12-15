@@ -735,7 +735,7 @@
     [done 'other' 'fixture' 'other-room' 'other' %reply 'Reply' %pending '' '' ~]
   =/  job=job:c
     :*  %prompt  'UTC'  'source-room'  'source'  'source'  'every hour'  *pattern:c
-        'Prompt'  ~  t0  `1  %active  ''  `(input-id:hd 'source' 'running')
+        'Prompt'  ~  t0  `1  %active  ''  `(input-id:hd 'source' 'running')  %announce
     ==
   ;<  ~  bind:m  (start-with saved)
   ;<  ~  bind:m  ex-index
@@ -1408,10 +1408,16 @@
 ++  owner-schedule
   |=  saved=current-state
   ^-  [run=@t _saved]
+  (owner-schedule-of saved 'Check status')
+::  +owner-schedule, whose runs are asked .prompt.
+::
+++  owner-schedule-of
+  |=  [saved=current-state prompt=@t]
+  ^-  [run=@t _saved]
   =/  source=binding:hh  ['tlon' 'dm/~nec' 'owner' ~['~nec'] &]
   =/  args
     %-  pairs:enjs:format
-    :~  ['schedule' %s '* * * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Check status']
+    :~  ['schedule' %s '* * * * *']  ['timezone' %s 'UTC']  ['prompt' %s prompt]
         ['runs' %s '2']
     ==
   =/  job  (create:schedule [%add 0v1 'owner' '~nec' %prompt args] source ~ t0)
@@ -1438,9 +1444,23 @@
 ::
 ++  fire-run
   |=  [saved=current-state run=@t]
+  (fire-run-with saved (scheduled-scry run))
+::  +fire-run, with .scry answering the head's reads.
+::
+++  fire-run-with
+  |=  [saved=current-state scry=$-(path (unit vase))]
   =/  m  (mare ,(list card))
   ^-  form:m
-  ;<  ~  bind:m  (load saved (scheduled-scry run))
+  ;<  at=@da  bind:m  (arm-run saved scry)
+  (do-arvo /schedules/(scot %da at) [%behn %wake ~])
+::  Load .saved and fire the wake its load sets, then move the clock to its
+::  schedule's run; the time of the wake that fires the run.
+::
+++  arm-run
+  |=  [saved=current-state scry=$-(path (unit vase))]
+  =/  m  (mare ,@da)
+  ^-  form:m
+  ;<  ~  bind:m  (load saved scry)
   ;<  loaded=current-state  bind:m  get-state
   =/  tick  (need schedule-wake.loaded)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now tick)))
@@ -1448,7 +1468,7 @@
   ;<  ready=current-state  bind:m  get-state
   =/  at  (need schedule-wake.ready)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now at)))
-  (do-arvo /schedules/(scot %da at) [%behn %wake ~])
+  (pure:m at)
 ::  A run of the owner's schedule in their DM is admitted on the run's Tlon
 ::  binding as the owner's input. It has its schedule's ceiling, but saves
 ::  and forgets as the owner.
@@ -1491,6 +1511,165 @@
   %^  ex-memory-writes-saved  (tool-results log:(~(got by sessions.after) run))
     after
   'owner-note'
+::
+::  Scheduled runs on a subscription login
+::
+::  .saved with every conversation on .url, a subscription route of
+::  .provider, whose saved access token has expired and which has a refresh
+::  token.
+::
+++  expired-subscription
+  |=  [saved=current-state provider=@t url=@t]
+  ^-  current-state
+  =.  url.defaults.saved  url
+  =.  sessions.saved  (~(run by sessions.saved) |=(session:h (idle saved)))
+  =.  provider-keys.saved
+    %-  ~(gas by provider-keys.saved)
+    :~  [(cat 3 provider '-device') 'expired-token']
+        [(cat 3 provider '-refresh') 'refresh-token']
+        [(cat 3 provider '-expires') (scot %da ~2020.1.1)]
+    ==
+  saved
+::  The one login renewal among .cards, answered with .status; a 200 gives
+::  the access token rotated-token.
+::
+++  answer-renewal
+  |=  [cards=(list card) status=@ud]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  =/  renewals=(list wire)
+    %+  murn  cards
+    |=  c=card
+    ^-  (unit wire)
+    ?.  ?=([%pass [?(%openai-renew %xai-renew) @ ~] %arvo %i %request *] c)  ~
+    `p.c
+  ;<  ~  bind:m  (ex-equal !>((lent renewals)) !>(1))
+  ?>  ?=(^ renewals)
+  =/  body  '{"access_token":"rotated-token","refresh_token":"rotated-refresh","expires_in":3600}'
+  %+  do-arvo  i.renewals
+  :*  %iris  %http-response  %finished  [status ~]
+      ?.  =(200 status)  ~
+      `['application/json' (as-octs:mimes:html body)]
+  ==
+::  The HTTP requests among .cards whose wires start with .prefix, each with
+::  its URL and authorization header.
+::
+++  bearers
+  |=  [cards=(list card) prefix=@tas]
+  ^-  (list [=wire url=@t bearer=@t])
+  %+  murn  cards
+  |=  c=card
+  ^-  (unit [=wire url=@t bearer=@t])
+  ?.  ?=([%pass [@ *] %arvo %i %request *] c)  ~
+  ?.  =(prefix -.p.c)  ~
+  =/  sent=http-card:renew  c
+  =/  found  (skim header-list.request.sent |=([name=@t value=@t] =('authorization' name)))
+  `[wire.sent url.request.sent ?~(found '' value.i.found)]
+::  A Responses stream that answers the run.
+::
+++  streamed
+  ^-  sign-arvo
+  =/  body
+    %+  rap  3
+    :~  'data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant",'
+        '"content":[{"type":"output_text","text":"Status is fine."}]}}\0a\0a'
+        'data: {"type":"response.completed","response":{"usage":{"input_tokens":30,"output_tokens":3}}}\0a\0a'
+    ==
+  [%iris %http-response %finished [200 ~] `['text/event-stream' (as-octs:mimes:html body)]]
+::  The phase of the last run of the owner's schedule in .saved.
+::
+++  last-run
+  |=  saved=current-state
+  ^-  phase:hh
+  phase:(~(got by observations.hands.saved) (need last:(~(got by schedules.saved) 0v1)))
+::  A run of the owner's schedule on .provider's subscription route at .url,
+::  whose login has expired, sends the login renewal and no model request
+::  when it fires. Its model request then carries the new token, and the
+::  run completes.
+::
+++  ex-scheduled-run-renews
+  |=  [provider=@t url=@t]
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  [run=@t saved=current-state]
+    (owner-schedule (expired-subscription owned provider url))
+  ;<  fired=(list card)  bind:m  (fire-run saved run)
+  ;<  ~  bind:m  (ex-equal !>((bearers fired %llm)) !>(~))
+  ;<  renewed=(list card)  bind:m  (answer-renewal fired 200)
+  =/  sent  (bearers renewed %llm)
+  ?>  ?=([* ~] sent)
+  ;<  ~  bind:m
+    %+  ex-equal  !>([`@t`(snag 1 wire.i.sent) url.i.sent bearer.i.sent])
+    !>([run url 'Bearer rotated-token'])
+  ;<  *  bind:m  (do-arvo wire.i.sent streamed)
+  ;<  after=current-state  bind:m  get-state
+  (ex-equal !>((last-run after)) !>(%completed))
+++  test-a-scheduled-run-renews-an-expired-openai-subscription-login-first
+  %-  eval-mare
+  (ex-scheduled-run-renews 'openai' device-url:auth)
+++  test-a-scheduled-run-renews-an-expired-xai-subscription-login-first
+  %-  eval-mare
+  (ex-scheduled-run-renews 'xai' xai-url:auth)
+::  A message in the owner's DM and a due run start in one event on an
+::  expired login: one renewal holds both requests, and each is sent once,
+::  with the new token.
+::
+++  test-a-message-and-a-due-run-in-one-event-share-one-login-renewal
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  [run=@t saved=current-state]
+    (owner-schedule (expired-subscription owned 'openai' device-url:auth))
+  ;<  *  bind:m  (arm-run saved (scheduled-scry run))
+  ;<  heard=(list card)  bind:m  (hear 'owner' '~nec' 'ask' 'What is the status?')
+  ;<  held=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((bearers heard %llm)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by waiting.openai-auth.held)) !>(2))
+  ;<  renewed=(list card)  bind:m  (answer-renewal heard 200)
+  ;<  after=current-state  bind:m  get-state
+  =/  sent
+    %+  turn  (bearers renewed %llm)
+    |=([=wire url=@t bearer=@t] [`@t`(snag 1 wire) bearer])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((sort sent aor))
+    !>((sort ~[['owner' 'Bearer rotated-token'] [run 'Bearer rotated-token']] aor))
+  (ex-equal !>(waiting.openai-auth.after) !>(~))
+::  A run whose login renewal is refused, with no fallback, fails, and its
+::  failure is published in the words for a scheduled run.
+::
+++  test-a-scheduled-run-whose-login-renewal-is-refused-publishes-its-failure
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  [run=@t saved=current-state]
+    (owner-schedule (expired-subscription owned 'openai' device-url:auth))
+  ;<  fired=(list card)  bind:m  (fire-run saved run)
+  ;<  *  bind:m  (answer-renewal fired 401)
+  ;<  after=current-state  bind:m  get-state
+  =/  published  (~(got by outbox.hands.after) (need last:(~(got by schedules.after) 0v1)))
+  ;<  ~  bind:m  (ex-equal !>((last-run after)) !>(%failed))
+  %+  ex-equal  !>([kind body]:published)
+  !>  :-  %failure
+      %+  rap  3
+      :~  'This scheduled run could not authenticate with the model provider. '
+          'After updating the provider login or key in Harness settings, ask me to retry '
+          'the schedule or use Retry failed run in Settings > Schedules.'
+      ==
+::  A scheduled /models on xAI's subscription route, whose login has expired,
+::  renews the login before it asks for the catalog.
+::
+++  test-a-scheduled-models-command-renews-an-expired-login-first
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  [run=@t saved=current-state]
+    (owner-schedule-of (expired-subscription owned 'xai' xai-url:auth) '/models xai')
+  ;<  fired=(list card)  bind:m  (fire-run saved run)
+  ;<  ~  bind:m  (ex-equal !>((bearers fired %models)) !>(~))
+  ;<  renewed=(list card)  bind:m  (answer-renewal fired 200)
+  %+  ex-equal
+    !>((turn (bearers renewed %models) |=([* url=@t bearer=@t] [url bearer])))
+  !>(~[[xai-models:auth 'Bearer rotated-token']])
 ::  A subagent that a guest's channel turn starts answers for that turn, so
 ::  it cannot save; one the owner's turn starts can.
 ::
@@ -2693,6 +2872,35 @@
   ;<  ~  bind:m  (ex-equal !>((model-requests moved)) !>(~))
   =/  job  (runner-job moved)
   (ex-equal !>([(job-times job 'Again') (job-times job window)]) !>([1 0]))
+::  A turn is live on a runner when its conversation moves to a subscription
+::  route whose login has expired, and a message waits behind it. Revoking
+::  the runner fails the turn and starts the waiting message on the new
+::  route in that event: the login is renewed before its request is sent.
+::
+++  test-a-message-pumped-by-runner-upkeep-renews-an-expired-login-first
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (on-runner (expired-subscription conversations 'openai' device-url:auth))
+  ;<  ~  bind:m  (load saved lane-scry)
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
+  ;<  *  bind:m  (do-poke %harness-runner-request !>((runner-job heard)))
+  ;<  *  bind:m
+    (do-poke %harness-action-1 !>(`action:h`[%config 'room' (pin:hl defaults.saved)]))
+  ;<  queued=(list card)  bind:m  (hear 'room' '~bus' '0v3' 'Then this.')
+  ;<  ~  bind:m  (ex-equal !>((bearers queued %llm)) !>(~))
+  =/  frame
+    '{"jsonrpc":"2.0","id":1,"method":"harness/runners","params":{"action":"revoke","id":"laptop"}}'
+  =/  =update:v1:ac  [%messages 'owner-ui' %agent ~[[1 t0 frame]]]
+  ;<  revoked=(list card)  bind:m
+    (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
+  ;<  ~  bind:m  (ex-equal !>((bearers revoked %llm)) !>(~))
+  ;<  renewed=(list card)  bind:m  (answer-renewal revoked 200)
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((turn (bearers renewed %llm) |=([=wire url=@t bearer=@t] [`@t`(snag 1 wire) url bearer])))
+    !>(~[['room' device-url:auth 'Bearer rotated-token']])
+  (ex-equal !>((mentions renewed 'Then this.')) !>(&))
 ::  .who's .event in .sid, after .saved loads, answered with .response.
 ::  Returns the cards the answer produced and the state after.
 ::

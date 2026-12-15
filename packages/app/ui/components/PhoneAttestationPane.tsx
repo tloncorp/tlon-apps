@@ -4,13 +4,14 @@ import * as domain from '@tloncorp/shared/domain';
 import * as store from '@tloncorp/shared/store';
 import { Button, LoadingSpinner, Text, triggerHaptic } from '@tloncorp/ui';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useForm, useFormState } from 'react-hook-form';
 import { View, YStack } from 'tamagui';
 
 import { AttestationPane } from './AttestationPane';
 import { OTPInput } from './Form/OTPInput';
-import { PhoneNumberInput } from './Form/PhoneNumberInput';
+
+import { PhoneNumberInput } from './Form/PhoneNumberInputLoader';
 
 interface Props {
   attestation: db.Attestation | null;
@@ -114,7 +115,7 @@ function SubmitPhoneNumPane(props: { attestation: db.Attestation | null }) {
         </Text>
         <Text size="$label/m">
           Only friends who already have your phone number will be able to find
-          you on Tlon.
+          you on Sato.
         </Text>
       </YStack>
       <YStack gap="$l" marginBottom="$xl">
@@ -122,11 +123,13 @@ function SubmitPhoneNumPane(props: { attestation: db.Attestation | null }) {
           What will be displayed on my profile?
         </Text>
         <Text size="$label/m">
-          Your Tlon profile will show a verified badge, but your phone number
+          Your Sato profile will show a verified badge, but your phone number
           itself will not be revealed.
         </Text>
       </YStack>
-      <PhoneNumberInput form={phoneForm} />
+      <Suspense fallback={<LoadingSpinner />}>
+        <PhoneNumberInput form={phoneForm} />
+      </Suspense>
       <Text size="$label/s" color="$negativeActionText">
         {remoteError}
       </Text>

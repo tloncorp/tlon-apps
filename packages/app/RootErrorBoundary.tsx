@@ -4,6 +4,8 @@ import * as SplashScreen from 'expo-splash-screen';
 import { Component, ErrorInfo, Fragment, ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { DeferredImportError } from './lib/lazyWithReload';
+
 const logger = createDevLogger('root-error-boundary', false);
 
 function hideSplashScreen() {
@@ -72,6 +74,13 @@ export class RootErrorBoundary extends Component<
   // Remounts the children so whatever failed (the database gate, most often)
   // runs again from scratch.
   handleRetry = () => {
+    if (
+      Platform.OS === 'web' &&
+      this.state.error instanceof DeferredImportError
+    ) {
+      window.location.reload();
+      return;
+    }
     this.setState((state) => ({
       hasError: false,
       error: null,
@@ -98,12 +107,12 @@ export class RootErrorBoundary extends Component<
                   <Text style={styles.buttonLabel}>Try again</Text>
                 </Pressable>
                 <Text style={styles.message}>
-                  If this keeps happening, close and reopen Tlon.
+                  If this keeps happening, close and reopen Sato.
                 </Text>
               </Fragment>
             ) : (
               <Text style={styles.message}>
-                Close and reopen Tlon to continue.
+                Close and reopen Sato to continue.
               </Text>
             )}
           </View>

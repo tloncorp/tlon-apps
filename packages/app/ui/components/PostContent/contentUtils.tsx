@@ -5,25 +5,28 @@ import { useContext, useMemo } from 'react';
 import { createStyledContext } from 'tamagui';
 
 export function usePostContent(post: Post): BlockData[] {
+  const { content, blob } = post;
   return useMemo(() => {
     try {
-      return convertContent(post.content, post.blob ?? undefined);
+      return convertContent(content, blob);
     } catch (e) {
       console.error('Failed to convert post content:', e);
       return [];
     }
-  }, [post]);
+  }, [content, blob]);
 }
 
 export function usePostLastEditContent(post: Post): BlockData[] {
+  const { lastEditContent, blob, editStatus } = post;
   return useMemo(() => {
+    if (editStatus !== 'failed' && editStatus !== 'pending') return [];
     try {
-      return convertContent(post.lastEditContent, post.blob ?? undefined);
+      return convertContent(lastEditContent, blob);
     } catch (e) {
       console.error('Failed to convert post content:', e);
       return [];
     }
-  }, [post]);
+  }, [lastEditContent, blob, editStatus]);
 }
 
 export interface ContentContextProps {

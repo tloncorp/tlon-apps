@@ -278,6 +278,7 @@ export const HomeSidebar = memo(
 
     return (
       <ChatOptionsProvider
+        listChats={resolvedChats}
         {...useChatSettingsNavigation()}
         onPressInvite={handlePressInvite}
       >
@@ -311,9 +312,9 @@ export const HomeSidebar = memo(
                   backgroundColor="$positiveBackground"
                   justifyContent="center"
                 >
-                  <Text fontSize="$l">Welcome to Tlon</Text>
+                  <Text fontSize="$l">Welcome to Sato</Text>
                   <Text fontSize="$s" marginTop="$m">
-                    This is Tlon, an app for messaging friends and constructing
+                    This is Sato, an app for messaging friends and constructing
                     communities.
                   </Text>
                   <Text fontSize="$s" marginTop="$m">
@@ -347,7 +348,7 @@ export const HomeSidebar = memo(
               onInviteComplete={() => setInviteSheetGroup(null)}
               groupId={inviteSheetGroup ?? undefined}
             />
-            <SplashModal open={showSplash} setOpen={() => {}} />
+            {showSplash && <SplashModal open setOpen={() => {}} />}
           </View>
         </NavigationProvider>
       </ChatOptionsProvider>

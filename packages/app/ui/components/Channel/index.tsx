@@ -288,6 +288,7 @@ interface ChannelProps {
   initialChannelUnread?: db.ChannelUnread | null;
   /** Called once the list's first screen of posts is on display. */
   onFirstScreenShown?: () => void;
+  showingPreview?: boolean;
   selectedPostId?: string | null;
   posts: db.Post[] | null;
   group: db.Group | null;
@@ -298,6 +299,8 @@ interface ChannelProps {
    * and the floating tab bar would otherwise cover its message input.
    */
   isTopLevelTab?: boolean;
+  /** Something drawn over the channel, such as the workspace panel, hides it. */
+  isCovered?: boolean;
   suppressEmptyState?: boolean;
   suppressAnimatedSendScroll?: boolean;
   pendingThinkingLabel?: string;
@@ -344,12 +347,14 @@ export function Channel({
   channel,
   initialChannelUnread,
   onFirstScreenShown,
+  showingPreview,
   posts,
   selectedPostId,
   group,
   groupIsLoading,
   goBack,
   isTopLevelTab,
+  isCovered,
   contentMaxWidth,
   suppressEmptyState,
   suppressAnimatedSendScroll,
@@ -406,7 +411,7 @@ export function Channel({
   const canRead = utils.useCanRead(channel, currentUserId);
   const isNarrow = useIsWindowNarrow();
   const tabBarClearance = useTopLevelTabBarClearance();
-  const inView = useIsFocused();
+  const inView = useIsFocused() && !isCovered;
   const collectionRef = useRef<PostCollectionHandle>(null);
   const orientationCompletePostId = useMemo(
     () => findAgentOnboardingOrientationCompletePostId(posts, groupAgentId),
@@ -562,7 +567,7 @@ export function Channel({
   const { attachAssets } = useAttachmentContext();
 
   const isUserActive = useIsUserActive();
-  const hasLoaded = !!(posts && channel);
+  const hasLoaded = !!(posts && channel && !showingPreview);
   const shouldCheckThreadUnreadActivity =
     channel?.type === 'dm' ||
     channel?.type === 'groupDm' ||
@@ -868,6 +873,7 @@ export function Channel({
   });
 
   const {
+    ownedBotShips,
     contextLensAvailable,
     contextLensOpen,
     contextLensActive,
@@ -881,7 +887,10 @@ export function Channel({
 
   const backgroundColor = getVariableValue(useTheme().background);
 
-  const channelProviderValue = useMemo(() => ({ channel }), [channel]);
+  const channelProviderValue = useMemo(
+    () => ({ channel, ownedBotShips }),
+    [channel, ownedBotShips]
+  );
 
   const isProjectMainChat = project?.isMainChat ?? false;
   const projectHasPanel = !!project?.panel;
