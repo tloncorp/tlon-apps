@@ -117,10 +117,11 @@
     ?:  ?=([%gu @ %notes @ %joined @ %book ~] path)  ``&
     ?:  ?=([%gx @ %notes @ %v0 %notebooks %noun ~] path)
       =/  book  *notebook-summary:n
-      ``~[book(flag [~lux %book])]
+      ``~[book(flag [~lux %book]) book(flag [~nec %book])]
     ?:  (lien path |=(part=@ta =(%folders part)))
       =/  parent  folder(id 3, parent-folder-id `1, name 'Parent')
-      ``~[folder parent folder(id 4, parent-folder-id `3, name 'Child')]
+      =/  child  folder(id 4, parent-folder-id `3, name 'Child')
+      ``~[folder parent child folder(id 5, parent-folder-id `4, name 'Grandchild')]
     ?:  ?=([%gx @ %notes @ %v0 %notes *] path)
       ``?:(changed ~[note] `(list note:n)`~)
     ~
@@ -129,28 +130,57 @@
 ::
 ++  test-moves-check-the-parent-chain-before-sending
   =/  move
-    |=  [fid=@t parent=@t]
+    |=  [book=@t fid=@t parent=@t]
     =/  args
       %-  pairs:enjs:format
       :~  ['action' %s 'move_folder']
-          ['notebook' %s '~lux/book']
+          ['notebook' %s book]
           ['folder_id' %s fid]
           ['new_parent' %s parent]
       ==
     (notes-request args |)
-  =/  self  (move '3' '3')
-  =/  child  (move '3' '4')
-  =/  missing  (move '3' '999')
-  =/  allowed  (move '4' '1')
+  =/  self  (move '~lux/book' '3' '3')
+  =/  child  (move '~lux/book' '3' '4')
+  =/  grandchild  (move '~lux/book' '3' '5')
+  =/  missing  (move '~lux/book' '3' '999')
+  =/  source  (move '~lux/book' '999' '1')
+  =/  allowed  (move '~lux/book' '4' '1')
+  ::  The host can already have moved 4 out of 3.
+  =/  remote  (move '~nec/book' '3' '4')
   %-  expect
   !>  ?&  =(~ action.self)
           =(~ action.child)
+          =(~ action.grandchild)
           =(~ action.missing)
+          =(~ action.source)
           =(`0 (find "error: cycle" (trip body.self)))
           =(`0 (find "error: cycle" (trip body.child)))
+          =(`0 (find "error: cycle" (trip body.grandchild)))
           =(`0 (find "error: not_found(folder)" (trip body.missing)))
+          =(`0 (find "error: not_found(folder)" (trip body.source)))
           ?=([~ @ %notebook * %folder %4 %move %1] action.allowed)
+          =(`[0v1 %notebook [~nec %book] %folder 3 %move 4] action.remote)
       ==
+::
+++  test-remote-writes-check-confirmation-without-requiring-a-local-note
+  =/  edit
+    %-  pairs:enjs:format
+    :~  ['action' %s 'edit_note']  ['notebook' %s '~nec/book']
+        ['note_id' %s '2']  ['revision' %s '1']  ['text' %s 'Edit']
+    ==
+  =/  delete
+    %-  pairs:enjs:format
+    :~  ['action' %s 'delete_note']  ['notebook' %s '~nec/book']
+        ['note_id' %s '2']  ['confirm' %s '3']
+    ==
+  =/  sent  (notes-request edit |)
+  =/  refused  (notes-request delete |)
+  =/  expected=action:v1:n  [0v1 %notebook [~nec %book] %note 2 %update 'Edit' 1]
+  ;:  weld
+      (expect-eq !>(`expected) !>(action.sent))
+      (expect-eq !>(~) !>(action.refused))
+      (expect !>(=(`0 (find "error: confirmation_mismatch" (trip body.refused)))))
+  ==
 ::
 ++  test-folder-children-require-explicit-recursion
   =/  args
@@ -164,10 +194,15 @@
   ?>  ?=(%o -.args)
   =.  p.args  (~(put by p.args) 'recursive' [%s 'true'])
   =/  allowed  (notes-request args |)
+  =.  p.args  (~(put by p.args) 'folder_id' [%s '1'])
+  =.  p.args  (~(put by p.args) 'confirm' [%s '1'])
+  =/  root  (notes-request args |)
   %-  expect
   !>  ?&  =(~ action.refused)
           =(`0 (find "error: folder_not_empty" (trip body.refused)))
           ?=([~ @ %notebook * %folder %3 %delete %&] action.allowed)
+          =(~ action.root)
+          =('error: the root folder cannot be deleted.' body.root)
       ==
 ::
 ++  test-import-plan-binds-tree-and-current-destination
@@ -186,6 +221,9 @@
   =.  p.args  (~(put by p.args) 'revision' (~(got by p.preview) 'revision'))
   =.  p.args  (~(put by p.args) 'confirm' (~(got by p.preview) 'confirm'))
   =/  applied  (notes-request args |)
+  =/  absent  (~(put by p.args) 'folder_id' [%s '999'])
+  =/  missing  (notes-request [%o absent] |)
+  =/  remote  (notes-request [%o (~(put by absent) 'notebook' [%s '~nec/book'])] |)
   =/  changed-tree
     args(p (~(put by p.args) 'tree' [%s '[{"type":"note","title":"Title","text":"Changed"}]']))
   =/  expected=action:v1:n
@@ -193,6 +231,10 @@
   ;:  weld
       (expect-eq !>(~) !>(action.planned))
       (expect-eq !>(`expected) !>(action.applied))
+      (expect-eq !>(~) !>(action.missing))
+      (expect !>(=(`0 (find "error: not_found(folder)" (trip body.missing)))))
+      (expect-eq !>(~) !>(action.remote))
+      (expect !>(=(`0 (find "error: not_found(folder) in the local copy" (trip body.remote)))))
       (expect-eq !>(~) !>((mole |.((notes-request changed-tree |)))))
       (expect-eq !>(~) !>((mole |.((notes-request args &)))))
   ==

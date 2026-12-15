@@ -476,6 +476,11 @@ and `description`, then use `update_channel` for listing metadata. Check the
 returned `group_listing_verified`; if false, creation did happen, but inspect
 `get_notebook` before writing instead of creating another notebook.
 
+The directory errors below apply to notebooks this ship hosts. A remote host
+can confirm a write before this ship sees the update, so Harness sends note
+and folder changes to that host for validation. Access and confirmation checks
+apply to every notebook.
+
 `create_folder` takes the existing parent’s `folder_id`. Notes assigns the new
 folder ID. Use `root_folder_id` from `get_notebook` or choose a folder from
 `list_folders` for either `create_folder` or `create_note`. A missing destination
@@ -519,8 +524,10 @@ top-level array must contain at least one node. Each node needs `type` and
 `title`, plus `text` for notes or a `children` array for folders.
 
 Then `import_notes` takes the same arguments plus the returned `revision` and
-`confirm`. Plans bind the tree, folder, and destination contents. Any destination change
-invalidates them. Imports add items without overwriting existing ones.
+`confirm`. Plans bind the tree, folder, and destination contents visible on
+this ship. For a remote notebook, wait until the destination appears in
+`list_folders` before planning. A change to the local copy invalidates the plan.
+Imports add items without overwriting existing ones.
 The entire payload is validated before the native action: at most 65,536 JSON
 bytes, 100 total nodes, eight folder levels, 128-byte titles and 16,384-byte
 Markdown bodies. The destination folder must exist. The tree supplies content directly; import does not read desktop or Clay files.

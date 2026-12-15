@@ -118,7 +118,8 @@
   =/  folder  (number:spec args 'folder_id' 0)
   =/  folders  (live-folders prefix suffix)
   ?.  (lien folders |=(item=folder:n =(folder id.item)))
-    [missing-folder ~]
+    ?:  =(ship.flag our.bowl)  [missing-folder ~]
+    ['error: not_found(folder) in the local copy. Check list_folders and plan again.' ~]
   =/  notes  (live-notes prefix suffix)
   ::  The plan token binds the tree to the current destination contents.
   =/  revision  (scot %uv (sham [%notes-import flag folder folders notes p.parsed]))
@@ -220,7 +221,8 @@
       `(stopped:spec %groups)
     ?.  (lien notebooks |=(item=notebook-summary:n =(flag flag.item)))
       `'error: this ship is not allowed to read that notebook; ask for access, or for the text'
-    ?:(check-write (write-error args action prefix suffix) ~)
+    ?.  check-write  ~
+    (write-error args action prefix suffix =(ship.flag our.bowl))
   ?^  refusal  [u.refusal ~]
   ?:  |(=('plan_notes_import' action) =('import_notes' action))
     (run-import args flag prefix suffix wire =('plan_notes_import' action))
@@ -467,20 +469,22 @@
   ?~  u.next  ~
   $(parent u.u.next, left (dec left))
 ::
-::  Native Notes reports these failed assertions as %unknown. Check the
-::  readable directory first, leaving permissions and revision checks to Notes.
+::  A remote host can acknowledge a write before its update reaches this
+::  ship. Only the host's directory can rule out a note or folder change.
 ++  write-error
-  |=  [args=json action=@t prefix=path suffix=path]
+  |=  [args=json action=@t prefix=path suffix=path local=?]
   ^-  (unit @t)
   ?:  |(=('edit_note' action) =('delete_note' action))
     =/  nid  (number:spec args 'note_id' 0)
     ?>  (gth nid 0)
     ?:  &(=('delete_note' action) !=(`[%s (scot %ud nid)] (argument:spec args 'confirm')))
       `'error: confirmation_mismatch. To delete a note, confirm must match note_id exactly.'
+    ?.  local  ~
     ?:  (lien (live-notes prefix suffix) |=(item=note:n =(nid id.item)))  ~
     `'error: not_found(note). The note may have been deleted. Check list_notes.'
   =/  fid  (number:spec args 'folder_id' 0)
   ?>  (gth fid 0)
+  ?.  local  ~
   =/  folders  (live-folders prefix suffix)
   =/  found  (skim folders |=(item=folder:n =(fid id.item)))
   ?~  found  `missing-folder
