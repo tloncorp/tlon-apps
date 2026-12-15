@@ -657,12 +657,17 @@ export const WORKSPACE_ACTIVITY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
 /** A workspace's activity rows over the last week, newest first. */
+/** Rounded to the hour so a query key holds still between renders. */
+function workspaceActivitySince() {
+  return (
+    Math.floor((Date.now() - WORKSPACE_ACTIVITY_WINDOW_MS) / HOUR_MS) * HOUR_MS
+  );
+}
+
 export const useWorkspaceActivity = (groupId?: string | null) => {
   const depsKey = useKeyFromQueryDeps(db.getWorkspaceActivitySummary);
   const currentUserId = api.getCurrentUserId();
-  // Rounded to the hour so the query key holds still between renders.
-  const since =
-    Math.floor((Date.now() - WORKSPACE_ACTIVITY_WINDOW_MS) / HOUR_MS) * HOUR_MS;
+  const since = workspaceActivitySince();
   const { data } = useQuery({
     enabled: !!groupId,
     queryKey: ['workspaceActivity', depsKey, groupId, since, currentUserId],
@@ -673,6 +678,41 @@ export const useWorkspaceActivity = (groupId?: string | null) => {
 };
 
 const noWorkspaceActivity: logic.WorkspaceActivityRow[] = [];
+
+/**
+ * Activity rows for what a workspace's Buckets and Notes channels added:
+ * files by folder, and a row per note. Kept apart from useWorkspaceActivity,
+ * which the Activity screen lists; the main chat shows both.
+ */
+export const useWorkspaceItemActivity = (groupId?: string | null) => {
+  const depsKey = useKeyFromQueryDeps(db.getWorkspaceActivityItems);
+  const since = workspaceActivitySince();
+  const { data } = useQuery({
+    enabled: !!groupId,
+    queryKey: ['workspaceItemActivity', depsKey, groupId, since],
+    queryFn: async () => {
+      const { files, notes } = await db.getWorkspaceActivityItems({
+        groupId: groupId ?? '',
+        since,
+      });
+      return logic.groupWorkspaceActivity([
+        ...files.map(logic.bucketFileActivityItem),
+        ...notes.map(logic.notesNoteActivityItem),
+      ]);
+    },
+  });
+  return data ?? noWorkspaceActivity;
+};
+
+/** Posts by id, without deleted or hidden ones. */
+export const usePostsByIds = (postIds: string[]) => {
+  const depsKey = useKeyFromQueryDeps(db.getPostsByIds);
+  return useQuery({
+    enabled: postIds.length > 0,
+    queryKey: ['postsByIds', depsKey, postIds.join(',')],
+    queryFn: () => db.getPostsByIds({ postIds }),
+  });
+};
 
 /** A workspace's channel and thread unread rows. */
 export const useWorkspaceUnreads = (groupId?: string | null) => {

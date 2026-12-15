@@ -1,26 +1,35 @@
 import type * as db from '@tloncorp/api/types/models';
 
-// A workspace's activity, grouped the way its Activity screen and the system
-// lines in its main chat show it. Posts in one channel, or one thread, share a
-// row until 15 minutes pass with nothing new. A mention of the viewer is
-// always a row of its own. Everything here is a rule over posts the app
-// already has; nothing depends on what the viewer has seen.
+// A workspace's activity, grouped the way its Activity screen and the rows in
+// its main chat show it. Posts in one channel, or one thread, share a row
+// until 15 minutes pass with nothing new; files share one per folder. A
+// mention of the viewer, and a note, is always a row of its own. Everything
+// here is a rule over what the app already has; nothing depends on what the
+// viewer has seen.
 
 export const WORKSPACE_ACTIVITY_QUIET_MS = 15 * 60 * 1000;
 
-export type WorkspaceActivityKind = 'messages' | 'replies' | 'posts' | 'notes';
+export type WorkspaceActivityKind =
+  | 'messages'
+  | 'replies'
+  | 'posts'
+  | 'notes'
+  | 'files';
 
 /**
  * What activity rows need from a post. The database query returns only these
  * fields, with `mentionsViewer` worked out in SQL; full posts work too, and
  * are checked for mentions from their content.
+ *
+ * A file added to a Bucket is an item of type `file`: its id is the entry id
+ * and its `parentId` the folder it is in. A note in a Notes channel is a
+ * `note` whose id is the note id.
  */
 export type WorkspaceActivityPost = Pick<
   db.Post,
   | 'id'
   | 'channelId'
   | 'parentId'
-  | 'type'
   | 'authorId'
   | 'sentAt'
   | 'receivedAt'
@@ -32,7 +41,7 @@ export type WorkspaceActivityPost = Pick<
       db.Post,
       'content' | 'isDeleted' | 'hidden' | 'isSequenceStub' | 'deliveryStatus'
     >
-  > & { mentionsViewer?: boolean };
+  > & { type: db.PostType | 'file'; mentionsViewer?: boolean };
 
 export interface WorkspaceActivityRow {
   /** Stable while the row grows: channel, thread and first post. */
@@ -63,6 +72,8 @@ function kindOf(post: WorkspaceActivityPost): WorkspaceActivityKind | null {
       return 'posts';
     case 'note':
       return 'notes';
+    case 'file':
+      return 'files';
     default:
       return null;
   }
@@ -163,8 +174,13 @@ export function extendWorkspaceActivity(
       rows.push({ ...makeRow(post, kind, quietMs), isMention: true });
       continue;
     }
+    if (kind === 'notes') {
+      rows.push(makeRow(post, kind, quietMs));
+      continue;
+    }
+    // Replies group by thread and files by folder.
     const streamKey = `${post.channelId}:${
-      post.type === 'reply' ? (post.parentId ?? '') : ''
+      post.type === 'reply' || post.type === 'file' ? (post.parentId ?? '') : ''
     }`;
     const index = latest.get(streamKey);
     if (index !== undefined && post.sentAt - rows[index].lastAt < quietMs) {
@@ -219,16 +235,21 @@ export function getWorkspaceActivityLines(
 
 /**
  * Lines with no message between them, with a channel's repeats added up: one
- * line for its messages and one for its replies, so a quiet main chat doesn't
- * fill with them. Mentions stay apart. Replies from more than one thread have
- * no `parentId`.
+ * line for its messages, one for its replies and one per folder for its files,
+ * so a quiet main chat doesn't fill with them. Mentions and notes stay apart.
+ * Replies from more than one thread have no `parentId`.
  */
 function mergeWorkspaceActivityLines(
   lines: WorkspaceActivityRow[]
 ): WorkspaceActivityRow[] {
   const merged = new Map<string, WorkspaceActivityRow>();
   for (const line of lines) {
-    const key = line.isMention ? line.key : `${line.channelId}:${line.kind}`;
+    const key =
+      line.isMention || line.kind === 'notes'
+        ? line.key
+        : line.kind === 'files'
+          ? `${line.channelId}:files:${line.posts[0].parentId ?? ''}`
+          : `${line.channelId}:${line.kind}`;
     const held = merged.get(key);
     if (!held) {
       merged.set(key, line);
@@ -268,6 +289,8 @@ export function describeWorkspaceActivityLine(line: WorkspaceActivityRow) {
     case 'posts':
     case 'notes':
       return count === 1 ? 'New post' : `${count} new posts`;
+    case 'files':
+      return count === 1 ? 'New file' : `${count} new files`;
   }
 }
 
@@ -367,4 +390,47 @@ export function isWorkspaceActivityRowUnread(
     boundary == null ||
     row.posts.some((post) => (post.receivedAt ?? post.sentAt) >= boundary)
   );
+}
+
+/** A Bucket file as an activity item. The manifest stores seconds. */
+export function bucketFileActivityItem(file: {
+  channelId: string;
+  entryId: number;
+  parentId: number | null;
+  createdBy: string;
+  createdAt: number;
+}): WorkspaceActivityPost {
+  const sentAt = file.createdAt * 1000;
+  return {
+    id: String(file.entryId),
+    channelId: file.channelId,
+    parentId: file.parentId === null ? null : String(file.parentId),
+    type: 'file',
+    authorId: file.createdBy,
+    sentAt,
+    receivedAt: sentAt,
+    title: null,
+    textContent: null,
+  };
+}
+
+/** A note created in a Notes channel as an activity item. */
+export function notesNoteActivityItem(note: {
+  channelId: string;
+  noteId: string;
+  authorId: string;
+  createdAt: number;
+  title: string | null;
+}): WorkspaceActivityPost {
+  return {
+    id: note.noteId,
+    channelId: note.channelId,
+    parentId: null,
+    type: 'note',
+    authorId: note.authorId,
+    sentAt: note.createdAt,
+    receivedAt: note.createdAt,
+    title: note.title,
+    textContent: null,
+  };
 }

@@ -2136,6 +2136,125 @@ test('getWorkspaceActivityPosts reads the countable posts of joined channels', a
   expect(posts[1]).toMatchObject({ type: 'reply', parentId: 'mention' });
 });
 
+test('getWorkspaceActivityItems reads new files and notes of joined channels', async () => {
+  const groupId = '~zod/kitchen';
+  const seconds = Math.floor(refDate / 1000);
+  await getClient()!.insert(schema.groups).values({
+    id: groupId,
+    currentUserIsMember: true,
+    currentUserIsHost: true,
+    hostUserId: '~zod',
+  });
+  await queries.insertChannels([
+    {
+      id: 'buckets/~zod/docs',
+      type: 'buckets',
+      groupId,
+      currentUserIsMember: true,
+    },
+    {
+      id: 'buckets/~zod/left',
+      type: 'buckets',
+      groupId,
+      currentUserIsMember: false,
+    },
+    {
+      id: 'notes/~zod/plans',
+      type: 'notes',
+      groupId,
+      currentUserIsMember: true,
+    },
+  ]);
+  const entry = (
+    id: number,
+    createdAt: number,
+    kind: 'file' | 'folder' = 'file',
+    status: 'ready' | 'pending' = 'ready'
+  ) => ({
+    id,
+    parentId: kind === 'file' ? 1 : null,
+    name: `entry ${id}`,
+    createdBy: '~ten',
+    createdAt,
+    updatedBy: '~ten',
+    updatedAt: createdAt,
+    ...(kind === 'file'
+      ? {
+          kind,
+          file: {
+            mime: 'application/pdf',
+            size: 10,
+            checksum: null,
+            objectKey: `objects/${id}`,
+            status,
+          },
+        }
+      : { kind }),
+  });
+  await queries.replaceBucketEntries({
+    channelId: 'buckets/~zod/docs',
+    revision: 1,
+    entries: [
+      entry(1, seconds, 'folder'),
+      entry(2, seconds),
+      entry(3, seconds, 'file', 'pending'),
+      entry(4, seconds - 3600),
+    ] as Parameters<typeof queries.replaceBucketEntries>[0]['entries'],
+  });
+  await queries.replaceBucketEntries({
+    channelId: 'buckets/~zod/left',
+    revision: 1,
+    entries: [entry(5, seconds)] as Parameters<
+      typeof queries.replaceBucketEntries
+    >[0]['entries'],
+  });
+  const noteEvent = (id: string, noteId: string) => ({
+    id,
+    bucketId: 'all' as const,
+    sourceId: 'notes/~zod/plans',
+    type: 'note-create' as const,
+    timestamp: refDate,
+    postId: noteId,
+    authorId: '~ten',
+    channelId: 'notes/~zod/plans',
+    groupId,
+    content: [{ inline: [`Note ${noteId}`] }],
+  });
+  // The legacy contact-group FK rejects a direct activity event insert, as in
+  // insertNoteActivityEvent above.
+  getClient()!.run($.sql`PRAGMA foreign_keys = OFF`);
+  await getClient()!
+    .insert(schema.activityEvents)
+    .values([noteEvent('e1', '11'), noteEvent('e2', '12')]);
+  await getClient()!
+    .insert(schema.notesActivityEventTombstones)
+    .values({ channelId: 'notes/~zod/plans', noteId: '12' });
+
+  const items = await queries.getWorkspaceActivityItems({
+    groupId,
+    since: refDate - 60_000,
+  });
+
+  expect(items.files).toEqual([
+    {
+      channelId: 'buckets/~zod/docs',
+      entryId: 2,
+      parentId: 1,
+      createdBy: '~ten',
+      createdAt: seconds,
+    },
+  ]);
+  expect(items.notes).toEqual([
+    {
+      channelId: 'notes/~zod/plans',
+      noteId: '11',
+      authorId: '~ten',
+      createdAt: refDate,
+      title: 'Note 11',
+    },
+  ]);
+});
+
 test('sequenced posts: gets newest posts', async () => {
   const channelId = 'test';
   await queries.insertChannels([{ id: channelId, type: 'chat' }]);

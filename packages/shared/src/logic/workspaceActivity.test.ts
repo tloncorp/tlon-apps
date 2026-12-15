@@ -3,11 +3,13 @@ import { describe, expect, test } from 'vitest';
 
 import {
   WORKSPACE_ACTIVITY_QUIET_MS,
+  bucketFileActivityItem,
   describeWorkspaceActivityLine,
   getLatestWorkspaceActivityLine,
   getWorkspaceActivityLines,
   groupWorkspaceActivity,
   isWorkspaceActivityRowUnread,
+  notesNoteActivityItem,
   placeWorkspaceActivityLines,
   postMentions,
 } from './workspaceActivity';
@@ -382,5 +384,80 @@ describe('isWorkspaceActivityRowUnread', () => {
     };
     expect(isWorkspaceActivityRowUnread(thread, unreads)).toBe(true);
     expect(isWorkspaceActivityRowUnread(row, unreads)).toBe(false);
+  });
+});
+
+describe('files and notes', () => {
+  const BUCKET = 'buckets/~zod/docs';
+  const file = (entryId: number, parentId: number | null, seconds: number) =>
+    bucketFileActivityItem({
+      channelId: BUCKET,
+      entryId,
+      parentId,
+      createdBy: '~ten',
+      createdAt: seconds,
+    });
+  const note = (noteId: string, createdAt: number) =>
+    notesNoteActivityItem({
+      channelId: 'notes/~zod/plans',
+      noteId,
+      authorId: '~ten',
+      createdAt,
+      title: `Note ${noteId}`,
+    });
+
+  test('a file is timed in milliseconds from the manifest’s seconds', () => {
+    const item = file(7, 3, 1_700_000_000);
+    expect(item).toMatchObject({ id: '7', parentId: '3', type: 'file' });
+    expect(item.sentAt).toBe(1_700_000_000_000);
+  });
+
+  test('files share a row per folder until 15 quiet minutes pass', () => {
+    const rows = groupWorkspaceActivity([
+      file(1, 3, 0),
+      file(2, 3, 60),
+      file(3, null, 120),
+      file(4, 3, 120 + QUIET / 1000),
+    ]);
+    expect(
+      rows.map((row) => [row.kind, row.posts.map((item) => item.id)])
+    ).toEqual([
+      ['files', ['4']],
+      ['files', ['3']],
+      ['files', ['1', '2']],
+    ]);
+  });
+
+  test('every note is a row of its own, and stays one in the main chat', () => {
+    const rows = groupWorkspaceActivity([note('1', 0), note('2', MIN)]);
+    expect(rows).toHaveLength(2);
+    const { trailing } = placeWorkspaceActivityLines(
+      getWorkspaceActivityLines(rows, { now: 60 * MIN, mainChatId: 'main' }),
+      []
+    );
+    expect(trailing.map((row) => row.posts[0].title)).toEqual([
+      'Note 1',
+      'Note 2',
+    ]);
+  });
+
+  test('a folder’s files add up in the main chat; other folders stay apart', () => {
+    const rows = groupWorkspaceActivity([
+      file(1, 3, 0),
+      file(2, 4, 60),
+      file(3, 3, 3600),
+    ]);
+    const { trailing } = placeWorkspaceActivityLines(
+      getWorkspaceActivityLines(rows, {
+        now: 3 * 3600 * 1000,
+        mainChatId: 'main',
+      }),
+      []
+    );
+    expect(trailing.map(describeWorkspaceActivityLine)).toEqual([
+      'New file',
+      '2 new files',
+    ]);
+    expect(trailing[1].posts.map((item) => item.id)).toEqual(['1', '3']);
   });
 });

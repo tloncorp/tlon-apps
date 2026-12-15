@@ -7877,6 +7877,140 @@ export const getWorkspaceActivityPosts = createReadQuery(
   ['posts', 'channels']
 );
 
+/** A file added to one of a workspace's Buckets. Times are in seconds. */
+export interface WorkspaceActivityFile {
+  channelId: string;
+  entryId: number;
+  parentId: number | null;
+  createdBy: string;
+  createdAt: number;
+}
+
+/** A note created in one of a workspace's Notes channels. */
+export interface WorkspaceActivityNote {
+  channelId: string;
+  noteId: string;
+  authorId: string;
+  createdAt: number;
+  title: string | null;
+}
+
+/**
+ * What a workspace's Buckets and Notes channels added since `since`: files
+ * that finished uploading, from the manifests the %buckets subscription keeps,
+ * and notes, from their `note-create` activity events, since a notebook's
+ * notes are only fetched when it is opened. A note whose deletion was
+ * confirmed is left out.
+ */
+export const getWorkspaceActivityItems = createReadQuery(
+  'getWorkspaceActivityItems',
+  async (
+    { groupId, since }: { groupId: string; since: number },
+    ctx: QueryCtx
+  ): Promise<{
+    files: WorkspaceActivityFile[];
+    notes: WorkspaceActivityNote[];
+  }> => {
+    const channelIds = await getJoinedChannelIds(groupId, ctx);
+    if (!channelIds.length) {
+      return { files: [], notes: [] };
+    }
+    const files = await ctx.db
+      .select({
+        channelId: $bucketEntries.channelId,
+        entryId: $bucketEntries.entryId,
+        parentId: $bucketEntries.parentId,
+        createdBy: $bucketEntries.createdBy,
+        createdAt: $bucketEntries.createdAt,
+      })
+      .from($bucketEntries)
+      .where(
+        and(
+          inArray($bucketEntries.channelId, channelIds),
+          eq($bucketEntries.kind, 'file'),
+          eq($bucketEntries.status, 'ready'),
+          gte($bucketEntries.createdAt, Math.floor(since / 1000))
+        )
+      );
+    const events = await ctx.db
+      .select({
+        channelId: $activityEvents.channelId,
+        postId: $activityEvents.postId,
+        authorId: $activityEvents.authorId,
+        timestamp: $activityEvents.timestamp,
+        content: $activityEvents.content,
+      })
+      .from($activityEvents)
+      .where(
+        and(
+          eq($activityEvents.bucketId, 'all'),
+          eq($activityEvents.type, 'note-create'),
+          inArray($activityEvents.channelId, channelIds),
+          gte($activityEvents.timestamp, since),
+          notExists(
+            ctx.db
+              .select()
+              .from($notesActivityEventTombstones)
+              .where(
+                and(
+                  eq(
+                    $notesActivityEventTombstones.channelId,
+                    $activityEvents.channelId
+                  ),
+                  eq(
+                    $notesActivityEventTombstones.noteId,
+                    $activityEvents.postId
+                  )
+                )
+              )
+          )
+        )
+      );
+    const notes = events.flatMap((event) =>
+      event.channelId && event.postId && event.authorId
+        ? [
+            {
+              channelId: event.channelId,
+              noteId: event.postId,
+              authorId: event.authorId,
+              createdAt: event.timestamp,
+              title: event.content
+                ? getTextContent(
+                    event.content as Parameters<typeof getTextContent>[0]
+                  )?.trim() || null
+                : null,
+            },
+          ]
+        : []
+    );
+    return { files, notes };
+  },
+  [
+    'bucketEntries',
+    'activityEvents',
+    'notesActivityEventTombstones',
+    'channels',
+  ]
+);
+
+/** Posts by id, for previews of what activity rows point to. */
+export const getPostsByIds = createReadQuery(
+  'getPostsByIds',
+  async ({ postIds }: { postIds: string[] }, ctx: QueryCtx) => {
+    if (!postIds.length) {
+      return [];
+    }
+    return ctx.db.query.posts.findMany({
+      where: and(
+        inArray($posts.id, postIds),
+        or(isNull($posts.isDeleted), eq($posts.isDeleted, false)),
+        or(isNull($posts.hidden), eq($posts.hidden, false))
+      ),
+    });
+  },
+  ['posts']
+);
+
 /** A cheap description of a set of posts that changes when the set does. */
 export interface WorkspaceActivityPostsSummary {
   count: number;
