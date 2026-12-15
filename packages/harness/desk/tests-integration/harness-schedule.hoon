@@ -1683,6 +1683,10 @@
   ;<  ran=(list card)  bind:m  (reload s)
   =/  request  (snag 0 (requests ran))
   ;<  ~  bind:m  (ex-equal !>((offers (catalog ran) 'browser_share')) !>(|))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((offers (catalog ran) 'call_mcp_tool'))
+    !>(?=(?(%legacy %group %retry %follow-up %revoked %group-revoked) mode))
   ::  Remove ownership after the model request, before its tool call arrives.
   =?  lanes  ?=(?(%revoked %group-revoked) mode)  (my ~[['source' (tlon-lane ~bus address ~)]])
   ;<  ~  bind:m  (set-scry-gate (tlon-scry lanes))

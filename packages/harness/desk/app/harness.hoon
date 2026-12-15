@@ -2980,6 +2980,10 @@
   ?:  (busy:schedule-lib (job-value:schedule-lib job) [hands hand-index])  $(pending t.pending)
   =/  event  (event:calendar id next.job)
   =/  input  (input-id:hd run-sid.job event)
+  ::  Coalesce downtime to one run and advance the budget in the same Gall
+  ::  transaction as admission. Advance before hand-call so the run's first
+  ::  request sees last.job = input, and restore job if admission is refused.
+  =.  schedules  (~(put by schedules) id (advance:schedule-lib job input now.bowl))
   =/  =action:hh
     ?:  =(%reminder kind.job)
       [%notify run-sid.job event actor.job prompt.job]
@@ -2987,6 +2991,7 @@
   =/  admitted  (hand-call action)
   =.  state  new.admitted
   ?:  ?=(%| -.result.admitted)
+    =.  schedules  (~(put by schedules) id job)
     ::  A full ledger is transient: keep the job active without spending its
     ::  budget or recording an unadmitted input, and let wake-schedules retry.
     ?:  (capacity-error:hd p.result.admitted)
@@ -2994,9 +2999,6 @@
     =^  stopped  state
       (stop-schedule id job %paused p.result.admitted)
     $(pending t.pending, cards :(weld cards cards.admitted stopped))
-  ::  Coalesce downtime to one run and advance the budget in the same Gall
-  ::  transaction as admission. A reload never replays a catch-up backlog.
-  =.  schedules  (~(put by schedules) id (advance:schedule-lib job input now.bowl))
   =?  cards  =(%prompt kind.job)
     [(schedule-start:observe bowl run-sid.job input next.job) cards]
   $(pending t.pending, cards (weld cards cards.admitted))
