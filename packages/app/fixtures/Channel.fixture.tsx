@@ -31,6 +31,16 @@ import {
   tlonLocalGettingStarted,
   tlonLocalIntros,
 } from './fakeData';
+import {
+  block,
+  exampleContacts,
+  makePost,
+  postWithCode,
+  postWithDeleted,
+  postWithHidden,
+  postWithVoiceMemo,
+  verse,
+} from './contentHelpers';
 
 const posts = createFakePosts(100);
 const wrappingPost = createFakePost(
@@ -635,6 +645,15 @@ export default {
   ),
   chatWithSimulatedLoad: <ChannelWithControlledPostLoading />,
   chatWithLiveArrivals: <ChannelWithLiveArrivals />,
+  // Every control a native row draws besides text: voice memos, code, group
+  // mentions, a bot's badge, and messages that open no menu.
+  chatWithRowControls: (
+    <ChannelFixture
+      negotiationMatch={true}
+      theme={'light'}
+      passedProps={() => ({ posts: rowControlPosts() })}
+    />
+  ),
   chatWithUnreadAnchor: (
     <ChannelFixture
       negotiationMatch={true}
@@ -660,3 +679,34 @@ export default {
   notebook: <NotebookChannelFixture />,
   negotiationMismatch: <ChannelFixture negotiationMatch={false} />,
 };
+
+function rowControlPosts(): db.Post[] {
+  const content = [
+    postWithVoiceMemo,
+    makePost(exampleContacts.ted, [
+      block.code(
+        'const message = "a line far too long to fit on one screen, which scrolls sideways";',
+        'js'
+      ),
+    ]),
+    postWithCode,
+    makePost(exampleContacts.mark, [
+      verse.inline({ sect: null }, ' everyone, look at this'),
+    ]),
+    makePost(exampleContacts.palfun, [verse.inline('I am a bot.')], {
+      isBot: true,
+    }),
+    postWithDeleted,
+    postWithHidden,
+    makePost(exampleContacts.ed, [verse.inline('The newest message.')]),
+  ];
+  const start = Date.now() - content.length * 60_000;
+  return content
+    .map((post, index) => ({
+      ...post,
+      id: `row-controls-${index}`,
+      sentAt: start + index * 60_000,
+      receivedAt: start + index * 60_000,
+    }))
+    .reverse();
+}

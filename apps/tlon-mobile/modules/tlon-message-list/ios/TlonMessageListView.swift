@@ -15,6 +15,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     let onPressControl = EventDispatcher()
     let onLongPressRow = EventDispatcher()
     let onMenuSelect = EventDispatcher()
+    let onScrubVoiceMemo = EventDispatcher()
     /// The message menu a held row opens.
     let menu = MessageListMenu()
     /// The React view drawn after the last row (PostList's
@@ -40,6 +41,8 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     /// page landing below the last row is more to read, not a message to
     /// follow.
     var followsEnd = true
+    /// The voice memo being played, drawn with its progress.
+    var voiceMemo: VoiceMemoPlayback?
     /// `followsEnd` as it was for the rows now shown: the last page of newer
     /// rows turns it on, and must not itself be followed.
     private var shownFollowsEnd = true
@@ -49,6 +52,10 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     private let layout = MessageListLayout()
     private let collectionView: MessageCollectionView
     private let measurer = MessageRowMeasurer()
+    fileprivate let scrub = UIPanGestureRecognizer()
+    fileprivate let scrubDelegate = ScrubGestureDelegate()
+    /// The waveform being scrubbed: its row, frame and "row:seek:" id.
+    fileprivate var scrubbing: (key: String, frame: CGRect, id: String)?
     private let avatars = MessageAvatarStore()
     private let images = MessageImageStore()
     private var pendingStyle: MessageListStyle?
@@ -130,9 +137,21 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         collectionView.addSubview(footerSlot.container)
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         collectionView.addGestureRecognizer(tap)
+        // Dragging along a voice memo's waveform scrubs it; the list scrolls
+        // only once that has not begun.
+        scrub.addTarget(self, action: #selector(handleScrub(_:)))
+        scrub.delegate = scrubDelegate
+        scrubDelegate.shouldBegin = { [weak self] recognizer in
+            guard let self else { return false }
+            scrubbing = scrubTarget(for: recognizer)
+            return scrubbing != nil
+        }
+        collectionView.addGestureRecognizer(scrub)
+        collectionView.panGestureRecognizer.require(toFail: scrub)
         menu.install(on: collectionView, tap: tap)
         menu.rowAt = { [weak self] point in
             guard let self, !isOnHostedContent(point), let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count,
+                  rows[indexPath.item].noMenu != true,
                   let cell = collectionView.cellForItem(at: indexPath) as? MessageListCell
             else { return nil }
             return (rows[indexPath.item].key, cell)
@@ -207,7 +226,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
 
     func commitProps() {
         let otherChanges = pendingStyle != nil || fontScale != RNFont.fontScale || themeChanged
-            || (hasPlaced && initialAnchor != placedAnchor)
+            || (hasPlaced && initialAnchor != placedAnchor) || voiceMemo != measurer.voiceMemo
         if let pendingRows, !otherChanges, measureAhead(pendingRows) {
             self.pendingRows = nil
             return
@@ -215,7 +234,8 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         let waitingRows = takeRowsBeingMeasured()
         let newRows = pendingRows ?? waitingRows
         pendingRows = nil
-        update(reason: newRows != nil ? "rows" : "props") {
+        let voiceMemoChanged = voiceMemo != measurer.voiceMemo
+        update(reason: newRows != nil ? "rows" : voiceMemoChanged ? "images" : "props") {
             if let pendingStyle {
                 self.pendingStyle = nil
                 measurer.style = pendingStyle
@@ -237,6 +257,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
                 backgroundColor = theme.background
                 measuredWidth = -1
             }
+            measurer.setVoiceMemo(voiceMemo)
             if let newRows {
                 takeRows(newRows)
             }
@@ -1104,6 +1125,19 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             // "<card>:<control>:<id>", as the row's layout names its targets,
             // or "row:<control>:<id>" for the message's own controls.
             let parts = target.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+            if parts.count == 3, parts[0] == "row", parts[1] == "more" {
+                // "See more" is the row's own state, as VoiceMemoTranscription's is.
+                measurer.expandTranscription(parts[2])
+                update(reason: "images") {}
+                return
+            }
+            if parts.count == 3, parts[0] == "row", parts[1] == "seek",
+               let hit = cell.tapTargetFrame(at: collectionView.convert(point, to: cell))
+            {
+                let fraction = waveformFraction(x: collectionView.convert(point, to: cell).x - hit.frame.minX, width: hit.frame.width)
+                onPressControl(["key": key, "control": "seek", "id": "\(fraction)\u{1f}\(parts[2])"])
+                return
+            }
             if parts.count == 3, parts[0] == "row" {
                 onPressControl(["key": key, "control": parts[1], "id": parts[2]])
                 return
@@ -1114,6 +1148,70 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             }
         }
         onPressRow(["key": key])
+    }
+}
+
+extension TlonMessageListView {
+    /// Where along a waveform `x` falls, from 0 to 1. Waveform draws whole
+    /// candles only, so its drawn strip can be narrower than its frame, and
+    /// the last candle ends one gap short: as VoiceMemoBlock maps a touch.
+    func waveformFraction(x: CGFloat, width: CGFloat) -> CGFloat {
+        let step: CGFloat = 4
+        let extent = floor(width / step) * step - 1
+        guard extent > 0 else { return 0 }
+        return min(max(x / extent, 0), 1)
+    }
+
+    /// The row key, waveform frame (in the collection view) and "row:seek:"
+    /// id under a touch, if it is on a voice memo's waveform.
+    func scrubTarget(for recognizer: UIGestureRecognizer) -> (key: String, frame: CGRect, id: String)? {
+        let point = recognizer.location(in: collectionView)
+        guard !isOnHostedContent(point),
+              let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count,
+              let cell = collectionView.cellForItem(at: indexPath) as? MessageListCell,
+              let hit = cell.tapTargetFrame(at: collectionView.convert(point, to: cell)),
+              hit.id.hasPrefix("row:seek:")
+        else { return nil }
+        if let pan = recognizer as? UIPanGestureRecognizer {
+            // Sideways drags only: vertical ones scroll the list.
+            let velocity = pan.velocity(in: collectionView)
+            guard abs(velocity.x) > abs(velocity.y) else { return nil }
+        }
+        return (rows[indexPath.item].key, cell.convert(hit.frame, to: collectionView), String(hit.id.dropFirst("row:seek:".count)))
+    }
+
+    @objc func handleScrub(_ recognizer: UIPanGestureRecognizer) {
+        switch recognizer.state {
+        case .began:
+            sendScrub("begin", recognizer)
+        case .changed:
+            sendScrub("move", recognizer)
+        case .ended, .cancelled, .failed:
+            sendScrub("end", recognizer)
+            scrubbing = nil
+        default:
+            break
+        }
+    }
+
+    private func sendScrub(_ phase: String, _ recognizer: UIGestureRecognizer) {
+        guard let scrubbing else { return }
+        let x = recognizer.location(in: collectionView).x - scrubbing.frame.minX
+        onScrubVoiceMemo([
+            "key": scrubbing.key,
+            "phase": phase,
+            "fraction": waveformFraction(x: x, width: scrubbing.frame.width),
+            "id": scrubbing.id,
+        ])
+    }
+}
+
+/// Lets the scrub begin only on a waveform.
+final class ScrubGestureDelegate: NSObject, UIGestureRecognizerDelegate {
+    var shouldBegin: (UIGestureRecognizer) -> Bool = { _ in false }
+
+    func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        shouldBegin(recognizer)
     }
 }
 

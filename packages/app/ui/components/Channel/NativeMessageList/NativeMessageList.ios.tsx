@@ -25,6 +25,7 @@ import {
 import type { NativeCardPress } from './nativeCards';
 import type { NativeMessageMenuSelection } from '../../ChatMessage/nativeMessageMenu';
 import type { NativeRowPress } from './nativeRowPresses';
+import type { NativeVoiceMemoScrub } from './nativeVoiceMemos';
 import type {
   NativeMessageListHandle,
   NativeMessageListLayoutReport,
@@ -47,15 +48,19 @@ type NativeTheme = {
   negativeActionText: string;
   activeBorder: string;
   positiveBorder: string;
+  neutralUnreadDot: string;
+  orange: string;
+  orangeSoft: string;
 };
 
-/** Tamagui's SizableText at its default size: the body font's `$true`. */
-function sizableTextStyle() {
+/** Tamagui's SizableText at a size: the body font's `$true` by default. */
+function sizableTextStyle(size: 'true' | 's' = 'true') {
   const body = getConfig().fonts.body;
+  const key = `$${size}` as const;
   return {
-    fontSize: Number(body.size.$true ?? body.size.true),
-    lineHeight: Number(body.lineHeight?.$true ?? body.lineHeight?.true),
-    letterSpacing: Number(body.letterSpacing?.$true ?? 0),
+    fontSize: Number(body.size[key] ?? body.size[size]),
+    lineHeight: Number(body.lineHeight?.[key] ?? body.lineHeight?.[size]),
+    letterSpacing: Number(body.letterSpacing?.[key] ?? 0),
     fontWeight: '400',
     fontFamily: null,
     trimTop: 0,
@@ -80,6 +85,10 @@ function buildNativeStyle() {
     monoM: nativeTextStyle('$mono/m'),
     emojiL: nativeTextStyle('$emoji/l'),
     sizableText: sizableTextStyle(),
+    // Badge's text (BotBadge): SizableText at $s.
+    badgeText: sizableTextStyle('s'),
+    // UnreadDot: a $m circle.
+    unreadDotSize: size.m.val,
     space: {
       xxs: space['2xs'].val,
       xs: space.xs.val,
@@ -95,6 +104,7 @@ function buildNativeStyle() {
       s: radius.s.val,
       m: radius.m.val,
       l: radius.l.val,
+      xl: radius.xl.val,
       xxl: radius['2xl'].val,
     },
     avatarSize: size['2xl'].val,
@@ -132,6 +142,10 @@ type NativeProps = {
   scrollEnabled: boolean;
   followsEnd: boolean;
   fontScale: number;
+  voiceMemo?: NativeMessageListProps['voiceMemo'];
+  onScrubVoiceMemo?: (
+    event: NativeSyntheticEvent<NativeVoiceMemoScrub & { key: string }>
+  ) => void;
   initialAnchor: NativeMessageListProps['initialAnchor'];
   onStartReached?: () => void;
   onEndReached?: () => void;
@@ -192,6 +206,8 @@ export const NativeMessageList = forwardRef<
     onLongPressRow,
     onMenuSelect,
     onLayoutReport,
+    voiceMemo = null,
+    onScrubVoiceMemo,
     footer,
     contentBefore,
   },
@@ -238,6 +254,9 @@ export const NativeMessageList = forwardRef<
       negativeActionText: tamaguiTheme.negativeActionText.val,
       activeBorder: tamaguiTheme.activeBorder.val,
       positiveBorder: tamaguiTheme.positiveBorder.val,
+      neutralUnreadDot: tamaguiTheme.neutralUnreadDot.val,
+      orange: tamaguiTheme.orange.val,
+      orangeSoft: tamaguiTheme.orangeSoft.val,
     }),
     [tamaguiTheme]
   );
@@ -258,6 +277,14 @@ export const NativeMessageList = forwardRef<
       scrollEnabled={scrollEnabled}
       followsEnd={followsEnd}
       fontScale={fontScale}
+      voiceMemo={voiceMemo}
+      onScrubVoiceMemo={
+        onScrubVoiceMemo &&
+        ((event) => {
+          const { phase, fraction, id } = event.nativeEvent;
+          onScrubVoiceMemo({ phase, fraction, id });
+        })
+      }
       initialAnchor={initialAnchor}
       onStartReached={onStartReached}
       onEndReached={onEndReached}

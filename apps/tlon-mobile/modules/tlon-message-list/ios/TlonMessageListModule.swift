@@ -24,6 +24,7 @@ public class TlonMessageListModule: Module {
                 "onPressControl",
                 "onLongPressRow",
                 "onMenuSelect",
+                "onScrubVoiceMemo",
                 "onLayoutReport"
             )
 
@@ -81,6 +82,12 @@ public class TlonMessageListModule: Module {
                 view.keyboardOpenedOffset = offset.map { CGFloat($0) }
             }
 
+            Prop("voiceMemo") { (view, memo: MessageListVoiceMemoRecord?) in
+                view.voiceMemo = memo.map {
+                    VoiceMemoPlayback(src: $0.src, status: $0.status, played: CGFloat($0.played), time: $0.time)
+                }
+            }
+
             Prop("initialAnchor") { (view, anchor: MessageListAnchorRecord?) in
                 view.initialAnchor = anchor.map {
                     MessageListAnchor(key: $0.key, centered: $0.position == "center")
@@ -132,6 +139,9 @@ struct MessageListThemeRecord: Record {
     @Field var negativeActionText: UIColor? = nil
     @Field var activeBorder: UIColor? = nil
     @Field var positiveBorder: UIColor? = nil
+    @Field var neutralUnreadDot: UIColor? = nil
+    @Field var orange: UIColor? = nil
+    @Field var orangeSoft: UIColor? = nil
 }
 
 /// A row's fade-in when it arrives, in milliseconds.
@@ -139,6 +149,13 @@ struct MessageListArrivalRecord: Record {
     @Field var key: String = ""
     @Field var delay: Double = 0
     @Field var duration: Double = 0
+}
+
+struct MessageListVoiceMemoRecord: Record {
+    @Field var src: String = ""
+    @Field var status: String?
+    @Field var played: Double = 0
+    @Field var time: String?
 }
 
 struct MessageListAnchorRecord: Record {

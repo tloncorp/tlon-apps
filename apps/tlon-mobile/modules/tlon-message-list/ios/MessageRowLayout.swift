@@ -31,8 +31,8 @@ final class RowNode {
         /// Shown as layers under the row's drawing, as expo-image shows them.
         case image(src: String, radius: CGFloat, cover: Bool = false)
         /// Waveform candles, in the node's own unrounded coordinates (a Skia
-        /// canvas draws them, not Yoga).
-        case candles([CGRect], UIColor)
+        /// canvas draws them, not Yoga); those before `played` in its colour.
+        case candles([CGRect], UIColor, played: CGFloat = 0, playedColor: UIColor = .clear)
         /// A border drawn inside the frame, as a View's borderWidth is.
         case ring(UIColor, width: CGFloat, radius: CGFloat)
         case icon(MessageIcon, UIColor)
@@ -179,6 +179,37 @@ final class MessageRowMeasurer {
 
     /// Rows showing an image, by source: laid out again if it fails to load.
     private var rowsWithImage: [String: Set<String>] = [:]
+
+    /// The voice memo being played or last played, drawn with its progress.
+    private(set) var voiceMemo: VoiceMemoPlayback?
+    /// Voice memos whose transcription "See more" has opened, by source.
+    private var expandedTranscriptions: Set<String> = []
+    /// Rows showing a voice memo, by source.
+    private var rowsWithVoiceMemo: [String: Set<String>] = [:]
+
+    /// Lays out again the rows showing the memo that was playing and the one
+    /// now playing.
+    func setVoiceMemo(_ playback: VoiceMemoPlayback?) {
+        guard playback != voiceMemo else { return }
+        for src in Set([voiceMemo?.src, playback?.src].compactMap { $0 }) {
+            forgetVoiceMemoRows(src)
+        }
+        voiceMemo = playback
+        generation += 1
+    }
+
+    /// Shows a voice memo's whole transcription, as "See more" does.
+    func expandTranscription(_ src: String) {
+        guard expandedTranscriptions.insert(src).inserted else { return }
+        forgetVoiceMemoRows(src)
+        generation += 1
+    }
+
+    private func forgetVoiceMemoRows(_ src: String) {
+        for key in rowsWithVoiceMemo[src] ?? [] {
+            cache.removeValue(forKey: key)
+        }
+    }
     private var measuringKey = ""
 
     /// Lays out again the rows that guessed this image's size.
@@ -216,6 +247,8 @@ final class MessageRowMeasurer {
         copy.style = style
         copy.windowSize = windowSize
         copy.beforeHeights = beforeHeights
+        copy.voiceMemo = voiceMemo
+        copy.expandedTranscriptions = expandedTranscriptions
         copy.images = images?.frozen()
         copy.copiedAt = generation
         return copy
@@ -228,6 +261,7 @@ final class MessageRowMeasurer {
         guard copy.copiedAt == generation else { return false }
         cache.merge(copy.cache) { _, measured in measured }
         rowsWithImage.merge(copy.rowsWithImage) { $0.union($1) }
+        rowsWithVoiceMemo.merge(copy.rowsWithVoiceMemo) { $0.union($1) }
         rowsAwaitingImage.merge(copy.rowsAwaitingImage) { $0.union($1) }
         // Asking the store notes the size as wanted, so it reports the image
         // when it loads; one that loaded since the copy was made lays its
@@ -253,6 +287,10 @@ final class MessageRowMeasurer {
         if cache.count > keys.count * 2 + 200 {
             cache = cache.filter { keys.contains($0.key) }
             rowsWithImage = rowsWithImage.compactMapValues { rows in
+                let kept = rows.intersection(keys)
+                return kept.isEmpty ? nil : kept
+            }
+            rowsWithVoiceMemo = rowsWithVoiceMemo.compactMapValues { rows in
                 let kept = rows.intersection(keys)
                 return kept.isEmpty ? nil : kept
             }
@@ -453,7 +491,7 @@ final class MessageRowMeasurer {
             emojiParagraph.minimumLineHeight = style.emojiLineHeight
             emojiParagraph.maximumLineHeight = style.emojiLineHeight
             let emoji = RNText(
-                NSAttributedString(string: reaction.value, attributes: [
+                NSAttributedString(string: reaction.emoji, attributes: [
                     .font: RNFont.font(family: nil, size: style.emojiFontSize, weight: .regular, italic: false),
                     .foregroundColor: theme.primaryText,
                     .kern: 0,
@@ -575,7 +613,25 @@ final class MessageRowMeasurer {
                 x += frame - ring + (isLast ? 0 : -space.m)
             }
             items.append(RowNode(width: x, height: frame - ring * 2, children: stack))
-            items.append(label(replies.label, color: theme.primaryText))
+            // Unread replies: the count in $positiveActionText when they
+            // notify, else $tertiaryText, and an UnreadDot after it.
+            let countColor = switch replies.unread {
+            case "notify": theme.positiveActionText
+            case "quiet": theme.tertiaryText
+            default: theme.primaryText
+            }
+            items.append(label(replies.label, color: countColor))
+            if let unread = replies.unread {
+                let dot = style.unreadDotSize
+                items.append(RowNode(
+                    width: dot,
+                    height: dot,
+                    content: .box(
+                        fill: unread == "notify" ? theme.positiveActionText : theme.neutralUnreadDot,
+                        radius: dot / 2
+                    )
+                ))
+            }
             items.append(label(replies.time, color: theme.tertiaryText, paddingTop: 1))
         }
         if summary.edited == true {
@@ -658,6 +714,33 @@ final class MessageRowMeasurer {
             )
             innerHeight = max(innerHeight, wrapHeight)
         }
+        // BotBadge: a micro Badge, a warning while the bot is offline.
+        var badge: RowNode?
+        if let bot = author.bot {
+            let text = RNText(
+                NSAttributedString(
+                    string: bot.text,
+                    attributes: style.badgeText.attributes(color: bot.offline ? theme.orange : theme.secondaryText)
+                ),
+                maxWidth: innerWidth,
+                maxLines: 1,
+                scale: scale
+            )
+            badge = RowNode(
+                x: (timeWrap.map { $0.x + $0.width } ?? name.size.width) + space.l,
+                width: text.size.width + space.m * 2,
+                height: text.size.height + space.xxs * 2,
+                content: .box(fill: bot.offline ? theme.orangeSoft : theme.secondaryBackground, radius: style.radius.xl),
+                children: [RowNode(
+                    x: space.m,
+                    y: space.xxs,
+                    width: text.size.width,
+                    height: text.size.height,
+                    content: .text(text)
+                )]
+            )
+            innerHeight = max(innerHeight, badge!.height)
+        }
         var editedWrap: RowNode?
         if author.edited == true {
             let edited = RNText(
@@ -668,7 +751,7 @@ final class MessageRowMeasurer {
             )
             let wrapHeight = space.xs + trimmedHeight(edited, style.labelM)
             editedWrap = RowNode(
-                x: (timeWrap.map { $0.x + $0.width } ?? name.size.width) + space.l,
+                x: ((badge ?? timeWrap).map { $0.x + $0.width } ?? name.size.width) + space.l,
                 width: edited.size.width,
                 height: wrapHeight,
                 children: [trimmed(edited, style: style.labelM, x: 0, y: space.xs)]
@@ -676,7 +759,7 @@ final class MessageRowMeasurer {
             innerHeight = max(innerHeight, wrapHeight)
         }
         var innerChildren = [trimmed(name, style: style.label2xl, x: 0, y: (innerHeight - nameHeight) / 2)]
-        for wrap in [timeWrap, editedWrap].compactMap({ $0 }) {
+        for wrap in [timeWrap, badge, editedWrap].compactMap({ $0 }) {
             wrap.y = (innerHeight - wrap.height) / 2
             innerChildren.append(wrap)
         }
@@ -801,7 +884,13 @@ final class MessageRowMeasurer {
         case "video":
             content = video(block, columnWidth: innerWidth, style: style)
         case "code":
-            content = codeBlock(block.runs ?? [], width: min(innerWidth, style.refMaxWidth), style: style)
+            content = codeBlock(
+                block.runs ?? [],
+                index: block.index,
+                copied: block.copied == true,
+                width: min(innerWidth, style.refMaxWidth),
+                style: style
+            )
         case "reference":
             content = reference(block, width: min(innerWidth, style.refMaxWidth), style: style)
         case "table":
@@ -989,13 +1078,35 @@ final class MessageRowMeasurer {
 
     /// CodeBlock: a bordered frame with a "Code" / "Copy" header, and the code
     /// below it, unwrapped.
-    private func codeBlock(_ runs: [MessageRow.Run], width: CGFloat, style: MessageListStyle) -> RowNode {
+    /// CodeBlock: "Code" and Copy (which reads "Copied" for a moment after),
+    /// then the code, scrolling sideways when it is wider than the block.
+    private func codeBlock(
+        _ runs: [MessageRow.Run],
+        index: Int?,
+        copied: Bool,
+        width: CGFloat,
+        style: MessageListStyle
+    ) -> RowNode {
         let space = style.space
         let border: CGFloat = 1
         let innerWidth = width - border * 2
         let titleAttributes = style.labelM.attributes(color: theme.tertiaryText)
         let title = RNText(NSAttributedString(string: "Code", attributes: titleAttributes), maxWidth: innerWidth, scale: scale)
-        let copy = RNText(NSAttributedString(string: "Copy", attributes: titleAttributes), maxWidth: innerWidth, scale: scale)
+        let copy = RNText(
+            NSAttributedString(string: copied ? "Copied" : "Copy", attributes: titleAttributes),
+            maxWidth: innerWidth,
+            scale: scale
+        )
+        let copyText = trimmed(copy, style: style.labelM, x: 0, y: 0)
+        // Reference.TitleText's onPress: no press style of its own.
+        let copyNode = RowNode(
+            x: innerWidth - space.l - copy.size.width,
+            y: space.l,
+            width: copy.size.width,
+            height: titleHeightOf(copy, style),
+            content: index.map { .tap("row:copy:\($0)", opacity: 1, style: TapStyle(press: .none)) } ?? .none,
+            children: [copyText]
+        )
         let titleHeight = trimmedHeight(title, style.labelM)
         let headerHeight = space.l * 2 + titleHeight + border
         let header = RowNode(
@@ -1012,7 +1123,7 @@ final class MessageRowMeasurer {
                     height: titleHeight,
                     children: [trimmed(title, style: style.labelM, x: 0, y: 0)]
                 ),
-                trimmed(copy, style: style.labelM, x: innerWidth - space.l - copy.size.width, y: space.l),
+                copyNode,
             ]
         )
 
@@ -1033,15 +1144,17 @@ final class MessageRowMeasurer {
         let codeText = RNText(code, maxWidth: .greatestFiniteMagnitude, scale: scale)
         let codeTextHeight = codeText.size.height + space.l * 2
         let codeHeight = codeTextHeight - style.monoM.trimTop - style.monoM.trimBottom
+        let codeWidth = codeText.size.width + space.l * 2
         let body = RowNode(
             x: border,
             y: border + headerHeight,
             width: innerWidth,
             height: codeHeight,
+            content: codeWidth > innerWidth ? .scroller(contentWidth: codeWidth) : .none,
             children: [
                 RowNode(
                     y: -style.monoM.trimTop,
-                    width: codeText.size.width + space.l * 2,
+                    width: codeWidth,
                     height: codeTextHeight,
                     content: .text(codeText, inset: CGPoint(x: space.l, y: space.l))
                 ),
@@ -2601,10 +2714,17 @@ final class MessageRowMeasurer {
         }
     }
 
-    /// VoiceMemoBlock before it is played: the play button, the waveform and
-    /// the duration, and the transcription on one line with "See more".
+    /// VoiceMemoBlock: the play button (stop while playing, a spinner while
+    /// loading), the waveform filled as far as it has played, the duration or
+    /// the time played, and the transcription on one line with "See more".
     private func voiceMemo(_ block: MessageRow.Block, width: CGFloat, style: MessageListStyle) -> RowNode {
         let space = style.space
+        let src = block.src ?? ""
+        if !src.isEmpty {
+            rowsWithVoiceMemo[src, default: []].insert(measuringKey)
+        }
+        let playback = voiceMemo.flatMap { $0.src == src ? $0 : nil }
+        let expanded = expandedTranscriptions.contains(src)
         return referenceFrame(
             width: width,
             icon: nil,
@@ -2616,20 +2736,32 @@ final class MessageRowMeasurer {
         ) { inner in
             let contentWidth = inner - space.l * 2
             // The play button: $4xl square on $background, Icon at its default
-            // size ($3xl frame, $2xl icon).
+            // size ($3xl frame, $2xl icon), or ActivityIndicator while loading.
             let button = style.space.xxxxl
             let iconFrame: CGFloat = 32
             let iconSize: CGFloat = 24
-            var playerChildren = [RowNode(
-                width: button,
-                height: button,
-                content: .box(fill: self.theme.background, radius: 8),
-                children: [RowNode(
+            let glyph: RowNode
+            switch playback?.status {
+            case "loading":
+                glyph = RowNode(x: (button - 20) / 2, y: (button - 20) / 2, width: 20, height: 20, content: .spinner)
+            default:
+                glyph = RowNode(
                     x: (button - iconFrame) / 2 + (iconFrame - iconSize) / 2,
                     y: (button - iconFrame) / 2 + (iconFrame - iconSize) / 2,
                     width: iconSize,
                     height: iconSize,
-                    content: .icon(.play, self.theme.primaryText)
+                    content: .icon(playback?.status == "playing" ? .stop : .play, self.theme.primaryText)
+                )
+            }
+            var playerChildren = [RowNode(
+                width: button,
+                height: button,
+                content: .tap("row:voicememo:\(src)", opacity: 1, style: TapStyle(press: .opacity(0.5))),
+                children: [RowNode(
+                    width: button,
+                    height: button,
+                    content: .box(fill: self.theme.background, radius: 8),
+                    children: [glyph]
                 )]
             )]
             let waveX = button + space.xl
@@ -2639,7 +2771,10 @@ final class MessageRowMeasurer {
             var durationNode: RowNode?
             if let duration = block.duration {
                 let text = RNText(
-                    NSAttributedString(string: duration, attributes: style.labelS.attributes(color: self.theme.secondaryText)),
+                    NSAttributedString(
+                        string: playback?.time ?? duration,
+                        attributes: style.labelS.attributes(color: self.theme.secondaryText)
+                    ),
                     maxWidth: lineWidth,
                     scale: self.scale
                 )
@@ -2651,10 +2786,25 @@ final class MessageRowMeasurer {
                     y: (waveHeight - self.trimmedHeight(text, style.labelS)) / 2
                 )
             }
+            let candles = self.candles(block.waveform ?? [], width: waveWidth, height: waveHeight)
+            // Tapping or dragging along it seeks, 12pt above and below too.
             var lineChildren = [RowNode(
                 width: waveWidth,
                 height: waveHeight,
-                content: .candles(self.candles(block.waveform ?? [], width: waveWidth, height: waveHeight), self.theme.tertiaryText)
+                content: .tap("row:seek:\(block.seconds ?? 0)\u{1f}\(src)", opacity: 1, style: TapStyle(
+                    press: .none,
+                    slop: UIEdgeInsets(top: 12, left: 0, bottom: 12, right: 0)
+                )),
+                children: [RowNode(
+                    width: waveWidth,
+                    height: waveHeight,
+                    content: .candles(
+                        candles,
+                        self.theme.tertiaryText,
+                        played: (playback?.played ?? 0) * CGFloat(candles.count),
+                        playedColor: self.theme.primaryText
+                    )
+                )]
             )]
             if let durationNode { lineChildren.append(durationNode) }
             playerChildren.append(RowNode(
@@ -2667,33 +2817,59 @@ final class MessageRowMeasurer {
             var children = [RowNode(x: space.l, y: space.l, width: contentWidth, height: button, children: playerChildren)]
             var height = space.l + button
             if let transcription = block.transcription {
-                let more = RNText(
-                    NSAttributedString(string: "See more", attributes: style.labelM.attributes(color: self.theme.tertiaryText)),
-                    maxWidth: contentWidth,
-                    scale: self.scale
-                )
-                let textWidth = contentWidth - space.s - more.size.width
-                let text = RNText(
-                    NSAttributedString(string: transcription, attributes: style.labelM.attributes(color: self.theme.primaryText)),
-                    maxWidth: textWidth,
-                    maxLines: 1,
-                    scale: self.scale
-                )
-                let first = self.trimmed(text, style: style.labelM, x: 0, y: 0)
-                first.width = textWidth
-                // Aligned on their baselines, which for two lines of the same
-                // style puts both at the top, the row keeping the space below.
-                // Measured from develop's layout: the row's height is the
-                // text's without its top trim, rounded up to the pixel.
-                let lineHeight = ceil((text.size.height - style.labelM.trimTop) * self.scale) / self.scale
-                children.append(RowNode(
-                    x: space.l,
-                    y: height + space.l,
-                    width: contentWidth,
-                    height: lineHeight,
-                    children: [first, self.trimmed(more, style: style.labelM, x: textWidth + space.s, y: 0)]
-                ))
-                height += space.l + lineHeight
+                let attributes = style.labelM.attributes(color: self.theme.primaryText)
+                if expanded {
+                    let text = RNText(
+                        NSAttributedString(string: transcription, attributes: attributes),
+                        maxWidth: contentWidth,
+                        scale: self.scale
+                    )
+                    let lineHeight = ceil((text.size.height - style.labelM.trimTop) * self.scale) / self.scale
+                    children.append(RowNode(
+                        x: space.l,
+                        y: height + space.l,
+                        width: contentWidth,
+                        height: lineHeight,
+                        children: [self.trimmed(text, style: style.labelM, x: 0, y: 0)]
+                    ))
+                    height += space.l + lineHeight
+                } else {
+                    let more = RNText(
+                        NSAttributedString(string: "See more", attributes: style.labelM.attributes(color: self.theme.tertiaryText)),
+                        maxWidth: contentWidth,
+                        scale: self.scale
+                    )
+                    let textWidth = contentWidth - space.s - more.size.width
+                    let text = RNText(
+                        NSAttributedString(string: transcription, attributes: attributes),
+                        maxWidth: textWidth,
+                        maxLines: 1,
+                        scale: self.scale
+                    )
+                    let first = self.trimmed(text, style: style.labelM, x: 0, y: 0)
+                    first.width = textWidth
+                    let moreNode = self.trimmed(more, style: style.labelM, x: 0, y: 0)
+                    // Aligned on their baselines, which for two lines of the same
+                    // style puts both at the top, the row keeping the space below.
+                    // Measured from develop's layout: the row's height is the
+                    // text's without its top trim, rounded up to the pixel.
+                    let lineHeight = ceil((text.size.height - style.labelM.trimTop) * self.scale) / self.scale
+                    children.append(RowNode(
+                        x: space.l,
+                        y: height + space.l,
+                        width: contentWidth,
+                        height: lineHeight,
+                        children: [first, RowNode(
+                            x: textWidth + space.s,
+                            y: 0,
+                            width: moreNode.width,
+                            height: moreNode.height,
+                            content: .tap("row:more:\(src)", opacity: 1, style: TapStyle(press: .opacity(0.5))),
+                            children: [moreNode]
+                        )]
+                    ))
+                    height += space.l + lineHeight
+                }
             }
             return RowNode(width: inner, height: height + space.l, children: children)
         }
@@ -2860,6 +3036,10 @@ final class MessageRowMeasurer {
         RowNode(x: x, y: y - style.trimTop, width: text.size.width, height: text.size.height, content: .text(text))
     }
 
+    private func titleHeightOf(_ text: RNText, _ style: MessageListStyle) -> CGFloat {
+        trimmedHeight(text, style.labelM)
+    }
+
     private func trimmedHeight(_ text: RNText, _ style: MessageListStyle.TextStyle) -> CGFloat {
         text.size.height - style.trimTop - style.trimBottom
     }
@@ -2916,7 +3096,9 @@ final class MessageRowMeasurer {
             if let mention = run.mention {
                 attributes[.foregroundColor] = theme.positiveActionText
                 attributes[.backgroundColor] = theme.positiveBackground
-                attributes[.tlonPress] = "mention\u{1F}\(mention)"
+                attributes[.tlonPress] = run.groupMention == true
+                    ? "groupmention\u{1F}\(mention)"
+                    : "mention\u{1F}\(mention)"
             }
             result.append(NSAttributedString(string: run.text, attributes: attributes))
         }
@@ -3187,13 +3369,18 @@ final class MessageRowView: UIView {
                 x: frame.minX + PixelGrid.round((frame.width - image.size.width) / 2, scale: scale, text: false),
                 y: frame.minY + PixelGrid.round((frame.height - image.size.height) / 2, scale: scale, text: false)
             ))
-        case let .candles(rects, color):
-            context.setFillColor(color.cgColor)
-            for rect in rects {
-                let candle = rect.offsetBy(dx: frame.minX, dy: frame.minY)
-                context.addPath(circularRoundedRect(candle, radius: candle.width / 2))
+        case let .candles(rects, color, played, playedColor):
+            for (fill, range) in [(playedColor, rects.indices.filter { CGFloat($0) < played }),
+                                  (color, rects.indices.filter { CGFloat($0) >= played })]
+                where !range.isEmpty
+            {
+                context.setFillColor(fill.cgColor)
+                for index in range {
+                    let candle = rects[index].offsetBy(dx: frame.minX, dy: frame.minY)
+                    context.addPath(circularRoundedRect(candle, radius: candle.width / 2))
+                }
+                context.fillPath()
             }
-            context.fillPath()
         case let .icon(icon, color):
             icon.draw(in: frame, color: color, context: context)
         }
@@ -3247,6 +3434,7 @@ enum MessageIcon: Equatable {
     case channelNote
     case arrowRef
     case play
+    case stop
     case wave
     case channelTalk
     case channelGalleries
@@ -3336,6 +3524,9 @@ enum MessageIcon: Equatable {
         case .play:
             svg("M8 7L17 12L8 17V7Z")
             filled = true
+        case .stop:
+            // Stop.svg: filled only, no stroke.
+            svgFill("M7 9C7 7.89543 7.89543 7 9 7H15C16.1046 7 17 7.89543 17 9V15C17 16.1046 16.1046 17 15 17H9C7.89543 17 7 16.1046 7 15V9Z")
         case .wave:
             svg("M0.6 5.475V7.725M3.6 0.6V12.6M6.6 4.35V8.85M9.6 2.1V11.1M12.6 5.1V8.1")
             lineWidth = 1.2

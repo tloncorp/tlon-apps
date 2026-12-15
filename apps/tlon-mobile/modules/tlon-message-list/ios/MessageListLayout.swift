@@ -342,6 +342,13 @@ final class MessageListCell: UICollectionViewCell {
         return id
     }
 
+    /// The tap target under `point` and its frame in the cell, counting its
+    /// hitSlop: for a control that also cares where it was touched.
+    func tapTargetFrame(at point: CGPoint) -> (id: String, frame: CGRect)? {
+        guard let item = tapItem(at: point), case let .tap(id, _, _) = item.content else { return nil }
+        return (id, item.frame)
+    }
+
     private func exactTapItem(at point: CGPoint) -> RowDrawItem? {
         segmentViews.filter { !$0.isHidden }.flatMap(\.items).filter(\.isTap).reversed()
             .first { $0.frame.contains(point) }

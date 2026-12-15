@@ -6,6 +6,10 @@ import type {
   NativeMessageMenuSelection,
 } from '../../ChatMessage/nativeMessageMenu';
 import type { NativeRowPress } from './nativeRowPresses';
+import type {
+  NativeVoiceMemoPlayback,
+  NativeVoiceMemoScrub,
+} from './nativeVoiceMemos';
 import type { NativeAvatar, NativeMessageRow } from './messageRows';
 
 export type NativeMessageListLayoutReport = {
@@ -82,6 +86,10 @@ export type NativeMessageListProps = {
   onPressCard?: (press: NativeCardPress) => void;
   /** One of a message's own controls was tapped (useNativeRowPresses). */
   onPressControl?: (press: NativeRowPress) => void;
+  /** The voice memo being played, drawn with its progress. */
+  voiceMemo?: NativeVoiceMemoPlayback | null;
+  /** A voice memo's waveform is being dragged along. */
+  onScrubVoiceMemo?: (scrub: NativeVoiceMemoScrub) => void;
   /**
    * A message was held: show its menu with `presentMenu`, or for a reaction
    * chip, who reacted (useNativeRowMenu).

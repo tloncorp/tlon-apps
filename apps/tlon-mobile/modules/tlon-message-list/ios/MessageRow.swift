@@ -3,9 +3,16 @@ import UIKit
 // Mirrors NativeMessageRow in messageRows.ts.
 struct MessageRow: Decodable {
     struct Author: Decodable {
+        struct Bot: Decodable {
+            let text: String
+            let offline: Bool
+        }
+
         let name: String
         let time: String
         let edited: Bool?
+        /// A bot's badge (BotBadge).
+        let bot: Bot?
     }
 
     struct Notice: Decodable {
@@ -14,7 +21,10 @@ struct MessageRow: Decodable {
     }
 
     struct Reaction: Decodable {
+        /// What a press sends: the stored value, maybe a legacy shortcode.
         let value: String
+        /// What is drawn.
+        let emoji: String
         let count: Int
         let mine: Bool?
     }
@@ -24,6 +34,8 @@ struct MessageRow: Decodable {
             let label: String
             let time: String
             let contactIds: [String]
+            /// "notify" or "quiet" while the thread has unread replies.
+            let unread: String?
         }
 
         let replies: Replies?
@@ -43,6 +55,8 @@ struct MessageRow: Decodable {
         let color: String?
         /// In $tertiaryText.
         let quiet: Bool?
+        /// A group mention: pressing it opens the group.
+        let groupMention: Bool?
     }
 
     /// A list level: its own line, then its items.
@@ -80,8 +94,14 @@ struct MessageRow: Decodable {
         let size: String?
         let ext: String?
         let uploading: Bool?
+        // Code: which of the message's code blocks this is, and whether its
+        // Copy reads "Copied".
+        let index: Int?
+        let copied: Bool?
         // Voice memos and videos.
         let duration: String?
+        /// A voice memo's length in seconds, where known.
+        let seconds: CGFloat?
         let waveform: [CGFloat]?
         let transcription: String?
         let poster: String?
@@ -313,6 +333,8 @@ struct MessageRow: Decodable {
     let unreadDivider: String?
     let startsBlock: Bool
     let notice: Notice?
+    /// Holding it opens no menu.
+    let noMenu: Bool?
     let blocks: [Block]
     let reactions: [Reaction]?
     let summary: Summary?
@@ -367,12 +389,16 @@ struct MessageListStyle: Decodable {
         let s: CGFloat
         let m: CGFloat
         let l: CGFloat
+        let xl: CGFloat
         let xxl: CGFloat
     }
 
     let body: TextStyle
     /// SizableText at its default size (an image's load-failure label).
     let sizableText: TextStyle
+    /// A Badge's text (a bot's badge).
+    let badgeText: TextStyle
+    let unreadDotSize: CGFloat
     let labelS: TextStyle
     let labelM: TextStyle
     let labelL: TextStyle
@@ -411,6 +437,9 @@ struct MessageListTheme {
     var negativeActionText: UIColor = .systemRed
     var activeBorder: UIColor = .systemFill
     var positiveBorder: UIColor = .systemFill
+    var neutralUnreadDot: UIColor = .tertiaryLabel
+    var orange: UIColor = .systemOrange
+    var orangeSoft: UIColor = .secondarySystemBackground
 
     init() {}
 
@@ -426,6 +455,9 @@ struct MessageListTheme {
         if let value = record.negativeActionText { negativeActionText = value }
         if let value = record.activeBorder { activeBorder = value }
         if let value = record.positiveBorder { positiveBorder = value }
+        if let value = record.neutralUnreadDot { neutralUnreadDot = value }
+        if let value = record.orange { orange = value }
+        if let value = record.orangeSoft { orangeSoft = value }
     }
 }
 
@@ -498,4 +530,15 @@ extension UIColor {
             return nil
         }
     }
+}
+
+/// How the voice memo being played is going (NativeVoiceMemoPlayback).
+struct VoiceMemoPlayback: Equatable {
+    let src: String
+    /// "playing", "paused", "loading", or nil before it has loaded.
+    let status: String?
+    /// How much has played, from 0 to 1.
+    let played: CGFloat
+    /// The time played so far, shown in place of the length once loaded.
+    let time: String?
 }

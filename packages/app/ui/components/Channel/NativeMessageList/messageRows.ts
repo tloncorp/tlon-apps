@@ -1,6 +1,7 @@
 import type { ContentReference } from '@tloncorp/shared/domain';
 import type * as db from '@tloncorp/shared/db';
 import {
+  ALL_MENTION_ID,
   type BlockData,
   type InlineData,
   type ListData,
@@ -53,6 +54,8 @@ export type NativeTextRun = {
   code?: true;
   link?: string;
   mention?: string;
+  /** A group mention (@all or a role); pressing it opens the group. */
+  groupMention?: true;
   /** In $tertiaryText, as an inline quote is. */
   quiet?: true;
 };
@@ -68,7 +71,16 @@ export type NativeMessageBlock =
   | { type: 'list'; list: NativeList }
   | { type: 'rule' }
   | { type: 'bigEmoji'; text: string }
-  | { type: 'code'; runs: HighlightedCodeRun[] }
+  /**
+   * CodeBlock. `index` counts a message's own code blocks, naming the one
+   * Copy copies; `copied` while its Copy reads "Copied".
+   */
+  | {
+      type: 'code';
+      runs: HighlightedCodeRun[];
+      index?: number;
+      copied?: true;
+    }
   /** Width and height are the image's pixels, 0 when the post did not say. */
   | {
       type: 'image';
@@ -90,10 +102,14 @@ export type NativeMessageBlock =
       /** What a press opens (NativeRowPress); absent when it opens nothing. */
       press?: string;
     }
-  /** VoiceMemoBlock, before it is played. */
+  /** VoiceMemoBlock; how playback is going comes separately (voiceMemo). */
   | {
       type: 'voicememo';
+      /** The memo's file, which playback is keyed by. */
+      src: string;
       duration: string | null;
+      /** Its length in seconds, for seeking before it has loaded. */
+      seconds: number | null;
       waveform: number[];
       transcription: string | null;
     }
@@ -266,8 +282,16 @@ export type NativeMessageRow = {
   /** Changes whenever anything the row draws changes. */
   hash: string;
   authorId: string;
-  /** Present only on the first message of an author's run. */
-  author: { name: string; time: string; edited?: true } | null;
+  /**
+   * Present only on the first message of an author's run; `bot` is a bot's
+   * badge (BotBadge), `offline` drawing it as a warning.
+   */
+  author: {
+    name: string;
+    time: string;
+    edited?: true;
+    bot?: { text: string; offline: boolean };
+  } | null;
   dayDivider: string | null;
   unreadDivider: string | null;
   /** Extra space above a row that starts a new author's run. */
@@ -277,11 +301,20 @@ export type NativeMessageRow = {
    * blocked author. `action` is the button beside the label.
    */
   notice?: { label: string; action?: string };
+  /** Holding it opens no menu, as for a notice or a message that is gone. */
+  noMenu?: true;
   blocks: NativeMessageBlock[];
-  reactions?: { value: string; count: number; mine?: true }[];
+  /** `value` is what a press sends, `emoji` what is drawn. */
+  reactions?: { value: string; emoji: string; count: number; mine?: true }[];
   /** The line under a message: its replies, an edit, a failed send. */
   summary?: {
-    replies?: { label: string; time: string; contactIds: string[] };
+    /** `unread`: the thread has unread replies, `notify` for ones that notify. */
+    replies?: {
+      label: string;
+      time: string;
+      contactIds: string[];
+      unread?: 'notify' | 'quiet';
+    };
     edited?: true;
     failed?: string;
   };
@@ -319,6 +352,16 @@ export type BuildMessageRowsOptions = {
   hasOlderPosts?: boolean;
   showDividers?: boolean;
   resolveName: (contactId: string, contact?: db.Contact | null) => string;
+  /** A role's title, for group mentions; pass a stable one. */
+  resolveRole?: (roleId: string) => string | undefined;
+  /** A bot's badge (botBadgeLabel); pass a stable one. */
+  resolveBotBadge?: (
+    authorId: string
+  ) => { text: string; offline: boolean } | null;
+  /** Whether a post's thread has unread replies, and whether they notify. */
+  lookupThreadUnread?: (post: db.Post) => 'notify' | 'quiet' | null;
+  /** Which of a post's code blocks was just copied, if any. */
+  lookupCopiedCode?: (postId: string) => number | null;
   currentUserId: string;
   /** Show reply counts under messages; off inside a thread. */
   showReplies?: boolean;
@@ -350,6 +393,8 @@ export type NativeMessageRowCache = WeakMap<
     cards: NativeCardPost | null;
     feedback: NativeFeedback | null;
     before: string | undefined;
+    threadUnread: 'notify' | 'quiet' | null;
+    copiedCode: number | null;
     row: NativeMessageRow;
   }
 >;
@@ -385,7 +430,9 @@ export function buildNativeMessageRows(
       ) &&
       (options.lookupCards?.(post) ?? null) === cached.cards &&
       (options.lookupFeedback?.(post) ?? null) === cached.feedback &&
-      options.contentBefore?.(post.id) === cached.before
+      options.contentBefore?.(post.id) === cached.before &&
+      (options.lookupThreadUnread?.(post) ?? null) === cached.threadUnread &&
+      (options.lookupCopiedCode?.(post.id) ?? null) === cached.copiedCode
     ) {
       return cached.row;
     }
@@ -393,6 +440,8 @@ export function buildNativeMessageRows(
     const cards = options.lookupCards?.(post) ?? null;
     const feedback = options.lookupFeedback?.(post) ?? null;
     const before = options.contentBefore?.(post.id);
+    const threadUnread = options.lookupThreadUnread?.(post) ?? null;
+    const copiedCode = options.lookupCopiedCode?.(post.id) ?? null;
     const row = buildRow(
       post,
       previous,
@@ -400,6 +449,8 @@ export function buildNativeMessageRows(
       cards,
       feedback,
       before,
+      threadUnread,
+      copiedCode,
       (reference) => {
         const data = lookup(options, reference);
         references.push([reference, data]);
@@ -413,6 +464,8 @@ export function buildNativeMessageRows(
       cards,
       feedback,
       before,
+      threadUnread,
+      copiedCode,
       row,
     });
     return row;
@@ -439,7 +492,9 @@ function sameRowOptions(
     a.currentUserId === b.currentUserId &&
     a.isAuthorBlocked === b.isAuthorBlocked &&
     a.isRevealed === b.isRevealed &&
-    a.resolveName === b.resolveName
+    a.resolveName === b.resolveName &&
+    a.resolveRole === b.resolveRole &&
+    a.resolveBotBadge === b.resolveBotBadge
   );
 }
 
@@ -456,10 +511,14 @@ function buildRow(
     isAuthorBlocked,
     isRevealed,
     resolveName,
+    resolveRole,
+    resolveBotBadge,
   }: BuildMessageRowsOptions,
   cards: NativeCardPost | null,
   feedback: NativeFeedback | null,
   before: string | undefined,
+  threadUnread: 'notify' | 'quiet' | null,
+  copiedCode: number | null,
   lookupReference: NativeReferenceLookup
 ): NativeMessageRow {
   const placement = getPostRowPlacement({
@@ -474,6 +533,7 @@ function buildRow(
   const notice = moderationNotice(post, isAuthorBlocked, isRevealed);
   // Notices and notes stand in for the whole message, author line included.
   const showAuthor = placement.showAuthor && !notice && post.type !== 'notice';
+  const bot = post.isBot ? (resolveBotBadge?.(post.authorId) ?? null) : null;
   const row: Omit<NativeMessageRow, 'hash'> = {
     key: post.id,
     authorId: post.authorId,
@@ -482,6 +542,7 @@ function buildRow(
           name: resolveName(post.authorId, post.author),
           time: post.sentAt ? makePrettyTime(new Date(post.sentAt)) : '',
           ...(post.isEdited ? { edited: true as const } : {}),
+          ...(bot ? { bot } : {}),
         }
       : null,
     dayDivider:
@@ -491,16 +552,57 @@ function buildRow(
       : null,
     startsBlock: placement.isFirstPostOfBlock,
     ...(notice ? { notice } : {}),
+    // As Scroller and ChatMessage: no menu for a note or a masked message.
+    ...(notice || post.type === 'notice' ? { noMenu: true as const } : {}),
     blocks: notice
       ? []
-      : messageBlocks(post, cards, { resolveName, lookupReference }),
+      : numberCodeBlocks(
+          messageBlocks(post, cards, {
+            resolveName,
+            resolveRole,
+            lookupReference,
+          }),
+          copiedCode
+        ),
     ...(notice
       ? {}
-      : auxiliary(post, { showAuthor, showReplies, currentUserId })),
+      : auxiliary(post, {
+          showAuthor,
+          showReplies,
+          currentUserId,
+          threadUnread,
+        })),
     ...(feedback && !notice ? { feedback } : {}),
     ...(before != null ? { before } : {}),
   };
   return { ...row, hash: hashString(JSON.stringify(row)) };
+}
+
+function numberCodeBlocks(
+  blocks: NativeMessageBlock[],
+  copied: number | null
+): NativeMessageBlock[] {
+  let index = -1;
+  return blocks.map((block) => {
+    if (block.type !== 'code') return block;
+    index += 1;
+    return {
+      ...block,
+      index,
+      ...(index === copied ? { copied: true as const } : {}),
+    };
+  });
+}
+
+/** The text of a row's `index`th code block, as its Copy copies it. */
+export function nativeCodeBlockText(
+  row: NativeMessageRow,
+  index: number
+): string | null {
+  const block = row.blocks.filter((item) => item.type === 'code')[index];
+  return block?.type === 'code'
+    ? block.runs.map((run) => run.text).join('')
+    : null;
 }
 
 // As PostModeration chooses what to show in place of a message.
@@ -531,14 +633,23 @@ function auxiliary(
     showAuthor,
     showReplies,
     currentUserId,
-  }: { showAuthor: boolean; showReplies: boolean; currentUserId: string }
+    threadUnread,
+  }: {
+    showAuthor: boolean;
+    showReplies: boolean;
+    currentUserId: string;
+    threadUnread: 'notify' | 'quiet' | null;
+  }
 ): Pick<NativeMessageRow, 'reactions' | 'summary' | 'delivery'> {
   const result: Pick<NativeMessageRow, 'reactions' | 'summary' | 'delivery'> =
     {};
   if (post.reactions?.length) {
     const details = computeReactionDetails(post.reactions, currentUserId);
     result.reactions = details.list.map((reaction) => ({
-      value: getNativeEmoji(reaction.value) || '❓',
+      // ReactionsDisplay presses with the stored value, which can be a
+      // legacy shortcode, and draws it as its emoji.
+      value: reaction.value,
+      emoji: getNativeEmoji(reaction.value) || '❓',
       count: reaction.count,
       ...(reaction.value === details.self.value ? { mine: true as const } : {}),
     }));
@@ -550,6 +661,7 @@ function auxiliary(
       label: `${replyCount} ${replyCount > 1 ? 'replies' : 'reply'}`,
       time: `${formatDistanceToNow(replyTime)} ago`,
       contactIds: replyContactIds,
+      ...(threadUnread ? { unread: threadUnread } : {}),
     };
   }
   if (!showAuthor && post.isEdited) {
@@ -608,8 +720,10 @@ export function nativeReferenceKey(reference: ContentReference) {
   }
 }
 
-type BlockContext = {
-  resolveName: BuildMessageRowsOptions['resolveName'];
+/** How names in text are shown: contacts, and roles in group mentions. */
+type Names = Pick<BuildMessageRowsOptions, 'resolveName' | 'resolveRole'>;
+
+type BlockContext = Names & {
   lookupReference: NativeReferenceLookup;
   /** Inside a reference, where references are left out (ReferenceBlock). */
   nested?: boolean;
@@ -647,7 +761,11 @@ function toNativeBlocks(
 ): NativeMessageBlock[] {
   let blocks: BlockData[];
   try {
-    blocks = convertContent(post.content, post.blob ?? undefined);
+    // A failed edit shows the message as it was (StaticChatMessage).
+    blocks = convertContent(
+      post.editStatus === 'failed' ? post.lastEditContent : post.content,
+      post.blob ?? undefined
+    );
   } catch (e) {
     console.error('Failed to convert post content:', e);
     return [];
@@ -669,7 +787,6 @@ function toNativeBlock(
   block: BlockData,
   context: BlockContext
 ): NativeMessageBlock {
-  const { resolveName } = context;
   switch (block.type) {
     case 'reference':
       return context.nested
@@ -681,20 +798,20 @@ function toNativeBlock(
               : { press: rowPress('ref', nativeReferenceKey(block)) }),
           };
     case 'paragraph':
-      return { type: 'text', runs: toRuns(block.content, {}, resolveName) };
+      return { type: 'text', runs: toRuns(block.content, {}, context) };
     case 'blockquote':
       return {
         type: 'blockquote',
-        runs: toRuns(block.content, {}, resolveName),
+        runs: toRuns(block.content, {}, context),
       };
     case 'header':
       return {
         type: 'header',
         level: Number(block.level.slice(1)),
-        runs: toRuns(block.children, {}, resolveName),
+        runs: toRuns(block.children, {}, context),
       };
     case 'list':
-      return { type: 'list', list: toNativeList(block.list, resolveName) };
+      return { type: 'list', list: toNativeList(block.list, context) };
     case 'rule':
       return { type: 'rule' };
     case 'link':
@@ -705,6 +822,8 @@ function toNativeBlock(
       const memo = block.voiceMemo;
       return {
         type: 'voicememo',
+        src: memo.fileUri,
+        seconds: memo.duration ?? null,
         duration:
           memo.duration != null
             ? makePrettyTimeFromMs(memo.duration * 1000)
@@ -738,7 +857,7 @@ function toNativeBlock(
       return {
         type: 'table',
         cells: [block.header, ...block.rows].map((row) =>
-          row.cells.map((cell) => toRuns(cell.content, {}, resolveName))
+          row.cells.map((cell) => toRuns(cell.content, {}, context))
         ),
         align: block.align,
       };
@@ -1013,17 +1132,14 @@ function toNativeFile(
     ext: extension && extension.length <= 4 ? extension.toUpperCase() : null,
     uploading,
     ...(file.fileUri && !uploading && !context.nested
-      ? { press: rowPress('url', file.fileUri) }
+      ? { press: rowPress('file', file.fileUri) }
       : {}),
   };
 }
 
-function toNativeList(
-  list: ListData,
-  resolveName: BuildMessageRowsOptions['resolveName']
-): NativeList {
+function toNativeList(list: ListData, names: Names): NativeList {
   return {
-    runs: list.content.length ? toRuns(list.content, {}, resolveName) : null,
+    runs: list.content.length ? toRuns(list.content, {}, names) : null,
     items: (list.children ?? []).map((child, index) => {
       const marker = listItemMarkerType(list.type ?? 'unordered', child);
       return {
@@ -1033,7 +1149,7 @@ function toNativeList(
             : marker === 'unordered'
               ? '•︎'
               : null,
-        list: toNativeList(child, resolveName),
+        list: toNativeList(child, names),
       };
     }),
   };
@@ -1070,7 +1186,7 @@ type RunStyle = Omit<NativeTextRun, 'text'>;
 function toRuns(
   inlines: InlineData[],
   style: RunStyle,
-  resolveName: BuildMessageRowsOptions['resolveName']
+  names: Names
 ): NativeTextRun[] {
   const runs: NativeTextRun[] = [];
   const push = (text: string, extra: RunStyle = {}) => {
@@ -1090,27 +1206,35 @@ function toRuns(
         push(inline.text || inline.href, { link: inline.href });
         break;
       case 'mention':
-        push(resolveName(inline.contactId), { mention: inline.contactId });
+        push(names.resolveName(inline.contactId), {
+          mention: inline.contactId,
+        });
         break;
       case 'groupMention':
-        push(`@${inline.group}`, { mention: inline.group });
+        // As InlineGroupMention: "all" for everyone, else the role's title.
+        push(
+          `@${
+            inline.group === ALL_MENTION_ID || inline.group === 'all'
+              ? 'all'
+              : (names.resolveRole?.(inline.group) ?? inline.group)
+          }`,
+          { mention: inline.group, groupMention: true }
+        );
         break;
       case 'style': {
         const key = inline.style === 'strikethrough' ? 'strike' : inline.style;
-        runs.push(
-          ...toRuns(inline.children, { ...style, [key]: true }, resolveName)
-        );
+        runs.push(...toRuns(inline.children, { ...style, [key]: true }, names));
         break;
       }
       case 'task':
         push(inline.checked ? '☑ ' : '☐ ');
-        runs.push(...toRuns(inline.children, style, resolveName));
+        runs.push(...toRuns(inline.children, style, names));
         break;
       case 'blockquote':
         // InlineBlockquote: " > " and the quote, in $tertiaryText.
         runs.push(
           { text: ' > ', ...style, quiet: true },
-          ...toRuns(inline.children, { ...style, quiet: true }, resolveName),
+          ...toRuns(inline.children, { ...style, quiet: true }, names),
           { text: ' ', ...style, quiet: true }
         );
         break;

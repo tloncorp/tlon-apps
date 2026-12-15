@@ -1,3 +1,4 @@
+import { AnalyticsEvent, trackEvent } from '@tloncorp/shared';
 import type * as db from '@tloncorp/shared/db';
 import { useCallback, useMemo } from 'react';
 
@@ -14,7 +15,11 @@ import type { NativeFeedbackPress } from './nativeFeedback';
  * - `reveal`: a hidden or blocked message's "Show anyway"
  * - `feedback`: a bot reply's thumbs or bot run (id: up, down or lens)
  * - `open`: a block or inline run (id: "<kind><US><value>", kind one of
- *   image, video, url, mention, ref)
+ *   image, video, url, file, mention, groupmention, ref)
+ * - `copy`: a code block's Copy (id: which of the message's code blocks)
+ * - `voicememo`: a voice memo's play button (id: its file)
+ * - `seek`: a tap on a voice memo's waveform (id:
+ *   "<fraction><US><seconds><US><file>")
  */
 export type NativeRowPress = {
   postId: string;
@@ -25,7 +30,10 @@ export type NativeRowPress = {
     | 'retry'
     | 'reveal'
     | 'feedback'
-    | 'open';
+    | 'open'
+    | 'voicememo'
+    | 'seek'
+    | 'copy';
   id: string;
 };
 
@@ -45,6 +53,8 @@ export function useNativeRowPresses({
   onReveal,
   pressReference,
   pressFeedback,
+  pressVoiceMemo,
+  onCopyCode,
 }: {
   posts: db.Post[];
   currentUserId: string;
@@ -60,8 +70,13 @@ export function useNativeRowPresses({
   pressReference?: (key: string) => void;
   /** useNativeFeedback's pressFeedback. */
   pressFeedback?: (press: NativeFeedbackPress) => void;
+  /** useNativeVoiceMemos' pressVoiceMemo. */
+  pressVoiceMemo?: (control: 'voicememo' | 'seek', id: string) => void;
+  /** A code block's Copy: which of the post's code blocks. */
+  onCopyCode?: (post: db.Post, index: number) => void;
 }): (press: NativeRowPress) => void {
-  const { onGoToUserProfile, openExternalLink } = useNavigation();
+  const { onGoToUserProfile, onGoToGroupSettings, openExternalLink } =
+    useNavigation();
   const postsById = useMemo(
     () => new Map(posts.map((post) => [post.id, post])),
     [posts]
@@ -71,6 +86,13 @@ export function useNativeRowPresses({
       const post = postsById.get(press.postId);
       if (!post) return;
       switch (press.control) {
+        case 'voicememo':
+        case 'seek':
+          pressVoiceMemo?.(press.control, press.id);
+          return;
+        case 'copy':
+          onCopyCode?.(post, Number(press.id));
+          return;
         case 'author':
           onGoToUserProfile?.(press.id);
           return;
@@ -81,7 +103,10 @@ export function useNativeRowPresses({
           onPressReplies?.(post);
           return;
         case 'retry':
-          void onPressRetry?.(post);
+          // As StaticChatMessage's handleRetryPressed.
+          onPressRetry?.(post).catch((e) => {
+            console.error('Failed to retry post', e);
+          });
           return;
         case 'reveal':
           onReveal?.(post.id);
@@ -104,10 +129,20 @@ export function useNativeRowPresses({
               onPressVideo?.(post, value);
               return;
             case 'url':
+              trackEvent(AnalyticsEvent.ExternalLinkOpened);
               void openExternalLink(value);
+              return;
+            case 'file':
+              // As FileUploadPreview: tracked once it has opened.
+              void openExternalLink(value).then(() =>
+                trackEvent(AnalyticsEvent.FileOpened)
+              );
               return;
             case 'mention':
               onGoToUserProfile?.(value);
+              return;
+            case 'groupmention':
+              onGoToGroupSettings?.();
               return;
             case 'ref':
               pressReference?.(value);
@@ -119,6 +154,8 @@ export function useNativeRowPresses({
     [
       canReact,
       currentUserId,
+      onCopyCode,
+      onGoToGroupSettings,
       onGoToUserProfile,
       onPressImage,
       onPressReplies,
@@ -129,6 +166,7 @@ export function useNativeRowPresses({
       postsById,
       pressFeedback,
       pressReference,
+      pressVoiceMemo,
     ]
   );
 }

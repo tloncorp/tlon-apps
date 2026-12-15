@@ -1,6 +1,8 @@
 import type { ChannelAction } from '@tloncorp/shared';
 import type * as db from '@tloncorp/shared/db';
+import { resolveThreadUnread } from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
+import * as Clipboard from 'expo-clipboard';
 import {
   type ReactElement,
   forwardRef,
@@ -19,7 +21,10 @@ import {
   useContactIndex,
   useCurrentUserId,
 } from '../../../contexts/appDataContext';
+import { useOptionalChannelContext } from '../../../contexts/channel';
 import type { A2UIActionCompletion } from '../../../contexts/componentsKits';
+import { useThreadUnreads } from '../../../contexts/threadUnreads';
+import { botBadgeLabel } from '../../BotBadge';
 import { useOpenVideoViewer } from '../../VideoPreview';
 import { resolveContactNameProps } from '../../contactNameResolver';
 import {
@@ -40,7 +45,9 @@ import {
   buildNativeAvatar,
   buildNativeMessageRows,
   createNativeMessageRowCache,
+  nativeCodeBlockText,
   nativeRowContactIds,
+  type NativeMessageRow,
 } from './messageRows';
 import { useNativeArrivals } from './nativeArrivals';
 import { useNativeCards } from './nativeCards';
@@ -48,6 +55,7 @@ import { useNativeFeedback } from './nativeFeedback';
 import { useNativeReferences } from './nativeReferences';
 import { useNativeRowMenu } from './nativeRowMenu';
 import { useNativeRowPresses } from './nativeRowPresses';
+import { useNativeVoiceMemos } from './nativeVoiceMemos';
 
 export type NativePostListProps = {
   /** The channel's visible posts, oldest first; the list holds one back. */
@@ -154,6 +162,58 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
         }).children,
       [calm.disableNicknames, contactIndex]
     );
+    // Group mentions show the role's title, as InlineGroupMention does.
+    const channelContext = useOptionalChannelContext();
+    const { data: group } = store.useGroupPreview(
+      channelContext?.groupId ?? ''
+    );
+    const resolveRole = useCallback(
+      (roleId: string) =>
+        group?.roles?.find((role) => role.id === roleId)?.title || undefined,
+      [group?.roles]
+    );
+    const resolveBotBadge = useCallback(
+      (authorId: string) =>
+        botBadgeLabel(authorId, contactIndex?.[authorId], true),
+      [contactIndex]
+    );
+    const threadUnreads = useThreadUnreads();
+    const lookupThreadUnread = useCallback(
+      (post: db.Post): 'notify' | 'quiet' | null => {
+        const unread = resolveThreadUnread(threadUnreads, post);
+        if (!unread?.count) return null;
+        return unread.notify ? 'notify' : 'quiet';
+      },
+      [threadUnreads]
+    );
+    // A code block's Copy reads "Copied" for a moment after, as useCopy's.
+    const [copiedCode, setCopiedCode] = useState<{
+      postId: string;
+      index: number;
+    } | null>(null);
+    const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(
+      () => () => {
+        if (copyTimer.current) clearTimeout(copyTimer.current);
+      },
+      []
+    );
+    const copyCode = useCallback(
+      async (text: string, postId: string, index: number) => {
+        if (!(await Clipboard.setStringAsync(text))) return;
+        setCopiedCode({ postId, index });
+        if (copyTimer.current) clearTimeout(copyTimer.current);
+        copyTimer.current = setTimeout(() => setCopiedCode(null), 2000);
+      },
+      []
+    );
+    // The rows as last built, for presses that need what a row drew.
+    const rowsRef = useRef<NativeMessageRow[]>([]);
+    const lookupCopiedCode = useCallback(
+      (postId: string) =>
+        copiedCode?.postId === postId ? copiedCode.index : null,
+      [copiedCode]
+    );
     const blockedIds = useMemo(
       () => new Set((blockedContacts ?? []).map((contact) => contact.id)),
       [blockedContacts]
@@ -198,18 +258,38 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
       onShowEmojiPicker,
     });
     const openVideoViewer = useOpenVideoViewer();
+    const { playback, pressVoiceMemo, scrubVoiceMemo } = useNativeVoiceMemos();
     const pressControl = useNativeRowPresses({
       posts,
       currentUserId,
       canReact: canWrite,
       onPressImage,
-      onPressVideo: (_post, src) => openVideoViewer({ src }),
+      // With its poster, as VideoPreview opens it.
+      onPressVideo: (post, src) => {
+        const video = rowsRef.current
+          .find((row) => row.key === post.id)
+          ?.blocks.find(
+            (block) =>
+              block.type === 'video' && block.press?.endsWith(`\u001f${src}`)
+          );
+        openVideoViewer({
+          src,
+          posterUri:
+            video?.type === 'video' ? (video.poster ?? undefined) : undefined,
+        });
+      },
+      onCopyCode: (post, index) => {
+        const row = rowsRef.current.find((item) => item.key === post.id);
+        const text = row ? nativeCodeBlockText(row, index) : null;
+        if (text != null) copyCode(text, post.id, index);
+      },
       onPressReplies,
       onPressRetry,
       onReveal: (postId) =>
         setRevealed((previous) => new Set(previous).add(postId)),
       pressReference,
       pressFeedback,
+      pressVoiceMemo,
     });
 
     const [cache] = useState(createNativeMessageRowCache);
@@ -240,6 +320,10 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
           showDividers,
           showReplies,
           resolveName,
+          resolveRole,
+          resolveBotBadge,
+          lookupThreadUnread,
+          lookupCopiedCode,
           currentUserId,
           isAuthorBlocked,
           isRevealed,
@@ -260,13 +344,20 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
         lookupCards,
         lookupFeedback,
         lookupReference,
+        lookupCopiedCode,
+        lookupThreadUnread,
         posts,
+        resolveBotBadge,
         resolveName,
+        resolveRole,
         showDividers,
         showReplies,
         unreadCount,
       ]
     );
+    useEffect(() => {
+      rowsRef.current = rows;
+    }, [rows]);
     const avatars = useMemo(
       () =>
         Object.fromEntries(
@@ -422,9 +513,12 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
           onLayoutReport={handleLayoutReport}
           onPressCard={pressCard}
           onPressControl={pressControl}
+          voiceMemo={playback}
+          onScrubVoiceMemo={scrubVoiceMemo}
           onPressRow={(key) => {
             const post = onPressPost && posts.find((item) => item.id === key);
-            if (post) onPressPost?.(post);
+            // As Scroller: a deleted message does nothing when pressed.
+            if (post && !post.isDeleted) onPressPost?.(post);
           }}
           onLongPressRow={requestMenu}
           onMenuSelect={selectMenu}

@@ -31,7 +31,7 @@ vi.mock('../../PostContent/BlockRenderer', () => ({
 vi.mock('@tloncorp/ui', () => ({
   Text: 'Text',
   makeSigil: () => '<svg/>',
-  getNativeEmoji: (value: string) => value,
+  getNativeEmoji: (value: string) => (value === ':+1:' ? '👍' : value),
   FilePreview: { fileExtensionFrom: () => 'pdf' },
 }));
 
@@ -197,6 +197,40 @@ describe('buildNativeMessageRows', () => {
     expect(unread[1].unreadDivider).not.toBeNull();
   });
 
+  it('presses a legacy shortcode reaction by its stored value', () => {
+    // ReactionsDisplay removes the user's reaction only when the pressed value
+    // equals the stored one, so the row must send the shortcode, not the emoji.
+    const [row] = buildNativeMessageRows(
+      [
+        {
+          ...post('1', '~bus', DAY, [text('a')]),
+          reactions: [{ contactId: '~zod', postId: '1', value: ':+1:' }],
+        },
+      ],
+      { resolveName, currentUserId }
+    );
+    expect(row.reactions).toEqual([
+      { value: ':+1:', emoji: '👍', count: 1, mine: true },
+    ]);
+  });
+
+  it('opens no menu on a deleted message, and shows a failed edit as it was', () => {
+    const rows = buildNativeMessageRows(
+      [
+        { ...post('1', '~bus', DAY, [text('a')]), isDeleted: true },
+        {
+          ...post('2', '~bus', DAY + 1000, [text('new')]),
+          editStatus: 'failed',
+          lastEditContent: JSON.stringify([text('old')]),
+        },
+      ],
+      { resolveName, currentUserId }
+    );
+    expect(rows[0].noMenu).toBe(true);
+    expect(rows[1].noMenu).toBeUndefined();
+    expect(rows[1].blocks).toEqual([{ type: 'text', runs: [{ text: 'old' }] }]);
+  });
+
   it('marks my reaction and summarises replies and edits under a message', () => {
     const [row] = buildNativeMessageRows(
       [
@@ -215,8 +249,8 @@ describe('buildNativeMessageRows', () => {
       { resolveName, currentUserId }
     );
     expect(row.reactions).toEqual([
-      { value: '👍', count: 2, mine: true },
-      { value: '❤️', count: 1 },
+      { value: '👍', emoji: '👍', count: 2, mine: true },
+      { value: '❤️', emoji: '❤️', count: 1 },
     ]);
     expect(row.summary?.replies).toMatchObject({
       label: '2 replies',
