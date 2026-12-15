@@ -7,7 +7,7 @@
     d=channels-ver, cv=chat-ver, ac=acp
 /+  *test-agent, schedule=harness-schedule, continuity=harness-tlon-continuity,
     hj=harness-json, migrate=harness-tlon-migrate, p=harness-tlon-policy,
-    hd=harness-hand, calendar=harness-cron
+    hd=harness-hand, calendar=harness-cron, automation=harness-tlon-automation
 /=  adapter  /app/harness-tlon
 |%
 ++  now  ~2026.11.23..12.00.00
@@ -1661,4 +1661,236 @@
   ?>  ?=([[@ [@ @] %reply *] ~] dms)
   %+  ex-equal  !>(`[* * *]`[-.i.dms +<.i.dms +>-.i.dms])
   !>(`[* * *]`[~nec [~zod sent] %reply])
+::
+::  Tasks Steward made before the hand sent zone names: the head holds 0v1
+::  at Chicago's November offset and 0v5 at an offset Chicago never has.
+::
+++  held
+  |=  [id=@uv tz=@t]
+  ^-  schedule:c
+  =/  source=binding:hh  ['tlon' 'dm/~nec' 'nec-dm' ~['~nec'] &]
+  =/  args=json
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 9 * * *']  ['timezone' %s tz]
+        ['prompt' %s 'Morning brief']  ['runs' %s '5']
+    ==
+  (create:schedule [%add id 'owner-dm' '~nec' %prompt args] source ~ now)
+::
+++  zoned
+  ^-  state-11:t
+  =/  s  (saved `~nec)
+  =.  schedules.automation.s  (my ~[[0v1 (held 0v1 '-06:00')] [0v5 (held 0v5 '-07:00')]])
+  =.  names.automation.s
+    (my ~[[0v1 [`'America/Chicago' ~ `'Brief' ~]] [0v5 [`'America/Chicago' ~ ~ ~]]])
+  s
+::  The snapshot once the head holds 0v1 at the zone's name.
+::
+++  moved-snapshot
+  ^-  (map @uv schedule:c)
+  =/  jobs  schedules.automation:zoned
+  (~(jab by jobs) 0v1 |=(j=schedule:c j(timezone 'America/Chicago')))
+::  The head edits the hand sends to move tasks, by job id.
+::
+++  moves
+  |=  cards=(list card)
+  ^-  (list [id=@uv =action:c])
+  %+  murn  cards
+  |=  =card
+  ^-  (unit [id=@uv =action:c])
+  ?.  ?=([%pass [%steward %rezone @ ~] %agent [@ %harness] %poke %harness-cron *] card)  ~
+  =/  [* =wire * * * * data=vase]  card
+  `[(slav %uv (rear wire)) act:!<(request:c data)]
+::  The hand's moves on their wires, in the order it sends them.
+::
+++  move-steps
+  |=  cards=(list card)
+  ^-  (list [wire @tas])
+  %+  murn  cards
+  |=  =card
+  ^-  (unit [wire @tas])
+  ?.  ?=([%pass [%steward %rezone @ ~] %agent [@ %harness] *] card)  ~
+  =/  [* =wire *]  card
+  ?:  ?=([%pass * %agent * %watch *] card)  `[wire %watch]
+  ?:  ?=([%pass * %agent * %poke *] card)  `[wire %poke]
+  ?:  ?=([%pass * %agent * %leave *] card)  `[wire %leave]
+  ~
+::  Gall holds the move's watch, as it does once the head takes it.
+::
+++  watching-move
+  %-  jab-bowl
+  |=  b=bowl
+  b(wex (~(put by wex.b) [/steward/rezone/0v1 ~zod %harness] [& /crons/rezone-0v1]))
+::
+++  move-result
+  |=  =sign:agent:gall
+  (do-agent /steward/rezone/0v1 [~zod %harness] sign)
+::
+++  succeeded  `sign:agent:gall`[%fact %noun !>(`(each json @t)`[%& ~])]
+++  refused-move
+  `sign:agent:gall`[%fact %noun !>(`(each json @t)`[%| 'Schedule changed; list schedules again before editing'])]
+::  The zone the hand remembers for 0v1, and the tz Messenger is shown.
+::
+++  zone-shown
+  =/  m  (mare ,[kept=(unit @t) shown=(unit @t)])
+  ^-  form:m
+  ;<  =vase  bind:m  get-save
+  =/  saved  !<(state-11:t vase)
+  =/  tasks  (project:automation schedules.automation.saved names.automation.saved ~nec)
+  =/  task  (snag 0 (skim tasks |=(i=identified-task:v1:sa =('0v1' id.i))))
+  ?>  ?=([~ %cron *] schedule.task.task)
+  (pure:m [zone:(~(got by names.automation.saved) 0v1) tz.u.schedule.task.task])
+::
+::  An acknowledged /head watch for the next event. Booting watches the
+::  head again, and the acknowledgement it replaces is still in the bowl
+::  while that event builds its cards.
+::
+++  head-acked
+  %-  jab-bowl
+  |=  b=bowl
+  b(wex (~(put by wex.b) [/head ~zod %harness] [& /hand-events]))
+::
+++  reload
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  ~  bind:m  head-acked
+  ;<  =vase  bind:m  get-save
+  ;<  *  bind:m  (do-load adapter `vase)
+  (do-arvo /boot [%behn %wake ~])
+::
+++  chicago  `[(unit @t) (unit @t)]`[`'America/Chicago' `'America/Chicago']
+++  forgotten  `[(unit @t) (unit @t)]`[~ `'America/Chicago']
+::  A load moves the task held at its zone's offset, watching the result
+::  before it pokes. The result changes nothing; the snapshot holding the
+::  name forgets the zone without a new projection, and the next load has
+::  nothing to move.
+::
+++  test-a-load-moves-a-task-held-at-its-zones-offset-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (boot-from zoned & &)
+  =/  sent  (moves caz)
+  ?>  ?=([[@ %edit *] ~] sent)
+  =/  args  args.action.i.sent
+  ?>  ?=(%o -.args)
+  ;<  ~  bind:m  (ex-equal !>(id.i.sent) !>(0v1))
+  ;<  ~  bind:m  (ex-equal !>((~(get by p.args) 'timezone')) !>(`[%s 'America/Chicago']))
+  ;<  ~  bind:m  (ex-equal !>((~(get by p.args) 'notLater')) !>(`[%b &]))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((move-steps caz))
+    !>(`(list [wire @tas])`~[[/steward/rezone/0v1 %watch] [/steward/rezone/0v1 %poke]])
+  ;<  ~  bind:m  watching-move
+  ;<  caz=(list card)  bind:m  (move-result succeeded)
+  ;<  ~  bind:m  (ex-equal !>((move-steps caz)) !>(`(list [wire @tas])`~[[/steward/rezone/0v1 %leave]]))
+  ;<  shown=[(unit @t) (unit @t)]  bind:m  zone-shown
+  ;<  ~  bind:m  (ex-equal !>(shown) !>(chicago))
+  ;<  caz=(list card)  bind:m  (schedules moved-snapshot)
+  ;<  ~  bind:m  (ex-equal !>((projections caz)) !>(`(list (list identified-task:v1:sa))`~))
+  ;<  shown=[(unit @t) (unit @t)]  bind:m  zone-shown
+  ;<  ~  bind:m  (ex-equal !>(shown) !>(forgotten))
+  ;<  =vase  bind:m  get-save
+  ;<  ~  bind:m
+    %+  ex-equal  !>((~(got by names.automation:!<(state-11:t vase)) 0v1))
+    !>(`task-names:t`[~ ~ `'Brief' ~])
+  ;<  caz=(list card)  bind:m  reload
+  (ex-equal !>((moves caz)) !>(`(list [id=@uv =action:c])`~))
+::  The snapshot can come before the result. The zone is forgotten with
+::  the snapshot, and the result changes nothing more.
+::
+++  test-a-snapshot-before-the-result-forgets-the-zone
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot-from zoned & &)
+  ;<  ~  bind:m  watching-move
+  ;<  shown=[(unit @t) (unit @t)]  bind:m  zone-shown
+  ;<  ~  bind:m  (ex-equal !>(shown) !>(chicago))
+  ;<  caz=(list card)  bind:m  (schedules moved-snapshot)
+  ;<  ~  bind:m  (ex-equal !>((projections caz)) !>(`(list (list identified-task:v1:sa))`~))
+  ;<  shown=[(unit @t) (unit @t)]  bind:m  zone-shown
+  ;<  ~  bind:m  (ex-equal !>(shown) !>(forgotten))
+  ;<  caz=(list card)  bind:m  (move-result succeeded)
+  ;<  ~  bind:m  (ex-equal !>((move-steps caz)) !>(`(list [wire @tas])`~[[/steward/rezone/0v1 %leave]]))
+  ;<  shown=[(unit @t) (unit @t)]  bind:m  zone-shown
+  (ex-equal !>(shown) !>(forgotten))
+::  A refusal, a nack and a kick each end the move and keep the zone, and
+::  the next load sends the move again.
+::
+++  test-a-failed-move-keeps-the-zone-and-the-next-load-sends-it-again
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  failures=(list sign:agent:gall)
+    :~  refused-move
+        [%poke-ack `~[leaf+"head crashed"]]
+        [%watch-ack `~[leaf+"bad-watch-path"]]
+        [%kick ~]
+    ==
+  |-
+  ?~  failures  (pure:m ~)
+  ;<  *  bind:m  (boot-from zoned & &)
+  ;<  *  bind:m  (move-result i.failures)
+  ;<  shown=[(unit @t) (unit @t)]  bind:m  zone-shown
+  ;<  ~  bind:m  (ex-equal !>(shown) !>(chicago))
+  ;<  caz=(list card)  bind:m  reload
+  ;<  ~  bind:m  (ex-equal !>((turn (moves caz) |=([id=@uv *] id))) !>(~[0v1]))
+  $(failures t.failures)
+::  A refused move is not sent again until the next load: an Activity kick
+::  and turning the hand off and on boot it, but do not move tasks.
+::
+++  test-only-a-load-moves-tasks
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  policy  policy:zoned
+  =/  configure
+    |=  enabled=?
+    %+  do-poke  %noun
+    !>  ^-  request:ad
+    ['fixture' [%n '1'] 'harness/tlon/configure' `(policy-json:p policy(enabled enabled))]
+  ;<  *  bind:m  (boot-from zoned & &)
+  ;<  *  bind:m  (move-result refused-move)
+  ;<  ~  bind:m  head-acked
+  ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%kick ~])
+  =/  rewatched  (skim caz |=(=card ?=([%pass [%activity ~] %agent * %watch *] card)))
+  ;<  ~  bind:m  (ex-equal !>((lent rewatched)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((moves caz)) !>(`(list [id=@uv =action:c])`~))
+  ;<  *  bind:m  (configure |)
+  ;<  ~  bind:m  head-acked
+  ;<  caz=(list card)  bind:m  (configure &)
+  ;<  =vase  bind:m  get-save
+  ;<  ~  bind:m  (ex-equal !>(enabled.policy:!<(state-11:t vase)) !>(&))
+  (ex-equal !>((moves caz)) !>(`(list [id=@uv =action:c])`~))
+::  The rig's Steward runs; the head's watch is not acknowledged, so the
+::  head is not live and nothing is moved.
+::
+++  test-no-move-is-sent-while-the-head-is-not-live
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now))
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=  b=bowl
+    %=  b  wex
+      %-  ~(gas by wex.b)
+      :~  [[/head ~zod %harness] [| /hand-events]]
+          [[/activity ~zod %activity] [& /v6]]
+      ==
+    ==
+  ;<  ~  bind:m  (set-scry-gate (scries & &))
+  ;<  *  bind:m  (do-load adapter `!>(zoned))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  (ex-equal !>((moves caz)) !>(`(list [id=@uv =action:c])`~))
+::  A Steward update of the task whose only step is already sent names it
+::  only in its answer, under a request id of its own.
+::
+++  test-a-task-a-steward-edit-in-flight-names-is-not-moved
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  zoned
+  =.  edits.automation.s  (my ~[[0v77 [~ [%updated '0v1'] ~ ~ ~nec]]])
+  ;<  caz=(list card)  bind:m  (boot-from s & &)
+  (ex-equal !>((moves caz)) !>(`(list [id=@uv =action:c])`~))
 --

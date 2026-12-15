@@ -1362,11 +1362,21 @@
   =/  mode=(unit json)  ?.(?=(%o -.args.action) ~ (~(get by p.args.action) 'deliveryMode'))
   ?:  &(?=(^ mode) !=(u.mode [%s delivery.job]))
     [[%| 'A schedule\'s delivery mode cannot change; delete it and create a new one'] ~ state]
+  ::  With notLater an edit may not move the next run later, which would
+  ::  skip the run the job is about to make. It is checked here, where the
+  ::  next run is computed: a caller's own check can be stale by the time
+  ::  the edit applies.
+  =/  not-later=(unit json)
+    ?.(?=(%o -.args.action) ~ (~(get by p.args.action) 'notLater'))
+  ?:  &(?=(^ not-later) !?=([%b *] u.not-later))
+    [[%| 'notLater must be true or false'] ~ state]
   =/  parsed  (mule |.((editable:schedule-lib id.action job args.action now.bowl)))
   ?.  ?=(%& -.parsed)
     :*  [%| 'Provide a complete valid future schedule and prompt, or reminder time and text']  ~
         state
     ==
+  ?:  &(=(`[%b &] not-later) (gth next.p.parsed next.job))
+    [[%| 'The next run would move later; edit again after it runs'] ~ state]
   =.  schedules  (~(put by schedules) id.action p.parsed)
   [[%& (one-json:schedule-lib id.action p.parsed [hands hand-index])] ~ state]
 ::

@@ -3,7 +3,8 @@
 /-  c=harness-cron, hh=harness-hand, h=harness, ac=acp, renew=harness-oauth,
     adapter=harness-adapter, t=harness-tlon, l=logs, *harness-store, hv=harness-ver
 /+  *test-agent, schedule=harness-schedule, defaults=harness-defaults, hl=harness,
-    tools=harness-tools, auth=harness-auth, hd=harness-hand, observe=harness-observe
+    tools=harness-tools, auth=harness-auth, hd=harness-hand, observe=harness-observe,
+    automation=harness-tlon-automation
 /=  head  /app/harness
 /=  hand  /tests-integration/harness-hand
 |%
@@ -2362,4 +2363,230 @@
   ;<  [body=@t next=current-state]  bind:m  (tool-answer 'cron_update' update)
   ;<  ~  bind:m  (ex-equal !>((has-text body "delivery mode cannot change")) !>(&))
   (ex-equal !>(delivery:(~(got by schedules.next) 0v1)) !>(%announce))
+::
+::  The Tlon hand moves a task Steward made at a fixed offset to the zone
+::  it remembers for it, New York here, with +rezone:automation's edit.
+::
+::  A daily 09:00 job of the owner's at .address, at .tz, made at .at,
+::  with .runs runs and delivery mode .mode.
+::
+++  zone-job
+  |=  [address=@t tz=@t runs=(unit @ud) mode=@t at=@da]
+  ^-  schedule:c
+  =/  args=json
+    %-  pairs:enjs:format
+    %+  weld
+      :~  ['schedule' %s '0 9 * * *']  ['timezone' %s tz]  ['prompt' %s 'Check status']
+          ['deliveryMode' %s mode]
+      ==
+    ^-  (list [@t json])
+    ?~(runs ~ ~[['runs' %s (crip (a-co:co u.runs))]])
+  =/  source=binding:hh  ['tlon' address 'source' ~['~nec'] &]
+  (create:schedule [%add 0v1 'source-binding' '~nec' %prompt args] source ~ at)
+::  +model-fixture holding .j on the Tlon hand, at its destination.
+::
+++  zone-fixture
+  |=  j=schedule:c
+  ^-  current-state
+  =/  s  (model-fixture j)
+  =.  bindings.hands.s
+    %-  my
+    :~  ['source-binding' ['tlon' destination.j 'source' ~['~nec'] &]]
+        ['schedule-0v1' ['tlon' destination.j 'schedule-0v1' ~['~nec'] &]]
+    ==
+  s
+::  Load .s at .at, and give the state the head saved.
+::
+++  zone-setup
+  |=  [s=current-state at=@da]
+  =/  m  (mare ,current-state)
+  ^-  form:m
+  =/  address  destination:(~(got by schedules.s) 0v1)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now at)))
+  ;<  ~  bind:m  (set-scry-gate (tlon-scry (my ~[['source' (tlon-lane ~nec address ~)]])))
+  ;<  *  bind:m  (do-load head `!>(s))
+  get-state
+::  The hand's moves of the head's schedules at .at.
+::
+++  zone-moves
+  |=  [s=current-state at=@da]
+  ^-  (list [id=@uv =action:c])
+  =/  names  (my ~[[0v1 `task-names:t`[`'America/New_York' ~ ~ ~]]])
+  (rezone:automation schedules.s names ~ ~nec at)
+::  The head applies .action at .at, and gives its result and saved state.
+::
+++  zone-edit
+  |=  [=action:c at=@da]
+  =/  m  (mare ,[result=(unit (each json @t)) next=current-state])
+  ^-  form:m
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now at)))
+  ;<  caz=(list card)  bind:m  (do-poke %harness-cron !>(`request:c`['rezone-0v1' action]))
+  ;<  next=current-state  bind:m  get-state
+  (pure:m [(cron-result caz) next])
+::  A counted silent job that has run, at -05:00 in July, when New York is
+::  at -04:00. The move keeps its runs left, its last run, its run
+::  conversation and its mode, runs it at the zone's 09:00, and counts
+::  the run.
+::
+++  test-a-moved-task-keeps-its-runs-left-and-its-run
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  j  (zone-job owner-dm '-05:00' `5 'none' ~2027.7.1)
+  =:  remaining.j  `2
+      last.j  `0v9
+    ==
+  =/  s  (zone-fixture j)
+  =.  observations.hands.s
+    (my ~[[0v9 ['schedule-0v1' 'tick' '~nec' 'Check status' ~2027.6.30..14.00.00 %completed]]])
+  ;<  loaded=current-state  bind:m  (zone-setup s ~2027.7.1..12.00.00)
+  =/  sent  (zone-moves loaded ~2027.7.1..12.00.00)
+  ?>  ?=([[@ %edit *] ~] sent)
+  ;<  [result=(unit (each json @t)) moved=current-state]  bind:m
+    (zone-edit action.i.sent ~2027.7.1..12.00.00)
+  =/  before  (~(got by schedules.loaded) 0v1)
+  =/  after  (~(got by schedules.moved) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] result)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(next.before) !>(~2027.7.1..14.00.00))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>([timezone next remaining last run-sid delivery state]:after)
+    !>(['America/New_York' ~2027.7.1..13.00.00 `2 `0v9 'schedule-0v1' %none %active])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((~(got by sessions.moved) 'schedule-0v1'))
+    !>((~(got by sessions.loaded) 'schedule-0v1'))
+  ;<  woken=(list card)  bind:m  wake-until-request
+  ;<  =bowl  bind:m  get-bowl
+  ;<  ~  bind:m  (ex-equal !>(now.bowl) !>(~2027.7.1..13.00.00))
+  ;<  ran=current-state  bind:m  (answer woken reply-stream)
+  =/  run  (~(got by schedules.ran) 0v1)
+  ;<  ~  bind:m  (ex-equal !>((settled ran)) !>(silent-run))
+  (ex-equal !>([remaining next]:run) !>([`1 ~2027.7.2..13.00.00]))
+::  A 09:00 job at -05:00 runs at 14:00Z in July; New York's 09:00 is
+::  13:00Z. A move checked at 12:59:59Z may apply then, running the job an
+::  hour sooner. Applied at 13:00:00Z, New York's next 09:00 is tomorrow's,
+::  which would skip today's run, so notLater refuses it; the same edit
+::  without notLater applies. A notLater that is not a boolean is refused.
+::
+++  test-not-later-refuses-a-move-that-would-skip-a-run
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (zone-fixture (zone-job owner-dm '-05:00' ~ 'announce' ~2027.7.1))
+  =/  checked  ~2027.7.1..12.59.59
+  ;<  loaded=current-state  bind:m  (zone-setup s checked)
+  =/  sent  (zone-moves loaded checked)
+  ?>  ?=([[@ %edit *] ~] sent)
+  =/  =action:c  action.i.sent
+  ?>  ?=(%edit -.action)
+  ;<  [early=(unit (each json @t)) soon=current-state]  bind:m  (zone-edit action checked)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] early)) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(next:(~(got by schedules.soon) 0v1))
+    !>(~2027.7.1..13.00.00)
+  ;<  *  bind:m  (zone-setup s checked)
+  ;<  [late=(unit (each json @t)) kept=current-state]  bind:m
+    (zone-edit action ~2027.7.1..13.00.00)
+  ;<  ~  bind:m
+    %+  ex-equal  !>(late)
+    !>(`(unit (each json @t))``[%| 'The next run would move later; edit again after it runs'])
+  ;<  ~  bind:m  (ex-equal !>(schedules.kept) !>(schedules.loaded))
+  =/  args  args.action
+  ?>  ?=(%o -.args)
+  =/  vague=action:c  action(args [%o (~(put by p.args) 'notLater' [%s 'true'])])
+  ;<  [unclear=(unit (each json @t)) *]  bind:m  (zone-edit vague checked)
+  ;<  ~  bind:m
+    %+  ex-equal  !>(unclear)
+    !>(`(unit (each json @t))``[%| 'notLater must be true or false'])
+  =/  plain=action:c  action(args [%o (~(del by p.args) 'notLater')])
+  ;<  *  bind:m  (zone-setup s checked)
+  ;<  [owner=(unit (each json @t)) retimed=current-state]  bind:m
+    (zone-edit plain ~2027.7.1..13.00.00)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] owner)) !>(&))
+  %+  ex-equal  !>([timezone next]:(~(got by schedules.retimed) 0v1))
+  !>(['America/New_York' ~2027.7.2..13.00.00])
+::  Checked at 13:30Z, the hand makes no edit. The job runs at 14:00Z as
+::  it is, and a move after that run applies, before the next one.
+::
+++  test-a-move-that-would-skip-a-run-waits-for-the-run
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (zone-fixture (zone-job owner-dm '-05:00' ~ 'none' ~2027.7.1))
+  ;<  loaded=current-state  bind:m  (zone-setup s ~2027.7.1..13.30.00)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((zone-moves loaded ~2027.7.1..13.30.00))
+    !>(`(list [id=@uv =action:c])`~)
+  ;<  woken=(list card)  bind:m  wake-until-request
+  ;<  =bowl  bind:m  get-bowl
+  ;<  ~  bind:m  (ex-equal !>(now.bowl) !>(~2027.7.1..14.00.00))
+  ;<  ran=current-state  bind:m  (answer woken reply-stream)
+  ;<  ~  bind:m  (ex-equal !>(next:(~(got by schedules.ran) 0v1)) !>(~2027.7.2..14.00.00))
+  =/  sent  (zone-moves ran ~2027.7.1..14.00.00)
+  ?>  ?=([[@ %edit *] ~] sent)
+  ;<  [result=(unit (each json @t)) moved=current-state]  bind:m
+    (zone-edit action.i.sent ~2027.7.1..14.00.00)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] result)) !>(&))
+  (ex-equal !>(next:(~(got by schedules.moved) 0v1)) !>(~2027.7.2..13.00.00))
+::  A job at a zone's name runs at the same local time on both sides of a
+::  clock change: the run at .first, then the next at .second.
+::
+++  runs-across-a-change
+  |=  [zone=@t made=@da first=@da second=@da]
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (zone-fixture (zone-job owner-dm zone ~ 'none' made))
+  ;<  loaded=current-state  bind:m  (zone-setup s made)
+  ;<  ~  bind:m  (ex-equal !>(next:(~(got by schedules.loaded) 0v1)) !>(first))
+  ;<  woken=(list card)  bind:m  wake-until-request
+  ;<  fired=bowl  bind:m  get-bowl
+  ;<  ~  bind:m  (ex-equal !>(now.fired) !>(first))
+  ;<  ran=current-state  bind:m  (answer woken reply-stream)
+  ;<  ~  bind:m  (ex-equal !>(next:(~(got by schedules.ran) 0v1)) !>(second))
+  ;<  *  bind:m  wake-until-request
+  ;<  again=bowl  bind:m  get-bowl
+  (ex-equal !>(now.again) !>(second))
+::  New York moves to -04:00 on 2027-03-14; Sydney to +10:00 on 2027-04-04.
+::
+++  test-a-job-at-a-zone-name-keeps-its-local-time-across-a-clock-change
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m
+    %:  runs-across-a-change
+      'America/New_York'
+      ~2027.3.13
+      ~2027.3.13..14.00.00
+      ~2027.3.14..13.00.00
+    ==
+  %:  runs-across-a-change
+    'Australia/Sydney'
+    ~2027.4.2
+    ~2027.4.2..22.00.00
+    ~2027.4.3..23.00.00
+  ==
+::  The edit names no destination: the head keeps the job's, so a job
+::  whose runs post into a thread is moved and still posts there.
+::
+++  test-a-moved-task-keeps-its-thread
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  thread  (rap 3 owner-dm '/~nec/' (scot %da t0) ~)
+  =/  s  (zone-fixture (zone-job thread '-05:00' ~ 'announce' ~2027.7.1))
+  ;<  loaded=current-state  bind:m  (zone-setup s ~2027.7.1..12.00.00)
+  =/  sent  (zone-moves loaded ~2027.7.1..12.00.00)
+  ?>  ?=([[@ %edit *] ~] sent)
+  =/  args  args.action.i.sent
+  ?>  ?=(%o -.args)
+  ;<  ~  bind:m  (ex-equal !>((~(has by p.args) 'destination')) !>(|))
+  ;<  [result=(unit (each json @t)) moved=current-state]  bind:m
+    (zone-edit action.i.sent ~2027.7.1..12.00.00)
+  =/  after  (~(got by schedules.moved) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] result)) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal  !>([timezone destination binding sid run-sid]:after)
+    !>(['America/New_York' thread 'source-binding' 'source' 'schedule-0v1'])
+  %+  ex-equal  !>((~(got by bindings.hands.moved) 'schedule-0v1'))
+  !>((~(got by bindings.hands.loaded) 'schedule-0v1'))
 --

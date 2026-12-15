@@ -7,8 +7,9 @@
 |%
 +$  refusal  [type=action-error:v1:sa message=@t]
 ::  A Steward schedule as head job arguments, with what the hand keeps of
-::  it: the every it was made from. .zone is always ~, since the head keeps
-::  a zone's name itself.
+::  it: the every it was made from, and the zone it remembers for a job the
+::  head holds at an offset, which only a new message alone carries over.
+::  A schedule timed now has no zone, since the head keeps a zone's name.
 +$  timed  [args=json zone=(unit @t) every=(unit cadence:t)]
 ::  +owned: a schedule Steward mirrors, the owner's own on the Tlon hand.
 ::  Other hands' schedules and other actors' never leave Harness.
@@ -349,7 +350,8 @@
 ::
 ::  +timezone: the scheduler's timezone for a task's tz. Absent means UTC.
 ::  A zone name the head's table knows passes through, and the head follows
-::  its clock changes; so does a fixed offset, as projection shows one.
+::  its clock changes. A fixed offset passes through too, as projection
+::  shows one, and stays fixed.
 ::
 ++  timezone
   |=  zone=(unit @t)
@@ -394,6 +396,70 @@
   ^-  (list [@t json])
   ?~  runs  ~
   ~[['runs' %s (crip (a-co:co u.runs))]]
+::
+::  +rezone: the head edits that move the owner's tasks the head holds at
+::  a fixed offset to the zone the hand remembers for them. A job qualifies
+::  when it is active and recurring, the zone has its offset in standard or
+::  daylight time, and no run would be lost: the job is not due, and its
+::  next run in the zone is not after its next run now. The head checks
+::  that again when it applies the edit, through notLater. An edit is the
+::  job with only its timezone changed, its runs left included; a job a
+::  Steward edit in flight names is left to that edit.
+::
+++  rezone
+  |=  $:  schedules=(map @uv schedule:cr)
+          names=(map @uv task-names:t)
+          edits=(map @uv task-edit:t)
+          owner=@p
+          now=@da
+      ==
+  ^-  (list [id=@uv =action:cr])
+  ::  An edit's request id is not its job's, and its steps leave as they are
+  ::  sent, so only its answer names the job.
+  =/  editing=(set @t)
+    %-  silt
+    %+  murn  ~(val by edits)
+    |=  edit=task-edit:t
+    ^-  (unit @t)
+    ?+  -.answer.edit  ~
+      %created  `id.answer.edit
+      %updated  `id.answer.edit
+      %deleted  `id.answer.edit
+    ==
+  %+  murn  ~(tap by schedules)
+  |=  [id=@uv job=schedule:cr]
+  ^-  (unit [id=@uv =action:cr])
+  ?.  (owned job owner)  ~
+  ?.  &(=(%active state.job) =(%prompt kind.job) !(once job))  ~
+  ?:  (~(has in editing) (scot %uv id))  ~
+  =/  kept  (~(get by names) id)
+  ?~  kept  ~
+  =/  zone  zone.u.kept
+  ?~  zone  ~
+  =/  every  every.u.kept
+  ?:  &(?=(^ every) =(expression.u.every expression.job))  ~
+  =/  fixed  (mule |.((offset:reminder timezone.job)))
+  ?:  ?=(%| -.fixed)  ~
+  =/  rule  (lookup:tz u.zone)
+  ?~  rule  ~
+  =/  offsets=(list @sd)
+    ?~(dst.u.rule ~[std.u.rule] ~[std.u.rule offset.u.dst.u.rule])
+  ?.  (lien offsets |=(offset=@sd =(timezone.job (format-offset:tz offset))))  ~
+  ?.  (gth next.job now)  ~
+  =/  zoned  (next-in-zone:tz pattern.job u.rule now)
+  ?~  zoned  ~
+  ?:  (gth u.zoned next.job)  ~
+  :+  ~  id
+  :^  %edit  id  (sham job)
+  %-  pairs:enjs:format
+  %+  weld
+    ^-  (list [@t json])
+    :~  ['schedule' %s expression.job]
+        ['timezone' %s u.zone]
+        ['prompt' %s prompt.job]
+        ['notLater' %b &]
+    ==
+  (count (runs job))
 ::
 ::  +job-id: the head schedule id a create makes from its Steward request
 ::  id. Steward mints a request id from all 512 bits of entropy when the

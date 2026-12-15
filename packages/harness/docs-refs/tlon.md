@@ -2529,6 +2529,25 @@ the hand ignores. An id that is not one of the owner's Tlon schedules answers
 `not-found`. A head refusal, such as editing a job whose run is still in
 flight, answers `harness-error` with the head's message.
 
+A task created before the hand sent zone names is held by the head at a fixed
+offset, the one a table since retired gave its zone, and the hand remembers the zone's name and shows it.
+Each time the hand loads, in the wake that follows the load and in no other
+event, it reads its saved schedule snapshot and moves each such task to its
+zone with a `%harness-cron` `%edit` request of its own: the job as it is, with
+only the timezone changed, its runs left included, and
+[`notLater`](scheduling.md#timing-delivery-and-retention) set. It moves a task
+that is the owner's, active and recurring, not made from an `every`, held at
+the zone's standard or daylight offset, not due, and whose next run in the
+zone is not later than the one it holds, and that no Steward edit in flight
+names; and only while the head is live. Each move watches `/crons/rezone-<id>`
+on its own wire before it pokes. Its result only ends the watch: the hand
+forgets the remembered zone when the schedule snapshot shows the job at the
+name, so Messenger shows the name throughout. A move the head refuses, a
+nack or a kick is logged and changes nothing, and the next load considers the
+task again; nothing is retried in between. A task whose next run in its zone
+would come after the one it holds, as a 09:00 job at a winter offset does in
+summer between the zone's 09:00 and the offset's, waits for a later load.
+
 Steward admits an edit only from its configured owner, and the hand sets that
 owner whenever its own changes, so new edits come from the current owner. A
 command Steward admitted before an owner change is still replayed, since the
@@ -2545,8 +2564,9 @@ conversation is not offered; a job that saved them keeps them.
 
 Known limits: pausing cancels, and a cancelled job cannot be resumed; an
 `every` must have a cron expression; test runs are not supported; a task
-created before the hand sent zone names keeps the offset its zone had then;
-a job created in the owner's DM
+created before the hand sent zone names stays at its offset until a load finds
+it can be moved without losing a run, which may never happen for a task whose
+safe window no load falls in; a job created in the owner's DM
 before the owner has written there has the narrower tools above; while the
 list is held, Messenger shows the old tasks with nothing saying they are held,
 and a delete of one answers `not-found`, so its row disappears and comes back

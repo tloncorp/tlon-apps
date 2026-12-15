@@ -783,4 +783,114 @@
         ['prompt' %s 'New brief']  ['runs' %s '7']
     ==
   (expect-eq !>(~[[%edit 0v1 (sham (~(got by jobs) 0v1)) args]]) !>(steps.p.planned))
+::  A daily 09:00 job of the owner's in his DM at .tz, made at .at, with
+::  .runs runs.
+::
+++  daily
+  |=  [tz=@t runs=(unit @ud) at=@da]
+  ^-  schedule:c
+  =/  source=binding:hh  ['tlon' 'dm/~nec' 'source' ~['~nec'] &]
+  =/  args=json
+    %-  pairs:enjs:format
+    %+  weld
+      ~[['schedule' %s '0 9 * * *'] ['timezone' %s tz] ['prompt' %s 'Brief']]
+    ?~(runs ~ ~[['runs' %s (crip (a-co:co u.runs))]])
+  (create:schedule [%add 0v1 'owner-dm' '~nec' %prompt args] source ~ at)
+::
+++  chicago
+  ^-  (map @uv task-names:t)
+  (my ~[[0v1 [`'America/Chicago' ~ ~ ~]]])
+::
+++  moves
+  |=  [job=schedule:c names=(map @uv task-names:t) at=@da]
+  (rezone:automation (my ~[[0v1 job]]) names ~ ~nec at)
+::  The edit that moves .job to .zone: the job with only its timezone
+::  changed, sent with notLater.
+::
+++  moved
+  |=  [job=schedule:c zone=@t runs=(list [@t json])]
+  ^-  (list [id=@uv =action:c])
+  =/  args=json
+    %-  pairs:enjs:format
+    %+  weld
+      ^-  (list [@t json])
+      :~  ['schedule' %s '0 9 * * *']  ['timezone' %s zone]
+          ['prompt' %s 'Brief']  ['notLater' %b &]
+      ==
+    runs
+  ~[[0v1 [%edit 0v1 (sham job) args]]]
+::  In November Chicago is at -06:00, so a job held there runs when the
+::  zone's job would, and moving it loses no run.
+::
+++  test-a-task-held-at-its-zones-offset-is-moved-to-the-zone
+  =/  job  (daily '-06:00' `3 now)
+  (expect-eq !>((moved job 'America/Chicago' ~[['runs' %s '3']])) !>((moves job chicago now)))
+::
+++  test-a-move-keeps-the-runs-left-and-a-silent-tasks-mode
+  =/  counted  (daily '-06:00' `5 now)
+  =.  remaining.counted  `2
+  =/  unlimited  (daily '-06:00' ~ now)
+  =/  silent  unlimited(delivery %none)
+  ;:  weld
+      %+  expect-eq  !>((moved counted 'America/Chicago' ~[['runs' %s '2']]))
+      !>((moves counted chicago now))
+      (expect-eq !>((moved unlimited 'America/Chicago' ~)) !>((moves unlimited chicago now)))
+      (expect-eq !>((moved silent 'America/Chicago' ~)) !>((moves silent chicago now)))
+  ==
+::  Each job that does not qualify, named for what excludes it.
+::
+++  test-a-task-that-does-not-qualify-is-not-moved
+  =/  job  (daily '-06:00' `3 now)
+  =/  none  `(list [id=@uv =action:c])`~
+  =/  once
+    =/  args=json
+      (pairs:enjs:format ~[['at' %s '2026-11-24T09:00:00-06:00'] ['prompt' %s 'Brief']])
+    %:  create:schedule
+      [%add 0v1 'owner-dm' '~nec' %prompt args]
+      ['tlon' 'dm/~nec' 'source' ~['~nec'] &]
+      ~
+      now
+    ==
+  =/  every=(map @uv task-names:t)
+    (my ~[[0v1 [`'America/Chicago' `[~d1 now '0 9 * * *'] ~ ~]]])
+  ;:  weld
+      (expect-eq !>(none) !>((moves job(actor '~bus') chicago now)))
+      (expect-eq !>(none) !>((moves job(hand 'web') chicago now)))
+      (expect-eq !>(none) !>((moves job(state %cancelled) chicago now)))
+      (expect-eq !>(none) !>((moves job(state %complete) chicago now)))
+      (expect-eq !>(none) !>((moves job(state %paused) chicago now)))
+      (expect-eq !>(none) !>((moves once chicago now)))
+      (expect-eq !>(none) !>((moves job every now)))
+      (expect-eq !>(none) !>((moves job ~ now)))
+      (expect-eq !>(none) !>((moves job (my ~[[0v1 [~ ~ `'Brief' ~]]]) now)))
+      (expect-eq !>(none) !>((moves (daily 'America/Chicago' ~ now) chicago now)))
+      (expect-eq !>(none) !>((moves (daily 'UTC' ~ now) chicago now)))
+      (expect-eq !>(none) !>((moves (daily '+09:00' ~ now) (my ~[[0v1 [`'Japan' ~ ~ ~]]]) now)))
+      (expect-eq !>(none) !>((moves (daily '-07:00' ~ now) chicago now)))
+      (expect-eq !>(none) !>((moves job chicago next.job)))
+  ==
+::  In July Chicago is at -05:00. A 09:00 job held at -06:00 runs at
+::  15:00Z, the zone's 09:00 is 14:00Z. Before 14:00Z the move runs the job
+::  an hour sooner; from 14:00Z the zone's next 09:00 is tomorrow's, which
+::  would skip today's run, so the job waits for a later load.
+::
+++  test-a-task-whose-next-run-in-the-zone-is-later-waits
+  =/  job  (daily '-06:00' ~ ~2027.7.1..12.00.00)
+  ;:  weld
+      (expect-eq !>(~2027.7.1..15.00.00) !>(next.job))
+      %+  expect-eq  !>((moved job 'America/Chicago' ~))
+      !>((moves job chicago ~2027.7.1..13.59.59))
+      %+  expect-eq  !>(`(list [id=@uv =action:c])`~)
+      !>((moves job chicago ~2027.7.1..14.00.00))
+      %+  expect-eq  !>(`(list [id=@uv =action:c])`~)
+      !>((moves job chicago ~2027.7.1..14.30.00))
+  ==
+::  A Steward edit names its job only in its answer: its request id is
+::  another, and a one-step update has no steps left once it is sent.
+::
+++  test-a-task-a-steward-edit-in-flight-names-is-not-moved
+  =/  job  (daily '-06:00' `3 now)
+  =/  edits=(map @uv task-edit:t)  (my ~[[0v77 [~ [%updated '0v1'] ~ ~ ~nec]]])
+  %+  expect-eq  !>(`(list [id=@uv =action:c])`~)
+  !>((rezone:automation (my ~[[0v1 job]]) chicago edits ~nec now))
 --
