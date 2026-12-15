@@ -12,13 +12,6 @@ export const featureMeta = {
     description: 'Use Markdown mode for notebook posts.',
     onlyTlon: true,
   },
-  nativeMessageList: {
-    default: false,
-    label: 'Native message list',
-    description:
-      'Draw chats, DMs and threads with the native message list (iOS).',
-    onlyTlon: true,
-  },
 } satisfies Record<
   string,
   {

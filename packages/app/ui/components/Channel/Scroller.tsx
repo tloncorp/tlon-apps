@@ -45,7 +45,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { View, getTokens, styled, useStyle, useTheme } from 'tamagui';
 
 import { useLivePost } from '../../../hooks/useLivePost';
-import { useFeatureFlag } from '../../../lib/featureFlags';
 import { useCanWrite } from '../../utils/channelUtils';
 import { useCurrentUserId } from '../../contexts/appDataContext';
 import type {
@@ -344,11 +343,10 @@ const Scroller = forwardRef(
       [anchorToEnd, currentUserId, shownPosts]
     );
 
-    // Chats, DMs and threads can be drawn by the native message list instead.
-    const [nativeMessageListEnabled] = useFeatureFlag('nativeMessageList');
-    // Not where the list has a header (a gallery or notebook post's page).
+    // Chats, DMs and threads are drawn by the native message list where it
+    // exists, but not where the list has a header (a gallery or notebook
+    // post's page).
     const usesNativeList =
-      nativeMessageListEnabled &&
       isNativeMessageListAvailable &&
       collectionLayoutType === 'compact-list-bottom-to-top' &&
       !listHeaderComponent;
