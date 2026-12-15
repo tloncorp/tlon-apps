@@ -1390,11 +1390,24 @@
   =/  mode=(unit json)  ?.(?=(%o -.args.action) ~ (~(get by p.args.action) 'deliveryMode'))
   ?:  &(?=(^ mode) !=(u.mode [%s delivery.job]))
     [[%| 'A schedule\'s delivery mode cannot change; delete it and create a new one'] ~ state]
+  ::  With keepNext an edit must keep the job's pending run at its local
+  ::  date and time: an earlier next run would run a slot again, a later one
+  ::  skip it. It is checked here, where the next run is computed: a
+  ::  caller's own check can be stale by the time the edit applies.
+  =/  keep-next=(unit json)
+    ?.(?=(%o -.args.action) ~ (~(get by p.args.action) 'keepNext'))
+  ?:  &(?=(^ keep-next) !?=([%b *] u.keep-next))
+    [[%| 'keepNext must be true or false'] ~ state]
   =/  parsed  (mule |.((editable:schedule-lib id.action job args.action now.bowl)))
   ?.  ?=(%& -.parsed)
     :*  [%| 'Provide a complete valid future schedule and prompt, or reminder time and text']  ~
         state
     ==
+  ?:  ?&  =(`[%b &] keep-next)
+          ?!  .=  `next.p.parsed
+              (mole |.((kept-next:schedule-lib timezone.job timezone.p.parsed next.job)))
+      ==
+    [[%| 'The next run would not keep its local date and time; edit again later'] ~ state]
   =.  schedules  (~(put by schedules) id.action p.parsed)
   [[%& (one-json:schedule-lib id.action p.parsed [hands hand-index])] ~ state]
 ::

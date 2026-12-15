@@ -242,7 +242,9 @@
       [cards this]
     ?:  &(?=([%boot ~] wire) ?=([%behn %wake *] sign))
       =.  state  initialize-owner:cor
-      =^  cards  state  abet:boot:refresh-peers:cor
+      ::  The move of tasks held at an offset runs once per load, from this
+      ::  wake only: +boot also runs on an enable, a kick and maintenance.
+      =^  cards  state  abet:rezone:boot:refresh-peers:cor
       =/  at=@da  (add now.bowl ~h1)
       :_  this(heartbeat-wake `at)
       (snoc cards [%pass /telemetry/heartbeat/(scot %da at) %arvo %b %wait at])
@@ -543,11 +545,79 @@
     ?.  =(%harness-schedules-2 p.cage.sign)  cor
     =/  before  projection
     =.  schedules.automation  !<(schedules:cr q.cage.sign)
+    ::  A zone is forgotten once the head holds its name, not on the move's
+    ::  result, which can come first: the projection would then show the
+    ::  offset, and a retime from Messenger would send that offset back.
     =.  names.automation
-      %-  my
-      %+  skim  ~(tap by names.automation)
-      |=([id=@uv *] (~(has by schedules.automation) id))
+      %-  malt
+      %+  murn  ~(tap by names.automation)
+      |=  [id=@uv kept=task-names:t]
+      ^-  (unit [@uv task-names:t])
+      =/  job  (~(get by schedules.automation) id)
+      ?~  job  ~
+      `[id ?:(=(`timezone.u.job zone.kept) kept(zone ~) kept)]
     (reproject before)
+  ==
+::
+::  +rezone: move the owner's tasks the head holds at a fixed offset to
+::  the zone they were made in, as the saved snapshot shows them, each by
+::  a head request of its own. Its result only ends the watch: the schedule
+::  feed forgets the zone once the head holds the name, and a task the head
+::  refused stays for the next load.
+::
+++  rezone
+  ^+  cor
+  =/  owner  owner.policy
+  ?~  owner  cor
+  =/  moves
+    %:  rezone:automation-lib
+      schedules.automation
+      names.automation
+      edits.automation
+      u.owner
+      now.bowl
+    ==
+  ?~  moves  cor
+  ?.  head-live  cor
+  %+  roll  `(list [id=@uv =action:cr])`moves
+  |=  [[id=@uv =action:cr] engine=_cor]
+  =/  wire  /steward/rezone/(scot %uv id)
+  =/  request=@t  (cat 3 'rezone-' (scot %uv id))
+  ::  The head gives the result during the poke, so the watch goes first.
+  =?  engine  (~(has by wex.bowl) wire our.bowl %harness)
+    (emit:engine [%pass wire %agent [our.bowl %harness] %leave ~])
+  =.  engine  (emit:engine [%pass wire %agent [our.bowl %harness] %watch /crons/[request]])
+  %-  emit:engine
+  :*  %pass  wire  %agent  [our.bowl %harness]  %poke  %harness-cron
+      !>(`request:cr`[request action])
+  ==
+::
+::  The answer to a move. Every outcome ends the watch and changes nothing
+::  else; a failure is logged.
+::
+++  agent-rezone
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  =/  leave
+    ?.  (~(has by wex.bowl) wire our.bowl %harness)  cor
+    (emit [%pass wire %agent [our.bowl %harness] %leave ~])
+  ?-  -.sign
+      %poke-ack
+    ?~  p.sign  cor
+    ((slog 'harness-tlon: the head refused a zone move' u.p.sign) leave)
+  ::
+      %watch-ack
+    ?~  p.sign  cor
+    ((slog 'harness-tlon: the head refused to report a zone move' u.p.sign) leave)
+  ::
+      %kick
+    ((slog 'harness-tlon: the head dropped a zone move\'s result' ~) cor)
+  ::
+      %fact
+    ?.  =(%noun p.cage.sign)  cor
+    =/  result  !<((each json @t) q.cage.sign)
+    ?:  ?=(%& -.result)  leave
+    ((slog (cat 3 'harness-tlon: zone move refused: ' p.result) ~) leave)
   ==
 ::
 ++  agent-steward-dispatch
@@ -3350,6 +3420,7 @@
     [%steward %schedules ~]  (agent-steward-schedules wire sign)
     [%steward %dispatch ~]  (agent-steward-dispatch wire sign)
     [%steward %edit @ ~]  (agent-steward-edit wire sign)
+    [%steward %rezone @ ~]  (agent-rezone wire sign)
     [%lens %events ~]  (agent-lens-events wire sign)
     [%lens %send @ @ @ ~]  (agent-lens-send wire sign)
     [%channel-join @ @ @ ~]  (agent-channel-join wire sign)

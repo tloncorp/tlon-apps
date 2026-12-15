@@ -10,7 +10,8 @@
 //
 // A recurring task runs until it is cancelled, as it did in OpenClaw;
 // --runs N limits each one to N runs. --rezone moves a task an earlier
-// import made at a fixed offset to its named zone. A task whose delivery mode
+// import made at a fixed offset to its named zone, when its next run keeps
+// its local date and time. A task whose delivery mode
 // is none becomes a schedule that runs without posting its result; its
 // failures post to the owner's DM.
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -175,6 +176,12 @@ function nextInZone(pattern, zone, after) {
     }
   }
   return null
+}
+// The instant of a wall time (ms) in a named zone, read as nextInZone reads
+// a run's: a time a change skips is the change, one it repeats the first.
+function instantIn(zone, wall) {
+  const start = wall - (wall % day), earlier = shiftAt(zone, start - day), later = shiftAt(zone, start + 2 * day)
+  return earlier === later ? wall - earlier : resolveWall(zone, wall, earlier, later)
 }
 // The first run after `after` (ms), on the calendar of that zone, offset or
 // UTC, searched over four years as the head does; null if there is none.
@@ -499,6 +506,18 @@ export function heldOffset(row, { args, ...rest }, owner, now) {
   return offsets.includes(row.timezone) && matches(row, { ...rest, args: { ...args, timezone: row.timezone } }, owner)
 }
 
+// A move of a schedule held at a fixed offset to a zone keeps its pending
+// run's local date and time, as the head checks under keepNext: the zone's
+// next run is that wall time read in the zone.
+export const keptNext = (prior, zone) => instantIn(zone, timeOf(prior.next) + offsetMinutes(prior.timezone) * 60_000)
+const keepsNext = (schedule, prior, zone, now) => nextRun(parseCron(schedule), zone, now.getTime()) === keptNext(prior, zone)
+// When a move that would not keep it can be tried again: after the zone's
+// next run if that comes first, else after the pending run.
+function retryAfter(schedule, prior, zone, now) {
+  const candidate = nextRun(parseCron(schedule), zone, now.getTime())
+  return candidate !== null && candidate < keptNext(prior, zone) ? candidate : timeOf(prior.next)
+}
+
 // Returns the exit code: 1 when a create or a move failed, a schedule differs
 // from its task or the ship is not set up for the owner, 0 otherwise, refusals included. client needs call(method, params)
 // and .initialized, the agent's answer to its initialize.
@@ -574,6 +593,13 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
         // active again.
         if (!rezone) [kind, detail] = ['exists at the fixed offset', ` ${prior.timezone}; ${prior.state === 'active' ? `--rezone moves it to ${timezone}` : `it is ${prior.state}, so --rezone would not move it`}`]
         else if (prior.state !== 'active') [kind, detail] = ['holds the fixed offset', ` ${prior.timezone}; not moved because it is ${prior.state}`]
+        // The move keeps the pending run at its local date and time: the
+        // zone's next run must be that wall time read in the zone. An earlier
+        // one would run a slot the offset already ran, a later one skip the
+        // pending one; either waits, until the earlier one has run or the
+        // pending one has. The edit's keepNext has the head check again when
+        // it applies.
+        else if (!keepsNext(schedule, prior, timezone, now)) [kind, detail] = ['holds the fixed offset', ` ${prior.timezone}; not moved because its next run would not keep its local date and time; run again after ${minute(retryAfter(schedule, prior, timezone, now))}`]
         // The edit dates the runs left from now in the new zone, so a counted
         // schedule's stop is worked out that way, not from its row.
         else if (dryRun) [kind, detail, stop] = ['would move', ` to ${timezone}`, prior.remaining === null ? stop : stopText(lastRun(parseCron(schedule), timezone, now, prior.remaining), now, false)]
@@ -581,7 +607,7 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
           try {
             // The edit keeps the id, the run conversation and the grants, and
             // replaces the timing, so the runs left are sent again.
-            const moved = await client.call('harness/cron/edit', { id: prior.id, revision: prior.revision, args: { schedule, timezone, prompt, ...(prior.remaining > 0 ? { runs: String(prior.remaining) } : {}) } })
+            const moved = await client.call('harness/cron/edit', { id: prior.id, revision: prior.revision, args: { schedule, timezone, prompt, ...(prior.remaining > 0 ? { runs: String(prior.remaining) } : {}), keepNext: true } })
             ;[kind, detail, stop] = ['moved', ` to ${timezone}, next run ${minute(timeOf(moved.next))}`, stopOf(moved, now)]
           } catch (error) {
             ;[kind, detail] = ['failed', `: ${error.message}`]
