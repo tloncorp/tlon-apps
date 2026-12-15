@@ -231,6 +231,11 @@
 ++  change
   |=  [args=json wire=wire]
   ^-  card:agent:gall
+  card:(change-with-target args wire)
+::
+++  change-with-target
+  |=  [args=json wire=wire]
+  ^-  [target=message:hp =card:agent:gall]
   =/  action  (required:spec args 'action' 32)
   =/  delete  =('delete_message' action)
   =/  to  (destination:spec args)
@@ -244,27 +249,31 @@
     =/  id  (dm-id:spec id)
     ?>  =(our.bowl -.id)
     =/  post  (dm-post who.to ?~(parent.to id u.parent.to))
-    =/  delta=diff:dm:v7:cv
-      ?~  parent.to  [id %del ~]
+    =/  [target=message:hp delta=diff:dm:v7:cv]
+      ?~  parent.to  [(dm-post:hp post) [id %del ~]]
       =/  reply  (dm-reply post id)
       ?>  =(id id.reply)
-      [u.parent.to %reply id ~ %del ~]
-    [%pass wire %agent [our.bowl %chat] %poke %chat-dm-action-2 !>(`action:dm:v7:cv`[who.to delta])]
+      [(dm-reply:hp reply) [u.parent.to %reply id ~ %del ~]]
+    [target [%pass wire %agent [our.bowl %chat] %poke %chat-dm-action-2 !>(`action:dm:v7:cv`[who.to delta])]]
       %channel
     =/  id  (timestamp:spec id)
     =/  post  (channel-post nest.to ?~(parent.to id u.parent.to))
-    =/  command=a-channels:v10:dv
+    =/  [target=message:hp command=a-channels:v10:dv]
       ?~  parent.to
+        =/  orig  (make-message-blob:hp (scot %da id) author:+.+.post sent:+.+.post content:+.+.post blob:+.+.post)
+        :-  orig
         ?:  delete  [%channel nest.to %post %del id]
         ::  The bot's messages carry a bare ship or the bot profile. An edit
         ::  replaces only the content, so each keeps the author it had.
         ?>  =(our.bowl (author-ship:authors author:+.+.post))
         [%channel nest.to %post %edit id +.+.post(content content)]
       =/  reply  (channel-reply nest.to u.parent.to id)
+      =/  orig  (make-message-blob:hp (scot %da id) author:+.+.reply sent:+.+.reply content:+.+.reply blob:+.+.reply)
+      :-  orig
       ?:  delete  [%channel nest.to %post %reply u.parent.to %del id]
       ?>  =(our.bowl (author-ship:authors author:+.+.reply))
       [%channel nest.to %post %reply u.parent.to %edit id +.+.reply(content content)]
-    [%pass wire %agent [our.bowl %channels] %poke %channel-action-2 !>(command)]
+    [target [%pass wire %agent [our.bowl %channels] %poke %channel-action-2 !>(command)]]
       %notes
     !!
   ==
