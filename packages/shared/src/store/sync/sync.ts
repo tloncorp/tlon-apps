@@ -2161,7 +2161,7 @@ export const handleChannelsUpdate = async (
   updateLastActivityTime();
   switch (update.type) {
     case 'addPost':
-      await handleAddPost(update.post, undefined, ctx);
+      await handleAddPost(update.post, update.replyMeta, ctx);
       break;
     case 'updateWriters':
       await db.updateChannel(
@@ -2385,7 +2385,9 @@ export async function handleAddPost(
               },
               txCtx
             );
-            if (!cachedReply) {
+            // The host's reply summary is authoritative, so it applies to a
+            // reply already cached too: an edit, or a deletion's tombstone.
+            if (!cachedReply || replyMeta) {
               await perfTime('handleAddPost.addReplyToPost', () =>
                 db.addReplyToPost(
                   {
