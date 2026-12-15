@@ -671,4 +671,10 @@
   ?>  ?=([@ @ @ ~] parts)
   ?>  ?=(?(%chat %diary %heap %notes) i.parts)
   [i.parts (ship i.t.parts) (slug i.t.t.parts)]
+::  +known-action: whether .action is a documented Tlon tool action name
+::
+++  known-action
+  |=  action=@t
+  ^-  ?
+  ?=(^ (action-fields action))
 --

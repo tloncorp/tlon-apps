@@ -80,7 +80,7 @@ try {
     assert.match(await invoke(action, missing, 'error'), /^error: this ship has not joined that notebook/)
   }
   assert.match(await invoke('get_note', { ...target, note_id: '999' }, 'error'), /^error: that note is not there/)
-  assert.match(await invoke('get_note', { ...target, note_id: 'bad' }, 'error'), /^error: invalid Tlon action/)
+  assert.match(await invoke('get_note', { ...target, note_id: 'bad' }, 'error'), /^error: invalid arguments or unavailable native state for action "get_note";/)
   const members = await invoke('list_notebook_members', { notebook: target.notebook }, 'read')
   assert.ok(members.items.some((m) => m.ship === ship && m.role === 'owner'))
   assert.deepEqual((await invoke('list_notebook_members', { notebook: target.notebook, offset: '100' }, 'read')).items, [])

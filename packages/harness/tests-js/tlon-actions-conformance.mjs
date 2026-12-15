@@ -127,7 +127,9 @@ try {
     else if (mode === 'blank-query') assert.match(result, /^error: invalid_arg\(query\)/)
     else if (['ambiguous-destination', 'unbound'].includes(mode)) assert.match(result, /^error: invalid_arg\(target\)/)
     else if (mode === 'invalid') assert.match(result, /^error: invalid_arg\(ship\)/)
-    else if (['missing-channel', 'missing-parent', 'empty-profile-edit'].includes(mode)) assert.match(result, /^error: invalid Tlon action/)
+    else if (['missing-channel', 'missing-parent', 'empty-profile-edit'].includes(mode)) {
+      assert.ok(result.startsWith(`error: invalid arguments or unavailable native state for action "${args.action}";`), result)
+    }
     else if (['create', 'channel', 'post', 'dm', 'invite', 'profile-edit', 'group-edit', 'channel-edit', 'reply-channel', 'reply-dm', 'contact-add', 'contact-remove'].includes(mode) || /^(un)?react-/.test(mode)) assert.match(result, /^accepted:/)
     if (mode === 'contacts') {
       assert.equal(JSON.parse(result).has_more, false, 'Need a complete contact list before choosing a disposable fixture')
