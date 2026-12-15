@@ -145,6 +145,10 @@ const SearchCell: NonNullable<
   );
 };
 
+// Native builds can flatten the trimmed prop into a style and still apply
+// Text's negative margins. Keep every line box clear of the next highlight.
+const resultTextStyle = { marginTop: 0, marginBottom: 0 };
+
 export const UniversalSearchRow = memo(function UniversalSearchRow({
   hit,
   input,
@@ -176,22 +180,20 @@ export const UniversalSearchRow = memo(function UniversalSearchRow({
         paddingVertical="$l"
         gap="$xs"
       >
-        {/* A highlighted span paints its full line box. Trimming adjacent
-            rows of text lets that background cover the author's descenders. */}
         <XStack gap="$m" alignItems="center">
           <Text
             flex={1}
             minWidth={0}
             numberOfLines={1}
             size="$label/m"
-            trimmed={false}
+            style={resultTextStyle}
             color="$secondaryText"
           >
             {[hit.location, label].join(' · ')}
           </Text>
           <Text
             size="$label/m"
-            trimmed={false}
+            style={resultTextStyle}
             flexShrink={0}
             numberOfLines={1}
             color="$secondaryText"
@@ -202,7 +204,7 @@ export const UniversalSearchRow = memo(function UniversalSearchRow({
         {hit.title || (hit.author && hit.author !== hit.location) ? (
           <Text
             size="$label/l"
-            trimmed={false}
+            style={resultTextStyle}
             fontWeight="600"
             numberOfLines={2}
           >
@@ -210,14 +212,14 @@ export const UniversalSearchRow = memo(function UniversalSearchRow({
           </Text>
         ) : null}
         {hit.snippet ? (
-          <Text size="$body" trimmed={false} numberOfLines={3}>
+          <Text size="$body" style={resultTextStyle} numberOfLines={3}>
             <Match text={hit.snippet} input={input} />
           </Text>
         ) : undefined}
         {hit.title && hit.author ? (
           <Text
             size="$label/m"
-            trimmed={false}
+            style={resultTextStyle}
             color="$secondaryText"
             numberOfLines={1}
           >
