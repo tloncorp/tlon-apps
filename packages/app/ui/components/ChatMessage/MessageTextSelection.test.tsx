@@ -76,6 +76,7 @@ vi.mock('@tloncorp/shared/logic', () => ({
 }));
 vi.mock('@tloncorp/shared/store', () => ({
   useConnectionStatus: () => 'Disconnected',
+  useVolumeSetting: () => ({ data: null }),
 }));
 vi.mock('expo-clipboard', () => ({}));
 vi.mock('../../contexts/appDataContext', () => ({
