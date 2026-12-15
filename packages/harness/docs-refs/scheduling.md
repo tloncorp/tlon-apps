@@ -233,6 +233,16 @@ message %chat holds under the id in the address. Otherwise the answer is
 `the first message of that thread is not in chat/~host/name; it may have been
 deleted` (`in the DM with ~owner` for a DM) and nothing is opened.
 
+When a task has a `delivery.failureDestination`, the script also uses
+`harness/tlon/schedule-failure`. Called with `{owner}` alone it returns the map
+of schedule ids to saved failure destinations; with `{owner, address, check:
+true}` it validates the destination without writing; with `{owner, id,
+address}` (or `address: null` to clear) it saves or removes the failure
+destination on the Tlon hand. During import, the script sets it before
+`harness/cron/add`, rolls it back if `harness/cron/add` fails, and re-applies
+it once `harness/cron/add` succeeds so a concurrent schedule-events update
+cannot prune it in the gap.
+
 Each task is mapped this way:
 
 - A cron task becomes a recurring prompt with no run count, so it runs until
@@ -249,14 +259,20 @@ Each task is mapped this way:
   One whose time has passed, or is more than ten years away, is refused.
 - A delivery `to` naming the owner's ship (`~ship`, `dm/~ship`, `dm:~ship`,
   with or without `tlon:`) posts to the owner's DM; a nest such as
-  `chat/~host/name`, `heap/…` or `diary/…`, with or without `tlon:`, `group:`
-  or `room:`, posts to that channel. Before opening a channel, the hand checks that it exists on the bot’s ship and that the bot is allowed to post there.
-- A task with a `threadId` posts into that thread: to the bot's conversation
-  there, or, where there is none yet, to one the script opens, as for a DM or
-  channel. A channel thread's address names no author, so the one in the
-  export's `threadId` is dropped. A DM `threadId` without an author is read
-  as a message the DM's other ship wrote, which is how OpenClaw sends a reply
-  to it. Every task for a thread, conversation or
+  `chat/~host/name`, `heap/…`, `diary/…` or `notes/…`, with or without `tlon:`,
+  `group:` or `room:`, posts to that channel or creates a note in that notebook.
+  Before opening a channel or notebook, the hand checks that it exists on the
+  bot's ship and that the bot is allowed to write there.
+- A `delivery.failureDestination` naming the owner's DM or a `chat`, `heap` or
+  `diary` channel is carried and receives failed or cancelled run notices
+  instead of the main destination. A failure destination cannot be a notes
+  notebook, another ship's DM, a webhook or another transport.
+- A task with a `threadId` posts into that thread (notebooks have no threads):
+  to the bot's conversation there, or, where there is none yet, to one the
+  script opens, as for a DM or channel. A channel thread's address names no
+  author, so the one in the export's `threadId` is dropped. A DM `threadId`
+  without an author is read as a message the DM's other ship wrote, which is
+  how OpenClaw sends a reply to it. Every task for a thread, conversation or
   not, is checked as above before anything is created, in the preview, the
   dry run and the import. A thread whose first message is not on the bot's
   ship is refused with the hand's reason and
@@ -270,7 +286,7 @@ Each task is mapped this way:
   (`~2026.1.5` or `~2026.01.05`).
 - A task whose delivery is off (`mode: none`) becomes a schedule with
   `deliveryMode` `none`, which runs without posting, in the owner's DM, where
-  its failures post. Its `to` and `threadId` are not used. Its line shows
+  its failures post unless `failureDestination` is set. Its `to` and `threadId` are not used. Its line shows
   `(delivery none)` after the destination and notes that it runs without
   posting. A desk from before delivery modes would ignore the mode and post
   every run, so the script checks the desk before it opens a conversation for
@@ -300,14 +316,15 @@ These are refused, with the reason:
 - no destination in the export: no `delivery`, or an `announce` delivery
   with no `to`, for which OpenClaw chose its last conversation.
   `--none-to-owner-dm` posts these to the owner's DM;
-- another ship's DM, a notebook, a webhook or another transport;
+- another ship's DM, a webhook or another transport (or a notes notebook as a
+  `failureDestination`);
 - a task past the head's 64 schedule records, counting those already held.
 
 Disabled tasks are listed and not imported, and OpenClaw's own heartbeat,
 memory-dreaming and skill-review jobs are left out. A model, stagger, pacing,
-failure alert or failure destination, a session other than `isolated`, a
-wake mode other than `now`, `deleteAfterRun` and a sending account other than
-`default` are not carried; the script names each on the task's line. The
+failure alert, a session other than `isolated`, a wake mode other than `now`,
+`deleteAfterRun` and a sending account other than `default` are not carried;
+the script names each on the task's line. The
 model, fallback models, thinking level, timeout and light-context settings
 are dropped too: the conversation's own settings run the schedule. Only the
 model is named on the line. A scheduled run gets no transcript, whatever
@@ -451,10 +468,19 @@ mapping and each refusal. An edit cannot do more than the API: pausing cancels,
 a cancelled job cannot be resumed, a job cannot move to another conversation,
 an `every` schedule runs only as a cron expression, so its interval must divide
 an hour or a day or be a week, and there are no test runs. A task can go to
-the owner's DM or any channel the bot can post in; the hand opens the
-conversation if nobody has written there yet. A task with `delivery.mode`
-`none` is a schedule that posts nothing, run in the owner's DM, and an edit
-cannot change a task between posting and not posting. A recurring job
+the owner's DM, any chat, gallery or diary channel the bot can post in, or any
+notes notebook the bot can write in; the hand opens the conversation if nobody
+has written there yet. A task with `delivery.mode` `none` is a schedule that
+posts nothing, run in the owner's DM, and an edit cannot change a task between
+posting and not posting. Each non-silent run targeting a notes notebook writes
+one note in the notebook's root folder (taking its title from the first
+non-empty line, stripping a leading Markdown heading from the body, and
+defaulting to `Update`), confirmed through the outbox receipt so a retry or
+reload never writes a second note. A task can also name a separate
+`failureDestination` (the owner's DM or a chat, gallery or diary channel);
+failed and cancelled runs post there and write nothing in the notebook. A
+notebook task with no `failureDestination` defaults its failure notices to the
+owner's DM. A silent run writes no note. A recurring job
 created there has no run limit and runs until it is cancelled; an edit there
 keeps the limit a job already has. Tasks another runtime left in Steward stay
 on the screen, not replaced, until the hand has a task of its own.

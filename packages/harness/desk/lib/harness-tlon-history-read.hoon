@@ -67,6 +67,8 @@
     |=  [at=@da value=(may:v9:dv post:v9:dv)]
     ^-  row:hp
     [at ?:(?=(%| -.value) ~ `(channel-post:hp +.value))]
+      %notes
+    [~ ~]
   ==
 ::  Whether a channel message's own author has a bot profile.
 ++  bot-author
@@ -128,6 +130,8 @@
     ?~  reply  ~
     ?:  ?=(%| -.u.reply)  `[| author.u.reply ~ ~]
     `[& author content reacts]:+.u.reply
+      %notes
+    ~
   ==
 ::  +dm-at: the DM message with .who stored at .at, with its replies when
 ::  .mode is %heavy; ~ when %chat lacks the DM or the message

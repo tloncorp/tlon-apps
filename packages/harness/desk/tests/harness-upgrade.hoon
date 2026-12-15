@@ -199,11 +199,38 @@
       (my ~[[['alpha' 'call-search'] %searxng]])
       (my ~[['alpha' ~s45]])
   ==
-::  The Tlon hand's current saved shape, populated as above: +populated-10
-::  with each snapshot row's reply posted. The hand is disabled, so its
-::  reload starts no subscriptions.
+::  The Tlon hand's current saved shape, populated as above. The hand is
+::  disabled, so its reload starts no subscriptions.
+++  populated-12
+  ^-  state-12:t
+  =/  p  populated-11
+  =/  widen-names
+    |=  n=task-names-10:mt
+    ^-  task-names:t
+    [zone.n every.n name.n description.n `[%dm ~nec ~]]
+  =/  widen-edit
+    |=  e=task-edit-10:mt
+    ^-  task-edit:t
+    :*  steps.e
+        answer.e
+        (bind names.e |=([id=@uv n=task-names-10:mt] [id (widen-names n)]))
+        open.e
+        owner.e
+    ==
+  =/  widen-delivery
+    |=  d=delivery-10:mt
+    ^-  delivery:t
+    [attempt.d stage.d status.d external.d `[%dm ~nec ~]]
+  =/  auto=automation:t
+    :*  schedules.automation.p
+        (~(run by names.automation.p) widen-names)
+        (~(run by edits.automation.p) widen-edit)
+        projected.automation.p
+    ==
+  [%12 +:p(automation auto, deliveries (~(run by deliveries.p) widen-delivery))]
+::  The hand's last shape before schedule failure destinations and pinned targets.
 ++  populated-11
-  ^-  state-11:t
+  ^-  state-11:mt
   =/  p  populated-10
   =*  saved  automation.p
   =/  schedules  (~(run by schedules.saved) (cury delivered %announce))
@@ -224,8 +251,8 @@
 ::  A current hand state as a save from before +populated-10 holds it,
 ::  without the snapshot row only %10 could hold.
 ++  before-10
-  |=  e=state-11:t
-  ^-  state-11:t
+  |=  e=state-12:t
+  ^-  state-12:t
   e(schedules.automation (~(del by schedules.automation.e) 0v7e))
 ::  The hand's last shape before the owner-listen setting.
 ++  populated-9
@@ -401,8 +428,8 @@
   ==
 ::  A disabled hand that has not chosen its owner yet.
 ++  unowned
-  ^-  state-11:t
-  =/  s  *state-11:t
+  ^-  state-12:t
+  =/  s  *state-12:t
   s(enabled.policy |)
 ::  A saved %acp connection with a message queued in each direction.
 +$  acp-state  [%0 connections=(map connection-id:v1:ac connection:v1:ac)]
@@ -575,7 +602,8 @@
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-8) *state-8:mt))))
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-9) *state-9:mt))))
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-10) *state-10:mt))))
-      (expect-eq !>(~) !>((unexplained (defaults !>(populated-11) *state-11:t))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-11) *state-11:mt))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-12) *state-12:t))))
       (expect-eq !>(~) !>((unexplained (defaults !>(acp-populated) *acp-state))))
   ==
 ++  test-current-state-reload-keeps-every-field
