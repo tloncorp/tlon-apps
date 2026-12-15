@@ -1827,6 +1827,12 @@
           ?=(~ (mole |.((flag:tlon-spec (required:tlon-spec u.parsed 'group' 256)))))
       ==
     (finish-tool id 'error: invalid_arg(group) use ~ship/name from list_groups')
+  ?:  ?&  =('create_channel' p.u.action)
+          (~(has by p.u.parsed) 'readers')
+          !=(`[%s 'notes'] (~(get by p.u.parsed) 'kind'))
+      ==
+    %+  finish-tool  id
+    'error: invalid_arg(readers) only Notes accepts readers at creation. Chat, diary and heap channels open to all members.'
   ?:  (has:tlon-spec u.parsed 'account')  (tool-owner id u.parsed)
   =/  args=(each json @t)
     ?.  (conversation-read:tlon-spec p.u.action)  &+u.parsed
@@ -1919,9 +1925,10 @@
     ?.  ?=(%create-group -.command)  owner-pending
     (cat 3 owner-pending (flag-id:tlon-spec u.owner.policy name.create-group.command))
   =.  tool-receipts  (~(put by tool-receipts) id receipt(body pending))
+  =/  version  ?:(?=(%create-notebook -.command) %v2 %v1)
   %-  emil
   :~  :*  %pass  /tlon-owner/(scot %uv id)
-          %agent  [our.bowl %steward]  %watch  /v1/deputy/(scot %uv id)
+          %agent  [our.bowl %steward]  %watch  /[version]/deputy/(scot %uv id)
       ==
       :*  %pass  /tlon-owner-poke/(scot %uv id)  %agent  [our.bowl %steward]  %poke
           %steward-deputy-action-1
@@ -3568,8 +3575,11 @@
     'uncertain: the wait for your owner\'s answer closed; ask your owner what changed and do not automatically repeat this action'
   ?:  ?=(%watch-ack -.sign)
     ?~  p.sign  cor
-    ::  A Steward without this path has no mark for the command either, and
-    ::  nacks the poke that follows; this call is settled by then.
+    ::  The notebook command can run even if the receipt watch fails.
+    =/  args  (need (de:json:html args.call.request.u.receipt))
+    ?:  =('create_notebook' (required:tlon-spec args 'action' 32))
+      %+  finish-tool  id
+      'uncertain: could not watch for the notebook receipt. Check the group before retrying.'
     %+  finish-tool
       id
     'unavailable: this ship runs a Tlon that cannot act on your owner\'s account, and no command was sent. An MCP server granted to act on your owner\'s account may do it instead.'

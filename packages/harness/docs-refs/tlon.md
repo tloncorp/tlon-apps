@@ -170,11 +170,11 @@ owner's own name is refused with the name to pass for their DM with this ship,
 which is this ship's. A notebook or bucket in a group this ship has not joined
 yet is refused with a hint to try again, since its roles are checked against
 this ship's copy of the group, which trails a group the owner's ship just
-made. The hand asks this ship's `%steward` to relay the command: it watches
-`/v1/deputy/<id>` and pokes `%steward-deputy-action-1` in one event, the
-watch first, so the watch is open before Steward takes the command, and
-receives the `%steward-deputy-response-1` answer. For a notebook, Steward
-forwards the owner's `%notes-response-1` creation summary first. The hand
+made. The hand watches `/v2/deputy/<id>` for notebook creation and
+`/v1/deputy/<id>` for other commands. It sends the watch to this ship's
+`%steward` before poking `%steward-deputy-action-1` in the same event.
+Both paths carry the `%steward-deputy-response-1` answer. Only v2 also
+carries the owner's `%notes-response-1` creation summary first. The hand
 matches the request ID and host and reports `group`, `notebook` and
 `root_folder_id`. The listing may still be syncing. The poke names the owner
 the call was built for, and a Steward configured for another owner takes
@@ -220,7 +220,9 @@ hand waits up to eight seconds for the local admin seat. The result includes
 
 `delete_group` (with `confirm`) and
 `create_channel` (chat, diary or heap) take only groups the owner hosts, which
-the owner's Steward checks again.
+the owner's Steward checks again. Both local and owner-hosted chat, diary
+and heap channels require `name` and open to all members. Passing `readers`
+for these channels stops creation before any write.
 `create_notebook`, which needs `group` here, and `create_bucket` take only
 groups the owner hosts that this ship is in, and only roles those groups have.
 
@@ -281,7 +283,10 @@ rows per page; follow `next_cursor` even when a page has no matches. Cursors are
 bound to the destination, parent and query. `search_history` with `scope=all`
 searches every DM, group DM and joined chat or gallery channel. This is also
 the default outside a Tlon conversation. It searches the newest 500 messages
-and their replies in up to 40 chats and returns the 20 newest matches. `react`/`unreact` accept only messages
+and their replies in up to 40 chats and returns the 20 newest matches.
+To page through a group DM, use `search_club_history(club, query, cursor?)`.
+`search_history` rejects `club` before applying conversation defaults.
+`react`/`unreact` accept only messages
 in the latest 20-message conversation/thread window. `list_dms` includes active
 DMs and invitations, not archived conversations.
 

@@ -42,6 +42,15 @@
           !(find-sub:ht 'automatically delivered' (help:spec 'messages'))
           !(find-sub:ht 'search_history' (help:spec 'history'))
       ==
+++  test-channel-help-separates-ordinary-channels-from-notes
+  =/  help  (help:spec 'create_channel')
+  %-  expect
+  !>  ?&  %+  find-sub:ht
+            'create_channel(group,name,title,description?,kind=chat|diary|heap?,account=owner?)'
+          help
+          (find-sub:ht 'create_channel(group,title,kind=notes,readers?)' help)
+          (find-sub:ht 'create_notebook with account=owner' help)
+      ==
 ++  test-identifiers
   %-  expect
   !>  ?&  =([~nec %test] (flag:spec '~nec/test'))
@@ -73,6 +82,17 @@
           ?=([%| *] (read-args:lib post 'get_message' ~))
           !(conversation-read:spec 'send_dm')
       ==
+::
+++  test-club-search-never-defaults-to-a-dm-or-all-chats
+  =/  lib  ~(. ops *bowl:gall)
+  =/  dm=destination:t  [%dm ~nec ~]
+  =/  args  (pairs:enjs:format ~[['query' %s 'test'] ['club' %s '0v1']])
+  =/  refused
+    |+'error: invalid_arg(club) use search_club_history with club and query for a group DM'
+  ;:  weld
+      (expect-eq !>(refused) !>((read-args:lib args 'search_history' `dm)))
+      (expect-eq !>(refused) !>((read-args:lib args 'search_history' ~)))
+  ==
 ::
 ++  test-explicit-destination-and-thread
   =/  parent  (rap 3 '~nec/' (scot %da ~2026.9.9) ~)

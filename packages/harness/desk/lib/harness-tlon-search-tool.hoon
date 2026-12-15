@@ -45,7 +45,7 @@
       ['chats_skipped' (numb:enjs:format (sub (lent all) (lent searched)))]
       ['messages_scanned_per_chat' (numb:enjs:format tries)]
       :*  'note'  %s
-          'Newest matches first. Each chat is searched to a fixed depth; use search_history with ship, club or channel to page further back in one chat.'
+          'Newest matches first. To page further back, use search_history with ship or channel, or search_club_history with club for a group DM.'
       ==
   ==
 ::

@@ -507,6 +507,22 @@
   ^-  card
   [%pass /tlon-owner/(scot %uv (call-id args)) %agent [~zod %steward] %leave ~]
 ::
+++  test-restricted-chat-creation-never-dispatches-locally-or-through-steward
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  args
+    '{"action":"create_channel","group":"~nec/trip","name":"plans","title":"Plans","readers":"[\\"admin\\"]"'
+  ;<  local=(list card)  bind:m  (ask `~nec & (cat 3 args '}'))
+  ;<  owner=(list card)  bind:m  (ask `~nec & (cat 3 args ',"account":"owner"}'))
+  =/  error
+    'error: invalid_arg(readers) only Notes accepts readers at creation. Chat, diary and heap channels open to all members.'
+  ;<  ~  bind:m
+    %+  ex-equal  !>((turn ~[local owner] bodies))
+    !>(~[~[error] ~[error]])
+  =/  sent  (skim (weld local owner) |=(=card ?=([%pass * %agent * %poke *] card)))
+  (ex-equal !>(sent) !>(`(list card)`~))
+::
 ++  test-the-answer-watch-goes-to-steward-ahead-of-the-command
   %-  eval-mare
   =/  m  (mare ,~)
@@ -834,8 +850,12 @@
   ^-  form:m
   =/  args  '{"action":"create_notebook","group":"~nec/trip","title":"Plans","account":"owner"}'
   =/  =groups:v9:gv  (my ~[[[~nec %trip] *group:v9:gv]])
-  ;<  *  bind:m  (ask-with `~nec groups ~ args)
+  ;<  sent=(list card)  bind:m  (ask-with `~nec groups ~ args)
   =/  id  (call-id args)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((snag 0 sent))
+    !>  ^-  card
+    [%pass /tlon-owner/(scot %uv id) %agent [~zod %steward] %watch /v2/deputy/(scot %uv id)]
   =/  book  *notebook:notes
   =/  res=response:v1:notes  [id %notebook [~nec %plans-two] book(id 41) %private]
   ;<  caz=(list card)  bind:m

@@ -13,8 +13,11 @@
   ?:  =('' topic)
     'Use help with an action name for its arguments (? marks optional) or a topic. Topics include owner (account=owner), common (IDs and limits), messages (read, search, send, react), contacts (profiles), groups (channels, membership, roles), inbox (activity, mark read, notification levels and group DMs), notes (notebooks and documents), hooks (channel programs), publishing (public snapshots), files (uploads and group buckets). Read the relevant help before acting.'
   =/  fields  (action-fields topic)
-  ?^  fields  (rap 3 topic '(' u.fields ')' ~)
-  (topic-help (topic-alias topic))
+  ?~  fields  (topic-help (topic-alias topic))
+  =/  signature  (rap 3 topic '(' u.fields ')' ~)
+  ?.  =('create_channel' topic)  signature
+  %^  cat  3  signature
+  '. All members can read. For Notes use create_channel(group,title,kind=notes,readers?) and omit name. For owner Notes use create_notebook with account=owner.'
 ::
 ++  action-fields
   |=  action=@t
@@ -45,7 +48,7 @@
     %'create_group'  `'name,title,description?,privacy?,owner? OR account=owner?'
     ?(%'invite_to_group' %'demote_member' %'approve_join_request')  `'group,ship'
     ?(%'reject_join_request' %'revoke_group_invite')  `'group,ship'
-    %'create_channel'  `'group,title,name?,description?,kind?,readers?,account=owner?'
+    %'create_channel'  `'group,name,title,description?,kind=chat|diary|heap?,account=owner?'
     %'create_section'  `'group,title'
     %'rename_section'  `'group,section,title'
     %'delete_section'  `'group,section'
@@ -187,7 +190,7 @@
     %+  rap  3
     :~  'list_contacts; list_groups (member_count, my_roles, is_admin); get_group(group); '
         'list_channels(group?) lists one group\'s channels, or with no group every channel in every joined group with its group. create_group(name,title,description?,privacy?,owner?) makes a group this ship hosts. One made for your owner belongs on their ship, so pass account=owner, which makes it there with you as an admin; create_channel, create_notebook, create_bucket and delete_group take account=owner too, for groups your owner hosts. delete_group, with account=owner or without, deletes only on your owner\'s own tap: the first call posts a card in your DM with them and deletes nothing, and you call it again once you are told they tapped Delete. A rejected: result from account=owner is your owner\'s ship refusing and is final: never do the same thing by another route. An expired: result means the command reached them too late and was dropped, so it can be sent again, and misconfigured: means this ship\'s own Steward is not set up for your owner, which is not a refusal. Only an unavailable: result means their Tlon lacks the command; then check the MCP servers listed in your context (or run list_mcp_servers when none are listed), and when one acts on your owner\'s account, create the group there instead. '
-        'invite_to_group(group,ship); create_invite_link(group) makes a shareable https://invite.tlon.io link: the first call asks %reel for it and a later call returns it; private and secret groups need the host or an admin. Joining through someone else\'s link is not supported here. join_group(group); leave_group(group); create_channel(group,name,title,description?,kind?). Channel kinds in the app: Chat is chat, Gallery is heap, Notebook is notes. Sections arrange a group\'s channels: list_sections(group); create_section(group,title); rename_section(group,section,title); delete_section(group,section) for an empty section other than default; move_channel(group,channel,section) puts a channel last in another section, and with index (0 first) reorders it within its own; order_sections(group,order) takes every section ID once. Arranging needs the group host or an admin. join_channel(channel) and leave_channel(channel) join or leave one chat or gallery channel without leaving the group. '
+        'invite_to_group(group,ship); create_invite_link(group) makes a shareable https://invite.tlon.io link: the first call asks %reel for it and a later call returns it; private and secret groups need the host or an admin. Joining through someone else\'s link is not supported here. join_group(group); leave_group(group); create_channel(group,name,title,description?,kind=chat|diary|heap?) or create_channel(group,title,kind=notes,readers?). Channel kinds in the app: Chat is chat, Gallery is heap, Notebook is notes. Sections arrange a group\'s channels: list_sections(group); create_section(group,title); rename_section(group,section,title); delete_section(group,section) for an empty section other than default; move_channel(group,channel,section) puts a channel last in another section, and with index (0 first) reorders it within its own; order_sections(group,order) takes every section ID once. Arranging needs the group host or an admin. join_channel(channel) and leave_channel(channel) join or leave one chat or gallery channel without leaving the group. '
         'Groups: list_members(group); update_group(group,title?,description?,image?,cover?); update_channel(group,channel,title?,description?,image?,cover?); image and cover are an http(s) URL or a color. '
         'Metadata updates preserve omitted fields and existing channel permissions; at least one edited field is required. '
         'Roles: list_roles(group); create_role(group,role,title,description?); update_role(group,role,title?,description?); '

@@ -63,6 +63,8 @@ try {
     ['denied', { action: 'create_group', name: slug, title: 'Forbidden fixture' }],
     ['invalid', { action: 'send_dm', ship: 'not-a-ship', text: 'Forbidden fixture' }],
     ['bad-group', { action: 'get_group', group: 'wrong' }],
+    ['club-search', { action: 'search_history', club: '0v1', query: slug }],
+    ['all-chats', { action: 'search_history', scope: 'all', query: slug }],
     ['blank-query', { action: 'search_history', query: '  ' }],
     ['unbound', { action: 'history', scope: 'here' }],
     ['help', { action: 'help' }],
@@ -120,6 +122,8 @@ try {
     assert.ok(result, `missing ${mode} receipt`)
     if (mode === 'denied') assert.match(result, /not granted|rejected/)
     else if (mode === 'bad-group') assert.match(result, /^error: invalid_arg\(group\)/)
+    else if (mode === 'club-search') assert.match(result, /invalid_arg\(club\).*search_club_history/)
+    else if (mode === 'all-chats') assert.match(JSON.parse(result).note, /search_club_history with club/)
     else if (mode === 'blank-query') assert.match(result, /^error: invalid_arg\(query\)/)
     else if (['ambiguous-destination', 'unbound'].includes(mode)) assert.match(result, /^error: invalid_arg\(target\)/)
     else if (mode === 'invalid') assert.match(result, /^error: invalid_arg\(ship\)/)
