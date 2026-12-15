@@ -141,20 +141,135 @@ final class MessageListCell: UICollectionViewCell {
         highlightView.isUserInteractionEnabled = false
         highlightView.isHidden = true
         contentView.addSubview(highlightView)
-        // VoiceOver reads a row as one element: its text in drawing order,
-        // with the message menu as an action.
-        isAccessibilityElement = true
+        // As develop's ChatMessage: a "Post" holding its texts and controls
+        // as elements of their own, with develop's test ids, each with the
+        // message menu as an action.
+        isAccessibilityElement = false
+        accessibilityIdentifier = "Post"
     }
 
     /// Opens the row's message menu, for VoiceOver's "Message actions".
     var onAccessibilityMenu: (() -> Void)? {
         didSet {
-            accessibilityCustomActions = onAccessibilityMenu == nil ? nil : [
-                UIAccessibilityCustomAction(name: "Message actions") { [weak self] _ in
-                    self?.onAccessibilityMenu?()
-                    return true
-                },
-            ]
+            let actions = menuActions
+            for case let element as UIAccessibilityElement in contentView.accessibilityElements ?? [] {
+                element.accessibilityCustomActions = actions
+            }
+        }
+    }
+
+    private var menuActions: [UIAccessibilityCustomAction]? {
+        onAccessibilityMenu == nil ? nil : [
+            UIAccessibilityCustomAction(name: "Message actions") { [weak self] _ in
+                self?.onAccessibilityMenu?()
+                return true
+            },
+        ]
+    }
+
+    /// The row's accessibility elements: each control develop gives a test
+    /// id, with the text inside it as its label; each other text; and each
+    /// marked part. `scrollerOrigins` places what is drawn in a scroller.
+    private func buildAccessibilityElements(_ items: [RowDrawItem], scrollerOrigins: [CGPoint], images: MessageImageStore) {
+        func frame(of item: RowDrawItem) -> CGRect {
+            guard let index = item.scroller, index < scrollerOrigins.count else { return item.frame }
+            return item.frame.offsetBy(dx: scrollerOrigins[index].x, dy: scrollerOrigins[index].y)
+        }
+        // Controls with a test id, by their tap group.
+        var controls: [Int: (id: String, frame: CGRect, texts: [String])] = [:]
+        var order: [(y: CGFloat, x: CGFloat, element: () -> UIAccessibilityElement)] = []
+        for item in items {
+            if case let .tap(id, _, _) = item.content, let group = item.group, let testID = Self.testID(forTap: id) {
+                controls[group] = (testID, frame(of: item), [])
+            }
+        }
+        for item in items {
+            if let src = item.unlessLoaded, !images.hasFailed(src) { continue }
+            switch item.content {
+            case let .text(text, _):
+                if let group = item.group, controls[group] != nil {
+                    controls[group]?.texts.append(text.string)
+                    continue
+                }
+                let itemFrame = frame(of: item)
+                order.append((itemFrame.minY, itemFrame.minX, { [unowned self] in
+                    let element = UIAccessibilityElement(accessibilityContainer: contentView)
+                    element.accessibilityLabel = text.string
+                    element.accessibilityTraits = .staticText
+                    element.accessibilityFrameInContainerSpace = itemFrame
+                    return element
+                }))
+            case let .marker(id):
+                let itemFrame = frame(of: item)
+                order.append((itemFrame.minY, itemFrame.minX, { [unowned self] in
+                    let element = UIAccessibilityElement(accessibilityContainer: contentView)
+                    element.accessibilityIdentifier = id
+                    element.accessibilityFrameInContainerSpace = itemFrame
+                    return element
+                }))
+            default:
+                break
+            }
+        }
+        for control in controls.values {
+            order.append((control.frame.minY, control.frame.minX, { [unowned self] in
+                let element = UIAccessibilityElement(accessibilityContainer: contentView)
+                element.accessibilityIdentifier = control.id
+                element.accessibilityLabel = control.texts.joined(separator: " ")
+                element.accessibilityTraits = .button
+                element.accessibilityFrameInContainerSpace = control.frame
+                return element
+            }))
+        }
+        let actions = menuActions
+        let elements = order
+            .sorted { ($0.y, $0.x) < ($1.y, $1.x) }
+            .map { entry in
+                let element = entry.element()
+                element.accessibilityCustomActions = actions
+                return element
+            }
+        // On the content view: a collection view cell answers for its own
+        // elements, and automation (XCUITest, so Maestro) then sees its
+        // drawing views instead.
+        contentView.accessibilityElements = elements
+        if #available(iOS 17.0, *) {
+            contentView.automationElements = elements
+        }
+    }
+
+    /// The test id develop's React row gives the control a native tap target
+    /// stands for, if any.
+    static func testID(forTap id: String) -> String? {
+        let parts = id.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3 else { return nil }
+        if parts[0] == "row" {
+            switch parts[1] {
+            case "reaction": return "ReactionDisplay"
+            case "feedback": return ["up": "BotFeedbackUp", "down": "BotFeedbackDown"][parts[2]]
+            default: return nil
+            }
+        }
+        // A bot card's control: "<card>:<control>:<id>".
+        guard Int(parts[0]) != nil else { return nil }
+        let fields = parts[2].split(separator: "\u{1f}", omittingEmptySubsequences: false).map(String.init)
+        switch parts[1] {
+        case "button":
+            return parts[2].isEmpty ? nil : "A2UIButton-\(parts[2])"
+        case "choice":
+            return fields.count == 2 ? "A2UIChoice-\(fields[1])" : nil
+        case "smallChoice":
+            guard fields.count == 3 else { return nil }
+            switch fields[1] {
+            case "option": return "A2UISmallChoice-\(fields[2])"
+            case "custom": return "A2UISmallChoiceCustom"
+            case "submit": return "A2UISmallChoiceSubmit"
+            default: return nil
+            }
+        case "retry":
+            return "A2UIAutoProvisionRetry"
+        default:
+            return nil
         }
     }
 
@@ -226,11 +341,11 @@ final class MessageListCell: UICollectionViewCell {
         var scrollers: [RowDrawItem] = []
         var scrolled: [[RowDrawItem]] = []
         let drawItems = layout.drawItems(offset: offset, scale: UIScreen.main.scale)
-        accessibilityLabel = drawItems.compactMap { item -> String? in
-            if let src = item.unlessLoaded, !images.hasFailed(src) { return nil }
-            if case let .text(text, _) = item.content { return text.string }
-            return nil
-        }.joined(separator: ", ")
+        buildAccessibilityElements(
+            drawItems,
+            scrollerOrigins: drawItems.filter(\.isScroller).map(\.frame.origin),
+            images: images
+        )
         for item in drawItems {
             if let index = item.scroller {
                 scrolled[index].append(item)

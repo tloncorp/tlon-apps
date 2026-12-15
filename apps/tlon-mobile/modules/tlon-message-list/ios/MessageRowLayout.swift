@@ -51,6 +51,9 @@ final class RowNode {
         case fallback(String)
         /// Space kept for React content the list hosts here, by its key.
         case hosted(String)
+        /// Draws nothing: names its frame for accessibility, as a React
+        /// view's testID does (ChatMessageDeliveryStatus).
+        case marker(String)
         /// Something to tap, named by `id`; its subtree is drawn at `opacity`
         /// as one group, as a View's opacity composites it.
         case tap(String, opacity: CGFloat, style: TapStyle = TapStyle())
@@ -657,10 +660,15 @@ final class MessageRowMeasurer {
                 items.append(RowNode(
                     width: dot,
                     height: dot,
-                    content: .box(
-                        fill: unread == "notify" ? theme.positiveActionText : theme.neutralUnreadDot,
-                        radius: dot / 2
-                    )
+                    content: .marker("ThreadUnreadDot"),
+                    children: [RowNode(
+                        width: dot,
+                        height: dot,
+                        content: .box(
+                            fill: unread == "notify" ? theme.positiveActionText : theme.neutralUnreadDot,
+                            radius: dot / 2
+                        )
+                    )]
                 ))
             }
             items.append(label(replies.time, color: theme.tertiaryText, paddingTop: 1))
@@ -698,6 +706,7 @@ final class MessageRowMeasurer {
             y: style.space.m,
             width: size,
             height: size,
+            content: .marker("ChatMessageDeliveryStatus"),
             children: [
                 RowNode(x: 2, y: 4, width: chevron, height: chevron, content: .icon(.chevronRight, first)),
                 RowNode(x: 8, y: 4, width: chevron, height: chevron, content: .icon(.chevronRight, second)),
@@ -3398,7 +3407,7 @@ final class MessageRowView: UIView {
                 context.setFillColor(color.cgColor)
                 context.fillPath()
             }
-        case .image, .scroller, .spinner, .fallback, .hosted:
+        case .image, .scroller, .spinner, .fallback, .hosted, .marker:
             // Views in MessageListCell, or only a marker for its subtree.
             break
         case let .topBorder(color):
