@@ -244,7 +244,7 @@
   ^-  [body=@t effect=(unit card:agent:gall)]
   =/  main  =(%main edit)
   =/  pinning  =(%pin edit)
-  =/  parsed  (read-nest:project (required:spec args 'channel' 256))
+  =/  parsed  (read-nest:project (string:spec args 'channel' '' 256))
   ?~  parsed
     :_  ~
     'error: channel must be a channel ID like chat/~ship/name; use list_channels for it'

@@ -1,5 +1,6 @@
 /-  g=groups-ver
-/+  *test, policy=harness-tlon-group-policy, tool=harness-tlon-group-tool
+/+  *test, policy=harness-tlon-group-policy, tool=harness-tlon-group-tool,
+    spec=harness-tlon-tool
 |%
 ++  fixture
   ^-  group:v9:g
@@ -247,6 +248,18 @@
 ++  starts
   |=  [prefix=tape text=@t]
   =((scag (lent prefix) (trip text)) prefix)
+++  test-main-chat-help-names-both-required-arguments
+  ;:  weld
+      (expect !>((known-action:spec 'set_main_chat')))
+      (expect-eq !>('set_main_chat(group,channel)') !>((help:spec 'set_main_chat')))
+  ==
+++  test-main-chat-without-a-channel-asks-for-the-channel
+  =/  args  (pairs:enjs:format ~[['action' %s 'set_main_chat'] ['group' %s '~lux/test']])
+  =/  result  (need (pin-request args ~nec ~))
+  ;:  weld
+      (expect !>((starts "error: channel must be a channel ID" body.result)))
+      (expect-eq !>(~) !>(effect.result))
+  ==
 ++  test-only-an-admin-can-select-a-chat-in-the-named-group
   =/  args
     |=  group=@t

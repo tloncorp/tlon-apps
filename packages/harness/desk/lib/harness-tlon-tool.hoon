@@ -22,6 +22,7 @@
   ^-  (unit @t)
   ?+  action  ~
     %'set_group_privacy'  `'group,privacy'
+    %'set_main_chat'  `'group,channel'
     %'get_channel_permissions'  `'group,channel'
   ==
 ::  The index names each topic's contents; a model often asks for one of those
