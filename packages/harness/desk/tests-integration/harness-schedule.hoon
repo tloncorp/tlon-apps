@@ -2282,8 +2282,7 @@
   ;<  number=(list card)  bind:m  (edit [%n '0'])
   ;<  null=(list card)  bind:m  (edit ~)
   ;<  final=current-state  bind:m  get-state
-  =/  refusal
-    `[%| 'A schedule\'s delivery mode cannot change; delete it and create a new one']
+  =/  refusal  `[%| 'deliveryMode must be a string']
   ;<  ~  bind:m  (ex-equal !>((cron-result number)) !>(refusal))
   ;<  ~  bind:m  (ex-equal !>((cron-result null)) !>(refusal))
   (ex-equal !>(schedules.final) !>(schedules.s))
@@ -2335,6 +2334,27 @@
 ++  has-text
   |=  [body=@t text=tape]
   ?=(^ (find text (trip body)))
+++  test-cron-update-identifies-a-numeric-runs-and-accepts-the-string
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  update
+    |=  runs=@t
+    %+  rap  3
+    :~  '{"id":"0v1","revision":"'  (scot %uv (sham job))
+        '","args":{"schedule":"0 9 * * *","timezone":"UTC","prompt":"Check","runs":'
+        runs  '}}'
+    ==
+  =/  bad  (update '1')
+  ;<  ~  bind:m  (setup (tool-fixture 'cron_update' bad 'alice'))
+  ;<  [body=@t same=current-state]  bind:m  (tool-answer 'cron_update' bad)
+  ;<  ~  bind:m  (ex-equal !>((has-text body "runs must be a string")) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((~(got by schedules.same) 0v1)) !>(job))
+  =/  good  (update '"1"')
+  ;<  ~  bind:m  (setup (tool-fixture 'cron_update' good 'alice'))
+  ;<  [* next=current-state]  bind:m  (tool-answer 'cron_update' good)
+  (ex-equal !>(remaining:(~(got by schedules.next) 0v1)) !>(`1))
+::
 ::  A model may ask for a background task that posts nothing, recurring or
 ::  once, and the listing shows it. A literal reminder cannot be silent, and
 ::  an update cannot change a task's mode.

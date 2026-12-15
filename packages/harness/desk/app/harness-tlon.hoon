@@ -236,6 +236,10 @@
       =^  cards  state
         abet:(receive-upload:due (slav %uv i.t.wire) i.t.t.wire client-response.sign)
       [cards this]
+    ?:  &(?=([%group-read @ @ ~] wire) ?=([%behn %wake *] sign))
+      =^  cards  state
+        abet:(group-read:due (slav %uv i.t.wire) (slav %da i.t.t.wire))
+      [cards this]
     ?:  &(?=([%hello @ @ @ ~] wire) ?=([%behn %wake *] sign))
       =/  =flag:gv  [(slav %p i.t.wire) (slav %tas i.t.t.wire)]
       =^  cards  state  abet:(hello-wake:due flag (slav %ud i.t.t.t.wire))
@@ -1509,6 +1513,8 @@
     engine(tool-receipts (~(del by tool-receipts.engine) id))
   ?.  &(=(%sending stage.receipt) (gte now.bowl (add at.receipt ~m1)))  engine
   =/  body
+    ?:  (group-pending body.receipt)
+      'uncertain: check get_group(group) and the workspace before repeating this write'
     ?:  (hook-pending body.receipt)
       'uncertain: native hook result was not observed; inspect the hook before retrying and do not automatically repeat this action'
     ?:  (notes-pending body.receipt)
@@ -1943,7 +1949,7 @@
   ?:  &(=(`[%s 'delete_channel'] action) (deletes-main-chat u.parsed))
     %+  finish-tool
       id
-    'rejected: that channel is its workspace\'s main chat, which the app opens on. An admin has to make another chat the main chat in the app before it can be deleted.'
+    'rejected: that is the main chat. An admin must choose another chat with set_main_chat(group,channel) first. If this is the only chat, create a replacement first.'
   ?:  |(=(`[%s 'upload_image'] action) =(`[%s 'upload_file'] action))
     ?:  (has:tlon-spec u.parsed 'path')  (start-file-upload id u.parsed)
     (start-upload id u.parsed)
@@ -1974,7 +1980,19 @@
   =/  held  ?.(=(`[%s 'delete_group'] action) ~ (delete-held id u.parsed))
   ?^  held  u.held
   =/  receipt  (~(got by tool-receipts) id)
-  =.  tool-receipts  (~(put by tool-receipts) id receipt(body body.u.built))
+  ::  Each workspace edit replaces the whole blob. Hold the group through
+  ::  the local read, including the gap after the Groups acknowledgement.
+  ?:  ?&  (workspace-pending:~(. group-tool bowl) body.u.built)
+          %+  lien  ~(val by tool-receipts)
+          |=  prior=tool-receipt:t
+          &(=(%sending stage.prior) =(body.u.built body.prior))
+      ==
+    %+  finish-tool  id
+    'rejected: another edit to this workspace is pending. Wait for it to appear before retrying.'
+  =/  body
+    ?:  =(`[%s 'update_group'] action)  'pending: checking local Groups'
+    body.u.built
+  =.  tool-receipts  (~(put by tool-receipts) id receipt(body body))
   =?  cor  =(`[%s 'accept_dm'] action)
     (accepted (ship:tlon-spec (required:tlon-spec u.parsed 'ship' 128)))
   (emit u.effect.u.built)
@@ -3010,16 +3028,7 @@
   ?&  (~(has by channels.group) u.nest)
       =(`u.nest (main-chat:project-rule group))
   ==
-::  +project-groups: every group with its blob, which Groups reads out from
-::  its third version of the path on. A read it does not serve would crash
-::  the event, so its desk is asked for that version's mark first.
-::
-++  project-groups
-  ^-  (unit groups:v11:gv)
-  ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)  ~
-  =/  =desk  .^(desk %gd /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
-  ?.  .^(? %cu /(scot %p our.bowl)/[desk]/(scot %da now.bowl)/mar/groups-3/hoon)  ~
-  `.^(groups:v11:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun)
+++  project-groups  project-groups:~(. group-tool bowl)
 ::  +turn-reference: the public material a turn is admitted with
 ::
 ::    .event is the hand event being admitted, when the head names it: the
@@ -3571,12 +3580,48 @@
   ?:  &(=(~ p.sign) =('pending: awaiting native Notes result' body.u.receipt))
     %-  emit
     [%pass /tlon-notes/(scot %uv id) %agent [our.bowl %notes] %watch /v1/request/(scot %uv id)]
+  ?:  &(=(~ p.sign) (group-pending body.u.receipt))
+    (group-read id (add now.bowl ~s5))
   =/  body
     ?~  p.sign  body.u.receipt
     ?:  =('browser_share' name.call.request.u.receipt)
       'failed: Messenger rejected the Open browser card'
     (cat 3 'failed: native Tlon rejected the action; ' (error-text:~(. hook-tool bowl) u.p.sign))
   (finish-tool id body)
+::
+++  group-pending
+  |=  body=@t
+  |(=('pending: checking local Groups' body) (workspace-pending:~(. group-tool bowl) body))
+::
+::  Groups acknowledges a write before the local replica necessarily
+::  reflects it. Retry only the read, never the write.
+::
+++  group-read
+  |=  [id=@uv until=@da]
+  ^+  cor
+  =/  receipt  (~(get by tool-receipts) id)
+  ?~  receipt  cor
+  ?.  &(=(%sending stage.u.receipt) (group-pending body.u.receipt))  cor
+  =/  args  (need (de:json:html args.call.request.u.receipt))
+  =/  action  (required:tlon-spec args 'action' 32)
+  =/  visible
+    %-  mole
+    |.
+    ?.  =('update_group' action)
+      (workspace-visible:~(. group-tool bowl) body.u.receipt action args)
+    =/  flag  (flag:tlon-spec (required:tlon-spec args 'group' 256))
+    =/  ops  ~(. operations bowl)
+    =/  group  (~(got by groups:ops) flag)
+    =(meta.group (metadata:ops args meta.group))
+  ?:  =(`& visible)
+    (finish-tool id (rap 3 'accepted: ' action ' is visible in local Groups' ~))
+  ?:  (gte now.bowl until)
+    %+  finish-tool  id
+    ?:  =('set_main_chat' action)
+      'accepted: check main_chat in get_group(group) before deleting the old chat. Do not resend.'
+    'accepted: awaiting local update. Check again without repeating the write.'
+  =/  =wire  /group-read/(scot %uv id)/(scot %da until)
+  (emit [%pass wire %arvo %b %wait (min until (add now.bowl ~s1))])
 ::
 ++  agent-tlon-hooks
   |=  [=wire =sign:agent:gall]

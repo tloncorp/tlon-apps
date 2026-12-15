@@ -281,6 +281,18 @@ re-subscribes to a peer's profile without adding them as a contact. These action
 change Harness ownership or grants. Adding a Tlon contact does not authorize it
 to use the bot.
 
+After Groups accepts `update_group`, `set_main_chat`, `pin_channel` or
+`unpin_channel`, Harness checks the local group for up to five seconds.
+The three workspace actions replace the same settings record. Wait for
+one change to appear before sending the next for that group. Harness
+refuses a second write while the first is pending. Edits in other groups
+can proceed independently.
+
+If confirmation times out, check the local state before continuing. Repeating
+a write can overwrite a concurrent edit. For a main chat change, check that
+`get_group(group)` returns the requested channel in `main_chat` before
+deleting the former chat.
+
 Group role and membership workflows use the same broad `tlon` grant:
 
 - `list_roles`, `create_role`, `update_role`, `assign_role`, and `remove_role`
@@ -486,6 +498,11 @@ deletes the underlying notebook; native Notes removes its group listing too.
 Standalone `set_notebook_visibility` requires exact notebook confirmation;
 `public` lets others join as editors, so explicit sharing authorization is
 required. Group-mode visibility changes are rejected; use group readers.
+
+`note_revisions` lists archived versions of a live note. A new note can
+have an empty list. `restore_note` takes a revision from that list.
+`delete_note` removes the note and its archive, so both revision actions
+report a missing note after deletion.
 
 `plan_notes_import(notebook, folder_id, tree)` previews a flat or nested import.
 `tree` is a JSON-array string, for example:
@@ -856,10 +873,12 @@ cannot read (another version, not an object, over 64 KB) is left for the app. Th
 write is a `%blob` group action under the `group-action-5` mark, so a Groups desk
 without that mark gets an error instead.
 
-`delete_channel` refuses a workspace's main chat: the one the config names while it
-is still a chat in the group, else the group's oldest chat, as the app picks it. An admin makes
-another chat the main chat in the app first. A Groups desk from before the blob has
-no main chat to protect.
+`set_main_chat(group, channel)` lets the group host or an admin choose a chat
+listed in the group. It changes only `mainChat` and preserves pins, instructions
+and other workspace settings. `get_group` reports the chat protected by
+`delete_channel` in `main_chat`. This is the configured chat while it exists,
+otherwise the oldest chat, or `null` when no main chat is available. To remove the only
+chat, create another chat and make it the main chat first.
 
 A ship that has a Contacts nickname is shown with it, as `~ship (Nickname)`:
 in the prefix that names a channel message's speaker, and as the author of each

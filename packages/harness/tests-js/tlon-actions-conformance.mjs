@@ -76,6 +76,7 @@ try {
     ['channels', { action: 'list_channels', group }],
     ['members', { action: 'list_members', group }],
     ['group-edit', { action: 'update_group', group, title: 'Renamed group' }],
+    ['immediate-channels', { action: 'list_channels', group }],
     ['channel-edit', { action: 'update_channel', group, channel, title: 'Renamed channel' }],
     ['group-check', { action: 'get_group', group }],
     ['post', { action: 'send_channel', channel, text: `${slug}-parallel-channel` }],
@@ -145,6 +146,8 @@ try {
       originalChannel = originalGroup.channels[channel]
     }
     if (mode === 'members') assert.ok(JSON.parse(result).items.some((item) => item.ship === ship && item.admin))
+    if (mode === 'group-edit') assert.match(result, /visible in local Groups/)
+    if (mode === 'immediate-channels') assert.equal(JSON.parse(result).title, 'Renamed group')
     if (mode === 'group-check') {
       assert.equal(JSON.parse(result).title, 'Renamed group')
       assert.equal(JSON.parse(result).channels.find((item) => item.channel === channel).title, 'Renamed channel')
