@@ -941,6 +941,27 @@ test('a desk that does not take a delivery mode gets no silent task, nothing ope
   assert.deepEqual(silent.map(({ state, deliveryMode }) => [state, deliveryMode]), [['active', 'none']])
 })
 
+// A silent task runs in the owner's DM, so a thread its export names is
+// not used: not looked up, checked, opened or refused.
+test('a task that posts nothing ignores its thread id and runs in the owner\'s DM', async () => {
+  const gone = `the first message of that thread is not in the DM with ${owner}; it may have been deleted`
+  const threaded = (threadId) => job({ id: `s-${threadId}`, displayName: `silent ${threadId}`, delivery: { mode: 'none', to: `tlon:${owner}`, threadId } })
+  const jobs = [threaded(`${owner}/${ud}`), threaded('123')]
+  const head = ship({
+    conversations: [{ binding: 'b-dm', destination: `dm/${owner}` }, { binding: 'b-dm-thread', destination: dmThread }],
+    destinations: { [dmThread]: { refuse: gone } },
+  })
+  const { code, output } = await importing(head.client, jobs)
+  assert.equal(code, 0)
+  assert.match(output, /^imported 2, of 2 tasks\.$/m)
+  assert.deepEqual(head.rows().map(({ sourceBinding, destination, deliveryMode }) => [sourceBinding, destination, deliveryMode]), [['b-dm', `dm/${owner}`, 'none'], ['b-dm', `dm/${owner}`, 'none']])
+  assert.deepEqual(checks(head.calls), [], 'no thread is checked')
+  const old = ship({ silent: false, conversations: [{ binding: 'b-dm-thread', destination: dmThread }], destinations: { [dmThread]: { refuse: gone } } })
+  const refused = await importing(old.client, jobs.slice(0, 1))
+  assert.match(refused.output, /\| refused: this desk cannot run a task without posting; update Harness first/)
+  assert.deepEqual(checks(old.calls), [], 'the capability refusal comes before any check or open')
+})
+
 test('a malformed export names at most a position, never its text', () => {
   const text = '{"jobs":[{"payload":{"message":Invented secret prompt}}]}'
   assert.throws(() => parseExport(text), (error) => /^The export is not valid JSON( \(at position \d+\))?; nothing was imported\.$/.test(error.message) && !error.message.includes('Invented'))
