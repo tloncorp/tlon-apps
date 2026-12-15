@@ -1741,8 +1741,9 @@ approval commands above, with these differences.
   and posts there too, as the owner's own turn. An `off` channel another
   ship hosts with owner-listen off stays off for the owner too: nothing
   runs or posts there. Turning a channel `off` still
-  resets its conversation, so a schedule set there before is paused until
-  the owner sets it again.
+  resets its conversation, so a schedule set there before is paused, and
+  its old binding no longer runs it: Messenger's switch cannot turn it back
+  on, and the owner sets it again.
 - Upgrading to the version with this setting turned the switch on, unless the
   default response was `off`, which had kept the owner rule out everywhere,
   and chose owner-listen off, once, in each channel whose own rule was
@@ -1926,8 +1927,9 @@ and binding, and cancels only that actor's running and queued work there.
 Grant order alone is not a revocation. Disabling Tlon affects every route.
 
 Affected queued/running work is cancelled, old bindings are disabled, native
-timers and delegated work are fenced, and source schedules are paused until
-explicitly rescheduled. The head retains its transcript, shared knowledge and chosen
+timers and delegated work are fenced, and source schedules are paused. Their
+old bindings stay disabled, so Messenger's switch cannot turn them back on;
+they are rescheduled explicitly. The head retains its transcript, shared knowledge and chosen
 configuration. New authorized input resumes that same head only after cancellation
 and a tools-only configuration update have been acknowledged, using a fresh
 binding. Old publications cannot move to the new binding. Actor-specific admission
@@ -2533,7 +2535,7 @@ its id, must fit the head's 128-byte limit.
   `announce`. The
   job runs as the owner in the bot's conversation there, which in a channel
   is the one shared by everyone there. It answers `created` with the new
-  job's id.
+  job's id. With `enabled` false the job is made and then paused.
 
   A destination nobody has written in yet has no conversation, and the hand
   opens one before it creates the job, as a first message would: it sets up
@@ -2555,10 +2557,20 @@ its id, must fit the head's 128-byte limit.
   withdraws the conversation before it is ready, or a change of owner before
   the job is created, and the owner sends the change again. Nothing is posted
   in the conversation until the job's first run.
-- `update` patches: `enabled` false cancels the job; a new schedule or prompt
-  edits it in place, keeping its run limit if it has one, such as one the bot
-  gave it in conversation, and otherwise none; a name or description only
-  updates what the hand shows. It answers `updated`. A task keeps its delivery
+- `update` patches: `enabled` false pauses the job, and `enabled` true turns
+  a paused or cancelled one back on as it is, at its next time from now; a
+  new schedule or prompt edits it in place, keeping its run limit if it has
+  one, such as one the bot gave it in conversation, and otherwise none; a
+  name or description only updates what the hand shows. An update that
+  changes the schedule or prompt is one head edit that also says whether the
+  job ends on, so a paused one-time task can get a new time and be switched
+  on in one save, and a task not switched on stays paused. The head checks a
+  task switched on as
+  [scheduling](scheduling.md#pausing-and-turning-a-job-back-on) describes: a
+  task with no runs left, no time ahead, a source that lost its authority or
+  a grant, or work still settling is refused, and the update answers
+  `harness-error` with the head's message. Messenger shows its own message
+  for any refusal and puts the switch back. It answers `updated`. A task keeps its delivery
   mode: an update with no `delivery`, or one with no `mode`, keeps it, and one
   that names the other mode answers `invalid` with `a task's delivery cannot
   change between posting and not posting; delete it and create a new one`. A
@@ -2570,7 +2582,7 @@ under a minute, with a seconds remainder or with no cron expression (such as 45
 or 90 minutes, 7 or 36 hours, or 10 days), a create without a schedule or
 prompt, a payload kind other than the job's, a target that is not the owner's
 DM or a channel the hand can open as above, moving a task to another
-conversation, re-enabling a disabled task, and `test`, which is not
+conversation, and `test`, which is not
 supported. So does any field the hand cannot honor,
 named in the message, rather than be dropped. Three are accepted at the one
 value that says what a job here does, the values Messenger's own create sends:
@@ -2621,7 +2633,8 @@ keeps the tools it was created with. One created after an owner message there
 has it. A job created in a Tlon conversation saves none of the families that
 conversation is not offered; a job that saved them keeps them.
 
-Known limits: pausing cancels, and a cancelled job cannot be resumed; an
+Known limits: a task whose source binding a Tlon authority change retired,
+or whose run conversation was deleted, cannot be switched back on; an
 `every` must have a cron expression; test runs are not supported; a task
 created before the hand sent zone names stays at its offset until a load finds
 its pending run would keep its local date and time, which may never happen for

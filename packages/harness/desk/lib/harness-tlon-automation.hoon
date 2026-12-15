@@ -374,7 +374,9 @@
 ::  +runs: a recurring job's run limit for an edit. Messenger has no count,
 ::  so a new job runs until it is cancelled and an edited one keeps the
 ::  limit it has, such as one the bot gave it in conversation. A finished
-::  job has none left; the edit cancels it again, so it takes no limit.
+::  job has none left and gets no count: its edit always names enabled, and
+::  the head keeps the count of an edit that names enabled and no runs, so
+::  the job stays finished.
 ::
 ++  runs
   |=  job=schedule:cr
@@ -505,7 +507,7 @@
     =/  job=@uv  (job-id request)
     =/  add=action:cr  [%add job p.source (scot %p owner) %prompt args]
     :*  %&
-        ?:(=(`| enabled.task) ~[add [%cancel job]] ~[add])
+        ?:(=(`| enabled.task) ~[add [%pause job]] ~[add])
         [%created (scot %uv job)]
         `[job zone.p.timed every.p.timed name.task description.task]
         `to.p.to
@@ -531,8 +533,6 @@
     =/  kept  (~(gut by names) u.key *task-names:t)
     =/  refusal  (unsupported task)
     ?^  refusal  (invalid u.refusal)
-    ?:  &(=(`& enabled.task) !=(%active state.u.job))
-      (invalid 'a paused task cannot be resumed; create it again')
     ?:  ?&  ?=(^ payload.task)
             ?=(^ kind.u.payload.task)
             !=(u.kind.u.payload.task ?:(reminder 'systemEvent' 'agentTurn'))
@@ -578,17 +578,24 @@
         (count (runs u.job))
       [%& ~ args zone.kept every.kept]
     ?:  ?=(%| -.retimed)  (invalid p.retimed)
+    ::  A task whose switch is left out stays as it is. A plain head edit
+    ::  leaves a job active, so an edit names enabled whenever the job is
+    ::  not active or is to be switched off, and the head applies both
+    ::  together. A switch alone pauses the job or turns it back on as it
+    ::  is, never a job rebuilt from the task, whose count +runs would leave
+    ::  out.
+    =/  active=?  =(%active state.u.job)
+    =/  on=?  (fall enabled.task active)
     =/  steps=(list action:cr)
-      %+  weld
-        ^-  (list action:cr)
-        ?~  p.retimed  ~
-        ~[[%edit u.key (sham u.job) args.u.p.retimed]]
-      ^-  (list action:cr)
-      ::  The head's edit makes a finished job active again, so a task that
-      ::  is to stay off is cancelled after it as well as an active one.
-      =/  off  |(=(`| enabled.task) !=(%active state.u.job))
-      ?.  &(off |(?=(^ p.retimed) =(%active state.u.job)))  ~
-      ~[[%cancel u.key]]
+      ?^  p.retimed
+        =/  args  args.u.p.retimed
+        =?  args  |(!on !active)
+          ?>  ?=(%o -.args)
+          [%o (~(put by p.args) 'enabled' [%b on])]
+        ~[[%edit u.key (sham u.job) args]]
+      ?:  =(on active)  ~
+      ?.  on  ~[[%pause u.key]]
+      ~[[%edit u.key (sham u.job) (pairs:enjs:format ~[['enabled' %b &]])]]
     :*  %&
         steps
         [%updated id]

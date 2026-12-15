@@ -684,14 +684,14 @@
   ;<  caz=(list card)  bind:m  (dispatch 0v9 edit)
   (ex-equal !>((requests caz)) !>(add))
 ::
-++  test-pausing-cancels-the-job
+++  test-the-switch-pauses-the-job
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  *  bind:m  (boot `~nec & &)
   ;<  *  bind:m  (schedules snapshot)
   ;<  caz=(list card)  bind:m  (dispatch 0v9 [%update '0v1' %*(. *task:v1:sa enabled `|)])
-  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~[[%cancel 0v1]]))
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~[[%pause 0v1]]))
   ;<  caz=(list card)  bind:m  (head-result 0v9 [%& ~])
   (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~[[0v9 %updated '0v1']]))
 ::
@@ -906,7 +906,7 @@
   ::  the pause switch
   ;<  caz=(list card)  bind:m
     (dispatch 0vc [%update '0v1' %*(. *task:v1:sa enabled `|)])
-  (ex-equal !>((requests caz)) !>(`(list action:c)`~[[%cancel 0v1]]))
+  (ex-equal !>((requests caz)) !>(`(list action:c)`~[[%pause 0v1]]))
 ::  A Steward create of a task that delivers nowhere, to .to.
 ::
 ++  nowhere

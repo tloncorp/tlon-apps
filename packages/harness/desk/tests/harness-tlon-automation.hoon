@@ -177,24 +177,86 @@
       (refused [%update '0v3' *task:v1:sa] %not-found)
   ==
 ::
-++  test-pausing-cancels-and-a-paused-task-cannot-resume
-  =/  pause  (plan [%update '0v1' %*(. *task:v1:sa enabled `|)] ~)
-  =/  cancelled  (~(jab by schedules) 0v1 |=(j=schedule:c j(state %cancelled)))
-  =/  resume  (plan:automation [%update '0v1' %*(. *task:v1:sa enabled `&)] 0v9 now ~nec cancelled ~ binding)
+::  The switch alone pauses an active task and turns a paused or cancelled
+::  one back on as it is, with an edit that names only enabled. A switch
+::  that matches the task's state sends nothing.
+::
+++  test-the-switch-pauses-a-task-and-turns-it-back-on-as-it-is
+  =/  switch  |=(on=? `task:v1:sa`%*(. *task:v1:sa enabled `on))
+  =/  pause  (plan [%update '0v1' (switch |)] ~)
+  =/  steps
+    |=  [state=?(%active %paused %cancelled %complete) on=?]
+    ^-  (list action:c)
+    =/  jobs  (~(jab by schedules) 0v1 |=(j=schedule:c j(state state)))
+    =/  planned  (plan:automation [%update '0v1' (switch on)] 0v9 now ~nec jobs ~ binding)
+    ?>  ?=(%& -.planned)
+    steps.p.planned
+  =/  enable
+    |=  state=?(%paused %cancelled)
+    ^-  (list action:c)
+    =/  j  (~(got by schedules) 0v1)
+    ~[[%edit 0v1 (sham j(state state)) (pairs:enjs:format ~[['enabled' %b &]])]]
   ?>  ?=(%& -.pause)
   ;:  weld
-      (expect-eq !>(~[[%cancel 0v1]]) !>(steps.p.pause))
+      (expect-eq !>(`(list action:c)`~[[%pause 0v1]]) !>(steps.p.pause))
       (expect-eq !>([%updated '0v1']) !>(answer.p.pause))
-      (expect !>(?=(%| -.resume)))
+      (expect-eq !>((enable %paused)) !>((steps %paused &)))
+      (expect-eq !>((enable %cancelled)) !>((steps %cancelled &)))
+      (expect-eq !>(`(list action:c)`~) !>((steps %active &)))
+      (expect-eq !>(`(list action:c)`~) !>((steps %paused |)))
   ==
+::  A task created with the switch off is added, then paused.
+::
+++  test-a-create-with-the-switch-off-adds-the-job-then-pauses-it
+  =/  edit  (create [%cron `'0 9 * * *' ~ ~] `'Brief me' ~)
+  ?>  ?=(%create -.edit)
+  =/  planned  (plan [%create task.edit(enabled `|)] ~)
+  ?>  ?=(%& -.planned)
+  ?>  ?=([[%add *] *] steps.p.planned)
+  =/  add=action:c  i.steps.p.planned
+  (expect-eq !>(`(list action:c)`~[add [%pause 0v9]]) !>(`(list action:c)`steps.p.planned))
+::  A finished task given a new message stays off: its one edit names the
+::  switch off, and the head leaves the edited job paused.
 ::
 ++  test-editing-a-finished-task-does-not-turn-it-back-on
   =/  finished  (~(jab by schedules) 0v1 |=(j=schedule:c j(state %complete)))
   =/  edit  [%update '0v1' %*(. *task:v1:sa payload `[`'agentTurn' `'New brief' ~])]
   =/  planned  (plan:automation edit 0v9 now ~nec finished ~ binding)
   ?>  ?=(%& -.planned)
-  ?>  ?=([[%edit *] [%cancel *] ~] steps.p.planned)
-  (expect-eq !>([%cancel 0v1]) !>(i.t.steps.p.planned))
+  ?>  ?=([[%edit * * [%o *]] ~] steps.p.planned)
+  (expect-eq !>(`[%b |]) !>((~(get by p.args.i.steps.p.planned) 'enabled')))
+::  A retime of a task that is not active names the switch, on or off as
+::  the save leaves it, in the one edit; one of an active task names it
+::  only to switch the task off.
+::
+++  test-a-retime-names-the-switch-in-its-one-edit
+  =/  timing  `(unit cron-schedule:v1:sa)``[%cron `'0 7 * * *' ~ ~]
+  =/  enabled
+    |=  [state=?(%active %paused) on=(unit ?)]
+    ^-  (unit json)
+    =/  jobs  (~(jab by schedules) 0v1 |=(j=schedule:c j(state state)))
+    =/  task  *task:v1:sa
+    =.  task  task(schedule timing, enabled on)
+    =/  planned  (plan:automation [%update '0v1' task] 0v9 now ~nec jobs ~ binding)
+    ?>  ?=(%& -.planned)
+    ?>  ?=([[%edit * * [%o *]] ~] steps.p.planned)
+    (~(get by p.args.i.steps.p.planned) 'enabled')
+  ;:  weld
+      (expect-eq !>(`[%b &]) !>((enabled %paused `&)))
+      (expect-eq !>(`[%b |]) !>((enabled %paused ~)))
+      (expect-eq !>(`[%b |]) !>((enabled %paused `|)))
+      (expect-eq !>(`[%b |]) !>((enabled %active `|)))
+      (expect-eq !>(`(unit json)`~) !>((enabled %active `&)))
+      (expect-eq !>(`(unit json)`~) !>((enabled %active ~)))
+  ==
+::  A paused task projects disabled, and enabled once it is active again.
+::
+++  test-a-paused-task-projects-disabled
+  =/  paused  (~(jab by schedules) 0v1 |=(j=schedule:c j(state %paused)))
+  ;:  weld
+      (expect-eq !>(`|) !>(enabled.task:(snag 0 (project:automation paused ~ ~nec))))
+      (expect-eq !>(`&) !>(enabled.task:(snag 0 (project:automation schedules ~ ~nec))))
+  ==
 ::
 ::  A new message alone keeps the job's stored timezone, and the zone the
 ::  hand remembers for it.
@@ -659,14 +721,18 @@
     ?>  ?=(%& -.planned)
     steps.p.planned
   =/  revision  |=(id=@uv (sham (~(got by threaded) id)))
+  =/  paused
+    |=  args=json
+    ?>  ?=(%o -.args)
+    `json`[%o (~(put by p.args) 'enabled' [%b |])]
   ;:  weld
       %+  expect-eq  !>(`(list action:c)`~[[%edit 0v5 (revision 0v5) args]])
       !>((steps 0v5 (delivered '~nec' timing ~)))
-      %+  expect-eq  !>(`(list action:c)`~[[%edit 0v5 (revision 0v5) args] [%cancel 0v5]])
+      %+  expect-eq  !>(`(list action:c)`~[[%edit 0v5 (revision 0v5) (paused args)]])
       !>((steps 0v5 (delivered '~nec' timing `|)))
       %+  expect-eq  !>(`(list action:c)`~[[%edit 0v6 (revision 0v6) args]])
       !>((steps 0v6 (delivered 'chat/~bus/general' timing ~)))
-      %+  expect-eq  !>(`(list action:c)`~[[%cancel 0v6]])
+      %+  expect-eq  !>(`(list action:c)`~[[%pause 0v6]])
       !>((steps 0v6 (delivered 'chat/~bus/general' ~ `|)))
   ==
 ::

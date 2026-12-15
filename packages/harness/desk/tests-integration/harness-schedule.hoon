@@ -1,7 +1,8 @@
 ::  Full-agent persistence and timer checks; emitted cards are never executed.
 ::  -test /=harness=/tests-integration/harness-schedule
 /-  c=harness-cron, hh=harness-hand, h=harness, ac=acp, renew=harness-oauth,
-    adapter=harness-adapter, t=harness-tlon, l=logs, *harness-store, hv=harness-ver
+    adapter=harness-adapter, t=harness-tlon, l=logs, *harness-store, hv=harness-ver,
+    sa=steward-automation
 /+  *test-agent, schedule=harness-schedule, defaults=harness-defaults, hl=harness,
     tools=harness-tools, auth=harness-auth, hd=harness-hand, observe=harness-observe,
     automation=harness-tlon-automation, admin=harness-admin
@@ -3114,4 +3115,172 @@
     !>(~[[[%s 'activate'] [%s 'refused'] [%s 'revision']]])
   %+  ex-equal  !>((controls on))
   !>(~[[[%s 'activate'] [%s 'applied'] [%s '']]])
+::
+::  Messenger's switch, through the Tlon hand's plan and the head itself.
+::  +hand-steps is what the hand would send for .edit of the head's
+::  schedules in .s, and +apply-steps sends them to the head in order, as
+::  the hand does, stopping at a refusal.
+::
+++  hand-steps
+  |=  [s=current-state =edit:v1:sa]
+  ^-  (list action:c)
+  =/  planned
+    %:  plan:automation
+      edit  0v9  switch-at  ~nec  schedules.s  ~
+      |=(destination:t [%& 'source-binding'])
+    ==
+  ?>  ?=(%& -.planned)
+  steps.p.planned
+++  apply-steps
+  |=  steps=(list action:c)
+  =/  m  (mare ,[last=(unit (each json @t)) next=current-state])
+  ^-  form:m
+  =|  last=(unit (each json @t))
+  |-  ^-  form:m
+  ?~  steps
+    ;<  next=current-state  bind:m  get-state
+    (pure:m [last next])
+  ;<  out=(list card)  bind:m  (do-poke %harness-cron !>(`request:c`['steward' i.steps]))
+  =/  result  (cron-result out)
+  ?:  ?=([~ %| *] result)
+    ;<  next=current-state  bind:m  get-state
+    (pure:m [result next])
+  $(steps t.steps, last result)
+::  Whether the owner's task .id shows as on, as the hand projects the
+::  head's schedules in .s.
+::
+++  shown-enabled
+  |=  [s=current-state id=@uv]
+  ^-  (unit ?)
+  =/  tasks  (project:automation schedules.s ~ ~nec)
+  =/  found  (skim tasks |=(i=identified-task:v1:sa =(id.i (scot %uv id))))
+  ?>  ?=([* ~] found)
+  enabled.task.i.found
+::  The time of these checks, an hour before the owner's daily task runs.
+::
+++  switch-at  ~2027.7.1..08.00.00
+::  The head holding the owner's task .j, loaded at +switch-at.
+::
+++  switch-setup
+  |=  j=schedule:c
+  (zone-setup (zone-fixture j) switch-at)
+::  Messenger's update of the task: its switch, and its schedule when
+::  .timing is given.
+::
+++  switched
+  |=  [on=? timing=(unit cron-schedule:v1:sa)]
+  ^-  edit:v1:sa
+  =/  task  *task:v1:sa
+  [%update '0v1' task(enabled `on, schedule timing)]
+::  Messenger's switch pauses the task and turns it back on, and a save
+::  that retimes a paused task and switches it on is one head edit. The
+::  head applies what the hand sends, and the hand's projection of the
+::  result follows the switch. An edit planned against a job that has
+::  since changed is refused by its revision.
+::
+++  test-the-hands-switch-and-retime-apply-through-the-head
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  loaded=current-state  bind:m
+    (switch-setup (zone-job owner-dm 'UTC' `5 'announce' ~2027.7.1))
+  =/  pause  (hand-steps loaded (switched | ~))
+  ;<  ~  bind:m  (ex-equal !>(pause) !>(`(list action:c)`~[[%pause 0v1]]))
+  ;<  [r=(unit (each json @t)) held=current-state]  bind:m  (apply-steps pause)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] r)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.held) 0v1)) !>(%paused))
+  ;<  ~  bind:m  (ex-equal !>((shown-enabled held 0v1)) !>(`|))
+  =/  retimed
+    (switched & `[%cron `'30 7 * * *' `'UTC' ~])
+  =/  save  (hand-steps held retimed)
+  ?>  ?=([[%edit *] ~] save)
+  ;<  [r=(unit (each json @t)) back=current-state]  bind:m  (apply-steps save)
+  =/  on  (~(got by schedules.back) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] r)) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal  !>([state expression remaining next]:on)
+    !>([%active '30 7 * * *' `5 ~2027.7.2..07.30.00])
+  ;<  ~  bind:m  (ex-equal !>((shown-enabled back 0v1)) !>(`&))
+  ;<  [r=(unit (each json @t)) after=current-state]  bind:m  (apply-steps save)
+  ;<  ~  bind:m
+    %+  ex-equal  !>(r)
+    !>((refusal 'Schedule changed; list schedules again before editing'))
+  (ex-equal !>(schedules.after) !>(schedules.back))
+::  A one-time task paused past its time is switched on in the same save
+::  that gives it a new time, and runs once at that time.
+::
+++  test-a-paused-one-time-task-past-its-time-turns-back-on-with-a-new-time
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  j  (zone-job owner-dm 'UTC' ~ 'announce' ~2027.6.1)
+  =:  pattern.j  *pattern:c
+      expression.j  '2027-06-02T09:00:00Z'
+      next.j  ~2027.6.2..09.00.00
+      remaining.j  `1
+      state.j  %paused
+    ==
+  ;<  loaded=current-state  bind:m  (switch-setup j)
+  ;<  [r=(unit (each json @t)) *]  bind:m  (apply-steps (hand-steps loaded (switched & ~)))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(r)
+    !>((refusal 'No future run exists; provide a new future time or schedule'))
+  =/  later
+    (switched & `[%at `~2027.7.2..09.00.00])
+  ;<  [r=(unit (each json @t)) on=current-state]  bind:m
+    (apply-steps (hand-steps loaded later))
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] r)) !>(&))
+  %+  ex-equal  !>([state next remaining]:(~(got by schedules.on) 0v1))
+  !>([%active ~2027.7.2..09.00.00 `1])
+::  A task that has run out of runs is not made unlimited by the switch:
+::  switched on alone or with a new time, the head refuses it and its count
+::  stays spent.
+::
+++  test-an-exhausted-task-switched-on-through-the-hand-is-refused-and-stays-limited
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  j  (zone-job owner-dm 'UTC' `5 'announce' ~2027.6.1)
+  =:  state.j  %complete
+      remaining.j  `0
+    ==
+  ;<  loaded=current-state  bind:m  (switch-setup j)
+  =/  alone  (hand-steps loaded (switched & ~))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(alone)
+    =/  revision  (sham (~(got by schedules.loaded) 0v1))
+    !>(`(list action:c)`~[[%edit 0v1 revision (pairs:enjs:format ~[['enabled' %b &]])]])
+  ;<  [r=(unit (each json @t)) *]  bind:m  (apply-steps alone)
+  ;<  ~  bind:m
+    (ex-equal !>(r) !>((refusal 'No future run: the run limit is exhausted')))
+  =/  retimed
+    (switched & `[%cron `'30 7 * * *' `'UTC' ~])
+  ;<  [r=(unit (each json @t)) after=current-state]  bind:m
+    (apply-steps (hand-steps loaded retimed))
+  ;<  ~  bind:m
+    (ex-equal !>(r) !>((refusal 'No future run: the run limit is exhausted')))
+  ;<  ~  bind:m  (ex-equal !>(schedules.after) !>(schedules.loaded))
+  (ex-equal !>((shown-enabled after 0v1)) !>(`|))
+::  A task created with the switch off is added and then paused, and shows
+::  as off.
+::
+++  test-a-task-created-with-the-switch-off-is-added-paused-through-the-head
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  loaded=current-state  bind:m
+    (switch-setup (zone-job owner-dm 'UTC' `5 'announce' ~2027.7.1))
+  =/  =task:v1:sa
+    %*  .  *task:v1:sa
+      enabled  `|
+      schedule  `[%cron `'0 8 * * *' `'UTC' ~]
+      payload  `[`'agentTurn' `'Evening notes' ~]
+    ==
+  =/  steps  (hand-steps loaded [%create task])
+  ;<  ~  bind:m  (ex-equal !>((turn steps |=(=action:c `@tas`-.action))) !>(`(list @tas)`~[%add %pause]))
+  ;<  [r=(unit (each json @t)) made=current-state]  bind:m  (apply-steps steps)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] r)) !>(&))
+  =/  id  (job-id:automation 0v9)
+  ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.made) id)) !>(%paused))
+  (ex-equal !>((shown-enabled made id)) !>(`|))
 --
