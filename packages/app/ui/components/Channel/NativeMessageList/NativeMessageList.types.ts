@@ -129,6 +129,11 @@ export type NativeMessageListHandle = {
    * leave upwards and the newest rise in once they land.
    */
   jumpToNewest: () => Promise<void>;
+  /**
+   * Holds the rows still while the composer shrinks for a send, until the
+   * sent message lands; false ends the hold and eases to the end.
+   */
+  holdForSend: (hold: boolean) => Promise<void>;
   scrollToKey: (
     key: string,
     position: 'top' | 'center',

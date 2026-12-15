@@ -9,6 +9,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -22,6 +23,7 @@ import {
   useCurrentUserId,
 } from '../../../contexts/appDataContext';
 import { useOptionalChannelContext } from '../../../contexts/channel';
+import { useConversationComposerHeight } from '../../../contexts/scroll';
 import type { A2UIActionCompletion } from '../../../contexts/componentsKits';
 import { useThreadUnreads } from '../../../contexts/threadUnreads';
 import { botBadgeLabel } from '../../BotBadge';
@@ -461,6 +463,38 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
       },
       [onScrolledAwayFromBottom, onScrolledToBottom]
     );
+
+    // A send from the composer, as PostList's useComposerSendTransition: near
+    // the end of a conversation that follows its end, the list holds its
+    // rows still while the composer shrinks, tells the composer when the sent
+    // message shows, and eases to the end once the composer ends the send.
+    const { registerSend, sentMessageShown } = useConversationComposerHeight();
+    const sendActive = useRef(false);
+    const canHoldSend = anchorToEnd && !hasNewerPosts;
+    useLayoutEffect(
+      () =>
+        registerSend({
+          begin: () => {
+            if (!canHoldSend || nearEnd.current === false) return;
+            sendActive.current = true;
+            void listRef.current?.holdForSend(true);
+          },
+          finish: () => {
+            if (!sendActive.current) return;
+            sendActive.current = false;
+            void listRef.current?.holdForSend(false);
+          },
+          isActive: () => sendActive.current,
+        }),
+      [canHoldSend, registerSend]
+    );
+    const newestKey = rows.at(-1)?.key;
+    const shownNewestKey = useRef(newestKey);
+    useEffect(() => {
+      if (shownNewestKey.current === newestKey) return;
+      shownNewestKey.current = newestKey;
+      if (sendActive.current) sentMessageShown();
+    }, [newestKey, sentMessageShown]);
 
     // New posts fade in under the conditions PostList fades them in.
     const screenIsFocused = useIsScreenFocused();

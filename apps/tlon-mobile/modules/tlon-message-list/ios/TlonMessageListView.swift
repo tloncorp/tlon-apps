@@ -62,6 +62,14 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     /// how far the rows travel, and whether they have left and the newest
     /// have arrived.
     private var jump: Jump?
+    /// A send in progress: the rows stay where they are on screen while the
+    /// composer gives back its lines, even past the end, and rise once when
+    /// the message lands, as develop's useComposerSendTransition holds them.
+    private var sendHold = false
+    /// Space kept below the rows while a send holds them: what the composer
+    /// gave back, so the held place stays one the list can scroll to, as
+    /// develop pins its content's height.
+    private var sendPad: CGFloat = 0
     private struct Jump {
         let newestKey: String?
         let distance: CGFloat
@@ -120,7 +128,10 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     /// and the scrolls JS asks for.
     private lazy var spring: ScrollSpring = {
         let spring = ScrollSpring(scrollView: collectionView)
-        spring.onStop = { [weak self] in self?.isFollowingEnd = false }
+        spring.onStop = { [weak self] in
+            self?.isFollowingEnd = false
+            self?.dropSendPad()
+        }
         return spring
     }()
     /// The next change holds the end even though the list is not there yet:
@@ -440,7 +451,8 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         {
             // A row arrived at the end: hold the rows where they are and ease
             // on to the new end, as develop's ConversationViewport follows it.
-            setOffsetY(clamp(offsetBefore))
+            // A sent message eases from wherever the send held the rows.
+            setOffsetY(sendHold ? offsetBefore : clamp(offsetBefore))
             followEnd()
             (anchorKey, shift) = (newestBefore, 0)
         } else if hasPlaced {
@@ -523,7 +535,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         let viewport = UIEdgeInsets(
             top: topInset,
             left: 0,
-            bottom: footerHeight + bottomInset + safeAreaInsets.bottom + keyboardLift,
+            bottom: footerHeight + bottomInset + safeAreaInsets.bottom + keyboardLift + sendPad,
             right: 0
         )
         layout.viewportInsets = viewport
@@ -592,7 +604,18 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         isOpening = false
         endHeldDuringScroll = nil
         isFollowingEnd = true
-        spring.run { [weak self] in self?.maxOffsetY }
+        // The end without a send's padding: where the rows settle.
+        spring.run { [weak self] in self.map { $0.maxOffsetY - $0.sendPad } }
+    }
+
+    /// Lets go of a send's padding once the list no longer needs it to stay
+    /// where it is: at or above its end without it.
+    private func dropSendPad() {
+        guard sendPad > 0, !spring.isRunning,
+              collectionView.contentOffset.y <= maxOffsetY - sendPad + 0.5
+        else { return }
+        sendPad = 0
+        applyInsets()
     }
 
     private func stopSpring() {
@@ -618,6 +641,10 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             holdEndOnce = false
             return .end(stretch: 0)
         }
+        // The list growing as the composer shrinks moves nothing on screen.
+        if sendHold, !rowsChange, let held = rowsAnchor(offsetY: offsetY, stretch: stretch) {
+            return held
+        }
         if isAtEnd || isFollowingEnd {
             if isUserScrolling {
                 // Never move what is under a finger or carried by momentum.
@@ -628,12 +655,35 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
                 return .end(stretch: stretch.bottom)
             }
         }
+        return rowsAnchor(offsetY: offsetY, stretch: stretch) ?? .end(stretch: stretch.bottom)
+    }
+
+    /// The rows at the top of the screen and where they are.
+    private func rowsAnchor(offsetY: CGFloat, stretch: (top: CGFloat, bottom: CGFloat)) -> Anchor? {
         let visibleTop = offsetY + layout.viewportInsets.top
-        guard let first = layout.firstIndex(below: visibleTop) else { return .end(stretch: stretch.bottom) }
+        guard let first = layout.firstIndex(below: visibleTop) else { return nil }
         let last = min(rows.count, first + 12)
         return .rows((first ..< last).map { index in
             (key: rows[index].key, top: layout.unroundedTop(at: index) - offsetY)
         }, stretch: stretch)
+    }
+
+    /// Begins or ends a send's hold. Ending it eases to the end, as develop
+    /// scrolls to the end once the send is over.
+    func holdForSend(_ hold: Bool) {
+        guard hold != sendHold else { return }
+        sendHold = hold
+        guard !hold else { return }
+        guard hasPlaced, !isUserScrolling else {
+            dropSendPad()
+            return
+        }
+        if UIAccessibility.isReduceMotionEnabled {
+            setOffsetY(maxOffsetY - sendPad)
+            dropSendPad()
+        } else {
+            followEnd()
+        }
     }
 
     private func restore(_ anchor: Anchor?) -> (String?, CGFloat?) {
@@ -648,7 +698,13 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             let held = collectionView.contentOffset.y
             // Under a finger the rows stay put even past an edge; the list
             // bounces back when it is let go, as it would from any stretch.
-            let offset = collectionView.isTracking ? held : clamp(held, stretch: stretch)
+            // During a send they stay put past the end until its message
+            // lands, with room kept below them.
+            if sendHold, held > maxOffsetY {
+                sendPad += held - maxOffsetY
+                applyInsets()
+            }
+            let offset = collectionView.isTracking || sendHold ? held : clamp(held, stretch: stretch)
             setOffsetY(offset)
             return (key, key == nil ? nil : held - offset)
         }
@@ -1116,6 +1172,9 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     /// it, and they left it there, the list follows on to the new end.
     private func scrollSettled() {
         projectedOffsetY = nil
+        if !sendHold {
+            dropSendPad()
+        }
         if let held = endHeldDuringScroll {
             endHeldDuringScroll = nil
             if collectionView.contentOffset.y >= held - 2, maxOffsetY > collectionView.contentOffset.y + 0.5 {

@@ -229,6 +229,8 @@ export const NativeMessageList = forwardRef<
         nativeRef.current?.scrollToEnd(animated) ?? Promise.resolve(),
       jumpToNewest: () =>
         nativeRef.current?.jumpToNewest() ?? Promise.resolve(),
+      holdForSend: (hold) =>
+        nativeRef.current?.holdForSend(hold) ?? Promise.resolve(),
       scrollToKey: (key, position, animated) =>
         nativeRef.current?.scrollToKey(key, position, animated) ??
         Promise.resolve(false),

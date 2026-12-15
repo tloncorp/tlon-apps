@@ -116,6 +116,12 @@ public class TlonMessageListModule: Module {
                 view.jumpToNewest()
             }.runOnQueue(.main)
 
+            // A send from the composer: hold the rows still while it shrinks,
+            // until the sent message lands (useComposerSendTransition).
+            AsyncFunction("holdForSend") { (view: TlonMessageListView, hold: Bool) in
+                view.holdForSend(hold)
+            }.runOnQueue(.main)
+
             AsyncFunction("scrollToKey") {
                 (view: TlonMessageListView, key: String, position: String, animated: Bool) -> Bool in
                 view.scrollToKey(key, centered: position == "center", animated: animated)
