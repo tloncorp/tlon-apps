@@ -12,8 +12,18 @@
   ^-  @t
   ?:  =('' topic)
     'Use action help with topic: messages (read, search, send, react), contacts (profiles), groups (channels, membership, roles), inbox (activity, mark read, notification levels and group DMs), notes (notebooks and documents), hooks (channel programs), publishing (public snapshots), files (uploads and group buckets). Read the relevant help before acting.'
+  =/  fields  (action-fields topic)
+  ?^  fields  (rap 3 topic '(' u.fields ')' ~)
   %^  cat  3  (rap 3 sending-guidance '\0a' common-help ~)
   (topic-help (topic-alias topic))
+::
+++  action-fields
+  |=  action=@t
+  ^-  (unit @t)
+  ?+  action  ~
+    %'set_group_privacy'  `'group,privacy'
+    %'get_channel_permissions'  `'group,channel'
+  ==
 ::  The index names each topic's contents; a model often asks for one of those
 ::  instead of the topic, so they lead to the topic that holds them.
 ++  topic-alias
@@ -536,7 +546,7 @@
 ++  known-action
   |=  action=@t
   ^-  ?
-  (~(has in known-actions) action)
+  |(?=(^ (action-fields action)) (~(has in known-actions) action))
 ++  known-actions
   ^-  (set @t)
   %-  silt
@@ -554,7 +564,7 @@
       'delete_folder'  'delete_group'  'delete_hook'  'delete_message'
       'delete_note'  'delete_notebook'  'delete_role'  'delete_section'
       'demote_member'  'edit_hook'  'edit_message'  'edit_note'
-      'forward_message'  'get_channel_permissions'  'get_club'
+      'forward_message'  'get_club'
       'get_club_message'  'get_group'  'get_hook'  'get_hook_order'
       'get_message'  'get_note'  'get_note_publication'  'get_notebook'
       'get_notification_levels'  'get_profile'  'get_publication'  'help'
@@ -578,7 +588,7 @@
       'resolve_citation'  'restore_note'  'revoke_group_invite'
       'schedule_hook'  'search_bucket_files'  'search_club_history'
       'search_history'  'send_channel'  'send_club'  'send_dm'
-      'set_bucket_writers'  'set_group_privacy'  'set_hook_order'
+      'set_bucket_writers'  'set_hook_order'
       'set_notebook_visibility'  'set_notification_level'  'stop_hook'
       'unban_member'  'unmute'  'unpin_channel'  'unpin_message'
       'unpublish_note'  'unpublish_post'  'unreact'  'update_channel'
