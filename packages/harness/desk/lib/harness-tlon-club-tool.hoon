@@ -88,7 +88,7 @@
     |=  [at=@da value=(may:v7:c writ:v7:c)]
     ^-  row:hp
     [at ?:(?=(%| -.value) ~ `(dm-post:hp +.value))]
-  (encode:hp scope (scan:hp rows.snapshot needle) parent.snapshot needle)
+  (encode-club:hp scope (scan:hp rows.snapshot needle) parent.snapshot needle)
 ::  Invitations can be answered before joining; other changes require membership.
 ++  change
   |=  [args=json action=@t crew=crew:club:v7:c sent=@da]
