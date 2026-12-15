@@ -780,7 +780,9 @@
             sid
             generation
             call-id
-            'error: tool hand unavailable; no automatic retry'
+            ?:  ?=(%poke-ack -.sign)
+              'error: hand_failed the tool hand rejected the request; no automatic retry'
+            'error: hand_unavailable lost the tool hand subscription; no automatic retry'
           ==
         [cards this]
       ::
@@ -1476,7 +1478,16 @@
       ?:  &(?=(^ existing) !=(~ u.existing) !=([%s ''] u.existing))  obj
       [%o (~(put by p.obj) 'timezone' [%s u.default-zone])]
     ?:  =('cron_list' name.call.request)
-      [[%& (list-json:schedule-lib visible [hands hand-index] ~)] ~ state]
+      =/  all  (~(get by p.u.parsed) 'include_inactive')
+      ?.  |(?=(~ all) ?=([~ %b ?] all))
+        [[%| 'include_inactive must be a boolean'] ~ state]
+      =/  jobs
+        ?:  =(`[%b &] all)  visible
+        %-  my
+        %+  skim  ~(tap by visible)
+        |=  [id=@uv job=schedule:cr]
+        =(%active state.job)
+      [[%& (list-json:schedule-lib jobs [hands hand-index] ~)] ~ state]
     ?:  %+  lien  `(list @t)`~['cron_remove' 'cron_update' 'cron_delete' 'cron_retry']
         |=(name=@t =(name name.call.request))
       =/  id

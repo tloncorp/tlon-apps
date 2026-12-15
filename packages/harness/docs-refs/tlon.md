@@ -157,6 +157,10 @@ Only the owner can use it; current-chat tools do not imply it. A ship other
 than the owner, in a Tlon conversation or as a peer, is never offered it, and
 granting it `tlon` has no effect.
 
+Use `help` with an action name as `topic` for its argument list. A trailing `?`
+marks an optional argument. The `owner` topic lists delegated actions. The
+`common` topic covers identifiers, paging and write safety.
+
 The tool acts as this ship. With `account: "owner"`, nine actions act as
 the owner instead, on the owner's ship: `mark_read`, `mute`, `unmute`,
 `set_notification_level`, `create_group`, `delete_group`, `create_channel`,
@@ -169,7 +173,10 @@ this ship's copy of the group, which trails a group the owner's ship just
 made. The hand asks this ship's `%steward` to relay the command: it watches
 `/v1/deputy/<id>` and pokes `%steward-deputy-action-1` in one event, the
 watch first, so the watch is open before Steward takes the command, and
-reports the one `%steward-deputy-response-1` answer. The poke names the owner
+receives the `%steward-deputy-response-1` answer. For a notebook, Steward
+forwards the owner's `%notes-response-1` creation summary first. The hand
+matches the request ID and host and reports `group`, `notebook` and
+`root_folder_id`. The listing may still be syncing. The poke names the owner
 the call was built for, and a Steward configured for another owner takes
 nothing, so a command built for one ship never runs on another. The owner's
 Steward runs a command only for a bot it trusts
@@ -205,7 +212,13 @@ before, so the result says to check what changed before repeating it.
 
 On the owner path, `create_group` seats this ship as an admin of the group
 the owner hosts and is refused together with `owner` or for a name this ship
-already sees the owner using. `delete_group` (with `confirm`) and
+already sees the owner using. After the owner acknowledges creation, the
+hand waits up to eight seconds for the local admin seat. The result includes
+`group` and `admin_ready`. If the latter is false, check `is_admin` in
+`list_groups` before creating a notebook or bucket. Each group also includes
+`member_count` and `my_roles`. The wait never resends the command.
+
+`delete_group` (with `confirm`) and
 `create_channel` (chat, diary or heap) take only groups the owner hosts, which
 the owner's Steward checks again.
 `create_notebook`, which needs `group` here, and `create_bucket` take only
@@ -258,15 +271,17 @@ automatically, including after reload. Directory pages return at most 100 entrie
 within the tool's JSON byte budget. Continue with `next_offset`; these are live
 views, so concurrent directory changes can shift positions.
 
-`history` and `search_history` take exactly one of `ship` or `channel`; optional
+`history`, `search_history`, `history_around` and `get_message` use the current
+conversation and thread when the target is omitted or `scope` is `here`.
+Pass `ship` or `channel` to target a different conversation. An explicit
 `parent` selects a thread. Use exact `message_id` values from their results,
 including the author prefix for DMs. Each page returns up to 20 messages, with
 800-byte text previews and explicit truncation flags. Search scans at most 64
 rows per page; follow `next_cursor` even when a page has no matches. Cursors are
-bound to the destination, parent and query. `search_history` with neither `ship`
-nor `channel` searches every DM, group DM and joined chat or gallery channel with
-the native bounded search: the newest 500 messages and their replies in up to 40
-chats, returning the 20 newest matches with where each was. `react`/`unreact` accept only messages
+bound to the destination, parent and query. `search_history` with `scope=all`
+searches every DM, group DM and joined chat or gallery channel. This is also
+the default outside a Tlon conversation. It searches the newest 500 messages
+and their replies in up to 40 chats and returns the 20 newest matches. `react`/`unreact` accept only messages
 in the latest 20-message conversation/thread window. `list_dms` includes active
 DMs and invitations, not archived conversations.
 
@@ -452,6 +467,9 @@ follows the [scheduler](scheduling.md)'s limits: a UTC expression, at most 100
 runs, and a closing line in the DM, the conversation that scheduled it.
 
 ### Group Notes, bulk imports and diary migration
+
+`create_note` returns the assigned `note_id` and `revision` as decimal strings
+from the native creation update. Use them for the next read or edit.
 
 `create_notebook(title, group?, readers?)` creates either a private standalone
 notebook or a native group-linked Notes channel. In a group channel, a request

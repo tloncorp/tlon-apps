@@ -4,6 +4,10 @@ Ask for a follow-up, recurring work, or a reminder through an authorized
 [conversation hand](hands.md), such as Tlon. Results return to the same
 destination. Open **Settings → Schedules** to inspect or cancel jobs.
 
+`cron_list` returns active schedules by default. Use `include_inactive: true`
+to inspect paused, cancelled and completed work. `cron_remove` cancels a
+schedule. `cron_delete` removes a settled schedule from the list.
+
 Active bound conversations receive `schedule_once`, `cron_add`, `cron_list`,
 `cron_remove`, and `reminder_add`. Unbound browser conversations, delegated
 agents, and scheduled runs cannot enable these through a configuration flag.

@@ -3,7 +3,7 @@
 ::  answered by the fixture's scries; its pokes stay in the fixture.
 /-  t=harness-tlon, ad=harness-adapter, hh=harness-hand, hosted=harness-hosted,
     h=harness, a=activity-ver, steward, steward-gateway, sa=steward-automation,
-    deputy=steward-deputy, cv=chat-ver, gv=groups-ver
+    deputy=steward-deputy, notes, cv=chat-ver, gv=groups-ver
 /+  *test-agent, oc=harness-tlon-owner-confirm
 /=  adapter  /app/harness-tlon
 |%
@@ -794,6 +794,61 @@
   =/  nobody
     'rejected: a group is deleted only on your owner\'s tap on a card in their DM with this ship, and this ship has no owner but itself, so there is nobody to ask. Nothing was deleted; the group can be deleted in the app.'
   (ex-equal !>((turn ~[ownerless own] bodies)) !>(`(list (list @t))`~[~[nobody] ~[nobody]]))
+::
+++  test-owner-group-waits-for-the-local-admin-seat
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  args  '{"action":"create_group","name":"trip","title":"Trip","account":"owner"}'
+  =/  cases  `(list ?)`~[& |]
+  |-
+  ?~  cases  (pure:m ~)
+  ;<  *  bind:m  (ask-with `~nec ~ ~ args)
+  ;<  ack=(list card)  bind:m  (answer args [%done ~])
+  ;<  ~  bind:m  (ex-equal !>((bodies ack)) !>(`(list @t)`~))
+  =/  roles  (sy %admin ~)
+  =/  seat  *seat:v9:gv
+  =/  group  *group:v9:gv
+  =.  group  group(admins roles, seats (my ~[[~zod seat(roles roles)]]))
+  =/  =groups:v9:gv  ?:(i.cases (my ~[[[~nec %trip] group]]) ~)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)  `!>(groups)
+    ((scries &) path)
+  ;<  ~  bind:m  (wait ?:(i.cases ~s1 ~s8))
+  ;<  caz=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((commands caz)) !>(`(list action:v1:deputy)`~))
+  =/  expected
+    %-  pairs:enjs:format
+    :~  ['group' %s '~nec/trip']
+        ['status' %s 'created']
+        ['admin_ready' %b i.cases]
+    ==
+  ;<  ~  bind:m  (ex-equal !>((bodies caz)) !>(~[(en:json:html expected)]))
+  $(cases t.cases)
+::
+++  test-owner-notebook-uses-the-assigned-flag-and-root
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  args  '{"action":"create_notebook","group":"~nec/trip","title":"Plans","account":"owner"}'
+  =/  =groups:v9:gv  (my ~[[[~nec %trip] *group:v9:gv]])
+  ;<  *  bind:m  (ask-with `~nec groups ~ args)
+  =/  id  (call-id args)
+  =/  book  *notebook:notes
+  =/  res=response:v1:notes  [id %notebook [~nec %plans-two] book(id 41) %private]
+  ;<  caz=(list card)  bind:m
+    (do-agent /tlon-owner/(scot %uv id) [~zod %steward] %fact %notes-response-1 !>(res))
+  =/  expected
+    %-  pairs:enjs:format
+    :~  ['group' %s '~nec/trip']
+        ['status' %s 'created']
+        ['notebook' %s '~nec/plans-two']
+        ['root_folder_id' %s '42']
+    ==
+  ;<  ~  bind:m  (ex-equal !>((bodies caz)) !>(~[(en:json:html expected)]))
+  (ex-equal !>((owner-cards caz)) !>(~[(leave args)]))
 ::
 ++  test-a-command-that-reached-the-owner-late-is-expired-not-uncertain
   %-  eval-mare

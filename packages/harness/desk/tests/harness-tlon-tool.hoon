@@ -21,7 +21,7 @@
 ++  test-cross-chat-search-guidance
   =/  text  (en:json:html schema:spec)
   %-  expect
-  !>  ?&  (find-sub:ht 'searches this and every other DM, group DM and joined channel at once' text)
+  !>  ?&  (find-sub:ht 'scope=all to search every DM, group DM and joined channel' text)
           (find-sub:ht 'lcm_search covers only your own sessions' text)
       ==
 ++  test-tlon-tool-replaces-conversation-search
@@ -37,7 +37,10 @@
   %-  expect
   !>  ?&  =((help:spec 'groups') (help:spec 'channels'))
           =((help:spec 'contacts') (help:spec 'profile'))
-          =((help:spec 'messages') (help:spec 'history'))
+          =((help:spec 'get_note') 'get_note(notebook,note_id,revision?,offset?)')
+          (find-sub:ht 'admin_ready' (help:spec 'owner'))
+          !(find-sub:ht 'automatically delivered' (help:spec 'messages'))
+          !(find-sub:ht 'search_history' (help:spec 'history'))
       ==
 ++  test-identifiers
   %-  expect
@@ -46,6 +49,31 @@
           =(~ (mole |.((flag:spec '~nec/test/extra'))))  =(~ (mole |.((ship:spec 'nec'))))
           =(~ (mole |.((slug:spec '../escape'))))
       ==
+++  test-read-defaults-preserve-threads-and-explicit-targets
+  =/  lib  ~(. ops *bowl:gall)
+  =/  dm=destination:t  [%dm ~nec `[~nec ~2026.9.9]]
+  =/  chan=destination:t  [%channel [%chat ~nec %test] `~2026.9.9]
+  =/  empty=json  [%o ~]
+  =/  search  (pairs:enjs:format ~[['query' %s 'test']])
+  =/  all  (pairs:enjs:format ~[['query' %s 'test'] ['scope' %s 'all']])
+  =/  explicit  (pairs:enjs:format ~[['ship' %s '~bud']])
+  =/  post  (pairs:enjs:format ~[['scope' %s 'here'] ['message_id' %s (scot %da ~2026.9.10)]])
+  =/  resolved
+    |=  result=(each json @t)
+    ?>  ?=(%& -.result)
+    (destination:spec p.result)
+  %-  expect
+  !>  ?&  =(dm (resolved (read-args:lib empty 'history' `dm)))
+          =(dm (resolved (read-args:lib search 'search_history' `dm)))
+          =(chan (resolved (read-args:lib post 'get_message' `chan)))
+          =(chan (resolved (read-args:lib post 'history_around' `chan)))
+          =(&+explicit (read-args:lib explicit 'history' `dm))
+          =(&+all (read-args:lib all 'search_history' `dm))
+          =(&+search (read-args:lib search 'search_history' ~))
+          ?=([%| *] (read-args:lib post 'get_message' ~))
+          !(conversation-read:spec 'send_dm')
+      ==
+::
 ++  test-explicit-destination-and-thread
   =/  parent  (rap 3 '~nec/' (scot %da ~2026.9.9) ~)
   =/  args  (pairs:enjs:format ~[['ship' %s '~nec'] ['parent' %s parent]])

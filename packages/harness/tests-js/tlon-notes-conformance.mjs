@@ -98,7 +98,7 @@ try {
   assert.equal(child.folder_id, nested.folder_id)
   assert.equal((await invoke('get_note', { notebook: target.notebook, note_id: child.note_id }, 'read')).body.text, 'nested\nbody')
   plan = await invoke('plan_notes_import', { ...target, tree }, 'read')
-  await invoke('create_note', { ...target, title: 'Concurrent change', text: '' }, 'saved')
+  await invoke('create_note', { ...target, title: 'Concurrent change', text: '' }, 'read')
   await invoke('import_notes', { ...target, tree, revision: plan.revision, confirm: plan.confirm }, 'error')
 
   // Seed >64 roots to exercise resumable batching, independent of the 20-row history tool.

@@ -6,24 +6,148 @@
 ::  The conversation's own search tools sit beside this one in the catalog
 ::  and look like the obvious choice, so name what they miss.
 ++  search-guidance
-  'What was said in Tlon, by you or anyone, is in its DMs and channels: to recall anything said earlier, such as an answer or recommendation, even one the user places in this conversation, use search_history with only query, which searches this and every other DM, group DM and joined channel at once. lcm_search covers only your own sessions.'
+  'history, history_around, get_message and search_history default to the current conversation and thread. Use search_history with scope=all to search every DM, group DM and joined channel. lcm_search covers only your own sessions.'
 ++  help
   |=  topic=@t
   ^-  @t
   ?:  =('' topic)
-    'Use action help with topic: messages (read, search, send, react), contacts (profiles), groups (channels, membership, roles), inbox (activity, mark read, notification levels and group DMs), notes (notebooks and documents), hooks (channel programs), publishing (public snapshots), files (uploads and group buckets). Read the relevant help before acting.'
-  %^  cat  3  (rap 3 sending-guidance '\0a' common-help ~)
+    'Use help with an action name for its arguments (? marks optional) or a topic. Topics include owner (account=owner), common (IDs and limits), messages (read, search, send, react), contacts (profiles), groups (channels, membership, roles), inbox (activity, mark read, notification levels and group DMs), notes (notebooks and documents), hooks (channel programs), publishing (public snapshots), files (uploads and group buckets). Read the relevant help before acting.'
+  =/  fields  (action-fields topic)
+  ?^  fields  (rap 3 topic '(' u.fields ')' ~)
   (topic-help (topic-alias topic))
+::
+++  action-fields
+  |=  action=@t
+  ^-  (unit @t)
+  ?+  action  (content-fields action)
+    %'send_dm'  `'ship,text?,file?,video?,parent?'
+    %'send_channel'  `'channel,text?,file?,video?,link?,title?,parent?'
+    %'forward_message'  `'channel,message_id,parent?,to'
+    ?(%'pin_message' %'unpin_message')  `'channel,message_id'
+    %'history'  `'(ship OR channel)?,parent?,cursor?,scope=here?'
+    %'search_history'  `'query,(ship OR channel)?,parent?,cursor?,scope=here|all?'
+    %'react'  `'ship OR channel,message_id,emoji,parent?'
+    %'unreact'  `'ship OR channel,message_id,parent?'
+    %'get_message'  `'message_id,(ship OR channel)?,parent?,offset?,scope=here?'
+    %'history_around'  `'message_id,(ship OR channel)?,parent?,scope=here?'
+    %'resolve_citation'  `'citation,offset?'
+    %'edit_message'  `'channel,message_id,text,parent?'
+    %'delete_message'  `'ship OR channel,message_id,confirm=message_id,parent?'
+    ?(%'accept_dm' %'decline_dm' %'add_contact' %'remove_contact')  `'ship'
+    ?(%'refresh_contact' %'create_club')  `'ship'
+    ?(%'get_group' %'create_invite_link' %'join_group' %'leave_group')  `'group'
+    ?(%'list_sections' %'list_members' %'list_roles' %'list_group_requests')  `'group'
+    ?(%'request_group_invite' %'accept_group_invite' %'decline_group_invite')  `'group'
+    %'cancel_group_join'  `'group'
+    %'list_channels'  `'group?'
+    %'get_profile'  `'ship?'
+    %'update_profile'  `'nickname?,bio?,status?,avatar?,cover?'
+    %'create_group'  `'name,title,description?,privacy?,owner? OR account=owner?'
+    ?(%'invite_to_group' %'demote_member' %'approve_join_request')  `'group,ship'
+    ?(%'reject_join_request' %'revoke_group_invite')  `'group,ship'
+    %'create_channel'  `'group,title,name?,description?,kind?,readers?,account=owner?'
+    %'create_section'  `'group,title'
+    %'rename_section'  `'group,section,title'
+    %'delete_section'  `'group,section'
+    %'move_channel'  `'group,channel,section'
+    %'order_sections'  `'group,order'
+    ?(%'join_channel' %'leave_channel' %'pin_channel' %'unpin_channel')  `'channel'
+    %'get_hook_order'  `'channel'
+    %'update_group'  `'group,title?,description?,image?,cover?'
+    %'update_channel'  `'group,channel,title?,description?,image?,cover?'
+    %'create_role'  `'group,role,title,description?'
+    %'update_role'  `'group,role,title?,description?'
+    ?(%'assign_role' %'remove_role')  `'group,role,ship'
+    %'promote_member'  `'group,ship,role?'
+    %'set_group_privacy'  `'group,privacy'
+    %'get_channel_permissions'  `'group,channel'
+      ?(%'add_channel_readers' %'remove_channel_readers' %'add_channel_writers')
+    `'group,channel,role'
+    %'remove_channel_writers'  `'group,channel,role'
+    ?(%'kick_member' %'ban_member' %'unban_member')  `'group,ship,confirm=ship'
+    %'delete_group'  `'group,confirm=group,account=owner?'
+    %'delete_channel'  `'group,channel,confirm=channel'
+    %'delete_role'  `'group,role,confirm=role'
+    %'activity_inbox'  `'filter=all|mentions|replies|unreads,cursor?,offset?'
+    %'mark_read'  `'ship OR club OR group OR channel, or scope=all,account=owner?'
+    ?(%'get_notification_levels' %'list_hooks' %'list_publications')  `'offset?'
+    %'list_published_notes'  `'offset?'
+    ?(%'mute' %'unmute')  `'ship OR club OR group OR channel,account=owner?'
+      %'set_notification_level'
+    `'ship OR club OR group OR channel OR scope=base,level,account=owner?'
+    ?(%'get_club' %'accept_club_invite' %'decline_club_invite' %'leave_club')  `'club'
+    %'invite_to_club'  `'club,ship'
+    %'send_club'  `'club,text,parent?'
+    %'club_history'  `'club,parent?,cursor?'
+    %'search_club_history'  `'club,query,parent?,cursor?'
+    %'get_club_message'  `'club,message_id,parent?,offset?'
+    %'delete_club_message'  `'club,message_id,parent?,confirm=message_id'
+    ?(%'list_dms' %'list_groups' %'list_contacts' %'list_group_invites')  `''
+    %'list_clubs'  `''
+  ==
+::
+++  content-fields
+  |=  action=@t
+  ^-  (unit @t)
+  ?+  action  ~
+    ?(%'get_notebook' %'list_folders' %'list_notes' %'join_notebook')  `'notebook'
+    ?(%'leave_notebook' %'accept_notebook_invite' %'decline_notebook_invite')  `'notebook'
+    %'list_notebook_members'  `'notebook,offset?'
+    %'get_note'  `'notebook,note_id,revision?,offset?'
+    ?(%'note_revisions' %'get_note_publication')  `'notebook,note_id'
+    %'create_notebook'  `'title,group?,readers?,account=owner?; group required for owner'
+    %'rename_notebook'  `'notebook,title'
+    %'delete_notebook'  `'notebook,confirm=notebook'
+    %'set_notebook_visibility'  `'notebook,visibility=private|public,confirm=notebook'
+    %'invite_to_notebook'  `'notebook,ship'
+    %'plan_notes_import'  `'notebook,folder_id,tree'
+    %'import_notes'  `'notebook,folder_id,tree,revision,confirm=notebook/folder/folder_id'
+    %'plan_notes_migration'  `'channel,notebook?,folder_id?'
+    %'migrate_notes'  `'channel,notebook,folder_id?,revision,confirm,allow_write_widening?'
+    ?(%'create_folder' %'rename_folder')  `'notebook,folder_id,title'
+    %'move_folder'  `'notebook,folder_id,new_parent'
+    %'delete_folder'  `'notebook,folder_id,recursive?,confirm=folder_id'
+    %'create_note'  `'notebook,folder_id,title,text?'
+    %'edit_note'  `'notebook,note_id,revision,text'
+    %'rename_note'  `'notebook,note_id,title'
+    %'move_note'  `'notebook,note_id,folder_id'
+    %'delete_note'  `'notebook,note_id,confirm=note_id'
+    %'restore_note'  `'notebook,note_id,revision'
+    %'get_hook'  `'hook_id,offset?'
+    %'add_hook'  `'title,source,confirm=title'
+    %'edit_hook'  `'hook_id,revision,title?,source?,confirm=hook_id'
+    %'delete_hook'  `'hook_id,confirm=hook_id'
+    %'set_hook_order'  `'channel,hook_ids,confirm=channel'
+    %'configure_hook'  `'hook_id,channel,config,confirm=hook_id'
+    %'schedule_hook'  `'hook_id,schedule,channel?,config?,confirm=hook_id'
+    %'stop_hook'  `'hook_id,channel?,confirm=hook_id'
+    %'get_publication'  `'citation OR channel+message_id'
+    ?(%'publish_post' %'unpublish_post')  `'citation,confirm=citation'
+    %'publish_note'  `'notebook,note_id,revision,html?,confirm=notebook/note/note_id'
+    %'unpublish_note'  `'notebook,note_id,confirm=notebook/note/note_id'
+    %'list_bucket_files'  `'bucket,folder_id?'
+    %'search_bucket_files'  `'bucket,query'
+    %'create_bucket'  `'group,name,title,readers?,writers?,account=owner?'
+    %'create_bucket_folder'  `'bucket,name,folder_id?'
+    %'rename_bucket_entry'  `'bucket,entry_id,name'
+    %'move_bucket_entry'  `'bucket,entry_id,new_parent?'
+    %'delete_bucket_folder'  `'bucket,entry_id'
+    %'set_bucket_writers'  `'bucket,writers'
+    ?(%'upload_image' %'upload_file')  `'url OR path'
+    %'help'  `'topic?'
+    ?(%'list_notebooks' %'list_notebook_invites' %'list_buckets')  `''
+    %'hook_template'  `''
+  ==
 ::  The index names each topic's contents; a model often asks for one of those
 ::  instead of the topic, so they lead to the topic that holds them.
 ++  topic-alias
   |=  topic=@t
   ^-  @t
   ?+  topic  topic
-    ?(%'history' %'search' %'send' %'react' %'dms' %'dm' %'message')  'messages'
+    ?(%'search' %'send' %'dms' %'dm' %'message')  'messages'
     ?(%'profile' %'profiles' %'contact')  'contacts'
     ?(%'channels' %'channel' %'group' %'roles' %'members' %'sections')  'groups'
-    ?(%'activity' %'notifications' %'unread' %'mute' %'clubs')  'inbox'
+    ?(%'activity' %'notifications' %'unread' %'clubs')  'inbox'
     ?(%'notebooks' %'notebook' %'documents')  'notes'
     ?(%'uploads' %'upload' %'buckets' %'bucket')  'files'
   ==
@@ -31,28 +155,37 @@
   |=  topic=@t
   ^-  @t
   ?+  topic  'Unknown help topic; call help without topic for the index.'
+    %'common'  common-help
+      %'owner'
+    %+  rap  3
+    :~  'Pass account=owner for mark_read, mute, unmute, set_notification_level, '
+        'create_group, delete_group, create_channel, create_notebook or create_bucket. '
+        'Use the other participant for a DM as seen by the owner. For groups use one the owner hosts. '
+        'create_group returns group and admin_ready. If false, wait for is_admin in list_groups before creating a notebook or bucket. '
+        'create_notebook requires group and returns notebook and root_folder_id. Deleting a group requires the owner\'s tap.'
+    ==
       %'messages'
     %+  rap  3
     :~  'send_dm(ship,text); send_channel(channel,text). '
-        'A full ~ship name in text, such as ~sampel-palnet, becomes a mention that notifies that ship: to tag or ping someone, include theirs. forward_message(channel,message_id,parent?,to) posts a reference card to that post in to (a ~ship DM, or a joined chat/gallery channel); it adds no text. pin_message(channel,message_id) pins a root post to the top of the channel, unpin_message(channel,message_id) removes it; pinning needs the channel host or a group admin. Attachments: send_channel and send_dm take file or video, a public https URL, sent with or without text; a gallery (heap) post takes one attachment and an optional title. link(http(s) URL) with an optional title posts a bare link card to a gallery channel, with no text. Images are standalone ![description](https://url) lines in text. Conversation actions: list_dms; history(ship OR channel,parent?,cursor?); search_history(ship OR channel,query,parent?,cursor?); search_history(query) with neither ship nor channel searches every DM, group DM and joined chat or gallery channel, the newest 500 messages and their replies in each, and returns the 20 newest matches with where each was. '
+        'A full ~ship name in text, such as ~sampel-palnet, becomes a mention that notifies that ship: to tag or ping someone, include theirs. forward_message(channel,message_id,parent?,to) posts a reference card to that post in to (a ~ship DM, or a joined chat/gallery channel); it adds no text. pin_message(channel,message_id) pins a root post to the top of the channel, unpin_message(channel,message_id) removes it; pinning needs the channel host or a group admin. Attachments: send_channel and send_dm take file or video, a public https URL, sent with or without text; a gallery (heap) post takes one attachment and an optional title. link(http(s) URL) with an optional title posts a bare link card to a gallery channel, with no text. Images are standalone ![description](https://url) lines in text. Conversation actions: list_dms; history(parent?,cursor?) and search_history(query,parent?,cursor?) default to the current conversation and thread, as do get_message and history_around. Pass scope=here or supply ship or channel for an explicit target. search_history(query,scope=all) searches every DM, group DM and joined chat or gallery channel, the newest 500 messages and their replies in each, and returns the 20 newest matches with where each was. '
         'react(ship OR channel,message_id,emoji,parent?); unreact(ship OR channel,message_id,parent?). '
         'send_dm/send_channel also accept parent to message a thread in another conversation. '
         'Use exact message_id values from history; parent is the root message_id, including its author for DMs. '
         'History returns up to 20 messages (800 bytes each); search scans up to 64 rows per page. Follow next_cursor even on empty search pages. '
-        'Search checks complete message text, including beyond the displayed preview. get_message(ship OR channel,message_id,parent?,offset?) returns the full body in UTF-8-safe chunks; follow next_offset. '
-        'history_around(ship OR channel,message_id,parent?) reads five neighbors on each side. resolve_citation(citation,offset?) follows a native /1/group/... or /1/chan/... citation into already accessible groups, posts, replies or Notes, and a post or reply it reads names its channel and citation. Pass the path alone or the whole [citation: ...] text from a message; ids may be plain or dot-grouped decimal. It does not join anything or read arbitrary desks. '
+        'Search checks complete message text, including beyond the displayed preview. get_message(message_id,parent?,offset?) returns the full body in UTF-8-safe chunks; follow next_offset. '
+        'history_around(message_id,parent?) reads five neighbors on each side. resolve_citation(citation,offset?) follows a native /1/group/... or /1/chan/... citation into already accessible groups, posts, replies or Notes, and a post or reply it reads names its channel and citation. Pass the path alone or the whole [citation: ...] text from a message; ids may be plain or dot-grouped decimal. It does not join anything or read arbitrary desks. '
         'edit_message(channel,message_id,text,parent?) edits this ship\'s own channel post or reply, preserving metadata. Native Tlon cannot edit DM or group-DM messages. delete_message(ship OR channel,message_id,confirm=message_id,parent?) requires explicit user authorization; native channel moderation permissions apply. accept_dm(ship) and decline_dm(ship) resolve pending DM invitations only. '
         'Cursors belong only to the same destination, parent and query. Reactions require a message in the latest 20 messages of that conversation/thread. '
     ==
       %'contacts'
     %+  rap  3
-    :~  'list_contacts; list_groups; get_group(group); '
+    :~  'list_contacts; list_groups (member_count, my_roles, is_admin); get_group(group); '
         'list_channels(group?) lists one group\'s channels, or with no group every channel in every joined group with its group. Contacts: get_profile(ship?; omitted means self); update_profile(nickname?,bio?,status?,avatar?,cover?); add_contact(ship); remove_contact(ship); refresh_contact(ship) re-subscribes to their profile without adding them. '
         'Profile updates affect this ship only; empty fields clear them, omitted fields are preserved. Image fields must be http(s) URLs. Others read your bio and status as you describing yourself, so turn a request like "say you\'re my helper" into your own voice: "I\'m ~sampel-palnet\'s helper". '
     ==
       %'groups'
     %+  rap  3
-    :~  'list_contacts; list_groups; get_group(group); '
+    :~  'list_contacts; list_groups (member_count, my_roles, is_admin); get_group(group); '
         'list_channels(group?) lists one group\'s channels, or with no group every channel in every joined group with its group. create_group(name,title,description?,privacy?,owner?) makes a group this ship hosts. One made for your owner belongs on their ship, so pass account=owner, which makes it there with you as an admin; create_channel, create_notebook, create_bucket and delete_group take account=owner too, for groups your owner hosts. delete_group, with account=owner or without, deletes only on your owner\'s own tap: the first call posts a card in your DM with them and deletes nothing, and you call it again once you are told they tapped Delete. A rejected: result from account=owner is your owner\'s ship refusing and is final: never do the same thing by another route. An expired: result means the command reached them too late and was dropped, so it can be sent again, and misconfigured: means this ship\'s own Steward is not set up for your owner, which is not a refusal. Only an unavailable: result means their Tlon lacks the command; then check the MCP servers listed in your context (or run list_mcp_servers when none are listed), and when one acts on your owner\'s account, create the group there instead. '
         'invite_to_group(group,ship); create_invite_link(group) makes a shareable https://invite.tlon.io link: the first call asks %reel for it and a later call returns it; private and secret groups need the host or an admin. Joining through someone else\'s link is not supported here. join_group(group); leave_group(group); create_channel(group,name,title,description?,kind?). Channel kinds in the app: Chat is chat, Gallery is heap, Notebook is notes. Sections arrange a group\'s channels: list_sections(group); create_section(group,title); rename_section(group,section,title); delete_section(group,section) for an empty section other than default; move_channel(group,channel,section) puts a channel last in another section, and with index (0 first) reorders it within its own; order_sections(group,order) takes every section ID once. Arranging needs the group host or an admin. join_channel(channel) and leave_channel(channel) join or leave one chat or gallery channel without leaving the group. '
         'Groups: list_members(group); update_group(group,title?,description?,image?,cover?); update_channel(group,channel,title?,description?,image?,cover?); image and cover are an http(s) URL or a color. '
@@ -87,7 +220,7 @@
       'Notes import: plan_notes_import(notebook,folder_id,tree); import_notes(notebook,folder_id,tree,revision,confirm=notebook/folder/folder_id). tree is a JSON-array string: [{"type":"note","title":"Name","text":"Markdown"},{"type":"folder","title":"Folder","children":[...]}]. Flat and nested batches add new items, never overwrite existing items. Max 65536 encoded bytes, 100 total nodes, 8 folder levels; titles 128 bytes and note bodies 16384 bytes. Preview first, then use its revision and confirm for exactly the same payload. Destination changes or a successful prior import invalidate the token. No implicit desktop/file reads. '
       'Diary migration: plan_notes_migration(channel,notebook?,folder_id?); migrate_notes(channel,notebook,folder_id?,revision,confirm,allow_write_widening?). First preview the locally hosted diary; create_notebook using its suggested_title, group and exact readers; then re-plan with the target notebook. Target must be locally hosted in the same group with identical readers. Use the returned revision/confirm; each application imports at most 64 notes or 128KiB, then re-plan until complete=true. Up to 5000 source rows/8MiB converted content; oversized data is rejected, never clipped. write_widening=true means former readers may gain editing rights (including open public groups); proceed only with explicit user consent and allow_write_widening="true". Source and target/permission changes invalidate the plan. Exact previously imported notes are skipped; edited/moved imports or changed source posts conflict and require manual resolution. The original diary, comments, reactions and revision history are retained unchanged, never automatically renamed/deleted; native references become readable links/text, original attribution/timestamps stay in Markdown. Never retry an uncertain batch automatically; inspect/re-plan first. '
       'create_folder(notebook,folder_id,title); rename_folder(notebook,folder_id,title); move_folder(notebook,folder_id,new_parent); delete_folder(notebook,folder_id,recursive?,confirm=folder_id). '
-      'create_note(notebook,folder_id,title,text?); edit_note(notebook,note_id,revision,text); rename_note(notebook,note_id,title); move_note(notebook,note_id,folder_id); delete_note(notebook,note_id,confirm=note_id); restore_note(notebook,note_id,revision). '
+      'create_note(notebook,folder_id,title,text?) returns note_id and revision; edit_note(notebook,note_id,revision,text); rename_note(notebook,note_id,title); move_note(notebook,note_id,folder_id); delete_note(notebook,note_id,confirm=note_id); restore_note(notebook,note_id,revision). '
       'Use exact notebook flags and decimal-string IDs from native reads. For new items use root_folder_id or an existing folder_id; do not guess IDs. edit_note requires the latest revision from get_note, and a stale revision fails. Notes writes await a native result, not just a dispatch acknowledgement. Never repeat an uncertain write automatically. '
     ==
       %'hooks'
@@ -154,7 +287,7 @@
 ++  routing-fields
   ^-  (list [@t json])
   :~  ['action' (field 'Action name; use help for the full contract')]
-      ['topic' (field 'Help topic from the index; omit to list topics')]
+      ['topic' (field 'Action name for arguments, or topic such as owner. Omit for the index.')]
       :*  'account'
           %-  field
           'owner: run mark_read, mute, unmute, set_notification_level, create_group, delete_group, create_channel, create_notebook or create_bucket on your owner\'s account instead of this ship\'s; omit otherwise'
@@ -253,7 +386,7 @@
       ==
       :*  'scope'
           %-  field
-          'mark_read: all for every chat; set_notification_level: base for the app-wide level'
+          'here for current conversation reads, all for cross-chat search_history or mark_read, base for app-wide notification level'
       ==
       ['club' (field 'Exact native group DM 0v ID from list_clubs')]
       :*  'citation'
@@ -443,6 +576,10 @@
   =/  parts  (need (rush (cat 3 '/' value) stap))
   ?>  ?=([@ @ ~] parts)
   [(ship i.parts) (timestamp i.t.parts)]
+::
+++  conversation-read
+  |=  action=@t
+  ?=(?(%'history' %'search_history' %'get_message' %'history_around') action)
 ::
 ++  destination
   |=  args=json

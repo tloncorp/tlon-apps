@@ -2344,6 +2344,20 @@
     %+  ex-equal  !>((has-text body "\"deliveryMode\":\"none\""))
     !>(?=(^ mode.i.calls))
   $(calls t.calls)
+++  test-cron-list-includes-cancelled-only-on-request
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cases  `(list [args=@t shown=?])`~[['{}' |] ['{"include_inactive":true}' &]]
+  |-
+  ?~  cases  (pure:m ~)
+  =/  s  (tool-fixture 'cron_list' args.i.cases 'alice')
+  =.  schedules.s  (~(jab by schedules.s) 0v1 |=(j=schedule:c j(state %cancelled)))
+  ;<  ~  bind:m  (setup s)
+  ;<  [body=@t *]  bind:m  (tool-answer 'cron_list' args.i.cases)
+  ;<  ~  bind:m  (ex-equal !>((has-text body "cancelled")) !>(shown.i.cases))
+  $(cases t.cases)
+::
 ++  test-a-model-sees-a-silent-task-and-cannot-change-its-mode
   %-  eval-mare
   =/  m  (mare ,~)
