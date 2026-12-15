@@ -70,6 +70,10 @@
 ::
 ++  do-create-group-with-members
   |=  [=privacy:g members=(list ship)]
+  (do-create-group-with-roles privacy (malt (turn members |=(=ship ship^~))))
+::
+++  do-create-group-with-roles
+  |=  [=privacy:g members=(jug ship role-id:g)]
   =/  m  (mare ,(list card))
   ^-  form:m
   =/  =create-group:g
@@ -77,7 +81,7 @@
         ['My Test Group' 'A testing group' '' '']
         privacy
         [~ ~]  ::  banned
-        (malt (turn members |=(=ship ship^~)))
+        members
     ==
   ;<  ~  bind:m  (set-src ~zod)
   ;<  ~  bind:m  (wait ~h1)  :: prevent default creation time
@@ -157,6 +161,21 @@
         (ex-fact-paths ~[/gangs/updates])
     ==
   (ex-fail (do-create-group %secret))
+::  assigning an initial admin keeps the role's title and description
+::
+++  test-create-group-with-an-admin
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  do-groups-init
+  =/  members  (~(put ju *(jug ship role-id:g)) ~dev %admin)
+  ;<  *  bind:m  (do-create-group-with-roles %private members)
+  ;<  peek=cage  bind:m  (got-peek /x/v3/groups/~zod/my-test-group)
+  =+  !<(=group:g q.peek)
+  =/  admin  (~(got by roles.group) %admin)
+  ;<  ~  bind:m  (ex-equal !>(title.meta.admin) !>('Admin'))
+  (ex-equal !>(description.meta.admin) !>('Admins can add and remove channels and edit metadata'))
+::
 ::  +test-c-join-public: test public group join
 ::
 ::  a ship can join a public group without a token.
