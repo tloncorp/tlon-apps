@@ -369,18 +369,18 @@ function NoteCard({
       borderColor="$border"
       borderWidth={1}
       borderRadius="$s"
-      paddingHorizontal="$2xl"
-      paddingVertical="$xl"
-      gap="$m"
+      padding="$xl"
     >
-      <Text size="$label/3xl" numberOfLines={2}>
-        {title || 'Untitled note'}
-      </Text>
-      {body ? (
-        <Text size="$body" numberOfLines={3}>
-          {body}
+      <YStack gap="$xl">
+        <Text size="$label/3xl" numberOfLines={2}>
+          {title || 'Untitled note'}
         </Text>
-      ) : null}
+        {body ? (
+          <Text size="$body" numberOfLines={3}>
+            {body}
+          </Text>
+        ) : null}
+      </YStack>
     </Pressable>
   );
 }
