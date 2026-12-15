@@ -12,6 +12,7 @@ import {
   notesNoteActivityItem,
   placeWorkspaceActivityLines,
   postMentions,
+  splitWorkspaceActivityDays,
 } from './workspaceActivity';
 
 const MIN = 60 * 1000;
@@ -299,6 +300,72 @@ describe('placeWorkspaceActivityLines', () => {
     const placed = placeWorkspaceActivityLines([line], []);
     expect(placed.beforePost.size).toBe(0);
     expect(placed.trailing).toEqual([line]);
+  });
+});
+
+describe('workspace activity across days', () => {
+  // Local times, away from midnight, as the chat's day dividers count days.
+  const at = (day: number, hour: number) =>
+    new Date(2026, 11, day, hour).getTime();
+  const lines = (posts: db.Post[]) =>
+    getWorkspaceActivityLines(groupWorkspaceActivity(posts), {
+      now: at(20, 12),
+      mainChatId: 'main',
+    });
+
+  test("a channel's rows from two days stay apart", () => {
+    const { trailing } = placeWorkspaceActivityLines(
+      lines([post({ sentAt: at(14, 20) }), post({ sentAt: at(15, 9) })]),
+      []
+    );
+    expect(trailing.map((row) => row.lastAt)).toEqual([at(14, 20), at(15, 9)]);
+  });
+
+  test('rows on the next post’s day go under its divider; earlier ones open their day', () => {
+    const { beforePost } = placeWorkspaceActivityLines(
+      lines([
+        post({ sentAt: at(14, 20) }),
+        post({ sentAt: at(14, 21), channelId: 'chat/~zod/eng' }),
+        post({ sentAt: at(15, 8) }),
+      ]),
+      [
+        { id: 'before', sentAt: at(13, 18) },
+        { id: 'next', sentAt: at(15, 10) },
+      ]
+    );
+    const days = splitWorkspaceActivityDays(beforePost.get('next')!, {
+      previousAt: at(13, 18),
+      nextAt: at(15, 10),
+    });
+    expect(
+      days.map((day) => [day.rows.length, day.withNextPost, day.opensDay])
+    ).toEqual([
+      [2, false, true],
+      [1, true, false],
+    ]);
+  });
+
+  test('rows on the previous post’s day need no divider of their own', () => {
+    const rows = lines([post({ sentAt: at(14, 20) })]);
+    expect(
+      splitWorkspaceActivityDays(rows, {
+        previousAt: at(14, 18),
+        nextAt: at(15, 10),
+      }).map((day) => day.opensDay)
+    ).toEqual([false]);
+  });
+
+  test('trailing rows open each new day after the last post', () => {
+    const rows = lines([
+      post({ sentAt: at(14, 20) }),
+      post({ sentAt: at(15, 9) }),
+    ]);
+    expect(
+      splitWorkspaceActivityDays(rows, {
+        previousAt: at(14, 18),
+        nextAt: null,
+      }).map((day) => day.opensDay)
+    ).toEqual([false, true]);
   });
 });
 

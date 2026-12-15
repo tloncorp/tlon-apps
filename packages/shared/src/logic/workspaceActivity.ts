@@ -1,3 +1,4 @@
+import { isSameDay } from '@tloncorp/api/lib/utils';
 import type * as db from '@tloncorp/api/types/models';
 
 // A workspace's activity, grouped the way its Activity screen and the rows in
@@ -317,8 +318,8 @@ export function getLatestWorkspaceActivityLine(
  * after it appeared; lines newer than every post, or every line when the chat
  * has no posts, come back as `trailing`. Lines older than the loaded posts are
  * left out while `hasOlderPosts` (unloaded history) remains, and otherwise go
- * before the first post. Lines that land together are merged. `posts` may be in
- * either order.
+ * before the first post. Lines that land together are merged, a day at a time.
+ * `posts` may be in either order.
  */
 export function placeWorkspaceActivityLines(
   lines: WorkspaceActivityRow[],
@@ -331,7 +332,7 @@ export function placeWorkspaceActivityLines(
   const ascending = [...posts].sort((a, b) => a.sentAt - b.sentAt);
   const beforePost = new Map<string, WorkspaceActivityRow[]>();
   if (!ascending.length) {
-    return { beforePost, trailing: mergeWorkspaceActivityLines(lines) };
+    return { beforePost, trailing: mergeWorkspaceActivityDays(lines) };
   }
   const trailing: WorkspaceActivityRow[] = [];
   const oldest = ascending[0].sentAt;
@@ -350,9 +351,67 @@ export function placeWorkspaceActivityLines(
     beforePost.set(next.id, list);
   }
   beforePost.forEach((list, postId) =>
-    beforePost.set(postId, mergeWorkspaceActivityLines(list))
+    beforePost.set(postId, mergeWorkspaceActivityDays(list))
   );
-  return { beforePost, trailing: mergeWorkspaceActivityLines(trailing) };
+  return { beforePost, trailing: mergeWorkspaceActivityDays(trailing) };
+}
+
+/**
+ * Merges lines that land together within each day of their last posts, so a
+ * row never spans a day divider. Days come back in order.
+ */
+function mergeWorkspaceActivityDays(lines: WorkspaceActivityRow[]) {
+  const days: WorkspaceActivityRow[][] = [];
+  for (const line of [...lines].sort((a, b) => a.closesAt - b.closesAt)) {
+    const day = days.at(-1);
+    if (day && isSameDay(day[0].lastAt, line.lastAt)) {
+      day.push(line);
+    } else {
+      days.push([line]);
+    }
+  }
+  return days.flatMap(mergeWorkspaceActivityLines);
+}
+
+/** Rows placed together that share a day. */
+export interface WorkspaceActivityDay {
+  /** A time on the day. */
+  at: number;
+  rows: WorkspaceActivityRow[];
+  /** On the day of the post after the rows, so under that post's divider. */
+  withNextPost: boolean;
+  /** Nothing above is on this day, so the rows need the day's divider. */
+  opensDay: boolean;
+}
+
+/**
+ * Splits rows placed together, as `placeWorkspaceActivityLines` returns them,
+ * at their day changes, so the chat can date them with the dividers it draws
+ * between posts. `previousAt` and `nextAt` are the times of the posts above and
+ * below the rows, null where there is none.
+ */
+export function splitWorkspaceActivityDays(
+  rows: WorkspaceActivityRow[],
+  { previousAt, nextAt }: { previousAt: number | null; nextAt: number | null }
+): WorkspaceActivityDay[] {
+  const days: WorkspaceActivityDay[] = [];
+  for (const row of rows) {
+    const day = days.at(-1);
+    if (day && isSameDay(day.at, row.lastAt)) {
+      day.rows.push(row);
+      continue;
+    }
+    const above = day ? day.at : previousAt;
+    const withNextPost = nextAt !== null && isSameDay(nextAt, row.lastAt);
+    days.push({
+      at: row.lastAt,
+      rows: [row],
+      withNextPost,
+      opensDay:
+        !withNextPost && (above === null || !isSameDay(above, row.lastAt)),
+    });
+  }
+  return days;
 }
 
 interface UnreadMark {
