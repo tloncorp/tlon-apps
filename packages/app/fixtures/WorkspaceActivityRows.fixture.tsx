@@ -4,11 +4,15 @@ import * as logic from '@tloncorp/shared/logic';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView } from 'react-native';
 
-import { WorkspaceActivityRowGroup } from '../ui/components/Channel/WorkspaceActivityRows';
+import {
+  WorkspaceActivityDays,
+  WorkspaceActivityRowGroup,
+} from '../ui/components/Channel/WorkspaceActivityRows';
 import { FixtureWrapper } from './FixtureWrapper';
 import { createImageContent, createSimpleContent, group } from './fakeData';
 
 const MIN = 60 * 1000;
+const DAY = 24 * 60 * MIN;
 const now = Date.now();
 const start = now - 90 * MIN;
 
@@ -151,6 +155,24 @@ const rows = logic
   ])
   .reverse();
 
+// The chat and gallery rows moved to yesterday, to show the rows dated by the
+// chat's day dividers.
+const days = logic.splitWorkspaceActivityDays(
+  rows
+    .map((row) =>
+      row.kind === 'messages' || row.kind === 'posts'
+        ? {
+            ...row,
+            firstAt: row.firstAt - DAY,
+            lastAt: row.lastAt - DAY,
+            closesAt: row.closesAt - DAY,
+          }
+        : row
+    )
+    .sort((a, b) => a.lastAt - b.lastAt),
+  { previousAt: null, nextAt: null }
+);
+
 async function seed() {
   await db.insertChannels(channels);
   await db.insertChannelPosts({ posts });
@@ -172,7 +194,7 @@ async function seed() {
   });
 }
 
-function Rows({ split }: { split: boolean }) {
+function Rows({ split, overDays }: { split: boolean; overDays?: boolean }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     seed().then(() => setReady(true));
@@ -187,7 +209,9 @@ function Rows({ split }: { split: boolean }) {
   return (
     <FixtureWrapper fillWidth fillHeight safeArea backgroundColor="$background">
       <ScrollView>
-        {split ? (
+        {overDays ? (
+          <WorkspaceActivityDays days={days} channelsById={channelsById} />
+        ) : split ? (
           rows.map((row) => (
             <WorkspaceActivityRowGroup
               key={row.key}
@@ -206,4 +230,5 @@ function Rows({ split }: { split: boolean }) {
 export default {
   'Each kind': <Rows split />,
   'Several at once': <Rows split={false} />,
+  'Over two days': <Rows split={false} overDays />,
 };

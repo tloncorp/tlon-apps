@@ -6,7 +6,7 @@ import { ReactElement, useMemo, useState } from 'react';
 import { useWorkspaceLineClock } from '../../../hooks/useWorkspaceLineClock';
 import { useCurrentUserId } from '../../contexts/appDataContext';
 import { useProjectMainChat } from '../../../hooks/useProjectWorkspace';
-import { WorkspaceActivityRowGroup } from './WorkspaceActivityRows';
+import { WorkspaceActivityDays } from './WorkspaceActivityRows';
 import { isVisibleChannelPost } from './postVisibility';
 
 type Row = logic.WorkspaceActivityRow;
@@ -14,7 +14,10 @@ type Row = logic.WorkspaceActivityRow;
 export interface ActivityLinesBeforePost {
   /** Changes only when the lines shown before the post change. */
   key: string;
-  element: ReactElement;
+  /** Rows on the post's day, under its day divider. */
+  element: ReactElement | null;
+  /** Rows from earlier days, over the post's divider. */
+  aboveDivider: ReactElement | null;
 }
 
 /**
@@ -76,30 +79,50 @@ export function useWorkspaceActivityLines(
     const placed = logic.placeWorkspaceActivityLines(lines, visiblePosts, {
       hasOlderPosts: hasOlderPosts ?? true,
     });
+    // Rows are dated by the same day dividers as the posts, so each group is
+    // split against the posts above and below it, as the scroller counts days.
+    const ascending = [...visiblePosts].sort((a, b) => a.sentAt - b.sentAt);
+    const dayOf = (post: db.Post | undefined) =>
+      post ? (post.receivedAt ?? post.sentAt) : null;
+    const render = (days: logic.WorkspaceActivityDay[]) =>
+      days.length ? (
+        <WorkspaceActivityDays days={days} channelsById={channelsById} />
+      ) : null;
     const beforePost = new Map<string, ActivityLinesBeforePost>();
     placed.beforePost.forEach((group, postId) => {
+      const index = ascending.findIndex((post) => post.id === postId);
+      const days = logic.splitWorkspaceActivityDays(group, {
+        previousAt: dayOf(ascending[index - 1]),
+        nextAt: dayOf(ascending[index]),
+      });
       beforePost.set(postId, {
         // The scroller redraws a line only when this changes, so it carries
-        // what can change about a line: how many posts, the channel's title.
-        key: group
+        // what can change about a line: how many posts, the channel's title,
+        // and which day divider it sits by.
+        key: days
           .map(
-            (row) =>
-              `${row.key}+${row.posts.length}@${channelsById.get(row.channelId)?.title ?? ''}`
+            (day) =>
+              `${day.withNextPost ? 'v' : '^'}${day.opensDay ? '|' : ''}` +
+              day.rows
+                .map(
+                  (row) =>
+                    `${row.key}+${row.posts.length}@${channelsById.get(row.channelId)?.title ?? ''}`
+                )
+                .join(',')
           )
-          .join('|'),
-        element: (
-          <WorkspaceActivityRowGroup rows={group} channelsById={channelsById} />
-        ),
+          .join(';'),
+        element: render(days.filter((day) => day.withNextPost)),
+        aboveDivider: render(days.filter((day) => !day.withNextPost)),
       });
     });
     return {
       beforePost,
-      trailing: placed.trailing.length ? (
-        <WorkspaceActivityRowGroup
-          rows={placed.trailing}
-          channelsById={channelsById}
-        />
-      ) : null,
+      trailing: render(
+        logic.splitWorkspaceActivityDays(placed.trailing, {
+          previousAt: dayOf(ascending.at(-1)),
+          nextAt: null,
+        })
+      ),
     };
   }, [
     channel.id,

@@ -2,7 +2,6 @@ import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
 import { Icon, Image, Pressable, Text } from '@tloncorp/ui';
-import { differenceInCalendarDays, format } from 'date-fns';
 import React, { ReactNode, useCallback, useMemo } from 'react';
 import { View, XStack, YStack } from 'tamagui';
 
@@ -16,6 +15,8 @@ import { getChannelTypeIcon } from '../../utils/channelUtils';
 import { ContactAvatar } from '../Avatar';
 import { ContactName } from '../ContactNameV2';
 import { usePostContent } from '../PostContent/contentUtils';
+import { SentTimeText } from '../SentTimeText';
+import { ChannelDivider } from './ChannelDivider';
 
 type Row = logic.WorkspaceActivityRow;
 
@@ -28,9 +29,30 @@ const SHOWN_MESSAGES = 2;
 const ROW_MAX_WIDTH = 480 + 36 + 24;
 
 /**
+ * Rows placed together, a day at a time, with the day's divider where nothing
+ * above them is on that day, as the chat dates its messages.
+ */
+export function WorkspaceActivityDays({
+  days,
+  channelsById,
+}: {
+  days: logic.WorkspaceActivityDay[];
+  channelsById: Map<string, db.Channel>;
+}) {
+  return days.map((day) => (
+    <React.Fragment key={day.at}>
+      {day.opensDay ? (
+        <ChannelDivider post={{ receivedAt: day.at }} unreadCount={0} />
+      ) : null}
+      <WorkspaceActivityRowGroup rows={day.rows} channelsById={channelsById} />
+    </React.Fragment>
+  ));
+}
+
+/**
  * Activity from a workspace's other channels, shown in its main chat as quiet
- * rows in the message column: who did what and where, then what they added.
- * Rows that land together share a small "Since" heading.
+ * rows in the message column: who did what and where, then what they added,
+ * each timed like a message.
  */
 export function WorkspaceActivityRowGroup({
   rows,
@@ -39,18 +61,8 @@ export function WorkspaceActivityRowGroup({
   rows: Row[];
   channelsById: Map<string, db.Channel>;
 }) {
-  const since = Math.min(...rows.map((row) => row.firstAt));
   return (
     <YStack paddingVertical="$m" maxWidth={ROW_MAX_WIDTH}>
-      {rows.length > 1 && (
-        <XStack alignItems="center" gap="$m" paddingHorizontal="$xl">
-          <View flex={1} height={1} backgroundColor="$border" />
-          <Text size="$label/s" color="$tertiaryText">
-            {`Since ${formatClock(since)}`}
-          </Text>
-          <View flex={1} height={1} backgroundColor="$border" />
-        </XStack>
-      )}
       {rows.map((row) => {
         const channel = channelsById.get(row.channelId);
         return channel ? (
@@ -126,13 +138,11 @@ function RowFrame({
             size="$label/l"
             color="$secondaryText"
             numberOfLines={1}
-            flex={1}
+            flexShrink={1}
           >
             {summary}
           </Text>
-          <Text size="$label/m" color="$tertiaryText">
-            {formatClock(row.lastAt)}
-          </Text>
+          <SentTimeText sentAt={row.lastAt} flexShrink={0} />
         </XStack>
       </Pressable>
       {children ? (
@@ -602,21 +612,4 @@ function fileKind(entry: BucketEntry) {
   const extension = /\.([a-z0-9]{1,5})$/i.exec(entry.name)?.[1];
   const subtype = entry.mime?.split('/')[1];
   return (extension ?? subtype ?? 'file').toUpperCase();
-}
-
-// ---------- time ----------
-
-/**
- * A time today, or with its weekday. A row can be from this weekday last
- * week, which takes its date instead.
- */
-function formatClock(timestamp: number) {
-  const date = new Date(timestamp);
-  const time = logic.makePrettyTime(date);
-  const daysAgo = differenceInCalendarDays(new Date(), date);
-  if (daysAgo === 0) {
-    return time;
-  }
-  const day = daysAgo < 7 ? format(date, 'EEE') : logic.makeShortDate(date);
-  return `${day} ${time}`;
 }
