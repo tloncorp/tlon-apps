@@ -1004,6 +1004,14 @@
     %+  roll  (session-bindings ledger sid)
     |=  [[id=@t config=binding:hh] bindings=_bindings.db]
     (~(put by bindings) id config(enabled |))
+  (abandon-pending ledger sid 'Conversation deleted before dispatch' now)
+::
+::  +abandon-pending: settle .sid's output that no hand has claimed as
+::  abandoned, for .reason. Claimed and uncertain sends keep their state.
+::
+++  abandon-pending
+  |=  [ledger=indexed:hh sid=session-id:h reason=@t now=@da]
+  ^-  indexed:hh
   %+  roll  ~(tap in open.index.ledger)
   |=  [id=input-id:h next=_ledger]
   =/  publication  (~(get by outbox.db.next) id)
@@ -1017,7 +1025,7 @@
   =/  control  (get-control db.next id)
   =.  control
     %=  control  resolutions
-        :*  [now attempt.control %abandoned 'Conversation deleted before dispatch']
+        :*  [now attempt.control %abandoned reason]
             resolutions.control
         ==
     ==

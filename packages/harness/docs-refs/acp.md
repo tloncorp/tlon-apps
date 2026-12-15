@@ -304,6 +304,7 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   `deliveryMode` of `announce` or `none`; see [scheduling](scheduling.md).
 - `harness/cron/add` — `{id, binding, actor, kind, args}`; idempotent bounded job creation.
 - `harness/cron/cancel` — `{id}`; stops future work, not dispatched effects.
+- `harness/cron/pause` — `{id}`; pauses an active job, keeping it to be turned back on by `harness/cron/edit` with `enabled`.
 - `harness/cron/clear` — `{id}`; removes settled schedule records, retaining evidence.
 
 See [shared scheduling](scheduling.md) for the native equivalent, authority,

@@ -19,14 +19,6 @@
   ^-  ?
   &(=('tlon' hand.job) =((scot %p owner) actor.job))
 ::
-::  +once: a job that runs at one instant; recurring jobs always have a
-::  pattern, since a cron field cannot be empty
-::
-++  once
-  |=  job=schedule:cr
-  ^-  ?
-  =(*pattern:cr pattern.job)
-::
 ++  project
   |=  [schedules=(map @uv schedule:cr) names=(map @uv task-names:t) owner=@p]
   ^-  (list identified-task:v1:sa)
@@ -73,7 +65,7 @@
 ++  when
   |=  [job=schedule:cr names=task-names:t]
   ^-  cron-schedule:v1:sa
-  ?:  (once job)  [%at `next.job]
+  ?:  (once:schedule job)  [%at `next.job]
   =/  every  every.names
   ?:  &(?=(^ every) =(expression.u.every expression.job))
     [%every `interval.u.every `anchor.u.every]
@@ -432,7 +424,7 @@
   |=  [id=@uv job=schedule:cr]
   ^-  (unit [id=@uv =action:cr])
   ?.  (owned job owner)  ~
-  ?.  &(=(%active state.job) =(%prompt kind.job) !(once job))  ~
+  ?.  &(=(%active state.job) =(%prompt kind.job) !(once:schedule job))  ~
   ?:  (~(has in editing) (scot %uv id))  ~
   =/  kept  (~(get by names) id)
   ?~  kept  ~
@@ -576,7 +568,7 @@
       ::  stored it.
       =/  args=json
         %-  pairs:enjs:format
-        ?:  (once u.job)
+        ?:  (once:schedule u.job)
           ~[['at' %s expression.u.job] [text-key %s text]]
         %+  weld
           :~  ['schedule' %s expression.u.job]
