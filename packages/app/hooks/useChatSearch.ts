@@ -1,7 +1,7 @@
 import { configurationFromChannel } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import Fuse from 'fuse.js';
-import { debounce } from 'lodash';
+import { debounce, once } from 'lodash';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { getChannelTitle, getGroupTitle } from '../ui/utils/channelUtils';
@@ -21,8 +21,8 @@ type ChatSearchDoc<TChat extends db.Chat> = ChatSearchCandidate & {
 
 type ChatSearchSource<TChat extends db.Chat> = {
   key: string;
-  docs: ChatSearchDoc<TChat>[];
-  fuse: Fuse<ChatSearchDoc<TChat>>;
+  getDocs: () => ChatSearchDoc<TChat>[];
+  getFuse: () => Fuse<ChatSearchDoc<TChat>>;
   allChats: TChat[];
 };
 
@@ -90,8 +90,7 @@ function scoreSubstringMatch(
 }
 
 function searchChatDocs<TChat extends db.Chat>(
-  docs: ChatSearchDoc<TChat>[],
-  fuse: Fuse<ChatSearchDoc<TChat>>,
+  source: ChatSearchSource<TChat>,
   query: string
 ): TChat[] {
   const normalizedQuery = normalizeChatSearchString(query);
@@ -99,6 +98,7 @@ function searchChatDocs<TChat extends db.Chat>(
     return [];
   }
 
+  const docs = source.getDocs();
   const directMatches = docs.filter((candidate) =>
     candidate.combined.includes(normalizedQuery)
   );
@@ -116,7 +116,7 @@ function searchChatDocs<TChat extends db.Chat>(
   }
 
   const tokens = tokenizeChatSearchQuery(query);
-  const fuzzyResults = fuse.search(normalizedQuery);
+  const fuzzyResults = source.getFuse().search(normalizedQuery);
 
   if (tokens.length <= 1) {
     return fuzzyResults.map((result) => result.item.chat);
@@ -153,23 +153,30 @@ function createChatSearchSource<TChat extends db.Chat>(
   disableNicknames: boolean,
   key: string
 ): ChatSearchSource<TChat> {
-  const docs = chats.map((chat) => buildChatSearchDoc(chat, disableNicknames));
+  // Incoming posts refresh the sidebar even when search is closed. Build
+  // search documents on demand and only index them if a direct match fails.
+  const getDocs = once(() =>
+    chats.map((chat) => buildChatSearchDoc(chat, disableNicknames))
+  );
 
   return {
     key,
-    docs,
+    getDocs,
     allChats: chats,
-    fuse: new Fuse(docs, {
-      includeScore: true,
-      ignoreLocation: true,
-      threshold: 0.45,
-      keys: [
-        { name: 'combined', weight: 0.75 },
-        { name: 'title', weight: 0.15 },
-        { name: 'groupTitle', weight: 0.08 },
-        { name: 'id', weight: 0.02 },
-      ],
-    }),
+    getFuse: once(
+      () =>
+        new Fuse(getDocs(), {
+          includeScore: true,
+          ignoreLocation: true,
+          threshold: 0.45,
+          keys: [
+            { name: 'combined', weight: 0.75 },
+            { name: 'title', weight: 0.15 },
+            { name: 'groupTitle', weight: 0.08 },
+            { name: 'id', weight: 0.02 },
+          ],
+        })
+    ),
   };
 }
 
@@ -230,8 +237,6 @@ export function useChatSearch<TChat extends db.Chat>({
     sourceCacheRef.current = nextSource;
     return nextSource;
   }, [chats, disableNicknames, semanticCacheKey]);
-  const searchDocsList = searchSource.docs;
-  const searchFuse = searchSource.fuse;
   const allChats = searchSource.allChats;
 
   const debouncedQuery = useDebouncedValue(searchQuery, debounceMs);
@@ -253,7 +258,7 @@ export function useChatSearch<TChat extends db.Chat>({
       }
     }
 
-    const nextChats = searchChatDocs(searchDocsList, searchFuse, trimmedQuery);
+    const nextChats = searchChatDocs(searchSource, trimmedQuery);
 
     if (semanticCacheKey) {
       resultCacheRef.current = {
@@ -264,14 +269,7 @@ export function useChatSearch<TChat extends db.Chat>({
     }
 
     return nextChats;
-  }, [
-    isSearching,
-    searchDocsList,
-    searchFuse,
-    searchSource.key,
-    semanticCacheKey,
-    trimmedQuery,
-  ]);
+  }, [isSearching, searchSource, semanticCacheKey, trimmedQuery]);
 
   return {
     isSearching,

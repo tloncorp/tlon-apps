@@ -673,28 +673,51 @@ export const didSyncInitialPosts = createStorageItem<boolean>({
   persistAfterLogout: false,
 });
 
+let saveSnapshotAsBytes = false;
+let snapshotRevision = 0;
+
 /**
  * Web's persisted copy of the SQLite database. Stored as binary because
  * serializing a large database to a string blocks the main thread for seconds.
  */
 export const sqliteContent = {
   config: { key: 'sqliteContent', persistAfterLogout: false },
-  async getValue(): Promise<Blob | null> {
+  async getValue(): Promise<ArrayBuffer | null> {
     const value = await largeBinaryStorage?.getItem(sqliteContent.config.key);
     // Older clients stored a string of one char per byte ('' when reset); the
     // next save replaces it with binary.
     if (typeof value === 'string') {
-      return value.length === 0 ? null : new Blob([stringToArrayBuffer(value)]);
+      return value.length === 0 ? null : stringToArrayBuffer(value);
     }
-    return value ?? null;
+    if (value == null) return null;
+    return value instanceof ArrayBuffer ? value : value.arrayBuffer();
   },
   async setValue(value: Blob): Promise<void> {
     if (largeBinaryStorage == null) {
       throw new Error('IndexedDB is unavailable');
     }
-    await largeBinaryStorage.setItem(sqliteContent.config.key, value);
+    const revision = ++snapshotRevision;
+    if (!saveSnapshotAsBytes) {
+      try {
+        await largeBinaryStorage.setItem(sqliteContent.config.key, value);
+        return;
+      } catch (error) {
+        // Ephemeral WebKit stores reject Blob and File writes but accept
+        // ArrayBuffers. Avoid copying every snapshot on other browsers.
+        if (!(error instanceof DOMException && error.name === 'UnknownError')) {
+          throw error;
+        }
+      }
+    }
+    const bytes = await value.arrayBuffer();
+    // A newer save or logout may have superseded this conversion.
+    if (revision !== snapshotRevision) return;
+    await largeBinaryStorage.setItem(sqliteContent.config.key, bytes);
+    saveSnapshotAsBytes = true;
   },
   async resetValue(): Promise<null> {
+    snapshotRevision++;
+    saveSnapshotAsBytes = false;
     await largeBinaryStorage?.removeItem(sqliteContent.config.key);
     return null;
   },

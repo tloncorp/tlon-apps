@@ -157,11 +157,11 @@ vi.mock('../../hooks/useKeyboardHeight', () => ({
 vi.mock('../../utils', () => ({ formatUserId: mocks.noop }));
 vi.mock('../../utils/videoPreviewData', () => ({}));
 vi.mock('../MentionPopup', () => ({}));
-vi.mock('../MessageInput', () => ({ DEFAULT_MESSAGE_INPUT_HEIGHT: 44 }));
 vi.mock('../MessageInput/AttachmentPreviewList', () => ({}));
 vi.mock('../MessageInput/MessageInputBase', async () => {
   const { createElement } = await import('react');
   return {
+    DEFAULT_MESSAGE_INPUT_HEIGHT: 44,
     MessageInputContainer: (props: { disableSend: boolean }) => {
       mocks.sendDisabledRenders.push(props.disableSend);
       return createElement('MessageInputContainer', props);

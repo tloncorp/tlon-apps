@@ -1,7 +1,7 @@
 ::  Full-agent persistence and timer checks; emitted cards are never executed.
 ::  -test /=harness=/tests-integration/harness-schedule
 /-  c=harness-cron, hh=harness-hand, h=harness, ac=acp, renew=harness-oauth,
-    adapter=harness-adapter, t=harness-tlon, l=logs, *harness-store
+    adapter=harness-adapter, t=harness-tlon, l=logs, *harness-store, hv=harness-ver
 /+  *test-agent, schedule=harness-schedule, defaults=harness-defaults, hl=harness,
     tools=harness-tools, auth=harness-auth, hd=harness-hand, observe=harness-observe
 /=  head  /app/harness
@@ -1826,7 +1826,7 @@
   %+  murn  cards
   |=  =card
   ^-  (unit schedules:c)
-  ?.  ?=([%give %fact [[%v1 %schedule-events ~] ~] %harness-schedules-1 *] card)
+  ?.  ?=([%give %fact [[%v2 %schedule-events ~] ~] %harness-schedules-2 *] card)
     ~
   `!<(schedules:c q.cage.p.card)
 ++  test-new-schedule-subscriber-alone-gets-the-full-set
@@ -1840,15 +1840,29 @@
   =/  s  fixture
   =.  schedules.s  jobs
   ;<  ~                bind:m  (setup s)
-  ;<  out=(list card)  bind:m  (do-watch /v1/schedule-events)
-  ;<  *                bind:m  (do-leave /v1/schedule-events)
-  (ex-cards out ~[(ex-fact ~ %harness-schedules-1 !>(jobs))])
+  ;<  out=(list card)  bind:m  (do-watch /v2/schedule-events)
+  ;<  *                bind:m  (do-leave /v2/schedule-events)
+  (ex-cards out ~[(ex-fact ~ %harness-schedules-2 !>(jobs))])
 ++  test-foreign-ship-cannot-watch-schedules
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (setup fixture)
-  (ex-fail ((do-as ~nec) (do-watch /v1/schedule-events)))
+  (ex-fail ((do-as ~nec) (do-watch /v2/schedule-events)))
+::  The feed moved to /v2 with the delivery mode. A load kicks a subscriber
+::  left on /v1, which then watches again, and /v1 is no longer served.
+::
+++  test-a-load-kicks-the-v1-schedule-feed-and-refuses-a-new-watch-on-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  prepare
+  ;<  out=(list card)  bind:m  (do-load head `!>(fixture))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((lien out |=(c=card =(c [%give %kick ~[/v1/schedule-events] ~]))))
+    !>(&)
+  (ex-fail (do-watch /v1/schedule-events))
 ::  Reads change no schedule, so they must not wake subscribers.
 ::
 ++  test-each-schedule-change-gives-one-snapshot-and-reads-give-none
@@ -2011,4 +2025,356 @@
             (holds %tlon-write)  (holds %workspace)  (holds %web)
         ==
   !>(~[| | | | | | &])
+::
+::  Schedules whose runs post no reply.
+::
+++  reply-stream
+  ^-  @t
+  'data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Notes tidied."}]}}\0a\0adata: {"type":"response.completed","response":{"usage":{"input_tokens":30,"output_tokens":3}}}\0a\0a'
+++  refusal-stream
+  ^-  @t
+  'data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"refusal","refusal":"No."}]}}\0a\0adata: {"type":"response.completed","response":{"usage":{"input_tokens":30,"output_tokens":2}}}\0a\0a'
+::  +job, posting no reply.
+++  silent-job
+  ^-  schedule:c
+  =/  j  job
+  j(delivery %none)
+::  +fixture holding .j, whose run conversation's model has a login.
+++  model-fixture
+  |=  j=schedule:c
+  ^-  current-state
+  =/  s  fixture
+  =.  schedules.s  (my ~[[0v1 j]])
+  =/  cfg  defaults.s(url device-url:auth, model 'fixture-model')
+  =.  sessions.s  (~(put by sessions.s) 'schedule-0v1' [~[[%config-replaced (pin:hl cfg)]] 1])
+  =.  provider-keys.s  (my ~[['openai-device' 'current-subscription-token']])
+  s
+::  Fire the head's armed schedule wakes until one dispatches a model
+::  request, and return that wake's cards.
+++  wake-until-request
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  =/  wakes=@ud  3
+  |-  ^-  form:m
+  ?:  =(0 wakes)  |=(state |+~[leaf+"the schedule dispatched no request"])
+  ;<  armed=current-state  bind:m  get-state
+  =/  at  (need schedule-wake.armed)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now at)))
+  ;<  woken=(list card)  bind:m  (do-arvo /schedules/(scot %da at) [%behn %wake ~])
+  ?~  (requests woken)  $(wakes (dec wakes))
+  (pure:m woken)
+::  Answer the model request in .cards with .stream.
+++  answer
+  |=  [cards=(list card) stream=@t]
+  =/  m  (mare ,current-state)
+  ^-  form:m
+  =/  http  (snag 0 (requests cards))
+  =/  response=client-response:iris
+    [%finished [200 ~] `['text/event-stream' (as-octs:mimes:html stream)]]
+  ;<  *  bind:m  (do-arvo wire.http [%iris %http-response response])
+  get-state
+::  Load .j a day late and fire its wake, as +run-late does, returning the
+::  cards of the wake that asked the model.
+++  start-late
+  |=  j=schedule:c
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  ~  bind:m  prepare
+  ;<  ~  bind:m  (wait ~d1)
+  ;<  *  bind:m  (do-load head `!>((model-fixture j)))
+  wake-until-request
+++  publications
+  |=  s=current-state
+  ^-  (list [kind=@tas body=@t])
+  %+  murn  ~(val by outbox.hands.s)
+  |=  p=publication:hh
+  ?.  =('schedule-0v1' sid.p)  ~
+  `[kind.p body.p]
+::  A silent run's reply is kept in its run: nothing is published, the run
+::  completes and frees its schedule, and it is not a failed run to retry.
+::  The next run starts on time, and the last run of a counted job ends it.
+::
+++  test-a-silent-runs-reply-publishes-nothing-and-the-schedule-runs-on-to-its-end
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  woken=(list card)  bind:m  (start-late silent-job)
+  ;<  first=current-state  bind:m  (answer woken reply-stream)
+  =/  j  (~(got by schedules.first) 0v1)
+  ;<  ~  bind:m  (ex-equal !>((settled first)) !>(silent-run))
+  ;<  ~  bind:m  (ex-equal !>((publications first)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((~(has by active.hands.first) 'schedule-0v1')) !>(|))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((retryable:schedule (job-value:schedule j) [hands.first (reindex:hd hands.first)]))
+    !>(|)
+  ;<  ~  bind:m  (ex-equal !>([state remaining]:j) !>([%active `1]))
+  ;<  woken=(list card)  bind:m  wake-until-request
+  ;<  second=current-state  bind:m  (answer woken reply-stream)
+  =/  j  (~(got by schedules.second) 0v1)
+  =/  runs
+    %+  skim  ~(val by observations.hands.second)
+    |=(o=observation:hh =('schedule-0v1' binding.o))
+  ;<  ~  bind:m  (ex-equal !>((lent runs)) !>(2))
+  ;<  ~  bind:m  (ex-equal !>((settled second)) !>(silent-run))
+  ;<  ~  bind:m  (ex-equal !>((publications second)) !>(~))
+  (ex-equal !>([state remaining]:j) !>([%complete `0]))
+::  +job as a %9 head saved it, before schedules had a delivery mode.
+++  saved-9-job
+  ^-  schedule:cron:v1:hv
+  =/  j  job
+  :*  binding.j  actor.j  hand.j  fingerprint.j  kind.j  timezone.j  destination.j
+      sid.j  run-sid.j  expression.j  pattern.j  prompt.j  tools.j  next.j
+      remaining.j  state.j  reason.j  last.j
+  ==
+::  A schedule saved before delivery modes still runs at its next time after
+::  the upgrade, and posts its reply.
+::
+++  test-a-schedule-saved-before-delivery-modes-runs-at-its-time-and-posts
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (model-fixture job)
+  =/  old  saved-9-job
+  =/  saved=state-9  [%9 +:s(schedules (my ~[[0v1 old]]))]
+  ;<  ~  bind:m  prepare
+  ;<  *  bind:m  (do-load head `!>(saved))
+  ;<  woken=(list card)  bind:m  wake-until-request
+  ;<  final=current-state  bind:m  (answer woken reply-stream)
+  =/  runs
+    %+  skim  ~(val by observations.hands.final)
+    |=(o=observation:hh =('schedule-0v1' binding.o))
+  ;<  ~  bind:m  (ex-equal !>(delivery:(~(got by schedules.final) 0v1)) !>(%announce))
+  ;<  ~  bind:m  (ex-equal !>((turn runs |=(o=observation:hh at.o))) !>(~[next.old]))
+  (ex-equal !>((publications final)) !>(~[[%reply 'Notes tidied.']]))
+::  A silent run that fails still posts its failure, so the owner sees it.
+::
+++  test-a-silent-runs-failure-is-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  woken=(list card)  bind:m  (start-late silent-job)
+  ;<  final=current-state  bind:m  (answer woken refusal-stream)
+  ;<  ~  bind:m  (ex-equal !>(phase:(settled final)) !>(%failed))
+  (ex-equal !>((turn (publications final) |=([kind=@tas *] kind))) !>(~[%failure]))
+::  A retried silent run that succeeds publishes no reply; its failure
+::  notice is the only publication.
+::
+++  test-a-retried-silent-run-publishes-no-reply
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  failed-fixture
+  =.  schedules.s  (~(run by schedules.s) |=(j=schedule:c j(delivery %none)))
+  ;<  ~  bind:m  (setup s)
+  ;<  retried=(list card)  bind:m
+    (do-poke %harness-cron !>(`request:c`['retry' [%retry 0v1 0v9]]))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests retried))) !>(1))
+  ;<  final=current-state  bind:m  (answer retried reply-stream)
+  ;<  ~  bind:m  (ex-equal !>((settled final)) !>(silent-run))
+  (ex-equal !>((publications final)) !>(~[[%failure 'Authentication failed']]))
+::  A silent run that is cancelled says so where its schedule posts, as
+::  any scheduled run does.
+::
+++  test-a-cancelled-silent-run-is-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (start-late silent-job)
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'schedule-0v1']))
+  ;<  final=current-state  bind:m  get-state
+  (ex-equal !>((publications final)) !>(~[[%cancelled 'Work was cancelled.']]))
+::  A silent schedule's run is told it posts nothing but its failures; a
+::  posting schedule's is told what it was before.
+::
+++  test-a-silent-runs-instructions-say-it-posts-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  add
+    |=  [id=@uv mode=(unit @t)]
+    ^-  action:c
+    :*  %add  id  'source-binding'  'alice'  %prompt
+        %-  pairs:enjs:format
+        %+  weld
+          ~[['at' %s '2026-09-09T00:01:17Z'] ['prompt' %s 'Tidy the notes']]
+        ?~(mode ~ ~[['deliveryMode' %s u.mode]])
+    ==
+  ;<  ~  bind:m  (setup fixture)
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['silent' (add 0v2 `'none')]))
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['posting' (add 0v3 ~)]))
+  ;<  next=current-state  bind:m  get-state
+  =/  system
+    |=  sid=@t
+    (trip system.config:(play:hl log:(~(got by sessions.next) sid)))
+  =/  has  |=([sid=@t text=tape] ?=(^ (find text (system sid))))
+  =/  silent
+    %+  weld
+      "Delivery\0aThis task runs without a reply: your final message is not posted anywhere"
+    ", so do not write a report for a reader."
+  =/  posting
+    "Delivery\0aYour final message goes directly to the human, not back to the coordinating agent. Write the requested deliverable or actual blocker, not an execution report. Internal task references in the brief are for tools only: use descriptive names in the reply, never record IDs, commands, HTTP status codes, or bookkeeping sign-offs. Preserve the recipient's requested scope and format. No unsolicited alternatives, counterfactuals, or relaxed requirements. Verify every factual and numerical claim in both work records and the reply against evidence; another agent's summary is not independent proof. Omit unsupported comparisons and explanations."
+  ;<  ~  bind:m  (ex-equal !>(delivery:(~(got by schedules.next) 0v2)) !>(%none))
+  ;<  ~  bind:m  (ex-equal !>((has 'schedule-0v2' silent)) !>(&))
+  ;<  ~  bind:m
+    (ex-equal !>((has 'schedule-0v2' "If the run fails, a short notice is posted to room.")) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((has 'schedule-0v2' "Your final message goes directly")) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((has 'schedule-0v3' posting)) !>(&))
+  (ex-equal !>((has 'schedule-0v3' "without a reply")) !>(|))
+::  An edit cannot change whether a schedule posts. One that leaves the
+::  mode out or repeats it changes the rest and keeps the job silent.
+::
+++  test-an-edit-keeps-a-schedules-delivery-mode
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =.  schedules.s  (my ~[[0v1 silent-job]])
+  =/  args
+    |=  [prompt=@t mode=(unit @t)]
+    %-  pairs:enjs:format
+    %+  weld
+      ~[['schedule' %s '0 9 * * *'] ['timezone' %s 'UTC'] ['prompt' %s prompt]]
+    ?~(mode ~ ~[['deliveryMode' %s u.mode]])
+  =/  edit
+    |=  [j=schedule:c prompt=@t mode=(unit @t)]
+    =/  =request:c  ['edit' [%edit 0v1 (sham j) (args prompt mode)]]
+    (do-poke %harness-cron !>(request))
+  ;<  ~  bind:m  (setup s)
+  ;<  refused=(list card)  bind:m  (edit silent-job 'Posting now' `'announce')
+  ;<  same=current-state  bind:m  get-state
+  ;<  omitted=(list card)  bind:m  (edit (~(got by schedules.same) 0v1) 'Left out' ~)
+  ;<  after-omitted=current-state  bind:m  get-state
+  =/  j  (~(got by schedules.after-omitted) 0v1)
+  ;<  repeated=(list card)  bind:m  (edit j 'Repeated' `'none')
+  ;<  final=current-state  bind:m  get-state
+  =/  k  (~(got by schedules.final) 0v1)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((cron-result refused))
+    !>(`[%| 'A schedule\'s delivery mode cannot change; delete it and create a new one'])
+  ;<  ~  bind:m  (ex-equal !>(schedules.same) !>(schedules.s))
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] (cron-result omitted))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>([prompt delivery]:j) !>(['Left out' %none]))
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] (cron-result repeated))) !>(&))
+  (ex-equal !>([prompt delivery]:k) !>(['Repeated' %none]))
+::  A deliveryMode that is not a mode's name, such as a number or null, is
+::  refused on an edit and changes nothing.
+::
+++  test-an-edit-with-a-delivery-mode-that-is-not-a-string-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =.  schedules.s  (my ~[[0v1 silent-job]])
+  =/  edit
+    |=  mode=json
+    =/  args=json
+      %-  pairs:enjs:format
+      :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'UTC']
+          ['prompt' %s 'Changed']  ['deliveryMode' mode]
+      ==
+    (do-poke %harness-cron !>(`request:c`['edit' [%edit 0v1 (sham silent-job) args]]))
+  ;<  ~  bind:m  (setup s)
+  ;<  number=(list card)  bind:m  (edit [%n '0'])
+  ;<  null=(list card)  bind:m  (edit ~)
+  ;<  final=current-state  bind:m  get-state
+  =/  refusal
+    `[%| 'A schedule\'s delivery mode cannot change; delete it and create a new one']
+  ;<  ~  bind:m  (ex-equal !>((cron-result number)) !>(refusal))
+  ;<  ~  bind:m  (ex-equal !>((cron-result null)) !>(refusal))
+  (ex-equal !>(schedules.final) !>(schedules.s))
+::  The execution telemetry records a silent task's reply as a reply, not as
+::  a silence the model chose.
+::
+++  test-a-silent-runs-reply-is-recorded-as-a-reply
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  woken=(list card)  bind:m  (start-late silent-job)
+  ;<  ~  bind:m  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
+  =/  http  (snag 0 (requests woken))
+  =/  response=client-response:iris
+    [%finished [200 ~] `['text/event-stream' (as-octs:mimes:html reply-stream)]]
+  ;<  done=(list card)  bind:m  (do-arvo wire.http [%iris %http-response response])
+  =/  executions
+    %+  murn  done
+    |=  c=card
+    ^-  (unit json)
+    ?.  ?=([%pass * %agent [@ %logs] %poke %log-span-1 *] c)  ~
+    =/  =span:l  !<(span:l +127.c)
+    ?.  =('harness.turn' name.span)  ~
+    (~(get by (malt data.span)) 'execution')
+  (ex-equal !>(executions) !>(`(list json)`~[[%s 'reply']]))
+::  The answer to a scheduling tool call and the state after it.
+++  tool-answer
+  |=  [name=@t args=@t]
+  =/  m  (mare ,[body=@t next=current-state])
+  ^-  form:m
+  ;<  out=(list card)  bind:m  (do-tool name args)
+  ;<  next=current-state  bind:m  get-state
+  =/  answers
+    %+  murn  out
+    |=  =card
+    ^-  (unit @t)
+    ?.  ?=([%give %fact [[%tools @ ~] ~] *] card)  ~
+    `!<(@t q.cage.p.card)
+  ?>  ?=([@ ~] answers)
+  (pure:m [i.answers next])
+::  The delivery modes of the schedules a tool call added to +tool-fixture.
+++  added-modes
+  |=  next=current-state
+  ^-  (list ?(%announce %none))
+  %+  murn  ~(tap by schedules.next)
+  |=  [id=@uv j=schedule:c]
+  ?:  (~(has in (silt ~[0v1 0v2 0v3])) id)  ~
+  `delivery.j
+++  has-text
+  |=  [body=@t text=tape]
+  ?=(^ (find text (trip body)))
+::  A model may ask for a background task that posts nothing, recurring or
+::  once, and the listing shows it. A literal reminder cannot be silent, and
+::  an update cannot change a task's mode.
+::
+++  test-a-model-makes-a-silent-task-but-not-a-silent-reminder
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  calls=(list [name=@t args=@t mode=(list ?(%announce %none))])
+    :~  :+  'cron_add'
+          '{"schedule":"0 9 * * *","timezone":"UTC","prompt":"Tidy the notes","deliveryMode":"none"}'
+        ~[%none]
+        :+  'schedule_once'
+          '{"at":"2026-09-10T10:00:00Z","prompt":"Tidy the notes","deliveryMode":"none"}'
+        ~[%none]
+        :+  'reminder_add'
+          '{"at":"2026-09-10T10:00:00Z","text":"Stand up","deliveryMode":"none"}'
+        ~
+    ==
+  |-  ^-  form:m
+  ?~  calls  (pure:m ~)
+  ;<  ~  bind:m  (setup (tool-fixture name.i.calls args.i.calls 'alice'))
+  ;<  [body=@t next=current-state]  bind:m  (tool-answer name.i.calls args.i.calls)
+  ;<  ~  bind:m  (ex-equal !>((added-modes next)) !>(mode.i.calls))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((has-text body "\"deliveryMode\":\"none\""))
+    !>(?=(^ mode.i.calls))
+  $(calls t.calls)
+++  test-a-model-sees-a-silent-task-and-cannot-change-its-mode
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (tool-fixture 'cron_list' '{}' 'alice')
+  =.  schedules.s  (~(jab by schedules.s) 0v1 |=(j=schedule:c j(delivery %none)))
+  ;<  ~  bind:m  (setup s)
+  ;<  [body=@t *]  bind:m  (tool-answer 'cron_list' '{}')
+  ;<  ~  bind:m  (ex-equal !>((has-text body "\"deliveryMode\":\"none\"")) !>(&))
+  =/  update
+    %+  rap  3
+    :~  '{"id":"0v1","revision":"'  (scot %uv (sham job))
+        '","args":{"schedule":"0 9 * * *","timezone":"UTC","prompt":"Check status","deliveryMode":"none"}}'
+    ==
+  ;<  ~  bind:m  (setup (tool-fixture 'cron_update' update 'alice'))
+  ;<  [body=@t next=current-state]  bind:m  (tool-answer 'cron_update' update)
+  ;<  ~  bind:m  (ex-equal !>((has-text body "delivery mode cannot change")) !>(&))
+  (ex-equal !>(delivery:(~(got by schedules.next) 0v1)) !>(%announce))
 --

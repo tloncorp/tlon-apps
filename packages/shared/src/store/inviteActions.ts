@@ -154,26 +154,29 @@ export async function verifyUserInviteLink() {
   }
 }
 
-export async function createUserInviteLink(): Promise<string> {
+async function getInviteCreator() {
   const currentUserId = getCurrentUserId();
-  const user = await db.getContact({ id: currentUserId });
+  const [user] = await db.getContactsBatch({ contactIds: [currentUserId] });
+  return { currentUserId, user };
+}
 
-  const tlonNetworkUrl = await api.createPersonalInviteLink(user);
-  const inviteLink = await createPersonalInviteLinkOnService(tlonNetworkUrl);
-  return inviteLink;
+export async function createUserInviteLink(): Promise<string> {
+  const creator = await getInviteCreator();
+  const tlonNetworkUrl = await api.createPersonalInviteLink(creator.user);
+  return createPersonalInviteLinkOnService(tlonNetworkUrl, creator);
 }
 
 export async function createPersonalInviteLinkOnService(
-  tlonNetworkUrl: string
+  tlonNetworkUrl: string,
+  creator?: Awaited<ReturnType<typeof getInviteCreator>>
 ) {
-  const currentUserId = getCurrentUserId();
-  const user = await db.getContact({ id: currentUserId });
   if (!tlonNetworkUrl) {
     throw new Error(
       'upsertExistingPersonalInviteDeeplink: Failed to get invite link from reel'
     );
   }
 
+  const { currentUserId, user } = creator ?? (await getInviteCreator());
   // create on branch
   const inviteLink = await createDeepLink({
     fallbackUrl: tlonNetworkUrl,
@@ -203,10 +206,17 @@ export async function enableGroupLinks(groupId: string) {
   return enableGroup(name);
 }
 
+export async function getGroupInviteDetails(groupId: string) {
+  const [[group], creator] = await Promise.all([
+    db.getGroupPreviews([groupId]),
+    getInviteCreator(),
+  ]);
+  return { ...creator, group };
+}
+
 export async function createGroupInviteLink(groupId: string) {
-  const currentUserId = getCurrentUserId();
-  const group = await db.getGroup({ id: groupId });
-  const user = await db.getContact({ id: currentUserId });
+  const details = await getGroupInviteDetails(groupId);
+  const { currentUserId, group, user } = details;
 
   if (!group || !user) {
     logger.trackError('[describe] Error looking up group or user', {
@@ -236,6 +246,7 @@ export async function createGroupInviteLink(groupId: string) {
       context: 'reel describe failed',
     });
   }
+  return details;
 }
 
 export async function redeemInviteIfNeeded(invite: logic.AppInvite) {
@@ -254,7 +265,7 @@ export async function redeemInviteIfNeeded(invite: logic.AppInvite) {
     return;
   }
 
-  const group = await db.getGroup({ id: groupId });
+  const [group] = await db.getGroupPreviews([groupId]);
 
   if (!group) {
     syncGroupPreviews([groupId]);

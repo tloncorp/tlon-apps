@@ -27,6 +27,9 @@
       state=?(%active %paused %cancelled %complete)
       reason=@t
       last=(unit @uv)
+      ::  Whether a run's reply is posted. A %none job's reply stays in its
+      ::  run; its failures are still posted.
+      delivery=?(%announce %none)
   ==
 +$  schedule
   $:  binding=@t
@@ -35,7 +38,7 @@
       fingerprint=@uvH
       job
   ==
-::  The full schedule set, as /v1/schedule-events gives it
+::  The full schedule set, as /v2/schedule-events gives it
 ::
 +$  schedules  (map @uv schedule)
 +$  action

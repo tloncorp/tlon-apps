@@ -7,7 +7,7 @@ import { syncGroup } from './syncGroup';
 const { trackError } = vi.hoisted(() => ({ trackError: vi.fn() }));
 
 vi.mock('@tloncorp/api', () => ({ getGroup: vi.fn() }));
-vi.mock('../../db', () => ({ getGroup: vi.fn() }));
+vi.mock('../../db', () => ({ getGroupSyncState: vi.fn() }));
 vi.mock('../../db/query', () => ({ batchEffects: vi.fn() }));
 vi.mock('../session', () => ({
   getClientGeneration: () => 0,
@@ -24,7 +24,7 @@ vi.mock('../../debug', () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  vi.mocked(db.getGroup).mockResolvedValue(null);
+  vi.mocked(db.getGroupSyncState).mockResolvedValue(undefined);
 });
 
 test('an aborted group sync is not reported', async () => {
