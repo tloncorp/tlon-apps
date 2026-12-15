@@ -2807,6 +2807,66 @@
     (control (enabling (~(got by schedules.held) 0v1)))
   ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] on)) !>(&))
   (ex-equal !>(state:(~(got by schedules.resumed) 0v1)) !>(%active))
+::  The owner's Tlon task posting to a notebook, active, whose last run
+::  0v9 answered with a reply in .status: unsent, or claimed while the hand
+::  writes the note.
+::
+++  notes-book  'notes/~nec/book'
+++  notes-fixture
+  |=  status=delivery-state:hh
+  ^-  current-state
+  =/  j  (tlon-job ~nec notes-book)
+  =.  last.j  `0v9
+  =/  s  fixture
+  =.  bindings.hands.s
+    %-  my
+    :~  ['source-binding' ['tlon' notes-book 'source' ~['~nec'] &]]
+        ['schedule-0v1' ['tlon' notes-book 'schedule-0v1' ~['~nec'] &]]
+    ==
+  =.  observations.hands.s
+    (my ~[[0v9 ['schedule-0v1' 'tick' '~nec' 'Check status' t0 %completed]]])
+  =/  worker=@t  ?:(=(%pending status) '' 'harness-tlon')
+  =.  outbox.hands.s
+    %-  my
+    :~  :-  0v9
+        :*  0v9  'schedule-0v1'  'tlon'  notes-book  'schedule-0v1'  %reply
+            '# Notes\0aToday went well.'  status  worker  ''  ~
+        ==
+    ==
+  =.  schedules.s  (my ~[[0v1 j]])
+  s
+++  notes-lanes  (my ~[['source' (tlon-lane ~nec notes-book ~)]])
+::  A pause abandons the run's reply still bound for the notebook, which no
+::  hand can claim once the run is paused, and the task turns back on.
+::
+++  test-a-pause-abandons-an-unsent-notes-reply-and-the-task-turns-back-on
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (tlon-setup (notes-fixture %pending) notes-lanes)
+  ;<  [* * held=current-state]  bind:m  (control [%pause 0v1])
+  ;<  ~  bind:m  (ex-equal !>(status:(~(got by outbox.hands.held) 0v9)) !>(%abandoned))
+  ;<  [* on=(unit (each json @t)) back=current-state]  bind:m
+    (control (enabling (~(got by schedules.held) 0v1)))
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] on)) !>(&))
+  (ex-equal !>(state:(~(got by schedules.back) 0v1)) !>(%active))
+::  A note the hand is writing was claimed, so a pause leaves it in flight
+::  and the task stays off until its delivery settles.
+::
+++  test-a-pause-leaves-a-note-being-written-in-flight-and-the-task-waits-for-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (tlon-setup (notes-fixture %claimed) notes-lanes)
+  ;<  [* * held=current-state]  bind:m  (control [%pause 0v1])
+  ;<  ~  bind:m  (ex-equal !>(status:(~(got by outbox.hands.held) 0v9)) !>(%claimed))
+  ;<  [* on=(unit (each json @t)) after=current-state]  bind:m
+    (control (enabling (~(got by schedules.held) 0v1)))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(on)
+    !>((refusal 'Work or delivery is still pending; resume after it settles'))
+  ;<  ~  bind:m  (ex-equal !>(status:(~(got by outbox.hands.after) 0v9)) !>(%claimed))
+  (ex-equal !>(schedules.after) !>(schedules.held))
 ::  A delivery a hand has claimed may already be out. A pause keeps it as
 ::  it is, and the job is not turned back on until it settles.
 ::

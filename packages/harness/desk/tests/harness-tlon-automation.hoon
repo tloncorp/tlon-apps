@@ -258,6 +258,30 @@
       (expect-eq !>(`(unit json)`~) !>((enabled %active `&)))
       (expect-eq !>(`(unit json)`~) !>((enabled %active ~)))
   ==
+::  A task's failure destination stays with the hand: a retime that turns
+::  the task on, and the switch alone, keep it.
+::
+++  test-turning-a-task-on-keeps-its-failure-destination
+  =/  failure=destination:t  [%channel [%chat ~bus %ops] ~]
+  =/  kept  (my ~[[0v1 `task-names:t`[~ ~ `'Brief' ~ `failure]]])
+  =/  paused  (~(jab by schedules) 0v1 |=(j=schedule:c j(state %paused)))
+  =/  timing  `(unit cron-schedule:v1:sa)``[%cron `'0 7 * * *' ~ ~]
+  =/  alone  *task:v1:sa
+  =.  alone  alone(enabled `&)
+  =/  retimed  alone(schedule timing)
+  =/  kept-failure
+    |=  =task:v1:sa
+    ^-  (unit destination:t)
+    =/  planned  (plan:automation [%update '0v1' task] 0v9 now ~nec paused kept binding can-fail)
+    ?>  ?=(%& -.planned)
+    ?>  ?=([[%edit * * [%o *]] ~] steps.p.planned)
+    ?>  =(`[%b &] (~(get by p.args.i.steps.p.planned) 'enabled'))
+    ?>  ?=(^ names.p.planned)
+    failure.task-names.u.names.p.planned
+  ;:  weld
+      (expect-eq !>(`failure) !>((kept-failure retimed)))
+      (expect-eq !>(`failure) !>((kept-failure alone)))
+  ==
 ::  A paused task projects disabled, and enabled once it is active again.
 ::
 ++  test-a-paused-task-projects-disabled
