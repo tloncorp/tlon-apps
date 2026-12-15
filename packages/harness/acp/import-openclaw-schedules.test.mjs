@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import {
-  addressOf, capacity, daText, daValue, heldOffset, idOf, lastRun, matches, nextRun, offsetOf, options, parentOf, parseCron, parseExport, plan, resolve, run, sameAddress, stopOf, targetOf, tasksOf, timeOf,
+  addressOf, capacity, daText, daValue, heldOffset, idOf, keptNext, lastRun, matches, nextRun, offsetOf, options, parentOf, parseCron, parseExport, plan, resolve, run, sameAddress, stopOf, targetOf, tasksOf, timeOf,
 } from './import-openclaw-schedules.mjs'
 
 const script = fileURLToPath(new URL('./import-openclaw-schedules.mjs', import.meta.url))
@@ -351,9 +351,10 @@ test('a thread task goes to the existing thread conversation, else to the thread
 // A stand-in head: it keeps schedules, answers an identical repeat with the
 // row it holds, refuses a different one, and lets a test edit a row as
 // harness/cron/edit does, keeping the id. Its harness/cron/edit checks the
-// revision and, as the head does at its own time .now, refuses a notLater
-// edit whose next run would be later than the row's; like the head's, it
-// keeps the first create's request, so a create after a move is refused.
+// revision and, as the head does at its own time .now, refuses a keepNext
+// edit whose next run would not be the row's pending run at its local date
+// and time; like the head's, it keeps the first create's request, so a
+// create after a move is refused.
 // calls records what was sent.
 // destinations are the Tlon hand's answers by address; an address it opens
 // is ready from then on, with no recorded input.
@@ -387,7 +388,7 @@ function ship({ schedules = [], conversations = [{ binding: 'b-dm', destination:
       const { row } = held.get(params.id), refusal = refuseEdit(params), { args } = params
       if (refusal) throw new Error(refusal)
       if (params.revision !== revisionOf(row)) throw new Error('Schedule changed; list schedules again before editing')
-      if (args.notLater && nextRun(parseCron(args.schedule), args.timezone, now.getTime()) > timeOf(row.next)) throw new Error('The next run would move later; edit again after it runs')
+      if (args.keepNext && nextRun(parseCron(args.schedule), args.timezone, now.getTime()) !== keptNext(row, args.timezone)) throw new Error('The next run would not keep its local date and time; edit again later')
       Object.assign(row, { schedule: args.schedule, timezone: args.timezone, prompt: args.prompt, remaining: args.runs ? Number(args.runs) : null, next: '~2026.7.17..13.00.00' })
       return { ...row, revision: revisionOf(row) }
     }
@@ -759,10 +760,11 @@ test('under --runs, a schedule edited to no count or to more runs differs, and o
   }
 })
 
-// A schedule an earlier import made, when it sent the zone's offset on the day.
+// A schedule an earlier import made, when it sent the zone's offset on the day,
+// with the next run it holds on the morning of `winter`.
 const earlier = (overrides, row) => ({
   id: idOf(job(overrides)), sourceBinding: 'b-dm', destination: `dm/${owner}`, kind: 'prompt', actor: owner, prompt: job().payload.message,
-  schedule: '0 9 * * 1-5', timezone: '-05:00', next: '~2026.7.16..13.00.00', remaining: null, state: 'active', ...row,
+  schedule: '0 9 * * 1-5', timezone: '-05:00', next: '~2026.1.15..14.00.00', remaining: null, state: 'active', ...row,
 })
 const sentTo = (calls, method) => calls.filter((call) => call.method === method).map(({ params }) => params)
 
@@ -788,7 +790,7 @@ test('a rerun over a task an earlier import made at one of its zone\'s offsets s
 
 test('--rezone moves an active one to its zone, keeping its runs left, and leaves a stopped one', async () => {
   const schedules = [
-    earlier({ id: 'j1' }), earlier({ id: 'j2' }, { timezone: '-04:00', remaining: 40 }), earlier({ id: 'j3' }, { state: 'complete', remaining: 0 }),
+    earlier({ id: 'j1' }), earlier({ id: 'j2' }, { timezone: '-04:00', next: '~2026.1.15..13.00.00', remaining: 40 }), earlier({ id: 'j3' }, { state: 'complete', remaining: 0 }),
     earlier({ id: 'j4' }, { state: 'cancelled' }), earlier({ id: 'j5' }, { state: 'paused', remaining: 5 }),
   ]
   const jobs = ['j1', 'j2', 'j3', 'j4', 'j5'].map((id) => job({ id, displayName: id }))
@@ -808,8 +810,8 @@ test('--rezone moves an active one to its zone, keeping its runs left, and leave
   assert.equal(code, 0)
   const { schedule, prompt } = planned({ id: 'j1' }).import.args
   assert.deepEqual(sentTo(head.calls, 'harness/cron/edit'), [
-    { id: idOf(jobs[0]), revision: listed.get(idOf(jobs[0])).revision, args: { schedule, timezone: 'America/New_York', prompt, notLater: true } },
-    { id: idOf(jobs[1]), revision: listed.get(idOf(jobs[1])).revision, args: { schedule, timezone: 'America/New_York', prompt, runs: '40', notLater: true } },
+    { id: idOf(jobs[0]), revision: listed.get(idOf(jobs[0])).revision, args: { schedule, timezone: 'America/New_York', prompt, keepNext: true } },
+    { id: idOf(jobs[1]), revision: listed.get(idOf(jobs[1])).revision, args: { schedule, timezone: 'America/New_York', prompt, runs: '40', keepNext: true } },
   ])
   assert.match(output, /^- j1 .*\| moved to America\/New_York, next run 2026-07-17 13:00 UTC \| runs until cancelled$/m)
   assert.match(output, /^- j2 .*\| moved to America\/New_York, next run 2026-07-17 13:00 UTC \| last of its 40 runs on /m)
@@ -844,22 +846,22 @@ test('a dry run of a move dates a counted schedule\'s runs left from now in the 
 const daily = { schedule: { expr: '0 9 * * *' } }
 const atOffset = (row) => earlier(daily, { schedule: '0 9 * * *', next: '~2027.7.1..14.00.00', ...row })
 
-test('--rezone does not move a schedule whose next run would move later, and says when to run again', async () => {
+test('--rezone does not move a schedule whose next run would not keep its local time, and says when to run again', async () => {
   // After 09:00 in New York and before 09:00 at -05:00: the zone's next
-  // 09:00 is tomorrow's, which would skip today's run.
+  // 09:00 is tomorrow's, which would skip today's run, so it waits for it.
   const now = new Date('2027-07-01T13:30:00Z')
   const head = ship({ schedules: [atOffset()], now }), before = head.rows()
   for (const dryRun of [true, false]) {
     const { code, output, lines } = await importing(head.client, [job(daily)], { now, dryRun, rezone: true })
     assert.equal(code, 0)
-    assert.match(output, /\| holds the fixed offset -05:00; not moved because its next run would move later; run again after 2027-07-01 14:00 UTC \| /)
+    assert.match(output, /\| holds the fixed offset -05:00; not moved because its next run would not keep its local date and time; run again after 2027-07-01 14:00 UTC \| /)
     assert.match(lines.at(-1), /^(Dry run: )?holds the fixed offset 1, of 1 tasks\.$/)
   }
   assert.deepEqual(sentTo(head.calls, 'harness/cron/edit'), [])
   assert.deepEqual(head.rows(), before)
 })
 
-test('--rezone moves a schedule before its zone\'s run time, with notLater and its runs left', async () => {
+test('--rezone moves a schedule before its zone\'s run time, with keepNext and its runs left', async () => {
   const now = new Date('2027-07-01T12:30:00Z')
   const head = ship({ schedules: [atOffset({ remaining: 3 })], now })
   const listed = (await head.client.call('harness/cron'))[0]
@@ -867,7 +869,7 @@ test('--rezone moves a schedule before its zone\'s run time, with notLater and i
   assert.equal(code, 0)
   assert.match(output, /\| moved to America\/New_York, next run /)
   assert.deepEqual(sentTo(head.calls, 'harness/cron/edit'), [
-    { id: idOf(job(daily)), revision: listed.revision, args: { schedule: '0 9 * * *', timezone: 'America/New_York', prompt: job().payload.message, runs: '3', notLater: true } },
+    { id: idOf(job(daily)), revision: listed.revision, args: { schedule: '0 9 * * *', timezone: 'America/New_York', prompt: job().payload.message, runs: '3', keepNext: true } },
   ])
 })
 
@@ -876,9 +878,33 @@ test('a move the head refuses because its run came first is reported as failed a
   const head = ship({ schedules: [atOffset()], now: new Date('2027-07-01T13:30:00Z') }), before = head.rows()
   const { code, output } = await importing(head.client, [job(daily)], { now: new Date('2027-07-01T12:30:00Z'), rezone: true })
   assert.equal(code, 1)
-  assert.match(output, /\| failed: The next run would move later; edit again after it runs \| /)
+  assert.match(output, /\| failed: The next run would not keep its local date and time; edit again later \| /)
   assert.equal(sentTo(head.calls, 'harness/cron/edit').length, 1)
   assert.deepEqual(head.rows(), before)
+})
+
+// A daily 09:00 schedule at +11:00 that has run on July 2 at 09:00 on its
+// clock, 22:00Z on July 1; Sydney, at +10:00, runs its 09:00 at 23:00Z.
+const sydney = { schedule: { expr: '0 9 * * *', tz: 'Australia/Sydney' } }
+const ranAhead = earlier(sydney, { schedule: '0 9 * * *', timezone: '+11:00', next: '~2027.7.2..22.00.00' })
+
+test('--rezone does not move a schedule whose zone would run its last slot again, and waits for the zone\'s run', async () => {
+  // Sydney's next 09:00 is July 2's, which the schedule has run.
+  const now = new Date('2027-07-01T22:30:00Z')
+  const head = ship({ schedules: [ranAhead], now }), before = head.rows()
+  for (const dryRun of [true, false]) {
+    const { code, output } = await importing(head.client, [job(sydney)], { now, dryRun, rezone: true })
+    assert.equal(code, 0)
+    assert.match(output, /\| holds the fixed offset \+11:00; not moved because its next run would not keep its local date and time; run again after 2027-07-01 23:00 UTC \| /)
+  }
+  assert.deepEqual(sentTo(head.calls, 'harness/cron/edit'), [])
+  assert.deepEqual(head.rows(), before)
+  const later = new Date('2027-07-01T23:30:00Z')
+  const moving = ship({ schedules: [ranAhead], now: later })
+  const { code, output } = await importing(moving.client, [job(sydney)], { now: later, rezone: true })
+  assert.equal(code, 0)
+  assert.match(output, /\| moved to Australia\/Sydney, next run /)
+  assert.equal(sentTo(moving.calls, 'harness/cron/edit').length, 1)
 })
 
 test('a move the head refuses is reported with its message and exits 1', async () => {

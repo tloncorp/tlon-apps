@@ -359,19 +359,22 @@ completed, cancelled or paused one says "it is <state>, so --rezone would not
 move it", and with it, that it holds the offset and why it was not moved. A
 dry run with `--rezone` prints "would move to <zone>" and changes nothing.
 
-A move must not skip a run. Between the zone's run time and the offset's, as
-between 13:00Z and 14:00Z for a 09:00 schedule at `-05:00` while New York is
-at `-04:00`, the zone's next run is the next day's, so an edit then would
-replace the run the schedule is about to make. The script works out the next
-run in the zone, and when it is later than the schedule's, it sends no edit,
-in a dry run or a real one, and prints "holds the fixed offset -05:00; not
-moved because its next run would move later; run again after <time>", with
-the schedule's next run; that is not a failure. Its edit also sends
-`notLater: true`, so the head checks the same at the moment it applies the
-edit. A head from before `notLater` would ignore the key, and there only the
-script's check applies. A move the head refuses, because the schedule changed
-since it was listed, a run or delivery is pending, its next run would move
-later, or its authority is gone, is reported with the head's message.
+A move keeps the schedule's pending run at its local date and time: the
+zone's next run must be that wall time read in the zone. Between the zone's
+run time and the offset's it is not. For a 09:00 schedule at `-05:00` while
+New York is at `-04:00`, between 13:00Z and 14:00Z the zone's next run is the
+next day's, which would skip today's; for one at `+11:00` while Sydney is at
+`+10:00`, between its 22:00Z run and 23:00Z Sydney's next 09:00 is the one it
+has just run. Then the script sends no edit, in a dry run or a real one, and
+prints "holds the fixed offset -05:00; not moved because its next run would
+not keep its local date and time; run again after <time>", with the zone's
+next run when that comes first and otherwise the schedule's; that is not a
+failure. Its edit sends `keepNext: true`, so the head checks the same at the
+moment it applies the edit. A head from before `keepNext` would ignore the
+key, and there only the script's check applies. A move the head refuses,
+because the schedule changed since it was listed, a run or delivery is
+pending, its next run would not keep its local date and time, or its
+authority is gone, is reported with the head's message.
 
 The script prints one line per task, with its label, schedule, destination,
 outcome and notes, then totals. It prints no prompt. It exits non-zero when a
