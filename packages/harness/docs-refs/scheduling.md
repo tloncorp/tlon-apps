@@ -22,6 +22,10 @@ It runs inference once at that exact time. Include the necessary brief and
 authorized sources: the isolated agent does not receive the source transcript.
 Use this for one-time work and `cron_add` for recurring work.
 
+Pass the replacement fields in `cron_update.args` as strings. For example,
+`"runs": "1"` limits a recurring task to one run. A type error names the
+field and leaves the schedule unchanged.
+
 `cron_add` requires `schedule`, `timezone`, and `prompt` (1–8,192 UTF-8 bytes).
 `runs` is optional: a decimal string for a count from 1 to 1,000,000, after
 which the job completes. The ceiling only keeps the count exact in listings,
@@ -165,6 +169,19 @@ uncertain sends are not retried automatically. See [hand receipts](hands.md#clai
 Listings give `remaining` as the runs a job has left, or `null` for a job with
 no limit. An edit replaces the count: `args` without `runs` removes the limit.
 
+An edit (`harness/cron/edit`, or `%edit` on `%harness-cron`) may move a job's
+next run anywhere, as an owner's retime may mean to. With `keepNext: true` in
+its `args`, the edit must keep the job's pending run at its local date and
+time: the head reads the job's current next run as a wall-clock date and time
+on its current timezone, reads that wall time in the replacement's timezone (a
+time a clock change skips is the change, one it repeats the first, as for any
+run), and refuses the edit with `The next run would not keep its local date
+and time; edit again later` unless the replacement's next run is that instant.
+An earlier next run would run a slot the job already ran, a later one skip the
+pending run. The check is made when the edit applies, where the next run is
+computed. A `keepNext` that is not a boolean is refused with `keepNext must be
+true or false`; the head does not store it.
+
 The head retains up to 64 schedule records across all hands. Cancel stops future
 work but cannot retract dispatched effects. Clear is allowed only for completed
 or cancelled jobs whose work is settled. An unfired cancellation's unused run
@@ -173,6 +190,9 @@ receipts remain; clearing disables the run binding and strips its tool grants.
 
 The head's one schedule wake also carries owner proactivity's hourly check
 while it is on and has its wording; see [owner proactivity](proactivity.md).
+A run or hourly check on a subscription login that is about to expire renews
+the login before its first request; see
+[provider authentication](acp.md#provider-authentication).
 
 ## Importing OpenClaw scheduled tasks
 
@@ -216,6 +236,16 @@ message %chat holds under the id in the address. Otherwise the answer is
 `the first message of that thread is not in chat/~host/name; it may have been
 deleted` (`in the DM with ~owner` for a DM) and nothing is opened.
 
+When a task has a `delivery.failureDestination`, the script also uses
+`harness/tlon/schedule-failure`. Called with `{owner}` alone it returns the map
+of schedule ids to saved failure destinations; with `{owner, address, check:
+true}` it validates the destination without writing; with `{owner, id,
+address}` (or `address: null` to clear) it saves or removes the failure
+destination on the Tlon hand. During import, the script sets it before
+`harness/cron/add`, rolls it back if `harness/cron/add` fails, and re-applies
+it once `harness/cron/add` succeeds so a concurrent schedule-events update
+cannot prune it in the gap.
+
 Each task is mapped this way:
 
 - A cron task becomes a recurring prompt with no run count, so it runs until
@@ -232,14 +262,20 @@ Each task is mapped this way:
   One whose time has passed, or is more than ten years away, is refused.
 - A delivery `to` naming the owner's ship (`~ship`, `dm/~ship`, `dm:~ship`,
   with or without `tlon:`) posts to the owner's DM; a nest such as
-  `chat/~host/name`, `heap/…` or `diary/…`, with or without `tlon:`, `group:`
-  or `room:`, posts to that channel. Before opening a channel, the hand checks that it exists on the bot’s ship and that the bot is allowed to post there.
-- A task with a `threadId` posts into that thread: to the bot's conversation
-  there, or, where there is none yet, to one the script opens, as for a DM or
-  channel. A channel thread's address names no author, so the one in the
-  export's `threadId` is dropped. A DM `threadId` without an author is read
-  as a message the DM's other ship wrote, which is how OpenClaw sends a reply
-  to it. Every task for a thread, conversation or
+  `chat/~host/name`, `heap/…`, `diary/…` or `notes/…`, with or without `tlon:`,
+  `group:` or `room:`, posts to that channel or creates a note in that notebook.
+  Before opening a channel or notebook, the hand checks that it exists on the
+  bot's ship and that the bot is allowed to write there.
+- A `delivery.failureDestination` naming the owner's DM or a `chat`, `heap` or
+  `diary` channel is carried and receives failed or cancelled run notices
+  instead of the main destination. A failure destination cannot be a notes
+  notebook, another ship's DM, a webhook or another transport.
+- A task with a `threadId` posts into that thread (notebooks have no threads):
+  to the bot's conversation there, or, where there is none yet, to one the
+  script opens, as for a DM or channel. A channel thread's address names no
+  author, so the one in the export's `threadId` is dropped. A DM `threadId`
+  without an author is read as a message the DM's other ship wrote, which is
+  how OpenClaw sends a reply to it. Every task for a thread, conversation or
   not, is checked as above before anything is created, in the preview, the
   dry run and the import. A thread whose first message is not on the bot's
   ship is refused with the hand's reason and
@@ -253,7 +289,7 @@ Each task is mapped this way:
   (`~2026.1.5` or `~2026.01.05`).
 - A task whose delivery is off (`mode: none`) becomes a schedule with
   `deliveryMode` `none`, which runs without posting, in the owner's DM, where
-  its failures post. Its `to` and `threadId` are not used. Its line shows
+  its failures post unless `failureDestination` is set. Its `to` and `threadId` are not used. Its line shows
   `(delivery none)` after the destination and notes that it runs without
   posting. A desk from before delivery modes would ignore the mode and post
   every run, so the script checks the desk before it opens a conversation for
@@ -283,14 +319,15 @@ These are refused, with the reason:
 - no destination in the export: no `delivery`, or an `announce` delivery
   with no `to`, for which OpenClaw chose its last conversation.
   `--none-to-owner-dm` posts these to the owner's DM;
-- another ship's DM, a notebook, a webhook or another transport;
+- another ship's DM, a webhook or another transport (or a notes notebook as a
+  `failureDestination`);
 - a task past the head's 64 schedule records, counting those already held.
 
 Disabled tasks are listed and not imported, and OpenClaw's own heartbeat,
 memory-dreaming and skill-review jobs are left out. A model, stagger, pacing,
-failure alert or failure destination, a session other than `isolated`, a
-wake mode other than `now`, `deleteAfterRun` and a sending account other than
-`default` are not carried; the script names each on the task's line. The
+failure alert, a session other than `isolated`, a wake mode other than `now`,
+`deleteAfterRun` and a sending account other than `default` are not carried;
+the script names each on the task's line. The
 model, fallback models, thinking level, timeout and light-context settings
 are dropped too: the conversation's own settings run the schedule. Only the
 model is named on the line. A scheduled run gets no transcript, whatever
@@ -347,8 +384,23 @@ run conversation, destination, grants and runs left, and prints "moved to
 would make a completed one active again: without `--rezone`, the line of a
 completed, cancelled or paused one says "it is <state>, so --rezone would not
 move it", and with it, that it holds the offset and why it was not moved. A
-dry run with `--rezone` prints "would move to <zone>" and changes nothing. A move the head refuses, because the
-schedule changed since it was listed, a run or delivery is pending, or its
+dry run with `--rezone` prints "would move to <zone>" and changes nothing.
+
+A move keeps the schedule's pending run at its local date and time: the
+zone's next run must be that wall time read in the zone. Between the zone's
+run time and the offset's it is not. For a 09:00 schedule at `-05:00` while
+New York is at `-04:00`, between 13:00Z and 14:00Z the zone's next run is the
+next day's, which would skip today's; for one at `+11:00` while Sydney is at
+`+10:00`, between its 22:00Z run and 23:00Z Sydney's next 09:00 is the one it
+has just run. Then the script sends no edit, in a dry run or a real one, and
+prints "holds the fixed offset -05:00; not moved because its next run would
+not keep its local date and time; run again after <time>", with the zone's
+next run when that comes first and otherwise the schedule's; that is not a
+failure. Its edit sends `keepNext: true`, so the head checks the same at the
+moment it applies the edit. A head from before `keepNext` would ignore the
+key, and there only the script's check applies. A move the head refuses,
+because the schedule changed since it was listed, a run or delivery is
+pending, its next run would not keep its local date and time, or its
 authority is gone, is reported with the head's message.
 
 The script prints one line per task, with its label, schedule, destination,
@@ -419,33 +471,55 @@ mapping and each refusal. An edit cannot do more than the API: pausing cancels,
 a cancelled job cannot be resumed, a job cannot move to another conversation,
 an `every` schedule runs only as a cron expression, so its interval must divide
 an hour or a day or be a week, and there are no test runs. A task can go to
-the owner's DM or any channel the bot can post in; the hand opens the
-conversation if nobody has written there yet. A task with `delivery.mode`
-`none` is a schedule that posts nothing, run in the owner's DM, and an edit
-cannot change a task between posting and not posting. A recurring job
+the owner's DM, any chat, gallery or diary channel the bot can post in, or any
+notes notebook the bot can write in; the hand opens the conversation if nobody
+has written there yet. A task with `delivery.mode` `none` is a schedule that
+posts nothing, run in the owner's DM, and an edit cannot change a task between
+posting and not posting. Each non-silent run targeting a notes notebook writes
+one note in the notebook's root folder (taking its title from the first
+non-empty line, stripping a leading Markdown heading from the body, and
+defaulting to `Update`), confirmed through the outbox receipt so a retry or
+reload never writes a second note. A task can also name a separate
+`failureDestination` (the owner's DM or a chat, gallery or diary channel);
+failed and cancelled runs post there and write nothing in the notebook. A
+notebook task with no `failureDestination` defaults its failure notices to the
+owner's DM. A silent run writes no note. A recurring job
 created there has no run limit and runs until it is cancelled; an edit there
 keeps the limit a job already has. Tasks another runtime left in Steward stay
 on the screen, not replaced, until the hand has a task of its own.
 
 Messenger names the owner's timezone as an IANA zone, such as
-`America/Chicago`. `desk/lib/harness-zones.hoon` maps every zone and link in the
-tz database to the UTC offset it had on its generation date, 2026-11-23, and
-the job is created at that fixed offset. A zone that observes daylight saving
-therefore runs an hour off for part of the year, until the table is regenerated
-with `python3 scripts/generate-zones.py` from `packages/harness` and the task is
-created again. A zone the table does not know is refused.
+`America/Chicago`. The hand sends the name, and the job keeps it and runs on
+the zone's clock through its daylight-saving changes. The names known are
+those of the head's timezone table, `desk/lib/harness-timezone.hoon`: the
+current Region/City zones, `UTC`, and the older names its generator keeps
+because browsers and phones send them. Any other name is refused as an unknown
+timezone, including an old alias the table does not have, such as `Japan`,
+`US/Michigan` or `EST5EDT`. A fixed offset such as `-05:00` is sent as it is.
+
+A task made there before the hand sent zone names is held at a fixed offset,
+the one a table since retired gave its zone. The hand considers such tasks again each time it loads, and
+moves each to its zone, keeping its id, run conversation, runs left and
+delivery mode, when its pending run keeps its local date and time: the task
+is active and recurring, its offset is one its zone has, it is not due, and
+its next run in the zone is its pending run's wall time read in the zone. A
+task that fails any of these, or whose move the head refuses, is left as it is
+until a later load. A task that runs as often as its offset is from its zone,
+such as an hourly one held an hour off, is not moved while the two differ: the
+zone's next run is then a different local hour from the pending one. It moves
+once they agree.
 
 ## Verification
 
 `desk/tests/harness-cron.hoon` tests strict calendar parsing;
 `desk/tests/harness-schedule.hoon` tests shared validation, isolation, evidence
-gates and advancement with and without a run count;
-`desk/tests/harness-zones.hoon` pins the zone table and checks every offset
-parses. `desk/tests/harness.hoon` tests which turns are silent. The opt-in
+gates and advancement with and without a run count.
+`desk/tests/harness.hoon` tests which turns are silent. The opt-in
 `desk/tests-integration/harness-schedule.hoon` exercises full-agent reload,
 single-timer replacement, durable schedule ownership, scheduling within a
-hand's ceiling and silent runs on the Responses, Chat Completions and Anthropic
-routes. Run
+hand's ceiling, silent runs on the Responses, Chat Completions and Anthropic
+routes, the Tlon hand's move of a task to its zone under `keepNext`, and a
+zone's local time across a clock change. Run
 `tests-js/cron-conformance.mjs` with `SHIP_URL` and `SHIP_COOKIE` on a development
 ship to exercise a non-Tlon hand, native/ACP parity, model-created schedules,
 literal delivery, recursive-call denial and source revocation. It uses a local

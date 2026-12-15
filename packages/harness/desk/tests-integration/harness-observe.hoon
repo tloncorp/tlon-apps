@@ -1,5 +1,6 @@
-/-  h=harness, ac=acp, l=logs, *harness-store, renew=harness-oauth, c=harness-cron
-/+  hl=harness, *test-agent, policy=harness-defaults, observe=harness-observe
+/-  h=harness, ac=acp, l=logs, *harness-store, renew=harness-oauth, c=harness-cron,
+    hh=harness-hand
+/+  hl=harness, *test-agent, policy=harness-defaults, observe=harness-observe, hd=harness-hand
 /=  head  /app/harness
 /=  observed  /tests/harness-observe
 |%
@@ -121,6 +122,27 @@
   =/  trace  (trace-field:observe trace-id.root)
   ;<  ~  bind:m  (ex-equal !>(records) !>(`(list [json json])`~[[[%s 'reply'] q.trace]]))
   (ex-equal !>((responses done)) !>(~))
+++  test-timeout-reports-why-no-fallback-was-sent
+  =/  check
+    |=  [choices=(list model-choice:h) expected=@t]
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    =/  s  fallback-fixture
+    =.  defaults.s  defaults.s(fallbacks choices, zdr |)
+    =.  sessions.s  (my ~[['fixture' [~[[%config-replaced (pin:hl defaults.s)]] 0]]])
+    ;<  ~  bind:m  (setup ~2026.9.17 s)
+    ;<  sent=(list card)  bind:m  send-private
+    =/  request  (snag 0 (requests sent))
+    ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add now.b ~s63))))
+    ;<  stopped=(list card)  bind:m  (do-response wire.request [%finished [504 ~] ~])
+    =/  attempt  (only-span stopped 'harness.model.attempt')
+    =/  data  (my data.attempt)
+    ;<  ~  bind:m  (ex-equal !>((requests stopped)) !>(~))
+    ;<  ~  bind:m  (ex-equal !>((~(got by data) 'outcome')) !>([%s 'timeout']))
+    ;<  ~  bind:m  (ex-equal !>((~(got by data) 'fallback_decision')) !>([%s 'skipped']))
+    (ex-equal !>((~(got by data) 'fallback_reason')) !>([%s expected]))
+  (weld (check ~ 'not_configured') (check ~[['anthropic' 'backup']] 'missing_credentials'))
 ++  test-fallback-logs-once-without-logging-stream-chunks
   ::  A late failure follows the retry; a stream chunk follows the send.
   ;:  weld
@@ -154,7 +176,10 @@
     =/  chunk  (as-octs:mimes:html 'data: {"choices":[{"delta":{"content":"private"}}]}\0a\0a')
     =/  progress=client-response:iris  [%progress [200 ~] p.chunk ~ `chunk]
     ;<  streamed=(list card)  bind:m  (do-response wire.request progress)
-    (ex-equal !>((reports streamed)) !>(~))
+    ;<  ~  bind:m  (ex-equal !>((reports streamed)) !>(~))
+    ;<  stopped=(list card)  bind:m  (do-response wire.request fallback-failed)
+    =/  attempt  (only-span stopped 'harness.model.attempt')
+    (ex-equal !>((~(got by (my data.attempt)) 'fallback_reason')) !>([%s 'output_streamed']))
   ==
 ++  send-private
   (do-poke %harness-action !>(`action:h`[%send 'fixture' 'private']))
@@ -276,4 +301,88 @@
           ==
     (ex-equal !>((progress-of:observed 'harness.turn.completed' completed)) !>(~[[1 | scheduled]]))
   (weld (case |) (case &))
+++  test-settled-turn-and-model-attempt-carry-tokens-surface-and-recovery
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fallback-fixture
+  =.  defaults.s  defaults.s(tools ~[%calculate])
+  =.  sessions.s  (my ~[['fixture' [~[[%config-replaced (pin:hl defaults.s)]] 0]]])
+  ;<  ~  bind:m  (setup ~2026.9.17 s)
+  =/  rpc  '{"jsonrpc":"2.0","id":1,"method":"session/prompt","params":{"sessionId":"fixture","prompt":[{"type":"text","text":"Compute"}]}}'
+  =/  update=update:v1:ac  [%messages 'client' %agent ~[[1 ~2026.9.17 rpc]]]
+  ;<  sent=(list card)  bind:m  (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
+  =/  req1  (snag 0 (requests sent))
+  =/  bad-tool
+    '{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"calculate","arguments":"{\\"expr\\":\\"1/0\\"}"}}]}}],"usage":{"prompt_tokens":100,"completion_tokens":10}}'
+  ;<  step1=(list card)  bind:m
+    %+  do-response  wire.req1
+    [%finished [200 ~] `['application/json' (as-octs:mimes:html bad-tool)]]
+  =/  req2  (snag 0 (requests step1))
+  =/  good-tool
+    '{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"","tool_calls":[{"id":"c2","type":"function","function":{"name":"calculate","arguments":"{\\"operation\\":\\"sum\\",\\"values\\":[1,1]}"}}]}}],"usage":{"prompt_tokens":130,"completion_tokens":12}}'
+  ;<  step2=(list card)  bind:m
+    %+  do-response  wire.req2
+    [%finished [200 ~] `['application/json' (as-octs:mimes:html good-tool)]]
+  =/  req3  (snag 0 (requests step2))
+  ;<  done=(list card)  bind:m  (do-response wire.req3 private-reply)
+  =/  attempt1  (only-span step1 'harness.model.attempt')
+  =/  tool1  (only-span step1 'harness.tool.execution')
+  =/  root  (only-span done 'harness.turn')
+  =/  a1  (my data.attempt1)
+  =/  t1  (my data.tool1)
+  =/  r  (my data.root)
+  ;<  ~  bind:m  (ex-equal !>((~(got by a1) 'prompt_tokens')) !>(`json`[%n '100']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by a1) 'completion_tokens')) !>(`json`[%n '10']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by t1) 'outcome')) !>(`json`[%s 'error']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by t1) 'model')) !>(`json`[%s 'primary']))
+  ;<  ~  bind:m  (ex-equal !>((~(has by t1) 'error_kind')) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((~(got by r) 'total_prompt_tokens')) !>(`json`[%n '240']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by r) 'total_completion_tokens')) !>(`json`[%n '27']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by r) 'model_attempts')) !>(`json`[%n '3']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by r) 'tool_errors')) !>(`json`[%n '1']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by r) 'tool_recovery')) !>(`json`[%s 'self_recovered']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by r) 'surface')) !>(`json`[%s 'acp']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by r) 'actor_role')) !>(`json`[%s 'owner']))
+  (ex-equal !>((~(got by r) 'is_subagent')) !>(`json`[%b |]))
+++  test-heartbeat-wake-emits-readiness-and-rearms
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  t0=@da  ~2026.9.17
+  =/  config=binding:hh  ['fixture' 'room' 'fixture' ~['alice'] &]
+  =/  saved  fallback-fixture
+  =.  bindings.hands.saved  (my ~[['old' config(enabled |)] ['keep' config]])
+  =/  ask
+    |=  =action:hh
+    (do-poke %harness-hand !>(`request:hh`[-.action action]))
+  =/  digest  (archive-digest:hd hands.saved 'old')
+  ;<  ~  bind:m  (setup t0 saved)
+  ;<  *  bind:m  (ask [%bind 'added' config])
+  ;<  *  bind:m  (ask [%bind 'added' config])
+  ;<  *  bind:m  (ask [%register config])
+  ;<  *  bind:m  (ask [%enable 'added' |])
+  =/  due=@da  (add t0 ~h1)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now due)))
+  ;<  caz=(list card)  bind:m
+    (do-arvo /telemetry/heartbeat/(scot %da due) [%behn %wake ~])
+  =/  beats
+    (skim (told:observed caz) |=([name=@t *] =('harness.heartbeat' name)))
+  ?>  ?=([* ~] beats)
+  =/  next=@da  (add due ~h1)
+  =/  rearmed
+    (skim caz |=(=card =(card [%pass /telemetry/heartbeat/(scot %da next) %arvo %b %wait next])))
+  ;<  ~  bind:m  (ex-equal !>((~(got by fields.i.beats) 'provider_configured')) !>(`json`[%b &]))
+  ;<  ~  bind:m  (ex-equal !>((~(got by fields.i.beats) 'active_schedules')) !>(`json`[%n '0']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by fields.i.beats) 'bindings')) !>(`json`[%n '4']))
+  ;<  ~  bind:m  (ex-equal !>((lent rearmed)) !>(1))
+  ;<  *  bind:m  (ask [%remove 'keep'])
+  ;<  *  bind:m  (ask [%retire 'old' digest 'archive'])
+  ;<  *  bind:m  (ask [%retire 'old' digest 'archive'])
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now next)))
+  ;<  later=(list card)  bind:m
+    (do-arvo /telemetry/heartbeat/(scot %da next) [%behn %wake ~])
+  =/  after  (skim (told:observed later) |=([name=@t *] =('harness.heartbeat' name)))
+  ?>  ?=([* ~] after)
+  (ex-equal !>((~(got by fields.i.after) 'bindings')) !>(`json`[%n '2']))
 --

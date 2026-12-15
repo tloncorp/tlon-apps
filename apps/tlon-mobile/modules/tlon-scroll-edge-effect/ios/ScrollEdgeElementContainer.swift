@@ -27,6 +27,20 @@ public final class TlonScrollEdgeEffectModule: Module {
     }
 }
 
+@available(iOS 26.0, *)
+private extension UIScrollEdgeEffect.Style {
+    /// The fade messages scroll under. `.automatic` is that fade on iOS 26 and a
+    /// near-opaque bar from iOS 27. An app built with the iOS 26 SDK can ask for
+    /// the fade again from iOS 27.2; before that, a forced `.soft` covers only
+    /// the status bar and leaves the header title over sharp text.
+    static var conversation: UIScrollEdgeEffect.Style {
+        if #available(iOS 27.2, *) {
+            return .soft
+        }
+        return .automatic
+    }
+}
+
 /// Keeps a docked conversation at its end in the same native layout pass that
 /// resizes the scroll view. A JS onLayout -> scrollToEnd round trip trails the
 /// keyboard's frames and makes messages catch up in visible steps.
@@ -95,7 +109,7 @@ public final class ConversationViewport: ExpoView {
             // Fabric recycles scroll views without resetting their edge
             // effects, so a style another screen set can arrive with this one.
             scrollView.topEdgeEffect.isHidden = false
-            scrollView.topEdgeEffect.style = .automatic
+            scrollView.topEdgeEffect.style = .conversation
         }
         frameObservation = scrollView?.observe(\.frame, options: [.prior]) { [weak self] scrollView, change in
             guard let self else {
@@ -421,13 +435,11 @@ public final class ScrollEdgeElementContainer: ExpoView {
             return
         }
 
-        // Leave the style to UIKit. A forced style outlives this element on the
-        // scroll view, and on iOS 27 a forced .soft from an app built with the
-        // iOS 26 SDK covers only the status bar, not the header title.
         let edgeEffect = edge == .top
             ? scrollView.topEdgeEffect
             : scrollView.bottomEdgeEffect
         edgeEffect.isHidden = false
+        edgeEffect.style = .conversation
     }
 
     @objc private func keyboardDidHide() {

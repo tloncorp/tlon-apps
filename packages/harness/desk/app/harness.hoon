@@ -92,6 +92,8 @@
       references=(map session-id:h [id=input-id:h body=@t])
       unseen=(map session-id:h input-id:h)
       trace-clocks=active:observe
+      heartbeat-wake=(unit @da)
+      binding-count=@ud
       codex-catalog=(unit [expires=@da url=@t])
       codex-refresh=(unit [dest=wire at=@da])
   ==
@@ -130,11 +132,9 @@
           +(writes.workspace)
         =^  cards  state
           ?.  settle-live  [-.result state]
-          =/  out  (filter:oauth -.result openai-auth provider-keys now.bowl 'openai')
-          =^  c1  state  (accept-auth:hc out 'openai')
-          =/  out  (filter:oauth c1 xai-auth provider-keys now.bowl 'xai')
-          (accept-auth:hc out 'xai')
-        ::  Schedules and runners may add work after credential renewal.
+          (renew-logins:hc -.result)
+        ::  Schedules and runners may start provider requests in this event, so
+        ::  their cards pass the same login renewal before they are sent.
         ::
         =^  scheduled  state
           ::  Reads and transport acknowledgements cannot invalidate schedules.
@@ -152,11 +152,13 @@
           =^  reviewing  state  proactive-check:hc
           =^  waking  state  wake-schedules:hc
           [:(weld started reviewing waking) state]
-        =.  cards  (weld cards scheduled)
         =^  runner-cards  state
           ?.  settle-live  `state
           runner-maintain:hc
-        =.  cards  (weld cards runner-cards)
+        =^  late  state
+          ?.  settle-live  [(weld scheduled runner-cards) state]
+          (renew-logins:hc (weld scheduled runner-cards))
+        =.  cards  (weld cards late)
         ::  Update projections only from the state changes they depend on.
         ::
         =/  listed  listed-sessions:hc
@@ -213,10 +215,12 @@
   ::
   ++  on-init
     ^-  (quip card _this)
+    =/  beat=@da  (add now.bowl ~h1)
     :_  %=  this
           defaults  builtin-config:policy
           prompts  (my ~[[%'AGENTS.md' default-system:policy]])
           search-config  [%brave '']
+          heartbeat-wake  `beat
         ==
     :~  [%pass /eyre/connect %arvo %e %connect [~ /harness-api] dap.bowl]
         [%pass /eyre/connect %arvo %e %connect [~ /harness/runners] dap.bowl]
@@ -224,6 +228,7 @@
         :*  %pass  /peer-access/refresh  %agent  [our.bowl dap.bowl]  %poke  %harness-action-1
             !>(`action:h`[%peer-refresh ~])
         ==
+        [%pass /telemetry/heartbeat/(scot %da beat) %arvo %b %wait beat]
         acp-open-card:wire-codec
         acp-watch-card:wire-codec
     ==
@@ -246,11 +251,14 @@
     ::  Work sent to a summary model before this load may carry facts the
     ::  current code would not give its conversation.
     =.  barrier.knowledge  +(barrier.knowledge)
-    =.  hand-index  (reindex:hd hands)
+    =^  count  hand-index  (reindex-counted:hd hands)
+    =.  binding-count  count
     =.  browser-images  ~
     =.  codex-catalog  ~
     =.  codex-refresh  ~
     =.  trace-clocks  ~
+    =/  beat=@da  (add now.bowl ~h1)
+    =.  heartbeat-wake  `beat
     =.  references  ~
     =.  unseen  ~
     =.  wake.knowledge  ~
@@ -278,6 +286,7 @@
           [%pass /eyre/connect %arvo %e %connect [~ /harness-api] dap.bowl]
           [%pass /eyre/connect %arvo %e %connect [~ /harness/runners] dap.bowl]
           [%pass /eyre/connect %arvo %e %connect [~ /harness-project] dap.bowl]
+          [%pass /telemetry/heartbeat/(scot %da beat) %arvo %b %wait beat]
           acp-open-card:wire-codec
       ==
     =?  base  ?=(^ schedule-wake.new)
@@ -989,7 +998,25 @@
       ==
     ++  deadline
       ?+  wire  (on-arvo:def wire sign)
-      ::  Bounded summary lifetime; request identity makes a late wake harmless.
+          [%telemetry %heartbeat @ ~]
+        ?.  ?=([%behn %wake *] sign)  (on-arvo:def wire sign)
+        =/  at=@da  (slav %da i.t.t.wire)
+        ?.  =(`at heartbeat-wake)  `this
+        =/  next=@da  (add now.bowl ~h1)
+        =/  active-schedules=@ud
+          (lent (skim ~(val by schedules) |=(j=schedule:cr =(%active state.j))))
+        =/  beat=card
+          %:  heartbeat:observe  bowl
+            :~  ['provider_configured' %b ?=(~ (missing:auth provider-keys defaults))]
+                ['active_schedules' (numb:enjs:format active-schedules)]
+                ['sessions' (numb:enjs:format ~(wyt by sessions))]
+                ['bindings' (numb:enjs:format binding-count)]
+            ==
+          ==
+        :_  this(heartbeat-wake `next)
+        ~[beat [%pass /telemetry/heartbeat/(scot %da next) %arvo %b %wait next]]
+      ::
+      ::  Request identity makes a late summary timeout harmless.
           [%compact-timeout @ @ @ ~]
         ?.  ?=([%behn %wake *] sign)  (on-arvo:def wire sign)
         =^  cards  state
@@ -1343,6 +1370,7 @@
       now.bowl
     ==
   ?>  ?=(%& -.bound)
+  =?  binding-count  !(~(has by bindings.hands) run-sid.job)  +(binding-count)
   =:  hands  db.ledger.p.bound
       hand-index  index.ledger.p.bound
     ==
@@ -1358,15 +1386,30 @@
     [[%| 'Work or delivery is still pending; edit after it settles'] ~ state]
   ?.  (schedule-live job)
     [[%| 'Only an authorized active or completed schedule can be edited'] ~ state]
+  ?^  error=(edit-error:schedule-lib args.action)
+    [[%| u.error] ~ state]
   ::  The run's conversation was told at creation whether its reply posts.
   =/  mode=(unit json)  ?.(?=(%o -.args.action) ~ (~(get by p.args.action) 'deliveryMode'))
   ?:  &(?=(^ mode) !=(u.mode [%s delivery.job]))
     [[%| 'A schedule\'s delivery mode cannot change; delete it and create a new one'] ~ state]
+  ::  With keepNext an edit must keep the job's pending run at its local
+  ::  date and time: an earlier next run would run a slot again, a later one
+  ::  skip it. It is checked here, where the next run is computed: a
+  ::  caller's own check can be stale by the time the edit applies.
+  =/  keep-next=(unit json)
+    ?.(?=(%o -.args.action) ~ (~(get by p.args.action) 'keepNext'))
+  ?:  &(?=(^ keep-next) !?=([%b *] u.keep-next))
+    [[%| 'keepNext must be true or false'] ~ state]
   =/  parsed  (mule |.((editable:schedule-lib id.action job args.action now.bowl)))
   ?.  ?=(%& -.parsed)
     :*  [%| 'Provide a complete valid future schedule and prompt, or reminder time and text']  ~
         state
     ==
+  ?:  ?&  =(`[%b &] keep-next)
+          ?!  .=  `next.p.parsed
+              (mole |.((kept-next:schedule-lib timezone.job timezone.p.parsed next.job)))
+      ==
+    [[%| 'The next run would not keep its local date and time; edit again later'] ~ state]
   =.  schedules  (~(put by schedules) id.action p.parsed)
   [[%& (one-json:schedule-lib id.action p.parsed [hands hand-index])] ~ state]
 ::
@@ -3982,7 +4025,9 @@
   =/  view  (replay log.session)
   =/  kind  ;;(request-kind:h i.t.t.t.wire)
   ?.  =(pending.view `[request-id kind])  $(failed t.failed)
-  =/  fallback  (try-fallback sid session request-id kind)
+  =/  [reason=@t fallback=(unit [cards=(list card) =session:h])]
+    (try-fallback sid session request-id kind)
+  =.  trace-clocks  (fallback-decision:observe trace-clocks sid request-id reason)
   ?^  fallback
     =.  sessions  (~(put by sessions) sid session.u.fallback)
     =/  observed  (end-attempt sid request-id 'authentication')
@@ -3993,6 +4038,14 @@
   =^  recorded  session  (record-all sid session ~[event])
   =^  settled  state  (drive-put sid session)
   $(failed t.failed, cards :(weld cards recorded settled))
+::
+++  renew-logins
+  |=  cards=(list card)
+  ^-  (quip card _state)
+  =/  out  (filter:oauth cards openai-auth provider-keys now.bowl 'openai')
+  =^  renewed  state  (accept-auth out 'openai')
+  =/  out  (filter:oauth renewed xai-auth provider-keys now.bowl 'xai')
+  (accept-auth out 'xai')
 ::  Client ingress: ordered admission belongs here; frame encoding does not.
 ++  handle-acp-update
   |=  update=update:v1:ac
@@ -5119,6 +5172,8 @@
   |=  rpc=acp-request
   ^-  (quip card _state)
   =+  rpc
+  ?^  (decode:admin connection)
+    (acp-fail rpc '-32602' 'Session prompting is owner-only')
   =/  sid  (acp-param-string:wire-codec params 'sessionId')
   =/  text  (acp-prompt-text:wire-codec params)
   ?~  sid
@@ -5215,6 +5270,14 @@
   ::  A speaker's stop can cancel only queued inputs and emit no cards.
   =/  accepted  ?:(=(before hands) applied (apply-indexed:hd [hands hand-index] action now.bowl))
   ?>  ?=(%& -.accepted)
+  ::  Binding and retirement can both replay successfully without a write.
+  =.  binding-count
+    ?+  -.action  binding-count
+      %bind      ?:((~(has by bindings.before) id.action) binding-count +(binding-count))
+      %register  +(binding-count)
+      %remove    (dec binding-count)
+      %retire    ?.((~(has by bindings.before) binding.action) binding-count (dec binding-count))
+    ==
   =:  hands  db.ledger.p.accepted
       hand-index  index.ledger.p.accepted
     ==
@@ -5913,7 +5976,8 @@
   ?~  result  `state
   =.  references  (~(del by references) sid)
   =.  unseen  (~(del by unseen) sid)
-  =/  observed  (execution:observe bowl sid log.u.current u.result %hand scheduled trace-resolver)
+  =/  observed
+    (execution:observe bowl sid log.u.current u.result %hand scheduled trace-resolver is-owner)
   ::  The reply of a run whose schedule posts none stays in its run.
   =/  kept=?
     ?.  ?=(%reply -.u.result)  |
@@ -6339,8 +6403,9 @@
   =/  view  (play:hl log.session)
   =/  input  (current-input:admin log.session)
   =?  trace-clocks  &(?=(^ input) (failed-turn:observe view))
-    =/  run  (retry-turn:observe bowl sid.action u.input revision.view hands)
-    (~(put by trace-clocks) sid.action run)
+    =/  entry  (trace-admission:observe log.session)
+    =/  run  (retry-turn:observe bowl sid.action u.input revision.view hands original.entry)
+    (~(put by trace-clocks) sid.action run(times `*timing:observe))
   =^  recorded  session  (record-all sid.action session ~[[%retried ~]])
   =^  driven  state  (drive-put sid.action session)
   [(weld recorded driven) state]
@@ -7195,7 +7260,7 @@
   =.  config.view  (expand-fallbacks:routing config.view basic-preset)
   =/  missing  (missing:auth provider-keys config.view)
   ?^  missing
-    =/  fallback  (next-fallback sid view kind config.view reference)
+    =/  fallback  selected:(next-fallback sid view kind config.view reference)
     ?~  fallback  (record-all sid session ~[[%halted u.missing]])
     $(view view(config u.fallback))
   =/  req  next-req.session
@@ -7208,9 +7273,10 @@
   |=  $:  sid=session-id:h  view=view:h  kind=request-kind:h  config=config:h
           reference=(unit @t)
       ==
-  ^-  (unit config:h)
-  =/  selected  (next:routing config provider-keys model-contexts)
-  ?~  selected  ~
+  ^-  [selected=(unit config:h) reason=@t]
+  =/  [selected=(unit config:h) reason=@t]
+    (select-next:routing config provider-keys model-contexts)
+  ?~  selected  [~ reason]
   =/  candidate
     ?:  =(%turn kind)  view(config u.selected)
     ?~  lcm-plan.view  view(config u.selected)
@@ -7223,23 +7289,25 @@
           (guide-form sid kind (execution-tools sid tools.config.candidate))
         ==
       (input-budget:context max-context.u.selected)
+    ?~  fallbacks.u.selected  [~ 'context_limit']
     $(config u.selected)
-  selected
+  [selected reason]
 ++  end-attempt
   |=  [sid=session-id:h req=@ud outcome=@t]
   ^-  (list card)
   =/  run  (~(get by trace-clocks) sid)
   ?~  run  ~
-  (model-end:observe bowl sid u.run req outcome)
+  (model-end:observe bowl sid u.run req outcome ~)
 ++  try-fallback
   |=  [sid=session-id:h =session:h req=@ud kind=request-kind:h]
-  ^-  (unit [cards=(list card) =session:h])
+  ^-  [reason=@t retry=(unit [cards=(list card) =session:h])]
   =/  view  (memory-view sid (replay log.session))
   =/  reference
     ?.  =(%turn kind)  ~
     (turn-context sid (execution-tools sid tools.config.view))
   =/  config  (zdr-floor sid log.session (active:routing view req))
-  =/  selected  (next-fallback sid view kind config reference)
+  =/  [selected=(unit config:h) reason=@t]  (next-fallback sid view kind config reference)
+  :-  reason
   ?~  selected  ~
   =.  config  u.selected
   =/  candidate
@@ -7669,19 +7737,23 @@
     ::  semantic completion. Each attempt gets a fresh fenced request ID.
     ::  A request too large for one model is compacted, not moved to another.
     ::  A quiet turn's empty answer is its answer, which settles silent.
-    =/  retry=(unit [cards=(list card) =session:h routed=?])
-      ?^  refused  `(retry-without-images sid session req)
-      ?.  ?&  ?=(%llm-failed -.event)
-              !(oversized:failure err.event)
-              !&(=(%turn kind) |((quiet-turn sid) (unmentioned-turn sid)) =(empty-answer:hl err.event))
-              ?=(~ (route:runner-lib url.request-config))
-              !?=(%cancel -.response)
-              |(?=(~ streamed) =(0 sent.u.streamed))
-          ==
-        ~
-      =/  fallback  (try-fallback sid session req kind)
-      ?~  fallback  ~
-      `[cards.u.fallback session.u.fallback &]
+    =/  [reason=@t retry=(unit [cards=(list card) =session:h routed=?])]
+      ?~  refused
+        ?.  ?=(%llm-failed -.event)  ['' ~]
+        ?:  (oversized:failure err.event)  ['oversized' ~]
+        ?:  &(=(%turn kind) |((quiet-turn sid) (unmentioned-turn sid)) =(empty-answer:hl err.event))
+          ['quiet_answer' ~]
+        ?^  (route:runner-lib url.request-config)  ['runner' ~]
+        ?:  ?=(%cancel -.response)  ['runtime_cancel' ~]
+        ?:  &(?=(^ streamed) !=(0 sent.u.streamed))  ['output_streamed' ~]
+        =/  choice  (try-fallback sid session req kind)
+        :-  reason.choice
+        ?~  retry.choice  ~
+        `[cards.u.retry.choice session.u.retry.choice &]
+      =/  stripped  (retry-without-images sid session req)
+      [?:(routed.stripped 'images_refused' 'image_retry_blocked') `stripped]
+    =?  trace-clocks  ?=(%llm-failed -.event)
+      (fallback-decision:observe trace-clocks sid req reason)
     ?^  retry
       ?>  ?=(%llm-failed -.event)
       =/  observed  (end-attempt sid req kind:(describe:failure err.event))
@@ -8657,7 +8729,9 @@
   ^-  (quip card _state)
   =/  observed
     ?.  changed  ~
-    (native-root:observe bowl sid log:(need-session sid) trace-resolver (~(has by acp-prompts) sid))
+    %:  native-root:observe  bowl  sid  log:(need-session sid)
+      trace-resolver  (~(has by acp-prompts) sid)  is-owner
+    ==
   =^  child-result  state  (settle-sub sid)
   =^  peer-answers  state  (settle-asks sid)
   =^  acp-result  state  (settle-acp sid)
@@ -8692,7 +8766,8 @@
     =/  stop=@t  (acp-stop-reason:wire-codec log.u.found)
     =/  result=json  (pairs:enjs:format ~[['stopReason' %s stop]])
     (acp-result-card:wire-codec connection.u.prompt request-id.u.prompt result)
-  =/  observed  (execution:observe bowl sid log.u.found u.outcome %acp | trace-resolver)
+  =/  observed
+    (execution:observe bowl sid log.u.found u.outcome %acp | trace-resolver is-owner)
   [(weld (snoc updates finish) observed) state]
 ::
 ::

@@ -33,7 +33,7 @@
       ~2026.1.10
       (my ~[[dm-sid [~bud dm-to 4 ~[%web]]]])
       (my ~[[0v6 `job:t`[[~bud 'event' dm-to 'Hello'] dm-sid %observe '']]])
-      (my ~[[0v7 `delivery:t`[1 %send %uncertain 'external']]])
+      (my ~[[0v7 `delivery-10:migrate`[1 %send %uncertain 'external']]])
       ~[`notice:t`[1 ~2026.1.11 'message' ~bud 'dm/~bud' 'event']]
       12
       (silt ~['listener'])
@@ -45,7 +45,7 @@
   =/  old  every-field
   =/  new  (load:migrate !>(old))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       (expect-eq !>(*approvals:t) !>(approvals.new))
       (expect-eq !>(lens.old) !>(lens.new))
@@ -73,7 +73,7 @@
       (expect-eq !>(after.old) !>(after.new))
       (expect-eq !>(`(map @t lane:t)`(my ~[[dm-sid [dm-to 4 ~[%web]]]])) !>(lanes.new))
       (expect-eq !>(jobs.old) !>(jobs.new))
-      (expect-eq !>(deliveries.old) !>(deliveries.new))
+      (expect-eq !>((~(run by deliveries.old) |=(d=delivery-10:migrate `delivery:t`[attempt.d stage.d status.d external.d ~]))) !>(deliveries.new))
       (expect-eq !>(notices.old) !>(notices.new))
       (expect-eq !>(next-notice.old) !>(next-notice.new))
       (expect-eq !>(listeners.old) !>(listeners.new))
@@ -178,7 +178,7 @@
   =/  three  (two-to-three:migrate every-field)
   =/  new  (load:migrate !>(three))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       (expect !>(&(?=(^ trusted.policy.three) ?=(^ allowed.policy.three))))
       (expect !>(?=(^ channels.policy.three)))
@@ -201,7 +201,7 @@
     (my ~[[0v1 `browser-entry:t`[~2026.11.2 [%wait [%form 'http://127.0.0.1/credential-result/fixture']]]]])
   =/  new  (load:migrate !>(four))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect-eq !>(browser-entries.four) !>(browser-entries.new))
       (expect !>(&(?=(^ trusted.policy.four) ?=(^ allowed.policy.four))))
       (expect !>(?=(^ channels.policy.four)))
@@ -228,11 +228,11 @@
   =.  place-cuts.six  (my ~[[[~bus ~] ~2026.1.13]])
   =/  new  (load:migrate !>(six))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       (expect-eq !>(*approvals:t) !>(approvals.new))
       (expect-eq !>([& ~]) !>([owner-listen heard]:policy.new))
-      =/  same  new(policy policy.six, automation automation.six)
+      =/  same  new(policy policy.six, automation automation.six, deliveries deliveries.six)
       (expect-eq !>(+.six) !>(+>+.same))
       (expect-eq !>(~) !>((dropped:migrate !>(six))))
   ==
@@ -246,9 +246,9 @@
   =.  names.automation.five  (my ~[[0v1 [`'UTC' ~ `'Brief' ~]]])
   =/  new  (load:migrate !>(five))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
-      %+  expect-eq  !>([names edits projected]:automation.five)
-      !>([names edits projected]:automation.new)
+      (expect-eq !>(%12) !>(-.new))
+      (expect-eq !>(&) !>(projected.automation.new))
+      (expect-eq !>((my ~[[0v1 [`'UTC' ~ `'Brief' ~ ~]]])) !>(names.automation.new))
       (expect-eq !>(~) !>(schedules.automation.new))
       (expect !>(&(?=(^ trusted.policy.five) ?=(^ allowed.policy.five))))
       (expect !>(?=(^ channels.policy.five)))
@@ -320,7 +320,7 @@
     (my ~[[[~dev ~] 'd0001'] [[~dev room] 'c0001']])
   =/  new  (load:migrate !>(old))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       %+  expect-eq
         !>  ^-  approvals:t
@@ -328,7 +328,7 @@
           (my ~[[[~dev %place ~] 'd0001'] [[~dev %place room] 'c0001']])
         ~
       !>(approvals.new)
-      =/  same  new(policy policy.old, automation automation.old)
+      =/  same  new(policy policy.old, automation automation.old, deliveries deliveries.old)
       (expect-eq !>(+>.old) !>(+>+.same))
   ==
 ::  A card sent on %7 carries the token %7 computed, a hash of the id and
@@ -368,13 +368,13 @@
   =.  epoch.old  7
   =/  new  (load:migrate !>(old))
   ;:  weld
-      (expect-eq !>(%11) !>(-.new))
+      (expect-eq !>(%12) !>(-.new))
       (expect !>(owner-listen.policy.new))
       %+  expect-eq
         !>((my `(list [p=[?(%chat %diary %heap) @p @tas] q=?])`~[[[%chat ~lux %quiet] |] [[%chat ~lux %closed] |]]))
       !>(heard.policy.new)
       (expect-eq !>(channels.policy.old) !>(channels.policy.new))
-      =/  same  new(policy policy.old, automation automation.old)
+      =/  same  new(policy policy.old, automation automation.old, deliveries deliveries.old)
       (expect-eq !>(+.old) !>(+.same))
       ::  Loading again changes nothing.
       (expect-eq !>(new) !>((load:migrate !>(new))))

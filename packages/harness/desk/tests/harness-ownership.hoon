@@ -61,6 +61,13 @@
       (expect-eq !>(~) !>((origin [%hand 'b' 'tlon' 'chat/~lux/test' 'e' '~nec'])))
       (expect-eq !>(~) !>((origin-as [%hand 'b' 'tlon' 'dm/~bus' 'e' '~bus'] `~bus)))
   ==
+++  test-a-reserved-client-name-gives-no-local-origin
+  =/  name  (connection:admin ['session' 3 'call'])
+  ;:  weld
+      (expect-eq !>(~) !>((origin-as [%acp name] `~zod)))
+      (expect-eq !>(~) !>((origin-as [%acp 'admin--x'] `~zod)))
+      (expect-eq !>(`%local) !>((origin-as [%acp 'client'] `~zod)))
+  ==
 ++  test-only-owner-direct-input-has-administrative-provenance
   ;:  weld
       (expect-eq !>(`%peer) !>((origin [%peer ~nec 0v1])))

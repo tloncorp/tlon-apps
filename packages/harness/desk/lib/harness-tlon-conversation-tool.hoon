@@ -16,6 +16,8 @@
     .^  ?  %gu
       (channel:read-path %v4 nest.to)
     ==
+      %notes
+    |
   ==
 ++  history
   |=  [args=json search=?]

@@ -289,7 +289,9 @@
   =/  unusable
     `'error: offset is not usable here; pass next_offset from an earlier read, or leave offset out'
   ;:  weld
-      (expect-eq !>(unusable) !>((resolved '/1/chan/notes/~nec/book/note/5' '1' state)))
+      %+  expect-eq
+        !>(`'error: offset must be on a UTF-8 boundary. Use next_offset or omit offset.')
+      !>((resolved '/1/chan/notes/~nec/book/note/5' '1' state))
       (expect-eq !>(unusable) !>((resolved '/1/chan/notes/~nec/book/note/5' '5' state)))
   ==
 ::  +source: a resolved read's channel, citation and text
@@ -330,6 +332,20 @@
       (expect-eq !>([%a ~[row]]) !>((~(got by p.second) 'items')))
       (expect-eq !>([%b |]) !>((~(got by p.second) 'has_more')))
       (expect-eq !>(~) !>((mole |.((directory:spec [%o ~] ~[oversized])))))
+  ==
+::
+++  test-offset-is-a-byte-index-on-a-code-point-boundary
+  =/  check
+    |=  offset=@t
+    =/  args  (pairs:enjs:format ~[['offset' %s offset]])
+    (chunk-error:spec args 'Good morning, dear ☀️…')
+  ;:  weld
+      (expect-eq !>(~) !>((check '19')))
+      %+  expect-eq
+        !>(`'error: offset must be on a UTF-8 boundary. Use next_offset or omit offset.')
+      !>((check '20'))
+      (expect-eq !>(~) !>((check '22')))
+      (expect-eq !>(~) !>((check '25')))
   ==
 ::
 ++  test-message-chunks-preserve-utf8-and-reject-interior-byte-offsets

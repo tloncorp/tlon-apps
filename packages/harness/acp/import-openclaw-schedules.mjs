@@ -10,9 +10,10 @@
 //
 // A recurring task runs until it is cancelled, as it did in OpenClaw;
 // --runs N limits each one to N runs. --rezone moves a task an earlier
-// import made at a fixed offset to its named zone. A task whose delivery mode
+// import made at a fixed offset to its named zone, when its next run keeps
+// its local date and time. A task whose delivery mode
 // is none becomes a schedule that runs without posting its result; its
-// failures post to the owner's DM.
+// failures post to failureDestination if set, or otherwise to the owner's DM.
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
@@ -176,6 +177,12 @@ function nextInZone(pattern, zone, after) {
   }
   return null
 }
+// The instant of a wall time (ms) in a named zone, read as nextInZone reads
+// a run's: a time a change skips is the change, one it repeats the first.
+function instantIn(zone, wall) {
+  const start = wall - (wall % day), earlier = shiftAt(zone, start - day), later = shiftAt(zone, start + 2 * day)
+  return earlier === later ? wall - earlier : resolveWall(zone, wall, earlier, later)
+}
 // The first run after `after` (ms), on the calendar of that zone, offset or
 // UTC, searched over four years as the head does; null if there is none.
 // The head reads a zone from its own table, so for a name this is the
@@ -312,7 +319,7 @@ function notesOf(job) {
   if (schedule.staggerMs) notes.push(`a stagger of ${schedule.staggerMs} ms is not carried`)
   if (payload.model) notes.push(`model ${payload.model} is not carried; the conversation's model runs it`)
   if (job.failureAlert && typeof job.failureAlert === 'object') notes.push('failure alert is not carried')
-  if (delivery.failureDestination) notes.push('failure destination is not carried')
+  if (delivery.failureDestination?.accountId && delivery.failureDestination.accountId !== 'default') notes.push(`failure destination sent from account ${delivery.failureDestination.accountId}; Harness sends as this ship`)
   if (job.sessionTarget && job.sessionTarget !== 'isolated') notes.push(`ran in ${job.sessionTarget.startsWith('session:') ? 'a named session' : `the ${job.sessionTarget} session`}; a Harness run gets no transcript`)
   if (job.deleteAfterRun) notes.push('deleted after its run in OpenClaw; Harness keeps the finished record until cleared')
   if (job.wakeMode && job.wakeMode !== 'now') notes.push(`wake mode ${job.wakeMode}; Harness runs it at the time`)
@@ -322,8 +329,9 @@ function notesOf(job) {
 
 function destinationOf(job, owner, options) {
   const delivery = job.delivery
-  // A run that posts nothing runs in the owner's DM, where its failures post.
-  if (delivery?.mode === 'none') return { address: `dm/${owner}`, parent: null, mode: 'none', notes: ['runs without posting; failures go to the owner\'s DM'] }
+  // A run that posts nothing runs in the owner's DM; its failures post there
+  // unless failureDestination sends them elsewhere.
+  if (delivery?.mode === 'none') return { address: `dm/${owner}`, parent: null, mode: 'none', notes: [] }
   if (!delivery || (delivery.mode === 'announce' && !delivery.to)) {
     const why = 'no destination in the export (OpenClaw chose its last conversation)'
     if (!options.noneToOwnerDm) return { refuse: `${why}; --none-to-owner-dm sends it to the owner's DM` }
@@ -333,10 +341,10 @@ function destinationOf(job, owner, options) {
   if (delivery.channel !== undefined && delivery.channel !== 'tlon') return { refuse: `delivers through ${delivery.channel}, not Tlon` }
   const target = targetOf(delivery.to)
   if (!target || (target.kind === 'dm' && !target.ship)) return { refuse: `unrecognized destination ${delivery.to}` }
-  if (target.kind === 'notebook') return { refuse: `${target.nest} is a notebook; Harness has no conversation there` }
   if (target.kind === 'dm' && target.ship !== owner) return { refuse: `a DM with ${target.ship}, not the owner` }
   const address = target.kind === 'dm' ? `dm/${target.ship}` : target.nest
   if (delivery.threadId === undefined || delivery.threadId === null || delivery.threadId === '') return { address, parent: null, notes: [] }
+  if (target.kind === 'notebook') return { refuse: `${target.nest} is a notebook and has no threads` }
   const parent = parentOf(delivery.threadId)
   if (!parent) return { refuse: `unreadable thread id ${delivery.threadId}` }
   // A channel thread's address names only its first post's time.
@@ -344,6 +352,18 @@ function destinationOf(job, owner, options) {
   // A DM thread id with no author names the DM's other ship's message, as
   // OpenClaw sends a reply to it.
   return { address, parent: { author: parent.author ?? target.ship, id: parent.id }, notes: [] }
+}
+
+function failureDestinationOf(job, owner) {
+  const fd = job.delivery?.failureDestination
+  if (!fd || !fd.to) return { address: null }
+  if (fd.mode !== undefined && fd.mode !== 'announce') return { refuse: `failure destination mode ${fd.mode} has no Harness equivalent` }
+  if (fd.channel !== undefined && fd.channel !== 'tlon') return { refuse: `failure destination delivers through ${fd.channel}, not Tlon` }
+  const target = targetOf(fd.to)
+  if (!target || (target.kind === 'dm' && !target.ship)) return { refuse: `unrecognized failure destination ${fd.to}` }
+  if (target.kind === 'notebook') return { refuse: `failure destination ${target.nest} is a notebook; choose a chat, gallery, diary or the owner's DM` }
+  if (target.kind === 'dm' && target.ship !== owner) return { refuse: `failure destination is a DM with ${target.ship}, not the owner` }
+  return { address: target.kind === 'dm' ? `dm/${target.ship}` : target.nest }
 }
 
 // Plans one task without the ship: { import: {id, destination, kind, args},
@@ -413,9 +433,14 @@ export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = fals
   } else notes.push(`WARNING: was limited to ${tools.length} tools and now runs with its conversation's tools`)
   const destination = destinationOf(job, owner, { noneToOwnerDm })
   if (destination.refuse) return refuse(destination.refuse)
+  const failure = failureDestinationOf(job, owner)
+  if (failure.refuse) return refuse(failure.refuse)
   notes.push(...destination.notes)
-  if (destination.mode === 'none') args = { ...args, deliveryMode: 'none' }
-  return { import: { id: idOf(job), destination: { address: destination.address, parent: destination.parent }, kind: 'prompt', args }, notes, stop }
+  if (destination.mode === 'none') {
+    notes.push(`runs without posting; failures go to ${failure.address && failure.address !== `dm/${owner}` ? failure.address : "the owner's DM"}`)
+    args = { ...args, deliveryMode: 'none' }
+  }
+  return { import: { id: idOf(job), destination: { address: destination.address, parent: destination.parent }, ...(failure.address ? { failureDestination: failure.address } : {}), kind: 'prompt', args }, notes, stop }
 }
 
 const sameParent = (a, b) => a.id === b.id && (!a.author || !b.author || a.author === b.author)
@@ -482,8 +507,8 @@ const scheduleText = ({ schedule = {} }, timezone) =>
 // Harness keeps the id, so the listing holds the edited row. Under a
 // count, a row with no count or more runs left than it was given differs; fewer
 // left are runs used up. A row from a desk without delivery modes posts.
-export const matches = (row, { binding, address, kind, args }, owner) =>
-  row.sourceBinding === binding && sameAddress(row.destination, address) && row.kind === kind && row.actor === owner && row.prompt === args.prompt &&
+export const matches = (row, { binding, address, failureDestination = null, kind, args }, owner, existingFailure = null) =>
+  row.sourceBinding === binding && sameAddress(row.destination, address) && (existingFailure ?? null) === (failureDestination ?? null) && row.kind === kind && row.actor === owner && row.prompt === args.prompt &&
   (row.deliveryMode ?? 'announce') === (args.deliveryMode ?? 'announce') &&
   (args.at ? row.schedule === args.at : row.schedule === args.schedule && row.timezone === args.timezone) &&
   (args.runs === undefined || (row.remaining !== null && row.remaining <= Number(args.runs)))
@@ -492,11 +517,23 @@ export const matches = (row, { binding, address, kind, args }, owner) =>
 // zone's offset on the day? It is when only its zone differs and it holds one
 // of the offsets the zone has during the year. An owner's edit to that offset
 // reads the same, so moving it is left to --rezone.
-export function heldOffset(row, { args, ...rest }, owner, now) {
+export function heldOffset(row, { args, ...rest }, owner, now, existingFailure = null) {
   if (!args.schedule || fixed(args.timezone)) return false
   const year = now.getUTCFullYear()
   const offsets = [0, 6].map((month) => offsetOf(args.timezone, new Date(Date.UTC(year, month, 15))))
-  return offsets.includes(row.timezone) && matches(row, { ...rest, args: { ...args, timezone: row.timezone } }, owner)
+  return offsets.includes(row.timezone) && matches(row, { ...rest, args: { ...args, timezone: row.timezone } }, owner, existingFailure)
+}
+
+// A move of a schedule held at a fixed offset to a zone keeps its pending
+// run's local date and time, as the head checks under keepNext: the zone's
+// next run is that wall time read in the zone.
+export const keptNext = (prior, zone) => instantIn(zone, timeOf(prior.next) + offsetMinutes(prior.timezone) * 60_000)
+const keepsNext = (schedule, prior, zone, now) => nextRun(parseCron(schedule), zone, now.getTime()) === keptNext(prior, zone)
+// When a move that would not keep it can be tried again: after the zone's
+// next run if that comes first, else after the pending run.
+function retryAfter(schedule, prior, zone, now) {
+  const candidate = nextRun(parseCron(schedule), zone, now.getTime())
+  return candidate !== null && candidate < keptNext(prior, zone) ? candidate : timeOf(prior.next)
 }
 
 // Returns the exit code: 1 when a create or a move failed, a schedule differs
@@ -512,6 +549,13 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
   }
   const conversations = await conversationsOf(client)
   const existing = new Map((await client.call('harness/cron')).map((row) => [row.id, row]))
+  let existingFailures = {}
+  try {
+    existingFailures = (await client.call('harness/tlon/schedule-failure', { owner })) ?? {}
+  } catch (error) {
+    if (error?.message !== 'Unknown Tlon method' && error?.code !== -32601) throw error
+    existingFailures = {}
+  }
   const status = new Map()
   const rows = []
   for (const job of tasks) {
@@ -533,6 +577,10 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     }
     row.notes.push(...found.notes)
     Object.assign(row.import, found)
+    if (row.import.failureDestination) {
+      const checked = await client.call('harness/tlon/schedule-failure', { owner, address: row.import.failureDestination, check: true })
+      if (checked?.refuse) { row.refuse = checked.refuse; continue }
+    }
     if (target) {
       if (target.refuse) {
         const hint = gone && !threadsToParent ? '; --threads-to-parent posts to its DM or channel instead' : ''
@@ -568,12 +616,20 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     // first, as one does after a move or with other options.
     else if (prior) {
       const { schedule, timezone, prompt } = row.import.args
+      const priorFailure = existingFailures[row.import.id] ?? null
       stop = stopOf(prior, now)
-      if (heldOffset(prior, row.import, owner, now)) {
+      if (heldOffset(prior, row.import, owner, now, priorFailure)) {
         // Only an active schedule is moved: an edit would make a completed one
         // active again.
         if (!rezone) [kind, detail] = ['exists at the fixed offset', ` ${prior.timezone}; ${prior.state === 'active' ? `--rezone moves it to ${timezone}` : `it is ${prior.state}, so --rezone would not move it`}`]
         else if (prior.state !== 'active') [kind, detail] = ['holds the fixed offset', ` ${prior.timezone}; not moved because it is ${prior.state}`]
+        // The move keeps the pending run at its local date and time: the
+        // zone's next run must be that wall time read in the zone. An earlier
+        // one would run a slot the offset already ran, a later one skip the
+        // pending one; either waits, until the earlier one has run or the
+        // pending one has. The edit's keepNext has the head check again when
+        // it applies.
+        else if (!keepsNext(schedule, prior, timezone, now)) [kind, detail] = ['holds the fixed offset', ` ${prior.timezone}; not moved because its next run would not keep its local date and time; run again after ${minute(retryAfter(schedule, prior, timezone, now))}`]
         // The edit dates the runs left from now in the new zone, so a counted
         // schedule's stop is worked out that way, not from its row.
         else if (dryRun) [kind, detail, stop] = ['would move', ` to ${timezone}`, prior.remaining === null ? stop : stopText(lastRun(parseCron(schedule), timezone, now, prior.remaining), now, false)]
@@ -581,7 +637,7 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
           try {
             // The edit keeps the id, the run conversation and the grants, and
             // replaces the timing, so the runs left are sent again.
-            const moved = await client.call('harness/cron/edit', { id: prior.id, revision: prior.revision, args: { schedule, timezone, prompt, ...(prior.remaining > 0 ? { runs: String(prior.remaining) } : {}) } })
+            const moved = await client.call('harness/cron/edit', { id: prior.id, revision: prior.revision, args: { schedule, timezone, prompt, ...(prior.remaining > 0 ? { runs: String(prior.remaining) } : {}), keepNext: true } })
             ;[kind, detail, stop] = ['moved', ` to ${timezone}, next run ${minute(timeOf(moved.next))}`, stopOf(moved, now)]
           } catch (error) {
             ;[kind, detail] = ['failed', `: ${error.message}`]
@@ -590,17 +646,38 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
       // Without a count, a schedule an earlier import made with one is the
       // same task unless it was edited since.
       } else if (!runs && schedule && prior.remaining !== null) {
-        const same = matches(prior, row.import, owner)
+        const same = matches(prior, row.import, owner, priorFailure)
         ;[kind, detail] = [same ? 'exists with a run limit' : 'exists but differs', same ? ' (imported earlier); left as it is' : '']
-      } else [kind, detail] = [matches(prior, row.import, owner) ? 'already there' : 'exists but differs', dryRun ? '' : `, next run ${minute(timeOf(prior.next))}`]
+      } else [kind, detail] = [matches(prior, row.import, owner, priorFailure) ? 'already there' : 'exists but differs', dryRun ? '' : `, next run ${minute(timeOf(prior.next))}`]
     }
     else if (dryRun) [kind, room] = ['would import', room - 1]
     else {
       let adding = false
       try {
         if (row.import.needsOpen) await openDestination(client, owner, row.import.address, row.import.binding)
+        let failureSet = false
+        if (row.import.failureDestination) {
+          const set = await client.call('harness/tlon/schedule-failure', { owner, id: row.import.id, address: row.import.failureDestination })
+          if (set?.refuse) throw new Error(set.refuse)
+          failureSet = true
+        }
         adding = true
-        const made = await client.call('harness/cron/add', { id: row.import.id, binding: row.import.binding, actor: owner, kind: row.import.kind, args: row.import.args })
+        let made
+        try {
+          made = await client.call('harness/cron/add', { id: row.import.id, binding: row.import.binding, actor: owner, kind: row.import.kind, args: row.import.args })
+        } catch (addError) {
+          if (failureSet) {
+            await client.call('harness/tlon/schedule-failure', { owner, id: row.import.id, address: null }).catch(() => {})
+          }
+          throw addError
+        }
+        if (failureSet) {
+          // Re-apply after cron/add in case a concurrent schedule-events fact
+          // pruned the entry before the new schedule existed.
+          const confirm = await client.call('harness/tlon/schedule-failure', { owner, id: row.import.id, address: row.import.failureDestination })
+          if (confirm?.refuse) throw new Error(confirm.refuse)
+          existingFailures[row.import.id] = row.import.failureDestination
+        }
         ;[kind, detail, room] = ['imported', `, next run ${minute(timeOf(made.next))}`, room - 1]
       } catch (error) {
         // No read says which names the ship's zone table holds.

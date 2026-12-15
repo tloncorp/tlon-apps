@@ -3,11 +3,13 @@
 ::  Pure; the hand sends the actions and the answers.
 /-  t=harness-tlon, cr=harness-cron, sa=steward-automation
 /+  p=harness-tlon-policy, calendar=harness-cron, reminder=harness-reminder,
-    zones=harness-zones
+    tz=harness-timezone, schedule=harness-schedule
 |%
 +$  refusal  [type=action-error:v1:sa message=@t]
 ::  A Steward schedule as head job arguments, with what the hand keeps of
-::  it: the zone name its offset came from, or the every it was made from.
+::  it: the every it was made from, and the zone it remembers for a job the
+::  head holds at an offset, which only a new message alone carries over.
+::  A schedule timed now has no zone, since the head keeps a zone's name.
 +$  timed  [args=json zone=(unit @t) every=(unit cadence:t)]
 ::  +owned: a schedule Steward mirrors, the owner's own on the Tlon hand.
 ::  Other hands' schedules and other actors' never leave Harness.
@@ -48,6 +50,8 @@
   =/  kind=@t
     ?:  =(%reminder kind.job)  'systemEvent'
     'agentTurn'
+  =/  fail=(unit failure-destination:v1:sa)
+    (bind failure.names |=(to=destination:t [`%announce `'tlon' `(target (address:p to)) ~]))
   :*  agent-id=~
       name=?^(name.names name.names (title prompt.job))
       description=description.names
@@ -59,8 +63,8 @@
       ::  A job that posts nothing runs in the owner's DM, which a task
       ::  that delivers nowhere does not name.
       ^=  delivery
-      ?:  =(%none delivery.job)  `[`%none `'tlon' ~ ~ ~]
-      `[`%announce `'tlon' `(target destination.job) ~ ~]
+      ?:  =(%none delivery.job)  `[`%none `'tlon' ~ ~ fail]
+      `[`%announce `'tlon' `(target destination.job) ~ fail]
       created-at=~
       updated-at=~
   ==
@@ -123,6 +127,7 @@
     %chat   `[%channel [%chat u.host name] ~]
     %heap   `[%channel [%heap u.host name] ~]
     %diary  `[%channel [%diary u.host name] ~]
+    %notes  `[%notes [u.host name]]
   ==
 ::
 ::  +place: an address as +address:p writes it back to its destination, a
@@ -191,10 +196,14 @@
   =/  d  u.delivery.task
   ?:  =(`%webhook mode.d)
     `'webhook delivery is not supported; deliver to a Tlon conversation'
-  ?^  failure-destination.d
-    `'delivery.failureDestination is not supported'
   ?^  account-id.d
     `'delivery.accountId is not supported; the bot delivers as itself'
+  ?~  failure-destination.d  ~
+  =/  f  u.failure-destination.d
+  ?:  =(`%webhook mode.f)
+    `'webhook delivery.failureDestination is not supported; deliver to a Tlon conversation'
+  ?^  account-id.f
+    `'delivery.failureDestination.accountId is not supported; the bot delivers as itself'
   ~
 ::
 ::  +deliver: where a task's delivery sends its runs, and whether they post
@@ -214,9 +223,6 @@
     ?:  |(?=(~ to.d) =(`dm (conversation u.to.d)))  [%& dm %none]
     [%| 'a task that delivers nowhere runs in your DM; leave delivery.to out']
   ?~  to.d  [%| 'delivery.to is required']
-  ?:  =('notes/' (end [3 6] u.to.d))
-    :-  %|
-    'a task cannot post into a notes channel; pick a chat, gallery or notebook, or your DM'
   =/  found  (conversation u.to.d)
   ?~  found  [%| (cat 3 'delivery.to is not a ship or channel: ' u.to.d)]
   ?:  &(?=(%dm -.u.found) !=(owner who.u.found))
@@ -231,6 +237,27 @@
   ^-  (unit @t)
   ?:  |(?=(~ channel.d) =(`'tlon' channel.d))  ~
   `'only Tlon delivery is supported'
+::
+::  +failure-deliver: where a task sends failure and cancellation notices,
+::  if it names one. Must be the owner's DM or a chat, gallery or diary
+::  channel, never a notes notebook.
+::
+++  failure-deliver
+  |=  [delivery=(unit delivery:v1:sa) owner=@p]
+  ^-  (each (unit destination:t) @t)
+  ?~  delivery  [%& ~]
+  ?~  failure-destination.u.delivery  [%& ~]
+  =/  f  u.failure-destination.u.delivery
+  ?.  |(?=(~ channel.f) =(`'tlon' channel.f))
+    [%| 'only Tlon delivery is supported for delivery.failureDestination']
+  ?~  to.f  [%| 'delivery.failureDestination.to is required']
+  =/  found  (conversation u.to.f)
+  ?~  found  [%| (cat 3 'delivery.failureDestination.to is not a ship or channel: ' u.to.f)]
+  ?:  ?=(%notes -.u.found)
+    [%| 'delivery.failureDestination cannot be a notes channel; pick a chat, gallery or notebook, or your DM']
+  ?:  &(?=(%dm -.u.found) !=(owner who.u.found))
+    [%| 'delivery.failureDestination delivers only to the owner\'s DM or a channel']
+  [%& found]
 ::
 ::  +timing: a Steward schedule as head job arguments. .prior is the every
 ::  the job was made from, if any.
@@ -277,17 +304,17 @@
       %cron
     ?:  reminder  [%| 'a reminder runs once; give it a time, not a cron expression']
     ?~  expr.schedule  [%| 'schedule.expr is required']
-    =/  zone  (offset tz.schedule)
+    =/  zone  (timezone tz.schedule)
     ?:  ?=(%| -.zone)  [%| p.zone]
     :+  %&
       %-  pairs:enjs:format
       %+  weld
         :~  ['schedule' %s u.expr.schedule]
-            ['timezone' %s offset.p.zone]
+            ['timezone' %s p.zone]
             [text-key %s message]
         ==
       (count runs)
-    [name.p.zone ~]
+    [~ ~]
   ==
 ::
 ::  +every-cron: an interval counted from an anchor as the cron expression
@@ -346,20 +373,19 @@
   ^-  @ud
   (mod :(add 6 (div at ~d1) (mul 6 (div ~2000.1.1 ~d1))) 7)
 ::
-::  +offset: the scheduler's timezone for a task's tz, and the zone name to
-::  remember when it came from the table. Absent means UTC; an offset the
-::  scheduler takes passes through, as projection shows one.
+::  +timezone: the scheduler's timezone for a task's tz. Absent means UTC.
+::  A zone name the head's table knows passes through, and the head follows
+::  its clock changes. A fixed offset passes through too, as projection
+::  shows one, and stays fixed.
 ::
-++  offset
-  |=  tz=(unit @t)
-  ^-  (each [offset=@t name=(unit @t)] @t)
-  ?~  tz  [%& 'UTC' ~]
-  ?:  =('UTC' u.tz)  [%& 'UTC' ~]
-  =/  zone  (offset:zones u.tz)
-  ?^  zone  [%& u.zone tz]
-  =/  fixed  (mule |.((offset:reminder u.tz)))
-  ?:  ?=(%& -.fixed)  [%& u.tz ~]
-  [%| (cat 3 'unknown timezone: ' u.tz)]
+++  timezone
+  |=  zone=(unit @t)
+  ^-  (each @t @t)
+  ?~  zone  [%& 'UTC']
+  ?:  (valid:tz u.zone)  [%& u.zone]
+  =/  fixed  (mule |.((offset:reminder u.zone)))
+  ?:  ?=(%& -.fixed)  [%& u.zone]
+  [%| (cat 3 'unknown timezone: ' u.zone)]
 ::
 ::  +stamp: an instant as RFC3339 UTC, to the second
 ::
@@ -396,6 +422,72 @@
   ?~  runs  ~
   ~[['runs' %s (crip (a-co:co u.runs))]]
 ::
+::  +rezone: the head edits that move the owner's tasks the head holds at
+::  a fixed offset to the zone the hand remembers for them. A job qualifies
+::  when it is active and recurring, the zone has its offset in standard or
+::  daylight time, the job is not due, and its next run in the zone is its
+::  pending run at the same local date and time. An earlier one would run
+::  a slot the offset already ran, a later one skip the pending one, so
+::  such a job waits for a later load. The head checks that again when it
+::  applies the edit, through keepNext. An edit is the job with only its
+::  timezone changed, its runs left included; a job a Steward edit in
+::  flight names is left to that edit.
+::
+++  rezone
+  |=  $:  schedules=(map @uv schedule:cr)
+          names=(map @uv task-names:t)
+          edits=(map @uv task-edit:t)
+          owner=@p
+          now=@da
+      ==
+  ^-  (list [id=@uv =action:cr])
+  ::  An edit's request id is not its job's, and its steps leave as they are
+  ::  sent, so only its answer names the job.
+  =/  editing=(set @t)
+    %-  silt
+    %+  murn  ~(val by edits)
+    |=  edit=task-edit:t
+    ^-  (unit @t)
+    ?+  -.answer.edit  ~
+      %created  `id.answer.edit
+      %updated  `id.answer.edit
+      %deleted  `id.answer.edit
+    ==
+  %+  murn  ~(tap by schedules)
+  |=  [id=@uv job=schedule:cr]
+  ^-  (unit [id=@uv =action:cr])
+  ?.  (owned job owner)  ~
+  ?.  &(=(%active state.job) =(%prompt kind.job) !(once job))  ~
+  ?:  (~(has in editing) (scot %uv id))  ~
+  =/  kept  (~(get by names) id)
+  ?~  kept  ~
+  =/  zone  zone.u.kept
+  ?~  zone  ~
+  =/  every  every.u.kept
+  ?:  &(?=(^ every) =(expression.u.every expression.job))  ~
+  =/  fixed  (mule |.((offset:reminder timezone.job)))
+  ?:  ?=(%| -.fixed)  ~
+  =/  rule  (lookup:tz u.zone)
+  ?~  rule  ~
+  =/  offsets=(list @sd)
+    ?~(dst.u.rule ~[std.u.rule] ~[std.u.rule offset.u.dst.u.rule])
+  ?.  (lien offsets |=(offset=@sd =(timezone.job (format-offset:tz offset))))  ~
+  ?.  (gth next.job now)  ~
+  ?.  .=  (next-in-zone:tz pattern.job u.rule now)
+      `(kept-next:schedule timezone.job u.zone next.job)
+    ~
+  :+  ~  id
+  :^  %edit  id  (sham job)
+  %-  pairs:enjs:format
+  %+  weld
+    ^-  (list [@t json])
+    :~  ['schedule' %s expression.job]
+        ['timezone' %s u.zone]
+        ['prompt' %s prompt.job]
+        ['keepNext' %b &]
+    ==
+  (count (runs job))
+::
 ::  +job-id: the head schedule id a create makes from its Steward request
 ::  id. Steward mints a request id from all 512 bits of entropy when the
 ::  client names none, as Messenger's does not, and the head's binding for
@@ -421,6 +513,7 @@
           schedules=(map @uv schedule:cr)
           names=(map @uv task-names:t)
           binding=$-(destination:t (each @t @t))
+          can-fail=$-(destination:t (unit @t))
       ==
   ^-  (each task-edit:t refusal)
   =/  invalid  |=(message=@t `(each task-edit:t refusal)`[%| %invalid message])
@@ -435,6 +528,10 @@
       (invalid 'payload.kind must be agentTurn')
     =/  to  (deliver delivery.task owner)
     ?:  ?=(%| -.to)  (invalid p.to)
+    =/  fail  (failure-deliver delivery.task owner)
+    ?:  ?=(%| -.fail)  (invalid p.fail)
+    =/  fail-refusal  ?~(p.fail ~ (can-fail u.p.fail))
+    ?^  fail-refusal  (invalid u.fail-refusal)
     =/  source  (binding to.p.to)
     ?:  ?=(%| -.source)  (invalid p.source)
     =/  timed  (timing u.schedule.task | u.message.u.payload.task ~ now ~)
@@ -448,7 +545,7 @@
     :*  %&
         ?:(=(`| enabled.task) ~[add [%cancel job]] ~[add])
         [%created (scot %uv job)]
-        `[job zone.p.timed every.p.timed name.task description.task]
+        `[job zone.p.timed every.p.timed name.task description.task p.fail]
         `to.p.to
         owner
     ==
@@ -490,13 +587,18 @@
       ?~  delivery.task  ~
       =/  refused  (transport u.delivery.task)
       ?^  refused  refused
-      ::  A task that posts nothing names no conversation.
-      ?:  &(=(%none delivery.u.job) ?=(~ to.u.delivery.task))  ~
+      ::  A task that posts nothing names no conversation, and a patch that
+      ::  only sets failureDestination may omit delivery.to.
+      ?~  to.u.delivery.task  ~
       =/  to  (deliver delivery.task owner)
       ?:  ?=(%| -.to)  `p.to
       ?:  =((target (address:p to.p.to)) (target destination.u.job))  ~
       `'a task cannot move to another conversation; delete it and create a new one'
     ?^  moved  (invalid u.moved)
+    =/  fail  (failure-deliver delivery.task owner)
+    ?:  ?=(%| -.fail)  (invalid p.fail)
+    =/  fail-refusal  ?~(p.fail ~ (can-fail u.p.fail))
+    ?^  fail-refusal  (invalid u.fail-refusal)
     =/  message  ?~(payload.task ~ message.u.payload.task)
     =/  text  (fall message prompt.u.job)
     =/  text-key  ?:(reminder 'text' 'prompt')
@@ -534,12 +636,103 @@
         steps
         [%updated id]
         :+  ~  u.key
-        :^    ?~(p.retimed zone.kept zone.u.p.retimed)
+        :*  ?~(p.retimed zone.kept zone.u.p.retimed)
             ?~(p.retimed every.kept every.u.p.retimed)
-          ?~(name.task name.kept name.task)
-        ?~(description.task description.kept description.task)
+            ?~(name.task name.kept name.task)
+            ?~(description.task description.kept description.task)
+            ?~(p.fail failure.kept p.fail)
+        ==
         ~
         owner
     ==
   ==
+::
+::  +note-title: derive a Notes note title from the first non-empty line of a
+::  Markdown reply, matching OpenClaw's notesTitle (strip heading hashes,
+::  bullet prefix, wrapping bold, default 'Update', cap at 120 chars).
+::
+++  note-title
+  |=  markdown=@t
+  ^-  @t
+  =/  lines=(list @t)  (to-wain:format markdown)
+  =/  first=tape
+    |-
+    ?~  lines  ~
+    =/  trimmed=tape  (trim (trip i.lines))
+    ?^(trimmed trimmed $(lines t.lines))
+  ?~  first  'Update'
+  =/  cleaned=tape  (strip-heading first)
+  =?  cleaned  =(cleaned first)  (strip-bullet first)
+  =.  cleaned  (strip-bold (trim cleaned))
+  =/  cut=tape  (trim (tufa (scag 120 (tuba cleaned))))
+  ?~(cut 'Update' (crip cut))
+::
+::  +note-body: strip a leading Markdown heading line (and blank lines right
+::  after it) so the note title is not repeated at the top of the body.
+::
+++  note-body
+  |=  markdown=@t
+  ^-  @t
+  =/  lines=(list @t)  (to-wain:format markdown)
+  =/  prefix=(list @t)  ~
+  |-
+  ?~  lines  markdown
+  =/  trimmed=tape  (trim (trip i.lines))
+  ?~  trimmed  $(lines t.lines, prefix [i.lines prefix])
+  ?.  (is-heading (trip i.lines))  markdown
+  =/  rest=(list @t)  t.lines
+  |-
+  ?~  rest  ''
+  ?.  =(~ (trim (trip i.rest)))
+    (of-wain:format rest)
+  $(rest t.rest)
+::
+++  trim
+  |=  chars=tape
+  ^-  tape
+  (flop (strip (flop (strip chars))))
+::
+++  is-heading
+  |=  line=tape
+  ^-  ?
+  ::  Allow 0..3 leading spaces, 1..6 '#', at least one space/tab, and text.
+  =/  spaces=@ud  0
+  |-
+  ?:  &(?=(^ line) =(' ' i.line) (lth spaces 3))
+    $(line t.line, spaces +(spaces))
+  =/  hashes=@ud  0
+  |-
+  ?:  &(?=(^ line) =('#' i.line) (lth hashes 6))
+    $(line t.line, hashes +(hashes))
+  ?:  =(0 hashes)  |
+  ?.  &(?=(^ line) |(=(i.line ' ') =(i.line '\09')))  |
+  ?=(^ (trim line))
+::
+++  strip-heading
+  |=  line=tape
+  ^-  tape
+  =/  rest=tape  line
+  =/  hashes=@ud  0
+  |-
+  ?:  &(?=(^ rest) =('#' i.rest) (lth hashes 6))
+    $(rest t.rest, hashes +(hashes))
+  ?:  =(0 hashes)  line
+  ?.  &(?=(^ rest) |(=(i.rest ' ') =(i.rest '\09')))  line
+  (strip rest)
+::
+++  strip-bullet
+  |=  line=tape
+  ^-  tape
+  ?.  ?=([?(%'-' %'*' %'+') @ *] line)  line
+  ?.  |(=(i.t.line ' ') =(i.t.line '\09'))  line
+  (strip t.t.line)
+::
+++  strip-bold
+  |=  line=tape
+  ^-  tape
+  ?.  (gth (lent line) 4)  line
+  ?.  &(=('*' (snag 0 line)) =('*' (snag 1 line)))  line
+  =/  rev=tape  (flop line)
+  ?.  &(=('*' (snag 0 rev)) =('*' (snag 1 rev)))  line
+  (trim (scag (sub (lent line) 4) (slag 2 line)))
 --
