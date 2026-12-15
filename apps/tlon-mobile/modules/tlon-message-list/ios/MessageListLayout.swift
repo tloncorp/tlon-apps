@@ -164,6 +164,7 @@ final class MessageListCell: UICollectionViewCell {
     }
 
     private var identity: String?
+    private var rowKey: String?
     /// ChatMessageHighlight: the message filled with $positiveBackground,
     /// under everything drawn in the row.
     private let highlightView = UIView()
@@ -198,6 +199,7 @@ final class MessageListCell: UICollectionViewCell {
     func configure(
         _ layout: MessageRowLayout,
         offset: CGFloat,
+        rowKey: String,
         identity: String,
         background: UIColor,
         avatars: MessageAvatarStore,
@@ -207,6 +209,11 @@ final class MessageListCell: UICollectionViewCell {
         let identity = "\(identity):\(offset)"
         guard identity != self.identity else { return }
         self.identity = identity
+        // The same row drawn again (Copy turned to "Copied", an image loaded)
+        // keeps where its tables and code were scrolled, as a mounted
+        // ScrollView does; another row starts at the left.
+        let keptOffsets = rowKey == self.rowKey ? scrollViews.map(\.scroll.contentOffset.x) : []
+        self.rowKey = rowKey
         Self.drawnRows += 1
         pressed = nil
         self.images = images
@@ -294,7 +301,8 @@ final class MessageListCell: UICollectionViewCell {
             view.scroll.isHidden = false
             view.scroll.frame = frame
             view.scroll.contentSize = CGSize(width: contentWidth, height: frame.height)
-            view.scroll.contentOffset = .zero
+            let kept = index < keptOffsets.count ? keptOffsets[index] : 0
+            view.scroll.contentOffset = CGPoint(x: min(kept, max(0, contentWidth - frame.width)), y: 0)
             view.content.frame = CGRect(x: 0, y: 0, width: contentWidth, height: frame.height)
             view.content.avatars = avatars
             view.content.items = scrolled[index]

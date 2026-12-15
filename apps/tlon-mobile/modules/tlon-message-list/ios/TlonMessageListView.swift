@@ -24,6 +24,8 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     private var footerHeight: CGFloat { footerSlot.height }
     /// The React content before rows' messages, by row key.
     private var beforeSlots: [String: HostedSlot] = [:]
+    /// React blocks drawn inside rows (a bot's browser card), by block key.
+    private var blockSlots: [String: HostedSlot] = [:]
     let onLayoutReport = EventDispatcher()
 
     var theme = MessageListTheme() {
@@ -162,7 +164,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         collectionView.panGestureRecognizer.require(toFail: scrub)
         menu.install(on: collectionView, tap: tap)
         menu.rowAt = { [weak self] point in
-            guard let self, !isOnHostedContent(point), let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count,
+            guard let self, !isOnBeforeContent(point), let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count,
                   rows[indexPath.item].noMenu != true,
                   let cell = collectionView.cellForItem(at: indexPath) as? MessageListCell
             else { return nil }
@@ -694,7 +696,13 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     override func mountChildComponentView(_ childComponentView: UIView, index _: Int) {
         let id = childComponentView.accessibilityIdentifier ?? ""
         let slot: HostedSlot
-        if id.hasPrefix(Self.beforePrefix) {
+        if id.hasPrefix(Self.blockPrefix) {
+            slot = HostedSlot()
+            blockSlots[String(id.dropFirst(Self.blockPrefix.count))] = slot
+            slot.container.layer.zPosition = 1
+            collectionView.addSubview(slot.container)
+            collectionView.hostedContainers.append(slot.container)
+        } else if id.hasPrefix(Self.beforePrefix) {
             slot = HostedSlot()
             beforeSlots[String(id.dropFirst(Self.beforePrefix.count))] = slot
             // Over the rows, whose cells are opaque.
@@ -718,11 +726,18 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             collectionView.hostedContainers.removeAll { $0 === slot.container }
             beforeSlots[key] = nil
         }
+        for (key, slot) in blockSlots where slot.view === childComponentView {
+            slot.unmount(childComponentView)
+            slot.container.removeFromSuperview()
+            collectionView.hostedContainers.removeAll { $0 === slot.container }
+            blockSlots[key] = nil
+        }
         childComponentView.removeFromSuperview()
         slotSizeChanged()
     }
 
     private static let beforePrefix = "NativeMessageListBefore:"
+    private static let blockPrefix = "NativeMessageListBlock:"
 
     private func slotSizeChanged() {
         var changed = false
@@ -732,6 +747,11 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         }
         for (key, slot) in beforeSlots {
             if measurer.setBeforeHeight(slot.view?.bounds.height ?? 0, for: key) {
+                changed = true
+            }
+        }
+        for (key, slot) in blockSlots {
+            if measurer.setHostedHeight(slot.view?.bounds.height ?? 0, for: key) {
                 changed = true
             }
         }
@@ -761,11 +781,33 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             slot.container.isHidden = false
             slot.container.frame = CGRect(x: 0, y: layout.frame(at: index).minY + y, width: width, height: height)
         }
+        // Block keys are "<row key><US><index>".
+        for (key, slot) in blockSlots {
+            let rowKey = String(key.prefix { $0 != "\u{1f}" })
+            guard let index = indexByKey[rowKey], index < layouts.count, let y = layouts[index].hostedY[key] else {
+                slot.container.isHidden = true
+                continue
+            }
+            slot.container.isHidden = false
+            slot.container.frame = CGRect(
+                x: 0,
+                y: layout.frame(at: index).minY + y,
+                width: width,
+                height: slot.view?.bounds.height ?? 0
+            )
+        }
     }
 
     /// Whether a point in the collection view is on hosted React content,
     /// which handles its own touches.
     func isOnHostedContent(_ point: CGPoint) -> Bool {
+        isOnBeforeContent(point)
+            || blockSlots.values.contains { !$0.container.isHidden && $0.container.frame.contains(point) }
+    }
+
+    /// Whether a point is on React content between rows (activity lines),
+    /// which is not part of a message: holding it opens no message's menu.
+    func isOnBeforeContent(_ point: CGPoint) -> Bool {
         beforeSlots.values.contains { !$0.container.isHidden && $0.container.frame.contains(point) }
     }
 
@@ -1158,6 +1200,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         cell.configure(
             layouts[indexPath.item],
             offset: layout.offset(at: indexPath.item),
+            rowKey: row.key,
             // A row laid out again (an image's size arrived) is a new layout.
             identity: "\(row.key):\(ObjectIdentifier(layouts[indexPath.item].root)):\(themeGeneration)",
             background: theme.background,
@@ -1230,7 +1273,16 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
                 return
             }
             if parts.count == 3, parts[0] == "row" {
-                onPressControl(["key": key, "control": parts[1], "id": parts[2]])
+                var payload: [String: Any] = ["key": key, "control": parts[1], "id": parts[2]]
+                // Where the image or video is, in the list's coordinates: the
+                // media viewer grows from there, as from develop's trigger.
+                if parts[1] == "open",
+                   let hit = cell.tapTargetFrame(at: collectionView.convert(point, to: cell)), hit.id == target
+                {
+                    let frame = cell.convert(hit.frame, to: self)
+                    payload["frame"] = ["x": frame.minX, "y": frame.minY, "width": frame.width, "height": frame.height]
+                }
+                onPressControl(payload)
                 return
             }
             if parts.count == 3, let card = Int(parts[0]) {

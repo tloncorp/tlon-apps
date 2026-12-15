@@ -51,6 +51,11 @@ export type NativeMessageListProps = {
    * Rows with some name it in `before`, and keep its height free.
    */
   contentBefore?: ReadonlyMap<string, ReactNode>;
+  /**
+   * React blocks drawn inside rows, by the key of the `hosted` block that
+   * keeps their space (a bot's browser card).
+   */
+  hostedBlocks?: ReadonlyMap<string, ReactNode>;
   /** By contact id, for the authors in `rows`. */
   avatars?: Record<string, NativeAvatar>;
   /** The row a chat opens on; it opens at the end without one. */

@@ -49,6 +49,8 @@ final class RowNode {
         /// What an Image's `fallback` shows: its subtree is drawn only once
         /// the image at this source has failed to load.
         case fallback(String)
+        /// Space kept for React content the list hosts here, by its key.
+        case hosted(String)
         /// Something to tap, named by `id`; its subtree is drawn at `opacity`
         /// as one group, as a View's opacity composites it.
         case tap(String, opacity: CGFloat, style: TapStyle = TapStyle())
@@ -97,6 +99,8 @@ struct MessageRowLayout {
     var messageFrame: CGRect?
     /// Where the React content before the message goes, in the row.
     var beforeY: CGFloat?
+    /// Where hosted blocks go, in the row, by key.
+    var hostedY: [String: CGFloat] = [:]
 }
 
 /// One thing to draw, at its rounded frame in the row's coordinates.
@@ -177,6 +181,22 @@ final class MessageRowMeasurer {
         return true
     }
 
+    /// The heights of hosted blocks, by key, and the rows showing them.
+    private var hostedHeights: [String: CGFloat] = [:]
+    private var rowsWithHosted: [String: String] = [:]
+
+    /// Lays out again the row showing a hosted block that resized; false when
+    /// its height is unchanged.
+    func setHostedHeight(_ height: CGFloat, for key: String) -> Bool {
+        guard hostedHeights[key] != height else { return false }
+        hostedHeights[key] = height
+        if let row = rowsWithHosted[key] {
+            cache.removeValue(forKey: row)
+        }
+        generation += 1
+        return true
+    }
+
     /// Rows showing an image, by source: laid out again if it fails to load.
     private var rowsWithImage: [String: Set<String>] = [:]
 
@@ -247,6 +267,7 @@ final class MessageRowMeasurer {
         copy.style = style
         copy.windowSize = windowSize
         copy.beforeHeights = beforeHeights
+        copy.hostedHeights = hostedHeights
         copy.voiceMemo = voiceMemo
         copy.expandedTranscriptions = expandedTranscriptions
         copy.images = images?.frozen()
@@ -262,6 +283,7 @@ final class MessageRowMeasurer {
         cache.merge(copy.cache) { _, measured in measured }
         rowsWithImage.merge(copy.rowsWithImage) { $0.union($1) }
         rowsWithVoiceMemo.merge(copy.rowsWithVoiceMemo) { $0.union($1) }
+        rowsWithHosted.merge(copy.rowsWithHosted) { $1 }
         rowsAwaitingImage.merge(copy.rowsAwaitingImage) { $0.union($1) }
         // Asking the store notes the size as wanted, so it reports the image
         // when it loads; one that loaded since the copy was made lays its
@@ -338,7 +360,16 @@ final class MessageRowMeasurer {
         }
 
         let root = RowNode(x: space.m, width: width, height: y, children: children)
-        return MessageRowLayout(height: y, root: root, messageFrame: messageFrame, beforeY: beforeY)
+        var layout = MessageRowLayout(height: y, root: root, messageFrame: messageFrame, beforeY: beforeY)
+        func findHosted(_ node: RowNode, top: CGFloat) {
+            let y = top + node.y
+            if case let .hosted(key) = node.content {
+                layout.hostedY[key] = y
+            }
+            node.children.forEach { findHosted($0, top: y) }
+        }
+        findHosted(root, top: 0)
+        return layout
     }
 
     /// ChannelDivider: a centred pill in a row with $l above and below.
@@ -904,6 +935,17 @@ final class MessageRowMeasurer {
             return RowNode(width: width, height: pad + card.height, children: [card])
         case "space":
             return RowNode(width: width, height: space.l)
+        case "hosted":
+            // In BlockRenderer's wrapper, as the React block is: $l above and
+            // below, its own height between, measured where it is hosted.
+            let key = block.key ?? ""
+            rowsWithHosted[key] = measuringKey
+            let height = hostedHeights[key] ?? 0
+            return RowNode(
+                width: width,
+                height: pad * 2 + height,
+                children: [RowNode(y: pad, width: innerWidth, height: height, content: .hosted(key))]
+            )
         case "empty":
             content = RowNode(width: innerWidth, height: 0)
         default:
@@ -3356,7 +3398,7 @@ final class MessageRowView: UIView {
                 context.setFillColor(color.cgColor)
                 context.fillPath()
             }
-        case .image, .scroller, .spinner, .fallback:
+        case .image, .scroller, .spinner, .fallback, .hosted:
             // Views in MessageListCell, or only a marker for its subtree.
             break
         case let .topBorder(color):

@@ -5,6 +5,7 @@ import { useCallback, useMemo } from 'react';
 import { useNavigation } from '../../../contexts/navigation';
 import { modifyOwnReaction } from '../../ChatMessage/ReactionsDisplay';
 import type { NativeFeedbackPress } from './nativeFeedback';
+import type { NativeMediaFrame } from './nativeViewerTrigger';
 
 /**
  * A press on one of a message's own controls in the native list:
@@ -35,6 +36,8 @@ export type NativeRowPress = {
     | 'seek'
     | 'copy';
   id: string;
+  /** Where pressed media is, in the list's coordinates (`open` only). */
+  frame?: NativeMediaFrame;
 };
 
 /**
@@ -60,8 +63,12 @@ export function useNativeRowPresses({
   currentUserId: string;
   /** Whether the user may react here (ReactionsDisplay's canWrite). */
   canReact: boolean;
-  onPressImage?: (post: db.Post, uri?: string) => void;
-  onPressVideo?: (post: db.Post, src: string) => void;
+  onPressImage?: (
+    post: db.Post,
+    uri?: string,
+    frame?: NativeMediaFrame
+  ) => void;
+  onPressVideo?: (post: db.Post, src: string, frame?: NativeMediaFrame) => void;
   onPressReplies?: (post: db.Post) => void;
   onPressRetry?: (post: db.Post) => Promise<void>;
   /** "Show anyway": draw this hidden or blocked message after all. */
@@ -123,10 +130,10 @@ export function useNativeRowPresses({
           const value = press.id.slice(separator + 1);
           switch (kind) {
             case 'image':
-              onPressImage?.(post, value);
+              onPressImage?.(post, value, press.frame);
               return;
             case 'video':
-              onPressVideo?.(post, value);
+              onPressVideo?.(post, value, press.frame);
               return;
             case 'url':
               trackEvent(AnalyticsEvent.ExternalLinkOpened);

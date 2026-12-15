@@ -94,6 +94,8 @@ struct MessageRow: Decodable {
         let size: String?
         let ext: String?
         let uploading: Bool?
+        /// A hosted block's key: React draws it, the row keeps its space.
+        let key: String?
         // Code: which of the message's code blocks this is, and whether its
         // Copy reads "Copied".
         let index: Int?

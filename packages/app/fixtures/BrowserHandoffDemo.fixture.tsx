@@ -13,6 +13,7 @@ import {
   type DraftInputContext,
 } from '../ui/components/draftInputs/shared';
 import { ChannelProvider } from '../ui/contexts/channel';
+import { NativePostList } from '../ui/components/Channel/NativeMessageList';
 import { FixtureWrapper } from './FixtureWrapper';
 import { makePost, verse } from './contentHelpers';
 import { hostedBotContact, tlonLocalIntros, group } from './fakeData';
@@ -68,9 +69,12 @@ const sessionPost = makePost(contact, [], {
 function DemoConversation({
   credentialOnly,
   submitted,
+  native,
 }: {
   credentialOnly: boolean;
   submitted: boolean;
+  /** Drawn by the native message list, to compare with ChatMessage. */
+  native?: boolean;
 }) {
   const [continued, setContinued] = useState(false);
   const [shouldBlur, setShouldBlur] = useState(false);
@@ -102,39 +106,54 @@ function DemoConversation({
             </Text>
             <Text color="$secondaryText">Local test conversation</Text>
           </YStack>
-          <ScrollView flex={1} contentContainerStyle={{ padding: 16 }}>
-            {!credentialOnly ? (
-              <ChatMessage post={sessionPost} showAuthor showReplies={false} />
-            ) : null}
-            <ChatMessage
-              post={
-                credentialOnly
-                  ? {
-                      ...post,
-                      blob: appendToPostBlob(undefined, credentialEntry),
-                      content: JSON.stringify([
-                        verse.inline(
-                          'Please enter your Wikipedia login using the secure form below.'
-                        ),
-                      ]),
-                    }
-                  : post
-              }
-              showAuthor
-              showReplies={false}
+          {native ? (
+            <NativePostList
+              posts={[sessionPost, post]}
+              anchor={{ type: 'selected', postId: sessionPost.id }}
+              contentInsets={{ top: 0, bottom: 0 }}
+              postActionIds={[]}
+              canWrite
             />
-            {submitted ? (
-              <Text padding="$l">
-                Demo submitted. Nothing was sent to Wikipedia. Reopen the card
-                to try again.
-              </Text>
-            ) : null}
-            {continued ? (
-              <Text padding="$l">
-                Task continued. This demo does not send a message to a live bot.
-              </Text>
-            ) : null}
-          </ScrollView>
+          ) : (
+            <ScrollView flex={1} contentContainerStyle={{ padding: 16 }}>
+              {!credentialOnly ? (
+                <ChatMessage
+                  post={sessionPost}
+                  showAuthor
+                  showReplies={false}
+                />
+              ) : null}
+              <ChatMessage
+                post={
+                  credentialOnly
+                    ? {
+                        ...post,
+                        blob: appendToPostBlob(undefined, credentialEntry),
+                        content: JSON.stringify([
+                          verse.inline(
+                            'Please enter your Wikipedia login using the secure form below.'
+                          ),
+                        ]),
+                      }
+                    : post
+                }
+                showAuthor
+                showReplies={false}
+              />
+              {submitted ? (
+                <Text padding="$l">
+                  Demo submitted. Nothing was sent to Wikipedia. Reopen the card
+                  to try again.
+                </Text>
+              ) : null}
+              {continued ? (
+                <Text padding="$l">
+                  Task continued. This demo does not send a message to a live
+                  bot.
+                </Text>
+              ) : null}
+            </ScrollView>
+          )}
         </YStack>
       </DraftInputContextProvider>
     </ChannelProvider>
@@ -144,9 +163,11 @@ function DemoConversation({
 export default function BrowserHandoffDemo({
   credentialOnly = false,
   submitted = false,
+  native = false,
 }: {
   credentialOnly?: boolean;
   submitted?: boolean;
+  native?: boolean;
 }) {
   const [identityReady, setIdentityReady] = useState(!isWeb);
   useEffect(() => {
@@ -179,6 +200,7 @@ export default function BrowserHandoffDemo({
           <DemoConversation
             credentialOnly={credentialOnly}
             submitted={submitted}
+            native={native}
           />
         </BrowserCredentialHandoffProvider>
       </FixtureWrapper>

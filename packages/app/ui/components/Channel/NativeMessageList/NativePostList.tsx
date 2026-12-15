@@ -26,6 +26,10 @@ import type { A2UIActionCompletion } from '../../../contexts/componentsKits';
 import { useThreadUnreads } from '../../../contexts/threadUnreads';
 import { botBadgeLabel } from '../../BotBadge';
 import { useOpenVideoViewer } from '../../VideoPreview';
+import {
+  getPostImageViewerId,
+  getVideoViewerId,
+} from '../../../../utils/mediaViewer';
 import { resolveContactNameProps } from '../../contactNameResolver';
 import {
   getPostListAnchorKey,
@@ -55,6 +59,8 @@ import { useNativeFeedback } from './nativeFeedback';
 import { useNativeReferences } from './nativeReferences';
 import { useNativeRowMenu } from './nativeRowMenu';
 import { useNativeRowPresses } from './nativeRowPresses';
+import { useNativeBrowserCards } from './nativeBrowserCards';
+import { useNativeViewerTrigger } from './nativeViewerTrigger';
 import { useNativeVoiceMemos } from './nativeVoiceMemos';
 
 export type NativePostListProps = {
@@ -258,25 +264,30 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
       onShowEmojiPicker,
     });
     const openVideoViewer = useOpenVideoViewer();
+    const { openFrom, trigger: viewerTrigger } = useNativeViewerTrigger();
     const { playback, pressVoiceMemo, scrubVoiceMemo } = useNativeVoiceMemos();
     const pressControl = useNativeRowPresses({
       posts,
       currentUserId,
       canReact: canWrite,
-      onPressImage,
-      // With its poster, as VideoPreview opens it.
-      onPressVideo: (post, src) => {
+      // From where the image is, as StaticChatMessage's trigger opens it.
+      onPressImage: (post, uri, frame) =>
+        openFrom(getPostImageViewerId(post.id, uri), frame, () =>
+          onPressImage?.(post, uri)
+        ),
+      // With its poster, from where it is, as VideoPreview opens it.
+      onPressVideo: (post, src, frame) => {
         const video = rowsRef.current
           .find((row) => row.key === post.id)
           ?.blocks.find(
             (block) =>
               block.type === 'video' && block.press?.endsWith(`\u001f${src}`)
           );
-        openVideoViewer({
-          src,
-          posterUri:
-            video?.type === 'video' ? (video.poster ?? undefined) : undefined,
-        });
+        const posterUri =
+          video?.type === 'video' ? (video.poster ?? undefined) : undefined;
+        openFrom(getVideoViewerId(src, posterUri), frame, () =>
+          openVideoViewer({ src, posterUri })
+        );
       },
       onCopyCode: (post, index) => {
         const row = rowsRef.current.find((item) => item.key === post.id);
@@ -358,6 +369,11 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
     useEffect(() => {
       rowsRef.current = rows;
     }, [rows]);
+    const hostedBlocks = useNativeBrowserCards(
+      rows,
+      posts,
+      a2uiActionCompletions
+    );
     const avatars = useMemo(
       () =>
         Object.fromEntries(
@@ -510,6 +526,7 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
           scrollEnabled={scrollEnabled}
           footer={footer}
           contentBefore={contentBeforeElements}
+          hostedBlocks={hostedBlocks}
           onStartReached={onStartReached}
           onEndReached={onEndReached}
           onVisibleRowsChange={handleVisibleRows}
@@ -526,6 +543,7 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
           onLongPressRow={requestMenu}
           onMenuSelect={selectMenu}
         />
+        {viewerTrigger}
       </>
     );
   }

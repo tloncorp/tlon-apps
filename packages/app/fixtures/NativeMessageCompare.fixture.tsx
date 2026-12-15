@@ -25,6 +25,7 @@ import {
   useNativeRowMenu,
   useNativeRowPresses,
 } from '../ui/components/Channel/NativeMessageList';
+import { useNativeBrowserCards } from '../ui/components/Channel/NativeMessageList/nativeBrowserCards';
 import { PostBlockSeparator } from '../ui/components/Channel/Scroller';
 import { getPostRowPlacement } from '../ui/components/Channel/postRowPlacement';
 import { resolveContactNameProps } from '../ui/components/contactNameResolver';
@@ -268,6 +269,52 @@ const imageSpecs: Spec[] = [
 // their size given, without it, over the height cap, and narrower than the
 // fallback.
 const brokenPng = 'data:image/png;base64,AAAA';
+// A bot's browser cards: the link it shares for a session, which chats show
+// as that browser's card, a session card and a secure sign-in card.
+const browserViewerUrl =
+  'https://browser-session.tlon.network/s/fixture.signature';
+const browserSpecs: Spec[] = [
+  {
+    author: 2,
+    minute: 6000,
+    story: [
+      {
+        block: {
+          link: {
+            url: browserViewerUrl,
+            meta: { siteName: 'Browser session', title: 'Open browser' },
+          },
+        },
+      },
+    ],
+  },
+  {
+    author: 2,
+    minute: 6001,
+    story: [],
+    extra: {
+      blob: appendToPostBlob('', {
+        type: 'browser-session',
+        version: 1,
+        viewerUrl: browserViewerUrl,
+      }),
+    },
+  },
+  {
+    author: 2,
+    minute: 6002,
+    story: [],
+    extra: {
+      blob: appendToPostBlob('', {
+        type: 'browser-secure-entry',
+        version: 1,
+        viewerUrl: browserViewerUrl,
+        presentation: { purpose: 'login', site: 'wikipedia.org' },
+      }),
+    },
+  },
+];
+
 const brokenImageSpecs: Spec[] = [
   {
     author: 1,
@@ -720,6 +767,7 @@ const screens: {
     posts: [...specs.slice(0, 6), ...filler(5900)].map(makePost),
     highlightId: makePost(specs[2]).id,
   },
+  { posts: [...browserSpecs, ...filler(6100)].map(makePost) },
 ];
 
 // What the references resolve to, for both renderers: develop's read React
@@ -1035,6 +1083,7 @@ function NativeRows({ screen }: { screen: number }) {
   // Shown once every card has reported, so the comparison opens on the
   // cards rather than on the rows they grow.
   const cardsReady = posts.every((post) => !post.blob || lookupCards(post));
+  const hostedBlocks = useNativeBrowserCards(rows, posts);
   return (
     <>
       {resolvers}
@@ -1049,6 +1098,7 @@ function NativeRows({ screen }: { screen: number }) {
           bottomInset={0}
           initialAnchor={{ key: posts[0].id, position: 'top' }}
           highlightKeys={highlightKeys}
+          hostedBlocks={hostedBlocks}
           onPressCard={pressCard}
           ref={listRef}
           onPressControl={pressControl}

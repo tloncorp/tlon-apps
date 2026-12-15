@@ -162,7 +162,12 @@ type NativeProps = {
     }>
   ) => void;
   onPressControl?: (
-    event: NativeSyntheticEvent<{ key: string; control: string; id: string }>
+    event: NativeSyntheticEvent<{
+      key: string;
+      control: string;
+      id: string;
+      frame?: NativeRowPress['frame'];
+    }>
   ) => void;
   onLongPressRow?: (
     event: NativeSyntheticEvent<{ key: string; kind: 'menu' | 'reactions' }>
@@ -210,6 +215,7 @@ export const NativeMessageList = forwardRef<
     onScrubVoiceMemo,
     footer,
     contentBefore,
+    hostedBlocks,
   },
   ref
 ) {
@@ -305,11 +311,12 @@ export const NativeMessageList = forwardRef<
       onPressControl={
         onPressControl &&
         ((event) => {
-          const { key, control, id } = event.nativeEvent;
+          const { key, control, id, frame } = event.nativeEvent;
           onPressControl({
             postId: key,
             control: control as NativeRowPress['control'],
             id,
+            frame,
           });
         })
       }
@@ -339,6 +346,25 @@ export const NativeMessageList = forwardRef<
           style={[
             styles.footer,
             { paddingHorizontal: getTokens().space.m.val },
+          ]}
+        >
+          {element}
+        </View>
+      ))}
+      {[...(hostedBlocks ?? [])].map(([key, element]) => (
+        // The list places it in its row's block; padded to the message's
+        // content column, as BlockRenderer's wrapper sits in it.
+        <View
+          key={key}
+          collapsable={false}
+          testID={`NativeMessageListBlock:${key}`}
+          style={[
+            styles.footer,
+            {
+              paddingLeft:
+                getTokens().space.m.val + getTokens().space['4xl'].val,
+              paddingRight: getTokens().space.m.val + getTokens().space.l.val,
+            },
           ]}
         >
           {element}

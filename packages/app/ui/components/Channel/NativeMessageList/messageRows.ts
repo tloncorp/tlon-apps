@@ -25,6 +25,8 @@ import {
   adjustColorContrastForTheme,
   getContrastingColor,
 } from '../../../utils/colorUtils';
+import type { BrowserCardBlockData } from '@tloncorp/api/client/postContent';
+import { browserSessionLinkCard } from '../../../../features/browser/browserSessionLinkCard';
 import { computeReactionDetails } from '../../../utils/postUtils';
 import {
   DUMMY_WAVEFORM_VALUES,
@@ -70,6 +72,11 @@ export type NativeMessageBlock =
   | { type: 'blockquote'; runs: NativeTextRun[] }
   | { type: 'list'; list: NativeList }
   | { type: 'rule' }
+  /**
+   * A bot's browser card, drawn by develop's BrowserCard where the list hosts
+   * it; the row keeps its space. `key` is "<post id><US><block index>".
+   */
+  | { type: 'hosted'; key: string; block: BrowserCardBlockData }
   | { type: 'bigEmoji'; text: string }
   /**
    * CodeBlock. `index` counts a message's own code blocks, naming the one
@@ -740,14 +747,14 @@ function messageBlocks(
     return toNativeBlocks(post, context);
   }
   const blocks = cards.content.map(
-    (block): NativeMessageBlock =>
+    (block, index): NativeMessageBlock =>
       block.type === 'a2ui'
         ? {
             type: 'card',
             node: cards.cards.get(block)?.node ?? null,
             retry: cards.cards.get(block)?.retry ?? null,
           }
-        : toNativeBlock(block, context)
+        : toNativeMessageBlock(post, block, index, context)
   );
   const onlyCards =
     cards.content.length > 0 &&
@@ -761,11 +768,17 @@ function toNativeBlocks(
 ): NativeMessageBlock[] {
   let blocks: BlockData[];
   try {
-    // A failed edit shows the message as it was (StaticChatMessage).
-    blocks = convertContent(
-      post.editStatus === 'failed' ? post.lastEditContent : post.content,
-      post.blob ?? undefined
-    );
+    if (post.editStatus === 'failed') {
+      // A failed edit shows the message as it was (StaticChatMessage).
+      blocks = convertContent(post.lastEditContent, post.blob ?? undefined);
+    } else {
+      blocks = convertContent(post.content, post.blob ?? undefined);
+      // A post with a browser card shows only its attachments
+      // (selectA2UIPostContent).
+      if (blocks.some((block) => block.type === 'browser-card')) {
+        blocks = convertContent(undefined, post.blob ?? undefined);
+      }
+    }
   } catch (e) {
     console.error('Failed to convert post content:', e);
     return [];
@@ -773,7 +786,29 @@ function toNativeBlocks(
   // Cards show only once their post's context says they may (useNativeCards).
   return blocks
     .filter((block) => block.type !== 'a2ui')
-    .map((block) => toNativeBlock(block, context));
+    .map((block, index) => toNativeMessageBlock(post, block, index, context));
+}
+
+/**
+ * A message's own block. Chats show the link a bot shares for its browser
+ * session as that browser's card (ChatContentRenderer), and browser cards are
+ * hosted: develop's BrowserCard draws them.
+ */
+function toNativeMessageBlock(
+  post: db.Post,
+  block: BlockData,
+  index: number,
+  context: BlockContext
+): NativeMessageBlock {
+  const shown = browserSessionLinkCard(block, `browser-link-${index}`);
+  if (shown.type === 'browser-card') {
+    return {
+      type: 'hosted',
+      key: `${post.id}\u001f${index}`,
+      block: shown,
+    };
+  }
+  return toNativeBlock(shown, context);
 }
 
 function toNativeContentBlocks(
