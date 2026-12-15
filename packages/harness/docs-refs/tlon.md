@@ -2571,7 +2571,23 @@ its id, must fit the head's 128-byte limit.
   task with no runs left, no time ahead, a source that lost its authority or
   a grant, or work still settling is refused, and the update answers
   `harness-error` with the head's message. Messenger shows its own message
-  for any refusal and puts the switch back. It answers `updated`. A task keeps its delivery
+  for any refusal and puts the switch back. A task switched on whose
+  conversation has no ready route, as after the bot was turned off and on
+  before anyone wrote there, waits while the hand opens that same
+  conversation, as a create waits, and its edit goes to the head once the
+  conversation is ready; tasks of one conversation share the open. The
+  task's place must still name its own conversation and be one a create
+  could open; otherwise the update answers `invalid` with `The original
+  source conversation no longer exists; recreate this task` or the reason
+  a create would give, and nothing opens. The open reuses the session the
+  head kept for that conversation; when the session was deleted, also if
+  that happens while the open waits or the hand reloads, the waiting
+  update answers `harness-error` with that same message and no new session
+  is made for it. Switching the task off or
+  deleting it while it waits answers the waiting update `harness-error`
+  with `the task was switched off or deleted before its conversation
+  opened`, and the open sends nothing when it finishes. It answers
+  `updated`. A task keeps its delivery
   mode: an update with no `delivery`, or one with no `mode`, keeps it, and one
   that names the other mode answers `invalid` with `a task's delivery cannot
   change between posting and not posting; delete it and create a new one`. A
@@ -2634,8 +2650,11 @@ keeps the tools it was created with. One created after an owner message there
 has it. A job created in a Tlon conversation saves none of the families that
 conversation is not offered; a job that saved them keeps them.
 
-Known limits: a task whose source binding a Tlon authority change retired,
-or whose run conversation was deleted, cannot be switched back on; an
+Known limits: a task whose run conversation was deleted cannot be switched
+back on; reopening a task's conversation and turning the task on are not
+one step, so the head can refuse a task after the hand opened its
+conversation, which then stays open with the task paused; an open has no
+deadline; an
 `every` must have a cron expression; test runs are not supported; a task
 created before the hand sent zone names stays at its offset until a load finds
 its pending run would keep its local date and time, which may never happen for

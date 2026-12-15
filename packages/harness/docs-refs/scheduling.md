@@ -531,7 +531,9 @@ Scheduled Tasks screen and applies the owner's edits there through the API
 above; [the Tlon hand](tlon.md#scheduled-tasks-in-tlon-messenger) describes the
 mapping and each refusal. An edit cannot do more than the API: switching a
 task off pauses it and switching it on turns it back on only as the head's
-checks allow, a job cannot move to another conversation,
+checks allow (a task whose conversation the bot dropped, as turning it
+off and on does, is reopened and moved to that conversation's new binding),
+a job cannot move to another conversation,
 an `every` schedule runs only as a cron expression, so its interval must divide
 an hour or a day or be a week, and there are no test runs. A task can go to
 the owner's DM or any channel the bot can post in; the hand opens the

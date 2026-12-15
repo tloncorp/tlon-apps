@@ -457,6 +457,29 @@
     ==
   (count (runs job))
 ::
+::  +resumes: the job .steps turn back on, with an edit that sets enabled
+::
+++  resumes
+  |=  steps=(list action:cr)
+  ^-  (unit @uv)
+  ?~  steps  ~
+  ?.  ?&  ?=(%edit -.i.steps)
+          ?=(%o -.args.i.steps)
+          =(`[%b &] (~(get by p.args.i.steps) 'enabled'))
+      ==
+    $(steps t.steps)
+  `id.i.steps
+::
+::  +stops: the task .edit switches off or deletes
+::
+++  stops
+  |=  =edit:v1:sa
+  ^-  (unit @t)
+  ?:  ?=(%delete -.edit)  `id.edit
+  ?.  ?=(%update -.edit)  ~
+  ?.  =(`| enabled.task.edit)  ~
+  `id.edit
+::
 ::  +job-id: the head schedule id a create makes from its Steward request
 ::  id. Steward mints a request id from all 512 bits of entropy when the
 ::  client names none, as Messenger's does not, and the head's binding for
