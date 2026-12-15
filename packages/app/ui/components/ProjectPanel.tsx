@@ -7,12 +7,10 @@ import {
   Pressable,
   Text,
 } from '@tloncorp/ui';
-import { Fragment, type ReactNode, useMemo } from 'react';
-import { Platform, StyleSheet } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { runOnJS } from 'react-native-reanimated';
+import { Fragment, type ReactNode } from 'react';
+import { StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ScrollView, View, XStack, YStack } from 'tamagui';
+import { ScrollView, View, YStack } from 'tamagui';
 
 import { useProjectChannelMenu } from '../../hooks/useProjectChannelMenu';
 import { getChannelTypeIcon, useChannelTitle, useGroupTitle } from '../utils';
@@ -20,58 +18,29 @@ import { Badge } from './Badge';
 import { GroupAvatar } from './GroupAvatar';
 import { HoldMenu } from './HoldMenu';
 import { ListItem } from './ListItem';
-import { ScreenHeader } from './ScreenHeader';
+import { ScreenHeader, ScreenHeaderPausedProvider } from './ScreenHeader';
 import SystemNotices from './SystemNotices';
 
 const PANEL_EDGE = 20;
 const ROW_EDGE = 10;
 
-/**
- * Opens the workspace's channels page on a leftward swipe over `children`. A
- * swipe that starts sideways scrolling inside, or moves more up and down than
- * across, is left alone.
- */
-export function ProjectPanelSwipeArea({
-  onOpen,
-  children,
-}: {
-  /** Opens the channels page. Absent where there is none. */
-  onOpen?: () => void;
-  children: ReactNode;
-}) {
-  // A mouse drag on the web selects text.
-  const enabled = !!onOpen && Platform.OS !== 'web';
-  const pan = useMemo(
-    () =>
-      Gesture.Pan()
-        .enabled(enabled)
-        .activeOffsetX(-20)
-        // Rightward is the system's back swipe.
-        .failOffsetX(12)
-        .failOffsetY([-16, 16])
-        .onStart(() => {
-          if (onOpen) runOnJS(onOpen)();
-        }),
-    [enabled, onOpen]
-  );
-  return (
-    <GestureDetector gesture={pan}>
-      <View flex={1} collapsable={false}>
-        {children}
-      </View>
-    </GestureDetector>
-  );
-}
-
 export interface ProjectPanelProps {
   onPressBack: () => void;
+  /**
+   * Whether the panel has the screen's native header now. A panel over a chat
+   * takes it only while it is open.
+   */
+  ownsHeader?: boolean;
+  /** Clears a header that floats over the panel. */
+  topInset?: number;
+  /** Clears a tab bar that floats over the panel. */
+  bottomInset?: number;
   group: db.Group;
   mainChat: db.Channel | null;
   sections: logic.ProjectNavSection[];
   /** Channels the user can join but hasn't. */
   available: db.Channel[];
   currentChannelId: string;
-  pinnedChannelIds: ReadonlySet<string>;
   canEditChannels: boolean;
   /** The conversation underneath, when it can be searched. */
   searchChannel?: db.Channel | null;
@@ -87,12 +56,14 @@ export interface ProjectPanelProps {
 
 export function ProjectPanel({
   onPressBack,
+  ownsHeader = true,
+  topInset = 0,
+  bottomInset = 0,
   group,
   mainChat,
   sections,
   available,
   currentChannelId,
-  pinnedChannelIds,
   canEditChannels,
   searchChannel,
   onPressInfo,
@@ -114,33 +85,34 @@ export function ProjectPanel({
       group={group}
       isMainChat={channel.id === mainChat?.id}
       selected={channel.id === currentChannelId}
-      pinned={pinnedChannelIds.has(channel.id)}
       onPress={onPressChannel}
     />
   );
 
   return (
-    <YStack flex={1} backgroundColor="$background">
+    <YStack flex={1} backgroundColor="$background" paddingTop={topInset}>
       {/* The same header as the workspace's chat, so the page reads as a
           step into it. */}
-      <ScreenHeader
-        title={title ?? undefined}
-        titleIcon={<GroupAvatar model={group} size="$2xl" />}
-        testID="ProjectPanelInfo"
-        onTitlePress={onPressInfo}
-        backAction={onPressBack}
-        rightActions={[
-          {
-            id: 'edit-channels',
-            icon: 'EditList',
-            label: 'Edit channels',
-            onPress: onPressEditChannels,
-            testID: 'ProjectPanelEditChannels',
-            visible: canEditChannels,
-          },
-        ]}
-        placement="navigation"
-      />
+      <ScreenHeaderPausedProvider value={!ownsHeader}>
+        <ScreenHeader
+          title={title ?? undefined}
+          titleIcon={<GroupAvatar model={group} size="$2xl" />}
+          testID="ProjectPanelInfo"
+          onTitlePress={onPressInfo}
+          backAction={onPressBack}
+          rightActions={[
+            {
+              id: 'edit-channels',
+              icon: 'EditList',
+              label: 'Edit channels',
+              onPress: onPressEditChannels,
+              testID: 'ProjectPanelEditChannels',
+              visible: canEditChannels,
+            },
+          ]}
+          placement="navigation"
+        />
+      </ScreenHeaderPausedProvider>
       {group.joinStatus === 'joining' ? (
         <YStack flex={1} justifyContent="center" alignItems="center">
           <LoadingSpinner />
@@ -151,7 +123,7 @@ export function ProjectPanel({
           contentContainerStyle={{
             flexGrow: 1,
             paddingTop: 8,
-            paddingBottom: insets.bottom + 8,
+            paddingBottom: Math.max(insets.bottom, bottomInset) + 8,
           }}
         >
           <SystemNotices.ConnectedJoinRequestNotice
@@ -207,6 +179,9 @@ export function ProjectPanel({
 }
 
 function PanelSection({ title }: { title: string }) {
+  if (!title) {
+    return <View height="$m" />;
+  }
   return (
     <Text
       size="$label/m"
@@ -291,14 +266,12 @@ function PanelChannelRow({
   group,
   isMainChat,
   selected,
-  pinned,
   onPress,
 }: {
   channel: db.Channel;
   group: db.Group;
   isMainChat: boolean;
   selected: boolean;
-  pinned: boolean;
   onPress: (channel: db.Channel) => void;
 }) {
   const menuItems = useProjectChannelMenu({ channel, group, from: 'panel' });
@@ -311,19 +284,13 @@ function PanelChannelRow({
         ? ('Lock' as const)
         : getChannelTypeIcon(channel.type),
     title,
-    end: (
-      <XStack alignItems="center" gap="$l">
-        {pinned ? (
-          <Icon type="Pin" customSize={[16, 16]} color="$tertiaryText" />
-        ) : null}
-        {unreadCount > 0 ? (
-          <ListItem.Count
-            count={unreadCount}
-            notified={channel.unread?.notify ?? false}
-          />
-        ) : null}
-      </XStack>
-    ),
+    end:
+      unreadCount > 0 ? (
+        <ListItem.Count
+          count={unreadCount}
+          notified={channel.unread?.notify ?? false}
+        />
+      ) : null,
   };
   return (
     <HoldMenu
