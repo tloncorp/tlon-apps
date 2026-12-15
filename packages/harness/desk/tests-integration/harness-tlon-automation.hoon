@@ -1927,7 +1927,7 @@
 ::
 ++  reopened
   |=  idents=(list [destination:t @t])
-  ^-  state-11:t
+  ^-  state-12:t
   =/  s  (saved `~nec)
   s(identities (~(gas by *(map destination:t @t)) idents), routes ~, lanes ~)
 ::  The owner's task .id at .address in conversation .sid, paused on its
@@ -2082,13 +2082,13 @@
   ^-  form:m
   ::  The bot is turned off after the hand has the task.
   =/  refused
-    |=  [s=state-11:t j=schedule:c message=tape]
+    |=  [s=state-12:t j=schedule:c message=tape]
     =/  m  (mare ,~)
     ^-  form:m
     ;<  *  bind:m  (boot-from s(enabled.policy &) & &)
     ;<  *  bind:m  (schedules (my ~[[0v1 j]]))
     ;<  =vase  bind:m  get-save
-    =/  held  !<(state-11:t vase)
+    =/  held  !<(state-12:t vase)
     ;<  *  bind:m  (do-load adapter `!>(held(enabled.policy enabled.policy.s)))
     ;<  caz=(list card)  bind:m  (dispatch 0v9 (switched '0v1' &))
     ;<  ~  bind:m  (ex-equal !>((head-acts caz)) !>(`(list action:h)`~))
@@ -2229,12 +2229,12 @@
     %+  ex-equal  !>((lien (hand-acts off) |=(=action:hh =(action [%enable 'owner-dm' |]))))
     !>(&)
   ;<  left=vase  bind:m  get-save
-  =/  dropped  !<(state-11:t left)
+  =/  dropped  !<(state-12:t left)
   ;<  ~  bind:m  (ex-equal !>((~(has by routes.dropped) 'nec-dm')) !>(|))
   ;<  ~  bind:m  (ex-equal !>((~(get by identities.dropped) owner-dm)) !>(`'nec-dm'))
   ;<  *  bind:m  (settings &)
   ;<  again=vase  bind:m  get-save
-  =/  gen  epoch:!<(state-11:t again)
+  =/  gen  epoch:!<(state-12:t again)
   =/  paused  j(state %paused)
   ;<  *  bind:m  (schedules (my ~[[0v1 paused]]))
   ;<  caz=(list card)  bind:m  (dispatch 0v9 (switched '0v1' &))
@@ -2261,7 +2261,7 @@
   ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~))
   ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~[gone]))
   ;<  =vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>((~(has by routes:!<(state-11:t vase)) 'nec-dm')) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((~(has by routes:!<(state-12:t vase)) 'nec-dm')) !>(|))
   ;<  *  bind:m  (boot-reopened ~[[owner-dm 'nec-dm']] ~['nec-dm'])
   ;<  *  bind:m  (schedules (my ~[[0v1 j]]))
   ;<  caz=(list card)  bind:m  (dispatch 0v9 (switched '0v1' &))

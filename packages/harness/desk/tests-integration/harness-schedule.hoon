@@ -3137,6 +3137,7 @@
     %:  plan:automation
       edit  0v9  switch-at  ~nec  schedules.s  ~
       |=(destination:t [%& 'source-binding'])
+      |=(destination:t `(unit @t)`~)
     ==
   ?>  ?=(%& -.planned)
   steps.p.planned
