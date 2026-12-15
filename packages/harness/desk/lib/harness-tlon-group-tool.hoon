@@ -75,17 +75,19 @@
 ++  run
   |=  [args=json wire=wire]
   ^-  [body=@t effect=(unit card:agent:gall)]
-  ?>  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
+  ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
+    [(stopped:spec %groups) ~]
   =/  action  (required:spec args 'action' 32)
   ?>  (handles action)
   ?:  =('list_group_invites' action)
     (list-invites args)
   ?:  |(=('list_roles' action) =('list_group_requests' action))
     =/  flag  (flag:spec (required:spec args 'group' 256))
-    =/  group  (~(got by groups) flag)
+    =/  group  (~(get by groups) flag)
+    ?~  group  [(absent:spec 'group') ~]
     ?:  =('list_roles' action)
-      (list-roles args group)
-    (list-requests args flag group)
+      (list-roles args u.group)
+    (list-requests args flag u.group)
   ::  The policy refuses a taken name outright; say why, or the model takes
   ::  over the group that holds the name instead of creating its own.
   ?:  ?&  =('create_group' action)

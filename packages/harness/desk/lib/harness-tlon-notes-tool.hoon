@@ -190,10 +190,9 @@
 ++  run
   |=  [args=json wire=wire]
   ^-  [body=@t effect=(unit card:agent:gall)]
-  ?>  .^(? %gu /(scot %p our.bowl)/notes/(scot %da now.bowl)/$)
+  ?.  .^(? %gu /(scot %p our.bowl)/notes/(scot %da now.bowl)/$)
+    [(stopped:spec %notes) ~]
   =/  action  (required:spec args 'action' 32)
-  ?:  =('plan_notes_import' action)
-    (run-plan-import args)
   ?:  =('list_published_notes' action)
     (run-published args)
   ?:  =('list_notebooks' action)
@@ -207,6 +206,19 @@
   =/  suffix=path  /(scot %p ship.flag)/[name.flag]
   ?:  =('get_note_publication' action)
     (run-publication args flag)
+  ::  A joined notebook can lose its group read grant. Only the notebook
+  ::  directory filters those books before a per-notebook read can fail.
+  =/  refusal=(unit @t)
+    ?:  (mutates action)  ~
+    =/  root=path  /(scot %p our.bowl)/notes/(scot %da now.bowl)
+    ?.  .^(? %gu (weld root (weld /joined suffix)))  `(absent:spec 'notebook')
+    ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
+      `(stopped:spec %groups)
+    ?:  (lien notebooks |=(item=notebook-summary:n =(flag flag.item)))  ~
+    `'error: this ship is not allowed to read that notebook; ask for access, or for the text'
+  ?^  refusal  [u.refusal ~]
+  ?:  =('plan_notes_import' action)
+    (run-plan-import args)
   ?:  =('get_notebook' action)
     (run-notebook flag prefix suffix)
   ?:  =('list_notebook_members' action)
@@ -419,8 +431,12 @@
           ['at' %s (scot %da at.revision)]
       ==
     [(en:json:html (directory:spec args items)) ~]
-  =/  =note:n
-    .^(note:n %gx (weld prefix (weld /note (weld suffix /(scot %ud note-id)/noun))))
+  ::  The exact note scry fails on a miss. The directory includes the body.
+  =/  rows=(list note:n)
+    .^((list note:n) %gx (weld prefix (weld /notes (weld suffix /noun))))
+  =/  current  (skim rows |=(item=note:n =(note-id id.item)))
+  ?~  current  [(missing:spec 'that note') ~]
+  =/  =note:n  i.current
   ?:  (has:spec args 'revision')
     =/  revision  (number:spec args 'revision' 0)
     =/  rows=(list note-revision:n)
@@ -428,7 +444,8 @@
         (weld prefix (weld /note-history (weld suffix /(scot %ud note-id)/noun)))
       ==
     =/  found  (skim rows |=(item=note-revision:n =(revision rev.item)))
-    ?~  found  !!
+    ?~  found  [(missing:spec 'that revision') ~]
+    ?.  (chunk-start:spec args body-md.i.found)  [unusable-offset:spec ~]
     =/  result
       %-  pairs:enjs:format
       :~  ['note_id' %s (scot %ud note-id)]
@@ -437,6 +454,7 @@
           ['body' (chunk args body-md.i.found)]
       ==
     [(en:json:html result) ~]
+  ?.  (chunk-start:spec args body-md.note)  [unusable-offset:spec ~]
   =/  result
     %-  pairs:enjs:format
     :~  ['note_id' %s (scot %ud note-id)]

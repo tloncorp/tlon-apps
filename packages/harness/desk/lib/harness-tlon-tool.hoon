@@ -368,6 +368,38 @@
   |=  [args=json key=@t]
   ?=(^ (argument args key))
 ::
+++  unusable-offset
+  'error: offset is not usable here; pass next_offset from an earlier read, or leave offset out'
+::
+++  stopped
+  |=  agent=@tas
+  ^-  @t
+  (rap 3 'error: native %' agent ' is not running on this ship' ~)
+::
+++  absent
+  |=  kind=@t
+  ^-  @t
+  %+  rap  3
+  :~  'error: this ship has not joined that '  kind  '; join it with join_'
+      kind  ', or ask for what it says'
+  ==
+::
+++  missing
+  |=  what=@t
+  ^-  @t
+  %+  rap  3
+  :~  'error: '  what  ' is not there; it may have been deleted. '
+      'Ask for another reference or for the text'
+  ==
+::
+::  +chunk-start: whether a chunked read of text can start at offset
+::
+++  chunk-start
+  |=  [args=json text=@t]
+  ^-  ?
+  =/  offset  (offset args)
+  &((lte offset (met 3 text)) (boundary text offset))
+::
 ++  timestamp
   |=  value=@t
   ^-  @da
