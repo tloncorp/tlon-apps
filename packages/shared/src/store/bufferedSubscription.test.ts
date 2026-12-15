@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { handleChange } from '../db/changeListener';
 import { getSettings, insertSettings } from '../db/queries';
-import { withTransactionCtx } from '../db/query';
+import { batchEffects, withTransactionCtx } from '../db/query';
 import { queryClient } from '../db/reactQuery';
 import { setupDb } from '../test/helpers';
 import { createDeferred } from '../utils/deferred';
@@ -95,6 +95,27 @@ test('buffered events from a previous login cannot drain into the next client', 
   current(3);
   await vi.advanceTimersByTimeAsync(200);
   expect(handler.mock.calls.map(([id]) => id)).toEqual([3]);
+});
+
+test('a write queued behind another transaction expires on logout', async () => {
+  setupDb();
+  const gate = createDeferred<void>();
+  const blocker = batchEffects('blocker', (ctx) =>
+    withTransactionCtx(ctx, () => gate.promise)
+  );
+  const started = vi.fn();
+  const save = createHandler(async (_, ctx) => {
+    started();
+    await insertSettings({ messagesFilter: 'all' }, ctx);
+  });
+  save(1);
+  await vi.advanceTimersByTimeAsync(200);
+  updateInitializedClient(false);
+  gate.resolve();
+  await blocker;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(started).toHaveBeenCalledOnce();
+  expect((await getSettings())?.messagesFilter).toBeUndefined();
 });
 
 test('a regular flush waits for an urgent insert before applying its delete', async () => {

@@ -46,6 +46,8 @@ export interface QueryCtx {
    * write cannot accidentally join another handler's transaction.
    */
   queryAccess?: 'queued' | 'exclusive';
+  /** Recheck the owner of a queued batch before using the client proxy. */
+  isCurrent?: () => boolean;
 }
 
 export type WrappedQuery<TOptions, TReturn> = (TOptions extends QueryCtx
@@ -120,7 +122,7 @@ export const createQuery = <TOptions, TReturn>(
       try {
         const result =
           resolvedCtx.queryAccess === 'queued' && !resolvedCtx.rootTransaction
-            ? await enqueueQuery(() =>
+            ? await enqueueQuery(resolvedCtx, () =>
                 runQuery({ ...resolvedCtx, queryAccess: 'exclusive' })
               )
             : await runQuery(resolvedCtx);
@@ -137,7 +139,7 @@ export const createQuery = <TOptions, TReturn>(
         }
         return result;
       } catch (e) {
-        if (shouldReportQueryError(e)) {
+        if (resolvedCtx.isCurrent?.() !== false && shouldReportQueryError(e)) {
           logger.trackEvent(AnalyticsEvent.ErrorDatabaseQuery, {
             label: meta.label,
             error: e,
@@ -208,10 +210,13 @@ async function runQueries() {
   isRunning = false;
 }
 
-function enqueueQuery<T>(fn: () => Promise<T>): Promise<T> {
+function enqueueQuery<T>(ctx: QueryCtx, fn: () => Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     pendingQueries.push(async () => {
       try {
+        if (ctx.isCurrent?.() === false) {
+          throw new Error('Query cancelled after client change');
+        }
         resolve(await fn());
       } catch (error) {
         reject(error);
@@ -301,5 +306,5 @@ export async function withTransactionCtx<T>(
   }
   return ctx.queryAccess === 'exclusive'
     ? runTransaction()
-    : enqueueQuery(runTransaction);
+    : enqueueQuery(ctx, runTransaction);
 }

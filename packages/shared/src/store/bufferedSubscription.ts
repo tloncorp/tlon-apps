@@ -23,12 +23,12 @@ export function createHandler<T>(
   isUrgent?: (update: T) => boolean
 ) {
   return createBatchHandler<T>(async (updates, ctx) => {
-    const generation = getClientGeneration();
     for (const update of updates) {
-      if (generation !== getClientGeneration()) return;
+      if (ctx.isCurrent?.() === false) return;
       try {
         await handler(update, ctx);
       } catch (e) {
+        if (ctx.isCurrent?.() === false) return;
         logger.trackError('failed to process buffered event', e);
       }
     }
@@ -40,6 +40,7 @@ export function createBatchHandler<T>(
   isUrgent?: (update: T) => boolean
 ) {
   const generation = getClientGeneration();
+  const isCurrent = () => generation === getClientGeneration();
   let buffered: T[] = [];
   let running = false;
   let due: 'early' | 'regular' | undefined;
@@ -55,19 +56,22 @@ export function createBatchHandler<T>(
     pending.delete(drain);
     const updates = buffered;
     buffered = [];
-    if (generation !== getClientGeneration()) return;
+    if (!isCurrent()) return;
     running = true;
     const tables = pendingTables;
     try {
       await batchEffects('pendingSubscriptions', async (ctx) => {
         try {
-          await handler(updates, { ...ctx, queryAccess: 'queued' });
+          await handler(updates, { ...ctx, queryAccess: 'queued', isCurrent });
         } catch (e) {
-          logger.trackError('failed to process buffered event', e);
+          if (isCurrent())
+            logger.trackError('failed to process buffered event', e);
         }
         // If the regular flush already ran while this handler was busy,
         // let batchEffects publish the changes immediately.
-        if (early && tables === pendingTables) {
+        if (!isCurrent()) {
+          ctx.pendingEffects.clear();
+        } else if (early && tables === pendingTables) {
           ctx.pendingEffects.forEach((table) => tables.add(table));
           ctx.pendingEffects.clear();
         }
@@ -83,7 +87,7 @@ export function createBatchHandler<T>(
   }
 
   return (update: T) => {
-    if (generation !== getClientGeneration()) return;
+    if (!isCurrent()) return;
     buffered.push(update);
     const urgent = isUrgent?.(update) ?? false;
     pending.set(drain, urgent || pending.get(drain) === true);
