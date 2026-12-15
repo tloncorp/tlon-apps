@@ -437,9 +437,8 @@ timezone, including an old alias the table does not have, such as `Japan`,
 
 `desk/tests/harness-cron.hoon` tests strict calendar parsing;
 `desk/tests/harness-schedule.hoon` tests shared validation, isolation, evidence
-gates and advancement with and without a run count;
-`desk/tests/harness-zones.hoon` pins the zone table and checks every offset
-parses. `desk/tests/harness.hoon` tests which turns are silent. The opt-in
+gates and advancement with and without a run count.
+`desk/tests/harness.hoon` tests which turns are silent. The opt-in
 `desk/tests-integration/harness-schedule.hoon` exercises full-agent reload,
 single-timer replacement, durable schedule ownership, scheduling within a
 hand's ceiling and silent runs on the Responses, Chat Completions and Anthropic
