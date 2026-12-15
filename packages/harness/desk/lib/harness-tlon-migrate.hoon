@@ -1,5 +1,6 @@
 ::  Persisted Tlon state conversion. Runtime policy uses only the current shape.
-/-  *harness-tlon, h=harness, ad=harness-adapter, c=channels
+/-  *harness-tlon, h=harness, ad=harness-adapter, c=channels, cr=harness-cron,
+    hv=harness-ver
 |%
 ::  Saved shapes are frozen here, so a change to the current lane cannot
 ::  silently change what an older state decodes as.
@@ -34,10 +35,54 @@
       [%revoke ~]
   ==
 +$  browser-entry-4  [next=@da phase=browser-phase-4]
+::  Versions 5 through 10 saved the Steward automation before a schedule
+::  had a delivery mode.
++$  automation-10
+  $:  schedules=(map @uv schedule:cron:v1:hv)
+      names=(map @uv task-names)
+      edits=(map @uv task-edit)
+      projected=$~(| ?)
+  ==
+::  Version 10 added the owner-listen setting.
++$  state-10
+  $:  %10
+      deferred=(map destination [after=@da until=@da])
+      =approvals
+      automation=automation-10
+      browser-entries=(map @uv browser-entry)
+      lens=lens-sync
+      owner-initialized=@ud
+      sibling-moon-owners=$~(| ?)
+      sibling-owner-after=@da
+      activity-through=@da
+      catching-up=$~(| ?)
+      identities=(map destination @t)
+      routes=(map @t route)
+      cuts=(map @p @da)
+      place-cuts=(map [@p place] @da)
+      channel-after=@da
+      channel-cuts=(map nest:c @da)
+      uploads=(map @uv upload)
+      last-sent=@da
+      tool-receipts=(map @uv tool-receipt)
+      computing=(map path presence-lease)
+      policy=policy
+      epoch=@ud
+      after=@da
+      lanes=(map @t lane)
+      jobs=(map @uv job)
+      deliveries=(map @uv delivery)
+      notices=(list notice)
+      next-notice=@ud
+      listeners=(set @t)
+      watching=?
+      wake=(unit @da)
+      error=@t
+  ==
 ::  Version 6 added per-place grants and their cutoffs.
 +$  state-6
   $:  %6
-      automation=automation
+      automation=automation-10
       browser-entries=(map @uv browser-entry)
       lens=lens-sync
       owner-initialized=@ud
@@ -73,7 +118,7 @@
   $:  %9
       deferred=(map destination [after=@da until=@da])
       =approvals
-      automation=automation
+      automation=automation-10
       browser-entries=(map @uv browser-entry)
       lens=lens-sync
       owner-initialized=@ud
@@ -108,7 +153,7 @@
 +$  state-8
   $:  %8
       =approvals
-      automation=automation
+      automation=automation-10
       browser-entries=(map @uv browser-entry)
       lens=lens-sync
       owner-initialized=@ud
@@ -145,7 +190,7 @@
 +$  state-7
   $:  %7
       approvals=approvals-7
-      automation=automation
+      automation=automation-10
       browser-entries=(map @uv browser-entry)
       lens=lens-sync
       owner-initialized=@ud
@@ -180,7 +225,7 @@
 ::  Its policy, lanes and browser handoffs are version 4's.
 +$  state-5
   $:  %5
-      automation=automation
+      automation=automation-10
       browser-entries=(map @uv browser-entry-4)
       lens=lens-sync
       owner-initialized=@ud
@@ -361,12 +406,12 @@
 ::  Each saved version steps forward one version at a time: a %3 through
 ::  +three-to-four, every %4 through +four-to-five, every %5 through
 ::  +five-to-six, every %6 through +six-to-seven, every %7 through
-::  +seven-to-eight, every %8 through +eight-to-nine, then every %9
-::  through +nine-to-ten.
+::  +seven-to-eight, every %8 through +eight-to-nine, every %9 through
+::  +nine-to-ten, then every %10 through +ten-to-eleven.
 ::
 ++  load
   |=  old=vase
-  ^-  state-10
+  ^-  state-11
   =/  loaded  (load-saved old)
   ::  run_js and its %code grant are gone. A trusted ship's saved grant
   ::  would fail the tool check of every later policy save, and a lane's
@@ -379,8 +424,10 @@
   ==
 ++  load-saved
   |=  old=vase
-  ^-  state-10
+  ^-  state-11
   ?>  ?=(^ q.old)
+  ?:  =(%11 -.q.old)  !<(state-11 old)
+  %-  ten-to-eleven
   ?:  =(%10 -.q.old)  !<(state-10 old)
   %-  nine-to-ten
   ?:  =(%9 -.q.old)  !<(state-9 old)
@@ -402,7 +449,7 @@
   |=  old=vase
   ^-  (list [sid=@t binding=@t])
   ?>  ?=(^ q.old)
-  ?:  ?=(?(%3 %4 %5 %6 %7 %8 %9 %10) -.q.old)  ~
+  ?:  ?=(?(%3 %4 %5 %6 %7 %8 %9 %10 %11) -.q.old)  ~
   =/  saved  (two old)
   %+  murn  ~(tap by lanes.saved)
   |=  [sid=@t lane=lane-2]
@@ -434,12 +481,12 @@
     !<(state-1 old)
   [%2 *lens-sync +.saved]
 ::  Steward names, edits and the schedule snapshot start empty; the head's
-::  first /v1/schedule-events fact fills the snapshot.
+::  first schedule feed fact fills the snapshot.
 ::
 ++  four-to-five
   |=  old=state-4
   ^-  state-5
-  [%5 *automation +.old]
+  [%5 *automation-10 +.old]
 ::  A conversation is keyed by its destination alone. A DM's speaker is its
 ::  partner, so its identity already is; a channel's per-speaker
 ::  conversations are dropped and the channel starts one shared afresh.
@@ -557,6 +604,24 @@
         !=(%off response.saved)  heard
     ==
   [%10 +:old(policy policy)]
+::  Every schedule in the snapshot posted its runs. Steward names, edits in
+::  flight and whether the hand has projected are kept as saved.
+::
+++  ten-to-eleven
+  |=  old=state-10
+  ^-  state-11
+  =*  saved  automation.old
+  =/  schedules=schedules:cr
+    %-  ~(run by schedules.saved)
+    |=  job=schedule:cron:v1:hv
+    ^-  schedule:cr
+    =/  [binding=@t actor=@t hand=@t fingerprint=@uvH value=job:cron:v1:hv]  job
+    :*  binding  actor  hand  fingerprint
+        kind.value  timezone.value  destination.value  sid.value  run-sid.value
+        expression.value  pattern.value  prompt.value  tools.value  next.value
+        remaining.value  state.value  reason.value  last.value  %announce
+    ==
+  [%11 +:old(automation [schedules names.saved edits.saved projected.saved])]
 ::
 ++  zero-to-one
   |=  saved=state-0

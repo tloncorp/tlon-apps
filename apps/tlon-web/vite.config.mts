@@ -75,6 +75,7 @@ export default ({ mode }: { mode: string }) => {
   };
 
   // eslint-disable-next-line
+  const basePath = base(mode);
   const plugins = (mode: string): PluginOption[] => {
     if (mode === 'mock' || mode === 'staging') {
       return [
@@ -116,6 +117,22 @@ export default ({ mode }: { mode: string }) => {
     return [
       process.env.SSL === 'true' ? (basicSsl() as PluginOption) : null,
       exportingRawText(/\.sql$/),
+      {
+        name: 'tentap-editor-html',
+        enforce: 'pre',
+        // TenTap generates a String.raw wrapper next to each editor's HTML.
+        // Transpiling it embeds both the raw and cooked strings. Vite can
+        // import the same HTML directly, once per editor.
+        load(id) {
+          if (
+            /(?:packages\/editor\/dist|tentap-editor\/lib\/module\/simpleWebEditor\/build)\/editorHtml\.[jt]s$/.test(
+              id
+            )
+          ) {
+            return "export { default as editorHtml } from './index.html?raw';";
+          }
+        },
+      },
       expo52PatchPlugin(), // Fix Expo 52 static name assignments
       urbitPlugin({
         base: 'groups',
@@ -123,6 +140,38 @@ export default ({ mode }: { mode: string }) => {
         changeOrigin: true,
         secure: false,
       }) as PluginOption[],
+      {
+        name: 'preload-app',
+        apply: 'build',
+        // Queue these downloads after the parser-blocking Urbit scripts.
+        // main.tsx evaluates the store and screens in separate stages.
+        transformIndexHtml(html, { bundle, chunk }) {
+          if (!bundle || !chunk) return;
+          const files = chunk.dynamicImports
+            .map((file) => bundle[file])
+            .flatMap((module) =>
+              module?.type === 'chunk' &&
+              (module.name === 'bootstrap' || module.name === 'app')
+                ? [
+                    module.fileName,
+                    ...module.imports,
+                    ...(module.viteMetadata?.importedCss ?? []),
+                  ]
+                : []
+            );
+          return [...new Set(files)]
+            .filter((file) => !html.includes(basePath + file))
+            .map((file) => ({
+              tag: 'link',
+              injectTo: 'head' as const,
+              attrs: {
+                rel: file.endsWith('.css') ? 'stylesheet' : 'modulepreload',
+                href: basePath + file,
+                crossorigin: true,
+              },
+            }));
+        },
+      },
       react({
         babel: {
           // adding these per instructions here:
@@ -186,6 +235,16 @@ export default ({ mode }: { mode: string }) => {
     output: {
       hashCharacters: 'base36' as any,
       manualChunks: {
+        // The server branch of Expo's UUID helper uses direct eval, which
+        // prevents esbuild from minifying names throughout its entire chunk.
+        'expo-uuid': [
+          fileURLToPath(
+            new URL(
+              '../../node_modules/expo-modules-core/build/uuid/index.web.js',
+              import.meta.url
+            )
+          ),
+        ],
         lodash: ['lodash'],
         'lodash/fp': ['lodash/fp'],
         'urbit/api': ['@urbit/api'],
@@ -194,8 +253,7 @@ export default ({ mode }: { mode: string }) => {
         'tiptap/core': ['@tiptap/core'],
         'tiptap/extension-placeholder': ['@tiptap/extension-placeholder'],
         'tiptap/extension-link': ['@tiptap/extension-link'],
-        'aws-sdk/client-s3': ['@aws-sdk/client-s3'],
-        'aws-sdk/s3-request-presigner': ['@aws-sdk/s3-request-presigner'],
+        'aws-sdk': ['@tloncorp/api/client/s3'],
         'urbit-ob': ['urbit-ob'],
       },
     },
@@ -281,7 +339,7 @@ export default ({ mode }: { mode: string }) => {
         process.env.TLON_MEMEX_URL ?? process.env.VITE_TLON_MEMEX_URL ?? ''
       ),
     },
-    base: base(mode),
+    base: basePath,
     server: {
       host: 'localhost',
       port,

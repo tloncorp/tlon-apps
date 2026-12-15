@@ -1,7 +1,7 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { YStack } from 'tamagui';
 
-import { BucketsLiveFile } from '../../features/buckets/BucketsLiveFile';
+import { BucketsLiveFile } from '../../features/buckets/BucketViews';
 import type { RootStackParamList } from '../../navigation/types';
 import { BucketsGate } from '../../ui/components/BucketsChannel/BucketsPostCollection';
 

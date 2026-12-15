@@ -299,6 +299,9 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   it sends to ChatGPT. The request does not follow redirects.
 - `harness/hand`
 - `harness/cron` — optional `{binding}`; shared jobs across hands.
+  `initialize` advertises `_meta["harness/cron"]` version 1 with capabilities
+  `prompt`, `reminder` and `silent`, the last saying a prompt job takes a
+  `deliveryMode` of `announce` or `none`; see [scheduling](scheduling.md).
 - `harness/cron/add` — `{id, binding, actor, kind, args}`; idempotent bounded job creation.
 - `harness/cron/cancel` — `{id}`; stops future work, not dispatched effects.
 - `harness/cron/clear` — `{id}`; removes settled schedule records, retaining evidence.

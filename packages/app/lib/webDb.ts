@@ -4,15 +4,18 @@ import { schema, setClient, sqliteContent } from '@tloncorp/shared/db';
 import { migrations } from '@tloncorp/shared/db/migrations';
 import { drizzle } from 'drizzle-orm/sqlite-proxy';
 import { debounce } from 'lodash';
-import { SQLocalDrizzle } from 'sqlocal/drizzle';
+import type { SQLocalDrizzle } from 'sqlocal/drizzle';
 
 import {
   BaseDb,
+  enableLogger,
   logger,
   resetDbSyncState,
   useMigrations as useMigrationsBase,
 } from './baseDb';
+import { WEB_DB_INDEXES } from './dbIndexes';
 import { TRIGGER_SETUP } from './triggers';
+import { connectWebDb, type WebDbConnection } from './webDbConnection';
 import migrate from './webMigrator';
 
 const IS_SECURE_CONTEXT =
@@ -118,20 +121,10 @@ function readOnline(): boolean | undefined {
   }
 }
 
-// crypto.randomUUID() is only available in secure contexts. Polyfill it
-// for plain HTTP so that SQLocal (which uses it internally) can function.
-if (typeof crypto !== 'undefined' && !crypto.randomUUID) {
-  crypto.randomUUID = () =>
-    '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c: string) =>
-      (
-        +c ^
-        (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))
-      ).toString(16)
-    ) as `${string}-${string}-${string}-${string}-${string}`;
-}
-
 export class WebDb extends BaseDb {
   private sqlocal: SQLocalDrizzle | null = null;
+  private restoredCurrentSchema = false;
+  private useWorker = typeof Worker !== 'undefined';
   private readonly enableStoragePersistence: boolean;
 
   constructor({ enableStoragePersistence = true }: WebDbOptions = {}) {
@@ -139,12 +132,12 @@ export class WebDb extends BaseDb {
     this.enableStoragePersistence = enableStoragePersistence;
   }
 
-  async setupDb() {
+  async setupDb(pending?: WebDbConnection) {
     if (this.sqlocal || this.client) {
       logger.warn('setupDb called multiple times, ignoring');
       return;
     }
-    // Setup spans a worker handshake, an OPFS read and a batch of pragmas, and
+    // Setup spans a worker handshake, a snapshot read and a batch of pragmas, and
     // the resulting error rarely says which one gave out. Tracking the phase is
     // what makes the reported failure diagnosable.
     let phase: SetupPhase = 'connect';
@@ -153,34 +146,11 @@ export class WebDb extends BaseDb {
     // the session has a database at all, so report it outright.
     let clientRegistered = false;
     try {
-      // Await the onConnect callback to ensure the WASM driver is fully
-      // initialized before sending any queries. In non-worker mode (used for
-      // :memory: databases), SQLocal's processor.postMessage is async and
-      // queries can race ahead of initialization without this.
-      const sqlocal = await new Promise<SQLocalDrizzle>((resolve, reject) => {
-        let abandoned = false;
-        const instance = new SQLocalDrizzle({
-          databasePath: ':memory:',
-          verbose: false,
-          onConnect: () => {
-            if (abandoned) {
-              // Connected after we gave up; the retry owns the database now.
-              // Once connected, destroy() settles and touches only this instance.
-              instance.destroy().catch(() => undefined);
-              return;
-            }
-            clearTimeout(timeout);
-            resolve(instance);
-          },
-        });
-        const timeout = setTimeout(() => {
-          // No destroy() here: on an instance that never connected it never
-          // settles and holds SQLocal's origin-wide mutation lock, which wedges
-          // the retry's overwriteDatabaseFile and every later query.
-          abandoned = true;
-          reject(new Error('SQLocal init timed out'));
-        }, 15000);
-      });
+      // If a browser blocks the worker, the existing migration retry can
+      // still open the same snapshot with SQLocal's main-thread processor.
+      const connection = await (pending ?? connectWebDb(this.useWorker));
+      if ('error' in connection) throw connection.error;
+      const { sqlocal } = connection;
       this.sqlocal = sqlocal;
 
       const { driver } = sqlocal;
@@ -199,12 +169,9 @@ export class WebDb extends BaseDb {
             // run a query to get a SQLITE_CORRUPT if loaded DB is corrupt
             await this.sqlocal.sql`select null`;
 
-            const { applied } = await migrate(
-              this.client,
-              migrations,
-              this.sqlocal,
-              { dryRun: true }
-            );
+            const { applied } = await migrate(this.client, migrations, {
+              dryRun: true,
+            });
             if (applied.length > 0) {
               // We need to apply migrations - since we don't do delta
               // migrations, we need to purge the DB and start fresh.
@@ -221,6 +188,8 @@ export class WebDb extends BaseDb {
           loadedFromFile = false;
         }
       }
+
+      sqlocal.enableDirectQueries();
 
       // No persisted DB carried sync state forward, so anything we previously
       // tracked in localStorage about "what has been synced" is meaningless.
@@ -267,23 +236,30 @@ export class WebDb extends BaseDb {
       // Experimental SQLite settings. May cause crashes. More here:
       // https://ospfranco.notion.site/Configuration-6b8b9564afcc4ac6b6b377fe34475090
       phase = 'configure';
-      await this.sqlocal.sql('PRAGMA mmap_size=268435456');
-      // await this.sqlocal.sql('PRAGMA journal_mode=MEMORY');
-      await this.sqlocal.sql('PRAGMA synchronous=OFF');
-      await this.sqlocal.sql('PRAGMA journal_mode=WAL');
+      await this.sqlocal.sql(`
+        PRAGMA mmap_size=268435456;
+        PRAGMA synchronous=OFF;
+        PRAGMA journal_mode=WAL;
+      `);
 
       await this.sqlocal.createCallbackFunction('processChanges', () => {
         this.enqueueProcessChanges();
       });
 
       phase = 'register-client';
+      this.restoredCurrentSchema = loadedFromFile;
       setClient(this.client);
       clientRegistered = true;
 
-      phase = 'read-db-info';
-      const dbInfo = await this.sqlocal.getDatabaseInfo();
-      logger.log('SQLite database opened:', dbInfo);
+      if (enableLogger) {
+        phase = 'read-db-info';
+        logger.log(
+          'SQLite database opened:',
+          await this.sqlocal.getDatabaseInfo()
+        );
+      }
     } catch (e) {
+      if (phase === 'connect') this.useWorker = false;
       // `logger.error` only records a breadcrumb, so this failure never reached
       // Sentry — the only visible trace was thousands of downstream
       // `Database not set.` reports with no sign of what actually broke.
@@ -389,17 +365,7 @@ export class WebDb extends BaseDb {
     }
   }
 
-  // Coalesce processChanges callbacks. SQLocal's `SELECT processChanges()`
-  // trigger fires once per __change_log row, and each callback round-trips
-  // main↔worker via postMessage (no SharedArrayBuffer fallback). A bulk
-  // insert of N rows would otherwise queue N separate callbacks, each
-  // paying a ~20 ms round-trip even after the first one drains the log.
-  // Bundling to a single trailing invocation per event-loop tick turns N
-  // callbacks into one.
-  //
-  // Fire-and-forget on purpose: callers proceed immediately and the actual
-  // processChanges drain happens on the next tick. Don't override the base
-  // async processChanges — that signature would lie about completion.
+  // Group notifications from consecutive statements before draining.
   private pendingProcessChanges: ReturnType<typeof setTimeout> | null = null;
 
   private enqueueProcessChanges() {
@@ -467,33 +433,36 @@ export class WebDb extends BaseDb {
       throw new Error('runMigrations: no database after retrying setupDb');
     }
 
+    // A current journal doesn't guarantee that every trigger target survived.
+    const triggers = `
+      ${TRIGGER_SETUP}
+      CREATE TRIGGER IF NOT EXISTS after_changes_insert
+      AFTER INSERT ON __change_log
+      BEGIN
+        SELECT processChanges();
+      END;
+    `;
     try {
-      logger.log('runMigrations: starting migration');
-      await migrate<Schema>(this.client, migrations, this.sqlocal);
-      logger.log('runMigrations: migrations succeeded');
-      await this.sqlocal.sql(TRIGGER_SETUP);
-
-      await this.sqlocal.sql(`
-        CREATE TRIGGER IF NOT EXISTS after_changes_insert
-        AFTER INSERT ON __change_log
-        BEGIN
-          SELECT processChanges();
-        END;
-      `);
-
-      return;
-    } catch (e) {
-      logger.log('migrations failed, purging db and retrying', e);
+      if (!this.restoredCurrentSchema)
+        await migrate<Schema>(this.client, migrations);
+      await this.sqlocal.sql(triggers);
+    } catch (error) {
+      logger.log('schema setup failed, purging db and retrying', error);
+      await this.purgeDb();
+      await migrate(this.client, migrations);
+      await this.sqlocal.sql(triggers);
     }
-    await this.purgeDb();
-    await migrate(this.client, migrations, this.sqlocal);
-    logger.log("migrations succeeded after purge, shouldn't happen often");
+    try {
+      await this.sqlocal.sql(WEB_DB_INDEXES);
+    } catch (error) {
+      logger.trackError('Failed to install web database indexes', { error });
+    }
   }
 }
 
 // Create singleton instance
 const webDb = new WebDb();
-export const setupDb = () => webDb.setupDb();
+export const setupDb = (pending?: WebDbConnection) => webDb.setupDb(pending);
 export const checkDb = () => webDb.checkDb();
 export const purgeDb = () => webDb.purgeDb();
 export const getDbPath = () => webDb.getDbPath();

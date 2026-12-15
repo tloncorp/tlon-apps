@@ -56,7 +56,11 @@
       session-target=~
       wake-mode=~
       payload=`[`kind `prompt.job ~]
-      delivery=`[`%announce `'tlon' `(target destination.job) ~ ~]
+      ::  A job that posts nothing runs in the owner's DM, which a task
+      ::  that delivers nowhere does not name.
+      ^=  delivery
+      ?:  =(%none delivery.job)  `[`%none `'tlon' ~ ~ ~]
+      `[`%announce `'tlon' `(target destination.job) ~ ~]
       created-at=~
       updated-at=~
   ==
@@ -121,6 +125,28 @@
     %diary  `[%channel [%diary u.host name] ~]
   ==
 ::
+::  +place: an address as +address:p writes it back to its destination, a
+::  thread's included, or any form +conversation reads. A date with more
+::  than four fraction chunks parses, then crashes in +slaw, so it is read
+::  under +mole.
+::
+++  place
+  |=  address=@t
+  ^-  (unit destination:t)
+  =/  parts  (split:calendar address '/')
+  =/  date  |=(text=@t `(unit @da)`(fall (mole |.((slaw %da text))) ~))
+  ?:  ?=([%dm @ @ @ ~] parts)
+    =/  who  (slaw %p i.t.parts)
+    =/  author  (slaw %p i.t.t.parts)
+    =/  sent  (date i.t.t.t.parts)
+    ?.  &(?=(^ who) ?=(^ author) ?=(^ sent))  ~
+    `[%dm u.who `[u.author u.sent]]
+  ?.  ?=([@ @ @ @ ~] parts)  (conversation address)
+  =/  top  (conversation (rap 3 i.parts '/' i.t.parts '/' i.t.t.parts ~))
+  =/  sent  (date i.t.t.t.parts)
+  ?.  &(?=([~ %channel *] top) ?=(^ sent))  ~
+  `[%channel nest.u.top sent]
+::
 ::  +unsupported: the first field of a task the hand cannot honor, named
 ::  as Messenger sends it. The hand applies every other field but two:
 ::  createdAtMs and updatedAtMs are the host's record of the task, which an
@@ -171,21 +197,22 @@
     `'delivery.accountId is not supported; the bot delivers as itself'
   ~
 ::
-::  +deliver: where a task's delivery sends its runs. The hand posts only
-::  into Tlon conversations, the owner's DM unless the task names another.
-::  Every run posts its result, so mode none, which keeps the output in the
-::  run, cannot be honored.
+::  +deliver: where a task's delivery sends its runs, and whether they post
+::  their result. The hand posts only into Tlon conversations, the owner's
+::  DM unless the task names another. A task with mode none keeps its
+::  result in the run and runs in the owner's DM, where its failures post.
 ::
 ++  deliver
   |=  [delivery=(unit delivery:v1:sa) owner=@p]
-  ^-  (each destination:t @t)
+  ^-  (each [to=destination:t mode=?(%announce %none)] @t)
   =/  dm=destination:t  [%dm owner ~]
-  ?~  delivery  [%& dm]
+  ?~  delivery  [%& dm %announce]
   =/  d  u.delivery
+  =/  refused  (transport d)
+  ?^  refused  [%| u.refused]
   ?:  =(`%none mode.d)
-    :-  %|
-    'a task that delivers nowhere is not supported; every task posts its result, so choose your DM or a channel'
-  ?.  |(?=(~ channel.d) =(`'tlon' channel.d))  [%| 'only Tlon delivery is supported']
+    ?:  |(?=(~ to.d) =(`dm (conversation u.to.d)))  [%& dm %none]
+    [%| 'a task that delivers nowhere runs in your DM; leave delivery.to out']
   ?~  to.d  [%| 'delivery.to is required']
   ?:  =('notes/' (end [3 6] u.to.d))
     :-  %|
@@ -194,7 +221,16 @@
   ?~  found  [%| (cat 3 'delivery.to is not a ship or channel: ' u.to.d)]
   ?:  &(?=(%dm -.u.found) !=(owner who.u.found))
     [%| 'a task delivers only to the owner\'s DM or a channel']
-  [%& u.found]
+  [%& u.found %announce]
+::
+::  +transport: why a delivery's channel is refused; the hand posts only
+::  through Tlon.
+::
+++  transport
+  |=  d=delivery:v1:sa
+  ^-  (unit @t)
+  ?:  |(?=(~ channel.d) =(`'tlon' channel.d))  ~
+  `'only Tlon delivery is supported'
 ::
 ::  +timing: a Steward schedule as head job arguments. .prior is the every
 ::  the job was made from, if any.
@@ -399,17 +435,21 @@
       (invalid 'payload.kind must be agentTurn')
     =/  to  (deliver delivery.task owner)
     ?:  ?=(%| -.to)  (invalid p.to)
-    =/  source  (binding p.to)
+    =/  source  (binding to.p.to)
     ?:  ?=(%| -.source)  (invalid p.source)
     =/  timed  (timing u.schedule.task | u.message.u.payload.task ~ now ~)
     ?:  ?=(%| -.timed)  (invalid p.timed)
+    =/  args=json
+      ?.  =(%none mode.p.to)  args.p.timed
+      ?>  ?=(%o -.args.p.timed)
+      [%o (~(put by p.args.p.timed) 'deliveryMode' [%s 'none'])]
     =/  job=@uv  (job-id request)
-    =/  add=action:cr  [%add job p.source (scot %p owner) %prompt args.p.timed]
+    =/  add=action:cr  [%add job p.source (scot %p owner) %prompt args]
     :*  %&
         ?:(=(`| enabled.task) ~[add [%cancel job]] ~[add])
         [%created (scot %uv job)]
         `[job zone.p.timed every.p.timed name.task description.task]
-        `p.to
+        `to.p.to
         owner
     ==
   =/  id=@t
@@ -439,11 +479,22 @@
             !=(u.kind.u.payload.task ?:(reminder 'systemEvent' 'agentTurn'))
         ==
       (invalid 'the payload kind cannot change')
+    ::  The run's conversation was told at creation whether its result posts.
+    ?:  ?&  ?=(^ delivery.task)
+            ?=(^ mode.u.delivery.task)
+            !=(u.mode.u.delivery.task delivery.u.job)
+        ==
+      %-  invalid
+      'a task\'s delivery cannot change between posting and not posting; delete it and create a new one'
     =/  moved=(unit @t)
       ?~  delivery.task  ~
+      =/  refused  (transport u.delivery.task)
+      ?^  refused  refused
+      ::  A task that posts nothing names no conversation.
+      ?:  &(=(%none delivery.u.job) ?=(~ to.u.delivery.task))  ~
       =/  to  (deliver delivery.task owner)
       ?:  ?=(%| -.to)  `p.to
-      ?:  =((target (address:p p.to)) (target destination.u.job))  ~
+      ?:  =((target (address:p to.p.to)) (target destination.u.job))  ~
       `'a task cannot move to another conversation; delete it and create a new one'
     ?^  moved  (invalid u.moved)
     =/  message  ?~(payload.task ~ message.u.payload.task)

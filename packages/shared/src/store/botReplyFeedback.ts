@@ -86,10 +86,7 @@ export function setCachedBotReplyFeedback(
 }
 
 async function getFeedbackAnalyticsContext(post: db.Post) {
-  const channel = await db.getChannel({ id: post.channelId });
-  const group = channel?.groupId
-    ? await db.getGroup({ id: channel.groupId })
-    : null;
+  const channel = await db.getPostActionChannel(post.channelId);
   return {
     channel,
     common: {
@@ -99,7 +96,7 @@ async function getFeedbackAnalyticsContext(post: db.Post) {
       isThreadReply: post.parentId != null,
       channelType: channel?.type ?? null,
       isBotDm: logic.isBotDmChannel({ post, channel }),
-      ...logic.getModelAnalytics({ post, channel, group }),
+      ...logic.getModelAnalytics({ post, channel, group: channel?.group }),
     },
   };
 }

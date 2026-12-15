@@ -52,7 +52,7 @@
 +$  cited  [raw=@t chan=nest:dv parent=(unit @da) id=@da]
 --
 %-  agent:dbug
-=|  state-10:t
+=|  state-11:t
 =*  state  -
 ^-  agent:gall
 =<
@@ -394,7 +394,7 @@
   ^+  cor
   ?:  =(~ owner.policy)  cor
   ?.  steward-running  cor
-  =.  cor  (watch-once /steward/schedules %harness /v1/schedule-events)
+  =.  cor  (watch-once /steward/schedules %harness /v2/schedule-events)
   (watch-once /steward/dispatch %steward /v1/automation/harness)
 ::
 ::  Booting and a new Steward can both ask in one event; Gall refuses a
@@ -510,7 +510,7 @@
     cor
   ::
       %fact
-    ?.  =(%harness-schedules-1 p.cage.sign)  cor
+    ?.  =(%harness-schedules-2 p.cage.sign)  cor
     =/  before  projection
     =.  schedules.automation  !<(schedules:cr q.cage.sign)
     =.  names.automation
@@ -605,6 +605,33 @@
       `(rap 3 'the bot\'s replies are off in ' where '; turn them on in its Tlon settings' ~)
     ?:  =(`& (mole |.((can-write:~(. directory:permissions bowl) nest.to))))  ~
     `(rap 3 'the bot cannot post in ' where '; add it to the channel with permission to write' ~)
+  ==
+::
+::  +orphaned: why a thread at .to cannot take a schedule: its first message
+::  is missing or deleted on this ship, so no run could post under it. A
+::  DM's is found by its durable id, since %chat may store it at another
+::  time.
+::
+++  orphaned
+  |=  to=destination:t
+  ^-  (unit @t)
+  =/  read  ~(. history-read bowl)
+  =/  held=?
+    ?-  -.to
+      %dm  ?~(parent.to & (dm-live:read who.to u.parent.to))
+    ::
+        %channel
+      ?~  parent.to  &
+      =/  found  (exact:read [%channel nest.to ~] u.parent.to u.parent.to)
+      &(?=(^ found) live.u.found)
+    ==
+  ?:  held  ~
+  =/  where  (target:automation-lib (address:p to))
+  :-  ~
+  %+  rap  3
+  :~  'the first message of that thread is not in '
+      ?:(?=(%dm -.to) (cat 3 'the DM with ' where) where)
+      '; it may have been deleted'
   ==
 ::
 ::  +lane-for: the session of the bot's conversation at .to, and the
@@ -1243,12 +1270,13 @@
       ?~  parsed  (emit (fail '-32602' 'Expected owner, address and open'))
       =/  [owner=@p address=@t open=?]  u.parsed
       ?.  =(`owner owner.policy)  (emit (fail '-32602' 'Tlon owner changed'))
-      =/  to  (conversation:automation-lib address)
+      =/  to  (place:automation-lib address)
       ?~  to  (emit (fail '-32602' 'Expected a DM or channel address'))
       ?:  &(?=(%dm -.u.to) !=(owner who.u.to))
         (emit (fail '-32602' 'A scheduled DM must go to the owner'))
       ?.  head-live  (emit (fail '-32603' 'Harness head disconnected'))
       =/  reason  (unopenable u.to)
+      =?  reason  ?=(~ reason)  (orphaned u.to)
       ?^  reason  (emit (reply (pairs:enjs:format ~[['refuse' %s u.reason]])))
       =/  source  (conversation-binding u.to)
       ?>  ?=(%& -.source)
