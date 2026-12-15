@@ -12,8 +12,19 @@
   ^-  @t
   ?:  =('' topic)
     'Use action help with topic: messages (read, search, send, react), contacts (profiles), groups (channels, membership, roles), inbox (activity, mark read, notification levels and group DMs), notes (notebooks and documents), hooks (channel programs), publishing (public snapshots), files (uploads and group buckets). Read the relevant help before acting.'
+  =/  fields  (action-fields topic)
+  ?^  fields  (rap 3 topic '(' u.fields ')' ~)
   %^  cat  3  (rap 3 sending-guidance '\0a' common-help ~)
   (topic-help (topic-alias topic))
+::
+++  action-fields
+  |=  action=@t
+  ^-  (unit @t)
+  ?+  action  ~
+    %'set_group_privacy'  `'group,privacy'
+    %'set_main_chat'  `'group,channel'
+    %'get_channel_permissions'  `'group,channel'
+  ==
 ::  The index names each topic's contents; a model often asks for one of those
 ::  instead of the topic, so they lead to the topic that holds them.
 ++  topic-alias
@@ -62,6 +73,8 @@
         'A role name does not imply admin privileges. New roles are not admins. promote_member assigns an existing admin-marked role; it never turns an ordinary role into an admin role. '
         'demote_member removes ALL admin-marked roles from that member, preserving ordinary roles; the host cannot be demoted. '
         'Membership: list_group_requests(group); approve_join_request(group,ship); reject_join_request(group,ship); revoke_group_invite(group,ship); set_group_privacy(group,privacy). '
+        'set_main_chat(group,channel) selects an existing chat for everyone in the workspace. Only the host or an admin can change it. Select a replacement before deleting the main chat. '
+        'Check main_chat with get_group(group). Wait for each main chat or pin change to be visible before starting another in that group. '
         'Pins: pin_channel(channel) and unpin_channel(channel) put a channel on its workspace\'s main chat or take it off, at most 8, for everyone who can open it; group host or admin only, and never the main chat itself. '
         'Channel permissions: get_channel_permissions(group,channel); add_channel_readers/remove_channel_readers/add_channel_writers/remove_channel_writers(group,channel,role). Empty reader/writer sets allow all members; removing the last restriction opens access. Adding any reader limits reading to the listed roles, so to let only admins post while everyone reads, add admin as a writer and leave readers empty. '
         'Moderation: kick_member/ban_member/unban_member(group,ship,confirm=ship); delete_group(group,confirm=group); delete_channel(group,channel,confirm=channel); delete_role(group,role,confirm=role). Obtain explicit user authorization first. Deletions may be irreversible. Delete only what the user asked to delete: when it can\'t be found, say so and delete nothing, and a different group, channel or role needs the user to name it before a go-ahead counts. Host protection applies; only the host can delete a group, and admin-marked roles cannot be deleted through this tool. '
@@ -84,6 +97,7 @@
     :~
       'Notes (requires native %notes): list_notebooks; list_notebook_invites; get_notebook(notebook); list_notebook_members(notebook,offset?); list_folders/list_notes(notebook); get_note(notebook,note_id,revision?,offset?); note_revisions(notebook,note_id). Member roles are the native owner/editor/viewer map, not proof of current access: group notebooks additionally enforce live group reader permissions, and revoked members can remain in that map. get_notebook includes observed group channel listings/readers. '
       'create_notebook(title,group?,readers?); rename_notebook(notebook,title); delete_notebook(notebook,confirm=notebook); set_notebook_visibility(notebook,visibility=private|public,confirm=notebook); invite_to_notebook(notebook,ship); join_notebook/leave_notebook/accept_notebook_invite/decline_notebook_invite(notebook). In a group channel, a request for a notebook defaults to that channel\'s group (pass its group flag) unless the user names another group or explicitly asks for a personal standalone notebook; report an admin-rights failure rather than silently falling back to standalone. Omitted group creates a private standalone notebook outside every workspace. Supplying group creates a native group-linked Notes channel, with readers as a JSON-array string of exact group role IDs (default [] means all group members); requires group admin authority. Native Notes chooses the notebook/channel name. With account=owner and a group your owner hosts, their ship makes and hosts the notebook. create_channel(group,title,kind=notes,readers?) is an alias: omit name/description; update_channel can set description later. Creation returns its notebook and channel IDs and group_listing_verified; inspect get_notebook before writing if false. Standalone visibility=public lets anyone join as an editor; obtain explicit sharing authorization. Group notebooks use group readers instead, and standalone visibility changes are rejected for them. '
+      'restore_note reverts the text of a live note to an archived revision from note_revisions. Deleting a note removes its history permanently. '
       'Notes import: plan_notes_import(notebook,folder_id,tree); import_notes(notebook,folder_id,tree,revision,confirm=notebook/folder/folder_id). tree is a JSON-array string: [{"type":"note","title":"Name","text":"Markdown"},{"type":"folder","title":"Folder","children":[...]}]. Flat and nested batches add new items, never overwrite existing items. Max 65536 encoded bytes, 100 total nodes, 8 folder levels; titles 128 bytes and note bodies 16384 bytes. Preview first, then use its revision and confirm for exactly the same payload. Destination changes or a successful prior import invalidate the token. No implicit desktop/file reads. '
       'Diary migration: plan_notes_migration(channel,notebook?,folder_id?); migrate_notes(channel,notebook,folder_id?,revision,confirm,allow_write_widening?). First preview the locally hosted diary; create_notebook using its suggested_title, group and exact readers; then re-plan with the target notebook. Target must be locally hosted in the same group with identical readers. Use the returned revision/confirm; each application imports at most 64 notes or 128KiB, then re-plan until complete=true. Up to 5000 source rows/8MiB converted content; oversized data is rejected, never clipped. write_widening=true means former readers may gain editing rights (including open public groups); proceed only with explicit user consent and allow_write_widening="true". Source and target/permission changes invalidate the plan. Exact previously imported notes are skipped; edited/moved imports or changed source posts conflict and require manual resolution. The original diary, comments, reactions and revision history are retained unchanged, never automatically renamed/deleted; native references become readable links/text, original attribution/timestamps stay in Markdown. Never retry an uncertain batch automatically; inspect/re-plan first. '
       'create_folder(notebook,folder_id,title); rename_folder(notebook,folder_id,title); move_folder(notebook,folder_id,new_parent); delete_folder(notebook,folder_id,recursive?,confirm=folder_id). '
@@ -536,7 +550,7 @@
 ++  known-action
   |=  action=@t
   ^-  ?
-  (~(has in known-actions) action)
+  |(?=(^ (action-fields action)) (~(has in known-actions) action))
 ++  known-actions
   ^-  (set @t)
   %-  silt
@@ -554,7 +568,7 @@
       'delete_folder'  'delete_group'  'delete_hook'  'delete_message'
       'delete_note'  'delete_notebook'  'delete_role'  'delete_section'
       'demote_member'  'edit_hook'  'edit_message'  'edit_note'
-      'forward_message'  'get_channel_permissions'  'get_club'
+      'forward_message'  'get_club'
       'get_club_message'  'get_group'  'get_hook'  'get_hook_order'
       'get_message'  'get_note'  'get_note_publication'  'get_notebook'
       'get_notification_levels'  'get_profile'  'get_publication'  'help'
@@ -578,7 +592,7 @@
       'resolve_citation'  'restore_note'  'revoke_group_invite'
       'schedule_hook'  'search_bucket_files'  'search_club_history'
       'search_history'  'send_channel'  'send_club'  'send_dm'
-      'set_bucket_writers'  'set_group_privacy'  'set_hook_order'
+      'set_bucket_writers'  'set_hook_order'
       'set_notebook_visibility'  'set_notification_level'  'stop_hook'
       'unban_member'  'unmute'  'unpin_channel'  'unpin_message'
       'unpublish_note'  'unpublish_post'  'unreact'  'update_channel'

@@ -227,6 +227,10 @@
     (run-folders args prefix suffix)
   ?:  =('list_notes' action)
     (run-notes args prefix suffix)
+  =/  refusal=(unit @t)
+    ?.  |(=('restore_note' action) =('note_revisions' action))  ~
+    (revision-error args flag prefix suffix =('restore_note' action))
+  ?^  refusal  [u.refusal ~]
   ?:  |(=('get_note' action) =('note_revisions' action))
     (run-note args action prefix suffix)
   ::  Native Notes reports mutation outcomes through the request subscription.
@@ -239,6 +243,30 @@
           !>(`action:v1:n`[request-id command])
       ==
   ==
+::
+::  An empty archive can mean a new note or a deleted one. Check the
+::  live notes first, even if a subscriber still has cached revisions.
+::
+++  revision-error
+  |=  [args=json flag=flag:n prefix=path suffix=path restore=?]
+  ^-  (unit @t)
+  ?.  (lien notebooks |=(book=notebook-summary:n =(flag flag.book)))
+    `'error: cannot read this notebook to check its revisions'
+  =/  nid  (number:spec args 'note_id' 0)
+  ?>  (gth nid 0)
+  =/  live=(list note:n)
+    .^((list note:n) %gx (weld prefix (weld /notes (weld suffix /noun))))
+  ?.  (lien live |=(item=note:n =(nid id.item)))
+    `'error: note not found. Deletion removes all revisions. Only live notes can be restored.'
+  ?.  restore  ~
+  ?.  (has:spec args 'revision')  `'error: choose a revision from note_revisions'
+  =/  wanted  (number:spec args 'revision' 0)
+  =/  history=(list note-revision:n)
+    .^  (list note-revision:n)  %gx
+      (weld prefix (weld /note-history (weld suffix /(scot %ud nid)/noun)))
+    ==
+  ?:  (lien history |=(item=note-revision:n =(wanted rev.item)))  ~
+  `'error: revision not archived. Choose a revision from note_revisions.'
 ::
 ++  run-plan-import
   |=  args=json
