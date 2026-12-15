@@ -1,25 +1,31 @@
 import _ from 'lodash';
 
+import { invalidateTables } from '../db/changeListener';
 import { QueryCtx, batchEffects } from '../db/query';
 import type { TableName } from '../db/types';
 import { createDevLogger } from '../debug';
+import { getClientGeneration } from './session';
 
 const logger = createDevLogger('bufferedSubscription', false);
 
-type BufferedSubscription<T> = {
-  handler: (update: T[], ctx: QueryCtx) => Promise<void>;
-  buffered: T[];
-  urgent: boolean;
-};
-
-const bufferedSubscriptions: BufferedSubscription<any>[] = [];
+// Only retain subscriptions with work to do. The flag means that at least
+// one buffered event needs the short timer.
+type Drain = (early: boolean) => Promise<void>;
+const pending = new Map<Drain, boolean>();
+let pendingTables = new Set<TableName>();
+let urgentTimer: ReturnType<typeof setTimeout> | undefined;
+const triggerPending = _.debounce(() => flushPending(false), 200, {
+  maxWait: 1000,
+});
 
 export function createHandler<T>(
   handler: (update: T, ctx: QueryCtx) => Promise<void>,
   isUrgent?: (update: T) => boolean
 ) {
   return createBatchHandler<T>(async (updates, ctx) => {
+    const generation = getClientGeneration();
     for (const update of updates) {
+      if (generation !== getClientGeneration()) return;
       try {
         await handler(update, ctx);
       } catch (e) {
@@ -33,82 +39,67 @@ export function createBatchHandler<T>(
   handler: (update: T[], ctx: QueryCtx) => Promise<void>,
   isUrgent?: (update: T) => boolean
 ) {
-  const bufferedSubscription: BufferedSubscription<T> = {
-    handler,
-    buffered: [],
-    urgent: false,
-  };
-  bufferedSubscriptions.push(bufferedSubscription);
-  return (update: T) => {
-    bufferedSubscription.buffered.push(update);
-    triggerPending();
-    if (isUrgent?.(update) && !flushing) {
-      bufferedSubscription.urgent = true;
-      urgentTimer ??= setTimeout(() => flushPending(true), 16);
-      // Keep table refreshes bounded even in a continuous stream of posts.
-      deadlineTimer ??= setTimeout(() => {
-        triggerPending.cancel();
-        return flushPending(false);
-      }, 1000);
+  const generation = getClientGeneration();
+  let buffered: T[] = [];
+  let running = false;
+  let due: 'early' | 'regular' | undefined;
+
+  // Serialize each stream so a delete can't overtake an insert. Other streams
+  // can keep receiving messages while this handler waits for the network.
+  async function drain(early: boolean) {
+    if (running) {
+      if (!early) due = 'regular';
+      else due ??= 'early';
+      return;
     }
+    pending.delete(drain);
+    const updates = buffered;
+    buffered = [];
+    if (generation !== getClientGeneration()) return;
+    running = true;
+    const tables = pendingTables;
+    try {
+      await batchEffects('pendingSubscriptions', async (ctx) => {
+        try {
+          await handler(updates, { ...ctx, queryAccess: 'queued' });
+        } catch (e) {
+          logger.trackError('failed to process buffered event', e);
+        }
+        // If the regular flush already ran while this handler was busy,
+        // let batchEffects publish the changes immediately.
+        if (early && tables === pendingTables) {
+          ctx.pendingEffects.forEach((table) => tables.add(table));
+          ctx.pendingEffects.clear();
+        }
+      });
+    } finally {
+      running = false;
+      if (due) {
+        const next = due;
+        due = undefined;
+        void drain(next === 'early');
+      }
+    }
+  }
+
+  return (update: T) => {
+    if (generation !== getClientGeneration()) return;
+    buffered.push(update);
+    const urgent = isUrgent?.(update) ?? false;
+    pending.set(drain, urgent || pending.get(drain) === true);
+    triggerPending();
+    if (urgent) urgentTimer ??= setTimeout(() => flushPending(true), 16);
   };
 }
 
-const triggerPending = _.debounce(() => flushPending(false), 200);
-const pendingTables = new Set<TableName>();
-let urgentTimer: ReturnType<typeof setTimeout> | undefined;
-let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
-let flushing = false;
-let regularFlushDue = false;
-
-async function flushPending(urgent: boolean) {
+function flushPending(early: boolean) {
   clearTimeout(urgentTimer);
   urgentTimer = undefined;
-  if (!urgent) {
-    clearTimeout(deadlineTimer);
-    deadlineTimer = undefined;
+  if (!early) {
+    invalidateTables(pendingTables, 'pendingSubscriptions');
+    pendingTables = new Set();
   }
-  // A later delete must not overtake an insert waiting for its transaction.
-  if (flushing) {
-    regularFlushDue = true;
-    return;
-  }
-  flushing = true;
-  try {
-    await batchEffects('pendingSubscriptions', async (ctx) => {
-      if (!urgent) {
-        pendingTables.forEach((table) => ctx.pendingEffects.add(table));
-        pendingTables.clear();
-      }
-      logger.log('processing pending events');
-      for (const bufferedSubscription of bufferedSubscriptions) {
-        // Preserve order within the subscription carrying the post. Other
-        // subscriptions, especially unread counters, can still batch writes.
-        if (urgent && !bufferedSubscription.urgent) continue;
-        bufferedSubscription.urgent = false;
-        const { handler, buffered } = bufferedSubscription;
-        if (buffered.length > 0) {
-          logger.log('processing buffered events', buffered);
-          bufferedSubscription.buffered = [];
-          try {
-            await handler(buffered, ctx);
-          } catch (e) {
-            logger.trackError('failed to process buffered event', e);
-          }
-        }
-      }
-      // Row changes update individual posts immediately. Share table reads
-      // with the regular batch unless it came due during a slow handler.
-      if (urgent && deadlineTimer !== undefined) {
-        ctx.pendingEffects.forEach((table) => pendingTables.add(table));
-        ctx.pendingEffects.clear();
-      }
-    });
-  } finally {
-    flushing = false;
-    if (regularFlushDue) {
-      regularFlushDue = false;
-      void flushPending(false);
-    }
+  for (const [drain, urgent] of pending) {
+    if (!early || urgent) void drain(early);
   }
 }
