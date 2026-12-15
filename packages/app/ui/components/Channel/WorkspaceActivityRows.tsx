@@ -304,7 +304,7 @@ function GalleryTile({
       testID="WorkspaceActivityGalleryTile"
       width={GALLERY_TILE_SIZE}
       height={GALLERY_TILE_SIZE}
-      borderRadius="$m"
+      borderRadius="$l"
       overflow="hidden"
       backgroundColor="$secondaryBackground"
     >
@@ -368,7 +368,7 @@ function NoteCard({
       backgroundColor="$background"
       borderColor="$border"
       borderWidth={1}
-      borderRadius="$s"
+      borderRadius="$l"
       padding="$xl"
     >
       <YStack gap="$xl">
