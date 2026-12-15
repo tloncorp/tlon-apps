@@ -93,7 +93,7 @@ export function useProjectPinActions({
                 title: 'Remove from main chat',
                 icon: 'Close',
                 systemImage: 'xmark',
-                action: () => run(store.setProjectPins(groupId, others)),
+                action: () => run(store.pinChannelsToProject(groupId, others)),
               },
             ]
           : [];

@@ -36,8 +36,8 @@ export async function unpinChannelFromProject(
   );
 }
 
-/** Replaces the workspace's pins with these channels, in this order. */
-export async function setProjectPins(
+/** Pins these channels, in this order, after the ones already pinned. */
+export async function pinChannelsToProject(
   groupId: string,
   channelIds: readonly string[]
 ) {
