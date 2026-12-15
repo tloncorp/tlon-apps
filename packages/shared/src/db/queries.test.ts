@@ -3208,6 +3208,9 @@ test('insertPosts: removes cached posts when real posts arrive', async () => {
   expect(postsAfterReal.length).toBe(1);
   expect(postsAfterReal[0].id).toBe('real-post-id');
   expect(postsAfterReal[0].sequenceNum).toBe(5);
+  expect((await queries.getChannel({ id: channelId }))?.lastPostId).toBe(
+    realPost.id
+  );
 });
 
 test('insertPosts: keeps cached posts when no matching real post arrives', async () => {
@@ -5060,6 +5063,43 @@ describe('last post repair after channel metadata insert', () => {
     );
     await expectPreview({ groupId, channelId, postId: previous.id, at: 1000 });
     expect(await queries.getLatestChannelSequenceNum({ channelId })).toBe(101);
+  });
+
+  test('a historical send timestamp cannot clear another chat’s pending preview', async () => {
+    const channelId = '~bus';
+    await queries.insertChannels([
+      { id: channelId, type: 'dm' },
+      { id: '~ten', type: 'dm' },
+    ]);
+    const head = { channelId, sequenceNum: 10 };
+    const newest = testPost({
+      id: 'head',
+      channelId,
+      at: 2000,
+      sequenceNum: 10,
+    });
+    const pending = testPost({
+      id: 'pending',
+      channelId: '~ten',
+      at: 1000,
+      sequenceNum: 0,
+    });
+    await queries.insertChannelPosts({ posts: [newest], head });
+    await queries.insertChannelPosts({
+      posts: [{ ...pending, deliveryStatus: 'pending' }],
+    });
+    const older = testPost({ id: 'past', channelId, at: 1000, sequenceNum: 9 });
+    await queries.insertChannelPosts({ posts: [older], head });
+    expect(
+      (await queries.getChannelWithRelations({ id: '~ten' }))?.lastPost?.id
+    ).toBe(pending.id);
+
+    const confirmed = { ...pending, id: 'confirmed', sequenceNum: 1 };
+    await queries.insertChannelPosts({ posts: [confirmed] });
+    expect(
+      (await queries.getChannelWithRelations({ id: '~ten' }))?.lastPost?.id
+    ).toBe(confirmed.id);
+    expect(await queries.getPendingPosts('~ten')).toHaveLength(0);
   });
 });
 

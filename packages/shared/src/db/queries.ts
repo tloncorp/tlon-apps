@@ -2341,7 +2341,7 @@ export const insertGroups = createWriteQuery(
       const channelIds = groups.flatMap(
         (g) => g.channels?.map((c) => c.id) ?? []
       );
-      await setLastPosts(null, txCtx, channelIds);
+      await setLastPosts(null, txCtx, { channelIds });
     });
   },
   ({ groups }) => {
@@ -4263,11 +4263,7 @@ async function insertChannelsInternal(channels: Channel[], ctx: QueryCtx) {
       await insertMembers({ members: channel.members }, ctx);
     }
   }
-  await setLastPosts(
-    null,
-    ctx,
-    channels.map((c) => c.id)
-  );
+  await setLastPosts(null, ctx, { channelIds: channels.map((c) => c.id) });
 }
 
 export const insertChannels = createWriteQuery(
@@ -5559,22 +5555,14 @@ async function insertPostsBatch(
         );
       }
 
-      // Only real top-level posts (sequenceNum > 0) can replace an optimistic
-      // cached row. Optimistic-send batches and reply-only batches are all
-      // sequenceNum = 0 and can skip the scan entirely.
-      const cacheReplacers = posts.filter(
-        (p) => p.type !== 'reply' && (p.sequenceNum ?? 0) > 0
+      const replaced = await perfTime(
+        'insertPostsBatch.deleteReplacedCachedPosts',
+        () => deleteReplacedCachedPosts(posts, ctx),
+        { count: posts.length }
       );
-      if (cacheReplacers.length) {
-        await perfTime(
-          'insertPostsBatch.deleteReplacedCachedPosts',
-          () => deleteReplacedCachedPosts(cacheReplacers, ctx),
-          { candidates: cacheReplacers.length }
-        );
-      }
 
       logger.log('inserted posts');
-      if (!historyOnly || recovered) {
+      if (!historyOnly || recovered || replaced) {
         await perfTime(
           'insertPostsBatch.setLastPosts',
           () =>
@@ -5583,20 +5571,13 @@ async function insertPostsBatch(
                   [...new Set(posts.map((p) => p.channelId))],
                   ctx
                 )
-              : setLastPosts(posts, ctx),
+              : setLastPosts(posts, ctx, { replaced }),
           { channels: uniqueChannels }
         );
         // Edits can change the visible preview without advancing the server head.
         ctx.pendingEffects.add('channels');
       }
       logger.log('set last posts');
-      await perfTime('insertPostsBatch.clearMatchedPendingPosts', () =>
-        clearMatchedPendingPosts(
-          posts.filter((p) => p.deliveryStatus !== 'pending'),
-          ctx
-        )
-      );
-      logger.log('clear matched pending');
       confirmedEdits.forEach(() =>
         trackEvent(domain.AnalyticsEvent.PostEditCompleted)
       );
@@ -5735,7 +5716,7 @@ async function reconcileLastPosts(channelIds: string[], ctx: QueryCtx) {
         )
       )
     );
-  await setLastPosts(null, ctx, channelIds);
+  await setLastPosts(null, ctx, { channelIds });
 }
 
 function isPostsUniqueViolation(e: unknown) {
@@ -5754,24 +5735,41 @@ function channelKind(channelId: string) {
     : 'other';
 }
 
-async function deleteReplacedCachedPosts(replacers: Post[], ctx: QueryCtx) {
-  if (!replacers.length) return;
-  // Look up each incoming tuple in cache_id before excluding replies (which
-  // also have sequence_number = 0). With parent_id IS NULL inside the lookup,
-  // SQLite can scan every top-level message for a single page.
-  const keys = replacers.map((p) => [p.channelId, p.authorId, p.sentAt]);
-  await ctx.db.delete($posts).where(
-    and(
-      isNull($posts.parentId),
-      sql`rowid IN (
-          SELECT ${$posts}.rowid FROM json_each(${JSON.stringify(keys)}) AS incoming
-          JOIN ${$posts} ON ${$posts.channelId} = json_extract(incoming.value, '$[0]')
-            AND ${$posts.authorId} = json_extract(incoming.value, '$[1]')
-            AND ${$posts.sentAt} = json_extract(incoming.value, '$[2]')
-            AND ${$posts.sequenceNum} = 0
-        )`
-    )
-  );
+// Match both optimistic and pending copies by the cache_id prefix. A
+// timestamp alone can also belong to another author or conversation.
+async function deleteReplacedCachedPosts(posts: Post[], ctx: QueryCtx) {
+  const keys = [];
+  for (const p of posts) {
+    const replacesCached = p.type !== 'reply' && (p.sequenceNum ?? 0) > 0;
+    const clearsPending = p.deliveryStatus !== 'pending';
+    if (replacesCached || clearsPending) {
+      keys.push([
+        p.channelId,
+        p.authorId,
+        p.sentAt,
+        replacesCached,
+        clearsPending,
+      ]);
+    }
+  }
+  if (!keys.length) return false;
+
+  // Drive the lookup from the incoming keys, including on long histories.
+  // Only a real top-level post can supersede a sequence-zero cached send.
+  const removed = await ctx.db
+    .delete($posts)
+    .where(sql`rowid IN (
+      SELECT ${$posts}.rowid FROM json_each(${JSON.stringify(keys)}) AS incoming
+      CROSS JOIN ${$posts} ON ${$posts.channelId} = json_extract(incoming.value, '$[0]')
+        AND ${$posts.authorId} = json_extract(incoming.value, '$[1]')
+        AND ${$posts.sentAt} = json_extract(incoming.value, '$[2]')
+      WHERE (json_extract(incoming.value, '$[3]') AND ${$posts.sequenceNum} = 0
+             AND ${$posts.parentId} IS NULL)
+         OR (json_extract(incoming.value, '$[4]') AND ${$posts.deliveryStatus} = 'pending')
+    )`)
+    .returning(changeMarker)
+    .get();
+  return !!removed;
 }
 
 export const resetHiddenPosts = createWriteQuery(
@@ -5804,16 +5802,18 @@ export const getHiddenPosts = createReadQuery(
 async function setLastPosts(
   newPosts: Post[] | null,
   ctx: QueryCtx,
-  affectedChannelIds?: string[]
+  options: { channelIds?: string[]; replaced?: boolean }
 ) {
   const channelIds =
-    affectedChannelIds ??
+    options.channelIds ??
     (newPosts ? [...new Set(newPosts.map((p) => p.channelId))] : undefined);
 
   // Single-channel fast path — the common receive case.
   // Monotonic UPDATE driven by the incoming batch avoids correlated subqueries
-  // and only advances lastPost* forward.
+  // and only advances lastPost* forward. A confirmation can keep the same
+  // timestamp while replacing the head id, so recompute after a replacement.
   if (
+    !options.replaced &&
     newPosts?.length &&
     channelIds?.length === 1 &&
     !(await tombstonesChannelHead(newPosts, channelIds[0], ctx))
@@ -6048,23 +6048,6 @@ async function setLastPostsMonotonic(newPosts: Post[], ctx: QueryCtx) {
       lastPostAt: sql`CASE WHEN ${$groups.lastPostAt} IS NULL OR ${newAt} > ${$groups.lastPostAt} THEN ${newAt} ELSE ${$groups.lastPostAt} END`,
     })
     .where(eq($groups.id, groupId));
-}
-
-// Delete any pending posts whose sentAt matches the incoming sentAt.
-// We do this manually as pending post ids do not correspond to server-side post ids.
-async function clearMatchedPendingPosts(posts: Post[], ctx: QueryCtx) {
-  if (!posts.length) {
-    return;
-  }
-  return await ctx.db.delete($posts).where(
-    and(
-      eq($posts.deliveryStatus, 'pending'),
-      inArray(
-        $posts.sentAt,
-        posts.map((p) => p.sentAt)
-      )
-    )
-  );
 }
 
 export const updatePost = createWriteQuery(
