@@ -353,43 +353,34 @@ function GalleryTile({
 function NoteCard({
   title,
   body,
-  cover,
   onPress,
 }: {
   title: string | null;
   body: string | null;
-  cover?: string | null;
   onPress: () => void;
 }) {
+  // Drawn as a page: the note's opening, as it reads in the note itself.
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       testID="WorkspaceActivityNote"
-      backgroundColor="$secondaryBackground"
-      borderRadius="$l"
-      overflow="hidden"
+      backgroundColor="$background"
+      borderColor="$border"
+      borderWidth={1}
+      borderRadius="$s"
+      paddingHorizontal="$2xl"
+      paddingVertical="$xl"
+      gap="$m"
     >
-      {cover ? (
-        <Image
-          source={{ uri: cover }}
-          width="100%"
-          height={70}
-          contentFit="cover"
-          fallback={null}
-        />
-      ) : null}
-      {/* Type as a note reference in a message shows it. */}
-      <YStack padding="$l" gap="$m">
-        <Text size="$label/3xl" numberOfLines={2}>
-          {title || 'Untitled note'}
+      <Text size="$label/3xl" numberOfLines={2}>
+        {title || 'Untitled note'}
+      </Text>
+      {body ? (
+        <Text size="$body" numberOfLines={3}>
+          {body}
         </Text>
-        {body ? (
-          <Text size="$body" color="$secondaryText" numberOfLines={3}>
-            {body}
-          </Text>
-        ) : null}
-      </YStack>
+      ) : null}
     </Pressable>
   );
 }
@@ -421,7 +412,6 @@ function NotebookPostRow({ row, channel }: { row: Row; channel: db.Channel }) {
         <NoteCard
           title={post.title}
           body={post.textContent}
-          cover={post.image}
           onPress={handlePress}
         />
       ) : null}

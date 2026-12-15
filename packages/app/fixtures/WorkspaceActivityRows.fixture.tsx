@@ -185,7 +185,7 @@ function Rows({ split }: { split: boolean }) {
     return null;
   }
   return (
-    <FixtureWrapper fillWidth fillHeight backgroundColor="$background">
+    <FixtureWrapper fillWidth fillHeight safeArea backgroundColor="$background">
       <ScrollView>
         {split ? (
           rows.map((row) => (
