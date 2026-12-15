@@ -91,20 +91,22 @@ function Chip({
 }
 
 function Match({ text, input }: { text: string; input: string }) {
-  const { words } = searchTerms(input);
+  const { query, words } = searchTerms(input);
+  // Keep a complete phrase or display name together when it occurs verbatim.
+  const terms = words.length > 1 ? [query, ...words] : words;
   const lower = text.toLowerCase();
   const spans = [];
   let start = 0;
   while (start < text.length) {
-    const matches = words
+    const matches = terms
       .map((word) => ({ index: lower.indexOf(word, start), word }))
       .filter((m) => m.index >= 0)
-      .sort((a, b) => a.index - b.index);
+      .sort((a, b) => a.index - b.index || b.word.length - a.word.length);
     if (!matches.length) break;
     const { index, word } = matches[0];
     spans.push(
       text.slice(start, index),
-      <HighlightedText key={index}>
+      <HighlightedText key={index} color="$primaryText" fontWeight="600">
         {text.slice(index, index + word.length)}
       </HighlightedText>
     );
@@ -171,34 +173,54 @@ export const UniversalSearchRow = memo(function UniversalSearchRow({
       <YStack
         borderBottomWidth={1}
         borderColor="$border"
-        paddingVertical="$xl"
-        gap="$s"
+        paddingVertical="$l"
+        gap="$xs"
       >
+        {/* A highlighted span paints its full line box. Trimming adjacent
+            rows of text lets that background cover the author's descenders. */}
         <XStack gap="$m" alignItems="center">
           <Text
             flex={1}
+            minWidth={0}
             numberOfLines={1}
-            size="$label/s"
+            size="$label/m"
+            trimmed={false}
             color="$secondaryText"
           >
             {[hit.location, label].join(' · ')}
           </Text>
-          <Text size="$label/s" color="$secondaryText">
+          <Text
+            size="$label/m"
+            trimmed={false}
+            flexShrink={0}
+            numberOfLines={1}
+            color="$secondaryText"
+          >
             {hit.time ? new Date(hit.time).toLocaleDateString() : ''}
           </Text>
         </XStack>
         {hit.title || (hit.author && hit.author !== hit.location) ? (
-          <Text size="$label/l" numberOfLines={2}>
+          <Text
+            size="$label/l"
+            trimmed={false}
+            fontWeight="600"
+            numberOfLines={2}
+          >
             <Match text={hit.title || hit.author} input={input} />
           </Text>
         ) : null}
         {hit.snippet ? (
-          <Text size="$body" numberOfLines={3}>
+          <Text size="$body" trimmed={false} numberOfLines={3}>
             <Match text={hit.snippet} input={input} />
           </Text>
         ) : undefined}
         {hit.title && hit.author ? (
-          <Text size="$label/s" color="$secondaryText" numberOfLines={1}>
+          <Text
+            size="$label/m"
+            trimmed={false}
+            color="$secondaryText"
+            numberOfLines={1}
+          >
             {hit.author}
           </Text>
         ) : null}

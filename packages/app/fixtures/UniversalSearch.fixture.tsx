@@ -14,11 +14,27 @@ export default (
       hit={{
         ...common,
         kind: 'message',
+        id: '1',
+        key: 'mention',
+        author: '~ten',
+        title: '',
+        snippet: 'Bright violet @Solar Finch',
+      }}
+      input='"bright violet @Solar Finch"'
+      onOpen={() => {}}
+    />
+    <UniversalSearchRow
+      hit={{
+        ...common,
+        kind: 'message',
         id: '2',
         key: 'reply',
         parentId: '1',
         title: '',
-        snippet: 'We changed the onboarding flow yesterday.',
+        author: 'Maya García',
+        location: 'Sato › Product research and onboarding',
+        snippet:
+          'Onboarding is ready for another pass. Can we review the welcome message and the first invitation together?',
       }}
       input="onboarding"
       onOpen={() => {}}
