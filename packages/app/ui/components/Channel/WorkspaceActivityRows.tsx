@@ -100,11 +100,14 @@ function RowFrame({
   row,
   channel,
   summary,
+  onPress,
   children,
 }: {
   row: Row;
   channel: db.Channel;
   summary: ReactNode;
+  /** In place of opening the row where it starts. */
+  onPress?: () => void;
   children?: ReactNode;
 }) {
   const openRow = useOpenWorkspaceActivityRow();
@@ -115,7 +118,7 @@ function RowFrame({
   return (
     <YStack paddingHorizontal="$l" paddingTop="$l" paddingBottom="$xs">
       <Pressable
-        onPress={handlePress}
+        onPress={onPress ?? handlePress}
         accessibilityRole="button"
         testID="WorkspaceActivityLine"
       >
@@ -501,7 +504,13 @@ function FilesRow({ row, channel }: { row: Row; channel: db.Channel }) {
   );
   const more = files.length - SHOWN_FILES;
   return (
-    <RowFrame row={row} channel={channel} summary={summary}>
+    <RowFrame
+      row={row}
+      channel={channel}
+      summary={summary}
+      // The folder the bar shows, which a move can change since the upload.
+      onPress={files.length ? handleOpenFolder : undefined}
+    >
       {files.length ? (
         <YStack
           backgroundColor="$secondaryBackground"
