@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>Eyre transport comparison</title>
+<style>
+body{font:16px system-ui;background:#f6f7f9;color:#17202b;max-width:1400px;margin:48px auto;padding:0 24px}h1{font-size:30px}button,input{font:inherit;padding:10px 14px;margin:4px;border:1px solid #b8c2cd;border-radius:8px}button{cursor:pointer;background:white}table{border-collapse:collapse;width:100%;margin:24px 0;background:white}th,td{text-align:left;padding:12px;border-bottom:1px solid #dde2e8}pre{background:#17202b;color:#e1eaf4;padding:20px;border-radius:10px;white-space:pre-wrap;max-height:400px;overflow:auto}.note{color:#526170;line-height:1.6}
+</style></head>
+<body>
+<h1>Eyre transport comparison</h1>
+<p class="note">Same browser, ship and API client. Compares acknowledged <code>helm-hi</code> pokes or real Messages posts and their delivered facts. Run only against a disposable test ship. SSE stays the app default.</p>
+<label>Ship access code <input id="code" type="password" autocomplete="off"></label>
+<button id="login">Sign in</button>
+<button id="run">Compare SSE and WebSocket</button>
+<button id="auto">Check automatic fallback</button>
+<p><button id="prepare">Create test Messages channel</button><label>Messages channel <input id="channel" placeholder="Empty uses helm-hi"></label></p>
+<p id="status" role="status">Ready. Sign in to the proxied test ship.</p>
+<table><thead><tr><th>Transport</th><th>Open</th><th>Ack P50</th><th>Ack P95</th><th>Fact P50 (ms)</th><th>Fact P95 (ms)</th><th>Pokes/s</th><th>Failures</th><th>PUTs / streams / sockets</th></tr></thead><tbody id="results"></tbody></table>
+<pre id="log"></pre>
+<script type="module" src="/e2e/transport-benchmark.ts"></script>
+</body></html>
