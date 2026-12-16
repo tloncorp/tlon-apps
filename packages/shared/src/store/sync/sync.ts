@@ -193,6 +193,12 @@ export const syncInitData = async (
   const initData = await syncQueue.add('init', syncCtx, () =>
     api.getInitData()
   );
+  // Search previews can include posts outside SQLite's synchronized window.
+  // Publish the IDs on receipt so the deferred writer cannot undo a newer
+  // live hide or show. Only the current login can install a snapshot.
+  if (generation === getClientGeneration()) {
+    updateSession({ hiddenPostIds: new Set(initData.hiddenPostIds) });
+  }
   logger.crumb('got init data from api');
   initializeJoinedSet(initData.unreads);
   useLureState.getState().start();
@@ -255,14 +261,6 @@ export const syncInitData = async (
       .insertPinnedItems(initData.pins, queryCtx)
       .then(() => logger.crumb('inserted pinned items'));
 
-    // Store hidden post IDs to apply after posts are synced
-    // This avoids the race condition where IDs arrive before posts exist
-    if (initData.hiddenPostIds && initData.hiddenPostIds.length > 0) {
-      (globalThis as any).__tempHiddenPostIds = initData.hiddenPostIds;
-      logger.crumb(
-        `stored ${initData.hiddenPostIds.length} hidden post IDs for later`
-      );
-    }
     await db
       .insertBlockedContacts({ blockedIds: initData.blockedUsers }, queryCtx)
       .then(() => logger.crumb('inserted blocked users'));
@@ -2156,6 +2154,21 @@ async function writeBucketWriters(
   await db.setBucketRevision({ channelId, revision }, ctx);
 }
 
+async function updatePostVisibility(
+  id: string,
+  hidden: boolean,
+  ctx: QueryCtx
+) {
+  const previous = getSession()?.hiddenPostIds;
+  if (previous && previous.has(id) !== hidden) {
+    const hiddenPostIds = new Set(previous);
+    if (hidden) hiddenPostIds.add(id);
+    else hiddenPostIds.delete(id);
+    updateSession({ hiddenPostIds });
+  }
+  await db.updatePost({ id, hidden }, ctx);
+}
+
 export const handleChannelsUpdate = async (
   update: api.ChannelsUpdate,
   ctx: QueryCtx
@@ -2209,10 +2222,12 @@ export const handleChannelsUpdate = async (
       await db.recomputeChannelLastPost({ channelId: update.channelId }, ctx);
       break;
     case 'hidePost':
-      await db.updatePost({ id: update.postId, hidden: true }, ctx);
-      break;
     case 'showPost':
-      await db.updatePost({ id: update.postId, hidden: false }, ctx);
+      await updatePostVisibility(
+        update.postId,
+        update.type === 'hidePost',
+        ctx
+      );
       break;
     case 'updateReactions': {
       // Check if any reactions contain shortcodes
@@ -2269,10 +2284,12 @@ export const handleChatUpdate = async (
 
   switch (update.type) {
     case 'showPost':
-      await db.updatePost({ id: update.postId, hidden: false }, ctx);
-      break;
     case 'hidePost':
-      await db.updatePost({ id: update.postId, hidden: true }, ctx);
+      await updatePostVisibility(
+        update.postId,
+        update.type === 'hidePost',
+        ctx
+      );
       break;
     case 'addPost':
       await handleAddPost(update.post, update.replyMeta, ctx);
@@ -3131,18 +3148,16 @@ export const syncStart = async (
         logger.crumb('finished writing latest posts');
 
         // Now that posts are synced, apply any hidden post IDs we stored earlier
-        const hiddenPostIds = (globalThis as any).__tempHiddenPostIds;
-        if (hiddenPostIds && hiddenPostIds.length > 0) {
+        const hiddenPostIds = getSession()?.hiddenPostIds;
+        if (hiddenPostIds?.size && startGeneration === getClientGeneration()) {
           try {
-            await db.resetHiddenPosts(hiddenPostIds, queryCtx);
+            await db.resetHiddenPosts([...hiddenPostIds], queryCtx);
             logger.crumb(
-              `applied ${hiddenPostIds.length} hidden post IDs after sync`
+              `applied ${hiddenPostIds.size} hidden post IDs after sync`
             );
           } catch (e) {
             logger.error('Failed to apply hidden posts after sync:', e);
             // Don't fail the entire sync if this fails
-          } finally {
-            delete (globalThis as any).__tempHiddenPostIds;
           }
         }
 

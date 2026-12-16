@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { getRecentSearchMessages, getSearchMessages } from '../db';
 import { invalidateTables } from '../db/changeListener';
 import type { Directory } from './searchResults';
+import { updateSession } from './session';
 import { useUniversalSearch } from './useUniversalSearch';
 
 vi.mock('@tloncorp/api', () => ({
@@ -125,6 +126,7 @@ beforeEach(async () => {
   testPeople = [];
   selected = {};
   prefetchChannel = false;
+  updateSession({ hiddenPostIds: new Set() });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers({
     toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'],
@@ -139,6 +141,7 @@ beforeEach(async () => {
 afterEach(() => {
   act(() => renderer?.unmount());
   renderer = undefined;
+  updateSession(null);
   client.clear();
   vi.clearAllMocks();
   vi.useRealTimers();
@@ -678,6 +681,52 @@ test('a rapid edit in a deeper chat preview never paints the earlier word', asyn
   expect(renderer?.toJSON()).toBe('loading');
   await advance(20);
   expect(current.results[0]?.snippet).toBe('scheduled already');
+});
+
+test('uncached previews require ship visibility and follow live hides without downloading again', async () => {
+  const post = (id: string) => ({
+    id,
+    type: 'chat' as const,
+    channelId: chat.id,
+    authorId: '~zod',
+    textContent: 'reviewed ' + id,
+    sentAt: Number(id),
+    receivedAt: Number(id),
+  });
+  act(() => updateSession({ hiddenPostIds: undefined }));
+  vi.mocked(getInitialPosts).mockResolvedValueOnce([
+    { ...post('1'), replies: [post('2')] },
+    { ...post('3'), replies: [post('4'), post('5')] },
+  ]);
+  vi.mocked(getChannelPosts).mockResolvedValueOnce({
+    posts: [post('1'), post('3'), post('6')],
+    numStubs: 0,
+    numDeletes: 0,
+    newestSequenceNum: 6,
+  });
+  // No SQLite rows exist for these IDs after a local cache rebuild.
+  vi.mocked(getRecentSearchMessages).mockImplementation(
+    async ({ preview }) => preview
+  );
+  prefetchChannel = true;
+  selected = { channelId: chat.id };
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ['searchPreview'] });
+  });
+  render('reveiwed');
+  await advance(100);
+  expect(current.results).toEqual([]);
+  act(() => updateSession({ hiddenPostIds: new Set(['1', '4', '6']) }));
+  await advance(20);
+  expect(current.results.map((r) => r.id)).toEqual(['5', '3']);
+  act(() => updateSession({ hiddenPostIds: new Set(['1', '3', '6']) }));
+  expect(current.results).toEqual([]);
+  act(() => updateSession({ hiddenPostIds: new Set(['1', '3']) }));
+  expect(current.results.map((r) => r.id)).toEqual(['6']);
+  act(() => updateSession(null));
+  expect(current.results).toEqual([]);
+  expect(getChannelPosts).toHaveBeenCalledTimes(1);
+  vi.mocked(getRecentSearchMessages).mockReset();
 });
 
 test('a preview goes through local visibility checks and disappears on leaving the chat', async () => {

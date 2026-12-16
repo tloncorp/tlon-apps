@@ -139,7 +139,8 @@ export function combineSearchHits(
   files: FileRow[],
   indexed: IndexedHit[],
   local: IndexedHit[],
-  mentions?: ReadonlySet<string>
+  mentions?: ReadonlySet<string>,
+  hiddenPostIds?: ReadonlySet<string>
 ): SearchResult[] {
   const { query, words, phrase } = searchTerms(input);
   if (!query) return [];
@@ -159,6 +160,12 @@ export function combineSearchHits(
   for (const hit of [...fileHits(files), ...local, ...indexed]) {
     const room = rooms.get(hit.channelId);
     if (!room || hit.time < filters.since) continue;
+    if (
+      hit.kind === 'message' &&
+      (hiddenPostIds?.has(hit.id) ||
+        (hit.parentId && hiddenPostIds?.has(hit.parentId)))
+    )
+      continue;
     if (
       people.get(room.id)?.blocked ||
       (hit.author && people.get(hit.author)?.blocked)

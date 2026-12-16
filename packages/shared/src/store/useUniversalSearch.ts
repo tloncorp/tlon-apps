@@ -27,6 +27,7 @@ import {
   type SearchFilters,
 } from './searchResults';
 import { canCorrectWord } from './searchText';
+import { useCurrentSession } from './session';
 import { useKeyFromQueryDeps } from './useKeyFromQueryDeps';
 
 const logger = createDevLogger('universal search', false);
@@ -125,6 +126,10 @@ export function useUniversalSearch(
     retry: false,
     gcTime: 0,
   });
+  // Neither preview carries the ship's hidden IDs. Until init arrives,
+  // keep local search working with SQLite rows alone.
+  const hiddenPostIds = useCurrentSession()?.hiddenPostIds;
+  const includePreview = hiddenPostIds !== undefined;
   const recent = useQuery({
     queryKey: [
       'recentSearchMessages',
@@ -133,17 +138,22 @@ export function useUniversalSearch(
       ids,
       preview.dataUpdatedAt,
       outline.dataUpdatedAt,
+      includePreview,
     ],
     enabled: !!ids.length,
     queryFn: () =>
       db.getRecentSearchMessages({
         ids,
-        preview: mergeChannelPreview(preview.data ?? [], outline.data),
+        preview: includePreview
+          ? mergeChannelPreview(preview.data ?? [], outline.data)
+          : [],
       }),
     // A snapshot is an addition to the same user's saved rows. Scope and
     // visibility are checked again against the current directory on merge.
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[2] === user ? previous : undefined,
+      includePreview && previousQuery?.queryKey[2] === user
+        ? previous
+        : undefined,
     retry: false,
     gcTime: 0,
   });
@@ -321,7 +331,8 @@ export function useUniversalSearch(
         ? (remote.data?.pages.flatMap((p) => p.hits) ?? [])
         : [],
       local,
-      mentions
+      mentions,
+      hiddenPostIds
     );
   }, [
     active,
@@ -330,6 +341,7 @@ export function useUniversalSearch(
     findRecent,
     lookup,
     mentions,
+    hiddenPostIds,
     phrase,
     messages.data,
     notes.data,

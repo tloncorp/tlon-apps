@@ -69,6 +69,7 @@ import {
   prefetchMissingBotDm,
   syncChannelThreadUnreads,
   handleAddPost,
+  handleChannelsUpdate,
   handleChatUpdate,
   handleDiscontinuity,
   handleDmStatus,
@@ -1219,6 +1220,44 @@ describe('publishing the first open DM during startup', () => {
       init.mockRestore();
     }
   });
+});
+
+test('hidden IDs survive missing SQLite rows and track both chat and channel updates', async () => {
+  const init = api.toInitData(groupsInitData, { currentUserId: '~zod' });
+  const fetch = vi.spyOn(api, 'getInitData').mockResolvedValue({
+    ...init,
+    hiddenPostIds: ['1'],
+  });
+  try {
+    await syncInitData();
+    expect(getSession()?.hiddenPostIds).toEqual(new Set(['1']));
+    await batchEffects('test:hide', async (ctx) => {
+      await handleChannelsUpdate({ type: 'hidePost', postId: '2' }, ctx);
+      await handleChatUpdate({ type: 'showPost', postId: '1' }, ctx);
+    });
+    expect(getSession()?.hiddenPostIds).toEqual(new Set(['2']));
+    await batchEffects('test:show', async (ctx) => {
+      await handleChannelsUpdate({ type: 'showPost', postId: '2' }, ctx);
+      await handleChatUpdate({ type: 'hidePost', postId: '3' }, ctx);
+    });
+    expect(getSession()?.hiddenPostIds).toEqual(new Set(['3']));
+    fetch.mockResolvedValue({ ...init, hiddenPostIds: [] });
+    await syncInitData();
+    expect(getSession()?.hiddenPostIds).toEqual(new Set());
+    const delayed = await syncInitData(undefined, undefined, true);
+    await batchEffects('test:lateHide', (ctx) =>
+      handleChannelsUpdate({ type: 'hidePost', postId: '4' }, ctx)
+    );
+    await delayed();
+    expect(getSession()?.hiddenPostIds).toEqual(new Set(['4']));
+    const write = await syncInitData(undefined, undefined, true);
+    updateInitializedClient(false);
+    await write();
+    expect(getSession()?.hiddenPostIds).toBeUndefined();
+  } finally {
+    fetch.mockRestore();
+    updateSession(null);
+  }
 });
 
 test('ensureDmInviteChannel inserts a pending single-DM invite from backend invites', async () => {
