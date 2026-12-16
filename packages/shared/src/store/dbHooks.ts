@@ -3,6 +3,7 @@ import {
   UseQueryOptions,
   UseQueryResult,
   skipToken,
+  useQueries,
   useQuery,
 } from '@tanstack/react-query';
 import * as api from '@tloncorp/api';
@@ -704,15 +705,33 @@ export const useWorkspaceItemActivity = (groupId?: string | null) => {
   return data ?? noWorkspaceActivity;
 };
 
-/** Posts by id, without deleted or hidden ones. */
-export const usePostsByIds = (postIds: string[]) => {
-  const depsKey = useKeyFromQueryDeps(db.getPostsByIds);
-  return useQuery({
-    enabled: postIds.length > 0,
-    queryKey: ['postsByIds', depsKey, postIds.join(',')],
-    queryFn: () => db.getPostsByIds({ postIds }),
+/**
+ * Posts by id, without deleted or hidden ones, in the order asked for. Each
+ * refreshes only when it changes, through the per-post invalidation that
+ * ['post', id] keys get, so a message elsewhere doesn't reload them all.
+ */
+export const usePostsByIds = (postIds: string[]) =>
+  useQueries({
+    queries: postIds.map((id) => ({
+      queryKey: ['post', id, 'byId'],
+      staleTime: Infinity,
+      gcTime: PER_POST_GC_TIME_MS,
+      queryFn: async () =>
+        (await db.getPostsByIds({ postIds: [id] }))[0] ?? null,
+    })),
+    combine: combinePostsByIds,
   });
-};
+
+type PostById = Awaited<ReturnType<typeof db.getPostsByIds>>[number];
+
+/** Declared once, so useQueries can keep its result between renders. */
+function combinePostsByIds(results: UseQueryResult<PostById | null>[]) {
+  return {
+    data: results.every((result) => result.isSuccess)
+      ? results.flatMap((result) => (result.data ? [result.data] : []))
+      : undefined,
+  };
+}
 
 /** A workspace's channel and thread unread rows. */
 export const useWorkspaceUnreads = (groupId?: string | null) => {
