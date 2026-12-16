@@ -1750,6 +1750,10 @@
   ::    a bot, whatever its seat there, and %channels would keep a channel
   ::    whose group is missing.
   ::
+  ::    a channel's name is unique on its host across all its groups, and
+  ::    %channels crashes on a name it already has, so a taken name is
+  ::    refused in words the bot can act on.
+  ::
   ++  de-bar
     |=  =command:v1:sd
     ^-  (unit @t)
@@ -1763,12 +1767,30 @@
     ?~  group  ~
     =/  who=@t  (scot %p our.bowl)
     ?.  =(p.u.group our.bowl)  `(cat 3 who ' does not host that group')
-    =/  base=path  /(scot %p our.bowl)/groups/(scot %da now.bowl)
-    ?:  ?&  .^(? %gu (weld base /$))
-            .^(? %gu (weld base /groups/(scot %p p.u.group)/[q.u.group]))
+    ?.  ?&  .^(? %gu (de-scry %groups /$))
+            .^(? %gu (de-scry %groups /groups/(scot %p p.u.group)/[q.u.group]))
+        ==
+      `(cat 3 who ' has no such group')
+    ?.  ?=(%create-channel -.command)  ~
+    =*  name  name.create-channel.command
+    =/  nest=path  /[kind.create-channel.command]/(scot %p our.bowl)/[name]
+    =/  has
+      |=  [=dude:gall =path]
+      ^-  ?
+      ?&  .^(? %gu (de-scry dude /$))
+          .^(? %gu (de-scry dude path))
+      ==
+    ?.  ?|  (has %channels (weld /v1 nest))
+            (has %channels-server (weld /v0/v-channels nest))
         ==
       ~
-    `(cat 3 who ' has no such group')
+    `(rap 3 who ' already has a channel named ' name ~)
+  ::  +de-scry: a scry path into a local agent
+  ::
+  ++  de-scry
+    |=  [=dude:gall =path]
+    ^-  ^path
+    (weld /(scot %p our.bowl)/[dude]/(scot %da now.bowl) path)
   ::  +de-handle-run-sign: the local agent's ack is the command's answer
   ::
   ++  de-handle-run-sign
@@ -1856,7 +1878,7 @@
       ==
     =?  cor  ?=(%refused -.result)
       %:  de-tell  %info  'Command Barred'
-          ~['refusing a bot\'s command about a group this ship does not host or have']
+          ~['refusing a bot\'s command about a group this ship does not host or have, or a channel name it uses']
           (de-log-props id 'bot' bot)
       ==
     =?  cor  ?=(%expired -.result)

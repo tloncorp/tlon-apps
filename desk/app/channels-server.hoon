@@ -44,7 +44,7 @@
   +$  card  card:guard
   +$  rail  rail:guard
   +$  current-state
-    $:  %15
+    $:  %16
         =v-channels:v10:cv
         =hooks:h
         =pimp:imp
@@ -153,13 +153,15 @@
   =?  old  ?=(%12 -.old)  (state-12-to-13 old)
   =?  old  ?=(%13 -.old)  (state-13-to-14 old)
   =?  old  ?=(%14 -.old)  (state-14-to-15 old)
-  ?>  ?=(%15 -.old)
+  =?  cor  ?=(%15 -.old)  (emit %pass /load/purge %arvo %b %wait now.bowl)
+  =?  old  ?=(%15 -.old)  old(- %16)
+  ?>  ?=(%16 -.old)
   =.  state  (recompile-hooks old)
   inflate-io
   ::  we drop hooks cores and state to avoid vase migration shenanigans
   ::
   ++  recompile-hooks
-    |=  s=state-15
+    |=  s=state-16
     ^-  current-state
     %=  s
         hooks.hooks
@@ -209,7 +211,8 @@
     ==
   ::
   +$  versioned-state
-    $%  state-15
+    $%  state-16
+        state-15
         state-14
         state-13
         state-12
@@ -226,6 +229,7 @@
         state-1
         state-0
     ==
+  +$  state-16  _%*(. *state-15 - %16)
   +$  state-15
     $:  %15
         =v-channels:v10:cv
@@ -829,6 +833,9 @@
     ``unsafe+noun+!>(v-channels)
       [%x %v0 %hooks ~]
     ``hook-full+hooks
+  ::
+      [%u %v0 %v-channels =kind:c ship=@ name=@ ~]
+    ``loob+(~(has by v-channels) kind.pole (slav %p ship.pole) name.pole)
   ==
 ::
 ++  arvo
@@ -838,9 +845,67 @@
   ?+  pole  ~|(bad-arvo-take/pole !!)
       [%hooks rest=*]
     (wake-hook rest.pole)
+  ::
+      [%load %purge ~]
+    purge-orphans
   ==
 ::
 ++  watch-groups  (safe-watch /groups [our.bowl %groups] /v1/groups)
+::  +purge: delete the channels .nests, whose group is gone
+::
+::    %groups leaves a deleted group's channels on every member, but the
+::    host's copies would stay here forever and hold their names, so a new
+::    channel of the same name would never be made.  subscribers are
+::    kicked first: a ship that stayed subscribed would otherwise get the
+::    updates of a later channel that reuses the name.
+::
+++  purge
+  |=  nests=(list nest:c)
+  ^+  cor
+  %+  roll  nests
+  |=  [=nest:c =_cor]
+  =/  ca  (ca-abed:ca-core:(purge-hooks:cor nest) nest)
+  =/  paths  ca-subscription-paths:ca
+  =?  ca  ?=(^ paths)  (give:ca %kick paths ~)
+  ca-abet:ca(gone &)
+::  +purge-hooks: forget the hook order, waits and cron jobs of .nest
+::
+++  purge-hooks
+  |=  =nest:c
+  ^+  cor
+  =.  order.hooks  (~(del by order.hooks) nest)
+  =.  cor
+    %+  roll  ~(tap by waiting.hooks)
+    |=  [[id=id-wait:h =origin:h *] =_cor]
+    ?.  =(nest origin)  cor
+    =.  cor  (unschedule-waiting:cor id)
+    cor(waiting.hooks (~(del by waiting.hooks.cor) id))
+  %+  roll  ~(tap by crons.hooks)
+  |=  [[id=id-hook:h =cron:h] =_cor]
+  ?~  job=(~(get by cron) nest)  cor
+  =.  cor  (unschedule-cron:cor nest u.job)
+  cor(crons.hooks (~(put by crons.hooks.cor) id (~(del by cron) nest)))
+::  +purge-orphans: delete the channels of groups we host that are gone
+::
+++  purge-orphans
+  ^+  cor
+  ?.  .^(? %gu (scry-path %groups /$))
+    %-  emit
+    %-  unsafe:guard
+    (tell:log %warn ~['channels-server: %groups is not running; orphaned channels kept'] ~)
+  %-  purge
+  %+  murn  ~(tap by v-channels)
+  |=  [=nest:c channel=v-channel:c]
+  =*  group  group.perm.channel
+  ?.  =(our.bowl p.group)  ~
+  ?.  (group-gone group)  ~
+  `nest
+::  +group-gone: whether %groups no longer has the group .flag
+::
+++  group-gone
+  |=  =flag:g
+  ^-  ?
+  !.^(? %gu (scry-path %groups /groups/(scot %p p.flag)/[q.flag]))
 ::  +take-groups: process group update
 ::
 ++  take-groups
@@ -855,6 +920,14 @@
   ?+    r-group  cor
       [%create *]
     (full-recheck-perms affected ~(key by roles.group.r-group))
+  ::
+  ::  %groups also gives %delete when we leave a group we host, but
+  ::  keeps the group, so only a group it no longer has is purged
+  ::
+      [%delete ~]
+    ?.  =(our.bowl p.flag.r-groups)  cor
+    ?.  (group-gone flag.r-groups)  cor
+    (purge affected)
   ::
         [%seat * %add *]
       (request-join flag.r-groups affected ships.r-group)
