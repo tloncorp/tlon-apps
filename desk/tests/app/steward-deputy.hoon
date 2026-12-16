@@ -83,6 +83,7 @@
   ^-  (unit vase)
   ?+  path  ~
     [%gu @ %groups @ %$ ~]  `!>(running)
+    [%gu @ ?(%channels %channels-server) @ %$ ~]  `!>(&)
     [%gu @ %channels @ %v1 @ @ @ ~]  `!>(|)
     [%gu @ %channels-server @ %v0 %v-channels @ @ @ ~]  `!>(|)
   ::

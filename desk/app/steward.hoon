@@ -1752,8 +1752,14 @@
     ?.  ?=(%create-channel -.command)  ~
     =*  name  name.create-channel.command
     =/  nest=path  /[kind.create-channel.command]/(scot %p our.bowl)/[name]
-    ?.  ?|  .^(? %gu (de-scry %channels (weld /v1 nest)))
-            .^(? %gu (de-scry %channels-server (weld /v0/v-channels nest)))
+    =/  has
+      |=  [=dude:gall =path]
+      ^-  ?
+      ?&  .^(? %gu (de-scry dude /$))
+          .^(? %gu (de-scry dude path))
+      ==
+    ?.  ?|  (has %channels (weld /v1 nest))
+            (has %channels-server (weld /v0/v-channels nest))
         ==
       ~
     `(rap 3 who ' already has a channel named ' name ~)
