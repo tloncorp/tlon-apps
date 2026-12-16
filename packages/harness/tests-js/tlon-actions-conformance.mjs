@@ -124,7 +124,11 @@ try {
     if (mode === 'denied') assert.match(result, /not granted|rejected/)
     else if (mode === 'bad-group') assert.match(result, /^error: invalid_arg\(group\)/)
     else if (mode === 'club-search') assert.match(result, /invalid_arg\(club\).*search_club_history/)
-    else if (mode === 'all-chats') assert.match(JSON.parse(result).note, /search_club_history with club/)
+    else if (mode === 'all-chats') {
+      const { results: hits, note } = JSON.parse(result)
+      assert.deepEqual(hits, [])
+      assert.match(note, /club_history\(club\)/)
+    }
     else if (mode === 'blank-query') assert.match(result, /^error: invalid_arg\(query\)/)
     else if (['ambiguous-destination', 'unbound'].includes(mode)) assert.match(result, /^error: invalid_arg\(target\)/)
     else if (mode === 'invalid') assert.match(result, /^error: invalid_arg\(ship\)/)

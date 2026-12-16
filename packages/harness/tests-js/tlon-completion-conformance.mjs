@@ -120,6 +120,7 @@ try {
       const globalFound = await invoke('search_history', { query: 'ending-search-marker' }, 'read')
       assert.ok(globalFound.results.some((p) => p.message_id === post.message_id))
       assert.match(globalFound.note ?? '', /history_around/)
+      assert.match(globalFound.note ?? '', /search_club_history\(club, query\)/)
       const globalMissed = await invoke('search_history', { query: `no-such-phrase-${slug}` }, 'read')
       assert.equal(globalMissed.results.length, 0)
       assert.match(globalMissed.note ?? '', /list_channels/)
