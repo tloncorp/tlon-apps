@@ -24,6 +24,7 @@ base:
     - sur/spider.hoon
     # one mark per file type in the desk
     - mar/bill.hoon
+    - mar/egg-any.hoon
     - mar/hoon.hoon
     - mar/kelvin.hoon
     # marks the ones above delegate revision control to

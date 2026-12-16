@@ -2,8 +2,9 @@
 ::  one request per place, and the owner is sent one card for it. Full
 ::  adapter, synthetic scries only; no emitted cards are executed.
 ::  -test /=harness=/tests-integration/harness-tlon-approvals
-/-  t=harness-tlon, ad=harness-adapter, h=harness, g=groups-ver,
+/-  cr=harness-cron, t=harness-tlon, ad=harness-adapter, h=harness, g=groups-ver,
     a=activity-ver, hh=harness-hand, dv=channels-ver, cv=chat-ver
+/+  restore=harness-restore
 /+  *test-agent, policy-lib=harness-tlon-policy, hj=harness-json,
     story=harness-tlon-story, ht=harness-tools, ask=harness-tlon-approval,
     continuity=harness-tlon-continuity, hd=harness-hand
@@ -63,7 +64,7 @@
 ++  head-connected
   %-  jab-bowl
   |=  b=bowl
-  b(wex (~(put by wex.b) [/head ~zod %harness] [& /hand-events]))
+  b(wex (~(put by wex.b) [/head our.b %harness] [& /hand-events]))
 ++  mention
   |=  [who=@p nest=nest:dv at=@da]
   ^-  incoming-event:v8:a
@@ -1345,6 +1346,63 @@
   ;<  *  bind:m  (do-agent /invite/dm/(scot %p ~dev) [~zod %chat] [%poke-ack ~])
   ;<  =vase  bind:m  get-save
   (pure:m !<(state-13:t vase))
+::  Chat is paused before installation. Even a sponsor invitation in
+::  Activity must not queue an RSVP under the fresh moon's default policy.
+++  test-a-disabled-restore-leaves-the-sponsors-invitation-pending
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  sponsor=@p  ~sampel-palnet
+  =/  moon=@p  (add sponsor (bex 32))
+  =/  reads
+    |=  live=?
+    |=  p=path
+    ^-  (unit vase)
+    ?:  ?=([%j *] p)  `!>(sponsor)
+    ?:  ?=([%gu @ %chat @ %$ ~] p)  `!>(live)
+    ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] p)  `!>((silt ~[sponsor]))
+    ?:  ?=([%gx @ %harness @ %restore @ %noun ~] p)  `!>(&)
+    ((scries (stream ~[[later [%dm-invite [%ship sponsor]]]])) p)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our moon, src moon)))
+  ;<  *  bind:m  (do-init %harness-tlon adapter)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now start)))
+  ;<  ~  bind:m  (set-scry-gate (reads |))
+  ;<  first=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now later)))
+  ;<  ~  bind:m  head-connected
+  ;<  heard=(list card)  bind:m  (do-agent /activity [moon %activity] [%watch-ack ~])
+  ;<  ~  bind:m  (ex-equal !>((rsvps (weld first heard))) !>(~))
+  ;<  saved=vase  bind:m  get-save
+  =/  live  !<(state-13:t saved)
+  ;<  ~  bind:m  (ex-equal !>(owner.policy.live) !>(`sponsor))
+  ;<  ~  bind:m  (ex-equal !>(activity-through.live) !>(later))
+  =/  data  *$>(%live egg:gall)
+  =.  data  data(p.beak moon, +.old-state !>(live(enabled.policy |)))
+  ;<  *  bind:m  (do-poke %egg-any !>(`egg-any:gall`[%20 data]))
+  ;<  cg=cage  bind:m  (got-peek /x/restore)
+  =/  ticket  (need !<((unit @uv) q.cg))
+  ;<  *  bind:m  (do-poke %harness-restore !>([ticket *schedules:cr]))
+  ;<  ~  bind:m  (set-scry-gate (reads &))
+  ;<  booted=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  (ex-equal !>((rsvps booted)) !>(~))
+::
+::  Chat holds an invitation newer than the export and older than restore.
+++  test-restore-accepts-a-trusted-invitation-without-its-old-posts
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  bak  fixture
+  =.  allowed.policy.bak  (silt ~[~dev])
+  =/  restored  (hand:restore bak ~ start)
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now later))
+  ;<  ~  bind:m  head-connected
+  ;<  ~  bind:m  (set-scry-gate (scries (stream ~)))
+  ;<  *  bind:m  (do-load adapter `!>(restored))
+  ;<  cards=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((accepted cards)) !>(`(list [@p ?])`~[[~dev &]]))
+  ;<  after=state-13:t  bind:m  ack-acceptance
+  (ex-equal !>((admitted after)) !>(~))
+::
 ++  one-at  ~2026.9.10..00.01.00
 ++  two-at  ~2026.9.10..00.02.00
 ++  three-at  ~2026.9.10..00.03.00

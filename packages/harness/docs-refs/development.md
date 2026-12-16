@@ -390,6 +390,166 @@ an interface can set, seed it and add its key to the script's `newer` keys; it
 moves to `baseline` once every long-lived branch (`develop`, `staging` and
 `master`) seeds it.
 
+## Back up and restore Harness
+
+Use a matching pair of Gall eggs from the same ship and desk. The head owns
+history, memory, skills, workspace metadata, schedules and delivery receipts.
+The Tlon hand owns the corresponding conversation routes and permissions.
+Keep native Notes and Groups data in their own backups. Treat the eggs as
+secrets. They contain private messages, provider credentials and MCP headers.
+
+Capture both agents in one local strand. This writes `harness-backup.jam` in
+the pier's `.urb/put` directory. Move it to protected storage before the next
+export.
+
+```hoon
+=/  m  (strand ,vase)
+;<  our=@p  bind:m  get-our
+;<  hand=egg-any:gall  bind:m  (scry egg-any:gall /gv/harness-tlon/$)
+;<  head=egg-any:gall  bind:m  (scry egg-any:gall /gv/harness/$)
+=/  data  (jam [hand head])
+;<  ~  bind:m  (poke [our %hood] %drum-put !>([/harness-backup/jam data]))
+(pure:m !>((met 3 data)))
+```
+
+Restore on a destination without Harness running.
+
+1. Restore Groups and Notes using the Groups desk that checks the requester
+   of each pending Steward command on replay. **Before installing Harness**,
+   pause Steward and Chat in the dojo. Leave agents that are already paused
+   alone.
+
+   ```hoon
+   |rein %groups [%.n %steward]
+   |rein %groups [%.n %chat]
+   ```
+
+   Check that `.^(? %gu /=steward=/$)` and `.^(? %gu /=chat=/$)` both
+   return `%.n`. The fresh hand on a moon can accept the sponsor's DM or
+   receive a pending task before the saved owner and policy take effect.
+2. Install Harness fresh and keep clients disconnected.
+3. Set any destination credentials as described below and import the pair.
+   Keep both agents paused until the restore receipt matches.
+
+A populated head or hand refuses replacement. Configuring Context Lens
+(including opting out), enabling Dreaming or removing the discovered MCP
+proxy counts as a configuration change. A fresh moon can restore an owner
+different from its sponsor. Setting an owner explicitly on the destination
+prevents restore. Peer grants, including access to saved skills, refresh
+after the restored hand commits.
+
+Harness removes interrupted skill rehearsal sessions and retains ordinary
+subagent transcripts. The destination keeps its ACP connections and sequence numbers. The
+source's ACP queues, browser sessions and HTTP requests stay on the
+source pier.
+
+To use the backup's credentials, leave the destination's provider keys empty.
+To use destination credentials, set all required keys with
+`harness/credential/set` before import. Harness keeps that entire set.
+Run the following from `packages/harness` in Bash for an OpenRouter key on
+a fake `~zod`. For a mounted pier, export `CLICK=scripts/click` and replace
+`zod` with the pier path.
+
+```bash
+read -rsp 'OpenRouter API key: ' key
+printf '%s\n' "$key" | jq -Rc '{provider: "openrouter", key: .}' |
+  scripts/harness/acp-call.sh zod harness/credential/set
+unset key
+```
+
+Use `just provider` only after restore. It also sets model defaults, which
+makes the destination ineligible for import.
+
+In a local strand, bind `data=@` to the **trusted** jam from the export. Only
+use a backup whose origin and integrity you verify. The hand stages its egg
+without taking action. The head prepares its state and waits for the hand to
+accept the same ticket before releasing any effects. Check the head's receipt
+after the local pokes settle. A poke acknowledgement alone confirms admission.
+
+```hoon
+=/  [hand=* head=*]  ;;([* *] (cue data))
+;<  ~  bind:m  (poke [our %harness-tlon] %egg-any [-:!>(*egg-any:gall) hand])
+;<  ticket=(unit @uv)  bind:m  (scry (unit @uv) /gx/harness-tlon/restore/noun)
+?>  ?=(^ ticket)
+;<  ~  bind:m  (poke [our %harness] %egg-any [-:!>(*egg-any:gall) head])
+;<  ~  bind:m  (sleep ~s0)
+;<  receipt=(unit @uv)  bind:m  (scry (unit @uv) /gx/harness/restore/noun)
+?>  =(ticket receipt)
+(pure:m !>(%restored))
+```
+
+If the receipt is missing or differs, keep both agents paused while you
+investigate. After `%restored`, resume only the agents you paused. Bring
+Chat up first and restart the hand so it checks pending invitations under
+the restored policy. Then resume Steward.
+
+```hoon
+|rein %groups [%.y %chat]
+|rein %harness [%.n %harness-tlon]
+|rein %harness [%.y %harness-tlon]
+|rein %groups [%.y %steward]
+```
+
+The hand waits for Steward to confirm the restored owner before subscribing
+to task edits, even with a live lease. Steward rejects pending commands
+from other owners. If Harness owns the task list, its schedules replace
+the mirror, including when the last task has been deleted.
+
+The hand reconnects to live feeds and starts reading Activity at restore
+time. It accepts pending DMs from trusted senders and skips posts from
+before the restore. Check `harness/tlon` for connectivity and verify the
+owner and grants. A disabled hand stays disabled. Review uncertain deliveries
+and outstanding Notes writes before retrying. For a matching Tlon send,
+the `harness/hand` effect keeps the message or Notes request ID in
+`externalId`. The uncertain receipt also includes the destination before
+the ID when known. Check that destination before resolving the effect.
+
+A snapshot cannot tell whether a message or write completed on the source
+pier after export. For an uncertain notebook creation, Harness observes
+both the notebook receipt and the first note's receipt without sending
+either write again. For a confirmed `/work` action, the matching receipt
+also settles `/work result`. While the receipt is pending, the operation
+can block other document changes. If the watch closes, `/work result`
+reports that observation stopped. The request stays open for a receipt.
+
+Call `harness/workspace` with `{"action":"notes-status"}` and inspect the
+notebook for the change. Use `pending.id` to resume observation, for example
+`{"action":"notes-resume","args":{"id":"0v1"}}`. This watches for a receipt
+without repeating the write.
+
+If no receipt is coming and you want to stop observation, use the same
+`pending.id`. The separate
+`pending.requestId` identifies the native Notes request. For an operation
+with ID `0v1`, call `harness/workspace` with
+`{"action":"notes-release","args":{"id":"0v1","confirm":"release 0v1"}}`.
+This releases the pending operation without undoing any write.
+
+The hand requests revocation of outstanding secure-entry forms and wallet
+requests that have a saved URL or request ID. Inspect the external service
+before retrying. Revocation cannot undo an action that already completed.
+
+Connected runners keep their event sequence. A runner reconnecting from its
+saved cursor receives cancellations even for acknowledged prompts. If the local
+journal is ahead of the backup, the ship can reject a connection or result
+with HTTP 409. Stop the runner, keep its journal and inspect local work for
+effects that already happened. Revoke the old connection in Settings →
+Providers → Connected agent. [Pair a new connection](../acp/README.md#connected-agents-claude-code-codex-and-acp)
+with its own key and an unused `--state` path. Select it in the affected
+conversation or channel settings before sending more work.
+
+An interrupted owner review discards its temporary conversation so the
+next review can run. A destination with custom reviewer wording refuses
+an import to protect those instructions.
+
+Future timers keep their deadlines. Expired one-shot timers lapse and
+repeating timers restart from restore time. Overdue reminders and bounded
+schedules pause for review and their run bindings reject new inputs.
+Unbounded schedules advance to their next future run. A pending Steward
+pause, deletion or edit that disables a task also pauses the job and fences
+its run binding before the scheduler wakes. This includes a disabled create
+awaiting its final pause. In-flight turns close with a cancellation record
+and queued inputs stay in the ledger as cancelled.
+
 ## Live conformance
 
 Use disposable test ships. Read a fixture's header and environment options
