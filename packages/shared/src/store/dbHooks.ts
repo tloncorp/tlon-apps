@@ -656,7 +656,6 @@ export const useGroupUnread = ({ groupId }: { groupId: string }) => {
 export const WORKSPACE_ACTIVITY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
-/** A workspace's activity rows over the last week, newest first. */
 /** Rounded to the hour so a query key holds still between renders. */
 function workspaceActivitySince() {
   return (
@@ -664,6 +663,7 @@ function workspaceActivitySince() {
   );
 }
 
+/** A workspace's activity rows over the last week, newest first. */
 export const useWorkspaceActivity = (groupId?: string | null) => {
   const depsKey = useKeyFromQueryDeps(db.getWorkspaceActivitySummary);
   const currentUserId = api.getCurrentUserId();
