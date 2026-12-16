@@ -176,6 +176,36 @@
   ?~  cs  ''
   ?:  &((gte i.cs 128) (lth i.cs 192))  $(cs t.cs)
   (clip size (crip cs))
+::  +parse-scope: parse a scope cord once for O(1) hit pre-filtering
+::
+++  parse-scope
+  |=  raw=@t
+  ^-  scope:v1:se
+  ?:  =('' raw)  [%all ~]
+  =/  bk
+    %+  rush  raw
+    ;~(pfix (jest 'notes/') ;~(plug ;~(pfix sig fed:ag) ;~(pfix fas sym)))
+  ?^  bk  [%note u.bk]
+  =/  ch
+    %+  rush  raw
+    ;~(plug (perk %chat %heap %diary ~) ;~(pfix fas ;~(pfix sig fed:ag)) ;~(pfix fas sym))
+  ?^  ch  [%channel u.ch]
+  =/  grp
+    (rush raw ;~(plug ;~(pfix sig fed:ag) ;~(pfix fas sym)))
+  ?^  grp  [%group u.grp]
+  [%bad ~]
+::  +matches-scope: check whether an indexed doc falls within a parsed scope
+::
+++  matches-scope
+  |=  [sc=scope:v1:se d=doc:v1:se]
+  ^-  ?
+  ?-  -.sc
+    %all      &
+    %bad      |
+    %group    ?^(group.d =(u.group.d group.sc) ?=(%channel -.target.d))
+    %channel  &(?=(%channel -.target.d) =(nest.target.d nest.sc))
+    %note     &(?=(%note -.target.d) =(book.target.d book.sc))
+  ==
 ::  +parent-of: the post or message a reply hangs off, if this is one
 ::
 ++  parent-of
@@ -294,6 +324,7 @@
           (snippet text.entry)
           author.entry
           time.entry
+          group.entry
       ==
     =.  docs.ix   (~(put by docs.ix) tid doc)
     =.  trail.ix  (~(put by trail.ix) tid ks)

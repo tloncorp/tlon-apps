@@ -1433,34 +1433,45 @@
   =/  allowed  .^($-([ship nest:gv] ?) %gx pax)
   (allowed our.bowl n)
 ::
-::  +search-entry: re-read the post under the current group permissions
+::  +search-entry: check scope and return a lazy entry + group perm check
 ::
 ++  search-entry
-  |=  [t=target:v1:se scope=@t]
-  ^-  (unit entry:v1:se)
+  ^-  resolver:v1:se
+  |=  sc=scope:v1:se
+  ?:  ?=(?(%note %bad) -.sc)
+    |=(target:v1:se ~)
+  |=  t=target:v1:se
+  ^-  (unit resolved:v1:se)
   ?.  ?=(%channel -.t)  ~
   ?.  ?=(?(%chat %heap %diary) kind.nest.t)  ~
   =/  n=nest:c  [kind.nest.t host.nest.t name.nest.t]
   ?~  ch=(~(get by v-channels) n)  ~
   =/  g  group.perm.u.ch
-  ?.  ?|  =('' scope)
-          =(scope (rap 3 (scot %p p.g) '/' q.g ~))
-          =(scope (rap 3 kind.n '/' (scot %p ship.n) '/' name.n ~))
+  ?.  ?-  -.sc
+        %all      &
+        %group    =(group.sc g)
+        %channel  =(nest.sc nest.t)
       ==
     ~
-  ?.  (can-search g n)  ~
   ?:  (~(has in hidden-posts) post.t)  ~
   ?~  pm=(get:on-v-posts:c posts.u.ch post.t)  ~
   ?:  ?=(%| -.u.pm)  ~
   =*  p  +.u.pm
-  =/  ca  (ca-abed:ca-core n)
   ?~  reply.t
-    `(ca-entry:ca post.t ~ (ca-title:ca meta.p) content.p author.p sent.p)
+    :-  ~
+    :-  `[%can-read g n]
+    |.
+    =/  ca  (ca-abed:ca-core n)
+    (ca-entry:ca post.t ~ (ca-title:ca meta.p) content.p author.p sent.p)
   ?:  (~(has in hidden-posts) u.reply.t)  ~
   ?~  rm=(get:on-v-replies:c replies.p u.reply.t)  ~
   ?:  ?=(%| -.u.rm)  ~
   =*  r  +.u.rm
-  `(ca-entry:ca post.t reply.t '' content.r author.r sent.r)
+  :-  ~
+  :-  `[%can-read g n]
+  |.
+  =/  ca  (ca-abed:ca-core n)
+  (ca-entry:ca post.t reply.t '' content.r author.r sent.r)
 ::
 ++  peek
   |=  =(pole knot)
@@ -1864,6 +1875,7 @@
         (flatten:utils story)
         `?@(author author ship.author)
         sent
+        `group.perm.channel
     ==
   ::
   ++  ca-title

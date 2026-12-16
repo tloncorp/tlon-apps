@@ -136,13 +136,14 @@
   ::
   ++  entry
     ^-  $-(json entry:v1:sr)
-    %-  ot
-    :~  [%target target]
-        [%title so]
-        [%context so]
-        [%text so]
-        [%author (mu (se %p))]
-        [%time (se %da)]
+    %-  ou
+    :~  [%target (un target)]
+        [%title (un so)]
+        [%context (un so)]
+        [%text (un so)]
+        [%author (un (mu (se %p)))]
+        [%time (un (se %da))]
+        [%group (uf ~ (mu book))]
     ==
   ::
   ++  source

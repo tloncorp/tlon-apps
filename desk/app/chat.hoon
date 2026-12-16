@@ -308,6 +308,7 @@
       (flatten:utils story)
       `?@(author author ship.author)
       sent
+      ~
   ==
 ::  +chat-index-acts: which submissions a writ response implies
 ::
@@ -1333,10 +1334,12 @@
     [%load %rectify-activity ~]  rectify-activity
   ==
 ++  search-entry
-  |=  [t=target:v1:se scope=@t]
-  ^-  (unit entry:v1:se)
+  ^-  resolver:v1:se
+  |=  sc=scope:v1:se
+  ?.  ?=(%all -.sc)  |=(target:v1:se ~)
+  |=  t=target:v1:se
+  ^-  (unit resolved:v1:se)
   ?.  ?=(%chat -.t)  ~
-  ?.  =('' scope)  ~
   ?:  (~(has in hidden-messages) id.t)  ~
   =/  source=(unit [=pact:c label=@t])
     ?-  -.whom.t
@@ -1359,13 +1362,13 @@
   ?:  ?=(%| -.u.wm)  ~
   =*  w  +.u.wm
   ?~  reply.t
-    `(chat-entry whom.t id.t ~ label.u.source content.w author.w sent.w)
+    `[~ |.((chat-entry whom.t id.t ~ label.u.source content.w author.w sent.w))]
   ?:  (~(has in hidden-messages) u.reply.t)  ~
   ?~  rt=(~(get by dex.pc) u.reply.t)  ~
   ?~  rm=(get:on:replies:c replies.w u.rt)  ~
   ?:  ?=(%| -.u.rm)  ~
   =*  r  +.u.rm
-  `(chat-entry whom.t id.t reply.t label.u.source content.r author.r sent.r)
+  `[~ |.((chat-entry whom.t id.t reply.t label.u.source content.r author.r sent.r))]
 ::
 ++  peek
   |=  =path
