@@ -1,4 +1,5 @@
 import {
+  type ComputingStatus,
   type ComputingToolCall,
   type PresenceStatus,
   getComputingStatusText,
@@ -12,6 +13,9 @@ import { resolveContactNameProps } from '../contactNameResolver';
 
 export type ShipComputingState = {
   ship: string;
+  replyPreview?: NonNullable<ComputingStatus['replyPreview']> & {
+    since: number;
+  };
   label: string;
   /** Tool calls to list beside the label; one that repeats it is dropped. */
   toolCalls: ComputingToolCall[];
@@ -48,7 +52,23 @@ export function readComputingStatus(
     return activeToolCalls.length > 1 || toolCall.label !== label;
   });
 
-  return { ship: status.key.ship, label, toolCalls, activeToolCalls };
+  const state: ShipComputingState = {
+    ship: status.key.ship,
+    label,
+    toolCalls,
+    activeToolCalls,
+  };
+  if (
+    parsedStatus?.replyPreview &&
+    status.contextId === status.key.ship &&
+    status.key.context === `/dm/${status.key.ship}`
+  ) {
+    state.replyPreview = {
+      ...parsedStatus.replyPreview,
+      since: status.timing.since,
+    };
+  }
+  return state;
 }
 
 export function useConversationComputingState(conversationId: string) {

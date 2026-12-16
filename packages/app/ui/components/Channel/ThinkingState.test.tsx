@@ -12,6 +12,7 @@ import {
 
 import type { ConversationComputingState } from './useConversationComputingState';
 import { ThinkingState } from './ThinkingState';
+import { ReportDmPreview } from './useDmReplyPreview';
 
 const mocks = vi.hoisted(() => ({
   computing: null as ConversationComputingState | null,
@@ -22,6 +23,7 @@ vi.mock('./useConversationComputingState', () => ({
   useConversationComputingState: () => mocks.computing,
 }));
 
+vi.mock('../AuthorRow', () => ({ default: 'AuthorRow' }));
 vi.mock('../Avatar', () => ({ ContactAvatar: 'ContactAvatar' }));
 vi.mock('@tloncorp/ui', () => ({
   Text: 'Text',
@@ -108,6 +110,131 @@ describe('ThinkingState', () => {
     });
     expect(rowHeight(renderer!)).toBeGreaterThanOrEqual(2 * 20 * 2);
     act(() => renderer!.unmount());
+  });
+
+  function preview(text: string, id = 'turn/1', since = Date.now()) {
+    const state = computing();
+    state.ships[0].replyPreview = { text, id, since };
+    return state;
+  }
+
+  function mountDm() {
+    const report = vi.fn();
+    let renderer: ReactTestRenderer;
+    function tree(
+      props: Partial<React.ComponentProps<typeof ThinkingState>> = {}
+    ) {
+      return (
+        <ReportDmPreview.Provider value={report}>
+          <ThinkingState
+            conversationId="~bot"
+            channelType="dm"
+            latestPostId="question"
+            latestPostAuthorId="~me"
+            allowReplyPreview
+            {...props}
+          />
+        </ReportDmPreview.Provider>
+      );
+    }
+    act(() => {
+      renderer = create(tree());
+    });
+    return {
+      report,
+      text: () =>
+        renderer.root
+          .findAll((node) => (node.type as unknown) === 'Text')
+          .map((node) => node.props.children),
+      rerender: (props?: Partial<React.ComponentProps<typeof ThinkingState>>) =>
+        act(() => renderer.update(tree(props))),
+      close: () => act(() => renderer.unmount()),
+    };
+  }
+
+  it('extends a single preview, holds it through clear, and removes it with the reply', () => {
+    mocks.computing = preview('First');
+    const dm = mountDm();
+    expect(dm.text()).toEqual(['First']);
+    mocks.computing = preview('First words');
+    dm.rerender();
+    expect(dm.text()).toEqual(['First words']);
+    mocks.computing = preview('First');
+    dm.rerender();
+    expect(dm.text()).toEqual(['First words']);
+    mocks.computing = null;
+    dm.rerender();
+    expect(dm.text()).toEqual(['First words']);
+    dm.rerender({
+      latestPostId: 'answer',
+      latestPostAuthorId: '~bot',
+      allowReplyPreview: false,
+    });
+    expect(dm.text()).toEqual([]);
+    expect(dm.report.mock.calls).toEqual([[true], [false]]);
+    dm.close();
+  });
+
+  it('does not carry a prefix across an outgoing message, a tool phase, or a DM switch', () => {
+    mocks.computing = preview('One');
+    const dm = mountDm();
+    dm.rerender({ latestPostId: 'question2' });
+    expect(dm.text()).toEqual(['Thinking...']);
+    mocks.computing = preview('Two', 'turn/2');
+    dm.rerender({ latestPostId: 'question2' });
+    expect(dm.text()).toEqual(['Two']);
+    mocks.computing = computing();
+    dm.rerender({ latestPostId: 'question2' });
+    expect(dm.text()).toEqual(['Thinking...']);
+    mocks.computing = preview('Next', 'turn/3');
+    dm.rerender();
+    expect(dm.text()).toEqual(['Next']);
+    dm.rerender({ conversationId: '~nec' });
+    expect(dm.text()).toEqual(['Thinking...']);
+    dm.close();
+  });
+
+  it('keeps history, threads, forced labels, multi-ship status and channels on the old path', () => {
+    mocks.computing = preview('One');
+    const dm = mountDm();
+    dm.rerender({ allowReplyPreview: false });
+    expect(dm.text()).toEqual(['Thinking...']);
+    dm.rerender({ forcedLabel: 'Connecting' });
+    expect(dm.text()).toEqual(['Connecting']);
+    dm.rerender({ channelType: 'chat' });
+    expect(dm.text()).toEqual(['Thinking...']);
+    mocks.computing = preview('Two');
+    mocks.computing.ships.push({ ...computing().ships[0], ship: '~other' });
+    dm.rerender();
+    expect(dm.text()).toEqual(['Thinking...']);
+    dm.close();
+  });
+
+  it('expires disconnected text, including on first mount after reconnect', () => {
+    vi.useFakeTimers();
+    try {
+      mocks.computing = preview('First');
+      const dm = mountDm();
+      act(() => {
+        vi.advanceTimersByTime(6000);
+      });
+      mocks.computing = preview('First words');
+      dm.rerender();
+      act(() => {
+        vi.advanceTimersByTime(2100);
+      });
+      expect(dm.text()).toEqual(['First words']);
+      act(() => {
+        vi.advanceTimersByTime(6000);
+      });
+      expect(dm.text()).toEqual(['Thinking...']);
+      dm.close();
+      const later = mountDm();
+      expect(later.text()).toEqual(['Thinking...']);
+      later.close();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not mount an animated spinner while hidden', async () => {

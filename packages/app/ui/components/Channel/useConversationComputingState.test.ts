@@ -48,6 +48,29 @@ describe('readComputingStatus', () => {
     expect(state?.activeToolCalls).toHaveLength(2);
   });
 
+  it('scopes reply text to the counterparty of a one-to-one DM', () => {
+    const status = presence([]);
+    const replyPreview = { id: 'a/1', text: '<b>Hello</b>' };
+    status.timing.since = 17;
+    status.display.blob = serializeComputingStatus({
+      thinking: true,
+      replyPreview,
+    });
+    expect(readComputingStatus(status)?.replyPreview).toEqual({
+      ...replyPreview,
+      since: 17,
+    });
+    for (const mismatch of [
+      { ...status, contextId: '~other' },
+      { ...status, key: { ...status.key, ship: '~other' } },
+      {
+        ...status,
+        key: { ...status.key, context: '/channel/chat/~bot/public' },
+      },
+    ])
+      expect(readComputingStatus(mismatch)?.replyPreview).toBeUndefined();
+  });
+
   it('ignores presence that is not computing', () => {
     const status = presence([]);
     expect(

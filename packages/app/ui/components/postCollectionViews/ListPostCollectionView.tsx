@@ -79,6 +79,9 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
                 channelType={ctx.channel.type}
                 latestPostId={latestPostId}
                 latestPostAuthorId={latestPost?.authorId}
+                allowReplyPreview={
+                  !ctx.hasNewerPosts && latestPost?.authorId === currentUserId
+                }
                 forcedLabel={ctx.pendingThinkingLabel}
               />
             ) : null}
@@ -90,6 +93,8 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
         ctx.channel.id,
         ctx.channel.type,
         ctx.pendingThinkingLabel,
+        currentUserId,
+        ctx.hasNewerPosts,
         latestPostId,
         latestPost?.authorId,
       ]

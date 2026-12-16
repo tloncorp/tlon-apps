@@ -4,7 +4,9 @@ import { useMemo } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { AnimatePresence, Spinner, View, XStack } from 'tamagui';
 
+import AuthorRow from '../AuthorRow';
 import { ContactAvatar } from '../Avatar';
+import { useDmReplyPreview } from './useDmReplyPreview';
 import { useThinkingIndicator } from './useThinkingIndicator';
 
 const MAX_VISIBLE_AVATARS = 3;
@@ -18,12 +20,14 @@ export function ThinkingState({
   channelType,
   latestPostId,
   latestPostAuthorId,
+  allowReplyPreview = false,
   forcedLabel,
 }: {
   conversationId: string;
   channelType: db.Channel['type'];
   latestPostId?: string;
   latestPostAuthorId?: string;
+  allowReplyPreview?: boolean;
   forcedLabel?: string;
 }) {
   const { visible, label, computingState } = useThinkingIndicator({
@@ -32,6 +36,13 @@ export function ThinkingState({
     latestPostAuthorId,
     forcedLabel,
   });
+  const preview = useDmReplyPreview(
+    conversationId,
+    visible && allowReplyPreview && channelType === 'dm' && !forcedLabel
+      ? latestPostId
+      : undefined,
+    computingState
+  );
   const { fontScale } = useWindowDimensions();
   // The two-line label must fit at accessibility font scales; the height only
   // changes when the font scale does, never with the label.
@@ -59,15 +70,34 @@ export function ThinkingState({
   return (
     <View
       accessibilityElementsHidden={!visible}
-      height={visible ? rowHeight : 0}
+      height={preview ? undefined : visible ? rowHeight : 0}
+      minHeight={preview ? rowHeight : undefined}
       importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
       justifyContent="center"
       opacity={visible ? 1 : 0}
       overflow="hidden"
-      paddingHorizontal="$l"
+      paddingHorizontal={preview ? undefined : '$l'}
       pointerEvents="none"
     >
-      {visible ? (
+      {preview ? (
+        <>
+          <AuthorRow
+            authorId={conversationId}
+            showSentAt={false}
+            disabled
+            padding="$l"
+            paddingBottom="$2xs"
+          />
+          <View paddingLeft="$4xl" paddingRight="$l" paddingTop="$xs">
+            <Text size="$body" color="$primaryText">
+              {preview}
+            </Text>
+            <XStack paddingTop="$m" paddingBottom="$l">
+              <Spinner size="small" color="$tertiaryText" />
+            </XStack>
+          </View>
+        </>
+      ) : visible ? (
         <XStack alignItems="center" gap="$s">
           {showAvatars && (
             <XStack alignItems="center">
