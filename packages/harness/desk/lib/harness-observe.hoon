@@ -272,6 +272,19 @@
         ['lateness_ms' (elapsed due now.bowl)]
     ==
   ==
+::  +schedule-control: a requested pause or activation of a schedule, and
+::  what came of it. A refusal names the gate that refused it.
+::
+++  schedule-control
+  |=  $:  =bowl:gall
+          action=?(%pause %activate)
+          outcome=?(%applied %noop %refused)
+          category=@t
+      ==
+  ^-  card:agent:gall
+  %:  local-log  bowl  %info  'harness.schedule.control'
+    ~[['action' %s action] ['outcome' %s outcome] ['category' %s category]]
+  ==
 ++  child-id
   |=  [name=@t id=@ key=*]
   (max 1 (end [3 8] (sham [name id key])))

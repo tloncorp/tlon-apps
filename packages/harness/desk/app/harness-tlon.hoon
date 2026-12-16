@@ -176,6 +176,8 @@
       ``noun+!>(`(unit @t)`(proactive-post:cor waiting))
         [%x %browser-owner @ ~]
       ``noun+!>((browser-owner:cor i.t.t.path))
+        [%x %schedule-source @ @ ~]
+      ``noun+!>((schedule-source:cor i.t.t.path i.t.t.t.path))
       ::  The fourth segment is the hand event being admitted, whole.
         [%x %context @ @ @ @ ~]
       =/  speaker  (slaw %p i.t.t.t.t.path)
@@ -682,6 +684,10 @@
   ?:  (~(has by edits.automation) id.dispatch)  cor
   =/  owner  owner.policy
   ?~  owner  cor
+  ::  A task switched off or deleted is not turned back on by an open that
+  ::  finishes later.
+  =/  stopped  (stops:automation-lib edit.dispatch)
+  =?  cor  ?=(^ stopped)  (drop-resume u.stopped)
   =/  planned
     %:  plan:automation-lib
       edit.dispatch
@@ -697,7 +703,44 @@
     (finalize id.dispatch [%error type.p.planned ~[leaf+(trip message.p.planned)]])
   =/  edit  p.planned
   =?  open.edit  &(?=(^ open.edit) ?=(^ (ready-binding u.open.edit)))  ~
-  (apply-edit id.dispatch edit)
+  =/  resumed  (resumes:automation-lib steps.edit)
+  ?~  resumed  (apply-edit id.dispatch edit)
+  =/  job  (~(got by schedules.automation) u.resumed)
+  ?:  (route-ready-for sid.job ~)  (apply-edit id.dispatch edit)
+  ::  A task turned back on whose conversation has no ready route, as after
+  ::  the bot was turned off and on, waits while the hand opens that same
+  ::  conversation, as a create waits; the head then moves the task to its
+  ::  new binding. A place that now names another conversation is not one
+  ::  to open for it.
+  =/  to  (place:automation-lib destination.job)
+  ?.  &(?=(^ to) =(`sid.job (~(get by identities) u.to)))
+    %+  finalize  id.dispatch
+    [%error %invalid ~[leaf+"The original source conversation no longer exists; recreate this task"]]
+  =/  reason  (unopenable u.to)
+  ?^  reason  (finalize id.dispatch [%error %invalid ~[leaf+(trip u.reason)]])
+  ::  It may wait only on the session the head kept, also when it would
+  ::  join an open another edit started; a head that cannot be read says
+  ::  nothing of the session, and +start-route checks again.
+  ?:  ?&  .^(? %gu /(scot %p our.bowl)/harness/(scot %da now.bowl)/$)
+          ?=(~ (saved-config sid.job))
+      ==
+    %+  finalize  id.dispatch
+    [%error %harness-error ~[leaf+"The original source conversation no longer exists; recreate this task"]]
+  (apply-edit id.dispatch edit(open to))
+::
+::  +drop-resume: answer and forget an edit still waiting on a conversation
+::  to turn task .id back on
+::
+++  drop-resume
+  |=  id=@t
+  ^+  cor
+  =/  key  (slaw %uv id)
+  ?~  key  cor
+  %+  roll  ~(tap by edits.automation)
+  |=  [[edit-id=@uv edit=task-edit:t] engine=_cor]
+  ?~  open.edit  engine
+  ?.  =(`u.key (resumes:automation-lib steps.edit))  engine
+  (fail-edit:engine edit-id 'the task was switched off or deleted before its conversation opened')
 ::
 ::  The head binding of the bot's conversation at a destination, one already
 ::  set up. A channel's is shared by everyone who speaks there, so the owner's
@@ -1727,6 +1770,30 @@
   ?.  (lane-open to)  ~
   =/  route  (~(got by routes) sid)
   `[binding.route (address:p to) (scot %p u.owner.policy)]
+::
+::  +schedule-source: the current route of conversation .sid for a task of
+::  .actor's, which the head moves a paused task to when the owner turns it
+::  back on, or why there is none. Only the owner's tasks are mirrored, so
+::  only the configured owner's may move.
+::
+++  schedule-source
+  |=  [sid=@t actor=@t]
+  ^-  (each [binding=@t address=@t actor=@t] @t)
+  ?.  &(?=(^ owner.policy) =(actor (scot %p u.owner.policy)))
+    [%| 'This task\'s actor is no longer the bot\'s owner']
+  =/  places  (skim ~(tap by identities) |=([* id=@t] =(sid id)))
+  ?.  ?=([* ~] places)
+    [%| 'The original source conversation no longer exists; recreate this task']
+  =/  reason  (unopenable p.i.places)
+  ?^  reason  [%| u.reason]
+  =/  found  (browser-owner sid)
+  ?^  found  [%& u.found]
+  :-  %|
+  %+  rap  3
+  :~  'The source conversation must be opened first; use '
+      'harness/tlon/schedule-destination with its saved address and open:true, '
+      'wait for ready:true, then retry'
+  ==
 ::
 ++  browser-recipient
   |=  [request=tool-request:ad server=@t]
@@ -5919,6 +5986,22 @@
   ?^  saved
     =.  routes  (~(put by routes) sid u.route(phase %fence))
     (head /route/[sid]/(scot %ud epoch.u.lane)/fence [%fence sid])
+  ::  A task turned back on moves only to the conversation it was made in.
+  ::  With that session gone, a new one would be another conversation, so
+  ::  the tasks waiting to resume are refused, and nothing is created for
+  ::  them alone.
+  =/  resuming
+    %+  skim  (waiting sid)
+    |=([* edit=task-edit:t] ?=(^ (resumes:automation-lib steps.edit)))
+  =.  cor
+    %+  roll  resuming
+    |=  [[id=@uv *] engine=_cor]
+    (fail-edit:engine id 'The original source conversation no longer exists; recreate this task')
+  ?:  ?&  ?=(^ resuming)
+          ?=(~ (waiting sid))
+          !(lien ~(val by jobs) |=(=job:t =(sid sid.job)))
+      ==
+    cor(lanes (~(del by lanes) sid), routes (~(del by routes) sid))
   =/  defaults=json
     .^(json %gx /(scot %p our.bowl)/harness/(scot %da now.bowl)/defaults/json)
   ?>  ?=(%o -.defaults)

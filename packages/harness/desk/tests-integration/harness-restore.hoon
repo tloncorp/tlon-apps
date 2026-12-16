@@ -36,7 +36,35 @@
   %-  set-scry-gate
   |=  p=path
   ?:  ?=([%gx @ %harness-tlon @ %restore %noun ~] p)  `!>(`(unit @uv)``0v42)
+  ?:  ?=([%gx @ %harness-tlon @ %restore %holds %noun ~] p)
+    `!>(`(map @uv @p)`(my ~[[0v9 ~nec]]))
   `!>(|)
+::
+++  test-an-interrupted-disabled-create-pauses-the-job-and-run-binding
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  bak  backup
+  =/  job  *schedule:cr
+  =.  job
+    %=  job
+      hand  'tlon'
+      actor  '~nec'
+      run-sid  'schedule-0v9'
+      state  %active
+      next  (add today ~h1)
+    ==
+  =.  schedules.bak  (my ~[[0v9 job]])
+  =.  bindings.hands.bak
+    (my ~[['schedule-0v9' ['tlon' 'dm/~nec' 'schedule-0v9' ~['~nec'] &]]])
+  ;<  ~  bind:m  start
+  ;<  sent=(list card)  bind:m  (do-poke %egg-any (egg !>(bak)))
+  ;<  ~  bind:m  (ex-cards sent ~[(ex-poke-wire /restore/0v42)])
+  ;<  *  bind:m  (do-agent /restore/0v42 [~zod %harness-tlon] [%poke-ack ~])
+  ;<  saved=vase  bind:m  get-save
+  =/  db  !<(current-state saved)
+  ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.db) 0v9)) !>(%paused))
+  (ex-equal !>(enabled:(~(got by bindings.hands.db) 'schedule-0v9')) !>(|))
 ::
 ++  test-no-head-effects-until-the-hand-commits
   %-  eval-mare

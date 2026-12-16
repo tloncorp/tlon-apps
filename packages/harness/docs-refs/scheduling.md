@@ -87,7 +87,11 @@ tools does not. Leaving those four families out of a Tlon conversation's
 turns does not count as removing them from a schedule that saved them. A Tlon
 job whose actor is not the bot's owner is paused,
 including after an ownership change. Re-enabling the source does not resume them;
-reschedule explicitly. Stopping the Tlon adapter pauses nothing: its jobs wait,
+the owner turns one back on with an edit that sets `enabled` (below), which
+checks the source again. When the Tlon hand has retired the job's source
+binding, as turning the bot off and on does, that edit moves the job to its
+conversation's current binding; the old binding and its publications stay
+retired. Stopping the Tlon adapter pauses nothing: its jobs wait,
 and a job that came due meanwhile runs once when it's back. Hand workers
 authenticate actors and deliver results.
 
@@ -167,7 +171,9 @@ Results enter the hand's outbox. Check delivery separately from execution;
 uncertain sends are not retried automatically. See [hand receipts](hands.md#claims-and-receipts).
 
 Listings give `remaining` as the runs a job has left, or `null` for a job with
-no limit. An edit replaces the count: `args` without `runs` removes the limit.
+no limit. An edit replaces the count: `args` without `runs` removes the limit,
+except in an edit that sets `enabled`, which keeps a recurring job's count
+unless it gives `runs`.
 
 An edit (`harness/cron/edit`, or `%edit` on `%harness-cron`) may move a job's
 next run anywhere, as an owner's retime may mean to. With `keepNext: true` in
@@ -182,8 +188,83 @@ pending run. The check is made when the edit applies, where the next run is
 computed. A `keepNext` that is not a boolean is refused with `keepNext must be
 true or false`; the head does not store it.
 
+### Pausing and turning a job back on
+
+`harness/cron/pause` (`%pause` on `%harness-cron`) stops an active job as an
+authority change does: the job becomes `paused`, its run binding is disabled,
+a run in flight is cancelled and its run conversation loses its tools. It
+keeps its schedule, prompt, destination, count, run conversation and history.
+Pausing a job that is not active changes nothing and answers with its row as
+it is. Without `enabled` in its `args`, an edit applies only to an active or
+completed job and leaves it active, as above. With `enabled`, which must be
+`true` or `false` (refused with `enabled must be true or false`):
+
+- `{"enabled":true}` alone turns a paused or cancelled job back on as it is,
+  at its next time from now. A recurring job does not run for the times it
+  was off; a one-time job runs at its time if that is still ahead.
+- `enabled: true` with timing and content replaces the job, as an edit does,
+  and turns it on.
+- `enabled: false` with timing and content replaces the job and leaves it
+  paused, stopped as a pause stops it.
+
+Such an edit keeps a recurring job's count unless it gives `runs`, a
+one-time job made recurring has no limit unless it gives `runs`, and a new
+time for a one-time job is its one run. The head checks it in this order and
+changes nothing when a check fails:
+
+1. The id is known and the revision is current. Otherwise:
+   `Unknown schedule ID`, or
+   `Schedule changed; list schedules again before editing`.
+2. `enabled`, `deliveryMode`, `keepNext` and the replacement are valid, with
+   the messages of an edit.
+3. The adapter of a Tlon job is running. Otherwise:
+   `The adapter is stopped; authority is unknown. Try again when it is running`.
+4. The source may schedule. Otherwise:
+   `This conversation is not permitted to schedule`.
+5. The source is live and every grant the job saved is still available.
+   Otherwise:
+   `Source authority or a saved tool grant is no longer available`.
+   For an activation of a Tlon job whose saved source binding is no longer
+   live, the head first asks the Tlon hand for the current route of the
+   job's source conversation and checks it without writing anything: the
+   route's binding is enabled in the ledger, names the job's conversation,
+   hand and address (a thread's included) and admits its actor, and the
+   hand's actor is the job's and the bot's configured owner. Steps 4 and 5
+   are then judged on that binding, and the refusals are:
+   `This task's actor is no longer the bot's owner`;
+   `The original source conversation no longer exists; recreate this task`
+   when the conversation's identity or source session is gone or the route
+   does not match;
+   `The source conversation must be opened first; use harness/tlon/schedule-destination with its saved address and open:true, wait for ready:true, then retry`
+   when it has no ready route, or the hand's own reason it cannot be
+   opened; and
+   `The source conversation no longer has every tool saved by this task`.
+   Only the job's source binding moves, in the same commit as the
+   activation: its creation fingerprint, so a replayed creation still
+   answers the same job, its run conversation, tools, last run and count
+   are kept, and its tools are not widened to what the source has now.
+6. The run conversation and run binding still exist; deleting the run
+   conversation cancels the job for good. Otherwise:
+   `The run conversation or binding no longer exists; create the task again`.
+7. No work or delivery is pending. Otherwise:
+   `Work or delivery is still pending; resume after it settles`, or
+   `edit after it settles` for `enabled: false`.
+
+An activation also needs runs left
+(`No future run: the run limit is exhausted`), a paused or cancelled job when
+it changes nothing else
+(`Only paused or cancelled schedules can be resumed`), and a next run
+(`No future run exists; provide a new future time or schedule`). It enables
+the run binding again and gives the run conversation the tools creation gave
+it, from the grants the job saved. Timers, subagents and memory work the
+pause ended stay ended.
+
 The head retains up to 64 schedule records across all hands. Cancel stops future
-work but cannot retract dispatched effects. Clear is allowed only for completed
+work but cannot retract dispatched effects. Pause stops it the same way.
+Either one abandons the run's output that no hand has claimed, a cancelled
+run's notice included, since no hand can claim it from a disabled binding; a
+claimed or uncertain send keeps its state and keeps the job from resuming
+until it settles. Clear is allowed only for completed
 or cancelled jobs whose work is settled. An unfired cancellation's unused run
 budget does not prevent clearing. Run conversations, observations and delivery
 receipts remain; clearing disables the run binding and strips its tool grants.
@@ -419,6 +500,7 @@ Owner-authenticated ACP clients use:
 | `harness/cron` | optional `binding` | Schedule rows, optionally scoped to a source binding |
 | `harness/cron/add` | `id`, `binding`, `actor`, `kind`, `args` | Created schedule row |
 | `harness/cron/cancel` | `id` | Updated schedule rows |
+| `harness/cron/pause` | `id` | The schedule's row |
 | `harness/cron/clear` | `id` | Remaining schedule rows |
 
 `id` is a canonical native `@uv` string, such as `0v1`; use a fresh id for new
@@ -433,7 +515,7 @@ and source session; callers cannot replace these through the job arguments.
 Native applications watch `/crons/[request-id]` on `%harness`, then poke mark
 `%harness-cron` with `request:harness-cron`. A `%noun` fact returns
 `(each json @t)`. The mark also accepts JSON `{id, action}`, with action keys
-`add`, `list`, `cancel`, or `clear`. The read-only `/cron/json` scry projects
+`add`, `list`, `cancel`, `pause`, or `clear`. The read-only `/cron/json` scry projects
 the same rows. These are same-ship/owner APIs, like the existing hand boundary.
 Model tools additionally require an exact outstanding request and source input;
 listing and cancellation cannot expose another source binding's schedules.
@@ -443,8 +525,9 @@ To follow changes instead of polling, a same-ship agent watches
 (`mar/harness/schedules-2.hoon`) and holds the whole schedule set, typed
 `schedules:harness-cron`, a `(map @uv schedule)`. A new subscriber first
 receives one such fact, empty when there are none; that fact goes to it only.
-After any event that changes a schedule (create, edit, cancel, delete, clear,
-retry, a pause after an authority change, or a run's admission advancing
+After any event that changes a schedule (create, edit, cancel, pause,
+activation, delete, clear, retry, a pause after an authority change, or a
+run's admission advancing
 `next`, `remaining` and `last`), every subscriber receives one fact with the
 new full set. An event that leaves every schedule unchanged gives none. Each
 fact is a complete snapshot rather than a delta, so a subscriber replaces its
@@ -467,8 +550,11 @@ The JavaScript `HandClient` wraps these as `schedule(binding, options)`,
 The Tlon hand mirrors the owner's Tlon schedules into Steward for Messenger's
 Scheduled Tasks screen and applies the owner's edits there through the API
 above; [the Tlon hand](tlon.md#scheduled-tasks-in-tlon-messenger) describes the
-mapping and each refusal. An edit cannot do more than the API: pausing cancels,
-a cancelled job cannot be resumed, a job cannot move to another conversation,
+mapping and each refusal. An edit cannot do more than the API: switching a
+task off pauses it and switching it on turns it back on only as the head's
+checks allow (a task whose conversation the bot dropped, as turning it
+off and on does, is reopened and moved to that conversation's new binding),
+a job cannot move to another conversation,
 an `every` schedule runs only as a cron expression, so its interval must divide
 an hour or a day or be a week, and there are no test runs. A task can go to
 the owner's DM, any chat, gallery or diary channel the bot can post in, or any

@@ -110,7 +110,7 @@
       'harness/tlon/owner/set {owner,expectedOwner,siblingMoonOwners,expectedSiblingMoonOwners}; '
       'harness/tlon/profile/set (read the profile first); '
       'harness/cron/add {id,binding,actor,kind,args}; '
-      'harness/cron/edit {id,revision,args} replaces future timing/content; harness/cron/retry {id,input} resumes the failed lastInput with current credentials; harness/cron/cancel {id}; harness/cron/delete {id}; harness/cron/clear {id}. Read schedules first; only retry on an explicit human request, never uncertain delivery.\0a\0a'
+      'harness/cron/edit {id,revision,args} replaces future timing/content, and args.enabled true or false also turns it on or leaves it paused ({"enabled":true} alone turns a paused or cancelled schedule back on as it is); harness/cron/retry {id,input} resumes the failed lastInput with current credentials; harness/cron/pause {id} pauses an active schedule; harness/cron/cancel {id}; harness/cron/delete {id}; harness/cron/clear {id}. Read schedules first; only retry on an explicit human request, never uncertain delivery.\0a\0a'
       'harness/skills lists saved shared skills. It can be empty even when your '
       'context lists built-in skills. Use read_skill for skills listed this turn. '
       'harness/skill {name} reads a saved skill and its revision. '

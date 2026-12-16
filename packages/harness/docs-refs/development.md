@@ -472,9 +472,10 @@ owner review discards its temporary conversation so the next review can run.
 Future timers keep their deadlines. Expired one-shot timers lapse and
 repeating timers restart from restore time. Overdue reminders and bounded
 schedules pause for review. Unbounded schedules advance to the next future
-run. A task awaiting the cancellation step of a Steward edit stays paused
-until Steward replays the change. In-flight turns close with a cancellation
-record and queued inputs stay in the ledger as cancelled.
+run. If Steward creates a disabled task and the backup catches it between
+creation and pause, restore pauses it before the scheduler wakes. In-flight
+turns close with a cancellation record and queued inputs stay in the
+ledger as cancelled.
 
 ## Live conformance
 

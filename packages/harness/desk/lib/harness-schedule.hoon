@@ -164,6 +164,14 @@
 ++  max-runs  1.000.000
 ++  max-prompt-bytes  8.192
 ::
+::  +once: a job that runs at one instant; recurring jobs always have a
+::  pattern, since a cron field cannot be empty
+::
+++  once
+  |=  job=schedule:c
+  ^-  ?
+  =(*pattern:c pattern.job)
+::
 ++  zone-next
   |=  [pattern=pattern:c timezone=@t after=@da]
   ^-  (unit @da)
@@ -392,6 +400,7 @@
   :~  add+(ot ~[id+id binding+so actor+so kind+json-kind args+|=(a=json a)])
       list+(ot ~[binding+(mu so)])
       cancel+(ot ~[id+id])
+      pause+(ot ~[id+id])
       clear+(ot ~[id+id])
       edit+(ot ~[id+id revision+id args+|=(a=json a)])
       delete+(ot ~[id+id])

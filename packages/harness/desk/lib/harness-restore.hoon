@@ -16,7 +16,6 @@
   +.old-state.egg
 ::
 ++  interrupted  'Interrupted by backup restore. Check the outcome before retrying.'
-++  awaiting-cancel  'Awaiting cancellation of an interrupted Steward edit.'
 ++  detached-reply  [%native 'restore']
 ++  close-turn
   |=  ses=session:h
@@ -212,9 +211,9 @@
       =(0 epoch.live)
   ==
 ::
-::  Steward disables a task in two steps. The head may already have the
-::  add or edit while the hand still owes the cancel. Hold that job before
-::  scheduling resumes, even if Steward has yet to replay the command.
+::  Creating a disabled task takes an add and a pause. If the head has
+::  the job but the hand still owes the pause, apply it before the first
+::  schedule wake, even if Steward has yet to replay the command.
 ++  holds
   |=  bak=state-13:t
   ^-  (map @uv @p)
@@ -222,19 +221,20 @@
   %+  murn  ~(val by edits.automation.bak)
   |=  edit=task-edit:t
   ^-  (unit [@uv @p])
-  ?.  &(=(owner.policy.bak `owner.edit) ?=([[%cancel @] ~] steps.edit))  ~
+  ?.  &(=(owner.policy.bak `owner.edit) ?=([[%pause @] ~] steps.edit))  ~
   `[id.i.steps.edit owner.edit]
 ::
-++  hold
+++  held
   |=  [jobs=schedules:cr pending=(map @uv @p)]
-  ^+  jobs
-  %+  roll  ~(tap by pending)
-  |=  [[id=@uv owner=@p] acc=_jobs]
-  =/  job  (~(get by acc) id)
-  ?~  job  acc
-  ?.  (owned:automation u.job owner)  acc
-  ?.  |(=(%active state.u.job) &(=(%paused state.u.job) =(reason.u.job interrupted)))  acc
-  (~(put by acc) id u.job(state %paused, reason awaiting-cancel))
+  ^-  (list @uv)
+  %+  murn  ~(tap by pending)
+  |=  [id=@uv owner=@p]
+  ^-  (unit @uv)
+  =/  job  (~(get by jobs) id)
+  ?~  job  ~
+  ?.  (owned:automation u.job owner)  ~
+  ?.  |(=(%active state.u.job) &(=(%paused state.u.job) =(reason.u.job interrupted)))  ~
+  `id
 ::
 ++  hand
   |=  [bak=state-13:t schedules=schedules:cr now=@da]
