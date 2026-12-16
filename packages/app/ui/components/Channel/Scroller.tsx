@@ -124,6 +124,7 @@ const Scroller = forwardRef(
       listHeaderComponent,
       listBottomComponent,
       itemsBeforePost,
+      customRows,
       highlightPostId,
       onGoToBotRun,
       onOpenContextLens,
@@ -170,6 +171,10 @@ const Scroller = forwardRef(
       listBottomComponent?: React.ReactElement;
       /** Content drawn above a post, by post id, such as activity lines. */
       itemsBeforePost?: Map<string, { key: string; element: ReactElement }>;
+      customRows?: ReadonlyMap<
+        string,
+        NonNullable<PostWithNeighbors['presentation']>
+      >;
       highlightPostId?: string | null;
       onGoToBotRun?: (params: { botShip: string; lensId: string }) => void;
       onOpenContextLens?: (post: db.Post) => void;
@@ -321,11 +326,12 @@ const Scroller = forwardRef(
         shownPosts?.map((post, postIndex, posts) => {
           return {
             post,
+            presentation: customRows?.get(post.id),
             previous: postIndex > 0 ? posts[postIndex - 1] : heldBackPost,
             next: postIndex + 1 < posts.length ? posts[postIndex + 1] : null,
           };
         }),
-      [heldBackPost, shownPosts]
+      [customRows, heldBackPost, shownPosts]
     );
     const a2uiActionCompletions = useMemo(
       () =>
@@ -341,12 +347,13 @@ const Scroller = forwardRef(
 
     const listRenderItem = useCallback(
       ({
-        item: { post, previous, next: _next, ...rest },
+        item: { post, presentation, previous, next: _next, ...rest },
         index,
       }: {
         item: PostWithNeighbors;
         index: number;
       }) => {
+        if (presentation?.element) return presentation.element;
         const isFirstPostOfDay = !isSameDay(
           post.receivedAt ?? 0,
           previous?.receivedAt ?? 0

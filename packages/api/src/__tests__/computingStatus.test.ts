@@ -10,6 +10,44 @@ import {
 } from '../client/computingStatus';
 
 describe('computingStatus', () => {
+  test('round trips a replaceable plain text prefix without changing the fallback', () => {
+    const replyPreview = { id: 'turn', request: '42', text: 'The sun 🌞 ' };
+    const encoded = serializeComputingStatus({ thinking: true, replyPreview });
+    const status = parseComputingStatus(encoded)!;
+    expect(status.replyPreview).toEqual(replyPreview);
+    expect(getComputingStatusText(status)).toBe('Thinking...');
+  });
+
+  test('ignores invalid, idle or oversized previews without dropping the status', () => {
+    const status = createComputingStatus({ thinking: true });
+    for (const replyPreview of [
+      { id: 'i', request: 1, text: 'ok' },
+      { id: 'i', request: ' '.repeat(129), text: 'ok' },
+      null,
+      1,
+      'reply',
+      { id: null, text: 'ok' },
+      { id: 'i', text: ' ' },
+      { id: ' ', text: 'ok' },
+      { id: 'i', text: 42 },
+      { id: 'i', text: 'a'.repeat(4097) },
+      { id: 'a'.repeat(129), text: 'ok' },
+    ]) {
+      expect(
+        parseComputingStatus(JSON.stringify({ ...status, replyPreview }))
+      ).toStrictEqual(status);
+    }
+    expect(
+      parseComputingStatus(
+        JSON.stringify({
+          ...status,
+          thinking: false,
+          replyPreview: { id: 'i', text: 'ok' },
+        })
+      )
+    ).toStrictEqual({ ...status, thinking: false });
+  });
+
   test('formats known and unknown tool labels', () => {
     expect(formatComputingToolCallLabel('web_fetch')).toBe('Checking the web');
     expect(formatComputingToolCallLabel('custom_tool')).toBe(

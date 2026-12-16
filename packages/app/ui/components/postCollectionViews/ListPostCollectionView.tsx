@@ -18,7 +18,9 @@ import { useCurrentUserId } from '../../contexts/appDataContext';
 import { usePostCollectionContext } from '../../contexts/postCollection';
 import { EmptyChannelNotice } from '../Channel/EmptyChannelNotice';
 import Scroller, { ScrollAnchor } from '../Channel/Scroller';
-import { ThinkingState } from '../Channel/ThinkingState';
+import { ActiveDmReply } from '../Channel/useDmReplyPreview';
+import { InlineDmReply, useThinkingRow } from '../Channel/ThinkingState';
+import { getSavedDmReplies, useDmReplyOrder } from '../Channel/useDmReplyOrder';
 import { useWorkspaceActivityLines } from '../Channel/WorkspaceActivityLines';
 import { useShouldShowThinkingState } from '../Channel/useShouldShowThinkingState';
 import { IPostCollectionView } from './shared';
@@ -49,17 +51,36 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
       [collectionLayoutType]
     );
     const anchorToEnd = collectionLayout.scrollDirection === 'bottom-to-top';
+    const latestPost = ctx.posts?.[0];
+    const peer =
+      shouldShowThinkingState && ctx.channel.type === 'dm'
+        ? ctx.channel.id
+        : null;
+    const savedReplies = useMemo(
+      () => getSavedDmReplies(ctx.posts, peer),
+      [ctx.posts, peer]
+    );
+    const { row: thinkingRow, preview } = useThinkingRow({
+      conversationId: shouldShowThinkingState ? ctx.channel.id : '',
+      channelType: ctx.channel.type,
+      latestPostId: latestPost?.id,
+      latestPostAuthorId: latestPost?.authorId,
+      allowReplyPreview: !!peer && !ctx.hasNewerPosts,
+      savedReplies,
+      forcedLabel: ctx.pendingThinkingLabel,
+    });
+    const { ordered, beforeId, rowKeys, placeholderId } = useDmReplyOrder(
+      ctx.posts,
+      currentUserId,
+      peer,
+      preview,
+      savedReplies
+    );
     const renderOrderedPosts = useMemo(
       () =>
-        ctx.posts && anchorToEnd
-          ? [...ctx.posts].reverse()
-          : (ctx.posts ?? null),
-      [anchorToEnd, ctx.posts]
+        ordered && anchorToEnd ? [...ordered].reverse() : (ordered ?? null),
+      [anchorToEnd, ordered]
     );
-    const latestPost = anchorToEnd
-      ? renderOrderedPosts?.[renderOrderedPosts.length - 1]
-      : renderOrderedPosts?.[0];
-    const latestPostId = latestPost?.id;
     const activityLines = useWorkspaceActivityLines(ctx.channel, ctx.posts, {
       hasOlderPosts: ctx.hasOlderPosts,
     });
@@ -68,31 +89,33 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
     const trailingActivityLines = ctx.hasNewerPosts
       ? null
       : activityLines.trailing;
+    const streamId = preview?.id;
+    const customRows = useMemo(() => {
+      if (!rowKeys.size) return undefined;
+      const rows = new Map<
+        string,
+        { key: string; element?: React.ReactElement }
+      >();
+      rowKeys.forEach((key, id) => {
+        rows.set(
+          id,
+          id === placeholderId && streamId
+            ? { key, element: <InlineDmReply streamId={streamId} /> }
+            : { key }
+        );
+      });
+      return rows;
+    }, [rowKeys, placeholderId, streamId]);
+    const bottomRow = shouldShowThinkingState && !beforeId ? thinkingRow : null;
     const listBottomComponent = useMemo(
       () =>
-        trailingActivityLines || shouldShowThinkingState ? (
+        trailingActivityLines || bottomRow ? (
           <>
             {trailingActivityLines}
-            {shouldShowThinkingState ? (
-              <ThinkingState
-                conversationId={ctx.channel.id}
-                channelType={ctx.channel.type}
-                latestPostId={latestPostId}
-                latestPostAuthorId={latestPost?.authorId}
-                forcedLabel={ctx.pendingThinkingLabel}
-              />
-            ) : null}
+            {bottomRow}
           </>
         ) : undefined,
-      [
-        trailingActivityLines,
-        shouldShowThinkingState,
-        ctx.channel.id,
-        ctx.channel.type,
-        ctx.pendingThinkingLabel,
-        latestPostId,
-        latestPost?.authorId,
-      ]
+      [bottomRow, trailingActivityLines]
     );
 
     const renderEmptyComponent = useCallback(() => {
@@ -208,52 +231,57 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
       ctx.initialChannelUnread,
     ]);
     return (
-      <Scroller
-        anchorToEnd={anchorToEnd}
-        renderItem={ctx.LegacyPostView}
-        renderEmptyComponent={renderEmptyComponent}
-        anchor={scrollerAnchor}
-        posts={renderOrderedPosts}
-        hasNewerPosts={ctx.hasNewerPosts}
-        hasOlderPosts={ctx.hasOlderPosts}
-        editingPost={ctx.editingPost}
-        setEditingPost={ctx.setEditingPost}
-        channel={ctx.channel}
-        collectionLayoutType={collectionLayoutType}
-        onReadyToDisplay={ctx.onFirstScreenShown}
-        firstUnreadId={
-          (ctx.initialChannelUnread?.countWithoutThreads ?? 0 > 0)
-            ? ctx.initialChannelUnread?.firstUnreadPostId
-            : null
-        }
-        unreadCount={ctx.initialChannelUnread?.countWithoutThreads ?? 0}
-        onPressPost={
-          canDrillIntoPost || ctx.inspectContextLensPost
-            ? handlePressPost
-            : undefined
-        }
-        onPressReplies={ctx.goToPost}
-        onPressImage={ctx.goToMediaViewer}
-        onEndReached={anchorToEnd ? ctx.onLoadNewerPosts : ctx.onLoadOlderPosts}
-        onStartReached={
-          anchorToEnd ? ctx.onLoadOlderPosts : ctx.onLoadNewerPosts
-        }
-        onPressRetry={ctx.onPressRetrySend}
-        onPressDelete={ctx.onPressDelete}
-        activeMessage={activeMessage}
-        setActiveMessage={setActiveMessage}
-        ref={scrollerRef}
-        isLoading={ctx.isLoadingPosts}
-        onPressScrollToBottom={ctx.scrollToBottom}
-        onGoToBotRun={ctx.goToBotRun}
-        onOpenContextLens={ctx.openContextLensForPost}
-        contextLensSelectedPostId={ctx.contextLensSelectedPostId}
-        highlightPostId={highlightPostId}
-        listBottomComponent={listBottomComponent}
-        itemsBeforePost={activityLines.beforePost}
-        contentInsets={ctx.contentInsets}
-        contentMaxWidth={ctx.contentMaxWidth}
-      />
+      <ActiveDmReply.Provider value={beforeId ? preview : null}>
+        <Scroller
+          anchorToEnd={anchorToEnd}
+          renderItem={ctx.LegacyPostView}
+          renderEmptyComponent={renderEmptyComponent}
+          anchor={scrollerAnchor}
+          posts={renderOrderedPosts}
+          hasNewerPosts={ctx.hasNewerPosts}
+          hasOlderPosts={ctx.hasOlderPosts}
+          editingPost={ctx.editingPost}
+          setEditingPost={ctx.setEditingPost}
+          channel={ctx.channel}
+          collectionLayoutType={collectionLayoutType}
+          onReadyToDisplay={ctx.onFirstScreenShown}
+          firstUnreadId={
+            (ctx.initialChannelUnread?.countWithoutThreads ?? 0 > 0)
+              ? ctx.initialChannelUnread?.firstUnreadPostId
+              : null
+          }
+          unreadCount={ctx.initialChannelUnread?.countWithoutThreads ?? 0}
+          onPressPost={
+            canDrillIntoPost || ctx.inspectContextLensPost
+              ? handlePressPost
+              : undefined
+          }
+          onPressReplies={ctx.goToPost}
+          onPressImage={ctx.goToMediaViewer}
+          onEndReached={
+            anchorToEnd ? ctx.onLoadNewerPosts : ctx.onLoadOlderPosts
+          }
+          onStartReached={
+            anchorToEnd ? ctx.onLoadOlderPosts : ctx.onLoadNewerPosts
+          }
+          onPressRetry={ctx.onPressRetrySend}
+          onPressDelete={ctx.onPressDelete}
+          activeMessage={activeMessage}
+          setActiveMessage={setActiveMessage}
+          ref={scrollerRef}
+          isLoading={ctx.isLoadingPosts}
+          onPressScrollToBottom={ctx.scrollToBottom}
+          onGoToBotRun={ctx.goToBotRun}
+          onOpenContextLens={ctx.openContextLensForPost}
+          contextLensSelectedPostId={ctx.contextLensSelectedPostId}
+          highlightPostId={highlightPostId}
+          listBottomComponent={listBottomComponent}
+          itemsBeforePost={activityLines.beforePost}
+          customRows={customRows}
+          contentInsets={ctx.contentInsets}
+          contentMaxWidth={ctx.contentMaxWidth}
+        />
+      </ActiveDmReply.Provider>
     );
   }
 );

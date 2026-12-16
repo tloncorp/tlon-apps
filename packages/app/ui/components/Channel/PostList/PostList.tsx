@@ -36,6 +36,7 @@ import {
   useIsConversationDocked,
 } from '../ConversationLayout';
 import { ConversationViewport } from '../ConversationViewport';
+import { ReportDmPreview } from '../useDmReplyPreview';
 import { useFloatingComposer } from './useFloatingComposer';
 import { PostList as PostListFlatList } from './PostListFlatList';
 import { usePostArrivalAnimation } from './usePostArrivalAnimation';
@@ -1306,6 +1307,18 @@ const ConversationPostListAttempt = React.forwardRef<
     React.useLayoutEffect(() => {
       diagnosticsRef.current = diagnostics;
     }, [diagnostics]);
+    const [showingPreview, setShowingPreview] = React.useState(false);
+    const footer = React.useMemo(
+      () =>
+        channel.type === 'dm' && listBottomComponent ? (
+          <ReportDmPreview.Provider value={setShowingPreview}>
+            {listBottomComponent}
+          </ReportDmPreview.Provider>
+        ) : (
+          listBottomComponent
+        ),
+      [channel.type, listBottomComponent]
+    );
     const renderAnimatedItem = usePostArrivalAnimation({
       posts: postsWithNeighbors,
       renderItem,
@@ -1319,6 +1332,7 @@ const ConversationPostListAttempt = React.forwardRef<
         isNearEnd &&
         !isLoading &&
         !hasNewerPosts &&
+        !showingPreview &&
         !reduceMotion,
     });
     const previousViewportHeight = React.useRef(0);
@@ -1603,7 +1617,7 @@ const ConversationPostListAttempt = React.forwardRef<
         maintainVisibleContentPosition={maintainVisibleContentPosition}
         ListEmptyComponent={renderEmptyComponent}
         ListHeaderComponent={listHeaderComponent}
-        ListFooterComponent={listBottomComponent}
+        ListFooterComponent={footer}
         contentContainerStyle={listContentStyle}
         {...(docked
           ? {

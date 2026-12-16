@@ -15,6 +15,31 @@ export interface ComputingStatus {
   protocol: typeof COMPUTING_STATUS_PROTOCOL;
   thinking: boolean;
   toolCalls: ComputingToolCall[];
+  /** Replaceable plain text for a single pending DM. Never a chat post. */
+  replyPreview?: { id: string; request?: string; text: string };
+}
+
+function parseReplyPreview(value: unknown): ComputingStatus['replyPreview'] {
+  if (
+    value &&
+    typeof value === 'object' &&
+    'id' in value &&
+    typeof value.id === 'string' &&
+    value.id.length <= 128 &&
+    value.id.trim() &&
+    'text' in value &&
+    typeof value.text === 'string' &&
+    value.text.length <= 4096 &&
+    value.text.trim()
+  ) {
+    const request = 'request' in value ? value.request : undefined;
+    if (
+      request !== undefined &&
+      (typeof request !== 'string' || request.length > 128 || !request.trim())
+    )
+      return;
+    return { id: value.id, ...(request ? { request } : {}), text: value.text };
+  }
 }
 
 export const formatComputingToolCallLabel = (toolName?: string | null) => {
@@ -28,18 +53,22 @@ export const formatComputingToolCallLabel = (toolName?: string | null) => {
 export const createComputingStatus = ({
   thinking,
   toolCalls = [],
+  replyPreview,
 }: {
   thinking: boolean;
+  replyPreview?: ComputingStatus['replyPreview'];
   toolCalls?: Array<{
     toolName?: string | null;
     label?: string | null;
   }>;
 }): ComputingStatus => {
   const seen = new Set<string>();
+  const preview = thinking ? parseReplyPreview(replyPreview) : undefined;
 
   return {
     protocol: COMPUTING_STATUS_PROTOCOL,
     thinking,
+    ...(preview ? { replyPreview: preview } : {}),
     toolCalls: toolCalls.flatMap((toolCall) => {
       const toolName = toolCall.toolName?.trim();
       if (!toolName || seen.has(toolName)) {
@@ -72,13 +101,9 @@ export const getComputingStatusText = (
   return status.thinking ? 'Thinking...' : null;
 };
 
-export const serializeComputingStatus = (status: {
-  thinking: boolean;
-  toolCalls?: Array<{
-    toolName?: string | null;
-    label?: string | null;
-  }>;
-}) => JSON.stringify(createComputingStatus(status));
+export const serializeComputingStatus = (
+  status: Parameters<typeof createComputingStatus>[0]
+) => JSON.stringify(createComputingStatus(status));
 
 export const parseComputingStatus = (
   blob: string | null | undefined
@@ -92,6 +117,7 @@ export const parseComputingStatus = (
       protocol?: unknown;
       thinking?: unknown;
       toolCalls?: unknown;
+      replyPreview?: unknown;
     };
 
     if (
@@ -104,6 +130,7 @@ export const parseComputingStatus = (
 
     return createComputingStatus({
       thinking: value.thinking,
+      replyPreview: parseReplyPreview(value.replyPreview),
       toolCalls: value.toolCalls.flatMap((toolCall) => {
         if (!toolCall || typeof toolCall !== 'object') {
           return [];
