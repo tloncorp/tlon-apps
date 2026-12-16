@@ -40,7 +40,7 @@
     :~  (pictured '' 'http://storage.example.com/hotdog.png')
         (pictured '' 'https://user:secret@storage.example.com/hotdog.png')
         (pictured '' 'https://hotdog.png')
-        (pictured '' 'https://storage.example.com/hot dog.png')
+        '[Image: https://storage.example.com/hot dog.png]'
         (pictured 'not ] safe' hotdog)
         (pictured 'two\0alines' hotdog)
         '[Image: https://storage.example.com/hotdog.png'

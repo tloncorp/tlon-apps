@@ -25,9 +25,10 @@
       %rule  `'---'
       %cite  `(rap 3 '[citation: ' (spat (print:cite cite.block)) ']' ~)
         %image
+      =/  src  (safe-url src.block |)
       ?:  =('' alt.block)
-        `(rap 3 '[Image: ' src.block ']' ~)
-      `(rap 3 '[Image: ' alt.block ' - ' src.block ']' ~)
+        `(rap 3 '[Image: ' src ']' ~)
+      `(rap 3 '[Image: ' alt.block ' - ' src ']' ~)
       %link  `(rap 3 '[Link: ' url.block ']' ~)
     ==
   ?~  parts  ''
@@ -36,6 +37,40 @@
   |-
   ?~  remaining  text
   $(remaining t.remaining, text (rap 3 text '\0a' i.remaining ~))
+::  +safe-url: another ship's .url with the bytes a URL may not hold raw
+::  percent-encoded, so an address whose file name has a space still
+::  parses. Only the part after scheme://authority changes; text without a
+::  scheme:// is returned as is. An escape already there is kept, so an
+::  encoded address comes back unchanged. With .hash, a # is encoded too,
+::  for an address whose parser takes no fragment.
+::
+++  safe-url
+  |=  [url=@t hash=?]
+  ^-  @t
+  =/  chars=tape  (trip url)
+  =/  colon  (find "://" chars)
+  ?~  colon  url
+  ?~  (rush (crip (scag u.colon chars)) scem:de-purl:html)  url
+  =/  rest=tape  (slag (add 3 u.colon) chars)
+  |-  ^-  @t
+  ?~  rest  url
+  ?~  (find ~[i.rest] "/?#")  $(rest t.rest)
+  =/  kept=tape  (flop (scag (sub (lent chars) (lent rest)) chars))
+  =/  tail=tape  rest
+  |-  ^-  @t
+  ?~  tail  (crip (flop kept))
+  ?:  ?&  =('%' i.tail)
+          ?=([@ @ *] t.tail)
+          ?=(^ (rush (crip ~[i.t.tail i.t.t.tail]) mes))
+      ==
+    $(tail t.t.t.tail, kept [i.t.t.tail i.t.tail i.tail kept])
+  ?.  ?|  (lte i.tail 32)
+          (gte i.tail 127)
+          &(hash =('#' i.tail))
+          ?=(^ (find ~[i.tail] "%\"<>[]\\^`\{|}"))
+      ==
+    $(tail t.tail, kept [i.tail kept])
+  $(tail t.tail, kept (weld (flop (en-urlt:html ~[i.tail])) kept))
 ::
 ::  +quoted: whether a story holds a code block, inline code or a blockquote
 ::  anywhere, in a heading or a list as much as in prose

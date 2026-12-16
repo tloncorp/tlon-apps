@@ -115,9 +115,10 @@
   =/  url=(unit @t)
     =/  given  (get:j entry 'fileUri')
     ?.  ?=([~ %s *] given)  ~
-    ?:  (gth (met 3 p.u.given) 2.048)  ~
-    ?~  (address p.u.given |)  ~
-    `(one-line p.u.given 2.048)
+    =/  safe  (safe-url:story p.u.given &)
+    ?:  (gth (met 3 safe) 2.048)  ~
+    ?~  (address safe |)  ~
+    `(one-line safe 2.048)
   =/  link=@t  ?~(url '' (cat 3 ' - ' u.url))
   =/  duration=(unit @t)
     (bind (whole entry 'duration') |=(s=@ud (cat 3 (crip (a-co:co s)) 's')))
