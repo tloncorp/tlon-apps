@@ -100,7 +100,12 @@
       =/  bak  (load:migration saved)
       ~|  %restore-requires-fresh-harness-tlon
       ?>  (fresh-hand:restore state)
-      ?>  |(=(~ owner.policy) =(owner.policy owner.policy.bak))
+      ::  A fresh moon seeds its sponsor on boot. An owner edit advances
+      ::  the epoch and is already refused by fresh-hand.
+      ?>  ?|  =(~ owner.policy)
+              =(owner.policy owner.policy.bak)
+              =(owner.policy explicit:(initial-owner:~(. ownership bowl) 0 ~))
+          ==
       `this(staged-egg `[(sham eny.bowl) bak (dropped:migration saved)])
     ?:  =(%harness-restore mark)
       =+  !<([ticket=@uv schedules=schedules:cr] vase)

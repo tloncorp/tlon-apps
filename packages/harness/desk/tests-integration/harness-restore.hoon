@@ -10,6 +10,7 @@
 /=  transport  /tests-integration/harness-runner
 /=  ledger  /tests/harness-hand
 /=  notes  /tests-integration/harness-notes
+/=  commands  /tests-integration/harness-work-control
 /=  head  /app/harness
 /=  hand  /app/harness-tlon
 |%
@@ -189,6 +190,32 @@
   ;<  ~  bind:m  (ex-fail (do-poke %egg-any (egg !>(*state-13:t))))
   ;<  ~  bind:m  (set-scry-gate |=(path `!>(`(unit @uv)`~)))
   (ex-fail (do-poke %egg-any (egg !>(backup))))
+::
+++  test-a-fresh-moon-can-restore-its-configured-owner
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  parent=@p  ~sampel-palnet
+  =/  moon=@p  (add parent (bex 32))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our moon, src moon, now today)))
+  ;<  ~  bind:m  (set-scry-gate |=(p=path ?:(?=([%j *] p) `!>(parent) `!>(|))))
+  ;<  *  bind:m  (do-load hand `!>(*state-13:t))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  saved=vase  bind:m  get-save
+  =/  live  !<(state-13:t saved)
+  ;<  ~  bind:m  (ex-equal !>(owner.policy.live) !>(`parent))
+  =/  bak  live(owner.policy `~nec)
+  =/  data  *$>(%live egg:gall)
+  =.  data  data(p.beak moon, +.old-state !>(bak))
+  =/  payload  !>(`egg-any:gall`[%20 data])
+  ;<  *  bind:m  (do-poke %egg-any payload)
+  ;<  cg=cage  bind:m  (got-peek /x/restore)
+  =/  ticket  (need !<((unit @uv) q.cg))
+  ;<  ~  bind:m  (set-scry-gate |=(p=path ?:(?=([%j *] p) `!>(parent) `!>(&))))
+  ;<  *  bind:m  (do-poke %harness-restore !>([ticket *schedules:cr]))
+  ;<  saved=vase  bind:m  get-save
+  =/  restored  !<(state-13:t saved)
+  (ex-equal !>(owner.policy.restored) !>(`~nec))
 ::
 ++  test-an-enabled-backup-cannot-override-a-local-lens-opt-out
   %-  eval-mare
@@ -425,6 +452,37 @@
             uncertain.pending
             =(~ cards)
         ==
+  !>(&)
+::
+++  test-work-result-explains-how-to-recover-a-lost-notes-watch
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  fixture:notes
+  ;<  ~  bind:m  (setup:commands saved(pending.workspace-notes ~))
+  ;<  *  bind:m  (do-new:commands 'docs' saved)
+  ;<  *  bind:m  (do-send:commands 'docs' '/work help')
+  ;<  db=current-state  bind:m  get-state:notes
+  =/  scope  (~(got by names.corpus.db) 'docs')
+  =/  pending  (need pending.workspace-notes.saved)
+  =.  pending.workspace-notes.db  `pending(reply [%work 0v3])
+  =/  work=request:wc
+    ['docs' scope [%poke ~zod] `~zod action.pending args.pending 0v0 today %running ~]
+  =.  requests.work-controls.db  (my ~[[0v3 work]])
+  ;<  ~  bind:m  (setup:commands db)
+  =/  wire  /artifact-notes/request/(scot %uv request-id:notes)
+  ;<  *  bind:m  (do-agent wire notes-gill:notes [%kick ~])
+  ;<  *  bind:m  (do-send:commands 'docs' '/work result 0v3')
+  ;<  after=current-state  bind:m  get-state:notes
+  =/  rows
+    %+  murn  log:(~(got by sessions.after) 'docs')
+    |=  e=event:h
+    ?:(?=(%command-completed -.e) `body.e ~)
+  ;<  ~  bind:m  (ex-equal !>(status:(~(got by requests.work-controls.after) 0v3)) !>(%running))
+  %+  ex-equal
+    !>  %+  lien  rows
+        |=  text=@t
+        &(?=(^ (find "notes-resume" (trip text))) ?=(^ (find "notes-release" (trip text))))
   !>(&)
 ::
 ++  test-a-lost-notebook-watch-still-allows-the-first-work-write

@@ -2666,6 +2666,14 @@
 ++  work-receipt
   |=  [id=@uv request=request:wc]
   ^-  json
+  ::  Report a lost watch without settling the work request. A resumed
+  ::  watch can still deliver the original Notes receipt.
+  =?  result.request  &(=(%running status.request) ?=(^ pending.workspace-notes))
+    =/  pending  u.pending.workspace-notes
+    ?.  &(uncertain.pending =(reply.pending [%work id]))  result.request
+    =/  wire  /artifact-notes/request/(scot %uv (request-id:notes-lib pending))
+    ?:  (~(has by wex.bowl) wire our.bowl %notes)  result.request
+    `[%| 'Notes watch stopped. Inspect the notebook, then use notes-resume or notes-release.']
   =/  handled  (work-context request (encode:work-control id request))
   ?.  =('task-reply' action.request)  handled
   =/  effect

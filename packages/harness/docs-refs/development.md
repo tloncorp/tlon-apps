@@ -416,7 +416,10 @@ Restore the ship's Groups and Notes data first. Install Harness fresh and
 leave clients disconnected until the restore completes. A populated head or
 hand refuses replacement. Configuring Context Lens, including opting out,
 enabling Dreaming or removing the discovered MCP proxy counts as a
-configuration change.
+configuration change. A fresh moon can restore an owner different from its
+automatically assigned sponsor. Setting an owner explicitly on the destination
+prevents restore.
+
 The destination keeps its ACP connections and sequence numbers. The
 source's ACP queues, browser sessions and HTTP requests stay on the
 source pier.
@@ -470,11 +473,16 @@ pier after export. For an uncertain notebook creation, Harness observes
 both the notebook receipt and the first note's receipt without sending
 either write again. For a confirmed `/work` action, the matching receipt
 also settles `/work result`. While the receipt is pending, the operation
-can block other document changes.
+can block other document changes. If the watch closes, `/work result`
+reports that observation stopped. The request stays open for a receipt.
 
 Call `harness/workspace` with `{"action":"notes-status"}` and inspect the
-notebook for the change. If no receipt is coming and you want to stop
-observation, copy `pending.id` from that result. The separate
+notebook for the change. Use `pending.id` to resume observation, for example
+`{"action":"notes-resume","args":{"id":"0v1"}}`. This watches for a receipt
+without repeating the write.
+
+If no receipt is coming and you want to stop observation, use the same
+`pending.id`. The separate
 `pending.requestId` identifies the native Notes request. For an operation
 with ID `0v1`, call `harness/workspace` with
 `{"action":"notes-release","args":{"id":"0v1","confirm":"release 0v1"}}`.
