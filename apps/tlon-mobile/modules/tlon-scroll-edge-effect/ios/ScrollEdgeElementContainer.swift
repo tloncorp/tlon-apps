@@ -10,6 +10,10 @@ public final class TlonScrollEdgeEffectModule: Module {
                 view.anchorToEnd = enabled
             }
 
+            Prop("streamingAboveEnd") { (view: ConversationViewport, enabled: Bool) in
+                view.streamingAboveEnd = enabled
+            }
+
             Prop("newestRowKey") { (view: ConversationViewport, key: String?) in
                 view.newestRowKey = key
             }
@@ -67,6 +71,10 @@ public final class ConversationViewport: ExpoView {
     /// How long after a row arrives its size corrections still count as the
     /// arrival. JS can take a few hundred ms to measure a row it just rendered.
     private static let arrivalWindow: CFTimeInterval = 1.0
+
+    // When text grows above a follow-up, easing each height change would
+    // repeatedly slide the user's new message behind the composer.
+    var streamingAboveEnd = false
 
     var anchorToEnd = false {
         didSet {
@@ -210,8 +218,9 @@ public final class ConversationViewport: ExpoView {
         guard let scrollView else {
             return
         }
-        if UIAccessibility.isReduceMotionEnabled {
+        if streamingAboveEnd || UIAccessibility.isReduceMotionEnabled {
             stopFollowing()
+            guard !Self.isUserScrolling(scrollView) else { return }
             scrollView.setContentOffset(
                 CGPoint(x: scrollView.contentOffset.x, y: endOffset(of: scrollView)),
                 animated: false
