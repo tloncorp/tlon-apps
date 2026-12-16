@@ -508,8 +508,10 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
     // New posts fade in under the conditions PostList fades them in.
     const screenIsFocused = useIsScreenFocused();
     const reduceMotion = useReducedMotion();
+    // The list's own posts: live copies change identity on every update,
+    // which would end an arrival before the list fades it in.
     const arrivals = useNativeArrivals(
-      posts,
+      listPosts,
       screenIsFocused &&
         anchorToEnd &&
         placedKey === anchorKey &&
