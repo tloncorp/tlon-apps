@@ -109,7 +109,10 @@ class API {
       return this.client;
     }
 
-    this.client = new UrbitBase('', '', window.desk, undefined, hostingUrl);
+    this.client = new UrbitBase('', '', window.desk, undefined, hostingUrl, {
+      transport:
+        import.meta.env.VITE_USE_WEBSOCKETS === 'true' ? 'auto' : 'sse',
+    });
     // the vendored client compares `nodeId` against the sigiled name it
     // fetches from `/~/name`, and `window.ship` is bare.
     this.client.nodeId = preSig(window.ship);

@@ -103,6 +103,14 @@ function getDevMenuItems(isEmulator: boolean): ExpoDevMenuItem[] {
         );
       },
     },
+    ...(['sse', 'websocket'] as const).map((transport) => ({
+      name: `Write confirmation eval (${transport})`,
+      callback: async () => {
+        const { startWriteConfirmationEval } =
+          await import('./writeConfirmationEval.native');
+        startWriteConfirmationEval(transport);
+      },
+    })),
     ...(isEmulator ? simulatorOnlyMenuItems : []),
   ];
 }

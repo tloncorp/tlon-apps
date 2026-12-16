@@ -103,6 +103,28 @@ describe('sendPost', () => {
     }
   });
 
+  test('prototype HTTP sends proceed while live updates are disconnected', async () => {
+    vi.useFakeTimers();
+    updateSession({ startTime: Date.now(), channelStatus: 'reconnecting' });
+    const flag = vi
+      .spyOn(api, 'getExperimentalHttpPostRequests')
+      .mockReturnValue(true);
+    const send = vi.spyOn(api, 'sendPost').mockResolvedValueOnce();
+    const delivery = vi
+      .spyOn(sync, 'syncChannelMessageDelivery')
+      .mockResolvedValueOnce(true);
+    try {
+      const sending = finalizeAndSendPost(buildTestDraft());
+      await vi.runOnlyPendingTimersAsync();
+      await sending;
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      flag.mockRestore();
+      send.mockRestore();
+      delivery.mockRestore();
+    }
+  });
+
   test('queue post when session is inactive', async () => {
     setPostClientMetadata(CLIENT_METADATA);
     vi.useFakeTimers();
@@ -549,6 +571,22 @@ describe('finalizeAndSendPost', () => {
         { type: 'chat', isReply: false, attachmentTypes: [] },
       ],
     ]);
+  });
+
+  test('an HTTP completion timeout stays pending without resending', async () => {
+    vi.useFakeTimers();
+    updateSession({ startTime: Date.now(), channelStatus: 'active' });
+    const pending = new Error('Write completion is unknown');
+    pending.name = 'WriteCompletionPendingError';
+    vi.mocked(poke).mockRejectedValueOnce(pending);
+    const initialSend = finalizeAndSendPost(buildTestDraft());
+    await vi.runOnlyPendingTimersAsync();
+    await initialSend;
+    expect(await fetchLatestPostFromDb()).toMatchObject({
+      deliveryStatus: 'needs_verification',
+      draft: expect.anything(),
+    });
+    expect(poke).toHaveBeenCalledTimes(1);
   });
 
   test('tracks completion when delivery is verified after a connection error', async () => {

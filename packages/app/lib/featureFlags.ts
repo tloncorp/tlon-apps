@@ -6,6 +6,13 @@ import create from 'zustand';
 
 // Add new feature flags here:
 export const featureMeta = {
+  channelWebSockets: {
+    default: false,
+    label: 'Channel WebSockets',
+    description:
+      'Try WebSockets for ship connections after restarting the app.',
+    onlyTlon: true,
+  },
   markdownNotebooks: {
     default: false,
     label: 'Markdown notebooks',

@@ -1,3 +1,5 @@
+import { getExperimentalHttpPostRequests } from '@tloncorp/api';
+
 import { logger } from './postActions/logger';
 import { Session, getSession, subscribeToSession } from './session';
 
@@ -60,7 +62,11 @@ class SessionActionQueue {
       this.isProcessing = true;
 
       while (this.pendingOperations.length > 0) {
-        if (!this.connected) {
+        const operationName = this.pendingOperations[0].metadata?.operation;
+        const canSendWithoutUpdates =
+          (operationName === 'sendPost' || operationName === 'sendReply') &&
+          getExperimentalHttpPostRequests();
+        if (!this.connected && !canSendWithoutUpdates) {
           logger.log('not connected, quitting queue processing');
           if (!this.loggedOfflineBlock) {
             this.loggedOfflineBlock = true;

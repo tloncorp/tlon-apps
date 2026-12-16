@@ -449,6 +449,7 @@ async function _sendPost({
     const errorMsg = e.message?.toLowerCase() || '';
     const isConnectionRelated =
       e.name === 'PokeAckTimeoutError' ||
+      e.name === 'WriteCompletionPendingError' ||
       errorMsg === 'aborted' ||
       errorMsg.includes('channel was reaped') ||
       errorMsg.includes('fetch timed out');
