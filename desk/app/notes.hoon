@@ -770,27 +770,18 @@
 ::
 ++  search-entry
   ^-  resolver:v1:se
-  |=  scope=@t
-  =/  parsed=(unit (each flag:n flag:n))
-    ?:  =('' scope)  ~
-    =/  bk
-      %+  rush  scope
-      ;~(pfix (jest 'notes/') ;~(plug ;~(pfix sig fed:ag) ;~(pfix fas sym)))
-    ?^  bk  `[%| u.bk]
-    =/  grp  (rush scope ;~(plug ;~(pfix sig fed:ag) ;~(pfix fas sym)))
-    ?^  grp  `[%& u.grp]
-    ~
-  ?:  &(!=('' scope) ?=(~ parsed))
+  |=  sc=scope:v1:se
+  ?:  ?=(?(%channel %bad) -.sc)
     |=(target:v1:se ~)
   |=  t=target:v1:se
   ^-  (unit resolved:v1:se)
   ?.  ?=(%note -.t)  ~
   ?~  item=(get-book book.t)  ~
   =*  bs  notebook-state.u.item
-  ?.  ?~  parsed  &
-      ?-  -.u.parsed
-        %|  =(p.u.parsed book.t)
-        %&  =(group.bs `p.u.parsed)
+  ?.  ?-  -.sc
+        %all    &
+        %note   =(book.sc book.t)
+        %group  =(group.bs `group.sc)
       ==
     ~
   ?~  nt=(~(get by notes.bs) id.t)  ~

@@ -1335,8 +1335,8 @@
   ==
 ++  search-entry
   ^-  resolver:v1:se
-  |=  scope=@t
-  ?.  =('' scope)  |=(target:v1:se ~)
+  |=  sc=scope:v1:se
+  ?.  ?=(%all -.sc)  |=(target:v1:se ~)
   |=  t=target:v1:se
   ^-  (unit resolved:v1:se)
   ?.  ?=(%chat -.t)  ~

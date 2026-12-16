@@ -292,24 +292,30 @@
   (fall (slaw %t nedl) nedl)
 ::
 ::  +get-resolver: obtain an owner gate once per source per page and bind
-::  .scope up front. never persist it or reuse it across requests.
+::  .sc up front. never persist it or reuse it across requests.
 ::
 ++  get-resolver
-  |=  [src=source:v1:se scope=@t]
+  |=  [src=source:v1:se sc=scope:v1:se]
   ^-  (unit $-(target:v1:se (unit resolved:v1:se)))
   =/  base  /(scot %p our.bowl)/[src]/(scot %da now.bowl)
   ?.  .^(? %gu (weld base /$))  ~
-  `(.^(resolver:v1:se %gx (weld base /v1/search-entry/noun)) scope)
-::  +group-reader: scry %groups once per unique group referenced by a page
+  `(.^(resolver:v1:se %gx (weld base /v1/search-entry/noun)) sc)
+::  +group-synced: check whether a group exists in our local %groups replica
+::
+++  group-synced
+  |=  grp=[p=ship q=term]
+  ^-  ?
+  =/  base  /(scot %p our.bowl)/groups/(scot %da now.bowl)
+  ?.  .^(? %gu (weld base /$))  |
+  .^(? %gu (weld base /groups/(scot %p p.grp)/[q.grp]))
+::  +group-reader: scry %groups can-read gate once per synced group
 ::
 ++  group-reader
   |=  grp=[p=ship q=term]
-  ^-  (unit $-([ship [term ship term]] ?))
-  =/  base  /(scot %p our.bowl)/groups/(scot %da now.bowl)
-  ?.  .^(? %gu (weld base /$))  ~
-  ?.  .^(? %gu (weld base /groups/(scot %p p.grp)/[q.grp]))  ~
-  =/  pax  (weld base /v2/groups/(scot %p p.grp)/[q.grp]/channels/can-read/noun)
-  `.^($-([ship [term ship term]] ?) %gx pax)
+  ^-  $-([ship [term ship term]] ?)
+  =/  pax
+    /(scot %p our.bowl)/groups/(scot %da now.bowl)/v2/groups/(scot %p p.grp)/[q.grp]/channels/can-read/noun
+  .^($-([ship [term ship term]] ?) %gx pax)
 ::
 ++  page
   |=  [query=@t src=(unit source:v1:se) scope=@t who=(unit ship) since=(unit @da) skip=@ud count=@ud]
@@ -321,8 +327,7 @@
   =/  seen=@ud  0
   =/  cap  (add skip (min count 100))
   =/  readers=(map source:v1:se (unit $-(target:v1:se (unit resolved:v1:se))))  ~
-  =/  groups=(map [ship term] (unit $-([ship [term ship term]] ?)))  ~
-  =/  perms=(map perm:v1:se ?)  ~
+  =|  cache=[synced=(map [ship term] ?) groups=(map [ship term] $-([ship [term ship term]] ?)) perms=(map perm:v1:se ?)]
   |-  ^-  result:v1:se
   ?~  hits  [query (flop out) seen skip]
   ?.  (matches-scope:sl sc doc.i.hits)  $(hits t.hits)
@@ -330,25 +335,31 @@
   ?:  ?&(?=(^ since) (lth time.doc.i.hits u.since))  $(hits t.hits)
   =*  t  target.doc.i.hits
   =/  owner  (owner:sl t)
-  ?.  (~(has by readers) owner)
-    $(readers (~(put by readers) owner (get-resolver owner scope)))
+  =?  readers  !(~(has by readers) owner)
+    (~(put by readers) owner (get-resolver owner sc))
   ?~  resolve=(~(got by readers) owner)  $(hits t.hits)
   ?~  res=(u.resolve t)  $(hits t.hits)
-  ?:  ?&(?=(^ perm.u.res) !(~(has by perms) u.perm.u.res))
+  =^  ok=?  cache
+    ?~  perm.u.res  [& cache]
     =*  p  u.perm.u.res
+    ?:  (~(has by perms.cache) p)
+      [(~(got by perms.cache) p) cache]
     =/  grp=[ship term]  ?-(-.p %synced group.p, %can-read group.p)
-    ?.  (~(has by groups) grp)
-      $(groups (~(put by groups) grp (group-reader grp)))
-    =/  gr  (~(got by groups) grp)
-    =/  ok=?
-      ?~  gr  |
-      ?-  -.p
-        %synced    &
-        %can-read  (u.gr our.bowl nest.p)
-      ==
-    $(perms (~(put by perms) p ok))
-  ?:  ?&(?=(^ perm.u.res) !(~(got by perms) u.perm.u.res))
-    $(hits t.hits)
+    =?  synced.cache  !(~(has by synced.cache) grp)
+      (~(put by synced.cache) grp (group-synced grp))
+    ?.  (~(got by synced.cache) grp)
+      [| cache(perms (~(put by perms.cache) p |))]
+    ?-    -.p
+        %synced
+      [& cache(perms (~(put by perms.cache) p &))]
+    ::
+        %can-read
+      =?  groups.cache  !(~(has by groups.cache) grp)
+        (~(put by groups.cache) grp (group-reader grp))
+      =/  allow=?  ((~(got by groups.cache) grp) our.bowl nest.p)
+      [allow cache(perms (~(put by perms.cache) p allow))]
+    ==
+  ?.  ok  $(hits t.hits)
   ?:  (gte seen cap)  [query (flop out) +(seen) skip]
   ?:  (lth seen skip)  $(hits t.hits, seen +(seen))
   =/  e=entry:v1:se  $:load.u.res

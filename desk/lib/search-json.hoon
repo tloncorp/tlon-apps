@@ -136,17 +136,14 @@
   ::
   ++  entry
     ^-  $-(json entry:v1:sr)
-    %+  cu
-      |=  [t=target:v1:sr ti=@t cx=@t tx=@t au=(unit ship) tm=@da]
-      ^-  entry:v1:sr
-      [t ti cx tx au tm ~]
-    %-  ot
-    :~  [%target target]
-        [%title so]
-        [%context so]
-        [%text so]
-        [%author (mu (se %p))]
-        [%time (se %da)]
+    %-  ou
+    :~  [%target (un target)]
+        [%title (un so)]
+        [%context (un so)]
+        [%text (un so)]
+        [%author (un (mu (se %p)))]
+        [%time (un (se %da))]
+        [%group (uf ~ (mu book))]
     ==
   ::
   ++  source

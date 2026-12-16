@@ -202,7 +202,7 @@
   ?-  -.sc
     %all      &
     %bad      |
-    %group    =(group.d `group.sc)
+    %group    ?^(group.d =(u.group.d group.sc) ?=(%channel -.target.d))
     %channel  &(?=(%channel -.target.d) =(nest.target.d nest.sc))
     %note     &(?=(%note -.target.d) =(book.target.d book.sc))
   ==

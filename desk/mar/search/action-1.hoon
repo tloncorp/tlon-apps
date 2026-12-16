@@ -29,6 +29,7 @@
               ['text' s+text.e]
               ['author' ?~(author.e ~ s+(scot %p u.author.e))]
               ['time' s+(scot %da time.e)]
+              ['group' ?~(group.e ~ s+(rap 3 (scot %p p.u.group.e) '/' q.u.group.e ~))]
           ==
       ==
     ::

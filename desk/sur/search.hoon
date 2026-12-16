@@ -151,9 +151,9 @@
   $:  perm=(unit perm)
       load=(trap entry)
   ==
-::  $resolver: curried on scope so each producer parses scope once per page
+::  $resolver: curried on parsed scope so producers check it directly
 ::
-+$  resolver  $-(@t $-(target (unit resolved)))
++$  resolver  $-(scope $-(target (unit resolved)))
 ::  $status: index health, for clients and debugging
 ::
 +$  status

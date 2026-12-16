@@ -34,7 +34,7 @@
   ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
     :-  ~
     !>  ^-  resolver:v1:se
-        |=  scope=@t
+        |=  sc=scope:v1:se
         |=  t=target:v1:se
         ^-  (unit resolved:v1:se)
         ?.  ?=(%note -.t)  ~
@@ -239,7 +239,7 @@
     %-  set-scry-gate
     |=  pax=path
     ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
-      `!>(`resolver:v1:se`|=(@t |=(target:v1:se ~)))
+      `!>(`resolver:v1:se`|=(scope:v1:se |=(target:v1:se ~)))
     (producers-up pax)
   ;<  ids=(list @ud)  bind:m  (hits 'sunrise')
   ;<  ~  bind:m  (ex-equal !>(ids) !>(`(list @ud)`~))
@@ -277,7 +277,7 @@
     ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
       :-  ~
       !>  ^-  resolver:v1:se
-          |=  scope=@t
+          |=  sc=scope:v1:se
           |=  t=target:v1:se
           ^-  (unit resolved:v1:se)
           ?.  ?=(%note -.t)  ~
@@ -323,7 +323,7 @@
     ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
       :-  ~
       !>  ^-  resolver:v1:se
-          |=  scope=@t
+          |=  sc=scope:v1:se
           |=  t=target:v1:se
           ^-  (unit resolved:v1:se)
           ?.  ?=(%note -.t)  ~
@@ -361,17 +361,19 @@
     ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
       :-  ~
       !>  ^-  resolver:v1:se
-          |=  scope=@t
+          |=  sc=scope:v1:se
           |=  t=target:v1:se
           ^-  (unit resolved:v1:se)
           ?.  ?=(%note -.t)  ~
           =/  p=perm:v1:se
-            ?:  =(1 id.t)  [%synced grp]
+            ?:  =(1 id.t)  [%synced [sid %hosted]]
             ?:  =(2 id.t)  [%can-read grp [%notes sid %allowed]]
             [%can-read grp [%notes sid %denied]]
           `[`p |.((ent id.t '' 'beacon'))]
     ?:  ?=([%gu @ %groups @ %groups @ @ ~] pax)
       `!>(&)
+    ?:  ?=([%gx @ %groups @ %v2 %groups @ %hosted %channels %can-read %noun ~] pax)
+      !!
     ?:  ?=([%gx @ %groups @ %v2 %groups @ @ %channels %can-read %noun ~] pax)
       :-  ~
       !>  |=  [who=ship nest=[term ship term]]
@@ -402,7 +404,7 @@
     ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
       :-  ~
       !>  ^-  resolver:v1:se
-          |=  scope=@t
+          |=  sc=scope:v1:se
           |=  t=target:v1:se
           ^-  (unit resolved:v1:se)
           ?>  &(?=(%note -.t) =(1 id.t))

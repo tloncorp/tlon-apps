@@ -1431,21 +1431,12 @@
   =/  allowed  .^($-([ship nest:gv] ?) %gx pax)
   (allowed our.bowl n)
 ::
-::  +search-entry: parse scope once and return a lazy entry + group perm check
+::  +search-entry: check scope and return a lazy entry + group perm check
 ::
 ++  search-entry
   ^-  resolver:v1:se
-  |=  scope=@t
-  =/  parsed=(unit (each flag:gv nest:c))
-    ?:  =('' scope)  ~
-    =/  grp  (rush scope ;~(plug ;~(pfix sig fed:ag) ;~(pfix fas sym)))
-    ?^  grp  `[%& u.grp]
-    =/  nst
-      %+  rush  scope
-      ;~(plug (perk %chat %heap %diary ~) ;~(pfix fas ;~(pfix sig fed:ag)) ;~(pfix fas sym))
-    ?^  nst  `[%| u.nst]
-    ~
-  ?:  &(!=('' scope) ?=(~ parsed))
+  |=  sc=scope:v1:se
+  ?:  ?=(?(%note %bad) -.sc)
     |=(target:v1:se ~)
   |=  t=target:v1:se
   ^-  (unit resolved:v1:se)
@@ -1454,10 +1445,10 @@
   =/  n=nest:c  [kind.nest.t host.nest.t name.nest.t]
   ?~  ch=(~(get by v-channels) n)  ~
   =/  g  group.perm.u.ch
-  ?.  ?~  parsed  &
-      ?-  -.u.parsed
-        %&  =(p.u.parsed g)
-        %|  =(p.u.parsed n)
+  ?.  ?-  -.sc
+        %all      &
+        %group    =(group.sc g)
+        %channel  =(nest.sc nest.t)
       ==
     ~
   ?:  (~(has in hidden-posts) post.t)  ~
