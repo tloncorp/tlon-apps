@@ -2811,7 +2811,7 @@ the owner or a ship on the group invite list joining without one; one from a
 ship allowed to DM the bot, or trusted, but not on that list asking, also when
 it was pending at the upgrade that added the list; nothing joined or asked
 while the bot is disabled; none for a
-blocked ship or a comet; none for an invitation, trusted or not, that the
+blocked ship or a comet; none for an invitation, listed or not, that the
 ship no longer holds from its sender; `/allow` closing on the join's
 acknowledgement and leaving the inviter and the group's members without
 access and the group invite list as it was, and a refused join; `/reject` declining, and its refusal; an answer
