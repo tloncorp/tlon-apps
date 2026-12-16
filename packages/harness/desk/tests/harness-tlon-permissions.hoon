@@ -734,7 +734,11 @@
       (expect-eq !>(inviting) !>((json-policy:p *policy:t encoded)))
       (expect-eq !>(inviting) !>((json-policy:p inviting older)))
       (expect-eq !>(fenced) !>((json-policy:p inviting emptied)))
-      ::  The owner is dropped as the list is saved.
-      (expect-eq !>(inviting) !>((json-policy:p fenced owned)))
+      ::  An owner sent on the list is stored as sent, and reported back.
+      =/  stored  (json-policy:p fenced owned)
+      ;:  weld
+        (expect-eq !>(inviting(invite-allowed (silt ~[~nec ~wes]))) !>(stored))
+        (expect-eq !>(stored) !>((json-policy:p fenced (policy-json:p stored))))
+      ==
   ==
 --

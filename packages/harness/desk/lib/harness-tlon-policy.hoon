@@ -536,8 +536,6 @@
 ::  +json-policy: a saved policy; omitted per-place grants, owner-listen
 ::  settings and invite list keep their prior value
 ::
-::    An owner needs no place on the invite list, so it is never stored there.
-::
 ++  json-policy
   |=  [prior=policy:t encoded=json]
   ^-  policy:t
@@ -580,8 +578,6 @@
         ?~(heard heard.prior (json-heard u.heard))
         ?~(inviters invite-allowed.prior (json-ships u.inviters))
     ==
-  =?  invite-allowed.policy  ?=(^ owner.policy)
-    (~(del in invite-allowed.policy) u.owner.policy)
   ?>  (lte ~(wyt by trusted.policy) 64)
   ?>  =(~(wyt by trusted.policy) (lent trusted.parsed))
   ?>  %+  levy  ~(val by trusted.policy)
