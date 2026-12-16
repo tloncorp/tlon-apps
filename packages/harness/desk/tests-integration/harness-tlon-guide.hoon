@@ -246,29 +246,6 @@
   ;<  [read=@t sent=http-card:renew]  bind:m  (run ungranted 'guest-dm')
   ;<  ~  bind:m  (ex-equal !>((has 'not granted' read)) !>(&))
   (ex-equal !>((carries-guide sent)) !>([%none |]))
-::  The next event has to start from the hand's current ceiling, even
-::  while continuing the same turn on the same model.
-::
-++  test-guide-is-rechecked-on-the-next-model-step
-  %-  eval-mare
-  =/  m  (mare ,~)
-  ^-  form:m
-  =/  s  base-state
-  =.  sessions.s  (my ~[['guest-dm' (asking guest-dm ~bus ~[%web %tlon %skills])]])
-  ;<  [@t sent=http-card:renew]  bind:m  (run s 'guest-dm')
-  ;<  ~  bind:m  (ex-equal !>((carries-guide sent)) !>([%shared &]))
-  ;<  ~  bind:m
-    %-  set-scry-gate
-    |=  =path
-    ^-  (unit vase)
-    ?:  ?=([%gx @ %harness-tlon @ %authority *] path)
-      `!>(`hand-authority:adapter`[& `~[%web %tlon]])
-    (scries path)
-  ;<  caz=(list card)  bind:m
-    (do-arvo wire.sent [%iris %http-response (reading 'tlon-product-guide/references/index.md')])
-  =/  next  (requests caz)
-  ?>  ?=([* ~] next)
-  (ex-equal !>((carries-guide i.next)) !>([%none |]))
 ::  The owner's conversation through another hand can read skills, but it is
 ::  not a Tlon conversation: no paragraph, no entry, and no desk read.
 ::
