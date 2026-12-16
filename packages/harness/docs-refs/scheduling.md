@@ -440,6 +440,9 @@ the job alone.
 Review each prompt before importing. Harness recall covers accessible
 Harness evidence. It does not import named sessions or OpenClaw files.
 A missing Tlon or web grant in the source conversation prevents creation.
+On Harness the `tlon` tool also takes `account=owner`, so an imported task
+that keeps `tlon` can act on the owner's account, where OpenClaw ran a
+scheduled task's `tlon` commands as the bot.
 
 Harness starts enabled jobs and confirmed credit-held jobs at their next
 scheduled occurrence. It ignores OpenClaw's credit limit. To distinguish a
