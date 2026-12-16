@@ -320,6 +320,11 @@ interface ChannelProps {
   loadPostsError?: Error | null;
   onPressRef: (channel: db.Channel, post: db.Post) => void;
   markRead: () => void;
+  /**
+   * Names the unread activity lines a workspace's main chat shows. Reading
+   * the chat reads them, so it counts as unread while this is set.
+   */
+  unreadActivityLinesStamp?: string | null;
   onGroupAction: (action: GroupPreviewAction, group: db.Group) => void;
   storeDraft: (
     draft: JSONContent,
@@ -374,6 +379,7 @@ export function Channel({
   isLoadingPosts,
   loadPostsError,
   markRead,
+  unreadActivityLinesStamp,
   onPressRef,
   onGroupAction,
   storeDraft,
@@ -587,15 +593,19 @@ export function Channel({
     shouldCheckThreadUnreadActivity && (threadUnreads?.length ?? 0) > 0;
   const childThreadUnreadActivityKnown =
     !shouldCheckThreadUnreadActivity || threadUnreadActivityFetched;
-  const hasUnreadActivity = hasMainChannelUnreadActivity({
-    unread: channel?.unread,
-    childThreadUnreadActivityKnown,
-    hasChildThreadUnreadActivity,
-  });
-  const currentReadAttemptStamp = readAttemptStamp(
+  const hasUnreadActivity =
+    hasMainChannelUnreadActivity({
+      unread: channel?.unread,
+      childThreadUnreadActivityKnown,
+      hasChildThreadUnreadActivity,
+    }) || !!unreadActivityLinesStamp;
+  const postsReadStamp = readAttemptStamp(
     channel?.unread,
     readCoversThreads ? (threadUnreads ?? []) : null
   );
+  const currentReadAttemptStamp = unreadActivityLinesStamp
+    ? `${postsReadStamp ?? ''}|${unreadActivityLinesStamp}`
+    : postsReadStamp;
   const shouldShowPostLoading =
     channel.type !== 'notes' && Boolean(isLoadingPosts);
 

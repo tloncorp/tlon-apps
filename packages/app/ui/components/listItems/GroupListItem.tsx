@@ -48,8 +48,7 @@ export const GroupListItem = ({
   const { setChat } = useChatOptions(disableOptions);
   const [isHovered, setIsHovered] = useState(false);
   const containerRef = useRef<TamaguiWebElement>(null);
-  const unreadCount = model.unread?.count ?? 0;
-  const notified = model.unread?.notify ?? false;
+
   const { isPending, label: statusLabel, isErrored } = getGroupStatus(model);
   const hostContact = useContact(model.hostUserId);
   const title = useGroupTitle(model, hostContact);
@@ -103,6 +102,11 @@ export const GroupListItem = ({
   });
 
   const preview = useWorkspacePreview(model);
+  // A workspace with a main chat counts what it shows there.
+  const unreadCount = preview
+    ? preview.unreadCount
+    : (model.unread?.count ?? 0);
+  const notified = preview ? preview.notify : (model.unread?.notify ?? false);
 
   const wayfindingProgress = db.wayfindingProgress.useValue();
   const shouldHighlight = useMemo(() => {
