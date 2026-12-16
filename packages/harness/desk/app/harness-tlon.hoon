@@ -202,7 +202,7 @@
     ?:  =(/telemetry wire)  `this
     ::  These pokes' acks send nothing on, and a refusal is only logged. A
     ::  failed profile edit retries on the next adapter event. Steward's acks
-    ::  must not send Steward anything: Gall hands back the owner's ack
+    ::  must not renew the lease: Gall hands back the owner's ack
     ::  before it delivers the lease poke behind it, so taking the lease here
     ::  would poke without end. A refused lease retries on the next adapter
     ::  event, a refused projection waits for the next schedule change or
@@ -224,12 +224,21 @@
       ?.  =(/steward/lease wire)  `this
       =^  cards  state  rearm:cor
       [cards this]
-    ?:  =(/steward/configure wire)
-      ?~  error=?:(?=(%poke-ack -.sign) p.sign ~)  `this
+    ::  Steward can replay pending commands as soon as the watch opens.
+    ::  Only the current owner's successful configure can open it.
+    ?:  ?=([%steward %configure @ ~] wire)
+      ?.  ?&  ?=(%poke-ack -.sign)
+              ?=(^ owner.policy)
+              =((scot %p u.owner.policy) i.t.t.wire)
+          ==
+        `this
+      ?~  p.sign
+        ?.  enabled.policy  `this
+        [(flop cards:watch-automation:cor) this]
       =/  rejected  (dispatch:observe bowl ~[(adapter-rejected:observe bowl 'steward_owner')])
       ::  Lens's Retry sync sends the owner again, so only Lens shows the refusal.
       ?.  &(enabled.lens =(owner.lens owner.policy))
-        %-  (slog 'harness-tlon: steward owner refused' u.error)
+        %-  (slog 'harness-tlon: steward owner refused' u.p.sign)
         [rejected this]
       :-  rejected
       %=  this  lens
@@ -261,9 +270,9 @@
         ?^  p.sign
           %-  (slog 'harness-tlon: steward gateway watch refused' u.p.sign)
           [(dispatch:observe bowl ~[(adapter-rejected:observe bowl 'steward_gateway')]) this]
-        ::  A resumed Steward may still hold a lease even though the hand
-        ::  booted without its automation feed.
-        =^  cards  state  abet:watch-automation:cor
+        ::  A restored lease says nothing about who owns Steward.
+        ?.  enabled.policy  `this
+        =^  cards  state  abet:configure-steward:cor
         [cards this]
       ==
     =^  cards  state  abet:(agent:due wire sign)
@@ -416,7 +425,8 @@
   ?~  owner.policy  cor
   ?.  steward-running  cor
   =/  configure=card
-    :*  %pass  /steward/configure  %agent  [our.bowl %steward]  %poke  %steward-action-1
+    :*  %pass  /steward/configure/(scot %p u.owner.policy)
+        %agent  [our.bowl %steward]  %poke  %steward-action-1
         !>(`action:v1:steward`[%configure u.owner.policy])
     ==
   ?:  (lien cards |=(=card =(card configure)))  cor
@@ -439,10 +449,8 @@
   ::  The owner goes with the lease, so a Steward that starts after this hand
   ::  still learns it.
   =.  cor  configure-steward
-  ::  A lease of now is none held: Steward is new to this hand, so the hand
-  ::  watches its automation feed, whose ack makes the first projection, and
-  ::  projects again if it already has. Neither reads Steward's tasks.
-  =?  cor  =(u.lease now.bowl)  project:watch-automation
+  ::  Refill an acknowledged feed. A new feed waits for the owner ack.
+  =?  cor  =(u.lease now.bowl)  project
   %-  emit
   :*  %pass  /steward/lease  %agent  [our.bowl %steward]  %poke
       %steward-gateway-action-1
@@ -581,7 +589,9 @@
   |=  [=wire =sign:agent:gall]
   ^+  cor
   ?+  -.sign  cor
-    %kick  watch-automation
+      %kick
+    ?.  &(enabled.policy ?=(^ owner.policy))  cor
+    (watch-once /steward/schedules %harness /v2/schedule-events)
   ::
   ::  Projecting on every new watch fills a Steward that has no entry for
   ::  this bot yet, even with no schedules; the snapshot behind the ack
@@ -675,7 +685,7 @@
   |=  [=wire =sign:agent:gall]
   ^+  cor
   ?+  -.sign  cor
-    %kick  watch-automation
+    %kick  configure-steward
   ::
       %fact
     ?.  =(%steward-automation-dispatch-1 p.cage.sign)  cor
@@ -973,6 +983,11 @@
   |=  [[id=@uv *] engine=_cor]
   (fail-edit:engine id reason)
 ::
+++  edit-request
+  |=  [id=@uv steps=(list action:cr)]
+  ^-  @t
+  (rap 3 'steward-' (scot %uv id) '-' (scot %ud (lent steps)) ~)
+::
 ::  Send the edit's next head action, or, with none left, keep its names
 ::  and answer. Each action is its own head request, answered on its path.
 ::  An edit waiting on a conversation is kept until the hand has opened it.
@@ -993,8 +1008,9 @@
     =.  edits.automation  (~(del by edits.automation) id)
     =.  cor  (finalize id answer.edit)
     (reproject before)
-  =.  edits.automation  (~(put by edits.automation) id edit(steps t.steps.edit))
-  =/  request=@t  (rap 3 'steward-' (scot %uv id) '-' (scot %ud (lent steps.edit)) ~)
+  ::  A backup must include the stop until the head confirms it.
+  =.  edits.automation  (~(put by edits.automation) id edit)
+  =/  request  (edit-request id steps.edit)
   =.  cor  (emit [%pass wire %agent [our.bowl %harness] %watch /crons/[request]])
   %-  emit
   :*  %pass  wire  %agent  [our.bowl %harness]  %poke  %harness-cron
@@ -1030,7 +1046,14 @@
     ?.  =(%noun p.cage.sign)  cor
     =/  result  !<((each json @t) q.cage.sign)
     ?:  ?=(%| -.result)  (fail-edit id p.result)
-    (apply-edit id u.edit)
+    ::  Only consume the action named by this result watch. A queued
+    ::  pause must never be consumed by the add's answer.
+    =/  watch  (~(get by wex.bowl) wire our.bowl %harness)
+    ?~  watch  cor
+    =/  steps  steps.u.edit
+    =?  steps  &(?=(^ steps) =(/crons/[(edit-request id steps)] path.u.watch))
+      t.steps
+    (apply-edit id u.edit(steps steps))
   ==
 ::
 ++  fail-edit
@@ -1069,7 +1092,7 @@
   ?.  enabled.policy  cor
   =.  cor  accept-granted-invitations
   =.  cor  boot-lens
-  =.  cor  watch-automation
+  =.  cor  configure-steward
   =.  cor  watch-head
   ::  Gall owns the subscription. An acknowledged watch survives even when
   ::  processing its acknowledgement crashes before saving our local flag.
@@ -3490,7 +3513,6 @@
   =.  error  ''
   ?:  &(=(updated-policy policy) =(siblings sibling-moon-owners))  cor
   =/  before  policy
-  =/  mirrored  projection
   ::  Changing owners never retargets retained private run contents.
   =?  lens  !=(owner.updated-policy owner.policy)  *lens-sync:t
   =/  sibling-change  !=(siblings sibling-moon-owners)
@@ -3640,11 +3662,8 @@
   =.  epoch  +(epoch)
   =.  error  ''
   =.  cor  (sync-presence hands)
-  =?  cor  !=(owner.before owner.updated-policy)  configure-steward
-  ::  Steward's tasks are the owner's own, so a new owner gets a new set.
-  =?  cor  !=(owner.before owner.updated-policy)
-    ?~  owner.updated-policy  leave-automation
-    (reproject:watch-automation mirrored)
+  ::  Retire the previous owner's feed before configuring the next one.
+  =?  cor  !=(owner.before owner.updated-policy)  configure-steward:leave-automation
   ?:  =(enabled.before enabled.updated-policy)  schedule:accept-granted-invitations
   ?:  enabled.updated-policy  boot
   =?  cor  (~(has by wex.bowl) /activity our.bowl %activity)
@@ -4799,6 +4818,8 @@
   ?:  ?=(%dm-invite -.event)
     ?.  ?=(%ship -.whom.event)  cor
     ?~  (place-grants p.whom.event ~)  cor
+    ::  Activity can outlive Chat. Do not queue an RSVP while it is paused.
+    ?.  chat-running:messenger  cor
     (accept-invitation p.whom.event)
   (admit-message event)
 ::

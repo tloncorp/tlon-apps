@@ -414,16 +414,22 @@ export.
 
 Restore on a destination without Harness running.
 
-1. Restore Groups and Notes. If Steward is running, pause it in the dojo
-   with `|rein %groups [%.n %steward]` **before installing Harness**.
-   Check that `.^(? %gu /=steward=/$)` returns `%.n`. Keep Steward paused
-   until both eggs commit.
-2. Install Harness fresh and keep clients disconnected. On a moon the
-   fresh hand seeds its sponsor as owner. Steward can replay an unanswered
-   task creation as soon as the hand subscribes, opening a conversation
-   before import even with no client connected.
+1. Restore Groups and Notes using the Groups desk that checks the requester
+   of each pending Steward command on replay. **Before installing Harness**,
+   pause Steward and Chat in the dojo. Leave agents that are already paused
+   alone.
+
+   ```hoon
+   |rein %groups [%.n %steward]
+   |rein %groups [%.n %chat]
+   ```
+
+   Check that `.^(? %gu /=steward=/$)` and `.^(? %gu /=chat=/$)` both
+   return `%.n`. The fresh hand on a moon can accept the sponsor's DM or
+   receive a pending task before the saved owner and policy take effect.
+2. Install Harness fresh and keep clients disconnected.
 3. Set any destination credentials as described below and import the pair.
-   Resume Steward only after verifying the matching restore receipt.
+   Keep both agents paused until the restore receipt matches.
 
 A populated head or hand refuses replacement. Configuring Context Lens
 (including opting out), enabling Dreaming or removing the discovered MCP
@@ -472,11 +478,22 @@ after the local pokes settle. A poke acknowledgement alone confirms admission.
 (pure:m !>(%restored))
 ```
 
-After `%restored`, run `|rein %groups [%.y %steward]` if you paused
-Steward. If the receipt is missing or differs, leave Steward paused while
-you investigate. The restored hand subscribes to pending task edits when
-Steward resumes. If Harness owns the task list, its schedules replace the
-mirror, including when the last task has been deleted.
+If the receipt is missing or differs, keep both agents paused while you
+investigate. After `%restored`, resume only the agents you paused. Bring
+Chat up first and restart the hand so it checks pending invitations under
+the restored policy. Then resume Steward.
+
+```hoon
+|rein %groups [%.y %chat]
+|rein %harness [%.n %harness-tlon]
+|rein %harness [%.y %harness-tlon]
+|rein %groups [%.y %steward]
+```
+
+The hand waits for Steward to confirm the restored owner before subscribing
+to task edits, even with a live lease. Steward rejects pending commands
+from other owners. If Harness owns the task list, its schedules replace
+the mirror, including when the last task has been deleted.
 
 The hand reconnects to live feeds and starts reading Activity at restore
 time. It accepts pending DMs from trusted senders and skips posts from
@@ -527,10 +544,11 @@ an import to protect those instructions.
 Future timers keep their deadlines. Expired one-shot timers lapse and
 repeating timers restart from restore time. Overdue reminders and bounded
 schedules pause for review and their run bindings reject new inputs.
-Unbounded schedules advance to their next future run. If a backup catches
-Steward creating a disabled task between creation and pause, restore
-pauses it before the scheduler wakes. In-flight turns close with a
-cancellation record and queued inputs stay in the ledger as cancelled.
+Unbounded schedules advance to their next future run. A pending Steward
+pause, deletion or edit that disables a task also pauses the job and fences
+its run binding before the scheduler wakes. This includes a disabled create
+awaiting its final pause. In-flight turns close with a cancellation record
+and queued inputs stay in the ledger as cancelled.
 
 ## Live conformance
 

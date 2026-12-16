@@ -12,10 +12,14 @@
 +*  read-path  ~(. paths [our now]:bowl)
 +$  card  card:agent:gall
 ::
+++  chat-running
+  ^-  ?
+  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/$)
+::
 ++  granted-invitations
   |=  granted=$-(@p ?)
   ^-  (list @p)
-  ?.  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/$)  ~
+  ?.  chat-running  ~
   =/  invited=(set @p)
     .^((set @p) %gx /(scot %p our.bowl)/chat/(scot %da now.bowl)/dm/invited/ships)
   (skim ~(tap in invited) granted)
@@ -31,7 +35,7 @@
 ::
 ++  blocked-ships
   ^-  (set @p)
-  ?.  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/$)  ~
+  ?.  chat-running  ~
   .^((set @p) %gx /(scot %p our.bowl)/chat/(scot %da now.bowl)/blocked/ships)
 ::
 ::  +block: add .who to Tlon's native block list, as the app's Block does

@@ -280,9 +280,8 @@
       =(0 epoch.live)
   ==
 ::
-::  Creating a disabled task takes an add and a pause. If the head has
-::  the job but the hand still owes the pause, apply it before the first
-::  schedule wake, even if Steward has yet to replay the command.
+::  Fence a stop before the first wake, even if Steward has yet to
+::  replay the command. A disabled create ends in a pause after the add.
 ++  holds
   |=  bak=state-13:t
   ^-  (map @uv @p)
@@ -290,8 +289,16 @@
   %+  murn  ~(val by edits.automation.bak)
   |=  edit=task-edit:t
   ^-  (unit [@uv @p])
-  ?.  &(=(owner.policy.bak `owner.edit) ?=([[%pause @] ~] steps.edit))  ~
-  `[id.i.steps.edit owner.edit]
+  ?.  =(owner.policy.bak `owner.edit)  ~
+  ?~  steps.edit  ~
+  =/  step  (rear steps.edit)
+  ?:  ?=(?(%pause %delete) -.step)  `[id.step owner.edit]
+  ?.  ?&  ?=(%edit -.step)
+          ?=(%o -.args.step)
+          =(`[%b |] (~(get by p.args.step) 'enabled'))
+      ==
+    ~
+  `[id.step owner.edit]
 ::
 ++  hand
   |=  [bak=state-13:t schedules=schedules:cr now=@da]
