@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import {
-  addressOf, capacity, daText, daValue, heldOffset, idOf, keptNext, lastRun, matches, nextRun, offsetOf, options, parentOf, parseBudgetHolds, parseCron, parseExport, parseThreadMap, plan, resolve, run, sameAddress, stopOf, targetOf, tasksOf, timeOf,
+  addressOf, capacity, daText, daValue, heldOffset, idOf, keptNext, lastRun, matches, nextRun, offsetOf, options, parentOf, parseBudgetHolds, parseCron, parseExport, parseThreadMap, plan, readBudgetHolds, resolve, run, sameAddress, stopOf, targetOf, tasksOf, timeOf,
 } from './import-openclaw-schedules.mjs'
 
 const script = fileURLToPath(new URL('./import-openclaw-schedules.mjs', import.meta.url))
@@ -409,7 +409,7 @@ function ship({ schedules = [], failures = {}, conversations = [{ binding: 'b-dm
       return { ...row, revision: revisionOf(row) }
     }
     if (method === 'harness/hand') return { binding: params.status.binding, hand: 'tlon', enabled: true }
-    if (method === 'harness/cron/add' || method === 'harness/cron/add-paused') {
+    if (method === 'harness/cron/add') {
       const refusal = refuse(params), request = JSON.stringify(params)
       if (refusal) throw new Error(refusal)
       const prior = held.get(params.id)
@@ -423,7 +423,7 @@ function ship({ schedules = [], failures = {}, conversations = [{ binding: 'b-dm
         id: params.id, sourceBinding: params.binding, actor: params.actor, kind: params.kind, prompt: args.prompt,
         destination: addressOfBinding(params.binding),
         ...(args.toolLimit && { toolLimit: args.toolLimit }),
-        schedule: args.schedule ?? args.at, timezone: args.timezone ?? 'UTC', next: '~2026.1.15..14.00.00', remaining: args.at ? 1 : args.runs ? Number(args.runs) : null, state: method === 'harness/cron/add-paused' ? 'paused' : 'active',
+        schedule: args.schedule ?? args.at, timezone: args.timezone ?? 'UTC', next: '~2026.1.15..14.00.00', remaining: args.at ? 1 : args.runs ? Number(args.runs) : null, state: 'active',
         // A desk from before delivery modes ignores the argument and lists none.
         ...(capable ? { deliveryMode: args.deliveryMode ?? 'announce' } : {}),
       }
@@ -433,7 +433,7 @@ function ship({ schedules = [], failures = {}, conversations = [{ binding: 'b-dm
     throw new Error(`unexpected ${method}`)
   } }
   // What initialize answered; a desk that takes a delivery mode says silent.
-  const advertise = () => { client.initialized = { _meta: { 'harness/cron': { version: 1, capabilities: ['prompt', 'reminder', 'add-paused', 'tool-limit', ...(capable ? ['silent'] : [])] } } } }
+  const advertise = () => { client.initialized = { _meta: { 'harness/cron': { version: 1, capabilities: ['prompt', 'reminder', 'tool-limit', ...(capable ? ['silent'] : [])] } } } }
   advertise()
   const upgrade = () => { capable = true; advertise() }
   const edit = (id, change) => Object.assign(held.get(id).row, change)
@@ -446,38 +446,49 @@ async function importing(client, jobs, options = {}) {
   return { code, output: lines.join('\n'), lines }
 }
 
-test('a confirmed credit hold imports paused in one call and never changes the owner decision', async () => {
+test('a credit hold imports active while manual pauses on either side stay paused', async () => {
   const held = job({ enabled: false, description: '[Paused: credit budget] Garden', delivery: { mode: 'none' } })
   const budgetHolds = parseBudgetHolds(JSON.stringify({ version: 1, holds: { [held.id]: { description: 'Garden', revision: held.updatedAtMs } } }))
   const head = ship()
   const run = (options) => importing(head.client, [held, job({ id: 'manual', enabled: false })], { budgetHolds, ...options })
-  assert.match((await run({ dryRun: true })).output, /would import paused/)
+  assert.match((await run({ dryRun: true })).output, /would import 1/)
   assert.deepEqual(head.rows(), [])
-  assert.match((await run()).lines.at(-1), /^imported paused 1, disabled 1, of 2 tasks\.$/)
+  assert.match((await run()).lines.at(-1), /^imported 1, disabled 1, of 2 tasks\.$/)
   const [row] = head.rows()
-  assert.equal(row.state, 'paused')
+  assert.equal(row.state, 'active')
   assert.equal(row.deliveryMode, 'none')
+  head.edit(row.id, { state: 'paused' })
   assert.match((await run()).output, /already there, paused/)
-  head.edit(row.id, { state: 'active' })
-  assert.equal((await run()).code, 1)
-  assert.equal(head.rows()[0].state, 'active')
-  assert.deepEqual(head.calls.map(({ method }) => method).filter(m => m.startsWith('harness/cron/')), ['harness/cron/add-paused'])
+  assert.equal(head.rows()[0].state, 'paused')
+  assert.deepEqual(head.calls.map(({ method }) => method).filter(m => m.startsWith('harness/cron/')), ['harness/cron/add'])
 })
 
-test('held tasks require matching revision, description, disabled state and desk capability', async () => {
+test('credit hold discovery tolerates only a missing implicit file and respects an explicit path', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'schedule-holds-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const from = join(dir, 'export.json')
+  const budgetHolds = join(dir, 'holds.json')
+  assert.equal(readBudgetHolds({ from }), undefined)
+  assert.throws(() => readBudgetHolds({ from, budgetHolds }), { code: 'ENOENT' })
+  await writeFile(join(dir, 'tlon-cron-budget-holds.json'), 'bad')
+  assert.throws(() => readBudgetHolds({ from }), /Invalid OpenClaw budget hold file/)
+  await writeFile(budgetHolds, JSON.stringify({ version: 1, holds: {} }))
+  assert.deepEqual(readBudgetHolds({ from, budgetHolds }), new Map())
+})
+
+test('only disabled jobs need a matching credit hold revision and description', async () => {
   const held = job({ enabled: false, description: '[Paused: credit budget]' })
   const hold = { revision: held.updatedAtMs, description: '' }
   const budgetHolds = new Map([[held.id, hold]])
   const head = ship()
   assert.match((await importing(head.client, [held])).output, /disabled, not imported.*--budget-holds/)
-  for (const change of [{ enabled: true }, { updatedAtMs: 1 }, { description: 'manual' }, { schedule: { kind: 'at' } }]) {
+  for (const change of [{ updatedAtMs: 1 }, { description: 'manual' }, { schedule: { kind: 'at' } }]) {
     assert.match((await importing(head.client, [{ ...held, ...change }], { budgetHolds })).output, /refused: credit hold/)
   }
   assert.match(plan(held, { owner, now: winter, hold: { description: '' } }).refuse, /credit hold/)
   assert.match((await importing(head.client, [{ ...held, payload: { ...held.payload, toolsAllow: [] } }], { budgetHolds })).output, /limited to 0 tools/)
-  head.client.initialized = {}
-  assert.match((await importing(head.client, [held], { budgetHolds })).output, /cannot create paused schedules/)
   assert.deepEqual(head.rows(), [])
+  assert.match((await importing(head.client, [{ ...held, enabled: true }], { budgetHolds })).output, /imported 1/)
 })
 
 test('invalid budget hold files fail without printing private contents', () => {
@@ -529,26 +540,25 @@ test('tool limits preserve empty lists, omit incomplete families and reject malf
   assert.deepEqual(limited(['web_fetch', 'memory_get', 'read']).import.args.toolLimit, [])
   for (const result of [limited(undefined), limited(['*']), limited(['tlon'], true)]) {
     assert.equal(result.import.args.toolLimit, undefined)
-    assert.equal(result.import.paused, undefined)
   }
   for (const invalid of ['tlon', [1], [null]]) assert.match(limited(invalid).refuse, /invalid toolsAllow/)
   assert.equal(options(['--from', 'x', '--owner', owner, '--widen-tools', '--limit-tools']), null)
 })
 
-test('a limited task starts paused, requires desk support and preserves subsequent edits', async () => {
+test('a limited task starts active, requires desk support and preserves subsequent edits', async () => {
   const task = job({ payload: { toolsAllow: ['read', 'tlon', 'web_search', 'web_fetch'] } })
   const apply = (head) => importing(head.client, [task], { limitTools: true })
   const unsupported = ship({ conversations: [] })
-  unsupported.client.initialized._meta['harness/cron'].capabilities = ['add-paused']
+  unsupported.client.initialized._meta['harness/cron'].capabilities = []
   assert.match((await apply(unsupported)).output, /cannot limit schedule tools/)
   assert.deepEqual(checks(unsupported.calls), [])
   const head = ship()
   const result = await apply(head)
-  assert.match(result.output, /imported paused.*unmapped tools: read/)
+  assert.match(result.output, /imported, next run.*unmapped tools: read/)
   const [row] = head.rows()
   assert.deepEqual(row.toolLimit, ['tlon', 'web'])
-  assert.equal(row.state, 'paused')
-  assert.match((await apply(head)).output, /already there, paused/)
+  assert.equal(row.state, 'active')
+  assert.match((await apply(head)).output, /already there 1/)
   head.edit(row.id, { toolLimit: [] })
   assert.equal((await apply(head)).code, 1)
   assert.deepEqual(head.rows()[0].toolLimit, [])

@@ -25,7 +25,7 @@ let adds = 0, policy, directory
 // Counts the creates the import sends, repeats included.
 const counted = {
   call: (method, params) => {
-    if (method === 'harness/cron/add' || method === 'harness/cron/add-paused') adds++
+    if (method === 'harness/cron/add') adds++
     return client.call(method, params)
   },
   get initialized() { return client.initialized },
@@ -227,7 +227,7 @@ try {
   assert.equal(recount.code, 1, 'a count removed in Harness differs from the task')
   assert.match(line(recount.output, 'limited'), /\| exists but differs \(edited since import\?\); left as it is/)
   assert.equal((await schedules()).get(idOf(jobs.limited)).remaining, null, 'the edit is left as it is')
-  console.log('--- a credit hold starts paused and can be resumed by the owner')
+  console.log('--- a credit hold imports active with its tool limit and respects a subsequent owner pause')
   jobs.budgetJob = job({
     name: 'budgetJob', enabled: false, description: '[Paused: credit budget] Garden',
     schedule: cron(15, 'America/Los_Angeles'), delivery: { mode: 'none' },
@@ -237,30 +237,24 @@ try {
   await writeFile(join(directory, 'export.json'), JSON.stringify({ jobs: [budgetJob] }))
   const holds = join(directory, 'tlon-cron-budget-holds.json')
   await writeFile(holds, JSON.stringify({ version: 1, holds: { [budgetJob.id]: { description: 'Garden', revision: budgetJob.updatedAtMs } } }))
-  const result = await cli('--budget-holds', holds, '--limit-tools')
+  const result = await cli('--limit-tools')
   assert.equal(result.code, 0)
-  assert.match(result.output, /imported paused/)
-  const paused = (await schedules()).get(idOf(budgetJob))
-  assert.deepEqual(paused.toolLimit, ['tlon', 'web', 'memory-read', 'lcm-search', 'lcm-expand', 'lcm-read'])
-  assert.equal(paused.state, 'paused')
-  assert.equal(paused.deliveryMode, 'none')
-  assert.equal(paused.timezone, budgetJob.schedule.tz)
-  const status = () => client.call('harness/hand', { status: { binding: paused.runSessionId } })
+  assert.match(result.output, /imported, next run/)
+  const active = (await schedules()).get(idOf(budgetJob))
+  assert.deepEqual(active.toolLimit, ['tlon', 'web', 'memory-read', 'lcm-search', 'lcm-expand', 'lcm-read'])
+  assert.equal(active.state, 'active')
+  assert.equal(active.deliveryMode, 'none')
+  assert.equal(active.timezone, budgetJob.schedule.tz)
+  const status = () => client.call('harness/hand', { status: { binding: active.runSessionId } })
+  assert.equal((await status()).enabled, true)
+  const paused = await client.call('harness/cron/pause', { id: active.id })
   assert.equal((await status()).enabled, false)
-  const request = {
-    id: paused.id, binding: paused.sourceBinding, actor: owner, kind: 'prompt',
-    args: { schedule: paused.schedule, timezone: paused.timezone, prompt: paused.prompt, deliveryMode: 'none', toolLimit: paused.toolLimit },
-  }
-  assert.deepEqual(await client.call('harness/cron/add-paused', request), paused)
-  await assert.rejects(client.call('harness/cron/add', request), /belongs to a different request/)
-  assert.match((await cli('--budget-holds', holds, '--limit-tools')).output, /already there, paused/)
-  assert.deepEqual((await schedules()).get(paused.id), paused)
+  assert.match((await cli('--limit-tools')).output, /already there, paused/)
+  assert.deepEqual((await schedules()).get(active.id), paused)
   const resumed = await client.call('harness/cron/edit', { id: paused.id, revision: paused.revision, args: { enabled: true } })
-  assert.deepEqual(resumed.toolLimit, paused.toolLimit)
+  assert.deepEqual(resumed.toolLimit, active.toolLimit)
   assert.equal(resumed.state, 'active')
   assert.equal((await status()).enabled, true)
-  assert.equal((await cli('--budget-holds', holds, '--limit-tools')).code, 1)
-  assert.equal((await schedules()).get(paused.id).state, 'active', 'a rerun preserves the owner decision')
   console.log('import-openclaw-schedules conformance passed')
 } finally {
   for (const entry of Object.values(jobs)) {

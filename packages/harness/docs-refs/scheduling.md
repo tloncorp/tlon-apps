@@ -301,7 +301,7 @@ SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt \
 On a moon, in this order:
 
 1. Save the export while OpenClaw still runs. If the bot has credit holds,
-   save `tlon-cron-budget-holds.json` from its state directory at the same time.
+   copy `tlon-cron-budget-holds.json` from its state directory beside the export.
    Keep both files until every job is accounted for. Steward shows only the
    Harness schedules once the hand publishes them.
 2. Stop OpenClaw, so that the two runtimes never both run a task.
@@ -419,11 +419,11 @@ These are refused, with the reason:
   `failureDestination`);
 - a task past the head's 64 schedule records, counting those already held.
 
-Pass `--limit-tools` to stage tasks with explicit tool lists for review.
-Each starts paused, even if enabled in OpenClaw. The importer requires the
-`tool-limit` and `add-paused` capabilities, lists unmapped names and verifies
-the saved limit. An empty list permits no tool calls. Omitting the limit
-on a rerun or changing it reports a conflict and leaves the job alone.
+Pass `--limit-tools` to import tasks with explicit tool lists. Review
+unmapped names in the dry run. These jobs start active. The importer
+requires the `tool-limit` capability and verifies the saved limit. An empty
+list permits no tool calls. Omitting or changing the limit on a rerun
+reports a conflict and leaves the job alone.
 
 | OpenClaw tools required together | Harness tools |
 | --- | --- |
@@ -434,22 +434,21 @@ on a rerun or changing it reports a conflict and leaves the job alone.
 | `lcm_expand` | `lcm_expand` |
 | `sessions_history` | `lcm_read` |
 
-Review each prompt before resuming. Harness recall covers accessible
+Review each prompt before importing. Harness recall covers accessible
 Harness evidence. It does not import named sessions or OpenClaw files.
 A missing Tlon or web grant in the source conversation prevents creation.
 
-Pass `--budget-holds tlon-cron-budget-holds.json` on both runs to preserve
-credit pauses. The importer matches each hold by job ID, checks the marked
-description and requires the recorded revision to equal `updatedAtMs` on a
-disabled cron job. A mismatch or unconfirmed hold is refused. Other disabled
-jobs stay out of Harness. OpenClaw's heartbeat, memory-dreaming and skill-review
-jobs are excluded.
+Harness starts enabled jobs and confirmed credit-held jobs at their next
+scheduled occurrence. It ignores OpenClaw's credit limit. To distinguish a
+credit hold from a manual pause, the importer looks for
+`tlon-cron-budget-holds.json` beside the export. Use `--budget-holds PATH`
+to supply a different location. The job ID, marked description and recorded
+revision must match the disabled cron job in the export. A missing or stale
+record leaves the disabled job out of Harness. A label alone cannot confirm
+a hold because an owner can disable a held job without changing the label.
 
-A matching job still has to pass the usual checks on tools and destination.
-The importer requires the `add-paused` capability and creates the schedule
-paused in a single request. A rerun reports a conflict if the job is already
-active and leaves it alone. Credit recovery does not start these jobs. The
-owner can resume them in Messenger after credit returns.
+Review the dry run before importing. A rerun respects jobs paused in Harness.
+OpenClaw's heartbeat, memory-dreaming and skill-review jobs are excluded.
 
 A model, stagger, pacing,
 failure alert, a session other than `isolated`, a wake mode other than `now`,
@@ -545,7 +544,6 @@ Owner-authenticated ACP clients use:
 | --- | --- | --- |
 | `harness/cron` | optional `binding` | Schedule rows, optionally scoped to a source binding |
 | `harness/cron/add` | `id`, `binding`, `actor`, `kind`, `args` | Created schedule row |
-| `harness/cron/add-paused` | `id`, `binding`, `actor`, `kind`, `args` | Schedule created paused |
 | `harness/cron/cancel` | `id` | Updated schedule rows |
 | `harness/cron/pause` | `id` | The schedule's row |
 | `harness/cron/clear` | `id` | Remaining schedule rows |
@@ -555,12 +553,11 @@ work. Repeating a create with the same id and payload returns the existing job;
 a conflicting payload is rejected. `kind` is `prompt` or `reminder`, and `args`
 contains that tool's fields, `deliveryMode` included. `initialize` advertises
 `_meta["harness/cron"]` version 1 with capabilities `prompt`, `reminder`,
-`silent` and `add-paused`. The `silent` capability enables `deliveryMode`.
-A job created with `add-paused` keeps its original tool ceiling, with a
-disabled run binding and no run tools until resumed. The two create methods
-cannot reuse each other's IDs. On a Tlon binding, an
-`actor` who is not the bot's owner is rejected. The source binding supplies the hand, destination
-and source session; callers cannot replace these through the job arguments.
+`silent` and `tool-limit`. The `silent` capability enables `deliveryMode`.
+With `tool-limit`, `args.toolLimit` restricts what the job can call when it runs.
+On a Tlon binding, the `actor` must be the bot's owner. The source binding
+supplies the hand, destination and source session. Callers cannot replace
+these through the job arguments.
 
 Native applications watch `/crons/[request-id]` on `%harness`, then poke mark
 `%harness-cron` with `request:harness-cron`. A `%noun` fact returns

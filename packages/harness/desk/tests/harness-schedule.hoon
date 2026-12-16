@@ -627,7 +627,7 @@
   ?>  ?=(%o -.meta)
   =/  cron  (~(got by p.meta) 'harness/cron')
   ?>  ?=(%o -.cron)
-  =/  caps=(list @t)  ~['prompt' 'reminder' 'silent' 'add-paused' 'tool-limit']
+  =/  caps=(list @t)  ~['prompt' 'reminder' 'silent' 'tool-limit']
   %+  expect-eq
     !>(`json`[%a (turn caps |=(cap=@t `json`[%s cap]))])
   !>((~(got by p.cron) 'capabilities'))
