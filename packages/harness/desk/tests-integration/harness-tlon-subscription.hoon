@@ -225,4 +225,16 @@
   %+  ex-equal
     !>((reply-policy replies.disabled))
   !>((policy-json:policy policy.saved.disabled))
+++  test-progress-watch-recovers-once-and-survives-a-head-reconnect
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (run fixture ~ %load)
+  ;<  *  bind:m  (do-agent /preview [~zod %harness] [%watch-ack ~])
+  ;<  head=(list card)  bind:m  (do-agent /head [~zod %harness] [%kick ~])
+  ;<  kicked=(list card)  bind:m  (do-agent /preview [~zod %harness] [%kick ~])
+  =/  wanted  `card`[%pass /preview %agent [~zod %harness] %watch /v1/hand-progress]
+  =/  progress  |=(c=card ?=([%pass [%preview ~] %agent *] c))
+  ;<  ~  bind:m  (ex-equal !>((skim head progress)) !>(~))
+  (ex-equal !>((skim kicked progress)) !>(~[wanted]))
 --
