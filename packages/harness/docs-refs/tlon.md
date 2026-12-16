@@ -1077,10 +1077,12 @@ its uploads cannot rely on the ACL query parameter alone. The owner maintenance
 script `tests-js/spaces-media-repair.mjs` inspects this ship's `harness-*` image
 objects, with `--apply` limited to repairing owner-only ACLs. It never changes
 bucket policy or replaces custom object grants.
-Reloads and permission changes retire unfinished downloads; a dispatched PUT
-without acceptance evidence stays uncertain and is never automatically repeated.
-An interrupted hosted URL request is also uncertain: the broker may have allocated
-quota, but the result explicitly states that no image PUT was sent.
+An interruption reports the stage and reason, such as a reload, a permission
+change, the one-minute deadline, an HTTP status or an unusable signed URL.
+A download that stops before upload fails without sending a file. A hosted
+URL request can allocate quota even if no image PUT follows. That outcome
+and a dispatched PUT without acceptance evidence are uncertain. Never
+automatically repeat either request.
 Already dispatched storage writes cannot be undone by revoking permissions.
 An accepted upload does not guarantee public readability or remote message delivery.
 
@@ -2071,7 +2073,7 @@ These owner-authenticated extensions work from any initialized ACP client:
 | `harness/tlon/profile` | `{}` | Public `nickname` and `avatar` from Contacts |
 | `harness/tlon/profile/set` | `{ "nickname": "Bot", "avatar": "https://…" }` | Profile read back after Contacts acknowledges the two-field edit |
 | `harness/tlon/watch` | `{}` | State plus subsequent `harness/tlon/activity` notifications |
-| `harness/tlon/work` | Optional `before` cursor | At most 16 admission/ledger records, continuation cursor and head availability |
+| `harness/tlon/work` | Start with `{}`, then pass the returned `next` token as `{"before":"<token>"}` until `next` is null | At most 16 admission/ledger records, continuation cursor and head availability |
 | `harness/tlon/admission/retry` | Admission job `id` | Resume setup/admission against current authority; original source identity is retained |
 
 ```json
