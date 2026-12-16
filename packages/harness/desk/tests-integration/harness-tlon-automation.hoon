@@ -5,6 +5,7 @@
 /-  t=harness-tlon, c=harness-cron, hh=harness-hand, sa=steward-automation,
     steward-gateway, ad=harness-adapter, h=harness, g=groups-ver,
     d=channels-ver, cv=chat-ver, ac=acp
+/+  restore=harness-restore
 /+  *test-agent, schedule=harness-schedule, continuity=harness-tlon-continuity,
     hj=harness-json, migrate=harness-tlon-migrate, p=harness-tlon-policy,
     hd=harness-hand, calendar=harness-cron, automation=harness-tlon-automation
@@ -660,6 +661,35 @@
   ;<  ~  bind:m  (refuses [%update '0v77' *task:v1:sa] %not-found)
   ;<  ~  bind:m  (refuses [%delete '0v77'] %not-found)
   (refuses [%delete '0v2'] %not-found)
+::  The head has added the job; the hand still owes the cancel. A replay
+::  two minutes later must use the same hourly anchor and finish disabling it.
+++  test-restore-holds-a-disabled-create-and-replays-its-original-add
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  edit  (create [%every `~h1 ~] `'Brief me' ~)
+  ?>  ?=(%create -.edit)
+  =.  enabled.task.edit  `|
+  ;<  *  bind:m  (boot `~nec & &)
+  ;<  sent=(list card)  bind:m  (dispatch 0v9 edit)
+  =/  actions  (requests sent)
+  ?>  ?=([[%add *] ~] actions)
+  =/  job  (create:schedule i.actions ['tlon' 'dm/~nec' 'nec-dm' ~['~nec'] &] ~ now)
+  ;<  =vase  bind:m  get-save
+  =/  bak  !<(state-13:t vase)
+  =/  jobs  (hold:restore (my ~[[0v9 job]]) (holds:restore bak))
+  ;<  ~  bind:m  (ex-equal !>(state:(~(got by jobs) 0v9)) !>(%paused))
+  =/  later  (add now ~m2)
+  =/  restored  (hand:restore bak jobs later)
+  ;<  *  bind:m  (boot-from restored & &)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now later)))
+  ;<  replay=(list card)  bind:m  (dispatch 0v9 edit)
+  ;<  ~  bind:m  (ex-equal !>((requests replay)) !>(actions))
+  ;<  next=(list card)  bind:m  (head-result 0v9 [%& ~])
+  ;<  ~  bind:m  (ex-equal !>((requests next)) !>(`(list action:c)`~[[%cancel 0v9]]))
+  ;<  done=(list card)  bind:m  (head-result 0v9 [%& ~])
+  (ex-equal !>((answers done)) !>(`(list response:v1:sa)`~[[0v9 %created '0v9']]))
+::
 ::  Steward replays unanswered commands to a new subscriber. One already
 ::  applying is not sent again, and a replay after the answer repeats the
 ::  same create, which the head answers with the job it already made.

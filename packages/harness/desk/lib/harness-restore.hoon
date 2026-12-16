@@ -1,7 +1,8 @@
 ::  A cold import keeps history but owns none of the source pier's effects.
 /-  *harness-store, h=harness, hh=harness-hand, cr=harness-cron,
     wc=harness-work-control, runner=harness-runner, t=harness-tlon
-/+  local=harness-local-mcp
+/+  local=harness-local-mcp, pa=harness-proactivity, wire=harness-provider-wire
+/+  automation=harness-tlon-automation
 /+  hl=harness, hd=harness-hand, policy=harness-defaults, calendar=harness-schedule
 |%
 ++  unpack
@@ -39,15 +40,44 @@
   %+  roll  ~(tap by outbox.db)
   |=  [[id=@uv pub=publication:hh] acc=_db]
   ?.  ?=(?(%pending %claimed) status.pub)  acc
-  =/  attempt  attempt:(get-control:hd acc id)
-  =/  result
-    %:  resolve:hd  acc
-      [%resolve hand.pub id attempt %uncertain external.pub interrupted]
-      now
+  ::  A restore invalidates the old worker without consuming a manual
+  ::  resolution, even when the operator has used the last one.
+  =/  control  (get-control:hd acc id)
+  =.  controls.acc  (~(put by controls.acc) id control(attempt +(attempt.control)))
+  =/  updated=publication:hh
+    %=  pub
+      status  %uncertain
+      worker  ''
+      receipts  [[now %uncertain '' external.pub] receipts.pub]
     ==
-  ~|  %cannot-fence-publication
-  ?>  ?=(%& -.result)
-  db.p.result
+  acc(outbox (~(put by outbox.acc) id updated))
+::
+++  drop-review
+  |=  bak=current-state
+  ^+  bak
+  ?.  running.proactivity.bak  bak
+  =/  sid  review-sid:pa
+  =/  review  (~(get by sessions.bak) sid)
+  =?  next.proactivity.bak  ?=(^ review)  (max next.proactivity.bak next-req.u.review)
+  %=  bak
+    sessions  (~(del by sessions.bak) sid)
+    cursors.knowledge  (~(del by cursors.knowledge.bak) sid)
+    buffered.dreaming.maintenance.knowledge
+      (~(del by buffered.dreaming.maintenance.knowledge.bak) sid)
+    running.proactivity  |
+  ==
+::
+++  cancel-runner
+  |=  r=runner:runner
+  ^+  r
+  ::  A runner resumes from its journal and requires contiguous event IDs.
+  ::  Keep the IDs and attempt identities, replacing prompts with cancels.
+  =.  stream.r  ~
+  =.  events.r
+    %-  ~(run by events.r)
+    |=  event=json
+    (put:wire (put:wire event 'type' [%s 'cancel']) 'request' ~)
+  r
 ::
 ++  schedule
   |=  [job=schedule:cr now=@da]
@@ -82,7 +112,9 @@
       =(~ project-clients.live)
       =(~ registry.runners.live)
       ::  Peer refresh discovers the same-ship proxy even on a fresh install.
-      |(=(~ mcp-servers.live) =(mcp-servers.live registry:(ensure:local ~ 0 our &)))
+      ?:  =(~ mcp-servers.live)
+        =(0 local-mcp-seen.live)
+      =(mcp-servers.live registry:(ensure:local ~ 0 our &))
       =(~ flows.hosted.live)
       =(~ owner-timezone.live)
       !model-defaults-set.live
@@ -104,6 +136,7 @@
       xai-auth  xai-auth.live
       model-contexts  model-contexts.live
     ==
+  =.  bak  (drop-review bak)
   =.  sessions.bak  (~(run by sessions.bak) close-turn)
   =.  hands.bak  (fence hands.bak now)
   =.  schedules.bak  (~(run by schedules.bak) |=(job=schedule:cr (schedule job now)))
@@ -124,10 +157,7 @@
     %-  ~(run by peer-receipts.bak)
     |=  r=peer-receipt:h
     ?^(result.r r r(result `[%| interrupted]))
-  =.  registry.runners.bak
-    %-  ~(run by registry.runners.bak)
-    |=  r=runner:runner
-    r(stream ~, events ~, acknowledged (dec next.r))
+  =.  registry.runners.bak  (~(run by registry.runners.bak) cancel-runner)
   %=  bak
     acp-through  acp-through.live
     acp-prompts  ~
@@ -158,7 +188,6 @@
     pending.knowledge  ~
     compactions.maintenance.knowledge  ~
     turns.knowledge  ~
-    running.proactivity  |
     pending.proactivity  ~
     waiting.proactivity  ~
   ==
@@ -182,14 +211,55 @@
       =(0 epoch.live)
   ==
 ::
+::  Steward disables a task in two steps. The head may already have the
+::  add or edit while the hand still owes the cancel. Hold that job before
+::  scheduling resumes, even if Steward has yet to replay the command.
+++  holds
+  |=  bak=state-13:t
+  ^-  (map @uv @p)
+  %-  malt
+  %+  murn  ~(val by edits.automation.bak)
+  |=  edit=task-edit:t
+  ^-  (unit [@uv @p])
+  ?.  &(=(owner.policy.bak `owner.edit) ?=([[%cancel @] ~] steps.edit))  ~
+  `[id.i.steps.edit owner.edit]
+::
+++  hold
+  |=  [jobs=schedules:cr pending=(map @uv @p)]
+  ^+  jobs
+  %+  roll  ~(tap by pending)
+  |=  [[id=@uv owner=@p] acc=_jobs]
+  =/  job  (~(get by acc) id)
+  ?~  job  acc
+  ?.  &(=(%active state.u.job) (owned:automation u.job owner))  acc
+  (~(put by acc) id u.job(state %paused, reason interrupted))
+::
 ++  hand
   |=  [bak=state-13:t schedules=schedules:cr now=@da]
   ^+  bak
+  ::  A replayed interval create needs its original anchor to reproduce
+  ::  the head's request fingerprint, even before the first result arrived.
+  =.  names.automation.bak
+    %+  roll  ~(tap by edits.automation.bak)
+    |=  [[request=@uv edit=task-edit:t] acc=_names.automation.bak]
+    ?.  ?&  ?=(%created -.answer.edit)
+            ?=(~ open.edit)
+            ?=(^ names.edit)
+            =(owner.policy.bak `owner.edit)
+        ==
+      acc
+    =/  id  (job-id:automation request)
+    =/  job  (~(get by schedules) id)
+    ?~  job  acc
+    ?.  &((owned:automation u.job owner.edit) =(id id.u.names.edit))  acc
+    (~(put by acc) id task-names.u.names.edit)
   ::  Head history is authoritative. The next Activity fact starts at the
   ::  restore boundary, and Steward gets the head's current schedule set.
   %=  bak
     deferred  ~
     activity-through  now
+    ::  Invitation catch-up reads Chat directly, outside the Activity feed.
+    after  (max after.bak now)
     catching-up  |
     watching  |
     busy.approvals  ~

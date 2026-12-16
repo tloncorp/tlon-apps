@@ -1,6 +1,9 @@
 ::  Exercise the actual %egg-any entry points without delivering their effects.
 /-  *harness-store, t=harness-tlon, hh=harness-hand, cr=harness-cron, n=notes
+/-  r=harness-runner
+/+  runner=harness-runner, native=harness-notes
 /+  *test-agent, restore=harness-restore, hd=harness-hand, local=harness-local-mcp
+/=  transport  /tests-integration/harness-runner
 /=  ledger  /tests/harness-hand
 /=  notes  /tests-integration/harness-notes
 /=  head  /app/harness
@@ -152,6 +155,66 @@
         ==
   !>(&)
 ::
+++  test-restore-does-not-spend-a-manual-resolution
+  %-  eval-mare
+  =/  id  id:ledger
+  =/  db  completed:ledger
+  =/  full=control:hh  [32 (reap 32 [today 32 %failed 'failed'])]
+  =.  controls.db  (~(put by controls.db) id full)
+  =/  restored  (fence:restore db today)
+  =/  after  (get-control:hd restored id)
+  %+  ex-equal
+    !>  ?&  =(%uncertain status:(~(got by outbox.restored) id))
+            =(33 attempt.after)
+            =(resolutions.full resolutions.after)
+        ==
+  !>(&)
+::
+++  test-only-a-running-review-loses-its-temporary-session
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  start
+  ;<  live=current-state  bind:m  get-state:notes
+  =/  bak  backup
+  =.  sessions.bak  (~(put by sessions.bak) '~proactive' [~ 12])
+  =/  user  (head:restore live bak ~zod today)
+  =/  review  (head:restore live bak(running.proactivity &) ~zod today)
+  %+  ex-equal
+    !>  ?&  (~(has by sessions.user) '~proactive')
+            !(~(has by sessions.review) '~proactive')
+            (~(has by sessions.review) 'dm')
+            !running.proactivity.review
+            =(12 next.proactivity.review)
+        ==
+  !>(&)
+::
+++  test-a-runner-reconnects-before-a-discarded-prompt
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  start
+  =/  bak  saved:transport
+  =/  row  (~(got by registry.runners.bak) 'laptop')
+  =/  job=request:r  ['laptop' 'dm' 1 %turn 'turn-1' 0v0 [%o ~]]
+  =/  prompt  (envelope:runner job 'prompt')
+  =.  row  row(next 3, acknowledged 1, events (my ~[[2 prompt]]))
+  =.  registry.runners.bak  (~(put by registry.runners.bak) 'laptop' row)
+  ;<  *  bind:m  (do-poke %egg-any (egg !>(bak)))
+  ;<  *  bind:m  (do-agent /restore/0v42 [~zod %harness-tlon] [%poke-ack ~])
+  =/  req  (request:transport '')
+  =.  req
+    %=  req  method.request  %'GET'  body.request  ~  header-list.request
+        [['last-event-id' '1'] header-list.request.req]
+    ==
+  ;<  cards=(list card)  bind:m  (do-http:transport %resume req)
+  ;<  ~  bind:m  (ex-equal !>((code:transport cards)) !>(200))
+  =/  cancel  (frame:runner 2 (envelope:runner job(body ~) 'cancel'))
+  =/  data  (as-octs:mimes:html (cat 3 ': connected\0a\0a' cancel))
+  =/  expected=card
+    [%give %fact ~[/http-response/resume] %http-response-data !>(`(unit octs)`(some data))]
+  (ex-equal !>((lien cards |=(c=card =(c expected)))) !>(&))
+::
 ++  test-local-mcp-discovery-and-credentials-survive-the-import
   %-  eval-mare
   =/  m  (mare ,~)
@@ -161,6 +224,9 @@
   =/  live  !<(current-state saved)
   =.  api-key.live  'local'
   =.  acp-through.live  (my ~[['client' 7]])
+  ;<  ~  bind:m  (ex-equal !>((fresh:restore live ~zod)) !>(&))
+  =.  local-mcp-seen.live  1
+  ;<  ~  bind:m  (ex-equal !>((fresh:restore live ~zod)) !>(|))
   =.  mcp-servers.live  registry:(ensure:local ~ 0 ~zod &)
   =/  db  (head:restore live backup ~zod today)
   =/  pending  (head:restore live fixture:notes ~zod today)
@@ -196,7 +262,7 @@
         ==
   !>(&)
 ::
-++  test-restored-book-confirmation-cannot-start-another-note-write
+++  test-restored-notebook-and-note-receipts-link-the-artifact-without-a-write
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -210,12 +276,32 @@
     (do-agent wire notes-gill:notes [%fact %notes-response-1 !>(reply)])
   ;<  db=current-state  bind:m  get-state:notes
   =/  pending  (need pending.workspace-notes.db)
+  ;<  ~  bind:m  (ex-equal !>(stage.pending) !>(%write))
+  =/  next  (request-id:native pending)
+  =/  observed  /artifact-notes/request/(scot %uv next)
+  ;<  acknowledged=(list card)  bind:m  (do-agent observed notes-gill:notes [%watch-ack ~])
+  =/  created=note:n  [77 41 42 'Draft' ~ 'Body' ~zod today ~zod today 0]
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  p=path
+    ?:  ?=([%gx @ %notes @ %v0 %note @ %docs %'77' %noun ~] p)  `!>(created)
+    ?:  ?=([%gx @ %notes @ %v0 %note-history @ %docs %'77' %noun ~] p)
+      `!>(`(list note-revision:n)`~)
+    `!>(|)
+  =/  receipt=response:v1:n
+    [next %ok %update [~zod %docs] today [%note 77 %created created]]
+  ;<  done=(list card)  bind:m
+    (do-agent observed notes-gill:notes [%fact %notes-response-1 !>(receipt)])
+  ;<  after=current-state  bind:m  get-state:notes
+  =/  link  (~(got by links.workspace-notes.after) 'doc')
   %+  ex-equal
-    !>  ?&  =(book.workspace-notes.db `[~zod %docs])
-            =(%book stage.pending)
+    !>  ?&  =(book.workspace-notes.after `[~zod %docs])
+            sent.pending
             uncertain.pending
-            =(~ (sends:notes cards))
-            !(lien cards |=(c=card ?=([%pass [%artifact-notes %request *] %agent * %watch *] c)))
+            =(~ (sends:notes :(weld cards acknowledged done)))
+            =(~ pending.workspace-notes.after)
+            =(77 note.link)
+            (~(has by artifacts.workspace.after) 'doc')
         ==
   !>(&)
 ::

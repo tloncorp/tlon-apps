@@ -355,6 +355,12 @@
       ~|  %stage-harness-tlon-egg-first
       ?>  ?=(^ staged)
       =/  ticket  u.staged
+      =?  schedules.bak  !=(~ schedules.bak)
+        =/  holds
+          .^  (map @uv @p)  %gx
+            /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/restore/holds/noun
+          ==
+        (hold:restore schedules.bak holds)
       ::  Prepare the complete installation before asking the hand to
       ::  commit. A failed load cannot leave the hand running alone.
       =/  installed  (install bak)
@@ -2053,15 +2059,13 @@
   =/  summary  summary.body.response
   =.  book.workspace-notes  `flag.summary
   =.  folder.workspace-notes  +(id.notebook.summary)
-  ::  Recovering a notebook after an uncertain creation establishes the
-  ::  link. Its follow-up write may already have run on the source pier.
-  ?:  &(uncertain.pending =(reply.pending detached-reply:restore))
-    ?:  (~(has by wex.bowl) /artifact-notes/book our.bowl %notes)  [~[leave] state]
-    [~[leave notes-watch] state]
+  ::  The source may have written the first note after export. Observe
+  ::  that receipt without dispatching another write on the restored pier.
+  =/  observe-only  &(uncertain.pending =(reply.pending detached-reply:restore))
   =.  pending
     %=  pending
       stage  %write
-      sent  |
+      sent  observe-only
       command
         :*  %notebook  flag.summary  %create-note  folder.workspace-notes  title.value.pending
             body.value.pending
@@ -2069,13 +2073,12 @@
     ==
   =.  pending.workspace-notes  `pending
   =/  next  (request-id:notes-lib pending)
-  :_  state
-  :~  leave
-      notes-watch
-      :*  %pass  /artifact-notes/request/(scot %uv next)  %agent  [our.bowl %notes]  %watch
-          /v1/request/(scot %uv next)
-      ==
-  ==
+  =/  watch=card
+    :*  %pass  /artifact-notes/request/(scot %uv next)  %agent  [our.bowl %notes]  %watch
+        /v1/request/(scot %uv next)
+    ==
+  ?:  (~(has by wex.bowl) /artifact-notes/book our.bowl %notes)  [~[leave watch] state]
+  [~[leave notes-watch watch] state]
 ::
 ++  notes-write-result
   |=  [pending=pending:hn leave=card response=response:v1:native-notes]
@@ -3183,7 +3186,7 @@
 ::  The turn runs in a conversation of this name, which lasts only as long as
 ::  the review: +execution-tools gives it +review-tools:ht whatever its saved
 ::  configuration says, and its answer is the decision, never published.
-++  proactive-sid  '~proactive'
+++  proactive-sid  review-sid:pa
 ++  review-timeout  'The review timed out.'
 ::  A conversation may already have this name when the desk upgrades.
 ++  review-session

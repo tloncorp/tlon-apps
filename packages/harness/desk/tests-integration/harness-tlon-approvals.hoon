@@ -4,6 +4,7 @@
 ::  -test /=harness=/tests-integration/harness-tlon-approvals
 /-  t=harness-tlon, ad=harness-adapter, h=harness, g=groups-ver,
     a=activity-ver, hh=harness-hand, dv=channels-ver, cv=chat-ver
+/+  restore=harness-restore
 /+  *test-agent, policy-lib=harness-tlon-policy, hj=harness-json,
     story=harness-tlon-story, ht=harness-tools, ask=harness-tlon-approval,
     continuity=harness-tlon-continuity, hd=harness-hand
@@ -1345,6 +1346,23 @@
   ;<  *  bind:m  (do-agent /invite/dm/(scot %p ~dev) [~zod %chat] [%poke-ack ~])
   ;<  =vase  bind:m  get-save
   (pure:m !<(state-13:t vase))
+::  Chat holds an invitation newer than the export and older than restore.
+++  test-restore-accepts-a-trusted-invitation-without-its-old-posts
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  bak  fixture
+  =.  allowed.policy.bak  (silt ~[~dev])
+  =/  restored  (hand:restore bak ~ start)
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now later))
+  ;<  ~  bind:m  head-connected
+  ;<  ~  bind:m  (set-scry-gate (scries (stream ~)))
+  ;<  *  bind:m  (do-load adapter `!>(restored))
+  ;<  cards=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((accepted cards)) !>(`(list [@p ?])`~[[~dev &]]))
+  ;<  after=state-13:t  bind:m  ack-acceptance
+  (ex-equal !>((admitted after)) !>(~))
+::
 ++  one-at  ~2026.9.10..00.01.00
 ++  two-at  ~2026.9.10..00.02.00
 ++  three-at  ~2026.9.10..00.03.00

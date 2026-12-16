@@ -414,10 +414,27 @@ export.
 
 Restore the ship's Groups and Notes data first. Install Harness fresh and
 leave clients disconnected until the restore completes. A populated head or
-hand refuses replacement. The destination keeps its ACP connections, sequence
-numbers and any configured provider credentials. If the destination has no
-provider keys, it uses the backup's credentials. The source's ACP queues,
-browser sessions and HTTP requests stay on the source pier.
+hand refuses replacement. Removing the discovered MCP proxy counts as a
+configuration change. The destination keeps its ACP connections and
+sequence numbers. The source's ACP queues, browser sessions and HTTP
+requests stay on the source pier.
+
+To use the backup's credentials, leave the destination's provider keys empty.
+To use destination credentials, set all required keys with
+`harness/credential/set` before import. Harness keeps that entire set.
+Run the following from `packages/harness` in Bash for an OpenRouter key on
+a fake `~zod`. For a mounted pier, export `CLICK=scripts/click` and replace
+`zod` with the pier path.
+
+```bash
+read -rsp 'OpenRouter API key: ' key
+printf '%s\n' "$key" | jq -Rc '{provider: "openrouter", key: .}' |
+  scripts/harness/acp-call.sh zod harness/credential/set
+unset key
+```
+
+Use `just provider` only after restore. It also sets model defaults, which
+makes the destination ineligible for import.
 
 In a local strand, bind `data=@` to the **trusted** jam from the export. Only
 use a backup whose origin and integrity you verify. The hand stages its egg
@@ -438,19 +455,26 @@ after the local pokes settle. A poke acknowledgement alone confirms admission.
 ```
 
 The hand reconnects to live feeds and starts reading Activity at restore
-time. Check `harness/tlon` for head and Activity connectivity and verify the
+time. It accepts pending DMs from trusted senders and skips posts from
+before the restore. Check `harness/tlon` for connectivity and verify the
 owner and grants. A disabled hand stays disabled. Review uncertain deliveries
 and outstanding Notes writes before retrying. A snapshot cannot tell whether
 a message or write completed on the source pier after export. For an
-uncertain notebook creation, check `notes-status` and inspect the notebook.
-Use `notes-release` with the confirmed operation ID to stop observation
-before starting a new write.
+uncertain notebook creation, Harness observes both the notebook receipt and
+the first note's receipt without sending either write again. Check
+`notes-status` and inspect the notebook before using `notes-release` with
+the confirmed operation ID to stop observation.
+
+Connected runners keep their event sequence. A runner reconnecting from its
+saved cursor receives cancellations for outstanding prompts. An interrupted
+owner review discards its temporary conversation so the next review can run.
 
 Future timers keep their deadlines. Expired one-shot timers lapse and
 repeating timers restart from restore time. Overdue reminders and bounded
 schedules pause for review. Unbounded schedules advance to the next future
-run. In-flight turns close with a cancellation record and queued inputs stay
-in the ledger as cancelled.
+run. A task awaiting the cancellation step of a Steward edit stays paused
+until Steward replays the change. In-flight turns close with a cancellation
+record and queued inputs stay in the ledger as cancelled.
 
 ## Live conformance
 
