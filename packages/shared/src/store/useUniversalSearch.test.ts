@@ -10,6 +10,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { getRecentSearchMessages, getSearchMessages } from '../db';
+import { invalidateTables } from '../db/changeListener';
 import type { Directory } from './searchResults';
 import { useUniversalSearch } from './useUniversalSearch';
 
@@ -21,6 +22,11 @@ vi.mock('@tloncorp/api', () => ({
 }));
 
 let groupsVersion: string | undefined;
+vi.mock('../db/reactQuery', () => ({
+  get queryClient() {
+    return client;
+  },
+}));
 vi.mock('../db', () => {
   const meta = { tableDependencies: [] };
   return {
@@ -34,13 +40,16 @@ vi.mock('../db', () => {
     ),
     getSearchMessages: Object.assign(
       vi.fn(async () => []),
-      { meta }
+      { meta: { tableDependencies: ['posts'] } }
     ),
     getRecentSearchMessages: Object.assign(
       vi.fn(async () => []),
       { meta }
     ),
-    getSearchNotes: { meta },
+    getSearchNotes: Object.assign(
+      vi.fn(async () => []),
+      { meta: { tableDependencies: ['notesNotes', 'notesNotebooks'] } }
+    ),
     getSearchFiles: { meta },
   };
 });
@@ -167,6 +176,48 @@ test('a multiword @mention uses one ship ID for the preview, SQLite and the ship
   expect(renderer?.toJSON()).toBe('empty');
   render('"bright violet @Orion Finch"');
   expect(renderer?.toJSON()).toBe('bright violet @Orion Finch');
+});
+
+test.each(['notesNotes', 'notesNotebooks', 'posts'] as const)(
+  'an open search drops a deleted indexed result after a %s write',
+  async (table) => {
+    const book = { ...chat, id: 'notes/~zod/book', type: 'notes' };
+    testRooms = [chat, book];
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['searchDirectory'] });
+    });
+    await advance(10);
+    const hit = matchPage.hits[0];
+    vi.mocked(searchIndex).mockResolvedValueOnce({
+      ...matchPage,
+      hits: [
+        table === 'posts'
+          ? hit
+          : { ...hit, kind: 'note', channelId: book.id, id: 1 },
+      ],
+    });
+    render('search');
+    await advance(300);
+    expect(renderer?.toJSON()).toBe('search plan');
+
+    invalidateTables(new Set([table]));
+    await advance(60);
+    expect(searchIndex).toHaveBeenCalledTimes(2);
+    expect(renderer?.toJSON()).toBe('empty');
+  }
+);
+
+test('a failed refresh does not restore the old indexed result', async () => {
+  vi.mocked(searchIndex)
+    .mockResolvedValueOnce(matchPage)
+    .mockRejectedValueOnce(new Error('offline'));
+  render('search');
+  await advance(300);
+  expect(renderer?.toJSON()).toBe('search plan');
+  invalidateTables(new Set(['posts']));
+  await advance(60);
+  expect(current.error).toBeTruthy();
+  expect(current.results).toEqual([]);
 });
 
 test('a typing burst starts only the final word on disk and on the ship', async () => {

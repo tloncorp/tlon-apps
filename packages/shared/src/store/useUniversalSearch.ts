@@ -181,13 +181,15 @@ export function useUniversalSearch(
     authors,
   };
   const scope = hashKey([user, params]);
+  const messageDeps = useKeyFromQueryDeps(db.getSearchMessages);
+  const noteDeps = useKeyFromQueryDeps(db.getSearchNotes);
+  // The change listener reads only the dependency set at queryKey[1].
+  const indexDeps = useMemo(
+    () => new Set([...messageDeps, ...noteDeps]),
+    [messageDeps, noteDeps]
+  );
   const messages = useQuery({
-    queryKey: [
-      'searchMessages',
-      useKeyFromQueryDeps(db.getSearchMessages),
-      scope,
-      limit,
-    ],
+    queryKey: ['searchMessages', messageDeps, scope, limit],
     queryFn: () => db.getSearchMessages({ ...params, limit: limit + 1 }),
     placeholderData: (rows, previous) =>
       previous?.queryKey[2] === scope ? rows : undefined,
@@ -197,12 +199,7 @@ export function useUniversalSearch(
   const noteParams = { ids: noteIds, words };
   const noteScope = hashKey([user, noteParams]);
   const notes = useQuery({
-    queryKey: [
-      'searchNotesLocal',
-      useKeyFromQueryDeps(db.getSearchNotes),
-      noteScope,
-      limit,
-    ],
+    queryKey: ['searchNotesLocal', noteDeps, noteScope, limit],
     queryFn: () => db.getSearchNotes({ ...noteParams, limit: limit + 1 }),
     placeholderData: (rows, previous) =>
       previous?.queryKey[2] === noteScope ? rows : undefined,
@@ -248,11 +245,10 @@ export function useUniversalSearch(
   const remote = useInfiniteQuery({
     queryKey: [
       'searchIndex',
-      useKeyFromQueryDeps(db.getSearchMessages),
+      indexDeps,
       user,
       lookup,
       request,
-      useKeyFromQueryDeps(db.getSearchNotes),
       partial,
       ids,
       noteIds,
@@ -321,7 +317,7 @@ export function useUniversalSearch(
       filters,
       input,
       files.data ?? [],
-      needShip && !remote.isRefetching
+      needShip && !remote.isRefetching && !remote.isRefetchError
         ? (remote.data?.pages.flatMap((p) => p.hits) ?? [])
         : [],
       local,
@@ -340,6 +336,7 @@ export function useUniversalSearch(
     files.data,
     remote.data,
     remote.isRefetching,
+    remote.isRefetchError,
     needShip,
     input,
     filters,
