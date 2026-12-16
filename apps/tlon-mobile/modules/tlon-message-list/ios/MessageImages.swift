@@ -1,3 +1,4 @@
+import SDWebImage
 import UIKit
 
 /// What laying out a row needs to know about its images.
@@ -58,9 +59,13 @@ final class MessageImageStore: MessageImageFacts {
     private func load(_ src: String) {
         guard !loading.contains(src), !failed.contains(src), let url = URL(string: src) else { return }
         loading.insert(src)
-        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
-            let decoded = data.flatMap { UIImage(data: $0) }
-            let prepared = decoded?.preparingForDisplay() ?? decoded
+        // Through the cache expo-image keeps, keyed by the URL, so the media
+        // viewer has the image a row shows as it grows out of it. The image
+        // arrives decoded; a memory hit answers at once, so it is handled on
+        // the next turn, never inside the draw that asked for it.
+        SDWebImageManager.shared.loadImage(with: url, options: [], progress: nil) {
+            [weak self] prepared, _, _, _, finished, _ in
+            guard finished else { return }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.loading.remove(src)
@@ -79,7 +84,7 @@ final class MessageImageStore: MessageImageFacts {
                 let wasUnknown = self.sizeRequested.remove(src) != nil
                 self.onLoad?(src, wasUnknown)
             }
-        }.resume()
+        }
     }
 }
 

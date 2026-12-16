@@ -14,6 +14,8 @@ Pod::Spec.new do |s|
   s.dependency 'ExpoModulesCore'
   # Rows open the same message menu as React messages.
   s.dependency 'TlonMessageContextMenu'
+  # Images load through the cache expo-image keeps, so the viewer has them.
+  s.dependency 'SDWebImage'
 
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
