@@ -18,7 +18,7 @@
 ::
 /-  se=search
 /+  sl=search, search-json
-/+  default-agent, verb, dbug
+/+  default-agent, verb, dbug, logs
 |%
 +$  card  card:agent:gall
 ::
@@ -61,9 +61,10 @@
     ::  an unreadable index is not worth a migration: it is entirely
     ::  derived data, so drop it and rebuild from the producing agents
     ::
-    %-  (slog 'search: unreadable state, rebuilding index' ~)
+    =/  report
+      (fail:log:cor %warn ~['unreadable search state, rebuilding index'] p.attempt ~)
     =^  cards  state  abet:init:cor
-    [cards this]
+    [[report cards] this]
   ++  on-poke
     |=  [=mark =vase]
     ^-  (quip card _this)
@@ -87,11 +88,11 @@
   ++  on-fail
     |=  [=term =tang]
     ^-  (quip card _this)
-    %-  (slog 'search: on-fail' >term< tang)
-    [~ this]
+    [[(~(on-fail logs bowl /logs) term tang)]~ this]
   --
 |_  [=bowl:gall cards=(list card)]
 ++  cor   .
+++  log   ~(. logs [bowl /logs])
 ++  abet  [(flop cards) state]
 ++  emit  |=(=card cor(cards [card cards]))
 ::  +batch-size: jobs indexed per wake
@@ -175,7 +176,7 @@
   |=  [=wire error=(unit tang)]
   ^+  cor
   ?^  error
-    %-  (slog leaf+"search: timer failed on {<wire>}" u.error)
+    =.  cor  (emit (on-fail:log %wake [>wire< u.error]))
     (emit %pass wire %arvo %b %wait (add now.bowl ~s5))
   ?+    wire  cor
       [%init ~]
@@ -245,7 +246,9 @@
     ?.  ?=(%poke-ack -.sign)  cor
     ?.  ?=(?(%channels %chat %notes) i.t.wire)  cor
     ?~  p.sign  cor(rebuilding (~(del in rebuilding) i.t.wire))
-    %-  (slog leaf+"search: rebuild refused by %{(trip i.t.wire)}" u.p.sign)
+    =.  cor
+      %-  emit
+      (fail:log %warn ~['search rebuild refused' >i.t.wire<] u.p.sign ~)
     (emit %pass wire %arvo %b %wait (add now.bowl ~s30))
   ==
 ::

@@ -5,7 +5,7 @@
 ::    index must only change once that timer fires.
 ::
 /-  se=search
-/+  sl=search
+/+  sl=search, logs
 /+  *test-agent
 /=  agent  /app/search
 |%
@@ -98,6 +98,49 @@
   ;<  caz=(list card)  bind:m  (do-init dap agent)
   ;<  b=bowl  bind:m  get-bowl
   (ex-cards caz ~[(ex-arvo /init [%b %wait now.b])])
+::
+++  ex-cards-with-logs
+  =/  ex  ex-cards
+  ex(drop-logs |)
+::
+++  test-crash-reports-original-trace
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  b=bowl  bind:m  get-bowl
+  =/  why=tang  ~['index-failed']
+  ;<  caz=(list card)  bind:m  (do-fail %poke why)
+  %+  ex-cards-with-logs  caz
+  ~[(ex-card (~(on-fail logs b /logs) %poke why))]
+::
+++  test-unreadable-index-reports-and-rebuilds
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  b=bowl  bind:m  get-bowl
+  ;<  caz=(list card)  bind:m  (do-load agent `!>(%unknown))
+  %+  ex-cards-with-logs  caz
+  ~[(ex-poke-wire /logs) (ex-arvo /init %b %wait now.b)]
+::
+++  test-failed-timers-and-rebuilds-report-and-retry
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  b=bowl  bind:m  get-bowl
+  =/  why=tang  ~['index-failed']
+  ;<  wake=(list card)  bind:m  (do-arvo /init [%behn %wake `why])
+  ;<  ~  bind:m
+    %+  ex-cards-with-logs  wake
+    ~[(ex-poke-wire /logs) (ex-arvo /init %b %wait (add now.b ~s5))]
+  ;<  *  bind:m
+    (do-poke (act [%rebuild (silt `(list source:v1:se)`~[%notes])]))
+  ;<  nack=(list card)  bind:m
+    (do-agent /rebuild/notes [sid %notes] %poke-ack `why)
+  %+  ex-cards-with-logs  nack
+  ~[(ex-poke-wire /logs) (ex-arvo /rebuild/notes %b %wait (add now.b ~s30))]
 ::
 ::  the whole point of the agent: a submission costs one timer and leaves
 ::  the index untouched until that timer fires

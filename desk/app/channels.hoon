@@ -1327,7 +1327,9 @@
       [%search %submit ~]
     ?>  ?=(%poke-ack -.sign)
     ?~  p.sign  cor
-    ((slog leaf+"search submission failed" u.p.sign) cor)
+    %-  emit
+    %-  unsafe:guard
+    (fail:plog %error ~['search submission failed'] u.p.sign ~)
   ::
       [%activity %submit ~]
     ?>  ?=(%poke-ack -.sign)

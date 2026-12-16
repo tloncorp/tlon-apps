@@ -20,6 +20,8 @@ The normal fuzzy cutoff is 60% of the query's three-byte slices. For alphabetic 
 
 On first install or unreadable state, a timer requests a rebuild. The agent saves the derived index, queued jobs and generation counters. It indexes up to 64 jobs per wake and skips jobs that precede their source's latest purge. A refused rebuild is retried after 30 seconds. Collecting each producer's snapshot and sorting candidates still scale with the size of the history and match set.
 
+Search reports crashes, unreadable saved state, failed timer wakes and refused rebuilds to `%logs`. A failed timer retries on the same wire after 5 seconds. Each producer also reports rejected search submissions to `%logs`.
+
 Each result is resolved against the owning agent's `/v1/search-entry` noun gate with the target and requested scope. A page request obtains the gate once per source and discards it when the request ends. The owner checks current visibility and returns the live entry or nothing. The index never authorizes access. Relevance can lag during indexing. The app also checks its local membership directory before displaying any result. The local cache can lag a remote permission change until sync.
 
 The client checks the groups desk version before querying the agent. Older or unknown versions search only synchronized device content.
