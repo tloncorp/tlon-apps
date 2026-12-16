@@ -1,4 +1,4 @@
-/-  c=channels, cv=channels-ver, h=hooks
+/-  c=channels, cv=channels-ver, gv=groups-ver, h=hooks
 /+  *test-agent, imp=import-aid
 /=  agent  /app/channels-server
 ::
@@ -6,6 +6,8 @@
 ++  dap  %channels-server
 ::
 +$  current-state
+  [%16 =v-channels:v10:cv =hooks:h =pimp:imp]
++$  state-15
   [%15 =v-channels:v10:cv =hooks:h =pimp:imp]
 +$  state-8
   [%8 =v-channels:v8:cv =hooks:h =pimp:imp]
@@ -282,11 +284,12 @@
       ==
     ;<  caz=(list card:agent:gall)  bind:m  (do-load agent `save)
     ::
-    ;<  ~  bind:m  (ex-cards caz ~)
+    ;<  =bowl:gall  bind:m  get-bowl
+    ;<  ~  bind:m  (ex-cards caz (ex-arvo /load/purge %b %wait now.bowl) ~)
     ;<  save=vase  bind:m  get-save
     =/  fixed-state=current-state
       =;  chans=v-channels:c
-        [%15 chans *hooks:h *pimp:imp]
+        [%16 chans *hooks:h *pimp:imp]
       =/  chan=v-channel:c
         tombstone-rescue-test-channel-new
       (~(put by *v-channels:c) *nest:c chan)
@@ -327,7 +330,7 @@
       (slot 2 save)  ::  lib discipline
       (slot 6 save)  ::  lib negotiate
       !>  ^-  current-state
-      [%15 (~(put by *v-channels:c) nest chan) *hooks:h *pimp:imp]
+      [%16 (~(put by *v-channels:c) nest chan) *hooks:h *pimp:imp]
     ==
   ;<  *  bind:m  (do-load agent `save)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl:gall b(now now)))
@@ -364,5 +367,143 @@
   =.  save  (slot 3 save)  ::  lib negotiate
   %+  ex-equal  save
   !>  ^-  current-state
-  [%15 (~(put by *v-channels:c) nest expected) *hooks:h *pimp:imp]
+  [%16 (~(put by *v-channels:c) nest expected) *hooks:h *pimp:imp]
+::  a channel in .group, as its host keeps it
+::
+++  in-group
+  |=  group=flag:gv
+  ^-  v-channel:c
+  =|  chan=v-channel:c
+  chan(group.perm group)
+::  load .chans into the agent, as .state-version
+::
+++  load-channels
+  |=  [old=? chans=v-channels:c]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  *  bind:m  (do-init dap agent)
+  ;<  save=vase  bind:m  get-save
+  =/  state=vase
+    ?:  old
+      !>(`state-15`[%15 chans *hooks:h *pimp:imp])
+    !>(`current-state`[%16 chans *hooks:h *pimp:imp])
+  (do-load agent `:(slop (slot 2 save) (slot 6 save) state))
+++  got-channels
+  =/  m  (mare ,v-channels:c)
+  ^-  form:m
+  ;<  state=current-state  bind:m  got-state
+  (pure:m v-channels.state)
+++  got-state
+  =/  m  (mare ,current-state)
+  ^-  form:m
+  ;<  save=vase  bind:m  get-save
+  (pure:m !<(current-state (slot 3 (slot 3 save))))
+::  +plans-wait: a hook's wait on %plans, a channel of ~zod/old
+::
+++  plans-wait
+  ^-  [id-wait:h origin:h waiting-hook:h]
+  [0v1 [%chat ~zod %plans] [0v1 0v2 !>(~) ~2030.1.1]]
+::  +take-delete: %groups gives %delete for ~zod/old, which it .has
+::  still or not, while ~bus is subscribed to its channel %plans and a
+::  hook waits to run on it
+::
+++  take-delete
+  |=  has=?
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  *  bind:m  (do-init dap agent)
+  ;<  save=vase  bind:m  get-save
+  =/  chans=v-channels:c
+    %-  malt
+    ^-  (list [nest:c v-channel:c])
+    :~  [[%chat ~zod %plans] (in-group ~zod %old)]
+        [[%chat ~zod %general] (in-group ~zod %club)]
+    ==
+  =/  =hooks:h
+    =|  =hooks:h
+    =/  [id=id-wait:h wait=[origin:h waiting-hook:h]]  plans-wait
+    hooks(waiting (my [id wait] ~))
+  =/  state=vase  !>(`current-state`[%16 chans hooks *pimp:imp])
+  ;<  *  bind:m
+    (do-load agent `:(slop (slot 2 save) (slot 6 save) state))
+  ::  lib negotiate watches /groups once %groups says its version
+  ::
+  =/  heed=wire  /~/negotiate/heed/~zod/groups/groups
+  =/  sub=wire  /~/negotiate/inner-watch/~zod/groups/groups
+  ;<  *  bind:m  (do-agent heed [~zod %groups] %watch-ack ~)
+  ;<  *  bind:m  (do-agent heed [~zod %groups] %fact %noun !>(%3))
+  ;<  *  bind:m  (do-agent sub [~zod %groups] %watch-ack ~)
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=  =bowl:gall
+    =/  =path  /chat/plans/updates
+    =/  =duct  [%test-sub (scot %p ~bus) path]~
+    bowl(sup (~(put by sup.bowl) duct [~bus path]))
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?+  path  ~
+      [%gu @ %groups @ %groups @ %old ~]  `!>(has)
+    ==
+  %^  do-agent  sub  [~zod %groups]
+  [%fact %group-response-1 !>(`r-groups:v9:gv`[[~zod %old] %delete ~])]
+::  deleting a group we host deletes its channels, so their names can
+::  be used again, and kicks a member still subscribed to them
+::
+++  test-group-delete-purges-its-channels
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  caz=(list card)  bind:m  (take-delete |)
+  ;<  ~  bind:m
+    %+  ex-cards  caz
+    :~  (ex-arvo /hooks/waiting/0v1 %b %rest ~2030.1.1)
+        (ex-card [%give %kick ~[/chat/plans/updates] ~])
+    ==
+  ;<  state=current-state  bind:m  got-state
+  ;<  ~  bind:m  (ex-equal !>(waiting.hooks.state) !>(~))
+  %+  ex-equal  !>(~(key by v-channels.state))
+  !>((sy [%chat ~zod %general] ~))
+::  leaving a group we host gives %delete too, but the group and its
+::  channels stay
+::
+++  test-host-leave-keeps-its-channels
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  caz=(list card)  bind:m  (take-delete &)
+  ;<  ~  bind:m  (ex-cards caz ~)
+  ;<  state=current-state  bind:m  got-state
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by waiting.hooks.state)) !>(1))
+  %+  ex-equal  !>(~(key by v-channels.state))
+  !>((sy [%chat ~zod %plans] [%chat ~zod %general] ~))
+::  the channels of groups deleted before purging existed are purged
+::  once, after the upgrade
+::
+++  test-load-purges-channels-of-deleted-groups
+  %-  eval-mare
+  =/  m  (mare ,~)
+  =/  orphan=nest:c  [%chat ~zod %plans]
+  =/  kept=nest:c  [%chat ~zod %general]
+  =/  joined=nest:c  [%chat ~bus %news]
+  ;<  caz=(list card)  bind:m
+    %+  load-channels  &
+    %-  malt
+    :~  [orphan (in-group ~zod %old)]
+        [kept (in-group ~zod %club)]
+        [joined (in-group ~bus %news)]
+    ==
+  ;<  =bowl:gall  bind:m  get-bowl
+  ;<  ~  bind:m  (ex-cards caz (ex-arvo /load/purge %b %wait now.bowl) ~)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?+  path  ~
+      [%gu @ %groups @ %$ ~]  `!>(&)
+      [%gu @ %groups @ %groups @ %club ~]  `!>(&)
+      [%gu @ %groups @ %groups @ @ ~]  `!>(|)
+    ==
+  ;<  *  bind:m  (do-arvo /load/purge %behn %wake ~)
+  ;<  chans=v-channels:c  bind:m  got-channels
+  (ex-equal !>(~(key by chans)) !>((sy kept joined ~)))
 --

@@ -75,7 +75,7 @@
   [%create-bucket %files 'Files' [~dev %club] ~ (sy %admin ~)]
 ::  %groups as the owner's ship sees it: running or not, with .known
 ::  groups. a stopped agent answers no scry but the one that asks whether
-::  it runs.
+::  it runs. no channel name is taken.
 ::
 ++  scry-groups
   |=  [running=? known=(set flag:gv)]
@@ -83,11 +83,23 @@
   ^-  (unit vase)
   ?+  path  ~
     [%gu @ %groups @ %$ ~]  `!>(running)
+    [%gu @ ?(%channels %channels-server) @ %$ ~]  `!>(&)
+    [%gu @ %channels @ %v1 @ @ @ ~]  `!>(|)
+    [%gu @ %channels-server @ %v0 %v-channels @ @ @ ~]  `!>(|)
+  ::
       [%gu @ %groups @ %groups @ @ ~]
     ?.  running  ~
     =/  [* * * * * host=@ta name=@ta ~]  path
     `!>((~(has in known) [(slav %p host) name]))
   ==
+::  +scry-taken: the owner's ship, where .dap has a channel of every name
+::
+++  scry-taken
+  |=  dap=?(%channels %channels-server)
+  |=  =path
+  ^-  (unit vase)
+  ?:  ?&(?=([%gu @ @ *] path) =(dap i.t.t.path))  `!>(&)
+  ((scry-groups & clubs) path)
 ++  clubs  ^-  (set flag:gv)  (sy [~dev %club] ~)
 ::  +got-logs: the [volume event] of every report sent to %logs. ex-cards
 ::  drops these cards, so a report is asserted on its own.
@@ -148,6 +160,7 @@
 ::  why the owner's steward refuses a command before any agent is poked
 ::
 ++  foreign  ^-  tang  ~['~dev does not host that group']
+++  taken  ^-  tang  ~['~dev already has a channel named general']
 ++  missing  ^-  tang  ~['~dev has no such group']
 ::  a ship that is not a trusted bot is told so, on a wire of its own
 ::
@@ -515,6 +528,20 @@
     %-  (do-as peer)
     (do-command %create-channel channel(group [~zod %club]))
   (ex-cards caz (ex-reply %refused foreign))
+::
+++  test-deputy-create-channel-with-a-taken-name-is-answered-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-taken %channels))
+  ;<  joined=(list card)  bind:m
+    ((do-as peer) (do-command %create-channel new-channel))
+  ;<  ~  bind:m  (ex-cards joined (ex-reply %refused taken))
+  ;<  ~  bind:m  (set-scry-gate (scry-taken %channels-server))
+  ;<  hosted=(list card)  bind:m
+    ((do-as peer) (do-command %create-channel new-channel))
+  (ex-cards hosted (ex-reply %refused taken))
 ::
 ++  test-deputy-create-notebook-makes-a-notebook-in-the-owners-group
   %-  eval-mare
