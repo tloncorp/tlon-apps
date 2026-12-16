@@ -16,6 +16,7 @@
   +.old-state.egg
 ::
 ++  interrupted  'Interrupted by backup restore. Check the outcome before retrying.'
+++  awaiting-cancel  'Awaiting cancellation of an interrupted Steward edit.'
 ++  detached-reply  [%native 'restore']
 ++  close-turn
   |=  ses=session:h
@@ -231,8 +232,9 @@
   |=  [[id=@uv owner=@p] acc=_jobs]
   =/  job  (~(get by acc) id)
   ?~  job  acc
-  ?.  &(=(%active state.u.job) (owned:automation u.job owner))  acc
-  (~(put by acc) id u.job(state %paused, reason interrupted))
+  ?.  (owned:automation u.job owner)  acc
+  ?.  |(=(%active state.u.job) &(=(%paused state.u.job) =(reason.u.job interrupted)))  acc
+  (~(put by acc) id u.job(state %paused, reason awaiting-cancel))
 ::
 ++  hand
   |=  [bak=state-13:t schedules=schedules:cr now=@da]

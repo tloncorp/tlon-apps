@@ -1262,7 +1262,10 @@
 ++  schedule-live
   |=  job=schedule:cr
   ^-  ?
-  ?.  ?=(?(%active %complete) state.job)  |
+  &(?=(?(%active %complete) state.job) (schedule-authorized job))
+++  schedule-authorized
+  |=  job=schedule:cr
+  ^-  ?
   ?.  (schedule-source-live job)  |
   =/  source  (~(get by sessions) sid.job)
   ?~  source  |
@@ -1449,7 +1452,10 @@
     [[%| 'Schedule changed; list schedules again before editing'] ~ state]
   ?:  (busy:schedule-lib (job-value:schedule-lib job) [hands hand-index])
     [[%| 'Work or delivery is still pending; edit after it settles'] ~ state]
-  ?.  (schedule-live job)
+  ::  Steward can replay an edit followed by a cancel. Keep the job
+  ::  off between those steps, including when the edit changes its time.
+  =/  held  &(=(%paused state.job) =(awaiting-cancel:restore reason.job))
+  ?.  ?:(held (schedule-authorized job) (schedule-live job))
     [[%| 'Only an authorized active or completed schedule can be edited'] ~ state]
   ?^  error=(edit-error:schedule-lib args.action)
     [[%| u.error] ~ state]
@@ -1475,6 +1481,7 @@
               (mole |.((kept-next:schedule-lib timezone.job timezone.p.parsed next.job)))
       ==
     [[%| 'The next run would not keep its local date and time; edit again later'] ~ state]
+  =?  p.parsed  held  p.parsed(state %paused, reason awaiting-cancel:restore)
   =.  schedules  (~(put by schedules) id.action p.parsed)
   [[%& (one-json:schedule-lib id.action p.parsed [hands hand-index])] ~ state]
 ::

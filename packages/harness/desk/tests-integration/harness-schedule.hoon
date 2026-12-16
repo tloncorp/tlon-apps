@@ -4,7 +4,7 @@
     adapter=harness-adapter, t=harness-tlon, l=logs, *harness-store, hv=harness-ver
 /+  *test-agent, schedule=harness-schedule, defaults=harness-defaults, hl=harness,
     tools=harness-tools, auth=harness-auth, hd=harness-hand, observe=harness-observe,
-    automation=harness-tlon-automation, admin=harness-admin
+    automation=harness-tlon-automation, admin=harness-admin, restore=harness-restore
 /=  head  /app/harness
 /=  hand  /tests-integration/harness-hand
 /=  observed  /tests/harness-observe
@@ -319,6 +319,29 @@
   %+  ex-equal
     !>([state reason]:(~(got by schedules.paused) 0v1))
   !>([%paused 'Source hand or conversation authority changed; explicit rescheduling is required'])
+++  test-restored-edit-stays-paused-until-steward-cancels
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =/  held  job
+  =.  held  held(state %paused, reason awaiting-cancel:restore)
+  =.  schedules.s  (my ~[[0v1 held]])
+  =/  args
+    %-  pairs:enjs:format
+    ~[['schedule' %s '0 9 * * *'] ['timezone' %s 'UTC'] ['prompt' %s 'New message']]
+  =/  =request:c  ['edit' [%edit 0v1 (sham held) args]]
+  ;<  ~  bind:m  (setup s)
+  ;<  *  bind:m  (do-poke %harness-cron !>(request))
+  ;<  next=current-state  bind:m  get-state
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>([state prompt]:(~(got by schedules.next) 0v1))
+    !>([%paused 'New message'])
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['cancel' [%cancel 0v1]]))
+  ;<  final=current-state  bind:m  get-state
+  (ex-equal !>(state:(~(got by schedules.final) 0v1)) !>(%cancelled))
+::
 ++  test-edit-is-versioned-and-delete-retains-history
   %-  eval-mare
   =/  m  (mare ,~)
