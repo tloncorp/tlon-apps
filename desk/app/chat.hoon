@@ -107,6 +107,7 @@
         [/x/hidden-messages %hidden-messages]
         [/x/init %noun]
         [/x/v1/search-entry %noun]
+        [/x/v1/search-backfill %noun]
         [/x/old %noun]
         [/x/unreads %chat-unreads]
       ::
@@ -1370,6 +1371,62 @@
   =*  r  +.u.rm
   `[~ |.((chat-entry whom.t id.t reply.t label.u.source content.r author.r sent.r))]
 ::
+::  +search-backfill: newest-first batched history export for %search
+::
+++  search-backfill
+  ^-  backfill:v1:se
+  :-  %+  weld
+        %+  murn  ~(tap by dms)
+        |=  [who=ship =dm:c]
+        ^-  (unit frontier:v1:se)
+        ?~  latest=(ram:on:writs:c wit.pact.dm)  ~
+        `[key.u.latest [%chat [%ship who] ~]]
+      %+  murn  ~(tap by clubs)
+      |=  [id=id:club:c =club:c]
+      ^-  (unit frontier:v1:se)
+      ?~  latest=(ram:on:writs:c wit.pact.club)  ~
+      `[key.u.latest [%chat [%club id] ~]]
+  |=  [cur=cursor:v1:se limit=@ud]
+  ^-  batch:v1:se
+  ?.  ?=(%chat -.cur)  [~ ~]
+  =/  source=(unit [=pact:c label=@t])
+    ?-  -.whom.cur
+        %ship
+      ?~  dm=(~(get by dms) p.whom.cur)  ~
+      `[pact.u.dm (scot %p p.whom.cur)]
+    ::
+        %club
+      ?~  cl=(~(get by clubs) p.whom.cur)  ~
+      `[pact.u.cl title.met.crew.u.cl]
+    ==
+  ?~  source  [~ ~]
+  =*  writs  wit.pact.u.source
+  =/  ls=(list [=time m=(may:c writ:c)])
+    ?~  before.cur
+      (top:mope:pac writs limit)
+    (bat:mope:pac writs before.cur limit)
+  ?~  ls  [~ ~]
+  =/  entries=(list entry:v1:se)
+    %-  zing
+    %+  turn  ls
+    |=  [=time m=(may:c writ:c)]
+    ^-  (list entry:v1:se)
+    ?:  ?=(%| -.m)  ~
+    =*  w  +.m
+    :-  (chat-entry whom.cur id.w ~ label.u.source content.w author.w sent.w)
+    %+  murn  (tap:on:replies:c replies.w)
+    |=  [rt=^time mr=(may:c reply:c)]
+    ^-  (unit entry:v1:se)
+    ?:  ?=(%| -.mr)  ~
+    =*  r  +.mr
+    `(chat-entry whom.cur id.w `id.r label.u.source content.r author.r sent.r)
+  =/  oldest=time  time.i.ls
+  =/  more  (bat:mope:pac writs `oldest 1)
+  =/  next=(unit frontier:v1:se)
+    ?~  more  ~
+    `[-.i.more [%chat whom.cur `oldest]]
+  [entries next]
+::
 ++  peek
   |=  =path
   ~>  %spin.['peek']
@@ -1377,6 +1434,7 @@
   ^-  (unit (unit rail))
   ?+  path  [~ ~]
     [%x %v1 %search-entry ~]  ``unsafe+noun+!>(search-entry)
+    [%x %v1 %search-backfill ~]  ``unsafe+noun+!>(search-backfill)
     [%x %full ~]  ``unsafe+noun+!>([dms clubs])
     [%x %old ~]  ``unsafe+noun+!>(old-chats)  ::  legacy data, for migration use
   ::

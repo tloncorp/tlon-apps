@@ -154,6 +154,35 @@
 ::  $resolver: curried on parsed scope so producers check it directly
 ::
 +$  resolver  $-(scope $-(target (unit resolved)))
+::  $cursor: producer-specific position within one container during backfill
+::
++$  cursor
+  $%  [%channel =nest before=(unit @da)]
+      [%chat =whom before=(unit @da)]
+      [%note =book skip=@ud]
+  ==
+::  $frontier: one container's next backfill step, prioritized by .recent
+::
++$  frontier
+  $:  recent=@da
+      =cursor
+  ==
+::  $batch: one bounded backfill slice from a producer
+::
++$  batch
+  $:  entries=(list entry)
+      next=(unit frontier)
+  ==
+::  $backfill: producer backfill scry interface
+::
+::    .seeds lists every non-empty container with its newest timestamp.
+::    .step returns up to .limit items older than .cursor plus the next
+::    frontier if older items remain.
+::
++$  backfill
+  $:  seeds=(list frontier)
+      step=$-([=cursor limit=@ud] batch)
+  ==
 ::  $status: index health, for clients and debugging
 ::
 +$  status

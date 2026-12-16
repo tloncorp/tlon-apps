@@ -109,3 +109,30 @@ test('universal search opens on both layouts without serializing the query', () 
   check(getMobileLinkingConfig().config);
   check(getDesktopLinkingConfig().config);
 });
+
+test('desktop search result links parse numeric file, folder and note IDs', () => {
+  const config = getDesktopLinkingConfig().config!;
+  expect(
+    routesFor('/apps/groups/search/file/buckets%2F~zod%2Ffiles/42', config).at(
+      -1
+    )
+  ).toMatchObject({
+    name: 'BucketFile',
+    params: { channelId: 'buckets/~zod/files', entryId: 42 },
+  });
+  expect(
+    routesFor(
+      '/apps/groups/search/folder/buckets%2F~zod%2Ffiles/7',
+      config
+    ).at(-1)
+  ).toMatchObject({
+    name: 'BucketFolder',
+    params: { channelId: 'buckets/~zod/files', folderId: 7 },
+  });
+  expect(
+    routesFor('/apps/groups/search/note/notes%2F~zod%2Fbook/99', config).at(-1)
+  ).toMatchObject({
+    name: 'NotesDetail',
+    params: { channelId: 'notes/~zod/book', noteId: 99 },
+  });
+});

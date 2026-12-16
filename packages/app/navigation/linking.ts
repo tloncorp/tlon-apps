@@ -203,9 +203,27 @@ export const getDesktopLinkingConfig = (): DesktopLinkingOptions => ({
                   },
                   ChannelRoot: 'channel/:channelId',
                   Post: 'thread/:postId',
-                  BucketFile: 'file/:channelId/:entryId',
-                  BucketFolder: 'folder/:channelId/:folderId',
-                  NotesDetail: 'note/:channelId/:noteId',
+                  BucketFile: {
+                    path: 'file/:channelId/:entryId',
+                    parse: {
+                      ...parsePathParams('channelId'),
+                      entryId: Number,
+                    },
+                  },
+                  BucketFolder: {
+                    path: 'folder/:channelId/:folderId',
+                    parse: {
+                      ...parsePathParams('channelId'),
+                      folderId: Number,
+                    },
+                  },
+                  NotesDetail: {
+                    path: 'note/:channelId/:noteId',
+                    parse: {
+                      ...parsePathParams('channelId'),
+                      noteId: Number,
+                    },
+                  },
                 },
               },
               GroupChannels: 'group/:groupId',

@@ -795,11 +795,60 @@
   ?.  (can-view-flag book.t our.bowl)  ~
   `[~ load]
 ::
+::  +search-backfill: newest-first batched history export for %search
+::
+++  search-backfill
+  ^-  backfill:v1:se
+  :-  %+  murn  ~(tap by books)
+      |=  [=flag:n [* nbs=notebook-state:n]]
+      ^-  (unit frontier:v1:se)
+      =/  ns=(list note:n)  ~(val by notes.nbs)
+      ?~  ns  ~
+      =/  latest=@da  updated-at.i.ns
+      =/  rem=(list note:n)  t.ns
+      =.  latest
+        |-  ^-  @da
+        ?~  rem  latest
+        $(rem t.rem, latest `@da`(max latest updated-at.i.rem))
+      `[latest [%note flag 0]]
+  |=  [cur=cursor:v1:se limit=@ud]
+  ^-  batch:v1:se
+  ?.  ?=(%note -.cur)  [~ ~]
+  ?~  item=(get-book book.cur)  [~ ~]
+  =*  nbs  notebook-state.u.item
+  =/  ordered=(list note:n)
+    %+  sort  ~(val by notes.nbs)
+    |=  [a=note:n b=note:n]
+    ?:  =(updated-at.a updated-at.b)
+      (gth id.a id.b)
+    (gth updated-at.a updated-at.b)
+  =/  rest=(list note:n)  (slag skip.cur ordered)
+  =/  page=(list note:n)  (scag limit rest)
+  ?~  page  [~ ~]
+  =/  after=(list note:n)  (slag limit rest)
+  =/  entries=(list entry:v1:se)
+    %+  turn  page
+    |=  =note:n
+    ^-  entry:v1:se
+    :*  `target:v1:se`[%note book.cur id.note]
+        title.note
+        title.notebook.nbs
+        body-md.note
+        `updated-by.note
+        updated-at.note
+        group.nbs
+    ==
+  =/  next=(unit frontier:v1:se)
+    ?~  after  ~
+    `[updated-at.i.after [%note book.cur (add skip.cur limit)]]
+  [entries next]
+::
 ++  peek
   |=  =(pole knot)
   ^-  (unit (unit cage))
   ?+  pole  ~
       [%x %v1 %search-entry ~]  ``noun+!>(search-entry)
+      [%x %v1 %search-backfill ~]  ``noun+!>(search-backfill)
     ::  /x/ui — serve the frontend
       [%x %ui ~]
     ``html+!>(ui-index)

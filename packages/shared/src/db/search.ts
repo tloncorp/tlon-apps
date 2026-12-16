@@ -231,10 +231,23 @@ export const getSearchFiles = createReadQuery(
 export const getSearchNotes = createReadQuery(
   'getSearchNotes',
   async (
-    { ids, words, limit }: { ids: string[]; words: string[]; limit: number },
+    {
+      ids,
+      words,
+      since = 0,
+      authors = null,
+      limit,
+    }: {
+      ids: string[];
+      words: string[];
+      since?: number;
+      authors?: string[] | null;
+      limit: number;
+    },
     ctx: QueryCtx
   ) => {
-    if (!ids.length || !words.length) return [];
+    if (!ids.length || !words.length || authors?.length === 0) return [];
+    const updated = modifiedAt(notesNotes.updatedAt);
     return ctx.db
       .select({
         id: notesNotes.noteId,
@@ -242,7 +255,7 @@ export const getSearchNotes = createReadQuery(
         title: notesNotes.title,
         snippet: notesNotes.bodyMd,
         author: notesNotes.updatedBy,
-        time: modifiedAt(notesNotes.updatedAt),
+        time: updated,
       })
       .from(notesNotes)
       .where(
@@ -251,13 +264,15 @@ export const getSearchNotes = createReadQuery(
             notesNotes.notebookFlag,
             ids.map((id) => id.slice('notes/'.length))
           ),
+          since > 0 ? sql`${updated} >= ${since}` : undefined,
+          authors ? inArray(notesNotes.updatedBy, authors) : undefined,
           ...words.map(
             (word) =>
               sql`(instr(lower(${notesNotes.bodyMd}),${word}) or instr(lower(${notesNotes.title}),${word}))`
           )
         )
       )
-      .orderBy(desc(modifiedAt(notesNotes.updatedAt)))
+      .orderBy(desc(updated))
       .limit(limit);
   },
   ['notesNotes', 'notesNotebooks']

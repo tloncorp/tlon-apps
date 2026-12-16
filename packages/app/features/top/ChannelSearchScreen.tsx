@@ -7,7 +7,7 @@ import {
   useGroup,
 } from '@tloncorp/shared';
 import type * as db from '@tloncorp/shared/db';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useProjectMainChat } from '../../hooks/useProjectWorkspace';
 import type { RootStackParamList } from '../../navigation/types';
@@ -67,12 +67,15 @@ export default function ChannelSearchScreen(props: Props) {
   const openSearch = useOpenUniversalSearch();
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState(false);
+  const latestInput = useRef('');
   const commitQuery = useCallback((text: string) => {
+    latestInput.current = text;
     setQuery(text);
     setPending(false);
   }, []);
   const handleTyping = useCallback(
     (text: string) => {
+      latestInput.current = text;
       // Hide stale rows immediately, without rendering the full screen for
       // every character of a fresh search.
       setPending(query !== '' && text.trim() !== query);
@@ -169,14 +172,25 @@ export default function ChannelSearchScreen(props: Props) {
         <XStack gap="$l" padding="$m">
           {groupId ? (
             <Pressable
-              onPress={() => openSearch({ initialQuery: query, groupId })}
+              onPress={() =>
+                openSearch({
+                  initialQuery: latestInput.current.trim(),
+                  groupId,
+                })
+              }
             >
               <TlonText.Text size="$label/m" color="$positiveActionText">
                 This workspace
               </TlonText.Text>
             </Pressable>
           ) : null}
-          <Pressable onPress={() => openSearch({ initialQuery: query })}>
+          <Pressable
+            onPress={() =>
+              openSearch({
+                initialQuery: latestInput.current.trim(),
+              })
+            }
+          >
             <TlonText.Text size="$label/m" color="$positiveActionText">
               Search everywhere
             </TlonText.Text>

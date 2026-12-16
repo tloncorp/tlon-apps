@@ -207,7 +207,12 @@ export function useUniversalSearch(
     enabled: active && !waitingForLocal && !!ids.length,
     gcTime: 0,
   });
-  const noteParams = { ids: noteIds, words };
+  const noteParams = {
+    ids: noteIds,
+    words,
+    since: filters.since,
+    authors,
+  };
   const noteScope = hashKey([user, noteParams]);
   const notes = useQuery({
     queryKey: ['searchNotesLocal', noteDeps, noteScope, limit],

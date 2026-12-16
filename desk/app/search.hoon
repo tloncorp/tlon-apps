@@ -27,7 +27,7 @@
       =index:v1:se
       queue=(qeu [epoch=@ud =job:v1:se])
       epochs=(map source:v1:se @ud)
-      rebuilding=(set source:v1:se)
+      frontiers=(list frontier:v1:se)
       ::  .pending tracks queue depth; $qeu has no size arm and counting
       ::  it per submission would be the one expensive thing on the hot path
       ::
@@ -133,10 +133,10 @@
     (forget source.action)
   ::
       %reset
-    =.  index    *index:v1:se
-    =.  queue    ~
-    =.  rebuilding  ~
-    =.  pending  0
+    =.  index      *index:v1:se
+    =.  queue      ~
+    =.  frontiers  ~
+    =.  pending    0
     cor
   ==
 ::  +enqueue: accept work without doing any of it
@@ -146,10 +146,27 @@
   ^-  source:v1:se
   (owner:sl ?:(?=(%touch -.job) target.entry.job target.job))
 ::
+++  cursor-source
+  |=  c=cursor:v1:se
+  ^-  source:v1:se
+  ?-  -.c
+    %channel  %channels
+    %chat     %chat
+    %note     %notes
+  ==
+::
+++  insert-frontier
+  |=  [f=frontier:v1:se fs=(list frontier:v1:se)]
+  ^-  (list frontier:v1:se)
+  ?~  fs  ~[f]
+  ?:  (gte recent.f recent.i.fs)  [f fs]
+  [i.fs $(fs t.fs)]
+::
 ++  forget
   |=  s=source:v1:se
   ^+  cor
-  =.  epochs  (~(put by epochs) s +((~(gut by epochs) s 0)))
+  =.  epochs     (~(put by epochs) s +((~(gut by epochs) s 0)))
+  =.  frontiers  (skip frontiers |=(f=frontier:v1:se =(s (cursor-source cursor.f))))
   cor(index (~(purge dex:sl index) s))
 ::
 ++  enqueue
@@ -168,7 +185,7 @@
 ++  arm
   ^+  cor
   ?:  armed  cor
-  ?:  =(0 pending)  cor
+  ?:  &(=(0 pending) ?=(~ frontiers))  cor
   =.  armed  &
   (emit %pass /drain %arvo %b %wait now.bowl)
 ::
@@ -176,19 +193,18 @@
   |=  [=wire error=(unit tang)]
   ^+  cor
   ?^  error
-    =.  cor  (emit (on-fail:log %wake [>wire< u.error]))
-    (emit %pass wire %arvo %b %wait (add now.bowl ~s5))
+    =?  armed  ?=([%drain ~] wire)  |
+    (emit (on-fail:log %wake [>wire< u.error]))
   ?+    wire  cor
       [%init ~]
     (rebuild sources)
   ::
-      [%rebuild ?(%channels %chat %notes) ~]
-    ?.  (~(has in rebuilding) i.t.wire)  cor
-    (rebuild (silt ~[i.t.wire]))
-  ::
       [%drain ~]
     =.  armed  |
-    =.  cor    (drain batch-size)
+    =.  cor
+      ?:  (gth pending 0)
+        (drain batch-size)
+      (step-backfill batch-size)
     arm
   ==
 ::  +drain: index a bounded batch of queued jobs
@@ -213,44 +229,61 @@
       %erase  (~(erase dex:sl index) target.job)
     ==
   $(n (dec n))
-::  +rebuild: ask producers to resubmit everything they own
+::  +get-backfill: scry a producer's backfill interface if running
+::
+++  get-backfill
+  |=  src=source:v1:se
+  ^-  (unit backfill:v1:se)
+  =/  base  /(scot %p our.bowl)/[src]/(scot %da now.bowl)
+  ?.  .^(? %gu (weld base /$))  ~
+  `.^(backfill:v1:se %gx (weld base /v1/search-backfill/noun))
+::  +step-backfill: index one bounded batch from the newest frontier
+::
+++  step-backfill
+  |=  n=@ud
+  ^+  cor
+  =/  fs  frontiers
+  ?~  fs  cor
+  =/  f=frontier:v1:se  i.fs
+  =.  frontiers  t.fs
+  =/  src=source:v1:se  (cursor-source cursor.f)
+  ?~  bf=(get-backfill src)  cor
+  =/  res=batch:v1:se  (step.u.bf cursor.f n)
+  =?  frontiers  ?=(^ next.res)
+    (insert-frontier u.next.res frontiers)
+  =/  es=(list entry:v1:se)  entries.res
+  |-  ^+  cor
+  ?~  es  cor
+  =.  last-indexed  now.bowl
+  =.  index  (~(catalog dex:sl index) i.es)
+  $(es t.es)
+::  +rebuild: seed newest-first backfill frontiers from running producers
 ::
 ::    each source is purged first so content deleted while %search was
-::    down or absent doesn't survive as an orphaned result.
+::    down or absent doesn't survive as an orphaned result. actual history
+::    traversal happens in bounded batches on /drain wakes.
 ::
 ++  rebuild
   |=  want=(set source:v1:se)
   ^+  cor
   =/  todo=(list source:v1:se)  ~(tap in (~(int in want) sources))
-  |-  ^+  cor
-  ?~  todo  cor
-  =/  dap=@tas  i.todo
-  =.  cor  (forget i.todo)
-  ?.  .^(? %gu /(scot %p our.bowl)/[dap]/(scot %da now.bowl)/$)
-    $(todo t.todo)
-  =.  rebuilding  (~(put in rebuilding) i.todo)
   =.  cor
-    %-  emit
-    :*  %pass  /rebuild/[dap]
-        %agent  [our.bowl dap]
-        %poke   %search-action-1
-        !>(`action:v1:se`[%rebuild (silt `(list source:v1:se)`~[i.todo])])
-    ==
-  $(todo t.todo)
+    |-  ^+  cor
+    ?~  todo  cor
+    =.  cor  (forget i.todo)
+    ?~  bf=(get-backfill i.todo)  $(todo t.todo)
+    =/  ss=(list frontier:v1:se)  seeds.u.bf
+    =.  frontiers
+      |-  ^-  (list frontier:v1:se)
+      ?~  ss  frontiers
+      $(ss t.ss, frontiers (insert-frontier i.ss frontiers))
+    $(todo t.todo)
+  arm
 ::
 ++  agent
   |=  [=wire =sign:agent:gall]
   ^+  cor
-  ?+  wire  cor
-      [%rebuild @ ~]
-    ?.  ?=(%poke-ack -.sign)  cor
-    ?.  ?=(?(%channels %chat %notes) i.t.wire)  cor
-    ?~  p.sign  cor(rebuilding (~(del in rebuilding) i.t.wire))
-    =.  cor
-      %-  emit
-      (fail:log %warn ~['search rebuild refused' >i.t.wire<] u.p.sign ~)
-    (emit %pass wire %arvo %b %wait (add now.bowl ~s30))
-  ==
+  cor
 ::
 ++  peek
   |=  =(pole knot)
@@ -282,7 +315,7 @@
     =/  =status:v1:se
       :*  ~(wyt by docs.index)
           ~(wyt by terms.index)
-          (add pending ~(wyt in rebuilding))
+          (add pending (lent frontiers))
           last-indexed
       ==
     ``search-status-1+!>(status)

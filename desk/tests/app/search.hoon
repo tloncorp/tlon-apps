@@ -39,6 +39,12 @@
         ^-  (unit resolved:v1:se)
         ?.  ?=(%note -.t)  ~
         `[~ |.((ent id.t 'Freeze plan' 'verify the sunrise order'))]
+  ?:  ?=([%gx @ %notes @ %v1 %search-backfill %noun ~] pax)
+    :-  ~
+    !>  ^-  backfill:v1:se
+        :-  ~
+        |=  [c=cursor:v1:se limit=@ud]
+        [~ ~]
   ?:(?=([%gu @ @ @ %$ ~] pax) `!>(&) ~)
 ::  +setup: init, then swallow the /init rebuild timer +on-init arms
 ::
@@ -126,23 +132,15 @@
   %+  ex-cards-with-logs  caz
   ~[(ex-poke-wire /logs) (ex-arvo /init %b %wait now.b)]
 ::
-++  test-failed-timers-and-rebuilds-report-and-retry
+++  test-failed-wake-reports-to-logs
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup
-  ;<  b=bowl  bind:m  get-bowl
   =/  why=tang  ~['index-failed']
   ;<  wake=(list card)  bind:m  (do-arvo /init [%behn %wake `why])
-  ;<  ~  bind:m
-    %+  ex-cards-with-logs  wake
-    ~[(ex-poke-wire /logs) (ex-arvo /init %b %wait (add now.b ~s5))]
-  ;<  *  bind:m
-    (do-poke (act [%rebuild (silt `(list source:v1:se)`~[%notes])]))
-  ;<  nack=(list card)  bind:m
-    (do-agent /rebuild/notes [sid %notes] %poke-ack `why)
-  %+  ex-cards-with-logs  nack
-  ~[(ex-poke-wire /logs) (ex-arvo /rebuild/notes %b %wait (add now.b ~s30))]
+  %+  ex-cards-with-logs  wake
+  ~[(ex-poke-wire /logs)]
 ::
 ::  the whole point of the agent: a submission costs one timer and leaves
 ::  the index untouched until that timer fires
@@ -210,29 +208,59 @@
   ;<  ids=(list @ud)  bind:m  (hits 'transient')
   (ex-equal !>(ids) !>(`(list @ud)`~))
 ::
-::  %rebuild purges the named source and asks its owner to resubmit
+::  %rebuild purges the named source, seeds frontiers and drains newest-first
 ::
-++  test-rebuild-pokes-owner
+++  test-rebuild-backfills-newest-first
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup
   ;<  *  bind:m  (do-poke (act [%touch ~[(ent 1 '' 'stale wording')]]))
   ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  =/  old-book=[ship term]  [sid %old]
+  =/  new-book=[ship term]  [sid %new]
+  =/  e-new=entry:v1:se  [[%note new-book 10] '' 'New' 'fresh' `sid ~2026.1.5 ~]
+  =/  e-mid=entry:v1:se  [[%note new-book 11] '' 'New' 'middle' `sid ~2026.1.3 ~]
+  =/  e-old=entry:v1:se  [[%note old-book 20] '' 'Old' 'older' `sid ~2026.1.2 ~]
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  pax=path
+    ?:  ?=([%gx @ %notes @ %v1 %search-backfill %noun ~] pax)
+      :-  ~
+      !>  ^-  backfill:v1:se
+          :-  :~  [~2026.1.2 [%note old-book 0]]
+                  [~2026.1.5 [%note new-book 0]]
+              ==
+          |=  [c=cursor:v1:se limit=@ud]
+          ^-  batch:v1:se
+          ?.  ?=(%note -.c)  [~ ~]
+          ?:  =(book.c new-book)
+            ?:  =(0 skip.c)
+              [~[e-new] `[~2026.1.3 [%note new-book 1]]]
+            [~[e-mid] ~]
+          [~[e-old] ~]
+    (producers-up pax)
   ;<  caz=(list card)  bind:m
     (do-poke (act [%rebuild (silt `(list source:v1:se)`~[%notes])]))
-  ;<  ~  bind:m
-    %+  ex-cards  caz
-    :~  %-  ex-poke
-        :*  /rebuild/notes
-            [sid %notes]
-            %search-action-1
-            !>(`action:v1:se`[%rebuild (silt `(list source:v1:se)`~[%notes])])
-        ==
-    ==
-  ::  the stale documents are gone; %notes will resubmit what still exists
-  ;<  n=@ud  bind:m  docs-indexed
-  (ex-equal !>(n) !>(0))
+  ::  stale docs purged, drain timer armed, nothing indexed inline
+  ;<  ~  bind:m  (ex-cards caz ~[(ex-arvo /drain [%b %wait ~2026.1.1])])
+  ;<  n0=@ud  bind:m  docs-indexed
+  ;<  ~  bind:m  (ex-equal !>(n0) !>(0))
+  ::  wake 1: newest batch (new-book @ ~2026.1.5) indexed first
+  ;<  c1=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c1 ~[(ex-arvo /drain [%b %wait ~2026.1.1])])
+  ;<  n1=@ud  bind:m  docs-indexed
+  ;<  ~  bind:m  (ex-equal !>(n1) !>(1))
+  ::  wake 2: next newest (new-book @ ~2026.1.3) before old-book (~2026.1.2)
+  ;<  c2=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c2 ~[(ex-arvo /drain [%b %wait ~2026.1.1])])
+  ;<  n2=@ud  bind:m  docs-indexed
+  ;<  ~  bind:m  (ex-equal !>(n2) !>(2))
+  ::  wake 3: final batch (old-book @ ~2026.1.2); no further timer armed
+  ;<  c3=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c3 ~)
+  ;<  n3=@ud  bind:m  docs-indexed
+  (ex-equal !>(n3) !>(3))
 ::
 ::  %reset empties the index outright
 ::

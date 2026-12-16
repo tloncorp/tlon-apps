@@ -99,6 +99,7 @@
         [/x/channels %channels]
         [/x/init %noun]
         [/x/v1/search-entry %noun]
+        [/x/v1/search-backfill %noun]
         [/x/pins %channel-pins]
         [/x/unreads %channel-unreads]
       ::
@@ -1473,6 +1474,48 @@
   =/  ca  (ca-abed:ca-core n)
   (ca-entry:ca post.t reply.t '' content.r author.r sent.r)
 ::
+::  +search-backfill: newest-first batched history export for %search
+::
+++  search-backfill
+  ^-  backfill:v1:se
+  :-  %+  murn  ~(tap by v-channels)
+      |=  [n=nest:c ch=v-channel:c]
+      ^-  (unit frontier:v1:se)
+      ?~  latest=(ram:on-v-posts:c posts.ch)  ~
+      `[key.u.latest [%channel n ~]]
+  |=  [cur=cursor:v1:se limit=@ud]
+  ^-  batch:v1:se
+  ?.  ?=(%channel -.cur)  [~ ~]
+  ?.  ?=(?(%chat %heap %diary) kind.nest.cur)  [~ ~]
+  =/  n=nest:c  [kind.nest.cur host.nest.cur name.nest.cur]
+  ?~  ch=(~(get by v-channels) n)  [~ ~]
+  =/  ls=(list [id=id-post:c m=(may:c v-post:c)])
+    ?~  before.cur
+      (top:mo-v-posts:c posts.u.ch limit)
+    (bat:mo-v-posts:c posts.u.ch before.cur limit)
+  ?~  ls  [~ ~]
+  =/  ca  (ca-abed:ca-core n)
+  =/  entries=(list entry:v1:se)
+    %-  zing
+    %+  turn  ls
+    |=  [id=id-post:c m=(may:c v-post:c)]
+    ^-  (list entry:v1:se)
+    ?:  ?=(%| -.m)  ~
+    =*  p  +.m
+    :-  (ca-entry:ca id.p ~ (ca-title:ca meta.p) content.p author.p sent.p)
+    %+  murn  (tap:on-v-replies:c replies.p)
+    |=  [rid=id-reply:c mr=(may:c v-reply:c)]
+    ^-  (unit entry:v1:se)
+    ?:  ?=(%| -.mr)  ~
+    =*  r  +.mr
+    `(ca-entry:ca id.p `id.r '' content.r author.r sent.r)
+  =/  oldest=id-post:c  id.i.ls
+  =/  more  (bat:mo-v-posts:c posts.u.ch `oldest 1)
+  =/  next=(unit frontier:v1:se)
+    ?~  more  ~
+    `[-.i.more [%channel nest.cur `oldest]]
+  [entries next]
+::
 ++  peek
   |=  =(pole knot)
   ~>  %spin.['peek']
@@ -1480,6 +1523,7 @@
   ^-  (unit (unit rail))
   ?>  ?=(^ pole)
   ?:  ?=([%x %v1 %search-entry ~] pole)  ``unsafe+noun+!>(search-entry)
+  ?:  ?=([%x %v1 %search-backfill ~] pole)  ``unsafe+noun+!>(search-backfill)
   =?  +.pole  !?=([?(%v0 %v1 %v2 %v3 %v4 %v5 %v6) *] +.pole)
     [%v0 +.pole]
   ?+    pole  [~ ~]
@@ -1887,9 +1931,9 @@
   ++  ca-index
     |=  =r-channel:c
     ^+  ca-core
-    ?.  search-running  ca-core
     =/  acts=(list action:v1:se)  (ca-index-acts r-channel)
     ?~  acts  ca-core
+    ?.  search-running  ca-core
     %-  emil
     (turn acts |=(a=action:v1:se (unsafe:guard (submit:sh our.bowl a))))
   ::  +ca-index-acts: which submissions a response implies
