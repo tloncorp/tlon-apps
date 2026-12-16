@@ -64,7 +64,7 @@
 ++  head-connected
   %-  jab-bowl
   |=  b=bowl
-  b(wex (~(put by wex.b) [/head ~zod %harness] [& /hand-events]))
+  b(wex (~(put by wex.b) [/head our.b %harness] [& /hand-events]))
 ++  mention
   |=  [who=@p nest=nest:dv at=@da]
   ^-  incoming-event:v8:a
@@ -1369,11 +1369,13 @@
   ;<  ~  bind:m  (set-scry-gate (reads |))
   ;<  first=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now later)))
+  ;<  ~  bind:m  head-connected
   ;<  heard=(list card)  bind:m  (do-agent /activity [moon %activity] [%watch-ack ~])
   ;<  ~  bind:m  (ex-equal !>((rsvps (weld first heard))) !>(~))
   ;<  saved=vase  bind:m  get-save
   =/  live  !<(state-13:t saved)
   ;<  ~  bind:m  (ex-equal !>(owner.policy.live) !>(`sponsor))
+  ;<  ~  bind:m  (ex-equal !>(activity-through.live) !>(later))
   =/  data  *$>(%live egg:gall)
   =.  data  data(p.beak moon, +.old-state !>(live(enabled.policy |)))
   ;<  *  bind:m  (do-poke %egg-any !>(`egg-any:gall`[%20 data]))

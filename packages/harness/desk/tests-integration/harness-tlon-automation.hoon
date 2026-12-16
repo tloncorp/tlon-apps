@@ -765,6 +765,24 @@
   ;<  ~  bind:m  (ex-equal !>((holds:restore !<(state-13:t saved))) !>(~))
   (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~[[0v9 %updated '0v1']]))
 ::
+++  test-restore-holds-deletion-and-an-edit-that-switches-the-task-off
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  patch  %*(. *task:v1:sa payload `[`'agentTurn' `'Changed' ~], enabled `|)
+  ;<  *  bind:m  (boot `~nec & &)
+  ;<  *  bind:m  (schedules snapshot)
+  ;<  *  bind:m  (dispatch 0v9 [%update '0v1' patch])
+  ;<  saved=vase  bind:m  get-save
+  =/  held  (my ~[[0v1 ~nec]])
+  ;<  ~  bind:m  (ex-equal !>((holds:restore !<(state-13:t saved))) !>(held))
+  ;<  *  bind:m  (head-result 0v9 [%| 'Refused'])
+  ;<  saved=vase  bind:m  get-save
+  ;<  ~  bind:m  (ex-equal !>((holds:restore !<(state-13:t saved))) !>(~))
+  ;<  *  bind:m  (dispatch 0va [%delete '0v1'])
+  ;<  saved=vase  bind:m  get-save
+  (ex-equal !>((holds:restore !<(state-13:t saved))) !>(held))
+::
 ++  test-a-head-refusal-finalizes-harness-error
   %-  eval-mare
   =/  m  (mare ,~)

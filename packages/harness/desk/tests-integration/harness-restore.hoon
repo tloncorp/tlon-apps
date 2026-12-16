@@ -46,7 +46,11 @@
   ^-  (unit vase)
   ?:  ?=([%gx @ %harness-tlon @ %restore %noun ~] p)  `!>(`(unit @uv)``0v42)
   ?:  ?=([%gx @ %harness-tlon @ %restore %plan %noun ~] p)
-    `!>(`plan:restore`[(my ~[[0v9 ~nec]]) ~])
+    =/  saved  *state-13:t
+    =/  edit  *task-edit:t
+    =.  owner.policy.saved  `~nec
+    =.  edits.automation.saved  (my ~[[0v2 edit(owner ~nec, steps ~[[%pause 0v9]])]])
+    `!>(`plan:restore`[(holds:restore saved) ~])
   ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] p)
     `!>(%*(. *peer-trust:t owner.policy owner))
   ?:  ?=([%gu @ %harness-tlon *] p)  `!>(&)
@@ -130,19 +134,6 @@
   =.  bindings.hands.bak
     (my ~[['schedule-0v9' ['tlon' 'dm/~nec' 'schedule-0v9' ~['~nec'] &]]])
   ;<  ~  bind:m  start
-  =/  saved-hand  *state-13:t
-  =/  edit  *task-edit:t
-  =.  saved-hand
-    %=  saved-hand
-      owner.policy  `~nec
-      edits.automation  (my ~[[0v2 edit(owner ~nec, steps ~[[%pause 0v9]])]])
-    ==
-  ;<  ~  bind:m
-    %-  set-scry-gate
-    |=  p=path
-    ?:  ?=([%gx @ %harness-tlon @ %restore %plan %noun ~] p)
-      `!>(`plan:restore`[(holds:restore saved-hand) ~])
-    ((restore-reads ~) p)
   ;<  sent=(list card)  bind:m  (do-poke %egg-any (egg !>(bak)))
   ;<  ~  bind:m  (ex-cards sent ~[(ex-poke-wire /restore/0v42)])
   ;<  *  bind:m  (do-agent /restore/0v42 [~zod %harness-tlon] [%poke-ack ~])

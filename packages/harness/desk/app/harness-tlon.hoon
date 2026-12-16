@@ -227,11 +227,7 @@
     ::  Steward can replay pending commands as soon as the watch opens.
     ::  Only the current owner's successful configure can open it.
     ?:  ?=([%steward %configure @ ~] wire)
-      ?.  ?&  ?=(%poke-ack -.sign)
-              ?=(^ owner.policy)
-              =((scot %p u.owner.policy) i.t.t.wire)
-          ==
-        `this
+      ?.  &(?=(%poke-ack -.sign) =(`(slav %p i.t.t.wire) owner.policy))  `this
       ?~  p.sign
         ?.  enabled.policy  `this
         [(flop cards:watch-automation:cor) this]
