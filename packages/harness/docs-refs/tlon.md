@@ -1680,8 +1680,11 @@ approval commands above, with these differences.
   added it, so a ship trusted or allowed, or with a per-place grant, has no
   right to add the bot to a group; an invitation from any ship not on the
   list opens a group invite request (see above). A ship the bot blocks is
-  not accepted without asking, even on the list, until it is unblocked; its
-  invitation opens no request either. The list grants nothing else. DM invitations from the
+  not accepted without asking, even on the list, and its invitation opens no
+  request either; unblocking the ship joins nothing by itself, so an
+  invitation it sent while blocked stays pending until the bot accepts it with
+  the `tlon` tool's `accept_group_invite`, and a later invitation from it is
+  decided as above. The list grants nothing else. DM invitations from the
   owner, a trusted ship, an allowed ship or a ship with a DM grant are
   accepted; a grant for a channel does not accept a DM invitation. An invitation
   still pending when its sender gains access is accepted at that point, or when
@@ -2039,8 +2042,7 @@ Per-place grants are `"dmGrants": ["~sampel-sipnup"]` and
 `"channelGrants": [{ "channel": "chat/~sampel-palnet/general", "ships": ["~sampel-sipnup"] }]`.
 The [group invite list](#authority-and-conversation-scope) is
 `"inviteAllowed": ["~sampel-sipnup"]`, the ships besides an owner whose
-invitation to a group the bot accepts without asking; the owner is dropped
-from it as it is saved. The [owner-listen](#authority-and-conversation-scope) setting is
+invitation to a group the bot accepts without asking. The [owner-listen](#authority-and-conversation-scope) setting is
 `"ownerListen": true` and
 `"ownerListenChannels": { "chat/~sampel-palnet/general": false, "chat/~marzod/club": true }`,
 the owner's choice of owner-listen per channel; a channel left out has the
