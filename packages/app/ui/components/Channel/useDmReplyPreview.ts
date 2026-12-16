@@ -20,8 +20,12 @@ export const ReportDmPreview = createContext<
 const PREVIEW_TTL_MS = 8000;
 type Preview = NonNullable<ShipComputingState['replyPreview']> & {
   peer: string;
-  postId: string;
+  startedAt: number;
 };
+
+// The list cell and iOS viewport need updates while the rest of the
+// message list (including the follow-ups) can keep its identity.
+export const ActiveDmReply = createContext<Preview | null>(null);
 
 function usePreviewIsFresh(since: number | undefined) {
   const expires = since ? since + PREVIEW_TTL_MS : 0;
@@ -45,39 +49,58 @@ function usePreviewIsFresh(since: number | undefined) {
 }
 
 /**
- * Keep a prefix through the normal thinking → post gap. Never carry text
- * across conversations, outgoing messages or a newer computing cycle.
+ * The bot's stream owns the preview. Another outgoing message (including
+ * confirmation of an optimistic send) cannot complete that stream. Both
+ * the presence stamp and the saved reply's sentAt come from the peer.
  */
 export function useDmReplyPreview(
   peer: string,
-  postId: string | undefined,
+  enabled: boolean,
+  latestReplySentAt: number | undefined,
   computing: ConversationComputingState | null
 ) {
   const ship = computing?.ships.length === 1 ? computing.ships[0] : undefined;
   const incoming = ship?.ship === peer ? ship.replyPreview : undefined;
   const [last, setLast] = useState<Preview | null>(null);
-  const report = useContext(ReportDmPreview);
 
-  if (!postId || (computing && !incoming) || (last && last.peer !== peer)) {
-    if (last) setLast(null);
-  } else if (
-    incoming &&
-    (last?.id !== incoming.id ||
-      (last.postId === postId &&
-        incoming.since >= last.since &&
-        incoming.text.startsWith(last.text) &&
-        (last.text !== incoming.text || last.since !== incoming.since)))
+  // A queued request may renew the plain thinking lease before SQLite
+  // publishes the previous answer. A tool phase still replaces the text.
+  const waitingForPost =
+    ship?.ship === peer &&
+    !ship.activeToolCalls.length &&
+    ship.label === 'Thinking...';
+  if (
+    !enabled ||
+    (computing && !incoming && !waitingForPost) ||
+    (last && last.peer !== peer)
   ) {
-    setLast({ ...incoming, peer, postId });
+    if (last) setLast(null);
+  } else if (incoming && (!last || incoming.since >= last.since)) {
+    if (last?.id !== incoming.id) {
+      setLast({ ...incoming, peer, startedAt: incoming.since });
+    } else if (
+      incoming.text.startsWith(last.text) &&
+      (last.text !== incoming.text || last.since !== incoming.since)
+    ) {
+      setLast({ ...last, ...incoming });
+    }
   }
 
   const fresh = usePreviewIsFresh(last?.since);
-  const visible = fresh && last?.peer === peer && last.postId === postId;
+  // A queued turn can start without an intervening presence clear. Compare
+  // with the first prefix, so late updates cannot resurrect a saved reply.
+  const visible =
+    fresh &&
+    last?.peer === peer &&
+    (latestReplySentAt == null || latestReplySentAt < last.startedAt);
+  return visible ? last : null;
+}
+
+export function useReportDmPreview(visible: boolean) {
+  const report = useContext(ReportDmPreview);
   useLayoutEffect(() => {
     if (!visible || !report) return;
     report(true);
     return () => report(false);
   }, [visible, report]);
-
-  return visible ? last.text : null;
 }

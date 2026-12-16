@@ -38,6 +38,7 @@ export function useThinkingIndicator({
   const latestPostIdWhileIdle = useRef<string | undefined>(latestPostId);
   const expectedResponders = useRef<Set<string>>(new Set());
   const wasComputing = useRef(false);
+  const activeReply = useRef<string | undefined>(undefined);
   const collapseTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -45,7 +46,18 @@ export function useThinkingIndicator({
       expectedResponders.current = new Set(
         computingState.ships.map((state) => state.ship)
       );
-      if (!wasComputing.current) {
+      const replyId =
+        computingState.ships.length === 1
+          ? computingState.ships[0].replyPreview?.id
+          : undefined;
+      if (replyId && activeReply.current !== replyId) {
+        // Several answers can share one computing lease. Each new stream
+        // needs its own hold through the gap between clear and delivery.
+        activeReply.current = replyId;
+        postIdWhenThinkingStarted.current = latestPostId;
+        setResponseObserved(false);
+        setHoldUntilResponse(true);
+      } else if (!wasComputing.current) {
         postIdWhenThinkingStarted.current = latestPostIdWhileIdle.current;
         setResponseObserved(
           latestPostId !== latestPostIdWhileIdle.current &&
@@ -70,6 +82,7 @@ export function useThinkingIndicator({
       return;
     }
     wasComputing.current = false;
+    activeReply.current = undefined;
 
     const responseHasArrived =
       holdUntilResponse &&

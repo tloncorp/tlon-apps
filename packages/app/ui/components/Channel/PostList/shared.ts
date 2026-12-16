@@ -10,6 +10,8 @@ export interface PostWithNeighbors {
   post: db.Post;
   previous: db.Post | null;
   next: db.Post | null;
+  /** Keep the same list measurement as a preview becomes a saved post. */
+  presentation?: { key: string; element?: React.ReactElement };
 }
 
 /**
@@ -17,8 +19,8 @@ export interface PostWithNeighbors {
  * client's `sentAt`, so keying rows by it keeps a row mounted and measured
  * across confirmation.
  */
-export function getPostListKey({ post }: PostWithNeighbors) {
-  return `${post.authorId}:${post.sentAt}`;
+export function getPostListKey({ post, presentation }: PostWithNeighbors) {
+  return presentation?.key ?? `${post.authorId}:${post.sentAt}`;
 }
 
 const TEXT_LENGTH_STEPS = [60, 180, 400, 900];
@@ -46,7 +48,11 @@ export function getPostRowType(row: PostWithNeighbors) {
   const key = getPostListKey(row);
   let type = rowTypes.get(key);
   if (type === undefined) {
-    type = computePostRowType(row.post);
+    // The slot has no stored text and can grow to several screens. Keep
+    // its measurements out of the estimates for normal short messages.
+    type = row.presentation?.element
+      ? 'dm-preview'
+      : computePostRowType(row.post);
   } else {
     rowTypes.delete(key);
   }

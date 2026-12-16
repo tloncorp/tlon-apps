@@ -11,8 +11,8 @@ import {
 } from 'vitest';
 
 import type { ConversationComputingState } from './useConversationComputingState';
-import { ThinkingState } from './ThinkingState';
-import { ReportDmPreview } from './useDmReplyPreview';
+import { InlineDmReply, ThinkingState } from './ThinkingState';
+import { ActiveDmReply, ReportDmPreview } from './useDmReplyPreview';
 
 const mocks = vi.hoisted(() => ({
   computing: null as ConversationComputingState | null,
@@ -175,15 +175,18 @@ describe('ThinkingState', () => {
     dm.close();
   });
 
-  it('does not carry a prefix across an outgoing message, a tool phase, or a DM switch', () => {
+  it('keeps the stream through outgoing sends, then drops it on tool phase and DM switch', () => {
     mocks.computing = preview('One');
     const dm = mountDm();
     dm.rerender({ latestPostId: 'question2' });
-    expect(dm.text()).toEqual(['Thinking...']);
+    expect(dm.text()).toEqual(['One']);
     mocks.computing = preview('Two', 'turn/2');
     dm.rerender({ latestPostId: 'question2' });
     expect(dm.text()).toEqual(['Two']);
     mocks.computing = computing();
+    mocks.computing.ships[0].activeToolCalls = [
+      { toolName: 'read', label: 'Reading files' },
+    ];
     dm.rerender({ latestPostId: 'question2' });
     expect(dm.text()).toEqual(['Thinking...']);
     mocks.computing = preview('Next', 'turn/3');
@@ -192,6 +195,70 @@ describe('ThinkingState', () => {
     dm.rerender({ conversationId: '~nec' });
     expect(dm.text()).toEqual(['Thinking...']);
     dm.close();
+  });
+
+  it('replaces each stream once even with two follow-ups and no intervening clear', () => {
+    const now = Date.now();
+    mocks.computing = preview('First', 'a/1', now);
+    const dm = mountDm();
+    for (const id of ['pending', 'confirmed', 'another']) {
+      dm.rerender({ latestPostId: id });
+      expect(dm.text()).toEqual(['First']);
+    }
+    mocks.computing = preview('First reply', 'a/1', now + 1);
+    dm.rerender({ latestPostId: 'another' });
+    expect(dm.text()).toEqual(['First reply']);
+    mocks.computing = computing();
+    dm.rerender({ latestPostId: 'another' });
+    expect(dm.text()).toEqual(['First reply']);
+    const first = {
+      latestPostAuthorId: '~bot',
+      latestPostId: 'a',
+      latestReplySentAt: now + 2,
+    };
+    dm.rerender(first);
+    expect(dm.text()).not.toContain('First reply');
+    mocks.computing = preview('First reply late', 'a/1', now + 3);
+    dm.rerender(first);
+    expect(dm.text()).not.toContain('First reply late');
+    mocks.computing = preview('Second', 'b/1', now + 4);
+    dm.rerender(first);
+    expect(dm.text()).toEqual(['Second']);
+    const second = { ...first, latestPostId: 'b', latestReplySentAt: now + 5 };
+    mocks.computing = preview('Third', 'c/1', now + 6);
+    dm.rerender(second);
+    expect(dm.text()).toEqual(['Third']);
+    mocks.computing = null;
+    dm.rerender(second);
+    expect(dm.text()).toEqual(['Third']);
+    dm.rerender({ ...second, latestPostId: 'c', latestReplySentAt: now + 7 });
+    expect(dm.text()).toEqual([]);
+    expect(dm.report.mock.calls).toEqual([[true], [false], [true], [false]]);
+    dm.close();
+  });
+
+  it('updates a mounted reply even when neither follow-up row changes', () => {
+    const row = <InlineDmReply streamId="stream" />;
+    const time = Date.now();
+    const tree = (text: string, id = 'stream') => (
+      <ActiveDmReply.Provider
+        value={{ peer: '~bot', id, since: time, startedAt: time, text }}
+      >
+        {row}
+      </ActiveDmReply.Provider>
+    );
+    let renderer: ReactTestRenderer;
+    act(() => {
+      renderer = create(tree('In'));
+    });
+    act(() => renderer.update(tree('In the harbor')));
+    expect(
+      renderer!.root.find((node) => (node.type as unknown) === 'Text').props
+        .children
+    ).toBe('In the harbor');
+    act(() => renderer.update(tree('Next', 'second')));
+    expect(renderer!.toJSON()).toBeNull();
+    act(() => renderer.unmount());
   });
 
   it('keeps history, threads, forced labels, multi-ship status and channels on the old path', () => {
