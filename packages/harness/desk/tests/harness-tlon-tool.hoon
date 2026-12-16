@@ -56,6 +56,8 @@
   !>  ?&  =((help:spec 'groups') (help:spec 'channels'))
           =((help:spec 'contacts') (help:spec 'profile'))
           =((help:spec 'get_note') 'get_note(notebook,note_id,revision?,offset?)')
+          (find-sub:ht 'move_channel(group,channel,section,index?)' (help:spec 'move_channel'))
+          (find-sub:ht 'within the same section' (help:spec 'move_channel'))
           (find-sub:ht 'admin_ready' (help:spec 'owner'))
           !(find-sub:ht 'automatically delivered' (help:spec 'messages'))
           !(find-sub:ht 'search_history' (help:spec 'history'))
@@ -119,6 +121,20 @@
   ;:  weld
       (expect-eq !>(refused) !>((read-args:lib args 'search_history' `dm)))
       (expect-eq !>(refused) !>((read-args:lib args 'search_history' ~)))
+  ==
+::
+++  test-club-reads-never-default-to-the-current-conversation
+  =/  lib  ~(. ops *bowl:gall)
+  =/  dm=destination:t  [%dm ~nec ~]
+  =/  id  (rap 3 '~nec/' (scot %da ~2026.9.9) ~)
+  =/  args  (pairs:enjs:format ~[['club' %s '0v1'] ['message_id' %s id]])
+  =/  history  |+'error: invalid_arg(club) use club_history with club for a group DM'
+  =/  message
+    |+'error: invalid_arg(club) use get_club_message with club and message_id for a group DM'
+  ;:  weld
+      (expect-eq !>(history) !>((read-args:lib args 'history' `dm)))
+      (expect-eq !>(history) !>((read-args:lib args 'history_around' `dm)))
+      (expect-eq !>(message) !>((read-args:lib args 'get_message' `dm)))
   ==
 ::
 ++  test-explicit-destination-and-thread
