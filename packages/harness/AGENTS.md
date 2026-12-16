@@ -7,6 +7,19 @@ their versioned marks. Start with `README.md`; architecture, protocols and the
 development guide live in `docs-refs/` (`docs-refs/development.md` for builds
 and tests).
 
+## Hoon
+
+General Hoon and Gall rules live in [`desk/AGENTS.md`](../../desk/AGENTS.md)
+and [tloncorp/hoon-reference](https://github.com/tloncorp/hoon-reference) (if
+you have a local checkout). Check them before writing or modifying desk code
+here. In particular:
+
+- A `.^` scry crash (unrunning agent, missing path, or endpoint returning `~`)
+  **cannot be caught in userspace** with `mole` or `mule`. Check that the
+  target agent is running with `.^(? %gu /=agent=/$)` (answered by Gall
+  itself, so it cannot crash), then guard per-item reads with a deeper `%u`
+  or list/directory scry that the agent is known to serve.
+
 ## Build and test
 
 Run these from `packages/harness`. They need `just`, `yq`, `git`,

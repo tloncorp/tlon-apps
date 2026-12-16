@@ -68,6 +68,9 @@ try {
   await client.call('session/new', { name: slug }); session = true
   await configure(['tlon'])
   assert.ok(!(await scry('groups/v2/groups'))[group])
+  for (const action of ['get_group', 'list_channels', 'list_members', 'list_roles', 'list_group_requests']) {
+    assert.match(await invoke(action, { group }, 'error'), /^error: this ship has not joined that group/)
+  }
   createdGroup = true
   await invoke('create_group', { name: slug, title: slug })
   await invoke('create_channel', { group, name: slug, title: 'Fixture' })
@@ -101,8 +104,29 @@ try {
     const history = await invoke('history', target, 'read')
     const post = history.messages.find((p) => p.text.startsWith(slug)); assert.ok(post)
     assert.equal(post.text_truncated, true)
+    const missing = target.ship ? `${ship}/~2000.01.01` : '~2000.01.01'
+    for (const action of ['get_message', 'history_around']) {
+      assert.match(await invoke(action, { ...target, message_id: missing }, 'error'), /^error: that post is not there/)
+      assert.match(await invoke(action, { ...target, parent: missing, message_id: post.message_id }, 'error'), /^error: the post that reply belongs to is not there/)
+    }
     const found = await invoke('search_history', { ...target, query: 'ending-search-marker' }, 'read')
     assert.ok(found.messages.some((p) => p.message_id === post.message_id))
+    assert.match(found.note ?? '', /history_around/)
+    assert.match(found.note ?? '', /author/)
+    const missed = await invoke('search_history', { ...target, query: `no-such-phrase-${slug}` }, 'read')
+    assert.equal(missed.messages.length, 0)
+    assert.match(missed.note ?? '', /history without query/)
+    if (!target.ship) {
+      const globalFound = await invoke('search_history', { query: 'ending-search-marker' }, 'read')
+      assert.ok(globalFound.results.some((p) => p.message_id === post.message_id))
+      assert.match(globalFound.note ?? '', /history_around/)
+      assert.match(globalFound.note ?? '', /search_club_history\(club, query\)/)
+      const globalMissed = await invoke('search_history', { query: `no-such-phrase-${slug}` }, 'read')
+      assert.equal(globalMissed.results.length, 0)
+      assert.match(globalMissed.note ?? '', /list_channels/)
+    }
+    const inside = String(slug.length + 2)
+    assert.match(await invoke('get_message', { ...target, message_id: post.message_id, offset: inside }, 'error'), /UTF-8 boundary/)
     let body = '', offset
     do {
       const part = await invoke('get_message', { ...target, message_id: post.message_id, ...(offset ? { offset } : {}) }, 'read')
@@ -121,7 +145,7 @@ try {
       assert.equal(plain.message_id, post.message_id); assert.equal(plain.author, cited.author); assert.equal(plain.text, cited.text)
       assert.ok(plain.text.startsWith(`${slug} α👍`) && text.startsWith(plain.text))
       for (const read of [cited, plain]) { assert.equal(read.channel, channel); assert.equal(read.citation, citation); assert.equal(read.parent, null) }
-      await refused({ citation, offset: String(slug.length + 2) }, 'error: offset is not usable here; pass next_offset from an earlier read, or leave offset out')
+      await refused({ citation, offset: inside }, 'error: offset must be on a UTF-8 boundary. Use next_offset or omit offset.')
       await refused({ citation, offset: '5.000' }, 'error: offset is not usable here; pass next_offset from an earlier read, or leave offset out')
       await refused({ citation, offset: '5000' }, 'error: offset is not usable here; pass next_offset from an earlier read, or leave offset out')
       await refused({ citation: `/1/group/${peer}/absent-${slug}` }, 'error: this ship has not joined that group; join it with join_group, or ask for what it says')
@@ -129,7 +153,9 @@ try {
       await refused({ citation: `/1/chan/chat/${peer}/absent-${slug}/msg/${plainId}` }, 'error: this ship has not joined that channel; join it with join_channel, or ask for what it says')
       await refused({ citation: `/1/chan/${channel}/msg/1` }, 'error: that post is not there; it may have been deleted. Ask for another reference or for the text')
       await refused({ citation: `/1/chan/${channel}` }, 'error: that citation names a whole channel, not a post; read the channel with history')
-      await invoke('forward_message', { channel, message_id: post.message_id, to: channel })
+      const forwardReceipt = await invoke('forward_message', { channel, message_id: post.message_id, to: channel })
+      assert.ok(forwardReceipt.includes(`(by ${ship})`), `forward receipt should name author: ${forwardReceipt}`)
+      assert.ok(forwardReceipt.includes(slug), `forward receipt should quote text: ${forwardReceipt}`)
       const card = await (async () => {
         for (let i = 0; i < 40; i++) {
           const found = (await invoke('history', target, 'read')).messages.find((p) => p.text.startsWith('[citation: '))
@@ -143,8 +169,11 @@ try {
     }
     const around = await invoke('history_around', { ...target, message_id: post.message_id }, 'read')
     assert.ok(around.messages.some((p) => p.message_id === post.message_id))
-    await invoke('edit_message', { ...target, message_id: post.message_id, text: `${slug} edited` }, target.ship ? 'error' : 'accepted')
-    if (!target.ship) assert.equal((await invoke('get_message', { ...target, message_id: post.message_id }, 'read')).text, `${slug} edited`)
+    const editReceipt = await invoke('edit_message', { ...target, message_id: post.message_id, text: `${slug} edited` }, target.ship ? 'error' : 'accepted')
+    if (!target.ship) {
+      assert.ok(editReceipt.includes(`(by ${ship})`), `edit receipt should name author: ${editReceipt}`)
+      assert.equal((await invoke('get_message', { ...target, message_id: post.message_id }, 'read')).text, `${slug} edited`)
+    }
     await invoke(target.ship ? 'send_dm' : 'send_channel', { ...target, parent: post.message_id, text: `${slug} reply` })
     const thread = await invoke('history', { ...target, parent: post.message_id }, 'read')
     const reply = thread.messages.find((p) => p.text === `${slug} reply`); assert.ok(reply)
@@ -165,11 +194,12 @@ try {
     }
     await invoke('history_around', { ...target, parent: post.message_id, message_id: reply.message_id }, 'read')
     await invoke('delete_message', { ...target, parent: post.message_id, message_id: reply.message_id, confirm: reply.message_id })
-    await invoke('get_message', { ...target, parent: post.message_id, message_id: reply.message_id }, 'error')
+    assert.match(await invoke('get_message', { ...target, parent: post.message_id, message_id: reply.message_id }, 'error'), /^error: that reply is not there/)
     if (!target.ship) await refused({ citation: replyCitation }, 'error: that reply is not there; it may have been deleted. Ask for another reference or for the text')
     await invoke('delete_message', { ...target, message_id: post.message_id, confirm: 'wrong' }, 'error')
-    await invoke('delete_message', { ...target, message_id: post.message_id, confirm: post.message_id })
-    await invoke('get_message', { ...target, message_id: post.message_id }, 'error')
+    const deleteReceipt = await invoke('delete_message', { ...target, message_id: post.message_id, confirm: post.message_id })
+    assert.ok(deleteReceipt.includes(`(by ${ship})`), `delete receipt should name author: ${deleteReceipt}`)
+    assert.match(await invoke('get_message', { ...target, message_id: post.message_id }, 'error'), /^error: that post is not there/)
     if (!target.ship) {
       await refused({ citation: `/1/chan/${channel}/msg/${plainId}` }, 'error: that post is not there; it may have been deleted. Ask for another reference or for the text')
       await refused({ citation: replyCitation }, 'error: the post that reply belongs to is not there; it may have been deleted. Ask for another reference or for the text')
@@ -208,8 +238,9 @@ try {
   const folders = await invoke('list_folders', { notebook }, 'read')
   const folder = folders.items.find((f) => f.name === 'Drafts'); assert.ok(folder)
   await invoke('rename_folder', { notebook, folder_id: folder.folder_id, title: 'Writing' }, 'saved')
-  await invoke('create_note', { notebook, folder_id: folder.folder_id, title: 'Fixture note', text: '# Original\nNative Notes' }, 'saved')
+  const createdNote = await invoke('create_note', { notebook, folder_id: folder.folder_id, title: 'Fixture note', text: '# Original\nNative Notes' }, 'read')
   const notes = await invoke('list_notes', { notebook }, 'read'), note = notes.items.find((n) => n.title === 'Fixture note'); assert.ok(note)
+  assert.deepEqual(createdNote, { note_id: note.note_id, revision: note.revision })
   await invoke('edit_note', { notebook, note_id: note.note_id, revision: note.revision, text: '# Revised\nSaved once' }, 'saved')
   await invoke('edit_note', { notebook, note_id: note.note_id, revision: note.revision, text: 'Must not overwrite' }, 'error')
   assert.equal((await invoke('get_note', { notebook, note_id: note.note_id }, 'read')).body.text, '# Revised\nSaved once')
@@ -217,11 +248,18 @@ try {
   assert.equal((await invoke('resolve_citation', { citation: noteCitation }, 'read')).body.text, '# Revised\nSaved once')
   await refused({ citation: `/1/chan/notes/${notebook}/msg/${note.note_id}` }, 'error: not a supported native reference; pass /1/group/~ship/name, /1/chan/<kind>/~ship/name/msg/<post id>[/<reply id>] or /1/chan/notes/~ship/name/note/<note id>, alone or as the whole [citation: ...] text')
   const revisions = await invoke('note_revisions', { notebook, note_id: note.note_id }, 'read'); assert.ok(revisions.items.length)
-  await invoke('restore_note', { notebook, note_id: note.note_id, revision: revisions.items.at(-1).revision }, 'saved')
+  const targetNote = { notebook, note_id: note.note_id }
+  assert.match(await invoke('restore_note', { ...targetNote, revision: '999' }, 'error'), /revision not archived/)
+  await invoke('restore_note', { ...targetNote, revision: revisions.items.at(-1).revision }, 'saved')
   await invoke('rename_note', { notebook, note_id: note.note_id, title: 'Renamed note' }, 'saved')
   await invoke('move_note', { notebook, note_id: note.note_id, folder_id: detail.root_folder_id }, 'saved')
   await invoke('delete_note', { notebook, note_id: note.note_id, confirm: 'wrong' }, 'error')
   await invoke('delete_note', { notebook, note_id: note.note_id, confirm: note.note_id }, 'saved')
+  const deleted = /note not found.*Deletion removes all revisions/
+  assert.match(await invoke('note_revisions', targetNote, 'error'), deleted)
+  for (const revision of ['0', '1']) {
+    assert.match(await invoke('restore_note', { ...targetNote, revision }, 'error'), deleted)
+  }
   await refused({ citation: noteCitation }, 'error: that note is not there; it may have been deleted. Ask for another reference or for the text')
   await invoke('delete_folder', { notebook, folder_id: folder.folder_id, confirm: folder.folder_id }, 'saved')
 
@@ -250,10 +288,22 @@ try {
   }
   // The group's only chat is its main chat, which the app opens on, so it
   // can't be deleted; a channel that isn't the main chat can.
-  await invoke('delete_channel', { group, channel, confirm: channel }, 'error')
+  assert.match(await invoke('delete_channel', { group, channel, confirm: channel }, 'error'), /set_main_chat/)
   const gallery = `heap/${ship}/${slug}-gallery`
   await invoke('create_channel', { group, name: `${slug}-gallery`, title: 'Gallery', kind: 'heap' })
+  assert.match(await invoke('set_main_chat', { group, channel: gallery }, 'error'), /requires a chat/)
+  assert.equal((await invoke('get_group', { group }, 'read')).main_chat, channel)
+  assert.match(await invoke('pin_channel', { channel: gallery }), /visible in local Groups/)
+  assert.match(await invoke('unpin_channel', { channel: gallery }), /visible in local Groups/)
   await invoke('delete_channel', { group, channel: gallery, confirm: gallery })
+  const replacement = `chat/${ship}/${slug}-new`
+  await invoke('create_channel', { group, name: `${slug}-new`, title: 'New main' })
+  await until('replacement chat', async () => (await scry('groups/v2/groups'))[group].channels[replacement])
+  assert.match(await invoke('set_main_chat', { group, channel: replacement }), /visible in local Groups/)
+  assert.equal((await invoke('get_group', { group }, 'read')).main_chat, replacement)
+  await invoke('delete_channel', { group, channel: replacement, confirm: replacement }, 'error')
+  await invoke('delete_channel', { group, channel, confirm: channel })
+  await until('old chat deleted', async () => !(await scry('groups/v2/groups'))[group].channels[channel])
   // A group is deleted only on the owner's tap on a card in their DM, and
   // this ship is its own owner, so there is nobody to ask: the call deletes
   // nothing, and the cleanup below deletes the group directly.

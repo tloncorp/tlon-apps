@@ -9,6 +9,9 @@ let saved
 try {
   await client.start()
   const baseline = await client.call('harness/skills')
+  const guide = 'tlon-product-guide'
+  assert.ok(!baseline.some((entry) => entry.name === guide), 'the bundled guide is absent from the shared editor')
+  await assert.rejects(client.call('harness/skill', { name: guide }), /Unknown skill in the shared library.*read_skill/)
   const defaults = await client.call('harness/defaults')
   const input = { name, desc: 'Use for editor conformance', body: '# Instructions\n\nKeep literal <tags>, quotes " and Unicode: 雪.\n', revision: '' }
   saved = await client.call('harness/skill/save', input)

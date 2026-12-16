@@ -56,9 +56,11 @@ A turn of a Tlon conversation whose tools include Skills gets two things the
 head adds as it sends the request, saved nowhere: a paragraph after the
 conversation's instructions, before a scheduled run's line on staying quiet,
 and an entry for Tlon's product guide in the skills catalog. The paragraph
-says the bot runs in Tlon Messenger as its owner's agent, how to catch someone
-up, and to read the guide before answering about Tlon, Tlon Messenger, Urbit
-or the bot itself. It is `+tlon-paragraph` in `desk/lib/harness-provider.hoon`.
+says the bot is its owner's Sato, an agent in the Sato app; what to call the
+app and itself, since its tools may still use the old names Tlon Messenger and
+Tlonbot; how to catch someone up; and to read the guide before answering about
+Tlon, Sato, Urbit or the bot itself. It is `+tlon-paragraph` in
+`desk/lib/harness-provider.hoon`.
 Those are the owner's turns, those of a ship the owner granted skills to, and
 a schedule's run with skills. A guest's turn without skills, a subagent, a
 rehearsal, a peer conversation, the proactivity review and conversations
@@ -157,6 +159,10 @@ Only the owner can use it; current-chat tools do not imply it. A ship other
 than the owner, in a Tlon conversation or as a peer, is never offered it, and
 granting it `tlon` has no effect.
 
+Use `help` with an action name as `topic` for its argument list. A trailing `?`
+marks an optional argument. The `owner` topic lists delegated actions. The
+`common` topic covers identifiers, paging and write safety.
+
 The tool acts as this ship. With `account: "owner"`, nine actions act as
 the owner instead, on the owner's ship: `mark_read`, `mute`, `unmute`,
 `set_notification_level`, `create_group`, `delete_group`, `create_channel`,
@@ -166,10 +172,15 @@ owner's own name is refused with the name to pass for their DM with this ship,
 which is this ship's. A notebook or bucket in a group this ship has not joined
 yet is refused with a hint to try again, since its roles are checked against
 this ship's copy of the group, which trails a group the owner's ship just
-made. The hand asks this ship's `%steward` to relay the command: it watches
-`/v1/deputy/<id>` and pokes `%steward-deputy-action-1` in one event, the
-watch first, so the watch is open before Steward takes the command, and
-reports the one `%steward-deputy-response-1` answer. The poke names the owner
+made. The hand watches `/v1/deputy/<id>` on this ship's `%steward` for the
+`%steward-deputy-response-1` answer to every command. For notebook creation
+it also watches `/v1/deputy/<id>/notebook` for the owner's `%notes-response-1`
+summary. It sends the watches before a single `%steward-deputy-action-1` poke.
+The hand matches the summary's request ID and host and reports `group`,
+`notebook` and `root_folder_id`. If the optional watch fails or the summary
+never arrives, the deputy answer still settles the call without IDs.
+If Steward rejects the main command watch, the call reports `unavailable:`.
+The listing may still be syncing. The poke names the owner
 the call was built for, and a Steward configured for another owner takes
 nothing, so a command built for one ship never runs on another. The owner's
 Steward runs a command only for a bot it trusts
@@ -205,9 +216,17 @@ before, so the result says to check what changed before repeating it.
 
 On the owner path, `create_group` seats this ship as an admin of the group
 the owner hosts and is refused together with `owner` or for a name this ship
-already sees the owner using. `delete_group` (with `confirm`) and
+already sees the owner using. After the owner acknowledges creation, the
+hand waits up to eight seconds for the local admin seat. The result includes
+`group` and `admin_ready`. If the latter is false, check `is_admin` in
+`list_groups` before creating a notebook or bucket. Each group also includes
+`member_count` and `my_roles`. The wait never resends the command.
+
+`delete_group` (with `confirm`) and
 `create_channel` (chat, diary or heap) take only groups the owner hosts, which
-the owner's Steward checks again.
+the owner's Steward checks again. Both local and owner-hosted chat, diary
+and heap channels require `name` and open to all members. Passing `readers`
+for these channels stops creation before any write.
 `create_notebook`, which needs `group` here, and `create_bucket` take only
 groups the owner hosts that this ship is in, and only roles those groups have.
 
@@ -253,22 +272,40 @@ invitation. Harness's ship remains the host; the recipient must still join from
 their own ship. A pre-created seat is not proof of a completed join. Existing
 group names are rejected rather than replacing the group.
 Mutation receipts confirm local acceptance only, not remote delivery or completed
-joining. Pending calls become uncertain after one minute and are never retried
+joining. For `react`, `edit_message`, `delete_message`, `forward_message` and
+`pin_message`, the receipt quotes the target post's author and clipped text
+(`edit_message` quoting the pre-edit text) so the caller can see when a lookup
+landed on the wrong post or speaker. Pending calls become uncertain after one minute and are never retried
 automatically, including after reload. Directory pages return at most 100 entries
 within the tool's JSON byte budget. Continue with `next_offset`; these are live
 views, so concurrent directory changes can shift positions.
 
-`history` and `search_history` take exactly one of `ship` or `channel`; optional
+`history`, `search_history`, `history_around` and `get_message` use the current
+conversation and thread when the target is omitted or `scope` is `here`.
+Pass `ship` or `channel` to target a different conversation. An explicit
 `parent` selects a thread. Use exact `message_id` values from their results,
 including the author prefix for DMs. Each page returns up to 20 messages, with
 800-byte text previews and explicit truncation flags. Search scans at most 64
 rows per page; follow `next_cursor` even when a page has no matches. Cursors are
-bound to the destination, parent and query. `search_history` with neither `ship`
-nor `channel` searches every DM, group DM and joined chat or gallery channel with
-the native bounded search: the newest 500 messages and their replies in up to 40
-chats, returning the 20 newest matches with where each was. `react`/`unreact` accept only messages
-in the latest 20-message conversation/thread window. `list_dms` includes active
-DMs and invitations, not archived conversations.
+bound to the destination, parent and query. Search results include a `note`
+reminding callers to check hit authors, inspect same-level neighbors with
+`history_around` (or thread replies via `history` with `parent` set to a
+top-level hit's `message_id`), and read a named chat without `query` when
+keyword search finds no matching rows (`club_history`/`search_club_history` for
+group DMs). Plain `history` pages omit `note`.
+
+`search_history` with `scope=all` searches every DM, group DM and joined chat
+or gallery channel. This is also the default for sessions without a Tlon
+destination. A notebook has no message history. From a notebook, specify
+a ship or channel, or use `scope=all` to search across chats.
+Cross-chat search checks the newest 500 messages and their replies in up to 40 chats
+and returns the 20 newest matches.
+To page through a group DM, use `search_club_history(club, query, cursor?)`.
+`search_history` rejects `club` before applying conversation defaults.
+
+`react` and `unreact` accept only messages in the latest 20-message window
+of a conversation or thread. `list_dms` includes active DMs and invitations
+and excludes archived conversations.
 
 `get_profile` defaults to self, or reads a known contact when given `ship`.
 `update_profile` edits only supplied nickname, bio, status, avatar or cover fields;
@@ -278,6 +315,18 @@ a URL or a color, and an empty value keeps the current one. `refresh_contact`
 re-subscribes to a peer's profile without adding them as a contact. These actions do not
 change Harness ownership or grants. Adding a Tlon contact does not authorize it
 to use the bot.
+
+After Groups accepts `update_group`, `set_main_chat`, `pin_channel` or
+`unpin_channel`, Harness checks the local group for up to five seconds.
+The three workspace actions replace the same settings record. Wait for
+one change to appear before sending the next for that group. Harness
+refuses a second write while the first is pending. Edits in other groups
+can proceed independently.
+
+If confirmation times out, check the local state before continuing. Repeating
+a write can overwrite a concurrent edit. For a main chat change, check that
+`get_group(group)` returns the requested channel in `main_chat` before
+deleting the former chat.
 
 Group role and membership workflows use the same broad `tlon` grant:
 
@@ -292,12 +341,20 @@ Group role and membership workflows use the same broad `tlon` grant:
   `reject_join_request`, `revoke_group_invite`, and `set_group_privacy` cover
   admission decisions.
 - `list_group_invites` shows this ship's invitations and join progress.
+  A row with `progress: "error"` reports a failed group operation. Only
+  `has_invite: true` indicates a valid invitation.
   `request_group_invite`, `accept_group_invite`, `decline_group_invite`, and
   `cancel_group_join` operate on that foreign-group state.
 
 Group administration requires native host or admin privileges. Refresh stale
 state before a fresh request. Group changes do not change Harness ownership
 or trusted-ship permissions.
+
+Direct reads and `resolve_citation` report which object the ship cannot
+read. For a group, channel or notebook the ship has not joined, check the
+ID and membership. A joined notebook can also lose its group read grant.
+A missing note, post, parent or reply gets a separate error. These errors
+leave the Tlon tool available for the next call.
 
 The same grant also covers:
 
@@ -311,9 +368,11 @@ The same grant also covers:
   Destructive calls require `confirm` to repeat the exact target ID after user
   authorization. The host is protected, only the host can delete a group, and
   admin-marked roles cannot be deleted through the tool.
-- `get_message` reads a full post or reply in UTF-8-safe chunks. Search examines
-  full text, not just the displayed preview. `history_around` reads five nearby
-  messages on either side; `resolve_citation` follows native group, channel and
+- `get_message` reads a full post or reply in UTF-8-safe chunks. To continue,
+  pass `next_offset` as `offset`. Offsets count bytes and must fall on a UTF-8
+  code point boundary. Search examines the full text, including content beyond
+  the preview. `history_around` reads five nearby messages on either side.
+  `resolve_citation` follows native group, channel and
   Notes references without joining anything or executing a desk converter. It
   takes the path alone or the whole `[citation: …]` text a message shows, with
   ids in plain or dot-grouped decimal, and a post or reply it reads names its
@@ -455,6 +514,9 @@ runs, and a closing line in the DM, the conversation that scheduled it.
 
 ### Group Notes, bulk imports and diary migration
 
+`create_note` returns the assigned `note_id` and `revision` as decimal strings
+from the native creation update. Use them for the next read or edit.
+
 `create_notebook(title, group?, readers?)` creates either a private standalone
 notebook or a native group-linked Notes channel. In a group channel, a request
 for a notebook defaults to that channel's group unless the user names another
@@ -466,6 +528,26 @@ and `description`, then use `update_channel` for listing metadata. Check the
 returned `group_listing_verified`; if false, creation did happen, but inspect
 `get_notebook` before writing instead of creating another notebook.
 
+The directory errors below apply to notebooks this ship hosts. A remote host
+can confirm a write before this ship sees the update, so Harness sends note
+and folder changes to that host for validation. Access and confirmation checks
+apply to every notebook.
+
+`create_folder` takes the existing parent’s `folder_id`. Notes assigns the new
+folder ID. Use `root_folder_id` from `get_notebook` or choose a folder from
+`list_folders` for either `create_folder` or `create_note`. A missing destination
+returns `not_found(folder)`.
+
+For `move_folder`, choose an existing `new_parent` outside the folder’s
+subtree. Moving a folder into itself or any descendant returns `cycle`.
+If `delete_folder` returns `folder_not_empty`, move the contents first or
+get explicit permission to delete the whole subtree with `recursive="true"`.
+
+`delete_note` requires `confirm` to match `note_id` exactly. A mismatch returns
+`confirmation_mismatch`. Editing or deleting a missing note returns
+`not_found(note)`. A missing ID alone cannot establish whether the note was
+deleted or never existed.
+
 `get_notebook` includes the observed group listings and their readers.
 `list_notebook_members` paginates native owner/editor/viewer records. These are
 not an effective-access list: native Notes also rechecks group read access, and
@@ -476,6 +558,11 @@ deletes the underlying notebook; native Notes removes its group listing too.
 Standalone `set_notebook_visibility` requires exact notebook confirmation;
 `public` lets others join as editors, so explicit sharing authorization is
 required. Group-mode visibility changes are rejected; use group readers.
+
+`note_revisions` lists archived versions of a live note. A new note can
+have an empty list. `restore_note` takes a revision from that list.
+`delete_note` removes the note and its archive, so both revision actions
+report a missing note after deletion.
 
 `plan_notes_import(notebook, folder_id, tree)` previews a flat or nested import.
 `tree` is a JSON-array string, for example:
@@ -489,9 +576,15 @@ required. Group-mode visibility changes are rejected; use group readers.
 ]
 ```
 
+Both import actions distinguish malformed JSON from an invalid tree. The
+top-level array must contain at least one node. Each node needs `type` and
+`title`, plus `text` for notes or a `children` array for folders.
+
 Then `import_notes` takes the same arguments plus the returned `revision` and
-`confirm`. Plans bind the tree, folder, and destination contents. Any destination change
-invalidates them. Imports add items without overwriting existing ones.
+`confirm`. Plans bind the tree, folder, and destination contents visible on
+this ship. For a remote notebook, wait until the destination appears in
+`list_folders` before planning. A change to the local copy invalidates the plan.
+Imports add items without overwriting existing ones.
 The entire payload is validated before the native action: at most 65,536 JSON
 bytes, 100 total nodes, eight folder levels, 128-byte titles and 16,384-byte
 Markdown bodies. The destination folder must exist. The tree supplies content directly; import does not read desktop or Clay files.
@@ -846,10 +939,12 @@ cannot read (another version, not an object, over 64 KB) is left for the app. Th
 write is a `%blob` group action under the `group-action-5` mark, so a Groups desk
 without that mark gets an error instead.
 
-`delete_channel` refuses a workspace's main chat: the one the config names while it
-is still a chat in the group, else the group's oldest chat, as the app picks it. An admin makes
-another chat the main chat in the app first. A Groups desk from before the blob has
-no main chat to protect.
+`set_main_chat(group, channel)` lets the group host or an admin choose a chat
+listed in the group. It changes only `mainChat` and preserves pins, instructions
+and other workspace settings. `get_group` reports the chat protected by
+`delete_channel` in `main_chat`. This is the configured chat while it exists,
+otherwise the oldest chat, or `null` when no main chat is available. To remove the only
+chat, create another chat and make it the main chat first.
 
 A ship that has a Contacts nickname is shown with it, as `~ship (Nickname)`:
 in the prefix that names a channel message's speaker, and as the author of each
@@ -1113,10 +1208,12 @@ where granted, read messages by every author.
   pending, `%chat` would report none of the ship's later messages. The ship's
   next message invites the bot again and is a new attempt, under the same
   limits. The request limits decline a group invitation the same way (see
-  group invite requests below). An invitation
+  group invite requests below). A DM invitation
   that would open no request anyway, from a comet, a blocked ship, or while
   the hand has no explicit owner or is disabled, stays pending, and is
-  accepted if the ship gains access later.
+  accepted if the ship gains access later. A group invitation that would
+  open none stays pending too, and putting its sender on the group invite
+  list later does not join it.
 - A comet opens no request and sends no card; its attempt is still recorded
   as `permission-denied`. The owner can give a comet access in settings, and a
   comet with access is answered like any other ship.
@@ -1401,9 +1498,10 @@ such post is.
   change. A nest in a reply is plain text, as the command reads it back. It
   records nothing in the activity feed, as a settings save does not.
 
-An invitation to a group from a ship that is not the owner and is on neither
-ship-wide list opens a group invite request, as OpenClaw's does, instead of
-being dropped. It uses the requests' store, card, tokens, limits and
+An invitation to a group from a ship that is not an owner and is not on the
+group invite list opens a group invite request, as OpenClaw's does, instead of
+being dropped. Access to DMs or channels does not count here: an invitation
+from a ship on a ship-wide list, trusted or allowed, asks like any other. It uses the requests' store, card, tokens, limits and
 approval commands above, with these differences.
 
 - A group invite request is for one group, whoever invited the bot: a later
@@ -1443,7 +1541,8 @@ approval commands above, with these differences.
   failure in the hand's error. A refusal while no invitation is left on the
   ship is taken as done.
 - `/allow` joins the group and its channels, as an invitation from a ship on
-  a ship-wide list does, and once `%groups` has the join, closes the request
+  the group invite list does, without putting the inviter on that list, and
+  once `%groups` has the join, closes the request
   and replies `Approved group invite from ~ship to <group>. Joining
   group...` A refused join gets `Could not join ~host/name: invite accept
   failed. Request stays pending, try again.` If the invitation has left the
@@ -1492,9 +1591,10 @@ approval commands above, with these differences.
   invite decline failed. The invite stays on the ship.`
 - `/pending` lists it as `#g1a2b - Group invite from ~ship to <group>`, and
   its card's row as `Group invite from ~ship` with `Group: <group>`.
-- Gaining ship-wide access does not close it; `/allow` still joins. An
-  invitation to the group from the owner or a ship on a ship-wide list,
-  which joins it at once, closes it, unless an answer to it is in flight.
+- Gaining access, ship-wide or to invitations, does not close it; `/allow`
+  still joins. An invitation to the group from an owner or a ship on the
+  group invite list, which joins it at once, closes it, unless an answer to
+  it is in flight.
 - If `%chat` rejects its card, it stays open, unlike a DM or channel
   request, since `%groups` reports an invitation once and nothing would ask
   again; the failure is recorded as `approval-card-rejected`, and `/pending`
@@ -1601,13 +1701,20 @@ approval commands above, with these differences.
   open request there stays (see above). The
   `trusted` list holds at most 64 ships; the allowed list and per-place grants
   have no size limit.
-- Group invitations are accepted when sent by the owner or by a ship on a
-  ship-wide list (trusted or allowed), and only while the ship holds that
-  ship's invitation: an invitation reported after it was declined, or after
-  the sender lost its access and its invitation went, joins nothing, through
-  another ship's invitation or a public group. A per-place grant gives no right to add
-  the bot to a group; an invitation from any other ship opens a group invite
-  request (see above). DM invitations from the
+- Group invitations are accepted, while the hand is enabled, when sent by an
+  owner or by a ship on the group invite list (`inviteAllowed`) that the bot
+  does not block, and only while the ship holds that ship's invitation: an invitation reported after
+  it was declined, or after its invitation went, joins nothing, through
+  another ship's invitation or a public group. The group invite list is
+  separate from the ship-wide lists and starts empty on the upgrade that
+  added it, so a ship trusted or allowed, or with a per-place grant, has no
+  right to add the bot to a group; an invitation from any ship not on the
+  list opens a group invite request (see above). A ship the bot blocks is
+  not accepted without asking, even on the list, and its invitation opens no
+  request either; unblocking the ship joins nothing by itself, so an
+  invitation it sent while blocked stays pending until the bot accepts it with
+  the `tlon` tool's `accept_group_invite`, and a later invitation from it is
+  decided as above. The list grants nothing else. DM invitations from the
   owner, a trusted ship, an allowed ship or a ship with a DM grant are
   accepted; a grant for a channel does not accept a DM invitation. An invitation
   still pending when its sender gains access is accepted at that point, or when
@@ -1686,8 +1793,9 @@ approval commands above, with these differences.
   and posts there too, as the owner's own turn. An `off` channel another
   ship hosts with owner-listen off stays off for the owner too: nothing
   runs or posts there. Turning a channel `off` still
-  resets its conversation, so a schedule set there before is paused until
-  the owner sets it again.
+  resets its conversation, so a schedule set there before is paused.
+  Switched back on, it moves to the conversation's new binding if the
+  conversation can be opened again.
 - Upgrading to the version with this setting turned the switch on, unless the
   default response was `off`, which had kept the owner rule out everywhere,
   and chose owner-listen off, once, in each channel whose own rule was
@@ -1871,8 +1979,10 @@ and binding, and cancels only that actor's running and queued work there.
 Grant order alone is not a revocation. Disabling Tlon affects every route.
 
 Affected queued/running work is cancelled, old bindings are disabled, native
-timers and delegated work are fenced, and source schedules are paused until
-explicitly rescheduled. The head retains its transcript, shared knowledge and chosen
+timers and delegated work are fenced, and source schedules are paused. Their
+old bindings stay disabled. The owner's task, switched back on, moves to its
+conversation's fresh binding when the head's checks pass; the hand's
+`schedule-source` scry gives the head that route. The head retains its transcript, shared knowledge and chosen
 configuration. New authorized input resumes that same head only after cancellation
 and a tools-only configuration update have been acknowledged, using a fresh
 binding. Old publications cannot move to the new binding. Actor-specific admission
@@ -1889,7 +1999,9 @@ ship-wide list or as a reader of an open channel, and the removal of such a
 grant, does none of this. A change to a ship-wide list affects that ship as
 described above whether or not it also holds per-place grants, so moving a ship
 from the allowed list to a DM grant retires its DM route, cancels its work and
-moves its cutoff even though it is still answered in its DM.
+moves its cutoff even though it is still answered in its DM. A change to the
+group invite list does none of this: it decides only which group invitations
+join without asking.
 
 Publication checks the exact current binding again after claiming, before
 sending, and the reply's speaker: it is sent only while that speaker is still
@@ -1961,7 +2073,9 @@ These owner-authenticated extensions work from any initialized ACP client:
 
 Per-place grants are `"dmGrants": ["~sampel-sipnup"]` and
 `"channelGrants": [{ "channel": "chat/~sampel-palnet/general", "ships": ["~sampel-sipnup"] }]`.
-The [owner-listen](#authority-and-conversation-scope) setting is
+The [group invite list](#authority-and-conversation-scope) is
+`"inviteAllowed": ["~sampel-sipnup"]`, the ships besides an owner whose
+invitation to a group the bot accepts without asking. The [owner-listen](#authority-and-conversation-scope) setting is
 `"ownerListen": true` and
 `"ownerListenChannels": { "chat/~sampel-palnet/general": false, "chat/~marzod/club": true }`,
 the owner's choice of owner-listen per channel; a channel left out has the
@@ -1969,9 +2083,13 @@ default by its host. The switch off removes owner-listen everywhere. Neither
 changes the channel's response rule:
 a channel answering `all`, and a `mentions` channel in a group of only the
 owner and the bot, still answer the owner unmentioned. The policy that `harness/tlon` reports carries all
-four. A save that omits any of them keeps the saved value; an empty list or
-object clears it. The app's bot settings report and save the ship-wide list only,
-and saving them leaves per-place grants and owner-listen unchanged. A channel rule they save in `allowlist` mode may carry the
+five. A save that omits any of them keeps the saved value; an empty list or
+object clears it. The app's bot settings report and save the ship-wide list as
+`dmAllowlist` and `defaultAuthorizedShips`, which a save must keep equal, and
+the group invite list as `groupInviteAllowlist`, reported with the owner and
+saved without it; each list is saved on its own, so removing a ship from one
+leaves it on the other, and a save without `groupInviteAllowlist` keeps the
+group invite list. Saving them leaves per-place grants and owner-listen unchanged. A channel rule they save in `allowlist` mode may carry the
 ship-wide list as they loaded it or the new list; a rule with any other list
 is refused.
 
@@ -2047,6 +2165,15 @@ What it carries:
 - On a desk from before the owner-listen setting, whose `harness/tlon` policy
   has no `ownerListen`, neither of the two above is carried or sent; each is
   reported as not carried, and the rest of the import is saved.
+- A ship on `groupInviteAllowlist` other than the owner, the bot itself and
+  a ship on `%chat`'s block list is added to the hand's group invite list
+  (`inviteAllowed`), so its invitation to a group joins without asking. It is
+  added even when it is on the allowed or trusted list, which does not let a
+  ship add the bot to a group. A blocked ship is reported as not carried, and
+  the bot itself as already there.
+  On a desk from before the group invite list, whose `harness/tlon` policy has
+  no `inviteAllowed`, these ships are not carried or sent; each is reported as
+  not carried, and the rest of the import is saved.
 
 A key in `channelRules` must already be a `chat/`, `diary/` or `heap/` nest as
 Harness spells it, since OpenClaw looked rules up by the exact nest. An entry
@@ -2058,8 +2185,8 @@ What it does not carry, each reported with its reason:
 - a named grant for a ship on `%chat`'s block list; unblocking it later does
   not grant it, though a channel that answers everyone includes it once it is
   unblocked;
-- the owner, the bot itself and a ship on the allowed or trusted list, which
-  already have access;
+- a DM or channel grant for the owner, the bot itself or a ship on the
+  allowed or trusted list, which already have access;
 - a `channelRules` key not spelled as its nest, a notebook (`notes/`), a group,
   and a channel the moon does not hold; an entry on
   `ownerListenDisabledChannels` that is not a channel, is a notebook, or has a
@@ -2072,8 +2199,6 @@ What it does not carry, each reported with its reason:
   the default, which is left as it is;
 - `defaultAuthorizedShips` other than the owner: OpenClaw answered them in
   channels without a rule, and Harness needs each approved per channel;
-- `groupInviteAllowlist` other than the owner: a group invite from such a ship
-  now asks the owner;
 - pending approval requests, which are dropped; the script prints how many;
 - `groupChannels`, `autoDiscoverChannels`, the `autoAccept…` settings and
   `ownerShip`, which are not access.
@@ -2419,9 +2544,9 @@ and tool grants never reach Steward. Each maps as:
 | id | the schedule's `@uv` id as text |
 | `name`, `description` | the ones a Steward edit gave it; otherwise the prompt's first line, up to 64 characters, and none |
 | `enabled` | true for an active job; false for a paused, cancelled or completed one, which stays listed so the owner can delete it |
-| `schedule` | `every` with the interval and anchor it was made from, while the job still runs the expression the hand made of them; otherwise `cron` with the expression and the IANA zone it was created with, or else the job's `UTC` or offset; `at` with the instant for a one-time job |
+| `schedule` | `every` with the interval and anchor it was made from, while the job still runs the expression the hand made of them; otherwise `cron` with the expression and the job's timezone, a zone name, `UTC` or an offset, or for a job held at an offset of the zone it was made in, that zone's name; `at` with the instant for a one-time job |
 | `payload` | `agentTurn` with the prompt; a literal reminder is a `systemEvent`, OpenClaw's kind for text that runs no agent turn |
-| `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel; `none` on `tlon` with no `to` for a job that posts nothing |
+| `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel or `notes/~host/name` for a notes notebook, or `none` on `tlon` with no `to` for a job that posts nothing, plus `failureDestination` when set |
 
 Agent, session, wake mode and timestamps are left absent.
 
@@ -2454,9 +2579,10 @@ bits, which the hand truncates because the job's run binding, `schedule-` and
 its id, must fit the head's 128-byte limit.
 
 - `create` needs a schedule and a prompt. A `cron` schedule's `tz` is `UTC`
-  when absent, or an IANA name looked up in the
-  [zone table](scheduling.md#tlon-messengers-scheduled-tasks), and the hand
-  keeps the name to show it back. An `every` schedule becomes the cron
+  when absent, a fixed offset, or an IANA name the head's
+  [timezone table](scheduling.md#tlon-messengers-scheduled-tasks) knows. The
+  head keeps the name and runs the job on the zone's clock through its
+  daylight-saving changes. An `every` schedule becomes the cron
   expression on `UTC` that runs at the same instants, which exists for an
   interval of whole minutes that divides an hour (15 minutes anchored at :05
   is `5,20,35,50 * * * *`), of whole hours that divides a day (4 hours
@@ -2471,13 +2597,13 @@ its id, must fit the head's 128-byte limit.
   cancelled. It delivers to the owner's DM when its delivery names that DM or
   is absent, and otherwise to the channel it names. A delivery with mode
   `none` makes a job that posts nothing: it runs in the owner's DM, where its
-  failures post, so its `to` is left out or names the owner; one that names
+  failures post unless `failureDestination` is set, so its `to` is left out or names the owner; one that names
   any other conversation answers `invalid` with `a task that delivers nowhere
   runs in your DM; leave delivery.to out`. A delivery without a mode is
   `announce`. The
   job runs as the owner in the bot's conversation there, which in a channel
   is the one shared by everyone there. It answers `created` with the new
-  job's id.
+  job's id. With `enabled` false the job is made and then paused.
 
   A destination nobody has written in yet has no conversation, and the hand
   opens one before it creates the job, as a first message would: it sets up
@@ -2488,21 +2614,58 @@ its id, must fit the head's 128-byte limit.
   mention, and the bot can post in it: it hosts the channel, or it has joined the
   channel and the channel's group, is not banned there, and is an admin there, or the channel
   has no writer roles, or one of its roles is a writer, as the group's
-  can-write scry answers. Otherwise the create answers `invalid`
-  with the reason: `the bot cannot post in chat/~host/name; add it to the
-  channel with permission to write`, `the bot's replies are off in
-  chat/~host/name; turn them on in its Tlon settings`, or, with the hand off,
-  `the bot is turned off; turn it on in its Tlon settings`, and opens
+  can-write scry answers. A notes notebook (`notes/~host/name`) can be opened
+  while `%notes` is running, the bot can view the notebook, and the bot holds
+  an `%owner` or `%editor` role there. Each non-silent run writes one note to
+  the notebook's root folder with a title derived from the first non-empty
+  line (defaulting to `Update`, with a leading Markdown heading stripped from
+  the body) and settles through the outbox receipt so retries and reloads do
+  not write a second note. A silent run writes no note. A task may also set
+  `delivery.failureDestination` to the owner's DM or a writable `chat`, `heap`
+  or `diary` channel (never a notes notebook); failed and cancelled runs post
+  there instead of the main destination, and a notes notebook task with no
+  `failureDestination` sends failures to the owner's DM. Otherwise the create
+  answers `invalid` with the reason: `the bot cannot post in chat/~host/name;
+  add it to the channel with permission to write`, `the bot cannot write in
+  notes/~host/name; add it to the notebook as an editor`, `the bot's replies
+  are off in chat/~host/name; turn them on in its Tlon settings`, or, with the
+  hand off, `the bot is turned off; turn it on in its Tlon settings`, and opens
   nothing. Creates for one conversation that arrive while it is being opened
   share the one opening. If the head refuses to set the conversation up or to
   bind it, the create answers `harness-error`. So does a settings change that
   withdraws the conversation before it is ready, or a change of owner before
   the job is created, and the owner sends the change again. Nothing is posted
   in the conversation until the job's first run.
-- `update` patches: `enabled` false cancels the job; a new schedule or prompt
-  edits it in place, keeping its run limit if it has one, such as one the bot
-  gave it in conversation, and otherwise none; a name or description only
-  updates what the hand shows. It answers `updated`. A task keeps its delivery
+- `update` patches: `enabled` false pauses the job, and `enabled` true turns
+  a paused or cancelled one back on as it is, at its next time from now; a
+  new schedule or prompt edits it in place, keeping its run limit if it has
+  one, such as one the bot gave it in conversation, and otherwise none; a
+  name or description only updates what the hand shows. An update that
+  changes the schedule or prompt is one head edit that also says whether the
+  job ends on, so a paused one-time task can get a new time and be switched
+  on in one save, and a task not switched on stays paused. The head checks a
+  task switched on as
+  [scheduling](scheduling.md#pausing-and-turning-a-job-back-on) describes: a
+  task with no runs left, no time ahead, a source that lost its authority or
+  a grant, or work still settling is refused, and the update answers
+  `harness-error` with the head's message. Messenger shows its own message
+  for any refusal and puts the switch back. A task switched on whose
+  conversation has no ready route, as after the bot was turned off and on
+  before anyone wrote there, waits while the hand opens that same
+  conversation, as a create waits, and its edit goes to the head once the
+  conversation is ready; tasks of one conversation share the open. The
+  task's place must still name its own conversation and be one a create
+  could open; otherwise the update answers `invalid` with `The original
+  source conversation no longer exists; recreate this task` or the reason
+  a create would give, and nothing opens. The open reuses the session the
+  head kept for that conversation; when the session was deleted, also if
+  that happens while the open waits or the hand reloads, the waiting
+  update answers `harness-error` with that same message and no new session
+  is made for it. Switching the task off or
+  deleting it while it waits answers the waiting update `harness-error`
+  with `the task was switched off or deleted before its conversation
+  opened`, and the open sends nothing when it finishes. It answers
+  `updated`. A task keeps its delivery
   mode: an update with no `delivery`, or one with no `mode`, keeps it, and one
   that names the other mode answers `invalid` with `a task's delivery cannot
   change between posting and not posting; delete it and create a new one`. A
@@ -2514,19 +2677,44 @@ under a minute, with a seconds remainder or with no cron expression (such as 45
 or 90 minutes, 7 or 36 hours, or 10 days), a create without a schedule or
 prompt, a payload kind other than the job's, a target that is not the owner's
 DM or a channel the hand can open as above, moving a task to another
-conversation, re-enabling a disabled task, and `test`, which is not
+conversation, and `test`, which is not
 supported. So does any field the hand cannot honor,
 named in the message, rather than be dropped. Three are accepted at the one
 value that says what a job here does, the values Messenger's own create sends:
 `agentId` `main` (OpenClaw's default agent), `sessionTarget` `isolated` (a
 fresh session for each run) and `wakeMode` `now` (a run at its time, not at the
 next heartbeat); any other value is refused, as are a `staggerMs` other than 0,
-`payload.toolsAllow`, `webhook` delivery, `delivery.failureDestination`, `delivery.accountId` and delivery to a
-notes channel. Every other field is applied, except `createdAtMs` and
+`payload.toolsAllow`, `webhook` delivery, `delivery.accountId`,
+`delivery.failureDestination` targeting a notes notebook, webhook, non-Tlon
+channel or non-owner DM, and `delivery.failureDestination.accountId`. Every
+other field is applied, except `createdAtMs` and
 `updatedAtMs`, the host's record of the task, which an edit does not set and
 the hand ignores. An id that is not one of the owner's Tlon schedules answers
 `not-found`. A head refusal, such as editing a job whose run is still in
 flight, answers `harness-error` with the head's message.
+
+A task created before the hand sent zone names is held by the head at a fixed
+offset, the one a table since retired gave its zone, and the hand remembers the zone's name and shows it.
+Each time the hand loads, in the wake that follows the load and in no other
+event, it reads its saved schedule snapshot and moves each such task to its
+zone with a `%harness-cron` `%edit` request of its own: the job as it is, with
+only the timezone changed, its runs left included, and
+[`keepNext`](scheduling.md#timing-delivery-and-retention) set. It moves a task
+that is the owner's, active and recurring, not made from an `every`, held at
+the zone's standard or daylight offset, not due, whose next run in the zone
+is its pending run at the same local date and time, and that no Steward edit
+in flight names; and only while the head is live. Each move watches `/crons/rezone-<id>`
+on its own wire before it pokes. Its result only ends the watch: the hand
+forgets the remembered zone when the schedule snapshot shows the job at the
+name, so Messenger shows the name throughout. A move the head refuses, a
+nack or a kick is logged and changes nothing, and the next load considers the
+task again; nothing is retried in between. Between the zone's run time and
+the offset's, a task waits for a later load: a 09:00 job at a winter offset in
+summer would skip its pending run, and one at a summer offset in winter would
+run again the 09:00 it has just run. A task that runs as often as its offset
+is from its zone, such as an hourly one held an hour off, is not moved while
+the two differ: the zone's next run is then a different local hour from the
+pending one. It moves once they agree.
 
 Steward admits an edit only from its configured owner, and the hand sets that
 owner whenever its own changes, so new edits come from the current owner. A
@@ -2542,9 +2730,15 @@ keeps the tools it was created with. One created after an owner message there
 has it. A job created in a Tlon conversation saves none of the families that
 conversation is not offered; a job that saved them keeps them.
 
-Known limits: pausing cancels, and a cancelled job cannot be resumed; an
-`every` must have a cron expression; test runs are not supported; a zone's
-offset is fixed when the task is created; a job created in the owner's DM
+Known limits: a task whose run conversation was deleted cannot be switched
+back on; reopening a task's conversation and turning the task on are not
+one step, so the head can refuse a task after the hand opened its
+conversation, which then stays open with the task paused; an open has no
+deadline; an
+`every` must have a cron expression; test runs are not supported; a task
+created before the hand sent zone names stays at its offset until a load finds
+its pending run would keep its local date and time, which may never happen for
+a task whose window no load falls in; a job created in the owner's DM
 before the owner has written there has the narrower tools above; while the
 list is held, Messenger shows the old tasks with nothing saying they are held,
 and a delete of one answers `not-found`, so its row disappears and comes back
@@ -2676,11 +2870,14 @@ and sends the owner a card for the group, and that the owner's `/allow` makes
 the bot join the group and its channel and stores no grant.
 `desk/tests-integration/harness-tlon-group-approvals.hoon` covers group invite
 requests on the agent: one card per group, whoever invites; an invitation from
-the owner or a ship on a ship-wide list joining without one; none for a
-blocked ship or a comet; none for an invitation, trusted or not, that the
+the owner or a ship on the group invite list joining without one; one from a
+ship allowed to DM the bot, or trusted, but not on that list asking, also when
+it was pending at the upgrade that added the list; nothing joined or asked
+while the bot is disabled; none for a
+blocked ship or a comet; none for an invitation, listed or not, that the
 ship no longer holds from its sender; `/allow` closing on the join's
 acknowledgement and leaving the inviter and the group's members without
-access, and a refused join; `/reject` declining, and its refusal; an answer
+access and the group invite list as it was, and a refused join; `/reject` declining, and its refusal; an answer
 while another is in flight; `/ban` taking back a DM grant and closing on the
 decline's acknowledgement, a refused decline and a second ban declining again,
 and declining every invitation of the ship's; expiry declining, and a refused

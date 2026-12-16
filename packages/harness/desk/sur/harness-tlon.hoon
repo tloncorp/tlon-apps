@@ -1,5 +1,5 @@
 ::  Tlon-specific state belongs to a hand, never to the semantic head.
-/-  c=channels, g=groups, a=activity-ver, h=harness, ad=harness-adapter, cr=harness-cron
+/-  c=channels, g=groups, a=activity-ver, h=harness, ad=harness-adapter, cr=harness-cron, n=notes
 /-  sa=steward-automation
 |%
 +$  response  ?(%off %mentions %all)
@@ -18,6 +18,9 @@
       ::  where the bot or an owner hosts the channel
       owner-listen=$~(& ?)
       heard=(map nest:c ?)
+      ::  ships besides an owner whose invite to a group the bot accepts
+      ::  without asking the owner; access elsewhere does not count
+      invite-allowed=(set @p)
   ==
 ::  $place: where a per-place grant applies; ~ is the ship's DM with the bot
 ::
@@ -41,6 +44,7 @@
 +$  destination
   $%  [%dm who=@p parent=(unit message-id:a)]
       [%channel nest=nest:c parent=(unit @da)]
+      [%notes flag=flag:n]
   ==
 +$  input  [actor=@p event=@t to=destination text=@t]
 +$  lane  [to=destination epoch=@ud tools=(list tool-grant:h)]
@@ -49,6 +53,7 @@
                   stage=?(%claim %send %receipt)
                   status=?(%delivered %failed %uncertain)
                   external=@t
+                  target=(unit destination)
               ==
 +$  publication-proof  [to=destination sent=@da id=@da]
 +$  notice  [sequence=@ud at=@da kind=@t actor=@p address=@t event=@t]
@@ -79,14 +84,17 @@
   ==
 +$  lens-sync
   [enabled=$~(| ?) owner=(unit @p) after=@da records=(map input-id:h lens-record) error=@t]
-::  What a schedule took from a Steward edit: the IANA zone it was created
-::  in, which the head keeps only as an offset, the every schedule it was
-::  made from, and the name and description Harness jobs do not have.
+::  What a schedule took from a Steward edit: the IANA zone of a job the
+::  head holds at a fixed offset of that zone, which projection shows in
+::  the offset's place, the every schedule it was made from, the name and
+::  description Harness jobs do not have, and any separate destination for
+::  failure and cancellation notices.
 +$  task-names
   $:  zone=(unit @t)
       every=(unit cadence)
       name=(unit @t)
       description=(unit @t)
+      failure=(unit destination)
   ==
 ::  An every schedule as Steward gave it, and the cron expression the hand
 ::  made of it. A job whose expression has since changed is shown as cron.
@@ -112,8 +120,8 @@
       edits=(map @uv task-edit)
       projected=$~(| ?)
   ==
-+$  state-11
-  $:  %11
++$  state-13
+  $:  %13
       deferred=(map destination [after=@da until=@da])
       =approvals
       automation=automation

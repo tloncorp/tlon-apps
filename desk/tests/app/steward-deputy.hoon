@@ -75,7 +75,7 @@
   [%create-bucket %files 'Files' [~dev %club] ~ (sy %admin ~)]
 ::  %groups as the owner's ship sees it: running or not, with .known
 ::  groups. a stopped agent answers no scry but the one that asks whether
-::  it runs.
+::  it runs. no channel name is taken.
 ::
 ++  scry-groups
   |=  [running=? known=(set flag:gv)]
@@ -83,11 +83,23 @@
   ^-  (unit vase)
   ?+  path  ~
     [%gu @ %groups @ %$ ~]  `!>(running)
+    [%gu @ ?(%channels %channels-server) @ %$ ~]  `!>(&)
+    [%gu @ %channels @ %v1 @ @ @ ~]  `!>(|)
+    [%gu @ %channels-server @ %v0 %v-channels @ @ @ ~]  `!>(|)
+  ::
       [%gu @ %groups @ %groups @ @ ~]
     ?.  running  ~
     =/  [* * * * * host=@ta name=@ta ~]  path
     `!>((~(has in known) [(slav %p host) name]))
   ==
+::  +scry-taken: the owner's ship, where .dap has a channel of every name
+::
+++  scry-taken
+  |=  dap=?(%channels %channels-server)
+  |=  =path
+  ^-  (unit vase)
+  ?:  ?&(?=([%gu @ @ *] path) =(dap i.t.t.path))  `!>(&)
+  ((scry-groups & clubs) path)
 ++  clubs  ^-  (set flag:gv)  (sy [~dev %club] ~)
 ::  +got-logs: the [volume event] of every report sent to %logs. ex-cards
 ::  drops these cards, so a report is asserted on its own.
@@ -113,8 +125,10 @@
   `[vol p.q.i.named]
 ++  command-wire  ^-  wire  /deputy/command/(scot %uv cid)
 ++  run-wire  ^-  wire  /deputy/run/(scot %p peer)/(scot %uv cid)
+++  book-wire  ^-  wire  /deputy/notebook/(scot %p peer)/(scot %uv cid)
 ++  bucket-wire  ^-  wire  /deputy/bucket/(scot %p peer)/(scot %uv cid)
 ++  answer-path  ^-  path  /v1/deputy/(scot %uv cid)
+++  receipt-path  ^-  path  /v1/deputy/(scot %uv cid)/notebook
 ::
 ++  do-action
   |=  [owner=ship =command:v1:d]
@@ -135,7 +149,7 @@
   ^-  (list $-(card tang))
   :~  %^  ex-fact  ~[answer-path]  %steward-deputy-response-1
       !>(`response:v1:d`[cid result])
-      (ex-card %give %kick ~[answer-path] ~)
+      (ex-card %give %kick ~[answer-path receipt-path] ~)
   ==
 ::  a command reaches exactly one local agent, as one poke
 ::
@@ -146,6 +160,7 @@
 ::  why the owner's steward refuses a command before any agent is poked
 ::
 ++  foreign  ^-  tang  ~['~dev does not host that group']
+++  taken  ^-  tang  ~['~dev already has a channel named general']
 ++  missing  ^-  tang  ~['~dev has no such group']
 ::  a ship that is not a trusted bot is told so, on a wire of its own
 ::
@@ -253,6 +268,34 @@
   ;<  caz=(list card)  bind:m  ((do-as peer) (do-response %done ~))
   (ex-cards caz (ex-answer %done ~))
 ::
+++  test-only-the-owner-can-forward-a-notebook-receipt
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-bot
+  =/  res=response:v1:n  [cid %notebook [peer %plans] *notebook:n %private]
+  ;<  caz=(list card)  bind:m
+    ((do-as peer) (do-poke %notes-response-1 !>(res)))
+  ;<  ~  bind:m  (ex-cards caz ~[(ex-fact ~[receipt-path] %notes-response-1 !>(res))])
+  %-  ex-fail
+  %-  (do-as ~zod)
+  (do-poke %notes-response-1 !>(res))
+::
+++  test-notebook-v1-gets-only-the-deputy-result-and-kick
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-bot
+  ;<  *  bind:m  (do-watch answer-path)
+  ;<  *  bind:m  (do-watch receipt-path)
+  =/  res=response:v1:n  [cid %notebook [peer %plans] *notebook:n %private]
+  ;<  receipt=(list card)  bind:m
+    ((do-as peer) (do-poke %notes-response-1 !>(res)))
+  ;<  result=(list card)  bind:m  ((do-as peer) (do-response %done ~))
+  %+  ex-cards  (weld receipt result)
+  :-  (ex-fact ~[receipt-path] %notes-response-1 !>(res))
+  (ex-answer %done ~)
+::
 ++  test-deputy-owner-failure-reaches-the-harness
   %-  eval-mare
   =/  m  (mare ,~)
@@ -286,6 +329,7 @@
   ;<  ~  bind:m  setup-bot
   ;<  caz=(list card)  bind:m  (do-watch answer-path)
   ;<  ~  bind:m  (ex-cards caz ~)
+  ;<  ~  bind:m  (ex-fail ((do-as peer) (do-watch receipt-path)))
   %-  ex-fail
   %-  (do-as peer)
   (do-watch answer-path)
@@ -485,6 +529,20 @@
     (do-command %create-channel channel(group [~zod %club]))
   (ex-cards caz (ex-reply %refused foreign))
 ::
+++  test-deputy-create-channel-with-a-taken-name-is-answered-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-taken %channels))
+  ;<  joined=(list card)  bind:m
+    ((do-as peer) (do-command %create-channel new-channel))
+  ;<  ~  bind:m  (ex-cards joined (ex-reply %refused taken))
+  ;<  ~  bind:m  (set-scry-gate (scry-taken %channels-server))
+  ;<  hosted=(list card)  bind:m
+    ((do-as peer) (do-command %create-channel new-channel))
+  (ex-cards hosted (ex-reply %refused taken))
+::
 ++  test-deputy-create-notebook-makes-a-notebook-in-the-owners-group
   %-  eval-mare
   =/  m  (mare ,~)
@@ -492,9 +550,44 @@
   ;<  ~  bind:m  setup-owner
   ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
   ;<  caz=(list card)  bind:m  ((do-as peer) (do-command notebook))
+  ;<  ack=(list card)  bind:m
+    (do-agent book-wire [~dev %notes] %poke-ack ~)
+  =/  res=response:v1:n  [cid %notebook [~dev %plans] *notebook:n %private]
+  ;<  got=(list card)  bind:m
+    (do-agent book-wire [~dev %notes] %fact %notes-response-1 !>(res))
+  ;<  ~  bind:m
+    %+  ex-cards  caz
+    :~  %^  ex-poke  book-wire  [~dev %notes]
+        :-  %notes-action-1
+        !>(`action:v1:n`[cid %create-group-notebook 'Plans' [~dev %club] ~])
+    ==
+  ;<  ~  bind:m
+    %+  ex-cards  ack
+    :~  (ex-task book-wire [~dev %notes] %watch /v1/request/(scot %uv cid))
+        (ex-card %pass book-wire %arvo %b %wait (add ~2024.1.1 ~s5))
+    ==
+  ;<  ~  bind:m  (wait ~s5)
+  ;<  late=(list card)  bind:m  (do-arvo book-wire %behn %wake ~)
+  ;<  ~  bind:m  (ex-cards late ~)
+  %+  ex-cards  got
+  :-  (ex-task book-wire [~dev %notes] %leave ~)
+  :-  (ex-poke /deputy/response [peer %steward] %notes-response-1 !>(res))
+  (ex-reply %done ~)
+::
+++  test-deputy-closes-a-silent-notebook-watch-after-creation
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
+  ;<  *  bind:m  ((do-as peer) (do-command notebook))
+  ;<  *  bind:m  (do-agent book-wire [~dev %notes] %poke-ack ~)
+  ;<  *  bind:m  (do-agent book-wire [~dev %notes] %watch-ack ~)
+  ;<  ~  bind:m  (wait ~s5)
+  ;<  caz=(list card)  bind:m  (do-arvo book-wire %behn %wake ~)
   %+  ex-cards  caz
-  %^  ex-run  %notes  %notes-action-1
-  !>(`action:v1:n`[cid %create-group-notebook 'Plans' [~dev %club] ~])
+  :-  (ex-task book-wire [~dev %notes] %leave ~)
+  (ex-reply %done ~)
 ::
 ++  test-deputy-create-notebook-in-an-unknown-group-is-answered-refused
   %-  eval-mare

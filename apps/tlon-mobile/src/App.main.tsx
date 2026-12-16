@@ -26,7 +26,9 @@ import { BaseProviderStack } from '@tloncorp/app/provider/BaseProviderStack';
 import {
   AgentOnboardingSequence,
   EmailSupportLink,
+  AppLoadingOverlay,
   AppLoadingScreen,
+  SplashFlower,
   SplashSequence,
   Text,
   View,
@@ -174,7 +176,7 @@ const MainApp = () => {
       <EmailSupportLink
         size="$label/l"
         prompt="Back online and still stuck? Email"
-        subject="Help! I can't connect to Tlon."
+        subject="Help! I can't connect to Sato."
       />
     </YStack>
   );
@@ -246,8 +248,12 @@ export function ConnectedAppContent({
   const splashIsHidden = useSplashHider();
 
   return (
-    <BaseProviderStack migrationState={migrationState}>
+    <BaseProviderStack
+      migrationState={migrationState}
+      migrationFallback={<SplashFlower />}
+    >
       <ConnectedNavigationContent splashIsHidden={splashIsHidden} />
+      <AppLoadingOverlay />
     </BaseProviderStack>
   );
 }
@@ -363,9 +369,9 @@ function ConnectedNavigationContent({
   };
 
   // The navigator reads `initialState` once, on mount, so it must not mount
-  // before the saved position has been read back. Matches the spinner
-  // `MigrationCheck` shows just above, so the launch does not flash a blank
-  // screen between the two.
+  // before the saved position has been read back. Shows the same flower as the
+  // splash and the migration fallback above, so the launch does not flash a
+  // blank screen between them.
   if (!restoredState.ready) {
     return <AppLoadingScreen />;
   }
@@ -383,7 +389,7 @@ function ConnectedNavigationContent({
         <BranchProvider>
           <GestureHandlerRootView style={{ flex: 1 }}>
             <SignupProvider>
-              {splashIsHidden ? <App /> : null}
+              {splashIsHidden ? <App /> : <AppLoadingScreen />}
 
               {__DEV__ && (
                 <DevTools navigationContainerRef={navigationContainerRef} />

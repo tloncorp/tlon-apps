@@ -36,6 +36,18 @@ export async function unpinChannelFromProject(
   );
 }
 
+/** Pins these channels, in this order, after the ones already pinned. */
+export async function pinChannelsToProject(
+  groupId: string,
+  channelIds: readonly string[]
+) {
+  await updateWorkspaceConfig(
+    groupId,
+    (config) => logic.withProjectPins(config, channelIds),
+    { shouldThrow: true }
+  );
+}
+
 export async function moveProjectPinToFront(
   groupId: string,
   channelId: string
