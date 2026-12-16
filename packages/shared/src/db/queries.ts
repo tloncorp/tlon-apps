@@ -7787,9 +7787,18 @@ async function getJoinedChannelIds(groupId: string, ctx: QueryCtx) {
   return channels.map((channel) => channel.id);
 }
 
+/**
+ * Whether `authorId` is someone the viewer blocked. Activity leaves their
+ * posts, files and notes out, as the chat hides their messages.
+ */
+function authorIsBlocked(authorId: SQLWrapper) {
+  return sql`EXISTS (SELECT 1 FROM ${$contacts} WHERE ${$contacts.id} = ${authorId} AND ${$contacts.isBlocked} = 1)`;
+}
+
 /** The posts workspace activity counts, the same rule as its grouping uses. */
 function workspaceActivityPostsWhere(channelIds: string[], since: number) {
   return and(
+    not(authorIsBlocked($posts.authorId)),
     inArray($posts.channelId, channelIds),
     gte($posts.sentAt, since),
     inArray($posts.type, ['chat', 'reply', 'block', 'note']),
@@ -7874,7 +7883,7 @@ export const getWorkspaceActivityPosts = createReadQuery(
       )
       .orderBy(asc($posts.sentAt), asc($posts.id));
   },
-  ['posts', 'channels']
+  ['posts', 'channels', 'contacts']
 );
 
 /** A file added to one of a workspace's Buckets. Times are in seconds. */
@@ -7929,7 +7938,8 @@ export const getWorkspaceActivityItems = createReadQuery(
           inArray($bucketEntries.channelId, channelIds),
           eq($bucketEntries.kind, 'file'),
           eq($bucketEntries.status, 'ready'),
-          gte($bucketEntries.createdAt, Math.floor(since / 1000))
+          gte($bucketEntries.createdAt, Math.floor(since / 1000)),
+          not(authorIsBlocked($bucketEntries.createdBy))
         )
       );
     const events = await ctx.db
@@ -7947,6 +7957,7 @@ export const getWorkspaceActivityItems = createReadQuery(
           eq($activityEvents.type, 'note-create'),
           inArray($activityEvents.channelId, channelIds),
           gte($activityEvents.timestamp, since),
+          not(authorIsBlocked($activityEvents.authorId)),
           notExists(
             ctx.db
               .select()
@@ -7990,6 +8001,7 @@ export const getWorkspaceActivityItems = createReadQuery(
     'activityEvents',
     'notesActivityEventTombstones',
     'channels',
+    'contacts',
   ]
 );
 
@@ -8134,7 +8146,7 @@ export const getWorkspaceActivitySummary = createReadQuery(
       latestSentAt: row?.latestSentAt ?? null,
     };
   },
-  ['posts', 'channels']
+  ['posts', 'channels', 'contacts']
 );
 
 /** A group's joined channel and thread unread rows, for tinting its activity. */

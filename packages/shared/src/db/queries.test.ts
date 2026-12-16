@@ -2121,8 +2121,12 @@ test('getWorkspaceActivityPosts reads the countable posts of joined channels', a
       post('notice', { type: 'notice' }),
       post('old', { sentAt: refDate - 10 }),
       post('elsewhere', { channelId: 'chat/~zod/left' }),
+      post('blocked', { authorId: '~mus' }),
     ],
   });
+  await getClient()!
+    .insert(schema.contacts)
+    .values({ id: '~mus', isBlocked: true });
 
   const posts = await queries.getWorkspaceActivityPosts({
     groupId,
@@ -2199,6 +2203,7 @@ test('getWorkspaceActivityItems reads new files and notes of joined channels', a
       entry(2, seconds),
       entry(3, seconds, 'file', 'pending'),
       entry(4, seconds - 3600),
+      { ...entry(6, seconds), createdBy: '~mus' },
     ] as Parameters<typeof queries.replaceBucketEntries>[0]['entries'],
   });
   await queries.replaceBucketEntries({
@@ -2225,7 +2230,14 @@ test('getWorkspaceActivityItems reads new files and notes of joined channels', a
   getClient()!.run($.sql`PRAGMA foreign_keys = OFF`);
   await getClient()!
     .insert(schema.activityEvents)
-    .values([noteEvent('e1', '11'), noteEvent('e2', '12')]);
+    .values([
+      noteEvent('e1', '11'),
+      noteEvent('e2', '12'),
+      { ...noteEvent('e3', '13'), authorId: '~mus' },
+    ]);
+  await getClient()!
+    .insert(schema.contacts)
+    .values({ id: '~mus', isBlocked: true });
   await getClient()!
     .insert(schema.notesActivityEventTombstones)
     .values({ channelId: 'notes/~zod/plans', noteId: '12' });
