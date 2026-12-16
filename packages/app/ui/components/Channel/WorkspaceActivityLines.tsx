@@ -97,20 +97,18 @@ export function useWorkspaceActivityLines(
       });
       beforePost.set(postId, {
         // The scroller redraws a line only when this changes, so it carries
-        // what can change about a line: how many posts, the channel's title,
-        // and which day divider it sits by.
-        key: days
-          .map(
-            (day) =>
-              `${day.withNextPost ? 'v' : '^'}${day.opensDay ? '|' : ''}` +
-              day.rows
-                .map(
-                  (row) =>
-                    `${row.key}+${row.posts.length}@${channelsById.get(row.channelId)?.title ?? ''}`
-                )
-                .join(',')
-          )
-          .join(';'),
+        // what can change about a line: its posts and their text, the
+        // channel's title, and which day divider it sits by.
+        key: JSON.stringify(
+          days.map((day) => [
+            day.withNextPost,
+            day.opensDay,
+            day.rows.map((row) => [
+              rowSignature(row),
+              channelsById.get(row.channelId)?.title ?? '',
+            ]),
+          ])
+        ),
         element: render(days.filter((day) => day.withNextPost)),
         aboveDivider: render(days.filter((day) => !day.withNextPost)),
       });
@@ -142,21 +140,22 @@ export function useWorkspaceActivityLines(
  * redraw every message on screen.
  */
 function useUnchangedLines(lines: Row[]) {
-  const signature = lines
-    .map((row) =>
-      [
-        row.key,
-        row.posts.length,
-        row.firstAt,
-        row.lastAt,
-        row.authorIds.join(','),
-      ].join(':')
-    )
-    .join('|');
+  const signature = JSON.stringify(lines.map(rowSignature));
   const [kept, setKept] = useState({ signature, lines });
   if (kept.signature !== signature) {
     setKept({ signature, lines });
     return lines;
   }
   return kept.lines;
+}
+
+/** What a row shows, including its posts' text, so an edit redraws it. */
+function rowSignature(row: Row) {
+  return [
+    row.key,
+    row.firstAt,
+    row.lastAt,
+    row.authorIds,
+    row.posts.map((post) => [post.id, post.title, post.textContent]),
+  ];
 }
