@@ -325,19 +325,6 @@
   ?:  (lth seen skip)  $(hits t.hits, seen +(seen))
   =/  h  i.hits
   =.  doc.h
-    [t title.u.e context.u.e (excerpt query text.u.e) author.u.e time.u.e]
+    [t title.u.e context.u.e (excerpt:sl query text.u.e) author.u.e time.u.e]
   $(hits t.hits, seen +(seen), out [h out])
-::
-++  excerpt
-  |=  [query=@t txt=@t]
-  ^-  @t
-  =/  cs  (trip txt)
-  =/  pos  (find (cass (trip query)) (cass cs))
-  ?~  pos  (snippet:sl txt)
-  ?:  (lth u.pos 80)  (snippet:sl txt)
-  =.  cs  (slag (sub u.pos 64) cs)
-  |-  ^-  @t
-  ?~  cs  ''
-  ?:  &((gte i.cs 128) (lth i.cs 192))  $(cs t.cs)
-  (snippet:sl (crip cs))
 --

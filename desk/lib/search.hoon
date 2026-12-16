@@ -158,6 +158,24 @@
   |=  txt=@t
   ^-  @t
   (clip snippet-len txt)
+::  +excerpt: the matching slice of a live result
+::
+++  excerpt
+  |=  [query=@t txt=@t]
+  ^-  @t
+  =/  cs  (trip txt)
+  =/  pos  (find (cass (trip query)) (cass cs))
+  ?~  pos  (snippet txt)
+  ::  the client verifies quoted phrases against the returned text.
+  ::  spend the byte budget on the match before any surrounding text.
+  =/  width  (met 3 query)
+  =/  size  (max snippet-len width)
+  =/  lead  (min (sub size width) ?:((lth u.pos 80) u.pos 64))
+  =.  cs  (slag (sub u.pos lead) cs)
+  |-  ^-  @t
+  ?~  cs  ''
+  ?:  &((gte i.cs 128) (lth i.cs 192))  $(cs t.cs)
+  (clip size (crip cs))
 ::  +parent-of: the post or message a reply hangs off, if this is one
 ::
 ++  parent-of

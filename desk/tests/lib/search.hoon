@@ -88,6 +88,21 @@
     %+  expect-eq  !>('héllo')  !>((clip:sl 99 'héllo'))
   ==
 ::
+++  test-excerpt-preserves-phrase
+  =/  phrase=@t  (cat 3 'sunrise ' (crip (reap 190 'a')))
+  =/  wide=@t  (cat 3 'sunrise ' (can 3 (reap 130 [2 'é'])))
+  =/  body=@t  (cat 3 (crip (reap 96 'x')) (cat 3 phrase ' end'))
+  =/  full=@t  (cat 3 'start ' (cat 3 wide ' end'))
+  ;:  weld
+    %+  expect-eq  !>(`@t`(cat 3 (crip (reap 58 'x')) phrase))
+    !>((excerpt:sl phrase body))
+    %+  expect-eq  !>(wide)  !>((excerpt:sl wide full))
+    %+  expect-eq  !>((snippet:sl full))
+    !>((excerpt:sl 'absent' full))
+    %+  expect-eq  !>(256)
+    !>((met 3 (snippet:sl body)))
+  ==
+::
 ++  test-catalog-and-exact-match
   =/  ix  (index-of ~[(ent 1 'Freeze plan' 'verify the sunrise ordering')])
   ;:  weld
