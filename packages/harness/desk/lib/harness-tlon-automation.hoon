@@ -401,12 +401,14 @@
 ::  limit it has, such as one the bot gave it in conversation. A finished
 ::  job has none left and gets no count: its edit always names enabled, and
 ::  the head keeps the count of an edit that names enabled and no runs, so
-::  the job stays finished.
+::  the job stays finished. A one-time job has no run limit to carry: its
+::  single run is not one.
 ::
 ++  runs
   |=  job=schedule:cr
   ^-  (unit @ud)
-  ?:(=(`0 remaining.job) ~ remaining.job)
+  ?:  |((once:schedule job) =(`0 remaining.job))  ~
+  remaining.job
 ::
 ::  +count: a run limit as the head's runs argument, absent for none
 ::

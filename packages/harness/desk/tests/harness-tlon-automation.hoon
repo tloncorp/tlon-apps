@@ -282,6 +282,22 @@
       (expect-eq !>(`failure) !>((kept-failure retimed)))
       (expect-eq !>(`failure) !>((kept-failure alone)))
   ==
+::  A one-time task retimed to a cron schedule has no run limit to carry:
+::  its edit names no count.
+::
+++  test-a-one-time-task-retimed-to-a-cron-schedule-sends-no-run-count
+  =/  source=binding:hh  ['tlon' 'dm/~nec' 'source' ~['~nec'] &]
+  =/  args=json
+    (pairs:enjs:format ~[['at' %s '2026-11-24T09:00:00Z'] ['prompt' %s 'Ping']])
+  =/  once  (create:schedule [%add 0v1 'owner-dm' '~nec' %prompt args] source ~ now)
+  =/  jobs  (~(put by schedules) 0v1 once(state %paused))
+  =/  timing  `(unit cron-schedule:v1:sa)``[%cron `'0 7 * * *' ~ ~]
+  =/  task  *task:v1:sa
+  =.  task  task(enabled `&, schedule timing)
+  =/  planned  (plan:automation [%update '0v1' task] 0v9 now ~nec jobs ~ binding can-fail)
+  ?>  ?=(%& -.planned)
+  ?>  ?=([[%edit * * [%o *]] ~] steps.p.planned)
+  (expect-eq !>(`(unit json)`~) !>((~(get by p.args.i.steps.p.planned) 'runs')))
 ::  A paused task projects disabled, and enabled once it is active again.
 ::
 ++  test-a-paused-task-projects-disabled
