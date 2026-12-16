@@ -390,6 +390,68 @@ an interface can set, seed it and add its key to the script's `newer` keys; it
 moves to `baseline` once every long-lived branch (`develop`, `staging` and
 `master`) seeds it.
 
+## Back up and restore Harness
+
+Use a matching pair of Gall eggs from the same ship and desk. The head owns
+history, memory, skills, workspace metadata, schedules and delivery receipts.
+The Tlon hand owns the corresponding conversation routes and permissions.
+Keep native Notes and Groups data in their own backups. Treat the eggs as
+secrets. They contain private messages, provider credentials and MCP headers.
+
+Capture both agents in one local strand. This writes `harness-backup.jam` in
+the pier's `.urb/put` directory. Move it to protected storage before the next
+export.
+
+```hoon
+=/  m  (strand ,vase)
+;<  our=@p  bind:m  get-our
+;<  hand=egg-any:gall  bind:m  (scry egg-any:gall /gv/harness-tlon/$)
+;<  head=egg-any:gall  bind:m  (scry egg-any:gall /gv/harness/$)
+=/  data  (jam [hand head])
+;<  ~  bind:m  (poke [our %hood] %drum-put !>([/harness-backup/jam data]))
+(pure:m !>((met 3 data)))
+```
+
+Restore the ship's Groups and Notes data first. Install Harness fresh and
+leave clients disconnected until the restore completes. A populated head or
+hand refuses replacement. The destination keeps its ACP connections, sequence
+numbers and any configured provider credentials. If the destination has no
+provider keys, it uses the backup's credentials. The source's ACP queues,
+browser sessions and HTTP requests stay on the source pier.
+
+In a local strand, bind `data=@` to the **trusted** jam from the export. Only
+use a backup whose origin and integrity you verify. The hand stages its egg
+without taking action. The head prepares its state and waits for the hand to
+accept the same ticket before releasing any effects. Check the head's receipt
+after the local pokes settle. A poke acknowledgement alone confirms admission.
+
+```hoon
+=/  [hand=* head=*]  ;;([* *] (cue data))
+;<  ~  bind:m  (poke [our %harness-tlon] %egg-any [-:!>(*egg-any:gall) hand])
+;<  ticket=(unit @uv)  bind:m  (scry (unit @uv) /gx/harness-tlon/restore/noun)
+?>  ?=(^ ticket)
+;<  ~  bind:m  (poke [our %harness] %egg-any [-:!>(*egg-any:gall) head])
+;<  ~  bind:m  (sleep ~s0)
+;<  receipt=(unit @uv)  bind:m  (scry (unit @uv) /gx/harness/restore/noun)
+?>  =(ticket receipt)
+(pure:m !>(%restored))
+```
+
+The hand reconnects to live feeds and starts reading Activity at restore
+time. Check `harness/tlon` for head and Activity connectivity and verify the
+owner and grants. A disabled hand stays disabled. Review uncertain deliveries
+and outstanding Notes writes before retrying. A snapshot cannot tell whether
+a message or write completed on the source pier after export. For an
+uncertain notebook creation, check `notes-status` and inspect the notebook.
+Use `notes-release` with the confirmed operation ID to stop observation
+before starting a new write.
+
+Future timers keep their deadlines. Expired one-shot timers lapse and
+repeating timers restart from restore time. Overdue reminders and bounded
+schedules pause for review. Unbounded schedules advance to the next future
+run. In-flight turns close with a cancellation record and queued inputs stay
+in the ledger as cancelled.
+
 ## Live conformance
 
 Use disposable test ships. Read a fixture's header and environment options

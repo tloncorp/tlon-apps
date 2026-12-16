@@ -29,7 +29,7 @@
 /+  hl=harness, failure=harness-failure
 /+  notes-migration=harness-tlon-notes-migration
 /+  membership=harness-tlon-membership
-/+  migration=harness-tlon-migrate
+/+  migration=harness-tlon-migrate, restore=harness-restore
 /+  permissions=harness-tlon-permissions
 /+  story=harness-tlon-story, input=harness-tlon-input, authors=harness-tlon-author
 /+  attachment=harness-tlon-attachment
@@ -52,6 +52,8 @@
 +$  cited  [raw=@t chan=nest:dv parent=(unit @da) id=@da]
 --
 %-  agent:dbug
+::  A staged import has no effects and never enters +on-save.
+=|  staged-egg=(unit [ticket=@uv bak=state-12:t dropped=(list [sid=@t binding=@t])])
 =|  heartbeat-wake=(unit @da)
 =|  state-12:t
 =*  state  -
@@ -65,6 +67,21 @@
       ::  before anything the event sends there: a decline after an accept,
       ::  or after a message that accepts implicitly, deletes the DM.
       due  expire-approvals:cor
+      install
+        |=  [new=state-12:t dropped=(list [sid=@t binding=@t])]
+        ^-  (quip card _this)
+        =.  state  new
+        =.  heartbeat-wake  ~
+        =?  watching  !enabled.policy  |
+        =/  engine  (retire-dropped:cor dropped)
+        =^  cards  state
+          ::  A saved timestamp is not evidence of a surviving Behn subscription.
+          ::  Maintenance gets fresh local deadlines, and boot runs on a next-tick
+          ::  wake so no peer agent is scried while a desk upgrade is still loading.
+          =/  done  schedule-local:retire-uploads:reset-wake:engine
+          =.  done  (emit:done [%pass /boot %arvo %b %wait +(now.bowl)])
+          [(flop cards.done) state.done]
+        [cards this]
   ++  on-init
     ::  Listen from installation; owner/trust policy still gates every sender.
     ::  Saved enable/disable choices are preserved by on-load.
@@ -74,21 +91,34 @@
   ++  on-save  !>(state)
   ++  on-load
     |=  old=vase
-    =.  state  (load:migration old)
-    =.  heartbeat-wake  ~
-    =?  watching  !enabled.policy  |
-    =/  engine  (retire-dropped:cor (dropped:migration old))
-    =^  cards  state
-      ::  A saved timestamp is not evidence of a surviving Behn subscription.
-      ::  Maintenance gets fresh local deadlines, and boot runs on a next-tick
-      ::  wake so no peer agent is scried while a desk upgrade is still loading.
-      =/  done  schedule-local:retire-uploads:reset-wake:engine
-      =.  done  (emit:done [%pass /boot %arvo %b %wait +(now.bowl)])
-      [(flop cards.done) state.done]
-    [cards this]
+    (install (load:migration old) (dropped:migration old))
   ++  on-poke
     |=  [=mark =vase]
     ?>  =(our.bowl src.bowl)
+    ?:  =(%egg-any mark)
+      =/  saved  (unpack:restore bowl vase)
+      =/  bak  (load:migration saved)
+      ~|  %restore-requires-fresh-harness-tlon
+      ?>  (fresh-hand:restore state)
+      ?>  |(=(~ owner.policy) =(owner.policy owner.policy.bak))
+      `this(staged-egg `[(sham eny.bowl) bak (dropped:migration saved)])
+    ?:  =(%harness-restore mark)
+      =+  !<([ticket=@uv schedules=schedules:cr] vase)
+      =/  pending  (need staged-egg)
+      ?>  =(ticket ticket.pending)
+      ?>  .^(? %gx /(scot %p our.bowl)/harness/(scot %da now.bowl)/restore/(scot %uv ticket)/noun)
+      ?>  (fresh-hand:restore state)
+      =/  bak  (hand:restore bak.pending schedules now.bowl)
+      =.  staged-egg  ~
+      =/  loaded  (install bak dropped.pending)
+      ::  Discard the destination's watches, including those that the
+      ::  restored policy disables. Boot reopens just the required ones.
+      =/  leaves
+        %+  turn  ~(tap in ~(key by wex.bowl))
+        |=  [=wire =ship app=term]
+        ^-  card
+        [%pass wire %agent [ship app] %leave ~]
+      [(weld leaves -.loaded) +.loaded]
     ?:  =(%harness-hosted mark)
       =/  request  !<(request:hosted vase)
       =/  result  (hosted-request:due action.request args.request)
@@ -120,6 +150,7 @@
     |=  =path
     ?>  =(our.bowl src.bowl)
     ?+  path  (on-peek:def path)
+      [%x %restore ~]  ``noun+!>(`(unit @uv)`?~(staged-egg ~ `ticket.u.staged-egg))
       [%x %state ~]  ``noun+!>(state)
       [%x %status ~]  ``json+!>(status:cor)
       ::  Trust consumers must not render cron jobs or read head ledgers.

@@ -57,6 +57,7 @@
 /+  memory=harness-memory, memory-capture=harness-memory-capture, memory-json=harness-memory-json
 /+  memory-browser=harness-memory-browser
 /+  tz=harness-timezone
+/+  restore=harness-restore
 /+  pa=harness-proactivity, text=harness-text
 |%
 +$  card  card:agent:gall
@@ -99,6 +100,9 @@
   ==
 --
 %-  agent:dbug
+::  Pending cards and the import receipt have no meaning across a reload.
+=|  restoring=(unit [ticket=@uv ready=live-state effects=(list card)])
+=|  restored=(unit @uv)
 =|  live-state
 =*  state  -
 ^-  agent:gall
@@ -213,6 +217,107 @@
         =^  cards  codex-refresh  (arm-codex-lookups:hc cards)
         [(dispatch:observe bowl (weld cards spans)) this]
   ::
+      install
+        |=  new=current-state
+        ^-  (quip card _this)
+        ::  Schedule upkeep reads hands' authority, and a hand on this desk may
+        ::  not have reloaded yet: Gall reloads the desk's agents one by one.
+        ::  When upkeep is due, wake one tick later, after every agent has loaded.
+        =/  upkeep=(unit @da)
+          ?.  ?|  (maintenance-needed:schedule-lib schedules.new ~ now.bowl |)
+                  &(on.proactivity.new !=('' wording.proactivity.new))
+              ==
+            ~
+          `+(now.bowl)
+        =.  -.state  new(corpus-wake ~, schedule-wake upkeep)
+        ::  Work sent to a summary model before this load may carry facts the
+        ::  current code would not give its conversation.
+        =.  barrier.knowledge  +(barrier.knowledge)
+        =^  count  hand-index  (reindex-counted:hd hands)
+        =.  binding-count  count
+        =.  browser-images  ~
+        =.  codex-catalog  ~
+        =.  codex-refresh  ~
+        =.  trace-clocks  ~
+        =/  beat=@da  (add now.bowl ~h1)
+        =.  heartbeat-wake  `beat
+        =.  references  ~
+        =.  unseen  ~
+        =.  wake.knowledge  ~
+        ::  Credential expiry and runner maintenance can settle queued work, which
+        ::  reads hands; defer both one tick like schedule upkeep.
+        =/  runner-upkeep=(unit @da)
+          ?.  ?|  ?=(^ jobs.runners.new)
+                  ?=(^ active.openai-auth.new)
+                  ?=(^ waiting.openai-auth.new)
+                  ?=(^ active.xai-auth.new)
+                  ?=(^ waiting.xai-auth.new)
+              ==
+            ~
+          `+(now.bowl)
+        =.  runners
+          %=  runners
+            wake  runner-upkeep
+            registry  (~(run by registry.runners) |=(r=runner:runner-types r(stream ~)))
+          ==
+        %+  finish-event  |
+        ^-  (quip card _this)
+        :_  this
+        =/  base=(list card)
+          ::  Refresh after reload, when the adapter can expose its updated trust.
+          :~  :*  %pass  /peer-access/refresh  %agent  [our.bowl dap.bowl]  %poke  %harness-action-1
+                  !>(`action:h`[%peer-refresh ~])
+              ==
+              [%pass /eyre/connect %arvo %e %connect [~ /harness-api] dap.bowl]
+              [%pass /eyre/connect %arvo %e %connect [~ /harness/runners] dap.bowl]
+              [%pass /eyre/connect %arvo %e %connect [~ /harness-project] dap.bowl]
+              [%pass /telemetry/heartbeat/(scot %da beat) %arvo %b %wait beat]
+              acp-open-card:wire-codec
+          ==
+        =?  base  ?=(^ schedule-wake.new)
+          %+  snoc
+            base
+          [%pass /schedules/(scot %da u.schedule-wake.new) %arvo %b %rest u.schedule-wake.new]
+        =?  base  ?=(^ upkeep)
+          (snoc base [%pass /schedules/(scot %da u.upkeep) %arvo %b %wait u.upkeep])
+        =?  base  ?=(^ wake.knowledge.new)
+          %+  snoc  base
+          [%pass /memory-work/(scot %da u.wake.knowledge.new) %arvo %b %rest u.wake.knowledge.new]
+        =?  base  ?=(^ wake.runners.new)
+          %+  snoc  base
+          [%pass /runner-wake/(scot %da u.wake.runners.new) %arvo %b %rest u.wake.runners.new]
+        =?  base  ?=(^ runner-upkeep)
+          (snoc base [%pass /runner-wake/(scot %da u.runner-upkeep) %arvo %b %wait u.runner-upkeep])
+        =.  base
+          (weld base (close-streams:runner-lib runners.new))
+        =.  base  (weld base refresh-model-contexts:hc)
+        ::  Gall retains subscriptions across code reloads.
+        ::  Re-establish even a retained watch: an interrupted delivery can leave
+        ::  stale transport bookkeeping. Durable ingress cursors prevent replay.
+        =.  base
+          %+  weld
+            base
+          ^-  (list card)
+          :~  [%pass /acp/watch %agent [our.bowl %acp] %leave ~]
+              acp-watch-card:wire-codec
+          ==
+        ::  The schedule feed is served on /v2 only. A subscriber to /v1, the
+        ::  hand as an earlier release left it, is kicked and watches again.
+        =.  base  (snoc base [%give %kick ~[/v1/schedule-events] ~])
+        =?  base  ?=(^ pending.workspace-notes)
+          =/  rid  (request-id:notes-lib u.pending.workspace-notes)
+          %+  snoc
+            base
+          :*  %pass  /artifact-notes/request/(scot %uv rid)  %agent  [our.bowl %notes]  %watch
+              /v1/request/(scot %uv rid)
+          ==
+        =?  base
+          &(?=(^ book.workspace-notes) !(~(has by wex.bowl) /artifact-notes/book our.bowl %notes))
+          (snoc base notes-watch:hc)
+        ::  The session mirror is gone. Leave the subscription an earlier release
+        ::  retained across this reload.
+        ?.  (~(has by wex.bowl) /harness-grub/sessions our.bowl %harness-grub)  base
+        (snoc base [%pass /harness-grub/sessions %agent [our.bowl %harness-grub] %leave ~])
   ++  on-init
     ^-  (quip card _this)
     =/  beat=@da  (add now.bowl ~h1)
@@ -237,101 +342,41 @@
   ::
   ++  on-load
     |=  old-vase=vase
-    =/  new=current-state  (load:storage old-vase)
-    ::  Schedule upkeep reads hands' authority, and a hand on this desk may
-    ::  not have reloaded yet: Gall reloads the desk's agents one by one.
-    ::  When upkeep is due, wake one tick later, after every agent has loaded.
-    =/  upkeep=(unit @da)
-      ?.  ?|  (maintenance-needed:schedule-lib schedules.new ~ now.bowl |)
-              &(on.proactivity.new !=('' wording.proactivity.new))
-          ==
-        ~
-      `+(now.bowl)
-    =.  -.state  new(corpus-wake ~, schedule-wake upkeep)
-    ::  Work sent to a summary model before this load may carry facts the
-    ::  current code would not give its conversation.
-    =.  barrier.knowledge  +(barrier.knowledge)
-    =^  count  hand-index  (reindex-counted:hd hands)
-    =.  binding-count  count
-    =.  browser-images  ~
-    =.  codex-catalog  ~
-    =.  codex-refresh  ~
-    =.  trace-clocks  ~
-    =/  beat=@da  (add now.bowl ~h1)
-    =.  heartbeat-wake  `beat
-    =.  references  ~
-    =.  unseen  ~
-    =.  wake.knowledge  ~
-    ::  Credential expiry and runner maintenance can settle queued work, which
-    ::  reads hands; defer both one tick like schedule upkeep.
-    =/  runner-upkeep=(unit @da)
-      ?.  ?|  ?=(^ jobs.runners.new)
-              ?=(^ active.openai-auth.new)
-              ?=(^ waiting.openai-auth.new)
-              ?=(^ active.xai-auth.new)
-              ?=(^ waiting.xai-auth.new)
-          ==
-        ~
-      `+(now.bowl)
-    =.  runners
-      runners(wake runner-upkeep, registry (~(run by registry.runners) |=(r=runner:runner-types r(stream ~))))
-    %+  finish-event  |
-    ^-  (quip card _this)
-    :_  this
-    =/  base=(list card)
-      ::  Refresh after reload, when the adapter can expose its updated trust.
-      :~  :*  %pass  /peer-access/refresh  %agent  [our.bowl dap.bowl]  %poke  %harness-action-1
-              !>(`action:h`[%peer-refresh ~])
-          ==
-          [%pass /eyre/connect %arvo %e %connect [~ /harness-api] dap.bowl]
-          [%pass /eyre/connect %arvo %e %connect [~ /harness/runners] dap.bowl]
-          [%pass /eyre/connect %arvo %e %connect [~ /harness-project] dap.bowl]
-          [%pass /telemetry/heartbeat/(scot %da beat) %arvo %b %wait beat]
-          acp-open-card:wire-codec
-      ==
-    =?  base  ?=(^ schedule-wake.new)
-      %+  snoc
-        base
-      [%pass /schedules/(scot %da u.schedule-wake.new) %arvo %b %rest u.schedule-wake.new]
-    =?  base  ?=(^ upkeep)
-      (snoc base [%pass /schedules/(scot %da u.upkeep) %arvo %b %wait u.upkeep])
-    =?  base  ?=(^ wake.knowledge.new)
-      %+  snoc  base
-      [%pass /memory-work/(scot %da u.wake.knowledge.new) %arvo %b %rest u.wake.knowledge.new]
-    =?  base  ?=(^ wake.runners.new)
-      %+  snoc  base
-      [%pass /runner-wake/(scot %da u.wake.runners.new) %arvo %b %rest u.wake.runners.new]
-    =?  base  ?=(^ runner-upkeep)
-      (snoc base [%pass /runner-wake/(scot %da u.runner-upkeep) %arvo %b %wait u.runner-upkeep])
-    =.  base
-      (weld base (close-streams:runner-lib runners.new))
-    =.  base  (weld base refresh-model-contexts:hc)
-    ::  Gall retains subscriptions across code reloads.
-    ::  Re-establish even a retained watch: an interrupted delivery can leave
-    ::  stale transport bookkeeping. Durable ingress cursors prevent replay.
-    =.  base
-      %+  weld
-        base
-      `(list card)`~[[%pass /acp/watch %agent [our.bowl %acp] %leave ~] acp-watch-card:wire-codec]
-    ::  The schedule feed is served on /v2 only. A subscriber to /v1, the
-    ::  hand as an earlier release left it, is kicked and watches again.
-    =.  base  (snoc base [%give %kick ~[/v1/schedule-events] ~])
-    =?  base  ?=(^ pending.workspace-notes)
-      =/  rid  (request-id:notes-lib u.pending.workspace-notes)
-      %+  snoc
-        base
-      :*  %pass  /artifact-notes/request/(scot %uv rid)  %agent  [our.bowl %notes]  %watch
-          /v1/request/(scot %uv rid)
-      ==
-    =?  base
-      &(?=(^ book.workspace-notes) !(~(has by wex.bowl) /artifact-notes/book our.bowl %notes))
-      (snoc base notes-watch:hc)
-    ::  The session mirror is gone. Leave the subscription an earlier release
-    ::  retained across this reload.
-    ?.  (~(has by wex.bowl) /harness-grub/sessions our.bowl %harness-grub)  base
-    (snoc base [%pass /harness-grub/sessions %agent [our.bowl %harness-grub] %leave ~])
+    (install (load:storage old-vase))
   ++  on-poke
     |=  [=mark =vase]
+    ?:  =(%egg-any mark)
+      ?>  =(our.bowl src.bowl)
+      ?>  &(=(~ restoring) =(~ restored))
+      =/  saved  (unpack:restore bowl vase)
+      =/  bak  (head:restore -.state (load:storage saved) our.bowl now.bowl)
+      =/  staged
+        .^((unit @uv) %gx /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/restore/noun)
+      ~|  %stage-harness-tlon-egg-first
+      ?>  ?=(^ staged)
+      =/  ticket  u.staged
+      ::  Prepare the complete installation before asking the hand to
+      ::  commit. A failed load cannot leave the hand running alone.
+      =/  installed  (install bak)
+      =/  waits
+        %+  turn  ~(tap by timers.bak)
+        |=  [[sid=@t name=@ta] timer=timer:h]
+        (wait-card:effects sid name at.timer)
+      =/  revision  (pairs:enjs:format ~[['revision' (numb:enjs:format writes.workspace.bak)]])
+      =/  initial=(list card)
+        ;:  weld  -.installed  waits
+            ^-  (list card)
+            :~  [%give %fact ~[/hand-events] %noun !>(%changed)]
+                [%give %fact ~[/workspace-events] %json !>(revision)]
+                [%give %fact ~[/v1/prompt-events] %harness-prompts-1 !>(prompts.bak)]
+                [%give %fact ~[/v2/schedule-events] %harness-schedules-2 !>(schedules.bak)]
+            ==
+        ==
+      :_  this(restoring `[ticket state.+.installed initial])
+      :~  :*  %pass  /restore/(scot %uv ticket)  %agent  [our.bowl %harness-tlon]
+              %poke  %harness-restore  !>([ticket schedules.bak])
+          ==
+      ==
     ::  Keep capability reads outside the owner/event maintenance wrapper too:
     ::  even unrelated indexing, OAuth or scheduler maintenance is not a client
     ::  read effect. Reserve the entire prefix, including malformed paths.
@@ -498,6 +543,9 @@
     ?>  =(src.bowl our.bowl)
     |^
       ?+  path  session-read
+        [%x %restore ~]  ``noun+!>(restored)
+          [%x %restore @ ~]
+        ``noun+!>(`?`?~(restoring | =(i.t.t.path (scot %uv ticket.u.restoring))))
           [%x %workspace ~]
         ``noun+!>(workspace)
           [%x %v1 %prompts ~]
@@ -647,6 +695,17 @@
   ::
   ++  on-agent
     |=  [=wire =sign:agent:gall]
+    ::  The hand commits first. Only its matching ack can arm schedule
+    ::  maintenance, which reads the restored conversation authority.
+    ?:  ?=([%restore @ ~] wire)
+      =/  waiting  restoring
+      ?.  &(?=(^ waiting) =(i.t.wire (scot %uv ticket.u.waiting)))  `this
+      ?>  ?=(%poke-ack -.sign)
+      =.  restoring  ~
+      ?^  p.sign
+        %-  (slog 'harness: restore refused by Tlon hand' u.p.sign)
+        `this
+      [effects.u.waiting this(state ready.u.waiting, restored `ticket.u.waiting)]
     ::  Logging is best-effort; even a missing sink must not feed back into work.
     ?:  =(/telemetry wire)  `this
     %+  finish-event  &
@@ -1994,6 +2053,11 @@
   =/  summary  summary.body.response
   =.  book.workspace-notes  `flag.summary
   =.  folder.workspace-notes  +(id.notebook.summary)
+  ::  Recovering a notebook after an uncertain creation establishes the
+  ::  link. Its follow-up write may already have run on the source pier.
+  ?:  &(uncertain.pending =(reply.pending detached-reply:restore))
+    ?:  (~(has by wex.bowl) /artifact-notes/book our.bowl %notes)  [~[leave] state]
+    [~[leave notes-watch] state]
   =.  pending
     %=  pending
       stage  %write
