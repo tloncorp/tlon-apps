@@ -6,6 +6,9 @@ import {
 } from '../client/landscapeApi';
 import {
   getClientGeneration,
+  supportsHttpWrite,
+  getExperimentalHttpPostRequests,
+  setClientResolver,
   internalConfigureClient,
   internalRemoveClient,
   poke,
@@ -65,6 +68,43 @@ afterEach(() => {
 });
 
 describe('reauth', () => {
+  test('idle WebSocket auth errors share reauth and ignore a replaced client', async () => {
+    const client = fakeClient();
+    const loginFetch = vi.fn().mockResolvedValue(loginResponse());
+    vi.stubGlobal('fetch', loginFetch);
+    const getCode = vi.fn().mockResolvedValue('code');
+    internalConfigureClient({
+      shipName: '~zod',
+      shipUrl: 'http://example.test',
+      getCode,
+      client: client as any,
+    });
+    const onError = client.on.mock.calls.find(
+      ([event]) => event === 'error'
+    )![1];
+    const error = {
+      error: new AuthError('invalid session'),
+      msg: 'invalid session',
+    };
+    onError(error);
+    onError(error);
+    await vi.waitFor(() =>
+      expect(client.seamlessReset).toHaveBeenCalledTimes(1)
+    );
+    expect(loginFetch).toHaveBeenCalledTimes(1);
+    expect(client.cookie).toBe('urbauth=refreshed');
+
+    internalRemoveClient();
+    internalConfigureClient({
+      shipName: '~zod',
+      shipUrl: 'http://example.test',
+      getCode,
+      client: fakeClient() as any,
+    });
+    onError(error);
+    expect(getCode).toHaveBeenCalledTimes(1);
+  });
+
   test('concurrent auth failures share one login and one channel rotation', async () => {
     const client = fakeClient({
       poke: vi
@@ -1767,4 +1807,85 @@ describe('bad poke diagnostics', () => {
       expect.objectContaining({ errorStatus: 504 })
     );
   });
+});
+
+describe('HTTP write preflight', () => {
+  test.each([
+    [{ version: 1, supported: true }, true],
+    [{ version: 1, supported: false }, false],
+    [{ version: 2, supported: true }, false],
+  ])(
+    'requires the advertised supported protocol: %j',
+    async (response, expected) => {
+      const request = vi.fn().mockResolvedValue(response);
+      internalConfigureClient({
+        shipName: '~nec',
+        shipUrl: 'http://example.test',
+        client: fakeClient({ request }) as any,
+      });
+      expect(await supportsHttpWrite('chat/ships/~bus')).toBe(expected);
+      expect(request).toHaveBeenCalledWith(
+        '/~/request-capabilities/chat/ships/~bus.json',
+        { method: 'GET' },
+        10000
+      );
+    }
+  );
+
+  test.each([404, 403, 500])(
+    'only 404 permits legacy selection: %i',
+    async (status) => {
+      const response = new Response(null, { status });
+      const request = vi.fn().mockRejectedValue(response);
+      internalConfigureClient({
+        shipName: '~nec',
+        shipUrl: 'http://example.test',
+        client: fakeClient({ request }) as any,
+      });
+      if (status === 404)
+        expect(await supportsHttpWrite('chat/ships/~bus')).toBe(false);
+      else
+        await expect(supportsHttpWrite('chat/ships/~bus')).rejects.toBe(
+          response
+        );
+      expect(request).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  test('does not send under a different session after negotiation', async () => {
+    let finish!: (value: unknown) => void;
+    const request = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    internalConfigureClient({
+      shipName: '~nec',
+      shipUrl: 'http://example.test',
+      client: fakeClient({ request }) as any,
+    });
+    const pending = supportsHttpWrite('chat/ships/~bus');
+    internalRemoveClient();
+    finish({ version: 1, supported: true });
+    await expect(pending).rejects.toThrow('Client session changed');
+  });
+});
+
+test('a scoped client cannot use the singleton’s experimental write path', () => {
+  internalConfigureClient({
+    shipName: '~nec',
+    shipUrl: 'http://example.test',
+    client: fakeClient() as unknown as Urbit,
+    experimentalHttpPostRequests: true,
+  });
+  expect(getExperimentalHttpPostRequests()).toBe(true);
+  try {
+    setClientResolver(() => fakeClient() as unknown as Urbit);
+    expect(getExperimentalHttpPostRequests()).toBe(false);
+    setClientResolver(() => null);
+    expect(getExperimentalHttpPostRequests()).toBe(false);
+  } finally {
+    setClientResolver(null);
+  }
 });

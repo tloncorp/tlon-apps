@@ -2,6 +2,9 @@ import type { Noun } from '@urbit/nockjs';
 
 import {
   DeskUnsupportedError,
+  getClientGeneration,
+  getExperimentalHttpPostRequests,
+  supportsHttpWrite,
   getDeskServesRosterPagesState,
   getDeskSupportsAutomationsState,
   getDeskSupportsBucketsState,
@@ -281,10 +284,161 @@ export function subscribeOnceRequest<E extends SubscribeReg>(entry: One<E>) {
   };
 }
 
+function prototypeRequestPath(
+  entry: PokeReg,
+  json: unknown
+): string | undefined {
+  if (!getExperimentalHttpPostRequests()) return;
+  if (
+    entry.agent === chat.clubAction.agent &&
+    entry.mark === chat.clubAction.mark
+  ) {
+    return '/~/request-first/chat/chat-club-request-1';
+  }
+  if (
+    entry.agent === chat.clubCreate.agent &&
+    entry.mark === chat.clubCreate.mark
+  ) {
+    return '/~/request-first/chat/chat-club-create-request-1';
+  }
+  if (
+    entry.agent === chat.dmAction.agent &&
+    entry.mark === chat.dmAction.mark
+  ) {
+    return '/~/request/chat/chat-dm-request-1';
+  }
+  if (
+    entry.agent === channels.action.agent &&
+    entry.mark === channels.action.mark
+  ) {
+    const action = json as PayloadOf<typeof channels.action>;
+    if (
+      'channel' in action &&
+      [
+        'post',
+        'view',
+        'sort',
+        'order',
+        'meta',
+        'add-writers',
+        'del-writers',
+      ].some((verb) => verb in action.channel.action)
+    ) {
+      return '/~/request/channels/channel-request-1';
+    }
+  }
+}
+
+function dispatchWrite<T>(
+  entry: PokeReg,
+  json: unknown,
+  legacy: () => Promise<T>,
+  http: (path: string) => Promise<T>
+): Promise<T> {
+  const path = prototypeRequestPath(entry, json);
+  if (!path) return legacy();
+  const generation = getClientGeneration();
+  let target: string;
+  if (entry.agent === 'channels') {
+    const action = json as PayloadOf<typeof channels.action>;
+    if (!('channel' in action)) return legacy();
+    target = `channels/host/${encodeURIComponent(action.channel.nest.split('/')[1])}`;
+  } else if (entry.mark === chat.dmAction.mark) {
+    const action = json as PayloadOf<typeof chat.dmAction>;
+    target = `chat/ships/${encodeURIComponent(action.ship)}`;
+  } else if (entry.mark === chat.clubCreate.mark) {
+    const action = json as PayloadOf<typeof chat.clubCreate>;
+    target = `chat/ships/${action.hive.map(encodeURIComponent).join('/')}`;
+  } else {
+    const action = json as PayloadOf<typeof chat.clubAction>;
+    target = `chat/club/${encodeURIComponent(action.id)}`;
+  }
+  return supportsHttpWrite(target).then((supported) => {
+    if (generation !== getClientGeneration()) {
+      throw new Error('Client session changed during write negotiation');
+    }
+    return supported ? http(path) : legacy();
+  });
+}
+
+export interface WriteRequestFailure {
+  code: string;
+  reason: string;
+  completion: 'not_started' | 'rejected' | 'unknown';
+  diagnostics: string[];
+}
+
+export class WriteRequestError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly error: WriteRequestFailure,
+    response: Response
+  ) {
+    super([error.reason, ...error.diagnostics].join('\n'), { cause: response });
+    this.name = 'WriteRequestError';
+  }
+}
+
+export class WriteCompletionPendingError extends Error {
+  constructor(cause: unknown) {
+    super('Write completion is unknown; the ship may still apply it.', {
+      cause,
+    });
+    this.name = 'WriteCompletionPendingError';
+  }
+}
+
+async function prototypeRequest<T>(path: string, json: unknown): Promise<T> {
+  // Unreleased protocol: opt-in ships only, with no retry or channel fallback.
+  try {
+    return await request<T>(
+      path,
+      { method: 'POST', body: JSON.stringify(json) },
+      35000
+    );
+  } catch (error) {
+    if (!(error instanceof Response)) {
+      throw new WriteCompletionPendingError(error);
+    }
+    // A gateway can replace or truncate the response after a successful write.
+    if (!error.headers.get('content-type')?.includes('application/json')) {
+      throw new WriteCompletionPendingError(error);
+    }
+    let body: { error?: WriteRequestFailure } | null;
+    try {
+      body = await error.json();
+    } catch (cause) {
+      throw new WriteCompletionPendingError(cause);
+    }
+    const detail = body?.error;
+    if (
+      !detail ||
+      !Array.isArray(detail.diagnostics) ||
+      typeof detail.reason !== 'string' ||
+      typeof detail.code !== 'string'
+    ) {
+      throw new WriteCompletionPendingError(error);
+    }
+    const failure = new WriteRequestError(error.status, detail, error);
+    if (
+      detail.completion === 'rejected' ||
+      detail.completion === 'not_started'
+    ) {
+      throw failure;
+    }
+    throw new WriteCompletionPendingError(failure);
+  }
+}
+
 export function pokeRequest<E extends PokeReg>(entry: One<E>) {
   return (json: PayloadOf<E>) => {
     assertGuard(entry);
-    return poke({ app: entry.agent, mark: entry.mark, json });
+    return dispatchWrite<number | undefined>(
+      entry,
+      json,
+      () => poke({ app: entry.agent, mark: entry.mark, json }),
+      (path) => prototypeRequest(path, json).then(() => undefined)
+    );
   };
 }
 
@@ -307,12 +461,19 @@ export function trackedPokeRequest<E extends PokeReg, S extends SubscribeReg>(
     ...config: [requestConfig?: { tag?: string; timeout?: number }]
   ) => {
     assertGuard(entry);
-    assertGuard(watch);
-    return trackedPoke<T, R>(
-      { app: entry.agent, mark: entry.mark, json },
-      { app: watch.agent, path: fillPath(watch, watchParams) },
-      predicate,
-      ...config
+    return dispatchWrite<T | void>(
+      entry,
+      json,
+      () => {
+        assertGuard(watch);
+        return trackedPoke<T, R>(
+          { app: entry.agent, mark: entry.mark, json },
+          { app: watch.agent, path: fillPath(watch, watchParams) },
+          predicate,
+          ...config
+        );
+      },
+      (path) => prototypeRequest<T>(path, json)
     );
   };
 }

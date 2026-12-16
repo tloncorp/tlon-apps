@@ -2,6 +2,8 @@ import { type Mock, beforeEach, expect, test, vi } from 'vitest';
 
 import {
   DeskUnsupportedError,
+  getExperimentalHttpPostRequests,
+  supportsHttpWrite,
   getDeskSupportsBuckets,
   internalConfigureClient,
   internalRemoveClient,
@@ -19,6 +21,7 @@ import {
   base,
   buckets,
   channels,
+  chat,
   groups,
   httpRequest,
   lanyard,
@@ -38,6 +41,8 @@ vi.mock('../urbit', async () => {
   const actual = await vi.importActual<typeof import('../urbit')>('../urbit');
   return {
     ...actual,
+    getExperimentalHttpPostRequests: vi.fn(() => false),
+    supportsHttpWrite: vi.fn(async () => true),
     poke: vi.fn(),
     request: vi.fn(),
     requestJson: vi.fn(),
@@ -52,6 +57,8 @@ const calls = (fn: unknown) => (fn as Mock).mock.calls;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(supportsHttpWrite).mockResolvedValue(true);
+  vi.mocked(getExperimentalHttpPostRequests).mockReturnValue(false);
   setDeskSupportsBuckets(null);
 });
 
@@ -330,3 +337,213 @@ export function typeProbes(flag: boolean) {
   // @ts-expect-error
   httpRequest(notes.noteGet)(nb);
 }
+
+test.each([
+  { post: { del: '123' } },
+  { post: { 'add-react': { id: '123', ship: '~nec', react: '👍' } } },
+  { post: { reply: { id: '123', action: { del: '456' } } } },
+  { meta: null },
+  { order: ['123'] },
+  { 'add-writers': ['admin'] },
+] as const)(
+  'routes supported channel writes over HTTP in the prototype: %j',
+  async (action) => {
+    vi.mocked(getExperimentalHttpPostRequests).mockReturnValue(true);
+    const payload = {
+      channel: { nest: 'chat/~bus/transport-benchmark', action },
+    };
+    await pokeRequest(channels.action)(
+      payload as Parameters<
+        ReturnType<typeof pokeRequest<typeof channels.action>>
+      >[0]
+    );
+    expect(request).toHaveBeenCalledWith(
+      '/~/request/channels/channel-request-1',
+      { method: 'POST', body: JSON.stringify(payload) },
+      35000
+    );
+    expect(poke).not.toHaveBeenCalled();
+  }
+);
+
+test('tracked channel metadata gets its result from HTTP without subscribing or matching facts', async () => {
+  vi.mocked(getExperimentalHttpPostRequests).mockReturnValue(true);
+  const result = {
+    nest: 'chat/~bus/transport-benchmark',
+    response: { meta: null },
+  };
+  vi.mocked(request).mockResolvedValueOnce(result);
+  const predicate = vi.fn();
+  expect(
+    await trackedPokeRequest(channels.action, channels.updates)(
+      { channel: { nest: result.nest, action: { meta: null } } },
+      {},
+      predicate
+    )
+  ).toBe(result);
+  expect(subscribe).not.toHaveBeenCalled();
+  expect(predicate).not.toHaveBeenCalled();
+  expect(poke).not.toHaveBeenCalled();
+});
+
+test('DM completion uses one HTTP request and leaves timeout pending without a fallback', async () => {
+  vi.mocked(getExperimentalHttpPostRequests).mockReturnValue(true);
+  vi.mocked(request).mockRejectedValueOnce(new Response(null, { status: 504 }));
+  const payload = {
+    ship: '~bus',
+    diff: { id: '~nec/123', delta: { del: null } },
+  } as const;
+  await expect(pokeRequest(chat.dmAction)(payload)).rejects.toMatchObject({
+    name: 'WriteCompletionPendingError',
+  });
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith(
+    '/~/request/chat/chat-dm-request-1',
+    { method: 'POST', body: JSON.stringify(payload) },
+    35000
+  );
+  expect(poke).not.toHaveBeenCalled();
+  expect(subscribe).not.toHaveBeenCalled();
+});
+
+test('group DM creation waits for the first recipient result over HTTP', async () => {
+  vi.mocked(getExperimentalHttpPostRequests).mockReturnValue(true);
+  const payload = { id: '0v1', hive: ['~bus', '~bud'] };
+  await pokeRequest(chat.clubCreate)(payload);
+  expect(request).toHaveBeenCalledWith(
+    '/~/request-first/chat/chat-club-create-request-1',
+    { method: 'POST', body: JSON.stringify(payload) },
+    35000
+  );
+  expect(poke).not.toHaveBeenCalled();
+});
+
+test('tracked group DM metadata uses the first HTTP result without a subscription', async () => {
+  vi.mocked(getExperimentalHttpPostRequests).mockReturnValue(true);
+  const payload = {
+    id: '0v1',
+    diff: {
+      uid: '0v0',
+      delta: {
+        meta: { title: 'HTTP group', description: '', image: '', cover: '' },
+      },
+    },
+  };
+  const result = { recipient: '~bus', result: payload };
+  vi.mocked(request).mockResolvedValueOnce(result);
+  const predicate = vi.fn();
+  expect(
+    await trackedPokeRequest(chat.clubAction, chat.updates)(
+      payload,
+      {},
+      predicate
+    )
+  ).toBe(result);
+  expect(request).toHaveBeenCalledWith(
+    '/~/request-first/chat/chat-club-request-1',
+    { method: 'POST', body: JSON.stringify(payload) },
+    35000
+  );
+  expect(subscribe).not.toHaveBeenCalled();
+  expect(predicate).not.toHaveBeenCalled();
+});
+
+test.each([
+  [500, 'operation_rejected', 'rejected', 'WriteRequestError'],
+  [504, 'completion_unknown', 'unknown', 'WriteCompletionPendingError'],
+  [502, 'invalid_result', 'unknown', 'WriteCompletionPendingError'],
+] as const)(
+  'preserves structured HTTP %i failures without retrying',
+  async (status, code, completion, name) => {
+    vi.mocked(getExperimentalHttpPostRequests).mockReturnValue(true);
+    const error = {
+      code,
+      reason: 'Remote operation could not complete',
+      completion,
+      diagnostics: ['~bus: permission denied', '<trace & details>'],
+    };
+    vi.mocked(request).mockRejectedValueOnce(
+      new Response(JSON.stringify({ error }), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    const failure = await pokeRequest(chat.dmAction)({
+      ship: '~bus',
+      diff: { id: '~nec/123', delta: { del: null } },
+    }).catch((failure: Error) => failure);
+    expect(failure).toMatchObject({ name });
+    const diagnostic =
+      completion === 'unknown' ? (failure as Error).cause : failure;
+    expect(diagnostic).toMatchObject({
+      name: 'WriteRequestError',
+      status,
+      error,
+      message:
+        'Remote operation could not complete\n~bus: permission denied\n<trace & details>',
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(poke).not.toHaveBeenCalled();
+    expect(subscribe).not.toHaveBeenCalled();
+  }
+);
+
+test('an unsupported peer selects the legacy path before sending once', async () => {
+  vi.mocked(getExperimentalHttpPostRequests).mockReturnValue(true);
+  vi.mocked(supportsHttpWrite).mockResolvedValue(false);
+  const payload = {
+    ship: '~bus',
+    diff: { id: '~nec/123', delta: { del: null } },
+  } as const;
+  await pokeRequest(chat.dmAction)(payload);
+  expect(supportsHttpWrite).toHaveBeenCalledWith('chat/ships/~bus');
+  expect(poke).toHaveBeenCalledTimes(1);
+  expect(poke).toHaveBeenCalledWith({
+    app: 'chat',
+    mark: 'chat-dm-action-2',
+    json: payload,
+  });
+  expect(request).not.toHaveBeenCalled();
+});
+
+test('a failed preflight sends neither write protocol', async () => {
+  vi.mocked(getExperimentalHttpPostRequests).mockReturnValue(true);
+  vi.mocked(supportsHttpWrite).mockRejectedValueOnce(
+    new Error('network unavailable')
+  );
+  await expect(
+    pokeRequest(chat.clubCreate)({ id: '0v1', hive: ['~bus', '~bud'] })
+  ).rejects.toThrow('network unavailable');
+  expect(poke).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
+});
+
+test.each([
+  [502, '{"message":"Bad Gateway"}'],
+  [504, '{"error":'],
+  [503, 'Service unavailable'],
+] as const)(
+  'keeps an ambiguous gateway %i pending without retry',
+  async (status, body) => {
+    vi.mocked(getExperimentalHttpPostRequests).mockReturnValue(true);
+    vi.mocked(request).mockRejectedValueOnce(
+      new Response(body, {
+        status,
+        headers: {
+          'content-type': status === 503 ? 'text/plain' : 'application/json',
+        },
+      })
+    );
+    await expect(
+      pokeRequest(chat.clubCreate)({ id: '0v1', hive: ['~bus'] })
+    ).rejects.toMatchObject({ name: 'WriteCompletionPendingError' });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(poke).not.toHaveBeenCalled();
+  }
+);
+
+test('dispatches legacy writes in the calling session without yielding', async () => {
+  const sent = pokeRequest(groups.join)({ flag: '~zod/g', 'join-all': true });
+  expect(poke).toHaveBeenCalledTimes(1);
+  await sent;
+});
