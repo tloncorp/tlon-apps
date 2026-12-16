@@ -19,14 +19,6 @@
   ^-  ?
   &(=('tlon' hand.job) =((scot %p owner) actor.job))
 ::
-::  +once: a job that runs at one instant; recurring jobs always have a
-::  pattern, since a cron field cannot be empty
-::
-++  once
-  |=  job=schedule:cr
-  ^-  ?
-  =(*pattern:cr pattern.job)
-::
 ++  project
   |=  [schedules=(map @uv schedule:cr) names=(map @uv task-names:t) owner=@p]
   ^-  (list identified-task:v1:sa)
@@ -75,7 +67,7 @@
 ++  when
   |=  [job=schedule:cr names=task-names:t]
   ^-  cron-schedule:v1:sa
-  ?:  (once job)  [%at `next.job]
+  ?:  (once:schedule job)  [%at `next.job]
   =/  every  every.names
   ?:  &(?=(^ every) =(expression.u.every expression.job))
     [%every `interval.u.every `anchor.u.every]
@@ -407,12 +399,16 @@
 ::  +runs: a recurring job's run limit for an edit. Messenger has no count,
 ::  so a new job runs until it is cancelled and an edited one keeps the
 ::  limit it has, such as one the bot gave it in conversation. A finished
-::  job has none left; the edit cancels it again, so it takes no limit.
+::  job has none left and gets no count: its edit always names enabled, and
+::  the head keeps the count of an edit that names enabled and no runs, so
+::  the job stays finished. A one-time job has no run limit to carry: its
+::  single run is not one.
 ::
 ++  runs
   |=  job=schedule:cr
   ^-  (unit @ud)
-  ?:(=(`0 remaining.job) ~ remaining.job)
+  ?:  |((once:schedule job) =(`0 remaining.job))  ~
+  remaining.job
 ::
 ::  +count: a run limit as the head's runs argument, absent for none
 ::
@@ -457,7 +453,7 @@
   |=  [id=@uv job=schedule:cr]
   ^-  (unit [id=@uv =action:cr])
   ?.  (owned job owner)  ~
-  ?.  &(=(%active state.job) =(%prompt kind.job) !(once job))  ~
+  ?.  &(=(%active state.job) =(%prompt kind.job) !(once:schedule job))  ~
   ?:  (~(has in editing) (scot %uv id))  ~
   =/  kept  (~(get by names) id)
   ?~  kept  ~
@@ -487,6 +483,29 @@
         ['keepNext' %b &]
     ==
   (count (runs job))
+::
+::  +resumes: the job .steps turn back on, with an edit that sets enabled
+::
+++  resumes
+  |=  steps=(list action:cr)
+  ^-  (unit @uv)
+  ?~  steps  ~
+  ?.  ?&  ?=(%edit -.i.steps)
+          ?=(%o -.args.i.steps)
+          =(`[%b &] (~(get by p.args.i.steps) 'enabled'))
+      ==
+    $(steps t.steps)
+  `id.i.steps
+::
+::  +stops: the task .edit switches off or deletes
+::
+++  stops
+  |=  =edit:v1:sa
+  ^-  (unit @t)
+  ?:  ?=(%delete -.edit)  `id.edit
+  ?.  ?=(%update -.edit)  ~
+  ?.  =(`| enabled.task.edit)  ~
+  `id.edit
 ::
 ::  +job-id: the head schedule id a create makes from its Steward request
 ::  id. Steward mints a request id from all 512 bits of entropy when the
@@ -543,7 +562,7 @@
     =/  job=@uv  (job-id request)
     =/  add=action:cr  [%add job p.source (scot %p owner) %prompt args]
     :*  %&
-        ?:(=(`| enabled.task) ~[add [%cancel job]] ~[add])
+        ?:(=(`| enabled.task) ~[add [%pause job]] ~[add])
         [%created (scot %uv job)]
         `[job zone.p.timed every.p.timed name.task description.task p.fail]
         `to.p.to
@@ -569,8 +588,6 @@
     =/  kept  (~(gut by names) u.key *task-names:t)
     =/  refusal  (unsupported task)
     ?^  refusal  (invalid u.refusal)
-    ?:  &(=(`& enabled.task) !=(%active state.u.job))
-      (invalid 'a paused task cannot be resumed; create it again')
     ?:  ?&  ?=(^ payload.task)
             ?=(^ kind.u.payload.task)
             !=(u.kind.u.payload.task ?:(reminder 'systemEvent' 'agentTurn'))
@@ -611,7 +628,7 @@
       ::  stored it.
       =/  args=json
         %-  pairs:enjs:format
-        ?:  (once u.job)
+        ?:  (once:schedule u.job)
           ~[['at' %s expression.u.job] [text-key %s text]]
         %+  weld
           :~  ['schedule' %s expression.u.job]
@@ -621,17 +638,24 @@
         (count (runs u.job))
       [%& ~ args zone.kept every.kept]
     ?:  ?=(%| -.retimed)  (invalid p.retimed)
+    ::  A task whose switch is left out stays as it is. A plain head edit
+    ::  leaves a job active, so an edit names enabled whenever the job is
+    ::  not active or is to be switched off, and the head applies both
+    ::  together. A switch alone pauses the job or turns it back on as it
+    ::  is, never a job rebuilt from the task, whose count +runs would leave
+    ::  out.
+    =/  active=?  =(%active state.u.job)
+    =/  on=?  (fall enabled.task active)
     =/  steps=(list action:cr)
-      %+  weld
-        ^-  (list action:cr)
-        ?~  p.retimed  ~
-        ~[[%edit u.key (sham u.job) args.u.p.retimed]]
-      ^-  (list action:cr)
-      ::  The head's edit makes a finished job active again, so a task that
-      ::  is to stay off is cancelled after it as well as an active one.
-      =/  off  |(=(`| enabled.task) !=(%active state.u.job))
-      ?.  &(off |(?=(^ p.retimed) =(%active state.u.job)))  ~
-      ~[[%cancel u.key]]
+      ?^  p.retimed
+        =/  args  args.u.p.retimed
+        =?  args  |(!on !active)
+          ?>  ?=(%o -.args)
+          [%o (~(put by p.args) 'enabled' [%b on])]
+        ~[[%edit u.key (sham u.job) args]]
+      ?:  =(on active)  ~
+      ?.  on  ~[[%pause u.key]]
+      ~[[%edit u.key (sham u.job) (pairs:enjs:format ~[['enabled' %b &]])]]
     :*  %&
         steps
         [%updated id]
