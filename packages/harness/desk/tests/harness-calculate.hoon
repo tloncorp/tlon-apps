@@ -1,5 +1,23 @@
-/+  *test, calculator=harness-calculate, ht=harness-tools
+/-  h=harness
+/+  *test, calculator=harness-calculate, ht=harness-tools, hp=harness-provider
 |%
+++  test-calculator-guidance-distinguishes-independent-and-dependent-calls
+  =/  =view:h  *view:h
+  =.  tools.config.view  ~
+  =/  ordinary  (en:json:html (payload:hp view %turn ~))
+  =.  url.config.view  'https://chatgpt.com/backend-api/codex/responses'
+  =/  responses  (en:json:html (payload:hp view %turn ~))
+  =/  guided
+    |=  body=@t
+    ?&  (find-sub:ht 'independent calculations together' body)
+        (find-sub:ht 'dependent steps separate' body)
+    ==
+  %-  expect
+  !>  ?&  (guided ordinary)
+          (guided responses)
+          (find-sub:ht '"parallel_tool_calls":true' responses)
+          !(guided (en:json:html (payload:hp view %compaction ~)))
+      ==
 ++  test-exact-pack-counts-and-money
   %-  zing
   %+  turn

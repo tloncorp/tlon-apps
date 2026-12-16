@@ -433,7 +433,7 @@
   ^-  (list json)
   :-  %-  fun
       :*  'calculate'
-          'Exact bounded integer arithmetic, always available without code execution. Use for quantities and money in integer cents; verify totals with this tool instead of mental arithmetic or copying another agent. sum/product take 1..64 values. difference returns first minus second, including a negative result. ceiling_quotient rounds first/second up, for whole packs; divisor must be positive. Inputs and intermediate results cannot exceed 9007199254740991.'
+          'Exact bounded integer arithmetic, always available without code execution. Use for quantities and money in integer cents; verify totals with this tool instead of mental arithmetic or copying another agent. Request independent calculations together in the same response. For a percentage change and a new total, use the original amount for both products with the respective scaled rates when exact. Keep dependent steps separate. sum/product take 1..64 values. difference returns first minus second, including a negative result. ceiling_quotient rounds first/second up, for whole packs; divisor must be positive. Inputs and intermediate results cannot exceed 9007199254740991.'
           :~  :-  'operation'
               %-  pairs:enjs:format
               :~  ['type' %s 'string']
