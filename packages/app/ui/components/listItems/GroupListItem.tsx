@@ -163,7 +163,7 @@ export const GroupListItem = ({
               </ListItem.SubtitleWithIcon>
             ) : preview ? (
               <ListItem.SubtitleWithIcon icon={getPostTypeIcon('chat')}>
-                {preview.mainChat.title || 'Main chat'}
+                {preview.mainChat.title || 'Home'}
               </ListItem.SubtitleWithIcon>
             ) : model.lastPost ? (
               <ListItem.SubtitleWithIcon

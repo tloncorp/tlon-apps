@@ -56,8 +56,8 @@ export function ProjectEmptyChat({
           textAlign="center"
         >
           {isAdmin
-            ? 'This is the main chat. Other channels go in the side panel, and you can pin them here.'
-            : 'This is the main chat. Other channels are in the side panel.'}
+            ? 'This is home. Other channels go in the side panel, and you can pin them here.'
+            : 'This is home. Other channels are in the side panel.'}
         </Text>
         {isAdmin ? (
           <XStack width="100%" gap="$m" marginTop="$l">

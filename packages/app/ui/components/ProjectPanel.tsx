@@ -276,7 +276,7 @@ function PanelChannelRow({
 }) {
   const menuItems = useProjectChannelMenu({ channel, group, from: 'panel' });
   const channelTitle = useChannelTitle(channel) ?? '';
-  const title = isMainChat ? 'Main chat' : channelTitle;
+  const title = isMainChat ? 'Home' : channelTitle;
   const unreadCount = channel.unread?.count ?? 0;
   const row = {
     icon:
