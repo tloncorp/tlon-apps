@@ -3845,7 +3845,7 @@
   =/  request  (request:memory-capture reach knowledge plan)
   ?:  (gth (estimate:hp request %memory ~ ~ %none) (input-budget:context max-context.config))
     (memory-finished | 'Memory evidence exceeds the summary model input budget.' [0 0])
-  [~[(llm-card sid.job id %memory request (sham plan) ~ |)] state]
+  [~[(llm-card sid.job id %memory request (sham plan) ~ | ~)] state]
 ++  memory-finished
   |=  [retry=? status=@t usage=usage:h]
   ^-  (quip card _state)
@@ -7101,7 +7101,8 @@
     ::  Authority follows this admitted input, not the previous turn's actor.
     =.  sessions  (~(put by sessions) sid session)
     =/  view  (memory-view-as reach sid (resolve-view:hs projection defaults))
-    =.  tools.config.view  (execution-tools sid tools.config.view)
+    =.  tools.config.view
+      (step-tools:hs items.view |=(~ (execution-tools sid tools.config.view)))
     =/  reference  (turn-context sid tools.config.view)
     =/  guide  (guide-form sid %turn tools.config.view)
     =/  decision
@@ -7130,7 +7131,7 @@
       $(projection (advance:hl events.batch projection), cards :(weld cards recorded cards.batch))
     ::
         %turn
-      =^  requested  session  (issue-llm sid session %turn view reference)
+      =^  requested  session  (issue-llm sid session %turn view reference `guide)
       [(weld cards requested) session skills staged search-requests knowledge owner-timezone]
     ::
         %compact
@@ -7419,7 +7420,7 @@
     ?~  capture  (~(del by compactions.maintenance.knowledge) sid)
     (~(put by compactions.maintenance.knowledge) sid u.capture)
   :_  [session knowledge]
-  :+  (llm-card sid req %compaction request checkpoint ~ |)
+  :+  (llm-card sid req %compaction request checkpoint ~ | ~)
     :*  %pass  `wire`[%compact-timeout `@ta`sid (scot %ud req) (scot %uv checkpoint) ~]
         %arvo  %b  %wait  (add now.bowl ~m3)
     ==
@@ -7513,8 +7514,14 @@
 ::  Reserve and record request identity before dispatch. Provider codecs receive
 ::  the request view; this boundary resolves credentials at execution time.
 ::
+::  +drive just chose the guide for this turn's effective tools in this
+::  event. Use that same choice for sizing and dispatch. Only the guide
+::  form is passed. A retry or a different route resolves it afresh.
+::
 ++  issue-llm
-  |=  [sid=session-id:h =session:h kind=request-kind:h =view:h reference=(unit @t)]
+  |=  $:  sid=session-id:h  =session:h  kind=request-kind:h  =view:h
+          reference=(unit @t)  prepared=(unit guide:hp)
+      ==
   ^-  [(list card) session:h]
   =.  config.view  (zdr-floor sid log.session config.view)
   =.  config.view  (expand-fallbacks:routing config.view basic-preset)
@@ -7522,13 +7529,13 @@
   ?^  missing
     =/  fallback  selected:(next-fallback sid view kind config.view reference)
     ?~  fallback  (record-all sid session ~[[%halted u.missing]])
-    $(view view(config u.fallback))
+    $(view view(config u.fallback), prepared ~)
   =/  req  next-req.session
   =.  next-req.session  +(req)
   =^  recorded  session
     (record-all sid session ~[[%llm-requested req kind] [%llm-routed req config.view]])
   =/  last  (last-step:hl kind log.session)
-  [(snoc recorded (llm-card sid req kind view (sham log.session) reference last)) session]
+  [(snoc recorded (llm-card sid req kind view (sham log.session) reference last prepared)) session]
 ++  next-fallback
   |=  $:  sid=session-id:h  view=view:h  kind=request-kind:h  config=config:h
           reference=(unit @t)
@@ -7597,7 +7604,7 @@
         %arvo  %b  %wait  (add now.bowl ~m3)
     ==
   =/  last  (last-step:hl kind log.session)
-  `[(snoc cards (llm-card sid request-id kind candidate checkpoint reference last)) session]
+  `[(snoc cards (llm-card sid request-id kind candidate checkpoint reference last ~)) session]
 ::  +retry-without-images: a provider that cannot fetch or read a turn's
 ::  image, or a model that takes none, refuses the whole request, so the
 ::  turn is asked once more on the same route without its images, once
@@ -7613,7 +7620,7 @@
   =/  progress  (turn-progress sid log.session `req)
   =/  request-id  next-req.session
   =/  reference  (turn-context sid (execution-tools sid tools.config.view))
-  =^  cards  session  (issue-llm sid session %turn view(config config) reference)
+  =^  cards  session  (issue-llm sid session %turn view(config config) reference ~)
   ::  A retry that was stopped has no request or route of its own.
   =/  routed=(unit config:h)
     ?.  ?=([[%llm-routed *] *] log.session)  ~
@@ -7833,7 +7840,7 @@
 ::
 ++  llm-card
   |=  $:  sid=session-id:h  req=@ud  kind=request-kind:h  =view:h  checkpoint=@uvH
-          reference=(unit @t)  last=?
+          reference=(unit @t)  last=?  prepared=(unit guide:hp)
       ==
   ^-  card
   ::  The Tlon hand may leave a channel message heard without a mention, or
@@ -7868,6 +7875,7 @@
     ==
   =^  listed  view
     %^  with-guide:hp  view  (skills-visible sid skills)
+    ?^  prepared  u.prepared
     (guide-form sid kind (execution-tools sid tools.config.view))
   ::  A scheduled run is told how to stay quiet in its instructions. Its
   ::  instructions were fixed when the schedule was made, so the head adds
