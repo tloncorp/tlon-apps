@@ -52,4 +52,60 @@
       (expect-eq !>(`(unit [inline:d tape])`~) !>((parse-inline:story "plain")))
       (expect-eq !>(`(unit [inline:d tape])`~) !>((parse-inline:story "")))
   ==
+++  pictured
+  |=  [alt=@t src=@t]
+  ^-  @t
+  (story-to-text:story `story:d`~[[%block [%image src 0 0 alt]]])
+++  test-image-with-a-space-in-its-address-is-shown-encoded
+  ;:  weld
+    %+  expect-eq
+      !>('[Image: https://storage.example/~sampel-palnet/hot%20dog.png]')
+    !>((pictured '' 'https://storage.example/~sampel-palnet/hot dog.png'))
+    %+  expect-eq
+      !>('[Image: lunch - https://storage.example/~sampel-palnet/hot%20dog.png]')
+    !>((pictured 'lunch' 'https://storage.example/~sampel-palnet/hot dog.png'))
+    %+  expect-eq
+      !>('[Image: https://storage.example/hot%20dog.png?size=2#top]')
+    !>((pictured '' 'https://storage.example/hot dog.png?size=2#top'))
+  ==
+++  test-safe-url-encodes-only-after-the-authority
+  ;:  weld
+    %+  expect-eq
+      !>('https://storage.example:8443/a%20b')
+    !>((safe-url:story 'https://storage.example:8443/a b' |))
+    %+  expect-eq
+      !>('https://user name@storage example')
+    !>((safe-url:story 'https://user name@storage example' |))
+    %+  expect-eq
+      !>('https://user name@storage.example/a%20b')
+    !>((safe-url:story 'https://user name@storage.example/a b' |))
+    (expect-eq !>('not a url') !>((safe-url:story 'not a url' |)))
+    (expect-eq !>('/a b') !>((safe-url:story '/a b' |)))
+    (expect-eq !>('a b://c/d e') !>((safe-url:story 'a b://c/d e' |)))
+  ==
+++  test-safe-url-encodes-unsafe-bytes-and-keeps-escapes
+  ;:  weld
+    %+  expect-eq
+      !>('https://s.example/%01%09%20%7F%C3%A9%22%3C%3E%5B%5D%5C%5E%60%7B%7C%7D%25')
+    !>((safe-url:story (rap 3 'https://s.example/' 1 '\09 ' 127 'é"<>[]\\^`{|}%' ~) |))
+    %+  expect-eq
+      !>('https://s.example/a/b+c?d=e&f=g;h:i@j,k!l$m\'n(o)p*q~r#s%2f%2F%7e')
+    !>((safe-url:story 'https://s.example/a/b+c?d=e&f=g;h:i@j,k!l$m\'n(o)p*q~r#s%2f%2F%7e' |))
+    (expect-eq !>('https://s.example/a%20%2312') !>((safe-url:story 'https://s.example/a #12' &)))
+    (expect-eq !>('https://s.example/%251%252g') !>((safe-url:story 'https://s.example/%1%2g' |)))
+  ==
+++  test-safe-url-is-idempotent
+  =/  urls=(list @t)
+    :~  'https://storage.example/50% off #1/é [x].pdf?q=a b'
+        'https://storage.example/report%20final.pdf'
+        'https://storage.example'
+    ==
+  %-  zing
+  %+  turn  urls
+  |=  url=@t
+  =/  once  (safe-url:story url &)
+  =/  kept  (safe-url:story url |)
+  %+  weld
+    (expect-eq !>(once) !>((safe-url:story once &)))
+  (expect-eq !>(kept) !>((safe-url:story kept |)))
 --
