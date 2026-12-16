@@ -33,10 +33,12 @@
   |=  pax=path
   ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
     :-  ~
-    !>  |=  [t=target:v1:se scope=@t]
-        ^-  (unit entry:v1:se)
+    !>  ^-  resolver:v1:se
+        |=  scope=@t
+        |=  t=target:v1:se
+        ^-  (unit resolved:v1:se)
         ?.  ?=(%note -.t)  ~
-        `(ent id.t 'Freeze plan' 'verify the sunrise order')
+        `[~ |.((ent id.t 'Freeze plan' 'verify the sunrise order'))]
   ?:(?=([%gu @ @ @ %$ ~] pax) `!>(&) ~)
 ::  +setup: init, then swallow the /init rebuild timer +on-init arms
 ::
@@ -237,7 +239,7 @@
     %-  set-scry-gate
     |=  pax=path
     ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
-      `!>(|=([target:v1:se @t] `(unit entry:v1:se)`~))
+      `!>(`resolver:v1:se`|=(@t |=(target:v1:se ~)))
     (producers-up pax)
   ;<  ids=(list @ud)  bind:m  (hits 'sunrise')
   ;<  ~  bind:m  (ex-equal !>(ids) !>(`(list @ud)`~))
@@ -274,11 +276,13 @@
     |=  pax=path
     ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
       :-  ~
-      !>  |=  [t=target:v1:se scope=@t]
-          ^-  (unit entry:v1:se)
+      !>  ^-  resolver:v1:se
+          |=  scope=@t
+          |=  t=target:v1:se
+          ^-  (unit resolved:v1:se)
           ?.  ?=(%note -.t)  ~
           ?:  =(0 (mod id.t 4))  ~
-          `(ent id.t '' 'search')
+          `[~ |.((ent id.t '' 'search'))]
     (producers-up pax)
   ;<  a=cage  bind:m  (mock-peek /x/v1/matches/notes/all/all/all/0/50/serch)
   ;<  b=cage  bind:m  (mock-peek /x/v1/matches/notes/all/all/all/50/50/serch)
@@ -295,4 +299,85 @@
     ?>(?=([%note *] target.doc.h) id.target.doc.h)
   =/  expected  (skip (flop (gulf 1 136)) |=(i=@ud =(0 (mod i 4))))
   (ex-equal !>(ids) !>(expected))
+::
+::  skipped hits and the lookahead hit must never force their load trap
+::
+++  test-skipped-hits-stay-lazy
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  =/  entries
+    %+  turn  (gulf 1 8)
+    |=  i=@ud
+    =/  e  (ent i '' 'lazy')
+    e(time (add ~2026.1.1 i))
+  ;<  *  bind:m  (do-poke (act [%touch entries]))
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ::  newest-first order is 8, 7, 6, 5, 4, 3, 2, 1.
+  ::  with skip=2 count=3, only 6, 5, 4 are returned; 8, 7 (skipped) and
+  ::  3 (lookahead) crash if forced.
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  pax=path
+    ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
+      :-  ~
+      !>  ^-  resolver:v1:se
+          |=  scope=@t
+          |=  t=target:v1:se
+          ^-  (unit resolved:v1:se)
+          ?.  ?=(%note -.t)  ~
+          ?:  |((gte id.t 7) (lte id.t 3))
+            `[~ |.(!!)]
+          `[~ |.((ent id.t '' 'lazy'))]
+    (producers-up pax)
+  ;<  c=cage  bind:m  (mock-peek /x/v1/matches/notes/all/all/all/2/3/lazy)
+  =+  !<(p=result:v1:se q.c)
+  =/  ids
+    %+  turn  hits.p
+    |=  h=hit:v1:se
+    ?>(?=([%note *] target.doc.h) id.target.doc.h)
+  ;<  ~  bind:m  (ex-equal !>(total.p) !>(6))
+  (ex-equal !>(ids) !>(`(list @ud)`~[6 5 4]))
+::
+::  delegated %can-read and %synced checks consult %groups and filter hits
+::
+++  test-group-perm-checks
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  =/  grp=[ship term]  [sid %team]
+  =/  entries
+    :~  (ent 1 '' 'beacon')
+        (ent 2 '' 'beacon')
+        (ent 3 '' 'beacon')
+    ==
+  ;<  *  bind:m  (do-poke (act [%touch entries]))
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  pax=path
+    ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
+      :-  ~
+      !>  ^-  resolver:v1:se
+          |=  scope=@t
+          |=  t=target:v1:se
+          ^-  (unit resolved:v1:se)
+          ?.  ?=(%note -.t)  ~
+          =/  p=perm:v1:se
+            ?:  =(1 id.t)  [%synced grp]
+            ?:  =(2 id.t)  [%can-read grp [%notes sid %allowed]]
+            [%can-read grp [%notes sid %denied]]
+          `[`p |.((ent id.t '' 'beacon'))]
+    ?:  ?=([%gu @ %groups @ %groups @ @ ~] pax)
+      `!>(&)
+    ?:  ?=([%gx @ %groups @ %v2 %groups @ @ %channels %can-read %noun ~] pax)
+      :-  ~
+      !>  |=  [who=ship nest=[term ship term]]
+          ^-  ?
+          =(%allowed +>.nest)
+    (producers-up pax)
+  ;<  ids=(list @ud)  bind:m  (hits 'beacon')
+  (ex-equal !>(ids) !>(`(list @ud)`~[2 1]))
 --

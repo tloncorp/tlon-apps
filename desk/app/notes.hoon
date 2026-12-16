@@ -769,29 +769,40 @@
   ==
 ::
 ++  search-entry
-  |=  [t=target:v1:se scope=@t]
-  ^-  (unit entry:v1:se)
+  ^-  resolver:v1:se
+  |=  scope=@t
+  =/  parsed=(unit (each flag:n flag:n))
+    ?:  =('' scope)  ~
+    =/  bk
+      %+  rush  scope
+      ;~(pfix (jest 'notes/') ;~(plug ;~(pfix sig fed:ag) ;~(pfix fas sym)))
+    ?^  bk  `[%| u.bk]
+    =/  grp  (rush scope ;~(plug ;~(pfix sig fed:ag) ;~(pfix fas sym)))
+    ?^  grp  `[%& u.grp]
+    ~
+  ?:  &(!=('' scope) ?=(~ parsed))
+    |=(target:v1:se ~)
+  |=  t=target:v1:se
+  ^-  (unit resolved:v1:se)
   ?.  ?=(%note -.t)  ~
   ?~  item=(get-book book.t)  ~
   =*  bs  notebook-state.u.item
-  ?.  ?|  =('' scope)
-          =(scope (rap 3 'notes/' (scot %p ship.book.t) '/' name.book.t ~))
-          ?~(g=group.bs | =(scope (rap 3 (scot %p ship.u.g) '/' name.u.g ~)))
+  ?.  ?~  parsed  &
+      ?-  -.u.parsed
+        %|  =(p.u.parsed book.t)
+        %&  =(group.bs `p.u.parsed)
       ==
     ~
-  ?^  group.bs
-    ?.  (group-synced u.group.bs)  ~
-    ?.  (group-can-read u.group.bs book.t our.bowl)  ~
-    (search-note t bs)
-  ?.  (can-view-flag book.t our.bowl)  ~
-  (search-note t bs)
-::
-++  search-note
-  |=  [t=target:v1:se bs=notebook-state:n]
-  ^-  (unit entry:v1:se)
-  ?.  ?=(%note -.t)  ~
   ?~  nt=(~(get by notes.bs) id.t)  ~
-  `[t title.u.nt title.notebook.bs body-md.u.nt `updated-by.u.nt updated-at.u.nt]
+  =/  load=(trap entry:v1:se)
+    |.([t title.u.nt title.notebook.bs body-md.u.nt `updated-by.u.nt updated-at.u.nt])
+  ?^  group.bs
+    =/  p=perm:v1:se
+      ?:  =(ship.book.t our.bowl)  [%synced u.group.bs]
+      [%can-read u.group.bs [%notes ship.book.t name.book.t]]
+    `[`p load]
+  ?.  (can-view-flag book.t our.bowl)  ~
+  `[~ load]
 ::
 ++  peek
   |=  =(pole knot)

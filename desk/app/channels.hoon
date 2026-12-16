@@ -1431,34 +1431,54 @@
   =/  allowed  .^($-([ship nest:gv] ?) %gx pax)
   (allowed our.bowl n)
 ::
-::  +search-entry: re-read the post under the current group permissions
+::  +search-entry: parse scope once and return a lazy entry + group perm check
 ::
 ++  search-entry
-  |=  [t=target:v1:se scope=@t]
-  ^-  (unit entry:v1:se)
+  ^-  resolver:v1:se
+  |=  scope=@t
+  =/  parsed=(unit (each flag:gv nest:c))
+    ?:  =('' scope)  ~
+    =/  grp  (rush scope ;~(plug ;~(pfix sig fed:ag) ;~(pfix fas sym)))
+    ?^  grp  `[%& u.grp]
+    =/  nst
+      %+  rush  scope
+      ;~(plug (perk %chat %heap %diary ~) ;~(pfix fas ;~(pfix sig fed:ag)) ;~(pfix fas sym))
+    ?^  nst  `[%| u.nst]
+    ~
+  ?:  &(!=('' scope) ?=(~ parsed))
+    |=(target:v1:se ~)
+  |=  t=target:v1:se
+  ^-  (unit resolved:v1:se)
   ?.  ?=(%channel -.t)  ~
   ?.  ?=(?(%chat %heap %diary) kind.nest.t)  ~
   =/  n=nest:c  [kind.nest.t host.nest.t name.nest.t]
   ?~  ch=(~(get by v-channels) n)  ~
   =/  g  group.perm.u.ch
-  ?.  ?|  =('' scope)
-          =(scope (rap 3 (scot %p p.g) '/' q.g ~))
-          =(scope (rap 3 kind.n '/' (scot %p ship.n) '/' name.n ~))
+  ?.  ?~  parsed  &
+      ?-  -.u.parsed
+        %&  =(p.u.parsed g)
+        %|  =(p.u.parsed n)
       ==
     ~
-  ?.  (can-search g n)  ~
   ?:  (~(has in hidden-posts) post.t)  ~
   ?~  pm=(get:on-v-posts:c posts.u.ch post.t)  ~
   ?:  ?=(%| -.u.pm)  ~
   =*  p  +.u.pm
-  =/  ca  (ca-abed:ca-core n)
   ?~  reply.t
-    `(ca-entry:ca post.t ~ (ca-title:ca meta.p) content.p author.p sent.p)
+    :-  ~
+    :-  `[%can-read g n]
+    |.
+    =/  ca  (ca-abed:ca-core n)
+    (ca-entry:ca post.t ~ (ca-title:ca meta.p) content.p author.p sent.p)
   ?:  (~(has in hidden-posts) u.reply.t)  ~
   ?~  rm=(get:on-v-replies:c replies.p u.reply.t)  ~
   ?:  ?=(%| -.u.rm)  ~
   =*  r  +.u.rm
-  `(ca-entry:ca post.t reply.t '' content.r author.r sent.r)
+  :-  ~
+  :-  `[%can-read g n]
+  |.
+  =/  ca  (ca-abed:ca-core n)
+  (ca-entry:ca post.t reply.t '' content.r author.r sent.r)
 ::
 ++  peek
   |=  =(pole knot)

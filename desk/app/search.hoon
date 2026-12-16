@@ -291,17 +291,25 @@
   ^-  @t
   (fall (slaw %t nedl) nedl)
 ::
-::  Obtain an owner gate once per source per page. It closes over live
-::  state, so never persist it or reuse it across requests. Every target,
-::  including skipped hits, must still pass the owner's visibility check.
+::  +get-resolver: obtain an owner gate once per source per page and bind
+::  .scope up front. never persist it or reuse it across requests.
 ::
-+$  resolver  $-([target:v1:se @t] (unit entry:v1:se))
 ++  get-resolver
-  |=  src=source:v1:se
-  ^-  (unit resolver)
+  |=  [src=source:v1:se scope=@t]
+  ^-  (unit $-(target:v1:se (unit resolved:v1:se)))
   =/  base  /(scot %p our.bowl)/[src]/(scot %da now.bowl)
   ?.  .^(? %gu (weld base /$))  ~
-  `.^(resolver %gx (weld base /v1/search-entry/noun))
+  `(.^(resolver:v1:se %gx (weld base /v1/search-entry/noun)) scope)
+::  +group-reader: scry %groups once per unique group referenced by a page
+::
+++  group-reader
+  |=  grp=[p=ship q=term]
+  ^-  (unit $-([ship [term ship term]] ?))
+  =/  base  /(scot %p our.bowl)/groups/(scot %da now.bowl)
+  ?.  .^(? %gu (weld base /$))  ~
+  ?.  .^(? %gu (weld base /groups/(scot %p p.grp)/[q.grp]))  ~
+  =/  pax  (weld base /v2/groups/(scot %p p.grp)/[q.grp]/channels/can-read/noun)
+  `.^($-([ship [term ship term]] ?) %gx pax)
 ::
 ++  page
   |=  [query=@t src=(unit source:v1:se) scope=@t who=(unit ship) since=(unit @da) skip=@ud count=@ud]
@@ -310,7 +318,9 @@
   =/  out=(list hit:v1:se)  ~
   =/  seen=@ud  0
   =/  cap  (add skip (min count 100))
-  =/  readers=(map source:v1:se (unit resolver))  ~
+  =/  readers=(map source:v1:se (unit $-(target:v1:se (unit resolved:v1:se))))  ~
+  =/  groups=(map [ship term] (unit $-([ship [term ship term]] ?)))  ~
+  =/  perms=(map perm:v1:se ?)  ~
   |-  ^-  result:v1:se
   ?~  hits  [query (flop out) seen skip]
   ?:  ?&(?=(^ who) !=(who author.doc.i.hits))  $(hits t.hits)
@@ -318,13 +328,29 @@
   =*  t  target.doc.i.hits
   =/  owner  (owner:sl t)
   ?.  (~(has by readers) owner)
-    $(readers (~(put by readers) owner (get-resolver owner)))
+    $(readers (~(put by readers) owner (get-resolver owner scope)))
   ?~  resolve=(~(got by readers) owner)  $(hits t.hits)
-  ?~  e=(u.resolve t scope)  $(hits t.hits)
+  ?~  res=(u.resolve t)  $(hits t.hits)
+  ?:  ?&(?=(^ perm.u.res) !(~(has by perms) u.perm.u.res))
+    =*  p  u.perm.u.res
+    =/  grp=[ship term]  ?-(-.p %synced group.p, %can-read group.p)
+    ?.  (~(has by groups) grp)
+      $(groups (~(put by groups) grp (group-reader grp)))
+    =/  gr  (~(got by groups) grp)
+    =/  ok=?
+      ?~  gr  |
+      ?-  -.p
+        %synced    &
+        %can-read  (u.gr our.bowl nest.p)
+      ==
+    $(perms (~(put by perms) p ok))
+  ?:  ?&(?=(^ perm.u.res) !(~(got by perms) u.perm.u.res))
+    $(hits t.hits)
   ?:  (gte seen cap)  [query (flop out) +(seen) skip]
   ?:  (lth seen skip)  $(hits t.hits, seen +(seen))
+  =/  e=entry:v1:se  $:load.u.res
   =/  h  i.hits
   =.  doc.h
-    [t title.u.e context.u.e (excerpt:sl query text.u.e) author.u.e time.u.e]
+    [t title.e context.e (excerpt:sl query text.e) author.e time.e]
   $(hits t.hits, seen +(seen), out [h out])
 --

@@ -127,6 +127,22 @@
       total=@ud
       skip=@ud
   ==
+::  $perm: group read check delegated to %search so it can be cached across hits
+::
++$  perm
+  $%  [%can-read group=[ship term] nest=[term ship term]]
+      [%synced group=[ship term]]
+  ==
+::  $resolved: a visible candidate from a producer's search-entry gate.
+::  .load is a lazy trap so skipped hits do not flatten their body.
+::
++$  resolved
+  $:  perm=(unit perm)
+      load=(trap entry)
+  ==
+::  $resolver: curried on scope so each producer parses scope once per page
+::
++$  resolver  $-(@t $-(target (unit resolved)))
 ::  $status: index health, for clients and debugging
 ::
 +$  status
