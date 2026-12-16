@@ -309,6 +309,18 @@
 ++  test-idle-head-does-not-evaluate-provider-budget
   =/  v  (replay interrupted-tools)
   (expect-eq !>(`(unit step:h)`~) !>((decide:hl v 0 |=(~ !!))))
+++  test-final-answer-does-not-resolve-tools-again
+  =/  answer=(list item:h)  ~[[%user 'Question'] [%assistant 'Answered' ~]]
+  =/  tools=(list tool-grant:h)  ~[%skills]
+  =/  lookup  |=(~ tools)
+  =/  asking=(list item:h)  ~[[%assistant 'Checking' ~[['id' 'read_skill' '{}']]]]
+  =/  follow-up  (snoc answer `item:h`[%user 'One more'])
+  =/  v=view:h  *view:h
+  ?>  =(~ (decide:hl v(items answer) 0 |=(~ !!)))
+  ?>  =(~ (step-tools:hs answer |=(~ !!)))
+  ?>  =(tools (step-tools:hs asking lookup))
+  ?>  =(tools (step-tools:hs follow-up lookup))
+  (expect-eq !>(tools) !>((step-tools:hs ~ lookup)))
 ++  test-head-accepts-an-independent-budget-policy
   =/  v  (replay (slag 1 history))
   =.  max-context.config.v  100

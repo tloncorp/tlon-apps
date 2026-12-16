@@ -7101,7 +7101,8 @@
     ::  Authority follows this admitted input, not the previous turn's actor.
     =.  sessions  (~(put by sessions) sid session)
     =/  view  (memory-view-as reach sid (resolve-view:hs projection defaults))
-    =.  tools.config.view  (execution-tools sid tools.config.view)
+    =.  tools.config.view
+      (step-tools:hs items.view |=(~ (execution-tools sid tools.config.view)))
     =/  reference  (turn-context sid tools.config.view)
     =/  guide  (guide-form sid %turn tools.config.view)
     =/  decision

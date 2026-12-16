@@ -57,6 +57,16 @@
   ::  routed with, after the defaults stop requiring it.
   =?  zdr.filled  ?=(^ turn)  |(zdr.filled zdr.u.turn)
   [own stored(config filled)]
+::  Neither +decide nor a peer can run another step after an assistant
+::  answer with no calls. Resolve the current grants lazily so closing
+::  that answer needs no tool lookup. The next input starts afresh.
+::
+++  step-tools
+  |=  [items=(list item:h) resolve=$-(~ (list tool-grant:h))]
+  ^-  (list tool-grant:h)
+  ?:  &(?=(^ items) ?=([%assistant * ~] (rear items)))  ~
+  (resolve ~)
+::
 ::  Keep provider byte accounting out of the semantic reducer. This gate is
 ::  evaluated only if replay says inference can run, preserving cheap polls.
 ::  .reference is the request's transient source material, counted as the
