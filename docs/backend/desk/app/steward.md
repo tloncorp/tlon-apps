@@ -14,6 +14,7 @@ Ship-native umbrella agent: the durable, always-on ship-side half of an ephemera
 | `automation` | `sur/steward/automation.hoon`    | `%steward-automation-action-1`, `-command-1`, `-dispatch-1`, `-response-1`, `-update-1`, `-tasks-1` |
 | `prompts`    | `sur/steward/prompts.hoon`       | `%steward-prompts-action-1`, `-command-1`, `-dispatch-1`, `-response-1`, `-update-1`, `-files-1`, `-names-1` |
 | `deputy`     | `sur/steward/deputy.hoon`        | `%steward-deputy-action-1`, `-command-1`, `-response-1`                  |
+| `commands`   | `sur/steward/commands.hoon`      | `%steward-commands-action-1`, `-update-1`, `%steward-commands-1`         |
 | `journey`    | —                                | —                                                                        |
 
 Each sur file is versioned on its own (`++v1`), referenced by callers as `action:v1:lens`, `update:v1:gateway`, etc. The core `sur/steward.hoon` carries only cross-cutting config (currently just `%configure`); each module's protocol lives in its own file.
@@ -27,16 +28,17 @@ Modules:
 | `automation` | Durable best-effort mirror of OpenClaw cron task definitions, propagated bot → owner → client. |
 | `prompts`    | Projection of the OpenClaw workspace prompt files, with edits relayed back to the harness. |
 | `deputy`     | A trusted bot's commands, relayed to its owner's ship and run there as the owner. |
+| `commands`   | A bot's slash command list, mirrored bot → owner for the owner's clients. |
 | `journey`    | Content-free OpenClaw DM and channel delivery telemetry.                |
 
-The app helper core keeps each module's logic in its own sub-core: `le-core` for lens, `ga-core` for gateway, `au-core` for automation, `po-core` for prompts, and the stateless `de-core` for deputy and `jo-core` for journey telemetry. Adding a stateful or protocol-bearing module means a new `sur/steward/<module>.hoon`, its own mark family, and a dispatch arm in the app — existing modules and marks are untouched.
+The app helper core keeps each module's logic in its own sub-core: `le-core` for lens, `ga-core` for gateway, `au-core` for automation, `po-core` for prompts, `co-core` for commands, and the stateless `de-core` for deputy and `jo-core` for journey telemetry. Adding a stateful or protocol-bearing module means a new `sur/steward/<module>.hoon`, its own mark family, and a dispatch arm in the app — existing modules and marks are untouched.
 
 ## state model
 
-State is versioned (`state-6` today), defined in the app file; `on-load` migrates older shapes forward one version per step. Cross-cutting config is top level; each module owns its own slice, typed from its own sur file:
+State is versioned (`state-7` today), defined in the app file; `on-load` migrates older shapes forward one version per step. Cross-cutting config is top level; each module owns its own slice, typed from its own sur file:
 
 ```
-state-6 (%6, current)
+state-7 (%7, current)
   owner       (unit ship)        shared owner config; ~ = inert
   bots        (set ship)         owner-side trusted lens bots
   lens        state:v1:lens      stored lens run records
@@ -52,6 +54,9 @@ state-6 (%6, current)
     pending   (map request-id pending-command)    bot-side commands awaiting the harness
     rewatch   (map ship [attempt=@ud wake=@da])   owner-side retries of nacked mirror watches
     sweep     @da                when the armed cleanup timer wakes
+  commands    state:v1:commands
+    lists     (map ship commands) per-ship command lists: the local projection and mirrored bots
+    rewatch   (map ship [attempt=@ud wake=@da])   owner-side retries of nacked mirror watches
 ```
 
 Migrations so far:
@@ -62,12 +67,13 @@ Migrations so far:
 - `%3 → %4`: every stored task gains `delivery`, and every `agentTurn` payload gains `tools-allow`. Both migrate as `~` and the harness's next projection supplies them, since the mirror is derived. A bot-side `pending-command` carries a task inside its `edit`, so pending commands are widened too rather than dropped. The pre-%4 shapes live in the sur under `+v0`, alongside the current ones, with `+widen-task` and `+widen-edit` beside them; `on-load` is their only caller.
 - `%4 → %5`: the prompts module arrives with an empty slice, and the automation slice gains `sweep`, the wake time of its armed cleanup timer. Both sweep times start in the past, so the load's reconcile step arms both sweeps and subscribes the trusted set to the new prompts feed. `state-4` (with its `automation-4` slice) and earlier remain only for `on-load`.
 - `%5 → %6`: the prompts allowlist gains `MEMORY.md`. The shape is unchanged; the tag marks the ships the load refreshes: it kicks the local harness feed, so a harness that stayed connected projects again under the wider allowlist, and re-watches every live mirror, since a `%5` owner dropped every snapshot that carried the file (see [owner-side mirroring](#owner-side-mirroring-1)). `state-5` remains only for `on-load`.
+- `%6 → %7`: the commands module arrives with an empty slice. The load's reconcile step watches every trusted bot's commands feed. `state-6` remains only for `on-load`.
 
 The automation `tasks` map holds one entry per ship: the **local projection** lives under `our`, written only by accepted `%project` actions, and each **mirrored remote bot** lives under its own ship, written only by facts from the subscription to that bot. The writers are disjoint by key, so the two never collide. Every entry follows the same presence rule: absent until its first projection or snapshot arrives, present (possibly empty) afterward — an empty entry means "synced, zero tasks", an absent one means "never synced". `state-1` is unreleased, so this shape replaced the earlier flat task map in place with no extra state version; `state-0-to-1` is unchanged (it initializes automation from the bunt, which yields an empty map).
 
 `owner` is shared: the lens module sends runs to it, and the gateway module treats its DMs as owner activity worth auto-replying to. `bots` is the owner-side allowlist of ships permitted to fan lens runs in (see the `%entry` gate below); managed via the core `%trust-bot`/`%untrust-bot` pokes. Clients read the set from `/x/v1/bots` and treat a trusted ship as the user's bot throughout the app: its DM is the bot screen, new workspaces invite it, and its DM posts drive onboarding. With several trusted ships the client prefers the user's Hosting bot, then takes the first in the scry's order (lowest `@p`), so trusting another ship can change which one is shown.
 
-`on-load` delegates to `load`, which decodes the persisted vase as `versioned-state` and migrates one version per step (`state-0-to-1` through `state-5-to-6`). Automation's migration never auto-subscribes an already-trusted bot set — its mirroring starts only from an explicit `%trust-bot` poke; the `%4 → %5` prompts step does subscribe them, and the `%5 → %6` step kicks the harness feed and re-watches the mirrors already live (see the prompts module). `on-save` always writes the current `state-6` shape. A malformed or unrecognized persisted state fails visibly during decode; it is not replaced with bunt state.
+`on-load` delegates to `load`, which decodes the persisted vase as `versioned-state` and migrates one version per step (`state-0-to-1` through `state-6-to-7`). Automation's migration never auto-subscribes an already-trusted bot set — its mirroring starts only from an explicit `%trust-bot` poke; the `%4 → %5` prompts step and the `%6 → %7` commands step do subscribe them, and the `%5 → %6` step kicks the harness feed and re-watches the mirrors already live (see the prompts module). `on-save` always writes the current `state-7` shape. A malformed or unrecognized persisted state fails visibly during decode; it is not replaced with bunt state.
 
 `run` (in `sur/steward/lens.hoon`):
 
@@ -173,7 +179,7 @@ Ames holds a poke for a ship it cannot reach and delivers it when the ship is ba
 
 Nothing is stored on either ship, so nothing is retried or replayed. A harness that is not watching when the answer arrives has given the command up, and the answer is dropped. An owner that is offline answers when it returns; the harness decides how long to wait.
 
-Being in `bots` is the whole authorization: `%trust-bot` now grants a bot these commands as well as lens fan-in and the automation and prompts mirrors, and `%untrust-bot` withdraws them. A ship that is its own bot relays to itself through the same pokes, and needs no entry in `bots`.
+Being in `bots` is the whole authorization: `%trust-bot` now grants a bot these commands as well as lens fan-in and the automation, prompts and commands mirrors, and `%untrust-bot` withdraws them. A ship that is its own bot relays to itself through the same pokes, and needs no entry in `bots`.
 
 ## module: journey
 
@@ -384,9 +390,37 @@ All routes sit under the shared `/steward` binding and need a session logged in 
 
 A `POST` without a JSON content type gets 415 before anything else. Any other method on these paths is 405, and any other path under `/steward/~/v1/prompts` is 404. Every prompts 4xx reports to `%logs` as `HTTP Error`, on the owner and on the bot (for `/project` and `/finalize`); the dispatcher's own 404 reports at `%dbug`.
 
+## module: commands
+
+A bot's slash commands reach its owner's clients without a client change per command. The bot's harness gives `%steward` its whole list; the owner's `%steward` watches each trusted bot's list and keeps it; a client reads every list from its own ship at `/x/v1/commands`. It is the projection half of the prompts module: no edits, no sweep, no HTTP routes.
+
+A command is `[name description hint owner-only]`, a list is `(list command)` in the bot's order, and `lists` keeps one per ship: the local projection under `our`, each mirrored bot under its own ship. An absent entry means never synced; a present empty one means the bot has no commands.
+
+The v1 limits, checked on `%project` and again on every mirrored list:
+
+- `name`: no leading slash, 1 to 32 bytes, first `a-z`, the rest `a-z`, `0-9` or `-`.
+- `description`: 1 to 256 bytes. `hint`: 0 to 256 bytes, `''` for none.
+- A list: at most 64 commands, names unique.
+
+An owner older than its bot drops a whole list that breaks its limits, so widening any of them later means refreshing every mirror after the upgrade, as the `%5 → %6` prompts step does.
+
+### projection
+
+The local harness pokes `%steward-commands-action-1` `[%project commands]`, local only. An invalid list crashes the poke and stores nothing. A list different from the stored one, including the first, even when empty, replaces the `our` entry and goes out as `[%set our commands]` on `/v1/commands`; the same list again is silent.
+
+### feed: `/v1/commands`
+
+Admits the local ship and the configured owner, as `/v1/automation/tasks` does. A subscriber first gets `[%set our commands]`, or `[%gone our]` when this ship has no list, so an owner drops what it kept for a bot that has since been wiped. The feed carries only this ship's own list: an owner does not republish what it mirrors. When core `%configure` replaces the owner, the previous owner is kicked off this path.
+
+### owner-side mirroring
+
+`%trust-bot` watches the bot's `/v1/commands` on wire `/commands/list/<bot>`, guarded on `wex.bowl` and skipping the local ship, as prompts does. `%untrust-bot` leaves the watch, clears the retry and deletes the bot's entry, with no fact. Every load also watches any trusted bot whose watch is missing and has no retry still ahead, which is how a ship upgrading into `%7` subscribes the bots it already trusts.
+
+A fact applies only while the bot is still trusted, and only to the wire's bot: `[%set bot commands]` replaces its entry and `[%gone bot]` deletes it. An update naming another ship, or a list the limits refuse, is dropped with a `Mirror Fact Rejected` log line rather than a crash, which would replay the same fact on the re-watch. A `%kick` re-watches while the bot is trusted. A nacked watch, usually a bot whose desk predates the module, keeps the stored list and is retried on the prompts backoff (1, 2, 4 … minutes, capped at an hour) on `/commands/rewatch/<bot>/<wake>`, with one retry chain per bot; a positive ack or an untrust clears it. Each nack reports `Mirror Watch Nacked` as a `%fail` at `%info`.
+
 ## poke surface
 
-Twelve inbound marks, each ownership-gated to admit exactly the right source: the core, lens and gateway actions, an action and a command for each of automation and prompts, the deputy action, command and response, the notebook receipt, and Eyre's `%handle-http-request`.
+Thirteen inbound marks, each ownership-gated to admit exactly the right source: the core, lens and gateway actions, an action and a command for each of automation and prompts, the deputy action, command and response, the notebook receipt, the commands action, and Eyre's `%handle-http-request`.
 
 ### `%steward-action-1` (core config) — `src == our`
 
@@ -402,7 +436,7 @@ Twelve inbound marks, each ownership-gated to admit exactly the right source: th
 
 `%trust-bot`/`%untrust-bot` manage the owner-side `bots` allowlist that gates lens `%entry` fan-in and [deputy commands](#module-deputy). Trust is explicit and ship-class-agnostic — a bot may be a planet, moon, comet, star, or galaxy, and moon sponsorship is **not** an auto-trust.
 
-The same pokes also drive the [owner-side automation mirror](#owner-side-mirroring): `%trust-bot` ensures a subscription to the bot's `/v1/automation/tasks` (idempotent, guarded on `wex.bowl`), and `%untrust-bot` leaves it and deletes that bot's entry. Both are automation no-ops for the local ship. `%configure` with a new owner additionally kicks the replaced owner off `/v1/automation/tasks`.
+The same pokes also drive the [owner-side automation mirror](#owner-side-mirroring): `%trust-bot` ensures a subscription to the bot's `/v1/automation/tasks` (idempotent, guarded on `wex.bowl`), and `%untrust-bot` leaves it and deletes that bot's entry. Both are automation no-ops for the local ship. `%configure` with a new owner additionally kicks the replaced owner off `/v1/automation/tasks`. Trust changes drive the [prompts](#owner-side-mirroring-1) and [commands](#owner-side-mirroring-2) mirrors the same way, and a replaced owner is kicked off their feeds too.
 
 ### `%steward-lens-action-1` (lens)
 
@@ -507,6 +541,16 @@ The owner → bot leg, and the fact the harness receives. Noun only.
 
 The owner forwards a notebook creation receipt. The bot checks that the result is a notebook hosted by the sender and publishes it only to local subscribers on `/v1/deputy/<uv>/notebook` for that request ID.
 
+### `%steward-commands-action-1` (commands, `action`) — `src == our`
+
+The local harness's command list. Noun only.
+
+```
+[%project =commands]
+```
+
+Crashes on a list the [v1 limits](#module-commands) refuse.
+
 ### `%handle-http-request` — Eyre
 
 The HTTP surface for both modules' edit loops, described under automation's [HTTP surface](#http-surface) and prompts' [HTTP routes](#http-routes).
@@ -532,6 +576,10 @@ The deputy module has two local subscription paths.
 
 - `/v1/deputy/<uv>` (local only): one `%steward-deputy-response-1` fact (`response`) when the command with that id is answered, then a kick. Nothing is replayed to a later subscriber.
 - `/v1/deputy/<uv>/notebook` (local only) carries the optional `%notes-response-1` notebook summary before the deputy result. The path closes when the command ends.
+
+The commands module has one path:
+
+- `/v1/commands` (local **or** configured owner): `%steward-commands-update-1` facts (`update:v1:commands`, noun only) — `[%set our commands]` or `[%gone our]` on subscribe, then `[%set our commands]` whenever the local list changes. Only this ship's own list. See [feed](#feed-v1commands).
 
 Bare `/v1/automation` binds nothing — the feed is `tasks`, not the namespace root.
 
@@ -559,6 +607,17 @@ With no entries at all the snapshot's exact JSON shape is `{ "tasks": {} }`. The
 - `/x/v1/gateway/owner-activity` → `%noun` `@da` — timestamp of the most recent owner DM.
 - `/x/v1/prompts/files` → `%steward-prompts-files-1` `(map ship prompts:v1:prompts)` — the complete ship-keyed file map, the same value as `GET /steward/~/v1/prompts/files`.
 - `/x/v1/prompts/names` → `%steward-prompts-names-1` `(set @t)` — the file names a projection may carry. Grows to a JSON array of strings in text order. The harness reads it before every projection (see [projection](#projection)). Served from %groups 12.5.0.
+- `/x/v1/commands` → `%steward-commands-1` `(map ship commands:v1:commands)` — every list this ship holds: its own under `our` and each trusted bot's. Grows to an object keyed by `@p`, each value that ship's list in order; `hint` is left out when empty:
+
+```json
+{
+  "~sampel-palnet": [
+    { "name": "model", "description": "Show or change model and provider", "hint": "model-id | provider/model-id", "ownerOnly": false },
+    { "name": "help", "description": "Show the commands", "ownerOnly": false }
+  ]
+}
+```
+
 - `/x/v1/automation/tasks` → `%steward-automation-tasks-1` `(map ship (map @t task:v1:automation))` — the complete per-ship task state, for client backfill. The scry has its own mark — marks are never shared between facts and scries — carrying the raw ship-keyed map.
 
 The automation scry grows to the bare ship-keyed object, each value that ship's ID-keyed task map:
@@ -585,11 +644,11 @@ With no entries at all the exact JSON shape is `{}`. Task values use the support
 
 ## lifecycle and invariants
 
-- `on-init` creates `state-6`, subscribes to `%activity /v5`, `%chat /v4`, and `%channels /v4`, seeds the default lens retention cap, and leaves automation and prompts empty. There is no lens prune timer (retention is count-only, enforced on insert/configure).
-- `on-load` delegates to `load`, which migrates one version per step (`state-0-to-1` through `state-5-to-6`) in the same shape as `%activity`'s `load`. A migration step emits cards in two cases: the `bot-liveness` seed for a `%0` bot whose gateway is already `%up` or `%down` (owner configured), since heartbeats advertise only on an up transition and an already-up gateway would otherwise stay unknown until its next restart; and the `%5 → %6` kick of the harness feed and re-watch of every live prompts mirror (see the prompts module). Decode or migration failure is visible and never resets to bunt. `on-save` writes `state-6`.
-- `on-init` and every load end in `reconcile`, which restores what state cannot carry. A suspended agent's due Behn wakes are dropped, a crashed sweep discards its own re-arm, and a mirror watch can be lost to a nack or a kick that never arrived. So `reconcile` re-emits the Eyre binding for `/steward`; re-watches any missing `%activity`, `%chat` or `%channels` subscription; re-arms each module's sweep whose recorded wake has passed; and re-watches every trusted bot's automation and prompts feed whose wire is missing, except a prompts bot whose retry is still ahead. Each step acts only on what is missing, so a load with everything live emits just the Eyre binding. This is also how the upgrade into `%5` arms both sweeps and subscribes the trusted set to the prompts feed.
-- Wires: lens send on `/lens/send/[owner-p]/[id-t]`, lens retry relay on `/lens/retry/[bot-p]/[id-t]`, the gateway lease timer on `/gateway/lease-check`, gateway auto-reply/notice DM sends on `/gateway/dm/send`, liveness publication to `%contacts` on `/gateway/liveness`, journey observations on `/journey/chat` and `/journey/channels`, journey log pokes on `/journey/logs`, the owner-side automation watches on `/automation/tasks/[bot-p]`, the automation sweep on `/automation/cleanup/[wake-da]`, and for prompts the owner-side mirror watches on `/prompts/files/[bot-p]`, their retry timers on `/prompts/rewatch/[bot-p]/[wake-da]`, the per-request owner → bot legs on `/prompts/req/[bot-p]/[uv]/{watch,poke,wake}`, and the sweep on `/prompts/cleanup/[wake-da]`. Deputy uses `/deputy/command/[uv]` for a bot's relay to its owner, `/deputy/run/[bot-p]/[uv]` for the owner's poke at a local agent, `/deputy/notebook/[bot-p]/[uv]` for the Notes poke and receipt watch, `/deputy/bucket/[bot-p]/[uv]` for its watch and poke at `%buckets`, `/deputy/denial` for the refusal sent to a ship that is not a trusted bot, and `/deputy/response` for every answer sent back to a bot. A sweep or retry wake whose time does not match the one recorded in state is stale and ignored. Everything arriving on an automation or prompts mirror wire is applied only for the ship in the wire (facts naming other ships are ignored). The activity and journey subscriptions are re-watched on `%kick`; an automation watch is re-watched on `%kick` iff its bot is still trusted. Poke/DM nacks are logged and ignored (Ames retries); a nacked automation watch is logged and re-sent on the next load or `%trust-bot` re-poke, while a nacked prompts mirror watch is retried on a backoff (see [owner-side mirroring](#owner-side-mirroring-1)). A kicked prompts request watch re-subscribes while its bot is still managed. A kicked deputy bucket watch is dropped: the command gets no answer, and the bot's harness reports that.
-- `on-watch` auth is per-path: lens and gateway paths require `=(src our)`; `/v1/automation/tasks` and `/v1/prompts/files` also admit the configured owner, the two `/v1/*/request/<owner>/<uv>` paths admit only that owner, and the harness, local request and deputy paths are local only. Rejection is a crash (watch nack). Dotket `on-peek` calls execute locally against current state without caller-source authorization. Core, gateway, and automation pokes are local only; lens applies its per-action source rules to admit trusted bot runs and owner relays, and deputy runs a trusted bot's command, answers any other ship's with a refusal, and admits the configured owner's response.
+- `on-init` creates `state-7`, subscribes to `%activity /v5`, `%chat /v4`, and `%channels /v4`, seeds the default lens retention cap, and leaves automation, prompts and commands empty. There is no lens prune timer (retention is count-only, enforced on insert/configure).
+- `on-load` delegates to `load`, which migrates one version per step (`state-0-to-1` through `state-6-to-7`) in the same shape as `%activity`'s `load`. A migration step emits cards in two cases: the `bot-liveness` seed for a `%0` bot whose gateway is already `%up` or `%down` (owner configured), since heartbeats advertise only on an up transition and an already-up gateway would otherwise stay unknown until its next restart; and the `%5 → %6` kick of the harness feed and re-watch of every live prompts mirror (see the prompts module). Decode or migration failure is visible and never resets to bunt. `on-save` writes `state-7`.
+- `on-init` and every load end in `reconcile`, which restores what state cannot carry. A suspended agent's due Behn wakes are dropped, a crashed sweep discards its own re-arm, and a mirror watch can be lost to a nack or a kick that never arrived. So `reconcile` re-emits the Eyre binding for `/steward`; re-watches any missing `%activity`, `%chat` or `%channels` subscription; re-arms each module's sweep whose recorded wake has passed; and re-watches every trusted bot's automation, prompts and commands feed whose wire is missing, except a prompts or commands bot whose retry is still ahead. Each step acts only on what is missing, so a load with everything live emits just the Eyre binding. This is also how the upgrade into `%5` arms both sweeps and subscribes the trusted set to the prompts feed, and the upgrade into `%7` subscribes it to the commands feed.
+- Wires: lens send on `/lens/send/[owner-p]/[id-t]`, lens retry relay on `/lens/retry/[bot-p]/[id-t]`, the gateway lease timer on `/gateway/lease-check`, gateway auto-reply/notice DM sends on `/gateway/dm/send`, liveness publication to `%contacts` on `/gateway/liveness`, journey observations on `/journey/chat` and `/journey/channels`, journey log pokes on `/journey/logs`, the owner-side automation watches on `/automation/tasks/[bot-p]`, the automation sweep on `/automation/cleanup/[wake-da]`, and for prompts the owner-side mirror watches on `/prompts/files/[bot-p]`, their retry timers on `/prompts/rewatch/[bot-p]/[wake-da]`, the per-request owner → bot legs on `/prompts/req/[bot-p]/[uv]/{watch,poke,wake}`, and the sweep on `/prompts/cleanup/[wake-da]`, and for commands the owner-side mirror watches on `/commands/list/[bot-p]` and their retry timers on `/commands/rewatch/[bot-p]/[wake-da]`. Deputy uses `/deputy/command/[uv]` for a bot's relay to its owner, `/deputy/run/[bot-p]/[uv]` for the owner's poke at a local agent, `/deputy/notebook/[bot-p]/[uv]` for the Notes poke and receipt watch, `/deputy/bucket/[bot-p]/[uv]` for its watch and poke at `%buckets`, `/deputy/denial` for the refusal sent to a ship that is not a trusted bot, and `/deputy/response` for every answer sent back to a bot. A sweep or retry wake whose time does not match the one recorded in state is stale and ignored. Everything arriving on an automation, prompts or commands mirror wire is applied only for the ship in the wire (facts naming other ships are ignored). The activity and journey subscriptions are re-watched on `%kick`; an automation watch is re-watched on `%kick` iff its bot is still trusted. Poke/DM nacks are logged and ignored (Ames retries); a nacked automation watch is logged and re-sent on the next load or `%trust-bot` re-poke, while a nacked prompts or commands mirror watch is retried on a backoff (see [owner-side mirroring](#owner-side-mirroring-1)). A kicked prompts request watch re-subscribes while its bot is still managed. A kicked deputy bucket watch is dropped: the command gets no answer, and the bot's harness reports that.
+- `on-watch` auth is per-path: lens and gateway paths require `=(src our)`; `/v1/automation/tasks`, `/v1/prompts/files` and `/v1/commands` also admit the configured owner, the two `/v1/*/request/<owner>/<uv>` paths admit only that owner, and the harness, local request and deputy paths are local only. Rejection is a crash (watch nack). Dotket `on-peek` calls execute locally against current state without caller-source authorization. Core, gateway, automation and commands pokes are local only; lens applies its per-action source rules to admit trusted bot runs and owner relays, and deputy runs a trusted bot's command, answers any other ship's with a refusal, and admits the configured owner's response.
 
 ## reporting
 
@@ -620,6 +679,8 @@ Every automation event carries `flow: steward-automation`, and each one names th
 The two expiries are the ones worth alerting on. `Request Expired` means a client asked for an edit and nothing ever came back; `Command Expired` means the bot accepted a command its harness never answered.
 
 Prompts sends these events with `flow: steward-prompts`: `Mirror Watch Nacked` (owner, a `%fail` at `%info`, with `bot` and the nack's trace), `Mirror Fact Rejected` (owner, `%warn`, with `bot` and `update`), `Request Expired` (owner, `%warn`, with `requestId` and `bot`), `Command Expired` (bot, `%warn`, with `requestId` and `requester`), and `HTTP Error` (`%info`, with `status` and `detail`, on owner and bot). Its two expiries mean the same as automation's. `Request Expired` fires only when the bot was unreachable for two hours, since a reachable bot closes an unanswered request itself. Unknown-route requests are answered by the shared dispatcher and log `HTTP Error` at `%dbug`, under no flow.
+
+Commands sends two events with `flow: steward-commands`, both on the owner: `Mirror Watch Nacked` (a `%fail` at `%info`, with `bot` and the nack's trace) and `Mirror Fact Rejected` (`%warn`, with `bot` and `update`, for an update naming another ship or a list the limits refuse).
 
 Deputy sends these events with `flow: steward-deputy`, each with `commandId`: `Command Relayed` (bot, `%dbug`, with `owner`), `Command Nacked` (bot, a `%fail` at `%warn`, with the owner's nack), `Command Run` (owner, `%info`, with `bot` and `command`, the command's tag), `Command Denied` (owner, `%info`, with `bot` and `command`, for a ship that is not a trusted bot), `Command Barred` (owner, `%info`, with `bot`, for a group this ship does not host or have, or a channel name it already uses), `Command Expired` (owner, `%info`, with `bot`, for a command that arrived too late), `Command Failed` (owner, a `%fail` at `%warn`, with `bot` and the local agent's nack or `%buckets`' error), `Bucket Watch Nacked` (owner, a `%fail` at `%warn`, with `bot`) and `Response Nacked` (owner, a `%fail` at `%error`). `Command Run` is the record of what a bot did as the owner.
 
