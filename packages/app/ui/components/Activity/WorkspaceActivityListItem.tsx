@@ -24,7 +24,7 @@ export const WorkspaceActivityListItem = React.memo(
     isUnread: boolean;
     onPress: (row: logic.WorkspaceActivityRow, channel: db.Channel) => void;
   }) {
-    const newest = row.posts[row.posts.length - 1];
+    const newest = row.newest;
     const channelTitle = useChannelTitle(channel ?? null) ?? '';
     const handlePress = useCallback(() => {
       if (channel) {
@@ -61,7 +61,7 @@ export const WorkspaceActivityListItem = React.memo(
               post={{
                 authorId: newest.authorId,
                 textContent: newest.textContent || newest.title,
-                hidden: newest.hidden ?? false,
+                hidden: false,
               }}
             />
             <RowSummary row={row} />
@@ -83,7 +83,7 @@ function RowSummary({ row }: { row: logic.WorkspaceActivityRow }) {
   if (row.isMention) {
     return <ListItem.Subtitle>Mentioned you</ListItem.Subtitle>;
   }
-  const count = row.posts.length;
+  const count = row.count;
   if (count === 1) {
     return null;
   }

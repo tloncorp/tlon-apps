@@ -10,6 +10,7 @@ import {
   isWorkspaceActivityRowUnread,
   placeWorkspaceActivityLines,
   postMentions,
+  rowFromStretchItem,
 } from './workspaceActivity';
 
 const MIN = 60 * 1000;
@@ -56,7 +57,7 @@ describe('groupWorkspaceActivity', () => {
       post({ sentAt: 28 * MIN }),
       post({ sentAt: 28 * MIN + QUIET }),
     ]);
-    expect(rows.map((row) => row.posts.length)).toEqual([1, 3]);
+    expect(rows.map((row) => row.count)).toEqual([1, 3]);
     expect(rows[1].closesAt).toBe(28 * MIN + QUIET);
   });
 
@@ -70,7 +71,7 @@ describe('groupWorkspaceActivity', () => {
     expect(rows).toHaveLength(3);
     const thread = rows.find((row) => row.parentId === 'root');
     expect(thread?.kind).toBe('replies');
-    expect(thread?.posts).toHaveLength(2);
+    expect(thread?.count).toBe(2);
   });
 
   test('a mention of the viewer is a row of its own', () => {
@@ -83,8 +84,11 @@ describe('groupWorkspaceActivity', () => {
       { currentUserId: ME }
     );
     expect(rows).toHaveLength(2);
-    expect(rows.find((row) => row.isMention)?.posts).toEqual([mention]);
-    expect(rows.find((row) => !row.isMention)?.posts).toHaveLength(2);
+    expect(rows.find((row) => row.isMention)).toMatchObject({
+      count: 1,
+      firstPostId: mention.id,
+    });
+    expect(rows.find((row) => !row.isMention)?.count).toBe(2);
   });
 
   test('a mention flag from the database wins over the content', () => {
@@ -264,10 +268,10 @@ describe('placeWorkspaceActivityLines', () => {
     );
     const [eng, design] = placed.beforePost.get('main')!;
     expect(eng.channelId).toBe('chat/~zod/eng');
-    expect(design.posts).toHaveLength(2);
+    expect(design.count).toBe(2);
     expect(design.authorIds).toEqual(['~bus', '~ten']);
     expect([design.firstAt, design.lastAt]).toEqual([0, 2 * 60 * MIN]);
-    expect(placed.trailing.map((row) => row.posts.length)).toEqual([1]);
+    expect(placed.trailing.map((row) => row.count)).toEqual([1]);
   });
 
   test('replies in several threads share a line, mentions do not', () => {
@@ -382,5 +386,43 @@ describe('isWorkspaceActivityRowUnread', () => {
     };
     expect(isWorkspaceActivityRowUnread(thread, unreads)).toBe(true);
     expect(isWorkspaceActivityRowUnread(row, unreads)).toBe(false);
+  });
+});
+
+describe('rowFromStretchItem', () => {
+  const item = {
+    id: 'chat/~zod/design::170.1',
+    at: 40 * MIN,
+    isMention: false,
+    channelId: 'chat/~zod/design',
+    parentId: null,
+    firstPostId: '170.1',
+    lastPostId: '170.9',
+    count: 9,
+    authorIds: ['~bus', '~ten'],
+    firstAt: 10 * MIN,
+    lastAt: 25 * MIN,
+    previewText: 'see you there',
+  };
+
+  test('a stretch closes when the ship filed it', () => {
+    expect(rowFromStretchItem(item)).toMatchObject({
+      key: item.id,
+      kind: 'messages',
+      count: 9,
+      firstPostId: '170.1',
+      newest: { id: '170.9', authorId: '~bus', textContent: 'see you there' },
+      closesAt: 40 * MIN,
+      isMention: false,
+    });
+  });
+
+  test('the channel and thread give the kind', () => {
+    const kinds = [
+      { channelId: 'heap/~zod/ideas', parentId: null },
+      { channelId: 'diary/~zod/notes', parentId: null },
+      { channelId: 'chat/~zod/design', parentId: '170.0' },
+    ].map((where) => rowFromStretchItem({ ...item, ...where }).kind);
+    expect(kinds).toEqual(['posts', 'notes', 'replies']);
   });
 });

@@ -3,7 +3,13 @@ import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
 import { Icon, Pressable, Text } from '@tloncorp/ui';
 import { differenceInCalendarDays, format, isSameDay } from 'date-fns';
-import React, { ReactElement, useCallback, useMemo, useState } from 'react';
+import React, {
+  ReactElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { XStack, YStack } from 'tamagui';
 
 import { useOpenWorkspaceActivityRow } from '../../../hooks/useOpenWorkspaceActivityRow';
@@ -42,6 +48,7 @@ export function useWorkspaceActivityLines(
   const isMainChat = !!mainChat && mainChat.id === channel.id;
   const rows = store.useWorkspaceActivity(isMainChat ? channel.groupId : null);
   const now = useWorkspaceLineClock(rows, channel.id);
+  useStretchesForHistory(isMainChat ? channel.groupId : null, posts);
 
   const lines = useUnchangedLines(
     useMemo(
@@ -81,7 +88,7 @@ export function useWorkspaceActivityLines(
         key: group
           .map(
             (row) =>
-              `${row.key}+${row.posts.length}@${channelsById.get(row.channelId)?.title ?? ''}`
+              `${row.key}+${row.count}@${channelsById.get(row.channelId)?.title ?? ''}`
           )
           .join('|'),
         element: (
@@ -113,6 +120,33 @@ export function useWorkspaceActivityLines(
 }
 
 /**
+ * On a desk that runs %stretches, fetches the stretches filed while the
+ * loaded history was written, so lines appear however far back it goes. It
+ * fetches again only when older posts load.
+ */
+function useStretchesForHistory(
+  groupId: string | null | undefined,
+  posts: db.Post[] | null | undefined
+) {
+  const fromShip = store.useDeskSupportsStretches();
+  const oldest = useMemo(
+    () =>
+      posts?.length
+        ? posts.reduce((min, post) => Math.min(min, post.sentAt), Infinity)
+        : null,
+    [posts]
+  );
+  useEffect(() => {
+    if (!fromShip || !groupId || oldest === null) {
+      return;
+    }
+    store.syncWorkspaceActivityRange(groupId, oldest, Date.now()).catch(() => {
+      // The lines fall back to what is already stored.
+    });
+  }, [fromShip, groupId, oldest]);
+}
+
+/**
  * The lines from the last render when they would show the same thing. The
  * rows are rebuilt after every post in the workspace, but a new message
  * elsewhere rarely changes a line, and new line objects would make the chat
@@ -123,7 +157,7 @@ function useUnchangedLines(lines: Row[]) {
     .map((row) =>
       [
         row.key,
-        row.posts.length,
+        row.count,
         row.firstAt,
         row.lastAt,
         row.authorIds.join(','),

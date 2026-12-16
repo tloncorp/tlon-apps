@@ -76,6 +76,7 @@ interface Config extends Pick<ClientParams, 'onQuitOrReset'> {
   deskServesRosterPages: boolean | null;
   deskSupportsStewardBots: boolean | null;
   deskKeepsDiscoveryCursor: boolean | null;
+  deskSupportsStretches: boolean | null;
 }
 
 type Predicate = (event: any, mark: string) => boolean;
@@ -214,6 +215,7 @@ const config: Config = {
   // Guarded requests refuse only false.
   deskSupportsStewardBots: null,
   deskKeepsDiscoveryCursor: null,
+  deskSupportsStretches: null,
 };
 
 type ClientResolver = () => Urbit | null | undefined;
@@ -513,6 +515,32 @@ export const getDeskKeepsDiscoveryCursorState = (): boolean | null => {
   return config.deskKeepsDiscoveryCursor;
 };
 
+const deskSupportsStretchesListeners = new Set<() => void>();
+
+// Whether the connected backend runs %stretches. Workspace activity reads
+// from it when it does, and groups the client's own posts when it doesn't;
+// views listen so that they switch once sync start resolves it.
+export const setDeskSupportsStretches = (value: boolean | null) => {
+  const changed = config.deskSupportsStretches !== value;
+  config.deskSupportsStretches = value;
+  if (changed) {
+    deskSupportsStretchesListeners.forEach((listener) => listener());
+  }
+};
+
+export const getDeskSupportsStretchesState = (): boolean | null => {
+  return config.deskSupportsStretches;
+};
+
+export const onDeskSupportsStretchesChange = (
+  listener: () => void
+): (() => void) => {
+  deskSupportsStretchesListeners.add(listener);
+  return () => {
+    deskSupportsStretchesListeners.delete(listener);
+  };
+};
+
 export const client = new Proxy(
   {},
   {
@@ -693,6 +721,7 @@ export function internalRemoveClient() {
   setDeskServesRosterPages(null);
   setDeskSupportsStewardBots(null);
   setDeskKeepsDiscoveryCursor(null);
+  setDeskSupportsStretches(null);
 }
 
 function printEndpoint(endpoint: UrbitEndpoint) {

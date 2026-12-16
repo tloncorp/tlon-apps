@@ -307,6 +307,36 @@ export const attestationRelations = relations(attestations, ({ one }) => ({
   }),
 }));
 
+/**
+ * A group's activity as %stretches keeps it on the ship: closed stretches of
+ * talk, posts that mention us, and stretches still open, each at when it was
+ * filed or will close.
+ */
+export const workspaceActivityItems = sqliteTable(
+  'workspace_activity_items',
+  {
+    id: text('id').primaryKey(),
+    groupId: text('group_id').notNull(),
+    at: timestamp('at').notNull(),
+    isMention: boolean('is_mention').notNull(),
+    channelId: text('channel_id').notNull(),
+    parentId: text('parent_id'),
+    firstPostId: text('first_post_id').notNull(),
+    lastPostId: text('last_post_id').notNull(),
+    count: integer('count').notNull(),
+    authorIds: text('author_ids', { mode: 'json' }).$type<string[]>().notNull(),
+    firstAt: timestamp('first_at').notNull(),
+    lastAt: timestamp('last_at').notNull(),
+    previewText: text('preview_text'),
+  },
+  (table) => ({
+    groupAtIndex: index('workspace_activity_items_group_at').on(
+      table.groupId,
+      table.at
+    ),
+  })
+);
+
 export const channelUnreads = sqliteTable(
   'channel_unreads',
   {

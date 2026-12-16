@@ -34,4 +34,5 @@ export * from './blockingActions';
 export * from './metagrabActions';
 export * from './lensActions';
 export * from './botReplyFeedback';
+export * from './workspaceActivity';
 export { useChannelContext } from './useChannelContext';
