@@ -3,13 +3,16 @@ import { describe, expect, test } from 'vitest';
 
 import {
   WORKSPACE_ACTIVITY_QUIET_MS,
+  bucketFileActivityItem,
   describeWorkspaceActivityLine,
   getLatestWorkspaceActivityLine,
   getWorkspaceActivityLines,
   groupWorkspaceActivity,
   isWorkspaceActivityRowUnread,
+  notesNoteActivityItem,
   placeWorkspaceActivityLines,
   postMentions,
+  splitWorkspaceActivityDays,
 } from './workspaceActivity';
 
 const MIN = 60 * 1000;
@@ -300,6 +303,97 @@ describe('placeWorkspaceActivityLines', () => {
   });
 });
 
+describe('workspace activity across days', () => {
+  // Local times, away from midnight, as the chat's day dividers count days.
+  const at = (day: number, hour: number) =>
+    new Date(2026, 11, day, hour).getTime();
+  const lines = (posts: db.Post[]) =>
+    getWorkspaceActivityLines(groupWorkspaceActivity(posts), {
+      now: at(20, 12),
+      mainChatId: 'main',
+    });
+
+  test("a channel's rows from two days stay apart", () => {
+    const { trailing } = placeWorkspaceActivityLines(
+      lines([post({ sentAt: at(14, 20) }), post({ sentAt: at(15, 9) })]),
+      []
+    );
+    expect(trailing.map((row) => row.lastAt)).toEqual([at(14, 20), at(15, 9)]);
+  });
+
+  test('rows on the next post’s day go under its divider; earlier ones open their day', () => {
+    const { beforePost } = placeWorkspaceActivityLines(
+      lines([
+        post({ sentAt: at(14, 20) }),
+        post({ sentAt: at(14, 21), channelId: 'chat/~zod/eng' }),
+        post({ sentAt: at(15, 8) }),
+      ]),
+      [
+        { id: 'before', sentAt: at(13, 18) },
+        { id: 'next', sentAt: at(15, 10) },
+      ]
+    );
+    const days = splitWorkspaceActivityDays(beforePost.get('next')!, {
+      previousAt: at(13, 18),
+      nextAt: at(15, 10),
+    });
+    expect(
+      days.map((day) => [day.rows.length, day.withNextPost, day.opensDay])
+    ).toEqual([
+      [2, false, true],
+      [1, true, false],
+    ]);
+  });
+
+  test('a row still open at midnight goes above the next day’s first post', () => {
+    const lastAt = new Date(2026, 11, 14, 23, 55).getTime();
+    const afterMidnight = new Date(2026, 11, 15, 0, 5).getTime();
+    const { beforePost, trailing } = placeWorkspaceActivityLines(
+      lines([post({ sentAt: lastAt })]),
+      [
+        { id: 'first', sentAt: afterMidnight },
+        { id: 'second', sentAt: new Date(2026, 11, 15, 0, 20).getTime() },
+      ],
+      { hasOlderPosts: false }
+    );
+    expect([...beforePost.keys()]).toEqual(['first']);
+    expect(trailing).toEqual([]);
+    expect(
+      getLatestWorkspaceActivityLine(
+        groupWorkspaceActivity([post({ sentAt: lastAt })]),
+        {
+          now: at(20, 12),
+          mainChatId: 'main',
+          lastPostSentAt: afterMidnight,
+        }
+      )
+    ).toBeNull();
+  });
+
+  test('rows on the previous post’s day need no divider of their own', () => {
+    const rows = lines([post({ sentAt: at(14, 20) })]);
+    expect(
+      splitWorkspaceActivityDays(rows, {
+        previousAt: at(14, 18),
+        nextAt: at(15, 10),
+      }).map((day) => day.opensDay)
+    ).toEqual([false]);
+  });
+
+  test('trailing rows open each new day after the last post', () => {
+    const rows = lines([
+      post({ sentAt: at(14, 20) }),
+      post({ sentAt: at(15, 9) }),
+    ]);
+    expect(
+      splitWorkspaceActivityDays(rows, {
+        previousAt: at(14, 18),
+        nextAt: null,
+      }).map((day) => day.opensDay)
+    ).toEqual([false, true]);
+  });
+});
+
 describe('postMentions', () => {
   test('matches the ship in inline content', () => {
     const content = [{ inline: ['hi ', { ship: ME }] }];
@@ -382,5 +476,81 @@ describe('isWorkspaceActivityRowUnread', () => {
     };
     expect(isWorkspaceActivityRowUnread(thread, unreads)).toBe(true);
     expect(isWorkspaceActivityRowUnread(row, unreads)).toBe(false);
+  });
+});
+
+describe('files and notes', () => {
+  const BUCKET = 'buckets/~zod/docs';
+  const file = (entryId: number, parentId: number | null, seconds: number) =>
+    bucketFileActivityItem({
+      channelId: BUCKET,
+      entryId,
+      parentId,
+      createdBy: '~ten',
+      createdAt: seconds,
+    });
+  const note = (noteId: string, at: number) =>
+    notesNoteActivityItem({
+      channelId: 'notes/~zod/plans',
+      noteId,
+      authorId: '~ten',
+      at,
+      title: `Note ${noteId}`,
+      edited: false,
+    });
+
+  test('a file is timed in milliseconds from the manifest’s seconds', () => {
+    const item = file(7, 3, 1_700_000_000);
+    expect(item).toMatchObject({ id: '7', parentId: '3', type: 'file' });
+    expect(item.sentAt).toBe(1_700_000_000_000);
+  });
+
+  test('files share a row per folder until 15 quiet minutes pass', () => {
+    const rows = groupWorkspaceActivity([
+      file(1, 3, 0),
+      file(2, 3, 60),
+      file(3, null, 120),
+      file(4, 3, 120 + QUIET / 1000),
+    ]);
+    expect(
+      rows.map((row) => [row.kind, row.posts.map((item) => item.id)])
+    ).toEqual([
+      ['files', ['4']],
+      ['files', ['3']],
+      ['files', ['1', '2']],
+    ]);
+  });
+
+  test('every note is a row of its own, and stays one in the main chat', () => {
+    const rows = groupWorkspaceActivity([note('1', 0), note('2', MIN)]);
+    expect(rows).toHaveLength(2);
+    const { trailing } = placeWorkspaceActivityLines(
+      getWorkspaceActivityLines(rows, { now: 60 * MIN, mainChatId: 'main' }),
+      []
+    );
+    expect(trailing.map((row) => row.posts[0].title)).toEqual([
+      'Note 1',
+      'Note 2',
+    ]);
+  });
+
+  test('a folder’s files add up in the main chat; other folders stay apart', () => {
+    const rows = groupWorkspaceActivity([
+      file(1, 3, 0),
+      file(2, 4, 60),
+      file(3, 3, 3600),
+    ]);
+    const { trailing } = placeWorkspaceActivityLines(
+      getWorkspaceActivityLines(rows, {
+        now: 3 * 3600 * 1000,
+        mainChatId: 'main',
+      }),
+      []
+    );
+    expect(trailing.map(describeWorkspaceActivityLine)).toEqual([
+      'New file',
+      '2 new files',
+    ]);
+    expect(trailing[1].posts.map((item) => item.id)).toEqual(['1', '3']);
   });
 });
