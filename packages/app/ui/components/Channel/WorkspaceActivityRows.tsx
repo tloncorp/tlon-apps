@@ -114,45 +114,48 @@ function RowFrame({
     openRow(row, channel);
   }, [channel, openRow, row]);
 
+  // The whole row opens its source; tiles, notes and files inside it keep
+  // their own targets.
   return (
-    <YStack paddingHorizontal="$l" paddingTop="$l" paddingBottom="$xs">
-      <Pressable
-        onPress={onPress ?? handlePress}
-        accessibilityRole="button"
-        testID="WorkspaceActivityLine"
-      >
-        <XStack alignItems="center" gap="$l" height={24}>
-          <View
-            width={24}
-            height={24}
-            borderRadius={6}
-            backgroundColor="$secondaryBackground"
-            alignItems="center"
-            justifyContent="center"
-          >
-            <Icon
-              type={getChannelTypeIcon(channel.type)}
-              customSize={[14, 14]}
-              color="$secondaryText"
-            />
-          </View>
-          <Text
-            size="$label/l"
+    <Pressable
+      onPress={onPress ?? handlePress}
+      accessibilityRole="button"
+      testID="WorkspaceActivityLine"
+      paddingHorizontal="$l"
+      paddingTop="$l"
+      paddingBottom="$xs"
+    >
+      <XStack alignItems="center" gap="$l" height={24}>
+        <View
+          width={24}
+          height={24}
+          borderRadius={6}
+          backgroundColor="$secondaryBackground"
+          alignItems="center"
+          justifyContent="center"
+        >
+          <Icon
+            type={getChannelTypeIcon(channel.type)}
+            customSize={[14, 14]}
             color="$secondaryText"
-            numberOfLines={1}
-            flexShrink={1}
-          >
-            {summary}
-          </Text>
-          <SentTimeText sentAt={row.lastAt} flexShrink={0} />
-        </XStack>
-      </Pressable>
+          />
+        </View>
+        <Text
+          size="$label/l"
+          color="$secondaryText"
+          numberOfLines={1}
+          flexShrink={1}
+        >
+          {summary}
+        </Text>
+        <SentTimeText sentAt={row.lastAt} flexShrink={0} />
+      </XStack>
       {children ? (
         <View paddingLeft={36} paddingTop="$m">
           {children}
         </View>
       ) : null}
-    </YStack>
+    </Pressable>
   );
 }
 
