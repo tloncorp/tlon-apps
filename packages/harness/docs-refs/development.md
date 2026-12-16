@@ -412,15 +412,28 @@ export.
 (pure:m !>((met 3 data)))
 ```
 
-Restore the ship's Groups and Notes data first. Install Harness fresh and
-leave clients disconnected until the restore completes. A populated head or
-hand refuses replacement. Configuring Context Lens, including opting out,
-enabling Dreaming or removing the discovered MCP proxy counts as a
-configuration change. A fresh moon can restore an owner different from its
-automatically assigned sponsor. Setting an owner explicitly on the destination
-prevents restore.
+Restore on a destination without Harness running.
 
-The destination keeps its ACP connections and sequence numbers. The
+1. Restore Groups and Notes. If Steward is running, pause it in the dojo
+   with `|rein %groups [%.n %steward]` **before installing Harness**.
+   Check that `.^(? %gu /=steward=/$)` returns `%.n`. Keep Steward paused
+   until both eggs commit.
+2. Install Harness fresh and keep clients disconnected. On a moon the
+   fresh hand seeds its sponsor as owner. Steward can replay an unanswered
+   task creation as soon as the hand subscribes, opening a conversation
+   before import even with no client connected.
+3. Set any destination credentials as described below and import the pair.
+   Resume Steward only after verifying the matching restore receipt.
+
+A populated head or hand refuses replacement. Configuring Context Lens
+(including opting out), enabling Dreaming or removing the discovered MCP
+proxy counts as a configuration change. A fresh moon can restore an owner
+different from its sponsor. Setting an owner explicitly on the destination
+prevents restore. Peer grants, including access to saved skills, refresh
+after the restored hand commits.
+
+Harness removes interrupted skill rehearsal sessions and retains ordinary
+subagent transcripts. The destination keeps its ACP connections and sequence numbers. The
 source's ACP queues, browser sessions and HTTP requests stay on the
 source pier.
 
@@ -458,6 +471,12 @@ after the local pokes settle. A poke acknowledgement alone confirms admission.
 ?>  =(ticket receipt)
 (pure:m !>(%restored))
 ```
+
+After `%restored`, run `|rein %groups [%.y %steward]` if you paused
+Steward. If the receipt is missing or differs, leave Steward paused while
+you investigate. The restored hand subscribes to pending task edits when
+Steward resumes. If Harness owns the task list, its schedules replace the
+mirror, including when the last task has been deleted.
 
 The hand reconnects to live feeds and starts reading Activity at restore
 time. It accepts pending DMs from trusted senders and skips posts from

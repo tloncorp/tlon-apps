@@ -258,6 +258,17 @@
   ?>  ?=(%b -.held)
   (pure:m p.held)
 ::
+++  test-restore-clears-only-a-task-list-the-hand-already-owns
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  bak  (saved `~nec)
+  ;<  held=(list card)  bind:m  (boot-left (hand:restore bak ~ now) & & `left-behind)
+  ;<  ~  bind:m  (ex-equal !>((lent (projections held))) !>(0))
+  =.  projected.automation.bak  &
+  ;<  sent=(list card)  bind:m  (boot-left (hand:restore bak ~ now) & & `left-behind)
+  (ex-equal !>((projections sent)) !>(`(list (list identified-task:v1:sa))`~[~]))
+::
 ++  test-a-steward-with-no-entry-or-an-empty-one-is-projected-at-once
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1272,6 +1283,48 @@
   %+  ex-equal  !>((silt (requests caz)))
   !>((silt ~[(brief-add 0v9 owner-dm) (brief-add 0va owner-dm)]))
 ::  Steward replays an unanswered command to a new subscriber.
+::
+++  test-a-pending-steward-create-reaches-the-moon-only-after-restore
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  sponsor=@p  ~sampel-palnet
+  =/  moon=@p  (add sponsor (bex 32))
+  =/  pending=dispatch:v1:sa  [0v9 (brief (scot %p sponsor))]
+  =/  reads
+    |=  running=?
+    |=  p=path
+    ^-  (unit vase)
+    ?:  ?=([%j *] p)  `!>(sponsor)
+    ?:  ?=([%gx @ %harness @ %restore @ %noun ~] p)  `!>(&)
+    ((scries running &) p)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our moon, src moon)))
+  ;<  *  bind:m  (do-init %harness-tlon adapter)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now now)))
+  ;<  ~  bind:m  (set-scry-gate (reads |))
+  ;<  first=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((watches first)) !>(`(list wire)`~))
+  ;<  saved=vase  bind:m  get-save
+  =/  live  !<(state-13:t saved)
+  ;<  ~  bind:m  (ex-equal !>(owner.policy.live) !>(`sponsor))
+  =/  data  *$>(%live egg:gall)
+  =.  data  data(p.beak moon, +.old-state !>(live))
+  ;<  *  bind:m  (do-poke %egg-any !>(`egg-any:gall`[%20 data]))
+  ;<  cg=cage  bind:m  (got-peek /x/restore)
+  =/  ticket  (need !<((unit @uv) q.cg))
+  ;<  *  bind:m  (do-poke %harness-restore !>([ticket *schedules:c]))
+  ;<  booted=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((watches booted)) !>(`(list wire)`~))
+  ::  Steward resumes with a live gateway lease and replays on subscription.
+  ;<  ~  bind:m  (set-scry-gate (reads &))
+  ;<  ready=(list card)  bind:m  (do-agent /steward/gateway [moon %steward] [%watch-ack ~])
+  ;<  ~  bind:m  (ex-equal !>((watches ready)) !>(`(list wire)`~[/steward/schedules /steward/dispatch]))
+  ;<  *  bind:m  (do-agent /steward/dispatch [moon %steward] [%watch-ack ~])
+  ;<  caz=(list card)  bind:m
+    (do-agent /steward/dispatch [moon %steward] [%fact %steward-automation-dispatch-1 !>(pending)])
+  =/  created  (head-acts caz)
+  ?>  ?=([[%new-with-suffix *] ~] created)
+  (ex-equal !>(sid.i.created) !>((sid-of [%dm sponsor ~])))
 ::
 ++  test-a-replayed-create-while-opening-is-not-started-twice
   %-  eval-mare

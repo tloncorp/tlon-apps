@@ -4,6 +4,7 @@
 /+  local=harness-local-mcp, pa=harness-proactivity, wire=harness-provider-wire
 /+  automation=harness-tlon-automation, tlon=harness-tlon-policy, transport=harness-runner
 /+  hl=harness, hd=harness-hand, policy=harness-defaults, calendar=harness-schedule
+/+  corpus-lib=harness-corpus
 |%
 +$  plan  [pauses=(map @uv @p) sends=(map @uv delivery:t)]
 ++  unpack
@@ -71,6 +72,18 @@
     ==
   acc(outbox (~(put by outbox.acc) id updated))
 ::
+++  drop-temporary
+  |=  [sid=session-id:h bak=current-state]
+  ^+  bak
+  %=  bak
+    sessions  (~(del by sessions.bak) sid)
+    modified  (~(del by modified.bak) sid)
+    corpus  (retire:corpus-lib corpus.bak sid)
+    cursors.knowledge  (~(del by cursors.knowledge.bak) sid)
+    buffered.dreaming.maintenance.knowledge
+      (~(del by buffered.dreaming.maintenance.knowledge.bak) sid)
+  ==
+::
 ++  drop-review
   |=  bak=current-state
   ^+  bak
@@ -78,13 +91,7 @@
   =/  sid  review-sid:pa
   =/  review  (~(get by sessions.bak) sid)
   =?  next.proactivity.bak  ?=(^ review)  (max next.proactivity.bak next-req.u.review)
-  %=  bak
-    sessions  (~(del by sessions.bak) sid)
-    cursors.knowledge  (~(del by cursors.knowledge.bak) sid)
-    buffered.dreaming.maintenance.knowledge
-      (~(del by buffered.dreaming.maintenance.knowledge.bak) sid)
-    running.proactivity  |
-  ==
+  (drop-temporary sid bak(running.proactivity |))
 ::
 ++  cancel-runner
   |=  r=runner:runner
@@ -181,6 +188,11 @@
       model-contexts  model-contexts.live
     ==
   =.  bak  (drop-review bak)
+  ::  Only rehearsals are disposable. Keep ordinary subagent transcripts.
+  =.  bak
+    %+  roll  ~(tap in ~(key by rehearsals.bak))
+    |=  [sid=session-id:h acc=_bak]
+    (drop-temporary sid acc)
   =.  sessions.bak  (~(run by sessions.bak) close-turn)
   =.  hands.bak  (fence hands.bak now sends)
   =.  timers.bak
@@ -229,6 +241,7 @@
     serving  ~
     peer-active  ~
     subs  ~
+    rehearsals  ~
     ::  The source can dispatch after export, even if its watch is still
     ::  opening. Only observe the result on this pier.
     pending.workspace-notes
@@ -319,7 +332,8 @@
     ?.  ?=(?(%post %wait %check) -.phase.entry)  ~
     `[id now %post result.phase.entry]
   ::  Head history is authoritative. The next Activity fact starts at the
-  ::  restore boundary, and Steward gets the head's current schedule set.
+  ::  restore boundary. Preserve projection ownership so an empty head
+  ::  clears our own Steward mirror but leaves another runtime's tasks.
   %=  bak
     deferred  ~
     activity-through  now
@@ -330,7 +344,6 @@
     busy.approvals  ~
     schedules.automation  schedules
     edits.automation  ~
-    projected.automation  |
     after.lens  now
     records.lens  ~
     deliveries  ~

@@ -2,7 +2,7 @@
 /-  *harness-store, t=harness-tlon, hh=harness-hand, cr=harness-cron, n=notes
 /-  r=harness-runner, h=harness, adapter=harness-adapter, wc=harness-work-control
 /-  sa=steward-automation
-/+  runner=harness-runner, native=harness-notes
+/+  runner=harness-runner, native=harness-notes, corpus-lib=harness-corpus
 /+  automation=harness-tlon-automation, scheduler=harness-schedule
 /+  *test-agent, restore=harness-restore, hd=harness-hand, local=harness-local-mcp
 /=  cron  /tests-integration/harness-schedule
@@ -38,13 +38,17 @@
   ^-  form:m
   ;<  *  bind:m  (do-init %harness head)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now today)))
-  %-  set-scry-gate
+  (set-scry-gate (restore-reads ~))
+::
+++  restore-reads
+  |=  owner=(unit @p)
   |=  p=path
+  ^-  (unit vase)
   ?:  ?=([%gx @ %harness-tlon @ %restore %noun ~] p)  `!>(`(unit @uv)``0v42)
   ?:  ?=([%gx @ %harness-tlon @ %restore %plan %noun ~] p)
     `!>(`plan:restore`[(my ~[[0v9 ~nec]]) ~])
-  ::  The fresh hand runs but has no authority until the commit.
-  ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] p)  `!>(*peer-trust:t)
+  ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] p)
+    `!>(%*(. *peer-trust:t owner.policy owner))
   ?:  ?=([%gu @ %harness-tlon *] p)  `!>(&)
   ?:  ?=([%gx @ %harness-tlon @ %authority *] p)
     `!>(`hand-authority:adapter`[| ~])
@@ -164,6 +168,36 @@
     !>(&)
   (ex-fail (do-poke %egg-any (egg !>(backup))))
 ::
+++  test-only-the-restored-owner-learns-the-imported-skill-names
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  sponsor=@p  ~sampel-palnet
+  =/  moon=@p  (add sponsor (bex 32))
+  ;<  ~  bind:m  start
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our moon, src moon)))
+  ;<  ~  bind:m  (set-scry-gate (restore-reads `sponsor))
+  =/  data  *$>(%live egg:gall)
+  =.  data  data(p.beak moon, +.old-state !>(backup))
+  ;<  *  bind:m  (do-poke %egg-any !>(`egg-any:gall`[%20 data]))
+  ;<  ~  bind:m  (set-scry-gate (restore-reads `~nec))
+  ;<  cards=(list card)  bind:m  (do-agent /restore/0v42 [moon %harness-tlon] [%poke-ack ~])
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>  :*  (lien cards |=(c=card ?=([%pass [%peer-access %refresh ~] *] c)))
+              (lien cards |=(c=card ?=([%pass * %agent * %poke %harness-access-0 *] c)))
+          ==
+    !>([& |])
+  ;<  sent=(list card)  bind:m  (do-poke %harness-action-1 !>(`action:h`[%peer-refresh ~]))
+  ;<  db=current-state  bind:m  get-state:notes
+  =/  grant  (~(got by announced-access.db) ~nec)
+  %+  ex-equal
+    !>  :*  (lien sent |=(c=card ?=([%pass * %agent [%~nec *] %poke %harness-access-0 *] c)))
+            (~(has in inflows.grant) 'test')
+            (~(has by announced-access.db) sponsor)
+        ==
+  !>([& & |])
+::
 ++  test-refusal-keeps-the-live-head
   %-  eval-mare
   =/  m  (mare ,~)
@@ -266,7 +300,7 @@
       !>  ?&  =(policy.db policy.bak)
               =(activity-through.db today)
               !watching.db
-              !projected.automation.db
+              projected.automation.db
               =(~ listeners.db)
               (lien cards |=(c=card ?=([%pass [%boot ~] %arvo %b %wait *] c)))
           ==
@@ -336,6 +370,33 @@
     !>  ?&  =(%uncertain status:(~(got by outbox.restored) id))
             =(33 attempt.after)
             =(resolutions.full resolutions.after)
+        ==
+  !>(&)
+::
+++  test-restore-drops-rehearsals-and-keeps-ordinary-subagent-transcripts
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  start
+  ;<  live=current-state  bind:m  get-state:notes
+  =/  bak  backup
+  =/  child  (~(got by sessions.bak) 'dm')
+  =.  sessions.bak  (~(gas by sessions.bak) ~[['trial' child] ['sub' child]])
+  =.  subs.bak  (my ~[['trial' 'dm' 'call-1'] ['sub' 'dm' 'call-2']])
+  =.  rehearsals.bak  (my ~[['trial' 'test']])
+  =.  modified.bak  (my ~[['trial' today] ['sub' today]])
+  =.  corpus.bak  (sync:corpus-lib corpus.bak sessions.bak)
+  =/  db  (head:restore live bak ~zod today ~)
+  =/  kept  (~(got by sessions.db) 'sub')
+  %+  ex-equal
+    !>  ?&  =(~ subs.db)
+            =(~ rehearsals.db)
+            !(~(has by sessions.db) 'trial')
+            !(~(has by modified.db) 'trial')
+            !(~(has by names.corpus.db) 'trial')
+            (~(has by names.corpus.db) 'sub')
+            ?=([[%cancelled *] *] log.kept)
+            =(log.child t.log.kept)
         ==
   !>(&)
 ::

@@ -261,7 +261,9 @@
         ?^  p.sign
           %-  (slog 'harness-tlon: steward gateway watch refused' u.p.sign)
           [(dispatch:observe bowl ~[(adapter-rejected:observe bowl 'steward_gateway')]) this]
-        =^  cards  state  abet:cor
+        ::  A resumed Steward may still hold a lease even though the hand
+        ::  booted without its automation feed.
+        =^  cards  state  abet:watch-automation:cor
         [cards this]
       ==
     =^  cards  state  abet:(agent:due wire sign)

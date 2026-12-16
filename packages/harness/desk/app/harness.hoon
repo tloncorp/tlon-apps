@@ -182,6 +182,8 @@
         ::  Publish authority changes before notifying hands to read again.
         ::
         =^  announcements  state
+          ::  Install queues a peer refresh. Only then is the hand authoritative.
+          ?.  settle-live  `state
           ?:  =(before-access access-inputs:hc)  `state
           sync-peer-access:hc
         =.  cards  (weld cards announcements)
