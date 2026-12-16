@@ -2342,7 +2342,12 @@
   ::  The source may have written the first note after export. Observe
   ::  that receipt without dispatching another write on the restored pier.
   =/  observe-only
-    &(uncertain.pending |(=(reply.pending detached-reply:restore) ?=(%work -.reply.pending)))
+    ?.  uncertain.pending  |
+    ?.  ?=(%work -.reply.pending)  =(reply.pending detached-reply:restore)
+    ::  An ordinary lost watch leaves a running request with no result.
+    =/  work  (~(get by requests.work-controls) id.reply.pending)
+    ?~  work  &
+    |(!=(%running status.u.work) ?=(^ result.u.work))
   =.  pending
     %=  pending
       stage  %write

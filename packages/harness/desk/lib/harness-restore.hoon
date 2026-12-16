@@ -202,8 +202,11 @@
     |=  [id=@uv r=request:wc]
     :-  id
     ?.  ?=(?(%pending %running) status.r)  r
+    ::  Surface the interruption until a receipt replaces it. Only the
+    ::  linked request stays open to a result from Notes.
+    =.  result.r  `[%| interrupted]
     ?:  &(=(%running status.r) =(`id linked))  r
-    r(status %failed, result `[%| interrupted])
+    r(status %failed)
   =.  peer-receipts.bak
     %-  ~(run by peer-receipts.bak)
     |=  r=peer-receipt:h

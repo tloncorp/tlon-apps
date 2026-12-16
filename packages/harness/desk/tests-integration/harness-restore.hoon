@@ -386,6 +386,32 @@
         ==
   !>(&)
 ::
+++  test-a-lost-notebook-watch-still-allows-the-first-work-write
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  start
+  =/  saved  fixture:notes
+  =/  prior  (need pending.workspace-notes.saved)
+  =.  pending.workspace-notes.saved  `prior(reply [%work 0v3])
+  =/  work  *request:wc
+  =.  requests.work-controls.saved  (my ~[[0v3 work(status %running)]])
+  ;<  *  bind:m  (do-load head `!>(saved))
+  =/  wire  /artifact-notes/request/(scot %uv request-id:notes)
+  ;<  *  bind:m  (do-agent wire notes-gill:notes [%kick ~])
+  =/  args=json  (pairs:enjs:format ~[['id' %s '0v1']])
+  ;<  *  bind:m  (do-notes:notes ['resume' 'notes-resume' args])
+  =/  book  *notebook-summary:n
+  =/  reply=response:v1:n  [request-id:notes %notebook book(flag [~zod %docs])]
+  ;<  *  bind:m  (do-agent wire notes-gill:notes [%fact %notes-response-1 !>(reply)])
+  ;<  db=current-state  bind:m  get-state:notes
+  =/  pending  (need pending.workspace-notes.db)
+  =/  next  /artifact-notes/request/(scot %uv (request-id:native pending))
+  ;<  cards=(list card)  bind:m  (do-agent next notes-gill:notes [%watch-ack ~])
+  %+  ex-equal
+    !>([stage.pending uncertain.pending sent.pending (lent (sends:notes cards))])
+  !>([%write & | 1])
+::
 ++  test-restored-notebook-and-note-receipts-link-the-artifact-without-a-write
   %-  eval-mare
   =/  m  (mare ,~)
