@@ -79,6 +79,8 @@ const ChannelRow = React.memo(function ChannelRow({
   const title = utils.useChannelTitle(model);
   const firstMemberId = model.members?.[0]?.contactId ?? '';
   const memberCount = model.members?.length ?? 0;
+  // Rows are two lines, as in Ochre: a preview takes the second line.
+  const hasPreview = showActivity && !!model.lastPost && !model.isDmInvite;
 
   const handleHoverIn = useCallback(() => {
     if (isWeb) {
@@ -197,7 +199,8 @@ const ChannelRow = React.memo(function ChannelRow({
               <NotesChannelSubtitle channel={model} />
             ) : model.type === 'buckets' ? (
               <BucketsChannelSubtitle channel={model} />
-            ) : (model.type === 'dm' || model.type === 'groupDm') &&
+            ) : !hasPreview &&
+              (model.type === 'dm' || model.type === 'groupDm') &&
               utils.hasNickname(model.members?.[0]?.contact) ? (
               <ListItem.SubtitleWithIcon icon={subtitleIcon}>
                 <ContactName
@@ -218,7 +221,7 @@ const ChannelRow = React.memo(function ChannelRow({
                 {memberCount > 3 && ` and ${memberCount - 1} others`}
               </ListItem.SubtitleWithIcon>
             ) : null}
-            {showActivity && model.lastPost && !model.isDmInvite && (
+            {hasPreview && model.lastPost && (
               <ListItem.PostPreview
                 post={model.lastPost}
                 showAuthor={model.type !== 'dm'}

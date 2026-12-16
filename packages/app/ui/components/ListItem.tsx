@@ -105,7 +105,7 @@ const ListItemSubtitleWithIcon = XStack.styleable<{ icon?: IconType }>(
         {props.icon && (
           <Icon type={props.icon} color={'$tertiaryText'} size="$s" />
         )}
-        <ListItemSubtitle>{props.children}</ListItemSubtitle>
+        <ListItemSubtitle flexShrink={1}>{props.children}</ListItemSubtitle>
       </XStack>
     );
   },

@@ -15,7 +15,6 @@ import { useChatOptions } from '../../contexts/chatOptions/useChatOptions';
 import { useGroupTitle } from '../../utils';
 import { Badge } from '../Badge';
 import { ChatOptionsSheet } from '../ChatOptionsSheet';
-import { ContactName } from '../ContactNameV2';
 import { ListItem, ListItemProps } from '../ListItem';
 import { getGroupStatus, getPostTypeIcon } from './listItemUtils';
 import type { GroupRecencyOverride } from './chatListRecency';
@@ -157,46 +156,33 @@ export const GroupListItem = ({
               <NotesActivitySubtitle override={recencyOverride} />
             ) : customSubtitle ? (
               <ListItem.Subtitle>{customSubtitle}</ListItem.Subtitle>
-            ) : isSingleChannel ? (
-              <ListItem.SubtitleWithIcon icon="ChannelMultiDM">
-                Workspace
+            ) : isPending && model.hostUserId ? (
+              <ListItem.SubtitleWithIcon icon="Mail">
+                Workspace invitation
               </ListItem.SubtitleWithIcon>
-            ) : preview ? (
+            ) : preview?.line ? (
               <ListItem.SubtitleWithIcon icon={getPostTypeIcon('chat')}>
-                {preview.mainChat.title || 'Home'}
+                {preview.line}
+              </ListItem.SubtitleWithIcon>
+            ) : preview?.post ? (
+              <ListItem.SubtitleWithIcon icon={getPostTypeIcon('chat')}>
+                <ListItem.PostPreview post={preview.post} />
               </ListItem.SubtitleWithIcon>
             ) : model.lastPost ? (
               <ListItem.SubtitleWithIcon
-                icon={getPostTypeIcon(model.lastPost.type)}
+                icon={
+                  isSingleChannel
+                    ? 'ChannelMultiDM'
+                    : getPostTypeIcon(model.lastPost.type)
+                }
               >
-                {(model.channels?.length ?? 0) > 1
-                  ? model.channels?.[0]?.title
-                  : 'Workspace'}
+                <ListItem.PostPreview post={model.lastPost} />
               </ListItem.SubtitleWithIcon>
-            ) : isPending && model.hostUserId ? (
-              <>
-                <ListItem.SubtitleWithIcon icon="Mail">
-                  Workspace invitation
-                </ListItem.SubtitleWithIcon>
-                <ListItem.Subtitle>
-                  Hosted by{' '}
-                  <ContactName contactId={model.hostUserId} numberOfLines={1} />
-                </ListItem.Subtitle>
-              </>
-            ) : null}
-            {preview?.line ? (
-              <ListItem.Subtitle>{preview.line}</ListItem.Subtitle>
-            ) : preview?.post ? (
-              <ListItem.PostPreview post={preview.post} />
-            ) : recencyOverride ? null : model.lastPost ? (
-              <ListItem.PostPreview post={model.lastPost} />
-            ) : !isPending ? (
-              model.isPersonalGroup ? (
-                <ListItem.Subtitle>Your personal workspace</ListItem.Subtitle>
-              ) : (
-                <ListItem.Subtitle>No posts yet</ListItem.Subtitle>
-              )
-            ) : null}
+            ) : isPending ? null : model.isPersonalGroup ? (
+              <ListItem.Subtitle>Your personal workspace</ListItem.Subtitle>
+            ) : (
+              <ListItem.Subtitle>No posts yet</ListItem.Subtitle>
+            )}
           </ListItem.MainContent>
 
           {props.EndContent ?? (
