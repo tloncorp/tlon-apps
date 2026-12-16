@@ -3065,6 +3065,35 @@
   ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] r)) !>(&))
   %+  ex-equal  !>([state reason remaining]:(~(got by schedules.back) 0v1))
   !>([%active '' `2])
+::  A one-time job's single run is not a run limit: turned on as a
+::  recurring job with no count, whether it ran or not, it repeats.
+::
+++  test-a-one-time-job-turned-on-as-a-recurring-one-has-no-run-limit
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  recurring
+    |=  j=schedule:c
+    ^-  action:c
+    :^  %edit  0v1  (sham j)
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'UTC']
+        ['prompt' %s 'Check status']  ['enabled' %b &]
+    ==
+  =/  ran  (paused-once ~2026.9.8..12.00.00)
+  =.  ran  ran(state %complete, remaining `0)
+  =/  unfired  (paused-once ~2026.9.8..12.00.00)
+  =/  cases=(list schedule:c)  ~[unfired unfired(state %cancelled) ran]
+  |-  ^-  form:m
+  ?~  cases  (pure:m ~)
+  ;<  r=(unit (each json @t))  bind:m  (turned-on i.cases (recurring i.cases))
+  ;<  on=current-state  bind:m  get-state
+  =/  after  (~(got by schedules.on) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] r)) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal  !>([state remaining next]:after)
+    !>([%active `(unit @ud)`~ ~2026.9.9..09.00.00])
+  $(cases t.cases)
 ::  An edit that names enabled is checked as any request is: its id, its
 ::  revision, enabled itself, and the type of each replacement field.
 ::

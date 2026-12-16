@@ -1535,10 +1535,16 @@
                 (mole |.((kept-next:schedule-lib timezone.job timezone.p.made next.job)))
         ==
       [%| 'The next run would not keep its local date and time; edit again later']
-    ::  A recurring job keeps the runs it has left unless the edit gives a
-    ::  count, so an exhausted job is not made unlimited; a new time for a
-    ::  one-time job is its one run.
-    =?  remaining.p.made  &(!(once:schedule-lib p.made) !(~(has by rest) 'runs'))
+    ::  A recurring job edited as a recurring one keeps the runs it has
+    ::  left unless the edit gives a count, so an exhausted job is not made
+    ::  unlimited. A one-time job's single run is not a run limit, so it is
+    ::  not carried into a recurring schedule; a new time for a one-time job
+    ::  is its one run.
+    =?  remaining.p.made
+        ?&  !(once:schedule-lib job)
+            !(once:schedule-lib p.made)
+            !(~(has by rest) 'runs')
+        ==
       remaining.job
     [%& p.made]
   ?:  ?=(%| -.parsed)  (refuse 'arguments' p.parsed)

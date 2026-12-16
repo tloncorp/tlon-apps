@@ -207,7 +207,8 @@ completed job and leaves it active, as above. With `enabled`, which must be
 - `enabled: false` with timing and content replaces the job and leaves it
   paused, stopped as a pause stops it.
 
-Such an edit keeps a recurring job's count unless it gives `runs`, and a new
+Such an edit keeps a recurring job's count unless it gives `runs`, a
+one-time job made recurring has no limit unless it gives `runs`, and a new
 time for a one-time job is its one run. The head checks it in this order and
 changes nothing when a check fails:
 
