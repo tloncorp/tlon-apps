@@ -961,9 +961,9 @@ before calling tools. A schedule's run session, a delegated session, a
 checkpoint and a memory request are not asked. The text shows from the moment
 its response completes, through that response's tools and the next pending
 model call, until a newer tool-calling response replaces it (one without text
-falls back to the tool labels) or the turn ends. A final answer is never shown,
-and nothing before the turn's latest user message counts, so a turn never
-opens with the previous turn's text. The text is repaired as UTF-8, control
+falls back to the tool labels) or the turn ends. The commentary field excludes
+final answers and anything before the latest user message, so a new turn cannot
+open with the previous answer. The text is repaired as UTF-8, control
 characters are dropped, ASCII whitespace, no-break spaces and Unicode line and
 paragraph separators collapse to single spaces, and text longer than 80 code
 points is cut to 79 and ends in “…”. Messenger draws it as plain
@@ -988,6 +988,31 @@ finishing cannot clear another's indicator. Head events update tool/phase change
 and clear settled or revoked work. A lease deadline renews active presence every
 ten seconds. Leases expire after thirty seconds if the adapter stops. Presence
 is presentation only: it neither admits work nor determines settlement.
+
+### Streaming a direct reply
+
+When Iris delivers HTTP progress and the model uses the Responses API,
+the head can send a replaceable prefix to the local Tlon adapter over
+`/v1/hand-progress`. The item must identify itself as an assistant message with
+phase `final_answer`. Only its own `response.output_text.delta` events count.
+Unphased text, reasoning, tool arguments and commentary do not qualify.
+
+Only an addressed top-level DM can show a prefix. Both the head and the
+adapter check the active input. The adapter checks the current route, peer
+and grant cutoff again before disclosing each update. Scheduled work, group
+conversations and threads continue to use normal computing status.
+
+The adapter sets the DM's existing computing key for the peer alone. The
+client shows each prefix for up to eight seconds. The status has a twelve-second
+lease so a paused stream can return to the ordinary thinking label through the
+ten-second renewal. The optional `replyPreview` object in the
+status blob contains an opaque `id` for the turn and model request, plus
+`text`, the plain-text answer so far. A client can miss intermediate updates.
+Each one carries the prefix up to that point. Updates stop when the next
+prefix would exceed 4,096 UTF-8 bytes. Older clients still get the usual
+thinking label. A prefix can be visible even if the request later fails.
+Only normal settlement publishes a chat message. Delivery, retry and
+notification handling use that message.
 
 ## Images and storage
 

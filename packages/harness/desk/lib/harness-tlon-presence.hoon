@@ -135,6 +135,32 @@
         ==
     ==
   [~ `text `(en:json:html blob)]
+::  Restrict the payload to a single DM counterparty. The same ordered
+::  presence wire and computing lease clear both label and prefix.
+::
+++  preview-card
+  |=  [our=@p peer=@p input=input-id:h req=@ud text=@t]
+  ^-  card:agent:gall
+  =/  prefix=json
+    %-  pairs:enjs:format
+    :~  ['id' %s (rap 3 (scot %uv input) '/' (scot %ud req) ~)]
+        ['text' %s text]
+    ==
+  =/  blob=json
+    %-  pairs:enjs:format
+    :~  ['protocol' %s 'tlon.computing-status.v1']
+        ['thinking' %b &]
+        ['toolCalls' %a ~]
+        ['replyPreview' prefix]
+    ==
+  =/  key=key:pr  [(context [%dm peer ~]) our %computing]
+  =/  display=display:pr  [~ `'Thinking...' `(en:json:html blob)]
+  ::  The client drops the text at eight seconds. Keep the status alive
+  ::  through the ten-second renewal so a paused stream falls back to the
+  ::  normal thinking label without an empty row.
+  =/  action=action-1:pr  [%set (silt ~[peer]) key `~s12 display]
+  [%pass /presence %agent [our %presence] %poke %presence-action-1 !>(action)]
+::
 ++  context
   |=  to=destination:t
   ^-  path

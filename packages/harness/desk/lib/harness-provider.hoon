@@ -896,6 +896,36 @@
         ['content' %s (clean:text body.item)]
     ==
   ==
+::  A tool preamble or reasoning delta is not a reply. Only accept text
+::  attached to a final assistant message from this Responses request.
+::
+++  reply-prefix
+  |=  body=@t
+  ^-  @t
+  =/  events  (events:w body)
+  =|  id=@t
+  =|  pieces=(list @t)
+  |-
+  ?~  events  (rap 3 (flop pieces))
+  =/  kind  (str:w i.events 'type')
+  ?:  =('response.output_item.added' kind)
+    =/  item  (get:w i.events 'item')
+    ?~  item  $(events t.events)
+    ?.  ?&  =('message' (str:w u.item 'type'))
+            =('assistant' (str:w u.item 'role'))
+            =('final_answer' (str:w u.item 'phase'))
+        ==
+      $(events t.events)
+    ::  One answer item only. Do not join independent assistant messages.
+    ?:  !=('' id)  (rap 3 (flop pieces))
+    $(events t.events, id (str:w u.item 'id'))
+  ?.  ?&  !=('' id)
+          =('response.output_text.delta' kind)
+          =(id (str:w i.events 'item_id'))
+      ==
+    $(events t.events)
+  $(events t.events, pieces [(str:w i.events 'delta') pieces])
+::
 ::  +stream-text: project displayable text from an accumulated SSE body.
 ::  This is transient UI data; the terminal parser below still produces the
 ::  single semantic event committed to the conversation.

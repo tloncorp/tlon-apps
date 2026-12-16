@@ -360,6 +360,44 @@
   =/  action  !<(action-1:pr q.cage.task.q.card)
   ?>  ?=(%set -.action)
   text.display.action
+++  test-dm-preview-is-one-private-leased-computing-status
+  =/  =card:agent:gall  (preview-card:presence ~lux ~nec 0v1 8 'Hello')
+  ?>  ?=([%pass * %agent * %poke *] card)
+  =/  action  !<(action-1:pr q.cage.task.q.card)
+  ?>  ?=(%set -.action)
+  =/  blob  (need (de:json:html (need blob.display.action)))
+  =/  preview  (pairs:enjs:format ~[['id' %s '0v1/8'] ['text' %s 'Hello']])
+  =/  expected
+    %-  pairs:enjs:format
+    :~  ['protocol' %s 'tlon.computing-status.v1']
+        ['thinking' %b &]
+        ['toolCalls' %a ~]
+        ['replyPreview' preview]
+    ==
+  ;:  weld
+      (expect-eq !>((silt ~[~nec])) !>(disclose.action))
+      (expect-eq !>(`key:pr`[/dm/~nec ~lux %computing]) !>(key.action))
+      (expect-eq !>(`(unit @dr)``~s12) !>(timeout.action))
+      (expect-eq !>(`(unit @t)``'Thinking...') !>(text.display.action))
+      (expect-eq !>(expected) !>(blob))
+  ==
+++  test-paused-dm-keeps-computing-until-the-ordinary-lease-renews
+  =/  now  ~2026.9.5
+  =/  =card:agent:gall  (preview-card:presence ~lux ~nec 0v1 1 'First words')
+  ?>  ?=([%pass * %agent * %poke *] card)
+  =/  action  !<(action-1:pr q.cage.task.q.card)
+  ?>  ?=(%set -.action)
+  =/  state=state-12:t  *state-12:t
+  =.  policy.state  [& `~nec ~ %mentions ~ ~ ~ ~ & ~]
+  =.  watching.state  &
+  =.  computing.state  (my ~[[/dm/~nec [now ~]]])
+  =/  due  (need (deadline:clock now state))
+  =/  active  (merge:presence ~ [%dm ~nec ~] `['session' ~ ~])
+  =/  renewed  (sync:presence ~lux due computing.state active)
+  ;:  weld
+      (expect !>((lth due (add now (need timeout.action)))))
+      (expect-eq !>(`@ud`1) !>((lent -.renewed)))
+  ==
 ++  test-presence-display-puts-commentary-in-the-text-only
   =/  tools  (silt ~['web_search'])
   =/  plain  (display:presence tools ~)

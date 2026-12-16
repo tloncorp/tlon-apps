@@ -20,6 +20,35 @@
       (expect-eq !>(`stop-reason:h`%stop) !>(stop.p.result))
   ==
 ::
+++  test-dm-preview-requires-explicit-final-assistant-item
+  =/  body
+    %+  rap  3
+    :~  'data: {"type":"response.output_text.delta","item_id":"a","delta":"early"}\0a'
+        'data: {"type":"response.output_item.added","item":{"type":"message","id":"b","role":"assistant","phase":"commentary"}}\0a'
+        'data: {"type":"response.output_text.delta","item_id":"b","delta":"tool preamble"}\0a'
+        'data: {"type":"response.output_item.added","item":{"type":"message","id":"c","role":"assistant"}}\0a'
+        'data: {"type":"response.output_text.delta","item_id":"c","delta":"no phase"}\0a'
+        'data: {"type":"response.output_item.added","item":{"type":"message","id":"d","role":"user","phase":"final_answer"}}\0a'
+        'data: {"type":"response.output_text.delta","item_id":"d","delta":"not assistant"}\0a'
+    ==
+  (expect-eq !>(`@t`'') !>((reply-prefix:provider body)))
+::
+++  test-dm-preview-only-complete-deltas-on-one-answer
+  =/  body
+    %+  rap  3
+    :~  'data: {"type":"response.output_item.added","item":{"type":"message","id":"a","role":"assistant","phase":"final_answer"}}\0a'
+        'data: {"type":"response.output_text.delta","item_id":"a","delta":"Hello "}\0a'
+        'data: {"type":"response.reasoning_text.delta","item_id":"a","delta":"reasoning"}\0a'
+        'data: {"type":"response.function_call_arguments.delta","item_id":"a","delta":"arguments"}\0a'
+        'data: {"type":"response.output_text.delta","item_id":"other","delta":"other answer"}\0a'
+        'data: {"type":"response.output_text.delta","item_id":"a","delta":"wo'
+    ==
+  =/  full  (cat 3 body 'rld"}\0a')
+  ;:  weld
+      (expect-eq !>(`@t`'Hello ') !>((reply-prefix:provider body)))
+      (expect-eq !>(`@t`'Hello world') !>((reply-prefix:provider full)))
+  ==
+::
 ++  test-interleaved-call-fragments-keep-their-identities
   =/  body
     %+  rap  3
