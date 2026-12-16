@@ -22,7 +22,8 @@
 %-  %-  discipline
     :+  ::  unchanging marks
         ::
-        :~  %channel-heads
+        :~  %channel-request-1
+            %channel-heads
             %channel-heads-2
             %channel-heads-3
             %channel-heads-4
@@ -90,7 +91,8 @@
       ==
     ::  scries
     ::
-    :~  [/x/$/$/$/perm %channel-perm]
+    :~  [/x/request-capabilities %json]
+        [/x/$/$/$/perm %channel-perm]
         [/x/$/$/$/posts %channel-posts]
         [/x/$/$/$/search %channel-scan]
         [/x/$/$/$/search/bounded %channel-scam]
@@ -159,7 +161,7 @@
 =/  verbose  |
 %-  %-  agent:neg
     :+  notify=&
-      [~.channels^%4 ~ ~]
+      (my ~.request-result^1 ~.channels^%4 ~)
     %-  my
     :~  %groups^[~.groups^%3 ~ ~]
         %channels-server^[~.channels^%4 ~ ~]
@@ -213,6 +215,16 @@
     [cards this]
   ::
   ++  on-poke
+    |=  [=mark =vase]
+    ^-  (quip card:agent:gall _this)
+    ?:  =(%channel-request-1 mark)
+      ?>  =(our src):bowl
+      =/  action  !<(a-channels:v10:cv vase)
+      ?>  ?=([%channel *] action)
+      ?>  ?=(?(%post %view %sort %order %meta %add-writers %del-writers) -.a-channel.action)
+      :_  this
+      [%slip %agent [ship.nest.action %channels-server] %poke mark vase]~
+    %.  [mark vase]
     %-  on-poke:guard
     |=  =rail
     ~|  [%on-poke -.rail]
@@ -1383,6 +1395,10 @@
   ~>  %spin.['peek']
   %-  peek:un:guard
   ^-  (unit (unit rail))
+  ?:  ?=([%x %request-capabilities %host @ ~] pole)
+    =/  peer  (slav %p -.+.+.+.pole)
+    =/  supported  (can-request:neg bowl [peer %channels-server])
+    ``unsafe+json+!>((pairs:enjs:format ~[['version' n+'1'] ['supported' b+supported]]))
   ?>  ?=(^ pole)
   =?  +.pole  !?=([?(%v0 %v1 %v2 %v3 %v4 %v5 %v6) *] +.pole)
     [%v0 +.pole]

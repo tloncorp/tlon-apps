@@ -91,6 +91,16 @@
     /~/negotiate/status/(scot %p p.gill)/[q.gill]/noun
   ==
 ::
+++  can-request
+  |=  [=bowl:gall =gill:gall]
+  ?:  =([our dap]:bowl gill)  &
+  =/  supported=(unit version)
+    .^  (unit version)
+      %gx  (scot %p our.bowl)  dap.bowl  (scot %da now.bowl)
+      /~/negotiate/version/(scot %p p.gill)/[q.gill]/request-result/noun
+    ==
+  =(`1 supported)
+::
 ++  can-poke
   |=  [=bowl:gall =gill:gall]
   ?=(%match (read-status bowl gill))
@@ -147,6 +157,16 @@
       |=  knew=(unit config)
       ^-  [[caz=(list card) kik=(list [wire gill:gall])] _state]
       =*  boat=boat:gall  wex.bowl
+      ::  Optional completion support never participates in legacy matching.
+      =^  optional=(list card)  state
+        =|  out=(list card)
+        =/  peers  ~(tap in `(set gill:gall)`(~(run in ~(key by heed)) head))
+        |-  ^-  (quip card _state)
+        ?~  peers  [out state]
+        ?.  (~(has by ours) %request-result)  [out state]
+        ?:  (~(has by heed) [i.peers %request-result])  $(peers t.peers)
+        =^  caz  state  (negotiate i.peers %request-result)
+        $(peers t.peers, out (weld out caz))
       ::  establish subs from .want where versions match
       ::
       =/  open=(list card)
@@ -234,7 +254,7 @@
         |=  [w=wire g=gill:gall]
         [+:(trim-wire w) g]
       ::
-      [[:(weld leaves notes open inis) kik] state]
+      [[:(weld optional leaves notes open inis) kik] state]
     ::  +play-card: handle watches, leaves and pokes specially
     ::
     ++  play-card
@@ -324,6 +344,8 @@
       ?:  =([our dap]:bowl gill)  [~ state]
       =/  need=(list protocol)
         ~(tap in ~(key by (~(gut by know) q.gill ~)))
+      =?  need  (~(has by ours) %request-result)
+        [%request-result need]
       =|  out=(list card)
       |-
       ?~  need  [out state]
@@ -711,7 +733,9 @@
           ?~  p.sign  [~ this]
           ::  if we no longer care about this particular version, drop it
           ::
-          ?.  (~(has by (~(gut by know) q.gill.for ~)) protocol.for)
+          ?.  ?|  (~(has by (~(gut by know) q.gill.for ~)) protocol.for)
+                  &(=(%request-result protocol.for) (~(has by ours) %request-result))
+              ==
             =.  heed  (~(del by heed) for)
             [~ this]  ::NOTE  don't care, so shouldn't need to inflate
           ::  if we still care, consider the version "unknown" for now,
@@ -730,6 +754,8 @@
           (weld caz.a caz)
         ::
             %kick
+          =?  heed  =(%request-result protocol.for)
+            (~(put by heed) for ~)
           :_  this
           ::  to prevent pathological kicks from exploding, we always
           ::  wait a couple seconds before resubscribing.

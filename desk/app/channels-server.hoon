@@ -8,12 +8,12 @@
 /+  default-agent, verb, dbug,
     guard,
     neg=negotiate, discipline, logs
-/+  hj=hooks-json
+/+  hj=hooks-json, cj=channel-json
 ::
 %-  %-  discipline
     :+  ::  unchanging marks
         ::
-        ~
+        ~[%channel-request-1]
       ::  facts
       ::
       :~  [/$/$/checkpoint %channel-checkpoint ~]
@@ -33,7 +33,7 @@
 ::
 %-  %-  agent:neg
     :+  notify=|
-      [~.channels^%4 ~ ~]
+      (my ~.request-result^1 ~.channels^%4 ~)
     (my %groups^[~.groups^%3 ~ ~] ~)
 %-  agent:dbug
 %^  verb  |  %warn
@@ -584,6 +584,39 @@
       |=  [i=id-post:c p=(may:c v-post:c)]
       ^-  (unit [id-post:v9:cv tombstone:v9:cv])
       ?:(?=(%& -.p) ~ `[i +.p])
+    ==
+  ::
+      %channel-request-1
+    =/  action  !<(a-channels:v10:cv vase)
+    ?>  ?=([%channel *] action)
+    ?>  ?=(?(%post %view %sort %order %meta %add-writers %del-writers) -.a-channel.action)
+    =/  ca  (ca-abed:ca-core nest.action)
+    ?>  our-host:ca-perms:ca
+    ?>  (can-read:ca-perms:ca src.bowl)
+    =^  response=r-channel:v10:cv  ca
+      ?:  ?=(%post -.a-channel.action)
+        =^  update=(unit u-channel:c)  ca
+          (ca-c-post:ca c-post.a-channel.action)
+        ?>  ?=(^ update)
+        ?>  ?=(%post -.u.update)
+        =.  ca  (ca-update:ca u.update)
+        =/  post  (got:on-v-posts:c posts.channel.ca id.u.update)
+        :-  [%post id.u.update %set ?:(?=(%| -.post) post [%& (uv-post-4:utils +.post)])]
+        ca
+      =.  ca  (ca-c-channel:ca a-channel.action)
+      :_  ca
+      ?-  -.a-channel.action
+        %view  [%view +.view.channel.ca]
+        %sort  [%sort +.sort.channel.ca]
+        %order  [%order +.order.channel.ca]
+        %meta  [%meta +.meta.channel.ca]
+        ?(%add-writers %del-writers)  [%perm +.perm.channel.ca]
+      ==
+    =/  result  (r-channels:v10:enjs:cj nest.action response)
+    =.  cor  ca-abet:ca
+    %-  emil
+    :~  [%give %fact ~ %unsafe %json !>(result)]
+        [%give %kick ~ ~]
     ==
   ::
       %channel-command

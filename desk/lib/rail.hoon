@@ -83,6 +83,7 @@
 /%  channel-replies-5           %channel-replies-5
 /%  channel-reply               %channel-reply
 /%  channel-reply-2             %channel-reply-2
+/%  channel-request-1           %channel-request-1
 /%  channel-request-join        %channel-request-join
 /%  channel-response            %channel-response
 /%  channel-response-1          %channel-response-1
@@ -125,6 +126,9 @@
 /%  chat-club-action-1          %chat-club-action-1
 /%  chat-club-action-2          %chat-club-action-2
 /%  chat-club-create            %chat-club-create
+/%  chat-club-create-request-1  %chat-club-create-request-1
+/%  chat-club-request-1         %chat-club-request-1
+/%  chat-club-request-diff-1    %chat-club-request-diff-1
 /%  chat-dm-action              %chat-dm-action
 /%  chat-dm-action-1            %chat-dm-action-1
 /%  chat-dm-action-2            %chat-dm-action-2
@@ -132,6 +136,8 @@
 /%  chat-dm-diff                %chat-dm-diff
 /%  chat-dm-diff-1              %chat-dm-diff-1
 /%  chat-dm-diff-2              %chat-dm-diff-2
+/%  chat-dm-request-1           %chat-dm-request-1
+/%  chat-dm-request-diff-1      %chat-dm-request-diff-1
 /%  chat-dm-rsvp                %chat-dm-rsvp
 /%  chat-dm-status              %chat-dm-status
 /%  chat-heads                  %chat-heads
@@ -445,6 +451,7 @@
       $:  %channel-replies-5           $+  channel-replies-5           p=_*vale:channel-replies-5           ==
       $:  %channel-reply               $+  channel-reply               p=_*vale:channel-reply               ==
       $:  %channel-reply-2             $+  channel-reply-2             p=_*vale:channel-reply-2             ==
+      $:  %channel-request-1           $+  channel-request-1           p=_*vale:channel-request-1           ==
       $:  %channel-request-join        $+  channel-request-join        p=_*vale:channel-request-join        ==
       $:  %channel-response            $+  channel-response            p=_*vale:channel-response            ==
       $:  %channel-response-1          $+  channel-response-1          p=_*vale:channel-response-1          ==
@@ -487,6 +494,9 @@
       $:  %chat-club-action-1          $+  chat-club-action-1          p=_*vale:chat-club-action-1          ==
       $:  %chat-club-action-2          $+  chat-club-action-2          p=_*vale:chat-club-action-2          ==
       $:  %chat-club-create            $+  chat-club-create            p=_*vale:chat-club-create            ==
+      $:  %chat-club-create-request-1  $+  chat-club-create-request-1  p=_*vale:chat-club-create-request-1  ==
+      $:  %chat-club-request-1         $+  chat-club-request-1         p=_*vale:chat-club-request-1         ==
+      $:  %chat-club-request-diff-1    $+  chat-club-request-diff-1    p=_*vale:chat-club-request-diff-1    ==
       $:  %chat-dm-action              $+  chat-dm-action              p=_*vale:chat-dm-action              ==
       $:  %chat-dm-action-1            $+  chat-dm-action-1            p=_*vale:chat-dm-action-1            ==
       $:  %chat-dm-action-2            $+  chat-dm-action-2            p=_*vale:chat-dm-action-2            ==
@@ -494,6 +504,8 @@
       $:  %chat-dm-diff                $+  chat-dm-diff                p=_*vale:chat-dm-diff                ==
       $:  %chat-dm-diff-1              $+  chat-dm-diff-1              p=_*vale:chat-dm-diff-1              ==
       $:  %chat-dm-diff-2              $+  chat-dm-diff-2              p=_*vale:chat-dm-diff-2              ==
+      $:  %chat-dm-request-1           $+  chat-dm-request-1           p=_*vale:chat-dm-request-1           ==
+      $:  %chat-dm-request-diff-1      $+  chat-dm-request-diff-1      p=_*vale:chat-dm-request-diff-1      ==
       $:  %chat-dm-rsvp                $+  chat-dm-rsvp                p=_*vale:chat-dm-rsvp                ==
       $:  %chat-dm-status              $+  chat-dm-status              p=_*vale:chat-dm-status              ==
       $:  %chat-heads                  $+  chat-heads                  p=_*vale:chat-heads                  ==
@@ -809,6 +821,7 @@
     %channel-replies-5           [-.rail !>(+.rail)]
     %channel-reply               [-.rail !>(+.rail)]
     %channel-reply-2             [-.rail !>(+.rail)]
+    %channel-request-1           [-.rail !>(+.rail)]
     %channel-request-join        [-.rail !>(+.rail)]
     %channel-response            [-.rail !>(+.rail)]
     %channel-response-1          [-.rail !>(+.rail)]
@@ -851,6 +864,9 @@
     %chat-club-action-1          [-.rail !>(+.rail)]
     %chat-club-action-2          [-.rail !>(+.rail)]
     %chat-club-create            [-.rail !>(+.rail)]
+    %chat-club-create-request-1  [-.rail !>(+.rail)]
+    %chat-club-request-1         [-.rail !>(+.rail)]
+    %chat-club-request-diff-1    [-.rail !>(+.rail)]
     %chat-dm-action              [-.rail !>(+.rail)]
     %chat-dm-action-1            [-.rail !>(+.rail)]
     %chat-dm-action-2            [-.rail !>(+.rail)]
@@ -858,6 +874,8 @@
     %chat-dm-diff                [-.rail !>(+.rail)]
     %chat-dm-diff-1              [-.rail !>(+.rail)]
     %chat-dm-diff-2              [-.rail !>(+.rail)]
+    %chat-dm-request-1           [-.rail !>(+.rail)]
+    %chat-dm-request-diff-1      [-.rail !>(+.rail)]
     %chat-dm-rsvp                [-.rail !>(+.rail)]
     %chat-dm-status              [-.rail !>(+.rail)]
     %chat-heads                  [-.rail !>(+.rail)]
@@ -1171,6 +1189,7 @@
     %channel-replies-5           [p !<(_*vale:channel-replies-5 q)]
     %channel-reply               [p !<(_*vale:channel-reply q)]
     %channel-reply-2             [p !<(_*vale:channel-reply-2 q)]
+    %channel-request-1           [p !<(_*vale:channel-request-1 q)]
     %channel-request-join        [p !<(_*vale:channel-request-join q)]
     %channel-response            [p !<(_*vale:channel-response q)]
     %channel-response-1          [p !<(_*vale:channel-response-1 q)]
@@ -1213,6 +1232,9 @@
     %chat-club-action-1          [p !<(_*vale:chat-club-action-1 q)]
     %chat-club-action-2          [p !<(_*vale:chat-club-action-2 q)]
     %chat-club-create            [p !<(_*vale:chat-club-create q)]
+    %chat-club-create-request-1  [p !<(_*vale:chat-club-create-request-1 q)]
+    %chat-club-request-1         [p !<(_*vale:chat-club-request-1 q)]
+    %chat-club-request-diff-1    [p !<(_*vale:chat-club-request-diff-1 q)]
     %chat-dm-action              [p !<(_*vale:chat-dm-action q)]
     %chat-dm-action-1            [p !<(_*vale:chat-dm-action-1 q)]
     %chat-dm-action-2            [p !<(_*vale:chat-dm-action-2 q)]
@@ -1220,6 +1242,8 @@
     %chat-dm-diff                [p !<(_*vale:chat-dm-diff q)]
     %chat-dm-diff-1              [p !<(_*vale:chat-dm-diff-1 q)]
     %chat-dm-diff-2              [p !<(_*vale:chat-dm-diff-2 q)]
+    %chat-dm-request-1           [p !<(_*vale:chat-dm-request-1 q)]
+    %chat-dm-request-diff-1      [p !<(_*vale:chat-dm-request-diff-1 q)]
     %chat-dm-rsvp                [p !<(_*vale:chat-dm-rsvp q)]
     %chat-dm-status              [p !<(_*vale:chat-dm-status q)]
     %chat-heads                  [p !<(_*vale:chat-heads q)]
@@ -1533,6 +1557,7 @@
       :-  %channel-replies-5           -:!>(*vale:channel-replies-5)
       :-  %channel-reply               -:!>(*vale:channel-reply)
       :-  %channel-reply-2             -:!>(*vale:channel-reply-2)
+      :-  %channel-request-1           -:!>(*vale:channel-request-1)
       :-  %channel-request-join        -:!>(*vale:channel-request-join)
       :-  %channel-response            -:!>(*vale:channel-response)
       :-  %channel-response-1          -:!>(*vale:channel-response-1)
@@ -1575,6 +1600,9 @@
       :-  %chat-club-action-1          -:!>(*vale:chat-club-action-1)
       :-  %chat-club-action-2          -:!>(*vale:chat-club-action-2)
       :-  %chat-club-create            -:!>(*vale:chat-club-create)
+      :-  %chat-club-create-request-1  -:!>(*vale:chat-club-create-request-1)
+      :-  %chat-club-request-1         -:!>(*vale:chat-club-request-1)
+      :-  %chat-club-request-diff-1    -:!>(*vale:chat-club-request-diff-1)
       :-  %chat-dm-action              -:!>(*vale:chat-dm-action)
       :-  %chat-dm-action-1            -:!>(*vale:chat-dm-action-1)
       :-  %chat-dm-action-2            -:!>(*vale:chat-dm-action-2)
@@ -1582,6 +1610,8 @@
       :-  %chat-dm-diff                -:!>(*vale:chat-dm-diff)
       :-  %chat-dm-diff-1              -:!>(*vale:chat-dm-diff-1)
       :-  %chat-dm-diff-2              -:!>(*vale:chat-dm-diff-2)
+      :-  %chat-dm-request-1           -:!>(*vale:chat-dm-request-1)
+      :-  %chat-dm-request-diff-1      -:!>(*vale:chat-dm-request-diff-1)
       :-  %chat-dm-rsvp                -:!>(*vale:chat-dm-rsvp)
       :-  %chat-dm-status              -:!>(*vale:chat-dm-status)
       :-  %chat-heads                  -:!>(*vale:chat-heads)

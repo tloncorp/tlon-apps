@@ -3,6 +3,35 @@
 /=  agent  /app/chat
 |%
 ++  dap  %chat-test
+++  test-club-request-uses-legacy-for-unsupported-recipient
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  (jab-bowl |=(b=bowl b(our ~dev, src ~dev)))
+  ;<  *  bind:m
+    %-  set-scry-gate
+    |=  p=path
+    ?:  ?=([%gx @ %chat-test @ %~.~ %negotiate %version @ %chat %request-result %noun ~] p)
+      `!>(`(unit *)`?:(=(%~.~zod i.t.t.t.t.t.t.t.p) `1 ~))
+    (scries p)
+  ;<  *  bind:m  (do-init dap agent)
+  =/  create=create:club:c  [0v1 (sy ~zod ~bus ~)]
+  ;<  caz=(list card)  bind:m
+    (do-poke %chat-club-create-request-1 !>(create))
+  =/  forwards
+    %+  skim  caz
+    |=(cad=card ?=([%slip %agent * %poke %chat-club-request-diff-1 *] cad))
+  ;<  *  bind:m  (ex-equal !>((lent forwards)) !>(2))
+  =/  zod
+    (skim forwards |=(cad=card ?&(?=([%slip %agent *] cad) =(~zod ship.p.cad))))
+  =/  bus
+    (skim forwards |=(cad=card ?&(?=([%slip %agent *] cad) =(~bus ship.p.cad))))
+  ;<  *  bind:m  (ex-equal !>((lent zod)) !>(2))
+  ;<  *  bind:m  (ex-equal !>((lent bus)) !>(0))
+  =/  legacy
+    %+  skim  caz
+    |=(cad=card ?=([%pass * %agent * %poke %chat-club-action-2 *] cad))
+  (ex-equal !>((lent legacy)) !>(2))
+::
 ++  test-dm-notification-clearing
   %-  eval-mare
   =/  m  (mare ,~)

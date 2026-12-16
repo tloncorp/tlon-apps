@@ -578,6 +578,25 @@
   ;<  ~  bind:m  (ex-scry-result path !>(%match))
   (pure:m ~)
 ::
+++  test-optional-request-result
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m
+    (perform-init-clean | (my %request-result^1 ~) [[%hard [%prot^%vers ~ ~]] ~ ~])
+  ;<  *  bind:m  (perform-cards (initiate:libn ~zod %hard) ~)
+  ;<  *  bind:m  (perform-hear-version [~zod %hard] %prot %vers)
+  ;<  ~  bind:m  (ex-scry-result /x/~/negotiate/status/~zod/hard !>(%match))
+  ;<  *  bind:m  (perform-hear-version [~zod %hard] %request-result 2)
+  ;<  ~  bind:m  (ex-scry-result /x/~/negotiate/status/~zod/hard !>(%match))
+  ;<  *  bind:m  (perform-hear-version [~zod %hard] %request-result 1)
+  ;<  ~  bind:m
+    (ex-scry-result /x/~/negotiate/version/~zod/hard/request-result !>(`(unit *)`[~ 1]))
+  ;<  *  bind:m
+    (do-agent /~/negotiate/heed/~zod/hard/request-result [~zod %hard] %kick ~)
+  ;<  ~  bind:m
+    (ex-scry-result /x/~/negotiate/version/~zod/hard/request-result !>(`(unit *)`~))
+  (ex-scry-result /x/~/negotiate/status/~zod/hard !>(%match))
+::
 ++  test-fake-bowl
   %-  eval-mare
   =/  m  (mare ,~)
