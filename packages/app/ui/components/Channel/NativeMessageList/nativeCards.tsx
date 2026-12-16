@@ -534,7 +534,7 @@ const PostCardsController = memo(function PostCardsController({
   const postContent = usePostContent(post);
   const {
     canRenderA2UI,
-    canUseAgentProviderControls,
+    canUseHostedBotControls,
     hasRenderableA2UIContent,
     contentContext,
   } = useA2UIPostContext({ post, postContent, a2uiActionCompletion });
@@ -553,13 +553,13 @@ const PostCardsController = memo(function PostCardsController({
         hasRenderableA2UIContent,
         hasRenderableStoryFallback: hasRenderableA2UIStoryFallback(
           postContent,
-          canUseAgentProviderControls
+          canUseHostedBotControls
         ),
       }),
     [
       blobContent,
       canRenderA2UI,
-      canUseAgentProviderControls,
+      canUseHostedBotControls,
       hasRenderableA2UIContent,
       postContent,
     ]

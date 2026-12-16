@@ -142,8 +142,7 @@ function InteractiveChatMessage({
     (block) => block.type === 'browser-card'
   );
   const hasRenderableStoryFallback = useMemo(
-    () =>
-      hasRenderableA2UIStoryFallback(postContent, canUseHostedBotControls),
+    () => hasRenderableA2UIStoryFallback(postContent, canUseHostedBotControls),
     [canUseHostedBotControls, postContent]
   );
   const content = useMemo(

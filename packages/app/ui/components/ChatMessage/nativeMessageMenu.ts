@@ -1,3 +1,4 @@
+import { ChannelAction } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import { useMemo } from 'react';
 import { useTheme } from 'tamagui';
@@ -45,7 +46,10 @@ export function useNativeMessageMenu({
   onViewReactions,
   onViewBotRun,
   onShowEmojiPicker,
-}: Omit<MessageContextMenuProps, 'children' | 'enabled' | 'previewKey'>) {
+}: Omit<MessageContextMenuProps, 'children' | 'enabled' | 'previewKey'> & {
+  postActionIds: ChannelAction.Id[];
+  canReact: boolean;
+}) {
   const theme = useTheme();
   const currentUserId = useCurrentUserId();
   const reactionDetails = useReactionDetails(
