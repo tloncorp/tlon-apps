@@ -446,6 +446,28 @@ async function importing(client, jobs, options = {}) {
   return { code, output: lines.join('\n'), lines }
 }
 
+test('missing credit-held jobs stop preview and import before any ship calls', async () => {
+  const budgetHolds = new Map(['missing-a', 'missing-b'].map(id => [id, { description: 'private' }]))
+  for (const dryRun of [true, false]) {
+    const head = ship()
+    const { code, output } = await importing(head.client, [job()], { budgetHolds, dryRun })
+    assert.equal(code, 1)
+    assert.match(output, /missing-a.*missing-b/)
+    assert.match(output, /openclaw cron list --json --all/)
+    assert.doesNotMatch(output, /private/)
+    assert.deepEqual(head.calls, [])
+  }
+})
+
+test('a hold on an exported built-in does not block user schedules', async () => {
+  const head = ship()
+  const builtin = job({ id: 'heartbeat', declarationKey: 'heartbeat:main' })
+  const budgetHolds = new Map([[builtin.id, { description: 'Heartbeat' }]])
+  const { code } = await importing(head.client, [builtin, job()], { budgetHolds })
+  assert.equal(code, 0)
+  assert.equal(head.rows().length, 1)
+})
+
 test('a credit hold imports active while manual pauses on either side stay paused', async () => {
   const held = job({ enabled: false, description: '[Paused: credit budget] Garden', delivery: { mode: 'none' } })
   const budgetHolds = parseBudgetHolds(JSON.stringify({ version: 1, holds: { [held.id]: { description: 'Garden', revision: held.updatedAtMs } } }))

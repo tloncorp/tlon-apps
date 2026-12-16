@@ -618,12 +618,23 @@ function retryAfter(schedule, prior, zone, now) {
 }
 
 // Returns the exit code: 1 when a create or a move failed, a schedule differs
-// from its task or the ship is not set up for the owner, 0 otherwise, refusals included. client needs call(method, params)
+// from its task, the export omits a held job or the ship is not set up for the
+// owner, 0 otherwise, refusals included. client needs call(method, params)
 // and .initialized, the agent's answer to its initialize.
 export async function run({ client, exported, owner, budgetHolds, threadMap, limitTools = false, now = new Date(), dryRun = false, widenTools = false, noneToOwnerDm = false, threadsToParent = false, rezone = false, runs, print = console.log }) {
   if (limitTools && widenTools) throw new Error('Choose either --limit-tools or --widen-tools.')
   if (threadMap && threadsToParent) throw new Error('Choose either --thread-map or --threads-to-parent.')
-  const jobs = exported?.jobs ?? [], tasks = tasksOf(exported)
+  const tasks = tasksOf(exported), jobs = exported.jobs
+  // Steward replaces the whole task list on the first projection. Check
+  // every exported ID, including built-ins, before opening any conversations.
+  if (budgetHolds?.size) {
+    const ids = new Set(jobs.map(job => job.id))
+    const missing = [...budgetHolds.keys()].filter(id => !ids.has(id))
+    if (missing.length) {
+      print(`The export is missing credit-held job IDs ${JSON.stringify(missing)}. Recapture it with openclaw cron list --json --all and check the matching hold file. Nothing was imported.`)
+      return 1
+    }
+  }
   const capabilities = client.initialized?._meta?.['harness/cron']?.capabilities ?? []
   const { policy } = await client.call('harness/tlon')
   if (!policy.enabled || policy.owner !== owner) {

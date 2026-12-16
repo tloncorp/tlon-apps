@@ -422,8 +422,11 @@ These are refused, with the reason:
 Pass `--limit-tools` to import tasks with explicit tool lists. Review
 unmapped names in the dry run. These jobs start active. The importer
 requires the `tool-limit` capability and verifies the saved limit. An empty
-list permits no tool calls. Omitting or changing the limit on a rerun
-reports a conflict and leaves the job alone.
+list permits no tool calls. If the source conversation loses authority or
+the Tlon adapter stops mid-turn, a limited run offers and executes no
+tools until its source is available and authorized again.
+Omitting or changing the limit on a rerun reports a conflict and leaves
+the job alone.
 
 | OpenClaw tools required together | Harness tools |
 | --- | --- |
@@ -442,10 +445,15 @@ Harness starts enabled jobs and confirmed credit-held jobs at their next
 scheduled occurrence. It ignores OpenClaw's credit limit. To distinguish a
 credit hold from a manual pause, the importer looks for
 `tlon-cron-budget-holds.json` beside the export. Use `--budget-holds PATH`
-to supply a different location. The job ID, marked description and recorded
-revision must match the disabled cron job in the export. A missing or stale
-record leaves the disabled job out of Harness. A label alone cannot confirm
-a hold because an owner can disable a held job without changing the label.
+to supply a different location. If any hold ID is missing from the export,
+both preview and import stop before creating schedules. Run
+`openclaw cron list --json --all` again and check that the hold file and
+export come from the same snapshot.
+
+The job ID, marked description and recorded revision must match the
+disabled cron job in the export. A missing or stale record leaves the
+disabled job out of Harness. A label alone cannot confirm a hold because
+an owner can disable a held job without changing the label.
 
 Review the dry run before importing. A rerun respects jobs paused in Harness.
 OpenClaw's heartbeat, memory-dreaming and skill-review jobs are excluded.

@@ -8437,7 +8437,9 @@
   ::  Literal reminders never execute model tools.
   =/  scheduled  (for-session:schedule-lib schedules sid)
   ?^  scheduled
-    ?.  (schedule-live u.scheduled)  ~
+    ?.  (schedule-live u.scheduled)
+      ::  An empty grant list still permits ambient memory and recall.
+      ?:((limited:ht tools.u.scheduled) ~[%limited] ~)
     ?:  =(%reminder kind.u.scheduled)  ~
     (schedule-run-tools u.scheduled granted)
   ::  Resolve the conversation's grants before adding privileged families.
