@@ -1,5 +1,5 @@
 /-  h=harness
-/+  *test, provider=harness-provider, hl=harness
+/+  *test, provider=harness-provider, hl=harness, w=harness-provider-wire
 |%
 ::  Usage has its own events and can arrive after the final text choice.
 ::  A missing or malformed counter does not erase the counter already read.
@@ -18,6 +18,29 @@
       (expect-eq !>(`usage:h`[12 3]) !>(u.p.result))
       (expect-eq !>(`item:h`[%assistant 'Hello' ~]) !>(it.p.result))
       (expect-eq !>(`stop-reason:h`%stop) !>(stop.p.result))
+  ==
+::
+++  test-stream-lines-keep-empty-and-unfinished-lines
+  =/  body  '\0aone\0d\0a\0d\0atw\0do\0athree\0d'
+  ;:  weld
+      (expect-eq !>(`wall`~[""]) !>((lines:w '')))
+      (expect-eq !>(`wall`~["" "one" "" "two" "three"]) !>((lines:w body)))
+      (expect-eq !>(`wall`~["one" ""]) !>((lines:w 'one\0a')))
+  ==
+::
+++  test-dm-preview-after-large-metadata-and-a-split-delta
+  =/  body
+    %+  rap  3
+    :~  'data: {"type":"response.created","padding":"'
+        (fil 3 16.384 'a')
+        '"}\0d\0a\0d\0a'
+        'data: {"type":"response.output_item.added","item":{"type":"message","id":"a","role":"assistant","phase":"final_answer"}}\0d\0a'
+        'data: {"type":"response.output_text.delta","item_id":"a","delta":"café'
+    ==
+  =/  full  (cat 3 body '"}\0d\0a\0d\0a')
+  ;:  weld
+      (expect-eq !>(`@t`'') !>((reply-prefix:provider body)))
+      (expect-eq !>(`@t`'café') !>((reply-prefix:provider full)))
   ==
 ::
 ++  test-dm-preview-requires-explicit-final-assistant-item

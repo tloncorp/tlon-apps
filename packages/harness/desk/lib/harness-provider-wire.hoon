@@ -51,16 +51,19 @@
 ++  lines
   |=  body=@t
   ^-  wall
-  =/  text=tape  (trip body)
+  ::  SSE metadata can occupy tens of kilobytes on one line. Find each
+  ::  boundary in the remaining input instead of folding it byte by byte.
+  =/  text  (trip body)
   =/  reversed=wall  ~
-  =/  line=tape  ~
   |-
-  ^-  wall
-  ?~  text  (flop [(flop line) reversed])
-  ?:  =(10 i.text)
-    $(text t.text, reversed [(flop line) reversed], line ~)
-  ?:  =(13 i.text)  $(text t.text)
-  $(text t.text, line [i.text line])
+  =/  lf  (find "\0a" text)
+  =/  line  ?~(lf text (scag u.lf text))
+  =/  cr  (find "\0d" line)
+  =?  line  ?=(^ cr)
+    ?:  =(+(u.cr) (lent line))  (scag u.cr line)
+    (skip line |=(c=@tD =(13 c)))
+  ?~  lf  (flop [line reversed])
+  $(text (slag +(u.lf) text), reversed [line reversed])
 ::  Streaming reasoning details are fragments keyed by index, not complete
 ::  replacement arrays. Preserve order and metadata while joining payloads.
 ::

@@ -23,6 +23,18 @@ implicitly. Destination blocking and authority checks govern delivery.
 - External inference, network requests and native Tlon publication add latency
   beyond Harness's local processing.
 
+## Streaming reply previews
+
+A Responses stream can send large metadata records before the first answer.
+Each DM preview reads the accumulated stream. The shared SSE reader finds
+line boundaries in the remaining input and keeps the last partial line.
+Only a complete JSON delta for the selected final answer advances the preview.
+
+The native `perf-dm-preview-18-updates` benchmark checks each of 18 growing
+prefixes after two large metadata records. Its timer excludes fixture setup.
+For end-to-end measurements, also record the request start, the first text
+delta, receipt of a readable prefix by the peer and the saved message.
+
 ## Browser idle work and subscriptions
 
 An open conversation checks snapshots every 600 ms while loading or running,

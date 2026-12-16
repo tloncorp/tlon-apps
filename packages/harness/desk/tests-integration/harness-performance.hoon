@@ -2,8 +2,30 @@
 ::  -test /=harness=/tests-integration/harness-performance
 /-  h=harness, hh=harness-hand, c=harness-corpus, w=harness-workspace, *harness-store
 /+  *test, hl=harness, hs=harness-session, hd=harness-hand, ci=harness-corpus,
-    si=harness-session-index, defaults=harness-defaults, j=harness-workspace-json
+    si=harness-session-index, defaults=harness-defaults, j=harness-workspace-json,
+    provider=harness-provider
 |%
+::  Split reply progress after the large metadata records that precede
+::  the first visible text. Do not include fixture construction in the time.
+++  test-dm-preview-cost-after-large-events
+  =/  padding=@t  (fil 3 47.250 'A')
+  =/  body=@t
+    %+  rap  3
+    :~  'data: {"type":"response.created","response":{"metadata":"'
+        padding
+        '"}}\0a\0a'
+        'data: {"type":"response.in_progress","response":{"metadata":"'
+        padding
+        '"}}\0a\0a'
+        'data: {"type":"response.output_item.added","item":{"type":"message","id":"a","role":"assistant","phase":"final_answer"}}\0a'
+    ==
+  =/  n  0
+  ~>  %bout.[1 'perf-dm-preview-18-updates']
+  |-  ^-  tang
+      ?:  =(n 18)  ~
+      =.  body  (cat 3 body 'data: {"type":"response.output_text.delta","item_id":"a","delta":"Hello "}\0a\0a')
+      ?>  =((rap 3 (reap +(n) 'Hello ')) (reply-prefix:provider body))
+      $(n +(n))
 ++  work-fixture
   ^-  state:w
   =/  db=state:w  *state:w
