@@ -1613,12 +1613,16 @@
       =/  found
         %-  mole
         |.
-        =/  before  (argument:history-page (fall params.inbound [%o ~]) 'before')
+        =/  args=json  (fall params.inbound [%o ~])
+        ?>  ?=(%o -.args)
+        ?<  (~(has by p.args) 'next')
+        =/  before  (argument:history-page args 'before')
         =/  hands=state:hh
           ?.  connected  *state:hh
           ledger
         (page:work state hands before)
-      ?~  found  (emit (fail '-32602' 'Invalid work-page cursor'))
+      ?~  found
+        (emit (fail '-32602' 'Invalid work-page cursor. Pass the returned next token as before. Omit before for the first page.'))
       ?>  ?=(%o -.u.found)
       (emit (reply [%o (~(put by p.u.found) 'headConnected' [%b connected])]))
         %'harness/tlon/admission/retry'
@@ -2761,24 +2765,29 @@
   (finish-tool id body)
 ::
 ++  stop-upload
-  |=  id=@uv
+  |=  [id=@uv reason=@t]
   ^+  cor
   =/  pending  (~(get by uploads) id)
   ?~  pending  cor
   =.  cor  (emit [%pass /media/(scot %uv id)/[stage.u.pending] %arvo %i %cancel-request ~])
-  (end-upload id)
+  (end-upload id reason)
 ::
 ++  end-upload
-  |=  id=@uv
+  |=  [id=@uv reason=@t]
   ^+  cor
   =/  pending  (~(get by uploads) id)
   ?~  pending  cor
   ::  Fetching has no upload effect. A grant or PUT can already be accepted.
   =/  body
-    ?:  =(%fetch stage.u.pending)  'failed: image download retired before any upload was dispatched'
-    ?:  =(%grant stage.u.pending)
-      'uncertain: hosted upload-URL request was retired; no image PUT was sent, but allocation may have occurred; do not automatically repeat this action'
-    'uncertain: upload was dispatched but its acceptance is not known; do not automatically repeat this action'
+    ?:  =(%fetch stage.u.pending)
+      (rap 3 'failed: download stopped before any upload was dispatched (' reason ')' ~)
+    %+  rap  3
+    :~  'uncertain: '
+        ?:  =(%grant stage.u.pending)
+          (rap 3 'hosted upload-URL request (' reason '). No image PUT was sent, but allocation may have occurred' ~)
+        (rap 3 'upload was dispatched but acceptance is unknown (' reason ')' ~)
+        '. Do not automatically repeat this action.'
+    ==
   =.  cor  (close-upload id body)
   ?:  =(%fetch stage.u.pending)  cor
   =/  receipt  (~(get by tool-receipts) id)
@@ -2789,18 +2798,18 @@
   ^+  cor
   %+  roll  ~(tap by uploads)
   |=  [[id=@uv pending=upload:t] engine=_cor]
-  (stop-upload:engine id)
+  (stop-upload:engine id 'Tlon hand reloaded')
 ::
 ++  poll-uploads
   ^+  cor
   %+  roll  ~(tap by uploads)
   |=  [[id=@uv pending=upload:t] engine=_cor]
   =/  receipt  (~(get by tool-receipts.engine) id)
-  ?.  ?&  ?=(^ receipt)
-          (upload-authorized:engine id)
-          (lth now.bowl (add at.u.receipt ~m1))
-      ==
-    (stop-upload:engine id)
+  ?~  receipt  (stop-upload:engine id 'missing tool receipt')
+  ?.  (upload-authorized:engine id)
+    (stop-upload:engine id 'upload no longer authorized')
+  ?:  (gte now.bowl (add at.u.receipt ~m1))
+    (stop-upload:engine id 'one-minute deadline expired')
   engine
 ::
 ++  start-upload
@@ -2935,16 +2944,16 @@
   ?~  pending  cor
   ::  Replies from a retired stage cannot advance the current upload.
   ?.  =(phase stage.u.pending)  cor
-  ?:  ?=(%cancel -.response)  (end-upload id)
+  ?:  ?=(%cancel -.response)  (end-upload id 'HTTP request cancelled')
   ?:  ?=(%progress -.response)
     =/  limit  ?:(=(%fetch phase) 8.388.608 16.384)
     ?:  ?|  (gth bytes-read.response limit)
             ?~(expected-size.response | (gth u.expected-size.response limit))
         ==
-      (stop-upload id)
+      (stop-upload id 'response exceeded size limit')
     cor
   ?:  =(%fetch phase)
-    ?.  (upload-authorized id)  (stop-upload id)
+    ?.  (upload-authorized id)  (stop-upload id 'upload no longer authorized')
     ?.  ?&  =(200 status-code.response-header.response)
             ?=(^ full-file.response)
         ==
@@ -2966,8 +2975,11 @@
     =/  extension  (file-extension:media-lib u.mime)
     =/  key  (rap 3 (scot %p our.bowl) '/harness-' (scot %uv id) '.' extension ~)
     (put-upload id u.pending(stage %put, key key, mime u.mime, bytes data.u.full-file.response))
+  ::  Expose only the status. A response may contain a signed URL.
+  =/  code  status-code.response-header.response
+  =/  http-status  (cat 3 'HTTP ' (scot %ud code))
   ?:  =(%grant phase)
-    ?:  (gte status-code.response-header.response 500)  (end-upload id)
+    ?:  (gte code 500)  (end-upload id http-status)
     ?.  (upload-authorized id)
       %+  close-upload
         id
@@ -2979,10 +2991,12 @@
       'failed: storage configuration or hosting identity changed; no image PUT was sent'
     =/  target  (mole |.((hosted-response:media-lib response)))
     ?~  target
-      ?:  =(200 status-code.response-header.response)  (end-upload id)
-      %+  close-upload
-        id
-      'failed: hosting did not return a usable upload URL; no image PUT was sent; check hosting identity, quota and availability'
+      ?:  =(200 code)  (end-upload id 'HTTP 200 without a usable signed URL')
+      %+  close-upload  id
+      %+  rap  3
+      :~  'failed: hosting returned '  http-status
+          '. No image PUT was sent. Check hosting identity, quota and availability.'
+      ==
     ::  Persist the PUT stage before dispatching the signed request.
     =/  updated  u.pending(stage %hosted-put, public-url public-url.u.target)
     =.  uploads  (~(put by uploads) id updated)
@@ -2991,15 +3005,12 @@
     =/  =request:http
       [%'PUT' url.u.target headers `bytes.updated]
     (emit [%pass /media/(scot %uv id)/hosted-put %arvo %i %request request [0 0]])
-  ?:  ?|  =(200 status-code.response-header.response)
-          =(201 status-code.response-header.response)
-          =(204 status-code.response-header.response)
-      ==
+  ?:  |(=(200 code) =(201 code) =(204 code))
     (close-upload id (result:media-lib public-url.u.pending mime.u.pending))
   ::  Only an explicit ACL rejection permits a second PUT without the ACL.
   ?:  &(=(%put phase) (acl-rejected:media-lib response))
     (put-upload id u.pending(stage %put-no-acl))
-  ?:  (gte status-code.response-header.response 500)  (end-upload id)
+  ?:  (gte code 500)  (end-upload id http-status)
   %+  close-upload
     id
   'failed: storage rejected the upload; inspect the owner storage configuration, bucket access and ACL policy'
@@ -3695,7 +3706,7 @@
     |=  [[id=@uv pending=upload:t] engine=_cor]
     =/  receipt  (~(get by tool-receipts.engine) id)
     ?.  &(?=(^ receipt) (~(has in affected) sid.request.u.receipt))  engine
-    (stop-upload:engine id)
+    (stop-upload:engine id 'permissions changed')
   =.  policy  updated-policy
   =.  sibling-moon-owners  siblings
   =.  cor

@@ -6,7 +6,9 @@ destination. Open **Settings → Schedules** to inspect or cancel jobs.
 
 `cron_list` shows active and paused schedules by default. The owner can
 resume a paused task in Messenger. Use `include_inactive: true` to also
-see cancelled and completed work. `cron_remove` cancels a schedule.
+see cancelled and completed work. A one-shot or final run can fail after
+the schedule completes. Include inactive schedules to find its `id` and
+`lastInput` for `cron_retry`. `cron_remove` cancels a schedule.
 `cron_delete` removes a settled schedule from the list.
 
 Active bound conversations receive `schedule_once`, `cron_add`, `cron_list`,

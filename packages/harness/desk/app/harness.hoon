@@ -8759,6 +8759,16 @@
   =/  parsed  (de:json:html payload)
   ?.  &(?=(^ parsed) ?=(%o -.u.parsed))  `state
   ?.  =(`[%s 'admin-result'] (~(get by p.u.parsed) 'id'))  `state
+  ::  The editor lists saved skills. Explain an empty list to the model
+  ::  without changing the ACP result or exposing another turn's catalog.
+  =?  p.u.parsed  =(`[%a ~] (~(get by p.u.parsed) 'result'))
+    =/  current  (~(get by sessions) sid.u.ticket)
+    ?~  current  p.u.parsed
+    =/  call  (requested-call u.current call-id.u.ticket)
+    ?~  call  p.u.parsed
+    ?.  =(`'harness/skills' (tool-str:effects args.u.call 'method'))  p.u.parsed
+    %+  ~(put by p.u.parsed)  'note'
+    [%s 'No saved shared skills. Use read_skill for built-ins listed in your current context.']
   (finish-admin u.ticket (en:json:html (withhold-headers:hj u.parsed)))
 ::
 ++  finish-admin

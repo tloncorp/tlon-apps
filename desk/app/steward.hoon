@@ -1814,6 +1814,11 @@
     ::
         %watch-ack
       ?~  p.sign  cor
+      =.  cor
+        %:  de-fail  %warn  'Notebook Watch Nacked'
+            ~['could not listen for the notebook receipt']  u.p.sign
+            (de-log-props id 'bot' bot)
+        ==
       (de-answer bot id %done ~)
     ::
         %kick  (de-answer bot id %done ~)

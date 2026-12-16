@@ -823,7 +823,7 @@
       ~[['id' 'Schedule ID from cron_list']]
       %^  fun-json
         'cron_retry'
-        'Explicitly retry the latest failed model run using current credentials and existing tool results. Requires settled delivery, live permissions and an unchanged lastInput from cron_list. Does not spend a scheduled run or change timing. Never retry uncertain effects. Available only for authorized human requests, not scheduled workers.'
+        'Explicitly retry the latest failed model run using current credentials and existing tool results. Requires settled delivery, live permissions and an unchanged lastInput from cron_list. Use include_inactive=true to find a failed one-shot or final run. Does not spend a scheduled run or change timing. Never retry uncertain effects. Available only for authorized human requests, not scheduled workers.'
       ~[['id' 'Schedule ID from cron_list'] ['input' 'Exact lastInput from cron_list']]
   ==
 ::
