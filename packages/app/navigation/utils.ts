@@ -451,7 +451,7 @@ export function useNavigateBackFromPost() {
         state && state.index > 0 ? state.routes[state.index - 1] : undefined;
 
       const previousRouteParams = previousRoute?.params as
-        | { channelId?: string }
+        | { channelId?: string; groupId?: string }
         | undefined;
       if (isWorkspaceActivityBackTarget(previousRoute)) {
         // Opened from a workspace's activity list: return to it as left.
@@ -487,15 +487,19 @@ export function useNavigateBackFromPost() {
         if (
           (previousRoute?.name === screenName &&
             previousRouteParams?.channelId === channel.id) ||
+          // A thread opened over another channel of its workspace, as from
+          // the main chat's activity rows, returns to that channel.
+          (previousRoute?.name === 'Channel' &&
+            !!channel.groupId &&
+            previousRouteParams?.groupId === channel.groupId) ||
           // A pinned tab hosts its channel inside the tab bar, not as a
           // Channel route, so popping to one would stack a copy over the tabs.
           isPinnedTabHost(previousRoute)
         ) {
-          // The thread's own channel is right underneath, still showing what
-          // the reader left. Returning with the thread's post selected
-          // reopened it around that post: a new read and a new list, blank
-          // for a second and a half and then moving, to show a post already
-          // on screen.
+          // The channel underneath still shows what the reader left.
+          // Returning with the thread's post selected reopened it around that
+          // post: a new read and a new list, blank for a second and a half
+          // and then moving, to show a post already on screen.
           navigation.goBack();
           return;
         }
