@@ -136,8 +136,9 @@ const rows = logic
       channelId: specs.id,
       noteId: '42',
       authorId: '~solfer-magfed',
-      createdAt: start + 50 * MIN,
+      at: start + 50 * MIN,
       title: 'Cabinet hardware',
+      edited: false,
     }),
     ...bucketEntries.flatMap((entry) =>
       entry.kind === 'file'

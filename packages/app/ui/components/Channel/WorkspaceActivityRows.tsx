@@ -399,7 +399,7 @@ function noteSummary(row: Row, channel: db.Channel) {
   return (
     <>
       <Authors authorIds={row.authorIds} />
-      {' posted a note in '}
+      {row.posts[0].edited ? ' updated a note in ' : ' posted a note in '}
       <Strong>{channel.title}</Strong>
     </>
   );

@@ -7895,21 +7895,27 @@ export interface WorkspaceActivityFile {
   createdAt: number;
 }
 
-/** A note created in one of a workspace's Notes channels. */
+/** A note created or changed in one of a workspace's Notes channels. */
 export interface WorkspaceActivityNote {
   channelId: string;
   noteId: string;
   authorId: string;
-  createdAt: number;
+  /** When its latest event was. */
+  at: number;
   title: string | null;
+  /** The latest event is an edit, not the note's creation. */
+  edited: boolean;
 }
 
 /**
  * What a workspace's Buckets and Notes channels added since `since`: files
  * that finished uploading, from the manifests the %buckets subscription keeps,
- * and notes, from their `note-create` activity events, since a notebook's
- * notes are only fetched when it is opened. A note whose deletion was
- * confirmed is left out.
+ * and notes, from their activity events, since a notebook's notes are only
+ * fetched when it is opened. A note whose deletion was confirmed is left out.
+ *
+ * A note comes once, as its latest event. Edits count as well as creations:
+ * %notes reports a note created and then edited within its two-minute
+ * debounce as one `note-edit`, which is how most new notes arrive.
  */
 export const getWorkspaceActivityItems = createReadQuery(
   'getWorkspaceActivityItems',
@@ -7947,6 +7953,7 @@ export const getWorkspaceActivityItems = createReadQuery(
         channelId: $activityEvents.channelId,
         postId: $activityEvents.postId,
         authorId: $activityEvents.authorId,
+        type: $activityEvents.type,
         timestamp: $activityEvents.timestamp,
         content: $activityEvents.content,
       })
@@ -7954,7 +7961,7 @@ export const getWorkspaceActivityItems = createReadQuery(
       .where(
         and(
           eq($activityEvents.bucketId, 'all'),
-          eq($activityEvents.type, 'note-create'),
+          inArray($activityEvents.type, ['note-create', 'note-edit']),
           inArray($activityEvents.channelId, channelIds),
           gte($activityEvents.timestamp, since),
           not(authorIsBlocked($activityEvents.authorId)),
@@ -7977,24 +7984,30 @@ export const getWorkspaceActivityItems = createReadQuery(
           )
         )
       );
-    const notes = events.flatMap((event) =>
-      event.channelId && event.postId && event.authorId
-        ? [
-            {
-              channelId: event.channelId,
-              noteId: event.postId,
-              authorId: event.authorId,
-              createdAt: event.timestamp,
-              title: event.content
-                ? getTextContent(
-                    event.content as Parameters<typeof getTextContent>[0]
-                  )?.trim() || null
-                : null,
-            },
-          ]
-        : []
-    );
-    return { files, notes };
+    const latest = new Map<string, WorkspaceActivityNote>();
+    for (const event of events) {
+      if (!event.channelId || !event.postId || !event.authorId) {
+        continue;
+      }
+      const key = `${event.channelId}/${event.postId}`;
+      const held = latest.get(key);
+      if (held && held.at >= event.timestamp) {
+        continue;
+      }
+      latest.set(key, {
+        channelId: event.channelId,
+        noteId: event.postId,
+        authorId: event.authorId,
+        at: event.timestamp,
+        title: event.content
+          ? getTextContent(
+              event.content as Parameters<typeof getTextContent>[0]
+            )?.trim() || null
+          : null,
+        edited: event.type === 'note-edit',
+      });
+    }
+    return { files, notes: [...latest.values()] };
   },
   [
     'bucketEntries',

@@ -2213,12 +2213,17 @@ test('getWorkspaceActivityItems reads new files and notes of joined channels', a
       typeof queries.replaceBucketEntries
     >[0]['entries'],
   });
-  const noteEvent = (id: string, noteId: string) => ({
+  const noteEvent = (
+    id: string,
+    noteId: string,
+    type: 'note-create' | 'note-edit' = 'note-create',
+    timestamp = refDate
+  ) => ({
     id,
     bucketId: 'all' as const,
     sourceId: 'notes/~zod/plans',
-    type: 'note-create' as const,
-    timestamp: refDate,
+    type,
+    timestamp,
     postId: noteId,
     authorId: '~ten',
     channelId: 'notes/~zod/plans',
@@ -2234,6 +2239,11 @@ test('getWorkspaceActivityItems reads new files and notes of joined channels', a
       noteEvent('e1', '11'),
       noteEvent('e2', '12'),
       { ...noteEvent('e3', '13'), authorId: '~mus' },
+      // Created and edited inside %notes' debounce, so reported as an edit.
+      noteEvent('e4', '14', 'note-edit'),
+      // Created, then edited later: one item, for the edit.
+      noteEvent('e5', '15'),
+      noteEvent('e6', '15', 'note-edit', refDate + 1000),
     ]);
   await getClient()!
     .insert(schema.contacts)
@@ -2256,14 +2266,20 @@ test('getWorkspaceActivityItems reads new files and notes of joined channels', a
       createdAt: seconds,
     },
   ]);
-  expect(items.notes).toEqual([
-    {
-      channelId: 'notes/~zod/plans',
-      noteId: '11',
-      authorId: '~ten',
-      createdAt: refDate,
-      title: 'Note 11',
-    },
+  const note = (noteId: string, at: number, edited: boolean) => ({
+    channelId: 'notes/~zod/plans',
+    noteId,
+    authorId: '~ten',
+    at,
+    title: `Note ${noteId}`,
+    edited,
+  });
+  expect(
+    [...items.notes].sort((a, b) => a.noteId.localeCompare(b.noteId))
+  ).toEqual([
+    note('11', refDate, false),
+    note('14', refDate, true),
+    note('15', refDate + 1000, true),
   ]);
 });
 

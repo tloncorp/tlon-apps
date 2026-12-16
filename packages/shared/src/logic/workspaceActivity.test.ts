@@ -489,13 +489,14 @@ describe('files and notes', () => {
       createdBy: '~ten',
       createdAt: seconds,
     });
-  const note = (noteId: string, createdAt: number) =>
+  const note = (noteId: string, at: number) =>
     notesNoteActivityItem({
       channelId: 'notes/~zod/plans',
       noteId,
       authorId: '~ten',
-      createdAt,
+      at,
       title: `Note ${noteId}`,
+      edited: false,
     });
 
   test('a file is timed in milliseconds from the manifest’s seconds', () => {

@@ -42,7 +42,12 @@ export type WorkspaceActivityPost = Pick<
       db.Post,
       'content' | 'isDeleted' | 'hidden' | 'isSequenceStub' | 'deliveryStatus'
     >
-  > & { type: db.PostType | 'file'; mentionsViewer?: boolean };
+  > & {
+    type: db.PostType | 'file';
+    mentionsViewer?: boolean;
+    /** A note item for an edit rather than the note's creation. */
+    edited?: boolean;
+  };
 
 export interface WorkspaceActivityRow {
   /** Stable while the row grows: channel, thread and first post. */
@@ -297,8 +302,12 @@ export function describeWorkspaceActivityLine(line: WorkspaceActivityRow) {
         ? `${replies} in a thread`
         : `${replies} in ${threads} threads`;
     }
-    case 'posts':
     case 'notes':
+      if (line.posts[0].edited) {
+        return 'Updated note';
+      }
+      return count === 1 ? 'New post' : `${count} new posts`;
+    case 'posts':
       return count === 1 ? 'New post' : `${count} new posts`;
     case 'files':
       return count === 1 ? 'New file' : `${count} new files`;
@@ -495,13 +504,14 @@ export function bucketFileActivityItem(file: {
   };
 }
 
-/** A note created in a Notes channel as an activity item. */
+/** A note created or edited in a Notes channel as an activity item. */
 export function notesNoteActivityItem(note: {
   channelId: string;
   noteId: string;
   authorId: string;
-  createdAt: number;
+  at: number;
   title: string | null;
+  edited: boolean;
 }): WorkspaceActivityPost {
   return {
     id: note.noteId,
@@ -509,9 +519,10 @@ export function notesNoteActivityItem(note: {
     parentId: null,
     type: 'note',
     authorId: note.authorId,
-    sentAt: note.createdAt,
-    receivedAt: note.createdAt,
+    sentAt: note.at,
+    receivedAt: note.at,
     title: note.title,
     textContent: null,
+    edited: note.edited,
   };
 }
