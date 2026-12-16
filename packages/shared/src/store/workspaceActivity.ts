@@ -1,6 +1,17 @@
 import * as db from '../db';
 import * as logic from '../logic';
 
+/** How far back a workspace's Activity screen and chat lines look. */
+export const WORKSPACE_ACTIVITY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+
+/** Rounded to the hour so a query key holds still between renders. */
+export function workspaceActivitySince() {
+  return (
+    Math.floor((Date.now() - WORKSPACE_ACTIVITY_WINDOW_MS) / HOUR_MS) * HOUR_MS
+  );
+}
+
 interface Loaded {
   since: number;
   channelIds: string;

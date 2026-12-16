@@ -4,8 +4,10 @@ import { describe, expect, test } from 'vitest';
 import {
   WORKSPACE_ACTIVITY_QUIET_MS,
   bucketFileActivityItem,
+  countWorkspaceActivityLines,
   describeWorkspaceActivityLine,
   getLatestWorkspaceActivityLine,
+  getUnreadWorkspaceActivityLines,
   getWorkspaceActivityLines,
   groupWorkspaceActivity,
   isWorkspaceActivityRowUnread,
@@ -13,6 +15,7 @@ import {
   placeWorkspaceActivityLines,
   postMentions,
   splitWorkspaceActivityDays,
+  workspaceActivityLineReads,
 } from './workspaceActivity';
 
 const MIN = 60 * 1000;
@@ -552,5 +555,90 @@ describe('files and notes', () => {
       '2 new files',
     ]);
     expect(trailing[1].posts.map((item) => item.id)).toEqual(['1', '3']);
+  });
+});
+
+describe('unread lines in the main chat', () => {
+  const MAIN = 'chat/~zod/home';
+  const design = burst(2, { start: 0 });
+  const thread = [
+    post({ sentAt: 0, type: 'reply', parentId: 'root', receivedAt: 5 }),
+    post({ sentAt: 2 * MIN, type: 'reply', parentId: 'root' }),
+  ];
+  const open = post({ channelId: 'chat/~zod/plans', sentAt: 30 * MIN });
+  const home = post({ channelId: MAIN, sentAt: 0 });
+  const rows = groupWorkspaceActivity([...design, ...thread, open, home]);
+  const now = 30 * MIN + 1;
+  const unreads = {
+    channels: [
+      {
+        channelId: 'chat/~zod/design',
+        countWithoutThreads: 2,
+        firstUnreadPostReceivedAt: 0,
+      },
+      {
+        channelId: 'chat/~zod/plans',
+        countWithoutThreads: 1,
+        firstUnreadPostReceivedAt: 30 * MIN,
+      },
+    ],
+    threads: [
+      {
+        channelId: 'chat/~zod/design',
+        threadId: 'root',
+        count: 2,
+        firstUnreadPostReceivedAt: 5,
+      },
+    ],
+  };
+
+  test('only lines that have closed, outside the main chat, and are unread', () => {
+    const lines = getUnreadWorkspaceActivityLines(rows, {
+      now,
+      mainChatId: MAIN,
+      unreads,
+    });
+    expect(lines.map((line) => line.kind).sort()).toEqual([
+      'messages',
+      'replies',
+    ]);
+    expect(
+      getUnreadWorkspaceActivityLines(rows, {
+        now,
+        mainChatId: MAIN,
+        unreads: { channels: [], threads: [] },
+      })
+    ).toEqual([]);
+  });
+
+  test('a channel counts once however many of its lines are unread', () => {
+    const later = groupWorkspaceActivity(burst(1, { start: 40 * MIN }));
+    const lines = getUnreadWorkspaceActivityLines([...rows, ...later], {
+      now: 40 * MIN + QUIET,
+      mainChatId: MAIN,
+      unreads,
+    });
+    const designMessages = lines.filter(
+      (line) =>
+        line.kind === 'messages' && line.channelId === 'chat/~zod/design'
+    );
+    expect(designMessages).toHaveLength(2);
+    // Design's messages, its thread, and Plans.
+    expect(countWorkspaceActivityLines(lines)).toBe(3);
+  });
+
+  test('reads each channel and thread up to its newest summarized post', () => {
+    const lines = getUnreadWorkspaceActivityLines(rows, {
+      now,
+      mainChatId: MAIN,
+      unreads,
+    });
+    expect(workspaceActivityLineReads(lines)).toEqual(
+      expect.arrayContaining([
+        { channelId: 'chat/~zod/design', parentId: null, upTo: MIN },
+        { channelId: 'chat/~zod/design', parentId: 'root', upTo: 2 * MIN },
+      ])
+    );
+    expect(workspaceActivityLineReads(lines)).toHaveLength(2);
   });
 });
