@@ -147,7 +147,7 @@ export const GroupListItem = ({
           />
           <ListItem.ChatMainContent>
             <ListItem.ChatTitle>{title}</ListItem.ChatTitle>
-            {recencyOverride && !preview ? (
+            {recencyOverride && !preview?.line && !preview?.post ? (
               <NotesActivitySubtitle override={recencyOverride} />
             ) : customSubtitle ? (
               <ListItem.ChatSubtitle>{customSubtitle}</ListItem.ChatSubtitle>
@@ -159,7 +159,9 @@ export const GroupListItem = ({
               <ListItem.ChatSubtitle>{preview.line}</ListItem.ChatSubtitle>
             ) : preview?.post ? (
               <ListItem.PostPreview post={preview.post} chat />
-            ) : model.lastPost ? (
+            ) : !preview && model.lastPost ? (
+              // Only a workspace with no main chat previews its other
+              // channels.
               <ListItem.PostPreview post={model.lastPost} chat />
             ) : isPending ? null : model.isPersonalGroup ? (
               <ListItem.ChatSubtitle>

@@ -14,8 +14,8 @@ export interface WorkspacePreview {
 
 /**
  * What a workspace's row in the chat list previews: the latest thing in its
- * main chat, a message or an activity line. Null where the main chat has
- * neither, or there is no main chat.
+ * main chat, a message or an activity line, or neither while the main chat is
+ * empty. Null only where there is no main chat.
  */
 export function useWorkspacePreview(group: db.Group): WorkspacePreview | null {
   // The same channels `getGroup` reads, so this picks the main chat that
@@ -58,7 +58,7 @@ export function useWorkspacePreview(group: db.Group): WorkspacePreview | null {
       lastPostSentAt,
     });
     if (!latest) {
-      return post ? { mainChat, line: null, post } : null;
+      return { mainChat, line: null, post };
     }
     const title =
       channels.find((channel) => channel.id === latest.channelId)?.title ||
