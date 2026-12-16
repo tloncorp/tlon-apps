@@ -475,4 +475,114 @@
       (expect-eq !>(&) !>((mentionless (channel-listening:ask room `& | |))))
       (expect-eq !>(&) !>((mentionless (channel-listening:ask room `| & |))))
   ==
+::  The components of a card's A2UI update, by id
+::
+++  parts
+  |=  blob=@t
+  ^-  (list [id=@t (map @t json)])
+  =/  field
+    |=  [=json key=@t]
+    ^-  ^json
+    ?>  ?=(%o -.json)
+    (~(got by p.json) key)
+  =/  parsed  (need (de:json:html blob))
+  ?>  ?=([%a * ~] parsed)
+  =/  messages  (field i.p.parsed 'messages')
+  ?>  ?=([%a * * ~] messages)
+  =/  update  (field i.t.p.messages 'updateComponents')
+  ?>  ?=(%o -.update)
+  =/  all  (~(got by p.update) 'components')
+  ?>  ?=(%a -.all)
+  %+  turn  p.all
+  |=  c=json
+  ?>  ?=(%o -.c)
+  [(so:dejs:format (~(got by p.c) 'id')) p.c]
+::  Each button of a card, in order: its id, the line and the status the
+::  app shows once it is used, and its tone
+::
+++  hints
+  |=  blob=@t
+  ^-  (list [id=@t result=@t status=@t tone=(unit @t)])
+  %+  murn  (parts blob)
+  |=  [id=@t c=(map @t json)]
+  ?.  =(`[%s 'Button'] (~(get by c) 'component'))  ~
+  =/  tone  (~(get by c) 'tone')
+  :^  ~  id  (so:dejs:format (~(got by c) 'resultLabel'))
+  [(so:dejs:format (~(got by c) 'statusLabel')) ?~(tone ~ `(so:dejs:format u.tone))]
+::  The owner answers a DM, a channel or a group request card: each of
+::  Allow, Reject and Block carries the line that replaces the buttons and
+::  the card's status, Block is red, and the eyebrow is the kicker the
+::  status is shown beside.
+::
+++  test-card-hints
+  =/  hinted
+    |=  [=topic:t =named:ask]
+    (hints blob:(card:ask 'x1234' [~dev topic ~2026.9.9] named ~))
+  =/  eyebrow
+    (~(got by (malt (parts blob:(card:ask 'x1234' [~dev [%place ~] ~2026.9.9] [%dm ~] ~)))) 'eyebrow')
+  ;:  weld
+      (expect-eq !>(`[%s 'kicker']) !>((~(get by eyebrow) 'role')))
+      (expect-eq !>(`[%s 'caption']) !>((~(get by eyebrow) 'variant')))
+      %+  expect-eq
+        !>  :~  ['allow' 'You allowed ~dev to DM the bot.' 'Allowed' ~]
+                ['reject' 'You rejected ~dev\'s request.' 'Rejected' ~]
+                ['ban' 'You blocked ~dev.' 'Blocked' `'destructive']
+            ==
+      !>((hinted [%place ~] [%dm ~]))
+      %+  expect-eq
+        !>  :~  ['allow' 'You let the bot reply to ~dev in Room.' 'Allowed' ~]
+                ['reject' 'You rejected ~dev\'s request.' 'Rejected' ~]
+                ['ban' 'You blocked ~dev.' 'Blocked' `'destructive']
+            ==
+      !>((hinted [%place `room] [%channel 'Room' `'Lux']))
+      %+  expect-eq
+        !>  :~  ['allow' 'You let the bot join Club.' 'Allowed' ~]
+                ['reject' 'You declined the invite to Club.' 'Rejected' ~]
+                ['ban' 'You blocked ~dev.' 'Blocked' `'destructive']
+            ==
+      !>((hinted [%group ~lux %club] [%group [~lux %club] `'Club']))
+  ==
+::  /pending lists a DM, a channel and a group request: every row's Allow,
+::  Reject and Block carry their own line, status and tone, and each row
+::  is a card of its own, with no divider between them, so the app
+::  replaces only the answered row's buttons. The card has no kicker.
+::
+++  test-pending-hints
+  =/  shown=(list [id=@t =approval:t where=(unit (list inline:d))])
+    :~  ['d1234' [~dev [%place ~] ~2026.9.9] ~]
+        ['c5678' [~dev [%place `room] ~2026.9.9] `(channel-label:ask room `['Room' `'Lux'])]
+        ['g9abc' [~dev [%group ~lux %club] ~2026.9.9] `(group-label:ask [~lux %club] `'Club')]
+    ==
+  =/  blob  (pending-card:ask shown)
+  =/  by-id  (malt (parts blob))
+  =/  framed
+    |=  prefix=@t
+    =/  c  (~(got by by-id) (cat 3 prefix 'Card'))
+    [(~(got by c) 'component') (~(got by c) 'child')]
+  ;:  weld
+      %+  expect-eq
+        !>  :~  ['item0Allow' 'You allowed ~dev.' 'Allowed' ~]
+                ['item0Reject' 'You rejected ~dev\'s request.' 'Rejected' ~]
+                ['item0Block' 'You blocked ~dev.' 'Blocked' `'destructive']
+                ['item1Allow' 'You allowed ~dev.' 'Allowed' ~]
+                ['item1Reject' 'You rejected ~dev\'s request.' 'Rejected' ~]
+                ['item1Block' 'You blocked ~dev.' 'Blocked' `'destructive']
+                ['item2Allow' 'You allowed ~dev.' 'Allowed' ~]
+                ['item2Reject' 'You rejected ~dev\'s request.' 'Rejected' ~]
+                ['item2Block' 'You blocked ~dev.' 'Blocked' `'destructive']
+            ==
+      !>((hints blob))
+      %+  expect-eq
+        !>  ^-  json
+            :-  %a
+            %+  turn
+              `(list @t)`~['eyebrow' 'title' 'titleDivider' 'item0Card' 'item1Card' 'item2Card']
+            |=(id=@t [%s id])
+      !>((~(got by (~(got by by-id) 'body')) 'children'))
+      (expect-eq !>(~) !>((~(get by (~(got by by-id) 'eyebrow')) 'role')))
+      (expect-eq !>(|) !>((~(has by by-id) 'item1Divider')))
+      %+  expect-eq
+        !>(~[[[%s 'Card'] [%s 'item0']] [[%s 'Card'] [%s 'item1']] [[%s 'Card'] [%s 'item2']]])
+      !>((turn `(list @t)`~['item0' 'item1' 'item2'] framed))
+  ==
 --

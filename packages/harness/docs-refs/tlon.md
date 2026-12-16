@@ -1084,6 +1084,20 @@ where granted, read messages by every author.
   a channel and four hex digits, or eight hex digits when ten tries at four
   collide with open requests; it is unique among open requests. The card is
   sent once, not again for later messages.
+- Unlike OpenClaw's card, each button carries the app's rendering hints (see
+  `docs/apps/post-blobs.md` at the repository root): a `resultLabel` that
+  says what the owner did, a `statusLabel` of `Allowed`, `Rejected` or
+  `Blocked`, and, on Block, `tone: 'destructive'`, a red label. Once the
+  owner taps one, the app draws that line in place of the card's buttons,
+  so the card shows the answer and offers no other, and draws the status
+  beside the card's eyebrow (`DM access`, `Channel access` or `Group
+  invite`), which carries `role: 'kicker'` for that. The lines name the ship
+  as `~ship` and the place as the card's title does: `You allowed ~ship to
+  DM the bot.`, `You let the bot reply to ~ship in <channel>.` or `You let
+  the bot join <group>.` for Allow; `You rejected ~ship's request.`, or
+  `You declined the invite to <group>.` for a group, for Reject; and `You
+  blocked ~ship.` for Block. An app without these hints draws the card as
+  before, the eyebrow as a caption.
 - When a channel mention or reply opens a request, the bot answers it, as
   OpenClaw does, where its answer would go (in the thread for a reply), once
   `%chat` has acknowledged the card, outside a turn: `~ship: I need approval
@@ -1342,7 +1356,14 @@ not one of these commands.
   for the rest. With one to four open, the reply also carries OpenClaw's
   pending-requests card, a row for each request with Allow, Reject and
   Block buttons that send the commands with the request's id and token, as
-  its own card's buttons do. No request keeps its message, so neither shows a
+  its own card's buttons do. Each row is a card of its own inside the card,
+  and its buttons carry the same hints as the request's own card, with
+  lines that name only the ship, as the row's own lines say what was asked
+  and where: `You allowed ~ship.`, `You rejected ~ship's request.` and `You
+  blocked ~ship.` A tap replaces only that row's buttons with its line, and
+  the other rows can still be answered. The card has no kicker and a row
+  has none of its own, so the app shows no status on it. No
+  request keeps its message, so neither shows a
   preview. A request whose 48 hours have passed is not listed, as it is
   never looked up. With none open, the reply is `No pending approval
   requests.`
@@ -2714,10 +2735,17 @@ is an ordinary message, answered as any unknown slash text, and grants nothing; 
 `/reject` typed in the DM then leaves the ship unanswered with no request
 open; a command from a ship with DM access that is not the owner changes
 nothing and gets no reply; and no DM command text is in a model request.
-The DM script also checks that the owner's `/pending` lists the open
+The DM script also checks that the request's card and the owner's `/pending`
+card give each button its result line, status and, on Block, red tone, with
+the request's card's eyebrow a kicker and the `/pending` row a card of its
+own; that the owner's `/pending` lists the open
 request's id with a card, and the tap on Allow is made on that card; and, with the asking ship blocked natively, that
 `/banned` lists it, `/unban` unblocks it and `/banned` then does not. The two run
 apart, since the denial limit lets a ship ask once per five minutes.
+`desk/tests/harness-tlon-approval.hoon` checks those hints and the kicker on
+a DM, a channel and a group request's card, and the hints, the rows' cards
+and the absence of a kicker and of dividers between rows on a `/pending`
+card.
 `desk/tests-integration/harness-tlon-approvals.hoon` covers each command on DM
 and channel requests, `/ban`'s block, its refusal and a second refused tap, unknown, closed and
 expired ids, an overdue request's id in a command caught up on reload, a button whose id was reused, by another ship or by the same

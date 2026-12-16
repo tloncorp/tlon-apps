@@ -264,6 +264,14 @@
   :~  (pairs:enjs:format ?~(variant fields [['variant' %s u.variant] fields]))
       (text child label ~)
   ==
+::  +hinted: a button as +labelled makes it, its button first, with the
+::  rendering hints .hints
+::
+++  hinted
+  |=  [parts=(list json) hints=(list [@t json])]
+  ^-  (list json)
+  ?>  ?=([[%o *] *] parts)
+  [[%o (~(gas by p.i.parts) hints)] t.parts]
 ::  +text: a Text component, with a variant if one is given
 ::
 ++  text
