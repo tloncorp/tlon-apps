@@ -156,16 +156,16 @@
 ::
 ++  adapter-state
   |=  [n=@ud lensed=?]
-  ^-  state-12:t
-  =/  s=state-12:t  *state-12:t
+  ^-  state-14:t
+  =/  s=state-14:t  *state-14:t
   =/  ks  (gulf 0 (dec n))
   %=  s
     owner-initialized  1
-    policy  [& `~nec ~ %mentions ~ ~ ~ ~ & ~]
+    policy  [& `~nec ~ %mentions ~ ~ ~ ~ & ~ ~]
     lens  ?.(lensed *lens-sync:t [& `~nec `@da`0 ~ ''])
     routes  (malt (turn ks |=(k=@ud [(sid k) [(bid k) %ready]])))
     lanes  (malt (turn ks |=(k=@ud [(sid k) [[%channel [%chat ~zod (chan k)] ~] 0 ~]])))
-    deliveries  (my ~[[claimed-id [1 %send %uncertain client-id]]])
+    deliveries  (my ~[[claimed-id [1 %send %uncertain client-id ~]]])
   ==
 ++  adapter-scry
   |=  ledger=indexed:hh
@@ -379,7 +379,7 @@
   ^-  (unit vase)
   ?:  ?=([%gu @ %harness-tlon @ %$ ~] path)  `!>(&)
   ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] path)
-    `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~ & ~] |])
+    `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~ & ~ ~] |])
   ?:  ?|  ?=([%gx @ %harness-tlon @ %authority @ %noun ~] path)
           ?=([%gx @ %harness-tlon @ %authority @ @ %noun ~] path)
       ==
@@ -522,7 +522,7 @@
     %+  timed-step  'cost-crowded-adapter-notification'
     (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
   ;<  =vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>(~(wyt by routes:!<(state-12:t vase))) !>(many))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by routes:!<(state-14:t vase))) !>(many))
   =/  off  policy:(adapter-state many |)
   ;<  cards=(list card)  bind:m
     %+  timed-step  'cost-crowded-adapter-hand-off'

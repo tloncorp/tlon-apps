@@ -164,6 +164,14 @@
 ++  max-runs  1.000.000
 ++  max-prompt-bytes  8.192
 ::
+::  +once: a job that runs at one instant; recurring jobs always have a
+::  pattern, since a cron field cannot be empty
+::
+++  once
+  |=  job=schedule:c
+  ^-  ?
+  =(*pattern:c pattern.job)
+::
 ++  zone-next
   |=  [pattern=pattern:c timezone=@t after=@da]
   ^-  (unit @da)
@@ -171,6 +179,25 @@
   =/  iana  (lookup:tz timezone)
   ?^  iana  (next-in-zone:tz pattern u.iana after)
   (next-at-offset:calendar pattern (offset:reminder timezone) after)
+::  +kept-next: the instant in .timezone with the local date and time that
+::  .next has in .held, the timezone it is held in: what a run keeps when
+::  its job moves between timezones. A time a clock change skips is the
+::  change, and one it repeats the first, as for any run.
+::
+++  kept-next
+  |=  [held=@t timezone=@t next=@da]
+  ^-  @da
+  =/  wall=@da
+    ?:  =('UTC' held)  next
+    =/  iana  (lookup:tz held)
+    ?^  iana  (shift:tz next (offset-at:tz u.iana next))
+    =/  [east=? delta=@dr]  (offset:reminder held)
+    ?:(east (add next delta) (sub next delta))
+  ?:  =('UTC' timezone)  wall
+  =/  iana  (lookup:tz timezone)
+  ?^  iana  (resolve-wall:tz u.iana wall)
+  =/  [east=? delta=@dr]  (offset:reminder timezone)
+  ?:(east (sub wall delta) (add wall delta))
 ::
 ++  busy
   |=  [job=job:c ledger=indexed:hh]
@@ -197,6 +224,23 @@
   |=  [job=schedule:c owner=? binding=@t actor=@t]
   ^-  ?
   |(owner &(=(binding binding.job) =(actor actor.job)))
+::
+::  An edit replaces the schedule. Point at a mistyped field before
+::  asking the caller to reconstruct the whole replacement.
+++  edit-error
+  |=  args=json
+  ^-  (unit @t)
+  ?.  ?=([%o *] args)  `'args must be an object'
+  =/  keys=(list @t)
+    ~['schedule' 'timezone' 'prompt' 'runs' 'at' 'text' 'destination' 'deliveryMode']
+  |-
+  ?~  keys  ~
+  =/  field  (~(get by p.args) i.keys)
+  ?~  field  $(keys t.keys)
+  ?.  ?=([%s *] u.field)  `(cat 3 i.keys ' must be a string')
+  ?:  &(=('runs' i.keys) ?=(~ (mole |.((count u.field)))))
+    `'runs must be a decimal string from 1 to 1000000'
+  $(keys t.keys)
 ::
 ++  editable
   |=  [id=@uv job=schedule:c args=json now=@da]
@@ -356,6 +400,7 @@
   :~  add+(ot ~[id+id binding+so actor+so kind+json-kind args+|=(a=json a)])
       list+(ot ~[binding+(mu so)])
       cancel+(ot ~[id+id])
+      pause+(ot ~[id+id])
       clear+(ot ~[id+id])
       edit+(ot ~[id+id revision+id args+|=(a=json a)])
       delete+(ot ~[id+id])

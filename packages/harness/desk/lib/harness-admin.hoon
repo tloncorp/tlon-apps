@@ -36,7 +36,7 @@
   ?~  input  ~
   =/  source  source.u.input
   ?+  -.source  ~
-    %acp  ?:(=(`our actor.u.input) `%local ~)
+    %acp  ?:(&(!(reserved client.source) =(`our actor.u.input)) `%local ~)
       %poke
     ?.  &(=(ship.source our) =(`our actor.u.input))  ~
     `%local
@@ -83,7 +83,7 @@
       'encoded as a string. Empty reads use {}.\0a\0a'
       'Read methods: harness/defaults, harness/timezone, harness/proactive, harness/tools, harness/status (provider), '
       'harness/peers, harness/peers/remote, harness/mcp/servers, harness/search, '
-      'harness/summary-models, harness/skills, harness/skill (name), harness/tlon, '
+      'harness/summary-models, harness/tlon, '
       'harness/tlon/profile, harness/tlon/contacts, harness/cron, '
       'harness/tlon/work, session/list, harness/session/config (sessionId), '
       'harness/session/snapshot (sessionId), harness/session/history (sessionId, before).\0a\0a'
@@ -101,16 +101,22 @@
       'harness/search/configure {config}; harness/summary-models/configure {models}; '
       'harness/peers/configure {revision,grants,limits,config}; '
       'harness/peers/reset {ship,revision}; harness/peers/check {ship}; '
-      'harness/tlon/configure {enabled,owner,response,allowed,channels,trusted} replaces the whole policy, except that dmGrants, channelGrants, ownerListen or ownerListenChannels left out keep their saved value; '
+      'harness/tlon/configure {enabled,owner,response,allowed,channels,trusted} replaces the whole policy, except that dmGrants, channelGrants, inviteAllowed, ownerListen or ownerListenChannels left out keep their saved value; '
       'ownerListen (boolean) is whether the owner is heard without a mention in channels, and ownerListenChannels (object from channel address to boolean) is the owner\'s choice per channel; a channel without one hears the owner when the bot or the owner hosts it; neither changes the channel\'s own response rule; '
+      'inviteAllowed (list of ships) is who besides the owner may make the bot join a group by inviting it; being allowed or trusted is not enough; '
       'harness/tlon/channel/configure {channel,rule,expectedRevision} sets the rule of one channel (chat/~host/name) '
       '(rule {response,everyone}) or removes it (rule null; rule is required) and keeps everything else, so prefer it '
       'for a single channel; expectedRevision is the revision harness/tlon returns; '
       'harness/tlon/owner/set {owner,expectedOwner,siblingMoonOwners,expectedSiblingMoonOwners}; '
       'harness/tlon/profile/set (read the profile first); '
       'harness/cron/add {id,binding,actor,kind,args}; '
-      'harness/cron/edit {id,revision,args} replaces future timing/content; harness/cron/retry {id,input} resumes the failed lastInput with current credentials; harness/cron/cancel {id}; harness/cron/delete {id}; harness/cron/clear {id}. Read schedules first; only retry on an explicit human request, never uncertain delivery.\0a\0a'
-      'Skills: harness/skill/save {name,desc,body}; harness/skill/delete {name}. '
+      'harness/cron/edit {id,revision,args} replaces future timing/content, and args.enabled true or false also turns it on or leaves it paused ({"enabled":true} alone turns a paused or cancelled schedule back on as it is); harness/cron/retry {id,input} resumes the failed lastInput with current credentials; harness/cron/pause {id} pauses an active schedule; harness/cron/cancel {id}; harness/cron/delete {id}; harness/cron/clear {id}. Read schedules first; only retry on an explicit human request, never uncertain delivery.\0a\0a'
+      'harness/skills lists saved shared skills. It can be empty even when your '
+      'context lists built-in skills. Use read_skill for skills listed this turn. '
+      'harness/skill {name} reads a saved skill and its revision. '
+      'For harness/skill/save {name,desc,body,revision}, use "" to create or the '
+      'current revision to update. A saved skill overrides a built-in of the same name. '
+      'harness/skill/delete {name,revision} requires the current revision.\0a\0a'
       'Sessions: session/new {name,cwd:"/",mcpServers:[]}; session/delete {sessionId}; '
       'session/cancel {sessionId}; harness/session/rename {sessionId,name}; '
       'harness/session/fork {sessionId,name,eventCount}. '

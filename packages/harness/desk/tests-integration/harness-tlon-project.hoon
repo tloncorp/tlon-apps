@@ -9,11 +9,11 @@
 ++  nest  ^-  nest:gv  [%chat ~nec %general]
 ++  fixture
   |=  tools=(list tool-grant:h)
-  ^-  state-12:t
-  =/  s=state-12:t  *state-12:t
+  ^-  state-14:t
+  =/  s=state-14:t  *state-14:t
   %=  s
     owner-initialized  1
-    policy             [& `~nec ~ %mentions ~ ~ ~ ~ & ~]
+    policy             [& `~nec ~ %mentions ~ ~ ~ ~ & ~ ~]
     watching           &
     activity-through   ~2026.10.1
     lanes              (my ~[['sid' [[%channel [%chat ~nec %general] ~] 0 tools]]])

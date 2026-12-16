@@ -19,8 +19,8 @@
   `(~(put by saved) id expires)
 ::
 ++  detach-routes
-  |=  [saved=state-12:t hands=state:hh]
-  ^-  state-12:t
+  |=  [saved=state-14:t hands=state:hh]
+  ^-  state-14:t
   ::  Disabled bindings cannot authorize new input. Keep send receipts, but
   ::  start a fresh conversation so late results cannot enter its new history.
   =/  detached
@@ -229,6 +229,7 @@
   ^-  ?
   ?-  -.to.lane
     %dm  (actor-changed before after who.to.lane)
+    %notes  |(!=(enabled.before enabled.after) !=(owner.before owner.after))
   ::
       %channel
     ?|  !=(enabled.before enabled.after)

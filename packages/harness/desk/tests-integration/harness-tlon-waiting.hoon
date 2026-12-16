@@ -12,9 +12,9 @@
 ++  message-at  ~2026.10.1..00.00.05
 ++  nest  [%chat ~nec %general]
 ++  fixture
-  ^-  state-12:t
-  =/  s=state-12:t  *state-12:t
-  %=  s  owner-initialized  1  policy  [& `~nec ~ %mentions ~ ~ ~ ~ & ~]  watching  &
+  ^-  state-14:t
+  =/  s=state-14:t  *state-14:t
+  %=  s  owner-initialized  1  policy  [& `~nec ~ %mentions ~ ~ ~ ~ & ~ ~]  watching  &
     activity-through  ~2026.10.1
   ==
 ++  asking

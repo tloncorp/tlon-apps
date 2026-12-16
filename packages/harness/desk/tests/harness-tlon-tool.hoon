@@ -20,9 +20,27 @@
       ==
 ++  test-cross-chat-search-guidance
   =/  text  (en:json:html schema:spec)
+  =/  msg-help  (help:spec 'messages')
   %-  expect
-  !>  ?&  (find-sub:ht 'searches this and every other DM, group DM and joined channel at once' text)
+  !>  ?&  (find-sub:ht 'scope=all to search every DM, group DM and joined channel' text)
           (find-sub:ht 'lcm_search covers only your own sessions' text)
+          (find-sub:ht 'Check hit authors' text)
+          (find-sub:ht 'history_around' text)
+          (find-sub:ht 'history(parent)' text)
+          (find-sub:ht 'club_history' text)
+          (find-sub:ht 'search_history hit is a nearby question' msg-help)
+          (find-sub:ht 'read its thread replies' msg-help)
+      ==
+++  test-quote-receipt-names-author
+  =/  lib  ~(. ops *bowl:gall)
+  =/  sample  ['~2026.9.9' ~nec ~2026.9.9 'Sour usually means under-extraction.' |]
+  =/  react  (quote-receipt:lib 'accepted' 'react' sample)
+  =/  edit  (quote-receipt:lib 'accepted' 'edit_message' sample)
+  =/  del  (quote-receipt:lib 'accepted' 'delete_message' sample)
+  %-  expect
+  !>  ?&  =(react 'accepted. The post reacted to (by ~nec) reads: Sour usually means under-extraction.')
+          =(edit 'accepted. The edited post (by ~nec) previously read: Sour usually means under-extraction.')
+          =(del 'accepted. The deleted post (by ~nec) read: Sour usually means under-extraction.')
       ==
 ++  test-tlon-tool-replaces-conversation-search
   =/  both  (en:json:html (tool-defs:ht ~[%tlon %tlon-read]))
@@ -37,7 +55,19 @@
   %-  expect
   !>  ?&  =((help:spec 'groups') (help:spec 'channels'))
           =((help:spec 'contacts') (help:spec 'profile'))
-          =((help:spec 'messages') (help:spec 'history'))
+          =((help:spec 'get_note') 'get_note(notebook,note_id,revision?,offset?)')
+          (find-sub:ht 'admin_ready' (help:spec 'owner'))
+          !(find-sub:ht 'automatically delivered' (help:spec 'messages'))
+          !(find-sub:ht 'search_history' (help:spec 'history'))
+      ==
+++  test-channel-help-separates-ordinary-channels-from-notes
+  =/  help  (help:spec 'create_channel')
+  %-  expect
+  !>  ?&  %+  find-sub:ht
+            'create_channel(group,name,title,description?,kind=chat|diary|heap?,account=owner?)'
+          help
+          (find-sub:ht 'create_channel(group,title,kind=notes,readers?)' help)
+          (find-sub:ht 'create_notebook with account=owner' help)
       ==
 ++  test-identifiers
   %-  expect
@@ -46,6 +76,51 @@
           =(~ (mole |.((flag:spec '~nec/test/extra'))))  =(~ (mole |.((ship:spec 'nec'))))
           =(~ (mole |.((slug:spec '../escape'))))
       ==
+++  test-read-defaults-preserve-threads-and-explicit-targets
+  =/  lib  ~(. ops *bowl:gall)
+  =/  dm=destination:t  [%dm ~nec `[~nec ~2026.9.9]]
+  =/  chan=destination:t  [%channel [%chat ~nec %test] `~2026.9.9]
+  =/  book=destination:t  [%notes ~nec %plans]
+  =/  empty=json  [%o ~]
+  =/  search  (pairs:enjs:format ~[['query' %s 'test']])
+  =/  blank-club
+    (pairs:enjs:format ~[['query' %s 'test'] ['ship' %s '~bud'] ['club' %s '']])
+  =/  null-club  (pairs:enjs:format ~[['query' %s 'test'] ['club' ~]])
+  =/  all  (pairs:enjs:format ~[['query' %s 'test'] ['scope' %s 'all']])
+  =/  explicit  (pairs:enjs:format ~[['ship' %s '~bud']])
+  =/  post  (pairs:enjs:format ~[['scope' %s 'here'] ['message_id' %s (scot %da ~2026.9.10)]])
+  =/  resolved
+    |=  result=(each json @t)
+    ?>  ?=(%& -.result)
+    (destination:spec p.result)
+  %-  expect
+  !>  ?&  =(dm (resolved (read-args:lib empty 'history' `dm)))
+          =(dm (resolved (read-args:lib search 'search_history' `dm)))
+          =(&+blank-club (read-args:lib blank-club 'search_history' `dm))
+          =(dm (resolved (read-args:lib null-club 'search_history' `dm)))
+          =(chan (resolved (read-args:lib post 'get_message' `chan)))
+          =(chan (resolved (read-args:lib post 'history_around' `chan)))
+          =(&+explicit (read-args:lib explicit 'history' `dm))
+          =(&+all (read-args:lib all 'search_history' `dm))
+          ?=([%| *] (read-args:lib search 'search_history' `book))
+          =(&+explicit (read-args:lib explicit 'history' `book))
+          =(&+all (read-args:lib all 'search_history' `book))
+          =(&+search (read-args:lib search 'search_history' ~))
+          ?=([%| *] (read-args:lib post 'get_message' ~))
+          !(conversation-read:spec 'send_dm')
+      ==
+::
+++  test-club-search-never-defaults-to-a-dm-or-all-chats
+  =/  lib  ~(. ops *bowl:gall)
+  =/  dm=destination:t  [%dm ~nec ~]
+  =/  args  (pairs:enjs:format ~[['query' %s 'test'] ['club' %s '0v1']])
+  =/  refused
+    |+'error: invalid_arg(club) use search_club_history with club and query for a group DM'
+  ;:  weld
+      (expect-eq !>(refused) !>((read-args:lib args 'search_history' `dm)))
+      (expect-eq !>(refused) !>((read-args:lib args 'search_history' ~)))
+  ==
+::
 ++  test-explicit-destination-and-thread
   =/  parent  (rap 3 '~nec/' (scot %da ~2026.9.9) ~)
   =/  args  (pairs:enjs:format ~[['ship' %s '~nec'] ['parent' %s parent]])
@@ -257,7 +332,7 @@
   !>  ^-  [@ud [? ?] [? ?]]
       [(lent full) (bot-run:deny here full) (bot-run:deny here next)]
 ++  test-tool-deadline-with-tlon-replies-disabled
-  =/  state=state-12:t  *state-12:t
+  =/  state=state-14:t  *state-14:t
   =.  enabled.policy.state  |
   =.  tool-receipts.state
     %-  my

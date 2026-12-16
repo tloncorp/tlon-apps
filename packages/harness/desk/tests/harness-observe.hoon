@@ -101,6 +101,34 @@
       (expect !>(!=(id:(snag 0 lines) id:(snag 1 lines))))
       (expect !>(=(~ (queued:observe bowl cleared cleared))))
   ==
+++  test-joined-input-and-fallback-keep-the-summary-plan
+  =/  input=admitted-input:h  [0v1 [%poke ~zod] ~ ~ ~2026.9.17 [%user 'hi']]
+  =/  plan  *lcm-plan:h
+  =.  checkpoint.plan  checkpoint.plan(input 125, command `0v1)
+  =/  log=(list event:h)
+    :~  [%checkpoint-completed 3 'summary' [120 5] ~]
+        [%llm-requested 3 %compaction]
+        [%input-received input]
+        [%lcm-planned 2 plan]
+        [%input-received input]
+    ==
+  (expect-eq !>(['manual' 125]) !>((compaction-info:observe log 3)))
+++  test-timing-counts-a-parallel-batch-once
+  =/  =bowl:gall  *bowl:gall
+  =.  bowl  bowl(our ~zod, now ~2026.9.17)
+  =/  input=admitted-input:h  [0v1 [%acp 'client'] ~ ~ now.bowl [%user 'hi']]
+  =/  step
+    |=  [clocks=active:observe delay=@dr e=event:h]
+    +:(advance:observe bowl(now (add now.bowl delay)) clocks 'sid' e ~)
+  =/  clocks  (step ~ ~s2 [%input-received input])
+  =.  clocks  (step clocks ~s2 [%llm-routed 0 *config:h])
+  =/  calls=(list tool-call:h)  ~[['a' 'calculate' '{}'] ['b' 'calculate' '{}']]
+  =.  clocks  (step clocks ~s5 [%llm-completed 0 %tool-calls [2 1] [%assistant '' calls]])
+  =.  clocks  (step clocks ~s6 [%tool-completed 'a' 'calculate' 'ok'])
+  =.  clocks  (step clocks ~s9 [%tool-completed 'b' 'calculate' 'ok'])
+  =.  clocks  (step clocks ~s9 [%llm-routed 1 *config:h])
+  =/  run  (account:observe (~(got by clocks) 'sid') (add now.bowl ~s11))
+  (expect-eq !>([~s2 ~s5 ~s4]) !>((need times.run)))
 ++  test-tools-starting-after-reload-keep-the-admitted-trace
   =/  =bowl:gall  *bowl:gall
   =.  bowl  bowl(our ~zod, now ~2026.9.17)
@@ -198,4 +226,149 @@
       %-  expect
       !>(!(contains:failure (en:json:html (pairs:enjs:format data.action)) 'PRIVATE_CREDENTIAL'))
   ==
+++  test-tool-subtool-and-error-classification-stay-allowlisted
+  ;:  weld
+      (expect-eq !>('history') !>((subtool-of:observe 'tlon' '{"action":"history","ship":"~nec"}')))
+      (expect-eq !>('unknown') !>((subtool-of:observe 'tlon' '{"action":"PRIVATE_ACTION"}')))
+      %+  expect-eq
+        !>('kernel-browser/kernel_computer_click')
+      !>  %+  subtool-of:observe  'call_mcp_tool'
+          '{"server":"kernel-browser","name":"kernel_computer_click"}'
+      %+  expect-eq
+        !>('unknown')
+      !>((subtool-of:observe 'call_mcp_tool' '{"server":"PRIVATE_ID","name":"PRIVATE_TOOL"}'))
+      %+  expect-eq
+        !>('unknown')
+      !>((subtool-of:observe 'call_mcp_tool' '{"server":"kernel-browser","name":"PRIVATE_TOOL"}'))
+      (expect-eq !>('') !>((subtool-of:observe 'calculate' '{"expr":"1+1"}')))
+      %+  expect-eq
+        !>([kind='missing_arg' arg=`'action'])
+      !>((classify-tool-error:observe 'error: missing required argument "action"; use action help'))
+      %+  expect-eq
+        !>([kind='missing_arg' arg=~])
+      !>((classify-tool-error:observe 'error: missing required argument "PRIVATE_ID"; use action help'))
+      %+  expect-eq
+        !>([kind='unknown_action' arg=~])
+      !>((classify-tool-error:observe 'error: invalid_arg(action) unknown Tlon action. Use help to list topics.'))
+      %+  expect-eq
+        !>([kind='invalid_arg' arg=~])
+      !>((classify-tool-error:observe 'error: invalid_arg(group) use ~ship/name from list_groups'))
+      %+  expect-eq
+        !>([kind='permission_denied' arg=~])
+      !>((classify-tool-error:observe 'rejected: PRIVATE_DATA'))
+      %+  expect-eq
+        !>([kind='timeout' arg=~])
+      !>((classify-tool-error:observe 'error: Open browser card lookup timed out'))
+      %+  expect-eq
+        !>([kind='upstream' arg=~])
+      !>((classify-tool-error:observe 'error: the Kernel browser server is unavailable'))
+      %+  expect-eq
+        !>([kind='invalid_arg' arg=~])
+      !>((classify-tool-error:observe 'error: invalid arguments or unavailable native state for action "history"'))
+  ==
+++  test-turn-rollup-totals-tokens-and-classifies-tool-recovery
+  =/  call-a=tool-call:h  ['c1' 'tlon' '{"action":"history"}']
+  =/  call-b=tool-call:h  ['c2' 'tlon' '{"action":"history"}']
+  =/  input=admitted-input:h  [0v1 [%acp 'cli'] ~ ~ ~2026.9.17 [%user 'hi']]
+  =/  recovered-log=(list event:h)
+    :~  [%llm-completed 2 %stop [150 30] [%assistant 'ok' ~]]
+        [%tool-completed 'c2' 'tlon' '{"ok":true}']
+        [%llm-completed 1 %tool-calls [120 15] [%assistant '' ~[call-b]]]
+        [%tool-completed 'c1' 'tlon' 'error: invalid arguments for action "history"']
+        [%llm-completed 0 %tool-calls [100 10] [%assistant '' ~[call-a]]]
+        [%input-received input]
+    ==
+  =/  abandoned-log=(list event:h)
+    :~  [%llm-completed 1 %stop [120 20] [%assistant 'sorry' ~]]
+        [%tool-completed 'c1' 'tlon' 'error: invalid arguments for action "history"']
+        [%llm-completed 0 %tool-calls [100 10] [%assistant '' ~[call-a]]]
+        [%input-received input]
+    ==
+  =/  repeated-log=(list event:h)
+    :~  [%llm-completed 2 %stop [140 20] [%assistant 'sorry' ~]]
+        [%tool-completed 'c2' 'tlon' 'error: invalid arguments for action "history"']
+        [%llm-completed 1 %tool-calls [120 15] [%assistant '' ~[call-b]]]
+        [%tool-completed 'c1' 'tlon' 'error: invalid arguments for action "history"']
+        [%llm-completed 0 %tool-calls [100 10] [%assistant '' ~[call-a]]]
+        [%input-received input]
+    ==
+  ;:  weld
+      %+  expect-eq
+        !>([370 55 3 1 'self_recovered'])
+      !>((turn-rollup:observe recovered-log [%reply 'ok'] |))
+      %+  expect-eq
+        !>([220 30 2 1 'abandoned'])
+      !>((turn-rollup:observe abandoned-log [%reply 'sorry'] |))
+      %+  expect-eq
+        !>([360 45 3 2 'repeated_abandoned'])
+      !>((turn-rollup:observe repeated-log [%reply 'sorry'] |))
+      %+  expect-eq
+        !>([220 30 2 1 'terminal'])
+      !>((turn-rollup:observe abandoned-log [%failure 'boom'] |))
+  ==
+++  test-surface-and-actor-role-segment-turns
+  =/  is-owner  |=(who=@p =(who ~nec))
+  =/  mk
+    |=  [src=input-source:h actor=(unit @p)]
+    ^-  (unit admitted-input:h)
+    `[0v1 src actor ~ ~2026.9.17 [%user 'hi']]
+  ;:  weld
+      %+  expect-eq
+        !>(['dm' 'owner' |])
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'dm/~nec' 'e' '~nec'] `~nec) |))
+      %+  expect-eq
+        !>(['thread' 'member' |])
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'dm/~bus/~bus/~2026.1.1' 'e' '~bus'] `~bus) |))
+      %+  expect-eq
+        !>(['group' 'member' |])
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'chat/~nec/general' 'e' '~bus'] `~bus) |))
+      %+  expect-eq
+        !>(['thread' 'system' |])
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'chat/~nec/general/~2026.1.1' 'e' '~nec'] `~nec) &))
+      %+  expect-eq
+        !>(['club' 'member' |])
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'club/0v1.abc' 'e' '~bus'] `~bus) |))
+      %+  expect-eq
+        !>(['internal' 'subagent' &])
+      !>((turn-surface-role:observe ~zod is-owner (mk [%subagent 'parent' 'call'] ~) |))
+      %+  expect-eq
+        !>(['acp' 'owner' |])
+      !>((turn-surface-role:observe ~zod is-owner (mk [%acp 'client'] ~) |))
+  ==
+++  test-p1-events-emit-structured-telemetry
+  =/  =bowl:gall  *bowl:gall
+  =.  bowl  bowl(our ~zod, now ~2026.9.17..00.01.00)
+  =/  cards=(list card:agent:gall)
+    :~  (approval-requested:observe bowl 'group_join' 'group')
+        (approval-resolved:observe bowl 'group_join' 'approved' ~2026.9.17..00.00.00)
+        (input-refused:observe bowl 'queue_full' 'dm')
+        (adapter-rejected:observe bowl 'steward_lease')
+        (heartbeat:observe bowl ~[['provider_configured' %b &]])
+    ==
+  =/  names  (turn (told cards) |=([name=@t *] name))
+  %+  expect-eq
+    !>  ^-  (list @t)
+        :~  'harness.approval.requested'
+            'harness.approval.resolved'
+            'harness.input.refused'
+            'harness.adapter.rejected'
+            'harness.heartbeat'
+        ==
+  !>(names)
+::  A schedule control record names the action, its outcome and the gate
+::  that refused it, and no schedule or conversation.
+::
+++  test-a-schedule-control-records-its-action-outcome-and-category
+  =/  =bowl:gall  *bowl:gall
+  =.  bowl  bowl(our ~zod, now ~2026.9.17..00.01.00)
+  =/  records  (told ~[(schedule-control:observe bowl %activate %refused 'busy')])
+  %+  expect-eq
+    !>  ^-  (list [@t (map @t json)])
+        :~  :-  'harness.schedule.control'
+            %-  my
+            :~  ['src' %s '~zod']  ['action' %s 'activate']  ['outcome' %s 'refused']
+                ['category' %s 'busy']
+            ==
+        ==
+  !>(records)
 --

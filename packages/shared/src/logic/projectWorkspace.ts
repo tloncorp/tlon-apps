@@ -205,8 +205,9 @@ export function getProjectNavSections(
       mainChat,
       sections: [
         {
+          // One list in recent order needs no heading.
           id: 'recent',
-          title: 'Recent',
+          title: '',
           channels: [...others].sort(
             (a, b) => channelRecency(b) - channelRecency(a)
           ),
@@ -295,6 +296,23 @@ export function withProjectPinFirst(
   return pins.includes(channelId)
     ? { ...config, pins: [channelId, ...pins.filter((id) => id !== channelId)] }
     : config;
+}
+
+/**
+ * Pins these channels after the ones already pinned, up to the limit. Pins
+ * this client can't see, such as channels the admin hasn't joined, stay first.
+ */
+export function withProjectPins(
+  config: WorkspaceConfig,
+  channelIds: readonly string[]
+): WorkspaceConfig {
+  return {
+    ...config,
+    pins: [...new Set([...storedPins(config), ...channelIds])].slice(
+      0,
+      MAX_PROJECT_PINS
+    ),
+  };
 }
 
 export class ProjectPinLimitError extends Error {

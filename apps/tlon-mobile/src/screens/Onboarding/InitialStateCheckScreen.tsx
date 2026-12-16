@@ -1,5 +1,6 @@
+import { useIsFocused } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { LoadingSpinner, View } from '@tloncorp/app/ui';
+import { AppLoadingScreen, View } from '@tloncorp/app/ui';
 import { createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import { useEffect } from 'react';
@@ -16,6 +17,7 @@ type Props = NativeStackScreenProps<
 const logger = createDevLogger('InitialStateCheckScreen', true);
 
 export function InitialStateCheckScreen({ navigation }: Props) {
+  const isFocused = useIsFocused();
   const reviveSignupSession = useReviveSavedOnboarding();
   const { reviveLoggedInSession } = useOnboardingHelpers();
 
@@ -90,14 +92,11 @@ export function InitialStateCheckScreen({ navigation }: Props) {
     checkInitialState();
   }, []);
 
-  return (
-    <View
-      flex={1}
-      backgroundColor="$secondaryBackground"
-      justifyContent="center"
-      alignItems="center"
-    >
-      <LoadingSpinner />
-    </View>
+  // Reviving a session can push a screen on top and leave this one mounted, and
+  // `AppLoadingScreen` covers the whole app for as long as it's up.
+  return isFocused ? (
+    <AppLoadingScreen />
+  ) : (
+    <View flex={1} backgroundColor="$background" />
   );
 }

@@ -32,11 +32,11 @@
   ==
 ::
 ++  test-detached-route-keeps-receipts-and-starts-a-fresh-conversation
-  =/  saved=state-12:t  *state-12:t
+  =/  saved=state-14:t  *state-14:t
   =.  saved
     %=  saved  epoch  7  lanes  (my ~[['s' dm] ['other' dm]])  routes
         (my ~[['s' ['binding' %ready]] ['other' ['other-binding' %ready]]])  identities
-        (my ~[[[%dm ~bud ~] 's']])  deliveries  (my ~[[0v1 [1 %send %uncertain 'external']]])
+        (my ~[[[%dm ~bud ~] 's']])  deliveries  (my ~[[0v1 [1 %send %uncertain 'external' ~]]])
     ==
   =.  jobs.saved  (my ~[[0v1 [[~bud 'event' [%dm ~bud ~] 'Hello'] 's' %observe '']]])
   =/  db=state:hh  *state:hh
@@ -59,7 +59,7 @@
   ==
 ++  policy
   ^-  policy:t
-  [& `~lux (my ~[[~bud ~[%web]]]) %mentions ~ ~ ~ ~ & ~]
+  [& `~lux (my ~[[~bud ~[%web]]]) %mentions ~ ~ ~ ~ & ~ ~]
 ::  The bot is ~zod, and each snapshot's own owner is its only owner.
 ++  owners
   |=  [before=policy:t after=policy:t]
