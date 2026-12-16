@@ -6,7 +6,7 @@
 ::  The conversation's own search tools sit beside this one in the catalog
 ::  and look like the obvious choice, so name what they miss.
 ++  search-guidance
-  'history, history_around, get_message and search_history default to the current conversation and thread. Use search_history with scope=all to search every DM, group DM and joined channel. lcm_search covers only your own sessions. Check hit authors; use history_around or history(parent) around a hit, or history/club_history on misses.'
+  'history, history_around, get_message and search_history default to the current conversation and thread. Use search_history with scope=all to search every DM, group DM and joined channel. lcm_search covers only your own sessions. Check hit authors. For a ship or channel hit, use history_around or history(parent). For a club hit, use club_history or get_club_message and keep parent for replies. Use history or club_history on misses.'
 ++  help
   |=  topic=@t
   ^-  @t
@@ -178,7 +178,9 @@
         'Use exact message_id values from history; parent is the root message_id, including its author for DMs. '
         'History returns up to 20 messages (800 bytes each); search scans up to 64 rows per page. Follow next_cursor even on empty search pages. '
         'Search checks complete message text, including beyond the displayed preview. get_message(message_id,parent?,offset?) returns the full body in UTF-8-safe chunks; follow next_offset. '
-        'history_around(message_id,parent?) reads five neighbors on each side at the same level; use it when a search_history hit is a nearby question or context, use history with parent set to a top-level hit\'s message_id to read its thread replies, and use history when keyword search returns no matching rows in a named chat. resolve_citation(citation,offset?) follows a native /1/group/... or /1/chan/... citation into already accessible groups, posts, replies or Notes, and a post or reply it reads names its channel and citation. Pass the path alone or the whole [citation: ...] text from a message; ids may be plain or dot-grouped decimal. It does not join anything or read arbitrary desks. '
+        'For a ship or channel hit, history_around(message_id,parent?) reads five neighbors on each side at the same level; use it when a search_history hit is a nearby question or context, use history with parent set to a top-level hit\'s message_id to read its thread replies, and use history when keyword search returns no matching rows in a named chat. '
+        'For a group DM hit, use club_history(club,parent?) for context or get_club_message(club,message_id,parent?) for the exact post. Keep the hit\'s parent for replies. Use search_club_history(club,query,parent?,cursor?) to search that group DM. '
+        'resolve_citation(citation,offset?) follows a native /1/group/... or /1/chan/... citation into already accessible groups, posts, replies or Notes, and a post or reply it reads names its channel and citation. Pass the path alone or the whole [citation: ...] text from a message; ids may be plain or dot-grouped decimal. It does not join anything or read arbitrary desks. '
         'edit_message(channel,message_id,text,parent?) edits this ship\'s own channel post or reply, preserving metadata. Native Tlon cannot edit DM or group-DM messages. delete_message(ship OR channel,message_id,confirm=message_id,parent?) requires explicit user authorization; native channel moderation permissions apply. accept_dm(ship) and decline_dm(ship) resolve pending DM invitations only. '
         'Cursors belong only to the same destination, parent and query. Reactions require a message in the latest 20 messages of that conversation/thread. '
     ==

@@ -27,7 +27,11 @@
           (find-sub:ht 'Check hit authors' text)
           (find-sub:ht 'history_around' text)
           (find-sub:ht 'history(parent)' text)
-          (find-sub:ht 'club_history' text)
+          (find-sub:ht 'club_history or get_club_message' text)
+          (find-sub:ht 'keep parent for replies' text)
+          (find-sub:ht 'club_history(club,parent?) for context' msg-help)
+          (find-sub:ht 'get_club_message(club,message_id,parent?)' msg-help)
+          (find-sub:ht 'parent for replies' msg-help)
           (find-sub:ht 'search_history hit is a nearby question' msg-help)
           (find-sub:ht 'read its thread replies' msg-help)
       ==

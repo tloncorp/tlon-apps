@@ -288,11 +288,18 @@ including the author prefix for DMs. Each page returns up to 20 messages, with
 800-byte text previews and explicit truncation flags. Search scans at most 64
 rows per page; follow `next_cursor` even when a page has no matches. Cursors are
 bound to the destination, parent and query. Search results include a `note`
-reminding callers to check hit authors, inspect same-level neighbors with
-`history_around` (or thread replies via `history` with `parent` set to a
-top-level hit's `message_id`), and read a named chat without `query` when
-keyword search finds no matching rows (`club_history`/`search_club_history` for
-group DMs). Plain `history` pages omit `note`.
+about checking hit authors and reading context. Plain `history` pages omit it.
+Use the target on each hit, including hits from a cross-chat search.
+
+- For a `ship` or `channel` hit, pass that target and `message_id` to
+  `history_around` for nearby messages. Keep `parent` for a reply. To read
+  a top-level hit's thread, pass its `message_id` as `parent` to `history`.
+- For a group DM hit, pass its `club` to `club_history` for context or use
+  `get_club_message(club, message_id, parent?)` for the exact post. For a
+  reply, copy the hit's `parent` into either call.
+
+If a keyword search misses in a known chat, read it without `query` using
+`history` or `club_history`.
 
 `search_history` with `scope=all` searches every DM, group DM and joined chat
 or gallery channel. This is also the default for sessions without a Tlon
@@ -300,8 +307,9 @@ destination. A notebook has no message history. From a notebook, specify
 a ship or channel, or use `scope=all` to search across chats.
 Cross-chat search checks the newest 500 messages and their replies in up to 40 chats
 and returns the 20 newest matches.
-To page through a group DM, use `search_club_history(club, query, cursor?)`.
-`search_history` rejects `club` before applying conversation defaults.
+To search one group DM, use `search_club_history(club, query, parent?, cursor?)`.
+`history`, `history_around`, `get_message` and `search_history` reject a
+nonempty `club` before applying conversation defaults.
 
 `react` and `unreact` accept only messages in the latest 20-message window
 of a conversation or thread. `list_dms` includes active DMs and invitations
