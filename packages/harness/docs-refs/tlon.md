@@ -1210,10 +1210,12 @@ where granted, read messages by every author.
   pending, `%chat` would report none of the ship's later messages. The ship's
   next message invites the bot again and is a new attempt, under the same
   limits. The request limits decline a group invitation the same way (see
-  group invite requests below). An invitation
+  group invite requests below). A DM invitation
   that would open no request anyway, from a comet, a blocked ship, or while
   the hand has no explicit owner or is disabled, stays pending, and is
-  accepted if the ship gains access later.
+  accepted if the ship gains access later. A group invitation that would
+  open none stays pending too, and putting its sender on the group invite
+  list later does not join it.
 - A comet opens no request and sends no card; its attempt is still recorded
   as `permission-denied`. The owner can give a comet access in settings, and a
   comet with access is answered like any other ship.
@@ -1498,9 +1500,10 @@ such post is.
   change. A nest in a reply is plain text, as the command reads it back. It
   records nothing in the activity feed, as a settings save does not.
 
-An invitation to a group from a ship that is not the owner and is on neither
-ship-wide list opens a group invite request, as OpenClaw's does, instead of
-being dropped. It uses the requests' store, card, tokens, limits and
+An invitation to a group from a ship that is not an owner and is not on the
+group invite list opens a group invite request, as OpenClaw's does, instead of
+being dropped. Access to DMs or channels does not count here: an invitation
+from a ship on a ship-wide list, trusted or allowed, asks like any other. It uses the requests' store, card, tokens, limits and
 approval commands above, with these differences.
 
 - A group invite request is for one group, whoever invited the bot: a later
@@ -1540,7 +1543,8 @@ approval commands above, with these differences.
   failure in the hand's error. A refusal while no invitation is left on the
   ship is taken as done.
 - `/allow` joins the group and its channels, as an invitation from a ship on
-  a ship-wide list does, and once `%groups` has the join, closes the request
+  the group invite list does, without putting the inviter on that list, and
+  once `%groups` has the join, closes the request
   and replies `Approved group invite from ~ship to <group>. Joining
   group...` A refused join gets `Could not join ~host/name: invite accept
   failed. Request stays pending, try again.` If the invitation has left the
@@ -1589,9 +1593,10 @@ approval commands above, with these differences.
   invite decline failed. The invite stays on the ship.`
 - `/pending` lists it as `#g1a2b - Group invite from ~ship to <group>`, and
   its card's row as `Group invite from ~ship` with `Group: <group>`.
-- Gaining ship-wide access does not close it; `/allow` still joins. An
-  invitation to the group from the owner or a ship on a ship-wide list,
-  which joins it at once, closes it, unless an answer to it is in flight.
+- Gaining access, ship-wide or to invitations, does not close it; `/allow`
+  still joins. An invitation to the group from an owner or a ship on the
+  group invite list, which joins it at once, closes it, unless an answer to
+  it is in flight.
 - If `%chat` rejects its card, it stays open, unlike a DM or channel
   request, since `%groups` reports an invitation once and nothing would ask
   again; the failure is recorded as `approval-card-rejected`, and `/pending`
@@ -1698,13 +1703,20 @@ approval commands above, with these differences.
   open request there stays (see above). The
   `trusted` list holds at most 64 ships; the allowed list and per-place grants
   have no size limit.
-- Group invitations are accepted when sent by the owner or by a ship on a
-  ship-wide list (trusted or allowed), and only while the ship holds that
-  ship's invitation: an invitation reported after it was declined, or after
-  the sender lost its access and its invitation went, joins nothing, through
-  another ship's invitation or a public group. A per-place grant gives no right to add
-  the bot to a group; an invitation from any other ship opens a group invite
-  request (see above). DM invitations from the
+- Group invitations are accepted, while the hand is enabled, when sent by an
+  owner or by a ship on the group invite list (`inviteAllowed`) that the bot
+  does not block, and only while the ship holds that ship's invitation: an invitation reported after
+  it was declined, or after its invitation went, joins nothing, through
+  another ship's invitation or a public group. The group invite list is
+  separate from the ship-wide lists and starts empty on the upgrade that
+  added it, so a ship trusted or allowed, or with a per-place grant, has no
+  right to add the bot to a group; an invitation from any ship not on the
+  list opens a group invite request (see above). A ship the bot blocks is
+  not accepted without asking, even on the list, and its invitation opens no
+  request either; unblocking the ship joins nothing by itself, so an
+  invitation it sent while blocked stays pending until the bot accepts it with
+  the `tlon` tool's `accept_group_invite`, and a later invitation from it is
+  decided as above. The list grants nothing else. DM invitations from the
   owner, a trusted ship, an allowed ship or a ship with a DM grant are
   accepted; a grant for a channel does not accept a DM invitation. An invitation
   still pending when its sender gains access is accepted at that point, or when
@@ -1986,7 +1998,9 @@ ship-wide list or as a reader of an open channel, and the removal of such a
 grant, does none of this. A change to a ship-wide list affects that ship as
 described above whether or not it also holds per-place grants, so moving a ship
 from the allowed list to a DM grant retires its DM route, cancels its work and
-moves its cutoff even though it is still answered in its DM.
+moves its cutoff even though it is still answered in its DM. A change to the
+group invite list does none of this: it decides only which group invitations
+join without asking.
 
 Publication checks the exact current binding again after claiming, before
 sending, and the reply's speaker: it is sent only while that speaker is still
@@ -2058,7 +2072,9 @@ These owner-authenticated extensions work from any initialized ACP client:
 
 Per-place grants are `"dmGrants": ["~sampel-sipnup"]` and
 `"channelGrants": [{ "channel": "chat/~sampel-palnet/general", "ships": ["~sampel-sipnup"] }]`.
-The [owner-listen](#authority-and-conversation-scope) setting is
+The [group invite list](#authority-and-conversation-scope) is
+`"inviteAllowed": ["~sampel-sipnup"]`, the ships besides an owner whose
+invitation to a group the bot accepts without asking. The [owner-listen](#authority-and-conversation-scope) setting is
 `"ownerListen": true` and
 `"ownerListenChannels": { "chat/~sampel-palnet/general": false, "chat/~marzod/club": true }`,
 the owner's choice of owner-listen per channel; a channel left out has the
@@ -2066,9 +2082,13 @@ default by its host. The switch off removes owner-listen everywhere. Neither
 changes the channel's response rule:
 a channel answering `all`, and a `mentions` channel in a group of only the
 owner and the bot, still answer the owner unmentioned. The policy that `harness/tlon` reports carries all
-four. A save that omits any of them keeps the saved value; an empty list or
-object clears it. The app's bot settings report and save the ship-wide list only,
-and saving them leaves per-place grants and owner-listen unchanged. A channel rule they save in `allowlist` mode may carry the
+five. A save that omits any of them keeps the saved value; an empty list or
+object clears it. The app's bot settings report and save the ship-wide list as
+`dmAllowlist` and `defaultAuthorizedShips`, which a save must keep equal, and
+the group invite list as `groupInviteAllowlist`, reported with the owner and
+saved without it; each list is saved on its own, so removing a ship from one
+leaves it on the other, and a save without `groupInviteAllowlist` keeps the
+group invite list. Saving them leaves per-place grants and owner-listen unchanged. A channel rule they save in `allowlist` mode may carry the
 ship-wide list as they loaded it or the new list; a rule with any other list
 is refused.
 
@@ -2144,6 +2164,15 @@ What it carries:
 - On a desk from before the owner-listen setting, whose `harness/tlon` policy
   has no `ownerListen`, neither of the two above is carried or sent; each is
   reported as not carried, and the rest of the import is saved.
+- A ship on `groupInviteAllowlist` other than the owner, the bot itself and
+  a ship on `%chat`'s block list is added to the hand's group invite list
+  (`inviteAllowed`), so its invitation to a group joins without asking. It is
+  added even when it is on the allowed or trusted list, which does not let a
+  ship add the bot to a group. A blocked ship is reported as not carried, and
+  the bot itself as already there.
+  On a desk from before the group invite list, whose `harness/tlon` policy has
+  no `inviteAllowed`, these ships are not carried or sent; each is reported as
+  not carried, and the rest of the import is saved.
 
 A key in `channelRules` must already be a `chat/`, `diary/` or `heap/` nest as
 Harness spells it, since OpenClaw looked rules up by the exact nest. An entry
@@ -2155,8 +2184,8 @@ What it does not carry, each reported with its reason:
 - a named grant for a ship on `%chat`'s block list; unblocking it later does
   not grant it, though a channel that answers everyone includes it once it is
   unblocked;
-- the owner, the bot itself and a ship on the allowed or trusted list, which
-  already have access;
+- a DM or channel grant for the owner, the bot itself or a ship on the
+  allowed or trusted list, which already have access;
 - a `channelRules` key not spelled as its nest, a notebook (`notes/`), a group,
   and a channel the moon does not hold; an entry on
   `ownerListenDisabledChannels` that is not a channel, is a notebook, or has a
@@ -2169,8 +2198,6 @@ What it does not carry, each reported with its reason:
   the default, which is left as it is;
 - `defaultAuthorizedShips` other than the owner: OpenClaw answered them in
   channels without a rule, and Harness needs each approved per channel;
-- `groupInviteAllowlist` other than the owner: a group invite from such a ship
-  now asks the owner;
 - pending approval requests, which are dropped; the script prints how many;
 - `groupChannels`, `autoDiscoverChannels`, the `autoAccept…` settings and
   `ownerShip`, which are not access.
@@ -2812,11 +2839,14 @@ and sends the owner a card for the group, and that the owner's `/allow` makes
 the bot join the group and its channel and stores no grant.
 `desk/tests-integration/harness-tlon-group-approvals.hoon` covers group invite
 requests on the agent: one card per group, whoever invites; an invitation from
-the owner or a ship on a ship-wide list joining without one; none for a
-blocked ship or a comet; none for an invitation, trusted or not, that the
+the owner or a ship on the group invite list joining without one; one from a
+ship allowed to DM the bot, or trusted, but not on that list asking, also when
+it was pending at the upgrade that added the list; nothing joined or asked
+while the bot is disabled; none for a
+blocked ship or a comet; none for an invitation, listed or not, that the
 ship no longer holds from its sender; `/allow` closing on the join's
 acknowledgement and leaving the inviter and the group's members without
-access, and a refused join; `/reject` declining, and its refusal; an answer
+access and the group invite list as it was, and a refused join; `/reject` declining, and its refusal; an answer
 while another is in flight; `/ban` taking back a DM grant and closing on the
 decline's acknowledgement, a refused decline and a second ban declining again,
 and declining every invitation of the ship's; expiry declining, and a refused
