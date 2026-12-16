@@ -892,8 +892,14 @@
   |=  [=nest:c channel=v-channel:c]
   =*  group  group.perm.channel
   ?.  =(our.bowl p.group)  ~
-  ?:  .^(? %gu (scry-path %groups /groups/(scot %p p.group)/[q.group]))  ~
+  ?.  (group-gone group)  ~
   `nest
+::  +group-gone: whether %groups no longer has the group .flag
+::
+++  group-gone
+  |=  =flag:g
+  ^-  ?
+  !.^(? %gu (scry-path %groups /groups/(scot %p p.flag)/[q.flag]))
 ::  +take-groups: process group update
 ::
 ++  take-groups
@@ -909,8 +915,12 @@
       [%create *]
     (full-recheck-perms affected ~(key by roles.group.r-group))
   ::
+  ::  %groups also gives %delete when we leave a group we host, but
+  ::  keeps the group, so only a group it no longer has is purged
+  ::
       [%delete ~]
     ?.  =(our.bowl p.flag.r-groups)  cor
+    ?.  (group-gone flag.r-groups)  cor
     (purge affected)
   ::
         [%seat * %add *]

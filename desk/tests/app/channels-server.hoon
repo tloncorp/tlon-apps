@@ -394,17 +394,20 @@
   ;<  save=vase  bind:m  get-save
   =+  !<(state=current-state (slot 3 (slot 3 save)))
   (pure:m v-channels.state)
-::  deleting a group we host deletes its channels, so their names can
-::  be used again
+::  +take-delete: %groups gives %delete for ~zod/old, which it .has
+::  still or not, while ~bus is subscribed to its channel %plans
 ::
-++  test-group-delete-purges-its-channels
-  %-  eval-mare
-  =/  m  (mare ,~)
-  =/  gone=nest:c  [%chat ~zod %plans]
-  =/  kept=nest:c  [%chat ~zod %general]
+++  take-delete
+  |=  has=?
+  =/  m  (mare ,(list card))
+  ^-  form:m
   ;<  *  bind:m
     %+  load-channels  |
-    (malt ~[[gone (in-group ~zod %old)] [kept (in-group ~zod %club)]])
+    %-  malt
+    ^-  (list [nest:c v-channel:c])
+    :~  [[%chat ~zod %plans] (in-group ~zod %old)]
+        [[%chat ~zod %general] (in-group ~zod %club)]
+    ==
   ::  lib negotiate watches /groups once %groups says its version
   ::
   =/  heed=wire  /~/negotiate/heed/~zod/groups/groups
@@ -412,20 +415,43 @@
   ;<  *  bind:m  (do-agent heed [~zod %groups] %watch-ack ~)
   ;<  *  bind:m  (do-agent heed [~zod %groups] %fact %noun !>(%3))
   ;<  *  bind:m  (do-agent sub [~zod %groups] %watch-ack ~)
-  ::  a member that stays subscribed is kicked
-  ::
-  =/  updates=path  /chat/plans/updates
   ;<  ~  bind:m
     %-  jab-bowl
     |=  =bowl:gall
-    =/  =duct  [%test-sub (scot %p ~bus) updates]~
-    bowl(sup (~(put by sup.bowl) duct [~bus updates]))
-  ;<  caz=(list card)  bind:m
-    %^  do-agent  sub  [~zod %groups]
-    [%fact %group-response-1 !>(`r-groups:v9:gv`[[~zod %old] %delete ~])]
-  ;<  ~  bind:m  (ex-cards caz (ex-card [%give %kick ~[updates] ~]) ~)
+    =/  =path  /chat/plans/updates
+    =/  =duct  [%test-sub (scot %p ~bus) path]~
+    bowl(sup (~(put by sup.bowl) duct [~bus path]))
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?+  path  ~
+      [%gu @ %groups @ %groups @ %old ~]  `!>(has)
+    ==
+  %^  do-agent  sub  [~zod %groups]
+  [%fact %group-response-1 !>(`r-groups:v9:gv`[[~zod %old] %delete ~])]
+::  deleting a group we host deletes its channels, so their names can
+::  be used again, and kicks a member still subscribed to them
+::
+++  test-group-delete-purges-its-channels
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  caz=(list card)  bind:m  (take-delete |)
+  ;<  ~  bind:m
+    (ex-cards caz (ex-card [%give %kick ~[/chat/plans/updates] ~]) ~)
   ;<  chans=v-channels:c  bind:m  got-channels
-  (ex-equal !>(~(key by chans)) !>((sy kept ~)))
+  (ex-equal !>(~(key by chans)) !>((sy [%chat ~zod %general] ~)))
+::  leaving a group we host gives %delete too, but the group and its
+::  channels stay
+::
+++  test-host-leave-keeps-its-channels
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  caz=(list card)  bind:m  (take-delete &)
+  ;<  ~  bind:m  (ex-cards caz ~)
+  ;<  chans=v-channels:c  bind:m  got-channels
+  %+  ex-equal  !>(~(key by chans))
+  !>((sy [%chat ~zod %plans] [%chat ~zod %general] ~))
 ::  the channels of groups deleted before purging existed are purged
 ::  once, after the upgrade
 ::
