@@ -162,6 +162,23 @@
           =(`[0v1 %notebook [~nec %book] %folder 3 %move 4] action.remote)
       ==
 ::
+++  test-invalid-note-ids-name-the-field-without-dispatching-a-write
+  =/  invalid
+    |=  [action=@t value=json]
+    =/  args
+      %-  pairs:enjs:format
+      ~[['action' %s action] ['notebook' %s '~lux/book'] ['note_id' value]]
+    =/  out  (notes-request args |)
+    &(=(~ action.out) =(`0 (find "error: invalid_arg(note_id)" (trip body.out))))
+  %-  expect
+  !>  ?&  (invalid 'get_note' [%s 'abc'])
+          (invalid 'get_note' ~)
+          (invalid 'note_revisions' [%s '0'])
+          (invalid 'delete_note' [%s '02'])
+          (invalid 'edit_note' [%n '2'])
+          (invalid 'get_note_publication' [%s 'bogus'])
+      ==
+::
 ++  test-remote-writes-check-confirmation-without-requiring-a-local-note
   =/  edit
     %-  pairs:enjs:format

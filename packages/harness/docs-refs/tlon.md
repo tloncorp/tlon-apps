@@ -349,7 +349,8 @@ Group role and membership workflows use the same broad `tlon` grant:
   `reject_join_request`, `revoke_group_invite`, and `set_group_privacy` cover
   admission decisions.
 - `list_group_invites` shows this ship's invitations and join progress.
-  A row with `progress: "error"` reports a failed group operation. Only
+  A row with `progress: "error"` includes a `warning` about the failed group
+  operation and stays in the list for diagnosis. Only
   `has_invite: true` indicates a valid invitation.
   `request_group_invite`, `accept_group_invite`, `decline_group_invite`, and
   `cancel_group_join` operate on that foreign-group state.
@@ -524,6 +525,9 @@ runs, and a closing line in the DM, the conversation that scheduled it.
 
 `create_note` returns the assigned `note_id` and `revision` as decimal strings
 from the native creation update. Use them for the next read or edit.
+Actions targeting a note require its positive decimal-string `note_id`.
+A missing or malformed ID returns `invalid_arg(note_id)` and directs the caller
+to `list_notes`.
 
 `create_notebook(title, group?, readers?)` creates either a private standalone
 notebook or a native group-linked Notes channel. In a group channel, a request

@@ -175,8 +175,10 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/skills` — names and descriptions of saved shared skills. This list
   can be empty even when a [Tlon turn](tlon.md#tlon-instructions-and-the-product-guide)
   includes the built-in product guide or browser skills. The model uses
-  `read_skill` to read skills in its current catalog. A saved skill takes
-  precedence over a built-in with the same name.
+  `read_skill` to read skills in its current catalog. When this list is empty,
+  `harness_admin` adds a `note` alongside the model's `result` explaining where
+  to read built-ins. The editor still receives the saved skills array.
+  A saved skill takes precedence over a built-in with the same name.
 - `harness/skill` — read one saved shared skill by `name`, including instructions and revision.
 - `harness/skill/save` — owner save with `name`, `desc`, `body`, and `revision`.
   Creation requires an empty revision; updates require the revision from the last
