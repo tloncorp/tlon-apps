@@ -101,10 +101,10 @@
   =/  search  =('search_history' action)
   ?:  (has:spec args 'club')
     ?:  search
-      |+'error: invalid_arg(club) use search_club_history with club and query for a group DM'
+      |+'error: invalid_arg(club) use search_club_history(club,query) and keep parent for replies'
     ?:  =('get_message' action)
-      |+'error: invalid_arg(club) use get_club_message with club and message_id for a group DM'
-    |+'error: invalid_arg(club) use club_history with club for a group DM'
+      |+'error: invalid_arg(club) use get_club_message(club,message_id) and keep parent for replies'
+    |+'error: invalid_arg(club) use club_history(club) and keep parent for replies'
   ?:  &(search ?=(~ (mole |.((query:hp args)))))
     |+'error: invalid_arg(query) supply 1..128 bytes of nonblank text'
   =/  scope  (argument:spec args 'scope')

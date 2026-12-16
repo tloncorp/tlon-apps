@@ -121,7 +121,7 @@
   =/  dm=destination:t  [%dm ~nec ~]
   =/  args  (pairs:enjs:format ~[['query' %s 'test'] ['club' %s '0v1']])
   =/  refused
-    |+'error: invalid_arg(club) use search_club_history with club and query for a group DM'
+    |+'error: invalid_arg(club) use search_club_history(club,query) and keep parent for replies'
   ;:  weld
       (expect-eq !>(refused) !>((read-args:lib args 'search_history' `dm)))
       (expect-eq !>(refused) !>((read-args:lib args 'search_history' ~)))
@@ -131,10 +131,13 @@
   =/  lib  ~(. ops *bowl:gall)
   =/  dm=destination:t  [%dm ~nec ~]
   =/  id  (rap 3 '~nec/' (scot %da ~2026.9.9) ~)
-  =/  args  (pairs:enjs:format ~[['club' %s '0v1'] ['message_id' %s id]])
-  =/  history  |+'error: invalid_arg(club) use club_history with club for a group DM'
+  =/  root  (rap 3 '~bud/' (scot %da ~2026.9.8) ~)
+  =/  args
+    (pairs:enjs:format ~[['club' %s '0v1'] ['message_id' %s id] ['parent' %s root]])
+  =/  history
+    |+'error: invalid_arg(club) use club_history(club) and keep parent for replies'
   =/  message
-    |+'error: invalid_arg(club) use get_club_message with club and message_id for a group DM'
+    |+'error: invalid_arg(club) use get_club_message(club,message_id) and keep parent for replies'
   ;:  weld
       (expect-eq !>(history) !>((read-args:lib args 'history' `dm)))
       (expect-eq !>(history) !>((read-args:lib args 'history_around' `dm)))
