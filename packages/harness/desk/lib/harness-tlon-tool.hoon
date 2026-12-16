@@ -2,7 +2,7 @@
 /-  t=harness-tlon
 |%
 ++  sending-guidance
-  'Your normal final reply is automatically delivered to the current DM/channel/thread that prompted you. Do not use send_dm or send_channel to answer that conversation; use them only for separate messages to other DMs or parallel channels. Asked to post in a channel, such as a group\'s General channel or "the main chat", from a DM or another channel, that is a separate message: find the channel with list_channels and send it there.'
+  'Your final reply is automatically delivered to the current DM/channel/thread. Do not use send_dm or send_channel to answer that conversation. Use them for other DMs or parallel channels. To post elsewhere, such as in General or "the main chat", find it with list_channels and use send_channel.'
 ::  The conversation's own search tools sit beside this one in the catalog
 ::  and look like the obvious choice, so name what they miss.
 ++  search-guidance
