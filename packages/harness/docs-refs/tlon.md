@@ -294,9 +294,12 @@ Use the target on each hit, including hits from a cross-chat search.
 - For a `ship` or `channel` hit, pass that target and `message_id` to
   `history_around` for nearby messages. Keep `parent` for a reply. To read
   a top-level hit's thread, pass its `message_id` as `parent` to `history`.
-- For a group DM hit, pass its `club` to `club_history` for context or use
-  `get_club_message(club, message_id, parent?)` for the exact post. For a
-  reply, copy the hit's `parent` into either call.
+- For a group DM hit, use `get_club_message(club, message_id, parent?)` for
+  the exact post or `club_history(club, parent?, cursor?)` for context.
+  For a reply, copy the hit's `parent` into either call. `club_history`
+  starts with the newest 20 messages. Pass its `next_cursor` back as
+  `cursor` with the same `club` and `parent` until you reach the hit or
+  `next_cursor` is null.
 
 If a keyword search misses in a known chat, read it without `query` using
 `history` or `club_history`.
@@ -526,8 +529,10 @@ runs, and a closing line in the DM, the conversation that scheduled it.
 `create_note` returns the assigned `note_id` and `revision` as decimal strings
 from the native creation update. Use them for the next read or edit.
 Actions targeting a note require its positive decimal-string `note_id`.
-A missing or malformed ID returns `invalid_arg(note_id)` and directs the caller
-to `list_notes`.
+A missing or malformed ID returns `invalid_arg(note_id)`. Recover the ID from
+`list_notes` for a live note. For `get_note_publication`, use
+`list_published_notes` to find the notebook and ID of a published snapshot,
+even after leaving the notebook.
 
 `create_notebook(title, group?, readers?)` creates either a private standalone
 notebook or a native group-linked Notes channel. In a group channel, a request

@@ -193,7 +193,8 @@
     [(stopped:spec %notes) ~]
   =/  action  (required:spec args 'action' 32)
   ?:  &((targets-note action) !=(`& (mole |.((gth (number:spec args 'note_id' 0) 0)))))
-    ['error: invalid_arg(note_id) supply a positive decimal string from list_notes' ~]
+    =/  source  ?:(=('get_note_publication' action) 'list_published_notes' 'list_notes')
+    [(cat 3 'error: invalid_arg(note_id) supply a positive decimal string from ' source) ~]
   ?:  =('list_published_notes' action)
     (run-published args)
   ?:  =('list_notebooks' action)
