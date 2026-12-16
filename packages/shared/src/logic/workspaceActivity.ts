@@ -308,14 +308,26 @@ export function getLatestWorkspaceActivityLine(
   }: { now: number; mainChatId: string; lastPostSentAt: number | null }
 ): WorkspaceActivityRow | null {
   const lines = getWorkspaceActivityLines(rows, { now, mainChatId }).filter(
-    (line) => lastPostSentAt === null || line.closesAt > lastPostSentAt
+    (line) => lastPostSentAt === null || !goesBefore(line, lastPostSentAt)
   );
   return mergeWorkspaceActivityLines(lines).at(-1) ?? null;
 }
 
 /**
+ * Whether a line goes before a post sent at `sentAt`: the post came after the
+ * line appeared, or on a later day than the line's last post. A line still
+ * open at midnight would otherwise land among the next day's posts.
+ */
+function goesBefore(line: WorkspaceActivityRow, sentAt: number) {
+  return (
+    sentAt >= line.closesAt ||
+    (sentAt > line.lastAt && !isSameDay(sentAt, line.lastAt))
+  );
+}
+
+/**
  * Places lines among a chat's posts. Each line goes before the first post sent
- * after it appeared; lines newer than every post, or every line when the chat
+ * after it appeared, or the first on a later day; lines newer than every post, or every line when the chat
  * has no posts, come back as `trailing`. Lines older than the loaded posts are
  * left out while `hasOlderPosts` (unloaded history) remains, and otherwise go
  * before the first post. Lines that land together are merged, a day at a time.
@@ -341,7 +353,7 @@ export function placeWorkspaceActivityLines(
     if (hasOlderPosts && line.closesAt < oldest) {
       continue;
     }
-    const next = ascending.find((post) => post.sentAt >= line.closesAt);
+    const next = ascending.find((post) => goesBefore(line, post.sentAt));
     if (!next) {
       trailing.push(line);
       continue;

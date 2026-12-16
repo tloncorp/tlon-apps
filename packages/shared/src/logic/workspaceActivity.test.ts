@@ -345,6 +345,31 @@ describe('workspace activity across days', () => {
     ]);
   });
 
+  test('a row still open at midnight goes above the next day’s first post', () => {
+    const lastAt = new Date(2026, 11, 14, 23, 55).getTime();
+    const afterMidnight = new Date(2026, 11, 15, 0, 5).getTime();
+    const { beforePost, trailing } = placeWorkspaceActivityLines(
+      lines([post({ sentAt: lastAt })]),
+      [
+        { id: 'first', sentAt: afterMidnight },
+        { id: 'second', sentAt: new Date(2026, 11, 15, 0, 20).getTime() },
+      ],
+      { hasOlderPosts: false }
+    );
+    expect([...beforePost.keys()]).toEqual(['first']);
+    expect(trailing).toEqual([]);
+    expect(
+      getLatestWorkspaceActivityLine(
+        groupWorkspaceActivity([post({ sentAt: lastAt })]),
+        {
+          now: at(20, 12),
+          mainChatId: 'main',
+          lastPostSentAt: afterMidnight,
+        }
+      )
+    ).toBeNull();
+  });
+
   test('rows on the previous post’s day need no divider of their own', () => {
     const rows = lines([post({ sentAt: at(14, 20) })]);
     expect(
