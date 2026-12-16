@@ -23,7 +23,6 @@ type Row = logic.WorkspaceActivityRow;
 const GALLERY_TILES = 4;
 const GALLERY_TILE_SIZE = 72;
 const SHOWN_FILES = 3;
-const SHOWN_MESSAGES = 2;
 // Keeps a note's snippet near 70 characters a line on desktop. The rest of the
 // row width is the channel tile's indent (36) and the row's padding (2 × 12).
 const ROW_MAX_WIDTH = 480 + 36 + 24;
@@ -208,9 +207,7 @@ function ChatRow({ row, channel }: { row: Row; channel: db.Channel }) {
       <Strong>{channel.title}</Strong>
     </>
   );
-  const shown = row.posts
-    .filter((post) => post.textContent)
-    .slice(-SHOWN_MESSAGES);
+  const shown = logic.workspaceActivityShownMessages(row);
   return (
     <RowFrame row={row} channel={channel} summary={summary}>
       {shown.length ? (

@@ -63,6 +63,16 @@ export interface WorkspaceActivityRow {
   isMention: boolean;
 }
 
+/** How many of a chat row's messages it shows. */
+export const WORKSPACE_ACTIVITY_SHOWN_MESSAGES = 2;
+
+/** The messages a chat row shows: its last ones with text. */
+export function workspaceActivityShownMessages(row: WorkspaceActivityRow) {
+  return row.posts
+    .filter((post) => post.textContent)
+    .slice(-WORKSPACE_ACTIVITY_SHOWN_MESSAGES);
+}
+
 function kindOf(post: WorkspaceActivityPost): WorkspaceActivityKind | null {
   switch (post.type) {
     case 'chat':

@@ -8048,7 +8048,7 @@ export interface WorkspaceActivityPreview {
  *
  * Counts and lengths miss an edit that keeps a post's length, so for a
  * caller holding rows this also reads exactly what those rows show from
- * post content: the previews of `previewIds` (each row's newest post), and
+ * post content: the previews of `previewIds` (the posts the rows show), and
  * which posts up to `upTo` mention `currentUserId`.
  */
 export const getWorkspaceActivitySummary = createReadQuery(
