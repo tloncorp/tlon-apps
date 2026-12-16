@@ -363,10 +363,10 @@
   ;<  ~  bind:m  (ex-equal !>((joins caz)) !>(`(list flag:g)`~))
   ;<  ~  bind:m  (ex-equal !>((requests s)) !>(`(list approval:t)`~[[~lur [%group club] start]]))
   (ex-equal !>((lent (sent caz))) !>(1))
-::  Turned off, the bot does not read Activity, so neither the owner's nor a
-::  listed ship's invite on the ship joins a group or asks anybody.
+::  Turned off, the bot does not watch Activity, so neither the owner's nor
+::  a listed ship's invite on the ship joins a group or asks anybody.
 ::
-++  test-a-disabled-bot-joins-no-group-and-asks-nobody
+++  test-a-disabled-bot-watches-no-activity-so-no-invite-joins-or-asks
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -416,7 +416,7 @@
 ::  ~dev's, or none: the bot joins nothing, through another ship's invite
 ::  or a public group.
 ::
-++  test-a-trusted-invite-no-longer-on-the-ship-joins-nothing
+++  test-a-listed-invite-no-longer-on-the-ship-joins-nothing
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -1025,7 +1025,7 @@
 ::  ~sev, on the group invite list, invites the bot to .club too: the bot
 ::  joins, and ~dev's request for .club closes.
 ::
-++  test-a-trusted-invite-that-joins-a-group-closes-its-request
+++  test-a-listed-invite-that-joins-a-group-closes-its-request
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
