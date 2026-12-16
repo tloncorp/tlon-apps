@@ -1,6 +1,7 @@
 import { NavigationContext } from '@react-navigation/native';
 import type { NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import {
+  type ReactNode,
   useContext,
   useId,
   useLayoutEffect,
@@ -22,11 +23,48 @@ import {
   buildNativeHeaderActionOptions,
   resolveNativeHeaderColor,
 } from './nativeActions';
-import { NativeHeaderTitle, createNativeHeaderTitleStore } from './nativeTitle';
+import {
+  NativeHeaderTitle,
+  type NativeHeaderTitleStore,
+  createNativeHeaderTitleStore,
+} from './nativeTitle';
 
 const hiddenNativeHeaderOptions: NativeStackNavigationOptions = {
   headerShown: false,
 };
+
+interface ScreenTitle {
+  key: string;
+  store: NativeHeaderTitleStore;
+}
+
+const screenTitles = new WeakMap<object, ScreenTitle>();
+
+/**
+ * One title renderer per screen. Headers on the same screen take turns with
+ * the native header (a chat and the workspace panel pulled over it); sharing
+ * the renderer lets React keep what their titles have in common, such as the
+ * group avatar, instead of remounting it at each handoff.
+ */
+function useScreenTitle(
+  navigation: object | null | undefined,
+  initialTitle: ReactNode
+): ScreenTitle {
+  const key = useId();
+  const [own] = useState(() => ({
+    key,
+    store: createNativeHeaderTitleStore(initialTitle),
+  }));
+  if (!navigation) {
+    return own;
+  }
+  const shared = screenTitles.get(navigation);
+  if (shared) {
+    return shared;
+  }
+  screenTitles.set(navigation, own);
+  return own;
+}
 
 export function useNativeHeader({
   enabled,
@@ -40,9 +78,9 @@ export function useNativeHeader({
 }: UseNativeHeaderOptions) {
   const navigation = useContext(NavigationContext);
   const theme = useTheme();
-  const titleOwnerKey = useId();
-  const [titleStore] = useState(() =>
-    createNativeHeaderTitleStore(titleElement)
+  const { key: titleOwnerKey, store: titleStore } = useScreenTitle(
+    navigation,
+    titleElement
   );
   const leftActionsRef = useRef<ScreenHeaderAction[]>([]);
   const rightActionsRef = useRef<ScreenHeaderAction[]>([]);
@@ -50,8 +88,11 @@ export function useNativeHeader({
   useLayoutEffect(() => {
     leftActionsRef.current = left;
     rightActionsRef.current = right;
-    titleStore.set(titleElement);
-  }, [left, right, titleElement, titleStore]);
+    // A paused header has handed the shared title to another.
+    if (!paused) {
+      titleStore.set(titleElement);
+    }
+  }, [left, right, paused, titleElement, titleStore]);
 
   const shouldUseNativeHeader =
     enabled && Platform.OS !== 'web' && navigation != null;
