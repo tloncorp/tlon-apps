@@ -1882,6 +1882,7 @@
         (flatten:utils story)
         `?@(author author ship.author)
         sent
+        `group.perm.channel
     ==
   ::
   ++  ca-title

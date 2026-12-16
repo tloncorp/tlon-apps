@@ -314,6 +314,8 @@
 ++  page
   |=  [query=@t src=(unit source:v1:se) scope=@t who=(unit ship) since=(unit @da) skip=@ud count=@ud]
   ^-  result:v1:se
+  =/  sc=scope:v1:se  (parse-scope:sl scope)
+  ?:  ?=(%bad -.sc)  [query ~ 0 skip]
   =/  hits=(list hit:v1:se)  (~(seek dex:sl index) query src)
   =/  out=(list hit:v1:se)  ~
   =/  seen=@ud  0
@@ -323,6 +325,7 @@
   =/  perms=(map perm:v1:se ?)  ~
   |-  ^-  result:v1:se
   ?~  hits  [query (flop out) seen skip]
+  ?.  (matches-scope:sl sc doc.i.hits)  $(hits t.hits)
   ?:  ?&(?=(^ who) !=(who author.doc.i.hits))  $(hits t.hits)
   ?:  ?&(?=(^ since) (lth time.doc.i.hits u.since))  $(hits t.hits)
   =*  t  target.doc.i.hits
@@ -351,6 +354,6 @@
   =/  e=entry:v1:se  $:load.u.res
   =/  h  i.hits
   =.  doc.h
-    [t title.e context.e (excerpt:sl query text.e) author.e time.e]
+    [t title.e context.e (excerpt:sl query text.e) author.e time.e group.e]
   $(hits t.hits, seen +(seen), out [h out])
 --

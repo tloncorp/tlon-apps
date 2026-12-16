@@ -20,7 +20,7 @@
 ++  ent
   |=  [id=@ud title=@t text=@t]
   ^-  entry:v1:se
-  [(bt id) title 'Notebook' text `sid ~2026.1.1]
+  [(bt id) title 'Notebook' text `sid ~2026.1.1 ~]
 ::
 ++  act
   |=  =action:v1:se
@@ -380,4 +380,42 @@
     (producers-up pax)
   ;<  ids=(list @ud)  bind:m  (hits 'beacon')
   (ex-equal !>(ids) !>(`(list @ud)`~[2 1]))
+::
+::  group-scoped queries pre-filter on indexed group before calling resolver
+::
+++  test-scope-prefilter-skips-resolver
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  =/  alpha=[p=ship q=term]  [sid %alpha]
+  =/  beta=[p=ship q=term]   [sid %beta]
+  =/  e1=entry:v1:se  [(bt 1) '' 'Alpha' 'horizon' `sid ~2026.1.1 `alpha]
+  =/  e2=entry:v1:se  [(bt 2) '' 'Beta' 'horizon' `sid ~2026.1.2 `beta]
+  =/  e3=entry:v1:se  [[%chat [%ship sid] [sid ~2026.1.3] ~] '' 'DM' 'horizon' `sid ~2026.1.3 ~]
+  ;<  *  bind:m  (do-poke (act [%touch ~[e1 e2 e3]]))
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ::  crash if %search ever calls resolver for %chat or for beta (id 2)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  pax=path
+    ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
+      :-  ~
+      !>  ^-  resolver:v1:se
+          |=  scope=@t
+          |=  t=target:v1:se
+          ^-  (unit resolved:v1:se)
+          ?>  &(?=(%note -.t) =(1 id.t))
+          `[~ |.(e1)]
+    ?:  ?=([%gx @ %chat @ %v1 %search-entry %noun ~] pax)
+      !!
+    (producers-up pax)
+  =/  sc=@ta  (scot %t (rap 3 (scot %p sid) '/alpha' ~))
+  ;<  c=cage  bind:m  (mock-peek /x/v1/matches/all/[sc]/all/all/0/50/horizon)
+  =+  !<(p=result:v1:se q.c)
+  =/  ids
+    %+  turn  hits.p
+    |=  h=hit:v1:se
+    ?>(?=([%note *] target.doc.h) id.target.doc.h)
+  (ex-equal !>(ids) !>(`(list @ud)`~[1]))
 --

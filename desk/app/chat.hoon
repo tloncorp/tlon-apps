@@ -308,6 +308,7 @@
       (flatten:utils story)
       `?@(author author ship.author)
       sent
+      ~
   ==
 ::  +chat-index-acts: which submissions a writ response implies
 ::

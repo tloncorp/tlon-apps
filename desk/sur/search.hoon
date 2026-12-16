@@ -57,6 +57,7 @@
       snippet=@t
       author=(unit ship)
       time=@da
+      group=(unit [p=ship q=term])
   ==
 ::  $entry: an indexing submission from a producing agent
 ::
@@ -76,6 +77,7 @@
       text=@t
       author=(unit ship)
       time=@da
+      group=(unit [p=ship q=term])
   ==
 ::  $postings: documents containing a term, and that term's weight in each
 ::
@@ -126,6 +128,15 @@
       hits=(list hit)
       total=@ud
       skip=@ud
+  ==
+::  $scope: parsed query scope for pre-filtering hits in %search
+::
++$  scope
+  $%  [%all ~]
+      [%group group=[p=ship q=term]]
+      [%channel =nest]
+      [%note =book]
+      [%bad ~]
   ==
 ::  $perm: group read check delegated to %search so it can be cached across hits
 ::

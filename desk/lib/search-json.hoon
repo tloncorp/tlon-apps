@@ -136,6 +136,10 @@
   ::
   ++  entry
     ^-  $-(json entry:v1:sr)
+    %+  cu
+      |=  [t=target:v1:sr ti=@t cx=@t tx=@t au=(unit ship) tm=@da]
+      ^-  entry:v1:sr
+      [t ti cx tx au tm ~]
     %-  ot
     :~  [%target target]
         [%title so]

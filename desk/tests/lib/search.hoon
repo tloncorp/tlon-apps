@@ -14,19 +14,19 @@
 ++  ent
   |=  [id=@ud title=@t text=@t]
   ^-  entry:v1:se
-  [(bt id) title 'Notebook' text `sid ~2026.1.1]
+  [(bt id) title 'Notebook' text `sid ~2026.1.1 ~]
 ::  +msg: a chat entry, for tests that need a second source
 ::
 ++  msg
   |=  [t=@da text=@t]
   ^-  entry:v1:se
-  [[%chat [%ship sid] [sid t] ~] '' 'DM' text `sid t]
+  [[%chat [%ship sid] [sid t] ~] '' 'DM' text `sid t ~]
 ::  +rep: a chat reply hanging off the message sent at .t
 ::
 ++  rep
   |=  [t=@da r=@da text=@t]
   ^-  entry:v1:se
-  [[%chat [%ship sid] [sid t] `[sid r]] '' 'DM' text `sid r]
+  [[%chat [%ship sid] [sid t] `[sid r]] '' 'DM' text `sid r ~]
 ::  +index-of: an index holding the given entries
 ::
 ++  index-of
