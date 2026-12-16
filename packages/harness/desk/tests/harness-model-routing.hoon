@@ -42,6 +42,7 @@
         (pictured '' 'https://user:secret@storage.example.com/hotdog.png')
         (pictured '' 'https://hotdog.png')
         '[Image: https://storage.example.com/hot dog.png]'
+        (pictured '' (can 3 ~[[23 'https://storage.example'] [1 0] [8 '/a b.png']]))
         (pictured 'not ] safe' hotdog)
         (pictured 'two\0alines' hotdog)
         '[Image: https://storage.example.com/hotdog.png'

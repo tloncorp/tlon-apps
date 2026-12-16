@@ -48,6 +48,8 @@
   |=  [url=@t hash=?]
   ^-  @t
   =/  chars=tape  (trip url)
+  ::  A cord drops a zero byte when rebuilt, which would change the address.
+  ?^  (find ~[`@`0] chars)  url
   =/  colon  (find "://" chars)
   ?~  colon  url
   ?~  (rush (crip (scag u.colon chars)) scem:de-purl:html)  url

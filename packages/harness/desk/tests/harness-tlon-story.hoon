@@ -94,6 +94,17 @@
     (expect-eq !>('https://s.example/a%20%2312') !>((safe-url:story 'https://s.example/a #12' &)))
     (expect-eq !>('https://s.example/%251%252g') !>((safe-url:story 'https://s.example/%1%2g' |)))
   ==
+++  test-safe-url-leaves-a-url-holding-a-zero-byte-as-it-is
+  =/  host=@t  (can 3 ~[[17 'https://s.example'] [1 0] [8 '/a b.png']])
+  =/  scheme=@t  (can 3 ~[[2 'ht'] [1 0] [23 'tps://s.example/a b.png']])
+  =/  path=@t  (can 3 ~[[19 'https://s.example/a'] [1 0] [5 'b.png']])
+  ;:  weld
+    (expect-eq !>(host) !>((safe-url:story host |)))
+    (expect-eq !>(host) !>((safe-url:story host &)))
+    (expect-eq !>(`@t`(rap 3 '[Image: ' host ']' ~)) !>((pictured '' host)))
+    (expect-eq !>(scheme) !>((safe-url:story scheme |)))
+    (expect-eq !>(path) !>((safe-url:story path |)))
+  ==
 ++  test-safe-url-is-idempotent
   =/  urls=(list @t)
     :~  'https://storage.example/50% off #1/é [x].pdf?q=a b'
