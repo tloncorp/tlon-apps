@@ -303,9 +303,15 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/hand`
 - `harness/cron` — optional `{binding}`; shared jobs across hands.
   `initialize` advertises `_meta["harness/cron"]` version 1 with capabilities
-  `prompt`, `reminder` and `silent`, the last saying a prompt job takes a
-  `deliveryMode` of `announce` or `none`; see [scheduling](scheduling.md).
+  `prompt`, `reminder`, `silent` and `tool-limit`. With `silent`, a prompt job takes
+  a `deliveryMode` of `announce` or `none`. See [scheduling](scheduling.md).
 - `harness/cron/add` — `{id, binding, actor, kind, args}`; idempotent bounded job creation.
+  With `tool-limit`, this method accepts an optional `args.toolLimit` array
+  and returns it in the schedule record. An empty array disables all tools.
+  Supported entries are `tlon`, `web`, `memory-read`, `lcm-search`, `lcm-expand`
+  and `lcm-read`. Tlon and web require the source conversation's grants.
+  The limit applies to the tools shown to the model and to each call. Edits
+  and resumes preserve it.
 - `harness/cron/cancel` — `{id}`; stops future work, not dispatched effects.
 - `harness/cron/pause` — `{id}`; pauses an active job, keeping it to be turned back on by `harness/cron/edit` with `enabled`.
 - `harness/cron/clear` — `{id}`; removes settled schedule records, retaining evidence.

@@ -1293,6 +1293,8 @@
   ::  durable ceiling or pause work that is still authorized.
   =/  actual  (skip live |=(g=tool-grant:h |(=(%cron g) =(%code g))))
   =/  saved  (skip tools.job |=(g=tool-grant:h |(=(%cron g) =(%code g))))
+  =?  saved  (limited:ht saved)
+    (skip saved |=(g=tool-grant:h ?=(?(%limited %memory-read %lcm-search %lcm-expand %lcm-read) g)))
   (levy saved |=(g=tool-grant:h (~(has in (silt actual)) g)))
 ::  Pause through the scheduler so the run binding and grants are
 ::  disabled too. Keep every effect behind the hand's acknowledgement.
@@ -1472,6 +1474,10 @@
       sid.u.source  tools.config  `actor.action  &
       ?:(=('tlon' hand.u.source) `[binding.action address.u.source actor.action] ~)
     ==
+  =/  bounded  (mule |.((limit-tools:schedule-lib args.action grants)))
+  ?.  ?=(%& -.bounded)
+    [[%| 'Invalid toolLimit or a requested tool is unavailable in this conversation'] ~ state]
+  =.  grants  p.bounded
   =/  parsed  (mule |.((create:schedule-lib action u.source grants now.bowl)))
   ?.  ?=(%& -.parsed)
     :*  :*  %|
@@ -8483,6 +8489,9 @@
   =/  ceiling  (scheduled-tools:ht tools.job)
   =/  direct  (mcp-granted:ht 'kernel-browser' granted)
   =.  granted  (skim granted |=(g=tool-grant:h (lien ceiling |=(a=tool-grant:h =(a g)))))
+  ::  Replacing the run config cannot remove the opt-out from ambient tools.
+  ?:  (limited:ht ceiling)
+    [%limited (skip granted |=(g=tool-grant:h =(%limited g)))]
   ?.  =('tlon' hand.job)  granted
   ::  Older desks stripped the direct route from the initial run config.
   ::  Recover it only while the run still has its original tool settings.
@@ -8538,7 +8547,9 @@
   ::  Literal reminders never execute model tools.
   =/  scheduled  (for-session:schedule-lib schedules sid)
   ?^  scheduled
-    ?.  (schedule-live u.scheduled)  ~
+    ?.  (schedule-live u.scheduled)
+      ::  An empty grant list still permits ambient memory and recall.
+      ?:((limited:ht tools.u.scheduled) ~[%limited] ~)
     ?:  =(%reminder kind.u.scheduled)  ~
     (schedule-run-tools u.scheduled granted)
   ::  Resolve the conversation's grants before adding privileged families.
