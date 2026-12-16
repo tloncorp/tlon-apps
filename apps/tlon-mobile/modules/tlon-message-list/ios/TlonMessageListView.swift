@@ -75,6 +75,11 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     /// gave back, so the held place stays one the list can scroll to, as
     /// develop pins its content's height.
     private var sendPad: CGFloat = 0
+    /// The newest row when the send began. The composer can end the send in
+    /// the commit that adds its message, before this list has applied those
+    /// rows, so the hold lasts until a newer row lands (or a second passes).
+    private var sendStartKey: String?
+    private var releaseOnArrival = false
     private struct Jump {
         let newestKey: String?
         let distance: CGFloat
@@ -483,6 +488,10 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         timings["decodeMs"] = reason == "rows" ? decodeMs : 0
         timings["deceleratingBefore"] = wasDecelerating ? 1 : 0
         timings["deceleratingAfter"] = collectionView.isDecelerating ? 1 : 0
+        if releaseOnArrival, rows.last?.key != sendStartKey {
+            releaseOnArrival = false
+            releaseSendHold()
+        }
         report(reason: reason, anchorKey: anchorKey, shift: shift, start: start, extra: timings)
         MessageListProbe.note(String(
             format: "%@ %.1fms drew=%d shift=%@ anchor=%@",
@@ -687,8 +696,26 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     /// scrolls to the end once the send is over.
     func holdForSend(_ hold: Bool) {
         guard hold != sendHold else { return }
-        sendHold = hold
-        guard !hold else { return }
+        if hold {
+            sendHold = true
+            sendStartKey = rows.last?.key
+            releaseOnArrival = false
+            return
+        }
+        guard rows.last?.key == sendStartKey else {
+            releaseSendHold()
+            return
+        }
+        releaseOnArrival = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.releaseOnArrival else { return }
+            self.releaseOnArrival = false
+            self.releaseSendHold()
+        }
+    }
+
+    private func releaseSendHold() {
+        sendHold = false
         guard hasPlaced, !isUserScrolling else {
             dropSendPad()
             return
