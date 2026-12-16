@@ -10,14 +10,15 @@ and tests).
 ## Hoon
 
 General Hoon and Gall rules live in [`desk/AGENTS.md`](../../desk/AGENTS.md)
-and [tloncorp/hoon-reference](https://github.com/tloncorp/hoon-reference) (a
-local checkout is often at `~/Projects/hoon-reference`). Check them before
-writing or modifying desk code here. In particular:
+and [tloncorp/hoon-reference](https://github.com/tloncorp/hoon-reference) (if
+you have a local checkout). Check them before writing or modifying desk code
+here. In particular:
 
 - A `.^` scry crash (unrunning agent, missing path, or endpoint returning `~`)
-  **cannot be caught in userspace** with `mole` or `mule`. Guard every `.^`
-  scry with a `%gu` / `%u` existence scry or a non-failing list/directory scry
-  first.
+  **cannot be caught in userspace** with `mole` or `mule`. Check that the
+  target agent is running with `.^(? %gu /=agent=/$)` (answered by Gall
+  itself, so it cannot crash), then guard per-item reads with a deeper `%u`
+  or list/directory scry that the agent is known to serve.
 
 ## Build and test
 
