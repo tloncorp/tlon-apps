@@ -585,4 +585,14 @@
         !>(~[[[%s 'Card'] [%s 'item0']] [[%s 'Card'] [%s 'item1']] [[%s 'Card'] [%s 'item2']]])
       !>((turn `(list @t)`~['item0' 'item1' 'item2'] framed))
   ==
+::  /pending with the most rows it cards stays within the 50 components
+::  the app allows a card (LIMITS in packages/api/src/client/a2ui.ts);
+::  the app draws no card that has more.
+::
+++  test-pending-size
+  =/  row=[id=@t =approval:t where=(unit (list inline:d))]
+    ['d1234' [~dev [%place ~] ~2026.9.9] ~]
+  %+  expect-eq
+    !>(&)
+  !>((lte (lent (parts (pending-card:ask (reap carded:ask row)))) 50))
 --
