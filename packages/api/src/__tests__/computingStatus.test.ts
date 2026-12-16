@@ -11,7 +11,7 @@ import {
 
 describe('computingStatus', () => {
   test('round trips a replaceable plain text prefix without changing the fallback', () => {
-    const replyPreview = { id: 'turn/42', text: 'The sun 🌞 ' };
+    const replyPreview = { id: 'turn', request: '42', text: 'The sun 🌞 ' };
     const encoded = serializeComputingStatus({ thinking: true, replyPreview });
     const status = parseComputingStatus(encoded)!;
     expect(status.replyPreview).toEqual(replyPreview);
@@ -21,6 +21,8 @@ describe('computingStatus', () => {
   test('ignores invalid, idle or oversized previews without dropping the status', () => {
     const status = createComputingStatus({ thinking: true });
     for (const replyPreview of [
+      { id: 'i', request: 1, text: 'ok' },
+      { id: 'i', request: ' '.repeat(129), text: 'ok' },
       null,
       1,
       'reply',

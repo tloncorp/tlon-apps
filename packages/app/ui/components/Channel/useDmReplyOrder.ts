@@ -1,156 +1,218 @@
+import { parsePostBlob } from '@tloncorp/api';
 import { createDevLogger } from '@tloncorp/shared';
 import { type Post, createStorageItem } from '@tloncorp/shared/db';
 import { useEffect, useMemo, useState } from 'react';
 
 const logger = createDevLogger('dmReplyOrder', false);
-type Position = { peer: string; reply: number; before: number };
+type Position = { peer: string; reply: string; before: number };
 type Anchor = {
   peer: string;
   stream: string;
-  since: number;
   author: string;
   sentAt: number;
 };
 type Stream = { peer: string; id: string; startedAt: number };
 
-// Only an overlap needs a hint. Store the two row keys, never the text or a
-// synthetic post. Storage resets with the account.
+// An overlap can outlive the DM screen and the computing lease. Save the
+// turn ID and first follow-up time, never the prefix or a synthetic post.
 const positions = createStorageItem<Position[]>({
   key: 'dmReplyPositions',
   defaultValue: [],
 });
 const MAX_POSITIONS = 256;
+const REPLY_KEY = 'tlon.harness.reply';
+
+function replyId(post: Post) {
+  if (!post.blob?.includes(REPLY_KEY)) return;
+  for (const entry of parsePostBlob(post.blob)) {
+    if (entry.type !== 'metadata') continue;
+    const id = entry.data[REPLY_KEY];
+    if (typeof id === 'string' && id.trim() && id.length <= 128) return id;
+  }
+}
+
+export function getSavedDmReplies(
+  posts: Post[] | null | undefined,
+  peer: string | null
+) {
+  const saved = new Map<string, Post>();
+  if (peer && posts) {
+    for (const post of posts) {
+      if (post.authorId !== peer || post.type !== 'chat') continue;
+      const id = replyId(post);
+      if (id) saved.set(id, post);
+    }
+  }
+  return saved;
+}
+
+function replyKey(peer: string, id: string) {
+  return `dm-reply:${peer}:${id}`;
+}
 
 export function orderDmReplies(
   posts: Post[],
   viewer: string,
   peer: string,
   hints: Position[],
+  savedReplies: ReadonlyMap<string, Post>,
   rowKeys?: Map<string, string>
 ) {
   let result = posts;
-  for (const hint of hints) {
+  if (!savedReplies.size) return result;
+  // Apply the oldest pin first. In a single batch the first saved answer
+  // would otherwise block the second one from reaching its own follow-up.
+  for (let h = hints.length - 1; h >= 0; h--) {
+    const hint = hints[h];
     if (hint.peer !== peer) continue;
-    const reply = result.findIndex(
-      (p) => p.type === 'chat' && p.authorId === peer && p.sentAt === hint.reply
-    );
+    const saved = savedReplies.get(hint.reply);
+    if (!saved) continue;
+    const reply = result.indexOf(saved);
     if (reply === -1) continue;
-    // The store is newest first. Only move the reply past the user's
-    // intervening sends. Never reorder two replies or cross a notice.
+    // Newest first. A command result may land in the middle of a stream.
+    // Never cross another identified answer, a notice or a page boundary.
     for (let i = reply + 1; i < result.length; i++) {
       const row = result[i];
-      if (row.authorId !== viewer || row.type !== 'chat') break;
+      if (row.type !== 'chat') break;
+      if (row.authorId === peer && !replyId(row)) continue;
+      if (row.authorId !== viewer) break;
       if (row.sentAt !== hint.before) continue;
       if (result === posts) result = [...posts];
-      const [saved] = result.splice(reply, 1);
+      result.splice(reply, 1);
       result.splice(i, 0, saved);
-      rowKeys?.set(saved.id, replyKey(peer, hint.before));
+      rowKeys?.set(saved.id, replyKey(peer, hint.reply));
       break;
     }
   }
   return result;
 }
 
-function replyKey(peer: string, before: number) {
-  return `dm-reply:${peer}:${before}`;
-}
-
 function firstFollowUp(posts: Post[], viewer: string, anchor: Anchor) {
   const index = posts.findIndex(
     (p) => p.authorId === anchor.author && p.sentAt === anchor.sentAt
   );
-  const post = posts[index - 1];
-  return post?.authorId === viewer && post.type === 'chat' ? post : undefined;
+  for (let i = index - 1; i >= 0; i--) {
+    const post = posts[i];
+    if (post.type !== 'chat') break;
+    if (post.authorId === viewer) return post;
+  }
+}
+
+function remember(current: Position[], position: Position) {
+  return [
+    position,
+    ...current.filter(
+      (item) => item.peer !== position.peer || item.reply !== position.reply
+    ),
+  ].slice(0, MAX_POSITIONS);
 }
 
 export function useDmReplyOrder(
   posts: Post[] | null | undefined,
   viewer: string,
   peer: string | null,
-  preview: Stream | null
+  preview: Stream | null,
+  savedReplies: ReadonlyMap<string, Post>
 ) {
   const persisted = positions.useValue();
   const [anchor, setAnchor] = useState<Anchor | null>(null);
-  const [settled, setSettled] = useState<Position | null>(null);
+  const [recent, setRecent] = useState<Position | null>(null);
+  // Apply the hint synchronously while the storage query refreshes.
+  const hints = useMemo(
+    () => (recent ? remember(persisted, recent) : persisted),
+    [persisted, recent]
+  );
   const latest = posts?.[0];
-  const followUp =
-    posts && anchor && anchor.peer === peer
-      ? firstFollowUp(posts, viewer, anchor)
-      : undefined;
-
-  if (anchor && (anchor.peer !== peer || anchor.stream !== preview?.id)) {
-    if (followUp && posts && peer) {
-      // A single store update can contain several queued answers. Match
-      // the first answer after the follow-up, not the most recent one.
-      for (let i = posts.indexOf(followUp) - 1; i >= 0; i--) {
-        const row = posts[i];
-        if (row.type !== 'chat') break;
-        if (row.authorId === viewer) continue;
-        if (row.authorId === peer && row.sentAt >= anchor.since) {
-          setSettled({ peer, reply: row.sentAt, before: followUp.sentAt });
-        }
-        break;
-      }
+  const turn = preview?.peer === peer ? preview : null;
+  const pinned =
+    turn && hints.find((hint) => hint.peer === peer && hint.reply === turn.id);
+  if (anchor && (anchor.peer !== peer || anchor.stream !== turn?.id)) {
+    // The first follow-up and the answer may arrive in one store update.
+    if (
+      posts &&
+      anchor.peer === peer &&
+      savedReplies.has(anchor.stream) &&
+      !hints.some((hint) => hint.peer === peer && hint.reply === anchor.stream)
+    ) {
+      const first = firstFollowUp(posts, viewer, anchor);
+      if (first)
+        setRecent({ peer, reply: anchor.stream, before: first.sentAt });
     }
     setAnchor(null);
-  } else if (!anchor && preview && latest && peer === preview.peer) {
+  } else if (!anchor && !pinned && turn && latest) {
     setAnchor({
-      peer,
-      stream: preview.id,
-      since: preview.startedAt,
+      peer: turn.peer,
+      stream: turn.id,
       author: latest.authorId,
       sentAt: latest.sentAt,
     });
   }
+  let followUp: Post | undefined;
+  if (turn && posts) {
+    if (pinned) {
+      followUp = posts.find(
+        (post) =>
+          post.type === 'chat' &&
+          post.authorId === viewer &&
+          post.sentAt === pinned.before
+      );
+    }
+    // The pinned question may have been deleted. Use the first surviving
+    // send only if the original anchor is still on this page.
+    if (!followUp && anchor?.peer === peer && anchor?.stream === turn.id) {
+      followUp = firstFollowUp(posts, viewer, anchor);
+      if (followUp) {
+        setRecent({ peer: turn.peer, reply: turn.id, before: followUp.sentAt });
+      }
+    }
+  }
 
   useEffect(() => {
-    if (!settled) return;
+    if (!recent) return;
     void positions
-      .setValue((current) =>
-        [
-          settled,
-          ...current.filter(
-            (item) => item.peer !== settled.peer || item.reply !== settled.reply
-          ),
-        ].slice(0, MAX_POSITIONS)
-      )
+      .setValue((current) => remember(current, recent))
       .catch((error) =>
         logger.trackError('Could not save DM reply order', { error })
       );
-  }, [settled]);
+  }, [recent]);
 
-  const beforeId = preview ? followUp?.id : undefined;
+  const turnId = turn?.id;
+  const startedAt = turn?.startedAt;
   const { ordered, rowKeys, placeholderId } = useMemo(() => {
     const rowKeys = new Map<string, string>();
     if (!peer || !posts?.length) return { ordered: posts, rowKeys };
-    // Apply the handoff in the same render as delivery, before storage resolves.
-    const hints =
-      settled &&
-      !persisted.some(
-        (item) => item.peer === settled.peer && item.reply === settled.reply
-      )
-        ? [settled, ...persisted]
-        : persisted;
-    const saved = orderDmReplies(posts, viewer, peer, hints, rowKeys);
-    if (!beforeId || !anchor || !followUp) return { ordered: saved, rowKeys };
+    const saved = orderDmReplies(
+      posts,
+      viewer,
+      peer,
+      hints,
+      savedReplies,
+      rowKeys
+    );
+    if (!turnId || !followUp || startedAt == null || savedReplies.has(turnId))
+      return { ordered: saved, rowKeys };
 
-    // Give the preview its own measured list cell. A growing prefix attached
-    // to the follow-up leaves that row thousands of points too tall on save.
-    // The slot has no content or actions and never enters the post store.
-    const id = replyKey(peer, followUp.sentAt);
+    // The slot and the delivered message use one measured cell. The slot has
+    // no actions or content of its own and never enters the post store.
+    const id = replyKey(peer, turnId);
     const slot: Post = {
       id,
       authorId: peer,
       channelId: peer,
       type: 'chat',
-      sentAt: anchor.since,
-      receivedAt: anchor.since,
+      sentAt: startedAt,
+      receivedAt: startedAt,
     };
     const ordered = [...saved];
     ordered.splice(saved.indexOf(followUp) + 1, 0, slot);
     rowKeys.set(id, id);
     return { ordered, rowKeys, placeholderId: id };
-  }, [peer, posts, viewer, settled, persisted, anchor, beforeId, followUp]);
+  }, [peer, posts, viewer, hints, savedReplies, turnId, startedAt, followUp]);
 
-  return { ordered, beforeId, rowKeys, placeholderId };
+  return {
+    ordered,
+    beforeId: placeholderId ? followUp?.id : undefined,
+    rowKeys,
+    placeholderId,
+  };
 }

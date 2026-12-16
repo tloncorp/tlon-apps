@@ -16,7 +16,7 @@ export interface ComputingStatus {
   thinking: boolean;
   toolCalls: ComputingToolCall[];
   /** Replaceable plain text for a single pending DM. Never a chat post. */
-  replyPreview?: { id: string; text: string };
+  replyPreview?: { id: string; request?: string; text: string };
 }
 
 function parseReplyPreview(value: unknown): ComputingStatus['replyPreview'] {
@@ -32,7 +32,13 @@ function parseReplyPreview(value: unknown): ComputingStatus['replyPreview'] {
     value.text.length <= 4096 &&
     value.text.trim()
   ) {
-    return { id: value.id, text: value.text };
+    const request = 'request' in value ? value.request : undefined;
+    if (
+      request !== undefined &&
+      (typeof request !== 'string' || request.length > 128 || !request.trim())
+    )
+      return;
+    return { id: value.id, ...(request ? { request } : {}), text: value.text };
   }
 }
 

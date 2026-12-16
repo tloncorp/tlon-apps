@@ -55,7 +55,7 @@ type ThinkingProps = {
   latestPostId?: string;
   latestPostAuthorId?: string;
   allowReplyPreview?: boolean;
-  latestReplySentAt?: number;
+  savedReplies?: ReadonlyMap<string, unknown>;
   forcedLabel?: string;
 };
 
@@ -69,13 +69,14 @@ export function useThinkingRow({
   latestPostId,
   latestPostAuthorId,
   allowReplyPreview = false,
-  latestReplySentAt,
+  savedReplies,
   forcedLabel,
 }: ThinkingProps) {
   const { visible, label, computingState } = useThinkingIndicator({
     conversationId,
     latestPostId,
     latestPostAuthorId,
+    savedReplies,
     forcedLabel,
   });
   const preview = useDmReplyPreview(
@@ -87,7 +88,7 @@ export function useThinkingRow({
       !forcedLabel &&
       latestPostId
     ),
-    latestReplySentAt,
+    savedReplies,
     computingState
   );
 

@@ -214,7 +214,7 @@ describe('ThinkingState', () => {
     const first = {
       latestPostAuthorId: '~bot',
       latestPostId: 'a',
-      latestReplySentAt: now + 2,
+      savedReplies: new Map([['a/1', true]]),
     };
     dm.rerender(first);
     expect(dm.text()).not.toContain('First reply');
@@ -224,16 +224,62 @@ describe('ThinkingState', () => {
     mocks.computing = preview('Second', 'b/1', now + 4);
     dm.rerender(first);
     expect(dm.text()).toEqual(['Second']);
-    const second = { ...first, latestPostId: 'b', latestReplySentAt: now + 5 };
+    const second = {
+      ...first,
+      latestPostId: 'b',
+      savedReplies: new Map([['b/1', true]]),
+    };
     mocks.computing = preview('Third', 'c/1', now + 6);
     dm.rerender(second);
     expect(dm.text()).toEqual(['Third']);
     mocks.computing = null;
     dm.rerender(second);
     expect(dm.text()).toEqual(['Third']);
-    dm.rerender({ ...second, latestPostId: 'c', latestReplySentAt: now + 7 });
+    dm.rerender({
+      ...second,
+      latestPostId: 'c',
+      savedReplies: new Map([['c/1', true]]),
+    });
     expect(dm.text()).toEqual([]);
     expect(dm.report.mock.calls).toEqual([[true], [false], [true], [false]]);
+    dm.close();
+  });
+
+  it('keeps the preview when a command gets its own DM response', () => {
+    const now = Date.now();
+    mocks.computing = preview('First', 'a/1', now);
+    const dm = mountDm();
+    dm.rerender({ latestPostId: '/pending' });
+    dm.rerender({
+      latestPostId: 'command-reply',
+      latestPostAuthorId: '~bot',
+      savedReplies: new Map([['unrelated', true]]),
+    });
+    expect(dm.text()).toEqual(['First']);
+    mocks.computing = null;
+    const command = {
+      latestPostId: 'command-reply',
+      latestPostAuthorId: '~bot',
+      savedReplies: new Map([['unrelated', true]]),
+    };
+    dm.rerender(command);
+    expect(dm.text()).toEqual(['First']);
+    dm.rerender({ ...command, savedReplies: new Map([['a/1', true]]) });
+    expect(dm.text()).toEqual([]);
+    dm.close();
+  });
+
+  it('can restart the model request without losing the turn', () => {
+    const now = Date.now();
+    mocks.computing = preview('First try', 'a', now);
+    mocks.computing.ships[0].replyPreview!.request = '1';
+    const dm = mountDm();
+    mocks.computing = preview('Retry', 'a', now + 1);
+    mocks.computing.ships[0].replyPreview!.request = '2';
+    dm.rerender();
+    expect(dm.text()).toEqual(['Retry']);
+    dm.rerender({ savedReplies: new Map([['a', true]]) });
+    expect(dm.text()).not.toContain('Retry');
     dm.close();
   });
 

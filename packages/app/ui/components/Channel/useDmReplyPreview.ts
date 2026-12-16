@@ -51,12 +51,12 @@ function usePreviewIsFresh(since: number | undefined) {
 /**
  * The bot's stream owns the preview. Another outgoing message (including
  * confirmation of an optimistic send) cannot complete that stream. Both
- * the presence stamp and the saved reply's sentAt come from the peer.
+ * the final post and its preview carry the same opaque turn ID.
  */
 export function useDmReplyPreview(
   peer: string,
   enabled: boolean,
-  latestReplySentAt: number | undefined,
+  savedReplies: ReadonlyMap<string, unknown> | undefined,
   computing: ConversationComputingState | null
 ) {
   const ship = computing?.ships.length === 1 ? computing.ships[0] : undefined;
@@ -76,7 +76,7 @@ export function useDmReplyPreview(
   ) {
     if (last) setLast(null);
   } else if (incoming && (!last || incoming.since >= last.since)) {
-    if (last?.id !== incoming.id) {
+    if (last?.id !== incoming.id || last.request !== incoming.request) {
       setLast({ ...incoming, peer, startedAt: incoming.since });
     } else if (
       incoming.text.startsWith(last.text) &&
@@ -87,12 +87,9 @@ export function useDmReplyPreview(
   }
 
   const fresh = usePreviewIsFresh(last?.since);
-  // A queued turn can start without an intervening presence clear. Compare
-  // with the first prefix, so late updates cannot resurrect a saved reply.
-  const visible =
-    fresh &&
-    last?.peer === peer &&
-    (latestReplySentAt == null || latestReplySentAt < last.startedAt);
+  // A direct command or the previous queued answer can reach the list
+  // before this reply. Only the matching post retires its preview.
+  const visible = fresh && last?.peer === peer && !savedReplies?.has(last.id);
   return visible ? last : null;
 }
 

@@ -20,7 +20,7 @@ import { EmptyChannelNotice } from '../Channel/EmptyChannelNotice';
 import Scroller, { ScrollAnchor } from '../Channel/Scroller';
 import { ActiveDmReply } from '../Channel/useDmReplyPreview';
 import { InlineDmReply, useThinkingRow } from '../Channel/ThinkingState';
-import { useDmReplyOrder } from '../Channel/useDmReplyOrder';
+import { getSavedDmReplies, useDmReplyOrder } from '../Channel/useDmReplyOrder';
 import { useWorkspaceActivityLines } from '../Channel/WorkspaceActivityLines';
 import { useShouldShowThinkingState } from '../Channel/useShouldShowThinkingState';
 import { IPostCollectionView } from './shared';
@@ -56,14 +56,9 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
       shouldShowThinkingState && ctx.channel.type === 'dm'
         ? ctx.channel.id
         : null;
-    const latestReplySentAt = useMemo(
-      () =>
-        peer && !ctx.hasNewerPosts
-          ? ctx.posts?.find(
-              (post) => post.authorId === peer && post.type === 'chat'
-            )?.sentAt
-          : undefined,
-      [peer, ctx.hasNewerPosts, ctx.posts]
+    const savedReplies = useMemo(
+      () => getSavedDmReplies(ctx.posts, peer),
+      [ctx.posts, peer]
     );
     const { row: thinkingRow, preview } = useThinkingRow({
       conversationId: shouldShowThinkingState ? ctx.channel.id : '',
@@ -71,14 +66,15 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
       latestPostId: latestPost?.id,
       latestPostAuthorId: latestPost?.authorId,
       allowReplyPreview: !!peer && !ctx.hasNewerPosts,
-      latestReplySentAt,
+      savedReplies,
       forcedLabel: ctx.pendingThinkingLabel,
     });
     const { ordered, beforeId, rowKeys, placeholderId } = useDmReplyOrder(
       ctx.posts,
       currentUserId,
       peer,
-      preview
+      preview,
+      savedReplies
     );
     const renderOrderedPosts = useMemo(
       () =>
