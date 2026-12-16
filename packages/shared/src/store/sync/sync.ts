@@ -59,6 +59,7 @@ import {
 } from '../notesActions';
 import { verifyPostDelivery } from '../postActions/verifyPostDelivery';
 import { clearPresenceState, handlePresenceEvent } from '../presence';
+import { searchPreviewKey } from '../recentSearch';
 import {
   getClientGeneration,
   getSession,
@@ -2275,6 +2276,28 @@ export const handleChannelsUpdate = async (
   }
 };
 
+// DMs are hard-deleted. Once SQLite loses the row, an open search would
+// otherwise treat the old message and its replies as uncached previews.
+function removeDmFromSearchPreview(channelId: string, postId: string) {
+  const queryKey = searchPreviewKey(api.getCurrentUserId());
+  const preview = queryClient.getQueryState<db.SearchMessage[]>(queryKey);
+  if (!preview) return;
+  if (preview.fetchStatus !== 'idle') {
+    // Ignore a response that predates the deletion. Only refetch if mounted.
+    void queryClient.resetQueries({ queryKey, exact: true });
+    return;
+  }
+  if (!preview.data) return;
+  const remaining = preview.data.filter(
+    (row) =>
+      row.channelId !== channelId ||
+      (row.id !== postId && row.parentId !== postId)
+  );
+  if (remaining.length !== preview.data.length) {
+    queryClient.setQueryData(queryKey, remaining);
+  }
+}
+
 export const handleChatUpdate = async (
   update: api.ChatEvent,
   ctx: QueryCtx
@@ -2296,6 +2319,7 @@ export const handleChatUpdate = async (
       break;
     case 'deletePost':
       recordThreadPostDeleted(update.postId);
+      removeDmFromSearchPreview(update.channelId, update.postId);
       await db.deletePosts({ ids: [update.postId] }, ctx);
       await db.recomputeChannelLastPost({ channelId: update.channelId }, ctx);
       break;

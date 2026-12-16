@@ -9,6 +9,9 @@ import {
   splitSearchWords,
 } from './searchText';
 
+export const searchPreviewKey = (user: string) =>
+  ['searchPreview', user] as const;
+
 export function searchPreview(posts: Post[]) {
   const result: SearchMessage[] = [];
   const available = (p: Post) =>

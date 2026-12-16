@@ -38,6 +38,7 @@ import type { MockInstance } from 'vitest';
 import rawChannelPostWithRepliesData from '../../../../api/src/__tests__/fixtures/channelPostWithReplies.json';
 import rawChannelPostsData from '../../../../api/src/__tests__/fixtures/channelPosts.json';
 import * as db from '../../db';
+import { queryClient } from '../../db/reactQuery';
 import { useDebugStore } from '../../debug';
 import { BUCKETS_MIN_GROUPS_VERSION, MIN_GROUPS_VERSION } from '../../logic';
 import rawNewestPostData from '../../test/channelNewestPost.json';
@@ -1420,6 +1421,50 @@ test('a dm delete event repoints the preview to the previous message', async () 
   const after = await db.getChannel({ id: channel.id });
   expect(after?.lastPostId).toBe(previous.id);
   expect(after?.lastPostAt).toBe(previous.receivedAt);
+});
+
+test('a DM deletion evicts the message and its replies from the open search preview', async () => {
+  const key = ['searchPreview', api.getCurrentUserId()];
+  const channelId = '~sampel-palnet';
+  const post = { id: 'head', channelId, parentId: null, snippet: 'deleted' };
+  const reply = { ...post, parentId: post.id, id: 'reply' };
+  const sibling = { ...reply, id: 'sibling' };
+  const other = { ...post, channelId: '~ten' };
+  queryClient.setQueryData(key, [post, reply, sibling, other]);
+  const remove = (postId: string) =>
+    batchEffects('test:deleteSearchPreview', (ctx) =>
+      handleChatUpdate({ type: 'deletePost', postId, channelId }, ctx)
+    );
+  try {
+    await remove(reply.id);
+    expect(queryClient.getQueryData(key)).toEqual([post, sibling, other]);
+    await remove(post.id);
+    expect(queryClient.getQueryData(key)).toEqual([other]);
+  } finally {
+    queryClient.removeQueries({ queryKey: key });
+  }
+});
+
+test('a DM deletion discards a search preview already in flight', async () => {
+  const key = ['searchPreview', api.getCurrentUserId()];
+  const channelId = '~sampel-palnet';
+  const pending = Promise.withResolvers<{ id: string; channelId: string }[]>();
+  const request = queryClient
+    .fetchQuery({
+      queryKey: key,
+      queryFn: () => pending.promise,
+    })
+    .catch(() => undefined);
+  try {
+    await batchEffects('test:deleteDuringPreview', (ctx) =>
+      handleChatUpdate({ type: 'deletePost', postId: 'head', channelId }, ctx)
+    );
+    pending.resolve([{ id: 'head', channelId }]);
+    await request;
+    expect(queryClient.getQueryData(key)).toBeUndefined();
+  } finally {
+    queryClient.removeQueries({ queryKey: key });
+  }
 });
 
 // the backend's dm list is authoritative: a dm left, declined, or archived

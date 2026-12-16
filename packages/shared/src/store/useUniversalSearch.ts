@@ -18,6 +18,7 @@ import {
   messageHit,
   recentMessages,
   searchPreview,
+  searchPreviewKey,
 } from './recentSearch';
 import {
   combineSearchHits,
@@ -87,7 +88,7 @@ export function useUniversalSearch(
   // a new snapshot per keystroke. It's optional, so a miss mustn't block
   // local search or the ship's full index.
   const preview = useQuery({
-    queryKey: ['searchPreview', user],
+    queryKey: searchPreviewKey(user),
     enabled: support && !!ids.length,
     queryFn: async () =>
       searchPreview(await getInitialPosts({ channelCount: 4, postCount: 3 })),
