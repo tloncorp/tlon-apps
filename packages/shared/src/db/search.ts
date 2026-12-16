@@ -67,8 +67,10 @@ export const getSearchDirectory = createReadQuery(
 );
 
 const parent = alias(posts, 'search_parent');
+// Even a sender row marked 'sent' can still have a temporary ID. Search
+// needs the ship ID to open a result and to join it with the same preview.
 const available = (p: typeof posts | typeof parent) =>
-  sql`not coalesce(${p.isDeleted},0) and not coalesce(${p.hidden},0) and ${p.deletedAt} is null and ${p.type}<>'delete'`;
+  sql`${p.deliveryStatus} is null and not coalesce(${p.isDeleted},0) and not coalesce(${p.hidden},0) and ${p.deletedAt} is null and ${p.type}<>'delete'`;
 
 const messageFields = {
   id: posts.id,

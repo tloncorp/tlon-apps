@@ -259,6 +259,58 @@ test('searches in SQLite, excludes hidden and deleted parents and treats wildcar
   expect((await run(0)).map((r) => r.id)).toEqual(['4']);
   expect(await run(5)).toEqual([]);
 });
+test('search only links to confirmed sends and preserves repeated messages', async () => {
+  const db = await seed();
+  const post = {
+    authorId: user,
+    channelId,
+    textContent: 'juniper',
+    type: 'chat' as const,
+    sentAt: 4,
+    receivedAt: 4,
+    sequenceNum: 0,
+  };
+  await db.insert(s.posts).values([
+    { ...post, id: 'local', deliveryStatus: 'sent' },
+    { ...post, id: 'queued', sentAt: 5, deliveryStatus: 'pending' },
+    { ...post, id: 'retry', sentAt: 6, deliveryStatus: 'failed' },
+    { ...post, id: 'earlier', sentAt: 1, sequenceNum: 1 },
+  ]);
+  const confirmed = {
+    id: 'confirmed',
+    channelId,
+    time: post.sentAt,
+    author: user,
+    title: null,
+    snippet: post.textContent,
+    parentId: null,
+    parentAuthor: null,
+  };
+  const recent = () =>
+    getRecentSearchMessages({ ids: [channelId], preview: [confirmed] });
+  const saved = () =>
+    getSearchMessages({
+      ids: [channelId],
+      words: ['juniper'],
+      since: 0,
+      authors: null,
+      limit: 10,
+    });
+  expect((await recent()).map((r) => r.id).sort()).toEqual([
+    'confirmed',
+    'earlier',
+  ]);
+  expect((await saved()).map((r) => r.id)).toEqual(['earlier']);
+  await db
+    .insert(s.posts)
+    .values({ ...post, id: confirmed.id, sequenceNum: 2 });
+  expect((await recent()).map((r) => r.id).sort()).toEqual([
+    'confirmed',
+    'earlier',
+  ]);
+  expect((await saved()).map((r) => r.id)).toEqual(['confirmed', 'earlier']);
+});
+
 test('recent search preserves colliding ids and never revives removed or edited rows from a snapshot', async () => {
   const db = await seed();
   const other = 'chat/~bus/other';
