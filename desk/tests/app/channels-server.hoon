@@ -391,23 +391,41 @@
 ++  got-channels
   =/  m  (mare ,v-channels:c)
   ^-  form:m
-  ;<  save=vase  bind:m  get-save
-  =+  !<(state=current-state (slot 3 (slot 3 save)))
+  ;<  state=current-state  bind:m  got-state
   (pure:m v-channels.state)
+++  got-state
+  =/  m  (mare ,current-state)
+  ^-  form:m
+  ;<  save=vase  bind:m  get-save
+  (pure:m !<(current-state (slot 3 (slot 3 save))))
+::  +plans-wait: a hook's wait on %plans, a channel of ~zod/old
+::
+++  plans-wait
+  ^-  [id-wait:h origin:h waiting-hook:h]
+  [0v1 [%chat ~zod %plans] [0v1 0v2 !>(~) ~2030.1.1]]
 ::  +take-delete: %groups gives %delete for ~zod/old, which it .has
-::  still or not, while ~bus is subscribed to its channel %plans
+::  still or not, while ~bus is subscribed to its channel %plans and a
+::  hook waits to run on it
 ::
 ++  take-delete
   |=  has=?
   =/  m  (mare ,(list card))
   ^-  form:m
-  ;<  *  bind:m
-    %+  load-channels  |
+  ;<  *  bind:m  (do-init dap agent)
+  ;<  save=vase  bind:m  get-save
+  =/  chans=v-channels:c
     %-  malt
     ^-  (list [nest:c v-channel:c])
     :~  [[%chat ~zod %plans] (in-group ~zod %old)]
         [[%chat ~zod %general] (in-group ~zod %club)]
     ==
+  =/  =hooks:h
+    =|  =hooks:h
+    =/  [id=id-wait:h wait=[origin:h waiting-hook:h]]  plans-wait
+    hooks(waiting (my [id wait] ~))
+  =/  state=vase  !>(`current-state`[%16 chans hooks *pimp:imp])
+  ;<  *  bind:m
+    (do-load agent `:(slop (slot 2 save) (slot 6 save) state))
   ::  lib negotiate watches /groups once %groups says its version
   ::
   =/  heed=wire  /~/negotiate/heed/~zod/groups/groups
@@ -438,9 +456,14 @@
   =/  m  (mare ,~)
   ;<  caz=(list card)  bind:m  (take-delete |)
   ;<  ~  bind:m
-    (ex-cards caz (ex-card [%give %kick ~[/chat/plans/updates] ~]) ~)
-  ;<  chans=v-channels:c  bind:m  got-channels
-  (ex-equal !>(~(key by chans)) !>((sy [%chat ~zod %general] ~)))
+    %+  ex-cards  caz
+    :~  (ex-arvo /hooks/waiting/0v1 %b %rest ~2030.1.1)
+        (ex-card [%give %kick ~[/chat/plans/updates] ~])
+    ==
+  ;<  state=current-state  bind:m  got-state
+  ;<  ~  bind:m  (ex-equal !>(waiting.hooks.state) !>(~))
+  %+  ex-equal  !>(~(key by v-channels.state))
+  !>((sy [%chat ~zod %general] ~))
 ::  leaving a group we host gives %delete too, but the group and its
 ::  channels stay
 ::
@@ -449,8 +472,9 @@
   =/  m  (mare ,~)
   ;<  caz=(list card)  bind:m  (take-delete &)
   ;<  ~  bind:m  (ex-cards caz ~)
-  ;<  chans=v-channels:c  bind:m  got-channels
-  %+  ex-equal  !>(~(key by chans))
+  ;<  state=current-state  bind:m  got-state
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by waiting.hooks.state)) !>(1))
+  %+  ex-equal  !>(~(key by v-channels.state))
   !>((sy [%chat ~zod %plans] [%chat ~zod %general] ~))
 ::  the channels of groups deleted before purging existed are purged
 ::  once, after the upgrade

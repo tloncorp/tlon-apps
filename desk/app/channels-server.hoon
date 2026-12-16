@@ -868,12 +868,18 @@
   =/  paths  ca-subscription-paths:ca
   =?  ca  ?=(^ paths)  (give:ca %kick paths ~)
   ca-abet:ca(gone &)
-::  +purge-hooks: forget the hook order and cron jobs of .nest
+::  +purge-hooks: forget the hook order, waits and cron jobs of .nest
 ::
 ++  purge-hooks
   |=  =nest:c
   ^+  cor
   =.  order.hooks  (~(del by order.hooks) nest)
+  =.  cor
+    %+  roll  ~(tap by waiting.hooks)
+    |=  [[id=id-wait:h =origin:h *] =_cor]
+    ?.  =(nest origin)  cor
+    =.  cor  (unschedule-waiting:cor id)
+    cor(waiting.hooks (~(del by waiting.hooks.cor) id))
   %+  roll  ~(tap by crons.hooks)
   |=  [[id=id-hook:h =cron:h] =_cor]
   ?~  job=(~(get by cron) nest)  cor
