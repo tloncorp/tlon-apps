@@ -594,13 +594,14 @@
   ==
 ::  An ACP client learns from initialize that the scheduler takes a
 ::  delivery mode, before it creates a task that posts nothing.
-++  test-initialize-says-the-scheduler-runs-silent-tasks
+++  test-initialize-advertises-silent-and-paused-creation
   =/  result  ~(acp-initialize-result acp ~zod)
   ?>  ?=(%o -.result)
   =/  meta  (~(got by p.result) '_meta')
   ?>  ?=(%o -.meta)
   =/  cron  (~(got by p.meta) 'harness/cron')
   ?>  ?=(%o -.cron)
-  %+  expect-eq  !>(`json`[%a ~[[%s 'prompt'] [%s 'reminder'] [%s 'silent']]])
+  %+  expect-eq
+    !>(`json`[%a ~[[%s 'prompt'] [%s 'reminder'] [%s 'silent'] [%s 'add-paused']]])
   !>((~(got by p.cron) 'capabilities'))
 --

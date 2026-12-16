@@ -300,7 +300,10 @@ SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt \
 
 On a moon, in this order:
 
-1. Save the export while OpenClaw still runs.
+1. Save the export while OpenClaw still runs. If the bot has credit holds,
+   save `tlon-cron-budget-holds.json` from its state directory at the same time.
+   Keep both files until every job is accounted for. Steward shows only the
+   Harness schedules once the hand publishes them.
 2. Stop OpenClaw, so that the two runtimes never both run a task.
 3. Start Harness with the owner set. The importer can open the owner's DM
    and channels the bot may post in, even before the first message, and a
@@ -409,8 +412,20 @@ These are refused, with the reason:
   `failureDestination`);
 - a task past the head's 64 schedule records, counting those already held.
 
-Disabled tasks are listed and not imported, and OpenClaw's own heartbeat,
-memory-dreaming and skill-review jobs are left out. A model, stagger, pacing,
+Pass `--budget-holds tlon-cron-budget-holds.json` on both runs to preserve
+credit pauses. The importer matches each hold by job ID, checks the marked
+description and requires the recorded revision to equal `updatedAtMs` on a
+disabled cron job. A mismatch or unconfirmed hold is refused. Other disabled
+jobs stay out of Harness. OpenClaw's heartbeat, memory-dreaming and skill-review
+jobs are excluded.
+
+A matching job still has to pass the usual checks on tools and destination.
+The importer requires the `add-paused` capability and creates the schedule
+paused in a single request. A rerun reports a conflict if the job is already
+active and leaves it alone. Credit recovery does not start these jobs. The
+owner can resume them in Messenger after credit returns.
+
+A model, stagger, pacing,
 failure alert, a session other than `isolated`, a wake mode other than `now`,
 `deleteAfterRun` and a sending account other than `default` are not carried;
 the script names each on the task's line. The
@@ -504,6 +519,7 @@ Owner-authenticated ACP clients use:
 | --- | --- | --- |
 | `harness/cron` | optional `binding` | Schedule rows, optionally scoped to a source binding |
 | `harness/cron/add` | `id`, `binding`, `actor`, `kind`, `args` | Created schedule row |
+| `harness/cron/add-paused` | `id`, `binding`, `actor`, `kind`, `args` | Schedule created paused |
 | `harness/cron/cancel` | `id` | Updated schedule rows |
 | `harness/cron/pause` | `id` | The schedule's row |
 | `harness/cron/clear` | `id` | Remaining schedule rows |
@@ -512,8 +528,11 @@ Owner-authenticated ACP clients use:
 work. Repeating a create with the same id and payload returns the existing job;
 a conflicting payload is rejected. `kind` is `prompt` or `reminder`, and `args`
 contains that tool's fields, `deliveryMode` included. `initialize` advertises
-`_meta["harness/cron"]` version 1 with capabilities `prompt`, `reminder` and
-`silent`; `silent` says the scheduler takes `deliveryMode`. On a Tlon binding, an
+`_meta["harness/cron"]` version 1 with capabilities `prompt`, `reminder`,
+`silent` and `add-paused`. The `silent` capability enables `deliveryMode`.
+A job created with `add-paused` keeps its original tool ceiling, with a
+disabled run binding and no run tools until resumed. The two create methods
+cannot reuse each other's IDs. On a Tlon binding, an
 `actor` who is not the bot's owner is rejected. The source binding supplies the hand, destination
 and source session; callers cannot replace these through the job arguments.
 

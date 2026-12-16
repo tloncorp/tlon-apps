@@ -1289,7 +1289,7 @@
   ?:  ?=(%list -.action)
     [[%& (list-json:schedule-lib schedules [hands hand-index] binding.action)] ~ state]
   ?:  ?=(%add -.action)
-    (schedule-add action)
+    (schedule-add action |)
   =/  key=@uv
     ?-  -.action
       %edit  id.action
@@ -1353,14 +1353,15 @@
   state
 ::
 ++  schedule-add
-  |=  action=action:cr
+  |=  [action=action:cr paused=?]
   ^-  [result=(each json @t) cards=(list card) new=_state]
   ?>  ?=(%add -.action)
   ::  A repeated creation request returns the original job. Reusing its
   ::  identity for different arguments must not replace that job.
+  =/  request  ?:(paused (sham [%paused action]) (fingerprint:schedule-lib action))
   =/  prior  (~(get by schedules) id.action)
   ?^  prior
-    ?.  =(fingerprint.u.prior (fingerprint:schedule-lib action))
+    ?.  =(fingerprint.u.prior request)
       [[%| 'Schedule ID already belongs to a different request'] ~ state]
     [[%& (one-json:schedule-lib id.action u.prior [hands hand-index])] ~ state]
   ?:  (gte ~(wyt by schedules) 64)
@@ -1400,8 +1401,11 @@
     [[%| 'Scheduled conversation ID already exists'] ~ state]
   ::  Commit the job with a separate conversation and a tool ceiling derived
   ::  from its source. Literal reminders have no model tools.
+  ::  A paused job keeps its ceiling for +restore-run. Its run starts
+  ::  without tools or an enabled binding, all in this event.
+  =?  job  paused  job(state %paused, reason 'Created paused', fingerprint request)
   =.  schedules  (~(put by schedules) id.action job)
-  =.  tools.config  (run-tools kind.job grants)
+  =.  tools.config  ?:(paused ~ (run-tools kind.job grants))
   ::  The run follows its source's zero data retention through +source-zdr,
   ::  so it is not copied.
   =.  zdr.config  |
@@ -1445,7 +1449,7 @@
   =/  bound
     %:  apply-indexed:hd
       [hands hand-index]
-      [%bind run-sid.job [hand.job destination.job run-sid.job ~[actor.job] &]]
+      [%bind run-sid.job [hand.job destination.job run-sid.job ~[actor.job] !paused]]
       now.bowl
     ==
   ?>  ?=(%& -.bound)
@@ -3208,6 +3212,7 @@
 ++  schedule-acp
   |=  [connection=@t id=json method=@t params=(unit json)]
   ^-  (quip card _state)
+  =/  paused  =('harness/cron/add-paused' method)
   =/  parsed
     %-  mule
     |.
@@ -3215,7 +3220,7 @@
     ?:  =('harness/cron' method)
       [%list (acp-param-string:wire-codec params 'binding')]
     =/  fields  (need params)
-    ?:  =('harness/cron/add' method)
+    ?:  |(paused =('harness/cron/add' method))
       =/  decoded=[id=@t binding=@t actor=@t kind=@t args=json]
         %.  fields
         %-  ot:dejs:format
@@ -3249,7 +3254,7 @@
     [%clear key]
   ?.  ?=(%& -.parsed)
     [~[(acp-error-card:wire-codec connection id '-32602' 'Invalid schedule request')] state]
-  =/  handled  (schedule-call p.parsed)
+  =/  handled  ?:(paused (schedule-add p.parsed &) (schedule-call p.parsed))
   =/  response=card
     ?:  ?=(%& -.result.handled)  (acp-result-card:wire-codec connection id p.result.handled)
     (acp-error-card:wire-codec connection id '-32602' p.result.handled)

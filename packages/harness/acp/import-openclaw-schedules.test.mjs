@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import {
-  addressOf, capacity, daText, daValue, heldOffset, idOf, keptNext, lastRun, matches, nextRun, offsetOf, options, parentOf, parseCron, parseExport, plan, resolve, run, sameAddress, stopOf, targetOf, tasksOf, timeOf,
+  addressOf, capacity, daText, daValue, heldOffset, idOf, keptNext, lastRun, matches, nextRun, offsetOf, options, parentOf, parseBudgetHolds, parseCron, parseExport, plan, resolve, run, sameAddress, stopOf, targetOf, tasksOf, timeOf,
 } from './import-openclaw-schedules.mjs'
 
 const script = fileURLToPath(new URL('./import-openclaw-schedules.mjs', import.meta.url))
@@ -409,7 +409,7 @@ function ship({ schedules = [], failures = {}, conversations = [{ binding: 'b-dm
       return { ...row, revision: revisionOf(row) }
     }
     if (method === 'harness/hand') return { binding: params.status.binding, hand: 'tlon', enabled: true }
-    if (method === 'harness/cron/add') {
+    if (method === 'harness/cron/add' || method === 'harness/cron/add-paused') {
       const refusal = refuse(params), request = JSON.stringify(params)
       if (refusal) throw new Error(refusal)
       const prior = held.get(params.id)
@@ -422,7 +422,7 @@ function ship({ schedules = [], failures = {}, conversations = [{ binding: 'b-dm
       const row = {
         id: params.id, sourceBinding: params.binding, actor: params.actor, kind: params.kind, prompt: args.prompt,
         destination: addressOfBinding(params.binding),
-        schedule: args.schedule ?? args.at, timezone: args.timezone ?? 'UTC', next: '~2026.1.15..14.00.00', remaining: args.at ? 1 : args.runs ? Number(args.runs) : null, state: 'active',
+        schedule: args.schedule ?? args.at, timezone: args.timezone ?? 'UTC', next: '~2026.1.15..14.00.00', remaining: args.at ? 1 : args.runs ? Number(args.runs) : null, state: method === 'harness/cron/add-paused' ? 'paused' : 'active',
         // A desk from before delivery modes ignores the argument and lists none.
         ...(capable ? { deliveryMode: args.deliveryMode ?? 'announce' } : {}),
       }
@@ -432,7 +432,7 @@ function ship({ schedules = [], failures = {}, conversations = [{ binding: 'b-dm
     throw new Error(`unexpected ${method}`)
   } }
   // What initialize answered; a desk that takes a delivery mode says silent.
-  const advertise = () => { client.initialized = { _meta: { 'harness/cron': { version: 1, capabilities: ['prompt', 'reminder', ...(capable ? ['silent'] : [])] } } } }
+  const advertise = () => { client.initialized = { _meta: { 'harness/cron': { version: 1, capabilities: ['prompt', 'reminder', 'add-paused', ...(capable ? ['silent'] : [])] } } } }
   advertise()
   const upgrade = () => { capable = true; advertise() }
   const edit = (id, change) => Object.assign(held.get(id).row, change)
@@ -444,6 +444,46 @@ async function importing(client, jobs, options = {}) {
   const code = await run({ client, exported: exported(jobs), owner, now: winter, print: (line) => lines.push(line), ...options })
   return { code, output: lines.join('\n'), lines }
 }
+
+test('a confirmed credit hold imports paused in one call and never changes the owner decision', async () => {
+  const held = job({ enabled: false, description: '[Paused: credit budget] Garden', delivery: { mode: 'none' } })
+  const budgetHolds = parseBudgetHolds(JSON.stringify({ version: 1, holds: { [held.id]: { description: 'Garden', revision: held.updatedAtMs } } }))
+  const head = ship()
+  const run = (options) => importing(head.client, [held, job({ id: 'manual', enabled: false })], { budgetHolds, ...options })
+  assert.match((await run({ dryRun: true })).output, /would import paused/)
+  assert.deepEqual(head.rows(), [])
+  assert.match((await run()).lines.at(-1), /^imported paused 1, disabled 1, of 2 tasks\.$/)
+  const [row] = head.rows()
+  assert.equal(row.state, 'paused')
+  assert.equal(row.deliveryMode, 'none')
+  assert.match((await run()).output, /already there, paused/)
+  head.edit(row.id, { state: 'active' })
+  assert.equal((await run()).code, 1)
+  assert.equal(head.rows()[0].state, 'active')
+  assert.deepEqual(head.calls.map(({ method }) => method).filter(m => m.startsWith('harness/cron/')), ['harness/cron/add-paused'])
+})
+
+test('held tasks require matching revision, description, disabled state and desk capability', async () => {
+  const held = job({ enabled: false, description: '[Paused: credit budget]' })
+  const hold = { revision: held.updatedAtMs, description: '' }
+  const budgetHolds = new Map([[held.id, hold]])
+  const head = ship()
+  assert.match((await importing(head.client, [held])).output, /disabled, not imported.*--budget-holds/)
+  for (const change of [{ enabled: true }, { updatedAtMs: 1 }, { description: 'manual' }, { schedule: { kind: 'at' } }]) {
+    assert.match((await importing(head.client, [{ ...held, ...change }], { budgetHolds })).output, /refused: credit hold/)
+  }
+  assert.match(plan(held, { owner, now: winter, hold: { description: '' } }).refuse, /credit hold/)
+  assert.match((await importing(head.client, [{ ...held, payload: { ...held.payload, toolsAllow: [] } }], { budgetHolds })).output, /limited to 0 tools/)
+  head.client.initialized = {}
+  assert.match((await importing(head.client, [held], { budgetHolds })).output, /cannot create paused schedules/)
+  assert.deepEqual(head.rows(), [])
+})
+
+test('invalid budget hold files fail without printing private contents', () => {
+  for (const text of ['private', '{}', '{"version":1,"holds":[]}', '{"version":1,"holds":{"private":{"revision":"1"}}}']) {
+    assert.throws(() => parseBudgetHolds(text), { message: 'Invalid OpenClaw budget hold file; nothing was imported.' })
+  }
+})
 
 test('an import creates each planned task in its conversation as the owner, and names every refusal', async () => {
   const jobs = [job(), job({ id: 'j2', name: 'channel', delivery: { to: `tlon:${nest}` } }), job({ id: 'j3', name: 'gone', delivery: { to: `chat/${host}/no-such-channel` } }),

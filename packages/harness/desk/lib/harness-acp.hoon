@@ -81,7 +81,7 @@
           :~  ['version' (numb:enjs:format 1)]
               ::  silent: a prompt job takes a deliveryMode, and none
               ::  posts no reply.
-              ['capabilities' %a ~[[%s 'prompt'] [%s 'reminder'] [%s 'silent']]]
+              ['capabilities' %a ~[[%s 'prompt'] [%s 'reminder'] [%s 'silent'] [%s 'add-paused']]]
           ==
       ==
   ==

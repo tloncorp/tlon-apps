@@ -303,9 +303,10 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/hand`
 - `harness/cron` — optional `{binding}`; shared jobs across hands.
   `initialize` advertises `_meta["harness/cron"]` version 1 with capabilities
-  `prompt`, `reminder` and `silent`, the last saying a prompt job takes a
-  `deliveryMode` of `announce` or `none`; see [scheduling](scheduling.md).
+  `prompt`, `reminder`, `silent` and `add-paused`. With `silent`, a prompt job takes
+  a `deliveryMode` of `announce` or `none`. See [scheduling](scheduling.md).
 - `harness/cron/add` — `{id, binding, actor, kind, args}`; idempotent bounded job creation.
+- `harness/cron/add-paused` takes the same fields and creates a paused job with a disabled run binding.
 - `harness/cron/cancel` — `{id}`; stops future work, not dispatched effects.
 - `harness/cron/pause` — `{id}`; pauses an active job, keeping it to be turned back on by `harness/cron/edit` with `enabled`.
 - `harness/cron/clear` — `{id}`; removes settled schedule records, retaining evidence.
