@@ -679,9 +679,9 @@
   =/  job  (create:schedule i.actions ['tlon' 'dm/~nec' 'nec-dm' ~['~nec'] &] ~ now)
   ;<  =vase  bind:m  get-save
   =/  bak  !<(state-13:t vase)
-  =/  held  (held:restore (my ~[[0v9 job]]) (holds:restore bak))
-  ;<  ~  bind:m  (ex-equal !>(held) !>(~[0v9]))
-  =/  jobs  (my ~[[0v9 job(state %paused)]])
+  =/  held  (schedule:restore job now (~(get by (holds:restore bak)) 0v9))
+  ;<  ~  bind:m  (ex-equal !>(state.held) !>(%paused))
+  =/  jobs  (my ~[[0v9 held]])
   =/  later  (add now ~m2)
   =/  restored  (hand:restore bak jobs later)
   ;<  *  bind:m  (boot-from restored & &)

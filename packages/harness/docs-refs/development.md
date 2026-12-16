@@ -414,10 +414,11 @@ export.
 
 Restore the ship's Groups and Notes data first. Install Harness fresh and
 leave clients disconnected until the restore completes. A populated head or
-hand refuses replacement. Removing the discovered MCP proxy counts as a
-configuration change. The destination keeps its ACP connections and
-sequence numbers. The source's ACP queues, browser sessions and HTTP
-requests stay on the source pier.
+hand refuses replacement. Configuring Context Lens, including opting out,
+or removing the discovered MCP proxy counts as a configuration change.
+The destination keeps its ACP connections and sequence numbers. The
+source's ACP queues, browser sessions and HTTP requests stay on the
+source pier.
 
 To use the backup's credentials, leave the destination's provider keys empty.
 To use destination credentials, set all required keys with
@@ -485,11 +486,11 @@ an import to protect those instructions.
 
 Future timers keep their deadlines. Expired one-shot timers lapse and
 repeating timers restart from restore time. Overdue reminders and bounded
-schedules pause for review. Unbounded schedules advance to the next future
-run. If Steward creates a disabled task and the backup catches it between
-creation and pause, restore pauses it before the scheduler wakes. In-flight
-turns close with a cancellation record and queued inputs stay in the
-ledger as cancelled.
+schedules pause for review and their run bindings reject new inputs.
+Unbounded schedules advance to their next future run. If a backup catches
+Steward creating a disabled task between creation and pause, restore
+pauses it before the scheduler wakes. In-flight turns close with a
+cancellation record and queued inputs stay in the ledger as cancelled.
 
 ## Live conformance
 

@@ -99,9 +99,11 @@
   r
 ::
 ++  schedule
-  |=  [job=schedule:cr now=@da]
+  |=  [job=schedule:cr now=@da pause=(unit @p)]
   ^+  job
-  ?:  |(!=(%active state.job) (gth next.job now))  job
+  ?:  &(?=(^ pause) (owned:automation job u.pause))
+    job(state %paused, reason 'Paused by the owner')
+  ?:  (gth next.job now)  job
   ::  A one-shot or bounded run may already have completed.
   =/  next  ?^(remaining.job ~ (zone-next:calendar pattern.job timezone.job now))
   ?~  next  job(state %paused, reason interrupted)
@@ -159,7 +161,6 @@
   =.  bak  (drop-review bak)
   =.  sessions.bak  (~(run by sessions.bak) close-turn)
   =.  hands.bak  (fence hands.bak now sends)
-  =.  schedules.bak  (~(run by schedules.bak) |=(job=schedule:cr (schedule job now)))
   =.  timers.bak
     %-  malt
     %+  murn  ~(tap by timers.bak)
@@ -222,6 +223,9 @@
       =(~ by-id.approvals.live)
       =(~ tool-receipts.live)
       =(~ edits.automation.live)
+      ::  An explicit Lens opt-out records the owner and cutoff even
+      ::  when the automatically seeded owner leaves the epoch at zero.
+      =(*lens-sync:t lens.live)
       =(~ trusted.policy.live)
       =(~ allowed.policy.live)
       =(~ invite-allowed.policy.live)
@@ -243,18 +247,6 @@
   ^-  (unit [@uv @p])
   ?.  &(=(owner.policy.bak `owner.edit) ?=([[%pause @] ~] steps.edit))  ~
   `[id.i.steps.edit owner.edit]
-::
-++  held
-  |=  [jobs=schedules:cr pending=(map @uv @p)]
-  ^-  (list @uv)
-  %+  murn  ~(tap by pending)
-  |=  [id=@uv owner=@p]
-  ^-  (unit @uv)
-  =/  job  (~(get by jobs) id)
-  ?~  job  ~
-  ?.  (owned:automation u.job owner)  ~
-  ?.  |(=(%active state.u.job) &(=(%paused state.u.job) =(reason.u.job interrupted)))  ~
-  `id
 ::
 ++  hand
   |=  [bak=state-13:t schedules=schedules:cr now=@da]

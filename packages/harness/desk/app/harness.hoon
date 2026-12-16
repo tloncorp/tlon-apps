@@ -364,17 +364,17 @@
       ::  Prepare the complete installation before asking the hand to
       ::  commit. A failed load cannot leave the hand running alone.
       =/  installed  (install bak)
-      =/  paused
+      =/  prepared
         =.  state  state.+.installed
-        (pause-restored:hc pauses.plan)
-      =/  jobs  schedules.+.paused
+        (restore-schedules:hc pauses.plan)
+      =/  jobs  schedules.+.prepared
       =/  waits
         %+  turn  ~(tap by timers.bak)
         |=  [[sid=@t name=@ta] timer=timer:h]
         (wait-card:effects sid name at.timer)
       =/  revision  (pairs:enjs:format ~[['revision' (numb:enjs:format writes.workspace.bak)]])
       =/  initial=(list card)
-        ;:  weld  -.installed  -.paused  waits
+        ;:  weld  -.installed  -.prepared  waits
             ^-  (list card)
             :~  [%give %fact ~[/hand-events] %noun !>(%changed)]
                 [%give %fact ~[/workspace-events] %json !>(revision)]
@@ -382,7 +382,7 @@
                 [%give %fact ~[/v2/schedule-events] %harness-schedules-2 !>(jobs)]
             ==
         ==
-      :_  this(restoring `[ticket +.paused initial])
+      :_  this(restoring `[ticket +.prepared initial])
       :~  :*  %pass  /restore/(scot %uv ticket)  %agent  [our.bowl %harness-tlon]
               %poke  %harness-restore  !>([ticket jobs])
           ==
@@ -1292,16 +1292,20 @@
   (levy saved |=(g=tool-grant:h (~(has in (silt actual)) g)))
 ::  Pause through the scheduler so the run binding and grants are
 ::  disabled too. Keep every effect behind the hand's acknowledgement.
-++  pause-restored
+++  restore-schedules
   |=  pending=(map @uv @p)
   ^-  (quip card _state)
-  =/  ids  (held:restore schedules pending)
+  =/  jobs  ~(tap by schedules)
   =|  cards=(list card)
   |-
-  ?~  ids  [cards state]
-  =/  job  (~(got by schedules) i.ids)
-  =^  more  state  (stop-schedule i.ids job %paused 'Paused by the owner')
-  $(ids t.ids, cards (weld cards more))
+  ?~  jobs  [cards state]
+  =/  [id=@uv job=schedule:cr]  i.jobs
+  ?.  =(%active state.job)  $(jobs t.jobs)
+  =/  next  (schedule:restore job now.bowl (~(get by pending) id))
+  ?.  =(%paused state.next)
+    $(jobs t.jobs, schedules (~(put by schedules) id next))
+  =^  more  state  (stop-schedule id job %paused reason.next)
+  $(jobs t.jobs, cards (weld cards more))
 ::
 ++  stop-schedule
   |=  [id=@uv job=schedule:cr mode=?(%paused %cancelled) reason=@t]

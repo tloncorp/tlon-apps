@@ -157,6 +157,21 @@
   ;<  ~  bind:m  (set-scry-gate |=(path `!>(`(unit @uv)`~)))
   (ex-fail (do-poke %egg-any (egg !>(backup))))
 ::
+++  test-an-enabled-backup-cannot-override-a-local-lens-opt-out
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  live  *state-13:t
+  =.  owner.policy.live  `~nec
+  ;<  ~  bind:m  (ex-equal !>((fresh-hand:restore live)) !>(&))
+  =.  lens.live  [| `~nec today ~ '']
+  =/  bak  live(enabled.lens &)
+  ;<  *  bind:m  (do-load hand `!>(live))
+  ;<  ~  bind:m  (ex-fail (do-poke %egg-any (egg !>(bak))))
+  ;<  saved=vase  bind:m  get-save
+  =/  db  !<(state-13:t saved)
+  (ex-equal !>(lens.db) !>(lens.live))
+::
 ++  test-tlon-reboots-from-the-restore-boundary
   %-  eval-mare
   =/  m  (mare ,~)
@@ -399,14 +414,22 @@
         ==
   !>(&)
 ::
-++  test-overdue-reminders-pause-and-future-runs-keep-their-deadline
+++  test-overdue-reminders-reject-run-inputs-and-future-runs-keep-their-deadline
   %-  eval-mare
-  =/  job  *schedule:cr
-  =.  job  job(kind %reminder, state %active, next today, remaining `1)
-  =/  future  job(next (add today ~s1))
-  %+  ex-equal
-    !>  ?&  =(%paused state:(schedule:restore job today))
-            =(future (schedule:restore future today))
-        ==
-  !>(&)
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  bak  fixture:cron
+  =/  job  job:cron
+  =.  job  job(kind %reminder, next today, remaining `1)
+  =/  future  job(next (add today ~s1), run-sid 'schedule-0v2')
+  =.  schedules.bak  (my ~[[0v1 job] [0v2 future]])
+  ;<  ~  bind:m  start
+  ;<  *  bind:m  (do-poke %egg-any (egg !>(bak)))
+  ;<  *  bind:m  (do-agent /restore/0v42 [~zod %harness-tlon] [%poke-ack ~])
+  ;<  saved=vase  bind:m  get-save
+  =/  db  !<(current-state saved)
+  =/  observed  (apply:hd hands.db [%observe run-sid.job 'late' 'alice' 'run'] today)
+  ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.db) 0v1)) !>(%paused))
+  ;<  ~  bind:m  (ex-equal !>(observed) !>([%| 'Binding is disabled']))
+  (ex-equal !>((~(got by schedules.db) 0v2)) !>(future))
 --
