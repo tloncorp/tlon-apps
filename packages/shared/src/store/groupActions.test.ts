@@ -196,8 +196,9 @@ test('createGroupFromTemplate keeps notes out of the group poke and creates it a
 
   const group = await createGroupFromTemplate({ templateId: 'book-club' });
 
-  const pokedChannels = createGroupApi.mock.calls[0][0].group.channels ?? [];
-  expect(pokedChannels.map((channel) => channel.type)).toEqual([
+  const { iconImage, channels } = createGroupApi.mock.calls[0][0].group;
+  expect(iconImage).toBeUndefined();
+  expect((channels ?? []).map((channel) => channel.type)).toEqual([
     'chat',
     'gallery',
   ]);
