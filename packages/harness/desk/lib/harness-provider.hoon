@@ -896,6 +896,37 @@
         ['content' %s (clean:text body.item)]
     ==
   ==
+::  The first two Responses events can echo the entire tool catalog.
+::  Drop only complete setup records from the transient DM buffer.
+::  Keep the original tail verbatim, including any split event. Iris
+::  separately supplies the full file for completion and continuation.
+::
+++  preview-buffer
+  |=  body=@t
+  ^-  @t
+  ?:  (lth (met 3 body) 16.384)  body
+  =/  text  (trip body)
+  =|  read=@ud
+  =|  safe=@ud
+  |-
+  =/  end  (find "\0a" text)
+  ?~  end  (rsh [3 safe] body)
+  =/  line  (scag u.end text)
+  =/  next  (add read +(u.end))
+  =/  rest  (slag +(u.end) text)
+  ?:  ?|  =(~ line)
+          =("\0d" line)
+          =("event:" (scag 6 line))
+      ==
+    $(text rest, read next)
+  ?.  =("data:" (scag 5 line))  (rsh [3 safe] body)
+  =/  event  (de:json:html (crip (slag 5 line)))
+  ?.  ?=([~ %o *] event)  (rsh [3 safe] body)
+  =/  kind  (str:w u.event 'type')
+  ?.  |(=('response.created' kind) =('response.in_progress' kind))
+    (rsh [3 safe] body)
+  $(text rest, read next, safe next)
+::
 ::  A tool preamble or reasoning delta is not a reply. Only accept text
 ::  attached to a final assistant message from this Responses request.
 ::

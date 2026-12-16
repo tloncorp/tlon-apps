@@ -7820,8 +7820,8 @@
     =.  knowledge  knowledge.compacted
     =^  driven  state  (drive-put sid session)
     [:(weld recorded cards.compacted driven) state]
-  ::  Only newly decoded text is sent to the waiting client. Keep the
-  ::  complete response bytes until Iris supplies a terminal response.
+  ::  The preview buffer is transient. The terminal event reads
+  ::  its complete response from Iris, independently of progress.
   ::
   ++  stream-response
     ^-  (quip card _state)
@@ -7833,14 +7833,14 @@
     =/  prior=stream-progress  (fall (~(get by streams) key) ['' 0])
     =/  body=@t  (cat 3 body.prior q.u.incremental)
     =/  prompt  (~(get by acp-prompts) sid)
-    ::  Past the preview limit keep accumulating response bytes for the
-    ::  terminal event, without decoding every successive prefix.
+    ::  Past the preview limit avoid decoding each successive prefix.
     ?:  &(?=(~ prompt) (gte sent.prior 4.096))
       `state(streams (~(put by streams) key [body sent.prior]))
     =/  preview=(unit input-id:h)
       ?^  prompt  ~
       ?.  (responses-route:hp url.request-config)  ~
       (direct-reply sid)
+    =?  body  &(?=(^ preview) =(0 sent.prior))  (preview-buffer:hp body)
     =/  text=@t
       ?^  preview  (reply-prefix:hp body)
       (display-text:hp url.request-config body)

@@ -24,6 +24,9 @@
   |-  ^-  tang
       ?:  =(n 18)  ~
       =.  body  (cat 3 body 'data: {"type":"response.output_text.delta","item_id":"a","delta":"Hello "}\0a\0a')
+      ::  Follow the DM path. The first update here already has text.
+      =?  body  =(0 n)  (preview-buffer:provider body)
+      ?>  |(!=(0 n) (lth (met 3 body) 1.024))
       ?>  =((rap 3 (reap +(n) 'Hello ')) (reply-prefix:provider body))
       $(n +(n))
 ++  work-fixture

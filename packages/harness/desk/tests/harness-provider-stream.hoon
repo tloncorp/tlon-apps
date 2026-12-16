@@ -43,6 +43,42 @@
       (expect-eq !>(`@t`'café') !>((reply-prefix:provider full)))
   ==
 ::
+++  test-dm-preview-buffer-retains-the-split-tail
+  =/  pad  (fil 3 24.000 'x')
+  =/  setup
+    %+  rap  3
+    :~  'event: response.created\0d\0adata: {"type":"response.created","data":"'
+        pad
+        '"}\0d\0a\0d\0aevent: response.in_progress\0adata: {"type":"response.in_progress"}\0a'
+    ==
+  =/  start  '\0aevent: response.output_item.added\0adata: {"type":"response.output_item.added","item":{"type":"message","id":"a","role":"assistant","phase":"final_answer"}}\0a'
+  =/  part  'data: {"type":"response.output_text.delta","item_id":"a","delta":"Good '
+  =/  tail  'morning"}\0a\0a'
+  =/  head  (rap 3 ~[setup start part])
+  =/  kept  (preview-buffer:provider head)
+  ?>  =((cat 3 start part) kept)
+  ?>  =('' (reply-prefix:provider kept))
+  =/  all  (cat 3 kept tail)
+  ?>  =('Good morning' (reply-prefix:provider all))
+  ?>  =((reply-prefix:provider all) (reply-prefix:provider (cat 3 head tail)))
+  (expect-eq !>((stream-text:provider (cat 3 head tail) &)) !>((stream-text:provider all &)))
+::
+++  test-dm-preview-buffer-keeps-incomplete-or-other-data
+  =/  pad  (fil 3 24.000 'x')
+  =/  part  (rap 3 ~['data: {"type":"response.created","data":"' pad '"}'])
+  =/  other  (rap 3 ~['data: {"type":"response.output_text.delta","delta":"' pad '"}\0a\0a'])
+  =/  bad  (rap 3 ~['data: {"type":"response.created","data":"' pad '\0a'])
+  =/  unknown  (cat 3 'data: null\0a' part)
+  =/  second  (rap 3 ~['data: {"type":"response.created"}\0a' part])
+  %-  expect
+  !>  ?&  =(part (preview-buffer:provider part))
+          =(other (preview-buffer:provider other))
+          =(bad (preview-buffer:provider bad))
+          =(unknown (preview-buffer:provider unknown))
+          =(part (preview-buffer:provider second))
+          =('' (preview-buffer:provider (cat 3 part '\0a')))
+      ==
+::
 ++  test-dm-preview-requires-explicit-final-assistant-item
   =/  body
     %+  rap  3
