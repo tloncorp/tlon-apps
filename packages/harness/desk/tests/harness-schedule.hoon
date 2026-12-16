@@ -594,14 +594,41 @@
   ==
 ::  An ACP client learns from initialize that the scheduler takes a
 ::  delivery mode, before it creates a task that posts nothing.
-++  test-initialize-advertises-silent-and-paused-creation
+++  test-tool-limits-apply-to-both-discovery-and-dispatch
+  =/  grants=(list tool-grant:h)  ~[%limited %web %memory-read %lcm-read]
+  =/  defs  (tool-defs:ht grants)
+  ?>  ?=(%a -.defs)
+  =/  names  (silt (turn p.defs def-name:ht))
+  =/  read=tool-call:h  ['id' 'memory' '{"operation":"read"}']
+  =/  save=tool-call:h  ['id' 'memory' '{"operation":"save"}']
+  ;:  weld
+      (expect-eq !>((silt ~['memory' 'web_search' 'http_fetch' 'lcm_read'])) !>(names))
+      (expect !>((call-granted:ht read grants ~)))
+      (expect !>(!(call-granted:ht save grants ~)))
+      (expect !>(!(tool-granted:ht 'lcm_search' grants)))
+      (expect !>(!(tool-granted:ht 'tlon_workspace_list' ~[%limited %tlon])))
+      (expect !>(!(tool-granted:ht 'call_mcp_tool' grants)))
+      (expect !>(!(tool-granted:ht 'calculate' ~[%limited])))
+      (expect-eq !>(`json`[%a ~]) !>((tool-defs:ht ~[%limited])))
+  ==
+++  test-tool-limits-cannot-grant-a-missing-family
+  =/  args  (pairs:enjs:format ~[['toolLimit' %a ~[[%s 'web']]]])
+  =/  denied  (mule |.((limit-tools:schedule args ~[%tlon])))
+  ;:  weld
+      (expect !>(?=(%| -.denied)))
+      %+  expect-eq
+        !>(`(list tool-grant:h)`~[%limited %web])
+      !>((limit-tools:schedule args ~[%web %tlon]))
+  ==
+++  test-initialize-advertises-schedule-capabilities
   =/  result  ~(acp-initialize-result acp ~zod)
   ?>  ?=(%o -.result)
   =/  meta  (~(got by p.result) '_meta')
   ?>  ?=(%o -.meta)
   =/  cron  (~(got by p.meta) 'harness/cron')
   ?>  ?=(%o -.cron)
+  =/  caps=(list @t)  ~['prompt' 'reminder' 'silent' 'add-paused' 'tool-limit']
   %+  expect-eq
-    !>(`json`[%a ~[[%s 'prompt'] [%s 'reminder'] [%s 'silent'] [%s 'add-paused']]])
+    !>(`json`[%a (turn caps |=(cap=@t `json`[%s cap]))])
   !>((~(got by p.cron) 'capabilities'))
 --

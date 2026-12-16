@@ -231,15 +231,17 @@ try {
   jobs.budgetJob = job({
     name: 'budgetJob', enabled: false, description: '[Paused: credit budget] Garden',
     schedule: cron(15, 'America/Los_Angeles'), delivery: { mode: 'none' },
+    payload: { toolsAllow: ['web_search', 'web_fetch', 'memory_search', 'memory_get', 'tlon', 'sessions_history', 'lcm_grep', 'lcm_expand', 'read'] },
   })
   const { budgetJob } = jobs
   await writeFile(join(directory, 'export.json'), JSON.stringify({ jobs: [budgetJob] }))
   const holds = join(directory, 'tlon-cron-budget-holds.json')
   await writeFile(holds, JSON.stringify({ version: 1, holds: { [budgetJob.id]: { description: 'Garden', revision: budgetJob.updatedAtMs } } }))
-  const result = await cli('--budget-holds', holds)
+  const result = await cli('--budget-holds', holds, '--limit-tools')
   assert.equal(result.code, 0)
   assert.match(result.output, /imported paused/)
   const paused = (await schedules()).get(idOf(budgetJob))
+  assert.deepEqual(paused.toolLimit, ['tlon', 'web', 'memory-read', 'lcm-search', 'lcm-expand', 'lcm-read'])
   assert.equal(paused.state, 'paused')
   assert.equal(paused.deliveryMode, 'none')
   assert.equal(paused.timezone, budgetJob.schedule.tz)
@@ -247,16 +249,17 @@ try {
   assert.equal((await status()).enabled, false)
   const request = {
     id: paused.id, binding: paused.sourceBinding, actor: owner, kind: 'prompt',
-    args: { schedule: paused.schedule, timezone: paused.timezone, prompt: paused.prompt, deliveryMode: 'none' },
+    args: { schedule: paused.schedule, timezone: paused.timezone, prompt: paused.prompt, deliveryMode: 'none', toolLimit: paused.toolLimit },
   }
   assert.deepEqual(await client.call('harness/cron/add-paused', request), paused)
   await assert.rejects(client.call('harness/cron/add', request), /belongs to a different request/)
-  assert.match((await cli('--budget-holds', holds)).output, /already there, paused/)
+  assert.match((await cli('--budget-holds', holds, '--limit-tools')).output, /already there, paused/)
   assert.deepEqual((await schedules()).get(paused.id), paused)
   const resumed = await client.call('harness/cron/edit', { id: paused.id, revision: paused.revision, args: { enabled: true } })
+  assert.deepEqual(resumed.toolLimit, paused.toolLimit)
   assert.equal(resumed.state, 'active')
   assert.equal((await status()).enabled, true)
-  assert.equal((await cli('--budget-holds', holds)).code, 1)
+  assert.equal((await cli('--budget-holds', holds, '--limit-tools')).code, 1)
   assert.equal((await schedules()).get(paused.id).state, 'active', 'a rerun preserves the owner decision')
   console.log('import-openclaw-schedules conformance passed')
 } finally {

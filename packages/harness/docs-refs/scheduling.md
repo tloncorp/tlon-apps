@@ -369,6 +369,13 @@ Each task is mapped this way:
   dry run and the import. A thread whose first message is not on the bot's
   ship is refused with the hand's reason and
   `--threads-to-parent posts to its DM or channel instead`.
+- To replace a missing thread, choose a post in the same conversation and
+  pass `--thread-map threads.json` on every run. The file maps each affected
+  job ID to its exact exported `threadId` and the new post ID, for example
+  `{"job-id":{"from":"170141184507774836402186419052111462400","to":"170141184507774836420633163125821014016"}}`.
+  Use `~author/id` to identify a DM post by its author. The importer checks
+  the replacement on the ship and leaves other jobs alone. It never creates
+  the post. Choose either a map or `--threads-to-parent`.
 - `--threads-to-parent` posts a thread's task to its DM or channel instead,
   unless the bot already has a conversation in that thread whose first
   message is still there. A thread refused for another reason, such as
@@ -403,14 +410,33 @@ These are refused, with the reason:
   no `toolsAllow`, or with `["*"]`, is imported; so is one with OpenClaw's
   default list (`toolsAllowIsDefault` and at least one tool), with a note
   giving the list's size. Any other list, an empty one included whatever its
-  marker, is refused; `--widen-tools` imports these tasks with a warning on
-  each, giving the size of the list it had;
+  marker, requires either `--limit-tools` or `--widen-tools`. The latter
+  grants the conversation's tools and emits a warning for each task;
 - no destination in the export: no `delivery`, or an `announce` delivery
   with no `to`, for which OpenClaw chose its last conversation.
   `--none-to-owner-dm` posts these to the owner's DM;
 - another ship's DM, a webhook or another transport (or a notes notebook as a
   `failureDestination`);
 - a task past the head's 64 schedule records, counting those already held.
+
+Pass `--limit-tools` to stage tasks with explicit tool lists for review.
+Each starts paused, even if enabled in OpenClaw. The importer requires the
+`tool-limit` and `add-paused` capabilities, lists unmapped names and verifies
+the saved limit. An empty list permits no tool calls. Omitting the limit
+on a rerun or changing it reports a conflict and leaves the job alone.
+
+| OpenClaw tools required together | Harness tools |
+| --- | --- |
+| `tlon` | `tlon` |
+| `web_search`, `web_fetch` | `web_search`, `http_fetch` |
+| `memory_search`, `memory_get` | `memory` search and read |
+| `lcm_grep` | `lcm_search` |
+| `lcm_expand` | `lcm_expand` |
+| `sessions_history` | `lcm_read` |
+
+Review each prompt before resuming. Harness recall covers accessible
+Harness evidence. It does not import named sessions or OpenClaw files.
+A missing Tlon or web grant in the source conversation prevents creation.
 
 Pass `--budget-holds tlon-cron-budget-holds.json` on both runs to preserve
 credit pauses. The importer matches each hold by job ID, checks the marked
