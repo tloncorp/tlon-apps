@@ -249,7 +249,10 @@
       !>((classify-tool-error:observe 'error: missing required argument "PRIVATE_ID"; use action help'))
       %+  expect-eq
         !>([kind='unknown_action' arg=~])
-      !>((classify-tool-error:observe 'error: unknown Tlon action; use action help'))
+      !>((classify-tool-error:observe 'error: invalid_arg(action) unknown Tlon action. Use help to list topics.'))
+      %+  expect-eq
+        !>([kind='invalid_arg' arg=~])
+      !>((classify-tool-error:observe 'error: invalid_arg(group) use ~ship/name from list_groups'))
       %+  expect-eq
         !>([kind='permission_denied' arg=~])
       !>((classify-tool-error:observe 'rejected: PRIVATE_DATA'))

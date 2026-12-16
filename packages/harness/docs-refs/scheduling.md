@@ -4,6 +4,11 @@ Ask for a follow-up, recurring work, or a reminder through an authorized
 [conversation hand](hands.md), such as Tlon. Results return to the same
 destination. Open **Settings → Schedules** to inspect or cancel jobs.
 
+`cron_list` shows active and paused schedules by default. The owner can
+resume a paused task in Messenger. Use `include_inactive: true` to also
+see cancelled and completed work. `cron_remove` cancels a schedule.
+`cron_delete` removes a settled schedule from the list.
+
 Active bound conversations receive `schedule_once`, `cron_add`, `cron_list`,
 `cron_remove`, and `reminder_add`. Unbound browser conversations, delegated
 agents, and scheduled runs cannot enable these through a configuration flag.

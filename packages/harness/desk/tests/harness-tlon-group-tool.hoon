@@ -97,7 +97,9 @@
       %+  expect-eq
         !>(`['error: native %groups is not running on this ship' ~])
       !>((native-request roles ~lux |))
-      (expect-eq !>(~) !>((native-request requests ~bus &)))
+      %+  expect-eq
+        !>(`['error: permission_denied only a group admin can read requests' ~])
+      !>((native-request requests ~bus &))
   ==
 ++  test-native-invite-request-keeps-wire-and-target
   =/  args

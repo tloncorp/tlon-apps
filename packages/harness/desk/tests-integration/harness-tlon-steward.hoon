@@ -3,7 +3,7 @@
 ::  answered by the fixture's scries; its pokes stay in the fixture.
 /-  t=harness-tlon, ad=harness-adapter, hh=harness-hand, hosted=harness-hosted,
     h=harness, a=activity-ver, steward, steward-gateway, sa=steward-automation,
-    deputy=steward-deputy, cv=chat-ver, gv=groups-ver
+    deputy=steward-deputy, notes, cv=chat-ver, gv=groups-ver
 /+  *test-agent, oc=harness-tlon-owner-confirm
 /+  project=harness-tlon-project
 /=  adapter  /app/harness-tlon
@@ -508,6 +508,43 @@
   ^-  card
   [%pass /tlon-owner/(scot %uv (call-id args)) %agent [~zod %steward] %leave ~]
 ::
+++  test-empty-readers-allow-local-and-owner-channel-creation
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cases  `(list @t)`~['""' 'null']
+  |-
+  ?~  cases  (pure:m ~)
+  =/  args
+    %^  cat  3
+      '{"action":"create_channel","group":"~nec/trip","name":"plans","title":"Plans","readers":'
+    i.cases
+  ;<  local=(list card)  bind:m  (ask `~nec & (cat 3 args '}'))
+  ;<  owner=(list card)  bind:m  (ask `~nec & (cat 3 args ',"account":"owner"}'))
+  =/  creates
+    %+  skim  local
+    |=  =card
+    ?=([%pass * %agent [@ %channels] %poke %channel-action-2 *] card)
+  ;<  ~  bind:m  (ex-equal !>((lent creates)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>(?=([[%run @ @ %create-channel *] ~] (commands owner))) !>(&))
+  $(cases t.cases)
+::
+++  test-restricted-chat-creation-never-dispatches-locally-or-through-steward
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  args
+    '{"action":"create_channel","group":"~nec/trip","name":"plans","title":"Plans","readers":"[\\"admin\\"]"'
+  ;<  local=(list card)  bind:m  (ask `~nec & (cat 3 args '}'))
+  ;<  owner=(list card)  bind:m  (ask `~nec & (cat 3 args ',"account":"owner"}'))
+  =/  error
+    'error: invalid_arg(readers) only Notes accepts readers at creation. Chat, diary and heap channels open to all members.'
+  ;<  ~  bind:m
+    %+  ex-equal  !>((turn ~[local owner] bodies))
+    !>(~[~[error] ~[error]])
+  =/  sent  (skim (weld local owner) |=(=card ?=([%pass * %agent * %poke *] card)))
+  (ex-equal !>(sent) !>(`(list card)`~))
+::
 ++  test-the-answer-watch-goes-to-steward-ahead-of-the-command
   %-  eval-mare
   =/  m  (mare ,~)
@@ -934,6 +971,121 @@
   =/  nobody
     'rejected: a group is deleted only on your owner\'s tap on a card in their DM with this ship, and this ship has no owner but itself, so there is nobody to ask. Nothing was deleted; the group can be deleted in the app.'
   (ex-equal !>((turn ~[ownerless own] bodies)) !>(`(list (list @t))`~[~[nobody] ~[nobody]]))
+::
+++  test-owner-group-waits-for-the-local-admin-seat
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  args  '{"action":"create_group","name":"trip","title":"Trip","account":"owner"}'
+  =/  cases  `(list ?)`~[& |]
+  |-
+  ?~  cases  (pure:m ~)
+  ;<  *  bind:m  (ask-with `~nec ~ ~ args)
+  ::  Boot renews the head watch. Until it connects, the hand schedules
+  ::  a head retry instead of the tool deadline.
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
+  ;<  ack=(list card)  bind:m  (answer args [%done ~])
+  ;<  ~  bind:m  (ex-equal !>((bodies ack)) !>(`(list @t)`~))
+  ;<  b=bowl  bind:m  get-bowl
+  =/  polls  (skim ack |=(=card ?=([%pass [%poll ~] %arvo %b %wait *] card)))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(polls)
+    !>(`(list card)`~[[%pass /poll %arvo %b %wait (add now.b ~s1)]])
+  =/  roles  (sy %admin ~)
+  =/  seat  *seat:v9:gv
+  =/  group  *group:v9:gv
+  =.  group  group(admins roles, seats (my ~[[~zod seat(roles roles)]]))
+  =/  =groups:v9:gv  ?:(i.cases (my ~[[[~nec %trip] group]]) ~)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)  `!>(groups)
+    ((scries &) path)
+  ;<  ~  bind:m  (wait ?:(i.cases ~s1 ~s8))
+  ;<  caz=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((commands caz)) !>(`(list action:v1:deputy)`~))
+  =/  expected
+    %-  pairs:enjs:format
+    :~  ['group' %s '~nec/trip']
+        ['status' %s 'created']
+        ['admin_ready' %b i.cases]
+    ==
+  ;<  ~  bind:m  (ex-equal !>((bodies caz)) !>(~[(en:json:html expected)]))
+  $(cases t.cases)
+::
+++  owner-notebook
+  '{"action":"create_notebook","group":"~nec/trip","title":"Plans","account":"owner"}'
+::
+++  test-owner-notebook-uses-the-assigned-flag-and-root
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  args  owner-notebook
+  =/  =groups:v9:gv  (my ~[[[~nec %trip] *group:v9:gv]])
+  ;<  *  bind:m  (ask-with `~nec groups ~ args)
+  =/  id  (call-id args)
+  =/  =wire  /tlon-owner/(scot %uv id)/notebook
+  =/  book  *notebook:notes
+  =/  res=response:v1:notes  [id %notebook [~nec %plans-two] book(id 41) %private]
+  ;<  caz=(list card)  bind:m
+    (do-agent wire [~zod %steward] %fact %notes-response-1 !>(res))
+  =/  expected
+    %-  pairs:enjs:format
+    :~  ['group' %s '~nec/trip']
+        ['status' %s 'created']
+        ['notebook' %s '~nec/plans-two']
+        ['root_folder_id' %s '42']
+    ==
+  ;<  ~  bind:m  (ex-equal !>((bodies caz)) !>(~[(en:json:html expected)]))
+  %+  ex-equal  !>((owner-cards caz))
+  !>(`(list card)`~[(leave args) [%pass wire %agent [~zod %steward] %leave ~]])
+::
+++  test-owner-notebook-reports-an-unavailable-main-watch-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  args  owner-notebook
+  =/  id  (call-id args)
+  =/  =groups:v9:gv  (my ~[[[~nec %trip] *group:v9:gv]])
+  ;<  *  bind:m  (ask-with `~nec groups ~ args)
+  ;<  nack=(list card)  bind:m
+    (do-agent /tlon-owner/(scot %uv id) [~zod %steward] [%watch-ack `~[leaf+"no path"]])
+  =/  result  (bodies nack)
+  ?>  ?=([* ~] result)
+  =/  prefix  "unavailable: this ship"
+  ;<  ~  bind:m  (ex-equal !>((scag (lent prefix) (trip i.result))) !>(prefix))
+  ;<  after=(list card)  bind:m
+    (do-agent /tlon-owner-poke/(scot %uv id) [~zod %steward] [%poke-ack `~[leaf+"no mark"]])
+  (ex-equal !>(after) !>(`(list card)`~))
+::
+++  test-owner-notebook-acknowledged-without-a-receipt-watch
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  args  owner-notebook
+  =/  id  (call-id args)
+  =/  =wire  /tlon-owner/(scot %uv id)
+  =/  =path  /v1/deputy/(scot %uv id)
+  =/  =groups:v9:gv  (my ~[[[~nec %trip] *group:v9:gv]])
+  ;<  caz=(list card)  bind:m  (ask-with `~nec groups ~ args)
+  =/  cards  (owner-cards caz)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((scag 2 cards))
+    !>  ^-  (list card)
+    :~  [%pass wire %agent [~zod %steward] %watch path]
+        [%pass (snoc wire %notebook) %agent [~zod %steward] %watch (snoc path %notebook)]
+    ==
+  ;<  ~  bind:m  (ex-equal !>((lent (commands cards))) !>(1))
+  ;<  *  bind:m  (do-agent wire [~zod %steward] %watch-ack ~)
+  ;<  nack=(list card)  bind:m
+    (do-agent (snoc wire %notebook) [~zod %steward] %watch-ack `~[leaf+"no path"])
+  ;<  ~  bind:m  (ex-equal !>(nack) !>(`(list card)`~))
+  ;<  got=(list card)  bind:m  (answer args [%done ~])
+  ;<  ~  bind:m  (ex-equal !>((owner-cards got)) !>(~[(leave args)]))
+  =/  result  (bodies got)
+  ?>  ?=([* ~] result)
+  =/  prefix  "accepted: your owner's ship acknowledged create_notebook"
+  (ex-equal !>((scag (lent prefix) (trip i.result))) !>(prefix))
 ::
 ++  test-a-command-that-reached-the-owner-late-is-expired-not-uncertain
   %-  eval-mare

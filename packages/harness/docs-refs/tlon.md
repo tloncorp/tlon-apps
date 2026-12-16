@@ -159,6 +159,10 @@ Only the owner can use it; current-chat tools do not imply it. A ship other
 than the owner, in a Tlon conversation or as a peer, is never offered it, and
 granting it `tlon` has no effect.
 
+Use `help` with an action name as `topic` for its argument list. A trailing `?`
+marks an optional argument. The `owner` topic lists delegated actions. The
+`common` topic covers identifiers, paging and write safety.
+
 The tool acts as this ship. With `account: "owner"`, nine actions act as
 the owner instead, on the owner's ship: `mark_read`, `mute`, `unmute`,
 `set_notification_level`, `create_group`, `delete_group`, `create_channel`,
@@ -168,10 +172,15 @@ owner's own name is refused with the name to pass for their DM with this ship,
 which is this ship's. A notebook or bucket in a group this ship has not joined
 yet is refused with a hint to try again, since its roles are checked against
 this ship's copy of the group, which trails a group the owner's ship just
-made. The hand asks this ship's `%steward` to relay the command: it watches
-`/v1/deputy/<id>` and pokes `%steward-deputy-action-1` in one event, the
-watch first, so the watch is open before Steward takes the command, and
-reports the one `%steward-deputy-response-1` answer. The poke names the owner
+made. The hand watches `/v1/deputy/<id>` on this ship's `%steward` for the
+`%steward-deputy-response-1` answer to every command. For notebook creation
+it also watches `/v1/deputy/<id>/notebook` for the owner's `%notes-response-1`
+summary. It sends the watches before a single `%steward-deputy-action-1` poke.
+The hand matches the summary's request ID and host and reports `group`,
+`notebook` and `root_folder_id`. If the optional watch fails or the summary
+never arrives, the deputy answer still settles the call without IDs.
+If Steward rejects the main command watch, the call reports `unavailable:`.
+The listing may still be syncing. The poke names the owner
 the call was built for, and a Steward configured for another owner takes
 nothing, so a command built for one ship never runs on another. The owner's
 Steward runs a command only for a bot it trusts
@@ -207,9 +216,17 @@ before, so the result says to check what changed before repeating it.
 
 On the owner path, `create_group` seats this ship as an admin of the group
 the owner hosts and is refused together with `owner` or for a name this ship
-already sees the owner using. `delete_group` (with `confirm`) and
+already sees the owner using. After the owner acknowledges creation, the
+hand waits up to eight seconds for the local admin seat. The result includes
+`group` and `admin_ready`. If the latter is false, check `is_admin` in
+`list_groups` before creating a notebook or bucket. Each group also includes
+`member_count` and `my_roles`. The wait never resends the command.
+
+`delete_group` (with `confirm`) and
 `create_channel` (chat, diary or heap) take only groups the owner hosts, which
-the owner's Steward checks again.
+the owner's Steward checks again. Both local and owner-hosted chat, diary
+and heap channels require `name` and open to all members. Passing `readers`
+for these channels stops creation before any write.
 `create_notebook`, which needs `group` here, and `create_bucket` take only
 groups the owner hosts that this ship is in, and only roles those groups have.
 
@@ -263,7 +280,9 @@ automatically, including after reload. Directory pages return at most 100 entrie
 within the tool's JSON byte budget. Continue with `next_offset`; these are live
 views, so concurrent directory changes can shift positions.
 
-`history` and `search_history` take exactly one of `ship` or `channel`; optional
+`history`, `search_history`, `history_around` and `get_message` use the current
+conversation and thread when the target is omitted or `scope` is `here`.
+Pass `ship` or `channel` to target a different conversation. An explicit
 `parent` selects a thread. Use exact `message_id` values from their results,
 including the author prefix for DMs. Each page returns up to 20 messages, with
 800-byte text previews and explicit truncation flags. Search scans at most 64
@@ -273,12 +292,20 @@ reminding callers to check hit authors, inspect same-level neighbors with
 `history_around` (or thread replies via `history` with `parent` set to a
 top-level hit's `message_id`), and read a named chat without `query` when
 keyword search finds no matching rows (`club_history`/`search_club_history` for
-group DMs). Plain `history` pages omit `note`. `search_history` with neither `ship`
-nor `channel` searches every DM, group DM and joined chat or gallery channel with
-the native bounded search: the newest 500 messages and their replies in up to 40
-chats, returning the 20 newest matches with where each was. `react`/`unreact` accept only messages
-in the latest 20-message conversation/thread window. `list_dms` includes active
-DMs and invitations, not archived conversations.
+group DMs). Plain `history` pages omit `note`.
+
+`search_history` with `scope=all` searches every DM, group DM and joined chat
+or gallery channel. This is also the default for sessions without a Tlon
+destination. A notebook has no message history. From a notebook, specify
+a ship or channel, or use `scope=all` to search across chats.
+Cross-chat search checks the newest 500 messages and their replies in up to 40 chats
+and returns the 20 newest matches.
+To page through a group DM, use `search_club_history(club, query, cursor?)`.
+`search_history` rejects `club` before applying conversation defaults.
+
+`react` and `unreact` accept only messages in the latest 20-message window
+of a conversation or thread. `list_dms` includes active DMs and invitations
+and excludes archived conversations.
 
 `get_profile` defaults to self, or reads a known contact when given `ship`.
 `update_profile` edits only supplied nickname, bio, status, avatar or cover fields;
@@ -486,6 +513,9 @@ follows the [scheduler](scheduling.md)'s limits: a UTC expression, at most 100
 runs, and a closing line in the DM, the conversation that scheduled it.
 
 ### Group Notes, bulk imports and diary migration
+
+`create_note` returns the assigned `note_id` and `revision` as decimal strings
+from the native creation update. Use them for the next read or edit.
 
 `create_notebook(title, group?, readers?)` creates either a private standalone
 notebook or a native group-linked Notes channel. In a group channel, a request

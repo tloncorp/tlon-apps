@@ -6,7 +6,8 @@
 /+  spec=harness-tlon-tool, io=harness-tlon-io,
     conversation=harness-tlon-conversation-tool, contact=harness-tlon-contact-tool,
     group-tool=harness-tlon-group-tool, policy=harness-tlon-group-policy,
-    message=harness-tlon-message-tool, hp=harness-tlon-history-page
+    message=harness-tlon-message-tool, hp=harness-tlon-history-page,
+    hist=harness-tlon-history
 /+  notes=harness-tlon-notes-tool, inbox=harness-tlon-inbox-tool, club=harness-tlon-club-tool
 /+  hooks=harness-tlon-hook-tool, publishing=harness-tlon-publish-tool,
     activity=harness-tlon-activity-tool, channel=harness-tlon-channel-tool,
@@ -91,6 +92,51 @@
       ['profile' (encode:contact details)]
   ==
 ::
+::  Resolve only read targets. An unbound session can still search all chats.
+::
+++  read-args
+  |=  [args=json action=@t here=(unit destination:t)]
+  ^-  (each json @t)
+  ?>  ?=(%o -.args)
+  =/  search  =('search_history' action)
+  ?:  &(search (has:spec args 'club'))
+    |+'error: invalid_arg(club) use search_club_history with club and query for a group DM'
+  ?:  &(search ?=(~ (mole |.((query:hp args)))))
+    |+'error: invalid_arg(query) supply 1..128 bytes of nonblank text'
+  =/  scope  (argument:spec args 'scope')
+  =/  explicit  |((has:spec args 'ship') (has:spec args 'channel'))
+  ?:  ?&  search  !explicit  !(has:spec args 'parent')
+          |(=(`[%s 'all'] scope) &(?=(~ scope) ?=(~ here)))
+      ==
+    &+args
+  ?:  &(?=(^ scope) |(explicit !=(`[%s 'here'] scope)))
+    |+'error: invalid_arg(scope) use here without a target, or all for a cross-chat search'
+  ?:  &(!explicit |(?=(~ here) ?=(%notes -.u.here)))
+    |+'error: invalid_arg(target) no current Tlon conversation. Supply ship or channel.'
+  =?  args  !explicit
+    ?>  &(?=(^ here) !?=(%notes -.u.here))
+    =/  to  u.here
+    =.  p.args
+      ?:  ?=(%dm -.to)  (~(put by p.args) 'ship' [%s (scot %p who.to)])
+      (~(put by p.args) 'channel' [%s (nest-id:spec nest.to)])
+    =?  p.args  &(?=(^ parent.to) !(has:spec args 'parent'))
+      =/  parent
+        ?:  ?=(%dm -.to)  (dm-id:hist (need parent.to))
+        (scot %da (need parent.to))
+      (~(put by p.args) 'parent' [%s parent])
+    args
+  =/  target  (mole |.((destination:spec args)))
+  ?~  target  |+'error: invalid_arg(target) supply one ship or channel and a valid optional parent'
+  ?:  |(search =('history' action))  &+args
+  =/  valid
+    %-  mole
+    |.
+    =/  id  (required:spec args 'message_id' 256)
+    ?:  ?=(%dm -.u.target)  (dm-id:spec id)
+    (timestamp:spec id)
+  ?~  valid  |+'error: invalid_arg(message_id) supply an exact ID from history'
+  &+args
+::
 ++  group-directory
   |=  args=json
   ^-  json
@@ -98,8 +144,13 @@
   =/  items
     %+  turn  rows
     |=  [flag=[@p @tas] group=group:v9:g]
+    =/  seat  (~(get by seats.group) our.bowl)
+    =/  roles  ?~(seat ~ ~(tap in roles.u.seat))
     %-  pairs:enjs:format
     :~  ['group' %s (group-id flag)]
+        ['member_count' (numb:enjs:format ~(wyt by seats.group))]
+        ['my_roles' %a (turn roles |=(role=@tas [%s role]))]
+        ['is_admin' %b (admin:policy our.bowl -.flag group)]
         ['title' %s title.meta.group]
         ['privacy' %s privacy.admissions.group]
     ==

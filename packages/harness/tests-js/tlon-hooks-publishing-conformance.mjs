@@ -110,8 +110,7 @@ try {
   await until('unpublished post is no longer served', async () => !(await publicPage(publication.public_path)).text.includes(`${slug} public-post`))
 
   const book = await invoke('create_notebook', { title: slug }, 'read'); notebook = book.notebook
-  await invoke('create_note', { notebook, folder_id: book.root_folder_id, title: slug, text: `${slug} note-body <script>alert(1)</script>` }, 'saved')
-  const note = (await invoke('list_notes', { notebook }, 'read')).items.find((n) => n.title === slug)
+  const note = await invoke('create_note', { notebook, folder_id: book.root_folder_id, title: slug, text: `${slug} note-body <script>alert(1)</script>` }, 'read')
   const target = { notebook, note_id: note.note_id }, confirm = `${notebook}/note/${note.note_id}`
   await invoke('publish_note', { ...target, revision: note.revision, confirm: 'wrong' }, 'error')
   await invoke('publish_note', { ...target, revision: '999.999', confirm }, 'error')

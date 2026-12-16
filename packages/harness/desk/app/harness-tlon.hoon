@@ -1182,6 +1182,12 @@
     (deadline:clock now.bowl state)
   =?  deadline  ?&(?=(^ renew) |(?=(~ deadline) (lth u.renew (need deadline))))
     renew
+  ::  A busy feed must not keep postponing a one-second seat check.
+  ?:  ?&  ?=(^ wake)  ?=(^ deadline)
+          (lte u.wake (need deadline))
+          (lte u.wake (add now.bowl ~s1))
+      ==
+    cor
   ?:  =(deadline wake)  cor
   =.  cor  reset-wake
   =.  wake  deadline
@@ -1657,7 +1663,10 @@
   ?:  (~(has by browser-entries.engine) id)  engine
   ?:  &(!=(%sending stage.receipt) =(~ (tool-authority:engine request.receipt)))
     engine(tool-receipts (~(del by tool-receipts.engine) id))
-  ?.  &(=(%sending stage.receipt) (gte now.bowl (add at.receipt ~m1)))  engine
+  ?.  =(%sending stage.receipt)  engine
+  ?:  (awaiting-seat:clock body.receipt)
+    (poll-seat:engine id receipt)
+  ?.  (gte now.bowl (add at.receipt ~m1))  engine
   =/  body
     ?:  (group-pending body.receipt)
       'uncertain: check get_group(group) and the workspace before repeating this write'
@@ -1665,7 +1674,7 @@
       'uncertain: native hook result was not observed; inspect the hook before retrying and do not automatically repeat this action'
     ?:  (notes-pending body.receipt)
       'uncertain: native Notes result was not observed; inspect/re-plan before retrying and do not automatically repeat this action'
-    ?:  =(owner-pending body.receipt)
+    ?:  (awaiting-owner body.receipt)
       'uncertain: your owner\'s ship did not answer within a minute; it may be offline. It drops a command that reaches it this late, so this one will not run from now on, but it may have run already: check what changed before repeating it'
     'uncertain: Messenger acknowledgement was not observed; do not automatically repeat this action'
   =?  engine  =('pending: awaiting native Notes result' body.receipt)
@@ -1674,11 +1683,28 @@
     (emit:engine [%pass /tlon-notes-migration/(scot %uv id) %agent [our.bowl %notes] %leave ~])
   =?  engine  (hook-pending:engine body.receipt)
     (emit:engine [%pass /tlon-hooks/(scot %uv id) %agent [our.bowl %channels-server] %leave ~])
-  =?  engine  =(owner-pending:engine body.receipt)
+  =?  engine  (awaiting-owner:engine body.receipt)
     (emil:engine (owner-leave id))
   =.  tool-receipts.engine
     (~(put by tool-receipts.engine) id receipt(stage %uncertain, body body))
   (emit:engine [%give %fact ~[/tools/(scot %uv id)] %noun !>(body)])
+::
+::  Only poll the local replica. The owner has already created the group.
+::
+++  poll-seat
+  |=  [id=@uv receipt=tool-receipt:t]
+  ^+  cor
+  =/  group=@t  (rsh [3 (met 3 seat-prefix:clock)] body.receipt)
+  =/  ready  (mole |.((admin-ready:~(. owner-tool bowl) (flag:tlon-spec group))))
+  =/  joined  =(`& ready)
+  ?:  &(!joined (lth now.bowl (add at.receipt ~s8)))  cor
+  %+  finish-tool  id
+  %-  en:json:html
+  %-  pairs:enjs:format
+  :~  ['status' %s 'created']
+      ['group' %s group]
+      ['admin_ready' %b joined]
+  ==
 ::
 ++  hook-pending
   |=  body=@t
@@ -1693,6 +1719,9 @@
   ==
 ::
 ++  owner-pending  'pending: awaiting your owner\'s ship'
+++  awaiting-owner
+  |=  body=@t
+  =(owner-pending (end [3 (met 3 owner-pending)] body))
 ::
 ++  tool
   |=  request=tool-request:ad
@@ -2092,10 +2121,35 @@
   ^+  cor
   =/  parsed  (de:json:html args.call.request)
   ?.  ?=([~ %o *] parsed)  (finish-tool id 'error: expected Tlon arguments object')
-  ?:  (has:tlon-spec u.parsed 'account')  (tool-owner id u.parsed)
   =/  action  (~(get by p.u.parsed) 'action')
-  ?:  ?&  ?=([~ %s *] action)
-          ?|  (mutates:~(. notes-tool bowl) p.u.action)
+  ?.  ?=([~ %s *] action)
+    (finish-tool id 'error: missing required argument "action"; use action help for supported actions')
+  ?:  =('' p.u.action)
+    (finish-tool id 'error: missing required argument "action"; use action help for supported actions')
+  ?:  ?&  (has:tlon-spec u.parsed 'ship')
+          ?=(~ (mole |.((ship:tlon-spec (required:tlon-spec u.parsed 'ship' 128)))))
+      ==
+    (finish-tool id 'error: invalid_arg(ship) supply a full ship name such as ~sampel-palnet')
+  ?:  ?&  (has:tlon-spec u.parsed 'group')
+          ?=(~ (mole |.((flag:tlon-spec (required:tlon-spec u.parsed 'group' 256)))))
+      ==
+    (finish-tool id 'error: invalid_arg(group) use ~ship/name from list_groups')
+  ?:  ?&  =('create_channel' p.u.action)
+          (has:tlon-spec u.parsed 'readers')
+          !=(`[%s 'notes'] (~(get by p.u.parsed) 'kind'))
+      ==
+    %+  finish-tool  id
+    'error: invalid_arg(readers) only Notes accepts readers at creation. Chat, diary and heap channels open to all members.'
+  ?:  (has:tlon-spec u.parsed 'account')  (tool-owner id u.parsed)
+  =/  args=(each json @t)
+    ?.  (conversation-read:tlon-spec p.u.action)  &+u.parsed
+    =/  lane  (delivery-lane sid.request)
+    ?~  lane  (read-args:~(. operations bowl) u.parsed p.u.action ~)
+    ?.  (lane-live sid.request (scheduled sid.request))
+      |+'error: permission_denied the current Tlon conversation is no longer authorized'
+    (read-args:~(. operations bowl) u.parsed p.u.action `to.u.lane)
+  ?:  ?=(%| -.args)  (finish-tool id p.args)
+  ?:  ?&  ?|  (mutates:~(. notes-tool bowl) p.u.action)
               =('migrate_notes' p.u.action)
               =('create_channel' p.u.action)
               =('delete_channel' p.u.action)
@@ -2107,8 +2161,7 @@
     %+  finish-tool
       id
     'error: another native Notes change is pending; inspect it before starting another Notes change'
-  ?:  ?&  ?=([~ %s *] action)
-          (mutates:~(. hook-tool bowl) p.u.action)
+  ?:  ?&  (mutates:~(. hook-tool bowl) p.u.action)
           %+  lien  ~(val by tool-receipts)
           |=  receipt=tool-receipt:t
           &(=(%sending stage.receipt) (hook-pending body.receipt))
@@ -2123,21 +2176,17 @@
   ?:  |(=(`[%s 'upload_image'] action) =(`[%s 'upload_file'] action))
     ?:  (has:tlon-spec u.parsed 'path')  (start-file-upload id u.parsed)
     (start-upload id u.parsed)
-  ?.  ?=([~ %s *] action)
-    (finish-tool id 'error: missing required argument "action"; use action help for supported actions')
-  ?:  =('' p.u.action)
-    (finish-tool id 'error: missing required argument "action"; use action help for supported actions')
   =.  last-sent  (next-message-stamp:p now.bowl last-sent)
   =/  built
     %-  mole
     |.
     %^  run:~(. operations bowl)
-      (need (de:json:html args.call.request))
+      p.args
       /tlon-tool/(scot %uv id)
     last-sent
   ?~  built
     ?.  (known-action:tlon-spec p.u.action)
-      (finish-tool id 'error: unknown Tlon action; use action help for supported actions')
+      (finish-tool id 'error: invalid_arg(action) unknown Tlon action. Use help to list topics.')
     %+  finish-tool
       id
     %+  rap  3
@@ -2194,15 +2243,25 @@
   ?:  &(?=(^ held) !=(%allowed standing.u.held))
     (owner-ask id u.owner.policy u.held)
   =/  receipt  (~(got by tool-receipts) id)
-  =.  tool-receipts  (~(put by tool-receipts) id receipt(body owner-pending))
+  ::  A later owner setting must not change the ID we return.
+  =/  pending
+    ?.  ?=(%create-group -.command)  owner-pending
+    (cat 3 owner-pending (flag-id:tlon-spec u.owner.policy name.create-group.command))
+  =.  tool-receipts  (~(put by tool-receipts) id receipt(body pending))
+  ::  The command has one answer. Notebook IDs travel separately so
+  ::  losing the optional watch cannot obscure the owner's answer.
+  =/  =wire  /tlon-owner/(scot %uv id)
+  =/  =path  /v1/deputy/(scot %uv id)
+  =/  poke=card
+    :*  %pass  /tlon-owner-poke/(scot %uv id)  %agent  [our.bowl %steward]  %poke
+        %steward-deputy-action-1
+        !>(`action:v1:deputy`[%run id u.owner.policy command])
+    ==
   %-  emil
-  :~  :*  %pass  /tlon-owner/(scot %uv id)
-          %agent  [our.bowl %steward]  %watch  /v1/deputy/(scot %uv id)
-      ==
-      :*  %pass  /tlon-owner-poke/(scot %uv id)  %agent  [our.bowl %steward]  %poke
-          %steward-deputy-action-1
-          !>(`action:v1:deputy`[%run id u.owner.policy command])
-      ==
+  :-  [%pass wire %agent [our.bowl %steward] %watch path]
+  ?.  ?=(%create-notebook -.command)  ~[poke]
+  :~  [%pass (snoc wire %notebook) %agent [our.bowl %steward] %watch (snoc path %notebook)]
+      poke
   ==
 ::  +delete-standing: what .owner's DM with this ship says about deleting
 ::  .flag
@@ -2264,9 +2323,12 @@
 ++  owner-leave
   |=  id=@uv
   ^-  (list card)
-  =/  =wire  /tlon-owner/(scot %uv id)
+  =/  base=wire  /tlon-owner/(scot %uv id)
+  %+  murn  ~[base (snoc base %notebook)]
+  |=  =wire
+  ^-  (unit card)
   ?.  (~(has by wex.bowl) wire our.bowl %steward)  ~
-  ~[[%pass wire %agent [our.bowl %steward] %leave ~]]
+  `[%pass wire %agent [our.bowl %steward] %leave ~]
 ::
 ++  tool-conversation
   |=  [request=tool-request:ad id=@uv]
@@ -3628,7 +3690,7 @@
     [%workspace @ ~]  (agent-workspace wire sign)
     [%tlon-hooks @ ~]  (agent-tlon-hooks wire sign)
     [%tlon-hook-poke @ ~]  (agent-tlon-hook-poke wire sign)
-    [%tlon-owner @ ~]  (agent-tlon-owner wire sign)
+    [%tlon-owner @ ?(~ [%notebook ~])]  (agent-tlon-owner wire sign)
     [%tlon-owner-poke @ ~]  (agent-tlon-owner-poke wire sign)
     [%tlon-notes-migration @ ~]  (agent-tlon-notes-migration wire sign)
     [%tlon-notes @ ~]  (agent-tlon-notes wire sign)
@@ -3881,29 +3943,52 @@
 ++  agent-tlon-owner
   |=  [=wire =sign:agent:gall]
   ^+  cor
-  ?>  ?=([%tlon-owner @ ~] wire)
+  ?>  ?=([%tlon-owner @ ?(~ [%notebook ~])] wire)
+  =/  notebook  ?=(^ t.t.wire)
+  ?.  =(notebook ?=([%fact %notes-response-1 *] sign))  cor
   =/  id=@uv  (slav %uv i.t.wire)
   =/  receipt  (~(get by tool-receipts) id)
   ?~  receipt  cor
-  ?.  =(%sending stage.u.receipt)  cor
+  ?.  &(=(%sending stage.u.receipt) (awaiting-owner body.u.receipt))  cor
   ?:  ?=(%kick -.sign)
+    =.  cor  (emil (owner-leave id))
     %+  finish-tool
       id
     'uncertain: the wait for your owner\'s answer closed; ask your owner what changed and do not automatically repeat this action'
   ?:  ?=(%watch-ack -.sign)
     ?~  p.sign  cor
-    ::  A Steward without this path has no mark for the command either, and
-    ::  nacks the poke that follows; this call is settled by then.
+    =.  cor  (emil (owner-leave id))
     %+  finish-tool
       id
     'unavailable: this ship runs a Tlon that cannot act on your owner\'s account, and no command was sent. An MCP server granted to act on your owner\'s account may do it instead.'
   ?.  ?=(%fact -.sign)  cor
-  ?.  =(%steward-deputy-response-1 p.cage.sign)  cor
   =/  args  (need (de:json:html args.call.request.u.receipt))
+  =/  action  (required:tlon-spec args 'action' 32)
+  ?:  =(%notes-response-1 p.cage.sign)
+    ?.  =('create_notebook' action)  cor
+    =/  res  !<(response:v1:notes q.cage.sign)
+    ?.  &(=(id id.res) ?=(%notebook -.body.res))  cor
+    =/  summary  summary.body.res
+    =/  group  (required:tlon-spec args 'group' 256)
+    ?.  =(ship.flag.summary -:(flag:tlon-spec group))  cor
+    =.  cor  (emil (owner-leave id))
+    %+  finish-tool  id
+    %-  en:json:html
+    %-  pairs:enjs:format
+    :~  ['status' %s 'created']
+        ['group' %s group]
+        ['notebook' %s (id:~(. notes-tool bowl) flag.summary)]
+        ['root_folder_id' %s (scot %ud +(id.notebook.summary))]
+    ==
+  ?.  =(%steward-deputy-response-1 p.cage.sign)  cor
   =/  =response:v1:deputy  !<(response:v1:deputy q.cage.sign)
   ?.  =(id id.response)  cor
-  =.  cor  (emit [%pass wire %agent [our.bowl %steward] %leave ~])
-  =/  action  (required:tlon-spec args 'action' 32)
+  =.  cor  (emil (owner-leave id))
+  ?:  &(?=(%done -.result.response) !=(body.u.receipt owner-pending))
+    =/  group  (rsh [3 (met 3 owner-pending)] body.u.receipt)
+    =/  pending  u.receipt(body (cat 3 seat-prefix:clock group), at now.bowl)
+    =.  tool-receipts  (~(put by tool-receipts) id pending)
+    (poll-seat id pending)
   %+  finish-tool  id
   ?-  -.result.response
       %done
@@ -4016,9 +4101,27 @@
   =/  response  !<(response:v1:notes q.cage.sign)
   ?>  =(id id.response)
   =/  result=cord
-    ?+  -.body.response
-      'saved: native Notes confirmed the action; read the notebook for resulting IDs and revision'
-      %error  (cat 3 'failed: native Notes reported ' type.body.response)
+    ?-  -.body.response
+        %api-key  'error: unexpected native Notes response'
+        %ok
+      =/  args  (need (de:json:html args.call.request.u.receipt))
+      ?.  ?&  =('create_note' (required:tlon-spec args 'action' 32))
+              ?=([%update * @ %note @ %created *] r-notes.body.response)
+          ==
+        'saved: native Notes confirmed the action'
+      =/  item  note.u-note.u-notebook.update.r-notes.body.response
+      %-  en:json:html
+      %-  pairs:enjs:format
+      :~  ['note_id' %s (scot %ud id.item)]
+          ['revision' %s (scot %ud revision.item)]
+      ==
+        %error
+      ?+  type.body.response  (cat 3 'failed: native Notes reported ' type.body.response)
+        %not-authorized  'error: permission_denied native Notes refused this action'
+        %not-found       'error: not_found native Notes could not find the target'
+        %invalid-name    'error: invalid_arg(title) native Notes rejected the name'
+        %request-too-large  'error: invalid_arg(request) native Notes size limit exceeded'
+      ==
         %pending
       =/  args  (need (de:json:html args.call.request.u.receipt))
       =/  confirmed  (mole |.((deletion-confirmed:~(. notes-tool bowl) args)))

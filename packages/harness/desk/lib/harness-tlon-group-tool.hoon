@@ -136,14 +136,15 @@
     (workspace args wire %main)
   ?:  |(=('pin_channel' action) =('unpin_channel' action))
     (pin args wire =('pin_channel' action))
-  =/  =card:agent:gall  (command args wire action)
+  =/  effect  (command args wire action)
+  ?~  effect  ['error: permission_denied only a group admin can make this change' ~]
   =/  body
     %+  rap  3
     :~  'accepted: local Tlon acknowledged '
         action
         '; verify with list_roles/list_members/list_group_requests/list_group_invites; remote completion is not confirmed'
     ==
-  [body `card]
+  [body effect]
 ::
 ++  list-invites
   |=  args=json
@@ -178,7 +179,8 @@
 ++  list-requests
   |=  [args=json flag=[@p @tas] group=group:v9:g]
   ^-  [body=@t effect=(unit card:agent:gall)]
-  ?>  (admin:policy our.bowl -.flag group)
+  ?.  (admin:policy our.bowl -.flag group)
+    ['error: permission_denied only a group admin can read requests' ~]
   ::  Never expose invitation tokens, referral links or request bodies.
   =/  pending  ~(tap in ~(key by pending.admissions.group))
   =/  requests  ~(tap in ~(key by requests.admissions.group))
@@ -207,15 +209,16 @@
 ::
 ++  command
   |=  [args=json wire=wire action=@t]
-  ^-  card:agent:gall
+  ^-  (unit card:agent:gall)
   ?:  =('create_group' action)
+    :-  ~
     :*  %pass  wire  %agent  [our.bowl %groups]  %poke  %group-command
         !>(`c-groups:v8:g`[%create (create:policy args our.bowl groups)])
     ==
   =/  flag  (flag:spec (required:spec args 'group' 256))
   ?:  =('request_group_invite' action)
     ?>  !(~(has by groups) flag)
-    [%pass wire %agent [our.bowl %groups] %poke %group-knock !>(flag)]
+    `[%pass wire %agent [our.bowl %groups] %poke %group-knock !>(flag)]
   ?:  ?|  =('accept_group_invite' action)
           =('decline_group_invite' action)
           =('cancel_group_join' action)
@@ -224,12 +227,14 @@
     =/  foreign  (~(got by foreigns) flag)
     ?:  =('cancel_group_join' action)
       ?>  ?=(^ progress.foreign)
-      [%pass wire %agent [our.bowl %groups] %poke %group-cancel !>(flag)]
+      `[%pass wire %agent [our.bowl %groups] %poke %group-cancel !>(flag)]
     ?>  (invited foreign)
     ?:  =('accept_group_invite' action)
-      (join wire flag)
-    (decline wire flag)
+      `(join wire flag)
+    `(decline wire flag)
   =/  group  (~(got by groups) flag)
+  ?.  (admin:policy our.bowl -.flag group)  ~
+  :-  ~
   :*  %pass  wire  %agent  [our.bowl %groups]  %poke  %group-action-4
       !>(`a-groups:v8:g`[%group flag (manage:policy args our.bowl flag group)])
   ==

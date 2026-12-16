@@ -62,6 +62,11 @@ try {
   const cases = [
     ['denied', { action: 'create_group', name: slug, title: 'Forbidden fixture' }],
     ['invalid', { action: 'send_dm', ship: 'not-a-ship', text: 'Forbidden fixture' }],
+    ['bad-group', { action: 'get_group', group: 'wrong' }],
+    ['club-search', { action: 'search_history', club: '0v1', query: slug }],
+    ['all-chats', { action: 'search_history', scope: 'all', query: slug }],
+    ['blank-query', { action: 'search_history', query: '  ' }],
+    ['unbound', { action: 'history', scope: 'here' }],
     ['help', { action: 'help' }],
     ['contacts', { action: 'list_contacts' }],
     ['contact-add', () => ({ action: 'add_contact', ship: contactShip })],
@@ -117,7 +122,17 @@ try {
     const result = results.get(mode)
     assert.ok(result, `missing ${mode} receipt`)
     if (mode === 'denied') assert.match(result, /not granted|rejected/)
-    else if (['invalid', 'missing-channel', 'missing-parent', 'ambiguous-destination', 'empty-profile-edit'].includes(mode)) {
+    else if (mode === 'bad-group') assert.match(result, /^error: invalid_arg\(group\)/)
+    else if (mode === 'club-search') assert.match(result, /invalid_arg\(club\).*search_club_history/)
+    else if (mode === 'all-chats') {
+      const { results: hits, note } = JSON.parse(result)
+      assert.deepEqual(hits, [])
+      assert.match(note, /club_history\(club\)/)
+    }
+    else if (mode === 'blank-query') assert.match(result, /^error: invalid_arg\(query\)/)
+    else if (['ambiguous-destination', 'unbound'].includes(mode)) assert.match(result, /^error: invalid_arg\(target\)/)
+    else if (mode === 'invalid') assert.match(result, /^error: invalid_arg\(ship\)/)
+    else if (['missing-channel', 'missing-parent', 'empty-profile-edit'].includes(mode)) {
       assert.ok(result.startsWith(`error: invalid arguments or unavailable native state for action "${args.action}";`), result)
     }
     else if (['create', 'channel', 'post', 'dm', 'invite', 'profile-edit', 'group-edit', 'channel-edit', 'reply-channel', 'reply-dm', 'contact-add', 'contact-remove'].includes(mode) || /^(un)?react-/.test(mode)) assert.match(result, /^accepted:/)

@@ -124,7 +124,7 @@ try {
   assert.match(await invoke('get_note', { ...target, note_id: child.note_id, revision: '999' }, 'error'), /^error: that revision is not there/)
   assert.equal((await invoke('get_note', { notebook: target.notebook, note_id: child.note_id }, 'read')).body.text, 'nested\nbody')
   plan = await invoke('plan_notes_import', { ...target, tree }, 'read')
-  await invoke('create_note', { ...target, title: 'Concurrent change', text: '' }, 'saved')
+  await invoke('create_note', { ...target, title: 'Concurrent change', text: '' }, 'read')
   await invoke('import_notes', { ...target, tree, revision: plan.revision, confirm: plan.confirm }, 'error')
 
   await invoke('delete_note', { ...childTarget, confirm: child.note_id }, 'saved')

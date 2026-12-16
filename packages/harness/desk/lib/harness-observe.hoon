@@ -329,6 +329,7 @@
           (has 'unsupported hand tool')
       ==
     ['unknown_action' ~]
+  ?:  (has 'invalid_arg(')  ['invalid_arg' ~]
   ?:  ?|  =('rejected: ' (end [3 10] body))
           (has 'not an admin')
           (has 'requires the owner')

@@ -193,9 +193,12 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   [Soul and shared skills](hosting-contract.md#soul-and-shared-skills).
   Through `harness_admin`, `url` must be a known provider's endpoint or the
   URL already saved.
-- `harness/summary-models` — `{compaction: config|null, lcm: config|null}`.
+- `harness/summary-models` — `{compaction: config|null, lcm: config|null, note?: string}`.
+  A null override selects the session model for summaries. Dreaming uses
+  the default model when `lcm` is unset. The note explains these defaults
+  independently of LCM indexing.
 - `harness/summary-models/configure` — accepts `{models: {compaction, lcm}}`;
-  null follows the current global default. Credentials use the existing store.
+  null clears that override. Credentials use the existing store.
   Through `harness_admin`, each model's `url` must be a known provider's
   endpoint or the URL already saved for that model.
 - `harness/corpus/status` — indexed record/conversation counts, indexing lag and epoch.

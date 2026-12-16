@@ -2392,6 +2392,30 @@
     %+  ex-equal  !>((has-text body "\"deliveryMode\":\"none\""))
     !>(?=(^ mode.i.calls))
   $(calls t.calls)
+++  test-cron-list-shows-paused-work-and-includes-settled-work-on-request
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cases  `(list [args=@t shown=?])`~[['{}' |] ['{"include_inactive":true}' &]]
+  |-
+  ?~  cases  (pure:m ~)
+  =/  s  (tool-fixture 'cron_list' args.i.cases 'alice')
+  =/  j  job
+  =.  schedules.s
+    %-  my
+    :~  [0v1 j]
+        [0v2 j(state %paused, run-sid 'schedule-0v2')]
+        [0v3 j(state %cancelled, run-sid 'schedule-0v3')]
+        [0v4 j(state %complete, run-sid 'schedule-0v4')]
+    ==
+  ;<  ~  bind:m  (setup s)
+  ;<  [body=@t *]  bind:m  (tool-answer 'cron_list' args.i.cases)
+  ;<  ~  bind:m  (ex-equal !>((has-text body "\"active\"")) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((has-text body "\"paused\"")) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((has-text body "\"cancelled\"")) !>(shown.i.cases))
+  ;<  ~  bind:m  (ex-equal !>((has-text body "\"complete\"")) !>(shown.i.cases))
+  $(cases t.cases)
+::
 ++  test-a-model-sees-a-silent-task-and-cannot-change-its-mode
   %-  eval-mare
   =/  m  (mare ,~)

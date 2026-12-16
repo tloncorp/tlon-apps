@@ -759,13 +759,17 @@
           ==
           ~['at' 'prompt']
       ==
-      %^  fun-json
-        'cron_list'
-        'Read schedules before changing or retrying them. Lists your schedules in this authorized conversation; owner administration can see all schedules. Includes prompt, timing, revision, lastInput, execution and delivery. A new chat message does not retry a scheduled run.'
-      ~
+      %-  fun
+      :*  'cron_list'
+          'List active and paused schedules in this authorized conversation. The owner can resume paused tasks in Messenger. Owner administration can see all conversations. Read before changing or retrying a schedule.'
+          :~  :-  'include_inactive'
+              (argument 'boolean' 'Also include cancelled and completed schedules')
+          ==
+          ~
+      ==
       %^  fun-json
         'cron_remove'
-        'Cancel a recurring schedule in this conversation. Does not retract already dispatched effects.'
+        'Cancel a schedule or reminder in this conversation. Does not retract already dispatched effects.'
       ~[['id' 'Schedule ID returned by cron_add or cron_list']]
       %-  fun
       :*  'cron_update'

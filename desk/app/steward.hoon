@@ -379,6 +379,13 @@
       %steward-deputy-response-1
     (de-poke-response:de-core !<(response:v1:sd vase))
   ::
+      %notes-response-1
+    =/  res  !<(response:v1:n vase)
+    ?>  =(`src.bowl owner.state)
+    ?>  ?=(%notebook -.body.res)
+    ?>  =(src.bowl ship.flag.summary.body.res)
+    (give %fact ~[(snoc (de-path:de-core id.res) %notebook)] %notes-response-1 vase)
+  ::
   ::  the HTTP surface for both modules. this is also the auth check:
   ::  eyre pokes as our ship only for a session logged in as us. a guest
   ::  session pokes as its own made-up ship and crashes here (eyre answers
@@ -464,7 +471,7 @@
   ::
   ::  the harness's answer to one deputy command (bot side): local only
   ::
-      [%v1 %deputy @ ~]
+      [%v1 %deputy @ ?(~ [%notebook ~])]
     ?>  =(src.bowl our.bowl)
     cor
   ==
@@ -614,6 +621,10 @@
     %-  de-handle-run-sign:de-core
     [(slav %p i.t.t.wire) (slav %uv i.t.t.t.wire) sign]
   ::
+      [%deputy %notebook @ @ ~]
+    %-  de-handle-notebook-sign:de-core
+    [(slav %p i.t.t.wire) (slav %uv i.t.t.t.wire) sign]
+  ::
   ::  a trusted bot's bucket at %buckets (owner side), which answers on
   ::  a subscription: wire carries bot and id
   ::
@@ -644,6 +655,12 @@
   ::
       [%eyre %steward ~]
     cor
+  ::
+      [%deputy %notebook @ @ ~]
+    ?.  ?=([%behn %wake *] sign)  cor
+    ?.  (~(has by wex.bowl) wire our.bowl %notes)  cor
+    =.  cor  (emit %pass wire %agent [our.bowl %notes] %leave ~)
+    (de-answer:de-core (slav %p i.t.t.wire) (slav %uv i.t.t.t.wire) %done ~)
   ::
       [%automation %cleanup @ ~]
     ?.  ?=([%behn %wake *] sign)  cor
@@ -1601,9 +1618,9 @@
   ++  de-give-response
     |=  =response:v1:sd
     ^+  cor
-    =/  paths=(list path)  ~[(de-path id.response)]
-    =.  cor  (give %fact paths %steward-deputy-response-1 !>(response))
-    (give %kick paths ~)
+    =/  route  (de-path id.response)
+    =.  cor  (give %fact ~[route] %steward-deputy-response-1 !>(response))
+    (give %kick ~[route (snoc route %notebook)] ~)
   ::
   ::  owner side
   ::
@@ -1653,6 +1670,11 @@
       %:  de-tell  %info  'Command Run'
           ~[(cat 3 'running a bot\'s command: ' -.command)]
           ['command'^s+-.command (de-log-props id 'bot' src.bowl)]
+      ==
+    ?:  ?=(%create-notebook -.command)
+      %-  emit
+      :*  %pass  /deputy/notebook/(scot %p src.bowl)/(scot %uv id)
+          %agent  (de-task id command)
       ==
     ?.  ?=(%create-bucket -.command)
       %-  emit
@@ -1754,6 +1776,34 @@
     ^+  cor
     ?.  ?=(%poke-ack -.sign)  cor
     (de-answer bot id ?~(p.sign [%done ~] [%failed u.p.sign]))
+  ::  Notes caches the new flag and root on the request path before
+  ::  it acks. Forward that receipt before closing the deputy request.
+  ::
+  ++  de-handle-notebook-sign
+    |=  [bot=ship =id:v1:sd =sign:agent:gall]
+    ^+  cor
+    =/  =wire  /deputy/notebook/(scot %p bot)/(scot %uv id)
+    ?-  -.sign
+        %poke-ack
+      ?^  p.sign  (de-answer bot id %failed u.p.sign)
+      ::  The ack confirms creation even if the receipt never arrives.
+      =.  cor  (emit %pass wire %agent [our.bowl %notes] %watch /v1/request/(scot %uv id))
+      (emit %pass wire %arvo %b %wait (add now.bowl ~s5))
+    ::
+        %watch-ack
+      ?~  p.sign  cor
+      (de-answer bot id %done ~)
+    ::
+        %kick  (de-answer bot id %done ~)
+        %fact
+      ?>  =(%notes-response-1 p.cage.sign)
+      =/  res  !<(response:v1:n q.cage.sign)
+      ?>  =(id id.res)
+      =.  cor  (emit %pass wire %agent [our.bowl %notes] %leave ~)
+      =?  cor  ?=(%notebook -.body.res)
+        (emit %pass /deputy/response %agent [bot %steward] %poke cage.sign)
+      (de-answer bot id %done ~)
+    ==
   ::  +de-handle-bucket-sign: %buckets' answer to a bot's bucket
   ::
   ::    the request path carries every local request's answer, so only the
