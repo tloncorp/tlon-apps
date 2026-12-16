@@ -172,6 +172,28 @@
         ==
   !>(&)
 ::
+++  test-a-watch-open-at-export-cannot-dispatch-on-restore
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  start
+  =/  bak  fixture:notes
+  =/  prior  (need pending.workspace-notes.bak)
+  =.  pending.workspace-notes.bak  `prior(sent |)
+  ;<  *  bind:m  (do-poke %egg-any (egg !>(bak)))
+  ;<  *  bind:m  (do-agent /restore/0v42 [~zod %harness-tlon] [%poke-ack ~])
+  =/  wire  /artifact-notes/request/(scot %uv request-id:notes)
+  ;<  cards=(list card)  bind:m  (do-agent wire notes-gill:notes [%watch-ack ~])
+  ;<  db=current-state  bind:m  get-state:notes
+  =/  pending  (need pending.workspace-notes.db)
+  %+  ex-equal
+    !>  ?&  =(id.prior id.pending)
+            sent.pending
+            uncertain.pending
+            =(~ cards)
+        ==
+  !>(&)
+::
 ++  test-restored-book-confirmation-cannot-start-another-note-write
   %-  eval-mare
   =/  m  (mare ,~)

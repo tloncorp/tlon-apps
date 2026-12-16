@@ -146,12 +146,12 @@
     serving  ~
     peer-active  ~
     subs  ~
-    ::  Keep the write fence without routing a result to an old client.
+    ::  The source can dispatch after export, even if its watch is still
+    ::  opening. Only observe the result on this pier.
     pending.workspace-notes
       ?~  pending.workspace-notes.bak  ~
       =/  prior  u.pending.workspace-notes.bak
-      ?.  sent.prior  ~
-      `prior(uncertain &, reply detached-reply)
+      `prior(sent &, uncertain &, reply detached-reply)
     connected.workspace-notes  |
     schedule-wake  ~
     wake.knowledge  ~
