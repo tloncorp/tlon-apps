@@ -1006,13 +1006,20 @@ The adapter sets the DM's existing computing key for the peer alone. The
 client shows each prefix for up to eight seconds. The status has a twelve-second
 lease so a paused stream can return to the ordinary thinking label through the
 ten-second renewal. The optional `replyPreview` object in the
-status blob contains an opaque `id` for the turn and model request, plus
-`text`, the plain-text answer so far. A client can miss intermediate updates.
+status blob contains an opaque `id` for the turn, a `request` identifying the
+model call within the turn, and `text`, the plain-text answer so far. A client can miss intermediate updates.
 Each one carries the prefix up to that point. Updates stop when the next
 prefix would exceed 4,096 UTF-8 bytes. Older clients still get the usual
 thinking label. A prefix can be visible even if the request later fails.
 Only normal settlement publishes a chat message. Delivery, retry and
 notification handling use that message.
+
+For a top-level DM reply to the original speaker, the saved message includes
+the same turn ID in the optional `tlon.harness.reply` field of a version 1
+`metadata` entry. This lets a client replace just that preview even when
+another answer or a command result arrives first. Retrying publication keeps
+the ID. There is no preview text in the metadata. Commands sent directly by
+the adapter, scheduled work, groups and threads do not need this field.
 
 ## Images and storage
 

@@ -6477,6 +6477,16 @@
         (~(has by records.lens) input.publication)
     ==
     `(pointer:lens-codec our.bowl input.publication blob)
+  ::  Match the preview even if an independent command replies first.
+  ::  A scheduled run has no direct route of its own. On retry the original
+  ::  input still identifies the same answer.
+  =?  blob
+    ?&  ?=([%dm * ~] u.target)
+        =(%reply kind.publication)
+        (~(has by routes) sid.publication)
+        =((scot %p who.u.target) actor:(~(got by observations.hands) input.publication))
+    ==
+    (reply-blob:presence input.publication blob)
   =/  =wire  /publish/(scot %uv id)/(scot %ud attempt)
   =.  cor  (observe-request hands publication attempt)
   ::  A model list holds ids the provider chose. Parsed text could turn them

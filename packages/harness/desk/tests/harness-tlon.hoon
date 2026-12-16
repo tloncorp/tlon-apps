@@ -366,7 +366,12 @@
   =/  action  !<(action-1:pr q.cage.task.q.card)
   ?>  ?=(%set -.action)
   =/  blob  (need (de:json:html (need blob.display.action)))
-  =/  preview  (pairs:enjs:format ~[['id' %s '0v1/8'] ['text' %s 'Hello']])
+  =/  preview
+    %-  pairs:enjs:format
+    :~  ['id' %s (reply-id:presence 0v1)]
+        ['request' %s '8']
+        ['text' %s 'Hello']
+    ==
   =/  expected
     %-  pairs:enjs:format
     :~  ['protocol' %s 'tlon.computing-status.v1']
@@ -380,6 +385,25 @@
       (expect-eq !>(`(unit @dr)``~s12) !>(timeout.action))
       (expect-eq !>(`(unit @t)``'Thinking...') !>(text.display.action))
       (expect-eq !>(expected) !>(blob))
+  ==
+++  test-dm-reply-identifies-only-its-own-stream-and-preserves-cards
+  =/  data
+    (pairs:enjs:format ~[['tlon.harness.reply' %s (reply-id:presence 0v1)]])
+  =/  expected
+    %-  pairs:enjs:format
+    :~  ['type' %s 'metadata']
+        ['version' %n '1']
+        ['data' data]
+    ==
+  =/  card  (pairs:enjs:format ~[['type' %s 'tlon-context-lens']])
+  =/  prior  (en:json:html [%a ~[card]])
+  =/  alone  (need (reply-blob:presence 0v1 ~))
+  =/  both  (need (reply-blob:presence 0v1 `prior))
+  ;:  weld
+      (expect !>(!=((reply-id:presence 0v1) (reply-id:presence 0v2))))
+      (expect-eq !>(`json`[%a ~[expected]]) !>((need (de:json:html alone))))
+      (expect-eq !>(`json`[%a ~[card expected]]) !>((need (de:json:html both))))
+      (expect-eq !>(`(unit @t)``'{}') !>((reply-blob:presence 0v1 `'{}')))
   ==
 ++  test-paused-dm-keeps-computing-until-the-ordinary-lease-renews
   =/  now  ~2026.9.5

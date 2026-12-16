@@ -2,7 +2,7 @@
 /-  h=harness, t=harness-tlon, hh=harness-hand, g=groups-ver, cr=harness-cron, steward-lens,
     cv=chat-ver, dv=channels-ver, notes
 /+  *test-agent, tp=harness-tlon-policy, hd=harness-hand,
-    failure=harness-failure, observe=harness-observe
+    failure=harness-failure, observe=harness-observe, presence=harness-tlon-presence
 /=  adapter  /app/harness-tlon
 /=  channel-read  /tests-integration/harness-tlon-channel-read
 |%
@@ -330,7 +330,8 @@
 ++  thread  `destination:t`[%channel [%chat ~lux %test] `~2026.9.30]
 ++  room  `destination:t`[%channel [%chat ~lux %test] ~]
 +$  said  [to=destination:t event=@t kind=?(%reply %failure %cancelled) body=@t]
-+$  claimed  [sent=? acts=(list action:hh) saved=state-12:t told=(list notified)]
++$  claimed
+  [sent=? acts=(list action:hh) saved=state-12:t told=(list notified) dm-blobs=(list (unit @t))]
 +$  notified  [to=@p content=story:v9:dv id=@da]
 ++  quiet-now  ~2026.10.1..00.01.00
 ++  run-of
@@ -480,7 +481,15 @@
     |=(b=bowl b(wex (~(put by wex.b) [wire ~zod %harness] [& /hands/tlon-claim])))
   ;<  caz=(list card)  bind:m  (hand-result wire claim)
   ;<  after=state-12:t  bind:m  saved
-  (pure:m taken [(published caz) (receipts caz) after (owner-dms caz)])
+  =/  blobs
+    %+  murn  caz
+    |=  c=card
+    ^-  (unit (unit @t))
+    ?.  ?=([%pass [%publish *] %agent [@ %chat] %poke %chat-dm-action-2 *] c)  ~
+    =/  act  !<(action:dm:v7:cv q.cage.task.q.c)
+    ?.  ?=(%add -.q.q.act)  ~
+    `blob.essay.q.q.act
+  (pure:m taken [(published caz) (receipts caz) after (owner-dms caz) blobs])
 ++  abandoned-as
   |=  reason=@t
   `action:hh`[%resolve 'tlon' 0v1 1 %abandoned '' reason]
@@ -590,6 +599,18 @@
 ::  retry are always answered. The DM and the scheduled run carry the
 ::  unaddressed prefix so that only their lane or schedule decides.
 ::
+++  test-only-the-direct-answer-carries-its-preview-id
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  dm  `destination:t`[%dm ~nec ~]
+  ;<  [* direct=claimed]  bind:m  (claim-said [dm '0v1' %reply 'Hello'] ~)
+  ;<  ~  bind:m
+    %+  ex-equal  !>(dm-blobs.direct)
+    !>(`(list (unit @t))`~[(reply-blob:presence 0v1 ~)])
+  ;<  [* cron=claimed]  bind:m
+    (claim-said [dm 'cron/0v1/~2026.10.1' %reply 'Reminder'] `(run-of %prompt))
+  (ex-equal !>(dm-blobs.cron) !>(`(list (unit @t))`~[~]))
 ++  test-addressed-dm-and-scheduled-replies-are-published-whatever-their-text
   %-  eval-mare
   =/  m  (mare ,~)
