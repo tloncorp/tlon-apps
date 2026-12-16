@@ -44,6 +44,18 @@ test('request a small first page and continue at the actual number returned', as
   ]);
   expect(calls.map((call) => call.encoding)).toEqual(['identity', null]);
 });
+test.each([
+  ['some Chars!', '~~some.~43.hars~21.'],
+  ['café 春 🐈', '~~caf~e9..~6625..~1f408.'],
+])(
+  'sends the complete search text %s as a URL-safe cord',
+  async (query, encoded) => {
+    const calls = captureRequests([{ skip: 0, total: 0, hits: [] }]);
+    await searchIndex(query, 0);
+    expect(calls[0].url).toContain('/' + encoded + '.json');
+  }
+);
+
 test('only small first pages opt out of compression outside the browser', async () => {
   const page = { skip: 0, total: 0, hits: [] };
   const calls = captureRequests([page, page, page, page, { pending: 0 }]);
