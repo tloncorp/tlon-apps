@@ -136,7 +136,7 @@ export function ProjectPanel({
             <PanelSearchRow onPress={onPressSearch} />
           ) : null}
           {onPressActivity ? (
-            <View style={styles.row}>
+            <View marginHorizontal={ROW_EDGE}>
               <PanelRow
                 icon="Notifications"
                 title="Activity"
@@ -163,7 +163,7 @@ export function ProjectPanel({
           {canEditChannels ? (
             // Channels read from the top; New channel stays at the bottom,
             // where a thumb reaches it.
-            <View style={styles.row} marginTop="auto">
+            <View marginHorizontal={ROW_EDGE} marginTop="auto">
               <PanelRow
                 icon="Add"
                 title="New channel"
@@ -250,7 +250,7 @@ function PanelRow({
 
 function PanelSearchRow({ onPress }: { onPress: () => void }) {
   return (
-    <View style={styles.row}>
+    <View marginHorizontal={ROW_EDGE}>
       <PanelRow
         icon="Search"
         title="Search"
@@ -324,7 +324,7 @@ function PanelAvailableRow({
 }) {
   const title = useChannelTitle(channel) ?? '';
   return (
-    <View style={styles.row}>
+    <View marginHorizontal={ROW_EDGE}>
       <PanelRow
         icon={getChannelTypeIcon(channel.type)}
         title={title}
@@ -336,6 +336,8 @@ function PanelAvailableRow({
   );
 }
 
+// For HoldMenu's React Native view. Tamagui views take the margin as a prop:
+// on web they pass `style` through as CSS, which has no marginHorizontal.
 const styles = StyleSheet.create({
   row: {
     marginHorizontal: ROW_EDGE,
