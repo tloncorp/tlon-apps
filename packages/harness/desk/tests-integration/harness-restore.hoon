@@ -88,7 +88,7 @@
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod)))
   ;<  ~  bind:m  (ex-fail (do-poke %egg-any (egg !>(backup))))
   ;<  ~  bind:m  (set-src ~zod)
-  ;<  ~  bind:m  (ex-fail (do-poke %egg-any (egg !>(*state-12:t))))
+  ;<  ~  bind:m  (ex-fail (do-poke %egg-any (egg !>(*state-13:t))))
   ;<  ~  bind:m  (set-scry-gate |=(path `!>(`(unit @uv)`~)))
   (ex-fail (do-poke %egg-any (egg !>(backup))))
 ::
@@ -99,7 +99,9 @@
   ;<  *  bind:m  (do-init %harness-tlon hand)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now today)))
   ;<  before=vase  bind:m  get-save
-  =/  bak  *state-12:t
+  =/  bak  *state-13:t
+  =.  invite-allowed.policy.bak  (silt ~[~bus])
+  ;<  ~  bind:m  (ex-equal !>((fresh-hand:restore bak)) !>(|))
   =.  enabled.policy.bak  &
   =.  watching.bak  &
   =.  listeners.bak  (silt ~['old'])
@@ -118,7 +120,7 @@
   ;<  ~  bind:m  (set-scry-gate |=(path `!>(&)))
   ;<  cards=(list card)  bind:m  (do-poke %harness-restore commit)
   ;<  saved=vase  bind:m  get-save
-  =/  db  !<(state-12:t saved)
+  =/  db  !<(state-13:t saved)
   ;<  ~  bind:m
     %+  ex-equal
       !>  ?&  =(policy.db policy.bak)

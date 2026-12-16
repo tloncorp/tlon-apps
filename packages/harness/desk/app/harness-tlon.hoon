@@ -53,9 +53,9 @@
 --
 %-  agent:dbug
 ::  A staged import has no effects and never enters +on-save.
-=|  staged-egg=(unit [ticket=@uv bak=state-12:t dropped=(list [sid=@t binding=@t])])
+=|  staged-egg=(unit [ticket=@uv bak=state-13:t dropped=(list [sid=@t binding=@t])])
 =|  heartbeat-wake=(unit @da)
-=|  state-12:t
+=|  state-13:t
 =*  state  -
 ^-  agent:gall
 =<
@@ -68,7 +68,7 @@
       ::  or after a message that accepts implicitly, deletes the DM.
       due  expire-approvals:cor
       install
-        |=  [new=state-12:t dropped=(list [sid=@t binding=@t])]
+        |=  [new=state-13:t dropped=(list [sid=@t binding=@t])]
         ^-  (quip card _this)
         =.  state  new
         =.  heartbeat-wake  ~
@@ -86,7 +86,7 @@
     ::  Listen from installation; owner/trust policy still gates every sender.
     ::  Saved enable/disable choices are preserved by on-load.
     ::  Boot runs on a next-tick wake so no peer agent is scried during load.
-    =.  state  state(policy [& ~ ~ %mentions ~ ~ ~ ~ & ~], watching |, activity-through now.bowl)
+    =.  state  state(policy [& ~ ~ %mentions ~ ~ ~ ~ & ~ ~], watching |, activity-through now.bowl)
     [[%pass /boot %arvo %b %wait +(now.bowl)]~ this]
   ++  on-save  !>(state)
   ++  on-load
@@ -2879,6 +2879,22 @@
   |=  [actor=@p owner-tools=(list tool-grant:h)]
   ^-  (unit (list tool-grant:h))
   (grants-owned:p policy actor owner-tools (actor-owner actor))
+::  +may-invite: whether .who's invite makes the bot join a group without
+::  asking the owner
+::
+::    Only an owner or a ship on the invite list: a ship allowed to DM the
+::    bot, or trusted, is asked about like any other. A ship blocked now is
+::    not, even on the list: %groups checks blocks only as an invite
+::    arrives, so a ship blocked since may still hold one on the ship.
+::
+++  may-invite
+  |=  who=@p
+  ^-  ?
+  ?&  enabled.policy
+      ?|  (actor-owner who)
+          &((~(has in invite-allowed.policy) who) !(blocked:messenger who))
+      ==
+  ==
 ::
 ::  +place-grants: ship-wide grants, or web access where a per-place grant
 ::  applies
@@ -4695,7 +4711,7 @@
     ?.  (group-invited group.event `ship.event)  cor
     ::  Anyone else's invite is the owner's to answer; joining gives none of
     ::  the group's members access.
-    ?~  (actor-grants ship.event ~)  (ask-owner ship.event [%group group.event] event after)
+    ?.  (may-invite ship.event)  (ask-owner ship.event [%group group.event] event after)
     =.  cor  (note 'group-invite' ship.event (rap 3 (scot %p p.group.event) '/' q.group.event ~) '')
     ::  The join answers the group's open request, unless an answer to it is
     ::  in flight.

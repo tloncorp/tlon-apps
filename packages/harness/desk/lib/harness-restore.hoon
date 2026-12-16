@@ -164,7 +164,7 @@
   ==
 ::
 ++  fresh-hand
-  |=  live=state-12:t
+  |=  live=state-13:t
   ^-  ?
   ?&  =(~ lanes.live)
       =(~ routes.live)
@@ -175,6 +175,7 @@
       =(~ edits.automation.live)
       =(~ trusted.policy.live)
       =(~ allowed.policy.live)
+      =(~ invite-allowed.policy.live)
       =(~ channels.policy.live)
       =(~ dm-grants.policy.live)
       =(~ channel-grants.policy.live)
@@ -182,7 +183,7 @@
   ==
 ::
 ++  hand
-  |=  [bak=state-12:t schedules=schedules:cr now=@da]
+  |=  [bak=state-13:t schedules=schedules:cr now=@da]
   ^+  bak
   ::  Head history is authoritative. The next Activity fact starts at the
   ::  restore boundary, and Steward gets the head's current schedule set.

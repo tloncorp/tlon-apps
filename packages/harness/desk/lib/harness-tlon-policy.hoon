@@ -435,6 +435,7 @@
       ['allowed' (ships-json allowed.policy)]
       ['channels' (channels-json channels.policy)]
       ['dmGrants' (ships-json dm-grants.policy)]
+      ['inviteAllowed' (ships-json invite-allowed.policy)]
       ['ownerListen' %b owner-listen.policy]
       :-  'ownerListenChannels'
       :-  %o
@@ -532,8 +533,8 @@
   ?>  =(~(wyt by heard) (lent rows))
   heard
 ::
-::  +json-policy: a saved policy; omitted per-place grants and owner-listen
-::  settings keep their prior value
+::  +json-policy: a saved policy; omitted per-place grants, owner-listen
+::  settings and invite list keep their prior value
 ::
 ++  json-policy
   |=  [prior=policy:t encoded=json]
@@ -563,6 +564,7 @@
   =/  channel-grants  (~(get by p.encoded) 'channelGrants')
   =/  owner-listen  (~(get by p.encoded) 'ownerListen')
   =/  heard  (~(get by p.encoded) 'ownerListenChannels')
+  =/  inviters  (~(get by p.encoded) 'inviteAllowed')
   =/  =policy:t
     :*  enabled.parsed
         owner.parsed
@@ -574,6 +576,7 @@
         ?~(channel-grants channel-grants.prior (json-channel-grants u.channel-grants))
         ?~(owner-listen owner-listen.prior (bo:dejs:format u.owner-listen))
         ?~(heard heard.prior (json-heard u.heard))
+        ?~(inviters invite-allowed.prior (json-ships u.inviters))
     ==
   ?>  (lte ~(wyt by trusted.policy) 64)
   ?>  =(~(wyt by trusted.policy) (lent trusted.parsed))
