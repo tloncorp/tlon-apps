@@ -141,6 +141,8 @@
         ::  their cards pass the same login renewal before they are sent.
         ::
         =^  scheduled  state
+          ::  On install the armed wake checks authority after the hand loads.
+          ?.  settle-live  `state
           ::  Reads and transport acknowledgements cannot invalidate schedules.
           ::  Keep live effect authorization separate from maintenance cadence.
           ?.  ?|  %:  maintenance-needed:schedule-lib
@@ -349,18 +351,22 @@
       ?>  =(our.bowl src.bowl)
       ?>  &(=(~ restoring) =(~ restored))
       =/  saved  (unpack:restore bowl vase)
-      =/  bak  (head:restore -.state (load:storage saved) our.bowl now.bowl)
       =/  staged
         .^((unit @uv) %gx /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/restore/noun)
       ~|  %stage-harness-tlon-egg-first
       ?>  ?=(^ staged)
       =/  ticket  u.staged
+      =/  plan
+        .^  plan:restore  %gx
+          /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/restore/plan/noun
+        ==
+      =/  bak  (head:restore -.state (load:storage saved) our.bowl now.bowl sends.plan)
       ::  Prepare the complete installation before asking the hand to
       ::  commit. A failed load cannot leave the hand running alone.
       =/  installed  (install bak)
       =/  paused
         =.  state  state.+.installed
-        pause-restored:hc
+        (pause-restored:hc pauses.plan)
       =/  jobs  schedules.+.paused
       =/  waits
         %+  turn  ~(tap by timers.bak)
@@ -1287,12 +1293,8 @@
 ::  Pause through the scheduler so the run binding and grants are
 ::  disabled too. Keep every effect behind the hand's acknowledgement.
 ++  pause-restored
+  |=  pending=(map @uv @p)
   ^-  (quip card _state)
-  ?:  =(~ schedules)  `state
-  =/  pending
-    .^  (map @uv @p)  %gx
-      /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/restore/holds/noun
-    ==
   =/  ids  (held:restore schedules pending)
   =|  cards=(list card)
   |-

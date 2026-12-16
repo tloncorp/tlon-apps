@@ -458,16 +458,30 @@ The hand reconnects to live feeds and starts reading Activity at restore
 time. It accepts pending DMs from trusted senders and skips posts from
 before the restore. Check `harness/tlon` for connectivity and verify the
 owner and grants. A disabled hand stays disabled. Review uncertain deliveries
-and outstanding Notes writes before retrying. A snapshot cannot tell whether
-a message or write completed on the source pier after export. For an
-uncertain notebook creation, Harness observes both the notebook receipt and
-the first note's receipt without sending either write again. Check
+and outstanding Notes writes before retrying. For a matching Tlon send,
+the `harness/hand` effect keeps the message or Notes request ID in
+`externalId`. The uncertain receipt also includes the destination before
+the ID when known. Check that destination before resolving the effect.
+
+A snapshot cannot tell whether a message or write completed on the source
+pier after export. For an uncertain notebook creation, Harness observes
+both the notebook receipt and the first note's receipt without sending
+either write again. Check
 `notes-status` and inspect the notebook before using `notes-release` with
 the confirmed operation ID to stop observation.
 
 Connected runners keep their event sequence. A runner reconnecting from its
-saved cursor receives cancellations for outstanding prompts. An interrupted
-owner review discards its temporary conversation so the next review can run.
+saved cursor receives cancellations for outstanding prompts. If the local
+journal is ahead of the backup, the ship can reject a connection or result
+with HTTP 409. Stop the runner, keep its journal and inspect local work for
+effects that already happened. Revoke the old connection in Settings →
+Providers → Connected agent. [Pair a new connection](../acp/README.md#connected-agents-claude-code-codex-and-acp)
+with its own key and an unused `--state` path. Select it in the affected
+conversation or channel settings before sending more work.
+
+An interrupted owner review discards its temporary conversation so the
+next review can run. A destination with custom reviewer wording refuses
+an import to protect those instructions.
 
 Future timers keep their deadlines. Expired one-shot timers lapse and
 repeating timers restart from restore time. Overdue reminders and bounded

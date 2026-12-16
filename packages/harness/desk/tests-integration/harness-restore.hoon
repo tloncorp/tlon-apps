@@ -1,8 +1,9 @@
 ::  Exercise the actual %egg-any entry points without delivering their effects.
 /-  *harness-store, t=harness-tlon, hh=harness-hand, cr=harness-cron, n=notes
-/-  r=harness-runner
+/-  r=harness-runner, h=harness, adapter=harness-adapter
 /+  runner=harness-runner, native=harness-notes
 /+  *test-agent, restore=harness-restore, hd=harness-hand, local=harness-local-mcp
+/=  cron  /tests-integration/harness-schedule
 /=  transport  /tests-integration/harness-runner
 /=  ledger  /tests/harness-hand
 /=  notes  /tests-integration/harness-notes
@@ -36,9 +37,42 @@
   %-  set-scry-gate
   |=  p=path
   ?:  ?=([%gx @ %harness-tlon @ %restore %noun ~] p)  `!>(`(unit @uv)``0v42)
-  ?:  ?=([%gx @ %harness-tlon @ %restore %holds %noun ~] p)
-    `!>(`(map @uv @p)`(my ~[[0v9 ~nec]]))
+  ?:  ?=([%gx @ %harness-tlon @ %restore %plan %noun ~] p)
+    `!>(`plan:restore`[(my ~[[0v9 ~nec]]) ~])
+  ::  The fresh hand runs but has no authority until the commit.
+  ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] p)  `!>(*peer-trust:t)
+  ?:  ?=([%gu @ %harness-tlon *] p)  `!>(&)
+  ?:  ?=([%gx @ %harness-tlon @ %authority *] p)
+    `!>(`hand-authority:adapter`[| ~])
   `!>(|)
+::
+++  test-a-future-tlon-job-stays-active-until-the-restored-hand-can-authorize-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  bak  fixture:cron
+  =/  job  (tlon-job:cron ~nec owner-dm:cron)
+  =.  next.job  (add today ~h1)
+  =.  schedules.bak  (my ~[[0v1 job]])
+  =.  bindings.hands.bak
+    %-  my
+    :~  ['source-binding' ['tlon' owner-dm:cron 'source' ~['~nec'] &]]
+        ['schedule-0v1' ['tlon' owner-dm:cron 'schedule-0v1' ~['~nec'] &]]
+    ==
+  ;<  ~  bind:m  start
+  ;<  *  bind:m  (do-poke %egg-any (egg !>(bak)))
+  ;<  *  bind:m  (do-agent /restore/0v42 [~zod %harness-tlon] [%poke-ack ~])
+  ;<  saved=vase  bind:m  get-save
+  =/  db  !<(current-state saved)
+  ;<  ~  bind:m  (ex-equal !>((~(got by schedules.db) 0v1)) !>(job))
+  ;<  ~  bind:m  (ex-equal !>(schedule-wake.db) !>(`+(today)))
+  =/  lanes  (my ~[['source' (tlon-lane:cron ~nec owner-dm:cron ~)]])
+  ;<  ~  bind:m  (set-scry-gate (tlon-scry:cron lanes))
+  ;<  ~  bind:m  (wait ~s1)
+  ;<  *  bind:m  (do-arvo /schedules/(scot %da +(today)) [%behn %wake ~])
+  ;<  awake=vase  bind:m  get-save
+  =/  after  !<(current-state awake)
+  (ex-equal !>((~(got by schedules.after) 0v1)) !>(job))
 ::
 ++  test-an-interrupted-disabled-create-pauses-the-job-and-run-binding
   %-  eval-mare
@@ -169,9 +203,9 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  id  id:ledger
-  =/  pending  (fence:restore completed:ledger today)
-  =/  claimed  (fence:restore claimed:ledger today)
-  =/  queued  (fence:restore admitted:ledger today)
+  =/  pending  (fence:restore completed:ledger today ~)
+  =/  claimed  (fence:restore claimed:ledger today ~)
+  =/  queued  (fence:restore admitted:ledger today ~)
   =/  late  (apply:hd claimed [%receipt-at 'chat' id 'worker-1' 1 %delivered 'post'] today)
   %+  ex-equal
     !>  ?&  =(%uncertain status:(~(got by outbox.pending) id))
@@ -179,9 +213,41 @@
             ?=(%| -.late)
             =(~ queue.queued)
             =(%cancelled phase:(~(got by observations.queued) id))
-            =(claimed (fence:restore claimed today))
+            =(claimed (fence:restore claimed today ~))
         ==
   !>(&)
+::
+++  test-only-the-matching-send-supplies-restore-evidence
+  %-  eval-mare
+  =/  db  claimed:ledger
+  =/  id  id:ledger
+  =/  pub  (~(got by outbox.db) id)
+  =.  outbox.db  (~(put by outbox.db) id pub(hand 'tlon', worker 'harness-tlon'))
+  =/  sent=delivery:t  [1 %send %uncertain 'message-id' `[%dm ~nec ~]]
+  =/  saved  (fence:restore db today (my ~[[id sent]]))
+  =/  stale  (fence:restore db today (my ~[[id sent(attempt 2)]]))
+  =/  row  (~(got by outbox.saved) id)
+  ?>  ?=(^ receipts.row)
+  %+  ex-equal
+    !>  ?&  =(%uncertain status.row)
+            =('' worker.row)
+            =('message-id' external.row)
+            =('dm/~nec message-id' external.i.receipts.row)
+            =('' external:(~(got by outbox.stale) id))
+        ==
+  !>(&)
+::
+++  test-restore-refuses-to-replace-local-reviewer-wording
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  start
+  ;<  *  bind:m
+    (do-poke %harness-action !>(`action:h`[%proactive-wording 'Review carefully.']))
+  ;<  before=vase  bind:m  get-save
+  ;<  ~  bind:m  (ex-fail (do-poke %egg-any (egg !>(backup))))
+  ;<  saved=vase  bind:m  get-save
+  (ex-equal saved before)
 ::
 ++  test-restore-does-not-spend-a-manual-resolution
   %-  eval-mare
@@ -189,7 +255,7 @@
   =/  db  completed:ledger
   =/  full=control:hh  [32 (reap 32 [today 32 %failed 'failed'])]
   =.  controls.db  (~(put by controls.db) id full)
-  =/  restored  (fence:restore db today)
+  =/  restored  (fence:restore db today ~)
   =/  after  (get-control:hd restored id)
   %+  ex-equal
     !>  ?&  =(%uncertain status:(~(got by outbox.restored) id))
@@ -206,8 +272,8 @@
   ;<  live=current-state  bind:m  get-state:notes
   =/  bak  backup
   =.  sessions.bak  (~(put by sessions.bak) '~proactive' [~ 12])
-  =/  user  (head:restore live bak ~zod today)
-  =/  review  (head:restore live bak(running.proactivity &) ~zod today)
+  =/  user  (head:restore live bak ~zod today ~)
+  =/  review  (head:restore live bak(running.proactivity &) ~zod today ~)
   %+  ex-equal
     !>  ?&  (~(has by sessions.user) '~proactive')
             !(~(has by sessions.review) '~proactive')
@@ -256,8 +322,8 @@
   =.  local-mcp-seen.live  1
   ;<  ~  bind:m  (ex-equal !>((fresh:restore live ~zod)) !>(|))
   =.  mcp-servers.live  registry:(ensure:local ~ 0 ~zod &)
-  =/  db  (head:restore live backup ~zod today)
-  =/  pending  (head:restore live fixture:notes ~zod today)
+  =/  db  (head:restore live backup ~zod today ~)
+  =/  pending  (head:restore live fixture:notes ~zod today ~)
   =/  write  (need pending.workspace-notes.pending)
   %+  ex-equal
     !>  ?&  =('local' api-key.db)

@@ -2,9 +2,10 @@
 /-  *harness-store, h=harness, hh=harness-hand, cr=harness-cron,
     wc=harness-work-control, runner=harness-runner, t=harness-tlon
 /+  local=harness-local-mcp, pa=harness-proactivity, wire=harness-provider-wire
-/+  automation=harness-tlon-automation
+/+  automation=harness-tlon-automation, tlon=harness-tlon-policy
 /+  hl=harness, hd=harness-hand, policy=harness-defaults, calendar=harness-schedule
 |%
++$  plan  [pauses=(map @uv @p) sends=(map @uv delivery:t)]
 ++  unpack
   |=  [=bowl:gall payload=vase]
   ^-  vase
@@ -29,7 +30,7 @@
 ::  Even a pending publication may have been sent since the snapshot.
 ::  Advance its attempt and leave the outcome to explicit reconciliation.
 ++  fence
-  |=  [db=state:hh now=@da]
+  |=  [db=state:hh now=@da sends=(map @uv delivery:t)]
   ^+  db
   =.  queue.db  ~
   =.  active.db  ~
@@ -43,12 +44,30 @@
   ::  A restore invalidates the old worker without consuming a manual
   ::  resolution, even when the operator has used the last one.
   =/  control  (get-control:hd acc id)
+  ::  The hand can have dispatched before the head gets its receipt.
+  ::  Copy evidence only for the claiming worker's exact attempt. Keep the
+  ::  original binding address even when a failure went somewhere else.
+  =/  sent  (~(get by sends) id)
+  =/  [external=@t evidence=@t]
+    ?.  ?&  ?=(^ sent)
+            =(%claimed status.pub)
+            =('tlon' hand.pub)
+            =('harness-tlon' worker.pub)
+            =(attempt.control attempt.u.sent)
+            ?=(?(%send %receipt) stage.u.sent)
+            !=('' external.u.sent)
+        ==
+      [external.pub external.pub]
+    :-  external.u.sent
+    ?~  target.u.sent  external.u.sent
+    (rap 3 (address:tlon u.target.u.sent) ' ' external.u.sent ~)
   =.  controls.acc  (~(put by controls.acc) id control(attempt +(attempt.control)))
   =/  updated=publication:hh
     %=  pub
       status  %uncertain
       worker  ''
-      receipts  [[now %uncertain '' external.pub] receipts.pub]
+      external  external
+      receipts  [[now %uncertain '' evidence] receipts.pub]
     ==
   acc(outbox (~(put by outbox.acc) id updated))
 ::
@@ -107,6 +126,7 @@
       =(~ compaction.summary-models.live)
       =(~ lcm.summary-models.live)
       =([%brave ''] search-config.live)
+      =('' wording.proactivity.live)
       =('' preferences.proactivity.live)
       on.proactivity.live
       =(~ project-clients.live)
@@ -122,7 +142,7 @@
   ==
 ::
 ++  head
-  |=  [live=current-state bak=current-state our=@p now=@da]
+  |=  [live=current-state bak=current-state our=@p now=@da sends=(map @uv delivery:t)]
   ^+  bak
   ~|  %restore-requires-fresh-harness
   ?>  (fresh live our)
@@ -138,7 +158,7 @@
     ==
   =.  bak  (drop-review bak)
   =.  sessions.bak  (~(run by sessions.bak) close-turn)
-  =.  hands.bak  (fence hands.bak now)
+  =.  hands.bak  (fence hands.bak now sends)
   =.  schedules.bak  (~(run by schedules.bak) |=(job=schedule:cr (schedule job now)))
   =.  timers.bak
     %-  malt

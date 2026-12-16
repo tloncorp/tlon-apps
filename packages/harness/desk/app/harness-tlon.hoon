@@ -151,8 +151,9 @@
     ?>  =(our.bowl src.bowl)
     ?+  path  (on-peek:def path)
       [%x %restore ~]  ``noun+!>(`(unit @uv)`?~(staged-egg ~ `ticket.u.staged-egg))
-        [%x %restore %holds ~]
-      ``noun+!>((holds:restore bak:(need staged-egg)))
+        [%x %restore %plan ~]
+      =/  bak  bak:(need staged-egg)
+      ``noun+!>(`plan:restore`[(holds:restore bak) deliveries.bak])
       [%x %state ~]  ``noun+!>(state)
       [%x %status ~]  ``json+!>(status:cor)
       ::  Trust consumers must not render cron jobs or read head ledgers.
