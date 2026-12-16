@@ -1068,8 +1068,10 @@ Hosted mode reads the ship's `%genuine` identity and asks the fixed
 `https://memex.tlon.network/v1/<ship>/upload` endpoint for an upload URL, with the
 exact file name, byte count and MIME type. Memex owns cloud authentication/signing;
 no static cloud keys or workload-identity credentials are copied into Harness.
-The returned GCS upload URL is used unchanged, with matching content type and
-cache-control headers. Only its separate public file URL reaches the model.
+The signed Google Cloud Storage URL can name the bucket in the hostname or
+the path. Harness checks that it names the same bucket and object as the
+public URL, then uses the signed URL unchanged with matching content type
+and cache-control headers. Only the public URL reaches the model.
 The identity token is never sent to the image source or storage PUT. Arbitrary
 custom presigning endpoints are not supported, even if `presignedUrl` is populated.
 
