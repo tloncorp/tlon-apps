@@ -469,9 +469,16 @@ A snapshot cannot tell whether a message or write completed on the source
 pier after export. For an uncertain notebook creation, Harness observes
 both the notebook receipt and the first note's receipt without sending
 either write again. For a confirmed `/work` action, the matching receipt
-also settles `/work result`. Check `notes-status` and inspect the notebook
-before using `notes-release` with
-observation.
+also settles `/work result`. While the receipt is pending, the operation
+can block other document changes.
+
+Call `harness/workspace` with `{"action":"notes-status"}` and inspect the
+notebook for the change. If no receipt is coming and you want to stop
+observation, copy `pending.id` from that result. The separate
+`pending.requestId` identifies the native Notes request. For an operation
+with ID `0v1`, call `harness/workspace` with
+`{"action":"notes-release","args":{"id":"0v1","confirm":"release 0v1"}}`.
+This releases the pending operation without undoing any write.
 
 The hand requests revocation of outstanding secure-entry forms and wallet
 requests that have a saved URL or request ID. Inspect the external service

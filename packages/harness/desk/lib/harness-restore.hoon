@@ -102,16 +102,17 @@
   |=  db=state:runner
   ^+  db
   =.  registry.db  (~(run by registry.db) cancel-runner)
-  ::  Acknowledging a prompt removes its event while the runner can still
-  ::  be working. Deliver a fresh cancellation after its saved cursor.
+  ::  A runner can journal and claim a prompt before its acknowledgement
+  ::  arrives. A claimed attempt needs a cancel beyond that journal cursor.
   =.  registry.db
     %+  roll  ~(val by jobs.db)
     |=  [job=job:runner acc=_registry.db]
     =/  id  runner.request.job
     =/  r  (~(got by acc) id)
-    ?:  %+  lien  ~(val by events.r)
-        |=(event=json =(attempt.request.job (str:wire event 'attemptId')))
-      acc
+    =/  buffered
+      %+  lien  ~(val by events.r)
+      |=(event=json =(attempt.request.job (str:wire event 'attemptId')))
+    ?:  &(!claimed.job buffered)  acc
     =/  value  (envelope:transport request.job(body ~) 'cancel')
     =/  queued  (enqueue:transport r value)
     ?>  ?=(%& -.queued)
@@ -287,17 +288,27 @@
   =.  names.automation.bak
     %+  roll  ~(tap by edits.automation.bak)
     |=  [[request=@uv edit=task-edit:t] acc=_names.automation.bak]
-    ?.  ?&  ?=(%created -.answer.edit)
-            ?=(~ open.edit)
-            ?=(^ names.edit)
-            =(owner.policy.bak `owner.edit)
-        ==
-      acc
-    =/  id  (job-id:automation request)
+    ?.  &(?=(~ open.edit) ?=(^ names.edit) =(owner.policy.bak `owner.edit))  acc
+    =/  id  id.u.names.edit
     =/  job  (~(get by schedules) id)
     ?~  job  acc
-    ?.  &((owned:automation u.job owner.edit) =(id id.u.names.edit))  acc
-    (~(put by acc) id task-names.u.names.edit)
+    ?.  (owned:automation u.job owner.edit)  acc
+    ?:  ?=(%created -.answer.edit)
+      ?.  =(id (job-id:automation request))  acc
+      (~(put by acc) id task-names.u.names.edit)
+    ::  The head can apply the edit before the hand sees its result.
+    ::  Keep only the cadence confirmed by the head, so a replay of an
+    ::  unanchored interval counts from the edit, not the restore.
+    ?.  ?=(%updated -.answer.edit)  acc
+    =/  every  every.task-names.u.names.edit
+    ?.  ?&  =(id.answer.edit (scot %uv id))
+            ?=(^ every)
+            =('UTC' timezone.u.job)
+            =(expression.u.every expression.u.job)
+        ==
+      acc
+    =/  prior  (~(gut by acc) id *task-names:t)
+    (~(put by acc) id prior(every every))
   ::  Treat a posted form or wallet request as an expired card. Its
   ::  timeout can only revoke it. Keep the server identity until then.
   =.  browser-entries.bak

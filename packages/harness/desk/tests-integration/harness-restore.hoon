@@ -1,9 +1,12 @@
 ::  Exercise the actual %egg-any entry points without delivering their effects.
 /-  *harness-store, t=harness-tlon, hh=harness-hand, cr=harness-cron, n=notes
 /-  r=harness-runner, h=harness, adapter=harness-adapter, wc=harness-work-control
+/-  sa=steward-automation
 /+  runner=harness-runner, native=harness-notes
+/+  automation=harness-tlon-automation, scheduler=harness-schedule
 /+  *test-agent, restore=harness-restore, hd=harness-hand, local=harness-local-mcp
 /=  cron  /tests-integration/harness-schedule
+/=  tasks  /tests/harness-tlon-automation
 /=  transport  /tests-integration/harness-runner
 /=  ledger  /tests/harness-hand
 /=  notes  /tests-integration/harness-notes
@@ -73,6 +76,36 @@
   ;<  awake=vase  bind:m  get-save
   =/  after  !<(current-state awake)
   (ex-equal !>((~(got by schedules.after) 0v1)) !>(job))
+::
+++  test-replaying-an-applied-interval-edit-keeps-its-anchor
+  %-  eval-mare
+  =/  bak  *state-13:t
+  =.  owner.policy.bak  `~nec
+  =/  job  (~(got by schedules:tasks) 0v1)
+  =/  prior  *task-names:t
+  =.  every.prior  `[~h1 now:tasks '0 * * * *']
+  =.  names.automation.bak  (my ~[[0v1 prior]])
+  =/  task  *task:v1:sa
+  =.  schedule.task  `[%every `~m15 ~]
+  =/  =edit:v1:sa  [%update '0v1' task]
+  =/  planned  (plan:tasks edit names.automation.bak)
+  ?>  ?=(%& -.planned)
+  =/  pending  p.planned
+  ?>  ?=([[%edit *] ~] steps.pending)
+  =/  applied  (editable:scheduler 0v1 job args.i.steps.pending now:tasks)
+  =.  edits.automation.bak  (my ~[[0v9 pending(steps ~)]])
+  =/  saved  (my ~[[0v1 applied]])
+  =/  later  (add now:tasks ~m7)
+  =/  db  (hand:restore bak saved later)
+  =/  retry
+    %:  plan:automation  edit  0v9  later  ~nec  saved  names.automation.db
+      binding:tasks  can-fail:tasks
+    ==
+  ?>  ?=(%& -.retry)
+  =/  unapplied  (hand:restore bak schedules:tasks later)
+  %+  ex-equal
+    !>([names.p.retry names.automation.unapplied])
+  !>([names.pending names.automation.bak])
 ::
 ++  test-an-interrupted-disabled-create-pauses-the-job-and-run-binding
   %-  eval-mare
@@ -312,6 +345,13 @@
   !>([~ 2 4 (envelope:runner job(body ~) 'cancel')])
 ::
 ++  test-a-runner-reconnects-before-a-discarded-prompt
+  (reconnect |)
+::
+++  test-a-claimed-prompt-gets-a-cancellation-beyond-the-runners-cursor
+  (reconnect &)
+::
+++  reconnect
+  |=  claimed=?
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -322,16 +362,17 @@
   =/  prompt  (envelope:runner job 'prompt')
   =.  row  row(next 3, acknowledged 1, events (my ~[[2 prompt]]))
   =.  registry.runners.bak  (~(put by registry.runners.bak) 'laptop' row)
+  =.  jobs.runners.bak  (my ~[['turn-1' [job today claimed |]]])
   ;<  *  bind:m  (do-poke %egg-any (egg !>(bak)))
   ;<  *  bind:m  (do-agent /restore/0v42 [~zod %harness-tlon] [%poke-ack ~])
   =/  req  (request:transport '')
   =.  req
     %=  req  method.request  %'GET'  body.request  ~  header-list.request
-        [['last-event-id' '1'] header-list.request.req]
+        [['last-event-id' ?:(claimed '2' '1')] header-list.request.req]
     ==
   ;<  cards=(list card)  bind:m  (do-http:transport %resume req)
   ;<  ~  bind:m  (ex-equal !>((code:transport cards)) !>(200))
-  =/  cancel  (frame:runner 2 (envelope:runner job(body ~) 'cancel'))
+  =/  cancel  (frame:runner ?:(claimed 3 2) (envelope:runner job(body ~) 'cancel'))
   =/  data  (as-octs:mimes:html (cat 3 ': connected\0a\0a' cancel))
   =/  expected=card
     [%give %fact ~[/http-response/resume] %http-response-data !>(`(unit octs)`(some data))]
