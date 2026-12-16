@@ -1,4 +1,4 @@
-import { NavigationContext, StackActions } from '@react-navigation/native';
+import { NavigationContext } from '@react-navigation/native';
 import {
   type BucketsEntry,
   type BucketsFlag,
@@ -48,6 +48,7 @@ import {
   BucketsSearchScreen,
 } from '../../ui/components/BucketsChannel';
 import { resolveContactNameProps } from '../../ui/components/contactNameResolver';
+import { pushBucketEntry } from './bucketEntryRoute';
 import { buildBucketFolderCounts } from './bucketFolderCounts';
 import { bucketLinkCopiedMessage, copyPendingText } from './bucketLinkCopy';
 import { imagePickerAssetsToBucketUploadCandidates } from './bucketMediaPicker';
@@ -341,22 +342,11 @@ export function BucketsLiveChannel({
 
   const pushEntryRoute = useCallback(
     (item: Pick<BucketItem, 'id' | 'kind'>) => {
-      const groupId = channel.groupId ?? undefined;
       navigation?.dispatch(
-        item.kind === 'folder'
-          ? StackActions.push('BucketFolder', {
-              channelId: channel.id,
-              folderId: Number(item.id),
-              groupId,
-            })
-          : StackActions.push('BucketFile', {
-              channelId: channel.id,
-              entryId: Number(item.id),
-              groupId,
-            })
+        pushBucketEntry(channel, { kind: item.kind, id: Number(item.id) })
       );
     },
-    [channel.groupId, channel.id, navigation]
+    [channel, navigation]
   );
 
   // The split opens folders and files in place. Narrowed with one open, that
