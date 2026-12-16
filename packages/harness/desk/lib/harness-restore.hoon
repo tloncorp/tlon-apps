@@ -2,7 +2,7 @@
 /-  *harness-store, h=harness, hh=harness-hand, cr=harness-cron,
     wc=harness-work-control, runner=harness-runner, t=harness-tlon
 /+  local=harness-local-mcp, pa=harness-proactivity, wire=harness-provider-wire
-/+  automation=harness-tlon-automation, tlon=harness-tlon-policy
+/+  automation=harness-tlon-automation, tlon=harness-tlon-policy, transport=harness-runner
 /+  hl=harness, hd=harness-hand, policy=harness-defaults, calendar=harness-schedule
 |%
 +$  plan  [pauses=(map @uv @p) sends=(map @uv delivery:t)]
@@ -98,6 +98,26 @@
     (put:wire (put:wire event 'type' [%s 'cancel']) 'request' ~)
   r
 ::
+++  cancel-runners
+  |=  db=state:runner
+  ^+  db
+  =.  registry.db  (~(run by registry.db) cancel-runner)
+  ::  Acknowledging a prompt removes its event while the runner can still
+  ::  be working. Deliver a fresh cancellation after its saved cursor.
+  =.  registry.db
+    %+  roll  ~(val by jobs.db)
+    |=  [job=job:runner acc=_registry.db]
+    =/  id  runner.request.job
+    =/  r  (~(got by acc) id)
+    ?:  %+  lien  ~(val by events.r)
+        |=(event=json =(attempt.request.job (str:wire event 'attemptId')))
+      acc
+    =/  value  (envelope:transport request.job(body ~) 'cancel')
+    =/  queued  (enqueue:transport r value)
+    ?>  ?=(%& -.queued)
+    (~(put by acc) id p.queued)
+  db(jobs ~, wake ~)
+::
 ++  schedule
   |=  [job=schedule:cr now=@da pause=(unit @p)]
   ^+  job
@@ -119,6 +139,7 @@
       =(~ skills.live)
       =(~ staged.live)
       =(~ records.knowledge.live)
+      !enabled.dreaming.maintenance.knowledge.live
       =(0 writes.workspace.live)
       =(~ book.workspace-notes.live)
       =(~ pending.workspace-notes.live)
@@ -169,16 +190,25 @@
     ?:  (gth at.timer now)  `[key timer]
     ?~  every.timer  ~
     `[key timer(at (add now u.every.timer))]
+  ::  A Notes receipt can still settle a confirmed work request. Detach
+  ::  client replies but keep this local result route through observation.
+  =/  linked=(unit @uv)
+    ?~  pending.workspace-notes.bak  ~
+    =/  reply  reply.u.pending.workspace-notes.bak
+    ?.(?=(%work -.reply) ~ `id.reply)
   =.  requests.work-controls.bak
-    %-  ~(run by requests.work-controls.bak)
-    |=  r=request:wc
+    %-  malt
+    %+  turn  ~(tap by requests.work-controls.bak)
+    |=  [id=@uv r=request:wc]
+    :-  id
     ?.  ?=(?(%pending %running) status.r)  r
+    ?:  &(=(%running status.r) =(`id linked))  r
     r(status %failed, result `[%| interrupted])
   =.  peer-receipts.bak
     %-  ~(run by peer-receipts.bak)
     |=  r=peer-receipt:h
     ?^(result.r r r(result `[%| interrupted]))
-  =.  registry.runners.bak  (~(run by registry.runners.bak) cancel-runner)
+  =.  runners.bak  (cancel-runners runners.bak)
   %=  bak
     acp-through  acp-through.live
     acp-prompts  ~
@@ -188,8 +218,6 @@
     waiting.xai-auth  ~
     hosted  hosted.live
     model-requests  ~
-    jobs.runners  ~
-    wake.runners  ~
     search-requests  ~
     local-mcp  ~
     streams  ~
@@ -202,7 +230,7 @@
     pending.workspace-notes
       ?~  pending.workspace-notes.bak  ~
       =/  prior  u.pending.workspace-notes.bak
-      `prior(sent &, uncertain &, reply detached-reply)
+      `prior(sent &, uncertain &, reply ?^(linked reply.prior detached-reply))
     connected.workspace-notes  |
     schedule-wake  ~
     wake.knowledge  ~
@@ -267,6 +295,15 @@
     ?~  job  acc
     ?.  &((owned:automation u.job owner.edit) =(id id.u.names.edit))  acc
     (~(put by acc) id task-names.u.names.edit)
+  ::  Treat a posted form or wallet request as an expired card. Its
+  ::  timeout can only revoke it. Keep the server identity until then.
+  =.  browser-entries.bak
+    %-  malt
+    %+  murn  ~(tap by browser-entries.bak)
+    |=  [id=@uv entry=browser-entry:t]
+    ^-  (unit [@uv browser-entry:t])
+    ?.  ?=(?(%post %wait %check) -.phase.entry)  ~
+    `[id now %post result.phase.entry]
   ::  Head history is authoritative. The next Activity fact starts at the
   ::  restore boundary, and Steward gets the head's current schedule set.
   %=  bak
@@ -287,10 +324,12 @@
     computing  ~
     listeners  ~
     uploads  ~
-    browser-entries  ~
     tool-receipts
-      %-  ~(run by tool-receipts.bak)
-      |=  r=tool-receipt:t
+      %-  malt
+      %+  turn  ~(tap by tool-receipts.bak)
+      |=  [id=@uv r=tool-receipt:t]
+      :-  id
+      ?:  (~(has by browser-entries.bak) id)  r
       ?:(=(%sending stage.r) r(stage %uncertain, body interrupted) r)
     wake  ~
   ==

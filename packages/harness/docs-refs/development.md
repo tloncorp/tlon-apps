@@ -415,7 +415,8 @@ export.
 Restore the ship's Groups and Notes data first. Install Harness fresh and
 leave clients disconnected until the restore completes. A populated head or
 hand refuses replacement. Configuring Context Lens, including opting out,
-or removing the discovered MCP proxy counts as a configuration change.
+enabling Dreaming or removing the discovered MCP proxy counts as a
+configuration change.
 The destination keeps its ACP connections and sequence numbers. The
 source's ACP queues, browser sessions and HTTP requests stay on the
 source pier.
@@ -467,12 +468,17 @@ the ID when known. Check that destination before resolving the effect.
 A snapshot cannot tell whether a message or write completed on the source
 pier after export. For an uncertain notebook creation, Harness observes
 both the notebook receipt and the first note's receipt without sending
-either write again. Check
-`notes-status` and inspect the notebook before using `notes-release` with
-the confirmed operation ID to stop observation.
+either write again. For a confirmed `/work` action, the matching receipt
+also settles `/work result`. Check `notes-status` and inspect the notebook
+before using `notes-release` with
+observation.
+
+The hand requests revocation of outstanding secure-entry forms and wallet
+requests that have a saved URL or request ID. Inspect the external service
+before retrying. Revocation cannot undo an action that already completed.
 
 Connected runners keep their event sequence. A runner reconnecting from its
-saved cursor receives cancellations for outstanding prompts. If the local
+saved cursor receives cancellations even for acknowledged prompts. If the local
 journal is ahead of the backup, the ship can reject a connection or result
 with HTTP 409. Stop the runner, keep its journal and inspect local work for
 effects that already happened. Revoke the old connection in Settings →

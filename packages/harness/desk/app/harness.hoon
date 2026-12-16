@@ -2217,6 +2217,10 @@
     ==
   =/  saved=live-state  state
   =/  next  saved(workspace-notes workspace-notes.saved(pending ~))
+  =?  work-controls.next  ?=(%work -.reply.pending)
+    %:  complete:work-control  work-controls.next  id.reply.pending
+      [%| 'Notes observation released. Check the document before retrying.']
+    ==
   =.  workspace.next
     %:  record:workspace-lib
       workspace.next
@@ -2245,6 +2249,8 @@
   =/  saved=live-state  state
   =/  next
     saved(workspace-notes workspace-notes.saved(pending ?:(uncertain `pending(uncertain &) ~)))
+  ::  A lost watch leaves a work request observable through notes-resume.
+  ?:  &(uncertain ?=(%work -.reply.pending))  `next
   [~[(notes-reply reply.pending [%| message])] next]
 ::
 ++  notes-result
@@ -2335,7 +2341,8 @@
   =.  folder.workspace-notes  +(id.notebook.summary)
   ::  The source may have written the first note after export. Observe
   ::  that receipt without dispatching another write on the restored pier.
-  =/  observe-only  &(uncertain.pending =(reply.pending detached-reply:restore))
+  =/  observe-only
+    &(uncertain.pending |(=(reply.pending detached-reply:restore) ?=(%work -.reply.pending)))
   =.  pending
     %=  pending
       stage  %write

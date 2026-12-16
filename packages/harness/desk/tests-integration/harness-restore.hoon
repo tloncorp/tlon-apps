@@ -1,6 +1,6 @@
 ::  Exercise the actual %egg-any entry points without delivering their effects.
 /-  *harness-store, t=harness-tlon, hh=harness-hand, cr=harness-cron, n=notes
-/-  r=harness-runner, h=harness, adapter=harness-adapter
+/-  r=harness-runner, h=harness, adapter=harness-adapter, wc=harness-work-control
 /+  runner=harness-runner, native=harness-notes
 /+  *test-agent, restore=harness-restore, hd=harness-hand, local=harness-local-mcp
 /=  cron  /tests-integration/harness-schedule
@@ -298,6 +298,19 @@
         ==
   !>(&)
 ::
+++  test-an-acknowledged-runner-job-gets-a-new-cancellation
+  %-  eval-mare
+  =/  db  runners:saved:transport
+  =/  row  (~(got by registry.db) 'laptop')
+  =/  job=request:r  ['laptop' 'dm' 1 %turn 'turn-1' 0v0 [%o ~]]
+  =.  jobs.db  (my ~[['turn-1' [job today & |]]])
+  =.  registry.db  (my ~[['laptop' row(next 3, acknowledged 2, events ~)]])
+  =/  restored  (cancel-runners:restore db)
+  =/  after  (~(got by registry.restored) 'laptop')
+  %+  ex-equal
+    !>([jobs.restored acknowledged.after next.after (~(got by events.after) 3)])
+  !>([~ 2 4 (envelope:runner job(body ~) 'cancel')])
+::
 ++  test-a-runner-reconnects-before-a-discarded-prompt
   %-  eval-mare
   =/  m  (mare ,~)
@@ -334,6 +347,8 @@
   =.  api-key.live  'local'
   =.  acp-through.live  (my ~[['client' 7]])
   ;<  ~  bind:m  (ex-equal !>((fresh:restore live ~zod)) !>(&))
+  ;<  ~  bind:m
+    (ex-equal !>((fresh:restore live(enabled.dreaming.maintenance.knowledge &) ~zod)) !>(|))
   =.  local-mcp-seen.live  1
   ;<  ~  bind:m  (ex-equal !>((fresh:restore live ~zod)) !>(|))
   =.  mcp-servers.live  registry:(ensure:local ~ 0 ~zod &)
@@ -376,7 +391,12 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  start
-  ;<  *  bind:m  (do-poke %egg-any (egg !>(fixture:notes)))
+  =/  bak  fixture:notes
+  =/  prior  (need pending.workspace-notes.bak)
+  =.  pending.workspace-notes.bak  `prior(reply [%work 0v3])
+  =/  work  *request:wc
+  =.  requests.work-controls.bak  (my ~[[0v3 work(status %running)]])
+  ;<  *  bind:m  (do-poke %egg-any (egg !>(bak)))
   ;<  *  bind:m  (do-agent /restore/0v42 [~zod %harness-tlon] [%poke-ack ~])
   =/  book  *notebook-summary:n
   =/  reply=response:v1:n  [request-id:notes %notebook book(flag [~zod %docs])]
@@ -401,6 +421,11 @@
     [next %ok %update [~zod %docs] today [%note 77 %created created]]
   ;<  done=(list card)  bind:m
     (do-agent observed notes-gill:notes [%fact %notes-response-1 !>(receipt)])
+  =/  bridge
+    %+  skim  done
+    |=(c=card ?=([%pass * %agent * %poke %harness-work-result *] c))
+  ?>  ?=([[%pass * %agent * %poke %harness-work-result *] ~] bridge)
+  ;<  *  bind:m  (do-poke %harness-work-result q.cage.task.q.i.bridge)
   ;<  after=current-state  bind:m  get-state:notes
   =/  link  (~(got by links.workspace-notes.after) 'doc')
   %+  ex-equal
@@ -410,6 +435,7 @@
             =(~ (sends:notes :(weld cards acknowledged done)))
             =(~ pending.workspace-notes.after)
             =(77 note.link)
+            =(%done status:(~(got by requests.work-controls.after) 0v3))
             (~(has by artifacts.workspace.after) 'doc')
         ==
   !>(&)
