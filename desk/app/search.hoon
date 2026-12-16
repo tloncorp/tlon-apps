@@ -193,8 +193,8 @@
   |=  [=wire error=(unit tang)]
   ^+  cor
   ?^  error
-    =?  armed  ?=([%drain ~] wire)  |
-    (emit (on-fail:log %wake [>wire< u.error]))
+    =.  cor  (emit (on-fail:log %wake [>wire< u.error]))
+    (emit %pass wire %arvo %b %wait (add now.bowl ~s5))
   ?+    wire  cor
       [%init ~]
     (rebuild sources)
@@ -267,17 +267,17 @@
   |=  want=(set source:v1:se)
   ^+  cor
   =/  todo=(list source:v1:se)  ~(tap in (~(int in want) sources))
-  =.  cor
-    |-  ^+  cor
-    ?~  todo  cor
+  =^  added=(list frontier:v1:se)  cor
+    =|  acc=(list frontier:v1:se)
+    |-  ^+  [acc cor]
+    ?~  todo  [acc cor]
     =.  cor  (forget i.todo)
     ?~  bf=(get-backfill i.todo)  $(todo t.todo)
-    =/  ss=(list frontier:v1:se)  seeds.u.bf
-    =.  frontiers
-      |-  ^-  (list frontier:v1:se)
-      ?~  ss  frontiers
-      $(ss t.ss, frontiers (insert-frontier i.ss frontiers))
-    $(todo t.todo)
+    $(todo t.todo, acc (weld $:seeds.u.bf acc))
+  =.  frontiers
+    %+  sort  (weld added frontiers)
+    |=  [a=frontier:v1:se b=frontier:v1:se]
+    (gth recent.a recent.b)
   arm
 ::
 ++  agent

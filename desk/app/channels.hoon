@@ -1478,43 +1478,85 @@
 ::
 ++  search-backfill
   ^-  backfill:v1:se
-  :-  %+  murn  ~(tap by v-channels)
+  :-  |.
+      %+  murn  ~(tap by v-channels)
       |=  [n=nest:c ch=v-channel:c]
       ^-  (unit frontier:v1:se)
       ?~  latest=(ram:on-v-posts:c posts.ch)  ~
-      `[key.u.latest [%channel n ~]]
+      `[key.u.latest [%channel n ~ ~]]
   |=  [cur=cursor:v1:se limit=@ud]
   ^-  batch:v1:se
   ?.  ?=(%channel -.cur)  [~ ~]
   ?.  ?=(?(%chat %heap %diary) kind.nest.cur)  [~ ~]
+  ?:  =(0 limit)  [~ ~]
   =/  n=nest:c  [kind.nest.cur host.nest.cur name.nest.cur]
   ?~  ch=(~(get by v-channels) n)  [~ ~]
+  =/  ca  (ca-abed:ca-core n)
+  =/  older-after
+    |=  id=id-post:c
+    ^-  (unit frontier:v1:se)
+    =/  more  (bat:mo-v-posts:c posts.u.ch `id 1)
+    ?~  more  ~
+    `[-.i.more [%channel nest.cur `id ~]]
+  ::  continue mid-thread if .reply is set
+  ?^  reply.cur
+    ?~  before.cur  [~ ~]
+    =/  pid=id-post:c  u.before.cur
+    ?~  pm=(get:on-v-posts:c posts.u.ch pid)  [~ (older-after pid)]
+    ?:  ?=(%| -.u.pm)  [~ (older-after pid)]
+    =*  p  +.u.pm
+    =/  rls  (tab:on-v-replies:c replies.p reply.cur limit)
+    ?~  rls  [~ (older-after pid)]
+    =/  entries=(list entry:v1:se)
+      %+  murn  rls
+      |=  [rid=id-reply:c mr=(may:c v-reply:c)]
+      ^-  (unit entry:v1:se)
+      ?:  ?=(%| -.mr)  ~
+      =*  r  +.mr
+      `(ca-entry:ca id.p `id.r '' content.r author.r sent.r)
+    =/  last-rid=id-reply:c  -:(rear rls)
+    =/  more-r  (tab:on-v-replies:c replies.p `last-rid 1)
+    ?^  more-r
+      [entries `[pid [%channel nest.cur `pid `last-rid]]]
+    [entries (older-after pid)]
   =/  ls=(list [id=id-post:c m=(may:c v-post:c)])
+    %-  flop
     ?~  before.cur
       (top:mo-v-posts:c posts.u.ch limit)
     (bat:mo-v-posts:c posts.u.ch before.cur limit)
   ?~  ls  [~ ~]
-  =/  ca  (ca-abed:ca-core n)
-  =/  entries=(list entry:v1:se)
-    %-  zing
-    %+  turn  ls
-    |=  [id=id-post:c m=(may:c v-post:c)]
-    ^-  (list entry:v1:se)
-    ?:  ?=(%| -.m)  ~
-    =*  p  +.m
-    :-  (ca-entry:ca id.p ~ (ca-title:ca meta.p) content.p author.p sent.p)
-    %+  murn  (tap:on-v-replies:c replies.p)
+  =/  out=(list entry:v1:se)  ~
+  =/  rem=@ud  limit
+  =/  last=id-post:c  id.i.ls
+  =/  ps=(list [id=id-post:c m=(may:c v-post:c)])  ls
+  |-  ^-  batch:v1:se
+  ?~  ps  [(flop out) (older-after last)]
+  ?:  =(0 rem)  [(flop out) (older-after last)]
+  =.  last  id.i.ps
+  ?:  ?=(%| -.m.i.ps)  $(ps t.ps)
+  =*  p  +.m.i.ps
+  =.  out  [(ca-entry:ca id.p ~ (ca-title:ca meta.p) content.p author.p sent.p) out]
+  =.  rem  (dec rem)
+  ?:  =(0 rem)
+    ?^  (pry:on-v-replies:c replies.p)
+      [(flop out) `[id.i.ps [%channel nest.cur `id.i.ps `*@da]]]
+    [(flop out) (older-after id.i.ps)]
+  =/  rls  (tab:on-v-replies:c replies.p ~ rem)
+  ?~  rls  $(ps t.ps)
+  =/  rentries=(list entry:v1:se)
+    %+  murn  rls
     |=  [rid=id-reply:c mr=(may:c v-reply:c)]
     ^-  (unit entry:v1:se)
     ?:  ?=(%| -.mr)  ~
     =*  r  +.mr
     `(ca-entry:ca id.p `id.r '' content.r author.r sent.r)
-  =/  oldest=id-post:c  id.i.ls
-  =/  more  (bat:mo-v-posts:c posts.u.ch `oldest 1)
-  =/  next=(unit frontier:v1:se)
-    ?~  more  ~
-    `[-.i.more [%channel nest.cur `oldest]]
-  [entries next]
+  =.  out  (weld (flop rentries) out)
+  =.  rem  (sub rem (lent rls))
+  =/  last-rid=id-reply:c  -:(rear rls)
+  =/  more-r  (tab:on-v-replies:c replies.p `last-rid 1)
+  ?^  more-r
+    [(flop out) `[id.i.ps [%channel nest.cur `id.i.ps `last-rid]]]
+  $(ps t.ps)
 ::
 ++  peek
   |=  =(pole knot)
@@ -1931,9 +1973,16 @@
   ++  ca-index
     |=  =r-channel:c
     ^+  ca-core
+    ?.  ?|  ?=([%post * %set *] r-channel)
+            ?=([%post * %essay *] r-channel)
+            ?=([%post * %reply * * %set *] r-channel)
+            ?=([%leave ~] r-channel)
+            ?=([%posts *] r-channel)
+        ==
+      ca-core
+    ?.  search-running  ca-core
     =/  acts=(list action:v1:se)  (ca-index-acts r-channel)
     ?~  acts  ca-core
-    ?.  search-running  ca-core
     %-  emil
     (turn acts |=(a=action:v1:se (unsafe:guard (submit:sh our.bowl a))))
   ::  +ca-index-acts: which submissions a response implies

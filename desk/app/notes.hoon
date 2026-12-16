@@ -799,7 +799,8 @@
 ::
 ++  search-backfill
   ^-  backfill:v1:se
-  :-  %+  murn  ~(tap by books)
+  :-  |.
+      %+  murn  ~(tap by books)
       |=  [=flag:n [* nbs=notebook-state:n]]
       ^-  (unit frontier:v1:se)
       =/  ns=(list note:n)  ~(val by notes.nbs)
@@ -810,22 +811,42 @@
         |-  ^-  @da
         ?~  rem  latest
         $(rem t.rem, latest `@da`(max latest updated-at.i.rem))
-      `[latest [%note flag 0]]
+      `[latest [%note flag ~]]
   |=  [cur=cursor:v1:se limit=@ud]
   ^-  batch:v1:se
   ?.  ?=(%note -.cur)  [~ ~]
+  ?:  =(0 limit)  [~ ~]
   ?~  item=(get-book book.cur)  [~ ~]
   =*  nbs  notebook-state.u.item
-  =/  ordered=(list note:n)
-    %+  sort  ~(val by notes.nbs)
+  =/  newer
     |=  [a=note:n b=note:n]
     ?:  =(updated-at.a updated-at.b)
       (gth id.a id.b)
     (gth updated-at.a updated-at.b)
-  =/  rest=(list note:n)  (slag skip.cur ordered)
-  =/  page=(list note:n)  (scag limit rest)
+  =/  below
+    |=  nt=note:n
+    ?~  before.cur  &
+    ?:  =(updated-at.nt at.u.before.cur)
+      (lth id.nt id.u.before.cur)
+    (lth updated-at.nt at.u.before.cur)
+  ::  keep only the top (limit + 1) newest notes below .before in one pass
+  =/  cap=@ud  +(limit)
+  =/  ns=(list note:n)  ~(val by notes.nbs)
+  =/  top=(list note:n)  ~
+  =.  top
+    |-  ^-  (list note:n)
+    ?~  ns  top
+    ?.  (below i.ns)  $(ns t.ns)
+    =/  ins=(list note:n)
+      =/  xs  top
+      |-  ^-  (list note:n)
+      ?~  xs  ~[i.ns]
+      ?:  (newer i.ns i.xs)  [i.ns xs]
+      [i.xs $(xs t.xs)]
+    $(ns t.ns, top (scag cap ins))
+  =/  page=(list note:n)  (scag limit top)
   ?~  page  [~ ~]
-  =/  after=(list note:n)  (slag limit rest)
+  =/  after=(list note:n)  (slag limit top)
   =/  entries=(list entry:v1:se)
     %+  turn  page
     |=  =note:n
@@ -838,9 +859,10 @@
         updated-at.note
         group.nbs
     ==
+  =/  last=note:n  (rear page)
   =/  next=(unit frontier:v1:se)
     ?~  after  ~
-    `[updated-at.i.after [%note book.cur (add skip.cur limit)]]
+    `[updated-at.i.after [%note book.cur `[updated-at.last id.last]]]
   [entries next]
 ::
 ++  peek

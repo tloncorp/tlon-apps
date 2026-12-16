@@ -42,7 +42,7 @@
   ?:  ?=([%gx @ %notes @ %v1 %search-backfill %noun ~] pax)
     :-  ~
     !>  ^-  backfill:v1:se
-        :-  ~
+        :-  |.(~)
         |=  [c=cursor:v1:se limit=@ud]
         [~ ~]
   ?:(?=([%gu @ @ @ %$ ~] pax) `!>(&) ~)
@@ -132,15 +132,16 @@
   %+  ex-cards-with-logs  caz
   ~[(ex-poke-wire /logs) (ex-arvo /init %b %wait now.b)]
 ::
-++  test-failed-wake-reports-to-logs
+++  test-failed-wake-reports-and-retries
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup
+  ;<  b=bowl  bind:m  get-bowl
   =/  why=tang  ~['index-failed']
   ;<  wake=(list card)  bind:m  (do-arvo /init [%behn %wake `why])
   %+  ex-cards-with-logs  wake
-  ~[(ex-poke-wire /logs)]
+  ~[(ex-poke-wire /logs) (ex-arvo /init %b %wait (add now.b ~s5))]
 ::
 ::  the whole point of the agent: a submission costs one timer and leaves
 ::  the index untouched until that timer fires
@@ -228,15 +229,16 @@
     ?:  ?=([%gx @ %notes @ %v1 %search-backfill %noun ~] pax)
       :-  ~
       !>  ^-  backfill:v1:se
-          :-  :~  [~2026.1.2 [%note old-book 0]]
-                  [~2026.1.5 [%note new-book 0]]
+          :-  |.
+              :~  [~2026.1.2 [%note old-book ~]]
+                  [~2026.1.5 [%note new-book ~]]
               ==
           |=  [c=cursor:v1:se limit=@ud]
           ^-  batch:v1:se
           ?.  ?=(%note -.c)  [~ ~]
           ?:  =(book.c new-book)
-            ?:  =(0 skip.c)
-              [~[e-new] `[~2026.1.3 [%note new-book 1]]]
+            ?~  before.c
+              [~[e-new] `[~2026.1.3 [%note new-book `[~2026.1.5 10]]]]
             [~[e-mid] ~]
           [~[e-old] ~]
     (producers-up pax)
@@ -246,21 +248,23 @@
   ;<  ~  bind:m  (ex-cards caz ~[(ex-arvo /drain [%b %wait ~2026.1.1])])
   ;<  n0=@ud  bind:m  docs-indexed
   ;<  ~  bind:m  (ex-equal !>(n0) !>(0))
-  ::  wake 1: newest batch (new-book @ ~2026.1.5) indexed first
+  ::  wake 1: newest batch (new-book @ ~2026.1.5 -> id 10) indexed first
   ;<  c1=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
   ;<  ~  bind:m  (ex-cards c1 ~[(ex-arvo /drain [%b %wait ~2026.1.1])])
-  ;<  n1=@ud  bind:m  docs-indexed
-  ;<  ~  bind:m  (ex-equal !>(n1) !>(1))
-  ::  wake 2: next newest (new-book @ ~2026.1.3) before old-book (~2026.1.2)
+  ;<  h1=(list @ud)  bind:m  (hits 'fresh')
+  ;<  m1=(list @ud)  bind:m  (hits 'middle')
+  ;<  ~  bind:m  (ex-equal !>([h1 m1]) !>([`(list @ud)`~[10] `(list @ud)`~]))
+  ::  wake 2: next newest (new-book @ ~2026.1.3 -> id 11) before old-book
   ;<  c2=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
   ;<  ~  bind:m  (ex-cards c2 ~[(ex-arvo /drain [%b %wait ~2026.1.1])])
-  ;<  n2=@ud  bind:m  docs-indexed
-  ;<  ~  bind:m  (ex-equal !>(n2) !>(2))
-  ::  wake 3: final batch (old-book @ ~2026.1.2); no further timer armed
+  ;<  m2=(list @ud)  bind:m  (hits 'middle')
+  ;<  o2=(list @ud)  bind:m  (hits 'older')
+  ;<  ~  bind:m  (ex-equal !>([m2 o2]) !>([`(list @ud)`~[11] `(list @ud)`~]))
+  ::  wake 3: final batch (old-book @ ~2026.1.2 -> id 20); no further timer
   ;<  c3=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
   ;<  ~  bind:m  (ex-cards c3 ~)
-  ;<  n3=@ud  bind:m  docs-indexed
-  (ex-equal !>(n3) !>(3))
+  ;<  o3=(list @ud)  bind:m  (hits 'older')
+  (ex-equal !>(o3) !>(`(list @ud)`~[20]))
 ::
 ::  %reset empties the index outright
 ::

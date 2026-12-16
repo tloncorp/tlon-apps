@@ -1375,20 +1375,22 @@
 ::
 ++  search-backfill
   ^-  backfill:v1:se
-  :-  %+  weld
+  :-  |.
+      %+  weld
         %+  murn  ~(tap by dms)
         |=  [who=ship =dm:c]
         ^-  (unit frontier:v1:se)
         ?~  latest=(ram:on:writs:c wit.pact.dm)  ~
-        `[key.u.latest [%chat [%ship who] ~]]
+        `[key.u.latest [%chat [%ship who] ~ ~]]
       %+  murn  ~(tap by clubs)
       |=  [id=id:club:c =club:c]
       ^-  (unit frontier:v1:se)
       ?~  latest=(ram:on:writs:c wit.pact.club)  ~
-      `[key.u.latest [%chat [%club id] ~]]
+      `[key.u.latest [%chat [%club id] ~ ~]]
   |=  [cur=cursor:v1:se limit=@ud]
   ^-  batch:v1:se
   ?.  ?=(%chat -.cur)  [~ ~]
+  ?:  =(0 limit)  [~ ~]
   =/  source=(unit [=pact:c label=@t])
     ?-  -.whom.cur
         %ship
@@ -1401,31 +1403,71 @@
     ==
   ?~  source  [~ ~]
   =*  writs  wit.pact.u.source
+  =/  older-after
+    |=  tm=time
+    ^-  (unit frontier:v1:se)
+    =/  more  (bat:mope:pac writs `tm 1)
+    ?~  more  ~
+    `[-.i.more [%chat whom.cur `tm ~]]
+  ::  continue mid-thread if .reply is set
+  ?^  reply.cur
+    ?~  before.cur  [~ ~]
+    =/  tm=time  u.before.cur
+    ?~  wm=(get:on:writs:c writs tm)  [~ (older-after tm)]
+    ?:  ?=(%| -.u.wm)  [~ (older-after tm)]
+    =*  w  +.u.wm
+    =/  rls  (tab:on:replies:c replies.w reply.cur limit)
+    ?~  rls  [~ (older-after tm)]
+    =/  entries=(list entry:v1:se)
+      %+  murn  rls
+      |=  [rt=time mr=(may:c reply:c)]
+      ^-  (unit entry:v1:se)
+      ?:  ?=(%| -.mr)  ~
+      =*  r  +.mr
+      `(chat-entry whom.cur id.w `id.r label.u.source content.r author.r sent.r)
+    =/  last-rt=time  -:(rear rls)
+    =/  more-r  (tab:on:replies:c replies.w `last-rt 1)
+    ?^  more-r
+      [entries `[tm [%chat whom.cur `tm `last-rt]]]
+    [entries (older-after tm)]
   =/  ls=(list [=time m=(may:c writ:c)])
+    %-  flop
     ?~  before.cur
       (top:mope:pac writs limit)
     (bat:mope:pac writs before.cur limit)
   ?~  ls  [~ ~]
-  =/  entries=(list entry:v1:se)
-    %-  zing
-    %+  turn  ls
-    |=  [=time m=(may:c writ:c)]
-    ^-  (list entry:v1:se)
-    ?:  ?=(%| -.m)  ~
-    =*  w  +.m
-    :-  (chat-entry whom.cur id.w ~ label.u.source content.w author.w sent.w)
-    %+  murn  (tap:on:replies:c replies.w)
-    |=  [rt=^time mr=(may:c reply:c)]
+  =/  out=(list entry:v1:se)  ~
+  =/  rem=@ud  limit
+  =/  last=time  time.i.ls
+  =/  ws=(list [=time m=(may:c writ:c)])  ls
+  |-  ^-  batch:v1:se
+  ?~  ws  [(flop out) (older-after last)]
+  ?:  =(0 rem)  [(flop out) (older-after last)]
+  =.  last  time.i.ws
+  ?:  ?=(%| -.m.i.ws)  $(ws t.ws)
+  =*  w  +.m.i.ws
+  =.  out  [(chat-entry whom.cur id.w ~ label.u.source content.w author.w sent.w) out]
+  =.  rem  (dec rem)
+  ?:  =(0 rem)
+    ?^  (pry:on:replies:c replies.w)
+      [(flop out) `[time.i.ws [%chat whom.cur `time.i.ws `*@da]]]
+    [(flop out) (older-after time.i.ws)]
+  =/  rls  (tab:on:replies:c replies.w ~ rem)
+  ?~  rls  $(ws t.ws)
+  =/  rentries=(list entry:v1:se)
+    %+  murn  rls
+    |=  [rt=time mr=(may:c reply:c)]
     ^-  (unit entry:v1:se)
     ?:  ?=(%| -.mr)  ~
     =*  r  +.mr
     `(chat-entry whom.cur id.w `id.r label.u.source content.r author.r sent.r)
-  =/  oldest=time  time.i.ls
-  =/  more  (bat:mope:pac writs `oldest 1)
-  =/  next=(unit frontier:v1:se)
-    ?~  more  ~
-    `[-.i.more [%chat whom.cur `oldest]]
-  [entries next]
+  =.  out  (weld (flop rentries) out)
+  =.  rem  (sub rem (lent rls))
+  =/  last-rt=time  -:(rear rls)
+  =/  more-r  (tab:on:replies:c replies.w `last-rt 1)
+  ?^  more-r
+    [(flop out) `[time.i.ws [%chat whom.cur `time.i.ws `last-rt]]]
+  $(ws t.ws)
 ::
 ++  peek
   |=  =path

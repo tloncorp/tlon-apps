@@ -157,9 +157,9 @@
 ::  $cursor: producer-specific position within one container during backfill
 ::
 +$  cursor
-  $%  [%channel =nest before=(unit @da)]
-      [%chat =whom before=(unit @da)]
-      [%note =book skip=@ud]
+  $%  [%channel =nest before=(unit @da) reply=(unit @da)]
+      [%chat =whom before=(unit @da) reply=(unit @da)]
+      [%note =book before=(unit [at=@da id=@ud])]
   ==
 ::  $frontier: one container's next backfill step, prioritized by .recent
 ::
@@ -175,12 +175,12 @@
   ==
 ::  $backfill: producer backfill scry interface
 ::
-::    .seeds lists every non-empty container with its newest timestamp.
-::    .step returns up to .limit items older than .cursor plus the next
-::    frontier if older items remain.
+::    .seeds is lazy so only %rebuild scans containers for newest timestamps.
+::    .step returns up to .limit entries (including replies) older than
+::    .cursor plus the next frontier if older items remain.
 ::
 +$  backfill
-  $:  seeds=(list frontier)
+  $:  seeds=(trap (list frontier))
       step=$-([=cursor limit=@ud] batch)
   ==
 ::  $status: index health, for clients and debugging
