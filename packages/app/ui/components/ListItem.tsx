@@ -105,7 +105,7 @@ const ListItemSubtitleWithIcon = XStack.styleable<{ icon?: IconType }>(
         {props.icon && (
           <Icon type={props.icon} color={'$tertiaryText'} size="$s" />
         )}
-        <ListItemSubtitle flexShrink={1}>{props.children}</ListItemSubtitle>
+        <ListItemSubtitle>{props.children}</ListItemSubtitle>
       </XStack>
     );
   },
@@ -127,6 +127,27 @@ const ListItemSubtitle = styled(Text, {
   numberOfLines: 1,
   size: '$label/m',
   color: '$tertiaryText',
+});
+
+// The chat list's row, as Ochre draws it (Content Examples, DMRows): a 17pt
+// name over a preview in the secondary text colour, with the time and count
+// hung from the top of the end column rather than centred in it.
+const ListItemChatTitle = styled(ListItemTitle, {
+  name: 'ListItemChatTitle',
+  size: '$label/xl',
+});
+
+const ListItemChatMainContent = styled(ListItemMainContent, {
+  name: 'ListItemChatMainContent',
+  justifyContent: 'flex-start',
+  paddingTop: '$s',
+  // Ochre's 14 between the lines, less the title's 1pt bottom padding.
+  gap: 13,
+});
+
+const ListItemChatSubtitle = styled(ListItemSubtitle, {
+  name: 'ListItemChatSubtitle',
+  color: '$secondaryText',
 });
 
 export const ListItemTimeText = styled(Text, {
@@ -243,9 +264,12 @@ ListItemCount.displayName = 'ListItemCount';
 export const ListItemPostPreview = ({
   post,
   showAuthor = true,
+  chat = false,
 }: {
   post: Pick<db.Post, 'authorId' | 'textContent' | 'hidden'>;
   showAuthor?: boolean;
+  /** Styled for the chat list, like `ChatSubtitle`. */
+  chat?: boolean;
 }) => {
   const isAuthorBlocked = useContact(post.authorId)?.isBlocked;
 
@@ -261,21 +285,22 @@ export const ListItemPostPreview = ({
 
   const previewContent = getPreviewContent();
 
+  const Subtitle = chat ? ListItemChatSubtitle : ListItemSubtitle;
   return (
-    <ListItemSubtitle>
+    <Subtitle>
       {showAuthor && !isAuthorBlocked && !post.hidden ? (
         <>
           <ContactName
             userId={post.authorId}
             showNickname
-            color="$tertiaryText"
+            color={chat ? '$secondaryText' : '$tertiaryText'}
             size="$label/m"
           />
           {': '}
         </>
       ) : null}
       {previewContent}
-    </ListItemSubtitle>
+    </Subtitle>
   );
 };
 
@@ -291,6 +316,17 @@ const ListItemEndContent = styled(YStack, {
     paddingTop: 0,
   },
 });
+
+const ListItemChatEndContent = styled(ListItemEndContent, {
+  name: 'ListItemChatEndContent',
+  paddingTop: '$m',
+  gap: '$m',
+  justifyContent: 'flex-start',
+});
+
+const ListItemChatTime = (props: ComponentProps<typeof ListItemTime>) => (
+  <ListItemTime color="$secondaryText" paddingBottom={0} {...props} />
+);
 
 /**
  * The checked/unchecked control at the end of a selectable row. It is an
@@ -356,4 +392,9 @@ export const ListItem = withStaticProperties(ListItemFrame, {
   EndContent: ListItemEndContent,
   SelectionIndicator: ListItemSelectionIndicator,
   Time: ListItemTime,
+  ChatMainContent: ListItemChatMainContent,
+  ChatTitle: ListItemChatTitle,
+  ChatSubtitle: ListItemChatSubtitle,
+  ChatEndContent: ListItemChatEndContent,
+  ChatTime: ListItemChatTime,
 });

@@ -16,7 +16,7 @@ import { useGroupTitle } from '../../utils';
 import { Badge } from '../Badge';
 import { ChatOptionsSheet } from '../ChatOptionsSheet';
 import { ListItem, ListItemProps } from '../ListItem';
-import { getGroupStatus, getPostTypeIcon } from './listItemUtils';
+import { getGroupStatus } from './listItemUtils';
 import type { GroupRecencyOverride } from './chatListRecency';
 
 function NotesActivitySubtitle({
@@ -28,11 +28,7 @@ function NotesActivitySubtitle({
     notebookFlag: notesNotebookFlagFromChannelId(override.channelId),
   });
 
-  return (
-    <ListItem.SubtitleWithIcon icon="ChannelNotebooks">
-      {override.label}
-    </ListItem.SubtitleWithIcon>
-  );
+  return <ListItem.ChatSubtitle>{override.label}</ListItem.ChatSubtitle>;
 }
 
 export const GroupListItem = ({
@@ -106,7 +102,6 @@ export const GroupListItem = ({
     onLongPress?.(model);
   });
 
-  const isSingleChannel = model.channels?.length === 1;
   const preview = useWorkspacePreview(model);
 
   const wayfindingProgress = db.wayfindingProgress.useValue();
@@ -150,43 +145,33 @@ export const GroupListItem = ({
             model={model}
             memberCount={model.memberCount ?? undefined}
           />
-          <ListItem.MainContent>
-            <ListItem.Title>{title}</ListItem.Title>
+          <ListItem.ChatMainContent>
+            <ListItem.ChatTitle>{title}</ListItem.ChatTitle>
             {recencyOverride && !preview ? (
               <NotesActivitySubtitle override={recencyOverride} />
             ) : customSubtitle ? (
-              <ListItem.Subtitle>{customSubtitle}</ListItem.Subtitle>
+              <ListItem.ChatSubtitle>{customSubtitle}</ListItem.ChatSubtitle>
             ) : isPending && model.hostUserId ? (
-              <ListItem.SubtitleWithIcon icon="Mail">
+              <ListItem.ChatSubtitle>
                 Workspace invitation
-              </ListItem.SubtitleWithIcon>
+              </ListItem.ChatSubtitle>
             ) : preview?.line ? (
-              <ListItem.SubtitleWithIcon icon={getPostTypeIcon('chat')}>
-                {preview.line}
-              </ListItem.SubtitleWithIcon>
+              <ListItem.ChatSubtitle>{preview.line}</ListItem.ChatSubtitle>
             ) : preview?.post ? (
-              <ListItem.SubtitleWithIcon icon={getPostTypeIcon('chat')}>
-                <ListItem.PostPreview post={preview.post} />
-              </ListItem.SubtitleWithIcon>
+              <ListItem.PostPreview post={preview.post} chat />
             ) : model.lastPost ? (
-              <ListItem.SubtitleWithIcon
-                icon={
-                  isSingleChannel
-                    ? 'ChannelMultiDM'
-                    : getPostTypeIcon(model.lastPost.type)
-                }
-              >
-                <ListItem.PostPreview post={model.lastPost} />
-              </ListItem.SubtitleWithIcon>
+              <ListItem.PostPreview post={model.lastPost} chat />
             ) : isPending ? null : model.isPersonalGroup ? (
-              <ListItem.Subtitle>Your personal workspace</ListItem.Subtitle>
+              <ListItem.ChatSubtitle>
+                Your personal workspace
+              </ListItem.ChatSubtitle>
             ) : (
-              <ListItem.Subtitle>No posts yet</ListItem.Subtitle>
+              <ListItem.ChatSubtitle>No posts yet</ListItem.ChatSubtitle>
             )}
-          </ListItem.MainContent>
+          </ListItem.ChatMainContent>
 
           {props.EndContent ?? (
-            <ListItem.EndContent>
+            <ListItem.ChatEndContent>
               {statusLabel ? (
                 <Badge
                   text={statusLabel}
@@ -194,7 +179,7 @@ export const GroupListItem = ({
                 />
               ) : (
                 <>
-                  <ListItem.Time
+                  <ListItem.ChatTime
                     time={recencyOverride?.timestamp ?? model.lastPostAt}
                   />
                   <ListItem.Count
@@ -207,7 +192,7 @@ export const GroupListItem = ({
                   />
                 </>
               )}
-            </ListItem.EndContent>
+            </ListItem.ChatEndContent>
           )}
         </ListItem>
         {isWeb && !isPending && !disableOptions && (isHovered || open) && (

@@ -25,13 +25,17 @@ import { ListItem, type ListItemProps } from '../ListItem';
 // rerender whenever any notebook's counts changed.
 function NotesChannelSubtitle({ channel }: { channel: db.Channel }) {
   const subtitle = utils.useNotesChannelSubtitle(channel);
-  return subtitle ? <ListItem.Subtitle>{subtitle}</ListItem.Subtitle> : null;
+  return subtitle ? (
+    <ListItem.ChatSubtitle>{subtitle}</ListItem.ChatSubtitle>
+  ) : null;
 }
 
 // Separate for the same reason: only Buckets rows read the counts query.
 function BucketsChannelSubtitle({ channel }: { channel: db.Channel }) {
   const subtitle = utils.useBucketsChannelSubtitle(channel);
-  return subtitle ? <ListItem.Subtitle>{subtitle}</ListItem.Subtitle> : null;
+  return subtitle ? (
+    <ListItem.ChatSubtitle>{subtitle}</ListItem.ChatSubtitle>
+  ) : null;
 }
 
 type ChannelListItemProps = {
@@ -176,8 +180,8 @@ const ChannelRow = React.memo(function ChannelRow({
               dimmed={dimmed}
             />
           )}
-          <ListItem.MainContent>
-            <ListItem.Title dimmed={dimmed}>
+          <ListItem.ChatMainContent>
+            <ListItem.ChatTitle dimmed={dimmed}>
               {isDmType && dmMembers && dmMembers.length > 0 ? (
                 <>
                   {dmMembers.map((member, index) => (
@@ -190,11 +194,11 @@ const ChannelRow = React.memo(function ChannelRow({
               ) : (
                 title
               )}
-            </ListItem.Title>
+            </ListItem.ChatTitle>
             {customSubtitle ? (
-              <ListItem.Subtitle>{customSubtitle}</ListItem.Subtitle>
+              <ListItem.ChatSubtitle>{customSubtitle}</ListItem.ChatSubtitle>
             ) : showGroupTitle && model.group ? (
-              <ListItem.Subtitle>{groupTitle}</ListItem.Subtitle>
+              <ListItem.ChatSubtitle>{groupTitle}</ListItem.ChatSubtitle>
             ) : model.type === 'notes' ? (
               <NotesChannelSubtitle channel={model} />
             ) : model.type === 'buckets' ? (
@@ -223,17 +227,18 @@ const ChannelRow = React.memo(function ChannelRow({
             ) : null}
             {hasPreview && model.lastPost && (
               <ListItem.PostPreview
+                chat
                 post={model.lastPost}
                 showAuthor={model.type !== 'dm'}
               />
             )}
-          </ListItem.MainContent>
+          </ListItem.ChatMainContent>
 
           {EndContent ??
             (showActivity ? (
-              <ListItem.EndContent>
+              <ListItem.ChatEndContent>
                 {model.lastPost?.receivedAt ? (
-                  <ListItem.Time time={model.lastPost.receivedAt} />
+                  <ListItem.ChatTime time={model.lastPost.receivedAt} />
                 ) : null}
 
                 {model.isDmInvite ? (
@@ -250,7 +255,7 @@ const ChannelRow = React.memo(function ChannelRow({
                     marginTop={isWeb ? 3 : 'unset'}
                   />
                 )}
-              </ListItem.EndContent>
+              </ListItem.ChatEndContent>
             ) : null)}
         </ListItem>
         {isWeb && !disableOptions && (isHovered || open) && (
