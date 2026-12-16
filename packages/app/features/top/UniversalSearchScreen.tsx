@@ -1,5 +1,6 @@
 import {
   StackActions,
+  useIsFocused,
   useRoute,
   type RouteProp,
 } from '@react-navigation/native';
@@ -16,11 +17,12 @@ import {
   type SearchResult,
   searchTerms,
   useCurrentChats,
+  useNotesNotebookStream,
   useUniversalSearch,
 } from '@tloncorp/shared/store';
 import { Text } from '@tloncorp/ui';
 import { isEqual } from 'lodash';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   type FlatListProps,
@@ -239,6 +241,34 @@ export const UniversalSearchRow = memo(function UniversalSearchRow({
   );
 }, isEqual);
 
+function SearchNotebook({ flag }: { flag: string }) {
+  useNotesNotebookStream(flag, true);
+  return null;
+}
+
+// Only watch notebooks with a result on screen. Track visible positions,
+// since changing the query can replace a row without moving the viewport.
+function useVisibleNotebooks(results: SearchResult[]) {
+  const focused = useIsFocused();
+  const [indices, setIndices] = useState<number[]>([]);
+  const onViewableItemsChanged = useCallback<
+    NonNullable<FlatListProps<SearchResult>['onViewableItemsChanged']>
+  >(({ viewableItems }) => {
+    const next = viewableItems.flatMap(({ index, item }) =>
+      item.kind === 'note' && index != null ? [index] : []
+    );
+    setIndices((old) => (isEqual(old, next) ? old : next));
+  }, []);
+  const flags = new Set<string>();
+  if (focused) {
+    for (const index of indices) {
+      const hit = results[index];
+      if (hit?.kind === 'note') flags.add(hit.channelId.slice('notes/'.length));
+    }
+  }
+  return { flags, onViewableItemsChanged };
+}
+
 function useSearchDestinations(
   input: string,
   filters: SearchFilters,
@@ -424,6 +454,7 @@ function UniversalSearchView({
     resetValue: clearHistory,
   } = db.recentSearches.useStorageItem();
   const recent = history.user === user ? history.queries : [];
+  const { flags, onViewableItemsChanged } = useVisibleNotebooks(results);
   const selected = rooms.find((room) => room.id === filters.channelId);
   const { groups, quickMatches } = useSearchDestinations(
     input,
@@ -510,6 +541,9 @@ function UniversalSearchView({
   const showDm = !filters.groupId;
   return (
     <YStack flex={1} backgroundColor="$background">
+      {[...flags].map((flag) => (
+        <SearchNotebook key={flag} flag={flag} />
+      ))}
       <ScreenHeader
         title="Search"
         backAction={back}
@@ -726,6 +760,7 @@ function UniversalSearchView({
             ) : undefined}
             <FlatList
               data={results}
+              onViewableItemsChanged={onViewableItemsChanged}
               initialNumToRender={5}
               maxToRenderPerBatch={5}
               {...dragHandlers}

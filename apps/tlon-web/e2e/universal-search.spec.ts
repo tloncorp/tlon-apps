@@ -25,9 +25,17 @@ async function holdFirstPage(page: Page, query: string) {
   return pending.promise;
 }
 
-async function lookup(page: Page, word: string) {
+async function lookup(
+  page: Page,
+  word: string,
+  source: 'channels' | 'notes' = 'channels'
+) {
   const url = new URL(
-    '/~/scry/search/v1/matches/channels/all/all/all/0/50/' + word + '.json',
+    '/~/scry/search/v1/matches/' +
+      source +
+      '/all/all/all/0/50/' +
+      word +
+      '.json',
     page.url()
   );
   const response = await page.request.get(url.href);
@@ -138,6 +146,80 @@ test('the phone panel searches the whole workspace from a secondary channel', as
     .click();
   await expect(page.getByText('Everywhere ▾', { exact: true })).toBeVisible();
   await expect(input).toHaveValue('juniper');
+});
+
+test('an open search follows another member editing and deleting a note', async ({
+  zodPage: host,
+  tenPage: reader,
+}) => {
+  test.setTimeout(150_000);
+  const groupName = '~ten, ~zod';
+  await helpers.createGroup(host);
+  await helpers.inviteMembersToGroup(host, ['ten']);
+  await helpers.navigateBack(host);
+  await helpers.navigateToGroupByTestId(host, {
+    expectedDisplayName: groupName,
+  });
+  await helpers.openGroupSettings(host);
+  await host.getByTestId('GroupChannels').getByText('Channels').click();
+  await helpers.createChannel(host, 'Review Notes', 'notes');
+  await helpers.acceptGroupInvite(reader, groupName);
+  const notebook = reader.getByTestId('ChannelListItem-Review Notes');
+  await expect(notebook.getByText('No notes')).toBeVisible({ timeout: 15000 });
+  await notebook.click();
+  await expect(reader.getByTestId('NotesSidebarHeader')).toBeVisible({
+    timeout: 15000,
+  });
+  await helpers.navigateToChannel(host, 'Review Notes');
+  await host.getByTestId('NotesRootNewHeaderAction').click();
+  await host.getByText('New note', { exact: true }).last().click();
+  const body = host.getByTestId('NotesBodyInput');
+  const before = 'umberclematis';
+  const after = 'newlilac';
+  await body.fill(before);
+  await body.blur();
+  const indexed = (word: string) =>
+    expect.poll(async () => (await lookup(reader, word, 'notes')).length, {
+      timeout: 30000,
+      intervals: [500, 1000],
+    });
+  await indexed(before).toBe(1);
+  // Leave the notebook so its own stream cannot refresh search for us.
+  await reader.getByTestId('HomeNavIcon').click();
+  await reader.getByTestId('HomeSearchTrigger').click();
+  const input = reader.getByTestId('universalSearchInput');
+  const rows = reader.getByTestId('universalSearchResult');
+  const empty = reader.getByText(
+    'No matches. Try another search or change the filters.'
+  );
+  await input.fill(before);
+  await expect(rows.filter({ hasText: before })).toBeVisible();
+  await body.fill(after);
+  await body.blur();
+  await indexed(after).toBe(1);
+  await expect(empty).toBeVisible({ timeout: 15000 });
+  await expect(input).toHaveValue(before);
+  await input.fill(after);
+  await expect(rows.filter({ hasText: after })).toBeVisible();
+  await host
+    .getByTestId(/^NotesNoteRow-/)
+    .first()
+    .hover();
+  await host.getByTestId('NotesRowOverflowTrigger').click();
+  host.once('dialog', async (dialog) => {
+    if (
+      dialog.type() === 'confirm' &&
+      dialog.message().includes('This note will be removed from the notebook.')
+    ) {
+      await dialog.accept();
+    } else {
+      await dialog.dismiss();
+    }
+  });
+  await host.getByTestId(/^NotesDeleteNoteAction-/).click();
+  await indexed(after).toBe(0);
+  await expect(empty).toBeVisible({ timeout: 15000 });
+  await expect(input).toHaveValue(after);
 });
 
 test('search opens the matching reply and Back restores the query', async ({
