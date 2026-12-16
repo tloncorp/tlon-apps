@@ -2,7 +2,7 @@
     info+'Start, host, and cultivate communities. Own your communications, organize your resources, and share documents. Sato is a decentralized platform that offers a full, communal suite of tools for messaging, writing and sharing media with others.'
     color+0xde.dede
     image+'https://bootstrap.urbit.org/sato.svg?v=1'
-    glob-http+['https://bootstrap.urbit.org/glob-0v7.n9i9l.gtq9t.plfqa.gskdi.atkko.glob' 0v7.n9i9l.gtq9t.plfqa.gskdi.atkko]
+    glob-http+['https://bootstrap.urbit.org/glob-0vmudeq.fkbp7.p9h24.3gj47.kmkc9.glob' 0vmudeq.fkbp7.p9h24.3gj47.kmkc9]
     base+'groups'
     version+[12 6 0]
     website+'https://tlon.io'
