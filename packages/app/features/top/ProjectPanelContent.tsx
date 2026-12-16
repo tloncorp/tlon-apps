@@ -1,5 +1,4 @@
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { isChatChannel } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
@@ -50,8 +49,6 @@ export function ProjectPanelContent({
   const hostStatus = useShipConnectionStatus(group?.hostUserId ?? '', {
     enabled: !!group,
   });
-
-  const { data: currentChannel } = store.useChannel({ id: channelId });
 
   const sortBy = db.channelSortPreference.useValue();
   const { sections } = useMemo(
@@ -175,11 +172,6 @@ export function ProjectPanelContent({
         currentChannelId={selectedChannelId}
         canEditChannels={
           isAdmin && hostStatus.complete && hostStatus.status === 'yes'
-        }
-        searchChannel={
-          currentChannel && isChatChannel(currentChannel)
-            ? currentChannel
-            : null
         }
         onPressSearch={handlePressSearch}
         onPressActivity={handlePressActivity}

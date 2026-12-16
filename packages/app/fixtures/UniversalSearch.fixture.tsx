@@ -1,5 +1,13 @@
-import { UniversalSearchRow } from '../features/top/UniversalSearchScreen';
+import {
+  UniversalSearchQuickMatches,
+  UniversalSearchRow,
+} from '../features/top/UniversalSearchScreen';
 import { FixtureWrapper } from './FixtureWrapper';
+import {
+  groupWithLongTitle,
+  groupWithNoColorOrImage,
+  groupWithColorAndNoImage,
+} from './fakeData';
 
 const common = {
   author: 'Bill',
@@ -10,6 +18,23 @@ const common = {
 };
 export default (
   <FixtureWrapper fillWidth>
+    <UniversalSearchQuickMatches
+      chats={[
+        groupWithLongTitle,
+        groupWithNoColorOrImage,
+        groupWithColorAndNoImage,
+      ].map((group) => ({
+        type: 'group',
+        id: group.id,
+        group,
+        isPending: false,
+        pin: null,
+        volumeSettings: null,
+        timestamp: 0,
+        unreadCount: 0,
+      }))}
+      onOpen={() => {}}
+    />
     <UniversalSearchRow
       hit={{
         ...common,

@@ -42,8 +42,6 @@ export interface ProjectPanelProps {
   available: db.Channel[];
   currentChannelId: string;
   canEditChannels: boolean;
-  /** The conversation underneath, when it can be searched. */
-  searchChannel?: db.Channel | null;
   onPressInfo: () => void;
   onPressChannel: (channel: db.Channel) => void;
   onPressJoin: (channel: db.Channel) => void;
@@ -65,7 +63,6 @@ export function ProjectPanel({
   available,
   currentChannelId,
   canEditChannels,
-  searchChannel,
   onPressInfo,
   onPressChannel,
   onPressJoin,
@@ -130,11 +127,7 @@ export function ProjectPanel({
             group={group}
             onViewRequests={onPressJoinRequests}
           />
-          {searchChannel && onPressSearch ? (
-            // Search lives here rather than in the header, which then has room
-            // for the workspace's full name.
-            <PanelSearchRow onPress={onPressSearch} />
-          ) : null}
+          {onPressSearch ? <PanelSearchRow onPress={onPressSearch} /> : null}
           {onPressActivity ? (
             <View style={styles.row}>
               <PanelRow

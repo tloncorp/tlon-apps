@@ -10,10 +10,12 @@ import {
 } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import {
+  type Directory,
   type SearchFilters,
   type SearchKind,
   type SearchResult,
   searchTerms,
+  useCurrentChats,
   useUniversalSearch,
 } from '@tloncorp/shared/store';
 import { Text } from '@tloncorp/ui';
@@ -31,14 +33,24 @@ import {
 } from 'react-native';
 import { useTheme, XStack, YStack } from 'tamagui';
 
+import { canOpenHomeMatch } from '../../hooks/chatListFilters';
+import { useChatSearch } from '../../hooks/useChatSearch';
 import type { RootStackParamList } from '../../navigation/types';
 import {
   screenNameFromChannelId,
-  useNavigation,
+  useRootNavigation,
   useUsesRootStack,
 } from '../../navigation/utils';
-import { Pressable, ScreenHeader, TextInput, useCurrentUserId } from '../../ui';
+import {
+  ListItem,
+  Pressable,
+  ScreenHeader,
+  TextInput,
+  useCurrentUserId,
+} from '../../ui';
 import { HighlightedText } from '../../ui/components/PostContent/InlineRenderer';
+import { useCalm } from '../../ui/contexts/appDataContext';
+import { getGroupTitle, useChatTitle } from '../../ui/utils/channelUtils';
 
 const categories: Record<SearchKind, string> = {
   all: 'All',
@@ -65,11 +77,7 @@ function Chip({
   onPress: () => void;
 }) {
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-    >
+    <Pressable onPress={onPress} role="button" aria-pressed={selected}>
       <XStack
         paddingVertical="$m"
         paddingHorizontal="$l"
@@ -172,7 +180,7 @@ export const UniversalSearchRow = memo(function UniversalSearchRow({
     <Pressable
       testID="universalSearchResult"
       onPress={() => onOpen(hit)}
-      accessibilityRole="button"
+      role="button"
     >
       <YStack
         borderBottomWidth={1}
@@ -231,6 +239,120 @@ export const UniversalSearchRow = memo(function UniversalSearchRow({
   );
 }, isEqual);
 
+function useSearchDestinations(
+  input: string,
+  filters: SearchFilters,
+  rooms: Directory['rooms'],
+  directoryReady: boolean,
+  pickingScope: boolean
+) {
+  // Keep Home's quick navigation in unfiltered Everywhere results. Use
+  // current readable rooms and names only, never a last-message preview.
+  const quickQuery =
+    !filters.groupId &&
+    !filters.channelId &&
+    filters.kind === 'all' &&
+    !filters.from.trim() &&
+    !filters.since &&
+    !input.trim().startsWith('"')
+      ? input.trim()
+      : '';
+  const { data: chats } = useCurrentChats({
+    enabled: !!quickQuery || !!filters.groupId || pickingScope,
+  });
+  const { disableNicknames } = useCalm();
+  const allChats = useMemo(
+    () => (chats ? [...chats.pinned, ...chats.unpinned] : []),
+    [chats]
+  );
+  // An unnamed workspace uses its members' names, just as it does on Home.
+  // The search directory decides which workspaces may appear in the picker.
+  const groups = useMemo(() => {
+    const titles = new Map<string, string>();
+    for (const room of rooms) {
+      if (room.groupId)
+        titles.set(room.groupId, room.groupTitle || 'Workspace');
+    }
+    for (const chat of allChats) {
+      if (chat.type === 'group' && !chat.isPending && titles.has(chat.id)) {
+        titles.set(chat.id, getGroupTitle(chat.group, disableNicknames));
+      }
+    }
+    return titles;
+  }, [allChats, disableNicknames, rooms]);
+  const destinations = useMemo(() => {
+    if (!directoryReady) return [];
+    const readable = new Set(rooms.map((room) => room.id));
+    return allChats.filter((chat) => canOpenHomeMatch(chat, groups, readable));
+  }, [allChats, directoryReady, groups, rooms]);
+  const { results: quickMatches } = useChatSearch({
+    chats: destinations,
+    searchQuery: quickQuery,
+    disableNicknames,
+    debounceMs: 0,
+  });
+  return { groups, quickMatches };
+}
+
+export function UniversalSearchQuickMatches({
+  chats,
+  onOpen,
+}: {
+  chats: db.Chat[];
+  onOpen: (chat: db.Chat) => void;
+}) {
+  const [limit, setLimit] = useState(2);
+  const more = limit < chats.length;
+  return (
+    <YStack borderBottomWidth={1} borderColor="$border" paddingBottom="$s">
+      {chats.slice(0, limit).map((chat) => (
+        <QuickMatch key={chat.type + chat.id} chat={chat} onOpen={onOpen} />
+      ))}
+      {chats.length > 2 && (
+        <Pressable role="button" onPress={() => setLimit(more ? limit + 8 : 2)}>
+          <Text
+            paddingVertical="$m"
+            size="$label/m"
+            color="$positiveActionText"
+          >
+            {more ? 'Show more matches' : 'Show fewer'}
+          </Text>
+        </Pressable>
+      )}
+    </YStack>
+  );
+}
+
+function QuickMatch({
+  chat,
+  onOpen,
+}: {
+  chat: db.Chat;
+  onOpen: (chat: db.Chat) => void;
+}) {
+  const group = chat.type === 'group' ? chat.group : undefined;
+  const channel = chat.type === 'channel' ? chat.channel : undefined;
+  const title = useChatTitle(channel, group);
+  return (
+    <Pressable
+      role="button"
+      testID="universalSearchQuickMatch"
+      onPress={() => onOpen(chat)}
+    >
+      <XStack gap="$m" alignItems="center" minHeight={44} paddingVertical="$s">
+        {group && <ListItem.GroupIcon model={group} size="$2xl" />}
+        {channel && <ListItem.ChannelIcon model={channel} size="$2xl" />}
+        <Text size="$label/l" flex={1} minWidth={0} numberOfLines={1}>
+          {title}
+        </Text>
+        <Text size="$label/s" color="$secondaryText">
+          {group ? 'Workspace' : channel?.type === 'chat' ? 'Channel' : 'DM'}
+        </Text>
+      </XStack>
+    </Pressable>
+  );
+}
+
 export function UniversalSearchScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'UniversalSearch'>>();
   return (
@@ -246,7 +368,8 @@ function UniversalSearchView({
 }: {
   params: RootStackParamList['UniversalSearch'];
 }) {
-  const navigation = useNavigation();
+  const { navigation, navigateToGroup, navigateToChannel } =
+    useRootNavigation();
   const mobile = useUsesRootStack();
   const user = useCurrentUserId();
   const [input, setInput] = useState(params?.initialQuery ?? '');
@@ -301,18 +424,14 @@ function UniversalSearchView({
     resetValue: clearHistory,
   } = db.recentSearches.useStorageItem();
   const recent = history.user === user ? history.queries : [];
-  const groups = useMemo(
-    () =>
-      new Map(
-        rooms.flatMap((room) =>
-          room.groupId
-            ? [[room.groupId, room.groupTitle || room.groupId] as const]
-            : []
-        )
-      ),
-    [rooms]
-  );
   const selected = rooms.find((room) => room.id === filters.channelId);
+  const { groups, quickMatches } = useSearchDestinations(
+    input,
+    filters,
+    rooms,
+    directoryReady,
+    panel === 'scope'
+  );
   // A deleted or unreadable channel leaves the picker. Drop its filter
   // too, but never infer lost access from a pending or failed read.
   if (filters.channelId && directoryReady && !selected) {
@@ -339,6 +458,15 @@ function UniversalSearchView({
         queries: [query, ...recent.filter((q) => q !== query)].slice(0, 8),
       });
   };
+  const openQuickMatch = useMutableCallback((chat: db.Chat) => {
+    Keyboard.dismiss();
+    remember();
+    trackEvent(AnalyticsEvent.GlobalSearchResultSelected, {
+      type: chat.type === 'group' ? 'group' : chat.channel.type,
+    });
+    if (chat.type === 'group') navigateToGroup(chat.id);
+    else navigateToChannel(chat.channel);
+  });
   const open = useMutableCallback((hit: SearchResult) => {
     Keyboard.dismiss();
     remember();
@@ -401,7 +529,11 @@ function UniversalSearchView({
           testID="universalSearchInput"
           icon="Search"
           maxLength={200}
-          placeholder="Messages, files and notes"
+          placeholder={
+            filters.groupId || filters.channelId || filters.kind !== 'all'
+              ? 'Messages, files and notes'
+              : 'Search everywhere'
+          }
           value={input}
           onChangeText={setInput}
           autoFocus
@@ -522,14 +654,14 @@ function UniversalSearchView({
             keyboardShouldPersistTaps="handled"
             showsHorizontalScrollIndicator={false}
           >
-            <XStack gap="$xl">
+            <XStack gap="$xl" role="tablist">
               {(Object.keys(categories) as SearchKind[])
                 .filter((k) => showDm || k !== 'dms')
                 .map((k) => (
                   <Pressable
                     key={k}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: filters.kind === k }}
+                    role="tab"
+                    aria-selected={filters.kind === k}
                     onPress={() => {
                       setFilters({ ...filters, kind: k });
                       setPanel(null);
@@ -605,13 +737,22 @@ function UniversalSearchView({
                 Platform.OS === 'ios' ? { zIndex: -results.length } : undefined
               }
               keyExtractor={(hit) => hit.key}
+              ListHeaderComponent={
+                quickMatches.length ? (
+                  <UniversalSearchQuickMatches
+                    key={input}
+                    chats={quickMatches}
+                    onOpen={openQuickMatch}
+                  />
+                ) : undefined
+              }
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               renderItem={({ item }) => (
                 <UniversalSearchRow hit={item} input={input} onOpen={open} />
               )}
               ListEmptyComponent={
-                !loading && !error && !partial ? (
+                !quickMatches.length && !loading && !error && !partial ? (
                   // FlatList injects a style array. View flattens it on web
                   // before it reaches the DOM.
                   <View>

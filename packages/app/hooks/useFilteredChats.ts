@@ -9,6 +9,7 @@ import {
   type ChatListFilter,
   filterChatsByListFilter,
   getVisibleChatListFilters,
+  isHomeChat,
 } from './chatListFilters';
 import { useChatSearch } from './useChatSearch';
 import { useCurrentUserId } from './useCurrentUser';
@@ -218,14 +219,7 @@ function filterChats(
       );
     }
 
-    if (activeTab === 'home') {
-      return (
-        chat.type === 'group' ||
-        (chat.type === 'channel' && chat.channel.type === 'dm') ||
-        (chat.type === 'channel' && chat.channel.type === 'groupDm') ||
-        (chat.type === 'channel' && chat.channel.type === 'chat' && !!chat.pin)
-      );
-    }
+    if (activeTab === 'home') return isHomeChat(chat);
 
     return true;
   });

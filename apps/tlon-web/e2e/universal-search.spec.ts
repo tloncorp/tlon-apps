@@ -9,8 +9,8 @@ async function openSearch(page: Page) {
     await page.getByTestId('HomeSearchTrigger').click();
   } else {
     await page.keyboard.press('Control+k');
+    await page.getByTestId('openUniversalSearch').click();
   }
-  await page.getByTestId('openUniversalSearch').click();
   return page.getByTestId('universalSearchInput');
 }
 
@@ -56,6 +56,89 @@ async function joinWorkspace(host: Page, reader: Page) {
   await helpers.acceptGroupInvite(reader, groupName);
   await helpers.navigateToChannel(reader, 'General');
 }
+
+test('Home opens Everywhere with quick workspace matches on wide web', async ({
+  zodPage: page,
+}) => {
+  await helpers.createGroup(page);
+  await page.getByTestId('HomeNavIcon').click();
+  await page.getByTestId('HomeSearchTrigger').click();
+  const input = page.getByTestId('universalSearchInput');
+  await expect(input).toBeFocused();
+  await expect(page.getByText('Everywhere ▾', { exact: true })).toBeVisible();
+  await input.fill('untitled');
+  const workspace = page
+    .getByTestId('universalSearchQuickMatch')
+    .filter({ hasText: 'Untitled workspace' })
+    .first();
+  await expect(workspace).toBeVisible();
+  await page.getByRole('tab', { name: 'Files' }).click();
+  await expect(workspace).toHaveCount(0);
+  await page.getByRole('tab', { name: 'All', exact: true }).click();
+  await workspace.click();
+  await expect(page.getByTestId('ChannelListItem-General')).toBeVisible();
+});
+
+test('on a phone Home shows quick workspace matches alongside messages', async ({
+  zodPage: page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await helpers.createGroup(page);
+  await helpers.sendMessage(page, 'untitled juniper');
+  await helpers.navigateBack(page);
+  await page.getByTestId('HomeSearchTrigger').click();
+  const input = page.getByTestId('universalSearchInput');
+  await expect(input).toBeFocused();
+  await expect(page.getByText('Everywhere ▾', { exact: true })).toBeVisible();
+  await input.fill('untitled');
+  await expect(
+    page.getByTestId('universalSearchResult').filter({ hasText: 'juniper' })
+  ).toBeVisible();
+  await page
+    .getByTestId('universalSearchQuickMatch')
+    .filter({ hasText: 'Untitled workspace' })
+    .first()
+    .click();
+  await expect(page.getByTestId('ProjectPanelButton').last()).toBeVisible();
+  await helpers.navigateBack(page);
+  await expect(input).toHaveValue('untitled');
+  await helpers.navigateBack(page);
+  await expect(page.getByTestId('HomeSearchTrigger')).toBeVisible();
+});
+
+test('the phone panel searches the whole workspace from a secondary channel', async ({
+  zodPage: page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await helpers.createGroup(page);
+  await helpers.sendMessage(page, 'juniper from the main chat');
+  const menu = page.getByTestId('ProjectPanelButton').last();
+  await menu.click();
+  await page.getByTestId('ProjectPanelAddChannel').click();
+  await helpers.fillFormField(page, 'ChannelTitleInput', 'Flooring');
+  await page.getByText('Create channel').click();
+  await expect(
+    page.getByTestId('ChannelHeaderTitle').getByText('Flooring').last()
+  ).toBeVisible({ timeout: 10000 });
+  await menu.click();
+  await page.getByTestId('ProjectPanelSearch').click();
+  const input = page.getByTestId('universalSearchInput');
+  await input.fill('juniper');
+  const workspace = page.getByText('Untitled workspace ▾', { exact: true });
+  await expect(workspace).toBeVisible();
+  await expect(
+    page
+      .getByTestId('universalSearchResult')
+      .filter({ hasText: 'from the main chat' })
+  ).toBeVisible();
+  await workspace.click();
+  await page
+    .getByLabel('Search locations')
+    .getByText('Everywhere', { exact: true })
+    .click();
+  await expect(page.getByText('Everywhere ▾', { exact: true })).toBeVisible();
+  await expect(input).toHaveValue('juniper');
+});
 
 test('search opens the matching reply and Back restores the query', async ({
   zodSetup,
@@ -232,7 +315,7 @@ test('losing access to the selected channel returns search to its workspace', as
   await reader.getByText('This workspace', { exact: true }).click();
   const input = reader.getByTestId('universalSearchInput');
   const rows = reader.getByTestId('universalSearchResult');
-  const workspace = reader.getByText(/^~zod\/\S+ ▾$/);
+  const workspace = reader.getByText('~ten, ~zod ▾', { exact: true });
   const picker = reader.getByLabel('Search locations');
   await input.fill(word);
   await workspace.click();
