@@ -189,14 +189,16 @@ test('a workspace opens on its main chat, with its channels on a page and pins',
     )
     .toBe(true);
 
-  // One picked from the channels page opens over it, and Back returns there.
+  // Picking a channel on the channels page swaps the chat under it and
+  // closes the page, as a sidebar does; picking Main chat swaps it back.
   await openPanel(page);
   await page.getByTestId('ProjectPanelChannel-Flooring').click();
   await expect(headerTitle(page, 'Flooring')).toBeVisible();
-  await helpers.navigateBack(page);
-  await expect(page.getByTestId('ProjectPanelInfo')).toBeVisible();
-  await closePanel(page);
+  await expect(page.getByTestId('ProjectPanelInfo')).not.toBeVisible();
+  await openPanel(page);
+  await page.getByTestId('ProjectPanelChannel-Main chat').click();
   await expect(headerTitle(page, 'Untitled workspace')).toBeVisible();
+  await expect(page.getByTestId('ProjectPanelInfo')).not.toBeVisible();
 
   // A row's menu, which is a hold on a phone, pins it under the main chat's
   // header.

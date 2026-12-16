@@ -1,11 +1,14 @@
 ::  Full-agent persistence and timer checks; emitted cards are never executed.
 ::  -test /=harness=/tests-integration/harness-schedule
 /-  c=harness-cron, hh=harness-hand, h=harness, ac=acp, renew=harness-oauth,
-    adapter=harness-adapter, t=harness-tlon, l=logs, *harness-store
+    adapter=harness-adapter, t=harness-tlon, l=logs, *harness-store, hv=harness-ver,
+    sa=steward-automation
 /+  *test-agent, schedule=harness-schedule, defaults=harness-defaults, hl=harness,
-    tools=harness-tools, auth=harness-auth, hd=harness-hand, observe=harness-observe
+    tools=harness-tools, auth=harness-auth, hd=harness-hand, observe=harness-observe,
+    automation=harness-tlon-automation, admin=harness-admin
 /=  head  /app/harness
 /=  hand  /tests-integration/harness-hand
+/=  observed  /tests/harness-observe
 |%
 ++  t0  ~2026.9.9
 ++  job
@@ -486,7 +489,15 @@
   ;<  ~  bind:m  (ex-equal !>((enabled cleared 'schedule-0v2')) !>(`|))
   ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.again) 0v3)) !>(%active))
   ;<  ~  bind:m  (ex-equal !>((enabled again 'schedule-0v3')) !>(`&))
-  (ex-equal !>(~(wyt by bindings.hands.again)) !>(304))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by bindings.hands.again)) !>(304))
+  ;<  ~  bind:m  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
+  ;<  ~  bind:m  (wait ~h1)
+  ;<  =bowl  bind:m  get-bowl
+  ;<  caz=(list card)  bind:m
+    (do-arvo /telemetry/heartbeat/(scot %da now.bowl) [%behn %wake ~])
+  =/  beats  (told:observed caz)
+  ?>  ?=([* ~] beats)
+  (ex-equal !>((~(got by fields.i.beats) 'bindings')) !>(`json`[%n '304']))
 ++  requests
   |=  cards=(list card)
   ^-  (list http-card:renew)
@@ -562,6 +573,12 @@
     `!<(span:l +127.c)
   ;<  ~  bind:m  (ex-equal !>((lent spans)) !>(2))
   ;<  ~  bind:m  (ex-equal !>((levy spans |=(s=span:l =(trace-id.s id)))) !>(&))
+  =/  root  (snag 0 (skim spans |=(s=span:l =(name.s 'harness.turn'))))
+  =/  original  (run-key:observe ~zod run-sid.j 0v9 ~2026.9.9)
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((~(got by (my data.root)) 'retry_of_trace_id'))
+    !>(q:(trace-field:observe original))
   ;<  *                bind:m  (do-arvo wire.http [%iris %http-response success])
   ;<  repeated=current-state  bind:m  get-state
   ;<  ~  bind:m
@@ -858,7 +875,7 @@
   ^-  (unit vase)
   ?:  ?=([%gu @ %harness-tlon @ %$ ~] path)  `!>(&)
   ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] path)
-    `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~ & ~] |])
+    `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~ & ~ ~] |])
   ?:  ?|  ?=([%gx @ %harness-tlon @ %authority @ %noun ~] path)
           ?=([%gx @ %harness-tlon @ %authority @ @ %noun ~] path)
       ==
@@ -866,11 +883,11 @@
     `!>(`hand-authority:adapter`?~(found [| ~] [& ceiling.u.found]))
   ?:  ?=([%gx @ %harness-tlon @ %browser-owner @ %noun ~] path)
     =/  found  (~(get by lanes) (snag 5 `(list @ta)`path))
-    ?.  ?&  ?=(^ found)  dm.u.found  =(~nec actor.u.found)
+    ?.  ?&  ?=(^ found)  =(~nec actor.u.found)
             =(%source (snag 5 `(list @ta)`path))
         ==
       `!>(`(unit [@t @t @t])`~)
-    `!>(`(unit [@t @t @t])`[~ 'source-binding' owner-dm '~nec'])
+    `!>(`(unit [@t @t @t])`[~ 'source-binding' ?:(dm.u.found owner-dm room) '~nec'])
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] path)
     =/  found  (~(get by lanes) (snag 5 `(list @ta)`path))
     `!>(?~(found | &(=(~nec actor.u.found) dm.u.found)))
@@ -887,14 +904,18 @@
   |=  [actor=@p address=@t]
   ^-  schedule:c
   =/  who  (scot %p actor)
-  =/  act=action:c
-    :*  %add  0v1  'source-binding'  who  %prompt
-        %-  pairs:enjs:format
-        :~  ['schedule' %s '* * * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Check status']
-            ['runs' %s '2']
-        ==
-    ==
-  (create:schedule act ['tlon' address 'source' ~[who] &] ~ t0)
+  (create:schedule (tlon-add actor) ['tlon' address 'source' ~[who] &] ~ t0)
+::  The creation of +tlon-job.
+::
+++  tlon-add
+  |=  actor=@p
+  ^-  action:c
+  :*  %add  0v1  'source-binding'  (scot %p actor)  %prompt
+      %-  pairs:enjs:format
+      :~  ['schedule' %s '* * * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Check status']
+          ['runs' %s '2']
+      ==
+  ==
 ::  A human's Tlon message with one outstanding model call. .jobs are the
 ::  caller's own schedules in this conversation.
 ::
@@ -1652,11 +1673,12 @@
 ::  call. The old desk omitted the direct server from the run's config.
 ::
 ++  ex-scheduled-browser
-  |=  mode=?(%legacy %narrowed %group %revoked %retry %follow-up)
+  |=  mode=?(%legacy %narrowed %group %group-revoked %revoked %retry %follow-up)
   =/  m  (mare ,~)
   ^-  form:m
-  =/  address  ?:(=(%group mode) room owner-dm)
-  =/  server  ?:(=(%group mode) '~zod-mcp' 'kernel-browser')
+  =/  group  ?=(?(%group %group-revoked) mode)
+  =/  address  ?:(group room owner-dm)
+  =/  server  ?:(group '~zod-mcp' 'kernel-browser')
   =/  held=(list tool-grant:h)  ~[[%mcp server]]
   =/  work  (tlon-job ~nec address)
   =.  tools.work  held
@@ -1668,7 +1690,7 @@
         ['~zod-mcp' ['Aggregate' 'urbit://~zod/mcp-proxy' ~ &]]
     ==
   =/  run-tools=(list tool-grant:h)
-    ?:(=(%group mode) [%scheduled-browser held] ~)
+    ?:(group held ~)
   =.  s  (with-tools s run-sid.work run-tools)
   =?  sessions.s  =(%narrowed mode)
     =/  run  (~(got by sessions.s) run-sid.work)
@@ -1682,16 +1704,24 @@
   ;<  ran=(list card)  bind:m  (reload s)
   =/  request  (snag 0 (requests ran))
   ;<  ~  bind:m  (ex-equal !>((offers (catalog ran) 'browser_share')) !>(|))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((offers (catalog ran) 'call_mcp_tool'))
+    !>(?=(?(%legacy %group %retry %follow-up %revoked %group-revoked) mode))
   ::  Remove ownership after the model request, before its tool call arrives.
-  =?  lanes  =(%revoked mode)  (my ~[['source' (tlon-lane ~bus address ~)]])
+  =?  lanes  ?=(?(%revoked %group-revoked) mode)  (my ~[['source' (tlon-lane ~bus address ~)]])
   ;<  ~  bind:m  (set-scry-gate (tlon-scry lanes))
   ;<  active=http-card:renew  bind:m
     ?.  ?=(?(%retry %follow-up) mode)  (pure:(mare ,http-card:renew) request)
     (scheduled-browser-request mode request run-sid.work)
-  =/  name  ?:(=(%group mode) 'browser_browser_session_create' 'browser_session_create')
+  =/  name  ?:(group 'browser_browser_session_create' 'browser_session_create')
   =/  args  (en:json:html (pairs:enjs:format ~[['server' %s server] ['name' %s name] ['arguments' %s '{}']]))
   ;<  result=(list card)  bind:m
     (do-arvo wire.active (answer:hand '' ~[['browse' 'call_mcp_tool' args]]))
+  ?:  =(%group mode)
+    %+  ex-equal
+      !>((lien result |=(=card ?=([%pass [%local-mcp-request *] %agent *] card))))
+    !>(&)
   ?:  ?=(?(%legacy %retry) mode)
     %+  ex-equal
       !>((lien result |=(=card ?=([%pass [%tool-2 *] %arvo %i %request *] card))))
@@ -1711,9 +1741,12 @@
 ++  test-removing-the-direct-route-from-a-schedules-config-stops-browser-calls
   %-  eval-mare
   (ex-scheduled-browser %narrowed)
-++  test-an-owners-channel-schedule-cannot-grant-itself-the-browser
+++  test-an-owners-channel-schedule-can-use-its-saved-proxy-grant
   %-  eval-mare
   (ex-scheduled-browser %group)
+++  test-a-channel-schedule-losing-its-owner-before-dispatch-cannot-use-the-browser
+  %-  eval-mare
+  (ex-scheduled-browser %group-revoked)
 ++  test-an-owner-dm-schedule-losing-its-owner-before-dispatch-cannot-use-the-browser
   %-  eval-mare
   (ex-scheduled-browser %revoked)
@@ -1803,7 +1836,7 @@
   %+  murn  cards
   |=  =card
   ^-  (unit schedules:c)
-  ?.  ?=([%give %fact [[%v1 %schedule-events ~] ~] %harness-schedules-1 *] card)
+  ?.  ?=([%give %fact [[%v2 %schedule-events ~] ~] %harness-schedules-2 *] card)
     ~
   `!<(schedules:c q.cage.p.card)
 ++  test-new-schedule-subscriber-alone-gets-the-full-set
@@ -1817,15 +1850,29 @@
   =/  s  fixture
   =.  schedules.s  jobs
   ;<  ~                bind:m  (setup s)
-  ;<  out=(list card)  bind:m  (do-watch /v1/schedule-events)
-  ;<  *                bind:m  (do-leave /v1/schedule-events)
-  (ex-cards out ~[(ex-fact ~ %harness-schedules-1 !>(jobs))])
+  ;<  out=(list card)  bind:m  (do-watch /v2/schedule-events)
+  ;<  *                bind:m  (do-leave /v2/schedule-events)
+  (ex-cards out ~[(ex-fact ~ %harness-schedules-2 !>(jobs))])
 ++  test-foreign-ship-cannot-watch-schedules
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (setup fixture)
-  (ex-fail ((do-as ~nec) (do-watch /v1/schedule-events)))
+  (ex-fail ((do-as ~nec) (do-watch /v2/schedule-events)))
+::  The feed moved to /v2 with the delivery mode. A load kicks a subscriber
+::  left on /v1, which then watches again, and /v1 is no longer served.
+::
+++  test-a-load-kicks-the-v1-schedule-feed-and-refuses-a-new-watch-on-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  prepare
+  ;<  out=(list card)  bind:m  (do-load head `!>(fixture))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((lien out |=(c=card =(c [%give %kick ~[/v1/schedule-events] ~]))))
+    !>(&)
+  (ex-fail (do-watch /v1/schedule-events))
 ::  Reads change no schedule, so they must not wake subscribers.
 ::
 ++  test-each-schedule-change-gives-one-snapshot-and-reads-give-none
@@ -1928,6 +1975,7 @@
   (ex-equal !>([;;(? q.q.own) ;;(? q.q.other)]) !>([& |]))
 ::  The hand grants only ~zod, our ship. A local ACP or poke prompt is the
 ::  operator's; a timer, peer or idle hand input, even one naming ~zod, is not.
+::  Nor is an ACP prompt recorded on an administrative connection.
 ::
 ++  test-only-a-local-prompt-is-answered-as-the-operator
   %-  eval-mare
@@ -1956,6 +2004,8 @@
     (pure:m ?=(^ ;;((unit tool-authority:adapter) q.q.cage)))
   ;<  poke=?  bind:m  (granted (as-input [%poke ~zod] `~zod))
   ;<  acp=?  bind:m  (granted (as-input [%acp 'client'] `~zod))
+  ;<  administrative=?  bind:m
+    (granted (as-input [%acp (connection:admin ['source' 3 'control'])] `~zod))
   ;<  timer=?  bind:m  (granted (as-input [%timer %check] ~))
   ;<  peer=?  bind:m  (granted (as-input [%peer ~zod 0v1] `~zod))
   ;<  idle-hand=?  bind:m
@@ -1964,8 +2014,8 @@
   =/  running  (as-input [%poke ~zod] `~zod)
   ;<  hand=?  bind:m  (granted running(active.hands active.hands.base))
   %+  ex-equal
-    !>([poke acp timer peer idle-hand hand])
-  !>([& & | | | |])
+    !>([poke acp administrative timer peer idle-hand hand])
+  !>([& & | | | | |])
 ::  The owner's administrative DM turn holds the first five; a child is never
 ::  given them, so its saved config must not claim them either. A Tlon
 ::  conversation does not hold %workspace, so its child does not either.
@@ -1988,4 +2038,1673 @@
             (holds %tlon-write)  (holds %workspace)  (holds %web)
         ==
   !>(~[| | | | | | &])
+::
+::  Schedules whose runs post no reply.
+::
+++  reply-stream
+  ^-  @t
+  'data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Notes tidied."}]}}\0a\0adata: {"type":"response.completed","response":{"usage":{"input_tokens":30,"output_tokens":3}}}\0a\0a'
+++  refusal-stream
+  ^-  @t
+  'data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"refusal","refusal":"No."}]}}\0a\0adata: {"type":"response.completed","response":{"usage":{"input_tokens":30,"output_tokens":2}}}\0a\0a'
+::  +job, posting no reply.
+++  silent-job
+  ^-  schedule:c
+  =/  j  job
+  j(delivery %none)
+::  +fixture holding .j, whose run conversation's model has a login.
+++  model-fixture
+  |=  j=schedule:c
+  ^-  current-state
+  =/  s  fixture
+  =.  schedules.s  (my ~[[0v1 j]])
+  =/  cfg  defaults.s(url device-url:auth, model 'fixture-model')
+  =.  sessions.s  (~(put by sessions.s) 'schedule-0v1' [~[[%config-replaced (pin:hl cfg)]] 1])
+  =.  provider-keys.s  (my ~[['openai-device' 'current-subscription-token']])
+  s
+::  Fire the head's armed schedule wakes until one dispatches a model
+::  request, and return that wake's cards.
+++  wake-until-request
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  =/  wakes=@ud  3
+  |-  ^-  form:m
+  ?:  =(0 wakes)  |=(state |+~[leaf+"the schedule dispatched no request"])
+  ;<  armed=current-state  bind:m  get-state
+  =/  at  (need schedule-wake.armed)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now at)))
+  ;<  woken=(list card)  bind:m  (do-arvo /schedules/(scot %da at) [%behn %wake ~])
+  ?~  (requests woken)  $(wakes (dec wakes))
+  (pure:m woken)
+::  Answer the model request in .cards with .stream.
+++  answer
+  |=  [cards=(list card) stream=@t]
+  =/  m  (mare ,current-state)
+  ^-  form:m
+  =/  http  (snag 0 (requests cards))
+  =/  response=client-response:iris
+    [%finished [200 ~] `['text/event-stream' (as-octs:mimes:html stream)]]
+  ;<  *  bind:m  (do-arvo wire.http [%iris %http-response response])
+  get-state
+::  Load .j a day late and fire its wake, as +run-late does, returning the
+::  cards of the wake that asked the model.
+++  start-late
+  |=  j=schedule:c
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  ~  bind:m  prepare
+  ;<  ~  bind:m  (wait ~d1)
+  ;<  *  bind:m  (do-load head `!>((model-fixture j)))
+  wake-until-request
+++  publications
+  |=  s=current-state
+  ^-  (list [kind=@tas body=@t])
+  %+  murn  ~(val by outbox.hands.s)
+  |=  p=publication:hh
+  ?.  =('schedule-0v1' sid.p)  ~
+  `[kind.p body.p]
+::  A silent run's reply is kept in its run: nothing is published, the run
+::  completes and frees its schedule, and it is not a failed run to retry.
+::  The next run starts on time, and the last run of a counted job ends it.
+::
+++  test-a-silent-runs-reply-publishes-nothing-and-the-schedule-runs-on-to-its-end
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  woken=(list card)  bind:m  (start-late silent-job)
+  ;<  first=current-state  bind:m  (answer woken reply-stream)
+  =/  j  (~(got by schedules.first) 0v1)
+  ;<  ~  bind:m  (ex-equal !>((settled first)) !>(silent-run))
+  ;<  ~  bind:m  (ex-equal !>((publications first)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((~(has by active.hands.first) 'schedule-0v1')) !>(|))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((retryable:schedule (job-value:schedule j) [hands.first (reindex:hd hands.first)]))
+    !>(|)
+  ;<  ~  bind:m  (ex-equal !>([state remaining]:j) !>([%active `1]))
+  ;<  woken=(list card)  bind:m  wake-until-request
+  ;<  second=current-state  bind:m  (answer woken reply-stream)
+  =/  j  (~(got by schedules.second) 0v1)
+  =/  runs
+    %+  skim  ~(val by observations.hands.second)
+    |=(o=observation:hh =('schedule-0v1' binding.o))
+  ;<  ~  bind:m  (ex-equal !>((lent runs)) !>(2))
+  ;<  ~  bind:m  (ex-equal !>((settled second)) !>(silent-run))
+  ;<  ~  bind:m  (ex-equal !>((publications second)) !>(~))
+  (ex-equal !>([state remaining]:j) !>([%complete `0]))
+::  +job as a %9 head saved it, before schedules had a delivery mode.
+++  saved-9-job
+  ^-  schedule:cron:v1:hv
+  =/  j  job
+  :*  binding.j  actor.j  hand.j  fingerprint.j  kind.j  timezone.j  destination.j
+      sid.j  run-sid.j  expression.j  pattern.j  prompt.j  tools.j  next.j
+      remaining.j  state.j  reason.j  last.j
+  ==
+::  A schedule saved before delivery modes still runs at its next time after
+::  the upgrade, and posts its reply.
+::
+++  test-a-schedule-saved-before-delivery-modes-runs-at-its-time-and-posts
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (model-fixture job)
+  =/  old  saved-9-job
+  =/  saved=state-9  [%9 +:s(schedules (my ~[[0v1 old]]))]
+  ;<  ~  bind:m  prepare
+  ;<  *  bind:m  (do-load head `!>(saved))
+  ;<  woken=(list card)  bind:m  wake-until-request
+  ;<  final=current-state  bind:m  (answer woken reply-stream)
+  =/  runs
+    %+  skim  ~(val by observations.hands.final)
+    |=(o=observation:hh =('schedule-0v1' binding.o))
+  ;<  ~  bind:m  (ex-equal !>(delivery:(~(got by schedules.final) 0v1)) !>(%announce))
+  ;<  ~  bind:m  (ex-equal !>((turn runs |=(o=observation:hh at.o))) !>(~[next.old]))
+  (ex-equal !>((publications final)) !>(~[[%reply 'Notes tidied.']]))
+::  A silent run that fails still posts its failure, so the owner sees it.
+::
+++  test-a-silent-runs-failure-is-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  woken=(list card)  bind:m  (start-late silent-job)
+  ;<  final=current-state  bind:m  (answer woken refusal-stream)
+  ;<  ~  bind:m  (ex-equal !>(phase:(settled final)) !>(%failed))
+  (ex-equal !>((turn (publications final) |=([kind=@tas *] kind))) !>(~[%failure]))
+::  A retried silent run that succeeds publishes no reply; its failure
+::  notice is the only publication.
+::
+++  test-a-retried-silent-run-publishes-no-reply
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  failed-fixture
+  =.  schedules.s  (~(run by schedules.s) |=(j=schedule:c j(delivery %none)))
+  ;<  ~  bind:m  (setup s)
+  ;<  retried=(list card)  bind:m
+    (do-poke %harness-cron !>(`request:c`['retry' [%retry 0v1 0v9]]))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests retried))) !>(1))
+  ;<  final=current-state  bind:m  (answer retried reply-stream)
+  ;<  ~  bind:m  (ex-equal !>((settled final)) !>(silent-run))
+  (ex-equal !>((publications final)) !>(~[[%failure 'Authentication failed']]))
+::  A silent run that is cancelled says so where its schedule posts, as
+::  any scheduled run does.
+::
+++  test-a-cancelled-silent-run-is-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (start-late silent-job)
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'schedule-0v1']))
+  ;<  final=current-state  bind:m  get-state
+  (ex-equal !>((publications final)) !>(~[[%cancelled 'Work was cancelled.']]))
+::  A silent schedule's run is told it posts nothing but its failures; a
+::  posting schedule's is told what it was before.
+::
+++  test-a-silent-runs-instructions-say-it-posts-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  add
+    |=  [id=@uv mode=(unit @t)]
+    ^-  action:c
+    :*  %add  id  'source-binding'  'alice'  %prompt
+        %-  pairs:enjs:format
+        %+  weld
+          ~[['at' %s '2026-09-09T00:01:17Z'] ['prompt' %s 'Tidy the notes']]
+        ?~(mode ~ ~[['deliveryMode' %s u.mode]])
+    ==
+  ;<  ~  bind:m  (setup fixture)
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['silent' (add 0v2 `'none')]))
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['posting' (add 0v3 ~)]))
+  ;<  next=current-state  bind:m  get-state
+  =/  system
+    |=  sid=@t
+    (trip system.config:(play:hl log:(~(got by sessions.next) sid)))
+  =/  has  |=([sid=@t text=tape] ?=(^ (find text (system sid))))
+  =/  silent
+    %+  weld
+      "Delivery\0aThis task runs without a reply: your final message is not posted anywhere"
+    ", so do not write a report for a reader."
+  =/  posting
+    "Delivery\0aYour final message goes directly to the human, not back to the coordinating agent. Write the requested deliverable or actual blocker, not an execution report. Internal task references in the brief are for tools only: use descriptive names in the reply, never record IDs, commands, HTTP status codes, or bookkeeping sign-offs. Preserve the recipient's requested scope and format. No unsolicited alternatives, counterfactuals, or relaxed requirements. Verify every factual and numerical claim in both work records and the reply against evidence; another agent's summary is not independent proof. Omit unsupported comparisons and explanations."
+  ;<  ~  bind:m  (ex-equal !>(delivery:(~(got by schedules.next) 0v2)) !>(%none))
+  ;<  ~  bind:m  (ex-equal !>((has 'schedule-0v2' silent)) !>(&))
+  ;<  ~  bind:m
+    (ex-equal !>((has 'schedule-0v2' "If the run fails, a short notice is posted to room.")) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((has 'schedule-0v2' "Your final message goes directly")) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((has 'schedule-0v3' posting)) !>(&))
+  (ex-equal !>((has 'schedule-0v3' "without a reply")) !>(|))
+::  An edit cannot change whether a schedule posts. One that leaves the
+::  mode out or repeats it changes the rest and keeps the job silent.
+::
+++  test-an-edit-keeps-a-schedules-delivery-mode
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =.  schedules.s  (my ~[[0v1 silent-job]])
+  =/  args
+    |=  [prompt=@t mode=(unit @t)]
+    %-  pairs:enjs:format
+    %+  weld
+      ~[['schedule' %s '0 9 * * *'] ['timezone' %s 'UTC'] ['prompt' %s prompt]]
+    ?~(mode ~ ~[['deliveryMode' %s u.mode]])
+  =/  edit
+    |=  [j=schedule:c prompt=@t mode=(unit @t)]
+    =/  =request:c  ['edit' [%edit 0v1 (sham j) (args prompt mode)]]
+    (do-poke %harness-cron !>(request))
+  ;<  ~  bind:m  (setup s)
+  ;<  refused=(list card)  bind:m  (edit silent-job 'Posting now' `'announce')
+  ;<  same=current-state  bind:m  get-state
+  ;<  omitted=(list card)  bind:m  (edit (~(got by schedules.same) 0v1) 'Left out' ~)
+  ;<  after-omitted=current-state  bind:m  get-state
+  =/  j  (~(got by schedules.after-omitted) 0v1)
+  ;<  repeated=(list card)  bind:m  (edit j 'Repeated' `'none')
+  ;<  final=current-state  bind:m  get-state
+  =/  k  (~(got by schedules.final) 0v1)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((cron-result refused))
+    !>(`[%| 'A schedule\'s delivery mode cannot change; delete it and create a new one'])
+  ;<  ~  bind:m  (ex-equal !>(schedules.same) !>(schedules.s))
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] (cron-result omitted))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>([prompt delivery]:j) !>(['Left out' %none]))
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] (cron-result repeated))) !>(&))
+  (ex-equal !>([prompt delivery]:k) !>(['Repeated' %none]))
+::  A deliveryMode that is not a mode's name, such as a number or null, is
+::  refused on an edit and changes nothing.
+::
+++  test-an-edit-with-a-delivery-mode-that-is-not-a-string-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =.  schedules.s  (my ~[[0v1 silent-job]])
+  =/  edit
+    |=  mode=json
+    =/  args=json
+      %-  pairs:enjs:format
+      :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'UTC']
+          ['prompt' %s 'Changed']  ['deliveryMode' mode]
+      ==
+    (do-poke %harness-cron !>(`request:c`['edit' [%edit 0v1 (sham silent-job) args]]))
+  ;<  ~  bind:m  (setup s)
+  ;<  number=(list card)  bind:m  (edit [%n '0'])
+  ;<  null=(list card)  bind:m  (edit ~)
+  ;<  final=current-state  bind:m  get-state
+  =/  refusal  `[%| 'deliveryMode must be a string']
+  ;<  ~  bind:m  (ex-equal !>((cron-result number)) !>(refusal))
+  ;<  ~  bind:m  (ex-equal !>((cron-result null)) !>(refusal))
+  (ex-equal !>(schedules.final) !>(schedules.s))
+::  The execution telemetry records a silent task's reply as a reply, not as
+::  a silence the model chose.
+::
+++  test-a-silent-runs-reply-is-recorded-as-a-reply
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  woken=(list card)  bind:m  (start-late silent-job)
+  ;<  ~  bind:m  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
+  =/  http  (snag 0 (requests woken))
+  =/  response=client-response:iris
+    [%finished [200 ~] `['text/event-stream' (as-octs:mimes:html reply-stream)]]
+  ;<  done=(list card)  bind:m  (do-arvo wire.http [%iris %http-response response])
+  =/  executions
+    %+  murn  done
+    |=  c=card
+    ^-  (unit json)
+    ?.  ?=([%pass * %agent [@ %logs] %poke %log-span-1 *] c)  ~
+    =/  =span:l  !<(span:l +127.c)
+    ?.  =('harness.turn' name.span)  ~
+    (~(get by (malt data.span)) 'execution')
+  (ex-equal !>(executions) !>(`(list json)`~[[%s 'reply']]))
+::  The answer to a scheduling tool call and the state after it.
+++  tool-answer
+  |=  [name=@t args=@t]
+  =/  m  (mare ,[body=@t next=current-state])
+  ^-  form:m
+  ;<  out=(list card)  bind:m  (do-tool name args)
+  ;<  next=current-state  bind:m  get-state
+  =/  answers
+    %+  murn  out
+    |=  =card
+    ^-  (unit @t)
+    ?.  ?=([%give %fact [[%tools @ ~] ~] *] card)  ~
+    `!<(@t q.cage.p.card)
+  ?>  ?=([@ ~] answers)
+  (pure:m [i.answers next])
+::  The delivery modes of the schedules a tool call added to +tool-fixture.
+++  added-modes
+  |=  next=current-state
+  ^-  (list ?(%announce %none))
+  %+  murn  ~(tap by schedules.next)
+  |=  [id=@uv j=schedule:c]
+  ?:  (~(has in (silt ~[0v1 0v2 0v3])) id)  ~
+  `delivery.j
+++  has-text
+  |=  [body=@t text=tape]
+  ?=(^ (find text (trip body)))
+++  test-cron-update-identifies-a-numeric-runs-and-accepts-the-string
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  update
+    |=  runs=@t
+    %+  rap  3
+    :~  '{"id":"0v1","revision":"'  (scot %uv (sham job))
+        '","args":{"schedule":"0 9 * * *","timezone":"UTC","prompt":"Check","runs":'
+        runs  '}}'
+    ==
+  =/  bad  (update '1')
+  ;<  ~  bind:m  (setup (tool-fixture 'cron_update' bad 'alice'))
+  ;<  [body=@t same=current-state]  bind:m  (tool-answer 'cron_update' bad)
+  ;<  ~  bind:m  (ex-equal !>((has-text body "runs must be a string")) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((~(got by schedules.same) 0v1)) !>(job))
+  =/  good  (update '"1"')
+  ;<  ~  bind:m  (setup (tool-fixture 'cron_update' good 'alice'))
+  ;<  [* next=current-state]  bind:m  (tool-answer 'cron_update' good)
+  (ex-equal !>(remaining:(~(got by schedules.next) 0v1)) !>(`1))
+::
+::  A model may ask for a background task that posts nothing, recurring or
+::  once, and the listing shows it. A literal reminder cannot be silent, and
+::  an update cannot change a task's mode.
+::
+++  test-a-model-makes-a-silent-task-but-not-a-silent-reminder
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  calls=(list [name=@t args=@t mode=(list ?(%announce %none))])
+    :~  :+  'cron_add'
+          '{"schedule":"0 9 * * *","timezone":"UTC","prompt":"Tidy the notes","deliveryMode":"none"}'
+        ~[%none]
+        :+  'schedule_once'
+          '{"at":"2026-09-10T10:00:00Z","prompt":"Tidy the notes","deliveryMode":"none"}'
+        ~[%none]
+        :+  'reminder_add'
+          '{"at":"2026-09-10T10:00:00Z","text":"Stand up","deliveryMode":"none"}'
+        ~
+    ==
+  |-  ^-  form:m
+  ?~  calls  (pure:m ~)
+  ;<  ~  bind:m  (setup (tool-fixture name.i.calls args.i.calls 'alice'))
+  ;<  [body=@t next=current-state]  bind:m  (tool-answer name.i.calls args.i.calls)
+  ;<  ~  bind:m  (ex-equal !>((added-modes next)) !>(mode.i.calls))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((has-text body "\"deliveryMode\":\"none\""))
+    !>(?=(^ mode.i.calls))
+  $(calls t.calls)
+++  test-cron-list-shows-paused-work-and-includes-settled-work-on-request
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cases  `(list [args=@t shown=?])`~[['{}' |] ['{"include_inactive":true}' &]]
+  |-
+  ?~  cases  (pure:m ~)
+  =/  s  (tool-fixture 'cron_list' args.i.cases 'alice')
+  =/  j  job
+  =.  schedules.s
+    %-  my
+    :~  [0v1 j]
+        [0v2 j(state %paused, run-sid 'schedule-0v2')]
+        [0v3 j(state %cancelled, run-sid 'schedule-0v3')]
+        [0v4 j(state %complete, run-sid 'schedule-0v4')]
+    ==
+  ;<  ~  bind:m  (setup s)
+  ;<  [body=@t *]  bind:m  (tool-answer 'cron_list' args.i.cases)
+  ;<  ~  bind:m  (ex-equal !>((has-text body "\"active\"")) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((has-text body "\"paused\"")) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((has-text body "\"cancelled\"")) !>(shown.i.cases))
+  ;<  ~  bind:m  (ex-equal !>((has-text body "\"complete\"")) !>(shown.i.cases))
+  $(cases t.cases)
+::
+++  test-a-model-sees-a-silent-task-and-cannot-change-its-mode
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (tool-fixture 'cron_list' '{}' 'alice')
+  =.  schedules.s  (~(jab by schedules.s) 0v1 |=(j=schedule:c j(delivery %none)))
+  ;<  ~  bind:m  (setup s)
+  ;<  [body=@t *]  bind:m  (tool-answer 'cron_list' '{}')
+  ;<  ~  bind:m  (ex-equal !>((has-text body "\"deliveryMode\":\"none\"")) !>(&))
+  =/  update
+    %+  rap  3
+    :~  '{"id":"0v1","revision":"'  (scot %uv (sham job))
+        '","args":{"schedule":"0 9 * * *","timezone":"UTC","prompt":"Check status","deliveryMode":"none"}}'
+    ==
+  ;<  ~  bind:m  (setup (tool-fixture 'cron_update' update 'alice'))
+  ;<  [body=@t next=current-state]  bind:m  (tool-answer 'cron_update' update)
+  ;<  ~  bind:m  (ex-equal !>((has-text body "delivery mode cannot change")) !>(&))
+  (ex-equal !>(delivery:(~(got by schedules.next) 0v1)) !>(%announce))
+::  A scheduled run refused at ledger capacity leaves the schedule active
+::  with its budget and last run untouched, so it can be edited, deleted, or
+::  cancelled and cleared.
+::
+++  full-queue-fixture
+  ^-  current-state
+  =/  s  fixture
+  =.  schedules.s  (my ~[[0v1 job]])
+  =.  sessions.s  (~(put by sessions.s) 'other' [~[[%config-replaced (pin:hl defaults.s)]] 3])
+  =.  bindings.hands.s
+    (~(put by bindings.hands.s) 'other-binding' ['fixture-chat' 'other-room' 'other' ~['alice'] &])
+  =/  ids=(list input-id:h)
+    (turn (gulf 1 128) |=(k=@ud (input-id:hd 'other-binding' (cat 3 'q-' (scot %ud k)))))
+  =.  observations.hands.s
+    %-  ~(gas by observations.hands.s)
+    %+  turn  (gulf 1 128)
+    |=  k=@ud
+    =/  ev  (cat 3 'q-' (scot %ud k))
+    [(input-id:hd 'other-binding' ev) ['other-binding' ev 'alice' 'queued' t0 %queued]]
+  =.  queue.hands.s  ids
+  s
+++  test-a-schedule-refused-at-ledger-capacity-can-be-edited-deleted-and-cleared
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  refuse
+    =/  m  (mare ,current-state)
+    ^-  form:m
+    ;<  ~  bind:m  prepare
+    ;<  ~  bind:m  (wait ~m2)
+    ;<  *  bind:m  (reload full-queue-fixture)
+    get-state
+  ;<  after=current-state  bind:m  refuse
+  =/  j  (~(got by schedules.after) 0v1)
+  =/  ran=?
+    (lien ~(val by observations.hands.after) |=(o=observation:hh =('schedule-0v1' binding.o)))
+  ;<  ~  bind:m  (ex-equal !>(ran) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(last.j) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(remaining.j) !>(`2))
+  ;<  ~  bind:m  (ex-equal !>(state.j) !>(%active))
+  =/  args
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Updated after refusal']
+        ['runs' %s '5']
+    ==
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['edit' [%edit 0v1 (sham j) args]]))
+  ;<  edited=current-state  bind:m  get-state
+  =/  ej  (~(got by schedules.edited) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(prompt.ej) !>('Updated after refusal'))
+  ;<  ~  bind:m  (ex-equal !>(remaining.ej) !>(`5))
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['delete' [%delete 0v1]]))
+  ;<  deleted=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by schedules.deleted) 0v1)) !>(|))
+  ::  Cancel and clear also succeed from the same refused state.
+  ;<  *  bind:m  refuse
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['cancel' [%cancel 0v1]]))
+  ;<  cancelled=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.cancelled) 0v1)) !>(%cancelled))
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['clear' [%clear 0v1]]))
+  ;<  cleared=current-state  bind:m  get-state
+  (ex-equal !>((~(has by schedules.cleared) 0v1)) !>(|))
+++  test-a-schedule-paused-by-non-capacity-refusal-has-no-dangling-last-and-can-be-deleted-or-cleared
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  refuse
+    =/  m  (mare ,current-state)
+    ^-  form:m
+    =/  s  fixture
+    =.  schedules.s  (my ~[[0v1 job]])
+    =.  bindings.hands.s
+      (~(put by bindings.hands.s) 'schedule-0v1' ['fixture-chat' 'room' 'schedule-0v1' ~['alice'] |])
+    ;<  ~  bind:m  prepare
+    ;<  ~  bind:m  (wait ~m2)
+    ;<  *  bind:m  (reload s)
+    get-state
+  ;<  paused=current-state  bind:m  refuse
+  =/  j  (~(got by schedules.paused) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(state.j) !>(%paused))
+  ;<  ~  bind:m  (ex-equal !>(last.j) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(remaining.j) !>(`2))
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['delete' [%delete 0v1]]))
+  ;<  deleted=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by schedules.deleted) 0v1)) !>(|))
+  ;<  *  bind:m  refuse
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['cancel' [%cancel 0v1]]))
+  ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['clear' [%clear 0v1]]))
+  ;<  cleared=current-state  bind:m  get-state
+  (ex-equal !>((~(has by schedules.cleared) 0v1)) !>(|))
+::
+::  The Tlon hand moves a task Steward made at a fixed offset to the zone
+::  it remembers for it, New York here, with +rezone:automation's edit.
+::
+::  A daily 09:00 job of the owner's at .address, at .tz, made at .at,
+::  with .runs runs and delivery mode .mode.
+::
+++  zone-job
+  |=  [address=@t tz=@t runs=(unit @ud) mode=@t at=@da]
+  ^-  schedule:c
+  =/  args=json
+    %-  pairs:enjs:format
+    %+  weld
+      :~  ['schedule' %s '0 9 * * *']  ['timezone' %s tz]  ['prompt' %s 'Check status']
+          ['deliveryMode' %s mode]
+      ==
+    ^-  (list [@t json])
+    ?~(runs ~ ~[['runs' %s (crip (a-co:co u.runs))]])
+  =/  source=binding:hh  ['tlon' address 'source' ~['~nec'] &]
+  (create:schedule [%add 0v1 'source-binding' '~nec' %prompt args] source ~ at)
+::  +model-fixture holding .j on the Tlon hand, at its destination.
+::
+++  zone-fixture
+  |=  j=schedule:c
+  ^-  current-state
+  =/  s  (model-fixture j)
+  =.  bindings.hands.s
+    %-  my
+    :~  ['source-binding' ['tlon' destination.j 'source' ~['~nec'] &]]
+        ['schedule-0v1' ['tlon' destination.j 'schedule-0v1' ~['~nec'] &]]
+    ==
+  s
+::  Load .s at .at, and give the state the head saved.
+::
+++  zone-setup
+  |=  [s=current-state at=@da]
+  =/  m  (mare ,current-state)
+  ^-  form:m
+  =/  address  destination:(~(got by schedules.s) 0v1)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now at)))
+  ;<  ~  bind:m  (set-scry-gate (tlon-scry (my ~[['source' (tlon-lane ~nec address ~)]])))
+  ;<  *  bind:m  (do-load head `!>(s))
+  get-state
+::  The hand's moves of the head's schedules at .at, to New York or .zone.
+::
+++  zone-moves
+  |=  [s=current-state at=@da]
+  (zone-moves-to s at 'America/New_York')
+::
+++  zone-moves-to
+  |=  [s=current-state at=@da zone=@t]
+  ^-  (list [id=@uv =action:c])
+  =/  names  (my ~[[0v1 `task-names:t`[`zone ~ ~ ~ ~]]])
+  (rezone:automation schedules.s names ~ ~nec at)
+::  The head applies .action at .at, and gives its result and saved state.
+::
+++  zone-edit
+  |=  [=action:c at=@da]
+  =/  m  (mare ,[result=(unit (each json @t)) next=current-state])
+  ^-  form:m
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now at)))
+  ;<  caz=(list card)  bind:m  (do-poke %harness-cron !>(`request:c`['rezone-0v1' action]))
+  ;<  next=current-state  bind:m  get-state
+  (pure:m [(cron-result caz) next])
+::  A counted silent job that has run, at -05:00 in July, when New York is
+::  at -04:00. The move keeps its runs left, its last run, its run
+::  conversation and its mode, runs it at the zone's 09:00, and counts
+::  the run.
+::
+++  test-a-moved-task-keeps-its-runs-left-and-its-run
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  j  (zone-job owner-dm '-05:00' `5 'none' ~2027.7.1)
+  =:  remaining.j  `2
+      last.j  `0v9
+    ==
+  =/  s  (zone-fixture j)
+  =.  observations.hands.s
+    (my ~[[0v9 ['schedule-0v1' 'tick' '~nec' 'Check status' ~2027.6.30..14.00.00 %completed]]])
+  ;<  loaded=current-state  bind:m  (zone-setup s ~2027.7.1..12.00.00)
+  =/  sent  (zone-moves loaded ~2027.7.1..12.00.00)
+  ?>  ?=([[@ %edit *] ~] sent)
+  ;<  [result=(unit (each json @t)) moved=current-state]  bind:m
+    (zone-edit action.i.sent ~2027.7.1..12.00.00)
+  =/  before  (~(got by schedules.loaded) 0v1)
+  =/  after  (~(got by schedules.moved) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] result)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(next.before) !>(~2027.7.1..14.00.00))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>([timezone next remaining last run-sid delivery state]:after)
+    !>(['America/New_York' ~2027.7.1..13.00.00 `2 `0v9 'schedule-0v1' %none %active])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((~(got by sessions.moved) 'schedule-0v1'))
+    !>((~(got by sessions.loaded) 'schedule-0v1'))
+  ;<  woken=(list card)  bind:m  wake-until-request
+  ;<  =bowl  bind:m  get-bowl
+  ;<  ~  bind:m  (ex-equal !>(now.bowl) !>(~2027.7.1..13.00.00))
+  ;<  ran=current-state  bind:m  (answer woken reply-stream)
+  =/  run  (~(got by schedules.ran) 0v1)
+  ;<  ~  bind:m  (ex-equal !>((settled ran)) !>(silent-run))
+  (ex-equal !>([remaining next]:run) !>([`1 ~2027.7.2..13.00.00]))
+::  A 09:00 job at -05:00 runs at 14:00Z in July; New York's 09:00 is
+::  13:00Z. A move checked at 12:59:59Z may apply then, running the job an
+::  hour sooner, at today's 09:00 on New York's clock. Applied at
+::  13:00:00Z, New York's next 09:00 is tomorrow's, which would skip today's
+::  run, so keepNext refuses it; the same edit without keepNext applies. A
+::  keepNext that is not a boolean is refused.
+::
+++  test-keep-next-refuses-a-move-that-would-skip-a-run
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (zone-fixture (zone-job owner-dm '-05:00' ~ 'announce' ~2027.7.1))
+  =/  checked  ~2027.7.1..12.59.59
+  ;<  loaded=current-state  bind:m  (zone-setup s checked)
+  =/  sent  (zone-moves loaded checked)
+  ?>  ?=([[@ %edit *] ~] sent)
+  =/  =action:c  action.i.sent
+  ?>  ?=(%edit -.action)
+  ;<  [early=(unit (each json @t)) soon=current-state]  bind:m  (zone-edit action checked)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] early)) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(next:(~(got by schedules.soon) 0v1))
+    !>(~2027.7.1..13.00.00)
+  ;<  *  bind:m  (zone-setup s checked)
+  ;<  [late=(unit (each json @t)) kept=current-state]  bind:m
+    (zone-edit action ~2027.7.1..13.00.00)
+  ;<  ~  bind:m
+    %+  ex-equal  !>(late)
+    !>(`(unit (each json @t))``[%| 'The next run would not keep its local date and time; edit again later'])
+  ;<  ~  bind:m  (ex-equal !>(schedules.kept) !>(schedules.loaded))
+  =/  args  args.action
+  ?>  ?=(%o -.args)
+  =/  vague=action:c  action(args [%o (~(put by p.args) 'keepNext' [%s 'true'])])
+  ;<  [unclear=(unit (each json @t)) *]  bind:m  (zone-edit vague checked)
+  ;<  ~  bind:m
+    %+  ex-equal  !>(unclear)
+    !>(`(unit (each json @t))``[%| 'keepNext must be true or false'])
+  =/  plain=action:c  action(args [%o (~(del by p.args) 'keepNext')])
+  ;<  *  bind:m  (zone-setup s checked)
+  ;<  [owner=(unit (each json @t)) retimed=current-state]  bind:m
+    (zone-edit plain ~2027.7.1..13.00.00)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] owner)) !>(&))
+  %+  ex-equal  !>([timezone next]:(~(got by schedules.retimed) 0v1))
+  !>(['America/New_York' ~2027.7.2..13.00.00])
+::  Checked at 13:30Z, the hand makes no edit. The job runs at 14:00Z as
+::  it is, and a move after that run applies, before the next one.
+::
+++  test-a-move-that-would-skip-a-run-waits-for-the-run
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (zone-fixture (zone-job owner-dm '-05:00' ~ 'none' ~2027.7.1))
+  ;<  loaded=current-state  bind:m  (zone-setup s ~2027.7.1..13.30.00)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((zone-moves loaded ~2027.7.1..13.30.00))
+    !>(`(list [id=@uv =action:c])`~)
+  ;<  woken=(list card)  bind:m  wake-until-request
+  ;<  =bowl  bind:m  get-bowl
+  ;<  ~  bind:m  (ex-equal !>(now.bowl) !>(~2027.7.1..14.00.00))
+  ;<  ran=current-state  bind:m  (answer woken reply-stream)
+  ;<  ~  bind:m  (ex-equal !>(next:(~(got by schedules.ran) 0v1)) !>(~2027.7.2..14.00.00))
+  =/  sent  (zone-moves ran ~2027.7.1..14.00.00)
+  ?>  ?=([[@ %edit *] ~] sent)
+  ;<  [result=(unit (each json @t)) moved=current-state]  bind:m
+    (zone-edit action.i.sent ~2027.7.1..14.00.00)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] result)) !>(&))
+  (ex-equal !>(next:(~(got by schedules.moved) 0v1)) !>(~2027.7.2..13.00.00))
+::  A job at a zone's name runs at the same local time on both sides of a
+::  clock change: the run at .first, then the next at .second.
+::
+++  runs-across-a-change
+  |=  [zone=@t made=@da first=@da second=@da]
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (zone-fixture (zone-job owner-dm zone ~ 'none' made))
+  ;<  loaded=current-state  bind:m  (zone-setup s made)
+  ;<  ~  bind:m  (ex-equal !>(next:(~(got by schedules.loaded) 0v1)) !>(first))
+  ;<  woken=(list card)  bind:m  wake-until-request
+  ;<  fired=bowl  bind:m  get-bowl
+  ;<  ~  bind:m  (ex-equal !>(now.fired) !>(first))
+  ;<  ran=current-state  bind:m  (answer woken reply-stream)
+  ;<  ~  bind:m  (ex-equal !>(next:(~(got by schedules.ran) 0v1)) !>(second))
+  ;<  *  bind:m  wake-until-request
+  ;<  again=bowl  bind:m  get-bowl
+  (ex-equal !>(now.again) !>(second))
+::  New York moves to -04:00 on 2027-03-14; Sydney to +10:00 on 2027-04-04.
+::
+++  test-a-job-at-a-zone-name-keeps-its-local-time-across-a-clock-change
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m
+    %:  runs-across-a-change
+      'America/New_York'
+      ~2027.3.13
+      ~2027.3.13..14.00.00
+      ~2027.3.14..13.00.00
+    ==
+  %:  runs-across-a-change
+    'Australia/Sydney'
+    ~2027.4.2
+    ~2027.4.2..22.00.00
+    ~2027.4.3..23.00.00
+  ==
+::  The edit names no destination: the head keeps the job's, so a job
+::  whose runs post into a thread is moved and still posts there.
+::
+++  test-a-moved-task-keeps-its-thread
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  thread  (rap 3 owner-dm '/~nec/' (scot %da t0) ~)
+  =/  s  (zone-fixture (zone-job thread '-05:00' ~ 'announce' ~2027.7.1))
+  ;<  loaded=current-state  bind:m  (zone-setup s ~2027.7.1..12.00.00)
+  =/  sent  (zone-moves loaded ~2027.7.1..12.00.00)
+  ?>  ?=([[@ %edit *] ~] sent)
+  =/  args  args.action.i.sent
+  ?>  ?=(%o -.args)
+  ;<  ~  bind:m  (ex-equal !>((~(has by p.args) 'destination')) !>(|))
+  ;<  [result=(unit (each json @t)) moved=current-state]  bind:m
+    (zone-edit action.i.sent ~2027.7.1..12.00.00)
+  =/  after  (~(got by schedules.moved) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] result)) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal  !>([timezone destination binding sid run-sid]:after)
+    !>(['America/New_York' thread 'source-binding' 'source' 'schedule-0v1'])
+  %+  ex-equal  !>((~(got by bindings.hands.moved) 'schedule-0v1'))
+  !>((~(got by bindings.hands.loaded) 'schedule-0v1'))
+::  A two-run 09:00 job held at +11:00 while Sydney is at +10:00 runs at
+::  22:00Z, Sydney's 09:00 is 23:00Z. After its first run, on July 2 at
+::  09:00 on its clock, its pending run is July 3's. Between the two
+::  instants Sydney's next 09:00 is July 2's again: the hand makes no edit
+::  and the head refuses one, so nothing runs at 23:00Z. From 23:00Z the
+::  move keeps July 3's 09:00, and the job ends after it.
+::
+++  test-a-move-never-runs-a-slot-twice
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (zone-fixture (zone-job owner-dm '+11:00' `2 'none' ~2027.7.1))
+  ;<  *  bind:m  (zone-setup s ~2027.7.1..21.00.00)
+  ;<  woken=(list card)  bind:m  wake-until-request
+  ;<  fired=bowl  bind:m  get-bowl
+  ;<  ~  bind:m  (ex-equal !>(now.fired) !>(~2027.7.1..22.00.00))
+  ;<  ran=current-state  bind:m  (answer woken reply-stream)
+  =/  job  (~(got by schedules.ran) 0v1)
+  ;<  ~  bind:m  (ex-equal !>([remaining next]:job) !>([`1 ~2027.7.2..22.00.00]))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((zone-moves-to ran ~2027.7.1..22.30.00 'Australia/Sydney'))
+    !>(`(list [id=@uv =action:c])`~)
+  =/  args=json
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'Australia/Sydney']
+        ['prompt' %s 'Check status']  ['runs' %s '1']  ['keepNext' %b &]
+    ==
+  ;<  [early=(unit (each json @t)) kept=current-state]  bind:m
+    (zone-edit [%edit 0v1 (sham job) args] ~2027.7.1..22.30.00)
+  ;<  ~  bind:m
+    %+  ex-equal  !>(early)
+    !>(`(unit (each json @t))``[%| 'The next run would not keep its local date and time; edit again later'])
+  ;<  ~  bind:m  (ex-equal !>(schedules.kept) !>(schedules.ran))
+  ;<  armed=current-state  bind:m  get-state
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now ~2027.7.1..23.00.00)))
+  ;<  idle=(list card)  bind:m
+    (do-arvo /schedules/(scot %da (need schedule-wake.armed)) [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((requests idle)) !>(~))
+  ;<  waited=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(remaining:(~(got by schedules.waited) 0v1)) !>(`1))
+  =/  sent  (zone-moves-to waited ~2027.7.1..23.00.00 'Australia/Sydney')
+  ?>  ?=([[@ %edit *] ~] sent)
+  ;<  [result=(unit (each json @t)) moved=current-state]  bind:m
+    (zone-edit action.i.sent ~2027.7.1..23.00.00)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] result)) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal  !>([timezone next remaining]:(~(got by schedules.moved) 0v1))
+    !>(['Australia/Sydney' ~2027.7.2..23.00.00 `1])
+  ;<  woken=(list card)  bind:m  wake-until-request
+  ;<  last=bowl  bind:m  get-bowl
+  ;<  ~  bind:m  (ex-equal !>(now.last) !>(~2027.7.2..23.00.00))
+  ;<  done=current-state  bind:m  (answer woken reply-stream)
+  =/  runs
+    %+  skim  ~(val by observations.hands.done)
+    |=(o=observation:hh =('schedule-0v1' binding.o))
+  ;<  ~  bind:m  (ex-equal !>((lent runs)) !>(2))
+  (ex-equal !>([state remaining]:(~(got by schedules.done) 0v1)) !>([%complete `0]))
+::  Before the job's 22:00Z run, the move keeps that run's 09:00, an hour
+::  later in UTC on Sydney's clock.
+::
+++  test-a-move-before-the-run-keeps-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (zone-fixture (zone-job owner-dm '+11:00' `2 'none' ~2027.7.1))
+  ;<  loaded=current-state  bind:m  (zone-setup s ~2027.7.1..21.30.00)
+  ;<  ~  bind:m  (ex-equal !>(next:(~(got by schedules.loaded) 0v1)) !>(~2027.7.1..22.00.00))
+  =/  sent  (zone-moves-to loaded ~2027.7.1..21.30.00 'Australia/Sydney')
+  ?>  ?=([[@ %edit *] ~] sent)
+  ;<  [result=(unit (each json @t)) moved=current-state]  bind:m
+    (zone-edit action.i.sent ~2027.7.1..21.30.00)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] result)) !>(&))
+  %+  ex-equal  !>([timezone next remaining]:(~(got by schedules.moved) 0v1))
+  !>(['Australia/Sydney' ~2027.7.1..23.00.00 `2])
+::
+::  Pausing a schedule and turning it back on. +control gives the cards of
+::  the head's handling of .action, its answer and the state it saved.
+::
+++  control
+  |=  =action:c
+  =/  m  (mare ,[out=(list card) result=(unit (each json @t)) next=current-state])
+  ^-  form:m
+  ;<  out=(list card)  bind:m  (do-poke %harness-cron !>(`request:c`['control' action]))
+  ;<  next=current-state  bind:m  get-state
+  (pure:m [out (cron-result out) next])
+::  The edit that turns .j, as it is, back on.
+::
+++  enabling
+  |=  j=schedule:c
+  ^-  action:c
+  [%edit 0v1 (sham j) (pairs:enjs:format ~[['enabled' %b &]])]
+::  The tools the run conversation of .s holds.
+::
+++  run-grants
+  |=  s=current-state
+  ^-  (list tool-grant:h)
+  tools.config:(play:hl log:(~(got by sessions.s) 'schedule-0v1'))
+::  +model-fixture holding .j with a web grant that its source still gives
+::  and its run conversation holds, as creation leaves them.
+::
+++  web-fixture
+  |=  j=schedule:c
+  ^-  current-state
+  =/  s  (model-fixture j(tools ~[%web]))
+  =/  source  defaults.s(tools ~[%web])
+  =/  run  defaults.s(url device-url:auth, model 'fixture-model', tools ~[%web])
+  =.  sessions.s
+    %-  ~(gas by sessions.s)
+    :~  ['source' [~[[%config-replaced (pin:hl source)]] 1]]
+        ['schedule-0v1' [~[[%config-replaced (pin:hl run)]] 1]]
+    ==
+  s
+::  A pause keeps all that makes the job but its state. Turned back on, the
+::  same job runs in the same run conversation, with its binding and tools
+::  back, at its next time from then: the times it was paused across are
+::  not run.
+::
+++  test-a-paused-job-turns-back-on-as-it-was-and-runs-with-its-tools-at-its-next-time
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (web-fixture job))
+  ;<  loaded=current-state  bind:m  get-state
+  =/  before  (~(got by schedules.loaded) 0v1)
+  ;<  [* paused=(unit (each json @t)) held=current-state]  bind:m  (control [%pause 0v1])
+  =/  off  (~(got by schedules.held) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] paused)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>([state reason]:off) !>([%paused 'Paused by the owner']))
+  ;<  ~  bind:m  (ex-equal !>(enabled:(~(got by bindings.hands.held) 'schedule-0v1')) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((run-grants held)) !>(`(list tool-grant:h)`~))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add t0 ~m5))))
+  ;<  [* on=(unit (each json @t)) resumed=current-state]  bind:m  (control (enabling off))
+  =/  back  (~(got by schedules.resumed) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] on)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(observations.hands.resumed) !>(observations.hands.loaded))
+  ;<  ~  bind:m  (ex-equal !>([state reason next]:back) !>([%active '' ~2026.9.9..00.06.00]))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>([expression prompt destination remaining run-sid tools last delivery]:back)
+    !>([expression prompt destination remaining run-sid tools last delivery]:before)
+  ;<  ~  bind:m  (ex-equal !>(enabled:(~(got by bindings.hands.resumed) 'schedule-0v1')) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((run-grants resumed)) !>(`(list tool-grant:h)`~[%web]))
+  ;<  woken=(list card)  bind:m  wake-until-request
+  ;<  =bowl  bind:m  get-bowl
+  ;<  ~  bind:m  (ex-equal !>(now.bowl) !>(~2026.9.9..00.06.00))
+  =/  http  (snag 0 (requests woken))
+  (ex-equal !>(?=(^ (find "http_fetch" (trip q:(need body.request.http))))) !>(&))
+::  A pause cancels a run in flight. Its binding disabled, the run's notice
+::  of the cancellation could never be handed off, so the pause abandons
+::  it: the job is not left busy, and turns back on with nothing settled by
+::  hand.
+::
+++  test-a-pause-cancels-a-run-in-flight-and-the-job-turns-back-on-without-settling-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (start-late job)
+  ;<  running=current-state  bind:m  get-state
+  =/  input  (need last:(~(got by schedules.running) 0v1))
+  ;<  ~  bind:m  (ex-equal !>(phase:(~(got by observations.hands.running) input)) !>(%running))
+  ;<  [* * held=current-state]  bind:m  (control [%pause 0v1])
+  ;<  ~  bind:m  (ex-equal !>(phase:(~(got by observations.hands.held) input)) !>(%cancelled))
+  ;<  ~  bind:m
+    %+  ex-equal  !>([kind status]:(~(got by outbox.hands.held) input))
+    !>([%cancelled %abandoned])
+  ;<  ~  bind:m  (ex-equal !>((settled held)) !>([%cancelled & |]))
+  ;<  [* on=(unit (each json @t)) resumed=current-state]  bind:m
+    (control (enabling (~(got by schedules.held) 0v1)))
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] on)) !>(&))
+  (ex-equal !>(state:(~(got by schedules.resumed) 0v1)) !>(%active))
+::  The owner's Tlon task posting to a notebook, active, whose last run
+::  0v9 answered with a reply in .status: unsent, or claimed while the hand
+::  writes the note.
+::
+++  notes-book  'notes/~nec/book'
+++  notes-fixture
+  |=  status=delivery-state:hh
+  ^-  current-state
+  =/  j  (tlon-job ~nec notes-book)
+  =.  last.j  `0v9
+  =/  s  fixture
+  =.  bindings.hands.s
+    %-  my
+    :~  ['source-binding' ['tlon' notes-book 'source' ~['~nec'] &]]
+        ['schedule-0v1' ['tlon' notes-book 'schedule-0v1' ~['~nec'] &]]
+    ==
+  =.  observations.hands.s
+    (my ~[[0v9 ['schedule-0v1' 'tick' '~nec' 'Check status' t0 %completed]]])
+  =/  worker=@t  ?:(=(%pending status) '' 'harness-tlon')
+  =.  outbox.hands.s
+    %-  my
+    :~  :-  0v9
+        :*  0v9  'schedule-0v1'  'tlon'  notes-book  'schedule-0v1'  %reply
+            '# Notes\0aToday went well.'  status  worker  ''  ~
+        ==
+    ==
+  =.  schedules.s  (my ~[[0v1 j]])
+  s
+++  notes-lanes  (my ~[['source' (tlon-lane ~nec notes-book ~)]])
+::  A pause abandons the run's reply still bound for the notebook, which no
+::  hand can claim once the run is paused, and the task turns back on.
+::
+++  test-a-pause-abandons-an-unsent-notes-reply-and-the-task-turns-back-on
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (tlon-setup (notes-fixture %pending) notes-lanes)
+  ;<  [* * held=current-state]  bind:m  (control [%pause 0v1])
+  ;<  ~  bind:m  (ex-equal !>(status:(~(got by outbox.hands.held) 0v9)) !>(%abandoned))
+  ;<  [* on=(unit (each json @t)) back=current-state]  bind:m
+    (control (enabling (~(got by schedules.held) 0v1)))
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] on)) !>(&))
+  (ex-equal !>(state:(~(got by schedules.back) 0v1)) !>(%active))
+::  A note the hand is writing was claimed, so a pause leaves it in flight
+::  and the task stays off until its delivery settles.
+::
+++  test-a-pause-leaves-a-note-being-written-in-flight-and-the-task-waits-for-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (tlon-setup (notes-fixture %claimed) notes-lanes)
+  ;<  [* * held=current-state]  bind:m  (control [%pause 0v1])
+  ;<  ~  bind:m  (ex-equal !>(status:(~(got by outbox.hands.held) 0v9)) !>(%claimed))
+  ;<  [* on=(unit (each json @t)) after=current-state]  bind:m
+    (control (enabling (~(got by schedules.held) 0v1)))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(on)
+    !>((refusal 'Work or delivery is still pending; resume after it settles'))
+  ;<  ~  bind:m  (ex-equal !>(status:(~(got by outbox.hands.after) 0v9)) !>(%claimed))
+  (ex-equal !>(schedules.after) !>(schedules.held))
+::  A delivery a hand has claimed may already be out. A pause keeps it as
+::  it is, and the job is not turned back on until it settles.
+::
+++  test-a-claimed-delivery-outlives-a-pause-and-holds-the-job-off
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  failed-fixture
+  =.  outbox.hands.s  (~(run by outbox.hands.s) |=(p=publication:hh p(status %claimed)))
+  ;<  ~  bind:m  (setup s)
+  ;<  [* * held=current-state]  bind:m  (control [%pause 0v1])
+  =/  off  (~(got by schedules.held) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(state.off) !>(%paused))
+  ;<  ~  bind:m  (ex-equal !>(status:(~(got by outbox.hands.held) 0v9)) !>(%claimed))
+  ;<  [* on=(unit (each json @t)) after=current-state]  bind:m  (control (enabling off))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(on)
+    !>(`(unit (each json @t))``[%| 'Work or delivery is still pending; resume after it settles'])
+  (ex-equal !>(schedules.after) !>(schedules.held))
+::  A refused activation commits nothing: the abandonment of a stopped
+::  run's unsent output is tentative, so the ledger keeps that output
+::  pending when a later check refuses.
+::
+++  test-a-refused-activation-leaves-the-ledger-as-it-was
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  failed-fixture
+  =.  outbox.hands.s  (~(run by outbox.hands.s) |=(p=publication:hh p(status %pending)))
+  =/  j  (~(got by schedules.s) 0v1)
+  =.  schedules.s  (my ~[[0v1 j(state %paused, remaining `0)]])
+  ;<  ~  bind:m  (setup s)
+  ;<  loaded=current-state  bind:m  get-state
+  ;<  [* r=(unit (each json @t)) next=current-state]  bind:m
+    (control (enabling (~(got by schedules.loaded) 0v1)))
+  ;<  ~  bind:m
+    (ex-equal !>(r) !>((refusal 'No future run: the run limit is exhausted')))
+  ;<  ~  bind:m  (ex-equal !>(status:(~(got by outbox.hands.next) 0v9)) !>(%pending))
+  (ex-equal !>(hands.next) !>(hands.loaded))
+::  The answer to turning .j on, as the only job of +fixture, which it
+::  leaves as it was when it refuses.
+::
+++  turned-on
+  |=  [j=schedule:c =action:c]
+  =/  m  (mare ,(unit (each json @t)))
+  ^-  form:m
+  =/  s  fixture
+  =.  schedules.s  (my ~[[0v1 j]])
+  ;<  ~  bind:m  (setup s)
+  ;<  [* result=(unit (each json @t)) next=current-state]  bind:m  (control action)
+  ;<  ~  bind:m
+    ?:  ?=([~ %& *] result)  (pure:(mare ,~) ~)
+    (ex-equal !>(schedules.next) !>(schedules.s))
+  (pure:m result)
+++  refusal
+  |=  message=@t
+  `(unit (each json @t))``[%| message]
+::  A one-time job of the fixture's source at .at, paused.
+::
+++  paused-once
+  |=  at=@da
+  ^-  schedule:c
+  =/  act=action:c
+    :*  %add  0v1  'source-binding'  'alice'  %prompt
+        %-  pairs:enjs:format
+        ~[['at' %s '2026-09-09T00:01:17Z'] ['prompt' %s 'Finish the task and report the result']]
+    ==
+  =/  j  (create:schedule act ['fixture-chat' 'room' 'source' ~['alice'] &] ~ t0)
+  j(next at, state %paused)
+::  An activation needs a run to make: runs left, and a time ahead. Only a
+::  paused or cancelled job is turned on as it is, and a cancelled one can
+::  be, as a task switched off before pausing existed was.
+::
+++  test-an-activation-needs-runs-left-a-time-ahead-and-a-stopped-job
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  j=schedule:c  job
+  =/  exhausted  j(state %paused, remaining `0)
+  ;<  r=(unit (each json @t))  bind:m  (turned-on exhausted (enabling exhausted))
+  ;<  ~  bind:m  (ex-equal !>(r) !>((refusal 'No future run: the run limit is exhausted')))
+  =/  finished  j(state %complete, remaining `0)
+  ;<  r=(unit (each json @t))  bind:m  (turned-on finished (enabling finished))
+  ;<  ~  bind:m  (ex-equal !>(r) !>((refusal 'No future run: the run limit is exhausted')))
+  =/  past  (paused-once ~2026.9.8..12.00.00)
+  ;<  r=(unit (each json @t))  bind:m  (turned-on past (enabling past))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(r)
+    !>((refusal 'No future run exists; provide a new future time or schedule'))
+  ;<  r=(unit (each json @t))  bind:m  (turned-on job (enabling job))
+  ;<  ~  bind:m
+    (ex-equal !>(r) !>((refusal 'Only paused or cancelled schedules can be resumed')))
+  =/  ahead  (paused-once ~2026.9.9..00.01.17)
+  ;<  r=(unit (each json @t))  bind:m  (turned-on ahead (enabling ahead))
+  ;<  on=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] r)) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal  !>([state next remaining]:(~(got by schedules.on) 0v1))
+    !>([%active ~2026.9.9..00.01.17 `1])
+  =/  cancelled  j(state %cancelled, reason 'Cancelled by the source conversation or owner')
+  ;<  r=(unit (each json @t))  bind:m  (turned-on cancelled (enabling cancelled))
+  ;<  back=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] r)) !>(&))
+  %+  ex-equal  !>([state reason remaining]:(~(got by schedules.back) 0v1))
+  !>([%active '' `2])
+::  A one-time job's single run is not a run limit: turned on as a
+::  recurring job with no count, whether it ran or not, it repeats.
+::
+++  test-a-one-time-job-turned-on-as-a-recurring-one-has-no-run-limit
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  recurring
+    |=  j=schedule:c
+    ^-  action:c
+    :^  %edit  0v1  (sham j)
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'UTC']
+        ['prompt' %s 'Check status']  ['enabled' %b &]
+    ==
+  =/  ran  (paused-once ~2026.9.8..12.00.00)
+  =.  ran  ran(state %complete, remaining `0)
+  =/  unfired  (paused-once ~2026.9.8..12.00.00)
+  =/  cases=(list schedule:c)  ~[unfired unfired(state %cancelled) ran]
+  |-  ^-  form:m
+  ?~  cases  (pure:m ~)
+  ;<  r=(unit (each json @t))  bind:m  (turned-on i.cases (recurring i.cases))
+  ;<  on=current-state  bind:m  get-state
+  =/  after  (~(got by schedules.on) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] r)) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal  !>([state remaining next]:after)
+    !>([%active `(unit @ud)`~ ~2026.9.9..09.00.00])
+  $(cases t.cases)
+::  An edit that names enabled is checked as any request is: its id, its
+::  revision, enabled itself, and the type of each replacement field.
+::
+++  test-an-activation-names-a-known-job-its-revision-and-a-boolean
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  j=schedule:c  job
+  =/  off  j(state %paused)
+  ;<  r=(unit (each json @t))  bind:m  (turned-on off (enabling off(state %active)))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(r)
+    !>((refusal 'Schedule changed; list schedules again before editing'))
+  =/  vague=action:c  [%edit 0v1 (sham off) (pairs:enjs:format ~[['enabled' %s 'true']])]
+  ;<  r=(unit (each json @t))  bind:m  (turned-on off vague)
+  ;<  ~  bind:m  (ex-equal !>(r) !>((refusal 'enabled must be true or false')))
+  =/  mistyped=action:c
+    :^  %edit  0v1  (sham off)
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Check status']
+        ['runs' (numb:enjs:format 1)]  ['enabled' %b &]
+    ==
+  ;<  r=(unit (each json @t))  bind:m  (turned-on off mistyped)
+  ;<  ~  bind:m  (ex-equal !>(r) !>((refusal 'runs must be a string')))
+  =/  stray=action:c  [%edit 0v7 (sham off) (pairs:enjs:format ~[['enabled' %b &]])]
+  ;<  r=(unit (each json @t))  bind:m  (turned-on off stray)
+  (ex-equal !>(r) !>((refusal 'Unknown schedule ID')))
+::  A job the head paused for a grant its source took away stays off while
+::  the grant is gone, and turns back on once it is given again.
+::
+++  test-an-activation-waits-for-a-lost-grant-to-come-back
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =/  cfg  defaults.s(tools ~[%web %workspace])
+  =.  sessions.s  (~(put by sessions.s) 'source' [~[[%config-replaced (pin:hl cfg)]] 1])
+  =/  j=schedule:c  job
+  =.  schedules.s  (my ~[[0v1 j(tools ~[%web])]])
+  ;<  ~  bind:m  (setup s)
+  ;<  ready=current-state  bind:m  get-state
+  =/  revoked
+    %+  ~(put by sessions.ready)  'source'
+    [~[[%config-replaced (pin:hl cfg(tools ~[%workspace]))]] 1]
+  ;<  *  bind:m  (reload ready(sessions revoked))
+  ;<  held=current-state  bind:m  get-state
+  =/  off  (~(got by schedules.held) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(state.off) !>(%paused))
+  ;<  [* refused=(unit (each json @t)) *]  bind:m  (control (enabling off))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(refused)
+    !>((refusal 'Source authority or a saved tool grant is no longer available'))
+  ;<  *  bind:m  (reload held(sessions sessions.ready))
+  ;<  [* on=(unit (each json @t)) back=current-state]  bind:m  (control (enabling off))
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] on)) !>(&))
+  (ex-equal !>(state:(~(got by schedules.back) 0v1)) !>(%active))
+::  The owner's Tlon schedule in his DM, paused, with .bindings as the
+::  hand's bindings and .lanes as its authority.
+::
+++  tlon-paused
+  |=  [bindings=(map @t binding:hh) lanes=(unit (map @t lane))]
+  =/  m  (mare ,(unit (each json @t)))
+  ^-  form:m
+  =/  j  (tlon-job ~nec owner-dm)
+  =.  state.j  %paused
+  =/  s  fixture
+  =.  bindings.hands.s  bindings
+  =.  schedules.s  (my ~[[0v1 j]])
+  ;<  ~  bind:m
+    ?~  lanes  (setup s)
+    (tlon-setup s u.lanes)
+  ;<  [* result=(unit (each json @t)) next=current-state]  bind:m  (control (enabling j))
+  ;<  ~  bind:m
+    ?:  ?=([~ %& *] result)  (pure:(mare ,~) ~)
+    (ex-equal !>(schedules.next) !>(schedules.s))
+  (pure:m result)
+++  tlon-bindings
+  ^-  (map @t binding:hh)
+  %-  my
+  :~  ['source-binding' ['tlon' owner-dm 'source' ~['~nec'] &]]
+      ['schedule-0v1' ['tlon' owner-dm 'schedule-0v1' ~['~nec'] &]]
+  ==
+::  A stopped adapter says nothing of authority, and a source whose ceiling
+::  leaves out scheduling cannot turn its schedule back on, nor can one
+::  whose binding is gone while its conversation has no ready route. A
+::  source that may schedule can.
+::
+++  test-a-tlon-activation-needs-the-adapter-and-a-source-that-may-schedule
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  owner  (my ~[['source' (tlon-lane ~nec owner-dm ~)]])
+  ;<  r=(unit (each json @t))  bind:m  (tlon-paused tlon-bindings ~)
+  ;<  ~  bind:m
+    %+  ex-equal  !>(r)
+    !>((refusal 'The adapter is stopped; authority is unknown. Try again when it is running'))
+  =/  limited  (my ~[['source' (tlon-lane ~nec owner-dm `trusted-ceiling)]])
+  ;<  r=(unit (each json @t))  bind:m  (tlon-paused tlon-bindings `limited)
+  ;<  ~  bind:m
+    (ex-equal !>(r) !>((refusal 'This conversation is not permitted to schedule')))
+  =/  closed
+    %+  rap  3
+    :~  'The source conversation must be opened first; use '
+        'harness/tlon/schedule-destination with its saved address and open:true, '
+        'wait for ready:true, then retry'
+    ==
+  ;<  [r=(unit (each json @t)) *]  bind:m
+    (retired-on (retired-fixture owner-dm ~ ~) owner-dm [%| closed])
+  ;<  ~  bind:m  (ex-equal !>(r) !>((refusal closed)))
+  ;<  r=(unit (each json @t))  bind:m  (tlon-paused tlon-bindings `owner)
+  (ex-equal !>(?=([~ %& *] r)) !>(&))
+::  Deleting the run conversation cancels its job, which then has nowhere
+::  to run.
+::
+++  test-a-job-whose-run-conversation-was-deleted-is-not-turned-back-on
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =.  schedules.s  (my ~[[0v1 job]])
+  ;<  ~  bind:m  (setup s)
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%delete 'schedule-0v1']))
+  ;<  gone=current-state  bind:m  get-state
+  =/  off  (~(got by schedules.gone) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(state.off) !>(%cancelled))
+  ;<  [* r=(unit (each json @t)) after=current-state]  bind:m  (control (enabling off))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(r)
+    !>((refusal 'The run conversation or binding no longer exists; create the task again'))
+  (ex-equal !>(schedules.after) !>(schedules.gone))
+::  An edit with enabled false applies the edit and leaves the job paused,
+::  stopped as a pause stops it. Without runs it keeps its count.
+::
+++  test-an-edit-that-leaves-the-switch-off-ends-paused-and-stopped
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (web-fixture job))
+  ;<  loaded=current-state  bind:m  get-state
+  =/  args
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Check deployment']
+        ['enabled' %b |]
+    ==
+  =/  before  (~(got by schedules.loaded) 0v1)
+  ;<  [* r=(unit (each json @t)) next=current-state]  bind:m
+    (control [%edit 0v1 (sham before) args])
+  =/  after  (~(got by schedules.next) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] r)) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal  !>([state reason expression prompt remaining next]:after)
+    !>([%paused 'Paused by the owner' '0 9 * * *' 'Check deployment' `2 ~2026.9.9..09.00.00])
+  ;<  ~  bind:m  (ex-equal !>(enabled:(~(got by bindings.hands.next) 'schedule-0v1')) !>(|))
+  (ex-equal !>((run-grants next)) !>(`(list tool-grant:h)`~))
+::  The model's schedule tools do not pause or resume; the owner does.
+::
+++  test-cron-update-cannot-pause-or-resume
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  update
+    %+  rap  3
+    :~  '{"id":"0v1","revision":"'  (scot %uv (sham job))
+        '","args":{"schedule":"0 9 * * *","timezone":"UTC","prompt":"Check status","enabled":false}}'
+    ==
+  =/  s  (tool-fixture 'cron_update' update 'alice')
+  ;<  ~  bind:m  (setup s)
+  ;<  [body=@t next=current-state]  bind:m  (tool-answer 'cron_update' update)
+  ;<  ~  bind:m  (ex-equal !>(body) !>('error: cron_update cannot pause or resume a schedule'))
+  (ex-equal !>(schedules.next) !>(schedules.s))
+::  Each control request's telemetry: action, outcome and category.
+::
+++  controls
+  |=  cards=(list card)
+  ^-  (list [json json json])
+  %+  murn  (told:observed cards)
+  |=  [name=@t fields=(map @t json)]
+  ?.  =('harness.schedule.control' name)  ~
+  `[(~(got by fields) 'action') (~(got by fields) 'outcome') (~(got by fields) 'category')]
+::  A pause and an activation that apply each give subscribers one
+::  snapshot. A pause of a job that is not running and a refused
+::  activation change nothing and give none. Each is recorded.
+::
+++  test-a-pause-or-activation-gives-one-snapshot-and-a-no-op-or-refusal-none
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =.  schedules.s  (my ~[[0v1 job]])
+  ;<  ~  bind:m  (setup s)
+  ;<  ~  bind:m  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
+  ;<  [paused=(list card) * held=current-state]  bind:m  (control [%pause 0v1])
+  ;<  [again=(list card) noop=(unit (each json @t)) *]  bind:m  (control [%pause 0v1])
+  =/  off  (~(got by schedules.held) 0v1)
+  ;<  [stale=(list card) * *]  bind:m  (control (enabling off(reason '')))
+  ;<  [on=(list card) * back=current-state]  bind:m  (control (enabling off))
+  ;<  ~  bind:m  (ex-equal !>((feed paused)) !>(~[schedules.held]))
+  ;<  ~  bind:m  (ex-equal !>((feed again)) !>(`(list schedules:c)`~))
+  ;<  ~  bind:m  (ex-equal !>((feed stale)) !>(`(list schedules:c)`~))
+  ;<  ~  bind:m  (ex-equal !>((feed on)) !>(~[schedules.back]))
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] noop)) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((controls paused))
+    !>(~[[[%s 'pause'] [%s 'applied'] [%s '']]])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((controls again))
+    !>(~[[[%s 'pause'] [%s 'noop'] [%s 'paused']]])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((controls stale))
+    !>(~[[[%s 'activate'] [%s 'refused'] [%s 'revision']]])
+  %+  ex-equal  !>((controls on))
+  !>(~[[[%s 'activate'] [%s 'applied'] [%s '']]])
+::
+::  Messenger's switch, through the Tlon hand's plan and the head itself.
+::  +hand-steps is what the hand would send for .edit of the head's
+::  schedules in .s, and +apply-steps sends them to the head in order, as
+::  the hand does, stopping at a refusal.
+::
+++  hand-steps
+  |=  [s=current-state =edit:v1:sa]
+  ^-  (list action:c)
+  =/  planned
+    %:  plan:automation
+      edit  0v9  switch-at  ~nec  schedules.s  ~
+      |=(destination:t [%& 'source-binding'])
+      |=(destination:t `(unit @t)`~)
+    ==
+  ?>  ?=(%& -.planned)
+  steps.p.planned
+++  apply-steps
+  |=  steps=(list action:c)
+  =/  m  (mare ,[last=(unit (each json @t)) next=current-state])
+  ^-  form:m
+  =|  last=(unit (each json @t))
+  |-  ^-  form:m
+  ?~  steps
+    ;<  next=current-state  bind:m  get-state
+    (pure:m [last next])
+  ;<  out=(list card)  bind:m  (do-poke %harness-cron !>(`request:c`['steward' i.steps]))
+  =/  result  (cron-result out)
+  ?:  ?=([~ %| *] result)
+    ;<  next=current-state  bind:m  get-state
+    (pure:m [result next])
+  $(steps t.steps, last result)
+::  Whether the owner's task .id shows as on, as the hand projects the
+::  head's schedules in .s.
+::
+++  shown-enabled
+  |=  [s=current-state id=@uv]
+  ^-  (unit ?)
+  =/  tasks  (project:automation schedules.s ~ ~nec)
+  =/  found  (skim tasks |=(i=identified-task:v1:sa =(id.i (scot %uv id))))
+  ?>  ?=([* ~] found)
+  enabled.task.i.found
+::  The time of these checks, an hour before the owner's daily task runs.
+::
+++  switch-at  ~2027.7.1..08.00.00
+::  The head holding the owner's task .j, loaded at +switch-at.
+::
+++  switch-setup
+  |=  j=schedule:c
+  (zone-setup (zone-fixture j) switch-at)
+::  Messenger's update of the task: its switch, and its schedule when
+::  .timing is given.
+::
+++  switched
+  |=  [on=? timing=(unit cron-schedule:v1:sa)]
+  ^-  edit:v1:sa
+  =/  task  *task:v1:sa
+  [%update '0v1' task(enabled `on, schedule timing)]
+::  Messenger's switch pauses the task and turns it back on, and a save
+::  that retimes a paused task and switches it on is one head edit. The
+::  head applies what the hand sends, and the hand's projection of the
+::  result follows the switch. An edit planned against a job that has
+::  since changed is refused by its revision.
+::
+++  test-the-hands-switch-and-retime-apply-through-the-head
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  loaded=current-state  bind:m
+    (switch-setup (zone-job owner-dm 'UTC' `5 'announce' ~2027.7.1))
+  =/  pause  (hand-steps loaded (switched | ~))
+  ;<  ~  bind:m  (ex-equal !>(pause) !>(`(list action:c)`~[[%pause 0v1]]))
+  ;<  [r=(unit (each json @t)) held=current-state]  bind:m  (apply-steps pause)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] r)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.held) 0v1)) !>(%paused))
+  ;<  ~  bind:m  (ex-equal !>((shown-enabled held 0v1)) !>(`|))
+  =/  retimed
+    (switched & `[%cron `'30 7 * * *' `'UTC' ~])
+  =/  save  (hand-steps held retimed)
+  ?>  ?=([[%edit *] ~] save)
+  ;<  [r=(unit (each json @t)) back=current-state]  bind:m  (apply-steps save)
+  =/  on  (~(got by schedules.back) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] r)) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal  !>([state expression remaining next]:on)
+    !>([%active '30 7 * * *' `5 ~2027.7.2..07.30.00])
+  ;<  ~  bind:m  (ex-equal !>((shown-enabled back 0v1)) !>(`&))
+  ;<  [r=(unit (each json @t)) after=current-state]  bind:m  (apply-steps save)
+  ;<  ~  bind:m
+    %+  ex-equal  !>(r)
+    !>((refusal 'Schedule changed; list schedules again before editing'))
+  (ex-equal !>(schedules.after) !>(schedules.back))
+::  A one-time task paused past its time is switched on in the same save
+::  that gives it a new time, and runs once at that time.
+::
+++  test-a-paused-one-time-task-past-its-time-turns-back-on-with-a-new-time
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  j  (zone-job owner-dm 'UTC' ~ 'announce' ~2027.6.1)
+  =:  pattern.j  *pattern:c
+      expression.j  '2027-06-02T09:00:00Z'
+      next.j  ~2027.6.2..09.00.00
+      remaining.j  `1
+      state.j  %paused
+    ==
+  ;<  loaded=current-state  bind:m  (switch-setup j)
+  ;<  [r=(unit (each json @t)) *]  bind:m  (apply-steps (hand-steps loaded (switched & ~)))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(r)
+    !>((refusal 'No future run exists; provide a new future time or schedule'))
+  =/  later
+    (switched & `[%at `~2027.7.2..09.00.00])
+  ;<  [r=(unit (each json @t)) on=current-state]  bind:m
+    (apply-steps (hand-steps loaded later))
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] r)) !>(&))
+  %+  ex-equal  !>([state next remaining]:(~(got by schedules.on) 0v1))
+  !>([%active ~2027.7.2..09.00.00 `1])
+::  A task that has run out of runs is not made unlimited by the switch:
+::  switched on alone or with a new time, the head refuses it and its count
+::  stays spent.
+::
+++  test-an-exhausted-task-switched-on-through-the-hand-is-refused-and-stays-limited
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  j  (zone-job owner-dm 'UTC' `5 'announce' ~2027.6.1)
+  =:  state.j  %complete
+      remaining.j  `0
+    ==
+  ;<  loaded=current-state  bind:m  (switch-setup j)
+  =/  alone  (hand-steps loaded (switched & ~))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(alone)
+    =/  revision  (sham (~(got by schedules.loaded) 0v1))
+    !>(`(list action:c)`~[[%edit 0v1 revision (pairs:enjs:format ~[['enabled' %b &]])]])
+  ;<  [r=(unit (each json @t)) *]  bind:m  (apply-steps alone)
+  ;<  ~  bind:m
+    (ex-equal !>(r) !>((refusal 'No future run: the run limit is exhausted')))
+  =/  retimed
+    (switched & `[%cron `'30 7 * * *' `'UTC' ~])
+  ;<  [r=(unit (each json @t)) after=current-state]  bind:m
+    (apply-steps (hand-steps loaded retimed))
+  ;<  ~  bind:m
+    (ex-equal !>(r) !>((refusal 'No future run: the run limit is exhausted')))
+  ;<  ~  bind:m  (ex-equal !>(schedules.after) !>(schedules.loaded))
+  (ex-equal !>((shown-enabled after 0v1)) !>(`|))
+::  A task created with the switch off is added and then paused, and shows
+::  as off.
+::
+++  test-a-task-created-with-the-switch-off-is-added-paused-through-the-head
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  loaded=current-state  bind:m
+    (switch-setup (zone-job owner-dm 'UTC' `5 'announce' ~2027.7.1))
+  =/  =task:v1:sa
+    %*  .  *task:v1:sa
+      enabled  `|
+      schedule  `[%cron `'0 8 * * *' `'UTC' ~]
+      payload  `[`'agentTurn' `'Evening notes' ~]
+    ==
+  =/  steps  (hand-steps loaded [%create task])
+  ;<  ~  bind:m  (ex-equal !>((turn steps |=(=action:c `@tas`-.action))) !>(`(list @tas)`~[%add %pause]))
+  ;<  [r=(unit (each json @t)) made=current-state]  bind:m  (apply-steps steps)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] r)) !>(&))
+  =/  id  (job-id:automation 0v9)
+  ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.made) id)) !>(%paused))
+  (ex-equal !>((shown-enabled made id)) !>(`|))
+::
+::  A paused task whose source binding the hand retired, as turning the bot
+::  off and on does, is moved to its conversation's current binding when
+::  the owner turns it back on. +retired-fixture holds the owner's task at
+::  .address, saved with .tools, its source granting .granted; the old
+::  binding disabled and the conversation's current one, fresh-binding.
+::
+++  retired-fixture
+  |=  [address=@t tools=(list tool-grant:h) granted=(list tool-grant:h)]
+  ^-  current-state
+  =/  j  (tlon-job ~nec address)
+  =:  state.j  %paused
+      reason.j  'Source hand or conversation authority changed; explicit rescheduling is required'
+      tools.j  tools
+    ==
+  =/  s  fixture
+  =/  cfg  defaults.s(tools granted)
+  =.  sessions.s  (~(put by sessions.s) 'source' [~[[%config-replaced (pin:hl cfg)]] 1])
+  =/  speakers=(list @t)  ?:(=('dm/' (end [3 3] address)) ~['~nec'] ~['*'])
+  =.  bindings.hands.s
+    %-  my
+    :~  ['source-binding' ['tlon' address 'source' ~['~nec'] |]]
+        ['fresh-binding' ['tlon' address 'source' speakers &]]
+        ['schedule-0v1' ['tlon' address 'schedule-0v1' ~['~nec'] &]]
+    ==
+  =.  schedules.s  (my ~[[0v1 j]])
+  s
+::  The hand's answer for the current route of the source conversation.
+::
++$  route-answer  (each [binding=@t address=@t actor=@t] @t)
+++  fresh
+  |=  address=@t
+  ^-  route-answer
+  [%& 'fresh-binding' address '~nec']
+++  retired-setup
+  |=  [s=current-state address=@t answer=route-answer]
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  lanes  (my ~[['source' (tlon-lane ~nec address ~)]])
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gx @ %harness-tlon @ %schedule-source %source %'~nec' %noun ~] path)
+      `!>(answer)
+    ((tlon-scry lanes) path)
+  ;<  *  bind:m  (do-load head `!>(s))
+  (pure:m ~)
+::  The answer to turning the task of .s on, and the state after it.
+::
+++  retired-on
+  |=  [s=current-state address=@t answer=route-answer]
+  =/  m  (mare ,[result=(unit (each json @t)) next=current-state])
+  ^-  form:m
+  ;<  ~  bind:m  (retired-setup s address answer)
+  ;<  [* result=(unit (each json @t)) next=current-state]  bind:m
+    (control (enabling (~(got by schedules.s) 0v1)))
+  (pure:m [result next])
+::  Turned back on, the task moves to the conversation's current binding
+::  and nothing else of it changes: not its creation fingerprint, which a
+::  replay of its creation still matches, nor its run conversation, tools,
+::  last run or count. Its next run is admitted on the new binding. So in
+::  a DM and in a channel.
+::
+++  test-a-task-turned-on-after-its-binding-was-retired-moves-to-the-current-one
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (moves-to-the-current-binding owner-dm)
+  (moves-to-the-current-binding room)
+++  moves-to-the-current-binding
+  |=  address=@t
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (retired-fixture address ~ ~)
+  =/  before  (~(got by schedules.s) 0v1)
+  ;<  [result=(unit (each json @t)) next=current-state]  bind:m
+    (retired-on s address (fresh address))
+  =/  after  (~(got by schedules.next) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] result)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>([binding state]:after) !>(['fresh-binding' %active]))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>([fingerprint sid destination actor hand run-sid tools last remaining]:after)
+    !>([fingerprint sid destination actor hand run-sid tools last remaining]:before)
+  ;<  ~  bind:m
+    (ex-equal !>(enabled:(~(got by bindings.hands.next) 'source-binding')) !>(|))
+  ;<  replay=(list card)  bind:m
+    (do-poke %harness-cron !>(`request:c`['replay' (tlon-add ~nec)]))
+  ;<  replayed=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] (cron-result replay))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(schedules.replayed) !>(schedules.next))
+  ;<  ran=current-state  bind:m  fire-wake
+  =/  run  (~(got by schedules.ran) 0v1)
+  ;<  ~  bind:m  (ex-equal !>([state binding remaining]:run) !>([%active 'fresh-binding' `1]))
+  %+  ex-equal
+    !>((lien ~(val by observations.hands.ran) |=(o=observation:hh =('schedule-0v1' binding.o))))
+  !>(&)
+::  The hand's refusals pass through: a task whose actor is no longer the
+::  bot's owner, or whose conversation must be opened first, stays as it
+::  is; once the conversation is ready the same edit applies.
+::
+++  test-a-retired-task-is-refused-what-the-hand-refuses-and-unchanged
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (retired-fixture owner-dm ~ ~)
+  =/  owner  'This task\'s actor is no longer the bot\'s owner'
+  ;<  [r=(unit (each json @t)) next=current-state]  bind:m  (retired-on s owner-dm [%| owner])
+  ;<  ~  bind:m  (ex-equal !>(r) !>((refusal owner)))
+  ;<  ~  bind:m  (ex-equal !>(schedules.next) !>(schedules.s))
+  =/  closed
+    %+  rap  3
+    :~  'The source conversation must be opened first; use '
+        'harness/tlon/schedule-destination with its saved address and open:true, '
+        'wait for ready:true, then retry'
+    ==
+  =/  edit
+    %-  en:json:html
+    %-  pairs:enjs:format
+    :~  ['jsonrpc' %s '2.0']  ['id' %n '7']  ['method' %s 'harness/cron/edit']
+        :-  'params'
+        %-  pairs:enjs:format
+        :~  ['id' %s '0v1']  ['revision' %s (scot %uv (sham (~(got by schedules.s) 0v1)))]
+            ['args' (pairs:enjs:format ~[['enabled' %b &]])]
+        ==
+    ==
+  ;<  ~  bind:m  (retired-setup s owner-dm [%| closed])
+  ;<  sent=(list card)  bind:m  (do-frame edit)
+  ;<  waiting=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(?=(^ (find (trip closed) (acp-sent sent)))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(schedules.waiting) !>(schedules.s))
+  ;<  ~  bind:m  (retired-setup s owner-dm (fresh owner-dm))
+  ;<  *  bind:m  (do-frame edit)
+  ;<  ready=current-state  bind:m  get-state
+  (ex-equal !>([binding state]:(~(got by schedules.ready) 0v1)) !>(['fresh-binding' %active]))
+::  The current binding must be the job's own conversation at its own
+::  address, admitting its actor, and the hand's route must name the same
+::  address and actor. Anything else is refused and moves nothing.
+::
+++  test-a-current-binding-of-another-conversation-address-or-actor-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (retired-fixture owner-dm ~ ~)
+  =/  gone  'The original source conversation no longer exists; recreate this task'
+  =/  with
+    |=  =binding:hh
+    s(bindings.hands (~(put by bindings.hands.s) 'fresh-binding' binding))
+  =/  cases=(list [state=current-state answer=route-answer])
+    :~  [(with ['tlon' owner-dm 'other' ~['~nec'] &]) (fresh owner-dm)]
+        [(with ['tlon' bus-dm 'source' ~['~nec'] &]) (fresh owner-dm)]
+        [(with ['tlon' owner-dm 'source' ~['~bus'] &]) (fresh owner-dm)]
+        [(with ['tlon' owner-dm 'source' ~['~nec'] |]) (fresh owner-dm)]
+        [s (fresh bus-dm)]
+        [s [%& 'fresh-binding' owner-dm '~bus']]
+    ==
+  |-  ^-  form:m
+  ?~  cases  (pure:m ~)
+  ;<  [r=(unit (each json @t)) next=current-state]  bind:m
+    (retired-on state.i.cases owner-dm answer.i.cases)
+  ;<  ~  bind:m  (ex-equal !>(r) !>((refusal gone)))
+  ;<  ~  bind:m  (ex-equal !>(schedules.next) !>(schedules.state.i.cases))
+  $(cases t.cases)
+::  A source that took back a tool the task saved refuses it; one that
+::  grants more moves it with the tools it saved.
+::
+++  test-a-retired-task-needs-every-tool-it-saved-and-gains-none
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  narrow  (retired-fixture room ~[%web] ~)
+  ;<  [r=(unit (each json @t)) next=current-state]  bind:m  (retired-on narrow room (fresh room))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(r)
+    !>((refusal 'The source conversation no longer has every tool saved by this task'))
+  ;<  ~  bind:m  (ex-equal !>(schedules.next) !>(schedules.narrow))
+  =/  wide  (retired-fixture room ~[%web] ~[%web %workspace])
+  ;<  [r=(unit (each json @t)) next=current-state]  bind:m  (retired-on wide room (fresh room))
+  =/  after  (~(got by schedules.next) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] r)) !>(&))
+  (ex-equal !>([binding tools]:after) !>(['fresh-binding' `(list tool-grant:h)`~[%web]]))
+::  A stale revision or a run still settling is refused before the task
+::  moves.
+::
+++  test-a-retired-task-refused-for-its-revision-or-pending-work-keeps-its-binding
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (retired-fixture owner-dm ~ ~)
+  =/  j  (~(got by schedules.s) 0v1)
+  ;<  ~  bind:m  (retired-setup s owner-dm (fresh owner-dm))
+  ;<  [* r=(unit (each json @t)) next=current-state]  bind:m  (control (enabling j(reason '')))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(r)
+    !>((refusal 'Schedule changed; list schedules again before editing'))
+  ;<  ~  bind:m  (ex-equal !>(binding:(~(got by schedules.next) 0v1)) !>('source-binding'))
+  =/  busy  s
+  =.  schedules.busy  (my ~[[0v1 j(last `0v9)]])
+  =.  observations.hands.busy
+    (my ~[[0v9 ['schedule-0v1' 'tick' '~nec' 'Check status' t0 %running]]])
+  ;<  [r=(unit (each json @t)) next=current-state]  bind:m
+    (retired-on busy owner-dm (fresh owner-dm))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(r)
+    !>((refusal 'Work or delivery is still pending; resume after it settles'))
+  (ex-equal !>(binding:(~(got by schedules.next) 0v1)) !>('source-binding'))
 --

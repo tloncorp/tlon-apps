@@ -126,8 +126,19 @@ A catalog capacity update preserves the hosted model settings revision, so a
 user can apply another model selection with the revision from the previous save.
 Unavailable metadata preserves saved limits, and a new model with no reported
 capacity uses 800,000 tokens. A capacity update does not retry failed work or
-change an in-flight request's frozen route. The Codex subscription catalog
-requires a concrete `client_version` in its URL.
+change an in-flight request's frozen route. ChatGPT subscription sign-in reads the stable
+`@openai/codex` version from npm. The model picker, chat model commands and
+context refresh share a six-hour in-memory cache of the catalog URL. On a
+cache miss they look up the version before asking ChatGPT for the catalog.
+Concurrent refreshes for the same ChatGPT credential share one pending
+lookup and one three-second timer. Only the ChatGPT request carries credentials.
+If npm fails, returns invalid metadata or times out, Harness caches the
+bundled catalog URL for six hours. Sign-in does its own lookup.
+
+If ChatGPT returns a non-200 status for a discovered version, Harness retries
+once with the bundled version. An upgrade request (HTTP 426) or a validation
+error (400 or 422) naming the client version switches the cache to the bundled
+URL for the rest of its original lifetime. Other errors leave the cache alone.
 
 Catalog capacities persist per authenticated provider route and include models
 in fallback chains. Failover checks each candidate against its own reported

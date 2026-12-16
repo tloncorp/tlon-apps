@@ -69,7 +69,7 @@
 ++  place
   |=  to=destination:t
   ^-  place:t
-  ?:(?=(%dm -.to) ~ `nest.to)
+  ?:(?=(%channel -.to) `nest.to ~)
 ::  +place-to: a ship's destination in a place
 ::
 ++  place-to
@@ -123,6 +123,7 @@
   =/  owner  (owner-test actor)
   =/  grant  (place-grants policy actor (place to) owner-tools owner)
   ?:  ?=(%dm -.to)  grant
+  ?:  ?=(%notes -.to)  ?:(owner grant ~)
   =/  rule  (channel-rule policy nest.to)
   ?:  =(%off response.rule)
     ?:(&(owner (owner-answered our policy nest.to owner-test)) grant ~)
@@ -164,6 +165,8 @@
         name.nest.to
         ?~(parent.to '' (cat 3 '/' (scot %da u.parent.to)))
     ==
+      %notes
+    (rap 3 'notes/' (scot %p ship.flag.to) '/' name.flag.to ~)
   ==
 ::
 ++  session-id
@@ -184,6 +187,11 @@
     =/  surface=@t  (cat 3 (end 3^24 name.nest.to) ?~(parent.to '' '-thread'))
     =/  scope  (scot %uv (end 7^1 (sham [epoch to])))
     (rap 3 (rsh 3^1 (scot %p ship.nest.to)) '-' surface '-' scope ~)
+  ::
+      %notes
+    =/  surface=@t  (cat 3 (end 3^24 name.flag.to) '-notes')
+    =/  scope  (scot %uv (end 7^1 (sham [epoch to])))
+    (rap 3 (rsh 3^1 (scot %p ship.flag.to)) '-' surface '-' scope ~)
   ==
 ::
 ++  normalize
@@ -272,7 +280,7 @@
   ?~  (destination-grants our policy actor.u.item to.u.item ~ owner-test)  ~
   ::  A DM is always addressed, so no response mode applies to it.
   =/  response=response:t
-    ?:(?=(%dm -.to.u.item) %all response:(channel-rule policy nest.to.u.item))
+    ?.(?=(%channel -.to.u.item) %all response:(channel-rule policy nest.to.u.item))
   ::  The host's stamp bounds replay: posts from before an upgrade, from
   ::  downtime, from before a rule was removed or from before a group emptied
   ::  are not answered late, and a far-future stamp does not pass.
@@ -427,6 +435,7 @@
       ['allowed' (ships-json allowed.policy)]
       ['channels' (channels-json channels.policy)]
       ['dmGrants' (ships-json dm-grants.policy)]
+      ['inviteAllowed' (ships-json invite-allowed.policy)]
       ['ownerListen' %b owner-listen.policy]
       :-  'ownerListenChannels'
       :-  %o
@@ -524,8 +533,8 @@
   ?>  =(~(wyt by heard) (lent rows))
   heard
 ::
-::  +json-policy: a saved policy; omitted per-place grants and owner-listen
-::  settings keep their prior value
+::  +json-policy: a saved policy; omitted per-place grants, owner-listen
+::  settings and invite list keep their prior value
 ::
 ++  json-policy
   |=  [prior=policy:t encoded=json]
@@ -555,6 +564,7 @@
   =/  channel-grants  (~(get by p.encoded) 'channelGrants')
   =/  owner-listen  (~(get by p.encoded) 'ownerListen')
   =/  heard  (~(get by p.encoded) 'ownerListenChannels')
+  =/  inviters  (~(get by p.encoded) 'inviteAllowed')
   =/  =policy:t
     :*  enabled.parsed
         owner.parsed
@@ -566,6 +576,7 @@
         ?~(channel-grants channel-grants.prior (json-channel-grants u.channel-grants))
         ?~(owner-listen owner-listen.prior (bo:dejs:format u.owner-listen))
         ?~(heard heard.prior (json-heard u.heard))
+        ?~(inviters invite-allowed.prior (json-ships u.inviters))
     ==
   ?>  (lte ~(wyt by trusted.policy) 64)
   ?>  =(~(wyt by trusted.policy) (lent trusted.parsed))

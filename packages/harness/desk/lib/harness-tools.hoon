@@ -721,6 +721,7 @@
           'IANA timezone name (e.g. America/Los_Angeles, follows daylight saving), UTC, or a fixed +HH:MM/-HH:MM offset; omit in the owner\'s private conversation to use the owner timezone when configured, or pass explicitly in shared channels'
           ['prompt' 'Instruction for each run, at most 8192 bytes']
           ['runs' 'Optional number of runs, a decimal integer string from 1 to 1000000. Leave it out only for work that repeats until cancelled']
+          ['deliveryMode' '"none" runs the task without posting its result; a failed run still posts a notice. Leave out to post the result.']
       ==
       %-  fun
       :*  'reminder_add'
@@ -751,16 +752,24 @@
               %+  argument
                 'string'
               'Self-contained work brief with internal coordination and human deliverable clearly separated, 1..8192 UTF-8 bytes'
+              :-  'deliveryMode'
+              %+  argument
+                'string'
+              '"none" runs the task without posting its result; a failed run still posts a notice. Leave out to post the result.'
           ==
           ~['at' 'prompt']
       ==
-      %^  fun-json
-        'cron_list'
-        'Read schedules before changing or retrying them. Lists your schedules in this authorized conversation; owner administration can see all schedules. Includes prompt, timing, revision, lastInput, execution and delivery. A new chat message does not retry a scheduled run.'
-      ~
+      %-  fun
+      :*  'cron_list'
+          'List active and paused schedules in this authorized conversation. The owner can resume paused tasks in Messenger. Owner administration can see all conversations. Read before changing or retrying a schedule.'
+          :~  :-  'include_inactive'
+              (argument 'boolean' 'Also include cancelled and completed schedules')
+          ==
+          ~
+      ==
       %^  fun-json
         'cron_remove'
-        'Cancel a recurring schedule in this conversation. Does not retract already dispatched effects.'
+        'Cancel a schedule or reminder in this conversation. Does not retract already dispatched effects.'
       ~[['id' 'Schedule ID returned by cron_add or cron_list']]
       %-  fun
       :*  'cron_update'
@@ -962,7 +971,7 @@
 ++  def-browser-share
   %:  fun
     'browser_share'
-    'Send the owner an Open browser card to view or take control of the current session. Keep it open. After the owner hands back and asks to continue, inspect the same session.'
+    'Send an Open browser card privately to the owner to view or take control of the current session. Keep it open. After the owner hands back and asks to continue, inspect the same session.'
     ~[['session_id' (argument 'string' 'Opaque Kernel browser session ID')]]
     ~['session_id']
   ==
@@ -971,7 +980,7 @@
   ^-  json
   %:  fun
     'browser_secure_entry'
-    'Send the owner a Messenger secure-entry card for marked fields in this browser session. Use from the owner DM. Waits for the result before continuing.'
+    'Send a secure-entry card to the owner DM for marked fields in this browser session. Waits for the result before continuing.'
     :~  ['session_id' (argument 'string' 'Opaque Kernel browser session ID')]
         :-  'markers'
         %-  pairs:enjs:format
@@ -988,7 +997,7 @@
   ^-  json
   %:  fun
     'browser_approve_login'
-    'Send the owner a Messenger approval card for the selected Vault login. Use the form ID returned by browser_login prepare and the record from browser_login list. Waits for the owner to approve and fill.'
+    'Send an approval card to the owner DM for the selected Vault login. Use the form ID returned by browser_login prepare and the record from browser_login list. Waits for the owner to approve and fill.'
     :~  ['session_id' (argument 'string' 'Opaque Kernel browser session ID')]
         ['form_id' (argument 'string' 'formId returned by browser_login prepare')]
         :-  'record'
@@ -1014,7 +1023,7 @@
 ++  def-request-payment
   %^  fun-json
     'browser_request_payment'
-    'Request owner approval before placing an order with Stripe Link or a method saved on the site. Discover the Kernel payment_request schema first. Sends the exact checkout for review in Messenger and waits for the result.'
+    'Request owner approval before placing an order with Stripe Link or a method saved on the site. Discover the Kernel payment_request schema first. Sends the exact checkout to the owner DM for review and waits for the result.'
   ~[['arguments' 'The payment_request arguments as a JSON object string']]
 ::
 ++  def-connect-wallet

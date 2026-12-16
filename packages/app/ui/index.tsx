@@ -2,12 +2,21 @@ export * from './components/ActionSheet';
 export * from './components/Activity/ActivityScreenView';
 export * from './components/AddContactsView';
 export * from './components/AppLoadingScreen';
+export { BrushFlower } from './components/BrushFlower';
+export {
+  SATO_FLOWER_RISE,
+  SATO_FLOWER_SIZE,
+  SatoFlowerSpot,
+} from './components/SatoFlower';
 export * from './components/ArvosDiscussing';
 export * from './components/Avatar';
 export { GroupAvatar } from './components/GroupAvatar';
 export type { GroupImageShim } from './components/Avatar';
-export * from './components/BigInput';
-export * from './components/BucketsChannel';
+export * from './components/BigInputLoader';
+export type {
+  BucketItem,
+  BucketUploadCandidate,
+} from './components/BucketsChannel';
 export * from './components/BotSettingsScreenView';
 export * from './components/Channel';
 export * from './components/Channel/ChannelDivider';
@@ -51,7 +60,7 @@ export * from './components/ListItem';
 export * from './components/listItems';
 export * from './components/LongPressDisclosure';
 export * from './components/ManageChannels/ManageChannelsScreenView';
-export * from './components/MessageInput';
+export { DEFAULT_MESSAGE_INPUT_HEIGHT } from './components/MessageInput/MessageInputBase';
 export * from './components/MessageInput/AttachmentPreviewList';
 export * from './components/MetaEditorScreenView';
 export * from './components/MobileAppPromoBanner';
@@ -65,6 +74,7 @@ export * from './components/PostContent';
 export * from './components/PostScreenView';
 export * from './components/ProfileSheet';
 export * from './components/GroupMemberProfileSheet';
+export * from './components/SatoWordmark';
 export * from './components/ScreenHeader';
 export * from './components/RecurringTasks';
 export * from './components/ScreenScrollView';

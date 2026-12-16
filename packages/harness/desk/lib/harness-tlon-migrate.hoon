@@ -1,5 +1,6 @@
 ::  Persisted Tlon state conversion. Runtime policy uses only the current shape.
-/-  *harness-tlon, h=harness, ad=harness-adapter, c=channels
+/-  *harness-tlon, h=harness, ad=harness-adapter, c=channels, cr=harness-cron,
+    sa=steward-automation, hv=harness-ver
 |%
 ::  Saved shapes are frozen here, so a change to the current lane cannot
 ::  silently change what an older state decodes as.
@@ -24,6 +25,19 @@
       dm-grants=(set @p)
       channel-grants=(map nest:c (set @p))
   ==
+::  Versions 10 through 12 saved the policy before the group invite list.
++$  policy-10
+  $:  enabled=?
+      owner=(unit @p)
+      trusted=(map @p (list tool-grant:h))
+      response=$~(%mentions response)
+      allowed=(set @p)
+      channels=(map nest:c channel-rule)
+      dm-grants=(set @p)
+      channel-grants=(map nest:c (set @p))
+      owner-listen=$~(& ?)
+      heard=(map nest:c ?)
+  ==
 ::  Version 4 added pending browser handoffs ahead of the version 3 fields.
 ::  Its lanes are version 3's.
 +$  browser-result-4  $%([%form url=@t] [%payment id=@t])
@@ -34,43 +48,39 @@
       [%revoke ~]
   ==
 +$  browser-entry-4  [next=@da phase=browser-phase-4]
-::  Version 6 added per-place grants and their cutoffs.
-+$  state-6
-  $:  %6
-      automation=automation
-      browser-entries=(map @uv browser-entry)
-      lens=lens-sync
-      owner-initialized=@ud
-      sibling-moon-owners=$~(| ?)
-      sibling-owner-after=@da
-      activity-through=@da
-      catching-up=$~(| ?)
-      identities=(map destination @t)
-      routes=(map @t route)
-      cuts=(map @p @da)
-      place-cuts=(map [@p place] @da)
-      channel-after=@da
-      channel-cuts=(map nest:c @da)
-      uploads=(map @uv upload)
-      last-sent=@da
-      tool-receipts=(map @uv tool-receipt)
-      computing=(map path presence-lease)
-      policy=policy-6
-      epoch=@ud
-      after=@da
-      lanes=(map @t lane)
-      jobs=(map @uv job)
-      deliveries=(map @uv delivery)
-      notices=(list notice)
-      next-notice=@ud
-      listeners=(set @t)
-      watching=?
-      wake=(unit @da)
-      error=@t
+::  Versions 0 through 11 saved deliveries without a resolved send target.
++$  delivery-10
+  $:  attempt=@ud
+      stage=?(%claim %send %receipt)
+      status=?(%delivered %failed %uncertain)
+      external=@t
   ==
-::  Version 9 added held conversation cursors.
-+$  state-9
-  $:  %9
+::  Versions 5 through 11 saved automation task-names without failure destinations.
++$  task-names-10
+  $:  zone=(unit @t)
+      every=(unit cadence)
+      name=(unit @t)
+      description=(unit @t)
+  ==
++$  task-edit-10
+  $:  steps=(list action:cr)
+      answer=response-body:v1:sa
+      names=(unit [id=@uv =task-names-10])
+      open=(unit destination)
+      owner=@p
+  ==
+::  Versions 5 through 10 saved the Steward automation before a schedule
+::  had a delivery mode.
++$  automation-10
+  $:  schedules=(map @uv schedule:cron:v1:hv)
+      names=(map @uv task-names-10)
+      edits=(map @uv task-edit-10)
+      projected=$~(| ?)
+  ==
+::  Version 12 added failure destinations to schedules and a send target
+::  to deliveries.
++$  state-12
+  $:  %12
       deferred=(map destination [after=@da until=@da])
       =approvals
       automation=automation
@@ -91,7 +101,7 @@
       last-sent=@da
       tool-receipts=(map @uv tool-receipt)
       computing=(map path presence-lease)
-      policy=policy-6
+      policy=policy-10
       epoch=@ud
       after=@da
       lanes=(map @t lane)
@@ -104,11 +114,88 @@
       wake=(unit @da)
       error=@t
   ==
-::  Version 8 added group invite requests and tracked in-flight %groups answers.
-+$  state-8
-  $:  %8
+::  Version 11 added schedule delivery mode before failure destinations.
++$  automation-11
+  $:  =schedules:cr
+      names=(map @uv task-names-10)
+      edits=(map @uv task-edit-10)
+      projected=$~(| ?)
+  ==
++$  state-11
+  $:  %11
+      deferred=(map destination [after=@da until=@da])
       =approvals
-      automation=automation
+      automation=automation-11
+      browser-entries=(map @uv browser-entry)
+      lens=lens-sync
+      owner-initialized=@ud
+      sibling-moon-owners=$~(| ?)
+      sibling-owner-after=@da
+      activity-through=@da
+      catching-up=$~(| ?)
+      identities=(map destination @t)
+      routes=(map @t route)
+      cuts=(map @p @da)
+      place-cuts=(map [@p place] @da)
+      channel-after=@da
+      channel-cuts=(map nest:c @da)
+      uploads=(map @uv upload)
+      last-sent=@da
+      tool-receipts=(map @uv tool-receipt)
+      computing=(map path presence-lease)
+      policy=policy-10
+      epoch=@ud
+      after=@da
+      lanes=(map @t lane)
+      jobs=(map @uv job)
+      deliveries=(map @uv delivery-10)
+      notices=(list notice)
+      next-notice=@ud
+      listeners=(set @t)
+      watching=?
+      wake=(unit @da)
+      error=@t
+  ==
+::  Version 10 added the owner-listen setting.
++$  state-10
+  $:  %10
+      deferred=(map destination [after=@da until=@da])
+      =approvals
+      automation=automation-10
+      browser-entries=(map @uv browser-entry)
+      lens=lens-sync
+      owner-initialized=@ud
+      sibling-moon-owners=$~(| ?)
+      sibling-owner-after=@da
+      activity-through=@da
+      catching-up=$~(| ?)
+      identities=(map destination @t)
+      routes=(map @t route)
+      cuts=(map @p @da)
+      place-cuts=(map [@p place] @da)
+      channel-after=@da
+      channel-cuts=(map nest:c @da)
+      uploads=(map @uv upload)
+      last-sent=@da
+      tool-receipts=(map @uv tool-receipt)
+      computing=(map path presence-lease)
+      policy=policy-10
+      epoch=@ud
+      after=@da
+      lanes=(map @t lane)
+      jobs=(map @uv job)
+      deliveries=(map @uv delivery-10)
+      notices=(list notice)
+      next-notice=@ud
+      listeners=(set @t)
+      watching=?
+      wake=(unit @da)
+      error=@t
+  ==
+::  Version 6 added per-place grants and their cutoffs.
++$  state-6
+  $:  %6
+      automation=automation-10
       browser-entries=(map @uv browser-entry)
       lens=lens-sync
       owner-initialized=@ud
@@ -131,7 +218,78 @@
       after=@da
       lanes=(map @t lane)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
+      notices=(list notice)
+      next-notice=@ud
+      listeners=(set @t)
+      watching=?
+      wake=(unit @da)
+      error=@t
+  ==
+::  Version 9 added held conversation cursors.
++$  state-9
+  $:  %9
+      deferred=(map destination [after=@da until=@da])
+      =approvals
+      automation=automation-10
+      browser-entries=(map @uv browser-entry)
+      lens=lens-sync
+      owner-initialized=@ud
+      sibling-moon-owners=$~(| ?)
+      sibling-owner-after=@da
+      activity-through=@da
+      catching-up=$~(| ?)
+      identities=(map destination @t)
+      routes=(map @t route)
+      cuts=(map @p @da)
+      place-cuts=(map [@p place] @da)
+      channel-after=@da
+      channel-cuts=(map nest:c @da)
+      uploads=(map @uv upload)
+      last-sent=@da
+      tool-receipts=(map @uv tool-receipt)
+      computing=(map path presence-lease)
+      policy=policy-6
+      epoch=@ud
+      after=@da
+      lanes=(map @t lane)
+      jobs=(map @uv job)
+      deliveries=(map @uv delivery-10)
+      notices=(list notice)
+      next-notice=@ud
+      listeners=(set @t)
+      watching=?
+      wake=(unit @da)
+      error=@t
+  ==
+::  Version 8 added group invite requests and tracked in-flight %groups answers.
++$  state-8
+  $:  %8
+      =approvals
+      automation=automation-10
+      browser-entries=(map @uv browser-entry)
+      lens=lens-sync
+      owner-initialized=@ud
+      sibling-moon-owners=$~(| ?)
+      sibling-owner-after=@da
+      activity-through=@da
+      catching-up=$~(| ?)
+      identities=(map destination @t)
+      routes=(map @t route)
+      cuts=(map @p @da)
+      place-cuts=(map [@p place] @da)
+      channel-after=@da
+      channel-cuts=(map nest:c @da)
+      uploads=(map @uv upload)
+      last-sent=@da
+      tool-receipts=(map @uv tool-receipt)
+      computing=(map path presence-lease)
+      policy=policy-6
+      epoch=@ud
+      after=@da
+      lanes=(map @t lane)
+      jobs=(map @uv job)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -145,7 +303,7 @@
 +$  state-7
   $:  %7
       approvals=approvals-7
-      automation=automation
+      automation=automation-10
       browser-entries=(map @uv browser-entry)
       lens=lens-sync
       owner-initialized=@ud
@@ -168,7 +326,7 @@
       after=@da
       lanes=(map @t lane)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -180,7 +338,7 @@
 ::  Its policy, lanes and browser handoffs are version 4's.
 +$  state-5
   $:  %5
-      automation=automation
+      automation=automation-10
       browser-entries=(map @uv browser-entry-4)
       lens=lens-sync
       owner-initialized=@ud
@@ -202,7 +360,7 @@
       after=@da
       lanes=(map @t lane-3)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -233,7 +391,7 @@
       after=@da
       lanes=(map @t lane-3)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -263,7 +421,7 @@
       after=@da
       lanes=(map @t lane-3)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -293,7 +451,7 @@
       after=@da
       lanes=(map @t lane-2)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -322,7 +480,7 @@
       after=@da
       lanes=(map @t lane-2)
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -350,7 +508,7 @@
       after=@da
       lanes=(map @t lane-2)  ::  admitted authorization generations; head keeps history
       jobs=(map @uv job)
-      deliveries=(map @uv delivery)
+      deliveries=(map @uv delivery-10)
       notices=(list notice)
       next-notice=@ud
       listeners=(set @t)
@@ -361,12 +519,13 @@
 ::  Each saved version steps forward one version at a time: a %3 through
 ::  +three-to-four, every %4 through +four-to-five, every %5 through
 ::  +five-to-six, every %6 through +six-to-seven, every %7 through
-::  +seven-to-eight, every %8 through +eight-to-nine, then every %9
-::  through +nine-to-ten.
+::  +seven-to-eight, every %8 through +eight-to-nine, every %9 through
+::  +nine-to-ten, every %10 through +ten-to-eleven, every %11 through
+::  +eleven-to-twelve, then every %12 through +twelve-to-thirteen.
 ::
 ++  load
   |=  old=vase
-  ^-  state-10
+  ^-  state-13
   =/  loaded  (load-saved old)
   ::  run_js and its %code grant are gone. A trusted ship's saved grant
   ::  would fail the tool check of every later policy save, and a lane's
@@ -379,8 +538,14 @@
   ==
 ++  load-saved
   |=  old=vase
-  ^-  state-10
+  ^-  state-13
   ?>  ?=(^ q.old)
+  ?:  =(%13 -.q.old)  !<(state-13 old)
+  %-  twelve-to-thirteen
+  ?:  =(%12 -.q.old)  !<(state-12 old)
+  %-  eleven-to-twelve
+  ?:  =(%11 -.q.old)  !<(state-11 old)
+  %-  ten-to-eleven
   ?:  =(%10 -.q.old)  !<(state-10 old)
   %-  nine-to-ten
   ?:  =(%9 -.q.old)  !<(state-9 old)
@@ -402,7 +567,7 @@
   |=  old=vase
   ^-  (list [sid=@t binding=@t])
   ?>  ?=(^ q.old)
-  ?:  ?=(?(%3 %4 %5 %6 %7 %8 %9 %10) -.q.old)  ~
+  ?:  ?=(?(%3 %4 %5 %6 %7 %8 %9 %10 %11 %12 %13) -.q.old)  ~
   =/  saved  (two old)
   %+  murn  ~(tap by lanes.saved)
   |=  [sid=@t lane=lane-2]
@@ -434,12 +599,12 @@
     !<(state-1 old)
   [%2 *lens-sync +.saved]
 ::  Steward names, edits and the schedule snapshot start empty; the head's
-::  first /v1/schedule-events fact fills the snapshot.
+::  first schedule feed fact fills the snapshot.
 ::
 ++  four-to-five
   |=  old=state-4
   ^-  state-5
-  [%5 *automation +.old]
+  [%5 *automation-10 +.old]
 ::  A conversation is keyed by its destination alone. A DM's speaker is its
 ::  partner, so its identity already is; a channel's per-speaker
 ::  conversations are dropped and the channel starts one shared afresh.
@@ -551,12 +716,74 @@
     %+  murn  ~(tap by channels.saved)
     |=  [=nest:c rule=channel-rule]
     ?:(=(%all response.rule) ~ `[nest |])
-  =/  =policy
+  =/  policy=policy-10
     :*  enabled.saved  owner.saved  trusted.saved  response.saved  allowed.saved
         channels.saved  dm-grants.saved  channel-grants.saved
         !=(%off response.saved)  heard
     ==
   [%10 +:old(policy policy)]
+::  Every schedule in the snapshot posted its runs. Steward names, edits in
+::  flight and whether the hand has projected are kept as saved.
+::
+++  ten-to-eleven
+  |=  old=state-10
+  ^-  state-11
+  =*  saved  automation.old
+  =/  schedules=schedules:cr
+    %-  ~(run by schedules.saved)
+    |=  job=schedule:cron:v1:hv
+    ^-  schedule:cr
+    =/  [binding=@t actor=@t hand=@t fingerprint=@uvH value=job:cron:v1:hv]  job
+    :*  binding  actor  hand  fingerprint
+        kind.value  timezone.value  destination.value  sid.value  run-sid.value
+        expression.value  pattern.value  prompt.value  tools.value  next.value
+        remaining.value  state.value  reason.value  last.value  %announce
+    ==
+  [%11 +:old(automation [schedules names.saved edits.saved projected.saved])]
+::  Saved schedules have no separate failure destination and saved deliveries
+::  have no pinned send target.
+::
+++  eleven-to-twelve
+  |=  old=state-11
+  ^-  state-12
+  =/  widen-names
+    |=  n=task-names-10
+    ^-  task-names
+    [zone.n every.n name.n description.n ~]
+  =/  widen-edit
+    |=  e=task-edit-10
+    ^-  task-edit
+    :*  steps.e
+        answer.e
+        (bind names.e |=([id=@uv n=task-names-10] [id (widen-names n)]))
+        open.e
+        owner.e
+    ==
+  =/  widen-delivery
+    |=  d=delivery-10
+    ^-  delivery
+    [attempt.d stage.d status.d external.d ~]
+  =/  auto=automation
+    :*  schedules.automation.old
+        (~(run by names.automation.old) widen-names)
+        (~(run by edits.automation.old) widen-edit)
+        projected.automation.old
+    ==
+  [%12 +:old(automation auto, deliveries (~(run by deliveries.old) widen-delivery))]
+::  The group invite list starts empty, so only an owner's invite joins a
+::  group without asking; a ship allowed or trusted is asked about like any
+::  other. Everything else is kept as saved.
+::
+++  twelve-to-thirteen
+  |=  old=state-12
+  ^-  state-13
+  =*  saved  policy.old
+  =/  =policy
+    :*  enabled.saved  owner.saved  trusted.saved  response.saved  allowed.saved
+        channels.saved  dm-grants.saved  channel-grants.saved  owner-listen.saved
+        heard.saved  ~
+    ==
+  [%13 +:old(policy policy)]
 ::
 ++  zero-to-one
   |=  saved=state-0

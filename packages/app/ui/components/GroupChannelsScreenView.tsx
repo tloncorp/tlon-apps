@@ -37,6 +37,8 @@ import WayfindingNotice from './Wayfinding/Notices';
 import { ChannelListItem } from './listItems/ChannelListItem';
 import { useScreenScrollProps } from './useScreenScrollProps';
 
+const EMPTY_CHANNELS: db.Channel[] = [];
+
 type SectionHeaderData = { type: 'sectionHeader'; title: string; id: string };
 type ChannelListData = db.Channel | SectionHeaderData;
 
@@ -59,7 +61,7 @@ type GroupChannelsScreenViewProps = {
 export const GroupChannelsScreenView = React.memo(
   function GroupChannelsScreenViewComponent({
     group,
-    unjoinedChannels = [],
+    unjoinedChannels = EMPTY_CHANNELS,
     onChannelPressed,
     onJoinChannel,
     onBackPressed,
@@ -125,6 +127,10 @@ export const GroupChannelsScreenView = React.memo(
       enabled: hasChannels,
     });
 
+    const unjoinedIds = useMemo(
+      () => new Set(unjoinedChannels.map((channel) => channel.id)),
+      [unjoinedChannels]
+    );
     const { mainChat, sections } = useMemo(
       () => logic.getProjectNavSections(group, sortBy),
       [group, sortBy]
@@ -144,11 +150,13 @@ export const GroupChannelsScreenView = React.memo(
       }
 
       for (const section of sections) {
-        result.push({
-          type: 'sectionHeader',
-          title: section.title,
-          id: `section-${section.id}`,
-        });
+        if (section.title) {
+          result.push({
+            type: 'sectionHeader',
+            title: section.title,
+            id: `section-${section.id}`,
+          });
+        }
         result.push(...section.channels);
       }
 
@@ -178,7 +186,7 @@ export const GroupChannelsScreenView = React.memo(
         }
 
         // Check if it's an unjoined channel
-        const isUnjoined = unjoinedChannels.some((c) => c.id === item.id);
+        const isUnjoined = unjoinedIds.has(item.id);
 
         return (
           <ChannelListItem
@@ -200,7 +208,7 @@ export const GroupChannelsScreenView = React.memo(
         );
       },
       [
-        unjoinedChannels,
+        unjoinedIds,
         onJoinChannel,
         onChannelPressed,
         handleOpenChannelOptions,

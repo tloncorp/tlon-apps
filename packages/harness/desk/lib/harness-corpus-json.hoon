@@ -437,6 +437,13 @@
   |=  models=summary-models:h
   ^-  json
   %-  pairs:enjs:format
+  =/  note=(list [@t json])
+    ?:  &(?=(^ compaction.models) ?=(^ lcm.models))  ~
+    :~  :*  'note'  %s
+            'Unset overrides use the session model for summaries and the default model for dreaming. LCM indexing is independent of these overrides.'
+        ==
+    ==
+  %+  weld  note
   :~  ['compaction' ?~(compaction.models ~ (config-json:hj u.compaction.models))]
       ['lcm' ?~(lcm.models ~ (config-json:hj u.lcm.models))]
   ==

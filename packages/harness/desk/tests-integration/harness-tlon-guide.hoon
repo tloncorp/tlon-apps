@@ -17,7 +17,7 @@
   ^-  (unit vase)
   ?:  ?=([%gu @ %harness-tlon @ %$ ~] path)  `!>(&)
   ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] path)
-    `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~ & ~] |])
+    `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~ & ~ ~] |])
   ?:  ?=([%gx @ %harness-tlon @ %authority *] path)
     `!>(`hand-authority:adapter`[& ~])
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] path)
@@ -300,6 +300,6 @@
   ?>  ?=([* ~] sent)
   ;<  ~  bind:m  (ex-equal !>((kind i.sent)) !>('compaction'))
   =/  text  (en:json:html (body i.sent))
-  ;<  ~  bind:m  (ex-equal !>((has 'You run in Tlon Messenger' text)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((has 'You are your owner\'s Sato' text)) !>(|))
   (ex-equal !>((has 'library of skills' text)) !>(|))
 --

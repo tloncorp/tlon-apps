@@ -4,8 +4,13 @@
 /+  ask=harness-tlon-approval
 |%
 ::
+++  seat-prefix  'pending: admin seat in '
+++  awaiting-seat
+  |=  body=@t
+  =(seat-prefix (end [3 (met 3 seat-prefix)] body))
+::
 ++  deadline
-  |=  [now=@da state=state-10:t]
+  |=  [now=@da state=state-13:t]
   ^-  (unit @da)
   =/  presence-deadlines=(list @da)
     ?.  enabled.policy.state  ~
@@ -16,6 +21,7 @@
     %+  murn  ~(tap by tool-receipts.state)
     |=  [id=@uv receipt=tool-receipt:t]
     ?.  &(=(%sending stage.receipt) !(~(has by browser-entries.state) id))  ~
+    ?:  (awaiting-seat body.receipt)  `(add now ~s1)
     `(add at.receipt ~m1)
   =/  times  (weld presence-deadlines tool-deadlines)
   =.  times  (weld times (turn ~(val by browser-entries.state) |=(entry=browser-entry:t next.entry)))

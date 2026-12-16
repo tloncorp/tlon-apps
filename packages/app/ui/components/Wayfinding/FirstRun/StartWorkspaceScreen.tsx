@@ -1,16 +1,16 @@
 import { View } from 'tamagui';
 
 import { useOnboardingGlyph } from '../../Onboarding/line/AvatarGlyphPicker';
-import {
-  ART_TOP_GAP,
-  ART_TO_BULLETS_GAP,
-  LineStepFrame,
-} from '../../Onboarding/line/LineStepFrame';
+import { LineStepFrame } from '../../Onboarding/line/LineStepFrame';
 import { WorkspaceArt } from '../../Onboarding/line/onboardingArt';
 import { FeaturePointList } from './FirstRunIntroScreen';
 import { FIRST_RUN_STEPS, firstRunCopy } from './firstRunCopy';
 
 const copy = firstRunCopy.workspace;
+/** The drawing sits this close under the subtitle. */
+const WORKSPACE_ART_TOP_GAP = 49;
+/** And the bullets this far under the drawing. */
+const WORKSPACE_ART_TO_BULLETS_GAP = 35;
 
 /**
  * The first run's last screen: the workspace onboarding sets up. Both buttons
@@ -43,11 +43,11 @@ export function StartWorkspaceScreen({
         onPress: onSkip,
         testID: 'first-run-skip',
       }}
-      contentGap={ART_TOP_GAP}
+      contentGap={WORKSPACE_ART_TOP_GAP}
       testID="first-run-workspace"
     >
       <WorkspaceArt glyph={glyph} />
-      <View marginTop={ART_TO_BULLETS_GAP}>
+      <View marginTop={WORKSPACE_ART_TO_BULLETS_GAP}>
         <FeaturePointList points={copy.points} />
       </View>
     </LineStepFrame>

@@ -16,6 +16,7 @@
     ~
     'xai-test'
     1
+    |
     %+  reply
       200
     '{"device_code":"SECRET_DEVICE","user_code":"ABCD-1234","verification_uri":"https://accounts.x.ai/oauth2/device","expires_in":1800,"interval":5}'
@@ -28,6 +29,7 @@
     ~
     'xai-test'
     2
+    |
     %+  reply
       200
     '{"access_token":"OPAQUE_ACCESS","refresh_token":"SECRET_REFRESH","expires_in":3600}'
@@ -39,6 +41,7 @@
     ~
     'xai-test'
     3
+    |
     %+  reply
       200
     '{"data":[{"id":"grok-build","name":"Grok Build","api_backend":"responses"},{"id":"grok-imagine-image","api_backend":"image"}]}'
@@ -61,7 +64,7 @@
 ++  test-grok-model-catalog-uses-model-ids-and-excludes-nonchat-modes
   =/  body
     '{"data":[{"model":"grok-build","name":"Grok Build","api_backend":"responses"},{"id":"grok-imagine-image"},{"id":"grok-multi-agent"}]}'
-  =/  out  (receive:hosted db:verify ~ 'xai-test' 3 (reply 200 body) (add now ~s7))
+  =/  out  (receive:hosted db:verify ~ 'xai-test' 3 | (reply 200 body) (add now ~s7))
   =/  models  (parse-model-list:hp (need (de:json:html body)))
   ;:  weld
       (expect-eq !>(~[['grok-build' ~]]) !>(models))
@@ -88,6 +91,7 @@
       ~
       'xai-test'
       2
+      |
       (reply 400 '{"error":"authorization_pending"}')
       (add now ~s6)
     ==
@@ -97,6 +101,7 @@
       ~
       'xai-test'
       2
+      |
       (reply 400 '{"error":"slow_down"}')
       (add now ~s6)
     ==
@@ -117,7 +122,7 @@
         [200 '{"access_token":"PRIVATE","refresh_token":"PRIVATE","expires_in":0}']
     ==
   |=  [status=@ud body=@t]
-  =/  out  (receive:hosted db:poll ~ 'xai-test' 2 (reply status body) (add now ~s6))
+  =/  out  (receive:hosted db:poll ~ 'xai-test' 2 | (reply status body) (add now ~s6))
   ;:  weld
       (expect-eq !>(%error) !>(phase:(~(got by flows.db.out) 'xai-test')))
       (expect-eq !>(~) !>(keys.out))
@@ -129,6 +134,7 @@
       ~
       'xai-test'
       1
+      |
       %+  reply
         200
       '{"device_code":"PRIVATE","user_code":"CODE","verification_uri":"https://accounts.x.ai.evil.test/oauth2/device","expires_in":1800}'
@@ -138,7 +144,7 @@
 ++  test-disconnect-preserves-api-key-and-fences-late-response
   =/  keys  (~(put by keys:done) 'xai' 'API_KEY')
   =/  cleared  (run:hosted db:done keys 'disconnect' args now)
-  =/  late  (receive:hosted db.cleared keys.cleared 'xai-test' 3 (reply 200 '{"data":[]}') now)
+  =/  late  (receive:hosted db.cleared keys.cleared 'xai-test' 3 | (reply 200 '{"data":[]}') now)
   ;:  weld
       (expect-eq !>('API_KEY') !>((key:auth keys.late 'xai')))
       (expect-eq !>('') !>((key:auth keys.late 'xai-device')))

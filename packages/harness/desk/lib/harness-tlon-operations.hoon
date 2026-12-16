@@ -6,13 +6,15 @@
 /+  spec=harness-tlon-tool, io=harness-tlon-io,
     conversation=harness-tlon-conversation-tool, contact=harness-tlon-contact-tool,
     group-tool=harness-tlon-group-tool, policy=harness-tlon-group-policy,
-    message=harness-tlon-message-tool, hp=harness-tlon-history-page
+    message=harness-tlon-message-tool, hp=harness-tlon-history-page,
+    hist=harness-tlon-history
 /+  notes=harness-tlon-notes-tool, inbox=harness-tlon-inbox-tool, club=harness-tlon-club-tool
 /+  hooks=harness-tlon-hook-tool, publishing=harness-tlon-publish-tool,
     activity=harness-tlon-activity-tool, channel=harness-tlon-channel-tool,
     section=harness-tlon-section-tool, attachment=harness-tlon-attachment,
     search=harness-tlon-search-tool, invite=harness-tlon-invite-tool,
     bucket=harness-tlon-bucket-tool
+/+  project=harness-tlon-project
 /+  migration=harness-tlon-notes-migration, paths=harness-tlon-paths, ht=harness-tools
 |_  bowl=bowl:gall
 +*  read-path  ~(. paths [our now]:bowl)
@@ -90,6 +92,51 @@
       ['profile' (encode:contact details)]
   ==
 ::
+::  Resolve only read targets. An unbound session can still search all chats.
+::
+++  read-args
+  |=  [args=json action=@t here=(unit destination:t)]
+  ^-  (each json @t)
+  ?>  ?=(%o -.args)
+  =/  search  =('search_history' action)
+  ?:  &(search (has:spec args 'club'))
+    |+'error: invalid_arg(club) use search_club_history with club and query for a group DM'
+  ?:  &(search ?=(~ (mole |.((query:hp args)))))
+    |+'error: invalid_arg(query) supply 1..128 bytes of nonblank text'
+  =/  scope  (argument:spec args 'scope')
+  =/  explicit  |((has:spec args 'ship') (has:spec args 'channel'))
+  ?:  ?&  search  !explicit  !(has:spec args 'parent')
+          |(=(`[%s 'all'] scope) &(?=(~ scope) ?=(~ here)))
+      ==
+    &+args
+  ?:  &(?=(^ scope) |(explicit !=(`[%s 'here'] scope)))
+    |+'error: invalid_arg(scope) use here without a target, or all for a cross-chat search'
+  ?:  &(!explicit |(?=(~ here) ?=(%notes -.u.here)))
+    |+'error: invalid_arg(target) no current Tlon conversation. Supply ship or channel.'
+  =?  args  !explicit
+    ?>  &(?=(^ here) !?=(%notes -.u.here))
+    =/  to  u.here
+    =.  p.args
+      ?:  ?=(%dm -.to)  (~(put by p.args) 'ship' [%s (scot %p who.to)])
+      (~(put by p.args) 'channel' [%s (nest-id:spec nest.to)])
+    =?  p.args  &(?=(^ parent.to) !(has:spec args 'parent'))
+      =/  parent
+        ?:  ?=(%dm -.to)  (dm-id:hist (need parent.to))
+        (scot %da (need parent.to))
+      (~(put by p.args) 'parent' [%s parent])
+    args
+  =/  target  (mole |.((destination:spec args)))
+  ?~  target  |+'error: invalid_arg(target) supply one ship or channel and a valid optional parent'
+  ?:  |(search =('history' action))  &+args
+  =/  valid
+    %-  mole
+    |.
+    =/  id  (required:spec args 'message_id' 256)
+    ?:  ?=(%dm -.u.target)  (dm-id:spec id)
+    (timestamp:spec id)
+  ?~  valid  |+'error: invalid_arg(message_id) supply an exact ID from history'
+  &+args
+::
 ++  group-directory
   |=  args=json
   ^-  json
@@ -97,8 +144,13 @@
   =/  items
     %+  turn  rows
     |=  [flag=[@p @tas] group=group:v9:g]
+    =/  seat  (~(get by seats.group) our.bowl)
+    =/  roles  ?~(seat ~ ~(tap in roles.u.seat))
     %-  pairs:enjs:format
     :~  ['group' %s (group-id flag)]
+        ['member_count' (numb:enjs:format ~(wyt by seats.group))]
+        ['my_roles' %a (turn roles |=(role=@tas [%s role]))]
+        ['is_admin' %b (admin:policy our.bowl -.flag group)]
         ['title' %s title.meta.group]
         ['privacy' %s privacy.admissions.group]
     ==
@@ -120,12 +172,21 @@
       ['group_title' %s title.meta.group]
   ==
 ::
-++  group-details
+++  read-group
   |=  [args=json action=@t]
-  ^-  json
-  ?:  &(=('list_channels' action) !(has:spec args 'group'))  (channel-directory args)
+  ^-  @t
+  ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
+    (stopped:spec %groups)
+  ?:  &(=('list_channels' action) !(has:spec args 'group'))
+    (en:json:html (channel-directory args))
   =/  flag  (flag:spec (required:spec args 'group' 256))
-  =/  group  (~(got by groups) flag)
+  =/  found  (~(get by groups) flag)
+  ?~  found  (absent:spec 'group')
+  (en:json:html (group-details args action flag u.found))
+::
+++  group-details
+  |=  [args=json action=@t flag=[@p @tas] group=group:v9:g]
+  ^-  json
   ?:  =('list_members' action)
     =/  rows  ~(tap by seats.group)
     =/  items
@@ -149,7 +210,15 @@
     ==
   =/  next-offset  (add (offset:spec args) 100)
   =/  more  (gth (lent rows) next-offset)
+  =/  extra=(list [@t json])
+    ?.  =('get_group' action)  ~
+    =/  all  project-groups:~(. group-tool bowl)
+    =/  workspace  ?~(all ~ (~(get by u.all) flag))
+    =/  main  ?~(workspace ~ (main-chat:project u.workspace))
+    ~[['main_chat' ?~(main ~ [%s (nest-id:project u.main)])]]
   %-  pairs:enjs:format
+  %+  weld  extra
+  ^-  (list [@t json])
   :~  ['group' %s (group-id flag)]
       ['title' %s title.meta.group]
       ['description' %s description.meta.group]
@@ -175,7 +244,7 @@
   =/  given  (argument:spec args 'citation')
   ?.  ?=([~ %s @] given)  invalid
   ?:  (gth (met 3 p.u.given) 1.024)  invalid
-  ?:  =(~ (mole |.((offset:spec args))))  |+unusable-offset
+  ?:  =(~ (mole |.((offset:spec args))))  |+unusable-offset:spec
   =/  white  (star (mask ~[' ' '\09' '\0a' '\0d']))
   =/  where=(unit path)
     %+  rush  p.u.given
@@ -255,24 +324,6 @@
     number
   --
 ::
-++  unusable-offset
-  'error: offset is not usable here; pass next_offset from an earlier read, or leave offset out'
-::
-++  stopped
-  |=  agent=@tas
-  ^-  @t
-  (rap 3 'error: native %' agent ' is not running on this ship' ~)
-::
-++  absent
-  |=  kind=@t
-  ^-  @t
-  (rap 3 'error: this ship has not joined that ' kind '; join it with join_' kind ', or ask for what it says' ~)
-::
-++  missing
-  |=  what=@t
-  ^-  @t
-  (rap 3 'error: ' what ' is not there; it may have been deleted. Ask for another reference or for the text' ~)
-::
 ::  +resolve: read what a native reference names. The reads it reaches crash
 ::  on missing data, so each is checked first to say what is missing.
 ::
@@ -283,33 +334,27 @@
   ?:  ?=(%| -.translated)  p.translated
   =*  next  p.translated
   =/  action  (required:spec next 'action' 32)
-  ?:  =('get_group' action)
-    ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
-      (stopped %groups)
-    ?.  (~(has by groups) (flag:spec (required:spec next 'group' 256)))
-      (absent 'group')
-    (en:json:html (group-details next action))
-  ?:  =('get_note' action)  (resolve-note next)
-  (resolve-message next)
+  ?:  =('get_group' action)  (read-group next action)
+  ?:  =('get_note' action)  body:(run:~(. notes bowl) next /)
+  (read-message next 'resolve_citation')
 ::
-++  resolve-message
-  |=  args=json
+++  read-message
+  |=  [args=json action=@t]
   ^-  @t
   =/  to  (destination:spec args)
-  ?>  ?=(%channel -.to)
-  ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
-    (stopped %channels)
+  =/  agent  ?:(?=(%dm -.to) %chat %channels)
+  ?.  .^(? %gu /(scot %p our.bowl)/[agent]/(scot %da now.bowl)/$)
+    (stopped:spec agent)
   ?.  (available:~(. conversation bowl) to)
-    (absent 'channel')
+    ?:  ?=(%dm -.to)  (missing:spec 'that DM')
+    (absent:spec 'channel')
   =/  reader  ~(. message bowl)
-  =/  id  (timestamp:spec (required:spec args 'message_id' 256))
-  ?~  parent.to
-    ?:  =(~ (find-post:reader nest.to id))  (missing 'that post')
-    (resolved args to id (get:reader args))
-  ?:  =(~ (find-post:reader nest.to u.parent.to))
-    (missing 'the post that reply belongs to')
-  ?:  =(~ (find-reply:reader nest.to u.parent.to id))  (missing 'that reply')
-  (resolved args to id (get:reader args))
+  =/  found  (lookup:reader args to)
+  ?:  ?=(%| -.found)  (missing:spec p.found)
+  ?:  =('history_around' action)  (en:json:html (around:reader to p.found))
+  ?^  error=(chunk-error:spec args text.p.found)  u.error
+  ?:  =('get_message' action)  (en:json:html (render:reader args p.found))
+  (resolved args to (timestamp:spec id.p.found) p.found)
 ::
 ::  +resolved: the message read, with the channel and the canonical citation
 ::  it came from
@@ -318,7 +363,6 @@
   |=  [args=json to=destination:t id=@da read=message:hp]
   ^-  @t
   ?>  ?=(%channel -.to)
-  ?.  (chunk-start args text.read)  unusable-offset
   =/  result  (render:~(. message bowl) args read)
   ?>  ?=(%o -.result)
   =/  digits  |=(at=@da (crip (a-co:co at)))
@@ -332,38 +376,6 @@
         ['parent' ?~(parent.to ~ [%s (scot %da u.parent.to)])]
     ==
   (en:json:html [%o (~(gas by p.result) source)])
-::
-++  resolve-note
-  |=  args=json
-  ^-  @t
-  =/  flag  (flag:spec (required:spec args 'notebook' 256))
-  =/  note-id  (number:spec args 'note_id' 0)
-  =/  prefix=path  /(scot %p our.bowl)/notes/(scot %da now.bowl)
-  ?.  .^(? %gu (snoc prefix %$))  (stopped %notes)
-  ?.  .^(? %gu (weld prefix /joined/(scot %p -.flag)/[+.flag]))
-    (absent 'notebook')
-  ::  A joined notebook's group can stop letting this ship read it, and the
-  ::  notes read below then fails the whole call. The notebook list leaves out
-  ::  what this ship cannot read, but asks %groups about group-backed
-  ::  notebooks and fails the call when %groups is not running.
-  ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
-    (stopped %groups)
-  ?.  (lien notebooks:~(. notes bowl) |=(item=notebook-summary:n =(flag flag.item)))
-    'error: this ship is not allowed to read that notebook; ask for access, or for the text'
-  =/  rows=(list note:n)
-    .^((list note:n) %gx (weld prefix /v0/notes/(scot %p -.flag)/[+.flag]/noun))
-  =/  found  (skim rows |=(item=note:n =(note-id id.item)))
-  ?~  found  (missing 'that note')
-  ?.  (chunk-start args body-md.i.found)  unusable-offset
-  body:(run:~(. notes bowl) args /)
-::
-::  +chunk-start: whether a chunked read of text can start at offset
-::
-++  chunk-start
-  |=  [args=json text=@t]
-  ^-  ?
-  =/  offset  (offset:spec args)
-  &((lte offset (met 3 text)) (boundary:spec text offset))
 ::
 ++  run
   |=  [args=json wire=wire sent=@da]
@@ -401,8 +413,8 @@
   ?:  (handles:~(. publishing bowl) action)  (run:~(. publishing bowl) args wire)
   ?:  &(=('edit_message' action) !(has:spec args 'channel'))
     ['error: native Tlon supports editing channel posts and replies, not DM or group-DM messages' ~]
-  ?:  =('get_message' action)  [(en:json:html (read:~(. message bowl) args)) ~]
-  ?:  =('history_around' action)  [(en:json:html (around:~(. message bowl) args)) ~]
+  ?:  |(=('get_message' action) =('history_around' action))
+    [(read-message args action) ~]
   ?:  =('resolve_citation' action)  [(resolve args) ~]
   ?:  (handles:~(. notes bowl) action)  (run:~(. notes bowl) args wire)
   ?:  =('activity_inbox' action)  [(en:json:html (read:~(. inbox bowl) args)) ~]
@@ -429,32 +441,54 @@
     [(en:json:html (directory:spec args p.result)) ~]
   ?:  =('list_groups' action)  [(en:json:html (group-directory args)) ~]
   ?:  |(=('get_group' action) =('list_channels' action) =('list_members' action))
-    [(en:json:html (group-details args action)) ~]
+    [(read-group args action) ~]
   =/  refusal=(unit @t)
     ?.  |(=('send_dm' action) =('send_channel' action))  ~
     =/  composed  (compose:attachment args (destination:spec args))
     ?:(?=(%| -.composed) `p.composed ~)
   ?^  refusal  [(cat 3 'error: ' u.refusal) ~]
+  ::  Edit/delete reuse the target record read when building the card so we
+  ::  don't scry or traverse DM replies a second time for the receipt.
+  ?:  |(=('edit_message' action) =('delete_message' action))
+    =/  [target=message:hp =card:agent:gall]
+      (change-with-target:~(. message bowl) args wire)
+    [(quote-receipt (accepted-body action) action target) `card]
   ::  Mutations build one native card; the adapter observes its receipt.
   =/  =card:agent:gall  (mutation args wire sent action)
   [(receipt args action) `card]
 ::
+++  accepted-body
+  |=  action=@t
+  ^-  @t
+  %-  rap
+  :-  3
+  :~  'accepted: local Tlon acknowledged '
+      action
+      '; remote delivery or completion is not confirmed'
+  ==
+::
 ::  +receipt: a mutation's acknowledgement. Posts sent together differ only
-::  in their last id digits, so a reaction quotes the post it landed on: the
-::  model can see when a copied id named the wrong one.
+::  in their last id digits, and a keyword search can land on the wrong
+::  speaker's post, so react/edit/delete quote the post's author and text.
 ++  receipt
   |=  [args=json action=@t]
   ^-  @t
-  =/  body
-    %-  rap
-    :-  3
-    :~  'accepted: local Tlon acknowledged '
-        action
-        '; remote delivery or completion is not confirmed'
-    ==
+  =/  body  (accepted-body action)
   ?.  =('react' action)  body
-  =/  target  text:(get:~(. message bowl) args)
-  (rap 3 body '. The post reacted to reads: ' (clip:ht target 200) ~)
+  (quote-receipt body action (get:~(. message bowl) args))
+::
+++  quote-receipt
+  |=  [body=@t action=@t target=message:hp]
+  ^-  @t
+  =/  verb=@t
+    ?:  =('react' action)  'The post reacted to (by '
+    ?:  =('edit_message' action)  'The edited post (by '
+    'The deleted post (by '
+  =/  tense=@t
+    ?:  =('react' action)  ') reads: '
+    ?:  =('edit_message' action)  ') previously read: '
+    ') read: '
+  (rap 3 body '. ' verb (scot %p author.target) tense (clip:ht text.target 200) ~)
 ::
 ++  mutation
   |=  [args=json wire=wire sent=@da action=@t]

@@ -38,6 +38,7 @@
 ++  channel
   |=  [args=json flag=[@p @tas]]
   ^-  create-channel:v10:d
+  ?>  !(has:spec args 'readers')
   =/  kind  (string:spec args 'kind' 'chat' 16)
   ?>  ?=(?(%chat %diary %heap) kind)
   :*  kind  (slug:spec (required:spec args 'name' 64))  flag

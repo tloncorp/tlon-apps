@@ -79,7 +79,9 @@
           :-  'harness/cron'
           %-  pairs:enjs:format
           :~  ['version' (numb:enjs:format 1)]
-              ['capabilities' %a ~[[%s 'prompt'] [%s 'reminder']]]
+              ::  silent: a prompt job takes a deliveryMode, and none
+              ::  posts no reply.
+              ['capabilities' %a ~[[%s 'prompt'] [%s 'reminder'] [%s 'silent']]]
           ==
       ==
   ==
