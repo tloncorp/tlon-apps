@@ -4,6 +4,7 @@ import * as db from '@tloncorp/shared/db';
 import type * as logic from '@tloncorp/shared/logic';
 import { useCallback, useMemo } from 'react';
 
+import { pushBucketEntry } from '../features/buckets/bucketEntryRoute';
 import type { RootStackParamList } from '../navigation/types';
 import { useRootNavigation } from '../navigation/utils';
 
@@ -22,18 +23,14 @@ export function useOpenBucketEntry() {
           navigateToChannel(channel);
           return;
         }
-        navigation.navigate('BucketFolder', {
-          channelId: channel.id,
-          folderId,
-          groupId: channel.groupId ?? undefined,
-        });
+        navigation.dispatch(
+          pushBucketEntry(channel, { kind: 'folder', id: folderId })
+        );
       },
       openFile: (channel: db.Channel, entryId: number) => {
-        navigation.navigate('BucketFile', {
-          channelId: channel.id,
-          entryId,
-          groupId: channel.groupId ?? undefined,
-        });
+        navigation.dispatch(
+          pushBucketEntry(channel, { kind: 'file', id: entryId })
+        );
       },
     }),
     [navigateToChannel, navigation]
