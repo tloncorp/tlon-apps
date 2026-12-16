@@ -160,8 +160,10 @@ than the owner, in a Tlon conversation or as a peer, is never offered it, and
 granting it `tlon` has no effect.
 
 Use `help` with an action name as `topic` for its argument list. A trailing `?`
-marks an optional argument. The `owner` topic lists delegated actions. The
-`common` topic covers identifiers, paging and write safety.
+marks an optional argument. Both `search` and `search_history` return the
+arguments for `search_history`. Use `messages` for the full messaging guide.
+The `owner` topic lists delegated actions. The `common` topic covers
+identifiers, paging and write safety.
 
 The tool acts as this ship. With `account: "owner"`, nine actions act as
 the owner instead, on the owner's ship: `mark_read`, `mute`, `unmute`,
@@ -2481,8 +2483,8 @@ at most 20 entries and returns at most 20 messages in chronological order.
 at most 20 matches per call. This is bounded local history search, not a complete
 index. An empty page with `has_more: true` is not an exhaustive no-match.
 Where the ship-wide `tlon` tool is granted, these two are left out of the
-catalog: its `history` and `search_history` cover this conversation as well,
-and its `search_history` without `ship` or `channel` covers every other chat.
+catalog. Its `history` and `search_history` default to the current conversation
+and thread. Use `search_history` with `scope=all` to search across chats.
 
 Both return `messages`, a separate thread `parent`, `next_cursor`, `has_more`,
 `scanned`, `scan_limit`, and `text_limit_bytes`; search also reports the parent's

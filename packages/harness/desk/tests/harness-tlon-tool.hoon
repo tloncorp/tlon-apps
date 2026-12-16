@@ -60,6 +60,16 @@
           !(find-sub:ht 'automatically delivered' (help:spec 'messages'))
           !(find-sub:ht 'search_history' (help:spec 'history'))
       ==
+++  test-search-help-selects-the-search-history-action
+  =/  action  (help:spec 'search_history')
+  %-  expect
+  !>  ?&  =(action (help:spec 'search'))
+          (find-sub:ht 'search_history(query,' action)
+          (find-sub:ht 'scope=here|all?' action)
+          !(find-sub:ht 'send_dm' action)
+          (find-sub:ht 'send_dm' (help:spec 'messages'))
+          (find-sub:ht 'Unknown help topic' (help:spec 'search_history_extra'))
+      ==
 ++  test-channel-help-separates-ordinary-channels-from-notes
   =/  help  (help:spec 'create_channel')
   %-  expect

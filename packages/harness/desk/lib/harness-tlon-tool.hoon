@@ -13,7 +13,9 @@
   ?:  =('' topic)
     'Use help with an action name for its arguments (? marks optional) or a topic. Topics include owner (account=owner), common (IDs and limits), messages (read, search, send, react), contacts (profiles), groups (channels, membership, roles), inbox (activity, mark read, notification levels and group DMs), notes (notebooks and documents), hooks (channel programs), publishing (public snapshots), files (uploads and group buckets). Read the relevant help before acting.'
   =/  fields  (action-fields topic)
-  ?~  fields  (topic-help (topic-alias topic))
+  ?~  fields
+    ?:  =('search' topic)  $(topic 'search_history')
+    (topic-help (topic-alias topic))
   =/  signature  (rap 3 topic '(' u.fields ')' ~)
   ?.  =('create_channel' topic)  signature
   %^  cat  3  signature
@@ -147,7 +149,7 @@
   |=  topic=@t
   ^-  @t
   ?+  topic  topic
-    ?(%'search' %'send' %'dms' %'dm' %'message')  'messages'
+    ?(%'send' %'dms' %'dm' %'message')  'messages'
     ?(%'profile' %'profiles' %'contact')  'contacts'
     ?(%'channels' %'channel' %'group' %'roles' %'members' %'sections')  'groups'
     ?(%'activity' %'notifications' %'unread' %'clubs')  'inbox'
