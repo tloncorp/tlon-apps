@@ -141,6 +141,7 @@
   ?-  -.to
     %dm  /dm/(scot %p who.to)
     %channel  /channel/[kind.nest.to]/(scot %p ship.nest.to)/[name.nest.to]
+    %notes  /notes/(scot %p ship.flag.to)/[name.flag.to]
   ==
 ::  +merge: a ready session's work joins its row; a queued job passes ~
 ::

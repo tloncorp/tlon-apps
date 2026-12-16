@@ -10,9 +10,9 @@
 |%
 ++  saved
   |=  [owner=(unit @p) lens=?]
-  ^-  state-11:t
-  =/  saved=state-11:t  *state-11:t
-  %=  saved  owner-initialized  1  policy  [& owner ~ %mentions ~ ~ ~ ~ & ~]  watching  &
+  ^-  state-13:t
+  =/  saved=state-13:t  *state-13:t
+  %=  saved  owner-initialized  1  policy  [& owner ~ %mentions ~ ~ ~ ~ & ~ ~]  watching  &
     activity-through  ~2026.10.1
     lens  ?.(lens *lens-sync:t [& owner ~2026.10.1 ~ ''])
   ==
@@ -127,13 +127,13 @@
   =/  m  (mare ,(unit @da))
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m wake:!<(state-11:t vase))
+  (pure:m wake:!<(state-13:t vase))
 ::
 ++  errors
   =/  m  (mare ,[@t @t])
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  =/  state  !<(state-11:t vase)
+  =/  state  !<(state-13:t vase)
   (pure:m [error.state error.lens.state])
 ::
 ++  test-steward-gets-the-owner-and-lease-without-lens-sync
@@ -334,18 +334,18 @@
   =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
   ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(1))
   ;<  first=vase  bind:m  get-save
-  =/  state-one=state-11:t  !<(state-11:t first)
+  =/  state-one=state-13:t  !<(state-13:t first)
   =/  lens-one=lens-sync:t  lens.state-one
   ;<  ~  bind:m  (ex-equal !>([enabled.lens-one owner.lens-one]) !>([& `~nec]))
   =/  rec=lens-record:t  ['sid' 0v1 0v2 [%o ~] | %sent 1 ~]
-  =/  seeded=state-11:t
+  =/  seeded=state-13:t
     state-one(records.lens (~(put by records.lens.state-one) 0v1 rec))
   ;<  *  bind:m  (do-load adapter `!>(seeded))
   ;<  ~  bind:m  (wait ~s30)
   ;<  *  bind:m
     (do-poke %harness-hosted !>(`request:hosted`['prov2' 'provision' [%o ~]]))
   ;<  second=vase  bind:m  get-save
-  =/  lens-two=lens-sync:t  lens:!<(state-11:t second)
+  =/  lens-two=lens-sync:t  lens:!<(state-13:t second)
   ;<  ~  bind:m  (ex-equal !>(after.lens-two) !>(after.lens-one))
   (ex-equal !>(records.lens-two) !>(records.lens.seeded))
 ::
@@ -359,7 +359,7 @@
   =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
   ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(0))
   ;<  saved=vase  bind:m  get-save
-  =/  lens-state=lens-sync:t  lens:!<(state-11:t saved)
+  =/  lens-state=lens-sync:t  lens:!<(state-13:t saved)
   (ex-equal !>([enabled.lens-state owner.lens-state]) !>([| ~]))
 ::
 ++  test-hosted-provision-preserves-an-explicit-lens-opt-out
@@ -376,7 +376,7 @@
   =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
   ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(0))
   ;<  saved=vase  bind:m  get-save
-  =/  lens-state=lens-sync:t  lens:!<(state-11:t saved)
+  =/  lens-state=lens-sync:t  lens:!<(state-13:t saved)
   (ex-equal !>([enabled.lens-state owner.lens-state]) !>([| `~nec]))
 ::
 ++  test-hosted-provision-enables-lens-after-an-owner-change
@@ -394,7 +394,7 @@
   =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
   ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(1))
   ;<  saved=vase  bind:m  get-save
-  =/  lens-state=lens-sync:t  lens:!<(state-11:t saved)
+  =/  lens-state=lens-sync:t  lens:!<(state-13:t saved)
   (ex-equal !>([enabled.lens-state owner.lens-state]) !>([& `~bud]))
 ::
 ++  read-dm  '{"action":"mark_read","ship":"~bus","account":"owner"}'
@@ -1039,6 +1039,24 @@
   ;<  ~  bind:m  (ex-equal !>((bodies caz)) !>(~[(en:json:html expected)]))
   %+  ex-equal  !>((owner-cards caz))
   !>(`(list card)`~[(leave args) [%pass wire %agent [~zod %steward] %leave ~]])
+::
+++  test-owner-notebook-reports-an-unavailable-main-watch-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  args  owner-notebook
+  =/  id  (call-id args)
+  =/  =groups:v9:gv  (my ~[[[~nec %trip] *group:v9:gv]])
+  ;<  *  bind:m  (ask-with `~nec groups ~ args)
+  ;<  nack=(list card)  bind:m
+    (do-agent /tlon-owner/(scot %uv id) [~zod %steward] [%watch-ack `~[leaf+"no path"]])
+  =/  result  (bodies nack)
+  ?>  ?=([* ~] result)
+  =/  prefix  "unavailable: this ship"
+  ;<  ~  bind:m  (ex-equal !>((scag (lent prefix) (trip i.result))) !>(prefix))
+  ;<  after=(list card)  bind:m
+    (do-agent /tlon-owner-poke/(scot %uv id) [~zod %steward] [%poke-ack `~[leaf+"no mark"]])
+  (ex-equal !>(after) !>(`(list card)`~))
 ::
 ++  test-owner-notebook-acknowledged-without-a-receipt-watch
   %-  eval-mare

@@ -9,16 +9,18 @@
     hj=harness-json, migrate=harness-tlon-migrate, p=harness-tlon-policy,
     hd=harness-hand, calendar=harness-cron, automation=harness-tlon-automation
 /=  adapter  /app/harness-tlon
+/=  head  /app/harness
 /=  observed  /tests/harness-observe
+/=  sched  /tests-integration/harness-schedule
 |%
 ++  now  ~2026.11.23..12.00.00
 ::  The owner ~nec has a ready DM conversation with the bot.
 ::
 ++  saved
   |=  owner=(unit @p)
-  ^-  state-11:t
-  =/  saved=state-11:t  *state-11:t
-  %=  saved  owner-initialized  1  policy  [& owner ~ %mentions ~ ~ ~ ~ & ~]  watching  &
+  ^-  state-13:t
+  =/  saved=state-13:t  *state-13:t
+  %=  saved  owner-initialized  1  policy  [& owner ~ %mentions ~ ~ ~ ~ & ~ ~]  watching  &
     activity-through  now
     identities  (my ~[[[%dm ~nec ~] 'nec-dm']])
     routes  (my ~[['nec-dm' ['owner-dm' %ready]]])
@@ -34,14 +36,14 @@
   (boot-from (saved owner) running lease)
 ::
 ++  boot-from
-  |=  [saved=state-11:t running=? lease=?]
+  |=  [saved=state-13:t running=? lease=?]
   (boot-left saved running lease `~)
 ::
 ::  Loads the hand as +boot does, with .left Steward's task map, and returns
 ::  the cards of loading and of the watch's acknowledgement.
 ::
 ++  boot-left
-  |=  [saved=state-11:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
+  |=  [saved=state-13:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  loaded=(list card)  bind:m  (load-only saved running lease left)
@@ -51,7 +53,7 @@
   (pure:m (weld loaded acked))
 ::
 ++  load-only
-  |=  [saved=state-11:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
+  |=  [saved=state-13:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now))
@@ -94,9 +96,10 @@
   ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(*state:hh)
   ?:  (lien path |=(part=@ta =(%hand-index part)))  `!>(*index:hh)
   ?:  (lien path |=(part=@ta =(%activity part)))  `!>(~)
-  ::  The bot hosts general and has joined no remote channels.
+  ::  The bot hosts general and has joined no remote channels or notebooks.
   ?:  ?=([%gu @ %channels @ %v0 %chat @ @ ~] path)
     `!>(?=([%gu @ %channels @ %v0 %chat %'~zod' %general ~] path))
+  ?:  ?=([%gu @ %notes @ %joined @ @ ~] path)  `!>(|)
   ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)  `!>(~)
   ::  A new conversation has no saved session; the owner's Defaults.
   ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
@@ -587,7 +590,7 @@
   ;<  ~  bind:m  (ex-equal !>(name.task) !>(`'Brief'))
   ;<  ~  bind:m  (ex-equal !>(schedule.task) !>(`[%cron `'0 9 * * *' `'America/New_York' ~]))
   ;<  =vase  bind:m  get-save
-  (ex-equal !>(zone:(~(got by names.automation:!<(state-11:t vase)) 0v9)) !>(`(unit @t)`~))
+  (ex-equal !>(zone:(~(got by names.automation:!<(state-13:t vase)) 0v9)) !>(`(unit @t)`~))
 ::
 ::  A channel's conversation is shared, whoever opened it. The owner's task
 ::  there runs in it as the owner.
@@ -639,7 +642,7 @@
         %*(. *task:v1:sa schedule `[%cron `'0 9 * * *' ~ `~s30])
         %*(. *task:v1:sa payload `[`'agentTurn' `'Brief' `~['web']])
         %*(. *task:v1:sa delivery `[`%webhook ~ `'https://x.example' ~ ~])
-        =/  away  [`%announce `'tlon' `'~nec' ~]
+        =/  away  [`%announce `'tlon' `'notes/~bus/plans' ~]
         %*(. *task:v1:sa delivery `[`%announce `'tlon' `'~nec' ~ `away])
         %*(. *task:v1:sa delivery `[`%announce `'tlon' `'~nec' `'default' ~])
     ==
@@ -684,14 +687,14 @@
   ;<  caz=(list card)  bind:m  (dispatch 0v9 edit)
   (ex-equal !>((requests caz)) !>(add))
 ::
-++  test-pausing-cancels-the-job
+++  test-the-switch-pauses-the-job
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  *  bind:m  (boot `~nec & &)
   ;<  *  bind:m  (schedules snapshot)
   ;<  caz=(list card)  bind:m  (dispatch 0v9 [%update '0v1' %*(. *task:v1:sa enabled `|)])
-  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~[[%cancel 0v1]]))
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~[[%pause 0v1]]))
   ;<  caz=(list card)  bind:m  (head-result 0v9 [%& ~])
   (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~[[0v9 %updated '0v1']]))
 ::
@@ -906,7 +909,7 @@
   ::  the pause switch
   ;<  caz=(list card)  bind:m
     (dispatch 0vc [%update '0v1' %*(. *task:v1:sa enabled `|)])
-  (ex-equal !>((requests caz)) !>(`(list action:c)`~[[%cancel 0v1]]))
+  (ex-equal !>((requests caz)) !>(`(list action:c)`~[[%pause 0v1]]))
 ::  A Steward create of a task that delivers nowhere, to .to.
 ::
 ++  nowhere
@@ -979,7 +982,7 @@
 ::  The owner with no conversation yet, in his DM or anywhere else.
 ::
 ++  unopened
-  ^-  state-11:t
+  ^-  state-13:t
   =/  s  (saved `~nec)
   s(identities ~, routes ~, lanes ~)
 ::
@@ -1084,7 +1087,7 @@
     %+  refused  'chat/~bus/general'
     "the bot cannot post in chat/~bus/general; add it to the channel with permission to write"
   ;<  =vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>(identities:!<(state-11:t vase)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(identities:!<(state-13:t vase)) !>(~))
   ;<  *  bind:m  (boot-from closed & &)
   %+  refused  'chat/~bus/general'
   "the bot's replies are off in chat/~bus/general; turn them on in its Tlon settings"
@@ -1448,7 +1451,7 @@
   ;<  ~  bind:m  (ex-equal !>((head-acts caz)) !>(`(list action:h)`~))
   ;<  ~  bind:m  (ex-equal !>((hand-acts caz)) !>(`(list action:hh)`~))
   ;<  =vase  bind:m  get-save
-  =/  s  !<(state-11:t vase)
+  =/  s  !<(state-13:t vase)
   ;<  ~  bind:m  (ex-equal !>(identities.s) !>(~))
   ;<  ~  bind:m  (ex-equal !>(lanes.s) !>(~))
   (ex-equal !>(routes.s) !>(~))
@@ -1551,7 +1554,7 @@
   =/  error
     %-  pairs:enjs:format
     :~  ['code' %n '-32602']
-        ['message' %s 'Expected a DM or channel address']
+        ['message' %s 'Expected a DM, channel or notes address']
     ==
   ;<  ~  bind:m  (importing (first-messages ~ ~))
   =/  date  '~2026.01.05..00.00.00..0001.0002.0003.0004.0005'
@@ -1673,6 +1676,18 @@
   ?>  ?=([[@ [@ @] %reply *] ~] dms)
   %+  ex-equal  !>(`[* * *]`[-.i.dms +<.i.dms +>-.i.dms])
   !>(`[* * *]`[~nec [~zod sent] %reply])
+++  test-creating-a-task-for-an-unheld-notes-notebook-is-refused-without-crashing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec & &)
+  ;<  *  bind:m  (schedules snapshot)
+  =/  missing  [%create (client-create '0 9 * * *' ~ `'notes/~bus/missing')]
+  ;<  caz=(list card)  bind:m  (dispatch 0v9 missing)
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~))
+  %+  ex-equal  !>((answers caz))
+  !>  ^-  (list response:v1:sa)
+      ~[[0v9 %error %invalid ~[leaf+"the bot cannot write in notes/~bus/missing; add it to the notebook as an editor"]]]
 ::
 ::  Tasks Steward made before the hand sent zone names: the head holds 0v1
 ::  at Chicago's November offset and 0v5 at an offset Chicago never has.
@@ -1689,11 +1704,11 @@
   (create:schedule [%add id 'owner-dm' '~nec' %prompt args] source ~ now)
 ::
 ++  zoned
-  ^-  state-11:t
+  ^-  state-13:t
   =/  s  (saved `~nec)
   =.  schedules.automation.s  (my ~[[0v1 (held 0v1 '-06:00')] [0v5 (held 0v5 '-07:00')]])
   =.  names.automation.s
-    (my ~[[0v1 [`'America/Chicago' ~ `'Brief' ~]] [0v5 [`'America/Chicago' ~ ~ ~]]])
+    (my ~[[0v1 [`'America/Chicago' ~ `'Brief' ~ ~]] [0v5 [`'America/Chicago' ~ ~ ~ ~]]])
   s
 ::  The snapshot once the head holds 0v1 at the zone's name.
 ::
@@ -1746,7 +1761,7 @@
   =/  m  (mare ,[kept=(unit @t) shown=(unit @t)])
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  =/  saved  !<(state-11:t vase)
+  =/  saved  !<(state-13:t vase)
   =/  tasks  (project:automation schedules.automation.saved names.automation.saved ~nec)
   =/  task  (snag 0 (skim tasks |=(i=identified-task:v1:sa =('0v1' id.i))))
   ?>  ?=([~ %cron *] schedule.task.task)
@@ -1802,8 +1817,8 @@
   ;<  ~  bind:m  (ex-equal !>(shown) !>(forgotten))
   ;<  =vase  bind:m  get-save
   ;<  ~  bind:m
-    %+  ex-equal  !>((~(got by names.automation:!<(state-11:t vase)) 0v1))
-    !>(`task-names:t`[~ ~ `'Brief' ~])
+    %+  ex-equal  !>((~(got by names.automation:!<(state-13:t vase)) 0v1))
+    !>(`task-names:t`[~ ~ `'Brief' ~ ~])
   ;<  caz=(list card)  bind:m  reload
   (ex-equal !>((moves caz)) !>(`(list [id=@uv =action:c])`~))
 ::  The snapshot can come before the result. The zone is forgotten with
@@ -1871,7 +1886,7 @@
   ;<  ~  bind:m  head-acked
   ;<  caz=(list card)  bind:m  (configure &)
   ;<  =vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>(enabled.policy:!<(state-11:t vase)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(enabled.policy:!<(state-13:t vase)) !>(&))
   (ex-equal !>((moves caz)) !>(`(list [id=@uv =action:c])`~))
 ::  The rig's Steward runs; the head's watch is not acknowledged, so the
 ::  head is not live and nothing is moved.
@@ -1905,4 +1920,437 @@
   =.  edits.automation.s  (my ~[[0v77 [~ [%updated '0v1'] ~ ~ ~nec]]])
   ;<  caz=(list card)  bind:m  (boot-from s & &)
   (ex-equal !>((moves caz)) !>(`(list [id=@uv =action:c])`~))
+::
+::  Turning a task back on after the bot was turned off and on. The hand
+::  keeps each conversation's identity but drops its lane and route, and
+::  the head holds the owner's tasks paused on the bindings it retired.
+::
+++  reopened
+  |=  idents=(list [destination:t @t])
+  ^-  state-13:t
+  =/  s  (saved `~nec)
+  s(identities (~(gas by *(map destination:t @t)) idents), routes ~, lanes ~)
+::  The owner's task .id at .address in conversation .sid, paused on its
+::  retired binding.
+::
+++  paused-job
+  |=  [id=@uv address=@t sid=@t]
+  ^-  schedule:c
+  =/  source=binding:hh  ['tlon' address sid ~['~nec'] &]
+  =/  args=json
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'UTC']
+        ['prompt' %s 'Morning brief']  ['runs' %s '5']
+    ==
+  =/  j  (create:schedule [%add id 'retired-binding' '~nec' %prompt args] source ~ now)
+  j(state %paused)
+++  switched
+  |=  [id=@t on=?]
+  ^-  edit:v1:sa
+  [%update id %*(. *task:v1:sa enabled `on)]
+::  The edit that turns .j back on as it is.
+::
+++  resume-step
+  |=  [id=@uv j=schedule:c]
+  ^-  action:c
+  [%edit id (sham j) (pairs:enjs:format ~[['enabled' %b &]])]
+::  The head's acknowledgement that it set conversation .sid up, and its
+::  result for the binding the hand then asks for.
+::
+::  The head still holds the sessions .sids, as it does after the bot was
+::  turned off and on.
+::
+++  retained
+  |=  sids=(list @t)
+  |=  =path
+  ^-  (unit vase)
+  ?:  ?=([%gx @ %harness @ %sessions %json ~] path)
+    `!>(`json`[%a (turn sids |=(sid=@t `json`[%s sid]))])
+  ?:  ?=([%gx @ %harness @ %head @ %noun ~] path)
+    `!>(`[revision=@ud view=view:h next=(unit step:h)]`[0 *view:h ~])
+  ((scries & &) path)
+::  The hand after the bot was turned off and on, its head holding .sids.
+::
+++  boot-reopened
+  |=  [idents=(list [destination:t @t]) sids=(list @t)]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot-from (reopened idents) & &)
+  (set-scry-gate (retained sids))
+::  The head fences and configures the retained conversation .sid again.
+::
+++  sid-ready
+  |=  sid=@t
+  (sid-ready-at sid 0)
+::  As +sid-ready, for a conversation opened under generation .gen.
+::
+++  sid-ready-at
+  |=  [sid=@t gen=@ud]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  =/  at  (scot %ud gen)
+  ;<  *  bind:m  (do-agent /route/[sid]/[at]/fence [~zod %harness] [%poke-ack ~])
+  (do-agent /route/[sid]/[at]/config [~zod %harness] [%poke-ack ~])
+++  sid-open
+  |=  [sid=@t result=(each json @t)]
+  (sid-open-at sid 0 result)
+++  sid-open-at
+  |=  [sid=@t gen=@ud result=(each json @t)]
+  (do-agent /hand/open/(scot %uv (sham [sid gen])) [~zod %harness] [%fact %noun !>(result)])
+::  The bot was turned off and on, and the owner turns a task back on before
+::  anyone writes in its DM: the hand opens that same conversation, on the
+::  session the head kept, and once it is ready sends the one edit, under
+::  the revision it planned.
+::
+++  test-a-task-turned-on-after-the-bot-was-off-opens-its-conversation-first
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  j  (paused-job 0v1 'dm/~nec' 'nec-dm')
+  ;<  *  bind:m  (boot-reopened ~[[owner-dm 'nec-dm']] ~['nec-dm'])
+  ;<  *  bind:m  (schedules (my ~[[0v1 j]]))
+  ;<  caz=(list card)  bind:m  (dispatch 0v9 (switched '0v1' &))
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~))
+  ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~))
+  ;<  ~  bind:m  (ex-equal !>((head-acts caz)) !>(`(list action:h)`~[[%fence 'nec-dm']]))
+  ;<  caz=(list card)  bind:m  (sid-ready 'nec-dm')
+  ;<  ~  bind:m
+    %+  ex-equal  !>((hand-acts caz))
+    !>  ^-  (list action:hh)
+    ~[[%bind (binding:continuity 'nec-dm' 0) ['tlon' 'dm/~nec' 'nec-dm' ~['~nec'] &]]]
+  ;<  caz=(list card)  bind:m  (sid-open 'nec-dm' [%& ~])
+  ;<  ~  bind:m
+    (ex-equal !>((requests caz)) !>(`(list action:c)`~[(resume-step 0v1 j)]))
+  ;<  caz=(list card)  bind:m  (head-result 0v9 [%& ~])
+  (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~[[0v9 %updated '0v1']]))
+::  Two tasks of one conversation turned on before it is open share one
+::  open, and each gets its edit once it is ready.
+::
+++  test-two-tasks-of-one-conversation-share-one-open
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  one  (paused-job 0v1 'dm/~nec' 'nec-dm')
+  =/  two  (paused-job 0v4 'dm/~nec' 'nec-dm')
+  ;<  *  bind:m  (boot-reopened ~[[owner-dm 'nec-dm']] ~['nec-dm'])
+  ;<  *  bind:m  (schedules (my ~[[0v1 one] [0v4 two]]))
+  ;<  first=(list card)  bind:m  (dispatch 0v9 (switched '0v1' &))
+  ;<  second=(list card)  bind:m  (dispatch 0va (switched '0v4' &))
+  ;<  ~  bind:m  (ex-equal !>((lent (head-acts first))) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((head-acts second)) !>(`(list action:h)`~))
+  ;<  *  bind:m  (sid-ready 'nec-dm')
+  ;<  caz=(list card)  bind:m  (sid-open 'nec-dm' [%& ~])
+  %+  ex-equal  !>((silt (requests caz)))
+  !>((silt `(list action:c)`~[(resume-step 0v1 one) (resume-step 0v4 two)]))
+::  A task switched off, or deleted, while its conversation opens is not
+::  turned on when the open finishes: its waiting edit is answered and
+::  dropped.
+::
+++  test-a-pause-or-delete-while-the-conversation-opens-drops-the-waiting-edit
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  j  (paused-job 0v1 'dm/~nec' 'nec-dm')
+  =/  dropped
+    (error-answer 0v9 "the task was switched off or deleted before its conversation opened")
+  ;<  *  bind:m  (boot-reopened ~[[owner-dm 'nec-dm']] ~['nec-dm'])
+  ;<  *  bind:m  (schedules (my ~[[0v1 j]]))
+  ;<  *  bind:m  (dispatch 0v9 (switched '0v1' &))
+  ;<  caz=(list card)  bind:m  (dispatch 0va (switched '0v1' |))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((silt (answers caz)))
+    !>((silt `(list response:v1:sa)`~[dropped [0va %updated '0v1']]))
+  ;<  *  bind:m  (sid-ready 'nec-dm')
+  ;<  caz=(list card)  bind:m  (sid-open 'nec-dm' [%& ~])
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~))
+  ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~))
+  ;<  *  bind:m  (boot-reopened ~[[owner-dm 'nec-dm']] ~['nec-dm'])
+  ;<  *  bind:m  (schedules (my ~[[0v1 j]]))
+  ;<  *  bind:m  (dispatch 0v9 (switched '0v1' &))
+  ;<  caz=(list card)  bind:m  (dispatch 0va [%delete '0v1'])
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~[[%delete 0v1]]))
+  ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~[dropped]))
+  ;<  *  bind:m  (sid-ready 'nec-dm')
+  ;<  caz=(list card)  bind:m  (sid-open 'nec-dm' [%& ~])
+  (ex-equal !>((requests caz)) !>(`(list action:c)`~))
+::  The task's place now names another conversation, the bot is off, or it
+::  can no longer post there: the switch is refused, and nothing opens.
+::
+++  test-a-task-whose-conversation-cannot-be-reopened-is-refused-and-opens-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ::  The bot is turned off after the hand has the task.
+  =/  refused
+    |=  [s=state-13:t j=schedule:c message=tape]
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  *  bind:m  (boot-from s(enabled.policy &) & &)
+    ;<  *  bind:m  (schedules (my ~[[0v1 j]]))
+    ;<  =vase  bind:m  get-save
+    =/  held  !<(state-13:t vase)
+    ;<  *  bind:m  (do-load adapter `!>(held(enabled.policy enabled.policy.s)))
+    ;<  caz=(list card)  bind:m  (dispatch 0v9 (switched '0v1' &))
+    ;<  ~  bind:m  (ex-equal !>((head-acts caz)) !>(`(list action:h)`~))
+    ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~))
+    %+  ex-equal  !>((answers caz))
+    !>(`(list response:v1:sa)`~[[0v9 %error %invalid ~[leaf+message]]])
+  =/  dm  (paused-job 0v1 'dm/~nec' 'nec-dm')
+  ;<  ~  bind:m
+    %^  refused  (reopened ~[[owner-dm 'other-dm']])  dm
+    "The original source conversation no longer exists; recreate this task"
+  =/  off  (reopened ~[[owner-dm 'nec-dm']])
+  ;<  ~  bind:m
+    %^  refused  off(enabled.policy |)  dm
+    "the bot is turned off; turn it on in its Tlon settings"
+  =/  room  (paused-job 0v1 'chat/~bus/general' 'bus-room')
+  %^  refused  (reopened ~[[[%channel [%chat ~bus %general] ~] 'bus-room']])  room
+  "the bot cannot post in chat/~bus/general; add it to the channel with permission to write"
+::  A task in a DM thread reopens that thread's conversation, bound at the
+::  thread's address.
+::
+++  test-a-thread-task-reopens-its-thread
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  address  'dm/~nec/~zod/~2026.11.20..10.00.00'
+  =/  j  (paused-job 0v1 address 'nec-thread')
+  ;<  *  bind:m  (boot-reopened ~[[(dm-thread ~zod) 'nec-thread']] ~['nec-thread'])
+  ;<  *  bind:m  (schedules (my ~[[0v1 j]]))
+  ;<  *  bind:m  (dispatch 0v9 (switched '0v1' &))
+  ;<  caz=(list card)  bind:m  (sid-ready 'nec-thread')
+  ;<  ~  bind:m
+    %+  ex-equal  !>((hand-acts caz))
+    !>  ^-  (list action:hh)
+    ~[[%bind (binding:continuity 'nec-thread' 0) ['tlon' address 'nec-thread' ~['~nec'] &]]]
+  ;<  caz=(list card)  bind:m  (sid-open 'nec-thread' [%& ~])
+  (ex-equal !>((requests caz)) !>(`(list action:c)`~[(resume-step 0v1 j)]))
+::  The hand and the head together, after the bot was off and on: the
+::  owner's switch opens the conversation in the hand, the hand gives the
+::  head that route, the head moves the task to it, and the hand answers
+::  and shows the task on.
+::
+++  test-a-task-turned-on-after-the-bot-was-off-moves-through-the-real-head
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  j  (paused-job 0v1 'dm/~nec' 'nec-dm')
+  ;<  *  bind:m  (boot-reopened ~[[owner-dm 'nec-dm']] ~['nec-dm'])
+  ;<  *  bind:m  (schedules (my ~[[0v1 j]]))
+  ;<  *  bind:m  (dispatch 0v9 (switched '0v1' &))
+  ;<  *  bind:m  (sid-ready 'nec-dm')
+  ;<  caz=(list card)  bind:m  (sid-open 'nec-dm' [%& ~])
+  (through-the-head j 0 (requests caz))
+::  The hand's route for 'nec-dm', given to the real head with the edit the
+::  hand sent for .j, which the head holds paused on its old binding, with
+::  its run binding disabled and its run conversation's tools taken as a
+::  pause leaves them. The head moves the task and gives its run back; the
+::  hand, back with its own state, answers the edit and shows the task on.
+::
+++  through-the-head
+  |=  [j=schedule:c gen=@ud sent=(list action:c)]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ?>  ?=([* ~] sent)
+  =/  current  (binding:continuity 'nec-dm' gen)
+  ;<  =cage  bind:m  (got-peek `path`~[%x %schedule-source 'nec-dm' '~nec'])
+  =/  answer  !<((each [binding=@t address=@t actor=@t] @t) q.cage)
+  ;<  ~  bind:m  (ex-equal !>(answer) !>([%& current 'dm/~nec' '~nec']))
+  ;<  hand-state=vase  bind:m  get-save
+  =/  s  fixture:sched
+  ::  The source conversation grants web, which .j may have saved.
+  =/  source  (~(got by sessions:(web-fixture:sched j)) 'source')
+  =.  sessions.s  (~(put by sessions.s) 'nec-dm' source)
+  =.  bindings.hands.s
+    %-  my
+    :~  [binding.j ['tlon' 'dm/~nec' 'nec-dm' ~['~nec'] |]]
+        [current ['tlon' 'dm/~nec' 'nec-dm' ~['~nec'] &]]
+        ['schedule-0v1' ['tlon' 'dm/~nec' 'schedule-0v1' ~['~nec'] |]]
+    ==
+  =.  schedules.s  (my ~[[0v1 j]])
+  =/  lanes  (my ~[['nec-dm' (tlon-lane:sched ~nec 'dm/~nec' ~)]])
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gx @ %harness-tlon @ %schedule-source *] path)  `!>(answer)
+    ((tlon-scry:sched lanes) path)
+  ;<  *  bind:m  (do-load head `!>(s))
+  ;<  out=(list card)  bind:m  (do-poke %harness-cron !>(`request:c`['steward' i.sent]))
+  =/  result  (cron-result:sched out)
+  ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] result)) !>(&))
+  ;<  moved=vase  bind:m  get-save
+  =/  head-state  !<(_s moved)
+  =/  after  (~(got by schedules.head-state) 0v1)
+  ;<  ~  bind:m  (ex-equal !>([binding state]:after) !>([current %active]))
+  ;<  ~  bind:m
+    (ex-equal !>(enabled:(~(got by bindings.hands.head-state) 'schedule-0v1')) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((run-grants:sched head-state)) !>(tools.j))
+  ;<  ~  bind:m  (set-scry-gate (retained ~['nec-dm']))
+  ;<  *  bind:m  (do-load adapter `hand-state)
+  ;<  caz=(list card)  bind:m  (head-result 0v9 (need result))
+  ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~[[0v9 %updated '0v1']]))
+  ;<  caz=(list card)  bind:m  (schedules (my ~[[0v1 after]]))
+  =/  shown  (projections caz)
+  ?>  ?=([[* ~] ~] shown)
+  (ex-equal !>(enabled.task.i.i.shown) !>(`&))
+::  The bot's own settings turn it off and on: the hand retires the DM's
+::  route and disables its binding. The head's pause of the task follows
+::  in its snapshot. Switched on before anyone writes there, the task is
+::  reopened and moved through the real head to the new binding.
+::
+++  test-the-bot-turned-off-and-on-in-its-settings-resumes-a-task-on-the-new-binding
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  made  (paused-job 0v1 'dm/~nec' 'nec-dm')
+  =/  j  made(state %active, binding 'owner-dm', tools ~[%web])
+  =/  ledger  *state:hh
+  =.  bindings.ledger  (my ~[['owner-dm' ['tlon' 'dm/~nec' 'nec-dm' ~['~nec'] &]]])
+  =/  settings
+    |=  on=?
+    =/  params=json
+      %-  pairs:enjs:format
+      :~  ['enabled' %b on]  ['owner' %s '~nec']  ['response' %s 'mentions']
+          ['allowed' %a ~]  ['channels' %a ~]  ['trusted' %a ~]
+      ==
+    %+  do-poke  %noun
+    !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/configure' `params])
+  ;<  *  bind:m  (boot-from (saved `~nec) & &)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(ledger)
+    ((retained ~['nec-dm']) path)
+  ;<  *  bind:m  (schedules (my ~[[0v1 j]]))
+  ;<  off=(list card)  bind:m  (settings |)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((lien (hand-acts off) |=(=action:hh =(action [%enable 'owner-dm' |]))))
+    !>(&)
+  ;<  left=vase  bind:m  get-save
+  =/  dropped  !<(state-13:t left)
+  ;<  ~  bind:m  (ex-equal !>((~(has by routes.dropped) 'nec-dm')) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((~(get by identities.dropped) owner-dm)) !>(`'nec-dm'))
+  ;<  *  bind:m  (settings &)
+  ;<  again=vase  bind:m  get-save
+  =/  gen  epoch:!<(state-13:t again)
+  =/  paused  j(state %paused)
+  ;<  *  bind:m  (schedules (my ~[[0v1 paused]]))
+  ;<  caz=(list card)  bind:m  (dispatch 0v9 (switched '0v1' &))
+  ;<  ~  bind:m  (ex-equal !>((head-acts caz)) !>(`(list action:h)`~[[%fence 'nec-dm']]))
+  ;<  *  bind:m  (sid-ready-at 'nec-dm' gen)
+  ;<  caz=(list card)  bind:m  (sid-open-at 'nec-dm' gen [%& ~])
+  (through-the-head paused gen (requests caz))
+::  A task whose source session was deleted is not resumed in a session
+::  made for it: the hand refuses the switch and creates nothing, also when
+::  the session goes while the conversation opens and the hand reloads.
+::
+++  test-a-task-whose-source-session-was-deleted-is-not-resumed-in-a-new-one
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  j  (paused-job 0v1 'dm/~nec' 'nec-dm')
+  =.  state.j  %cancelled
+  =/  gone
+    (error-answer 0v9 "The original source conversation no longer exists; recreate this task")
+  ;<  *  bind:m  (boot-reopened ~[[owner-dm 'nec-dm']] ~)
+  ;<  *  bind:m  (schedules (my ~[[0v1 j]]))
+  ;<  caz=(list card)  bind:m  (dispatch 0v9 (switched '0v1' &))
+  ;<  ~  bind:m  (ex-equal !>((head-acts caz)) !>(`(list action:h)`~))
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~))
+  ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~[gone]))
+  ;<  =vase  bind:m  get-save
+  ;<  ~  bind:m  (ex-equal !>((~(has by routes:!<(state-13:t vase)) 'nec-dm')) !>(|))
+  ;<  *  bind:m  (boot-reopened ~[[owner-dm 'nec-dm']] ~['nec-dm'])
+  ;<  *  bind:m  (schedules (my ~[[0v1 j]]))
+  ;<  caz=(list card)  bind:m  (dispatch 0v9 (switched '0v1' &))
+  ;<  ~  bind:m  (ex-equal !>((head-acts caz)) !>(`(list action:h)`~[[%fence 'nec-dm']]))
+  ;<  caz=(list card)  bind:m  (reload-hand ~)
+  ;<  ~  bind:m  (ex-equal !>((head-acts caz)) !>(`(list action:h)`~))
+  (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~[gone]))
+::  A create and a task switched back on wait on the same conversation,
+::  whose session the head no longer holds: the create opens a new one and
+::  is made there, and the old task is refused rather than riding along.
+::
+++  test-a-task-turned-on-does-not-join-a-creates-new-session
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  j  (paused-job 0v1 'dm/~nec' 'nec-dm')
+  =.  state.j  %cancelled
+  =/  args=json
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'UTC']
+        ['prompt' %s 'Brief me']
+    ==
+  =/  add=action:c  [%add 0v9 (binding:continuity 'nec-dm' 0) '~nec' %prompt args]
+  ;<  *  bind:m  (boot-reopened ~[[owner-dm 'nec-dm']] ~)
+  ;<  *  bind:m  (schedules (my ~[[0v1 j]]))
+  ;<  caz=(list card)  bind:m  (dispatch 0v9 (brief '~nec'))
+  =/  created  (head-acts caz)
+  ?>  ?=([[%new-with-suffix *] ~] created)
+  ;<  caz=(list card)  bind:m  (dispatch 0va (switched '0v1' &))
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((answers caz))
+    !>  ^-  (list response:v1:sa)
+    ~[(error-answer 0va "The original source conversation no longer exists; recreate this task")]
+  ;<  *  bind:m  (do-agent /route/nec-dm/'0'/create [~zod %harness] [%poke-ack ~])
+  ;<  caz=(list card)  bind:m  (sid-open 'nec-dm' [%& ~])
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~[add]))
+  ;<  caz=(list card)  bind:m  (head-result 0v9 [%& ~])
+  (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~[[0v9 %created '0v9']]))
+::  The hand reloaded from its own state, its head holding .sids, and the
+::  cards of the load, the boot wake and the head's acknowledgement.
+::
+++  reload-hand
+  |=  sids=(list @t)
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  =vase  bind:m  get-save
+  ;<  ~  bind:m  (set-scry-gate (retained sids))
+  ;<  loaded=(list card)  bind:m  (do-load adapter `vase)
+  ;<  woken=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  ::  The head's acknowledgement of the hand's watch resumes unfinished
+  ::  conversation setup.
+  ;<  acked=(list card)  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
+  (pure:m :(weld loaded woken acked))
+::  Switching one task off drops only its own waiting edit: another task
+::  of the same conversation is still turned on when the open finishes.
+::
+++  test-pausing-one-task-keeps-another-tasks-waiting-edit
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  one  (paused-job 0v1 'dm/~nec' 'nec-dm')
+  =/  two  (paused-job 0v4 'dm/~nec' 'nec-dm')
+  ;<  *  bind:m  (boot-reopened ~[[owner-dm 'nec-dm']] ~['nec-dm'])
+  ;<  *  bind:m  (schedules (my ~[[0v1 one] [0v4 two]]))
+  ;<  *  bind:m  (dispatch 0v9 (switched '0v1' &))
+  ;<  *  bind:m  (dispatch 0va (switched '0v4' &))
+  ;<  caz=(list card)  bind:m  (dispatch 0vb (switched '0v1' |))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((silt (turn (answers caz) |=(r=response:v1:sa `@uv`-.r))))
+    !>((silt `(list @uv)`~[0v9 0vb]))
+  ;<  *  bind:m  (sid-ready 'nec-dm')
+  ;<  caz=(list card)  bind:m  (sid-open 'nec-dm' [%& ~])
+  (ex-equal !>((requests caz)) !>(`(list action:c)`~[(resume-step 0v4 two)]))
+::  An edit waiting on its conversation outlives a reload of the hand,
+::  which restarts the open, and is sent once the conversation is ready.
+::
+++  test-a-waiting-edit-survives-a-reload-and-is-sent-when-the-conversation-is-ready
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  j  (paused-job 0v1 'dm/~nec' 'nec-dm')
+  ;<  *  bind:m  (boot-reopened ~[[owner-dm 'nec-dm']] ~['nec-dm'])
+  ;<  *  bind:m  (schedules (my ~[[0v1 j]]))
+  ;<  *  bind:m  (dispatch 0v9 (switched '0v1' &))
+  ;<  caz=(list card)  bind:m  (reload-hand ~['nec-dm'])
+  ;<  ~  bind:m  (ex-equal !>((head-acts caz)) !>(`(list action:h)`~[[%fence 'nec-dm']]))
+  ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~))
+  ;<  *  bind:m  (sid-ready 'nec-dm')
+  ;<  caz=(list card)  bind:m  (sid-open 'nec-dm' [%& ~])
+  (ex-equal !>((requests caz)) !>(`(list action:c)`~[(resume-step 0v1 j)]))
 --

@@ -111,10 +111,10 @@
     &+args
   ?:  &(?=(^ scope) |(explicit !=(`[%s 'here'] scope)))
     |+'error: invalid_arg(scope) use here without a target, or all for a cross-chat search'
-  ?:  &(!explicit ?=(~ here))
+  ?:  &(!explicit |(?=(~ here) ?=(%notes -.u.here)))
     |+'error: invalid_arg(target) no current Tlon conversation. Supply ship or channel.'
   =?  args  !explicit
-    ?>  ?=(^ here)
+    ?>  &(?=(^ here) !?=(%notes -.u.here))
     =/  to  u.here
     =.  p.args
       ?:  ?=(%dm -.to)  (~(put by p.args) 'ship' [%s (scot %p who.to)])
@@ -447,26 +447,48 @@
     =/  composed  (compose:attachment args (destination:spec args))
     ?:(?=(%| -.composed) `p.composed ~)
   ?^  refusal  [(cat 3 'error: ' u.refusal) ~]
+  ::  Edit/delete reuse the target record read when building the card so we
+  ::  don't scry or traverse DM replies a second time for the receipt.
+  ?:  |(=('edit_message' action) =('delete_message' action))
+    =/  [target=message:hp =card:agent:gall]
+      (change-with-target:~(. message bowl) args wire)
+    [(quote-receipt (accepted-body action) action target) `card]
   ::  Mutations build one native card; the adapter observes its receipt.
   =/  =card:agent:gall  (mutation args wire sent action)
   [(receipt args action) `card]
 ::
+++  accepted-body
+  |=  action=@t
+  ^-  @t
+  %-  rap
+  :-  3
+  :~  'accepted: local Tlon acknowledged '
+      action
+      '; remote delivery or completion is not confirmed'
+  ==
+::
 ::  +receipt: a mutation's acknowledgement. Posts sent together differ only
-::  in their last id digits, so a reaction quotes the post it landed on: the
-::  model can see when a copied id named the wrong one.
+::  in their last id digits, and a keyword search can land on the wrong
+::  speaker's post, so react/edit/delete quote the post's author and text.
 ++  receipt
   |=  [args=json action=@t]
   ^-  @t
-  =/  body
-    %-  rap
-    :-  3
-    :~  'accepted: local Tlon acknowledged '
-        action
-        '; remote delivery or completion is not confirmed'
-    ==
+  =/  body  (accepted-body action)
   ?.  =('react' action)  body
-  =/  target  text:(get:~(. message bowl) args)
-  (rap 3 body '. The post reacted to reads: ' (clip:ht target 200) ~)
+  (quote-receipt body action (get:~(. message bowl) args))
+::
+++  quote-receipt
+  |=  [body=@t action=@t target=message:hp]
+  ^-  @t
+  =/  verb=@t
+    ?:  =('react' action)  'The post reacted to (by '
+    ?:  =('edit_message' action)  'The edited post (by '
+    'The deleted post (by '
+  =/  tense=@t
+    ?:  =('react' action)  ') reads: '
+    ?:  =('edit_message' action)  ') previously read: '
+    ') read: '
+  (rap 3 body '. ' verb (scot %p author.target) tense (clip:ht text.target 200) ~)
 ::
 ++  mutation
   |=  [args=json wire=wire sent=@da action=@t]

@@ -1,5 +1,5 @@
 ::  One revision-checked conversation policy for native and hosted settings.
-/-  t=harness-tlon, g=groups-ver, c=channels, d=channels-ver
+/-  t=harness-tlon, g=groups-ver, c=channels, d=channels-ver, n=notes
 /+  p=harness-tlon-policy, j=harness-workspace-json, paths=harness-tlon-paths,
     membership=harness-tlon-membership
 |%
@@ -69,6 +69,14 @@
   |=  policy=policy:t
   =/  ships  (~(uni in allowed.policy) ~(key by trusted.policy))
   ?~(owner.policy ships (~(put in ships) u.owner.policy))
+::  +chat-inviters: the invite list as the app shows it, with the owner, whose
+::  invites join without being listed
+::
+++  chat-inviters
+  |=  policy=policy:t
+  ^-  (set @p)
+  =*  listed  invite-allowed.policy
+  ?~(owner.policy listed (~(put in listed) u.owner.policy))
 ::
 ++  chat-view
   |=  policy=policy:t
@@ -87,7 +95,7 @@
   %-  pairs:enjs:format
   :~  ['dmAllowlist' ships]
       ['defaultAuthorizedShips' ships]
-      ['groupInviteAllowlist' ships]
+      ['groupInviteAllowlist' (ships-json:p (chat-inviters policy))]
       ['autoAcceptDmInvites' %b &]
       ['autoDiscoverChannels' %b &]
       ['fromDefaults' %b |]
@@ -122,12 +130,15 @@
     =/  ships=(set @p)
       ?~  selected  original
       (silt ((ar:dejs:format (se:dejs:format %p)) u.selected))
-    ::  All three lists describe the same native permission set.
-    ?>  %+  levy  `(list @t)`~['defaultAuthorizedShips' 'groupInviteAllowlist']
-        |=  key=@t
-        =/  value  (get:j args key)
-        ?~  value  &
-        =(ships (silt ((ar:dejs:format (se:dejs:format %p)) u.value)))
+    ::  The DM and default lists describe the same ship-wide set. The invite
+    ::  list is its own; the owner needs no place on it.
+    =/  default  (get:j args 'defaultAuthorizedShips')
+    ?>  |(?=(~ default) =(ships (silt ((ar:dejs:format (se:dejs:format %p)) u.default))))
+    =/  inviters  (get:j args 'groupInviteAllowlist')
+    =/  invite-allowed=(set @p)
+      ?~  inviters  invite-allowed.policy
+      =/  listed  (silt ((ar:dejs:format (se:dejs:format %p)) u.inviters))
+      ?~(owner.policy listed (~(del in listed) u.owner.policy))
     ?>  %+  levy  `(list @t)`~['autoAcceptDmInvites' 'autoDiscoverChannels']
         |=  key=@t
         =/  value  (get:j args key)
@@ -146,10 +157,11 @@
       allowed  ?:(=(ships original) allowed.policy (~(dif in ships) ~(key by trusted)))
       trusted  trusted
       channels  channels
+      invite-allowed  invite-allowed
     ==
   ?~  parsed
     :*  %|  400
-        'Harness uses one allowed-ships list for DMs and invitations, with automatic channel discovery. Channel rules allow those ships or everyone; separate ship lists and channel models are unavailable.'
+        'Harness uses one allowed-ships list for DMs and default authorization, and a list of its own for group invitations, with automatic channel discovery. Channel rules allow the allowed ships or everyone; separate DM and default lists and other channel models are unavailable.'
     ==
   [%& u.parsed]
 ::
@@ -287,5 +299,25 @@
       ==
     ?~  write  |
     (writable writers.u.perm u.write)
+  ::  +can-write-note: whether our ship may create notes in notebook .flag.
+  ::  Requires %notes running, live view access (which rechecks group access
+  ::  for group-mode notebooks), and an %owner or %editor role.
+  ::
+  ++  can-write-note
+    |=  =flag:n
+    ^-  ?
+    ?.  .^(? %gu /(scot %p our.bowl)/notes/(scot %da now.bowl)/$)  |
+    ?.  .^(? %gu /(scot %p our.bowl)/notes/(scot %da now.bowl)/joined/(scot %p ship.flag)/[name.flag])
+      |
+    =/  prefix=path  /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0
+    =/  books=(list notebook-summary:n)
+      .^((list notebook-summary:n) %gx (weld prefix /notebooks/noun))
+    ?.  (lien books |=(item=notebook-summary:n =(flag flag.item)))  |
+    =/  suffix=path  /(scot %p ship.flag)/[name.flag]
+    =/  members=(list member-record:n)
+      .^((list member-record:n) %gx (weld prefix (weld /members (weld suffix /noun))))
+    %+  lien  members
+    |=  item=member-record:n
+    &(=(our.bowl ship.item) ?=(?(%owner %editor) role.item))
   --
 --

@@ -355,4 +355,20 @@
             'harness.heartbeat'
         ==
   !>(names)
+::  A schedule control record names the action, its outcome and the gate
+::  that refused it, and no schedule or conversation.
+::
+++  test-a-schedule-control-records-its-action-outcome-and-category
+  =/  =bowl:gall  *bowl:gall
+  =.  bowl  bowl(our ~zod, now ~2026.9.17..00.01.00)
+  =/  records  (told ~[(schedule-control:observe bowl %activate %refused 'busy')])
+  %+  expect-eq
+    !>  ^-  (list [@t (map @t json)])
+        :~  :-  'harness.schedule.control'
+            %-  my
+            :~  ['src' %s '~zod']  ['action' %s 'activate']  ['outcome' %s 'refused']
+                ['category' %s 'busy']
+            ==
+        ==
+  !>(records)
 --

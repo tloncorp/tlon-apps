@@ -47,7 +47,7 @@
     `!>(`(unit [sid=@t dm=(list message:pv)])``['owner' messages])
   ?:  ?=([%gu @ %harness-tlon @ %$ ~] parts)  `!>(&)
   ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] parts)
-    `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~ & ~] |])
+    `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~ & ~ ~] |])
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] parts)
     `!>(=('owner' i.t.t.t.t.t.parts))
   ?:  ?|  ?=([%gx @ %harness-tlon @ %authority @ %noun ~] parts)
@@ -947,7 +947,7 @@
     %-  set-scry-gate
     |=  =path
     ?.  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] path)  (scry path)
-    `!>(`peer-trust:t`[[& `~bus ~ %mentions ~ ~ ~ ~ & ~] |])
+    `!>(`peer-trust:t`[[& `~bus ~ %mentions ~ ~ ~ ~ & ~ ~] |])
   ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
   ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.after) !>(~))
@@ -996,7 +996,7 @@
   =/  changed
     |=  =path
     ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] path)
-      `!>(`peer-trust:t`[[& `~bus ~ %mentions ~ ~ ~ ~ & ~] |])
+      `!>(`peer-trust:t`[[& `~bus ~ %mentions ~ ~ ~ ~ & ~ ~] |])
     ?:  ?=([%gx @ %harness-tlon @ %proactive-dm %noun ~] path)
       `!>(`(unit [sid=@t dm=(list message:pv)])``['guest' ~])
     (scry path)
@@ -1014,7 +1014,7 @@
   =/  removed
     |=  =path
     ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] path)
-      `!>(`peer-trust:t`[[& ~ ~ %mentions ~ ~ ~ ~ & ~] |])
+      `!>(`peer-trust:t`[[& ~ ~ %mentions ~ ~ ~ ~ & ~ ~] |])
     ?:  ?=([%gx @ %harness-tlon @ %proactive-dm %noun ~] path)
       `!>(`(unit [sid=@t dm=(list message:pv)])`~)
     (scry path)

@@ -20,9 +20,27 @@
       ==
 ++  test-cross-chat-search-guidance
   =/  text  (en:json:html schema:spec)
+  =/  msg-help  (help:spec 'messages')
   %-  expect
   !>  ?&  (find-sub:ht 'scope=all to search every DM, group DM and joined channel' text)
           (find-sub:ht 'lcm_search covers only your own sessions' text)
+          (find-sub:ht 'Check hit authors' text)
+          (find-sub:ht 'history_around' text)
+          (find-sub:ht 'history(parent)' text)
+          (find-sub:ht 'club_history' text)
+          (find-sub:ht 'search_history hit is a nearby question' msg-help)
+          (find-sub:ht 'read its thread replies' msg-help)
+      ==
+++  test-quote-receipt-names-author
+  =/  lib  ~(. ops *bowl:gall)
+  =/  sample  ['~2026.9.9' ~nec ~2026.9.9 'Sour usually means under-extraction.' |]
+  =/  react  (quote-receipt:lib 'accepted' 'react' sample)
+  =/  edit  (quote-receipt:lib 'accepted' 'edit_message' sample)
+  =/  del  (quote-receipt:lib 'accepted' 'delete_message' sample)
+  %-  expect
+  !>  ?&  =(react 'accepted. The post reacted to (by ~nec) reads: Sour usually means under-extraction.')
+          =(edit 'accepted. The edited post (by ~nec) previously read: Sour usually means under-extraction.')
+          =(del 'accepted. The deleted post (by ~nec) read: Sour usually means under-extraction.')
       ==
 ++  test-tlon-tool-replaces-conversation-search
   =/  both  (en:json:html (tool-defs:ht ~[%tlon %tlon-read]))
@@ -62,6 +80,7 @@
   =/  lib  ~(. ops *bowl:gall)
   =/  dm=destination:t  [%dm ~nec `[~nec ~2026.9.9]]
   =/  chan=destination:t  [%channel [%chat ~nec %test] `~2026.9.9]
+  =/  book=destination:t  [%notes ~nec %plans]
   =/  empty=json  [%o ~]
   =/  search  (pairs:enjs:format ~[['query' %s 'test']])
   =/  blank-club
@@ -83,6 +102,9 @@
           =(chan (resolved (read-args:lib post 'history_around' `chan)))
           =(&+explicit (read-args:lib explicit 'history' `dm))
           =(&+all (read-args:lib all 'search_history' `dm))
+          ?=([%| *] (read-args:lib search 'search_history' `book))
+          =(&+explicit (read-args:lib explicit 'history' `book))
+          =(&+all (read-args:lib all 'search_history' `book))
           =(&+search (read-args:lib search 'search_history' ~))
           ?=([%| *] (read-args:lib post 'get_message' ~))
           !(conversation-read:spec 'send_dm')
@@ -310,7 +332,7 @@
   !>  ^-  [@ud [? ?] [? ?]]
       [(lent full) (bot-run:deny here full) (bot-run:deny here next)]
 ++  test-tool-deadline-with-tlon-replies-disabled
-  =/  state=state-11:t  *state-11:t
+  =/  state=state-13:t  *state-13:t
   =.  enabled.policy.state  |
   =.  tool-receipts.state
     %-  my

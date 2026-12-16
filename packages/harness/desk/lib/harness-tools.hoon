@@ -761,9 +761,9 @@
       ==
       %-  fun
       :*  'cron_list'
-          'List active schedules in this authorized conversation. Owner administration can see all conversations. Read before changing or retrying a schedule.'
+          'List active and paused schedules in this authorized conversation. The owner can resume paused tasks in Messenger. Owner administration can see all conversations. Read before changing or retrying a schedule.'
           :~  :-  'include_inactive'
-              (argument 'boolean' 'Include paused, cancelled and completed schedules')
+              (argument 'boolean' 'Also include cancelled and completed schedules')
           ==
           ~
       ==
