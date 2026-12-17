@@ -38,6 +38,7 @@ import type {
 } from '../../navigation/types';
 import { isChannelTab } from '../../navigation/topLevelTabs';
 import { floatingHeaderHeight } from '../../navigation/useFloatingHeaderHeight';
+import { useInstalledNavigationOptions } from '../../navigation/useInstalledNavigationOptions';
 import { useTopLevelTabBarClearance } from '../../navigation/useTopLevelTabBarContentInset';
 import { useRootNavigation, useUsesRootStack } from '../../navigation/utils';
 import { InlineScreenHeaderProvider } from '../../ui/components/ScreenHeader';
@@ -86,6 +87,8 @@ const PANEL_PICK_DRAWN_MS = 50;
 const PANEL_PICK_TIMEOUT_MS = 1000;
 /** By when a slide, or a screen pushed over the panel, has finished. */
 const PANEL_COVERED_MS = 600;
+
+const hiddenNativeHeaderOptions = { headerShown: false };
 
 type Props = {
   route: RouteProp<
@@ -754,16 +757,31 @@ export default function ChannelScreen(props: Props) {
   const chatOptionsNavProps = useChatSettingsNavigation();
   const usesRootStack = useUsesRootStack();
   const [projectPanelOpen, setProjectPanelOpen] = React.useState(false);
+  // A channel picked in the panel, until the panel has slid away. It stays as
+  // it was over the channel it was picked from, so its rows don't move.
+  const [panelPick, setPanelPick] = React.useState<{
+    to: string;
+    from: string;
+    fromNativeHeader: boolean;
+    fromTopInset: number;
+  } | null>(null);
+  // Opening the panel again ends a pick that is still sliding out.
+  const handlePanelOpenChange = useCallback((open: boolean) => {
+    if (open) {
+      setPanelPick(null);
+    }
+    setProjectPanelOpen(open);
+  }, []);
   const openProjectPanel = useCallback(() => {
     if (usesProjectPanelDrawer) {
-      setProjectPanelOpen(true);
+      handlePanelOpenChange(true);
     } else if (groupId) {
       navigation.navigate('ProjectPanel', {
         groupId,
         channelId: currentChannelId,
       });
     }
-  }, [currentChannelId, groupId, navigation]);
+  }, [currentChannelId, groupId, handlePanelOpenChange, navigation]);
   const handlePressProjectPin = useCallback(
     (pinned: db.Channel) => {
       if (isTabRoot) {
@@ -946,13 +964,22 @@ export default function ChannelScreen(props: Props) {
     !channel || isChatChannel(channel) || channel.type === 'notes';
   const isChannelReady =
     !!channel && initialChannelUnreadSnapshot?.channelId === currentChannelId;
-  // A channel picked in the panel, until the panel has slid away. It stays as
-  // it was over the channel it was picked from, so its rows don't move.
-  const [panelPick, setPanelPick] = React.useState<{
-    to: string;
-    from: string;
-    fromNativeHeader: boolean;
-  } | null>(null);
+  // A channel that draws its own header takes the native one down. Switching
+  // to one under the panel leaves nothing else to do it.
+  useInstalledNavigationOptions(
+    navigation,
+    hiddenNativeHeaderOptions,
+    !!channel && !hasNativeHeader,
+    undefined,
+    projectPanelOpen
+  );
+  const { top: topSafeArea } = useSafeAreaInsets();
+  const reportedHeaderHeight = React.useContext(HeaderHeightContext) ?? 0;
+  const panelTopInset = floatingHeaderHeight(
+    // Not reported yet where the channel before had no native header.
+    Math.max(reportedHeaderHeight, topSafeArea + MIN_HEADER_HEIGHT),
+    channel?.type !== 'notes'
+  );
   const handleSelectPanelChannel = useCallback(
     (picked: db.Channel) => {
       const params = {
@@ -971,6 +998,7 @@ export default function ChannelScreen(props: Props) {
         to: picked.id,
         from: currentChannelId,
         fromNativeHeader: hasNativeHeader,
+        fromTopInset: hasNativeHeader ? panelTopInset : 0,
       });
       navigation.setParams({
         ...params,
@@ -984,6 +1012,7 @@ export default function ChannelScreen(props: Props) {
       hasNativeHeader,
       isTabRoot,
       navigation,
+      panelTopInset,
     ]
   );
   // Drawing a channel holds up the slide that would reveal it, so the panel
@@ -1006,17 +1035,16 @@ export default function ChannelScreen(props: Props) {
   // Route and group outlast the channel row, which is briefly missing after
   // another channel is picked.
   const panelGroupId = groupId ?? (isTabRoot ? undefined : routeGroupId);
-  const panelHasNativeHeader =
-    projectPanelOpen && panelPick
-      ? panelPick.fromNativeHeader
-      : hasNativeHeader;
-  const { top: topSafeArea } = useSafeAreaInsets();
-  const reportedHeaderHeight = React.useContext(HeaderHeightContext) ?? 0;
-  const panelTopInset = floatingHeaderHeight(
-    // Not reported yet where the channel before had no native header.
-    Math.max(reportedHeaderHeight, topSafeArea + MIN_HEADER_HEIGHT),
-    channel?.type !== 'notes'
-  );
+  // Kept as they were over the channel picked from until the panel is out of
+  // sight, so the list doesn't move as it slides away.
+  const panelHasNativeHeader = panelPick
+    ? panelPick.fromNativeHeader
+    : hasNativeHeader;
+  const panelListTopInset = panelPick
+    ? panelPick.fromTopInset
+    : hasNativeHeader
+      ? panelTopInset
+      : 0;
   const panelBottomInset = useTopLevelTabBarClearance();
   const renderProjectPanel = () =>
     panelGroupId ? (
@@ -1029,7 +1057,7 @@ export default function ChannelScreen(props: Props) {
           onBack={closeProjectPanel}
           onSelectChannel={handleSelectPanelChannel}
           ownsHeader={projectPanelOpen}
-          topInset={panelHasNativeHeader ? panelTopInset : 0}
+          topInset={panelListTopInset}
           bottomInset={panelBottomInset}
         />
       </InlineScreenHeaderProvider>
@@ -1040,7 +1068,7 @@ export default function ChannelScreen(props: Props) {
       <ProjectPanelDrawer
         enabled={!!project?.panel}
         open={projectPanelOpen}
-        onOpenChange={setProjectPanelOpen}
+        onOpenChange={handlePanelOpenChange}
         renderPanel={renderProjectPanel}
       >
         {content}
