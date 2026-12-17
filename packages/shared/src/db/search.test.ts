@@ -4,7 +4,12 @@ import { expect, test } from 'vitest';
 
 import { combineSearchHits, type SearchFilters } from '../store/searchResults';
 import { getClient, setupDatabaseTestSuite } from '../test/helpers';
-import { getChats, getGroup, removeChatMembersFromRoles } from './queries';
+import {
+  getChats,
+  getGroup,
+  insertGroups,
+  removeChatMembersFromRoles,
+} from './queries';
 import * as s from './schema';
 import {
   getRecentSearchMessages,
@@ -78,6 +83,51 @@ test('membership and reader role changes remove even an indexed reply', async ()
   await db.update(s.groups).set({ currentUserIsMember: false });
   expect(await search()).toHaveLength(0);
 });
+test('a joined admin keeps a restricted channel until the group revokes admin authority', async () => {
+  const db = await seed();
+  const viewer = getCurrentUserId();
+  const [group] = await db.select().from(s.groups);
+  const setAdmin = async (isAdmin: boolean) =>
+    insertGroups({
+      groups: [
+        {
+          ...group,
+          roles: [
+            { groupId, id: 'design', isAdmin: false },
+            { groupId, id: 'owners', isAdmin },
+          ],
+        },
+      ],
+    });
+  const visible = async (allowed: boolean) => {
+    const expected = allowed ? [channelId] : [];
+    const directory = await getSearchDirectory(viewer);
+    expect(directory.rooms.map((room) => room.id)).toEqual(expected);
+    const workspace = await getGroup({ id: groupId });
+    expect(workspace?.channels.map((channel) => channel.id)).toEqual(expected);
+  };
+
+  await setAdmin(true);
+  await db.insert(s.chatMemberGroupRoles).values({
+    groupId,
+    contactId: viewer,
+    roleId: 'owners',
+  });
+  await db.insert(s.channelReaders).values({ channelId, roleId: 'design' });
+  await visible(true);
+  expect((await getSearchDirectory('~nec')).rooms).toEqual([]);
+  await setAdmin(false);
+  await visible(false);
+  await setAdmin(true);
+  await visible(true);
+  await removeChatMembersFromRoles({
+    groupId,
+    contactIds: [viewer],
+    roleIds: ['owners'],
+  });
+  await visible(false);
+});
+
 test('a role downgrade hides the cached channel and its last post in both sidebars', async () => {
   const db = await seed();
   const viewer = getCurrentUserId();

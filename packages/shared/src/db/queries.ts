@@ -2269,6 +2269,7 @@ export const insertGroups = createWriteQuery(
               target: [$groupRoles.groupId, $groupRoles.id],
               set: conflictUpdateSet(
                 $groupRoles.groupId,
+                $groupRoles.isAdmin,
                 $groupRoles.iconImage,
                 $groupRoles.coverImage,
                 $groupRoles.title,
@@ -8704,6 +8705,29 @@ export const addGroupRole = createWriteQuery(
       set: conflictUpdateSet(...providedColumns),
     });
   },
+  ['groupRoles']
+);
+
+export const setGroupRoleAdmin = createWriteQuery(
+  'setGroupRoleAdmin',
+  async (
+    {
+      groupId,
+      roleIds,
+      isAdmin,
+    }: {
+      groupId: string;
+      roleIds: string[];
+      isAdmin: boolean;
+    },
+    ctx
+  ) =>
+    ctx.db
+      .update($groupRoles)
+      .set({ isAdmin })
+      .where(
+        and(eq($groupRoles.groupId, groupId), inArray($groupRoles.id, roleIds))
+      ),
   ['groupRoles']
 );
 

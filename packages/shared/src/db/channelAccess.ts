@@ -50,7 +50,8 @@ export function canReadGroupChannel(
   );
 }
 
-// The host retains access even when the cached seat has no reader role.
+// Groups also grants access to the host and to members of any admin role,
+// even when the channel's reader list contains only a custom role.
 // Use the outer channel reference so nested and standalone queries agree.
 export function canReadCachedChannel(
   db: QueryCtx['db'],
@@ -59,6 +60,25 @@ export function canReadCachedChannel(
 ) {
   return or(
     canReadGroupChannel(db, user, channel),
+    exists(
+      db
+        .select({ id: groupRoles.id })
+        .from(chatMemberGroupRoles)
+        .innerJoin(
+          groupRoles,
+          and(
+            eq(groupRoles.groupId, chatMemberGroupRoles.groupId),
+            eq(groupRoles.id, chatMemberGroupRoles.roleId)
+          )
+        )
+        .where(
+          and(
+            eq(chatMemberGroupRoles.groupId, channel.groupId),
+            eq(chatMemberGroupRoles.contactId, user),
+            eq(groupRoles.isAdmin, true)
+          )
+        )
+    ),
     exists(
       db
         .select({ id: groups.id })

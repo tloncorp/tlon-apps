@@ -1636,6 +1636,9 @@ export async function handleGroupUpdate(
         ctx
       );
       break;
+    case 'setRoleAdmin':
+      await db.setGroupRoleAdmin(update, ctx);
+      break;
     case 'deleteRole':
       await db.deleteGroupRole(
         { groupId: update.groupId, roleId: update.roleId },

@@ -569,6 +569,7 @@ export const groupRoles = sqliteTable(
   'group_roles',
   {
     id: text('id').notNull(),
+    isAdmin: boolean('is_admin').notNull().default(false),
     groupId: text('group_id').references(() => groups.id, {
       onDelete: 'cascade',
     }),
