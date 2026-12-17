@@ -15,6 +15,7 @@ import {
   placeWorkspaceActivityLines,
   postMentions,
   splitWorkspaceActivityDays,
+  workspaceActivityShownMessages,
 } from './workspaceActivity';
 
 const MIN = 60 * 1000;
@@ -52,6 +53,20 @@ function burst(
     })
   );
 }
+
+describe('workspaceActivityShownMessages', () => {
+  test('shows the first messages with text, where tapping the row opens', () => {
+    const [row] = groupWorkspaceActivity([
+      post({ sentAt: 0, textContent: '' }),
+      post({ sentAt: MIN, textContent: 'first words' }),
+      post({ sentAt: 2 * MIN, textContent: 'second' }),
+      post({ sentAt: 3 * MIN, textContent: 'latest' }),
+    ]);
+    expect(
+      workspaceActivityShownMessages(row).map((shown) => shown.textContent)
+    ).toEqual(['first words', 'second']);
+  });
+});
 
 describe('groupWorkspaceActivity', () => {
   test('a channel shares a row until 15 quiet minutes pass', () => {

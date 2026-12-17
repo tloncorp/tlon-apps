@@ -71,11 +71,14 @@ export interface WorkspaceActivityRow {
 /** How many of a chat row's messages it shows. */
 export const WORKSPACE_ACTIVITY_SHOWN_MESSAGES = 2;
 
-/** The messages a chat row shows: its last ones with text. */
+/**
+ * The messages a chat row shows: its first ones with text, as tapping the row
+ * opens at its first message.
+ */
 export function workspaceActivityShownMessages(row: WorkspaceActivityRow) {
   return row.posts
     .filter((post) => post.textContent)
-    .slice(-WORKSPACE_ACTIVITY_SHOWN_MESSAGES);
+    .slice(0, WORKSPACE_ACTIVITY_SHOWN_MESSAGES);
 }
 
 function kindOf(post: WorkspaceActivityPost): WorkspaceActivityKind | null {
