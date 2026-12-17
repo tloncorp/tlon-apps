@@ -76,7 +76,7 @@ let shared = false, approved = false, stage = 'share', checkout
 async function runTool(name, args) {
   if (name === 'read_skill') return await skill(args.name)
   if (name === 'list_mcp_servers') return [{ id: server, name: 'Kernel Browser' }]
-  if (name === 'list_mcp_tools') {
+  if (name === 'list_mcp_tools' || name === 'describe_mcp_tool') {
     assert.equal(args.server, server)
     const entries = args.name ? [catalog[args.name]].filter(Boolean) : Object.values(catalog).map(({ name, description }) => ({ name, description }))
     return { tools: entries }

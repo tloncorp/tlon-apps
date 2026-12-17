@@ -1831,9 +1831,15 @@
   ?:  =('browser_connect_wallet' name.call.request)
     (send-browser-request id [%payment ~] (mcp-request:browser u.configured 'wallet_connect' ~))
   ?:  =('browser_request_payment' name.call.request)
-    =/  args  (mole |.((payment-arguments:browser args.call.request)))
-    ?~  args  (finish-tool id 'error: provide the Kernel payment request arguments')
-    (send-browser-request id [%payment ~] (mcp-request:browser u.configured 'payment_request' args.u.args))
+    =/  args  (mole |.((checkout:browser args.call.request)))
+    ?~  args
+      %+  finish-tool  id
+      %+  rap  3
+      :~  'error: no request sent. Provide session_id, request_key, page_url, merchant_name, '
+          'a positive amount in minor units, a lowercase three-letter currency and context. '
+          'Read the full payment_request schema by name and correct the arguments.'
+      ==
+    (send-browser-request id [%payment ~] (mcp-request:browser u.configured 'payment_request' u.args))
   =/  input  (mole |.((arguments:browser name.call.request args.call.request)))
   ?~  input  (finish-tool id 'error: provide a browser session and the required form arguments')
   ?:  ?=(%saved -.selected.u.input)

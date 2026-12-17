@@ -674,7 +674,7 @@
   =/  registry=(map mcp-server-id:h mcp-server:h)
     (my ~[['docs' ['Docs' 'https://mcp.example.com/mcp' ~ &]]])
   =/  b=bowl:gall  *bowl:gall
-  =/  call=tool-call:h  ['c' 'call_mcp_tool' '{"server":"docs","name":"search"}']
+  =/  call=tool-call:h  ['c' 'call_mcp_tool' '{"server":"docs","name":"search","arguments":"{}"}']
   =/  made  (~(mcp-card effects [b(our ~zod) registry]) 's' 1 call ~[[%mcp 'docs']])
   =/  sent  (requests (drop made))
   ;<  ~  bind:m  (ex-equal !>((lent sent)) !>(1))

@@ -522,7 +522,9 @@ skipped before dispatch because it lacked credentials. A 402 appears as
 on the `fallback` route. Retrying without rejected images keeps the original
 route label and records both attempts. Each `harness.model.attempt` span and
 record includes its elapsed time and, when the provider reported usage, its
-`prompt_tokens` and `completion_tokens`.
+`prompt_tokens` and `completion_tokens`. OpenRouter attempts retain
+`provider=openrouter` and include `inference_provider` when OpenRouter
+identifies the upstream provider in the response.
 
 When a model request fails, the attempt records the routing decision in
 `fallback_decision` (`taken`, `skipped`, or `retry_without_images`). For example,

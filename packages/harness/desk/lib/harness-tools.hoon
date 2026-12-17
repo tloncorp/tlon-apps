@@ -272,6 +272,7 @@
     %'lcm_conversations'  `%corpus
     %'lcm_schema'  `%corpus
     %'workspace'  `%workspace
+    %'describe_mcp_tool'  `%mcp
     %'list_mcp_tools'  `%mcp
     %'list_mcp_servers'  `%mcp
     %'call_mcp_tool'  `%mcp
@@ -335,7 +336,7 @@
     =/  target  (rush p.u.value stap)
     ?~  target  |
     (clay-granted u.target tools)
-  ?.  |(=('list_mcp_tools' name.call) =('call_mcp_tool' name.call))  &
+  ?.  (mcp-request name.call)  &
   =/  parsed  (de:json:html args.call)
   ?.  ?=([~ %o *] parsed)  |
   =/  server  (~(get by p.u.parsed) 'server')
@@ -576,7 +577,7 @@
   :_  ~
   %^  fun-json
     'http_fetch'
-    'Read a URL with GET: https://, or http:// on port 80, whose host is a DNS name. No request body, credentials, redirects or automatic retries are added. This tool cannot make POST requests.'
+    'Read a URL with GET: https://, or http:// on port 80, whose host is a DNS name. No request body, credentials, redirects or automatic retries are added. This tool cannot make POST requests. For browser tasks, inspect the live tab instead. This GET has no browser session.'
   ~[['url' 'the HTTP(S) URL to fetch, up to 8192 bytes']]
 ::
 ++  defs-workspace
@@ -942,6 +943,12 @@
       ['system' 'optional system prompt for the subagent']
   ==
 ::
+++  mcp-discovery
+  |=  name=@t
+  |(=('list_mcp_tools' name) =('describe_mcp_tool' name))
+++  mcp-request
+  |=  name=@t
+  |((mcp-discovery name) =('call_mcp_tool' name))
 ++  defs-mcp
   ^-  (list json)
   :-  %^  fun-json
@@ -950,21 +957,33 @@
       ~
   :~  %^  fun-json
         'list_mcp_tools'
-        'List a server\'s tools: full definitions when they fit, otherwise names and short descriptions. For summaries, supply name for each tool you need, several lookups in one response. A definition already in this conversation need not be asked for again. Follow next using its exact arguments for more tools.'
+        'List a server\'s tools: full definitions when they fit, otherwise names and short descriptions. For summaries, use describe_mcp_tool for each tool you need. A definition already in this conversation need not be asked for again. Follow next using its exact arguments for more tools.'
       :~  ['server' 'the configured MCP server id']
-          ['name' 'optional exact tool name to retrieve its full description and inputSchema']
           ['cursor' 'opaque server page cursor from discovery; omit for the first page']
           ['offset' 'within-page offset from next, as a string; omit for the first page']
       ==
     ::
       %:  fun
-        'call_mcp_tool'
-        'Call a tool on a configured MCP server with arguments that follow its inputSchema, from a definition in this conversation or from list_mcp_tools; do not guess arguments from a summary.'
+        'describe_mcp_tool'
+        'Return the input schema for this specific tool from a configured MCP server.'
         :~  ['server' (argument 'string' 'the configured MCP server id')]
-            ['name' (argument 'string' 'the MCP tool name')]
-            ['arguments' (argument 'string' 'tool arguments as a JSON object string; defaults to {}')]
+            ['name' (argument 'string' 'The exact tool name')]
+            ['cursor' (argument 'string' 'opaque cursor for this page, if present')]
+            ['offset' (argument 'string' 'within-page offset from next, if present')]
         ==
         ~['server' 'name']
+      ==
+    ::
+      %:  fun
+        'call_mcp_tool'
+        'Call a tool on a configured MCP server with arguments that follow its inputSchema, from a definition in this conversation or from describe_mcp_tool; do not guess arguments from a summary.'
+        :~  ['server' (argument 'string' 'the configured MCP server id')]
+            ['name' (argument 'string' 'the MCP tool name')]
+            :-  'arguments'
+            %+  argument  'string'
+            'Required JSON object string matching the tool inputSchema. Use "{}" only for a tool with no inputs.'
+        ==
+        ~['server' 'name' 'arguments']
       ==
   ==
 ::
@@ -1023,8 +1042,8 @@
 ++  def-request-payment
   %^  fun-json
     'browser_request_payment'
-    'Request owner approval before placing an order with Stripe Link or a method saved on the site. Discover the Kernel payment_request schema first. Sends the exact checkout to the owner DM for review and waits for the result.'
-  ~[['arguments' 'The payment_request arguments as a JSON object string']]
+    'Request owner approval before placing an order with Stripe Link or a method saved on the site. Get the full payment_request schema first using describe_mcp_tool with server "kernel-browser" and name "payment_request", or describe browser_payment_request on the proxy. Sends the exact checkout to the owner DM and waits for the result.'
+  ~[['arguments' 'JSON string per payment_request, including the live checkout page_url']]
 ::
 ++  def-connect-wallet
   %:  fun
