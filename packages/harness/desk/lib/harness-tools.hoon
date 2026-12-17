@@ -610,8 +610,10 @@
   :_  ~
   %^  fun-json
     'http_fetch'
-    'Read a URL with GET: https://, or http:// on port 80, whose host is a DNS name. No request body, credentials, redirects or automatic retries are added. This tool cannot make POST requests. For browser tasks, inspect the live tab instead. This GET has no browser session.'
-  ~[['url' 'the HTTP(S) URL to fetch, up to 8192 bytes']]
+    'Read a URL with GET: https://, or http:// on port 80, whose host is a DNS name. No request body, credentials, redirects or automatic retries are added. This tool cannot make POST requests. For browser tasks, inspect the live tab instead. This GET has no browser session. A body longer than one page ends with its size and the offset to pass to read on; each call reads the URL again.'
+  :~  ['url' 'the HTTP(S) URL to fetch, up to 8192 bytes']
+      ['offset' 'Byte offset string from an earlier result\'s last line; omit to start']
+  ==
 ::
 ++  defs-workspace
   ^-  (list json)

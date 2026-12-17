@@ -9030,14 +9030,17 @@
   =/  session  u.found
   ?.  (request-current:hl session generation call-id)  `state
   =/  view  (replay log.session)
+  =/  tool-name=@t  (fall (requested-tool session call-id) 'http_fetch')
   =/  body=@t
     ?:  ?=(%cancel -.response)  'error: request cancelled by runtime'
     =/  status  status-code.response-header.response
     =/  text=@t
       ?~  full-file.response  ''
-      (clip:ht q.data.u.full-file.response 8.000)
+      ?.  =('http_fetch' tool-name)
+        (clip:ht q.data.u.full-file.response 8.000)
+      =/  call  (requested-call session call-id)
+      (fetch-result:effects ?~(call '' args.u.call) u.full-file.response)
     (rap 3 'HTTP ' (scot %ud status) '\0a\0a' text ~)
-  =/  tool-name=@t  (fall (requested-tool session call-id) 'http_fetch')
   =?  body  =('curl' tool-name)  (response:curl:ht response)
   =/  provider  (~(get by search-requests) [sid call-id])
   =.  search-requests  (~(del by search-requests) [sid call-id])
