@@ -361,7 +361,12 @@ Arvo and durable ACP queues; there is no direct executor-to-client stream.
   labels of `a-z`, `0-9` and `-`, the last of letters only or an `xn--` label,
   and not `local`, `localhost`, `internal`, `lan`, `home`, `arpa` or `svc`. IP
   addresses and credentials in the URL are refused. Arbitrary POST requests are
-  not part of the web grant.
+  not part of the web grant. A result is the status and the body text: the
+  first 8,000 bytes, or with `offset` up to 24,000 bytes from that byte, cut
+  where a UTF-8 character starts. A body that does not fit ends with a line
+  giving the bytes shown, the total, the content type and the offset to pass
+  next. Each call reads the URL again, so pages of a body that changes between
+  calls need not join.
 - `curl` has its own explicit `%curl` grant, included in bootstrap defaults.
   It uses native Iris, not a shell or external worker, and supports the runtime's
   nine HTTP methods, explicit string-valued headers and an optional UTF-8 body.
