@@ -1758,7 +1758,9 @@ approval commands above, with these differences.
   eight; the metadata stamp every app message carries, cards, Lens pointers and
   every other entry add nothing, and an attachment never makes a message
   heard. Each field is put on one line and cut short, and a URL is shown
-  only when it is http(s) without credentials. A channel message with an
+  only when it is http(s) without credentials. A URL from another ship, a
+  file's or an image's, is percent-encoded where it has characters a URL may
+  not contain raw, such as a space in its file name. A channel message with an
   attachment is attributed to its speaker, so it is never a command.
 - Channels require a mention by default. Replies to the bot's own posts count
   as addressed; DMs do not require mentions. Neither does a group whose only
