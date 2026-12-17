@@ -324,9 +324,6 @@
 /%  ship                        %ship
 /%  ships                       %ships
 /%  sigil                       %sigil
-/%  steward-commands-1          %steward-commands-1
-/%  steward-commands-action-1   %steward-commands-action-1
-/%  steward-commands-update-1   %steward-commands-update-1
 /%  thread-done                 %thread-done
 /%  thread-fail                 %thread-fail
 /%  toc                         %toc
@@ -689,9 +686,6 @@
       $:  %ship                        $+  ship                        p=_*vale:ship                        ==
       $:  %ships                       $+  ships                       p=_*vale:ships                       ==
       $:  %sigil                       $+  sigil                       p=_*vale:sigil                       ==
-      $:  %steward-commands-1          $+  steward-commands-1          p=_*vale:steward-commands-1          ==
-      $:  %steward-commands-action-1   $+  steward-commands-action-1   p=_*vale:steward-commands-action-1   ==
-      $:  %steward-commands-update-1   $+  steward-commands-update-1   p=_*vale:steward-commands-update-1   ==
       $:  %thread-done                 $+  thread-done                 p=_*vale:thread-done                 ==
       $:  %thread-fail                 $+  thread-fail                 p=_*vale:thread-fail                 ==
       $:  %toc                         $+  toc                         p=_*vale:toc                         ==
@@ -1056,9 +1050,6 @@
     %ship                        [-.rail !>(+.rail)]
     %ships                       [-.rail !>(+.rail)]
     %sigil                       [-.rail !>(+.rail)]
-    %steward-commands-1          [-.rail !>(+.rail)]
-    %steward-commands-action-1   [-.rail !>(+.rail)]
-    %steward-commands-update-1   [-.rail !>(+.rail)]
     %thread-done                 [-.rail !>(+.rail)]
     %thread-fail                 [-.rail !>(+.rail)]
     %toc                         [-.rail !>(+.rail)]
@@ -1421,9 +1412,6 @@
     %ship                        [p !<(_*vale:ship q)]
     %ships                       [p !<(_*vale:ships q)]
     %sigil                       [p !<(_*vale:sigil q)]
-    %steward-commands-1          [p !<(_*vale:steward-commands-1 q)]
-    %steward-commands-action-1   [p !<(_*vale:steward-commands-action-1 q)]
-    %steward-commands-update-1   [p !<(_*vale:steward-commands-update-1 q)]
     %thread-done                 [p !<(_*vale:thread-done q)]
     %thread-fail                 [p !<(_*vale:thread-fail q)]
     %toc                         [p !<(_*vale:toc q)]
@@ -1786,9 +1774,6 @@
       :-  %ship                        -:!>(*vale:ship)
       :-  %ships                       -:!>(*vale:ships)
       :-  %sigil                       -:!>(*vale:sigil)
-      :-  %steward-commands-1          -:!>(*vale:steward-commands-1)
-      :-  %steward-commands-action-1   -:!>(*vale:steward-commands-action-1)
-      :-  %steward-commands-update-1   -:!>(*vale:steward-commands-update-1)
       :-  %thread-done                 -:!>(*vale:thread-done)
       :-  %thread-fail                 -:!>(*vale:thread-fail)
       :-  %toc                         -:!>(*vale:toc)
