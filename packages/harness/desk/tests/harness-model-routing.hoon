@@ -1,7 +1,8 @@
 /-  h=harness, *harness-store, d=story
 /+  *test, routing=harness-model-routing, hp=harness-provider, j=harness-workspace-json,
     hj=harness-json, storage=harness-store, policy=harness-defaults, hl=harness,
-    context=harness-model-context, story=harness-tlon-story
+    context=harness-model-context, story=harness-tlon-story,
+    attachment=harness-tlon-attachment
 |%
 ++  hotdog  'https://storage.example.com/~zod/2026.12.2/hotdog.JPG'
 ++  pictured
@@ -40,7 +41,8 @@
     :~  (pictured '' 'http://storage.example.com/hotdog.png')
         (pictured '' 'https://user:secret@storage.example.com/hotdog.png')
         (pictured '' 'https://hotdog.png')
-        (pictured '' 'https://storage.example.com/hot dog.png')
+        '[Image: https://storage.example.com/hot dog.png]'
+        (pictured '' (can 3 ~[[23 'https://storage.example'] [1 0] [8 '/a b.png']]))
         (pictured 'not ] safe' hotdog)
         (pictured 'two\0alines' hotdog)
         '[Image: https://storage.example.com/hotdog.png'
@@ -52,6 +54,13 @@
     |=  body=@t
     (expect-eq !>(`(list @t)`~) !>((image-addresses:hp body)))
   (zing [(expect-eq !>(four) !>((image-addresses:hp five))) checks])
+++  test-image-addresses-find-a-story-image-with-a-space-in-its-address
+  =/  src  'https://storage.example.com/~sampel-palnet/hot dog.png'
+  =/  encoded  'https://storage.example.com/~sampel-palnet/hot%20dog.png'
+  ;:  weld
+      (expect-eq !>(`(list @t)`~[encoded]) !>((image-addresses:hp (pictured '' src))))
+      (expect-eq !>(`(list @t)`~[encoded]) !>((image-addresses:hp (pictured 'a hot - dog' src))))
+  ==
 ++  test-image-addresses-name-images-without-a-file-extension
   =/  named=(list @t)
     :~  'https://cdn.example.com/media/abc123?format=jpg'
@@ -144,6 +153,20 @@
     |=  body=@t
     (expect-eq !>(`(list [@t @t])`~) !>((pdf-files:hp body)))
   (zing [(expect-eq !>(four) !>((pdf-files:hp five))) checks])
+++  test-pdf-files-find-a-heard-file-whose-name-has-spaces-and-dashes
+  =/  name  'Site plan - 12 ft - both sides.pdf'
+  =/  file
+    %-  pairs:enjs:format
+    :~  ['type' %s 'file']  ['version' %n '1']
+        ['fileUri' %s (cat 3 'https://storage.example/~sampel-palnet/' name)]
+        ['mimeType' %s 'application/pdf']  ['name' %s name]  ['size' %n '2621440']
+    ==
+  =/  text
+    (text-with-blob:attachment ~[[%inline ~['Summarize']]] `(en:json:html [%a ~[file]]))
+  %+  expect-eq
+    !>  ^-  (list [@t @t])
+        ~[[name 'https://storage.example/~sampel-palnet/Site%20plan%20-%2012%20ft%20-%20both%20sides.pdf']]
+  !>((pdf-files:hp text))
 ++  test-message-documents-require-a-route-that-takes-them
   =/  cfg  config:vision
   =/  chat  cfg(url 'https://models.example.com/v1/chat/completions')

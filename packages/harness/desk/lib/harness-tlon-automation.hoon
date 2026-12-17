@@ -553,13 +553,20 @@
     ?^  fail-refusal  (invalid u.fail-refusal)
     =/  source  (binding to.p.to)
     ?:  ?=(%| -.source)  (invalid p.source)
-    =/  timed  (timing u.schedule.task | u.message.u.payload.task ~ now ~)
+    ::  Steward replays an unanswered create with the same request ID.
+    ::  An unanchored interval must yield the same cron expression then.
+    =/  job=@uv  (job-id request)
+    =/  prior  (~(get by schedules) job)
+    =/  every=(unit cadence:t)
+      ?~  prior  ~
+      ?.  (owned u.prior owner)  ~
+      every:(~(gut by names) job *task-names:t)
+    =/  timed  (timing u.schedule.task | u.message.u.payload.task ~ now every)
     ?:  ?=(%| -.timed)  (invalid p.timed)
     =/  args=json
       ?.  =(%none mode.p.to)  args.p.timed
       ?>  ?=(%o -.args.p.timed)
       [%o (~(put by p.args.p.timed) 'deliveryMode' [%s 'none'])]
-    =/  job=@uv  (job-id request)
     =/  add=action:cr  [%add job p.source (scot %p owner) %prompt args]
     :*  %&
         ?:(=(`| enabled.task) ~[add [%pause job]] ~[add])

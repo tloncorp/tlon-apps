@@ -66,7 +66,7 @@
   %+  murn  cards
   |=  =card
   ^-  (unit @p)
-  ?.  ?=([%pass [%steward %configure ~] %agent [@ %steward] %poke %steward-action-1 *] card)
+  ?.  ?=([%pass [%steward %configure @ ~] %agent [@ %steward] %poke %steward-action-1 *] card)
     ~
   =/  [* * * * * * data=vase]  card
   =/  action  !<(action:v1:steward data)
@@ -205,14 +205,16 @@
 ::  Gall hands the owner's ack back before it delivers the lease poke sent
 ::  behind it, so an ack that took the lease would poke Steward without end.
 ::
-++  test-a-steward-ack-sends-steward-nothing
+++  test-a-steward-ack-never-renews-the-lease
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  *  bind:m  (boot `~nec | &)
   ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
-  ;<  caz=(list card)  bind:m  (do-agent /steward/configure [~zod %steward] [%poke-ack ~])
-  ;<  ~  bind:m  (ex-equal !>(caz) !>(`(list card)`~))
+  ;<  caz=(list card)  bind:m
+    (do-agent /steward/configure/(scot %p ~nec) [~zod %steward] [%poke-ack ~])
+  ;<  ~  bind:m  (ex-equal !>((leases caz)) !>(0))
+  ;<  ~  bind:m  (ex-equal !>((owners caz)) !>(`(list @p)`~))
   ;<  caz=(list card)  bind:m  (do-agent /steward/lease [~zod %steward] [%poke-ack ~])
   (ex-equal !>(caz) !>(`(list card)`~))
 ::  Steward gives a gateway fact in answer to the lease poke, before Gall
@@ -254,11 +256,11 @@
   ^-  form:m
   =/  refused=sign:agent:gall  [%poke-ack `~[leaf+"refused"]]
   ;<  *  bind:m  (boot `~nec | &)
-  ;<  *  bind:m  (do-agent /steward/configure [~zod %steward] refused)
+  ;<  *  bind:m  (do-agent /steward/configure/(scot %p ~nec) [~zod %steward] refused)
   ;<  quiet=[@t @t]  bind:m  errors
   ;<  ~  bind:m  (ex-equal !>(quiet) !>(['' '']))
   ;<  *  bind:m  (boot `~nec & &)
-  ;<  *  bind:m  (do-agent /steward/configure [~zod %steward] refused)
+  ;<  *  bind:m  (do-agent /steward/configure/(scot %p ~nec) [~zod %steward] refused)
   ;<  shown=[@t @t]  bind:m  errors
   %+  ex-equal  !>(shown)
   !>(['' 'Steward is unavailable on this ship. Install or update Tlon, then retry sync.'])

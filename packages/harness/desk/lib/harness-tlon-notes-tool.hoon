@@ -7,6 +7,7 @@
 ::
 ++  handles
   |=  action=@t
+  ?:  (targets-note action)  &
   =/  actions=(list @t)
     :~  'list_notebooks'
         'list_notebook_invites'
@@ -14,8 +15,6 @@
         'list_notebook_members'
         'list_folders'
         'list_notes'
-        'get_note'
-        'note_revisions'
         'create_notebook'
         'rename_notebook'
         'delete_notebook'
@@ -30,19 +29,18 @@
         'move_folder'
         'delete_folder'
         'create_note'
-        'edit_note'
-        'rename_note'
-        'move_note'
-        'delete_note'
-        'restore_note'
         'list_published_notes'
-        'get_note_publication'
-        'publish_note'
-        'unpublish_note'
         'plan_notes_import'
         'import_notes'
     ==
   (lien actions |=(value=@t =(value action)))
+::
+++  targets-note
+  |=  action=@t
+  ?|  ?=(?(%'get_note' %'note_revisions' %'get_note_publication') action)
+      ?=(?(%'edit_note' %'rename_note' %'move_note' %'delete_note' %'restore_note') action)
+      ?=(?(%'publish_note' %'unpublish_note') action)
+  ==
 ::
 ++  id
   |=  flag=flag:n
@@ -194,6 +192,9 @@
   ?.  .^(? %gu /(scot %p our.bowl)/notes/(scot %da now.bowl)/$)
     [(stopped:spec %notes) ~]
   =/  action  (required:spec args 'action' 32)
+  ?:  &((targets-note action) !=(`& (mole |.((gth (number:spec args 'note_id' 0) 0)))))
+    =/  source  ?:(=('get_note_publication' action) 'list_published_notes' 'list_notes')
+    [(cat 3 'error: invalid_arg(note_id) supply a positive decimal string from ' source) ~]
   ?:  =('list_published_notes' action)
     (run-published args)
   ?:  =('list_notebooks' action)

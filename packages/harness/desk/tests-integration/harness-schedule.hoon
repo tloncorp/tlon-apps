@@ -1612,6 +1612,34 @@
   %+  ex-equal
     !>((turn `(list @t)`~['read_desk_file' 'propose_skill' 'ask_peer' 'workspace'] (cury offers offered)))
   !>(~[& & & &])
+++  test-a-limited-run-denies-ambient-tools-when-the-hand-stops-mid-turn
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  work  (tlon-job ~nec owner-dm)
+  =.  tools.work  ~[%limited]
+  =/  s  (routed (tlon-fixture ~nec owner-dm 'calculate' '{}' (my ~[[0v1 work]])))
+  =.  s  (with-tools s run-sid.work tools.work)
+  ;<  ~  bind:m  prepare
+  ;<  ~  bind:m  (set-scry-gate (tlon-scry (my ~[['source' (tlon-lane ~nec owner-dm ~)]])))
+  ;<  ~  bind:m  (wait ~d1)
+  ;<  ran=(list card)  bind:m  (reload s)
+  =/  sent  (snag 0 (requests ran))
+  ;<  ~  bind:m  (ex-equal !>((catalog ran)) !>(~))
+  ::  Stop the adapter while the model is deciding what to call.
+  ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
+  =/  calls
+    :~  ['fact' 'memory' '{"operation":"read","name":"garden"}']
+        ['history' 'lcm_search' '{"query":"garden"}']
+    ==
+  ;<  next=(list card)  bind:m  (do-arvo wire.sent (answer:hand '' calls))
+  ;<  final=current-state  bind:m  get-state
+  =/  results  (tool-results:hand log:(~(got by sessions.final) run-sid.work))
+  =/  denied  'rejected: tool is not granted for this session'
+  ;<  ~  bind:m  (ex-equal !>(results) !>((my ~[['fact' denied] ['history' denied]])))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests next))) !>(1))
+  (ex-equal !>((catalog next)) !>(~))
+::
 ::  A channel schedule whose saved grants hold the families a Tlon
 ::  conversation is not offered stays active while its source grants them,
 ::  and pauses once the source stops granting one.

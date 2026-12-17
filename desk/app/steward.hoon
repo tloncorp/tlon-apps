@@ -1814,6 +1814,11 @@
     ::
         %watch-ack
       ?~  p.sign  cor
+      =.  cor
+        %:  de-fail  %warn  'Notebook Watch Nacked'
+            ~['could not listen for the notebook receipt']  u.p.sign
+            (de-log-props id 'bot' bot)
+        ==
       (de-answer bot id %done ~)
     ::
         %kick  (de-answer bot id %done ~)
@@ -2383,8 +2388,8 @@
     =.  pending.automation.state  (~(del by pending.automation.state) rid)
     (au-give-response requester.u.pen [rid body])
   ::
-  ::  a (re)subscribing harness receives every outstanding command,
-  ::  oldest first, so a restart resumes in-flight work
+  ::  A restored command can predate the configured owner. Only replay
+  ::  that owner's commands, oldest first.
   ::
   ++  au-watch-harness
     ^+  cor
@@ -2393,7 +2398,10 @@
       |=([a=pending-command:v1:sa b=pending-command:v1:sa] (lth sent-at.a sent-at.b))
     |-  ^+  cor
     ?~  entries  cor
-    =.  cor  (au-give-dispatch ~ [id edit]:i.entries)
+    =.  cor
+      ?.  =(`requester.i.entries owner.state)
+        (au-handle-finalize id.i.entries [%error %not-authorized ~])
+      (au-give-dispatch ~ [id edit]:i.entries)
     $(entries t.entries)
   ::
   ::  sweep: terminal records go once fetched or after a day; a pending

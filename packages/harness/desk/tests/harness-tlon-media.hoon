@@ -63,6 +63,12 @@
     'https://storage.googleapis.com/bucket/nec/a.png?X-Goog-Credential=signer%40example.com%2Fscope&X-Goog-Signature=123'
   =/  public  'https://storage.googleapis.com/bucket/nec/a.png'
   (expect-eq !>([url public]) !>((hosted-response:m (response url public))))
+++  test-hosted-response-matches-a-bucket-host-to-the-public-path
+  =/  url
+    'https://media-bucket.storage.googleapis.com/nec/~sampel-palnet/harness-0v1.abc.png?x-goog-signature=123&x-goog-signedheaders=content-type%3Bhost'
+  =/  public
+    'https://storage.googleapis.com/media-bucket/nec/~sampel-palnet/harness-0v1.abc.png'
+  (expect-eq !>([url public]) !>((hosted-response:m (response url public))))
 ++  test-hosted-response-rejects-private-or-mismatched-destinations
   =/  public  'https://storage.googleapis.com/bucket/nec/a.png'
   =/  rejected
@@ -71,9 +77,21 @@
   %-  expect
   !>  ?&  (rejected 'http://127.0.0.1/a?sig=x')
           (rejected 'https://storage.googleapis.com.evil.example/a?sig=x')
+          (rejected 'https://other.storage.googleapis.com/nec/a.png?sig=x')
+          (rejected 'https://bucket.storage.googleapis.com/nec/b.png?sig=x')
+          (rejected 'https://bucket.storage.googleapis.com/nec/a.jpg?sig=x')
+          (rejected 'https://bucket.storage.googleapis.com.evil.example/nec/a.png?sig=x')
+          (rejected 'https://other.bucket.storage.googleapis.com/nec/a.png?sig=x')
+          (rejected 'http://bucket.storage.googleapis.com/nec/a.png?sig=x')
+          (rejected 'https://bucket.storage.googleapis.com:8443/nec/a.png?sig=x')
+          (rejected 'https://bucket.storage.googleapis.com/nec/a.png')
           (rejected 'https://storage.googleapis.com/other?sig=x')
           (rejected 'https://storage.googleapis.com/bucket/nec/a.png')
       ==
+++  test-hosted-response-keeps-the-signature-off-the-public-url
+  =/  url  'https://bucket.storage.googleapis.com/nec/a.png?sig=x'
+  =/  public  'https://storage.googleapis.com/bucket/nec/a.png?sig=x'
+  (expect !>(=(~ (mole |.((hosted-response:m (response url public)))))))
 ++  test-hosted-response-rejects-oversized-body
   =/  res=client-response:iris  [%finished [200 ~] `['application/json' [16.385 0]]]
   (expect !>(=(~ (mole |.((hosted-response:m res))))))

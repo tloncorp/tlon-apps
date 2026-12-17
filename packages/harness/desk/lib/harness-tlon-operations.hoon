@@ -99,8 +99,12 @@
   ^-  (each json @t)
   ?>  ?=(%o -.args)
   =/  search  =('search_history' action)
-  ?:  &(search (has:spec args 'club'))
-    |+'error: invalid_arg(club) use search_club_history with club and query for a group DM'
+  ?:  (has:spec args 'club')
+    ?:  search
+      |+'error: invalid_arg(club) use search_club_history(club,query) and keep parent for replies'
+    ?:  =('get_message' action)
+      |+'error: invalid_arg(club) use get_club_message(club,message_id) and keep parent for replies'
+    |+'error: invalid_arg(club) use club_history(club) and keep parent for replies'
   ?:  &(search ?=(~ (mole |.((query:hp args)))))
     |+'error: invalid_arg(query) supply 1..128 bytes of nonblank text'
   =/  scope  (argument:spec args 'scope')

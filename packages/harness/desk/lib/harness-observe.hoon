@@ -4,7 +4,7 @@
 /-  h=harness, l=logs, hh=harness-hand
 /+  logs, failure=harness-failure, admin=harness-admin, hp=harness-provider,
     hl=harness, ht=harness-tools, j=harness-workspace-json, hd=harness-hand,
-    tlon-spec=harness-tlon-tool
+    tlon-spec=harness-tlon-tool, bo=harness-browser-observe
 |%
 ++  summary
   |=  event=event:h
@@ -110,7 +110,8 @@
   (~(span logs bowl /telemetry) report)
 ::  Only open work needs a clock. Its origin tracks the latest joined admission.
 +$  attempt  [req=@ud start=@da url=@t model=@t fallback=? decision=(unit @t) inference-provider=@t]
-+$  tool  [req=@ud start=@da name=@t subtool=@t model=@t]
++$  label  [name=@t subtool=@t browser=(unit detail:bo)]
++$  tool  [req=@ud start=@da tag=label model=@t link=@t]
 +$  timing  [queue=@dr model-time=@dr tool-time=@dr]
 +$  open-turn
   $:  id=@  origin=@  at=@da  trigger=@tas
@@ -299,21 +300,53 @@
   :~  (~(span logs bowl /telemetry) report)
       (tell bowl sid %info (identified name span-id) [(trace-field id) data])
   ==
-++  subtool-of
-  |=  [name=@t args=@t]
-  ^-  @t
-  ?.  |(=('tlon' name) =('call_mcp_tool' name))  ''
-  =/  parsed  (de:json:html args)
-  ?.  ?=([~ %o *] parsed)  'unknown'
-  ?:  =('tlon' name)
+++  tool-label
+  |=  [call=tool-call:h decode=decoder:bo]
+  ^-  label
+  =/  known  |((tool-granted:ht name.call ~) ?=(^ (tool-family:ht name.call)))
+  ?.  known  ['unknown' '' ~]
+  =/  browser  (describe:bo call decode)
+  =/  subtool=@t
+    ?:  =('call_mcp_tool' name.call)
+      ?~(browser 'unknown' (cat 3 'kernel-browser/' op.u.browser))
+    ?.  =('tlon' name.call)  ''
+    =/  parsed  (de:json:html args.call)
+    ?.  ?=([~ %o *] parsed)  'unknown'
     =/  act  (~(get by p.u.parsed) 'action')
     ?.  ?=([~ %s *] act)  'unknown'
     ?:((known-action:tlon-spec p.u.act) p.u.act 'unknown')
-  ::  Arbitrary MCP server and tool names can contain private input.
-  =/  op  (browser-operation-for:ht u.parsed |)
-  ?~  op  'unknown'
-  ?.  (ordinary-browser-call:ht u.op)  'unknown'
-  (cat 3 'kernel-browser/' name.u.op)
+  [name.call subtool browser]
+::
+++  tool-fields
+  |=  tag=label
+  ^-  log-data:l
+  =/  data=log-data:l  ~[['tool' %s name.tag]]
+  =?  data  !=('' subtool.tag)  [['subtool' %s subtool.tag] data]
+  ?~  browser.tag  data
+  (weld (fields:bo u.browser.tag) data)
+::
+++  browser-handoff
+  |=  $:  =bowl:gall  sid=@t  generation=@ud  call=tool-call:h
+          start=@da  stage=@tas  status=@tas  phase=@tas
+      ==
+  ^-  card:agent:gall
+  =/  link  (handoff-id:bo sid generation id.call)
+  =/  name  ?:((browser-entry-tool:ht name.call) name.call 'unknown')
+  =/  line  (identified 'harness.browser.handoff' (sham [link stage status]))
+  %:  tell  bowl  sid  %info  line
+    :~  ['browser_handoff' %s link]  ['browser_operation' %s name]
+        ['stage' %s stage]  ['outcome' %s status]  ['browser_phase' %s phase]
+        ['duration_ms' (elapsed start now.bowl)]
+    ==
+  ==
+::
+++  tool-result
+  |=  [tag=label body=@t]
+  ^-  [status=@tas handle=@t]
+  ?^  browser.tag  (receipt:bo u.browser.tag body)
+  ?:  (is-cancelled:hl body)  [%cancelled '']
+  ?:((is-error:hl body) [%error ''] [%ok ''])
+::
 ++  classify-tool-error
   |=  body=@t
   ^-  [kind=@t arg=(unit @t)]
@@ -402,14 +435,24 @@
   (child bowl sid id.run 'harness.model.attempt' req start.a outcome data)
 ++  tool-end
   |=  $:  =bowl:gall  sid=@t  id=@  call-id=@t  t=tool
-          outcome=@t  body=(unit @t)
+          body=(unit @t)
       ==
   ^-  (list card:agent:gall)
-  =/  data=log-data:l  ~[['tool' %s name.t]]
-  =?  data  !=('' subtool.t)  [['subtool' %s subtool.t] data]
+  =/  [status=@tas handle=@t]
+    ?~(body [%cancelled ''] (tool-result tag.t u.body))
+  =/  outcome=@t
+    ?:  (failed:bo status)  'error'
+    ?:  =(%ok status)  'success'
+    status
+  =/  data  (tool-fields tag.t)
+  =?  data  ?=(^ browser.tag.t)  [['browser_result' %s status] data]
+  =?  data  !=('' handle)  [['browser_session' %s handle] data]
+  =?  data  !=('' link.t)  [['browser_handoff' %s link.t] data]
   =?  data  !=('' model.t)  [['model' %s model.t] data]
   =?  data  =('error' outcome)
-    =/  [kind=@t arg=(unit @t)]  (classify-tool-error (fall body ''))
+    =/  [kind=@t arg=(unit @t)]
+      ?.  =(%error status)  [status ~]
+      (classify-tool-error (fall body ''))
     =.  data  [['error_kind' %s kind] data]
     ?~(arg data [['arg' %s u.arg] data])
   (child bowl sid id 'harness.tool.execution' [req.t call-id] start.t outcome data)
@@ -466,7 +509,7 @@
 ::  Synchronous tools begin and finish in one Gall event and have zero elapsed time.
 ++  track
   |=  $:  =bowl:gall  clocks=active  before=(map @t session:h)  after=(map @t session:h)
-          cards=(list card:agent:gall)  resolve=resolver
+          cards=(list card:agent:gall)  resolve=resolver  decode=decoder:bo
       ==
   ^-  [(list card:agent:gall) active]
   =|  out=(list card:agent:gall)
@@ -496,10 +539,10 @@
     ?~  run  clocks
     (~(put by clocks) sid.update u.run)
   =/  [more=(list card:agent:gall) next=active]
-    (advance bowl clocks sid.update event.update (~(get by after) sid.update))
+    (advance bowl clocks sid.update event.update (~(get by after) sid.update) decode)
   $(cards t.cards, clocks next, out (weld (flop more) out))
 ++  advance
-  |=  [=bowl:gall clocks=active sid=@t e=event:h session=(unit session:h)]
+  |=  [=bowl:gall clocks=active sid=@t e=event:h session=(unit session:h) decode=decoder:bo]
   ^-  [(list card:agent:gall) active]
   =/  prior  (~(get by clocks) sid)
   ?:  ?=(%input-received -.e)
@@ -546,23 +589,26 @@
     =.  tools.run
       %+  roll  `(list tool-call:h)`calls.item.e
       |=  [c=tool-call:h acc=(map @t tool)]
-      ::  A rejected, model-invented tool name can contain arbitrary text.
-      =/  known  |((tool-granted:ht name.c ~) ?=(^ (tool-family:ht name.c)))
-      =/  safe-name  ?:(known name.c 'unknown')
-      =/  subtool  ?:(known (subtool-of name.c args.c) '')
-      (~(put by acc) id.c [req.e now.bowl safe-name subtool active-model])
+      (~(put by acc) id.c [req.e now.bowl (tool-label c decode) active-model ''])
     =/  rank  (add 3 (mul 2 req.e))
     =.  out
       %+  roll  ~(tap by tools.run)
       |=  [[call-id=@t t=tool] cards=_out]
       =/  operation  (child-id 'harness.tool.execution' id.run [req.t call-id])
-      (weld (stage bowl sid run 'waiting_on_tool' rank operation ~[['tool' %s name.t]]) cards)
+      =/  data  (tool-fields tag.t)
+      (weld (stage bowl sid run 'waiting_on_tool' rank operation data) cards)
     [out (~(put by clocks) sid run)]
+      %tool-requested-2
+    ?.  (browser-entry-tool:ht name.e)  [~ clocks]
+    =/  entry  (~(get by tools.run) call-id.e)
+    ?~  entry  [~ clocks]
+    =/  link  (handoff-id:bo sid generation.e call-id.e)
+    =.  tools.run  (~(put by tools.run) call-id.e u.entry(link link))
+    [~ (~(put by clocks) sid run)]
       %tool-completed
     =/  entry  (~(get by tools.run) call-id.e)
     ?~  entry  [~ clocks]
-    =/  outcome  ?:((is-cancelled:hl body.e) 'cancelled' ?:((is-error:hl body.e) 'error' 'success'))
-    :-  (tool-end bowl sid id.run call-id.e u.entry outcome `body.e)
+    :-  (tool-end bowl sid id.run call-id.e u.entry `body.e)
     =/  remaining  (~(del by tools.run) call-id.e)
     =?  run  ?=(~ remaining)  (account run now.bowl)
     (~(put by clocks) sid run(tools remaining))
@@ -573,7 +619,7 @@
     |-
     ^-  [(list card:agent:gall) active]
     ?~  pending  [out done]
-    =/  more  (tool-end bowl sid id.run p.i.pending q.i.pending 'cancelled' ~)
+    =/  more  (tool-end bowl sid id.run p.i.pending q.i.pending ~)
     $(pending t.pending, out (weld more out))
       ?(%llm-failed %compaction-failed)
     =/  [failure-kind=@t usage=(unit usage:h)]
@@ -631,9 +677,11 @@
       'member'
     ==
   [surface role is-sub]
++$  browser-stats
+  [calls=@ud handoffs=@ud errors=@ud unresolved=@ud unknown=@ud]
 ++  turn-rollup
-  |=  [log=(list event:h) result=outcome:h joined=?]
-  ^-  [prompt=@ud completion=@ud attempts=@ud tool-errors=@ud recovery=@t]
+  |=  [log=(list event:h) result=outcome:h joined=? decode=decoder:bo]
+  ^-  [prompt=@ud completion=@ud attempts=@ud tool-errors=@ud recovery=@t stats=browser-stats]
   =/  slice=(list event:h)
     =|  acc=(list event:h)
     |-
@@ -648,8 +696,9 @@
   =|  routed=@ud
   =|  done=@ud
   =|  tool-errors=@ud
-  =|  calls=(map @t [@t @t])
-  =|  per-tool=(map [@t @t] [errors=@ud recovered=?])
+  =|  stats=browser-stats
+  =|  calls=(map @t label)
+  =|  per-tool=(map [@t @t @t] [errors=@ud recovered=?])
   |-
   ?~  slice
     =/  attempts=@ud  ?:((gth routed 0) routed done)
@@ -661,7 +710,7 @@
       ?:  =(~ unrecovered)  'self_recovered'
       ?:  (lien unrecovered |=([e=@ud *] (gte e 2)))  'repeated_abandoned'
       'abandoned'
-    [prompt completion attempts tool-errors recovery]
+    [prompt completion attempts tool-errors recovery stats]
   =*  e  i.slice
   ?+  -.e  $(slice t.slice)
       %llm-routed
@@ -670,14 +719,20 @@
     =.  prompt  (add prompt prompt.usage.e)
     =.  completion  (add completion completion.usage.e)
     =.  done  +(done)
-    =?  calls  &(?=(%assistant -.item.e) ?=(^ calls.item.e))
-      %+  roll  `(list tool-call:h)`calls.item.e
-      |=  [c=tool-call:h acc=_calls]
-      =/  known  |((tool-granted:ht name.c ~) ?=(^ (tool-family:ht name.c)))
-      =/  safe-name  ?:(known name.c 'unknown')
-      =/  subtool  ?:(known (subtool-of name.c args.c) '')
-      (~(put by acc) id.c [safe-name subtool])
-    $(slice t.slice)
+    ?.  ?=(%assistant -.item.e)  $(slice t.slice)
+    =^  fresh  stats
+      =/  rest  calls.item.e
+      |-
+      ^-  [_calls browser-stats]
+      ?~  rest  [calls stats]
+      =*  c  i.rest
+      =/  tag  (tool-label c decode)
+      =.  calls  (~(put by calls) id.c tag)
+      ?~  browser.tag  $(rest t.rest)
+      =.  calls.stats  +(calls.stats)
+      =?  handoffs.stats  =(%handoff family.u.browser.tag)  +(handoffs.stats)
+      $(rest t.rest)
+    $(slice t.slice, calls fresh)
       %llm-failed
     $(slice t.slice, done +(done))
       %checkpoint-completed
@@ -685,23 +740,29 @@
       %compaction-failed
     $(slice t.slice, prompt (add prompt prompt.usage.e), completion (add completion completion.usage.e), done +(done))
       %tool-completed
-    ?:  (is-cancelled:hl body.e)  $(slice t.slice)
-    =/  known  |((tool-granted:ht name.e ~) ?=(^ (tool-family:ht name.e)))
-    =/  key=[@t @t]  (~(gut by calls) call-id.e [?:(known name.e 'unknown') ''])
+    =/  tag=label  (~(gut by calls) call-id.e ['unknown' '' ~])
+    =/  result  (tool-result tag body.e)
+    =/  key  [name.tag subtool.tag ?~(browser.tag '' handle.u.browser.tag)]
     =/  prev=[errors=@ud recovered=?]  (~(gut by per-tool) key [0 |])
-    ?:  (is-error:hl body.e)
+    =/  pending  &((gth errors.prev 0) !recovered.prev)
+    ?:  (failed:bo status.result)
+      =?  stats  ?=(^ browser.tag)
+        stats(errors +(errors.stats), unresolved ?:(pending unresolved.stats +(unresolved.stats)))
       %=  $
         slice        t.slice
         tool-errors  +(tool-errors)
         per-tool     (~(put by per-tool) key [+(errors.prev) |])
       ==
-    =?  per-tool  (gth errors.prev 0)
-      (~(put by per-tool) key [errors.prev &])
-    $(slice t.slice)
+    =?  unknown.stats  ?=(?(%unknown %uncertain) status.result)  +(unknown.stats)
+    ::  A projected receipt or an unrecognized MCP call cannot prove recovery.
+    ?.  &(pending =(%ok status.result) !=('unknown' subtool.tag) !=('unknown' name.tag))
+      $(slice t.slice)
+    =?  unresolved.stats  ?=(^ browser.tag)  (dec unresolved.stats)
+    $(slice t.slice, per-tool (~(put by per-tool) key [errors.prev &]))
   ==
 ++  native-root
   |=  $:  =bowl:gall  sid=@t  log=(list event:h)  resolve=resolver
-          acp-waiting=?  is-owner=$-(@p ?)
+          acp-waiting=?  is-owner=$-(@p ?)  decode=decoder:bo
       ==
   ^-  (list card:agent:gall)
   ?~  log  ~
@@ -713,20 +774,20 @@
   ?:  |(=(%hand trigger.u.run) &(=(%acp trigger.u.run) acp-waiting))  ~
   =/  result  (outcome:hl (play:hl log))
   ?~  result  ~
-  (settled bowl sid log u.run u.result | is-owner)
+  (settled bowl sid log u.run u.result | is-owner decode)
 ++  execution
   |=  $:  =bowl:gall  sid=@t  log=(list event:h)
           result=outcome:h  source=?(%acp %hand)  scheduled=?
-          resolve=resolver  is-owner=$-(@p ?)
+          resolve=resolver  is-owner=$-(@p ?)  decode=decoder:bo
       ==
   ^-  (list card:agent:gall)
   =/  run  (resolve sid log)
   ?~  run  ~
   ?.  =(source trigger.u.run)  ~
-  (settled bowl sid log u.run result scheduled is-owner)
+  (settled bowl sid log u.run result scheduled is-owner decode)
 ++  settled
   |=  $:  =bowl:gall  sid=@t  log=(list event:h)  run=open-turn
-          result=outcome:h  scheduled=?  is-owner=$-(@p ?)
+          result=outcome:h  scheduled=?  is-owner=$-(@p ?)  decode=decoder:bo
       ==
   ^-  (list card:agent:gall)
   =*  id  id.run
@@ -739,8 +800,8 @@
     ==
   =/  [surface=@t actor-role=@t is-subagent=?]
     (turn-surface-role our.bowl is-owner (current-input:admin log) scheduled)
-  =/  [tot-prompt=@ud tot-completion=@ud attempts=@ud tool-errors=@ud recovery=@t]
-    (turn-rollup log result !=(id.run origin.run))
+  =/  totals  (turn-rollup log result !=(id.run origin.run) decode)
+  =*  stats  stats.totals
   =/  data=log-data:l
     :~  ['trigger' %s ?:(scheduled %scheduled trigger.run)]
         ['schedule' %s ?:(scheduled (scot %uv (sham sid)) '')]
@@ -750,11 +811,19 @@
         ['surface' %s surface]
         ['actor_role' %s actor-role]
         ['is_subagent' %b is-subagent]
-        ['total_prompt_tokens' (numb:enjs:format tot-prompt)]
-        ['total_completion_tokens' (numb:enjs:format tot-completion)]
-        ['model_attempts' (numb:enjs:format attempts)]
-        ['tool_errors' (numb:enjs:format tool-errors)]
-        ['tool_recovery' %s recovery]
+        ['total_prompt_tokens' (numb:enjs:format prompt.totals)]
+        ['total_completion_tokens' (numb:enjs:format completion.totals)]
+        ['model_attempts' (numb:enjs:format attempts.totals)]
+        ['tool_errors' (numb:enjs:format tool-errors.totals)]
+        ['tool_recovery' %s recovery.totals]
+    ==
+  =?  data  (gth calls.stats 0)
+    :*  ['browser_calls' (numb:enjs:format calls.stats)]
+        ['browser_handoffs' (numb:enjs:format handoffs.stats)]
+        ['browser_errors' (numb:enjs:format errors.stats)]
+        ['browser_unresolved' (numb:enjs:format unresolved.stats)]
+        ['browser_unknown' (numb:enjs:format unknown.stats)]
+        data
     ==
   =?  data  ?=(^ retry-of.run)
     [['retry_of_trace_id' q:(trace-field u.retry-of.run)] data]

@@ -53,6 +53,27 @@
   ^-  @uvH
   (sham action)
 ::
+::  The limit lives in the saved grant list. Web and Tlon must come
+::  from the source. The other terms select normally ambient reads.
+++  limit-tools
+  |=  [args=json grants=(list tool-grant:h)]
+  ^-  (list tool-grant:h)
+  ?>  ?=(%o -.args)
+  =/  limit  (~(get by p.args) 'toolLimit')
+  ?~  limit  grants
+  ?>  ?=(%a -.u.limit)
+  ?>  (lte (lent p.u.limit) 6)
+  :-  %limited
+  %+  turn  p.u.limit
+  |=  item=json
+  ^-  tool-grant:h
+  ?>  ?=(%s -.item)
+  ?>  ?=(?(%tlon %web %memory-read %lcm-search %lcm-expand %lcm-read) p.item)
+  ?:  ?=(?(%web %tlon) p.item)
+    ?>  (lien grants |=(g=tool-grant:h =(g p.item)))
+    p.item
+  p.item
+::
 ++  create
   |=  [action=action:c source=binding:hh tools=(list tool-grant:h) now=@da]
   ^-  schedule:c
@@ -355,6 +376,15 @@
   =/  observation  ?~(last.job ~ (~(get by observations.db) u.last.job))
   =/  publication  ?~(last.job ~ (~(get by outbox.db) u.last.job))
   %-  pairs:enjs:format
+  =;  fields=(list [@t json])
+    ?.  ?=([%limited *] tools.job)  fields
+    =/  limit
+      %+  murn  t.tools.job
+      |=  g=tool-grant:h
+      ^-  (unit json)
+      ?^  g  ~
+      `[%s g]
+    [['toolLimit' %a limit] fields]
   :~  ['id' %s (scot %uv id)]
       ['revision' %s (scot %uv (sham job))]
       ['sessionId' %s sid.job]

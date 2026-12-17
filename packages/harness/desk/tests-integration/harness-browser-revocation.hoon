@@ -1,16 +1,17 @@
 ::  Full adapter, synthetic authority and clock; emitted requests are inspected.
 /-  t=harness-tlon, h=harness, hh=harness-hand, ad=harness-adapter
-/+  *test-agent, policy=harness-tlon-policy
+/+  *test-agent, policy=harness-tlon-policy, restore=harness-restore
 /=  adapter  /app/harness-tlon
 |%
+++  owner-dm  `destination:t`[%dm ~nec ~]
 ++  form-url  'http://127.0.0.1:8787/credential-result/fixture'
 ++  payment-id  '187d7950-bf80-4667-ad9d-5dd01f84a5da'
 ++  minute-seven  ~2026.9.6..00.07.00
 ++  run
   |=  [phase=browser-phase:t live=? changed=? tool=@t clock=@da]
-  (run-via phase live changed tool clock | [%dm ~nec ~])
+  (run-via phase live changed tool clock | owner-dm |)
 ++  run-via
-  |=  [phase=browser-phase:t live=? changed=? tool=@t clock=@da proxy=? to=destination:t]
+  |=  [phase=browser-phase:t live=? changed=? tool=@t clock=@da proxy=? to=destination:t restored=?]
   =/  m  (mare ,[(list card) state-13:t])
   ^-  form:m
   =/  saved  *state-13:t
@@ -24,7 +25,9 @@
     (en:json:html (pairs:enjs:format ~[['arguments' %s '{"session_id":"session-1"}']]))
   =.  tool-receipts.saved
     (my ~[[0v1 [['source' 1 requested] %sending ?:(proxy '~zod-mcp' '') ~2026.9.6]]])
-  =.  browser-entries.saved  (my ~[[0v1 [clock phase]]])
+  =/  deadline  ?:(restored (add clock ~m5) clock)
+  =.  browser-entries.saved  (my ~[[0v1 [deadline phase]]])
+  =?  saved  restored  (hand:restore saved ~ clock)
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now clock))
   ;<  ~  bind:m
     %-  set-scry-gate
@@ -87,6 +90,20 @@
   =/  body  q:(need body.fetch)
   (ex-equal !>(?=(^ (find "payment_cancel" (trip body)))) !>(&))
 ::
+++  test-restore-revokes-live-handoffs-before-their-deadline
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [forms=(list card) *]  bind:m
+    (run-via [%post [%form form-url]] & | 'browser_secure_entry' minute-seven | owner-dm &)
+  =/  fetch  (only-request forms)
+  ;<  ~  bind:m  (ex-equal !>(method.fetch) !>(%'DELETE'))
+  ;<  [wallets=(list card) *]  bind:m
+    (run-via [%wait [%payment payment-id]] & | 'browser_connect_wallet' minute-seven & owner-dm &)
+  =/  cancel  (only-request wallets)
+  ;<  ~  bind:m  (ex-equal !>(url.cancel) !>('http://127.0.0.1:8787/apps/mcp/mcp/browser'))
+  (ex-equal !>(?=(^ (find "payment_cancel" (trip q:(need body.cancel))))) !>(&))
+::
 ++  test-owner-change-revokes-a-form-with-the-head-offline
   (eval-mare (check [%wait [%form form-url]] | & |))
 ++  test-owner-change-revokes-a-channel-thread-form-even-when-the-route-survives
@@ -95,7 +112,7 @@
   ^-  form:m
   =/  thread=destination:t  [%channel [%chat ~lux %test] `~2026.9.5]
   ;<  [caz=(list card) saved=state-13:t]  bind:m
-    (run-via [%wait [%form form-url]] | & 'browser_secure_entry' minute-seven | thread)
+    (run-via [%wait [%form form-url]] | & 'browser_secure_entry' minute-seven | thread |)
   ;<  ~  bind:m  (ex-equal !>((~(has by routes.saved) 'source')) !>(&))
   =/  fetch  (only-request caz)
   (ex-equal !>([method.fetch url.fetch]) !>([%'DELETE' 'http://127.0.0.1:8787/credentials/fixture']))
@@ -110,7 +127,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  [caz=(list card) saved=state-13:t]  bind:m
-    (run-via [%wait [%payment payment-id]] & | 'browser_connect_wallet' minute-seven & [%dm ~nec ~])
+    (run-via [%wait [%payment payment-id]] & | 'browser_connect_wallet' minute-seven & owner-dm |)
   =/  fetch  (only-request caz)
   ;<  ~  bind:m  (ex-equal !>(url.fetch) !>('http://127.0.0.1:8787/apps/mcp/mcp/browser'))
   ;<  ~  bind:m  (ex-equal !>((get-header:http 'x-api-key' header-list.fetch)) !>(`'fixture-key'))

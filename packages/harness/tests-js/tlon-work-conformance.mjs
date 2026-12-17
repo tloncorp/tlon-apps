@@ -26,6 +26,7 @@ async function record() {
 }
 try {
   await client.start()
+  await assert.rejects(client.call('harness/tlon/work', { next: '0v1' }), /next token as before/)
   await client.call('session/new', { name: sid })
   ;({ binding } = await hand({ register: { config: { hand: 'tlon', address: 'test-only:never-published', sessionId: sid, actors: ['fixture'], enabled: true } } }))
   ;({ inputId: effect } = await hand({ notify: { binding, event: 'literal', actor: 'fixture', text: 'Owner recovery fixture; no inference or destination delivery.' } }))

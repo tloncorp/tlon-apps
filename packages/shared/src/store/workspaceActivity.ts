@@ -25,9 +25,19 @@ function sameSummary(
   );
 }
 
+/** The posts whose text a row shows: its newest and the messages it shows. */
+function shownPosts(row: logic.WorkspaceActivityRow) {
+  return [
+    ...new Set([
+      ...logic.workspaceActivityShownMessages(row),
+      row.posts[row.posts.length - 1],
+    ]),
+  ];
+}
+
 /**
- * Whether the rows still show what the posts say: each row's preview, from
- * its newest post, and which posts are mentions of the viewer.
+ * Whether the rows still show what the posts say: the text of each post a
+ * row shows, and which posts are mentions of the viewer.
  */
 function rowsStillMatch(
   grouping: logic.WorkspaceActivityGrouping,
@@ -35,15 +45,16 @@ function rowsStillMatch(
   mentionIds: string[]
 ) {
   const byId = new Map(previews.map((preview) => [preview.id, preview]));
-  const shown = grouping.rows.every((row) => {
-    const newest = row.posts[row.posts.length - 1];
-    const preview = byId.get(newest.id);
-    return (
-      !!preview &&
-      preview.textContent === (newest.textContent ?? null) &&
-      preview.title === (newest.title ?? null)
-    );
-  });
+  const shown = grouping.rows.every((row) =>
+    shownPosts(row).every((post) => {
+      const preview = byId.get(post.id);
+      return (
+        !!preview &&
+        preview.textContent === (post.textContent ?? null) &&
+        preview.title === (post.title ?? null)
+      );
+    })
+  );
   const heldMentions = grouping.rows
     .filter((row) => row.isMention)
     .map((row) => row.posts[0].id)
@@ -81,8 +92,9 @@ export async function loadWorkspaceActivity({
     upTo: held?.latestSentAt ?? 0,
     currentUserId,
     previewIds:
-      held?.grouping.rows.map((row) => row.posts[row.posts.length - 1].id) ??
-      [],
+      held?.grouping.rows.flatMap((row) =>
+        shownPosts(row).map((post) => post.id)
+      ) ?? [],
   });
   const channelIds = summary.channelIds.join(',');
   // Rows that still hold for every post up to the last read.

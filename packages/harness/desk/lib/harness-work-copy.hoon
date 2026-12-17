@@ -128,7 +128,8 @@
     ?:  =('rejected' phase)  'Cancelled. Nothing was changed.'
     ?:  =('failed' phase)
       (cat 3 'That change did not complete.' (field value 'result' '\0a'))
-    ?:  =('running' phase)  (cat 3 'Saving changes to ' (cat 3 name '.'))
+    ?:  =('running' phase)
+      (fall (optional:j value 'result') (cat 3 'Saving changes to ' (cat 3 name '.')))
     ?:  =('done' phase)  completed
     preview
   ::
