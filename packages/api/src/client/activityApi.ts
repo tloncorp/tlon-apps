@@ -6,7 +6,6 @@ import type * as db from '../types/models';
 import { BASE_UNREADS_SINGLETON_KEY } from '../types/models';
 import * as ub from '../urbit';
 import {
-  formatDateParam,
   formatUd,
   getCanonicalPostId,
   getChannelIdType,
@@ -921,23 +920,16 @@ export const readGroup = async (group: db.Group, deep: boolean = false) => {
   });
 };
 
-function readTime(upTo: number | undefined) {
-  return upTo == null ? null : formatDateParam(new Date(upTo));
-}
-
 export const readChannel = async ({
   channelId,
   channelType,
   groupId,
   deep,
-  upTo,
 }: {
   channelId: string;
   channelType: db.ChannelType;
   groupId?: string | null;
   deep?: boolean;
-  /** Read only what came before this time (unix ms); later stays unread. */
-  upTo?: number;
 }) => {
   let source: ub.Source;
   if (channelType === 'dm') {
@@ -956,10 +948,7 @@ export const readChannel = async ({
   }
 
   const { action, send } = activityPoke({
-    read: {
-      source,
-      action: { all: { time: readTime(upTo), deep: !!deep } },
-    },
+    read: { source, action: { all: { time: null, deep: !!deep } } },
   });
   logger.log(`reading channel ${channelId}`, action);
 
@@ -969,13 +958,10 @@ export const readChannel = async ({
 export const readThread = async ({
   parentPost,
   channel,
-  upTo,
 }: {
-  post?: db.Post;
-  parentPost: Pick<db.Post, 'id' | 'authorId' | 'backendTime'>;
-  channel: Pick<db.Channel, 'id' | 'type' | 'groupId'>;
-  /** Read only what came before this time (unix ms); later stays unread. */
-  upTo?: number;
+  post: db.Post;
+  parentPost: db.Post;
+  channel: db.Channel;
 }) => {
   logger.log(
     'reading thread',
@@ -1030,7 +1016,7 @@ export const readThread = async ({
   }
 
   const { send } = activityPoke({
-    read: { source, action: { all: { time: readTime(upTo), deep: false } } },
+    read: { source, action: { all: { time: null, deep: false } } },
   });
 
   // simple retry logic to avoid failed read leading to lingering unread state

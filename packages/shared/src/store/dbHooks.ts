@@ -16,10 +16,7 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import * as db from '../db';
 import { GroupedChats } from '../db/types';
 import * as logic from '../logic';
-import {
-  loadWorkspaceActivity,
-  workspaceActivitySince,
-} from './workspaceActivity';
+import { loadWorkspaceActivity } from './workspaceActivity';
 import {
   type UnseenActivityExclusions,
   countUnseenActivity,
@@ -655,6 +652,17 @@ export const useGroupUnread = ({ groupId }: { groupId: string }) => {
     enabled: !!groupId,
   });
 };
+
+/** How far back a workspace's Activity screen and chat lines look. */
+export const WORKSPACE_ACTIVITY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+
+/** Rounded to the hour so a query key holds still between renders. */
+function workspaceActivitySince() {
+  return (
+    Math.floor((Date.now() - WORKSPACE_ACTIVITY_WINDOW_MS) / HOUR_MS) * HOUR_MS
+  );
+}
 
 /** A workspace's activity rows over the last week, newest first. */
 export const useWorkspaceActivity = (groupId?: string | null) => {

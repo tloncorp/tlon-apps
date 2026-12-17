@@ -28,7 +28,6 @@ import { Platform } from 'react-native';
 
 import { useChannelNavigation } from '../../hooks/useChannelNavigation';
 import { useChannelProject } from '../../hooks/useChannelProject';
-import { useUnreadWorkspaceLinesStamp } from '../../hooks/useUnreadWorkspaceLinesStamp';
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
 import { useGroupActions } from '../../hooks/useGroupActions';
 import { usePushNotifTapTelemetry } from '../../hooks/usePushNotifTapTelemetry';
@@ -826,10 +825,6 @@ export default function ChannelScreen(props: Props) {
     onPressPin: handlePressProjectPin,
   });
   const isProjectMainChat = project?.isMainChat ?? false;
-  const unreadActivityLinesStamp = useUnreadWorkspaceLinesStamp(
-    channel?.groupId,
-    isProjectMainChat ? channel?.id : null
-  );
 
   const handleChatDetailsPressed = useCallback(() => {
     const groupId = channel?.groupId ?? group?.id;
@@ -878,21 +873,8 @@ export default function ChannelScreen(props: Props) {
         id: channel.id,
         groupId: channel.groupId ?? undefined,
       });
-      // Home's activity lines stand in for the posts they sum up.
-      if (isProjectMainChat && channel.groupId) {
-        store.markWorkspaceActivityLinesRead({
-          groupId: channel.groupId,
-          mainChatId: channel.id,
-        });
-      }
     }
-  }, [
-    channel?.type,
-    channel?.id,
-    channel?.groupId,
-    isProjectMainChat,
-    unreadDidInitialize,
-  ]);
+  }, [channel?.type, channel?.id, channel?.groupId, unreadDidInitialize]);
 
   const handlePressInvite = useCallback(
     (groupId: string) => {
@@ -1124,7 +1106,6 @@ export default function ChannelScreen(props: Props) {
             onLoadOlderPosts={showingPreview ? undefined : loadOlder}
             onPressRef={navigateToRef}
             markRead={handleMarkRead}
-            unreadActivityLinesStamp={unreadActivityLinesStamp}
             onGroupAction={performGroupAction}
             storeDraft={storeDraft}
             clearDraft={clearDraft}

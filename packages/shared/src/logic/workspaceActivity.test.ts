@@ -15,7 +15,6 @@ import {
   placeWorkspaceActivityLines,
   postMentions,
   splitWorkspaceActivityDays,
-  workspaceActivityLineReads,
 } from './workspaceActivity';
 
 const MIN = 60 * 1000;
@@ -625,20 +624,5 @@ describe('unread lines in the main chat', () => {
     expect(designMessages).toHaveLength(2);
     // Design's messages, its thread, and Plans.
     expect(countWorkspaceActivityLines(lines)).toBe(3);
-  });
-
-  test('reads each channel and thread up to its newest summarized post', () => {
-    const lines = getUnreadWorkspaceActivityLines(rows, {
-      now,
-      mainChatId: MAIN,
-      unreads,
-    });
-    expect(workspaceActivityLineReads(lines)).toEqual(
-      expect.arrayContaining([
-        { channelId: 'chat/~zod/design', parentId: null, upTo: MIN },
-        { channelId: 'chat/~zod/design', parentId: 'root', upTo: 2 * MIN },
-      ])
-    );
-    expect(workspaceActivityLineReads(lines)).toHaveLength(2);
   });
 });

@@ -484,8 +484,8 @@ export function isWorkspaceActivityRowUnread(
 
 /**
  * The main chat's lines whose posts the viewer hasn't read. A workspace's
- * unread count adds one for each line as the main chat shows them, and
- * reading the main chat reads what they cover.
+ * unread count adds one for each line as the main chat shows them, until the
+ * viewer opens what a line covers.
  */
 export function getUnreadWorkspaceActivityLines(
   rows: WorkspaceActivityRow[],
@@ -507,33 +507,6 @@ export function getUnreadWorkspaceActivityLines(
 /** How many lines the main chat shows for `lines`, a channel's repeats added up. */
 export function countWorkspaceActivityLines(lines: WorkspaceActivityRow[]) {
   return mergeWorkspaceActivityLines(lines).length;
-}
-
-/**
- * What reading `lines` reads: each channel, or thread for replies, up to the
- * newest post the lines hold there.
- */
-export function workspaceActivityLineReads(lines: WorkspaceActivityRow[]): {
-  channelId: string;
-  parentId: string | null;
-  upTo: number;
-}[] {
-  const reads = new Map<
-    string,
-    { channelId: string; parentId: string | null; upTo: number }
-  >();
-  for (const line of lines) {
-    for (const post of line.posts) {
-      const parentId = line.kind === 'replies' ? (post.parentId ?? null) : null;
-      const key = `${line.channelId}/${parentId ?? ''}`;
-      const at = post.receivedAt ?? post.sentAt;
-      const held = reads.get(key);
-      if (!held || held.upTo < at) {
-        reads.set(key, { channelId: line.channelId, parentId, upTo: at });
-      }
-    }
-  }
-  return [...reads.values()];
 }
 
 /** A Bucket file as an activity item. The manifest stores seconds. */
