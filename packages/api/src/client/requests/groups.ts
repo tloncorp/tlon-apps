@@ -138,4 +138,20 @@ export const groups = {
     outputMark: 'group-ui-2',
     since: '12.2.0',
   },
+  venterAction: {
+    kind: 'http',
+    agent: 'groups',
+    method: 'POST',
+    path: '/apps/groups/~/v1',
+    since: '12.6.0',
+    guardedBy: 'deskSupportsVenter',
+  },
+  venterRequest: {
+    kind: 'http',
+    agent: 'groups',
+    method: 'GET',
+    path: '/apps/groups/~/v1/request/{requestId}',
+    since: '12.6.0',
+    guardedBy: 'deskSupportsVenter',
+  },
 } as const satisfies Record<string, Entry>;

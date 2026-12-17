@@ -95,3 +95,8 @@ export const STEWARD_BOTS_MIN_GROUPS_VERSION = '12.5.0';
 // their `since`. Must move in lockstep with desk/desk.docket-0's version if
 // the release number changes.
 export const DISCOVERY_CURSOR_MIN_GROUPS_VERSION = '12.6.0';
+
+// The first %groups release whose %groups, %channels, and %chat agents serve
+// lib/venter HTTP request/response endpoints (/apps/groups/~/v1, /channels/~/v1,
+// /chat/~/v1). Below it, writes fall back to legacy pokes / trackedPoke.
+export const VENTER_MIN_GROUPS_VERSION = '12.6.0';

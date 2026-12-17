@@ -170,4 +170,20 @@ export const chat = {
     mark: 'chat-negotiate',
     since: '12.2.0',
   },
+  venterAction: {
+    kind: 'http',
+    agent: 'chat',
+    method: 'POST',
+    path: '/chat/~/v1',
+    since: '12.6.0',
+    guardedBy: 'deskSupportsVenter',
+  },
+  venterRequest: {
+    kind: 'http',
+    agent: 'chat',
+    method: 'GET',
+    path: '/chat/~/v1/request/{requestId}',
+    since: '12.6.0',
+    guardedBy: 'deskSupportsVenter',
+  },
 } as const satisfies Record<string, Entry>;

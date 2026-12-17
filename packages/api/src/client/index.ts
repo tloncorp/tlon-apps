@@ -14,6 +14,7 @@ export * from './notesApi';
 export * from './postsApi';
 export * from './references';
 export * from './urbit';
+export * from './venter';
 export * from './initApi';
 export * from './upload';
 export * from './settingsApi';

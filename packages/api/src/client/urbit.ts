@@ -76,6 +76,7 @@ interface Config extends Pick<ClientParams, 'onQuitOrReset'> {
   deskServesRosterPages: boolean | null;
   deskSupportsStewardBots: boolean | null;
   deskKeepsDiscoveryCursor: boolean | null;
+  deskSupportsVenter: boolean | null;
 }
 
 type Predicate = (event: any, mark: string) => boolean;
@@ -214,6 +215,7 @@ const config: Config = {
   // Guarded requests refuse only false.
   deskSupportsStewardBots: null,
   deskKeepsDiscoveryCursor: null,
+  deskSupportsVenter: null,
 };
 
 type ClientResolver = () => Urbit | null | undefined;
@@ -513,6 +515,20 @@ export const getDeskKeepsDiscoveryCursorState = (): boolean | null => {
   return config.deskKeepsDiscoveryCursor;
 };
 
+// Whether the connected backend's %groups/%channels/%chat serve lib/venter HTTP
+// request/response endpoints. Below it, client writes fall back to legacy pokes.
+export const setDeskSupportsVenter = (value: boolean | null) => {
+  config.deskSupportsVenter = value;
+};
+
+export const getDeskSupportsVenter = (): boolean => {
+  return config.deskSupportsVenter === true;
+};
+
+export const getDeskSupportsVenterState = (): boolean | null => {
+  return config.deskSupportsVenter;
+};
+
 export const client = new Proxy(
   {},
   {
@@ -693,6 +709,7 @@ export function internalRemoveClient() {
   setDeskServesRosterPages(null);
   setDeskSupportsStewardBots(null);
   setDeskKeepsDiscoveryCursor(null);
+  setDeskSupportsVenter(null);
 }
 
 function printEndpoint(endpoint: UrbitEndpoint) {

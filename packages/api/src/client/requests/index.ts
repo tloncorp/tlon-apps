@@ -9,6 +9,8 @@ import {
   getDeskSupportsTaskRunsState,
   getDeskSupportsStewardBotsState,
   getDeskKeepsDiscoveryCursorState,
+  getDeskSupportsVenter,
+  getDeskSupportsVenterState,
   poke,
   pokeNoun,
   request,
@@ -35,6 +37,7 @@ import { presence } from './presence';
 import { reel } from './reel';
 import type { PayloadOf } from './payloads';
 import { steward } from './steward';
+import { sendVenterAction } from '../venter';
 import {
   GUARDS,
   type GuardName,
@@ -114,6 +117,7 @@ const GUARD_FNS: Record<GuardName, () => boolean | null> = {
   deskSupportsTaskRuns: () => getDeskSupportsTaskRunsState(),
   deskSupportsStewardBots: () => getDeskSupportsStewardBotsState(),
   deskKeepsDiscoveryCursor: () => getDeskKeepsDiscoveryCursorState(),
+  deskSupportsVenter: () => getDeskSupportsVenterState(),
 };
 
 // Refuses a guarded request before anything is sent once its capability is
@@ -281,9 +285,26 @@ export function subscribeOnceRequest<E extends SubscribeReg>(entry: One<E>) {
   };
 }
 
+const VENTER_UPGRADE: Partial<Record<string, HttpReg>> = {
+  'groups:group-action-5': groups.venterAction,
+  'channels:channel-action-2': channels.venterAction,
+  'chat:chat-dm-action-2': chat.venterAction,
+};
+
+function venterUpgradeFor(entry: PokeReg): HttpReg | undefined {
+  const upgraded = VENTER_UPGRADE[`${entry.agent}:${entry.mark}`];
+  if (!upgraded || !getDeskSupportsVenter()) return undefined;
+  return upgraded;
+}
+
 export function pokeRequest<E extends PokeReg>(entry: One<E>) {
   return (json: PayloadOf<E>) => {
     assertGuard(entry);
+    const upgraded = venterUpgradeFor(entry);
+    if (upgraded) {
+      assertGuard(upgraded);
+      return sendVenterAction(upgraded, json).then(() => undefined);
+    }
     return poke({ app: entry.agent, mark: entry.mark, json });
   };
 }
@@ -308,6 +329,11 @@ export function trackedPokeRequest<E extends PokeReg, S extends SubscribeReg>(
   ) => {
     assertGuard(entry);
     assertGuard(watch);
+    const upgraded = venterUpgradeFor(entry);
+    if (upgraded) {
+      assertGuard(upgraded);
+      return sendVenterAction(upgraded, json).then(() => undefined);
+    }
     return trackedPoke<T, R>(
       { app: entry.agent, mark: entry.mark, json },
       { app: watch.agent, path: fillPath(watch, watchParams) },
