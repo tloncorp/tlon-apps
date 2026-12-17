@@ -181,6 +181,33 @@
           ==
           ['raw' (response:curl:ht response)]
       ==
+++  test-http-fetch-with-an-offset-into-no-body-says-it-is-past-the-end
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  response=client-response:iris  [%finished [200 ~] ~]
+  =/  calls=(list tool-call:h)
+    :~  ['start' 'http_fetch' '{"url":"https://example.com/"}']
+        ['later' 'http_fetch' '{"url":"https://example.com/","offset":"8000"}']
+    ==
+  ;<  *  bind:m  (http-batch calls |)
+  ;<  *  bind:m  (do-arvo /tool-2/batch/7/start [%iris %http-response response])
+  ;<  *  bind:m  (do-arvo /tool-2/batch/7/later [%iris %http-response response])
+  ;<  =vase  bind:m  get-save
+  =/  session  (~(got by sessions:!<(current-state vase)) 'batch')
+  =/  completed
+    %+  murn  (flop log.session)
+    |=  event=event:h
+    ^-  (unit [id=@t body=@t])
+    ?.  ?=(%tool-completed -.event)  ~
+    `[call-id.event body.event]
+  %+  ex-equal
+    !>(completed)
+  !>  ^-  (list [id=@t body=@t])
+      :~  ['start' 'HTTP 200\0a\0a']
+          :-  'later'
+          'HTTP 200\0a\0aerror: offset 8000 is past the end of the body (0 bytes)'
+      ==
 ++  test-a-fake-ship-sends-http-tools-to-local-hosts
   %-  eval-mare
   =/  m  (mare ,~)
