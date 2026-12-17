@@ -199,6 +199,11 @@ export async function run({ client, base, cookie, dryRun = false, print = consol
     print(`Steward on ${ship} holds no MEMORY.md, so nothing was imported. Possible reasons: the file is over 65,536 bytes, the desk or the OpenClaw plugin is older than the prompts copy, or the plugin never published it. Steward does not say which.`)
     return 1
   }
+  return importMemory({ client, memory, dryRun, print })
+}
+
+export async function importMemory({ client, memory, dryRun = false, print = console.log }) {
+  const ship = `~${client.ship}`
   const { snapshot, facts } = factsOf(memory)
   print(`MEMORY.md on ${ship}: snapshot ${snapshot}, ${facts.length} facts${dryRun ? ' (dry run, nothing will be saved)' : ''}`)
   if (!facts.length) {

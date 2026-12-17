@@ -370,7 +370,7 @@ function failureDestinationOf(job, owner) {
 
 // OpenClaw records the original description before it pauses a recurring
 // job. The revision ties that pause to the export, even after an owner edit.
-const budgetLabel = '[Paused: credit budget]'
+export const budgetLabel = '[Paused: credit budget]'
 export function parseBudgetHolds(text) {
   let data
   try { data = JSON.parse(text) } catch {} // Never quote private file contents.
@@ -429,7 +429,7 @@ function limitedTools(tools, notes) {
   allow('lcm-read', 'sessions_history')
   notes.push(`tool limit: ${limit.join(', ') || 'none'}`)
   if (remaining.size) notes.push(`unmapped tools: ${[...remaining].join(', ')}`)
-  return limit
+  return { limit, unmapped: [...remaining] }
 }
 
 // Plans one task without the ship: { import: {id, destination, kind, args},
@@ -498,6 +498,7 @@ export function plan(job, { owner, now, hold, replacement, limitTools = false, w
   // No list, or every tool, is what a Harness schedule has. OpenClaw's default
   // list is the agent's tools; any other list, an empty one included, held
   // the task to less than its conversation may give it.
+  let unmapped
   const tools = payload.toolsAllow
   if (tools != null && (!Array.isArray(tools) || tools.some(tool => typeof tool !== 'string'))) return refuse('invalid toolsAllow list')
   if (tools == null || (tools.length === 1 && tools[0] === '*')) {
@@ -505,7 +506,9 @@ export function plan(job, { owner, now, hold, replacement, limitTools = false, w
   } else if (payload.toolsAllowIsDefault === true && tools.length) {
     notes.push(`had OpenClaw's default list of ${tools.length} tools`)
   } else if (limitTools) {
-    args.toolLimit = limitedTools(tools, notes)
+    const mapped = limitedTools(tools, notes)
+    args.toolLimit = mapped.limit
+    if (mapped.unmapped.length) unmapped = mapped.unmapped
   } else if (!widenTools) {
     return refuse(`limited to ${tools.length} tools; a Harness schedule runs with its conversation's tools, which can be more; --limit-tools imports the supported subset, --widen-tools grants the conversation's tools`)
   } else notes.push(`WARNING: was limited to ${tools.length} tools and now runs with its conversation's tools`)
@@ -520,7 +523,7 @@ export function plan(job, { owner, now, hold, replacement, limitTools = false, w
     notes.push(`runs without posting; failures go to ${failure.address && failure.address !== `dm/${owner}` ? failure.address : "the owner's DM"}`)
     args = { ...args, deliveryMode: 'none' }
   }
-  return { import: { id: idOf(job), destination: { address: destination.address, parent: destination.parent }, ...(failure.address ? { failureDestination: failure.address } : {}), kind: 'prompt', args }, notes, stop }
+  return { import: { id: idOf(job), destination: { address: destination.address, parent: destination.parent }, ...(failure.address ? { failureDestination: failure.address } : {}), kind: 'prompt', args }, ...(unmapped && { unmapped }), notes, stop }
 }
 
 const sameParent = (a, b) => a.id === b.id && (!a.author || !b.author || a.author === b.author)
@@ -621,7 +624,7 @@ function retryAfter(schedule, prior, zone, now) {
 // from its task, the export omits a held job or the ship is not set up for the
 // owner, 0 otherwise, refusals included. client needs call(method, params)
 // and .initialized, the agent's answer to its initialize.
-export async function run({ client, exported, owner, budgetHolds, threadMap, limitTools = false, now = new Date(), dryRun = false, widenTools = false, noneToOwnerDm = false, threadsToParent = false, rezone = false, runs, print = console.log }) {
+export async function run({ client, exported, owner, budgetHolds, threadMap, limitTools = false, now = new Date(), dryRun = false, widenTools = false, noneToOwnerDm = false, threadsToParent = false, rezone = false, runs, print = console.log, onTask }) {
   if (limitTools && widenTools) throw new Error('Choose either --limit-tools or --widen-tools.')
   if (threadMap && threadsToParent) throw new Error('Choose either --thread-map or --threads-to-parent.')
   const tasks = tasksOf(exported), jobs = exported.jobs
@@ -798,6 +801,7 @@ export async function run({ client, exported, owner, budgetHolds, threadMap, lim
       }
     }
     if (kind === 'exists but differs') detail = ` (edited since import?); left as it is${detail}`
+    onTask?.(row, kind, existing.get(idOf(row.job)))
     totals[kind]++
     const notes = [...row.notes]
     if (planned ? stop : row.stop) notes.push(planned ? stop : row.stop)

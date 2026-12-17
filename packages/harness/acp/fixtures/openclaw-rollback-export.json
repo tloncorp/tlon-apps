@@ -1,0 +1,112 @@
+{
+  "jobs": [
+    {
+      "id": "ca31fb9d-b3f2-43ca-ae4f-022421e9bdb3",
+      "name": "Regular reminder",
+      "enabled": true,
+      "createdAtMs": 1797539864996,
+      "updatedAtMs": 1797539864996,
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 9 28 11 *",
+        "tz": "UTC"
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "payload": {
+        "kind": "agentTurn",
+        "message": "Synthetic Regular reminder",
+        "toolsAllow": [
+          "*"
+        ]
+      },
+      "delivery": {
+        "mode": "none",
+        "channel": "last"
+      },
+      "state": {
+        "nextRunAtMs": 1827392400000
+      },
+      "scheduledToolPolicy": {
+        "version": 1,
+        "mode": "trusted"
+      },
+      "configRevision": "sha256:eQhvsxE4g0O_VaBjOJJQbrUQ8EPwbMau2zUCQUoAw_Y",
+      "nextRunAtMs": 1827392400000,
+      "effectiveAgentId": "main",
+      "status": "idle"
+    },
+    {
+      "id": "94929fa1-51ba-4599-b529-599dfd1fa2fc",
+      "name": "Digest",
+      "description": "[Paused: credit budget] Digest",
+      "enabled": false,
+      "createdAtMs": 1797539863504,
+      "updatedAtMs": 1797539863504,
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 9 28 11 *",
+        "tz": "UTC"
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "payload": {
+        "kind": "agentTurn",
+        "message": "Synthetic Digest",
+        "toolsAllow": [
+          "*"
+        ]
+      },
+      "delivery": {
+        "mode": "none",
+        "channel": "last"
+      },
+      "state": {},
+      "scheduledToolPolicy": {
+        "version": 1,
+        "mode": "trusted"
+      },
+      "configRevision": "sha256:tTU6nuohXcrNz3HWsJLA0JmE6CHKQy_rmCEyKYeJomI",
+      "effectiveAgentId": "main",
+      "status": "disabled"
+    },
+    {
+      "id": "d5443c21-c0bb-468f-96b0-187d81c7bc2f",
+      "name": "Manual pause",
+      "enabled": false,
+      "createdAtMs": 1797539864317,
+      "updatedAtMs": 1797539864317,
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 9 28 11 *",
+        "tz": "UTC"
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "payload": {
+        "kind": "agentTurn",
+        "message": "Synthetic Manual pause",
+        "toolsAllow": [
+          "*"
+        ]
+      },
+      "delivery": {
+        "mode": "none",
+        "channel": "last"
+      },
+      "state": {},
+      "scheduledToolPolicy": {
+        "version": 1,
+        "mode": "trusted"
+      },
+      "configRevision": "sha256:020dOprqORaU6J4DfpURZYMpz5NeiXGpNS4Xq1jc93s",
+      "effectiveAgentId": "main",
+      "status": "disabled"
+    }
+  ],
+  "total": 3,
+  "offset": 0,
+  "limit": 200,
+  "hasMore": false,
+  "nextOffset": null
+}

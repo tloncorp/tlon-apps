@@ -284,6 +284,9 @@ the login before its first request; see
 
 ## Importing OpenClaw scheduled tasks
 
+For a hosted migration with memory and approvals, use the
+[cutover commands](openclaw-cutover.md) before Steward replaces the source lists.
+
 When Harness replaces an OpenClaw bot on the same moon,
 `acp/import-openclaw-schedules.mjs` makes Harness schedules of the bot's
 OpenClaw scheduled tasks once. It reads the file that

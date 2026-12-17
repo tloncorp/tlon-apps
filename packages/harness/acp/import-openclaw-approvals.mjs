@@ -168,7 +168,8 @@ export function merge({ settings, blocked, held, status }) {
     }
   }
   const pending = decoded(settings.pendingApprovals)
-  notes.push(`${Array.isArray(pending) ? pending.length : 0} pending approval requests are dropped.`)
+  const dropped = Array.isArray(pending) ? pending.length : 0
+  notes.push(`${dropped} pending approval requests are dropped.`)
 
   const policy = {
     ...base,
@@ -179,7 +180,20 @@ export function merge({ settings, blocked, held, status }) {
     ...(invites && { inviteAllowed }),
     ...(listens && settings.ownerListenEnabled === false && { ownerListen: false }),
   }
-  return { policy, items, notes, rules: channels.size }
+  return { policy, items, notes, dropped, rules: channels.size }
+}
+
+export async function readSource({ base, cookie }, path, what) {
+  const response = await fetch(`${base}/~/scry/${path}.json`, { headers: { cookie }, signal: AbortSignal.timeout(30_000), redirect: 'error' })
+  if (!response.ok) throw new Error(`Reading ${what} failed: HTTP ${response.status}; nothing was imported.`)
+  return response.json()
+}
+
+export async function approvalSource(auth) {
+  const holdings = async () => new Set(Object.keys(await readSource(auth, 'channels/v4/channels', 'the channels the ship holds')))
+  const settings = (await readSource(auth, 'settings/desk/moltbot', 'the OpenClaw settings')).desk.tlon
+  const blocked = await readSource(auth, 'chat/blocked', "%chat's block list")
+  return { settings, blocked, holdings }
 }
 
 // Returns the exit code: 1 when a read failed, the hand is not set up, the
@@ -187,14 +201,7 @@ export function merge({ settings, blocked, held, status }) {
 // needs ship and call(method, params); base and cookie are for the scries.
 export async function run({ client, base, cookie, dryRun = false, print = console.log }) {
   const ship = `~${client.ship}`
-  async function read(path, what) {
-    const response = await fetch(`${base}/~/scry/${path}.json`, { headers: { cookie }, signal: AbortSignal.timeout(30_000) })
-    if (!response.ok) throw new Error(`Reading ${what} failed: HTTP ${response.status}; nothing was imported.`)
-    return response.json()
-  }
-  const holdings = async () => new Set(Object.keys(await read('channels/v4/channels', 'the channels the ship holds')))
-  const settings = (await read('settings/desk/moltbot', 'the OpenClaw settings')).desk.tlon
-  const blocked = await read('chat/blocked', '%chat\'s block list')
+  const { settings, blocked, holdings } = await approvalSource({ base, cookie })
   let held = await holdings()
   if (!settings) {
     print(`${ship} holds no OpenClaw Tlon settings (desk moltbot, bucket tlon), so there is nothing to import.`)
