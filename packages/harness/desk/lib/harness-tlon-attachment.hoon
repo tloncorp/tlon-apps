@@ -115,7 +115,7 @@
   =/  url=(unit @t)
     =/  given  (get:j entry 'fileUri')
     ?.  ?=([~ %s *] given)  ~
-    =/  safe  (safe-url:story p.u.given &)
+    =/  safe  (encode-url:story p.u.given &)
     ?:  (gth (met 3 safe) 2.048)  ~
     ?~  (address safe |)  ~
     `(one-line safe 2.048)

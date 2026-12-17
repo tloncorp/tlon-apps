@@ -68,44 +68,44 @@
       !>('[Image: https://storage.example/hot%20dog.png?size=2#top]')
     !>((pictured '' 'https://storage.example/hot dog.png?size=2#top'))
   ==
-++  test-safe-url-encodes-only-after-the-authority
+++  test-encode-url-encodes-only-after-the-authority
   ;:  weld
     %+  expect-eq
       !>('https://storage.example:8443/a%20b')
-    !>((safe-url:story 'https://storage.example:8443/a b' |))
+    !>((encode-url:story 'https://storage.example:8443/a b' |))
     %+  expect-eq
       !>('https://user name@storage example')
-    !>((safe-url:story 'https://user name@storage example' |))
+    !>((encode-url:story 'https://user name@storage example' |))
     %+  expect-eq
       !>('https://user name@storage.example/a%20b')
-    !>((safe-url:story 'https://user name@storage.example/a b' |))
-    (expect-eq !>('not a url') !>((safe-url:story 'not a url' |)))
-    (expect-eq !>('/a b') !>((safe-url:story '/a b' |)))
-    (expect-eq !>('a b://c/d e') !>((safe-url:story 'a b://c/d e' |)))
+    !>((encode-url:story 'https://user name@storage.example/a b' |))
+    (expect-eq !>('not a url') !>((encode-url:story 'not a url' |)))
+    (expect-eq !>('/a b') !>((encode-url:story '/a b' |)))
+    (expect-eq !>('a b://c/d e') !>((encode-url:story 'a b://c/d e' |)))
   ==
-++  test-safe-url-encodes-unsafe-bytes-and-keeps-escapes
+++  test-encode-url-encodes-unsafe-bytes-and-keeps-escapes
   ;:  weld
     %+  expect-eq
       !>('https://s.example/%01%09%20%7F%C3%A9%22%3C%3E%5B%5D%5C%5E%60%7B%7C%7D%25')
-    !>((safe-url:story (rap 3 'https://s.example/' 1 '\09 ' 127 'é"<>[]\\^`{|}%' ~) |))
+    !>((encode-url:story (rap 3 'https://s.example/' 1 '\09 ' 127 'é"<>[]\\^`{|}%' ~) |))
     %+  expect-eq
       !>('https://s.example/a/b+c?d=e&f=g;h:i@j,k!l$m\'n(o)p*q~r#s%2f%2F%7e')
-    !>((safe-url:story 'https://s.example/a/b+c?d=e&f=g;h:i@j,k!l$m\'n(o)p*q~r#s%2f%2F%7e' |))
-    (expect-eq !>('https://s.example/a%20%2312') !>((safe-url:story 'https://s.example/a #12' &)))
-    (expect-eq !>('https://s.example/%251%252g') !>((safe-url:story 'https://s.example/%1%2g' |)))
+    !>((encode-url:story 'https://s.example/a/b+c?d=e&f=g;h:i@j,k!l$m\'n(o)p*q~r#s%2f%2F%7e' |))
+    (expect-eq !>('https://s.example/a%20%2312') !>((encode-url:story 'https://s.example/a #12' &)))
+    (expect-eq !>('https://s.example/%251%252g') !>((encode-url:story 'https://s.example/%1%2g' |)))
   ==
-++  test-safe-url-leaves-a-url-holding-a-zero-byte-as-it-is
+++  test-encode-url-leaves-a-url-holding-a-zero-byte-as-it-is
   =/  host=@t  (can 3 ~[[17 'https://s.example'] [1 0] [8 '/a b.png']])
   =/  scheme=@t  (can 3 ~[[2 'ht'] [1 0] [23 'tps://s.example/a b.png']])
   =/  path=@t  (can 3 ~[[19 'https://s.example/a'] [1 0] [5 'b.png']])
   ;:  weld
-    (expect-eq !>(host) !>((safe-url:story host |)))
-    (expect-eq !>(host) !>((safe-url:story host &)))
+    (expect-eq !>(host) !>((encode-url:story host |)))
+    (expect-eq !>(host) !>((encode-url:story host &)))
     (expect-eq !>(`@t`(rap 3 '[Image: ' host ']' ~)) !>((pictured '' host)))
-    (expect-eq !>(scheme) !>((safe-url:story scheme |)))
-    (expect-eq !>(path) !>((safe-url:story path |)))
+    (expect-eq !>(scheme) !>((encode-url:story scheme |)))
+    (expect-eq !>(path) !>((encode-url:story path |)))
   ==
-++  test-safe-url-is-idempotent
+++  test-encode-url-is-idempotent
   =/  urls=(list @t)
     :~  'https://storage.example/50% off #1/é [x].pdf?q=a b'
         'https://storage.example/report%20final.pdf'
@@ -114,9 +114,9 @@
   %-  zing
   %+  turn  urls
   |=  url=@t
-  =/  once  (safe-url:story url &)
-  =/  kept  (safe-url:story url |)
+  =/  once  (encode-url:story url &)
+  =/  kept  (encode-url:story url |)
   %+  weld
-    (expect-eq !>(once) !>((safe-url:story once &)))
-  (expect-eq !>(kept) !>((safe-url:story kept |)))
+    (expect-eq !>(once) !>((encode-url:story once &)))
+  (expect-eq !>(kept) !>((encode-url:story kept |)))
 --

@@ -25,7 +25,7 @@
       %rule  `'---'
       %cite  `(rap 3 '[citation: ' (spat (print:cite cite.block)) ']' ~)
         %image
-      =/  src  (safe-url src.block |)
+      =/  src  (encode-url src.block |)
       ?:  =('' alt.block)
         `(rap 3 '[Image: ' src ']' ~)
       `(rap 3 '[Image: ' alt.block ' - ' src ']' ~)
@@ -37,14 +37,14 @@
   |-
   ?~  remaining  text
   $(remaining t.remaining, text (rap 3 text '\0a' i.remaining ~))
-::  +safe-url: another ship's .url with the bytes a URL may not hold raw
+::  +encode-url: another ship's .url with the bytes a URL may not hold raw
 ::  percent-encoded, so an address whose file name has a space still
 ::  parses. Only the part after scheme://authority changes; text without a
 ::  scheme:// is returned as is. An escape already there is kept, so an
 ::  encoded address comes back unchanged. With .hash, a # is encoded too,
 ::  for an address whose parser takes no fragment.
 ::
-++  safe-url
+++  encode-url
   |=  [url=@t hash=?]
   ^-  @t
   =/  chars=tape  (trip url)
