@@ -106,9 +106,9 @@
   ^-  message
   (make-message-blob (scot %da id:-.post) author:+.+.post sent:+.+.post content:+.+.post blob:+.+.post)
 ++  channel-reply
-  |=  reply=reply:v9:dv
+  |=  reply=reply:v10:dv
   ^-  message
-  (make-message (scot %da id:-.reply) author:+.+.reply sent:+.+.reply content:+.+.reply)
+  (make-message-blob (scot %da id:-.reply) author:+.+.reply sent:+.+.reply content:+.+.reply blob:+.+.reply)
 ++  message-json
   |=  message=message
   ^-  json

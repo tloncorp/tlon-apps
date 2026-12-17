@@ -308,17 +308,18 @@
       %channel
     ?^  parent.to
       ::  Fetch one outline around the exact parent, never all thread replies.
-      =/  page=paged-posts:v9:dv
-        .^  paged-posts:v9:dv  %gx
-          %+  weld  (channel-posts:read-path %v4 nest.to)
-          /older/(scot %ud +(u.parent.to))/1/outline/channel-posts-4
+      ::  Replies carry their blob only from %v5 on.
+      =/  page=paged-posts:v10:dv
+        .^  paged-posts:v10:dv  %gx
+          %+  weld  (channel-posts:read-path %v5 nest.to)
+          /older/(scot %ud +(u.parent.to))/1/outline/channel-posts-5
         ==
-      =/  post  (get:on-posts:v9:dv posts.page u.parent.to)
+      =/  post  (get:on-posts:v10:dv posts.page u.parent.to)
       ?>  ?=([~ %& *] post)
-      =/  =replies:v9:dv
-        .^  replies:v9:dv  %gx
-          %+  weld  (channel-replies:read-path %v4 nest.to u.parent.to)
-          /newest/19/channel-replies-4
+      =/  =replies:v10:dv
+        .^  replies:v10:dv  %gx
+          %+  weld  (channel-replies:read-path %v5 nest.to u.parent.to)
+          /newest/19/channel-replies-5
         ==
       (channel-thread:hist +.u.post replies)
     =/  page=paged-posts:v9:dv
