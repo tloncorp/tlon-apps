@@ -102,6 +102,10 @@ const ScreenHeaderPausedContext = createContext(false);
  */
 export const ScreenHeaderPausedProvider = ScreenHeaderPausedContext.Provider;
 
+/** Whether something over this part of the screen has the header. */
+export const useScreenHeaderPaused = () =>
+  useContext(ScreenHeaderPausedContext);
+
 export const ScreenHeaderComponent = ({
   children,
   title,
