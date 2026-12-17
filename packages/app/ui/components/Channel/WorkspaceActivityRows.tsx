@@ -61,7 +61,7 @@ export function WorkspaceActivityRowGroup({
   channelsById: Map<string, db.Channel>;
 }) {
   return (
-    <YStack paddingVertical="$m" maxWidth={ROW_MAX_WIDTH}>
+    <YStack maxWidth={ROW_MAX_WIDTH}>
       {rows.map((row) => {
         const channel = channelsById.get(row.channelId);
         return channel ? (
@@ -115,15 +115,16 @@ function RowFrame({
   }, [channel, openRow, row]);
 
   // The whole row opens its source; tiles, notes and files inside it keep
-  // their own targets.
+  // their own targets. Spaced like a message from someone new, as each row
+  // starts with its own tile.
   return (
     <Pressable
       onPress={onPress ?? handlePress}
       accessibilityRole="button"
       testID="WorkspaceActivityLine"
       paddingHorizontal="$l"
-      paddingTop="$l"
-      paddingBottom="$xs"
+      paddingTop="$xl"
+      paddingBottom="$l"
     >
       <XStack alignItems="center" gap="$l" height={24}>
         <View
