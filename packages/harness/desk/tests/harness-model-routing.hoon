@@ -219,6 +219,33 @@
       (expect !>((carries-images:hp responses %turn)))
       (expect !>((carries-images:hp anthropic %turn)))
   ==
+++  test-openrouter-pdf-turns-ask-for-the-native-pdf-engine
+  =/  pdf  'https://storage.example.com/~zod/2026.12.2/report.pdf'
+  =/  text  (rap 3 'Summarize\0a[File: report.pdf (application/pdf, 2 MB) - ' pdf ']' ~)
+  =/  openrouter  vision
+  =.  items.openrouter  ~[[%user text]]
+  =/  pictures  openrouter(items ~[[%user (pictured 'lunch' hotdog)]])
+  =/  expected
+    (need (de:json:html '[{"id":"file-parser","pdf":{"engine":"native"}}]'))
+  =/  plugins
+    |=  body=json
+    (get:j body 'plugins')
+  ;:  weld
+      (expect-eq !>(`expected) !>((plugins (payload:hp openrouter(zdr.config &) %turn ~))))
+      (expect-eq !>(`expected) !>((plugins (payload:hp openrouter(zdr.config |) %turn ~))))
+      %+  expect-eq  !>(`expected)
+      !>((plugins (payload:hp openrouter(url.config basic-url:hp) %turn ~)))
+      (expect-eq !>(~) !>((plugins (payload:hp openrouter(items ~[[%user 'Hi']]) %turn ~))))
+      (expect !>((carries-images:hp pictures %turn)))
+      (expect-eq !>(~) !>((plugins (payload:hp pictures %turn ~))))
+      (expect-eq !>(~) !>((plugins (payload:hp openrouter %compaction ~))))
+      %+  expect-eq  !>(~)
+      !>((plugins (payload-with-images:hp openrouter %turn ~ ~ ~ ~ | |)))
+      %+  expect-eq  !>(~)
+      !>((plugins (payload:hp openrouter(url.config 'https://api.anthropic.com/v1/messages') %turn ~)))
+      %+  expect-eq  !>(~)
+      !>((plugins (payload:hp openrouter(url.config 'https://api.openai.com/v1/responses') %turn ~)))
+  ==
 ++  test-tool-result-images-require-the-verified-model-and-route
   =/  cfg  builtin-config:policy
   =.  model.cfg  'deepseek/deepseek-v4.1-flash-1017'
