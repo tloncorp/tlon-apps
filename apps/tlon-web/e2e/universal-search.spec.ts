@@ -200,7 +200,9 @@ test('an open search follows another member editing and deleting a note', async 
   await pending.continue();
   const response = await pending.request().response();
   const page = (await response?.json()) as {
-    hits?: Array<{ doc: { target: { note?: { id: number } }; snippet: string } }>;
+    hits?: Array<{
+      doc: { target: { note?: { id: number } }; snippet: string };
+    }>;
   };
   const noteHit = page.hits?.find((hit) => 'note' in hit.doc.target);
   expect(noteHit?.doc.snippet).toMatch(/bright\s+violet/i);

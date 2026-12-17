@@ -252,7 +252,9 @@ export const getSearchNotes = createReadQuery(
     const authorFilter =
       from || authors
         ? or(
-            authors?.length ? inArray(notesNotes.updatedBy, authors) : undefined,
+            authors?.length
+              ? inArray(notesNotes.updatedBy, authors)
+              : undefined,
             from
               ? sql`instr(lower(${notesNotes.updatedBy}),${from}) > 0`
               : undefined
