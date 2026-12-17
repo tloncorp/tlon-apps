@@ -46,9 +46,9 @@ badge. Older messages with a bare-ship author keep it.
 With Kernel browser access, the configured owner's interactive turns
 in DMs, channels and threads also list `kernel-browser`,
 `kernel-browser-secure-entry` and `kernel-browser-payments`. A Tlon turn that
-can read skills and is granted the `doc-inspector` MCP server or the ship's
-`~<ship>-mcp` proxy server also lists `document-inspector`, which covers both
-routes. The desk ships these skills' instructions from
+can read skills and is granted the enabled `doc-inspector` MCP server or the
+ship's enabled `~<ship>-mcp` proxy server also lists `document-inspector`,
+which covers both routes. The desk ships these skills' instructions from
 `packages/harness/skills/`, so a desk update refreshes them on existing moons.
 As with the product guide, an installed skill of the same name takes
 precedence.

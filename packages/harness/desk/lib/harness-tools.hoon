@@ -76,15 +76,16 @@
   ?.  (browser-granted tools)  ~
   ?.  (scheduled-browser tools)  browser-skills
   (my ~[['kernel-browser' (~(got by browser-skills) 'kernel-browser')]])
-::  +granted-skills: the desk's skills a turn's .tools grant. The document
-::  inspector is reached directly or through this ship's MCP proxy, whose
-::  server id is .proxy.
+::  +granted-skills: the desk's skills a turn's .tools grant, with the
+::  document inspector's when .inspector, as +inspector-served in
+::  harness-effects says, since the grant alone can't tell whether the
+::  server is enabled or is this ship's proxy.
 ::
 ++  granted-skills
-  |=  [tools=(list tool-grant:h) proxy=@t]
+  |=  [tools=(list tool-grant:h) inspector=?]
   ^-  (map @t skill:h)
   =/  granted  (granted-browser-skills tools)
-  ?.  |((mcp-granted 'doc-inspector' tools) (mcp-granted proxy tools))  granted
+  ?.  inspector  granted
   %+  ~(put by granted)  'document-inspector'
   ['Read before reading a large or binary document (PDF, Office, ZIP) by URL.' '']
 ++  owner-tools

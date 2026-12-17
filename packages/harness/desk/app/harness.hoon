@@ -1220,13 +1220,15 @@
 ::  +guide-form: what +with-guide:hp adds to a request of .sid: nothing
 ::  unless +guide-due, and otherwise the paragraph's form for the owner's
 ::  private conversations, as +session-private tells them, or for others,
-::  with this ship's MCP proxy server id.
+::  with whether .tools reach the document inspector. read_skill asks
+::  +inspector-served:effects the same, so the catalog lists the skill only
+::  when the turn can read it.
 ::
 ++  guide-form
   |=  [sid=session-id:h kind=request-kind:h tools=(list tool-grant:h)]
   ^-  guide:hp
   ?.  (guide-due sid kind tools)  %none
-  :_  (id:local-mcp-lib our.bowl)
+  :_  (inspector-served:effects tools)
   ?:((session-private sid) %private %shared)
 ::  The general rule for any hand: no ceiling, or one that grants %cron. The
 ::  Tlon hand never puts %cron in a ceiling, so on Tlon only a conversation

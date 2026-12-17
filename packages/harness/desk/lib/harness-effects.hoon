@@ -86,6 +86,19 @@
   |=  [id=mcp-server-id:h server=mcp-server:h]
   ?.  &(enabled.server (mcp-granted:ht id tools))  ~
   `[id name.server]
+::  +inspector-served: whether .tools reach the document inspector through
+::  a server +granted-servers lists: its own, or this ship's MCP proxy. A
+::  grant saved for a server that is now disabled, or one registered under
+::  the proxy's id at another URL, does not count.
+::
+++  inspector-served
+  |=  tools=(list tool-grant:h)
+  ^-  ?
+  %+  lien  (granted-servers tools)
+  |=  [id=mcp-server-id:h name=@t]
+  ?|  =('doc-inspector' id)
+      (aggregate:local-mcp our.bowl id (~(got by mcp-servers) id))
+  ==
 ::
 ++  current-time
   |=  now=@da
@@ -145,7 +158,8 @@
   ==
 ::  +read-skill: a skill in .skills by name. With .guide, a name it lacks
 ::  may resolve to the product guide or another skill on this desk.
-::  Those follow the turn's grants, as +granted-skills:ht finds them.
+::  Those follow the turn's grants, as +granted-skills:ht finds them; the
+::  document inspector's also needs +inspector-served, as in the catalog.
 ::  The guide's page on the bot, read from the desk, ends with +bot-commands.
 ::
 ++  read-skill
@@ -158,7 +172,7 @@
   =/  missing  (cat 3 'error: no such skill: ' u.name)
   ?.  guide  missing
   =/  file=(unit path)
-    ?:  (~(has by (granted-skills:ht tools (id:local-mcp our.bowl))) u.name)
+    ?:  (~(has by (granted-skills:ht tools (inspector-served tools))) u.name)
       `/skills/[`@ta`u.name]/txt
     (guide-file u.name)
   ?~  file  missing

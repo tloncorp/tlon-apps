@@ -10,10 +10,10 @@
 +$  model-info  [id=@t context=(unit @ud)]
 ::  $guide: whether a request gets +with-guide's additions, in which form
 ::  of +tlon-paragraph (%private in the owner's private conversations,
-::  %shared in any other), and this ship's MCP proxy server id, which
-::  decides whether the document inspector skill is listed
+::  %shared in any other), and whether the turn's servers serve the document
+::  inspector, which lists its skill
 ::
-+$  guide  $@(%none [form=?(%private %shared) proxy=@t])
++$  guide  $@(%none [form=?(%private %shared) inspector=?])
 ::  Reported prompt usage anchors the active context. Unmeasured items reserve
 ::  one token per encoded byte. Current instructions, tools, memory and a
 ::  hand's reference are already in that report, so they aren't counted
@@ -236,15 +236,15 @@
 ::  skills catalog, unless a skill of that name is already in .skills. The
 ::  guide's files are in the desk, read with read_skill, and only its entry
 ::  is listed. It also lists the desk's skills that +granted-skills:ht finds
-::  in the turn's grants. Installed entries take precedence. These additions
-::  are stable on turns with the same grants and guide form, preserving the
-::  provider's cached prefix. None are saved.
+::  in the turn's grants and .guide's inspector flag. Installed entries take
+::  precedence. These additions are stable on turns with the same grants and
+::  guide value, preserving the provider's cached prefix. None are saved.
 ::
 ++  with-guide
   |=  [=view:h skills=(map @t skill:h) =guide]
   ^-  [listed=(map @t skill:h) =view:h]
   ?:  ?=(%none guide)  [skills view]
-  =.  skills  (~(uni by (granted-skills:ht tools.config.view proxy.guide)) skills)
+  =.  skills  (~(uni by (granted-skills:ht tools.config.view inspector.guide)) skills)
   :-  ?:  (~(has by skills) name:tg)  skills
       (~(put by skills) name:tg [description:tg ''])
   =/  paragraph  (tlon-paragraph ?=(%private form.guide))
