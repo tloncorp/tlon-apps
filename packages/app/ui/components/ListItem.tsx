@@ -139,10 +139,10 @@ const ListItemChatTitle = styled(ListItemTitle, {
 
 const ListItemChatMainContent = styled(ListItemMainContent, {
   name: 'ListItemChatMainContent',
-  justifyContent: 'flex-start',
-  paddingTop: '$s',
-  // Ochre's 14 between the lines, less the title's 1pt bottom padding.
-  gap: 13,
+  justifyContent: 'center',
+  // 9 between the lines, a third under Ochre's 14, with the title's 1pt
+  // bottom padding.
+  gap: '$m',
 });
 
 const ListItemChatSubtitle = styled(ListItemSubtitle, {
