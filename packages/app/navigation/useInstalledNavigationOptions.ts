@@ -3,7 +3,7 @@ import {
   NavigationRouteContext,
   type ParamListBase,
 } from '@react-navigation/native';
-import { useContext, useLayoutEffect } from 'react';
+import { useContext, useLayoutEffect, useRef } from 'react';
 
 /**
  * Installs screen-owned options on the route that owns the native header.
@@ -56,6 +56,13 @@ export function useInstalledNavigationOptions(
     routeKey,
   ]);
 
+  // A paused owner has handed the header to another, so going away it leaves
+  // that one's options in place.
+  const pausedRef = useRef(paused);
+  useLayoutEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
   useLayoutEffect(() => {
     if (!enabled || !navigation || !optionsNavigation || !resetOptions) {
       return;
@@ -76,6 +83,7 @@ export function useInstalledNavigationOptions(
       // stack is animating that route away makes the outgoing header jump.
       if (
         !routeIsBeingRemoved &&
+        !pausedRef.current &&
         (navigation.isFocused == null || navigation.isFocused())
       ) {
         optionsNavigation.setOptions(resetOptions);

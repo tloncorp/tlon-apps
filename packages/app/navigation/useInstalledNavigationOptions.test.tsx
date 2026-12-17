@@ -9,7 +9,7 @@ import {
   createNavigatorFactory,
   useNavigationBuilder,
 } from '@react-navigation/core';
-import { Fragment, useContext, useMemo } from 'react';
+import { Fragment, useContext, useMemo, useState } from 'react';
 import { ReactTestRenderer, act, create } from 'react-test-renderer';
 import {
   afterAll,
@@ -97,6 +97,31 @@ function MainTabs() {
   );
 }
 
+const hidden = { title: 'hidden' };
+
+function PausableOwner({ title, paused }: { title: string; paused: boolean }) {
+  const navigation = useContext(NavigationContext);
+  const options = useMemo(() => ({ title }), [title]);
+  useInstalledNavigationOptions(navigation, options, true, hidden, paused);
+  return null;
+}
+
+let setChatShown: (shown: boolean) => void = () => {};
+
+// A chat with the workspace panel open over it: the panel holds the header,
+// and the chat's own header is paused, then unmounts while the next chat
+// loads.
+function ChatUnderPanel() {
+  const [chatShown, setShown] = useState(true);
+  setChatShown = setShown;
+  return (
+    <>
+      {chatShown ? <PausableOwner title="Chat" paused /> : null}
+      <PausableOwner title="Panel" paused={false} />
+    </>
+  );
+}
+
 describe('useInstalledNavigationOptions', () => {
   let renderer: ReactTestRenderer | undefined;
 
@@ -161,5 +186,23 @@ describe('useInstalledNavigationOptions', () => {
     act(() => navigation.goBack());
     expect(navigation.getCurrentRoute()?.name).toBe('ChatList');
     expect(mainTabsHeaderTitle()).toBe('Home');
+  });
+
+  it('keeps the header when a paused owner goes away', () => {
+    act(() => {
+      renderer = create(
+        <BaseNavigationContainer>
+          <Stack.Navigator>
+            <Stack.Screen name="ChatUnderPanel" component={ChatUnderPanel} />
+          </Stack.Navigator>
+        </BaseNavigationContainer>
+      );
+    });
+    const title = () =>
+      renderer?.root.findByProps({ routeName: 'ChatUnderPanel' }).props.title;
+    expect(title()).toBe('Panel');
+
+    act(() => setChatShown(false));
+    expect(title()).toBe('Panel');
   });
 });
