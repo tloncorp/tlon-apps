@@ -724,7 +724,9 @@ A session can span multiple user requests. A turn can use several sessions.
   `browser_session_create` and group action latency by operation.
 - `browser_result` distinguishes `ok`, `http-error`, `rpc-error`, `tool-error`
   (MCP `isError`), `error`, `cancelled`, `uncertain`, `unknown` and `returned`.
-  An unreadable envelope or one over 256 KiB yields `unknown`. The computer
+  An unreadable envelope or one over 256 KiB yields `unknown`. MCP tool results
+  require a `content` array and a boolean `isError` when present. Violations
+  yield `unknown` and leave earlier errors unresolved. The computer
   projection strips the original envelope and hand tools can return an
   owner's decision. Their ordinary receipts yield `returned`, which cannot
   demonstrate recovery. Use the hand's decision for the actual handoff outcome.

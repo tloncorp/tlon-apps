@@ -340,7 +340,7 @@
   =/  data  (tool-fields:observe tag)
   =/  info  (need browser.tag)
   =/  opened=detail:bo  ['browser_session_create' %session %direct '']
-  =/  body  'HTTP 200\0a\0a{"id":1,"result":{"structuredContent":{"session_id":"PRIVATE_ID"}}}'
+  =/  body  'HTTP 200\0a\0a{"id":1,"result":{"content":[],"structuredContent":{"session_id":"PRIVATE_ID"}}}'
   ;:  weld
       (expect-eq !>('kernel-browser/kernel_playwright_execute') !>(subtool.tag))
       (expect-eq !>(%local) !>(route.info))
@@ -366,10 +366,21 @@
           [%llm-completed 1 %tool-calls [3 4] [%assistant '' ~[first]]]
       ==
     (turn-rollup:observe log [%reply 'ok'] | browser-decode)
+  =/  retry  first(id 'b')
+  =/  malformed
+    |=  body=@t
+    (expect-eq !>([8 10 2 1 'abandoned' 2 0 1 1 1]) !>((run retry body)))
   ;:  weld
       (expect-eq !>([8 10 2 1 'abandoned' 2 0 1 1 0]) !>((run other ok)))
-      (expect-eq !>([8 10 2 1 'self_recovered' 2 0 1 0 0]) !>((run first(id 'b') ok)))
-      (expect-eq !>([8 10 2 1 'abandoned' 2 0 1 1 1]) !>((run first(id 'b') 'HTTP 200\0a\0a{')))
+      (expect-eq !>([8 10 2 1 'self_recovered' 2 0 1 0 0]) !>((run retry ok)))
+      %+  expect-eq
+        !>((run retry ok))
+      !>((run retry 'HTTP 200\0a\0a{"id":1,"result":{"content":[],"isError":false}}'))
+      (malformed 'HTTP 200\0a\0a{')
+      (malformed 'HTTP 200\0a\0a{"id":1,"result":{}}')
+      (malformed 'HTTP 200\0a\0a{"id":1,"result":{"content":{}}}')
+      (malformed 'HTTP 200\0a\0a{"id":1,"result":{"content":[],"isError":"true"}}')
+      (malformed 'HTTP 200\0a\0a{"id":1,"result":{"content":[],"isError":null}}')
       (expect-eq !>(2) !>(tool-errors:(run other 'HTTP 503\0a\0aPRIVATE')))
       (expect-eq !>(2) !>(tool-errors:(run other 'HTTP 200\0a\0a{"id":1,"error":{"code":1}}')))
       (expect-eq !>(1) !>(unresolved.stats:(run (local-call 'c' 'calendar' '{}') ok)))

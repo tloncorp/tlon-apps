@@ -78,7 +78,10 @@
   ?^  (get:w u.reply 'error')  [%rpc-error '']
   =/  result  (get:w u.reply 'result')
   ?.  ?=([~ %o *] result)  [%unknown '']
-  ?:  =(`[%b &] (get:w u.result 'isError'))  [%tool-error '']
+  ?.  ?=([~ %a *] (get:w u.result 'content'))  [%unknown '']
+  =/  flag=json  (fall (get:w u.result 'isError') [%b |])
+  ?.  ?=([%b *] flag)  [%unknown '']
+  ?:  p.flag  [%tool-error '']
   ?.  =('browser_session_create' op.info)  [%ok '']
   =/  handle  (session-key (fall (get:w u.result 'structuredContent') ~))
   ?:(=('' handle) [%unknown ''] [%ok handle])
