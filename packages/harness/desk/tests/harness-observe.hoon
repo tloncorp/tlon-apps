@@ -1,6 +1,12 @@
 /-  h=harness, l=logs, hh=harness-hand
-/+  *test, observe=harness-observe, failure=harness-failure
+/+  *test, observe=harness-observe, failure=harness-failure,
+    bindings=harness-effects, bo=harness-browser-observe
 |%
+++  decode
+  ~(browser-call bindings [*bowl:gall ~])
+++  subtool-of
+  |=  [name=@t args=@t]
+  subtool:(tool-label:observe ['id' name args] decode)
 ++  test-routine-events-are-silent
   =/  events=(list event:h)
     :~  [%llm-requested 1 %turn]
@@ -119,7 +125,7 @@
   =/  input=admitted-input:h  [0v1 [%acp 'client'] ~ ~ now.bowl [%user 'hi']]
   =/  step
     |=  [clocks=active:observe delay=@dr e=event:h]
-    +:(advance:observe bowl(now (add now.bowl delay)) clocks 'sid' e ~)
+    +:(advance:observe bowl(now (add now.bowl delay)) clocks 'sid' e ~ decode)
   =/  clocks  (step ~ ~s2 [%input-received input])
   =.  clocks  (step clocks ~s2 [%llm-routed 0 *config:h])
   =/  calls=(list tool-call:h)  ~[['a' 'calculate' '{}'] ['b' 'calculate' '{}']]
@@ -141,10 +147,14 @@
   =/  call=tool-call:h  ['PRIVATE_ID' 'PRIVATE_TOOL' '{}']
   =/  result=event:h  [%llm-completed 1 %tool-calls [2 1] [%assistant '' ~[call]]]
   =/  [unmeasured=(list card:agent:gall) clocks=active:observe]
-    (track:observe bowl ~ sessions sessions ~[(update-card result)] (resolver-for:observe bowl *state:hh ~))
+    %:  track:observe  bowl  ~  sessions  sessions
+      ~[(update-card result)]  (resolver-for:observe bowl *state:hh ~)  decode
+    ==
   =/  ended=event:h  [%tool-completed id.call name.call 'rejected: PRIVATE_DATA']
   =/  [cards=(list card:agent:gall) remaining=active:observe]
-    (track:observe bowl(now (add now.bowl ~s1)) clocks sessions sessions ~[(update-card ended)] (resolver-for:observe bowl *state:hh clocks))
+    %:  track:observe  bowl(now (add now.bowl ~s1))  clocks  sessions  sessions
+      ~[(update-card ended)]  (resolver-for:observe bowl *state:hh clocks)  decode
+    ==
   =/  c  (snag 0 cards)
   ?>  ?=([%pass * %agent [@ %logs] %poke %log-span-1 *] c)
   =/  report  !<(span:l +127.c)
@@ -228,19 +238,19 @@
   ==
 ++  test-tool-subtool-and-error-classification-stay-allowlisted
   ;:  weld
-      (expect-eq !>('history') !>((subtool-of:observe 'tlon' '{"action":"history","ship":"~nec"}')))
-      (expect-eq !>('unknown') !>((subtool-of:observe 'tlon' '{"action":"PRIVATE_ACTION"}')))
+      (expect-eq !>('history') !>((subtool-of 'tlon' '{"action":"history","ship":"~nec"}')))
+      (expect-eq !>('unknown') !>((subtool-of 'tlon' '{"action":"PRIVATE_ACTION"}')))
       %+  expect-eq
         !>('kernel-browser/kernel_computer_click')
-      !>  %+  subtool-of:observe  'call_mcp_tool'
+      !>  %+  subtool-of  'call_mcp_tool'
           '{"server":"kernel-browser","name":"kernel_computer_click"}'
       %+  expect-eq
         !>('unknown')
-      !>((subtool-of:observe 'call_mcp_tool' '{"server":"PRIVATE_ID","name":"PRIVATE_TOOL"}'))
+      !>((subtool-of 'call_mcp_tool' '{"server":"PRIVATE_ID","name":"PRIVATE_TOOL"}'))
       %+  expect-eq
         !>('unknown')
-      !>((subtool-of:observe 'call_mcp_tool' '{"server":"kernel-browser","name":"PRIVATE_TOOL"}'))
-      (expect-eq !>('') !>((subtool-of:observe 'calculate' '{"expr":"1+1"}')))
+      !>((subtool-of 'call_mcp_tool' '{"server":"kernel-browser","name":"PRIVATE_TOOL"}'))
+      (expect-eq !>('') !>((subtool-of 'calculate' '{"expr":"1+1"}')))
       %+  expect-eq
         !>([kind='missing_arg' arg=`'action'])
       !>((classify-tool-error:observe 'error: missing required argument "action"; use action help'))
@@ -294,17 +304,147 @@
     ==
   ;:  weld
       %+  expect-eq
-        !>([370 55 3 1 'self_recovered'])
-      !>((turn-rollup:observe recovered-log [%reply 'ok'] |))
+        !>([370 55 3 1 'self_recovered' *browser-stats:observe])
+      !>((turn-rollup:observe recovered-log [%reply 'ok'] | decode))
       %+  expect-eq
-        !>([220 30 2 1 'abandoned'])
-      !>((turn-rollup:observe abandoned-log [%reply 'sorry'] |))
+        !>([220 30 2 1 'abandoned' *browser-stats:observe])
+      !>((turn-rollup:observe abandoned-log [%reply 'sorry'] | decode))
       %+  expect-eq
-        !>([360 45 3 2 'repeated_abandoned'])
-      !>((turn-rollup:observe repeated-log [%reply 'sorry'] |))
+        !>([360 45 3 2 'repeated_abandoned' *browser-stats:observe])
+      !>((turn-rollup:observe repeated-log [%reply 'sorry'] | decode))
       %+  expect-eq
-        !>([220 30 2 1 'terminal'])
-      !>((turn-rollup:observe abandoned-log [%failure 'boom'] |))
+        !>([220 30 2 1 'terminal' *browser-stats:observe])
+      !>((turn-rollup:observe abandoned-log [%failure 'boom'] | decode))
+  ==
+++  browser-decode
+  =/  registry=(map mcp-server-id:h mcp-server:h)
+    (my ~[['~zod-mcp' ['Local' 'urbit://~zod/mcp-proxy' ~ &]]])
+  =/  b=bowl:gall  *bowl:gall
+  ~(browser-call bindings [b(our ~zod) registry])
+::
+++  local-call
+  |=  [id=@t op=@t args=@t]
+  ^-  tool-call:h
+  :+  id  'call_mcp_tool'
+  %-  en:json:html
+  (pairs:enjs:format ~[['server' %s '~zod-mcp'] ['name' %s op] ['arguments' %s args]])
+::
+++  test-browser-labels-follow-the-registered-route-and-hide-private-data
+  =/  args  '{"session_id":"PRIVATE_ID","code":"PRIVATE_SCRIPT"}'
+  =/  prefixed  (local-call 'a' 'browser_kernel_playwright_execute' args)
+  =/  nested
+    %^  local-call  'b'  'mcp_call'
+    '{"name":"browser_kernel_playwright_execute","arguments":{"session_id":"PRIVATE_ID"}}'
+  =/  wrapped  (local-call 'c' 'call' '{"name":"browser_PRIVATE_NAME"}')
+  =/  tag  (tool-label:observe prefixed browser-decode)
+  =/  data  (tool-fields:observe tag)
+  =/  info  (need browser.tag)
+  =/  opened=detail:bo  ['browser_session_create' %session %direct '']
+  =/  body  'HTTP 200\0a\0a{"id":1,"result":{"content":[],"structuredContent":{"session_id":"PRIVATE_ID"}}}'
+  ;:  weld
+      (expect-eq !>('kernel-browser/kernel_playwright_execute') !>(subtool.tag))
+      (expect-eq !>(%local) !>(route.info))
+      (expect-eq !>(tag) !>((tool-label:observe nested browser-decode)))
+      (expect-eq !>('unknown') !>(subtool:(tool-label:observe prefixed decode)))
+      (expect-eq !>('unknown') !>(subtool:(tool-label:observe wrapped browser-decode)))
+      (expect !>(!=('' handle.info)))
+      (expect-eq !>([%ok handle.info]) !>((receipt:bo opened body)))
+      (expect !>(!(contains:failure (en:json:html (pairs:enjs:format data)) 'PRIVATE')))
+  ==
+::
+++  test-only-a-confirmed-browser-retry-in-the-same-session-recovers
+  =/  first  (local-call 'a' 'browser_kernel_playwright_execute' '{"session_id":"one"}')
+  =/  other  (local-call 'b' 'browser_kernel_playwright_execute' '{"session_id":"two"}')
+  =/  bad  'HTTP 200\0a\0a{"id":1,"result":{"isError":true,"content":[]}}'
+  =/  ok  'HTTP 200\0a\0a{"id":1,"result":{"content":[]}}'
+  =/  run
+    |=  [retry=tool-call:h body=@t]
+    =/  log=(list event:h)
+      :~  [%tool-completed id.retry name.retry body]
+          [%llm-completed 2 %tool-calls [5 6] [%assistant '' ~[retry]]]
+          [%tool-completed id.first name.first bad]
+          [%llm-completed 1 %tool-calls [3 4] [%assistant '' ~[first]]]
+      ==
+    (turn-rollup:observe log [%reply 'ok'] | browser-decode)
+  =/  retry  first(id 'b')
+  =/  malformed
+    |=  body=@t
+    (expect-eq !>([8 10 2 1 'abandoned' 2 0 1 1 1]) !>((run retry body)))
+  ;:  weld
+      (expect-eq !>([8 10 2 1 'abandoned' 2 0 1 1 0]) !>((run other ok)))
+      (expect-eq !>([8 10 2 1 'self_recovered' 2 0 1 0 0]) !>((run retry ok)))
+      %+  expect-eq
+        !>((run retry ok))
+      !>((run retry 'HTTP 200\0a\0a{"id":1,"result":{"content":[],"isError":false}}'))
+      (malformed 'HTTP 200\0a\0a{')
+      (malformed 'HTTP 200\0a\0a{"id":1,"result":{}}')
+      (malformed 'HTTP 200\0a\0a{"id":1,"result":{"content":{}}}')
+      (malformed 'HTTP 200\0a\0a{"id":1,"result":{"content":[],"isError":"true"}}')
+      (malformed 'HTTP 200\0a\0a{"id":1,"result":{"content":[],"isError":null}}')
+      (expect-eq !>(2) !>(tool-errors:(run other 'HTTP 503\0a\0aPRIVATE')))
+      (expect-eq !>(2) !>(tool-errors:(run other 'HTTP 200\0a\0a{"id":1,"error":{"code":1}}')))
+      (expect-eq !>(1) !>(unresolved.stats:(run (local-call 'c' 'calendar' '{}') ok)))
+  ==
+::
+++  test-browser-errors-and-cost-survive-a-normal-reply
+  =/  b=bowl:gall  *bowl:gall
+  =.  b  b(our ~zod, now ~2026.9.17)
+  =/  call  (local-call 'a' 'browser_browser_session_create' '{}')
+  =/  bad  'HTTP 200\0a\0a{"id":1,"result":{"isError":true,"content":["PRIVATE"]}}'
+  =/  log=(list event:h)
+    :~  [%llm-completed 2 %stop [20 5] [%assistant 'PRIVATE' ~]]
+        [%tool-completed 'a' name.call bad]
+        [%llm-completed 1 %tool-calls [10 3] [%assistant '' ~[call]]]
+    ==
+  =/  run=open-turn:observe  [1 1 (sub now.b ~s3) %acp ~ ~ ~ ~]
+  =/  cards
+    %:  settled:observe  b  'sid'  log  run  [%reply 'PRIVATE']  |
+      |=(who=@p =(who ~zod))  browser-decode
+    ==
+  =/  data  fields:(snag 0 (told cards))
+  ;:  weld
+      (expect-eq !>([%s 'reply']) !>((~(got by data) 'execution')))
+      (expect-eq !>([%n '1']) !>((~(got by data) 'browser_calls')))
+      (expect-eq !>([%n '1']) !>((~(got by data) 'browser_errors')))
+      (expect-eq !>([%n '1']) !>((~(got by data) 'browser_unresolved')))
+      (expect-eq !>([%n '30']) !>((~(got by data) 'total_prompt_tokens')))
+      (expect-eq !>([%n '8']) !>((~(got by data) 'total_completion_tokens')))
+  ==
+::
+++  test-browser-handoff-connects-request-and-receipt-without-the-form
+  =/  b=bowl:gall  *bowl:gall
+  =.  b  b(our ~zod, now ~2026.9.17)
+  =/  input=admitted-input:h  [0v1 [%acp 'client'] ~ ~ now.b [%user 'hi']]
+  =/  call=tool-call:h
+    ['PRIVATE_CALL' 'browser_secure_entry' '{"session_id":"PRIVATE_ID","markers":["PRIVATE"]}']
+  =/  step
+    |=  [clocks=active:observe e=event:h]
+    (advance:observe b clocks 'PRIVATE_SID' e ~ decode)
+  =/  clocks  +:(step ~ [%input-received input])
+  =/  result=event:h  [%llm-completed 1 %tool-calls [1 1] [%assistant '' ~[call]]]
+  =/  [started=(list card:agent:gall) active=active:observe]  (step clocks result)
+  =.  active  +:(step active [%tool-requested-2 2 id.call name.call])
+  =/  finish  -:(step active [%tool-completed id.call name.call 'PRIVATE_RESULT'])
+  =/  hand
+    %:  browser-handoff:observe  b(now (add now.b ~s5))  'PRIVATE_SID'  2  call
+      now.b  %resolved  %cancelled  %check
+    ==
+  =/  stage  fields:(snag 0 (told started))
+  =/  end-data  fields:(snag 0 (told finish))
+  =/  fields  fields:(snag 0 (told ~[hand]))
+  ;:  weld
+      (expect-eq !>([%s 'handoff']) !>((~(got by stage) 'browser_family')))
+      (expect-eq !>([%s 'cancelled']) !>((~(got by fields) 'outcome')))
+      (expect-eq !>([%s 'check']) !>((~(got by fields) 'browser_phase')))
+      (expect-eq !>([%s 'returned']) !>((~(got by end-data) 'outcome')))
+      (expect-eq !>([%n '5000']) !>((~(got by fields) 'duration_ms')))
+      %+  expect-eq
+        !>((~(got by fields) 'browser_handoff'))
+      !>((~(got by end-data) 'browser_handoff'))
+      %-  expect
+      !>  %+  levy  `(list (map @t json))`~[stage end-data fields]
+          |=  data=(map @t json)
+          !(contains:failure (en:json:html (pairs:enjs:format ~(tap by data))) 'PRIVATE')
   ==
 ++  test-surface-and-actor-role-segment-turns
   =/  is-owner  |=(who=@p =(who ~nec))

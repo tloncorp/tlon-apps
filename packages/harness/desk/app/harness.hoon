@@ -217,7 +217,9 @@
           (weld cards (queued:observe bowl before-hands hands))
         =^  spans  trace-clocks
           ?:  =(before-sessions sessions)  [~ trace-clocks]
-          (track:observe bowl trace-clocks before-sessions sessions cards trace-resolver:hc)
+          %:  track:observe  bowl  trace-clocks  before-sessions  sessions
+            cards  trace-resolver:hc  browser-call:effects
+          ==
         =^  cards  codex-refresh  (arm-codex-lookups:hc cards)
         [(dispatch:observe bowl (weld cards spans)) this]
   ::
@@ -6358,7 +6360,9 @@
   =.  references  (~(del by references) sid)
   =.  unseen  (~(del by unseen) sid)
   =/  observed
-    (execution:observe bowl sid log.u.current u.result %hand scheduled trace-resolver is-owner)
+    %:  execution:observe  bowl  sid  log.u.current  u.result  %hand
+      scheduled  trace-resolver  is-owner  browser-call:effects
+    ==
   ::  The reply of a run whose schedule posts none stays in its run.
   =/  kept=?
     ?.  ?=(%reply -.u.result)  |
@@ -9121,7 +9125,7 @@
   =/  observed
     ?.  changed  ~
     %:  native-root:observe  bowl  sid  log:(need-session sid)
-      trace-resolver  (~(has by acp-prompts) sid)  is-owner
+      trace-resolver  (~(has by acp-prompts) sid)  is-owner  browser-call:effects
     ==
   =^  child-result  state  (settle-sub sid)
   =^  peer-answers  state  (settle-asks sid)
@@ -9158,7 +9162,9 @@
     =/  result=json  (pairs:enjs:format ~[['stopReason' %s stop]])
     (acp-result-card:wire-codec connection.u.prompt request-id.u.prompt result)
   =/  observed
-    (execution:observe bowl sid log.u.found u.outcome %acp | trace-resolver is-owner)
+    %:  execution:observe  bowl  sid  log.u.found  u.outcome  %acp
+      |  trace-resolver  is-owner  browser-call:effects
+    ==
   [(weld (snoc updates finish) observed) state]
 ::
 ::

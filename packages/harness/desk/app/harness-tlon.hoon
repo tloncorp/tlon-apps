@@ -1749,6 +1749,8 @@
     (emit:engine [%pass /tlon-hooks/(scot %uv id) %agent [our.bowl %channels-server] %leave ~])
   =?  engine  (awaiting-owner:engine body.receipt)
     (emil:engine (owner-leave id))
+  =?  engine  =('browser_share' name.call.request.receipt)
+    (observe-browser:engine id %resolved %uncertain)
   =.  tool-receipts.engine
     (~(put by tool-receipts.engine) id receipt(stage %uncertain, body body))
   (emit:engine [%give %fact ~[/tools/(scot %uv id)] %noun !>(body)])
@@ -1871,24 +1873,40 @@
   ?:  ?=(%channel -.to.u.lane)  `[%dm u.owner.policy ~]
   `to.u.lane
 ::
+++  observe-browser
+  |=  [id=@uv stage=@tas status=@tas]
+  ^+  cor
+  =/  receipt  (~(got by tool-receipts) id)
+  =*  req  request.receipt
+  =/  pending  (~(get by browser-entries) id)
+  =/  phase=@tas
+    ?^  pending  -.phase.u.pending
+    ?:  &(=(%resolved stage) =('browser_share' name.call.req) !=('' body.receipt))
+      %share
+    %request
+  %-  emit
+  (browser-handoff:observe bowl sid.req generation.req call.req at.receipt stage status phase)
+::
 ++  start-browser-entry
   |=  [request=tool-request:ad id=@uv tools=(list tool-grant:h)]
   ^+  cor
+  =.  cor  (observe-browser id %request %started)
   ?:  (gte ~(wyt by browser-entries) 8)
-    (finish-tool id 'error: too many pending browser handoffs')
+    (close-browser-entry id %failed 'error: too many pending browser handoffs')
   ?:  %+  lien  ~(tap in ~(key by browser-entries))
       |=(key=@uv =(sid.request sid.request:(~(got by tool-receipts) key)))
-    (finish-tool id 'error: this conversation already has a pending browser handoff')
+    %^  close-browser-entry  id  %failed
+    'error: this conversation already has a pending browser handoff'
   =/  server  (browser-route:browser our.bowl tools)
-  ?~  server  (finish-tool id 'rejected: no granted Kernel browser server')
+  ?~  server  (close-browser-entry id %rejected 'rejected: no granted Kernel browser server')
   =/  configured  (browser-server u.server)
-  ?~  configured  (finish-tool id 'error: the Kernel browser server is unavailable')
+  ?~  configured  (close-browser-entry id %failed 'error: the Kernel browser server is unavailable')
   ::  Keep the chosen route through polling and revocation, even after reload.
   =/  receipt  (~(got by tool-receipts) id)
   =.  tool-receipts  (~(put by tool-receipts) id receipt(body u.server))
   ?:  =('browser_share' name.call.request)
     =/  session  (mole |.((session-id:browser (need (de:json:html args.call.request)))))
-    ?~  session  (finish-tool id 'error: provide the Kernel browser session ID')
+    ?~  session  (close-browser-entry id %failed 'error: provide the Kernel browser session ID')
     %:  send-browser-request  id  [%prepare (local-viewer:browser u.configured)]
       (mcp-request:browser u.configured 'browser_session_live_view' ~[['session_id' %s u.session]])
     ==
@@ -1896,10 +1914,12 @@
     (send-browser-request id [%payment ~] (mcp-request:browser u.configured 'wallet_connect' ~))
   ?:  =('browser_request_payment' name.call.request)
     =/  args  (mole |.((payment-arguments:browser args.call.request)))
-    ?~  args  (finish-tool id 'error: provide the Kernel payment request arguments')
+    ?~  args  (close-browser-entry id %failed 'error: provide the Kernel payment request arguments')
     (send-browser-request id [%payment ~] (mcp-request:browser u.configured 'payment_request' args.u.args))
   =/  input  (mole |.((arguments:browser name.call.request args.call.request)))
-  ?~  input  (finish-tool id 'error: provide a browser session and the required form arguments')
+  ?~  input
+    %^  close-browser-entry  id  %failed
+    'error: provide a browser session and the required form arguments'
   ?:  ?=(%saved -.selected.u.input)
     =/  fetch  (authorize:browser u.configured session.u.input login.selected.u.input)
     (send-browser-request id [%authorize ~] fetch)
@@ -1948,8 +1968,9 @@
   /browser-entry/(scot %uv id)/(scot %da deadline)
 ::
 ++  close-browser-entry
-  |=  [id=@uv body=@t]
+  |=  [id=@uv status=@tas body=@t]
   ^+  cor
+  =.  cor  (observe-browser id %resolved status)
   =.  browser-entries  (~(del by browser-entries) id)
   (finish-tool id body)
 ::
@@ -1958,7 +1979,7 @@
   ^+  cor
   ?:  ?=(%revoke -.phase)  cor
   ?.  ?=(?(%post %wait %check) -.phase)
-    (close-browser-entry id 'rejected: secure-entry authority changed')
+    (close-browser-entry id %rejected 'rejected: secure-entry authority changed')
   ?:  ?=(%form -.result.phase)
     (send-browser-request id [%revoke ~] (revoke-request:browser url.result.phase))
   =/  receipt  (~(got by tool-receipts) id)
@@ -1975,7 +1996,8 @@
   ?.  ?|  =('browser_connect_wallet' name.call.request.receipt)
           =('browser_request_payment' name.call.request.receipt)
       ==
-    (close-browser-entry id (revocation-outcome:browser status))
+    %^  close-browser-entry  id  ?:(=(`200 status) %closed %uncertain)
+    (revocation-outcome:browser status)
   =/  wallet  (mole |.((wallet-reply:browser (wallet-session request.receipt) (need body))))
   =/  cancelled
     ?&  =(`200 status)
@@ -1985,7 +2007,7 @@
             =('failed' status.u.wallet)
         ==
     ==
-  %+  close-browser-entry  id
+  %^  close-browser-entry  id  ?:(cancelled %closed %uncertain)
   ?:  cancelled
     'Wallet request is closed. Check wallet_status or payment_status before continuing.'
   ?:  =('browser_connect_wallet' name.call.request.receipt)
@@ -2003,7 +2025,7 @@
     ?.  (gth bytes-read.response 32.768)  cor
     =.  cor  (emit [%pass (browser-wire id next.u.entry) %arvo %i %cancel-request ~])
     ?:  ?=(%revoke -.phase.u.entry)  (finish-browser-revocation id ~ ~)
-    (close-browser-entry id 'error: secure-entry service returned an oversized reply')
+    (close-browser-entry id %failed 'error: secure-entry service returned an oversized reply')
   ?:  ?=(%revoke -.phase.u.entry)
     =/  status  ?:  ?=(%finished -.response)  `status-code.response-header.response  ~
     =/  body=(unit @t)
@@ -2022,12 +2044,12 @@
   ?:  ?=(%payment -.phase.u.entry)
     =/  session  (wallet-session request.receipt)
     =/  uncertain  (wallet-uncertain request.receipt)
-    ?~  body  (close-browser-entry id uncertain)
+    ?~  body  (close-browser-entry id %uncertain uncertain)
     =/  wallet  (mole |.((wallet-reply:browser session u.body)))
-    ?~  wallet  (close-browser-entry id uncertain)
+    ?~  wallet  (close-browser-entry id %uncertain uncertain)
     =/  outcome  (wallet-outcome:browser ?=(~ session) status.u.wallet expires.u.wallet now.bowl)
     ?^  outcome  (finish-wallet id id.u.wallet u.outcome)
-    ?.  owner.u.wallet  (close-browser-entry id uncertain)
+    ?.  owner.u.wallet  (close-browser-entry id %uncertain uncertain)
     %:  post-browser-entry  id  u.recipient  [%payment id.u.wallet]
       ?~(session 'Your bot needs you to connect Stripe Link.' 'Your bot has a payment request for you to review.')
       (wallet-card:browser id.u.wallet)
@@ -2041,7 +2063,7 @@
       ?.  &(?=(^ wallet) =(id.target id.u.wallet))
         ?~  session  retry
         ?:  (gte now.bowl (purchase-poll-limit at.receipt))
-          (finish-wallet id id.target payment-unconfirmed:browser)
+          (finish-wallet id id.target [%uncertain payment-unconfirmed:browser])
         ::  Keep the check watchdog armed through an unreadable reply.
         cor
       =/  outcome  (wallet-outcome:browser ?=(~ session) status.u.wallet expires.u.wallet now.bowl)
@@ -2050,7 +2072,7 @@
     ?:  ?&  ?=(%finished -.response)
             (lien `(list @ud)`~[401 404 410] |=(code=@ud =(code status-code.response-header.response)))
         ==
-      (close-browser-entry id 'Secure entry expired or is no longer available.')
+      (close-browser-entry id %expired 'Secure entry expired or is no longer available.')
     =/  outcome  ?~(body ~ (outcome:browser u.body))
     ?^  outcome  (close-browser-entry id u.outcome)
     retry
@@ -2059,15 +2081,18 @@
     (share-browser id u.recipient args.call.request.receipt local.phase.u.entry body)
   =/  input  (arguments:browser name.call.request.receipt args.call.request.receipt)
   ?:  ?=(%authorize -.phase.u.entry)
-    ?~  body  (close-browser-entry id 'error: saved-login approval request was not confirmed')
+    ?~  body
+      (close-browser-entry id %failed 'error: saved-login approval request was not confirmed')
     ?.  =(`& (mole |.((approval-required:browser session.input u.body))))
-      (close-browser-entry id 'error: saved login could not be requested; check the current form, record and field mappings')
+      %^  close-browser-entry  id  %failed
+      'error: saved login could not be requested; check the current form, record and field mappings'
     =/  configured  (browser-server (receipt-server receipt))
-    ?~  configured  (close-browser-entry id 'error: the Kernel browser server is unavailable')
+    ?~  configured
+      (close-browser-entry id %failed 'error: the Kernel browser server is unavailable')
     (prepare-browser-entry id u.configured input)
-  ?~  body  (close-browser-entry id 'error: secure form preparation was not confirmed')
+  ?~  body  (close-browser-entry id %failed 'error: secure form preparation was not confirmed')
   =/  prepared  (mole |.((prepare-reply:browser session.input local.phase.u.entry selected.input u.body)))
-  ?~  prepared  (close-browser-entry id (prepare-error:browser u.body))
+  ?~  prepared  (close-browser-entry id %failed (prepare-error:browser u.body))
   %:  post-browser-entry  id  u.recipient  [%form result-url.u.prepared]
     ?:  ?=(%saved -.selected.input)
       'Your bot needs approval to use a saved login. Review it in Messenger.'
@@ -2081,7 +2106,8 @@
   =/  session  (session-id:browser (need (de:json:html raw)))
   =/  blob  (mole |.((session-card:browser session local (need body))))
   ?~  blob
-    (close-browser-entry id 'error: could not obtain the Open browser card for this session')
+    %^  close-browser-entry  id  %failed
+    'error: could not obtain the Open browser card for this session'
   =.  browser-entries  (~(del by browser-entries) id)
   =^  sent  cor  stamp
   %:  settle-tool  id
@@ -2113,9 +2139,10 @@
   ==
 ::
 ++  finish-wallet
-  |=  [id=@uv request-id=@t outcome=@t]
+  |=  [id=@uv request-id=@t outcome=resolution:browser]
   ^+  cor
-  (close-browser-entry id ?:(=('' request-id) outcome (rap 3 outcome ' Wallet request ID: ' request-id ~)))
+  %^  close-browser-entry  id  status.outcome
+  ?:(=('' request-id) text.outcome (rap 3 text.outcome ' Wallet request ID: ' request-id ~))
 ::
 ++  post-browser-entry
   |=  [id=@uv to=destination:t result=browser-result:t message=@t blob=@t]
@@ -2130,6 +2157,7 @@
   ^+  cor
   =/  entry  (~(get by browser-entries) id)
   ?.  &(?=(^ entry) ?=(%post -.phase.u.entry))  cor
+  =.  cor  (observe-browser id %card ?:(accepted %accepted %rejected))
   ?.  accepted  (revoke-browser-entry id phase.u.entry)
   cor(browser-entries (~(put by browser-entries) id [(add now.bowl ~s1) [%wait result.phase.u.entry]]))
 ::
@@ -2156,10 +2184,11 @@
   ?.  authorized  (revoke-browser-entry id phase.entry)
   ?:  ?=(?(%authorize %prepare) -.phase.entry)
     ?:  =('browser_share' name.call.request.receipt)
-      (close-browser-entry id 'error: Open browser card lookup timed out')
-    (close-browser-entry id 'uncertain: secure form preparation timed out; inspect the browser before trying again')
+      (close-browser-entry id %failed 'error: Open browser card lookup timed out')
+    %^  close-browser-entry  id  %uncertain
+    'uncertain: secure form preparation timed out; inspect the browser before trying again'
   ?:  ?=(%payment -.phase.entry)
-    (close-browser-entry id (wallet-uncertain request.receipt))
+    (close-browser-entry id %uncertain (wallet-uncertain request.receipt))
   ?:  ?=(%post -.phase.entry)
     (revoke-browser-entry id phase.entry)
   =/  target  result.phase.entry
@@ -2168,7 +2197,7 @@
     (revoke-browser-entry id phase.entry)
   =/  limit  (purchase-poll-limit at.receipt)
   ?:  &(purchase ?=(%payment -.target) ?=(%check -.phase.entry) (gte now.bowl limit))
-    (finish-wallet id id.target payment-unconfirmed:browser)
+    (finish-wallet id id.target [%uncertain payment-unconfirmed:browser])
   =/  deadline  (add now.bowl ~s12)
   =?  deadline  &(purchase (lth now.bowl limit))  (min deadline limit)
   =/  fetch=(unit request:http)
@@ -2176,7 +2205,9 @@
     =/  configured  (browser-server (receipt-server receipt))
     ?~  configured  ~
     `(mcp-request:browser u.configured 'payment_status' ~[['request_id' %s id.target]])
-  ?~  fetch  (close-browser-entry id 'The Kernel browser server is unavailable. Check payment_status before continuing.')
+  ?~  fetch
+    %^  close-browser-entry  id  %uncertain
+    'The Kernel browser server is unavailable. Check payment_status before continuing.'
   =.  browser-entries  (~(put by browser-entries) id [deadline [%check target]])
   (emit [%pass (browser-wire id deadline) %arvo %i %request u.fetch [0 0]])
 ::
@@ -3906,6 +3937,8 @@
     ?:  =('browser_share' name.call.request.u.receipt)
       'failed: Messenger rejected the Open browser card'
     (cat 3 'failed: native Tlon rejected the action; ' (error-text:~(. hook-tool bowl) u.p.sign))
+  =?  cor  =('browser_share' name.call.request.u.receipt)
+    (observe-browser id %resolved ?~(p.sign %shared %failed))
   (finish-tool id body)
 ::
 ++  group-pending

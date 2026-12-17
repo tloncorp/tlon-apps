@@ -694,8 +694,9 @@ are rejected, the reason describes the last rejection, such as
 try another model does not predict whether that request will succeed.
 
 Each `harness.tool.execution` span and record includes its elapsed time,
-active `model`, and `subtool` for known Tlon actions and ordinary Kernel
-browser calls through the `kernel-browser` registration. Other MCP calls and
+active `model`, and `subtool` for known Tlon actions and allowlisted Kernel
+operations through the direct registration or the registered local MCP
+proxy, including wrapped calls. Other MCP calls and
 unknown actions share the label `unknown`. Errors include an allowlisted
 `error_kind` and, for a missing action, `arg=action`.
 `harness.run.settled` and the root `harness.turn` span also carry `surface`
@@ -704,8 +705,52 @@ unknown actions share the label `unknown`. Errors include an allowlisted
 `total_prompt_tokens`, `total_completion_tokens`, `model_attempts`,
 `tool_errors`, and `tool_recovery` (`none`, `self_recovered`, `abandoned`,
 `repeated_abandoned`, `terminal`). A turn counts as `self_recovered` when every
-tool and subtool pair that failed later succeeded in the same turn. This
-heuristic cannot establish that the later call solved the original problem.
+identified tool and subtool pair that failed later succeeded in the same
+turn. An unknown operation cannot establish recovery. Browser retries must
+also match the hashed session when present. This heuristic cannot establish
+that the later call solved the original problem.
+
+#### Browser telemetry
+
+Use `trace_id` to follow a turn and `browser_session` to follow a browser
+across turns on one ship. The latter hashes the session handle from the
+create receipt or a later call. It is absent when the handle is unavailable.
+A session can span multiple user requests. A turn can use several sessions.
+
+- `harness.run.stage.waiting_on_tool` and `harness.tool.execution` carry
+  `browser_operation`, `browser_family` and `browser_route` (`direct`, `local`
+  or `tlon`) for recognized calls. Waiting starts when the model asks for
+  the tool, even if the head then refuses it. Filter creation latency to
+  `browser_session_create` and group action latency by operation.
+- `browser_result` distinguishes `ok`, `http-error`, `rpc-error`, `tool-error`
+  (MCP `isError`), `error`, `cancelled`, `uncertain`, `unknown` and `returned`.
+  An unreadable envelope or one over 256 KiB yields `unknown`. MCP tool results
+  require a `content` array and a boolean `isError` when present. Violations
+  yield `unknown` and leave earlier errors unresolved. The computer
+  projection strips the original envelope and hand tools can return an
+  owner's decision. Their ordinary receipts yield `returned`, which cannot
+  demonstrate recovery. Use the hand's decision for the actual handoff outcome.
+- `%harness-tlon` emits `harness.browser.handoff` at request, card
+  acknowledgement when applicable, and resolution. Join `browser_handoff`
+  to the corresponding tool execution. `duration_ms` is cumulative from
+  receipt of the request. Compare the accepted card with resolution to
+  separate preparation from time waiting for the owner and polling.
+  `browser_phase` identifies where the hand was in the protocol. Filter
+  `stage=resolved` before counting outcomes such as `filled`, `approved`,
+  `shared`, `cancelled`, `expired`, `failed` or `uncertain`. Sharing confirms
+  the card acknowledgement only. Approval does not confirm a purchase.
+- Only browser turns add `browser_calls` and `browser_handoffs` (requested
+  calls), `browser_errors` (failed receipts), `browser_unresolved` (distinct
+  operation/session pairs still missing a confirmed retry) and
+  `browser_unknown` (unknown or uncertain receipts) to `harness.run.settled`
+  and the root span. Settlement replays the journal against the current MCP
+  registry, so a registry change mid-turn can affect attribution. Duration
+  and token totals cover the whole turn. A normal reply, session release or
+  absence of tool errors cannot establish that the user's task succeeded.
+
+Browser telemetry excludes raw session and request handles, URLs, scripts,
+page text, screenshots, form values and wallet details. Keep hashes in
+structured fields, outside metric labels.
 
 When the ship observed the full turn, the settlement and root span split out
 `queue_ms` before execution, `model_ms` across all model requests including
