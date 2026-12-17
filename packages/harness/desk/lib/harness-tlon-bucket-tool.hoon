@@ -1,8 +1,4 @@
-::  Buckets: a group's shared files and folders, as the production CLI
-::  manages them. This ship's %buckets keeps a replica of each bucket it can
-::  read and forwards changes to the host. A file's bytes travel through
-::  Tlon's Memex service over HTTP, so reading or uploading them is not
-::  offered here.
+::  Native bucket manifests and group permissions. The hand transfers bytes.
 /-  b=buckets, g=groups-ver
 /+  spec=harness-tlon-tool, group-tool=harness-tlon-group-tool,
     policy=harness-tlon-group-policy
@@ -14,7 +10,7 @@
   =/  actions=(list @t)
     :~  'list_buckets'  'list_bucket_files'  'search_bucket_files'  'create_bucket'
         'create_bucket_folder'  'rename_bucket_entry'  'move_bucket_entry'
-        'delete_bucket_folder'  'set_bucket_writers'
+        'delete_bucket_folder'  'set_bucket_writers'  'delete_bucket'
     ==
   (lien actions |=(value=@t =(value action)))
 ::
@@ -40,6 +36,16 @@
   =/  change  (entry-change args action flag state)
   ?:  ?=(%| -.change)  [(cat 3 'error: ' p.change) ~]
   (command action [%bucket flag p.change] wire)
+::
+++  upload-target
+  |=  args=json
+  ^-  [flag=flag:b parent=(unit @ud) name=@t]
+  =/  =flag:b  (flag:spec (required:spec args 'bucket' 256))
+  ?>  .^(? %gu (weld agent /$))
+  ?>  .^(? %gu :(weld agent /joined/(scot %p ship.flag) /[name.flag]))
+  =/  parent  (folder args 'folder_id' (snapshot flag))
+  ?>  ?=(%& -.parent)
+  [flag p.parent (string:spec args 'name' '' 255)]
 ::
 ++  command
   |=  [action=@t act=a-buckets:b wire=wire]
@@ -101,7 +107,7 @@
           (turn (sort picked |=([a=entry:b z=entry:b] (aor name.a name.z))) entry-json)
       ==
       :*  'note'  %s
-          'Folders and files only; reading or uploading a file\'s contents is done in the app.'
+          'Use upload_to_bucket to add files. Read file contents in the app.'
       ==
   ==
 ::
@@ -165,6 +171,13 @@
 ++  entry-change
   |=  [args=json action=@t =flag:b state=bucket-state:b]
   ^-  (each a-bucket:b @t)
+  ?:  =('delete_bucket' action)
+    ?.  =((flag-id flag) (string:spec args 'confirm' '' 256))
+      [%| 'confirm must match the exact bucket ID']
+    =/  group  (~(get by groups:~(. group-tool bowl)) group.state)
+    ?.  &(?=(^ group) (admin:policy our.bowl -.group.state u.group))
+      [%| 'deleting a bucket needs the group host or an admin']
+    [%& %delete ~]
   ?:  =('create_bucket_folder' action)
     =/  parent  (folder args 'folder_id' state)
     ?:  ?=(%| -.parent)  [%| p.parent]

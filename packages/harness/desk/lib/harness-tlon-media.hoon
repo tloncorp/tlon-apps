@@ -1,7 +1,19 @@
 ::  Pure media boundary helpers; network effects belong to the Tlon hand.
-/-  t=harness-tlon
+/-  t=harness-tlon, b=buckets
 /+  s3=harness-s3, destination=harness-destination
 |%
+::  Only the ship-wide tool selects a transfer by action. The conversation
+::  upload tool always uses image validation and the ship's own storage.
+++  upload-kind
+  |=  [tool=@t args=json]
+  ^-  ?(%image %file %bucket)
+  ?.  =('tlon' tool)  %image
+  ?>  ?=(%o -.args)
+  =/  action  (~(get by p.args) 'action')
+  ?:  =(`[%s 'upload_to_bucket'] action)  %bucket
+  ?:  =(`[%s 'upload_file'] action)  %file
+  %image
+::
 ++  hosted
   |=  config=json
   ^-  ?
@@ -32,34 +44,50 @@
 ++  hosted-response
   |=  reply=client-response:iris
   ^-  [url=@t public-url=@t]
-  |^
-    ?>  ?=(%finished -.reply)
-    ?>  &(=(200 status-code.response-header.reply) ?=(^ full-file.reply))
-    ?>  (lte p.data.u.full-file.reply 16.384)
-    =/  value  (need (de:json:html q.data.u.full-file.reply))
-    =/  target=[url=@t public-url=@t]
-      ((ot:dejs:format ~[['url' so:dejs:format] ['filePath' so:dejs:format]]) value)
-    =/  public  (object-path public-url.target |)
-    ?>  =(public (object-path url.target &))
-    [url.target public-url.target]
-  ::
-  ::  Memex puts the bucket in the public path. GCS can sign that path
-  ::  or put the bucket in the host. Compare paths without rewriting the PUT.
-  ::
-  ++  object-path
-    |=  [raw=@t signed=?]
-    ^-  pork:eyre
-    ?>  &((lte (met 3 raw) 8.192) !(lien (trip raw) |=(c=@t |((lte c 32) =(c '#')))))
-    =/  parsed  (need (de-purl:html raw))
-    ?>  &(p.p.parsed =(~ q.p.parsed) ?=(%& -.r.p.parsed))
-    ?>  =(signed ?=(^ r.parsed))
-    =/  labels=(list @t)  p.r.p.parsed
-    ?:  ?=([%com %googleapis %storage ~] labels)  q.parsed
-    ?>  &(signed ?=([%com %googleapis %storage @ ~] labels))
-    =/  bucket  i.t.t.t.labels
-    ?>  (dns-label:destination bucket)
-    [p.q.parsed [bucket q.q.parsed]]
-  --
+  ?>  ?=(%finished -.reply)
+  ?>  &(=(200 status-code.response-header.reply) ?=(^ full-file.reply))
+  ?>  (lte p.data.u.full-file.reply 16.384)
+  =/  value  (need (de:json:html q.data.u.full-file.reply))
+  =/  target=[url=@t public-url=@t]
+    ((ot:dejs:format ~[['url' so:dejs:format] ['filePath' so:dejs:format]]) value)
+  =/  public  (object-path public-url.target |)
+  ?>  =(public (object-path url.target &))
+  [url.target public-url.target]
+::
+::  Memex puts the bucket in the public path. GCS can sign that path
+::  or put the bucket in the host. Compare paths without rewriting the PUT.
+::
+++  object-path
+  |=  [raw=@t signed=?]
+  ^-  pork:eyre
+  ?>  &((lte (met 3 raw) 8.192) !(lien (trip raw) |=(c=@t |((lte c 32) =(c '#')))))
+  =/  parsed  (need (de-purl:html raw))
+  ?>  &(p.p.parsed =(~ q.p.parsed) ?=(%& -.r.p.parsed))
+  ?>  =(signed ?=(^ r.parsed))
+  =/  labels=(list @t)  p.r.p.parsed
+  ?:  ?=([%com %googleapis %storage ~] labels)  q.parsed
+  ?>  &(signed ?=([%com %googleapis %storage @ ~] labels))
+  =/  bucket  i.t.t.t.labels
+  ?>  (dns-label:destination bucket)
+  [p.q.parsed [bucket q.q.parsed]]
+::  Bucket hosts supply the grant. Only send the file to GCS, and only
+::  forward the storage headers the broker can sign for this file.
+++  bucket-request
+  |=  [grant=upload-grant:b mime=@t data=octs now=@da]
+  ^-  request:http
+  ?>  (gth expires-at.grant now)
+  =/  target  (object-path url.grant &)
+  ?>  (lte (lent headers.grant) 16)
+  ?>  %+  levy  headers.grant
+      |=  [key=@t value=@t]
+      =/  name  (crip (cass (trip key)))
+      ?:  =('content-type' name)  =(value mime)
+      ?&  =('x-goog-' (end 3^7 name))
+          %+  levy  (trip name)
+          |=(c=@t |(=(c '-') &((gte c 'a') (lte c 'z')) &((gte c '0') (lte c '9'))))
+          (levy (trip value) |=(c=@t &((gte c 32) (lte c 126))))
+      ==
+  [%'PUT' url.grant headers.grant `data]
 ++  download-request
   |=  raw=@t
   ^-  request:http
@@ -115,28 +143,12 @@
 ++  file-extension
   |=  mime=@t
   ^-  @t
-  ?+  mime  !!
-    %'image/png'  'png'
-    %'image/jpeg'  'jpg'
-    %'image/gif'  'gif'
-    %'image/webp'  'webp'
-    %'text/plain'  'txt'
-    %'text/markdown'  'md'
-    %'text/csv'  'csv'
-    %'application/json'  'json'
-    %'application/pdf'  'pdf'
-    %'application/zip'  'zip'
-    %'application/octet-stream'  'bin'
-    %'audio/mpeg'  'mp3'
-    %'audio/ogg'  'ogg'
-    %'audio/wav'  'wav'
-    %'video/mp4'  'mp4'
-  ==
+  (~(got by file-extensions:s3) mime)
 ++  file-valid
   |=  [mime=@t data=octs]
   ^-  ?
   ?.  &((gth p.data 0) (lte p.data 8.388.608) (lte (met 3 q.data) p.data))  |
-  ?~  (mole |.((file-extension mime)))  |
+  ?.  (~(has by file-extensions:s3) mime)  |
   ?:  =('image/' (end [3 6] mime))  =(`mime (image-type data))
   ?:  =('application/pdf' mime)  =('%PDF-' (end [3 5] q.data))
   &(!=('<!DOCTYPE html' (end [3 14] q.data)) !=('<html' (end [3 5] q.data)))

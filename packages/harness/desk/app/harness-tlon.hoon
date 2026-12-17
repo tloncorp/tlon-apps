@@ -4,7 +4,7 @@
 ::  are accepted only on our subscription to the local activity agent.
 /-  t=harness-tlon, h=harness, hh=harness-hand, ad=harness-adapter,
     a=activity-ver, dv=channels-ver, gv=groups-ver, ac=acp, cr=harness-cron
-/-  notes
+/-  notes, b=buckets
 /-  hooks
 /-  hosted=harness-hosted
 /-  pv=harness-proactivity, chat=chat-ver, d=story
@@ -20,9 +20,11 @@
     public-context=harness-tlon-context, work=harness-tlon-work,
     activity-read=harness-tlon-activity, admin=harness-admin
 /+  ownership=harness-ownership
+/+  bucket-tool=harness-tlon-bucket-tool
 /+  operations=harness-tlon-operations, denial=harness-tlon-denial,
     ask=harness-tlon-approval
 /+  tlon-spec=harness-tlon-tool, notes-tool=harness-tlon-notes-tool
+/+  imports=harness-tlon-notes-import, invite-link=harness-tlon-invite-tool
 /+  hook-tool=harness-tlon-hook-tool, owner-tool=harness-tlon-owner-tool
 /+  owner-confirm=harness-tlon-owner-confirm
 /+  command=harness-command
@@ -283,6 +285,9 @@
     ?:  &(?=([%media @ @ ~] wire) ?=([%iris %http-response *] sign))
       =^  cards  state
         abet:(receive-upload:due (slav %uv i.t.wire) i.t.t.wire client-response.sign)
+      [cards this]
+    ?:  &(?=([%invite-read @ ~] wire) ?=([%behn %wake *] sign))
+      =^  cards  state  abet:(invite-read:due (slav %uv i.t.wire))
       [cards this]
     ?:  &(?=([%group-read @ @ ~] wire) ?=([%behn %wake *] sign))
       =^  cards  state
@@ -2274,6 +2279,8 @@
     %+  finish-tool
       id
     'rejected: that is the main chat. An admin must choose another chat with set_main_chat(group,channel) first. If this is the only chat, create a replacement first.'
+  ?:  =('delete_upload' p.u.action)  (delete-upload id u.parsed)
+  ?:  =('upload_to_bucket' p.u.action)  (start-upload id u.parsed)
   ?:  |(=(`[%s 'upload_image'] action) =(`[%s 'upload_file'] action))
     ?:  (has:tlon-spec u.parsed 'path')  (start-file-upload id u.parsed)
     (start-upload id u.parsed)
@@ -2295,6 +2302,11 @@
         p.u.action
         '"; use action help for supported arguments and list_groups/list_channels for exact IDs'
     ==
+  ?:  =(waiting:~(. invite-link bowl) body.u.built)
+    =/  receipt  (~(got by tool-receipts) id)
+    =.  tool-receipts  (~(put by tool-receipts) id receipt(body body.u.built))
+    ?~  effect.u.built  (invite-read id)
+    (emit u.effect.u.built)
   ?~  effect.u.built  (finish-tool id (clip:ht body.u.built 24.000))
   ::  Built first, so no card asks about a group this call could not delete.
   =/  held  ?.(=(`[%s 'delete_group'] action) ~ (delete-held id u.parsed))
@@ -2798,6 +2810,9 @@
 ++  close-upload
   |=  [id=@uv body=@t]
   ^+  cor
+  =/  pending  (~(get by uploads) id)
+  =?  cor  &(?=(^ pending) ?=(?(%bucket-grant %bucket-put %bucket-finish) stage.u.pending))
+    (emit [%pass /bucket-upload/(scot %uv id) %agent [our.bowl %buckets] %leave ~])
   =.  uploads  (~(del by uploads) id)
   (finish-tool id body)
 ::
@@ -2806,7 +2821,8 @@
   ^+  cor
   =/  pending  (~(get by uploads) id)
   ?~  pending  cor
-  =.  cor  (emit [%pass /media/(scot %uv id)/[stage.u.pending] %arvo %i %cancel-request ~])
+  =?  cor  !?=(?(%bucket-grant %bucket-finish) stage.u.pending)
+    (emit [%pass /media/(scot %uv id)/[stage.u.pending] %arvo %i %cancel-request ~])
   (end-upload id reason)
 ::
 ++  end-upload
@@ -2820,6 +2836,8 @@
       (rap 3 'failed: download stopped before any upload was dispatched (' reason ')' ~)
     %+  rap  3
     :~  'uncertain: '
+        ?:  =(%delete stage.u.pending)
+          (rap 3 'S3 deletion may have completed (' reason ')' ~)
         ?:  =(%grant stage.u.pending)
           (rap 3 'hosted upload-URL request (' reason '). No image PUT was sent, but allocation may have occurred' ~)
         (rap 3 'upload was dispatched but acceptance is unknown (' reason ')' ~)
@@ -2849,6 +2867,23 @@
     (stop-upload:engine id 'one-minute deadline expired')
   engine
 ::
+++  delete-upload
+  |=  [id=@uv args=json]
+  ^+  cor
+  ?>  ?=(%o -.args)
+  =/  url  (~(get by p.args) 'url')
+  ?.  &(?=([~ %s *] url) =(url (~(get by p.args) 'confirm')) (lte (met 3 p.u.url) 4.096))
+    (finish-tool id 'error: confirm must match the exact public upload URL')
+  ?:  (gte ~(wyt by uploads) 4)  (finish-tool id 'error: four transfers are already in progress')
+  =/  storage  storage-credentials
+  ?.  ?=([~ %credentials *] storage)
+    (finish-tool id 'error: delete_upload requires custom S3. Hosted uploads have no deletion API.')
+  =/  req  (mole |.((deletion:s3 creds.u.storage now.bowl our.bowl p.u.url)))
+  ?~  req
+    (finish-tool id 'error: expected this ship\'s exact public Harness upload URL on configured S3')
+  =.  uploads  (~(put by uploads) id `upload:t`[%delete (sham u.storage) '' '' '' [0 0]])
+  (emit [%pass /media/(scot %uv id)/delete %arvo %i %request u.req [0 0]])
+::
 ++  start-upload
   |=  [id=@uv args=json]
   ^+  cor
@@ -2856,8 +2891,13 @@
   ?:  (has:tlon-spec args 'path')  (finish-tool id 'error: use either url or path, not both')
   ?:  (gte ~(wyt by uploads) 4)
     (finish-tool id 'error: four image uploads are already in progress')
-  =/  storage  storage-credentials
-  ?~  storage
+  =/  receipt  (~(got by tool-receipts) id)
+  =/  kind  (upload-kind:media-lib name.call.request.receipt args)
+  =/  bucket  =(%bucket kind)
+  ?:  &(bucket ?=(~ (mole |.((upload-target:~(. bucket-tool bowl) args)))))
+    (finish-tool id 'error: use a joined bucket and a folder in it, or omit folder_id for the root')
+  =/  storage  ?:(bucket ~ storage-credentials)
+  ?:  &(!bucket ?=(~ storage))
     %+  finish-tool
       id
     'error: configure custom S3 storage in Tlon, or select presigned-URL hosting with a working genuine identity'
@@ -2869,9 +2909,10 @@
     %+  finish-tool
       id
     'error: provide a public HTTPS image URL with a DNS hostname, no credentials or custom port, up to 2048 bytes; redirects are not followed'
-  =?  u.request  =(`[%s 'upload_file'] (~(get by p.args) 'action'))
+  =?  u.request  !=(%image kind)
     u.request(header-list ~[['Accept' '*/*'] ['Accept-Encoding' 'identity']])
-  =.  uploads  (~(put by uploads) id `upload:t`[%fetch (sham u.storage) '' '' '' [0 0]])
+  =/  source  ?~(storage 0v0 (sham u.storage))
+  =.  uploads  (~(put by uploads) id `upload:t`[%fetch source '' '' '' [0 0]])
   (emit [%pass /media/(scot %uv id)/fetch %arvo %i %request u.request [0 0]])
 ::
 ++  start-file-upload
@@ -2999,10 +3040,10 @@
       'failed: image source did not return HTTP 200 with a body (redirects are not followed); no upload was sent'
     =/  receipt  (~(got by tool-receipts) id)
     =/  args  (need (de:json:html args.call.request.receipt))
-    =/  general  &(?=(%o -.args) =(`[%s 'upload_file'] (~(get by p.args) 'action')))
+    =/  kind  (upload-kind:media-lib name.call.request.receipt args)
     =/  supplied  (file-type:media-lib type.u.full-file.response)
     =/  mime=(unit @t)
-      ?:  general  `supplied
+      ?.  =(%image kind)  `supplied
       (image-type:media-lib data.u.full-file.response)
     ?~  mime  (close-upload id 'failed: unsupported image data; no upload was sent')
     ?.  &(=(u.mime supplied) (file-valid:media-lib u.mime data.u.full-file.response))
@@ -3010,11 +3051,28 @@
         id
       'failed: source returned invalid, unsupported or oversized file data; no upload was sent'
     =/  extension  (file-extension:media-lib u.mime)
-    =/  key  (rap 3 (scot %p our.bowl) '/harness-' (scot %uv id) '.' extension ~)
+    =/  name  (rap 3 'harness-' (scot %uv id) '.' extension ~)
+    ?:  =(%bucket kind)
+      =/  next
+        u.pending(stage %bucket-grant, key name, mime u.mime, bytes data.u.full-file.response)
+      =.  uploads  (~(put by uploads) id next)
+      (emit [%pass /bucket-upload/(scot %uv id) %agent [our.bowl %buckets] %watch /v1/requests])
+    =/  key  (rap 3 (scot %p our.bowl) '/' name ~)
     (put-upload id u.pending(stage %put, key key, mime u.mime, bytes data.u.full-file.response))
   ::  Expose only the status. A response may contain a signed URL.
   =/  code  status-code.response-header.response
   =/  http-status  (cat 3 'HTTP ' (scot %ud code))
+  ?:  =(%delete phase)
+    ?:  |(=(200 code) =(204 code))  (close-upload id 'confirmed: S3 accepted the deletion')
+    ?:  (gte code 500)  (end-upload id http-status)
+    (close-upload id (cat 3 'failed: S3 rejected deletion, ' http-status))
+  ?:  =(%bucket-put phase)
+    ?.  (upload-authorized id)  (end-upload id 'upload no longer authorized')
+    ?.  |(=(200 code) =(201 code) =(204 code))
+      =.  cor  (bucket-command id [%cancel-upload storage.u.pending 'PUT failed'])
+      (close-upload id (cat 3 'failed: bucket upload returned ' http-status))
+    =.  uploads  (~(put by uploads) id u.pending(stage %bucket-finish))
+    (bucket-command id [%finish-upload storage.u.pending])
   ?:  =(%grant phase)
     ?:  (gte code 500)  (end-upload id http-status)
     ?.  (upload-authorized id)
@@ -3789,6 +3847,7 @@
     [%channel-join @ @ @ ~]  (agent-channel-join wire sign)
     [%publications ~]  (agent-publications wire sign)
     [%head ~]  (agent-head wire sign)
+    [%bucket-upload @ ~]  (agent-bucket-upload wire sign)
     [%reaction @ ~]  (agent-reaction wire sign)
     [%tlon-tool @ ~]  (agent-tlon-tool wire sign)
     [%workspace @ ~]  (agent-workspace wire sign)
@@ -3909,6 +3968,65 @@
     reconcile
   ==
 ::
+::  Subscribe before begin. %buckets multiplexes all local requests on
+::  one stream, so each phase has a distinct, stable request ID.
+++  bucket-command
+  |=  [id=@uv act=a-bucket:b]
+  ^+  cor
+  =/  receipt  (~(got by tool-receipts) id)
+  =/  args  (need (de:json:html args.call.request.receipt))
+  =/  flag  (flag:tlon-spec (required:tlon-spec args 'bucket' 256))
+  =/  req=command:b  [(sham [id -.act]) %bucket flag act]
+  %-  emit
+  [%pass /bucket-upload/(scot %uv id) %agent [our.bowl %buckets] %poke %buckets-action-1 !>(req)]
+::
+++  agent-bucket-upload
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%bucket-upload @ ~] wire)
+  =/  id  (slav %uv i.t.wire)
+  =/  transfer  (~(get by uploads) id)
+  ?~  transfer  cor
+  =/  item  u.transfer
+  ?.  ?=(?(%bucket-grant %bucket-put %bucket-finish) stage.item)  cor
+  ?.  (upload-authorized id)  (stop-upload id 'upload no longer authorized')
+  ?:  ?=(%kick -.sign)  (stop-upload id 'bucket response subscription closed')
+  ?:  ?=(%poke-ack -.sign)
+    ?~  p.sign  cor
+    (end-upload id 'bucket command rejected')
+  ?:  ?=(%watch-ack -.sign)
+    ?.  =(%bucket-grant stage.item)  cor
+    ?^  p.sign  (close-upload id 'failed: could not subscribe to bucket results')
+    =/  receipt  (~(got by tool-receipts) id)
+    =/  args  (need (de:json:html args.call.request.receipt))
+    =/  dest  (mole |.((upload-target:~(. bucket-tool bowl) args)))
+    ?~  dest  (close-upload id 'failed: bucket or parent folder no longer available')
+    =/  name  ?:(=('' name.u.dest) key.item name.u.dest)
+    (bucket-command id [%begin-upload parent.u.dest name mime.item p.bytes.item ~])
+  ?.  =(%buckets-req-response-1 p.cage.sign)  cor
+  =/  answer  !<(req-response:b q.cage.sign)
+  ?:  |(=(%bucket-put stage.item) ?=(%pending -.body.answer))  cor
+  =/  finish  =(%bucket-finish stage.item)
+  ?.  =((sham [id ?:(finish %finish-upload %begin-upload)]) request-id.answer)  cor
+  ?:  ?=(%error -.body.answer)
+    ?:  &(finish =(%unknown type.body.answer))
+      (end-upload id 'bucket host did not confirm publication')
+    (close-upload id (cat 3 'failed: bucket host reported ' type.body.answer))
+  ?:  finish
+    ?.  ?=(%ok -.body.answer)  (end-upload id 'unexpected bucket finish result')
+    (close-upload id (en:json:html (pairs:enjs:format ~[['entry_id' %s key.item]])))
+  ?.  ?=(%upload -.body.answer)  (end-upload id 'missing bucket upload grant')
+  =/  grant  upload-grant.body.answer
+  =/  req  (mole |.((bucket-request:media-lib grant mime.item bytes.item now.bowl)))
+  ?~  req
+    =.  cor  (bucket-command id [%cancel-upload session.grant 'invalid grant'])
+    (close-upload id 'failed: unusable bucket grant, no PUT sent')
+  ::  Storage identifies the reservation and key identifies its entry.
+  =/  entry  (crip (a-co:co entry-id.grant))
+  =/  next  item(stage %bucket-put, storage session.grant, key entry, bytes [0 0])
+  =.  uploads  (~(put by uploads) id next)
+  (emit [%pass /media/(scot %uv id)/bucket-put %arvo %i %request u.req [0 0]])
+::
 ++  agent-reaction
   |=  [=wire =sign:agent:gall]
   ^+  cor
@@ -3936,6 +4054,8 @@
   ?:  &(=(~ p.sign) =('pending: awaiting native Notes result' body.u.receipt))
     %-  emit
     [%pass /tlon-notes/(scot %uv id) %agent [our.bowl %notes] %watch /v1/request/(scot %uv id)]
+  ?:  &(=(~ p.sign) =(waiting:~(. invite-link bowl) body.u.receipt))
+    (invite-read id)
   ?:  &(=(~ p.sign) (group-pending body.u.receipt))
     (group-read id (add now.bowl ~s5))
   =/  body
@@ -3946,6 +4066,27 @@
   =?  cor  =('browser_share' name.call.request.u.receipt)
     (observe-browser id %resolved ?~(p.sign %shared %failed))
   (finish-tool id body)
+::
+::  Recheck authority and the local token. Never send a second describe.
+++  invite-read
+  |=  id=@uv
+  ^+  cor
+  =/  prior  (~(get by tool-receipts) id)
+  ?~  prior  cor
+  =/  link  ~(. invite-link bowl)
+  ?.  &(=(%sending stage.u.prior) =(waiting:link body.u.prior))  cor
+  ?~  (tool-authority request.u.prior)
+    (finish-tool id 'rejected: invite link access changed')
+  =/  args  (need (de:json:html args.call.request.u.prior))
+  =/  outcome  (mole |.((run:link args /tlon-tool/(scot %uv id))))
+  ?~  outcome  (finish-tool id 'error: could not read the invite link')
+  ?:  =(waiting:link body.u.outcome)
+    ?:  (gte now.bowl (add at.u.prior ~s10))
+      (finish-tool id '{"status":"pending","note":"Check create_invite_link later."}')
+    (emit [%pass /invite-read/(scot %uv id) %arvo %b %wait (add now.bowl ~s1)])
+  ?~  effect.u.outcome  (finish-tool id body.u.outcome)
+  =.  tool-receipts  (~(put by tool-receipts) id u.prior(body body.u.outcome))
+  (emit u.effect.u.outcome)
 ::
 ++  group-pending
   |=  body=@t
@@ -4211,7 +4352,14 @@
         %api-key  'error: unexpected native Notes response'
         %ok
       =/  args  (need (de:json:html args.call.request.u.receipt))
-      ?.  ?&  =('create_note' (required:tlon-spec args 'action' 32))
+      =/  action  (required:tlon-spec args 'action' 32)
+      ?:  ?&  =('import_notes' action)
+              ?=([%update * @ ?(%note %folder) @ %created *] r-notes.body.response)
+          ==
+        =/  last  id.u-notebook.update.r-notes.body.response
+        =/  result  (mole |.((imported:imports args last)))
+        (fall result 'saved: native Notes confirmed the import. Check list_notes for IDs.')
+      ?.  ?&  =('create_note' action)
               ?=([%update * @ %note @ %created *] r-notes.body.response)
           ==
         'saved: native Notes confirmed the action'

@@ -105,10 +105,20 @@ try {
     assert.match(await invoke(action, { ...params, tree: '[{' }, 'error'), /tree is not valid JSON/)
     assert.match(await invoke(action, { ...params, tree: '[{"type":"note","title":"Missing body"}]' }, 'error'), /tree must be a nonempty array/)
   }
-  await invoke('import_notes', { ...target, tree, revision: plan.revision, confirm: plan.confirm }, 'saved')
+  const imported = await invoke('import_notes', { ...target, tree, revision: plan.revision, confirm: plan.confirm }, 'read')
   await invoke('import_notes', { ...target, tree, revision: plan.revision, confirm: plan.confirm }, 'error')
   let folders = (await invoke('list_folders', { notebook: target.notebook }, 'read')).items
   let notes = (await invoke('list_notes', { notebook: target.notebook }, 'read')).items
+  assert.equal(imported.count, 2)
+  assert.deepEqual(imported.notes, ['Root note', 'Child note'].map((title) => {
+    const { note_id, revision } = notes.find((note) => note.title === title)
+    return { note_id, revision }
+  }))
+  await invoke('search_notes', { query: '   ' }, 'error')
+  const titles = await invoke('search_notes', { notebook: target.notebook, query: 'cHiLd' }, 'read')
+  assert.deepEqual(titles.items.map((hit) => hit.note_id), [imported.notes[1].note_id])
+  const bodies = await invoke('search_notes', { query: 'nested\nBODY' }, 'read')
+  assert.ok(bodies.items.some((hit) => hit.notebook === target.notebook && hit.note_id === imported.notes[1].note_id))
   const nested = folders.find((f) => f.name === 'Nested'), child = notes.find((n) => n.title === 'Child note')
   assert.equal(child.folder_id, nested.folder_id)
   const parent = { ...target, folder_id: nested.folder_id }
