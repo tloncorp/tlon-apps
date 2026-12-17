@@ -88,6 +88,18 @@ const sameThread = and(
 );
 const visible = and(available(posts), or(isNull(parent.id), available(parent)));
 
+function authorPredicate(
+  column: typeof posts.authorId | typeof notesNotes.updatedBy,
+  authors: string[] | null | undefined,
+  from: string
+) {
+  if (!from && !authors) return undefined;
+  return or(
+    authors?.length ? inArray(column, authors) : undefined,
+    from ? sql`instr(lower(${column}),${from}) > 0` : undefined
+  );
+}
+
 export const getSearchMessages = createReadQuery(
   'getSearchMessages',
   async (
@@ -97,6 +109,7 @@ export const getSearchMessages = createReadQuery(
       words,
       since,
       authors,
+      from = '',
       limit,
     }: {
       ids: string[];
@@ -104,11 +117,14 @@ export const getSearchMessages = createReadQuery(
       words: string[];
       since: number;
       authors: string[] | null;
+      from?: string;
       limit: number;
     },
     ctx: QueryCtx
   ) => {
-    if (!ids.length || !words.length || authors?.length === 0) return [];
+    if (!ids.length || !words.length) return [];
+    const authorFilter = authorPredicate(posts.authorId, authors, from);
+    if ((from || authors) && !authorFilter) return [];
     return ctx.db
       .select(messageFields)
       .from(posts)
@@ -119,12 +135,12 @@ export const getSearchMessages = createReadQuery(
           // walks the channel index and reads the table out of order for
           // each one. Unary + disqualifies this index for the broad scan
           // while keeping the very same allowed-channel predicate.
-          everywhere && ids.length > 1 && !authors
+          everywhere && ids.length > 1 && !authors && !from
             ? inArray(sql`+${posts.channelId}`, ids)
             : inArray(posts.channelId, ids),
           visible,
           sql`${posts.sentAt} >= ${since}`,
-          authors ? inArray(posts.authorId, authors) : undefined,
+          authorFilter,
           ...words.map(
             (word) =>
               sql`(instr(lower(${posts.textContent}),${word}) or instr(lower(${posts.title}),${word}))`
@@ -249,17 +265,7 @@ export const getSearchNotes = createReadQuery(
     ctx: QueryCtx
   ) => {
     if (!ids.length || !words.length) return [];
-    const authorFilter =
-      from || authors
-        ? or(
-            authors?.length
-              ? inArray(notesNotes.updatedBy, authors)
-              : undefined,
-            from
-              ? sql`instr(lower(${notesNotes.updatedBy}),${from}) > 0`
-              : undefined
-          )
-        : undefined;
+    const authorFilter = authorPredicate(notesNotes.updatedBy, authors, from);
     if ((from || authors) && !authorFilter) return [];
     const updated = modifiedAt(notesNotes.updatedAt);
     return ctx.db

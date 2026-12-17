@@ -190,6 +190,7 @@ export function useUniversalSearch(
     words: lookup ? lookup.split(' ') : [],
     since: filters.since,
     authors,
+    from,
   };
   const scope = hashKey([user, params]);
   const messageDeps = useKeyFromQueryDeps(db.getSearchMessages);
@@ -259,12 +260,13 @@ export function useUniversalSearch(
     author: authors?.length === 1 ? authors[0] : undefined,
     since: filters.since,
   };
+  const remoteQuery = source === 'notes' ? query : lookup;
   const remote = useInfiniteQuery({
     queryKey: [
       'searchIndex',
       indexDeps,
       user,
-      lookup,
+      remoteQuery,
       request,
       partial,
       ids,
@@ -276,7 +278,7 @@ export function useUniversalSearch(
       const count =
         pageParam === 0 ? firstPageSize : pageSize - (pageParam % pageSize);
       if (!canCorrect || pageParam !== 0)
-        return searchIndex(lookup, pageParam, request, count);
+        return searchIndex(remoteQuery, pageParam, request, count);
 
       // Dispatch directly after the typing burst, without waiting for the
       // SQLite render. A superseded query must not start a new request.
@@ -292,7 +294,7 @@ export function useUniversalSearch(
         ]).catch(() => undefined);
         if (signal.aborted) throw signal.reason;
       }
-      const lookupPage = searchIndex(lookup, pageParam, request, count);
+      const lookupPage = searchIndex(remoteQuery, pageParam, request, count);
       pending.add(lookupPage);
       return lookupPage.finally(() => pending.delete(lookupPage));
     },
