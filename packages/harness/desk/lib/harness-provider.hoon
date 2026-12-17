@@ -433,6 +433,7 @@
   ::  names and descriptions only, bodies are read on demand
   ::
   =/  catalog=?  &((lien tools.config.view |=(t=tool-grant:h =(%skills t))) !=(~ skills))
+  =/  files  (shown-documents config.view kind after.parts show)
   =/  messages=(list json)
     %-  zing
     ^-  (list (list json))
@@ -460,7 +461,6 @@
       ::
         =/  input  (chat-input config.view after.parts =(%turn kind))
         =/  images  (shown config.view kind after.parts show)
-        =/  files  (shown-documents config.view kind after.parts show)
         ?:  &(?=(~ images) ?=(~ files))  input
         ?>  &(?=([[%user *] *] after.parts) ?=(^ input))
         [(chat-user body.i.after.parts images files) t.input]
@@ -489,6 +489,17 @@
   ::  They never constrain direct providers or subscription endpoints.
   =?  base  &(zdr.config.view =('openrouter' (provider-for-url url.config.view)))
     (snoc base ['provider' (pairs:enjs:format ~[['zdr' %b &] ['data_collection' %s 'deny']])])
+  ::  OpenRouter leaves a shown PDF for the model to read itself; a model
+  ::  without file input gets the message text, which names the file.
+  =?  base  &(?=(^ files) =('openrouter' (provider-for-url url.config.view)))
+    %+  snoc  base
+    :-  'plugins'
+    :-  %a
+    :_  ~
+    %-  pairs:enjs:format
+    :~  ['id' %s 'file-parser']
+        ['pdf' (pairs:enjs:format ~[['engine' %s 'native']])]
+    ==
   (pairs:enjs:format base)
 ::  +cache-marks: whether a request marks prompt-cache breakpoints. Anthropic
 ::  caches only a prefix a request marks, by its own route or OpenRouter's;
