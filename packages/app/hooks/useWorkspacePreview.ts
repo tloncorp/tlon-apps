@@ -12,7 +12,8 @@ export interface WorkspacePreview {
   post: db.Post | null;
   /**
    * What the workspace's row counts: the main chat's unreads, plus one for
-   * each unread activity line it shows.
+   * each unread activity line it shows, plus what is unread in Notes, whose
+   * lines can't be read one by one.
    */
   unreadCount: number;
   /** Whether that count includes something that notifies, such as a mention. */
@@ -71,19 +72,28 @@ export function useWorkspacePreview(group: db.Group): WorkspacePreview | null {
     if (!mainChat) {
       return null;
     }
+    const notes = channels.filter(
+      (channel) => channel.id !== mainChat.id && channel.type === 'notes'
+    );
+    const notesIds = new Set(notes.map((channel) => channel.id));
     const unreadLines =
       hasUnreadElsewhere && unreads
-        ? logic.getUnreadWorkspaceActivityLines(rows, {
-            now,
-            mainChatId: mainChat.id,
-            unreads,
-          })
+        ? logic
+            .getUnreadWorkspaceActivityLines(rows, {
+              now,
+              mainChatId: mainChat.id,
+              unreads,
+            })
+            .filter((line) => !notesIds.has(line.channelId))
         : [];
     const unreadCount =
       (mainChat.unread?.count ?? 0) +
-      logic.countWorkspaceActivityLines(unreadLines);
+      logic.countWorkspaceActivityLines(unreadLines) +
+      notes.reduce((sum, channel) => sum + (channel.unread?.count ?? 0), 0);
     const notify =
-      !!mainChat.unread?.notify || unreadLines.some((line) => line.isMention);
+      !!mainChat.unread?.notify ||
+      unreadLines.some((line) => line.isMention) ||
+      notes.some((channel) => !!channel.unread?.notify);
     const latest = logic.getLatestWorkspaceActivityLine(rows, {
       now,
       mainChatId: mainChat.id,
