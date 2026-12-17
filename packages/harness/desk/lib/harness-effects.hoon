@@ -362,11 +362,31 @@
   =/  method  (~(get by p.u.parsed) 'method')
   ?:  &(?=(^ method) !=([%s 'GET'] u.method))  bad
   ?:  (~(has by p.u.parsed) 'body')  bad
+  ?~  (fetch-offset args.call)  bad
   =/  =request:http  [%'GET' p.u.url ~ ~]
   :-  %&
   :*  %pass  `wire`[%tool-2 `@ta`sid (scot %ud generation) `@ta`id.call ~]
       %arvo  %i  %request  request  [0 0]
   ==
+::  +fetch-offset: the byte offset an http_fetch call reads from, or ~ when
+::  its offset is not a decimal string. A number would otherwise read as 0.
+::
+++  fetch-offset
+  |=  args=@t
+  ^-  (unit @ud)
+  =/  parsed  (de:json:html args)
+  ?.  ?=([~ %o *] parsed)  ~
+  =/  offset  (~(get by p.u.parsed) 'offset')
+  ?.  |(?=(~ offset) ?=([~ %s *] offset))  ~
+  (mole |.((number:pages u.parsed 'offset')))
+::  +fetch-result: an http_fetch body is one page, the first 8,000 bytes or
+::  up to 24,000 from the call's offset.
+::
+++  fetch-result
+  |=  [args=@t file=mime-data:iris]
+  ^-  @t
+  =/  at  (fall (fetch-offset args) 0)
+  (plain:pages data.file at ?:(=(0 at) 8.000 24.000) type.file)
 ::  +answer-card: send a typed answer back over ames
 ::
 ++  answer-card

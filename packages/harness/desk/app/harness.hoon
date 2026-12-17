@@ -9030,14 +9030,20 @@
   =/  session  u.found
   ?.  (request-current:hl session generation call-id)  `state
   =/  view  (replay log.session)
+  =/  tool-name=@t  (fall (requested-tool session call-id) 'http_fetch')
   =/  body=@t
     ?:  ?=(%cancel -.response)  'error: request cancelled by runtime'
     =/  status  status-code.response-header.response
     =/  text=@t
-      ?~  full-file.response  ''
-      (clip:ht q.data.u.full-file.response 8.000)
+      ?.  =('http_fetch' tool-name)
+        ?~  full-file.response  ''
+        (clip:ht q.data.u.full-file.response 8.000)
+      ::  A response with no body is paged as zero bytes, so an offset
+      ::  into it gets the same error as one past a body's end.
+      =/  call  (requested-call session call-id)
+      %+  fetch-result:effects  ?~(call '' args.u.call)
+      (fall full-file.response *mime-data:iris)
     (rap 3 'HTTP ' (scot %ud status) '\0a\0a' text ~)
-  =/  tool-name=@t  (fall (requested-tool session call-id) 'http_fetch')
   =?  body  =('curl' tool-name)  (response:curl:ht response)
   =/  provider  (~(get by search-requests) [sid call-id])
   =.  search-requests  (~(del by search-requests) [sid call-id])
