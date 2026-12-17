@@ -44,6 +44,12 @@
 ::  encoded address comes back unchanged. With .hash, a # is encoded too,
 ::  for an address whose parser takes no fragment.
 ::
+::    After the first ?, an @, a $ and any = after the first in a pair are
+::    encoded as well: de-purl takes them in a path but refuses them raw in
+::    a query, where signed storage URLs carry them. The & and ;
+::    separators and a pair's first = stay, so an empty pair or key still
+::    fails to parse.
+::
 ++  encode-url
   |=  [url=@t hash=?]
   ^-  @t
@@ -59,6 +65,9 @@
   ?~  (find ~[i.rest] "/?#")  $(rest t.rest)
   =/  kept=tape  (flop (scag (sub (lent chars) (lent rest)) chars))
   =/  tail=tape  rest
+  =/  part=?(%path %query %fragment)  %path
+  ::  .pair: whether the current query pair has had its =
+  =/  pair=?  |
   |-  ^-  @t
   ?~  tail  (crip (flop kept))
   ?:  ?&  =('%' i.tail)
@@ -66,13 +75,24 @@
           ?=(^ (rush (crip ~[i.t.tail i.t.t.tail]) mes))
       ==
     $(tail t.t.t.tail, kept [i.t.t.tail i.t.tail i.tail kept])
+  =/  next=?(%path %query %fragment)
+    ?:  &(?=(%path part) =('?' i.tail))  %query
+    ?:  &(!hash =('#' i.tail))  %fragment
+    part
+  =/  seen=?
+    ?.  ?=(%query next)  |
+    ?:  ?=(^ (find ~[i.tail] "&;"))  |
+    |(pair =('=' i.tail))
   ?.  ?|  (lte i.tail 32)
           (gte i.tail 127)
           &(hash =('#' i.tail))
           ?=(^ (find ~[i.tail] "%\"<>[]\\^`\{|}"))
+          ?&  ?=(%query part)
+              |(=('@' i.tail) =('$' i.tail) &(pair =('=' i.tail)))
+          ==
       ==
-    $(tail t.tail, kept [i.tail kept])
-  $(tail t.tail, kept (weld (flop (en-urlt:html ~[i.tail])) kept))
+    $(tail t.tail, kept [i.tail kept], part next, pair seen)
+  $(tail t.tail, kept (weld (flop (en-urlt:html ~[i.tail])) kept), part next, pair seen)
 ::
 ::  +quoted: whether a story holds a code block, inline code or a blockquote
 ::  anywhere, in a heading or a list as much as in prose
