@@ -3670,7 +3670,8 @@
     =.  lists.commands.state  (~(del by lists.commands.state) bot)
     cor
   ::
-  ::  as +po-arm-rewatch: one retry chain per bot
+  ::  as +po-arm-rewatch: one retry chain per bot, armed by a nacked or
+  ::  kicked watch
   ::
   ++  co-arm-rewatch
     |=  bot=ship
@@ -3700,9 +3701,12 @@
       ?>  ?=(%steward-commands-update-1 p.cage.sign)
       (co-apply-bot-update bot !<(update:v1:sc q.cage.sign))
     ::
+    ::  a kicked watch waits out the backoff like a nacked one, so a bot
+    ::  that kicks every watch is not re-watched in a tight loop
+    ::
         %kick
       ?.  (~(has in bots.state) bot)  cor
-      (emit (co-watch-card bot))
+      (co-arm-rewatch bot)
     ::
     ::  as for prompts: the usual nack is a bot whose desk predates the
     ::  module, so retry on a backoff while the bot stays trusted and

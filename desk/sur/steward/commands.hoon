@@ -20,10 +20,10 @@
 ::  bot's under that bot. an absent entry means never synced, a present
 ::  empty one means no commands
 ::
-::    .rewatch: per trusted bot whose commands watch was nacked, the count
-::    of consecutive nacks and when the armed retry wakes. a wake for any
-::    other time is stale and ignored. cleared by a positive watch-ack or
-::    an untrust
+::    .rewatch: per trusted bot whose commands watch was nacked or kicked,
+::    the count of consecutive retries and when the armed one wakes. a
+::    wake for any other time is stale and ignored. cleared by a positive
+::    watch-ack or an untrust
 ::
 +$  state
   $:  lists=(map ship commands)
