@@ -19,6 +19,9 @@
   =.  items.view  ~[[%user 'What is Tlon?']]
   view
 ++  notes  (my ~[['notes' ['Taking notes.' 'Notes body.']]])
+::  This ship's MCP proxy server id, which a marked request carries
+::
+++  proxy  '~zod-mcp'
 ++  guide-line  (rap 3 ~['- ' name:tg ': ' description:tg '\0a'])
 ++  listed
   |=  [jon=json key=@t]
@@ -47,7 +50,7 @@
   (payload:hp view %turn shown)
 ::
 ++  test-a-marked-request-ends-its-instructions-with-the-tlon-paragraph
-  =/  marked  view:(with-guide:hp base notes %private)
+  =/  marked  view:(with-guide:hp base notes [%private proxy])
   =/  plain  view:(with-guide:hp base notes %none)
   ;:  weld
       %+  expect-eq
@@ -63,8 +66,8 @@
 ++  ship-wide  'check the activity inbox and unreads, then the newest page of each channel\'s history'
 ++  scoped  'report what other people posted in this channel or thread: read the newest page of its own history. Don\'t read the activity inbox or other chats for it unless your owner names one.'
 ++  test-the-paragraph-s-shared-form-catches-up-from-this-conversation-only
-  =/  private  system.config:view:(with-guide:hp base notes %private)
-  =/  shared  system.config:view:(with-guide:hp base notes %shared)
+  =/  private  system.config:view:(with-guide:hp base notes [%private proxy])
+  =/  shared  system.config:view:(with-guide:hp base notes [%shared proxy])
   ::  What is left of .text with the first occurrence of .part cut out
   =/  without
     |=  [text=@t part=@t]
@@ -86,16 +89,16 @@
   ==
 ++  test-the-catalog-lists-the-guide-once-for-a-marked-request
   ;:  weld
-      (expect-eq !>(1) !>((occurrences guide-line (sent base notes %private))))
-      (expect-eq !>(1) !>((occurrences '- notes: Taking notes.\0a' (sent base notes %private))))
+      (expect-eq !>(1) !>((occurrences guide-line (sent base notes [%private proxy]))))
+      (expect-eq !>(1) !>((occurrences '- notes: Taking notes.\0a' (sent base notes [%private proxy]))))
       (expect-eq !>(0) !>((occurrences guide-line (sent base notes %none))))
       ::  A request whose catalog would be empty gets one with the guide.
-      (expect-eq !>(1) !>((occurrences guide-line (sent base ~ %private))))
+      (expect-eq !>(1) !>((occurrences guide-line (sent base ~ [%private proxy]))))
       (expect-eq !>(0) !>((occurrences 'library of skills' (sent base ~ %none))))
   ==
 ++  test-a-visible-skill-of-the-guide-s-name-is-listed-instead
   =/  own  (~(put by notes) name:tg ['My own guide.' 'Mine.'])
-  =/  body  (sent base own %private)
+  =/  body  (sent base own [%private proxy])
   ;:  weld
       (expect-eq !>(0) !>((occurrences guide-line body)))
       (expect-eq !>(1) !>((occurrences '- tlon-product-guide: My own guide.\0a' body)))
@@ -105,30 +108,62 @@
   =/  v=view:h  base
   =.  tools.config.v  ~[%skills [%mcp 'kernel-browser']]
   %+  expect-eq  !>(1)
-  !>((occurrences '- kernel-browser: My browser instructions.\0a' (sent v own %private)))
+  !>((occurrences '- kernel-browser: My browser instructions.\0a' (sent v own [%private proxy])))
 ++  test-the-estimate-counts-the-paragraph-and-the-catalog-entry
   ;:  weld
       %+  expect-eq
-        !>((met 3 (en:json:html (sent base ~ %private))))
-      !>((encoded-bytes:hp base %turn ~ ~ %private))
+        !>((met 3 (en:json:html (sent base ~ [%private proxy]))))
+      !>((encoded-bytes:hp base %turn ~ ~ [%private proxy]))
       %+  expect-eq
         !>((met 3 (en:json:html (sent base ~ %none))))
       !>((encoded-bytes:hp base %turn ~ ~ %none))
       %-  expect
-      !>  %+  gth  (encoded-bytes:hp base %turn ~ ~ %private)
+      !>  %+  gth  (encoded-bytes:hp base %turn ~ ~ [%private proxy])
           (add (met 3 (tlon-paragraph:hp &)) (encoded-bytes:hp base %turn ~ ~ %none))
-      (expect !>((gth (est-tokens:hp base ~ ~ ~ %private) (est-tokens:hp base ~ ~ ~ %none))))
+      (expect !>((gth (est-tokens:hp base ~ ~ ~ [%private proxy]) (est-tokens:hp base ~ ~ ~ %none))))
       ::  The shared form is counted as the one sent.
       %+  expect-eq
-        !>((met 3 (en:json:html (sent base ~ %shared))))
-      !>((encoded-bytes:hp base %turn ~ ~ %shared))
+        !>((met 3 (en:json:html (sent base ~ [%shared proxy]))))
+      !>((encoded-bytes:hp base %turn ~ ~ [%shared proxy]))
       %-  expect
-      !>  .=  (sub (encoded-bytes:hp base %turn ~ ~ %private) (encoded-bytes:hp base %turn ~ ~ %shared))
+      !>  .=  (sub (encoded-bytes:hp base %turn ~ ~ [%private proxy]) (encoded-bytes:hp base %turn ~ ~ [%shared proxy]))
           (sub (met 3 (tlon-paragraph:hp &)) (met 3 (tlon-paragraph:hp |)))
       %+  expect-eq
-        !>((div (add 3 (encoded-bytes:hp base %turn ~ ~ %shared)) 4))
-      !>((estimate:hp base %turn ~ ~ %shared))
+        !>((div (add 3 (encoded-bytes:hp base %turn ~ ~ [%shared proxy])) 4))
+      !>((estimate:hp base %turn ~ ~ [%shared proxy]))
   ==
+::  +base granted .tools
+::
+++  granted
+  |=  tools=(list tool-grant:h)
+  ^-  view:h
+  =/  v=view:h  base
+  v(tools.config tools)
+++  inspector-line
+  '- document-inspector: Read before reading a large or binary document (PDF, Office, ZIP) by URL.\0a'
+++  test-the-document-inspector-is-listed-with-its-server-or-this-ship-s-proxy
+  =/  count
+    |=  tools=(list tool-grant:h)
+    (occurrences inspector-line (sent (granted tools) ~ [%private proxy]))
+  ;:  weld
+      (expect-eq !>(1) !>((count ~[%skills [%mcp 'doc-inspector']])))
+      (expect-eq !>(1) !>((count ~[%skills [%mcp proxy]])))
+      (expect-eq !>(0) !>((count ~[%skills])))
+      (expect-eq !>(0) !>((count ~[%skills [%mcp '~nec-mcp']])))
+      (expect-eq !>(0) !>((occurrences inspector-line (sent (granted ~[%skills [%mcp proxy]]) ~ %none))))
+  ==
+++  test-a-saved-document-inspector-skill-is-listed-instead
+  =/  own  (my ~[['document-inspector' ['My inspector.' 'Mine.']]])
+  =/  body  (sent (granted ~[%skills [%mcp proxy]]) own [%private proxy])
+  ;:  weld
+      (expect-eq !>(1) !>((occurrences '- document-inspector: ' body)))
+      (expect-eq !>(1) !>((occurrences '- document-inspector: My inspector.\0a' body)))
+  ==
+++  test-the-estimate-counts-the-document-inspector-entry
+  =/  v=view:h  (granted ~[%skills [%mcp proxy]])
+  %+  expect-eq
+    !>((met 3 (en:json:html (sent v ~ [%private proxy]))))
+  !>((encoded-bytes:hp v %turn ~ ~ [%private proxy]))
 ::  A catalog that only the guide fills takes the places a catalog has: on
 ::  Anthropic's route the system mark moves to it, and on the Responses
 ::  route it is a developer message.
@@ -136,9 +171,9 @@
 ++  test-a-catalog-of-only-the-guide-is-marked-and-sent-as-any-other
   =/  v=view:h  base
   =/  native  v(url.config 'https://api.anthropic.com/v1/messages', model.config 'claude-sonnet-4-6')
-  =/  blocks  (listed (sent native ~ %private) 'system')
+  =/  blocks  (listed (sent native ~ [%private proxy]) 'system')
   =/  responses  v(url.config 'https://api.openai.com/v1/responses', model.config 'gpt-6-luna')
-  =/  input  (listed (sent responses ~ %private) 'input')
+  =/  input  (listed (sent responses ~ [%private proxy]) 'input')
   ?>  ?=(^ input)
   ;:  weld
       (expect-eq !>(2) !>((lent blocks)))
@@ -153,12 +188,15 @@
 ::
 ++  read
   |=  [name=@t skills=(map @t skill:h) guide=?]
+  (read-with name skills ~[%skills] guide)
+++  read-with
+  |=  [name=@t skills=(map @t skill:h) tools=(list tool-grant:h) guide=?]
   ^-  @t
   =/  =bowl:gall  *bowl:gall
   =.  bowl  bowl(our ~zod, now t0, byk [~zod %harness [%da t0]])
   =/  run  ~(. effects [bowl ~])
   =/  args  (en:json:html (pairs:enjs:format ~[['name' %s name]]))
-  =/  attempt  |.((run-tool:run ['call' 'read_skill' args] skills ~[%skills] guide))
+  =/  attempt  |.((run-tool:run ['call' 'read_skill' args] skills tools guide))
   =/  out
     %+  mink  [attempt %9 2 %0 1]
     |=  [ref=* raw=*]
@@ -206,6 +244,21 @@
   !>((turn names |=(name=@t (read name ~ &))))
 ++  test-read-skill-reads-the-desk-only-when-the-turn-may
   (expect-eq !>((missing name:tg)) !>((read name:tg ~ |)))
+::  The document inspector skill is read from the desk on a guide turn
+::  granted its server or this ship's proxy; a saved skill is read instead.
+::
+++  test-read-skill-reads-the-document-inspector-only-when-granted
+  =/  name  'document-inspector'
+  =/  file  (crip (spud /cq/(scot %p ~zod)/harness/(scot %da t0)/skills/[name]/txt))
+  =/  own  (my ~[[name ['My inspector.' 'Mine.']]])
+  ;:  weld
+      (expect-eq !>(file) !>((read-with name ~ ~[%skills [%mcp 'doc-inspector']] &)))
+      (expect-eq !>(file) !>((read-with name ~ ~[%skills [%mcp proxy]] &)))
+      (expect-eq !>((missing name)) !>((read-with name ~ ~[%skills] &)))
+      (expect-eq !>((missing name)) !>((read-with name ~ ~[%skills [%mcp '~nec-mcp']] &)))
+      (expect-eq !>((missing name)) !>((read-with name ~ ~[%skills [%mcp proxy]] |)))
+      (expect-eq !>('Mine.') !>((read-with name own ~[%skills [%mcp 'doc-inspector']] &)))
+  ==
 ::  The guide's page on the bot, read from the desk, ends with the commands
 ::  this bot has: the text /help prints and the owner's approval commands.
 ::
