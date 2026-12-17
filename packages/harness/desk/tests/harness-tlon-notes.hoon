@@ -12,6 +12,13 @@
     '[{"type":"note","title":"First","text":""},{"type":"folder","title":"Folder","children":[{"type":"note","title":"Nested","text":"Body"}]}]'
   ?>  ?=(%& -.tree)
   (expect-eq !>([2 1 4]) !>((sizes:imports p.tree)))
+++  test-import-ids-skip-folders-in-creation-order
+  =/  items
+    %-  args
+    '[{"type":"folder","title":"A","children":[{"type":"note","title":"B","text":""}]},{"type":"folder","title":"C","children":[]}]'
+  %+  expect-eq
+    !>((de:json:html '{"status":"saved","count":1,"notes":[{"note_id":"42","revision":"0"}]}'))
+  !>((de:json:html (imported:imports items 43)))
 ++  test-import-rejects-malformed-or-lossy-payload
   =/  bad=(list @t)
     :~  '[]'  '{}'  '[{"type":"note","title":"A"}]'

@@ -55,7 +55,8 @@
   =/  parent=(unit [@p @da])
     ?:((has:spec args 'parent') `(dm-id:spec (required:spec args 'parent' 256)) ~)
   =/  needle  ?:(=('search_club_history' action) (query:hp args) '')
-  =/  scope  (sham [%tlon-club our.bowl id parent needle])
+  =/  f  (filters:hp args)
+  =/  scope  (sham [%tlon-club our.bowl id parent needle f])
   =/  before  (position:hp scope (string:spec args 'cursor' '' 256))
   =/  count  ?:(=('' needle) 21 65)
   =/  snapshot=[parent=(unit message:hp) rows=(list row:hp)]
@@ -88,7 +89,8 @@
     |=  [at=@da value=(may:v7:c writ:v7:c)]
     ^-  row:hp
     [at ?:(?=(%| -.value) ~ `(dm-post:hp +.value))]
-  (encode-club:hp scope (scan:hp rows.snapshot needle) parent.snapshot needle)
+  =/  page  (scan:hp (select:hp f rows.snapshot) needle)
+  (encode-club:hp scope page (matching-message:hp f parent.snapshot) needle)
 ::  Invitations can be answered before joining; other changes require membership.
 ++  change
   |=  [args=json action=@t crew=crew:club:v7:c sent=@da]

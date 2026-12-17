@@ -1,6 +1,19 @@
-/-  t=harness-tlon
+/-  t=harness-tlon, b=buckets
 /+  *test, m=harness-tlon-media, p=harness-tlon-policy
 |%
+++  test-bucket-grants-bind-host-expiry-and-content-type
+  =/  grant=upload-grant:b
+    :*  0v1  2  'https://storage.googleapis.com/bucket/key?sig=abc'
+        ~[['Content-Type' 'text/plain']]  ~2026.9.2
+    ==
+  =/  build  |=(g=upload-grant:b (mole |.((bucket-request:m g 'text/plain' [1 'a'] ~2026.9.1))))
+  %-  expect
+  !>  ?&  =(`[%'PUT' url.grant headers.grant `[1 'a']] (build grant))
+          =(~ (build grant(expires-at ~2026.9.1)))
+          =(~ (build grant(url 'https://other.example.com/bucket/key?sig=abc')))
+          =(~ (build grant(headers ~[['Host' 'other.example.com']])))
+          =(~ (build grant(headers ~[['Content-Type' 'text/html']])))
+      ==
 ++  test-native-download-has-no-secret-or-body
   =/  url  'https://www.python.org/static/img/python-logo.png'
   =/  req  (download-request:m url)

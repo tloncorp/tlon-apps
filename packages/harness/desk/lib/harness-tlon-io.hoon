@@ -395,6 +395,11 @@
   ?>  %+  lien  (history to)
       |=  [id=@t author=@p sent=@da text=@t]
       =(id message)
+  (react-to wire to message emoji)
+::
+++  react-to
+  |=  [wire=wire to=destination:t message=@t emoji=(unit @t)]
+  ^-  card
   ?-  -.to
       %dm
     =/  parts  (need (rush (cat 3 '/' message) stap))

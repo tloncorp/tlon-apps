@@ -170,7 +170,12 @@ try {
       assert.deepEqual(current.meta, { ...originalGroup.meta, title: 'Renamed group' })
       assert.deepEqual(current.channels[channel], { ...originalChannel, meta: { ...originalChannel.meta, title: 'Renamed channel' } }, 'channel edit must preserve permissions and other metadata')
     }
-    if (mode === 'dms') assert.ok(JSON.parse(result).items.some((item) => item.ship === peer))
+    if (mode === 'dms') {
+      const dm = JSON.parse(result).items.find((item) => item.ship === peer)
+      assert.equal(typeof dm.nickname, 'string')
+      assert.ok(dm.last_message.text.includes(`${slug}-parallel-dm`))
+      assert.ok(dm.unread === null || Number.isInteger(dm.unread))
+    }
     if (mode === 'history-channel') channelRoot = JSON.parse(result).messages.find((item) => item.text.includes(`${slug}-parallel-channel`)).message_id
     if (mode === 'history-dm') dmRoot = JSON.parse(result).messages.find((item) => item.text.includes(`${slug}-parallel-dm`)).message_id
     if (mode === 'search-channel') assert.equal(JSON.parse(result).messages[0].message_id, channelRoot)

@@ -1,5 +1,5 @@
 ::  Pure media boundary helpers; network effects belong to the Tlon hand.
-/-  t=harness-tlon
+/-  t=harness-tlon, b=buckets
 /+  s3=harness-s3, destination=harness-destination
 |%
 ++  hosted
@@ -32,34 +32,50 @@
 ++  hosted-response
   |=  reply=client-response:iris
   ^-  [url=@t public-url=@t]
-  |^
-    ?>  ?=(%finished -.reply)
-    ?>  &(=(200 status-code.response-header.reply) ?=(^ full-file.reply))
-    ?>  (lte p.data.u.full-file.reply 16.384)
-    =/  value  (need (de:json:html q.data.u.full-file.reply))
-    =/  target=[url=@t public-url=@t]
-      ((ot:dejs:format ~[['url' so:dejs:format] ['filePath' so:dejs:format]]) value)
-    =/  public  (object-path public-url.target |)
-    ?>  =(public (object-path url.target &))
-    [url.target public-url.target]
-  ::
-  ::  Memex puts the bucket in the public path. GCS can sign that path
-  ::  or put the bucket in the host. Compare paths without rewriting the PUT.
-  ::
-  ++  object-path
-    |=  [raw=@t signed=?]
-    ^-  pork:eyre
-    ?>  &((lte (met 3 raw) 8.192) !(lien (trip raw) |=(c=@t |((lte c 32) =(c '#')))))
-    =/  parsed  (need (de-purl:html raw))
-    ?>  &(p.p.parsed =(~ q.p.parsed) ?=(%& -.r.p.parsed))
-    ?>  =(signed ?=(^ r.parsed))
-    =/  labels=(list @t)  p.r.p.parsed
-    ?:  ?=([%com %googleapis %storage ~] labels)  q.parsed
-    ?>  &(signed ?=([%com %googleapis %storage @ ~] labels))
-    =/  bucket  i.t.t.t.labels
-    ?>  (dns-label:destination bucket)
-    [p.q.parsed [bucket q.q.parsed]]
-  --
+  ?>  ?=(%finished -.reply)
+  ?>  &(=(200 status-code.response-header.reply) ?=(^ full-file.reply))
+  ?>  (lte p.data.u.full-file.reply 16.384)
+  =/  value  (need (de:json:html q.data.u.full-file.reply))
+  =/  target=[url=@t public-url=@t]
+    ((ot:dejs:format ~[['url' so:dejs:format] ['filePath' so:dejs:format]]) value)
+  =/  public  (object-path public-url.target |)
+  ?>  =(public (object-path url.target &))
+  [url.target public-url.target]
+::
+::  Memex puts the bucket in the public path. GCS can sign that path
+::  or put the bucket in the host. Compare paths without rewriting the PUT.
+::
+++  object-path
+  |=  [raw=@t signed=?]
+  ^-  pork:eyre
+  ?>  &((lte (met 3 raw) 8.192) !(lien (trip raw) |=(c=@t |((lte c 32) =(c '#')))))
+  =/  parsed  (need (de-purl:html raw))
+  ?>  &(p.p.parsed =(~ q.p.parsed) ?=(%& -.r.p.parsed))
+  ?>  =(signed ?=(^ r.parsed))
+  =/  labels=(list @t)  p.r.p.parsed
+  ?:  ?=([%com %googleapis %storage ~] labels)  q.parsed
+  ?>  &(signed ?=([%com %googleapis %storage @ ~] labels))
+  =/  bucket  i.t.t.t.labels
+  ?>  (dns-label:destination bucket)
+  [p.q.parsed [bucket q.q.parsed]]
+::  Bucket hosts supply the grant. Only send the file to GCS, and only
+::  forward the storage headers the broker can sign for this file.
+++  bucket-request
+  |=  [grant=upload-grant:b mime=@t data=octs now=@da]
+  ^-  request:http
+  ?>  (gth expires-at.grant now)
+  =/  target  (object-path url.grant &)
+  ?>  (lte (lent headers.grant) 16)
+  ?>  %+  levy  headers.grant
+      |=  [key=@t value=@t]
+      =/  name  (crip (cass (trip key)))
+      ?:  =('content-type' name)  =(value mime)
+      ?&  =('x-goog-' (end 3^7 name))
+          %+  levy  (trip name)
+          |=(c=@t |(=(c '-') &((gte c 'a') (lte c 'z')) &((gte c '0') (lte c '9'))))
+          (levy (trip value) |=(c=@t &((gte c 32) (lte c 126))))
+      ==
+  [%'PUT' url.grant headers.grant `data]
 ++  download-request
   |=  raw=@t
   ^-  request:http

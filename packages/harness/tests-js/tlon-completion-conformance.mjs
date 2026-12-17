@@ -29,7 +29,7 @@ const model = createServer(async (req, res) => {
 })
 const storage = createServer(async (req, res) => {
   const chunks = []; for await (const part of req) chunks.push(part)
-  puts.push({ url: req.url, data: Buffer.concat(chunks), type: req.headers['content-type'] })
+  puts.push({ method: req.method, url: req.url, data: Buffer.concat(chunks), type: req.headers['content-type'] })
   res.writeHead(200); res.end()
 })
 const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -104,6 +104,13 @@ try {
     const history = await invoke('history', target, 'read')
     const post = history.messages.find((p) => p.text.startsWith(slug)); assert.ok(post)
     assert.equal(post.text_truncated, true)
+    const mine = await invoke('history', { ...target, actor: ship, after: '2000-01-01' }, 'read')
+    assert.ok(mine.messages.some((item) => item.message_id === post.message_id))
+    for (const filter of [{ actor: peer }, { before: '2000-01-01' }]) {
+      const filtered = await invoke('search_history', { ...target, query: slug, ...filter }, 'read')
+      assert.ok(!filtered.messages.some((item) => item.message_id === post.message_id))
+    }
+    await invoke('history', { ...target, before: 'yesterday' }, 'error')
     const missing = target.ship ? `${ship}/~2000.01.01` : '~2000.01.01'
     for (const action of ['get_message', 'history_around']) {
       assert.match(await invoke(action, { ...target, message_id: missing }, 'error'), /^error: that post is not there/)
@@ -291,7 +298,16 @@ try {
     assert.equal(image.content_type, 'image/png'); assert.equal(puts.length, 3)
     const downloaded = await invoke('upload_file', { url: 'https://raw.githubusercontent.com/tloncorp/tlon-apps/938f0c44d693f6f7391cca8107c7b3a40b834a01/README.md' }, 'read')
     assert.equal(downloaded.content_type, 'text/plain'); assert.equal(puts.length, 4)
+    await invoke('delete_upload', { url: upload.url, confirm: image.url }, 'error')
+    const foreign = upload.url.replace('/harness-', '/other-')
+    await invoke('delete_upload', { url: foreign, confirm: foreign }, 'error')
+    assert.equal(puts.length, 4)
+    await invoke('delete_upload', { url: upload.url, confirm: upload.url }, 'saved')
+    assert.equal(puts.length, 5)
+    assert.equal(puts.at(-1).method, 'DELETE')
+    assert.equal(puts.at(-1).url.split('?')[0], new URL(upload.url).pathname)
   }
+  await invoke('upload_to_bucket', { bucket: group, url: 'https://example.com/file' }, 'error')
   // The group's only chat is its main chat, which the app opens on, so it
   // can't be deleted; a channel that isn't the main chat can.
   assert.match(await invoke('delete_channel', { group, channel, confirm: channel }, 'error'), /set_main_chat/)

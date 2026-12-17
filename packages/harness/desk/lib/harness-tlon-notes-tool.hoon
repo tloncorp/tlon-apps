@@ -15,6 +15,7 @@
         'list_notebook_members'
         'list_folders'
         'list_notes'
+        'search_notes'
         'create_notebook'
         'rename_notebook'
         'delete_notebook'
@@ -55,6 +56,7 @@
         'list_notebook_members'
         'list_folders'
         'list_notes'
+        'search_notes'
         'get_note'
         'note_revisions'
         'list_published_notes'
@@ -195,6 +197,17 @@
   ?:  &((targets-note action) !=(`& (mole |.((gth (number:spec args 'note_id' 0) 0)))))
     =/  source  ?:(=('get_note_publication' action) 'list_published_notes' 'list_notes')
     [(cat 3 'error: invalid_arg(note_id) supply a positive decimal string from ' source) ~]
+  ?:  =('search_notes' action)
+    ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
+      [(stopped:spec %groups) ~]
+    ?~  (mole |.((query:hp args)))
+      ['error: invalid_arg(query) supply 1..128 bytes of nonblank text' ~]
+    =/  books  notebooks
+    =?  books  (has:spec args 'notebook')
+      =/  target  (flag:spec (required:spec args 'notebook' 256))
+      (skim books |=(item=notebook-summary:n =(target flag.item)))
+    ?:  &((has:spec args 'notebook') ?=(~ books))  [(absent:spec 'notebook') ~]
+    [(en:json:html (search-notes args books)) ~]
   ?:  =('list_published_notes' action)
     (run-published args)
   ?:  =('list_notebooks' action)
@@ -417,16 +430,74 @@
   |=  [args=json prefix=path suffix=path]
   ^-  [body=@t effect=(unit card:agent:gall)]
   =/  rows  (live-notes prefix suffix)
-  =/  items
-    %+  turn  rows
-    |=  note=note:n
+  [(en:json:html (directory:spec args (turn rows note-json))) ~]
+::
+++  note-json
+  |=  note=note:n
+  ^-  json
+  %-  pairs:enjs:format
+  :~  ['note_id' %s (scot %ud id.note)]
+      ['title' %s title.note]
+      ['folder_id' %s (scot %ud folder-id.note)]
+      ['revision' %s (scot %ud revision.note)]
+  ==
+::
+++  matching
+  |=  [needle=@t note=note:n]
+  ^-  ?
+  =/  contains  |=(text=@t ?=(^ (find (trip needle) (cass (trip text)))))
+  |((contains title.note) (contains body-md.note))
+::
+::  The cursor counts books as well as notes, including empty notebooks.
+::  Only read the current, access-filtered directory on each call.
+++  search-notes
+  |=  [args=json books=(list notebook-summary:n)]
+  ^-  json
+  =/  needle  (query:hp args)
+  =/  scope  (sham [%notes-search needle (turn books |=(b=notebook-summary:n flag.b))])
+  =/  token  (string:spec args 'cursor' '' 256)
+  =/  [index=@ud skip=@ud]
+    ?:  =('' token)  [0 0]
+    =/  page  ;;([key=@uv book=@ud note=@ud] (cue (slav %uv token)))
+    ?>  =(scope key.page)
+    [book.page note.page]
+  =.  books  (slag index books)
+  =/  prefix=path  /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0
+  =|  hits=(list json)
+  =|  scanned=@ud
+  =|  bytes=@ud
+  =|  rows=(list note:n)
+  =/  book=@t  ''
+  |-
+  ^-  json
+  =/  more  |(?=(^ books) ?=(^ rows))
+  ?:  |(!more (gte scanned 64) (gte bytes 16.000))
     %-  pairs:enjs:format
-    :~  ['note_id' %s (scot %ud id.note)]
-        ['title' %s title.note]
-        ['folder_id' %s (scot %ud folder-id.note)]
-        ['revision' %s (scot %ud revision.note)]
+    :~  ['items' %a (flop hits)]
+        ['has_more' %b more]
+        ['next_cursor' ?:(more [%s (scot %uv (jam [scope index skip]))] ~)]
     ==
-  [(en:json:html (directory:spec args items)) ~]
+  ?~  rows
+    ?>  ?=(^ books)
+    =/  flag  flag.i.books
+    =/  all  (live-notes prefix /(scot %p ship.flag)/[name.flag])
+    =/  tail  (slag skip all)
+    %=  $
+      books  t.books
+      book  (id flag)
+      rows  tail
+      scanned  +(scanned)
+      index  ?~(tail +(index) index)
+      skip  ?~(tail 0 skip)
+    ==
+  =?  index  ?=(~ t.rows)  +(index)
+  =.  skip  ?~(t.rows 0 +(skip))
+  =.  scanned  +(scanned)
+  ?.  (matching needle i.rows)  $(rows t.rows)
+  =/  row  (note-json i.rows(title (clip-text:hp title.i.rows 512)))
+  ?>  ?=(%o -.row)
+  =.  p.row  (~(put by p.row) 'notebook' [%s book])
+  $(rows t.rows, hits [row hits], bytes (add bytes (met 3 (en:json:html row))))
 ::
 ++  run-note
   |=  [args=json action=@t prefix=path suffix=path]
