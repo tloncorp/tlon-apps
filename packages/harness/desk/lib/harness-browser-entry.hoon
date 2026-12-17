@@ -151,13 +151,28 @@
 ::
 ++  payment-arguments
   |=  raw=@t
-  ^-  [session=@t args=(list [@t json])]
+  ^-  [session=@t fields=(map @t json)]
   =/  args  (need (de:json:html raw))
   =/  payment  (need (de:json:html (str:w args 'arguments')))
   ?>  ?=(%o -.payment)
   =/  session  (str:w payment 'session_id')
   ?>  !=('' session)
-  [session ~(tap by p.payment)]
+  [session p.payment]
+::
+::  Check new requests before dispatch. Pending receipts still need their
+::  original session for status checks, even if the arguments were incomplete.
+++  checkout
+  |=  raw=@t
+  ^-  (list [@t json])
+  =/  fields  fields:(payment-arguments raw)
+  =/  payment=json  [%o fields]
+  ?>  (gth (num:w payment 'amount') 0)
+  =/  currency  (str:w payment 'currency')
+  ?>  =(3 (met 3 currency))
+  ?>  (levy (trip currency) |=(c=@t &((gte c 'a') (lte c 'z'))))
+  =/  required=(list @t)  ~['page_url' 'merchant_name' 'request_key' 'context']
+  ?>  (levy required |=(key=@t !=('' (str:w payment key))))
+  ~(tap by fields)
 ::
 ++  wallet-reply
   |=  [session=(unit @t) body=@t]

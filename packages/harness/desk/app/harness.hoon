@@ -6659,8 +6659,7 @@
     ?.  ?|  =(u.name 'http_fetch')
             =(u.name 'curl')
             =(u.name 'web_search')
-            =(u.name 'list_mcp_tools')
-            =(u.name 'call_mcp_tool')
+            (mcp-request:ht u.name)
         ==
       ~
     =/  generation  (request-generation:hl session call-id)
@@ -7346,7 +7345,7 @@
       ::  distinguishes a valid request card from invalid arguments.
       ::
       =/  async=(unit (unit card))
-        ?:  |(=('list_mcp_tools' name.call) =('call_mcp_tool' name.call))
+        ?:  (mcp-request:ht name.call)
           `(mcp-card:effects sid next-req.session call tools.config.view)
         ?:  =('run_subagent' name.call)  `(spawn-card:effects sid next-req.session call)
         ?:  =('ask_peer' name.call)  `(ask-peer-card:effects sid next-req.session call)
@@ -7361,7 +7360,10 @@
             %+  snoc  events.batch
             (run-tool:effects call (skills-visible sid skills.batch) tools.config.view guide)
         ==
-      ?~  u.async  (complete 'error: bad tool arguments')
+      ?~  u.async
+        ?:  =('call_mcp_tool' name.call)
+          (complete 'error: check server and name, pass arguments as a JSON object string')
+        (complete 'error: bad tool arguments')
       (defer ~[u.u.async])
     ::
     ++  set-timezone-tool
@@ -8069,11 +8071,14 @@
     ?:  ?=(%progress -.response)  stream-response
     =/  streamed  (~(get by streams) [sid req])
     =.  streams  (~(del by streams) [sid req])
-    =/  reasoning=(unit @t)
-      ?.  =(%turn kind)  `''
-      ?:  ?=(%cancel -.response)  `''
-      ?~  full-file.response  `''
-      (mole |.((continuation:hp url.request-config q.data.u.full-file.response)))
+    =/  meta=(unit metadata:hp)
+      ?.  =(%turn kind)  `['' '']
+      ?:  ?=(%cancel -.response)  `['' '']
+      ?~  full-file.response  `['' '']
+      (mole |.((response-metadata:hp url.request-config q.data.u.full-file.response)))
+    =?  trace-clocks  ?=(^ meta)
+      (record-provider:observe trace-clocks sid req inference-provider.u.meta)
+    =/  reasoning=(unit @t)  ?~(meta ~ `reasoning.u.meta)
     =/  event  (completion-event reasoning)
     =/  capture  (~(get by compactions.maintenance.knowledge) sid)
     =?  knowledge
@@ -8992,7 +8997,7 @@
   ?.  (request-current:hl u.found `generation call-id)  [cleanup state]
   =/  call  (requested-call u.found call-id)
   ?~  call  [cleanup state]
-  ?.  |(=('list_mcp_tools' name.u.call) =('call_mcp_tool' name.u.call))  [cleanup state]
+  ?.  (mcp-request:ht name.u.call)  [cleanup state]
   =/  config  config:(replay log.u.found)
   =/  current  ?~(pending ~ (~(get by mcp-servers) server.u.pending))
   ::  Dispatch failures can arrive without a pending entry. For a dispatched
@@ -9007,7 +9012,7 @@
         ==
     ==
     'rejected: local MCP access or server configuration changed'
-  =?  body  =('list_mcp_tools' name.u.call)
+  =?  body  (mcp-discovery:ht name.u.call)
     (receipt:mcp args.u.call body)
   =^  body  browser-images  (project-browser-image sid u.call body)
   =^  recorded  u.found
@@ -9040,7 +9045,7 @@
     %+  configured-response:search
       response
     ?~(provider %brave u.provider)
-  =?  body  |(=('list_mcp_tools' tool-name) =('call_mcp_tool' tool-name))
+  =?  body  (mcp-request:ht tool-name)
     =/  call  (requested-call session call-id)
     ?~  call  'rejected: MCP request is no longer authorized'
     ?.  (call-granted:effects u.call (execution-tools sid tools.config.view))
@@ -9061,9 +9066,9 @@
         q.data.u.full-file.response
         ~
       ==
-    ?:(=('list_mcp_tools' tool-name) (receipt:mcp args.u.call full) full)
+    ?:((mcp-discovery:ht tool-name) (receipt:mcp args.u.call full) full)
   =?  body
-    ?&  !|(=('list_mcp_tools' tool-name) =('call_mcp_tool' tool-name))
+    ?&  !(mcp-request:ht tool-name)
         !(authorized-call sid call-id tool-name)
     ==
     'rejected: tool request is no longer authorized'

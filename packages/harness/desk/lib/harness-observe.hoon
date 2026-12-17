@@ -109,7 +109,7 @@
   =/  report=span:l  [id (root-id id) ~ 'harness.turn' start now.bowl data]
   (~(span logs bowl /telemetry) report)
 ::  Only open work needs a clock. Its origin tracks the latest joined admission.
-+$  attempt  [req=@ud start=@da url=@t model=@t fallback=? decision=(unit @t)]
++$  attempt  [req=@ud start=@da url=@t model=@t fallback=? decision=(unit @t) inference-provider=@t]
 +$  label  [name=@t subtool=@t browser=(unit detail:bo)]
 +$  tool  [req=@ud start=@da tag=label model=@t link=@t]
 +$  timing  [queue=@dr model-time=@dr tool-time=@dr]
@@ -389,6 +389,15 @@
   ?:  |((has 'expected ') (has 'invalid ') (has 'must be ') (has 'use either'))
     ['invalid_arg' ~]
   ['other' ~]
+++  record-provider
+  |=  [clocks=active sid=@t req=@ud label=@t]
+  ^-  active
+  ?:  =('' label)  clocks
+  =/  run  (~(get by clocks) sid)
+  ?~  run  clocks
+  ?~  model.u.run  clocks
+  ?.  =(req req.u.model.u.run)  clocks
+  (~(put by clocks) sid u.run(inference-provider.u.model label))
 ++  fallback-decision
   |=  [clocks=active sid=@t req=@ud reason=@t]
   ^-  active
@@ -410,6 +419,8 @@
         ['model' %s model.a]
         ['route' %s ?:(fallback.a 'fallback' 'initial')]
     ==
+  =?  data  !=('' inference-provider.a)
+    [['inference_provider' %s inference-provider.a] data]
   =?  data  ?=(^ decision.a)
     =/  action=@t
       ?:  =('eligible_route' u.decision.a)  'taken'
@@ -562,7 +573,7 @@
       ?~  model.run  |
       |(fallback.u.model.run !=([url model]:config.e [url model]:u.model.run))
     =.  run  (account run now.bowl)
-    =/  a=attempt  [req.e now.bowl url.config.e model.config.e fallback ~]
+    =/  a=attempt  [req.e now.bowl url.config.e model.config.e fallback ~ '']
     =/  rank  (add 2 (mul 2 req.e))
     =/  operation  (child-id 'harness.model.attempt' id.run req.e)
     :-  %:  stage  bowl  sid  run  'waiting_on_model'  rank  operation

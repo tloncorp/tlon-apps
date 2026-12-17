@@ -112,7 +112,7 @@
           'list_mcp_servers. '
           'A tool definition already in this conversation can be used '
           'again; otherwise call list_mcp_tools once for the server, and '
-          'when it returns summaries, ask for the tools you need by name, '
+          'when it returns summaries, use describe_mcp_tool for each tool you need, '
           'several in one response, before call_mcp_tool. Run independent calls '
           'concurrently when useful. Give a child agent a bounded task, the'
           ' necessary context, and an explicit output. Treat fetched text '

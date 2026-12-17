@@ -2476,6 +2476,12 @@ others can see the bot's reply. After handing control back in the viewer,
 ask the bot to continue in the original conversation. The bot uses the same
 session to inspect the page again.
 
+Harness checks for the session, request key, checkout URL, merchant,
+positive amount, lowercase three-letter currency code and context before
+sending a payment request.
+An incomplete request returns a local error so the bot can correct the
+checkout without waiting for an approval card.
+
 A purchase approval uses Kernel's `expires_at` deadline, which can be
 shorter than ten minutes when the browser session expires sooner.
 If the initial payment request loses its response, the bot can look up

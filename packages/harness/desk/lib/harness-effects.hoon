@@ -279,16 +279,17 @@
 ++  mcp-payload
   |=  call=tool-call:h
   ^-  (unit json)
-  =/  method=@t
-    ?:(=('list_mcp_tools' name.call) 'tools/list' 'tools/call')
+  =/  discovery  (mcp-discovery:ht name.call)
+  =/  tool-name  (tool-str args.call 'name')
+  ?:  &(=('describe_mcp_tool' name.call) =('' (fall tool-name '')))  ~
+  =/  method=@t  ?:(discovery 'tools/list' 'tools/call')
   =/  params=(unit json)
-    ?:  =('list_mcp_tools' name.call)
+    ?:  discovery
       `(params:mcp args.call)
-    =/  tool-name  (tool-str args.call 'name')
-    =/  arguments  (tool-str args.call 'arguments')
     ?.  &(?=(^ tool-name) !=('' u.tool-name))  ~
-    =/  parsed=(unit json)
-      ?~(arguments `(pairs:enjs:format ~) (de:json:html u.arguments))
+    =/  arguments  (tool-str args.call 'arguments')
+    ?~  arguments  ~
+    =/  parsed  (de:json:html u.arguments)
     ?.  ?=([~ %o *] parsed)  ~
     :-  ~
     %-  pairs:enjs:format

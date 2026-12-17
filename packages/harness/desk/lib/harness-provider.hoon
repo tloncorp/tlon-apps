@@ -730,11 +730,36 @@
 ++  continuation
   |=  [url=@t body=@t]
   ^-  @t
-  ?:  (anthropic-route url)  (continuation:anthropic (response:anthropic body))
+  reasoning:(response-metadata url body)
+::
++$  metadata  [reasoning=@t inference-provider=@t]
+++  response-metadata
+  |=  [url=@t body=@t]
+  ^-  metadata
+  ?:  (anthropic-route url)  [(continuation:anthropic (response:anthropic body)) '']
   ?:  (responses-route url)
-    ?:  =('openai' (provider-for-url url))  (responses-reasoning body)
+    ?:  =('openai' (provider-for-url url))  [(responses-reasoning body) '']
+    ['' '']
+  =/  direct  (de:json:html body)
+  =/  events=(list json)  ?~(direct (events:w body) ~[u.direct])
+  :-  (chat-reasoning direct events)
+  ?.  =('openrouter' (provider-for-url url))  ''
+  ::  Only OpenRouter's top-level routing label belongs in telemetry.
+  |-
+  ^-  @t
+  ?~  events  ''
+  =/  label  (str:w i.events 'provider')
+  ?:  =('' label)  $(events t.events)
+  ?:  (gth (met 3 label) 64)  ''
+  ?.  %+  levy  (trip label)
+      |=  c=@
+      ?|  &((gte c 'a') (lte c 'z'))
+          &((gte c 'A') (lte c 'Z'))
+          &((gte c '0') (lte c '9'))
+          (lien " .-_()" |=(x=@ =(x c)))
+      ==
     ''
-  (chat-reasoning body)
+  label
 ::
 ++  digest
   |=  [url=@t body=@t]
@@ -757,15 +782,14 @@
   (stream-text body (responses-route url))
 ::
 ++  chat-reasoning
-  |=  body=@t
+  |=  [direct=(unit json) events=(list json)]
   ^-  @t
-  =/  direct  (de:json:html body)
   =/  fields=json
     ?^  direct
       =/  choices  (get:w u.direct 'choices')
       ?.  ?=([~ %a ^] choices)  [%o ~]
       (fall (get:w i.p.u.choices 'message') [%o ~])
-    %+  roll  (events:w body)
+    %+  roll  events
     |=  [event=json fields=[%o p=(map @t json)]]
     ^-  [%o p=(map @t json)]
     =/  choices  (get:w event 'choices')

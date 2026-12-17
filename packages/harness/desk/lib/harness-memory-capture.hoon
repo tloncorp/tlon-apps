@@ -113,6 +113,7 @@
             =('lcm_schema' name.event)
             =('list_mcp_servers' name.event)
             =('list_mcp_tools' name.event)
+            =('describe_mcp_tool' name.event)
         ==
       ~
     `[source 'tool' (clip:text (rap 3 name.event ': ' (clip:text body.event 700) ~) 768)]
