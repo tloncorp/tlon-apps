@@ -181,6 +181,12 @@ then
   echo "Building the desks..."
   { just build && just --justfile mcp/justfile build; } > "$logs/build.log" 2>&1 ||
     { echo "Failed to build the desks; see $logs/build.log"; exit 1; }
+  if [[ -z $pattern || migration-mode-conformance =~ $pattern ]] &&
+    in_shard zod tests-js/migration-mode-conformance.mjs
+  then
+    just out="$out/migration-desk" build-cutover >> "$logs/build.log" 2>&1 ||
+      { echo "Failed to build the migration desk; see $logs/build.log"; exit 1; }
+  fi
   # upgrade-conformance installs the %harness build of a base tree-ish on a
   # ship, seeds it and installs this build over it. UPGRADE_BASE names the base,
   # HEAD by default. Git and just are here, so the base is built here, and a
@@ -683,6 +689,27 @@ function restart_ship
   return 1
 }
 
+function migration_mode_test
+(
+  local script=$1
+  local pier=$piers/$current_ship
+  local code=0
+  MIGRATION_FIXTURE=$(mktemp "$out/migration-mode.XXXXXXXX") || exit 1
+  export MIGRATION_FIXTURE
+  trap 'rm -f "$MIGRATION_FIXTURE"' EXIT
+
+  # The staged build opts in from initialization. Restore the regular build
+  # before restarting to test the saved hold across load as well as reboot.
+  replace_desk harness "$out/migration-desk-cutover" &&
+    reset_ship "$current_ship" &&
+    timeout 120 node "$script" seed || code=$?
+  replace_desk harness "$root/desk-out" || exit 1
+
+  [ "$code" -eq 0 ] &&
+    restart_ship "$current_ship" "$current_port" &&
+    timeout 120 node "$script" check
+)
+
 function run_script
 {
   if [ "$1" == "hosting-lifecycle-conformance" ]
@@ -690,6 +717,9 @@ function run_script
     # It seeds durable evidence, then checks that the evidence outlives a restart.
     export LIFECYCLE_ID=hosting-life-$(date +%s)
     timeout 120 node "$2" seed && restart_ship $current_ship $current_port && timeout 120 node "$2" check
+  elif [ "$1" == "migration-mode-conformance" ]
+  then
+    migration_mode_test "$2"
   elif [ "$1" == "upgrade-conformance" ]
   then
     # The head tree seeds afresh and checks its own manifest, every key required,
@@ -728,7 +758,8 @@ function live
   if [ "$name" == "upgrade-conformance" ]
   then
     upgrade "$name"
-  else
+  elif [ "$name" != "migration-mode-conformance" ]
+  then
     reset_ship $current_ship
   fi
   run_script "$name" "$file" > "$logs/$name.log" 2>&1

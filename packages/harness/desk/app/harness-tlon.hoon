@@ -19,7 +19,7 @@
     history-page=harness-tlon-history-page, history-read=harness-tlon-history-read,
     public-context=harness-tlon-context, work=harness-tlon-work,
     activity-read=harness-tlon-activity, admin=harness-admin
-/+  ownership=harness-ownership
+/+  ownership=harness-ownership, cutover=harness-cutover, j=harness-workspace-json
 /+  bucket-tool=harness-tlon-bucket-tool
 /+  operations=harness-tlon-operations, denial=harness-tlon-denial,
     ask=harness-tlon-approval
@@ -56,6 +56,9 @@
 %-  agent:dbug
 ::  A staged import has no effects and never enters +on-save.
 =|  staged-egg=(unit [ticket=@uv bak=state-13:t dropped=(list [sid=@t binding=@t])])
+::  An install hold wraps the ordinary save until release. Normal ships
+::  keep the existing save shape, including when the desk is upgraded.
+=|  cutover-held=$~(| ?)
 =|  heartbeat-wake=(unit @da)
 =|  state-13:t
 =*  state  -
@@ -88,16 +91,24 @@
     ::  Listen from installation; owner/trust policy still gates every sender.
     ::  Saved enable/disable choices are preserved by on-load.
     ::  Boot runs on a next-tick wake so no peer agent is scried during load.
+    =.  cutover-held  start-held:cutover
     =.  state  state(policy [& ~ ~ %mentions ~ ~ ~ ~ & ~ ~], watching |, activity-through now.bowl)
     [[%pass /boot %arvo %b %wait +(now.bowl)]~ this]
-  ++  on-save  !>(state)
+  ++  on-save
+    ?.  cutover-held  !>(state)
+    !>([%cutover-1 !>(state)])
   ++  on-load
     |=  old=vase
+    =.  cutover-held  ?=([%cutover-1 *] q.old)
+    =?  old  cutover-held
+      =/  wrapped  !<([%cutover-1 saved=vase] old)
+      saved.wrapped
     (install (load:migration old) (dropped:migration old))
   ++  on-poke
     |=  [=mark =vase]
     ?>  =(our.bowl src.bowl)
     ?:  =(%egg-any mark)
+      ?>  !cutover-held
       =/  saved  (unpack:restore bowl vase)
       =/  bak  (load:migration saved)
       ~|  %restore-requires-fresh-harness-tlon
@@ -128,6 +139,19 @@
       [(weld leaves -.loaded) +.loaded]
     ?:  =(%harness-hosted mark)
       =/  request  !<(request:hosted vase)
+      ?:  =('cutover' action.request)
+        =/  check  (release-check:cor args.request)
+        =/  release  &(cutover-held ?=(~ check) !=([%o ~] args.request))
+        =?  cutover-held  release  |
+        =/  response=json
+          ?^  check  u.check
+          (envelope:permissions 200 (pairs:enjs:format ~[['held' %b cutover-held]]))
+        =/  result-card=card  [%give %fact ~[/hosted/[id.request]] %json !>(response)]
+        ?.  release  [~[result-card] this]
+        ::  The head re-evaluates overdue work on the next event.
+        =^  cards  state
+          abet:(emit:(head:boot:cor /peer-access/refresh [%peer-refresh ~]) result-card)
+        [cards this]
       =/  result  (hosted-request:due action.request args.request)
       =/  response  -.result
       =/  engine  +.result
@@ -161,6 +185,7 @@
         [%x %restore %plan ~]
       =/  bak  bak:(need staged-egg)
       ``noun+!>(`plan:restore`[(holds:restore bak) deliveries.bak])
+      [%u %cutover ~]  ``loob+!>(cutover-held)
       [%x %state ~]  ``noun+!>(state)
       [%x %status ~]  ``json+!>(status:cor)
       ::  Trust consumers must not render cron jobs or read head ledgers.
@@ -380,6 +405,7 @@
 ::
 ++  sync-liveness
   ^+  cor
+  ?:  cutover-held  cor
   ::  The in-ship hand publishes readiness and its bot-info claim through
   ::  Contacts; the native subscriptions determine readiness. It also holds
   ::  Steward's gateway lease.
@@ -423,6 +449,7 @@
 ::
 ++  configure-steward
   ^+  cor
+  ?:  cutover-held  cor
   ?~  owner.policy  cor
   ?.  steward-running  cor
   =/  configure=card
@@ -1091,6 +1118,9 @@
 ++  boot
   ^+  cor
   ?.  enabled.policy  cor
+  ::  Imports need the head subscription and conversation bindings.
+  ::  Activity, invitations and Steward take over only at release.
+  ?:  cutover-held  watch-head
   =.  cor  accept-granted-invitations
   =.  cor  boot-lens
   =.  cor  configure-steward
@@ -1129,6 +1159,7 @@
 ::
 ++  accept-granted-invitations
   ^+  cor
+  ?:  cutover-held  cor
   ?.  enabled.policy  cor
   ::  Chat passes on no activity for later messages in a pending invitation,
   ::  so a ship granted access after its first DM is accepted here.
@@ -1240,6 +1271,7 @@
 ++  schedule-at
   |=  [head-retry=? renew=(unit @da)]
   ^+  cor
+  ?:  cutover-held  reset-wake
   ::  Presence leases, tool timeouts and watch recovery need clocks.
   ::  Head invalidations and receipts drive message delivery.
   =/  deadline
@@ -1300,6 +1332,7 @@
           ?:(moon:~(. ownership bowl) [%s (scot %p (sein:title our.bowl now.bowl our.bowl))] ~)
       ==
       ['siblingMoonOwners' %b sibling-moon-owners]
+      ['cutoverHeld' %b cutover-held]
       ['connected' %b watching]
       ['headConnected' %b &(head-live ?~(head-watch | acked.u.head-watch))]
       ['publicationsConnected' %b publications-connected]
@@ -1668,6 +1701,20 @@
       (so:dejs:format (~(got by p.body) 'error'))
     ==
   (emit (acp-result-card:codec connection.inbound id.inbound body))
+::
+++  release-check
+  |=  args=json
+  ^-  (unit json)
+  ?:  =([%o ~] args)  ~
+  ?.  &(?=(%o -.args) =(`[%b &] (get:j args 'release')) =(2 ~(wyt by p.args)))
+    `(error:permissions 400 'Expected release and owner.')
+  =/  owner  owner.policy
+  ?~  owner  `(error:permissions 409 'Set the owner before release.')
+  ?.  =(`[%s (scot %p u.owner)] (get:j args 'owner'))
+    `(error:permissions 409 'Wrong cutover owner.')
+  ?.  &(enabled.policy head-live)
+    `(error:permissions 409 'The Tlon hand and head must be available.')
+  ~
 ::
 ++  hosted-request
   |=  [action=@t args=json]
@@ -4830,6 +4877,7 @@
   (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %uncertain external.updated])
 ++  catch-up
   ^+  cor
+  ?:  cutover-held  cor
   ?.  enabled.policy  cor(catching-up |)
   ?.  head-live  cor(catching-up &)
   ?.  .^(? %gu /(scot %p our.bowl)/activity/(scot %da now.bowl)/$)  cor(catching-up &)
@@ -6671,6 +6719,7 @@
 ::
 ++  boot-lens
   ^+  cor
+  ?:  cutover-held  cor
   ?.  &(enabled.lens =(owner.lens owner.policy))  cor
   ?:  =(~ owner.lens)  cor
   ::  A Lens retry sends the owner again, since a refusal shows as its error.

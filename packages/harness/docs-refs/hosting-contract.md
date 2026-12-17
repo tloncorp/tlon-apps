@@ -4,6 +4,10 @@ This contract describes how a hosting service connects to Harness; the hosting
 control plane is not included. The host operates the ship. Harness keeps
 conversations and owner settings.
 
+For an existing OpenClaw moon, the [cutover procedure](openclaw-cutover.md)
+uses a separate first-install build and an explicit release. Hosting must
+stop the old gateway before installation and prevent it returning on restart.
+
 ## One authority per field
 
 | Field | Authority | Acknowledgement and observation |

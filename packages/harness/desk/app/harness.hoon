@@ -154,6 +154,9 @@
                   proactive-due:hc
               ==
             `state
+          ::  Keep imported schedules active and unspent until release.
+          ::  The hand owns the durable hold and signals release to the head.
+          ?:  cutover-held:hc  `state
           =^  started  state  poll-schedules:hc
           =^  reviewing  state  proactive-check:hc
           =^  waking  state  wake-schedules:hc
@@ -9715,9 +9718,16 @@
   ?~  owner  inherited
   (~(put by inherited) u.owner owner-grant)
 ::
+++  cutover-held
+  ^-  ?
+  ?&  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)
+      .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/cutover)
+  ==
 ++  peer-grant-for
   |=  who=@p
   ^-  (unit peer-grant:h)
+  ::  Peer asks and RPCs bypass the hand's Activity subscription.
+  ?:  cutover-held  ~
   ::  This ship is never its own peer, whoever owns it.
   ?:  =(our.bowl who)  ~
   ?:  (is-owner who)  `owner-grant

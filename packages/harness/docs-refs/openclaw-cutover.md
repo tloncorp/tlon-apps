@@ -35,13 +35,33 @@ A missing memory file, unsupported schedule or unresolved credit hold
 leaves the snapshot on disk and exits nonzero. Resolve these before stopping
 OpenClaw. Even a clean capture needs a preflight against Harness.
 
-## Hosting prerequisites
+## First install with work held
 
-A hosted migration requires the companion Harness migration-mode build.
-Confirm that OpenClaw has stopped, that it cannot automatically restart,
-and that the same moon reports `cutoverHeld: true` in `harness/tlon`.
-Keep other writers off during the import. Reconcile work that ran during
-capture and grant fresh credits once per account through hosting.
+Build a separate installation artifact with `just build-cutover` in
+`packages/harness`. This assembles `desk-out-cutover/`. The standard
+`just build` output still starts work immediately. Use a separate source
+for the cutover build and record the release and dependency pins. The
+normal hosted install tracks an updating desk. Publishing a cutover build
+there would also change other new installations.
+
+1. Stop OpenClaw and prevent automatic restarts. Confirm the gateway has
+   stopped and the same moon remains. Reconcile work that ran during capture.
+   Keep the hosted account, runtime selection and pool assignment consistent
+   across restarts. A provisioning job can send onboarding messages outside
+   Harness even while the hand is held.
+2. Give the account fresh credits once through hosting. Verify the actual
+   provider, model selection and available balance before release.
+3. Install the cutover build on the original moon with the same owner.
+   A new hand starts held. Installing over an initialized hand preserves
+   its current state. Confirm `cutoverHeld: true` in `harness/tlon`.
+   The held hand is connected to the head for configuring grants and opening
+   schedule destinations. It does not subscribe to Activity or take Steward's
+   lease. The head holds scheduled work and proactive checks. Local operator
+   requests still work. Keep other writers off during import.
+
+A restart or an upgrade to the matching standard build preserves the hold.
+Do not downgrade to a desk that cannot read the held save. There is no
+operation to put a live bot back into this first-install state.
 
 ## Preflight, apply and verify
 
