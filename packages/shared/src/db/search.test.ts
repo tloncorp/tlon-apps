@@ -522,6 +522,7 @@ test('matches note body in a notebook with a scoped id', async () => {
     id: 'n',
     title: 'Roadmap',
     bodyMd: 'Launch party',
+    updatedBy: '~nec',
     updatedAt: 1700000000,
     revision: 1,
   });
@@ -532,6 +533,24 @@ test('matches note body in a notebook with a scoped id', async () => {
       limit: 10,
     })
   ).toMatchObject([{ id: 2, time: 1700000000000 }]);
+  expect(
+    await getSearchNotes({
+      ids: ['notes/' + flag],
+      words: ['party'],
+      authors: [],
+      from: '~nec',
+      limit: 10,
+    })
+  ).toMatchObject([{ id: 2, author: '~nec' }]);
+  expect(
+    await getSearchNotes({
+      ids: ['notes/' + flag],
+      words: ['party'],
+      authors: [],
+      from: '~bus',
+      limit: 10,
+    })
+  ).toEqual([]);
 });
 
 test('merges cached and indexed hits, ranks exact matches first and respects author, time and phrase filters', async () => {

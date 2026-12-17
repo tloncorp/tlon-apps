@@ -212,6 +212,7 @@ export function useUniversalSearch(
     words,
     since: filters.since,
     authors,
+    from,
   };
   const noteScope = hashKey([user, noteParams]);
   const notes = useQuery({

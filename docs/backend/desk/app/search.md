@@ -5,8 +5,8 @@ This ship-local agent indexes posts, replies, direct messages, group DMs and Not
 ## Interface
 
 - Local pokes use `%search-action-1`. Producers send `%touch` with flattened entries and `%erase` with stable targets. An edit replaces the old postings. Erasing a parent removes its replies.
-- `%rebuild` takes a set of sources. It purges their postings and asks each running owner to resubmit its current entries. `%wipe` drops one source and invalidates its queued work. `%reset` clears all content and queued work.
-- There are no search watches. The app reads `/v1/status` for document count, term count, pending work (including outstanding rebuilds) and last indexing time.
+- `%rebuild` takes a set of sources. It purges their postings, seeds per-container backfill cursors from each running owner's `/v1/search-backfill` noun scry and drains them in newest-first batches. `%wipe` drops one source and invalidates its queued and backfill work. `%reset` clears all content, queued work and backfill cursors.
+- There are no search watches. The app reads `/v1/status` for document count, term count, pending work (including queued jobs and active or paused backfill cursors) and last indexing time.
 - The main scry is `/v1/matches/{source}/{scope}/{who}/{since}/{skip}/{count}/{query}`. Pass `all` for each unset filter. Source is `channels`, `chat` or `notes`. Scope is a knot-encoded group flag or channel nest. DMs are excluded from scoped queries. Author and inclusive lower time bound are `@p` and `@da`. Query text is knot-encoded. The short forms are `/v1/hits/{skip}/{count}/{query}` and `/v1/hits/source/{source}/{skip}/{count}/{query}`.
 - A page contains at most 100 hits. The agent stops counting after one additional visible result. Compare `skip + hits.length` to `total` to decide whether to request another page. The count is a lower bound.
 
@@ -18,9 +18,9 @@ The normal fuzzy cutoff is 60% of the query's three-byte slices. For alphabetic 
 
 ## Lifecycle and visibility
 
-On first install or unreadable state, a timer requests a rebuild. The agent saves the derived index, queued jobs and generation counters. It indexes up to 64 jobs per wake and skips jobs that precede their source's latest purge. A refused rebuild is retried after 30 seconds. Collecting each producer's snapshot and sorting candidates still scale with the size of the history and match set.
+On first install or unreadable state, a timer requests a rebuild. The agent saves the derived index, queued jobs, generation counters and backfill cursors. Each wake drains up to 64 queued live jobs first (skipping jobs that precede their source's latest purge), or otherwise indexes up to 64 entries (including replies) from the newest backfill cursor across `%channels`, `%chat` and `%notes`. If a producer is temporarily unavailable during backfill, its cursor is deferred and retried on `/resume` every 30 seconds until the producer is running again.
 
-Search reports crashes, unreadable saved state, failed timer wakes and refused rebuilds to `%logs`. A failed timer retries on the same wire after 5 seconds. Each producer also reports rejected search submissions to `%logs`.
+Search reports crashes, unreadable saved state and failed timer wakes to `%logs`. A failed timer retries on the same wire after 5 seconds. Each producer also reports rejected search submissions to `%logs`.
 
 Each result is resolved against the owning agent's `/v1/search-entry` noun gate with the target and requested scope. A page request obtains the gate once per source and discards it when the request ends. The owner checks current visibility and returns the live entry or nothing. The index never authorizes access. Relevance can lag during indexing. The app also checks its local membership directory before displaying any result. The local cache can lag a remote permission change until sync.
 

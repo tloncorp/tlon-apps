@@ -170,6 +170,9 @@ test('an open search follows another member editing and deleting a note', async 
   await expect(reader.getByTestId('NotesSidebarHeader')).toBeVisible({
     timeout: 15000,
   });
+  // Leave the notebook before the note is created so SQLite has no cached copy
+  // and its own stream cannot refresh search for us.
+  await reader.getByTestId('HomeNavIcon').click();
   await helpers.navigateToChannel(host, 'Review Notes');
   await host.getByTestId('NotesRootNewHeaderAction').click();
   await host.getByText('New note', { exact: true }).last().click();
@@ -186,19 +189,21 @@ test('an open search follows another member editing and deleting a note', async 
       intervals: [500, 1000],
     });
   await indexed(before).toBe(1);
-  // Leave the notebook so its own stream cannot refresh search for us.
-  await reader.getByTestId('HomeNavIcon').click();
   await reader.getByTestId('HomeSearchTrigger').click();
   const input = reader.getByTestId('universalSearchInput');
   const rows = reader.getByTestId('universalSearchResult');
   const empty = reader.getByText(
     'No matches. Try another search or change the filters.'
   );
-  // Check the actual excerpt too. A cached Note can mask an index miss.
+  // Parse the indexed hit and verify its actual excerpt, not the echoed query.
   const pending = await holdFirstPage(reader, '"bright violet"');
   await pending.continue();
   const response = await pending.request().response();
-  expect(await response?.text()).toContain('bright violet');
+  const page = (await response?.json()) as {
+    hits?: Array<{ doc: { target: { note?: { id: number } }; snippet: string } }>;
+  };
+  const noteHit = page.hits?.find((hit) => 'note' in hit.doc.target);
+  expect(noteHit?.doc.snippet).toMatch(/bright\s+violet/i);
   await expect(rows.filter({ hasText: 'bright violet' })).toBeVisible();
   await input.fill(before);
   await expect(rows.filter({ hasText: before })).toBeVisible();

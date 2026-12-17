@@ -795,7 +795,29 @@
   ?.  (can-view-flag book.t our.bowl)  ~
   `[~ load]
 ::
-::  +search-backfill: newest-first batched history export for %search
+::  +notes-after: take up to .need notes strictly after .after in +gor order.
+::  visits at most O(log N + need) tree nodes of .t without flattening the map.
+::
+++  notes-after
+  |=  [t=(map @ud note:n) after=(unit @ud) need=@ud]
+  ^-  (list note:n)
+  =/  acc=(list note:n)  ~
+  =/  rem=@ud  need
+  =/  res=[acc=(list note:n) rem=@ud]
+    |-  ^+  [acc rem]
+    ?:  |(=(0 rem) ?=(~ t))  [acc rem]
+    ?:  &(?=(^ after) |(=(u.after p.n.t) (gor p.n.t u.after)))
+      $(t r.t)
+    =/  left=[acc=(list note:n) rem=@ud]  $(t l.t)
+    =.  acc  acc.left
+    =.  rem  rem.left
+    ?:  =(0 rem)  [acc rem]
+    =.  acc  [q.n.t acc]
+    =.  rem  (dec rem)
+    ?:  =(0 rem)  [acc rem]
+    $(t r.t)
+  (flop acc.res)
+::  +search-backfill: bounded batched history export for %search
 ::
 ++  search-backfill
   ^-  backfill:v1:se
@@ -803,50 +825,18 @@
       %+  murn  ~(tap by books)
       |=  [=flag:n [* nbs=notebook-state:n]]
       ^-  (unit frontier:v1:se)
-      =/  ns=(list note:n)  ~(val by notes.nbs)
-      ?~  ns  ~
-      =/  latest=@da  updated-at.i.ns
-      =/  rem=(list note:n)  t.ns
-      =.  latest
-        |-  ^-  @da
-        ?~  rem  latest
-        $(rem t.rem, latest `@da`(max latest updated-at.i.rem))
-      `[latest [%note flag ~]]
+      ?~  notes.nbs  ~
+      `[updated-at.notebook.nbs [%note flag ~]]
   |=  [cur=cursor:v1:se limit=@ud]
   ^-  batch:v1:se
   ?.  ?=(%note -.cur)  [~ ~]
   ?:  =(0 limit)  [~ ~]
   ?~  item=(get-book book.cur)  [~ ~]
   =*  nbs  notebook-state.u.item
-  =/  newer
-    |=  [a=note:n b=note:n]
-    ?:  =(updated-at.a updated-at.b)
-      (gth id.a id.b)
-    (gth updated-at.a updated-at.b)
-  =/  below
-    |=  nt=note:n
-    ?~  before.cur  &
-    ?:  =(updated-at.nt at.u.before.cur)
-      (lth id.nt id.u.before.cur)
-    (lth updated-at.nt at.u.before.cur)
-  ::  keep only the top (limit + 1) newest notes below .before in one pass
-  =/  cap=@ud  +(limit)
-  =/  ns=(list note:n)  ~(val by notes.nbs)
-  =/  top=(list note:n)  ~
-  =.  top
-    |-  ^-  (list note:n)
-    ?~  ns  top
-    ?.  (below i.ns)  $(ns t.ns)
-    =/  ins=(list note:n)
-      =/  xs  top
-      |-  ^-  (list note:n)
-      ?~  xs  ~[i.ns]
-      ?:  (newer i.ns i.xs)  [i.ns xs]
-      [i.xs $(xs t.xs)]
-    $(ns t.ns, top (scag cap ins))
-  =/  page=(list note:n)  (scag limit top)
+  =/  got=(list note:n)  (notes-after notes.nbs after.cur +(limit))
+  =/  page=(list note:n)  (scag limit got)
   ?~  page  [~ ~]
-  =/  after=(list note:n)  (slag limit top)
+  =/  more=(list note:n)  (slag limit got)
   =/  entries=(list entry:v1:se)
     %+  turn  page
     |=  =note:n
@@ -861,8 +851,8 @@
     ==
   =/  last=note:n  (rear page)
   =/  next=(unit frontier:v1:se)
-    ?~  after  ~
-    `[updated-at.i.after [%note book.cur `[updated-at.last id.last]]]
+    ?~  more  ~
+    `[updated-at.notebook.nbs [%note book.cur `id.last]]
   [entries next]
 ::
 ++  peek

@@ -28,11 +28,13 @@
       queue=(qeu [epoch=@ud =job:v1:se])
       epochs=(map source:v1:se @ud)
       frontiers=(list frontier:v1:se)
+      paused=(list frontier:v1:se)
       ::  .pending tracks queue depth; $qeu has no size arm and counting
       ::  it per submission would be the one expensive thing on the hot path
       ::
       pending=@ud
       armed=_|
+      resume-armed=_|
       last-indexed=@da
   ==
 +$  versioned-state  $%(state-0)
@@ -136,6 +138,7 @@
     =.  index      *index:v1:se
     =.  queue      ~
     =.  frontiers  ~
+    =.  paused     ~
     =.  pending    0
     cor
   ==
@@ -167,6 +170,7 @@
   ^+  cor
   =.  epochs     (~(put by epochs) s +((~(gut by epochs) s 0)))
   =.  frontiers  (skip frontiers |=(f=frontier:v1:se =(s (cursor-source cursor.f))))
+  =.  paused     (skip paused |=(f=frontier:v1:se =(s (cursor-source cursor.f))))
   cor(index (~(purge dex:sl index) s))
 ::
 ++  enqueue
@@ -189,6 +193,13 @@
   =.  armed  &
   (emit %pass /drain %arvo %b %wait now.bowl)
 ::
+++  arm-resume
+  ^+  cor
+  ?:  resume-armed  cor
+  ?:  ?=(~ paused)  cor
+  =.  resume-armed  &
+  (emit %pass /resume %arvo %b %wait (add now.bowl ~s30))
+::
 ++  wake
   |=  [=wire error=(unit tang)]
   ^+  cor
@@ -198,6 +209,26 @@
   ?+    wire  cor
       [%init ~]
     (rebuild sources)
+  ::
+      [%resume ~]
+    =.  resume-armed  |
+    =/  ps=(list frontier:v1:se)  paused
+    =.  paused  ~
+    =/  [ready=(list frontier:v1:se) still=(list frontier:v1:se)]
+      =|  [r=(list frontier:v1:se) s=(list frontier:v1:se)]
+      |-  ^+  [r s]
+      ?~  ps  [r s]
+      =/  src=source:v1:se  (cursor-source cursor.i.ps)
+      ?:  .^(? %gu /(scot %p our.bowl)/[src]/(scot %da now.bowl)/$)
+        $(ps t.ps, r [i.ps r])
+      $(ps t.ps, s [i.ps s])
+    =.  paused  (flop still)
+    =?  frontiers  ?=(^ ready)
+      %+  sort  (weld ready frontiers)
+      |=  [a=frontier:v1:se b=frontier:v1:se]
+      (gth recent.a recent.b)
+    =.  cor  arm
+    arm-resume
   ::
       [%drain ~]
     =.  armed  |
@@ -247,7 +278,9 @@
   =/  f=frontier:v1:se  i.fs
   =.  frontiers  t.fs
   =/  src=source:v1:se  (cursor-source cursor.f)
-  ?~  bf=(get-backfill src)  cor
+  ?~  bf=(get-backfill src)
+    =.  paused  [f paused]
+    arm-resume
   =/  res=batch:v1:se  (step.u.bf cursor.f n)
   =?  frontiers  ?=(^ next.res)
     (insert-frontier u.next.res frontiers)
@@ -315,7 +348,7 @@
     =/  =status:v1:se
       :*  ~(wyt by docs.index)
           ~(wyt by terms.index)
-          (add pending (lent frontiers))
+          (add pending (add (lent frontiers) (lent paused)))
           last-indexed
       ==
     ``search-status-1+!>(status)

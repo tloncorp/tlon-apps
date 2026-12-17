@@ -237,8 +237,8 @@
           ^-  batch:v1:se
           ?.  ?=(%note -.c)  [~ ~]
           ?:  =(book.c new-book)
-            ?~  before.c
-              [~[e-new] `[~2026.1.3 [%note new-book `[~2026.1.5 10]]]]
+            ?~  after.c
+              [~[e-new] `[~2026.1.3 [%note new-book `10]]]
             [~[e-mid] ~]
           [~[e-old] ~]
     (producers-up pax)
@@ -265,6 +265,59 @@
   ;<  ~  bind:m  (ex-cards c3 ~)
   ;<  o3=(list @ud)  bind:m  (hits 'older')
   (ex-equal !>(o3) !>(`(list @ud)`~[20]))
+::
+::  suspending a producer mid-backfill defers its frontier without spinning
+::  and resumes once the producer is running again
+::
+++  test-suspended-producer-resumes-backfill
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  b=bowl  bind:m  get-bowl
+  =/  bk=[ship term]  [sid %notebook]
+  =/  e1=entry:v1:se  [[%note bk 1] '' 'Book' 'firstpage' `sid ~2026.1.5 ~]
+  =/  e2=entry:v1:se  [[%note bk 2] '' 'Book' 'secondpage' `sid ~2026.1.4 ~]
+  =/  bf=backfill:v1:se
+    :-  |.(~[[~2026.1.5 [%note bk ~]]])
+    |=  [c=cursor:v1:se limit=@ud]
+    ^-  batch:v1:se
+    ?.  ?=(%note -.c)  [~ ~]
+    ?~  after.c
+      [~[e1] `[~2026.1.4 [%note bk `1]]]
+    [~[e2] ~]
+  =/  notes-up=scry
+    |=  pax=path
+    ?:  ?=([%gx @ %notes @ %v1 %search-backfill %noun ~] pax)
+      `!>(bf)
+    (producers-up pax)
+  ;<  ~  bind:m  (set-scry-gate notes-up)
+  ;<  *  bind:m  (do-poke (act [%rebuild (silt `(list source:v1:se)`~[%notes])]))
+  ::  page 1 drains normally
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  h1=(list @ud)  bind:m  (hits 'firstpage')
+  ;<  ~  bind:m  (ex-equal !>(h1) !>(`(list @ud)`~[1]))
+  ::  suspend %notes before page 2
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  pax=path
+    ?:  ?=([%gu @ %notes @ %$ ~] pax)  `!>(|)
+    (notes-up pax)
+  ::  drain defers the frontier and schedules /resume in ~s30 (no spin)
+  ;<  c2=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c2 ~[(ex-arvo /resume [%b %wait (add now.b ~s30)])])
+  ::  status still reports pending work while paused
+  ;<  st=cage  bind:m  (got-peek /x/v1/status)
+  =+  !<(=status:v1:se q.st)
+  ;<  ~  bind:m  (ex-equal !>(pending.status) !>(1))
+  ::  resume %notes and fire /resume -> re-arms /drain -> page 2 indexed
+  ;<  ~  bind:m  (set-scry-gate notes-up)
+  ;<  c3=(list card)  bind:m  (do-arvo /resume [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c3 ~[(ex-arvo /drain [%b %wait now.b])])
+  ;<  c4=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c4 ~)
+  ;<  h2=(list @ud)  bind:m  (hits 'secondpage')
+  (ex-equal !>(h2) !>(`(list @ud)`~[2]))
 ::
 ::  %reset empties the index outright
 ::

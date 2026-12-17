@@ -236,17 +236,29 @@ export const getSearchNotes = createReadQuery(
       words,
       since = 0,
       authors = null,
+      from = '',
       limit,
     }: {
       ids: string[];
       words: string[];
       since?: number;
       authors?: string[] | null;
+      from?: string;
       limit: number;
     },
     ctx: QueryCtx
   ) => {
-    if (!ids.length || !words.length || authors?.length === 0) return [];
+    if (!ids.length || !words.length) return [];
+    const authorFilter =
+      from || authors
+        ? or(
+            authors?.length ? inArray(notesNotes.updatedBy, authors) : undefined,
+            from
+              ? sql`instr(lower(${notesNotes.updatedBy}),${from}) > 0`
+              : undefined
+          )
+        : undefined;
+    if ((from || authors) && !authorFilter) return [];
     const updated = modifiedAt(notesNotes.updatedAt);
     return ctx.db
       .select({
@@ -265,7 +277,7 @@ export const getSearchNotes = createReadQuery(
             ids.map((id) => id.slice('notes/'.length))
           ),
           since > 0 ? sql`${updated} >= ${since}` : undefined,
-          authors ? inArray(notesNotes.updatedBy, authors) : undefined,
+          authorFilter,
           ...words.map(
             (word) =>
               sql`(instr(lower(${notesNotes.bodyMd}),${word}) or instr(lower(${notesNotes.title}),${word}))`
