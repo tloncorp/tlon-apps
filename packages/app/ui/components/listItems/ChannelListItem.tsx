@@ -85,6 +85,14 @@ const ChannelRow = React.memo(function ChannelRow({
   const memberCount = model.members?.length ?? 0;
   // Rows are two lines, as in Ochre: a preview takes the second line.
   const hasPreview = showActivity && !!model.lastPost && !model.isDmInvite;
+  const hasSubtitle =
+    !!customSubtitle ||
+    (showGroupTitle && !!model.group) ||
+    model.type === 'notes' ||
+    model.type === 'buckets';
+  // Three lines don't fit the two-line row's spacing, as in search results
+  // that name the workspace too.
+  const isThreeLines = hasPreview && hasSubtitle;
 
   const handleHoverIn = useCallback(() => {
     if (isWeb) {
@@ -180,7 +188,9 @@ const ChannelRow = React.memo(function ChannelRow({
               dimmed={dimmed}
             />
           )}
-          <ListItem.ChatMainContent>
+          <ListItem.ChatMainContent
+            {...(isThreeLines ? { height: 'auto', gap: '$2xs' } : null)}
+          >
             <ListItem.ChatTitle dimmed={dimmed}>
               {isDmType && dmMembers && dmMembers.length > 0 ? (
                 <>
