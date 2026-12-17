@@ -3,6 +3,7 @@ import {
   useConnectionStatus,
   useDebouncedValue,
 } from '@tloncorp/shared';
+import { NavigationContext } from '@react-navigation/native';
 import * as db from '@tloncorp/shared/db';
 import { useContact } from '@tloncorp/shared/store';
 import { useIsWindowNarrow } from '@tloncorp/ui';
@@ -20,6 +21,12 @@ import {
 import { View } from 'tamagui';
 
 import { useShipConnectionStatus } from '../../../features/top/useShipConnectionStatus';
+import {
+  type NativeHeaderMode,
+  useNativeHeaderHostContext,
+} from '../../../navigation/nativeHeaderContext';
+import { nativeHeaderScrollResetOptions } from '../../../navigation/nativeHeaderOptions';
+import { useInstalledNavigationOptions } from '../../../navigation/useInstalledNavigationOptions';
 import { useCurrentUserId } from '../../contexts/appDataContext';
 import {
   getChannelHost,
@@ -151,6 +158,22 @@ function getChannelTypeName(channelType: db.Channel['type']) {
     ? 'Channel'
     : `${getChannelTypeLabel(channelType)} channel`;
 }
+
+/**
+ * The header a channel's screen has: a chat runs under a see-through native
+ * header, notes and buckets sit below an opaque one, and the rest draw their
+ * own.
+ */
+export function channelHeaderMode(channel: db.Channel): NativeHeaderMode {
+  if (isChatChannel(channel)) {
+    return 'transparent';
+  }
+  return channel.type === 'notes' || channel.type === 'buckets'
+    ? 'opaque'
+    : 'hidden';
+}
+
+const hiddenHeaderOptions = { headerShown: false };
 
 export function ChannelHeader({
   title,
@@ -504,15 +527,32 @@ export function ChannelHeader({
       visible: !!projectPanel,
     },
   ];
-  const usesNavigationHeader =
-    isChatChannel(channel) || channel.type === 'notes';
+  const headerMode = channelHeaderMode(channel);
+  const usesNavigationHeader = headerMode !== 'hidden';
   // The conversation list owns its scroll props, but this call installs the
   // matching native scroll-edge options on the navigator.
   useScreenScrollProps({
-    enabled: isChatChannel(channel),
+    enabled: headerMode === 'transparent',
     bottomEdgeEffect: 'soft',
-    opaqueWhenDisabled: channel.type === 'notes',
   });
+  // Under a header host the rest is stated too, so nothing the channel before
+  // this one installed carries over: an opaque header for notes and buckets,
+  // and none while this header is hidden or drawn in the content.
+  const navigation = useContext(NavigationContext);
+  const hasHeaderHost = !!useNativeHeaderHostContext();
+  const hidesNativeHeader = !usesNavigationHeader || !!context?.headerHidden;
+  const declaredOptions = useMemo(
+    () => ({
+      ...(headerMode === 'opaque' ? nativeHeaderScrollResetOptions : {}),
+      ...(hidesNativeHeader ? hiddenHeaderOptions : {}),
+    }),
+    [headerMode, hidesNativeHeader]
+  );
+  useInstalledNavigationOptions(
+    navigation ?? undefined,
+    declaredOptions,
+    hasHeaderHost && Object.keys(declaredOptions).length > 0
+  );
 
   if (context?.headerHidden) {
     return null;

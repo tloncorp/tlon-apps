@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   showToast: vi.fn(),
   deleteEntry: vi.fn().mockResolvedValue(undefined),
   entries: [] as unknown[],
-  headerItem: null as { props: { onSearch: () => void } } | null,
+  headerItem: null as { id: string; onPress?: () => void }[] | null,
   loading: false,
   manifestKnown: true,
   narrow: true,
@@ -64,6 +64,9 @@ vi.mock('../../ui/components/BucketsChannel/BucketFileViewer.shared', () => ({
 vi.mock('../../ui/components/BucketsChannel', () => ({
   BucketFileViewer: mocks.viewer,
   BucketsHeaderActions: () => null,
+  createBucketsHeaderActions: ({ onSearch }: { onSearch: () => void }) => [
+    { id: 'BucketsSearchHeaderAction', onPress: onSearch },
+  ],
   BucketsMoveSheet: () => null,
   BucketsNewSheet: () => null,
   BucketsPane: mocks.pane,
@@ -325,7 +328,11 @@ describe('BucketsLiveChannel on the narrow layout', () => {
     const navigation = navigationMock();
     const { rerender } = render(navigation);
 
-    act(() => mocks.headerItem?.props.onSearch());
+    act(() =>
+      mocks.headerItem
+        ?.find((action) => action.id === 'BucketsSearchHeaderAction')
+        ?.onPress?.()
+    );
     const searchRenders = mocks.search.mock.calls.length;
     const paneRenders = mocks.pane.mock.calls.length;
     const { onOpenResult } = mocks.search.mock.lastCall?.[0] as {

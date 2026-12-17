@@ -27,7 +27,7 @@ import {
   OverflowTriggerButton,
 } from '../OverflowMenuButton';
 import { actionGroupsToMenuItems } from '../actionMenuItems';
-import { ScreenHeader } from '../ScreenHeader';
+import { ScreenHeader, type ScreenHeaderAction } from '../ScreenHeader';
 import { SearchBar } from '../SearchBar';
 import { BucketsDropTarget } from './BucketsDropTarget';
 import { BucketUploadCandidate } from './BucketsDropTarget.types';
@@ -70,6 +70,41 @@ export type BucketSearchResult = BucketItem & {
 
 const bucketRowHeight = 72;
 const bucketRowGap = 4;
+
+/**
+ * A Bucket's search and new buttons for a channel header, which the native
+ * header shows as it does a notes channel's.
+ */
+export function createBucketsHeaderActions({
+  canEdit,
+  onNew,
+  onSearch,
+  showSearch = true,
+}: {
+  canEdit: boolean;
+  onNew: () => void;
+  onSearch: () => void;
+  showSearch?: boolean;
+}): ScreenHeaderAction[] {
+  return [
+    {
+      id: 'BucketsSearchHeaderAction',
+      icon: 'Search',
+      label: 'Search files',
+      onPress: onSearch,
+      visible: showSearch,
+      testID: 'BucketsSearchHeaderAction',
+    },
+    {
+      id: 'BucketsNewHeaderAction',
+      icon: 'Add',
+      label: 'New',
+      onPress: onNew,
+      visible: canEdit,
+      testID: 'BucketsNewHeaderAction',
+    },
+  ];
+}
 
 export function BucketsHeaderActions({
   canEdit,

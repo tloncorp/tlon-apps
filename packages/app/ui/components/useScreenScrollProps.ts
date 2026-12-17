@@ -8,7 +8,6 @@ import {
 } from '../../navigation/nativeHeaderOptions';
 import { useInstalledNavigationOptions } from '../../navigation/useInstalledNavigationOptions';
 import { supportsLiquidGlass } from './GlassSurface';
-import { useScreenHeaderPaused } from './ScreenHeader';
 
 type ScreenScrollProps = Pick<
   ScrollViewProps,
@@ -18,24 +17,13 @@ type ScreenScrollProps = Pick<
 interface UseScreenScrollPropsOptions {
   enabled?: boolean;
   bottomEdgeEffect?: 'hidden' | 'soft';
-  /**
-   * While not enabled, install the opaque header this screen has instead of
-   * leaving what another part of it installed before, as when a notes channel
-   * replaces a chat under the workspace panel.
-   */
-  opaqueWhenDisabled?: boolean;
 }
 
 export function useScreenScrollProps({
   enabled = true,
   bottomEdgeEffect = 'hidden',
-  opaqueWhenDisabled = false,
 }: UseScreenScrollPropsOptions = {}): ScreenScrollProps {
   const navigation = useContext(NavigationContext);
-  // Paused with the header, as when the workspace panel is over a chat: the
-  // options stay with what holds the header, and this one leaving them
-  // doesn't drop the screen below an opaque header.
-  const paused = useScreenHeaderPaused();
   const options = useMemo(
     () =>
       getNativeHeaderScrollOptions({
@@ -49,10 +37,9 @@ export function useScreenScrollProps({
 
   useInstalledNavigationOptions(
     navigation,
-    enabled ? options : nativeHeaderScrollResetOptions,
-    (enabled || opaqueWhenDisabled) && Platform.OS === 'ios',
-    nativeHeaderScrollResetOptions,
-    paused
+    options,
+    enabled && Platform.OS === 'ios',
+    nativeHeaderScrollResetOptions
   );
 
   return {

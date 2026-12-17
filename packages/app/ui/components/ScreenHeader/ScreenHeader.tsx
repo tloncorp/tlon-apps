@@ -94,17 +94,7 @@ const androidNativeTitleHeight = 56;
 
 export const InlineScreenHeaderProvider = InlineScreenHeaderContext.Provider;
 
-const ScreenHeaderPausedContext = createContext(false);
-
-/**
- * Holds back the native header of what it wraps, while something over it on
- * the same screen has the header.
- */
-export const ScreenHeaderPausedProvider = ScreenHeaderPausedContext.Provider;
-
-/** Whether something over this part of the screen has the header. */
-export const useScreenHeaderPaused = () =>
-  useContext(ScreenHeaderPausedContext);
+export { NativeHeaderPausedProvider as ScreenHeaderPausedProvider } from '../../../navigation/nativeHeaderContext';
 
 export const ScreenHeaderComponent = ({
   children,
@@ -130,7 +120,6 @@ export const ScreenHeaderComponent = ({
   placement = 'content',
 }: ScreenHeaderProps) => {
   const forceInline = useContext(InlineScreenHeaderContext);
-  const paused = useContext(ScreenHeaderPausedContext);
   const navigation = useContext(NavigationContext);
   const { top, left: leftInset, right: rightInset } = useSafeAreaInsets();
   const { width: screenWidth } = useSafeAreaFrame();
@@ -378,7 +367,6 @@ export const ScreenHeaderComponent = ({
     loadingSubtitle !== undefined;
   const shouldUseNativeHeader = useNativeHeader({
     enabled: placement === 'navigation' && !forceInline,
-    paused,
     title: typeof title === 'string' ? title : '',
     titleElement: interactiveTitleContent,
     usesCustomTitle: usesCustomNativeTitle,
