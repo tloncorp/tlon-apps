@@ -5,6 +5,7 @@
 /-  t=harness-tlon, h=harness, hh=harness-hand, ad=harness-adapter,
     a=activity-ver, dv=channels-ver, gv=groups-ver, ac=acp, cr=harness-cron
 /-  notes
+/-  buckets
 /-  hooks
 /-  hosted=harness-hosted
 /-  pv=harness-proactivity, chat=chat-ver, d=story
@@ -23,6 +24,7 @@
 /+  operations=harness-tlon-operations, denial=harness-tlon-denial,
     ask=harness-tlon-approval
 /+  tlon-spec=harness-tlon-tool, notes-tool=harness-tlon-notes-tool
+/+  bucket-tool=harness-tlon-bucket-tool
 /+  hook-tool=harness-tlon-hook-tool, owner-tool=harness-tlon-owner-tool
 /+  owner-confirm=harness-tlon-owner-confirm
 /+  command=harness-command
@@ -283,6 +285,10 @@
     ?:  &(?=([%media @ @ ~] wire) ?=([%iris %http-response *] sign))
       =^  cards  state
         abet:(receive-upload:due (slav %uv i.t.wire) i.t.t.wire client-response.sign)
+      [cards this]
+    ?:  &(?=([%tlon-bucket-grant @ ~] wire) ?=([%iris %http-response *] sign))
+      =^  cards  state
+        abet:(bucket-grant-response:due (slav %uv i.t.wire) client-response.sign)
       [cards this]
     ?:  &(?=([%group-read @ @ ~] wire) ?=([%behn %wake *] sign))
       =^  cards  state
@@ -1728,9 +1734,14 @@
   ?:  &(!=(%sending stage.receipt) =(~ (tool-authority:engine request.receipt)))
     engine(tool-receipts (~(del by tool-receipts.engine) id))
   ?.  =(%sending stage.receipt)  engine
+  ?:  &((bucket-read-pending body.receipt) !(upload-authorized:engine id))
+    (bucket-read-stop:engine id bucket-read-revoked)
   ?:  (awaiting-seat:clock body.receipt)
     (poll-seat:engine id receipt)
   ?.  (gte now.bowl (add at.receipt ~m1))  engine
+  ?:  (bucket-read-pending body.receipt)
+    %+  bucket-read-stop:engine  id
+    'failed: no read link came within a minute; this ship or the bucket\'s host may be slow or offline. Nothing was read.'
   =/  body
     ?:  (group-pending body.receipt)
       'uncertain: check get_group(group) and the workspace before repeating this write'
@@ -2277,6 +2288,7 @@
   ?:  |(=(`[%s 'upload_image'] action) =(`[%s 'upload_file'] action))
     ?:  (has:tlon-spec u.parsed 'path')  (start-file-upload id u.parsed)
     (start-upload id u.parsed)
+  ?:  =(`[%s 'bucket_file_url'] action)  (bucket-read id u.parsed)
   =.  last-sent  (next-message-stamp:p now.bowl last-sent)
   =/  built
     %-  mole
@@ -2418,6 +2430,151 @@
     sent
     `(blob:owner-confirm key flag title)
   ==
+::  +bucket-read: bucket_file_url. %buckets mints a read token and answers
+::  on its request path, so the watch goes ahead of the poke; both are local.
+::  The call keeps nothing outside its receipt: the request ID comes from the
+::  call, and the file is read again from the bucket when an answer arrives.
+::
+++  bucket-read
+  |=  [id=@uv args=json]
+  ^+  cor
+  =/  target  (mole |.((read-target:~(. bucket-tool bowl) args)))
+  ?~  target
+    %+  finish-tool  id
+    'error: invalid arguments or unavailable native state for action "bucket_file_url"; use action help for supported arguments and list_buckets/list_bucket_files for exact IDs'
+  ?:  ?=(%| -.u.target)  (finish-tool id p.u.target)
+  =/  receipt  (~(got by tool-receipts) id)
+  =.  tool-receipts  (~(put by tool-receipts) id receipt(body bucket-token-pending))
+  =/  =command:buckets
+    [(bucket-request-id id at.receipt) %bucket flag.p.u.target %issue-bucket-read ~]
+  =/  =wire  (bucket-read-wire id)
+  %-  emil
+  :~  [%pass wire %agent [our.bowl %buckets] %watch /v1/requests]
+      [%pass wire %agent [our.bowl %buckets] %poke %buckets-action-1 !>(command)]
+  ==
+::
+++  bucket-token-pending  'pending: awaiting a bucket read token'
+::  The link phase's receipt also holds the token's print, never the token.
+++  bucket-link-pending  'pending: awaiting a bucket read link'
+++  bucket-link-waiting
+  |=  body=@t
+  =(bucket-link-pending (end [3 (met 3 bucket-link-pending)] body))
+++  bucket-link-print
+  |=  body=@t
+  ^-  print:bucket-tool
+  ;;(print:bucket-tool (cue (slav %uv (rsh [3 +((met 3 bucket-link-pending))] body))))
+++  bucket-read-pending
+  |=  body=@t
+  |(=(bucket-token-pending body) (bucket-link-waiting body))
+++  bucket-read-revoked
+  'failed: this call is no longer authorized, so the read stopped. Nothing was read.'
+++  bucket-read-wire  |=(id=@uv `wire`/tlon-bucket-read/(scot %uv id))
+++  bucket-grant-wire  |=(id=@uv `wire`/tlon-bucket-grant/(scot %uv id))
+++  bucket-request-id
+  |=  [id=@uv at=@da]
+  ^-  @uv
+  (sham %bucket-read id at)
+::  +bucket-read-end: settle bucket_file_url, leaving the watch if it is
+::  still open
+::
+++  bucket-read-end
+  |=  [id=@uv body=@t]
+  ^+  cor
+  =/  =wire  (bucket-read-wire id)
+  =?  cor  (~(has by wex.bowl) wire our.bowl %buckets)
+    (emit [%pass wire %agent [our.bowl %buckets] %leave ~])
+  (finish-tool id body)
+::  +bucket-read-stop: settle bucket_file_url before storage has answered
+::
+++  bucket-read-stop
+  |=  [id=@uv body=@t]
+  ^+  cor
+  =/  receipt  (~(get by tool-receipts) id)
+  =?  cor  &(?=(^ receipt) (bucket-link-waiting body.u.receipt))
+    (emit [%pass (bucket-grant-wire id) %arvo %i %cancel-request ~])
+  (bucket-read-end id body)
+::  +agent-tlon-bucket-read: %buckets' answer to the read-token request
+::
+::    the request path carries every local request's answer, so only the one
+::    with this call's request ID counts, and %pending is not the last.
+::
+++  agent-tlon-bucket-read
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%tlon-bucket-read @ ~] wire)
+  =/  id=@uv  (slav %uv i.t.wire)
+  =/  receipt  (~(get by tool-receipts) id)
+  ?~  receipt  cor
+  ?.  &(=(%sending stage.u.receipt) =(bucket-token-pending body.u.receipt))  cor
+  ?-  -.sign
+      %watch-ack
+    ?~  p.sign  cor
+    (bucket-read-end id 'failed: this ship\'s %buckets could not be watched for a read token. Nothing was read.')
+  ::
+      %poke-ack
+    ?~  p.sign  cor
+    (bucket-read-end id 'failed: this ship\'s %buckets rejected the read-token request. Nothing was read.')
+  ::
+      %kick
+    (bucket-read-end id 'failed: the wait for a read token closed before an answer. Nothing was read.')
+  ::
+      %fact
+    ?.  =(%buckets-req-response-1 p.cage.sign)  cor
+    =/  res  !<(req-response:buckets q.cage.sign)
+    ?.  =((bucket-request-id id at.u.receipt) request-id.res)  cor
+    ?:  ?=(%pending -.body.res)  cor
+    ?:  ?=(%error -.body.res)
+      %+  bucket-read-end  id
+      %+  rap  3
+      :~  'failed: no read token for this bucket: '
+          ::  The host's text, which another ship may have written.
+          (clip:ht message.body.res 512)
+          '. Nothing was read.'
+      ==
+    ?.  ?=(%token -.body.res)
+      (bucket-read-end id 'failed: %buckets answered without a read token. Nothing was read.')
+    ::  The same authority test an upload makes before each request.
+    ?.  (upload-authorized id)  (bucket-read-end id bucket-read-revoked)
+    =/  args  (need (de:json:html args.call.request.u.receipt))
+    =/  built  (mole |.((grant:~(. bucket-tool bowl) args token.read-token.body.res)))
+    ?~  built
+      (bucket-read-end id 'failed: the storage address or the file could not be read. Nothing was read.')
+    ?:  ?=(%| -.u.built)  (bucket-read-end id p.u.built)
+    =/  print  (print-of:bucket-tool token.read-token.body.res)
+    =/  pending  (rap 3 bucket-link-pending ' ' (scot %uv (jam print)) ~)
+    =.  tool-receipts  (~(put by tool-receipts) id u.receipt(body pending))
+    (emit [%pass (bucket-grant-wire id) %arvo %i %request p.u.built [0 0]])
+  ==
+::  +bucket-grant-response: the storage broker's answer, bounded like the
+::  other small broker answers
+::
+++  bucket-grant-response
+  |=  [id=@uv response=client-response:iris]
+  ^+  cor
+  =/  receipt  (~(get by tool-receipts) id)
+  ?~  receipt  cor
+  ?.  &(=(%sending stage.u.receipt) (bucket-link-waiting body.u.receipt))  cor
+  ?:  ?=(%cancel -.response)
+    (bucket-read-end id 'failed: the request to storage was cancelled. Nothing was read.')
+  =/  over  'failed: storage\'s answer was too large. Nothing was read.'
+  ?:  ?=(%progress -.response)
+    ?.  ?|  (gth bytes-read.response 16.384)
+            ?~(expected-size.response | (gth u.expected-size.response 16.384))
+        ==
+      cor
+    (bucket-read-stop id over)
+  =/  args  (need (de:json:html args.call.request.u.receipt))
+  =/  target  (mole |.((read-target:~(. bucket-tool bowl) args)))
+  ?~  target
+    (bucket-read-end id 'failed: the file could not be read again from the bucket. Nothing was read.')
+  ?:  ?=(%| -.u.target)  (bucket-read-end id p.u.target)
+  ?.  (upload-authorized id)  (bucket-read-end id bucket-read-revoked)
+  =/  code  status-code.response-header.response
+  =/  body  ?~(full-file.response ~ `data.u.full-file.response)
+  =/  print  (bucket-link-print body.u.receipt)
+  %+  bucket-read-end  id
+  (grant-answer:~(. bucket-tool bowl) entry.p.u.target file.p.u.target print code body)
+::
 ::  +owner-leave: stop waiting for the owner's answer to call .id, if the
 ::  watch for it is still open
 ::
@@ -3796,6 +3953,7 @@
     [%tlon-hook-poke @ ~]  (agent-tlon-hook-poke wire sign)
     [%tlon-owner @ ?(~ [%notebook ~])]  (agent-tlon-owner wire sign)
     [%tlon-owner-poke @ ~]  (agent-tlon-owner-poke wire sign)
+    [%tlon-bucket-read @ ~]  (agent-tlon-bucket-read wire sign)
     [%tlon-notes-migration @ ~]  (agent-tlon-notes-migration wire sign)
     [%tlon-notes @ ~]  (agent-tlon-notes wire sign)
     [%profile @ @ ~]  (agent-profile wire sign)
