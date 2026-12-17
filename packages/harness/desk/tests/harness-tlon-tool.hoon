@@ -27,7 +27,12 @@
           (find-sub:ht 'Check hit authors' text)
           (find-sub:ht 'history_around' text)
           (find-sub:ht 'history(parent)' text)
-          (find-sub:ht 'club_history' text)
+          (find-sub:ht 'club_history or get_club_message' text)
+          (find-sub:ht 'keep parent for replies' text)
+          (find-sub:ht 'club_history(club,parent?,cursor?) for context' msg-help)
+          (find-sub:ht 'next_cursor as cursor with the same club and parent' msg-help)
+          (find-sub:ht 'get_club_message(club,message_id,parent?)' msg-help)
+          (find-sub:ht 'parent for replies' msg-help)
           (find-sub:ht 'search_history hit is a nearby question' msg-help)
           (find-sub:ht 'read its thread replies' msg-help)
       ==
@@ -56,6 +61,8 @@
   !>  ?&  =((help:spec 'groups') (help:spec 'channels'))
           =((help:spec 'contacts') (help:spec 'profile'))
           =((help:spec 'get_note') 'get_note(notebook,note_id,revision?,offset?)')
+          (find-sub:ht 'move_channel(group,channel,section,index?)' (help:spec 'move_channel'))
+          (find-sub:ht 'within the same section' (help:spec 'move_channel'))
           (find-sub:ht 'admin_ready' (help:spec 'owner'))
           !(find-sub:ht 'automatically delivered' (help:spec 'messages'))
           !(find-sub:ht 'search_history' (help:spec 'history'))
@@ -115,10 +122,27 @@
   =/  dm=destination:t  [%dm ~nec ~]
   =/  args  (pairs:enjs:format ~[['query' %s 'test'] ['club' %s '0v1']])
   =/  refused
-    |+'error: invalid_arg(club) use search_club_history with club and query for a group DM'
+    |+'error: invalid_arg(club) use search_club_history(club,query) and keep parent for replies'
   ;:  weld
       (expect-eq !>(refused) !>((read-args:lib args 'search_history' `dm)))
       (expect-eq !>(refused) !>((read-args:lib args 'search_history' ~)))
+  ==
+::
+++  test-club-reads-never-default-to-the-current-conversation
+  =/  lib  ~(. ops *bowl:gall)
+  =/  dm=destination:t  [%dm ~nec ~]
+  =/  id  (rap 3 '~nec/' (scot %da ~2026.9.9) ~)
+  =/  root  (rap 3 '~bud/' (scot %da ~2026.9.8) ~)
+  =/  args
+    (pairs:enjs:format ~[['club' %s '0v1'] ['message_id' %s id] ['parent' %s root]])
+  =/  history
+    |+'error: invalid_arg(club) use club_history(club) and keep parent for replies'
+  =/  message
+    |+'error: invalid_arg(club) use get_club_message(club,message_id) and keep parent for replies'
+  ;:  weld
+      (expect-eq !>(history) !>((read-args:lib args 'history' `dm)))
+      (expect-eq !>(history) !>((read-args:lib args 'history_around' `dm)))
+      (expect-eq !>(message) !>((read-args:lib args 'get_message' `dm)))
   ==
 ::
 ++  test-explicit-destination-and-thread

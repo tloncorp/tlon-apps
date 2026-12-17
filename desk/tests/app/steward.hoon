@@ -3158,8 +3158,7 @@
   %-  (do-as ~bus)
   (do-finalize created)
 ::
-::  a harness (re)subscribing receives every outstanding command; a
-::  foreign ship cannot subscribe
+::  A harness receives only the current owner's outstanding commands.
 ::
 ++  test-automation-harness-watch-replays-pending
   %-  eval-mare
@@ -3174,6 +3173,25 @@
   ;<  *  bind:m  (do-leave harness-path)
   ;<  caz=(list card)  bind:m  (do-watch harness-path)
   (ex-cards caz ~[(ex-dispatch ~ edit-create)])
+::
+++  test-automation-never-replays-a-former-owners-command
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  ~  bind:m  (configure ~bus)
+  ;<  *  bind:m  (do-watch harness-path)
+  ;<  *  bind:m
+    %-  (do-as ~bus)
+    (do-command edit-create)
+  ;<  *  bind:m  (do-leave harness-path)
+  ;<  ~  bind:m  (configure ~nec)
+  ;<  caz=(list card)  bind:m  (do-watch harness-path)
+  ;<  ~  bind:m  (ex-cards caz ~[(ex-bot-response ~bus [%error %not-authorized ~])])
+  ;<  *  bind:m  (do-leave harness-path)
+  ;<  ~  bind:m  (configure ~bus)
+  ;<  caz=(list card)  bind:m  (do-watch harness-path)
+  (ex-cards caz ~)
 ::
 ++  test-automation-harness-watch-rejects-foreign
   %-  eval-mare

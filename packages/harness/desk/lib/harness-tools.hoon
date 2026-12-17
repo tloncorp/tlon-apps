@@ -306,9 +306,32 @@
   ?~  family  ~
   ?:  ?=(?(%cron %workspace) u.family)  `%harness
   ?:(?=(?(%tlon %tlon-read %tlon-write) u.family) `%harness-tlon ~)
+::  A limited schedule opts out of ambient tools too. Only the exact
+::  operations below are available, even if a family grows new members.
+++  limited
+  |=  tools=(list tool-grant:h)
+  ^-  ?
+  (lien tools |=(g=tool-grant:h =(%limited g)))
+::
+++  limited-tool
+  |=  [name=@t tools=(list tool-grant:h)]
+  ^-  ?
+  =/  grant=term
+    ?+  name  %$
+      %'tlon'  %tlon
+      %'web_search'  %web
+      %'http_fetch'  %web
+      %'memory'  %memory-read
+      %'lcm_search'  %lcm-search
+      %'lcm_expand'  %lcm-expand
+      %'lcm_read'  %lcm-read
+    ==
+  &(!=(%$ grant) (lien tools |=(g=tool-grant:h =(grant g))))
+::
 ++  tool-granted
   |=  [name=@t tools=(list tool-grant:h)]
   ^-  ?
+  ?:  (limited tools)  (limited-tool name tools)
   ?:  ?|  =('calculate' name)
           =('current_time' name)
           =('lcm_search' name)
@@ -325,6 +348,7 @@
   |=  [call=tool-call:h tools=(list tool-grant:h) browser=(unit browser-operation)]
   ^-  ?
   ?.  (tool-granted name.call tools)  |
+  ?:  &((limited tools) =('memory' name.call))  (review-call call)
   ?:  &((lien tools |=(tool=tool-grant:h =(%review tool))) !(review-call call))  |
   ?:  (browser-entry-tool name.call)  &(!(scheduled-browser tools) (browser-granted tools))
   ?:  |(=('read_desk_file' name.call) =('list_desk_files' name.call))
@@ -417,7 +441,16 @@
   ::  A review only reads, so the tools that post workspace cards are not listed.
   =?  granted  (lien tools |=(tool=tool-grant:h =(%review tool)))
     (skip granted |=(def=json =('tlon_workspace_' (end [3 15] (def-name def)))))
-  [%a (weld base granted)]
+  ?.  (limited tools)  [%a (weld base granted)]
+  :-  %a
+  %+  murn  (weld base granted)
+  |=  def=json
+  =/  name  (def-name def)
+  ?.  (limited-tool name tools)  ~
+  ?.  =('memory' name)  `def
+  :-  ~
+  %^  fun-json  'memory'  'Search or read shared memory.'
+  ~[['operation' 'search or read'] ['name' 'Name to read'] ['query' 'Search terms']]
 ::
 ++  def-name
   |=  def=json
@@ -790,7 +823,7 @@
       ~[['id' 'Schedule ID from cron_list']]
       %^  fun-json
         'cron_retry'
-        'Explicitly retry the latest failed model run using current credentials and existing tool results. Requires settled delivery, live permissions and an unchanged lastInput from cron_list. Does not spend a scheduled run or change timing. Never retry uncertain effects. Available only for authorized human requests, not scheduled workers.'
+        'Explicitly retry the latest failed model run using current credentials and existing tool results. Requires settled delivery, live permissions and an unchanged lastInput from cron_list. Use include_inactive=true to find a failed one-shot or final run. Does not spend a scheduled run or change timing. Never retry uncertain effects. Available only for authorized human requests, not scheduled workers.'
       ~[['id' 'Schedule ID from cron_list'] ['input' 'Exact lastInput from cron_list']]
   ==
 ::

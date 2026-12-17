@@ -1,18 +1,12 @@
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
-import { Icon, Pressable, Text } from '@tloncorp/ui';
-import { differenceInCalendarDays, format, isSameDay } from 'date-fns';
-import React, { ReactElement, useCallback, useMemo, useState } from 'react';
-import { XStack, YStack } from 'tamagui';
+import { ReactElement, useMemo, useState } from 'react';
 
-import { useOpenWorkspaceActivityRow } from '../../../hooks/useOpenWorkspaceActivityRow';
 import { useWorkspaceLineClock } from '../../../hooks/useWorkspaceLineClock';
 import { useCurrentUserId } from '../../contexts/appDataContext';
 import { useProjectMainChat } from '../../../hooks/useProjectWorkspace';
-import { getChannelTypeIcon } from '../../utils/channelUtils';
-import { ContactAvatar } from '../Avatar';
-import { ContactName } from '../ContactNameV2';
+import { WorkspaceActivityDays } from './WorkspaceActivityRows';
 import { isVisibleChannelPost } from './postVisibility';
 
 type Row = logic.WorkspaceActivityRow;
@@ -20,13 +14,16 @@ type Row = logic.WorkspaceActivityRow;
 export interface ActivityLinesBeforePost {
   /** Changes only when the lines shown before the post change. */
   key: string;
-  element: ReactElement;
+  /** Rows on the post's day, under its day divider. */
+  element: ReactElement | null;
+  /** Rows from earlier days, over the post's divider. */
+  aboveDivider: ReactElement | null;
 }
 
 /**
- * The system lines a workspace's main chat shows for what happened in its
- * other channels, placed among the `posts` the chat shows. Other chats get
- * nothing.
+ * The activity rows a workspace's main chat shows for what happened in its
+ * other channels, its Buckets and Notes channels included, placed among the
+ * `posts` the chat shows. Other chats get nothing.
  */
 export function useWorkspaceActivityLines(
   channel: db.Channel,
@@ -40,7 +37,16 @@ export function useWorkspaceActivityLines(
   const currentUserId = useCurrentUserId();
   const mainChat = useProjectMainChat(group);
   const isMainChat = !!mainChat && mainChat.id === channel.id;
-  const rows = store.useWorkspaceActivity(isMainChat ? channel.groupId : null);
+  const postRows = store.useWorkspaceActivity(
+    isMainChat ? channel.groupId : null
+  );
+  const itemRows = store.useWorkspaceItemActivity(
+    isMainChat ? channel.groupId : null
+  );
+  const rows = useMemo(
+    () => (itemRows.length ? [...postRows, ...itemRows] : postRows),
+    [itemRows, postRows]
+  );
   const now = useWorkspaceLineClock(rows, channel.id);
 
   const lines = useUnchangedLines(
@@ -73,33 +79,48 @@ export function useWorkspaceActivityLines(
     const placed = logic.placeWorkspaceActivityLines(lines, visiblePosts, {
       hasOlderPosts: hasOlderPosts ?? true,
     });
+    // Rows are dated by the same day dividers as the posts, so each group is
+    // split against the posts above and below it, as the scroller counts days.
+    const ascending = [...visiblePosts].sort((a, b) => a.sentAt - b.sentAt);
+    const dayOf = (post: db.Post | undefined) =>
+      post ? (post.receivedAt ?? post.sentAt) : null;
+    const render = (days: logic.WorkspaceActivityDay[]) =>
+      days.length ? (
+        <WorkspaceActivityDays days={days} channelsById={channelsById} />
+      ) : null;
     const beforePost = new Map<string, ActivityLinesBeforePost>();
     placed.beforePost.forEach((group, postId) => {
+      const index = ascending.findIndex((post) => post.id === postId);
+      const days = logic.splitWorkspaceActivityDays(group, {
+        previousAt: dayOf(ascending[index - 1]),
+        nextAt: dayOf(ascending[index]),
+      });
       beforePost.set(postId, {
         // The scroller redraws a line only when this changes, so it carries
-        // what can change about a line: how many posts, the channel's title.
-        key: group
-          .map(
-            (row) =>
-              `${row.key}+${row.posts.length}@${channelsById.get(row.channelId)?.title ?? ''}`
-          )
-          .join('|'),
-        element: (
-          <WorkspaceActivityLineGroup
-            lines={group}
-            channelsById={channelsById}
-          />
+        // what can change about a line: its posts and their text, the
+        // channel's title, and which day divider it sits by.
+        key: JSON.stringify(
+          days.map((day) => [
+            day.withNextPost,
+            day.opensDay,
+            day.rows.map((row) => [
+              rowSignature(row),
+              channelsById.get(row.channelId)?.title ?? '',
+            ]),
+          ])
         ),
+        element: render(days.filter((day) => day.withNextPost)),
+        aboveDivider: render(days.filter((day) => !day.withNextPost)),
       });
     });
     return {
       beforePost,
-      trailing: placed.trailing.length ? (
-        <WorkspaceActivityLineGroup
-          lines={placed.trailing}
-          channelsById={channelsById}
-        />
-      ) : null,
+      trailing: render(
+        logic.splitWorkspaceActivityDays(placed.trailing, {
+          previousAt: dayOf(ascending.at(-1)),
+          nextAt: null,
+        })
+      ),
     };
   }, [
     channel.id,
@@ -119,17 +140,7 @@ export function useWorkspaceActivityLines(
  * redraw every message on screen.
  */
 function useUnchangedLines(lines: Row[]) {
-  const signature = lines
-    .map((row) =>
-      [
-        row.key,
-        row.posts.length,
-        row.firstAt,
-        row.lastAt,
-        row.authorIds.join(','),
-      ].join(':')
-    )
-    .join('|');
+  const signature = JSON.stringify(lines.map(rowSignature));
   const [kept, setKept] = useState({ signature, lines });
   if (kept.signature !== signature) {
     setKept({ signature, lines });
@@ -138,139 +149,13 @@ function useUnchangedLines(lines: Row[]) {
   return kept.lines;
 }
 
-function WorkspaceActivityLineGroup({
-  lines,
-  channelsById,
-}: {
-  lines: Row[];
-  channelsById: Map<string, db.Channel>;
-}) {
-  const since = Math.min(...lines.map((row) => row.firstAt));
-  return (
-    <YStack paddingVertical="$l" gap="$l" alignItems="center">
-      {lines.length > 1 && (
-        <Text size="$label/s" color="$tertiaryText">
-          {`Since ${formatClock(since)}`}
-        </Text>
-      )}
-      {lines.map((row) => (
-        <WorkspaceActivityLine
-          key={row.key}
-          row={row}
-          channel={channelsById.get(row.channelId)}
-        />
-      ))}
-    </YStack>
-  );
-}
-
-const WorkspaceActivityLine = React.memo(function WorkspaceActivityLine({
-  row,
-  channel,
-}: {
-  row: Row;
-  channel: db.Channel | undefined;
-}) {
-  const openRow = useOpenWorkspaceActivityRow();
-  const handlePress = useCallback(() => {
-    if (channel) {
-      openRow(row, channel);
-    }
-  }, [channel, openRow, row]);
-
-  const title = channel?.title || 'a channel';
-  const others = row.authorIds.length - 2;
-
-  return (
-    <Pressable
-      onPress={handlePress}
-      accessibilityRole="button"
-      testID="WorkspaceActivityLine"
-      alignItems="center"
-      paddingHorizontal="$xl"
-      gap="$xs"
-    >
-      <XStack alignItems="center" gap="$xs" maxWidth="100%">
-        {channel && (
-          <Icon
-            type={getChannelTypeIcon(channel.type)}
-            customSize={[16, 14]}
-            color="$secondaryText"
-          />
-        )}
-        <Text
-          size="$label/s"
-          fontSize={13}
-          lineHeight={18}
-          color="$secondaryText"
-          numberOfLines={1}
-          flexShrink={1}
-        >
-          {logic.describeWorkspaceActivityLine(row)} in {title}
-        </Text>
-        <Icon type="ChevronRight" customSize={[12, 12]} color="$tertiaryText" />
-      </XStack>
-      <XStack alignItems="center" gap="$s" maxWidth="100%">
-        <XStack>
-          {row.authorIds.slice(0, 3).map((authorId, index) => (
-            <XStack
-              key={authorId}
-              marginLeft={index === 0 ? 0 : -4}
-              borderRadius={5}
-              borderWidth={1}
-              borderColor="$background"
-            >
-              <ContactAvatar
-                contactId={authorId}
-                size="custom"
-                width={14}
-                height={14}
-                borderRadius={4}
-              />
-            </XStack>
-          ))}
-        </XStack>
-        <Text
-          size="$label/s"
-          color="$tertiaryText"
-          numberOfLines={1}
-          flexShrink={1}
-        >
-          <ContactName contactId={row.authorIds[0]} />
-          {row.authorIds[1] ? (
-            <>
-              {others > 0 ? ', ' : ' and '}
-              <ContactName contactId={row.authorIds[1]} />
-            </>
-          ) : null}
-          {others > 0 ? ` and ${others} other${others === 1 ? '' : 's'}` : null}
-          {' · '}
-          {formatRange(row.firstAt, row.lastAt)}
-        </Text>
-      </XStack>
-    </Pressable>
-  );
-});
-
-/**
- * A time today, or with its weekday. A line can be from this weekday last
- * week, which takes its date instead.
- */
-function formatClock(timestamp: number) {
-  const date = new Date(timestamp);
-  const time = logic.makePrettyTime(date);
-  const daysAgo = differenceInCalendarDays(new Date(), date);
-  if (daysAgo === 0) {
-    return time;
-  }
-  const day = daysAgo < 7 ? format(date, 'EEE') : logic.makeShortDate(date);
-  return `${day} ${time}`;
-}
-
-function formatRange(start: number, end: number) {
-  const from = formatClock(start);
-  const to = isSameDay(start, end)
-    ? logic.makePrettyTime(new Date(end))
-    : formatClock(end);
-  return from === to || start === end ? from : `${from}–${to}`;
+/** What a row shows, including its posts' text, so an edit redraws it. */
+function rowSignature(row: Row) {
+  return [
+    row.key,
+    row.firstAt,
+    row.lastAt,
+    row.authorIds,
+    row.posts.map((post) => [post.id, post.title, post.textContent]),
+  ];
 }

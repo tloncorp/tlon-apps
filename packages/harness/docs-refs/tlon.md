@@ -288,11 +288,21 @@ including the author prefix for DMs. Each page returns up to 20 messages, with
 800-byte text previews and explicit truncation flags. Search scans at most 64
 rows per page; follow `next_cursor` even when a page has no matches. Cursors are
 bound to the destination, parent and query. Search results include a `note`
-reminding callers to check hit authors, inspect same-level neighbors with
-`history_around` (or thread replies via `history` with `parent` set to a
-top-level hit's `message_id`), and read a named chat without `query` when
-keyword search finds no matching rows (`club_history`/`search_club_history` for
-group DMs). Plain `history` pages omit `note`.
+about checking hit authors and reading context. Plain `history` pages omit it.
+Use the target on each hit, including hits from a cross-chat search.
+
+- For a `ship` or `channel` hit, pass that target and `message_id` to
+  `history_around` for nearby messages. Keep `parent` for a reply. To read
+  a top-level hit's thread, pass its `message_id` as `parent` to `history`.
+- For a group DM hit, use `get_club_message(club, message_id, parent?)` for
+  the exact post or `club_history(club, parent?, cursor?)` for context.
+  For a reply, copy the hit's `parent` into either call. `club_history`
+  starts with the newest 20 messages. Pass its `next_cursor` back as
+  `cursor` with the same `club` and `parent` until you reach the hit or
+  `next_cursor` is null.
+
+If a keyword search misses in a known chat, read it without `query` using
+`history` or `club_history`.
 
 `search_history` with `scope=all` searches every DM, group DM and joined chat
 or gallery channel. This is also the default for sessions without a Tlon
@@ -300,8 +310,9 @@ destination. A notebook has no message history. From a notebook, specify
 a ship or channel, or use `scope=all` to search across chats.
 Cross-chat search checks the newest 500 messages and their replies in up to 40 chats
 and returns the 20 newest matches.
-To page through a group DM, use `search_club_history(club, query, cursor?)`.
-`search_history` rejects `club` before applying conversation defaults.
+To search one group DM, use `search_club_history(club, query, parent?, cursor?)`.
+`history`, `history_around`, `get_message` and `search_history` reject a
+nonempty `club` before applying conversation defaults.
 
 `react` and `unreact` accept only messages in the latest 20-message window
 of a conversation or thread. `list_dms` includes active DMs and invitations
@@ -341,7 +352,8 @@ Group role and membership workflows use the same broad `tlon` grant:
   `reject_join_request`, `revoke_group_invite`, and `set_group_privacy` cover
   admission decisions.
 - `list_group_invites` shows this ship's invitations and join progress.
-  A row with `progress: "error"` reports a failed group operation. Only
+  A row with `progress: "error"` includes a `warning` about the failed group
+  operation and stays in the list for diagnosis. Only
   `has_invite: true` indicates a valid invitation.
   `request_group_invite`, `accept_group_invite`, `decline_group_invite`, and
   `cancel_group_join` operate on that foreign-group state.
@@ -516,6 +528,11 @@ runs, and a closing line in the DM, the conversation that scheduled it.
 
 `create_note` returns the assigned `note_id` and `revision` as decimal strings
 from the native creation update. Use them for the next read or edit.
+Actions targeting a note require its positive decimal-string `note_id`.
+A missing or malformed ID returns `invalid_arg(note_id)`. Recover the ID from
+`list_notes` for a live note. For `get_note_publication`, use
+`list_published_notes` to find the notebook and ID of a published snapshot,
+even after leaving the notebook.
 
 `create_notebook(title, group?, readers?)` creates either a private standalone
 notebook or a native group-linked Notes channel. In a group channel, a request
@@ -1051,8 +1068,10 @@ Hosted mode reads the ship's `%genuine` identity and asks the fixed
 `https://memex.tlon.network/v1/<ship>/upload` endpoint for an upload URL, with the
 exact file name, byte count and MIME type. Memex owns cloud authentication/signing;
 no static cloud keys or workload-identity credentials are copied into Harness.
-The returned GCS upload URL is used unchanged, with matching content type and
-cache-control headers. Only its separate public file URL reaches the model.
+The signed Google Cloud Storage URL can name the bucket in the hostname or
+the path. Harness checks that it names the same bucket and object as the
+public URL, then uses the signed URL unchanged with matching content type
+and cache-control headers. Only the public URL reaches the model.
 The identity token is never sent to the image source or storage PUT. Arbitrary
 custom presigning endpoints are not supported, even if `presignedUrl` is populated.
 
@@ -1065,10 +1084,12 @@ its uploads cannot rely on the ACL query parameter alone. The owner maintenance
 script `tests-js/spaces-media-repair.mjs` inspects this ship's `harness-*` image
 objects, with `--apply` limited to repairing owner-only ACLs. It never changes
 bucket policy or replaces custom object grants.
-Reloads and permission changes retire unfinished downloads; a dispatched PUT
-without acceptance evidence stays uncertain and is never automatically repeated.
-An interrupted hosted URL request is also uncertain: the broker may have allocated
-quota, but the result explicitly states that no image PUT was sent.
+An interruption reports the stage and reason, such as a reload, a permission
+change, the one-minute deadline, an HTTP status or an unusable signed URL.
+A download that stops before upload fails without sending a file. A hosted
+URL request can allocate quota even if no image PUT follows. That outcome
+and a dispatched PUT without acceptance evidence are uncertain. Never
+automatically repeat either request.
 Already dispatched storage writes cannot be undone by revoking permissions.
 An accepted upload does not guarantee public readability or remote message delivery.
 
@@ -2059,7 +2080,7 @@ These owner-authenticated extensions work from any initialized ACP client:
 | `harness/tlon/profile` | `{}` | Public `nickname` and `avatar` from Contacts |
 | `harness/tlon/profile/set` | `{ "nickname": "Bot", "avatar": "https://…" }` | Profile read back after Contacts acknowledges the two-field edit |
 | `harness/tlon/watch` | `{}` | State plus subsequent `harness/tlon/activity` notifications |
-| `harness/tlon/work` | Optional `before` cursor | At most 16 admission/ledger records, continuation cursor and head availability |
+| `harness/tlon/work` | Start with `{}`, then pass the returned `next` token as `{"before":"<token>"}` until `next` is null | At most 16 admission/ledger records, continuation cursor and head availability |
 | `harness/tlon/admission/retry` | Admission job `id` | Resume setup/admission against current authority; original source identity is retained |
 
 ```json
@@ -2481,8 +2502,9 @@ at most 20 entries and returns at most 20 messages in chronological order.
 at most 20 matches per call. This is bounded local history search, not a complete
 index. An empty page with `has_more: true` is not an exhaustive no-match.
 Where the ship-wide `tlon` tool is granted, these two are left out of the
-catalog: its `history` and `search_history` cover this conversation as well,
-and its `search_history` without `ship` or `channel` covers every other chat.
+catalog. Its `history` and `search_history` default to this conversation and
+thread. For a cross-chat search, use `search_history` with `scope=all` and
+omit `ship`, `channel` and `parent`.
 
 Both return `messages`, a separate thread `parent`, `next_cursor`, `has_more`,
 `scanned`, `scan_limit`, and `text_limit_bytes`; search also reports the parent's

@@ -6,7 +6,9 @@ destination. Open **Settings → Schedules** to inspect or cancel jobs.
 
 `cron_list` shows active and paused schedules by default. The owner can
 resume a paused task in Messenger. Use `include_inactive: true` to also
-see cancelled and completed work. `cron_remove` cancels a schedule.
+see cancelled and completed work. A one-shot or final run can fail after
+the schedule completes. Include inactive schedules to find its `id` and
+`lastInput` for `cron_retry`. `cron_remove` cancels a schedule.
 `cron_delete` removes a settled schedule from the list.
 
 Active bound conversations receive `schedule_once`, `cron_add`, `cron_list`,
@@ -300,7 +302,10 @@ SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt \
 
 On a moon, in this order:
 
-1. Save the export while OpenClaw still runs.
+1. Save the export while OpenClaw still runs. If the bot has credit holds,
+   copy `tlon-cron-budget-holds.json` from its state directory beside the export.
+   Keep both files until every job is accounted for. Steward shows only the
+   Harness schedules once the hand publishes them.
 2. Stop OpenClaw, so that the two runtimes never both run a task.
 3. Start Harness with the owner set. The importer can open the owner's DM
    and channels the bot may post in, even before the first message, and a
@@ -366,6 +371,13 @@ Each task is mapped this way:
   dry run and the import. A thread whose first message is not on the bot's
   ship is refused with the hand's reason and
   `--threads-to-parent posts to its DM or channel instead`.
+- To replace a missing thread, choose a post in the same conversation and
+  pass `--thread-map threads.json` on every run. The file maps each affected
+  job ID to its exact exported `threadId` and the new post ID, for example
+  `{"job-id":{"from":"170141184507774836402186419052111462400","to":"170141184507774836420633163125821014016"}}`.
+  Use `~author/id` to identify a DM post by its author. The importer checks
+  the replacement on the ship and leaves other jobs alone. It never creates
+  the post. Choose either a map or `--threads-to-parent`.
 - `--threads-to-parent` posts a thread's task to its DM or channel instead,
   unless the bot already has a conversation in that thread whose first
   message is still there. A thread refused for another reason, such as
@@ -400,8 +412,8 @@ These are refused, with the reason:
   no `toolsAllow`, or with `["*"]`, is imported; so is one with OpenClaw's
   default list (`toolsAllowIsDefault` and at least one tool), with a note
   giving the list's size. Any other list, an empty one included whatever its
-  marker, is refused; `--widen-tools` imports these tasks with a warning on
-  each, giving the size of the list it had;
+  marker, requires either `--limit-tools` or `--widen-tools`. The latter
+  grants the conversation's tools and emits a warning for each task;
 - no destination in the export: no `delivery`, or an `announce` delivery
   with no `to`, for which OpenClaw chose its last conversation.
   `--none-to-owner-dm` posts these to the owner's DM;
@@ -409,8 +421,46 @@ These are refused, with the reason:
   `failureDestination`);
 - a task past the head's 64 schedule records, counting those already held.
 
-Disabled tasks are listed and not imported, and OpenClaw's own heartbeat,
-memory-dreaming and skill-review jobs are left out. A model, stagger, pacing,
+Pass `--limit-tools` to import tasks with explicit tool lists. Review
+unmapped names in the dry run. These jobs start active. The importer
+requires the `tool-limit` capability and verifies the saved limit. An empty
+list permits no tool calls. If the source conversation loses authority or
+the Tlon adapter stops mid-turn, a limited run offers and executes no
+tools until its source is available and authorized again.
+Omitting or changing the limit on a rerun reports a conflict and leaves
+the job alone.
+
+| OpenClaw tools required together | Harness tools |
+| --- | --- |
+| `tlon` | `tlon` |
+| `web_search`, `web_fetch` | `web_search`, `http_fetch` |
+| `memory_search`, `memory_get` | `memory` search and read |
+| `lcm_grep` | `lcm_search` |
+| `lcm_expand` | `lcm_expand` |
+| `sessions_history` | `lcm_read` |
+
+Review each prompt before importing. Harness recall covers accessible
+Harness evidence. It does not import named sessions or OpenClaw files.
+A missing Tlon or web grant in the source conversation prevents creation.
+
+Harness starts enabled jobs and confirmed credit-held jobs at their next
+scheduled occurrence. It ignores OpenClaw's credit limit. To distinguish a
+credit hold from a manual pause, the importer looks for
+`tlon-cron-budget-holds.json` beside the export. Use `--budget-holds PATH`
+to supply a different location. If any hold ID is missing from the export,
+both preview and import stop before creating schedules. Run
+`openclaw cron list --json --all` again and check that the hold file and
+export come from the same snapshot.
+
+The job ID, marked description and recorded revision must match the
+disabled cron job in the export. A missing or stale record leaves the
+disabled job out of Harness. A label alone cannot confirm a hold because
+an owner can disable a held job without changing the label.
+
+Review the dry run before importing. A rerun respects jobs paused in Harness.
+OpenClaw's heartbeat, memory-dreaming and skill-review jobs are excluded.
+
+A model, stagger, pacing,
 failure alert, a session other than `isolated`, a wake mode other than `now`,
 `deleteAfterRun` and a sending account other than `default` are not carried;
 the script names each on the task's line. The
@@ -512,10 +562,12 @@ Owner-authenticated ACP clients use:
 work. Repeating a create with the same id and payload returns the existing job;
 a conflicting payload is rejected. `kind` is `prompt` or `reminder`, and `args`
 contains that tool's fields, `deliveryMode` included. `initialize` advertises
-`_meta["harness/cron"]` version 1 with capabilities `prompt`, `reminder` and
-`silent`; `silent` says the scheduler takes `deliveryMode`. On a Tlon binding, an
-`actor` who is not the bot's owner is rejected. The source binding supplies the hand, destination
-and source session; callers cannot replace these through the job arguments.
+`_meta["harness/cron"]` version 1 with capabilities `prompt`, `reminder`,
+`silent` and `tool-limit`. The `silent` capability enables `deliveryMode`.
+With `tool-limit`, `args.toolLimit` restricts what the job can call when it runs.
+On a Tlon binding, the `actor` must be the bot's owner. The source binding
+supplies the hand, destination and source session. Callers cannot replace
+these through the job arguments.
 
 Native applications watch `/crons/[request-id]` on `%harness`, then poke mark
 `%harness-cron` with `request:harness-cron`. A `%noun` fact returns

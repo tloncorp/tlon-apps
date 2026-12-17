@@ -138,6 +138,17 @@ test('an edit that keeps the length still updates the preview', async () => {
   expect((await load())[0].posts[0].textContent).toBe('world');
 });
 
+test('a same-length edit to the older of two shown messages updates it', async () => {
+  const { post, load } = await setupWorkspace();
+  const older = post(0, since + MIN, { textContent: 'hello' });
+  const newer = post(0, since + 2 * MIN, { textContent: 'later' });
+  await db.insertChannelPosts({ posts: [older, newer] });
+  expect((await load())[0].posts[0].textContent).toBe('hello');
+
+  await db.updatePost({ id: older.id, textContent: 'world' });
+  expect((await load())[0].posts[0].textContent).toBe('world');
+});
+
 test('an edit that keeps the length still moves a mention', async () => {
   const { post, load } = await setupWorkspace();
   const edited = post(0, since + MIN, {

@@ -39,20 +39,26 @@
     =/  value  (need (de:json:html q.data.u.full-file.reply))
     =/  target=[url=@t public-url=@t]
       ((ot:dejs:format ~[['url' so:dejs:format] ['filePath' so:dejs:format]]) value)
-    =/  signed  (checked-url url.target)
-    =/  public  (checked-url public-url.target)
-    ?>  &(!=(~ r.signed) =(~ r.public) =(q.signed q.public))
+    =/  public  (object-path public-url.target |)
+    ?>  =(public (object-path url.target &))
     [url.target public-url.target]
   ::
-  ++  checked-url
-    |=  raw=@t
-    ^-  purl:eyre
+  ::  Memex puts the bucket in the public path. GCS can sign that path
+  ::  or put the bucket in the host. Compare paths without rewriting the PUT.
+  ::
+  ++  object-path
+    |=  [raw=@t signed=?]
+    ^-  pork:eyre
     ?>  &((lte (met 3 raw) 8.192) !(lien (trip raw) |=(c=@t |((lte c 32) =(c '#')))))
     =/  parsed  (need (de-purl:html raw))
-    ::  Memex returns GCS URLs. No arbitrary HTTP destination can be
-    ::  introduced at this boundary, even by a malformed broker response.
-    ?>  =('https://storage.googleapis.com' (crip (head:en-purl:html p.parsed)))
-    parsed
+    ?>  &(p.p.parsed =(~ q.p.parsed) ?=(%& -.r.p.parsed))
+    ?>  =(signed ?=(^ r.parsed))
+    =/  labels=(list @t)  p.r.p.parsed
+    ?:  ?=([%com %googleapis %storage ~] labels)  q.parsed
+    ?>  &(signed ?=([%com %googleapis %storage @ ~] labels))
+    =/  bucket  i.t.t.t.labels
+    ?>  (dns-label:destination bucket)
+    [p.q.parsed [bucket q.q.parsed]]
   --
 ++  download-request
   |=  raw=@t
