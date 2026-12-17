@@ -1101,6 +1101,24 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         isOpening = false
         stopSpring()
         projectedOffsetY = nil
+        cancelReactTouches()
+    }
+
+    /// Ends a press on hosted React content that has turned into a scroll.
+    /// React's touch handler only cancels for gestures outside its surface,
+    /// and this list's pan is inside it; ScrollView does the same from JS by
+    /// taking the touch once it scrolls. Toggling the handler is how it
+    /// cancels its own touches.
+    private func cancelReactTouches() {
+        guard let handlerClass = NSClassFromString("RCTSurfaceTouchHandler") else { return }
+        var view = superview
+        while let current = view {
+            for recognizer in current.gestureRecognizers ?? [] where recognizer.isKind(of: handlerClass) {
+                recognizer.isEnabled = false
+                recognizer.isEnabled = true
+            }
+            view = current.superview
+        }
     }
 
     func scrollViewWillEndDragging(
@@ -1432,7 +1450,8 @@ private final class HostedSlot {
 }
 
 /// Hosted React content is drawn over the cells, and touches find it first
-/// even where a cell was added after it.
+/// even where a cell was added after it. While the list is still moving, a
+/// touch there only stops it, as a tap that stops a fling selects nothing.
 private final class MessageCollectionView: UICollectionView {
     var hostedContainers: [UIView] = []
 
@@ -1440,7 +1459,7 @@ private final class MessageCollectionView: UICollectionView {
         for container in hostedContainers where !container.isHidden {
             let local = convert(point, to: container)
             if let hit = container.hitTest(local, with: event) {
-                return hit
+                return isDecelerating ? self : hit
             }
         }
         return super.hitTest(point, with: event)
