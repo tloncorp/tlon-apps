@@ -3736,13 +3736,11 @@
         ~['bot'^s+(scot %p bot) 'update'^s+kind]
     ==
   ::
-  ::  only the wire's bot's own list is applied, and only while the bot
-  ::  is trusted
+  ::  only the wire's bot's own list is applied
   ::
   ++  co-apply-bot-update
     |=  [bot=ship =update:v1:sc]
     ^+  cor
-    ?.  (~(has in bots.state) bot)  cor
     ?-  -.update
         %set
       ?.  =(ship.update bot)  (co-reject-fact bot %set 'another ship')
