@@ -103,6 +103,24 @@
     !>((met 3 (snippet:sl body)))
   ==
 ::
+++  test-excerpt-whitespace
+  =/  prefix  (crip (reap 336 'x'))
+  =/  body=@t  (cat 3 prefix ' Bright\0d\0a\09  violet')
+  =/  nbsp=@t  (cat 3 prefix ' Bright\c2\a0violet')
+  =/  phrase=@t  (cat 3 'bright ' (crip (reap 190 'a')))
+  =/  gap  (crip (reap 300 ' '))
+  =/  wide=@t  (cat 3 'bright' (cat 3 gap (crip (reap 190 'a'))))
+  ;:  weld
+    %+  expect-eq  !>(&)
+    !>((contains:sl 'Bright violet' (excerpt:sl 'bright violet' body)))
+    %+  expect-eq  !>(&)
+    !>((contains:sl 'Bright violet' (excerpt:sl 'bright violet' nbsp)))
+    %+  expect-eq  !>(phrase)
+    !>((excerpt:sl phrase wide))
+    %+  expect-eq  !>((snippet:sl body))
+    !>((excerpt:sl 'bright lavender' body))
+  ==
+::
 ++  test-catalog-and-exact-match
   =/  ix  (index-of ~[(ent 1 'Freeze plan' 'verify the sunrise ordering')])
   ;:  weld

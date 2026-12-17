@@ -158,13 +158,61 @@
   |=  txt=@t
   ^-  @t
   (clip snippet-len txt)
+::  +space-width: bytes in a leading ECMAScript whitespace character.
+::  Match the client's /\s+/ without decoding the rest of the document.
+::
+++  space-width
+  |=  t=tape
+  ^-  @ud
+  ?~  t  0
+  ?:  |(=(' ' i.t) &((gte i.t 9) (lte i.t 13)))  1
+  ?:  (lth i.t 0xc2)  0
+  ?:  ?=([%0xc2 %0xa0 *] t)  2
+  ?.  ?=([@ @ @ *] t)  0
+  ?.  ?|  ?=([%0xe1 %0x9a %0x80 *] t)
+          ?&  ?=([%0xe2 %0x80 *] t)
+              ?|  &((gte i.t.t.t 0x80) (lte i.t.t.t 0x8a))
+                  ?=(?(%0xa8 %0xa9 %0xaf) i.t.t.t)
+              ==
+          ==
+          ?=([%0xe2 %0x81 %0x9f *] t)
+          ?=([%0xe3 %0x80 %0x80 *] t)
+          ?=([%0xef %0xbb %0xbf *] t)
+      ==
+    0
+  3
+::  +collapse-spaces: use the same bytes to locate and display the match
+::
+++  collapse-spaces
+  |=  cs=tape
+  ^-  tape
+  =|  out=tape
+  |-  ^-  tape
+  ?~  cs  (flop out)
+  =/  width  (space-width cs)
+  ?:  =(0 width)  $(cs t.cs, out [i.cs out])
+  =.  out  ?:(&(?=(^ out) =(' ' i.out)) out [' ' out])
+  $(cs (slag width `tape`cs))
 ::  +excerpt: the matching slice of a live result
 ::
 ++  excerpt
   |=  [query=@t txt=@t]
   ^-  @t
   =/  cs  (trip txt)
-  =/  pos  (find (cass (trip query)) (cass cs))
+  =/  needle  (cass (trip query))
+  =/  pos  (find needle (cass cs))
+  ::  Short bodies already reach the client in full on a miss.
+  ?:  ?&  ?=(~ pos)
+          (gth (met 3 txt) snippet-len)
+          (lien needle |=(c=@ =(' ' c)))
+      ==
+    =.  cs  (collapse-spaces cs)
+    (excerpt-at query txt cs (find needle (cass cs)))
+  (excerpt-at query txt cs pos)
+::
+++  excerpt-at
+  |=  [query=@t txt=@t cs=tape pos=(unit @ud)]
+  ^-  @t
   ?~  pos  (snippet txt)
   ::  the client verifies quoted phrases against the returned text.
   ::  spend the byte budget on the match before any surrounding text.

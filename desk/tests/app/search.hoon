@@ -375,6 +375,36 @@
   =/  expected  (skip (flop (gulf 1 136)) |=(i=@ud =(0 (mod i 4))))
   (ex-equal !>(ids) !>(expected))
 ::
+::  A client without the Note can verify a quoted phrase only in the excerpt.
+::
+++  test-note-phrase-across-lines
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  =/  body=@t  (cat 3 (crip (reap 336 'x')) ' Bright\0a  violet')
+  =/  note  (ent 1 'Plan' body)
+  ;<  *  bind:m  (do-poke (act [%touch ~[note]]))
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  pax=path
+    ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
+      :-  ~
+      !>  ^-  resolver:v1:se
+          |=  sc=scope:v1:se
+          |=  t=target:v1:se
+          ^-  (unit resolved:v1:se)
+          ?.  =(t target.note)  ~
+          `[~ |.(note)]
+    (producers-up pax)
+  =/  q  (scot %t 'bright violet')
+  ;<  c=cage  bind:m  (mock-peek /x/v1/matches/notes/all/all/all/0/5/[q])
+  =+  !<(p=result:v1:se q.c)
+  ;<  ~  bind:m  (ex-equal !>(total.p) !>(1))
+  =/  hit  (snag 0 hits.p)
+  (ex-equal !>((contains:sl 'Bright violet' snippet.doc.hit)) !>(&))
+::
 ::  skipped hits and the lookahead hit must never force their load trap
 ::
 ++  test-skipped-hits-stay-lazy
