@@ -14,6 +14,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../db/schema';
 import { useDebugStore } from '../debug';
 import { AnalyticsEvent } from '../domain';
+import { getProjectMainChat } from '../logic/projectWorkspace';
 import { perfRefresh } from '../perfLog';
 import { countUnseenActivity } from '../store/activityBadges';
 import { syncContacts, syncGroup, syncInitData } from '../store/sync';
@@ -500,6 +501,42 @@ test('chat titles get the effective nickname without fetching full profiles', as
       nickname: 'Buddy',
     });
   }
+});
+
+test("the chat list picks a workspace's main chat the way opening it does", async () => {
+  const client = getClient()!;
+  const groupId = '~zod/team';
+  await client.insert(schema.groups).values({
+    id: groupId,
+    currentUserIsMember: true,
+    currentUserIsHost: false,
+    hostUserId: '~zod',
+  });
+  // The oldest chat is the main chat, though another had the last word.
+  await client.insert(schema.channels).values([
+    {
+      id: 'chat/~zod/home',
+      type: 'chat',
+      groupId,
+      currentUserIsMember: true,
+      addedToGroupAt: 1000,
+      lastPostAt: 1,
+    },
+    {
+      id: 'chat/~zod/busy',
+      type: 'chat',
+      groupId,
+      currentUserIsMember: true,
+      addedToGroupAt: 2000,
+      lastPostAt: 9000,
+    },
+  ]);
+
+  const { unpinned } = await queries.getChats({});
+  const chat = unpinned.find((item) => item.type === 'group');
+  expect(chat?.type).toBe('group');
+  const group = chat?.type === 'group' ? chat.group : null;
+  expect(getProjectMainChat(group)?.id).toBe('chat/~zod/home');
 });
 
 test('web reads keep fixed limits out of the bindings and preserve placeholders', () => {

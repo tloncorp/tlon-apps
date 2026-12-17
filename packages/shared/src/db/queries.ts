@@ -1837,6 +1837,9 @@ const chatChannelSelection = {
     currentUserIsHost: true,
     lastPostId: true,
     lastPostAt: true,
+    // A workspace's main chat defaults to its oldest chat, which its row
+    // previews and counts.
+    addedToGroupAt: true,
     isPendingChannel: true,
     isNewMatchedContact: true,
     isDmInvite: true,
