@@ -89,7 +89,9 @@
   =/  poke=card  [%pass wire %agent [~zod %buckets] %poke %buckets-action-1 !>(command)]
   ;<  ~  bind:m  (ex-equal !>((lien start |=(c=card =(poke c)))) !>(&))
   =/  grant=response-body:b
-    [%upload 0v9 42 'https://storage.googleapis.com/bucket/entry?sig=abc' ~ ~2026.10.2]
+    :*  %upload  0v9  42  'https://storage.googleapis.com/bucket/entry?sig=abc'
+        ~[['content-length' '1'] ['content-type' 'text/plain']]  ~2026.10.2
+    ==
   ;<  other=(list card)  bind:m  (fact 0v2 grant)
   ;<  pending=(list card)  bind:m  (fact begin [%pending ~])
   ;<  ~  bind:m  (ex-equal !>([other pending]) !>([~ ~]))

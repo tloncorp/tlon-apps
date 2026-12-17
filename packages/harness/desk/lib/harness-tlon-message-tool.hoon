@@ -91,15 +91,19 @@
   ?.  ?=([[@ %& *] ~] rows)  ~
   `+.+.i.rows
 ::
+::  +lookup: a live message in .to. A reaction can also target the
+::  thread's own parent, which history returns alongside its replies.
+::
 ++  lookup
-  |=  [args=json to=destination:t]
+  |=  [allow-parent=? args=json to=destination:t]
   ^-  (each message:hp @t)
-  =/  raw  (required:spec args 'message_id' 256)
   ?:  ?=(%notes -.to)  !!
+  =/  raw  (required:spec args 'message_id' 256)
   =/  absent  ?~(parent.to 'that post' 'the post that reply belongs to')
   ?-  -.to
       %dm
     =/  id  (dm-id:spec raw)
+    =?  parent.to  &(allow-parent =(`id parent.to))  ~
     =/  post  (find-dm-post who.to (fall parent.to id))
     ?~  post  [%| absent]
     ?~  parent.to  [%& (dm-post:hp u.post)]
@@ -108,6 +112,7 @@
     [%& (dm-reply:hp u.reply)]
       %channel
     =/  id  (timestamp:spec raw)
+    =?  parent.to  &(allow-parent =(`id parent.to))  ~
     =/  post  (find-post nest.to (fall parent.to id))
     ?~  post  [%| absent]
     ?~  parent.to
@@ -136,7 +141,7 @@
   ^-  message:hp
   =/  to  (destination:spec args)
   ?>  (available:~(. conversation bowl) to)
-  =/  found  (lookup args to)
+  =/  found  (lookup | args to)
   ?>  ?=(%& -.found)
   p.found
 ::
