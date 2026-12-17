@@ -116,15 +116,16 @@ function RowFrame({
 
   // The whole row opens its source; tiles, notes and files inside it keep
   // their own targets. Spaced like a message from someone new, as each row
-  // starts with its own tile.
+  // starts with its own tile: the summary sits higher in its line than a
+  // message's author does, so the row takes a little more room above.
   return (
     <Pressable
       onPress={onPress ?? handlePress}
       accessibilityRole="button"
       testID="WorkspaceActivityLine"
       paddingHorizontal="$l"
-      paddingTop="$xl"
-      paddingBottom="$l"
+      paddingTop={20}
+      paddingBottom="$xl"
     >
       <XStack alignItems="center" gap="$l" height={24}>
         <View
