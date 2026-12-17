@@ -18,18 +18,9 @@ export type NativeMessageListLayoutReport = {
   placed: boolean;
   atEnd: boolean;
   contentHeight: number;
-  ms: number;
   anchorKey?: string;
   /** How far the held row moved on screen; 0 unless the list was clamped. */
   shift?: number;
-  // Diagnostics: where the time went, and whether a fling survived the update.
-  decodeMs?: number;
-  measureMs?: number;
-  measured?: number;
-  reloadMs?: number;
-  layoutMs?: number;
-  deceleratingBefore?: number;
-  deceleratingAfter?: number;
 };
 
 export type NativeMessageListVisibleRows = {
@@ -139,24 +130,6 @@ export type NativeMessageListHandle = {
     position: 'top' | 'center',
     animated: boolean
   ) => Promise<boolean>;
-  /**
-   * Diagnostics: scrolls at a steady speed (points per second, negative
-   * towards older messages) and resolves with frame timing.
-   */
-  runScrollBenchmark: (
-    speed: number,
-    durationMs: number
-  ) => Promise<NativeMessageListScrollBenchmark>;
-};
-
-export type NativeMessageListScrollBenchmark = {
-  frames: number;
-  lateFrames: number;
-  missedFrames: number;
-  worstFrameMs: number;
-  framesAtEdge: number;
-  distance: number;
-  refreshRate: number;
 };
 
 /** A row's fade-in, in milliseconds (usePostArrivalAnimation's timing). */

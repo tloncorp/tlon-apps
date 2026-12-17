@@ -73,7 +73,7 @@ export type NativeMessageBlock =
   | { type: 'list'; list: NativeList }
   | { type: 'rule' }
   /**
-   * A bot's browser card, drawn by develop's BrowserCard where the list hosts
+   * A bot's browser card, drawn by BrowserCard where the list hosts
    * it; the row keeps its space. `key` is "<post id><US><block index>".
    */
   | { type: 'hosted'; key: string; block: BrowserCardBlockData }
@@ -792,7 +792,7 @@ function toNativeBlocks(
 /**
  * A message's own block. Chats show the link a bot shares for its browser
  * session as that browser's card (ChatContentRenderer), and browser cards are
- * hosted: develop's BrowserCard draws them.
+ * hosted: BrowserCard draws them.
  */
 function toNativeMessageBlock(
   post: db.Post,

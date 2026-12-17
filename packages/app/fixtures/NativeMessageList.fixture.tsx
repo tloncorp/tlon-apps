@@ -17,7 +17,6 @@ import {
   NativeMessageList,
   type NativeMessageListHandle,
   type NativeMessageListLayoutReport,
-  type NativeMessageListScrollBenchmark,
   buildNativeAvatar,
   buildNativeMessageRows,
   createNativeMessageRowCache,
@@ -157,61 +156,14 @@ type Preset = {
   pageDelayMs: number;
 };
 
-type BenchResult = {
-  name: string;
-  run: number;
-  buildRowsMs: number;
-  stringifyMs: number;
-  mountToPlacedMs: number | null;
-  openNativeMs: number;
-  pageUpdateMs: number[];
-  scrollUp?: NativeMessageListScrollBenchmark;
-  scrollDown?: NativeMessageListScrollBenchmark;
-  burstNativeMs: number | null;
-  shifts: number;
-};
-
-type BenchOptions = {
-  name: string;
-  run: number;
-  scroll: boolean;
-  onResult: (result: BenchResult) => void;
-};
-
 function numberOfPost(post: db.Post | undefined) {
   return Math.round(
     ((post?.sentAt ?? BASE_TIME) - BASE_TIME) / POST_INTERVAL_MS
   );
 }
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-let probeResult: unknown = null;
-
-// The list's frame probe (MessageListProbe), started from the debugger.
-function nativeProbe() {
-  return (
-    globalThis as {
-      expo?: {
-        modules?: {
-          TlonMessageList?: {
-            startProbe(): Promise<void>;
-            stopProbe(): Promise<string>;
-          };
-        };
-      };
-    }
-  ).expo?.modules?.TlonMessageList;
-}
-
-function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
+function Lab({ preset }: { preset: Preset }) {
   const insets = useSafeAreaInsets();
-  const mountedAt = useRef(performance.now());
-  const buildRowsMs = useRef(0);
-  const benchReports = useRef<NativeMessageListLayoutReport[]>([]);
-  const placedAt = useRef<number | null>(null);
-  const benchStarted = useRef(false);
-  const runBenchRef = useRef<(() => Promise<void>) | null>(null);
   const listRef = useRef<NativeMessageListHandle>(null);
   const [posts, setPosts] = useState(() => range(preset.first, preset.last));
   const postsRef = useRef(posts);
@@ -284,27 +236,19 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
       }),
     [posts, grown, unsized, photos]
   );
-  const rows = useMemo(() => {
-    const start = performance.now();
-    const built = buildNativeMessageRows(shownPosts, {
-      firstUnreadId,
-      unreadCount,
-      anchorPostId: anchorKey,
-      hasOlderPosts: numberOfPost(shownPosts[0]) > OLDEST_POST,
-      resolveName,
-      currentUserId: ME,
-      cache: rowCache,
-    });
-    buildRowsMs.current = performance.now() - start;
-    return built;
-  }, [
-    shownPosts,
-    firstUnreadId,
-    unreadCount,
-    anchorKey,
-    resolveName,
-    rowCache,
-  ]);
+  const rows = useMemo(
+    () =>
+      buildNativeMessageRows(shownPosts, {
+        firstUnreadId,
+        unreadCount,
+        anchorPostId: anchorKey,
+        hasOlderPosts: numberOfPost(shownPosts[0]) > OLDEST_POST,
+        resolveName,
+        currentUserId: ME,
+        cache: rowCache,
+      }),
+    [shownPosts, firstUnreadId, unreadCount, anchorKey, resolveName, rowCache]
+  );
 
   const initialAnchor = useMemo(
     () =>
@@ -434,18 +378,6 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
         if (target)
           void listRef.current?.scrollToKey(target.id, position, true);
       },
-      // Watches the list for `ms` while the steps run; read with `result`.
-      probe: (ms: number, steps: [number, string, ...unknown[]][] = []) => {
-        const probe = nativeProbe();
-        probeResult = null;
-        void probe?.startProbe();
-        actions.script(steps as never);
-        setTimeout(() => {
-          void probe?.stopProbe().then((json: string) => {
-            probeResult = JSON.parse(json);
-          });
-        }, ms);
-      },
       // [[ms, action, ...args], ...], each run that long after the call.
       script: (steps: [number, string, ...unknown[]][]) => {
         for (const [ms, name, ...args] of steps) {
@@ -456,22 +388,11 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
         }
       },
     };
-    (globalThis as { __nativeLab?: unknown }).__nativeLab = {
-      ...actions,
-      result: () => probeResult,
-    };
+    (globalThis as { __nativeLab?: unknown }).__nativeLab = actions;
   }, [append, postNear, preset.pageDelayMs]);
 
   const onLayoutReport = useCallback(
     (report: NativeMessageListLayoutReport) => {
-      // Read from the debugger: globalThis.__nativeListReports
-      const g = globalThis as { __nativeListReports?: unknown[] };
-      (g.__nativeListReports ??= []).push({ t: Date.now(), ...report });
-      benchReports.current.push(report);
-      if (report.placed && placedAt.current == null) {
-        placedAt.current = performance.now();
-        setTimeout(() => runBenchRef.current?.(), 0);
-      }
       if (report.shift != null && Math.abs(report.shift) > 0.5) {
         setShifts((n) => n + 1);
       }
@@ -479,64 +400,6 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
     },
     []
   );
-
-  // Runs once the list has been placed: an older-history scroll, a scroll
-  // back down, then a burst of new messages, and reports the timings.
-  const runBench = useCallback(async () => {
-    if (!bench || benchStarted.current) return;
-    benchStarted.current = true;
-    await wait(800);
-    const openReports = [...benchReports.current];
-    const openEnd = openReports.findIndex((r) => r.placed);
-    const openNativeMs = openReports
-      .slice(0, openEnd + 1)
-      .reduce((sum, r) => sum + r.ms, 0);
-    const stringifyStart = performance.now();
-    JSON.stringify(rows);
-    const stringifyMs = performance.now() - stringifyStart;
-
-    let scrollUp: NativeMessageListScrollBenchmark | undefined;
-    let scrollDown: NativeMessageListScrollBenchmark | undefined;
-    const beforeScroll = benchReports.current.length;
-    if (bench.scroll && listRef.current) {
-      scrollUp = await listRef.current.runScrollBenchmark(-3000, 6000);
-      scrollDown = await listRef.current.runScrollBenchmark(6000, 3000);
-      await listRef.current.scrollToEnd(false);
-      await wait(400);
-    }
-    const pageUpdateMs = benchReports.current
-      .slice(beforeScroll)
-      .filter((r) => r.reason === 'rows')
-      .map((r) => Math.round(r.ms * 10) / 10);
-
-    const beforeBurst = benchReports.current.length;
-    append(20);
-    await wait(600);
-    const burst = benchReports.current
-      .slice(beforeBurst)
-      .find((r) => r.reason === 'rows');
-
-    bench.onResult({
-      name: bench.name,
-      run: bench.run,
-      buildRowsMs: Math.round(buildRowsMs.current * 10) / 10,
-      stringifyMs: Math.round(stringifyMs * 10) / 10,
-      mountToPlacedMs:
-        placedAt.current == null
-          ? null
-          : Math.round(placedAt.current - mountedAt.current),
-      openNativeMs: Math.round(openNativeMs * 10) / 10,
-      pageUpdateMs,
-      scrollUp,
-      scrollDown,
-      burstNativeMs: burst ? Math.round(burst.ms * 10) / 10 : null,
-      shifts: benchReports.current.filter(
-        (r) => r.shift != null && Math.abs(r.shift) > 0.5
-      ).length,
-    });
-  }, [append, bench, rows]);
-
-  runBenchRef.current = runBench;
 
   if (!isNativeMessageListAvailable) {
     return <Text style={styles.unavailable}>iOS only for now.</Text>;
@@ -583,10 +446,7 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
           {`rows ${rows.length} · shifts ${shifts}\n`}
           {reports
             .slice(0, 2)
-            .map(
-              (r) =>
-                `${r.reason} shift=${r.shift?.toFixed(1) ?? '-'} ${r.ms.toFixed(1)}ms`
-            )
+            .map((r) => `${r.reason} shift=${r.shift?.toFixed(1) ?? '-'}`)
             .join('\n')}
         </Text>
       </View>
@@ -639,7 +499,6 @@ const styles = StyleSheet.create({
   },
   buttonText: { color: 'white', fontSize: 13 },
   report: { fontSize: 11, fontFamily: 'Menlo', paddingHorizontal: 10 },
-  benchDone: { paddingTop: 80, paddingBottom: 40 },
   composerHost: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   composer: {
     backgroundColor: 'rgba(245,245,245,0.97)',
@@ -655,96 +514,6 @@ const styles = StyleSheet.create({
     fontSize: 17,
   },
 });
-
-const BENCH_RUNS: { name: string; preset: Preset; scroll: boolean }[] = [
-  ...Array.from({ length: 4 }, () => ({
-    name: 'atEnd',
-    preset: { first: -39, last: 0, pageDelayMs: 150 },
-    scroll: true,
-  })),
-  ...Array.from({ length: 3 }, () => ({
-    name: 'unread',
-    preset: { first: -59, last: 0, firstUnread: -14, pageDelayMs: 150 },
-    scroll: false,
-  })),
-  ...Array.from({ length: 3 }, () => ({
-    name: 'linked',
-    preset: { first: -80, last: -20, linked: -50, pageDelayMs: 150 },
-    scroll: false,
-  })),
-];
-
-// Pulled off the phone with `xcrun devicectl device copy from`.
-function saveBenchResults(results: BenchResult[]) {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { File, Paths } = require('expo-file-system');
-    const file = new File(Paths.document, 'native-list-bench.json');
-    if (!file.exists) {
-      file.create();
-    }
-    file.write(JSON.stringify(results, null, 2));
-  } catch (e) {
-    console.error('Could not save benchmark results', e);
-  }
-}
-
-/**
- * Opens each case in turn on a fresh list, runs it, and keeps the results.
- * The first run is the first list drawn after launch.
- */
-function BenchmarkRunner() {
-  const [index, setIndex] = useState(0);
-  const [results, setResults] = useState<BenchResult[]>([]);
-  const onResult = useCallback((result: BenchResult) => {
-    setResults((current) => {
-      const next = [...current, result];
-      saveBenchResults(next);
-      return next;
-    });
-    setTimeout(() => setIndex((i) => i + 1), 1000);
-  }, []);
-
-  const current = BENCH_RUNS[index];
-  if (!current) {
-    return (
-      <ScrollView contentContainerStyle={styles.benchDone}>
-        <Text style={styles.report} testID="BenchDone">
-          {`Done: ${results.length} runs\n`}
-          {results
-            .map(
-              (r) =>
-                `${r.name}#${r.run} open ${r.openNativeMs}ms placed ${r.mountToPlacedMs}ms` +
-                (r.scrollUp
-                  ? ` up late ${r.scrollUp.lateFrames}/${r.scrollUp.frames}`
-                  : '')
-            )
-            .join('\n')}
-        </Text>
-      </ScrollView>
-    );
-  }
-  return (
-    <Lab
-      key={index}
-      preset={current.preset}
-      bench={{
-        name: current.name,
-        run: index,
-        scroll: current.scroll,
-        onResult,
-      }}
-    />
-  );
-}
-
-function BenchmarkFixture() {
-  return (
-    <FixtureWrapper fillWidth fillHeight>
-      <BenchmarkRunner />
-    </FixtureWrapper>
-  );
-}
 
 function NativeListFixture({ preset }: { preset: Preset }) {
   return (
@@ -785,5 +554,4 @@ export default {
   longHistory: fixture({ first: -79, last: 0, pageDelayMs: 300 }),
   shortChat: fixture({ first: -2, last: 0, pageDelayMs: 300 }),
   slowOlderPages: fixture({ first: -9, last: 0, pageDelayMs: 1200 }),
-  benchmark: <BenchmarkFixture />,
 };

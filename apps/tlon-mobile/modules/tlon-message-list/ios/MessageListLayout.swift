@@ -133,16 +133,14 @@ final class MessageListLayout: UICollectionViewLayout {
 
 final class MessageListCell: UICollectionViewCell {
     static let reuseIdentifier = "MessageListCell"
-    /// Rows set up for drawing, for the probe.
-    static var drawnRows = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         highlightView.isUserInteractionEnabled = false
         highlightView.isHidden = true
         contentView.addSubview(highlightView)
-        // As develop's ChatMessage: a "Post" holding its texts and controls
-        // as elements of their own, with develop's test ids, each with the
+        // As ChatMessage: a "Post" holding its texts and controls as
+        // elements of their own, with ChatMessage's test ids, each with the
         // message menu as an action.
         isAccessibilityElement = false
         accessibilityIdentifier = "Post"
@@ -167,8 +165,8 @@ final class MessageListCell: UICollectionViewCell {
         ]
     }
 
-    /// The row's accessibility elements: each control develop gives a test
-    /// id, with the text inside it as its label; each other text; and each
+    /// The row's accessibility elements: each control ChatMessage gives a
+    /// test id, with the text inside it as its label; each other text; and each
     /// marked part. `scrollerOrigins` places what is drawn in a scroller.
     private func buildAccessibilityElements(_ items: [RowDrawItem], scrollerOrigins: [CGPoint], images: MessageImageStore) {
         func frame(of item: RowDrawItem) -> CGRect {
@@ -238,7 +236,7 @@ final class MessageListCell: UICollectionViewCell {
         }
     }
 
-    /// The test id develop's React row gives the control a native tap target
+    /// The test id the React row gives the control a native tap target
     /// stands for, if any.
     static func testID(forTap id: String) -> String? {
         let parts = id.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
@@ -329,7 +327,6 @@ final class MessageListCell: UICollectionViewCell {
         // ScrollView does; another row starts at the left.
         let keptOffsets = rowKey == self.rowKey ? scrollViews.map(\.scroll.contentOffset.x) : []
         self.rowKey = rowKey
-        Self.drawnRows += 1
         pressed = nil
         self.images = images
         self.placeholder = placeholder

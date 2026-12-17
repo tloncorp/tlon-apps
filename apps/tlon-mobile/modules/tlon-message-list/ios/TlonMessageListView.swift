@@ -58,7 +58,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     private let keyboardTouch = UILongPressGestureRecognizer()
     private let simultaneousDelegate = SimultaneousGestureDelegate()
     /// A row's own tap is handled (the chat opens the message), so it keeps
-    /// the keyboard up, as a pressable message does in develop.
+    /// the keyboard up, as a pressable message does in the React list.
     var rowTapsHandled = false
     fileprivate let scrubDelegate = ScrubGestureDelegate()
     /// The waveform being scrubbed: its row, frame and "row:seek:" id.
@@ -69,11 +69,11 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     private var jump: Jump?
     /// A send in progress: the rows stay where they are on screen while the
     /// composer gives back its lines, even past the end, and rise once when
-    /// the message lands, as develop's useComposerSendTransition holds them.
+    /// the message lands, as useComposerSendTransition holds them.
     private var sendHold = false
     /// Space kept below the rows while a send holds them: what the composer
     /// gave back, so the held place stays one the list can scroll to, as
-    /// develop pins its content's height.
+    /// the React list pins its content's height.
     private var sendPad: CGFloat = 0
     /// The newest row when the send began. The composer can end the send in
     /// the commit that adds its message, before this list has applied those
@@ -104,7 +104,6 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     /// Fewer new rows than this are measured in the update itself, so a
     /// message that arrives shows in the same frame.
     private static let rowsToMeasureAhead = 4
-    private var decodeMs: Double = 0
     private var themeChanged = false
     private var themeGeneration = 0
     private var measuredWidth: CGFloat = -1
@@ -183,7 +182,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         }
         collectionView.addGestureRecognizer(scrub)
         collectionView.panGestureRecognizer.require(toFail: scrub)
-        // As develop's list (keyboardShouldPersistTaps "handled"): a touch on
+        // As the React list (keyboardShouldPersistTaps "handled"): a touch on
         // the list that nothing handles, and that lifts without scrolling,
         // puts the keyboard away.
         keyboardTouch.minimumPressDuration = 0
@@ -232,7 +231,6 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         avatars.onChange = { [weak self] in
             self?.collectionView.visibleCells.forEach { ($0 as? MessageListCell)?.redrawAvatars() }
         }
-        MessageListProbe.views.add(self)
         // Hidden until it has been placed where it opens.
         collectionView.alpha = 0
         addSubview(collectionView)
@@ -247,8 +245,6 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     // MARK: - Props
 
     func setRowsJson(_ json: String) {
-        let start = CACurrentMediaTime()
-        defer { decodeMs = (CACurrentMediaTime() - start) * 1000 }
         do {
             pendingRows = try JSONDecoder().decode([MessageRow].self, from: Data(json.utf8))
         } catch {
@@ -417,9 +413,6 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     }
 
     private func applyUpdate(reason: String, _ change: () -> Void) {
-        let start = CACurrentMediaTime()
-        let drawnBefore = MessageListCell.drawnRows
-        let wasDecelerating = collectionView.isDecelerating
         let rowsChange = reason == "rows" || reason == "images" || reason == "slots"
         let anchor = hasPlaced ? captureAnchor(rowsChange: rowsChange) : nil
         let newestBefore = rows.last?.key
@@ -430,33 +423,24 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         guard bounds.width > 0 else { return }
 
         let width = bounds.width
-        var timings: [String: Double] = [:]
         measurer.windowSize = window?.bounds.size ?? UIScreen.main.bounds.size
         if width != measuredWidth || layouts.count != rows.count || rowsChange {
             let restyled = width != measuredWidth
             measuredWidth = width
-            var mark = CACurrentMediaTime()
             indexByKey = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($1.key, $0) })
-            let missesBefore = measurer.misses
             let measured = rows.map { measurer.layout(for: $0, width: width) }
             measurer.retainOnly(Set(indexByKey.keys))
-            timings["measureMs"] = (CACurrentMediaTime() - mark) * 1000
-            timings["measured"] = Double(measurer.misses - missesBefore)
-            mark = CACurrentMediaTime()
             if restyled || !applyChanges(measured, anchor: anchor) {
                 layouts = measured
                 shownKeys = rows.map(\.key)
                 layout.setHeights(layouts.map(\.height))
                 collectionView.reloadData()
             }
-            timings["reloadMs"] = (CACurrentMediaTime() - mark) * 1000
         }
-        let layoutStart = CACurrentMediaTime()
         applyInsets()
         layout.invalidateLayout()
         collectionView.layoutIfNeeded()
         positionSlots()
-        timings["layoutMs"] = (CACurrentMediaTime() - layoutStart) * 1000
 
         var shift: CGFloat?
         var anchorKey: String?
@@ -470,7 +454,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
                   !UIAccessibility.isReduceMotionEnabled
         {
             // A row arrived at the end: hold the rows where they are and ease
-            // on to the new end, as develop's ConversationViewport follows it.
+            // on to the new end, as ConversationViewport follows it.
             // A sent message eases from wherever the send held the rows.
             setOffsetY(sendHold ? offsetBefore : clamp(offsetBefore))
             followEnd()
@@ -485,22 +469,11 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         // the screen would show the rows from before the offset moved.
         collectionView.layoutIfNeeded()
         positionSlots()
-        timings["decodeMs"] = reason == "rows" ? decodeMs : 0
-        timings["deceleratingBefore"] = wasDecelerating ? 1 : 0
-        timings["deceleratingAfter"] = collectionView.isDecelerating ? 1 : 0
         if releaseOnArrival, rows.last?.key != sendStartKey {
             releaseOnArrival = false
             releaseSendHold()
         }
-        report(reason: reason, anchorKey: anchorKey, shift: shift, start: start, extra: timings)
-        MessageListProbe.note(String(
-            format: "%@ %.1fms drew=%d shift=%@ anchor=%@",
-            reason,
-            (CACurrentMediaTime() - start) * 1000,
-            MessageListCell.drawnRows - drawnBefore,
-            shift.map { String(format: "%.1f", $0) } ?? "-",
-            anchorKey ?? (hasPlaced ? "end" : "-")
-        ))
+        report(reason: reason, anchorKey: anchorKey, shift: shift)
         isUpdating = false
         noteJumpArrival()
         scrollStateChanged()
@@ -692,8 +665,8 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         }, stretch: stretch)
     }
 
-    /// Begins or ends a send's hold. Ending it eases to the end, as develop
-    /// scrolls to the end once the send is over.
+    /// Begins or ends a send's hold. Ending it eases to the end, as the React
+    /// list scrolls to the end once the send is over.
     func holdForSend(_ hold: Bool) {
         guard hold != sendHold else { return }
         if hold {
@@ -1013,32 +986,6 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
 
     // MARK: - Commands
 
-    private var benchmark: MessageListBenchmark?
-
-    func runScrollBenchmark(
-        speed: CGFloat,
-        duration: CFTimeInterval,
-        completion: @escaping ([String: Any]) -> Void
-    ) {
-        isOpening = false
-        benchmark?.cancel()
-        let benchmark = MessageListBenchmark(
-            scrollView: collectionView,
-            speed: speed,
-            duration: duration,
-            offsetRange: { [weak self] in
-                guard let self else { return 0 ... 0 }
-                return minOffsetY ... maxOffsetY
-            },
-            completion: { [weak self] result in
-                self?.benchmark = nil
-                completion(result)
-            }
-        )
-        self.benchmark = benchmark
-        benchmark.run()
-    }
-
     // Animated scrolls run on the spring, which reads its target every
     // frame: rows that land or resize on the way move the target with them
     // instead of stopping the scroll short.
@@ -1149,54 +1096,6 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         return true
     }
 
-    // MARK: - Probe
-
-    /// What is on screen now, as the probe compares frame to frame.
-    func probeSample() -> MessageListProbe.Sample {
-        // What the next frame shows: the model, except while Core Animation
-        // animates the list, when it is the presentation.
-        let isLayerAnimating = !(collectionView.layer.animationKeys() ?? []).isEmpty
-        let shown = isLayerAnimating
-            ? collectionView.layer.presentation()?.bounds.minY ?? collectionView.contentOffset.y
-            : collectionView.contentOffset.y
-        var tops: [String: CGFloat] = [:]
-        for cell in collectionView.visibleCells {
-            guard let indexPath = collectionView.indexPath(for: cell), indexPath.item < rows.count else { continue }
-            let frame = isLayerAnimating ? cell.layer.presentation()?.frame ?? cell.frame : cell.frame
-            tops[rows[indexPath.item].key] = frame.minY - shown
-        }
-        var frames: [(key: String, frame: CGRect)] = []
-        var animatedCells: [String] = []
-        for cell in collectionView.visibleCells {
-            guard let indexPath = collectionView.indexPath(for: cell), indexPath.item < rows.count else { continue }
-            let key = rows[indexPath.item].key
-            frames.append((key, cell.frame))
-            var layers = [cell.layer, cell.contentView.layer]
-            layers += cell.contentView.subviews.map(\.layer)
-            let keys = layers.flatMap { $0.animationKeys() ?? [] }.filter { $0 != "highlight" }
-            if !keys.isEmpty {
-                animatedCells.append("\(key.suffix(6)):\(keys.joined(separator: ","))")
-            }
-        }
-        frames.sort { $0.frame.minY < $1.frame.minY }
-        var overlaps: [String] = []
-        for (above, below) in zip(frames, frames.dropFirst()) where above.frame.maxY > below.frame.minY + 0.5 {
-            overlaps.append("\(above.key.suffix(6))/\(below.key.suffix(6)):\(Int(above.frame.maxY - below.frame.minY))")
-        }
-        let offset = collectionView.contentOffset.y
-        return MessageListProbe.Sample(
-            rows: tops,
-            offset: offset,
-            inRange: offset >= minOffsetY - 0.5 && offset <= maxOffsetY + 0.5,
-            tracking: collectionView.isTracking,
-            decelerating: collectionView.isDecelerating,
-            animating: spring.isRunning || keyboardLink != nil || isLayerAnimating,
-            fingerY: collectionView.panGestureRecognizer.translation(in: collectionView).y,
-            overlaps: overlaps,
-            animatedCells: animatedCells
-        )
-    }
-
     // MARK: - Events
 
     func scrollViewWillBeginDragging(_: UIScrollView) {
@@ -1269,7 +1168,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             "lastKey": rows[last].key,
             // Easing to the end counts as being there.
             "isAtEnd": isAtEnd || isFollowingEnd,
-            // Within a screen of the end, where develop's list counts itself
+            // Within a screen of the end, where the React list counts itself
             // at the bottom and hides its scroll-to-bottom button.
             "isNearEnd": isFollowingEnd || maxOffsetY - offsetY <= visibleHeight,
         ]
@@ -1282,9 +1181,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     private func report(
         reason: String,
         anchorKey: String?,
-        shift: CGFloat?,
-        start: CFTimeInterval,
-        extra: [String: Double]
+        shift: CGFloat?
     ) {
         var payload: [String: Any] = [
             "reason": reason,
@@ -1292,11 +1189,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             "placed": hasPlaced,
             "atEnd": isAtEnd,
             "contentHeight": layout.collectionViewContentSize.height,
-            "ms": (CACurrentMediaTime() - start) * 1000,
         ]
-        for (key, value) in extra {
-            payload[key] = value
-        }
         if let anchorKey { payload["anchorKey"] = anchorKey }
         if let shift { payload["shift"] = shift }
         onLayoutReport(payload)
@@ -1407,7 +1300,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             if parts.count == 3, parts[0] == "row" {
                 var payload: [String: Any] = ["key": key, "control": parts[1], "id": parts[2]]
                 // Where the image or video is, in the list's coordinates: the
-                // media viewer grows from there, as from develop's trigger.
+                // media viewer grows from there, as from the React trigger.
                 if parts[1] == "open",
                    let hit = cell.tapTargetFrame(at: collectionView.convert(point, to: cell)), hit.id == target
                 {
@@ -1556,7 +1449,7 @@ private final class MessageCollectionView: UICollectionView {
 }
 
 /// A critically damped spring toward a target read each frame, stepped by its
-/// exact solution, as develop's ConversationViewport follows the end. A nil
+/// exact solution, as ConversationViewport follows the end. A nil
 /// target, or a finger on the list, stops it.
 private final class ScrollSpring {
     private weak var scrollView: UIScrollView?

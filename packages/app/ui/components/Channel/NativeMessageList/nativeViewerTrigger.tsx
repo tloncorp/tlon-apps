@@ -17,7 +17,7 @@ type PendingOpen = {
 };
 
 /**
- * Opens the media viewer from media a native row drew, as develop's
+ * Opens the media viewer from media a native row drew, as
  * GestureTrigger does around an image or video: the viewer measures the
  * trigger to grow from it. A native row has no React view to measure, so an
  * invisible one is put where the media is and pressed in its place.

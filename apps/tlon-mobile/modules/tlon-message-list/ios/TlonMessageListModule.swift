@@ -10,16 +10,6 @@ public class TlonMessageListModule: Module {
             KeyboardFrame.start()
         }
 
-        // Diagnostics: watch what the list shows frame by frame, then read
-        // what moved and which frames came late, as JSON.
-        AsyncFunction("startProbe") {
-            MessageListProbe.start()
-        }.runOnQueue(.main)
-
-        AsyncFunction("stopProbe") { () -> String in
-            MessageListProbe.stop()
-        }.runOnQueue(.main)
-
         View(TlonMessageListView.self) {
             Events(
                 "onStartReached",
@@ -135,15 +125,6 @@ public class TlonMessageListModule: Module {
             AsyncFunction("scrollToKey") {
                 (view: TlonMessageListView, key: String, position: String, animated: Bool) -> Bool in
                 view.scrollToKey(key, centered: position == "center", animated: animated)
-            }.runOnQueue(.main)
-
-            // Diagnostics: scrolls at a steady speed (points per second, negative
-            // towards older messages) and resolves with frame timing.
-            AsyncFunction("runScrollBenchmark") {
-                (view: TlonMessageListView, speed: Double, durationMs: Double, promise: Promise) in
-                view.runScrollBenchmark(speed: CGFloat(speed), duration: durationMs / 1000) {
-                    promise.resolve($0)
-                }
             }.runOnQueue(.main)
         }
     }

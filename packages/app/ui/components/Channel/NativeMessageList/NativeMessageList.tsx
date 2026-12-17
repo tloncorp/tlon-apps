@@ -5,7 +5,7 @@ import type {
   NativeMessageListProps,
 } from './NativeMessageList.types';
 
-/** The native message list exists on iOS only for now. */
+/** The native message list exists on iOS only. */
 export const isNativeMessageListAvailable = false;
 
 export const NativeMessageList = forwardRef<

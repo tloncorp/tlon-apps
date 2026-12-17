@@ -147,7 +147,6 @@ final class MessageRowMeasurer {
     }
 
     private var cache: [String: CacheEntry] = [:]
-    private(set) var misses = 0
     let scale = UIScreen.main.scale
 
     var images: MessageImageFacts?
@@ -301,7 +300,6 @@ final class MessageRowMeasurer {
         if let entry = cache[row.key], entry.hash == row.hash, entry.width == width {
             return entry.layout
         }
-        misses += 1
         measuringKey = row.key
         let layout = measure(row, width: width)
         cache[row.key] = CacheEntry(hash: row.hash, width: width, layout: layout)
@@ -2391,7 +2389,7 @@ final class MessageRowMeasurer {
     private func notebookContent(_ content: MessageRow.ReferenceContent, width: CGFloat, style: MessageListStyle) -> RowNode {
         let space = style.space
         let innerWidth = width - space.l * 2
-        // Texts sit straight in the column, as in develop's tree, so they
+        // Texts sit straight in the column, as in the React tree, so they
         // round to the pixel grid as its do.
         var children: [RowNode] = []
         var y = space.l
@@ -2902,7 +2900,7 @@ final class MessageRowMeasurer {
                     let moreNode = self.trimmed(more, style: style.labelM, x: 0, y: 0)
                     // Aligned on their baselines, which for two lines of the same
                     // style puts both at the top, the row keeping the space below.
-                    // Measured from develop's layout: the row's height is the
+                    // Measured from the React layout: the row's height is the
                     // text's without its top trim, rounded up to the pixel.
                     let lineHeight = ceil((text.size.height - style.labelM.trimTop) * self.scale) / self.scale
                     children.append(RowNode(
