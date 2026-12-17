@@ -511,6 +511,7 @@ export function ChannelHeader({
   useScreenScrollProps({
     enabled: isChatChannel(channel),
     bottomEdgeEffect: 'soft',
+    opaqueWhenDisabled: channel.type === 'notes',
   });
 
   if (context?.headerHidden) {

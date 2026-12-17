@@ -18,11 +18,18 @@ type ScreenScrollProps = Pick<
 interface UseScreenScrollPropsOptions {
   enabled?: boolean;
   bottomEdgeEffect?: 'hidden' | 'soft';
+  /**
+   * While not enabled, install the opaque header this screen has instead of
+   * leaving what another part of it installed before, as when a notes channel
+   * replaces a chat under the workspace panel.
+   */
+  opaqueWhenDisabled?: boolean;
 }
 
 export function useScreenScrollProps({
   enabled = true,
   bottomEdgeEffect = 'hidden',
+  opaqueWhenDisabled = false,
 }: UseScreenScrollPropsOptions = {}): ScreenScrollProps {
   const navigation = useContext(NavigationContext);
   // Paused with the header, as when the workspace panel is over a chat: the
@@ -42,8 +49,8 @@ export function useScreenScrollProps({
 
   useInstalledNavigationOptions(
     navigation,
-    options,
-    enabled && Platform.OS === 'ios',
+    enabled ? options : nativeHeaderScrollResetOptions,
+    (enabled || opaqueWhenDisabled) && Platform.OS === 'ios',
     nativeHeaderScrollResetOptions,
     paused
   );
