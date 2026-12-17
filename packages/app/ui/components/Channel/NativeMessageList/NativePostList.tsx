@@ -92,8 +92,18 @@ export type NativePostListProps = {
   renderEmptyComponent?: () => ReactElement;
   /** Drawn after the last post (Scroller's listBottomComponent). */
   footer?: ReactElement;
-  /** Drawn between a post's divider and the post (activity lines). */
-  itemsBeforePost?: Map<string, { key: string; element: ReactElement }>;
+  /**
+   * Drawn before a post (activity lines): `element` between its divider and
+   * the post, `aboveDivider` over the divider.
+   */
+  itemsBeforePost?: Map<
+    string,
+    {
+      key: string;
+      element: ReactElement | null;
+      aboveDivider: ReactElement | null;
+    }
+  >;
   onPressPost?: (post: db.Post) => void;
   onStartReached?: () => void;
   onEndReached?: () => void;
@@ -324,7 +334,10 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
           ? new Map(
               [...itemsBeforePost].map(([postId, item]) => [
                 postId,
-                item.element,
+                {
+                  aboveDivider: item.aboveDivider,
+                  beforeMessage: item.element,
+                },
               ])
             )
           : undefined,

@@ -336,21 +336,30 @@ export const NativeMessageList = forwardRef<
         onLayoutReport && ((event) => onLayoutReport(event.nativeEvent))
       }
     >
-      {[...(contentBefore ?? [])].map(([key, element]) => (
-        // The list places it in the space its row keeps for it.
-        <View
-          key={key}
-          collapsable={false}
-          testID={`NativeMessageListBefore:${key}`}
-          // Padded as Scroller's content container pads its rows.
-          style={[
-            styles.footer,
-            { paddingHorizontal: getTokens().space.m.val },
-          ]}
-        >
-          {element}
-        </View>
-      ))}
+      {[...(contentBefore ?? [])].flatMap(([key, content]) =>
+        (
+          [
+            ['NativeMessageListAbove', content.aboveDivider],
+            ['NativeMessageListBefore', content.beforeMessage],
+          ] as const
+        ).map(([place, element]) =>
+          element == null ? null : (
+            // The list places it in the space its row keeps for it.
+            <View
+              key={`${place}:${key}`}
+              collapsable={false}
+              testID={`${place}:${key}`}
+              // Padded as Scroller's content container pads its rows.
+              style={[
+                styles.footer,
+                { paddingHorizontal: getTokens().space.m.val },
+              ]}
+            >
+              {element}
+            </View>
+          )
+        )
+      )}
       {[...(hostedBlocks ?? [])].map(([key, element]) => (
         // The list places it in its row's block; padded to the message's
         // content column, as BlockRenderer's wrapper sits in it.

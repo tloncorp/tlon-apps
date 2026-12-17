@@ -93,6 +93,20 @@ final class RowNode {
     }
 }
 
+/// Where a row keeps space for React content of its own (Scroller's
+/// itemsBeforePost), named by the test id prefix of the view that holds it.
+enum RowSlotPlace: String, CaseIterable {
+    /// Over the row's divider: activity from earlier days.
+    case aboveDivider = "NativeMessageListAbove:"
+    /// Between the divider and the message.
+    case beforeMessage = "NativeMessageListBefore:"
+}
+
+struct RowSlotID: Hashable {
+    let place: RowSlotPlace
+    let key: String
+}
+
 /// A measured row: its unrounded height, and the boxes to round once the row's
 /// place in the list is known.
 struct MessageRowLayout {
@@ -100,8 +114,8 @@ struct MessageRowLayout {
     let root: RowNode
     /// The message's own box, below any divider: what a highlight fills.
     var messageFrame: CGRect?
-    /// Where the React content before the message goes, in the row.
-    var beforeY: CGFloat?
+    /// Where the row's React content goes, in the row.
+    var slotY: [RowSlotPlace: CGFloat] = [:]
     /// Where hosted blocks go, in the row, by key.
     var hostedY: [String: CGFloat] = [:]
 }
@@ -170,15 +184,15 @@ final class MessageRowMeasurer {
 
     /// Rows laid out with a guessed image size, by image source.
     private var rowsAwaitingImage: [String: Set<String>] = [:]
-    /// The heights of the React content before rows' messages, by row key.
-    private var beforeHeights: [String: CGFloat] = [:]
+    /// The heights of rows' React content.
+    private var slotHeights: [RowSlotID: CGFloat] = [:]
 
-    /// Lays out again a row whose React content before its message resized;
-    /// false when its height is unchanged.
-    func setBeforeHeight(_ height: CGFloat, for key: String) -> Bool {
-        guard beforeHeights[key] != height else { return false }
-        beforeHeights[key] = height
-        cache.removeValue(forKey: key)
+    /// Lays out again a row whose React content resized; false when its
+    /// height is unchanged.
+    func setSlotHeight(_ height: CGFloat, for id: RowSlotID) -> Bool {
+        guard slotHeights[id] != height else { return false }
+        slotHeights[id] = height
+        cache.removeValue(forKey: id.key)
         generation += 1
         return true
     }
@@ -268,7 +282,7 @@ final class MessageRowMeasurer {
         copy.theme = theme
         copy.style = style
         copy.windowSize = windowSize
-        copy.beforeHeights = beforeHeights
+        copy.slotHeights = slotHeights
         copy.hostedHeights = hostedHeights
         copy.voiceMemo = voiceMemo
         copy.expandedTranscriptions = expandedTranscriptions
@@ -338,19 +352,24 @@ final class MessageRowMeasurer {
             children.append(node)
         }
 
+        var slotY: [RowSlotPlace: CGFloat] = [:]
+        func slot(_ place: RowSlotPlace) {
+            guard row.before != nil else { return }
+            slotY[place] = y
+            stack(RowNode(width: width, height: slotHeights[RowSlotID(place: place, key: row.key)] ?? 0))
+        }
+
         if row.startsBlock {
             stack(RowNode(width: width, height: space.m))
         }
+        // ScrollerItem draws its content from earlier days over the divider,
+        // and the rest after it.
+        slot(.aboveDivider)
         if let label = row.unreadDivider ?? row.dayDivider {
             stack(divider(label, isUnread: row.unreadDivider != nil, width: width, style: style))
             stack(RowNode(width: width, height: space.m))
         }
-        // ScrollerItem draws the content before a post after its divider.
-        var beforeY: CGFloat?
-        if row.before != nil {
-            beforeY = y
-            stack(RowNode(width: width, height: beforeHeights[row.key] ?? 0))
-        }
+        slot(.beforeMessage)
         var messageFrame: CGRect?
         if let notice = row.notice {
             stack(self.notice(notice, width: width, style: style))
@@ -361,7 +380,7 @@ final class MessageRowMeasurer {
         }
 
         let root = RowNode(x: space.m, width: width, height: y, children: children)
-        var layout = MessageRowLayout(height: y, root: root, messageFrame: messageFrame, beforeY: beforeY)
+        var layout = MessageRowLayout(height: y, root: root, messageFrame: messageFrame, slotY: slotY)
         func findHosted(_ node: RowNode, top: CGFloat) {
             let y = top + node.y
             if case let .hosted(key) = node.content {

@@ -38,10 +38,14 @@ export type NativeMessageListProps = {
   /** Drawn after the last row, scrolling with it (a thinking indicator). */
   footer?: ReactNode;
   /**
-   * React content drawn between a row's divider and its message, by row key.
-   * Rows with some name it in `before`, and keep its height free.
+   * A row's own React content, by row key: over its divider, and between the
+   * divider and its message. Rows with some name it in `before`, and keep its
+   * height free.
    */
-  contentBefore?: ReadonlyMap<string, ReactNode>;
+  contentBefore?: ReadonlyMap<
+    string,
+    { aboveDivider: ReactNode; beforeMessage: ReactNode }
+  >;
   /**
    * React blocks drawn inside rows, by the key of the `hosted` block that
    * keeps their space (a bot's browser card).
