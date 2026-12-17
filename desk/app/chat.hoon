@@ -3,7 +3,7 @@
 /-  contacts
 /+  default-agent, verb, dbug,
     guard,
-    neg=negotiate, discipline, logs,
+    neg=negotiate, discipline, logs, venter,
     em=emojimart
 /+  pac=dm
 /+  cc=chat-conv, chc=channel-conv
@@ -11,7 +11,7 @@
 /+  volume
 /+  wood-lib=wood
 ::  performance, keep warm
-/+  chat-json
+/+  cj=chat-json
 ::
 /*  desk-bill  %bill  /desk/bill  ::  keep warm
 ::
@@ -26,6 +26,9 @@
             %chat-dm-action-1
             %chat-dm-diff
             %chat-dm-diff-1
+            %chat-venter-dm-action-1
+            %chat-venter-dm-diff-1
+            %chat-venter-response-1
             %chat-heads
             %chat-heads-1
             %chat-heads-2
@@ -88,6 +91,10 @@
           [/v4/club/$ %writ-response-4 ~]
           [/v4/clubs %chat-club-action-2 ~]
           [/v4/dm/$ %writ-response-4 ~]
+        ::
+          [/http-response/$ ~]
+          [/v1/request/$ %chat-venter-response-1 ~]
+          [/v1/request/$/$ %chat-venter-response-1 ~]
       ==
     ::  scries
     ::
@@ -174,8 +181,9 @@
         veb=|
     ==
   ++  club-eq  2 :: reverb control: max number of forwards for clubs
+  +$  venter-body  (body:venter ~)
   +$  current-state
-    $:  %13
+    $:  %14
         dms=(map ship dm:v7:cv)
         clubs=(map id:club:c club:v7:cv)
         pins=(list whom:c)
@@ -186,6 +194,7 @@
         last-updated=(list [=whom:c =time])  ::  newest first, one-per-whom
         old-chats=(map flag:v2:cv chat:v2:cv)  :: for migration
         old-pins=(list whom:v2:cv)
+        reqs=(state:venter venter-body)
     ==
   +$  sent-id
     $@  time             ::  top-level msg
@@ -273,7 +282,8 @@
   ~>  %spin.['scry-path']
   ^-  ^path
   (welp /(scot %p our.bowl)/[agent]/(scot %da now.bowl) path)
-++  init  cor
+++  init
+  (emit (unsafe:guard [%pass /eyre/venter %arvo %e %connect [~ /chat/~/v1] dap.bowl]))
 ::  +load: load next state
 ++  load
   |^  |=  =vase
@@ -290,14 +300,18 @@
   =?  old  ?=(%10 -.old)  (state-10-to-11 old)
   =?  old  ?=(%11 -.old)  (state-11-to-12 old)
   =?  old  ?=(%12 -.old)  (state-12-to-13 old)
-  ?>  ?=(%13 -.old)
+  =?  old  ?=(%13 -.old)  (state-13-to-14 old)
+  ?>  ?=(%14 -.old)
   =.  state  old
+  =.  cor
+    (emit (unsafe:guard [%pass /eyre/venter %arvo %e %connect [~ /chat/~/v1] dap.bowl]))
   =.  cor
     (emit [%pass /load/rectify-activity %arvo %b %wait now.bowl])
   rectify-club-state
   ::
   +$  versioned-state
-    $%  state-13
+    $%  state-14
+        state-13
         state-12
         state-11
         state-10
@@ -448,8 +462,39 @@
         old-pins=(list whom:v2:cv)
     ==
   ::
-  +$  state-13  current-state
+  +$  state-14  current-state
+  +$  state-13
+    $:  %13
+        dms=(map ship dm:v7:cv)
+        clubs=(map id:club:c club:v7:cv)
+        pins=(list whom:c)
+        sends=(map whom:c (qeu sent-id))
+        blocked=(set ship)
+        blocked-by=(set ship)
+        hidden-messages=(set id:c)
+        last-updated=(list [=whom:c =time])
+        old-chats=(map flag:v2:cv chat:v2:cv)
+        old-pins=(list whom:v2:cv)
+    ==
   +$  state-12  _%*(. *state-13 - %12)
+  ::
+  ++  state-13-to-14
+    |=  s=state-13
+    ^-  state-14
+    ~>  %spin.['state-13-to-14']
+    :*  %14
+        dms.s
+        clubs.s
+        pins.s
+        sends.s
+        blocked.s
+        blocked-by.s
+        hidden-messages.s
+        last-updated.s
+        old-chats.s
+        old-pins.s
+        *(state:venter venter-body)
+    ==
   ::
   ++  state-12-to-13
     |=  =state-12
@@ -810,6 +855,23 @@
   |^  ^+  cor
   ?:  ?=(%unsafe -.rail)
     ?+  p.cage.rail  ~|(bad-poke/-.rail !!)
+        %handle-http-request
+      =+  !<([id=@ta req=inbound-request:eyre] q.cage.rail)
+      =/  vres
+        %.  [id req ~['chat' '~' 'v1'] authenticated:venter dm-action:v7:dejs:cj]
+        (handle-http:ve action:dm:v7:cv)
+      ?-    -.vres
+          %pass  cor
+          %done
+        =.  reqs  st.vres
+        (emit-venter cards.vres)
+      ::
+          %action
+        =.  reqs  st.vres
+        =.  cor  (emit-venter cards.vres)
+        (venter-dispatch-dm id.vres act.vres)
+      ==
+    ::
       %chat-migrate-server  ?>(from-self server:migrate)
       %chat-migrate         ?>(from-self client:migrate)
     ::
@@ -868,6 +930,20 @@
       %ship  di-abet:(di-remark-diff:(di-abed:di-core p.p.act) q.act)
       %club  cu-abet:(cu-remark-diff:(cu-abed:cu-core p.p.act) q.act)
     ==
+  ::
+      %chat-venter-dm-action-1
+    ?>  from-self
+    =/  [rid=request-id:venter act=action:dm:v7:cv]  p.rail
+    =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+      (track:ve rid ~)
+    =.  reqs  vst
+    =.  cor  (emit-venter vcards)
+    (venter-dispatch-dm rid act)
+  ::
+      %chat-venter-dm-diff-1
+    =/  [rid=request-id:venter dif=diff:dm:v7:cv]  p.rail
+    =.  reqs  (host-track:ve src.bowl rid)
+    (venter-run-dm-diff src.bowl rid dif)
   ::
       %chat-dm-action-2
     =/  action=action:dm:v7:cv  p.rail
@@ -1086,10 +1162,80 @@
       ==
     (give %fact ~[/] chat-toggle-message+toggle)
   ::
+++  venter-enjs
+  ((enjs-response:venter ,~) |=(~ ~))
+::
+++  ve
+  ~(. (core:venter venter-body) bowl reqs |=(r=(response:venter venter-body) chat-venter-response-1+!>(r)) ((default-hooks:venter ,~) venter-enjs))
+::
+++  emit-venter
+  |=  cards=(list card:agent:gall)
+  ^+  cor
+  (emil (turn cards unsafe:guard))
+::  +venter-finish: settle a local or hosted chat request.
+::
+++  venter-finish
+  |=  [who=ship rid=request-id:venter bod=venter-body local=?]
+  ^+  cor
+  =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+    ?:  local
+      (settle:ve rid bod)
+    (host-settle:ve who rid bod)
+  =.  reqs  vst
+  (emit-venter vcards)
+::  +venter-dispatch-dm: validate, ingest locally, and forward DM diff to peer.
+::
+++  venter-dispatch-dm
+  |=  [rid=request-id:venter action=action:dm:v7:cv]
+  ^+  cor
+  ?:  ?|  ?&  ?=([%add-react * @] q.q.action)
+              (gth (met 3 react.q.q.action) 1)
+              =(':' (end 3^1 react.q.q.action))
+          ==
+          ?&  ?=([%reply * * %add-react * @] q.q.action)
+              (gth (met 3 react.delta.q.q.action) 1)
+              =(':' (end 3^1 react.delta.q.q.action))
+      ==  ==
+    (venter-finish our.bowl rid [%error %invalid-input 'shortcode reactions not allowed'] &)
+  ?:  =(p.action our.bowl)
+    =.  cor  di-abet:(di-ingest-diff:(di-abed-soft:di-core p.action) q.action)
+    (venter-finish our.bowl rid [%ok ~] &)
+  ?:  (~(has in blocked) p.action)
+    (venter-finish our.bowl rid [%error %not-authorized 'recipient is blocked'] &)
+  ?:  (~(has in blocked-by) p.action)
+    (venter-finish our.bowl rid [%error %not-authorized 'blocked by recipient'] &)
+  =.  cor  di-abet:(di-ingest-diff:(di-abed-soft:di-core p.action) q.action)
+  =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+    %:  forward:ve
+        rid
+        [p.action dap.bowl]
+        [%chat-venter-dm-diff-1 !>([rid q.action])]
+        (host-path:venter our.bowl rid)
+        default-timeout:venter
+    ==
+  =.  reqs  vst
+  (emit-venter vcards)
+::  +venter-run-dm-diff: validate and ingest an incoming remote DM diff.
+::
+++  venter-run-dm-diff
+  |=  [who=ship rid=request-id:venter dif=diff:dm:v7:cv]
+  ^+  cor
+  ?:  (~(has in blocked) who)
+    (venter-finish who rid [%error %not-authorized 'blocked by recipient'] |)
+  =/  di  (di-abed-soft:di-core who)
+  ?.  (check-writ-ownership:di dif)
+    (venter-finish who rid [%error %not-authorized 'not the author'] |)
+  =.  cor  di-abet:(di-take-counter:di dif)
+  (venter-finish who rid [%ok ~] |)
+::
 ++  watch
   |=  =(pole knot)
   ~>  %spin.['watch']
   ^+  cor
+  =/  vres  (on-watch:ve pole)
+  ?.  ?=(%pass -.vres)
+    =.  reqs  st.vres
+    (emit-venter cards.vres)
   ?+    pole  ~|(bad-watch-path+`path`pole !!)
   ::  catch-all
   ::
@@ -1133,6 +1279,26 @@
       [%epic ~]  cor
       [%hook *]  cor
       [%logs ~]  cor
+  ::
+      [%~.~ %venter %req *]
+    =/  gall-sign=sign:agent:gall
+      ?.  ?=(%fact -.sign)  sign
+      [%fact (de-rail:guard rail.sign)]
+    =/  vres  (on-agent:ve pole gall-sign)
+    ?-    -.vres
+        %pass  cor
+        %done
+      =.  reqs  st.vres
+      (emit-venter cards.vres)
+    ::
+        %fact
+      =.  reqs  st.vres
+      =.  cor  (emit-venter cards.vres)
+      ?.  =(%chat-venter-response-1 p.cage.vres)
+        cor
+      =+  !<(res=(response:venter venter-body) q.cage.vres)
+      (venter-finish our.bowl id.res body.res &)
+    ==
   ::
       [%migrate ~]
     ?>  ?=(%poke-ack -.sign)
@@ -1202,7 +1368,15 @@
   ~>  %spin.['arvo']
   ^+  cor
   ?+  pole  ~|(bad-arvo-take/pole !!)
-    [%load %rectify-activity ~]  rectify-activity
+      [%eyre %venter ~]  cor
+  ::
+      [%~.~ %venter %req *]
+    =/  vres  (on-arvo:ve pole sign %fail)
+    ?:  ?=(%pass -.vres)  cor
+    =.  reqs  st.vres
+    (emit-venter cards.vres)
+  ::
+      [%load %rectify-activity ~]  rectify-activity
   ==
 ++  peek
   |=  =path

@@ -7,13 +7,15 @@
 /+  ccv=channel-conv, utils=channel-utils, imp=import-aid, em=emojimart
 /+  default-agent, verb, dbug,
     guard,
-    neg=negotiate, discipline, logs
+    neg=negotiate, discipline, logs, venter
 /+  hj=hooks-json
 ::
 %-  %-  discipline
     :+  ::  unchanging marks
         ::
-        ~
+        :~  %channel-venter-command-1
+            %channel-venter-response-1
+        ==
       ::  facts
       ::
       :~  [/$/$/checkpoint %channel-checkpoint ~]
@@ -25,6 +27,8 @@
           [/v0/hooks/full %hook-full ~]
           [/v0/hooks/preview %hook-channel-preview ~]
           [/v0/hooks/template %hook-template ~]
+        ::
+          [/v1/request/$/$ %channel-venter-response-1 ~]
       ==
     ::  scries
     ::
@@ -43,11 +47,13 @@
   |%
   +$  card  card:guard
   +$  rail  rail:guard
+  +$  venter-body  (body:venter ~)
   +$  current-state
-    $:  %15
+    $:  %16
         =v-channels:v10:cv
         =hooks:h
         =pimp:imp
+        reqs=(state:venter venter-body)
     ==
   --
 =|  current-state
@@ -153,13 +159,14 @@
   =?  old  ?=(%12 -.old)  (state-12-to-13 old)
   =?  old  ?=(%13 -.old)  (state-13-to-14 old)
   =?  old  ?=(%14 -.old)  (state-14-to-15 old)
-  ?>  ?=(%15 -.old)
+  =?  old  ?=(%15 -.old)  (state-15-to-16 old)
+  ?>  ?=(%16 -.old)
   =.  state  (recompile-hooks old)
   inflate-io
   ::  we drop hooks cores and state to avoid vase migration shenanigans
   ::
   ++  recompile-hooks
-    |=  s=state-15
+    |=  s=state-16
     ^-  current-state
     %=  s
         hooks.hooks
@@ -209,7 +216,8 @@
     ==
   ::
   +$  versioned-state
-    $%  state-15
+    $%  state-16
+        state-15
         state-14
         state-13
         state-12
@@ -225,6 +233,13 @@
         state-2
         state-1
         state-0
+    ==
+  +$  state-16
+    $:  %16
+        =v-channels:v10:cv
+        hooks=hooks-blind
+        =pimp:imp
+        reqs=(state:venter venter-body)
     ==
   +$  state-15
     $:  %15
@@ -270,6 +285,12 @@
       =v-channels:v7:cv
       =pimp:imp
     ==
+  ::
+  ++  state-15-to-16
+    |=  s=state-15
+    ~>  %spin.['state-15-to-16']
+    ^-  state-16
+    [%16 v-channels.s hooks.s pimp.s *(state:venter venter-body)]
   ::
   ++  state-14-to-15
     |=  =state-14
@@ -582,6 +603,11 @@
       ?:(?=(%& -.p) ~ `[i +.p])
     ==
   ::
+      %channel-venter-command-1
+    =+  !<([rid=request-id:venter =c-channels:v10:cv] vase)
+    =.  reqs  (host-track:ve src.bowl rid)
+    (venter-run-command src.bowl rid c-channels)
+  ::
       %channel-command
     =+  !<(=c-channels:c vase)
     ?-    -.c-channels
@@ -692,6 +718,10 @@
   ~>  %spin.['watch']
   ^+  cor
   ~|  watch-path=`path`pole
+  =/  vres  (on-watch:ve pole)
+  ?.  ?=(%pass -.vres)
+    =.  reqs  st.vres
+    (emit-venter cards.vres)
   ?+    pole  ~|(%bad-watch-path !!)
       [%v0 %hooks ~]  cor
   ::
@@ -910,6 +940,59 @@
   =/  request=[nest:c flag:g]  [nest flag]
   =/  =rail  [%channel-request-join request]
   [%pass /request-join %agent [ship %channels] %poke rail]
+::
+++  venter-enjs
+  ((enjs-response:venter ,~) |=(~ ~))
+::
+++  ve
+  ~(. (core:venter venter-body) bowl reqs |=(r=(response:venter venter-body) channel-venter-response-1+!>(r)) ((default-hooks:venter ,~) venter-enjs))
+::
+++  emit-venter
+  |=  cards=(list card:agent:gall)
+  ^+  cor
+  (emil (turn cards unsafe:guard))
+::  +venter-finish: settle a hosted channel request.
+::
+++  venter-finish
+  |=  [who=ship rid=request-id:venter bod=venter-body]
+  ^+  cor
+  =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+    (host-settle:ve who rid bod)
+  =.  reqs  vst
+  (emit-venter vcards)
+::  +venter-run-command: validate and execute a channel command, settling rid.
+::
+++  venter-run-command
+  |=  [who=ship rid=request-id:venter =c-channels:v10:cv]
+  ^+  cor
+  ?:  ?=(%create -.c-channels)
+    ?.  =(who our.bowl)
+      (venter-finish who rid [%error %not-authorized 'only host can create channels'])
+    =/  =nest:c  [kind.create-channel.c-channels our.bowl name.create-channel.c-channels]
+    ?:  (~(has by v-channels) nest)
+      (venter-finish who rid [%error %conflict 'channel already exists'])
+    =.  cor  ca-abet:(ca-create:ca-core nest create-channel.c-channels)
+    (venter-finish who rid [%ok ~])
+  =/  =nest:c  nest.c-channels
+  ?.  (~(has by v-channels) nest)
+    (venter-finish who rid [%error %not-found 'channel not found'])
+  =/  ca  (ca-abed:ca-core nest)
+  =*  cc  c-channel.c-channels
+  ?:  ?=(%post -.cc)
+    ?.  (can-write:ca-perms:ca who writers.perm.channel.ca)
+      (venter-finish who rid [%error %not-authorized 'not authorized to write'])
+    ?:  ?|  &(?=(%add -.c-post.cc) (gth (met 3 (jam essay.c-post.cc)) size-limit))
+            &(?=(%edit -.c-post.cc) (gth (met 3 (jam essay.c-post.cc)) size-limit))
+        ==
+      (venter-finish who rid [%error %request-too-large 'post payload too large'])
+    =.  cor  ca-abet:(ca-c-channel:ca cc)
+    (venter-finish who rid [%ok ~])
+  ?.  (is-admin:ca-perms:ca who)
+    (venter-finish who rid [%error %not-authorized 'admin required'])
+  ?:  &(?=(%meta -.cc) (gth (met 3 (jam meta.cc)) size-limit))
+    (venter-finish who rid [%error %request-too-large 'meta payload too large'])
+  =.  cor  ca-abet:(ca-c-channel:ca cc)
+  (venter-finish who rid [%ok ~])
 ::
 ++  size-limit  256.000  :: 256KB
 ++  ca-core

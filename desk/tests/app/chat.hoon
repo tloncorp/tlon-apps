@@ -1,5 +1,5 @@
 /-  c=chat, cv=chat-ver, ch=channels, contacts, av=activity-ver, meta
-/+  *test-agent, cc=chat-conv
+/+  *test-agent, cc=chat-conv, venter
 /=  agent  /app/chat
 |%
 ++  dap  %chat-test
@@ -456,7 +456,7 @@
   ^-  form:m
   ;<  save=vase  bind:m  get-save
   ::  past lib discipline and lib negotiate, our state and its dms
-  =+  ;;([[%13 dms=(map ship *) *] *] q:(slot 7 save))
+  =+  ;;([[%14 dms=(map ship *) *] *] q:(slot 7 save))
   =/  =remark:c  ;;(remark:c +<:(~(got by dms) who))
   %+  ex-equal
     !>([last-read unread-threads]:remark)
@@ -519,4 +519,36 @@
   =/  =essay:c
     [[~[verse] author time] chat+/ ~ ~]
   [[author time] %add essay ~]
+::
+++  test-venter-dm-diff-and-blocked
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  (do-init dap agent)
+  ;<  ~  bind:m  (set-scry-gate scries)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~dev, src ~zod)))
+  ;<  bw=bowl  bind:m  get-bowl
+  =/  rid-ok=request-id:venter  0v1.23456.789ab
+  =/  rid-blk=request-id:venter  0v2.34567.89abc
+  =/  =verse:ch  [%inline ~['hello']]
+  =/  dif=diff:dm:c  (dm-message-from ~zod now.bw verse)
+  ::  unblocked peer diff succeeds with %ok and replays on late watch
+  ;<  caz-ok=(list card)  bind:m
+    (do-poke %chat-venter-dm-diff-1 !>([rid-ok dif]))
+  ;<  w-ok=(list card)  bind:m
+    (do-watch (host-path:venter ~zod rid-ok))
+  ::  block ~zod, then next diff settles with %not-authorized
+  ;<  ~  bind:m  (set-src ~dev)
+  ;<  *  bind:m  (do-poke %chat-block-ship !>(~zod))
+  ;<  ~  bind:m  (set-src ~zod)
+  ;<  caz-blk=(list card)  bind:m
+    (do-poke %chat-venter-dm-diff-1 !>([rid-blk dif]))
+  ;<  ~  bind:m
+    %+  ex-cards  w-ok
+    :~  (ex-fact ~ %chat-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-ok [%ok ~]]))
+        (ex-card [%give %kick ~ ~])
+    ==
+  %+  ex-cards  caz-blk
+  :~  (ex-fact ~[(host-path:venter ~zod rid-blk)] %chat-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-blk [%error %not-authorized 'blocked by recipient']]))
+      (ex-card [%give %kick ~[(host-path:venter ~zod rid-blk)] ~])
+  ==
 --

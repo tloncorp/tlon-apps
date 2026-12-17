@@ -110,6 +110,9 @@
 /%  channel-unread-update       %channel-unread-update
 /%  channel-unreads             %channel-unreads
 /%  channel-update              %channel-update
+/%  channel-venter-action-1     %channel-venter-action-1
+/%  channel-venter-command-1    %channel-venter-command-1
+/%  channel-venter-response-1   %channel-venter-response-1
 /%  channels                    %channels
 /%  channels-2                  %channels-2
 /%  channels-3                  %channels-3
@@ -162,6 +165,9 @@
 /%  chat-unblocked-by           %chat-unblocked-by
 /%  chat-unread-update          %chat-unread-update
 /%  chat-unreads                %chat-unreads
+/%  chat-venter-dm-action-1     %chat-venter-dm-action-1
+/%  chat-venter-dm-diff-1       %chat-venter-dm-diff-1
+/%  chat-venter-response-1      %chat-venter-response-1
 /%  chat-writ-1                 %chat-writ-1
 /%  chat-writ-2                 %chat-writ-2
 /%  chat-writ-3                 %chat-writ-3
@@ -259,6 +265,9 @@
 /%  group-ui-2                  %group-ui-2
 /%  group-ui-3                  %group-ui-3
 /%  group-update                %group-update
+/%  group-venter-action-1       %group-venter-action-1
+/%  group-venter-command-1      %group-venter-command-1
+/%  group-venter-response-1     %group-venter-response-1
 /%  grouper-answer-enabled      %grouper-answer-enabled
 /%  grouper-ask-enabled         %grouper-ask-enabled
 /%  grouper-disable             %grouper-disable
@@ -472,6 +481,9 @@
       $:  %channel-unread-update       $+  channel-unread-update       p=_*vale:channel-unread-update       ==
       $:  %channel-unreads             $+  channel-unreads             p=_*vale:channel-unreads             ==
       $:  %channel-update              $+  channel-update              p=_*vale:channel-update              ==
+      $:  %channel-venter-action-1     $+  channel-venter-action-1     p=_*vale:channel-venter-action-1     ==
+      $:  %channel-venter-command-1    $+  channel-venter-command-1    p=_*vale:channel-venter-command-1    ==
+      $:  %channel-venter-response-1   $+  channel-venter-response-1   p=_*vale:channel-venter-response-1   ==
       $:  %channels                    $+  channels                    p=_*vale:channels                    ==
       $:  %channels-2                  $+  channels-2                  p=_*vale:channels-2                  ==
       $:  %channels-3                  $+  channels-3                  p=_*vale:channels-3                  ==
@@ -524,6 +536,9 @@
       $:  %chat-unblocked-by           $+  chat-unblocked-by           p=_*vale:chat-unblocked-by           ==
       $:  %chat-unread-update          $+  chat-unread-update          p=_*vale:chat-unread-update          ==
       $:  %chat-unreads                $+  chat-unreads                p=_*vale:chat-unreads                ==
+      $:  %chat-venter-dm-action-1     $+  chat-venter-dm-action-1     p=_*vale:chat-venter-dm-action-1     ==
+      $:  %chat-venter-dm-diff-1       $+  chat-venter-dm-diff-1       p=_*vale:chat-venter-dm-diff-1       ==
+      $:  %chat-venter-response-1      $+  chat-venter-response-1      p=_*vale:chat-venter-response-1      ==
       $:  %chat-writ-1                 $+  chat-writ-1                 p=_*vale:chat-writ-1                 ==
       $:  %chat-writ-2                 $+  chat-writ-2                 p=_*vale:chat-writ-2                 ==
       $:  %chat-writ-3                 $+  chat-writ-3                 p=_*vale:chat-writ-3                 ==
@@ -621,6 +636,9 @@
       $:  %group-ui-2                  $+  group-ui-2                  p=_*vale:group-ui-2                  ==
       $:  %group-ui-3                  $+  group-ui-3                  p=_*vale:group-ui-3                  ==
       $:  %group-update                $+  group-update                p=_*vale:group-update                ==
+      $:  %group-venter-action-1       $+  group-venter-action-1       p=_*vale:group-venter-action-1       ==
+      $:  %group-venter-command-1      $+  group-venter-command-1      p=_*vale:group-venter-command-1      ==
+      $:  %group-venter-response-1     $+  group-venter-response-1     p=_*vale:group-venter-response-1     ==
       $:  %grouper-answer-enabled      $+  grouper-answer-enabled      p=_*vale:grouper-answer-enabled      ==
       $:  %grouper-ask-enabled         $+  grouper-ask-enabled         p=_*vale:grouper-ask-enabled         ==
       $:  %grouper-disable             $+  grouper-disable             p=_*vale:grouper-disable             ==
@@ -836,6 +854,9 @@
     %channel-unread-update       [-.rail !>(+.rail)]
     %channel-unreads             [-.rail !>(+.rail)]
     %channel-update              [-.rail !>(+.rail)]
+    %channel-venter-action-1     [-.rail !>(+.rail)]
+    %channel-venter-command-1    [-.rail !>(+.rail)]
+    %channel-venter-response-1   [-.rail !>(+.rail)]
     %channels                    [-.rail !>(+.rail)]
     %channels-2                  [-.rail !>(+.rail)]
     %channels-3                  [-.rail !>(+.rail)]
@@ -888,6 +909,9 @@
     %chat-unblocked-by           [-.rail !>(+.rail)]
     %chat-unread-update          [-.rail !>(+.rail)]
     %chat-unreads                [-.rail !>(+.rail)]
+    %chat-venter-dm-action-1     [-.rail !>(+.rail)]
+    %chat-venter-dm-diff-1       [-.rail !>(+.rail)]
+    %chat-venter-response-1      [-.rail !>(+.rail)]
     %chat-writ-1                 [-.rail !>(+.rail)]
     %chat-writ-2                 [-.rail !>(+.rail)]
     %chat-writ-3                 [-.rail !>(+.rail)]
@@ -985,6 +1009,9 @@
     %group-ui-2                  [-.rail !>(+.rail)]
     %group-ui-3                  [-.rail !>(+.rail)]
     %group-update                [-.rail !>(+.rail)]
+    %group-venter-action-1       [-.rail !>(+.rail)]
+    %group-venter-command-1      [-.rail !>(+.rail)]
+    %group-venter-response-1     [-.rail !>(+.rail)]
     %grouper-answer-enabled      [-.rail !>(+.rail)]
     %grouper-ask-enabled         [-.rail !>(+.rail)]
     %grouper-disable             [-.rail !>(+.rail)]
@@ -1198,6 +1225,9 @@
     %channel-unread-update       [p !<(_*vale:channel-unread-update q)]
     %channel-unreads             [p !<(_*vale:channel-unreads q)]
     %channel-update              [p !<(_*vale:channel-update q)]
+    %channel-venter-action-1     [p !<(_*vale:channel-venter-action-1 q)]
+    %channel-venter-command-1    [p !<(_*vale:channel-venter-command-1 q)]
+    %channel-venter-response-1   [p !<(_*vale:channel-venter-response-1 q)]
     %channels                    [p !<(_*vale:channels q)]
     %channels-2                  [p !<(_*vale:channels-2 q)]
     %channels-3                  [p !<(_*vale:channels-3 q)]
@@ -1250,6 +1280,9 @@
     %chat-unblocked-by           [p !<(_*vale:chat-unblocked-by q)]
     %chat-unread-update          [p !<(_*vale:chat-unread-update q)]
     %chat-unreads                [p !<(_*vale:chat-unreads q)]
+    %chat-venter-dm-action-1     [p !<(_*vale:chat-venter-dm-action-1 q)]
+    %chat-venter-dm-diff-1       [p !<(_*vale:chat-venter-dm-diff-1 q)]
+    %chat-venter-response-1      [p !<(_*vale:chat-venter-response-1 q)]
     %chat-writ-1                 [p !<(_*vale:chat-writ-1 q)]
     %chat-writ-2                 [p !<(_*vale:chat-writ-2 q)]
     %chat-writ-3                 [p !<(_*vale:chat-writ-3 q)]
@@ -1347,6 +1380,9 @@
     %group-ui-2                  [p !<(_*vale:group-ui-2 q)]
     %group-ui-3                  [p !<(_*vale:group-ui-3 q)]
     %group-update                [p !<(_*vale:group-update q)]
+    %group-venter-action-1       [p !<(_*vale:group-venter-action-1 q)]
+    %group-venter-command-1      [p !<(_*vale:group-venter-command-1 q)]
+    %group-venter-response-1     [p !<(_*vale:group-venter-response-1 q)]
     %grouper-answer-enabled      [p !<(_*vale:grouper-answer-enabled q)]
     %grouper-ask-enabled         [p !<(_*vale:grouper-ask-enabled q)]
     %grouper-disable             [p !<(_*vale:grouper-disable q)]
@@ -1560,6 +1596,9 @@
       :-  %channel-unread-update       -:!>(*vale:channel-unread-update)
       :-  %channel-unreads             -:!>(*vale:channel-unreads)
       :-  %channel-update              -:!>(*vale:channel-update)
+      :-  %channel-venter-action-1     -:!>(*vale:channel-venter-action-1)
+      :-  %channel-venter-command-1    -:!>(*vale:channel-venter-command-1)
+      :-  %channel-venter-response-1   -:!>(*vale:channel-venter-response-1)
       :-  %channels                    -:!>(*vale:channels)
       :-  %channels-2                  -:!>(*vale:channels-2)
       :-  %channels-3                  -:!>(*vale:channels-3)
@@ -1612,6 +1651,9 @@
       :-  %chat-unblocked-by           -:!>(*vale:chat-unblocked-by)
       :-  %chat-unread-update          -:!>(*vale:chat-unread-update)
       :-  %chat-unreads                -:!>(*vale:chat-unreads)
+      :-  %chat-venter-dm-action-1     -:!>(*vale:chat-venter-dm-action-1)
+      :-  %chat-venter-dm-diff-1       -:!>(*vale:chat-venter-dm-diff-1)
+      :-  %chat-venter-response-1      -:!>(*vale:chat-venter-response-1)
       :-  %chat-writ-1                 -:!>(*vale:chat-writ-1)
       :-  %chat-writ-2                 -:!>(*vale:chat-writ-2)
       :-  %chat-writ-3                 -:!>(*vale:chat-writ-3)
@@ -1709,6 +1751,9 @@
       :-  %group-ui-2                  -:!>(*vale:group-ui-2)
       :-  %group-ui-3                  -:!>(*vale:group-ui-3)
       :-  %group-update                -:!>(*vale:group-update)
+      :-  %group-venter-action-1       -:!>(*vale:group-venter-action-1)
+      :-  %group-venter-command-1      -:!>(*vale:group-venter-command-1)
+      :-  %group-venter-response-1     -:!>(*vale:group-venter-response-1)
       :-  %grouper-answer-enabled      -:!>(*vale:grouper-answer-enabled)
       :-  %grouper-ask-enabled         -:!>(*vale:grouper-ask-enabled)
       :-  %grouper-disable             -:!>(*vale:grouper-disable)

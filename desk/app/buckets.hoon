@@ -10,7 +10,7 @@
 ::  returned only to the requester — they never appear in a broadcast.
 ::
 /-  b=buckets, gv=groups-ver
-/+  default-agent, dbug, verb, server, util=buckets-util, eyre-reply, logs
+/+  default-agent, dbug, verb, server, util=buckets-util, eyre-reply, logs, venter
 /=  buckets-json  /lib/buckets/json
 |%
 +$  card  card:agent:gall
@@ -275,71 +275,37 @@
 ++  serve-http
   |=  [eyre-id=@ta =inbound-request:eyre]
   ^+  cor
-  =/  =request-line:server
-    (parse-request-line:server url.request.inbound-request)
-  =*  site  site.request-line
-  =/  method=@tas  method.request.inbound-request
-  ?.  (request-authorized inbound-request)
-    (http-error eyre-id 401 'unauthorized')
-  ?:  =(site ~[%buckets %~.~ %v1])
-    ?.  =(%'POST' method)
+  =/  vres
+    %.  [eyre-id inbound-request ~['buckets' '~' 'v1'] request-authorized action:dejs:buckets-json]
+    (handle-http:ve action:b)
+  ?-    -.vres
+      %done
+    =.  requests  (from-venter-reqs requests.st.vres)
+    (emil cards.vres)
+  ::
+      %action
+    =.  src.bowl  our.bowl
+    =.  requests  (from-venter-reqs requests.st.vres)
+    =.  cor  (emil cards.vres)
+    (dispatch-local id.vres act.vres)
+  ::
+      %pass
+    =/  =request-line:server
+      (parse-request-line:server url.request.inbound-request)
+    =*  site  site.request-line
+    =/  method=@tas  method.request.inbound-request
+    ?.  (request-authorized inbound-request)
+      (http-error eyre-id 401 'unauthorized')
+    ?.  ?=([%buckets %~.~ %v1 *] site)
+      (http-error eyre-id 404 'not found')
+    ?.  =(%'GET' method)
       (http-error eyre-id 405 'method not allowed')
-    (handle-post eyre-id inbound-request)
-  ?.  ?=([%buckets %~.~ %v1 *] site)
-    (http-error eyre-id 404 'not found')
-  ?.  =(%'GET' method)
-    (http-error eyre-id 405 'method not allowed')
-  =/  pax=(list @t)
-    (rejoin-ext:eyre-reply t.t.t.site ext.request-line)
-  (handle-read eyre-id pax)
+    =/  pax=(list @t)
+      (rejoin-ext:eyre-reply t.t.t.site ext.request-line)
+    (handle-read eyre-id pax)
+  ==
 ::
-::  +handle-post: parse an action, hold the request open, and dispatch.
-::
-::  Parsing is defensive — a malformed body is a client error, not a crash.
-::  requestId is optional: a caller that cannot produce a valid @uv gets one
-::  minted here, and never needs to know it, because the answer comes back
-::  on this same request.
-::
-++  handle-post
-  |=  [eyre-id=@ta =inbound-request:eyre]
-  ^+  cor
-  ::  a cookie or api-key is the host's own capability, so the actor for
-  ::  anything submitted over HTTP is us.
-  =.  src.bowl  our.bowl
-  ?~  body.request.inbound-request
-    (http-error eyre-id 400 'missing body')
-  ?~  jon=(de:json:html q.u.body.request.inbound-request)
-    (http-error eyre-id 400 'invalid json')
-  ?.  ?=([%o *] u.jon)
-    (http-error eyre-id 400 'body must be a json object')
-  ?~  act-j=(~(get by p.u.jon) 'action')
-    (http-error eyre-id 400 'missing `action` field')
-  =/  parsed=(each action:b tang)
-    (mule |.((action:dejs:buckets-json u.act-j)))
-  ?:  ?=(%| -.parsed)
-    (http-error eyre-id 400 'malformed action')
-  =/  rid=request-id:b
-    =/  rj=(unit json)  (~(get by p.u.jon) 'requestId')
-    ?.  ?&(?=(^ rj) ?=([%s *] u.rj))
-      `@uv`eny.bowl
-    =/  got=(each @uv tang)  (mule |.((slav %uv p.u.rj)))
-    ?:(?=(%& -.got) p.got `@uv`eny.bowl)
-  ::  A retry of a dropped POST arrives with the id it already used, so the
-  ::  action must not run twice: a %create-folder or %begin-upload would
-  ::  duplicate state, and overwriting the record would strand the first
-  ::  connection with no answer coming.
-  ?^  seen=(~(get by requests) rid)
-    ::  Already settled: answer from the record rather than running again.
-    ?^  result.u.seen  (give-response eyre-id [rid u.result.u.seen])
-    ::  Still in flight: hold this connection open for the one answer instead
-    ::  of starting a second attempt. The earlier connection is dropped, which
-    ::  is why the caller retried, and only one can be answered anyway.
-    cor(requests (~(put by requests) rid u.seen(http-id `eyre-id)))
-  =.  cor  (track-request rid `eyre-id)
-  (dispatch-local rid p.parsed)
-::
-::  +handle-read: GET surface — the local snapshot list, one bucket, or the
-::  state of a submitted request.
+::  +handle-read: GET surface — the local snapshot list or one bucket.
 ::
 ++  handle-read
   |=  [eyre-id=@ta pax=(list @t)]
@@ -367,16 +333,6 @@
     :-  'application/json'
     %-  en:json:html
     (response:enjs:buckets-json [%snapshot flag u.state.u.sp])
-  ::
-      [%request @ ~]
-    =/  got=(each @uv tang)  (mule |.((slav %uv i.t.pax)))
-    ?:  ?=(%| -.got)
-      (http-error eyre-id 400 'malformed request id')
-    ?~  req=(~(get by requests) p.got)
-      (http-error eyre-id 404 'no such request')
-    ?~  result.u.req
-      (give-response eyre-id [p.got [%pending ~]])
-    (give-response eyre-id [p.got u.result.u.req])
   ==
 ::
 ::  +request-authorized: Eyre validated a session cookie. Bots would want an
@@ -406,21 +362,53 @@
 ::  +track-request: start tracking a request, sweeping settled ones as we go.
 ::  The map only grows here, so sweeping on insert bounds it without a timer.
 ::
+++  venter-err
+  |=  e=action-error:venter
+  ^-  action-error:b
+  ?+  e  %unknown
+    %not-authorized  %not-authorized
+    %not-found       %not-found
+    %invalid-input   %invalid-input
+  ==
+::
+++  venter-hooks
+  ^-  (hooks:venter response-body:b)
+  :*  req-response:enjs:buckets-json
+      |=(poke-status:venter [%pending ~])
+      |=([e=action-error:venter m=@t] [%error (venter-err e) m])
+      |=(r=response-body:b !?=(%pending -.r))
+      |=(r=response-body:b !?=(%pending -.r))
+  ==
+::
+++  to-venter-reqs
+  |=  reqs=requests:b
+  ^-  (map request-id:venter (incoming:venter response-body:b))
+  %-  ~(run by reqs)
+  |=  r=incoming-request:b
+  [request-id.r http-id.r %sending result.r final-at.r |]
+::
+++  from-venter-reqs
+  |=  reqs=(map request-id:venter (incoming:venter response-body:b))
+  ^-  requests:b
+  %-  ~(run by reqs)
+  |=  r=(incoming:venter response-body:b)
+  [id.r http-id.r result.r final.r]
+::
+++  ve
+  ~(. (core:venter response-body:b) bowl [(to-venter-reqs requests) ~ ~] |=(r=req-response:b buckets-req-response-1+!>(r)) venter-hooks)
+::
 ++  track-request
   |=  [rid=request-id:b http-id=(unit @ta)]
   ^+  cor
-  =.  requests  (sweep-requests now.bowl)
-  =.  requests  (~(put by requests) rid [rid http-id ~ ~])
-  cor
+  =/  [vcards=(list card) vst=(state:venter response-body:b)]
+    (track:ve rid http-id)
+  =.  requests  (from-venter-reqs requests.vst)
+  (emil vcards)
 ::
 ++  sweep-requests
   |=  now=@da
   ^-  requests:b
-  %-  malt
-  %+  skip  ~(tap by requests)
-  |=  [rid=request-id:b req=incoming-request:b]
-  ?~  final-at.req  |
-  (gth now (add u.final-at.req request-grace))
+  (from-venter-reqs (sweep-requests:ve now (to-venter-reqs requests)))
 ::
 ::  +dispatch-local: a client on our own ship submitted an action. Apply it
 ::  if we host the bucket, otherwise forward it to the host and wait.
@@ -550,7 +538,7 @@
 ++  host-req-path
   |=  [who=ship rid=request-id:b]
   ^-  path
-  /v1/request/(scot %p who)/(scot %uv rid)
+  (host-path:venter who rid)
 ::
 ::  +answer-paths: where the answer to one requester's action goes.
 ::

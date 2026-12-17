@@ -14,9 +14,9 @@
 /+  gc=groups-conv, cu=channel-utils, v=volume, s=subscriber, imp=import-aid, logs,
     t=contacts
 /+  of
-/+  neg=negotiate, discipline
+/+  neg=negotiate, discipline, venter
 ::  performance, keep warm
-/+  groups-json
+/+  gj=groups-json
 /=  create-thread          /ted/group/create
 ::
 /*  commit  %txt  /commit/txt
@@ -57,6 +57,9 @@
           %group-action-3
           %group-action-4
           %group-action-5
+          %group-venter-action-1
+          %group-venter-command-1
+          %group-venter-response-1
           %group-channel-active
           %group-channel-join
           %group-channel-leave
@@ -86,6 +89,10 @@
         [/v1/foreigns %foreigns-1 ~]
         [/v1/foreigns/$/$/preview %group-preview-3 ~]
         [/v1/foreigns/index/$ %group-previews-1 ~]
+      ::
+        [/http-response/$ ~]
+        [/v1/request/$ %group-venter-response-1 ~]
+        [/v1/request/$/$ %group-venter-response-1 ~]
     ==
   ::  scries
   ::
@@ -153,14 +160,16 @@
   |%
   +$  card  card:guard
   +$  rail  rail:guard
+  +$  venter-body  (body:venter ~)
   +$  current-state
-    $:  %12
+    $:  %13
         groups=net-groups:v11:gv
         =channels-index:v7:gv
         =foreigns:v10:gv
         leaves=(set flag:gv)
         =^subs:s
         =pimp:imp
+        reqs=(state:venter venter-body)
     ==
   ++  commit
     ^~
@@ -304,6 +313,20 @@
       %-  emit
       [%pass /load/fix-duplicate-groups %arvo %b %wait now.bowl]
     ==
+    ::
+        %group-venter-command-1
+      =+  !<([rid=request-id:venter =c-groups:v11:gv] vase)
+      =.  reqs  (host-track:ve src.bowl rid)
+      (venter-run-command src.bowl rid c-groups |)
+    ::
+        %group-venter-action-1
+      =+  !<([rid=request-id:venter =a-groups:v11:gv] vase)
+      ?>  from-self
+      =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+        (track:ve rid ~)
+      =.  reqs  vst
+      =.  cor  (emit-venter vcards)
+      (venter-dispatch-action rid a-groups)
     ::
         %group-command
       =+  !<(=c-groups:v11:gv vase)
@@ -586,17 +609,31 @@
     ==
   ::
       %handle-http-request
-    ::  we may (in some hosting circumstances) have been bound to serve
-    ::  on the root path, making us act as a catch-all for http requests.
-    ::  handle all requests that hit us by redirecting back into the web app.
+    ::  serve /apps/groups/~/v1 venter HTTP API; redirect everything else
+    ::  back into the web app.
     ::
-    =+  !<([id=@ta inbound-request:eyre] vase)
-    =/  pax=path                 /http-response/[id]
-    =/  pay=simple-payload:http  [[307 ['location' '/apps/groups/']~] ~]
-    %-  emil
-    :~  [%give %fact ~[pax] [%unsafe %http-response-header !>(response-header.pay)]]
-        [%give %fact ~[pax] [%unsafe %http-response-data !>(data.pay)]]
-        [%give %kick ~[pax] ~]
+    =+  !<([id=@ta req=inbound-request:eyre] vase)
+    =/  vres
+      %.  [id req ~['apps' 'groups' '~' 'v1'] authenticated:venter a-groups:v11:dejs:gj]
+      (handle-http:ve a-groups:v11:gv)
+    ?-    -.vres
+        %done
+      =.  reqs  st.vres
+      (emit-venter cards.vres)
+    ::
+        %action
+      =.  reqs  st.vres
+      =.  cor  (emit-venter cards.vres)
+      (venter-dispatch-action id.vres act.vres)
+    ::
+        %pass
+      =/  pax=path                 /http-response/[id]
+      =/  pay=simple-payload:http  [[307 ['location' '/apps/groups/']~] ~]
+      %-  emil
+      :~  [%give %fact ~[pax] [%unsafe %http-response-header !>(response-header.pay)]]
+          [%give %fact ~[pax] [%unsafe %http-response-data !>(data.pay)]]
+          [%give %kick ~[pax] ~]
+      ==
     ==
   ==
 ::
@@ -762,7 +799,8 @@
   =?  cor  !=(~ caz-9-to-10)  (emil caz-9-to-10)
   =?  old  ?=(%10 -.old)  (state-10-to-11 old)
   =?  old  ?=(%11 -.old)  (state-11-to-12 old)
-  ?>  ?=(%12 -.old)
+  =?  old  ?=(%12 -.old)  (state-12-to-13 old)
+  ?>  ?=(%13 -.old)
   =.  state  old
   ::  initialize .active-channels on each reload
   =.  cor
@@ -815,7 +853,8 @@
   cor
   ::
   +$  any-state
-    $%  state-12
+    $%  state-13
+        state-12
         state-11
         state-10
         state-9
@@ -948,7 +987,16 @@
         =^subs:s
         =pimp:imp
     ==
-  +$  state-12  current-state
+  +$  state-12
+    $:  %12
+        groups=net-groups:v11:gv
+        =channels-index:v7:gv
+        =foreigns:v10:gv
+        leaves=(set flag:gv)
+        =^subs:s
+        =pimp:imp
+    ==
+  +$  state-13  current-state
   ::
   ++  state-0-to-1
     |=  state-0
@@ -1107,10 +1155,135 @@
       -  %12
       groups  (~(run by groups.state-11) v11:net-group:v9:gc)
     ==
+  ::
+  ++  state-12-to-13
+    |=  s=state-12
+    ~>  %spin.['state-12-to-13']
+    ^-  state-13
+    :*  %13
+        groups.s
+        channels-index.s
+        foreigns.s
+        leaves.s
+        subs.s
+        pimp.s
+        *(state:venter venter-body)
+    ==
   --
+::
+++  venter-enjs
+  ((enjs-response:venter ,~) |=(~ ~))
+::
+++  ve
+  ~(. (core:venter venter-body) bowl reqs |=(r=(response:venter venter-body) group-venter-response-1+!>(r)) ((default-hooks:venter ,~) venter-enjs))
+::
+++  emit-venter
+  |=  cards=(list card:agent:gall)
+  ^+  cor
+  (emil (turn cards unsafe:guard))
+::  +venter-finish: settle a local or hosted request.
+::
+++  venter-finish
+  |=  [who=ship rid=request-id:venter bod=venter-body local=?]
+  ^+  cor
+  =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+    ?:  local
+      (settle:ve rid bod)
+    (host-settle:ve who rid bod)
+  =.  reqs  vst
+  (emit-venter vcards)
+::  +venter-dispatch-action: run a local or remote group action and settle rid.
+::
+++  venter-dispatch-action
+  |=  [rid=request-id:venter =a-groups:v11:gv]
+  ^+  cor
+  =/  =flag:g
+    ?-  -.a-groups
+      %group   flag.a-groups
+      %invite  flag.a-groups
+      %leave   flag.a-groups
+    ==
+  ?.  (~(has by groups) flag)
+    (venter-finish our.bowl rid [%error %not-found 'group not found'] &)
+  ?-    -.a-groups
+      %invite
+    =.  cor  go-abet:(go-a-invite:(go-abed:go-core flag) [ships a-invite]:a-groups)
+    (venter-finish our.bowl rid [%ok ~] &)
+  ::
+      %leave
+    =.  cor  go-abet:(go-leave:(go-abed:go-core flag) &)
+    (venter-finish our.bowl rid [%ok ~] &)
+  ::
+      %group
+    ?:  ?=(%navigation -.a-group.a-groups)
+      =.  cor  go-abet:(go-a-group:(go-abed:go-core flag) a-group.a-groups)
+      (venter-finish our.bowl rid [%ok ~] &)
+    =/  cmd=c-groups:v11:gv  [%group flag `c-group:g`a-group.a-groups]
+    ?:  =(p.flag our.bowl)
+      (venter-run-command our.bowl rid cmd &)
+    =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+      %:  forward:ve
+          rid
+          [p.flag server]
+          [%group-venter-command-1 !>([rid cmd])]
+          (host-path:venter our.bowl rid)
+          default-timeout:venter
+      ==
+    =.  reqs  vst
+    (emit-venter vcards)
+  ==
+::  +venter-run-command: validate and execute a group command, settling rid.
+::
+++  venter-run-command
+  |=  [who=ship rid=request-id:venter =c-groups:v11:gv local=?]
+  ^+  cor
+  ?:  ?=(%create -.c-groups)
+    =/  =flag:g  [our.bowl name.create-group.c-groups]
+    ?:  (~(has by groups) flag)
+      (venter-finish who rid [%error %conflict 'group already exists'] local)
+    ?:  (gth (met 3 (jam create-group.c-groups)) size-limit)
+      (venter-finish who rid [%error %request-too-large 'group payload too large'] local)
+    =.  cor  se-abet:(se-c-create:se-core flag create-group.c-groups)
+    =.  cor  fi-abet:(fi-join:(fi-abed:fi-core flag) ~)
+    (venter-finish who rid [%ok ~] local)
+  =/  =flag:g
+    ?-  -.c-groups
+      %group  flag.c-groups
+      %join   flag.c-groups
+      %ask    flag.c-groups
+      %leave  flag.c-groups
+    ==
+  ?.  (~(has by groups) flag)
+    (venter-finish who rid [%error %not-found 'group not found'] local)
+  =/  sc  (se-abed:se-core flag)
+  ?:  (se-is-banned:sc who)
+    (venter-finish who rid [%error %not-authorized 'banned from group'] local)
+  ?:  ?=(%group -.c-groups)
+    =*  cg  c-group.c-groups
+    =/  permitted=?
+      ?:  ?=(%flag-content -.cg)
+        (se-is-member:sc who)
+      (se-is-admin:sc who)
+    ?.  permitted
+      (venter-finish who rid [%error %not-authorized 'not authorized'] local)
+    ?:  ?|  &(?=(%meta -.cg) (gth (met 3 (jam meta.cg)) size-limit))
+            &(?=(%blob -.cg) (gth (met 3 (jam blob.cg)) size-limit))
+        ==
+      (venter-finish who rid [%error %request-too-large 'payload too large'] local)
+    =.  cor  se-abet:(se-c-group:sc cg)
+    (venter-finish who rid [%ok ~] local)
+  =.  cor
+    ?-  -.c-groups
+      %join   se-abet:(se-c-join:sc token.c-groups)
+      %ask    se-abet:(se-c-ask:sc story.c-groups)
+      %leave  se-abet:se-c-leave:sc
+    ==
+  (venter-finish who rid [%ok ~] local)
 ::
 ++  inflate-io
   ^+  cor
+  =.  cor
+    (emit (unsafe:guard [%pass /eyre/venter %arvo %e %connect [~ /apps/groups/~/v1] dap.bowl]))
   =.  cor  (watch-contacts |)
   =.  cor  (watch-channels |)
   =.  cor
@@ -1126,6 +1299,10 @@
   ^+  cor
   ~|  commit
   ~|  watch-path=`path`pole
+  =/  vres  (on-watch:ve pole)
+  ?.  ?=(%pass -.vres)
+    =.  reqs  st.vres
+    (emit-venter cards.vres)
   ?+  pole  ~|(bad-watch-path+pole !!)
   ::
     ::
@@ -1498,6 +1675,23 @@
   ^+  cor
   ~|  `wire`pole
   ?+    pole  ~|(bad-agent-take+pole !!)
+      [%~.~ %venter %req *]
+    =/  vres  (on-agent:ve pole sign)
+    ?-    -.vres
+        %pass  cor
+        %done
+      =.  reqs  st.vres
+      (emit-venter cards.vres)
+    ::
+        %fact
+      =.  reqs  st.vres
+      =.  cor  (emit-venter cards.vres)
+      ?.  =(%group-venter-response-1 p.cage.vres)
+        cor
+      =+  !<(res=[id=request-id:venter body=venter-body] q.cage.vres)
+      (venter-finish our.bowl id.vres body.res &)
+    ==
+  ::
       ~   cor
       [%epic ~]  cor
       [%logs ~]  cor
@@ -1625,6 +1819,14 @@
   ~>  %spin.['arvo']
   ^+  cor
   ?+  pole  ~|(bad-arvo-take/pole !!)
+      [%eyre %venter ~]  cor
+  ::
+      [%~.~ %venter %req *]
+    =/  vres  (on-arvo:ve pole sign %fail)
+    ?:  ?=(%pass -.vres)  cor
+    =.  reqs  st.vres
+    (emit-venter cards.vres)
+  ::
       [%~.~ %cancel-retry rest=*]  cor
   ::
       [%~.~ %retry rest=*]

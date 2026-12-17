@@ -2,7 +2,7 @@
 ::
 /-  g=groups, gv=groups-ver, meta, s=story
 /+  *test, *test-negotiate-agent
-/+  gc=groups-conv
+/+  gc=groups-conv, venter
 /=  groups-agent  /app/groups
 |%
 ++  my-agent  %groups
@@ -1256,4 +1256,69 @@
   ;<  *  bind:m  do-groups-init
   ;<  *  bind:m  (do-create-group %private)
   (ex-fail ((do-as ~zod) (do-c-group [%entry %token %add [[%limited 0] ~ ~ |]])))
+::  +test-venter-command-ok-and-unauthorized: host venter command returns typed ok/error
+::
+++  test-venter-command-ok-and-unauthorized
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  do-groups-init
+  ;<  *  bind:m  (do-create-group %public)
+  =/  rid-ok=request-id:venter  0v1.23456.789ab
+  =/  rid-no=request-id:venter  0v2.34567.89abc
+  =/  =data:meta:g  ['Renamed' '' '' '']
+  =/  cmd=c-groups:v11:gv  [%group my-flag %meta data]
+  ::  admin command settles with %ok and updates group meta
+  ;<  caz-ok=(list card)  bind:m
+    ((do-as ~zod) (do-poke %group-venter-command-1 !>([rid-ok cmd])))
+  ::  late watch from ~zod receives cached %ok fact and kick
+  ;<  w-ok=(list card)  bind:m
+    ((do-as ~zod) (do-watch (host-path:venter ~zod rid-ok)))
+  ::  non-admin command settles with %not-authorized without crashing
+  ;<  caz-no=(list card)  bind:m
+    ((do-as ~dev) (do-poke %group-venter-command-1 !>([rid-no cmd])))
+  ;<  peek=cage  bind:m  (got-peek /x/v3/groups/~zod/my-test-group)
+  =+  !<(=group:g q.peek)
+  ;<  ~  bind:m  (ex-equal !>(title.meta.group) !>('Renamed'))
+  ;<  ~  bind:m
+    %+  ex-cards  w-ok
+    :~  (ex-fact ~ %group-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-ok [%ok ~]]))
+        (ex-card [%give %kick ~ ~])
+    ==
+  %+  ex-cards  caz-no
+  :~  (ex-fact ~[(host-path:venter ~dev rid-no)] %group-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-no [%error %not-authorized 'not authorized']]))
+      (ex-card [%give %kick ~[(host-path:venter ~dev rid-no)] ~])
+  ==
+::  +test-venter-http-post-and-get: HTTP POST /apps/groups/~/v1 and GET /request/<uv>
+::
+++  test-venter-http-post-and-get
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  do-groups-init
+  ;<  *  bind:m  (do-create-group %public)
+  =/  rid=request-id:venter  0v3.45678.9abcd
+  =/  body-txt=@t
+    %-  en:json:html
+    %-  pairs:enjs:format
+    :~  ['requestId' s+(scot %uv rid)]
+        :-  'action'
+        %-  pairs:enjs:format
+        :~  ['group' (pairs:enjs:format ~[['flag' s+'~zod/my-test-group'] ['a-group' (frond:enjs:format 'meta' (pairs:enjs:format ~[['title' s+'Via HTTP'] ['description' s+''] ['image' s+''] ['cover' s+'']]))]])]
+        ==
+    ==
+  =/  post-req=inbound-request:eyre
+    [& | [%ipv4 .127.0.0.1] [%'POST' '/apps/groups/~/v1' ~ `(as-octs:mimes:html body-txt)]]
+  ;<  caz-post=(list card)  bind:m
+    (do-poke %handle-http-request !>([`@ta`'eyre-post' post-req]))
+  =/  get-req=inbound-request:eyre
+    [& | [%ipv4 .127.0.0.1] [%'GET' (crip "/apps/groups/~/v1/request/{(scow %uv rid)}") ~ ~]]
+  ;<  caz-get=(list card)  bind:m
+    (do-poke %handle-http-request !>([`@ta`'eyre-get' get-req]))
+  ;<  peek=cage  bind:m  (got-peek /x/v3/groups/~zod/my-test-group)
+  =+  !<(=group:g q.peek)
+  ;<  ~  bind:m  (ex-equal !>(title.meta.group) !>('Via HTTP'))
+  ;<  ~  bind:m
+    (ex-equal !>(&) !>((lien caz-post |=(c=card ?=([%give %fact [[%http-response %eyre-post ~] ~] %http-response-header *] c)))))
+  (ex-equal !>(&) !>((lien caz-get |=(c=card ?=([%give %fact [[%http-response %eyre-get ~] ~] %http-response-header *] c)))))
 --

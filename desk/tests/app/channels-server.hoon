@@ -1,12 +1,12 @@
-/-  c=channels, cv=channels-ver, h=hooks
-/+  *test-agent, imp=import-aid
+/-  c=channels, cv=channels-ver, gv=groups-ver, h=hooks
+/+  *test-agent, imp=import-aid, venter
 /=  agent  /app/channels-server
 ::
 |%
 ++  dap  %channels-server
 ::
 +$  current-state
-  [%15 =v-channels:v10:cv =hooks:h =pimp:imp]
+  [%16 =v-channels:v10:cv =hooks:h =pimp:imp reqs=(state:venter (body:venter ~))]
 +$  state-8
   [%8 =v-channels:v8:cv =hooks:h =pimp:imp]
 --
@@ -271,6 +271,11 @@
         +:(del:on-v-posts:c posts.chan tombstone-rescue-key)
       (~(put by *v-channels:c) *nest:c chan)
     ;<  *  bind:m  (do-init dap agent)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gu @ %groups @ *] path)  `!>(|)
+    ~
     ::  edit carefully to work around lib negotiate state.
     ::
     ;<  save=vase  bind:m  get-save
@@ -286,7 +291,7 @@
     ;<  save=vase  bind:m  get-save
     =/  fixed-state=current-state
       =;  chans=v-channels:c
-        [%15 chans *hooks:h *pimp:imp]
+        [%16 chans *hooks:h *pimp:imp *(state:venter (body:venter ~))]
       =/  chan=v-channel:c
         tombstone-rescue-test-channel-new
       (~(put by *v-channels:c) *nest:c chan)
@@ -318,6 +323,11 @@
       order  [rev=1 `~[post-id]]
     ==
   ;<  *  bind:m  (do-init dap agent)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gu @ %groups @ *] path)  `!>(|)
+    ~
   ::  install state containing the channel with the arranged post.
   ::  edit carefully to work around lib negotiate state.
   ::
@@ -327,7 +337,7 @@
       (slot 2 save)  ::  lib discipline
       (slot 6 save)  ::  lib negotiate
       !>  ^-  current-state
-      [%15 (~(put by *v-channels:c) nest chan) *hooks:h *pimp:imp]
+      [%16 (~(put by *v-channels:c) nest chan) *hooks:h *pimp:imp *(state:venter (body:venter ~))]
     ==
   ;<  *  bind:m  (do-load agent `save)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl:gall b(now now)))
@@ -364,5 +374,53 @@
   =.  save  (slot 3 save)  ::  lib negotiate
   %+  ex-equal  save
   !>  ^-  current-state
-  [%15 (~(put by *v-channels:c) nest expected) *hooks:h *pimp:imp]
+  [%16 (~(put by *v-channels:c) nest expected) *hooks:h *pimp:imp *(state:venter (body:venter ~))]
+::
+++  test-venter-command-errors-and-create
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  (do-init dap agent)
+  =/  rid-nf=request-id:venter  0v1.23456.789ab
+  =/  rid-un=request-id:venter  0v2.34567.89abc
+  =/  rid-ok=request-id:venter  0v3.45678.9abcd
+  =/  grp=group:v9:gv
+    =/  g=group:v9:gv  *group:v9:gv
+    %=  g
+      admins  (sy %admin ~)
+      seats   (my [~zod [(sy %admin ~) *time]] ~)
+    ==
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gu @ %groups @ *] path)  `!>(|)
+    ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)
+      `!>(`groups:v9:gv`(my [[~zod %g] grp] ~))
+    ~
+  =/  =nest:c  [%chat ~zod %general]
+  ::  missing channel settles with %not-found
+  ;<  caz-nf=(list card)  bind:m
+    ((do-as ~zod) (do-poke %channel-venter-command-1 !>([rid-nf `c-channels:c`[%channel nest %order ~]])))
+  ::  non-host create settles with %not-authorized
+  =/  cre=create-channel:c  [%chat %general [~zod %g] 'General' '' ~ ~ ~]
+  ;<  caz-un=(list card)  bind:m
+    ((do-as ~dev) (do-poke %channel-venter-command-1 !>([rid-un `c-channels:c`[%create cre]])))
+  ::  host create settles with %ok and late watch replays cached answer + kick
+  ;<  caz-ok=(list card)  bind:m
+    ((do-as ~zod) (do-poke %channel-venter-command-1 !>([rid-ok `c-channels:c`[%create cre]])))
+  ;<  w-ok=(list card)  bind:m
+    ((do-as ~zod) (do-watch (host-path:venter ~zod rid-ok)))
+  ;<  ~  bind:m
+    %+  ex-cards  caz-nf
+    :~  (ex-fact ~[(host-path:venter ~zod rid-nf)] %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-nf [%error %not-found 'channel not found']]))
+        (ex-card [%give %kick ~[(host-path:venter ~zod rid-nf)] ~])
+    ==
+  ;<  ~  bind:m
+    %+  ex-cards  caz-un
+    :~  (ex-fact ~[(host-path:venter ~dev rid-un)] %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-un [%error %not-authorized 'only host can create channels']]))
+        (ex-card [%give %kick ~[(host-path:venter ~dev rid-un)] ~])
+    ==
+  %+  ex-cards  w-ok
+  :~  (ex-fact ~ %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-ok [%ok ~]]))
+      (ex-card [%give %kick ~ ~])
+  ==
 --

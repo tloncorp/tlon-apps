@@ -1,9 +1,9 @@
 /-  g=groups, gv=groups-ver, c=channels, cv=channels-ver
-/+  *test-agent, test, utils=channel-utils, s=subscriber, imp=import-aid
+/+  *test-agent, test, utils=channel-utils, s=subscriber, imp=import-aid, venter
 /=  channels-agent  /app/channels
 |%
 +$  current-state
-  $:  %19
+  $:  %20
       =v-channels:c
       voc=(map [nest:c plan:c] (unit said:c))
       hidden-posts=(set id-post:c)
@@ -16,6 +16,7 @@
       :: delayed resubscribes
       =^subs:s
       =pimp:imp
+      reqs=(state:venter (body:venter ~))
   ==
 ::
 ++  dap  %channels-test
@@ -259,7 +260,7 @@
     =/  m  (mare ,~)
     =/  bad-state=current-state
       =;  chans=v-channels:c
-        [%19 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp]
+        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~))]
       =/  chan=v-channel:c
         sequence-fix-test-channel
       ::  bad 7->8 migration in old code had dropped the tombstone
@@ -296,7 +297,7 @@
     ;<  save=vase  bind:m  get-save
     =/  fixed-state=current-state
       =;  chans=v-channels:c
-        [%19 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp]
+        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~))]
       =/  chan=v-channel:c
         sequence-fix-test-channel
       ::  missing message will not have magically recovered,
@@ -365,7 +366,7 @@
     =/  m  (mare ,~)
     =/  bad-state=current-state
       =;  chans=v-channels:c
-        [%19 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp]
+        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~))]
       =/  chan=v-channel:c
         tombstone-fix-test-channel
       ::  client had just bunted tombstones
@@ -419,7 +420,7 @@
     ;<  save=vase  bind:m  get-save
     =/  fixed-state=current-state
       =;  chans=v-channels:c
-        [%19 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp]
+        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~))]
       =/  chan=v-channel:c
         tombstone-fix-test-channel
       (~(put by *v-channels:c) *nest:c chan)
@@ -456,4 +457,27 @@
         ==
     ==
   !>((story:drop-bad-links:utils story))
+::
+++  test-venter-http-post-and-get
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  (do-init dap channels-agent)
+  =/  rid=request-id:venter  0v1.23456.789ab
+  =/  body-txt=@t
+    %-  en:json:html
+    %-  pairs:enjs:format
+    :~  ['requestId' s+(scot %uv rid)]
+        ['action' (frond:enjs:format 'pin' a+~)]
+    ==
+  =/  post-req=inbound-request:eyre
+    [& | [%ipv4 .127.0.0.1] [%'POST' '/channels/~/v1' ~ `(as-octs:mimes:html body-txt)]]
+  ;<  caz-post=(list card)  bind:m
+    (do-poke %handle-http-request !>([`@ta`'eyre-post' post-req]))
+  =/  get-req=inbound-request:eyre
+    [& | [%ipv4 .127.0.0.1] [%'GET' (crip "/channels/~/v1/request/{(scow %uv rid)}") ~ ~]]
+  ;<  caz-get=(list card)  bind:m
+    (do-poke %handle-http-request !>([`@ta`'eyre-get' get-req]))
+  ;<  ~  bind:m
+    (ex-equal !>(&) !>((lien caz-post |=(c=card ?=([%give %fact [[%http-response %eyre-post ~] ~] %http-response-header *] c)))))
+  (ex-equal !>(&) !>((lien caz-get |=(c=card ?=([%give %fact [[%http-response %eyre-get ~] ~] %http-response-header *] c)))))
 --

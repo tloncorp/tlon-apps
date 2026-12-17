@@ -1,7 +1,7 @@
 ::  notes: shared notebook Gall agent (dual-mode host/subscriber)
 ::
 /-  n=notes, mcp-proxy, av=activity-ver, gv=groups-ver
-/+  default-agent, dbug, verb, server, logs, notes-json, eyre-reply
+/+  default-agent, dbug, verb, server, logs, notes-json, eyre-reply, venter
 ::  static web assets, imported straight from files and served as-is. The
 ::  agent sets each response's content-type explicitly (see below), so the
 ::  import marks only need to carry the raw bytes.
@@ -306,139 +306,69 @@
   ::  cached specs with de:json:html and doesn't accept YAML.
   ?:  &(=(site ~[%notes %openapi]) =(ext `%json))
     (give-http eyre-id 200 'application/json' (en:json:html openapi-spec))
-  ::  v1 HTTP API: POST /notes/~/v1, GET /notes/~/v1/request/<uv>,
-  ::  GET /notes/~/v1/notebooks[...] + /notes/~/v1/invites (read surface)
-  ?:  =(site ~[%notes %~.~ %v1])
-    ?:  =(%'POST' method)  (handle-v1-post eyre-id inbound-request)
-    (http-error eyre-id 405 'method not allowed')
-  ?:  ?=([%notes %~.~ %v1 %request @ ~] site)
-    ?.  =(%'GET' method)
+  ::  v1 HTTP API: POST /notes/~/v1 and GET /notes/~/v1/request/<uv>
+  =/  vres
+    %.  [eyre-id inbound-request ~['notes' '~' 'v1'] request-authorized action:dejs:notes-json]
+    (handle-http:ve a-notes:n)
+  ?-    -.vres
+      %done
+    =.  requests  requests.st.vres
+    (emil cards.vres)
+  ::
+      %action
+    =.  src.bowl  our.bowl
+    =.  requests  requests.st.vres
+    =.  cor  (emil cards.vres)
+    (dispatch-v1-action [id.vres act.vres])
+  ::
+      %pass
+    ?:  ?=([%notes %~.~ %v1 *] site)
+      =/  pax=(list @t)  t.t.t.site
+      ::  other /notes/~/v1/* — GET reads, POST/PATCH/DELETE first-class writes
+      ?:  =(%'GET' method)  (handle-v1-read eyre-id pax args inbound-request)
+      ::  vere's runtime HTTP server rejects PATCH (400 before reaching the
+      ::  agent), so note-body updates use PUT.
+      ?:  ?=(?(%'POST' %'PUT' %'DELETE') method)
+        =/  recursive=?  =((query-cord args 'recursive') `'true')
+        (handle-v1-write eyre-id method pax recursive inbound-request)
       (http-error eyre-id 405 'method not allowed')
-    =/  rid-knot=@t
-      =/  back=(list @t)  (rejoin-ext:eyre-reply ~[i.t.t.t.t.site] ext)
-      ?~(back i.t.t.t.t.site i.back)
-    (handle-v1-get-request eyre-id rid-knot inbound-request)
-  ?:  ?=([%notes %~.~ %v1 *] site)
-    =/  pax=(list @t)  t.t.t.site
-    ::  other /notes/~/v1/* — GET reads, POST/PATCH/DELETE first-class writes
-    ?:  =(%'GET' method)  (handle-v1-read eyre-id pax args inbound-request)
-    ::  vere's runtime HTTP server rejects PATCH (400 before reaching the
-    ::  agent), so note-body updates use PUT.
-    ?:  ?=(?(%'POST' %'PUT' %'DELETE') method)
-      =/  recursive=?  =((query-cord args 'recursive') `'true')
-      (handle-v1-write eyre-id method pax recursive inbound-request)
-    (http-error eyre-id 405 'method not allowed')
-  ::  PWA-related static assets: manifest, service worker, icons.
-  ::  Each returns [body content-type] or ~. Served scoped under
-  ::  /notes/ so the SW can control the app's URL space.
-  =/  asset=(unit [body=@t ct=@t])
-    ?:  &(=(site ~[%notes %manifest]) =(ext `%json))
-      `[(en:json:html manifest) 'application/manifest+json']
-    ?:  &(=(site ~[%notes %sw]) =(ext `%js))
-      ::  text/javascript is required by some browsers for SW registration.
-      `[service-worker 'text/javascript']
-    ?:  &(=(site ~[%notes %icon]) =(ext `%svg))
-      `[icon-svg 'image/svg+xml']
-    ?:  &(=(site ~[%notes %favicon]) =(ext `%svg))
-      `[favicon-svg 'image/svg+xml']
-    ~
-  ::  /notes/pub/~ship/name/{note-id} → serve archived published HTML
-  =/  pub-html=(unit @t)
-    ?.  ?=([%notes %pub @ @ @ ~] site)  ~
-    ?~  ship-u=(slaw %p i.t.t.site)  ~
-    ?~  nid-u=(parse-ud i.t.t.t.t.site)  ~
-    ?:  =(0 u.nid-u)  ~
-    =/  =flag:n  [u.ship-u `@tas`i.t.t.t.site]
-    (~(get by published) [flag u.nid-u])
-  ::  /notes/share/~ship/name → serve the share-redirect page
-  =/  share-html=(unit @t)
-    ?.  ?=([%notes %share @ @ ~] site)  ~
-    ?~  (slaw %p i.t.t.site)  ~
-    `share-page
-  =/  body=@t
-    ?^  asset       body.u.asset
-    ?^  pub-html    u.pub-html
-    ?^  share-html  u.share-html
-    ui-index
-  =/  ct=@t
-    ?^  asset  ct.u.asset
-    'text/html'
-  (give-http eyre-id 200 ct body)
-::  +handle-v1-post: parse a v1 action from the POST body, register the
-::  request with eyre-id as http-id (so the HTTP request is held open
-::  until finalize-request emits the response), then dispatch.
-::
-::  Parsing is defensive — malformed bodies return 400, never crash to a
-::  500. `requestId` is OPTIONAL: clients (esp. LLM tool-callers) often
-::  can't produce a valid @uv, so if it's absent or unparseable we mint
-::  one server-side. The minted id rides back in the response, so the
-::  polling / SSE fallback still works; the common held-open POST path
-::  doesn't need the client to know it at all.
-::
-++  handle-v1-post
-  |=  [eyre-id=@ta =inbound-request:eyre]
-  ^+  cor
-  ?.  (request-authorized inbound-request)
-    (http-error eyre-id 401 'unauthorized')
-  ::  auth verified — act as the host. eyre gives an X-Api-Key or guest
-  ::  browser session a non-host src.bowl; a valid api-key / session IS the
-  ::  host's capability, so the effective actor for the action is our.bowl.
-  =.  src.bowl  our.bowl
-  ?~  body.request.inbound-request
-    (http-error eyre-id 400 'missing body')
-  ?~  jon=(de:json:html q.u.body.request.inbound-request)
-    (http-error eyre-id 400 'invalid json')
-  ?.  ?=([%o *] u.jon)
-    (http-error eyre-id 400 'body must be a json object')
-  ?~  act-j=(~(get by p.u.jon) 'action')
-    (http-error eyre-id 400 'missing `action` field')
-  ::  parse the a-notes; a bad action shape is a client error, not a 500
-  =/  a-res=(each a-notes:n tang)
-    (mule |.((action:dejs:notes-json u.act-j)))
-  ?:  ?=(%| -.a-res)
-    (http-error eyre-id 400 'malformed action')
-  =/  a-act=a-notes:n  p.a-res
-  ::  resolve requestId: honor a valid client @uv, else mint one
-  =/  rid=request-id:v1:n
-    =/  rj=(unit json)  (~(get by p.u.jon) 'requestId')
-    ?.  ?&(?=(^ rj) ?=([%s *] u.rj))
-      `@uv`eny.bowl
-    =/  parsed=(each @uv tang)  (mule |.((slav %uv p.u.rj)))
-    ?:(?=(%& -.parsed) p.parsed `@uv`eny.bowl)
-  ::  register with eyre-id so the in-flight HTTP request is tracked.
-  ::  this put replaces any record under a reused rid, so it can't go
-  ::  through +register-request's insert-if-missing — sweep here too,
-  ::  since HTTP is the main source of request records
-  =.  requests  (cleanup-requests now.bowl)
-  =.  requests
-    %+  ~(put by requests)  rid
-    [rid `eyre-id %sending ~ ~ |]
-  ::  dispatch directly — auth already verified above; skipping the
-  ::  +poke %notes-action-1 arm's src.bowl gate, which would reject the
-  ::  request when eyre delivered it unauthenticated but we let it
-  ::  through on a valid X-Api-Key.
-  (dispatch-v1-action [rid a-act])
-::  +handle-v1-get-request: respond with the current state of a request.
-::  Path remainder is the @uv id. If the request has a terminal result,
-::  mark fetched=& so cleanup can evict it sooner. Auth-gated like the
-::  POST: a request-id is not a capability — without cookie / X-Api-Key
-::  this would leak note content and typed error details to anyone who
-::  guessed (or sniffed) the rid.
-::
-++  handle-v1-get-request
-  |=  [eyre-id=@ta rid-knot=@t =inbound-request:eyre]
-  ^+  cor
-  ?.  (request-authorized inbound-request)
-    (http-error eyre-id 401 'unauthorized')
-  =/  rid=request-id:v1:n  (slav %uv ;;(@ta rid-knot))
-  ?~  req=(~(get by requests) rid)
-    (http-error eyre-id 404 'request not found')
-  =/  body=response-body:v1:n
-    ?~  result.u.req  [%pending poke-status.u.req]
-    u.result.u.req
-  =.  requests
-    (~(put by requests) rid u.req(fetched &))
-  (give-http-response eyre-id [rid body])
+    ::  PWA-related static assets: manifest, service worker, icons.
+    ::  Each returns [body content-type] or ~. Served scoped under
+    ::  /notes/ so the SW can control the app's URL space.
+    =/  asset=(unit [body=@t ct=@t])
+      ?:  &(=(site ~[%notes %manifest]) =(ext `%json))
+        `[(en:json:html manifest) 'application/manifest+json']
+      ?:  &(=(site ~[%notes %sw]) =(ext `%js))
+        ::  text/javascript is required by some browsers for SW registration.
+        `[service-worker 'text/javascript']
+      ?:  &(=(site ~[%notes %icon]) =(ext `%svg))
+        `[icon-svg 'image/svg+xml']
+      ?:  &(=(site ~[%notes %favicon]) =(ext `%svg))
+        `[favicon-svg 'image/svg+xml']
+      ~
+    ::  /notes/pub/~ship/name/{note-id} → serve archived published HTML
+    =/  pub-html=(unit @t)
+      ?.  ?=([%notes %pub @ @ @ ~] site)  ~
+      ?~  ship-u=(slaw %p i.t.t.site)  ~
+      ?~  nid-u=(parse-ud i.t.t.t.t.site)  ~
+      ?:  =(0 u.nid-u)  ~
+      =/  =flag:n  [u.ship-u `@tas`i.t.t.t.site]
+      (~(get by published) [flag u.nid-u])
+    ::  /notes/share/~ship/name → serve the share-redirect page
+    =/  share-html=(unit @t)
+      ?.  ?=([%notes %share @ @ ~] site)  ~
+      ?~  (slaw %p i.t.t.site)  ~
+      `share-page
+    =/  body=@t
+      ?^  asset       body.u.asset
+      ?^  pub-html    u.pub-html
+      ?^  share-html  u.share-html
+      ui-index
+    =/  ct=@t
+      ?^  asset  ct.u.asset
+      'text/html'
+    (give-http eyre-id 200 ct body)
+  ==
 ::  +give-json-response: emit a 200 application/json HTTP response with
 ::  an arbitrary json payload (read endpoints; not the v1 response shape).
 ::
@@ -687,9 +617,7 @@
   ?~  act=(build-write-action method ;;(path pax) obj recursive)
     (http-error eyre-id 400 'unsupported write — check method, path, and required fields')
   =/  rid=request-id:v1:n  `@uv`eny.bowl
-  ::  sweep terminated records at registration (see +handle-v1-post)
-  =.  requests  (cleanup-requests now.bowl)
-  =.  requests  (~(put by requests) rid [rid `eyre-id %sending ~ ~ |])
+  =.  cor  (register-request rid `eyre-id)
   (dispatch-v1-action [rid u.act])
 ::
 ++  watch
@@ -748,15 +676,10 @@
     cor
   ::
       [%v1 %request id=@ ~]
-    ::  local SSE per-request stream. If we already hold a terminal
-    ::  result, send it now so the subscriber doesn't need to poll GET.
-    ?>  =(src.bowl our.bowl)
-    =/  rid=request-id:v1:n  (slav %uv id.pole)
-    ?~  req=(~(get by requests) rid)  cor
-    ?~  result.u.req  cor
-    %-  give
-    :+  %fact  ~
-    notes-response-1+!>(`response:v1:n`[rid u.result.u.req])
+    =/  vres  (on-watch:ve pole)
+    ?>  ?=(%done -.vres)
+    =.  requests  requests.st.vres
+    (emil cards.vres)
   ==
 ::
 ++  peek
@@ -1399,31 +1322,37 @@
 ++  notebooks-changed-card
   ^-  card
   [%give %fact [/v0/inbox/stream]~ notes-inbox-update+!>(`u-inbox:n`[%notebooks-changed ~])]
-::  +cleanup-requests: evict in-flight request records that have terminated.
-::  Rules (match channels-server in tlon-apps PR 5334):
-::    - keep if no terminal result yet (still in flight, no final-at)
-::    - keep if no final-at timestamp yet (defensive — shouldn't happen)
-::    - drop unconditionally past 24h (incl. timed-out %pending, which
-::      carries a final-at set at the timeout — see +finalize-pending)
-::    - %ok / %no-change: drop after 5m
-::    - %error: drop only after the client has fetched it
+::  +venter-err: map lib/venter errors into %notes action-error.
+::
+++  venter-err
+  |=  e=action-error:venter
+  ^-  action-error:v1:n
+  ?+  e  %unknown
+    %not-authorized     %not-authorized
+    %not-found          %not-found
+    %conflict           %conflict
+    %request-too-large  %request-too-large
+  ==
+::  +venter-hooks: adapt %notes response-body to lib/venter.
+::
+++  venter-hooks
+  ^-  (hooks:venter response-body:v1:n)
+  :*  response:v1:enjs:notes-json
+      |=(s=poke-status:venter [%pending s])
+      |=([e=action-error:venter m=@t] [%error (venter-err e) ~[leaf+(trip m)]])
+      |=(b=response-body:v1:n !?=(%pending -.b))
+      |=(b=response-body:v1:n ?=(?(%ok %no-change %notebook %api-key) -.b))
+  ==
+::  +ve: venter engine bound to current bowl and requests.
+::
+++  ve
+  ~(. (core:venter response-body:v1:n) bowl [requests ~ ~] |=(r=response:v1:n notes-response-1+!>(r)) venter-hooks)
+::  +cleanup-requests: evict terminated request records.
 ::
 ++  cleanup-requests
   |=  now=@da
   ^-  requests:v1:n
-  %-  ~(rep by requests)
-  |=  [[id=request-id:v1:n req=incoming-request:v1:n] out=requests:v1:n]
-  ?:  ?=(~ result.req)
-    (~(put by out) id req)
-  ?~  final-at.req  (~(put by out) id req)
-  ?:  (gth (sub now u.final-at.req) ~d1)
-    out
-  ?:  |(?=([~ %ok *] result.req) ?=([~ %no-change *] result.req))
-    ?:  (gth (sub now u.final-at.req) ~m5)
-      out
-    (~(put by out) id req)
-  ?:  fetched.req  out
-  (~(put by out) id req)
+  (sweep-requests:ve now requests)
 ::  HTTP / request-id helpers
 ::
 ::  +give-http: emit a complete HTTP response on the eyre-id's response
@@ -1440,73 +1369,33 @@
   |=  [eyre-id=@ta code=@ud message=@t]
   ^+  cor
   (emil (error:eyre-reply eyre-id code message))
-::  +give-http-response: emit a 200 application/json HTTP response carrying
-::  the encoded response.
-::
-++  give-http-response
-  |=  [eyre-id=@ta =response:v1:n]
-  ^+  cor
-  (give-http eyre-id 200 'application/json' (en:json:html (response:v1:enjs:notes-json response)))
-::  +finalize-request: store terminal body in the request record, fact it on
-::  the per-request SSE path, deliver to a held HTTP request if any, and clear
-::  http-id so a later late-arriving update doesn't re-deliver.
+::  +finalize-request: store terminal body, emit SSE fact and HTTP reply.
 ::
 ++  finalize-request
   |=  [rid=request-id:v1:n body=response-body:v1:n]
   ^+  cor
-  ?~  req=(~(get by requests) rid)  cor
-  =/  =response:v1:n  [rid body]
-  =.  requests
-    %+  ~(put by requests)  rid
-    u.req(result `body, final-at `now.bowl)
-  =.  cor
-    %-  give
-    [%fact ~[/v1/request/(scot %uv rid)] notes-response-1+!>(response)]
-  ?~  http-id.u.req  cor
-  =.  requests
-    %+  ~(put by requests)  rid
-    u.req(http-id ~, result `body, final-at `now.bowl)
-  (give-http-response u.http-id.u.req response)
-::  +finalize-pending: deliver %pending status to a held HTTP request when the
-::  per-request timeout fires before any terminal response. Keeps the request
-::  open for the SSE subscribers + a future late response.
+  =/  [vcards=(list card) vst=(state:venter response-body:v1:n)]
+    (settle:ve rid body)
+  =.  requests  requests.vst
+  (emil vcards)
+::  +finalize-pending: reply %pending to a held HTTP request on timeout.
 ::
 ++  finalize-pending
   |=  rid=request-id:v1:n
   ^+  cor
-  ?~  req=(~(get by requests) rid)  cor
-  ?:  ?&  ?=(^ result.u.req)
-          !?=([~ %pending *] result.u.req)
-      ==
-    cor
-  =/  body=response-body:v1:n  [%pending poke-status.u.req]
-  =/  =response:v1:n  [rid body]
-  ::  stamp final-at at the timeout so a never-answered pending request
-  ::  (e.g. offline remote host) ages out in +cleanup-requests instead of
-  ::  living in state forever.
-  =.  requests
-    %+  ~(put by requests)  rid
-    u.req(result `body, final-at `now.bowl)
-  =.  cor
-    %-  give
-    [%fact ~[/v1/request/(scot %uv rid)] notes-response-1+!>(response)]
-  ?~  http-id.u.req  cor
-  =.  requests
-    (~(put by requests) rid u.req(http-id ~))
-  (give-http-response u.http-id.u.req response)
+  =/  [vcards=(list card) vst=(state:venter response-body:v1:n)]
+    (settle-pending:ve rid)
+  =.  requests  requests.vst
+  (emil vcards)
 ::  +register-request: idempotent insert of a fresh incoming-request record.
 ::
 ++  register-request
   |=  [rid=request-id:v1:n eyre-id=(unit @ta)]
   ^+  cor
-  =/  existing=(unit incoming-request:v1:n)  (~(get by requests) rid)
-  ?^  existing  cor
-  ::  evict terminated records while we're here — the map only grows on
-  ::  registration, so sweeping at add time bounds it without a timer
-  =.  requests  (cleanup-requests now.bowl)
-  =.  requests
-    (~(put by requests) rid [rid eyre-id %sending ~ ~ |])
-  cor
+  =/  [vcards=(list card) vst=(state:venter response-body:v1:n)]
+    (track:ve rid eyre-id)
+  =.  requests  requests.vst
+  (emil vcards)
 ::  +give-inbox-received: emit an invite-received event on /v0/inbox/stream
 ::
 ++  give-inbox-received
@@ -2702,13 +2591,9 @@
     ?+  -.sign  no-core
         %poke-ack
       ?~  p.sign
-        ?~  req=(~(get by requests) rid)  no-core
-        =.  requests
-          (~(put by requests) rid u.req(poke-status %acked))
+        =.  requests  requests:(set-poke-status:ve rid %acked)
         no-core
-      =?  requests  ?=(^ (~(get by requests) rid))
-        =/  u  (~(got by requests) rid)
-        (~(put by requests) rid u(poke-status %nacked))
+      =.  requests  requests:(set-poke-status:ve rid %nacked)
       =.  cor  (finalize-request rid [%error %unknown u.p.sign])
       =.  no-core  no-cleanup-placeholder
       %-  emit

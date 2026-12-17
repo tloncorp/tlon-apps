@@ -12,12 +12,12 @@
 /-  meta
 /+  default-agent, verb, dbug,
     guard,
-    neg=negotiate, discipline, logs,
+    neg=negotiate, discipline, logs, venter,
     sparse, kol, imp=import-aid
 /+  utils=channel-utils, volume, s=subscriber,
     em=emojimart, ccv=channel-conv
 ::  performance, keep warm
-/+  channel-json
+/+  cj=channel-json
 ::
 %-  %-  discipline
     :+  ::  unchanging marks
@@ -57,6 +57,8 @@
             %channel-simple-reply
             %channel-unread-update
             %channel-unreads
+            %channel-venter-action-1
+            %channel-venter-response-1
             %channels
             %channels-3
             %channels-4
@@ -87,6 +89,9 @@
           [/v3/said %channel-said-1 %channel-denied ~]
           [/v4/said %channel-said-2 %channel-denied ~]
           [/v5/said %channel-said-3 %channel-denied ~]
+        ::
+          [/http-response/$ ~]
+          [/v1/request/$ %channel-venter-response-1 ~]
       ==
     ::  scries
     ::
@@ -172,8 +177,9 @@
   |%
   +$  card  card:guard
   +$  rail  rail:guard
+  +$  venter-body  (body:venter ~)
   +$  current-state
-    $:  %19
+    $:  %20
         =v-channels:v10:cv
         voc=(map [nest:cv plan:cv] (unit said:v10:cv))
         hidden-posts=(set id-post:cv)
@@ -186,6 +192,7 @@
         :: delayed resubscribes
         =^subs:s
         =pimp:imp
+        reqs=(state:venter venter-body)
     ==
   --
 =|  current-state
@@ -347,7 +354,8 @@
     ?.  ?=(%18 -.old)  [~ old]
     [reconcile-notes-cards (state-18-to-19 old)]
   =.  cor  (emil caz-19)
-  ?>  ?=(%19 -.old)
+  =?  old  ?=(%19 -.old)  (state-19-to-20 old)
+  ?>  ?=(%20 -.old)
   ::  periodically clear .debounce to avoid space leak
   ::
   =.  debounce  ~
@@ -355,7 +363,8 @@
   inflate-io
   ::
   +$  versioned-state
-    $%  state-19
+    $%  state-20
+        state-19
         state-18
         state-17
         state-16
@@ -376,7 +385,18 @@
         state-1
         state-0
     ==
-  +$  state-19  current-state
+  +$  state-20  current-state
+  +$  state-19
+    $:  %19
+        =v-channels:v10:cv
+        voc=(map [nest:cv plan:cv] (unit said:v10:cv))
+        hidden-posts=(set id-post:cv)
+        debounce=(jug nest:cv @da)
+        last-updated=(list [=nest:cv =time])
+        pending-ref-edits=(jug ship [=kind:v9:cv name=term])
+        =^subs:s
+        =pimp:imp
+    ==
   +$  state-18  _%*(. *state-19 - %18)
   +$  state-17  _%*(. *state-18 - %17)
   +$  state-16
@@ -468,6 +488,21 @@
         :: delayed resubscribes
         =^subs:s
         =pimp:imp
+    ==
+  ::
+  ++  state-19-to-20
+    |=  s=state-19
+    ^-  state-20
+    :*  %20
+        v-channels.s
+        voc.s
+        hidden-posts.s
+        debounce.s
+        last-updated.s
+        pending-ref-edits.s
+        subs.s
+        pimp.s
+        *(state:venter venter-body)
     ==
   ::
   ++  state-18-to-19
@@ -840,6 +875,9 @@
           [%groups *]
         &(=(%groups dude) =(our.bowl sub-ship) =(/v1/groups path))
       ::
+          [%~.~ %venter %req *]
+        &
+      ::
           [=kind:c ship=@ name=@ %updates ~]
         ?.  =(server dude)  |
         ?.  =((scot %p sub-ship) ship.pole)  |
@@ -874,6 +912,8 @@
   ::  watch all the subscriptions we expect to have
   ::
   =.  cor  (watch-groups |)
+  =.  cor
+    (emit (unsafe:guard [%pass /eyre/venter %arvo %e %connect [~ /channels/~/v1] dap.bowl]))
   ::
   =.  cor
     %+  roll
@@ -978,6 +1018,15 @@
       (v10:a-channels:v9:ccv p.rail)
     $(+< channel-action-2+a-channels)
   ::
+      %channel-venter-action-1
+    ?>  from-self
+    =/  [rid=request-id:venter =a-channels:v10:cv]  p.rail
+    =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+      (track:ve rid ~)
+    =.  reqs  vst
+    =.  cor  (emit-venter vcards)
+    (venter-dispatch-action rid a-channels)
+  ::
       %channel-action-2
     =/  =a-channels:v10:cv  p.rail
     ?:  ?=(%create -.a-channels)
@@ -1007,6 +1056,23 @@
   ::
       %unsafe
     ?+  p.cage.rail  ~|(bad-poke+mark !!)
+        %handle-http-request
+      =+  !<([id=@ta req=inbound-request:eyre] q.cage.rail)
+      =/  vres
+        %.  [id req ~['channels' '~' 'v1'] authenticated:venter a-channels:v10:dejs:cj]
+        (handle-http:ve a-channels:v10:cv)
+      ?-    -.vres
+          %pass  cor
+          %done
+        =.  reqs  st.vres
+        (emit-venter cards.vres)
+      ::
+          %action
+        =.  reqs  st.vres
+        =.  cor  (emit-venter cards.vres)
+        (venter-dispatch-action id.vres act.vres)
+      ==
+    ::
         %channel-migration
       ?>  =(our src):bowl
       =+  !<(new-channels=v-channels:c q.cage.rail)
@@ -1101,10 +1167,76 @@
   =.  voc           (~(uni by voc:bak) voc)
   =.  hidden-posts  (~(uni in hidden-posts:bak) hidden-posts)
   (emil (turn (prod-next:imp [our dap]:bowl) unsafe:guard))
+++  venter-enjs
+  ((enjs-response:venter ,~) |=(~ ~))
+::
+++  ve
+  ~(. (core:venter venter-body) bowl reqs |=(r=(response:venter venter-body) channel-venter-response-1+!>(r)) ((default-hooks:venter ,~) venter-enjs))
+::
+++  emit-venter
+  |=  cards=(list card:agent:gall)
+  ^+  cor
+  (emil (turn cards unsafe:guard))
+::  +venter-settle: settle a local channel request.
+::
+++  venter-settle
+  |=  [rid=request-id:venter bod=venter-body]
+  ^+  cor
+  =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+    (settle:ve rid bod)
+  =.  reqs  vst
+  (emit-venter vcards)
+::  +venter-dispatch-action: run local channel action or forward to host server.
+::
+++  venter-dispatch-action
+  |=  [rid=request-id:venter =a-channels:v10:cv]
+  ^+  cor
+  ?:  ?=(%create -.a-channels)
+    =/  cmd=c-channels:v10:cv  [%create create-channel.a-channels]
+    =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+      %:  forward:ve
+          rid
+          [our.bowl server]
+          [%channel-venter-command-1 !>([rid cmd])]
+          (host-path:venter our.bowl rid)
+          default-timeout:venter
+      ==
+    =.  reqs  vst
+    (emit-venter vcards)
+  ?:  ?=(%pin -.a-channels)
+    (venter-settle rid [%ok ~])
+  ?:  ?=(%toggle-post -.a-channels)
+    =.  cor  (toggle-post toggle.a-channels)
+    (venter-settle rid [%ok ~])
+  ?:  ?=(%join -.a-channel.a-channels)
+    =.  cor  ca-abet:(ca-join:ca-core [nest group.a-channel]:a-channels)
+    (venter-settle rid [%ok ~])
+  ?.  (~(has by v-channels) nest.a-channels)
+    (venter-settle rid [%error %not-found 'channel not found'])
+  ?:  ?=(?(%leave %read %read-at %watch %unwatch) -.a-channel.a-channels)
+    =.  cor  ca-abet:(ca-a-channel:(ca-abed:ca-core nest.a-channels) a-channel.a-channels)
+    (venter-settle rid [%ok ~])
+  =/  =nest:c  nest.a-channels
+  =/  cmd=c-channels:v10:cv  [%channel nest `c-channel:c`a-channel.a-channels]
+  =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+    %:  forward:ve
+        rid
+        [ship.nest server]
+        [%channel-venter-command-1 !>([rid cmd])]
+        (host-path:venter our.bowl rid)
+        default-timeout:venter
+    ==
+  =.  reqs  vst
+  (emit-venter vcards)
+::
 ++  watch
   |=  =(pole knot)
   ~>  %spin.['watch']
   ^+  cor
+  =/  vres  (on-watch:ve pole)
+  ?.  ?=(%pass -.vres)
+    =.  reqs  st.vres
+    (emit-venter cards.vres)
   =?  pole  !?=([?(%v0 %v1 %v2 %v3 %v4 %v5) *] pole)
     [%v0 pole]
   ?+  pole  ~|(bad-watch-path+`path`pole !!)
@@ -1266,6 +1398,26 @@
       ~          cor
       [%pimp ~]  cor
       [%logs ~]  cor
+  ::
+      [%~.~ %venter %req *]
+    =/  gall-sign=sign:agent:gall
+      ?.  ?=(%fact -.sign)  sign
+      [%fact (de-rail:guard rail.sign)]
+    =/  vres  (on-agent:ve pole gall-sign)
+    ?-    -.vres
+        %pass  cor
+        %done
+      =.  reqs  st.vres
+      (emit-venter cards.vres)
+    ::
+        %fact
+      =.  reqs  st.vres
+      =.  cor  (emit-venter cards.vres)
+      ?.  =(%channel-venter-response-1 p.cage.vres)
+        cor
+      =+  !<(res=(response:venter venter-body) q.cage.vres)
+      (venter-settle id.res body.res)
+    ==
   ::
       [%kiln *]
     ::  ack from a notes-desk reconcile poke to %hood (+reconcile-notes-cards).
@@ -1657,6 +1809,14 @@
   ~>  %spin.['arvo']
   ^+  cor
   ?+  pole  ~|(bad-arvo-take/pole !!)
+      [%eyre %venter ~]  cor
+  ::
+      [%~.~ %venter %req *]
+    =/  vres  (on-arvo:ve pole sign %fail)
+    ?:  ?=(%pass -.vres)  cor
+    =.  reqs  st.vres
+    (emit-venter cards.vres)
+  ::
       [%~.~ %cancel-retry rest=*]  cor
   ::
       [%~.~ %retry rest=*]

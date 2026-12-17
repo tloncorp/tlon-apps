@@ -1,0 +1,523 @@
+::  venter: request/response tracking, HTTP surface, and remote forwarding.
+::
+::  Provides a single-shot request/response lifecycle for Gall agents:
+::  held-open Eyre POST with idempotent retry deduplication, GET status
+::  polling, per-request SSE delivery, cross-ship forwarding with unified
+::  failure handling, and host-side per-ship response caching.
+::
+/+  server, eyre-reply
+|%
++$  card  card:agent:gall
++$  request-id  @uv
++$  poke-status  ?(%sending %acked %nacked)
++$  timeout-mode  ?(%fail %pending)
++$  hosted-key  [src=ship id=request-id]
+::  $action-error: enumerated failure modes returned to a requester.
+::
++$  action-error
+  $?  %not-authorized
+      %not-found
+      %invalid-input
+      %conflict
+      %request-too-large
+      %timeout
+      %unknown
+  ==
+::  $body: default parameterized answer to a single request.
+::
+++  body
+  |$  [ok]
+  $%  [%ok p=ok]
+      [%pending status=poke-status]
+      [%error type=action-error message=@t]
+  ==
+::  $response: a body addressed to one request-id.
+::
+++  response
+  |$  [bod]
+  [id=request-id body=bod]
+::  $hooks: adapter callbacks letting any response-body mold use +core.
+::
+++  hooks
+  |$  [bod]
+  $:  enjs=$-([request-id bod] json)
+      mk-pending=$-(poke-status bod)
+      mk-error=$-([action-error @t] bod)
+      is-terminal=$-(bod ?)
+      is-ok=$-(bod ?)
+  ==
+::  $incoming: subscriber-side tracking record for an in-flight action.
+::
+::  .http-id is set while an Eyre POST is held open waiting for the
+::  terminal answer and cleared on delivery. .final is stamped when
+::  .result settles (or when a %pending timeout fires) so +sweep can
+::  evict the entry without a periodic timer.
+::
+++  incoming
+  |$  [bod]
+  $:  id=request-id
+      http-id=(unit @ta)
+      =poke-status
+      result=(unit bod)
+      final=(unit @da)
+      fetched=?
+  ==
+::  $pending-remote: live forwarded request awaiting a host answer.
+::
+::  Tracked in state rather than read from wex.bowl because Gall drops
+::  the subscription before delivering %kick. .until is cleared once the
+::  timeout fires in %pending mode so a later close skips %rest.
+::
++$  pending-remote
+  $:  =dock
+      until=(unit @da)
+  ==
+::  $hosted: host-side cached answer for one [src id] pair.
+::
+++  hosted
+  |$  [bod]
+  $:  result=(unit bod)
+      final=(unit @da)
+  ==
+::  $state: complete venter state embedded as one field in an agent.
+::
+++  state
+  |$  [bod]
+  $:  requests=(map request-id (incoming bod))
+      pending=(map request-id pending-remote)
+      hosted=(map hosted-key (hosted bod))
+  ==
+::
+++  ok-grace  ~m5
+++  max-age  ~d1
+++  default-timeout  ~m2
+::  +local-path: SSE path for a local subscriber request.
+::
+++  local-path
+  |=  id=request-id
+  ^-  path
+  /v1/request/(scot %uv id)
+::  +host-path: SSE path for a remote requester on the host.
+::
+++  host-path
+  |=  [src=ship id=request-id]
+  ^-  path
+  /v1/request/(scot %p src)/(scot %uv id)
+::  +watch-wire: wire for a forwarded remote watch.
+::
+++  watch-wire
+  |=  [=dock id=request-id]
+  ^-  wire
+  /~/venter/req/(scot %p p.dock)/[q.dock]/(scot %uv id)/watch
+::  +poke-wire: wire for a forwarded remote poke.
+::
+++  poke-wire
+  |=  [=dock id=request-id]
+  ^-  wire
+  /~/venter/req/(scot %p p.dock)/[q.dock]/(scot %uv id)/poke
+::  +wake-wire: wire for a forwarded remote timeout.
+::
+++  wake-wire
+  |=  [=dock id=request-id]
+  ^-  wire
+  /~/venter/req/(scot %p p.dock)/[q.dock]/(scot %uv id)/wake
+::  +parse-wire: decode a venter remote wire into [dock id kind].
+::
+++  parse-wire
+  |=  =wire
+  ^-  (unit [=dock id=request-id kind=@tas])
+  ?.  ?=([%~.~ %venter %req @ @ @ @ ~] wire)  ~
+  ?~  who=(slaw %p i.t.t.t.wire)  ~
+  =/  got=(each @uv tang)  (mule |.((slav %uv i.t.t.t.t.t.wire)))
+  ?:  ?=(%| -.got)  ~
+  `[[u.who i.t.t.t.t.wire] p.got i.t.t.t.t.t.t.wire]
+::  +authenticated: default Eyre auth check (session cookie).
+::
+++  authenticated
+  |=  req=inbound-request:eyre
+  ^-  ?
+  authenticated.req
+::  +enjs-response: default JSON encoder for a standard $body envelope.
+::
+++  enjs-response
+  |*  ok=mold
+  |=  enjs-ok=$-(ok json)
+  |=  res=[id=request-id body=(body ok)]
+  ^-  json
+  %-  pairs:enjs:format
+  :~  ['id' s+(scot %uv id.res)]
+      :-  'body'
+      ?-    -.body.res
+          %ok
+        (frond:enjs:format 'ok' (enjs-ok p.body.res))
+      ::
+          %pending
+        (frond:enjs:format 'pending' s+status.body.res)
+      ::
+          %error
+        %+  frond:enjs:format  'error'
+        %-  pairs:enjs:format
+        :~  ['type' s+type.body.res]
+            ['message' s+message.body.res]
+        ==
+      ==
+  ==
+::  +default-hooks: build $hooks for agents using the standard $body.
+::
+++  default-hooks
+  |*  ok=mold
+  |=  enjs=$-([request-id (body ok)] json)
+  ^-  (hooks (body ok))
+  :*  enjs
+      |=(s=poke-status [%pending s])
+      |=([e=action-error m=@t] [%error e m])
+      |=(b=(body ok) !?=(%pending -.b))
+      |=(b=(body ok) ?=(%ok -.b))
+  ==
+::  +core: stateful request/response engine parameterized over .bod.
+::
+++  core
+  |*  bod=mold
+  |_  $:  =bowl:gall
+          st=(state bod)
+          to-cage=$-((response bod) cage)
+          hk=(hooks bod)
+      ==
+  ::  +sweep-requests: evict settled subscriber requests past their grace.
+  ::
+  ::  In-flight entries are always kept. Terminal entries age out after
+  ::  max-age unconditionally, ok bodies after ok-grace, and errors once
+  ::  fetched.
+  ::
+  ++  sweep-requests
+    |=  [now=@da reqs=(map request-id (incoming bod))]
+    ^-  (map request-id (incoming bod))
+    %-  ~(gas by *(map request-id (incoming bod)))
+    %+  murn  ~(tap by reqs)
+    |=  [id=request-id req=(incoming bod)]
+    ^-  (unit [request-id (incoming bod)])
+    ?~  result.req  `[id req]
+    ?~  final.req   `[id req]
+    ?:  (gth (sub now u.final.req) max-age)  ~
+    ?:  (is-ok.hk u.result.req)
+      ?:  (gth (sub now u.final.req) ok-grace)  ~
+      `[id req]
+    ?:  fetched.req  ~
+    `[id req]
+  ::  +sweep-hosted: evict settled host responses past ok-grace.
+  ::
+  ++  sweep-hosted
+    |=  [now=@da hst=(map hosted-key (hosted bod))]
+    ^-  (map hosted-key (hosted bod))
+    %-  ~(gas by *(map hosted-key (hosted bod)))
+    %+  murn  ~(tap by hst)
+    |=  [key=hosted-key rec=(hosted bod)]
+    ^-  (unit [hosted-key (hosted bod)])
+    ?~  result.rec  `[key rec]
+    ?~  final.rec   `[key rec]
+    ?:  (gth (sub now u.final.rec) ok-grace)  ~
+    `[key rec]
+  ::  +track: register a local request (idempotent), sweeping on insert.
+  ::
+  ++  track
+    |=  [id=request-id http-id=(unit @ta)]
+    ^-  [(list card) (state bod)]
+    ?:  (~(has by requests.st) id)
+      [~ st]
+    =.  requests.st  (sweep-requests now.bowl requests.st)
+    =.  requests.st
+      (~(put by requests.st) id [id http-id %sending ~ ~ |])
+    [~ st]
+  ::  +set-poke-status: update poke-status for an existing request.
+  ::
+  ++  set-poke-status
+    |=  [id=request-id status=poke-status]
+    ^-  (state bod)
+    ?~  req=(~(get by requests.st) id)  st
+    st(requests (~(put by requests.st) id u.req(poke-status status)))
+  ::  +close-remote: drop a forwarded watch and cancel its timer if armed.
+  ::
+  ++  close-remote
+    |=  id=request-id
+    ^-  [(list card) (state bod)]
+    ?~  got=(~(get by pending.st) id)
+      [~ st]
+    =.  pending.st  (~(del by pending.st) id)
+    =/  cards=(list card)
+      ~[[%pass (watch-wire dock.u.got id) %agent dock.u.got %leave ~]]
+    =?  cards  ?=(^ until.u.got)
+      :_  cards
+      [%pass (wake-wire dock.u.got id) %arvo %b %rest u.until.u.got]
+    [cards st]
+  ::  +settle: record a terminal answer, notify SSE and any held HTTP POST.
+  ::
+  ++  settle
+    |=  [id=request-id res-bod=bod]
+    ^-  [(list card) (state bod)]
+    =^  close-cards  st  (close-remote id)
+    =/  res=(response bod)  [id res-bod]
+    =/  cards=(list card)
+      %+  snoc  close-cards
+      [%give %fact ~[(local-path id)] (to-cage res)]
+    ?~  req=(~(get by requests.st) id)
+      [cards st]
+    =/  eyre=(unit @ta)  http-id.u.req
+    =.  requests.st
+      %+  ~(put by requests.st)  id
+      u.req(http-id ~, result `res-bod, final `now.bowl)
+    =?  cards  ?=(^ eyre)
+      (weld cards (json-reply:eyre-reply u.eyre (enjs.hk res)))
+    [cards st]
+  ::  +settle-pending: reply %pending to a held HTTP POST on soft timeout.
+  ::
+  ::  Stamps final=now so a never-answered request ages out in +sweep,
+  ::  clears http-id, and keeps the request open for a late answer.
+  ::
+  ++  settle-pending
+    |=  id=request-id
+    ^-  [(list card) (state bod)]
+    ?~  req=(~(get by requests.st) id)
+      [~ st]
+    ?:  ?&(?=(^ result.u.req) (is-terminal.hk u.result.u.req))
+      [~ st]
+    =/  res-bod=bod  (mk-pending.hk poke-status.u.req)
+    =/  res=(response bod)  [id res-bod]
+    =/  eyre=(unit @ta)  http-id.u.req
+    =.  requests.st
+      %+  ~(put by requests.st)  id
+      u.req(http-id ~, result `res-bod, final `now.bowl)
+    =/  cards=(list card)
+      ~[[%give %fact ~[(local-path id)] (to-cage res)]]
+    =?  cards  ?=(^ eyre)
+      (weld cards (json-reply:eyre-reply u.eyre (enjs.hk res)))
+    [cards st]
+  ::  +reject: settle a local request with a typed %error.
+  ::
+  ++  reject
+    |=  [id=request-id err=action-error msg=@t]
+    ^-  [(list card) (state bod)]
+    (settle id (mk-error.hk err msg))
+  ::  +abandon: fail a still-live forwarded request.
+  ::
+  ++  abandon
+    |=  [id=request-id err=action-error msg=@t]
+    ^-  [(list card) (state bod)]
+    ?.  (~(has by pending.st) id)
+      [~ st]
+    (reject id err msg)
+  ::  +host-track: register an incoming remote request on the host.
+  ::
+  ++  host-track
+    |=  [src=ship id=request-id]
+    ^-  (state bod)
+    =/  key=hosted-key  [src id]
+    ?:  (~(has by hosted.st) key)  st
+    =.  hosted.st  (sweep-hosted now.bowl hosted.st)
+    st(hosted (~(put by hosted.st) key [~ ~]))
+  ::  +host-settle: cache a host answer, fact the requester's path, and kick.
+  ::
+  ++  host-settle
+    |=  [src=ship id=request-id res-bod=bod]
+    ^-  [(list card) (state bod)]
+    =/  key=hosted-key  [src id]
+    =.  hosted.st  (sweep-hosted now.bowl hosted.st)
+    =.  hosted.st  (~(put by hosted.st) key [`res-bod `now.bowl])
+    =/  pax=path  (host-path src id)
+    =/  res=(response bod)  [id res-bod]
+    :_  st
+    :~  [%give %fact ~[pax] (to-cage res)]
+        [%give %kick ~[pax] ~]
+    ==
+  ::  +host-reject: settle a hosted request with %error.
+  ::
+  ++  host-reject
+    |=  [src=ship id=request-id err=action-error msg=@t]
+    ^-  [(list card) (state bod)]
+    (host-settle src id (mk-error.hk err msg))
+  ::  +forward: watch, poke, and arm a timeout for a remote host request.
+  ::
+  ++  forward
+    |=  [id=request-id =dock =cage =path timeout=@dr]
+    ^-  [(list card) (state bod)]
+    =/  until=@da  (add now.bowl timeout)
+    =.  pending.st  (~(put by pending.st) id [dock `until])
+    :_  st
+    :~  [%pass (watch-wire dock id) %agent dock %watch path]
+        [%pass (poke-wire dock id) %agent dock %poke cage]
+        [%pass (wake-wire dock id) %arvo %b %wait until]
+    ==
+  ::  +on-watch: serve local and per-ship host request subscriptions.
+  ::
+  ::  Never invents a request on watch. If a terminal answer is already
+  ::  cached, delivers it immediately (and kicks on the host path).
+  ::
+  ++  on-watch
+    |=  =path
+    ^-  $%([%pass ~] [%done cards=(list card) st=(state bod)])
+    ?:  ?=([%v1 %request @ ~] path)
+      ?>  =(src.bowl our.bowl)
+      =/  id=request-id  (slav %uv i.t.t.path)
+      ?~  req=(~(get by requests.st) id)
+        [%done ~ st]
+      ?~  result.u.req
+        [%done ~ st]
+      :-  %done
+      :_  st
+      ~[[%give %fact ~ (to-cage [id u.result.u.req])]]
+    ?:  ?=([%v1 %request @ @ ~] path)
+      =/  who=ship  (slav %p i.t.t.path)
+      ?>  =(src.bowl who)
+      =/  id=request-id  (slav %uv i.t.t.t.path)
+      ?~  rec=(~(get by hosted.st) [who id])
+        [%done ~ st]
+      ?~  result.u.rec
+        [%done ~ st]
+      :-  %done
+      :_  st
+      :~  [%give %fact ~ (to-cage [id u.result.u.rec])]
+          [%give %kick ~ ~]
+      ==
+    [%pass ~]
+  ::  +on-agent: handle remote watch/poke acks, kicks, and facts.
+  ::
+  ++  on-agent
+    |=  [=wire =sign:agent:gall]
+    ^-  $%  [%pass ~]
+            [%done cards=(list card) st=(state bod)]
+            [%fact cards=(list card) st=(state bod) id=request-id =cage]
+        ==
+    ?~  parsed=(parse-wire wire)
+      [%pass ~]
+    =*  id    id.u.parsed
+    =*  kind  kind.u.parsed
+    ?-    -.sign
+        %poke-ack
+      ?.  =(%poke kind)  [%done ~ st]
+      ?~  p.sign
+        [%done ~ (set-poke-status id %acked)]
+      =.  st  (set-poke-status id %nacked)
+      =^  cards  st  (abandon id %unknown 'remote poke rejected')
+      [%done cards st]
+    ::
+        %watch-ack
+      ?.  =(%watch kind)  [%done ~ st]
+      ?~  p.sign  [%done ~ st]
+      =^  cards  st  (abandon id %unknown 'remote watch rejected')
+      [%done cards st]
+    ::
+        %kick
+      ?.  =(%watch kind)  [%done ~ st]
+      =^  cards  st  (abandon id %unknown 'remote host closed request')
+      [%done cards st]
+    ::
+        %fact
+      ?.  =(%watch kind)  [%done ~ st]
+      =^  cards  st  (close-remote id)
+      [%fact cards st id cage.sign]
+    ==
+  ::  +on-arvo: handle per-request Behn timeouts.
+  ::
+  ++  on-arvo
+    |=  [=wire =sign-arvo mode=timeout-mode]
+    ^-  $%([%pass ~] [%done cards=(list card) st=(state bod)])
+    ?~  parsed=(parse-wire wire)
+      [%pass ~]
+    ?.  ?&(=(%wake kind.u.parsed) ?=([%behn %wake *] sign-arvo))
+      [%pass ~]
+    =*  id  id.u.parsed
+    ?~  pend=(~(get by pending.st) id)
+      [%done ~ st]
+    ?-    mode
+        %fail
+      =^  cards  st  (abandon id %timeout 'request timed out')
+      [%done cards st]
+    ::
+        %pending
+      =.  pending.st  (~(put by pending.st) id u.pend(until ~))
+      =^  cards  st  (settle-pending id)
+      [%done cards st]
+    ==
+  ::  +handle-http: serve POST /<mount> and GET /<mount>/request/<uv>.
+  ::
+  ::  Defensive parsing: malformed JSON, action, or @uv returns 400.
+  ::  POST with a previously seen requestId deduplicates instead of
+  ::  re-executing: settled requests answer immediately, in-flight ones
+  ::  rebind http-id to the retried connection.
+  ::
+  ++  handle-http
+    |*  act=mold
+    |=  $:  eyre-id=@ta
+            req=inbound-request:eyre
+            mount=(list @t)
+            auth=$-(inbound-request:eyre ?)
+            dejs=$-(json act)
+        ==
+    ^-  $%  [%pass ~]
+            [%done cards=(list card) st=(state bod)]
+            [%action cards=(list card) st=(state bod) id=request-id act=act]
+        ==
+    =/  =request-line:server
+      (parse-request-line:server url.request.req)
+    =*  site    site.request-line
+    =*  method  method.request.req
+    =/  mlen=@ud  (lent mount)
+    ?.  =(mount (scag mlen site))
+      [%pass ~]
+    =/  tail=(list @t)  (slag mlen site)
+    ?:  =(~ tail)
+      ?.  (auth req)
+        [%done (error:eyre-reply eyre-id 401 'unauthorized') st]
+      ?.  =(%'POST' method)
+        [%done (error:eyre-reply eyre-id 405 'method not allowed') st]
+      ?~  body.request.req
+        [%done (error:eyre-reply eyre-id 400 'missing body') st]
+      ?~  jon=(de:json:html q.u.body.request.req)
+        [%done (error:eyre-reply eyre-id 400 'invalid json') st]
+      ?.  ?=([%o *] u.jon)
+        [%done (error:eyre-reply eyre-id 400 'body must be a json object') st]
+      ?~  act-j=(~(get by p.u.jon) 'action')
+        [%done (error:eyre-reply eyre-id 400 'missing action field') st]
+      =/  parsed=(each act tang)
+        (mule |.((dejs u.act-j)))
+      ?:  ?=(%| -.parsed)
+        [%done (error:eyre-reply eyre-id 400 'malformed action') st]
+      =/  id=request-id
+        =/  rj=(unit json)  (~(get by p.u.jon) 'requestId')
+        ?.  ?&(?=(^ rj) ?=([%s *] u.rj))
+          `@uv`eny.bowl
+        =/  got=(each @uv tang)  (mule |.((slav %uv p.u.rj)))
+        ?:(?=(%& -.got) p.got `@uv`eny.bowl)
+      ?^  seen=(~(get by requests.st) id)
+        ?:  ?&(?=(^ result.u.seen) (is-terminal.hk u.result.u.seen))
+          :-  %done
+          :_  st
+          (json-reply:eyre-reply eyre-id (enjs.hk [id u.result.u.seen]))
+        =.  requests.st
+          (~(put by requests.st) id u.seen(http-id `eyre-id))
+        [%done ~ st]
+      =^  cards  st  (track id `eyre-id)
+      [%action cards st id p.parsed]
+    ?.  ?=([%request @ ~] tail)
+      [%pass ~]
+    ?.  (auth req)
+      [%done (error:eyre-reply eyre-id 401 'unauthorized') st]
+    ?.  =(%'GET' method)
+      [%done (error:eyre-reply eyre-id 405 'method not allowed') st]
+    =/  rejoined=(list @t)
+      (rejoin-ext:eyre-reply ~[i.t.tail] ext.request-line)
+    =/  rid-knot=@t  ?~(rejoined i.t.tail i.rejoined)
+    =/  got=(each @uv tang)  (mule |.((slav %uv rid-knot)))
+    ?:  ?=(%| -.got)
+      [%done (error:eyre-reply eyre-id 400 'malformed request id') st]
+    ?~  rec=(~(get by requests.st) p.got)
+      [%done (error:eyre-reply eyre-id 404 'no such request') st]
+    =/  res-bod=bod
+      ?~  result.u.rec  (mk-pending.hk poke-status.u.rec)
+      u.result.u.rec
+    =?  requests.st  ?&(?=(^ result.u.rec) (is-terminal.hk u.result.u.rec))
+      (~(put by requests.st) p.got u.rec(fetched &))
+    :-  %done
+    :_  st
+    (json-reply:eyre-reply eyre-id (enjs.hk [p.got res-bod]))
+  --
+--
