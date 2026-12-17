@@ -217,14 +217,17 @@ credentials, has a path and is at most 2,048 bytes; a file qualifies as a PDF
 when its MIME type is `application/pdf` or, with no other explicit MIME type,
 its name or URL path ends in `.pdf`. Earlier messages' media, checkpoints and
 memory requests are not shown, and the conversation keeps only the text, so the
-provider fetches the media from its URL. A provider that cannot fetch or read
+provider fetches the media from its URL. An OpenRouter request that shows a PDF
+sets the file parser's PDF engine to `native`, so the model reads the file
+itself; for a model that takes no file input OpenRouter leaves the file out and
+the model answers from the message text. A provider that cannot fetch or read
 an attachment refuses the whole request, with HTTP 400, 403, 413 or 415 or the
 same code in an error inside a 200 response, and OpenRouter answers HTTP 404
-for a model that takes no media input; when a request that showed images or
-PDFs fails in one of those ways before any text streamed, Harness asks once
-more on the same model without them, before any failover, and the rest of that
-turn's requests go without them too. The message text still names each image
-and file.
+for an image sent to a model that takes no image input; when a request that
+showed images or PDFs fails in one of those ways before any text streamed,
+Harness asks once more on the same model without them, before any failover, and
+the rest of that turn's requests go without them too. The message text still
+names each image and file.
 
 New conversations snapshot the durable agent defaults and may then diverge.
 Their system instructions are the default instructions' named layers,

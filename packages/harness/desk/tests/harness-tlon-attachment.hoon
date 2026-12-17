@@ -247,6 +247,70 @@
     (expect-eq !>('[File: x (1 B)]') !>((heard-url 'https://user:pw@storage.example/a b.pdf')))
     (expect-eq !>('[File: x (1 B)]') !>((heard-url 'ftp://storage.example/a b.pdf')))
   ==
+::  Whether +address takes a file URL whose query value holds .raw.
+::
+++  query-taken
+  |=  raw=@t
+  ^-  [@t ?]
+  [raw ?=(^ (address:attachment (rap 3 'https://storage.example/report.pdf?x=a' raw 'b' ~) |))]
+::  de-purl refuses a raw @, $ or second = in a query value and takes the
+::  rest; +encode-url encodes exactly those, so these pin the parser.
+::
+++  test-address-refuses-a-raw-at-dollar-or-second-equals-in-a-query
+  ;:  weld
+    (expect-eq !>(['@' |]) !>((query-taken '@')))
+    (expect-eq !>(['$' |]) !>((query-taken '$')))
+    (expect-eq !>(['=' |]) !>((query-taken '=')))
+    (expect-eq !>(['%40' &]) !>((query-taken '%40')))
+    (expect-eq !>(['%24' &]) !>((query-taken '%24')))
+    (expect-eq !>(['%3D' &]) !>((query-taken '%3D')))
+    (expect-eq !>(['!' &]) !>((query-taken '!')))
+    (expect-eq !>(['(' &]) !>((query-taken '(')))
+    (expect-eq !>([')' &]) !>((query-taken ')')))
+    (expect-eq !>(['*' &]) !>((query-taken '*')))
+    (expect-eq !>([',' &]) !>((query-taken ',')))
+    (expect-eq !>([':' &]) !>((query-taken ':')))
+    (expect-eq !>(['/' &]) !>((query-taken '/')))
+    (expect-eq !>(['\'' &]) !>((query-taken '\'')))
+    (expect-eq !>(['?' &]) !>((query-taken '?')))
+    (expect-eq !>(['+' &]) !>((query-taken '+')))
+    (expect-eq !>(['~' &]) !>((query-taken '~')))
+    (expect-eq !>(['&' &]) !>((query-taken '&')))
+    (expect-eq !>([';' &]) !>((query-taken ';')))
+    (expect-eq !>(['' &]) !>((query-taken '')))
+  ==
+++  test-address-refuses-an-empty-query-pair-or-key-and-a-fragment
+  =/  taken
+    |=  url=@t
+    [url ?=(^ (address:attachment url |))]
+  ;:  weld
+    (expect-eq !>(['https://s.example/a.pdf?x' &]) !>((taken 'https://s.example/a.pdf?x')))
+    (expect-eq !>(['https://s.example/a.pdf?x=' &]) !>((taken 'https://s.example/a.pdf?x=')))
+    (expect-eq !>(['https://s.example/a.pdf?' &]) !>((taken 'https://s.example/a.pdf?')))
+    (expect-eq !>(['https://s.example/a.pdf?x=1;y=2' &]) !>((taken 'https://s.example/a.pdf?x=1;y=2')))
+    (expect-eq !>(['https://s.example/@a$b/c.pdf' &]) !>((taken 'https://s.example/@a$b/c.pdf')))
+    (expect-eq !>(['https://s.example?x=a' &]) !>((taken 'https://s.example?x=a')))
+    (expect-eq !>(['https://s.example/a.pdf?x@=a' |]) !>((taken 'https://s.example/a.pdf?x@=a')))
+    (expect-eq !>(['https://s.example/a.pdf?=x' |]) !>((taken 'https://s.example/a.pdf?=x')))
+    (expect-eq !>(['https://s.example/a.pdf?x=1&' |]) !>((taken 'https://s.example/a.pdf?x=1&')))
+    (expect-eq !>(['https://s.example/a.pdf?&x=1' |]) !>((taken 'https://s.example/a.pdf?&x=1')))
+    (expect-eq !>(['https://s.example/a.pdf?x=a&&b' |]) !>((taken 'https://s.example/a.pdf?x=a&&b')))
+    (expect-eq !>(['https://s.example/a.pdf?x=a#b' |]) !>((taken 'https://s.example/a.pdf?x=a#b')))
+  ==
+++  test-heard-file-whose-query-holds-a-raw-at-and-dollar-keeps-its-url
+  ;:  weld
+    %+  expect-eq
+      !>('[File: x (1 B) - https://storage.example/~zod/report.pdf?sig=a%40b%24c&exp=1%3D2%3D3]')
+    !>((heard-url 'https://storage.example/~zod/report.pdf?sig=a@b$c&exp=1=2=3'))
+    ::  An @ or $ in the path parses raw and stays.
+    %+  expect-eq
+      !>('[File: x (1 B) - https://storage.example/@zod/a$b.pdf?x=%40]')
+    !>((heard-url 'https://storage.example/@zod/a$b.pdf?x=@'))
+    ::  A misplaced separator is left as it is, and the URL with it.
+    %+  expect-eq
+      !>('[File: x (1 B)]')
+    !>((heard-url 'https://storage.example/report.pdf?x=a@b&'))
+  ==
 ++  test-compose-still-refuses-a-url-with-a-space
   %-  expect
   !>  ?&  (refused ~[['file' %s 'https://storage.example/a b.pdf']] chat)

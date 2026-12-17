@@ -192,14 +192,14 @@
       =/  id  (timestamp:spec id.focus)
       ?^  parent.to
         =/  prefix=path
-          (channel-replies:read-path %v4 nest.to u.parent.to)
-        =/  older=replies:v9:dv
-          .^(replies:v9:dv %gx (weld prefix /older/(scot %ud +(id))/6/channel-replies-4))
-        =/  newer=replies:v9:dv
-          .^(replies:v9:dv %gx (weld prefix /newer/(scot %ud id)/5/channel-replies-4))
-        =/  rows  (weld (tap:on-replies:v9:dv older) (tap:on-replies:v9:dv newer))
+          (channel-replies:read-path %v5 nest.to u.parent.to)
+        =/  older=replies:v10:dv
+          .^(replies:v10:dv %gx (weld prefix /older/(scot %ud +(id))/6/channel-replies-5))
+        =/  newer=replies:v10:dv
+          .^(replies:v10:dv %gx (weld prefix /newer/(scot %ud id)/5/channel-replies-5))
+        =/  rows  (weld (tap:on-replies:v10:dv older) (tap:on-replies:v10:dv newer))
         %+  murn  rows
-        |=  [at=@da value=(may:v9:dv reply:v9:dv)]
+        |=  [at=@da value=(may:v10:dv reply:v10:dv)]
         ?:  ?=(%| -.value)  ~
         `(channel-reply:hp +.value)
       =/  page=paged-posts:v9:dv
