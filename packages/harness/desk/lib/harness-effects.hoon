@@ -144,8 +144,8 @@
       ['unixSeconds' (numb:enjs:format seconds)]
   ==
 ::  +read-skill: a skill in .skills by name. With .guide, a name it lacks
-::  may resolve to the product guide or a browser skill on this desk.
-::  Browser skills follow the same effective grant as the browser tools.
+::  may resolve to the product guide or another skill on this desk.
+::  Those follow the turn's grants, as +granted-skills:ht finds them.
 ::  The guide's page on the bot, read from the desk, ends with +bot-commands.
 ::
 ++  read-skill
@@ -158,7 +158,7 @@
   =/  missing  (cat 3 'error: no such skill: ' u.name)
   ?.  guide  missing
   =/  file=(unit path)
-    ?:  (~(has by (granted-browser-skills:ht tools)) u.name)
+    ?:  (~(has by (granted-skills:ht tools (id:local-mcp our.bowl))) u.name)
       `/skills/[`@ta`u.name]/txt
     (guide-file u.name)
   ?~  file  missing
