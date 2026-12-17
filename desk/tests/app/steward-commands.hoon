@@ -91,13 +91,20 @@
   |=  =commands:v1:sc
   (do-poke %steward-commands-action-1 !>(`action:v1:sc`[%project commands]))
 ++  commands-path  ^-  path  /v1/commands
+++  lists-path  ^-  path  /v1/commands/lists
 ++  list-wire
   |=  bot=ship
   ^-  wire
   /commands/list/(scot %p bot)
+::  this ship's own list changing goes out on both paths, a mirrored one
+::  only on the local path
+::
 ++  ex-update
   |=  =update:v1:sc
-  (ex-fact ~[commands-path] %steward-commands-update-1 !>(update))
+  (ex-fact ~[commands-path lists-path] %steward-commands-update-1 !>(update))
+++  ex-local
+  |=  =update:v1:sc
+  (ex-fact ~[lists-path] %steward-commands-update-1 !>(update))
 ++  ex-initial
   |=  =update:v1:sc
   (ex-fact ~ %steward-commands-update-1 !>(update))
@@ -269,6 +276,19 @@
   ;<  *  bind:m  ((do-as peer) (do-watch commands-path))
   (ex-fail ((do-as ~zod) (do-watch commands-path)))
 ::
+::  the lists path admits only the local ship, the owner included, and
+::  gives nothing on subscribe
+::
+++  test-commands-lists-watch-is-local-only
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  ~  bind:m  (configure peer)
+  ;<  ~  bind:m  (ex-fail ((do-as peer) (do-watch lists-path)))
+  ;<  caz=(list card)  bind:m  (do-watch lists-path)
+  (ex-cards caz ~)
+::
 ::  a replaced owner is kicked from the feed, with the other two
 ::
 ++  test-commands-owner-change-kicks-old-owner
@@ -310,12 +330,24 @@
   ^-  form:m
   ;<  ~  bind:m  setup-owner
   ;<  caz=(list card)  bind:m  (bot-update [%set peer listed])
-  ;<  ~  bind:m  (ex-cards caz ~)
+  ;<  ~  bind:m  (ex-cards caz ~[(ex-local [%set peer listed])])
   ;<  lists=(map ship commands:v1:sc)  bind:m  got-lists
   ;<  ~  bind:m  (ex-equal !>(lists) !>((my ~[[peer listed]])))
-  ;<  *  bind:m  (bot-update [%set peer ~])
+  ;<  caz=(list card)  bind:m  (bot-update [%set peer ~])
+  ;<  ~  bind:m  (ex-cards caz ~[(ex-local [%set peer ~])])
   ;<  lists=(map ship commands:v1:sc)  bind:m  got-lists
   (ex-equal !>(lists) !>((my ~[[peer ~]])))
+::
+::  a re-watch replays the list already held, which gives nothing
+::
+++  test-commands-mirror-same-list-is-silent
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  *  bind:m  (bot-update [%set peer listed])
+  ;<  caz=(list card)  bind:m  (bot-update [%set peer listed])
+  (ex-cards caz ~)
 ::
 ++  test-commands-mirror-gone-deletes
   %-  eval-mare
@@ -324,9 +356,11 @@
   ;<  ~  bind:m  setup-owner
   ;<  *  bind:m  (bot-update [%set peer listed])
   ;<  caz=(list card)  bind:m  (bot-update [%gone peer])
-  ;<  ~  bind:m  (ex-cards caz ~)
+  ;<  ~  bind:m  (ex-cards caz ~[(ex-local [%gone peer])])
   ;<  lists=(map ship commands:v1:sc)  bind:m  got-lists
-  (ex-equal !>(lists) !>(*(map ship commands:v1:sc)))
+  ;<  ~  bind:m  (ex-equal !>(lists) !>(*(map ship commands:v1:sc)))
+  ;<  caz=(list card)  bind:m  (bot-update [%gone peer])
+  (ex-cards caz ~)
 ::
 ::  a bot speaks only for itself: an update naming another ship is
 ::  dropped with a log line
@@ -358,25 +392,6 @@
   ;<  lists=(map ship commands:v1:sc)  bind:m  got-lists
   (ex-equal !>(lists) !>((my ~[[peer listed]])))
 ::
-::  a fact still in flight when the bot was untrusted is ignored
-::
-++  test-commands-mirror-ignores-untrusted-bot
-  %-  eval-mare
-  =/  m  (mare ,~)
-  ^-  form:m
-  ;<  ~  bind:m  setup-owner
-  ;<  *  bind:m  (untrust peer)
-  ;<  caz=(list card)  bind:m
-    %-  do
-    |=  s=state
-    %:  ~(on-agent agent.s bowl.s(src peer))
-      (list-wire peer)
-      [%fact %steward-commands-update-1 !>(`update:v1:sc`[%set peer listed])]
-    ==
-  ;<  ~  bind:m  (ex-cards caz ~)
-  ;<  lists=(map ship commands:v1:sc)  bind:m  got-lists
-  (ex-equal !>(lists) !>(*(map ship commands:v1:sc)))
-::
 ++  test-commands-untrust-drops-entry-retry-and-watch
   %-  eval-mare
   =/  m  (mare ,~)
@@ -390,19 +405,50 @@
     :~  (ex-task /automation/tasks/(scot %p peer) [peer %steward] %leave ~)
         (ex-task /prompts/files/(scot %p peer) [peer %steward] %leave ~)
         (ex-list-leave peer)
+        (ex-local [%gone peer])
     ==
   ;<  st=state-7  bind:m  got-state
   (ex-equal !>(commands.st) !>(*state:v1:sc))
 ::
-::  a kick re-watches while the bot is trusted
+::  a bot that never sent a list leaves no entry to report gone
 ::
-++  test-commands-kick-rewatches-trusted-bot
+++  test-commands-untrust-without-list-gives-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  caz=(list card)  bind:m  (untrust peer)
+  %+  ex-cards  caz
+  :~  (ex-task /automation/tasks/(scot %p peer) [peer %steward] %leave ~)
+      (ex-task /prompts/files/(scot %p peer) [peer %steward] %leave ~)
+      (ex-list-leave peer)
+  ==
+::
+::  a kick arms the backoff, and its wake watches again
+::
+++  test-commands-kick-rewatches-after-backoff
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
   ;<  caz=(list card)  bind:m  (do-bot-sign peer %kick ~)
+  ;<  ~  bind:m  (ex-cards caz ~[(ex-rewatch-timer peer (add ~2024.1.1 ~m1))])
+  ;<  ~  bind:m  (advance-clock ~m1)
+  ;<  caz=(list card)  bind:m  (do-rewatch-wake-at peer (add ~2024.1.1 ~m1))
   (ex-cards caz ~[(ex-list-watch peer)])
+::
+::  an untrust before the wake cancels the retry
+::
+++  test-commands-kick-retry-dropped-on-untrust
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  *  bind:m  (do-bot-sign peer %kick ~)
+  ;<  *  bind:m  (untrust peer)
+  ;<  ~  bind:m  (advance-clock ~m1)
+  ;<  caz=(list card)  bind:m  (do-rewatch-wake-at peer (add ~2024.1.1 ~m1))
+  (ex-cards caz ~)
 ::
 ::  a nack arms one retry on a backoff, and the retry watches again; a
 ::  positive ack clears it
@@ -524,6 +570,32 @@
   =/  lists  !<((map ship commands:v1:sc) q.res)
   ;<  ~  bind:m  (ex-equal !>(lists) !>(*(map ship commands:v1:sc)))
   (ex-equal !>(json:grow:~(. commands-mark lists)) !>(`json`[%o ~]))
+::
+::  an update grows to a single-key object per variant; its commands
+::  encode as the scry's do
+::
+++  test-commands-update-json
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>(json:grow:~(. update-mark `update:v1:sc`[%set peer ~[help allow]]))
+    !>  %-  need  %-  de:json:html
+    '''
+    {
+      "set": {
+        "ship": "~bus",
+        "commands": [
+          { "name": "help", "description": "Show the commands", "ownerOnly": false },
+          { "name": "allow", "description": "Approve a request", "hint": "<id>", "ownerOnly": true }
+        ]
+      }
+    }
+    '''
+  %+  ex-equal
+    !>(json:grow:~(. update-mark `update:v1:sc`[%gone peer]))
+  !>((need (de:json:html '{"gone":{"ship":"~bus"}}')))
 ::
 ::  the noun marks clam to the v1 types
 ::
