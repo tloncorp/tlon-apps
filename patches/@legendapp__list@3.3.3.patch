@@ -31,7 +31,7 @@ index 82040150cafff1fea60573be2fb0aea60958b383..48ffbe9db0fbf26999861ed9e0883f0d
       * Keeps selected items mounted even when they scroll out of view.
       * @default undefined
 diff --git a/react-native.js b/react-native.js
-index 229f09a8230ab24079d471f65d28d36908f0f2ea..257991df2733e422a4d7c1b5d5018fef3c90e204 100644
+index 229f09a8230ab24079d471f65d28d36908f0f2ea..9ade8646a420beaa7ae64e1f0026c08c63a8c316 100644
 --- a/react-native.js
 +++ b/react-native.js
 @@ -1049,6 +1049,9 @@ function getAlignItemsAtEndPadding(ctx) {
@@ -116,7 +116,27 @@ index 229f09a8230ab24079d471f65d28d36908f0f2ea..257991df2733e422a4d7c1b5d5018fef
  }
  
  // src/core/scrollToIndex.ts
-@@ -4270,6 +4292,7 @@ function calculateItemsInView(ctx, params = {}) {
+@@ -3414,7 +3436,9 @@ function updateItemPositions(ctx, dataChanged, {
+   const layoutConfig = overrideItemLayout ? { span: 1 } : void 0;
+   const lastScrollDelta = state.lastScrollDelta;
+   const velocity = scrollVelocity != null ? scrollVelocity : getScrollVelocity(state);
+-  const shouldOptimize = !forceFullUpdate && !dataChanged && (optimizeForVisibleWindow || Math.abs(velocity) > 0 || Platform.OS === "web" && state.scrollLength > 0 && lastScrollDelta > state.scrollLength);
++  // A measured row moves the entire single-column suffix, including the content end.
++  const hasDirtyRowPositions = !hasColumns && state.minIndexSizeChanged !== void 0;
++  const shouldOptimize = !hasDirtyRowPositions && !forceFullUpdate && !dataChanged && (optimizeForVisibleWindow || Math.abs(velocity) > 0 || Platform.OS === "web" && state.scrollLength > 0 && lastScrollDelta > state.scrollLength);
+   const maxVisibleArea = scrollBottomBuffered + 1e3;
+   const useAverageSize = true;
+   const preferCachedSize = !doMVCP || dataChanged || state.scrollAdjustHandler.getAdjust() !== 0 || ((_b = peek$(ctx, "scrollAdjustPending")) != null ? _b : 0) !== 0;
+@@ -4247,7 +4271,7 @@ function calculateItemsInView(ctx, params = {}) {
+     if (projectedBufferAdjustment !== 0) {
+       scheduleRenderRangeProjectionSettle(ctx);
+     }
+-    if (enableScrollForNextCalculateItemsInView && !suppressInitialScrollSideEffects && !dataChanged && !forceFullItemPositions && scrollForNextCalculateItemsInView) {
++    if (enableScrollForNextCalculateItemsInView && (numColumns > 1 || minIndexSizeChanged === void 0) && !suppressInitialScrollSideEffects && !dataChanged && !forceFullItemPositions && scrollForNextCalculateItemsInView) {
+       const { top, bottom } = scrollForNextCalculateItemsInView;
+       if (top === null && bottom === null) {
+         state.scrollForNextCalculateItemsInView = void 0;
+@@ -4270,6 +4294,7 @@ function calculateItemsInView(ctx, params = {}) {
        }
      }
      const checkMVCP = doMVCP && !suppressInitialScrollSideEffects ? prepareMVCP(ctx, dataChanged) : void 0;
@@ -124,7 +144,7 @@ index 229f09a8230ab24079d471f65d28d36908f0f2ea..257991df2733e422a4d7c1b5d5018fef
      if (dataChanged) {
        resetLayoutCachesForDataChange(state);
      }
-@@ -4810,6 +4833,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+@@ -4810,6 +4835,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
    const diff = updateOneItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem);
    const size = roundSize(horizontal ? sizeObj.width : sizeObj.height);
    if (diff !== 0) {
@@ -132,7 +152,7 @@ index 229f09a8230ab24079d471f65d28d36908f0f2ea..257991df2733e422a4d7c1b5d5018fef
      minIndexSizeChanged = minIndexSizeChanged !== void 0 ? Math.min(minIndexSizeChanged, index) : index;
      const { startBuffered, endBuffered } = state;
      needsRecalculate || (needsRecalculate = index >= startBuffered && index <= endBuffered);
-@@ -5671,7 +5695,13 @@ var ContainerSlot = typedMemo(function ContainerSlot2(props) {
+@@ -5671,7 +5697,13 @@ var ContainerSlot = typedMemo(function ContainerSlot2(props) {
  var ContainersLayer = typedMemo(function ContainersLayer2({ children, horizontal }) {
    const ctx = useStateContext();
    const columnWrapperStyle = ctx.columnWrapperStyle;
@@ -147,7 +167,7 @@ index 229f09a8230ab24079d471f65d28d36908f0f2ea..257991df2733e422a4d7c1b5d5018fef
    const [readyToRender, numColumns, otherAxisSize = 0] = useArr$(["readyToRender", "numColumns", "otherAxisSize"]);
    const style = horizontal ? {
      height: otherAxisSize || "100%",
-@@ -6950,6 +6980,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -6950,6 +6982,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
    }
    const {
      alignItemsAtEnd = false,
@@ -155,7 +175,7 @@ index 229f09a8230ab24079d471f65d28d36908f0f2ea..257991df2733e422a4d7c1b5d5018fef
      anchoredEndSpace,
      alwaysRender,
      columnWrapperStyle,
-@@ -7207,6 +7238,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -7207,6 +7240,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
      adaptiveRender: experimental_adaptiveRender,
      alignItemsAtEnd,
      alignItemsAtEndPaddingEnabled: useAlignItemsAtEndPadding,
@@ -164,7 +184,7 @@ index 229f09a8230ab24079d471f65d28d36908f0f2ea..257991df2733e422a4d7c1b5d5018fef
      alwaysRenderIndicesArr: alwaysRenderIndices.arr,
      alwaysRenderIndicesSet: alwaysRenderIndices.set,
 diff --git a/react-native.mjs b/react-native.mjs
-index c2e0f3823f524e31e2105a5fbda76be78c926226..19c725d054251a0489ea0abe9e1a7a4780a5733d 100644
+index c2e0f3823f524e31e2105a5fbda76be78c926226..a8490f54d7d1905ce8623912603f344c00fead6c 100644
 --- a/react-native.mjs
 +++ b/react-native.mjs
 @@ -1028,6 +1028,9 @@ function getAlignItemsAtEndPadding(ctx) {
@@ -249,7 +269,27 @@ index c2e0f3823f524e31e2105a5fbda76be78c926226..19c725d054251a0489ea0abe9e1a7a47
  }
  
  // src/core/scrollToIndex.ts
-@@ -4249,6 +4271,7 @@ function calculateItemsInView(ctx, params = {}) {
+@@ -3393,7 +3415,9 @@ function updateItemPositions(ctx, dataChanged, {
+   const layoutConfig = overrideItemLayout ? { span: 1 } : void 0;
+   const lastScrollDelta = state.lastScrollDelta;
+   const velocity = scrollVelocity != null ? scrollVelocity : getScrollVelocity(state);
+-  const shouldOptimize = !forceFullUpdate && !dataChanged && (optimizeForVisibleWindow || Math.abs(velocity) > 0 || Platform.OS === "web" && state.scrollLength > 0 && lastScrollDelta > state.scrollLength);
++  // A measured row moves the entire single-column suffix, including the content end.
++  const hasDirtyRowPositions = !hasColumns && state.minIndexSizeChanged !== void 0;
++  const shouldOptimize = !hasDirtyRowPositions && !forceFullUpdate && !dataChanged && (optimizeForVisibleWindow || Math.abs(velocity) > 0 || Platform.OS === "web" && state.scrollLength > 0 && lastScrollDelta > state.scrollLength);
+   const maxVisibleArea = scrollBottomBuffered + 1e3;
+   const useAverageSize = true;
+   const preferCachedSize = !doMVCP || dataChanged || state.scrollAdjustHandler.getAdjust() !== 0 || ((_b = peek$(ctx, "scrollAdjustPending")) != null ? _b : 0) !== 0;
+@@ -4226,7 +4250,7 @@ function calculateItemsInView(ctx, params = {}) {
+     if (projectedBufferAdjustment !== 0) {
+       scheduleRenderRangeProjectionSettle(ctx);
+     }
+-    if (enableScrollForNextCalculateItemsInView && !suppressInitialScrollSideEffects && !dataChanged && !forceFullItemPositions && scrollForNextCalculateItemsInView) {
++    if (enableScrollForNextCalculateItemsInView && (numColumns > 1 || minIndexSizeChanged === void 0) && !suppressInitialScrollSideEffects && !dataChanged && !forceFullItemPositions && scrollForNextCalculateItemsInView) {
+       const { top, bottom } = scrollForNextCalculateItemsInView;
+       if (top === null && bottom === null) {
+         state.scrollForNextCalculateItemsInView = void 0;
+@@ -4249,6 +4273,7 @@ function calculateItemsInView(ctx, params = {}) {
        }
      }
      const checkMVCP = doMVCP && !suppressInitialScrollSideEffects ? prepareMVCP(ctx, dataChanged) : void 0;
@@ -257,7 +297,7 @@ index c2e0f3823f524e31e2105a5fbda76be78c926226..19c725d054251a0489ea0abe9e1a7a47
      if (dataChanged) {
        resetLayoutCachesForDataChange(state);
      }
-@@ -4789,6 +4812,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+@@ -4789,6 +4814,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
    const diff = updateOneItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem);
    const size = roundSize(horizontal ? sizeObj.width : sizeObj.height);
    if (diff !== 0) {
@@ -265,7 +305,7 @@ index c2e0f3823f524e31e2105a5fbda76be78c926226..19c725d054251a0489ea0abe9e1a7a47
      minIndexSizeChanged = minIndexSizeChanged !== void 0 ? Math.min(minIndexSizeChanged, index) : index;
      const { startBuffered, endBuffered } = state;
      needsRecalculate || (needsRecalculate = index >= startBuffered && index <= endBuffered);
-@@ -5650,7 +5674,13 @@ var ContainerSlot = typedMemo(function ContainerSlot2(props) {
+@@ -5650,7 +5676,13 @@ var ContainerSlot = typedMemo(function ContainerSlot2(props) {
  var ContainersLayer = typedMemo(function ContainersLayer2({ children, horizontal }) {
    const ctx = useStateContext();
    const columnWrapperStyle = ctx.columnWrapperStyle;
@@ -280,7 +320,7 @@ index c2e0f3823f524e31e2105a5fbda76be78c926226..19c725d054251a0489ea0abe9e1a7a47
    const [readyToRender, numColumns, otherAxisSize = 0] = useArr$(["readyToRender", "numColumns", "otherAxisSize"]);
    const style = horizontal ? {
      height: otherAxisSize || "100%",
-@@ -6929,6 +6959,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -6929,6 +6961,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
    }
    const {
      alignItemsAtEnd = false,
@@ -288,7 +328,7 @@ index c2e0f3823f524e31e2105a5fbda76be78c926226..19c725d054251a0489ea0abe9e1a7a47
      anchoredEndSpace,
      alwaysRender,
      columnWrapperStyle,
-@@ -7186,6 +7217,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -7186,6 +7219,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
      adaptiveRender: experimental_adaptiveRender,
      alignItemsAtEnd,
      alignItemsAtEndPaddingEnabled: useAlignItemsAtEndPadding,
