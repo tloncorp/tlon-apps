@@ -176,7 +176,9 @@ test('an open search follows another member editing and deleting a note', async 
   const body = host.getByTestId('NotesBodyInput');
   const before = 'umberclematis';
   const after = 'newlilac';
-  await body.fill(before);
+  await body.fill(
+    before + '\n' + 'Earlier words '.repeat(24) + 'bright\n  violet'
+  );
   await body.blur();
   const indexed = (word: string) =>
     expect.poll(async () => (await lookup(reader, word, 'notes')).length, {
@@ -192,6 +194,12 @@ test('an open search follows another member editing and deleting a note', async 
   const empty = reader.getByText(
     'No matches. Try another search or change the filters.'
   );
+  // Check the actual excerpt too. A cached Note can mask an index miss.
+  const pending = await holdFirstPage(reader, '"bright violet"');
+  await pending.continue();
+  const response = await pending.request().response();
+  expect(await response?.text()).toContain('bright violet');
+  await expect(rows.filter({ hasText: 'bright violet' })).toBeVisible();
   await input.fill(before);
   await expect(rows.filter({ hasText: before })).toBeVisible();
   await body.fill(after);
@@ -394,12 +402,14 @@ test('losing access to the selected channel returns search to its workspace', as
     reader
   );
   await reader.getByTestId('channel-search').click();
+  // Widen immediately, while the channel's debounced query may still be empty.
+  await reader.getByPlaceholder('Search Archive').fill(word);
   await reader.getByText('This workspace', { exact: true }).click();
   const input = reader.getByTestId('universalSearchInput');
   const rows = reader.getByTestId('universalSearchResult');
   const workspace = reader.getByText('~ten, ~zod ▾', { exact: true });
   const picker = reader.getByLabel('Search locations');
-  await input.fill(word);
+  await expect(input).toHaveValue(word);
   await workspace.click();
   await picker.getByText('Archive', { exact: true }).click();
   await expect(reader.getByText('Archive ▾')).toBeVisible();
