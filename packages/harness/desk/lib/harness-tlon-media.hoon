@@ -2,6 +2,18 @@
 /-  t=harness-tlon, b=buckets
 /+  s3=harness-s3, destination=harness-destination
 |%
+::  Only the ship-wide tool selects a transfer by action. The conversation
+::  upload tool always uses image validation and the ship's own storage.
+++  upload-kind
+  |=  [tool=@t args=json]
+  ^-  ?(%image %file %bucket)
+  ?.  =('tlon' tool)  %image
+  ?>  ?=(%o -.args)
+  =/  action  (~(get by p.args) 'action')
+  ?:  =(`[%s 'upload_to_bucket'] action)  %bucket
+  ?:  =(`[%s 'upload_file'] action)  %file
+  %image
+::
 ++  hosted
   |=  config=json
   ^-  ?

@@ -2885,7 +2885,9 @@
   ?:  (has:tlon-spec args 'path')  (finish-tool id 'error: use either url or path, not both')
   ?:  (gte ~(wyt by uploads) 4)
     (finish-tool id 'error: four image uploads are already in progress')
-  =/  bucket  =(`[%s 'upload_to_bucket'] (~(get by p.args) 'action'))
+  =/  receipt  (~(got by tool-receipts) id)
+  =/  kind  (upload-kind:media-lib name.call.request.receipt args)
+  =/  bucket  =(%bucket kind)
   ?:  &(bucket ?=(~ (mole |.((upload-target:~(. bucket-tool bowl) args)))))
     (finish-tool id 'error: use a joined bucket and a folder in it, or omit folder_id for the root')
   =/  storage  ?:(bucket ~ storage-credentials)
@@ -2901,7 +2903,7 @@
     %+  finish-tool
       id
     'error: provide a public HTTPS image URL with a DNS hostname, no credentials or custom port, up to 2048 bytes; redirects are not followed'
-  =?  u.request  |(bucket =(`[%s 'upload_file'] (~(get by p.args) 'action')))
+  =?  u.request  !=(%image kind)
     u.request(header-list ~[['Accept' '*/*'] ['Accept-Encoding' 'identity']])
   =/  source  ?~(storage 0v0 (sham u.storage))
   =.  uploads  (~(put by uploads) id `upload:t`[%fetch source '' '' '' [0 0]])
@@ -3032,13 +3034,10 @@
       'failed: image source did not return HTTP 200 with a body (redirects are not followed); no upload was sent'
     =/  receipt  (~(got by tool-receipts) id)
     =/  args  (need (de:json:html args.call.request.receipt))
-    ?>  ?=(%o -.args)
-    =/  action  (~(get by p.args) 'action')
-    =/  bucket  =(`[%s 'upload_to_bucket'] action)
-    =/  general  |(bucket =(`[%s 'upload_file'] action))
+    =/  kind  (upload-kind:media-lib name.call.request.receipt args)
     =/  supplied  (file-type:media-lib type.u.full-file.response)
     =/  mime=(unit @t)
-      ?:  general  `supplied
+      ?.  =(%image kind)  `supplied
       (image-type:media-lib data.u.full-file.response)
     ?~  mime  (close-upload id 'failed: unsupported image data; no upload was sent')
     ?.  &(=(u.mime supplied) (file-valid:media-lib u.mime data.u.full-file.response))
@@ -3047,7 +3046,7 @@
       'failed: source returned invalid, unsupported or oversized file data; no upload was sent'
     =/  extension  (file-extension:media-lib u.mime)
     =/  name  (rap 3 'harness-' (scot %uv id) '.' extension ~)
-    ?:  bucket
+    ?:  =(%bucket kind)
       =/  next
         u.pending(stage %bucket-grant, key name, mime u.mime, bytes data.u.full-file.response)
       =.  uploads  (~(put by uploads) id next)

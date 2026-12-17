@@ -1,6 +1,12 @@
 /-  t=harness-tlon, b=buckets
 /+  *test, m=harness-tlon-media, p=harness-tlon-policy
 |%
+++  test-conversation-upload-always-uses-image-storage
+  =/  args  (need (de:json:html '{"action":"upload_to_bucket"}'))
+  %-  expect
+  !>  ?&  =(%bucket (upload-kind:m 'tlon' args))
+          =(%image (upload-kind:m 'tlon_upload_image' args))
+      ==
 ++  test-bucket-grants-bind-host-expiry-and-content-type
   =/  grant=upload-grant:b
     :*  0v1  2  'https://storage.googleapis.com/bucket/key?sig=abc'
