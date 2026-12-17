@@ -5,27 +5,13 @@
 ::    own order; a command with no hint leaves the field out
 ::
 /-  c=steward-commands
+/+  cj=steward-commands-json
 |_  lists=(map ship commands:v1:c)
 ++  grad  %noun
 ++  grow
   |%
   ++  noun  lists
-  ++  json
-    %-  pairs:enjs:format
-    %+  turn  ~(tap by lists)
-    |=  [=ship =commands:v1:c]
-    :-  (scot %p ship)
-    :-  %a
-    %+  turn  commands
-    |=  =command:v1:c
-    %-  pairs:enjs:format
-    =/  fields=(list [@t ^json])
-      :~  ['name' s+name.command]
-          ['description' s+description.command]
-          ['ownerOnly' b+owner-only.command]
-      ==
-    ?:  =('' hint.command)  fields
-    [['hint' s+hint.command] fields]
+  ++  json  (lists:enjs:cj lists)
   --
 ++  grab
   |%
