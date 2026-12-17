@@ -436,7 +436,8 @@
 ::
 ::  watch auth is per-path: the automation, prompts and commands feeds
 ::  admit the configured owner cross-ship, a bot's per-request paths
-::  admit only that owner, and every other path is local-only.
+::  admit only that owner, and every other path, /v1/commands/lists
+::  included, is local-only.
 ::
 ++  watch
   |=  =path
@@ -508,6 +509,14 @@
       [%v1 %commands ~]
     ?>  |(=(src.bowl our.bowl) =(`src.bowl owner.state))
     co-watch:co-core
+  ::
+  ::  every change to the command lists this ship holds, its own and
+  ::  each trusted bot's: local only, and nothing on subscribe, since a
+  ::  client reads the lists at /x/v1/commands and follows this path
+  ::
+      [%v1 %commands %lists ~]
+    ?>  =(src.bowl our.bowl)
+    cor
   ::
   ::  the harness's answer to one deputy command (bot side): local only
   ::
@@ -3580,7 +3589,8 @@
 ::    the local harness projects this ship's command list, and an owner
 ::    watches each trusted bot's list and keeps it for its clients. the
 ::    feed carries only this ship's own list, so nothing mirrored is
-::    republished
+::    republished; local clients follow every change to .lists on
+::    /v1/commands/lists
 ::
 ++  co-core
   |%
@@ -3625,9 +3635,21 @@
         cor
       =.  lists.commands.state
         (~(put by lists.commands.state) our.bowl commands.action)
-      %^  give  %fact  ~[/v1/commands]
-      [%steward-commands-update-1 !>(`update:v1:sc`[%set our.bowl commands.action])]
+      %+  co-give  ~[/v1/commands /v1/commands/lists]
+      [%set our.bowl commands.action]
     ==
+  ::
+  ++  co-give
+    |=  [paths=(list path) =update:v1:sc]
+    ^+  cor
+    (give %fact paths %steward-commands-update-1 !>(update))
+  ::
+  ::  a change to a mirrored entry, for local clients only
+  ::
+  ++  co-give-local
+    |=  =update:v1:sc
+    ^+  cor
+    (co-give ~[/v1/commands/lists] update)
   ::
   ::  a watcher gets this ship's list, or %gone when it has none, so an
   ::  owner drops the list it kept for a bot that has since been wiped
@@ -3638,7 +3660,7 @@
       ?~  own=(~(get by lists.commands.state) our.bowl)
         [%gone our.bowl]
       [%set our.bowl u.own]
-    (give %fact ~ %steward-commands-update-1 !>(update))
+    (co-give ~ update)
   ::
   ++  co-wire
     |=  bot=ship
@@ -3667,8 +3689,9 @@
     ?:  =(bot our.bowl)  cor
     =.  cor  (emit %pass (co-wire bot) %agent [bot %steward] %leave ~)
     =.  rewatch.commands.state  (~(del by rewatch.commands.state) bot)
+    ?.  (~(has by lists.commands.state) bot)  cor
     =.  lists.commands.state  (~(del by lists.commands.state) bot)
-    cor
+    (co-give-local [%gone bot])
   ::
   ::  as +po-arm-rewatch: one retry chain per bot, armed by a nacked or
   ::  kicked watch
@@ -3736,7 +3759,8 @@
         ~['bot'^s+(scot %p bot) 'update'^s+kind]
     ==
   ::
-  ::  only the wire's bot's own list is applied
+  ::  only the wire's bot's own list is applied, and only a change is
+  ::  given: every re-watch replays the list we already hold
   ::
   ++  co-apply-bot-update
     |=  [bot=ship =update:v1:sc]
@@ -3745,14 +3769,16 @@
         %set
       ?.  =(ship.update bot)  (co-reject-fact bot %set 'another ship')
       ?.  (co-valid commands.update)  (co-reject-fact bot %set 'invalid list')
+      ?:  =(`commands.update (~(get by lists.commands.state) bot))  cor
       =.  lists.commands.state
         (~(put by lists.commands.state) bot commands.update)
-      cor
+      (co-give-local update)
     ::
         %gone
       ?.  =(ship.update bot)  (co-reject-fact bot %gone 'another ship')
+      ?.  (~(has by lists.commands.state) bot)  cor
       =.  lists.commands.state  (~(del by lists.commands.state) bot)
-      cor
+      (co-give-local update)
     ==
   ::
   ::  as +po-reconcile: a bot with no live watch and no retry still ahead
