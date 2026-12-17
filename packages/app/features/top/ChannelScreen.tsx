@@ -862,19 +862,20 @@ export default function ChannelScreen(props: Props) {
     [isTabRoot, navigation, navigationRef]
   );
 
-  const handleMarkRead = useCallback(async () => {
-    if (
-      unreadDidInitialize &&
-      channel &&
-      !channel.isPendingChannel &&
-      channelTracksUnreads
-    ) {
-      store.markChannelRead({
-        id: channel.id,
-        groupId: channel.groupId ?? undefined,
-      });
-    }
-  }, [channel?.type, channel?.id, channel?.groupId, unreadDidInitialize]);
+  // The one place that decides whether this channel can be read now: its
+  // unread snapshot is taken (so the divider holds), it exists on the ship,
+  // and it keeps unread state at all.
+  const shouldMarkRead =
+    unreadDidInitialize &&
+    !!channel &&
+    !channel.isPendingChannel &&
+    channelTracksUnreads;
+  const channelIdForRead = channel?.id;
+  const groupIdForRead = channel?.groupId ?? undefined;
+  const handleMarkRead = useCallback(() => {
+    if (!channelIdForRead) return;
+    store.markChannelRead({ id: channelIdForRead, groupId: groupIdForRead });
+  }, [channelIdForRead, groupIdForRead]);
 
   const handlePressInvite = useCallback(
     (groupId: string) => {
@@ -1106,6 +1107,7 @@ export default function ChannelScreen(props: Props) {
             onLoadOlderPosts={showingPreview ? undefined : loadOlder}
             onPressRef={navigateToRef}
             markRead={handleMarkRead}
+            shouldMarkRead={shouldMarkRead}
             onGroupAction={performGroupAction}
             storeDraft={storeDraft}
             clearDraft={clearDraft}

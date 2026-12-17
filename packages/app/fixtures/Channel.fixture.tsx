@@ -229,6 +229,7 @@ export const baseProps: ComponentProps<typeof Channel> = {
   goToUserProfile: () => {},
   goToGroupSettings: () => {},
   markRead: () => {},
+  shouldMarkRead: false,
   onPressRef: () => {},
   onGroupAction: () => {},
   getDraft: async () => ({}),
