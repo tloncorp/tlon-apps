@@ -1751,7 +1751,8 @@ approval commands above, with these differences.
   https://…]`, `[Video: clip.mp4 (video/mp4, 12s) - https://…]` and
   `[Voice memo (12s): "transcript" - https://…]`, so a voice memo or file
   sent alone is answered. History, thread, search and message reads append
-  the same attachment lines from each message's blob. Activity does not carry
+  the same attachment lines from each message's blob, a channel thread
+  reply's included, as they read a thread at `%v5`. Activity does not carry
   them: once a message is heard, the hand reads the post's blob at its exact
   ID, and a channel post's or reply's only while it is live and by the event's
   author. Only `file`, `video` and `voicememo` v1 entries add lines, at most
@@ -1760,7 +1761,12 @@ approval commands above, with these differences.
   heard. Each field is put on one line and cut short, and a URL is shown
   only when it is http(s) without credentials. A URL from another ship, a
   file's or an image's, is percent-encoded where it has characters a URL may
-  not contain raw, such as a space in its file name. A channel message with an
+  not contain raw, such as a space in its file name. After the first `?`, an
+  `@`, a `$` and every `=` after the first in a pair are encoded too: the URL
+  parser takes them raw in a path but not in a query, where signed storage
+  URLs carry them. The `&` and `;` separators and the first `=` stay as they
+  are, so a file line whose URL has an empty pair or key, or a leading or
+  trailing separator, still has no link. A channel message with an
   attachment is attributed to its speaker, so it is never a command.
 - Channels require a mention by default. Replies to the bot's own posts count
   as addressed; DMs do not require mentions. Neither does a group whose only

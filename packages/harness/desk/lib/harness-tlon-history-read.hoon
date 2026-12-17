@@ -39,22 +39,32 @@
     [at ?:(?=(%| -.value) ~ `(dm-post:hp +.value))]
       %channel
     ?^  parent.to
-      =/  page=paged-posts:v9:dv
-        .^  paged-posts:v9:dv  %gx
-          %+  weld  (channel-posts:read-path %v4 nest.to)
-          /older/(scot %ud +(u.parent.to))/1/outline/channel-posts-4
+      ::  A thread reads at %v5, the first version whose replies carry
+      ::  their blob, its parent with them.
+      =/  page=paged-posts:v10:dv
+        .^  paged-posts:v10:dv  %gx
+          %+  weld  (channel-posts:read-path %v5 nest.to)
+          /older/(scot %ud +(u.parent.to))/1/outline/channel-posts-5
         ==
       ::  The exclusive upper bound selects the parent at its exact post ID.
-      =/  parent  (get:on-posts:v9:dv posts.page u.parent.to)
+      =/  parent  (get:on-posts:v10:dv posts.page u.parent.to)
       ?>  ?=([~ %& *] parent)
+      =/  post  +.u.parent
       =/  target=path
         %+  weld
-          (channel-replies:read-path %v4 nest.to u.parent.to)
-        (weld window /channel-replies-4)
-      =/  =replies:v9:dv  .^(replies:v9:dv %gx target)
-      :-  `(channel-post:hp +.u.parent)
-      %+  turn  (tap:on-replies:v9:dv replies)
-      |=  [at=@da value=(may:v9:dv reply:v9:dv)]
+          (channel-replies:read-path %v5 nest.to u.parent.to)
+        (weld window /channel-replies-5)
+      =/  =replies:v10:dv  .^(replies:v10:dv %gx target)
+      :-  %-  some
+          %:  make-message-blob:hp
+            (scot %da id:-.post)
+            author:+.+.post
+            sent:+.+.post
+            content:+.+.post
+            blob:+.+.post
+          ==
+      %+  turn  (tap:on-replies:v10:dv replies)
+      |=  [at=@da value=(may:v10:dv reply:v10:dv)]
       ^-  row:hp
       [at ?:(?=(%| -.value) ~ `(channel-reply:hp +.value))]
     =/  target=path
