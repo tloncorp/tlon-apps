@@ -121,10 +121,9 @@ test('desktop search result links parse numeric file, folder and note IDs', () =
     params: { channelId: 'buckets/~zod/files', entryId: 42 },
   });
   expect(
-    routesFor(
-      '/apps/groups/search/folder/buckets%2F~zod%2Ffiles/7',
-      config
-    ).at(-1)
+    routesFor('/apps/groups/search/folder/buckets%2F~zod%2Ffiles/7', config).at(
+      -1
+    )
   ).toMatchObject({
     name: 'BucketFolder',
     params: { channelId: 'buckets/~zod/files', folderId: 7 },
