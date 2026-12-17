@@ -63,8 +63,7 @@
 ++  fact
   |=  [rid=@uv body=response-body:b]
   (do-agent wire [~zod %buckets] [%fact %buckets-req-response-1 !>(`req-response:b`[rid body])])
-++  test-bucket-upload-waits-for-correlated-confirmation
-  %-  eval-mare
+++  upload-through-finish
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  boot
@@ -106,10 +105,65 @@
   =/  rid  (sham [id %finish-upload])
   =.  command  [rid %bucket [~nec %files] %finish-upload 0v9]
   =.  poke  [%pass wire %agent [~zod %buckets] %poke %buckets-action-1 !>(command)]
-  ;<  ~  bind:m  (ex-equal !>((lien finish |=(c=card =(poke c)))) !>(&))
-  ;<  *  bind:m  (fact rid [%ok ~])
+  (ex-equal !>((lien finish |=(c=card =(poke c)))) !>(&))
+::
+++  test-bucket-upload-waits-for-correlated-confirmation
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  upload-through-finish
+  ;<  *  bind:m  (fact (sham [id %finish-upload]) [%ok ~])
   ;<  =vase  bind:m  get-save
   =/  state  !<(state-13:t vase)
   =/  receipt  (~(got by tool-receipts.state) id)
   (ex-equal !>([uploads.state stage.receipt body.receipt]) !>([~ %done '{"entry_id":"42"}']))
+::
+++  test-lost-bucket-finish-reply-warns-against-repeating-the-upload
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  upload-through-finish
+  ;<  *  bind:m
+    (fact (sham [id %finish-upload]) [%error %unknown 'host closed the request stream'])
+  ;<  =vase  bind:m  get-save
+  =/  state  !<(state-13:t vase)
+  =/  receipt  (~(got by tool-receipts.state) id)
+  =/  warned  ?=(^ (find "Do not automatically repeat" (trip body.receipt)))
+  (ex-equal !>([uploads.state stage.receipt warned]) !>([~ %uncertain &]))
+::
+++  check-delete
+  |=  [ext=@t expected=?]
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  url  (cat 3 'https://cdn.example.com/~zod/harness-0v1.' ext)
+  =/  args  (pairs:enjs:format ~[['action' s+'delete_upload'] ['url' s+url] ['confirm' s+url]])
+  =/  req=tool-request:ad  ['sid' 0 'call' 'tlon' (en:json:html args)]
+  ;<  ~  bind:m  boot
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gx @ %harness @ %tool-call *] path)
+      `!>(`(unit tool-authority:ad)``[call.req ~])
+    ?:  ?=([%gu @ %storage *] path)  `!>(&)
+    ?.  ?=([%gx @ %storage *] path)  `!>(|)
+    =/  config
+      %-  pairs:enjs:format
+      :~  ['service' s+'credentials']
+          ['currentBucket' s+'bucket']
+          ['publicUrlBase' s+'https://cdn.example.com']
+      ==
+    =/  creds  (pairs:enjs:format ~[['accessKeyId' s+'key'] ['secretAccessKey' s+'secret']])
+    =/  update  (pairs:enjs:format ~[['configuration' config] ['credentials' creds]])
+    `!>((pairs:enjs:format ~[['storage-update' update]]))
+  ;<  cards=(list card)  bind:m  (do-poke %harness-tool !>(req))
+  =/  sent  (lien cards |=(c=card ?=([%pass * %arvo %i %request [%'DELETE' *] *] c)))
+  (ex-equal !>(sent) !>(expected))
+::
+++  test-delete-only-dispatches-for-an-upload-extension
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (check-delete 'png' &)
+  (check-delete 'bak' |)
 --

@@ -143,28 +143,12 @@
 ++  file-extension
   |=  mime=@t
   ^-  @t
-  ?+  mime  !!
-    %'image/png'  'png'
-    %'image/jpeg'  'jpg'
-    %'image/gif'  'gif'
-    %'image/webp'  'webp'
-    %'text/plain'  'txt'
-    %'text/markdown'  'md'
-    %'text/csv'  'csv'
-    %'application/json'  'json'
-    %'application/pdf'  'pdf'
-    %'application/zip'  'zip'
-    %'application/octet-stream'  'bin'
-    %'audio/mpeg'  'mp3'
-    %'audio/ogg'  'ogg'
-    %'audio/wav'  'wav'
-    %'video/mp4'  'mp4'
-  ==
+  (~(got by file-extensions:s3) mime)
 ++  file-valid
   |=  [mime=@t data=octs]
   ^-  ?
   ?.  &((gth p.data 0) (lte p.data 8.388.608) (lte (met 3 q.data) p.data))  |
-  ?~  (mole |.((file-extension mime)))  |
+  ?.  (~(has by file-extensions:s3) mime)  |
   ?:  =('image/' (end [3 6] mime))  =(`mime (image-type data))
   ?:  =('application/pdf' mime)  =('%PDF-' (end [3 5] q.data))
   &(!=('<!DOCTYPE html' (end [3 14] q.data)) !=('<html' (end [3 5] q.data)))

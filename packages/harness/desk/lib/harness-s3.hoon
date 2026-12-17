@@ -161,6 +161,26 @@
   ^-  [url=@t public-url=@t headers=(list [@t @t])]
   (sign config now key `[mime acl])
 ::
+++  file-extensions
+  ^-  (map @t @t)
+  %-  my
+  :~  ['image/png' 'png']
+      ['image/jpeg' 'jpg']
+      ['image/gif' 'gif']
+      ['image/webp' 'webp']
+      ['text/plain' 'txt']
+      ['text/markdown' 'md']
+      ['text/csv' 'csv']
+      ['application/json' 'json']
+      ['application/pdf' 'pdf']
+      ['application/zip' 'zip']
+      ['application/octet-stream' 'bin']
+      ['audio/mpeg' 'mp3']
+      ['audio/ogg' 'ogg']
+      ['audio/wav' 'wav']
+      ['video/mp4' 'mp4']
+  ==
+::
 ::  A deletion signs only the host. Derive the target from this ship's
 ::  generated filename and compare the complete configured public URL.
 ++  deletion
@@ -170,10 +190,9 @@
   =/  where  (need (find (trip prefix) (trip public)))
   =/  file  (rsh [3 (add where (met 3 prefix))] public)
   =/  ext  (need (find "." (flop (trip file))))
-  ?>  &((gth ext 0) (lte ext 4))
   =/  cut  (sub (met 3 file) +(ext))
   =/  suffix  (rsh [3 +(cut)] file)
-  ?>  (levy (trip suffix) |=(c=@t |(&((gte c 'a') (lte c 'z')) &((gte c '0') (lte c '9')))))
+  ?>  (lien ~(tap by file-extensions) |=([@t extension=@t] =(suffix extension)))
   =/  id  (slav %uv (end [3 cut] file))
   =/  key  (rap 3 prefix (scot %uv id) '.' suffix ~)
   =/  signed  (sign config now key ~)

@@ -4003,6 +4003,8 @@
   =/  finish  =(%bucket-finish stage.item)
   ?.  =((sham [id ?:(finish %finish-upload %begin-upload)]) request-id.answer)  cor
   ?:  ?=(%error -.body.answer)
+    ?:  &(finish =(%unknown type.body.answer))
+      (end-upload id 'bucket host did not confirm publication')
     (close-upload id (cat 3 'failed: bucket host reported ' type.body.answer))
   ?:  finish
     ?.  ?=(%ok -.body.answer)  (end-upload id 'unexpected bucket finish result')

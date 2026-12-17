@@ -457,12 +457,15 @@ The same grant also covers:
 - `upload_to_bucket(bucket,url,folder_id?,name?)` copies a public HTTPS
   file to a bucket using the host's signed upload grant. Omit `folder_id`
   for the root. The result includes `entry_id` once the host confirms the
-  upload. Read file contents in the app.
+  upload. If the final reply is lost, the host may have published the file.
+  Check the bucket before retrying an uncertain upload. Read file contents
+  in the app.
 - `delete_bucket(bucket,confirm=bucket)` removes the bucket and all its
   contents. It requires group admin authority and explicit user authorization.
 - `delete_upload(url,confirm=url)` deletes a Harness upload from this ship's
-  configured custom S3 store. Use the exact returned public URL and obtain
-  explicit user authorization. Hosted storage exposes no deletion operation.
+  configured custom S3 store. The filename must use an extension that Harness
+  uploads support. Use the exact returned public URL and obtain explicit user
+  authorization. Hosted storage exposes no deletion operation.
 - `upload_image` and `upload_file` reuse the existing upload implementation,
   storage settings, signing, durable receipts and bounded transfer handling.
   They add ship-wide access and non-image files. A `path` is a ship-local Clay
