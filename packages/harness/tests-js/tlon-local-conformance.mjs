@@ -83,7 +83,13 @@ try {
   await client.call('harness/tlon/watch')
   await dm([{ inline: [`${marker}: schedule a reminder for tomorrow, then confirm.`] }])
   const accepted = await reply(`${marker}-accepted`)
-  assert.equal(accepted.essay.blob, null)
+  // With Context Lens off, the direct answer carries only its turn ID.
+  const entries = JSON.parse(accepted.essay.blob)
+  const replyId = entries?.[0]?.data?.['tlon.harness.reply']
+  assert.match(replyId, /^0v[0-9a-v]{1,5}(?:\.[0-9a-v]{5})*$/)
+  assert.deepEqual(entries, [
+    { type: 'metadata', version: 1, data: { 'tlon.harness.reply': replyId } },
+  ])
   assertBotAuthor(accepted.essay.author, ship)
   assert.ok(job?.id)
   const cancelled = (await client.call('harness/cron/cancel', { id: job.id })).find((row) => row.id === job.id)

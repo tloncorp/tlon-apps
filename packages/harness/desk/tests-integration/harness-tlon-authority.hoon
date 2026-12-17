@@ -653,4 +653,65 @@
   =/  w  governed
   ;<  ~  bind:m  (equal !>(answered) (read-in w))
   (equal !>(refused) (read-in w(readers ~)))
+::  Feed a local progress fact to the full adapter. Only outgoing presence
+::  cards count. The fixture never delivers them to another ship.
+::
+++  preview-count
+  |=  [saved=state-13:t obs=observation:hh active=@uv]
+  =/  m  (mare ,vase)
+  ^-  form:m
+  =/  ledger  *state:hh
+  =.  active.ledger  (my ~[['source' active]])
+  =.  observations.ledger  (my ~[[0v1 obs]])
+  ;<  ~  bind:m
+    %+  load-through  saved
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gx @ %harness @ %hand-state %noun ~] path)  `!>(ledger)
+    ((fixture-scries ~ &) path)
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=  b=bowl
+    b(wex (~(put by wex.b) [/preview ~zod %harness] [& /v1/hand-progress]))
+  =/  update=preview:hh  ['source' 0v1 1 'First words']
+  ;<  caz=(list card)  bind:m  (do-agent /preview [~zod %harness] [%fact %noun !>(update)])
+  =/  rows
+    %+  skim  caz
+    |=  =card
+    ?=([%pass * %agent * %poke %presence-action-1 *] card)
+  (pure:m !>((lent rows)))
+::
+++  preview-observation
+  ^-  observation:hh
+  ['binding' 'event' '~nec' 'Hi' ~2026.9.9 %running]
+::
+++  test-dm-preview-rechecks-active-input-actor-and-grant-cutoff
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =/  o  preview-observation
+  ;<  ~  bind:m  (equal !>(1) (preview-count s o 0v1))
+  ;<  ~  bind:m  (equal !>(0) (preview-count s o 0v2))
+  ;<  ~  bind:m  (equal !>(0) (preview-count s o(phase %completed) 0v1))
+  ;<  ~  bind:m  (equal !>(0) (preview-count s o(actor '~bus') 0v1))
+  ;<  ~  bind:m  (equal !>(0) (preview-count s o(binding 'old') 0v1))
+  ;<  ~  bind:m  (equal !>(0) (preview-count s(owner.policy ~) o 0v1))
+  =.  cuts.s  (my ~[[~nec ~2026.9.10]])
+  (equal !>(0) (preview-count s o 0v1))
+::
+++  test-dm-preview-excludes-threads-channels-and-unready-routes
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =/  o  preview-observation
+  =/  thread  `lane:t`[[%dm ~nec `[~nec ~2026.9.8]] 1 ~]
+  =/  channel  `lane:t`[[%channel [%chat ~lux %test] ~] 1 ~]
+  ;<  ~  bind:m  (equal !>(0) (preview-count s(enabled.policy |) o 0v1))
+  ;<  ~  bind:m  (equal !>(0) (preview-count s(routes ~) o 0v1))
+  =.  lanes.s  (my ~[['source' thread]])
+  ;<  ~  bind:m  (equal !>(0) (preview-count s o 0v1))
+  =.  lanes.s  (my ~[['source' channel]])
+  (equal !>(0) (preview-count s o 0v1))
 --

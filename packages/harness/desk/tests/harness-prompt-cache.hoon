@@ -364,11 +364,11 @@
 ++  test-a-request-below-the-step-limit-is-unchanged
   %+  expect-eq
     !>  ^-  (list @uvH)
-        :~  0v6.8e2nl.s8f0f.02380.i9der.l7sgj
-            0v6.243bm.b43hv.omaho.7dgnt.gop4b
-            0v4.d7g7h.0b2ma.9pui7.j5vu5.7kg7a
-            0v3.ptfpn.ku28u.854t0.h8pbi.v0h4r
-            0v3.umd2c.4tsml.a8rlr.vd7g0.5l98f
+        :~  0v5.4g82m.bld7g.vcasn.121oe.dk266
+            0v2.h3hht.0c4lb.ft2s9.63ct4.o10g6
+            0v7.nel36.out4i.e2ket.no5ob.ctpr2
+            0v6.iijkv.qc8u2.p4lp4.bmvu8.h2kcc
+            0v2.u7ins.fsmth.9uve7.81ppk.dg2ob
         ==
   !>((turn encodings |=(=config:h (sham (en:json:html (body config tool-round))))))
 ::  A request at a turn's last step, which may not call tools

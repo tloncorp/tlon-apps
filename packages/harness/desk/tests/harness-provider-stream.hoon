@@ -1,5 +1,5 @@
 /-  h=harness
-/+  *test, provider=harness-provider, hl=harness
+/+  *test, provider=harness-provider, hl=harness, w=harness-provider-wire
 |%
 ::  Usage has its own events and can arrive after the final text choice.
 ::  A missing or malformed counter does not erase the counter already read.
@@ -18,6 +18,94 @@
       (expect-eq !>(`usage:h`[12 3]) !>(u.p.result))
       (expect-eq !>(`item:h`[%assistant 'Hello' ~]) !>(it.p.result))
       (expect-eq !>(`stop-reason:h`%stop) !>(stop.p.result))
+  ==
+::
+++  test-stream-lines-keep-empty-and-unfinished-lines
+  =/  body  '\0aone\0d\0a\0d\0atw\0do\0athree\0d'
+  ;:  weld
+      (expect-eq !>(`wall`~[""]) !>((lines:w '')))
+      (expect-eq !>(`wall`~["" "one" "" "two" "three"]) !>((lines:w body)))
+      (expect-eq !>(`wall`~["one" ""]) !>((lines:w 'one\0a')))
+  ==
+::
+++  test-dm-preview-after-large-metadata-and-a-split-delta
+  =/  body
+    %+  rap  3
+    :~  'data: {"type":"response.created","padding":"'
+        (fil 3 16.384 'a')
+        '"}\0d\0a\0d\0a'
+        'data: {"type":"response.output_item.added","item":{"type":"message","id":"a","role":"assistant","phase":"final_answer"}}\0d\0a'
+        'data: {"type":"response.output_text.delta","item_id":"a","delta":"café'
+    ==
+  =/  full  (cat 3 body '"}\0d\0a\0d\0a')
+  ;:  weld
+      (expect-eq !>(`@t`'') !>((reply-prefix:provider body)))
+      (expect-eq !>(`@t`'café') !>((reply-prefix:provider full)))
+  ==
+::
+++  test-dm-preview-buffer-retains-the-split-tail
+  =/  pad  (fil 3 24.000 'x')
+  =/  setup
+    %+  rap  3
+    :~  'event: response.created\0d\0adata: {"type":"response.created","data":"'
+        pad
+        '"}\0d\0a\0d\0aevent: response.in_progress\0adata: {"type":"response.in_progress"}\0a'
+    ==
+  =/  start  '\0aevent: response.output_item.added\0adata: {"type":"response.output_item.added","item":{"type":"message","id":"a","role":"assistant","phase":"final_answer"}}\0a'
+  =/  part  'data: {"type":"response.output_text.delta","item_id":"a","delta":"Good '
+  =/  tail  'morning"}\0a\0a'
+  =/  head  (rap 3 ~[setup start part])
+  =/  kept  (preview-buffer:provider head)
+  ?>  =((cat 3 start part) kept)
+  ?>  =('' (reply-prefix:provider kept))
+  =/  all  (cat 3 kept tail)
+  ?>  =('Good morning' (reply-prefix:provider all))
+  ?>  =((reply-prefix:provider all) (reply-prefix:provider (cat 3 head tail)))
+  (expect-eq !>((stream-text:provider (cat 3 head tail) &)) !>((stream-text:provider all &)))
+::
+++  test-dm-preview-buffer-keeps-incomplete-or-other-data
+  =/  pad  (fil 3 24.000 'x')
+  =/  part  (rap 3 ~['data: {"type":"response.created","data":"' pad '"}'])
+  =/  other  (rap 3 ~['data: {"type":"response.output_text.delta","delta":"' pad '"}\0a\0a'])
+  =/  bad  (rap 3 ~['data: {"type":"response.created","data":"' pad '\0a'])
+  =/  unknown  (cat 3 'data: null\0a' part)
+  =/  second  (rap 3 ~['data: {"type":"response.created"}\0a' part])
+  %-  expect
+  !>  ?&  =(part (preview-buffer:provider part))
+          =(other (preview-buffer:provider other))
+          =(bad (preview-buffer:provider bad))
+          =(unknown (preview-buffer:provider unknown))
+          =(part (preview-buffer:provider second))
+          =('' (preview-buffer:provider (cat 3 part '\0a')))
+      ==
+::
+++  test-dm-preview-requires-explicit-final-assistant-item
+  =/  body
+    %+  rap  3
+    :~  'data: {"type":"response.output_text.delta","item_id":"a","delta":"early"}\0a'
+        'data: {"type":"response.output_item.added","item":{"type":"message","id":"b","role":"assistant","phase":"commentary"}}\0a'
+        'data: {"type":"response.output_text.delta","item_id":"b","delta":"tool preamble"}\0a'
+        'data: {"type":"response.output_item.added","item":{"type":"message","id":"c","role":"assistant"}}\0a'
+        'data: {"type":"response.output_text.delta","item_id":"c","delta":"no phase"}\0a'
+        'data: {"type":"response.output_item.added","item":{"type":"message","id":"d","role":"user","phase":"final_answer"}}\0a'
+        'data: {"type":"response.output_text.delta","item_id":"d","delta":"not assistant"}\0a'
+    ==
+  (expect-eq !>(`@t`'') !>((reply-prefix:provider body)))
+::
+++  test-dm-preview-only-complete-deltas-on-one-answer
+  =/  body
+    %+  rap  3
+    :~  'data: {"type":"response.output_item.added","item":{"type":"message","id":"a","role":"assistant","phase":"final_answer"}}\0a'
+        'data: {"type":"response.output_text.delta","item_id":"a","delta":"Hello "}\0a'
+        'data: {"type":"response.reasoning_text.delta","item_id":"a","delta":"reasoning"}\0a'
+        'data: {"type":"response.function_call_arguments.delta","item_id":"a","delta":"arguments"}\0a'
+        'data: {"type":"response.output_text.delta","item_id":"other","delta":"other answer"}\0a'
+        'data: {"type":"response.output_text.delta","item_id":"a","delta":"wo'
+    ==
+  =/  full  (cat 3 body 'rld"}\0a')
+  ;:  weld
+      (expect-eq !>(`@t`'Hello ') !>((reply-prefix:provider body)))
+      (expect-eq !>(`@t`'Hello world') !>((reply-prefix:provider full)))
   ==
 ::
 ++  test-interleaved-call-fragments-keep-their-identities

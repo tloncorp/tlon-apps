@@ -525,6 +525,7 @@
     ::
       [%workspace @ ~]  `this
       [%hand-events ~]  [~[[%give %fact ~[path] %noun !>(%changed)]] this]
+      [%v1 %hand-progress ~]  `this
     ::
         [%v2 %schedule-events ~]
       [~[[%give %fact ~ %harness-schedules-2 !>(`schedules:cr`schedules)]] this]
@@ -2493,6 +2494,23 @@
   =/  input  (work-origin sid)
   ?~  input  |
   =(`id.u.input (~(get by unseen) sid))
+::
+++  direct-reply
+  |=  sid=session-id:h
+  ^-  (unit input-id:h)
+  =/  input  (work-origin sid)
+  ?~  input  ~
+  =/  source  source.u.input
+  ?.  ?&  ?=(%hand -.source)
+          =('tlon' hand.source)
+          =(address.source (cat 3 'dm/' actor.source))
+          =(`id.u.input (~(get by active.hands) sid))
+          !(unaddressed:hd event.source)
+          (live-hand-input sid source)
+          ?=(~ (for-session:schedule-lib schedules sid))
+      ==
+    ~
+  `id.u.input
 ::
 ++  live-hand-input
   |=  [sid=session-id:h source=input-source:h]
@@ -8171,8 +8189,8 @@
     =.  knowledge  knowledge.compacted
     =^  driven  state  (drive-put sid session)
     [:(weld recorded cards.compacted driven) state]
-  ::  Only newly decoded text is sent to the waiting client. Keep the
-  ::  complete response bytes until Iris supplies a terminal response.
+  ::  The preview buffer is transient. The terminal event reads
+  ::  its complete response from Iris, independently of progress.
   ::
   ++  stream-response
     ^-  (quip card _state)
@@ -8183,14 +8201,33 @@
     =/  key  [sid req]
     =/  prior=stream-progress  (fall (~(get by streams) key) ['' 0])
     =/  body=@t  (cat 3 body.prior q.u.incremental)
-    =/  text=@t  (display-text:hp url.request-config body)
+    =/  prompt  (~(get by acp-prompts) sid)
+    ::  Past the preview limit avoid decoding each successive prefix.
+    ?:  &(?=(~ prompt) (gte sent.prior 4.096))
+      `state(streams (~(put by streams) key [body sent.prior]))
+    =/  preview=(unit input-id:h)
+      ?^  prompt  ~
+      ?.  (responses-route:hp url.request-config)  ~
+      (direct-reply sid)
+    =?  body  &(?=(^ preview) =(0 sent.prior))  (preview-buffer:hp body)
+    =/  text=@t
+      ?^  preview  (reply-prefix:hp body)
+      (display-text:hp url.request-config body)
     =/  total=@ud  (met 3 text)
     =*  sent  sent.prior
     =.  streams  (~(put by streams) key [body total])
     ?.  (gth total sent)  `state
-    =/  delta=@t  (cut 3 [sent (sub total sent)] text)
-    =/  prompt  (~(get by acp-prompts) sid)
+    ?^  preview
+      ::  Each update stands on its own. A slow consumer can miss any prefix.
+      ::  Leave long tails to the one durable Messenger publication.
+      ?:  (gth total 4.096)  `state
+      :_  state
+      :_  ~
+      :*  %give  %fact  ~[/v1/hand-progress]  %noun
+          !>(`preview:hh`[sid u.preview req text])
+      ==
     ?~  prompt  `state
+    =/  delta=@t  (cut 3 [sent (sub total sent)] text)
     [~[(acp-stream-card:wire-codec connection.u.prompt sid (lent log.session) sent delta)] state]
   ::  Convert one terminal response to one event. Decoding failures remain
   ::  ordinary request failures; compaction also validates its source plan.

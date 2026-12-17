@@ -135,6 +135,57 @@
         ==
     ==
   [~ `text `(en:json:html blob)]
+::  The stream and the eventual Messenger post can arrive out of order.
+::  Scope their common identifier to this turn, across model requests.
+::
+++  reply-id
+  |=  input=input-id:h
+  ^-  @t
+  (scot %uv (sham [%tlon-dm-reply input]))
+::
+::  Keep cards and Lens pointers intact. Older clients ignore metadata.
+::
+++  reply-blob
+  |=  [input=input-id:h blob=(unit @t)]
+  ^-  (unit @t)
+  =/  parsed=(unit json)  ?~(blob `[%a ~] (de:json:html u.blob))
+  ?.  ?=([~ %a *] parsed)  blob
+  =/  data  (pairs:enjs:format ~[['tlon.harness.reply' %s (reply-id input)]])
+  =/  entry
+    %-  pairs:enjs:format
+    :~  ['type' %s 'metadata']
+        ['version' %n '1']
+        ['data' data]
+    ==
+  `(en:json:html [%a (snoc p.u.parsed entry)])
+::
+::  Restrict the payload to a single DM counterparty. The same ordered
+::  presence wire and computing lease clear both label and prefix.
+::
+++  preview-card
+  |=  [our=@p peer=@p input=input-id:h req=@ud text=@t]
+  ^-  card:agent:gall
+  =/  prefix=json
+    %-  pairs:enjs:format
+    :~  ['id' %s (reply-id input)]
+        ['request' %s (scot %ud req)]
+        ['text' %s text]
+    ==
+  =/  blob=json
+    %-  pairs:enjs:format
+    :~  ['protocol' %s 'tlon.computing-status.v1']
+        ['thinking' %b &]
+        ['toolCalls' %a ~]
+        ['replyPreview' prefix]
+    ==
+  =/  key=key:pr  [(context [%dm peer ~]) our %computing]
+  =/  display=display:pr  [~ `'Thinking...' `(en:json:html blob)]
+  ::  The client drops the text at eight seconds. Keep the status alive
+  ::  through the ten-second renewal so a paused stream falls back to the
+  ::  normal thinking label without an empty row.
+  =/  action=action-1:pr  [%set (silt ~[peer]) key `~s12 display]
+  [%pass /presence %agent [our %presence] %poke %presence-action-1 !>(action)]
+::
 ++  context
   |=  to=destination:t
   ^-  path

@@ -1111,9 +1111,15 @@
   ?.  enabled.policy  cor
   =?  cor  (~(has by wex.bowl) /head our.bowl %harness)
     (emit [%pass /head %agent [our.bowl %harness] %leave ~])
+  =.  cor  watch-preview
   ::  Every subscription begins with an invalidation, including reconnects.
   =.  cor  (emit [%pass /head %agent [our.bowl %harness] %watch /hand-events])
   watch-publications
+::
+++  watch-preview
+  ^+  cor
+  ?.  enabled.policy  cor
+  (watch-once /preview %harness /v1/hand-progress)
 ::
 ++  watch-publications
   ^+  cor
@@ -3544,15 +3550,20 @@
   =/  job  (scheduled sid.publication)
   =/  speaker  (slaw %p ?~(job actor.u.observation actor.u.job))
   ?~  speaker  |
+  (speaker-still-granted u.speaker to.lane at.u.observation)
+::
+++  speaker-still-granted
+  |=  [speaker=@p to=destination:t observed=@da]
+  ^-  ?
   ::  The shared route outlives a sibling ownership change, so its cutoff
   ::  applies here as at admission.
-  =/  cutoff  (speaker-cut u.speaker (place:p to.lane))
-  =?  cutoff  (sibling:~(. ownership bowl) u.speaker)  (max cutoff sibling-owner-after)
+  =/  cutoff  (speaker-cut speaker (place:p to))
+  =?  cutoff  (sibling:~(. ownership bowl) speaker)  (max cutoff sibling-owner-after)
   ::  Input observed in the event of the change itself came after it: the
   ::  change drops and fences the work admitted before it, and an allow
   ::  admits the message it answers in that same event.
-  ?&  ?=(^ (speaker-grants u.speaker to.lane ~))
-      (gte at.u.observation cutoff)
+  ?&  ?=(^ (speaker-grants speaker to ~))
+      (gte observed cutoff)
   ==
 ::
 ++  read-profile
@@ -3752,6 +3763,7 @@
     [%channel-join @ @ @ ~]  (agent-channel-join wire sign)
     [%publications ~]  (agent-publications wire sign)
     [%head ~]  (agent-head wire sign)
+    [%preview ~]  (agent-preview sign)
     [%reaction @ ~]  (agent-reaction wire sign)
     [%tlon-tool @ ~]  (agent-tlon-tool wire sign)
     [%workspace @ ~]  (agent-workspace wire sign)
@@ -3857,6 +3869,35 @@
   ^+  cor
   ?.  (~(has by channel-grants.policy) nest)  cor
   (configure policy(channel-grants (~(del by channel-grants.policy) nest)) sibling-moon-owners)
+::
+::  Only an active top-level DM can publish transient text. Recheck the
+::  current binding and the same grant cutoff as the eventual publication.
+::
+++  agent-preview
+  |=  =sign:agent:gall
+  ^+  cor
+  ?.  &(enabled.policy =(our src):bowl)  cor
+  ?:  ?=(%kick -.sign)  watch-preview
+  ?.  ?=([%fact %noun *] sign)  cor
+  =/  update  !<(preview:hh q.cage.sign)
+  =/  lane  (~(get by lanes) sid.update)
+  ?~  lane  cor
+  =/  to  to.u.lane
+  ?.  ?=([%dm * ~] to)  cor
+  =/  route  (~(get by routes) sid.update)
+  ?.  &(?=(^ route) =(%ready phase.u.route))  cor
+  =/  hands  ledger
+  ?.  =(`input.update (~(get by active.hands) sid.update))  cor
+  =/  obs  (~(get by observations.hands) input.update)
+  ?.  ?&  ?=(^ obs)
+          =(%running phase.u.obs)
+          =(binding.u.obs binding.u.route)
+          =(actor.u.obs (scot %p who.to))
+          (speaker-still-granted who.to to at.u.obs)
+      ==
+    cor
+  =.  computing  (~(put by computing) (context:presence to) [now.bowl ~])
+  (emit (preview-card:presence our.bowl who.to input.update req.update text.update))
 ::
 ++  agent-head
   |=  [=wire =sign:agent:gall]
@@ -6707,6 +6748,16 @@
         (~(has by records.lens) input.publication)
     ==
     `(pointer:lens-codec our.bowl input.publication blob)
+  ::  Match the preview even if an independent command replies first.
+  ::  A scheduled run has no direct route of its own. On retry the original
+  ::  input still identifies the same answer.
+  =?  blob
+    ?&  ?=([%dm * ~] u.target)
+        =(%reply kind.publication)
+        (~(has by routes) sid.publication)
+        =((scot %p who.u.target) actor:(~(got by observations.hands) input.publication))
+    ==
+    (reply-blob:presence input.publication blob)
   =/  =wire  /publish/(scot %uv id)/(scot %ud attempt)
   =.  cor  (observe-request hands publication attempt)
   ::  A model list holds ids the provider chose. Parsed text could turn them

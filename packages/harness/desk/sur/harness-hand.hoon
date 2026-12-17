@@ -8,6 +8,9 @@
       actors=(list @t)
       enabled=?
   ==
+::  A full, replaceable answer prefix on the local /v1/hand-progress watch.
+::
++$  preview  [sid=session-id:h input=input-id:h req=@ud text=@t]
 +$  phase  ?(%queued %running %completed %failed %cancelled)
 +$  observation
   $:  binding=@t

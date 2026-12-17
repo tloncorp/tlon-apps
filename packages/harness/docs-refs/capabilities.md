@@ -47,6 +47,11 @@ See [provider authentication](acp.md#provider-authentication) and
 
 Tools depend on the conversation's permissions. `current_time` is always available (reporting local time and offset alongside UTC in the owner's private conversations when the owner timezone is configured, and UTC only in shared channels and other people's conversations whoever speaks). Direct owner turns also receive `set_timezone` to update the owner's IANA timezone.
 
+The calculator works with bounded integers. Harness asks the model to
+request independent calculations together so it can use both results on
+the next model turn. When one calculation needs the result of another,
+the model should wait for that result before making the next call.
+
 | Tool family | Access |
 | --- | --- |
 | Clay | Files under permitted desk/path prefixes |
