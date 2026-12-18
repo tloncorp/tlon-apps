@@ -33,6 +33,7 @@ import {
   getChannelTypeLabel,
   getGroupMemberCount,
   useBucketsChannelSubtitle,
+  useChannelTitle,
   useChatDescription,
   useChatTitle,
   useGroupTitle,
@@ -586,6 +587,48 @@ export function ChannelHeader({
           </>
         ) : null
       }
+    />
+  );
+}
+
+/**
+ * A channel's header while its screen waits for what the posts need, so the
+ * native header is in place as the screen slides in. It states what Channel's
+ * own header will for the same channel, which takes over without a change.
+ */
+export function ChannelLoadingHeader({
+  channel,
+  group,
+  goBack,
+  goToChatDetails,
+  goToSearch,
+  goToScheduledTasks,
+  isProjectMainChat,
+  projectPanel,
+}: {
+  channel: db.Channel;
+  group?: db.Group | null;
+  goBack?: () => void;
+  goToChatDetails?: () => void;
+  goToSearch?: () => void;
+  goToScheduledTasks?: () => void;
+  isProjectMainChat: boolean;
+  projectPanel?: { onPress: () => void; unreads: 'notify' | 'quiet' | null };
+}) {
+  const title = useChannelTitle(channel);
+  return (
+    <ChannelHeader
+      channel={channel}
+      group={group}
+      title={title ?? ''}
+      description=""
+      goBack={goBack}
+      goToChatDetails={goToChatDetails}
+      goToSearch={goToSearch}
+      goToScheduledTasks={goToScheduledTasks}
+      isProjectMainChat={isProjectMainChat}
+      projectPanel={projectPanel}
+      showSearchButton={isChatChannel(channel) && !projectPanel}
     />
   );
 }

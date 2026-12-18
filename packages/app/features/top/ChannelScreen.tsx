@@ -48,6 +48,7 @@ import {
 } from '../automations/useScheduledTasksEntry';
 import {
   Channel,
+  ChannelLoadingHeader,
   ChatOptionsProvider,
   InviteUsersSheet,
   useIsWindowNarrow,
@@ -1034,16 +1035,36 @@ export default function ChannelScreen(props: Props) {
 
   if (!channel || !isChannelReady) {
     return withProjectPanel(
-      <View
-        flex={1}
-        alignItems="center"
-        justifyContent="center"
-        testID="ConversationLoading"
-        accessibilityRole="progressbar"
-        accessibilityLabel="Loading conversation"
-      >
-        <LoadingSpinner />
-      </View>
+      <>
+        {channel?.groupId ? (
+          <ChannelLoadingHeader
+            channel={channel}
+            group={group}
+            goBack={
+              isWindowNarrow && !isTabRoot
+                ? navigationRef.current.goBack
+                : undefined
+            }
+            goToChatDetails={handleChatDetailsPressed}
+            goToSearch={navigateToSearch}
+            goToScheduledTasks={
+              scheduledTasks.visible ? handleGoToScheduledTasks : undefined
+            }
+            isProjectMainChat={isProjectMainChat}
+            projectPanel={project?.panel}
+          />
+        ) : null}
+        <View
+          flex={1}
+          alignItems="center"
+          justifyContent="center"
+          testID="ConversationLoading"
+          accessibilityRole="progressbar"
+          accessibilityLabel="Loading conversation"
+        >
+          <LoadingSpinner />
+        </View>
+      </>
     );
   }
 
