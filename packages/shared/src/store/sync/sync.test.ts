@@ -70,6 +70,7 @@ import {
   syncChannelThreadUnreads,
   handleAddPost,
   handleChatUpdate,
+  handleChannelsUpdate,
   handleDiscontinuity,
   handleDmStatus,
   retryDeskCompatibility,
@@ -655,6 +656,69 @@ test.each(['before', 'concurrently with'] as const)(
     expect((await db.getPost({ postId: parent.id }))?.replyCount).toBe(4);
   }
 );
+
+test('a deleted reply sets the parent count from the host summary', async () => {
+  const channelId = 'chat/~zod/reply-delete';
+  await db.insertChannels([{ id: channelId, type: 'chat' }]);
+  const parent = {
+    id: 'delete-parent',
+    channelId,
+    type: 'chat',
+    authorId: '~zod',
+    sentAt: 1000,
+    receivedAt: 1000,
+    sequenceNum: 1,
+    content: JSON.stringify([{ inline: ['parent'] }]),
+    replyCount: 2,
+    replyTime: 3000,
+    replyContactIds: ['~zod'],
+  } as db.Post;
+  // A confirmed reply keeps the time it was sent, under the host's id.
+  const replies = [2000, 3000].map(
+    (sentAt) =>
+      ({
+        id: `delete-reply-${sentAt}`,
+        parentId: parent.id,
+        channelId,
+        type: 'reply',
+        authorId: '~zod',
+        sentAt,
+        receivedAt: sentAt + 50,
+        sequenceNum: 0,
+        content: JSON.stringify([{ inline: [`reply ${sentAt}`] }]),
+      }) as db.Post
+  );
+  await db.insertChannelPosts({ posts: [{ ...parent, replies }] });
+
+  // The host's tombstone dates the reply by its id, not by when it was sent.
+  const tombstone = {
+    id: replies[1].id,
+    parentId: parent.id,
+    channelId,
+    type: 'reply',
+    authorId: '~zod',
+    sentAt: 3050,
+    receivedAt: 3050,
+    sequenceNum: null,
+    isDeleted: true,
+  } as db.Post;
+  await batchEffects('test:replyTombstone', (ctx) =>
+    handleChannelsUpdate(
+      {
+        type: 'addPost',
+        post: tombstone,
+        replyMeta: {
+          replyCount: 1,
+          replyTime: 2000,
+          replyContactIds: ['~zod'],
+        },
+      },
+      ctx
+    )
+  );
+
+  expect((await db.getPost({ postId: parent.id }))?.replyCount).toBe(1);
+});
 
 const inputData = [
   '0v4.00000.qd4mk.d4htu.er4b8.eao21',

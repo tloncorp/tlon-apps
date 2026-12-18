@@ -27,6 +27,7 @@ export interface MessageActionVisibilityContext {
   canStartDraft: boolean;
   channelType: db.Channel['type'];
   pinnedPostId?: string | null;
+  isThreadMuted?: boolean;
   post: {
     id: string;
     authorId: string;
@@ -101,6 +102,7 @@ export function isMessageActionVisible(
     canStartDraft,
     channelType,
     pinnedPostId,
+    isThreadMuted,
     post,
   }: MessageActionVisibilityContext
 ): boolean {
@@ -112,7 +114,11 @@ export function isMessageActionVisible(
     case 'startThread':
       return !post.deliveryStatus && !post.parentId;
     case 'muteThread':
-      return Boolean(post.parentId || (post.replyCount || 0) > 0);
+      // A muted thread keeps its mute after its last reply is deleted, and
+      // the next reply arrives muted unless it can be unmuted here.
+      return Boolean(
+        post.parentId || (post.replyCount || 0) > 0 || isThreadMuted
+      );
     case 'edit':
       return (
         post.authorId === currentUserId ||

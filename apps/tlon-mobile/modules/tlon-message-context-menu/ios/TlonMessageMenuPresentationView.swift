@@ -7,7 +7,7 @@ struct MenuLayout: Equatable {
 }
 
 // Presents the native message preview, reaction bar, and action list.
-final class TlonMessageMenuPresentationView: UIView, UIGestureRecognizerDelegate {
+public final class TlonMessageMenuPresentationView: UIView, UIGestureRecognizerDelegate {
     private enum Animation {
         static let presentationDuration: TimeInterval = 0.48
         static let presentationDamping: CGFloat = 0.82
@@ -71,7 +71,7 @@ final class TlonMessageMenuPresentationView: UIView, UIGestureRecognizerDelegate
     private var isDismissing = false
     private var appDidEnterBackgroundObserver: NSObjectProtocol?
 
-    init(
+    public init(
         sourceView: UIView,
         restingSourceFrame: CGRect?,
         actions: [TlonMessageMenuAction],
@@ -131,7 +131,7 @@ final class TlonMessageMenuPresentationView: UIView, UIGestureRecognizerDelegate
     }
 
     @available(*, unavailable)
-    required init?(coder _: NSCoder) {
+    public required init?(coder _: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -141,7 +141,7 @@ final class TlonMessageMenuPresentationView: UIView, UIGestureRecognizerDelegate
         }
     }
 
-    func present(in window: UIWindow) {
+    public func present(in window: UIWindow) {
         // The window-level overlay cannot use React Native's keyboard inset.
         // Dismiss the keyboard now and refresh the live source destination on
         // dismissal after KeyboardAvoidingView has finished its relayout.
@@ -291,7 +291,7 @@ final class TlonMessageMenuPresentationView: UIView, UIGestureRecognizerDelegate
             * (progress * (progress * 6 - 15) + 10)
     }
 
-    func updateGesture(at windowPoint: CGPoint, isSelecting: Bool) {
+    public func updateGesture(at windowPoint: CGPoint, isSelecting: Bool) {
         guard isSelecting, !isPresenting else {
             actionList.updateHighlight(at: nil)
             reactionBar?.updateHighlight(at: nil)
@@ -306,7 +306,7 @@ final class TlonMessageMenuPresentationView: UIView, UIGestureRecognizerDelegate
         }
     }
 
-    func finishGesture(at windowPoint: CGPoint, shouldSelect: Bool) {
+    public func finishGesture(at windowPoint: CGPoint, shouldSelect: Bool) {
         guard shouldSelect, !isPresenting else {
             actionList.updateHighlight(at: nil)
             reactionBar?.updateHighlight(at: nil)
@@ -341,11 +341,11 @@ final class TlonMessageMenuPresentationView: UIView, UIGestureRecognizerDelegate
         return viewLayer.convert(windowPoint, from: windowLayer)
     }
 
-    func dismiss() {
+    public func dismiss() {
         dismiss(with: nil)
     }
 
-    override func layoutSubviews() {
+    override public func layoutSubviews() {
         super.layoutSubviews()
 
         // The source snapshot and its resting frame belong to the geometry in
@@ -702,7 +702,7 @@ final class TlonMessageMenuPresentationView: UIView, UIGestureRecognizerDelegate
         dismiss()
     }
 
-    func gestureRecognizer(
+    public func gestureRecognizer(
         _: UIGestureRecognizer,
         shouldReceive touch: UITouch
     ) -> Bool {

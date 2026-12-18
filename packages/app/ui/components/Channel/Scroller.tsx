@@ -1,11 +1,11 @@
 import {
+  ChannelAction,
   PostCollectionLayoutType,
   configurationFromChannel,
   createDevLogger,
   layoutForType,
 } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
-import { isSameDay } from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
 import {
   DESKTOP_SIDEBAR_WIDTH,
@@ -45,6 +45,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { View, getTokens, styled, useStyle, useTheme } from 'tamagui';
 
 import { useLivePost } from '../../../hooks/useLivePost';
+import { useCanWrite } from '../../utils/channelUtils';
 import { useCurrentUserId } from '../../contexts/appDataContext';
 import type {
   A2UIActionCompletion,
@@ -60,7 +61,9 @@ import { EmojiPickerSheet } from '../Emoji';
 import { supportsLiquidGlass } from '../GlassSurface';
 import { ConversationScrollToBottomButton } from '../conversationScrollChrome';
 import { ChannelDivider } from './ChannelDivider';
+import { getHeldBackPost, getPostRowPlacement } from './postRowPlacement';
 import {
+  useConversationBottomInset,
   useConversationComposerLayout,
   useConversationKeyboardLiftStyle,
 } from './ConversationLayout';
@@ -80,6 +83,10 @@ import {
   useScrollDiagnosticsScope,
 } from './PostList/useScrollDiagnosticsScope';
 import { isVisibleChannelPost } from './postVisibility';
+import {
+  NativePostList,
+  isNativeMessageListAvailable,
+} from './NativeMessageList';
 import type { ScrollAnchor } from './scrollerTypes';
 
 const logger = createDevLogger('scroller', false);
@@ -227,6 +234,10 @@ const Scroller = forwardRef(
     }, [availableSpace, columns]);
 
     const [hasPressedGoToBottom, setHasPressedGoToBottom] = useState(false);
+    // A jump to the newest messages keeps the posts it started from while
+    // the channel loads the newest, which it shows as no posts at all, so the
+    // native list stays up and its rows can leave on screen.
+    const [jumpFrom, setJumpFrom] = useState<db.Post[] | null>(null);
     const [viewReactionsPost, setViewReactionsPost] = useState<null | db.Post>(
       null
     );
@@ -260,6 +271,14 @@ const Scroller = forwardRef(
 
     const pressedGoToBottom = useCallback(() => {
       setHasPressedGoToBottom(true);
+      // Started before the newest messages are asked for, so the rows on
+      // screen can leave as they go.
+      if (hasNewerPosts && posts?.length && listRef.current?.jumpToNewest) {
+        setJumpFrom(posts);
+        listRef.current.jumpToNewest();
+        onPressScrollToBottom?.();
+        return;
+      }
       onPressScrollToBottom?.();
 
       if (listRef.current && !isLoading) {
@@ -267,7 +286,7 @@ const Scroller = forwardRef(
           listRef.current?.scrollToEnd({ animated: true });
         });
       }
-    }, [isLoading, onPressScrollToBottom]);
+    }, [hasNewerPosts, isLoading, onPressScrollToBottom, posts]);
 
     const activeMessageRefs = useRef<
       Record<string, RefObject<ViewInstance | null>>
@@ -291,9 +310,10 @@ const Scroller = forwardRef(
 
     const theme = useTheme();
 
+    const shownSourcePosts = posts ?? jumpFrom;
     const visiblePosts = useMemo(
       () =>
-        posts?.filter((post) =>
+        shownSourcePosts?.filter((post) =>
           isVisibleChannelPost(
             post,
             currentUserId,
@@ -301,26 +321,18 @@ const Scroller = forwardRef(
             group?.hostUserId
           )
         ),
-      [channel.id, currentUserId, group?.hostUserId, posts]
+      [channel.id, currentUserId, group?.hostUserId, shownSourcePosts]
     );
 
-    // A message's date line, author heading and spacing depend on the message
-    // before it. The oldest loaded one has nothing to compare with, so it
-    // shows all of them, then drops what it does not need once the page
-    // before it arrives: a row on screen changing height. So while a native
-    // conversation has older history to load, its oldest loaded message is
-    // kept back as the one the next message is compared with, and is shown
-    // when its own page arrives.
-    const oldestLoadedPost = visiblePosts?.[0];
     const heldBackPost =
       Platform.OS !== 'web' &&
-      usesConversationPostList({ collectionLayoutType }) &&
-      hasOlderPosts &&
-      oldestLoadedPost &&
-      visiblePosts.length > 1 &&
-      oldestLoadedPost.id !== anchor?.postId &&
-      oldestLoadedPost.id !== firstUnreadId
-        ? oldestLoadedPost
+      usesConversationPostList({ collectionLayoutType })
+        ? getHeldBackPost({
+            posts: visiblePosts,
+            hasOlderPosts,
+            anchorPostId: anchor?.postId,
+            firstUnreadId,
+          })
         : null;
     const shownPosts = useMemo(
       () => (heldBackPost ? visiblePosts?.slice(1) : visiblePosts),
@@ -344,6 +356,40 @@ const Scroller = forwardRef(
       [anchorToEnd, currentUserId, shownPosts]
     );
 
+    // Chats, DMs and threads are drawn by the native message list where it
+    // exists, but not where the list has a header (a gallery or notebook
+    // post's page).
+    const usesNativeList =
+      isNativeMessageListAvailable &&
+      collectionLayoutType === 'compact-list-bottom-to-top' &&
+      !listHeaderComponent;
+    const canWrite = useCanWrite(channel, currentUserId);
+    const nativeKeyboardOpenedOffset = useConversationBottomInset();
+    // The posts a row shows selected, as renderItem below decides it.
+    const nativeHighlightPostIds = useMemo(
+      () =>
+        [
+          anchor?.type === 'selected' ? anchor.postId : null,
+          highlightPostId,
+          contextLensSelectedPostId,
+        ].filter((id): id is string => id != null),
+      [anchor, highlightPostId, contextLensSelectedPostId]
+    );
+    const nativePostActionIds = useMemo(
+      () => ChannelAction.channelActionIdsFor({ channel, canWrite }),
+      [canWrite, channel]
+    );
+    const nativeActionCompletions = useMemo(
+      () =>
+        new Map(
+          (shownPosts ?? []).map((post, index) => [
+            post.id,
+            a2uiActionCompletions[index],
+          ])
+        ),
+      [a2uiActionCompletions, shownPosts]
+    );
+
     const style = useMemo(() => {
       return {
         backgroundColor: theme.background.val,
@@ -358,35 +404,19 @@ const Scroller = forwardRef(
         item: PostWithNeighbors;
         index: number;
       }) => {
-        const isFirstPostOfDay = !isSameDay(
-          post.receivedAt ?? 0,
-          previous?.receivedAt ?? 0
-        );
-        // The gap between one person's messages and the next person's belongs
-        // to the later message. Hung below the earlier one, it only appeared
-        // once the next message arrived, which resized a row already on
-        // screen and nudged the conversation a frame after each append.
-        const isFirstPostOfBlock =
-          previous != null &&
-          (previous.type === 'chat' || previous.type === 'reply') &&
-          (previous.authorId !== post.authorId || isFirstPostOfDay);
-        const isFirstUnread = post.id === firstUnreadId;
         const before = itemsBeforePost?.get(post.id);
-        // The post a conversation opens on always names its author. It can be
-        // the oldest one loaded, with the post before it still to arrive, and
-        // a heading that came and went with that post would resize the row
-        // the reader was just taken to.
-        const isOpeningPost = isFirstUnread || post.id === anchor?.postId;
-        const showAuthor =
-          post.type === 'note' ||
-          post.type === 'block' ||
-          !previous ||
-          previous?.authorId !== post.authorId ||
-          previous?.type === 'notice' ||
-          previous?.isDeleted === true ||
-          isFirstPostOfDay ||
-          isOpeningPost ||
-          before != null;
+        const {
+          isFirstPostOfDay,
+          isFirstPostOfBlock,
+          isFirstUnread,
+          showAuthor,
+        } = getPostRowPlacement({
+          post,
+          previous,
+          firstUnreadId,
+          anchorPostId: anchor?.postId,
+          hasContentBefore: before != null,
+        });
         const isSelected =
           (anchor?.type === 'selected' && anchor.postId === post.id) ||
           highlightPostId === post.id ||
@@ -607,6 +637,22 @@ const Scroller = forwardRef(
       null
     );
     const readyToDisplayPosts = completedAnchorKey === anchorKey;
+    // The jump is over once other posts are in and placed, or after a while
+    // if they never come.
+    useEffect(() => {
+      if (!jumpFrom) return;
+      if (
+        posts?.length &&
+        readyToDisplayPosts &&
+        (posts[0].id !== jumpFrom[0].id ||
+          posts.at(-1)?.id !== jumpFrom.at(-1)?.id)
+      ) {
+        setJumpFrom(null);
+        return;
+      }
+      const timeout = setTimeout(() => setJumpFrom(null), 4000);
+      return () => clearTimeout(timeout);
+    }, [jumpFrom, posts, readyToDisplayPosts]);
     useEffect(() => {
       if (readyToDisplayPosts) {
         onReadyToDisplay?.();
@@ -771,7 +817,52 @@ const Scroller = forwardRef(
         {channel.type === 'chat' && !!visiblePosts?.length && (
           <RememberGroupAgent channel={channel} />
         )}
-        {postsWithNeighbors != null && (
+        {usesNativeList && visiblePosts != null && (
+          <NativePostList
+            ref={listRef}
+            posts={visiblePosts}
+            anchor={anchor}
+            hasOlderPosts={hasOlderPosts}
+            hasNewerPosts={hasNewerPosts}
+            isLoading={isLoading}
+            anchorToEnd={anchorToEnd}
+            firstUnreadId={firstUnreadId}
+            unreadCount={unreadCount}
+            showDividers={showDividers}
+            showReplies={showReplies}
+            contentInsets={contentInsets}
+            keyboardOpenedOffset={nativeKeyboardOpenedOffset}
+            highlightPostIds={nativeHighlightPostIds}
+            scrollEnabled={!editingPost}
+            postActionIds={nativePostActionIds}
+            canWrite={canWrite}
+            a2uiActionCompletions={nativeActionCompletions}
+            renderEmptyComponent={renderEmptyComponent}
+            footer={listBottomComponent}
+            itemsBeforePost={itemsBeforePost}
+            onPressPost={onPressPost}
+            onStartReached={handleStartReached}
+            onEndReached={handleEndReached}
+            onInitialScrollPending={onInitialScrollPending}
+            onInitialScrollCompleted={onInitialScrollCompleted}
+            onScrolledToBottom={onScrolledToBottom}
+            onScrolledAwayFromBottom={onScrolledAwayFromBottom}
+            onPressImage={onPressImage}
+            onPressReplies={onPressReplies}
+            onPressRetry={onPressRetry}
+            onPressBotRun={handlePressBotRun}
+            onPressEdit={(livePost) => {
+              setEditingPost?.(livePost);
+              setActiveMessage(null);
+            }}
+            onViewReactions={setViewReactionsPost}
+            onShowEmojiPicker={(livePost) => {
+              setActiveMessage(livePost);
+              setEmojiPickerOpen(true);
+            }}
+          />
+        )}
+        {!usesNativeList && postsWithNeighbors != null && (
           <PostList
             anchor={anchor}
             channel={channel}
@@ -815,7 +906,8 @@ const Scroller = forwardRef(
         )}
         {postsWithNeighbors != null &&
           postsWithNeighbors.length > 0 &&
-          !readyToDisplayPosts && (
+          !readyToDisplayPosts &&
+          !jumpFrom && (
             <View
               position="absolute"
               inset={0}

@@ -12,7 +12,12 @@ import {
   getChannelIdType,
   isGroupChannelId,
 } from './apiUtils';
-import { toPostData, toPostReplyData, toReactionsData } from './postsApi';
+import {
+  toPostData,
+  toPostReplyData,
+  toReactionsData,
+  toReplyMeta,
+} from './postsApi';
 import {
   channels,
   chat,
@@ -26,7 +31,11 @@ import {
 
 const logger = createDevLogger('channelsApi', false);
 
-export type AddPostUpdate = { type: 'addPost'; post: db.Post };
+export type AddPostUpdate = {
+  type: 'addPost';
+  post: db.Post;
+  replyMeta?: db.ReplyMeta | null;
+};
 export type PostReactionsUpdate = {
   type: 'updateReactions';
   postId: string;
@@ -316,6 +325,9 @@ export const toChannelsUpdate = (
             return {
               type: 'addPost',
               post: toPostReplyData(channelId, postId, replyResponse.set),
+              replyMeta: toReplyMeta(
+                channelEvent.response.post['r-post'].reply.meta
+              ),
             };
           }
 

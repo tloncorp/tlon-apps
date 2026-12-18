@@ -25,7 +25,7 @@ const multilineMessageFadeIn: TimingTransition = {
   easing: 'easeInOut',
 };
 
-function getMessageFadeIn(content: unknown): TimingTransition {
+export function getMessageFadeIn(content: unknown): TimingTransition {
   try {
     // The stored text preview flattens line breaks. Read the message body so
     // paragraphs, blank lines and inline breaks all get the multiline timing.

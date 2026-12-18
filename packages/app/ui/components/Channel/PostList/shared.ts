@@ -85,6 +85,11 @@ function computePostRowType(post: db.Post) {
 export interface PostListMethods {
   scrollToStart: (opts: { animated?: boolean }) => void;
   scrollToEnd: (opts: { animated?: boolean }) => void;
+  /**
+   * Shows the newest messages when they are not loaded yet, before the
+   * channel loads them; lists without it scroll to their end instead.
+   */
+  jumpToNewest?: () => void;
   scrollToPost: (opts: {
     postId: string;
     animated?: boolean;

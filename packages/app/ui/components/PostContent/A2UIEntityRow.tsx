@@ -8,19 +8,22 @@ import { ContactAvatar } from '../Avatar';
 import { GroupAvatar } from '../GroupAvatar';
 import { A2UI_TYPE } from './a2uiCardParts';
 
-const AVATAR_GAP = 10;
+export const A2UI_ENTITY_AVATAR_GAP = 10;
 
 /**
  * A request inside a list of requests, which holds its own answers, gets the
  * smaller avatar, as in the design.
  */
-function getAvatarSize(compact: boolean) {
+export function getA2UIEntityAvatarSize(compact: boolean) {
   return compact ? '$3xl' : '$3.5xl';
 }
 
 /** Width of the avatar plus the gap after it, for text lined up under a name. */
 export function getA2UIEntityIndent(compact = false) {
-  return getTokenValue(getAvatarSize(compact), 'size') + AVATAR_GAP;
+  return (
+    getTokenValue(getA2UIEntityAvatarSize(compact), 'size') +
+    A2UI_ENTITY_AVATAR_GAP
+  );
 }
 
 /**
@@ -70,7 +73,10 @@ function ShipRow({
   return (
     <EntityLayout
       avatar={
-        <ContactAvatar contactId={entity.id} size={getAvatarSize(compact)} />
+        <ContactAvatar
+          contactId={entity.id}
+          size={getA2UIEntityAvatarSize(compact)}
+        />
       }
       compact={compact}
       detail={detail}
@@ -96,7 +102,7 @@ function GroupRow({
       avatar={
         <GroupAvatar
           model={group ?? { id: entity.id, title }}
-          size={getAvatarSize(compact)}
+          size={getA2UIEntityAvatarSize(compact)}
         />
       }
       compact={compact}
@@ -129,7 +135,7 @@ function EntityLayout({
   return (
     <XStack
       marginTop={marginTop}
-      gap={AVATAR_GAP}
+      gap={A2UI_ENTITY_AVATAR_GAP}
       // A compact row's second line can wrap, so the avatar stays at the top.
       alignItems={compact ? 'flex-start' : 'center'}
       accessible
