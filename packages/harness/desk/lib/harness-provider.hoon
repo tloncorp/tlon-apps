@@ -5,9 +5,9 @@
 /+  hl=harness, ht=harness-tools, failure=harness-failure,
     context=harness-context, memory=harness-memory, capture=harness-memory-capture,
     w=harness-provider-wire, anthropic=harness-anthropic, text=harness-text
-/+  runner=harness-runner, tg=harness-tlon-guide
+/+  runner=harness-runner, tg=harness-tlon-guide, tc=harness-tool-context
 |%
-+$  model-info  [id=@t context=(unit @ud)]
++$  model-info  [id=@t context=(unit @ud) preferred=(unit @ud)]
 ::  $guide: whether a request gets +with-guide's additions, in which form
 ::  of +tlon-paragraph (%private in the owner's private conversations,
 ::  %shared in any other), and whether the turn's servers serve the document
@@ -31,13 +31,14 @@
   =/  additions
     =/  items  items.view
     =/  positions  positions.view
-    |-  ^-  (list item:h)
-        ?~  items  ~
-        ?~  positions  items
-        ?:  (gth i.positions at.u.measured)  items
+    |-  ^-  [items=(list item:h) positions=(list @ud)]
+        ?~  items  [~ ~]
+        ?~  positions  [items ~]
+        ?:  (gth i.positions at.u.measured)  [items positions]
         $(items t.items, positions t.positions)
   =/  overhead  (encoded-bytes view(items ~, summary ~) %turn skills reference guide)
-  =/  encoded  (encoded-bytes view(items additions, summary ~) %turn skills reference guide)
+  =.  view  view(items items.additions, positions positions.additions, summary ~)
+  =/  encoded  (encoded-bytes view %turn skills reference guide)
   =/  growth  (sub encoded (min encoded overhead))
   (add prompt.usage.u.measured (max completion.usage.u.measured growth))
 ::  Read one successful turn and its matching dispatch boundary. Checkpoint
@@ -124,6 +125,7 @@
           show=?  last=?
       ==
   ^-  json
+  =?  items.view  =(%turn kind)  (project:tc view)
   =.  reference  (carried view kind reference)
   =?  view  =(%memory kind)  view(tools.config ~, memory ~)
   =?  view  =(%compaction kind)
@@ -1256,7 +1258,9 @@
     ?:  ?=([~ %s *] slug)  `p.u.slug
     ?:(?=([~ %s *] model) `p.u.model ~)
   ?~  name  ~
-  `[u.name (model-context p.item)]
+  =/  capacity  (model-context p.item)
+  =/  preferred  (json-ud (~(get by p.item) 'context_window'))
+  `[u.name capacity preferred]
 ::  Subscription catalogs also advertise image/audio backends. Only language
 ::  models can serve a Harness conversation through the Responses transport.
 ::

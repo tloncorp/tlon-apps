@@ -45,7 +45,7 @@ hands use the same command interpreter; adapters do not implement command logic.
 | `/models <provider> [page\|all]` | List the provider's models as the `<provider>/<id>` strings `/model` takes, sorted by id, 20 per page (pages 1 to 1,000,000), or all of them in one reply. Refused while zero data retention is on and the provider named is not OpenRouter, as `/model` would refuse its models. The catalog is the one selecting the provider would use. Only conversation hands can deliver the list; an ACP prompt or the local UI gets a refusal and can use `harness/provider/models`. |
 | `/zdr` | Show whether the next request requires zero data retention and whose setting asks for it. |
 | `/zdr on` / `/zdr off` | Require zero data retention for this conversation, or stop requiring it. `/zdr on` is refused when the model the conversation would use next is not on OpenRouter; `/zdr off` is not. When the defaults or the conversation's source require it, `/zdr off` says that requests here still do. |
-| `/context` | Inspect the encoded-request estimate, input/output budgets, retained context and compaction usage. |
+| `/context`, `/context long`, `/context default` | Inspect the estimate, budgets and compaction usage. The owner can switch between the full model window and the default working window. |
 | `/compact` | Summarize older complete exchanges through the configured summary route; retain the recent turn and full transcript. |
 | `/new` | Start a new session in this conversation: later requests carry no earlier message or checkpoint. Settings, memory, schedules and the full transcript are kept. See [starting a new session](context-and-memory.md#starting-a-new-session). |
 | `/memory [query]` | Inspect or search the memories this conversation sees. |
@@ -306,7 +306,9 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/hand`
 - `harness/cron` — optional `{binding}`; shared jobs across hands.
   `initialize` advertises `_meta["harness/cron"]` version 1 with capabilities
-  `prompt`, `reminder`, `silent` and `tool-limit`. With `silent`, a prompt job takes
+  `prompt`, `reminder`, `silent`, `tool-limit` and `context-mode`. With
+  `context-mode`, new recurring prompts accept `args.contextMode` of
+  `isolated` (default) or `continuous`. With `silent`, a prompt job takes
   a `deliveryMode` of `announce` or `none`. See [scheduling](scheduling.md).
 - `harness/cron/add` — `{id, binding, actor, kind, args}`; idempotent bounded job creation.
   With `tool-limit`, this method accepts an optional `args.toolLimit` array

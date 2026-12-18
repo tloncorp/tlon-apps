@@ -90,6 +90,23 @@ visit every candidate segment; status, conversation listing, schema aggregation
 and synchronization visit the scope/session directory. Search limits do not bound
 stored history, replay time, or backups.
 
+### Tool results in model requests
+
+In indexed conversations with `lcm_read`, turn requests preview tool results
+over 16 KiB at a UTF-8 boundary within 12,000 bytes. The preview names the
+original event for `lcm_read` and points to `nextOffset` for paging. Recovery
+pages and `read_skill` instructions stay intact. A single-event tool read in
+the current conversation can page the retained result immediately, even
+while indexing is pending. Its `record` metadata is null until indexed.
+The journal, corpus and checkpoint inputs keep the original content.
+
+The active and latest completed exchanges keep their previews. Earlier successful
+fetches, web searches and ordinary Kernel browser results of at least 2 KiB
+can shrink to just the event reference. To preserve cached prefixes, this
+happens oldest first in batches saving at least 32 KiB. Call IDs and result
+order stay intact. Budget estimates use projected additions and conservatively
+keep the previous measured prefix cost until the next usage report.
+
 ## Compaction planning and acceptance
 
 `lib/harness-context.hoon` owns pure budgeting, source selection and validation;
@@ -115,12 +132,19 @@ invalidates the measurement. Without a matching report, the codec uses rounded
 bytes/4, not exact tokenization. Summary requests use that encoding estimate for
 their selected source spans. Chat Completions receives the output cap; the Codex
 subscription route manages its own output. `/context` identifies measured versus
-unmeasured budgeting and labels the window as catalog-or-fallback.
+unmeasured budgeting and shows the working window and model capacity.
 
-Model catalogs supply the selected route's capacity. `max_context_window` takes
-precedence over a catalog's default `context_window`; the request budget still
-reserves output and safety headroom. Saving a model selection waits for its
-catalog lookup. Reloading the agent refreshes configured provider catalogs and
+Harness uses the selected route's `context_window` as the working window when
+available, bounded by the model's capacity (`max_context_window` when supplied).
+With only a capacity or fallback, the working window is at most 272,000 tokens.
+For that window, the input budget is 240,704 tokens. The owner can use
+`/context long` to use the full model window for this conversation and
+`/context default` to restore the normal policy. The setting survives reloads
+and model changes. Neither command restores already summarized exchanges.
+Connected runners require a stable message prefix, so they keep their
+original window and full tool results.
+
+Saving a model selection waits for its catalog lookup. Reloading the agent refreshes configured provider catalogs and
 updates saved defaults, peer and summary models, and existing conversations.
 A catalog capacity update preserves the hosted model settings revision, so a
 user can apply another model selection with the revision from the previous save.
@@ -151,12 +175,14 @@ as too large for its model never fails over; a refused turn compacts instead
 
 Before inference, compaction compares the usage-based context budget with
 `window - output-budget - floor(window / 10)`. Requests above this threshold
-are summarized first. The window follows the session's model configuration,
-so switching models changes the next decision.
+trigger compaction. A fresh request without an eligible history prefix can
+exceed the working target if it still fits the model's input budget. The
+same applies if the summary model cannot fit even the oldest complete exchange.
+Switching models changes the next decision.
 
-Selection aims to retain recent exchanges using one third of the input budget,
-alongside summaries and other prompt material. The resulting request is measured
-again. There is no separate fixed context cap or UI context-size control.
+Selection targets one third of the working input budget, up to 32,000 tokens
+of recent exchanges alongside summaries and other prompt material. The
+resulting request is measured again.
 
 Selection first chooses complete historical exchanges while keeping the latest
 completed exchange and unanswered input. If no older exchange is available, it

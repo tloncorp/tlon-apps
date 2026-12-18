@@ -23,12 +23,35 @@
   ==
 ++  test-reported-usage-triggers-compaction-despite-small-byte-estimate
   =/  v  (replay history)
-  =/  inspected  (inspect:hs [history 3] ~ *config:h)
+  =/  inspected  (inspect:hs [history 3] ~ *config:h |=(c=config:h max-context.c))
   %-  expect
   !>  ?&  (lth (estimate:hp v %turn ~ ~ %none) (input-budget:ctx max-context.config.v))
           (gte (est-tokens:hp v ~ history ~ %none) 900.146)
           ?=([~ %compact ~] (next:hs v ~ history ~ %none))
           ?=([~ %compact ~] next.inspected)
+      ==
+++  test-working-window-compacts-before-the-provider-ceiling
+  =/  log=(list event:h)
+    :~  [%input-admitted [%user 'Continue']]
+        [%llm-completed 2 %stop [250.000 20] [%assistant 'Done' ~]]
+        [%llm-routed 2 config]
+        [%llm-requested 2 %turn]
+        [%input-admitted [%user 'Start']]
+        [%config-replaced (pin:hl config)]
+    ==
+  =/  v  (replay log)
+  %-  expect
+  !>  ?&  =(240.704 (input-budget:ctx 272.000))
+          ?=([~ %compact ~] (next-within:hs v ~ log ~ %none 272.000))
+          ?=([~ %turn ~] (next-within:hs v ~ log ~ %none 872.000))
+      ==
+++  test-fresh-input-can-exceed-the-target-within-the-provider-budget
+  =/  log=(list event:h)
+    ~[[%input-admitted [%user 'Hello']] [%config-replaced (pin:hl config)]]
+  =/  v  (replay log)
+  %-  expect
+  !>  ?&  ?=([~ %turn ~] (next-within:hs v ~ log ~ %none 1))
+          ?=([~ %compact ~] (next-within:hs v(max-context.config 1) ~ log ~ %none 1))
       ==
 ++  test-measurement-matches-the-request-boundary
   (expect-eq !>(`[at=3 usage=`usage:h`[900.146 367]]) !>((reported-usage:hp history config)))

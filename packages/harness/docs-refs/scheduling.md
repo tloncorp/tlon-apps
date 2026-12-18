@@ -76,6 +76,23 @@ its only output, so a reminder refuses `none`, whoever asks. Listings give each
 row's `deliveryMode`; a row's `delivery` is still the status of its last run's
 publication.
 
+New recurring prompts default to `contextMode: "isolated"`. Each occurrence
+starts a fresh model transcript in the same run session. A per-task checkpoint
+supplies the start time of the last successful run and the first 4 KiB of the latest
+non-silent result, marked as data. This records execution, so check the
+delivery receipt before assuming a recipient saw the result. A quiet success
+advances the time and keeps the result. Failures, truncated responses and cancellations leave
+both untouched. A retry resumes the failed run with its tool results.
+The journal and receipts remain available for inspection.
+
+Set `contextMode: "continuous"` at creation for work that needs the previous
+transcript. Connected runners require continuous context to verify their
+saved history. They default to continuous and reject explicit isolation.
+If an isolated job later switches to a connected runner, it pauses before
+the next run without spending a run. Existing schedules stay continuous. Edits preserve the mode.
+Schedule JSON lists the mode without exposing the checkpoint. One-time
+prompts and literal reminders take no context mode.
+
 Scheduled agents receive the source configuration and permitted tools, not its
 transcript or document membership. A source conversation that uses the default
 model gives its schedule the default in force when each run starts; one with a
@@ -565,7 +582,9 @@ work. Repeating a create with the same id and payload returns the existing job;
 a conflicting payload is rejected. `kind` is `prompt` or `reminder`, and `args`
 contains that tool's fields, `deliveryMode` included. `initialize` advertises
 `_meta["harness/cron"]` version 1 with capabilities `prompt`, `reminder`,
-`silent` and `tool-limit`. The `silent` capability enables `deliveryMode`.
+`silent`, `tool-limit` and `context-mode`. The `silent` capability enables
+`deliveryMode`. The `context-mode` capability enables `args.contextMode`
+for recurring prompts and indicates that they default to isolated runs.
 With `tool-limit`, `args.toolLimit` restricts what the job can call when it runs.
 On a Tlon binding, the `actor` must be the bot's owner. The source binding
 supplies the hand, destination and source session. Callers cannot replace
