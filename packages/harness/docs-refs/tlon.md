@@ -2850,6 +2850,32 @@ list is held, Messenger shows the old tasks with nothing saying they are held,
 and a delete of one answers `not-found`, so its row disappears and comes back
 on refresh.
 
+### Slash commands in Tlon Messenger
+
+The hand gives this ship's Steward the bot's slash commands, and Steward
+mirrors them to the owner's ship for the owner's clients to list. The list is
+the commands the runtime advertises to ACP clients, then the owner's approval
+commands (`+orders` in `desk/lib/harness-tlon-approval.hoon`), built from those
+two tables by `desk/lib/harness-tlon-commands.hoon`. A command is marked
+owner-only when every form of it is the owner's alone: `/models`, `/compact`,
+`/new`, `/remember`, `/forget` and every approval command. `/work` is not,
+since a DM partner keeps it under their own Workspace permissions, nor are
+`/model` and `/memory`, whose bare forms only read. `/zdr` and `/proactive`
+are not listed.
+
+While the hand is enabled and Steward runs, it pokes Steward
+`%steward-commands-action-1` `%project` with the whole list once per load, on
+its `/boot` wake, and again on every hourly heartbeat. It keeps no record of
+what it sent, and Steward ignores a list it already holds, so a Steward that
+gains the commands module gets the list within an hour without a restart. It
+never reads the list back from Steward. A Steward that predates the module
+refuses the poke, as Steward does a list outside its limits; the refusal of the
+load's poke is logged and reported once as `harness.adapter.rejected` with
+hook `steward_commands`, and a heartbeat's is ignored. So a bot whose Tlon
+predates the module reports one refusal per load until it is updated. A hand
+enabled after its load sends the list at its next heartbeat, and one disabled
+after sending it leaves the list in Steward.
+
 ## Testing
 
 `tests-js/tlon-membership-conformance.mjs` uses two disposable ships to check
