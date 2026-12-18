@@ -453,16 +453,32 @@ The same grant also covers:
   Private and secret groups need the host or an admin. Joining through someone
   else's link needs the invite provider's HTTP API and is not offered.
 - Group buckets: `list_buckets`, `list_bucket_files`, `search_bucket_files`,
-  `create_bucket`, `create_bucket_folder`, `rename_bucket_entry`,
-  `move_bucket_entry`, `delete_bucket_folder` (empty folders) and
-  `set_bucket_writers`. Changes go to this ship's `%buckets`, which forwards
-  them to the host. A bucket's host must be a planet.
+  `bucket_file_url`, `create_bucket`, `create_bucket_folder`,
+  `rename_bucket_entry`, `move_bucket_entry`, `delete_bucket_folder` (empty
+  folders) and `set_bucket_writers`. Changes go to this ship's `%buckets`,
+  which forwards them to the host. A bucket's host must be a planet. Deleting
+  a single file is done in the app.
+- `bucket_file_url(bucket,entry_id)` links to one ready file. It asks this
+  ship's `%buckets` for the bucket's read token, watching `/v1/requests`
+  before it pokes `%issue-bucket-read`, then exchanges the token at the
+  broker's `read-grant` endpoint, the base `%buckets` serves at
+  `/x/v1/broker/base`, with one HTTP request that follows no redirects and
+  whose answer is limited to 16,384 bytes. It returns the file's `name`,
+  `mime` and `size`, an `https://` `url` of at most 8,192 bytes and the
+  broker's `expires`, after which the link stops working. Text is read with
+  `http_fetch` and its `offset`, PDF, Office and ZIP files with the
+  `doc-inspector` MCP server. Calls for the same bucket that wait at the same
+  time share one token request. The bot reads only buckets its own ship may
+  read: there is no `account=owner`, and a refused token or a 401 or 403
+  from the broker is a `failed:` result, as is a call with no answer within
+  a minute. The token appears in no result or log; the link appears only in
+  this result, which, like any tool result, is kept in the conversation's
+  record.
 - `upload_to_bucket(bucket,url,folder_id?,name?)` copies a public HTTPS
   file to a bucket using the host's signed upload grant. Omit `folder_id`
   for the root. The result includes `entry_id` once the host confirms the
   upload. If the final reply is lost, the host may have published the file.
-  Check the bucket before retrying an uncertain upload. Read file contents
-  in the app.
+  Check the bucket before retrying an uncertain upload.
 - `delete_bucket(bucket,confirm=bucket)` removes the bucket and all its
   contents. It requires group admin authority and explicit user authorization.
 - `delete_upload(url,confirm=url)` deletes a Harness upload from this ship's

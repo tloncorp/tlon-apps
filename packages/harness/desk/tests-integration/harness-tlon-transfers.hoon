@@ -74,6 +74,8 @@
     ?:  ?=([%gx @ %harness @ %tool-call *] path)
       `!>(`(unit tool-authority:ad)``[call:request ~])
     ?:  ?=([%gu @ %buckets *] path)  `!>(&)
+    ?:  ?=([%gx @ %buckets @ %v1 %buckets %noun ~] path)
+      `!>(`(list summary:b)`~[%*(. *summary:b flag [~nec %files])])
     ?:  ?=([%gx @ %buckets *] path)
       `!>(`response:b`[%snapshot [~nec %files] *bucket-state:b])
     `!>(|)
