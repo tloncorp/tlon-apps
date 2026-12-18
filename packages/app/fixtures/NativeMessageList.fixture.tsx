@@ -17,11 +17,13 @@ import {
   NativeMessageList,
   type NativeMessageListHandle,
   type NativeMessageListLayoutReport,
+  isNativeMessageListAvailable,
+} from '../ui/components/Channel/NativeMessageList';
+import {
   buildNativeAvatar,
   buildNativeMessageRows,
   createNativeMessageRowCache,
-  isNativeMessageListAvailable,
-} from '../ui/components/Channel/NativeMessageList';
+} from '../ui/components/Channel/NativeMessageList/messageRows';
 import { resolveContactNameProps } from '../ui/components/contactNameResolver';
 import { FixtureWrapper } from './FixtureWrapper';
 import {

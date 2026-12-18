@@ -13,18 +13,22 @@ import { getTokens, useThemeName } from 'tamagui';
 import { ChannelDivider, ChatMessage, ScrollView, Theme, View } from '../ui';
 import {
   NativeMessageList,
+  type NativeMessageListHandle,
+} from '../ui/components/Channel/NativeMessageList';
+import {
   buildNativeAvatar,
   buildNativeMessageRows,
   createNativeMessageRowCache,
   nativeRowContactIds,
-  useNativeCards,
-  type NativeMessageListHandle,
+} from '../ui/components/Channel/NativeMessageList/messageRows';
+import { useNativeCards } from '../ui/components/Channel/NativeMessageList/nativeCards';
+import { useNativeFeedback } from '../ui/components/Channel/NativeMessageList/nativeFeedback';
+import { useNativeReferences } from '../ui/components/Channel/NativeMessageList/nativeReferences';
+import { useNativeRowMenu } from '../ui/components/Channel/NativeMessageList/nativeRowMenu';
+import {
   type NativeRowPress,
-  useNativeFeedback,
-  useNativeReferences,
-  useNativeRowMenu,
   useNativeRowPresses,
-} from '../ui/components/Channel/NativeMessageList';
+} from '../ui/components/Channel/NativeMessageList/nativeRowPresses';
 import { useNativeBrowserCards } from '../ui/components/Channel/NativeMessageList/nativeBrowserCards';
 import { PostBlockSeparator } from '../ui/components/Channel/Scroller';
 import { getPostRowPlacement } from '../ui/components/Channel/postRowPlacement';
