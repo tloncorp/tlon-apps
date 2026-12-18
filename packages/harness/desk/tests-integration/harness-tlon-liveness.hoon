@@ -32,7 +32,7 @@
   =/  m  (mare ,(list contact:ct))
   =/  n  (mare ,(list card))
   ^-  form:m
-  =/  saved=state-13:t  *state-13:t
+  =/  saved=state-14:t  *state-14:t
   =.  saved
     %=  saved  owner-initialized  1  policy  [enabled `~zod ~ %mentions ~ ~ ~ ~ & ~ ~]  watching  &
       activity-through  ~2026.10.1

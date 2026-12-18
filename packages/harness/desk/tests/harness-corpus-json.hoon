@@ -45,6 +45,11 @@
       (expect-eq !>(~) !>((chunk:cj body 12.000)))
       (expect-eq !>(~) !>((chunk:cj body 99.999)))
   ==
+++  test-unset-summary-models-explain-the-defaults
+  =/  info  (models-json:cj *summary-models:h)
+  ?>  ?=(%o -.info)
+  (expect !>(?=([~ %s *] (~(get by p.info) 'note'))))
+::
 ++  test-optional-models-roundtrip-without-secrets
   =/  cfg  *config:h
   =.  cfg  cfg(key 'secret', system 'private', model 'summary-model')

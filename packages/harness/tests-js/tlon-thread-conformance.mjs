@@ -15,7 +15,7 @@ assert.ok(peerUrl && nest && process.env.PEER_COOKIE)
 const row = (await readFile(process.env.PEER_COOKIE, 'utf8')).split('\n').find((r) => /\turbauth-~/.test(r)).split('\t')
 const peerCookie = `${row[5]}=${row[6]}`, peer = row[5].slice('urbauth-'.length)
 const ship = cookie.split('=')[0].slice('urbauth-'.length), marker = `thread-${randomUUID()}`, client = new Client()
-let mode = 'root', surface = 'dm', event = 0, originals, targetId, parentId, unrelatedId
+let mode = 'root', surface = 'dm', event = 0, originals, targetId, rootId, parentId, unrelatedId
 const failures = []
 async function until(label, check) {
   const end = Date.now() + 45000
@@ -33,8 +33,11 @@ async function scry(path, remote = false) {
 const page = () => scry(surface === 'dm' ? `chat/v4/dm/${ship}/writs/newest/32/heavy` : `channels/v5/${nest}/posts/newest/32/post`, true)
 const posts = async () => { const p = await page(); return Object.entries(p.writs || p.posts) }
 const matches = (essay, suffix) => authorShip(essay?.author) === ship && JSON.stringify(essay.content).includes(`${marker}-${surface}-${suffix}`)
+async function threadRoot() {
+  return (await posts()).find(([key, p]) => surface === 'dm' ? p.seal.id === parentId : key === parentId)?.[1]
+}
 async function target() {
-  const post = (await posts()).find(([key, p]) => surface === 'dm' ? p.seal.id === parentId : key === parentId)?.[1]
+  const post = await threadRoot()
   return Object.values(post?.seal?.replies || {}).find((r) => r['reply-essay']?.author === peer && JSON.stringify(r['reply-essay'].content).includes(`${marker}-${surface}-thread`))
 }
 const server = createServer(async (req, res) => {
@@ -56,6 +59,7 @@ const server = createServer(async (req, res) => {
       assert.ok(!history.some((r) => r.text.includes(`${marker}-${surface}-outside`)))
       const row = history.findLast((r) => r.author === peer && r.text.includes(`${marker}-${surface}-thread`))
       assert.ok(row, 'current reply is in the exact bound thread')
+      rootId = history[0].message_id
       targetId = row.message_id
       return answer('', 'tlon_react', { message_id: targetId, emoji: '👍' })
     }
@@ -67,6 +71,19 @@ const server = createServer(async (req, res) => {
     if (done.length === 3) {
       assert.match(done.at(-1).content, /^accepted:/)
       await until(`${surface} native reply reaction removed`, async () => !JSON.stringify((await target())?.seal?.reacts || {}).includes('👍'))
+      return answer('', 'tlon_react', { message_id: rootId, emoji: '🧪' })
+    }
+    if (done.length === 4) {
+      assert.match(done.at(-1).content, /^accepted:/)
+      await until(`${surface} native reaction targets the thread root`, async () => (await threadRoot())?.seal?.reacts?.[ship] === '🧪')
+      return answer('', 'tlon_unreact', { message_id: rootId })
+    }
+    if (done.length === 5) {
+      assert.match(done.at(-1).content, /^accepted:/)
+      await until(`${surface} native root reaction removed`, async () => {
+        const root = await threadRoot()
+        return root && !root.seal.reacts?.[ship]
+      })
       return answer('', 'tlon_react', { message_id: unrelatedId, emoji: '👍' })
     }
     assert.match(done.at(-1).content, /^error:/)

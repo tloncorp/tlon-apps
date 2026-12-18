@@ -61,6 +61,14 @@
       (expect-eq !>((continuation:hp router chat-body)) !>((continuation:hp router chat-stream)))
       (expect-eq !>((digest:hp router chat-body)) !>((digest:hp router chat-stream)))
   ==
+++  test-only-openrouter-routing-labels-are-observed
+  =/  stream  'data: {"choices":[]}\0a\0adata: {"provider":"Hyperbolic","choices":[]}\0a\0adata: [DONE]\0a'
+  =/  bad  '{"provider":"bad/token","choices":[{"message":{"provider":"private"}}]}'
+  ;:  weld
+      (expect-eq !>('Hyperbolic') !>(inference-provider:(response-metadata:hp router stream)))
+      (expect-eq !>('') !>(inference-provider:(response-metadata:hp 'https://example.test' stream)))
+      (expect-eq !>('') !>(inference-provider:(response-metadata:hp router bad)))
+  ==
 ++  test-generic-chat-reasoning-fields-are-optional-and-streamable
   %-  zing
   %+  turn  `(list @t)`~['reasoning' 'reasoning_content']

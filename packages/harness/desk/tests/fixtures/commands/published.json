@@ -1,0 +1,114 @@
+[
+  {
+    "name": "help",
+    "description": "List conversation commands",
+    "ownerOnly": false
+  },
+  {
+    "name": "status",
+    "description": "Show model, tool grants and token usage",
+    "ownerOnly": false
+  },
+  {
+    "name": "model",
+    "description": "Show or change model and provider",
+    "hint": "model-id | provider/model-id | openrouter/vendor/model-id | default | default all | default all confirm",
+    "ownerOnly": false
+  },
+  {
+    "name": "models",
+    "description": "List connected providers or a provider's models",
+    "hint": "[provider] [page|all]",
+    "ownerOnly": true
+  },
+  {
+    "name": "context",
+    "description": "Inspect context budgets and checkpoint usage",
+    "ownerOnly": false
+  },
+  {
+    "name": "compact",
+    "description": "Summarize older exchanges using the current provider",
+    "ownerOnly": true
+  },
+  {
+    "name": "new",
+    "description": "Start a fresh session; settings and history are kept",
+    "ownerOnly": true
+  },
+  {
+    "name": "memory",
+    "description": "Inspect or control shared memory",
+    "hint": "[query|on|off]",
+    "ownerOnly": false
+  },
+  {
+    "name": "remember",
+    "description": "Save or replace a shared memory",
+    "hint": "name text",
+    "ownerOnly": true
+  },
+  {
+    "name": "forget",
+    "description": "Forget a memory without erasing source history",
+    "hint": "name",
+    "ownerOnly": true
+  },
+  {
+    "name": "work",
+    "description": "Read work or prepare a human-confirmed change",
+    "hint": "action JSON | confirm id | reject id | result id",
+    "ownerOnly": false
+  },
+  {
+    "name": "stop",
+    "description": "Cancel current and queued work",
+    "ownerOnly": false
+  },
+  {
+    "name": "allow",
+    "description": "Approve a request, giving access where the ship asked",
+    "hint": "<id>",
+    "ownerOnly": true
+  },
+  {
+    "name": "reject",
+    "description": "Decline a request; the ship may ask again",
+    "hint": "<id>",
+    "ownerOnly": true
+  },
+  {
+    "name": "ban",
+    "description": "Decline a request and block the ship that sent it",
+    "hint": "<id>",
+    "ownerOnly": true
+  },
+  {
+    "name": "pending",
+    "description": "List the open requests and their ids",
+    "ownerOnly": true
+  },
+  {
+    "name": "banned",
+    "description": "List blocked ships",
+    "ownerOnly": true
+  },
+  {
+    "name": "unban",
+    "description": "Unblock a ship",
+    "hint": "<ship>",
+    "ownerOnly": true
+  },
+  {
+    "name": "revoke",
+    "description": "Take back a ship's access in one place, dm or a channel",
+    "hint": "<ship> [place]",
+    "ownerOnly": true
+  },
+  {
+    "name": "owner-listen",
+    "description": "Show or set whether the owner is heard without a mention, in one channel or in all",
+    "hint": "<channel-nest|all> [on|off]",
+    "ownerOnly": true
+  }
+]

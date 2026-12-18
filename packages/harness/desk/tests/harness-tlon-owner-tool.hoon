@@ -165,10 +165,11 @@
 ++  test-an-owner-notebook-or-bucket-needs-a-group-the-owner-hosts
   ;:  weld
     %+  expect-eq
-      !>((refused 'error: with account=owner a notebook needs group, one your owner\'s ship hosts; omit account for a notebook of this ship\'s own'))
+      !>((refused 'error: invalid_arg(group) account=owner requires an owner-hosted group.'))
     !>((run ~[['account' %s 'owner'] ['action' %s 'create_notebook'] ['title' %s 'Plans']]))
   ::
-    %+  expect-eq  !>(~)
+    %+  expect-eq
+      !>((refused 'error: invalid_arg(group) account=owner requires an owner-hosted group.'))
     !>  %-  run
     :~  ['account' %s 'owner']  ['action' %s 'create_notebook']
         ['group' %s '~lux/test']  ['title' %s 'Plans']

@@ -62,6 +62,11 @@ try {
   const cases = [
     ['denied', { action: 'create_group', name: slug, title: 'Forbidden fixture' }],
     ['invalid', { action: 'send_dm', ship: 'not-a-ship', text: 'Forbidden fixture' }],
+    ['bad-group', { action: 'get_group', group: 'wrong' }],
+    ['club-search', { action: 'search_history', club: '0v1', query: slug }],
+    ['all-chats', { action: 'search_history', scope: 'all', query: slug }],
+    ['blank-query', { action: 'search_history', query: '  ' }],
+    ['unbound', { action: 'history', scope: 'here' }],
     ['help', { action: 'help' }],
     ['contacts', { action: 'list_contacts' }],
     ['contact-add', () => ({ action: 'add_contact', ship: contactShip })],
@@ -89,6 +94,7 @@ try {
     ['reply-dm', () => ({ action: 'send_dm', ship: peer, parent: dmRoot, text: `${slug}-thread-dm` })],
     ['thread-channel', () => ({ action: 'history', channel, parent: channelRoot })],
     ['thread-dm', () => ({ action: 'history', ship: peer, parent: dmRoot })],
+    ['newer-posts', { action: 'history', channel }],
     ['react-channel', () => ({ action: 'react', channel, message_id: channelRoot, emoji: '👍' })],
     ['unreact-channel', () => ({ action: 'unreact', channel, message_id: channelRoot })],
     ['react-dm', () => ({ action: 'react', ship: peer, message_id: dmRoot, emoji: '👍' })],
@@ -105,6 +111,14 @@ try {
   ]
   for ([mode, args] of cases) {
     if (typeof args === 'function') args = args()
+    if (mode === 'newer-posts') {
+      // Move the original post outside the recent window before reacting to it.
+      for (let index = 0; index < 20; index++) {
+        const add = { content: [{ inline: [`newer-${index}`] }], author: ship, sent: Date.now(), kind: '/chat', meta: null, blob: null }
+        await client.pokeAgent('channels', 'channel-action-1', { channel: { nest: channel, action: { post: { add } } } })
+      }
+      await until(async () => JSON.stringify(await scry(`channels/v4/${channel}/posts/newest/20/outline`)).includes('newer-19'))
+    }
     // Owner turns aren't limited by saved grants, so denial is checked through a hand.
     const target = mode === 'denied' ? deniedSession : sessionId
     await client.call('harness/session/configure', { sessionId: target, config: {
@@ -117,7 +131,17 @@ try {
     const result = results.get(mode)
     assert.ok(result, `missing ${mode} receipt`)
     if (mode === 'denied') assert.match(result, /not granted|rejected/)
-    else if (['invalid', 'missing-channel', 'missing-parent', 'ambiguous-destination', 'empty-profile-edit'].includes(mode)) {
+    else if (mode === 'bad-group') assert.match(result, /^error: invalid_arg\(group\)/)
+    else if (mode === 'club-search') assert.match(result, /invalid_arg\(club\).*search_club_history/)
+    else if (mode === 'all-chats') {
+      const { results: hits, note } = JSON.parse(result)
+      assert.deepEqual(hits, [])
+      assert.match(note, /club_history\(club\)/)
+    }
+    else if (mode === 'blank-query') assert.match(result, /^error: invalid_arg\(query\)/)
+    else if (['ambiguous-destination', 'unbound'].includes(mode)) assert.match(result, /^error: invalid_arg\(target\)/)
+    else if (mode === 'invalid') assert.match(result, /^error: invalid_arg\(ship\)/)
+    else if (['missing-channel', 'missing-parent', 'empty-profile-edit'].includes(mode)) {
       assert.ok(result.startsWith(`error: invalid arguments or unavailable native state for action "${args.action}";`), result)
     }
     else if (['create', 'channel', 'post', 'dm', 'invite', 'profile-edit', 'group-edit', 'channel-edit', 'reply-channel', 'reply-dm', 'contact-add', 'contact-remove'].includes(mode) || /^(un)?react-/.test(mode)) assert.match(result, /^accepted:/)
@@ -155,7 +179,17 @@ try {
       assert.deepEqual(current.meta, { ...originalGroup.meta, title: 'Renamed group' })
       assert.deepEqual(current.channels[channel], { ...originalChannel, meta: { ...originalChannel.meta, title: 'Renamed channel' } }, 'channel edit must preserve permissions and other metadata')
     }
-    if (mode === 'dms') assert.ok(JSON.parse(result).items.some((item) => item.ship === peer))
+    if (mode === 'newer-posts') {
+      const { messages, next_cursor } = JSON.parse(result)
+      assert.ok(next_cursor)
+      assert.ok(!messages.some((message) => message.message_id === channelRoot))
+    }
+    if (mode === 'dms') {
+      const dm = JSON.parse(result).items.find((item) => item.ship === peer)
+      assert.equal(typeof dm.nickname, 'string')
+      assert.ok(dm.last_message.text.includes(`${slug}-parallel-dm`))
+      assert.ok(dm.unread === null || Number.isInteger(dm.unread))
+    }
     if (mode === 'history-channel') channelRoot = JSON.parse(result).messages.find((item) => item.text.includes(`${slug}-parallel-channel`)).message_id
     if (mode === 'history-dm') dmRoot = JSON.parse(result).messages.find((item) => item.text.includes(`${slug}-parallel-dm`)).message_id
     if (mode === 'search-channel') assert.equal(JSON.parse(result).messages[0].message_id, channelRoot)

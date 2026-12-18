@@ -17,6 +17,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { canonicalShip } from './people.mjs'
 import { nestOf } from './targets.mjs'
@@ -31,8 +32,9 @@ const soon = 30 * day
 const century = 36525 * day
 // The @da of the Unix epoch.
 const epoch = 170141184475152167957503069145530368000n
-const flags = { '--dry-run': 'dryRun', '--widen-tools': 'widenTools', '--none-to-owner-dm': 'noneToOwnerDm', '--threads-to-parent': 'threadsToParent', '--rezone': 'rezone' }
-const usage = `Usage: SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt node acp/import-openclaw-schedules.mjs --from export.json --owner '~sampel-palnet' [${Object.keys(flags).join('] [')}] [--runs N]\n` +
+const flags = { '--dry-run': 'dryRun', '--widen-tools': 'widenTools', '--limit-tools': 'limitTools', '--none-to-owner-dm': 'noneToOwnerDm', '--threads-to-parent': 'threadsToParent', '--rezone': 'rezone' }
+const usage = `Usage: SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt node acp/import-openclaw-schedules.mjs --from export.json [--budget-holds tlon-cron-budget-holds.json] --owner '~sampel-palnet' [${Object.keys(flags).join('] [')}] [--runs N] [--thread-map threads.json]\n` +
+  'Confirmed credit holds import active. The importer looks for tlon-cron-budget-holds.json beside the export.\n' +
   'A task with delivery mode none runs without posting, in the owner\'s DM; --none-to-owner-dm posts a task with no recorded destination there.\n'
 // What a head from before optional run counts answers a recurring create
 // without one: its general validation refusal.
@@ -366,15 +368,88 @@ function failureDestinationOf(job, owner) {
   return { address: target.kind === 'dm' ? `dm/${target.ship}` : target.nest }
 }
 
+// OpenClaw records the original description before it pauses a recurring
+// job. The revision ties that pause to the export, even after an owner edit.
+const budgetLabel = '[Paused: credit budget]'
+export function parseBudgetHolds(text) {
+  let data
+  try { data = JSON.parse(text) } catch {} // Never quote private file contents.
+  if (data?.version !== 1 || !data.holds || typeof data.holds !== 'object' || Array.isArray(data.holds) ||
+      Object.values(data.holds).some((hold) => typeof hold?.description !== 'string' ||
+        (hold.revision !== undefined && !Number.isSafeInteger(hold.revision)))) {
+    throw new Error('Invalid OpenClaw budget hold file; nothing was imported.')
+  }
+  return new Map(Object.entries(data.holds))
+}
+
+export function readBudgetHolds({ from, budgetHolds }) {
+  const path = budgetHolds ?? join(dirname(from), 'tlon-cron-budget-holds.json')
+  try {
+    return parseBudgetHolds(readFileSync(path, 'utf8'))
+  } catch (error) {
+    if (budgetHolds === undefined && error.code === 'ENOENT') return
+    throw error
+  }
+}
+
+// A replacement names a parent in the same conversation. Check the original
+// ID against the frozen export so stale mappings cannot move a changed task.
+export function parseThreadMap(text, jobs) {
+  let data
+  try { data = JSON.parse(text) } catch {} // The parser can quote private input.
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Expected a thread map keyed by job ID.')
+  const byId = new Map(jobs.map(job => [job.id, job]))
+  const result = new Map()
+  for (const [id, entry] of Object.entries(data)) {
+    const delivery = byId.get(id)?.delivery
+    const parent = typeof entry?.to === 'string' && parentOf(entry.to)
+    if (!id || delivery?.mode !== 'announce' || !delivery.to || !delivery.threadId || entry?.from !== delivery.threadId ||
+        !parent || (entry.to.includes('/') && !parent.author)) {
+      throw new Error('Each thread mapping needs an exported job ID, its current threadId as from and a valid replacement ID as to.')
+    }
+    result.set(id, entry.to)
+  }
+  return result
+}
+
+// A family is available only when all its operations are in the source list.
+function limitedTools(tools, notes) {
+  const remaining = new Set(tools)
+  const limit = []
+  function allow(grant, ...names) {
+    if (!names.every(name => remaining.has(name))) return
+    limit.push(grant)
+    for (const name of names) remaining.delete(name)
+  }
+  allow('tlon', 'tlon')
+  allow('web', 'web_search', 'web_fetch')
+  allow('memory-read', 'memory_search', 'memory_get')
+  allow('lcm-search', 'lcm_grep')
+  allow('lcm-expand', 'lcm_expand')
+  allow('lcm-read', 'sessions_history')
+  notes.push(`tool limit: ${limit.join(', ') || 'none'}`)
+  if (remaining.size) notes.push(`unmapped tools: ${[...remaining].join(', ')}`)
+  return limit
+}
+
 // Plans one task without the ship: { import: {id, destination, kind, args},
 // notes, stop }, or { refuse, notes, stop }, or { disabled: true, notes }.
 // stop says when a new schedule would stop. runs, when given, limits a
 // recurring schedule to that many runs; without it the schedule has no count.
-export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = false, runs }) {
+export function plan(job, { owner, now, hold, replacement, limitTools = false, widenTools = false, noneToOwnerDm = false, runs }) {
   const notes = notesOf(job)
   let stop
   const refuse = (reason) => ({ refuse: reason, notes, stop })
-  if (!job.enabled) return { disabled: true, notes }
+  if (hold && job.enabled === false) {
+    if (job.schedule?.kind !== 'cron' || hold.revision === undefined ||
+        job.updatedAtMs !== hold.revision || job.description !== `${budgetLabel} ${hold.description}`.trimEnd()) {
+      return refuse('credit hold does not match a disabled recurring task at this revision; check both files')
+    }
+    notes.push('OpenClaw credit hold ignored for new schedules')
+  } else if (!job.enabled) {
+    if (typeof job.description === 'string' && job.description.startsWith(budgetLabel)) notes.push('unverified credit hold; supply tlon-cron-budget-holds.json beside the export or check --budget-holds')
+    return { disabled: true, notes }
+  }
   const { payload = {}, schedule = {} } = job
   if (payload.kind === 'systemEvent' && job.delivery?.mode === 'none') return refuse('a reminder that posts nowhere does nothing')
   if (payload.kind !== 'agentTurn') return refuse(`a ${payload.kind} task, not an agent turn`)
@@ -424,14 +499,19 @@ export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = fals
   // list is the agent's tools; any other list, an empty one included, held
   // the task to less than its conversation may give it.
   const tools = payload.toolsAllow
+  if (tools != null && (!Array.isArray(tools) || tools.some(tool => typeof tool !== 'string'))) return refuse('invalid toolsAllow list')
   if (tools == null || (tools.length === 1 && tools[0] === '*')) {
     // Imported as it is.
   } else if (payload.toolsAllowIsDefault === true && tools.length) {
     notes.push(`had OpenClaw's default list of ${tools.length} tools`)
+  } else if (limitTools) {
+    args.toolLimit = limitedTools(tools, notes)
   } else if (!widenTools) {
-    return refuse(`limited to ${tools.length} tools; a Harness schedule runs with its conversation's tools, which can be more, and --widen-tools imports it`)
+    return refuse(`limited to ${tools.length} tools; a Harness schedule runs with its conversation's tools, which can be more; --limit-tools imports the supported subset, --widen-tools grants the conversation's tools`)
   } else notes.push(`WARNING: was limited to ${tools.length} tools and now runs with its conversation's tools`)
-  const destination = destinationOf(job, owner, { noneToOwnerDm })
+  const target = replacement ? { ...job, delivery: { ...job.delivery, threadId: replacement } } : job
+  const destination = destinationOf(target, owner, { noneToOwnerDm })
+  if (replacement) notes.push('uses the replacement thread from --thread-map')
   if (destination.refuse) return refuse(destination.refuse)
   const failure = failureDestinationOf(job, owner)
   if (failure.refuse) return refuse(failure.refuse)
@@ -508,6 +588,7 @@ const scheduleText = ({ schedule = {} }, timezone) =>
 // count, a row with no count or more runs left than it was given differs; fewer
 // left are runs used up. A row from a desk without delivery modes posts.
 export const matches = (row, { binding, address, failureDestination = null, kind, args }, owner, existingFailure = null) =>
+  JSON.stringify(row.toolLimit) === JSON.stringify(args.toolLimit) &&
   row.sourceBinding === binding && sameAddress(row.destination, address) && (existingFailure ?? null) === (failureDestination ?? null) && row.kind === kind && row.actor === owner && row.prompt === args.prompt &&
   (row.deliveryMode ?? 'announce') === (args.deliveryMode ?? 'announce') &&
   (args.at ? row.schedule === args.at : row.schedule === args.schedule && row.timezone === args.timezone) &&
@@ -537,11 +618,24 @@ function retryAfter(schedule, prior, zone, now) {
 }
 
 // Returns the exit code: 1 when a create or a move failed, a schedule differs
-// from its task or the ship is not set up for the owner, 0 otherwise, refusals included. client needs call(method, params)
+// from its task, the export omits a held job or the ship is not set up for the
+// owner, 0 otherwise, refusals included. client needs call(method, params)
 // and .initialized, the agent's answer to its initialize.
-export async function run({ client, exported, owner, now = new Date(), dryRun = false, widenTools = false, noneToOwnerDm = false, threadsToParent = false, rezone = false, runs, print = console.log }) {
-  const jobs = exported?.jobs ?? [], tasks = tasksOf(exported)
-  const silent = client.initialized?._meta?.['harness/cron']?.capabilities?.includes('silent') === true
+export async function run({ client, exported, owner, budgetHolds, threadMap, limitTools = false, now = new Date(), dryRun = false, widenTools = false, noneToOwnerDm = false, threadsToParent = false, rezone = false, runs, print = console.log }) {
+  if (limitTools && widenTools) throw new Error('Choose either --limit-tools or --widen-tools.')
+  if (threadMap && threadsToParent) throw new Error('Choose either --thread-map or --threads-to-parent.')
+  const tasks = tasksOf(exported), jobs = exported.jobs
+  // Steward replaces the whole task list on the first projection. Check
+  // every exported ID, including built-ins, before opening any conversations.
+  if (budgetHolds?.size) {
+    const ids = new Set(jobs.map(job => job.id))
+    const missing = [...budgetHolds.keys()].filter(id => !ids.has(id))
+    if (missing.length) {
+      print(`The export is missing credit-held job IDs ${JSON.stringify(missing)}. Recapture it with openclaw cron list --json --all and check the matching hold file. Nothing was imported.`)
+      return 1
+    }
+  }
+  const capabilities = client.initialized?._meta?.['harness/cron']?.capabilities ?? []
   const { policy } = await client.call('harness/tlon')
   if (!policy.enabled || policy.owner !== owner) {
     print(`Refused: the Tlon hand is ${policy.enabled ? `owned by ${policy.owner ?? 'nobody'}` : 'disabled'}, and every schedule is made as ${owner}, its owner. Nothing was imported.`)
@@ -559,12 +653,16 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
   const status = new Map()
   const rows = []
   for (const job of tasks) {
-    const row = { job, label: labelOf(job), ...plan(job, { owner, now, widenTools, noneToOwnerDm, runs }) }
+    const row = { job, label: labelOf(job), ...plan(job, { owner, now, hold: budgetHolds?.get(job.id), replacement: threadMap?.get(job.id), limitTools, widenTools, noneToOwnerDm, runs }) }
     rows.push(row)
     if (!row.import) continue
+    if (row.import.args.toolLimit && !capabilities.includes('tool-limit')) {
+      row.refuse = 'this desk cannot limit schedule tools; update Harness first'
+      continue
+    }
     // A desk that does not say it runs silent tasks would post every run of
     // one, so none is opened or created there.
-    if (row.import.args.deliveryMode === 'none' && !silent) { row.refuse = 'this desk cannot run a task without posting; update Harness first'; continue }
+    if (row.import.args.deliveryMode === 'none' && !capabilities.includes('silent')) { row.refuse = 'this desk cannot run a task without posting; update Harness first'; continue }
     const check = (address) => client.call('harness/tlon/schedule-destination', { owner, address, open: false })
     let found = resolve(row.import.destination, conversations, { threadsToParent })
     // A thread's first message may be gone even where its conversation is
@@ -648,7 +746,11 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
       } else if (!runs && schedule && prior.remaining !== null) {
         const same = matches(prior, row.import, owner, priorFailure)
         ;[kind, detail] = [same ? 'exists with a run limit' : 'exists but differs', same ? ' (imported earlier); left as it is' : '']
-      } else [kind, detail] = [matches(prior, row.import, owner, priorFailure) ? 'already there' : 'exists but differs', dryRun ? '' : `, next run ${minute(timeOf(prior.next))}`]
+      } else {
+        kind = matches(prior, row.import, owner, priorFailure) ? 'already there' : 'exists but differs'
+        if (prior.state === 'paused') detail = ', paused'
+        else if (!dryRun) detail = `, next run ${minute(timeOf(prior.next))}`
+      }
     }
     else if (dryRun) [kind, room] = ['would import', room - 1]
     else {
@@ -678,7 +780,12 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
           if (confirm?.refuse) throw new Error(confirm.refuse)
           existingFailures[row.import.id] = row.import.failureDestination
         }
-        ;[kind, detail, room] = ['imported', `, next run ${minute(timeOf(made.next))}`, room - 1]
+        if (row.import.args.toolLimit && JSON.stringify(made.toolLimit) !== JSON.stringify(row.import.args.toolLimit)) {
+          throw new Error('created schedule does not match the requested tool limit; check the schedule on the ship')
+        }
+        kind = 'imported'
+        detail = `, next run ${minute(timeOf(made.next))}`
+        room--
       } catch (error) {
         // No read says which names the ship's zone table holds.
         const { schedule, timezone } = row.import.args, named = timezone && !fixed(timezone)
@@ -692,7 +799,8 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     }
     if (kind === 'exists but differs') detail = ` (edited since import?); left as it is${detail}`
     totals[kind]++
-    const notes = [...(row.notes ?? []), ...(planned && stop ? [stop] : !planned && row.stop ? [row.stop] : [])]
+    const notes = [...row.notes]
+    if (planned ? stop : row.stop) notes.push(planned ? stop : row.stop)
     const where = planned ? `${row.import.address}${row.import.args.deliveryMode === 'none' ? ' (delivery none)' : ''}` : row.job.delivery?.to ?? (row.job.delivery?.mode ? `(${row.job.delivery.mode})` : '(no delivery)')
     print(`- ${row.label} | ${scheduleText(row.job, planned ? row.import.args.timezone : undefined)} | ${where} | ${kind}${detail}${notes.length ? ` | ${notes.join('; ')}` : ''}`)
   }
@@ -717,6 +825,8 @@ export function options(args) {
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]
     if (flags[arg]) parsed[flags[arg]] = true
+    else if (arg === '--thread-map' && index + 1 < args.length) parsed.threadMap = args[++index]
+    else if (arg === '--budget-holds' && index + 1 < args.length) parsed.budgetHolds = args[++index]
     else if ((arg === '--from' || arg === '--owner' || arg === '--runs') && index + 1 < args.length) parsed[arg.slice(2)] = args[++index]
     else return null
   }
@@ -724,6 +834,7 @@ export function options(args) {
     if (!/^\d+$/.test(parsed.runs) || Number(parsed.runs) < 1 || Number(parsed.runs) > maxRuns) return null
     parsed.runs = Number(parsed.runs)
   }
+  if ((parsed.widenTools && parsed.limitTools) || (parsed.threadsToParent && parsed.threadMap)) return null
   const owner = parsed.owner && canonicalShip(parsed.owner)
   return parsed.from && owner ? { ...parsed, owner } : null
 }
@@ -736,12 +847,14 @@ async function main() {
     return
   }
   const exported = parseExport(readFileSync(parsed.from, 'utf8'))
+  const threadMap = parsed.threadMap === undefined ? undefined : parseThreadMap(readFileSync(parsed.threadMap, 'utf8'), tasksOf(exported))
+  const budgetHolds = readBudgetHolds(parsed)
   // The client reads SHIP_COOKIE as it loads, so it is loaded only here.
   const { Client } = await import('../tests-js/lib/ship-client.mjs')
   const client = new Client()
   await client.start()
   try {
-    process.exitCode = await run({ client, exported, ...parsed })
+    process.exitCode = await run({ client, exported, ...parsed, budgetHolds, threadMap })
   } finally {
     await client.close()
   }

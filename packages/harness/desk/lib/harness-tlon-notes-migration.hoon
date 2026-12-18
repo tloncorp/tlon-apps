@@ -3,7 +3,7 @@
 /-  n=notes, g=groups-ver, d=channels-ver
 /+  spec=harness-tlon-tool, md=harness-tlon-notes-markdown,
     hp=harness-tlon-history-page, paths=harness-tlon-paths,
-    authors=harness-tlon-author
+    authors=harness-tlon-author, proof=channel-proof
 |_  bowl=bowl:gall
 +*  read-path  ~(. paths [our now]:bowl)
 +$  plan
@@ -69,8 +69,13 @@
 ++  converted
   |=  [channel=@t post=post:v10:d]
   ^-  [title=@t body=@t marker=@t]
-  ::  Unknown custom payloads must not be silently discarded.
-  ?>  ?=(~ blob.post)
+  ::  A sender stamp alone adds no diary content. Remove it before
+  ::  hashing the source, but never silently discard a custom payload.
+  =?  blob.post  ?=(^ blob.post)
+    =/  opened  (need (open:proof blob.post))
+    ?>  ?=(^ stamp.opened)
+    ?>  ?=([~ %a ~] (de:json:html raw.opened))
+    ~
   =/  title  ?~(meta.post (scot %da id.post) title.u.meta.post)
   =?  title  =('' title)  (scot %da id.post)
   ?>  (lte (met 3 title) 1.024)

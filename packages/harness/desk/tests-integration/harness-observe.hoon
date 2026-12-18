@@ -314,7 +314,7 @@
   ;<  sent=(list card)  bind:m  (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
   =/  req1  (snag 0 (requests sent))
   =/  bad-tool
-    '{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"calculate","arguments":"{\\"expr\\":\\"1/0\\"}"}}]}}],"usage":{"prompt_tokens":100,"completion_tokens":10}}'
+    '{"provider":"Fireworks","choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"calculate","arguments":"{\\"expr\\":\\"1/0\\"}"}}]}}],"usage":{"prompt_tokens":100,"completion_tokens":10}}'
   ;<  step1=(list card)  bind:m
     %+  do-response  wire.req1
     [%finished [200 ~] `['application/json' (as-octs:mimes:html bad-tool)]]
@@ -330,6 +330,10 @@
   =/  tool1  (only-span step1 'harness.tool.execution')
   =/  root  (only-span done 'harness.turn')
   =/  a1  (my data.attempt1)
+  =/  a2  (my data:(only-span step2 'harness.model.attempt'))
+  ;<  ~  bind:m  (ex-equal !>((~(got by a1) 'provider')) !>(`json`[%s 'openrouter']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by a1) 'inference_provider')) !>(`json`[%s 'Fireworks']))
+  ;<  ~  bind:m  (ex-equal !>((~(has by a2) 'inference_provider')) !>(|))
   =/  t1  (my data.tool1)
   =/  r  (my data.root)
   ;<  ~  bind:m  (ex-equal !>((~(got by a1) 'prompt_tokens')) !>(`json`[%n '100']))

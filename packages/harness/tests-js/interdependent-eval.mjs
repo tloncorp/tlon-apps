@@ -1883,8 +1883,8 @@ function systemPromptForArm(armName, phase, serverId, domain) {
   return [
     `You are solving an interdependent multi-session task in domain "${domain.title}".`,
     'Each session is a fresh conversation without prior chat transcript in your window.',
-    `Interact with the task environment ONLY through the MCP server "${serverId}" using list_mcp_tools and call_mcp_tool.`,
-    'IMPORTANT: call_mcp_tool expects arguments encoded as a JSON string (for example "{\\"category\\":\\"body\\"}"). Call list_mcp_tools({ server: "' + serverId + '", name: "..." }) to inspect exact inputSchemas before calling unfamiliar tools.',
+    `Interact with the task environment ONLY through the MCP server "${serverId}" using list_mcp_tools, describe_mcp_tool and call_mcp_tool.`,
+    'IMPORTANT: call_mcp_tool expects arguments encoded as a JSON string (for example "{\\"category\\":\\"body\\"}"). Call describe_mcp_tool({ server: "' + serverId + '", name: "..." }) to inspect exact inputSchemas before calling unfamiliar tools.',
     'Do NOT use workspace, run_subagent, curl, http_fetch, web_search, read_desk_file, write_skill, or harness_admin.',
     'Use calculate for all integer arithmetic (cents, grams, seconds, remaining headroom).',
     lcmGuidance,

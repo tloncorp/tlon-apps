@@ -217,14 +217,17 @@ credentials, has a path and is at most 2,048 bytes; a file qualifies as a PDF
 when its MIME type is `application/pdf` or, with no other explicit MIME type,
 its name or URL path ends in `.pdf`. Earlier messages' media, checkpoints and
 memory requests are not shown, and the conversation keeps only the text, so the
-provider fetches the media from its URL. A provider that cannot fetch or read
+provider fetches the media from its URL. An OpenRouter request that shows a PDF
+sets the file parser's PDF engine to `native`, so the model reads the file
+itself; for a model that takes no file input OpenRouter leaves the file out and
+the model answers from the message text. A provider that cannot fetch or read
 an attachment refuses the whole request, with HTTP 400, 403, 413 or 415 or the
 same code in an error inside a 200 response, and OpenRouter answers HTTP 404
-for a model that takes no media input; when a request that showed images or
-PDFs fails in one of those ways before any text streamed, Harness asks once
-more on the same model without them, before any failover, and the rest of that
-turn's requests go without them too. The message text still names each image
-and file.
+for an image sent to a model that takes no image input; when a request that
+showed images or PDFs fails in one of those ways before any text streamed,
+Harness asks once more on the same model without them, before any failover, and
+the rest of that turn's requests go without them too. The message text still
+names each image and file.
 
 New conversations snapshot the durable agent defaults and may then diverge.
 Their system instructions are the default instructions' named layers,
@@ -361,7 +364,12 @@ Arvo and durable ACP queues; there is no direct executor-to-client stream.
   labels of `a-z`, `0-9` and `-`, the last of letters only or an `xn--` label,
   and not `local`, `localhost`, `internal`, `lan`, `home`, `arpa` or `svc`. IP
   addresses and credentials in the URL are refused. Arbitrary POST requests are
-  not part of the web grant.
+  not part of the web grant. A result is the status and the body text: the
+  first 8,000 bytes, or with `offset` up to 24,000 bytes from that byte, cut
+  where a UTF-8 character starts. A body that does not fit ends with a line
+  giving the bytes shown, the total, the content type and the offset to pass
+  next. Each call reads the URL again, so pages of a body that changes between
+  calls need not join.
 - `curl` has its own explicit `%curl` grant, included in bootstrap defaults.
   It uses native Iris, not a shell or external worker, and supports the runtime's
   nine HTTP methods, explicit string-valued headers and an optional UTF-8 body.

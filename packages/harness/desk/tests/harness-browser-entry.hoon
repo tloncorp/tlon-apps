@@ -96,12 +96,12 @@
 ++  test-private-result-projection
   =/  result  (outcome:browser '{"status":"filled","submitted":false,"private":"synthetic-secret"}')
   %+  expect-eq
-    !>(`(unit @t)`[~ 'Secure entry filled. Inspect the page and choose the next action.'])
+    !>(`(unit resolution:browser)`[~ %filled 'Secure entry filled. Inspect the page and choose the next action.'])
   !>(result)
 ::
 ++  test-expired-form-result
   %+  expect-eq
-    !>(`(unit @t)`[~ 'Secure entry expired or is no longer available.'])
+    !>(`(unit resolution:browser)`[~ %expired 'Secure entry expired or is no longer available.'])
   !>((outcome:browser '{"status":"failed","outcome":"expired"}'))
 ::
 ++  test-saved-login-card-binds-record-revision

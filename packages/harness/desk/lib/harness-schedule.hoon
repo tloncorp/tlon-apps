@@ -53,6 +53,27 @@
   ^-  @uvH
   (sham action)
 ::
+::  The limit lives in the saved grant list. Web and Tlon must come
+::  from the source. The other terms select normally ambient reads.
+++  limit-tools
+  |=  [args=json grants=(list tool-grant:h)]
+  ^-  (list tool-grant:h)
+  ?>  ?=(%o -.args)
+  =/  limit  (~(get by p.args) 'toolLimit')
+  ?~  limit  grants
+  ?>  ?=(%a -.u.limit)
+  ?>  (lte (lent p.u.limit) 6)
+  :-  %limited
+  %+  turn  p.u.limit
+  |=  item=json
+  ^-  tool-grant:h
+  ?>  ?=(%s -.item)
+  ?>  ?=(?(%tlon %web %memory-read %lcm-search %lcm-expand %lcm-read) p.item)
+  ?:  ?=(?(%web %tlon) p.item)
+    ?>  (lien grants |=(g=tool-grant:h =(g p.item)))
+    p.item
+  p.item
+::
 ++  create
   |=  [action=action:c source=binding:hh tools=(list tool-grant:h) now=@da]
   ^-  schedule:c
@@ -163,6 +184,14 @@
 ::  without runs repeats until cancelled. Every minute, it lasts two years.
 ++  max-runs  1.000.000
 ++  max-prompt-bytes  8.192
+::
+::  +once: a job that runs at one instant; recurring jobs always have a
+::  pattern, since a cron field cannot be empty
+::
+++  once
+  |=  job=schedule:c
+  ^-  ?
+  =(*pattern:c pattern.job)
 ::
 ++  zone-next
   |=  [pattern=pattern:c timezone=@t after=@da]
@@ -347,6 +376,15 @@
   =/  observation  ?~(last.job ~ (~(get by observations.db) u.last.job))
   =/  publication  ?~(last.job ~ (~(get by outbox.db) u.last.job))
   %-  pairs:enjs:format
+  =;  fields=(list [@t json])
+    ?.  ?=([%limited *] tools.job)  fields
+    =/  limit
+      %+  murn  t.tools.job
+      |=  g=tool-grant:h
+      ^-  (unit json)
+      ?^  g  ~
+      `[%s g]
+    [['toolLimit' %a limit] fields]
   :~  ['id' %s (scot %uv id)]
       ['revision' %s (scot %uv (sham job))]
       ['sessionId' %s sid.job]
@@ -392,6 +430,7 @@
   :~  add+(ot ~[id+id binding+so actor+so kind+json-kind args+|=(a=json a)])
       list+(ot ~[binding+(mu so)])
       cancel+(ot ~[id+id])
+      pause+(ot ~[id+id])
       clear+(ot ~[id+id])
       edit+(ot ~[id+id revision+id args+|=(a=json a)])
       delete+(ot ~[id+id])
