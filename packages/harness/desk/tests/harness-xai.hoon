@@ -67,7 +67,7 @@
   =/  out  (receive:hosted db:verify ~ 'xai-test' 3 | (reply 200 body) (add now ~s7))
   =/  models  (parse-model-list:hp (need (de:json:html body)))
   ;:  weld
-      (expect-eq !>(~[['grok-build' ~]]) !>(models))
+      (expect-eq !>(~[['grok-build' ~ ~]]) !>(models))
       %+  expect-eq
         !>(models:(~(got by catalogs.db:done) 'xai'))
       !>(models:(~(got by catalogs.db.out) 'xai'))

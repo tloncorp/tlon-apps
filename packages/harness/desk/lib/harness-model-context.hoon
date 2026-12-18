@@ -1,7 +1,7 @@
 ::  Model capacity comes from the selected provider and authentication route.
 ::  Catalog responses cannot change credentials, instructions or tool grants.
 /-  h=harness
-/+  auth=harness-auth, provider=harness-provider
+/+  auth=harness-auth, provider=harness-provider, runner=harness-runner
 |%
 ++  endpoint
   |=  credential=@t
@@ -48,9 +48,17 @@
   ?~  saved  config
   ?.  =(identity.u.saved (identity keys credential))  config
   (apply config credential windows.u.saved)
+::  The working budget never raises a route's capacity. A provider's
+::  preferred window supersedes the local target only on the matching route.
+++  working
+  |=  [config=config:h keys=(map @t @t) preferred=model-contexts:h long=?]
+  ^-  @ud
+  ?:  |(long ?=(^ (route:runner url.config)))  max-context.config
+  =/  target  (resolve config(max-context 272.000) keys preferred)
+  (min max-context.config max-context.target)
 ++  parse
   |=  response=client-response:iris
-  ^-  (unit (map @t @ud))
+  ^-  (unit [limits=(map @t @ud) preferred=(map @t @ud)])
   ?.  ?=(%finished -.response)  ~
   ?.  ?&  (gte status-code.response-header.response 200)
           %+  lth
@@ -66,10 +74,13 @@
   ?~  parsed  ~
   :-  ~
   %+  roll  u.parsed
-  |=  [model=model-info:provider windows=(map @t @ud)]
+  |=  [model=model-info:provider windows=[limits=(map @t @ud) preferred=(map @t @ud)]]
   ?~  context.model  windows
   ?:  =(0 u.context.model)  windows
-  (~(put by windows) id.model u.context.model)
+  =.  limits.windows  (~(put by limits.windows) id.model u.context.model)
+  ?~  preferred.model  windows
+  ?:  =(0 u.preferred.model)  windows
+  windows(preferred (~(put by preferred.windows) id.model u.preferred.model))
 ++  apply
   |=  [config=config:h credential=@t windows=(map @t @ud)]
   ^-  config:h

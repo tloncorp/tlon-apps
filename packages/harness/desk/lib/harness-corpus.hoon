@@ -120,6 +120,29 @@
     |=  call=tool-call:h
     (rap 3 '\0aTool ' name.call ' (' id.call '): ' args.call ~)
   ==
+++  tool-text
+  |=  [name=@t id=@t body=@t]
+  ^-  @t
+  (rap 3 name ' (' id '): ' body ~)
+::  +pending-tool: the backlog partitions the unindexed prefix of .seen.
+::  Count just that prefix to locate the result without replaying the log.
+::
+++  pending-tool
+  |=  [source=conversation:c at=@ud]
+  ^-  (unit @t)
+  ?.  (gth at revision.view.source)  ~
+  =/  last
+    ;:  add
+        revision.view.source
+        (lent reverse.source)
+        (lent forward.source)
+        (lent incoming.source)
+    ==
+  ?:  (gth at last)  ~
+  =/  event  (snag (sub last at) seen.source)
+  ?.  ?=(%tool-completed -.event)  ~
+  `(tool-text name.event call-id.event body.event)
+::
 ++  event-record
   |=  $:  event=event:h
           before=stored-view:h
@@ -144,7 +167,7 @@
     %llm-completed  (item item.event)
       %tool-completed
     %^  make  %tool  'tool'
-    [(rap 3 name.event ' (' call-id.event '): ' body.event ~) `name.event]
+    [(tool-text name.event call-id.event body.event) `name.event]
       %memory-set
     %^  make  %note  'note'
     [(rap 3 name.event ': ' (fall body.event '[unpinned; earlier evidence retained]') ~) ~]

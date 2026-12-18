@@ -10,11 +10,9 @@
 ++  input-budget
   |=  window=@ud
   (sub window (add (output-budget window) (div window 10)))
-::  There is one model-relative trigger, not a second absolute context cap.
-::  Compaction leaves a fraction of that budget as raw recent exchanges, so
-::  the next request has room to grow instead of immediately compacting again.
+::  Keep room for new work even on models with very large windows.
 ++  tail-budget
-  |=(window=@ud (div (input-budget window) 3))
+  |=(window=@ud (min 32.000 (div (input-budget window) 3)))
 ++  source-hash
   |=  [view=view:h count=@ud]
   (sham [summary.view (scag count items.view)])

@@ -103,6 +103,9 @@
           ?=(^ lcm.summary-models.saved)
           ?=(^ route.pending)
       ==
+  ;<  ~  bind:m
+    %+  ex-equal  !>(272.000)
+    !>((working:mc defaults.saved provider-keys.saved model-defaults.saved |))
   ;<  ~  bind:m  (ex-equal !>((lent sent)) !>(1))
   ;<  ~  bind:m  (ex-equal !>(method.request.request) !>(%'GET'))
   ;<  ~  bind:m

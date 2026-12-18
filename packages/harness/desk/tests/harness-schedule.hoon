@@ -20,6 +20,18 @@
 ++  job
   ^-  schedule:c
   (create:schedule action source ~[%web] ~2026.9.9)
+++  test-only-success-advances-the-checkpoint-and-quiet-checks-keep-the-last-report
+  =/  first  (settled:schedule ~ [%reply (fil 3 8.192 'x')] ~2026.9.9 &)
+  =/  quiet  (settled:schedule first [%silent 'NO_REPLY'] ~2026.9.10 |)
+  ?>  ?&  ?=(^ first)  ?=(^ quiet)  ==
+  ;:  weld
+      (expect !>((lth (met 3 report.u.first) 4.128)))
+      (expect-eq !>(report.u.first) !>(report.u.quiet))
+      (expect-eq !>(~2026.9.10) !>(checked.u.quiet))
+      (expect-eq !>(quiet) !>((settled:schedule quiet [%reply 'partial'] ~2026.9.11 |)))
+      (expect-eq !>(quiet) !>((settled:schedule quiet [%failure 'error'] ~2026.9.11 |)))
+      (expect-eq !>(quiet) !>((settled:schedule quiet [%cancelled 'stop'] ~2026.9.11 |)))
+  ==
 ++  test-maintenance-follows-invalidation-and-the-armed-deadline
   =/  job  job
   =/  jobs  (my ~[[0v1 job]])
@@ -181,7 +193,7 @@
       (expect-eq !>(~2026.9.10..15.00.00) !>(next.second))
       (expect-eq !>(~2026.9.12..15.00.00) !>(next.late))
       %+  expect-eq  !>([%s '-06:00'])
-      !>((~(got by (pairs-of (one-json:schedule 0v1 out *indexed:hh))) 'timezone'))
+      !>((~(got by (pairs-of (one-json:schedule 0v1 out *indexed:hh ~))) 'timezone'))
   ==
 ++  test-offset-job-matches-local-calendar-across-the-date-line
   =/  action  action
@@ -263,7 +275,7 @@
 ++  test-source-binding-scopes-list-results
   =/  job  job
   =/  jobs  (my ~[[0v1 job] [0v2 job(binding 'another-binding')]])
-  =/  result  (list-json:schedule jobs (ix *state:hh) `'source-binding')
+  =/  result  (list-json:schedule jobs (ix *state:hh) `'source-binding' ~)
   ?>  ?=(%a -.result)
   (expect-eq !>(1) !>((lent p.result)))
 ++  test-schedules-strip-recursion-delegation-and-administration
@@ -487,13 +499,13 @@
       (expect-eq !>(%complete) !>(state.done))
       (expect-eq !>(`0) !>(remaining.done))
       %+  expect-eq  !>((numb:enjs:format count))
-      !>((~(got by (pairs-of (one-json:schedule 0v1 saved *indexed:hh))) 'remaining'))
+      !>((~(got by (pairs-of (one-json:schedule 0v1 saved *indexed:hh ~))) 'remaining'))
   ==
 ++  test-json-shows-null-for-a-job-without-a-limit
   =/  job  unlimited-job
   =/  remaining
     |=  job=schedule:c
-    (~(got by (pairs-of (one-json:schedule 0v1 job *indexed:hh))) 'remaining')
+    (~(got by (pairs-of (one-json:schedule 0v1 job *indexed:hh ~))) 'remaining')
   ;:  weld
       (expect-eq !>(`json`~) !>((remaining job)))
       (expect-eq !>(`json`~) !>((remaining (run-times job 120))))
@@ -507,7 +519,7 @@
   =/  done  (run-times job 2)
   =/  remaining
     |=  job=schedule:c
-    (~(got by (pairs-of (one-json:schedule 0v1 job *indexed:hh))) 'remaining')
+    (~(got by (pairs-of (one-json:schedule 0v1 job *indexed:hh ~))) 'remaining')
   ;:  weld
       (expect-eq !>(%complete) !>(state.done))
       (expect-eq !>((numb:enjs:format 0)) !>((remaining done(state %paused))))
@@ -551,6 +563,20 @@
   (pairs:enjs:format ~[['at' %s '2026-09-10T10:00:00Z'] ['prompt' %s 'Tidy the notes']])
 ++  reminder-args
   (pairs:enjs:format ~[['at' %s '2026-09-10T10:00:00Z'] ['text' %s 'Stand up']])
+++  test-context-mode-is-only-for-recurring-prompts
+  =/  parse
+    |=  [args=json mode=@t]
+    ?>  ?=(%o -.args)
+    =.  p.args  (~(put by p.args) 'contextMode' [%s mode])
+    (mole |.((isolated:schedule %prompt args |)))
+  ;:  weld
+      (expect !>(!(isolated:schedule %prompt args:action &)))
+      (expect-eq !>(`&) !>((parse args:action 'isolated')))
+      (expect-eq !>(`|) !>((parse args:action 'continuous')))
+      (expect-eq !>(~) !>((parse args:action 'other')))
+      (expect-eq !>(~) !>((parse once-args 'isolated')))
+      (expect !>(!(isolated:schedule %reminder reminder-args |)))
+  ==
 ::  A recurring or one-time prompt takes deliveryMode none, announce or
 ::  nothing, which posts; any other value is refused.
 ++  test-a-prompt-job-takes-a-delivery-mode
@@ -582,7 +608,7 @@
   =/  act  action
   =/  silent  (create:schedule act(args (with-mode args.act 'none')) source ~ ~2026.9.9)
   =/  edited  (editable:schedule 0v1 silent (recurring '0 9 * * *' 'UTC') ~2026.9.9)
-  =/  row  (pairs-of (one-json:schedule 0v1 silent *indexed:hh))
+  =/  row  (pairs-of (one-json:schedule 0v1 silent *indexed:hh ~))
   ;:  weld
       (expect-eq !>(%none) !>(delivery.edited))
       (expect-eq !>('0 9 * * *') !>(expression.edited))
@@ -590,7 +616,7 @@
       (expect-eq !>(`[%s 'none']) !>((~(get by row) 'deliveryMode')))
       (expect-eq !>(`~) !>((~(get by row) 'delivery')))
       %+  expect-eq  !>(`[%s 'announce'])
-      !>((~(get by (pairs-of (one-json:schedule 0v1 job *indexed:hh))) 'deliveryMode'))
+      !>((~(get by (pairs-of (one-json:schedule 0v1 job *indexed:hh ~))) 'deliveryMode'))
   ==
 ::  An ACP client learns from initialize that the scheduler takes a
 ::  delivery mode, before it creates a task that posts nothing.
@@ -627,7 +653,7 @@
   ?>  ?=(%o -.meta)
   =/  cron  (~(got by p.meta) 'harness/cron')
   ?>  ?=(%o -.cron)
-  =/  caps=(list @t)  ~['prompt' 'reminder' 'silent' 'tool-limit']
+  =/  caps=(list @t)  ~['prompt' 'reminder' 'silent' 'tool-limit' 'context-mode']
   %+  expect-eq
     !>(`json`[%a (turn caps |=(cap=@t `json`[%s cap]))])
   !>((~(got by p.cron) 'capabilities'))

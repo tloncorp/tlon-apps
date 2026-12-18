@@ -46,6 +46,7 @@ const server = createServer(async (req, res) => {
     }
     modelJob = JSON.parse(receipts.at(-1).content)
     assert.equal(modelJob.hand, hand.hand)
+    assert.equal(modelJob.contextMode, 'isolated')
     schedules.add(modelJob.id)
     answer(res, `${marker}-created`)
   } catch (error) { errors.push(error); if (!res.headersSent) res.writeHead(500); res.end('Fixture failure') }

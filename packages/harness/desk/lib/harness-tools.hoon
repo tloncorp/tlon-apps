@@ -768,6 +768,7 @@
           :-  'timezone'
           'IANA timezone name (e.g. America/Los_Angeles, follows daylight saving), UTC, or a fixed +HH:MM/-HH:MM offset; omit in the owner\'s private conversation to use the owner timezone when configured, or pass explicitly in shared channels'
           ['prompt' 'Instruction for each run, at most 8192 bytes']
+          ['contextMode' 'The default "isolated" starts fresh with the previous successful check time and a short prior result. Use "continuous" to keep conversation history across runs. Connected runners require "continuous".']
           ['runs' 'Optional number of runs, a decimal integer string from 1 to 1000000. Leave it out only for work that repeats until cancelled']
           ['deliveryMode' '"none" runs the task without posting its result; a failed run still posts a notice. Leave out to post the result.']
       ==

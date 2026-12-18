@@ -31,6 +31,7 @@ const server = createServer(async (req, res) => {
   const compact = body.messages?.[0]?.content?.startsWith('Produce a concise historical checkpoint')
   if (body.messages?.[0]?.content?.startsWith('Extract reusable shared knowledge')) return respond(res, '[]')
   requests.push({ body, compact })
+  if (!compact && mode === 'large-report') return respond(res, 'Evidence. '.repeat(100), 'stop', 250000)
   if (!compact) return respond(res, 'ANSWER: ' + 'Useful project detail. '.repeat(40), 'stop', measured ? Math.ceil(raw.length / 4) : 100)
   if (mode === 'hold') { held.push({ res, body }); return }
   if (mode === 'auth') { res.writeHead(401); res.end('{"error":"fixture key refused"}'); return }
@@ -206,8 +207,31 @@ try {
   assert.deepEqual(requests.slice(autoStart).map((r) => r.compact), [true, false])
   assert.equal((await snapshot(autoSid)).compactions, 1)
 
-  // The same history fits a larger model and compacts for a smaller one. No
-  // absolute working-context cap; note content survives the model change too.
+  // A 250k prompt fits the route but exceeds the default working budget.
+  const wideSid = await make('working-window')
+  const wideConfig = await client.call('harness/session/config', { sessionId: wideSid })
+  await client.call('harness/session/configure', { sessionId: wideSid, config: { ...wideConfig, key: '', 'max-context': 872000 } })
+  mode = 'large-report'
+  await prompt(wideSid, 'Historical evidence. '.repeat(100))
+  await prompt(wideSid, '/context long')
+  const longStart = requests.length
+  await prompt(wideSid, 'Continue with full history')
+  assert.deepEqual(requests.slice(longStart).map((r) => r.compact), [false])
+  await prompt(wideSid, '/context default')
+  const tiny = { ...summaryConfig, 'max-context': 100 }
+  await client.call('harness/summary-models/configure', { models: { compaction: tiny, lcm: summaryConfig } })
+  const tinyStart = requests.length
+  await prompt(wideSid, 'Continue even when the summary model cannot fit the source')
+  assert.deepEqual(requests.slice(tinyStart).map((r) => r.compact), [false])
+  await client.call('harness/summary-models/configure', { models: { compaction: summaryConfig, lcm: summaryConfig } })
+  mode = 'ok'
+  const normalStart = requests.length
+  await prompt(wideSid, 'Continue with normal history')
+  assert.deepEqual(requests.slice(normalStart).map((r) => r.compact), [true, false])
+  assert.equal((await snapshot(wideSid)).compactions, 1)
+
+  // The same history fits a larger model and compacts for a smaller one.
+  // Note content survives the model change too.
   // Report each request's real size, as a provider would: the budget anchors on
   // it. The window also has to cover one token per byte for each new 105 KB
   // message, as reserved after a measured turn.

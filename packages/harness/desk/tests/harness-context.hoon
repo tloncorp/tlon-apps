@@ -30,11 +30,11 @@
   !>  ?&  =(4.096 (output-budget:ctx 80.000))  =(67.904 (input-budget:ctx 80.000))
           =(0 (input-budget:ctx 0))  =(650 (input-budget:ctx 1.000))
       ==
-++  test-trigger-and-tail-scale-with-model-capacity
+++  test-recent-tail-scales-up-to-thirty-two-thousand-tokens
   %-  expect
   !>  ?&  =(175.904 (input-budget:ctx 200.000))  =(895.904 (input-budget:ctx 1.000.000))
-          =(650 (input-budget:ctx 1.000))  =((div 175.904 3) (tail-budget:ctx 200.000))
-          =((div 895.904 3) (tail-budget:ctx 1.000.000))
+          =(650 (input-budget:ctx 1.000))  =((div 67.904 3) (tail-budget:ctx 80.000))
+          =(32.000 (tail-budget:ctx 200.000))  =(32.000 (tail-budget:ctx 1.000.000))
       ==
 ++  test-same-context-fits-large-model-and-compacts-for-smaller-model
   =/  v  fixture

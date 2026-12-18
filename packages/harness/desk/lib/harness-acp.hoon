@@ -82,7 +82,9 @@
               ::  silent: a prompt job takes a deliveryMode, and none
               ::  posts no reply.
               :*  'capabilities'  %a
-                  ~[[%s 'prompt'] [%s 'reminder'] [%s 'silent'] [%s 'tool-limit']]
+                  :~  [%s 'prompt']  [%s 'reminder']  [%s 'silent']
+                      [%s 'tool-limit']  [%s 'context-mode']
+                  ==
               ==
           ==
       ==

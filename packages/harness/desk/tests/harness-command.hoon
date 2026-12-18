@@ -625,6 +625,12 @@
   =/  own  (pinned anthropic |)
   %+  expect-eq  !>([~ 'Zero data retention routing requires OpenRouter.'])
   !>((run:cmd ['zdr' 'on'] v(own own, config (fill:hl own cfg)) cfg | disconnected))
+++  test-only-changing-the-window-requires-configuration-authority
+  ;:  weld
+      (expect !>((changing:cmd ['context' 'long'])))
+      (expect !>((changing:cmd ['context' 'default'])))
+      (expect-eq !>(|) !>((changing:cmd ['context' ''])))
+  ==
 ::  /new resets the context and changes the conversation, so only a
 ::  speaker who may change it can use it. An argument is a usage error
 ::  that resets nothing. Help and the advertised list name it after /compact.
