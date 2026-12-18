@@ -189,7 +189,7 @@
 ::
 ++  dm-recent
   |=  who=@p
-  ^-  (list [at=@da author=@p text=@t blob=(unit @t)])
+  ^-  (list [at=@da author=@p content=story:d blob=(unit @t)])
   =/  page=paged-writs:v7:cv
     .^  paged-writs:v7:cv  %gx
       (weld (dm-writs:read-path who) /newest/100/light/chat-paged-writs-4)
@@ -197,12 +197,12 @@
   =/  rows
     %+  murn  (tap:on:writs:v7:cv writs.page)
     |=  [time=@da item=(may:v7:cv writ:v7:cv)]
-    ^-  (unit [at=@da author=@p text=@t blob=(unit @t)])
+    ^-  (unit [at=@da author=@p content=story:d blob=(unit @t)])
     ?.  ?=(%& -.item)  ~
     =/  post  +.item
     :-  ~
     :^  time  (author-ship:authors author:+.post)
-      (story-to-text:story content:+.post)
+      content:+.post
     blob:+.post
   (sort rows |=([a=[at=@da *] b=[at=@da *]] (lth at.a at.b)))
 ::

@@ -520,7 +520,8 @@ it needs them. A card older than that is no longer known.
   `tlon_workspace_create`, **Edit** says to ask what to change.
 - A card's answer is the bot's reply after the card, up to the owner's next
   message. A card posted after the owner tapped **Edit** on the one before it
-  keeps that card's answer.
+  keeps that card's answer. The copied answer retains its native Story verses,
+  including links, headings and images.
 - `tlon_workspace_create(proposal_id, group?)` runs only for a card the owner
   tapped **Create** on. Called with the card alone it returns the steps: make
   the group with `create_group` and `account: "owner"`, so the owner's ship

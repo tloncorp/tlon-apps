@@ -2955,10 +2955,10 @@
       id
     (rap 3 'Finished arranging "' title.plan '" as ' name '. Reply in one line.' ~)
   ::  The DM answer opens the workspace chat, before any starter content.
-  =/  answered  !=('' answer.u.card)
+  =/  answered  ?=(^ answer.u.card)
   =^  first  cor  stamp
   =?  cor  answered
-    (emit (publish:messenger /workspace/answer chat answer.u.card first ~))
+    (emit (publish-story:messenger /workspace/answer chat answer.u.card first ~ ~))
   =^  second  cor  stamp
   ::  The group card in the DM carries the marker that settles this card.
   %^    settle-tool
