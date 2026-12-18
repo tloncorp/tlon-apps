@@ -333,14 +333,27 @@
       (expect !>((find-sub:ht line body.owner)))
       (expect !>((find-sub:ht 'Tool grants: 0\0a' body.other)))
   ==
-++  test-model-change-saves-the-saved-grants-not-the-turns-tools
-  =/  cfg=config:h  builtin-config:policy
-  =/  v=view:h  *view:h
-  =.  config.v  cfg(tools ~[%clay])
-  =.  own.v  (pin:hl config.v)
-  =/  result  (evaluate:cmd ['model' 'vendor/other'] v cfg ~ ~ ~[%clay %web %admin] & | disconnected)
-  ?>  ?=([[%config-replaced *] ~] events.result)
-  (expect-eq !>(`(list tool-grant:h)`~[%clay]) !>(tools.config.i.events.result))
+++  test-an-unverified-model-change-never-replaces-the-saved-grants
+  =/  cfg  on-openrouter
+  =/  v  *view:h
+  =.  v  v(own (pin:hl cfg), config cfg)
+  =/  parsed=command:cmd  ['model' 'vendor/other']
+  =/  has-key  (connected ~['openrouter'])
+  =/  proposed  (run:cmd parsed v cfg | has-key)
+  =/  result  (evaluate:cmd parsed v cfg ~ ~ ~[%clay %web %admin] & | has-key)
+  ;:  weld
+      (expect-eq !>(tools.cfg) !>(tools:(need config.proposed)))
+      (expect-eq !>(~) !>(events.result))
+  ==
+++  test-a-custom-provider-cannot-verify-a-model-choice
+  =/  cfg  on-openrouter
+  =.  cfg  cfg(url 'https://example.test/v1/chat/completions')
+  =/  v  *view:h
+  =.  v  v(own (pin:hl cfg), config cfg)
+  =/  result  (evaluate:cmd ['model' 'vendor/other'] v cfg ~ ~ ~ & | disconnected)
+  =/  reply
+    'Model unchanged. Could not check the model name because custom models cannot be listed here.'
+  (expect-eq !>([`(list event:h)`~ reply]) !>(result))
 ++  test-command-model-validation
   =/  result  (run:cmd ['model' 'two names'] *view:h builtin-config:policy | disconnected)
   (expect-eq !>(`(unit session-config:h)`~) !>(config.result))
