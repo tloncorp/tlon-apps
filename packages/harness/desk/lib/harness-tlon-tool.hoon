@@ -15,11 +15,38 @@
   =/  fields  (action-fields topic)
   ?~  fields  (topic-help (topic-alias topic))
   =/  signature  (rap 3 topic '(' u.fields ')' ~)
+  ?:  =('search_notes' topic)
+    %^  cat  3  signature
+    %+  rap  3
+    :~  ' Example: {"action":"search_notes","query":"planning","notebook":"~zod/work"}. '
+        'Copy notebook from list_notebooks or omit it to search all readable notebooks. '
+        'Follow next_cursor even on empty pages with the same query and notebook. '
+        'Copy notebook and note_id from a hit into get_note.'
+    ==
+  ?:  =('get_note' topic)
+    %^  cat  3  signature
+    ' Example: {"action":"get_note","notebook":"~zod/work","note_id":"42"}. Copy both IDs from a search_notes hit. Omit revision for the current text.'
+  ?:  =('edit_note' topic)
+    %^  cat  3  signature
+    ' Example: {"action":"edit_note","notebook":"~zod/work","note_id":"42","revision":"3","text":"New body"}. Use the current revision from get_note and supply the full replacement text.'
+  ?:  =('create_bucket' topic)
+    %^  cat  3  signature
+    ' Example: {"action":"create_bucket","group":"~sampel-palnet/work","name":"design-files","title":"Design files"}. Copy group from list_groups. Use a lowercase slug up to 63 bytes. Check access with help(topic="files") before choosing readers and writers.'
   ?:  =('move_channel' topic)
     (cat 3 signature '. To reorder within the same section, supply index (0 first).')
   ?.  =('create_channel' topic)  signature
   %^  cat  3  signature
   '. All members can read. For Notes use create_channel(group,title,kind=notes,readers?) and omit name. For owner Notes use create_notebook with account=owner.'
+::
+++  invalid-call
+  |=  action=@t
+  ^-  @t
+  ?.  (known-action action)
+    'error: invalid_arg(action) unknown Tlon action. Call {"action":"help"} for topics, then request the relevant topic by name.'
+  %+  rap  3
+  :~  'error: invalid arguments or unavailable native state for action "'
+      action  '"; check '  (help action)
+  ==
 ::
 ++  action-fields
   |=  action=@t
@@ -304,7 +331,7 @@
   ==
 ++  routing-fields
   ^-  (list [@t json])
-  :~  ['action' (field 'Action name; use help for the full contract')]
+  :~  ['action' (field 'Action name. Prefer targeted search over reading every item. Copy exact IDs from results. For unfamiliar actions or validation errors, check {"action":"help","topic":"<action>"} before trying again.')]
       ['topic' (field 'Action name for arguments, or topic such as owner. Omit for the index.')]
       :*  'account'
           %-  field
@@ -328,9 +355,9 @@
   ^-  (list [@t json])
   :~  :*  'name'
           %-  field
-          'New group/channel slug: lowercase letters, digits and hyphens; starts with a letter; at most 64 bytes'
+          'New group/channel/bucket slug: lowercase letters, digits and hyphens; starts with a letter; at most 64 bytes (63 for buckets)'
       ==
-      ['title' (field 'New group/channel display title, 1..128 bytes')]
+      ['title' (field 'New group/channel/bucket display title, 1..128 bytes')]
       ['description' (field 'Optional description, at most 1024 bytes')]
       :-  'privacy'
       %-  field
@@ -341,7 +368,7 @@
       ==
       :*  'readers'
           %-  field
-          'Group Notes creation: JSON-array string of exact reader role IDs; [] means all members'
+          'Notes and bucket creation: JSON-array string of exact reader role IDs; [] means all members'
       ==
       :*  'owner'
           %-  field
@@ -371,8 +398,8 @@
           %-  field
           'Diary migration only: true after explicit user approval of the plan write_widening warning'
       ==
-      ['notebook' (field 'Exact ~ship/name notebook flag from list_notebooks')]
-      ['note_id' (field 'Exact decimal-string note ID from list_notes')]
+      ['notebook' (field 'Exact ~ship/name notebook flag from list_notebooks or search_notes')]
+      ['note_id' (field 'Exact decimal-string note ID from list_notes or search_notes')]
       :*  'folder_id'
           %-  field
           'Existing decimal-string folder ID (parent for create_folder). Use root_folder_id from get_notebook for the root.'

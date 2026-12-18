@@ -27,6 +27,13 @@
 ++  change
   |=  [fields=(list [@t json]) action=@t]
   (entry-change:lib (args fields) action [~nec %files] state)
+++  test-bucket-errors-name-the-invalid-field
+  =/  bad-name  (args ~[['name' %s 'Bad Name'] ['title' %s 'Files']])
+  =/  bad-role  (args ~[['name' %s 'files'] ['title' %s 'Files'] ['readers' %s '["missing"]']])
+  %-  expect
+  !>  ?&  =(|+'error: invalid_arg(name) supply a lowercase slug up to 63 bytes, e.g. design-files' (creation:lib bad-name group))
+          =(|+'error: invalid_arg(readers) supply a JSON-array string of role IDs from list_roles' (creation:lib bad-role group))
+      ==
 ++  test-roles-must-exist-in-the-group
   %-  expect
   !>  ?&  =(`(silt ~[%admin]) (roles:lib '["admin"]' group))

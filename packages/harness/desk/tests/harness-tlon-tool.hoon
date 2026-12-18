@@ -9,6 +9,21 @@
           =(`%harness-tlon (tool-hand:ht 'tlon'))
           =(~[%tlon] (without-tlon:ht ~[%tlon %tlon-read]))
       ==
+++  test-help-shows-how-to-chain-notes-and-use-bucket-ids
+  =/  search  (help:spec 'search_notes')
+  =/  text  (en:json:html schema:spec)
+  %-  expect
+  !>  ?&  (find-sub:ht '{"action":"search_notes","query":"planning","notebook":"~zod/work"}' search)
+          (find-sub:ht 'next_cursor' search)
+          (find-sub:ht search (invalid-call:spec 'search_notes'))
+          !(find-sub:ht 'PRIVATE' (invalid-call:spec 'PRIVATE'))
+          (find-sub:ht 'notebook and note_id' search)
+          (find-sub:ht '"note_id":"42"' (help:spec 'get_note'))
+          (find-sub:ht '"revision":"3"' (help:spec 'edit_note'))
+          (find-sub:ht '"name":"design-files"' (help:spec 'create_bucket'))
+          (find-sub:ht 'Prefer targeted search' text)
+          (find-sub:ht 'Copy exact IDs' text)
+      ==
 ++  test-parallel-sending-guidance
   =/  jon  schema:spec
   =/  text  (en:json:html jon)
@@ -60,7 +75,7 @@
   %-  expect
   !>  ?&  =((help:spec 'groups') (help:spec 'channels'))
           =((help:spec 'contacts') (help:spec 'profile'))
-          =((help:spec 'get_note') 'get_note(notebook,note_id,revision?,offset?)')
+          (find-sub:ht 'get_note(notebook,note_id,revision?,offset?)' (help:spec 'get_note'))
           (find-sub:ht 'move_channel(group,channel,section,index?)' (help:spec 'move_channel'))
           (find-sub:ht 'within the same section' (help:spec 'move_channel'))
           (find-sub:ht 'admin_ready' (help:spec 'owner'))

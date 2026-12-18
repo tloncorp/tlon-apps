@@ -705,7 +705,10 @@ active `model`, and `subtool` for known Tlon actions and allowlisted Kernel
 operations through the direct registration or the registered local MCP
 proxy, including wrapped calls. Other MCP calls and
 unknown actions share the label `unknown`. Errors include an allowlisted
-`error_kind` and, for a missing action, `arg=action`.
+`error_kind`. A missing action reports `arg=action`. For Tlon validation
+errors, `arg` identifies the field when the diagnostic starts with a known
+missing or invalid argument prefix. Only fixed field names are emitted.
+Unrecognized names, argument values and error text are excluded.
 `harness.run.settled` and the root `harness.turn` span also carry `surface`
 (`dm`, `group`, `thread`, `club`, `acp`, `internal`), `actor_role` (`owner`,
 `member`, `peer`, `subagent`, `system`), `is_subagent`, rolled-up

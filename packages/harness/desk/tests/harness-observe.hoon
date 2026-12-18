@@ -276,6 +276,32 @@
         !>([kind='invalid_arg' arg=~])
       !>((classify-tool-error:observe 'error: invalid arguments or unavailable native state for action "history"'))
   ==
+++  test-tool-execution-pairs-tlon-error-kind-with-safe-field
+  =/  b=bowl:gall  *bowl:gall
+  =.  b  b(our ~zod, now ~2026.9.17)
+  =/  failed
+    |=  [name=@t message=@t]
+    =/  t=tool:observe  [1 now.b [name 'search_notes' ~] 'model' '']
+    =/  cards  (tool-end:observe b 'sid' 1 'call' t `message)
+    fields:(snag 0 (told cards))
+  =/  data  (failed 'tlon' 'error: invalid_arg(cursor) PRIVATE')
+  =/  other  (failed 'http_fetch' 'error: invalid_arg(cursor) PRIVATE')
+  ;:  weld
+      (expect-eq !>([%s 'invalid_arg']) !>((~(got by data) 'error_kind')))
+      (expect-eq !>([%s 'cursor']) !>((~(got by data) 'arg')))
+      (expect-eq !>(|) !>((~(has by other) 'arg')))
+  ==
+++  test-tlon-error-fields-exclude-values-and-untrusted-names
+  =/  field  tlon-error-field:observe
+  %-  expect
+  !>  ?&  =(`'notebook' (field 'error: invalid_arg(notebook) PRIVATE'))
+          =(`'revision' (field 'error: missing required argument "revision"; PRIVATE'))
+          =(`'action' (field 'error: invalid_arg(action) unknown Tlon action'))
+          =(~ (field 'error: invalid_arg(PRIVATE)'))
+          =(~ (field 'error: invalid_arg(query_PRIVATE)'))
+          =(~ (field 'error: missing required argument "PRIVATE"'))
+          =(~ (field 'other error: invalid_arg(query)'))
+      ==
 ++  test-turn-rollup-totals-tokens-and-classifies-tool-recovery
   =/  call-a=tool-call:h  ['c1' 'tlon' '{"action":"history"}']
   =/  call-b=tool-call:h  ['c2' 'tlon' '{"action":"history"}']

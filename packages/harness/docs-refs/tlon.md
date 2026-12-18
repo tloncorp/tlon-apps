@@ -163,7 +163,15 @@ than the owner, in a Tlon conversation or as a peer, is never offered it, and
 granting it `tlon` has no effect.
 
 Use `help` with an action name as `topic` for its argument list. A trailing `?`
-marks an optional argument. The `owner` topic lists delegated actions. The
+marks an optional argument. For example, `{"action":"help","topic":"search_notes"}`
+returns a sample call and explains how to read the matching notes. The
+`get_note`, `edit_note` and `create_bucket` topics also include example calls.
+Copy IDs from the actual results. Prefer targeted searches over reading every
+item. If a call returns `invalid_arg(field)`, check the action's help and
+correct the named field before trying again. Never retry an uncertain write
+automatically.
+
+The `owner` topic lists delegated actions. The
 `common` topic covers identifiers, paging and write safety.
 
 The tool acts as this ship. With `account: "owner"`, nine actions act as

@@ -200,23 +200,27 @@
   ?:  =('search_notes' action)
     ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
       [(stopped:spec %groups) ~]
-    ?~  (mole |.((query:hp args)))
-      ['error: invalid_arg(query) supply 1..128 bytes of nonblank text' ~]
+    =/  needle  (mole |.((query:hp args)))
+    ?~  needle  ['error: invalid_arg(query) supply 1..128 bytes of nonblank text' ~]
     =/  books  notebooks
-    =?  books  (has:spec args 'notebook')
-      =/  target  (flag:spec (required:spec args 'notebook' 256))
-      (skim books |=(item=notebook-summary:n =(target flag.item)))
-    ?:  &((has:spec args 'notebook') ?=(~ books))  [(absent:spec 'notebook') ~]
-    [(en:json:html (search-notes args books)) ~]
+    ?.  (has:spec args 'notebook')  [(search-notes args u.needle books) ~]
+    =/  target  (mole |.((flag:spec (required:spec args 'notebook' 256))))
+    ?~  target
+      ['error: invalid_arg(notebook) copy ~ship/name from list_notebooks or omit notebook to search all readable notebooks' ~]
+    =.  books  (skim books |=(item=notebook-summary:n =(u.target flag.item)))
+    ?~  books  [(absent:spec 'notebook') ~]
+    [(search-notes args u.needle books) ~]
   ?:  =('list_published_notes' action)
     (run-published args)
   ?:  =('list_notebooks' action)
     (run-notebooks args)
   ?:  =('list_notebook_invites' action)
     (run-invites args)
-  =/  =flag:n
-    ?:  =('create_notebook' action)  [our.bowl %unused]
-    (flag:spec (required:spec args 'notebook' 256))
+  =/  target=(unit flag:n)
+    ?:  =('create_notebook' action)  `[our.bowl %unused]
+    (mole |.((flag:spec (required:spec args 'notebook' 256))))
+  ?~  target  ['error: invalid_arg(notebook) copy the exact ~ship/name from list_notebooks' ~]
+  =/  =flag:n  u.target
   =/  prefix=path  /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0
   =/  suffix=path  /(scot %p ship.flag)/[name.flag]
   ?:  =('get_note_publication' action)
@@ -238,6 +242,19 @@
     ?.  check-write  ~
     (write-error args action prefix suffix =(ship.flag our.bowl))
   ?^  refusal  [u.refusal ~]
+  ?:  &(=('get_note' action) ?=(~ (mole |.((offset:spec args)))))
+    ['error: invalid_arg(offset) copy the decimal string next_offset from get_note or omit it to start at the beginning' ~]
+  ?:  &(=('edit_note' action) !(has:spec args 'revision'))
+    ['error: missing required argument "revision"; copy the current revision from get_note' ~]
+  ?:  ?&  ?=(?(%'edit_note' %'get_note') action)
+          (has:spec args 'revision')
+          ?=(~ (mole |.((number:spec args 'revision' 0))))
+      ==
+    ['error: invalid_arg(revision) use the current decimal string from get_note for edits or one from note_revisions for archived reads' ~]
+  ?:  &(=('edit_note' action) !(has:spec args 'text'))
+    ['error: missing required argument "text"; supply the full replacement Markdown' ~]
+  ?:  &(=('edit_note' action) ?=(~ (mole |.((string:spec args 'text' '' 16.384)))))
+    ['error: invalid_arg(text) supply the full replacement Markdown as a string up to 16384 bytes' ~]
   ?:  |(=('plan_notes_import' action) =('import_notes' action))
     (run-import args flag prefix suffix wire =('plan_notes_import' action))
   ?:  =('get_notebook' action)
@@ -451,16 +468,21 @@
 ::  The cursor counts books as well as notes, including empty notebooks.
 ::  Only read the current, access-filtered directory on each call.
 ++  search-notes
-  |=  [args=json books=(list notebook-summary:n)]
-  ^-  json
-  =/  needle  (query:hp args)
+  |=  [args=json needle=@t books=(list notebook-summary:n)]
+  ^-  @t
   =/  scope  (sham [%notes-search needle (turn books |=(b=notebook-summary:n flag.b))])
-  =/  token  (string:spec args 'cursor' '' 256)
-  =/  [index=@ud skip=@ud]
+  =/  position
+    %-  mole
+    |.
+    ^-  [@ud @ud]
+    =/  token  (string:spec args 'cursor' '' 256)
     ?:  =('' token)  [0 0]
     =/  page  ;;([key=@uv book=@ud note=@ud] (cue (slav %uv token)))
     ?>  =(scope key.page)
     [book.page note.page]
+  ?~  position
+    'error: invalid_arg(cursor) use next_cursor from the same query and notebook or omit cursor to restart'
+  =/  [index=@ud skip=@ud]  u.position
   =.  books  (slag index books)
   =/  prefix=path  /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0
   =|  hits=(list json)
@@ -469,9 +491,10 @@
   =|  rows=(list note:n)
   =/  book=@t  ''
   |-
-  ^-  json
+  ^-  @t
   =/  more  |(?=(^ books) ?=(^ rows))
   ?:  |(!more (gte scanned 64) (gte bytes 16.000))
+    %-  en:json:html
     %-  pairs:enjs:format
     :~  ['items' %a (flop hits)]
         ['has_more' %b more]

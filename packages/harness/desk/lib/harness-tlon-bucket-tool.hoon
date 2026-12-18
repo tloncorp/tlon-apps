@@ -218,9 +218,26 @@
     [%| 'that folder is not empty']
   [%& %entry id %delete |]
 ::
+++  creation
+  |=  [args=json group=group:v9:g]
+  ^-  (each [name=@tas title=@t readers=(set @tas) writers=(set @tas)] @t)
+  =/  name  (mole |.((slug:spec (required:spec args 'name' 63))))
+  ?~  name  |+'error: invalid_arg(name) supply a lowercase slug up to 63 bytes, e.g. design-files'
+  =/  title  (mole |.((required:spec args 'title' 128)))
+  ?~  title  |+'error: invalid_arg(title) supply a display title of 1..128 bytes'
+  =/  grants
+    |=  key=@t
+    (mole |.((need (roles (string:spec args key '[]' 4.096) group))))
+  =/  readers  (grants 'readers')
+  ?~  readers  |+'error: invalid_arg(readers) supply a JSON-array string of role IDs from list_roles'
+  =/  writers  (grants 'writers')
+  ?~  writers  |+'error: invalid_arg(writers) supply a JSON-array string of role IDs from list_roles'
+  &+[u.name u.title u.readers u.writers]
+::
 ++  create
   |=  [args=json wire=wire]
   ^-  result
+  ?.  (has:spec args 'group')  ['error: missing required argument "group"; copy ~ship/name from list_groups' ~]
   =/  group-flag  (flag:spec (required:spec args 'group' 256))
   =/  group  (~(get by groups:~(. group-tool bowl)) group-flag)
   ?~  group  ['error: this ship is not in that group; use list_groups' ~]
@@ -229,15 +246,13 @@
   ::  The host refuses this asynchronously, where a tool result can't see it.
   ?.  ?=(%duke (clan:title -.group-flag))
     ['error: only a group hosted on a planet can have a bucket' ~]
-  =/  name  (slug:spec (required:spec args 'name' 63))
-  ?:  (lien summaries |=(=summary:b =(flag.summary [-.group-flag name])))
+  =/  fields  (creation args u.group)
+  ?:  ?=(%| -.fields)  [p.fields ~]
+  ?:  (lien summaries |=(=summary:b =(flag.summary [-.group-flag name.p.fields])))
     ['error: the group already has a bucket with that name' ~]
-  =/  readers  (roles (string:spec args 'readers' '[]' 4.096) u.group)
-  =/  writers  (roles (string:spec args 'writers' '[]' 4.096) u.group)
-  ?:  |(?=(~ readers) ?=(~ writers))
-    ['error: readers and writers must be JSON arrays of the group\'s role IDs; [] means everyone' ~]
-  =/  title  (required:spec args 'title' 128)
-  (command 'create_bucket' [%create name title group-flag u.readers u.writers] wire)
+  %^  command  'create_bucket'
+    [%create name.p.fields title.p.fields group-flag readers.p.fields writers.p.fields]
+  wire
 ::
 ::  +read-target: the ready file bucket_file_url links to, from this ship's
 ::  copy of the bucket
