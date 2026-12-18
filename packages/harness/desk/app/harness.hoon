@@ -4457,11 +4457,10 @@
     (try-fallback sid session request-id kind)
   =.  trace-clocks  (fallback-decision:observe trace-clocks sid request-id reason)
   ::  OAuth supplies fixed local messages, never the token response.
-  =/  run  (trace-resolver sid log.session)
   =/  observed
-    %:  credential-failure:observe  bowl  run  'renewal'  kind
+    %:  credential-failure:observe  bowl  (trace-resolver sid log.session)  'renewal'  kind
       request-id  provider  (cat 3 provider '-device')
-      ?~(run '' ?~(model.u.run '' model.u.model.u.run))  message  reason  status
+      model:(active:routing view request-id)  message  reason  status
     ==
   =.  cards  (weld cards observed)
   ?^  fallback

@@ -410,7 +410,7 @@
   =/  fields  fields.i.starts
   ;<  ~  bind:m  (ex-equal !>((~(got by fields.i.loads) 'due_schedules')) !>([%n '1']))
   ;<  ~  bind:m  (ex-equal !>((~(got by fields) 'wake_reason')) !>([%s 'timer']))
-  ;<  ~  bind:m  (ex-equal !>((~(got by fields) 'default_provider_configured')) !>([%b |]))
+  ;<  ~  bind:m  (ex-equal !>((~(got by fields) 'default_preflight_passed')) !>([%b |]))
   ;<  ~  bind:m  (ex-equal !>((~(got by fields) 'occurrence')) !>([%s (scot %uv (need last.advanced))]))
   ;<  ~  bind:m  (ex-equal !>((~(got by fields) 'due_ms')) !>((stamp:j next.prior)))
   (ex-equal !>((~(got by fields) 'next_due_ms')) !>((stamp:j next.advanced)))

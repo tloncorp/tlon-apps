@@ -6,6 +6,7 @@
 /+  automation=harness-tlon-automation, scheduler=harness-schedule
 /+  *test-agent, restore=harness-restore, hd=harness-hand, local=harness-local-mcp
 /=  cron  /tests-integration/harness-schedule
+/=  observed  /tests/harness-observe
 /=  tasks  /tests/harness-tlon-automation
 /=  transport  /tests-integration/harness-runner
 /=  ledger  /tests/harness-hand
@@ -152,7 +153,14 @@
   ;<  ~  bind:m  (ex-cards sent ~[(ex-poke-wire /restore/0v42)])
   ;<  staged=vase  bind:m  get-save
   ;<  ~  bind:m  (ex-equal staged before)
+  ;<  ~  bind:m  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
   ;<  cards=(list card)  bind:m  (do-agent /restore/0v42 [~zod %harness-tlon] [%poke-ack ~])
+  =/  notices
+    %+  murn  (told:observed cards)
+    |=  [name=@t fields=(map @t json)]
+    ?.  =('harness.scheduler.loaded' name)  ~
+    (~(get by fields) 'source')
+  ;<  ~  bind:m  (ex-equal !>(notices) !>(~[[%s 'restore']]))
   ;<  saved=vase  bind:m  get-save
   ;<  receipt=cage  bind:m  (got-peek /x/restore)
   ;<  ~  bind:m  (ex-equal q.receipt !>(`(unit @uv)``0v42))

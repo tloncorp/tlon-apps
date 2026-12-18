@@ -693,8 +693,9 @@ ledger once per change in blocker or due time. `harness.schedule.changed`
 records prompt creation, edits, state changes and deletion. Check the same
 ship's `harness.scheduler.loaded` for the first poll after reloading saved
 schedules or a committed restore. It counts active and already due jobs, including
-reminders. `default_provider_configured` checks the ship defaults locally.
-The selected model for a particular run can use a different credential.
+reminders. `default_preflight_passed` records the same local check on the
+ship defaults as the heartbeat's `provider_configured`. OpenRouter can pass
+this check without a key. A run can also select a different credential.
 
 Follow the trace ID into Tempo for credential diagnostics. A
 `harness.credential.failed` child span gives the provider, model, credential

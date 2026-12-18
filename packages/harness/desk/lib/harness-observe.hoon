@@ -278,7 +278,7 @@
         ['lateness_ms' (elapsed due now.bowl)]
         ['occurrence' %s (scot %uv input)]
         ['wake_reason' %s ?:(timer 'timer' 'maintenance')]
-        ['default_provider_configured' %b ready]
+        ['default_preflight_passed' %b ready]
         ['state_after' %s state.advanced]
     ==
   =?  data  ?=(^ wake)  [['wake_ms' (stamp:j u.wake)] data]
@@ -342,7 +342,7 @@
   =/  due  (skim active |=(j=schedule:cr (lte next.j now.bowl)))
   %:  local-log  bowl  %info  'harness.scheduler.loaded'
     :~  ['source' %s source]  ['loaded_ms' (stamp:j now.bowl)]
-        ['default_provider_configured' %b ready]
+        ['default_preflight_passed' %b ready]
         ['active_schedules' (numb:enjs:format (lent active))]
         ['due_schedules' (numb:enjs:format (lent due))]
     ==
