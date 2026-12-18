@@ -346,6 +346,23 @@
   ?^  browser.tag  (receipt:bo u.browser.tag body)
   ?:  (is-cancelled:hl body)  [%cancelled '']
   ?:((is-error:hl body) [%error ''] [%ok ''])
+::  Match fixed diagnostic prefixes. Only literal keys can become labels.
+::
+++  tlon-error-field
+  |=  body=@t
+  ^-  (unit @t)
+  =/  fields=(list @t)
+    :~  'action'  'ship'  'group'  'readers'  'writers'  'title'  'name'
+        'notebook'  'note_id'  'query'  'cursor'  'offset'  'revision'  'text'
+        'club'  'scope'  'target'  'message_id'
+    ==
+  |-
+  ?~  fields  ~
+  =/  key  i.fields
+  =/  starts  |=(prefix=@t =(prefix (end [3 (met 3 prefix)] body)))
+  ?:  (starts (rap 3 'error: invalid_arg(' key ')' ~))  `key
+  ?:  (starts (rap 3 'error: missing required argument "' key '"' ~))  `key
+  $(fields t.fields)
 ::
 ++  classify-tool-error
   |=  body=@t
@@ -453,6 +470,10 @@
     =/  [kind=@t arg=(unit @t)]
       ?.  =(%error status)  [status ~]
       (classify-tool-error (fall body ''))
+    =?  arg  ?&  =('tlon' name.tag.t)
+                   ?=(?(%'invalid_arg' %'missing_arg' %'unknown_action') kind)
+               ==
+      (tlon-error-field (fall body ''))
     =.  data  [['error_kind' %s kind] data]
     ?~(arg data [['arg' %s u.arg] data])
   (child bowl sid id 'harness.tool.execution' [req.t call-id] start.t outcome data)

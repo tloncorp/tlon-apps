@@ -2255,7 +2255,7 @@
       ==
     %+  finish-tool  id
     'error: invalid_arg(readers) only Notes accepts readers at creation. Chat, diary and heap channels open to all members.'
-  ?:  (has:tlon-spec u.parsed 'account')  (tool-owner id u.parsed)
+  ?:  (has:tlon-spec u.parsed 'account')  (tool-owner id u.parsed p.u.action)
   =/  args=(each json @t)
     ?.  (conversation-read:tlon-spec p.u.action)  &+u.parsed
     =/  lane  (delivery-lane sid.request)
@@ -2302,16 +2302,7 @@
       p.args
       /tlon-tool/(scot %uv id)
     last-sent
-  ?~  built
-    ?.  (known-action:tlon-spec p.u.action)
-      (finish-tool id 'error: invalid_arg(action) unknown Tlon action. Use help to list topics.')
-    %+  finish-tool
-      id
-    %+  rap  3
-    :~  'error: invalid arguments or unavailable native state for action "'
-        p.u.action
-        '"; use action help for supported arguments and list_groups/list_channels for exact IDs'
-    ==
+  ?~  built  (finish-tool id (invalid-call:tlon-spec p.u.action))
   ?:  =(waiting:~(. invite-link bowl) body.u.built)
     =/  receipt  (~(got by tool-receipts) id)
     =.  tool-receipts  (~(put by tool-receipts) id receipt(body body.u.built))
@@ -2343,7 +2334,7 @@
 ::  local, so the watch is in place before Steward takes the command.
 ::
 ++  tool-owner
-  |=  [id=@uv args=json]
+  |=  [id=@uv args=json action=@t]
   ^+  cor
   ?~  owner.policy
     (finish-tool id 'error: this ship has no owner, so account=owner has no account to act on')
@@ -2352,10 +2343,7 @@
   ?.  steward-running
     (finish-tool id 'error: native %steward is not running on this ship, so it cannot act on your owner\'s account')
   =/  built  (mole |.((run:~(. owner-tool bowl) args u.owner.policy)))
-  ?~  built
-    %+  finish-tool
-      id
-    'error: invalid Tlon action, arguments or unavailable native state; use action help for supported arguments and list_groups/list_channels for exact IDs'
+  ?~  built  (finish-tool id (invalid-call:tlon-spec action))
   ?:  ?=(%| -.u.built)  (finish-tool id p.u.built)
   ::  A group is deleted only on the owner's tap, read from their DM: the
   ::  call's own confirm is the model's, and text it read may have written it.

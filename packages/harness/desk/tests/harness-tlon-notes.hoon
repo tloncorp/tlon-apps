@@ -169,6 +169,23 @@
           =(`[0v1 %notebook [~nec %book] %folder 3 %move 4] action.remote)
       ==
 ::
+++  test-invalid-notebook-ids-point-to-the-right-directory
+  =/  check
+    |=  [action=@t extra=(list [@t json]) source=@t]
+    =/  args  (pairs:enjs:format [['action' %s action] extra])
+    =/  out  (notes-request args |)
+    ?&  =(~ action.out)
+        =(body.out (cat 3 'error: invalid_arg(notebook) copy the exact ~ship/name from ' source))
+    ==
+  =/  bad  ~[['notebook' %s 'bad']]
+  %-  expect
+  !>  ?&  (check 'accept_notebook_invite' ~ 'list_notebook_invites')
+          (check 'accept_notebook_invite' bad 'list_notebook_invites')
+          (check 'decline_notebook_invite' ~ 'list_notebook_invites')
+          (check 'decline_notebook_invite' bad 'list_notebook_invites')
+          (check 'get_notebook' bad 'list_notebooks')
+      ==
+::
 ++  test-invalid-note-ids-name-the-field-without-dispatching-a-write
   =/  invalid
     |=  [action=@t value=json source=tape]
