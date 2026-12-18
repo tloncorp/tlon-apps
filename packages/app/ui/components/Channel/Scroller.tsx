@@ -1050,13 +1050,16 @@ const BaseScrollerItem = ({
     return null;
   }, [dividersEnabled, showUnreadDivider, showDayDivider]);
 
+  // Activity rows under a divider bring their own space above, as a message
+  // from someone new does; the separator would double it.
+  const hasRowsBelowDivider = !!beforeContent;
   const divider = useMemo(() => {
     switch (dividerType) {
       case 'day':
         return (
           <>
             <ChannelDivider unreadCount={0} post={post} />
-            <PostBlockSeparator />
+            {hasRowsBelowDivider ? null : <PostBlockSeparator />}
           </>
         );
       case 'unread':
@@ -1067,13 +1070,13 @@ const BaseScrollerItem = ({
               unreadCount={unreadCount ?? 0}
               isFirstPostOfDay={showDayDivider}
             />
-            <PostBlockSeparator />
+            {hasRowsBelowDivider ? null : <PostBlockSeparator />}
           </>
         );
       case null:
         return null;
     }
-  }, [dividerType, post, unreadCount, showDayDivider]);
+  }, [dividerType, hasRowsBelowDivider, post, unreadCount, showDayDivider]);
 
   const editPost = useCallback<
     Exclude<ComponentPropsWithoutRef<RenderItemType>['editPost'], undefined>
