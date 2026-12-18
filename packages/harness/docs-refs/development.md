@@ -666,6 +666,22 @@ Missing acknowledgements stay
 uncertain. Untracked notices and operator reconciliation are outside this
 measure. Each unhealthy run links to its Tempo trace.
 
+The release panels break down hand turns by surface and speaker, tool recovery
+and browser results. The speaker comes from the Tlon hand observation. A
+scheduled turn always has the system role. `harness_commit` on settled runs
+comes from the Harness desk's `commit.txt`, stamped at publication. Local
+builds report `unknown`. The separate `commit` field is stamped by Groups.
+
+Scheduled failure counts include notices that were successfully delivered.
+Authentication failures with zero recorded model attempts are grouped by ship
+and Harness build. Check the scheduled session's provider credentials and
+available fallbacks first. A missing credential can stop a run before a request
+is routed. The counter alone cannot identify the credential or prove expiry.
+
+Run `node tests-js/release-dashboard.mjs` with an empty disposable Loki on
+loopback port 3100. It writes synthetic events and checks all panel queries,
+including a retry, a missing acknowledgement and a delivered failure notice.
+
 The in-flight table refreshes every five seconds. It shows the oldest open
 turns first, with age measured from input acceptance. A queued hand input,
 a dispatched model request, a tool batch, a reply waiting for the Messenger

@@ -455,19 +455,25 @@
   ;:  weld
       %+  expect-eq
         !>(['dm' 'owner' |])
-      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'dm/~nec' 'e' '~nec'] `~nec) |))
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'dm/~nec' 'e' '~nec'] ~) |))
       %+  expect-eq
         !>(['thread' 'member' |])
-      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'dm/~bus/~bus/~2026.1.1' 'e' '~bus'] `~bus) |))
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'dm/~bus/~bus/~2026.1.1' 'e' '~bus'] ~) |))
       %+  expect-eq
         !>(['group' 'member' |])
-      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'chat/~nec/general' 'e' '~bus'] `~bus) |))
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'chat/~nec/general' 'e' '~bus'] ~) |))
       %+  expect-eq
         !>(['thread' 'system' |])
-      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'chat/~nec/general/~2026.1.1' 'e' '~nec'] `~nec) &))
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'chat/~nec/general/~2026.1.1' 'e' '~nec'] ~) &))
       %+  expect-eq
         !>(['club' 'member' |])
-      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'club/0v1.abc' 'e' '~bus'] `~bus) |))
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'club/0v1.abc' 'e' '~bus'] ~) |))
+      %+  expect-eq
+        !>(['dm' 'system' |])
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'dm/~nec' 'e' '~zod'] ~) |))
+      %+  expect-eq
+        !>(['thread' 'owner' |])
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'chat/~bus/general/~2026.1.1' 'e' '~nec'] ~) |))
       %+  expect-eq
         !>(['internal' 'subagent' &])
       !>((turn-surface-role:observe ~zod is-owner (mk [%subagent 'parent' 'call'] ~) |))
