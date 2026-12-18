@@ -467,7 +467,8 @@ The same grant also covers:
   `mime` and `size`, an `https://` `url` of at most 8,192 bytes and the
   broker's `expires`, after which the link stops working. Text is read with
   `http_fetch` and its `offset`, PDF, Office and ZIP files with the
-  `doc-inspector` MCP server. The bot reads only buckets its own ship may
+  `doc-inspector` MCP server. Calls for the same bucket that wait at the same
+  time share one token request. The bot reads only buckets its own ship may
   read: there is no `account=owner`, and a refused token or a 401 or 403
   from the broker is a `failed:` result, as is a call with no answer within
   a minute. The token appears in no result or log; the link appears only in
