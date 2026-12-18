@@ -99,13 +99,15 @@
   ^-  (each message:hp @t)
   ?:  ?=(%notes -.to)  !!
   =/  raw  (required:spec args 'message_id' 256)
-  =/  absent  ?~(parent.to 'that post' 'the post that reply belongs to')
+  =/  absent
+    |=  parent=(unit *)
+    ?~(parent 'that post' 'the post that reply belongs to')
   ?-  -.to
       %dm
     =/  id  (dm-id:spec raw)
     =?  parent.to  &(allow-parent =(`id parent.to))  ~
     =/  post  (find-dm-post who.to (fall parent.to id))
-    ?~  post  [%| absent]
+    ?~  post  [%| (absent parent.to)]
     ?~  parent.to  [%& (dm-post:hp u.post)]
     =/  reply  (find-dm-reply u.post id)
     ?~  reply  [%| 'that reply']
@@ -114,7 +116,7 @@
     =/  id  (timestamp:spec raw)
     =?  parent.to  &(allow-parent =(`id parent.to))  ~
     =/  post  (find-post nest.to (fall parent.to id))
-    ?~  post  [%| absent]
+    ?~  post  [%| (absent parent.to)]
     ?~  parent.to
       :-  %&
       %:  make-message-blob:hp

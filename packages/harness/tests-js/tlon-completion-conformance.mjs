@@ -207,6 +207,9 @@ try {
     const deleteReceipt = await invoke('delete_message', { ...target, message_id: post.message_id, confirm: post.message_id })
     assert.ok(deleteReceipt.includes(`(by ${ship})`), `delete receipt should name author: ${deleteReceipt}`)
     assert.match(await invoke('get_message', { ...target, message_id: post.message_id }, 'error'), /^error: that post is not there/)
+    const reaction = { ...target, parent: post.message_id, emoji: '🧪' }
+    assert.match(await invoke('react', { ...reaction, message_id: post.message_id }, 'error'), /^error: that post is not there/)
+    assert.match(await invoke('react', { ...reaction, message_id: reply.message_id }, 'error'), /^error: the post that reply belongs to is not there/)
     if (!target.ship) {
       await refused({ citation: `/1/chan/${channel}/msg/${plainId}` }, 'error: that post is not there; it may have been deleted. Ask for another reference or for the text')
       await refused({ citation: replyCitation }, 'error: the post that reply belongs to is not there; it may have been deleted. Ask for another reference or for the text')
