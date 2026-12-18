@@ -1160,23 +1160,30 @@ export const useBucketUploads = (options: { channelId?: string }) => {
   });
 };
 
-export const useChannel = (options: { id?: string }) => {
-  const { id } = options;
+const getChannelQueryOptions = (id?: string) => ({
+  queryKey: [
+    'channelWithRelations',
+    keyFromQueryDeps(db.getChannelWithRelations),
+    id,
+  ],
+  queryFn: () => {
+    if (!id) {
+      throw new Error('missing channel id');
+    }
+    return db.getChannelWithRelations({ id });
+  },
+});
+
+export const useChannel = ({ id }: { id?: string }) => {
   return useQuery({
+    ...getChannelQueryOptions(id),
     enabled: !!id,
-    queryKey: [
-      'channelWithRelations',
-      useKeyFromQueryDeps(db.getChannelWithRelations),
-      options.id,
-    ],
-    queryFn: () => {
-      if (!id) {
-        throw new Error('missing channel id');
-      }
-      return db.getChannelWithRelations({ id });
-    },
   });
 };
+
+/** Reads a channel into the cache useChannel reads from. */
+export const fetchChannel = (id: string) =>
+  db.queryClient.fetchQuery(getChannelQueryOptions(id));
 
 // Transient per-post queries can accumulate in the cache after threads/action
 // menus close. The default 5m gcTime keeps them sitting in the invalidation

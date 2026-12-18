@@ -791,6 +791,9 @@ export async function getMainGroupRoute(
   }
 
   if (entryChannel) {
+    // Likewise the channel: its header is drawn from it, and a header that
+    // arrives after the push has started pops in partway across.
+    await store.fetchChannel(entryChannel.id);
     return {
       name: 'Channel',
       params: { channelId: entryChannel.id, groupId },
