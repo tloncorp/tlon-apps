@@ -641,6 +641,15 @@ final class MessageListCell: UICollectionViewCell {
         updateImageLayers()
     }
 
+    /// An image failed or loaded after failing: its layers change, and so do
+    /// the parts of the row that draw a fallback in its place.
+    func showImageFallbacks() {
+        updateImageLayers()
+        for view in segmentViews where !view.isHidden && view.drawsFallbacks {
+            view.setNeedsDisplay()
+        }
+    }
+
     /// An avatar arrived: redraw the parts of the row that draw avatars.
     func redrawAvatars() {
         for view in segmentViews where !view.isHidden && view.drawsAvatars {

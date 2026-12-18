@@ -216,11 +216,15 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             guard let self else { return }
             measurer.imageFallbackChanged(src)
             update(reason: "images") {}
+            collectionView.visibleCells.forEach { ($0 as? MessageListCell)?.showImageFallbacks() }
         }
         images.onRecover = { [weak self] src in
             guard let self else { return }
             measurer.imageFallbackChanged(src)
             update(reason: "images") {}
+            // Link previews and logos keep their size through a failure, so
+            // their rows aren't laid out again; only what they draw changes.
+            collectionView.visibleCells.forEach { ($0 as? MessageListCell)?.showImageFallbacks() }
         }
         images.onLoad = { [weak self] src, sizeWasUnknown in
             guard let self else { return }
