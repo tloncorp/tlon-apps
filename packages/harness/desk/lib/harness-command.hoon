@@ -356,6 +356,11 @@
   |=  [parsed=command view=view:h defaults=config:h source=? has-credential=$-(@t ?)]
   ^-  ?
   ?.  =('model' name.parsed)  |
+  ?:  (choosing parsed)
+    =/  change  (change-model arg.parsed view defaults source has-credential)
+    ?:  ?=(%| -.change)  |
+    =/  catalog  (catalog-for p.change has-credential)
+    ?=(%& -.catalog)
   =/  result  (run parsed view defaults source has-credential)
   ?=(^ config.result)
 ++  model-set

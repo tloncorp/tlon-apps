@@ -1747,6 +1747,25 @@
         'the openai model list did not load (the request was cancelled).'
     ==
   (ex-equal !>((last-reply after 'local')) !>(`reply))
+++  test-a-settings-edit-cannot-send-a-pending-model-command-to-inference
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  cards=(list card)  bind:m  (prompt 1 'local' '/model openai/gpt-a')
+  ;<  r=http-card:renew  bind:m  (one cards)
+  =/  own  (pin:hl default-config)
+  ;<  edited=(list card)  bind:m
+    (do-poke %harness-action-1 !>(`action:h`[%config 'local' own(system 'Updated')]))
+  ;<  ~  bind:m  (ex-equal !>((turns edited)) !>(~))
+  ;<  waiting=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.waiting) 'local')) !>(&))
+  ;<  *  bind:m  (answer-with r (catalog-of ~['gpt-a']))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.after) 'local')) !>(|))
+  =/  view  (play:hl log:(~(got by sessions.after) 'local'))
+  ;<  ~  bind:m  (ex-equal !>(system.config.view) !>('Updated'))
+  (ex-equal !>(model:(chosen after 'local')) !>('gpt-a'))
 ++  test-a-late-catalog-cannot-undo-a-local-reset
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1905,6 +1924,16 @@
         'If this is an OpenRouter model ID copied from settings, send /model openrouter/xai/grok-a'
     ==
   ==
+++  test-a-newer-uncheckable-model-does-not-drop-the-change
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start (on-route fixture 'source' custom-url))
+  ;<  got=[r=http-card:renew sent=(list card)]  bind:m
+    (then-later 'source' 'alice' 'alice' '/model other')
+  ;<  *  bind:m  (answer-with r.got (catalog-of ~['openai/gpt-a']))
+  ;<  after=current-state  bind:m  get-state
+  (ex-equal !>(model:(chosen after 'source')) !>('openai/gpt-a'))
 ++  test-a-newer-model-default-drops-the-change
   %-  eval-mare
   =/  m  (mare ,~)

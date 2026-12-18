@@ -6147,6 +6147,20 @@
     %unlisted  ['unlisted' ~ (unlisted:command provider)]
     %unchecked  ['unchecked' ~ (unchecked:command (catalog-failed:command provider detail))]
   ==
+::  Direct commands wait in the log for their catalog. A settings edit
+::  can arrive meanwhile and must not drive the command as ordinary text.
+::
+++  pending-direct-model
+  |=  log=(list event:h)
+  ^-  (unit [id=input-id:h arg=@t])
+  ?~  log  ~
+  ?:  ?=(?(%config-replaced %prompt-suffix) -.i.log)  $(log t.log)
+  ?.  ?=(%input-received -.i.log)  ~
+  =/  input  input.i.log
+  ?.  &(?=(?(%acp %poke) -.source.input) ?=(%user -.item.input))  ~
+  =/  parsed  (parse:command body.item.input)
+  ?.  &(?=(^ parsed) (choosing:command u.parsed))  ~
+  `[id.input arg.u.parsed]
 ::  A direct client's command is already recorded. A later input or a
 ::  cancellation supersedes it while the catalog is in flight.
 ::
@@ -6156,21 +6170,15 @@
   =/  found  (~(get by sessions) sid)
   ?~  found  `state
   =/  session  u.found
-  =/  input  (current-input:admin log.session)
-  ?.  &(?=(^ input) =(id id.u.input) ?=(%user -.item.u.input))  `state
-  =/  view  (replay log.session)
-  ?:  |(?=(^ cancelled.view) ?=(^ pending.view) !=(~ wait.view))  `state
-  ?~  items.view  `state
-  ?.  ?=([%user *] (rear items.view))  `state
-  =/  parsed  (parse:command body.item.u.input)
-  ?.  &(?=(^ parsed) (choosing:command u.parsed))  `state
+  =/  choice  (pending-direct-model log.session)
+  ?.  &(?=(^ choice) =(id id.u.choice))  `state
   =/  slot
     ?:  ?=(%| -.ids)  %unchecked
-    =/  asked  model:(model-target:command arg.u.parsed)
+    =/  asked  model:(model-target:command arg.u.choice)
     ?:((lien p.ids |=(name=@t =(name asked))) %listed %unlisted)
   =/  result
     %:  model-verdict
-      arg.u.parsed  view  (source-zdr sid log.session)
+      arg.u.choice  (replay log.session)  (source-zdr sid log.session)
       provider  slot  ?:(?=(%| -.ids) p.ids credential)
     ==
   =/  changed=(list event:h)  ?~(own.result ~ ~[[%config-replaced u.own.result]])
@@ -6844,7 +6852,10 @@
   =/  session  (need-session sid.action)
   =^  recorded  session
     (record-all sid.action session ~[[%config-replaced config.action]])
-  =^  driven  state  (drive-put sid.action session)
+  =^  driven  state
+    ?^  (pending-direct-model log.session)
+      `state(sessions (~(put by sessions) sid.action session))
+    (drive-put sid.action session)
   [:(weld recorded driven (refresh-model-config (fill:hl config.action defaults))) state]
 ::
 ++  action-spawn
