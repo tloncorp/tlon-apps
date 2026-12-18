@@ -46,7 +46,7 @@
   ^-  (unit vase)
   ?:  ?=([%gx @ %harness-tlon @ %restore %noun ~] p)  `!>(`(unit @uv)``0v42)
   ?:  ?=([%gx @ %harness-tlon @ %restore %plan %noun ~] p)
-    =/  saved  *state-13:t
+    =/  saved  *state-14:t
     =/  edit  *task-edit:t
     =.  owner.policy.saved  `~nec
     =.  edits.automation.saved  (my ~[[0v2 edit(owner ~nec, steps ~[[%pause 0v9]])]])
@@ -88,7 +88,7 @@
 ::
 ++  test-replaying-an-applied-interval-edit-keeps-its-anchor
   %-  eval-mare
-  =/  bak  *state-13:t
+  =/  bak  *state-14:t
   =.  owner.policy.bak  `~nec
   =/  job  (~(got by schedules:tasks) 0v1)
   =/  prior  *task-names:t
@@ -225,7 +225,7 @@
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod)))
   ;<  ~  bind:m  (ex-fail (do-poke %egg-any (egg !>(backup))))
   ;<  ~  bind:m  (set-src ~zod)
-  ;<  ~  bind:m  (ex-fail (do-poke %egg-any (egg !>(*state-13:t))))
+  ;<  ~  bind:m  (ex-fail (do-poke %egg-any (egg !>(*state-14:t))))
   ;<  ~  bind:m  (set-scry-gate |=(path `!>(`(unit @uv)`~)))
   (ex-fail (do-poke %egg-any (egg !>(backup))))
 ::
@@ -237,10 +237,10 @@
   =/  moon=@p  (add parent (bex 32))
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our moon, src moon, now today)))
   ;<  ~  bind:m  (set-scry-gate |=(p=path ?:(?=([%j *] p) `!>(parent) `!>(|))))
-  ;<  *  bind:m  (do-load hand `!>(*state-13:t))
+  ;<  *  bind:m  (do-load hand `!>(*state-14:t))
   ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  saved=vase  bind:m  get-save
-  =/  live  !<(state-13:t saved)
+  =/  live  !<(state-14:t saved)
   ;<  ~  bind:m  (ex-equal !>(owner.policy.live) !>(`parent))
   =/  bak  live(owner.policy `~nec)
   =/  data  *$>(%live egg:gall)
@@ -252,14 +252,14 @@
   ;<  ~  bind:m  (set-scry-gate |=(p=path ?:(?=([%j *] p) `!>(parent) `!>(&))))
   ;<  *  bind:m  (do-poke %harness-restore !>([ticket *schedules:cr]))
   ;<  saved=vase  bind:m  get-save
-  =/  restored  !<(state-13:t saved)
+  =/  restored  !<(state-14:t saved)
   (ex-equal !>(owner.policy.restored) !>(`~nec))
 ::
 ++  test-an-enabled-backup-cannot-override-a-local-lens-opt-out
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  live  *state-13:t
+  =/  live  *state-14:t
   =.  owner.policy.live  `~nec
   ;<  ~  bind:m  (ex-equal !>((fresh-hand:restore live)) !>(&))
   =.  lens.live  [| `~nec today ~ '']
@@ -267,7 +267,7 @@
   ;<  *  bind:m  (do-load hand `!>(live))
   ;<  ~  bind:m  (ex-fail (do-poke %egg-any (egg !>(bak))))
   ;<  saved=vase  bind:m  get-save
-  =/  db  !<(state-13:t saved)
+  =/  db  !<(state-14:t saved)
   (ex-equal !>(lens.db) !>(lens.live))
 ::
 ++  test-tlon-reboots-from-the-restore-boundary
@@ -277,7 +277,9 @@
   ;<  *  bind:m  (do-init %harness-tlon hand)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now today)))
   ;<  before=vase  bind:m  get-save
-  =/  bak  *state-13:t
+  =/  bak  *state-14:t
+  =/  used  bak(post-proofs (malt ~[[0v1 today]]))
+  ;<  ~  bind:m  (ex-equal !>((fresh-hand:restore used)) !>(|))
   =.  invite-allowed.policy.bak  (silt ~[~bus])
   ;<  ~  bind:m  (ex-equal !>((fresh-hand:restore bak)) !>(|))
   =.  enabled.policy.bak  &
@@ -298,7 +300,7 @@
   ;<  ~  bind:m  (set-scry-gate |=(path `!>(&)))
   ;<  cards=(list card)  bind:m  (do-poke %harness-restore commit)
   ;<  saved=vase  bind:m  get-save
-  =/  db  !<(state-13:t saved)
+  =/  db  !<(state-14:t saved)
   ;<  ~  bind:m
     %+  ex-equal
       !>  ?&  =(policy.db policy.bak)

@@ -199,11 +199,17 @@
       (my ~[[['alpha' 'call-search'] %searxng]])
       (my ~[['alpha' ~s45]])
   ==
-::  The Tlon hand's current saved shape, populated as above: +populated-12
+++  populated-14
+  ^-  state-14:t
+  [%14 (my ~[[0v1 ~2026.10.20]]) +:populated-13]
+++  without-proofs
+  ^-  state-14:t
+  [%14 ~ +:populated-13]
+::  The last shape before receipts: +populated-12
 ::  with a ship on the group invite list. The hand is disabled, so its
 ::  reload starts no subscriptions.
 ++  populated-13
-  ^-  state-13:t
+  ^-  state-13:mt
   =/  p  populated-12
   =*  saved  policy.p
   =/  =policy:t
@@ -215,8 +221,8 @@
 ::  A current hand state as a save from before +populated-13 holds it, with
 ::  no ship on the group invite list.
 ++  before-13
-  |=  e=state-13:t
-  ^-  state-13:t
+  |=  e=state-14:t
+  ^-  state-14:t
   e(invite-allowed.policy ~)
 ::  The hand's last shape before the group invite list: +populated-11 with
 ::  a failure destination for each schedule and a send target for each
@@ -271,8 +277,8 @@
 ::  A current hand state as a save from before +populated-10 holds it,
 ::  without the snapshot row only %10 could hold.
 ++  before-10
-  |=  e=state-13:t
-  ^-  state-13:t
+  |=  e=state-14:t
+  ^-  state-14:t
   e(schedules.automation (~(del by schedules.automation.e) 0v7e))
 ::  The hand's last shape before the owner-listen setting.
 ++  populated-9
@@ -448,8 +454,8 @@
   ==
 ::  A disabled hand that has not chosen its owner yet.
 ++  unowned
-  ^-  state-13:t
-  =/  s  *state-13:t
+  ^-  state-14:t
+  =/  s  *state-14:t
   s(enabled.policy |)
 ::  A saved %acp connection with a message queued in each direction.
 +$  acp-state  [%0 connections=(map connection-id:v1:ac connection:v1:ac)]
@@ -624,7 +630,8 @@
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-10) *state-10:mt))))
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-11) *state-11:mt))))
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-12) *state-12:mt))))
-      (expect-eq !>(~) !>((unexplained (defaults !>(populated-13) *state-13:t))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-13) *state-13:mt))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-14) *state-14:t))))
       (expect-eq !>(~) !>((unexplained (defaults !>(acp-populated) *acp-state))))
   ==
 ++  test-current-state-reload-keeps-every-field

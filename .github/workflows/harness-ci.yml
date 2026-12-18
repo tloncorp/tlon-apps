@@ -4,7 +4,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     # Harness, and what its desk is assembled from: the Tlon files listed in
     # packages/harness/desk-deps.yaml (tests-js/modules.test.mjs keeps both
-    # lists below in step with it), the root justfile and fetch script its
+    # lists below in step with it), the channel signer on the owner test
+    # ship, the root justfile and fetch script its
     # build runs, and the root desk-deps.yaml, which pins %mcp; and the fake
     # ship image the tests run their ships from.
     paths:
@@ -28,6 +29,9 @@ on:
       - "desk/sur/steward/lens.hoon"
       - "desk/sur/story.hoon"
       - "desk/lib/channel-json.hoon"
+      - "desk/app/channels.hoon"
+      - "desk/lib/channel-sign.hoon"
+      - "desk/lib/channel-proof.hoon"
       - "desk/lib/groups-json.hoon"
       - "desk/lib/logs.hoon"
       - "desk/lib/story-json.hoon"
@@ -74,6 +78,9 @@ on:
       - "desk/sur/steward/lens.hoon"
       - "desk/sur/story.hoon"
       - "desk/lib/channel-json.hoon"
+      - "desk/app/channels.hoon"
+      - "desk/lib/channel-sign.hoon"
+      - "desk/lib/channel-proof.hoon"
       - "desk/lib/groups-json.hoon"
       - "desk/lib/logs.hoon"
       - "desk/lib/story-json.hoon"

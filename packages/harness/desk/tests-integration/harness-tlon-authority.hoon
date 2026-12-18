@@ -4,11 +4,12 @@
     a=activity-ver, hh=harness-hand, ac=acp, dv=channels-ver
 /+  *test-agent
 /=  adapter  /app/harness-tlon
+/=  sigs  /tests-integration/harness-tlon-signed
 /=  channel-read  /tests-integration/harness-tlon-channel-read
 |%
 ++  fixture
-  ^-  state-13:t
-  =/  s=state-13:t  *state-13:t
+  ^-  state-14:t
+  =/  s=state-14:t  *state-14:t
   =.  owner-initialized.s  1
   =.  policy.s  [& `~nec ~ %mentions ~ ~ ~ ~ & ~ ~]
   =.  lanes.s  (my ~[['source' [[%dm ~nec ~] 1 ~[%web]]]])
@@ -28,12 +29,12 @@
 ::  Each read starts from a fresh bowl and a fresh load of .saved.
 ::
 ++  read
-  |=  [saved=state-13:t sid=@t job=(unit schedule:c) allowed=? admin=?]
+  |=  [saved=state-14:t sid=@t job=(unit schedule:c) allowed=? admin=?]
   (read-as saved sid job allowed admin ~)
 ::  With .speaker, ask for that speaker's authority rather than the lane's.
 ::
 ++  read-as
-  |=  [saved=state-13:t sid=@t job=(unit schedule:c) allowed=? admin=? speaker=(unit @p)]
+  |=  [saved=state-14:t sid=@t job=(unit schedule:c) allowed=? admin=? speaker=(unit @p)]
   %^  peek-with  saved  job
   :-  allowed
   ?:  admin  /x/admin/[sid]
@@ -42,10 +43,10 @@
 ::  Whether .who may change .sid's settings.
 ::
 ++  read-settings
-  |=  [saved=state-13:t sid=@t job=(unit schedule:c) allowed=? who=@p]
+  |=  [saved=state-14:t sid=@t job=(unit schedule:c) allowed=? who=@p]
   (peek-with saved job allowed /x/settings/[sid]/(scot %p who))
 ++  peek-with
-  |=  [saved=state-13:t job=(unit schedule:c) allowed=? peek=path]
+  |=  [saved=state-14:t job=(unit schedule:c) allowed=? peek=path]
   (peek-through saved peek (fixture-scries job allowed))
 ::  The scries a fixture load answers, with .job the cron session and
 ::  .allowed the cron authority.
@@ -71,14 +72,14 @@
 ::  Peek .peek at a fresh load of .saved, with .scries answering.
 ::
 ++  peek-through
-  |=  [saved=state-13:t peek=path scries=$-(path (unit vase))]
+  |=  [saved=state-14:t peek=path scries=$-(path (unit vase))]
   =/  m  (mare ,vase)
   ^-  form:m
   ;<  ~  bind:m  (load-through saved scries)
   ;<  =cage  bind:m  (got-peek peek)
   (pure:m q.cage)
 ++  load-through
-  |=  [saved=state-13:t scries=$-(path (unit vase))]
+  |=  [saved=state-14:t scries=$-(path (unit vase))]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now ~2026.9.10))
@@ -145,8 +146,8 @@
   =.  seats.group  (my ~[[~bus `seat:v9:g`[~ ~2026.9.9]]])
   group(channels (my ~[[[%chat ~lux %test] *channel:v9:g]]))
 ++  with-lanes
-  |=  [s=state-13:t actor=@p tools=(list tool-grant:h)]
-  ^-  state-13:t
+  |=  [s=state-14:t actor=@p tools=(list tool-grant:h)]
+  ^-  state-14:t
   =/  lanes=(list [@t lane:t])
     :~  ['dm' [[%dm actor ~] 1 tools]]
         ['room' [[%channel [%chat ~lux %test] ~] 1 tools]]
@@ -159,7 +160,7 @@
 ::  Each lane is read as its own actor, the speaker a turn would carry.
 ::
 ++  ex-ceilings
-  |=  [s=state-13:t actor=@p ceiling=(unit (list tool-grant:h))]
+  |=  [s=state-14:t actor=@p ceiling=(unit (list tool-grant:h))]
   =/  m  (mare ,~)
   ^-  form:m
   =/  expected  `hand-authority:ad`[& ceiling]
@@ -217,7 +218,7 @@
 ::  One channel lane saved with the owner's tools. Any member may speak there.
 ::
 ++  shared-room
-  ^-  state-13:t
+  ^-  state-14:t
   =/  s  fixture
   =.  channels.policy.s  (my ~[[[%chat ~lux %test] [%mentions &]]])
   =.  lanes.s
@@ -352,7 +353,7 @@
 ::
 ++  post
   |=  [who=@p mention=? now=@da group=group:v9:g]
-  =/  m  (mare ,state-13:t)
+  =/  m  (mare ,state-14:t)
   ^-  form:m
   =/  s  shared-room
   =/  to=destination:t  [%channel [%chat ~lux %test] ~]
@@ -381,8 +382,8 @@
     ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] group]]))
     ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
     ?:  ?=([%gx @ %harness @ %proactive-owner %noun ~] path)  `!>(`(unit @p)`~)
-    ::  Local %channels holds the channel but not the message, so no author
-    ::  is known.
+    =/  signed  (answer:sigs stream path)
+    ?^  signed  signed
     ?:  ?=([%gx @ %channels @ %v4 %chat %'~lux' %test %posts *] path)
       `!>(*paged-posts:v9:dv)
     ?:  ?=([%gx @ %channels @ %v5 %chat %'~lux' %test %posts *] path)
@@ -398,15 +399,15 @@
   ;<  ~  bind:m  head-connected
   ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-13:t vase))
+  (pure:m !<(state-14:t vase))
 ++  test-speaker-who-cannot-read-the-channel-is-not-admitted-to-a-ready-route
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  member=state-13:t  bind:m  (admit ~bus)
-  ;<  outsider=state-13:t  bind:m  (admit ~dev)
+  ;<  member=state-14:t  bind:m  (admit ~bus)
+  ;<  outsider=state-14:t  bind:m  (admit ~dev)
   =/  messages
-    |=  saved=state-13:t
+    |=  saved=state-14:t
     (skim notices.saved |=(n=notice:t =('message' kind.n)))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.member)) !>(1))
   ;<  ~  bind:m  (ex-equal !>((lent (messages member))) !>(1))
@@ -421,11 +422,11 @@
     =/  group  room-group
     group(seats (~(gas by *(map ship seat:v9:g)) (turn ships |=(=ship [ship *seat:v9:g]))))
   =/  soon  ~2026.9.9..12.05.00
-  ;<  pair=state-13:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec]))
-  ;<  crowd=state-13:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec ~bus]))
-  ;<  late=state-13:t  bind:m  (post ~nec | ~2026.9.10 (seated ~[~zod ~nec]))
+  ;<  pair=state-14:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec]))
+  ;<  crowd=state-14:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec ~bus]))
+  ;<  late=state-14:t  bind:m  (post ~nec | ~2026.9.10 (seated ~[~zod ~nec]))
   ::  ~bus is not the owner.
-  ;<  guest=state-13:t  bind:m  (post ~bus | soon (seated ~[~zod ~bus]))
+  ;<  guest=state-14:t  bind:m  (post ~bus | soon (seated ~[~zod ~bus]))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.pair)) !>(1))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.guest)) !>(1))
   ;<  ~  bind:m  (ex-equal !>(jobs.crowd) !>(*(map @uv job:t)))

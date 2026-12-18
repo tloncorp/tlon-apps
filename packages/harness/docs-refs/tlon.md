@@ -677,6 +677,9 @@ require the separate write-widening approval.
 Each call copies at most 64 notes / 128 KiB. Complete source inspection is
 bounded to 5,000 rows / 8 MiB of converted content, with explicit refusal for
 oversized or unknown custom payloads rather than clipping or partial reads.
+A sender signature alone is ignored when converting the entry to Markdown
+and comparing it with an earlier import. The plan still binds the full source
+snapshot, including the signature.
 Destination inspection is capped at 10,000 notes; oversized permission/listing
 responses fail explicitly rather than returning truncated JSON.
 Deleted/stub rows are counted and skipped. Markdown preserves styled text,
@@ -1148,6 +1151,26 @@ S3 endpoint, and restores the test ship's storage configuration.
 
 ## Authority and conversation scope
 
+When a channel host is neither this ship nor its configured owner, the hand
+requires a sender signature before admitting an owner turn. It checks the
+exact native post or reply against Activity's author and story, verifies the
+[blob signature](../../../docs/apps/post-blobs.md#tlonsignature-v1) with
+Jael and admits only new messages after the applicable authority cutoff.
+The signing time can be at most ten minutes old or one minute ahead. Only
+an add can start a turn. Reactions carry no signature and cannot start an
+owner turn there. DMs and channels hosted by this ship or the configured
+owner keep their existing admission rules.
+
+A missing or invalid signature records `owner-unverified`. A stale,
+future, repeated or over-capacity proof records `owner-proof-refused`.
+In either case the post stays visible in the channel and the bot sends no
+reply. Only the Harness activity feed shows the reason.
+Each hand retains up to 4,096 receipts across reloads, keyed by sender,
+channel, parent and client timestamp. Expired receipts are pruned on the
+next verified turn. Upgrade the owner's Groups desk before relying on owner
+turns in third-party channels. Guest turns and surrounding history still
+depend on the host's attribution.
+
 A ship without access in a place is not answered there. Its message never
 starts a turn and is never admitted as one, and it gains no access. Instead,
 its attempt opens an approval request, and the bot sends its owner one card
@@ -1312,8 +1335,8 @@ hand handles no message from its own ship.
 - A command counts only in the owner's DM with the bot, where the card is,
   as a post or a reply in one of its threads; the reply is posted there,
   outside a turn, like the card, in the same thread. The network
-  authenticates a DM's author, but a channel post's author is whatever the
-  channel's host reports, so a host could post a command as the owner. In a
+  authenticates a DM's author. Channel signatures do not extend approval
+  commands beyond DMs. In a
   channel, the text of a command, from anyone, the apparent owner included,
   is not a command: it is an ordinary message, admitted or treated as an
   attempt as any other message there would be, except `/owner-listen`, which

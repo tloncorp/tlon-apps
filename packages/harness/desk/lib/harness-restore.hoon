@@ -259,7 +259,7 @@
   ==
 ::
 ++  fresh-hand
-  |=  live=state-13:t
+  |=  live=state-14:t
   ^-  ?
   ?&  =(~ lanes.live)
       =(~ routes.live)
@@ -267,6 +267,7 @@
       =(~ deliveries.live)
       =(~ by-id.approvals.live)
       =(~ tool-receipts.live)
+      =(~ post-proofs.live)
       =(~ edits.automation.live)
       ::  An explicit Lens opt-out records the owner and cutoff even
       ::  when the automatically seeded owner leaves the epoch at zero.
@@ -283,7 +284,7 @@
 ::  Fence a stop before the first wake, even if Steward has yet to
 ::  replay the command. A disabled create ends in a pause after the add.
 ++  holds
-  |=  bak=state-13:t
+  |=  bak=state-14:t
   ^-  (map @uv @p)
   %-  malt
   %+  murn  ~(val by edits.automation.bak)
@@ -301,7 +302,7 @@
   `[id.step owner.edit]
 ::
 ++  hand
-  |=  [bak=state-13:t schedules=schedules:cr now=@da]
+  |=  [bak=state-14:t schedules=schedules:cr now=@da]
   ^+  bak
   ::  A replayed interval create needs its original anchor to reproduce
   ::  the head's request fingerprint, even before the first result arrived.

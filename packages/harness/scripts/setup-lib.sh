@@ -37,6 +37,8 @@ $run_click $pier <<EOF
 EOF
 }
 
+# Wait one more event after the mount poke. Its acknowledgement can reach
+# click while Vere is still writing the desk that update_desk will overlay.
 function mount_desk
 {
 $run_click $pier <<EOF
@@ -47,7 +49,7 @@ $run_click $pier <<EOF
 =/  =path  
   [(scot %p our.bowl) %$1 (scot %da now.bowl) ~]  
 ;<  ~  bind:m  (poke [our.bowl %hood] kiln-mount+!>([path %$1]))  
-(pure:m !>(%ok))  
+;<  ~  bind:m  (sleep ~s0)  (pure:m !>(%ok))
 EOF
 }
 
