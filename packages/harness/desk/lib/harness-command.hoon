@@ -51,6 +51,13 @@
     %model  !=('' arg.parsed)
     ?(%memory %zdr)  |(=('on' arg.parsed) =('off' arg.parsed))
   ==
+::  Whether every form of a listed command is the owner's alone, as the
+::  owner's clients show it. A DM partner keeps /work under their own
+::  Workspace permissions, and the bare /model and /memory only read.
+++  owner-only
+  |=  name=@t
+  ^-  ?
+  &((changing [name '']) !=('work' name))
 ++  refused
   ^-  @t
   'Only the owner can change this conversation\'s settings.'
@@ -515,33 +522,37 @@
     ==
   =/  route  (provider-route:routing provider subscription)
   config(url url.route, headers headers.route, key '')
+::  The commands the runtime answers, in the order clients list them.
+::  +advertised gives them to ACP clients; %steward mirrors them to the
+::  owner's clients.
+++  listed
+  ^-  (list [name=@t description=@t hint=@t])
+  :~  ['help' 'List conversation commands' '']
+      ['status' 'Show model, tool grants and token usage' '']
+      :*  'model'  'Show or change model and provider'
+          'model-id | provider/model-id | openrouter/vendor/model-id | default | default all | default all confirm'
+      ==
+      :*  'models'  'List connected providers or a provider\'s models'
+          '[provider] [page|all]'
+      ==
+      ['context' 'Inspect context budgets and checkpoint usage' '']
+      ['compact' 'Summarize older exchanges using the current provider' '']
+      ['new' 'Start a fresh session; settings and history are kept' '']
+      ['memory' 'Inspect or control shared memory' '[query|on|off]']
+      ['remember' 'Save or replace a shared memory' 'name text']
+      ['forget' 'Forget a memory without erasing source history' 'name']
+      :*  'work'  'Read work or prepare a human-confirmed change'
+          'action JSON | confirm id | reject id | result id'
+      ==
+      ['stop' 'Cancel current and queued work' '']
+  ==
 ++  advertised
   ^-  json
   %-  pairs:enjs:format
   :~  ['sessionUpdate' %s 'available_commands_update']
       :-  'availableCommands'
       :-  %a
-      %+  turn
-        ^-  (list [name=@t description=@t hint=@t])
-        :~  ['help' 'List conversation commands' '']
-            ['status' 'Show model, tool grants and token usage' '']
-            :*  'model'  'Show or change model and provider'
-                'model-id | provider/model-id | openrouter/vendor/model-id | default | default all | default all confirm'
-            ==
-            :*  'models'  'List connected providers or a provider\'s models'
-                '[provider] [page|all]'
-            ==
-            ['context' 'Inspect context budgets and checkpoint usage' '']
-            ['compact' 'Summarize older exchanges using the current provider' '']
-            ['new' 'Start a fresh session; settings and history are kept' '']
-            ['memory' 'Inspect or control shared memory' '[query|on|off]']
-            ['remember' 'Save or replace a shared memory' 'name text']
-            ['forget' 'Forget a memory without erasing source history' 'name']
-            :*  'work'  'Read work or prepare a human-confirmed change'
-                'action JSON | confirm id | reject id | result id'
-            ==
-            ['stop' 'Cancel current and queued work' '']
-        ==
+      %+  turn  listed
       |=  [name=@t description=@t hint=@t]
       %-  pairs:enjs:format
       %+  weld  ~[['name' %s name] ['description' %s description]]
