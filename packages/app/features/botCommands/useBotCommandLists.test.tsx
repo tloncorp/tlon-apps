@@ -262,6 +262,47 @@ describe('useBotCommandList', () => {
     expect(mocks.unsubscribe).not.toHaveBeenCalled();
   });
 
+  it('reads again when the DM reopens while the first read is out', async () => {
+    mount();
+    await settle();
+    mocks.subscriptions[0].resolve(4);
+    await settle();
+    expect(mocks.reads).toHaveLength(1);
+
+    act(() => renderer?.unmount());
+    mount();
+    await settle();
+    expect(mocks.subscriptions).toHaveLength(2);
+    // Answered from before the new watch; the ship changes the list after.
+    mocks.reads[0].resolve({ '~bus': [HELP] });
+    await settle();
+    expect(mocks.reads).toHaveLength(1);
+
+    mocks.subscriptions[1].resolve(5);
+    await settle();
+    expect(mocks.reads).toHaveLength(2);
+    mocks.reads[1].resolve({ '~bus': [HELP, FORGET] });
+    await settle();
+    expect(latest).toEqual([HELP, FORGET]);
+  });
+
+  it('reads again when the channel resets while the first read is out', async () => {
+    mount();
+    await settle();
+    mocks.subscriptions[0].resolve(4);
+    await settle();
+    expect(mocks.reads).toHaveLength(1);
+
+    act(() => mocks.subscriptions[0].onQuit?.());
+    await settle();
+    mocks.reads[0].resolve({ '~bus': [HELP] });
+    await settle();
+    expect(mocks.reads).toHaveLength(2);
+    mocks.reads[1].resolve({ '~bus': [HELP, FORGET] });
+    await settle();
+    expect(latest).toEqual([HELP, FORGET]);
+  });
+
   it('closes the watch it opened when the DM closes', async () => {
     mount();
     await settle();

@@ -135,13 +135,16 @@ export function createSharedFeed<Update>({
    * Settles once the attempt in use has opened, so a read made after it
    * misses nothing the subscription would not deliver. At once when no
    * attempt is under way, and also when the attempt fails: the read is then
-   * no worse for not waiting, and a later reopen reports a gap.
+   * no worse for not waiting, and a later reopen reports a gap. An attempt
+   * that replaced the awaited one while it opened is awaited in turn.
    */
-  retain.ready = (): Promise<void> =>
-    (opened ?? Promise.resolve()).then(
-      () => undefined,
-      () => undefined
-    );
+  retain.ready = async (): Promise<void> => {
+    let awaited: Promise<number> | null = null;
+    while (opened && opened !== awaited) {
+      awaited = opened;
+      await awaited.catch(() => undefined);
+    }
+  };
 
   /**
    * Opens the feed again if it is in use and was left closed, which is what

@@ -23,6 +23,11 @@ function cachedLists() {
 // arrived while it was out.
 let feedFacts = 0;
 
+// Advances with every new watch and every gap. A change made while no watch
+// was in place reaches neither the feed nor a read made before the new watch,
+// so a read that sees this move is made again.
+let watchGeneration = 0;
+
 function applyUpdate(update: api.StewardCommandsUpdate) {
   if (update.type === 'unknown') return;
   feedFacts += 1;
@@ -43,11 +48,14 @@ function applyUpdate(update: api.StewardCommandsUpdate) {
 // The feed sends nothing on subscribe, so every time its watch may have
 // missed a change the lists are read again.
 const retainCommandsFeed = createSharedFeed<api.StewardCommandsUpdate>({
-  open: (onUpdate, onRejected, onReplaced) =>
-    api.subscribeToStewardCommands(onUpdate, onRejected, onReplaced),
+  open: (onUpdate, onRejected, onReplaced) => {
+    watchGeneration += 1;
+    return api.subscribeToStewardCommands(onUpdate, onRejected, onReplaced);
+  },
   close: (id) => api.unsubscribe(id),
   onUpdate: applyUpdate,
   onGap: () => {
+    watchGeneration += 1;
     void queryClient.invalidateQueries({ queryKey: botCommandListsQueryKey });
   },
   shouldReopen: () =>
@@ -68,9 +76,19 @@ function isNotServed(error: unknown) {
 const READ_RETRY_DELAYS_MS = [1_000, 3_000];
 
 async function readCommandLists(): Promise<CommandLists> {
-  // Subscribe first: a change the ship makes after this read but before the
-  // watch was taken would reach neither.
-  await retainCommandsFeed.ready();
+  for (;;) {
+    // Subscribe first: a change the ship makes after this read but before
+    // the watch was taken would reach neither.
+    await retainCommandsFeed.ready();
+    const generation = watchGeneration;
+    const lists = await readUnderWatch();
+    // React Query joins a read already out rather than starting one for a
+    // new watch, so this one checks for itself.
+    if (lists === null || generation === watchGeneration) return lists;
+  }
+}
+
+async function readUnderWatch(): Promise<CommandLists> {
   for (let attempt = 0; ; attempt += 1) {
     try {
       const lists = await readAlongsideFeed(
