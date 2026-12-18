@@ -58,6 +58,7 @@ jobs:
               - 'packages/tlon-bot-e2e/**'
               - 'packages/tlon-skill/**'
               - 'packages/harness/fixtures/**'
+              - 'packages/harness/desk/tests/fixtures/commands/**'
             hermes:
               - 'packages/hermes-tlon-adapter/**'
 

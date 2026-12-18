@@ -3,10 +3,11 @@
 ::  answered by the fixture's scries; its pokes stay in the fixture.
 /-  t=harness-tlon, ad=harness-adapter, hh=harness-hand, hosted=harness-hosted,
     h=harness, a=activity-ver, steward, steward-gateway, sa=steward-automation,
-    deputy=steward-deputy, notes, cv=chat-ver, gv=groups-ver
+    deputy=steward-deputy, notes, cv=chat-ver, gv=groups-ver, steward-commands
 /+  *test-agent, oc=harness-tlon-owner-confirm
-/+  project=harness-tlon-project
+/+  project=harness-tlon-project, tlon-commands=harness-tlon-commands
 /=  adapter  /app/harness-tlon
+/=  observed  /tests/harness-observe
 |%
 ++  saved
   |=  [owner=(unit @p) lens=?]
@@ -1182,4 +1183,130 @@
   %+  ex-equal  !>(local)
   !>  ^-  (list [wire action:v10:a])
   ~[[/tlon-tool/(scot %uv (call-id args)) [%read [%dm %ship ~bus] [%all ~ &]]]]
+::  The command lists among .cards that the hand gives Steward, each with
+::  the wire it was sent on.
+::
+++  command-lists
+  |=  cards=(list card)
+  ^-  (list [wire commands:v1:steward-commands])
+  %+  murn  cards
+  |=  =card
+  ^-  (unit [wire commands:v1:steward-commands])
+  ?.  ?=([%pass * %agent [@ %steward] %poke %steward-commands-action-1 *] card)  ~
+  =/  [* =wire * * * * data=vase]  card
+  =/  =action:v1:steward-commands  !<(action:v1:steward-commands data)
+  `[wire commands.action]
+::
+++  sent-list
+  |=  when=?(%boot %beat)
+  ^-  (list [wire commands:v1:steward-commands])
+  ~[[/steward/commands/[when] published:tlon-commands]]
+::  The heartbeat that +boot arms, and the wake that each heartbeat arms.
+::
+++  first-beat  (add ~2026.10.1..00.00.10 ~h1)
+++  beat-wait
+  |=  at=@da
+  ^-  card
+  [%pass /telemetry/heartbeat/(scot %da at) %arvo %b %wait at]
+++  beat
+  |=  at=@da
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now at)))
+  (do-arvo /telemetry/heartbeat/(scot %da at) [%behn %wake ~])
+::  Steward mirrors the bot's commands to the owner's clients and ignores a
+::  list it already holds, so the hand sends the whole list on each load and
+::  each heartbeat.
+::
+++  test-each-load-and-heartbeat-give-a-running-steward-the-command-list
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (boot `~nec | &)
+  ;<  ~  bind:m  (ex-equal !>((command-lists caz)) !>((sent-list %boot)))
+  ;<  caz=(list card)  bind:m  (beat first-beat)
+  ;<  ~  bind:m  (ex-equal !>((command-lists caz)) !>((sent-list %beat)))
+  ;<  caz=(list card)  bind:m  (beat (add first-beat ~h1))
+  (ex-equal !>((command-lists caz)) !>((sent-list %beat)))
+::  Gall queues a poke to an agent that is not running, and a disabled hand
+::  answers no commands.
+::
+++  test-a-ship-without-steward-or-a-disabled-hand-gets-no-command-list
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  none  `(list [wire commands:v1:steward-commands])`~
+  ;<  caz=(list card)  bind:m  (boot `~nec | |)
+  ;<  ~  bind:m  (ex-equal !>((command-lists caz)) !>(none))
+  ;<  caz=(list card)  bind:m  (beat first-beat)
+  ;<  ~  bind:m  (ex-equal !>((command-lists caz)) !>(none))
+  ;<  ~  bind:m  (set-scry-gate (scries &))
+  ;<  *  bind:m  (do-load adapter `!>(=/(old (saved `~nec |) old(enabled.policy |, watching |))))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((command-lists caz)) !>(none))
+  ;<  caz=(list card)  bind:m  (beat (add first-beat ~h1))
+  (ex-equal !>((command-lists caz)) !>(none))
+::  A Steward that predates the commands module, or refuses the list,
+::  nacks it. The load's refusal is reported once; the heartbeat's resends
+::  are quiet, and neither sends Steward anything.
+::
+++  test-a-refused-command-list-is-reported-once-per-load
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  refused=sign:agent:gall  [%poke-ack `~[leaf+"no mark"]]
+  ;<  *  bind:m  (boot `~nec | &)
+  ;<  caz=(list card)  bind:m  (do-agent /steward/commands/boot [~zod %steward] refused)
+  ;<  ~  bind:m  (ex-equal !>((lent caz)) !>(1))
+  =/  records
+    %+  turn  (told:observed caz)
+    |=  [name=@t fields=(map @t json)]
+    [name (~(get by fields) 'hook')]
+  ;<  ~  bind:m
+    (ex-equal !>(records) !>(~[['harness.adapter.rejected' `[%s 'steward_commands']]]))
+  ;<  caz=(list card)  bind:m  (do-agent /steward/commands/beat [~zod %steward] refused)
+  (ex-equal !>(caz) !>(`(list card)`~))
+::  Gall hands back a command list's ack before it delivers the lease poke
+::  sent behind it, so an ack that took the lease would poke Steward without
+::  end.
+::
+++  test-a-command-list-ack-never-renews-the-lease
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec | &)
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
+  ;<  caz=(list card)  bind:m  (do-agent /steward/commands/boot [~zod %steward] [%poke-ack ~])
+  ;<  ~  bind:m  (ex-equal !>(caz) !>(`(list card)`~))
+  ;<  caz=(list card)  bind:m  (do-agent /steward/commands/beat [~zod %steward] [%poke-ack ~])
+  (ex-equal !>(caz) !>(`(list card)`~))
+::  The hand keeps no record of what Steward holds, so a list Steward did
+::  not take at load, absent or refusing, is sent again on the next
+::  heartbeat, which arms the one after it.
+::
+++  retried
+  |=  refusing=?
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  next  (add first-beat ~h1)
+  ;<  caz=(list card)  bind:m  (boot `~nec | refusing)
+  ;<  ~  bind:m  (ex-equal !>((lien caz |=(=card =(card (beat-wait first-beat))))) !>(&))
+  ;<  ~  bind:m
+    ?.  refusing  (ex-equal !>((command-lists caz)) !>(`(list [wire commands:v1:steward-commands])`~))
+    ;<  *  bind:(mare ,~)
+      (do-agent /steward/commands/boot [~zod %steward] [%poke-ack `~[leaf+"no mark"]])
+    (pure:(mare ,~) ~)
+  ;<  ~  bind:m  (set-scry-gate (scries &))
+  ;<  caz=(list card)  bind:m  (beat first-beat)
+  ;<  ~  bind:m  (ex-equal !>((command-lists caz)) !>((sent-list %beat)))
+  ;<  ~  bind:m  (ex-equal !>((lien caz |=(=card =(card (beat-wait next))))) !>(&))
+  ;<  caz=(list card)  bind:m  (beat next)
+  ;<  ~  bind:m  (ex-equal !>((command-lists caz)) !>((sent-list %beat)))
+  (ex-equal !>((lien caz |=(=card =(card (beat-wait (add next ~h1)))))) !>(&))
+::
+++  test-a-steward-absent-at-load-gets-the-command-list-on-the-next-heartbeat
+  (eval-mare (retried |))
+::
+++  test-a-steward-refusing-at-load-gets-the-command-list-on-the-next-heartbeat
+  (eval-mare (retried &))
 --
