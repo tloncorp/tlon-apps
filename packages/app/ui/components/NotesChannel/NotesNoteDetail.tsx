@@ -574,10 +574,8 @@ export function NotesNoteDetail({
   const caretAtBodyEndRef = useRef(false);
   const pendingScrollFollowCaretRef = useRef(false);
 
-  const { folders, notes, canEdit, rootFolderId, gate } = useNotebookData(
-    notebookFlag,
-    { syncEnabled }
-  );
+  const { folders, notes, canEdit, rootFolderId, gate, refreshing } =
+    useNotebookData(notebookFlag, { syncEnabled });
   // Every path that displays a note lands here (desktop split pane, mobile
   // detail screen, deep links), so this is the single mark-read hook point.
   // markNoteRead no-ops until the backend's notes capability resolves, so
@@ -598,6 +596,9 @@ export function NotesNoteDetail({
       ? null
       : (notes.find((note) => note.noteId === noteId) ?? null);
   const selectedNoteRowId = selectedNote?.id ?? null;
+  // A note newer than the stored notebook arrives with the refresh, so it is
+  // loading until that ends, not missing.
+  const isAwaitingNote = !gate && !selectedNote && refreshing;
   const selectedNoteSavePending = Boolean(
     notebookFlag &&
     selectedNote &&
@@ -1848,7 +1849,7 @@ export function NotesNoteDetail({
   );
   useRegisterChannelHeaderLoadingSubtitle(
     headerActionsPlacement === 'channel-header'
-      ? !isWeb && noteId !== null && gate === 'loading'
+      ? !isWeb && noteId !== null && (gate === 'loading' || isAwaitingNote)
         ? 'Loading note…'
         : headerSaveLabel
       : null
@@ -1858,10 +1859,10 @@ export function NotesNoteDetail({
     return <NotesMessage title="Note unavailable" />;
   }
 
-  if (gate) {
+  if (gate || isAwaitingNote) {
     return (
       <NotebookGateMessage
-        gate={gate}
+        gate={gate ?? 'loading'}
         loadingTitle="Loading note"
         unavailableTitle="Note unavailable"
       />
