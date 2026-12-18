@@ -219,7 +219,12 @@
   =/  target=(unit flag:n)
     ?:  =('create_notebook' action)  `[our.bowl %unused]
     (mole |.((flag:spec (required:spec args 'notebook' 256))))
-  ?~  target  ['error: invalid_arg(notebook) copy the exact ~ship/name from list_notebooks' ~]
+  ?~  target
+    =/  source
+      ?:  ?=(?(%'accept_notebook_invite' %'decline_notebook_invite') action)
+        'list_notebook_invites'
+      'list_notebooks'
+    [(cat 3 'error: invalid_arg(notebook) copy the exact ~ship/name from ' source) ~]
   =/  =flag:n  u.target
   =/  prefix=path  /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0
   =/  suffix=path  /(scot %p ship.flag)/[name.flag]

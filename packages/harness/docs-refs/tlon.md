@@ -574,6 +574,10 @@ runs, and a closing line in the DM, the conversation that scheduled it.
 
 ### Group Notes, bulk imports and diary migration
 
+For `accept_notebook_invite` and `decline_notebook_invite`, copy the
+`notebook` field from `list_notebook_invites`. A pending invitation can refer
+to a notebook that does not yet appear in `list_notebooks`.
+
 `create_note` returns the assigned `note_id` and `revision` as decimal strings
 from the native creation update. Use them for the next read or edit.
 Actions targeting a note require its positive decimal-string `note_id`.
