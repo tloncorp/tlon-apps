@@ -77,7 +77,7 @@ const matchPage = {
 const chat = { id: 'chat/~zod/test', groupId: '~zod/test', type: 'chat' };
 let testRooms: (typeof chat)[];
 let testPeople: Directory['people'];
-let selected: { groupId?: string; channelId?: string };
+let selected: { groupId?: string; channelId?: string; from?: string };
 let prefetchChannel: boolean;
 let current: ReturnType<typeof useUniversalSearch>;
 function Search({ input }: { input: string }) {
