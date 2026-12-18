@@ -210,6 +210,7 @@ export function useMessageActionModel({
             canStartDraft,
             channelType: channel.type,
             pinnedPostId,
+            isThreadMuted,
             post: {
               id: post.id,
               authorId: post.authorId,
