@@ -1604,6 +1604,68 @@
   ;<  *  bind:m  (do-arvo wire.i.sent streamed)
   ;<  after=current-state  bind:m  get-state
   (ex-equal !>((last-run after)) !>(%completed))
+++  confirm-delivery
+  |=  [id=input-id:h post=@t]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (do-poke %harness-hand !>(`request:hh`['claim' [%claim 'tlon' id 'worker']]))
+  ;<  *  bind:m
+    (do-poke %harness-hand !>(`request:hh`['deliver' [%receipt 'tlon' id 'worker' %delivered post]]))
+  (pure:m ~)
+::  Missing credentials stop dispatch before a model attempt. Confirming
+::  the notice does not complete the task; only a new run may do that.
+::
+++  test-failed-auth-notice-and-repaired-schedule-have-separate-receipts
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  base  owned
+  =.  url.defaults.base  'https://api.openai.com/v1/responses'
+  =.  provider-keys.base  ~
+  =/  [run=@t saved=current-state]  (owner-schedule base)
+  ;<  fired=(list card)  bind:m  (fire-run saved run)
+  ;<  ~  bind:m  (ex-equal !>((model-requests fired)) !>(~))
+  ;<  failed=current-state  bind:m  get-state
+  =/  last  (need last:(~(got by schedules.failed) 0v1))
+  =/  notice  (~(got by outbox.hands.failed) last)
+  ;<  ~  bind:m  (ex-equal !>(kind.notice) !>(%failure))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'could not authenticate' body.notice)) !>(&))
+  ;<  ~  bind:m  (confirm-delivery last 'notice')
+  ;<  repaired=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((last-run repaired)) !>(%failed))
+  ;<  ~  bind:m  (ex-equal !>(status:(~(got by outbox.hands.repaired) last)) !>(%delivered))
+  =.  provider-keys.repaired  (my ~[['openai' 'fixture-openai-key']])
+  ;<  then=bowl  bind:m  get-bowl
+  ;<  ~  bind:m  (load repaired (scheduled-scry run))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now now.then)))
+  =/  retry  `request:c`['retry' [%retry 0v1 last]]
+  ;<  again=(list card)  bind:m  (do-poke %harness-cron !>(retry))
+  =/  sent  (model-requests again)
+  ?>  ?=([* ~] sent)
+  ;<  replay=(list card)  bind:m  (do-poke %harness-cron !>(retry))
+  ;<  ~  bind:m  (ex-equal !>((model-requests replay)) !>(~))
+  ;<  *  bind:m  (do-arvo wire.i.sent streamed)
+  ;<  done=current-state  bind:m  get-state
+  =/  fresh  (need last:(~(got by schedules.done) 0v1))
+  ?>  !=(last fresh)
+  ;<  ~  bind:m  (ex-equal !>((last-run done)) !>(%completed))
+  =/  reply  (~(got by outbox.hands.done) fresh)
+  ;<  ~  bind:m  (ex-equal !>([kind body]:reply) !>([%reply 'Status is fine.']))
+  ;<  ~  bind:m  (confirm-delivery fresh 'reply')
+  ;<  ready=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(status:(~(got by outbox.hands.ready) fresh)) !>(%delivered))
+  =/  due  next:(~(got by schedules.ready) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(schedule-wake.ready) !>(`due))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now due)))
+  ;<  next-run=(list card)  bind:m  (do-arvo /schedules/(scot %da due) [%behn %wake ~])
+  =/  second  (model-requests next-run)
+  ?>  ?=([* ~] second)
+  ;<  duplicate=(list card)  bind:m  (do-arvo /schedules/(scot %da due) [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((model-requests duplicate)) !>(~))
+  ;<  *  bind:m  (do-arvo wire.i.second streamed)
+  ;<  final=current-state  bind:m  get-state
+  (ex-equal !>((last-run final)) !>(%completed))
+::
 ++  test-a-scheduled-run-renews-an-expired-openai-subscription-login-first
   %-  eval-mare
   (ex-scheduled-run-renews 'openai' device-url:auth)
