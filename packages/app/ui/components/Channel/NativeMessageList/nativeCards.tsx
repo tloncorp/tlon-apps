@@ -323,7 +323,7 @@ export type NativeMenuRow = {
 export type NativeCard = {
   node: NativeCardNode | null;
   /** Shown under the card when automatic provisioning failed. */
-  retry: { pending: boolean } | null;
+  retry: { pending: boolean; button: NativeCardNode } | null;
 };
 
 /** What a post with bot cards shows: its blocks and each card in them. */
@@ -669,7 +669,12 @@ function CardController({
             mcpMenus,
           })
         : null,
-      retry: card.autoProvisionRetry,
+      retry: card.autoProvisionRetry
+        ? {
+            pending: card.autoProvisionRetry.pending,
+            button: retrySetupButton(colors),
+          }
+        : null,
     }),
     [card.autoProvisionRetry, card.node, colors, looks, mcpMenus, smallChoices]
   );
@@ -1099,6 +1104,36 @@ function assetUri(source: number | string | null) {
   if (source === null) return null;
   if (typeof source === 'string') return source;
   return Image.resolveAssetSource(source)?.uri ?? null;
+}
+
+/**
+ * A2UIBlock's "Retry setup": a medium outline secondary Button.Frame. While
+ * the retry runs it only stops taking presses, as the frame does.
+ */
+function retrySetupButton({ color }: CardTokens): NativeCardNode {
+  const colors = resolveColors('secondary', 'outline', false);
+  return {
+    kind: 'button',
+    id: '',
+    tap: 'retry:',
+    text: {
+      text: 'Retry setup',
+      style: cardTextStyle('$label/l', undefined, true),
+      color: color(colors.foreground),
+      maxLines: 1,
+    },
+    background:
+      colors.background === 'transparent' ? null : color(colors.background),
+    border: colors.border === 'transparent' ? null : color(colors.border),
+    borderWidth: 1,
+    height: 56,
+    radius: 12,
+    paddingX: 16,
+    fill: null,
+    alignSelf: 'flex-start',
+    opacity: 1,
+    disabled: false,
+  };
 }
 
 /** An A2UICardButton in a card's footer, filling its width. */

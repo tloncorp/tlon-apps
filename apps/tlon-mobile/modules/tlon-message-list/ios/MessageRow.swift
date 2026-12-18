@@ -122,6 +122,7 @@ struct MessageRow: Decodable {
 
     struct CardRetry: Decodable {
         let pending: Bool
+        let button: CardNode
     }
 
     /// Text in a bot card (NativeCardText): resolved style and colour.

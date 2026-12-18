@@ -165,7 +165,7 @@ export type NativeMessageBlock =
       type: 'card';
       node: NativeCardNode | null;
       /** "Retry setup", when automatic provisioning failed. */
-      retry: { pending: boolean } | null;
+      retry: { pending: boolean; button: NativeCardNode } | null;
     }
   /** $l of space after content that is only cards (ChatContentRenderer). */
   | { type: 'space' }

@@ -1358,11 +1358,14 @@ final class MessageRowMeasurer {
             children.append(card)
             y = card.y + card.height
         }
-        if block.retry != nil {
+        if let retry = block.retry {
             let note = placeholder("Setup couldn’t start. You can try again.", width: width, style: style)
             note.y = y + style.space.s + style.space.m
             children.append(note)
-            y = note.y + note.height
+            let button = cardButton(retry.button, width: width, stretch: false)
+            button.y = note.y + note.height + style.space.s
+            children.append(button)
+            y = button.y + button.height
         }
         return RowNode(width: width, height: y, children: children)
     }
