@@ -6,14 +6,22 @@
 export interface SharedFeedOptions<Update> {
   /**
    * Opens the subscription and resolves with its id once the ship has the
-   * request. `onRejected` hears a refusal that arrives after that.
+   * request. `onRejected` hears a refusal that arrives after that, and
+   * `onReplaced` a subscription the client has ended and opened again under
+   * an id it is not told.
    */
   open: (
     onUpdate: (update: Update, id?: number) => void,
-    onRejected: (error: unknown) => void
+    onRejected: (error: unknown) => void,
+    onReplaced: () => void
   ) => Promise<number>;
   close: (id: number) => unknown;
   onUpdate: (update: Update) => void;
+  /**
+   * Told when what the ship sent may not all have arrived: the subscription
+   * was opened again after a failure, or replaced.
+   */
+  onGap?: () => void;
   /** Asked before each new attempt; false leaves the feed closed. */
   shouldReopen?: () => boolean;
   /** The wait before each attempt in a row; the last one repeats. */
@@ -26,13 +34,15 @@ export function createSharedFeed<Update>({
   open,
   close,
   onUpdate,
+  onGap,
   shouldReopen = () => true,
   retryDelaysMs = RETRY_DELAYS_MS,
 }: SharedFeedOptions<Update>) {
   let users = 0;
   // The attempt in use. Callbacks from an earlier attempt compare against
   // it, so a late failure cannot take down the subscription that replaced it.
-  let current: object | null = null;
+  // `replaced` is set while its subscription has an id no update has shown.
+  let current: { replaced: boolean } | null = null;
   let opened: Promise<number> | null = null;
   // A channel reset replays the watch under a new id, so the id on the
   // latest update is the one to close; the id the open resolved with may by
@@ -41,8 +51,8 @@ export function createSharedFeed<Update>({
   let failures = 0;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-  function start() {
-    const attempt = {};
+  function start(reopening: boolean) {
+    const attempt = { replaced: false };
     current = attempt;
     latestId = undefined;
     const failed = () => {
@@ -52,21 +62,36 @@ export function createSharedFeed<Update>({
       latestId = undefined;
       scheduleReopen();
     };
+    const replaced = () => {
+      if (current !== attempt) return;
+      attempt.replaced = true;
+      latestId = undefined;
+      onGap?.();
+    };
     let opening: Promise<number>;
     try {
-      opening = open((update, id) => {
-        // A subscription that was released or replaced can still deliver
-        // what the ship had already sent; the one in use has newer state.
-        if (current !== attempt) return;
-        if (id !== undefined) latestId = id;
-        failures = 0;
-        onUpdate(update);
-      }, failed);
+      opening = open(
+        (update, id) => {
+          // A subscription that was released or replaced can still deliver
+          // what the ship had already sent; the one in use has newer state.
+          if (current !== attempt) return;
+          if (id !== undefined) {
+            latestId = id;
+            attempt.replaced = false;
+          }
+          failures = 0;
+          onUpdate(update);
+        },
+        failed,
+        replaced
+      );
     } catch (error) {
       opening = Promise.reject(error);
     }
     opened = opening;
-    opening.catch(failed);
+    opening.then(() => {
+      if (reopening && current === attempt) onGap?.();
+    }, failed);
   }
 
   function scheduleReopen() {
@@ -75,14 +100,14 @@ export function createSharedFeed<Update>({
     failures += 1;
     retryTimer = setTimeout(() => {
       retryTimer = null;
-      if (users > 0 && !current && shouldReopen()) start();
+      if (users > 0 && !current && shouldReopen()) start(true);
     }, delay);
   }
 
   /** Use the feed. Returns the function that stops using it. */
   function retain() {
     users += 1;
-    if (!current && !retryTimer) start();
+    if (!current && !retryTimer) start(false);
     let released = false;
     return () => {
       if (released) return;
@@ -94,12 +119,29 @@ export function createSharedFeed<Update>({
       failures = 0;
       const closing = opened;
       const id = latestId;
+      // Its id on the new channel is unknown, and the old one may by now
+      // name another subscription there, so it is left until the channel
+      // ends.
+      const unknownId = current?.replaced ?? false;
       current = null;
       opened = null;
       latestId = undefined;
+      if (unknownId) return;
       void closing?.then((openedId) => close(id ?? openedId)).catch(() => {});
     };
   }
+
+  /**
+   * Settles once the attempt in use has opened, so a read made after it
+   * misses nothing the subscription would not deliver. At once when no
+   * attempt is under way, and also when the attempt fails: the read is then
+   * no worse for not waiting, and a later reopen reports a gap.
+   */
+  retain.ready = (): Promise<void> =>
+    (opened ?? Promise.resolve()).then(
+      () => undefined,
+      () => undefined
+    );
 
   /**
    * Opens the feed again if it is in use and was left closed, which is what
@@ -107,7 +149,7 @@ export function createSharedFeed<Update>({
    * shown that the ship would now accept it.
    */
   retain.wake = () => {
-    if (users > 0 && !current && !retryTimer) start();
+    if (users > 0 && !current && !retryTimer) start(true);
   };
 
   return retain;
