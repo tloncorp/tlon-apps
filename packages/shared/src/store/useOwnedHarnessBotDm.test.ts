@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   return {
     trustedBots: { value: [] as string[], isLoading: false },
+    trustedBotsRead: { value: true, isLoading: false },
+    hasBotPost: false,
     botInfo: null as string | null,
     contactReads: [] as { id: string; enabled?: boolean }[],
   };
@@ -22,11 +24,15 @@ vi.mock('../db', async (importOriginal) => {
       ...actual.stewardBots,
       useStorageItem: () => mocks.trustedBots,
     },
+    stewardBotsRead: {
+      ...actual.stewardBotsRead,
+      useStorageItem: () => mocks.trustedBotsRead,
+    },
   };
 });
 
 vi.mock('./dbHooks', () => ({
-  useChannelHasBotPost: () => ({ data: false }),
+  useChannelHasBotPost: () => ({ data: mocks.hasBotPost }),
   useContact: (options: { id: string; enabled?: boolean }) => {
     mocks.contactReads.push(options);
     return {
@@ -35,7 +41,11 @@ vi.mock('./dbHooks', () => ({
   },
 }));
 
-import { useOwnedHarnessBotDm } from './useBotSlashCommandManifest';
+import { STATIC_MANIFESTS } from '../domain';
+import {
+  useBotSlashCommandManifest,
+  useOwnedHarnessBotDm,
+} from './useBotSlashCommandManifest';
 
 const USER = '~sampel-palnet';
 const MOON = '~dirmec-dolbes-sampel-palnet';
@@ -67,6 +77,8 @@ beforeEach(() => {
   vi.spyOn(api, 'getCurrentUserId').mockReturnValue(USER);
   api.setDeskSupportsStewardBots(true);
   mocks.trustedBots = { value: [TRUSTED], isLoading: false };
+  mocks.trustedBotsRead = { value: true, isLoading: false };
+  mocks.hasBotPost = false;
   mocks.botInfo = harnessClaim;
   mocks.contactReads = [];
   result = undefined;
@@ -101,4 +113,69 @@ test('a bot whose ownership the desk cannot say opens nothing', () => {
   api.setDeskSupportsStewardBots(true);
   mocks.trustedBots = { value: [], isLoading: true };
   expect(render(dm(TRUSTED))).toBeNull();
+});
+
+const PUBLISHED = [
+  { name: 'digest', description: 'Send the digest', ownerOnly: true },
+];
+
+let manifestResult: ReturnType<typeof useBotSlashCommandManifest> | undefined;
+
+// As ChatInput does: the feed's answer for the owned bot goes to the manifest.
+function Composer({ channel }: { channel: db.Channel }) {
+  const owned = useOwnedHarnessBotDm(channel);
+  const manifest = useBotSlashCommandManifest(
+    channel,
+    null,
+    owned ? PUBLISHED : undefined
+  );
+  React.useLayoutEffect(() => {
+    manifestResult = manifest;
+  });
+  return null;
+}
+
+function renderComposer(channel: db.Channel) {
+  manifestResult = undefined;
+  act(() => {
+    mounted.push(create(React.createElement(Composer, { channel })));
+  });
+  return manifestResult;
+}
+
+const commandsOf = (manifest: typeof manifestResult) =>
+  manifest?.commands.map((option) => option.command);
+const ownerCommands = STATIC_MANIFESTS.harness.commands
+  .filter((option) => option.ownerOnly)
+  .map((option) => option.command);
+
+test('a trusted bot that has not posted yet offers its published list', () => {
+  expect(commandsOf(renderComposer(dm(TRUSTED)))).toEqual(['/digest']);
+});
+
+test('a bot the user does not own still needs a post first', () => {
+  expect(renderComposer(dm('~finned-palmer'))).toBeNull();
+});
+
+test('a trusted set the ship never answered says nothing about ownership', () => {
+  mocks.trustedBots = { value: [], isLoading: false };
+  mocks.trustedBotsRead = { value: false, isLoading: false };
+  mocks.hasBotPost = true;
+  expect(renderComposer(dm(TRUSTED))).toBe(STATIC_MANIFESTS.harness);
+});
+
+test('a trusted set the ship answered empty makes a bot not the users', () => {
+  mocks.trustedBots = { value: [], isLoading: false };
+  mocks.hasBotPost = true;
+  const tokens = commandsOf(renderComposer(dm(TRUSTED)));
+  expect(tokens?.length).toBeGreaterThan(0);
+  for (const command of ownerCommands) {
+    expect(tokens).not.toContain(command);
+  }
+});
+
+test('a moon is owned whether or not the trusted set was read', () => {
+  mocks.trustedBots = { value: [], isLoading: false };
+  mocks.trustedBotsRead = { value: false, isLoading: false };
+  expect(commandsOf(renderComposer(dm(MOON)))).toEqual(['/digest']);
 });

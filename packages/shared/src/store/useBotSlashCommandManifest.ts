@@ -99,6 +99,11 @@ function useBotOwnership(botShipId: string | null): BotOwnership {
     api.getDeskSupportsStewardBotsState
   );
   const { value: trustedBots, isLoading } = db.stewardBots.useStorageItem();
+  const { value: trustedBotsRead, isLoading: readLoading } =
+    db.stewardBotsRead.useStorageItem();
+  // Until the ship has answered once, the stored set is its default and says
+  // nothing about who owns the bot.
+  const known = !isLoading && !readLoading && trustedBotsRead;
   const currentUserId = api.getCurrentUserId();
   return useMemo(
     () =>
@@ -107,10 +112,10 @@ function useBotOwnership(botShipId: string | null): BotOwnership {
             botShipId,
             currentUserId,
             deskServesTrustedBots,
-            trustedBots: isLoading ? undefined : trustedBots,
+            trustedBots: known ? trustedBots : undefined,
           })
         : 'unknown',
-    [botShipId, currentUserId, deskServesTrustedBots, isLoading, trustedBots]
+    [botShipId, currentUserId, deskServesTrustedBots, known, trustedBots]
   );
 }
 
@@ -186,7 +191,7 @@ export function selectBotSlashCommandManifest(args: {
 }
 
 // Returns the slash-command manifest for a bot conversation, or null when
-// slash commands should not be offered. A channel qualifies when either:
+// slash commands should not be offered. A channel qualifies when one holds:
 //   - observed: the DM counterpart has sent bot-authored messages here. Bot
 //     authorship is self-declared by the sending ship (BotProfile author on the
 //     wire) — the same signal that renders the "Bot" tag on messages.
@@ -197,6 +202,8 @@ export function selectBotSlashCommandManifest(args: {
 //     moons suppress the popup (a bare command would have no single
 //     recipient); the home-group chat qualifies through the same membership
 //     signal.
+//   - owned: the DM counterpart is a bot the user's %steward trusts, which
+//     may not have posted yet either.
 // Which commands are shown: bots publish an identity claim in their contact
 // profile (see domain.parseBotInfo and docs/harness/bot-info.md), and the claimed
 // harness selects one of the app's static command lists. An unidentified bot
@@ -233,20 +240,23 @@ export const useBotSlashCommandManifest = (
   }, [channel, currentUserId, groupBotShipId]);
 
   const isDm = channel?.type === 'dm';
+  const botShipId = resolveBotManifestShipId(channel, groupBotShipId);
+  const ownership = useBotOwnership(isDm ? botShipId : null);
+  // A bot the user owns may not have posted yet, as a moon may not.
+  const ownedDmBot = isDm && ownership === 'owner';
+  const needsBotPost = isDm && !isStructuralBotChannel && !ownedDmBot;
   const { data: hasBotPosts } = useChannelHasBotPost({
-    channelId: isDm && !isStructuralBotChannel ? channel?.id : null,
-    authorId: isDm && !isStructuralBotChannel ? channel?.contactId : null,
+    channelId: needsBotPost ? channel?.id : null,
+    authorId: needsBotPost ? channel?.contactId : null,
   });
 
-  const enabled = isStructuralBotChannel || (isDm && hasBotPosts === true);
+  const enabled =
+    isStructuralBotChannel || ownedDmBot || (isDm && hasBotPosts === true);
 
-  const botShipId = resolveBotManifestShipId(channel, groupBotShipId);
   const { data: contact } = useContact({
     id: botShipId ?? '',
     enabled: enabled && !!botShipId,
   });
-
-  const ownership = useBotOwnership(isDm ? botShipId : null);
 
   return useMemo(
     () =>

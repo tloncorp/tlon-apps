@@ -1403,6 +1403,7 @@ export const syncStewardBots = async (ctx?: SyncCtx) => {
     api.getStewardBots()
   );
   await db.stewardBots.setValue(bots);
+  await db.stewardBotsRead.setValue(true);
 };
 
 export async function handleLensUpdate(runs: api.LensRun[]) {

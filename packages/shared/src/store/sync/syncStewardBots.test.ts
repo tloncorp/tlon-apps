@@ -36,3 +36,23 @@ test('does not ask a desk that cannot serve them', async () => {
   expect(scry).not.toHaveBeenCalled();
   expect(setValue).not.toHaveBeenCalled();
 });
+
+test('records that the ship answered, even with an empty set', async () => {
+  api.setDeskSupportsStewardBots(true);
+  setScryOutput([]);
+  const setRead = vi.spyOn(db.stewardBotsRead, 'setValue');
+
+  await syncStewardBots();
+
+  expect(setRead).toHaveBeenCalledWith(true);
+});
+
+test('a failed read records no answer', async () => {
+  api.setDeskSupportsStewardBots(true);
+  vi.mocked(scry).mockRejectedValue(new Error('offline'));
+  const setRead = vi.spyOn(db.stewardBotsRead, 'setValue');
+
+  await expect(syncStewardBots()).rejects.toThrow('offline');
+
+  expect(setRead).not.toHaveBeenCalled();
+});
