@@ -1,3 +1,4 @@
+import { getTextContent } from '@tloncorp/api';
 import { isSameDay } from '@tloncorp/api/lib/utils';
 import type * as db from '@tloncorp/api/types/models';
 
@@ -531,6 +532,35 @@ export function bucketFileActivityItem(file: {
     receivedAt: sentAt,
     title: null,
     textContent: null,
+  };
+}
+
+/** A stored note-create or note-edit event as the note change it reports. */
+export function noteChangeFromEvent(
+  event: Pick<
+    db.ActivityEvent,
+    'type' | 'channelId' | 'postId' | 'authorId' | 'timestamp' | 'content'
+  >
+) {
+  if (
+    (event.type !== 'note-create' && event.type !== 'note-edit') ||
+    !event.channelId ||
+    !event.postId ||
+    !event.authorId
+  ) {
+    return null;
+  }
+  return {
+    channelId: event.channelId,
+    noteId: event.postId,
+    authorId: event.authorId,
+    at: event.timestamp,
+    title: event.content
+      ? getTextContent(
+          event.content as Parameters<typeof getTextContent>[0]
+        )?.trim() || null
+      : null,
+    edited: event.type === 'note-edit',
   };
 }
 

@@ -16,7 +16,10 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import * as db from '../db';
 import { GroupedChats } from '../db/types';
 import * as logic from '../logic';
-import { loadWorkspaceActivity } from './workspaceActivity';
+import {
+  findMissingNoteChanges,
+  loadWorkspaceActivity,
+} from './workspaceActivity';
 import {
   type UnseenActivityExclusions,
   countUnseenActivity,
@@ -692,13 +695,17 @@ export const useWorkspaceItemActivity = (groupId?: string | null) => {
     enabled: !!groupId,
     queryKey: ['workspaceItemActivity', depsKey, groupId, since],
     queryFn: async () => {
-      const { files, notes } = await db.getWorkspaceActivityItems({
-        groupId: groupId ?? '',
-        since,
-      });
+      const { files, notes, missingNotes } = await db.getWorkspaceActivityItems(
+        {
+          groupId: groupId ?? '',
+          since,
+        }
+      );
+      const foundNotes = await findMissingNoteChanges(missingNotes);
       return logic.groupWorkspaceActivity([
         ...files.map(logic.bucketFileActivityItem),
         ...notes.map(logic.notesNoteActivityItem),
+        ...foundNotes.map(logic.notesNoteActivityItem),
       ]);
     },
   });
