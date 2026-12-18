@@ -17,11 +17,18 @@
 ++  read-wire  /tlon-bucket-read/(scot %uv (call-id args))
 ++  grant-wire  /tlon-bucket-grant/(scot %uv (call-id args))
 ++  leave  `card`[%pass read-wire %agent [~zod %buckets] %leave ~]
-++  files
+++  files  (bucket %files)
+++  bucket
+  |=  name=@tas
   ^-  response:b
-  =/  =file:b  ['application/pdf' 2.048 ~ 'report-key' %ready]
-  =/  =entry:b  [2 ~ 'report.pdf' ~nec ~2026.9.1 ~nec ~2026.9.2 [%file file]]
-  [%snapshot [~zod %files] %*(. *bucket-state:b entries (my ~[[2 entry]]))]
+  =/  report=file:b  ['application/pdf' 2.048 ~ 'report-key' %ready]
+  =/  notes=file:b  ['text/plain' 3 ~ 'notes-key' %ready]
+  =/  entries
+    %-  my
+    :~  [2 [2 ~ 'report.pdf' ~nec ~2026.9.1 ~nec ~2026.9.2 [%file report]]]
+        [3 [3 ~ 'notes.txt' ~nec ~2026.9.1 ~nec ~2026.9.2 [%file notes]]]
+    ==
+  [%snapshot [~zod name] %*(. *bucket-state:b entries entries)]
 ::  +scries: .args an authorized call or, without .live, one no longer
 ::  authorized; .synced whether this ship has the bucket's snapshot yet
 ::
@@ -47,6 +54,59 @@
   ?:  (lien path |=(part=@ta =(%hand-index part)))  `!>(*index:hh)
   ?:  (lien path |=(part=@ta =(%activity part)))  `!>(~)
   ~
+::  Two calls of one turn: call-1 and call-2, authorized while named in
+::  .live, over buckets ~zod/files and ~zod/other.
+::
+++  two-scries
+  |=  [one=@t two=@t live=(set @t)]
+  |=  =path
+  ^-  (unit vase)
+  =/  parts=(list @ta)  path
+  ?:  ?=([%gx @ %harness @ %tool-call @ @ @ %noun ~] path)
+    =/  name  (snag 7 parts)
+    =/  found
+      %+  skim  `(list tool-call:h)`~[['call-1' 'tlon' one] ['call-2' 'tlon' two]]
+      |=(c=tool-call:h &(=(name id.c) (~(has in live) name)))
+    ?~  found  `!>(`(unit tool-authority:ad)`~)
+    `!>(`(unit tool-authority:ad)``[i.found ~])
+  ?:  ?=([%gx @ %buckets @ %v1 %buckets %noun ~] path)
+    =/  rows  ~[%*(. *summary:b flag [~zod %files]) %*(. *summary:b flag [~zod %other])]
+    `!>(`(list summary:b)`rows)
+  ?:  ?=([%gu @ %buckets @ %joined %'~zod' @ ~] path)  `!>(&)
+  ?:  ?=([%gx @ %buckets @ %v1 %buckets %'~zod' @ %noun ~] path)
+    `!>((bucket `@tas`(snag 7 parts)))
+  ((scries one & &) path)
+++  second  '{"action":"bucket_file_url","bucket":"~zod/files","entry_id":"3"}'
+++  elsewhere  '{"action":"bucket_file_url","bucket":"~zod/other","entry_id":"2"}'
+++  two-id
+  |=  two=@t
+  ^-  @uv
+  (sham `tool-request:ad`['sid' 0 ['call-2' 'tlon' two]])
+++  two-wire  |=(two=@t /tlon-bucket-read/(scot %uv (two-id two)))
+::  +ask-two: call-1 with +args, then call-2 with .two, and the cards of
+::  each
+::
+++  ask-two
+  |=  two=@t
+  =/  m  (mare ,[(list card) (list card)])
+  ^-  form:m
+  ;<  *  bind:m  (boot (two-scries args two (silt ~['call-1' 'call-2'])))
+  ;<  one=(list card)  bind:m
+    (do-poke %harness-tool !>(`tool-request:ad`['sid' 0 (call args)]))
+  ;<  other=(list card)  bind:m
+    (do-poke %harness-tool !>(`tool-request:ad`['sid' 0 ['call-2' 'tlon' two]]))
+  (pure:m [one other])
+++  pokes
+  |=  cards=(list card)
+  ^-  (list command:b)
+  %+  murn  cards
+  |=  =card
+  ?.  ?=([%pass * %agent [@ %buckets] %poke %buckets-action-1 *] card)  ~
+  =/  [* * * * * * data=vase]  card
+  `!<(command:b data)
+++  watches
+  |=  cards=(list card)
+  (skim cards |=(=card ?=([%pass * %agent [@ %buckets] %watch *] card)))
 ::  +ask: the hand, loaded with an owner, runs an authorized tlon call with
 ::  .args, and returns its cards
 ::
@@ -54,6 +114,12 @@
 ++  ask-on
   |=  [synced=? args=@t]
   =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  *  bind:m  (boot (scries args & synced))
+  (do-poke %harness-tool !>(`tool-request:ad`['sid' 0 (call args)]))
+++  boot
+  |=  gate=$-(path (unit vase))
+  =/  m  (mare ,~)
   ^-  form:m
   =/  saved=state-13:t  *state-13:t
   =.  saved
@@ -65,10 +131,10 @@
     %-  jab-bowl
     |=  b=bowl
     b(wex (~(gas by wex.b) ~[[[/head ~zod %harness] [& /hand-events]]]))
-  ;<  ~  bind:m  (set-scry-gate (scries args & synced))
+  ;<  ~  bind:m  (set-scry-gate gate)
   ;<  *  bind:m  (do-load adapter `!>(saved))
   ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
-  (do-poke %harness-tool !>(`tool-request:ad`['sid' 0 (call args)]))
+  (pure:m ~)
 ::  +asked: +ask for .args, with %buckets' acks, and the request ID it sent
 ::
 ++  asked
@@ -243,5 +309,98 @@
   %+  ex-equal  !>((bodies caz))
   !>  ^-  (list @t)
   :~  'error: account=owner works only with mark_read, mute, unmute, set_notification_level, create_group, delete_group, create_channel, create_notebook and create_bucket'
+  ==
+::
+::  %buckets keeps one waiter per bucket and reader, so a second call for the
+::  bucket joins the first call's token request.
+::
+++  test-two-reads-of-one-bucket-share-one-token-request
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [one=(list card) two=(list card)]  bind:m  (ask-two second)
+  =/  sent  (pokes (weld one two))
+  ;<  ~  bind:m  (ex-equal !>((lent sent)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((lent (watches (weld one two)))) !>(2))
+  ?>  ?=([* ~] sent)
+  =/  rid  request-id.i.sent
+  ;<  *  bind:m  (do-agent read-wire [~zod %buckets] [%watch-ack ~])
+  ;<  *  bind:m  (do-agent read-wire [~zod %buckets] [%poke-ack ~])
+  ;<  *  bind:m  (do-agent (two-wire second) [~zod %buckets] [%watch-ack ~])
+  ::  the answer on the first call's watch alone advances both
+  ;<  caz=(list card)  bind:m  (answer rid token)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((silt (turn (requests caz) |=(r=request:http [url header-list]:r))))
+    !>  %-  silt
+        :~  :-  'https://storage.example/v2/buckets/objects/report-key/read-grant'
+            ~[['Authorization' 'Bearer secret-token'] ['Content-Type' 'application/json']]
+            :-  'https://storage.example/v2/buckets/objects/notes-key/read-grant'
+            ~[['Authorization' 'Bearer secret-token'] ['Content-Type' 'application/json']]
+        ==
+  ;<  later=(list card)  bind:m
+    %^  do-agent  (two-wire second)  [~zod %buckets]
+    [%fact %buckets-req-response-1 !>(`req-response:b`[rid token])]
+  ;<  ~  bind:m  (ex-equal !>(later) !>(`(list card)`~))
+  ;<  first=(list card)  bind:m
+    (storage 200 '{"readUrl":"https://storage.example/report","expiresAt":"2026-10-01T00:10:00Z"}')
+  ;<  last=(list card)  bind:m
+    %+  do-arvo  /tlon-bucket-grant/(scot %uv (two-id second))
+    :+  %iris  %http-response
+    :+  %finished  [200 ~]
+    `['application/json' (as-octs:mimes:html '{"readUrl":"https://storage.example/notes","expiresAt":"2026-10-01T00:10:00Z"}')]
+  =/  url
+    |=  cards=(list card)
+    =/  result  (bodies cards)
+    ?>  ?=([@ ~] result)
+    =/  got  (need (de:json:html i.result))
+    ?>  ?=(%o -.got)
+    (~(got by p.got) 'url')
+  %+  ex-equal  !>([(url first) (url last)])
+  !>(`[json json]`[s+'https://storage.example/report' s+'https://storage.example/notes'])
+::
+++  test-a-waiter-that-lost-its-authority-asks-storage-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [one=(list card) *]  bind:m  (ask-two second)
+  =/  sent  (pokes one)
+  ?>  ?=([* ~] sent)
+  ;<  ~  bind:m  (set-scry-gate (two-scries args second (silt ~['call-1'])))
+  ;<  caz=(list card)  bind:m  (answer request-id.i.sent token)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((turn (requests caz) |=(r=request:http url.r)))
+    !>(~['https://storage.example/v2/buckets/objects/report-key/read-grant'])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((skim caz |=(=card ?=([%pass * %agent * %leave ~] card))))
+    !>(`(list card)`~[[%pass (two-wire second) %agent [~zod %buckets] %leave ~]])
+  (ex-equal !>((bodies caz)) !>(`(list @t)`~[revoked]))
+::
+++  test-a-refused-token-or-poke-ends-every-waiter
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [one=(list card) *]  bind:m  (ask-two second)
+  =/  sent  (pokes one)
+  ?>  ?=([* ~] sent)
+  ;<  refused=(list card)  bind:m
+    (answer request-id.i.sent [%error %not-authorized 'not authorized for this bucket'])
+  ;<  *  bind:m  (ask-two second)
+  ;<  nacked=(list card)  bind:m
+    (do-agent read-wire [~zod %buckets] [%poke-ack `~[leaf+"no"]])
+  %+  ex-equal  !>((turn ~[refused nacked] bodies))
+  !>  ^-  (list (list @t))
+  :~  (reap 2 'failed: no read token for this bucket: not authorized for this bucket. Nothing was read.')
+      (reap 2 'failed: this ship\'s %buckets rejected the read-token request. Nothing was read.')
+  ==
+::
+++  test-a-read-of-another-bucket-asks-for-its-own-token
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [one=(list card) two=(list card)]  bind:m  (ask-two elsewhere)
+  %+  ex-equal  !>((turn (pokes (weld one two)) |=(c=command:b act.c)))
+  !>  ^-  (list a-buckets:b)
+  :~  [%bucket [~zod %files] %issue-bucket-read ~]
+      [%bucket [~zod %other] %issue-bucket-read ~]
   ==
 --
