@@ -819,6 +819,9 @@ const Scroller = forwardRef(
             <View
               position="absolute"
               inset={0}
+              // The list runs under a see-through header; center the spinner
+              // in what shows below it.
+              paddingTop={contentInsets.top}
               alignItems="center"
               justifyContent="center"
               pointerEvents="auto"
