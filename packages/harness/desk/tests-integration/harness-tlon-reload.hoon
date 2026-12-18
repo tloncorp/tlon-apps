@@ -103,7 +103,8 @@
   =/  receipt  (~(got by tool-receipts.state) 0v1)
   %+  ex-equal
     !>  ?&  =(~ uploads.state)  =(%uncertain stage.receipt)
-            ?=(^ (find "no image PUT was sent" (trip body.receipt)))
+            ?=(^ (find "Tlon hand reloaded" (trip body.receipt)))
+            ?=(^ (find "No image PUT was sent" (trip body.receipt)))
         ==
   !>(&)
 ++  test-hosted-put-reload-discards-bytes-without-retrying
@@ -257,19 +258,19 @@
     s(tool-receipts (~(put by tool-receipts.s) id receipt(stage stage, body body)))
   =.  e
     %:  retire  e  0v8a  %done
-      'failed: image download retired before any upload was dispatched'
+      'failed: download stopped before any upload was dispatched (Tlon hand reloaded)'
     ==
   =.  e
     %:  retire  e  0v8b  %uncertain
-      'uncertain: upload was dispatched but its acceptance is not known; do not automatically repeat this action'
+      'uncertain: upload was dispatched but acceptance is unknown (Tlon hand reloaded). Do not automatically repeat this action.'
     ==
   =.  e
     %:  retire  e  0v8c  %uncertain
-      'uncertain: hosted upload-URL request was retired; no image PUT was sent, but allocation may have occurred; do not automatically repeat this action'
+      'uncertain: hosted upload-URL request (Tlon hand reloaded). No image PUT was sent, but allocation may have occurred. Do not automatically repeat this action.'
     ==
   =.  e
     %:  retire  e  0v8d  %uncertain
-      'uncertain: upload was dispatched but its acceptance is not known; do not automatically repeat this action'
+      'uncertain: upload was dispatched but acceptance is unknown (Tlon hand reloaded). Do not automatically repeat this action.'
     ==
   =.  uploads.e  ~
   =.  wake.e  `(add at:(~(got by tool-receipts.e) 0v8e) ~m1)

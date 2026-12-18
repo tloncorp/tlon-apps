@@ -52,4 +52,117 @@
       (expect-eq !>(`(unit [inline:d tape])`~) !>((parse-inline:story "plain")))
       (expect-eq !>(`(unit [inline:d tape])`~) !>((parse-inline:story "")))
   ==
+++  pictured
+  |=  [alt=@t src=@t]
+  ^-  @t
+  (story-to-text:story `story:d`~[[%block [%image src 0 0 alt]]])
+++  test-image-with-a-space-in-its-address-is-shown-encoded
+  ;:  weld
+    %+  expect-eq
+      !>('[Image: https://storage.example/~sampel-palnet/hot%20dog.png]')
+    !>((pictured '' 'https://storage.example/~sampel-palnet/hot dog.png'))
+    %+  expect-eq
+      !>('[Image: lunch - https://storage.example/~sampel-palnet/hot%20dog.png]')
+    !>((pictured 'lunch' 'https://storage.example/~sampel-palnet/hot dog.png'))
+    %+  expect-eq
+      !>('[Image: https://storage.example/hot%20dog.png?size=2#top]')
+    !>((pictured '' 'https://storage.example/hot dog.png?size=2#top'))
+  ==
+++  test-image-whose-query-holds-a-raw-at-and-dollar-is-shown-encoded
+  %+  expect-eq
+    !>('[Image: https://storage.example/@zod/a.png?sig=a%40b%24c&exp=1%3D2#top]')
+  !>((pictured '' 'https://storage.example/@zod/a.png?sig=a@b$c&exp=1=2#top'))
+++  test-encode-url-encodes-only-after-the-authority
+  ;:  weld
+    %+  expect-eq
+      !>('https://storage.example:8443/a%20b')
+    !>((encode-url:story 'https://storage.example:8443/a b' |))
+    %+  expect-eq
+      !>('https://user name@storage example')
+    !>((encode-url:story 'https://user name@storage example' |))
+    %+  expect-eq
+      !>('https://user name@storage.example/a%20b')
+    !>((encode-url:story 'https://user name@storage.example/a b' |))
+    (expect-eq !>('not a url') !>((encode-url:story 'not a url' |)))
+    (expect-eq !>('/a b') !>((encode-url:story '/a b' |)))
+    (expect-eq !>('a b://c/d e') !>((encode-url:story 'a b://c/d e' |)))
+  ==
+++  test-encode-url-encodes-unsafe-bytes-and-keeps-escapes
+  ;:  weld
+    %+  expect-eq
+      !>('https://s.example/%01%09%20%7F%C3%A9%22%3C%3E%5B%5D%5C%5E%60%7B%7C%7D%25')
+    !>((encode-url:story (rap 3 'https://s.example/' 1 '\09 ' 127 'é"<>[]\\^`{|}%' ~) |))
+    %+  expect-eq
+      !>('https://s.example/a/b+c?d=e&f=g;h:i%40j,k!l%24m\'n(o)p*q~r#s%2f%2F%7e')
+    !>((encode-url:story 'https://s.example/a/b+c?d=e&f=g;h:i@j,k!l$m\'n(o)p*q~r#s%2f%2F%7e' |))
+    (expect-eq !>('https://s.example/a%20%2312') !>((encode-url:story 'https://s.example/a #12' &)))
+    (expect-eq !>('https://s.example/%251%252g') !>((encode-url:story 'https://s.example/%1%2g' |)))
+  ==
+++  test-encode-url-encodes-what-a-query-may-not-hold-raw
+  ;:  weld
+    %+  expect-eq
+      !>('https://s.example/a.pdf?x=a%40b')
+    !>((encode-url:story 'https://s.example/a.pdf?x=a@b' |))
+    %+  expect-eq
+      !>('https://s.example/a.pdf?x=a%24b')
+    !>((encode-url:story 'https://s.example/a.pdf?x=a$b' |))
+    %+  expect-eq
+      !>('https://s.example/a.pdf?x=a%3Db%3D&y=c;z=d%3D')
+    !>((encode-url:story 'https://s.example/a.pdf?x=a=b=&y=c;z=d=' |))
+    %+  expect-eq
+      !>('https://s.example/a.pdf?x%40=a%40')
+    !>((encode-url:story 'https://s.example/a.pdf?x@=a@' |))
+    %+  expect-eq
+      !>('https://s.example?x=%40')
+    !>((encode-url:story 'https://s.example?x=@' |))
+    ::  A ? inside the query starts nothing new.
+    %+  expect-eq
+      !>('https://s.example/a?x=b?c%3D%40')
+    !>((encode-url:story 'https://s.example/a?x=b?c=@' |))
+    ::  The path keeps @ and $, where they parse.
+    %+  expect-eq
+      !>('https://s.example/@a$b/c.pdf')
+    !>((encode-url:story 'https://s.example/@a$b/c.pdf' |))
+    ::  Separators, an empty pair and a leading = are left as they are.
+    %+  expect-eq
+      !>('https://s.example/a?&x=1&&=y;')
+    !>((encode-url:story 'https://s.example/a?&x=1&&=y;' |))
+    ::  Without .hash a fragment ends the query; with it, # is query text.
+    %+  expect-eq
+      !>('https://s.example/a?x=%40#y=@=')
+    !>((encode-url:story 'https://s.example/a?x=@#y=@=' |))
+    %+  expect-eq
+      !>('https://s.example/a?x=%40%23y%3D%40%3D')
+    !>((encode-url:story 'https://s.example/a?x=@#y=@=' &))
+    ::  A # before the query, without .hash, starts the fragment.
+    %+  expect-eq
+      !>('https://s.example/a#b?x=@')
+    !>((encode-url:story 'https://s.example/a#b?x=@' |))
+  ==
+++  test-encode-url-leaves-a-url-holding-a-zero-byte-as-it-is
+  =/  host=@t  (can 3 ~[[17 'https://s.example'] [1 0] [8 '/a b.png']])
+  =/  scheme=@t  (can 3 ~[[2 'ht'] [1 0] [23 'tps://s.example/a b.png']])
+  =/  path=@t  (can 3 ~[[19 'https://s.example/a'] [1 0] [5 'b.png']])
+  ;:  weld
+    (expect-eq !>(host) !>((encode-url:story host |)))
+    (expect-eq !>(host) !>((encode-url:story host &)))
+    (expect-eq !>(`@t`(rap 3 '[Image: ' host ']' ~)) !>((pictured '' host)))
+    (expect-eq !>(scheme) !>((encode-url:story scheme |)))
+    (expect-eq !>(path) !>((encode-url:story path |)))
+  ==
+++  test-encode-url-is-idempotent
+  =/  urls=(list @t)
+    :~  'https://storage.example/50% off #1/é [x].pdf?q=a b'
+        'https://storage.example/report%20final.pdf'
+        'https://storage.example'
+        'https://storage.example/@a$b.pdf?sig=a@b$c=d&e=f=g;h#i@j=k'
+    ==
+  %-  zing
+  %+  turn  urls
+  |=  url=@t
+  =/  once  (encode-url:story url &)
+  =/  kept  (encode-url:story url |)
+  %+  weld
+    (expect-eq !>(once) !>((encode-url:story once &)))
+  (expect-eq !>(kept) !>((encode-url:story kept |)))
 --

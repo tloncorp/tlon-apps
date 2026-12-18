@@ -36,6 +36,8 @@
     ?:  full
       'These are full definitions: call a tool with its inputSchema. Use next as arguments for another page.'
     ?:  =('' name)
+      ?:  inline
+        'These are summaries: use describe_mcp_tool with server, name and this page cursor for the inputSchema. Use next with list_mcp_tools for another page.'
       'These are summaries: use the discovery tool with name and this cursor for the full description and inputSchema before calling. Use next as arguments for another page.'
     ?:  =(~ selected)
       'No matching tool on this page; follow next if present.'

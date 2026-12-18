@@ -168,8 +168,19 @@ const Scroller = forwardRef(
       onPressScrollToBottom?: () => void;
       listHeaderComponent?: React.ReactElement;
       listBottomComponent?: React.ReactElement;
-      /** Content drawn above a post, by post id, such as activity lines. */
-      itemsBeforePost?: Map<string, { key: string; element: ReactElement }>;
+      /**
+       * Content drawn above a post, by post id, such as activity lines:
+       * `element` under the post's day or unread divider, `aboveDivider` over
+       * it. `key` changes whenever either does.
+       */
+      itemsBeforePost?: Map<
+        string,
+        {
+          key: string;
+          element: ReactElement | null;
+          aboveDivider: ReactElement | null;
+        }
+      >;
       highlightPostId?: string | null;
       onGoToBotRun?: (params: { botShip: string; lensId: string }) => void;
       onOpenContextLens?: (post: db.Post) => void;
@@ -390,6 +401,7 @@ const Scroller = forwardRef(
             showUnreadDivider={showDividers && isFirstUnread}
             showDayDivider={showDividers && isFirstPostOfDay}
             beforeContent={before?.element}
+            aboveDividerContent={before?.aboveDivider}
             beforeContentKey={before?.key}
             showAuthor={showAuthor}
             isFirstPostOfBlock={isFirstPostOfBlock}
@@ -935,6 +947,7 @@ const BaseScrollerItem = ({
   showUnreadDivider,
   showDayDivider,
   beforeContent,
+  aboveDividerContent,
   showAuthor,
   Component,
   unreadCount,
@@ -965,7 +978,8 @@ const BaseScrollerItem = ({
   showUnreadDivider: boolean;
   showAuthor: boolean;
   showDayDivider: boolean;
-  beforeContent?: ReactElement;
+  beforeContent?: ReactElement | null;
+  aboveDividerContent?: ReactElement | null;
   beforeContentKey?: string;
   item: db.Post;
   index: number;
@@ -1077,6 +1091,7 @@ const BaseScrollerItem = ({
       aspectRatio={itemAspectRatio}
     >
       {isFirstPostOfBlock && <PostBlockSeparator />}
+      {aboveDividerContent}
       {divider}
       {beforeContent}
       <PressableMessage

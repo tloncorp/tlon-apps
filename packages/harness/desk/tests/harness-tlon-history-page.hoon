@@ -13,6 +13,17 @@
   !>  ?&  =(20 (lent messages.page))  =(20 scanned.page)  =(`(add ~2026.9.6 2) before.page)
           =('2' id.i.messages.page)
       ==
+++  test-filters-use-author-time-and-advance-through-empty-pages
+  =/  args  (need (de:json:html '{"actor":"~lux","after":"2026-09-01","before":"2026-09-01"}'))
+  =/  f  (filters:p args)
+  =/  rows  (fixture 21 'message')
+  =/  page  (scan:p (select:p f(actor `~nec) rows) '')
+  %-  expect
+  !>  ?&  =(20 (lent messages:(scan:p (select:p f rows) '')))
+          !(includes:p f ~lux ~2026.9.2)
+          =(~ messages.page)  =(`(add ~2026.9.6 2) before.page)
+          ?=(~ (mole |.((filters:p (need (de:json:html '{"after":"bad"}'))))))
+      ==
 ++  test-last-page-has-no-cursor
   =/  page  (scan:p (fixture 20 'message') '')
   (expect !>(&(=(20 (lent messages.page)) =(~ before.page))))

@@ -76,6 +76,18 @@
   ?.  (browser-granted tools)  ~
   ?.  (scheduled-browser tools)  browser-skills
   (my ~[['kernel-browser' (~(got by browser-skills) 'kernel-browser')]])
+::  +granted-skills: the desk's skills a turn's .tools grant, with the
+::  document inspector's when .inspector, as +inspector-served in
+::  harness-effects says, since the grant alone can't tell whether the
+::  server is enabled or is this ship's proxy.
+::
+++  granted-skills
+  |=  [tools=(list tool-grant:h) inspector=?]
+  ^-  (map @t skill:h)
+  =/  granted  (granted-browser-skills tools)
+  ?.  inspector  granted
+  %+  ~(put by granted)  'document-inspector'
+  ['Read before reading a large or binary document (PDF, Office, ZIP) by URL.' '']
 ++  owner-tools
   |=  servers=(map mcp-server-id:h mcp-server:h)
   ^-  (list tool-grant:h)
@@ -272,6 +284,7 @@
     %'lcm_conversations'  `%corpus
     %'lcm_schema'  `%corpus
     %'workspace'  `%workspace
+    %'describe_mcp_tool'  `%mcp
     %'list_mcp_tools'  `%mcp
     %'list_mcp_servers'  `%mcp
     %'call_mcp_tool'  `%mcp
@@ -306,9 +319,32 @@
   ?~  family  ~
   ?:  ?=(?(%cron %workspace) u.family)  `%harness
   ?:(?=(?(%tlon %tlon-read %tlon-write) u.family) `%harness-tlon ~)
+::  A limited schedule opts out of ambient tools too. Only the exact
+::  operations below are available, even if a family grows new members.
+++  limited
+  |=  tools=(list tool-grant:h)
+  ^-  ?
+  (lien tools |=(g=tool-grant:h =(%limited g)))
+::
+++  limited-tool
+  |=  [name=@t tools=(list tool-grant:h)]
+  ^-  ?
+  =/  grant=term
+    ?+  name  %$
+      %'tlon'  %tlon
+      %'web_search'  %web
+      %'http_fetch'  %web
+      %'memory'  %memory-read
+      %'lcm_search'  %lcm-search
+      %'lcm_expand'  %lcm-expand
+      %'lcm_read'  %lcm-read
+    ==
+  &(!=(%$ grant) (lien tools |=(g=tool-grant:h =(grant g))))
+::
 ++  tool-granted
   |=  [name=@t tools=(list tool-grant:h)]
   ^-  ?
+  ?:  (limited tools)  (limited-tool name tools)
   ?:  ?|  =('calculate' name)
           =('current_time' name)
           =('lcm_search' name)
@@ -325,6 +361,7 @@
   |=  [call=tool-call:h tools=(list tool-grant:h) browser=(unit browser-operation)]
   ^-  ?
   ?.  (tool-granted name.call tools)  |
+  ?:  &((limited tools) =('memory' name.call))  (review-call call)
   ?:  &((lien tools |=(tool=tool-grant:h =(%review tool))) !(review-call call))  |
   ?:  (browser-entry-tool name.call)  &(!(scheduled-browser tools) (browser-granted tools))
   ?:  |(=('read_desk_file' name.call) =('list_desk_files' name.call))
@@ -335,7 +372,7 @@
     =/  target  (rush p.u.value stap)
     ?~  target  |
     (clay-granted u.target tools)
-  ?.  |(=('list_mcp_tools' name.call) =('call_mcp_tool' name.call))  &
+  ?.  (mcp-request name.call)  &
   =/  parsed  (de:json:html args.call)
   ?.  ?=([~ %o *] parsed)  |
   =/  server  (~(get by p.u.parsed) 'server')
@@ -417,7 +454,16 @@
   ::  A review only reads, so the tools that post workspace cards are not listed.
   =?  granted  (lien tools |=(tool=tool-grant:h =(%review tool)))
     (skip granted |=(def=json =('tlon_workspace_' (end [3 15] (def-name def)))))
-  [%a (weld base granted)]
+  ?.  (limited tools)  [%a (weld base granted)]
+  :-  %a
+  %+  murn  (weld base granted)
+  |=  def=json
+  =/  name  (def-name def)
+  ?.  (limited-tool name tools)  ~
+  ?.  =('memory' name)  `def
+  :-  ~
+  %^  fun-json  'memory'  'Search or read shared memory.'
+  ~[['operation' 'search or read'] ['name' 'Name to read'] ['query' 'Search terms']]
 ::
 ++  def-name
   |=  def=json
@@ -576,8 +622,10 @@
   :_  ~
   %^  fun-json
     'http_fetch'
-    'Read a URL with GET: https://, or http:// on port 80, whose host is a DNS name. No request body, credentials, redirects or automatic retries are added. This tool cannot make POST requests.'
-  ~[['url' 'the HTTP(S) URL to fetch, up to 8192 bytes']]
+    'Read a URL with GET: https://, or http:// on port 80, whose host is a DNS name. No request body, credentials, redirects or automatic retries are added. This tool cannot make POST requests. For browser tasks, inspect the live tab instead. This GET has no browser session. A body longer than one page ends with its size and the offset to pass to read on; each call reads the URL again.'
+  :~  ['url' 'the HTTP(S) URL to fetch, up to 8192 bytes']
+      ['offset' 'Byte offset string from an earlier result\'s last line; omit to start']
+  ==
 ::
 ++  defs-workspace
   ^-  (list json)
@@ -602,13 +650,13 @@
       ~
       %^  fun-json
         'tlon_history_page'
-        'Read older messages in this exact conversation. Returns up to 20 messages, a separate thread parent, has_more and next_cursor. Start with an empty cursor; continue with next_cursor. Deleted entries count toward the page limit. Cursors cannot select other conversations. Older reads do not expand the recent-message reaction window.'
+        'Read older messages in this exact conversation. Returns up to 20 messages, a separate thread parent, has_more and next_cursor. Start with an empty cursor; continue with next_cursor. Deleted entries count toward the page limit. Cursors cannot select other conversations.'
       :~  :-  'cursor'
           'Empty string for newest page, otherwise the exact next_cursor from this tool in this conversation'
       ==
       %^  fun-json
         'tlon_search_history'
-        'Search a bounded window in this exact conversation. Literal ASCII-case-insensitive substring matching within the first 800 rendered text bytes per message; not a whole-history index. Inspects at most 64 entries and returns at most 20 matches, plus next_cursor. An empty result with has_more is not an exhaustive no-match. Thread parent is separate with parent_matches. Older reads do not expand reaction authority.'
+        'Search a bounded window in this exact conversation. Literal ASCII-case-insensitive substring matching within the first 800 rendered text bytes per message; not a whole-history index. Inspects at most 64 entries and returns at most 20 matches, plus next_cursor. An empty result with has_more is not an exhaustive no-match. Thread parent is separate with parent_matches.'
       :~  ['query' 'Nonblank literal text, at most 128 bytes']
           :-  'cursor'
           'Optional next_cursor from the same search query in this conversation; empty starts newest'
@@ -620,13 +668,13 @@
   :~  %^  fun-json
         'tlon_react'
         'React in this Tlon DM or channel using a message ID returned by history. Reports local Messenger acceptance, not remote delivery.'
-      :~  ['message_id' 'Exact ID returned by tlon_read_history']
+      :~  ['message_id' 'Live message ID from history or search in this conversation']
           ['emoji' 'Unicode emoji, at most 32 bytes']
       ==
       %^  fun-json
         'tlon_unreact'
         'Remove your own reaction in this Tlon DM or channel.'
-      ~[['message_id' 'Exact ID returned by tlon_read_history']]
+      ~[['message_id' 'Live message ID from history or search in this conversation']]
       %^  fun-json
         'tlon_upload_image'
         'Download a public PNG, JPEG, GIF or WebP up to 8 MiB and upload it using the owner-configured Tlon storage (custom S3 or hosted presigned URLs). Returns a URL; it does not send a message. Use ![description](url) on its own line in your final reply for a native image. Never repeat an uncertain upload automatically.'
@@ -790,7 +838,7 @@
       ~[['id' 'Schedule ID from cron_list']]
       %^  fun-json
         'cron_retry'
-        'Explicitly retry the latest failed model run using current credentials and existing tool results. Requires settled delivery, live permissions and an unchanged lastInput from cron_list. Does not spend a scheduled run or change timing. Never retry uncertain effects. Available only for authorized human requests, not scheduled workers.'
+        'Explicitly retry the latest failed model run using current credentials and existing tool results. Requires settled delivery, live permissions and an unchanged lastInput from cron_list. Use include_inactive=true to find a failed one-shot or final run. Does not spend a scheduled run or change timing. Never retry uncertain effects. Available only for authorized human requests, not scheduled workers.'
       ~[['id' 'Schedule ID from cron_list'] ['input' 'Exact lastInput from cron_list']]
   ==
 ::
@@ -942,6 +990,12 @@
       ['system' 'optional system prompt for the subagent']
   ==
 ::
+++  mcp-discovery
+  |=  name=@t
+  |(=('list_mcp_tools' name) =('describe_mcp_tool' name))
+++  mcp-request
+  |=  name=@t
+  |((mcp-discovery name) =('call_mcp_tool' name))
 ++  defs-mcp
   ^-  (list json)
   :-  %^  fun-json
@@ -950,21 +1004,33 @@
       ~
   :~  %^  fun-json
         'list_mcp_tools'
-        'List a server\'s tools: full definitions when they fit, otherwise names and short descriptions. For summaries, supply name for each tool you need, several lookups in one response. A definition already in this conversation need not be asked for again. Follow next using its exact arguments for more tools.'
+        'List a server\'s tools: full definitions when they fit, otherwise names and short descriptions. For summaries, use describe_mcp_tool for each tool you need. A definition already in this conversation need not be asked for again. Follow next using its exact arguments for more tools.'
       :~  ['server' 'the configured MCP server id']
-          ['name' 'optional exact tool name to retrieve its full description and inputSchema']
           ['cursor' 'opaque server page cursor from discovery; omit for the first page']
           ['offset' 'within-page offset from next, as a string; omit for the first page']
       ==
     ::
       %:  fun
-        'call_mcp_tool'
-        'Call a tool on a configured MCP server with arguments that follow its inputSchema, from a definition in this conversation or from list_mcp_tools; do not guess arguments from a summary.'
+        'describe_mcp_tool'
+        'Return the input schema for this specific tool from a configured MCP server.'
         :~  ['server' (argument 'string' 'the configured MCP server id')]
-            ['name' (argument 'string' 'the MCP tool name')]
-            ['arguments' (argument 'string' 'tool arguments as a JSON object string; defaults to {}')]
+            ['name' (argument 'string' 'The exact tool name')]
+            ['cursor' (argument 'string' 'opaque cursor for this page, if present')]
+            ['offset' (argument 'string' 'within-page offset from next, if present')]
         ==
         ~['server' 'name']
+      ==
+    ::
+      %:  fun
+        'call_mcp_tool'
+        'Call a tool on a configured MCP server with arguments that follow its inputSchema, from a definition in this conversation or from describe_mcp_tool; do not guess arguments from a summary.'
+        :~  ['server' (argument 'string' 'the configured MCP server id')]
+            ['name' (argument 'string' 'the MCP tool name')]
+            :-  'arguments'
+            %+  argument  'string'
+            'Required JSON object string matching the tool inputSchema. Use "{}" only for a tool with no inputs.'
+        ==
+        ~['server' 'name' 'arguments']
       ==
   ==
 ::
@@ -1023,8 +1089,8 @@
 ++  def-request-payment
   %^  fun-json
     'browser_request_payment'
-    'Request owner approval before placing an order with Stripe Link or a method saved on the site. Discover the Kernel payment_request schema first. Sends the exact checkout to the owner DM for review and waits for the result.'
-  ~[['arguments' 'The payment_request arguments as a JSON object string']]
+    'Request owner approval before placing an order with Stripe Link or a method saved on the site. Get the full payment_request schema first using describe_mcp_tool with server "kernel-browser" and name "payment_request", or describe browser_payment_request on the proxy. Sends the exact checkout to the owner DM and waits for the result.'
+  ~[['arguments' 'JSON string per payment_request, including the live checkout page_url']]
 ::
 ++  def-connect-wallet
   %:  fun

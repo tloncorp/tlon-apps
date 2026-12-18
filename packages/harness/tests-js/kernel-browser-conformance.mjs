@@ -55,7 +55,7 @@ const proxyInvoke = (id, name, args) => tool(id, 'call_mcp_tool', {
 const proxyCall = (id, name, args) => proxyInvoke(id, 'call', { name: `browser_${name}`, arguments: args })
 
 const tool = (id, name, args = {}) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
-const list = (id, name) => tool(id, 'list_mcp_tools', { server: browser, ...(name && { name }) })
+const list = (id, name) => tool(id, name ? 'describe_mcp_tool' : 'list_mcp_tools', { server: browser, ...(name && { name }) })
 const invoke = (id, name, args = {}) => tool(id, 'call_mcp_tool', { server: browser, name, arguments: JSON.stringify(args) })
 const result = (receipt) => {
   assert.ok(receipt.startsWith('HTTP 200\n\n'))
@@ -104,13 +104,20 @@ const browse = [
   { id: 'share-cart', call: () => tool('share-cart', share, { session_id: sessionId }),
     check: (value) => assert.match(value, /^Open browser card sent/) },
 ]
-const requestCheckoutApproval = (id) => tool(id, requestPayment, {
-  arguments: JSON.stringify({ ...purchase, session_id: sessionId }),
+const requestCheckoutApproval = (id, details = purchase) => tool(id, requestPayment, {
+  arguments: JSON.stringify({ ...details, session_id: sessionId }),
 })
 const checkout = [
   { id: 'inspect-cart', call: () => invoke('inspect-cart', execute, {
     session_id: sessionId, code: "return await page.locator('main').innerText();",
   }), check: (value) => assert.equal(result(value).content[0].text, `${book}: ${ownerNote}`) },
+  { id: 'missing-url', call: () => requestCheckoutApproval('missing-url', { ...purchase, page_url: undefined }),
+    check: (value) => {
+      assert.match(value, /^error: .*page_url.*payment_request/)
+      assert.equal(state, 'handed-back', 'An incomplete checkout must never reach Kernel')
+    } },
+  { id: 'uppercase-currency', call: () => requestCheckoutApproval('uppercase-currency', { ...purchase, currency: 'USD' }),
+    check: (value) => assert.match(value, /^error: .*lowercase three-letter currency/) },
   { id: 'request-payment', call: () => requestCheckoutApproval('request-payment'),
     check: (value) => {
       assert.match(value, /payment_status.*original request_key/)

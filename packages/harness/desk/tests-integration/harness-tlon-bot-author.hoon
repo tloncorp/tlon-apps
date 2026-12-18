@@ -76,14 +76,16 @@
   =/  [at=@da value=(may:v9:dv post:v9:dv)]  row
   ?:  ?=(%| -.value)  [at value]
   =/  p=post:v10:dv  *post:v10:dv
-  [at %& p(id at, author author:+.+.+.value, blob blob:+.+.+.value)]
+  =/  e  +.+.+.value
+  [at %& p(id at, content content.e, author author.e, sent sent.e, blob blob.e)]
 ++  newer-reply
   |=  row=reply-row
   ^-  [@da (may:v10:dv reply:v10:dv)]
   =/  [at=@da value=(may:v9:dv reply:v9:dv)]  row
   ?:  ?=(%| -.value)  [at value]
   =/  r=reply:v10:dv  *reply:v10:dv
-  [at %& r(id at, parent-id parent-id.+.value, author author:+.+.+.value)]
+  =/  e  +.+.+.value
+  [at %& r(id at, parent-id parent-id.+.value, content content.e, author author.e, sent sent.e)]
 ::  .native as the channel read sees it: .nest, when held, names ~nec/home
 ::  in its permissions.
 ++  governed
@@ -1973,19 +1975,19 @@
   =/  m  (mare ,(unit @t))
   ^-  form:m
   =/  post-page
-    (weld base /posts/older/(scot %ud +(parent-at))/1/outline/channel-posts-4)
+    (weld base-5 /posts/older/(scot %ud +(parent-at))/1/outline/channel-posts-5)
   =/  reply-page
-    %+  weld  base
-    /posts/post/id/(scot %ud parent-at)/replies/newest/8/channel-replies-4
+    %+  weld  base-5
+    /posts/post/id/(scot %ud parent-at)/replies/newest/8/channel-replies-5
   =/  scries
     |=  =path
     ^-  (unit vase)
     ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(&)
     ?:  =(path [%gu base])  `!>(&)
     ?:  =(path [%gx post-page])
-      `!>(`paged-posts:v9:dv`[(gas:on-posts:v9:dv ~ posts) ~ ~ 0 0])
+      `!>(`paged-posts:v10:dv`[(gas:on-posts:v10:dv ~ (turn posts newer-post)) ~ ~ 0 0])
     ?:  =(path [%gx reply-page])
-      `!>(`replies:v9:dv`(gas:on-replies:v9:dv ~ ~[(reply message-at ~nec)]))
+      `!>(`replies:v10:dv`(gas:on-replies:v10:dv ~ ~[(newer-reply (reply message-at ~nec))]))
     ((gate-over ~ *state:hh) path)
   ;<  *  bind:m  (load-with (with-lane fixture ~nec thread) scries)
   ;<  =cage  bind:m
@@ -2728,7 +2730,7 @@
   ?:  ?=([%gx @ %groups @ %v3 %groups %noun ~] path)  `!>(audience.w)
   ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(?=(^ audience.w))
   ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>(blocked.w)
-  ?:  ?=([%gx @ %channels @ %v4 @ @ @ *] path)  (message-read w path)
+  ?:  ?=([%gx @ %channels @ ?(%v4 %v5) @ @ @ *] path)  (message-read w path)
   ((gate-over ~ ledger) path)
 ::  A held channel's newest posts, or one message page. A read in a sealed
 ::  channel, or any other read, blocks.
@@ -2742,6 +2744,19 @@
   =/  rest=(list @ta)  (slag 8 parts)
   =/  rows=(list post-row)
     (murn posts.w |=([in=nest:g row=post-row] ?.(=(in chan) ~ `row)))
+  ::  A thread reads its parent and replies at %v5, everything else at %v4.
+  ?:  =(%v5 (snag 4 parts))
+    ?:  ?=([%posts %older @ %'1' %outline %channel-posts-5 ~] rest)
+      =/  at=@da  (dec (slav %ud i.t.t.rest))
+      =.  rows  (skim rows |=(row=post-row =(-.row at)))
+      `!>(`paged-posts:v10:dv`[(gas:on-posts:v10:dv ~ (turn rows newer-post)) ~ ~ 0 0])
+    ?.  ?=([%posts %post %id @ %replies %newest @ %channel-replies-5 ~] rest)  ~
+    =/  parent=@da  (slav %ud i.t.t.t.rest)
+    =/  under=(list reply-row)
+      %+  murn  replies.w
+      |=  [in=nest:g top=@da row=reply-row]
+      ?.(&(=(in chan) =(top parent)) ~ `row)
+    `!>(`replies:v10:dv`(gas:on-replies:v10:dv ~ (turn under newer-reply)))
   ?:  ?=([%posts %newest @ %outline %channel-posts-4 ~] rest)
     `!>(`paged-posts:v9:dv`[(gas:on-posts:v9:dv ~ rows) ~ ~ 0 0])
   ?:  ?=([%posts %older @ %'1' %outline %channel-posts-4 ~] rest)

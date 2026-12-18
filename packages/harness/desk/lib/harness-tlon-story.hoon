@@ -25,9 +25,10 @@
       %rule  `'---'
       %cite  `(rap 3 '[citation: ' (spat (print:cite cite.block)) ']' ~)
         %image
+      =/  src  (encode-url src.block |)
       ?:  =('' alt.block)
-        `(rap 3 '[Image: ' src.block ']' ~)
-      `(rap 3 '[Image: ' alt.block ' - ' src.block ']' ~)
+        `(rap 3 '[Image: ' src ']' ~)
+      `(rap 3 '[Image: ' alt.block ' - ' src ']' ~)
       %link  `(rap 3 '[Link: ' url.block ']' ~)
     ==
   ?~  parts  ''
@@ -36,6 +37,62 @@
   |-
   ?~  remaining  text
   $(remaining t.remaining, text (rap 3 text '\0a' i.remaining ~))
+::  +encode-url: another ship's .url with the bytes a URL may not hold raw
+::  percent-encoded, so an address whose file name has a space still
+::  parses. Only the part after scheme://authority changes; text without a
+::  scheme:// is returned as is. An escape already there is kept, so an
+::  encoded address comes back unchanged. With .hash, a # is encoded too,
+::  for an address whose parser takes no fragment.
+::
+::    After the first ?, an @, a $ and any = after the first in a pair are
+::    encoded as well: de-purl takes them in a path but refuses them raw in
+::    a query, where signed storage URLs carry them. The & and ;
+::    separators and a pair's first = stay, so an empty pair or key still
+::    fails to parse.
+::
+++  encode-url
+  |=  [url=@t hash=?]
+  ^-  @t
+  =/  chars=tape  (trip url)
+  ::  A cord drops a zero byte when rebuilt, which would change the address.
+  ?^  (find ~[`@`0] chars)  url
+  =/  colon  (find "://" chars)
+  ?~  colon  url
+  ?~  (rush (crip (scag u.colon chars)) scem:de-purl:html)  url
+  =/  rest=tape  (slag (add 3 u.colon) chars)
+  |-  ^-  @t
+  ?~  rest  url
+  ?~  (find ~[i.rest] "/?#")  $(rest t.rest)
+  =/  kept=tape  (flop (scag (sub (lent chars) (lent rest)) chars))
+  =/  tail=tape  rest
+  =/  part=?(%path %query %fragment)  %path
+  ::  .pair: whether the current query pair has had its =
+  =/  pair=?  |
+  |-  ^-  @t
+  ?~  tail  (crip (flop kept))
+  ?:  ?&  =('%' i.tail)
+          ?=([@ @ *] t.tail)
+          ?=(^ (rush (crip ~[i.t.tail i.t.t.tail]) mes))
+      ==
+    $(tail t.t.t.tail, kept [i.t.t.tail i.t.tail i.tail kept])
+  =/  next=?(%path %query %fragment)
+    ?:  &(?=(%path part) =('?' i.tail))  %query
+    ?:  &(!hash =('#' i.tail))  %fragment
+    part
+  =/  seen=?
+    ?.  ?=(%query next)  |
+    ?:  ?=(^ (find ~[i.tail] "&;"))  |
+    |(pair =('=' i.tail))
+  ?.  ?|  (lte i.tail 32)
+          (gte i.tail 127)
+          &(hash =('#' i.tail))
+          ?=(^ (find ~[i.tail] "%\"<>[]\\^`\{|}"))
+          ?&  ?=(%query part)
+              |(=('@' i.tail) =('$' i.tail) &(pair =('=' i.tail)))
+          ==
+      ==
+    $(tail t.tail, kept [i.tail kept], part next, pair seen)
+  $(tail t.tail, kept (weld (flop (en-urlt:html ~[i.tail])) kept), part next, pair seen)
 ::
 ::  +quoted: whether a story holds a code block, inline code or a blockquote
 ::  anywhere, in a heading or a list as much as in prose

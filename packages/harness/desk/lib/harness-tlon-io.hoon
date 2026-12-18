@@ -12,10 +12,14 @@
 +*  read-path  ~(. paths [our now]:bowl)
 +$  card  card:agent:gall
 ::
+++  chat-running
+  ^-  ?
+  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/$)
+::
 ++  granted-invitations
   |=  granted=$-(@p ?)
   ^-  (list @p)
-  ?.  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/$)  ~
+  ?.  chat-running  ~
   =/  invited=(set @p)
     .^((set @p) %gx /(scot %p our.bowl)/chat/(scot %da now.bowl)/dm/invited/ships)
   (skim ~(tap in invited) granted)
@@ -31,7 +35,7 @@
 ::
 ++  blocked-ships
   ^-  (set @p)
-  ?.  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/$)  ~
+  ?.  chat-running  ~
   .^((set @p) %gx /(scot %p our.bowl)/chat/(scot %da now.bowl)/blocked/ships)
 ::
 ::  +block: add .who to Tlon's native block list, as the app's Block does
@@ -341,17 +345,18 @@
       %channel
     ?^  parent.to
       ::  Fetch one outline around the exact parent, never all thread replies.
-      =/  page=paged-posts:v9:dv
-        .^  paged-posts:v9:dv  %gx
-          %+  weld  (channel-posts:read-path %v4 nest.to)
-          /older/(scot %ud +(u.parent.to))/1/outline/channel-posts-4
+      ::  Replies carry their blob only from %v5 on.
+      =/  page=paged-posts:v10:dv
+        .^  paged-posts:v10:dv  %gx
+          %+  weld  (channel-posts:read-path %v5 nest.to)
+          /older/(scot %ud +(u.parent.to))/1/outline/channel-posts-5
         ==
-      =/  post  (get:on-posts:v9:dv posts.page u.parent.to)
+      =/  post  (get:on-posts:v10:dv posts.page u.parent.to)
       ?>  ?=([~ %& *] post)
-      =/  =replies:v9:dv
-        .^  replies:v9:dv  %gx
-          %+  weld  (channel-replies:read-path %v4 nest.to u.parent.to)
-          /newest/19/channel-replies-4
+      =/  =replies:v10:dv
+        .^  replies:v10:dv  %gx
+          %+  weld  (channel-replies:read-path %v5 nest.to u.parent.to)
+          /newest/19/channel-replies-5
         ==
       (channel-thread:hist +.u.post replies)
     =/  page=paged-posts:v9:dv
@@ -420,14 +425,9 @@
       ['text' %s text]
   ==
 ::
-++  reaction
+++  react-to
   |=  [wire=wire to=destination:t message=@t emoji=(unit @t)]
   ^-  card
-  ::  Match a concrete message in the bounded current-chat projection. A
-  ::  guessed ID or a model-supplied destination cannot expand this effect.
-  ?>  %+  lien  (history to)
-      |=  [id=@t author=@p sent=@da text=@t]
-      =(id message)
   ?-  -.to
       %dm
     =/  parts  (need (rush (cat 3 '/' message) stap))

@@ -4,7 +4,7 @@
 ::  are accepted only on our subscription to the local activity agent.
 /-  t=harness-tlon, h=harness, hh=harness-hand, ad=harness-adapter,
     a=activity-ver, dv=channels-ver, gv=groups-ver, ac=acp, cr=harness-cron
-/-  notes
+/-  notes, b=buckets
 /-  hooks
 /-  hosted=harness-hosted
 /-  pv=harness-proactivity, chat=chat-ver, d=story
@@ -20,16 +20,18 @@
     public-context=harness-tlon-context, work=harness-tlon-work,
     activity-read=harness-tlon-activity, admin=harness-admin
 /+  ownership=harness-ownership
+/+  bucket-tool=harness-tlon-bucket-tool, message-tool=harness-tlon-message-tool
 /+  operations=harness-tlon-operations, denial=harness-tlon-denial,
     ask=harness-tlon-approval
 /+  tlon-spec=harness-tlon-tool, notes-tool=harness-tlon-notes-tool
+/+  imports=harness-tlon-notes-import, invite-link=harness-tlon-invite-tool
 /+  hook-tool=harness-tlon-hook-tool, owner-tool=harness-tlon-owner-tool
 /+  owner-confirm=harness-tlon-owner-confirm
 /+  command=harness-command
 /+  hl=harness, failure=harness-failure
 /+  notes-migration=harness-tlon-notes-migration
 /+  membership=harness-tlon-membership
-/+  migration=harness-tlon-migrate
+/+  migration=harness-tlon-migrate, restore=harness-restore
 /+  permissions=harness-tlon-permissions
 /+  story=harness-tlon-story, input=harness-tlon-input, authors=harness-tlon-author
 /+  attachment=harness-tlon-attachment
@@ -52,6 +54,8 @@
 +$  cited  [raw=@t chan=nest:dv parent=(unit @da) id=@da]
 --
 %-  agent:dbug
+::  A staged import has no effects and never enters +on-save.
+=|  staged-egg=(unit [ticket=@uv bak=state-14:t dropped=(list [sid=@t binding=@t])])
 =|  heartbeat-wake=(unit @da)
 =|  state-14:t
 =*  state  -
@@ -65,6 +69,21 @@
       ::  before anything the event sends there: a decline after an accept,
       ::  or after a message that accepts implicitly, deletes the DM.
       due  expire-approvals:cor
+      install
+        |=  [new=state-14:t dropped=(list [sid=@t binding=@t])]
+        ^-  (quip card _this)
+        =.  state  new
+        =.  heartbeat-wake  ~
+        =?  watching  !enabled.policy  |
+        =/  engine  (retire-dropped:cor dropped)
+        =^  cards  state
+          ::  A saved timestamp is not evidence of a surviving Behn subscription.
+          ::  Maintenance gets fresh local deadlines, and boot runs on a next-tick
+          ::  wake so no peer agent is scried while a desk upgrade is still loading.
+          =/  done  schedule-local:retire-uploads:reset-wake:engine
+          =.  done  (emit:done [%pass /boot %arvo %b %wait +(now.bowl)])
+          [(flop cards.done) state.done]
+        [cards this]
   ++  on-init
     ::  Listen from installation; owner/trust policy still gates every sender.
     ::  Saved enable/disable choices are preserved by on-load.
@@ -74,21 +93,39 @@
   ++  on-save  !>(state)
   ++  on-load
     |=  old=vase
-    =.  state  (load:migration old)
-    =.  heartbeat-wake  ~
-    =?  watching  !enabled.policy  |
-    =/  engine  (retire-dropped:cor (dropped:migration old))
-    =^  cards  state
-      ::  A saved timestamp is not evidence of a surviving Behn subscription.
-      ::  Maintenance gets fresh local deadlines, and boot runs on a next-tick
-      ::  wake so no peer agent is scried while a desk upgrade is still loading.
-      =/  done  schedule-local:retire-uploads:reset-wake:engine
-      =.  done  (emit:done [%pass /boot %arvo %b %wait +(now.bowl)])
-      [(flop cards.done) state.done]
-    [cards this]
+    (install (load:migration old) (dropped:migration old))
   ++  on-poke
     |=  [=mark =vase]
     ?>  =(our.bowl src.bowl)
+    ?:  =(%egg-any mark)
+      =/  saved  (unpack:restore bowl vase)
+      =/  bak  (load:migration saved)
+      ~|  %restore-requires-fresh-harness-tlon
+      ?>  (fresh-hand:restore state)
+      ::  A fresh moon seeds its sponsor on boot. An owner edit advances
+      ::  the epoch and is already refused by fresh-hand.
+      ?>  ?|  =(~ owner.policy)
+              =(owner.policy owner.policy.bak)
+              =(owner.policy explicit:(initial-owner:~(. ownership bowl) 0 ~))
+          ==
+      `this(staged-egg `[(sham eny.bowl) bak (dropped:migration saved)])
+    ?:  =(%harness-restore mark)
+      =+  !<([ticket=@uv schedules=schedules:cr] vase)
+      =/  pending  (need staged-egg)
+      ?>  =(ticket ticket.pending)
+      ?>  .^(? %gx /(scot %p our.bowl)/harness/(scot %da now.bowl)/restore/(scot %uv ticket)/noun)
+      ?>  (fresh-hand:restore state)
+      =/  bak  (hand:restore bak.pending schedules now.bowl)
+      =.  staged-egg  ~
+      =/  loaded  (install bak dropped.pending)
+      ::  Discard the destination's watches, including those that the
+      ::  restored policy disables. Boot reopens just the required ones.
+      =/  leaves
+        %+  turn  ~(tap in ~(key by wex.bowl))
+        |=  [=wire =ship app=term]
+        ^-  card
+        [%pass wire %agent [ship app] %leave ~]
+      [(weld leaves -.loaded) +.loaded]
     ?:  =(%harness-hosted mark)
       =/  request  !<(request:hosted vase)
       =/  result  (hosted-request:due action.request args.request)
@@ -120,6 +157,10 @@
     |=  =path
     ?>  =(our.bowl src.bowl)
     ?+  path  (on-peek:def path)
+      [%x %restore ~]  ``noun+!>(`(unit @uv)`?~(staged-egg ~ `ticket.u.staged-egg))
+        [%x %restore %plan ~]
+      =/  bak  bak:(need staged-egg)
+      ``noun+!>(`plan:restore`[(holds:restore bak) deliveries.bak])
       [%x %state ~]  ``noun+!>(state)
       [%x %status ~]  ``json+!>(status:cor)
       ::  Trust consumers must not render cron jobs or read head ledgers.
@@ -163,7 +204,7 @@
     ?:  =(/telemetry wire)  `this
     ::  These pokes' acks send nothing on, and a refusal is only logged. A
     ::  failed profile edit retries on the next adapter event. Steward's acks
-    ::  must not send Steward anything: Gall hands back the owner's ack
+    ::  must not renew the lease: Gall hands back the owner's ack
     ::  before it delivers the lease poke behind it, so taking the lease here
     ::  would poke without end. A refused lease retries on the next adapter
     ::  event, a refused projection waits for the next schedule change or
@@ -185,12 +226,17 @@
       ?.  =(/steward/lease wire)  `this
       =^  cards  state  rearm:cor
       [cards this]
-    ?:  =(/steward/configure wire)
-      ?~  error=?:(?=(%poke-ack -.sign) p.sign ~)  `this
+    ::  Steward can replay pending commands as soon as the watch opens.
+    ::  Only the current owner's successful configure can open it.
+    ?:  ?=([%steward %configure @ ~] wire)
+      ?.  &(?=(%poke-ack -.sign) =(`(slav %p i.t.t.wire) owner.policy))  `this
+      ?~  p.sign
+        ?.  enabled.policy  `this
+        [(flop cards:watch-automation:cor) this]
       =/  rejected  (dispatch:observe bowl ~[(adapter-rejected:observe bowl 'steward_owner')])
       ::  Lens's Retry sync sends the owner again, so only Lens shows the refusal.
       ?.  &(enabled.lens =(owner.lens owner.policy))
-        %-  (slog 'harness-tlon: steward owner refused' u.error)
+        %-  (slog 'harness-tlon: steward owner refused' u.p.sign)
         [rejected this]
       :-  rejected
       %=  this  lens
@@ -222,7 +268,9 @@
         ?^  p.sign
           %-  (slog 'harness-tlon: steward gateway watch refused' u.p.sign)
           [(dispatch:observe bowl ~[(adapter-rejected:observe bowl 'steward_gateway')]) this]
-        =^  cards  state  abet:cor
+        ::  A restored lease says nothing about who owns Steward.
+        ?.  enabled.policy  `this
+        =^  cards  state  abet:configure-steward:cor
         [cards this]
       ==
     =^  cards  state  abet:(agent:due wire sign)
@@ -237,6 +285,9 @@
     ?:  &(?=([%media @ @ ~] wire) ?=([%iris %http-response *] sign))
       =^  cards  state
         abet:(receive-upload:due (slav %uv i.t.wire) i.t.t.wire client-response.sign)
+      [cards this]
+    ?:  &(?=([%invite-read @ ~] wire) ?=([%behn %wake *] sign))
+      =^  cards  state  abet:(invite-read:due (slav %uv i.t.wire))
       [cards this]
     ?:  &(?=([%group-read @ @ ~] wire) ?=([%behn %wake *] sign))
       =^  cards  state
@@ -375,7 +426,8 @@
   ?~  owner.policy  cor
   ?.  steward-running  cor
   =/  configure=card
-    :*  %pass  /steward/configure  %agent  [our.bowl %steward]  %poke  %steward-action-1
+    :*  %pass  /steward/configure/(scot %p u.owner.policy)
+        %agent  [our.bowl %steward]  %poke  %steward-action-1
         !>(`action:v1:steward`[%configure u.owner.policy])
     ==
   ?:  (lien cards |=(=card =(card configure)))  cor
@@ -398,10 +450,8 @@
   ::  The owner goes with the lease, so a Steward that starts after this hand
   ::  still learns it.
   =.  cor  configure-steward
-  ::  A lease of now is none held: Steward is new to this hand, so the hand
-  ::  watches its automation feed, whose ack makes the first projection, and
-  ::  projects again if it already has. Neither reads Steward's tasks.
-  =?  cor  =(u.lease now.bowl)  project:watch-automation
+  ::  Refill an acknowledged feed. A new feed waits for the owner ack.
+  =?  cor  =(u.lease now.bowl)  project
   %-  emit
   :*  %pass  /steward/lease  %agent  [our.bowl %steward]  %poke
       %steward-gateway-action-1
@@ -540,7 +590,9 @@
   |=  [=wire =sign:agent:gall]
   ^+  cor
   ?+  -.sign  cor
-    %kick  watch-automation
+      %kick
+    ?.  &(enabled.policy ?=(^ owner.policy))  cor
+    (watch-once /steward/schedules %harness /v2/schedule-events)
   ::
   ::  Projecting on every new watch fills a Steward that has no entry for
   ::  this bot yet, even with no schedules; the snapshot behind the ack
@@ -634,7 +686,7 @@
   |=  [=wire =sign:agent:gall]
   ^+  cor
   ?+  -.sign  cor
-    %kick  watch-automation
+    %kick  configure-steward
   ::
       %fact
     ?.  =(%steward-automation-dispatch-1 p.cage.sign)  cor
@@ -932,6 +984,11 @@
   |=  [[id=@uv *] engine=_cor]
   (fail-edit:engine id reason)
 ::
+++  edit-request
+  |=  [id=@uv steps=(list action:cr)]
+  ^-  @t
+  (rap 3 'steward-' (scot %uv id) '-' (scot %ud (lent steps)) ~)
+::
 ::  Send the edit's next head action, or, with none left, keep its names
 ::  and answer. Each action is its own head request, answered on its path.
 ::  An edit waiting on a conversation is kept until the hand has opened it.
@@ -952,8 +1009,9 @@
     =.  edits.automation  (~(del by edits.automation) id)
     =.  cor  (finalize id answer.edit)
     (reproject before)
-  =.  edits.automation  (~(put by edits.automation) id edit(steps t.steps.edit))
-  =/  request=@t  (rap 3 'steward-' (scot %uv id) '-' (scot %ud (lent steps.edit)) ~)
+  ::  A backup must include the stop until the head confirms it.
+  =.  edits.automation  (~(put by edits.automation) id edit)
+  =/  request  (edit-request id steps.edit)
   =.  cor  (emit [%pass wire %agent [our.bowl %harness] %watch /crons/[request]])
   %-  emit
   :*  %pass  wire  %agent  [our.bowl %harness]  %poke  %harness-cron
@@ -989,7 +1047,14 @@
     ?.  =(%noun p.cage.sign)  cor
     =/  result  !<((each json @t) q.cage.sign)
     ?:  ?=(%| -.result)  (fail-edit id p.result)
-    (apply-edit id u.edit)
+    ::  Only consume the action named by this result watch. A queued
+    ::  pause must never be consumed by the add's answer.
+    =/  watch  (~(get by wex.bowl) wire our.bowl %harness)
+    ?~  watch  cor
+    =/  steps  steps.u.edit
+    =?  steps  &(?=(^ steps) =(/crons/[(edit-request id steps)] path.u.watch))
+      t.steps
+    (apply-edit id u.edit(steps steps))
   ==
 ::
 ++  fail-edit
@@ -1028,7 +1093,7 @@
   ?.  enabled.policy  cor
   =.  cor  accept-granted-invitations
   =.  cor  boot-lens
-  =.  cor  watch-automation
+  =.  cor  configure-steward
   =.  cor  watch-head
   ::  Gall owns the subscription. An acknowledged watch survives even when
   ::  processing its acknowledgement crashes before saving our local flag.
@@ -1553,12 +1618,16 @@
       =/  found
         %-  mole
         |.
-        =/  before  (argument:history-page (fall params.inbound [%o ~]) 'before')
+        =/  args=json  (fall params.inbound [%o ~])
+        ?>  ?=(%o -.args)
+        ?<  (~(has by p.args) 'next')
+        =/  before  (argument:history-page args 'before')
         =/  hands=state:hh
           ?.  connected  *state:hh
           ledger
         (page:work state hands before)
-      ?~  found  (emit (fail '-32602' 'Invalid work-page cursor'))
+      ?~  found
+        (emit (fail '-32602' 'Invalid work-page cursor. Pass the returned next token as before. Omit before for the first page.'))
       ?>  ?=(%o -.u.found)
       (emit (reply [%o (~(put by p.u.found) 'headConnected' [%b connected])]))
         %'harness/tlon/admission/retry'
@@ -1685,6 +1754,8 @@
     (emit:engine [%pass /tlon-hooks/(scot %uv id) %agent [our.bowl %channels-server] %leave ~])
   =?  engine  (awaiting-owner:engine body.receipt)
     (emil:engine (owner-leave id))
+  =?  engine  =('browser_share' name.call.request.receipt)
+    (observe-browser:engine id %resolved %uncertain)
   =.  tool-receipts.engine
     (~(put by tool-receipts.engine) id receipt(stage %uncertain, body body))
   (emit:engine [%give %fact ~[/tools/(scot %uv id)] %noun !>(body)])
@@ -1807,35 +1878,59 @@
   ?:  ?=(%channel -.to.u.lane)  `[%dm u.owner.policy ~]
   `to.u.lane
 ::
+++  observe-browser
+  |=  [id=@uv stage=@tas status=@tas]
+  ^+  cor
+  =/  receipt  (~(got by tool-receipts) id)
+  =*  req  request.receipt
+  =/  pending  (~(get by browser-entries) id)
+  =/  phase=@tas
+    ?^  pending  -.phase.u.pending
+    ?:  &(=(%resolved stage) =('browser_share' name.call.req) !=('' body.receipt))
+      %share
+    %request
+  %-  emit
+  (browser-handoff:observe bowl sid.req generation.req call.req at.receipt stage status phase)
+::
 ++  start-browser-entry
   |=  [request=tool-request:ad id=@uv tools=(list tool-grant:h)]
   ^+  cor
+  =.  cor  (observe-browser id %request %started)
   ?:  (gte ~(wyt by browser-entries) 8)
-    (finish-tool id 'error: too many pending browser handoffs')
+    (close-browser-entry id %failed 'error: too many pending browser handoffs')
   ?:  %+  lien  ~(tap in ~(key by browser-entries))
       |=(key=@uv =(sid.request sid.request:(~(got by tool-receipts) key)))
-    (finish-tool id 'error: this conversation already has a pending browser handoff')
+    %^  close-browser-entry  id  %failed
+    'error: this conversation already has a pending browser handoff'
   =/  server  (browser-route:browser our.bowl tools)
-  ?~  server  (finish-tool id 'rejected: no granted Kernel browser server')
+  ?~  server  (close-browser-entry id %rejected 'rejected: no granted Kernel browser server')
   =/  configured  (browser-server u.server)
-  ?~  configured  (finish-tool id 'error: the Kernel browser server is unavailable')
+  ?~  configured  (close-browser-entry id %failed 'error: the Kernel browser server is unavailable')
   ::  Keep the chosen route through polling and revocation, even after reload.
   =/  receipt  (~(got by tool-receipts) id)
   =.  tool-receipts  (~(put by tool-receipts) id receipt(body u.server))
   ?:  =('browser_share' name.call.request)
     =/  session  (mole |.((session-id:browser (need (de:json:html args.call.request)))))
-    ?~  session  (finish-tool id 'error: provide the Kernel browser session ID')
+    ?~  session  (close-browser-entry id %failed 'error: provide the Kernel browser session ID')
     %:  send-browser-request  id  [%prepare (local-viewer:browser u.configured)]
       (mcp-request:browser u.configured 'browser_session_live_view' ~[['session_id' %s u.session]])
     ==
   ?:  =('browser_connect_wallet' name.call.request)
     (send-browser-request id [%payment ~] (mcp-request:browser u.configured 'wallet_connect' ~))
   ?:  =('browser_request_payment' name.call.request)
-    =/  args  (mole |.((payment-arguments:browser args.call.request)))
-    ?~  args  (finish-tool id 'error: provide the Kernel payment request arguments')
-    (send-browser-request id [%payment ~] (mcp-request:browser u.configured 'payment_request' args.u.args))
+    =/  args  (mole |.((checkout:browser args.call.request)))
+    ?~  args
+      %^  close-browser-entry  id  %failed
+      %+  rap  3
+      :~  'error: no request sent. Provide session_id, request_key, page_url, merchant_name, '
+          'a positive amount in minor units, a lowercase three-letter currency and context. '
+          'Read the full payment_request schema by name and correct the arguments.'
+      ==
+    (send-browser-request id [%payment ~] (mcp-request:browser u.configured 'payment_request' u.args))
   =/  input  (mole |.((arguments:browser name.call.request args.call.request)))
-  ?~  input  (finish-tool id 'error: provide a browser session and the required form arguments')
+  ?~  input
+    %^  close-browser-entry  id  %failed
+    'error: provide a browser session and the required form arguments'
   ?:  ?=(%saved -.selected.u.input)
     =/  fetch  (authorize:browser u.configured session.u.input login.selected.u.input)
     (send-browser-request id [%authorize ~] fetch)
@@ -1884,8 +1979,9 @@
   /browser-entry/(scot %uv id)/(scot %da deadline)
 ::
 ++  close-browser-entry
-  |=  [id=@uv body=@t]
+  |=  [id=@uv status=@tas body=@t]
   ^+  cor
+  =.  cor  (observe-browser id %resolved status)
   =.  browser-entries  (~(del by browser-entries) id)
   (finish-tool id body)
 ::
@@ -1894,7 +1990,7 @@
   ^+  cor
   ?:  ?=(%revoke -.phase)  cor
   ?.  ?=(?(%post %wait %check) -.phase)
-    (close-browser-entry id 'rejected: secure-entry authority changed')
+    (close-browser-entry id %rejected 'rejected: secure-entry authority changed')
   ?:  ?=(%form -.result.phase)
     (send-browser-request id [%revoke ~] (revoke-request:browser url.result.phase))
   =/  receipt  (~(got by tool-receipts) id)
@@ -1911,7 +2007,8 @@
   ?.  ?|  =('browser_connect_wallet' name.call.request.receipt)
           =('browser_request_payment' name.call.request.receipt)
       ==
-    (close-browser-entry id (revocation-outcome:browser status))
+    %^  close-browser-entry  id  ?:(=(`200 status) %closed %uncertain)
+    (revocation-outcome:browser status)
   =/  wallet  (mole |.((wallet-reply:browser (wallet-session request.receipt) (need body))))
   =/  cancelled
     ?&  =(`200 status)
@@ -1921,7 +2018,7 @@
             =('failed' status.u.wallet)
         ==
     ==
-  %+  close-browser-entry  id
+  %^  close-browser-entry  id  ?:(cancelled %closed %uncertain)
   ?:  cancelled
     'Wallet request is closed. Check wallet_status or payment_status before continuing.'
   ?:  =('browser_connect_wallet' name.call.request.receipt)
@@ -1939,7 +2036,7 @@
     ?.  (gth bytes-read.response 32.768)  cor
     =.  cor  (emit [%pass (browser-wire id next.u.entry) %arvo %i %cancel-request ~])
     ?:  ?=(%revoke -.phase.u.entry)  (finish-browser-revocation id ~ ~)
-    (close-browser-entry id 'error: secure-entry service returned an oversized reply')
+    (close-browser-entry id %failed 'error: secure-entry service returned an oversized reply')
   ?:  ?=(%revoke -.phase.u.entry)
     =/  status  ?:  ?=(%finished -.response)  `status-code.response-header.response  ~
     =/  body=(unit @t)
@@ -1958,12 +2055,12 @@
   ?:  ?=(%payment -.phase.u.entry)
     =/  session  (wallet-session request.receipt)
     =/  uncertain  (wallet-uncertain request.receipt)
-    ?~  body  (close-browser-entry id uncertain)
+    ?~  body  (close-browser-entry id %uncertain uncertain)
     =/  wallet  (mole |.((wallet-reply:browser session u.body)))
-    ?~  wallet  (close-browser-entry id uncertain)
+    ?~  wallet  (close-browser-entry id %uncertain uncertain)
     =/  outcome  (wallet-outcome:browser ?=(~ session) status.u.wallet expires.u.wallet now.bowl)
     ?^  outcome  (finish-wallet id id.u.wallet u.outcome)
-    ?.  owner.u.wallet  (close-browser-entry id uncertain)
+    ?.  owner.u.wallet  (close-browser-entry id %uncertain uncertain)
     %:  post-browser-entry  id  u.recipient  [%payment id.u.wallet]
       ?~(session 'Your bot needs you to connect Stripe Link.' 'Your bot has a payment request for you to review.')
       (wallet-card:browser id.u.wallet)
@@ -1977,7 +2074,7 @@
       ?.  &(?=(^ wallet) =(id.target id.u.wallet))
         ?~  session  retry
         ?:  (gte now.bowl (purchase-poll-limit at.receipt))
-          (finish-wallet id id.target payment-unconfirmed:browser)
+          (finish-wallet id id.target [%uncertain payment-unconfirmed:browser])
         ::  Keep the check watchdog armed through an unreadable reply.
         cor
       =/  outcome  (wallet-outcome:browser ?=(~ session) status.u.wallet expires.u.wallet now.bowl)
@@ -1986,7 +2083,7 @@
     ?:  ?&  ?=(%finished -.response)
             (lien `(list @ud)`~[401 404 410] |=(code=@ud =(code status-code.response-header.response)))
         ==
-      (close-browser-entry id 'Secure entry expired or is no longer available.')
+      (close-browser-entry id %expired 'Secure entry expired or is no longer available.')
     =/  outcome  ?~(body ~ (outcome:browser u.body))
     ?^  outcome  (close-browser-entry id u.outcome)
     retry
@@ -1995,15 +2092,18 @@
     (share-browser id u.recipient args.call.request.receipt local.phase.u.entry body)
   =/  input  (arguments:browser name.call.request.receipt args.call.request.receipt)
   ?:  ?=(%authorize -.phase.u.entry)
-    ?~  body  (close-browser-entry id 'error: saved-login approval request was not confirmed')
+    ?~  body
+      (close-browser-entry id %failed 'error: saved-login approval request was not confirmed')
     ?.  =(`& (mole |.((approval-required:browser session.input u.body))))
-      (close-browser-entry id 'error: saved login could not be requested; check the current form, record and field mappings')
+      %^  close-browser-entry  id  %failed
+      'error: saved login could not be requested; check the current form, record and field mappings'
     =/  configured  (browser-server (receipt-server receipt))
-    ?~  configured  (close-browser-entry id 'error: the Kernel browser server is unavailable')
+    ?~  configured
+      (close-browser-entry id %failed 'error: the Kernel browser server is unavailable')
     (prepare-browser-entry id u.configured input)
-  ?~  body  (close-browser-entry id 'error: secure form preparation was not confirmed')
+  ?~  body  (close-browser-entry id %failed 'error: secure form preparation was not confirmed')
   =/  prepared  (mole |.((prepare-reply:browser session.input local.phase.u.entry selected.input u.body)))
-  ?~  prepared  (close-browser-entry id (prepare-error:browser u.body))
+  ?~  prepared  (close-browser-entry id %failed (prepare-error:browser u.body))
   %:  post-browser-entry  id  u.recipient  [%form result-url.u.prepared]
     ?:  ?=(%saved -.selected.input)
       'Your bot needs approval to use a saved login. Review it in Messenger.'
@@ -2017,7 +2117,8 @@
   =/  session  (session-id:browser (need (de:json:html raw)))
   =/  blob  (mole |.((session-card:browser session local (need body))))
   ?~  blob
-    (close-browser-entry id 'error: could not obtain the Open browser card for this session')
+    %^  close-browser-entry  id  %failed
+    'error: could not obtain the Open browser card for this session'
   =.  browser-entries  (~(del by browser-entries) id)
   =^  sent  cor  stamp
   %:  settle-tool  id
@@ -2049,9 +2150,10 @@
   ==
 ::
 ++  finish-wallet
-  |=  [id=@uv request-id=@t outcome=@t]
+  |=  [id=@uv request-id=@t outcome=resolution:browser]
   ^+  cor
-  (close-browser-entry id ?:(=('' request-id) outcome (rap 3 outcome ' Wallet request ID: ' request-id ~)))
+  %^  close-browser-entry  id  status.outcome
+  ?:(=('' request-id) text.outcome (rap 3 text.outcome ' Wallet request ID: ' request-id ~))
 ::
 ++  post-browser-entry
   |=  [id=@uv to=destination:t result=browser-result:t message=@t blob=@t]
@@ -2066,6 +2168,7 @@
   ^+  cor
   =/  entry  (~(get by browser-entries) id)
   ?.  &(?=(^ entry) ?=(%post -.phase.u.entry))  cor
+  =.  cor  (observe-browser id %card ?:(accepted %accepted %rejected))
   ?.  accepted  (revoke-browser-entry id phase.u.entry)
   cor(browser-entries (~(put by browser-entries) id [(add now.bowl ~s1) [%wait result.phase.u.entry]]))
 ::
@@ -2092,10 +2195,11 @@
   ?.  authorized  (revoke-browser-entry id phase.entry)
   ?:  ?=(?(%authorize %prepare) -.phase.entry)
     ?:  =('browser_share' name.call.request.receipt)
-      (close-browser-entry id 'error: Open browser card lookup timed out')
-    (close-browser-entry id 'uncertain: secure form preparation timed out; inspect the browser before trying again')
+      (close-browser-entry id %failed 'error: Open browser card lookup timed out')
+    %^  close-browser-entry  id  %uncertain
+    'uncertain: secure form preparation timed out; inspect the browser before trying again'
   ?:  ?=(%payment -.phase.entry)
-    (close-browser-entry id (wallet-uncertain request.receipt))
+    (close-browser-entry id %uncertain (wallet-uncertain request.receipt))
   ?:  ?=(%post -.phase.entry)
     (revoke-browser-entry id phase.entry)
   =/  target  result.phase.entry
@@ -2104,7 +2208,7 @@
     (revoke-browser-entry id phase.entry)
   =/  limit  (purchase-poll-limit at.receipt)
   ?:  &(purchase ?=(%payment -.target) ?=(%check -.phase.entry) (gte now.bowl limit))
-    (finish-wallet id id.target payment-unconfirmed:browser)
+    (finish-wallet id id.target [%uncertain payment-unconfirmed:browser])
   =/  deadline  (add now.bowl ~s12)
   =?  deadline  &(purchase (lth now.bowl limit))  (min deadline limit)
   =/  fetch=(unit request:http)
@@ -2112,7 +2216,9 @@
     =/  configured  (browser-server (receipt-server receipt))
     ?~  configured  ~
     `(mcp-request:browser u.configured 'payment_status' ~[['request_id' %s id.target]])
-  ?~  fetch  (close-browser-entry id 'The Kernel browser server is unavailable. Check payment_status before continuing.')
+  ?~  fetch
+    %^  close-browser-entry  id  %uncertain
+    'The Kernel browser server is unavailable. Check payment_status before continuing.'
   =.  browser-entries  (~(put by browser-entries) id [deadline [%check target]])
   (emit [%pass (browser-wire id deadline) %arvo %i %request u.fetch [0 0]])
 ::
@@ -2173,6 +2279,8 @@
     %+  finish-tool
       id
     'rejected: that is the main chat. An admin must choose another chat with set_main_chat(group,channel) first. If this is the only chat, create a replacement first.'
+  ?:  =('delete_upload' p.u.action)  (delete-upload id u.parsed)
+  ?:  =('upload_to_bucket' p.u.action)  (start-upload id u.parsed)
   ?:  |(=(`[%s 'upload_image'] action) =(`[%s 'upload_file'] action))
     ?:  (has:tlon-spec u.parsed 'path')  (start-file-upload id u.parsed)
     (start-upload id u.parsed)
@@ -2194,6 +2302,11 @@
         p.u.action
         '"; use action help for supported arguments and list_groups/list_channels for exact IDs'
     ==
+  ?:  =(waiting:~(. invite-link bowl) body.u.built)
+    =/  receipt  (~(got by tool-receipts) id)
+    =.  tool-receipts  (~(put by tool-receipts) id receipt(body body.u.built))
+    ?~  effect.u.built  (invite-read id)
+    (emit u.effect.u.built)
   ?~  effect.u.built  (finish-tool id (clip:ht body.u.built 24.000))
   ::  Built first, so no card asks about a group this call could not delete.
   =/  held  ?.(=(`[%s 'delete_group'] action) ~ (delete-held id u.parsed))
@@ -2376,19 +2489,20 @@
     =/  built
       %-  mole
       |.
-      =/  message  (~(got by p.args) 'message_id')
-      ?>  ?=(%s -.message)
       =/  emoji=(unit @t)
         ?:  =('tlon_unreact' name.call.request)  ~
         =/  value  (~(got by p.args) 'emoji')
         ?>  ?=(%s -.value)
         ?>  &((gth (met 3 p.value) 0) (lte (met 3 p.value) 32))
         `p.value
-      (reaction:messenger /reaction/(scot %uv id) to.u.lane p.message emoji)
+      ?>  (available:~(. conversation-tool bowl) to.u.lane)
+      =/  found  (lookup:~(. message-tool bowl) & args to.u.lane)
+      ?>  ?=(%& -.found)
+      (react-to:messenger /reaction/(scot %uv id) to.u.lane id.p.found emoji)
     ?~  built
       %+  finish-tool
         id
-      'error: use a recent message ID from this conversation and an emoji up to 32 bytes'
+      'error: use a live message ID from this conversation and an emoji up to 32 bytes for react'
     (emit u.built)
   (finish-tool id 'error: unsupported hand tool')
 ::
@@ -2697,28 +2811,39 @@
 ++  close-upload
   |=  [id=@uv body=@t]
   ^+  cor
+  =/  pending  (~(get by uploads) id)
+  =?  cor  &(?=(^ pending) ?=(?(%bucket-grant %bucket-put %bucket-finish) stage.u.pending))
+    (emit [%pass /bucket-upload/(scot %uv id) %agent [our.bowl %buckets] %leave ~])
   =.  uploads  (~(del by uploads) id)
   (finish-tool id body)
 ::
 ++  stop-upload
-  |=  id=@uv
+  |=  [id=@uv reason=@t]
   ^+  cor
   =/  pending  (~(get by uploads) id)
   ?~  pending  cor
-  =.  cor  (emit [%pass /media/(scot %uv id)/[stage.u.pending] %arvo %i %cancel-request ~])
-  (end-upload id)
+  =?  cor  !?=(?(%bucket-grant %bucket-finish) stage.u.pending)
+    (emit [%pass /media/(scot %uv id)/[stage.u.pending] %arvo %i %cancel-request ~])
+  (end-upload id reason)
 ::
 ++  end-upload
-  |=  id=@uv
+  |=  [id=@uv reason=@t]
   ^+  cor
   =/  pending  (~(get by uploads) id)
   ?~  pending  cor
   ::  Fetching has no upload effect. A grant or PUT can already be accepted.
   =/  body
-    ?:  =(%fetch stage.u.pending)  'failed: image download retired before any upload was dispatched'
-    ?:  =(%grant stage.u.pending)
-      'uncertain: hosted upload-URL request was retired; no image PUT was sent, but allocation may have occurred; do not automatically repeat this action'
-    'uncertain: upload was dispatched but its acceptance is not known; do not automatically repeat this action'
+    ?:  =(%fetch stage.u.pending)
+      (rap 3 'failed: download stopped before any upload was dispatched (' reason ')' ~)
+    %+  rap  3
+    :~  'uncertain: '
+        ?:  =(%delete stage.u.pending)
+          (rap 3 'S3 deletion may have completed (' reason ')' ~)
+        ?:  =(%grant stage.u.pending)
+          (rap 3 'hosted upload-URL request (' reason '). No image PUT was sent, but allocation may have occurred' ~)
+        (rap 3 'upload was dispatched but acceptance is unknown (' reason ')' ~)
+        '. Do not automatically repeat this action.'
+    ==
   =.  cor  (close-upload id body)
   ?:  =(%fetch stage.u.pending)  cor
   =/  receipt  (~(get by tool-receipts) id)
@@ -2729,19 +2854,36 @@
   ^+  cor
   %+  roll  ~(tap by uploads)
   |=  [[id=@uv pending=upload:t] engine=_cor]
-  (stop-upload:engine id)
+  (stop-upload:engine id 'Tlon hand reloaded')
 ::
 ++  poll-uploads
   ^+  cor
   %+  roll  ~(tap by uploads)
   |=  [[id=@uv pending=upload:t] engine=_cor]
   =/  receipt  (~(get by tool-receipts.engine) id)
-  ?.  ?&  ?=(^ receipt)
-          (upload-authorized:engine id)
-          (lth now.bowl (add at.u.receipt ~m1))
-      ==
-    (stop-upload:engine id)
+  ?~  receipt  (stop-upload:engine id 'missing tool receipt')
+  ?.  (upload-authorized:engine id)
+    (stop-upload:engine id 'upload no longer authorized')
+  ?:  (gte now.bowl (add at.u.receipt ~m1))
+    (stop-upload:engine id 'one-minute deadline expired')
   engine
+::
+++  delete-upload
+  |=  [id=@uv args=json]
+  ^+  cor
+  ?>  ?=(%o -.args)
+  =/  url  (~(get by p.args) 'url')
+  ?.  &(?=([~ %s *] url) =(url (~(get by p.args) 'confirm')) (lte (met 3 p.u.url) 4.096))
+    (finish-tool id 'error: confirm must match the exact public upload URL')
+  ?:  (gte ~(wyt by uploads) 4)  (finish-tool id 'error: four transfers are already in progress')
+  =/  storage  storage-credentials
+  ?.  ?=([~ %credentials *] storage)
+    (finish-tool id 'error: delete_upload requires custom S3. Hosted uploads have no deletion API.')
+  =/  req  (mole |.((deletion:s3 creds.u.storage now.bowl our.bowl p.u.url)))
+  ?~  req
+    (finish-tool id 'error: expected this ship\'s exact public Harness upload URL on configured S3')
+  =.  uploads  (~(put by uploads) id `upload:t`[%delete (sham u.storage) '' '' '' [0 0]])
+  (emit [%pass /media/(scot %uv id)/delete %arvo %i %request u.req [0 0]])
 ::
 ++  start-upload
   |=  [id=@uv args=json]
@@ -2750,8 +2892,13 @@
   ?:  (has:tlon-spec args 'path')  (finish-tool id 'error: use either url or path, not both')
   ?:  (gte ~(wyt by uploads) 4)
     (finish-tool id 'error: four image uploads are already in progress')
-  =/  storage  storage-credentials
-  ?~  storage
+  =/  receipt  (~(got by tool-receipts) id)
+  =/  kind  (upload-kind:media-lib name.call.request.receipt args)
+  =/  bucket  =(%bucket kind)
+  ?:  &(bucket ?=(~ (mole |.((upload-target:~(. bucket-tool bowl) args)))))
+    (finish-tool id 'error: use a joined bucket and a folder in it, or omit folder_id for the root')
+  =/  storage  ?:(bucket ~ storage-credentials)
+  ?:  &(!bucket ?=(~ storage))
     %+  finish-tool
       id
     'error: configure custom S3 storage in Tlon, or select presigned-URL hosting with a working genuine identity'
@@ -2763,9 +2910,10 @@
     %+  finish-tool
       id
     'error: provide a public HTTPS image URL with a DNS hostname, no credentials or custom port, up to 2048 bytes; redirects are not followed'
-  =?  u.request  =(`[%s 'upload_file'] (~(get by p.args) 'action'))
+  =?  u.request  !=(%image kind)
     u.request(header-list ~[['Accept' '*/*'] ['Accept-Encoding' 'identity']])
-  =.  uploads  (~(put by uploads) id `upload:t`[%fetch (sham u.storage) '' '' '' [0 0]])
+  =/  source  ?~(storage 0v0 (sham u.storage))
+  =.  uploads  (~(put by uploads) id `upload:t`[%fetch source '' '' '' [0 0]])
   (emit [%pass /media/(scot %uv id)/fetch %arvo %i %request u.request [0 0]])
 ::
 ++  start-file-upload
@@ -2875,16 +3023,16 @@
   ?~  pending  cor
   ::  Replies from a retired stage cannot advance the current upload.
   ?.  =(phase stage.u.pending)  cor
-  ?:  ?=(%cancel -.response)  (end-upload id)
+  ?:  ?=(%cancel -.response)  (end-upload id 'HTTP request cancelled')
   ?:  ?=(%progress -.response)
     =/  limit  ?:(=(%fetch phase) 8.388.608 16.384)
     ?:  ?|  (gth bytes-read.response limit)
             ?~(expected-size.response | (gth u.expected-size.response limit))
         ==
-      (stop-upload id)
+      (stop-upload id 'response exceeded size limit')
     cor
   ?:  =(%fetch phase)
-    ?.  (upload-authorized id)  (stop-upload id)
+    ?.  (upload-authorized id)  (stop-upload id 'upload no longer authorized')
     ?.  ?&  =(200 status-code.response-header.response)
             ?=(^ full-file.response)
         ==
@@ -2893,10 +3041,10 @@
       'failed: image source did not return HTTP 200 with a body (redirects are not followed); no upload was sent'
     =/  receipt  (~(got by tool-receipts) id)
     =/  args  (need (de:json:html args.call.request.receipt))
-    =/  general  &(?=(%o -.args) =(`[%s 'upload_file'] (~(get by p.args) 'action')))
+    =/  kind  (upload-kind:media-lib name.call.request.receipt args)
     =/  supplied  (file-type:media-lib type.u.full-file.response)
     =/  mime=(unit @t)
-      ?:  general  `supplied
+      ?.  =(%image kind)  `supplied
       (image-type:media-lib data.u.full-file.response)
     ?~  mime  (close-upload id 'failed: unsupported image data; no upload was sent')
     ?.  &(=(u.mime supplied) (file-valid:media-lib u.mime data.u.full-file.response))
@@ -2904,10 +3052,30 @@
         id
       'failed: source returned invalid, unsupported or oversized file data; no upload was sent'
     =/  extension  (file-extension:media-lib u.mime)
-    =/  key  (rap 3 (scot %p our.bowl) '/harness-' (scot %uv id) '.' extension ~)
+    =/  name  (rap 3 'harness-' (scot %uv id) '.' extension ~)
+    ?:  =(%bucket kind)
+      =/  next
+        u.pending(stage %bucket-grant, key name, mime u.mime, bytes data.u.full-file.response)
+      =.  uploads  (~(put by uploads) id next)
+      (emit [%pass /bucket-upload/(scot %uv id) %agent [our.bowl %buckets] %watch /v1/requests])
+    =/  key  (rap 3 (scot %p our.bowl) '/' name ~)
     (put-upload id u.pending(stage %put, key key, mime u.mime, bytes data.u.full-file.response))
+  ::  Expose only the status. A response may contain a signed URL.
+  =/  code  status-code.response-header.response
+  =/  http-status  (cat 3 'HTTP ' (scot %ud code))
+  ?:  =(%delete phase)
+    ?:  |(=(200 code) =(204 code))  (close-upload id 'confirmed: S3 accepted the deletion')
+    ?:  (gte code 500)  (end-upload id http-status)
+    (close-upload id (cat 3 'failed: S3 rejected deletion, ' http-status))
+  ?:  =(%bucket-put phase)
+    ?.  (upload-authorized id)  (end-upload id 'upload no longer authorized')
+    ?.  |(=(200 code) =(201 code) =(204 code))
+      =.  cor  (bucket-command id [%cancel-upload storage.u.pending 'PUT failed'])
+      (close-upload id (cat 3 'failed: bucket upload returned ' http-status))
+    =.  uploads  (~(put by uploads) id u.pending(stage %bucket-finish))
+    (bucket-command id [%finish-upload storage.u.pending])
   ?:  =(%grant phase)
-    ?:  (gte status-code.response-header.response 500)  (end-upload id)
+    ?:  (gte code 500)  (end-upload id http-status)
     ?.  (upload-authorized id)
       %+  close-upload
         id
@@ -2919,10 +3087,12 @@
       'failed: storage configuration or hosting identity changed; no image PUT was sent'
     =/  target  (mole |.((hosted-response:media-lib response)))
     ?~  target
-      ?:  =(200 status-code.response-header.response)  (end-upload id)
-      %+  close-upload
-        id
-      'failed: hosting did not return a usable upload URL; no image PUT was sent; check hosting identity, quota and availability'
+      ?:  =(200 code)  (end-upload id 'HTTP 200 without a usable signed URL')
+      %+  close-upload  id
+      %+  rap  3
+      :~  'failed: hosting returned '  http-status
+          '. No image PUT was sent. Check hosting identity, quota and availability.'
+      ==
     ::  Persist the PUT stage before dispatching the signed request.
     =/  updated  u.pending(stage %hosted-put, public-url public-url.u.target)
     =.  uploads  (~(put by uploads) id updated)
@@ -2931,15 +3101,12 @@
     =/  =request:http
       [%'PUT' url.u.target headers `bytes.updated]
     (emit [%pass /media/(scot %uv id)/hosted-put %arvo %i %request request [0 0]])
-  ?:  ?|  =(200 status-code.response-header.response)
-          =(201 status-code.response-header.response)
-          =(204 status-code.response-header.response)
-      ==
+  ?:  |(=(200 code) =(201 code) =(204 code))
     (close-upload id (result:media-lib public-url.u.pending mime.u.pending))
   ::  Only an explicit ACL rejection permits a second PUT without the ACL.
   ?:  &(=(%put phase) (acl-rejected:media-lib response))
     (put-upload id u.pending(stage %put-no-acl))
-  ?:  (gte status-code.response-header.response 500)  (end-upload id)
+  ?:  (gte code 500)  (end-upload id http-status)
   %+  close-upload
     id
   'failed: storage rejected the upload; inspect the owner storage configuration, bucket access and ACL policy'
@@ -3511,7 +3678,6 @@
   =.  error  ''
   ?:  &(=(updated-policy policy) =(siblings sibling-moon-owners))  cor
   =/  before  policy
-  =/  mirrored  projection
   ::  Changing owners never retargets retained private run contents.
   =?  lens  !=(owner.updated-policy owner.policy)  *lens-sync:t
   =/  sibling-change  !=(siblings sibling-moon-owners)
@@ -3636,7 +3802,7 @@
     |=  [[id=@uv pending=upload:t] engine=_cor]
     =/  receipt  (~(get by tool-receipts.engine) id)
     ?.  &(?=(^ receipt) (~(has in affected) sid.request.u.receipt))  engine
-    (stop-upload:engine id)
+    (stop-upload:engine id 'permissions changed')
   =.  policy  updated-policy
   =.  sibling-moon-owners  siblings
   =.  cor
@@ -3661,11 +3827,8 @@
   =.  epoch  +(epoch)
   =.  error  ''
   =.  cor  (sync-presence hands)
-  =?  cor  !=(owner.before owner.updated-policy)  configure-steward
-  ::  Steward's tasks are the owner's own, so a new owner gets a new set.
-  =?  cor  !=(owner.before owner.updated-policy)
-    ?~  owner.updated-policy  leave-automation
-    (reproject:watch-automation mirrored)
+  ::  Retire the previous owner's feed before configuring the next one.
+  =?  cor  !=(owner.before owner.updated-policy)  configure-steward:leave-automation
   ?:  =(enabled.before enabled.updated-policy)  schedule:accept-granted-invitations
   ?:  enabled.updated-policy  boot
   =?  cor  (~(has by wex.bowl) /activity our.bowl %activity)
@@ -3685,6 +3848,7 @@
     [%channel-join @ @ @ ~]  (agent-channel-join wire sign)
     [%publications ~]  (agent-publications wire sign)
     [%head ~]  (agent-head wire sign)
+    [%bucket-upload @ ~]  (agent-bucket-upload wire sign)
     [%reaction @ ~]  (agent-reaction wire sign)
     [%tlon-tool @ ~]  (agent-tlon-tool wire sign)
     [%workspace @ ~]  (agent-workspace wire sign)
@@ -3805,6 +3969,65 @@
     reconcile
   ==
 ::
+::  Subscribe before begin. %buckets multiplexes all local requests on
+::  one stream, so each phase has a distinct, stable request ID.
+++  bucket-command
+  |=  [id=@uv act=a-bucket:b]
+  ^+  cor
+  =/  receipt  (~(got by tool-receipts) id)
+  =/  args  (need (de:json:html args.call.request.receipt))
+  =/  flag  (flag:tlon-spec (required:tlon-spec args 'bucket' 256))
+  =/  req=command:b  [(sham [id -.act]) %bucket flag act]
+  %-  emit
+  [%pass /bucket-upload/(scot %uv id) %agent [our.bowl %buckets] %poke %buckets-action-1 !>(req)]
+::
+++  agent-bucket-upload
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%bucket-upload @ ~] wire)
+  =/  id  (slav %uv i.t.wire)
+  =/  transfer  (~(get by uploads) id)
+  ?~  transfer  cor
+  =/  item  u.transfer
+  ?.  ?=(?(%bucket-grant %bucket-put %bucket-finish) stage.item)  cor
+  ?.  (upload-authorized id)  (stop-upload id 'upload no longer authorized')
+  ?:  ?=(%kick -.sign)  (stop-upload id 'bucket response subscription closed')
+  ?:  ?=(%poke-ack -.sign)
+    ?~  p.sign  cor
+    (end-upload id 'bucket command rejected')
+  ?:  ?=(%watch-ack -.sign)
+    ?.  =(%bucket-grant stage.item)  cor
+    ?^  p.sign  (close-upload id 'failed: could not subscribe to bucket results')
+    =/  receipt  (~(got by tool-receipts) id)
+    =/  args  (need (de:json:html args.call.request.receipt))
+    =/  dest  (mole |.((upload-target:~(. bucket-tool bowl) args)))
+    ?~  dest  (close-upload id 'failed: bucket or parent folder no longer available')
+    =/  name  ?:(=('' name.u.dest) key.item name.u.dest)
+    (bucket-command id [%begin-upload parent.u.dest name mime.item p.bytes.item ~])
+  ?.  =(%buckets-req-response-1 p.cage.sign)  cor
+  =/  answer  !<(req-response:b q.cage.sign)
+  ?:  |(=(%bucket-put stage.item) ?=(%pending -.body.answer))  cor
+  =/  finish  =(%bucket-finish stage.item)
+  ?.  =((sham [id ?:(finish %finish-upload %begin-upload)]) request-id.answer)  cor
+  ?:  ?=(%error -.body.answer)
+    ?:  &(finish =(%unknown type.body.answer))
+      (end-upload id 'bucket host did not confirm publication')
+    (close-upload id (cat 3 'failed: bucket host reported ' type.body.answer))
+  ?:  finish
+    ?.  ?=(%ok -.body.answer)  (end-upload id 'unexpected bucket finish result')
+    (close-upload id (en:json:html (pairs:enjs:format ~[['entry_id' %s key.item]])))
+  ?.  ?=(%upload -.body.answer)  (end-upload id 'missing bucket upload grant')
+  =/  grant  upload-grant.body.answer
+  =/  req  (mole |.((bucket-request:media-lib grant mime.item bytes.item now.bowl)))
+  ?~  req
+    =.  cor  (bucket-command id [%cancel-upload session.grant 'invalid grant'])
+    (close-upload id 'failed: unusable bucket grant, no PUT sent')
+  ::  Storage identifies the reservation and key identifies its entry.
+  =/  entry  (crip (a-co:co entry-id.grant))
+  =/  next  item(stage %bucket-put, storage session.grant, key entry, bytes [0 0])
+  =.  uploads  (~(put by uploads) id next)
+  (emit [%pass /media/(scot %uv id)/bucket-put %arvo %i %request u.req [0 0]])
+::
 ++  agent-reaction
   |=  [=wire =sign:agent:gall]
   ^+  cor
@@ -3832,6 +4055,8 @@
   ?:  &(=(~ p.sign) =('pending: awaiting native Notes result' body.u.receipt))
     %-  emit
     [%pass /tlon-notes/(scot %uv id) %agent [our.bowl %notes] %watch /v1/request/(scot %uv id)]
+  ?:  &(=(~ p.sign) =(waiting:~(. invite-link bowl) body.u.receipt))
+    (invite-read id)
   ?:  &(=(~ p.sign) (group-pending body.u.receipt))
     (group-read id (add now.bowl ~s5))
   =/  body
@@ -3839,7 +4064,30 @@
     ?:  =('browser_share' name.call.request.u.receipt)
       'failed: Messenger rejected the Open browser card'
     (cat 3 'failed: native Tlon rejected the action; ' (error-text:~(. hook-tool bowl) u.p.sign))
+  =?  cor  =('browser_share' name.call.request.u.receipt)
+    (observe-browser id %resolved ?~(p.sign %shared %failed))
   (finish-tool id body)
+::
+::  Recheck authority and the local token. Never send a second describe.
+++  invite-read
+  |=  id=@uv
+  ^+  cor
+  =/  prior  (~(get by tool-receipts) id)
+  ?~  prior  cor
+  =/  link  ~(. invite-link bowl)
+  ?.  &(=(%sending stage.u.prior) =(waiting:link body.u.prior))  cor
+  ?~  (tool-authority request.u.prior)
+    (finish-tool id 'rejected: invite link access changed')
+  =/  args  (need (de:json:html args.call.request.u.prior))
+  =/  outcome  (mole |.((run:link args /tlon-tool/(scot %uv id))))
+  ?~  outcome  (finish-tool id 'error: could not read the invite link')
+  ?:  =(waiting:link body.u.outcome)
+    ?:  (gte now.bowl (add at.u.prior ~s10))
+      (finish-tool id '{"status":"pending","note":"Check create_invite_link later."}')
+    (emit [%pass /invite-read/(scot %uv id) %arvo %b %wait (add now.bowl ~s1)])
+  ?~  effect.u.outcome  (finish-tool id body.u.outcome)
+  =.  tool-receipts  (~(put by tool-receipts) id u.prior(body body.u.outcome))
+  (emit u.effect.u.outcome)
 ::
 ++  group-pending
   |=  body=@t
@@ -4105,7 +4353,14 @@
         %api-key  'error: unexpected native Notes response'
         %ok
       =/  args  (need (de:json:html args.call.request.u.receipt))
-      ?.  ?&  =('create_note' (required:tlon-spec args 'action' 32))
+      =/  action  (required:tlon-spec args 'action' 32)
+      ?:  ?&  =('import_notes' action)
+              ?=([%update * @ ?(%note %folder) @ %created *] r-notes.body.response)
+          ==
+        =/  last  id.u-notebook.update.r-notes.body.response
+        =/  result  (mole |.((imported:imports args last)))
+        (fall result 'saved: native Notes confirmed the import. Check list_notes for IDs.')
+      ?.  ?&  =('create_note' action)
               ?=([%update * @ %note @ %created *] r-notes.body.response)
           ==
         'saved: native Notes confirmed the action'
@@ -4861,6 +5116,8 @@
   ?:  ?=(%dm-invite -.event)
     ?.  ?=(%ship -.whom.event)  cor
     ?~  (place-grants p.whom.event ~)  cor
+    ::  Activity can outlive Chat. Do not queue an RSVP while it is paused.
+    ?.  chat-running:messenger  cor
     (accept-invitation p.whom.event)
   (admit-message event)
 ::

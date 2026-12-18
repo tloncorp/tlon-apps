@@ -29,7 +29,7 @@ const model = createServer(async (req, res) => {
 })
 const storage = createServer(async (req, res) => {
   const chunks = []; for await (const part of req) chunks.push(part)
-  puts.push({ url: req.url, data: Buffer.concat(chunks), type: req.headers['content-type'] })
+  puts.push({ method: req.method, url: req.url, data: Buffer.concat(chunks), type: req.headers['content-type'] })
   res.writeHead(200); res.end()
 })
 const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -104,6 +104,13 @@ try {
     const history = await invoke('history', target, 'read')
     const post = history.messages.find((p) => p.text.startsWith(slug)); assert.ok(post)
     assert.equal(post.text_truncated, true)
+    const mine = await invoke('history', { ...target, actor: ship, after: '2000-01-01' }, 'read')
+    assert.ok(mine.messages.some((item) => item.message_id === post.message_id))
+    for (const filter of [{ actor: peer }, { before: '2000-01-01' }]) {
+      const filtered = await invoke('search_history', { ...target, query: slug, ...filter }, 'read')
+      assert.ok(!filtered.messages.some((item) => item.message_id === post.message_id))
+    }
+    await invoke('history', { ...target, before: 'yesterday' }, 'error')
     const missing = target.ship ? `${ship}/~2000.01.01` : '~2000.01.01'
     for (const action of ['get_message', 'history_around']) {
       assert.match(await invoke(action, { ...target, message_id: missing }, 'error'), /^error: that post is not there/)
@@ -200,6 +207,9 @@ try {
     const deleteReceipt = await invoke('delete_message', { ...target, message_id: post.message_id, confirm: post.message_id })
     assert.ok(deleteReceipt.includes(`(by ${ship})`), `delete receipt should name author: ${deleteReceipt}`)
     assert.match(await invoke('get_message', { ...target, message_id: post.message_id }, 'error'), /^error: that post is not there/)
+    const reaction = { ...target, parent: post.message_id, emoji: '🧪' }
+    assert.match(await invoke('react', { ...reaction, message_id: post.message_id }, 'error'), /^error: that post is not there/)
+    assert.match(await invoke('react', { ...reaction, message_id: reply.message_id }, 'error'), /^error: the post that reply belongs to is not there/)
     if (!target.ship) {
       await refused({ citation: `/1/chan/${channel}/msg/${plainId}` }, 'error: that post is not there; it may have been deleted. Ask for another reference or for the text')
       await refused({ citation: replyCitation }, 'error: the post that reply belongs to is not there; it may have been deleted. Ask for another reference or for the text')
@@ -217,15 +227,21 @@ try {
   await invoke('send_club', { club, text: `${slug} group DM` })
   const clubHistory = await invoke('club_history', { club }, 'read')
   const clubPost = clubHistory.messages.find((p) => p.text === `${slug} group DM`); assert.ok(clubPost)
-  await invoke('send_club', { club, parent: clubPost.message_id, text: 'group DM reply' })
-  assert.ok((await invoke('club_history', { club, parent: clubPost.message_id }, 'read')).messages.some((p) => p.text === 'group DM reply'))
+  const replyText = `${slug} group DM reply`
+  await invoke('send_club', { club, parent: clubPost.message_id, text: replyText })
+  const thread = await invoke('club_history', { club, parent: clubPost.message_id }, 'read')
+  const clubReply = thread.messages.find((p) => p.text === replyText); assert.ok(clubReply)
   assert.ok((await invoke('search_club_history', { club, query: slug }, 'read')).messages.length)
   assert.equal((await invoke('get_club_message', { club, message_id: clubPost.message_id }, 'read')).text, `${slug} group DM`)
-  const clubReply = (await invoke('club_history', { club, parent: clubPost.message_id }, 'read')).messages.find((p) => p.text === 'group DM reply')
-  assert.equal((await invoke('get_club_message', { club, parent: clubPost.message_id, message_id: clubReply.message_id }, 'read')).text, 'group DM reply')
+  const search = await invoke('search_history', { scope: 'all', query: replyText }, 'read')
+  const hit = search.results.find((p) => p.club === club && p.message_id === clubReply.message_id)
+  assert.equal(hit?.parent, clubPost.message_id)
+  const target = { club: hit.club, message_id: hit.message_id, parent: hit.parent }
+  assert.match(await invoke('get_message', target, 'error'), /^error: invalid_arg\(club\).*get_club_message.*parent/)
+  assert.equal((await invoke('get_club_message', target, 'read')).text, replyText)
   const clubNative = Object.values((await scry(`chat/v4/club/${club}/writs/newest/20/heavy`)).writs).find((p) => JSON.stringify(p.essay?.content).includes(`${slug} group DM`))
   assertBotAuthor(clubNative.essay.author, ship)
-  assertBotAuthor(Object.values(clubNative.seal.replies).find((r) => JSON.stringify(r['reply-essay'].content).includes('group DM reply'))['reply-essay'].author, ship)
+  assertBotAuthor(Object.values(clubNative.seal.replies).find((r) => JSON.stringify(r['reply-essay'].content).includes(replyText))['reply-essay'].author, ship)
   await invoke('delete_club_message', { club, parent: clubPost.message_id, message_id: clubReply.message_id, confirm: clubReply.message_id })
   await invoke('delete_club_message', { club, message_id: clubPost.message_id, confirm: clubPost.message_id })
   await invoke('get_club_message', { club, message_id: clubPost.message_id }, 'error')
@@ -285,7 +301,16 @@ try {
     assert.equal(image.content_type, 'image/png'); assert.equal(puts.length, 3)
     const downloaded = await invoke('upload_file', { url: 'https://raw.githubusercontent.com/tloncorp/tlon-apps/938f0c44d693f6f7391cca8107c7b3a40b834a01/README.md' }, 'read')
     assert.equal(downloaded.content_type, 'text/plain'); assert.equal(puts.length, 4)
+    await invoke('delete_upload', { url: upload.url, confirm: image.url }, 'error')
+    const foreign = upload.url.replace('/harness-', '/other-')
+    await invoke('delete_upload', { url: foreign, confirm: foreign }, 'error')
+    assert.equal(puts.length, 4)
+    await invoke('delete_upload', { url: upload.url, confirm: upload.url }, 'saved')
+    assert.equal(puts.length, 5)
+    assert.equal(puts.at(-1).method, 'DELETE')
+    assert.equal(puts.at(-1).url.split('?')[0], new URL(upload.url).pathname)
   }
+  await invoke('upload_to_bucket', { bucket: group, url: 'https://example.com/file' }, 'error')
   // The group's only chat is its main chat, which the app opens on, so it
   // can't be deleted; a channel that isn't the main chat can.
   assert.match(await invoke('delete_channel', { group, channel, confirm: channel }, 'error'), /set_main_chat/)

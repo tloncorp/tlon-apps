@@ -12,6 +12,13 @@
     '[{"type":"note","title":"First","text":""},{"type":"folder","title":"Folder","children":[{"type":"note","title":"Nested","text":"Body"}]}]'
   ?>  ?=(%& -.tree)
   (expect-eq !>([2 1 4]) !>((sizes:imports p.tree)))
+++  test-import-ids-skip-folders-in-creation-order
+  =/  items
+    %-  args
+    '[{"type":"folder","title":"A","children":[{"type":"note","title":"B","text":""}]},{"type":"folder","title":"C","children":[]}]'
+  %+  expect-eq
+    !>((de:json:html '{"status":"saved","count":1,"notes":[{"note_id":"42","revision":"0"}]}'))
+  !>((de:json:html (imported:imports items 43)))
 ++  test-import-rejects-malformed-or-lossy-payload
   =/  bad=(list @t)
     :~  '[]'  '{}'  '[{"type":"note","title":"A"}]'
@@ -160,6 +167,27 @@
           =(`0 (find "error: not_found(folder)" (trip body.source)))
           ?=([~ @ %notebook * %folder %4 %move %1] action.allowed)
           =(`[0v1 %notebook [~nec %book] %folder 3 %move 4] action.remote)
+      ==
+::
+++  test-invalid-note-ids-name-the-field-without-dispatching-a-write
+  =/  invalid
+    |=  [action=@t value=json source=tape]
+    =/  args
+      %-  pairs:enjs:format
+      ~[['action' %s action] ['notebook' %s '~lux/book'] ['note_id' value]]
+    =/  out  (notes-request args |)
+    ?&  =(~ action.out)
+        =(`0 (find "error: invalid_arg(note_id)" (trip body.out)))
+        ?=(^ (find source (trip body.out)))
+    ==
+  %-  expect
+  !>  ?&  (invalid 'get_note' [%s 'abc'] "list_notes")
+          (invalid 'get_note' ~ "list_notes")
+          (invalid 'note_revisions' [%s '0'] "list_notes")
+          (invalid 'delete_note' [%s '02'] "list_notes")
+          (invalid 'edit_note' [%n '2'] "list_notes")
+          (invalid 'get_note_publication' [%s 'bogus'] "list_published_notes")
+          (invalid 'get_note_publication' ~ "list_published_notes")
       ==
 ::
 ++  test-remote-writes-check-confirmation-without-requiring-a-local-note

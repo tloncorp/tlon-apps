@@ -73,12 +73,10 @@ export async function createGroupFromTemplate(
   const currentUserId = api.getCurrentUserId();
   const groupSlug = getRandomId();
   const groupId = `${currentUserId}/${groupSlug}`;
-  const groupIconUrl = logic.getRandomDefaultPersonalGroupIcon();
 
   const newGroup: db.Group = {
     id: groupId,
     title: params.title ?? template.title,
-    iconImage: groupIconUrl,
     currentUserIsMember: true,
     isPersonalGroup: false,
     hostUserId: currentUserId,

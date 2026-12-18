@@ -175,7 +175,9 @@ grants nothing. The model uses:
 
 - `list_mcp_servers()` to discover granted, enabled server IDs and names;
 - `list_mcp_tools(server)` to request JSON-RPC `tools/list`;
+- `describe_mcp_tool(server, name)` to retrieve a full definition from `tools/list`
 - `call_mcp_tool(server, name, arguments)` to request JSON-RPC `tools/call`.
+  Pass `arguments` as a JSON object string, including `"{}"` for no inputs.
 
 A turn that carries a hand's reference (see
 [context and memory](context-and-memory.md)) also lists, after it, the
@@ -187,12 +189,12 @@ turn whose reference and list together would pass the reference's
 12,288-byte limit get none.
 
 The model discovers a server's current schema only when needed, keeping remote
-tool catalogs out of every prompt. `list_mcp_tools` without `name` returns a
+tool catalogs out of every prompt. `list_mcp_tools` returns a
 page of at most 50 tools and 12,000 bytes of summaries (name and a description
 clipped to 160 bytes); when every tool on that page has an `inputSchema` object and
 their full definitions (name, description and `inputSchema`) also fit 12,000
 bytes, it returns those instead,
-and its `hint` says which form it returned. With `name` it returns that one
+and its `hint` says which form it returned. `describe_mcp_tool` returns one
 tool's full definition. Paging and the 256 KiB bound on a server's catalog are
 the same either way. Peer tool discovery always returns summaries. Headers are
 sent only to the configured URL.

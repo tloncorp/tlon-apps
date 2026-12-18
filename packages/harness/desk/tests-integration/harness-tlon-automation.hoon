@@ -5,6 +5,7 @@
 /-  t=harness-tlon, c=harness-cron, hh=harness-hand, sa=steward-automation,
     steward-gateway, ad=harness-adapter, h=harness, g=groups-ver,
     d=channels-ver, cv=chat-ver, ac=acp
+/+  restore=harness-restore
 /+  *test-agent, schedule=harness-schedule, continuity=harness-tlon-continuity,
     hj=harness-json, migrate=harness-tlon-migrate, p=harness-tlon-policy,
     hd=harness-hand, calendar=harness-cron, automation=harness-tlon-automation
@@ -47,6 +48,10 @@
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  loaded=(list card)  bind:m  (load-only saved running lease left)
+  ?~  owner.policy.saved  (pure:m loaded)
+  ?~  (configures loaded)  (pure:m loaded)
+  ;<  opened=(list card)  bind:m  (configure-ack u.owner.policy.saved)
+  =.  loaded  (weld loaded opened)
   ;<  =bowl  bind:m  get-bowl
   ?.  (~(has by wex.bowl) [/steward/dispatch ~zod %steward])  (pure:m loaded)
   ;<  acked=(list card)  bind:m  dispatch-ack
@@ -69,6 +74,10 @@
   ;<  ~  bind:m  (set-scry-gate (scries-left running lease left))
   ;<  *  bind:m  (do-load adapter `!>(saved))
   (do-arvo /boot [%behn %wake ~])
+::
+++  configure-ack
+  |=  owner=@p
+  (do-agent /steward/configure/(scot %p owner) [~zod %steward] [%poke-ack ~])
 ::
 ++  dispatch-ack
   (do-agent /steward/dispatch [~zod %steward] [%watch-ack ~])
@@ -168,7 +177,7 @@
   ^-  (list card)
   %+  skim  cards
   |=  =card
-  ?=([%pass [%steward %configure ~] %agent [@ %steward] %poke *] card)
+  ?=([%pass [%steward %configure @ ~] %agent [@ %steward] %poke *] card)
 ::
 ++  answers
   |=  cards=(list card)
@@ -257,6 +266,17 @@
   ?>  ?=(%b -.held)
   (pure:m p.held)
 ::
+++  test-restore-clears-only-a-task-list-the-hand-already-owns
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  bak  (saved `~nec)
+  ;<  held=(list card)  bind:m  (boot-left (hand:restore bak ~ now) & & `left-behind)
+  ;<  ~  bind:m  (ex-equal !>((lent (projections held))) !>(0))
+  =.  projected.automation.bak  &
+  ;<  sent=(list card)  bind:m  (boot-left (hand:restore bak ~ now) & & `left-behind)
+  (ex-equal !>((projections sent)) !>(`(list (list identified-task:v1:sa))`~[~]))
+::
 ++  test-a-steward-with-no-entry-or-an-empty-one-is-projected-at-once
   %-  eval-mare
   =/  m  (mare ,~)
@@ -331,6 +351,8 @@
   ;<  ~  bind:m  (ex-equal !>((projections caz)) !>(none))
   ::  A kick and a new watch project again, still without a read.
   ;<  caz=(list card)  bind:m  (do-agent /steward/dispatch [~zod %steward] [%kick ~])
+  ;<  ~  bind:m  (ex-equal !>((lent (configures caz))) !>(1))
+  ;<  caz=(list card)  bind:m  (configure-ack ~nec)
   ;<  ~  bind:m  (ex-equal !>((watches caz)) !>(`(list wire)`~[/steward/dispatch]))
   ;<  caz=(list card)  bind:m  dispatch-ack
   (ex-equal !>((projections caz)) !>(none))
@@ -365,6 +387,10 @@
   ;<  *  bind:m  (schedules web)
   ;<  caz=(list card)  bind:m  (set-owner ~bus)
   ;<  ~  bind:m  (ex-equal !>((lent (projections caz))) !>(0))
+  ;<  stale=(list card)  bind:m  (configure-ack ~nec)
+  ;<  ~  bind:m  (ex-cards stale ~)
+  ;<  *  bind:m  (configure-ack ~bus)
+  ;<  *  bind:m  dispatch-ack
   ;<  caz=(list card)  bind:m  schedule-watch
   ;<  ~  bind:m  (ex-equal !>((lent (projections caz))) !>(0))
   ;<  caz=(list card)  bind:m  (schedules (~(put by web) 0v4 (job 0v4 'tlon' '~bus')))
@@ -383,6 +409,8 @@
   ;<  caz=(list card)  bind:m  (load-only (saved `~nec) & | ~)
   ;<  ~  bind:m  (ex-equal !>((lent (configures caz))) !>(1))
   ;<  ~  bind:m  (ex-equal !>((lent (leases caz))) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((watches caz)) !>(`(list wire)`~))
+  ;<  caz=(list card)  bind:m  (configure-ack ~nec)
   ;<  ~  bind:m
     (ex-equal !>((watches caz)) !>(`(list wire)`~[/steward/schedules /steward/dispatch]))
   (ex-equal !>((projections caz)) !>(`(list (list identified-task:v1:sa))`~))
@@ -410,6 +438,7 @@
   ;<  caz=(list card)  bind:m  (load-only (saved `~nec) & | ~)
   ;<  ~  bind:m  (ex-equal !>((lent (configures caz))) !>(1))
   ;<  ~  bind:m  (ex-equal !>((lent (leases caz))) !>(1))
+  ;<  *  bind:m  (configure-ack ~nec)
   ;<  caz=(list card)  bind:m  (do-agent /steward/dispatch [~zod %steward] refusal)
   ;<  ~  bind:m  (ex-rejection caz 'steward_automation')
   ::  Steward has taken the lease.
@@ -430,7 +459,8 @@
   ::  A reload asks once more, and its refusal again emits only telemetry.
   ;<  =vase  bind:m  get-save
   ;<  *  bind:m  (do-load adapter `vase)
-  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  caz=(list card)  bind:m  (configure-ack ~nec)
   ;<  ~  bind:m  (ex-equal !>((watches caz)) !>(`(list wire)`~[/steward/dispatch]))
   ;<  ~  bind:m  (ex-equal !>((projections caz)) !>(`(list (list identified-task:v1:sa))`~))
   ;<  caz=(list card)  bind:m  (do-agent /steward/dispatch [~zod %steward] refusal)
@@ -464,6 +494,8 @@
   ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  ~  bind:m  (ex-equal !>((lent (configures caz))) !>(1))
   ;<  ~  bind:m  (ex-equal !>((lent (leases caz))) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((watches caz)) !>(`(list wire)`~))
+  ;<  caz=(list card)  bind:m  (configure-ack ~nec)
   ;<  ~  bind:m
     (ex-equal !>((watches caz)) !>(`(list wire)`~[/steward/schedules /steward/dispatch]))
   ;<  ~  bind:m  (ex-equal !>((projections caz)) !>(`(list (list identified-task:v1:sa))`~))
@@ -662,6 +694,36 @@
   ;<  ~  bind:m  (refuses [%update '0v77' *task:v1:sa] %not-found)
   ;<  ~  bind:m  (refuses [%delete '0v77'] %not-found)
   (refuses [%delete '0v2'] %not-found)
+::  The head has added the job; the hand still owes the pause. A replay
+::  two minutes later must use the same hourly anchor and finish disabling it.
+++  test-restore-holds-a-disabled-create-and-replays-its-original-add
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  edit  (create [%every `~h1 ~] `'Brief me' ~)
+  ?>  ?=(%create -.edit)
+  =.  enabled.task.edit  `|
+  ;<  *  bind:m  (boot `~nec & &)
+  ;<  sent=(list card)  bind:m  (dispatch 0v9 edit)
+  =/  actions  (requests sent)
+  ?>  ?=([[%add *] ~] actions)
+  =/  job  (create:schedule i.actions ['tlon' 'dm/~nec' 'nec-dm' ~['~nec'] &] ~ now)
+  ;<  =vase  bind:m  get-save
+  =/  bak  !<(state-14:t vase)
+  =/  held  (schedule:restore job now (~(get by (holds:restore bak)) 0v9))
+  ;<  ~  bind:m  (ex-equal !>(state.held) !>(%paused))
+  =/  jobs  (my ~[[0v9 held]])
+  =/  later  (add now ~m2)
+  =/  restored  (hand:restore bak jobs later)
+  ;<  *  bind:m  (boot-from restored & &)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now later)))
+  ;<  replay=(list card)  bind:m  (dispatch 0v9 edit)
+  ;<  ~  bind:m  (ex-equal !>((requests replay)) !>(actions))
+  ;<  next=(list card)  bind:m  (head-result 0v9 [%& ~])
+  ;<  ~  bind:m  (ex-equal !>((requests next)) !>(`(list action:c)`~[[%pause 0v9]]))
+  ;<  done=(list card)  bind:m  (head-result 0v9 [%& ~])
+  (ex-equal !>((answers done)) !>(`(list response:v1:sa)`~[[0v9 %created '0v9']]))
+::
 ::  Steward replays unanswered commands to a new subscriber. One already
 ::  applying is not sent again, and a replay after the answer repeats the
 ::  same create, which the head answers with the job it already made.
@@ -695,8 +757,31 @@
   ;<  *  bind:m  (schedules snapshot)
   ;<  caz=(list card)  bind:m  (dispatch 0v9 [%update '0v1' %*(. *task:v1:sa enabled `|)])
   ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~[[%pause 0v1]]))
+  ;<  saved=vase  bind:m  get-save
+  =/  holds  (holds:restore !<(state-14:t saved))
+  ;<  ~  bind:m  (ex-equal !>((~(get by holds) 0v1)) !>(`~nec))
   ;<  caz=(list card)  bind:m  (head-result 0v9 [%& ~])
+  ;<  saved=vase  bind:m  get-save
+  ;<  ~  bind:m  (ex-equal !>((holds:restore !<(state-14:t saved))) !>(~))
   (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~[[0v9 %updated '0v1']]))
+::
+++  test-restore-holds-deletion-and-an-edit-that-switches-the-task-off
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  patch  %*(. *task:v1:sa payload `[`'agentTurn' `'Changed' ~], enabled `|)
+  ;<  *  bind:m  (boot `~nec & &)
+  ;<  *  bind:m  (schedules snapshot)
+  ;<  *  bind:m  (dispatch 0v9 [%update '0v1' patch])
+  ;<  saved=vase  bind:m  get-save
+  =/  held  (my ~[[0v1 ~nec]])
+  ;<  ~  bind:m  (ex-equal !>((holds:restore !<(state-14:t saved))) !>(held))
+  ;<  *  bind:m  (head-result 0v9 [%| 'Refused'])
+  ;<  saved=vase  bind:m  get-save
+  ;<  ~  bind:m  (ex-equal !>((holds:restore !<(state-14:t saved))) !>(~))
+  ;<  *  bind:m  (dispatch 0va [%delete '0v1'])
+  ;<  saved=vase  bind:m  get-save
+  (ex-equal !>((holds:restore !<(state-14:t saved))) !>(held))
 ::
 ++  test-a-head-refusal-finalizes-harness-error
   %-  eval-mare
@@ -1241,6 +1326,53 @@
   %+  ex-equal  !>((silt (requests caz)))
   !>((silt ~[(brief-add 0v9 owner-dm) (brief-add 0va owner-dm)]))
 ::  Steward replays an unanswered command to a new subscriber.
+::
+++  test-a-pending-steward-create-reaches-the-moon-only-after-restore
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  sponsor=@p  ~sampel-palnet
+  =/  moon=@p  (add sponsor (bex 32))
+  =/  pending=dispatch:v1:sa  [0v9 (brief (scot %p sponsor))]
+  =/  reads
+    |=  running=?
+    |=  p=path
+    ^-  (unit vase)
+    ?:  ?=([%j *] p)  `!>(sponsor)
+    ?:  ?=([%gx @ %harness @ %restore @ %noun ~] p)  `!>(&)
+    ((scries running &) p)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our moon, src moon)))
+  ;<  *  bind:m  (do-init %harness-tlon adapter)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now now)))
+  ;<  ~  bind:m  (set-scry-gate (reads |))
+  ;<  first=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((watches first)) !>(`(list wire)`~))
+  ;<  saved=vase  bind:m  get-save
+  =/  live  !<(state-14:t saved)
+  ;<  ~  bind:m  (ex-equal !>(owner.policy.live) !>(`sponsor))
+  =/  data  *$>(%live egg:gall)
+  =.  data  data(p.beak moon, +.old-state !>(live))
+  ;<  *  bind:m  (do-poke %egg-any !>(`egg-any:gall`[%20 data]))
+  ;<  cg=cage  bind:m  (got-peek /x/restore)
+  =/  ticket  (need !<((unit @uv) q.cg))
+  ;<  *  bind:m  (do-poke %harness-restore !>([ticket *schedules:c]))
+  ;<  booted=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((watches booted)) !>(`(list wire)`~))
+  ::  Steward resumes with a live gateway lease and replays on subscription.
+  ;<  ~  bind:m  (set-scry-gate (reads &))
+  ;<  resumed=(list card)  bind:m  (do-agent /steward/gateway [moon %steward] [%watch-ack ~])
+  ;<  ~  bind:m  (ex-equal !>((lent (configures resumed))) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((watches resumed)) !>(`(list wire)`~))
+  ;<  ~  bind:m  (ex-equal !>((lent (projections resumed))) !>(0))
+  =/  confirm  /steward/configure/(scot %p sponsor)
+  ;<  ready=(list card)  bind:m  (do-agent confirm [moon %steward] [%poke-ack ~])
+  ;<  ~  bind:m  (ex-equal !>((watches ready)) !>(`(list wire)`~[/steward/schedules /steward/dispatch]))
+  ;<  *  bind:m  (do-agent /steward/dispatch [moon %steward] [%watch-ack ~])
+  ;<  caz=(list card)  bind:m
+    (do-agent /steward/dispatch [moon %steward] [%fact %steward-automation-dispatch-1 !>(pending)])
+  =/  created  (head-acts caz)
+  ?>  ?=([[%new-with-suffix *] ~] created)
+  (ex-equal !>(sid.i.created) !>((sid-of [%dm sponsor ~])))
 ::
 ++  test-a-replayed-create-while-opening-is-not-started-twice
   %-  eval-mare

@@ -574,6 +574,18 @@
   :-  (ex-poke /deputy/response [peer %steward] %notes-response-1 !>(res))
   (ex-reply %done ~)
 ::
+++  test-deputy-logs-a-notebook-watch-nack-and-confirms-creation
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
+  ;<  *  bind:m  ((do-as peer) (do-command notebook))
+  ;<  *  bind:m  (do-agent book-wire [~dev %notes] %poke-ack ~)
+  ;<  caz=(list card)  bind:m  (do-agent book-wire [~dev %notes] %watch-ack `why)
+  ;<  ~  bind:m  (ex-cards caz (ex-reply %done ~))
+  (ex-equal !>((got-logs caz)) !>(`(list [volume:v1:lg @t])`~[[%warn 'Notebook Watch Nacked']]))
+::
 ++  test-deputy-closes-a-silent-notebook-watch-after-creation
   %-  eval-mare
   =/  m  (mare ,~)

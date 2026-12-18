@@ -795,6 +795,25 @@
       (expect-eq !>(upgraded) !>(prompts.loaded))
       (expect-eq !>((compose-prompts:policy upgraded)) !>(system.defaults.loaded))
   ==
+++  test-a-load-refreshes-only-exact-copies-of-the-mcp-summaries-prompt
+  =/  old  mcp-summaries-system:storage
+  =/  p  populated
+  =.  prompts.p  (~(put by prompts.p) %'AGENTS.md' old)
+  =.  system.defaults.p  (compose-prompts:policy prompts.p)
+  =.  peer-base.p  `defaults.p(system old)
+  =/  loaded  (load:storage !>(p))
+  =/  upgraded  (~(put by prompts.p) %'AGENTS.md' default-system:policy)
+  =/  edited  (cat 3 old ' Answer in French.')
+  =.  prompts.p  (~(put by prompts.p) %'AGENTS.md' edited)
+  =.  system.defaults.p  (compose-prompts:policy prompts.p)
+  =/  custom  (load:storage !>(p))
+  ;:  weld
+      (expect-eq !>(upgraded) !>(prompts.loaded))
+      (expect-eq !>((compose-prompts:policy upgraded)) !>(system.defaults.loaded))
+      (expect-eq !>(default-system:policy) !>(system:(need peer-base.loaded)))
+      (expect-eq !>(prompts.p) !>(prompts.custom))
+      (expect-eq !>(system.defaults.p) !>(system.defaults.custom))
+  ==
 ::  Only an exact copy of a stock default was installed rather than written.
 ++  test-an-edited-agents-layer-is-left-alone
   =/  p  populated

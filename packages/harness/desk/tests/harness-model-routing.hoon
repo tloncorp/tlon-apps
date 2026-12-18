@@ -1,7 +1,8 @@
 /-  h=harness, *harness-store, d=story
 /+  *test, routing=harness-model-routing, hp=harness-provider, j=harness-workspace-json,
     hj=harness-json, storage=harness-store, policy=harness-defaults, hl=harness,
-    context=harness-model-context, story=harness-tlon-story
+    context=harness-model-context, story=harness-tlon-story,
+    attachment=harness-tlon-attachment
 |%
 ++  hotdog  'https://storage.example.com/~zod/2026.12.2/hotdog.JPG'
 ++  pictured
@@ -40,7 +41,8 @@
     :~  (pictured '' 'http://storage.example.com/hotdog.png')
         (pictured '' 'https://user:secret@storage.example.com/hotdog.png')
         (pictured '' 'https://hotdog.png')
-        (pictured '' 'https://storage.example.com/hot dog.png')
+        '[Image: https://storage.example.com/hot dog.png]'
+        (pictured '' (can 3 ~[[23 'https://storage.example'] [1 0] [8 '/a b.png']]))
         (pictured 'not ] safe' hotdog)
         (pictured 'two\0alines' hotdog)
         '[Image: https://storage.example.com/hotdog.png'
@@ -52,6 +54,13 @@
     |=  body=@t
     (expect-eq !>(`(list @t)`~) !>((image-addresses:hp body)))
   (zing [(expect-eq !>(four) !>((image-addresses:hp five))) checks])
+++  test-image-addresses-find-a-story-image-with-a-space-in-its-address
+  =/  src  'https://storage.example.com/~sampel-palnet/hot dog.png'
+  =/  encoded  'https://storage.example.com/~sampel-palnet/hot%20dog.png'
+  ;:  weld
+      (expect-eq !>(`(list @t)`~[encoded]) !>((image-addresses:hp (pictured '' src))))
+      (expect-eq !>(`(list @t)`~[encoded]) !>((image-addresses:hp (pictured 'a hot - dog' src))))
+  ==
 ++  test-image-addresses-name-images-without-a-file-extension
   =/  named=(list @t)
     :~  'https://cdn.example.com/media/abc123?format=jpg'
@@ -144,6 +153,20 @@
     |=  body=@t
     (expect-eq !>(`(list [@t @t])`~) !>((pdf-files:hp body)))
   (zing [(expect-eq !>(four) !>((pdf-files:hp five))) checks])
+++  test-pdf-files-find-a-heard-file-whose-name-has-spaces-and-dashes
+  =/  name  'Site plan - 12 ft - both sides.pdf'
+  =/  file
+    %-  pairs:enjs:format
+    :~  ['type' %s 'file']  ['version' %n '1']
+        ['fileUri' %s (cat 3 'https://storage.example/~sampel-palnet/' name)]
+        ['mimeType' %s 'application/pdf']  ['name' %s name]  ['size' %n '2621440']
+    ==
+  =/  text
+    (text-with-blob:attachment ~[[%inline ~['Summarize']]] `(en:json:html [%a ~[file]]))
+  %+  expect-eq
+    !>  ^-  (list [@t @t])
+        ~[[name 'https://storage.example/~sampel-palnet/Site%20plan%20-%2012%20ft%20-%20both%20sides.pdf']]
+  !>((pdf-files:hp text))
 ++  test-message-documents-require-a-route-that-takes-them
   =/  cfg  config:vision
   =/  chat  cfg(url 'https://models.example.com/v1/chat/completions')
@@ -195,6 +218,33 @@
       (expect !>((carries-images:hp openrouter %turn)))
       (expect !>((carries-images:hp responses %turn)))
       (expect !>((carries-images:hp anthropic %turn)))
+  ==
+++  test-openrouter-pdf-turns-ask-for-the-native-pdf-engine
+  =/  pdf  'https://storage.example.com/~zod/2026.12.2/report.pdf'
+  =/  text  (rap 3 'Summarize\0a[File: report.pdf (application/pdf, 2 MB) - ' pdf ']' ~)
+  =/  openrouter  vision
+  =.  items.openrouter  ~[[%user text]]
+  =/  pictures  openrouter(items ~[[%user (pictured 'lunch' hotdog)]])
+  =/  expected
+    (need (de:json:html '[{"id":"file-parser","pdf":{"engine":"native"}}]'))
+  =/  plugins
+    |=  body=json
+    (get:j body 'plugins')
+  ;:  weld
+      (expect-eq !>(`expected) !>((plugins (payload:hp openrouter(zdr.config &) %turn ~))))
+      (expect-eq !>(`expected) !>((plugins (payload:hp openrouter(zdr.config |) %turn ~))))
+      %+  expect-eq  !>(`expected)
+      !>((plugins (payload:hp openrouter(url.config basic-url:hp) %turn ~)))
+      (expect-eq !>(~) !>((plugins (payload:hp openrouter(items ~[[%user 'Hi']]) %turn ~))))
+      (expect !>((carries-images:hp pictures %turn)))
+      (expect-eq !>(~) !>((plugins (payload:hp pictures %turn ~))))
+      (expect-eq !>(~) !>((plugins (payload:hp openrouter %compaction ~))))
+      %+  expect-eq  !>(~)
+      !>((plugins (payload-with-images:hp openrouter %turn ~ ~ ~ ~ | |)))
+      %+  expect-eq  !>(~)
+      !>((plugins (payload:hp openrouter(url.config 'https://api.anthropic.com/v1/messages') %turn ~)))
+      %+  expect-eq  !>(~)
+      !>((plugins (payload:hp openrouter(url.config 'https://api.openai.com/v1/responses') %turn ~)))
   ==
 ++  test-tool-result-images-require-the-verified-model-and-route
   =/  cfg  builtin-config:policy

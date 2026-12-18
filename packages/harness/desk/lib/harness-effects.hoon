@@ -86,6 +86,19 @@
   |=  [id=mcp-server-id:h server=mcp-server:h]
   ?.  &(enabled.server (mcp-granted:ht id tools))  ~
   `[id name.server]
+::  +inspector-served: whether .tools reach the document inspector through
+::  a server +granted-servers lists: its own, or this ship's MCP proxy. A
+::  grant saved for a server that is now disabled, or one registered under
+::  the proxy's id at another URL, does not count.
+::
+++  inspector-served
+  |=  tools=(list tool-grant:h)
+  ^-  ?
+  %+  lien  (granted-servers tools)
+  |=  [id=mcp-server-id:h name=@t]
+  ?|  =('doc-inspector' id)
+      (aggregate:local-mcp our.bowl id (~(got by mcp-servers) id))
+  ==
 ::
 ++  current-time
   |=  now=@da
@@ -144,8 +157,9 @@
       ['unixSeconds' (numb:enjs:format seconds)]
   ==
 ::  +read-skill: a skill in .skills by name. With .guide, a name it lacks
-::  may resolve to the product guide or a browser skill on this desk.
-::  Browser skills follow the same effective grant as the browser tools.
+::  may resolve to the product guide or another skill on this desk.
+::  Those follow the turn's grants, as +granted-skills:ht finds them; the
+::  document inspector's also needs +inspector-served, as in the catalog.
 ::  The guide's page on the bot, read from the desk, ends with +bot-commands.
 ::
 ++  read-skill
@@ -158,7 +172,7 @@
   =/  missing  (cat 3 'error: no such skill: ' u.name)
   ?.  guide  missing
   =/  file=(unit path)
-    ?:  (~(has by (granted-browser-skills:ht tools)) u.name)
+    ?:  (~(has by (granted-skills:ht tools (inspector-served tools))) u.name)
       `/skills/[`@ta`u.name]/txt
     (guide-file u.name)
   ?~  file  missing
@@ -279,16 +293,17 @@
 ++  mcp-payload
   |=  call=tool-call:h
   ^-  (unit json)
-  =/  method=@t
-    ?:(=('list_mcp_tools' name.call) 'tools/list' 'tools/call')
+  =/  discovery  (mcp-discovery:ht name.call)
+  =/  tool-name  (tool-str args.call 'name')
+  ?:  &(=('describe_mcp_tool' name.call) =('' (fall tool-name '')))  ~
+  =/  method=@t  ?:(discovery 'tools/list' 'tools/call')
   =/  params=(unit json)
-    ?:  =('list_mcp_tools' name.call)
+    ?:  discovery
       `(params:mcp args.call)
-    =/  tool-name  (tool-str args.call 'name')
-    =/  arguments  (tool-str args.call 'arguments')
     ?.  &(?=(^ tool-name) !=('' u.tool-name))  ~
-    =/  parsed=(unit json)
-      ?~(arguments `(pairs:enjs:format ~) (de:json:html u.arguments))
+    =/  arguments  (tool-str args.call 'arguments')
+    ?~  arguments  ~
+    =/  parsed  (de:json:html u.arguments)
     ?.  ?=([~ %o *] parsed)  ~
     :-  ~
     %-  pairs:enjs:format
@@ -361,11 +376,31 @@
   =/  method  (~(get by p.u.parsed) 'method')
   ?:  &(?=(^ method) !=([%s 'GET'] u.method))  bad
   ?:  (~(has by p.u.parsed) 'body')  bad
+  ?~  (fetch-offset args.call)  bad
   =/  =request:http  [%'GET' p.u.url ~ ~]
   :-  %&
   :*  %pass  `wire`[%tool-2 `@ta`sid (scot %ud generation) `@ta`id.call ~]
       %arvo  %i  %request  request  [0 0]
   ==
+::  +fetch-offset: the byte offset an http_fetch call reads from, or ~ when
+::  its offset is not a decimal string. A number would otherwise read as 0.
+::
+++  fetch-offset
+  |=  args=@t
+  ^-  (unit @ud)
+  =/  parsed  (de:json:html args)
+  ?.  ?=([~ %o *] parsed)  ~
+  =/  offset  (~(get by p.u.parsed) 'offset')
+  ?.  |(?=(~ offset) ?=([~ %s *] offset))  ~
+  (mole |.((number:pages u.parsed 'offset')))
+::  +fetch-result: an http_fetch body is one page, the first 8,000 bytes or
+::  up to 24,000 from the call's offset.
+::
+++  fetch-result
+  |=  [args=@t file=mime-data:iris]
+  ^-  @t
+  =/  at  (fall (fetch-offset args) 0)
+  (plain:pages data.file at ?:(=(0 at) 8.000 24.000) type.file)
 ::  +answer-card: send a typed answer back over ames
 ::
 ++  answer-card

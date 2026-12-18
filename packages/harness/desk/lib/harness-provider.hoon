@@ -8,11 +8,12 @@
 /+  runner=harness-runner, tg=harness-tlon-guide
 |%
 +$  model-info  [id=@t context=(unit @ud)]
-::  $guide: whether a request gets +with-guide's additions, and in which form
-::  of +tlon-paragraph: %private in the owner's private conversations,
-::  %shared in any other
+::  $guide: whether a request gets +with-guide's additions, in which form
+::  of +tlon-paragraph (%private in the owner's private conversations,
+::  %shared in any other), and whether the turn's servers serve the document
+::  inspector, which lists its skill
 ::
-+$  guide  ?(%none %private %shared)
++$  guide  $@(%none [form=?(%private %shared) inspector=?])
 ::  Reported prompt usage anchors the active context. Unmeasured items reserve
 ::  one token per encoded byte. Current instructions, tools, memory and a
 ::  hand's reference are already in that report, so they aren't counted
@@ -234,19 +235,19 @@
 ::  +tlon-paragraph in .guide's form and lists Tlon's product guide in its
 ::  skills catalog, unless a skill of that name is already in .skills. The
 ::  guide's files are in the desk, read with read_skill, and only its entry
-::  is listed. A turn granted Kernel also lists the browser skills from the
-::  desk. Installed entries take precedence. These additions are stable on
-::  turns with the same grants and guide form, preserving the provider's
-::  cached prefix. None are saved.
+::  is listed. It also lists the desk's skills that +granted-skills:ht finds
+::  in the turn's grants and .guide's inspector flag. Installed entries take
+::  precedence. These additions are stable on turns with the same grants and
+::  guide value, preserving the provider's cached prefix. None are saved.
 ::
 ++  with-guide
   |=  [=view:h skills=(map @t skill:h) =guide]
   ^-  [listed=(map @t skill:h) =view:h]
   ?:  ?=(%none guide)  [skills view]
-  =.  skills  (~(uni by (granted-browser-skills:ht tools.config.view)) skills)
+  =.  skills  (~(uni by (granted-skills:ht tools.config.view inspector.guide)) skills)
   :-  ?:  (~(has by skills) name:tg)  skills
       (~(put by skills) name:tg [description:tg ''])
-  =/  paragraph  (tlon-paragraph ?=(%private guide))
+  =/  paragraph  (tlon-paragraph ?=(%private form.guide))
   =*  system  system.config.view
   view(system.config ?:(=('' system) paragraph (rap 3 ~[system '\0a\0a' paragraph])))
 ::  +tlon-paragraph: how to work as the owner's agent in Sato, what to
@@ -433,6 +434,7 @@
   ::  names and descriptions only, bodies are read on demand
   ::
   =/  catalog=?  &((lien tools.config.view |=(t=tool-grant:h =(%skills t))) !=(~ skills))
+  =/  files  (shown-documents config.view kind after.parts show)
   =/  messages=(list json)
     %-  zing
     ^-  (list (list json))
@@ -460,7 +462,6 @@
       ::
         =/  input  (chat-input config.view after.parts =(%turn kind))
         =/  images  (shown config.view kind after.parts show)
-        =/  files  (shown-documents config.view kind after.parts show)
         ?:  &(?=(~ images) ?=(~ files))  input
         ?>  &(?=([[%user *] *] after.parts) ?=(^ input))
         [(chat-user body.i.after.parts images files) t.input]
@@ -489,6 +490,17 @@
   ::  They never constrain direct providers or subscription endpoints.
   =?  base  &(zdr.config.view =('openrouter' (provider-for-url url.config.view)))
     (snoc base ['provider' (pairs:enjs:format ~[['zdr' %b &] ['data_collection' %s 'deny']])])
+  ::  OpenRouter leaves a shown PDF for the model to read itself; a model
+  ::  without file input gets the message text, which names the file.
+  =?  base  &(?=(^ files) =('openrouter' (provider-for-url url.config.view)))
+    %+  snoc  base
+    :-  'plugins'
+    :-  %a
+    :_  ~
+    %-  pairs:enjs:format
+    :~  ['id' %s 'file-parser']
+        ['pdf' (pairs:enjs:format ~[['engine' %s 'native']])]
+    ==
   (pairs:enjs:format base)
 ::  +cache-marks: whether a request marks prompt-cache breakpoints. Anthropic
 ::  caches only a prefix a request marks, by its own route or OpenRouter's;
@@ -730,11 +742,36 @@
 ++  continuation
   |=  [url=@t body=@t]
   ^-  @t
-  ?:  (anthropic-route url)  (continuation:anthropic (response:anthropic body))
+  reasoning:(response-metadata url body)
+::
++$  metadata  [reasoning=@t inference-provider=@t]
+++  response-metadata
+  |=  [url=@t body=@t]
+  ^-  metadata
+  ?:  (anthropic-route url)  [(continuation:anthropic (response:anthropic body)) '']
   ?:  (responses-route url)
-    ?:  =('openai' (provider-for-url url))  (responses-reasoning body)
+    ?:  =('openai' (provider-for-url url))  [(responses-reasoning body) '']
+    ['' '']
+  =/  direct  (de:json:html body)
+  =/  events=(list json)  ?~(direct (events:w body) ~[u.direct])
+  :-  (chat-reasoning direct events)
+  ?.  =('openrouter' (provider-for-url url))  ''
+  ::  Only OpenRouter's top-level routing label belongs in telemetry.
+  |-
+  ^-  @t
+  ?~  events  ''
+  =/  label  (str:w i.events 'provider')
+  ?:  =('' label)  $(events t.events)
+  ?:  (gth (met 3 label) 64)  ''
+  ?.  %+  levy  (trip label)
+      |=  c=@
+      ?|  &((gte c 'a') (lte c 'z'))
+          &((gte c 'A') (lte c 'Z'))
+          &((gte c '0') (lte c '9'))
+          (lien " .-_()" |=(x=@ =(x c)))
+      ==
     ''
-  (chat-reasoning body)
+  label
 ::
 ++  digest
   |=  [url=@t body=@t]
@@ -757,15 +794,14 @@
   (stream-text body (responses-route url))
 ::
 ++  chat-reasoning
-  |=  body=@t
+  |=  [direct=(unit json) events=(list json)]
   ^-  @t
-  =/  direct  (de:json:html body)
   =/  fields=json
     ?^  direct
       =/  choices  (get:w u.direct 'choices')
       ?.  ?=([~ %a ^] choices)  [%o ~]
       (fall (get:w i.p.u.choices 'message') [%o ~])
-    %+  roll  (events:w body)
+    %+  roll  events
     |=  [event=json fields=[%o p=(map @t json)]]
     ^-  [%o p=(map @t json)]
     =/  choices  (get:w event 'choices')

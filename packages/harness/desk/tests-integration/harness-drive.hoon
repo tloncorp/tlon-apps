@@ -2,7 +2,7 @@
 ::  Execute one batch against a saved fixture. Inspect cards through
 ::  test-agent and never deliver them to agents or network services.
 /-  h=harness, *harness-store
-/+  *test-agent, hl=harness, defaults=harness-defaults
+/+  *test-agent, hl=harness, defaults=harness-defaults, ht=harness-tools
 /=  head  /app/harness
 |%
 ++  test-tool-batch-shares-edits-and-preserves-deferred-identities
@@ -140,6 +140,74 @@
               [0 0]
       ==  ==
 ::
+++  test-http-fetch-pages-a-long-body-and-curl-keeps-its-own-cut
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  body=@t  (rap 3 (reap 1.000 'line 12345\0a'))
+  =/  response=client-response:iris
+    [%finished [200 ~] `['text/plain; charset=utf-8' (as-octs:mimes:html body)]]
+  =/  calls=(list tool-call:h)
+    :~  ['first' 'http_fetch' '{"url":"https://example.com/"}']
+        ['rest' 'http_fetch' '{"url":"https://example.com/","offset":"8000"}']
+        ['raw' 'curl' '{"url":"https://example.com/"}']
+    ==
+  ;<  *  bind:m  (http-batch calls |)
+  ;<  *  bind:m  (do-arvo /tool-2/batch/7/first [%iris %http-response response])
+  ;<  *  bind:m  (do-arvo /tool-2/batch/7/rest [%iris %http-response response])
+  ;<  *  bind:m  (do-arvo /tool-2/batch/7/raw [%iris %http-response response])
+  ;<  =vase  bind:m  get-save
+  =/  session  (~(got by sessions:!<(current-state vase)) 'batch')
+  =/  completed
+    %+  murn  (flop log.session)
+    |=  event=event:h
+    ^-  (unit [id=@t body=@t])
+    ?.  ?=(%tool-completed -.event)  ~
+    `[call-id.event body.event]
+  %+  ex-equal
+    !>(completed)
+  !>  ^-  (list [id=@t body=@t])
+      :~  :-  'first'
+          %+  rap  3
+          :~  'HTTP 200\0a\0a'
+              (end [3 8.000] body)
+              '\0a\0a[bytes 0-7999 of 11000, text/plain; pass offset 8000 to read on]'
+          ==
+          :-  'rest'
+          %+  rap  3
+          :~  'HTTP 200\0a\0a'
+              (rsh [3 8.000] body)
+              '\0a\0a[bytes 8000-10999 of 11000, text/plain; end of body]'
+          ==
+          ['raw' (response:curl:ht response)]
+      ==
+++  test-http-fetch-with-an-offset-into-no-body-says-it-is-past-the-end
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  response=client-response:iris  [%finished [200 ~] ~]
+  =/  calls=(list tool-call:h)
+    :~  ['start' 'http_fetch' '{"url":"https://example.com/"}']
+        ['later' 'http_fetch' '{"url":"https://example.com/","offset":"8000"}']
+    ==
+  ;<  *  bind:m  (http-batch calls |)
+  ;<  *  bind:m  (do-arvo /tool-2/batch/7/start [%iris %http-response response])
+  ;<  *  bind:m  (do-arvo /tool-2/batch/7/later [%iris %http-response response])
+  ;<  =vase  bind:m  get-save
+  =/  session  (~(got by sessions:!<(current-state vase)) 'batch')
+  =/  completed
+    %+  murn  (flop log.session)
+    |=  event=event:h
+    ^-  (unit [id=@t body=@t])
+    ?.  ?=(%tool-completed -.event)  ~
+    `[call-id.event body.event]
+  %+  ex-equal
+    !>(completed)
+  !>  ^-  (list [id=@t body=@t])
+      :~  ['start' 'HTTP 200\0a\0a']
+          :-  'later'
+          'HTTP 200\0a\0aerror: offset 8000 is past the end of the body (0 bytes)'
+      ==
 ++  test-a-fake-ship-sends-http-tools-to-local-hosts
   %-  eval-mare
   =/  m  (mare ,~)

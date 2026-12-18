@@ -67,8 +67,12 @@
       [%revoke ~]
   ==
 +$  browser-entry  [next=@da phase=browser-phase]
++$  upload-stage
+  $?  %fetch  %put  %put-no-acl  %grant  %hosted-put  %delete
+      %bucket-grant  %bucket-put  %bucket-finish
+  ==
 +$  upload
-  $:  stage=?(%fetch %put %put-no-acl %grant %hosted-put)  storage=@uv  key=@t  mime=@t
+  $:  stage=upload-stage  storage=@uv  key=@t  mime=@t
       public-url=@t  bytes=octs
   ==
 +$  route  [binding=@t phase=?(%ready %create %fence %config)]
@@ -99,8 +103,8 @@
 ::  An every schedule as Steward gave it, and the cron expression the hand
 ::  made of it. A job whose expression has since changed is shown as cron.
 +$  cadence  [interval=@dr anchor=@da expression=@t]
-::  A Steward edit still applying at the head: the head actions left to
-::  send, in order, the answer once all succeed, and the names to keep then.
+::  A Steward edit still applying at the head: the unconfirmed head
+::  actions in order, the answer once all succeed, and the names to keep then.
 ::  A create for a destination where the bot has no conversation yet waits
 ::  in .open while the hand opens one, under the owner it was planned for.
 +$  task-edit

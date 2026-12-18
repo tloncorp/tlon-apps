@@ -57,6 +57,7 @@
 /+  memory=harness-memory, memory-capture=harness-memory-capture, memory-json=harness-memory-json
 /+  memory-browser=harness-memory-browser
 /+  tz=harness-timezone
+/+  restore=harness-restore
 /+  pa=harness-proactivity, text=harness-text
 |%
 +$  card  card:agent:gall
@@ -99,6 +100,9 @@
   ==
 --
 %-  agent:dbug
+::  Pending cards and the import receipt have no meaning across a reload.
+=|  restoring=(unit [ticket=@uv ready=live-state effects=(list card)])
+=|  restored=(unit @uv)
 =|  live-state
 =*  state  -
 ^-  agent:gall
@@ -137,6 +141,8 @@
         ::  their cards pass the same login renewal before they are sent.
         ::
         =^  scheduled  state
+          ::  On install the armed wake checks authority after the hand loads.
+          ?.  settle-live  `state
           ::  Reads and transport acknowledgements cannot invalidate schedules.
           ::  Keep live effect authorization separate from maintenance cadence.
           ?.  ?|  %:  maintenance-needed:schedule-lib
@@ -176,6 +182,8 @@
         ::  Publish authority changes before notifying hands to read again.
         ::
         =^  announcements  state
+          ::  Install queues a peer refresh. Only then is the hand authoritative.
+          ?.  settle-live  `state
           ?:  =(before-access access-inputs:hc)  `state
           sync-peer-access:hc
         =.  cards  (weld cards announcements)
@@ -209,10 +217,113 @@
           (weld cards (queued:observe bowl before-hands hands))
         =^  spans  trace-clocks
           ?:  =(before-sessions sessions)  [~ trace-clocks]
-          (track:observe bowl trace-clocks before-sessions sessions cards trace-resolver:hc)
+          %:  track:observe  bowl  trace-clocks  before-sessions  sessions
+            cards  trace-resolver:hc  browser-call:effects
+          ==
         =^  cards  codex-refresh  (arm-codex-lookups:hc cards)
         [(dispatch:observe bowl (weld cards spans)) this]
   ::
+      install
+        |=  new=current-state
+        ^-  (quip card _this)
+        ::  Schedule upkeep reads hands' authority, and a hand on this desk may
+        ::  not have reloaded yet: Gall reloads the desk's agents one by one.
+        ::  When upkeep is due, wake one tick later, after every agent has loaded.
+        =/  upkeep=(unit @da)
+          ?.  ?|  (maintenance-needed:schedule-lib schedules.new ~ now.bowl |)
+                  &(on.proactivity.new !=('' wording.proactivity.new))
+              ==
+            ~
+          `+(now.bowl)
+        =.  -.state  new(corpus-wake ~, schedule-wake upkeep)
+        ::  Work sent to a summary model before this load may carry facts the
+        ::  current code would not give its conversation.
+        =.  barrier.knowledge  +(barrier.knowledge)
+        =^  count  hand-index  (reindex-counted:hd hands)
+        =.  binding-count  count
+        =.  browser-images  ~
+        =.  codex-catalog  ~
+        =.  codex-refresh  ~
+        =.  trace-clocks  ~
+        =/  beat=@da  (add now.bowl ~h1)
+        =.  heartbeat-wake  `beat
+        =.  references  ~
+        =.  unseen  ~
+        =.  wake.knowledge  ~
+        ::  Credential expiry and runner maintenance can settle queued work, which
+        ::  reads hands; defer both one tick like schedule upkeep.
+        =/  runner-upkeep=(unit @da)
+          ?.  ?|  ?=(^ jobs.runners.new)
+                  ?=(^ active.openai-auth.new)
+                  ?=(^ waiting.openai-auth.new)
+                  ?=(^ active.xai-auth.new)
+                  ?=(^ waiting.xai-auth.new)
+              ==
+            ~
+          `+(now.bowl)
+        =.  runners
+          %=  runners
+            wake  runner-upkeep
+            registry  (~(run by registry.runners) |=(r=runner:runner-types r(stream ~)))
+          ==
+        %+  finish-event  |
+        ^-  (quip card _this)
+        :_  this
+        =/  base=(list card)
+          ::  Refresh after reload, when the adapter can expose its updated trust.
+          :~  :*  %pass  /peer-access/refresh  %agent  [our.bowl dap.bowl]  %poke  %harness-action-1
+                  !>(`action:h`[%peer-refresh ~])
+              ==
+              [%pass /eyre/connect %arvo %e %connect [~ /harness-api] dap.bowl]
+              [%pass /eyre/connect %arvo %e %connect [~ /harness/runners] dap.bowl]
+              [%pass /eyre/connect %arvo %e %connect [~ /harness-project] dap.bowl]
+              [%pass /telemetry/heartbeat/(scot %da beat) %arvo %b %wait beat]
+              acp-open-card:wire-codec
+          ==
+        =?  base  ?=(^ schedule-wake.new)
+          %+  snoc
+            base
+          [%pass /schedules/(scot %da u.schedule-wake.new) %arvo %b %rest u.schedule-wake.new]
+        =?  base  ?=(^ upkeep)
+          (snoc base [%pass /schedules/(scot %da u.upkeep) %arvo %b %wait u.upkeep])
+        =?  base  ?=(^ wake.knowledge.new)
+          %+  snoc  base
+          [%pass /memory-work/(scot %da u.wake.knowledge.new) %arvo %b %rest u.wake.knowledge.new]
+        =?  base  ?=(^ wake.runners.new)
+          %+  snoc  base
+          [%pass /runner-wake/(scot %da u.wake.runners.new) %arvo %b %rest u.wake.runners.new]
+        =?  base  ?=(^ runner-upkeep)
+          (snoc base [%pass /runner-wake/(scot %da u.runner-upkeep) %arvo %b %wait u.runner-upkeep])
+        =.  base
+          (weld base (close-streams:runner-lib runners.new))
+        =.  base  (weld base refresh-model-contexts:hc)
+        ::  Gall retains subscriptions across code reloads.
+        ::  Re-establish even a retained watch: an interrupted delivery can leave
+        ::  stale transport bookkeeping. Durable ingress cursors prevent replay.
+        =.  base
+          %+  weld
+            base
+          ^-  (list card)
+          :~  [%pass /acp/watch %agent [our.bowl %acp] %leave ~]
+              acp-watch-card:wire-codec
+          ==
+        ::  The schedule feed is served on /v2 only. A subscriber to /v1, the
+        ::  hand as an earlier release left it, is kicked and watches again.
+        =.  base  (snoc base [%give %kick ~[/v1/schedule-events] ~])
+        =?  base  ?=(^ pending.workspace-notes)
+          =/  rid  (request-id:notes-lib u.pending.workspace-notes)
+          %+  snoc
+            base
+          :*  %pass  /artifact-notes/request/(scot %uv rid)  %agent  [our.bowl %notes]  %watch
+              /v1/request/(scot %uv rid)
+          ==
+        =?  base
+          &(?=(^ book.workspace-notes) !(~(has by wex.bowl) /artifact-notes/book our.bowl %notes))
+          (snoc base notes-watch:hc)
+        ::  The session mirror is gone. Leave the subscription an earlier release
+        ::  retained across this reload.
+        ?.  (~(has by wex.bowl) /harness-grub/sessions our.bowl %harness-grub)  base
+        (snoc base [%pass /harness-grub/sessions %agent [our.bowl %harness-grub] %leave ~])
   ++  on-init
     ^-  (quip card _this)
     =/  beat=@da  (add now.bowl ~h1)
@@ -237,101 +348,49 @@
   ::
   ++  on-load
     |=  old-vase=vase
-    =/  new=current-state  (load:storage old-vase)
-    ::  Schedule upkeep reads hands' authority, and a hand on this desk may
-    ::  not have reloaded yet: Gall reloads the desk's agents one by one.
-    ::  When upkeep is due, wake one tick later, after every agent has loaded.
-    =/  upkeep=(unit @da)
-      ?.  ?|  (maintenance-needed:schedule-lib schedules.new ~ now.bowl |)
-              &(on.proactivity.new !=('' wording.proactivity.new))
-          ==
-        ~
-      `+(now.bowl)
-    =.  -.state  new(corpus-wake ~, schedule-wake upkeep)
-    ::  Work sent to a summary model before this load may carry facts the
-    ::  current code would not give its conversation.
-    =.  barrier.knowledge  +(barrier.knowledge)
-    =^  count  hand-index  (reindex-counted:hd hands)
-    =.  binding-count  count
-    =.  browser-images  ~
-    =.  codex-catalog  ~
-    =.  codex-refresh  ~
-    =.  trace-clocks  ~
-    =/  beat=@da  (add now.bowl ~h1)
-    =.  heartbeat-wake  `beat
-    =.  references  ~
-    =.  unseen  ~
-    =.  wake.knowledge  ~
-    ::  Credential expiry and runner maintenance can settle queued work, which
-    ::  reads hands; defer both one tick like schedule upkeep.
-    =/  runner-upkeep=(unit @da)
-      ?.  ?|  ?=(^ jobs.runners.new)
-              ?=(^ active.openai-auth.new)
-              ?=(^ waiting.openai-auth.new)
-              ?=(^ active.xai-auth.new)
-              ?=(^ waiting.xai-auth.new)
-          ==
-        ~
-      `+(now.bowl)
-    =.  runners
-      runners(wake runner-upkeep, registry (~(run by registry.runners) |=(r=runner:runner-types r(stream ~))))
-    %+  finish-event  |
-    ^-  (quip card _this)
-    :_  this
-    =/  base=(list card)
-      ::  Refresh after reload, when the adapter can expose its updated trust.
-      :~  :*  %pass  /peer-access/refresh  %agent  [our.bowl dap.bowl]  %poke  %harness-action-1
-              !>(`action:h`[%peer-refresh ~])
-          ==
-          [%pass /eyre/connect %arvo %e %connect [~ /harness-api] dap.bowl]
-          [%pass /eyre/connect %arvo %e %connect [~ /harness/runners] dap.bowl]
-          [%pass /eyre/connect %arvo %e %connect [~ /harness-project] dap.bowl]
-          [%pass /telemetry/heartbeat/(scot %da beat) %arvo %b %wait beat]
-          acp-open-card:wire-codec
-      ==
-    =?  base  ?=(^ schedule-wake.new)
-      %+  snoc
-        base
-      [%pass /schedules/(scot %da u.schedule-wake.new) %arvo %b %rest u.schedule-wake.new]
-    =?  base  ?=(^ upkeep)
-      (snoc base [%pass /schedules/(scot %da u.upkeep) %arvo %b %wait u.upkeep])
-    =?  base  ?=(^ wake.knowledge.new)
-      %+  snoc  base
-      [%pass /memory-work/(scot %da u.wake.knowledge.new) %arvo %b %rest u.wake.knowledge.new]
-    =?  base  ?=(^ wake.runners.new)
-      %+  snoc  base
-      [%pass /runner-wake/(scot %da u.wake.runners.new) %arvo %b %rest u.wake.runners.new]
-    =?  base  ?=(^ runner-upkeep)
-      (snoc base [%pass /runner-wake/(scot %da u.runner-upkeep) %arvo %b %wait u.runner-upkeep])
-    =.  base
-      (weld base (close-streams:runner-lib runners.new))
-    =.  base  (weld base refresh-model-contexts:hc)
-    ::  Gall retains subscriptions across code reloads.
-    ::  Re-establish even a retained watch: an interrupted delivery can leave
-    ::  stale transport bookkeeping. Durable ingress cursors prevent replay.
-    =.  base
-      %+  weld
-        base
-      `(list card)`~[[%pass /acp/watch %agent [our.bowl %acp] %leave ~] acp-watch-card:wire-codec]
-    ::  The schedule feed is served on /v2 only. A subscriber to /v1, the
-    ::  hand as an earlier release left it, is kicked and watches again.
-    =.  base  (snoc base [%give %kick ~[/v1/schedule-events] ~])
-    =?  base  ?=(^ pending.workspace-notes)
-      =/  rid  (request-id:notes-lib u.pending.workspace-notes)
-      %+  snoc
-        base
-      :*  %pass  /artifact-notes/request/(scot %uv rid)  %agent  [our.bowl %notes]  %watch
-          /v1/request/(scot %uv rid)
-      ==
-    =?  base
-      &(?=(^ book.workspace-notes) !(~(has by wex.bowl) /artifact-notes/book our.bowl %notes))
-      (snoc base notes-watch:hc)
-    ::  The session mirror is gone. Leave the subscription an earlier release
-    ::  retained across this reload.
-    ?.  (~(has by wex.bowl) /harness-grub/sessions our.bowl %harness-grub)  base
-    (snoc base [%pass /harness-grub/sessions %agent [our.bowl %harness-grub] %leave ~])
+    (install (load:storage old-vase))
   ++  on-poke
     |=  [=mark =vase]
+    ?:  =(%egg-any mark)
+      ?>  =(our.bowl src.bowl)
+      ?>  &(=(~ restoring) =(~ restored))
+      =/  saved  (unpack:restore bowl vase)
+      =/  staged
+        .^((unit @uv) %gx /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/restore/noun)
+      ~|  %stage-harness-tlon-egg-first
+      ?>  ?=(^ staged)
+      =/  ticket  u.staged
+      =/  plan
+        .^  plan:restore  %gx
+          /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/restore/plan/noun
+        ==
+      =/  bak  (head:restore -.state (load:storage saved) our.bowl now.bowl sends.plan)
+      ::  Prepare the complete installation before asking the hand to
+      ::  commit. A failed load cannot leave the hand running alone.
+      =/  installed  (install bak)
+      =/  prepared
+        =.  state  state.+.installed
+        (restore-schedules:hc pauses.plan)
+      =/  jobs  schedules.+.prepared
+      =/  waits
+        %+  turn  ~(tap by timers.bak)
+        |=  [[sid=@t name=@ta] timer=timer:h]
+        (wait-card:effects sid name at.timer)
+      =/  revision  (pairs:enjs:format ~[['revision' (numb:enjs:format writes.workspace.bak)]])
+      =/  initial=(list card)
+        ;:  weld  -.installed  -.prepared  waits
+            ^-  (list card)
+            :~  [%give %fact ~[/hand-events] %noun !>(%changed)]
+                [%give %fact ~[/workspace-events] %json !>(revision)]
+                [%give %fact ~[/v1/prompt-events] %harness-prompts-1 !>(prompts.bak)]
+                [%give %fact ~[/v2/schedule-events] %harness-schedules-2 !>(jobs)]
+            ==
+        ==
+      :_  this(restoring `[ticket +.prepared initial])
+      :~  :*  %pass  /restore/(scot %uv ticket)  %agent  [our.bowl %harness-tlon]
+              %poke  %harness-restore  !>([ticket jobs])
+          ==
+      ==
     ::  Keep capability reads outside the owner/event maintenance wrapper too:
     ::  even unrelated indexing, OAuth or scheduler maintenance is not a client
     ::  read effect. Reserve the entire prefix, including malformed paths.
@@ -498,6 +557,9 @@
     ?>  =(src.bowl our.bowl)
     |^
       ?+  path  session-read
+        [%x %restore ~]  ``noun+!>(restored)
+          [%x %restore @ ~]
+        ``noun+!>(`?`?~(restoring | =(i.t.t.path (scot %uv ticket.u.restoring))))
           [%x %workspace ~]
         ``noun+!>(workspace)
           [%x %v1 %prompts ~]
@@ -647,6 +709,17 @@
   ::
   ++  on-agent
     |=  [=wire =sign:agent:gall]
+    ::  The hand commits first. Only its matching ack can arm schedule
+    ::  maintenance, which reads the restored conversation authority.
+    ?:  ?=([%restore @ ~] wire)
+      =/  waiting  restoring
+      ?.  &(?=(^ waiting) =(i.t.wire (scot %uv ticket.u.waiting)))  `this
+      ?>  ?=(%poke-ack -.sign)
+      =.  restoring  ~
+      ?^  p.sign
+        %-  (slog 'harness: restore refused by Tlon hand' u.p.sign)
+        `this
+      [effects.u.waiting this(state ready.u.waiting, restored `ticket.u.waiting)]
     ::  Logging is best-effort; even a missing sink must not feed back into work.
     ?:  =(/telemetry wire)  `this
     %+  finish-event  &
@@ -1146,12 +1219,16 @@
   ==
 ::  +guide-form: what +with-guide:hp adds to a request of .sid: nothing
 ::  unless +guide-due, and otherwise the paragraph's form for the owner's
-::  private conversations, as +session-private tells them, or for others.
+::  private conversations, as +session-private tells them, or for others,
+::  with whether .tools reach the document inspector. read_skill asks
+::  +inspector-served:effects the same, so the catalog lists the skill only
+::  when the turn can read it.
 ::
 ++  guide-form
   |=  [sid=session-id:h kind=request-kind:h tools=(list tool-grant:h)]
   ^-  guide:hp
   ?.  (guide-due sid kind tools)  %none
+  :_  (inspector-served:effects tools)
   ?:((session-private sid) %private %shared)
 ::  The general rule for any hand: no ceiling, or one that grants %cron. The
 ::  Tlon hand never puts %cron in a ceiling, so on Tlon only a conversation
@@ -1222,7 +1299,26 @@
   ::  durable ceiling or pause work that is still authorized.
   =/  actual  (skip live |=(g=tool-grant:h |(=(%cron g) =(%code g))))
   =/  saved  (skip tools.job |=(g=tool-grant:h |(=(%cron g) =(%code g))))
+  =?  saved  (limited:ht saved)
+    (skip saved |=(g=tool-grant:h ?=(?(%limited %memory-read %lcm-search %lcm-expand %lcm-read) g)))
   (levy saved |=(g=tool-grant:h (~(has in (silt actual)) g)))
+::  Pause through the scheduler so the run binding and grants are
+::  disabled too. Keep every effect behind the hand's acknowledgement.
+++  restore-schedules
+  |=  pending=(map @uv @p)
+  ^-  (quip card _state)
+  =/  jobs  ~(tap by schedules)
+  =|  cards=(list card)
+  |-
+  ?~  jobs  [cards state]
+  =/  [id=@uv job=schedule:cr]  i.jobs
+  ?.  =(%active state.job)  $(jobs t.jobs)
+  =/  next  (schedule:restore job now.bowl (~(get by pending) id))
+  ?.  =(%paused state.next)
+    $(jobs t.jobs, schedules (~(put by schedules) id next))
+  =^  more  state  (stop-schedule id job %paused reason.next)
+  $(jobs t.jobs, cards (weld cards more))
+::
 ++  stop-schedule
   |=  [id=@uv job=schedule:cr mode=?(%paused %cancelled) reason=@t]
   ^-  (quip card _state)
@@ -1384,6 +1480,10 @@
       sid.u.source  tools.config  `actor.action  &
       ?:(=('tlon' hand.u.source) `[binding.action address.u.source actor.action] ~)
     ==
+  =/  bounded  (mule |.((limit-tools:schedule-lib args.action grants)))
+  ?.  ?=(%& -.bounded)
+    [[%| 'Invalid toolLimit or a requested tool is unavailable in this conversation'] ~ state]
+  =.  grants  p.bounded
   =/  parsed  (mule |.((create:schedule-lib action u.source grants now.bowl)))
   ?.  ?=(%& -.parsed)
     :*  :*  %|
@@ -2142,6 +2242,10 @@
     ==
   =/  saved=live-state  state
   =/  next  saved(workspace-notes workspace-notes.saved(pending ~))
+  =?  work-controls.next  ?=(%work -.reply.pending)
+    %:  complete:work-control  work-controls.next  id.reply.pending
+      [%| 'Notes observation released. Check the document before retrying.']
+    ==
   =.  workspace.next
     %:  record:workspace-lib
       workspace.next
@@ -2170,6 +2274,8 @@
   =/  saved=live-state  state
   =/  next
     saved(workspace-notes workspace-notes.saved(pending ?:(uncertain `pending(uncertain &) ~)))
+  ::  A lost watch leaves a work request observable through notes-resume.
+  ?:  &(uncertain ?=(%work -.reply.pending))  `next
   [~[(notes-reply reply.pending [%| message])] next]
 ::
 ++  notes-result
@@ -2258,10 +2364,19 @@
   =/  summary  summary.body.response
   =.  book.workspace-notes  `flag.summary
   =.  folder.workspace-notes  +(id.notebook.summary)
+  ::  The source may have written the first note after export. Observe
+  ::  that receipt without dispatching another write on the restored pier.
+  =/  observe-only
+    ?.  uncertain.pending  |
+    ?.  ?=(%work -.reply.pending)  =(reply.pending detached-reply:restore)
+    ::  An ordinary lost watch leaves a running request with no result.
+    =/  work  (~(get by requests.work-controls) id.reply.pending)
+    ?~  work  &
+    |(!=(%running status.u.work) ?=(^ result.u.work))
   =.  pending
     %=  pending
       stage  %write
-      sent  |
+      sent  observe-only
       command
         :*  %notebook  flag.summary  %create-note  folder.workspace-notes  title.value.pending
             body.value.pending
@@ -2269,13 +2384,12 @@
     ==
   =.  pending.workspace-notes  `pending
   =/  next  (request-id:notes-lib pending)
-  :_  state
-  :~  leave
-      notes-watch
-      :*  %pass  /artifact-notes/request/(scot %uv next)  %agent  [our.bowl %notes]  %watch
-          /v1/request/(scot %uv next)
-      ==
-  ==
+  =/  watch=card
+    :*  %pass  /artifact-notes/request/(scot %uv next)  %agent  [our.bowl %notes]  %watch
+        /v1/request/(scot %uv next)
+    ==
+  ?:  (~(has by wex.bowl) /artifact-notes/book our.bowl %notes)  [~[leave watch] state]
+  [~[leave notes-watch watch] state]
 ::
 ++  notes-write-result
   |=  [pending=pending:hn leave=card response=response:v1:native-notes]
@@ -2577,6 +2691,14 @@
 ++  work-receipt
   |=  [id=@uv request=request:wc]
   ^-  json
+  ::  Report a lost watch without settling the work request. A resumed
+  ::  watch can still deliver the original Notes receipt.
+  =?  result.request  &(=(%running status.request) ?=(^ pending.workspace-notes))
+    =/  pending  u.pending.workspace-notes
+    ?.  &(uncertain.pending =(reply.pending [%work id]))  result.request
+    =/  wire  /artifact-notes/request/(scot %uv (request-id:notes-lib pending))
+    ?:  (~(has by wex.bowl) wire our.bowl %notes)  result.request
+    `[%| 'Notes watch stopped. Inspect the notebook, then use notes-resume or notes-release.']
   =/  handled  (work-context request (encode:work-control id request))
   ?.  =('task-reply' action.request)  handled
   =/  effect
@@ -3384,7 +3506,7 @@
 ::  The turn runs in a conversation of this name, which lasts only as long as
 ::  the review: +execution-tools gives it +review-tools:ht whatever its saved
 ::  configuration says, and its answer is the decision, never published.
-++  proactive-sid  '~proactive'
+++  proactive-sid  review-sid:pa
 ++  review-timeout  'The review timed out.'
 ::  A conversation may already have this name when the desk upgrades.
 ++  review-session
@@ -6242,7 +6364,9 @@
   =.  references  (~(del by references) sid)
   =.  unseen  (~(del by unseen) sid)
   =/  observed
-    (execution:observe bowl sid log.u.current u.result %hand scheduled trace-resolver is-owner)
+    %:  execution:observe  bowl  sid  log.u.current  u.result  %hand
+      scheduled  trace-resolver  is-owner  browser-call:effects
+    ==
   ::  The reply of a run whose schedule posts none stays in its run.
   =/  kept=?
     ?.  ?=(%reply -.u.result)  |
@@ -6539,8 +6663,7 @@
     ?.  ?|  =(u.name 'http_fetch')
             =(u.name 'curl')
             =(u.name 'web_search')
-            =(u.name 'list_mcp_tools')
-            =(u.name 'call_mcp_tool')
+            (mcp-request:ht u.name)
         ==
       ~
     =/  generation  (request-generation:hl session call-id)
@@ -7226,7 +7349,7 @@
       ::  distinguishes a valid request card from invalid arguments.
       ::
       =/  async=(unit (unit card))
-        ?:  |(=('list_mcp_tools' name.call) =('call_mcp_tool' name.call))
+        ?:  (mcp-request:ht name.call)
           `(mcp-card:effects sid next-req.session call tools.config.view)
         ?:  =('run_subagent' name.call)  `(spawn-card:effects sid next-req.session call)
         ?:  =('ask_peer' name.call)  `(ask-peer-card:effects sid next-req.session call)
@@ -7241,7 +7364,10 @@
             %+  snoc  events.batch
             (run-tool:effects call (skills-visible sid skills.batch) tools.config.view guide)
         ==
-      ?~  u.async  (complete 'error: bad tool arguments')
+      ?~  u.async
+        ?:  =('call_mcp_tool' name.call)
+          (complete 'error: check server and name, pass arguments as a JSON object string')
+        (complete 'error: bad tool arguments')
       (defer ~[u.u.async])
     ::
     ++  set-timezone-tool
@@ -7949,11 +8075,14 @@
     ?:  ?=(%progress -.response)  stream-response
     =/  streamed  (~(get by streams) [sid req])
     =.  streams  (~(del by streams) [sid req])
-    =/  reasoning=(unit @t)
-      ?.  =(%turn kind)  `''
-      ?:  ?=(%cancel -.response)  `''
-      ?~  full-file.response  `''
-      (mole |.((continuation:hp url.request-config q.data.u.full-file.response)))
+    =/  meta=(unit metadata:hp)
+      ?.  =(%turn kind)  `['' '']
+      ?:  ?=(%cancel -.response)  `['' '']
+      ?~  full-file.response  `['' '']
+      (mole |.((response-metadata:hp url.request-config q.data.u.full-file.response)))
+    =?  trace-clocks  ?=(^ meta)
+      (record-provider:observe trace-clocks sid req inference-provider.u.meta)
+    =/  reasoning=(unit @t)  ?~(meta ~ `reasoning.u.meta)
     =/  event  (completion-event reasoning)
     =/  capture  (~(get by compactions.maintenance.knowledge) sid)
     =?  knowledge
@@ -8373,6 +8502,9 @@
   =/  ceiling  (scheduled-tools:ht tools.job)
   =/  direct  (mcp-granted:ht 'kernel-browser' granted)
   =.  granted  (skim granted |=(g=tool-grant:h (lien ceiling |=(a=tool-grant:h =(a g)))))
+  ::  Replacing the run config cannot remove the opt-out from ambient tools.
+  ?:  (limited:ht ceiling)
+    [%limited (skip granted |=(g=tool-grant:h =(%limited g)))]
   ?.  =('tlon' hand.job)  granted
   ::  Older desks stripped the direct route from the initial run config.
   ::  Recover it only while the run still has its original tool settings.
@@ -8428,7 +8560,9 @@
   ::  Literal reminders never execute model tools.
   =/  scheduled  (for-session:schedule-lib schedules sid)
   ?^  scheduled
-    ?.  (schedule-live u.scheduled)  ~
+    ?.  (schedule-live u.scheduled)
+      ::  An empty grant list still permits ambient memory and recall.
+      ?:((limited:ht tools.u.scheduled) ~[%limited] ~)
     ?:  =(%reminder kind.u.scheduled)  ~
     (schedule-run-tools u.scheduled granted)
   ::  Resolve the conversation's grants before adding privileged families.
@@ -8638,6 +8772,16 @@
   =/  parsed  (de:json:html payload)
   ?.  &(?=(^ parsed) ?=(%o -.u.parsed))  `state
   ?.  =(`[%s 'admin-result'] (~(get by p.u.parsed) 'id'))  `state
+  ::  The editor lists saved skills. Explain an empty list to the model
+  ::  without changing the ACP result or exposing another turn's catalog.
+  =?  p.u.parsed  =(`[%a ~] (~(get by p.u.parsed) 'result'))
+    =/  current  (~(get by sessions) sid.u.ticket)
+    ?~  current  p.u.parsed
+    =/  call  (requested-call u.current call-id.u.ticket)
+    ?~  call  p.u.parsed
+    ?.  =(`'harness/skills' (tool-str:effects args.u.call 'method'))  p.u.parsed
+    %+  ~(put by p.u.parsed)  'note'
+    [%s 'No saved shared skills. Use read_skill for built-ins listed in your current context.']
   (finish-admin u.ticket (en:json:html (withhold-headers:hj u.parsed)))
 ::
 ++  finish-admin
@@ -8857,7 +9001,7 @@
   ?.  (request-current:hl u.found `generation call-id)  [cleanup state]
   =/  call  (requested-call u.found call-id)
   ?~  call  [cleanup state]
-  ?.  |(=('list_mcp_tools' name.u.call) =('call_mcp_tool' name.u.call))  [cleanup state]
+  ?.  (mcp-request:ht name.u.call)  [cleanup state]
   =/  config  config:(replay log.u.found)
   =/  current  ?~(pending ~ (~(get by mcp-servers) server.u.pending))
   ::  Dispatch failures can arrive without a pending entry. For a dispatched
@@ -8872,7 +9016,7 @@
         ==
     ==
     'rejected: local MCP access or server configuration changed'
-  =?  body  =('list_mcp_tools' name.u.call)
+  =?  body  (mcp-discovery:ht name.u.call)
     (receipt:mcp args.u.call body)
   =^  body  browser-images  (project-browser-image sid u.call body)
   =^  recorded  u.found
@@ -8890,14 +9034,20 @@
   =/  session  u.found
   ?.  (request-current:hl session generation call-id)  `state
   =/  view  (replay log.session)
+  =/  tool-name=@t  (fall (requested-tool session call-id) 'http_fetch')
   =/  body=@t
     ?:  ?=(%cancel -.response)  'error: request cancelled by runtime'
     =/  status  status-code.response-header.response
     =/  text=@t
-      ?~  full-file.response  ''
-      (clip:ht q.data.u.full-file.response 8.000)
+      ?.  =('http_fetch' tool-name)
+        ?~  full-file.response  ''
+        (clip:ht q.data.u.full-file.response 8.000)
+      ::  A response with no body is paged as zero bytes, so an offset
+      ::  into it gets the same error as one past a body's end.
+      =/  call  (requested-call session call-id)
+      %+  fetch-result:effects  ?~(call '' args.u.call)
+      (fall full-file.response *mime-data:iris)
     (rap 3 'HTTP ' (scot %ud status) '\0a\0a' text ~)
-  =/  tool-name=@t  (fall (requested-tool session call-id) 'http_fetch')
   =?  body  =('curl' tool-name)  (response:curl:ht response)
   =/  provider  (~(get by search-requests) [sid call-id])
   =.  search-requests  (~(del by search-requests) [sid call-id])
@@ -8905,7 +9055,7 @@
     %+  configured-response:search
       response
     ?~(provider %brave u.provider)
-  =?  body  |(=('list_mcp_tools' tool-name) =('call_mcp_tool' tool-name))
+  =?  body  (mcp-request:ht tool-name)
     =/  call  (requested-call session call-id)
     ?~  call  'rejected: MCP request is no longer authorized'
     ?.  (call-granted:effects u.call (execution-tools sid tools.config.view))
@@ -8926,9 +9076,9 @@
         q.data.u.full-file.response
         ~
       ==
-    ?:(=('list_mcp_tools' tool-name) (receipt:mcp args.u.call full) full)
+    ?:((mcp-discovery:ht tool-name) (receipt:mcp args.u.call full) full)
   =?  body
-    ?&  !|(=('list_mcp_tools' tool-name) =('call_mcp_tool' tool-name))
+    ?&  !(mcp-request:ht tool-name)
         !(authorized-call sid call-id tool-name)
     ==
     'rejected: tool request is no longer authorized'
@@ -8990,7 +9140,7 @@
   =/  observed
     ?.  changed  ~
     %:  native-root:observe  bowl  sid  log:(need-session sid)
-      trace-resolver  (~(has by acp-prompts) sid)  is-owner
+      trace-resolver  (~(has by acp-prompts) sid)  is-owner  browser-call:effects
     ==
   =^  child-result  state  (settle-sub sid)
   =^  peer-answers  state  (settle-asks sid)
@@ -9027,7 +9177,9 @@
     =/  result=json  (pairs:enjs:format ~[['stopReason' %s stop]])
     (acp-result-card:wire-codec connection.u.prompt request-id.u.prompt result)
   =/  observed
-    (execution:observe bowl sid log.u.found u.outcome %acp | trace-resolver is-owner)
+    %:  execution:observe  bowl  sid  log.u.found  u.outcome  %acp
+      |  trace-resolver  is-owner  browser-call:effects
+    ==
   [(weld (snoc updates finish) observed) state]
 ::
 ::
