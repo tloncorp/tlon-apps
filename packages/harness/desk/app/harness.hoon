@@ -5587,6 +5587,8 @@
   ::  therefore does not invent ancestry in the session history.
   ::
   =.  sessions  (~(put by sessions) u.name current)
+  =?  long-contexts  (~(has in long-contexts) u.sid)
+    (~(put in long-contexts) u.name)
   =.  corpus  (rename:corpus-lib corpus u.sid u.name)
   =^  deleted  state  (handle-action [%delete u.sid])
   :_  state

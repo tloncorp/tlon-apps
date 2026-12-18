@@ -172,15 +172,20 @@ try {
     scope: source.scope, eventCount: source.eventCount, endEventCount: '', offset: '',
   })
   assert.equal(emptyEndRead.body, original.body, 'empty endEventCount/offset fall back to single-record read')
+  await prompt(sid, '/context long')
   const renamed = `${tag}-renamed`
   await client.call('harness/session/rename', { sessionId: sid, name: renamed })
   names[names.indexOf(sid)] = renamed
+  await prompt(renamed, '/context')
+  assert.match((await snapshot(renamed)).entries.at(-1).body, /Mode: long/)
   const renamedSource = await client.call('harness/corpus/read', source)
   assert.equal(renamedSource.record.sessionId, renamed)
   assert.equal(renamedSource.body, original.body)
   await client.call('session/delete', { sessionId: renamed }); names.splice(names.indexOf(renamed), 1)
   await assert.rejects(client.call('harness/corpus/read', source), /not available|no longer/)
   await client.call('session/new', { name: renamed }); names.push(renamed)
+  await prompt(renamed, '/context')
+  assert.match((await snapshot(renamed)).entries.at(-1).body, /Mode: default/)
   await assert.rejects(client.call('harness/corpus/read', source), /not available|no longer/)
   console.log(JSON.stringify({ ok: true, leafCount, branchCount, checks: ['separate routes', 'real hierarchical condensation', 'source expansion', 'retained raw text', 'indexed pagination', 'cursor fences', 'filtered search', 'bounded range read', 'conversations list', 'corpus schema', 'model recall scopes', 'social recall stays local despite corpus grant', 'non-Tlon hand indexing', 'rename identity', 'delete/recreate isolation'] }))
 } finally {
