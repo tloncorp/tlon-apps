@@ -32,9 +32,11 @@ export class WebDbDriver extends SQLiteMemoryDriver {
     try {
       if (params && statement.parameterCount) statement.bind(params);
       const rows: unknown[][] = [];
-      // A write with RETURNING still has to finish when run ignores its rows.
+      // Finish RETURNING writes, but only copy the rows the caller will use.
       while (statement.step()) {
-        if (method !== 'run') rows.push(statement.get([]));
+        if (method !== 'run' && (method !== 'get' || !rows.length)) {
+          rows.push(statement.get([]));
+        }
       }
       const columns = statement.columnCount ? statement.getColumnNames([]) : [];
       statement.reset(true);

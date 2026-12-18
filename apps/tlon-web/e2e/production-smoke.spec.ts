@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 
-import { test } from './test-fixtures';
+import shipManifest from './shipManifest.json';
+import { markContextAsE2E, test } from './test-fixtures';
 
 // Skip this test unless explicitly running production tests
 test.skip(
@@ -10,6 +11,33 @@ test.skip(
 
 // Set explicit timeout for production build testing
 test.setTimeout(30000);
+
+test.describe('startup recovery', () => {
+  // Intercept the first request before the authenticated page reaches Home.
+  // A service worker could otherwise serve the chunk from its precache.
+  const ship = shipManifest['~zod'];
+  test.use({ storageState: ship.authFile, serviceWorkers: 'block' });
+
+  for (const chunk of ['bootstrap', 'app']) {
+    test(`retries a failed ${chunk} import on user request`, async ({
+      page,
+    }) => {
+      await markContextAsE2E(page.context());
+      const errors: Error[] = [];
+      page.on('pageerror', (error) => errors.push(error));
+      await page.route(
+        `**/assets/${chunk}-*.js`,
+        (route) => route.fulfill({ status: 503 }),
+        { times: 1 }
+      );
+      await page.goto(`${ship.webUrl}/apps/groups/`);
+      await expect(page.getByRole('alert')).toContainText('Tlon');
+      await page.getByRole('button', { name: 'Try again' }).click();
+      await expect(page.getByText('Home')).toBeVisible({ timeout: 15000 });
+      expect(errors).toEqual([]);
+    });
+  }
+});
 
 /**
  * Minimal smoke test to verify production builds work correctly.

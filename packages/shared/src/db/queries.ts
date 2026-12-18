@@ -5,7 +5,9 @@ import {
   formatNotesFlag,
   getCurrentUserId,
   getTextContent,
+  isDmChannelId,
   isGroupChannelId,
+  isGroupDmChannelId,
   parseNotesChannelId,
 } from '@tloncorp/api';
 import { parseGroupId } from '@tloncorp/api';
@@ -149,6 +151,7 @@ import {
   Pin,
   PinType,
   Post,
+  QueryTable,
   Reaction,
   ReplyMeta,
   Settings,
@@ -1632,7 +1635,23 @@ async function getLatestNoteEventsByChannel(
   channelIds: string[],
   ctx: QueryCtx
 ): Promise<Map<string, NotesActivityEventDetail>> {
-  const $newerEvents = alias($activityEvents, 'newerNoteActivityEvents');
+  // Drive the lookup from the requested notebooks. The channel/timestamp
+  // index lets SQLite stop after the newest matching timestamp and its ties.
+  const latestRow = ctx.db
+    .select({ rowId: sql<number>`rowid` })
+    .from($activityEvents)
+    .where(
+      and(
+        eq($activityEvents.channelId, sql`notebook.value`),
+        inArray($activityEvents.type, ['note-create', 'note-edit'])
+      )
+    )
+    .orderBy(
+      desc($activityEvents.timestamp),
+      desc($activityEvents.id),
+      desc($activityEvents.bucketId)
+    )
+    .limit(1);
   const rows = await ctx.db
     .select({
       channelId: $activityEvents.channelId,
@@ -1642,36 +1661,9 @@ async function getLatestNoteEventsByChannel(
       content: $activityEvents.content,
       timestamp: $activityEvents.timestamp,
     })
-    .from($activityEvents)
-    .where(
-      and(
-        inArray($activityEvents.type, ['note-create', 'note-edit']),
-        inArray($activityEvents.channelId, channelIds),
-        notExists(
-          ctx.db
-            .select({ id: $newerEvents.id })
-            .from($newerEvents)
-            .where(
-              and(
-                eq($newerEvents.channelId, $activityEvents.channelId),
-                inArray($newerEvents.type, ['note-create', 'note-edit']),
-                or(
-                  gt($newerEvents.timestamp, $activityEvents.timestamp),
-                  and(
-                    eq($newerEvents.timestamp, $activityEvents.timestamp),
-                    gt($newerEvents.id, $activityEvents.id)
-                  ),
-                  and(
-                    eq($newerEvents.timestamp, $activityEvents.timestamp),
-                    eq($newerEvents.id, $activityEvents.id),
-                    gt($newerEvents.bucketId, $activityEvents.bucketId)
-                  )
-                )
-              )
-            )
-        )
-      )
-    );
+    .from($activityEvents).where(sql`rowid IN (
+      SELECT ${latestRow} FROM json_each(${JSON.stringify(channelIds)}) AS notebook
+    )`);
 
   // Only the selected events can be suppressed, and the filter above leaves
   // at most one per channel. Tombstones outlive the notes they suppress, so
@@ -2067,7 +2059,7 @@ export const getChats = createReadQuery(
   [
     'groups',
     'channels',
-    'posts',
+    'postPreviews',
     'contacts',
     'channelUnreads',
     'groupUnreads',
@@ -2358,7 +2350,7 @@ export const insertGroups = createWriteQuery(
       const channelIds = groups.flatMap(
         (g) => g.channels?.map((c) => c.id) ?? []
       );
-      await setLastPosts(null, txCtx, channelIds);
+      await setLastPosts(null, txCtx, { channelIds });
     });
   },
   ({ groups }) => {
@@ -4280,11 +4272,7 @@ async function insertChannelsInternal(channels: Channel[], ctx: QueryCtx) {
       await insertMembers({ members: channel.members }, ctx);
     }
   }
-  await setLastPosts(
-    null,
-    ctx,
-    channels.map((c) => c.id)
-  );
+  await setLastPosts(null, ctx, { channelIds: channels.map((c) => c.id) });
 }
 
 export const insertChannels = createWriteQuery(
@@ -5384,6 +5372,7 @@ async function isHistoryOnly(posts: Post[], head: ChannelHead, ctx: QueryCtx) {
       sentAt: $posts.sentAt,
       at: $channels.lastPostAt,
       groupAt: $groups.lastPostAt,
+      groupPostId: $groups.lastPostId,
       groupId: $channels.groupId,
     })
     .from($channels)
@@ -5401,6 +5390,7 @@ async function isHistoryOnly(posts: Post[], head: ChannelHead, ctx: QueryCtx) {
     (p) =>
       p.receivedAt < cutoff &&
       p.id !== preview.id &&
+      p.id !== preview.groupPostId &&
       // A confirmed post can replace a pending one under a different id.
       p.sentAt !== preview.sentAt
   );
@@ -5430,10 +5420,11 @@ export const insertChannelPosts = createWriteQuery(
       const historyOnly = head && (await isHistoryOnly(posts, head, txCtx));
       await insertPosts(posts, txCtx, historyOnly);
       if (head && !historyOnly) await setLatestChannelSequenceNum(head, txCtx);
+      txCtx.pendingEffects.add(historyOnly ? 'postHistory' : 'posts');
       logger.log('inserted posts');
     });
   },
-  ({ posts }) => (posts.length ? ['posts'] : [])
+  []
 );
 
 export const insertLatestPosts = createWriteQuery(
@@ -5576,44 +5567,29 @@ async function insertPostsBatch(
         );
       }
 
-      // Only real top-level posts (sequenceNum > 0) can replace an optimistic
-      // cached row. Optimistic-send batches and reply-only batches are all
-      // sequenceNum = 0 and can skip the scan entirely.
-      const cacheReplacers = posts.filter(
-        (p) => p.type !== 'reply' && (p.sequenceNum ?? 0) > 0
+      const replaced = await perfTime(
+        'insertPostsBatch.deleteReplacedCachedPosts',
+        () => deleteReplacedCachedPosts(posts, ctx),
+        { count: posts.length }
       );
-      if (cacheReplacers.length) {
-        await perfTime(
-          'insertPostsBatch.deleteReplacedCachedPosts',
-          () => deleteReplacedCachedPosts(cacheReplacers, ctx),
-          { candidates: cacheReplacers.length }
-        );
-      }
 
       logger.log('inserted posts');
-      if (!historyOnly || recovered) {
-        await perfTime(
+      if (!historyOnly || recovered || replaced) {
+        const effect = await perfTime(
           'insertPostsBatch.setLastPosts',
-          () =>
+          async () =>
             recovered
               ? reconcileLastPosts(
                   [...new Set(posts.map((p) => p.channelId))],
                   ctx
                 )
-              : setLastPosts(posts, ctx),
+              : setLastPosts(posts, ctx, { replaced }),
           { channels: uniqueChannels }
         );
         // Edits can change the visible preview without advancing the server head.
-        ctx.pendingEffects.add('channels');
+        ctx.pendingEffects.add(effect ?? 'channels');
       }
       logger.log('set last posts');
-      await perfTime('insertPostsBatch.clearMatchedPendingPosts', () =>
-        clearMatchedPendingPosts(
-          posts.filter((p) => p.deliveryStatus !== 'pending'),
-          ctx
-        )
-      );
-      logger.log('clear matched pending');
       confirmedEdits.forEach(() =>
         trackEvent(domain.AnalyticsEvent.PostEditCompleted)
       );
@@ -5752,7 +5728,7 @@ async function reconcileLastPosts(channelIds: string[], ctx: QueryCtx) {
         )
       )
     );
-  await setLastPosts(null, ctx, channelIds);
+  await setLastPosts(null, ctx, { channelIds });
 }
 
 function isPostsUniqueViolation(e: unknown) {
@@ -5771,24 +5747,41 @@ function channelKind(channelId: string) {
     : 'other';
 }
 
-async function deleteReplacedCachedPosts(replacers: Post[], ctx: QueryCtx) {
-  if (!replacers.length) return;
-  // Look up each incoming tuple in cache_id before excluding replies (which
-  // also have sequence_number = 0). With parent_id IS NULL inside the lookup,
-  // SQLite can scan every top-level message for a single page.
-  const keys = replacers.map((p) => [p.channelId, p.authorId, p.sentAt]);
-  await ctx.db.delete($posts).where(
-    and(
-      isNull($posts.parentId),
-      sql`rowid IN (
-          SELECT ${$posts}.rowid FROM json_each(${JSON.stringify(keys)}) AS incoming
-          JOIN ${$posts} ON ${$posts.channelId} = json_extract(incoming.value, '$[0]')
-            AND ${$posts.authorId} = json_extract(incoming.value, '$[1]')
-            AND ${$posts.sentAt} = json_extract(incoming.value, '$[2]')
-            AND ${$posts.sequenceNum} = 0
-        )`
-    )
-  );
+// Match both optimistic and pending copies by the cache_id prefix. A
+// timestamp alone can also belong to another author or conversation.
+async function deleteReplacedCachedPosts(posts: Post[], ctx: QueryCtx) {
+  const keys = [];
+  for (const p of posts) {
+    const replacesCached = p.type !== 'reply' && (p.sequenceNum ?? 0) > 0;
+    const clearsPending = p.deliveryStatus !== 'pending';
+    if (replacesCached || clearsPending) {
+      keys.push([
+        p.channelId,
+        p.authorId,
+        p.sentAt,
+        replacesCached,
+        clearsPending,
+      ]);
+    }
+  }
+  if (!keys.length) return false;
+
+  // Drive the lookup from the incoming keys, including on long histories.
+  // Only a real top-level post can supersede a sequence-zero cached send.
+  const removed = await ctx.db
+    .delete($posts)
+    .where(sql`rowid IN (
+      SELECT ${$posts}.rowid FROM json_each(${JSON.stringify(keys)}) AS incoming
+      CROSS JOIN ${$posts} ON ${$posts.channelId} = json_extract(incoming.value, '$[0]')
+        AND ${$posts.authorId} = json_extract(incoming.value, '$[1]')
+        AND ${$posts.sentAt} = json_extract(incoming.value, '$[2]')
+      WHERE (json_extract(incoming.value, '$[3]') AND ${$posts.sequenceNum} = 0
+             AND ${$posts.parentId} IS NULL)
+         OR (json_extract(incoming.value, '$[4]') AND ${$posts.deliveryStatus} = 'pending')
+    )`)
+    .returning(changeMarker)
+    .get();
+  return !!removed;
 }
 
 export const resetHiddenPosts = createWriteQuery(
@@ -5821,22 +5814,23 @@ export const getHiddenPosts = createReadQuery(
 async function setLastPosts(
   newPosts: Post[] | null,
   ctx: QueryCtx,
-  affectedChannelIds?: string[]
+  options: { channelIds?: string[]; replaced?: boolean }
 ) {
   const channelIds =
-    affectedChannelIds ??
+    options.channelIds ??
     (newPosts ? [...new Set(newPosts.map((p) => p.channelId))] : undefined);
 
   // Single-channel fast path — the common receive case.
   // Monotonic UPDATE driven by the incoming batch avoids correlated subqueries
-  // and only advances lastPost* forward.
+  // and only advances lastPost* forward. A confirmation can keep the same
+  // timestamp while replacing the head id, so recompute after a replacement.
   if (
+    !options.replaced &&
     newPosts?.length &&
     channelIds?.length === 1 &&
     !(await tombstonesChannelHead(newPosts, channelIds[0], ctx))
   ) {
-    await setLastPostsMonotonic(newPosts, ctx);
-    return;
+    return setLastPostsMonotonic(newPosts, ctx);
   }
 
   // Multi-channel batches, metadata-only calls (e.g. channels inserted after
@@ -6051,6 +6045,10 @@ async function setLastPostsMonotonic(newPosts: Post[], ctx: QueryCtx) {
     .where(eq($channels.id, channelId))
     .returning({ groupId: $channels.groupId });
 
+  // Only narrow the invalidation when the updated row itself proves there
+  // is no group. Missing rows and multi-channel repairs stay conservative.
+  if (channel?.groupId === null) return 'dmChannels' as const;
+
   // Mirror to the parent group only when the batch has a visible newest post.
   if (!previewable) return;
   const groupId = channel?.groupId;
@@ -6065,23 +6063,6 @@ async function setLastPostsMonotonic(newPosts: Post[], ctx: QueryCtx) {
       lastPostAt: sql`CASE WHEN ${$groups.lastPostAt} IS NULL OR ${newAt} > ${$groups.lastPostAt} THEN ${newAt} ELSE ${$groups.lastPostAt} END`,
     })
     .where(eq($groups.id, groupId));
-}
-
-// Delete any pending posts whose sentAt matches the incoming sentAt.
-// We do this manually as pending post ids do not correspond to server-side post ids.
-async function clearMatchedPendingPosts(posts: Post[], ctx: QueryCtx) {
-  if (!posts.length) {
-    return;
-  }
-  return await ctx.db.delete($posts).where(
-    and(
-      eq($posts.deliveryStatus, 'pending'),
-      inArray(
-        $posts.sentAt,
-        posts.map((p) => p.sentAt)
-      )
-    )
-  );
 }
 
 export const updatePost = createWriteQuery(
@@ -6794,13 +6775,13 @@ export const getPostBySentAt = createReadQuery(
 );
 
 // All three readers join members.contact, which can change independently of membership.
-const groupDetailDependencies: TableName[] = [
+const groupDetailDependencies: QueryTable[] = [
   'groups',
   'contacts',
-  'channelUnreads',
+  'groupChannelUnreads',
   'groupUnreads',
   'volumeSettings',
-  'channels',
+  'groupChannels',
   'groupJoinRequests',
   'groupMemberBans',
   'groupNavSections',
@@ -7664,6 +7645,14 @@ export const clearGroupUnread = createWriteQuery(
   ['groupUnreads']
 );
 
+function unreadEffect(unreads: (ChannelUnread | ThreadUnreadState)[]) {
+  const onlyDms = unreads.every(
+    ({ channelId }) =>
+      channelId && (isDmChannelId(channelId) || isGroupDmChannelId(channelId))
+  );
+  return onlyDms ? 'dmUnreads' : 'channelUnreads';
+}
+
 export const insertChannelUnreads = createWriteQuery(
   'insertChannelUnreads',
   async (unreads: ChannelUnread[], ctx: QueryCtx) => {
@@ -7677,10 +7666,10 @@ export const insertChannelUnreads = createWriteQuery(
       return { changed, threadsChanged };
     });
   },
-  (_, result) => {
-    if (!result) return [];
-    if (result.threadsChanged) return ['channelUnreads', 'threadUnreads'];
-    return result.changed ? ['channelUnreads'] : [];
+  (unreads, result) => {
+    if (!result || (!result.changed && !result.threadsChanged)) return [];
+    const effect = unreadEffect(unreads);
+    return result.threadsChanged ? [effect, 'threadUnreads'] : [effect];
   }
 );
 
@@ -7745,7 +7734,8 @@ export const insertThreadUnreads = createWriteQuery(
       writeThreadUnreads(unreads, txCtx)
     );
   },
-  (_, changed) => (changed ? ['threadUnreads', 'channelUnreads'] : [])
+  (unreads, changed) =>
+    changed ? ['threadUnreads', unreadEffect(unreads)] : []
 );
 
 type ChannelThreads = { channelId: string; threadIds?: string[] };

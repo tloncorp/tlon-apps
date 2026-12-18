@@ -25,6 +25,8 @@ So there are exactly two ways cached data gets refreshed, and both are explicit.
 
 In `withCtxOrDefault` (`db/query.ts`), a write's `tableEffects` accumulate into `pendingEffects`. When the outer query finishes, `invalidateTables` adds those tables to the current batch. On the next tick, `changeListener.flush()` calls `queryClient.invalidateQueries` once for all table and post changes in the batch. A query matches a table change when its dependency set overlaps the affected tables.
 
+Use the full table name for ordinary writes. A `posts` write also invalidates `postPreviews`, a `channels` write also invalidates `groupChannels`, and a `channelUnreads` write also invalidates `groupChannelUnreads`. A page known to be behind both previews can emit `postHistory` to refresh only `posts` readers. DM updates can emit `dmChannels` or `dmUnreads` to skip unrelated group detail queries. Each effect expands independently so a narrow write cannot hide a broader one in the same batch.
+
 **The `Set` of table dependencies must sit at `queryKey` index 1.** That is what `useKeyFromQueryDeps(db.someQuery)` returns, and the predicate only ever looks at position 1. A hook that puts its deps key anywhere else is silently excluded from table-level invalidation forever — it compiles, it reads correctly on first mount, and it never refreshes again.
 
 ```ts

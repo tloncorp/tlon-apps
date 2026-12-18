@@ -35,6 +35,7 @@ import {
 import initResponse from '../test/init.json';
 import { makeNotesNote, makeNotesNotebook } from '../test/notesFixtures';
 import suggestedContactsResponse from '../test/suggestedContacts.json';
+import { flush } from './changeListener';
 import { setClient } from './client';
 import * as queries from './queries';
 import { batchEffects } from './query';
@@ -814,6 +815,40 @@ describe('getChats group recency workaround', () => {
     client.run($.sql`PRAGMA foreign_keys = OFF`);
     await client.insert(schema.activityEvents).values(event);
   }
+
+  test('breaks ties by event id and bucket after filtering for Notes events', async () => {
+    const groupId = '~zod/tied-notes';
+    const channelId = 'notes/~zod/tied-notes';
+    await queries.insertGroups({ groups: [testGroup(groupId, 100_000)] });
+    await queries.insertChannels([
+      { id: channelId, type: 'notes', groupId, currentUserIsMember: true },
+    ]);
+    const event = noteActivityEvent({
+      id: 'event-b',
+      groupId,
+      channelId,
+      title: 'Newest note',
+      timestamp: 300_000,
+      type: 'note-edit',
+    });
+    await insertNoteActivityEvent({ ...event, bucketId: 'mentions' });
+    await insertNoteActivityEvent({ ...event, postId: '43' });
+    await insertNoteActivityEvent({ ...event, id: 'event-a', postId: '44' });
+    await insertNoteActivityEvent({
+      ...event,
+      id: 'event-c',
+      postId: '45',
+      timestamp: 400_000,
+      type: 'post',
+    });
+    const chat = (await queries.getChats({})).unpinned.find(
+      (c) => c.id === groupId
+    );
+    expect(chat).toMatchObject({
+      type: 'group',
+      notesActivity: { noteId: '42', timestamp: 300_000 },
+    });
+  });
 
   test('ignores broad group activity and legacy notebook activity', async () => {
     const recentGroupId = '~zod/recent-post';
@@ -3443,6 +3478,9 @@ test('insertPosts: removes cached posts when real posts arrive', async () => {
   expect(postsAfterReal.length).toBe(1);
   expect(postsAfterReal[0].id).toBe('real-post-id');
   expect(postsAfterReal[0].sequenceNum).toBe(5);
+  expect((await queries.getChannel({ id: channelId }))?.lastPostId).toBe(
+    realPost.id
+  );
 });
 
 test('insertPosts: keeps cached posts when no matching real post arrives', async () => {
@@ -5275,7 +5313,7 @@ describe('last post repair after channel metadata insert', () => {
       });
 
     expect(await page([preview])).toContain('channels');
-    expect(await page([previous])).toEqual(new Set(['posts']));
+    expect(await page([previous])).toEqual(new Set(['postHistory']));
     await expectPreview({ groupId, channelId, postId: preview.id, at: 2000 });
     expect(await page([previous], 101)).toContain('channels');
     expect(await queries.getLatestChannelSequenceNum({ channelId })).toBe(101);
@@ -5295,6 +5333,149 @@ describe('last post repair after channel metadata insert', () => {
     );
     await expectPreview({ groupId, channelId, postId: previous.id, at: 1000 });
     expect(await queries.getLatestChannelSequenceNum({ channelId })).toBe(101);
+  });
+
+  test('paging history skips a mounted sidebar but still publishes posts and edits', async () => {
+    const channelId = '~bus';
+    const head = { channelId, sequenceNum: 10 };
+    const preview = testPost({
+      id: 'preview',
+      channelId,
+      at: 2000,
+      sequenceNum: 10,
+    });
+    const older = testPost({
+      id: 'older',
+      channelId,
+      at: 1000,
+      sequenceNum: 9,
+    });
+    await queries.insertChannels([{ id: channelId, type: 'dm' }]);
+    await queries.insertChannelPosts({ posts: [preview], head });
+    flush();
+
+    const queryKey = ['currentChats', keyFromQueryDeps(queries.getChats)];
+    const posts = ['messages', new Set(['posts'])];
+    queryClient.setQueryData(posts, []);
+    const read = vi.fn(() => queries.getChats({ queryKey }));
+    const observer = new QueryObserver(queryClient, {
+      queryKey,
+      queryFn: read,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      await observer.refetch({ cancelRefetch: false });
+      expect(read).toHaveBeenCalledOnce();
+      await queries.insertChannelPosts({ posts: [older], head });
+      flush();
+      expect(queryClient.getQueryState(posts)?.isInvalidated).toBe(true);
+      expect(read).toHaveBeenCalledOnce();
+
+      // A posts-only edit in the same batch must still reach the preview.
+      await queries.insertChannelPosts({ posts: [older], head });
+      await queries.updatePost({ id: preview.id, hidden: true });
+      flush();
+      await vi.waitFor(() => {
+        expect(observer.getCurrentResult().data?.unpinned[0]).toMatchObject({
+          channel: { lastPost: { id: preview.id, hidden: true } },
+        });
+      });
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+      unsubscribe();
+      queryClient.clear();
+    }
+  });
+
+  test('a historical send timestamp cannot clear another chat’s pending preview', async () => {
+    const channelId = '~bus';
+    await queries.insertChannels([
+      { id: channelId, type: 'dm' },
+      { id: '~ten', type: 'dm' },
+    ]);
+    const head = { channelId, sequenceNum: 10 };
+    const newest = testPost({
+      id: 'head',
+      channelId,
+      at: 2000,
+      sequenceNum: 10,
+    });
+    const pending = testPost({
+      id: 'pending',
+      channelId: '~ten',
+      at: 1000,
+      sequenceNum: 0,
+    });
+    await queries.insertChannelPosts({ posts: [newest], head });
+    await queries.insertChannelPosts({
+      posts: [{ ...pending, deliveryStatus: 'pending' }],
+    });
+    const older = testPost({ id: 'past', channelId, at: 1000, sequenceNum: 9 });
+    await queries.insertChannelPosts({ posts: [older], head });
+    expect(
+      (await queries.getChannelWithRelations({ id: '~ten' }))?.lastPost?.id
+    ).toBe(pending.id);
+
+    const confirmed = { ...pending, id: 'confirmed', sequenceNum: 1 };
+    await queries.insertChannelPosts({ posts: [confirmed] });
+    expect(
+      (await queries.getChannelWithRelations({ id: '~ten' }))?.lastPost?.id
+    ).toBe(confirmed.id);
+    expect(await queries.getPendingPosts('~ten')).toHaveLength(0);
+  });
+
+  test('DM posts skip group details while group posts and member edits refresh them', async () => {
+    const groupId = '~zod/roster';
+    const channelId = 'chat/~zod/roster/general';
+    await queries.insertGroups({ groups: [testGroup(groupId, channelId)] });
+    await queries.insertChannels([{ id: '~bus', type: 'dm' }]);
+    flush();
+    const group = [['group', groupId], keyFromQueryDeps(queries.getGroup)];
+    const channels = ['channels', new Set(['channels'])];
+    const unreads = ['unreads', new Set(['channelUnreads'])];
+    queryClient.setQueryData(group, null);
+    queryClient.setQueryData(channels, null);
+    queryClient.setQueryData(unreads, null);
+    try {
+      const dm = testPost({
+        id: 'dm',
+        channelId: '~bus',
+        at: 1000,
+        sequenceNum: 1,
+      });
+      await queries.insertChannelPosts({ posts: [dm] });
+      const dmUnread = makeChannelUnread({ channelId: '~bus', type: 'dm' });
+      await queries.insertChannelUnreads([dmUnread]);
+      await queries.insertThreadUnreads([
+        makeThreadUnread({ channelId: '~bus' }),
+      ]);
+      flush();
+      expect(queryClient.getQueryState(channels)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(unreads)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(group)?.isInvalidated).toBe(false);
+      await queries.insertChannelUnreads([
+        dmUnread,
+        makeChannelUnread({ channelId }),
+      ]);
+      flush();
+      expect(queryClient.getQueryState(group)?.isInvalidated).toBe(true);
+      queryClient.setQueryData(group, null);
+      const post = testPost({
+        id: 'group',
+        channelId,
+        at: 2000,
+        sequenceNum: 1,
+      });
+      await queries.insertChannelPosts({ posts: [post] });
+      flush();
+      expect(queryClient.getQueryState(group)?.isInvalidated).toBe(true);
+      queryClient.setQueryData(group, null);
+      await queries.insertContacts([{ id: '~bus', peerNickname: 'Bus' }]);
+      flush();
+      expect(queryClient.getQueryState(group)?.isInvalidated).toBe(true);
+    } finally {
+      queryClient.clear();
+    }
   });
 });
 

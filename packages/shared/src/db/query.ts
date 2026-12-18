@@ -9,7 +9,7 @@ import {
   client,
   shouldReportQueryError,
 } from './client';
-import { TableName } from './types';
+import { QueryTable } from './types';
 
 const logger = createDevLogger('query', false);
 
@@ -31,7 +31,7 @@ export interface QueryMeta<TOptions, TReturn> {
 
 export interface QueryCtx {
   db: AnySqliteTransaction | AnySqliteDatabase;
-  pendingEffects: Set<TableName>;
+  pendingEffects: Set<QueryTable>;
   meta: QueryMeta<any, never>;
   /**
    * Label of the outermost transaction on this ctx. Lives on the ctx (not
@@ -40,6 +40,14 @@ export interface QueryCtx {
    * falsely detect each other as "nested", bypassing the transaction queue.
    */
   rootTransaction?: string | null;
+  /**
+   * Subscription handlers can overlap while awaiting the network. Serialize
+   * their database calls on the transaction queue so even a single-statement
+   * write cannot accidentally join another handler's transaction.
+   */
+  queryAccess?: 'queued' | 'exclusive';
+  /** Recheck the owner of a subscription before starting work and committing. */
+  isCurrent?: () => boolean;
 }
 
 export type WrappedQuery<TOptions, TReturn> = (TOptions extends QueryCtx
@@ -53,10 +61,10 @@ type QueryFn<TOptions, TReturn> = TOptions extends QueryCtx
   : (options: TOptions, ctx: QueryCtx) => Promise<TReturn>;
 
 type TableParam<TOptions, TReturn = void> =
-  | TableName[]
+  | QueryTable[]
   | (TOptions extends QueryCtx
-      ? () => TableName[]
-      : (options: TOptions, result: TReturn) => TableName[]);
+      ? () => QueryTable[]
+      : (options: TOptions, result: TReturn) => QueryTable[]);
 
 export const createReadQuery = <TOptions, TReturn>(
   label: string,
@@ -110,10 +118,14 @@ export const createQuery = <TOptions, TReturn>(
           (innerCtx: QueryCtx) => queryFn(options as TOptions, innerCtx),
         ];
     // Run the query, ensuring that we have a context set.
-    // Will kick off a transaction if this is a write query + there's no existing context.
     return withCtxOrDefault(meta, ctxArg, async (resolvedCtx) => {
       try {
-        const result = await runQuery(resolvedCtx);
+        const result =
+          resolvedCtx.queryAccess === 'queued' && !resolvedCtx.rootTransaction
+            ? await enqueueQuery(resolvedCtx, () =>
+                runQuery({ ...resolvedCtx, queryAccess: 'exclusive' })
+              )
+            : await runQuery(resolvedCtx);
         logger.log(meta.label + ':end', Date.now() - startTime + 'ms');
         // Pass pending table effects to query context
         if (meta?.tableEffects) {
@@ -127,7 +139,7 @@ export const createQuery = <TOptions, TReturn>(
         }
         return result;
       } catch (e) {
-        if (shouldReportQueryError(e)) {
+        if (resolvedCtx.isCurrent?.() !== false && shouldReportQueryError(e)) {
           logger.trackEvent(AnalyticsEvent.ErrorDatabaseQuery, {
             label: meta.label,
             error: e,
@@ -179,32 +191,44 @@ export async function withCtxOrDefault<T>(
   }
 
   // Run query, passing pendingEffects with context to collect effects.
-  const pendingEffects = new Set<TableName>();
+  const pendingEffects = new Set<QueryTable>();
   const result = await queryFn({ meta, pendingEffects, db: client });
 
   invalidateTables(pendingEffects, meta.label);
   return result;
 }
 
-const pendingTransactions: (() => Promise<any>)[] = [];
+const pendingQueries: (() => Promise<void>)[] = [];
 let isRunning = false;
 
-async function runTransactions() {
-  if (!isRunning) {
-    isRunning = true;
-    while (pendingTransactions.length) {
-      const next = pendingTransactions.shift();
-      if (!next) break;
-      await next();
-    }
-    isRunning = false;
+async function runQueries() {
+  if (isRunning) return;
+  isRunning = true;
+  while (pendingQueries.length) {
+    await pendingQueries.shift()!();
+  }
+  isRunning = false;
+}
+
+function checkOwner(ctx: QueryCtx) {
+  if (ctx.isCurrent?.() === false) {
+    throw new Error('Query cancelled after client change');
   }
 }
 
-const enqueueTransaction = async (fn: () => Promise<any>) => {
-  pendingTransactions.push(fn);
-  runTransactions();
-};
+function enqueueQuery<T>(ctx: QueryCtx, fn: () => Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    pendingQueries.push(async () => {
+      try {
+        checkOwner(ctx);
+        resolve(await fn());
+      } catch (error) {
+        reject(error);
+      }
+    });
+    void runQueries();
+  });
+}
 
 const txLogger = createDevLogger('tx', false);
 
@@ -246,45 +270,46 @@ export async function withTransactionCtx<T>(
     }
   }
 
-  // Otherwise, start a new transaction
-  return new Promise((resolve, reject) => {
-    enqueueTransaction(async () => {
-      txLogger.log(ctx.meta.label, 'tx:handler');
+  // A queued query already owns its turn on this connection.
+  async function runTransaction() {
+    txLogger.log(ctx.meta.label, 'tx:handler');
 
+    try {
+      await ctx.db.run(sql`BEGIN`);
+      ctx.rootTransaction = ctx.meta.label;
+      txLogger.log(ctx.meta.label, 'tx:begin');
+
+      const result = await handler(ctx);
+      txLogger.log(ctx.meta.label, 'tx:run');
+
+      checkOwner(ctx);
+      await ctx.db.run(sql`COMMIT`);
+      ctx.rootTransaction = null;
+      txLogger.log(ctx.meta.label, 'tx:commit');
+      return result;
+    } catch (e) {
+      txLogger.log('tx:error', e);
+      if (ctx.isCurrent?.() !== false && shouldReportQueryError(e)) {
+        txLogger.trackError('DB Transaction Error', {
+          label: ctx.meta.label,
+          error: e,
+        });
+      }
       try {
-        await ctx.db.run(sql`BEGIN`);
-        ctx.rootTransaction = ctx.meta.label;
-        txLogger.log(ctx.meta.label, 'tx:begin');
-
-        const result = await handler(ctx);
-        txLogger.log(ctx.meta.label, 'tx:run');
-
-        await ctx.db.run(sql`COMMIT`);
-        ctx.rootTransaction = null;
-        txLogger.log(ctx.meta.label, 'tx:commit');
-        resolve(result);
-        return result;
-      } catch (e) {
-        txLogger.log('tx:error', e);
-        if (shouldReportQueryError(e)) {
-          txLogger.trackError('DB Transaction Error', {
+        await ctx.db.run(sql`ROLLBACK`);
+      } catch (rollbackError) {
+        if (shouldReportQueryError(rollbackError)) {
+          txLogger.trackError('DB Transaction Rollback Error', {
             label: ctx.meta.label,
-            error: e,
+            error: rollbackError,
           });
         }
-        try {
-          await ctx.db.run(sql`ROLLBACK`);
-        } catch (rollbackError) {
-          if (shouldReportQueryError(rollbackError)) {
-            txLogger.trackError('DB Transaction Rollback Error', {
-              label: ctx.meta.label,
-              error: rollbackError,
-            });
-          }
-        }
-        ctx.rootTransaction = null;
-        reject(e);
       }
-    });
-  });
+      ctx.rootTransaction = null;
+      throw e;
+    }
+  }
+  return ctx.queryAccess === 'exclusive'
+    ? runTransaction()
+    : enqueueQuery(ctx, runTransaction);
 }
