@@ -237,8 +237,8 @@
           ^-  batch:v1:se
           ?.  ?=(%note -.c)  [~ ~]
           ?:  =(book.c new-book)
-            ?~  after.c
-              [~[e-new] `[~2026.1.3 [%note new-book `10]]]
+            ?~  before.c
+              [~[e-new] `[~2026.1.3 [%note new-book `[~2026.1.5 10]]]]
             [~[e-mid] ~]
           [~[e-old] ~]
     (producers-up pax)
@@ -283,8 +283,8 @@
     |=  [c=cursor:v1:se limit=@ud]
     ^-  batch:v1:se
     ?.  ?=(%note -.c)  [~ ~]
-    ?~  after.c
-      [~[e1] `[~2026.1.4 [%note bk `1]]]
+    ?~  before.c
+      [~[e1] `[~2026.1.4 [%note bk `[~2026.1.5 1]]]]
     [~[e2] ~]
   =/  notes-up=scry
     |=  pax=path

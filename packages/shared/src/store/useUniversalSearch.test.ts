@@ -769,3 +769,35 @@ test('a preview goes through local visibility checks and disappears on leaving t
   expect(current.results).toEqual([]);
   expect(getChannelPosts).toHaveBeenCalledTimes(1);
 });
+
+test('substring From filter keeps indexed hits from unprofiled ship IDs', async () => {
+  testPeople = [{ id: '~zod', name: 'Nec', blocked: false }];
+  vi.mocked(searchIndex).mockResolvedValueOnce({
+    hits: [
+      {
+        kind: 'message',
+        id: '9',
+        channelId: chat.id,
+        score: 10000,
+        author: '~nec',
+        time: 9,
+        title: '',
+        context: '',
+        snippet: 'archive note',
+        parentId: undefined,
+        parentAuthor: undefined,
+      },
+    ],
+    next: undefined,
+  });
+  selected = { from: 'nec' };
+  render('archive');
+  await advance(250);
+  expect(searchIndex).toHaveBeenCalledWith(
+    'archive',
+    0,
+    { source: undefined, scope: undefined, since: 0 },
+    5
+  );
+  expect(current.results.map((hit) => hit.authorId)).toEqual(['~nec']);
+});

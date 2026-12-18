@@ -159,7 +159,7 @@
 +$  cursor
   $%  [%channel =nest before=(unit @da) reply=(unit @da)]
       [%chat =whom before=(unit @da) reply=(unit @da)]
-      [%note =book after=(unit @ud)]
+      [%note =book before=(unit [at=@da id=@ud])]
   ==
 ::  $frontier: one container's next backfill step, prioritized by .recent
 ::

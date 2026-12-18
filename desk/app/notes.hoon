@@ -16,7 +16,7 @@
 ::
 |%
 +$  card  card:agent:gall
-+$  current-state  state-15:n
++$  current-state  state-16:n
 --
 ::
 =|  current-state
@@ -125,7 +125,8 @@
   ^+  cor
   =+  !<(old=any-state vase)
   =?  old  ?=(%14 -.old)  (state-14-to-15 old)
-  ?>  ?=(%15 -.old)
+  =?  old  ?=(%15 -.old)  (state-15-to-16 old)
+  ?>  ?=(%16 -.old)
   =.  state  old
   ::  NB: no api-key mint here. +on-init mints one on fresh install; at load
   ::  an empty api-key means an operator ran %clear-api-key, and re-minting
@@ -142,9 +143,21 @@
   (emit [%pass /eyre/notes %arvo %e %connect [~ /notes] %notes])
   ::
   +$  any-state
-    $%  state-15:n
+    $%  state-16:n
+        state-15:n
         state-14:n
     ==
+  ::  state-15-to-16: seed per-notebook recency mops from existing notes.
+  ::
+  ++  state-15-to-16
+    ~>  %spin.['state-15-to-16']
+    |=  s=state-15:n
+    ^-  state-16:n
+    =/  rec=(map flag:n note-order:n)
+      %-  ~(run by books.s)
+      |=  [* nbs=notebook-state:n]
+      (build-recency notes.nbs)
+    [%16 books.s next-id.s published.s invites.s requests.s api-key.s rec]
   ::  state-14-to-15: drop the vestigial rid-counter; all other fields carry.
   ::
   ++  state-14-to-15
@@ -795,29 +808,38 @@
   ?.  (can-view-flag book.t our.bowl)  ~
   `[~ load]
 ::
-::  +notes-after: take up to .need notes strictly after .after in +gor order.
-::  visits at most O(log N + need) tree nodes of .t without flattening the map.
+::  +build-recency: construct a recency-ordered mop from a notebook's notes map
 ::
-++  notes-after
-  |=  [t=(map @ud note:n) after=(unit @ud) need=@ud]
-  ^-  (list note:n)
-  =/  acc=(list note:n)  ~
-  =/  rem=@ud  need
-  =/  res=[acc=(list note:n) rem=@ud]
-    |-  ^+  [acc rem]
-    ?:  |(=(0 rem) ?=(~ t))  [acc rem]
-    ?:  &(?=(^ after) |(=(u.after p.n.t) (gor p.n.t u.after)))
-      $(t r.t)
-    =/  left=[acc=(list note:n) rem=@ud]  $(t l.t)
-    =.  acc  acc.left
-    =.  rem  rem.left
-    ?:  =(0 rem)  [acc rem]
-    =.  acc  [q.n.t acc]
-    =.  rem  (dec rem)
-    ?:  =(0 rem)  [acc rem]
-    $(t r.t)
-  (flop acc.res)
-::  +search-backfill: bounded batched history export for %search
+++  build-recency
+  |=  ns=(map @ud note:n)
+  ^-  note-order:n
+  %-  ~(rep by ns)
+  |=  [[nid=@ud nt=note:n] acc=note-order:n]
+  (put:on-note-order:n acc [updated-at.nt nid] nid)
+::  +recency-sync: update one note's position in a notebook's recency mop
+::
+++  recency-sync
+  |=  [=flag:n old=(unit note:n) new=(unit note:n)]
+  ^+  cor
+  =/  ord=note-order:n  (~(gut by recency) flag ~)
+  =?  ord  ?=(^ old)
+    +:(del:on-note-order:n ord [updated-at.u.old id.u.old])
+  =?  ord  ?=(^ new)
+    (put:on-note-order:n ord [updated-at.u.new id.u.new] id.u.new)
+  cor(recency (~(put by recency) flag ord))
+::  +recency-del-notes: remove a set of deleted notes from a notebook's recency mop
+::
+++  recency-del-notes
+  |=  [=flag:n ns=(map @ud note:n) nids=(set @ud)]
+  ^+  cor
+  =/  ord=note-order:n  (~(gut by recency) flag ~)
+  =.  ord
+    %-  ~(rep in nids)
+    |=  [nid=@ud acc=note-order:n]
+    ?~  nt=(~(get by ns) nid)  acc
+    +:(del:on-note-order:n acc [updated-at.u.nt nid])
+  cor(recency (~(put by recency) flag ord))
+::  +search-backfill: O(log N + limit) newest-first batched history export
 ::
 ++  search-backfill
   ^-  backfill:v1:se
@@ -825,34 +847,40 @@
       %+  murn  ~(tap by books)
       |=  [=flag:n [* nbs=notebook-state:n]]
       ^-  (unit frontier:v1:se)
-      ?~  notes.nbs  ~
-      `[updated-at.notebook.nbs [%note flag ~]]
+      ?~  ord=(~(get by recency) flag)  ~
+      ?~  latest=(ram:on-note-order:n u.ord)  ~
+      `[at.key.u.latest [%note flag ~]]
   |=  [cur=cursor:v1:se limit=@ud]
   ^-  batch:v1:se
   ?.  ?=(%note -.cur)  [~ ~]
   ?:  =(0 limit)  [~ ~]
   ?~  item=(get-book book.cur)  [~ ~]
+  ?~  ord=(~(get by recency) book.cur)  [~ ~]
   =*  nbs  notebook-state.u.item
-  =/  got=(list note:n)  (notes-after notes.nbs after.cur +(limit))
-  =/  page=(list note:n)  (scag limit got)
-  ?~  page  [~ ~]
-  =/  more=(list note:n)  (slag limit got)
+  =/  ls=(list [k=note-key:n v=@ud])
+    ?~  before.cur
+      (top:mo-note-order:n u.ord limit)
+    (bat:mo-note-order:n u.ord before.cur limit)
+  ?~  ls  [~ ~]
   =/  entries=(list entry:v1:se)
-    %+  turn  page
-    |=  =note:n
-    ^-  entry:v1:se
-    :*  `target:v1:se`[%note book.cur id.note]
-        title.note
+    %+  murn  (flop ls)
+    |=  [k=note-key:n v=@ud]
+    ^-  (unit entry:v1:se)
+    ?~  nt=(~(get by notes.nbs) id.k)  ~
+    :-  ~
+    :*  `target:v1:se`[%note book.cur id.u.nt]
+        title.u.nt
         title.notebook.nbs
-        body-md.note
-        `updated-by.note
-        updated-at.note
+        body-md.u.nt
+        `updated-by.u.nt
+        updated-at.u.nt
         group.nbs
     ==
-  =/  last=note:n  (rear page)
+  =/  oldest=note-key:n  k.i.ls
+  =/  more  (bat:mo-note-order:n u.ord `oldest 1)
   =/  next=(unit frontier:v1:se)
     ?~  more  ~
-    `[updated-at.notebook.nbs [%note book.cur `id.last]]
+    `[at.key.i.more [%note book.cur `oldest]]
   [entries next]
 ::
 ++  peek
@@ -954,6 +982,7 @@
         no-abet:no-start-watch:(no-abed:no-core flag)
       ::  poke failed — remove placeholder from books
       =.  books  (~(del by books) flag)
+      =.  recency  (~(del by recency) flag)
       cor
     ==
   ::
@@ -2039,6 +2068,8 @@
       ?:  gone
         (~(del by books) flag)
       (~(put by books) flag [[%pub log] notebook-state])
+    =?  recency  gone
+      (~(del by recency) flag)
     cor
   ::
   ++  se-area
@@ -2063,6 +2094,16 @@
       (note-activity flag group.notebook-state [id u-note]:upd)
     =?  cor  ?=(%note -.upd)
       (note-search flag group.notebook-state title.notebook.notebook-state [id u-note]:upd)
+    =?  cor  ?=(%note -.upd)
+      =/  prev=(unit note:n)
+        ?~  b=(~(get by books) flag)  ~
+        (~(get by notes.notebook-state.u.b) id.upd)
+      ?-  -.u-note.upd
+        %created  (recency-sync flag prev `note.u-note.upd)
+        %updated  (recency-sync flag prev `note.u-note.upd)
+        %deleted  (recency-sync flag prev ~)
+        ?(%published %unpublished %history-archived)  cor
+      ==
     %-  give
     :+  %fact  ~[se-sub-path (weld se-area /stream)]
     notes-response+!>(`response:n`[%update flag [ts upd]])
@@ -2420,6 +2461,7 @@
         %-  ~(rep in del-fids)
         |=  [f=@ud acc=_folders.notebook-state]
         (~(del by acc) f)
+      =.  cor  (recency-del-notes flag notes.notebook-state del-nids)
       =.  notes.notebook-state
         %-  ~(rep in del-nids)
         |=  [n=@ud acc=_notes.notebook-state]
@@ -2782,6 +2824,8 @@
       ?:  gone
         (~(del by books) flag)
       (~(put by books) flag [net notebook-state])
+    =?  recency  gone
+      (~(del by recency) flag)
     cor
   ::
   ++  no-area
@@ -3031,6 +3075,7 @@
       =/  first-snapshot=?  =(0 id.notebook.notebook-state)
       =.  cor  (notebook-search-gone flag ~(tap in ~(key by notes.notebook-state)))
       =.  notebook-state  notebook-state.response
+      =.  recency  (~(put by recency) flag (build-recency notes.notebook-state))
       =.  cor
         =/  ns  ~(val by notes.notebook-state)
         |-  ^+  cor
@@ -3142,6 +3187,7 @@
         %-  ~(rep in del-fids)
         |=  [f=@ud acc=_folders.notebook-state]
         (~(del by acc) f)
+      =.  cor  (recency-del-notes flag notes.notebook-state del-nids)
       =.  notes.notebook-state
         %-  ~(rep in del-nids)
         |=  [n=@ud acc=_notes.notebook-state]
@@ -3166,16 +3212,22 @@
     ^+  no-core
     ?-  -.upd
         %created
+      =/  prev=(unit note:n)  (~(get by notes.notebook-state) nid)
       =.  notes.notebook-state
         (~(put by notes.notebook-state) nid note.upd)
+      =.  cor  (recency-sync flag prev `note.upd)
       no-core
         %updated
+      =/  prev=(unit note:n)  (~(get by notes.notebook-state) nid)
       =.  notes.notebook-state
         (~(put by notes.notebook-state) nid note.upd)
+      =.  cor  (recency-sync flag prev `note.upd)
       no-core
         %deleted
+      =/  prev=(unit note:n)  (~(get by notes.notebook-state) nid)
       =.  notes.notebook-state
         (~(del by notes.notebook-state) nid)
+      =.  cor  (recency-sync flag prev ~)
       no-core
         %published
       no-core   :: host-side only; subscriber doesn't track published state

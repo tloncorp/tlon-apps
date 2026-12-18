@@ -254,10 +254,11 @@ export function useUniversalSearch(
       q.state.data?.pending || q.state.data?.rebuilding ? 2500 : false,
   });
   const partial = !!(status.data?.pending || status.data?.rebuilding);
+  // Keep author filtering client-side so a substring From filter matching one
+  // contact name still surfaces unprofiled ship IDs that contain the same text.
   const request = {
     source,
     scope: filters.channelId ?? filters.groupId,
-    author: authors?.length === 1 ? authors[0] : undefined,
     since: filters.since,
   };
   const remoteQuery = source === 'notes' ? query : lookup;
