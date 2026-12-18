@@ -132,6 +132,15 @@ final class MessageListLayout: UICollectionViewLayout {
     }
 }
 
+/// A row's control for VoiceOver: activating it runs the control.
+private final class RowControlElement: UIAccessibilityElement {
+    var activate: (() -> Bool)?
+
+    override func accessibilityActivate() -> Bool {
+        activate?() ?? false
+    }
+}
+
 final class MessageListCell: UICollectionViewCell {
     static let reuseIdentifier = "MessageListCell"
 
@@ -157,6 +166,10 @@ final class MessageListCell: UICollectionViewCell {
         }
     }
 
+    /// Runs a control as a touch on it does, for VoiceOver: its tap id and
+    /// frame in the cell. Answers whether it ran.
+    var onAccessibilityTap: ((String, CGRect) -> Bool)?
+
     private var menuActions: [UIAccessibilityCustomAction]? {
         onAccessibilityMenu == nil ? nil : [
             UIAccessibilityCustomAction(name: "Message actions") { [weak self] _ in
@@ -166,20 +179,22 @@ final class MessageListCell: UICollectionViewCell {
         ]
     }
 
-    /// The row's accessibility elements: each control ChatMessage gives a
-    /// test id, with the text inside it as its label; each other text; and each
-    /// marked part. `scrollerOrigins` places what is drawn in a scroller.
+    /// The row's accessibility elements: each control, as a button labeled
+    /// with the text inside it, and with ChatMessage's test id where it has
+    /// one; each other text; and each marked part. `scrollerOrigins` places
+    /// what is drawn in a scroller.
     private func buildAccessibilityElements(_ items: [RowDrawItem], scrollerOrigins: [CGPoint], images: MessageImageStore) {
         func frame(of item: RowDrawItem) -> CGRect {
             guard let index = item.scroller, index < scrollerOrigins.count else { return item.frame }
             return item.frame.offsetBy(dx: scrollerOrigins[index].x, dy: scrollerOrigins[index].y)
         }
-        // Controls with a test id, by their tap group.
-        var controls: [Int: (id: String, frame: CGRect, texts: [String])] = [:]
+        // Controls, by their tap group. A waveform is scrubbed by touch and
+        // its voice memo's play button stands for it.
+        var controls: [Int: (tap: String, frame: CGRect, texts: [String])] = [:]
         var order: [(y: CGFloat, x: CGFloat, element: () -> UIAccessibilityElement)] = []
         for item in items {
-            if case let .tap(id, _, _) = item.content, let group = item.group, let testID = Self.testID(forTap: id) {
-                controls[group] = (testID, frame(of: item), [])
+            if case let .tap(id, _, _) = item.content, let group = item.group, !id.hasPrefix("row:seek:") {
+                controls[group] = (id, frame(of: item), [])
             }
         }
         for item in items {
@@ -212,11 +227,16 @@ final class MessageListCell: UICollectionViewCell {
         }
         for control in controls.values {
             order.append((control.frame.minY, control.frame.minX, { [unowned self] in
-                let element = UIAccessibilityElement(accessibilityContainer: contentView)
-                element.accessibilityIdentifier = control.id
-                element.accessibilityLabel = control.texts.joined(separator: " ")
+                let element = RowControlElement(accessibilityContainer: contentView)
+                element.accessibilityIdentifier = Self.testID(forTap: control.tap)
+                element.accessibilityLabel = control.texts.isEmpty
+                    ? Self.accessibilityLabel(forTap: control.tap)
+                    : control.texts.joined(separator: " ")
                 element.accessibilityTraits = .button
                 element.accessibilityFrameInContainerSpace = control.frame
+                element.activate = { [weak self] in
+                    self?.onAccessibilityTap?(control.tap, control.frame) ?? false
+                }
                 return element
             }))
         }
@@ -237,6 +257,32 @@ final class MessageListCell: UICollectionViewCell {
         }
     }
 
+    /// A label for a control with no text of its own, as the React row's
+    /// accessibilityLabel gives it where it has one.
+    static func accessibilityLabel(forTap id: String) -> String? {
+        let parts = id.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3, parts[0] == "row" else { return nil }
+        switch parts[1] {
+        case "feedback":
+            return [
+                "up": "Rate bot reply positively",
+                "down": "Rate bot reply negatively",
+                "lens": "View bot run",
+            ][parts[2]]
+        case "author": return "Profile"
+        case "copy": return "Copy"
+        case "voicememo": return "Play voice memo"
+        case "open":
+            switch parts[2].split(separator: "\u{1f}", maxSplits: 1).first {
+            case "image": return "Image"
+            case "video": return "Video"
+            case "file": return "File"
+            default: return "Link"
+            }
+        default: return nil
+        }
+    }
+
     /// The test id the React row gives the control a native tap target
     /// stands for, if any.
     static func testID(forTap id: String) -> String? {
@@ -245,7 +291,7 @@ final class MessageListCell: UICollectionViewCell {
         if parts[0] == "row" {
             switch parts[1] {
             case "reaction": return "ReactionDisplay"
-            case "feedback": return ["up": "BotFeedbackUp", "down": "BotFeedbackDown"][parts[2]]
+            case "feedback": return ["up": "BotFeedbackUp", "down": "BotFeedbackDown", "lens": "ContextLensPostButton"][parts[2]]
             default: return nil
             }
         }

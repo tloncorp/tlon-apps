@@ -1266,6 +1266,10 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             guard let self, let cell else { return }
             menu.requestMenu(key: key, cell: cell)
         }
+        cell.onAccessibilityTap = { [weak self, weak cell] target, frame in
+            guard let self, let cell else { return false }
+            return runControl(target, key: key, cell: cell, frame: frame)
+        }
         return cell
     }
 
@@ -1317,44 +1321,53 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
               let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count
         else { return }
         let key = rows[indexPath.item].key
-        if let cell = collectionView.cellForItem(at: indexPath) as? MessageListCell,
-           let target = cell.tapTarget(at: collectionView.convert(point, to: cell))
-        {
-            // "<card>:<control>:<id>", as the row's layout names its targets,
-            // or "row:<control>:<id>" for the message's own controls.
-            let parts = target.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
-            if parts.count == 3, parts[0] == "row", parts[1] == "more" {
-                // "See more" is the row's own state, as VoiceMemoTranscription's is.
-                measurer.expandTranscription(parts[2])
-                update(reason: "images") {}
-                return
-            }
-            if parts.count == 3, parts[0] == "row", parts[1] == "seek",
-               let hit = cell.tapTargetFrame(at: collectionView.convert(point, to: cell))
-            {
-                let fraction = waveformFraction(x: collectionView.convert(point, to: cell).x - hit.frame.minX, width: hit.frame.width)
-                onPressControl(["key": key, "control": "seek", "id": "\(fraction)\u{1f}\(parts[2])"])
-                return
-            }
-            if parts.count == 3, parts[0] == "row" {
-                var payload: [String: Any] = ["key": key, "control": parts[1], "id": parts[2]]
-                // Where the image or video is, in the list's coordinates: the
-                // media viewer grows from there, as from the React trigger.
-                if parts[1] == "open",
-                   let hit = cell.tapTargetFrame(at: collectionView.convert(point, to: cell)), hit.id == target
-                {
-                    let frame = cell.convert(hit.frame, to: self)
-                    payload["frame"] = ["x": frame.minX, "y": frame.minY, "width": frame.width, "height": frame.height]
+        if let cell = collectionView.cellForItem(at: indexPath) as? MessageListCell {
+            let local = collectionView.convert(point, to: cell)
+            if let target = cell.tapTarget(at: local) {
+                let hit = cell.tapTargetFrame(at: local)
+                if target.hasPrefix("row:seek:"), let hit {
+                    let fraction = waveformFraction(x: local.x - hit.frame.minX, width: hit.frame.width)
+                    onPressControl(["key": key, "control": "seek", "id": "\(fraction)\u{1f}\(target.dropFirst("row:seek:".count))"])
+                    return
                 }
-                onPressControl(payload)
-                return
-            }
-            if parts.count == 3, let card = Int(parts[0]) {
-                onPressCard(["key": key, "card": card, "control": parts[1], "id": parts[2]])
-                return
+                if runControl(target, key: key, cell: cell, frame: hit?.id == target ? hit?.frame : nil) {
+                    return
+                }
             }
         }
         onPressRow(["key": key])
+    }
+
+    /// Runs a row's control as a touch on it does, for a touch or VoiceOver.
+    /// `target` is "<card>:<control>:<id>", as the row's layout names its
+    /// targets, or "row:<control>:<id>" for the message's own controls;
+    /// `frame` is the control's frame in the cell.
+    @discardableResult
+    func runControl(_ target: String, key: String, cell: MessageListCell, frame: CGRect?) -> Bool {
+        let parts = target.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3 else { return false }
+        if parts[0] == "row", parts[1] == "more" {
+            // "See more" is the row's own state, as VoiceMemoTranscription's is.
+            measurer.expandTranscription(parts[2])
+            update(reason: "images") {}
+            return true
+        }
+        if parts[0] == "row" {
+            var payload: [String: Any] = ["key": key, "control": parts[1], "id": parts[2]]
+            // Where the image or video is, in the list's coordinates: the
+            // media viewer grows from there, as from the React trigger.
+            if parts[1] == "open", let frame {
+                let frame = cell.convert(frame, to: self)
+                payload["frame"] = ["x": frame.minX, "y": frame.minY, "width": frame.width, "height": frame.height]
+            }
+            onPressControl(payload)
+            return true
+        }
+        if let card = Int(parts[0]) {
+            onPressCard(["key": key, "card": card, "control": parts[1], "id": parts[2]])
+            return true
+        }
+        return false
     }
 }
 
