@@ -14,7 +14,6 @@ import {
   notesNoteActivityItem,
   placeWorkspaceActivityLines,
   postMentions,
-  splitWorkspaceActivityDays,
   workspaceActivityShownMessages,
 } from './workspaceActivity';
 
@@ -338,30 +337,6 @@ describe('workspace activity across days', () => {
     expect(trailing.map((row) => row.lastAt)).toEqual([at(14, 20), at(15, 9)]);
   });
 
-  test('rows on the next post’s day go under its divider; earlier ones open their day', () => {
-    const { beforePost } = placeWorkspaceActivityLines(
-      lines([
-        post({ sentAt: at(14, 20) }),
-        post({ sentAt: at(14, 21), channelId: 'chat/~zod/eng' }),
-        post({ sentAt: at(15, 8) }),
-      ]),
-      [
-        { id: 'before', sentAt: at(13, 18) },
-        { id: 'next', sentAt: at(15, 10) },
-      ]
-    );
-    const days = splitWorkspaceActivityDays(beforePost.get('next')!, {
-      previousAt: at(13, 18),
-      nextAt: at(15, 10),
-    });
-    expect(
-      days.map((day) => [day.rows.length, day.withNextPost, day.opensDay])
-    ).toEqual([
-      [2, false, true],
-      [1, true, false],
-    ]);
-  });
-
   test('a row still open at midnight goes above the next day’s first post', () => {
     const lastAt = new Date(2026, 11, 14, 23, 55).getTime();
     const afterMidnight = new Date(2026, 11, 15, 0, 5).getTime();
@@ -385,29 +360,6 @@ describe('workspace activity across days', () => {
         }
       )
     ).toBeNull();
-  });
-
-  test('rows on the previous post’s day need no divider of their own', () => {
-    const rows = lines([post({ sentAt: at(14, 20) })]);
-    expect(
-      splitWorkspaceActivityDays(rows, {
-        previousAt: at(14, 18),
-        nextAt: at(15, 10),
-      }).map((day) => day.opensDay)
-    ).toEqual([false]);
-  });
-
-  test('trailing rows open each new day after the last post', () => {
-    const rows = lines([
-      post({ sentAt: at(14, 20) }),
-      post({ sentAt: at(15, 9) }),
-    ]);
-    expect(
-      splitWorkspaceActivityDays(rows, {
-        previousAt: at(14, 18),
-        nextAt: null,
-      }).map((day) => day.opensDay)
-    ).toEqual([false, true]);
   });
 });
 

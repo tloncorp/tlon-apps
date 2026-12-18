@@ -65,27 +65,25 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
     });
     // Lines newer than every loaded post only belong at the bottom once the
     // newest page is loaded; otherwise they would sit inside older history.
-    const trailingActivityLines = ctx.hasNewerPosts
-      ? null
-      : activityLines.trailing;
+    const activity = useMemo(
+      () =>
+        activityLines && ctx.hasNewerPosts
+          ? { ...activityLines, trailing: [] }
+          : activityLines,
+      [activityLines, ctx.hasNewerPosts]
+    );
     const listBottomComponent = useMemo(
       () =>
-        trailingActivityLines || shouldShowThinkingState ? (
-          <>
-            {trailingActivityLines}
-            {shouldShowThinkingState ? (
-              <ThinkingState
-                conversationId={ctx.channel.id}
-                channelType={ctx.channel.type}
-                latestPostId={latestPostId}
-                latestPostAuthorId={latestPost?.authorId}
-                forcedLabel={ctx.pendingThinkingLabel}
-              />
-            ) : null}
-          </>
+        shouldShowThinkingState ? (
+          <ThinkingState
+            conversationId={ctx.channel.id}
+            channelType={ctx.channel.type}
+            latestPostId={latestPostId}
+            latestPostAuthorId={latestPost?.authorId}
+            forcedLabel={ctx.pendingThinkingLabel}
+          />
         ) : undefined,
       [
-        trailingActivityLines,
         shouldShowThinkingState,
         ctx.channel.id,
         ctx.channel.type,
@@ -250,7 +248,7 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
         contextLensSelectedPostId={ctx.contextLensSelectedPostId}
         highlightPostId={highlightPostId}
         listBottomComponent={listBottomComponent}
-        itemsBeforePost={activityLines.beforePost}
+        activity={activity}
         contentInsets={ctx.contentInsets}
         contentMaxWidth={ctx.contentMaxWidth}
       />

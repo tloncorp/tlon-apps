@@ -28,25 +28,47 @@ const SHOWN_FILES = 3;
 const ROW_MAX_WIDTH = 480 + 36 + 24;
 
 /**
- * Rows placed together, a day at a time, with the day's divider where nothing
- * above them is on that day, as the chat dates its messages.
+ * One activity row as a conversation list item, under the day or unread
+ * divider that opens it. Redrawn only when what it shows changes.
  */
-export function WorkspaceActivityDays({
-  days,
-  channelsById,
-}: {
-  days: logic.WorkspaceActivityDay[];
-  channelsById: Map<string, db.Channel>;
-}) {
-  return days.map((day) => (
-    <React.Fragment key={day.at}>
-      {day.opensDay ? (
-        <ChannelDivider post={{ receivedAt: day.at }} unreadCount={0} />
-      ) : null}
-      <WorkspaceActivityRowGroup rows={day.rows} channelsById={channelsById} />
-    </React.Fragment>
-  ));
-}
+export const WorkspaceActivityListItem = React.memo(
+  function WorkspaceActivityListItem({
+    row,
+    channel,
+    divider,
+    opensDay,
+    unreadCount,
+  }: {
+    row: Row;
+    channel: db.Channel;
+    divider: 'day' | 'unread' | null;
+    opensDay: boolean;
+    unreadCount: number;
+    /** Compared instead of the row, which is rebuilt on every change. */
+    signature: string;
+  }) {
+    return (
+      <>
+        {divider ? (
+          <ChannelDivider
+            post={{ receivedAt: row.lastAt }}
+            unreadCount={divider === 'unread' ? unreadCount : 0}
+            isFirstPostOfDay={opensDay}
+          />
+        ) : null}
+        <YStack maxWidth={ROW_MAX_WIDTH}>
+          <WorkspaceActivityRow row={row} channel={channel} />
+        </YStack>
+      </>
+    );
+  },
+  (prev, next) =>
+    prev.signature === next.signature &&
+    prev.divider === next.divider &&
+    prev.opensDay === next.opensDay &&
+    prev.unreadCount === next.unreadCount &&
+    prev.channel === next.channel
+);
 
 /**
  * Activity from a workspace's other channels, shown in its main chat as quiet
