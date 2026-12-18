@@ -20,6 +20,28 @@ function isDirectMessage(chat: db.Chat) {
   );
 }
 
+export function isHomeChat(chat: db.Chat) {
+  return (
+    chat.type === 'group' ||
+    isDirectMessage(chat) ||
+    (chat.channel.type === 'chat' && !!chat.pin)
+  );
+}
+
+// Quick matches can navigate immediately. Require the current search
+// directory to allow a destination even if Home still has a cached row.
+export function canOpenHomeMatch(
+  chat: db.Chat,
+  workspaces: ReadonlyMap<string, string>,
+  channels: ReadonlySet<string>
+) {
+  return (
+    !chat.isPending &&
+    isHomeChat(chat) &&
+    (chat.type === 'group' ? workspaces.has(chat.id) : channels.has(chat.id))
+  );
+}
+
 /**
  * Whether a group holds nobody but its owner and their bot.
  *

@@ -38,6 +38,7 @@ import type { MockInstance } from 'vitest';
 import rawChannelPostWithRepliesData from '../../../../api/src/__tests__/fixtures/channelPostWithReplies.json';
 import rawChannelPostsData from '../../../../api/src/__tests__/fixtures/channelPosts.json';
 import * as db from '../../db';
+import { queryClient } from '../../db/reactQuery';
 import { useDebugStore } from '../../debug';
 import { BUCKETS_MIN_GROUPS_VERSION, MIN_GROUPS_VERSION } from '../../logic';
 import rawNewestPostData from '../../test/channelNewestPost.json';
@@ -69,6 +70,7 @@ import {
   prefetchMissingBotDm,
   syncChannelThreadUnreads,
   handleAddPost,
+  handleChannelsUpdate,
   handleChatUpdate,
   handleDiscontinuity,
   handleDmStatus,
@@ -1221,6 +1223,44 @@ describe('publishing the first open DM during startup', () => {
   });
 });
 
+test('hidden IDs survive missing SQLite rows and track both chat and channel updates', async () => {
+  const init = api.toInitData(groupsInitData, { currentUserId: '~zod' });
+  const fetch = vi.spyOn(api, 'getInitData').mockResolvedValue({
+    ...init,
+    hiddenPostIds: ['1'],
+  });
+  try {
+    await syncInitData();
+    expect(getSession()?.hiddenPostIds).toEqual(new Set(['1']));
+    await batchEffects('test:hide', async (ctx) => {
+      await handleChannelsUpdate({ type: 'hidePost', postId: '2' }, ctx);
+      await handleChatUpdate({ type: 'showPost', postId: '1' }, ctx);
+    });
+    expect(getSession()?.hiddenPostIds).toEqual(new Set(['2']));
+    await batchEffects('test:show', async (ctx) => {
+      await handleChannelsUpdate({ type: 'showPost', postId: '2' }, ctx);
+      await handleChatUpdate({ type: 'hidePost', postId: '3' }, ctx);
+    });
+    expect(getSession()?.hiddenPostIds).toEqual(new Set(['3']));
+    fetch.mockResolvedValue({ ...init, hiddenPostIds: [] });
+    await syncInitData();
+    expect(getSession()?.hiddenPostIds).toEqual(new Set());
+    const delayed = await syncInitData(undefined, undefined, true);
+    await batchEffects('test:lateHide', (ctx) =>
+      handleChannelsUpdate({ type: 'hidePost', postId: '4' }, ctx)
+    );
+    await delayed();
+    expect(getSession()?.hiddenPostIds).toEqual(new Set(['4']));
+    const write = await syncInitData(undefined, undefined, true);
+    updateInitializedClient(false);
+    await write();
+    expect(getSession()?.hiddenPostIds).toBeUndefined();
+  } finally {
+    fetch.mockRestore();
+    updateSession(null);
+  }
+});
+
 test('ensureDmInviteChannel inserts a pending single-DM invite from backend invites', async () => {
   setScryOutputs([[], ['~sampel-palnet']]);
 
@@ -1381,6 +1421,50 @@ test('a dm delete event repoints the preview to the previous message', async () 
   const after = await db.getChannel({ id: channel.id });
   expect(after?.lastPostId).toBe(previous.id);
   expect(after?.lastPostAt).toBe(previous.receivedAt);
+});
+
+test('a DM deletion evicts the message and its replies from the open search preview', async () => {
+  const key = ['searchPreview', api.getCurrentUserId()];
+  const channelId = '~sampel-palnet';
+  const post = { id: 'head', channelId, parentId: null, snippet: 'deleted' };
+  const reply = { ...post, parentId: post.id, id: 'reply' };
+  const sibling = { ...reply, id: 'sibling' };
+  const other = { ...post, channelId: '~ten' };
+  queryClient.setQueryData(key, [post, reply, sibling, other]);
+  const remove = (postId: string) =>
+    batchEffects('test:deleteSearchPreview', (ctx) =>
+      handleChatUpdate({ type: 'deletePost', postId, channelId }, ctx)
+    );
+  try {
+    await remove(reply.id);
+    expect(queryClient.getQueryData(key)).toEqual([post, sibling, other]);
+    await remove(post.id);
+    expect(queryClient.getQueryData(key)).toEqual([other]);
+  } finally {
+    queryClient.removeQueries({ queryKey: key });
+  }
+});
+
+test('a DM deletion discards a search preview already in flight', async () => {
+  const key = ['searchPreview', api.getCurrentUserId()];
+  const channelId = '~sampel-palnet';
+  const pending = Promise.withResolvers<{ id: string; channelId: string }[]>();
+  const request = queryClient
+    .fetchQuery({
+      queryKey: key,
+      queryFn: () => pending.promise,
+    })
+    .catch(() => undefined);
+  try {
+    await batchEffects('test:deleteDuringPreview', (ctx) =>
+      handleChatUpdate({ type: 'deletePost', postId: 'head', channelId }, ctx)
+    );
+    pending.resolve([{ id: 'head', channelId }]);
+    await request;
+    expect(queryClient.getQueryData(key)).toBeUndefined();
+  } finally {
+    queryClient.removeQueries({ queryKey: key });
+  }
 });
 
 // the backend's dm list is authoritative: a dm left, declined, or archived

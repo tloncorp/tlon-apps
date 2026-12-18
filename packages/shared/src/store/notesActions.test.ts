@@ -1,4 +1,6 @@
 import * as api from '@tloncorp/api';
+import React from 'react';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import * as db from '../db';
@@ -29,6 +31,7 @@ import {
   saveNotebookNote,
   syncNotesNotebook,
   unpublishNotebookNote,
+  useNotesNotebookStream,
   warmNotesNotebookSnapshot,
 } from './notesActions';
 
@@ -70,6 +73,49 @@ function makeApiNoteSummary(note: db.NotesNote): api.NotesNote {
 afterEach(() => {
   vi.restoreAllMocks();
   useDebugStore.setState({ errorLogger: null });
+});
+
+test('a search preview listens for edits without downloading a notebook on mount', async () => {
+  const subscribe = vi
+    .spyOn(api, 'subscribeToNotesNotebook')
+    .mockResolvedValue(41);
+  const unsubscribe = vi
+    .spyOn(api, 'unsubscribeFromNotesNotebook')
+    .mockResolvedValue(undefined);
+  const read = vi
+    .spyOn(api.notes, 'getNotebook')
+    .mockResolvedValue(notebookSummary);
+  vi.spyOn(api.notes, 'listFolders').mockResolvedValue([
+    makeApiNotesFolder(rootFolder),
+  ]);
+  vi.spyOn(api.notes, 'listNotes').mockResolvedValue([]);
+  vi.spyOn(api.notes, 'listMembers').mockResolvedValue([]);
+  function Watch() {
+    useNotesNotebookStream(notebookFlag, true);
+    return null;
+  }
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  let tree: ReactTestRenderer | undefined;
+  try {
+    await act(async () => {
+      tree = create(React.createElement(Watch));
+    });
+    const event = { host: '~zod', flagName: 'native-notes' };
+    const notify = subscribe.mock.calls[0][1];
+    notify({ ...event, type: 'snapshot' });
+    await Promise.resolve();
+    expect(read).not.toHaveBeenCalled();
+    notify({ ...event, type: 'update' });
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
+    act(() => tree?.unmount());
+    expect(unsubscribe).toHaveBeenCalledWith(41);
+    notify({ ...event, type: 'update' });
+    await Promise.resolve();
+    expect(read).toHaveBeenCalledOnce();
+  } finally {
+    act(() => tree?.unmount());
+    vi.unstubAllGlobals();
+  }
 });
 
 test('saveNotebookNote preserves an empty title', async () => {

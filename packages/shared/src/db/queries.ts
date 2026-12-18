@@ -34,7 +34,6 @@ import {
   count,
   desc,
   eq,
-  exists,
   getTableColumns,
   gt,
   gte,
@@ -65,6 +64,7 @@ import { reduceUrls } from '../errorReporting';
 import { appendContactIdToReplies, noteTimestampMs } from '../logic';
 import { perfTime } from '../perfLog';
 import { omit } from '../utils/omit';
+import { canReadCachedChannel, canReadGroupChannel } from './channelAccess';
 import { processBatchOperation } from './dbUtils';
 import { createDmChannelsForNewContacts } from './modelBuilders';
 import {
@@ -439,41 +439,6 @@ export const getGroups = createReadQuery(
   ]
 );
 
-// A role id is local to a group. A stored assignment only grants access
-// while the group still defines that role.
-function canReadGroupChannel(ctx: QueryCtx) {
-  const forChannel = eq($channelReaders.channelId, $channels.id);
-  return or(
-    notExists(
-      ctx.db
-        .select({ id: $channelReaders.roleId })
-        .from($channelReaders)
-        .where(forChannel)
-    ),
-    exists(
-      ctx.db
-        .select({ id: $channelReaders.roleId })
-        .from($channelReaders)
-        .innerJoin(
-          $chatMemberGroupRoles,
-          and(
-            eq($chatMemberGroupRoles.groupId, $channels.groupId),
-            eq($chatMemberGroupRoles.contactId, getCurrentUserId()),
-            eq($chatMemberGroupRoles.roleId, $channelReaders.roleId)
-          )
-        )
-        .innerJoin(
-          $groupRoles,
-          and(
-            eq($groupRoles.groupId, $channels.groupId),
-            eq($groupRoles.id, $channelReaders.roleId)
-          )
-        )
-        .where(forChannel)
-    )
-  );
-}
-
 const channelJoinTables: TableName[] = [
   'channels',
   'groups',
@@ -495,7 +460,7 @@ export const getUnjoinedGroupChannels = createReadQuery(
             .where(eq($groups.id, groupId))
         ),
         eq($channels.currentUserIsMember, false),
-        canReadGroupChannel(ctx)
+        canReadGroupChannel(ctx.db, getCurrentUserId())
       ),
       with: { readerRoles: true },
     });
@@ -512,7 +477,7 @@ export const getChannelJoinState = createReadQuery(
         currentUserIsMember: $channels.currentUserIsMember,
         canJoin: sql<boolean>`case
           when ${$groups.currentUserIsMember} and ${$channels.currentUserIsMember} = 0
-          then ${canReadGroupChannel(ctx)} else 0 end`
+          then ${canReadGroupChannel(ctx.db, getCurrentUserId())} else 0 end`
           .mapWith(Boolean)
           .as('canJoin'),
       })
@@ -1880,7 +1845,7 @@ const chatChannelFields = sql.join(
   sql`, `
 );
 
-function prepareChatQueries(db: QueryCtx['db']) {
+function prepareChatQueries(db: QueryCtx['db'], user: string) {
   const groups = db.query.groups
     .findMany({
       where: or(
@@ -1906,7 +1871,10 @@ function prepareChatQueries(db: QueryCtx['db']) {
       },
     })
     .prepare();
-  const query = db.query.channels.findMany(chatChannelSelection);
+  const query = db.query.channels.findMany({
+    ...chatChannelSelection,
+    where: canReadCachedChannel(db, user),
+  });
   const channels = query.prepare();
   if (!(channels instanceof RemotePreparedQuery)) {
     return { groups, readChannels: () => channels.all() };
@@ -1947,14 +1915,21 @@ function prepareChatQueries(db: QueryCtx['db']) {
 }
 
 // The client is a long-lived proxy. Its query builders change on reset.
-function preparePerDatabase<T>(prepare: (db: QueryCtx['db']) => T) {
-  const cache = new WeakMap<QueryCtx['db']['query'], T>();
+// The prepared permission checks also bind the current account.
+function preparePerDatabase<T>(
+  prepare: (db: QueryCtx['db'], user: string) => T
+) {
+  const cache = new WeakMap<
+    QueryCtx['db']['query'],
+    { user: string; value: T }
+  >();
   return (db: QueryCtx['db']) => {
+    const user = getCurrentUserId();
     const cached = cache.get(db.query);
-    if (cached !== undefined) return cached;
-    const prepared = prepare(db);
-    cache.set(db.query, prepared);
-    return prepared;
+    if (cached?.user === user) return cached.value;
+    const value = prepare(db, user);
+    cache.set(db.query, { user, value });
+    return value;
   };
 }
 
@@ -1982,12 +1957,25 @@ export const getChats = createReadQuery(
       if (list) list.push(summary);
       else channelsByGroup.set(channel.groupId, [summary]);
     }
-    const groups = groupRows.map((group) => ({
-      ...group,
-      channels: (channelsByGroup.get(group.id) ?? []).sort(
+    const groups = groupRows.map((group) => {
+      const visible = (channelsByGroup.get(group.id) ?? []).sort(
         (a, b) => (b.lastPostAt ?? -1) - (a.lastPostAt ?? -1)
-      ),
-    }));
+      );
+      const last = group.lastPost;
+      if (!last || visible.some((channel) => channel.id === last.channelId)) {
+        return { ...group, channels: visible };
+      }
+      // A saved workspace preview can point into a revoked channel.
+      // Fall back to the most recent readable post without rewriting the cache.
+      const head = visible.find((channel) => channel.lastPost);
+      return {
+        ...group,
+        channels: visible,
+        lastPost: head?.lastPost ?? null,
+        lastPostId: head?.lastPost?.id ?? null,
+        lastPostAt: head?.lastPostAt ?? null,
+      };
+    });
 
     const notesActivityByGroup = await getGroupNotesActivity(groups, ctx);
 
@@ -2059,8 +2047,7 @@ export const getChats = createReadQuery(
     };
   },
   [
-    'groups',
-    'channels',
+    ...channelJoinTables,
     'posts',
     'contacts',
     'channelUnreads',
@@ -2282,6 +2269,7 @@ export const insertGroups = createWriteQuery(
               target: [$groupRoles.groupId, $groupRoles.id],
               set: conflictUpdateSet(
                 $groupRoles.groupId,
+                $groupRoles.isAdmin,
                 $groupRoles.iconImage,
                 $groupRoles.coverImage,
                 $groupRoles.title,
@@ -2294,6 +2282,23 @@ export const insertGroups = createWriteQuery(
           await insertMembers({ members: group.members }, txCtx);
 
           const validRoleNames = group.roles?.map((r) => r.id);
+          // Init can carry just a few seats, but each supplied role list is
+          // complete. An empty list must revoke a grant saved before reload.
+          if (overWrite && group.roles) {
+            const seats = group.members
+              .filter((member) => member.roles != null)
+              .map((member) => member.contactId);
+            await batchAction(seats, async (ids) => {
+              await txCtx.db
+                .delete($chatMemberGroupRoles)
+                .where(
+                  and(
+                    eq($chatMemberGroupRoles.groupId, group.id),
+                    inArray($chatMemberGroupRoles.contactId, ids)
+                  )
+                );
+            });
+          }
           const memberRoles = group.members.flatMap((m) => {
             return (m.roles ?? []).flatMap((r) => {
               // TODO: This is here because I've seen at least one instance (in
@@ -6789,17 +6794,15 @@ export const getPostBySentAt = createReadQuery(
 
 // All three readers join members.contact, which can change independently of membership.
 const groupDetailDependencies: TableName[] = [
-  'groups',
+  ...channelJoinTables,
   'contacts',
   'channelUnreads',
   'groupUnreads',
   'volumeSettings',
-  'channels',
   'groupJoinRequests',
   'groupMemberBans',
   'groupNavSections',
   'groupNavSectionChannels',
-  'groupRoles',
 ];
 
 export const getPersonalGroup = createReadQuery(
@@ -6824,14 +6827,22 @@ export const getBotHomeGroup = createReadQuery(
   groupDetailDependencies
 );
 
-function groupRelations(includeUnjoinedChannels: boolean) {
+function groupRelations(
+  db: QueryCtx['db'],
+  user: string,
+  includeUnjoinedChannels: boolean
+) {
   return {
     unread: true,
     pin: true,
     channels: {
       where: includeUnjoinedChannels
         ? undefined
-        : eq($channels.currentUserIsMember, true),
+        : (channel: typeof $channels._.columns) =>
+            and(
+              eq(channel.currentUserIsMember, true),
+              canReadCachedChannel(db, user, channel)
+            ),
       with: {
         lastPost: true,
         unread: true,
@@ -6887,8 +6898,8 @@ function reuseGroupRows<T>(
   };
 }
 
-function prepareGroupRead(db: QueryCtx['db']) {
-  const relations = groupRelations(false);
+function prepareGroupRead(db: QueryCtx['db'], user: string) {
+  const relations = groupRelations(db, user, false);
   const query = db.query.groups.findFirst({
     where: eq($groups.id, sql.placeholder('id')),
     with: relations,
@@ -6958,7 +6969,11 @@ export const getGroup = createReadQuery(
     return ctx.db.query.groups
       .findFirst({
         where: eq($groups.id, id),
-        with: groupRelations(includeUnjoinedChannels),
+        with: groupRelations(
+          ctx.db,
+          getCurrentUserId(),
+          includeUnjoinedChannels
+        ),
       })
       .then(returnNullIfUndefined);
   },
@@ -8849,6 +8864,29 @@ export const addGroupRole = createWriteQuery(
       set: conflictUpdateSet(...providedColumns),
     });
   },
+  ['groupRoles']
+);
+
+export const setGroupRoleAdmin = createWriteQuery(
+  'setGroupRoleAdmin',
+  async (
+    {
+      groupId,
+      roleIds,
+      isAdmin,
+    }: {
+      groupId: string;
+      roleIds: string[];
+      isAdmin: boolean;
+    },
+    ctx
+  ) =>
+    ctx.db
+      .update($groupRoles)
+      .set({ isAdmin })
+      .where(
+        and(eq($groupRoles.groupId, groupId), inArray($groupRoles.id, roleIds))
+      ),
   ['groupRoles']
 );
 

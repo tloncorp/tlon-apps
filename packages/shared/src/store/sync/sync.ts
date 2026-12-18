@@ -24,6 +24,7 @@ import {
   deskVersionSupportsStewardPrompts,
   deskVersionSupportsTaskRuns,
   deskVersionSupportsStewardBots,
+  deskVersionSupportsSearch,
   deskVersionKeepsDiscoveryCursor,
   activityVersionSupportsReactions,
   classifyDeskVersion,
@@ -58,6 +59,7 @@ import {
 } from '../notesActions';
 import { verifyPostDelivery } from '../postActions/verifyPostDelivery';
 import { clearPresenceState, handlePresenceEvent } from '../presence';
+import { searchPreviewKey } from '../recentSearch';
 import {
   getClientGeneration,
   getSession,
@@ -192,6 +194,12 @@ export const syncInitData = async (
   const initData = await syncQueue.add('init', syncCtx, () =>
     api.getInitData()
   );
+  // Search previews can include posts outside SQLite's synchronized window.
+  // Publish the IDs on receipt so the deferred writer cannot undo a newer
+  // live hide or show. Only the current login can install a snapshot.
+  if (generation === getClientGeneration()) {
+    updateSession({ hiddenPostIds: new Set(initData.hiddenPostIds) });
+  }
   logger.crumb('got init data from api');
   initializeJoinedSet(initData.unreads);
   useLureState.getState().start();
@@ -254,14 +262,6 @@ export const syncInitData = async (
       .insertPinnedItems(initData.pins, queryCtx)
       .then(() => logger.crumb('inserted pinned items'));
 
-    // Store hidden post IDs to apply after posts are synced
-    // This avoids the race condition where IDs arrive before posts exist
-    if (initData.hiddenPostIds && initData.hiddenPostIds.length > 0) {
-      (globalThis as any).__tempHiddenPostIds = initData.hiddenPostIds;
-      logger.crumb(
-        `stored ${initData.hiddenPostIds.length} hidden post IDs for later`
-      );
-    }
     await db
       .insertBlockedContacts({ blockedIds: initData.blockedUsers }, queryCtx)
       .then(() => logger.crumb('inserted blocked users'));
@@ -805,6 +805,7 @@ export const syncAppInfo = async (
   api.setDeskSupportsStewardBots(
     deskVersionSupportsStewardBots(appInfo?.groupsVersion)
   );
+  api.setDeskSupportsSearch(deskVersionSupportsSearch(appInfo?.groupsVersion));
   api.setDeskKeepsDiscoveryCursor(
     deskVersionKeepsDiscoveryCursor(appInfo?.groupsVersion)
   );
@@ -852,6 +853,7 @@ export const syncReactionSupport = async () => {
   );
   api.setDeskSupportsTaskRuns(deskVersionSupportsTaskRuns(groupsVersion));
   api.setDeskSupportsStewardBots(deskVersionSupportsStewardBots(groupsVersion));
+  api.setDeskSupportsSearch(deskVersionSupportsSearch(groupsVersion));
   api.setDeskKeepsDiscoveryCursor(
     deskVersionKeepsDiscoveryCursor(groupsVersion)
   );
@@ -1634,6 +1636,9 @@ export async function handleGroupUpdate(
         ctx
       );
       break;
+    case 'setRoleAdmin':
+      await db.setGroupRoleAdmin(update, ctx);
+      break;
     case 'deleteRole':
       await db.deleteGroupRole(
         { groupId: update.groupId, roleId: update.roleId },
@@ -2153,6 +2158,21 @@ async function writeBucketWriters(
   await db.setBucketRevision({ channelId, revision }, ctx);
 }
 
+async function updatePostVisibility(
+  id: string,
+  hidden: boolean,
+  ctx: QueryCtx
+) {
+  const previous = getSession()?.hiddenPostIds;
+  if (previous && previous.has(id) !== hidden) {
+    const hiddenPostIds = new Set(previous);
+    if (hidden) hiddenPostIds.add(id);
+    else hiddenPostIds.delete(id);
+    updateSession({ hiddenPostIds });
+  }
+  await db.updatePost({ id, hidden }, ctx);
+}
+
 export const handleChannelsUpdate = async (
   update: api.ChannelsUpdate,
   ctx: QueryCtx
@@ -2206,10 +2226,12 @@ export const handleChannelsUpdate = async (
       await db.recomputeChannelLastPost({ channelId: update.channelId }, ctx);
       break;
     case 'hidePost':
-      await db.updatePost({ id: update.postId, hidden: true }, ctx);
-      break;
     case 'showPost':
-      await db.updatePost({ id: update.postId, hidden: false }, ctx);
+      await updatePostVisibility(
+        update.postId,
+        update.type === 'hidePost',
+        ctx
+      );
       break;
     case 'updateReactions': {
       // Check if any reactions contain shortcodes
@@ -2257,6 +2279,28 @@ export const handleChannelsUpdate = async (
   }
 };
 
+// DMs are hard-deleted. Once SQLite loses the row, an open search would
+// otherwise treat the old message and its replies as uncached previews.
+function removeDmFromSearchPreview(channelId: string, postId: string) {
+  const queryKey = searchPreviewKey(api.getCurrentUserId());
+  const preview = queryClient.getQueryState<db.SearchMessage[]>(queryKey);
+  if (!preview) return;
+  if (preview.fetchStatus !== 'idle') {
+    // Ignore a response that predates the deletion. Only refetch if mounted.
+    void queryClient.resetQueries({ queryKey, exact: true });
+    return;
+  }
+  if (!preview.data) return;
+  const remaining = preview.data.filter(
+    (row) =>
+      row.channelId !== channelId ||
+      (row.id !== postId && row.parentId !== postId)
+  );
+  if (remaining.length !== preview.data.length) {
+    queryClient.setQueryData(queryKey, remaining);
+  }
+}
+
 export const handleChatUpdate = async (
   update: api.ChatEvent,
   ctx: QueryCtx
@@ -2266,16 +2310,19 @@ export const handleChatUpdate = async (
 
   switch (update.type) {
     case 'showPost':
-      await db.updatePost({ id: update.postId, hidden: false }, ctx);
-      break;
     case 'hidePost':
-      await db.updatePost({ id: update.postId, hidden: true }, ctx);
+      await updatePostVisibility(
+        update.postId,
+        update.type === 'hidePost',
+        ctx
+      );
       break;
     case 'addPost':
       await handleAddPost(update.post, update.replyMeta, ctx);
       break;
     case 'deletePost':
       recordThreadPostDeleted(update.postId);
+      removeDmFromSearchPreview(update.channelId, update.postId);
       await db.deletePosts({ ids: [update.postId] }, ctx);
       await db.recomputeChannelLastPost({ channelId: update.channelId }, ctx);
       break;
@@ -3128,18 +3175,16 @@ export const syncStart = async (
         logger.crumb('finished writing latest posts');
 
         // Now that posts are synced, apply any hidden post IDs we stored earlier
-        const hiddenPostIds = (globalThis as any).__tempHiddenPostIds;
-        if (hiddenPostIds && hiddenPostIds.length > 0) {
+        const hiddenPostIds = getSession()?.hiddenPostIds;
+        if (hiddenPostIds?.size && startGeneration === getClientGeneration()) {
           try {
-            await db.resetHiddenPosts(hiddenPostIds, queryCtx);
+            await db.resetHiddenPosts([...hiddenPostIds], queryCtx);
             logger.crumb(
-              `applied ${hiddenPostIds.length} hidden post IDs after sync`
+              `applied ${hiddenPostIds.size} hidden post IDs after sync`
             );
           } catch (e) {
             logger.error('Failed to apply hidden posts after sync:', e);
             // Don't fail the entire sync if this fails
-          } finally {
-            delete (globalThis as any).__tempHiddenPostIds;
           }
         }
 

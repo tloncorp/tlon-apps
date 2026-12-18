@@ -10,6 +10,49 @@ import { handleGroupUpdate } from './sync';
 
 setupDatabaseTestSuite();
 
+test('admin role changes update only the named roles in this group', async () => {
+  const db = getClient()!;
+  const groupId = '~bus/first';
+  const otherId = '~bus/second';
+  await queries.insertGroups({
+    groups: [groupId, otherId].map((id) => ({
+      id,
+      hostUserId: '~bus',
+      currentUserIsHost: false,
+      currentUserIsMember: true,
+      roles: ['owners', 'leads', 'design'].map((roleId) => ({
+        id: roleId,
+        groupId: id,
+        isAdmin: false,
+      })),
+    })),
+  });
+  for (const isAdmin of [true, false]) {
+    await batchEffects('test:setRoleAdmin', (ctx) =>
+      handleGroupUpdate(
+        {
+          type: 'setRoleAdmin',
+          groupId,
+          roleIds: ['owners', 'leads'],
+          isAdmin,
+        },
+        ctx
+      )
+    );
+    const changed = await db.query.groupRoles.findMany({
+      where: $.eq(schema.groupRoles.isAdmin, true),
+    });
+    expect(changed.map((role) => [role.groupId, role.id]).sort()).toEqual(
+      isAdmin
+        ? [
+            [groupId, 'leads'],
+            [groupId, 'owners'],
+          ]
+        : []
+    );
+  }
+});
+
 test('duplicate role assignments still refresh the group and unreads', async () => {
   const groupId = '~bus/role-echo';
   const membership = { groupId, contactId: '~zod', roleId: 'moderator' };

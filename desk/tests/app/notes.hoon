@@ -6,7 +6,7 @@
 ::  Multi-ship scenarios are NOT covered: test-agent.hoon is a single-bowl
 ::  harness with no cross-agent sign exchange.
 ::
-/-  n=notes, av=activity-ver, gv=groups-ver
+/-  n=notes, av=activity-ver, gv=groups-ver, se=search
 /+  *test-agent
 /+  notes-json
 /=  notes-agent  /app/notes
@@ -306,6 +306,8 @@
   |=  pax=path
   ?:  ?=([%gu @ %activity @ %$ ~] pax)
     `!>(|)
+  ?:  ?=([%gu @ %search @ %$ ~] pax)
+    `!>(|)
   ~
 ::  +activity-scry: %activity is running; used by activity-submission tests.
 ::
@@ -314,6 +316,8 @@
   |=  pax=path
   ?:  ?=([%gu @ %activity @ %$ ~] pax)
     `!>(&)
+  ?:  ?=([%gu @ %search @ %$ ~] pax)
+    `!>(|)
   ~
 ::  +nb-flag: flag for notebook with title+nid under ship who
 ::  Applies the same slug algorithm as ++slugify in app/notes.hoon.
@@ -625,12 +629,14 @@
   =/  can-read-allow=scry
     |=  pax=path
     ?:  ?=([%gu @ %activity @ %$ ~] pax)  `!>(|)
+    ?:  ?=([%gu @ %search @ %$ ~] pax)  `!>(|)
     ?.  ?=([%gx @ %groups @ %v2 %groups @ @ %channels %can-read %noun ~] pax)  ~
     `!>(|=([who=ship =nest:n] =(who ~bus)))
   ::  revoked: can-read denies everyone (host self-shortcuts in group-can-read).
   =/  can-read-deny=scry
     |=  pax=path
     ?:  ?=([%gu @ %activity @ %$ ~] pax)  `!>(|)
+    ?:  ?=([%gu @ %search @ %$ ~] pax)  `!>(|)
     ?.  ?=([%gx @ %groups @ %v2 %groups @ @ %channels %can-read %noun ~] pax)  ~
     `!>(|=([who=ship =nest:n] |))
   ;<  ~  b  init-zod
@@ -701,7 +707,7 @@
   =/  f=flag:n  (nb-flag our.bowl 'NB' 1)
   ;<  ~  b  (ex-fail (poke-a [%notebook f [%create-folder 999 'Bad']]))
   ;<  sv=vase  b  get-save
-  =/  s=state-15:n  !<(state-15:n sv)
+  =/  s=state-16:n  !<(state-16:n sv)
   |=  s2=state
   ?~  entry=(~(get by books.s) f)  |+['notebook missing']~
   ?.  =(1 ~(wyt by folders.notebook-state.u.entry))
@@ -1258,7 +1264,7 @@
   ;<  ~  b  (ex-cards-ne caz)
   ::  invites map is now empty
   ;<  sv=vase  b  get-save
-  =/  s14-after=state-15:n  !<(state-15:n sv)
+  =/  s14-after=state-16:n  !<(state-16:n sv)
   |=  s=state
   ?.  =(~ invites.s14-after)
     |+['expected empty invites map after accept-invite']~
@@ -1279,7 +1285,7 @@
   ;<  *  b  (do-load notes-agent `!>(s15))
   ;<  *  b  (poke-a [%decline-invite remote-flag])
   ;<  sv=vase  b  get-save
-  =/  s14-after=state-15:n  !<(state-15:n sv)
+  =/  s14-after=state-16:n  !<(state-16:n sv)
   |=  s=state
   ?.  =(~ invites.s14-after)
     |+['expected empty invites map after decline-invite']~
@@ -1304,7 +1310,7 @@
   ;<  *  b  (do-load notes-agent `!>(s14))
   ;<  sv=vase  b  get-save
   ::  molds as state-15 (a stale rid-counter field would nest-fail here)
-  =/  s15=state-15:n  !<(state-15:n sv)
+  =/  s15=state-16:n  !<(state-16:n sv)
   |=  s2=state
   ?.  =(5 next-id.s15)
     |+['expected next-id preserved across 14→15 migration']~
@@ -1595,7 +1601,7 @@
   ;<  caz=(list card)  b  (poke-a-v1 [rid [%create-notebook 'V1 NB']])
   ;<  ~  b  (ex-cards-ne caz)
   ;<  sv=vase  b  get-save
-  =/  s=state-15:n  !<(state-15:n sv)
+  =/  s=state-16:n  !<(state-16:n sv)
   =/  f=flag:n  (nb-flag our.bowl 'V1 NB' 1)
   |=  s2=state
   ?~  req=(~(get by requests.s) rid)
@@ -1625,13 +1631,13 @@
   ;<  ~  b  init-zod
   ;<  =bowl:gall  b  get-bowl
   ;<  sv0=vase  b  get-save
-  =/  s0=state-15:n  !<(state-15:n sv0)
+  =/  s0=state-16:n  !<(state-16:n sv0)
   =/  key=@t  ?~(api-key.s0 '' u.api-key.s0)
   =/  body=@t  '{"action":{"type":"create-notebook","title":"NoRid"}}'
   ;<  caz=(list card)  b  (http-post-v1 ~[['x-api-key' key]] body)
   =/  f=flag:n  (nb-flag our.bowl 'NoRid' 1)
   ;<  sv=vase  b  get-save
-  =/  s=state-15:n  !<(state-15:n sv)
+  =/  s=state-16:n  !<(state-16:n sv)
   |=  s2=state
   ?~  api-key.s0  |+['no api-key after init']~
   ::  must not have 500'd — header card present, status 200
@@ -1653,20 +1659,20 @@
   ^-  form:m
   ;<  ~  b  init-zod
   ;<  sv0=vase  b  get-save
-  =/  s0=state-15:n  !<(state-15:n sv0)
+  =/  s0=state-16:n  !<(state-16:n sv0)
   =/  key=@t  ?~(api-key.s0 '' u.api-key.s0)
   =/  body1=@t
     '{"requestId":"0v1","action":{"type":"create-notebook","title":"One"}}'
   ;<  *  b  (http-post-v1 ~[['x-api-key' key]] body1)
   ;<  sv1=vase  b  get-save
-  =/  s1=state-15:n  !<(state-15:n sv1)
+  =/  s1=state-16:n  !<(state-16:n sv1)
   ;<  *  b  (jab-bowl |=(bw=bowl bw(now (add now.bw ~d2))))
   ::  the next registration sweeps — via the first-class REST write
   ::  path, which registers directly like the generic POST does
   ;<  *  b
     (http-req-v1 %'POST' ~[['x-api-key' key]] '/notes/~/v1/notebooks' '{"title":"Two"}')
   ;<  sv2=vase  b  get-save
-  =/  s2=state-15:n  !<(state-15:n sv2)
+  =/  s2=state-16:n  !<(state-16:n sv2)
   |=  s=state
   ?~  api-key.s0  |+['no api-key after init']~
   ?.  (~(has by requests.s1) `@uv`0v1)
@@ -1686,14 +1692,14 @@
   ;<  ~  b  init-zod
   ;<  =bowl:gall  b  get-bowl
   ;<  sv0=vase  b  get-save
-  =/  s0=state-15:n  !<(state-15:n sv0)
+  =/  s0=state-16:n  !<(state-16:n sv0)
   =/  key=@t  ?~(api-key.s0 '' u.api-key.s0)
   =/  body=@t
     '{"requestId":"not-a-valid-uv-!!","action":{"type":"create-notebook","title":"Garbage"}}'
   ;<  caz=(list card)  b  (http-post-v1 ~[['x-api-key' key]] body)
   =/  f=flag:n  (nb-flag our.bowl 'Garbage' 1)
   ;<  sv=vase  b  get-save
-  =/  s=state-15:n  !<(state-15:n sv)
+  =/  s=state-16:n  !<(state-16:n sv)
   |=  s2=state
   ?~  api-key.s0  |+['no api-key after init']~
   =/  st=(unit @ud)  (http-status caz)
@@ -1714,13 +1720,13 @@
   ;<  ~  b  init-zod
   ;<  =bowl:gall  b  get-bowl
   ;<  sv0=vase  b  get-save
-  =/  s0=state-15:n  !<(state-15:n sv0)
+  =/  s0=state-16:n  !<(state-16:n sv0)
   =/  key=@t  ?~(api-key.s0 '' u.api-key.s0)
   ;<  caz=(list card)  b
     (http-req-v1 %'POST' ~[['x-api-key' key]] '/notes/~/v1/notebooks' '{"title":"RestNB"}')
   =/  f=flag:n  (nb-flag our.bowl 'RestNB' 1)
   ;<  sv=vase  b  get-save
-  =/  s=state-15:n  !<(state-15:n sv)
+  =/  s=state-16:n  !<(state-16:n sv)
   |=  s2=state
   ?~  api-key.s0  |+['no api-key']~
   ?.  =((http-status caz) `200)
@@ -1743,7 +1749,7 @@
   ;<  ~  b  init-zod
   ;<  =bowl:gall  b  get-bowl
   ;<  sv0=vase  b  get-save
-  =/  s0=state-15:n  !<(state-15:n sv0)
+  =/  s0=state-16:n  !<(state-16:n sv0)
   =/  key=@t  ?~(api-key.s0 '' u.api-key.s0)
   =/  hdr=(list [@t @t])  ~[['x-api-key' key]]
   ::  notebook id=1, root folder id=2
@@ -1753,16 +1759,16 @@
   ::  create note (folder 2) → note id 3
   ;<  *  b  (http-req-v1 %'POST' hdr (cat 3 base '/notes') '{"folder":2,"title":"L","body":"v0"}')
   ;<  svc=vase  b  get-save
-  =/  sc=state-15:n  !<(state-15:n svc)
+  =/  sc=state-16:n  !<(state-16:n svc)
   =/  entry-c  (~(get by books.sc) f)
   ::  update body via PUT (no expectedRevision)
   ;<  *  b  (http-req-v1 %'PUT' hdr (cat 3 base '/notes/3') '{"body":"v1"}')
   ;<  svu=vase  b  get-save
-  =/  su=state-15:n  !<(state-15:n svu)
+  =/  su=state-16:n  !<(state-16:n svu)
   ::  delete via DELETE
   ;<  *  b  (http-req-v1 %'DELETE' hdr (cat 3 base '/notes/3') '')
   ;<  svd=vase  b  get-save
-  =/  sd=state-15:n  !<(state-15:n svd)
+  =/  sd=state-16:n  !<(state-16:n svd)
   |=  s2=state
   ?~  api-key.s0  |+['no api-key']~
   ?~  entry-c  |+['notebook gone after create-note']~
@@ -1799,14 +1805,14 @@
   ;<  *  b  (poke-a [%notebook f [%create-folder 2 'A']])
   ;<  *  b  (poke-a [%notebook f [%create-folder 2 'B']])
   ;<  sv0=vase  b  get-save
-  =/  s0=state-15:n  !<(state-15:n sv0)
+  =/  s0=state-16:n  !<(state-16:n sv0)
   =/  key=@t  ?~(api-key.s0 '' u.api-key.s0)
   =/  hdr=(list [@t @t])  ~[['x-api-key' key]]
   =/  base=@t  (crip "/notes/~/v1/notebooks/{<`@p`our.bowl>}/{(trip name.f)}")
   ;<  *  b
     (http-req-v1 %'PUT' hdr (cat 3 base '/folders/3') '{"folderName":"A2","parent":4}')
   ;<  svu=vase  b  get-save
-  =/  su=state-15:n  !<(state-15:n svu)
+  =/  su=state-16:n  !<(state-16:n svu)
   |=  s2=state
   ?~  api-key.s0  |+['no api-key']~
   ?~  entry=(~(get by books.su) f)  |+['notebook gone']~
@@ -1836,14 +1842,14 @@
   ;<  *  b  (poke-a [%notebook f [%create-folder 2 'sub']])
   ;<  *  b  (poke-a [%notebook f [%create-note 2 'old' 'b']])
   ;<  sv0=vase  b  get-save
-  =/  s0=state-15:n  !<(state-15:n sv0)
+  =/  s0=state-16:n  !<(state-16:n sv0)
   =/  key=@t  ?~(api-key.s0 '' u.api-key.s0)
   =/  hdr=(list [@t @t])  ~[['x-api-key' key]]
   =/  base=@t  (crip "/notes/~/v1/notebooks/{<`@p`our.bowl>}/{(trip name.f)}")
   ;<  *  b
     (http-req-v1 %'PUT' hdr (cat 3 base '/notes/4') '{"title":"new","folder":3}')
   ;<  svu=vase  b  get-save
-  =/  su=state-15:n  !<(state-15:n svu)
+  =/  su=state-16:n  !<(state-16:n svu)
   |=  s2=state
   ?~  api-key.s0  |+['no api-key']~
   ?~  entry=(~(get by books.su) f)  |+['notebook gone']~
@@ -1872,14 +1878,14 @@
   ;<  *  b  (poke-a [%notebook f [%create-folder 2 'A']])
   ;<  *  b  (poke-a [%notebook f [%create-folder 3 'leaf']])
   ;<  sv0=vase  b  get-save
-  =/  s0=state-15:n  !<(state-15:n sv0)
+  =/  s0=state-16:n  !<(state-16:n sv0)
   =/  key=@t  ?~(api-key.s0 '' u.api-key.s0)
   =/  hdr=(list [@t @t])  ~[['x-api-key' key]]
   =/  base=@t  (crip "/notes/~/v1/notebooks/{<`@p`our.bowl>}/{(trip name.f)}")
   ;<  *  b
     (http-req-v1 %'DELETE' hdr (cat 3 base '/folders/3?recursive=true') '')
   ;<  svd=vase  b  get-save
-  =/  sd=state-15:n  !<(state-15:n svd)
+  =/  sd=state-16:n  !<(state-16:n svd)
   |=  s2=state
   ?~  entry=(~(get by books.sd) f)  |+['notebook gone']~
   ?:  (~(has by folders.notebook-state.u.entry) 3)
@@ -1907,7 +1913,7 @@
   ;<  *  b  (poke-a [%create-notebook 'BigIds'])
   =/  f=flag:n  (nb-flag our.bowl 'BigIds' 1)
   ;<  sv0=vase  b  get-save
-  =/  s0=state-15:n  !<(state-15:n sv0)
+  =/  s0=state-16:n  !<(state-16:n sv0)
   ;<  *  b  (do-load notes-agent `!>(s0(next-id 1.163)))
   ::  folder 1.164 under root 2, note 1.165 under root
   ;<  *  b  (poke-a [%notebook f [%create-folder 2 'sub']])
@@ -1925,7 +1931,7 @@
   ;<  hist-caz=(list card)  b
     (http-get-v1 hdr (cat 3 base '/notes/1.165/history'))
   ;<  svu=vase  b  get-save
-  =/  su=state-15:n  !<(state-15:n svu)
+  =/  su=state-16:n  !<(state-16:n svu)
   |=  s2=state
   ?~  api-key.s0  |+['no api-key']~
   ?~  entry=(~(get by books.su) f)  |+['notebook gone']~
@@ -1964,7 +1970,7 @@
   =/  rid=request-id:v1:n  0v5.aaaaa
   ;<  *  b  (poke-a-v1 [rid [%regenerate-api-key ~]])
   ;<  sv=vase  b  get-save
-  =/  s=state-15:n  !<(state-15:n sv)
+  =/  s=state-16:n  !<(state-16:n sv)
   |=  s2=state
   ?~  req=(~(get by requests.s) rid)
     |+['expected requests entry']~
@@ -1991,7 +1997,7 @@
   ;<  ~  b  init-zod
   ;<  *  b  (poke-a [%create-notebook 'Readable'])
   ;<  sv=vase  b  get-save
-  =/  s=state-15:n  !<(state-15:n sv)
+  =/  s=state-16:n  !<(state-16:n sv)
   =/  key=@t  ?~(api-key.s '' u.api-key.s)
   ;<  caz=(list card)  b
     (http-get-v1 ~[['x-api-key' key]] '/notes/~/v1/notebooks')
@@ -2048,7 +2054,7 @@
   ;<  *  b  (poke-a [%create-notebook 'AllReads'])
   =/  f=flag:n  (nb-flag our.bowl 'AllReads' 1)
   ;<  sv0=vase  b  get-save
-  =/  s0=state-15:n  !<(state-15:n sv0)
+  =/  s0=state-16:n  !<(state-16:n sv0)
   =/  key=@t  ?~(api-key.s0 '' u.api-key.s0)
   =/  hdr=(list [@t @t])  ~[['x-api-key' key]]
   =/  base=@t  (crip "/notes/~/v1/notebooks/{<`@p`our.bowl>}/{(trip name.f)}")
@@ -2057,7 +2063,7 @@
   ::  POST sub-folder (parent 2) → id 4  [covers POST .../folders]
   ;<  *  b  (http-req-v1 %'POST' hdr (cat 3 base '/folders') '{"parent":2,"folderName":"sub"}')
   ;<  svw=vase  b  get-save
-  =/  sw=state-15:n  !<(state-15:n svw)
+  =/  sw=state-16:n  !<(state-16:n svw)
   ::  GET every read shape
   ;<  ~  b  (ex-get-200 hdr '/notes/~/v1/notebooks')
   ;<  ~  b  (ex-get-200 hdr base)
@@ -2092,7 +2098,7 @@
     (http-req-v1 %'POST' ~ '/notes/~/v1/notebooks' '{"title":"NoAuthNB"}')
   =/  f=flag:n  (nb-flag our.bowl 'NoAuthNB' 1)
   ;<  sv=vase  b  get-save
-  =/  s=state-15:n  !<(state-15:n sv)
+  =/  s=state-16:n  !<(state-16:n sv)
   |=  s2=state
   ?.  =((http-status caz) `401)
     |+~[(crip "expected 401 for unauth write, got {<(http-status caz)>}")]
@@ -2191,7 +2197,7 @@
   ^-  form:m
   ;<  ~  b  init-zod
   ;<  sv=vase  b  get-save
-  =/  s=state-15:n  !<(state-15:n sv)
+  =/  s=state-16:n  !<(state-16:n sv)
   |=  s2=state
   ?~  api-key.s
     |+['expected api-key generated on init']~
@@ -2207,13 +2213,13 @@
   ^-  form:m
   ;<  ~  b  init-zod
   ;<  sv1=vase  b  get-save
-  =/  s1=state-15:n  !<(state-15:n sv1)
+  =/  s1=state-16:n  !<(state-16:n sv1)
   =/  old-key=(unit @t)  api-key.s1
   ::  bump eny so the new key differs deterministically
   ;<  ~  b  (jab-bowl |=(=bowl bowl(eny ^~((shaz 'regen-test')))))
   ;<  *  b  (poke-a-v1 [0v1.aaaaa [%regenerate-api-key ~]])
   ;<  sv2=vase  b  get-save
-  =/  s2=state-15:n  !<(state-15:n sv2)
+  =/  s2=state-16:n  !<(state-16:n sv2)
   |=  s3=state
   ?~  old-key
     |+['no api-key after init']~
@@ -2239,7 +2245,7 @@
   ;<  caz=(list card)  b
     (poke-a-v1 [0v3.ccccc [%register-mcp `'http://localhost:8080']])
   ;<  sv=vase  b  get-save
-  =/  s=state-15:n  !<(state-15:n sv)
+  =/  s=state-16:n  !<(state-16:n sv)
   |=  s2=state
   ?:  =(0 (lent (skim caz |=(c=card ?=([%pass * %agent * %poke %mcp-proxy-action *] c)))))
     |+['no mcp-proxy-action poke emitted']~
@@ -2256,7 +2262,7 @@
   ;<  ~  b  init-zod
   ;<  *  b  (poke-a-v1 [0v1.aaaaa [%clear-api-key ~]])
   ;<  sv=vase  b  get-save
-  =/  s=state-15:n  !<(state-15:n sv)
+  =/  s=state-16:n  !<(state-16:n sv)
   |=  s2=state
   ?^  api-key.s
     |+['expected api-key cleared']~
@@ -2275,14 +2281,14 @@
   ;<  ~  b  init-zod
   ;<  =bowl:gall  b  get-bowl
   ;<  sv1=vase  b  get-save
-  =/  s1=state-15:n  !<(state-15:n sv1)
+  =/  s1=state-16:n  !<(state-16:n sv1)
   =/  maybe-key=(unit @t)  api-key.s1
   =/  key=@t  ?~(maybe-key '' u.maybe-key)
   =/  body=@t  '{"requestId":"0v9.aaaaa","action":{"type":"create-notebook","title":"VKey"}}'
   ;<  caz=(list card)  b  (http-post-v1 ~[['x-api-key' key]] body)
   =/  f=flag:n  (nb-flag our.bowl 'VKey' 1)
   ;<  sv2=vase  b  get-save
-  =/  s2=state-15:n  !<(state-15:n sv2)
+  =/  s2=state-16:n  !<(state-16:n sv2)
   |=  s3=state
   ?~  maybe-key
     |+['no api-key after init']~
@@ -2310,7 +2316,7 @@
   ;<  *  b  (http-post-v1 ~[['x-api-key' 'definitely-not-the-key']] body)
   =/  f=flag:n  (nb-flag our.bowl 'WrongKey' 1)
   ;<  sv=vase  b  get-save
-  =/  s=state-15:n  !<(state-15:n sv)
+  =/  s=state-16:n  !<(state-16:n sv)
   |=  s2=state
   ?:  (~(has by books.s) f)
     |+['unauthorized request created a notebook']~
@@ -2354,7 +2360,7 @@
   ;<  ~  b  init-zod
   ;<  *  b  (poke-a-v1 [0v2.aaaaa.bbbbb [%create-notebook 'KeyPoll']])
   ;<  sv=vase  b  get-save
-  =/  s=state-15:n  !<(state-15:n sv)
+  =/  s=state-16:n  !<(state-16:n sv)
   =/  maybe-key=(unit @t)  api-key.s
   =/  key=@t  ?~(maybe-key '' u.maybe-key)
   ;<  caz=(list card)  b
@@ -2389,7 +2395,7 @@
   =/  remote-flag=flag:n  [~bus %ghost-test]
   ;<  caz=(list card)  b  (poke-a [%join remote-flag])
   ;<  sv1=vase  b  get-save
-  =/  s1=state-15:n  !<(state-15:n sv1)
+  =/  s1=state-16:n  !<(state-16:n sv1)
   =/  pre-has=?  (~(has by books.s1) remote-flag)
   =/  poke-wire=(unit wire)  (find-poke-wire caz)
   ::  Crash the test if no poke wire was emitted — that itself would be
@@ -2400,7 +2406,7 @@
     [%poke-ack `~[leaf+"host rejected"]]
   ;<  *  b  (do-agent-drain u.poke-wire [~bus %notes] nack-sign)
   ;<  sv2=vase  b  get-save
-  =/  s2=state-15:n  !<(state-15:n sv2)
+  =/  s2=state-16:n  !<(state-16:n sv2)
   |=  s3=state
   ?.  pre-has
     |+['placeholder missing after join initiated']~
@@ -2436,7 +2442,7 @@
   ;<  *  b  (poke-c-v1 [0v3 [%notebook f [%member-join ~]]])
   ;<  *  b  (poke-c-v1 [0v4 [%notebook f [%member-leave ~]]])
   ;<  sv=vase  b  get-save
-  =/  s=state-15:n  !<(state-15:n sv)
+  =/  s=state-16:n  !<(state-16:n sv)
   |=  s2=state
   ?~  entry=(~(get by books.s) f)
     |+['hosted notebook dropped by leave']~
@@ -2470,7 +2476,7 @@
   ;<  *  b  (poke-c-v1 [0v2 [%notebook f [%member-join ~]]])
   ;<  *  b  (set-src our.bowl)
   ;<  sv=vase  b  get-save
-  =/  s=state-15:n  !<(state-15:n sv)
+  =/  s=state-16:n  !<(state-16:n sv)
   |=  s2=state
   ?~  entry=(~(get by books.s) f)
     |+['hosted notebook missing']~
@@ -2883,7 +2889,7 @@
     [%fact %notes-response !>(`response:n`[%update f [*@da [%folder 2 [%deleted ~]]]])]
   =/  acts  (activity-actions caz)
   ;<  sv=vase  b  get-save
-  =/  s15=state-15:n  !<(state-15:n sv)
+  =/  s15=state-16:n  !<(state-16:n sv)
   =/  [net:n nbs=notebook-state:n]  (~(got by books.s15) f)
   |=  s=state
   ?.  =(2 (lent acts))
@@ -3139,6 +3145,8 @@
     `!>(|)
   ?:  ?=([%gu @ %groups @ %groups @ @ ~] pax)
     `!>(synced)
+  ?:  ?=([%gu @ %search @ %$ ~] pax)
+    `!>(|)
   ?.  ?=([%gx @ %groups @ %v2 %groups @ @ %channels %can-read %noun ~] pax)
     ~
   `!>(|=([who=ship =nest:n] allowed))
@@ -3439,7 +3447,7 @@
   =/  m  (mare ,(list [@t @t]))
   ^-  form:m
   ;<  sv=vase  bind:m  get-save
-  =/  s=state-15:n  !<(state-15:n sv)
+  =/  s=state-16:n  !<(state-16:n sv)
   (pure:m ~[['x-api-key' ?~(api-key.s '' u.api-key.s)]])
 ::  +ex-get-search: GET a v1 search url and assert 200 plus the `last`
 ::  cursor and note ids in the JSON response body.
@@ -3576,7 +3584,7 @@
   =/  m  (mare ,[=net:n =notebook-state:n])
   ^-  form:m
   ;<  sv=vase  bind:m  get-save
-  =/  s=state-15:n  !<(state-15:n sv)
+  =/  s=state-16:n  !<(state-16:n sv)
   (pure:m (~(got by books.s) f))
 ::  +log-size: number of entries in a hosted notebook's update log
 ::
@@ -3697,4 +3705,48 @@
   ;<  *  bind:m  (poke-a [%create-notebook 'Solo'])
   =/  f=flag:n  (nb-flag ~zod 'Solo' 1)
   (ex-book-unchanged f (listing-edit [~zod %grp] [%notes f] 'Renamed'))
+::  +test-search-backfill-newest-first-after-edit
+::
+::  a notebook with >64 notes must backfill in descending (updated-at, id)
+::  order, promoting a recently edited older note into page 1
+::
+++  test-search-backfill-newest-first-after-edit
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  init-zod
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl:gall b(now ~2026.1.1)))
+  ;<  *  bind:m  (poke-a [%create-notebook 'Large'])
+  =/  f=flag:n  (nb-flag ~zod 'Large' 1)
+  ::  create 66 notes (ids 3..68) at increasing timestamps
+  =/  i=@ud  1
+  ;<  ~  bind:m
+    |-  ^-  form:m
+    ?:  (gth i 66)  (pure:m ~)
+    ;<  ~  bind:m  (jab-bowl |=(b=bowl:gall b(now (add ~2026.1.1 i))))
+    ;<  *  bind:m  (poke-a [%notebook f [%create-note 2 'N' 'body']])
+    $(i +(i))
+  ::  edit older note id 4 at a newer timestamp
+  =/  edit-at=@da  ~2026.1.2
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl:gall b(now edit-at)))
+  ;<  *  bind:m  (poke-a [%notebook f [%note 4 [%update 'updated' 0]]])
+  ;<  =cage  bind:m  (got-peek /x/v1/search-backfill)
+  =+  !<(bf=backfill:v1:se q.cage)
+  =/  seeds=(list frontier:v1:se)  $:seeds.bf
+  ;<  ~  bind:m  (ex-equal !>((lent seeds)) !>(1))
+  =/  s0=frontier:v1:se  (snag 0 seeds)
+  ;<  ~  bind:m  (ex-equal !>(recent.s0) !>(edit-at))
+  ::  page 1 (limit 64): edited note 4 must be first; 2 oldest remain
+  =/  p1=batch:v1:se  (step.bf cursor.s0 64)
+  ;<  ~  bind:m  (ex-equal !>((lent entries.p1)) !>(64))
+  =/  first=entry:v1:se  (snag 0 entries.p1)
+  ;<  ~  bind:m  (ex-equal !>(target.first) !>(`target:v1:se`[%note f 4]))
+  ?~  next.p1
+    (ex-equal !>(%missing-next) !>(%expected-next))
+  ::  next frontier timestamp must be the 65th newest note (id 5 at ~2026.1.1 + 3)
+  ;<  ~  bind:m  (ex-equal !>(recent.u.next.p1) !>((add ~2026.1.1 3)))
+  ::  page 2: remaining 2 oldest notes (ids 5 and 3), then exhausted
+  =/  p2=batch:v1:se  (step.bf cursor.u.next.p1 64)
+  ;<  ~  bind:m  (ex-equal !>((lent entries.p2)) !>(2))
+  (ex-equal !>(next.p2) !>(`(unit frontier:v1:se)`~))
 --

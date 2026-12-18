@@ -5,18 +5,13 @@ import { AnalyticsEvent, createDevLogger, trackEvent } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
-import { Text } from '@tloncorp/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard } from 'react-native';
-import { YStack, getTokenValue } from 'tamagui';
+import { getTokenValue } from 'tamagui';
 
 import { TLON_EMPLOYEE_GROUP } from '../../constants';
 import { useChatListSettleTelemetry } from '../../hooks/useChatListSettleTelemetry';
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
-import {
-  CHAT_LIST_FILTER_LABELS,
-  type ChatListFilter,
-} from '../../hooks/chatListFilters';
+import { type ChatListFilter } from '../../hooks/chatListFilters';
 import { useChatListFilterSelection } from '../../hooks/useChatListFilterSelection';
 import {
   useFilteredChats,
@@ -28,18 +23,18 @@ import { useSyncStatus } from '../../hooks/useSyncStatus';
 import { reportChatListFirstPaint } from '../../lib/chatListSettleTelemetry';
 import { useFloatingHeaderHeight } from '../../navigation/useFloatingHeaderHeight';
 import type { TopLevelTabParamList } from '../../navigation/types';
-import { useRootNavigation } from '../../navigation/utils';
+import {
+  useOpenUniversalSearch,
+  useRootNavigation,
+} from '../../navigation/utils';
 import {
   ChatOptionsProvider,
   GroupPreviewAction,
   GroupPreviewSheet,
   LoadingSpinner,
   NavigationProvider,
-  Pressable,
   ScreenHeader,
   View,
-  useGlobalSearch,
-  useIsWindowNarrow,
 } from '../../ui';
 import { ListEmptyState } from '../../ui/components/ListEmptyState';
 import SystemNotices from '../../ui/components/SystemNotices';
@@ -48,7 +43,6 @@ import WayfindingNotice from '../../ui/components/Wayfinding/Notices';
 import { identifyTlonEmployee } from '../../utils/posthog';
 import { ChatList, ChatListItemData } from '../chat-list/ChatList';
 import { ChatListFilterTabs } from '../chat-list/ChatListFilterTabs';
-import { ChatListSearch } from '../chat-list/ChatListSearch';
 import { CreateChatSheet, CreateChatSheetMethods } from './CreateChatSheet';
 import {
   getGroupInviteSheetState,
@@ -85,7 +79,6 @@ export function ChatListScreenView({
 }) {
   const { navigation, navigateToGroup, navigateToChannel } =
     useRootNavigation();
-  const { isOpen, setIsOpen } = useGlobalSearch();
   const chatListRef = useScrollToTabTop<FlashListRef<ChatListItemData>>();
 
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(
@@ -98,8 +91,7 @@ export function ChatListScreenView({
   >(previewGroupFromInviteNotification ? (previewGroupId ?? null) : null);
   const { data: selectedGroup } = store.useGroup({ id: selectedGroupId ?? '' });
 
-  const [showSearchInput, setShowSearchInput] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const openSearch = useOpenUniversalSearch();
   const isFocused = useIsFocused();
 
   // Refresh only while the list is on screen, but load it once even when it
@@ -254,35 +246,28 @@ export function ChatListScreenView({
         } else {
           logger.trackEvent(AnalyticsEvent.ActionTappedChat, {
             ...logic.getModelAnalytics({ group: item.group }),
-            source: searchQuery.trim() ? 'home_search' : 'chat_list',
+            source: 'chat_list',
           });
           navigateToGroup(item.group.id);
         }
       } else {
         logger.trackEvent(AnalyticsEvent.ActionTappedChat, {
           ...logic.getModelAnalytics({ channel: item.channel }),
-          source: searchQuery.trim() ? 'home_search' : 'chat_list',
+          source: 'chat_list',
         });
         navigateToChannel(item.channel);
       }
     },
-    [navigateToGroup, navigateToChannel, searchQuery]
+    [navigateToGroup, navigateToChannel]
   );
 
   const handlePressAddChat = useCallback(() => {
-    // Close the filter input (and its keyboard) before opening the sheet so
-    // the keyboard can't overlap it and trap touches (TLON-6187).
-    if (showSearchInput) {
-      setSearchQuery('');
-      setShowSearchInput(false);
-      Keyboard.dismiss();
-    }
     db.wayfindingProgress.setValue((prev) => ({
       ...prev,
       tappedHomeAdd: true,
     }));
     createChatSheetRef.current?.open();
-  }, [showSearchInput]);
+  }, []);
 
   const handleGroupPreviewSheetOpenChange = useCallback((open: boolean) => {
     if (!open) {
@@ -324,25 +309,12 @@ export function ChatListScreenView({
     }
   }, [isTlonEmployee]);
 
-  const isWindowNarrow = useIsWindowNarrow();
   const showHomeAddTooltip = store.useShowHomeAddTooltip();
 
-  const handleSearchInputToggled = useCallback(() => {
-    if (isWindowNarrow) {
-      if (showSearchInput) {
-        setSearchQuery('');
-        Keyboard.dismiss();
-      }
-      if (!showSearchInput) {
-        trackEvent(AnalyticsEvent.HomeSearchOpened, {
-          tab: COMBINED_CHAT_TAB,
-        });
-      }
-      setShowSearchInput(!showSearchInput);
-    } else {
-      setIsOpen(!isOpen);
-    }
-  }, [showSearchInput, isWindowNarrow, isOpen, setIsOpen]);
+  const handleSearch = useCallback(() => {
+    trackEvent(AnalyticsEvent.HomeSearchOpened, { tab: COMBINED_CHAT_TAB });
+    openSearch({});
+  }, [openSearch]);
 
   const handleGroupAction = useCallback(
     (action: GroupPreviewAction, group: db.Group) => {
@@ -353,14 +325,6 @@ export function ChatListScreenView({
     },
     [performGroupAction]
   );
-
-  const handlePressClear = useCallback(() => {
-    setSearchQuery('');
-  }, [setSearchQuery]);
-
-  const handlePressClose = useCallback(() => {
-    handleSearchInputToggled();
-  }, [handleSearchInputToggled]);
 
   const visibleFilters = useVisibleChatListFilters(resolvedChats);
   const { listFilter, selectFilter } = useChatListFilterSelection({
@@ -385,14 +349,9 @@ export function ChatListScreenView({
     },
     [listFilter, selectFilter]
   );
-  const handlePressTryAll = useCallback(() => {
-    trackEvent(AnalyticsEvent.HomeFilterSelected, { tab: 'all' });
-    selectFilter('all');
-  }, [selectFilter]);
-
   const displayData = useFilteredChats({
     ...resolvedChats,
-    searchQuery,
+    searchQuery: '',
     activeTab: COMBINED_CHAT_TAB,
     listFilter,
   });
@@ -418,9 +377,10 @@ export function ChatListScreenView({
               rightActions={[
                 {
                   id: 'search',
+                  testID: 'HomeSearchTrigger',
                   icon: 'Search',
                   label: 'Search',
-                  onPress: handleSearchInputToggled,
+                  onPress: handleSearch,
                 },
                 {
                   id: 'add-chat',
@@ -446,29 +406,13 @@ export function ChatListScreenView({
                     activeFilter={listFilter}
                     onPressFilter={handlePressFilter}
                   />
-                  <ChatListSearch
-                    query={searchQuery}
-                    onQueryChange={setSearchQuery}
-                    isOpen={showSearchInput}
-                    onPressClear={handlePressClear}
-                    onPressClose={handlePressClose}
+                  <ChatList
+                    data={displayData}
+                    allPinnedChats={resolvedChats.pinned}
+                    onPressItem={onPressChat}
+                    onLoad={handleChatListLoad}
+                    scrollRef={chatListRef}
                   />
-                  {searchQuery !== '' && !displayData[0]?.data.length ? (
-                    <SearchResultsEmpty
-                      query={searchQuery}
-                      activeFilter={listFilter}
-                      onPressClear={handlePressClear}
-                      onPressTryAll={handlePressTryAll}
-                    />
-                  ) : (
-                    <ChatList
-                      data={displayData}
-                      allPinnedChats={resolvedChats.pinned}
-                      onPressItem={onPressChat}
-                      onLoad={handleChatListLoad}
-                      scrollRef={chatListRef}
-                    />
-                  )}
                 </>
               ) : (
                 // Centered so it stays clear of the + tooltip, which is
@@ -509,40 +453,5 @@ export function ChatListScreenView({
 
       <CreateChatSheet ref={createChatSheetRef} />
     </>
-  );
-}
-
-function SearchResultsEmpty({
-  query,
-  activeFilter,
-  onPressClear,
-  onPressTryAll,
-}: {
-  query: string;
-  activeFilter: ChatListFilter;
-  onPressClear: () => void;
-  onPressTryAll: () => void;
-}) {
-  const subtitle =
-    activeFilter === 'all'
-      ? `Nothing matches “${query.trim()}”.`
-      : `Nothing in ${CHAT_LIST_FILTER_LABELS[activeFilter]} matches “${query.trim()}”.`;
-  return (
-    <ListEmptyState title="No results found" subtitle={subtitle}>
-      <YStack alignItems="center" gap="$l" marginTop="$l">
-        {activeFilter !== 'all' && (
-          <Pressable onPress={onPressTryAll}>
-            <Text size="$label/m" textDecorationLine="underline">
-              Try in All?
-            </Text>
-          </Pressable>
-        )}
-        <Pressable onPress={onPressClear}>
-          <Text size="$label/m" color="$positiveActionText">
-            Clear search
-          </Text>
-        </Pressable>
-      </YStack>
-    </ListEmptyState>
   );
 }

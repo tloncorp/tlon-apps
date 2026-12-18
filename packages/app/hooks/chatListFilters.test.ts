@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CHAT_LIST_FILTERS,
   type ChatListFilter,
+  canOpenHomeMatch,
   chatMatchesListFilter,
   filterChatsByListFilter,
   getVisibleChatListFilters,
@@ -55,6 +56,29 @@ const groupDm = channelChat('0v4.club', 'groupDm');
 const pinnedGroupChannel = channelChat('chat/~zod/general', 'chat');
 
 const all = [soloGroup, sharedGroup, dm, groupDm, pinnedGroupChannel];
+
+describe('quick Home matches', () => {
+  const groups = new Map([[soloGroup.id, 'Solo']]);
+  const channels = new Set([dm.id, groupDm.id, pinnedGroupChannel.id]);
+  const canOpen = (chat: db.Chat) => canOpenHomeMatch(chat, groups, channels);
+
+  it('keeps readable workspaces, DMs and pinned conversations', () => {
+    expect(all.filter(canOpen)).toEqual([soloGroup, dm, groupDm]);
+    const pinned: db.Chat = {
+      ...pinnedGroupChannel,
+      pin: { type: 'channel', itemId: pinnedGroupChannel.id, index: 0 },
+    };
+    expect(canOpen(pinned)).toBe(true);
+    expect(canOpenHomeMatch(pinned, groups, new Set())).toBe(false);
+  });
+
+  it('excludes pending and revoked rows even if Home still lists them', () => {
+    expect(canOpen({ ...soloGroup, isPending: true })).toBe(false);
+    expect(canOpen({ ...dm, isPending: true })).toBe(false);
+    expect(canOpen(sharedGroup)).toBe(false);
+    expect(canOpenHomeMatch(groupDm, groups, new Set())).toBe(false);
+  });
+});
 
 describe('chatMatchesListFilter', () => {
   it('keeps everything under all', () => {
