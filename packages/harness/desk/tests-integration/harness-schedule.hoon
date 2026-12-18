@@ -6,6 +6,7 @@
 /+  *test-agent, schedule=harness-schedule, defaults=harness-defaults, hl=harness,
     tools=harness-tools, auth=harness-auth, hd=harness-hand, observe=harness-observe,
     automation=harness-tlon-automation, admin=harness-admin
+/+  j=harness-workspace-json
 /=  head  /app/harness
 /=  hand  /tests-integration/harness-hand
 /=  observed  /tests/harness-observe
@@ -273,8 +274,19 @@
   =.  schedules.s  (my ~[[0v1 j]])
   ;<  ~             bind:m  prepare
   ;<  ~             bind:m  (wait ~d1)
-  ;<  *             bind:m  (do-load head `!>(s))
+  ;<  ~  bind:m  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
+  ;<  first=(list card)  bind:m  (reload s)
   ;<  next=current-state  bind:m  get-state
+  =/  wake  (need schedule-wake.next)
+  ;<  ~  bind:m  (wait ~s30)
+  ;<  again=(list card)  bind:m  (do-arvo /schedules/(scot %da wake) [%behn %wake ~])
+  =/  reasons
+    |=  cards=(list card)
+    %+  murn  (told:observed cards)
+    |=  [name=@t fields=(map @t json)]
+    (~(get by fields) 'reason')
+  ;<  ~  bind:m  (ex-equal !>((reasons first)) !>(~[[%s 'adapter-down']]))
+  ;<  ~  bind:m  (ex-equal !>((reasons again)) !>(~))
   =/  kept  (~(got by schedules.next) 0v1)
   ;<  ~  bind:m  (ex-equal !>(state.kept) !>(%active))
   ;<  ~  bind:m  (ex-equal !>(remaining.kept) !>(remaining.j))
@@ -378,6 +390,30 @@
     %+  skim  ~(val by observations.hands.next)
     |=(o=observation:hh =('schedule-0v1' binding.o))
   =(1 (lent runs))
+++  test-a-late-wake-reports-the-saved-occurrence-and-next-deadline
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =/  prior  unlimited-job
+  =.  schedules.s  (my ~[[0v1 prior]])
+  ;<  ~  bind:m  prepare
+  ;<  ~  bind:m  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
+  ;<  ~  bind:m  (wait ~d1)
+  ;<  cards=(list card)  bind:m  (reload s)
+  ;<  saved=current-state  bind:m  get-state
+  =/  advanced  (~(got by schedules.saved) 0v1)
+  =/  records  (told:observed cards)
+  =/  starts  (skim records |=([* d=(map @t json)] (~(has by d) 'occurrence')))
+  =/  loads  (skim records |=([n=@t *] =('harness.scheduler.loaded' n)))
+  ?>  &(?=([^ ~] starts) ?=([^ ~] loads))
+  =/  fields  fields.i.starts
+  ;<  ~  bind:m  (ex-equal !>((~(got by fields.i.loads) 'due_schedules')) !>([%n '1']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by fields) 'wake_reason')) !>([%s 'timer']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by fields) 'default_provider_configured')) !>([%b |]))
+  ;<  ~  bind:m  (ex-equal !>((~(got by fields) 'occurrence')) !>([%s (scot %uv (need last.advanced))]))
+  ;<  ~  bind:m  (ex-equal !>((~(got by fields) 'due_ms')) !>((stamp:j next.prior)))
+  (ex-equal !>((~(got by fields) 'next_due_ms')) !>((stamp:j next.advanced)))
 ++  test-a-job-without-runs-stays-active-after-the-head-runs-it
   %-  eval-mare
   =/  m  (mare ,~)
@@ -3342,6 +3378,16 @@
   =/  off  (~(got by schedules.held) 0v1)
   ;<  [stale=(list card) * *]  bind:m  (control (enabling off(reason '')))
   ;<  [on=(list card) * back=current-state]  bind:m  (control (enabling off))
+  =/  changes
+    |=  cs=(list card)
+    %+  murn  (told:observed cs)
+    |=  [name=@t fields=(map @t json)]
+    ?.  (~(has by fields) 'previous_state')  ~
+    `[(~(got by fields) 'state_after') (~(got by fields) 'schedule')]
+  =/  key  `json`[%s (scot %uv (sham run-sid.off))]
+  ;<  ~  bind:m  (ex-equal !>((changes paused)) !>(~[[[%s 'paused'] key]]))
+  ;<  ~  bind:m  (ex-equal !>((changes again)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((changes on)) !>(~[[[%s 'active'] key]]))
   ;<  ~  bind:m  (ex-equal !>((feed paused)) !>(~[schedules.held]))
   ;<  ~  bind:m  (ex-equal !>((feed again)) !>(`(list schedules:c)`~))
   ;<  ~  bind:m  (ex-equal !>((feed stale)) !>(`(list schedules:c)`~))

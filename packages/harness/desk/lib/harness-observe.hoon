@@ -1,7 +1,8 @@
 ::  Sparse operational events through the ship's existing Groups log sink.
 ::  Completed turn spans use the timestamp in the most recent admission.
 ::  The head counts the current turn's answers once per record it emits.
-/-  h=harness, l=logs, hh=harness-hand
+/-  h=harness, l=logs, hh=harness-hand, cr=harness-cron
+/+  auth=harness-auth
 /+  logs, failure=harness-failure, admin=harness-admin, hp=harness-provider,
     hl=harness, ht=harness-tools, j=harness-workspace-json, hd=harness-hand,
     tlon-spec=harness-tlon-tool, bo=harness-browser-observe
@@ -109,7 +110,7 @@
   =/  report=span:l  [id (root-id id) ~ 'harness.turn' start now.bowl data]
   (~(span logs bowl /telemetry) report)
 ::  Only open work needs a clock. Its origin tracks the latest joined admission.
-+$  attempt  [req=@ud start=@da url=@t model=@t fallback=? decision=(unit @t) inference-provider=@t]
++$  attempt  [req=@ud start=@da url=@t model=@t slot=@t fallback=? decision=(unit @t) inference-provider=@t]
 +$  label  [name=@t subtool=@t browser=(unit detail:bo)]
 +$  tool  [req=@ud start=@da tag=label model=@t link=@t]
 +$  timing  [queue=@dr model-time=@dr tool-time=@dr]
@@ -264,13 +265,86 @@
   =/  key  (run-key our.bowl sid id at.obs)
   [(tell bowl sid %info (identified 'harness.run.withdrawn' key) ~[(trace-field key)]) out]
 ++  schedule-start
-  |=  [=bowl:gall sid=@t input=input-id:h due=@da]
+  |=  $:  =bowl:gall  job=schedule:cr  input=input-id:h  advanced=schedule:cr
+          hands=state:hh  wake=(unit @da)  timer=?  ready=?
+      ==
   ^-  card:agent:gall
+  =*  sid  run-sid.job
+  =*  due  next.job
   =/  key  (run-key our.bowl sid input now.bowl)
-  %:  tell  bowl  sid  %info  (identified 'harness.schedule.started' key)
+  =/  data=log-data:l
     :~  (trace-field key)  ['schedule' %s (scot %uv (sham sid))]
         ['due_ms' (stamp:j due)]  ['started_ms' (stamp:j now.bowl)]
         ['lateness_ms' (elapsed due now.bowl)]
+        ['occurrence' %s (scot %uv input)]
+        ['wake_reason' %s ?:(timer 'timer' 'maintenance')]
+        ['default_provider_configured' %b ready]
+        ['state_after' %s state.advanced]
+    ==
+  =?  data  ?=(^ wake)  [['wake_ms' (stamp:j u.wake)] data]
+  =?  data  =(%active state.advanced)  [['next_due_ms' (stamp:j next.advanced)] data]
+  =?  data  ?=(^ last.job)
+    =/  previous  (~(get by observations.hands) u.last.job)
+    =.  data  [['previous_input' %s (scot %uv u.last.job)] data]
+    ?~(previous data [['previous_admitted_ms' (stamp:j at.u.previous)] data])
+  %:  tell  bowl  sid  %info  (identified 'harness.schedule.started' key)
+    data
+  ==
+::  Compare committed schedules, including edits from tools and automatic
+::  pauses. A normal advance already has its own start record.
+::
+++  schedule-changes
+  |=  [=bowl:gall before=schedules:cr after=schedules:cr]
+  ^-  (list card:agent:gall)
+  =/  ids  (~(uni in ~(key by before)) ~(key by after))
+  %+  murn  ~(tap in ids)
+  |=  id=@uv
+  ^-  (unit card:agent:gall)
+  =/  old  (~(get by before) id)
+  =/  new  (~(get by after) id)
+  ?:  =(old new)  ~
+  =/  job  ?~(new (need old) u.new)
+  ?.  =(%prompt kind.job)  ~
+  =/  action=@t
+    ?~  old  'created'
+    ?~  new  'deleted'
+    ?:  !=(last.u.old last.u.new)  'advanced'
+    ?:  !=(state.u.old state.u.new)  state.u.new
+    'edited'
+  ?:  =('advanced' action)  ~
+  =/  key  (scot %uv (sham run-sid.job))
+  =/  data=log-data:l  ~[['action' %s action] ['schedule' %s key]]
+  =?  data  ?=(^ old)  [['previous_state' %s state.u.old] data]
+  =?  data  ?=(^ new)  [['state_after' %s state.u.new] data]
+  =?  data  &(?=(^ new) =(%active state.u.new))
+    [['next_due_ms' (stamp:j next.u.new)] data]
+  `(local-log bowl %info (cat 3 'harness.schedule.changed ' key) data)
++$  delays  (map @t [due=@da reason=?(%adapter-down %busy %ledger-full)])
+++  schedule-delays
+  |=  [=bowl:gall before=delays after=delays]
+  ^-  (list card:agent:gall)
+  ::  The same overdue job can be polled every 30 seconds.
+  %+  murn  ~(tap by after)
+  |=  [sid=@t due=@da reason=@tas]
+  ^-  (unit card:agent:gall)
+  ?:  =(`[due reason] (~(get by before) sid))  ~
+  =/  key  (sham sid)
+  :-  ~
+  %:  local-log  bowl  %info  (identified 'harness.schedule.deferred' key)
+    :~  ['schedule' %s (scot %uv key)]  ['due_ms' (stamp:j due)]
+        ['reason' %s reason]
+    ==
+  ==
+++  scheduler-loaded
+  |=  [=bowl:gall source=@t jobs=schedules:cr ready=?]
+  ^-  card:agent:gall
+  =/  active  (skim ~(val by jobs) |=(j=schedule:cr =(%active state.j)))
+  =/  due  (skim active |=(j=schedule:cr (lte next.j now.bowl)))
+  %:  local-log  bowl  %info  'harness.scheduler.loaded'
+    :~  ['source' %s source]  ['loaded_ms' (stamp:j now.bowl)]
+        ['default_provider_configured' %b ready]
+        ['active_schedules' (numb:enjs:format (lent active))]
+        ['due_schedules' (numb:enjs:format (lent due))]
     ==
   ==
 ::  +schedule-control: a requested pause or activation of a schedule, and
@@ -289,14 +363,59 @@
 ++  child-id
   |=  [name=@t id=@ key=*]
   (max 1 (end [3 8] (sham [name id key])))
+::  Only log-span-1 goes exclusively to the configured OTEL collector.
+::  Never merge diagnostic fields into the companion log (also PostHog).
+::
+++  credential-failure
+  |=  $:  =bowl:gall  run=(unit open-turn)  stage=@t  kind=request-kind:h
+          req=@ud  provider=@t  slot=@t  model=@t  message=@t  fallback=@t  status=@ud
+      ==
+  ^-  (list card:agent:gall)
+  ?~  run  ~
+  =*  id  id.u.run
+  =/  name  'harness.credential.failed'
+  =/  data=log-data:l
+    :~  ['failure_stage' %s stage]  ['request_kind' %s kind]
+        ['provider' %s provider]  ['credential_slot' %s slot]
+        ['model' %s model]  ['error_message' %s message]
+        ['fallback_reason' %s fallback]
+    ==
+  =?  data  !=(0 status)  [['http_status' (numb:enjs:format status)] data]
+  =/  key  (child-id name id [stage kind req slot model])
+  =/  report=span:l  [id key `(root-id id) name now.bowl now.bowl data]
+  ~[(~(span logs bowl /telemetry) report)]
+::  Provider bodies and tool results can echo arbitrary request content.
+::  Retain a correlation key even for errors outside the known vocabulary.
+::
+++  failure-detail
+  |=  [stage=@t raw=@t]
+  ^-  log-data:l
+  =/  data=log-data:l
+    :~  ['failure_stage' %s stage]
+        ['error_fingerprint' %s (scot %uv (sham raw))]
+    ==
+  ?:  =('tool' stage)  data
+  =/  status  (http-status:failure raw)
+  =?  data  !=(0 status)  [['http_status' (numb:enjs:format status)] data]
+  ::  A 401 alone cannot distinguish a rejected key from an expired token.
+  ::  Only report fixed markers, even if the response echoes the credential.
+  =?  data  &(|(=(401 status) =(403 status)) !=('turn' stage))
+    =/  has  |=(part=@t (contains:failure raw part))
+    =/  hint=@t
+      ?:  |((has 'invalid_api_key') (has 'invalid api key'))  'invalid_api_key'
+      ?:  |((has 'token_expired') (has 'token expired'))  'token_expired'
+      ?:  (has 'insufficient_scope')  'insufficient_scope'
+      ''
+    ?:(=('' hint) data [['auth_hint' %s hint] data])
+  [['error_message' %s (public-message:failure raw)] data]
 ++  child
   |=  $:  =bowl:gall  sid=@t  id=@  name=@t  key=*  start=@da
-          outcome=@t  data=log-data:l
+          outcome=@t  data=log-data:l  detail=log-data:l
       ==
   ^-  (list card:agent:gall)
   =/  span-id  (child-id name id key)
   =.  data  [['duration_ms' (elapsed start now.bowl)] ['outcome' %s outcome] data]
-  =/  report=span:l  [id span-id `(root-id id) name start now.bowl data]
+  =/  report=span:l  [id span-id `(root-id id) name start now.bowl (weld detail data)]
   :~  (~(span logs bowl /telemetry) report)
       (tell bowl sid %info (identified name span-id) [(trace-field id) data])
   ==
@@ -408,7 +527,7 @@
   =?  reason  &(fallback.u.model.u.run =('not_configured' reason))  'exhausted'
   (~(put by clocks) sid u.run(decision.u.model `reason))
 ++  model-end
-  |=  [=bowl:gall sid=@t run=open-turn req=@ud outcome=@t usage=(unit usage:h)]
+  |=  [=bowl:gall sid=@t run=open-turn req=@ud outcome=@t usage=(unit usage:h) detail=log-data:l]
   ^-  (list card:agent:gall)
   ?~  model.run  ~
   =*  a  u.model.run
@@ -432,7 +551,8 @@
     :~  ['prompt_tokens' (numb:enjs:format prompt.u.usage)]
         ['completion_tokens' (numb:enjs:format completion.u.usage)]
     ==
-  (child bowl sid id.run 'harness.model.attempt' req start.a outcome data)
+  =?  detail  !=(~ detail)  [['credential_slot' %s slot.a] detail]
+  (child bowl sid id.run 'harness.model.attempt' req start.a outcome data detail)
 ++  tool-end
   |=  $:  =bowl:gall  sid=@t  id=@  call-id=@t  t=tool
           body=(unit @t)
@@ -455,7 +575,8 @@
       (classify-tool-error (fall body ''))
     =.  data  [['error_kind' %s kind] data]
     ?~(arg data [['arg' %s u.arg] data])
-  (child bowl sid id 'harness.tool.execution' [req.t call-id] start.t outcome data)
+  =/  detail  ?.(=('error' outcome) ~ (failure-detail 'tool' (fall body '')))
+  (child bowl sid id 'harness.tool.execution' [req.t call-id] start.t outcome data detail)
 ++  compaction-info
   |=  [log=(list event:h) req=@ud]
   ^-  [reason=@t before=@ud]
@@ -561,7 +682,7 @@
       ==
     =/  comp  (compaction-completed bowl sid prior log req summary usage)
     ?~  prior  [comp clocks]
-    =/  attempt-cards  (model-end bowl sid u.prior req 'success' usage)
+    =/  attempt-cards  (model-end bowl sid u.prior req 'success' usage ~)
     =/  run  (account u.prior now.bowl)
     [(weld attempt-cards comp) (~(put by clocks) sid run(model ~))]
   ?~  prior  [~ clocks]
@@ -573,7 +694,8 @@
       ?~  model.run  |
       |(fallback.u.model.run !=([url model]:config.e [url model]:u.model.run))
     =.  run  (account run now.bowl)
-    =/  a=attempt  [req.e now.bowl url.config.e model.config.e fallback ~ '']
+    =/  a=attempt
+      [req.e now.bowl url.config.e model.config.e (credential-for-config:auth config.e) fallback ~ '']
     =/  rank  (add 2 (mul 2 req.e))
     =/  operation  (child-id 'harness.model.attempt' id.run req.e)
     :-  %:  stage  bowl  sid  run  'waiting_on_model'  rank  operation
@@ -582,7 +704,7 @@
     (~(put by clocks) sid run(model `a))
       %llm-completed
     =/  active-model=@t  ?~(model.run '' model.u.model.run)
-    =/  out  (model-end bowl sid run req.e ?:(=(%error stop.e) 'response' 'success') `usage.e)
+    =/  out  (model-end bowl sid run req.e ?:(=(%error stop.e) 'response' 'success') `usage.e ~)
     ?.  &(?=(%assistant -.item.e) ?=(^ calls.item.e))  [out done]
     =.  run  (account run now.bowl)
     =.  model.run  ~
@@ -614,7 +736,7 @@
     (~(put by clocks) sid run(tools remaining))
       %cancelled
     =/  out=(list card:agent:gall)
-      ?~(model.run ~ (model-end bowl sid run req.u.model.run 'cancelled' ~))
+      ?~(model.run ~ (model-end bowl sid run req.u.model.run 'cancelled' ~ ~))
     =/  pending  ~(tap by tools.run)
     |-
     ^-  [(list card:agent:gall) active]
@@ -622,12 +744,13 @@
     =/  more  (tool-end bowl sid id.run p.i.pending q.i.pending ~)
     $(pending t.pending, out (weld more out))
       ?(%llm-failed %compaction-failed)
-    =/  [failure-kind=@t usage=(unit usage:h)]
+    =/  [raw=@t stage=@t usage=(unit usage:h)]
       ?-  -.e
-        %llm-failed  [kind:(describe:failure err.e) ~]
-        %compaction-failed  [kind:(describe:failure err.e) `usage.e]
+        %llm-failed  [err.e 'inference' ~]
+        %compaction-failed  [err.e 'compaction' `usage.e]
       ==
-    :-  (model-end bowl sid run req.e failure-kind usage)
+    =/  detail  (failure-detail stage raw)
+    :-  (model-end bowl sid run req.e kind:(describe:failure raw) usage detail)
     ::  Size recovery dispatches a checkpoint in this same event.
     ?.  ?&  ?=(%llm-failed -.e)  ?=(^ session)
             ?=([[%llm-routed *] [%lcm-planned *] *] log.u.session)
@@ -836,7 +959,10 @@
     ==
   =?  data  ?=([[%llm-completed *] *] log)
     [['request' (numb:enjs:format req.i.log)] data]
-  =/  root  (root-span bowl id at.run data)
+  =/  root-data
+    ?.  ?=(%failure -.result)  data
+    (weld (failure-detail 'turn' reason.result) data)
+  =/  root  (root-span bowl id at.run root-data)
   ?.  ?=(?(%acp %hand %proactive) trigger.run)  ~[root]
   =/  level=volume:l  ?:(=(%failure -.result) %error %info)
   :~  (tell bowl sid level (identified 'harness.run.settled' id) [(trace-field id) data])

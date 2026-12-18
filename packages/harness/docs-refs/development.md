@@ -680,6 +680,39 @@ start delay measures the interval from the scheduled due time to admission
 on the ship, including a late wake. It appears once the scheduler admits the
 prompt.
 
+To investigate a late prompt, filter Loki by `schedule`. Compare the
+`occurrence` on `harness.schedule.started` across starts. The same schedule
+and due time produce the same occurrence even if a second admission gets a
+new trace. Compare `due_ms` with the scheduler's shared `wake_ms` and
+`started_ms`. The wake reason distinguishes a timer from maintenance during
+another event. Look for `previous_input`, `previous_admitted_ms` when still
+in the ledger, and `next_due_ms` when the schedule remains active.
+
+`harness.schedule.deferred` reports a stopped adapter, busy run or full
+ledger once per change in blocker or due time. `harness.schedule.changed`
+records prompt creation, edits, state changes and deletion. Check the same
+ship's `harness.scheduler.loaded` for the first poll after reloading saved
+schedules or a committed restore. It counts active and already due jobs, including
+reminders. `default_provider_configured` checks the ship defaults locally.
+The selected model for a particular run can use a different credential.
+
+Follow the trace ID into Tempo for credential diagnostics. A
+`harness.credential.failed` child span gives the provider, model, credential
+slot, fallback reason and local error text. A `preflight` failure can occur
+before any model attempt. A `renewal` failure includes the HTTP status
+when a response arrived. Both remain visible when a backup model succeeds.
+Failed turns and model requests include a safe failure message, stage,
+fingerprint and HTTP status when known. On a 401 or 403, `auth_hint` records
+a recognized marker for an invalid key, expired token or insufficient scope.
+Tool errors include a fingerprint
+so repeated failures can be grouped without sending tool output.
+
+These diagnostic fields travel only on spans to the OTEL endpoint configured
+in `%logs`. Restrict trace access at the collector and in Grafana. The
+companion logs also go to PostHog and omit the diagnostic fields. Keep
+arbitrary provider bodies, credentials, headers, prompts and model reasoning
+out of both paths.
+
 The model attempts panel groups requests by provider, model, route and outcome.
 The first dispatched request is `initial`, including when a candidate was
 skipped before dispatch because it lacked credentials. A 402 appears as

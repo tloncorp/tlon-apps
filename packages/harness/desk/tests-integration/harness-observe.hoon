@@ -1,6 +1,7 @@
 /-  h=harness, ac=acp, l=logs, *harness-store, renew=harness-oauth, c=harness-cron,
     hh=harness-hand
 /+  hl=harness, *test-agent, policy=harness-defaults, observe=harness-observe, hd=harness-hand
+/+  failure=harness-failure
 /=  head  /app/harness
 /=  observed  /tests/harness-observe
 |%
@@ -122,6 +123,60 @@
   =/  trace  (trace-field:observe trace-id.root)
   ;<  ~  bind:m  (ex-equal !>(records) !>(`(list [json json])`~[[[%s 'reply'] q.trace]]))
   (ex-equal !>((responses done)) !>(~))
+++  test-preflight-explains-the-missing-slot-only-on-the-trace
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fallback-fixture
+  =.  defaults.s  builtin-config:policy
+  =.  sessions.s  (my ~[['fixture' [~[[%config-replaced (pin:hl defaults.s)]] 0]]])
+  ;<  *  bind:m  (setup ~2026.9.17 s)
+  ;<  sent=(list card)  bind:m  send-private
+  =/  root  (only-span sent 'harness.turn')
+  =/  refused  (only-span sent 'harness.credential.failed')
+  =/  data  (my data.refused)
+  ;<  ~  bind:m  (ex-equal !>((requests sent)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>([trace-id.refused parent.refused]) !>([trace-id.root `span-id.root]))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'credential_slot')) !>([%s 'openai-device']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'failure_stage')) !>([%s 'preflight']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'fallback_reason')) !>([%s 'not_configured']))
+  =/  message  (~(got by data) 'error_message')
+  ?>  ?=([%s *] message)
+  ?>  (contains:failure p.message 'no openai device credential')
+  %+  ex-equal  !>(&)
+  !>  %+  levy  (told:observed sent)
+      |=  [name=@t fields=(map @t json)]
+      &(!(~(has by fields) 'error_message') !(~(has by fields) 'credential_slot'))
+++  test-provider-auth-keeps-only-the-known-hint-on-the-attempt
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fallback-fixture
+  =.  fallbacks.defaults.s  ~
+  =.  sessions.s  (my ~[['fixture' [~[[%config-replaced (pin:hl defaults.s)]] 0]]])
+  ;<  *  bind:m  (setup ~2026.9.17 s)
+  ;<  sent=(list card)  bind:m  send-private
+  =/  request  (snag 0 (requests sent))
+  =/  body  '{"error":{"code":"invalid_api_key","message":"Authorization: Bearer PRIVATE_KEY PRIVATE_REASONING"}}'
+  ;<  stopped=(list card)  bind:m
+    %+  do-response  wire.request
+    [%finished [401 ~] `['application/json' (as-octs:mimes:html body)]]
+  =/  attempt  (only-span stopped 'harness.model.attempt')
+  =/  root  (only-span stopped 'harness.turn')
+  =/  data  (my data.attempt)
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'auth_hint')) !>([%s 'invalid_api_key']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'http_status')) !>([%n '401']))
+  =/  private
+    |=  fields=log-data:l
+    (contains:failure (en:json:html (pairs:enjs:format fields)) 'private_')
+  ;<  ~  bind:m  (ex-equal !>(|((private data.attempt) (private data.root))) !>(|))
+  %+  ex-equal  !>(&)
+  !>  %+  levy  (told:observed stopped)
+      |=  [name=@t fields=(map @t json)]
+      ?&  !(~(has by fields) 'auth_hint')
+          !(~(has by fields) 'error_fingerprint')
+          !(private ~(tap by fields))
+      ==
 ++  test-timeout-reports-why-no-fallback-was-sent
   =/  check
     |=  [choices=(list model-choice:h) expected=@t]
@@ -140,6 +195,7 @@
     =/  data  (my data.attempt)
     ;<  ~  bind:m  (ex-equal !>((requests stopped)) !>(~))
     ;<  ~  bind:m  (ex-equal !>((~(got by data) 'outcome')) !>([%s 'timeout']))
+    ;<  ~  bind:m  (ex-equal !>((~(got by data) 'http_status')) !>([%n '504']))
     ;<  ~  bind:m  (ex-equal !>((~(got by data) 'fallback_decision')) !>([%s 'skipped']))
     (ex-equal !>((~(got by data) 'fallback_reason')) !>([%s expected]))
   (weld (check ~ 'not_configured') (check ~[['anthropic' 'backup']] 'missing_credentials'))
