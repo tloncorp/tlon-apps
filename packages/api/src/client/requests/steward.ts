@@ -77,6 +77,22 @@ export const steward = {
     since: '12.5.0',
     guardedBy: 'deskSupportsStewardBots',
   },
+  // Every slash command list the owner's ship holds, and the local feed of
+  // their changes.
+  commands: {
+    kind: 'scry',
+    agent: 'steward',
+    path: '/v1/commands',
+    since: '12.6.0',
+    guardedBy: 'deskSupportsBotCommands',
+  },
+  commandsFeed: {
+    kind: 'subscribe',
+    agent: 'steward',
+    path: '/v1/commands/lists',
+    since: '12.6.0',
+    guardedBy: 'deskSupportsBotCommands',
+  },
   lensFeed: {
     kind: 'subscribe',
     agent: 'steward',

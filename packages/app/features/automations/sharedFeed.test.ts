@@ -9,16 +9,23 @@ function fakeShip() {
   const attempts: {
     onUpdate: Parameters<Open>[0];
     onRejected: Parameters<Open>[1];
+    onReplaced: Parameters<Open>[2];
     resolve: (id: number) => void;
     reject: (error: unknown) => void;
   }[] = [];
   const open = vi.fn<Parameters<Open>, ReturnType<Open>>(
-    (onUpdate, onRejected) =>
+    (onUpdate, onRejected, onReplaced) =>
       new Promise<number>((resolve, reject) => {
-        attempts.push({ onUpdate, onRejected, resolve, reject });
+        attempts.push({ onUpdate, onRejected, onReplaced, resolve, reject });
       })
   );
-  return { attempts, open, close: vi.fn(), onUpdate: vi.fn() };
+  return {
+    attempts,
+    open,
+    close: vi.fn(),
+    onUpdate: vi.fn(),
+    onGap: vi.fn(),
+  };
 }
 
 const DELAYS = [1_000, 4_000];
@@ -31,6 +38,7 @@ function feedOn(
     open: ship.open,
     close: ship.close,
     onUpdate: ship.onUpdate,
+    onGap: ship.onGap,
     shouldReopen,
     retryDelaysMs: DELAYS,
   });
@@ -258,6 +266,79 @@ describe('createSharedFeed', () => {
     ship.attempts[0].onRejected(new Error('again'));
     await vi.runAllTimersAsync();
     expect(ship.open).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('createSharedFeed for a feed that sends nothing on subscribe', () => {
+  it('lets a read wait until the subscription in use has opened', async () => {
+    const ship = fakeShip();
+    const retain = feedOn(ship);
+    retain();
+    let ready = false;
+    void retain.ready().then(() => {
+      ready = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ready).toBe(false);
+
+    ship.attempts[0].resolve(3);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ready).toBe(true);
+  });
+
+  it('does not hold a read up when the subscription fails or is not open', async () => {
+    const ship = fakeShip();
+    const retain = feedOn(ship);
+    await expect(retain.ready()).resolves.toBeUndefined();
+
+    retain();
+    const waiting = retain.ready();
+    ship.attempts[0].reject(new Error('nack'));
+    await expect(waiting).resolves.toBeUndefined();
+    // Waiting to open again.
+    await expect(retain.ready()).resolves.toBeUndefined();
+  });
+
+  it('reports a gap when it opens again, but not on the first open', async () => {
+    const ship = fakeShip();
+    feedOn(ship)();
+    ship.attempts[0].resolve(3);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ship.onGap).not.toHaveBeenCalled();
+
+    ship.attempts[0].onRejected(new Error('late nack'));
+    await vi.advanceTimersByTimeAsync(DELAYS[0]);
+    expect(ship.onGap).not.toHaveBeenCalled();
+    ship.attempts[1].resolve(5);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ship.onGap).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a gap when the subscription is replaced, and leaves it open', async () => {
+    const ship = fakeShip();
+    const release = feedOn(ship)();
+    ship.attempts[0].resolve(3);
+    await vi.advanceTimersByTimeAsync(0);
+
+    ship.attempts[0].onReplaced();
+    expect(ship.onGap).toHaveBeenCalledTimes(1);
+
+    // Its new id is unknown, and 3 may name another subscription by now.
+    release();
+    await vi.runAllTimersAsync();
+    expect(ship.close).not.toHaveBeenCalled();
+  });
+
+  it('closes a replaced subscription once an update has named it', async () => {
+    const ship = fakeShip();
+    const release = feedOn(ship)();
+    ship.attempts[0].resolve(3);
+    ship.attempts[0].onReplaced();
+    ship.attempts[0].onUpdate('set', 8);
+
+    release();
+    await vi.runAllTimersAsync();
+    expect(ship.close).toHaveBeenCalledWith(8);
   });
 });
 
