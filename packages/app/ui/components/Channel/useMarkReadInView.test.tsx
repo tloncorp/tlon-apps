@@ -122,6 +122,26 @@ describe('marking a channel read once its posts are on screen', () => {
     expect(markRead).toHaveBeenCalledOnce();
   });
 
+  it('keeps an unread for when its host can send the read', () => {
+    // A channel returned to with its posts already loaded, while the host is
+    // still checking its unread state: nothing is tried, so nothing is spent.
+    render({ canMarkRead: false });
+    advance(500);
+    expect(markRead).not.toHaveBeenCalled();
+    render({});
+    advance(150);
+    expect(markRead).toHaveBeenCalledOnce();
+  });
+
+  it('sends nothing on leaving before its host could read', () => {
+    render({ canMarkRead: false });
+    advance(500);
+    render({ canMarkRead: false, inView: false });
+    act(() => renderer.unmount());
+    renderer = undefined as unknown as ReactTestRenderer;
+    expect(markRead).not.toHaveBeenCalled();
+  });
+
   it('uses the latest markRead without restarting the delay', () => {
     const later = vi.fn();
     render({});

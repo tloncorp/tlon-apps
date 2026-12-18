@@ -14,6 +14,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../db/schema';
 import { useDebugStore } from '../debug';
 import { AnalyticsEvent } from '../domain';
+import { getProjectMainChat } from '../logic/projectWorkspace';
 import { perfRefresh } from '../perfLog';
 import { countUnseenActivity } from '../store/activityBadges';
 import { syncContacts, syncGroup, syncInitData } from '../store/sync';
@@ -500,6 +501,42 @@ test('chat titles get the effective nickname without fetching full profiles', as
       nickname: 'Buddy',
     });
   }
+});
+
+test("the chat list picks a workspace's main chat the way opening it does", async () => {
+  const client = getClient()!;
+  const groupId = '~zod/team';
+  await client.insert(schema.groups).values({
+    id: groupId,
+    currentUserIsMember: true,
+    currentUserIsHost: false,
+    hostUserId: '~zod',
+  });
+  // The oldest chat is the main chat, though another had the last word.
+  await client.insert(schema.channels).values([
+    {
+      id: 'chat/~zod/home',
+      type: 'chat',
+      groupId,
+      currentUserIsMember: true,
+      addedToGroupAt: 1000,
+      lastPostAt: 1,
+    },
+    {
+      id: 'chat/~zod/busy',
+      type: 'chat',
+      groupId,
+      currentUserIsMember: true,
+      addedToGroupAt: 2000,
+      lastPostAt: 9000,
+    },
+  ]);
+
+  const { unpinned } = await queries.getChats({});
+  const chat = unpinned.find((item) => item.type === 'group');
+  expect(chat?.type).toBe('group');
+  const group = chat?.type === 'group' ? chat.group : null;
+  expect(getProjectMainChat(group)?.id).toBe('chat/~zod/home');
 });
 
 test('web reads keep fixed limits out of the bindings and preserve placeholders', () => {
@@ -2280,6 +2317,91 @@ test('getWorkspaceActivityItems reads new files and notes of joined channels', a
     note('11', refDate, false),
     note('14', refDate, true),
     note('15', refDate + 1000, true),
+  ]);
+  expect(items.missingNotes).toEqual([]);
+});
+
+test('getWorkspaceActivityItems reports changed notes with no stored event', async () => {
+  const groupId = '~zod/kitchen';
+  await getClient()!.insert(schema.groups).values({
+    id: groupId,
+    currentUserIsMember: true,
+    currentUserIsHost: true,
+    hostUserId: '~zod',
+  });
+  await queries.insertChannels([
+    {
+      id: 'notes/~zod/plans',
+      type: 'notes',
+      groupId,
+      currentUserIsMember: true,
+    },
+  ]);
+  getClient()!.run($.sql`PRAGMA foreign_keys = OFF`);
+  await getClient()!
+    .insert(schema.activityEvents)
+    .values({
+      id: 'e1',
+      bucketId: 'all',
+      sourceId: 'notes/~zod/plans',
+      type: 'note-create',
+      timestamp: refDate,
+      postId: '11',
+      authorId: '~ten',
+      channelId: 'notes/~zod/plans',
+      groupId,
+      content: [{ inline: ['Note 11'] }],
+    });
+  const summary = (noteId: string, updatedAt: number) => ({
+    channelId: 'notes/~zod/plans',
+    threadId: noteId,
+    notify: false,
+    count: 0,
+    updatedAt,
+  });
+  await getClient()!
+    .insert(schema.threadUnreads)
+    .values([
+      // Its stored event is its latest change.
+      summary('11', refDate),
+      // Changed again since its stored event.
+      summary('12', refDate),
+      // No stored event at all.
+      summary('13', refDate + 1000),
+      // Before the window.
+      summary('14', refDate - 3_600_000),
+      // Deleted.
+      summary('15', refDate),
+    ]);
+  await getClient()!
+    .insert(schema.activityEvents)
+    .values({
+      id: 'e2',
+      bucketId: 'all',
+      sourceId: 'notes/~zod/plans',
+      type: 'note-create',
+      timestamp: refDate - 1000,
+      postId: '12',
+      authorId: '~ten',
+      channelId: 'notes/~zod/plans',
+      groupId,
+      content: [{ inline: ['Note 12'] }],
+    });
+  await getClient()!
+    .insert(schema.notesActivityEventTombstones)
+    .values({ channelId: 'notes/~zod/plans', noteId: '15' });
+
+  const items = await queries.getWorkspaceActivityItems({
+    groupId,
+    since: refDate - 60_000,
+  });
+
+  expect(items.notes.map((note) => note.noteId).sort()).toEqual(['11', '12']);
+  expect(
+    [...items.missingNotes].sort((a, b) => a.noteId.localeCompare(b.noteId))
+  ).toEqual([
+    { channelId: 'notes/~zod/plans', noteId: '12', at: refDate },
+    { channelId: 'notes/~zod/plans', noteId: '13', at: refDate + 1000 },
   ]);
 });
 

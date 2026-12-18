@@ -148,6 +148,103 @@ index cbe9b978ced6972a51bc5235b47a58dd55836351..846cbb4c0cd8c9802428d4750bcd3a47
              badge.text = badgeValue
          }
  
+diff --git a/ios/RNSScreenStackHeaderConfig.mm b/ios/RNSScreenStackHeaderConfig.mm
+index e217b2411d20c85db3ec84bb87765c1e9407fd3b..47187290eab95136df04fb618e5b29e177e2bece 100644
+--- a/ios/RNSScreenStackHeaderConfig.mm
++++ b/ios/RNSScreenStackHeaderConfig.mm
+@@ -8,6 +8,7 @@
+ #import <React/RCTMountingTransactionObserving.h>
+ #import <React/UIView+React.h>
+ #import <ReactCommon/TurboModuleUtils.h>
++#import <objc/runtime.h>
+ #import <react/renderer/components/image/ImageProps.h>
+ #import <react/renderer/components/rnscreens/ComponentDescriptors.h>
+ #import <react/renderer/components/rnscreens/EventEmitters.h>
+@@ -506,6 +507,48 @@ RNS_IGNORE_SUPER_CALL_END
+   return appearance;
+ }
+ 
++// Tlon patch: the ids of the bar buttons a navigation item last showed, so a
++// header that swaps its buttons on a settled screen fades them the way UIKit
++// does, while a rebuild of the same buttons (a badge, a tint) stays instant.
++static char RNSShownLeftButtonIdsKey;
++static char RNSShownRightButtonIdsKey;
++
++static NSArray<NSString *> *RNSBarButtonIds(NSArray<NSDictionary<NSString *, id> *> *dicts)
++{
++  NSMutableArray<NSString *> *ids = [NSMutableArray arrayWithCapacity:dicts.count];
++  for (NSDictionary<NSString *, id> *dict in dicts) {
++    id buttonId = dict[@"buttonId"];
++    [ids addObject:[buttonId isKindOfClass:[NSString class]] ? buttonId : dict[@"menu"] ? @"menu" : @"spacing"];
++  }
++  return ids;
++}
++
++static void RNSSetBarButtonItems(
++    UINavigationItem *navitem,
++    BOOL right,
++    NSArray<UIBarButtonItem *> *shownItems,
++    NSArray<UIBarButtonItem *> *items,
++    NSArray<NSDictionary<NSString *, id> *> *dicts,
++    BOOL settled)
++{
++  void *key = right ? &RNSShownRightButtonIdsKey : &RNSShownLeftButtonIdsKey;
++  NSArray<NSString *> *ids = RNSBarButtonIds(dicts);
++  NSArray<NSString *> *shownIds = objc_getAssociatedObject(navitem, key);
++  objc_setAssociatedObject(navitem, key, ids, OBJC_ASSOCIATION_COPY_NONATOMIC);
++  BOOL animate = settled && shownIds != nil && ![shownIds isEqualToArray:ids];
++  if (right) {
++    if (animate) {
++      navitem.rightBarButtonItems = shownItems;
++    }
++    [navitem setRightBarButtonItems:items animated:animate];
++  } else {
++    if (animate) {
++      navitem.leftBarButtonItems = shownItems;
++    }
++    [navitem setLeftBarButtonItems:items animated:animate];
++  }
++}
++
+ + (void)updateViewController:(UIViewController *)vc
+                   withConfig:(RNSScreenStackHeaderConfig *)config
+                     animated:(BOOL)animated
+@@ -607,6 +650,8 @@ RNS_IGNORE_SUPER_CALL_END
+   navitem.leftItemsSupplementBackButton = config.backButtonInCustomView;
+ #endif
+   navitem.titleView = nil;
++  NSArray<UIBarButtonItem *> *shownLeftItems = navitem.leftBarButtonItems;
++  NSArray<UIBarButtonItem *> *shownRightItems = navitem.rightBarButtonItems;
+   navitem.leftBarButtonItems = nil;
+   navitem.rightBarButtonItems = nil;
+ 
+@@ -696,10 +741,22 @@ RNS_IGNORE_SUPER_CALL_END
+   // This assignment should be done after `navitem.titleView = ...` assignment (iOS 16.0 bug).
+   // See: https://github.com/software-mansion/react-native-screens/issues/1570 (comments)
+   navitem.title = config.title;
+-  navitem.leftBarButtonItems = [config barButtonItemsFromConfigs:config.headerLeftBarButtonItems
+-                                                withCurrentItems:navitem.leftBarButtonItems];
+-  navitem.rightBarButtonItems = [config barButtonItemsFromConfigs:config.headerRightBarButtonItems
+-                                                 withCurrentItems:navitem.rightBarButtonItems];
++  // Tlon patch: on a screen already showing, with no push or pop running.
++  BOOL settled = vc.transitionCoordinator == nil && navctr.topViewController == vc && vc.viewIfLoaded.window != nil;
++  RNSSetBarButtonItems(
++      navitem,
++      NO,
++      shownLeftItems,
++      [config barButtonItemsFromConfigs:config.headerLeftBarButtonItems withCurrentItems:navitem.leftBarButtonItems],
++      config.headerLeftBarButtonItems,
++      settled);
++  RNSSetBarButtonItems(
++      navitem,
++      YES,
++      shownRightItems,
++      [config barButtonItemsFromConfigs:config.headerRightBarButtonItems withCurrentItems:navitem.rightBarButtonItems],
++      config.headerRightBarButtonItems,
++      settled);
+ 
+   // Setting navigation bar visibility is split to mitigate iOS 26 bug with bar button items
+   // (setting nav bar visibility should be done after `navitem.*BarButtonItems`).
 diff --git a/ios/tabs/RNSTabBarAppearanceCoordinator.mm b/ios/tabs/RNSTabBarAppearanceCoordinator.mm
 index b3bc98dd720850ed88344368162360493957f0b9..f71a02d1aa7f3b203bee604e3167329e04fd8876 100644
 --- a/ios/tabs/RNSTabBarAppearanceCoordinator.mm

@@ -73,7 +73,7 @@ export function useProjectPinActions({
       ? [
           {
             id: 'setMainChat',
-            title: 'Set as main chat',
+            title: 'Set as home',
             icon: 'Home',
             systemImage: 'house',
             action: () => run(store.setMainChat(groupId, channelId)),
@@ -90,7 +90,7 @@ export function useProjectPinActions({
           ? [
               {
                 id: 'removeFromBar',
-                title: 'Remove from main chat',
+                title: 'Remove from home',
                 icon: 'Close',
                 systemImage: 'xmark',
                 action: () => run(store.pinChannelsToProject(groupId, others)),
@@ -101,7 +101,7 @@ export function useProjectPinActions({
         ...removeFromBar,
         {
           id: 'pin',
-          title: 'Pin to main chat',
+          title: 'Pin to home',
           icon: 'Pin',
           systemImage: 'pin',
           action: () => run(store.pinChannelToProject(groupId, channelId)),
@@ -111,7 +111,7 @@ export function useProjectPinActions({
     }
     const unpin: ProjectPinAction = {
       id: 'unpin',
-      title: 'Unpin from main chat',
+      title: 'Unpin from home',
       icon: 'Pin',
       systemImage: 'pin.slash',
       action: () => run(store.unpinChannelFromProject(groupId, channelId)),

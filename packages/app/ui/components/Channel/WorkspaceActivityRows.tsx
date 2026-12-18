@@ -28,25 +28,47 @@ const SHOWN_FILES = 3;
 const ROW_MAX_WIDTH = 480 + 36 + 24;
 
 /**
- * Rows placed together, a day at a time, with the day's divider where nothing
- * above them is on that day, as the chat dates its messages.
+ * One activity row as a conversation list item, under the day or unread
+ * divider that opens it. Redrawn only when what it shows changes.
  */
-export function WorkspaceActivityDays({
-  days,
-  channelsById,
-}: {
-  days: logic.WorkspaceActivityDay[];
-  channelsById: Map<string, db.Channel>;
-}) {
-  return days.map((day) => (
-    <React.Fragment key={day.at}>
-      {day.opensDay ? (
-        <ChannelDivider post={{ receivedAt: day.at }} unreadCount={0} />
-      ) : null}
-      <WorkspaceActivityRowGroup rows={day.rows} channelsById={channelsById} />
-    </React.Fragment>
-  ));
-}
+export const WorkspaceActivityListItem = React.memo(
+  function WorkspaceActivityListItem({
+    row,
+    channel,
+    divider,
+    opensDay,
+    unreadCount,
+  }: {
+    row: Row;
+    channel: db.Channel;
+    divider: 'day' | 'unread' | null;
+    opensDay: boolean;
+    unreadCount: number;
+    /** Compared instead of the row, which is rebuilt on every change. */
+    signature: string;
+  }) {
+    return (
+      <>
+        {divider ? (
+          <ChannelDivider
+            post={{ receivedAt: row.lastAt }}
+            unreadCount={divider === 'unread' ? unreadCount : 0}
+            isFirstPostOfDay={opensDay}
+          />
+        ) : null}
+        <YStack maxWidth={ROW_MAX_WIDTH}>
+          <WorkspaceActivityRow row={row} channel={channel} />
+        </YStack>
+      </>
+    );
+  },
+  (prev, next) =>
+    prev.signature === next.signature &&
+    prev.divider === next.divider &&
+    prev.opensDay === next.opensDay &&
+    prev.unreadCount === next.unreadCount &&
+    prev.channel === next.channel
+);
 
 /**
  * Activity from a workspace's other channels, shown in its main chat as quiet
@@ -61,7 +83,7 @@ export function WorkspaceActivityRowGroup({
   channelsById: Map<string, db.Channel>;
 }) {
   return (
-    <YStack paddingVertical="$m" maxWidth={ROW_MAX_WIDTH}>
+    <YStack maxWidth={ROW_MAX_WIDTH}>
       {rows.map((row) => {
         const channel = channelsById.get(row.channelId);
         return channel ? (
@@ -114,45 +136,50 @@ function RowFrame({
     openRow(row, channel);
   }, [channel, openRow, row]);
 
+  // The whole row opens its source; tiles, notes and files inside it keep
+  // their own targets. Spaced like a message from someone new, as each row
+  // starts with its own tile: the summary sits higher in its line than a
+  // message's author does, so the row takes a little more room above.
   return (
-    <YStack paddingHorizontal="$l" paddingTop="$l" paddingBottom="$xs">
-      <Pressable
-        onPress={onPress ?? handlePress}
-        accessibilityRole="button"
-        testID="WorkspaceActivityLine"
-      >
-        <XStack alignItems="center" gap="$l" height={24}>
-          <View
-            width={24}
-            height={24}
-            borderRadius={6}
-            backgroundColor="$secondaryBackground"
-            alignItems="center"
-            justifyContent="center"
-          >
-            <Icon
-              type={getChannelTypeIcon(channel.type)}
-              customSize={[14, 14]}
-              color="$secondaryText"
-            />
-          </View>
-          <Text
-            size="$label/l"
+    <Pressable
+      onPress={onPress ?? handlePress}
+      accessibilityRole="button"
+      testID="WorkspaceActivityLine"
+      paddingHorizontal="$l"
+      paddingTop={20}
+      paddingBottom="$xl"
+    >
+      <XStack alignItems="center" gap="$l" height={24}>
+        <View
+          width={24}
+          height={24}
+          borderRadius={6}
+          backgroundColor="$secondaryBackground"
+          alignItems="center"
+          justifyContent="center"
+        >
+          <Icon
+            type={getChannelTypeIcon(channel.type)}
+            customSize={[14, 14]}
             color="$secondaryText"
-            numberOfLines={1}
-            flexShrink={1}
-          >
-            {summary}
-          </Text>
-          <SentTimeText sentAt={row.lastAt} flexShrink={0} />
-        </XStack>
-      </Pressable>
+          />
+        </View>
+        <Text
+          size="$label/l"
+          color="$secondaryText"
+          numberOfLines={1}
+          flexShrink={1}
+        >
+          {summary}
+        </Text>
+        <SentTimeText sentAt={row.lastAt} flexShrink={0} />
+      </XStack>
       {children ? (
         <View paddingLeft={36} paddingTop="$m">
           {children}
         </View>
       ) : null}
-    </YStack>
+    </Pressable>
   );
 }
 

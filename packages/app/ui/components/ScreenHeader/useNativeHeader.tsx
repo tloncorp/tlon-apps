@@ -11,6 +11,10 @@ import {
 import { Platform } from 'react-native';
 import { useTheme } from 'tamagui';
 
+import {
+  useNativeHeaderHostContext,
+  useNativeHeaderPaused,
+} from '../../../navigation/nativeHeaderContext';
 import { useInstalledNavigationOptions } from '../../../navigation/useInstalledNavigationOptions';
 import {
   type ScreenHeaderAction,
@@ -40,18 +44,26 @@ export function useNativeHeader({
 }: UseNativeHeaderOptions) {
   const navigation = useContext(NavigationContext);
   const theme = useTheme();
-  const titleOwnerKey = useId();
-  const [titleStore] = useState(() =>
+  // Under a host, the screen's one title renderer, so its parts' titles share
+  // what they have in common as the header passes between them.
+  const host = useNativeHeaderHostContext();
+  const isPaused = useNativeHeaderPaused() || paused;
+  const ownTitleKey = useId();
+  const [ownTitleStore] = useState(() =>
     createNativeHeaderTitleStore(titleElement)
   );
+  const titleOwnerKey = host?.title.key ?? ownTitleKey;
+  const titleStore = host?.title.store ?? ownTitleStore;
   const leftActionsRef = useRef<ScreenHeaderAction[]>([]);
   const rightActionsRef = useRef<ScreenHeaderAction[]>([]);
 
   useLayoutEffect(() => {
     leftActionsRef.current = left;
     rightActionsRef.current = right;
-    titleStore.set(titleElement);
-  }, [left, right, titleElement, titleStore]);
+    if (!isPaused) {
+      titleStore.set(titleElement);
+    }
+  }, [isPaused, left, right, titleElement, titleStore]);
 
   const shouldUseNativeHeader =
     enabled && Platform.OS !== 'web' && navigation != null;

@@ -64,17 +64,13 @@ test('wide web lists workspace channels in the sidebar and preserves drafts acro
 
   // Wide web keeps Set as main chat and omits mobile pin-bar and tab-bar options.
   await page.getByTestId('ChannelListItem-Flooring').click({ button: 'right' });
-  await expect(
-    page.getByText('Set as main chat', { exact: true })
-  ).toBeVisible();
-  await expect(page.getByText('Pin to main chat', { exact: true })).toHaveCount(
+  await expect(page.getByText('Set as home', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pin to home', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Unpin from home', { exact: true })).toHaveCount(
     0
   );
   await expect(
-    page.getByText('Unpin from main chat', { exact: true })
-  ).toHaveCount(0);
-  await expect(
-    page.getByText('Move to front of main chat pins', { exact: true })
+    page.getByText('Move to front of home pins', { exact: true })
   ).toHaveCount(0);
   await expect(page.getByText('Add to tab bar', { exact: true })).toHaveCount(
     0
@@ -84,7 +80,7 @@ test('wide web lists workspace channels in the sidebar and preserves drafts acro
   ).toHaveCount(0);
 
   // Making Flooring the main chat moves it directly below Activity.
-  await page.getByText('Set as main chat', { exact: true }).click();
+  await page.getByText('Set as home', { exact: true }).click();
   await expect
     .poll(sidebarOrder)
     .toEqual([
@@ -95,7 +91,7 @@ test('wide web lists workspace channels in the sidebar and preserves drafts acro
 
   // Restore General as the main chat before checking draft preservation.
   await page.getByTestId('ChannelListItem-General').click({ button: 'right' });
-  await page.getByText('Set as main chat', { exact: true }).click();
+  await page.getByText('Set as home', { exact: true }).click();
   await expect
     .poll(sidebarOrder)
     .toEqual([
@@ -162,7 +158,7 @@ test('a workspace opens on its main chat, with its channels on a page and pins',
 
   // A channel made from the channels page opens over the main chat.
   await openPanel(page);
-  await expect(page.getByTestId('ProjectPanelChannel-Main chat')).toBeVisible();
+  await expect(page.getByTestId('ProjectPanelChannel-Home')).toBeVisible();
   await page.getByTestId('ProjectPanelAddChannel').click();
   await helpers.fillFormField(page, 'ChannelTitleInput', 'Flooring');
   await page.getByText('Create channel').click();
@@ -196,7 +192,7 @@ test('a workspace opens on its main chat, with its channels on a page and pins',
   await expect(headerTitle(page, 'Flooring')).toBeVisible();
   await expect(page.getByTestId('ProjectPanelInfo')).not.toBeVisible();
   await openPanel(page);
-  await page.getByTestId('ProjectPanelChannel-Main chat').click();
+  await page.getByTestId('ProjectPanelChannel-Home').click();
   await expect(headerTitle(page, 'Untitled workspace')).toBeVisible();
   await expect(page.getByTestId('ProjectPanelInfo')).not.toBeVisible();
 
@@ -206,7 +202,7 @@ test('a workspace opens on its main chat, with its channels on a page and pins',
   await page
     .getByTestId('ProjectPanelChannel-Flooring')
     .click({ button: 'right' });
-  await page.getByTestId('HoldMenuItem-Pin to main chat').click();
+  await page.getByTestId('HoldMenuItem-Pin to home').click();
   await expect(page.getByTestId('HoldMenuDim')).not.toBeVisible();
   await closePanel(page);
   await page.getByTestId('ProjectPin-Flooring').last().click();

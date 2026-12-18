@@ -320,6 +320,12 @@ interface ChannelProps {
   loadPostsError?: Error | null;
   onPressRef: (channel: db.Channel, post: db.Post) => void;
   markRead: () => void;
+  /**
+   * Whether a read sent now would go through. The host owns this, so a read
+   * is never tried while it can't be sent: the try would count as made and
+   * not be repeated until new activity.
+   */
+  shouldMarkRead: boolean;
   onGroupAction: (action: GroupPreviewAction, group: db.Group) => void;
   storeDraft: (
     draft: JSONContent,
@@ -374,6 +380,7 @@ export function Channel({
   isLoadingPosts,
   loadPostsError,
   markRead,
+  shouldMarkRead,
   onPressRef,
   onGroupAction,
   storeDraft,
@@ -661,7 +668,12 @@ export function Channel({
   useMarkReadInView({
     // Only mark as read when user is actively using the app (not idle)
     // This prevents auto-marking on desktop when user is AFK
-    canMarkRead: hasUnreadActivity && hasLoaded && inView && isUserActive,
+    canMarkRead:
+      shouldMarkRead &&
+      hasUnreadActivity &&
+      hasLoaded &&
+      inView &&
+      isUserActive,
     inView,
     stamp: currentReadAttemptStamp,
     markRead,

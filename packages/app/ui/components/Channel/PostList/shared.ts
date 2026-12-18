@@ -1,15 +1,38 @@
 import type { PostCollectionLayoutType } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
+import type * as logic from '@tloncorp/shared/logic';
 import * as React from 'react';
 import { StyleProp, ViewStyle } from 'react-native';
 
 import type { ConversationContentInsets } from '../../conversationInsets';
 import type { ScrollAnchor } from '../scrollerTypes';
 
+/** A row of a conversation list: a message or a line of workspace activity. */
+export type ConversationRow = PostWithNeighbors | ActivityListRow;
+
 export interface PostWithNeighbors {
+  kind: 'post';
   post: db.Post;
+  /** The message before this one, past any activity rows between them. */
   previous: db.Post | null;
   next: db.Post | null;
+  /** The row above is an activity row. */
+  followsActivity: boolean;
+  /** Nothing above is on this post's day. */
+  opensDay: boolean;
+  /** The unread divider goes above this row. */
+  opensUnread: boolean;
+}
+
+/** One line of workspace activity, as a main chat shows other channels. */
+export interface ActivityListRow {
+  kind: 'activity';
+  row: logic.WorkspaceActivityRow;
+  channel: db.Channel;
+  /** Changes whenever what the row shows does. */
+  signature: string;
+  opensDay: boolean;
+  opensUnread: boolean;
 }
 
 /**
@@ -17,8 +40,29 @@ export interface PostWithNeighbors {
  * client's `sentAt`, so keying rows by it keeps a row mounted and measured
  * across confirmation.
  */
-export function getPostListKey({ post }: PostWithNeighbors) {
-  return `${post.authorId}:${post.sentAt}`;
+export function getPostListKey(row: ConversationRow) {
+  return row.kind === 'activity'
+    ? `activity:${row.row.key}`
+    : `${row.post.authorId}:${row.post.sentAt}`;
+}
+
+/** The list index of a post's row, or -1. */
+export function findPostRowIndex(
+  rows: readonly ConversationRow[],
+  postId: string
+) {
+  return rows.findIndex((row) => row.kind === 'post' && row.post.id === postId);
+}
+
+/** The newest message's row; activity rows after it are not messages. */
+export function findNewestPostRow(rows: readonly ConversationRow[]) {
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i];
+    if (row.kind === 'post') {
+      return row;
+    }
+  }
+  return undefined;
 }
 
 const TEXT_LENGTH_STEPS = [60, 180, 400, 900];
@@ -34,7 +78,10 @@ const TEXT_LENGTH_STEPS = [60, 180, 400, 900];
  * message the reader was looking at. Grouping by what most changes a row's
  * height (media, references, text length) keeps that first guess close.
  */
-export function getPostRowType(row: PostWithNeighbors) {
+export function getPostRowType(row: ConversationRow) {
+  if (row.kind === 'activity') {
+    return 'activity';
+  }
   // A row keeps the type it was first given. One whose type changed (the post
   // above it arriving, or the post itself updating after it was first shown)
   // would be moved to another container and remounted on screen. Keyed like
@@ -125,10 +172,10 @@ export type PostListComponentProps = {
   onScrolledAwayFromBottom?: () => void;
   onStartReached?: () => void;
   onStartReachedThreshold?: number;
-  postsWithNeighbors: PostWithNeighbors[];
+  rows: ConversationRow[];
   renderEmptyComponent?: () => React.ReactElement;
   renderItem: (opts: {
-    item: PostWithNeighbors;
+    item: ConversationRow;
     index: number;
   }) => React.ReactElement | null;
   scrollEnabled?: boolean;
@@ -159,8 +206,8 @@ export type PostListComponent = ReturnType<
  * - `changesEnd`: the newest post is different.
  */
 export function describeWindowChange(
-  before: readonly PostWithNeighbors[],
-  after: readonly PostWithNeighbors[]
+  before: readonly ConversationRow[],
+  after: readonly ConversationRow[]
 ) {
   if (before.length === 0 || after.length === 0) {
     return { changesTop: false, changesEnd: false };

@@ -15,9 +15,8 @@ import { useChatOptions } from '../../contexts/chatOptions/useChatOptions';
 import { useGroupTitle } from '../../utils';
 import { Badge } from '../Badge';
 import { ChatOptionsSheet } from '../ChatOptionsSheet';
-import { ContactName } from '../ContactNameV2';
 import { ListItem, ListItemProps } from '../ListItem';
-import { getGroupStatus, getPostTypeIcon } from './listItemUtils';
+import { getGroupStatus } from './listItemUtils';
 import type { GroupRecencyOverride } from './chatListRecency';
 
 function NotesActivitySubtitle({
@@ -29,11 +28,7 @@ function NotesActivitySubtitle({
     notebookFlag: notesNotebookFlagFromChannelId(override.channelId),
   });
 
-  return (
-    <ListItem.SubtitleWithIcon icon="ChannelNotebooks">
-      {override.label}
-    </ListItem.SubtitleWithIcon>
-  );
+  return <ListItem.ChatSubtitle>{override.label}</ListItem.ChatSubtitle>;
 }
 
 export const GroupListItem = ({
@@ -53,8 +48,7 @@ export const GroupListItem = ({
   const { setChat } = useChatOptions(disableOptions);
   const [isHovered, setIsHovered] = useState(false);
   const containerRef = useRef<TamaguiWebElement>(null);
-  const unreadCount = model.unread?.count ?? 0;
-  const notified = model.unread?.notify ?? false;
+
   const { isPending, label: statusLabel, isErrored } = getGroupStatus(model);
   const hostContact = useContact(model.hostUserId);
   const title = useGroupTitle(model, hostContact);
@@ -107,8 +101,12 @@ export const GroupListItem = ({
     onLongPress?.(model);
   });
 
-  const isSingleChannel = model.channels?.length === 1;
   const preview = useWorkspacePreview(model);
+  // A workspace with a main chat counts what it shows there.
+  const unreadCount = preview
+    ? preview.unreadCount
+    : (model.unread?.count ?? 0);
+  const notified = preview ? preview.notify : (model.unread?.notify ?? false);
 
   const wayfindingProgress = db.wayfindingProgress.useValue();
   const shouldHighlight = useMemo(() => {
@@ -151,56 +149,35 @@ export const GroupListItem = ({
             model={model}
             memberCount={model.memberCount ?? undefined}
           />
-          <ListItem.MainContent>
-            <ListItem.Title>{title}</ListItem.Title>
-            {recencyOverride && !preview ? (
+          <ListItem.ChatMainContent>
+            <ListItem.ChatTitle>{title}</ListItem.ChatTitle>
+            {recencyOverride && !preview?.line && !preview?.post ? (
               <NotesActivitySubtitle override={recencyOverride} />
             ) : customSubtitle ? (
-              <ListItem.Subtitle>{customSubtitle}</ListItem.Subtitle>
-            ) : isSingleChannel ? (
-              <ListItem.SubtitleWithIcon icon="ChannelMultiDM">
-                Workspace
-              </ListItem.SubtitleWithIcon>
-            ) : preview ? (
-              <ListItem.SubtitleWithIcon icon={getPostTypeIcon('chat')}>
-                {preview.mainChat.title || 'Main chat'}
-              </ListItem.SubtitleWithIcon>
-            ) : model.lastPost ? (
-              <ListItem.SubtitleWithIcon
-                icon={getPostTypeIcon(model.lastPost.type)}
-              >
-                {(model.channels?.length ?? 0) > 1
-                  ? model.channels?.[0]?.title
-                  : 'Workspace'}
-              </ListItem.SubtitleWithIcon>
+              <ListItem.ChatSubtitle>{customSubtitle}</ListItem.ChatSubtitle>
             ) : isPending && model.hostUserId ? (
-              <>
-                <ListItem.SubtitleWithIcon icon="Mail">
-                  Workspace invitation
-                </ListItem.SubtitleWithIcon>
-                <ListItem.Subtitle>
-                  Hosted by{' '}
-                  <ContactName contactId={model.hostUserId} numberOfLines={1} />
-                </ListItem.Subtitle>
-              </>
-            ) : null}
-            {preview?.line ? (
-              <ListItem.Subtitle>{preview.line}</ListItem.Subtitle>
+              <ListItem.ChatSubtitle>
+                Workspace invitation
+              </ListItem.ChatSubtitle>
+            ) : preview?.line ? (
+              <ListItem.ChatSubtitle>{preview.line}</ListItem.ChatSubtitle>
             ) : preview?.post ? (
-              <ListItem.PostPreview post={preview.post} />
-            ) : recencyOverride ? null : model.lastPost ? (
-              <ListItem.PostPreview post={model.lastPost} />
-            ) : !isPending ? (
-              model.isPersonalGroup ? (
-                <ListItem.Subtitle>Your personal workspace</ListItem.Subtitle>
-              ) : (
-                <ListItem.Subtitle>No posts yet</ListItem.Subtitle>
-              )
-            ) : null}
-          </ListItem.MainContent>
+              <ListItem.PostPreview post={preview.post} chat />
+            ) : !preview && model.lastPost ? (
+              // Only a workspace with no main chat previews its other
+              // channels.
+              <ListItem.PostPreview post={model.lastPost} chat />
+            ) : isPending ? null : model.isPersonalGroup ? (
+              <ListItem.ChatSubtitle>
+                Your personal workspace
+              </ListItem.ChatSubtitle>
+            ) : (
+              <ListItem.ChatSubtitle>No posts yet</ListItem.ChatSubtitle>
+            )}
+          </ListItem.ChatMainContent>
 
           {props.EndContent ?? (
-            <ListItem.EndContent>
+            <ListItem.ChatEndContent>
               {statusLabel ? (
                 <Badge
                   text={statusLabel}
@@ -208,7 +185,7 @@ export const GroupListItem = ({
                 />
               ) : (
                 <>
-                  <ListItem.Time
+                  <ListItem.ChatTime
                     time={recencyOverride?.timestamp ?? model.lastPostAt}
                   />
                   <ListItem.Count
@@ -221,7 +198,7 @@ export const GroupListItem = ({
                   />
                 </>
               )}
-            </ListItem.EndContent>
+            </ListItem.ChatEndContent>
           )}
         </ListItem>
         {isWeb && !isPending && !disableOptions && (isHovered || open) && (

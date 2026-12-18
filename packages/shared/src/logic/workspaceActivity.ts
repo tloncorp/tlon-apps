@@ -1,3 +1,4 @@
+import { getTextContent } from '@tloncorp/api';
 import { isSameDay } from '@tloncorp/api/lib/utils';
 import type * as db from '@tloncorp/api/types/models';
 
@@ -71,11 +72,14 @@ export interface WorkspaceActivityRow {
 /** How many of a chat row's messages it shows. */
 export const WORKSPACE_ACTIVITY_SHOWN_MESSAGES = 2;
 
-/** The messages a chat row shows: its last ones with text. */
+/**
+ * The messages a chat row shows: its first ones with text, as tapping the row
+ * opens at its first message.
+ */
 export function workspaceActivityShownMessages(row: WorkspaceActivityRow) {
   return row.posts
     .filter((post) => post.textContent)
-    .slice(-WORKSPACE_ACTIVITY_SHOWN_MESSAGES);
+    .slice(0, WORKSPACE_ACTIVITY_SHOWN_MESSAGES);
 }
 
 function kindOf(post: WorkspaceActivityPost): WorkspaceActivityKind | null {
@@ -404,47 +408,6 @@ function mergeWorkspaceActivityDays(lines: WorkspaceActivityRow[]) {
   return days.flatMap(mergeWorkspaceActivityLines);
 }
 
-/** Rows placed together that share a day. */
-export interface WorkspaceActivityDay {
-  /** A time on the day. */
-  at: number;
-  rows: WorkspaceActivityRow[];
-  /** On the day of the post after the rows, so under that post's divider. */
-  withNextPost: boolean;
-  /** Nothing above is on this day, so the rows need the day's divider. */
-  opensDay: boolean;
-}
-
-/**
- * Splits rows placed together, as `placeWorkspaceActivityLines` returns them,
- * at their day changes, so the chat can date them with the dividers it draws
- * between posts. `previousAt` and `nextAt` are the times of the posts above and
- * below the rows, null where there is none.
- */
-export function splitWorkspaceActivityDays(
-  rows: WorkspaceActivityRow[],
-  { previousAt, nextAt }: { previousAt: number | null; nextAt: number | null }
-): WorkspaceActivityDay[] {
-  const days: WorkspaceActivityDay[] = [];
-  for (const row of rows) {
-    const day = days.at(-1);
-    if (day && isSameDay(day.at, row.lastAt)) {
-      day.rows.push(row);
-      continue;
-    }
-    const above = day ? day.at : previousAt;
-    const withNextPost = nextAt !== null && isSameDay(nextAt, row.lastAt);
-    days.push({
-      at: row.lastAt,
-      rows: [row],
-      withNextPost,
-      opensDay:
-        !withNextPost && (above === null || !isSameDay(above, row.lastAt)),
-    });
-  }
-  return days;
-}
-
 interface UnreadMark {
   channelId: string | null;
   count?: number | null;
@@ -482,6 +445,33 @@ export function isWorkspaceActivityRowUnread(
   );
 }
 
+/**
+ * The main chat's lines whose posts the viewer hasn't read. A workspace's
+ * unread count adds one for each line as the main chat shows them, until the
+ * viewer opens what a line covers.
+ */
+export function getUnreadWorkspaceActivityLines(
+  rows: WorkspaceActivityRow[],
+  {
+    now,
+    mainChatId,
+    unreads,
+  }: {
+    now: number;
+    mainChatId: string;
+    unreads: Parameters<typeof isWorkspaceActivityRowUnread>[1];
+  }
+): WorkspaceActivityRow[] {
+  return getWorkspaceActivityLines(rows, { now, mainChatId }).filter((line) =>
+    isWorkspaceActivityRowUnread(line, unreads)
+  );
+}
+
+/** How many lines the main chat shows for `lines`, a channel's repeats added up. */
+export function countWorkspaceActivityLines(lines: WorkspaceActivityRow[]) {
+  return mergeWorkspaceActivityLines(lines).length;
+}
+
 /** A Bucket file as an activity item. The manifest stores seconds. */
 export function bucketFileActivityItem(file: {
   channelId: string;
@@ -501,6 +491,35 @@ export function bucketFileActivityItem(file: {
     receivedAt: sentAt,
     title: null,
     textContent: null,
+  };
+}
+
+/** A stored note-create or note-edit event as the note change it reports. */
+export function noteChangeFromEvent(
+  event: Pick<
+    db.ActivityEvent,
+    'type' | 'channelId' | 'postId' | 'authorId' | 'timestamp' | 'content'
+  >
+) {
+  if (
+    (event.type !== 'note-create' && event.type !== 'note-edit') ||
+    !event.channelId ||
+    !event.postId ||
+    !event.authorId
+  ) {
+    return null;
+  }
+  return {
+    channelId: event.channelId,
+    noteId: event.postId,
+    authorId: event.authorId,
+    at: event.timestamp,
+    title: event.content
+      ? getTextContent(
+          event.content as Parameters<typeof getTextContent>[0]
+        )?.trim() || null
+      : null,
+    edited: event.type === 'note-edit',
   };
 }
 

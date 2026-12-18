@@ -16,7 +16,10 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import * as db from '../db';
 import { GroupedChats } from '../db/types';
 import * as logic from '../logic';
-import { loadWorkspaceActivity } from './workspaceActivity';
+import {
+  getWorkspaceNoteChanges,
+  loadWorkspaceActivity,
+} from './workspaceActivity';
 import {
   type UnseenActivityExclusions,
   countUnseenActivity,
@@ -692,13 +695,19 @@ export const useWorkspaceItemActivity = (groupId?: string | null) => {
     enabled: !!groupId,
     queryKey: ['workspaceItemActivity', depsKey, groupId, since],
     queryFn: async () => {
-      const { files, notes } = await db.getWorkspaceActivityItems({
-        groupId: groupId ?? '',
-        since,
+      const { files, notes, missingNotes } = await db.getWorkspaceActivityItems(
+        {
+          groupId: groupId ?? '',
+          since,
+        }
+      );
+      const noteChanges = await getWorkspaceNoteChanges({
+        notes,
+        missingNotes,
       });
       return logic.groupWorkspaceActivity([
         ...files.map(logic.bucketFileActivityItem),
-        ...notes.map(logic.notesNoteActivityItem),
+        ...noteChanges.map(logic.notesNoteActivityItem),
       ]);
     },
   });
@@ -1153,23 +1162,30 @@ export const useBucketUploads = (options: { channelId?: string }) => {
   });
 };
 
-export const useChannel = (options: { id?: string }) => {
-  const { id } = options;
+const getChannelQueryOptions = (id?: string) => ({
+  queryKey: [
+    'channelWithRelations',
+    keyFromQueryDeps(db.getChannelWithRelations),
+    id,
+  ],
+  queryFn: () => {
+    if (!id) {
+      throw new Error('missing channel id');
+    }
+    return db.getChannelWithRelations({ id });
+  },
+});
+
+export const useChannel = ({ id }: { id?: string }) => {
   return useQuery({
+    ...getChannelQueryOptions(id),
     enabled: !!id,
-    queryKey: [
-      'channelWithRelations',
-      useKeyFromQueryDeps(db.getChannelWithRelations),
-      options.id,
-    ],
-    queryFn: () => {
-      if (!id) {
-        throw new Error('missing channel id');
-      }
-      return db.getChannelWithRelations({ id });
-    },
   });
 };
+
+/** Reads a channel into the cache useChannel reads from. */
+export const fetchChannel = (id: string) =>
+  db.queryClient.fetchQuery(getChannelQueryOptions(id));
 
 // Transient per-post queries can accumulate in the cache after threads/action
 // menus close. The default 5m gcTime keeps them sitting in the invalidation

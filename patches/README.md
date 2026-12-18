@@ -14,7 +14,7 @@ When adding a patch, document:
 Local patch:
 `patches/react-native-screens@4.30.0.patch`
 
-The patch carries two independent fixes. A third, full-colour Android tab
+The patch carries three independent fixes. A fourth, full-colour Android tab
 icons, was dropped in the Expo SDK 58 upgrade: React Navigation 7.21 maps
 `tinted: false` to the `original` icon tinting that react-native-screens 4.30
 supports on Android, so the bottom-tabs patch went too.
@@ -111,6 +111,41 @@ Validation:
 Removal:
 Drop these hunks if react-native-screens gains native badge styling that can
 draw a small dot beneath the icon, or if the tab bar stops using blank badges.
+
+### 3. iOS header buttons fade when a screen swaps them
+
+Why:
+Pulling a workspace's side panel over its chat hands the native header from
+the chat to the panel, and the top-right button changes from the panel
+button to Edit channels. The classic stack's header config assigns
+`navitem.rightBarButtonItems` directly, so the button jumps in one frame
+instead of fading the way UIKit animates a change of bar button items.
+
+What it does:
+In `RNSScreenStackHeaderConfig`, when the screen is on top with no push or
+pop running, and the `buttonId`s of a side's items differ from the ones it
+last showed, the new items go in with `setLeftBarButtonItems:animated:YES`
+or `setRightBarButtonItems:animated:YES`, starting from the items it showed.
+The config builds new item objects on every update, so a rebuild with the
+same ids (a badge, a tint) still replaces them without animation, as before.
+The ids are kept on the navigation item as an associated object.
+
+Upstream:
+- the gamma stack in the same package already sets bar button items with
+  `animated:YES` (`RNSStackScreenHeaderCoordinator`); the classic stack the
+  app uses does not.
+
+Validation:
+- Rebuild iOS so the native patch is compiled in.
+- In a workspace chat on a phone, pull the side panel in and out. The
+  top-right button should cross-fade between the panel button and Edit
+  channels.
+- A badge change on the panel button (a new unread channel) should not fade.
+- Pushing and popping screens should look as before.
+
+Removal:
+Drop this hunk if the classic stack animates bar button item changes, or
+once the app moves to the gamma stack.
 
 ## @expo/ui@58.0.19
 

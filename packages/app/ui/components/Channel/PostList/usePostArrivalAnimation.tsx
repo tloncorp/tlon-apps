@@ -7,10 +7,14 @@ import { EaseView, type TimingTransition } from 'react-native-ease';
 
 import { getAppendedPostIds } from './postArrivals';
 import {
+  type ConversationRow,
   getPostListKey,
   type PostListComponentProps,
   type PostWithNeighbors,
 } from './shared';
+
+const postRows = (rows: readonly ConversationRow[]) =>
+  rows.filter((row): row is PostWithNeighbors => row.kind === 'post');
 
 const messageFadeIn: TimingTransition = {
   type: 'timing',
@@ -75,7 +79,7 @@ export function usePostArrivalAnimation({
   renderItem,
   enabled,
 }: {
-  posts: PostWithNeighbors[];
+  posts: ConversationRow[];
   renderItem: PostListComponentProps['renderItem'];
   enabled: boolean;
 }): PostListComponentProps['renderItem'] {
@@ -93,24 +97,27 @@ export function usePostArrivalAnimation({
       enabled,
       arrivals:
         enabled && previous.enabled
-          ? getAppendedPostIds(previous.posts, posts)
+          ? getAppendedPostIds(postRows(previous.posts), postRows(posts))
           : new Set<string>(),
     });
   }
   const { arrivals } = previous;
 
   return React.useCallback(
-    (props) => (
-      <PostArrival
-        key={getPostListKey(props.item)}
-        postId={props.item.post.id}
-        content={props.item.post.content}
-        animate={arrivals.has(props.item.post.id)}
-        displayedPostIds={displayedPostIds}
-      >
-        {renderItem(props)}
-      </PostArrival>
-    ),
+    (props) =>
+      props.item.kind === 'post' ? (
+        <PostArrival
+          key={getPostListKey(props.item)}
+          postId={props.item.post.id}
+          content={props.item.post.content}
+          animate={arrivals.has(props.item.post.id)}
+          displayedPostIds={displayedPostIds}
+        >
+          {renderItem(props)}
+        </PostArrival>
+      ) : (
+        renderItem(props)
+      ),
     [arrivals, displayedPostIds, renderItem]
   );
 }

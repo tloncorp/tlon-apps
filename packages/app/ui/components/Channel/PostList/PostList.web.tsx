@@ -9,7 +9,8 @@ import { PostList as PostListFlatList } from './PostListFlatList';
 import { getPostListScopeKey } from './postListInitialization';
 import {
   PostListComponent,
-  PostWithNeighbors,
+  type ConversationRow,
+  getPostListKey,
   usePostListBottomCallbacks,
 } from './shared';
 
@@ -54,7 +55,7 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
       onScrolledAwayFromBottom,
       onStartReached,
       onStartReachedThreshold = 1,
-      postsWithNeighbors,
+      rows: orderedRows,
       renderEmptyComponent,
       renderItem,
       scrollEnabled = true,
@@ -67,7 +68,7 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
     const scrollerRef = useRef<HTMLDivElement | null>(null);
     const scrollerContentContainerRef = useRef<HTMLDivElement>(null);
 
-    const orderedData = postsWithNeighbors;
+    const orderedData = orderedRows;
 
     useScrollToAnchorOnMount({
       anchor,
@@ -75,7 +76,7 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
       anchorToEnd,
       onScrollCompleted: onInitialScrollCompleted,
       onScrollPending: onInitialScrollPending,
-      contentKey: `${orderedData.length}:${orderedData[0]?.post.id ?? ''}:${orderedData[orderedData.length - 1]?.post.id ?? ''}`,
+      contentKey: `${orderedData.length}:${orderedData[0] ? getPostListKey(orderedData[0]) : ''}:${orderedData.length ? getPostListKey(orderedData[orderedData.length - 1]) : ''}`,
       initializationKey: getPostListScopeKey(channel.id, anchor),
     });
 
@@ -101,7 +102,9 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
             // all the way to the top and more content loads in at the top (e.g.
             // backfilling): in this case, we need to manually anchor the scroll.
             return (
-              scrollTop === 0 && prev.at(0)?.post.id !== next.at(0)?.post.id
+              scrollTop === 0 &&
+              (prev[0] ? getPostListKey(prev[0]) : null) !==
+                (next[0] ? getPostListKey(next[0]) : null)
             );
           } else {
             // If native scroll anchoring isn't available, manually anchor
@@ -171,12 +174,13 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
 
     const hasInFlightPost = React.useMemo(
       () =>
-        postsWithNeighbors.some(
+        orderedData.some(
           (x) =>
-            x.post.deliveryStatus === 'pending' ||
-            x.post.deliveryStatus === 'enqueued'
+            x.kind === 'post' &&
+            (x.post.deliveryStatus === 'pending' ||
+              x.post.deliveryStatus === 'enqueued')
         ),
-      [postsWithNeighbors]
+      [orderedData]
     );
     useStickToAnchorEdge({
       scrollHeight,
@@ -241,7 +245,11 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
     const rows = React.useMemo(
       () =>
         orderedData.map((item, index) => (
-          <div key={item.post.id} data-postid={item.post.id} style={rowStyle}>
+          <div
+            key={getPostListKey(item)}
+            data-postid={item.kind === 'post' ? item.post.id : undefined}
+            style={rowStyle}
+          >
             {renderItem({ item, index })}
           </div>
         )),
@@ -554,7 +562,7 @@ function useStickToAnchorEdge({
   anchorToEnd: boolean;
   scrollHeight: number;
   viewportHeight?: number;
-  orderedData: PostWithNeighbors[];
+  orderedData: ConversationRow[];
   scrollerRef: React.RefObject<HTMLDivElement | null>;
   disable: boolean;
 }) {

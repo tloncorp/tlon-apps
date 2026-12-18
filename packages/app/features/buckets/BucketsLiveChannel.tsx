@@ -41,6 +41,7 @@ import {
   BucketSearchResult,
   BucketUploadCandidate,
   BucketsHeaderActions,
+  createBucketsHeaderActions,
   BucketsMoveSheet,
   BucketsNewSheet,
   BucketsRenameSheet,
@@ -833,14 +834,7 @@ function RegisteredLiveHeaderActions({
   showSearch: boolean;
 }) {
   const actions = useMemo(
-    () => (
-      <BucketsHeaderActions
-        canEdit={canEdit}
-        onNew={onNew}
-        onSearch={onSearch}
-        showSearch={showSearch}
-      />
-    ),
+    () => createBucketsHeaderActions({ canEdit, onNew, onSearch, showSearch }),
     [canEdit, onNew, onSearch, showSearch]
   );
   useRegisterChannelHeaderItem(actions);

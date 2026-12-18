@@ -59,7 +59,10 @@ import { isEqual } from 'lodash';
 
 import { trackEvent } from '../analytics';
 import { createDevLogger } from '../debug';
-import type { WorkspaceActivityPost } from '../logic/workspaceActivity';
+import {
+  type WorkspaceActivityPost,
+  noteChangeFromEvent,
+} from '../logic/workspaceActivity';
 import * as domain from '../domain';
 import { reduceUrls } from '../errorReporting';
 import { appendContactIdToReplies, noteTimestampMs } from '../logic';
@@ -1837,6 +1840,9 @@ const chatChannelSelection = {
     currentUserIsHost: true,
     lastPostId: true,
     lastPostAt: true,
+    // A workspace's main chat defaults to its oldest chat, which its row
+    // previews and counts.
+    addedToGroupAt: true,
     isPendingChannel: true,
     isNewMatchedContact: true,
     isDmInvite: true,
@@ -7916,6 +7922,12 @@ export interface WorkspaceActivityNote {
  * A note comes once, as its latest event. Edits count as well as creations:
  * %notes reports a note created and then edited within its two-minute
  * debounce as one `note-edit`, which is how most new notes arrive.
+ *
+ * Which notes changed comes from their activity summaries, which sync keeps
+ * for every note. The events themselves are kept only for the newest sources
+ * of the activity feed and are replaced at every sync start, so a note whose
+ * latest change has no stored event is returned in `missingNotes`, with the
+ * time of that change, for the caller to look up.
  */
 export const getWorkspaceActivityItems = createReadQuery(
   'getWorkspaceActivityItems',
@@ -7925,10 +7937,11 @@ export const getWorkspaceActivityItems = createReadQuery(
   ): Promise<{
     files: WorkspaceActivityFile[];
     notes: WorkspaceActivityNote[];
+    missingNotes: { channelId: string; noteId: string; at: number }[];
   }> => {
     const channelIds = await getJoinedChannelIds(groupId, ctx);
     if (!channelIds.length) {
-      return { files: [], notes: [] };
+      return { files: [], notes: [], missingNotes: [] };
     }
     const files = await ctx.db
       .select({
@@ -7986,32 +7999,64 @@ export const getWorkspaceActivityItems = createReadQuery(
       );
     const latest = new Map<string, WorkspaceActivityNote>();
     for (const event of events) {
-      if (!event.channelId || !event.postId || !event.authorId) {
+      const note = noteChangeFromEvent(event);
+      if (!note) {
         continue;
       }
-      const key = `${event.channelId}/${event.postId}`;
+      const key = `${note.channelId}/${note.noteId}`;
       const held = latest.get(key);
-      if (held && held.at >= event.timestamp) {
+      if (held && held.at >= note.at) {
         continue;
       }
-      latest.set(key, {
-        channelId: event.channelId,
-        noteId: event.postId,
-        authorId: event.authorId,
-        at: event.timestamp,
-        title: event.content
-          ? getTextContent(
-              event.content as Parameters<typeof getTextContent>[0]
-            )?.trim() || null
-          : null,
-        edited: event.type === 'note-edit',
-      });
+      latest.set(key, note);
     }
-    return { files, notes: [...latest.values()] };
+    const notesChannelIds = channelIds.filter((id) => id.startsWith('notes/'));
+    const summaries = notesChannelIds.length
+      ? await ctx.db
+          .select({
+            channelId: $threadUnreads.channelId,
+            noteId: $threadUnreads.threadId,
+            at: $threadUnreads.updatedAt,
+          })
+          .from($threadUnreads)
+          .where(
+            and(
+              inArray($threadUnreads.channelId, notesChannelIds),
+              gte($threadUnreads.updatedAt, since),
+              notExists(
+                ctx.db
+                  .select()
+                  .from($notesActivityEventTombstones)
+                  .where(
+                    and(
+                      eq(
+                        $notesActivityEventTombstones.channelId,
+                        $threadUnreads.channelId
+                      ),
+                      eq(
+                        $notesActivityEventTombstones.noteId,
+                        $threadUnreads.threadId
+                      )
+                    )
+                  )
+              )
+            )
+          )
+      : [];
+    const missingNotes = summaries.flatMap(({ channelId, noteId, at }) => {
+      if (!channelId || !noteId) {
+        return [];
+      }
+      // Event times and summary times are both cut to the millisecond.
+      const held = latest.get(`${channelId}/${noteId}`);
+      return held && held.at >= at ? [] : [{ channelId, noteId, at }];
+    });
+    return { files, notes: [...latest.values()], missingNotes };
   },
   [
     'bucketEntries',
     'activityEvents',
+    'threadUnreads',
     'notesActivityEventTombstones',
     'channels',
     'contacts',
