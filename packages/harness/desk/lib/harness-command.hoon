@@ -110,8 +110,8 @@
   :~  '/help — list commands\0a'
       '/status — model, tool grants and token usage\0a'
       '/model — show this conversation\'s model\0a'
-      '/model <id> — set this conversation\'s model within the current provider\0a'
-      '/model <provider>/<id> — set this conversation\'s provider and model\0a'
+      '/model <id> — choose a listed model from the current provider\0a'
+      '/model <provider>/<id> — choose a listed model from a connected provider\0a'
       '/model openrouter/<vendor>/<id> — set an OpenRouter model\0a'
       '/model default — follow the default provider and model, including later changes\0a'
       '/model default all — preview putting every conversation back on the default model; add confirm to apply (owner only)\0a'
@@ -189,16 +189,13 @@
       [~ ?:(=('' arg.parsed) (status-report view defaults tools owner source) 'Usage: /status')]
     ?:  =('compact' name.parsed)  [~ 'Usage: /compact']
     ?:  =('new' name.parsed)  ?.(=('' arg.parsed) [~ 'Usage: /new'] new-session)
-    =/  result  (run parsed view defaults source has-credential)
-    ::  The head checks a hand's model name against the provider's catalog
-    ::  before it gets here; any other change applies unchecked.
-    =?  body.result  &((choosing parsed) ?=(^ config.result))
-      %^  cat  3  body.result
-      %-  unchecked
+    ::  Only a positive catalog verdict can commit a named choice.
+    ?:  (choosing parsed)
       =/  change  (change-model arg.parsed view defaults source has-credential)
-      ?>  ?=(%& -.change)
+      ?:  ?=(%| -.change)  [~ p.change]
       =/  catalog  (catalog-for p.change has-credential)
-      ?:(?=(%| -.catalog) p.catalog 'this client cannot check model names')
+      [~ (unchecked ?:(?=(%| -.catalog) p.catalog 'this client cannot check model names'))]
+    =/  result  (run parsed view defaults source has-credential)
     [?~(config.result ~ ~[[%config-replaced u.config.result]]) body.result]
   --
 ::  /new: the reset and its reply. The head records the reset ahead of the
@@ -376,13 +373,13 @@
   [%& credential]
 ++  unchecked
   |=  reason=@t
-  (rap 3 '\0aThe model name was not checked: ' reason '.' ~)
+  (rap 3 'Model unchanged. Could not check the model name because ' reason '.' ~)
 ++  catalog-failed
   |=  [provider=@t reason=@t]
   (rap 3 'the ' provider ' model list did not load (' reason ')' ~)
 ++  unlisted
   |=  provider=@t
-  (rap 3 '\0aThe model name is not in the ' provider ' model list.' ~)
+  (rap 3 'Model unchanged. The model name is not in the ' provider ' model list.' ~)
 ++  listable  `(list @t)`~['anthropic' 'openai' 'openrouter' 'xai']
 ::  A model id /model takes: one word of at most 256 bytes.
 ++  selectable

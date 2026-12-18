@@ -1041,7 +1041,7 @@
         =^  cards  state  (handle-model-response:hc req client-response.sign)
         [cards this]
       ::
-          ?([%models %list @ @ @ @ @ ~] [%models %check @ @ @ @ ~])
+          ?([%models ?(%list %check) @ @ @ @ @ ~] [%models ?(%check %direct) @ @ @ @ ~])
         ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
         =^  cards  state  (models-response:hc t.wire client-response.sign)
         [cards this]
@@ -4391,7 +4391,7 @@
           cards
         (acp-error-card:wire-codec connection.u.pending request-id.u.pending '-32603' message)
     ==
-  ?:  ?=(?([%models %list @ @ @ @ @ ~] [%models %check @ @ @ @ ~]) wire)
+  ?:  ?=(?([%models ?(%list %check) @ @ @ @ @ ~] [%models ?(%check %direct) @ @ @ @ ~]) wire)
     =^  delivered  state  (deliver-models t.wire [%| message])
     $(failed t.failed, cards (weld cards delivered))
   ?.  ?=([%llm @ @ @ ~] wire)  $(failed t.failed)
@@ -5773,11 +5773,12 @@
     =^  recorded  session  (record-all sid session ~[event refusal])
     =^  driven  state  (drive-put sid session)
     [(weld recorded driven) state]
-  ::  A hand can take a later reply, so its /models <provider> and its
-  ::  /model <id> wait for the provider's catalog.
+  ::  Every named choice needs a catalog check. Only hands page through
+  ::  the catalog by command.
   =/  catalog=(unit [check=? request=catalog-request:command])
-    ?.  &(?=(^ parsed-command) ?=(%hand -.source))  ~
+    ?~  parsed-command  ~
     ?:  =('models' name.u.parsed-command)
+      ?.  ?=(%hand -.source)  ~
       =/  request
         %:  models-request:command
           arg.u.parsed-command
@@ -5800,7 +5801,15 @@
     =/  credential  (catalog-for:command p.change credential-saved)
     ?.  ?=(%& -.credential)  ~
     `[& provider.p.change 1 p.credential]
-  ?^  catalog  (models-fetch sid session id.input.event u.catalog)
+  ?^  catalog
+    ?:  ?=(%hand -.source)  (models-fetch sid session id.input.event u.catalog)
+    =/  request  request.u.catalog
+    =/  url  (need (endpoint:model-context credential.request))
+    =/  =wire
+      /models/direct/[sid]/(scot %uv id.input.event)/[provider.request]/[credential.request]
+    =^  recorded  session  (record-all sid session ~[event])
+    =.  sessions  (~(put by sessions) sid session)
+    [(weld recorded (model-list-cards wire credential.request url)) state]
   ::  The reset is recorded ahead of the input, so the new context begins
   ::  with this exchange and its reply stays the newest event.
   ?:  =(`['new' ''] parsed-command)
@@ -5950,7 +5959,8 @@
   =/  url  (need (endpoint:model-context credential.request))
   =/  length  (scot %ud (lent log.session))
   =/  =wire
-    ?:  check  /models/check/[sid]/(scot %uv id)/[provider.request]/[length]
+    ?:  check
+      /models/check/[sid]/(scot %uv id)/[provider.request]/[credential.request]/[length]
     :~  %models  %list  sid  (scot %uv id)  provider.request
         (scot %ud page.request)  length
     ==
@@ -5985,11 +5995,13 @@
 ++  deliver-models
   |=  [=wire ids=(each (list @t) @t)]
   ^-  (quip card _state)
-  ?>  ?=([?(%list %check) @ @ @ @ *] wire)
+  ?>  ?=([?(%list %check %direct) @ @ @ @ *] wire)
   =/  check  ?=(%check i.wire)
   =/  sid=session-id:h  i.t.wire
   =/  id  (slav %uv i.t.t.wire)
   =/  provider  i.t.t.t.wire
+  ?:  ?=(%direct i.wire)
+    (direct-model-verdict sid id provider i.t.t.t.t.wire ids)
   =/  length  (slav %ud (rear `path`wire))
   =/  tell
     |=  [name=@t data=(list [@t json])]
@@ -6021,10 +6033,11 @@
   ::  A paused schedule or a speaker no longer allowed refuses it, as meant.
   ?.  &(enabled.u.config (actor-allowed:hd actors.u.config actor.u.observation))
     [failed state]
-  ::  A verdict travels in the event id, with a failure's reason as the text.
+  ::  A listed verdict carries the credential slot whose catalog we read.
   =/  [slot=@t text=@t]
     ?:  check
-      ?:(?=(%& -.outcome) [p.outcome p.outcome] ['unchecked' p.outcome])
+      ?:  ?=(%| -.outcome)  ['unchecked' p.outcome]
+      [p.outcome i.t.t.t.t.wire]
     :-  (crip (a-co:co (slav %ud i.t.t.t.t.wire)))
     ?:(?=(%& -.outcome) p.outcome (models-failure:command provider p.outcome))
   =/  event  (rap 3 models-prefix:hd (scot %uv id) '/' provider '/' slot ~)
@@ -6115,6 +6128,57 @@
     :+  %info  'harness.models.delivered'
     [['provider' %s provider.u.asked] ['page' %n (scot %ud u.page)] ~]
   [:(weld recorded driven ~[delivered]) state]
+::  Recompute the proposed config at commit time. A route change while
+::  waiting invalidates the previous catalog's answer.
+::
+++  model-verdict
+  |=  $:  arg=@t  =view:h  required=?  provider=@t
+          slot=?(%listed %unlisted %unchecked)  detail=@t
+      ==
+  ^-  [verdict=@t own=(unit session-config:h) body=@t]
+  =/  change  (change-model:command arg view defaults required credential-saved)
+  ?:  ?=(%| -.change)  ['refused' ~ p.change]
+  =/  catalog  (catalog-for:command p.change credential-saved)
+  ?:  ?=(%| -.catalog)  ['unchecked' ~ (unchecked:command p.catalog)]
+  ?:  |(!=(provider provider.p.change) &(?=(%listed slot) !=(detail p.catalog)))
+    ['unchecked' ~ (unchecked:command 'the provider changed while its models loaded')]
+  ?-  slot
+    %listed  ['listed' `own.p.change (model-set:command config.p.change)]
+    %unlisted  ['unlisted' ~ (unlisted:command provider)]
+    %unchecked  ['unchecked' ~ (unchecked:command (catalog-failed:command provider detail))]
+  ==
+::  A direct client's command is already recorded. A later input or a
+::  cancellation supersedes it while the catalog is in flight.
+::
+++  direct-model-verdict
+  |=  [sid=session-id:h id=input-id:h provider=@t credential=@t ids=(each (list @t) @t)]
+  ^-  (quip card _state)
+  =/  found  (~(get by sessions) sid)
+  ?~  found  `state
+  =/  session  u.found
+  =/  input  (current-input:admin log.session)
+  ?.  &(?=(^ input) =(id id.u.input) ?=(%user -.item.u.input))  `state
+  =/  view  (replay log.session)
+  ?:  |(?=(^ cancelled.view) ?=(^ pending.view) !=(~ wait.view))  `state
+  ?~  items.view  `state
+  ?.  ?=([%user *] (rear items.view))  `state
+  =/  parsed  (parse:command body.item.u.input)
+  ?.  &(?=(^ parsed) (choosing:command u.parsed))  `state
+  =/  slot
+    ?:  ?=(%| -.ids)  %unchecked
+    =/  asked  model:(model-target:command arg.u.parsed)
+    ?:((lien p.ids |=(name=@t =(name asked))) %listed %unlisted)
+  =/  result
+    %:  model-verdict
+      arg.u.parsed  view  (source-zdr sid log.session)
+      provider  slot  ?:(?=(%| -.ids) p.ids credential)
+    ==
+  =/  changed=(list event:h)  ?~(own.result ~ ~[[%config-replaced u.own.result]])
+  =^  recorded  session
+    %^  record-all  sid  session
+    (snoc changed [%command-completed id 'model' body.result])
+  =^  driven  state  (drive-put sid session)
+  [(weld recorded driven) state]
 ::  A /model command whose name the provider's catalog was asked about. It
 ::  is evaluated again against the conversation as it is now, so a refusal
 ::  that has become true wins; the verdict decides only a change to the
@@ -6139,33 +6203,13 @@
   ?.  (speaker-configures sid source.input.event |)  (settle-silent sid)
   =/  required  (source-zdr sid log.session)
   ?:  (model-superseded sid (replay log.session) required u.original)  (settle-silent sid)
-  =/  change
-    %:  change-model:command
-      arg.u.parsed
-      (replay log.session)
-      defaults
-      required
-      credential-saved
+  =/  result
+    %:  model-verdict
+      arg.u.parsed  (replay log.session)  required
+      provider.asked  slot.asked  body.item.input.event
     ==
-  =/  verdict=@t
-    ?:  ?=(%| -.change)  'refused'
-    ?.  =(provider.asked provider.p.change)  'unchecked'
-    slot.asked
-  =/  result=[own=(unit session-config:h) body=@t]
-    ?:  ?=(%| -.change)  [~ p.change]
-    =/  set  (model-set:command config.p.change)
-    ?.  =(provider.asked provider.p.change)
-      :-  `own.p.change
-      (cat 3 set (unchecked:command 'the provider changed while its models loaded'))
-    ?-  slot.asked
-      %listed  [`own.p.change set]
-      %unlisted  [`own.p.change (cat 3 set (unlisted:command provider.asked))]
-    ::
-        %unchecked
-      :-  `own.p.change
-      %^  cat  3  set
-      (unchecked:command (catalog-failed:command provider.asked body.item.input.event))
-    ==
+  =?  body.result  =('unlisted' verdict.result)
+    (rap 3 body.result ' Send /models ' provider.asked ' to see available models.' ~)
   =/  changed=(list event:h)  ?~(own.result ~ ~[[%config-replaced u.own.result]])
   =/  events=(list event:h)
     :-  [%input-received input.event(item [%user text.u.original])]
@@ -6175,7 +6219,7 @@
   =/  checked
     %^  tell:observe  bowl  sid
     :+  %info  'harness.models.model-checked'
-    [['provider' %s provider.asked] ['verdict' %s verdict] ~]
+    [['provider' %s provider.asked] ['verdict' %s verdict.result] ~]
   [:(weld recorded driven ~[checked]) state]
 ::  Whether .sid heard a /model command after .original that changes its
 ::  model: not cancelled, from a speaker who may change it, and not refused

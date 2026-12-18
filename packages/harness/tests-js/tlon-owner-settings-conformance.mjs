@@ -83,16 +83,15 @@ try {
   const url = `http://127.0.0.1:${server.address().port}`
   await client.call('harness/defaults/configure', { config: { ...originals.defaults, key: '', url, model: 'fixture', headers: [], 'max-context': 100000, tools: [] } })
 
-  // As the owner, the peer changes its DM's memory and model.
+  // Even the owner needs a catalog for a named model change.
   await owner(peer)
   await command(`/memory ${name}`, /No matching shared memories/)
   dm.originalConfig = await client.call('harness/session/config', { sessionId: dm.sid })
   await client.call('harness/session/configure', { sessionId: dm.sid, config: { ...dm.originalConfig, key: '', url, model: 'fixture', headers: [], 'max-context': 100000, tools: [] } })
   assert.equal(await command(`/remember ${name} ${marker}-owner`, /Memory saved/), 1)
-  assert.equal(await command('/model owner-model', /Model set to: .*owner-model.*The model name was not checked: custom models cannot be listed here\./), 0)
-  assert.equal(await model(), 'owner-model')
-  // On OpenAI a hand's /model would fetch OpenAI's own catalog, so the route
-  // is set directly; /model owner-model above covers the owner's command.
+  assert.equal(await command('/model owner-model', /Model unchanged\..*custom models cannot be listed here\./), 0)
+  assert.equal(await model(), 'fixture')
+  // Set the OpenAI route directly to avoid a live catalog request.
   // It is set before the key is saved: configuring a session on a connected
   // provider asks that provider for its context windows.
   await client.call('harness/session/configure', { sessionId: dm.sid, config: { ...dm.originalConfig, key: '', url: 'https://api.openai.com/v1/responses', model: 'owner-model', headers: [], 'max-context': 100000, tools: [] } })
@@ -102,7 +101,7 @@ try {
   assert.equal(await route(), 'https://api.openai.com/v1/responses')
   assert.equal(await command('/models', /Connected providers:.*openai \(current\)/), 0)
   await client.call('harness/session/configure', { sessionId: dm.sid, config: { ...dm.originalConfig, key: '', url, model: 'owner-model', headers: [], 'max-context': 100000, tools: [] } })
-  console.log('PASS the owner remembers and changes the model in its DM')
+  console.log('PASS the owner saves a memory and gets a model validation reply in its DM')
 
   // With only a DM grant, the same commands change nothing.
   await owner(ship)

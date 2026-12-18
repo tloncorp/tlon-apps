@@ -38,8 +38,8 @@ hands use the same command interpreter; adapters do not implement command logic.
 | `/help` | List commands and usage. |
 | `/status` | Show provider/model, the count of tool grants the turn can use, recorded token usage, whether the next request requires zero data retention and whose setting asks for it, and a safe description of the last failure. |
 | `/model` | Show the conversation's provider and model, whether they are the default, and whether the next request requires zero data retention and whose setting asks for it. |
-| `/model <id>` | Set this conversation's model within the current provider; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the current provider is not OpenRouter. From a hand, an id the provider's catalog does not list is set, and the reply says it is not in the list. |
-| `/model <provider>/<id>` | Set a configured provider and its model for this conversation; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the provider named is not OpenRouter. From a hand, an id that provider's catalog does not list is set, and the reply says it is not in the list. An OpenRouter model is written `openrouter/<vendor>/<id>`: use `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
+| `/model <id>` | Select a listed model from the current provider. Later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the current provider is not OpenRouter. |
+| `/model <provider>/<id>` | Select a listed model from a configured provider. Later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the provider named is not OpenRouter. Use `openrouter/<vendor>/<id>` for OpenRouter. For example, choose `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
 | `/model default` | Use the default provider and model settings, including later changes to them. The conversation's zero data retention stays as it is. Refused while zero data retention is on and the default provider is not OpenRouter. |
 | `/models` | List the connected providers, marking the conversation's current one. `/model list` is the same. |
 | `/models <provider> [page\|all]` | List the provider's models as the `<provider>/<id>` strings `/model` takes, sorted by id, 20 per page (pages 1 to 1,000,000), or all of them in one reply. Refused while zero data retention is on and the provider named is not OpenRouter, as `/model` would refuse its models. The catalog is the one selecting the provider would use. Only conversation hands can deliver the list; an ACP prompt or the local UI gets a refusal and can use `harness/provider/models`. |
@@ -57,25 +57,17 @@ hands use the same command interpreter; adapters do not implement command logic.
 
 Only `/compact` calls a model. Work management requires current owner or scoped
 workspace authority; the other commands require no tool grant. Model changes retain
-the conversation's instructions, history and tool permissions. From a hand,
-`/model <id>` and `/model <provider>/<id>` first fetch the catalog
-`/models <provider>` would list for the provider they select. An id it does
-not list is set, and the reply adds a line saying so:
+the conversation's instructions, history and tool permissions.
 
-```
-Model set to: openrouter / gpt-5.6-luna
-The model name is not in the openrouter model list.
-```
+`/model <id>` and `/model <provider>/<id>` require an exact match in the
+selected provider's catalog. This applies to hands, ACP and the local UI.
+An unlisted ID, including an alias or routing suffix, leaves the current
+settings unchanged. The same applies if the catalog cannot be read or the
+provider changes during the check. Use `/models <provider>` from a hand to
+find a listed ID. For custom endpoints, configure the model in Settings.
+`/model default` works without a catalog lookup. The provider can still
+reject a listed model when the conversation sends a real request.
 
-The change is made unchecked, and its reply adds a line saying so and why, when
-that catalog cannot be read, when the provider's models cannot be listed here
-(a custom endpoint), when the id is for the conversation's current provider
-and that provider is not connected (a switch to an unconnected provider is
-still refused), when the conversation's provider changed while the catalog
-loaded, so that the change now selects another provider than the one asked, or
-when the command comes from an ACP prompt or the local UI, which cannot wait
-for the catalog. A listed id is not an access check; the
-provider may still reject it on the next real prompt.
 Selecting another model or provider sets the same 800,000-token context fallback as
 the settings client, even when the model's own window is known. A later catalog
 response can replace this fallback when capacity is known for the selected model
