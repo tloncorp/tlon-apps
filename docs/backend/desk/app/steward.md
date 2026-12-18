@@ -414,7 +414,7 @@ Admits the local ship and the configured owner, as `/v1/automation/tasks` does. 
 
 ### local feed: `/v1/commands/lists`
 
-Local only. A client reads every list at `/x/v1/commands`, then follows this path for changes, so a subscriber gets nothing on subscribe. It gets a `%steward-commands-update-1` fact whenever an entry of `lists` changes: `[%set our commands]` from a projection that changes the local list, `[%set bot commands]` and `[%gone bot]` when a mirrored fact changes or removes a bot's entry, and `[%gone bot]` when `%untrust-bot` deletes an entry. A mirrored list equal to the stored one, which every re-watch replays, and a `%gone` or untrust for a bot with no entry give nothing.
+Local only. A client subscribes to this path first, then reads every list at `/x/v1/commands` and applies any update that arrived during the read on top of it, so a subscriber gets nothing on subscribe. It gets a `%steward-commands-update-1` fact whenever an entry of `lists` changes: `[%set our commands]` from a projection that changes the local list, `[%set bot commands]` and `[%gone bot]` when a mirrored fact changes or removes a bot's entry, and `[%gone bot]` when `%untrust-bot` deletes an entry. A mirrored list equal to the stored one, which every re-watch replays, and a `%gone` or untrust for a bot with no entry give nothing.
 
 ### owner-side mirroring
 

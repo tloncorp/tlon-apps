@@ -512,7 +512,8 @@
   ::
   ::  every change to the command lists this ship holds, its own and
   ::  each trusted bot's: local only, and nothing on subscribe, since a
-  ::  client reads the lists at /x/v1/commands and follows this path
+  ::  client subscribes here first, then reads the lists at
+  ::  /x/v1/commands and applies what arrived meanwhile on top
   ::
       [%v1 %commands %lists ~]
     ?>  =(src.bowl our.bowl)
