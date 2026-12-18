@@ -293,3 +293,11 @@ export class SSEBadResponseError extends Error {
     this.text = text;
   }
 }
+
+export type ChannelTransportMode = 'auto' | 'websocket' | 'sse';
+export type WebSocketFactory = (url: string) => WebSocket;
+
+export interface UrbitTransportOptions {
+  transport?: ChannelTransportMode;
+  webSocketFactory?: WebSocketFactory;
+}

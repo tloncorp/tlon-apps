@@ -20,8 +20,13 @@
         ::
         :~  %chat-blocked-by
             %chat-changed-writs
+            %chat-club-create-request-1
+            %chat-club-request-1
+            %chat-club-request-diff-1
             %chat-club-action-0
             %chat-club-action-1
+            %chat-dm-request-1
+            %chat-dm-request-diff-1
             %chat-dm-action
             %chat-dm-action-1
             %chat-dm-diff
@@ -91,7 +96,8 @@
       ==
     ::  scries
     ::
-    :~  [/x/blocked %ships]
+    :~  [/x/request-capabilities %json]
+        [/x/blocked %ships]
         [/x/blocked-by %ships]
         [/x/clubs %clubs]
         [/x/dm %ships]
@@ -156,7 +162,7 @@
 ::
 %-  %-  agent:neg
     :+  |
-      [~.chat-dms^%2 ~ ~]
+      (my ~.request-result^1 ~.chat-dms^%2 ~)
     [%chat^[~.chat-dms^%2 ~ ~] ~ ~]
 %-  agent:dbug
 %^  verb  |  %warn
@@ -216,12 +222,9 @@
     [cards this]
   ::
   ++  on-poke
-    %-  on-poke:guard
-    |=  =rail
-    %-  step:un:guard
-    ^-  (quip card _this)
-    =^  cards  state
-      abet:(poke:cor rail)
+    |=  [=mark =vase]
+    ^-  (quip card:agent:gall _this)
+    =^  cards  state  (request:cor mark vase)
     [cards this]
   ++  on-watch
     |=  =path
@@ -804,6 +807,89 @@
     ==
   --
 ::
+++  request
+  |=  [=mark =vase]
+  ^-  (quip card:agent:gall current-state)
+  ?:  ?=(?(%chat-club-request-1 %chat-club-create-request-1) mark)
+    ?>  =(our src):bowl
+    =/  original  ?:(=(%chat-club-request-1 mark) %chat-club-action-2 %chat-club-create)
+    =^  cards  state
+      abet:(poke:cor (en-rail:guard [original vase]))
+    :_  state
+    %+  turn  (turn cards card:un:guard)
+    |=  cad=card:agent:gall
+    ^-  card:agent:gall
+    ?.  ?=([%pass * %agent * %poke %chat-club-action-2 *] cad)  cad
+    ?.  (can-request:neg bowl [ship.q.cad %chat])  cad
+    [%slip %agent [ship.q.cad name.q.cad] %poke %chat-club-request-diff-1 q.cage.task.q.cad]
+  ?:  =(%chat-club-request-diff-1 mark)
+    =/  action  !<(action:club:v7:cv vase)
+    =/  next  (poke:cor (en-rail:guard [%chat-club-action-2 vase]))
+    =^  cards  state  abet:(club-result:next action)
+    (step:un:guard cards state)
+  ?:  =(%chat-dm-request-1 mark)
+    ?>  =(our src):bowl
+    =/  action  !<(action:dm:v7:cv vase)
+    =/  di  (di-abed-soft:di-core:cor p.action)
+    =.  di  (di-ingest-diff:di q.action)
+    =?  di  ?=(%invited net.dm.di)
+      (di-send-rsvp:di &)
+    =/  next  di-abet:di
+    ?:  =(p.action our.bowl)
+      =^  cards  state
+        abet:(dm-result:next p.action q.action)
+      (step:un:guard cards state)
+    =^  cards  state  abet:next
+    :_  state
+    %+  snoc  (turn cards card:un:guard)
+    ^-  card:agent:gall
+    [%slip %agent [p.action %chat] %poke %chat-dm-request-diff-1 !>(q.action)]
+  ?:  =(%chat-dm-request-diff-1 mark)
+    =/  diff  !<(diff:dm:v7:cv vase)
+    =/  next
+      di-abet:(di-take-counter:(di-abed-soft:di-core:cor src.bowl) diff)
+    =^  cards  state  abet:(dm-result:next src.bowl diff)
+    (step:un:guard cards state)
+  =^  cards  state
+    abet:(poke:cor (en-rail:guard [mark vase]))
+  (step:un:guard cards state)
+::
+++  club-result
+  |=  action=action:club:v7:cv
+  ^+  cor
+  =/  result=json
+    ?:  ?=(%writ -.q.q.action)
+      =/  club  (~(got by clubs) p.action)
+      =/  response  (diff-to-response diff.q.q.action pact.club)
+      ?>  ?=(^ response)
+      (writs-response:v7:enjs:chat-json [%club p.action] u.response)
+    (club-action:v7:enjs:chat-json action)
+  =.  result
+    %-  pairs:enjs:format
+    :~  recipient+[%s (scot %p our.bowl)]
+        result+result
+    ==
+  %-  emil
+  :~  [%give %fact ~ %unsafe %json !>(result)]
+      [%give %kick ~ ~]
+  ==
+::
+++  dm-result
+  |=  [peer=ship =diff:dm:c]
+  ^+  cor
+  =/  dm  (~(got by dms) peer)
+  =/  response  (diff-to-response diff pact.dm)
+  ?>  ?=(^ response)
+  =/  result=json
+    %-  pairs:enjs:format
+    :~  recipient+[%s (scot %p our.bowl)]
+        result+(writs-response:v7:enjs:chat-json [%ship peer] u.response)
+    ==
+  %-  emil
+  :~  [%give %fact ~ %unsafe %json !>(result)]
+      [%give %kick ~ ~]
+  ==
+::
 ++  poke
   |=  =rail
   ~>  %spin.['poke']
@@ -1204,12 +1290,29 @@
   ?+  pole  ~|(bad-arvo-take/pole !!)
     [%load %rectify-activity ~]  rectify-activity
   ==
+++  request-capability
+  |=  peers=(list ship)
+  ^-  json
+  =/  supported
+    %+  lien  peers
+    |=(peer=ship &(!=(peer our.bowl) (can-request:neg bowl [peer %chat])))
+  (pairs:enjs:format ~[['version' n+'1'] ['supported' b+supported]])
+::
 ++  peek
   |=  =path
   ~>  %spin.['peek']
   %-  peek:un:guard
   ^-  (unit (unit rail))
   ?+  path  [~ ~]
+      [%x %request-capabilities %ships *]
+    =/  peers  (turn t.t.t.path |=(p=@ta (slav %p p)))
+    ``unsafe+json+!>((request-capability peers))
+  ::
+      [%x %request-capabilities %club @ ~]
+    =/  club  (~(got by clubs) (slav %uv i.t.t.t.path))
+    =/  peers  ~(tap in (~(uni in team.crew.club) hive.crew.club))
+    ``unsafe+json+!>((request-capability peers))
+  ::
     [%x %full ~]  ``unsafe+noun+!>([dms clubs])
     [%x %old ~]  ``unsafe+noun+!>(old-chats)  ::  legacy data, for migration use
   ::

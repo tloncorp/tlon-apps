@@ -56,6 +56,8 @@ describe('devMenuItems', () => {
 
     expect(registerDevMenuItems).toHaveBeenCalledTimes(1);
     expect(registeredNames()).toContain('Delete local database');
+    expect(registeredNames()).toContain('Write confirmation eval (sse)');
+    expect(registeredNames()).toContain('Write confirmation eval (websocket)');
     expect(registeredNames()).not.toContain('Drizzle studio');
   });
 

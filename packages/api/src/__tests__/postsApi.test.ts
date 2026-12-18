@@ -16,7 +16,13 @@ import {
   toPostsData,
   toReplyMeta,
 } from '../client/postsApi';
-import { poke, scry, subscribeOnce } from '../client/urbit';
+import {
+  getExperimentalHttpPostRequests,
+  request,
+  poke,
+  scry,
+  subscribeOnce,
+} from '../client/urbit';
 import type { Post } from '../types/models';
 import * as ub from '../urbit';
 import rawChannelPostWithRepliesData from './fixtures/channelPostWithReplies.json';
@@ -29,6 +35,9 @@ vi.mock('../client/urbit', async () => {
     await vi.importActual<typeof import('../client/urbit')>('../client/urbit');
   return {
     ...actual,
+    getExperimentalHttpPostRequests: vi.fn(() => false),
+    supportsHttpWrite: vi.fn(async () => true),
+    request: vi.fn(),
     poke: vi.fn(),
     scry: vi.fn(),
     subscribeOnce: vi.fn(),
@@ -478,6 +487,7 @@ function makePostSaid(): ub.Said {
 }
 
 beforeEach(() => {
+  vi.mocked(request).mockReset();
   vi.mocked(subscribeOnce).mockReset();
   pokeMock.mockReset();
 });
@@ -870,4 +880,53 @@ test('session sharing is a separate, valid card and cannot be posted to shared d
   expect(pokeMock).not.toHaveBeenCalled();
   await sendPost({ ...browserHandoffPost, channelId: '~nec', blob });
   expect(pokeMock).toHaveBeenCalledOnce();
+});
+
+test('experimental channel posts wait for HTTP completion without a channel poke', async () => {
+  vi.mocked(getExperimentalHttpPostRequests).mockReturnValueOnce(true);
+  let complete!: () => void;
+  vi.mocked(request).mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      complete = resolve;
+    })
+  );
+  let settled = false;
+  const pending = sendPost({
+    channelId: 'chat/~zod/test',
+    authorId: '~nec',
+    sentAt: 1701275662689,
+    content: [{ inline: ['HTTP completion'] }],
+  }).then(() => {
+    settled = true;
+  });
+  await vi.waitFor(() => expect(request).toHaveBeenCalled());
+  expect(settled).toBe(false);
+  expect(request).toHaveBeenCalledWith(
+    '/~/request/channels/channel-request-1',
+    expect.objectContaining({ method: 'POST' }),
+    35000
+  );
+  expect(pokeMock).not.toHaveBeenCalled();
+  complete();
+  await pending;
+  expect(settled).toBe(true);
+});
+
+test('experimental HTTP timeout propagates without retry or channel fallback', async () => {
+  vi.mocked(getExperimentalHttpPostRequests).mockReturnValueOnce(true);
+  const timeout = new Response(null, { status: 504 });
+  vi.mocked(request).mockRejectedValueOnce(timeout);
+  await expect(
+    sendPost({
+      channelId: 'chat/~zod/test',
+      authorId: '~nec',
+      sentAt: 1701275662689,
+      content: [{ inline: ['timeout'] }],
+    })
+  ).rejects.toMatchObject({
+    name: 'WriteCompletionPendingError',
+    cause: timeout,
+  });
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(pokeMock).not.toHaveBeenCalled();
 });

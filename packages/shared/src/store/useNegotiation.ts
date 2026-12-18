@@ -138,10 +138,43 @@ export function useNegotiate(ship: string, app: NegotiatedApp, agent: string) {
 export function useNegotiateMulti(
   ships: string[],
   app: NegotiatedApp,
-  agent: string
+  agent: string,
+  { allowHttpCompletion = false } = {}
 ) {
   const { data, ...rest } = useNegotiation(app);
+  const httpEnabled =
+    allowHttpCompletion &&
+    app === 'chat' &&
+    api.getExperimentalHttpPostRequests();
+  const { data: supportsHttp } = useQuery({
+    queryKey: [
+      'requestResultSupport',
+      api.getClientGeneration(),
+      app,
+      ships,
+      data,
+    ],
+    enabled: httpEnabled && ships.length > 0,
+    staleTime: 0,
+    retry: false,
+    queryFn: async () => {
+      try {
+        return await api.supportsHttpWrite(
+          `chat/ships/${ships.map(encodeURIComponent).join('/')}`
+        );
+      } catch (error) {
+        logger.trackError('Failed to check group DM completion support', error);
+        throw error;
+      }
+    },
+  });
 
+  // One capable recipient can complete a group write while others are offline.
+  // The write itself rechecks support before selecting its transport.
+  const hasClash = ships.some((ship) => data?.[`${ship}/${agent}`] === 'clash');
+  if (httpEnabled && supportsHttp && !hasClash) {
+    return { ...rest, matchedOrPending: true };
+  }
   if (rest.isLoading || rest.isError || data === undefined) {
     return { ...rest, matchedOrPending: true };
   }

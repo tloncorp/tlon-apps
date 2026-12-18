@@ -6,7 +6,7 @@ import { createDevLogger } from '../lib/logger';
 import { createTimeoutSignal } from '../lib/timeoutSignal';
 import { desig, preSig } from '../lib/urbit';
 import { UrbitHttpApiEventMap, UrbitHttpApiEventType } from './events';
-import { EventSourceMessage, fetchEventSource } from './fetch-event-source';
+import { fetchEventSource } from './fetch-event-source';
 import { jamToUw } from './nounEncoding';
 import {
   Ack,
@@ -28,6 +28,8 @@ import {
   Thread,
   headers,
 } from './types';
+import { WsChannel, WsUnsupportedError } from './ws-channel';
+import { UrbitTransportOptions } from './types';
 import { hexString, unpackJamBytes } from './utils';
 
 const logger = createDevLogger('UrbitHttpApi', false);
@@ -165,15 +167,143 @@ export class Urbit {
    * number of consecutive errors in connecting to the eventsource
    */
   private errorCount = 0;
+  private wsChannel?: WsChannel;
+  private wsOpening?: Promise<boolean>;
+  private wsUnsupported = false;
+
+  get transport(): 'websocket' | 'sse' {
+    return this.wsChannel ? 'websocket' : 'sse';
+  }
+
+  private get wantsWebSocket() {
+    const native =
+      typeof navigator !== 'undefined' && navigator.product === 'ReactNative';
+    const available =
+      this.transportOptions.webSocketFactory ||
+      (typeof WebSocket !== 'undefined' && (isBrowser || native));
+    return (
+      this.transportOptions.transport !== undefined &&
+      this.transportOptions.transport !== 'sse' &&
+      !this.wsUnsupported &&
+      !!available
+    );
+  }
+
+  private async openWebSocket(): Promise<boolean> {
+    if (!this.wantsWebSocket) {
+      if (this.transportOptions.transport === 'websocket')
+        throw new Error('WebSocket factory required in this runtime');
+      return false;
+    }
+    if (this.wsOpening) return this.wsOpening;
+    if (this.wsChannel) {
+      await this.wsChannel.ready();
+      return true;
+    }
+    const uid = this.uid;
+    const signal = this.sseAbort.signal;
+    this.wsOpening = (async () => {
+      await Promise.all([this.getOurName(), this.getShipName()]);
+      if (uid !== this.uid || signal.aborted)
+        throw new ReapError('Channel rotated');
+      if (this.our !== this.nodeId) throw new AuthError('invalid session');
+      const channel = new WsChannel({
+        url: this.channelUrl,
+        factory:
+          this.transportOptions.webSocketFactory ??
+          ((url) => new WebSocket(url)),
+        lastEventId: () => this.lastHeardEventId,
+        onOpen: (reconnect) =>
+          this.emit('status-update', {
+            status: reconnect ? 'reconnected' : 'active',
+            transport: 'websocket',
+          }),
+        onReconnect: (error) => {
+          this.emit('error', { error, msg: error.message, time: Date.now() });
+          this.emit('status-update', {
+            status: 'reconnecting',
+            transport: 'websocket',
+          });
+          void this.getOurName()
+            .then(() => {
+              if (uid !== this.uid || signal.aborted) return;
+              if (this.our !== this.nodeId) {
+                const error = new AuthError('invalid session');
+                this.emit('error', {
+                  error,
+                  msg: error.message,
+                  time: Date.now(),
+                });
+              }
+            })
+            .catch((error) => {
+              if (!signal.aborted)
+                this.emit('error', {
+                  error,
+                  msg: String(error),
+                  time: Date.now(),
+                });
+            });
+        },
+        onMessage: (text) => {
+          const data = JSON.parse(text);
+          if (data.response === 'ping') return;
+          if (data.response === 'reaped') {
+            this.emit('channel-reaped', { time: Date.now() });
+            this.seamlessReset();
+            return;
+          }
+          if (data.response === 'error') {
+            const error = new ChannelPutError(400, JSON.stringify(data.errors));
+            this.emit('error', { error, msg: error.message, time: Date.now() });
+            for (const id of Object.keys(data.errors)) {
+              this.outstandingPokes.get(Number(id))?.onError?.(error);
+              const sub = this.outstandingSubscriptions.get(Number(id));
+              sub?.err?.(error, id);
+              this.outstandingSubscriptions.delete(Number(id));
+            }
+            return;
+          }
+          this.handleChannelEvent(data.eventId, text);
+        },
+      });
+      this.wsChannel = channel;
+      try {
+        await channel.ready();
+        return true;
+      } catch (error) {
+        if (uid !== this.uid || signal.aborted)
+          throw new ReapError('Channel rotated');
+        this.wsChannel = undefined;
+        if (error instanceof WsUnsupportedError) {
+          await this.getOurName();
+          if (uid !== this.uid || signal.aborted)
+            throw new ReapError('Channel rotated');
+          if (this.our !== this.nodeId) throw new AuthError('invalid session');
+        }
+        if (
+          !(error instanceof WsUnsupportedError) ||
+          this.transportOptions.transport !== 'auto'
+        )
+          throw error;
+        this.wsUnsupported = true;
+        return false;
+      }
+    })();
+    try {
+      return await this.wsOpening;
+    } finally {
+      if (uid === this.uid && !signal.aborted) this.wsOpening = undefined;
+    }
+  }
 
   /**
    * Custom fetch implementation to use.
    */
   // A bare call signature, so the class also checks under runtimes whose
   // global fetch carries extra properties (bun's adds `preconnect`).
-  fetchFn: (...args: Parameters<typeof fetch>) => Promise<Response> = (
-    ...args
-  ) => fetch(...args);
+  fetchFn: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> =
+    (input, init) => fetch(input, init);
 
   /**
    * Whether anything has been sent over the current channel id yet. Once true,
@@ -268,7 +398,8 @@ export class Urbit {
     public desk?: string,
     fetchFn?: typeof fetch,
     private channelUrlTransformer: ChannelUrlTransformer = (channelUrl) =>
-      channelUrl
+      channelUrl,
+    private transportOptions: UrbitTransportOptions = {}
   ) {
     // There is deliberately no unload teardown here. A
     // `beforeunload` -> `this.delete` listener used to be registered, but
@@ -429,7 +560,99 @@ export class Urbit {
   /**
    * Initializes the SSE pipe for the appropriate channel.
    */
+  private handleChannelEvent(eventId: number, text: string) {
+    this.emit('fact', {
+      id: eventId,
+      data: text,
+      time: Date.now(),
+    });
+    if (eventId <= this.lastHeardEventId) {
+      if (this.verbose) {
+        console.log('dropping old or out-of-order event', {
+          eventId,
+          lastHeard: this.lastHeardEventId,
+        });
+      }
+      return;
+    }
+    this.lastHeardEventId = eventId;
+    this.emit('id-update', { lastHeard: this.lastHeardEventId });
+    if (eventId - this.lastAcknowledgedEventId > 20) {
+      // Fire-and-forget: the next batch of events re-triggers the ack.
+      // Catch so a failed channel PUT doesn't escape this void callback
+      // as an unhandled rejection.
+      this.ack(eventId).catch(() => {});
+    }
+
+    if (text && JSON.parse(text)) {
+      const data: any = JSON.parse(text);
+
+      if (this.verbose) {
+        console.log(`received data`, data);
+      }
+
+      if (data.response === 'poke' && this.outstandingPokes.has(data.id)) {
+        const funcs = this.outstandingPokes.get(data.id);
+        if ('ok' in data && funcs) {
+          funcs.onSuccess?.();
+        } else if ('err' in data && funcs) {
+          console.error(data.err);
+          funcs.onError?.(data.err);
+        } else {
+          console.error('Invalid poke response', data);
+        }
+        this.outstandingPokes.delete(data.id);
+      } else if (
+        data.response === 'subscribe' &&
+        this.outstandingSubscriptions.has(data.id)
+      ) {
+        const funcs = this.outstandingSubscriptions.get(data.id);
+        if ('err' in data && funcs) {
+          console.error(data.err);
+          funcs.err?.(data.err, data.id);
+          this.outstandingSubscriptions.delete(data.id);
+        }
+      } else if (
+        data.response === 'diff' &&
+        this.outstandingSubscriptions.has(data.id)
+      ) {
+        const funcs = this.outstandingSubscriptions.get(data.id);
+        try {
+          funcs?.event?.(data.json, data.mark ?? 'json', data.id);
+        } catch (e) {
+          console.error('Failed to call subscription event callback', e);
+        }
+      } else if (
+        data.response === 'quit' &&
+        this.outstandingSubscriptions.has(data.id)
+      ) {
+        const sub = this.outstandingSubscriptions.get(data.id);
+        sub?.quit?.(data);
+        this.outstandingSubscriptions.delete(data.id);
+        this.emit('subscription', {
+          id: data.id,
+          status: 'close',
+        });
+        if (sub?.resubOnQuit) {
+          // `subscribe` re-throws a failed PUT, and this callback
+          // returns void — same hazard the replay path in
+          // seamlessReset() already guards against.
+          this.subscribe(sub).catch(() => {});
+        }
+      } else if (this.verbose) {
+        console.log([...this.outstandingSubscriptions.keys()]);
+        console.log('Unrecognized response', data);
+      }
+    }
+  }
+
   async eventSource(): Promise<void> {
+    if (
+      this.transportOptions.transport !== undefined &&
+      this.transportOptions.transport !== 'sse' &&
+      (await this.openWebSocket())
+    )
+      return;
     if (this.sseClientInitialized) {
       return Promise.resolve();
     }
@@ -485,98 +708,9 @@ export class Urbit {
             reject(err);
           }
         },
-        onmessage: (event: EventSourceMessage) => {
-          if (this.verbose) {
-            console.log('Received SSE: ', event);
-          }
-          if (!event.id) return;
-          const eventId = parseInt(event.id, 10);
-          this.emit('fact', {
-            id: eventId,
-            data: event.data,
-            time: Date.now(),
-          });
-          if (eventId <= this.lastHeardEventId) {
-            if (this.verbose) {
-              console.log('dropping old or out-of-order event', {
-                eventId,
-                lastHeard: this.lastHeardEventId,
-              });
-            }
-            return;
-          }
-          this.lastHeardEventId = eventId;
-          this.emit('id-update', { lastHeard: this.lastHeardEventId });
-          if (eventId - this.lastAcknowledgedEventId > 20) {
-            // Fire-and-forget: the next batch of events re-triggers the ack.
-            // Catch so a failed channel PUT doesn't escape this void callback
-            // as an unhandled rejection.
-            this.ack(eventId).catch(() => {});
-          }
-
-          if (event.data && JSON.parse(event.data)) {
-            const data: any = JSON.parse(event.data);
-
-            if (this.verbose) {
-              console.log(`received data`, data);
-            }
-
-            if (
-              data.response === 'poke' &&
-              this.outstandingPokes.has(data.id)
-            ) {
-              const funcs = this.outstandingPokes.get(data.id);
-              if ('ok' in data && funcs) {
-                funcs.onSuccess?.();
-              } else if ('err' in data && funcs) {
-                console.error(data.err);
-                funcs.onError?.(data.err);
-              } else {
-                console.error('Invalid poke response', data);
-              }
-              this.outstandingPokes.delete(data.id);
-            } else if (
-              data.response === 'subscribe' &&
-              this.outstandingSubscriptions.has(data.id)
-            ) {
-              const funcs = this.outstandingSubscriptions.get(data.id);
-              if ('err' in data && funcs) {
-                console.error(data.err);
-                funcs.err?.(data.err, data.id);
-                this.outstandingSubscriptions.delete(data.id);
-              }
-            } else if (
-              data.response === 'diff' &&
-              this.outstandingSubscriptions.has(data.id)
-            ) {
-              const funcs = this.outstandingSubscriptions.get(data.id);
-              try {
-                funcs?.event?.(data.json, data.mark ?? 'json', data.id);
-              } catch (e) {
-                console.error('Failed to call subscription event callback', e);
-              }
-            } else if (
-              data.response === 'quit' &&
-              this.outstandingSubscriptions.has(data.id)
-            ) {
-              const sub = this.outstandingSubscriptions.get(data.id);
-              sub?.quit?.(data);
-              this.outstandingSubscriptions.delete(data.id);
-              this.emit('subscription', {
-                id: data.id,
-                status: 'close',
-              });
-              if (sub?.resubOnQuit) {
-                // `subscribe` re-throws a failed PUT, and this callback
-                // returns void — same hazard the replay path in
-                // seamlessReset() already guards against.
-                this.subscribe(sub).catch(() => {});
-              }
-            } else if (this.verbose) {
-              console.log([...this.outstandingSubscriptions.keys()]);
-              console.log('Unrecognized response', data);
-            }
-          }
+        onmessage: (event) => {
+          if (event.id)
+            this.handleChannelEvent(parseInt(event.id, 10), event.data);
         },
         onerror: (error) => {
           this.errorCount++;
@@ -641,6 +775,9 @@ export class Urbit {
     // the old channel url and would otherwise retry it forever. PUTs still in
     // flight are left alone; they fail or succeed on their own and their
     // callers handle the rotation
+    this.wsChannel?.close();
+    this.wsChannel = undefined;
+    this.wsOpening = undefined;
     this.sseAbort.abort();
     this.sseAbort = new AbortController();
     this.uid = `${Math.floor(Date.now() / 1000)}-${hexString(6)}`;
@@ -709,6 +846,11 @@ export class Urbit {
     noun: unknown,
     signal?: AbortSignal
   ): Promise<void> {
+    if (
+      this.transportOptions.transport !== undefined &&
+      this.transportOptions.transport !== 'sse'
+    )
+      await this.openWebSocket();
     const options = this.fetchOptionsNoun('PUT', 'noun');
     const body = jamToUw(dejs.list([noun]));
     this.validatePokeBodySize(body);
@@ -757,6 +899,15 @@ export class Urbit {
   private async sendJSONtoChannel(...json: (Message | Ack)[]): Promise<void> {
     const body = JSON.stringify(json);
     this.validatePokeBodySize(body);
+
+    if (
+      this.transportOptions.transport !== undefined &&
+      this.transportOptions.transport !== 'sse' &&
+      (await this.openWebSocket())
+    ) {
+      this.wsChannel!.send(body);
+      return;
+    }
 
     const response = await this.fetchFn(this.channelPutUrl(json), {
       ...this.fetchOptions,
@@ -1110,6 +1261,15 @@ export class Urbit {
         action: 'delete',
       },
     ]);
+    const channel = this.wsChannel;
+    this.wsChannel = undefined;
+    this.wsOpening = undefined;
+    if (channel?.isOpen) {
+      channel.send(body);
+      channel.close();
+      return;
+    }
+    channel?.close();
     if (isBrowser) {
       navigator.sendBeacon(this.channelUrl, body);
     } else {

@@ -133,6 +133,47 @@ export default ({ mode }: { mode: string }) => {
           }
         },
       },
+      // The disposable kernel test piers do not run Landscape's bootstrap routes.
+      process.env.TLON_REQUEST_RESPONSE_PROTOTYPE === 'true'
+        ? ({
+            name: 'request-response-prototype-bootstrap',
+            apply: 'serve',
+            configureServer(server) {
+              // Expo tries Metro sockets under Vite. Leaving their handshakes
+              // pending blocks Chromium's subsequent ship WebSocket handshake.
+              server.httpServer?.on('upgrade', (req, socket) => {
+                if (req.url === '/hot' || req.url === '/message') {
+                  socket.end(
+                    'HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'
+                  );
+                }
+              });
+              server.middlewares.use(async (req, res, next) => {
+                if (
+                  req.url !== '/session.js' &&
+                  req.url !== '/apps/groups/desk.js'
+                ) {
+                  return next();
+                }
+                try {
+                  const name = await fetch(`${targetShipUrl}/~/name`, {
+                    headers: { cookie: req.headers.cookie ?? '' },
+                  });
+                  if (!name.ok)
+                    throw new Error(`Ship identity: HTTP ${name.status}`);
+                  const ship = (await name.text()).trim().replace(/^~/, '');
+                  res.setHeader('Content-Type', 'application/javascript');
+                  res.setHeader('Cache-Control', 'no-store');
+                  res.end(
+                    `window.ship = ${JSON.stringify(ship)}; window.desk = "groups";`
+                  );
+                } catch (error) {
+                  next(error);
+                }
+              });
+            },
+          } satisfies Plugin)
+        : null,
       expo52PatchPlugin(), // Fix Expo 52 static name assignments
       urbitPlugin({
         base: 'groups',
@@ -266,6 +307,13 @@ export default ({ mode }: { mode: string }) => {
         ? parseInt(process.env.VITE_PORT)
         : 3000;
   const urbitProxy: Record<string, ProxyOptions> = {
+    '/~/channel/': {
+      target: targetShipUrl,
+      // Preserve Host so Eyre can validate the WebSocket Origin.
+      changeOrigin: false,
+      secure: false,
+      ws: true,
+    },
     '/apps/groups/~/metagrab/': {
       target: targetShipUrl,
       changeOrigin: true,
@@ -321,6 +369,9 @@ export default ({ mode }: { mode: string }) => {
     // `platform`" at boot.
     define: {
       'process.env.EXPO_OS': JSON.stringify('web'),
+      'process.env.TLON_REQUEST_RESPONSE_PROTOTYPE': JSON.stringify(
+        process.env.TLON_REQUEST_RESPONSE_PROTOTYPE ?? ''
+      ),
       // Explicit local-build opt-in. Empty in ordinary production builds.
       'process.env.TLON_BROWSER_VIEWER_DEV_ORIGIN': JSON.stringify(
         process.env.TLON_BROWSER_VIEWER_DEV_ORIGIN ??

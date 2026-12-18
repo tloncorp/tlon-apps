@@ -14,6 +14,7 @@ import {
   SpinClosedError,
   Thread,
   Urbit,
+  UrbitTransportOptions,
 } from '../http-api';
 import { createDevLogger, escapeLog, runIfDev } from '../lib/logger';
 import { preSig } from '../lib/urbit';
@@ -36,6 +37,7 @@ const DEFAULT_THREAD_TIMEOUT = 90 * 1000; // 90 seconds
 // object that is no longer the configured one -- which they check for --
 // rather than acting on whatever account is installed now.
 interface Session {
+  experimentalHttpPostRequests: boolean;
   client: Urbit;
   shipName: string;
   shipUrl: string;
@@ -148,7 +150,9 @@ interface UrbitEndpoint {
   path: string;
 }
 
-export interface ClientParams {
+export interface ClientParams extends UrbitTransportOptions {
+  /** Requires the experimental Eyre/Gall kernel and channel-request-1 desk. */
+  experimentalHttpPostRequests?: boolean;
   shipName: string;
   shipUrl: string;
   verbose?: boolean;
@@ -564,9 +568,17 @@ export function internalConfigureClient({
   onQuitOrReset,
   onChannelStatusChange,
   client: injectedClient,
+  transport,
+  webSocketFactory,
+  experimentalHttpPostRequests = false,
 }: ClientParams) {
   const client =
-    injectedClient || config.client || new Urbit(shipUrl, '', '', fetchFn);
+    injectedClient ||
+    config.client ||
+    new Urbit(shipUrl, '', '', fetchFn, undefined, {
+      transport,
+      webSocketFactory,
+    });
   client.verbose = verbose;
   client.nodeId = preSig(shipName);
   const current = config.session;
@@ -578,6 +590,7 @@ export function internalConfigureClient({
     // hooks are refreshed; identity is not. client, shipName and shipUrl are
     // what make this session the session it is, and the branch above has
     // already established they match
+    current.experimentalHttpPostRequests = experimentalHttpPostRequests;
     current.getCode = getCode;
     current.handleAuthFailure = handleAuthFailure;
     current.onAuthCookieChange = onAuthCookieChange;
@@ -586,6 +599,7 @@ export function internalConfigureClient({
     // a different account. The new object is what tells a login or retry
     // still running for the old one that it has been swapped out.
     config.session = {
+      experimentalHttpPostRequests,
       client,
       shipName,
       shipUrl,
@@ -605,6 +619,7 @@ export function internalConfigureClient({
   // the below event handlers will only fire if verbose is set to true
   client.on('status-update', (event) => {
     logger.trackEvent(AnalyticsEvent.NodeConnectionDebug, {
+      transport: config.client?.transport,
       context: 'status update',
       connectionStatus: event.status,
       statusUpdateContext: event.context ? event.context : null,
@@ -623,6 +638,7 @@ export function internalConfigureClient({
   client.on('seamless-reset', () => {
     logger.log('client seamless-reset');
     logger.trackEvent(AnalyticsEvent.NodeConnectionDebug, {
+      transport: config.client?.transport,
       context: 'seamless-reset',
     });
     config.onQuitOrReset?.('reset');
@@ -630,10 +646,17 @@ export function internalConfigureClient({
 
   client.on('error', (error) => {
     logger.log('client error', error);
+    if (error.error instanceof AuthError && config.client === client) {
+      const sent = captureSendContext(client);
+      void reauthOnce(sent).catch((cause) =>
+        logger.trackError('WebSocket reauthentication failed', { cause })
+      );
+    }
   });
 
   client.on('channel-reaped', () => {
     logger.trackEvent(AnalyticsEvent.NodeConnectionDebug, {
+      transport: config.client?.transport,
       context: 'client channel reaped',
     });
     logger.log('client channel-reaped');
@@ -644,7 +667,9 @@ export async function configureClient(params: ClientParams) {
   const { client: injectedClient, fetchFn, getCode, shipUrl } = params;
   const code = !injectedClient && getCode ? await getCode() : '';
   const nextClient =
-    injectedClient || config.client || new Urbit(shipUrl, code, '', fetchFn);
+    injectedClient ||
+    config.client ||
+    new Urbit(shipUrl, code, '', fetchFn, undefined, params);
 
   if (!injectedClient && code) {
     nextClient.code = code;
@@ -723,6 +748,7 @@ function isChannelIdentityMismatch(err: unknown): err is ChannelPutError {
 function rotateChannel(client: Urbit, context: string) {
   logger.log('rotating channel', context);
   logger.trackEvent(AnalyticsEvent.NodeConnectionDebug, {
+    transport: config.client?.transport,
     context: 'channel rotated',
     reason: context,
   });
@@ -1720,6 +1746,33 @@ export async function thread<T, R = any>(params: Thread<T>): Promise<R> {
     trackDuration('error', { ...requestContext, errorMessage: err.toString() });
     throw err;
   }
+}
+
+export async function supportsHttpWrite(target: string): Promise<boolean> {
+  const generation = getClientGeneration();
+  let supported = false;
+  try {
+    const capability = await request<{ version: number; supported: boolean }>(
+      `/~/request-capabilities/${target}.json`,
+      { method: 'GET' },
+      10000
+    );
+    supported = capability.version === 1 && capability.supported;
+  } catch (error) {
+    // Only an absent endpoint proves that the old write path is needed.
+    if (!(error instanceof Response) || error.status !== 404) throw error;
+  }
+  if (generation !== getClientGeneration()) {
+    throw new Error('Client session changed during write negotiation');
+  }
+  return supported;
+}
+
+export function getExperimentalHttpPostRequests() {
+  return (
+    config.session?.experimentalHttpPostRequests === true &&
+    clientResolver?.() === undefined
+  );
 }
 
 export async function request<T>(

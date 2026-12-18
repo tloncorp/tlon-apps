@@ -15,6 +15,7 @@ import { UrbitModuleSpec } from '../utils/urbitModule';
 // resetDb.native.ts file. We need to import the right one based on the
 // platform.
 import { resetDb } from '../lib/resetDb';
+import { isEnabled } from '../lib/featureFlags';
 import { initializePolyfills } from '../platform/polyfills';
 import { useHandleLogout } from './useHandleLogout';
 
@@ -154,6 +155,15 @@ export function configureUrbitClient({
   onAuthFailure?: (params: { mustLogout: boolean }) => void;
 }) {
   configureClient({
+    transport:
+      (process.env.EXPO_OS === 'web' &&
+        process.env.TLON_REQUEST_RESPONSE_PROTOTYPE === 'true') ||
+      isEnabled('channelWebSockets')
+        ? 'auto'
+        : 'sse',
+    experimentalHttpPostRequests:
+      process.env.EXPO_OS === 'web' &&
+      process.env.TLON_REQUEST_RESPONSE_PROTOTYPE === 'true',
     shipName: ship,
     shipUrl: shipUrl,
     verbose: ENABLED_LOGGERS.includes('urbit'),

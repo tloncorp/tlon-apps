@@ -8,6 +8,7 @@ export type ChannelStatus =
 
 export interface StatusUpdateEvent {
   status: ChannelStatus;
+  transport?: 'websocket' | 'sse';
   context?: {
     message?: string;
     requestStatus?: string;

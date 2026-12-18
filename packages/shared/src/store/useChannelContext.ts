@@ -56,7 +56,8 @@ export const useChannelContext = ({
       ? (channelQuery.data.members || []).map((m) => m.contactId)
       : [],
     app,
-    agent
+    agent,
+    { allowHttpCompletion: isGroupDm }
   );
 
   // Draft
