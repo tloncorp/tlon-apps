@@ -516,16 +516,53 @@
       wake=(unit @da)
       error=@t
   ==
+::  The last hand state without signed message receipts.
++$  state-13
+  $:  %13
+      deferred=(map destination [after=@da until=@da])
+      =approvals
+      automation=automation
+      browser-entries=(map @uv browser-entry)
+      lens=lens-sync
+      owner-initialized=@ud
+      sibling-moon-owners=$~(| ?)
+      sibling-owner-after=@da
+      activity-through=@da
+      catching-up=$~(| ?)
+      identities=(map destination @t)
+      routes=(map @t route)
+      cuts=(map @p @da)
+      place-cuts=(map [@p place] @da)
+      channel-after=@da
+      channel-cuts=(map nest:c @da)
+      uploads=(map @uv upload)
+      last-sent=@da
+      tool-receipts=(map @uv tool-receipt)
+      computing=(map path presence-lease)
+      policy=policy
+      epoch=@ud
+      after=@da
+      lanes=(map @t lane)  ::  admitted authorization generations; head keeps history
+      jobs=(map @uv job)
+      deliveries=(map @uv delivery)
+      notices=(list notice)
+      next-notice=@ud
+      listeners=(set @t)
+      watching=?
+      wake=(unit @da)
+      error=@t
+  ==
 ::  Each saved version steps forward one version at a time: a %3 through
 ::  +three-to-four, every %4 through +four-to-five, every %5 through
 ::  +five-to-six, every %6 through +six-to-seven, every %7 through
 ::  +seven-to-eight, every %8 through +eight-to-nine, every %9 through
 ::  +nine-to-ten, every %10 through +ten-to-eleven, every %11 through
-::  +eleven-to-twelve, then every %12 through +twelve-to-thirteen.
+::  +eleven-to-twelve, every %12 through +twelve-to-thirteen, then
+::  every %13 through +thirteen-to-fourteen.
 ::
 ++  load
   |=  old=vase
-  ^-  state-13
+  ^-  state-14
   =/  loaded  (load-saved old)
   ::  run_js and its %code grant are gone. A trusted ship's saved grant
   ::  would fail the tool check of every later policy save, and a lane's
@@ -538,8 +575,10 @@
   ==
 ++  load-saved
   |=  old=vase
-  ^-  state-13
+  ^-  state-14
   ?>  ?=(^ q.old)
+  ?:  =(%14 -.q.old)  !<(state-14 old)
+  %-  thirteen-to-fourteen
   ?:  =(%13 -.q.old)  !<(state-13 old)
   %-  twelve-to-thirteen
   ?:  =(%12 -.q.old)  !<(state-12 old)
@@ -567,7 +606,7 @@
   |=  old=vase
   ^-  (list [sid=@t binding=@t])
   ?>  ?=(^ q.old)
-  ?:  ?=(?(%3 %4 %5 %6 %7 %8 %9 %10 %11 %12 %13) -.q.old)  ~
+  ?:  ?=(?(%3 %4 %5 %6 %7 %8 %9 %10 %11 %12 %13 %14) -.q.old)  ~
   =/  saved  (two old)
   %+  murn  ~(tap by lanes.saved)
   |=  [sid=@t lane=lane-2]
@@ -784,6 +823,11 @@
         heard.saved  ~
     ==
   [%13 +:old(policy policy)]
+::
+++  thirteen-to-fourteen
+  |=  old=state-13
+  ^-  state-14
+  [%14 ~ +.old]
 ::
 ++  zero-to-one
   |=  saved=state-0

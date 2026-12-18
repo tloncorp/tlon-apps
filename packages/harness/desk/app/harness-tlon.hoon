@@ -55,9 +55,9 @@
 --
 %-  agent:dbug
 ::  A staged import has no effects and never enters +on-save.
-=|  staged-egg=(unit [ticket=@uv bak=state-13:t dropped=(list [sid=@t binding=@t])])
+=|  staged-egg=(unit [ticket=@uv bak=state-14:t dropped=(list [sid=@t binding=@t])])
 =|  heartbeat-wake=(unit @da)
-=|  state-13:t
+=|  state-14:t
 =*  state  -
 ^-  agent:gall
 =<
@@ -70,7 +70,7 @@
       ::  or after a message that accepts implicitly, deletes the DM.
       due  expire-approvals:cor
       install
-        |=  [new=state-13:t dropped=(list [sid=@t binding=@t])]
+        |=  [new=state-14:t dropped=(list [sid=@t binding=@t])]
         ^-  (quip card _this)
         =.  state  new
         =.  heartbeat-wake  ~
@@ -5516,6 +5516,17 @@
 ::
 ++  setup-line  'Let\'s get set up.'
 ::
+::  The host reports the actor. Only our own ship and the configured
+::  owner may vouch for an owner turn without a sender proof.
+++  needs-proof
+  |=  [actor=@p to=destination:t]
+  ^-  ?
+  ?&  ?=(%channel -.to)
+      !=(our.bowl ship.nest.to)
+      !=(owner.policy `ship.nest.to)
+      (actor-owner actor)
+  ==
+::
 ++  admit-message
   |=  event=incoming-event:v8:a
   ^+  cor
@@ -5533,6 +5544,20 @@
       (normalize-heard:p our.bowl now.bowl policy addressed actor-owner alone-with attached)
     |=([=input:t ?] input)
   ?~  input  cor
+  =/  to  to.u.input
+  =/  actor  actor.u.input
+  =/  cutoff  ?^(floor u.floor (admission-cutoff actor to))
+  ?:  (lte (posted-at:continuity event) cutoff)  cor
+  =/  auth=(each (map @uv @da) @t)
+    ?.  (needs-proof actor to)  [%& post-proofs]
+    =/  checked  (mole |.((owner-proof:messenger event)))
+    ?.  ?=([~ ~ *] checked)
+      [%| 'owner-unverified']
+    =/  accepted  (accept-proof:continuity now.bowl cutoff post-proofs u.u.checked)
+    ?~  accepted  [%| 'owner-proof-refused']
+    [%& u.accepted]
+  ?:  ?=(%| -.auth)  (note p.auth actor (address:p to) event.u.input)
+  =.  post-proofs  p.auth
   =?  text.u.input  ?=(^ introduction)  prompt.u.introduction
   =?  cor  &(?=(^ introduction) ?=(^ timezone.u.introduction))
     (head /owner-timezone [%timezone-default u.timezone.u.introduction])
@@ -5567,9 +5592,6 @@
     %+  cat  3
     :-  text.u.input
     (note:owner-confirm ?~(posts ~ u.posts) our.bowl u.answered)
-  ::  All applicable authority cutoffs precede admission and identity updates.
-  =/  cutoff  ?^(floor u.floor (admission-cutoff actor.u.input to.u.input))
-  ?:  (lte (posted-at:continuity event) cutoff)  cor
   ::  A ready route does not recheck native read permission on its own.
   ?~  (speaker-grants actor.u.input to.u.input ~)  cor
   =/  [sid=@t generation=@ud]  (lane-for to.u.input)
@@ -5627,6 +5649,8 @@
   |=  [at=@da =reaction:p]
   ^+  cor
   =/  [actor=@p to=destination:t]  [actor to]:reaction
+  ::  The signature covers the message, never a reaction to it.
+  ?:  (needs-proof actor to)  cor
   ?:  (lte at (admission-cutoff actor to))  cor
   ?~  (speaker-grants actor to ~)  cor
   ::  Activity keeps a row from before the owner blocked its reactor.

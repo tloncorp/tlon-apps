@@ -63,6 +63,7 @@ tlon:
     - sur/story.hoon
     # JSON codecs
     - lib/channel-json.hoon
+    - lib/channel-proof.hoon
     - lib/groups-json.hoon
     - lib/logs.hoon
     - lib/story-json.hoon

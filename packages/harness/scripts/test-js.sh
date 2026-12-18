@@ -181,6 +181,12 @@ then
   echo "Building the desks..."
   { just build && just --justfile mcp/justfile build; } > "$logs/build.log" 2>&1 ||
     { echo "Failed to build the desks; see $logs/build.log"; exit 1; }
+  # The pill predates channel signatures. Only the owner needs the signer.
+  if [[ -z $pattern || tlon-approval-commands-channel-conformance =~ $pattern ]] && shard_has nec
+  then
+    (cd "$repo" && just build) > "$logs/build-groups.log" 2>&1 ||
+      { echo "Failed to build %groups; see $logs/build-groups.log"; exit 1; }
+  fi
   # upgrade-conformance installs the %harness build of a base tree-ish on a
   # ship, seeds it and installs this build over it. UPGRADE_BASE names the base,
   # HEAD by default. Git and just are here, so the base is built here, and a
@@ -823,6 +829,15 @@ then
     then
       use_ship zod 9190
       use_peer lux 9191
+      if matches tlon-approval-commands-channel-conformance
+      then
+        (
+          pier=$piers/nec
+          if [ ! -d "$pier/groups" ]; then mount_desk groups || exit 1; fi
+          sync_desk groups "$root/../../desk-out"
+        ) > "$logs/groups-nec.log" 2>&1 ||
+          { echo "Failed to deploy %groups to ~nec; see $logs/groups-nec.log"; exit 1; }
+      fi
       export GUEST_URL=http://127.0.0.1:9192 GUEST_COOKIE=$piers/nec.cookie
       # ~zod joins the channel on ~lux, as for the ~zod scripts, and so does ~nec.
       if TEST_NEST=$(node tests-js/lib/test-channel.mjs 2> "$logs/test-channel.log") &&
