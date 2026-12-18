@@ -39,3 +39,4 @@ export * from './stewardAutomation';
 export * from './stewardGateway';
 export * from './lens';
 export * from './stewardPrompts';
+export * from './stewardCommands';

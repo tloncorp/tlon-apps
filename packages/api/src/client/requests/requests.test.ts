@@ -10,6 +10,7 @@ import {
   requestJson,
   scry,
   scryNoun,
+  setDeskSupportsBotCommands,
   setDeskSupportsBuckets,
   setDeskSupportsStewardBots,
   subscribe,
@@ -160,6 +161,26 @@ test('the steward bots read is refused unsent on a desk without it', async () =>
   setDeskSupportsStewardBots(true);
   await scryRequest(steward.bots)({});
   expect(calls(scry)).toEqual([[{ app: 'steward', path: '/v1/bots' }]]);
+});
+
+test('the command lists are refused unsent on a desk without them', async () => {
+  setDeskSupportsBotCommands(false);
+  expect(() => scryRequest(steward.commands)({})).toThrow(
+    'steward.commands needs desk 12.6.0 (deskSupportsBotCommands is off)'
+  );
+  expect(() => subscribeRequest(steward.commandsFeed)({}, vi.fn())).toThrow(
+    'steward.commandsFeed needs desk 12.6.0 (deskSupportsBotCommands is off)'
+  );
+  expect([calls(scry), calls(subscribe)]).toEqual([[], []]);
+
+  setDeskSupportsBotCommands(true);
+  await scryRequest(steward.commands)({});
+  await subscribeRequest(steward.commandsFeed)({}, vi.fn());
+  expect(calls(scry)).toEqual([[{ app: 'steward', path: '/v1/commands' }]]);
+  expect(calls(subscribe)[0][0]).toEqual({
+    app: 'steward',
+    path: '/v1/commands/lists',
+  });
 });
 
 async function sendGuardedRequests() {
