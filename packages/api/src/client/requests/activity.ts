@@ -34,6 +34,12 @@ export const activity = {
     path: '/v6/activity/notes/{host}/{name}',
     since: '12.2.0',
   },
+  eventsBeforeV6: {
+    kind: 'scry',
+    agent: 'activity',
+    path: '/v6/all/{count}/{start}',
+    since: '12.2.0',
+  },
   volumeSettingsV6: {
     kind: 'scry',
     agent: 'activity',
