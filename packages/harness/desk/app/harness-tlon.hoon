@@ -20,7 +20,7 @@
     public-context=harness-tlon-context, work=harness-tlon-work,
     activity-read=harness-tlon-activity, admin=harness-admin
 /+  ownership=harness-ownership
-/+  bucket-tool=harness-tlon-bucket-tool
+/+  bucket-tool=harness-tlon-bucket-tool, message-tool=harness-tlon-message-tool
 /+  operations=harness-tlon-operations, denial=harness-tlon-denial,
     ask=harness-tlon-approval
 /+  tlon-spec=harness-tlon-tool, notes-tool=harness-tlon-notes-tool
@@ -2644,19 +2644,20 @@
     =/  built
       %-  mole
       |.
-      =/  message  (~(got by p.args) 'message_id')
-      ?>  ?=(%s -.message)
       =/  emoji=(unit @t)
         ?:  =('tlon_unreact' name.call.request)  ~
         =/  value  (~(got by p.args) 'emoji')
         ?>  ?=(%s -.value)
         ?>  &((gth (met 3 p.value) 0) (lte (met 3 p.value) 32))
         `p.value
-      (reaction:messenger /reaction/(scot %uv id) to.u.lane p.message emoji)
+      ?>  (available:~(. conversation-tool bowl) to.u.lane)
+      =/  found  (lookup:~(. message-tool bowl) & args to.u.lane)
+      ?>  ?=(%& -.found)
+      (react-to:messenger /reaction/(scot %uv id) to.u.lane id.p.found emoji)
     ?~  built
       %+  finish-tool
         id
-      'error: use a recent message ID from this conversation and an emoji up to 32 bytes'
+      'error: use a live message ID from this conversation and an emoji up to 32 bytes for react'
     (emit u.built)
   (finish-tool id 'error: unsupported hand tool')
 ::

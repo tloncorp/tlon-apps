@@ -355,7 +355,7 @@
     ?:  ?=(%dm -.to)  (missing:spec 'that DM')
     (absent:spec 'channel')
   =/  reader  ~(. message bowl)
-  =/  found  (lookup:reader args to)
+  =/  found  (lookup:reader | args to)
   ?:  ?=(%| -.found)  (missing:spec p.found)
   ?:  =('history_around' action)  (en:json:html (around:reader to p.found))
   ?^  error=(chunk-error:spec args text.p.found)  u.error
@@ -463,14 +463,7 @@
   ?:  |(=('react' action) =('unreact' action))
     =/  to  (destination:spec args)
     ?.  (available:~(. conversation bowl) to)  [(missing:spec 'that conversation') ~]
-    ::  A thread page also exposes its root as a reaction target.
-    =?  to  =((argument:spec args 'parent') (argument:spec args 'message_id'))
-      ?-  -.to
-        %dm       to(parent ~)
-        %channel  to(parent ~)
-        %notes    !!
-      ==
-    =/  found  (lookup:~(. message bowl) args to)
+    =/  found  (lookup:~(. message bowl) & args to)
     ?:  ?=(%| -.found)  [(missing:spec p.found) ~]
     =/  emoji=(unit @t)
       ?:  =('unreact' action)  ~
