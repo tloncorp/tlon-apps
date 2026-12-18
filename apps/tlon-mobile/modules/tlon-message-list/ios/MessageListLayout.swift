@@ -1,3 +1,4 @@
+import SDWebImage
 import UIKit
 
 /// Stacks rows top to bottom from heights the list already knows exactly.
@@ -292,7 +293,17 @@ final class MessageListCell: UICollectionViewCell {
     private var imageViews: [UIView] = []
     /// Each image's clip, from the frame it sits in.
     private var imageClipViews: [UIView] = []
+    /// Players for animated images (GIFs), over their image view, made when
+    /// one is first shown. Still images stay layers.
+    private var animatedViews: [Int: SDAnimatedImageView] = [:]
     private var imageItems: [RowDrawItem] = []
+    /// The images this row shows.
+    var imageSources: [String] {
+        imageItems.compactMap { item in
+            if case let .image(src, _, _) = item.content { return src }
+            return nil
+        }
+    }
     private var spinnerViews: [UIActivityIndicatorView] = []
     /// Images redrawn at the size they are shown, by source and size.
     private static let fittedImages: NSCache<NSString, UIImage> = {
@@ -633,6 +644,16 @@ final class MessageListCell: UICollectionViewCell {
         return nil
     }
 
+    private func animatedView(at index: Int) -> SDAnimatedImageView {
+        if let player = animatedViews[index] { return player }
+        let player = SDAnimatedImageView()
+        player.isUserInteractionEnabled = false
+        player.layer.masksToBounds = true
+        imageViews[index].addSubview(player)
+        animatedViews[index] = player
+        return player
+    }
+
     private func pressedOpacity(_ group: Int?) -> CGFloat {
         guard let pressed, pressed.group == group, case let .opacity(value) = pressed.press else { return 1 }
         return value
@@ -646,6 +667,7 @@ final class MessageListCell: UICollectionViewCell {
             let clip = imageClipViews[index]
             guard index < imageItems.count, case let .image(src, radius, cover) = imageItems[index].content else {
                 clip.isHidden = true
+                animatedViews[index]?.image = nil
                 continue
             }
             let item = imageItems[index]
@@ -659,7 +681,21 @@ final class MessageListCell: UICollectionViewCell {
             view.frame = item.frame.offsetBy(dx: -clipRect.minX, dy: -clipRect.minY)
             layer.cornerRadius = min(radius, item.frame.width / 2, item.frame.height / 2)
             layer.contentsGravity = cover ? .resizeAspectFill : .resizeAspect
-            if let image = images?.image(src), let shown = fitted(image, src: src, in: item.frame.size, cover: cover) {
+            let image = images?.image(src)
+            if let image, image.isAnimatedImage {
+                // Played, as expo-image plays it, rather than drawn from its
+                // first frame.
+                let player = animatedView(at: index)
+                player.frame = view.bounds
+                player.layer.cornerRadius = layer.cornerRadius
+                player.contentMode = cover ? .scaleAspectFill : .scaleAspectFit
+                if player.image !== image { player.image = image }
+                layer.contents = nil
+                layer.backgroundColor = nil
+                continue
+            }
+            animatedViews[index]?.image = nil
+            if let image, let shown = fitted(image, src: src, in: item.frame.size, cover: cover) {
                 layer.contents = shown.cgImage
                 layer.contentsScale = shown.scale
                 layer.backgroundColor = nil
@@ -669,6 +705,15 @@ final class MessageListCell: UICollectionViewCell {
                 layer.backgroundColor = placeholder.cgColor
             }
         }
+    }
+}
+
+private extension UIImage {
+    /// More than one frame, held as UIImage frames or an SDAnimatedImage
+    /// (the shared cache can hand back either).
+    var isAnimatedImage: Bool {
+        if let animated = self as? SDAnimatedImage { return animated.animatedImageFrameCount > 1 }
+        return (images?.count ?? 0) > 1
     }
 }
 

@@ -214,7 +214,12 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             // Its rows are laid out again around the fallback, keeping the
             // reader's place.
             guard let self else { return }
-            measurer.imageFailed(src)
+            measurer.imageFallbackChanged(src)
+            update(reason: "images") {}
+        }
+        images.onRecover = { [weak self] src in
+            guard let self else { return }
+            measurer.imageFallbackChanged(src)
             update(reason: "images") {}
         }
         images.onLoad = { [weak self] src, sizeWasUnknown in
@@ -240,6 +245,18 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             name: UIResponder.keyboardWillChangeFrameNotification,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(retryFailedImages),
+            name: UIApplication.didBecomeActiveNotification,
+            object: nil
+        )
+    }
+
+    /// The connection may be back: the failed images still on screen get
+    /// another try.
+    @objc private func retryFailedImages() {
+        images.retryFailed(collectionView.visibleCells.flatMap { ($0 as? MessageListCell)?.imageSources ?? [] })
     }
 
     // MARK: - Props
@@ -1216,6 +1233,11 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
 
     func collectionView(_: UICollectionView, numberOfItemsInSection _: Int) -> Int {
         layouts.count
+    }
+
+    func collectionView(_: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt _: IndexPath) {
+        guard let cell = cell as? MessageListCell else { return }
+        images.retryFailed(cell.imageSources)
     }
 
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {

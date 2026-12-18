@@ -213,7 +213,8 @@ final class MessageRowMeasurer {
         return true
     }
 
-    /// Rows showing an image, by source: laid out again if it fails to load.
+    /// Rows showing an image, by source: laid out again if it fails to load
+    /// or loads after failing.
     private var rowsWithImage: [String: Set<String>] = [:]
 
     /// The voice memo being played or last played, drawn with its progress.
@@ -257,8 +258,8 @@ final class MessageRowMeasurer {
     }
 
     /// Lays out again the rows showing an image that failed to load, which
-    /// its fallback sizes.
-    func imageFailed(_ src: String) {
+    /// its fallback sizes, or that loaded after failing.
+    func imageFallbackChanged(_ src: String) {
         rowsAwaitingImage.removeValue(forKey: src)
         for key in rowsWithImage.removeValue(forKey: src) ?? [] {
             cache.removeValue(forKey: key)
@@ -1003,9 +1004,7 @@ final class MessageRowMeasurer {
     private func imageNode(_ block: MessageRow.Block, columnWidth: CGFloat, style: MessageListStyle) -> RowNode {
         let src = block.src ?? ""
         let failed = images?.hasFailed(src) == true
-        if !failed {
-            rowsWithImage[src, default: []].insert(measuringKey)
-        }
+        rowsWithImage[src, default: []].insert(measuringKey)
         let pixels = failed ? statedPixels(block) : imagePixels(block)
         let aspect = pixels.map { $0.width / $0.height } ?? 4 / 3
         var width = min(columnWidth, pixels?.width ?? columnWidth)

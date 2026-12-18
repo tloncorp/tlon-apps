@@ -19,6 +19,8 @@ final class MessageImageStore: MessageImageFacts {
     var onLoad: ((_ src: String, _ sizeWasUnknown: Bool) -> Void)?
     /// Called on the main thread when an image fails to load.
     var onFail: ((_ src: String) -> Void)?
+    /// Called on the main thread when an image that had failed loads.
+    var onRecover: ((_ src: String) -> Void)?
 
     /// Decoded images, let go under memory pressure or past the limit and
     /// loaded again when a row needs one (the URL cache usually has it).
@@ -30,6 +32,10 @@ final class MessageImageStore: MessageImageFacts {
     private var sizes: [String: CGSize] = [:]
     private var loading: Set<String> = []
     private var failed: Set<String> = []
+    /// When each failed image last failed, so it is tried again only after a
+    /// while, and never by a draw.
+    private var failedAt: [String: CFTimeInterval] = [:]
+    private static let retryInterval: CFTimeInterval = 15
     /// Sources whose size a layout asked for before it was known.
     private var sizeRequested: Set<String> = []
 
@@ -56,33 +62,53 @@ final class MessageImageStore: MessageImageFacts {
         FrozenImageFacts(failed: failed, sizes: sizes)
     }
 
-    private func load(_ src: String) {
-        guard !loading.contains(src), !failed.contains(src), let url = URL(string: src) else { return }
+    /// Tries failed images again when their row comes into view or the app
+    /// returns, as a remounted image would. It keeps its fallback until it
+    /// loads.
+    func retryFailed(_ srcs: [String]) {
+        let now = CACurrentMediaTime()
+        for src in srcs where failed.contains(src) {
+            guard now - (failedAt[src] ?? 0) >= Self.retryInterval else { continue }
+            load(src, retry: true)
+        }
+    }
+
+    private func load(_ src: String, retry: Bool = false) {
+        guard !loading.contains(src), retry || !failed.contains(src), let url = URL(string: src) else { return }
         loading.insert(src)
         // Through the cache expo-image keeps, keyed by the URL, so the media
         // viewer has the image a row shows as it grows out of it. The image
         // arrives decoded; a memory hit answers at once, so it is handled on
         // the next turn, never inside the draw that asked for it.
-        SDWebImageManager.shared.loadImage(with: url, options: [], progress: nil) {
+        // SDWebImage refuses a URL that failed unless told to try it again.
+        SDWebImageManager.shared.loadImage(with: url, options: retry ? [.retryFailed] : [], progress: nil) {
             [weak self] prepared, _, _, _, finished, _ in
             guard finished else { return }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.loading.remove(src)
                 guard let prepared else {
-                    self.failed.insert(src)
+                    self.failedAt[src] = CACurrentMediaTime()
                     self.sizeRequested.remove(src)
-                    self.onFail?(src)
+                    if self.failed.insert(src).inserted {
+                        self.onFail?(src)
+                    }
                     return
                 }
-                let cost = Int(prepared.size.width * prepared.scale * prepared.size.height * prepared.scale * 4)
+                let frames = max(1, prepared.images?.count ?? 1)
+                let cost = Int(prepared.size.width * prepared.scale * prepared.size.height * prepared.scale * 4) * frames
                 self.images.setObject(prepared, forKey: src as NSString, cost: cost)
                 self.sizes[src] = CGSize(
                     width: prepared.size.width * prepared.scale,
                     height: prepared.size.height * prepared.scale
                 )
                 let wasUnknown = self.sizeRequested.remove(src) != nil
-                self.onLoad?(src, wasUnknown)
+                self.failedAt.removeValue(forKey: src)
+                if self.failed.remove(src) != nil {
+                    self.onRecover?(src)
+                } else {
+                    self.onLoad?(src, wasUnknown)
+                }
             }
         }
     }
