@@ -198,6 +198,41 @@ export async function findMissingNoteChanges(
   return found;
 }
 
+/**
+ * A workspace's note changes, one per note at its latest change: the stored
+ * ones getWorkspaceActivityItems returns, and those looked up for the notes it
+ * reports in `missingNotes`. A looked-up change by someone the viewer blocked
+ * is left out, as stored ones are.
+ */
+export async function getWorkspaceNoteChanges({
+  notes,
+  missingNotes,
+}: {
+  notes: db.WorkspaceActivityNote[];
+  missingNotes: NoteChange[];
+}): Promise<db.WorkspaceActivityNote[]> {
+  if (!missingNotes.length) {
+    return notes;
+  }
+  const [found, blocked] = await Promise.all([
+    findMissingNoteChanges(missingNotes),
+    db.getBlockedUsers(),
+  ]);
+  const blockedIds = new Set(blocked.map((contact) => contact.id));
+  const latest = new Map<string, db.WorkspaceActivityNote>();
+  for (const note of [
+    ...notes,
+    ...found.filter((note) => !blockedIds.has(note.authorId)),
+  ]) {
+    const key = `${note.channelId}/${note.noteId}`;
+    const held = latest.get(key);
+    if (!held || note.at > held.at) {
+      latest.set(key, note);
+    }
+  }
+  return [...latest.values()];
+}
+
 async function findNoteChange({ channelId, noteId, at }: NoteChange) {
   // A summary's time is its newest event's, cut to the millisecond, so the
   // event is the newest before the next one unless another landed in the

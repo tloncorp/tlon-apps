@@ -17,7 +17,7 @@ import * as db from '../db';
 import { GroupedChats } from '../db/types';
 import * as logic from '../logic';
 import {
-  findMissingNoteChanges,
+  getWorkspaceNoteChanges,
   loadWorkspaceActivity,
 } from './workspaceActivity';
 import {
@@ -701,11 +701,13 @@ export const useWorkspaceItemActivity = (groupId?: string | null) => {
           since,
         }
       );
-      const foundNotes = await findMissingNoteChanges(missingNotes);
+      const noteChanges = await getWorkspaceNoteChanges({
+        notes,
+        missingNotes,
+      });
       return logic.groupWorkspaceActivity([
         ...files.map(logic.bucketFileActivityItem),
-        ...notes.map(logic.notesNoteActivityItem),
-        ...foundNotes.map(logic.notesNoteActivityItem),
+        ...noteChanges.map(logic.notesNoteActivityItem),
       ]);
     },
   });
