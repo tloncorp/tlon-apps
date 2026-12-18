@@ -20,6 +20,21 @@
           =(~ (build grant(headers ~[['Host' 'other.example.com']])))
           =(~ (build grant(headers ~[['Content-Type' 'text/html']])))
       ==
+++  test-bucket-put-leaves-the-signed-length-to-the-http-client
+  =/  grant=upload-grant:b
+    :*  0v1  2
+        'https://storage.googleapis.com/bucket/key?X-Goog-SignedHeaders=content-length%3Bcontent-type%3Bhost'
+        ~[['content-length' '1024'] ['content-type' 'text/plain']]
+        ~2026.9.2
+    ==
+  =/  build
+    |=  g=upload-grant:b
+    (mole |.((bucket-request:m g 'text/plain' [1.024 'a'] ~2026.9.1)))
+  %-  expect
+  !>  ?&  =(`[%'PUT' url.grant ~[['content-type' 'text/plain']] `[1.024 'a']] (build grant))
+          =(~ (build grant(headers ~[['Content-Length' '1023']])))
+          =(~ (build grant(headers ~[['Content-Length' '1.024']])))
+      ==
 ++  test-native-download-has-no-secret-or-body
   =/  url  'https://www.python.org/static/img/python-logo.png'
   =/  req  (download-request:m url)

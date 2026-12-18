@@ -2565,9 +2565,9 @@ The two-ship `tests-js/tlon-history-conformance.mjs` fixture requires
 marked native test messages, while restoring defaults, policy and native trust.
 
 `tlon_react` and `tlon_unreact` operate on those IDs in that same conversation,
-including the parent or individual thread replies. No model argument can select
-another destination or expand the recent reaction window. Reading older pages
-or search results does not authorize reactions to older messages. Reactions use a
+including older messages found by paging or searching. The hand checks that
+the message is live in the bound conversation. In a thread, only its parent
+and replies qualify. Model arguments cannot change the destination. Reactions use a
 persisted invocation receipt and report local Messenger acknowledgement, not
 remote delivery. Missing acknowledgements become uncertain after a minute and
 are not automatically retried. Ordinary final replies still use the publication

@@ -78,16 +78,25 @@
   ?>  (gth expires-at.grant now)
   =/  target  (object-path url.grant &)
   ?>  (lte (lent headers.grant) 16)
-  ?>  %+  levy  headers.grant
-      |=  [key=@t value=@t]
-      =/  name  (crip (cass (trip key)))
-      ?:  =('content-type' name)  =(value mime)
-      ?&  =('x-goog-' (end 3^7 name))
-          %+  levy  (trip name)
-          |=(c=@t |(=(c '-') &((gte c 'a') (lte c 'z')) &((gte c '0') (lte c '9'))))
-          (levy (trip value) |=(c=@t &((gte c 32) (lte c 126))))
-      ==
-  [%'PUT' url.grant headers.grant `data]
+  =/  headers
+    %+  skip  headers.grant
+    |=  [key=@t value=@t]
+    =/  name  (crip (cass (trip key)))
+    ::  Vere writes Content-Length from the body. Check the signed size
+    ::  here and leave the header to Vere so it is sent exactly once.
+    ?:  =('content-length' name)
+      ?>  =(value (crip (a-co:co p.data)))
+      &
+    ?:  =('content-type' name)
+      ?>  =(value mime)
+      |
+    ?>  ?&  =('x-goog-' (end 3^7 name))
+            %+  levy  (trip name)
+            |=(c=@t |(=(c '-') &((gte c 'a') (lte c 'z')) &((gte c '0') (lte c '9'))))
+            (levy (trip value) |=(c=@t &((gte c 32) (lte c 126))))
+        ==
+    |
+  [%'PUT' url.grant headers `data]
 ++  download-request
   |=  raw=@t
   ^-  request:http

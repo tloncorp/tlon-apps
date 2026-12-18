@@ -15,6 +15,7 @@ assert.ok(peerUrl && nest && process.env.PEER_COOKIE)
 const row = (await readFile(process.env.PEER_COOKIE, 'utf8')).split('\n').find((r) => /\turbauth-~/.test(r)).split('\t')
 const peerCookie = `${row[5]}=${row[6]}`, peer = row[5].slice('urbauth-'.length)
 const ship = cookie.split('=')[0].slice('urbauth-'.length), marker = `history-${randomUUID()}`, client = new Client()
+let reactionId
 let surface = 'dm', parent, event = 0, stamp = 0, originals, firstCursor, firstIds, searchCursor, foreignCursor
 const failures = []
 const insertions = new Map()
@@ -113,14 +114,15 @@ const server = createServer(async (req, res) => {
       case 4: {
         const p = checked(done.at(-1).content)
         assert.equal(p.messages.length, 1); assert.ok(p.messages[0].text.includes(needle()))
-        return answer('tlon_react', { message_id: p.messages[0].message_id, emoji: '👍' })
+        reactionId = p.messages[0].message_id
+        assert.ok(!firstIds.has(reactionId))
+        return answer('tlon_react', { message_id: reactionId, emoji: '🧪' })
       }
       case 5:
-        assert.match(done.at(-1).content, /^error:/)
-        // Do not trip the head's intentional four-consecutive-failures guard.
-        return answer('tlon_read_history', {})
+        assert.match(done.at(-1).content, /^accepted:/)
+        return answer('tlon_unreact', { message_id: reactionId })
       case 6:
-        assert.ok(Array.isArray(JSON.parse(done.at(-1).content)))
+        assert.match(done.at(-1).content, /^accepted:/)
         return answer('tlon_search_history', { query: `${needle()}-different`, cursor: searchCursor })
       case 7:
         assert.match(done.at(-1).content, /^error:/)

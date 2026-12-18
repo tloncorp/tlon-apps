@@ -388,16 +388,6 @@
       ['text' %s text]
   ==
 ::
-++  reaction
-  |=  [wire=wire to=destination:t message=@t emoji=(unit @t)]
-  ^-  card
-  ::  Match a concrete message in the bounded current-chat projection. A
-  ::  guessed ID or a model-supplied destination cannot expand this effect.
-  ?>  %+  lien  (history to)
-      |=  [id=@t author=@p sent=@da text=@t]
-      =(id message)
-  (react-to wire to message emoji)
-::
 ++  react-to
   |=  [wire=wire to=destination:t message=@t emoji=(unit @t)]
   ^-  card
