@@ -8,11 +8,12 @@
 /+  runner=harness-runner, tg=harness-tlon-guide
 |%
 +$  model-info  [id=@t context=(unit @ud)]
-::  $guide: whether a request gets +with-guide's additions, and in which form
-::  of +tlon-paragraph: %private in the owner's private conversations,
-::  %shared in any other
+::  $guide: whether a request gets +with-guide's additions, in which form
+::  of +tlon-paragraph (%private in the owner's private conversations,
+::  %shared in any other), and whether the turn's servers serve the document
+::  inspector, which lists its skill
 ::
-+$  guide  ?(%none %private %shared)
++$  guide  $@(%none [form=?(%private %shared) inspector=?])
 ::  Reported prompt usage anchors the active context. Unmeasured items reserve
 ::  one token per encoded byte. Current instructions, tools, memory and a
 ::  hand's reference are already in that report, so they aren't counted
@@ -234,19 +235,19 @@
 ::  +tlon-paragraph in .guide's form and lists Tlon's product guide in its
 ::  skills catalog, unless a skill of that name is already in .skills. The
 ::  guide's files are in the desk, read with read_skill, and only its entry
-::  is listed. A turn granted Kernel also lists the browser skills from the
-::  desk. Installed entries take precedence. These additions are stable on
-::  turns with the same grants and guide form, preserving the provider's
-::  cached prefix. None are saved.
+::  is listed. It also lists the desk's skills that +granted-skills:ht finds
+::  in the turn's grants and .guide's inspector flag. Installed entries take
+::  precedence. These additions are stable on turns with the same grants and
+::  guide value, preserving the provider's cached prefix. None are saved.
 ::
 ++  with-guide
   |=  [=view:h skills=(map @t skill:h) =guide]
   ^-  [listed=(map @t skill:h) =view:h]
   ?:  ?=(%none guide)  [skills view]
-  =.  skills  (~(uni by (granted-browser-skills:ht tools.config.view)) skills)
+  =.  skills  (~(uni by (granted-skills:ht tools.config.view inspector.guide)) skills)
   :-  ?:  (~(has by skills) name:tg)  skills
       (~(put by skills) name:tg [description:tg ''])
-  =/  paragraph  (tlon-paragraph ?=(%private guide))
+  =/  paragraph  (tlon-paragraph ?=(%private form.guide))
   =*  system  system.config.view
   view(system.config ?:(=('' system) paragraph (rap 3 ~[system '\0a\0a' paragraph])))
 ::  +tlon-paragraph: how to work as the owner's agent in Sato, what to

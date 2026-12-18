@@ -107,6 +107,8 @@
     |+'error: invalid_arg(club) use club_history(club) and keep parent for replies'
   ?:  &(search ?=(~ (mole |.((query:hp args)))))
     |+'error: invalid_arg(query) supply 1..128 bytes of nonblank text'
+  ?:  &(|(search =('history' action)) ?=(~ (mole |.((filters:hp args)))))
+    |+'error: use actor=~ship and inclusive after/before dates (YYYY-MM-DD or RFC3339) in order'
   =/  scope  (argument:spec args 'scope')
   =/  explicit  |((has:spec args 'ship') (has:spec args 'channel'))
   ?:  ?&  search  !explicit  !(has:spec args 'parent')
@@ -432,7 +434,8 @@
     (run:~(. group-tool bowl) args wire)
   ?:  =('get_channel_permissions' action)
     [(en:json:html (channel-permissions args)) ~]
-  ?:  =('list_dms' action)  [(en:json:html (dms:~(. conversation bowl) args)) ~]
+  ?:  =('list_dms' action)
+    [(en:json:html (dms:~(. conversation bowl) args nickname:~(. io bowl))) ~]
   ?:  &(=('search_history' action) !(has:spec args 'ship') !(has:spec args 'channel'))
     [(en:json:html (run:~(. search bowl) args)) ~]
   ?:  |(=('history' action) =('search_history' action))
@@ -457,9 +460,25 @@
     =/  [target=message:hp =card:agent:gall]
       (change-with-target:~(. message bowl) args wire)
     [(quote-receipt (accepted-body action) action target) `card]
-  ::  Mutations build one native card; the adapter observes its receipt.
-  =/  =card:agent:gall  (mutation args wire sent action)
-  [(receipt args action) `card]
+  ?:  |(=('react' action) =('unreact' action))
+    =/  to  (destination:spec args)
+    ?.  (available:~(. conversation bowl) to)  [(missing:spec 'that conversation') ~]
+    ::  A thread page also exposes its root as a reaction target.
+    =?  to  =((argument:spec args 'parent') (argument:spec args 'message_id'))
+      ?-  -.to
+        %dm       to(parent ~)
+        %channel  to(parent ~)
+        %notes    !!
+      ==
+    =/  found  (lookup:~(. message bowl) args to)
+    ?:  ?=(%| -.found)  [(missing:spec p.found) ~]
+    =/  emoji=(unit @t)
+      ?:  =('unreact' action)  ~
+      `(required:spec args 'emoji' 64)
+    =/  body  (accepted-body action)
+    :-  ?~(emoji body (quote-receipt body action p.found))
+    `(react-to:~(. io bowl) wire to id.p.found emoji)
+  [(accepted-body action) `(mutation args wire sent action)]
 ::
 ++  accepted-body
   |=  action=@t
@@ -470,16 +489,6 @@
       action
       '; remote delivery or completion is not confirmed'
   ==
-::
-::  +receipt: a mutation's acknowledgement. Posts sent together differ only
-::  in their last id digits, and a keyword search can land on the wrong
-::  speaker's post, so react/edit/delete quote the post's author and text.
-++  receipt
-  |=  [args=json action=@t]
-  ^-  @t
-  =/  body  (accepted-body action)
-  ?.  =('react' action)  body
-  (quote-receipt body action (get:~(. message bowl) args))
 ::
 ++  quote-receipt
   |=  [body=@t action=@t target=message:hp]
@@ -527,13 +536,6 @@
       ?:  =('refresh_contact' action)  [%meet ~[who]]
       [%wipe ~[who]]
     [%pass wire %agent [our.bowl %contacts] %poke %contact-action-1 !>(act)]
-  ?:  |(=('react' action) =('unreact' action))
-    =/  to  (destination:spec args)
-    ?>  (available:~(. conversation bowl) to)
-    =/  emoji=(unit @t)
-      ?:  =('unreact' action)  ~
-      `(required:spec args 'emoji' 64)
-    (reaction:~(. io bowl) wire to (required:spec args 'message_id' 256) emoji)
   ?:  |(=('send_dm' action) =('send_channel' action))
     =/  to  (destination:spec args)
     ?>  =(=('send_dm' action) ?=(%dm -.to))

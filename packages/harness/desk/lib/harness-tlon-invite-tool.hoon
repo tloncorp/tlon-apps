@@ -1,13 +1,13 @@
 ::  Shareable group invite links, as the production CLI makes them. %reel
 ::  mints a token through the invite provider ship and keeps one per group;
-::  the first call asks for it, a later call returns the link and enables
-::  %grouper, which admits people who arrive through it.
+::  the hand waits for that token before enabling %grouper.
 /-  g=groups-ver, reel
 /+  spec=harness-tlon-tool, group-tool=harness-tlon-group-tool,
     policy=harness-tlon-group-policy
 |_  bowl=bowl:gall
 +$  result  [body=@t effect=(unit card:agent:gall)]
 ::
+++  waiting  'pending: awaiting invite token'
 ++  handles
   |=  action=@t
   =('create_invite_link' action)
@@ -38,10 +38,10 @@
   ::  A nonce, not a token: %reel is still waiting on the provider.
   ?:  =('~' (end 3 token))
     :_  ~
-    'pending: the invite link is still being made; call create_invite_link again in a few seconds'
+    waiting
   =/  =metadata:v1:reel  [%groups-0 (my ~[[%'inviteType' 'group']])]
   :_  `[%pass wire %agent [our.bowl %reel] %poke %reel-describe !>([id metadata])]
-  'accepted: asked for an invite link; call create_invite_link again in a few seconds for it'
+  waiting
 ::
 ++  last-segment
   |=  url=@t

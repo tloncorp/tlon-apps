@@ -45,10 +45,13 @@ badge. Older messages with a bare-ship author keep it.
 
 With Kernel browser access, the configured owner's interactive turns
 in DMs, channels and threads also list `kernel-browser`,
-`kernel-browser-secure-entry` and `kernel-browser-payments`. The desk ships
-their instructions from `packages/harness/skills/`, so a desk update refreshes
-them on existing moons. As with the product guide, an installed skill of the
-same name takes precedence.
+`kernel-browser-secure-entry` and `kernel-browser-payments`. A Tlon turn that
+can read skills and is granted the enabled `doc-inspector` MCP server or the
+ship's enabled `~<ship>-mcp` proxy server also lists `document-inspector`,
+which covers both routes. The desk ships these skills' instructions from
+`packages/harness/skills/`, so a desk update refreshes them on existing moons.
+As with the product guide, an installed skill of the same name takes
+precedence.
 
 ## Tlon instructions and the product guide
 
@@ -287,7 +290,15 @@ Pass `ship` or `channel` to target a different conversation. An explicit
 including the author prefix for DMs. Each page returns up to 20 messages, with
 800-byte text previews and explicit truncation flags. Search scans at most 64
 rows per page; follow `next_cursor` even when a page has no matches. Cursors are
-bound to the destination, parent and query. Search results include a `note`
+bound to the destination, parent, query and filters.
+
+`history`, `search_history`, `club_history` and `search_club_history` accept
+`actor` (a ship name) and inclusive `after` and `before` bounds on the
+message's sent time. Use RFC3339 timestamps or UTC dates such as
+`2026-09-01`. Use the same date for both bounds to read one day.
+Filtered pages can be empty even when older messages remain.
+
+Search results include a `note`
 about checking hit authors and reading context. Plain `history` pages omit it.
 Use the target on each hit, including hits from a cross-chat search.
 
@@ -314,9 +325,11 @@ To search one group DM, use `search_club_history(club, query, parent?, cursor?)`
 `history`, `history_around`, `get_message` and `search_history` reject a
 nonempty `club` before applying conversation defaults.
 
-`react` and `unreact` accept only messages in the latest 20-message window
-of a conversation or thread. `list_dms` includes active DMs and invitations
-and excludes archived conversations.
+`react` and `unreact` look up the exact live message by ID. Supply `parent`
+for a reply. `list_dms` includes active DMs and invitations and excludes
+archived conversations. Each row includes a nickname, a last-message preview
+when available and an unread count (null when activity is unavailable).
+Pass `next_offset` as `offset` for another page.
 
 `get_profile` defaults to self, or reads a known contact when given `ship`.
 `update_profile` edits only supplied nickname, bio, status, avatar or cover fields;
@@ -434,17 +447,17 @@ The same grant also covers:
   other than the default. Each is one native command for the group host or an
   admin; `move_channel` appends a channel to another section, or with `index`
   reorders it within its own.
-- `create_invite_link` asks `%reel` for a group's shareable link, then returns
-  `https://invite.tlon.io/<token>` on a later call and enables `%grouper`.
+- `create_invite_link` waits up to ten seconds for `%reel` to mint a token,
+  enables `%grouper` and returns `https://invite.tlon.io/<token>`. If the
+  provider is still working, the result says `status=pending`. Check again later.
   Private and secret groups need the host or an admin. Joining through someone
   else's link needs the invite provider's HTTP API and is not offered.
 - Group buckets: `list_buckets`, `list_bucket_files`, `search_bucket_files`,
   `bucket_file_url`, `create_bucket`, `create_bucket_folder`,
   `rename_bucket_entry`, `move_bucket_entry`, `delete_bucket_folder` (empty
   folders) and `set_bucket_writers`. Changes go to this ship's `%buckets`,
-  which forwards them to the host; a bucket's host must be a planet. File
-  bytes move through Tlon's Memex service over HTTP, so uploading and deleting
-  files are left to the app.
+  which forwards them to the host. A bucket's host must be a planet. Deleting
+  a single file is done in the app.
 - `bucket_file_url(bucket,entry_id)` links to one ready file. It asks this
   ship's `%buckets` for the bucket's read token, watching `/v1/requests`
   before it pokes `%issue-bucket-read`, then exchanges the token at the
@@ -460,6 +473,17 @@ The same grant also covers:
   a minute. The token appears in no result or log; the link appears only in
   this result, which, like any tool result, is kept in the conversation's
   record.
+- `upload_to_bucket(bucket,url,folder_id?,name?)` copies a public HTTPS
+  file to a bucket using the host's signed upload grant. Omit `folder_id`
+  for the root. The result includes `entry_id` once the host confirms the
+  upload. If the final reply is lost, the host may have published the file.
+  Check the bucket before retrying an uncertain upload.
+- `delete_bucket(bucket,confirm=bucket)` removes the bucket and all its
+  contents. It requires group admin authority and explicit user authorization.
+- `delete_upload(url,confirm=url)` deletes a Harness upload from this ship's
+  configured custom S3 store. The filename must use an extension that Harness
+  uploads support. Use the exact returned public URL and obtain explicit user
+  authorization. Hosted storage exposes no deletion operation.
 - `upload_image` and `upload_file` reuse the existing upload implementation,
   storage settings, signing, durable receipts and bounded transfer handling.
   They add ship-wide access and non-image files. A `path` is a ship-local Clay
@@ -616,7 +640,14 @@ Then `import_notes` takes the same arguments plus the returned `revision` and
 `confirm`. Plans bind the tree, folder, and destination contents visible on
 this ship. For a remote notebook, wait until the destination appears in
 `list_folders` before planning. A change to the local copy invalidates the plan.
-Imports add items without overwriting existing ones.
+Imports add items without overwriting existing ones. A confirmed import
+returns the note count and `notes` with each `note_id` and `revision` in
+tree order.
+
+`search_notes(query,notebook?,cursor?)` matches titles and Markdown bodies
+across readable notebooks or within one notebook. Results include the
+notebook, folder, note ID, title and revision. Pass `next_cursor` back with
+the same query and notebook until it is null, including after empty pages.
 The entire payload is validated before the native action: at most 65,536 JSON
 bytes, 100 total nodes, eight folder levels, 128-byte titles and 16,384-byte
 Markdown bodies. The destination folder must exist. The tree supplies content directly; import does not read desktop or Clay files.

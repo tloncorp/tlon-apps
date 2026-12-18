@@ -1,6 +1,6 @@
 ::  s3-client: reusable S3 upload client
 ::
-::  provides AWS SigV4 signing and presigned PUT URL generation.
+::  provides AWS SigV4 signing and presigned PUT and DELETE URL generation.
 ::  no agent dependencies — takes credentials as parameters.
 ::
 |%
@@ -159,6 +159,50 @@
 ++  presign
   |=  [config=credentials now=@da key=@t mime=@t acl=?]
   ^-  [url=@t public-url=@t headers=(list [@t @t])]
+  (sign config now key `[mime acl])
+::
+++  file-extensions
+  ^-  (map @t @t)
+  %-  my
+  :~  ['image/png' 'png']
+      ['image/jpeg' 'jpg']
+      ['image/gif' 'gif']
+      ['image/webp' 'webp']
+      ['text/plain' 'txt']
+      ['text/markdown' 'md']
+      ['text/csv' 'csv']
+      ['application/json' 'json']
+      ['application/pdf' 'pdf']
+      ['application/zip' 'zip']
+      ['application/octet-stream' 'bin']
+      ['audio/mpeg' 'mp3']
+      ['audio/ogg' 'ogg']
+      ['audio/wav' 'wav']
+      ['video/mp4' 'mp4']
+  ==
+::
+::  A deletion signs only the host. Derive the target from this ship's
+::  generated filename and compare the complete configured public URL.
+++  deletion
+  |=  [config=credentials now=@da ship=@p public=@t]
+  ^-  request:http
+  =/  prefix  (rap 3 (scot %p ship) '/harness-' ~)
+  =/  where  (need (find (trip prefix) (trip public)))
+  =/  file  (rsh [3 (add where (met 3 prefix))] public)
+  =/  ext  (need (find "." (flop (trip file))))
+  =/  cut  (sub (met 3 file) +(ext))
+  =/  suffix  (rsh [3 +(cut)] file)
+  ?>  (lien ~(tap by file-extensions) |=([@t extension=@t] =(suffix extension)))
+  =/  id  (slav %uv (end [3 cut] file))
+  =/  key  (rap 3 prefix (scot %uv id) '.' suffix ~)
+  =/  signed  (sign config now key ~)
+  ?>  =(public public-url.signed)
+  [%'DELETE' url.signed ~ ~]
+::
+++  sign
+  |=  [config=credentials now=@da key=@t put=(unit [mime=@t acl=?])]
+  ^-  [url=@t public-url=@t headers=(list [@t @t])]
+  =/  [mime=@t acl=?]  (fall put ['' |])
   =/  date-parts=date  (yore now)
   =/  pad  |=(n=@ud ^-(tape ?:((lth n 10) "0{(a-co:co n)}" (a-co:co n))))
   =/  day=@t  (crip "{(a-co:co y.date-parts)}{(pad m.date-parts)}{(pad d.t.date-parts)}")
@@ -176,7 +220,7 @@
   ::  Spaces requires the ACL on the wire, not only in the presigned query.
   ::  Sign that header too. Other providers use the ACL query parameter.
   =/  wire-acl  &(acl (spaces base))
-  =/  signed  (cat 3 'cache-control;content-type;host' ?:(wire-acl ';x-amz-acl' ''))
+  =/  signed  ?~(put 'host' (cat 3 'cache-control;content-type;host' ?:(wire-acl ';x-amz-acl' '')))
   =/  query
     %-  rap
     :-  3
@@ -191,11 +235,11 @@
   =/  canonical
     %-  rap
     :-  3
-    :~  'PUT\0a'
+    :~  ?~(put 'DELETE\0a' 'PUT\0a')
         object-path
         '\0a'
         query
-        '\0acache-control:public, max-age=3600\0acontent-type:'
+        ?~(put '' '\0acache-control:public, max-age=3600\0acontent-type:')
         mime
         '\0ahost:'
         host
@@ -211,6 +255,7 @@
   =/  signature  (s3-hex (s3-hmac-sha256 [32 signing-key] [(met 3 to-sign) to-sign]))
   :*  (rap 3 base object-path '?' query '&X-Amz-Signature=' signature ~)
       public-url
+      ?~  put  ~
       %+  weld
         ~[['Content-Type' mime] ['Cache-Control' 'public, max-age=3600']]
       ?:(wire-acl ~[['x-amz-acl' 'public-read']] ~)

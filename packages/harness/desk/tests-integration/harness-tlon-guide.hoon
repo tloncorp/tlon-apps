@@ -5,7 +5,7 @@
 /-  h=harness, adapter=harness-adapter, t=harness-tlon, renew=harness-oauth,
     *harness-store
 /+  *test-agent, defaults=harness-defaults, hl=harness, hp=harness-provider,
-    w=harness-provider-wire, tg=harness-tlon-guide
+    w=harness-provider-wire, tg=harness-tlon-guide, local-mcp=harness-local-mcp
 /=  head  /app/harness
 |%
 ++  t0  ~2026.12.9..12.00.00
@@ -147,7 +147,7 @@
 ::
 ++  carries-guide
   |=  sent=http-card:renew
-  ^-  [paragraph=guide:hp listed=?]
+  ^-  [paragraph=?(%none %private %shared) listed=?]
   =/  texts  (systems sent)
   ?>  ?=(^ texts)
   =/  ends  |=(private=? (has (rap 3 ~['Fixture instructions.\0a\0a' (tlon-paragraph:hp private)]) i.texts))
@@ -228,6 +228,66 @@
   ;<  caz=(list card)  bind:m  (do-arvo wire.guest [%iris %http-response (reading name)])
   ;<  results=(list @t)  bind:m  (tool-results 'guest-dm')
   (ex-equal !>((rear results)) !>((cat 3 'error: no such skill: ' name)))
+::  The owner's turn may use this ship's MCP proxy, so it lists the document
+::  inspector and reads it from the desk; a guest granted only skills does
+::  neither.
+::
+++  test-the-document-inspector-follows-the-proxy-grant
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  base-state
+  =/  proxy  (id:local-mcp ~zod)
+  =.  mcp-servers.s  (my ~[[proxy [proxy (url:local-mcp ~zod) ~ &]]])
+  =.  sessions.s
+    %-  my
+    :~  ['owner-dm' (asking owner-dm ~nec ~[%skills])]
+        ['guest-dm' (asking guest-dm ~bus ~[%skills])]
+    ==
+  =/  name  'document-inspector'
+  ;<  [read=@t sent=http-card:renew]  bind:m  (run s 'owner-dm')
+  ;<  ~  bind:m  (ex-equal !>((has '- document-inspector: ' (rap 3 (systems sent)))) !>(&))
+  ;<  caz=(list card)  bind:m  (do-arvo wire.sent [%iris %http-response (reading name)])
+  ;<  results=(list @t)  bind:m  (tool-results 'owner-dm')
+  ;<  ~  bind:m  (ex-equal !>((has '/skills/document-inspector/txt' (rear results))) !>(&))
+  ;<  [other=@t guest=http-card:renew]  bind:m  (run s 'guest-dm')
+  ;<  ~  bind:m  (ex-equal !>((has '- document-inspector' (rap 3 (systems guest)))) !>(|))
+  ;<  caz=(list card)  bind:m  (do-arvo wire.guest [%iris %http-response (reading name)])
+  ;<  results=(list @t)  bind:m  (tool-results 'guest-dm')
+  (ex-equal !>((rear results)) !>((cat 3 'error: no such skill: ' name)))
+::  A guest's turn granted .tools with .servers registered: whether its
+::  catalog lists the document inspector, and what reading it answers
+::
+++  inspector-turn
+  |=  [servers=(map mcp-server-id:h mcp-server:h) tools=(list tool-grant:h)]
+  =/  m  (mare ,[listed=? read=@t])
+  ^-  form:m
+  =/  s  base-state
+  =.  mcp-servers.s  servers
+  =.  sessions.s  (my ~[['guest-dm' (asking guest-dm ~bus tools)]])
+  ;<  [* sent=http-card:renew]  bind:m  (run s 'guest-dm')
+  ;<  *  bind:m  (do-arvo wire.sent [%iris %http-response (reading 'document-inspector')])
+  ;<  results=(list @t)  bind:m  (tool-results 'guest-dm')
+  (pure:m [(has '- document-inspector: ' (rap 3 (systems sent))) (rear results)])
+::  A saved grant counts only while its server is enabled, and a server
+::  under the proxy's id counts only at the proxy's URL.
+::
+++  test-the-document-inspector-needs-an-enabled-server-that-serves-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  proxy  (id:local-mcp ~zod)
+  =/  missing  'error: no such skill: document-inspector'
+  =/  server=mcp-server:h  ['Documents' 'https://inspector.example/mcp' ~ &]
+  =/  doc  ~[%skills [%mcp 'doc-inspector']]
+  ;<  served=[listed=? read=@t]  bind:m  (inspector-turn (my ~[['doc-inspector' server]]) doc)
+  ;<  ~  bind:m  (ex-equal !>(listed.served) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((has '/skills/document-inspector/txt' read.served)) !>(&))
+  ;<  off=[listed=? read=@t]  bind:m  (inspector-turn (my ~[['doc-inspector' server(enabled |)]]) doc)
+  ;<  ~  bind:m  (ex-equal !>(off) !>([| missing]))
+  =/  impostor  (my ~[[proxy [proxy 'https://proxy.example/mcp' ~ &]]])
+  ;<  other=[listed=? read=@t]  bind:m  (inspector-turn impostor ~[%skills [%mcp proxy]])
+  (ex-equal !>(other) !>([| missing]))
 ::  A guest's DM is a Tlon conversation too: with skills granted it gets the
 ::  guide, with the paragraph's shared form as it is not the owner's, and
 ::  without them neither the paragraph nor the catalog entry.

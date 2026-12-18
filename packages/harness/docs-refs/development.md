@@ -206,6 +206,11 @@ desk updates on such a pier, read each installed copy with `harness/skill`
 and remove it with `harness/skill/delete` using its name and returned revision.
 Keep any copy you want to use as a local override.
 
+`scripts/harness/doc-inspector.sh PIER < doc-inspector-mcp.json` registers a
+`doc-inspector` MCP server, adds it to the default tools and saves the
+`document-inspector` skill. The desk also supplies that skill on Tlon turns,
+but the saved copy takes precedence over the desk's on that ship.
+
 From the configured owner's DM, ask the bot to open a JavaScript-rendered
 test page, click a control, report the changed text, and close the session.
 The skill uses the session handle across the browser calls and reads page

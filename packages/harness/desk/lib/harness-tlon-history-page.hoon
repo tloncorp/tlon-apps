@@ -2,7 +2,7 @@
 /-  cv=chat-ver, dv=channels-ver, s=story
 /+  hist=harness-tlon-history, story=harness-tlon-story,
     authors=harness-tlon-author, attachment=harness-tlon-attachment,
-    utf=harness-text
+    utf=harness-text, spec=harness-tlon-tool, dates=harness-corpus-json
 |%
 +$  message  [id=@t author=@p sent=@da text=@t clipped=?]
 +$  row  [at=@da message=(unit message)]
@@ -25,6 +25,43 @@
     |=(char=@t |(=(char 32) =(char 10) =(char 13) =(char 9)))
   ?>  !blank
   (crip (cass (trip text)))
+::  Filter on sender timestamps, never on the local storage keys used by cursors.
++$  bounds  [after=(unit @da) before=(unit @da) actor=(unit @p)]
+++  filters
+  |=  args=json
+  ^-  bounds
+  =/  bound
+    |=  key=@t
+    ^-  (unit @da)
+    ?.  (has:spec args key)  ~
+    `(need (parse-time:dates (argument args key) =('before' key)))
+  =/  after  (bound 'after')
+  =/  before  (bound 'before')
+  ?>  |(?=(~ after) ?=(~ before) (lte u.after u.before))
+  :+  after  before
+  ?.  (has:spec args 'actor')  ~
+  `(ship:spec (argument args 'actor'))
+++  includes
+  |=  [f=bounds who=@p sent=@da]
+  ^-  ?
+  ?&  ?~(actor.f & =(who u.actor.f))
+      ?~(after.f & (gte sent u.after.f))
+      ?~(before.f & (lte sent u.before.f))
+  ==
+++  matching-message
+  |=  [f=bounds msg=(unit message)]
+  ^-  (unit message)
+  ?~  msg  ~
+  ?.  (includes f author.u.msg sent.u.msg)  ~
+  msg
+++  select
+  |=  [f=bounds rows=(list row)]
+  ^-  (list row)
+  ?:  =(*bounds f)  rows
+  ::  Keep skipped keys like tombstones so even an empty page advances.
+  %+  turn  rows
+  |=  r=row
+  r(message (matching-message f message.r))
 ++  cursor
   |=  [scope=@uv at=@da]
   ^-  @t
