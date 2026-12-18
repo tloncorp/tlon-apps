@@ -1098,6 +1098,19 @@ export const useDeskSupportsStewardBots = (): boolean | undefined => {
 };
 
 /**
+ * Whether the user's own ship serves the slash command lists of its trusted
+ * bots, as the client capability has it: set at sync start from the fetched
+ * desk version, or from the stored one when that fetch fails, and null until
+ * then. Unlike its siblings it does not read the stored app info itself, so
+ * nothing goes to the commands module before sync start has set the flag.
+ */
+export const useDeskSupportsBotCommands = (): boolean | null =>
+  useSyncExternalStore(
+    api.onDeskSupportsBotCommandsChange,
+    api.getDeskSupportsBotCommandsState
+  );
+
+/**
  * One Bucket's manifest, as reduced from the %buckets subscription.
  *
  * Invalidated by the tables the reducer writes, so an update arriving on that

@@ -1,3 +1,5 @@
+import type { StewardCommand } from '@tloncorp/api';
+
 export type BotAgentType = 'openclaw' | 'hermes' | 'harness';
 
 export interface SlashCommandOption {
@@ -14,6 +16,10 @@ export interface SlashCommandOption {
   priority: number;
   // Defaults to `${command} ` when omitted.
   insertText?: string;
+  // The input the command takes, as the bot describes it. Not shown.
+  hint?: string;
+  // Answered only for the bot's owner. Set on the Harness list only.
+  ownerOnly?: boolean;
 }
 
 export interface SlashCommandManifest {
@@ -25,7 +31,8 @@ export interface SlashCommandManifest {
 // A bot publishes who it is — harness and versions — in its own contact
 // profile, under BOT_INFO_CONTACT_KEY, as a %text value whose text is JSON:
 //   {"v":1,"harness":"openclaw","version":"0.19.0","harnessVersion":"..."}
-// The command lists themselves are app-static (below), selected by `harness`.
+// The command lists are app-static (below), selected by `harness`, except
+// that the owner of a Harness bot gets the list the bot publishes.
 // See docs/harness/bot-info.md for the wire contract.
 
 export const BOT_INFO_CONTACT_KEY = 'bot-info';
@@ -124,6 +131,11 @@ function readClaimField(value: unknown): string | null {
 //     means re-auditing the host first. Harness has no host, so it has no
 //     core half; its second half, HARNESS_TLON_COMMANDS, is what its Tlon
 //     hand handles before the runtime.
+//
+// Harness is the exception to the first rule. Its owner gets the list the
+// bot publishes, and both Harness halves are only the fallback for when there
+// is none, so the drift contract holds the whole fallback to what Harness
+// publishes: a subset of it, with the same `ownerOnly` flags.
 //
 // The split is display-neutral. Presentation order comes from `priority`
 // (rankSlashCommands sorts by it and never by array position), so membership
@@ -431,6 +443,7 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     icon: 'Settings',
     keywords: ['model', 'provider', 'list', 'catalog'],
     priority: 4,
+    ownerOnly: true,
   },
   {
     command: '/context',
@@ -447,6 +460,7 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     icon: 'Command',
     keywords: ['compress', 'summarize', 'context'],
     priority: 6,
+    ownerOnly: true,
   },
   {
     command: '/new',
@@ -455,6 +469,7 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     icon: 'Add',
     keywords: ['reset', 'fresh', 'session'],
     priority: 7,
+    ownerOnly: true,
   },
   {
     command: '/memory',
@@ -471,6 +486,7 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     icon: 'Add',
     keywords: ['memory', 'save', 'note'],
     priority: 9,
+    ownerOnly: true,
   },
   {
     command: '/forget',
@@ -479,6 +495,7 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     icon: 'Close',
     keywords: ['memory', 'delete', 'remove'],
     priority: 10,
+    ownerOnly: true,
   },
   {
     command: '/work',
@@ -501,7 +518,7 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
 // The owner's commands that Harness's Tlon hand handles in a DM before a
 // message reaches the runtime (`+read-order` in
 // packages/harness/desk/lib/harness-tlon-approval.hoon). The runtime does not
-// advertise them, so they are not in its fixture or the drift contract.
+// advertise them, so they are not in its fixture, but Harness publishes them.
 // Subtitles follow OpenClaw's entries for the same commands, except
 // /owner-listen's: Harness's takes its channel as an argument and works only
 // in a DM with the bot.
@@ -513,6 +530,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     icon: 'Clock',
     keywords: ['approval', 'requests', 'owner'],
     priority: 13,
+    ownerOnly: true,
   },
   {
     command: '/allow',
@@ -521,6 +539,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     icon: 'Checkmark',
     keywords: ['approve', 'approval', 'request'],
     priority: 14,
+    ownerOnly: true,
   },
   {
     command: '/reject',
@@ -529,6 +548,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     icon: 'Close',
     keywords: ['deny', 'decline', 'approval', 'request'],
     priority: 15,
+    ownerOnly: true,
   },
   {
     command: '/ban',
@@ -537,6 +557,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     icon: 'EyeClosed',
     keywords: ['block', 'deny', 'ship', 'approval'],
     priority: 16,
+    ownerOnly: true,
   },
   {
     command: '/banned',
@@ -545,6 +566,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     icon: 'EyeClosed',
     keywords: ['blocked', 'ships', 'list'],
     priority: 17,
+    ownerOnly: true,
   },
   {
     command: '/unban',
@@ -553,6 +575,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     icon: 'EyeOpen',
     keywords: ['unblock', 'ship', 'allow'],
     priority: 18,
+    ownerOnly: true,
   },
   {
     command: '/revoke',
@@ -561,6 +584,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     icon: 'Close',
     keywords: ['remove', 'access', 'grant', 'ship'],
     priority: 19,
+    ownerOnly: true,
   },
   {
     command: '/owner-listen',
@@ -569,15 +593,18 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     icon: 'Command',
     keywords: ['owner', 'listen', 'channel', 'mute'],
     priority: 20,
+    ownerOnly: true,
   },
 ];
 
 // The CI-bound half of each list, keyed by harness. The drift contract reads
-// this; nothing else should need it.
-export const RUNTIME_COMMANDS: Record<BotAgentType, SlashCommandOption[]> = {
+// this; nothing else should need it. Harness is bound as a whole instead.
+export const RUNTIME_COMMANDS: Record<
+  Exclude<BotAgentType, 'harness'>,
+  SlashCommandOption[]
+> = {
   openclaw: OPENCLAW_RUNTIME_COMMANDS,
   hermes: HERMES_RUNTIME_COMMANDS,
-  harness: HARNESS_RUNTIME_COMMANDS,
 };
 
 // Concatenation order is arbitrary — `priority` is what users see.
@@ -612,4 +639,42 @@ export function getStaticSlashCommandManifest(
   return isBotAgentType(harness)
     ? STATIC_MANIFESTS[harness]
     : STATIC_MANIFESTS.openclaw;
+}
+
+const HARNESS_DECORATIONS = new Map(
+  STATIC_MANIFESTS.harness.commands.map((option) => [option.command, option])
+);
+
+// `owner-listen` reads as "Owner listen".
+function titleFromName(name: string): string {
+  const words = name.replace(/-/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * The popup's list for a Harness bot from the list it publishes, in the bot's
+ * order and with its descriptions. The bot does not publish an icon, a title
+ * or search keywords, so a command the static list knows takes its own, and
+ * one it does not gets a title made from its name and the generic icon.
+ */
+export function buildPublishedHarnessManifest(
+  published: readonly StewardCommand[]
+): SlashCommandManifest {
+  return {
+    agent: 'harness',
+    commands: published.map((entry, index) => {
+      const command = `/${entry.name}` as const;
+      const known = HARNESS_DECORATIONS.get(command);
+      return {
+        command,
+        title: known?.title ?? titleFromName(entry.name),
+        subtitle: entry.description,
+        icon: known?.icon,
+        keywords: known?.keywords,
+        priority: index + 1,
+        hint: entry.hint,
+        ownerOnly: entry.ownerOnly,
+      };
+    }),
+  };
 }
