@@ -7,6 +7,8 @@ import {
   deleteTlawnProviderKey,
   disconnectTlawnLLMAuth,
   getHostingHeartBeat,
+  getNodeStatus,
+  getShip,
   getTlawnBotInfo,
   getTlawnBrowserService,
   setTlawnBrowserService,
@@ -61,6 +63,53 @@ describe('Tlawn provider auth', () => {
         setValue: async () => undefined,
       },
     });
+  });
+
+  it('opts into lean login details without changing full ship requests', async () => {
+    const ship = {
+      id: 'zod',
+      booting: false,
+      showWayfinding: true,
+      personalLureToken: 'invite',
+    };
+    const ready = { status: { phase: 'Ready' }, ship };
+    const full = { ...ready, ship: { ...ship, botReady: true } };
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(() => respond(ready))
+      .mockImplementation(() => respond(full));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(getNodeStatus('zod')).resolves.toEqual({
+      status: 'Running',
+      showWayfinding: true,
+      ship,
+    });
+    // Older servers return full details even when the flag is present.
+    await expect(getNodeStatus('zod')).resolves.toMatchObject({
+      status: 'Running',
+      ship: full.ship,
+    });
+    await expect(getShip('zod')).resolves.toEqual(full);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      'https://hosting.test/v1/ships/zod?login',
+      'https://hosting.test/v1/ships/zod?login',
+      'https://hosting.test/v1/ships/zod',
+    ]);
+  });
+
+  it('keeps the login maintenance gate without attempting to boot', async () => {
+    const fetchMock = vi.fn(() =>
+      respond({
+        ship: { id: 'zod', booting: false },
+        status: { phase: 'UnderMaintenance' },
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(getNodeStatus('zod')).resolves.toMatchObject({
+      status: 'UnderMaintenance',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('starts and validates an OpenAI device flow', async () => {
