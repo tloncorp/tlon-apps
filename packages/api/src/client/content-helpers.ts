@@ -303,9 +303,19 @@ const processLine = (line: Line): JSONContent => {
   }
   if (!ranges.length || index < text.length) addWords(text.slice(index));
 
-  segments.forEach((node) => {
+  segments.forEach((node, i) => {
     const marks = [];
     if (node.type === 'inline') {
+      // Each word receives a trailing separator, including the final
+      // (possibly empty) word before a mention. Its real spaces are already
+      // represented by the split, so drop just the synthetic separator.
+      if (
+        node.node.type === 'mention' &&
+        segments[i - 1]?.type === 'text' &&
+        parsedContent[parsedContent.length - 1]?.text === ' '
+      ) {
+        parsedContent.pop();
+      }
       // A link inside a longer bold or italic run keeps the active formatting.
       const active = [
         ...(isBolding ? [{ type: 'bold' }] : []),
