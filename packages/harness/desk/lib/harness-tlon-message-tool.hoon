@@ -170,6 +170,12 @@
 ++  around
   |=  [to=destination:t focus=message:hp]
   ^-  json
+  (around-with to focus |=(message:hp &))
+::  The reader of a virtual conversation must filter every neighbor before
+::  any snippet, attachment or metadata is projected.
+++  around-with
+  |=  [to=destination:t focus=message:hp visible=$-(message:hp ?)]
+  ^-  json
   =/  rows=(list message:hp)
     ?-  -.to
         %dm
@@ -221,6 +227,7 @@
         %notes
       !!
     ==
+  =.  rows  (skim rows visible)
   ::  Shorter previews leave room for escaped text in eleven context rows.
   =/  rows
     %+  turn  rows

@@ -497,4 +497,22 @@
         !>(`(unit @t)``'Binding metadata exceeds its limits')
       !>((bind (fil 3 129 'x') fresh))
   ==
+++  test-virtual-reaction-limit-is-per-conversation
+  =/  row=observation:hh  ['a' 'unaddressed/reaction/0v1' '~zod' 'feedback' ~2026.12.7 %completed]
+  =/  db  *state:hh
+  =.  observations.db
+    %-  my
+    :~  [`@uv`1 row]
+        [`@uv`2 row(event 'unaddressed/reaction/0v2')]
+        [`@uv`3 row(event 'unaddressed/reaction/0v3')]
+        [`@uv`4 row(binding 'b', event '~zod/other', at ~2026.12.8)]
+    ==
+  =/  again  (~(put by observations.db) 0v5 row(event '~zod/here', at ~2026.12.9))
+  %-  expect
+  !>  ?&  !(admit-reaction:hd db 'a')
+          (admit-reaction:hd db 'b')
+          (admit-reaction:hd db(observations again) 'a')
+          %+  admit-reaction:hd  db(observations (~(put by again) 0v5 row(event 'unaddressed/owner/channel-0v6', at ~2026.12.10)))
+          'a'
+      ==
 --

@@ -154,7 +154,7 @@
     ?:  =('xai' provider)
       (xai-route:auth url.request.http)
     (device-route:auth url.request.http)
-  ?.  &(device-route |(?=([%llm *] wire.http) ?=([%models *] wire.http)))
+  ?.  &(device-route |(?=([%llm *] wire.http) ?=([?(%moon %room) @ %llm *] wire.http) ?=([%models *] wire.http)))
     out(cards (snoc cards.out incoming-card))
   ?:  =('' (key:auth keys (cat 3 provider '-device')))
     =/  failure

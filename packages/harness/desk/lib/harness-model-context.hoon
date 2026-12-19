@@ -9,6 +9,7 @@
   ?+  credential  ~
     %openai  `'https://api.openai.com/v1/models'
     %openai-device  `device-models:auth
+    %claude-code  `local-claude-models:auth
     %anthropic  `'https://api.anthropic.com/v1/models?limit=1000'
     %anthropic-device  `'https://api.anthropic.com/v1/models?limit=1000'
     %xai  `'https://api.x.ai/v1/models'
@@ -48,9 +49,10 @@
   ?~  saved  config
   ?.  =(identity.u.saved (identity keys credential))  config
   (apply config credential windows.u.saved)
-++  parse
+::  Decode a bounded response once for both capacity and picker projections.
+++  catalog-body
   |=  response=client-response:iris
-  ^-  (unit (map @t @ud))
+  ^-  (unit json)
   ?.  ?=(%finished -.response)  ~
   ?.  ?&  (gte status-code.response-header.response 200)
           %+  lth
@@ -60,7 +62,13 @@
     ~
   ?~  full-file.response  ~
   ?:  (gth p.data.u.full-file.response 16.777.216)  ~
-  =/  body  (de:json:html q.data.u.full-file.response)
+  (de:json:html q.data.u.full-file.response)
+++  parse
+  |=  response=client-response:iris
+  (capacities (catalog-body response))
+++  capacities
+  |=  body=(unit json)
+  ^-  (unit (map @t @ud))
   ?~  body  ~
   =/  parsed  (mole |.((parse-model-list:provider u.body)))
   ?~  parsed  ~

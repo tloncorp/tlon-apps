@@ -16,6 +16,13 @@
   =/  start  (month-start now)
   =?  ledger  !=(start start.ledger)  [start *usage:h]
   ledger(usage (add-usage:hl usage.ledger added))
+::  Transfer a room's outstanding usage once. Keep the named bot's total
+::  even if its membership ends. Never send its private count into a room.
+++  collect
+  |=  [ledger=month-usage:h room=month-usage:h now=@da]
+  ^-  month-usage:h
+  ?.  =(start.room (month-start now))  ledger
+  (count ledger now usage.room)
 ++  event-usage
   |=  =event:h
   ^-  usage:h
@@ -46,5 +53,17 @@
           ['totalTokens' (numb:enjs:format (add prompt.usage completion.usage))]
       ==
       ['byProvider' %a ~]
+  ==
+::  A fleet refresh must not look like a settings edit, so omit the
+::  report's request timestamp and provider attribution fields.
+++  summary
+  |=  [ledger=month-usage:h now=@da]
+  ^-  json
+  =/  full  (report ledger now)
+  ?>  ?=(%o -.full)
+  %-  pairs:enjs:format
+  :~  ['startDate' (~(got by p.full) 'startDate')]
+      ['endDate' (~(got by p.full) 'endDate')]
+      ['totals' (~(got by p.full) 'totals')]
   ==
 --
