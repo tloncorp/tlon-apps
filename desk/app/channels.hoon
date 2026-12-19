@@ -142,6 +142,7 @@
         [/x/v4/$/$/$/posts/post/id/$/replies/reply %channel-reply-2]
       ::
         [/x/v5/channels %channels-5]
+        [/x/v5/v-channels %noun]
         [/x/v5/said %channel-said-3]
         [/x/v5/heads %channel-heads-4]
         [/x/v5/$/$/$/posts %channel-posts-5]

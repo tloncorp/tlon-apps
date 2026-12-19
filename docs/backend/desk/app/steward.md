@@ -35,10 +35,12 @@ The app helper core keeps each module's logic in its own sub-core: `le-core` for
 
 ## state model
 
-State is versioned (`state-7` today), defined in the app file; `on-load` migrates older shapes forward one version per step. Cross-cutting config is top level; each module owns its own slice, typed from its own sur file:
+The commands and virtual-roster branches both wrote version 7. The saved vase type distinguishes the two formats. Version 8 retains the existing module and initializes the absent module with empty state.
+
+State is versioned (`state-8` today), defined in the app file; `on-load` migrates older shapes forward one version per step. Cross-cutting config is top level; each module owns its own slice, typed from its own sur file:
 
 ```
-state-7 (%7, current)
+state-8 (%8, current)
   owner       (unit ship)        shared owner config; ~ = inert
   bots        (set ship)         owner-side trusted lens bots
   lens        state:v1:lens      stored lens run records
@@ -54,6 +56,7 @@ state-7 (%7, current)
     pending   (map request-id pending-command)    bot-side commands awaiting the harness
     rewatch   (map ship [attempt=@ud wake=@da])   owner-side retries of nacked mirror watches
     sweep     @da                when the armed cleanup timer wakes
+  roster      state:v2:roster  minted identities, configuration and permanent claims
   commands    state:v1:commands
     lists     (map ship commands) per-ship command lists: the local projection and mirrored bots
     rewatch   (map ship [attempt=@ud wake=@da])   owner-side retries of nacked mirror watches
@@ -424,7 +427,7 @@ A fact applies only to the wire's bot: `[%set bot commands]` replaces its entry 
 
 ## poke surface
 
-Thirteen inbound marks, each ownership-gated to admit exactly the right source: the core, lens and gateway actions, an action and a command for each of automation and prompts, the deputy action, command and response, the notebook receipt, the commands action, and Eyre's `%handle-http-request`.
+Fourteen inbound marks, each ownership-gated to admit exactly the right source: the core, lens and gateway actions, an action and a command for each of automation and prompts, the deputy action, command and response, the notebook receipt, the commands action, the local virtual bot update, and Eyre's `%handle-http-request`.
 
 ### `%steward-action-1` (core config) — `src == our`
 
@@ -554,6 +557,21 @@ The local harness's command list. Noun only.
 ```
 
 Crashes on a list the [v1 limits](#module-commands) refuse.
+
+### `%steward-commands-update-1` (local virtual bots) — `src == our`
+
+The planet runs the engines for its unbooted moons. Each engine supplies a
+`[%set moon commands]` noun. Steward requires an active, claimed Harness
+roster entry for that moon, a valid list of owner-only commands and an exact
+match with Harness's current command list. It verifies the list fingerprint
+via the local `%gu` scry at `/v1/bots/<moon>/commands/<stamp>`. This prevents
+a delayed list from restoring a command after a permission change.
+
+The result occupies that moon's key in `/x/v1/commands` and only updates
+`/v1/commands/lists`. It does not affect the planet's own list or go to
+remote subscribers. The roster clears the key when the moon retires, its
+runner changes or registration is rolled back. An engine cannot clear
+another bot's list. Authorization for execution stays in Harness.
 
 ### `%handle-http-request` — Eyre
 
