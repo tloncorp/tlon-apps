@@ -38,7 +38,7 @@
 ::TODO  discipline
 ::
 /-  *presence, cv=channels-ver, gv=groups-ver, av=activity-ver
-/+  dbug, verb, logs
+/+  dbug, verb, logs, vouch-status
 ::
 |%
 ::NOTE  .want contains a [ship context] pair, because for ease-of-use we
@@ -80,19 +80,6 @@
   ?&  ?=(%earl (clan:title who))
       =(src (^sein:title who))
   ==
-::
-::  +vouch-status: ask the %vouch store what we believe .who is. degrades
-::  to %unknown when %vouch isn't installed or the scry otherwise fails.
-::  Mirrors +vouch-status in /app/contacts and +di-vouch-status in /app/chat;
-::  inlined here to avoid pulling in those deps.
-::
-++  vouch-status
-  |=  [who=@p =bowl:gall]
-  ^-  ?(%unknown %real %bot)
-  =/  res
-    %-  mule
-    |.  .^(?(%unknown %real %bot) %gx /(scot %p our.bowl)/vouch/(scot %da now.bowl)/status/(scot %p who)/noun)
-  ?:(?=(%& -.res) p.res %unknown)
 ::
 ::  +learn-real: "any traffic from a moon is real" -- a bot moon never
 ::  boots, so a moon that just watched us directly must actually be

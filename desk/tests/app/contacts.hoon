@@ -1284,6 +1284,7 @@
 ++  bot-scries
   |=  =path
   ^-  (unit vase)
+  ?:  ?=([%gu @ %vouch @ %$ ~] path)  `!>(&)
   ?:  ?=([%gx @ %vouch @ %status @ *] path)
     `!>(`?(%unknown %real %bot)`%bot)
   ~
@@ -1343,6 +1344,7 @@
 ++  real-scries
   |=  =path
   ^-  (unit vase)
+  ?:  ?=([%gu @ %vouch @ %$ ~] path)  `!>(&)
   ?:  ?=([%gx @ %vouch @ %status @ *] path)
     `!>(`?(%unknown %real %bot)`%real)
   ~
@@ -1351,6 +1353,7 @@
 ++  unknown-scries
   |=  =path
   ^-  (unit vase)
+  ?:  ?=([%gu @ %vouch @ %$ ~] path)  `!>(&)
   ?:  ?=([%gx @ %vouch @ %status @ *] path)
     `!>(`?(%unknown %real %bot)`%unknown)
   ~
@@ -1452,7 +1455,8 @@
   ^-  form:m
   ;<  ~  b  (jab-bowl |=(byl=bowl byl(our ~bus)))
   ;<  caz=(list card)  b  (do-init %contacts contacts-agent)
-  ;<  ~  b  (set-scry-gate unknown-scries)
+  ::  without the local store, use the same resolver as an unknown moon
+  ;<  ~  b  (set-scry-gate |=(=path ?:(?=([%gu @ %vouch @ %$ ~] path) `!>(|) ~)))
   ;<  =bowl  b  get-bowl
   ::
   =/  moon=ship  ~doznec-sampel-palnet
@@ -1470,6 +1474,7 @@
     ==
   ::  the host answers with the bot's profile
   ::
+  ;<  ~  b  (set-scry-gate unknown-scries)
   =/  con=contact
     %-  malt
     ^-  (list (pair @tas value))

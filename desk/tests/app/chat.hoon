@@ -298,10 +298,20 @@
 ::  real moon and pushes %vouch-real back. no message is lost to not-knowing.
 ::
 ++  test-unknown-moon-first-contact-routes-via-host
+  (first-contact scries)
+++  test-first-contact-without-vouch-routes-via-host
+  %-  first-contact
+  |=  =path
+  ^-  (unit vase)
+  ?:  ?=([%gu @ %vouch @ %$ ~] path)  `!>(|)
+  ?:  ?=([%gx @ %vouch @ *] path)  ~
+  (scries path)
+++  first-contact
+  |=  gate=scry
   %-  eval-mare
   =/  m  (mare ,~)
   ;<  *  bind:m  (do-init dap agent)
-  ;<  *  bind:m  (set-scry-gate scries)
+  ;<  *  bind:m  (set-scry-gate gate)
   ;<  *  bind:m  (jab-bowl |=(b=bowl b(our ~bus, src ~bus)))
   ;<  bw=bowl  bind:m  get-bowl
   =/  =verse:ch  [%inline ~['hello, whoever you are']]
@@ -981,6 +991,7 @@
   ^-  (unit vase)
   ?+    path  ~
     [%gu @ %activity @ %$ ~]         `!>(&)
+    [%gu @ %vouch @ %$ ~]            `!>(&)
     [%gu @ %groups @ *]           `!>(&)
     [%gx @ %groups @ %volume *]   `!>(%soft)
   ::  di-proxy scrys %vouch to classify a moon target; these tests drive the

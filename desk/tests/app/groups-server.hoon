@@ -1,6 +1,6 @@
 ::  groups unit tests
 ::
-/-  g=groups, gv=groups-ver, meta, s=story
+/-  g=groups, gv=groups-ver, meta, s=story, sr=steward-roster
 /+  *test, *test-negotiate-agent
 /+  gc=groups-conv
 /=  groups-agent  /app/groups
@@ -161,6 +161,46 @@
         (ex-fact-paths ~[/gangs/updates])
     ==
   (ex-fail (do-create-group %secret))
+::  +owner-invite: a local wake requires both live witnesses
+::
+++  owner-invite
+  |=  [vouched=? running=?]
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  moon=ship  ~doznec-sampel-palnet
+  =/  owner=ship  ~sampel-palnet
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our owner, src owner, now ~2026.12.19)))
+  ;<  *  bind:m  do-groups-init
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?+  path  (my-scry-gate path)
+        [%gu @ %vouch @ %$ ~]  `!>(vouched)
+        [%gu @ %steward @ %$ ~]  `!>(running)
+        [%gx @ %vouch @ %status @ %noun ~]
+      ?.  vouched  ~
+      `!>(`?(%unknown %real %bot)`%bot)
+        [%gx @ %steward @ %v1 %roster %steward-roster-update-1 ~]
+      ?.  running  ~
+      =/  bot  *bot:v2:sr
+      `!>(`update:v2:sr`[%init (my ~[[moon bot(harness 'harness')]])])
+    ==
+  =/  group=create-group:g
+    [%my-test-group ['Test' '' '' ''] %public [~ ~] (my ~[[moon ~]])]
+  ;<  caz=(list card)  bind:m  (do-poke group-command+!>([%create group]))
+  ;<  b=bowl  bind:m  get-bowl
+  %+  ex-cards  caz
+  :~  ?:  &(vouched running)
+        (ex-arvo /sponsored/my-test-group/(scot %p moon)/(scot %da now.b) %b %wait now.b)
+      (ex-poke-wire /server/groups/(scot %p owner)/my-test-group/invite/send/(scot %p moon))
+      (ex-poke-wire /foreigns/(scot %p owner)/my-test-group/join/public)
+      (ex-fact-paths ~[/v1/foreigns])
+      (ex-fact-paths ~[/gangs/updates])
+  ==
+++  test-owner-invite-uses-live-vouch-and-steward
+  :(weld (owner-invite | |) (owner-invite & |) (owner-invite & &))
 ::  assigning an initial admin keeps the role's title and description
 ::
 ++  test-create-group-with-an-admin

@@ -127,6 +127,7 @@
   |=  status=?(%unknown %real %bot)
   |=  =path
   ^-  (unit vase)
+  ?:  ?=([%gu @ %vouch @ %$ ~] path)  `!>(&)
   ?:  ?=([%gx @ %vouch @ %status @ *] path)
     `!>(`?(%unknown %real %bot)`status)
   ~
@@ -215,7 +216,7 @@
   |=  [partner=ship status=?(%unknown %real %bot)]
   |=  =path
   ^-  (unit vase)
-  ?:  ?=([%gu @ ?(%groups %channels %chat) @ *] path)
+  ?:  ?=([%gu @ ?(%groups %channels %chat %vouch) @ *] path)
     `!>(&)
   ?:  ?=([%gx @ %chat @ %dm %ships ~] path)
     `!>(`(set ship)`(silt ~[partner]))
@@ -264,6 +265,22 @@
   ::  a bot moon: routed through its sponsor on the vouched context
   ::
   ;<  ~  b  (set-scry-gate (setup-scries vmoon %bot))
+  ;<  caz=(list card)  b  (do-arvo /setup [%behn %wake ~])
+  ;<  ~  b
+    %+  ex-cards  caz
+    :~  (exp-watch vhost /vouched/(scot %p vmoon)/dm/(scot %p human))
+        (ex-task /activity/all [human %activity] %watch /v4)
+    ==
+  ;<  ~  b  (jab-bowl |=(byl=bowl byl(wex ~)))
+  ::  an unavailable store also takes the unknown moon path
+  ::
+  ;<  ~  b
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gu @ %vouch @ %$ ~] path)  `!>(|)
+    ?:  ?=([%gx @ %vouch @ *] path)  ~
+    ((setup-scries vmoon %unknown) path)
   ;<  caz=(list card)  b  (do-arvo /setup [%behn %wake ~])
   ;<  ~  b
     %+  ex-cards  caz

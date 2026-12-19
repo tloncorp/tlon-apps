@@ -13,7 +13,7 @@
     guard
 /+  gc=groups-conv, cu=channel-utils, v=volume, s=subscriber, imp=import-aid, logs,
     t=contacts
-/+  of
+/+  of, vouch-status
 /+  neg=negotiate, discipline
 ::  performance, keep warm
 /+  groups-json
@@ -1919,20 +1919,13 @@
   |=  who=@p
   ^-  ?
   ?.  &(?=(%earl (clan:title who)) =(our.bowl (^sein:title who)))  |
-  =/  result
-    %-  mule
-    |.
-    ^-  ?
-    ?.  =(%bot .^(?(%unknown %real %bot) %gx /(scot %p our.bowl)/vouch/(scot %da now.bowl)/status/(scot %p who)/noun))
-      |
-    =/  roster=update:v2:sr
-      .^  update:v2:sr  %gx
-        /(scot %p our.bowl)/steward/(scot %da now.bowl)/v1/roster/steward-roster-update-1
-      ==
-    ?.  ?=(%init -.roster)  |
-    ?~  bot=(~(get by bots.roster) who)  |
-    =('harness' harness.u.bot)
-  ?:(?=(%& -.result) p.result |)
+  ?.  =(%bot (vouch-status who bowl))  |
+  =/  base=path  /(scot %p our.bowl)/steward/(scot %da now.bowl)
+  ?.  .^(? %gu (snoc base %$))  |
+  =/  roster  .^(update:v2:sr %gx (weld base /v1/roster/steward-roster-update-1))
+  ?.  ?=(%init -.roster)  |
+  ?~  bot=(~(get by bots.roster) who)  |
+  =('harness' harness.u.bot)
 ::  No network message, bearer token or simulated source ship is needed
 ::  for an unbooted moon on a locally hosted group.
 ::

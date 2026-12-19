@@ -10,7 +10,7 @@
 /-  activity-ver
 /+  default-agent, dbug, verb, neg=negotiate,
     guard
-/+  *contacts, kol
+/+  *contacts, kol, vouch-status
 ::
 ::  performance, keep warm
 /+  j0=contacts-json-0, j1=contacts-json-1
@@ -119,16 +119,6 @@
   ++  emil  |=(c=(list card) cor(out (weld (flop c) out)))
   ++  give  |=(=gift:guard (emit %give gift))
   ++  pass  |=([=wire =note:guard] (emit %pass wire note))
-  ::  +vouch-status: ask the %vouch store what we believe .who is. degrades
-  ::  to %unknown when %vouch isn't installed or the scry otherwise fails.
-  ::
-  ++  vouch-status
-    |=  who=@p
-    ^-  ?(%unknown %real %bot)
-    =/  res
-      %-  mule
-      |.  .^(?(%unknown %real %bot) %gx /(scot %p our.bowl)/vouch/(scot %da now.bowl)/status/(scot %p who)/noun)
-    ?:(?=(%& -.res) p.res %unknown)
   ::  +bot-moon: is .who a moon we sponsor that %vouch classifies as a bot?
   ::  bots never boot, so we must never network-subscribe to them.
   ::
@@ -137,7 +127,7 @@
     ^-  ?
     ?&  ?=(%earl (clan:title who))
         =(our.bowl (^sein:title who))
-        =(%bot (vouch-status who))
+        =(%bot (vouch-status who bowl))
     ==
   ::  +learn-real: "any traffic from a moon is real" -- a bot moon never
   ::  boots, so a moon that just watched us directly must actually be
@@ -149,7 +139,7 @@
     ^+  cor
     ?.  ?=(%earl (clan:title who))
       cor
-    ?:  =(%real (vouch-status who))
+    ?:  =(%real (vouch-status who bowl))
       cor
     =.  cor
       %+  pass  /vouch-learn
@@ -498,7 +488,7 @@
         =/  foreign-bot=?
           ?&  ?=(%earl (clan:title who))
               !=(our.bowl (^sein:title who))
-              !=(%real (vouch-status who))
+              !=(%real (vouch-status who bowl))
           ==
         ?.  foreign-bot
           %_  si-cor
@@ -575,7 +565,7 @@
                         ::  answer from the host, so learn it if we
                         ::  didn't already know
                         ::
-                        ?.  =(%unknown (vouch-status who))
+                        ?.  =(%unknown (vouch-status who bowl))
                           si-cor
                         %_  si-cor  cor
                           %+  pass  /vouch-learn
@@ -1112,7 +1102,7 @@
       ~|  bad-vouch-watch+moon
       ?>  ?=(%earl (clan:title moon))
       ?>  =(our.bowl (^sein:title moon))
-      ?-  (vouch-status moon)
+      ?-  (vouch-status moon bowl)
           %bot
         =/  pro=profile
           =/  far  (~(get by peers) moon)

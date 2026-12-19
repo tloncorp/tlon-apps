@@ -7,7 +7,7 @@
     em=emojimart
 /+  pac=dm
 /+  cc=chat-conv, chc=channel-conv
-/+  utils=channel-utils, kol
+/+  utils=channel-utils, kol, vouch-status
 /+  volume
 /+  wood-lib=wood
 ::  performance, keep warm
@@ -290,19 +290,6 @@
   ~>  %spin.['scry-path']
   ^-  ^path
   (welp /(scot %p our.bowl)/[agent]/(scot %da now.bowl) path)
-::  +vouch-status: ask the %vouch store what we believe .who is. degrades
-::  to %unknown when %vouch isn't installed or the scry otherwise fails.
-::  Mirrors +vouch-status in /app/contacts and +di-vouch-status below;
-::  used by the top-level poke arms (organic %real learning, the vouched
-::  forward/pushback), which don't have a di-core instance to hand.
-::
-++  vouch-status
-  |=  who=@p
-  ^-  ?(%unknown %real %bot)
-  =/  res
-    %-  mule
-    |.  .^(?(%unknown %real %bot) %gx (scry-path %vouch /status/(scot %p who)/noun))
-  ?:(?=(%& -.res) p.res %unknown)
 ::  +learn-real: "any traffic from a moon is real" -- a bot moon never
 ::  boots, so a moon that just sent us a direct diff or rsvp must actually
 ::  be booted. record it locally if we don't already believe so. cheap and
@@ -313,7 +300,7 @@
   ^+  cor
   ?.  ?=(%earl (clan:title who))
     cor
-  ?:  =(%real (vouch-status who))
+  ?:  =(%real (vouch-status who bowl))
     cor
   %-  emit
   :*  %pass  /vouch-learn
@@ -1102,7 +1089,7 @@
     ::  strand a never-booting bot's message in ames while the %vouch-real
     ::  push would assert knowledge we don't have.
     ::
-    =/  status  (vouch-status as)
+    =/  status  (vouch-status as bowl)
     ?:  =(%bot status)
       di-abet:(di-take-counter:(di-abed-as:di-core [as author]) src.bowl diff.vd)
     ~|  %vouched-dm-moon-unclassified
@@ -2918,17 +2905,6 @@
     di-core
   ::  +di-proxy: send a message
   ::
-  ::  +di-vouch-status: ask the %vouch store what we believe .who is. Returns
-  ::  %unknown when %vouch isn't installed. Used to route a plain DM to a bot
-  ::  moon through its host, and to auto-accept (%done) a DM to a bot.
-  ::
-  ++  di-vouch-status
-    |=  who=@p
-    ^-  ?(%unknown %real %bot)
-    =/  res
-      %-  mule
-      |.  .^(?(%unknown %real %bot) %gx (scry-path %vouch /status/(scot %p who)/noun))
-    ?:(?=(%& -.res) p.res %unknown)
   ++  di-proxy
     |=  =diff:dm:c
     ~>  %spin.['di-proxy']
@@ -2963,7 +2939,7 @@
     ::  real (e.g. after |moon-cycle-keys, or a %vouch-real push) -- keeping
     ::  it would make .di-vouched below route through the old host forever,
     ::  even though %vouch no longer calls it a bot.
-    =/  status=?(%unknown %real %bot)  (di-vouch-status ship)
+    =/  status  (vouch-status ship bowl)
     =?  vouched-dms  &(?=(%earl (clan:title ship)) =(%real status))
       (~(del by vouched-dms) ship)
     =/  host=(unit @p)  di-vouched
@@ -3304,7 +3280,7 @@
       ::
       =/  vouched  di-vouched
       ?:  ?|  ?=(^ vouched)
-              &(?=(%earl (clan:title ship)) !=(%real (di-vouch-status ship)))
+              &(?=(%earl (clan:title ship)) !=(%real (vouch-status ship bowl)))
           ==
         %-  (slog leaf/"Failed vouched dm to {<ship>}" u.p.sign)
         di-core
