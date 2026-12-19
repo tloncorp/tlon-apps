@@ -11,6 +11,7 @@ import { itemGrant, taskDestination } from './planetBotSources';
 export const pageTitles = {
   home: 'My bots',
   global: 'Global memory',
+  connections: 'Connections',
   memory: 'Private memory',
   permissions: 'Tools and approvals',
   sources: 'Shared context',
@@ -58,9 +59,40 @@ export function rosterSections(
   data: api.VirtualBots,
   select: (botShip: string) => void,
   create: () => void,
-  global: () => void
+  global: () => void,
+  connections: () => void
 ): SettingsSectionModel[] {
   return [
+    {
+      key: 'owner',
+      title: 'Owner settings',
+      rows: [
+        {
+          key: 'global',
+          title: pageTitles.global,
+          leading: { kind: 'icon', icon: 'ChannelNote' },
+          badge: String(data.global.length),
+          onPress: global,
+          testID: 'OwnerMemory',
+        },
+        ...(data.services
+          ? [
+              {
+                key: 'connections',
+                title: pageTitles.connections,
+                subtitle: 'Sign in once and choose which bots have access.',
+                leading: { kind: 'icon' as const, icon: 'Link' as const },
+                badge: String(data.services.length),
+                onPress: connections,
+                testID: 'OwnerConnections',
+              },
+            ]
+          : []),
+      ],
+      footer: data.services
+        ? 'New bots inherit global memory. Access to services starts off.'
+        : 'New bots inherit global memory.',
+    },
     {
       key: 'bots',
       title: 'On this planet',
@@ -84,22 +116,6 @@ export function rosterSections(
           testID: 'CreatePlanetBot',
         },
       ],
-    },
-    {
-      key: 'owner',
-      title: 'Shared by all your bots',
-      rows: [
-        {
-          key: 'global',
-          title: pageTitles.global,
-          leading: { kind: 'icon', icon: 'ChannelNote' },
-          badge: String(data.global.length),
-          onPress: global,
-          testID: 'OwnerMemory',
-        },
-      ],
-      footer:
-        'Every bot you create inherits these preferences. Each bot keeps its own conversations and private memory.',
     },
   ];
 }
@@ -218,7 +234,8 @@ const toolDescriptions: Partial<Record<api.VirtualBotTool, string>> = {
 export function permissions(
   bot: api.VirtualBot,
   busy: boolean,
-  update: (edit: api.VirtualBotEdit) => void
+  update: (edit: api.VirtualBotEdit) => void,
+  openConnections?: () => void
 ): SettingsSectionModel[] {
   const toggle = (name: api.VirtualBotTool): SettingsRowModel => ({
     key: name,
@@ -285,7 +302,21 @@ export function permissions(
       footer:
         'Off by default. Requests may include information from this bot’s context. Choose Ask first above to review each outbound request.',
     });
-  if (bot.connectors?.length)
+  if (openConnections) {
+    sections.push({
+      key: 'services',
+      rows: [
+        {
+          key: 'connections',
+          title: pageTitles.connections,
+          subtitle: 'Choose which connected services this bot can use.',
+          onPress: openConnections,
+          disabled: busy,
+          testID: 'BotPage:connections',
+        },
+      ],
+    });
+  } else if (bot.connectors?.length)
     sections.push({
       key: 'connectors',
       title: 'MCP connectors',
@@ -526,8 +557,18 @@ export function botSections(
           onPress: actions.systemPrompts,
           testID: 'PlanetBotSystemPrompts',
         },
-        link('skill', Object.keys(bot.skills).length),
+        ...(data.services
+          ? [
+              {
+                ...link('connections'),
+                value: String(
+                  bot.connectors?.filter((c) => c.enabled).length ?? 0
+                ),
+              },
+            ]
+          : []),
         link('permissions'),
+        link('skill', Object.keys(bot.skills).length),
         ...(bot.coordination
           ? [link('workspaces', bot.coordination.channels.length)]
           : []),

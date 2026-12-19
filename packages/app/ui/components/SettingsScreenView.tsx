@@ -25,8 +25,9 @@ interface Props {
   onBlockedUsersPressed: () => void;
   onPrivacyPressed: () => void;
   onManageAccountPressed: () => void;
-  /** Opens Hosting's settings for its bot; absent for a bot Hosting doesn't run. */
+  /** The planet's virtual bots can coexist with a hosted bot. */
   onPlanetBotsPressed?: () => void;
+  /** Opens Hosting's settings for its bot; absent for a bot Hosting doesn't run. */
   onBotSettingsPressed?: () => void;
   /**
    * Opens the bot's scheduled tasks. Supplied where the bot's own card is

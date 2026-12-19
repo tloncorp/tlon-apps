@@ -121,6 +121,44 @@ for (const width of [1280, 390]) {
     await expect(add).toBeVisible();
   });
 
+  test(`owner and bot connections share a private, cancelable MCP editor at ${width}px`, async ({
+    page,
+  }) => {
+    const target = new URL(url!);
+    expect(['localhost', '127.0.0.1', '[::1]']).toContain(target.hostname);
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto(new URL('/apps/groups/settings/bots', target).href);
+    const ownerConnections = page.getByTestId('OwnerConnections');
+    const add = page.getByTestId('AddPlanetServer');
+    const back = page.getByTestId('HeaderBackButton').last();
+    await ownerConnections.click();
+    await add.click();
+    const save = page.getByTestId('SavePlanetServer');
+    const token = page.getByTestId('ServiceField:token');
+    const address = page.getByTestId('ServiceField:url');
+    await page.getByTestId('ServiceField:name').fill('Unsaved server');
+    await address.fill('http://example.org/mcp');
+    await expect(save).toHaveAttribute('aria-disabled', 'true');
+    await address.fill('https://example.org/mcp');
+    await expect(token).toHaveAttribute('type', 'password');
+    await token.fill('unsent');
+    await expect(save).not.toHaveAttribute('aria-disabled', 'true');
+    await back.click();
+    await expect(add).toBeVisible();
+    await back.click();
+    await expect(ownerConnections).toBeVisible();
+    await page
+      .getByTestId(/^PlanetBotRow:/)
+      .first()
+      .click();
+    await page.getByTestId('BotPage:connections').click();
+    await add.click();
+    await expect(token).toHaveValue('');
+    await expect(address).toHaveValue('');
+    await back.click();
+    await expect(add).toBeVisible();
+  });
+
   test(`bot settings and prompts open for the selected DM at ${width}px`, async ({
     page,
   }) => {

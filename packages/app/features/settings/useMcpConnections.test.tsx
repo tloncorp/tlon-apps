@@ -1,4 +1,5 @@
 import * as api from '@tloncorp/api';
+import * as db from '@tloncorp/shared/db';
 import React, { useEffect } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -63,8 +64,8 @@ const completion: OAuthUrlOpenResult = {
 };
 let tree: ReactTestRenderer;
 let connections: ReturnType<typeof useMcpConnections>;
-function Harness() {
-  const value = useMcpConnections({ onEvent: mocks.onEvent });
+function Harness({ planet }: { planet?: api.PlanetServiceClient } = {}) {
+  const value = useMcpConnections({ onEvent: mocks.onEvent, planet });
   useEffect(() => {
     connections = value;
   }, [value]);
@@ -79,7 +80,136 @@ beforeEach(() => {
 afterEach(() => {
   if (tree) act(() => tree.unmount());
   expect(mocks.urlListeners.size).toBe(0);
+  vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+const calendar = {
+  id: 'calendar',
+  local: true,
+  displayName: 'Calendar',
+  scopes: 'read',
+};
+const live: api.TlawnOAuthGrant = {
+  provider: 'calendar',
+  scopes: 'read',
+  connected: true,
+  expired: false,
+  expiresAt: null,
+  tokenType: 'Bearer',
+  hasRefreshToken: false,
+};
+function planetClient() {
+  return {
+    providers: vi.fn(async () => [calendar]),
+    status: vi.fn(
+      async (): Promise<api.TlawnOAuthStatus> => ({
+        available: true,
+        grants: [],
+      })
+    ),
+    start: vi.fn(async () => ({ authUrl: 'https://provider.example/login' })),
+    disconnect: vi.fn(async () => {}),
+    edit: vi.fn(async () => {}),
+  } satisfies api.PlanetServiceClient;
+}
+async function loadPlanet() {
+  const planet = planetClient();
+  await act(async () => {
+    tree = create(<Harness planet={planet} />);
+  });
+  await act(async () => {
+    await connections.refreshStatus();
+  });
+  return planet;
+}
+
+it('uses the existing OAuth browser and waits for a live planet grant without touching the hosted account', async () => {
+  vi.useFakeTimers();
+  mocks.platform.OS = 'web';
+  vi.mocked(openOAuthUrl).mockResolvedValueOnce({ type: 'opened' });
+  const planet = await loadPlanet();
+  expect(mocks.urlListeners.size).toBe(0);
+  expect(await connections.connect('unknown')).toBe('unavailable');
+  await act(async () => {
+    await connections.connect('calendar');
+  });
+  expect(openOAuthUrl).toHaveBeenCalledWith(
+    'https://provider.example/login',
+    null
+  );
+  expect(connections.busyProviderId).toBe('calendar');
+  expect(mocks.onEvent).not.toHaveBeenCalled();
+  planet.status.mockResolvedValueOnce({
+    available: true,
+    grants: [{ ...live, expired: true }],
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1500);
+  });
+  expect(mocks.onEvent).not.toHaveBeenCalled();
+  planet.status.mockResolvedValueOnce({ available: true, grants: [live] });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1500);
+  });
+  expect(connections.busyProviderId).toBeNull();
+  expect(mocks.onEvent).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: 'completed',
+      providerId: 'calendar',
+      success: true,
+    })
+  );
+  expect(connections.providers[0].status).toBe('connected');
+  expect(api.startTlawnOAuth).not.toHaveBeenCalled();
+  expect(api.getTlawnOAuthStatus).not.toHaveBeenCalled();
+  expect(api.getTlawnOAuthProviders).not.toHaveBeenCalled();
+  expect(db.queryClient.setQueryData).not.toHaveBeenCalled();
+});
+
+it('stops polling on refresh or timeout and never reports a callback alone as access', async () => {
+  vi.useFakeTimers();
+  vi.mocked(openOAuthUrl).mockResolvedValue(completion);
+  const planet = await loadPlanet();
+  await act(async () => {
+    await connections.connect('calendar');
+  });
+  act(() => connections.stopWaiting());
+  expect(connections.busyProviderId).toBeNull();
+  const count = planet.status.mock.calls.length;
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(6000);
+  });
+  expect(planet.status).toHaveBeenCalledTimes(count);
+  await act(async () => {
+    await connections.connect('calendar');
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(121000);
+  });
+  expect(connections.busyProviderId).toBeNull();
+  expect(mocks.onEvent).toHaveBeenCalledOnce();
+  expect(mocks.onEvent).toHaveBeenCalledWith({
+    type: 'returned',
+    providerId: 'calendar',
+  });
+});
+
+it('handles a double tap on disconnect once on the planet', async () => {
+  const planet = await loadPlanet();
+  await act(async () => {
+    await Promise.all([
+      connections.disconnect('calendar'),
+      connections.disconnect('calendar'),
+    ]);
+  });
+  expect(planet.disconnect).toHaveBeenCalledOnce();
+  expect(planet.disconnect).toHaveBeenCalledWith('calendar');
+  expect(mocks.onEvent).toHaveBeenCalledWith({
+    type: 'disconnected',
+    providerId: 'calendar',
+  });
+  expect(db.queryClient.setQueryData).not.toHaveBeenCalled();
 });
 
 it.each(['ios', 'android'])(

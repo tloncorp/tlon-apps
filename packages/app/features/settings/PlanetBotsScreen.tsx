@@ -20,6 +20,7 @@ import {
   type SettingsSectionModel,
   SettingsListScreenView,
 } from '../../ui/components/SettingsList';
+import { PlanetConnections } from './bot/PlanetConnections';
 import { PlanetBotEditor } from './bot/PlanetBotEditor';
 import { PlanetBotTaskEditor } from './bot/PlanetBotTaskEditor';
 import {
@@ -211,6 +212,18 @@ function PlanetBotSettings({
   const coordinator = bot?.coordination
     ? { ...bot, coordination: bot.coordination }
     : null;
+  if (page === 'connections' && data.services) {
+    return (
+      <PlanetConnections
+        data={data}
+        bot={bot}
+        busy={busy}
+        update={update}
+        back={back}
+      />
+    );
+  }
+
   if (page === 'activity' && bot?.runInspector) {
     return (
       <PlanetRuns
@@ -278,7 +291,8 @@ function PlanetBotSettings({
       data,
       select,
       () => setDraft({ kind: 'create' }),
-      () => setPage('global')
+      () => setPage('global'),
+      () => setPage('connections')
     );
   } else if (page === 'workspaces' && coordinator) {
     sections = workspaceSections({
@@ -290,7 +304,12 @@ function PlanetBotSettings({
       edit: setWorkspaceDraft,
     });
   } else if (page === 'permissions') {
-    sections = permissions(bot, busy, update);
+    sections = permissions(
+      bot,
+      busy,
+      update,
+      data.services ? () => setPage('connections') : undefined
+    );
   } else if (page === 'sources') {
     sections = sharedContext(
       data,

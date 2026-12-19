@@ -196,6 +196,29 @@ only information you intend to share in a public role or assignment.
   Existing messages stay in Chat. Deleting a bot removes its engine, including
   its settings, memory, work and tasks. Global memory survives.
 
+## Connect a service once
+
+1. Open **Settings → My bots → Connections**. Choose a provider under
+   **Available** and finish sign-in. For a custom HTTPS service, choose
+   **Add MCP server** and enter the name, endpoint and optional bearer.
+   A new connection starts with no bots selected.
+2. Select the service under **Connected** and turn on Scout. Check
+   **Quill → Connections**. Quill should still be off. You can manage
+   the same access from either screen.
+3. In **Scout → Tools and approvals**, choose **Ask first**. In Scout’s
+   DM, ask for a read-only lookup. Inspect the proposed arguments. Use
+   `/deny CODE` to decline or `/approve CODE` to allow that request.
+   A code for Scout cannot authorize a call in Quill’s DM.
+4. Turn off Scout to leave the account connected for other bots. To
+   disconnect it completely, use **Disconnect for all bots** on the
+   service page. A new sign-in requires fresh bot grants.
+
+The stock fake planet ships without real service accounts. OAuth provider
+entries require a configured local provider or relay on the planet and
+a matching OAuth upstream on its MCP proxy. No paid credentials are needed
+to run the native grant and removal tests. Use disposable test accounts
+on a fake ship. The hosting-only Secure Vault remains with its hosted bot.
+
 ## Choose a provider for one bot
 
 1. In **Settings → My bots**, select a contact and open **Default model**.
@@ -377,6 +400,12 @@ do
 done
 ```
 
+A development build that includes `tests-integration` also accepts
+`integration-harness-fleet-memory`, `integration-harness-fleet-services`,
+`integration-harness-fleet-schedule` and `integration-harness-room-history`.
+Run each name in place of `"$suite"` above. The distribution omits
+these full-agent fixtures.
+
 ## Source checkout
 
 The source patch applies to `tloncorp/tlon-apps` at
@@ -399,7 +428,7 @@ planet. No iOS or Android device build is included. The local test covers
 owner DMs, threads and explicitly enabled workspace chats. Bot-created groups
 are secret, owner-hosted and do not invite people. Remote hosts and additional
 human members require separate multi-ship testing. A project, note or artifact
-focus in a DM stays private. No external connector is granted.
+focus in a DM stays private. No external connector is granted by default.
 Working files are text previews, including code, without script execution.
 
 The seeded Bucket is empty. The app contains file references for forwarding

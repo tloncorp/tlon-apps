@@ -152,7 +152,7 @@ export default {
   Roster: (
     <SettingsList
       maxWidth={600}
-      sections={rosterSections(example, noop, noop, noop)}
+      sections={rosterSections(example, noop, noop, noop, noop)}
     />
   ),
   Permissions: (

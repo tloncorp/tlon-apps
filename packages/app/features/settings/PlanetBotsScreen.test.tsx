@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   dm: vi.fn(),
   channel: vi.fn(),
   toast: vi.fn(),
+  refreshStatus: vi.fn(),
+  disconnect: vi.fn(),
 }));
 
 vi.mock('@react-navigation/native', () => ({
@@ -27,6 +29,7 @@ vi.mock('@tloncorp/api', () => ({
   virtualBotTools: ['calculate', 'projects', 'work', 'web', 'curl'],
 }));
 vi.mock('@tloncorp/shared/store', () => ({
+  usePlanetServices: () => ({ planet: {}, refresh: vi.fn() }),
   usePlanetActivity: (_: string, bot: string) => ({
     data: [
       {
@@ -55,6 +58,21 @@ vi.mock('@tloncorp/shared/store', () => ({
   newBotWorkspaceKey: () => 'team-draft',
   BotUpdatePending: class extends Error {},
   BotMemoryConflict: class extends Error {},
+}));
+vi.mock('./useMcpConnections', () => ({
+  useMcpConnections: () => ({
+    providers: [],
+    providerConfigs: [],
+    refreshStatus: mocks.refreshStatus,
+    disconnect: mocks.disconnect,
+  }),
+}));
+vi.mock('./botMcpSettingsHelpers', () => ({ connectionEventMessage: vi.fn() }));
+vi.mock('../../ui/components/McpProviderLogo', () => ({
+  McpProviderLogo: 'McpProviderLogo',
+}));
+vi.mock('../../ui/components/BotSettingsScreenView', () => ({
+  BotSettingsScreenView: 'BotSettingsScreenView',
 }));
 vi.mock('./bot/PlanetProviderConnect', () => ({
   PlanetProviderConnect: 'PlanetProviderConnect',
@@ -141,13 +159,15 @@ async function render(id?: string) {
     tree = create(screen(id));
   });
   const view = () =>
-    tree.root.find(
-      (node) => (node.type as unknown) === 'SettingsListScreenView'
+    tree.root.find((node) =>
+      ['SettingsListScreenView', 'BotSettingsScreenView'].includes(
+        node.type as string
+      )
     ).props;
   const rows = () =>
-    (view().sections as SettingsSectionModel[]).flatMap(
-      (section) => section.rows
-    );
+    (
+      (view().sections ?? view().accessSections) as SettingsSectionModel[]
+    ).flatMap((section) => section.rows);
   const row = (key: string) => rows().find((entry) => entry.key === key)!;
   return {
     view,
@@ -804,6 +824,92 @@ it('keeps private projects opt-in, per bot and separate from project search', as
   page.switchTo('~b');
   page.click('permissions');
   expect(page.row('work')).toBeUndefined();
+});
+
+const service = {
+  id: 'oauth-calendar',
+  provider: 'calendar',
+  name: 'Calendar',
+  permission: 'mcp/calendar/a',
+  enabled: false,
+};
+
+function connectCalendar() {
+  mocks.snapshot.services = [service];
+  mocks.snapshot.oauth = true;
+  mocks.snapshot.bots = [
+    { ...scout, connectors: [service] },
+    {
+      ...quill,
+      nickname: 'Scout',
+      connectors: [{ ...service, enabled: true }],
+    },
+  ];
+}
+
+it('manages access from the owner service by moon id and confirms a shared disconnect', async () => {
+  connectCalendar();
+  const page = await render();
+  page.click('connections');
+  expect(mocks.refreshStatus).toHaveBeenCalledOnce();
+  expect(page.row(service.id).value).toBe('1 bot');
+  page.click(service.id);
+  expect(page.row('~a').subtitle).toBe('~a');
+  expect(page.row('~a').toggle!.value).toBe(false);
+  expect(page.row('~b').toggle!.value).toBe(true);
+  await act(async () => page.row('~a').toggle!.onValueChange(true));
+  expect(mocks.save).toHaveBeenCalledOnce();
+  expect(mocks.save).toHaveBeenCalledWith({
+    op: 'connector',
+    bot: '~a',
+    name: service.id,
+    permission: service.permission,
+    enabled: true,
+  });
+  page.click('disconnect');
+  expect(mocks.disconnect).not.toHaveBeenCalled();
+  expect(page.dialog().open).toBe(true);
+  await act(async () => page.dialog().onConfirm());
+  expect(mocks.disconnect).toHaveBeenCalledOnce();
+  expect(mocks.disconnect).toHaveBeenCalledWith('calendar');
+});
+
+it('links permissions to the current bot’s connections and clears the selection when switching bots', async () => {
+  connectCalendar();
+  const page = await render('~b');
+  page.click('permissions');
+  expect(page.row(service.id)).toBeUndefined();
+  page.click('connections');
+  expect(page.view().title).toBe('~b · Connections');
+  await act(async () => page.row(service.id).toggle!.onValueChange(false));
+  expect(mocks.save).toHaveBeenCalledOnce();
+  expect(mocks.save).toHaveBeenCalledWith({
+    op: 'connector',
+    bot: '~b',
+    name: service.id,
+    permission: service.permission,
+    enabled: false,
+  });
+  page.click('manage');
+  page.click(service.id);
+  page.switchTo('~a');
+  page.click('connections');
+  expect(page.view().title).toBe('~a · Connections');
+  expect(page.row('disconnect')).toBeUndefined();
+  expect(page.row(service.id).toggle!.value).toBe(false);
+});
+
+it('disables the service switch until its permission matches the active account', async () => {
+  connectCalendar();
+  mocks.snapshot.bots[0].connectors = [
+    { ...service, permission: 'previous-account', enabled: true },
+  ];
+  const page = await render('~a');
+  page.click('connections');
+  expect(page.row(service.id).disabled).toBe(true);
+  expect(page.row(service.id).toggle!.value).toBe(false);
+  await act(async () => page.row(service.id).toggle!.onValueChange(true));
+  expect(mocks.save).not.toHaveBeenCalled();
 });
 
 it('offers network and connector grants only on capable planets for the selected bot', async () => {
