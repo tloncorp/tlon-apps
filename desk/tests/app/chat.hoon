@@ -86,6 +86,7 @@
   =/  =action:dm:c  [~zod (dm-message-from ~dev now.bw verse)]
   ;<  caz=(list card)  bind:m  (do-poke %chat-dm-action-2 !>(action))
   ;<  *  bind:m  (ex-dm-status caz [~zod `%inviting] ~)
+  ;<  ~  bind:m  (ex-scry-result /u/v1/accepted-dm/~zod !>(`?`&))
   ::  ~zod accepts
   ;<  *  bind:m  (set-src ~zod)
   ;<  caz=(list card)  bind:m  (do-poke %chat-dm-rsvp !>([~zod &]))
@@ -99,7 +100,8 @@
   ::  we archive it
   ;<  *  bind:m  (set-src ~dev)
   ;<  caz=(list card)  bind:m  (do-poke %chat-dm-archive !>(~zod))
-  (ex-dm-status caz [~zod `%archive] ~)
+  ;<  *  bind:m  (ex-dm-status caz [~zod `%archive] ~)
+  (ex-scry-result /u/v1/accepted-dm/~zod !>(`?`|))
 ::
 ++  test-dm-status-facts-for-dm-we-receive
   %-  eval-mare
@@ -115,6 +117,7 @@
   ;<  *  bind:m  (ex-dm-status caz [~zod `%invited] ~)
   ::  we decline: the dm is gone
   ;<  *  bind:m  (set-src ~dev)
+  ;<  ~  bind:m  (ex-scry-result /u/v1/accepted-dm/~zod !>(`?`|))
   ;<  caz=(list card)  bind:m  (do-poke %chat-dm-rsvp !>([~zod |]))
   ;<  *  bind:m  (ex-dm-status caz [~zod ~] ~)
   ::  ~zod tries again and this time we accept
@@ -126,7 +129,8 @@
   ;<  *  bind:m  (ex-dm-status caz [~zod `%invited] ~)
   ;<  *  bind:m  (set-src ~dev)
   ;<  caz=(list card)  bind:m  (do-poke %chat-dm-rsvp !>([~zod &]))
-  (ex-dm-status caz [~zod `%done] ~)
+  ;<  *  bind:m  (ex-dm-status caz [~zod `%done] ~)
+  (ex-scry-result /u/v1/accepted-dm/~zod !>(`?`&))
 ::  a dm whose newest message was deleted heads with the newest live one,
 ::  for unbounded and since-bounded requests alike
 ::
