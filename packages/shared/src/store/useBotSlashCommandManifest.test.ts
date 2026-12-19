@@ -324,3 +324,89 @@ describe('resolveBotManifestShipId', () => {
     expect(resolveBotManifestShipId(undefined)).toBeNull();
   });
 });
+
+test('owner controls come from the local roster and stay in the exact DM', () => {
+  const manifest = selectBotSlashCommandManifest({
+    enabled: true,
+    virtual: true,
+    botInfo: claim('openclaw'),
+    channelType: 'dm',
+    published: [
+      'memory',
+      'private',
+      'global',
+      'forget-global',
+      'work',
+      'focus',
+      'pending',
+      'approve',
+      'deny',
+      'owner-listen',
+      'zdr',
+      'proactive',
+      'revoke',
+      'ban',
+      'unban',
+    ],
+  });
+  const commands = manifest?.commands.map((x) => x.command);
+  expect(commands).toEqual(
+    expect.arrayContaining([
+      '/memory',
+      '/private',
+      '/global',
+      '/forget-global',
+      '/work',
+      '/focus',
+      '/pending',
+      '/approve',
+      '/deny',
+      '/owner-listen',
+      '/zdr',
+      '/proactive',
+    ])
+  );
+  for (const command of ['/ban', '/unban', '/revoke'])
+    expect(commands).not.toContain(command);
+  expect(
+    selectBotSlashCommandManifest({
+      enabled: true,
+      virtual: true,
+      channelType: 'chat',
+    })
+  ).toBeNull();
+  const foreign = selectBotSlashCommandManifest({
+    enabled: true,
+    botInfo: claim('harness'),
+    channelType: 'dm',
+  });
+  expect(foreign?.commands.some((x) => x.command === '/global')).toBe(false);
+});
+
+test('filters each local menu by its current grants, including an authoritative empty list', () => {
+  const dm = { enabled: true, virtual: true, channelType: 'dm' as const };
+  const pick = (published?: string[] | null) =>
+    selectBotSlashCommandManifest({ ...dm, published })?.commands.map(
+      (c) => c.command
+    );
+  expect(pick(['work', 'help', 'bogus'])).toEqual(['/help', '/work']);
+  expect(pick(['help'])).toEqual(['/help']);
+  expect(pick([])).toBeUndefined();
+  expect(pick(['bogus'])).toBeUndefined();
+  expect(pick(null)).not.toContain('/work');
+  expect(pick()).toContain('/help');
+  expect(
+    selectBotSlashCommandManifest({
+      ...dm,
+      channelType: 'chat',
+      published: ['work'],
+    })
+  ).toBeNull();
+  expect(
+    selectBotSlashCommandManifest({
+      ...dm,
+      virtual: false,
+      published: ['work'],
+    })
+  ).toBe(staticOpenclaw);
+});
