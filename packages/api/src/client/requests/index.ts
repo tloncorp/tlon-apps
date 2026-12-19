@@ -21,6 +21,8 @@ import {
   trackedPoke,
   trackedPokeNoun,
 } from '../urbit';
+import { getConstants } from '../../types/constants';
+import { harness } from './harness';
 import { activity } from './activity';
 import { base } from './base';
 import { buckets } from './buckets';
@@ -60,6 +62,7 @@ export {
   notes,
   presence,
   reel,
+  harness,
   steward,
 };
 
@@ -75,6 +78,7 @@ export const REGISTRY = {
   lanyard,
   notes,
   presence,
+  harness,
   steward,
   reel,
   base,
@@ -107,6 +111,7 @@ function nameOf(entry: { agent: string; path?: string }) {
 // Read at call time, not when this module loads: a helper can be bound
 // before the capability is known, and tests mock '../urbit' partially.
 const GUARD_FNS: Record<GuardName, () => boolean | null> = {
+  deskSupportsVirtualBots: () => getConstants()?.NATIVE_BOTS === true,
   deskSupportsBuckets: () => getDeskSupportsBucketsState(),
   deskServesRosterPages: () => getDeskServesRosterPagesState(),
   deskSupportsAutomations: () => getDeskSupportsAutomationsState(),

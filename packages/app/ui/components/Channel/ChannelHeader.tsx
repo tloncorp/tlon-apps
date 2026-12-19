@@ -5,7 +5,7 @@ import {
 } from '@tloncorp/shared';
 import { NavigationContext } from '@react-navigation/native';
 import * as db from '@tloncorp/shared/db';
-import { useContact } from '@tloncorp/shared/store';
+import { useContact, useWorkspaceBots } from '@tloncorp/shared/store';
 import { useIsWindowNarrow } from '@tloncorp/ui';
 import {
   Fragment,
@@ -187,6 +187,7 @@ export function ChannelHeader({
   goToEdit,
   goToChatDetails,
   goToProfile,
+  goToBotSettings,
   goToScheduledTasks,
   onToggleContextLens,
   contextLensOpen = false,
@@ -213,6 +214,7 @@ export function ChannelHeader({
   goToChatDetails?: () => void;
   goToProfile?: () => void;
   /** Present in the owner's conversation with their bot. */
+  goToBotSettings?: () => void;
   goToScheduledTasks?: () => void;
   onToggleContextLens?: () => void;
   contextLensOpen?: boolean;
@@ -240,6 +242,10 @@ export function ChannelHeader({
   const chatDescription = useChatDescription(channel, group);
   const bucketsSubtitle = useBucketsChannelSubtitle(channel);
   const currentUserId = useCurrentUserId();
+  const bots = useWorkspaceBots(
+    currentUserId,
+    channel.type === 'chat' ? channel.id : undefined
+  );
 
   // Get contact info for 1:1 DMs - only fetch when we have a valid contact ID
   const dmContactId = channel.type === 'dm' ? channel.contactId : null;
@@ -308,6 +314,16 @@ export function ChannelHeader({
 
     // Single-channel chat group
     if (channel.type === 'chat' && group) {
+      if (bots?.length) {
+        const people = getGroupMemberCount(group);
+        const participants =
+          bots.length > 3
+            ? `${bots.length} bots`
+            : bots.map((bot) => bot.handle).join(' · ');
+        return people > 1
+          ? `${people} members · ${participants}`
+          : `You · ${participants}`;
+      }
       const hasMultipleChannels = (group.channels?.length ?? 0) > 1;
 
       // If it stands for the whole group
@@ -318,8 +334,7 @@ export function ChannelHeader({
         }
         // If it's a single-channel group without explicit title/description, show member count
         const memberCount = getGroupMemberCount(group);
-        const result = `Chat with ${memberCount} members`;
-        return result;
+        return `Chat with ${memberCount} ${memberCount === 1 ? 'member' : 'members'}`;
       }
 
       // For multi-channel groups, check for descriptions first
@@ -366,6 +381,7 @@ export function ChannelHeader({
     channel,
     group,
     bucketsSubtitle,
+    bots,
     chatDescription,
     chatTitle,
     description,
@@ -485,6 +501,14 @@ export function ChannelHeader({
       visible: showSearchButton,
     },
     {
+      id: 'bot-settings',
+      icon: 'Settings',
+      label: 'Bot settings',
+      onPress: goToBotSettings,
+      testID: 'ChannelHeaderBotSettingsButton',
+      visible: !!goToBotSettings,
+    },
+    {
       id: 'scheduled-tasks',
       icon: 'Clock',
       label: 'Scheduled tasks',
@@ -502,8 +526,11 @@ export function ChannelHeader({
     },
     {
       id: 'channel-context-lens',
-      icon: 'RightSidebar',
-      label: 'Toggle context lens',
+      // Project navigation already uses the sidebar icon. The info
+      // circle matches the action beside a delivered bot reply.
+      icon: projectPanel || isWindowNarrow ? 'InfoCircle' : 'RightSidebar',
+      label:
+        projectPanel || isWindowNarrow ? 'Bot runs' : 'Toggle context lens',
       onPress: onToggleContextLens,
       testID: 'ContextLensHeaderButton',
       tint: contextLensActive ? '$positiveActionText' : undefined,

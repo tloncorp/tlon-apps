@@ -1,4 +1,4 @@
-import { getCurrentUserIsHosted } from '@tloncorp/api';
+import { getCurrentUserIsHosted, supportsVirtualBots } from '@tloncorp/api';
 import {
   AnalyticsEvent,
   createDevLogger,
@@ -98,6 +98,10 @@ export default function SettingsScreen() {
     });
   }, [navigationRef, scheduledTasks.botShip]);
 
+  const onPlanetBotsPressed = useCallback(() => {
+    navigationRef.current.navigate('PlanetBots');
+  }, [navigationRef]);
+
   const onPromptFilesPressed = useCallback(() => {
     navigationRef.current.navigate('BotPromptFiles');
   }, [navigationRef]);
@@ -159,6 +163,9 @@ export default function SettingsScreen() {
     onNotificationSettingsPressed: onPushNotifPressed,
     onBlockedUsersPressed,
     onManageAccountPressed,
+    onPlanetBotsPressed: supportsVirtualBots()
+      ? onPlanetBotsPressed
+      : undefined,
     onBotSettingsPressed: hasHostedBot ? onBotSettingsPressed : undefined,
     onScheduledTasksPressed: scheduledTasks.visible
       ? onScheduledTasksPressed

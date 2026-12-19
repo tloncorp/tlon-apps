@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import * as db from '../db';
 import * as domain from '../domain';
 import { useChannelHasBotPost, useContact } from './dbHooks';
+import { useIsVirtualBot, useVirtualBotCommands } from './virtualBots';
 
 type BotRoster = readonly Readonly<
   Pick<db.ChatMember, 'contactId' | 'status'>
@@ -73,8 +74,19 @@ export function resolveBotManifestShipId(
 export function selectBotSlashCommandManifest(args: {
   enabled: boolean;
   botInfo?: string | null;
+  virtual?: boolean;
+  published?: readonly string[] | null;
   channelType: db.Channel['type'] | undefined;
 }): domain.SlashCommandManifest | null {
+  if (args.virtual) {
+    if (args.channelType !== 'dm') return null;
+    const allowed = args.published ? new Set(args.published) : null;
+    const manifest = domain.VIRTUAL_BOT_MANIFEST;
+    const commands = manifest.commands.filter(({ command }) =>
+      allowed ? allowed.has(command.slice(1)) : command !== '/work'
+    );
+    return commands.length ? { ...manifest, commands } : null;
+  }
   if (!args.enabled) {
     return null;
   }
@@ -142,6 +154,11 @@ export const useBotSlashCommandManifest = (
   const enabled = isStructuralBotChannel || (isDm && hasBotPosts === true);
 
   const botShipId = resolveBotManifestShipId(channel, groupBotShipId);
+  const virtual = useIsVirtualBot(currentUserId, botShipId);
+  const published = useVirtualBotCommands(
+    currentUserId,
+    virtual && isDm ? botShipId : null
+  );
   const { data: contact } = useContact({
     id: botShipId ?? '',
     enabled: enabled && !!botShipId,
@@ -151,9 +168,11 @@ export const useBotSlashCommandManifest = (
     () =>
       selectBotSlashCommandManifest({
         enabled,
+        virtual,
+        published,
         botInfo: contact?.botInfo,
         channelType: channel?.type,
       }),
-    [enabled, contact?.botInfo, channel?.type]
+    [enabled, virtual, published, contact?.botInfo, channel?.type]
   );
 };

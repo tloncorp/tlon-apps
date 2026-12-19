@@ -43,8 +43,16 @@ test('permission synchronization is change-driven and trust reads stay small', a
   const refresh = agent.split('++  action-peer-refresh\n')[1].split('\n++  ')[0]
   assert.match(agent, /%peer-refresh\s+\(action-peer-refresh action\)/)
   assert.match(refresh, /=\.\s+state\s+discover-local-mcp\s+sync-peer-access/)
-  const flush = agent.split(/\n[ \t]+finish-event\n/)[1].split(/\n[ \t]*\+\+  on-init\b/)[0]
+  // Check event maintenance and installation separately from the per-bot
+  // switch, which reads the allowed servers for the duration of a turn.
+  const aliases = agent.split(/\n[ \t]+finish-event\n/)[1].split(/\n[ \t]*\+\+  on-init\b/)[0]
+  const flush = aliases.split(/\n[ \t]+room-audience\n/)[0]
+  assert.match(flush, /\n[ \t]+install\n/)
   assert.doesNotMatch(flush, /mcp-server|discover-local-mcp/)
+  assert.doesNotMatch(aliases, /discover-local-mcp/)
+  const select = aliases.split(/\n[ \t]+as-bot\n/)[1].split(/\n[ \t]+as-moon\n/)[0]
+  assert.match(select, /mcp-servers\s+\(approved-servers:fleet v-profile\.u\.engine mcp-servers\)/)
+  assert.match(select, /saved=live-state[\s\S]*provider-keys\s+~\s+mcp-servers\s+~/)
   assert.match(agent, /\?:\s+!=\(0 local-mcp-seen\)\s+state/)
   assert.doesNotMatch(code('harness-peer-trust'), /status\/json|mole|dejs|cron|ledger/)
   assert.match(code('harness-peer-trust'), /peer-trust\/noun/)
@@ -301,10 +309,12 @@ test('Tlon messages are driven by head facts and receipts, never maintenance wak
   assert.match(arm('claimed'), /attempt:\(get-control:hd hands id\)/)
 })
 
-test('every inference turn names the operating ship from the bowl at dispatch', async () => {
+test('inference identifies the operating ship or the selected virtual moon at dispatch', async () => {
   const agent = await readFile(new URL('../desk/app/harness.hoon', import.meta.url), 'utf8')
   const dispatch = agent.split('++  llm-card\n')[1].split('\n++  ')[0]
-  assert.match(dispatch, /identify:hp\s+view\s+kind\s+our\.bowl/)
+  assert.match(dispatch, /identify:hp\s+view\s+kind\s+\?:\(=\(0 moon\.v-profile\) our\.bowl moon\.v-profile\)/)
+  // Only a private virtual turn names the sponsor as its owner.
+  assert.match(dispatch, /\?:\s+!=\(0 moon\.v-profile\)\s+\?~\(w-lane `our\.bowl ~\)/)
   assert.ok(dispatch.indexOf('identify:hp') < dispatch.indexOf('payload-with-images:hp'), 'identity precedes encoding')
   assert.equal((agent.match(/payload(?:-with-images)?:hp\b/g) || []).length, 1, 'llm-card is the only encoding boundary')
   const identify = code('harness-provider').split('++  identify\n')[1].split('\n++  ')[0]

@@ -8,6 +8,27 @@ import type { Entry } from './types';
 // Still bot-facing, and excluded by oxlint/desk-request-scope.json: the bot's
 // own side of automation (the harness feed and its finalize route).
 export const steward = {
+  commands: {
+    kind: 'scry',
+    agent: 'steward',
+    path: '/v1/commands',
+    since: '12.6.0',
+    guardedBy: 'deskSupportsVirtualBots',
+  },
+  commandsFeed: {
+    kind: 'subscribe',
+    agent: 'steward',
+    path: '/v1/commands/lists',
+    since: '12.6.0',
+    guardedBy: 'deskSupportsVirtualBots',
+  },
+  rosterAction: {
+    kind: 'poke',
+    agent: 'steward',
+    mark: 'steward-roster-action-1',
+    since: '12.6.0',
+    guardedBy: 'deskSupportsVirtualBots',
+  },
   automationTasks: {
     kind: 'scry',
     agent: 'steward',

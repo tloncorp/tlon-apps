@@ -42,6 +42,31 @@
   |=  event=@t
   ^-  ?
   =(reaction-prefix (end [3 (met 3 reaction-prefix)] event))
+::  Like the Tlon hand, count at most three reaction turns in a row.
+::  The virtual ledger is per engine. A different DM or thread cannot
+::  reset this limit, and a notification is not a new user message.
+++  admit-reaction
+  |=  [ledger=state:hh sid=@t]
+  ^-  ?
+  =/  events
+    %+  skim  ~(val by observations.ledger)
+    |=  obs=observation:hh
+    ?.  =(sid binding.obs)  |
+    =/  key  (message-event event.obs)
+    ?|  (reacted event.obs)
+        =('~' (end [3 1] key))
+        =('channel-' (end [3 8] key))
+        =('guest-channel-' (end [3 14] key))
+    ==
+  =/  since=@da
+    %+  roll  events
+    |=  [obs=observation:hh at=@da]
+    ?:((reacted event.obs) at (max at at.obs))
+  =/  n=@ud
+    %+  roll  events
+    |=  [obs=observation:hh count=@ud]
+    ?:(&((reacted event.obs) (gte at.obs since)) +(count) count)
+  (lth n 3)
 ::  Harness queues a provider's model list, the reply to a /models command,
 ::  under an event id that starts with .models-prefix. Hand ingress refuses
 ::  actions that use it.

@@ -1,3 +1,4 @@
+import { botRouteLabel } from './botRoute';
 import {
   type ContextLens,
   type ContextLensEvent,
@@ -202,6 +203,7 @@ export function persistenceLabel(event: ContextLensPersistenceEvent) {
 }
 
 export function runKindLabel(lens: ContextLens) {
+  if (lens.runKind === 'cron') return 'Scheduled task';
   const kind =
     lens.runKind ??
     (lens.chatType === 'internal' ? 'internal' : 'conversation');
@@ -234,6 +236,14 @@ export function runMeta(lens: ContextLens) {
 }
 
 export function modelLabel(lens: ContextLens) {
+  if (
+    lens.botRoute !== undefined &&
+    lens.botShip &&
+    lens.visibility === 'owner' &&
+    lens.lensId.startsWith('virtual-')
+  ) {
+    return botRouteLabel(lens.botRoute);
+  }
   return lens.provider || lens.model
     ? [lens.provider, lens.model].filter(Boolean).join(' / ')
     : null;
@@ -325,9 +335,8 @@ export function runMetrics(
     {
       label: 'Model',
       value:
-        lens.provider || lens.model
-          ? [lens.provider, lens.model].filter(Boolean).join(' / ')
-          : 'pending',
+        modelLabel(lens) ??
+        (isFinalStatus(lens.status) ? 'not recorded' : 'pending'),
     },
     { label: 'Runtime', value: formatDuration(lens.lifecycle.durationMs) },
   ];

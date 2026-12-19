@@ -84,6 +84,7 @@ vi.mock('@tloncorp/shared', async () => ({
 vi.mock('@tloncorp/shared/db', () => ({ getChannel: mocks.getChannel }));
 vi.mock('@tloncorp/shared/logic', () => ({}));
 vi.mock('@tloncorp/shared/store', () => ({
+  useWorkspaceBots: () => undefined,
   useOwnBot: () => ({
     botId: null,
     hasBot: false,

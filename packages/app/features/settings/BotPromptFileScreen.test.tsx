@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
 }));
 
+vi.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
 vi.mock('@tloncorp/api', () => ({
   getBotUserIdForUser: () => '~bot',
 }));
@@ -24,6 +25,21 @@ vi.mock('@tloncorp/shared', () => ({
   convertContent: (story: string) => [story],
 }));
 vi.mock('@tloncorp/shared/store', () => ({
+  useVirtualBots: () => ({
+    query: {
+      data: {
+        bots: [
+          {
+            id: '~scout',
+            nickname: 'Scout',
+            prompts: { 'MEMORY.md': 'Use British spelling.' },
+          },
+        ],
+      },
+      isPending: false,
+    },
+    save: mocks.save,
+  }),
   useOwnBot: () => ({
     botId: null,
     hasBot: false,
@@ -329,5 +345,36 @@ describe('BotPromptFileScreen', () => {
       );
     });
     expect(expander(tree).props.mount).not.toBe(before);
+  });
+});
+
+it('sends a full-file MEMORY.md edit to the selected planet bot', async () => {
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(
+      <BotPromptFileScreen
+        navigation={{ goBack: vi.fn() } as never}
+        route={
+          {
+            params: { botShip: '~scout', native: true, name: 'MEMORY.md' },
+          } as never
+        }
+      />
+    );
+  });
+  act(() => byTestID(tree, 'BotPromptFileEdit')[0].props.onPress());
+  const editor = tree.root.find(
+    (node) => (node.type as unknown) === 'EditorSheet'
+  );
+  expect(editor.props.prompt.text).toBe('Use British spelling.');
+  mocks.save.mockResolvedValueOnce({
+    bots: [{ id: '~scout', prompts: { 'MEMORY.md': 'Use metric units.' } }],
+  });
+  await editor.props.planet.save('Use metric units.');
+  expect(mocks.save).toHaveBeenCalledWith({
+    op: 'prompt',
+    bot: '~scout',
+    name: 'MEMORY.md',
+    body: 'Use metric units.',
   });
 });

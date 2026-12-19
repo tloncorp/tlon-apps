@@ -76,6 +76,7 @@ vi.mock('@tloncorp/shared/db', () => ({
 }));
 vi.mock('@tloncorp/shared/logic', () => ({}));
 vi.mock('@tloncorp/shared/store', () => ({
+  useWorkspaceBots: () => undefined,
   useOwnBot: () => ({
     botId: null,
     hasBot: false,

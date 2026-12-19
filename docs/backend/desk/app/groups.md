@@ -34,6 +34,22 @@ As such, the group host keeps a record of ships in three different places:
 1. The set of pending ships. Adding a ship to the pending list automatically generates an invitation and sends it. In addition, the pending entry can be associated with a set of roles. When the ship joins the group, it is automatically granted the recorded roles.
 2. The set of requesting ships. When a ship requests to join the group, it is recorded in the requesting set. An admin member can then grant or deny this request. If the request is granted, the requesting ship will receive an invitation and join the group automatically.
 3. The set of members. Ships which have successfully obtained entry, either via an invitation or an entry request, are recorded in the group seats record. This record persists until a group leaves, or is removed from the group.
+### Owner invitations to local Harness moons
+
+When the owner hosts a group and invites a moon they sponsor, Groups checks
+the moon's class, sponsor, `%vouch` status and current `%steward` runner.
+A vouched bot assigned to `harness` accepts locally. Both the subscriber and
+server invitation paths record the invitation before scheduling a local wake.
+The wake carries the group name, moon and invitation time. It matches the live
+invitation, checks sponsorship again and uses the normal admission and join
+logic. The membership update precedes personal token cleanup. An invitation
+from another admin cannot schedule that wake.
+
+A local bot holds a joined seat and keeps the roles assigned at admission.
+Its moon never boots. Ordinary ships and invitations to groups hosted
+elsewhere keep their existing delivery path. Older invitation records omit
+the inviter, so the owner needs to reissue an outstanding invitation once.
+
 ## 3.2 Revoking group membership
 In addition to a group member leaving the group on their own, an admin can also remove an unwanted group member from the group by kicking them out. However, this does not prevent the removed group member from attempting to join again. See the below section.
 ## 3.3 Group banned list

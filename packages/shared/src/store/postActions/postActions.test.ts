@@ -25,6 +25,7 @@ import {
   editPost,
   editPostUsingDraft,
   finalizeAndSendPost,
+  forwardBucketFile,
   forwardChannel,
   forwardGroup,
   forwardPost,
@@ -2164,6 +2165,61 @@ describe('forwarding a reference', () => {
     await expect(
       forwardGroup({ groupId: '~zod/group', channelId: 'chat/~zod/missing' })
     ).rejects.toThrow();
+  });
+
+  test('forwardBucketFile requires a ready entry and only sends the exact file reference', async () => {
+    const sourceChannelId = 'buckets/~zod/studio-files';
+    const request = { sourceChannelId, entryId: 9, channelId: TEST_CHANNEL };
+    await db.insertChannels([
+      db.buildChannel({ id: sourceChannelId, type: 'buckets' }),
+    ]);
+    await expect(forwardBucketFile(request)).rejects.toThrow(
+      'no longer available'
+    );
+    await db.replaceBucketEntries({
+      channelId: sourceChannelId,
+      revision: 4,
+      entries: [
+        {
+          id: 9,
+          kind: 'file',
+          name: 'Private.md',
+          createdAt: 42,
+          updatedAt: 43,
+          parentId: null,
+          createdBy: '~zod',
+          updatedBy: '~zod',
+          file: {
+            status: 'ready',
+            size: 100,
+            mime: 'text/markdown',
+            objectKey: 'private-key',
+            checksum: null,
+          },
+        },
+      ],
+    });
+    vi.useFakeTimers();
+    updateSession({ startTime: Date.now(), channelStatus: 'active' });
+    vi.mocked(poke).mockResolvedValue(0);
+    const forward = forwardBucketFile(request);
+    await vi.runOnlyPendingTimersAsync();
+    await forward;
+    const posts = await getClient()!.query.posts.findMany({
+      where: (posts, { eq }) => eq(posts.channelId, TEST_CHANNEL),
+    });
+    expect(posts).toHaveLength(1);
+    expect(JSON.parse(posts[0].content as string)).toEqual([
+      {
+        type: 'reference',
+        referenceType: 'bucketFile',
+        channelId: sourceChannelId,
+        entryId: 9,
+      },
+    ]);
+    expect(JSON.stringify(vi.mocked(poke).mock.calls)).not.toMatch(
+      /private-key|Private\.md/
+    );
   });
 
   test('forwardChannel posts a channel cite titled for a notebook', async () => {

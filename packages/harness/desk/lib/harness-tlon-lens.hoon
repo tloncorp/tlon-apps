@@ -18,14 +18,31 @@
       %channel  (address:policy [%channel nest.to ~])
       %notes    (address:policy to)
     ==
+  =/  scheduled  &((~(has by p.base) 'botShip') (~(has by p.base) 'cron'))
   =/  owner-listen=?  (owner-listened:hd event.observation)
   =/  trigger
+    ?:  scheduled  'cron'
     ?:  ?=(%dm -.to)  'dm'
     ?:(owner-listen 'owner-listen' 'unknown')
+  ::  Native fleet events can name a real post. Do not turn a hash,
+  ::  hand operation, synthetic trigger or reaction into a navigation id.
+  =/  message
+    ?.  (~(has by p.base) 'botShip')  event.observation
+    =/  key  (message-event:hd event.observation)
+    ?.  ?-  -.to
+          %dm  =('~' (end [3 1] key))
+          %notes  |
+          %channel
+            %+  lien  `(list @t)`~['channel-' 'draft-channel-' 'review-channel-' 'guest-channel-']
+            |=(prefix=@t =(prefix (end [3 (met 3 prefix)] key)))
+        ==
+      ''
+    ?~  id=(post-id key)  ''
+    (scot %ud u.id)
   =/  details
     %-  pairs:enjs:format
     :~  ['type' %s trigger]
-        ['messageId' %s event.observation]
+        ['messageId' %s message]
         ['authorShip' %s actor.observation]
         ['conversationId' %s conversation]
         ['conversationKind' %s kind]
@@ -34,7 +51,7 @@
     ==
   =/  fields=(list [key=@t value=json])
     :~  ['chatType' `json`[%s kind]]
-        ['runKind' `json`[%s ?:(owner-listen 'owner_listen' 'conversation')]]
+        ['runKind' `json`[%s ?:(scheduled 'cron' ?:(owner-listen 'owner_listen' 'conversation'))]]
         ['trigger' `json`[%s trigger]]
         ['triggerDetails' details]
         ['updatedAt' (stamp:report now)]
@@ -85,6 +102,10 @@
 ++  pointer
   |=  [bot=@p id=@uv blob=(unit @t)]
   ^-  @t
+  (pointer-id bot (scot %uv id) blob)
+++  pointer-id
+  |=  [bot=@p id=@t blob=(unit @t)]
+  ^-  @t
   =/  entries=(list json)
     ?~  blob  ~
     =/  parsed  (de:json:html u.blob)
@@ -94,7 +115,7 @@
     %-  pairs:enjs:format
     :~  ['type' %s 'tlon-context-lens']
         ['version' %n '1']
-        ['lensId' %s (scot %uv id)]
+        ['lensId' %s id]
         ['botShip' %s (scot %p bot)]
     ==
   (en:json:html [%a [entry entries]])

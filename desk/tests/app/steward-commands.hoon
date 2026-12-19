@@ -2,14 +2,15 @@
 ::
 /-  s=steward, sc=steward-commands, pr=steward-prompts, au=steward-automation
 /-  l=steward-lens, g=steward-gateway, lg=logs
+/-  r=steward-roster
 /+  *test-agent
 /=  agent  /app/steward
 /=  action-mark  /mar/steward/commands/action-1
 /=  update-mark  /mar/steward/commands/update-1
 /=  commands-mark  /mar/steward/commands-1
 |%
-+$  state-7
-  $:  %7
++$  state-8
+  $:  %8
       owner=(unit ship)
       bots=(set ship)
       lens=state:v1:l
@@ -17,6 +18,7 @@
       automation=state:v1:au
       prompts=state:v1:pr
       commands=state:v1:sc
+      roster=state:v2:r
   ==
 ::  the shape before the commands module, as released
 ::
@@ -66,14 +68,14 @@
   ;<  *  bind:m  (trust peer)
   (pure:m ~)
 ++  got-state
-  =/  m  (mare ,state-7)
+  =/  m  (mare ,state-8)
   ^-  form:m
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  (pure:m !<(state-7 !<(vase q.res)))
+  (pure:m !<(state-8 !<(vase q.res)))
 ++  got-lists
   =/  m  (mare ,(map ship commands:v1:sc))
   ^-  form:m
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (pure:m lists.commands.st)
 ++  advance-clock
   |=  by=@dr
@@ -186,6 +188,40 @@
   ;<  ~  bind:m  (ex-cards caz ~[(ex-update [%set ~dev ~])])
   ;<  lists=(map ship commands:v1:sc)  bind:m  got-lists
   (ex-equal !>((~(get by lists) ~dev)) !>(`*commands:v1:sc))
+::
+::  A local engine can supply only an owner-only list for its own
+::  roster entry. It cannot claim the planet or a trusted remote bot.
+::
+++  test-commands-virtual-cannot-overwrite-another-list
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  *  bind:m  (project listed)
+  ;<  caz=(list card)  bind:m
+    (do-poke %steward-commands-update-1 !>(`update:v1:sc`[%set ~dev ~[allow]]))
+  ;<  ~  bind:m  (ex-cards caz ~)
+  ;<  caz=(list card)  bind:m
+    (do-poke %steward-commands-update-1 !>(`update:v1:sc`[%set peer ~[allow]]))
+  ;<  ~  bind:m  (ex-cards caz ~)
+  ;<  caz=(list card)  bind:m
+    (do-poke %steward-commands-update-1 !>(`update:v1:sc`[%gone ~dev]))
+  ;<  ~  bind:m  (ex-cards caz ~)
+  ;<  lists=(map ship commands:v1:sc)  bind:m  got-lists
+  (ex-equal !>(lists) !>((my ~[[~dev listed]])))
+::
+++  test-commands-virtual-refuses-foreign-source
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  ~  bind:m  (configure peer)
+  ;<  ~  bind:m
+    %-  ex-fail
+    %-  (do-as peer)
+    (do-poke %steward-commands-update-1 !>(`update:v1:sc`[%set peer ~[allow]]))
+  ;<  lists=(map ship commands:v1:sc)  bind:m  got-lists
+  (ex-equal !>(lists) !>(*(map ship commands:v1:sc)))
 ::
 ++  test-commands-project-rejects-foreign-source
   %-  eval-mare
@@ -407,7 +443,7 @@
         (ex-list-leave peer)
         (ex-local [%gone peer])
     ==
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (ex-equal !>(commands.st) !>(*state:v1:sc))
 ::
 ::  a bot that never sent a list leaves no entry to report gone
@@ -470,7 +506,7 @@
   ;<  ~  bind:m  (advance-clock ~m2)
   ;<  *  bind:m  (do-rewatch-wake-at peer (add ~2024.1.1 ~m3))
   ;<  *  bind:m  (do-bot-sign peer [%watch-ack ~])
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (ex-equal !>(rewatch.commands.st) !>(*(map ship [attempt=@ud wake=@da])))
 ::
 ::  a %trust-bot re-poked during the backoff watches again, and that
@@ -503,7 +539,7 @@
   ;<  caz=(list card)  bind:m  (do-load agent ~)
   (ex-cards caz ~[ex-eyre-connect (ex-list-watch peer)])
 ::
-::  a %6 state loads as %7 with every other slice as it was, and the bots
+::  a %6 state loads as %8 with every other slice as it was, and the bots
 ::  it already trusted get their watch. our own ship gets none
 ::
 ++  test-commands-migrate-state-6-watches-trusted-bots
@@ -511,7 +547,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   =/  old=state-6
     [%6 `peer (sy ~[peer ~dev]) lens.st gateway.st automation.st prompts.st]
   ;<  caz=(list card)  bind:m  (do-load agent `!>(old))
@@ -522,9 +558,9 @@
         (ex-task /prompts/files/(scot %p peer) [peer %steward] %watch /v1/prompts/files)
         (ex-list-watch peer)
     ==
-  ;<  after=state-7  bind:m  got-state
+  ;<  after=state-8  bind:m  got-state
   %+  ex-equal  !>(after)
-  !>(`state-7`[%7 owner.old bots.old lens.old gateway.old automation.old prompts.old *state:v1:sc])
+  !>(`state-8`[%8 owner.old bots.old lens.old gateway.old automation.old prompts.old *state:v1:sc *state:v2:r])
 ::
 ::  the scry serves every list under its own mark; its json is keyed by
 ::  ship, keeps each list's order and leaves an empty hint out

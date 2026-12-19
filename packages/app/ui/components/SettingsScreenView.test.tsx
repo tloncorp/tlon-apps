@@ -129,3 +129,15 @@ describe('SettingsScreenView usage section', () => {
     expect(findSection(tree, 'usage')).toBeUndefined();
   });
 });
+
+it('makes planet bots reachable without a hosting session or hosted bot', async () => {
+  const onPlanetBotsPressed = vi.fn();
+  const tree = await render({
+    botEnabled: false,
+    onScheduledTasksPressed: undefined,
+    onPlanetBotsPressed,
+  });
+  expect(botLinkRows(tree).map((row) => row.key)).toEqual(['planet-bots']);
+  botLinkRows(tree)[0].onPress?.();
+  expect(onPlanetBotsPressed).toHaveBeenCalledOnce();
+});

@@ -4,6 +4,10 @@
 /-  h=harness
 /+  hp=harness-provider
 |%
+::  Optional inference on the local machine. This credential authenticates
+::  only the container's loopback listener. Claude Code owns its own login.
+++  local-claude-url  'http://127.0.0.1:12924/v1/chat/completions'
+++  local-claude-models  'http://127.0.0.1:12924/v1/models'
 ++  device-url  'https://chatgpt.com/backend-api/codex/responses'
 ++  codex-release-url  'https://registry.npmjs.org/@openai%2fcodex/latest'
 ++  catalog-prefix  'https://chatgpt.com/backend-api/codex/models?client_version='
@@ -42,6 +46,18 @@
 ++  xai-models  'https://cli-chat-proxy.grok.com/v1/models'
 ++  xai-route
   |=(url=@t |(=(url xai-url) =(url xai-models)))
+::  Compatibility level for Grok Build's Responses protocol, pinned
+::  to the tested @xai-official/grok release. The proxy accepts a
+::  catalog lookup without this header but rejects inference with 426.
+++  grok-version  '1.0.116'
+++  grok-headers
+  |=  [url=@t extra=(list [name=@t value=@t])]
+  ^-  (list [name=@t value=@t])
+  ?.  (xai-route url)  extra
+  :-  ['x-grok-client-version' grok-version]
+  %+  skim  extra
+  |=  [name=@t value=@t]
+  !=('x-grok-client-version' (crip (cass (trip name))))
 ++  device-catalog
   |=  url=@t
   ^-  ?
@@ -52,6 +68,7 @@
   |=(url=@t |(=(url device-url) (device-catalog url)))
 ++  credential-for-url
   |=  url=@t
+  ?:  =(local-claude-url url)  'claude-code'
   ?:  =(basic-url:hp url)  'basic'
   ?:  (device-route url)  'openai-device'
   ?:  (xai-route url)  'xai-device'
@@ -105,6 +122,8 @@
   =/  provider  (provider-for-url:hp url.config)
   ?:  &(zdr.config !=('openrouter' provider))
     `'Zero data retention routing requires OpenRouter. Change the provider or privacy setting.'
+  ?:  =(local-claude-url url.config)
+    ?:(=('' (key keys 'claude-code')) `'Connect the local Claude Code client.' ~)
   ?.  |(=('openai' provider) =('anthropic' provider) =('xai' provider))  ~
   ?:  |(!=('' key.config) !=('' (key keys (credential-for-config config))))  ~
   ?:  =('xai' provider)
@@ -144,12 +163,16 @@
     |=  [name=@t value=@t]
     ?!  %-  ~(has in (silt ~['authorization' 'x-api-key' 'chatgpt-account-id']))
         (crip (cass (trip name)))
+  ?:  (xai-route url)  (grok-headers url extra)
   =/  account  (key keys 'openai-account')
   ?.  &((device-route url) !=('' account))  extra
   [['chatgpt-account-id' account] extra]
 ++  request-headers
   |=  [keys=(map @t @t) config=config:h token=@t]
   ^-  (list [name=@t value=@t])
+  ?:  =(local-claude-url url.config)
+    ?:  =('' token)  ~
+    ~[['authorization' (cat 3 'Bearer ' token)]]
   =/  extra  (headers keys url.config headers.config)
   =/  native  (anthropic-route:hp url.config)
   =?  extra  native

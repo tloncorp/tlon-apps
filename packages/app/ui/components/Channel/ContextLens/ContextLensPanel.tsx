@@ -1,6 +1,8 @@
+import { LensButton } from './LensButton';
+import { isPlanetRun } from '@tloncorp/api';
 import { lensRunMatchesChannel } from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
-import { Icon, Pressable } from '@tloncorp/ui';
+import { Icon } from '@tloncorp/ui';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ScrollView,
@@ -11,7 +13,18 @@ import {
   getTokens,
 } from 'tamagui';
 
+import { useLensMessageNavigation } from '../../../../features/lens/useLensMessageNavigation';
 import { CopyRawPayloadButton } from './CopyRawPayloadButton';
+import {
+  PlanetRunList,
+  RunAttribution,
+  type RunTarget,
+} from './RunAttribution';
+import {
+  type ConversationRunIndex,
+  isRunning,
+  laggingRunSource,
+} from './useConversationRunIndex';
 import { RecentRunList } from './RecentRunList';
 import { RunInspector } from './RunInspector';
 import { RunSummary } from './RunSummary';
@@ -26,6 +39,8 @@ import {
   FINAL_STATUSES,
   type LensStreamState,
   lensFromRunPayload,
+  uniqueRunAuthors,
+  runIdentity,
 } from './types';
 import {
   liveEventMatchesChannel,
@@ -59,20 +74,6 @@ function preferred(
   fallback: ContextLensEvent
 ): ContextLensEvent {
   return candidate && prefersEvent(candidate, fallback) ? candidate : fallback;
-}
-
-function findEventForLensId(events: ContextLensEvent[], lensId: string) {
-  return [...events].reverse().find((event) => event.lens.lensId === lensId);
-}
-
-function findEventForMessage(
-  events: ContextLensEvent[],
-  selected: ContextLensSelectedMessage
-) {
-  if (selected.lensId) {
-    return findEventForLensId(events, selected.lensId);
-  }
-  return undefined;
 }
 
 type LookupStatus = 'idle' | 'loading' | 'missing' | 'error';
@@ -145,7 +146,7 @@ function InspectingBanner({
           {value}
         </SizableText>
       </YStack>
-      <Pressable
+      <LensButton
         onPress={onClear}
         cursor="pointer"
         flexShrink={0}
@@ -155,27 +156,32 @@ function InspectingBanner({
         <SizableText size="$s" color="$positiveActionText">
           Latest
         </SizableText>
-      </Pressable>
+      </LensButton>
     </XStack>
   );
 }
 
 export function ContextLensPanel({
+  local,
   events,
   streamStatus,
   selectedMessage,
   onClearSelectedMessage,
   channelId,
+  threadId,
   topInset = 0,
 }: {
+  local: ConversationRunIndex;
   events: ContextLensEvent[];
   streamStatus: LensStreamState['status'];
   selectedMessage?: ContextLensSelectedMessage | null;
   onClearSelectedMessage?: () => void;
   channelId?: string;
+  threadId?: string;
   topInset?: number;
 }) {
   const gatewayConfig = useContextLensGatewayConfig();
+  const [pinned, setPinned] = useState<RunTarget | null>(null);
   const [selectedRun, setSelectedRun] = useState<ContextLensEvent | null>(null);
   const [runHistoryOpen, setRunHistoryOpen] = useState(false);
   const [visibleRunCount, setVisibleRunCount] = useState(8);
@@ -192,23 +198,29 @@ export function ContextLensPanel({
   const recentRunsQuery = store.useRecentContextLensRuns(
     channelId ? CHANNEL_FILTER_RUN_LIMIT : undefined
   );
-  const botShipByLensId = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const row of recentRunsQuery.data ?? []) {
-      map.set(row.lensId, row.botShip);
-    }
-    return map;
-  }, [recentRunsQuery.data]);
-  // both sources are global; when the panel is scoped to a channel, filter to
-  // runs belonging to it so an unrelated DM/group run can't take over the view
+  const botShipByLensId = useMemo(
+    () => uniqueRunAuthors(recentRunsQuery.data ?? []),
+    [recentRunsQuery.data]
+  );
+  // Gateway events can arrive before a synced author. Never attribute a
+  // colliding id to the last row we happened to receive.
   const liveRuns = useMemo(
     () =>
-      channelId
-        ? allLiveRuns.filter((event) =>
-            liveEventMatchesChannel(event, channelId, botShipByLensId)
-          )
-        : allLiveRuns,
-    [allLiveRuns, channelId, botShipByLensId]
+      allLiveRuns.flatMap((event) => {
+        const botShip =
+          event.botShip ??
+          event.lens.botShip ??
+          botShipByLensId.get(event.lens.lensId);
+        if (botShip === '' || (threadId && event.lens.threadId !== threadId))
+          return [];
+        if (
+          channelId &&
+          !liveEventMatchesChannel(event, channelId, botShipByLensId)
+        )
+          return [];
+        return [{ ...event, botShip }];
+      }),
+    [allLiveRuns, channelId, threadId, botShipByLensId]
   );
   const runs = useMemo(() => {
     const synced: ContextLensEvent[] = (recentRunsQuery.data ?? []).flatMap(
@@ -217,35 +229,51 @@ export function ContextLensPanel({
           return [];
         }
         const lens = lensFromRunPayload(row.payload);
-        return lens
-          ? [{ seq: 0, at: lens.updatedAt, phase: 'sync', lens }]
+        return lens &&
+          !isPlanetRun(lens.lensId) &&
+          (!threadId || lens.threadId === threadId)
+          ? [
+              {
+                seq: 0,
+                at: lens.updatedAt,
+                phase: 'sync',
+                lens,
+                botShip: row.botShip,
+              },
+            ]
           : [];
       }
     );
-    // merge both sources by lensId, keeping the more authoritative record
+    // merge both sources by bot and run id, keeping the more authoritative record
     const byLensId = new Map<string, ContextLensEvent>();
     const consider = (event: ContextLensEvent) => {
-      const existing = byLensId.get(event.lens.lensId);
+      const existing = byLensId.get(runIdentity(event));
       if (!existing || prefersEvent(event, existing)) {
-        byLensId.set(event.lens.lensId, event);
+        byLensId.set(runIdentity(event), event);
       }
     };
     liveRuns.forEach(consider);
     synced.forEach(consider);
     return [...byLensId.values()].sort((left, right) => right.at - left.at);
-  }, [liveRuns, recentRunsQuery.data, channelId]);
+  }, [liveRuns, recentRunsQuery.data, channelId, threadId]);
   const selectedMessageKey = selectedMessage
     ? `${selectedMessage.lensId ?? ''}/${selectedMessage.authorId ?? ''}/${selectedMessage.id}`
     : null;
 
   useEffect(() => {
     if (selectedMessageKey) {
+      setPinned(null);
       setSelectedRun(null);
     }
   }, [selectedMessageKey]);
 
   const selectedEvent = selectedMessage
-    ? findEventForMessage(events, selectedMessage)
+    ? liveRuns.find(
+        (event) =>
+          event.lens.lensId === selectedMessage.lensId &&
+          !!event.botShip &&
+          event.botShip === selectedMessage.botShip
+      )
     : undefined;
   const selectedLookupEvent =
     selectedMessage && lookupResult?.key === selectedMessageKey
@@ -253,6 +281,7 @@ export function ContextLensPanel({
           seq: 0,
           at: lookupResult.lens.updatedAt,
           phase: 'lookup',
+          botShip: selectedMessage.botShip ?? undefined,
           lens: lookupResult.lens,
         } satisfies ContextLensEvent)
       : undefined;
@@ -261,7 +290,7 @@ export function ContextLensPanel({
   // staying pinned to the stale snapshot captured at selection time. Fall back
   // to the frozen selection if it has aged out of the list.
   const selectedRunEvent = selectedRun
-    ? (runs.find((event) => event.lens.lensId === selectedRun.lens.lensId) ??
+    ? (runs.find((event) => runIdentity(event) === runIdentity(selectedRun)) ??
       selectedRun)
     : undefined;
   // prefer the more authoritative of the live event and the synced lookup so a
@@ -270,16 +299,91 @@ export function ContextLensPanel({
     selectedEvent && selectedLookupEvent
       ? preferred(selectedEvent, selectedLookupEvent)
       : (selectedEvent ?? selectedLookupEvent);
-  const panelMode = selectedRun ? 'run' : selectedMessage ? 'selected' : 'live';
-  const latest =
-    panelMode === 'run'
+  const panelMode =
+    selectedRun || pinned ? 'run' : selectedMessage ? 'selected' : 'live';
+  const messageTarget =
+    selectedMessage?.lensId &&
+    isPlanetRun(selectedMessage.lensId) &&
+    selectedMessage.botShip
+      ? { botShip: selectedMessage.botShip, lensId: selectedMessage.lensId }
+      : null;
+  const latestLocal = local.rows[0];
+  const followLocal =
+    latestLocal &&
+    (isRunning(latestLocal) || !runs[0] || latestLocal.createdAt >= runs[0].at);
+  const target =
+    messageTarget ??
+    (selectedMessage
+      ? null
+      : (pinned ?? (!selectedRun && followLocal ? latestLocal : null)));
+  const detail = store.useContextLensRun({
+    botShip: target?.botShip ?? '',
+    lensId: target?.lensId ?? '',
+    enabled: !!target,
+  });
+  const snapshot =
+    target &&
+    detail.data &&
+    !detail.isError &&
+    detail.data.botShip === target.botShip &&
+    detail.data.lensId === target.lensId
+      ? lensFromRunPayload(detail.data.payload)
+      : null;
+  // The selected detail and the list are independent owner reads. Refresh
+  // the lagging side once on a phase change. Never show a stale active
+  // card, or claim a successful outcome before its receipt arrives.
+  const row =
+    target &&
+    local.rows.find(
+      (item) => item.botShip === target.botShip && item.lensId === target.lensId
+    );
+  const mismatch =
+    row && snapshot ? laggingRunSource(row, snapshot.status) : null;
+  const refetchList = local.refetch;
+  const refetchDetail = detail.refetch;
+  const targetId = target?.lensId;
+  const targetShip = target?.botShip;
+  useEffect(() => {
+    if (!targetId || !targetShip) return;
+    if (mismatch === 'list') void refetchList();
+    if (mismatch === 'detail') void refetchDetail();
+  }, [mismatch, targetId, targetShip, refetchList, refetchDetail]);
+  const projected: ContextLensEvent | undefined =
+    snapshot &&
+    !mismatch &&
+    target &&
+    (!channelId || snapshot.triggerDetails?.conversationId === channelId) &&
+    (!threadId ||
+      snapshot.threadId === threadId ||
+      selectedMessage?.id === threadId)
+      ? {
+          seq: 0,
+          at: snapshot.updatedAt,
+          phase: 'local',
+          lens: snapshot,
+          botShip: target.botShip,
+        }
+      : undefined;
+  const latest = target
+    ? projected
+    : panelMode === 'run'
       ? selectedRunEvent
       : panelMode === 'selected'
         ? selectedDetail
         : runs[0];
-  const eventTrail = latest
-    ? events.filter((event) => event.lens.lensId === latest.lens.lensId)
-    : [];
+  const openMessage = useLensMessageNavigation(
+    latest?.botShip ?? latest?.lens.botShip ?? ''
+  );
+  const eventTrail =
+    latest && !target
+      ? events.filter(
+          (event) =>
+            event.lens.lensId === latest.lens.lensId &&
+            (event.botShip ??
+              event.lens.botShip ??
+              botShipByLensId.get(event.lens.lensId)) === latest.botShip
+        )
+      : [];
   const hasActiveRun = latest ? !FINAL_STATUSES.has(latest.lens.status) : false;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -293,17 +397,19 @@ export function ContextLensPanel({
   const runTimeline = latest
     ? buildRunTimeline(eventTrail.length ? eventTrail : [latest], latest, now)
     : [];
-  const activeCount = runs.filter(
-    (event) => !FINAL_STATUSES.has(event.lens.status)
-  ).length;
+  const activeCount =
+    local.rows.filter(isRunning).length +
+    runs.filter((event) => !FINAL_STATUSES.has(event.lens.status)).length;
   const followLatest = panelMode === 'live';
 
   const followLatestRun = () => {
+    setPinned(null);
     setSelectedRun(null);
     onClearSelectedMessage?.();
   };
 
   const selectRun = (event: ContextLensEvent) => {
+    setPinned(null);
     setSelectedRun(event);
     setRunHistoryOpen(false);
     onClearSelectedMessage?.();
@@ -316,6 +422,7 @@ export function ContextLensPanel({
     // to a stale in-flight snapshot instead of the finalized synced row.
     if (
       !selectedMessage ||
+      (selectedMessage.lensId && isPlanetRun(selectedMessage.lensId)) ||
       (selectedEvent && FINAL_STATUSES.has(selectedEvent.lens.status))
     ) {
       setLookupResult(null);
@@ -347,7 +454,11 @@ export function ContextLensPanel({
           return lens;
         }
       }
-      if (gatewayConfig) {
+      if (
+        gatewayConfig &&
+        !isPlanetRun(lensId) &&
+        botShipByLensId.get(lensId) === botShip
+      ) {
         return fetchContextLensRun(gatewayConfig, lensId, controller.signal);
       }
       return null;
@@ -374,7 +485,13 @@ export function ContextLensPanel({
     return () => {
       controller.abort();
     };
-  }, [gatewayConfig, selectedEvent, selectedMessage, selectedMessageKey]);
+  }, [
+    gatewayConfig,
+    selectedEvent,
+    selectedMessage,
+    selectedMessageKey,
+    botShipByLensId,
+  ]);
 
   return (
     <YStack
@@ -400,7 +517,9 @@ export function ContextLensPanel({
                 ? 'Selected run'
                 : activeCount
                   ? `${activeCount} live ${activeCount === 1 ? 'run' : 'runs'}`
-                  : 'Run inspector'}
+                  : local.loading
+                    ? 'Loading bot runs…'
+                    : 'Run inspector'}
           </SizableText>
         </YStack>
         <XStack alignItems="center" gap="$xs" flexShrink={0}>
@@ -434,27 +553,45 @@ export function ContextLensPanel({
         </XStack>
       </XStack>
 
-      {panelMode === 'selected' ? (
+      {target || latest?.botShip ? (
+        <XStack
+          alignItems="center"
+          justifyContent="space-between"
+          gap="$s"
+          minWidth={0}
+        >
+          <RunAttribution botShip={target?.botShip ?? latest?.botShip ?? ''} />
+          {!followLatest ? (
+            <LensButton onPress={followLatestRun} cursor="pointer" padding="$s">
+              <SizableText size="$s" color="$positiveActionText">
+                Latest
+              </SizableText>
+            </LensButton>
+          ) : null}
+        </XStack>
+      ) : panelMode !== 'live' ? (
         <InspectingBanner
           label="Inspecting"
-          value={`${selectedMessage?.authorId ? `${selectedMessage.authorId}/` : ''}${selectedMessage?.id ?? ''}`}
-          onClear={onClearSelectedMessage}
-        />
-      ) : null}
-
-      {panelMode === 'run' ? (
-        <InspectingBanner
-          label="Inspecting run"
-          value={selectedRun?.lens.lensId ?? ''}
+          value={selectedMessage?.id ?? selectedRun?.lens.lensId ?? ''}
           onClear={followLatestRun}
         />
       ) : null}
 
       <ScrollView showsVerticalScrollIndicator={false}>
         <YStack gap="$l" paddingBottom="$2xl">
+          <PlanetRunList
+            rows={local.rows}
+            target={target}
+            compact
+            onSelect={({ botShip, lensId }) => {
+              setSelectedRun(null);
+              setPinned({ botShip, lensId });
+              onClearSelectedMessage?.();
+            }}
+          />
           <RecentRunList
             runs={runs}
-            activeLensId={latest?.lens.lensId}
+            activeLensId={latest ? runIdentity(latest) : null}
             followLatest={followLatest}
             expanded={runHistoryOpen}
             visibleCount={visibleRunCount}
@@ -466,17 +603,22 @@ export function ContextLensPanel({
             }
           />
 
-          {panelMode === 'selected' && !latest ? (
+          {target && !latest ? (
+            <SizableText size="$s" color="$secondaryText">
+              {mismatch
+                ? 'Updating run…'
+                : detail.isLoading
+                  ? 'Loading bot run…'
+                  : 'This bot run is unavailable.'}
+            </SizableText>
+          ) : panelMode === 'selected' && !latest ? (
             <EmptySelectedRun lookupStatus={lookupStatus} />
           ) : latest ? (
             <RunSummary
               lens={latest.lens}
               onRetry={(() => {
                 const lensId = latest.lens.lensId;
-                const botShip =
-                  botShipByLensId.get(lensId) ??
-                  selectedMessage?.botShip ??
-                  null;
+                const botShip = latest.botShip ?? latest.lens.botShip;
                 return botShip
                   ? () => store.retryLensRun({ botShip, lensId })
                   : undefined;
@@ -495,7 +637,11 @@ export function ContextLensPanel({
             >
               <Icon type="Command" color="$positiveActionText" />
               <SizableText size="$m" color="$secondaryText" textAlign="center">
-                Waiting for the next bot run
+                {local.error
+                  ? 'Could not load bot runs'
+                  : local.loading
+                    ? 'Loading bot runs…'
+                    : 'Waiting for the next bot run'}
               </SizableText>
             </YStack>
           )}
@@ -506,7 +652,14 @@ export function ContextLensPanel({
             </InspectorSection>
           ) : null}
 
-          {latest ? <RunInspector lens={latest.lens} /> : null}
+          {latest ? (
+            <RunInspector
+              lens={latest.lens}
+              onPressMessage={
+                latest.botShip || latest.lens.botShip ? openMessage : undefined
+              }
+            />
+          ) : null}
         </YStack>
       </ScrollView>
     </YStack>

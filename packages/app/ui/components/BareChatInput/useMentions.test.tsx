@@ -24,8 +24,17 @@ const chatId = '~sampel-palnet';
 let renderer: ReactTestRenderer;
 let result: ReturnType<typeof useMentions>;
 
-function Harness() {
-  result = useMentions({ chatId, roleOptions: [] });
+function Harness({ enrolled = false }: { enrolled?: boolean }) {
+  result = useMentions({
+    chatId,
+    roleOptions: [],
+    botParticipants: enrolled
+      ? [
+          { id: '~nec', handle: '@Scout', nickname: 'Scout', mode: 'mentions' },
+          { id: '~bud', handle: '@Quill', nickname: 'Quill', mode: 'all' },
+        ]
+      : undefined,
+  });
   return null;
 }
 
@@ -215,4 +224,17 @@ test('replacing a query in a sentence keeps one separator and checks the caret',
     text: 'Hi ~sampel-palnet tomorrow',
     cursorPosition: 18,
   });
+});
+
+test('local workspace bots are mention suggestions only for enrolled chats', () => {
+  act(() => renderer.update(<Harness enrolled />));
+  type('@Qui');
+  expect(result.validOptions[0]).toMatchObject({
+    id: '~bud',
+    title: 'Quill',
+    type: 'contact',
+  });
+  expect(result.validOptions.some((o) => o.id === '~nec')).toBe(false);
+  act(() => renderer.update(<Harness />));
+  expect(result.validOptions.some((o) => o.id === '~bud')).toBe(false);
 });

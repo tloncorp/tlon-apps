@@ -1,5 +1,7 @@
+import { isDmChannelId } from '@tloncorp/api/client';
 import { createDevLogger } from '@tloncorp/shared';
 import * as store from '@tloncorp/shared/store';
+import { useEffect } from 'react';
 
 import { useCurrentUserId } from './useCurrentUser';
 
@@ -46,4 +48,16 @@ export async function ensureBotDmChannel(channelId: string) {
   } catch (error) {
     logger.trackError('Failed to create the bot DM channel', error);
   }
+}
+
+// A direct link can open on a different device before a bot's first
+// message exists. Only create the same local pending row as Message would
+// for an exact member of this account's virtual roster. No message is sent.
+export function useVirtualBotDmLink(owner: string, missing: string | null) {
+  const candidate = missing && isDmChannelId(missing) ? missing : null;
+  const roster = store.useVirtualBotIds(owner, !!candidate);
+  const target = candidate && roster?.includes(candidate) ? candidate : null;
+  useEffect(() => {
+    if (owner && target) void ensureBotDmChannel(target);
+  }, [owner, target]);
 }

@@ -8,6 +8,16 @@
           =('rate-limit' kind:(describe:failure 'http error 429: secret'))
           =('permission' kind:(describe:failure 'http error 403: secret'))
       ==
+++  test-upgrade-is-owner-actionable-without-repeating-the-provider-body
+  =/  msg  (public-message:failure 'http error 426: Grok CLI outdated private-payload')
+  =/  kind  (need (kind-of:failure msg))
+  %-  expect
+  !>  ?&  =('upgrade' kind)
+          (~(has in lasting-kinds:failure) kind)
+          (~(has in owner-kinds:failure) kind)
+          !(contains:failure msg 'private-payload')
+          !(contains:failure msg 'sign in')
+      ==
 ++  test-an-empty-answer-is-described-as-a-response-failure
   (expect-eq !>('response') !>(kind:(describe:failure empty-answer:hl)))
 ++  test-private-provider-error-is-not-published

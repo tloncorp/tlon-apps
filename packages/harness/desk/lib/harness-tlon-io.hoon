@@ -243,7 +243,12 @@
     [channel.event content.event]
   =/  found  (channel-message event)
   ?~  found  ~
-  =*  msg  u.found
+  (verified-message who nest story u.found)
+::  The room hand already read the exact original at v5. Both paths
+::  verify the same native payload and use the sender's stable proof id.
+++  verified-message
+  |=  [who=@p nest=nest:dv story=story:v10:dv msg=message:proof]
+  ^-  (unit [id=@uv at=@da])
   =/  memo=memo:v10:dv
     ?:(?=(%post -.msg) -.essay.msg -.reply-essay.msg)
   ?.  =(story content.memo)  ~

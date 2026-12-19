@@ -10,7 +10,10 @@ import {
   vi,
 } from 'vitest';
 
-import { ChannelLinkReferenceLoader } from './ContentReference';
+import {
+  ChannelLinkReferenceLoader,
+  BucketFileReferenceLoader,
+} from './ContentReference';
 
 const mocks = vi.hoisted(() => ({
   channel: undefined as undefined | Record<string, unknown>,
@@ -19,10 +22,17 @@ const mocks = vi.hoisted(() => ({
     onPressChannelRef?: (channel: unknown) => void;
     onPressGroupRef?: (group: unknown) => void;
   },
-  referenceProps: [] as Array<{ onPress?: () => void }>,
+  referenceProps: [] as Array<{ onPress?: () => void; hasData?: boolean }>,
+  dispatch: vi.fn(),
+  bucket: {
+    entries: [{ entryId: 4, name: 'Brief.md', kind: 'file', status: 'ready' }],
+  },
 }));
 
 vi.mock('@tloncorp/shared/store', () => ({
+  useBucket: () => ({ data: mocks.bucket }),
+  useChannel: () => ({ data: mocks.channel }),
+  useGroup: () => ({ data: mocks.group }),
   useChannelPreview: () => ({ data: mocks.channel, isLoading: false }),
   useGroupPreview: () => ({ data: mocks.group }),
   useNoteReference: () => ({}),
@@ -47,7 +57,10 @@ vi.mock('./Reference', () => {
   };
 });
 
-vi.mock('@react-navigation/native', () => ({ useNavigation: () => ({}) }));
+vi.mock('@react-navigation/native', () => ({
+  useNavigation: () => ({ dispatch: mocks.dispatch }),
+  StackActions: { push: (name: string, params: unknown) => ({ name, params }) },
+}));
 vi.mock('@tloncorp/api/urbit', () => ({ getChannelType: () => 'chat' }));
 vi.mock('@tloncorp/shared/db', () => ({}));
 vi.mock('@tloncorp/shared/domain', () => ({}));
@@ -115,6 +128,45 @@ describe('ChannelLinkReferenceLoader', () => {
       onPressChannelRef: vi.fn(),
       onPressGroupRef: vi.fn(),
     };
+  });
+
+  it('resolves Bucket entries through membership and a ready local manifest', () => {
+    const source = 'buckets/~zod/work';
+    const view = (entryId = 4, openOnPress = true) => {
+      let tree: ReturnType<typeof create>;
+      act(() => {
+        tree = create(
+          <BucketFileReferenceLoader
+            channelId={source}
+            entryId={entryId}
+            openOnPress={openOnPress}
+          />
+        );
+      });
+      act(() => tree!.unmount());
+      return mocks.referenceProps.at(-1)!;
+    };
+    mocks.channel = {
+      id: source,
+      groupId,
+      type: 'buckets',
+      currentUserIsMember: true,
+    };
+    const full = view();
+    expect(full.hasData).toBe(true);
+    full.onPress!();
+    expect(mocks.dispatch).toHaveBeenCalledWith({
+      name: 'BucketFile',
+      params: { channelId: source, groupId, entryId: 4 },
+    });
+    expect(view(4, false).onPress).toBeUndefined();
+    expect(view(5).hasData).toBe(false);
+    mocks.group = { id: groupId, currentUserIsMember: false };
+    expect(view().onPress).toBeUndefined();
+    expect(view().hasData).toBe(false);
+    mocks.group = { id: groupId, currentUserIsMember: true };
+    mocks.channel.currentUserIsMember = false;
+    expect(view().hasData).toBe(false);
   });
 
   it('opens a readable channel for a group member', () => {

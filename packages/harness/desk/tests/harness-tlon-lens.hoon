@@ -1,5 +1,7 @@
-/-  t=harness-tlon, hh=harness-hand
-/+  *test, lens=harness-tlon-lens, migration=harness-tlon-migrate, clock=harness-tlon-clock
+/-  t=harness-tlon, hh=harness-hand, h=harness
+/+  providers=harness-fleet-providers, policy=harness-defaults
+/+  timer=harness-schedule, hand=harness-hand
+/+  *test, lens=harness-tlon-lens, fleet=harness-fleet-lens, migration=harness-tlon-migrate, clock=harness-tlon-clock
 |%
 ++  field
   |=  [value=json key=@t]
@@ -19,9 +21,103 @@
       (expect-eq !>(`json`[%s '~bud']) !>((field (field report 'triggerDetails') 'conversationId')))
   ==
 ::
-::  A run the owner rule alone let in is reported as owner-listen; any
-::  other channel run, a reaction's and a DM's keep their kind and trigger.
+++  test-run-provider-is-bounded-by-the-attempt-and-never-exports-credentials
+  =/  base  builtin-config:policy
+  =/  quill  (choose:providers base ~ 'claude-code' 'claude-sonnet' |)
+  =/  wayne  (choose:providers base ~ 'xai-device' 'grok-4' |)
+  =/  scout  (choose:providers base ~ 'openai-device' 'gpt-x' |)
+  =/  latest  wayne(key 'private', headers ~[['X-Example' 'private']])
+  =/  log=(list event:h)
+    :~  [%llm-requested 4 %turn]
+        [%llm-routed 3 latest]
+        [%llm-routed 2 quill]
+        [%llm-routed 1 scout]
+    ==
+  =/  short  (recorded-route:fleet 2 log)
+  =/  safe  (pairs:enjs:format ~[['provider' %s 'xai-device'] ['model' %s 'grok-4']])
+  =/  foreign  scout(url 'https://example.invalid/chat')
+  %-  expect
+  !>  ?&  =(~ (recorded-route:fleet 0 log))
+          =(~ (recorded-route:fleet 1 log))
+          =(safe short)
+          =(short (recorded-route:fleet 4 log))
+          =([%s 'claude-code'] (field (recorded-route:fleet 2 (slag 2 log)) 'provider'))
+          =([%s 'openai-device'] (field (recorded-route:fleet 1 (slag 3 log)) 'provider'))
+          =(~ (recorded-route:fleet 1 ~[[%llm-routed 5 foreign]]))
+      ==
 ::
+++  test-local-command-cards-do-not-displace-or-borrow-model-runs
+  =/  input  *admitted-input:h
+  =/  history=(list event:h)
+    :~  [%command-completed 0vd 'status' 'ready']
+        [%input-received input(id 0vd)]
+        [%llm-requested 2 %turn]  [%input-received input(id 0vc)]
+        [%command-completed 0vb 'work' 'Field notes']
+        [%memory-set 'label' `'Sample']  [%input-received input(id 0vb)]
+        [%llm-requested 1 %turn]  [%input-received input(id 0va)]
+    ==
+  =/  all  (frames:fleet ~ history ~)
+  ?>  ?=([^ ^ ~] all)
+  %-  expect
+  !>  ?&  =([0vc 0va] [id.i.all id.i.t.all])
+          =(2 size.span.i.all)
+          =(2 size.span.i.t.all)
+          =((slag 7 history) end.span.i.t.all)
+          =(~ (frames:fleet ~ history `0vb))
+          =(~ (frames:fleet ~ history `0vd))
+          =(~[i.t.all] (frames:fleet ~ history `0va))
+      ==
+++  test-clock-retries-get-separate-immutable-frames
+  =/  sid=@t  'schedule-0v1'
+  =/  input  *admitted-input:h
+  =.  id.input  0va
+  =/  second  (input-id:hand sid (retry-event:timer id.input))
+  =/  third  (input-id:hand sid (retry-event:timer second))
+  =/  history=(list event:h)
+    :~  [%llm-requested 3 %turn]  [%retried ~]
+        [%llm-failed 2 'no']  [%llm-requested 2 %turn]  [%retried ~]
+        [%llm-failed 1 'no']  [%llm-requested 1 %turn]  [%input-received input]
+    ==
+  =/  all  (frames:fleet `sid history ~)
+  ?>  ?=([^ ^ ^ ~] all)
+  %-  expect
+  !>  ?&  =([third second id.input] [id.i.all id.i.t.all id.i.t.t.all])
+          =(2 size.span.i.all)
+          =(3 size.span.i.t.all)
+          =(3 size.span.i.t.t.all)
+          =((slag 2 history) end.span.i.t.all)
+          =((slag 5 history) end.span.i.t.t.all)
+          =(~[i.t.all] (frames:fleet `sid history `second))
+          =(~ (frames:fleet `'schedule-0v2' history `second))
+          =(~ (frames:fleet ~ history `third))
+          =(~ (frames:fleet `sid [[%context-reset ~] history] `second))
+      ==
+++  test-a-slower-moon-remains-visible-after-a-full-page-of-replies
+  =/  rows=(list row:fleet)
+    %+  turn  (gulf 1 29)
+    |=(n=@u [`@da``@`n `@uv``@`n | `json`[%s 'past']])
+  =/  active=row:fleet  [`@da``@`0 0v0 & [%s 'running']]
+  =/  out  (page:fleet (snoc rows active))
+  ?>  ?=([%a ^] out)
+  %-  expect
+  !>  &(=(24 (lent p.out)) =([%s 'running'] i.p.out))
+++  test-native-post-navigation-has-no-invented-targets
+  =/  base  (pairs:enjs:format ~[['lensId' %s 'virtual-0v1'] ['botShip' %s '~nec']])
+  =/  key
+    |=  [to=destination:t event=@t]
+    =/  obs=observation:hh  ['binding' event '~bud' 'Question' ~2026.10.2 %completed]
+    =/  report  (field (payload:lens ~nec base to obs ~2026.10.2) 'lens')
+    (field (field report 'triggerDetails') 'messageId')
+  =/  chat=destination:t  [%channel [%chat ~nec %test] ~]
+  =/  stamp=json  [%s (scot %ud ~2026.10.2)]
+  %-  expect
+  !>  ?&  =(stamp (key [%dm ~nec ~] '~bud/~2026.10.2'))
+          =(stamp (key chat 'unaddressed/owner/channel-0v1/~2026.10.2'))
+          =(stamp (key chat 'guest-channel-0v1/~2026.10.2'))
+          =([%s ''] (key chat 'channel-0v1'))
+          =([%s ''] (key chat 'channel-signed-0v1'))
+          =([%s ''] (key chat 'reaction/~2026.10.2'))
+      ==
 ++  test-an-owner-listen-run-is-reported-as-owner-listen
   =/  base  (pairs:enjs:format ~[['lensId' %s '0v1']])
   =/  to=destination:t  [%channel [%chat ~nec %test] ~]

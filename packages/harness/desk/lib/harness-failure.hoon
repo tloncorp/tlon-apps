@@ -71,6 +71,8 @@
       'Zero data retention is on, and this conversation\'s model cannot use it. The owner can switch this conversation\'s model with /model or change the privacy setting.'
       :+  %zdr-policy  'privacy'
       'Zero data retention is on, and no provider for this conversation\'s model offers it. The owner can switch this conversation\'s model with /model or change the privacy setting.'
+      :+  %upgrade  'upgrade'
+      'The model provider requires a newer connector. Update Harness or choose another connected provider in My bots, then try again.'
       :+  %authentication  'authentication'
       'I could not authenticate with the model provider. The owner needs to update this provider\'s API key or sign in again in Harness settings, then send a new message.'
       :+  %too-large  'context'
@@ -117,6 +119,7 @@
   ::  retention. Its wording for image input, or another data policy, differs.
   ?:  &((has 'no endpoints found matching your data policy') (has 'zero data retention'))
     (~(got by texts) %zdr-policy)
+  ?:  =(426 status)  (~(got by texts) %upgrade)
   ?:  ?|  =(401 status)  (has 'authentication_error')  (has 'invalid_api_key')
           %-  has
           'invalid api key'
@@ -163,13 +166,13 @@
 ::
 ++  owner-kinds
   ^-  (set @t)
-  (silt ~['authentication' 'credits' 'permission' 'model' 'request' 'compaction' 'privacy' 'unknown'])
+  (silt ~['upgrade' 'authentication' 'credits' 'permission' 'model' 'request' 'compaction' 'privacy' 'unknown'])
 ::  +lasting-kinds: the owner kinds that last until the owner acts, so
 ::  every channel fails alike until then
 ::
 ++  lasting-kinds
   ^-  (set @t)
-  (silt ~['authentication' 'credits' 'permission' 'model'])
+  (silt ~['upgrade' 'authentication' 'credits' 'permission' 'model'])
 ::  +lasting-window: how long the owner hears of a lasting kind only once,
 ::  for the whole bot
 ::

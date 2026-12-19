@@ -261,6 +261,7 @@ export function BucketsPane({
   state = 'populated',
   uploadAggregateProgress,
   uploadItems,
+  onShareItem,
   onCopyItemLink,
   onDeleteItem,
   onDownloadItem,
@@ -284,6 +285,7 @@ export function BucketsPane({
   state?: BucketsPaneState;
   uploadAggregateProgress?: number;
   uploadItems?: BucketItem[];
+  onShareItem?: (item: BucketItem) => void;
   onCopyItemLink?: (item: BucketItem) => void;
   onDeleteItem?: (item: BucketItem) => void;
   onDownloadItem?: (item: BucketItem) => void;
@@ -358,6 +360,7 @@ export function BucketsPane({
                   canEdit={canEdit}
                   item={item}
                   selected={selectedItemId === item.id}
+                  onShareItem={onShareItem}
                   onCopyItemLink={onCopyItemLink}
                   onDeleteItem={onDeleteItem}
                   onDownloadItem={onDownloadItem}
@@ -405,6 +408,7 @@ function BucketRow({
   canEdit,
   item,
   selected,
+  onShareItem,
   onCopyItemLink,
   onDeleteItem,
   onDownloadItem,
@@ -417,6 +421,7 @@ function BucketRow({
   canEdit: boolean;
   item: BucketItem;
   selected: boolean;
+  onShareItem?: (item: BucketItem) => void;
   onCopyItemLink?: (item: BucketItem) => void;
   onDeleteItem?: (item: BucketItem) => void;
   onDownloadItem?: (item: BucketItem) => void;
@@ -462,6 +467,13 @@ function BucketRow({
             action: () => onDownloadItem?.(item),
           },
           item.kind === 'file' &&
+            !item.uploadState &&
+            onShareItem && {
+              title: 'Share in chat',
+              startIcon: 'Send',
+              action: () => onShareItem(item),
+            },
+          item.kind === 'file' &&
             onCopyItemLink && {
               title: 'Copy link',
               startIcon: 'Link',
@@ -497,6 +509,7 @@ function BucketRow({
       canEdit,
       onOpenItem,
       onDownloadItem,
+      onShareItem,
       onCopyItemLink,
       onRenameItem,
       onMoveItem,

@@ -172,9 +172,11 @@ export function taskEditorSections({
   disabled = false,
   notice,
   promptEditable = true,
+  showName = true,
   scheduleLabel,
   timezone,
   destinationLabel,
+  destinationFirst = false,
   onPressTime,
   onPressDestination,
   status,
@@ -186,13 +188,15 @@ export function taskEditorSections({
   onChange: (draft: AutomationTaskDraft) => void;
   /** Locks every control, for a task that must not be edited right now. */
   disabled?: boolean;
-  /** Why the task is locked. */
+  /** Explains a locked task or the current audience. */
   notice?: string;
   promptEditable?: boolean;
+  showName?: boolean;
   /** Shown in place of the day and time rows when `draft.schedule` is null. */
   scheduleLabel?: string;
   timezone?: string;
   destinationLabel: string;
+  destinationFirst?: boolean;
   onPressTime: () => void;
   onPressDestination?: () => void;
   /** Pause and resume for a task that already exists. */
@@ -232,8 +236,8 @@ export function taskEditorSections({
     });
   }
 
-  sections.push(
-    {
+  if (showName) {
+    sections.push({
       key: 'name',
       title: 'Name',
       rows: [
@@ -249,29 +253,29 @@ export function taskEditorSections({
           },
         },
       ],
-    },
-    {
-      key: 'prompt',
-      title: 'Prompt',
-      footer: promptEditable
-        ? undefined
-        : 'Ask your bot to change what this task does.',
-      rows: [
-        {
-          key: 'prompt',
-          title: 'Task prompt',
-          disabled: disabled || !promptEditable,
-          textField: {
-            value: draft.prompt,
-            onChangeText: (prompt) => onChange({ ...draft, prompt }),
-            placeholder: 'What should the bot do?',
-            lines: 6,
-            capitalization: 'sentences',
-          },
+    });
+  }
+  sections.push({
+    key: 'prompt',
+    title: 'Prompt',
+    footer: promptEditable
+      ? undefined
+      : 'Ask your bot to change what this task does.',
+    rows: [
+      {
+        key: 'prompt',
+        title: 'Task prompt',
+        disabled: disabled || !promptEditable,
+        textField: {
+          value: draft.prompt,
+          onChangeText: (prompt) => onChange({ ...draft, prompt }),
+          placeholder: 'What should the bot do?',
+          lines: 6,
+          capitalization: 'sentences',
         },
-      ],
-    }
-  );
+      },
+    ],
+  });
 
   if (schedule) {
     sections.push(
@@ -321,19 +325,23 @@ export function taskEditorSections({
     });
   }
 
-  sections.push({
+  const destination: SettingsSectionModel = {
     key: 'destination',
+    footer: status?.value === 'held' ? undefined : notice,
     title: 'Posts to',
     rows: [
       {
         key: 'destination',
         title: destinationLabel,
+        expanded: destinationFirst,
         disabled: disabled || !onPressDestination,
         onPress: onPressDestination,
         testID: 'ScheduledTaskDestinationRow',
       },
     ],
-  });
+  };
+  if (destinationFirst) sections.unshift(destination);
+  else sections.push(destination);
 
   if (runs) {
     sections.push({

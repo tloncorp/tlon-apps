@@ -8,7 +8,7 @@
 ::
 /-  g=groups, gv=groups-ver, c=chat, d=channels, dv=channels-ver, s=story,
     av=activity-ver
-/-  meta
+/-  meta, sr=steward-roster
 /+  default-agent, verb, dbug,
     guard
 /+  gc=groups-conv, cu=channel-utils, v=volume, s=subscriber, imp=import-aid, logs,
@@ -1632,6 +1632,17 @@
       (~(handle-wakeup s [subs bowl]) pole)
     (emil (turn caz unsafe:guard))
   ::
+      :: Only an owner invitation can schedule this local wake. Read the
+      :: current invitation after the sending core has committed its changes.
+      ::
+      [%sponsored name=@ moon=@ at=@ ~]
+    =/  =flag:g  [our.bowl name.pole]
+    =/  bot=@p  (slav %p moon.pole)
+    ?.  (~(has by groups) flag)  cor
+    ?.  (harness-moon bot)  cor
+    =/  server  (se-abed:se-core flag)
+    se-abet:(se-accept-invite:server bot (slav %da at.pole))
+  ::
       :: initialize .active-channels in $group
       ::
       [%load %active-channels ~]
@@ -1901,6 +1912,35 @@
   [%pass wire %arvo %b %wait when]
 ::
 ++  from-self  =(our src):bowl
+::  A retired bot can still be vouched. Check the live runner as well.
+::  Missing optional services leave the regular invitation path alone.
+::
+++  harness-moon
+  |=  who=@p
+  ^-  ?
+  ?.  &(?=(%earl (clan:title who)) =(our.bowl (^sein:title who)))  |
+  =/  result
+    %-  mule
+    |.
+    ^-  ?
+    ?.  =(%bot .^(?(%unknown %real %bot) %gx /(scot %p our.bowl)/vouch/(scot %da now.bowl)/status/(scot %p who)/noun))
+      |
+    =/  roster=update:v2:sr
+      .^  update:v2:sr  %gx
+        /(scot %p our.bowl)/steward/(scot %da now.bowl)/v1/roster/steward-roster-update-1
+      ==
+    ?.  ?=(%init -.roster)  |
+    ?~  bot=(~(get by bots.roster) who)  |
+    =('harness' harness.u.bot)
+  ?:(?=(%& -.result) p.result |)
+::  No network message, bearer token or simulated source ship is needed
+::  for an unbooted moon on a locally hosted group.
+::
+++  sponsor-invite
+  |=  [=flag:g who=@p]
+  ^-  (unit card)
+  ?.  &(from-self =(our.bowl p.flag) (harness-moon who))  ~
+  `(set-timer /sponsored/[q.flag]/(scot %p who)/(scot %da now.bowl) now.bowl)
 ::  +se-core: group server core
 ::
 ++  size-limit  256.000  :: 256KB
@@ -2212,7 +2252,22 @@
       (se-admit src.bowl tok)
     ~|  %se-c-join-access-denied
     ?>  access
-    =.  invited.ad  (~(del by invited.ad) src.bowl)
+    (se-finish-join src.bowl tok)
+  ::
+  ++  se-accept-invite
+    |=  [who=@p at=@da]
+    ^+  se-core
+    ?~  pending=(~(get by invited.ad) who)  se-core
+    ?.  =(at at.u.pending)  se-core
+    =/  tok  token.u.pending
+    =^  access=?  ad  (se-admit who tok)
+    ?.  access  se-core
+    (se-finish-join who tok)
+  ::
+  ++  se-finish-join
+    |=  [who=@p tok=(unit token:g)]
+    ^+  se-core
+    =.  invited.ad  (~(del by invited.ad) who)
     ::  the seat update must precede the token deletions, so that
     ::  admins prune their invited lists before revoking invites.
     ::  a ship already holding a joined seat, from group creation or
@@ -2224,11 +2279,11 @@
       %+  lien  ~(tap by tokens.ad)
       |=  [* meta=token-meta:g]
       ?&  ?=(%personal -.scheme.meta)
-          =(src.bowl ship.scheme.meta)
+          =(who ship.scheme.meta)
       ==
-    =?  se-core  |(!(se-is-joined src.bowl) spends)
-      (se-c-seat (sy src.bowl ~) [%add ~])
-    (se-spend-tokens src.bowl tok)
+    =?  se-core  |(!(se-is-joined who) spends)
+      (se-seat (sy who ~) [%add ~] &)
+    (se-spend-tokens who tok)
   ::  +se-spend-tokens: delete the tokens spent by a joining .ship
   ::
   ::  every personal token issued to the ship is spent, whoever
@@ -2774,7 +2829,11 @@
     |=  [ships=(set ship) =c-seat:g]
     ~>  %spin.['se-c-seat']
     ^+  se-core
-    =/  user-join  =(ships (sy src.bowl ~))
+    (se-seat ships c-seat =(ships (sy src.bowl ~)))
+  ::
+  ++  se-seat
+    |=  [ships=(set ship) =c-seat:g user-join=?]
+    ^+  se-core
     ::
     ?-    -.c-seat
         %add
@@ -2835,8 +2894,13 @@
         %-  ~(rep in ships)
         |=  [=ship =_requests.ad]
         (~(del by requests) ship)
-      ::TODO if any of the ships was pending and invited,
-      ::     cancel their tokens.
+      ::  A removal must cancel an outstanding local acceptance, too.
+      =.  se-core
+        %+  roll  ~(tap in (~(int in ships) ~(key by invited.ad)))
+        |=  [who=@p =_se-core]
+        ?.  (harness-moon who)  se-core
+        (se-revoke-invite:se-core who)
+      ::TODO cancel other pending ships' tokens.
       ::
       =.  seats.group
         %-  ~(rep in ships)
@@ -2938,6 +3002,7 @@
     =.  se-core  (se-revoke-invite ship)
     =.  invited.ad
       (~(put by invited.ad) ship [now.bowl token.invite])
+    ?^  wake=(sponsor-invite flag ship)  (emit u.wake)
     (emit (send-invite:se-pass ship invite))
   ::  +se-revoke-invite: revoke a previously issued invite for a .ship
   ::
@@ -2955,7 +3020,8 @@
     ::
     ?~  invited  se-core
     =*  token  token.u.invited
-    =.  se-core  (emit (revoke-invite:se-pass ship token))
+    =?  se-core  !&(=(our.bowl p.flag) (harness-moon ship))
+      (emit (revoke-invite:se-pass ship token))
     ::  delete personal token if found
     ::
     ?~  token  se-core
@@ -3775,6 +3841,16 @@
       ~(tap in ships)
     |=  [=ship =_go-core]
     ?:  =(ship src.bowl)  go-core
+    ::  Repeating an invitation to an active member must not rotate its
+    ::  joined timestamp and invalidate its conversations.
+    ?:  ?&  from-self  =(our.bowl p.flag)  ?=(~ token.a-invite)
+            (harness-moon ship)
+            ?|  (go-is-banned:go-core ship)
+                ?~  row=(~(get by seats.group.go-core) ship)  |
+                !=(0 joined.u.row)
+            ==
+        ==
+      go-core
     ::TODO prevent inviting banned, here and in +se-core
     ?:  &(?=(~ token.a-invite) !?=(%public privacy.ad))
       ::  if we don't have a suitable token for a non-public group,
@@ -3819,6 +3895,7 @@
     =.  go-core  (go-revoke-invite ship)
     =.  invited.ad
       (~(put by invited.ad) ship [now.bowl token.invite])
+    ?^  wake=(sponsor-invite flag ship)  (emit u.wake)
     (emit (send-invite:go-pass ship invite))
   ::  +go-revoke-invite: revoke a previously issued invite
   ::
@@ -3835,7 +3912,8 @@
     ::
     ?~  invited  go-core
     =*  token  token.u.invited
-    =.  go-core  (emit (revoke-invite:go-pass ship token))
+    =?  go-core  !&(=(our.bowl p.flag) (harness-moon ship))
+      (emit (revoke-invite:go-pass ship token))
     ::  request to delete personal token if found
     ::
     ?~  token  go-core

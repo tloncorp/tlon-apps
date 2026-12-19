@@ -1,4 +1,5 @@
 import * as db from '@tloncorp/shared/db';
+import { useVirtualBotIds } from '@tloncorp/shared/store';
 import { SectionListHeader } from '@tloncorp/ui';
 import { RefObject, useCallback, useMemo } from 'react';
 import { SectionList } from 'react-native';
@@ -32,6 +33,8 @@ export function ContactsScreenView(props: Props) {
   const bottomContentInset = useTopLevelTabBarContentInset();
   const currentUserId = useCurrentUserId();
   const userContact = useContact(currentUserId);
+  const botIds = useVirtualBotIds(currentUserId);
+  const ownedBots = useMemo(() => new Set(botIds), [botIds]);
 
   const sortedContacts = useMemo(
     () => sortContacts(props.contacts),
@@ -99,6 +102,7 @@ export function ContactsScreenView(props: Props) {
         <ContactListItem
           size="$4xl"
           contactId={item.id}
+          assumeBot={ownedBots.has(item.id)}
           showNickname
           testID="ContactListItem"
           aria-label={`ContactListItem-${item.id}`}
@@ -140,7 +144,7 @@ export function ContactsScreenView(props: Props) {
         />
       );
     },
-    [currentUserId, props]
+    [currentUserId, props, ownedBots]
   );
 
   const renderSectionHeader = useCallback(

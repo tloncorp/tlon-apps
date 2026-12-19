@@ -13,6 +13,7 @@ export const ContactListItem = ({
   contactId,
   onPress,
   onLongPress,
+  assumeBot,
   showNickname = false,
   showUserId = false,
   full = true,
@@ -28,6 +29,7 @@ export const ContactListItem = ({
   contactId: string;
   onPress?: (contactId: string) => void;
   onLongPress?: (contactId: string) => void;
+  assumeBot?: boolean;
   showNickname?: boolean;
   showUserId?: boolean;
   full?: boolean;
@@ -71,7 +73,7 @@ export const ContactListItem = ({
                 />
               )}
             </ListItem.Title>
-            <BotBadge contactId={contactId} />
+            <BotBadge contactId={contactId} assumeBot={assumeBot} />
           </XStack>
           {showUserId && showNickname ? (
             <ListItem.Subtitle>

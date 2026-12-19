@@ -52,6 +52,18 @@
 ++  flow-response
   |=  [status=@ud id=@t login=flow now=@da]
   (envelope status (pairs:enjs:format ~[['flow' (public-flow id login now)]]))
+::  Shared by hosted login verification and the planet owner's live picker.
+::  Never pass through provider instructions, headers or capability metadata.
+++  subscription-model
+  |=  [provider=@t row=json]
+  ^-  (unit json)
+  =/  id  (fall (optional:j row ?:(=('openai' provider) 'slug' 'id')) '')
+  =?  id  &(=('xai' provider) =('' id))
+    (fall (optional:j row 'model') '')
+  ?:  =('' id)  ~
+  ?.  (language-model:hp row)  ~
+  =/  name  (fall (optional:j row ?:(=('xai' provider) 'name' 'display_name')) id)
+  `(pairs:enjs:format ~[['id' %s id] ['name' %s name]])
 ++  status
   |=  $:  db=state
           keys=(map @t @t)
@@ -195,7 +207,7 @@
     [['chatgpt-account-id' account.login] headers]
   =?  headers  =('anthropic' provider.login)
     (weld headers ~[['anthropic-version' '2023-06-01'] ['anthropic-beta' 'oauth-2025-04-20']])
-  (request out id now %'GET' url headers ~)
+  (request out id now %'GET' url (grok-headers:auth url headers) ~)
 ++  run
   |=  [db=state keys=(map @t @t) action=@t args=json now=@da]
   ^-  result
@@ -547,14 +559,7 @@
     =/  models
       %+  murn  (scag 512 p.rows)
       |=  row=json
-      ^-  (unit json)
-      =/  id  (fall (optional:j row ?:(=('openai' provider.login) 'slug' 'id')) '')
-      =?  id  &(=('xai' provider.login) =('' id))
-        (fall (optional:j row 'model') '')
-      ?:  =('' id)  ~
-      ?.  (language-model:hp row)  ~
-      =/  name  (fall (optional:j row ?:(=('xai' provider.login) 'name' 'display_name')) id)
-      `(pairs:enjs:format ~[['id' %s id] ['name' %s name]])
+      (subscription-model provider.login row)
     =.  keys.out  (~(put by keys.out) (slot provider.login) token.login)
     =.  keys.out  (~(put by keys.out) (cat 3 provider.login '-refresh') refresh.login)
     =.  keys.out  (~(put by keys.out) (cat 3 provider.login '-account') account.login)

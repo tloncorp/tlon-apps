@@ -209,6 +209,56 @@
   =/  early  (sync:presence ~lux (add ~2026.9.5 ~s2) +.first active)
   =/  due  (sync:presence ~lux (add ~2026.9.5 ~s10) +.early active)
   (expect !>(&(=(1 (lent -.first)) =(~ -.early) =(1 (lent -.due)))))
+++  test-sponsor-posts-and-clears-its-own-moons-presence
+  =/  active=(map path work:presence)  (my ~[[/dm/~nec ~]])
+  =/  first  (sync-as:presence ~lux ~nec ~2026.9.5 ~ active)
+  =/  last  (sync-as:presence ~lux ~nec ~2026.9.5 +.first ~)
+  =/  one=action-1:pr
+    [%set ~ [/dm/~nec ~nec %computing] `~s30 (display:presence ~ ~)]
+  =/  two=action-1:pr  [%clear /dm/~nec ~nec %computing]
+  =/  poke
+    |=  action=action-1:pr
+    ^-  card:agent:gall
+    [%pass /presence %agent [~lux %presence] %poke %presence-action-1 !>(action)]
+  (expect !>(&(=(~[(poke one)] -.first) =(~[(poke two)] -.last) =(~ +.last))))
+++  test-sponsored-presence-separates-threads-without-revealing-session-ids
+  =/  first=destination:t  [%channel [%chat ~zod %plan] ~]
+  =/  reply=destination:t  [%channel [%chat ~zod %plan] ``@da``@`1.234]
+  =/  dm=destination:t  [%dm ~nec `[~lux `@da``@`1.234]]
+  =/  root  (merge:presence ~ first `[(surface:presence first) ~ ~])
+  =/  both  (merge:presence root reply `[(surface:presence reply) ~ ~])
+  =/  just  (merge:presence ~ reply `[(surface:presence reply) ~ ~])
+  =/  a  (sync-as:presence ~zod ~nec ~2026.9.5 ~ root)
+  =/  b  (sync-as:presence ~zod ~nec ~2026.9.5 +.a both)
+  =/  c  (sync-as:presence ~zod ~nec ~2026.9.5 +.b just)
+  =/  d  (sync-as:presence ~zod ~nec ~2026.9.5 +.c just)
+  =/  unknown=work:presence  (my ~[['private-sid' [~ `'private commentary']]])
+  %-  expect
+  !>  ?&  =('root' (surface:presence first))
+          =('1.234' (surface:presence reply))
+          =('1.234' (surface:presence dm))
+          =(~ (surfaces:presence unknown))
+          =(2 (lent (surfaces:presence (~(got by both) (context:presence first)))))
+          =(1 (lent -.a))  =(1 (lent -.b))  =(1 (lent -.c))  =(~ -.d)
+      ==
+++  test-delegation-renews-the-original-actor-without-child-details
+  =/  view  (calling 'private instructions')
+  =.  items.view  ~[[%assistant 'private' ~[['pending' 'run_subagent' 'private arguments']]]]
+  =/  names  (names:presence view)
+  =/  shown  (display:presence names ~)
+  =/  dm=destination:t  [%dm ~nec ~]
+  =/  live  (merge:presence ~ dm `[(surface:presence dm) names ~])
+  =/  start  (sync-as:presence ~zod ~nec ~2026.9.5 ~ live)
+  =/  renew  (sync-as:presence ~zod ~nec (add ~2026.9.5 ~s10) +.start live)
+  =/  finish  (sync-as:presence ~zod ~nec (add ~2026.9.5 ~s11) +.renew ~)
+  %-  expect
+  !>  ?&  =(`'Working with a subagent' text.shown)
+          =((silt ~['run_subagent']) names)
+          =('Testing a skill' (label:presence 'rehearse_skill'))
+          =('Retrying a task' (label:presence 'cron_retry'))
+          =(1 (lent -.start))  =(-.start -.renew)
+          =(1 (lent -.finish))  =(~ +.finish)
+      ==
 ++  test-presence-clear-and-start-are-both-emitted
   =/  old=(map path presence-lease:t)  (my ~[[/dm/~nec [~2026.9.5 ~]]])
   =/  active=(map path work:presence)  (my ~[[/dm/~zod (my ~[['s' [(silt ~['web_search']) ~]]])]])
