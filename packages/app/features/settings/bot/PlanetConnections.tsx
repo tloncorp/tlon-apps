@@ -59,9 +59,21 @@ export function PlanetConnections({ data, bot, busy, update, back }: Props) {
   const [manage, setManage] = useState(false);
   const toast = useToast();
   const reload = useCallback(
-    (retire = false) => {
-      void refresh(retire).catch(() =>
-        toast({ message: 'Couldn’t refresh bot access. Try again.' })
+    (retire = false, connectedProvider?: string | null) => {
+      void refresh(retire).then(
+        ({ services }) => {
+          if (!connectedProvider || !services) return;
+          // The newly connected row moves above the catalog. Open its
+          // current permission unless the owner already chose another row.
+          const linked = services.find((s) => s.provider === connectedProvider);
+          if (!linked) return;
+          setSelected((existing) =>
+            services.some((s) => s.permission === existing)
+              ? existing
+              : linked.permission
+          );
+        },
+        () => toast({ message: 'Couldn’t refresh bot access. Try again.' })
       );
     },
     [refresh, toast]
@@ -83,7 +95,12 @@ export function PlanetConnections({ data, bot, busy, update, back }: Props) {
       const message = connectionEventMessage(event);
       if (message) toast({ message });
       if (event.type === 'disconnected') setSelected(undefined);
-      if (event.type !== 'load-failed') reload(true);
+      if (event.type !== 'load-failed') {
+        reload(
+          true,
+          event.type === 'completed' && event.success ? event.providerId : null
+        );
+      }
     },
   });
   useEffect(() => {
@@ -100,7 +117,7 @@ export function PlanetConnections({ data, bot, busy, update, back }: Props) {
     details(s)?.displayName || s.name || s.id;
   const close = () => {
     if (busy || removing) return;
-    if (selected) setSelected(undefined);
+    if (service) setSelected(undefined);
     else if (manage) setManage(false);
     else back();
   };

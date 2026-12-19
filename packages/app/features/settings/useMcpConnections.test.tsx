@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { PlanetConnections } from './bot/PlanetConnections';
 import { openOAuthUrl, type OAuthUrlOpenResult } from './openOAuthUrl';
 import { useMcpConnections } from './useMcpConnections';
 
@@ -12,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   appStateListeners: new Set<(state: string) => void>(),
   urlListeners: new Set<(event: { url: string }) => void>(),
   onEvent: vi.fn(),
+  usePlanetServices: vi.fn(),
+  toast: vi.fn(),
 }));
 
 vi.mock('@tloncorp/api', () => ({
@@ -29,7 +32,24 @@ vi.mock('@tloncorp/shared', () => ({
   createDevLogger: () => ({ trackEvent: vi.fn(), trackError: vi.fn() }),
   trackEvent: vi.fn(),
 }));
-vi.mock('@tloncorp/ui', () => ({ triggerHaptic: vi.fn() }));
+vi.mock('@tloncorp/shared/store', () => ({
+  usePlanetServices: mocks.usePlanetServices,
+}));
+vi.mock('@tloncorp/ui', () => ({
+  triggerHaptic: vi.fn(),
+  useToast: () => mocks.toast,
+  ConfirmDialog: 'ConfirmDialog',
+}));
+vi.mock('../../ui/components/BotSettingsScreenView', () => ({
+  BotSettingsScreenView: 'Catalog',
+}));
+vi.mock('../../ui/components/SettingsList', () => ({
+  SettingsListScreenView: 'Access',
+}));
+vi.mock('../../ui/components/McpProviderLogo', () => ({
+  McpProviderLogo: 'Logo',
+}));
+vi.mock('./bot/PlanetServerEditor', () => ({ PlanetServerEditor: 'Editor' }));
 vi.mock('../../hooks/useCurrentUser', () => ({
   useCurrentUserId: () => '~zod',
 }));
@@ -123,6 +143,64 @@ async function loadPlanet() {
   });
   return planet;
 }
+
+it('opens the newly confirmed account without granting access or following a replacement', async () => {
+  vi.useFakeTimers();
+  vi.mocked(openOAuthUrl).mockResolvedValueOnce({ type: 'opened' });
+  const planet = planetClient();
+  const update = vi.fn();
+  const back = vi.fn();
+  const linked = {
+    id: 'oauth-calendar',
+    name: 'Calendar',
+    permission: 'oauth/calendar/read',
+    provider: 'calendar',
+    enabled: true,
+  };
+  const data: api.VirtualBots = {
+    owner: '~zod',
+    oauth: true,
+    services: [],
+    bots: [],
+    global: [],
+    sources: [],
+  };
+  const refresh = vi.fn(async () => ({ ...data, services: [linked] }));
+  mocks.usePlanetServices.mockReturnValue({ refresh, planet });
+  const screen = (services: api.BotService[]) => (
+    <PlanetConnections
+      data={{ ...data, services }}
+      busy={false}
+      back={back}
+      update={update}
+    />
+  );
+  await act(async () => {
+    tree = create(screen([]));
+  });
+  const catalog = () => tree.root.findByProps({ title: 'Connections' });
+  await act(async () => {
+    await catalog().props.onConnectProvider(calendar.id);
+  });
+  expect(catalog().props.busyProviderId).toBe(calendar.id);
+  expect(refresh).not.toHaveBeenCalled();
+  planet.status.mockResolvedValueOnce({ available: true, grants: [live] });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1500);
+  });
+  expect(refresh).toHaveBeenCalledWith(true);
+  act(() => tree.update(screen([linked])));
+  expect(
+    tree.root.findByProps({ title: 'Calendar' }).props.sections[0].title
+  ).toBe('Bot access');
+  act(() =>
+    tree.update(screen([{ ...linked, permission: 'oauth/calendar/new' }]))
+  );
+  act(() => catalog().props.onBackPressed());
+  expect(back).toHaveBeenCalledOnce();
+  expect(update).not.toHaveBeenCalled();
+  expect(planet.edit).not.toHaveBeenCalled();
+});
 
 it('uses the existing OAuth browser and waits for a live planet grant without touching the hosted account', async () => {
   vi.useFakeTimers();

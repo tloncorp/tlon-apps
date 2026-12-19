@@ -506,7 +506,8 @@ owner can review the arguments with **Ask first** or block requests with
 ### Connections
 
 The owner signs in once under **Settings → My bots → Connections**.
-Choose a service to manage all its bots, or open one bot’s **Connections**.
+When the planet confirms a new connection, Messenger opens **Bot access**.
+To change access later, choose the service or open one bot’s **Connections**.
 A new account or bot starts with all its switches off. A switch gives a bot
 access in private conversations only. Scheduled work, subagents and
 workspaces do not get the service. **Ask first** applies to service calls.
