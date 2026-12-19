@@ -47,6 +47,12 @@ or the reply. **My bots → Recent runs** opens the same record later.
 Only the owner can inspect the private records. Group members see normal
 public activity and replies.
 
+When Lens and chat are side by side, the Thinking row and the bot header
+use the same list of active virtual bots as Lens. Chat counts each bot
+once, even when it has work in two threads. A run can show **Delivering**
+after the bot has finished thinking. With Lens closed, Messenger uses
+presence without requesting the owner’s run history.
+
 **Scheduled tasks** starts in the selected bot’s settings. Review the
 destination before typing. A task in a chat or thread publishes for
 that audience and runs without the DM’s private memory. A task can

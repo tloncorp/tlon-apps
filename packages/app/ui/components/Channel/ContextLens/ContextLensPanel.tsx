@@ -19,9 +19,12 @@ import {
   PlanetRunList,
   RunAttribution,
   type RunTarget,
-  useConversationRunIndex,
-  isRunning,
 } from './RunAttribution';
+import {
+  type ConversationRunIndex,
+  isRunning,
+  laggingRunSource,
+} from './useConversationRunIndex';
 import { RecentRunList } from './RecentRunList';
 import { RunInspector } from './RunInspector';
 import { RunSummary } from './RunSummary';
@@ -159,6 +162,7 @@ function InspectingBanner({
 }
 
 export function ContextLensPanel({
+  local,
   events,
   streamStatus,
   selectedMessage,
@@ -167,6 +171,7 @@ export function ContextLensPanel({
   threadId,
   topInset = 0,
 }: {
+  local: ConversationRunIndex;
   events: ContextLensEvent[];
   streamStatus: LensStreamState['status'];
   selectedMessage?: ContextLensSelectedMessage | null;
@@ -176,7 +181,6 @@ export function ContextLensPanel({
   topInset?: number;
 }) {
   const gatewayConfig = useContextLensGatewayConfig();
-  const local = useConversationRunIndex(channelId, threadId);
   const [pinned, setPinned] = useState<RunTarget | null>(null);
   const [selectedRun, setSelectedRun] = useState<ContextLensEvent | null>(null);
   const [runHistoryOpen, setRunHistoryOpen] = useState(false);
@@ -325,8 +329,28 @@ export function ContextLensPanel({
     detail.data.lensId === target.lensId
       ? lensFromRunPayload(detail.data.payload)
       : null;
+  // The selected detail and the list are independent owner reads. Refresh
+  // the lagging side once on a phase change. Never show a stale active
+  // card, or claim a successful outcome before its receipt arrives.
+  const row =
+    target &&
+    local.rows.find(
+      (item) => item.botShip === target.botShip && item.lensId === target.lensId
+    );
+  const mismatch =
+    row && snapshot ? laggingRunSource(row, snapshot.status) : null;
+  const refetchList = local.refetch;
+  const refetchDetail = detail.refetch;
+  const targetId = target?.lensId;
+  const targetShip = target?.botShip;
+  useEffect(() => {
+    if (!targetId || !targetShip) return;
+    if (mismatch === 'list') void refetchList();
+    if (mismatch === 'detail') void refetchDetail();
+  }, [mismatch, targetId, targetShip, refetchList, refetchDetail]);
   const projected: ContextLensEvent | undefined =
     snapshot &&
+    !mismatch &&
     target &&
     (!channelId || snapshot.triggerDetails?.conversationId === channelId) &&
     (!threadId ||
@@ -493,7 +517,9 @@ export function ContextLensPanel({
                 ? 'Selected run'
                 : activeCount
                   ? `${activeCount} live ${activeCount === 1 ? 'run' : 'runs'}`
-                  : 'Run inspector'}
+                  : local.loading
+                    ? 'Loading bot runs…'
+                    : 'Run inspector'}
           </SizableText>
         </YStack>
         <XStack alignItems="center" gap="$xs" flexShrink={0}>
@@ -579,9 +605,11 @@ export function ContextLensPanel({
 
           {target && !latest ? (
             <SizableText size="$s" color="$secondaryText">
-              {detail.isLoading
-                ? 'Loading bot run…'
-                : 'This bot run is unavailable.'}
+              {mismatch
+                ? 'Updating run…'
+                : detail.isLoading
+                  ? 'Loading bot run…'
+                  : 'This bot run is unavailable.'}
             </SizableText>
           ) : panelMode === 'selected' && !latest ? (
             <EmptySelectedRun lookupStatus={lookupStatus} />

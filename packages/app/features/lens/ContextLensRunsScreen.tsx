@@ -3,8 +3,8 @@ import { useIsFocused } from '@react-navigation/native';
 import {
   RunAttribution,
   PlanetRunList,
-  useConversationRunIndex,
 } from '../../ui/components/Channel/ContextLens/RunAttribution';
+import { useConversationRunIndex } from '../../ui/components/Channel/ContextLens/useConversationRunIndex';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { lensRunMatchesChannel } from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';

@@ -892,6 +892,7 @@ export function Channel({
 
   const {
     ownedBotShips,
+    localRuns,
     inspection,
     inspectThinking,
     contextLensAvailable,
@@ -903,7 +904,7 @@ export function Channel({
     clearSelectedContextLensMessage,
     inspectContextLensPost,
     openContextLensForPost,
-  } = useContextLensController({ channel });
+  } = useContextLensController({ channel, isNarrow });
 
   const backgroundColor = getVariableValue(useTheme().background);
 
@@ -1099,7 +1100,10 @@ export function Channel({
   return (
     <ScrollContextProvider>
       <GroupsProvider groups={groups}>
-        <ChannelProvider value={channelProviderValue}>
+        <ChannelProvider
+          value={channelProviderValue}
+          activity={localRuns?.activity}
+        >
           <ThreadUnreadsProvider
             channelId={channel.id}
             enabled={THREAD_UNREAD_OVERLAY_CHANNEL_TYPES.includes(channel.type)}
@@ -1354,6 +1358,7 @@ export function Channel({
                               contextLensOpen &&
                               !isNarrow && (
                                 <ContextLensPanel
+                                  local={localRuns}
                                   key={JSON.stringify([channel.id, inspection])}
                                   events={contextLensStream.events}
                                   streamStatus={contextLensStream.status}

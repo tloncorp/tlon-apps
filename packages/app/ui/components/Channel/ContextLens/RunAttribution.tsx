@@ -1,22 +1,15 @@
 import { LensButton } from './LensButton';
 import type { ConversationBotRun } from '@tloncorp/api';
-import * as store from '@tloncorp/shared/store';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { SizableText, XStack, YStack } from 'tamagui';
 
-import {
-  useCalm,
-  useContactIndex,
-  useCurrentUserId,
-} from '../../../contexts/appDataContext';
+import { useCalm, useContactIndex } from '../../../contexts/appDataContext';
 import { ContactAvatar } from '../../Avatar';
 import { ContactName } from '../../ContactNameV2';
-import {
-  botDisplayNames,
-  useConversationComputingState,
-} from '../useConversationComputingState';
+import { botDisplayNames } from '../useConversationComputingState';
 import { botRouteLabel } from './botRoute';
 import { formatWallDateTime } from './format';
+import { isRunning } from './useConversationRunIndex';
 
 export type RunTarget = Pick<ConversationBotRun, 'botShip' | 'lensId'>;
 
@@ -62,63 +55,6 @@ export function RunAttribution({
       </YStack>
     </XStack>
   );
-}
-
-// Presence is a wake-up, never authority to load a run. Only the owner
-// endpoint can supply a bot/run pair and only while the panel is open.
-export function useConversationRunIndex(
-  channelId?: string,
-  threadId?: string,
-  focused = true
-) {
-  const owner = useCurrentUserId();
-  const local = store.useVirtualBotIds(owner, focused);
-  const enabled = Boolean(
-    focused &&
-    channelId &&
-    local?.length &&
-    (channelId.startsWith('chat/') || local.includes(channelId))
-  );
-  const query = store.useConversationBotRuns(
-    owner,
-    channelId,
-    threadId,
-    enabled
-  );
-  const working = useConversationComputingState(channelId ?? '', threadId);
-  const key =
-    working?.ships
-      .filter((item) => local?.includes(item.ship))
-      .map((item) => item.ship)
-      .join('/') ?? '';
-  const previous = useRef(key);
-  const refetch = query.refetch;
-  useEffect(() => {
-    const changed = previous.current !== key;
-    previous.current = key;
-    if (enabled && changed) void refetch();
-  }, [refetch, enabled, key]);
-  // Keep every active moon ahead of history. Match the stable order
-  // in the Thinking row, independent of callback/heartbeat order.
-  const rows =
-    enabled && !query.isError
-      ? (query.data?.filter((row) => local?.includes(row.botShip)) ?? [])
-      : [];
-  rows.sort((left, right) => {
-    const live = Number(isRunning(right)) - Number(isRunning(left));
-    if (live) return live;
-    if (!isRunning(left)) return right.createdAt - left.createdAt;
-    return (
-      left.botShip.localeCompare(right.botShip) ||
-      Number(left.status === 'queued') - Number(right.status === 'queued') ||
-      right.createdAt - left.createdAt
-    );
-  });
-  return {
-    rows,
-    loading: enabled && query.isLoading,
-    error: enabled && query.isError,
-  };
 }
 
 export function PlanetRunList({
@@ -255,8 +191,4 @@ export function PlanetRunList({
       ) : null}
     </YStack>
   );
-}
-
-export function isRunning(row: ConversationBotRun) {
-  return row.status === 'running' || row.status === 'queued';
 }

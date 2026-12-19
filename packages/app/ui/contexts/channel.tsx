@@ -1,6 +1,8 @@
 import * as db from '@tloncorp/shared/db';
 import { ReactNode, createContext, useContext } from 'react';
 
+import type { IndexedActivity } from '../components/Channel/useConversationComputingState';
+
 type ChannelState = {
   channel: db.Channel;
   ownedBotShips?: string[];
@@ -8,6 +10,15 @@ type ChannelState = {
 } | null;
 
 const Context = createContext<ChannelState>(null);
+// Updating the live count should not rerender every post reading the channel.
+const Activity = createContext<IndexedActivity | undefined>(undefined);
+
+export function useChannelActivity(channelId: string, threadId?: string) {
+  const index = useContext(Activity);
+  return index?.channelId === channelId && index.threadId === threadId
+    ? index
+    : undefined;
+}
 
 export const useChannelContext = () => {
   const context = useContext(Context);
@@ -35,9 +46,15 @@ export const useOptionalChannelContext = () => {
 export const ChannelProvider = ({
   children,
   value,
+  activity,
 }: {
   children: ReactNode;
   value: ChannelState;
+  activity?: IndexedActivity;
 }) => {
-  return <Context.Provider value={value}>{children}</Context.Provider>;
+  return (
+    <Context.Provider value={value}>
+      <Activity.Provider value={activity}>{children}</Activity.Provider>
+    </Context.Provider>
+  );
 };

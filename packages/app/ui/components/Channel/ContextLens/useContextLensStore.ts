@@ -14,6 +14,7 @@ import {
   streamContextLensEvents,
 } from './gatewayClient';
 import { getOwnContextLensStamp } from './lensPost';
+import { useConversationRunIndex } from './useConversationRunIndex';
 import { useConversationComputingState } from '../useConversationComputingState';
 import {
   type ContextLensEvent,
@@ -259,6 +260,7 @@ export function useContextLensRuns(events: ContextLensEvent[]) {
 export function useContextLensController(params?: {
   channel?: db.Channel | null;
   threadId?: string;
+  isNarrow?: boolean;
 }) {
   const { data: syncedShips } = store.useContextLensBotShips();
   const owner = useCurrentUserId();
@@ -272,15 +274,22 @@ export function useContextLensController(params?: {
   );
   const channelId = params?.channel?.id;
   const participants = store.useWorkspaceBots(owner, channelId);
-  const activity = useConversationComputingState(
-    channelId ?? '',
-    params?.threadId
-  );
   const available = useContextLensAvailable(params?.channel, ownedBotShips);
   const contextLensAvailable =
     available ||
     Boolean(participants?.some((bot) => localShips?.includes(bot.id)));
   const [open, setOpen] = useState(false);
+  const localRuns = useConversationRunIndex(
+    channelId,
+    params?.threadId,
+    contextLensAvailable && open && !params?.isNarrow
+  );
+  const activity = useConversationComputingState(
+    channelId ?? '',
+    params?.threadId,
+    localRuns.activity
+  );
+
   const [inspection, setInspection] = useState(0);
   const [selectedContextLensMessage, setSelectedContextLensMessage] =
     useState<ContextLensSelectedMessage | null>(null);
@@ -352,6 +361,7 @@ export function useContextLensController(params?: {
 
   return {
     ownedBotShips,
+    localRuns,
     inspection,
     inspectThinking,
     contextLensAvailable,

@@ -25,6 +25,7 @@ vi.mock('./useConversationComputingState', () => ({
 }));
 
 vi.mock('../../contexts/channel', () => ({
+  useChannelActivity: () => undefined,
   useThinkingAction: () => mocks.inspect,
   useChannelBotShips: () => mocks.owned,
 }));

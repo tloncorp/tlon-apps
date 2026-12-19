@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { useChannelActivity } from '../../contexts/channel';
 import {
   type ConversationComputingState,
   useConversationComputingState,
@@ -12,11 +13,19 @@ export type ThinkingIndicator = {
   computingState: ConversationComputingState | null;
 };
 
+function includesIndexedBot(
+  status: ConversationComputingState,
+  local?: string[]
+) {
+  return status.ships.some(({ ship }) => local?.includes(ship));
+}
+
 /**
  * When a conversation shows its thinking indicator. It shows while a bot
  * reports computing, for a caller's forced label, and after computing ends
  * until the bot's reply lands (or two seconds pass), so the indicator does
- * not drop out in the gap before the reply appears.
+ * not drop out in the gap before the reply appears. An open inspector
+ * supplies the definitive active set for the owner's virtual bots.
  *
  * The thinking row and the bot bauble both read this, so they agree.
  */
@@ -33,9 +42,12 @@ export function useThinkingIndicator({
   latestPostAuthorId?: string;
   forcedLabel?: string;
 }): ThinkingIndicator {
+  const activity = useChannelActivity(conversationId, threadId);
+  const indexed = activity?.local;
   const computingState = useConversationComputingState(
     conversationId,
-    threadId
+    threadId,
+    activity
   );
   const scope = JSON.stringify([conversationId, threadId]);
   const previousPost = useRef({ scope, id: latestPostId });
@@ -50,7 +62,10 @@ export function useThinkingIndicator({
   // response. A newer post from a human cannot dismiss it. Scope and id
   // are compared synchronously so switching conversations cannot flash
   // a previous contact's status or add a frame of empty footer.
-  const current = hold?.scope === scope ? hold : null;
+  const current =
+    hold?.scope === scope && !includesIndexedBot(hold.status, indexed)
+      ? hold
+      : null;
   const waiting = current?.pending.filter(
     (ship) => current.lastId === latestPostId || ship !== latestPostAuthorId
   );
@@ -64,7 +79,10 @@ export function useThinkingIndicator({
         ? latestPostAuthorId
         : undefined;
     setHold((prior) => {
-      const same = prior?.scope === scope ? prior : null;
+      const same =
+        prior?.scope === scope && !includesIndexedBot(prior.status, indexed)
+          ? prior
+          : null;
       if (!computingState) {
         if (!same || !same.pending.length) return null;
         if (!reply || !same.pending.includes(reply)) return same;
@@ -73,6 +91,7 @@ export function useThinkingIndicator({
           ? { ...same, pending, lastId: latestPostId }
           : null;
       }
+      if (includesIndexedBot(computingState, indexed)) return null;
       if (same?.status === computingState && same.lastId === latestPostId)
         return same;
       const pending = computingState.ships
@@ -86,7 +105,7 @@ export function useThinkingIndicator({
         );
       return { scope, status: computingState, pending, lastId: latestPostId };
     });
-  }, [computingState, scope, latestPostId, latestPostAuthorId]);
+  }, [computingState, scope, latestPostId, latestPostAuthorId, indexed]);
 
   useEffect(() => {
     if (!bridging) return;

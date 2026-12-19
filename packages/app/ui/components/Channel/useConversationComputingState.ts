@@ -14,6 +14,8 @@ export type ShipComputingState = {
   ship: string;
   /** An aggregate row whose work is entirely inside replies. */
   inThread?: boolean;
+  /** Public threads in this presence update. Null denotes the main chat. */
+  surfaces?: (string | null)[];
   label: string;
   /** Tool calls to list beside the label; one that repeats it is dropped. */
   toolCalls: ComputingToolCall[];
@@ -68,6 +70,7 @@ export function readComputingStatus(
     toolCalls,
     activeToolCalls,
     ...(inThread ? { inThread } : {}),
+    ...(threads ? { surfaces: threads.map((row) => row.parentId) } : {}),
   };
 }
 
@@ -124,24 +127,64 @@ export function thinkingLabel(
         : `${first}, ${second} and ${names.length - 2} others`;
   return `${who} are thinking${thread}...`;
 }
+
+export type IndexedActivity = {
+  channelId: string;
+  threadId?: string;
+  local: string[];
+  active: Map<string, Set<string | null>>;
+};
+
+// One indicator per moon, even when a chat and several threads are busy.
+// A presence packet may lead or trail the run index. Never attach an old
+// thread's tool label to newly confirmed work on a different surface.
+export function indexedComputingShips(
+  presence: ShipComputingState[],
+  { local, active, threadId }: IndexedActivity
+) {
+  const ships = presence.filter((item) => !local.includes(item.ship));
+  for (const [ship, surfaces] of active) {
+    const state = presence.find((item) => item.ship === ship);
+    if (
+      state &&
+      (threadId ||
+        (state.surfaces?.length === surfaces.size &&
+          state.surfaces.every((id) => surfaces.has(id))))
+    ) {
+      ships.push(state);
+    } else {
+      ships.push({
+        ship,
+        label: 'Thinking...',
+        activeToolCalls: [],
+        toolCalls: [],
+        inThread: !threadId && !surfaces.has(null),
+      });
+    }
+  }
+  return ships;
+}
+
 export function useConversationComputingState(
   conversationId: string,
-  threadId?: string
+  threadId?: string,
+  index?: IndexedActivity
 ) {
   const presenceStates = useConversationPresence(conversationId);
   const contactIndex = useContactIndex();
   const calm = useCalm();
 
   return useMemo<ConversationComputingState | null>(() => {
-    const ships: ShipComputingState[] = [];
+    const present: ShipComputingState[] = [];
 
     for (const status of presenceStates) {
       const shipState = readComputingStatus(status, threadId);
       if (shipState) {
-        ships.push(shipState);
+        present.push(shipState);
       }
     }
 
+    const ships = index ? indexedComputingShips(present, index) : present;
     if (ships.length === 0) {
       return null;
     }
@@ -166,5 +209,6 @@ export function useConversationComputingState(
     calm.disableNicknames,
     conversationId,
     threadId,
+    index,
   ]);
 }
