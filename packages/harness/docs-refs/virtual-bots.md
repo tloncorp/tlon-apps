@@ -127,6 +127,13 @@ activate the owner exception.
    channel state. A late reply cannot use the new enrollment. Already posted
    messages stay in Messenger. Retiring the bot drops all its enrollments.
 
+Changing **Current workspace chat history** leaves the bot enrolled and keeps its scheduled
+tasks and their next wake. History starts at the later of enrollment and
+the most recent grant. Revocation discards interactive room context and
+stops in-flight interactive requests. Scheduled workspace runs cannot read
+history, so they keep their own sessions. Both history and reactions skip
+hidden posts, hidden replies and replies whose parent is hidden.
+
 ### Following work in Messenger
 
 Use the vouched moon as the actor from admission through publication.
@@ -246,7 +253,9 @@ bindings and the set of muted bot and chat pairs. A missed membership
 change is reconciled against Groups on reload. `%fleet-7` records the
 separate global and per-channel owner-listen switches for each bot.
 Migrating a prior mentions-only enrollment leaves listening off for that
-channel. No previous opt-out is broadened.
+channel. No previous opt-out is broadened. When a source is unavailable
+or a room history grant has a cutoff, `%fleet-8` also saves those boundaries.
+Reloading with a source still unavailable does not reset the DM a second time.
 Legacy primary states and all previous fleet archives still load.
 The primary keeps its normal save shape until multi-bot state is needed.
 Deploy the updated head before creating any bots. An older head cannot be
@@ -338,6 +347,15 @@ Editing the text of a task with a custom expression keeps its expression,
 delivery mode and run limit. Ask the bot for a one-time reminder. Settings
 can pause, resume or cancel a job, clear a settled job, and retry an eligible
 failed run. The owner can still cancel after revoking scheduling.
+
+A DM task awaiting **Ask first** appears under `/pending` in the owner
+conversation that received its request. Approve or deny the code there even
+after changing the focused item. The code belongs to that bot, destination,
+task run and proposed actions. It cannot be used a second time. Focusing a
+file or a shared source leaves routine DM tasks scheduled. A job that depends
+on workspace creation still requires the exact authorized project brief.
+Virtual background reviews skip before dispatch if the selected model lacks
+a credential.
 
 The scheduler compares each change against the prior engine and arms the
 earliest eligible deadline on that moon or seat. Reload reconciles the
@@ -438,7 +456,10 @@ A bare `Forget this` addresses the last recorded fact for that conversation.
 It refuses an outdated reference. `/global` and `/private` are shortcuts.
 A short unambiguous owner self-description may be learned privately with Memory
 enabled and autonomous changes allowed. Native extraction jobs operate within
-the same engine and the eligible owner inputs. Project text and model output
+the same engine and the eligible owner inputs. Private facts follow their bot
+across DM threads and conversation resets. Harness tracks the original input
+time, so a delayed turn cannot overwrite newer evidence. Only the owner can
+forget a fact or give a shared fact a private override. Project text and model output
 are never authority for an owner write.
 
 `AGENTS.md`, `SOUL.md`, `IDENTITY.md`, `TOOLS.md`, `USER.md`, `BOOTSTRAP.md` and
@@ -464,6 +485,8 @@ under **Tools and approvals** to restrict autonomous file, memory and schedule
 changes. A pending owner decision is bound to a moon, session, request generation
 and the original calls. `/approve CODE` and `/deny CODE` work in that conversation.
 A proposal expires after 48 hours. Revocation can cancel it sooner.
+If the full review exceeds 4,096 bytes, Harness explains the limit and
+rejects every call in that batch. The owner can ask for smaller changes.
 Turning a tool off takes precedence over approval. Explicit owner settings and
 memory instructions are administrative actions.
 
@@ -480,14 +503,52 @@ planet. The bot's change policy also applies to outbound requests. The
 owner can review the arguments with **Ask first** or block requests with
 **Deny**. A restricted scheduled web read still requires a live web grant.
 
-Each enabled HTTPS MCP service has an independent, opt-in grant bound to
-its exact registration. Changing the registration invalidates old consent.
-The provider sees enabled server IDs and names only. Harness attaches the
-server configuration for that moon's private turn and strips it before
-saving the engine. Scheduled, delegated and public turns get no connector.
-The owner proxy, browser session and aggregate ship proxy remain excluded.
-A connector may have its own external state. Grant one only when all its
-tools and their data are appropriate for that bot.
+### Connections
+
+The owner signs in once under **Settings → My bots → Connections**.
+Choose a service to manage all its bots, or open one bot’s **Connections**.
+A new account or bot starts with all its switches off. A switch gives a bot
+access in private conversations only. Scheduled work, subagents and
+workspaces do not get the service. **Ask first** applies to service calls.
+A connected service can read or change data outside Tlon. Review the
+provider’s own account permissions and tools before granting access.
+
+Messenger reuses the hosted connection screen, sign-in hook, browser session
+and provider rows. The hosted bot keeps its normal Hosting API. A virtual
+bot has no provisioned moon running OAuth. Its owner uses the planet’s
+existing `%oauth` API for local providers or a configured relay. The
+relay supplies the same provider catalog as Hosting. Completion requires
+a live grant from the planet. Messenger checks every 1.5 seconds for up
+to two minutes while waiting for the callback. Refresh stops the wait.
+Planet grants and provider details stay out of the hosted bot cache.
+
+For OAuth, install the matching `%oauth` and `%mcp-proxy` agents and
+provision the service upstream with the provider ID as the server ID.
+Use the standard proxy or OpenAPI configuration. An OAuth registration
+alone cannot supply a tool catalog. The ID must start with a lowercase
+letter and use lowercase letters, digits or hyphens. The proxy reserves
+the first underscore for separating the tool name. The owner, browser
+and aggregate proxy endpoints are excluded.
+
+Harness checks the sanitized grant list, provider, granted scopes and
+bot’s individual permission. For a call, it first asks the proxy to
+describe the exact tool, which checks live tool filters. It qualifies
+the tool name itself, validates discovery results, and checks permission
+again at completion. The proxy supplies the upstream OAuth credential.
+Only the owner runtime watches for removals. Grant contents never enter
+a bot. Disconnecting through settings clears access before disconnecting
+the account. An external OAuth removal also retires affected turns. A
+request that reached a service may already have changed that account.
+
+**Add MCP server** registers an HTTPS URL and optional bearer on the owner.
+Consent binds to the exact registration. Harness exposes the name and
+ID to an authorized bot and attaches the configuration for execution.
+It strips the configuration before saving the bot. Settings never return
+the token or endpoint. Removing a custom registration cancels access
+for every bot. An external service can keep its own state. Two bots
+granted the same service can see the same remote data.
+
+### Shared context and files
 
 The virtual hand has no arbitrary ship administration or unrestricted
 outward messaging. **Shared context** opens a private
@@ -512,6 +573,8 @@ creation separately.
 - Working files are private text, up to 32 KiB per body. Owners can preview
   and restore old revisions. The model sees current versions. Opening a file
   does not execute its contents. Removing a working file archives its history.
+  Deleting a focused working file returns the bot to the main DM, where
+  subsequent runs appear in Context Lens.
   A Bucket entry and a bot’s working file are separate resources.
 
 ## Interfaces
@@ -522,6 +585,10 @@ set of fields for that operation. `global` takes no bot ID. `/v1/bots` returns
 the owner editor data, `/v1/bots/ids` just the identities,
 `/v1/bots/<moon>/runs` operation outcomes, and
 `/v1/bots/<moon>/files/<id>/<revision>` one private version.
+`/v1/bots/oauth` reports availability and sanitized grant status. Use
+`register-mcp` and `remove-mcp` for personal servers, `release-service`
+before changing OAuth accounts, and `connector` with the current permission
+and moon ID to change one bot’s switch.
 The owner can read `/v1/bots/<moon>/activity`, inspect a run at
 `/v1/bots/<moon>/activity/<input>`, and list conversation activity at
 `/v1/bots/recent/dm/<moon>/<parent>` or
@@ -537,7 +604,8 @@ planet, with no independent moon kernels.
 See [the local demo guide](../../../native-demo/README.md) for reproducible
 acceptance tests. The native test files are `harness-fleet.hoon`,
 `harness-fleet-models.hoon`, `harness-fleet-connect.hoon`, `harness-oauth.hoon`,
-`harness-rooms.hoon`, `harness-tlon-virtual.hoon` and
-`harness-virtual-sources.hoon` under `desk/tests`. The full-agent
-`desk/tests-integration/harness-fleet-schedule.hoon` covers changes to
-the earliest alarm and recovery from an earlier editor’s stale timer.
+`harness-fleet-services.hoon`, `harness-fleet-history.hoon`, `harness-rooms.hoon`,
+`harness-tlon-virtual.hoon` and `harness-virtual-sources.hoon` under `desk/tests`.
+In `desk/tests-integration`, the fleet schedule, memory, services and room
+history suites exercise the full agent, including save, load, delayed
+decisions and loss of access.

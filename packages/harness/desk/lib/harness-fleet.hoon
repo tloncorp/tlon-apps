@@ -5,6 +5,7 @@
 /-  sc=steward-commands
 /-  cr=harness-cron, vb=harness-virtual, hh=harness-hand, wr=harness-rooms
 /+  timed=harness-room-tasks, work-json=harness-workspace-json
+/+  services=harness-fleet-services
 /+  db=harness-memory, text=harness-text, cmd=harness-command, j=harness-provider-wire
 /+  policy=harness-defaults, hl=harness, failure=harness-failure, versions=harness-fleet-files
 /+  capture=harness-memory-capture, scheduler=harness-schedule
@@ -24,6 +25,8 @@
 ++  connector
   |=  [id=@t server=mcp-server:h]
   ^-  (unit @t)
+  ?:  (linked:services id server)
+    `(cat 3 (prefix:services name.server) (scot %uv (sham [id server])))
   ?.  ?&  enabled.server  !=('kernel-browser' id)  !=('owner' id)
           =('https://' (end [3 8] url.server))
       ==
@@ -52,6 +55,7 @@
   :~  ['id' %s id]
       ['name' %s name.server]
       ['permission' %s u.permission]
+      ['provider' ?.((linked:services id server) ~ [%s name.server])]
       ['enabled' %b (permitted spec u.permission)]
   ==
 ::  Single source for the DM picker and /help. The local list contains
@@ -220,7 +224,7 @@
   ?>  (subject-allowed spec subject)
   ?:  =('' subject)  spec(contexts (~(del by contexts.spec) thread))
   spec(contexts (~(put by contexts.spec) thread subject))
-++  rotate
+++  prune-focus
   |=  spec=profile:vf
   ^-  profile:vf
   =/  available
@@ -228,7 +232,11 @@
     %+  skim  ~(tap by contexts.spec)
     |=  [thread=@t subject=@t]
     (subject-allowed spec subject)
-  spec(epoch +(epoch.spec), contexts available)
+  spec(contexts available)
+++  rotate
+  |=  spec=profile:vf
+  ^-  profile:vf
+  (prune-focus spec(epoch +(epoch.spec)))
 ++  address
   |=  thread=@t
   ^-  @t
@@ -320,7 +328,7 @@
           who=source:mem  direct=?
       ==
   ^-  (each state:mem @t)
-  ?:  =('' body)  (forget:db everything:db bank name base who)
+  ?:  &(direct =('' body))  (forget:db everything:db bank name base who)
   (save:db everything:db bank name base [`body ~ | direct who])
 ++  rev
   |=  [bank=state:mem key=@t]
@@ -406,6 +414,11 @@
     `item(p (weld prefix p.item))
   ::  Workspace turns use inline tools. They have no self-pokes or tool watches.
   ?^  seat  ~
+  ::  only the private engine's scoped MCP bridge talks to the local proxy
+  ?:  ?=([%pass * %agent [@ %mcp-proxy] *] item)
+    =/  [%pass dest=wire %agent [planet=@p %mcp-proxy] *]  item
+    ?.  &(=(our planet) ?=([%local-mcp @ @ @ ~] dest))  ~
+    `item(p (weld prefix p.item))
   ?:  ?=([%pass * %agent [@ %harness] %poke *] item)
     =/  [%pass dest=wire %agent target=[p=@p q=term] %poke name=mark data=vase]  item
     ?.  =(our p.target)  ~
@@ -637,6 +650,9 @@
 ::  quoted from other speakers or Project tools is never a global write.
 ++  automatic
   |=  [dbase=state:mem body=@t from=source:mem]
+  (automatic-at everything:db dbase body from ~)
+++  automatic-at
+  |=  [=reach:db dbase=state:mem body=@t from=source:mem log=(list event:h)]
   ^-  state:mem
   ?:  (gth (met 3 body) 384)  dbase
   =/  all  (clean body)
@@ -648,7 +664,9 @@
   ?:  |(?=(^ (find "?" (trip all))) ?=(^ (find "\0a" (trip all))))  dbase
   =/  [name=@t content=@t]  (fact text)
   ?:  &(=('note-' (end [3 5] name)) !=('i prefer ' (end [3 9] pattern)))  dbase
-  =/  choice  (write-fact dbase name content (rev dbase name) from |)
+  ::  compare journal positions with tool saves, never a bank revision
+  =?  event.from  ?=(^ log)  +((lent log))
+  =/  choice  (save:db reach dbase name (rev dbase name) [`content ~ | | from])
   ?:(?=(%& -.choice) p.choice dbase)
 ::  Owner-only operations view. Counts and tool outcomes only. Never put
 ::  provider headers, model arguments or retained text in a status reply.

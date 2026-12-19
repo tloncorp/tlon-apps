@@ -440,6 +440,10 @@
   ?.  (tool-granted name.call tools)  |
   ?:  &((limited tools) =('memory' name.call))  (review-call call)
   ?:  &((lien tools |=(tool=tool-grant:h =(%review tool))) !(review-call call))  |
+  ?:  &((virtual-engine tools) =('memory' name.call))
+    ?:  (gth (met 3 args.call) 8.192)  |
+    ?~  args=(de:json:html args.call)  |
+    ?=(?(%search %read %save) (str:w u.args 'operation'))
   ?:  (browser-entry-tool name.call)  &(!(scheduled-browser tools) (browser-granted tools))
   ?:  |(=('read_desk_file' name.call) =('list_desk_files' name.call))
     =/  parsed  (de:json:html args.call)
@@ -592,6 +596,15 @@
 ++  virtual-schema
   |=  def=json
   ^-  json
+  ?:  =('memory' (def-name def))
+    %^  fun-json  'memory'
+      'Read or update learned facts private to this bot. Only the owner can override explicit or shared facts and forget a fact (/forget in the DM). Never save credentials or guesses.'
+    :~  ['operation' 'search, read or save']
+        ['query' 'Search terms, or omit for a recent sample']
+        ['name' 'Stable fact name for read or save']
+        ['text' 'One concise fact, up to 1024 UTF-8 bytes']
+        ['revision' 'Current revision as a decimal string, or 0 for a new fact']
+    ==
   ?:  =('workspace' (def-name def))
     ?>  ?=(%o -.def)
     =/  spec  (~(got by p.def) 'function')

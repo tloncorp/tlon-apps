@@ -36,6 +36,34 @@
   ?.  =(sid (session-id:social `@ud``@`token.place.room dest))  ~
   ?:  &(?=(^ parent.u.route) (lte u.parent.u.route since.place.room))  ~
   `[sid dest `since.place.room]
+::  +window: the later of enrollment and the history grant
+::
+::  narrow only the tool's view. the enrollment still binds scheduled
+::  work to the original seat and thread.
+::
+++  window
+  |=  [room=(unit lane:wr) grants=(map @p @da)]
+  ^+  room
+  ?~  room  ~
+  ?~  start=(~(get by grants) moon.place.u.room)  room
+  `u.room(since.place (max u.start since.place.u.room))
+::  +visibility: one live hide list per call, including retries
+::
+::  a hidden parent makes the entire thread unavailable.
+::
+++  visibility
+  |=  to=destination:t
+  ^-  (unit hidden-posts:dv)
+  ?.  (available:~(. conversation bowl) to)  ~
+  ?.  ?=(%channel -.to)  `~
+  =/  hidden
+    .^(hidden-posts:dv %gx /(scot %p our.bowl)/channels/(scot %da now.bowl)/v1/hidden-posts/noun)
+  ?:  &(?=(^ parent.to) (~(has in hidden) u.parent.to))  ~
+  `hidden
+++  readable
+  |=  [since=@da hidden=hidden-posts:dv id=@da]
+  ^-  ?
+  &((gth id since) !(~(has in hidden) id))
 ::  Publication ids are the receipt from Chat. An unacknowledged model
 ::  completion has no authority to make an unrelated message visible.
 ++  published
@@ -116,7 +144,7 @@
     (public u.room hands sid)
   ?~  lane  'error: no active conversation'
   =*  to  to.u.lane
-  ?.  (available:~(. conversation bowl) to)  'error: conversation unavailable'
+  ?~  hidden=(visibility to)  'error: conversation unavailable'
   ::  +load uses exact thread scries. Verify the live parent first.
   ?:  &(?=([%dm * ^] to) ?=(~ (find-dm-post:~(. messages bowl) who.to u.parent.to)))
     'error: thread unavailable'
@@ -143,7 +171,7 @@
     ^+  row
     ?~  message.row  row
     =/  ok
-      ?^  since.u.lane  (gth at.row u.since.u.lane)
+      ?^  since.u.lane  (readable u.since.u.lane u.hidden at.row)
       (member sid hands accepted u.message.row)
     ?:(ok row row(message ~))
   =?  parent.found  &(=(~ room) ?=(^ parent.found) !(root profile hands sid u.parent.found))  ~
@@ -164,7 +192,7 @@
     (public u.room hands sid)
   ?~  lane  ~
   =*  to  to.u.lane
-  ?.  (available:~(. conversation bowl) to)  ~
+  ?~  hidden=(visibility to)  ~
   %-  mole
   |.
   =/  args  (need (de:json:html args.call))
@@ -177,20 +205,21 @@
     =/  value  (required:spec args 'emoji' 32)
     ?>  !=(':' (end [3 1] value))
     `value
-  =/  msg  (visible-message profile hands u.lane args &)
+  =/  msg  (visible-message profile hands u.lane u.hidden args &)
   [to id.msg emoji]
 ::  The same grant check protects older reactions, exact reads and context
 ::  windows. A parent is only eligible in a DM if the main hand saw it.
 ++  visible-message
-  |=  [profile=profile:vf hands=state:hh place=lane args=json parent-ok=?]
+  |=  [profile=profile:vf hands=state:hh place=lane hidden=hidden-posts:dv args=json parent-ok=?]
   ^-  message:hp
   =*  to  to.place
+  ?>  ?.  ?=(%channel -.to)  &
+      =/  id  (timestamp:spec (required:spec args 'message_id' 256))
+      (readable (need since.place) hidden id)
   =/  found  (lookup:~(. messages bowl) parent-ok args to)
   ?>  ?=(%& -.found)
   =*  msg  p.found
-  ?:  ?=(%channel -.to)
-    ?>  (gth (timestamp:spec id.msg) (need since.place))
-    msg
+  ?:  ?=(%channel -.to)  msg
   ?>  ?=(%dm -.to)
   ?>  ?:  &(?=(^ parent.to) =((dm-id:spec id.msg) u.parent.to))
         (root profile hands sid.place msg)
@@ -202,16 +231,16 @@
   =/  lane  ?~(room (direct profile hands sid) (public u.room hands sid))
   ?~  lane  'error: no active conversation'
   =*  to  to.u.lane
-  ?.  (available:~(. conversation bowl) to)  'error: conversation unavailable'
+  ?~  hidden=(visibility to)  'error: conversation unavailable'
   =/  op
     %-  mole
     |.
-    =/  msg  (visible-message profile hands u.lane args !around)
+    =/  msg  (visible-message profile hands u.lane u.hidden args !around)
     ?.  around  (render:~(. messages bowl) args msg)
     =/  accepted  (published sid hands)
     %^  around-with:~(. messages bowl)  to  msg
     |=  neighbor=message:hp
-    ?^  since.u.lane  (gth (timestamp:spec id.neighbor) u.since.u.lane)
+    ?^  since.u.lane  (readable u.since.u.lane u.hidden (timestamp:spec id.neighbor))
     (member sid hands accepted neighbor)
   ?~  op  'error: missing message or invalid arguments for this conversation'
   (en:json:html u.op)

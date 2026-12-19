@@ -43,6 +43,8 @@
 +$  archive-5  [%fleet-5 previous=archive-4 projects=projects:wr]
 +$  archive-6  [%fleet-6 previous=archive-5 members=membership:wr]
 +$  archive-7  [%fleet-7 previous=archive-6 listening=listening:wr]
++$  offline  (map @p (set @t))
++$  archive-8  [%fleet-8 previous=archive-7 blocked=offline history=(map @p @da)]
 +$  job
   $%  [%message msg=input:vb]
       [%notice msg=input:vb reply=@t]

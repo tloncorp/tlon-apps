@@ -58,6 +58,11 @@
       (has 'is longer than the model\'s context length')
       (has 'context_window_exceeded')
   ==
+::  +review-too-large: the owner must be able to inspect every change.
+::  Use only this fixed text in the public failure, never the arguments.
+::
+++  review-too-large
+  'The full approval request exceeded 4,096 bytes. I ran none of the proposed actions. Please request a smaller change.'
 ::  +texts: every public failure text, by name, with its kind
 ::
 ++  texts
@@ -97,6 +102,8 @@
       'OpenAI login renewal could not finish. Wait a minute and send another message. If this continues, the owner should check OpenAI settings.'
       :+  %request  'request'
       'The model provider rejected the request format or options. The owner can inspect the session details and check model compatibility.'
+      :+  %review-size  'request'
+      review-too-large
       :+  %response  'response'
       'The model provider returned an empty, incomplete or unreadable response. Try another message; if it repeats, the owner should check provider compatibility.'
       :+  %unknown  'unknown'
@@ -105,6 +112,7 @@
 ++  describe
   |=  raw=@t
   ^-  [kind=@t message=@t]
+  ?:  =(raw review-too-large)  (~(got by texts) %review-size)
   =/  has  |=(part=@t (contains raw part))
   =/  status  (http-status raw)
   ::  A marked provider error still has its size wording, so this comes first.

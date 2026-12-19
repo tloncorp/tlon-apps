@@ -1,6 +1,6 @@
 ::  The owner picks a live enrollment, never a send-as address. Jobs stay
 ::  inside one room head, bound to its admission and original thread.
-/-  wr=harness-rooms, t=harness-tlon, cr=harness-cron, h=harness
+/-  wr=harness-rooms, t=harness-tlon, cr=harness-cron, h=harness, hh=harness-hand
 /+  social=harness-tlon-policy, j=harness-provider-wire
 |%
 ++  action
@@ -61,4 +61,34 @@
   |=  flags=(list tool-grant:h)
   ^+  flags
   (skim flags |=(g=tool-grant:h ?=(?(%virtual %v-time %v-calc) g)))
+::  +without-history: keep receipts and scheduled deliveries after revocation
+::
+::  previously observed ids still prevent replay. a delayed /coord/emit
+::  must find both the route and the claim.
+::
+++  without-history
+  |=  [runs=(set @t) hands=state:hh lane=lane:wr]
+  ^-  [state:hh lane:wr]
+  =/  keep
+    |=  id=@uv
+    ?~  obs=(~(get by observations.hands) id)  |
+    (~(has in runs) binding.u.obs)
+  =.  observations.hands
+    %-  ~(run by observations.hands)
+    |=  obs=observation:hh
+    ?:  (~(has in runs) binding.obs)  obs
+    obs(text '')
+  =.  outbox.hands
+    %-  my
+    (skim ~(tap by outbox.hands) |=([id=@uv val=publication:hh] (keep id)))
+  =.  controls.hands
+    %-  my
+    (skim ~(tap by controls.hands) |=([id=@uv val=control:hh] (keep id)))
+  =.  routes.lane
+    %-  my
+    (skim ~(tap by routes.lane) |=([id=@uv val=route:wr] (keep id)))
+  =.  awaiting.lane
+    %-  my
+    (skim ~(tap by awaiting.lane) |=([at=@da val=confirmation:wr] (keep effect.val)))
+  [hands lane]
 --

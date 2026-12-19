@@ -63,6 +63,7 @@
 /+  fleet=harness-fleet, sources=harness-virtual-sources, vouched=harness-tlon-virtual
 /+  versions=harness-fleet-files, picker=harness-fleet-models, recall=harness-fleet-history
 /+  providers=harness-fleet-providers, connection=harness-fleet-connect
+/+  services=harness-fleet-services, fleet-proxy=harness-fleet-proxy
 /+  status=harness-tlon-presence, lenses=harness-fleet-lens
 /+  timed=harness-room-tasks
 /+  room=harness-rooms, social=harness-tlon-policy, rooms=harness-tlon-rooms,
@@ -70,6 +71,7 @@
 |%
 +$  card  card:agent:gall
 +$  review-work  [id=@ at=@da wording=@uvH =usage:h calls=@ud]
++$  review-request  [target=session-id:h key=@t details=@t]
 +$  browser-screen
   [input-id=input-id:h call-id=@t server=@t fingerprint=@uvH mime=@t data=@t]
 +$  acp-request
@@ -131,6 +133,7 @@
 =|  room-book=registry:wr
 =|  room-members=membership:wr
 =|  room-hearing=listening:wr
+=|  room-history=(map @p @da)
 =|  room-projects=projects:wr
 ::  Ephemeral. No leases, tool labels or timer state are saved on upgrade.
 =|  bubbles=(map @p [wake=@da leases=(map path presence-lease:t)])
@@ -563,7 +566,12 @@
             %=  u.engine
               defaults  cfg
               provider-keys  provider-keys
-              mcp-servers  (approved-servers:fleet v-profile.u.engine mcp-servers)
+              mcp-servers
+                =/  grants
+                  ?.  (uses-oauth:services tools.v-profile.u.engine)  ~
+                  ?.  (~(has by wex.bowl) /fleet-oauth our.bowl %oauth)  ~
+                  (grants:services bowl)
+                (approved-servers:fleet v-profile.u.engine (registry:services mcp-servers grants))
               search-config  search-config
               model-contexts  model-contexts
               owner-bank  owner-bank
@@ -627,6 +635,10 @@
             %internal  (on-poke mark.job vase.job)
           ==
         =.  state  state.+.out
+        ::  a model can archive a file from any thread. return all of its
+        ::  focuses to their DMs without cancelling the deleting turn.
+        =?  v-profile  &(?=(~ place) !=(files.v-profile files.v-profile.u.engine))
+          (prune-focus:fleet v-profile)
         =^  stopped  state
           ?:  ?&  !=(old-bank barrier.knowledge)
                   !=(old-revision revision.knowledge)
@@ -691,14 +703,38 @@
         ^-  (quip card _this)
         ?~  slot=(~(get by seats.room-book) key)  `this
         (as-bot moon.u.slot slot (room-names ch.u.slot) job)
+      ::  use the old wire prefix for cancellations. the membership may
+      ::  have ended or Groups may be unavailable.
+      fence-rooms
+        |=  [keys=(list @uv) retire=?]
+        ^-  (quip card _this)
+        =/  root  state
+        =|  cards=(list card)
+        |-  ^-  (quip card _this)
+        ?~  keys  [cards this]
+        =/  key  i.keys
+        ?~  bot=(~(get by room-heads) key)  $(keys t.keys)
+        =.  state  u.bot
+        =^  stopped  state  (fence-room:hc retire)
+        =.  room-heads
+          ?:  retire  (~(del by room-heads) key)
+          (~(put by room-heads) key state)
+        =.  state  root
+        =/  route  (route-card:fleet our.bowl moon.v-profile.u.bot `key)
+        =/  withdrawn
+          %+  murn  stopped
+          |=  c=card
+          ^-  (unit card)
+          ?.  ?=([%pass * %arvo ?([%i %cancel-request *] [%b %rest *])] c)  ~
+          (route c)
+        $(keys t.keys, cards (weld cards withdrawn))
       prune-rooms
         |=  seats=(list seat:wr)
         ^-  (quip card _this)
         ?~  seats  `this
-        =/  id  token.i.seats
-        =.  room-book  (remove:room room-book id)
-        =.  room-heads  (~(del by room-heads) id)
-        $(seats t.seats)
+        =/  keys  (turn seats |=(s=seat:wr token.s))
+        =.  room-book  (roll keys |=([key=@uv book=_room-book] (remove:room book key)))
+        (refresh-bubbles (fence-rooms keys &))
       refresh-rooms
         |=  changed=(unit flag:gv)
         ^-  (quip card _this)
@@ -707,12 +743,9 @@
         =.  room-book  (reconcile:room room-book room-members live now.bowl)
         =.  active.room-members  live
         ::  No transcript or pending publication survives a removed seat.
-        =.  room-heads
-          %+  roll  ~(tap by room-heads)
-          |=  [[key=@uv data=live-state] acc=(map @uv live-state)]
-          ?.  (~(has by seats.room-book) key)  acc
-          (~(put by acc) key data)
-        (refresh-bubbles [listen:spaces this])
+        =/  stale  (~(dif in ~(key by room-heads)) ~(key by seats.room-book))
+        =^  stopped  this  (fence-rooms ~(tap in stale) &)
+        (refresh-bubbles [(weld stopped listen:spaces) this])
       room-proof
         |=  [msg=post:wr author=@p]
         ^-  (quip card _this)
@@ -841,7 +874,8 @@
         ?~  feedback=(feedback:spaces ref)  `this
         =*  who  moon.u.feedback
         ?~  slot=(enrollment:room room-book who ch.ref)  `this
-        ?.  (gth (fall parent.ref id.ref) since.u.slot)  `this
+        =/  since  (max since.u.slot (~(gut by room-history) who *@da))
+        ?.  (gth (fall parent.ref id.ref) since)  `this
         ?~  bot=(~(get by engines) who)  `this
         ?.  (permitted:fleet v-profile.u.bot 'channel_history')  `this
         ?~  h=(~(get by room-heads) token.u.slot)  `this
@@ -906,6 +940,7 @@
             %retire
           =.  engines  (~(del by engines) moon.msg)
           =.  room-hearing  (~(del by room-hearing) moon.msg)
+          =.  room-history  (~(del by room-history) moon.msg)
           =.  muted.room-members
             %-  silt
             (skip ~(tap in muted.room-members) |=(a=address:wr =(moon.msg moon.a)))
@@ -1037,10 +1072,58 @@
         ?.  &(=(moon moon.v-profile.bot) !=(~ schedules.bot))  $(todo t.todo)
         =^  more  this  (as-room key [%refresh-tasks ~])
         $(todo t.todo, cards (weld cards more))
+      ::  A disconnect outside Messenger must also invalidate consent.
+      ::  Keep one owner watch only while a bot has OAuth access.
+      service-watch
+        |=  result=(quip card _this)
+        ^-  (quip card _this)
+        =.  this  +.result
+        =/  watching  (~(has by wex.bowl) /fleet-oauth our.bowl %oauth)
+        =/  wanted
+          %+  lien  ~(val by engines)
+          |=(bot=live-state (uses-oauth:services tools.v-profile.bot))
+        ?:  =(watching wanted)  result
+        ?:  watching
+          [[[%pass /fleet-oauth %agent [our.bowl %oauth] %leave ~] -.result] this]
+        ?.  .^(? %gu /(scot %p our.bowl)/oauth/(scot %da now.bowl)/$)  result
+        [[[%pass /fleet-oauth %agent [our.bowl %oauth] %watch /grants] -.result] this]
+      release-service
+        |=  [target=@t exact=?]
+        ^-  (quip card _this)
+        =/  todo  ~(tap in ~(key by engines))
+        =|  cards=(list card)
+        |-  ^-  (quip card _this)
+        ?~  todo  [cards this]
+        =/  bot  (~(got by engines) i.todo)
+        =/  old  tools.v-profile.bot
+        =.  tools.v-profile.bot
+          ?:  exact  (~(del in old) target)
+          %-  silt
+          %+  skip  ~(tap in old)
+          |=(key=@t =(target (end [3 (met 3 target)] key)))
+        ?:  =(old tools.v-profile.bot)  $(todo t.todo)
+        =.  engines  (~(put by engines) i.todo bot)
+        =^  retired  this  (as-moon i.todo [%revise |])
+        $(todo t.todo, cards (weld cards retired))
       fleet-control
         |=  args=json
         ^-  (quip card _this)
         =/  op  (str:wire-json args 'op')
+        ?:  =('register-mcp' op)
+          =/  row  (registration:services args)
+          ?>  !(~(has by mcp-servers) id.row)
+          `this(mcp-servers (~(put by mcp-servers) id.row server.row))
+        ?:  =('remove-mcp' op)
+          =/  id  (str:wire-json args 'id')
+          ?>  =('custom-' (end 3^7 id))
+          =/  key  (need (connector:fleet id (~(got by mcp-servers) id)))
+          ?>  =(key (str:wire-json args 'permission'))
+          =.  mcp-servers  (~(del by mcp-servers) id)
+          (release-service key &)
+        ?:  =('release-service' op)
+          =/  id  (str:wire-json args 'provider')
+          ?>  (provider:services id)
+          (release-service (prefix:services id) |)
         ?:  =('connect' op)
           =/  attempt  (start:connection hosted key-checks provider-keys args now.bowl)
           [cards.attempt this(hosted db.attempt, key-checks tests.attempt)]
@@ -1103,7 +1186,8 @@
           `this(feeds.room-projects (~(put by feeds.room-projects) moon [source now.bowl]))
         ?:  =('connector' op)
           =/  id  (str:wire-json args 'name')
-          =/  server  (~(got by mcp-servers) id)
+          =/  available  (registry:services mcp-servers (grants:services bowl))
+          =/  server  (~(got by available) id)
           =/  key  (need (connector:fleet id server))
           ?>  =(key (str:wire-json args 'permission'))
           =/  bot  (~(got by engines) moon)
@@ -1131,28 +1215,29 @@
             (~(put by channels.hearing) ch listen)
           =.  room-hearing  (~(put by room-hearing) moon hearing)
           ?:  =('off' mode)
-            `this(muted.room-members (~(put in muted.room-members) [moon ch]))
+            [-.base this(muted.room-members (~(put in muted.room-members) [moon ch]))]
           =.  muted.room-members  (~(del in muted.room-members) [moon ch])
           ?>  ?=(?(%mentions %all) mode)
           =/  group  (need (where:spaces ch))
           =/  guests  (enabled:room args 'guests')
           =.  room-book  (set:room room-book moon ch group now.bowl mode guests)
           ?>  (current:spaces (need (enrollment:room room-book moon ch)) active.room-members)
-          `this
-        ::  Room history is a separate grant. Changing it cannot leave any
-        ::  retrieved text in the model context of an older enrollment.
+          [-.base this]
+        ::  history permission and group membership are independent.
         ?:  &(=('tool' op) =('channel_history' (str:wire-json args 'name')))
           =/  allowed  (enabled:room args 'enabled')
           =/  spec  v-profile:(~(got by engines) moon)
           ?:  =(allowed (permitted:fleet spec 'channel_history'))  `this
           =^  cards  this  (as-moon moon [%control args])
-          =/  slots  (skim ~(val by seats.room-book) |=(s=seat:wr =(moon moon.s)))
-          |-  ^-  (quip card _this)
-          ?~  slots  [cards this]
-          =*  s  i.slots
-          =.  room-heads  (~(del by room-heads) token.s)
-          =.  room-book  (set:room room-book moon ch.s group.s now.bowl mode.s guests.s)
-          $(slots t.slots)
+          ?:  allowed  [cards this(room-history (~(put by room-history) moon now.bowl))]
+          =.  room-history  (~(del by room-history) moon)
+          =/  keys
+            %+  murn  ~(val by seats.room-book)
+            |=  s=seat:wr
+            ?:(=(moon moon.s) `token.s ~)
+          =^  stopped  this  (fence-rooms keys |)
+          =^  shown  this  (pulse moon)
+          [:(weld cards stopped shown) this]
         ::  Turning off project access also withdraws the standing grant.
         ::  Regranting read access later must not reinstate publication.
         =/  feed  (~(get by feeds.room-projects) moon)
@@ -1197,9 +1282,13 @@
         (weld (tasks:fleet v-profile.bot -.bot hand-index.bot seat) acc)
       bot-list
         ^-  json
+        =/  grants  (grants:services bowl)
+        =/  available  (registry:services mcp-servers grants)
         %-  pairs:enjs:format
         :~  ['owner' %s (scot %p our.bowl)]
             ['providers' (choices:providers provider-keys basic-preset)]
+            ['services' (connectors:fleet *profile:vf available)]
+            ['oauth' %b ?=(^ grants)]
             ['defaultProvider' %s (credential-for-config:auth defaults)]
             ['global' (facts:fleet owner-bank)]
             ['forgotten' (forgotten:fleet owner-bank)]
@@ -1223,7 +1312,7 @@
               (put:wire-json entry 'tasks' [%a (weld p.private extra)])
             =.  entry  (put:wire-json entry 'timezone' ?~(zone ~ [%s u.zone]))
             =.  entry  (put:wire-json entry 'tokenUsage' (summary:token-ledger token-usage.data now.bowl))
-            =.  entry  (put:wire-json entry 'connectors' (connectors:fleet v-profile.data mcp-servers))
+            =.  entry  (put:wire-json entry 'connectors' (connectors:fleet v-profile.data available))
             =.  entry  (put:wire-json entry 'provider' [%s (credential-for-config:auth defaults.data)])
             =.  entry  (put:wire-json entry 'modelRevision' [%s (revision:providers defaults.data)])
             =.  entry  (put:wire-json entry 'zdr' [%b zdr.defaults.data])
@@ -1233,14 +1322,20 @@
         ^-  vase
         =/  empty
           ?&  =(*registry:wr room-book)  =(*membership:wr room-members)
-              =(*projects:wr room-projects)  =(~ room-hearing)
+              =(*projects:wr room-projects)  =(~ room-hearing)  =(~ room-history)
           ==
         ?:  &(=(~ engines) =(0 revision.owner-bank) empty)  !>(-.state)
+        ::  an unavailable source has already fenced this moon's sessions
+        =/  blocked=offline:vf
+          %+  roll  ~(tap by engines)
+          |=  [[moon=@p bot=live-state] acc=offline:vf]
+          ?:  =(~ v-offline.bot)  acc
+          (~(put by acc) moon v-offline.bot)
         =/  bots=(map @p saved:vf)
           %-  ~(run by engines)
           |=(data=live-state [v-profile.data -.data])
         =/  base=archive:vf  [%fleet-3 -.state owner-bank bots]
-        ?:  empty  !>(base)
+        ?:  &(empty =(~ blocked))  !>(base)
         =/  shared=(map @uv room-state:vf)
           %-  ~(run by room-heads)
           |=  data=live-state
@@ -1248,7 +1343,9 @@
         =/  previous=archive-4:vf  [%fleet-4 base room-book shared]
         =/  snapshot=archive-5:vf  [%fleet-5 previous room-projects]
         =/  members=archive-6:vf  [%fleet-6 snapshot room-members]
-        !>(`archive-7:vf`[%fleet-7 members room-hearing])
+        =/  prior=archive-7:vf  [%fleet-7 members room-hearing]
+        ?:  &(=(~ blocked) =(~ room-history))  !>(prior)
+        !>(`archive-8:vf`[%fleet-8 prior blocked room-history])
       fleet-load
         |=  saved=archive:vf
         ^-  (quip card _this)
@@ -1259,7 +1356,7 @@
           ^-  live-state
           =/  bot  *live-state
           =.  -.bot  (load:storage !>(head.data))
-          =.  v-profile.bot  spec.data
+          =.  v-profile.bot  (prune-focus:fleet spec.data)
           =.  barrier.knowledge.bot  +(barrier.knowledge.bot)
           =/  [n=@ud idx=index:hh]  (reindex-counted:hd hands.bot)
           bot(hand-index idx, binding-count n)
@@ -1330,10 +1427,19 @@
   ::
   ++  on-load
     |=  old-vase=vase
+    ^-  (quip card _this)
     ?:  ?=([%fleet-1 *] q.old-vase)
       (fleet-load (upgrade:fleet !<(archive-1:vf old-vase)))
     ?:  ?=([%fleet-2 *] q.old-vase)
       (fleet-load (upgrade-2:fleet !<(archive-2:vf old-vase)))
+    ?:  ?=([%fleet-8 *] q.old-vase)
+      =/  saved  !<(archive-8:vf old-vase)
+      =^  cards  this  $(room-history history.saved, old-vase !>(previous.saved))
+      =.  engines
+        %-  ~(run by engines)
+        |=  bot=live-state
+        bot(v-offline (~(gut by blocked.saved) moon.v-profile.bot ~))
+      [cards this]
     ?:  ?=([%fleet-7 *] q.old-vase)
       =/  saved  !<(archive-7:vf old-vase)
       =.  room-members  members.previous.saved
@@ -1361,17 +1467,20 @@
       ?>  &(=(0 moon.v-profile) =(our.bowl src.bowl))
       =/  job  !<(action:vb vase)
       ?.  ?=(%retire -.job)  (fleet-input job)
-      (refresh-bubbles (fleet-input job))
+      (service-watch (refresh-bubbles (fleet-input job)))
     ?:  =(%harness-fleet-1 mark)
       ?>  &(=(0 moon.v-profile) =(our.bowl src.bowl))
-      (refresh-bubbles (fleet-control !<(json vase)))
+      =/  args  !<(json vase)
+      =/  changed  (refresh-bubbles (fleet-control args))
+      ?.  ?=(?(%connector %release-service) (str:wire-json args 'op'))  changed
+      (service-watch changed)
     ?:  =(%harness-virtual-local-1 mark)
       ?>  &(=(0 moon.v-profile) =(our.bowl src.bowl))
       =/  job  !<([moon=@p op=^mark data=^vase] vase)
       ?>  ?=(?(%harness-tool %harness-effect) op.job)
       ?>  ?:  =(%harness-effect op.job)
             =/  act  !<(effect:h data.job)
-            ?=(?(%spawn %rehearse) -.act.act)
+            ?=(?(%spawn %rehearse %local-mcp) -.act.act)
           &
       (as-moon moon.job [%internal op.job data.job])
     ?:  =(%egg-any mark)
@@ -1610,6 +1719,10 @@
         ``loob+!>((current:spaces place.u.lane active.room-members))
           [%x %v1 %bots ~]
         ``json+!>(bot-list)
+          [%x %v1 %bots %oauth ~]
+        ?>  =(0 moon.v-profile)
+        =/  grants  (grants:services bowl)
+        ``json+!>((pairs:enjs:format ~[['available' %b ?=(^ grants)] ['grants' (fall grants [%a ~])]]))
           [%x %v1 %bots %connection @ @ ~]
         ?>  =(0 moon.v-profile)
         =/  result
@@ -1860,6 +1973,13 @@
     |=  [=wire =sign:agent:gall]
     ^-  (quip card _this)
     ?:  =(/presence wire)  `this
+    ?:  =(/fleet-oauth wire)
+      ?>  &(=(0 moon.v-profile) =(our.bowl src.bowl))
+      ::  A broken subscription cannot certify continuity of the account.
+      ?:  |(?=(%kick -.sign) ?=([%watch-ack ^] sign))
+        (refresh-bubbles (release-service 'oauth/' |))
+      ?~  id=(removed:services sign)  `this
+      (service-watch (refresh-bubbles (release-service (prefix:services u.id) |)))
     ?:  =(/coord/members wire)
       ?>  =(0 moon.v-profile)
       ?:  ?=(%kick -.sign)
@@ -2093,7 +2213,8 @@
       (pulse moon)
     ?:  =(/coord/recover wire)
       ?>  &(=(0 moon.v-profile) ?=([%behn %wake *] sign))
-      (refresh-rooms ~)
+      ::  Reconcile optional subscriptions after load, outside Ford.
+      (service-watch (refresh-rooms ~))
     ?:  ?=([%coord %check @ ~] wire)
       ?>  &(=(0 moon.v-profile) ?=([%behn %wake *] sign))
       (check-room i.t.t.wire)
@@ -2442,6 +2563,44 @@
   |=  [input=@uv expires=@da]
   ^-  card
   [%pass /bot-approval/(scot %uv input) %arvo %b %wait expires]
+++  review-calls
+  |=  sid=session-id:h
+  ^-  (list tool-call:h)
+  ?~  ses=(~(get by sessions) sid)  ~
+  =/  view  (replay log.u.ses)
+  ?.  &(=(~ wait.view) =(~ pending.view))  ~
+  =/  calls  (open-calls:hl items.view)
+  ?:((lien calls mutation:fleet) calls ~)
+::  +conversation-reviews: timers have their own run sessions. Resolve
+::  their receipts only through the same bot's original owner DM or thread.
+::  The owner can change focus while a timer is waiting for a decision.
+::
+++  conversation-reviews
+  |=  [sid=session-id:h address=@t actor=@t]
+  ^-  (list review-request)
+  ?.  =('ask' policy.v-profile)  ~
+  =/  scheduled
+    %+  murn  ~(val by schedules)
+    |=  job=schedule:cr
+    ^-  (unit session-id:h)
+    ?.  ?&  =('virtual' hand.job)  =(actor actor.job)  =(address destination.job)
+            ?=(^ last.job)  =(last.job (~(get by active.hands) run-sid.job))
+            (schedule-live job)
+        ==
+      ~
+    `run-sid.job
+  %+  murn  [sid scheduled]
+  |=  target=session-id:h
+  ^-  (unit review-request)
+  ?.  (live-review:room hands target now.bowl)  ~
+  =/  route  (~(got by bindings.hands) target)
+  ?.  &(=(address address.route) (actor-allowed:hd actors.route actor))  ~
+  ?~  calls=(review-calls target)  ~
+  =/  code  (ticket:fleet moon.v-profile target next-req:(need-session target) calls)
+  =/  key  (review-key:room code calls w-rule w-peers)
+  =/  details  (review:room key calls brief.w-rule)
+  ?.  (review-fits:room details)  ~
+  `[target key details]
 ++  maintain-approvals
   |=  [mode=?(%reload %wake %revoke) target=(unit @uv)]
   ^-  (quip card _state)
@@ -2453,12 +2612,7 @@
   ?.  ?~(target & =(active u.target))  $(todo t.todo)
   ?~  window=(window:room hands sid)  $(todo t.todo)
   ?.  =(active input.u.window)  $(todo t.todo)
-  ?~  ses=(~(get by sessions) sid)  $(todo t.todo)
-  =/  view  (replay log.u.ses)
-  ?.  ?&  =(~ wait.view)  =(~ pending.view)
-          (lien (open-calls:hl items.view) mutation:fleet)
-      ==
-    $(todo t.todo)
+  ?~  (review-calls sid)  $(todo t.todo)
   =/  revoke  |(=(%revoke mode) !=('ask' policy.v-profile))
   ?:  &(!revoke (lth now.bowl expires.u.window))
     ?.  =(%reload mode)  $(todo t.todo)
@@ -2535,36 +2689,34 @@
     ?>  ?=(%& -.result.delivered)
     [cards.delivered new.delivered]
   ?:  &(?=(^ command) ?=(?(%approve %deny %allow %reject %pending) name.u.command))
-    =/  ses  (need-session sid)
-    =/  view  (replay log.ses)
-    =/  calls  (open-calls:hl items.view)
-    =/  code  (ticket:fleet moon.v-profile sid next-req.ses calls)
-    =/  key  (review-key:room code calls w-rule w-peers)
-    =/  valid
-      ?&  !=(~ calls)  =(~ wait.view)  =(~ pending.view)
-          =('ask' policy.v-profile)
-          (live-review:room hands sid now.bowl)
-          (lien calls mutation:fleet)
-      ==
+    =/  rows  (conversation-reviews sid (address:fleet thread.msg) actor)
     ?:  =('pending' name.u.command)
-      =/  body
-        ?.  valid  'No changes are waiting in this conversation.'
-        (review:room key calls brief.w-rule)
-      =/  listed  (hand-call [%notify sid event.msg actor body])
+      ::  Keep each complete notice on its original hand. The event id
+      ::  is scoped by that binding, and a timer's arguments stay out of
+      ::  any other conversation the owner is currently focused on.
+      =?  rows  =(~ rows)
+        ~[[sid '' 'No changes are waiting in this conversation.']]
+      =|  notices=(list card)
+      |-  ^-  (quip card _state)
+      ?~  rows  [notices state]
+      =/  listed  (hand-call [%notify target.i.rows event.msg actor details.i.rows])
       ?>  ?=(%& -.result.listed)
-      [cards.listed new.listed]
-    =.  valid  &(valid =(key arg.u.command))
-    =/  accept  &(?=(?(%approve %allow) name.u.command) !=('deny' policy.v-profile))
+      $(rows t.rows, state new.listed, notices (weld notices cards.listed))
+    =/  matches  (skim rows |=(row=review-request =(key.row arg.u.command)))
+    =/  accept  ?=(?(%approve %allow) name.u.command)
     =/  text
-      ?.  valid  'No matching change is waiting in this conversation.'
+      ?.  ?=([* ~] matches)  'No matching change is waiting in this conversation.'
       ?:(accept 'Approved this request.' 'Denied this request.')
     =/  ack  (hand-call [%notify sid event.msg actor text])
     ?>  ?=(%& -.result.ack)
     =.  state  new.ack
-    ?.  valid  [cards.ack state]
-    =.  v-decision  `[key accept]
-    =^  resumed  state  (drive-put sid ses)
-    [(weld cards.ack resumed) state(v-decision ~)]
+    ?.  ?=([* ~] matches)  [cards.ack state]
+    =*  target  target.i.matches
+    =/  [input=@uv expires=@da]  (need (window:room hands target))
+    =/  stop=card  [%pass /bot-approval/(scot %uv input) %arvo %b %rest expires]
+    =.  v-decision  `[key.i.matches accept]
+    =^  resumed  state  (drive-put target (need-session target))
+    [(weld cards.ack [stop resumed]) state(v-decision ~)]
   =/  identity  (input-id:hd sid event.msg)
   =/  source=source:memory-types  [sid identity +(revision.knowledge) now.bowl actor]
   =/  instruction  (instruction:fleet text.msg)
@@ -2576,7 +2728,7 @@
   =/  prior-revision  revision.knowledge
   =?  knowledge
     &(?=(~ command) ?=(~ instruction) virtual-capture (enabled:memory knowledge sid))
-    (automatic:fleet knowledge text.msg source)
+    (automatic-at:fleet (memory-reach sid) knowledge text.msg source log:(need-session sid))
   =?  latest.v-profile  !=(prior-revision revision.knowledge)
     =/  rows  (sort-facts:fleet knowledge)
     ?>  ?=(^ rows)
@@ -2623,6 +2775,54 @@
         !>(`publication:vb`[moon.v-profile id thread body])
     ==
   $(ids t.ids, out [emitted out])
+::  +fence-room: stop work for a removed seat or a revoked history grant
+::
+::  scheduled runs never have history access. preserve those sessions
+::  and their wake while the seat remains.
+::
+++  fence-room
+  |=  retire=?
+  ^-  (quip card _state)
+  =/  runs=(set @t)
+    ?:  retire  ~
+    (silt (turn ~(val by schedules) |=(job=schedule:cr run-sid.job)))
+  =/  todo  ~(tap in (~(dif in ~(key by sessions)) runs))
+  =|  cards=(list card)
+  =?  cards  &(retire ?=(^ schedule-wake))
+    [[%pass /schedules/(scot %da u.schedule-wake) %arvo %b %rest u.schedule-wake] cards]
+  =?  cards  ?=(^ corpus-wake)
+    [[%pass /corpus-index/(scot %da u.corpus-wake) %arvo %b %rest u.corpus-wake] cards]
+  =?  cards  ?=(^ wake.knowledge)
+    [[%pass /memory-work/(scot %da u.wake.knowledge) %arvo %b %rest u.wake.knowledge] cards]
+  =^  more  state
+    =|  stopped=(list card)
+    |-  ^-  (quip card _state)
+    ?~  todo  [stopped state]
+    =/  sid  i.todo
+    =^  withdrawn  state  (fence-session sid |)
+    =.  stopped  (weld stopped withdrawn)
+    ?:  retire  $(todo t.todo)
+    ::  preserve the binding and request counter so late provider
+    ::  responses cannot match a new turn in the same channel or thread.
+    =/  ses  (need-session sid)
+    =/  cfg=session-config:h  [~ | '' tools.defaults]
+    =.  sessions  (~(put by sessions) sid [~[[%config-replaced cfg]] next-req.ses])
+    =.  references  (~(del by references) sid)
+    =.  unseen  (~(del by unseen) sid)
+    =.  trace-clocks  (~(del by trace-clocks) sid)
+    $(todo t.todo)
+  =.  cards  (weld cards more)
+  ?:  retire  [cards state]
+  =/  cleaned  (without-history:timed runs hands (need w-lane))
+  =.  hands  -.cleaned
+  =.  hand-index  (reindex:hd hands)
+  =.  w-lane  `+.cleaned
+  =.  tools.v-profile  (~(dif in tools.v-profile) (silt ~['channel_history' 'reactions']))
+  =.  policy.v-profile  'deny'
+  ::  discard compaction cursors and the disposable session search index.
+  =.  knowledge  *state:memory-types
+  =.  enabled.dreaming.maintenance.knowledge  |
+  [cards state(corpus *state:corpus-types, corpus-wake ~)]
 ::  Rejoining a channel issues a new token. A late callback can only
 ::  enter the engine that originally emitted it.
 ++  work-bind
@@ -2701,6 +2901,13 @@
   ^-  ?
   ?^  w-lane  |
   |(=(0 moon.v-profile) &(=('allow' policy.v-profile) (permitted:fleet v-profile 'memory')))
+++  virtual-scope
+  |=  [epoch=@ud subject=@t]
+  ^-  ?
+  ?&  =(epoch.v-profile epoch)
+      !(~(has in v-offline) subject)
+      (subject-allowed:fleet v-profile subject)
+  ==
 ::  A child or scheduled prompt can contain untrusted copied text. Never
 ::  select it as owner evidence during dreaming or leaf compaction.
 ++  capture-here
@@ -2710,7 +2917,7 @@
   ?.  virtual-capture  |
   =/  place  (~(get by viewed.v-profile) sid)
   ?~  place  |
-  &(=(epoch.v-profile epoch.u.place) (enabled:memory knowledge sid))
+  &((virtual-scope u.place) (enabled:memory knowledge sid))
 ++  virtual-restrict
   ^-  _state
   =.  barrier.knowledge  +(barrier.knowledge)
@@ -2773,6 +2980,13 @@
   =/  name  ?^(first first ?~(common ~ body.value.u.common))
   ?~  name  owner-timezone
   ?~((clock:tz u.name now.bowl) owner-timezone name)
+::  Attribute a model write to the bot and the input that started it.
+::  A late answer in another thread must not become fresh evidence.
+++  virtual-learned-source
+  |=  [sid=@t revision=@ud]
+  ^-  (unit source:memory-types)
+  ?~  input=(work-origin sid)  ~
+  `[sid id.u.input revision at.u.input (scot %p moon.v-profile)]
 ++  virtual-room
   |=  sid=@t
   ^-  [epoch=@ud subject=@t]
@@ -2785,13 +2999,16 @@
   ?^  parent=?~(ses ~ (delegation:hl log.u.ses))
     $(sid parent.u.parent, depth +(depth))
   (~(gut by viewed.v-profile) sid [0 ''])
+++  virtual-current
+  |=  sid=@t
+  ^-  ?
+  (virtual-scope (virtual-room sid))
 ++  virtual-evidence
   |=  [sid=@t query=@t tools=(list tool-grant:h)]
   ^-  @t
   =/  room  (virtual-room sid)
-  ?.  =(epoch.room epoch.v-profile)  ''
+  ?.  (virtual-scope room)  ''
   =/  focus  subject.room
-  ?.  (subject-allowed:fleet v-profile focus)  ''
   ?:  =('file/' (end [3 5] focus))
     ?.  (tool-granted:ht 'files' tools)  ''
     =/  body  (~(gut by files.v-profile) (rsh [3 5] focus) '')
@@ -2947,6 +3164,7 @@
     ?>  |(!yes had (lth ~(wyt in grants.v-profile) 16))
     ?>  |(!yes had ?=(~ (unavailable:~(. sources bowl) (silt ~[name]))))
     =.  grants.v-profile  (edit-set:fleet grants.v-profile name yes)
+    =?  v-offline  !yes  (~(del in v-offline) name)
     =?  excerpts.v-profile  !yes  (~(del by excerpts.v-profile) name)
     ?:  &(!yes had)  virtual-rotate
     `virtual-restrict
@@ -3077,7 +3295,7 @@
         (task-target:~(. rooms bowl) seat parent.u.route)
     ==
   ?:  &(!=(0 moon.v-profile) !(permitted:fleet v-profile 'schedule'))  |
-  ?:  &(!=(0 moon.v-profile) !=(epoch.v-profile epoch:(virtual-room sid.job)))  |
+  ?:  &(!=(0 moon.v-profile) !(virtual-current sid.job))  |
   ?&  (hand-source-live binding.job sid.job hand.job destination.job actor.job)
       (schedule-permitted (execution-authority sid.job (session-tlon sid.job) `actor.job))
   ==
@@ -3162,6 +3380,41 @@
   ^-  ?
   ?.  ?=(?(%active %complete) state.job)  |
   (schedule-authorized job)
+::  +launch-grant: authority for one exact assignment or standing project
+::
+::  a schedule may be created before the next eligible project post.
+::  only a turn needs that post and a currently eligible teammate.
+::
+++  launch-grant
+  |=  [sid=session-id:h tools=(list tool-grant:h) phase=?(%plan %check %turn)]
+  ^-  (unit @tas)
+  ?.  ?&  =(~ w-lane)  create.w-rule  !=('deny' policy.v-profile)
+          |(=(%check phase) !=(~ w-peers))
+      ==
+    ~
+  ?:  =('' w-feed)
+    ?:  =('' brief.w-rule)  ~
+    `(assignment-key:room moon.v-profile brief.w-rule)
+  =/  source  subject:(virtual-room sid)
+  ?.  ?&  |(=('' source) =(source w-feed))
+          |(!=(%turn phase) ?=(^ w-turn))
+          (tool-granted:ht 'search_project' tools)
+      ==
+    ~
+  `w-scope
+::  +virtual-timer-tools: the same ceiling at admission and revalidation
+::
+::  the DM's transient focus and current input cannot decide which tools
+::  an independent timer holds. Store the assignment identity, not a
+::  general right to create workspaces.
+::
+++  virtual-timer-tools
+  |=  [sid=session-id:h phase=?(%plan %check)]
+  ^-  (list tool-grant:h)
+  =/  live  (grants-for:fleet v-profile & |)
+  ?^  w-lane  (ceiling:timed live)
+  ?~  grant=(launch-grant sid live phase)  live
+  [u.grant live]
 ::  +schedule-authorized: whether .job's source could still run it, in any
 ::  state: the source is live and every grant the job saved is available.
 ::
@@ -3171,8 +3424,9 @@
   ?.  (schedule-source-live job)  |
   =/  source  (~(get by sessions) sid.job)
   ?~  source  |
-  =/  cfg  config:(replay log.u.source)
   =/  live
+    ?:  !=(0 moon.v-profile)  (virtual-timer-tools sid.job %check)
+    =/  cfg  config:(replay log.u.source)
     %:  granted-tools-as
       sid.job  tools.cfg  `actor.job  |
       ?:(=('tlon' hand.job) `[binding.job destination.job actor.job] ~)
@@ -3183,6 +3437,8 @@
   ::  durable ceiling or pause work that is still authorized.
   =/  actual  (skip live |=(g=tool-grant:h |(=(%cron g) =(%code g))))
   =/  saved  (skip tools.job |=(g=tool-grant:h |(=(%cron g) =(%code g))))
+  =?  saved  &(!=(0 moon.v-profile) =(~ w-lane))
+    (skim saved required:room)
   =?  saved  (limited:ht saved)
     (skip saved |=(g=tool-grant:h ?=(?(%limited %memory-read %lcm-search %lcm-expand %lcm-read) g)))
   (levy saved |=(g=tool-grant:h (~(has in (silt actual)) g)))
@@ -3359,15 +3615,12 @@
     [[%| 'Scheduled and delegated work cannot create schedules'] ~ state]
   =/  source-view=view:h  (replay log.session)
   =/  config=session-config:h  own.source-view
-  ::  A standing grant may be scheduled before its first post. Save the
-  ::  exact grant identity. Never infer standing authority from a read grant.
-  =/  trim  |(=(0 moon.v-profile) =('' w-feed) =(~ w-peers))
   =/  grants
+    ?:  !=(0 moon.v-profile)  (virtual-timer-tools sid.u.source %plan)
     %:  granted-tools-as
-      sid.u.source  tools.config  `actor.action  trim
+      sid.u.source  tools.config  `actor.action  &
       ?:(=('tlon' hand.u.source) `[binding.action address.u.source actor.action] ~)
     ==
-  =?  grants  ?=(^ w-lane)  (ceiling:timed grants)
   =/  bounded  (mule |.((limit-tools:schedule-lib args.action grants)))
   ?.  ?=(%& -.bounded)
     [[%| 'Invalid toolLimit or a requested tool is unavailable in this conversation'] ~ state]
@@ -4437,7 +4690,7 @@
     ?:  (review-session sid)  ~
     =/  origin  (work-origin sid)
     =/  query  ?.(&(?=(^ origin) ?=(%user -.item.u.origin)) '' body.item.u.origin)
-    ?.  =(epoch.v-profile epoch:(virtual-room sid))  ~
+    ?.  (virtual-current sid)  ~
     =/  spec  v-profile
     =?  tools.spec
       |(!(enabled:memory knowledge sid) !(lien tools |=(g=tool-grant:h =(%v-memory g))))
@@ -5705,7 +5958,7 @@
   =/  prepared  (proactive-config log.u.session)
   ?:  ?=(%| -.prepared)  (proactive-skip p.prepared)
   =/  =config:h  p.prepared
-  ?^  (missing:auth provider-keys config)
+  ?^  (missing-model config)
     ?.  (proactive-zdr-blocked config)  (proactive-skip %no-provider)
     (proactive-skip %zdr)
   =/  ceiling  ?:(=(0 moon.v-profile) review-tools:ht ~[%virtual])
@@ -5919,7 +6172,15 @@
   ^-  reach:memory
   ?:  !=(0 moon.v-profile)
     =/  private  everything:memory
-    private(here sid)
+    ?^  w-lane  private(here sid)
+    ::  the private engine owns one bank across its DMs, children and
+    ::  schedules. changing the session id must not fork learned facts.
+    =/  place
+      |=  session=@t
+      ^-  (unit (unit place:memory))
+      ?.  (~(has by sessions) session)  ~
+      `[~ %dm moon.v-profile]
+    private(here sid, lookup place)
   ::  One session's bindings through the ledger's index, never a walk.
   =/  lookup
     |=  sid=session-id:h
@@ -6006,6 +6267,8 @@
   =.  knowledge  db.ready
   ?~  ready.ready  `state
   =/  [id=@ud job=job:memory-types]  u.ready.ready
+  ::  a focused file can be archived after this evidence was queued
+  ?.  (capture-here sid.job)  `state(knowledge (done:memory-capture knowledge id))
   =/  source  (~(get by sessions) sid.job)
   =.  config.job  (zdr-floor sid.job ?~(source ~ log.u.source) config.job)
   =/  config  (fall lcm.summary-models defaults)
@@ -9219,7 +9482,7 @@
   |=  action=action:h
   ^-  (quip card _state)
   ?>  ?=(%local-mcp -.action)
-  (start-local-mcp sid.action call-id.action)
+  (start-local-mcp sid.action call-id.action |)
 ::
 ++  action-peer-rpc
   |=  action=action:h
@@ -9360,9 +9623,20 @@
             |=  requested=tool-call:h
             &((mutation:fleet requested) (call-granted:effects requested tools.config.view))
         ==
-      =/  details  ?:(ask (review:room receipt calls.u.decision brief.w-rule) '')
-      ?:  &(ask (lte (met 3 details) 4.096))
-        [cards session skills staged search-requests knowledge owner-timezone files.v-profile workspace w-request `[receipt details]]
+      ?:  ask
+        =/  details  (review:room receipt calls.u.decision brief.w-rule)
+        ?:  (review-fits:room details)
+          [cards session skills staged search-requests knowledge owner-timezone files.v-profile workspace w-request `[receipt details]]
+        ::  Reject the entire batch. Close every call for replay and give
+        ::  the owner a specific failure without a partial approval prompt.
+        =/  refused
+          %+  turn  calls.u.decision
+          |=  call=tool-call:h
+          ^-  event:h
+          [%tool-completed id.call name.call review-too-large:failure]
+        =^  recorded  session
+          (record-all sid session (snoc refused [%halted review-too-large:failure]))
+        [(weld cards recorded) session skills staged search-requests knowledge owner-timezone files.v-profile workspace w-request ~]
       =/  batch
         %+  roll  calls.u.decision
         (execute-tool view (steps-since-input:hl log.session) !=(%none guide) approved)
@@ -9443,7 +9717,8 @@
       ?:  =('owner_memory' name.call)
         ?.  (enabled:memory knowledge.batch sid)  (complete 'error: memory access disabled')
         =/  query  (fall (tool-str:effects args.call 'query') '')
-        (complete (render:fleet owner-bank query 4.096 ~))
+        =/  masks  (overrides:fleet owner-bank knowledge.batch)
+        (complete (render:fleet owner-bank query 4.096 global.masks))
       ?:  =('files' name.call)
         =/  operation  (file-op:fleet files.batch call)
         ?:  =(files.batch files.operation)  (complete response.operation)
@@ -9468,9 +9743,9 @@
       ?:  ?&  !=(0 moon.v-profile)
               ?=(?(%'tlon_read_history' %'tlon_history_page' %'tlon_search_history') name.call)
           ==
-        (complete (history:~(. recall bowl) v-profile hands sid w-lane call))
+        (complete (history:~(. recall bowl) v-profile hands sid history-lane call))
       ?:  &(!=(0 moon.v-profile) ?=(?(%'tlon_react' %'tlon_unreact') name.call))
-        ?~  intent=(react:~(. recall bowl) v-profile hands sid w-lane call)
+        ?~  intent=(react:~(. recall bowl) v-profile hands sid history-lane call)
           (complete 'error: expected a live message_id visible in this conversation and an emoji up to 32 bytes for react')
         =/  via  /bot-reaction/[sid]/(scot %ud next-req.session)/[id.call]
         (defer ~[[%pass via %agent [our.bowl %harness] %poke %harness-v-react !>(u.intent)]])
@@ -9550,6 +9825,8 @@
         (complete 'error: bad tool arguments')
       (defer ~[u.u.async])
     ::
+    ++  history-lane
+      (window:~(. recall bowl) w-lane room-history)
     ++  virtual-reader
       ^-  @t
       ?:  (gth (met 3 args.call) 4.096)  'error: read arguments exceed 4096 bytes'
@@ -9561,7 +9838,7 @@
       ?:  &(!remote ?=(?(%history %'get_message' %'history_around' %'search_history' %search) action))
         ?.  (tool-granted:ht 'tlon_read_history' tools.config.view)
           'error: history is disabled for this conversation'
-        (here:~(. recall bowl) v-profile hands sid w-lane call u.args action)
+        (here:~(. recall bowl) v-profile hands sid history-lane call u.args action)
       ?.  &(?=(~ w-lane) (tool-granted:ht 'search_project' tools.config.view))
         'error: that action is unavailable in this conversation'
       =/  focus  subject:(virtual-room sid)
@@ -9586,12 +9863,11 @@
         =/  prior  (~(get by records.knowledge.batch) 'timezone')
         =/  explicit  &(?=(^ prior) explicit.value.u.prior)
         ?:  |(explicit (~(has by records.owner-bank) 'timezone'))  knowledge.batch
-        =/  input  (~(gut by active.hands) sid `@uv`0)
-        =/  from=source:memory-types  [sid input revision.view now.bowl (scot %p moon.v-profile)]
+        ?~  from=(virtual-learned-source sid revision.view)  knowledge.batch
         =/  updated
-          %:  write-fact:fleet
-            knowledge.batch  'timezone'  trimmed
-            (rev:fleet knowledge.batch 'timezone')  from  |
+          %:  save:memory
+            (memory-reach sid)  knowledge.batch  'timezone'
+            (rev:fleet knowledge.batch 'timezone')  [`trimmed ~ | | u.from]
           ==
         ?:(?=(%& -.updated) p.updated knowledge.batch)
       ?:  local
@@ -9661,35 +9937,34 @@
       ?:  (gth (met 3 args.call) 8.192)  (complete 'error: memory arguments exceed 8192 bytes')
       =/  args  (de:json:html args.call)
       ?~  args  (complete 'error: invalid memory JSON')
+      =/  local  !=(0 moon.v-profile)
+      ?:  &(local !(enabled:memory knowledge.batch sid))  (complete 'error: memory access disabled')
       =/  turn  (~(get by turns.knowledge.batch) sid)
       =/  =source:memory-types
         [sid ?~(turn 0v0 input.u.turn) revision.view now.bowl ?~(turn 'agent' actor.u.turn)]
       =/  name  (str:wire-json u.args 'name')
       =/  before  (~(get by records.knowledge.batch) name)
-      =/  model-edit  &(!=(0 moon.v-profile) (mutation:fleet call))
+      =/  operation  (str:wire-json u.args 'operation')
+      =/  model-edit  &(local =('save' operation))
+      ?:  &(model-edit (~(has by records.owner-bank) name))
+        (complete 'rejected: only the owner can override a shared fact. Use /private in the DM or edit Private memory.')
       ?:  &(model-edit ?=(^ before) explicit.value.u.before)
         (complete 'rejected: only the owner can change an explicit or forgotten fact. Use a direct remember or forget command.')
-      =?  actor.source  model-edit  (scot %p moon.v-profile)
-      =/  result  (operate:memory-json (memory-reach sid) knowledge.batch source u.args)
+      =/  learned  ?:(model-edit (virtual-learned-source sid revision.view) ~)
+      ?:  &(model-edit ?=(~ learned))  (complete 'rejected: no current input for a memory write')
+      =?  source  ?=(^ learned)  u.learned
+      =/  hidden=(set @t)
+        ?.  &(local !model-edit)  ~
+        local:(overrides:fleet owner-bank knowledge.batch)
+      =/  result
+        %:  operate-as:memory-json
+          (memory-reach sid)  knowledge.batch  source  u.args  !local  hidden
+        ==
       ?:  ?=(%| -.result)  (complete (cat 3 'error: ' p.result))
       ::  Only a write that would succeed reaches this, so reads and the place
       ::  rule's refusals answer as before.
-      =/  operation  (tool-str:effects args.call 'operation')
-      ?:  ?&  |(=(`'save' operation) =(`'forget' operation))
-              !(memory-writable sid)
-          ==
+      ?:  &(?=(?(%save %forget) operation) !(memory-writable sid))
         (complete (cat 3 'error: ' refused-memory:command))
-      ::  Save the model's own edits as learned facts so they can never
-      ::  replace an explicit instruction. Reuse validation and revisions.
-      ?:  &(model-edit =(`'save' operation))
-        =/  saved  (~(got by records.db.p.result) name)
-        =/  value  value.saved
-        =/  base  (rev:fleet knowledge.batch name)
-        =/  local  (save:memory (memory-reach sid) knowledge.batch name base value(explicit |, general |))
-        ?:  ?=(%| -.local)  (complete (cat 3 'error: ' p.local))
-        =.  knowledge.batch  p.local
-        =/  updated  (~(got by records.knowledge.batch) name)
-        (complete (en:json:html (row:memory-json name updated)))
       =.  knowledge.batch  db.p.result
       (complete (en:json:html result.p.result))
     ++  complete
@@ -10820,8 +11095,7 @@
     =/  job  (for-session:schedule-lib schedules sid)
     =/  ses  (~(get by sessions) sid)
     =/  link  ?~(ses ~ (delegation:hl log.u.ses))
-    =/  child  ?=(^ link)
-    ?.  =(epoch.v-profile epoch:(virtual-room sid))  ~[%virtual]
+    ?.  (virtual-current sid)  ~[%virtual]
     ::  Only a live, pending delegation can spend the parent's authority.
     ::  A rehearsal never receives ambient history, owner facts or writes.
     ?^  link
@@ -10832,19 +11106,23 @@
         ~[%virtual %skills]
       =/  ceiling  tools.config:(replay log:(need ses))
       (virtual-ceiling:ht (grants-for:fleet v-profile | &) ceiling)
-    =/  live  (grants-for:fleet v-profile ?=(^ job) child)
-    =?  live  &(?=(~ job) (private-work sid))  [%workspace live]
+    ?^  job
+      ?.  (schedule-live u.job)  ~[%virtual]
+      =/  live  (virtual-ceiling:ht (grants-for:fleet v-profile & |) tools.u.job)
+      ?~  grant=(launch-grant sid live %turn)  live
+      ?.  (~(has in (silt tools.u.job)) u.grant)  live
+      [%v-create live]
+    =/  live  (grants-for:fleet v-profile | |)
+    =?  live  (private-work sid)  [%workspace live]
     ::  Only servers still granted to this moon are installed in this hand.
     ::  A schedule cannot pick up a later connector with the same name.
-    =?  live  &(=(~ w-lane) =(~ job) !child)
+    =?  live  =(~ w-lane)
       (scope-mcp:ht [%mcp live] (enabled-mcp:ht mcp-servers))
     ::  A source job, child or timer cannot select a DM via arguments.
     =?  live
-      ?&  !child  =(~ job)
-          ?~  w-lane
-            &((permitted:fleet v-profile 'history') (session-hand:hd [hands hand-index] sid 'virtual'))
-          (permitted:fleet v-profile 'channel_history')
-      ==
+      ?~  w-lane
+        &((permitted:fleet v-profile 'history') (session-hand:hd [hands hand-index] sid 'virtual'))
+      (permitted:fleet v-profile 'channel_history')
       [%v-conversation live]
     ::  Quiet feedback never silently grants a mutation, another network
     ::  request or an owner approval. Only the current lane can be read.
@@ -10853,7 +11131,7 @@
       %+  skim  live
       |=(grant=tool-grant:h ?=(?(%virtual %v-calc %v-time %v-conversation) grant))
     ::  A virtual reader never hands its calls to the ship-wide adapter.
-    =?  live  &(?=(~ job) |((tool-granted:ht 'tlon_read_history' live) (tool-granted:ht 'search_project' live)))
+    =?  live  |((tool-granted:ht 'tlon_read_history' live) (tool-granted:ht 'search_project' live))
       [%v-reader live]
     =?  live
       ?&  (permitted:fleet v-profile 'reactions')
@@ -10861,25 +11139,8 @@
           (tool-granted:ht 'tlon_read_history' live)
       ==
       [%v-react live]
-    =/  source  subject:(virtual-room sid)
-    =/  project  !=('' w-feed)
-    =?  live
-      ?&  !child  =(~ w-lane)  create.w-rule
-          !=('deny' policy.v-profile)
-          |(!trim !=(~ w-peers))
-          ?:  project
-            ?&  |(=('' source) =(source w-feed))
-                |(!trim ?=(^ w-turn))
-                (tool-granted:ht 'search_project' live)
-                ?~  job  &
-                &((tool-granted:ht 'search_project' tools.u.job) (~(has in (silt tools.u.job)) w-scope))
-            ==
-          !=('' brief.w-rule)
-      ==
-      ?:(project [w-scope %v-create live] [%v-create live])
-    ?~  job  live
-    ?.  (schedule-live u.job)  ~[%virtual]
-    (virtual-ceiling:ht live tools.u.job)
+    ?~  (launch-grant sid live %turn)  live
+    [%v-create live]
   =/  depth=@ud  0
   |-
   ^-  (list tool-grant:h)
@@ -11221,7 +11482,7 @@
   [(weld recorded driven) state]
 ::
 ++  start-local-mcp
-  |=  [sid=@t call-id=@t]
+  |=  [sid=@t call-id=@t checked=?]
   ^-  (quip card _state)
   =/  session  (need-session sid)
   =/  generation  next-req.session
@@ -11235,7 +11496,9 @@
   ?.  ?&  ?=(^ server)
           ?=(^ configured)
           enabled.u.configured
-          =((url:local-mcp-lib our.bowl) url.u.configured)
+          ?:  =(0 moon.v-profile)
+            =((url:local-mcp-lib our.bowl) url.u.configured)
+          (linked:services u.server u.configured)
       ==
     (finish-local-mcp sid generation call-id 'error: local MCP server is unavailable')
   ?.  .^(? %gu /(scot %p our.bowl)/mcp-proxy/(scot %da now.bowl)/$)
@@ -11244,6 +11507,10 @@
     (finish-local-mcp sid generation call-id 'error: local MCP request capacity reached')
   =/  payload  (mcp-payload:effects u.call)
   ?~  payload  (finish-local-mcp sid generation call-id 'error: invalid MCP arguments')
+  =/  scoped  !=(0 moon.v-profile)
+  =/  checking  &(scoped !checked =('call_mcp_tool' name.u.call))
+  =?  u.payload  scoped
+    (payload:fleet-proxy name.u.configured u.call u.payload checking)
   ::  The proxy owns both upstream routing and authentication. Read its key
   ::  per dispatch; never retain it in the registry, call arguments or log.
   =/  token  (mole |.(.^(@t %gx /(scot %p our.bowl)/mcp-proxy/(scot %da now.bowl)/client-key/noun)))
@@ -11266,10 +11533,13 @@
     ==
   ::  Pin the request generation and registry entry before watching or sending.
   ::  Completion compares both identities before exposing the reply.
+  =/  fingerprint  ?:(checking (sham [%checking u.configured]) (sham u.configured))
   =.  local-mcp
-    (~(put by local-mcp) [sid call-id] [generation u.server (sham u.configured) 0 ''])
+    (~(put by local-mcp) [sid call-id] [generation u.server fingerprint 0 ''])
   =/  =wire  /local-mcp/[sid]/(scot %ud generation)/[call-id]
-  =/  request-id=@ta  (cat 3 'harness-' (scot %uv (sham [sid generation call-id])))
+  =/  request-id=@ta
+    =/  tag  [sid generation call-id]
+    (cat 3 'harness-' (scot %uv (sham ?:(scoped [moon.v-profile checking tag] tag))))
   :_  state
   :~  [%pass wire %agent [our.bowl %mcp-proxy] %watch /http-response/[request-id]]
       :*  %pass  wire  %agent  [our.bowl %mcp-proxy]  %poke  %handle-http-request
@@ -11350,16 +11620,34 @@
   =/  current  ?~(pending ~ (~(get by mcp-servers) server.u.pending))
   ::  Dispatch failures can arrive without a pending entry. For a dispatched
   ::  call, the server must also match the configuration captured at dispatch.
-  =?  body
-    ?|  !(call-granted:effects u.call (execution-tools sid tools.config))
-        ?&  ?=(^ pending)
-            ?!  ?&  ?=(^ current)
-                    enabled.u.current
-                    =(fingerprint.u.pending (sham u.current))
-                ==
+  =/  checking
+    ?&  ?=(^ pending)  ?=(^ current)  !=(0 moon.v-profile)
+        =('call_mcp_tool' name.u.call)
+        =(fingerprint.u.pending (sham [%checking u.current]))
+    ==
+  =/  allowed
+    ?&  (call-granted:effects u.call (execution-tools sid tools.config))
+        ?~  pending  &
+        ?&  ?=(^ current)
+            enabled.u.current
+            |(checking =(fingerprint.u.pending (sham u.current)))
         ==
     ==
+  =?  body  !allowed
     'rejected: local MCP access or server configuration changed'
+  =/  scoped
+    ?&  allowed  !=(0 moon.v-profile)  ?=(^ pending)  ?=(^ current)
+        |(checking (mcp-discovery:ht name.u.call))
+    ==
+  =/  catalog
+    ?.  scoped  ~
+    ?.  =('HTTP 200\0a\0a' (end 3^10 body))  ~
+    (mole |.((catalog:fleet-proxy name:(need current) u.call (rsh 3^10 body))))
+  ?:  &(checking ?=(^ catalog))
+    =^  sent  state  (start-local-mcp sid call-id &)
+    [(weld cleanup sent) state]
+  =?  body  scoped
+    (fall catalog 'rejected: the connected service or requested tool is unavailable')
   =?  body  (mcp-discovery:ht name.u.call)
     (receipt:mcp args.u.call body)
   =^  body  browser-images  (project-browser-image sid u.call body)

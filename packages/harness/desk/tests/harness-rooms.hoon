@@ -426,6 +426,32 @@
           !(delivered:r held 'a' now)
           !(delivered:r held(outbox (my ~[[0v0 pub(status %claimed)]])) 'a' top)
       ==
+++  test-schedule-saves-standing-project-not-dm-only-authority
+  =/  feed=project:w  ['chat/~zod/tasks' ~2026.12.17]
+  =/  fixed  (assignment-key:r ~nec 'Review this launch.')
+  =/  project  (schedule-key:r ~nec feed)
+  =/  old=(list tool-grant:h)
+    :~  %virtual  %workspace  %v-create  %v-files  %v-conversation
+        %v-reader  %v-react  %subagents  %v-timezone  %v-rehearse
+        %v-skills  [%mcp 'notes']  fixed  project
+    ==
+  %-  expect
+  !>  ?&  !=(fixed (assignment-key:r ~nec 'Another task.'))
+          !=(fixed (assignment-key:r ~bud 'Review this launch.'))
+          =((skim old required:r) ~[%virtual %v-files project])
+          (required:r %limited)
+          (required:r %v-memory)
+      ==
+++  test-review-limits-apply-to-the-full-encoded-text
+  =/  boundary  (rap 3 (reap 4.096 'x'))
+  =/  args  (rap 3 (reap 2.048 'x'))
+  =/  calls=(list tool-call:h)  ~[['a' 'files' args] ['b' 'files' args]]
+  %-  expect
+  !>  ?&  (review-fits:r boundary)
+          !(review-fits:r (cat 3 boundary 'x'))
+          !(review-fits:r (review:r '0v1' calls ''))
+          =(`'request' (kind-of:failure review-too-large:failure))
+      ==
 ++  test-review-is-bounded-by-the-running-owner-turn
   =/  now  ~2026.12.18
   =/  db  *state:hh

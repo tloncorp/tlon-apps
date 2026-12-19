@@ -7,6 +7,10 @@ case "$1" in
   chat|presence|vouch|contacts|steward|buckets|groups|groups-server|groups-ui|channels) desk=groups; tree="%tests %app %$1" ;;
   native-harness) tree="%tests" ;;
   native-mcp) desk=mcp; tree="%tests" ;;
+  integration-harness-*)
+    suite="${suite#integration-}"
+    [[ "$suite" =~ ^harness-[a-z0-9-]+$ && -f "/repo/packages/harness/desk-out/tests-integration/$suite.hoon" ]] || exit 2
+    tree="%tests-integration %$suite" ;;
   harness-*)
     [[ "$suite" =~ ^harness-[a-z0-9-]+$ && -f "/repo/packages/harness/desk-out/tests/$suite.hoon" ]] || exit 2
     tree="%tests %$suite" ;;

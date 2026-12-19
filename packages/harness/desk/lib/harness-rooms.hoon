@@ -448,8 +448,30 @@
 ++  schedule-key
   |=  [moon=@p feed=project:w]
   ^-  @tas
-  =/  suffix  (scow %ud (end [3 16] (sham [%room-scope moon feed])))
-  (slug:spec (crip (weld "v-project-" (skip suffix |=(c=@tD =(46 c))))))
+  (scope-key "v-project-" (sham [%room-scope moon feed]))
+::  +assignment-key: a fixed assignment is optional for a schedule
+::
+::  consuming it cannot pause the timer, and replacing the brief must
+::  not give the existing timer a new public assignment.
+::
+++  assignment-key
+  |=  [moon=@p brief=@t]
+  ^-  @tas
+  (scope-key "v-once-" (ticket moon brief))
+++  scope-key
+  |=  [prefix=tape id=@]
+  ^-  @tas
+  =/  suffix  (scow %ud (end [3 16] id))
+  (slug:spec (crip (weld prefix (skip suffix |=(c=@tD =(46 c))))))
+::  +required: ignore the optional assignment and any DM-only tools
+::  saved with older private schedules. The standing project key stays.
+::
+++  required
+  |=  grant=tool-grant:h
+  ^-  ?
+  ?^  grant  !?=([%mcp *] grant)
+  ?:  =('v-once-' (end [3 7] grant))  |
+  !?=(?(%workspace %subagents %v-create %v-conversation %v-reader %v-react %v-timezone %v-skills %v-rehearse) grant)
 ++  receipt
   |=  turn=@uv
   ^-  @t
@@ -516,6 +538,10 @@
     (lines:fleet ~[(proposal:fleet key calls) 'This request expires 48 hours after your original message.'])
   ?.  (launch-call calls)  details
   (lines:fleet ~['This exact assignment will be visible in the new workspace.' brief details])
+++  review-fits
+  |=  details=@t
+  ^-  ?
+  (lte (met 3 details) 4.096)
 ++  assignment
   |=  [names=(map @p @t) brief=@t]
   ^-  @t

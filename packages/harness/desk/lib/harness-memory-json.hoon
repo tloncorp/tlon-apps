@@ -49,6 +49,12 @@
   (scag 6 names)
 ++  operate
   |=  [=reach:memory db=state:m source=source:m args=json]
+  (operate-as reach db source args & ~)
+::  +operate-as: authorization and masking come from the current engine,
+::  never from model arguments. learned writes use one revision check.
+::
+++  operate-as
+  |=  [=reach:memory db=state:m source=source:m args=json explicit=? hidden=(set @t)]
   ^-  (each [db=state:m result=json] @t)
   ?.  (enabled:memory db sid.source)  [%| 'Shared memory is off for this conversation.']
   ?.  ?=(%o -.args)  [%| 'Memory arguments must be an object.']
@@ -57,7 +63,8 @@
   =/  found  (~(get by records.db) name)
   ?:  =('read' operation)
     ?~  found  [%| 'No memory has that name.']
-    ?.  (sees:memory reach source.value.u.found)  [%| 'No memory has that name.']
+    ?.  &(!(~(has in hidden) name) (sees:memory reach source.value.u.found))
+      [%| 'No memory has that name.']
     [%& db (row name u.found)]
   ?:  =('search' operation)
     =/  query  (str:j args 'query')
@@ -67,9 +74,11 @@
       ?:  (seen:memory reach db query)  ~[query]
       ::  The owner's preference priority is recall's alone.
       (choose:memory reach(owner ~) db query actor.source)
-    [%& db (read db names)]
+    [%& db (read db (skip names |=(key=@t (~(has in hidden) key))))]
   ?.  |(=('save' operation) =('forget' operation))
     [%| 'Use search, read, save or forget.']
+  ?:  &(!explicit =('forget' operation))
+    [%| 'Only the owner can forget a fact. Use /forget in the DM or edit Private memory.']
   =/  revision  (get:j args 'revision')
   =/  base
     ?~  revision  0
@@ -80,8 +89,8 @@
     %:  save:memory
       reach  db  name  base
       :*  `(str:j args 'text')  ~
-          |(=(`[%b &] (get:j args 'general')) =('true' (str:j args 'general')))
-          &  source
+          &(explicit |(=(`[%b &] (get:j args 'general')) =('true' (str:j args 'general'))))
+          explicit  source
       ==
     ==
   ?:  ?=(%| -.result)  result
