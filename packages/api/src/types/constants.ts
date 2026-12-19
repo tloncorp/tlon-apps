@@ -1,6 +1,7 @@
 const TLON_NAMESPACE = 'tlonEnv';
 
 interface Constants {
+  NATIVE_BOTS?: boolean;
   DEV_SHIP_URL: string;
   INVITE_PROVIDER: string;
   NOTIFY_PROVIDER: string;

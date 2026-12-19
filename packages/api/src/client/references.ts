@@ -128,6 +128,23 @@ export function channelToContentReference(
   ];
 }
 
+const bucketNest = /^buckets\/~[a-z-]+\/[a-z][a-z0-9-]*$/;
+function bucketItem(id: number) {
+  return Number.isSafeInteger(id) && id > 0;
+}
+
+function bucketFileWhere(channelId: string, entryId: number) {
+  if (!bucketNest.test(channelId) || !bucketItem(entryId))
+    throw new Error('Invalid Bucket file reference');
+  return `/bucket/file/${entryId}`;
+}
+
+export function getBucketFileReferencePath(channelId: string, entryId: number) {
+  return (
+    getChannelReferencePath(channelId) + bucketFileWhere(channelId, entryId)
+  );
+}
+
 export function getNoteReferencePath(
   channelId: string,
   noteId: string | number
@@ -176,6 +193,17 @@ export function toContentReference(cite: ub.Cite): ContentReference | null {
     // A cite of the channel itself, with no post: /1/chan/<nest>
     if (cite.chan.where.replace(/\/+$/, '') === '') {
       return { type: 'reference', referenceType: 'channelLink', channelId };
+    }
+    if (channelId.startsWith('buckets/')) {
+      // Never let a malformed file reference fall through to the post parser.
+      if (!bucketNest.test(channelId)) return null;
+      const match = cite.chan.where.match(
+        /^\/bucket\/file\/([1-9]\d{0,15}|[1-9]\d{0,2}(?:\.\d{3}){1,5})\/?$/
+      );
+      const entryId = Number(match?.[1].replaceAll('.', ''));
+      return bucketItem(entryId)
+        ? { type: 'reference', referenceType: 'bucketFile', channelId, entryId }
+        : null;
     }
     // notes channels cite individual notes as /note/<id>, where the id
     // may be dot-grouped urbit-style (1.234). Anything else after the id is
@@ -306,6 +334,13 @@ export function contentReferenceToCite(reference: ContentReference): ub.Cite {
       desk: {
         flag: `${reference.userId}/${reference.appId}`,
         where: '',
+      },
+    };
+  } else if (reference.referenceType === 'bucketFile') {
+    return {
+      chan: {
+        nest: reference.channelId,
+        where: bucketFileWhere(reference.channelId, reference.entryId),
       },
     };
   } else if (reference.referenceType === 'note') {

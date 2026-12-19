@@ -2,6 +2,18 @@ import type { Entry } from './types';
 
 export const contacts = {
   book: { kind: 'scry', agent: 'contacts', path: '/v1/book', since: '12.2.0' },
+  bookPage: {
+    kind: 'scry',
+    agent: 'contacts',
+    path: '/v1/book/{ship}',
+    since: '12.2.0',
+  },
+  contact: {
+    kind: 'scry',
+    agent: 'contacts',
+    path: '/v1/contact/{ship}',
+    since: '12.2.0',
+  },
   directory: {
     kind: 'scry',
     agent: 'contacts',

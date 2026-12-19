@@ -21,7 +21,8 @@ const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
 // hood is in %base (urbit/urbit 408k-rc2, pkg/arvo/desk.bill); docket,
 // settings, storage and vitals are in %landscape (tloncorp/landscape 5193635,
 // desk/desk.bill). Both revs are the ones desk-deps.yaml pins.
-const EXTERNAL_AGENTS: Record<string, 'base' | 'landscape'> = {
+const EXTERNAL_AGENTS: Record<string, 'base' | 'landscape' | 'harness'> = {
+  harness: 'harness',
   // Thread entries name the desk in their agent field.
   base: 'base',
   hood: 'base',

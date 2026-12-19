@@ -14,13 +14,14 @@ export type DeskVersion = `${number}.${number}.${number}`;
 
 // Desks other than %groups that host an agent the client talks to. Only the
 // registry check decides whether a label is honest (it owns the agent map).
-export type ExternalDesk = 'base' | 'landscape';
+export type ExternalDesk = 'base' | 'landscape' | 'harness';
 
 // Runtime capabilities a guarded entry may name, each with the desk release
 // that turns it on. A guarded entry's `since` must equal its guard's (the
 // registry check), and the request helpers refuse it once the guard is known
 // to be off (not while it is still unresolved).
 export const GUARDS = {
+  deskSupportsVirtualBots: { since: '12.6.0' },
   deskSupportsBuckets: { since: BUCKETS_MIN_GROUPS_VERSION },
   deskServesRosterPages: { since: ROSTER_PAGES_MIN_GROUPS_VERSION },
   deskSupportsAutomations: { since: AUTOMATIONS_MIN_GROUPS_VERSION },

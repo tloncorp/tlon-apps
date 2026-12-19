@@ -778,7 +778,8 @@ export class Urbit {
         console.log('our name does not match ship name');
         console.log('our:', this.our);
         console.log('ship:', this.nodeId);
-        console.log('messages:', json);
+        // A rejected batch can contain private bot memory and files.
+        console.log('message count:', json.length);
         throw new AuthError('invalid session');
       }
 

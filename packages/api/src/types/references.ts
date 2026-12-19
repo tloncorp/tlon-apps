@@ -34,9 +34,18 @@ export interface NoteReference {
   noteId: string;
 }
 
+/** An access-checked reference, independent of any temporary download URL. */
+export interface BucketFileReference {
+  type: 'reference';
+  referenceType: 'bucketFile';
+  channelId: string;
+  entryId: number;
+}
+
 export type ContentReference =
   | ChannelReference
   | ChannelLinkReference
   | GroupReference
   | AppReference
-  | NoteReference;
+  | NoteReference
+  | BucketFileReference;
