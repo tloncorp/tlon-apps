@@ -394,13 +394,14 @@ asking for a live reply, use `python3 -B native-demo/restart.py --state-only`.
 To run the planet-side suites without inference, use the installed desk tests.
 
 ```sh
-for suite in vouch contacts steward chat presence buckets groups groups-server groups-ui channels native-harness native-mcp
+for suite in vouch contacts steward steward-commands steward-prompts chat presence buckets groups groups-server groups-ui channels native-harness native-mcp
 do
   docker exec -i tlon-native-1217 bash /repo/native-demo/test-native.sh "$suite" || exit 1
 done
 ```
 
 A development build that includes `tests-integration` also accepts
+`native-integration` for the full suite or the individual names
 `integration-harness-fleet-memory`, `integration-harness-fleet-services`,
 `integration-harness-fleet-schedule` and `integration-harness-room-history`.
 Run each name in place of `"$suite"` above. The distribution omits

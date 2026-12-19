@@ -51,7 +51,10 @@ test('permission synchronization is change-driven and trust reads stay small', a
   assert.doesNotMatch(flush, /mcp-server|discover-local-mcp/)
   assert.doesNotMatch(aliases, /discover-local-mcp/)
   const select = aliases.split(/\n[ \t]+as-bot\n/)[1].split(/\n[ \t]+as-moon\n/)[0]
-  assert.match(select, /mcp-servers\s+\(approved-servers:fleet v-profile\.u\.engine mcp-servers\)/)
+  // A virtual turn borrows only the selected bot's grants. A bot without
+  // OAuth consent must not cause even a local read of the grant list.
+  assert.match(select, /mcp-servers\s+=\/  grants\s+\?\.  \(uses-oauth:services tools\.v-profile\.u\.engine\)  ~/)
+  assert.match(select, /\?\.  \(~\(has by wex\.bowl\) \/fleet-oauth our\.bowl %oauth\)  ~\s+\(grants:services bowl\)\s+\(approved-servers:fleet v-profile\.u\.engine \(registry:services mcp-servers grants\)\)/)
   assert.match(select, /saved=live-state[\s\S]*provider-keys\s+~\s+mcp-servers\s+~/)
   assert.match(agent, /\?:\s+!=\(0 local-mcp-seen\)\s+state/)
   assert.doesNotMatch(code('harness-peer-trust'), /status\/json|mole|dejs|cron|ledger/)

@@ -4,9 +4,12 @@ set -euo pipefail
 desk=harness
 suite="$1"
 case "$1" in
-  chat|presence|vouch|contacts|steward|buckets|groups|groups-server|groups-ui|channels) desk=groups; tree="%tests %app %$1" ;;
+  chat|presence|vouch|contacts|steward|steward-commands|steward-prompts|buckets|groups|groups-server|groups-ui|channels) desk=groups; tree="%tests %app %$1" ;;
   native-harness) tree="%tests" ;;
   native-mcp) desk=mcp; tree="%tests" ;;
+  native-integration)
+    [[ -d /repo/packages/harness/desk-out/tests-integration ]] || exit 2
+    tree="%tests-integration" ;;
   integration-harness-*)
     suite="${suite#integration-}"
     [[ "$suite" =~ ^harness-[a-z0-9-]+$ && -f "/repo/packages/harness/desk-out/tests-integration/$suite.hoon" ]] || exit 2
