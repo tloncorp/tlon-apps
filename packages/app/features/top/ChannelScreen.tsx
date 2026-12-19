@@ -26,6 +26,7 @@ import React, {
 } from 'react';
 import { Platform } from 'react-native';
 
+import { useVirtualBotDmLink } from '../../hooks/useBotDmTab';
 import { useChannelNavigation } from '../../hooks/useChannelNavigation';
 import { useChannelProject } from '../../hooks/useChannelProject';
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
@@ -290,13 +291,17 @@ export default function ChannelScreen(props: Props) {
   const [clearedCursor, setClearedCursor] = React.useState(false);
   const isFocused = useIsFocused();
   const deskReady = store.useDeskCompatibility()?.status === 'ok';
-  const needsBotDm =
-    props.route.name === 'BotChat' &&
+  const missingChannel =
     isFocused &&
     deskReady &&
     channelReadSucceeded &&
     !channel &&
     currentChannelId === channelId;
+  useVirtualBotDmLink(
+    currentUserId,
+    missingChannel && !isTabRoot && !routeGroupId ? channelId : null
+  );
+  const needsBotDm = props.route.name === 'BotChat' && missingChannel;
   useEffect(() => {
     if (!needsBotDm) return;
     const controller = new AbortController();
@@ -450,7 +455,13 @@ export default function ChannelScreen(props: Props) {
     navigateToContextLensRuns,
     navigateToContextLensRun,
   } = useChannelNavigation({ channelId: currentChannelId });
-  const { navigation, navigateToChannel } = useRootNavigation();
+  const { navigation, navigateToChannel, navigateToBotSettings } =
+    useRootNavigation();
+  const dmId = channel?.type === 'dm' ? channel.id : null;
+  const isVirtualBot = store.useIsVirtualBot(currentUserId, dmId);
+  const openBotSettings = useCallback(() => {
+    if (dmId) navigateToBotSettings(dmId);
+  }, [dmId, navigateToBotSettings]);
   // The owner's own conversation with their bot gets a way into its tasks.
   const scheduledTasks = useScheduledTasksEntry({
     forShip: channel?.type === 'dm' ? channel.id : null,
@@ -1114,8 +1125,11 @@ export default function ChannelScreen(props: Props) {
             goToMediaViewer={navigateToImage}
             goToChatDetails={handleChatDetailsPressed}
             goToSearch={navigateToSearch}
+            goToBotSettings={isVirtualBot ? openBotSettings : undefined}
             goToScheduledTasks={
-              scheduledTasks.visible ? handleGoToScheduledTasks : undefined
+              !isVirtualBot && scheduledTasks.visible
+                ? handleGoToScheduledTasks
+                : undefined
             }
             goToContextLensRuns={navigateToContextLensRuns}
             goToContextLensRun={navigateToContextLensRun}

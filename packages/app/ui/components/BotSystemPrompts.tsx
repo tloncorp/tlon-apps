@@ -290,19 +290,26 @@ export function BotSystemPromptEditorSheet({
   changedElsewhere,
   onClose,
   onSaved,
+  planet,
 }: {
   botShip: string;
   prompt: BotSystemPrompt;
   changedElsewhere: boolean;
   onClose: () => void;
-  onSaved: (name: string, text: string) => void;
+  onSaved?: (name: string, text: string) => void;
+  /** A virtual bot owns the entire file. Its writes go straight to %harness. */
+  planet?: { nickname: string; save: (text: string) => Promise<void> };
 }) {
   const showToast = useToast();
   const isWindowNarrow = useIsWindowNarrow();
-  const savePrompt = useStewardPromptSave(botShip, prompt.name);
+  const hostedSave = useStewardPromptSave(botShip, prompt.name);
+  const savePrompt = planet?.save ?? hostedSave;
+  const conflict = !!planet && changedElsewhere;
   const [saving, setSaving] = useState(false);
   const [isPreviewing, setIsPreviewing] = useState(false);
-  const editableText = splitPromptFile(prompt.text).additions;
+  const editableText = planet
+    ? prompt.text
+    : splitPromptFile(prompt.text).additions;
   const {
     control,
     handleSubmit,
@@ -368,18 +375,19 @@ export function BotSystemPromptEditorSheet({
   }, [isPreviewing]);
 
   const handleSave = useCallback(() => {
-    if (!isDirty || saving) {
+    if (!isDirty || saving || conflict) {
       return;
     }
     handleSubmit(async ({ text }) => {
       // Tlon's blocks come from the projection as it is now, so a refresh
       // that landed while the sheet was open is kept rather than reverted.
-      const fileText = joinPromptFile(prompt.text, text);
-      // %steward nacks oversized text; check up front for a real error
-      // message instead of a failed poke.
-      if (promptTextByteLength(fileText) > MAX_PROMPT_BYTES) {
+      const fileText = planet ? text : joinPromptFile(prompt.text, text);
+      // The native fleet control and hosted prompt endpoints have
+      // different byte limits.
+      const limit = planet ? 32_768 : MAX_PROMPT_BYTES;
+      if (promptTextByteLength(fileText) > limit) {
         showToast({
-          message: 'Prompt is too long. The limit is 64 KB.',
+          message: `Prompt is too long. The limit is ${limit / 1024} KB.`,
           duration: 3000,
         });
         return;
@@ -387,7 +395,7 @@ export function BotSystemPromptEditorSheet({
       setSaving(true);
       try {
         await savePrompt(fileText);
-        onSaved(prompt.name, fileText);
+        onSaved?.(prompt.name, fileText);
         showToast({
           message: 'Changes saved.',
           duration: 3000,
@@ -403,6 +411,8 @@ export function BotSystemPromptEditorSheet({
       }
     })();
   }, [
+    conflict,
+    planet,
     handleSubmit,
     isDirty,
     onClose,
@@ -418,11 +428,15 @@ export function BotSystemPromptEditorSheet({
   const editorHeight = isWindowNarrow ? 200 : 280;
   const statusMessage = saving
     ? 'Saving…'
-    : changedElsewhere
-      ? 'This prompt changed elsewhere. Showing the latest version.'
-      : isDirty
-        ? 'Unsaved changes'
-        : 'Sato uses these from its next reply.';
+    : conflict
+      ? 'This prompt changed elsewhere. Reopen the editor to review it.'
+      : changedElsewhere
+        ? 'This prompt changed elsewhere. Showing the latest version.'
+        : isDirty
+          ? 'Unsaved changes'
+          : planet
+            ? `Only ${planet.nickname} uses this file.`
+            : 'Sato uses these from its next reply.';
 
   const saveButton = (
     <Button
@@ -430,7 +444,7 @@ export function BotSystemPromptEditorSheet({
       size={isWindowNarrow ? 'medium' : 'small'}
       label="Save changes"
       loading={saving}
-      disabled={!isDirty || saving}
+      disabled={!isDirty || saving || conflict}
       onPress={handleSave}
       centered
       width={isWindowNarrow ? '100%' : 'auto'}
@@ -461,7 +475,11 @@ export function BotSystemPromptEditorSheet({
             <BotPromptHeader
               title={title}
               meta={prompt.name}
-              description="Added to Sato's defaults and kept when Sato updates them."
+              description={
+                planet
+                  ? `Edit the full prompt for ${planet.nickname}.`
+                  : "Added to Sato's defaults and kept when Sato updates them."
+              }
               paddingLeft="$xl"
               paddingRight={isWindowNarrow ? '$xl' : '$4xl'}
             />
@@ -475,7 +493,7 @@ export function BotSystemPromptEditorSheet({
                 gap="$l"
               >
                 <Text size="$label/m" color="$tertiaryText">
-                  Additions
+                  {planet ? 'Prompt' : 'Additions'}
                 </Text>
                 <Button
                   preset="secondary"
@@ -541,7 +559,9 @@ export function BotSystemPromptEditorSheet({
                   name="text"
                   control={control}
                   inputProps={{
-                    accessibilityLabel: `Additions to ${title}`,
+                    accessibilityLabel: planet
+                      ? prompt.name
+                      : `Additions to ${title}`,
                     placeholder: 'Add your own instructions…',
                     multiline: true,
                     minHeight: editorHeight,

@@ -134,6 +134,8 @@ export const getMobileLinkingConfig = (): MobileLinkingOptions => ({
               },
             },
           },
+          PlanetBots: 'settings/bots',
+          BotSettings: 'settings/bots/:botShip',
           SecureVault: 'settings/secure-vault',
           AppSettings: 'app-settings',
           FeatureFlags: 'feature-flags',
@@ -270,6 +272,12 @@ export const getDesktopLinkingConfig = (): DesktopLinkingOptions => ({
             path: 'settings',
             screens: {
               SettingsEmpty: '',
+              PlanetBots: 'bots',
+              BotSettings: 'bots/:botShip',
+              ContextLensRun: {
+                path: 'bots/:botShip/runs/:lensId',
+                parse: parsePathParams('botShip', 'lensId'),
+              },
               SecureVault: 'secure-vault',
             },
           },

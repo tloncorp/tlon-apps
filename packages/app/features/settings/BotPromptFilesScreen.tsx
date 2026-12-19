@@ -1,3 +1,4 @@
+import { useIsFocused } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as api from '@tloncorp/api';
 import * as store from '@tloncorp/shared/store';
@@ -17,12 +18,14 @@ import {
   SettingsListScreenView,
 } from '../../ui/components/SettingsList';
 import {
+  PROMPT_LABELS,
   promptDescription,
   promptFileAccess,
   promptFileKeeper,
   promptLabel,
   sortPromptFiles,
 } from '../../ui/components/botPromptFiles';
+import { planetBotHeading } from './bot/planetBotHeading';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'BotPromptFiles'>;
 
@@ -41,6 +44,66 @@ const messageRow = (title: string): SettingsRowModel => ({
  * opens it for the user's hosted bot; a bot's profile opens it for that bot.
  */
 export function BotPromptFilesScreen(props: Props) {
+  const params = props.route.params;
+  return params?.native && params.botShip ? (
+    <PlanetPromptFiles navigation={props.navigation} botShip={params.botShip} />
+  ) : (
+    <HostedPromptFiles {...props} />
+  );
+}
+
+function PlanetPromptFiles({
+  botShip,
+  navigation,
+}: Pick<Props, 'navigation'> & { botShip: string }) {
+  const { query } = store.useVirtualBots(useCurrentUserId(), useIsFocused());
+  const bot = query.data?.bots.find((item) => item.id === botShip);
+  const rows: SettingsRowModel[] = bot
+    ? sortPromptFiles(Object.keys(PROMPT_LABELS).map((name) => ({ name }))).map(
+        ({ name }) => ({
+          key: name,
+          title: promptLabel(name),
+          subtitle: name,
+          value: bot.prompts[name] ? undefined : 'Empty',
+          onPress: () =>
+            navigation.navigate('BotPromptFile', {
+              name,
+              botShip,
+              native: true,
+            }),
+          testID: `BotPromptFileRow:${name}`,
+        })
+      )
+    : [
+        messageRow('Prompt files are unavailable.'),
+        {
+          key: 'retry',
+          title: 'Try again',
+          action: true,
+          onPress: () => void query.refetch(),
+        },
+      ];
+  return (
+    <SettingsListScreenView
+      title={planetBotHeading('System Prompts', bot, query.data?.bots)}
+      sections={[
+        {
+          key: 'prompts',
+          rows,
+          footer: bot
+            ? `Changes apply only to ${bot.nickname}. Tool permissions and access to shared sources are managed separately.`
+            : undefined,
+        },
+      ]}
+      loading={query.isPending && api.supportsVirtualBots()}
+      onBackPressed={navigation.goBack}
+      showsBackOnWideWindows
+      maxWidth={600}
+    />
+  );
+}
+
+function HostedPromptFiles(props: Props) {
   const { navigation } = props;
   const currentUserId = useCurrentUserId();
   const { botId: ownBotId } = store.useOwnBot(currentUserId);

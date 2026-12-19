@@ -1,6 +1,7 @@
+import { LensButton } from './LensButton';
 import { getCanonicalPostId } from '@tloncorp/api/client';
 import * as store from '@tloncorp/shared/store';
-import { Icon, Pressable } from '@tloncorp/ui';
+import { Icon } from '@tloncorp/ui';
 import { useMemo, useState } from 'react';
 import { SizableText, View, XStack, YStack } from 'tamagui';
 
@@ -11,7 +12,7 @@ import {
   summarizeContext,
   summarizeWrites,
 } from './format';
-import { parseLensMessageId } from './lensPost';
+import { lensOutputScope, matchesLensOutput } from './lensPost';
 import {
   DetailRow,
   InspectorSection,
@@ -223,12 +224,13 @@ function ToolRunItem({ run }: { run: ContextLensToolRun }) {
   }
 
   return (
-    <Pressable
+    <LensButton
+      aria-expanded={expanded}
       onPress={() => setExpanded((value) => !value)}
       pressStyle={{ opacity: 0.6 }}
     >
       {content}
-    </Pressable>
+    </LensButton>
   );
 }
 
@@ -240,35 +242,21 @@ function OutputItem({
   onPressMessage?: (target: LensMessageTarget) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const canonicalId = useMemo(() => {
-    try {
-      return getCanonicalPostId(output.messageId);
-    } catch {
-      return null;
-    }
-  }, [output.messageId]);
-  // Always run the id resolution so "Go to message" works from collapsed rows.
-  // The gateway id encodes the bot's send time, but channel posts are keyed
-  // by host receipt time, so the direct lookup misses for channel outputs;
-  // fall back to resolving by (channel, author, send time).
+  const scope = useMemo(() => lensOutputScope(output), [output]);
+  // Host-confirmed native ids usually resolve directly. Gateway ids
+  // encode send time, so check the same conversation and author by time.
   const postQuery = store.usePostWithRelations(
-    canonicalId ? { id: canonicalId } : null
+    scope ? { id: getCanonicalPostId(output.messageId) } : null
   );
-  const directMiss = !postQuery.isLoading && !postQuery.data;
-  const parsedId = useMemo(
-    () => parseLensMessageId(output.messageId),
-    [output.messageId]
-  );
+  const direct = matchesLensOutput(postQuery.data, scope)
+    ? postQuery.data
+    : null;
   const sentAtQuery = store.usePostBySentAt(
-    directMiss && parsedId && output.conversationId
-      ? {
-          channelId: output.conversationId,
-          authorId: parsedId.authorId,
-          sentAt: parsedId.sentAt,
-        }
-      : null
+    !postQuery.isLoading && !direct ? scope : null
   );
-  const resolvedPost = postQuery.data ?? sentAtQuery.data ?? null;
+  const resolvedPost =
+    direct ??
+    (matchesLensOutput(sentAtQuery.data, scope) ? sentAtQuery.data : null);
   const fullText = expanded ? (resolvedPost?.textContent ?? null) : null;
 
   return (
@@ -299,32 +287,37 @@ function OutputItem({
         <MutedLine value="Loading full output…" />
       ) : null}
       <XStack gap="$l" marginTop="$2xs">
-        <SizableText
-          size="$s"
-          color="$positiveActionText"
+        <LensButton
+          aria-expanded={expanded}
           onPress={() => setExpanded((value) => !value)}
           pressStyle={{ opacity: 0.6 }}
         >
-          {expanded ? 'Show less' : 'Show more'}
-        </SizableText>
+          <SizableText size="$s" color="$positiveActionText">
+            {expanded ? 'Show less' : 'Show more'}
+          </SizableText>
+        </LensButton>
         {onPressMessage ? (
-          <SizableText
-            size="$s"
-            color={resolvedPost ? '$positiveActionText' : '$tertiaryText'}
+          <LensButton
             onPress={
               resolvedPost
                 ? () =>
                     onPressMessage({
                       postId: resolvedPost.id,
-                      channelId: output.conversationId,
+                      channelId: resolvedPost.channelId,
+                      authorId: resolvedPost.authorId,
                       parentId: resolvedPost.parentId ?? undefined,
                     })
                 : undefined
             }
             pressStyle={resolvedPost ? { opacity: 0.6 } : undefined}
           >
-            Go to message
-          </SizableText>
+            <SizableText
+              size="$s"
+              color={resolvedPost ? '$positiveActionText' : '$tertiaryText'}
+            >
+              Go to message
+            </SizableText>
+          </LensButton>
         ) : null}
       </XStack>
     </YStack>

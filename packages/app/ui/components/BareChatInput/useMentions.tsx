@@ -1,3 +1,4 @@
+import type { BotParticipant } from '@tloncorp/api';
 import { ALL_MENTION_ID as allID } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
@@ -123,7 +124,9 @@ export const useMentions = ({
   chatId,
   groupId,
   roleOptions,
+  botParticipants,
 }: {
+  botParticipants?: BotParticipant[];
   chatId: string;
   groupId?: string | null;
   roleOptions: MentionOption[];
@@ -197,10 +200,26 @@ export const useMentions = ({
         mentionSearchText.trim().length > 0 &&
         o.title?.toLowerCase().startsWith(mentionSearchText.toLowerCase())
     );
-    return [...validRoleOptions, ...mentionCandidates].sort(
+    const query = mentionSearchText.trim().toLowerCase();
+    const bots: MentionOption[] = (botParticipants ?? [])
+      .filter(
+        (bot) =>
+          !mentionCandidates.some((candidate) => candidate.id === bot.id) &&
+          (bot.nickname.toLowerCase().startsWith(query) ||
+            bot.id.slice(1).startsWith(query) ||
+            bot.id.startsWith(query))
+      )
+      .map((bot) => ({
+        id: bot.id,
+        type: 'contact',
+        priority: 0,
+        title: bot.nickname || bot.id,
+        subtitle: bot.id,
+      }));
+    return [...validRoleOptions, ...bots, ...mentionCandidates].sort(
       (a, b) => a.priority - b.priority
     );
-  }, [roleOptions, mentionCandidates, mentionSearchText]);
+  }, [roleOptions, mentionCandidates, mentionSearchText, botParticipants]);
 
   const hasMentionCandidates = useMemo(() => {
     return validOptions.length > 0;

@@ -4,8 +4,15 @@ import {
   canRetryLens,
   formatToolArguments,
   formatWallDateTime,
+  modelLabel,
 } from './format';
-import type { ContextLens, ContextLensStatus } from './types';
+import { triggerFacts } from './runFacts';
+import {
+  runIdentity,
+  uniqueRunAuthors,
+  type ContextLens,
+  type ContextLensStatus,
+} from './types';
 
 function makeLens(overrides: Partial<ContextLens> = {}): ContextLens {
   return {
@@ -134,4 +141,118 @@ describe('formatToolArguments', () => {
   it('shows clipped arguments as sent', () => {
     expect(formatToolArguments('{"query":"ne')).toBe('{"query":"ne');
   });
+});
+
+describe('Context Lens attribution', () => {
+  it('keeps two bots with the same run id distinct and an unknown event anonymous', () => {
+    const lens = makeLens();
+    const row = { seq: 1, at: 1, phase: 'start', lens };
+    expect(
+      new Set([
+        runIdentity(row),
+        runIdentity({ ...row, botShip: '~nec' }),
+        runIdentity({ ...row, botShip: '~bud' }),
+      ]).size
+    ).toBe(3);
+    expect(runIdentity({ ...row, lens: { ...lens, botShip: '~bud' } })).toBe(
+      runIdentity({ ...row, botShip: '~bud' })
+    );
+  });
+  it('does not restore an ambiguous attribution on a repeated row', () => {
+    const rows = [
+      { lensId: 'one', botShip: '~nec' },
+      { lensId: 'two', botShip: '~bud' },
+    ];
+    expect(uniqueRunAuthors([...rows, ...rows]).get('one')).toBe('~nec');
+    const authors = uniqueRunAuthors([
+      ...rows,
+      { lensId: 'one', botShip: '~bud' },
+      ...rows,
+    ]);
+    expect(authors.get('one')).toBeFalsy();
+    expect(authors.get('two')).toBe('~bud');
+  });
+  const message = (id: string, overrides: Partial<ContextLens> = {}) =>
+    triggerFacts(
+      makeLens({
+        lensId: 'virtual-0v1',
+        threadId: '12.345',
+        chatType: 'channel',
+        triggerDetails: {
+          type: 'unknown',
+          messageId: id,
+          authorShip: '~zod',
+          conversationId: 'chat/~zod/group',
+          conversationKind: 'channel',
+        },
+        ...overrides,
+      })
+    ).find((x) => x.label === 'Message');
+  it('navigates to the original author, post and parent', () => {
+    const fact = message('74.589');
+    expect(fact?.target).toEqual({
+      channelId: 'chat/~zod/group',
+      postId: '74.589',
+      authorId: '~zod',
+      parentId: '12.345',
+    });
+  });
+  it('does not link synthetic, unsigned legacy or internal trigger keys', () => {
+    for (const id of ['channel-0v1', '~zod/~2026.12.18', 'welcome-project', ''])
+      expect(message(id)?.target).toBeUndefined();
+    expect(message('74.589', { runKind: 'cron' })?.target).toBeUndefined();
+    expect(message('74.589', { chatType: 'internal' })?.target).toBeUndefined();
+    expect(message('~zod/74.589', { lensId: 'ordinary' })?.target?.postId).toBe(
+      '~zod/74.589'
+    );
+  });
+});
+
+it('uses the dispatch in a private run, never the current default or a previous attempt', () => {
+  const record = makeLens({
+    lensId: 'virtual-0v3',
+    visibility: 'owner',
+    botShip: '~bus',
+    provider: 'custom',
+    model: 'fallback',
+  });
+  expect(modelLabel(record)).toBe('custom / fallback');
+  expect(modelLabel({ ...record, botRoute: null })).toBeNull();
+  expect(
+    modelLabel({
+      ...record,
+      botRoute: { provider: 'claude-code', model: 'claude-sonnet' },
+    })
+  ).toBe('Claude Code · claude-sonnet');
+  expect(
+    modelLabel({
+      ...record,
+      botRoute: { provider: 'xai-device', model: 'grok-model' },
+    })
+  ).toBe('Grok · grok-model');
+  expect(
+    modelLabel({
+      ...record,
+      botRoute: { provider: 'xai', model: 'grok-model' },
+    })
+  ).toBe('xAI API · grok-model');
+  expect(
+    modelLabel({
+      ...record,
+      botRoute: { provider: 'openai-device', model: '' },
+    })
+  ).toBeNull();
+  expect(
+    modelLabel({
+      ...record,
+      botRoute: { provider: 'made-up' as never, model: 'other' },
+    })
+  ).toBeNull();
+  expect(
+    modelLabel({
+      ...record,
+      visibility: 'participants',
+      botRoute: { provider: 'openai-device', model: 'gpt-x' },
+    })
+  ).toBe('custom / fallback');
 });

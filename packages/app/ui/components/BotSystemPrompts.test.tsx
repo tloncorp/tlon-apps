@@ -286,3 +286,27 @@ describe('BotSystemPromptEditorSheet', () => {
     expect(sentIds()).toEqual(['0v1', '0v1', '0v2']);
   });
 });
+
+it('edits the complete planet prompt and bypasses the hosted prompt service', async () => {
+  const saveNative = vi.fn().mockResolvedValue(undefined);
+  let tree!: ReactTestRenderer;
+  const text = `About me\n${block('version')}\n`;
+  await act(async () => {
+    tree = create(
+      <BotSystemPromptEditorSheet
+        botShip="~scout"
+        prompt={{ name: 'USER.md', text }}
+        planet={{ nickname: 'Scout', save: saveNative }}
+        changedElsewhere={false}
+        onClose={vi.fn()}
+      />
+    );
+  });
+  expect(editor(tree)[0].props.value).toBe(text);
+  await act(async () => {
+    await editor(tree)[0].props.onChange('New text');
+  });
+  await save(tree);
+  expect(saveNative).toHaveBeenCalledWith('New text');
+  expect(mocks.setStewardPrompt).not.toHaveBeenCalled();
+});

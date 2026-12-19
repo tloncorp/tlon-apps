@@ -38,6 +38,7 @@ const envVars = {
   automatedTest: env.VITE_AUTOMATED_TEST,
   sentryDsn: env.VITE_SENTRY_DSN,
   sentryEnvironment: env.VITE_SENTRY_ENVIRONMENT,
+  nativeBots: env.VITE_NATIVE_BOTS,
   agentShipOverride: env.VITE_AGENT_SHIP_OVERRIDE,
 } as Record<string, string | undefined>;
 
@@ -91,6 +92,7 @@ export const SENTRY_ENVIRONMENT = envVars.sentryEnvironment ?? '';
 export const AGENT_SHIP_OVERRIDE = envVars.agentShipOverride ?? '';
 
 export const ENV_VARS = {
+  NATIVE_BOTS: envVars.nativeBots === 'true',
   DEV_SHIP_URL,
   INVITE_PROVIDER,
   NOTIFY_PROVIDER,

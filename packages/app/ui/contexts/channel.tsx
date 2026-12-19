@@ -4,6 +4,7 @@ import { ReactNode, createContext, useContext } from 'react';
 type ChannelState = {
   channel: db.Channel;
   ownedBotShips?: string[];
+  inspectThinking?: () => void;
 } | null;
 
 const Context = createContext<ChannelState>(null);
@@ -22,6 +23,10 @@ export const useChannelContext = () => {
 
 // Only a channel or thread provides the action to open a bot run.
 export const useChannelBotShips = () => useContext(Context)?.ownedBotShips;
+
+// A presence row can expose the owner inspector affordance. Only the
+// owner read model behind that inspector can authorize or identify a run.
+export const useThinkingAction = () => useContext(Context)?.inspectThinking;
 
 export const useOptionalChannelContext = () => {
   return useContext(Context)?.channel ?? null;

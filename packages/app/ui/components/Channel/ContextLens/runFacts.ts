@@ -38,7 +38,12 @@ export function triggerFacts(lens: ContextLens): RunFact[] {
   const channelId = lens.triggerDetails?.conversationId;
   // Cron and internal runs start from no message: their trigger id is made
   // up for the lens, so there is nothing to open.
-  const isMessage = lens.runKind !== 'cron' && lens.chatType !== 'internal';
+  const local = lens.lensId.startsWith('virtual-');
+  // Native rows on older desks have only an opaque event id. It cannot
+  // locate a post, even when it contains a DM date or a channel digest.
+  const located = !local || /^\d{1,3}(?:\.\d{3})+$/.test(messageId ?? '');
+  const isMessage =
+    lens.runKind !== 'cron' && lens.chatType !== 'internal' && located;
   return [
     { label: 'Run', value: runKindLabel(lens) },
     ...(lens.retryOf
@@ -47,13 +52,18 @@ export function triggerFacts(lens: ContextLens): RunFact[] {
     { label: 'Visibility', value: lens.visibility ?? 'owner' },
     {
       label: 'Message',
-      value: messageId,
+      value: local
+        ? isMessage
+          ? 'View original message'
+          : 'No linked message'
+        : messageId,
       ...(isMessage && messageId && channelId
         ? {
             target: {
               postId: messageId,
               channelId,
               authorId: lens.triggerDetails?.authorShip,
+              ...(lens.threadId ? { parentId: lens.threadId } : {}),
             },
           }
         : {}),

@@ -14,6 +14,7 @@ import {
   assertGuard,
   entryPath,
 } from '@tloncorp/api/client/requests';
+import { isPrivateBotMark } from '@tloncorp/api/urbit/virtualBots';
 import type UrbitMock from '@tloncorp/mock-http-api';
 import _ from 'lodash';
 
@@ -60,6 +61,7 @@ const hostingUrl: ChannelUrlTransformer = (url, messages) => {
 
   if (json.action === 'poke' && 'mark' in json) {
     const base = `${url}?mark=${json.mark}`;
+    if (isPrivateBotMark(json.mark)) return base;
     const actions = json.json ? actionDrill(json.json).join(',') : [];
     const kind = parseKind(json.json);
     const ret =
@@ -71,6 +73,13 @@ const hostingUrl: ChannelUrlTransformer = (url, messages) => {
 
   return url;
 };
+
+function describePoke<T>(params: PokeInterface<T>) {
+  const payload = isPrivateBotMark(params.mark)
+    ? '[redacted]'
+    : JSON.stringify(params.json);
+  return `poke ${params.app} ${params.mark}: ${payload}`;
+}
 
 class API {
   private client: UrbitBase | UrbitMock | undefined;
@@ -235,11 +244,7 @@ class API {
 
   async poke<T>(params: PokeInterface<T>) {
     return this.withErrorHandling((client) => {
-      useLocalState
-        .getState()
-        .log(
-          `poke ${params.app} ${params.mark}: ${JSON.stringify(params.json)}`
-        );
+      useLocalState.getState().log(describePoke(params));
       return client.poke<T>(params);
     });
   }
@@ -273,11 +278,7 @@ class API {
     return this.withErrorHandling(
       (client) =>
         new Promise<void>((resolve, reject) => {
-          useLocalState
-            .getState()
-            .log(
-              `poke ${params.app} ${params.mark}: ${JSON.stringify(params.json)}`
-            );
+          useLocalState.getState().log(describePoke(params));
           client
             .poke<T>({
               ...params,

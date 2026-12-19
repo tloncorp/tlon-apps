@@ -11,7 +11,13 @@ import { getPostImageViewerId } from '../utils/mediaViewer';
 
 const logger = createDevLogger('useChannelNavigation', false);
 
-export const useChannelNavigation = ({ channelId }: { channelId: string }) => {
+export const useChannelNavigation = ({
+  channelId,
+  threadId,
+}: {
+  channelId: string;
+  threadId?: string;
+}) => {
   const channelQuery = store.useChannel({
     id: channelId,
   });
@@ -122,8 +128,8 @@ export const useChannelNavigation = ({ channelId }: { channelId: string }) => {
   }, [pushScreen, channelQuery.data]);
 
   const navigateToContextLensRuns = useCallback(() => {
-    pushScreen('ContextLensRuns', { channelId });
-  }, [pushScreen, channelId]);
+    pushScreen('ContextLensRuns', { channelId, threadId });
+  }, [pushScreen, channelId, threadId]);
 
   const navigateToContextLensRun = useCallback(
     ({ botShip, lensId }: { botShip: string; lensId: string }) => {

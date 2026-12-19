@@ -22,107 +22,82 @@ export type ThinkingIndicator = {
  */
 export function useThinkingIndicator({
   conversationId,
+  threadId,
   latestPostId,
   latestPostAuthorId,
   forcedLabel,
 }: {
   conversationId: string;
+  threadId?: string;
   latestPostId?: string;
   latestPostAuthorId?: string;
   forcedLabel?: string;
 }): ThinkingIndicator {
-  const computingState = useConversationComputingState(conversationId);
-  const [holdUntilResponse, setHoldUntilResponse] = useState(false);
-  const [responseObserved, setResponseObserved] = useState(false);
-  const postIdWhenThinkingStarted = useRef<string | undefined>(latestPostId);
-  const latestPostIdWhileIdle = useRef<string | undefined>(latestPostId);
-  const expectedResponders = useRef<Set<string>>(new Set());
-  const wasComputing = useRef(false);
-  const collapseTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const computingState = useConversationComputingState(
+    conversationId,
+    threadId
+  );
+  const scope = JSON.stringify([conversationId, threadId]);
+  const previousPost = useRef({ scope, id: latestPostId });
+  const [hold, setHold] = useState<{
+    scope: string;
+    status: ConversationComputingState;
+    pending: string[];
+    lastId?: string;
+  } | null>(null);
 
+  // Keep the two-second delivery bridge only for bots still awaiting a
+  // response. A newer post from a human cannot dismiss it. Scope and id
+  // are compared synchronously so switching conversations cannot flash
+  // a previous contact's status or add a frame of empty footer.
+  const current = hold?.scope === scope ? hold : null;
+  const waiting = current?.pending.filter(
+    (ship) => current.lastId === latestPostId || ship !== latestPostAuthorId
+  );
+  const bridging =
+    !computingState && current && waiting?.length ? current.status : null;
   useEffect(() => {
-    if (computingState) {
-      expectedResponders.current = new Set(
-        computingState.ships.map((state) => state.ship)
-      );
-      if (!wasComputing.current) {
-        postIdWhenThinkingStarted.current = latestPostIdWhileIdle.current;
-        setResponseObserved(
-          latestPostId !== latestPostIdWhileIdle.current &&
-            (expectedResponders.current.size === 0 ||
-              (latestPostAuthorId != null &&
-                expectedResponders.current.has(latestPostAuthorId)))
+    const previous = previousPost.current;
+    previousPost.current = { scope, id: latestPostId };
+    const reply =
+      previous.scope === scope && previous.id !== latestPostId
+        ? latestPostAuthorId
+        : undefined;
+    setHold((prior) => {
+      const same = prior?.scope === scope ? prior : null;
+      if (!computingState) {
+        if (!same || !same.pending.length) return null;
+        if (!reply || !same.pending.includes(reply)) return same;
+        const pending = same.pending.filter((ship) => ship !== reply);
+        return pending.length
+          ? { ...same, pending, lastId: latestPostId }
+          : null;
+      }
+      if (same?.status === computingState && same.lastId === latestPostId)
+        return same;
+      const pending = computingState.ships
+        .map((bot) => bot.ship)
+        .filter(
+          (ship) =>
+            ship !== reply &&
+            (!same ||
+              !same.status.ships.some((bot) => bot.ship === ship) ||
+              same.pending.includes(ship))
         );
-        setHoldUntilResponse(true);
-      } else if (
-        latestPostId !== postIdWhenThinkingStarted.current &&
-        (expectedResponders.current.size === 0 ||
-          (latestPostAuthorId != null &&
-            expectedResponders.current.has(latestPostAuthorId)))
-      ) {
-        setResponseObserved(true);
-      }
-      wasComputing.current = true;
-      if (collapseTimeout.current) {
-        clearTimeout(collapseTimeout.current);
-        collapseTimeout.current = null;
-      }
-      return;
-    }
-    wasComputing.current = false;
-
-    const responseHasArrived =
-      holdUntilResponse &&
-      (responseObserved ||
-        (latestPostId !== postIdWhenThinkingStarted.current &&
-          (expectedResponders.current.size === 0 ||
-            (latestPostAuthorId != null &&
-              expectedResponders.current.has(latestPostAuthorId)))));
-    latestPostIdWhileIdle.current = latestPostId;
-    if (responseHasArrived) {
-      if (collapseTimeout.current) {
-        clearTimeout(collapseTimeout.current);
-        collapseTimeout.current = null;
-      }
-      setHoldUntilResponse(false);
-      return;
-    }
-
-    if (holdUntilResponse && !collapseTimeout.current) {
-      collapseTimeout.current = setTimeout(() => {
-        collapseTimeout.current = null;
-        setHoldUntilResponse(false);
-      }, 2_000);
-    }
-  }, [
-    computingState,
-    holdUntilResponse,
-    latestPostAuthorId,
-    latestPostId,
-    responseObserved,
-  ]);
+      return { scope, status: computingState, pending, lastId: latestPostId };
+    });
+  }, [computingState, scope, latestPostId, latestPostAuthorId]);
 
   useEffect(() => {
-    return () => {
-      if (collapseTimeout.current) clearTimeout(collapseTimeout.current);
-    };
-  }, []);
+    if (!bridging) return;
+    const timer = setTimeout(() => setHold(null), 2000);
+    return () => clearTimeout(timer);
+  }, [bridging]);
 
-  const responseHasArrived =
-    holdUntilResponse &&
-    (responseObserved ||
-      (latestPostId !== postIdWhenThinkingStarted.current &&
-        (expectedResponders.current.size === 0 ||
-          (latestPostAuthorId != null &&
-            expectedResponders.current.has(latestPostAuthorId)))));
-  const visible =
-    Boolean(forcedLabel) ||
-    Boolean(computingState) ||
-    (holdUntilResponse && !responseHasArrived);
-
+  const status = computingState ?? bridging;
   return {
-    visible,
-    label: forcedLabel ?? computingState?.label ?? 'Thinking...',
-    computingState,
+    visible: Boolean(forcedLabel || status),
+    label: status?.label ?? forcedLabel ?? 'Thinking...',
+    computingState: status,
   };
 }

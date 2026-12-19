@@ -259,6 +259,8 @@ function PostScreenViewContent({
   const [focusedPost, setFocusedPost] = useState<db.Post | null>(parentPost);
   const {
     ownedBotShips,
+    inspection,
+    inspectThinking,
     contextLensAvailable,
     contextLensOpen,
     contextLensActive,
@@ -268,7 +270,7 @@ function PostScreenViewContent({
     clearSelectedContextLensMessage,
     inspectContextLensPost,
     openContextLensForPost,
-  } = useContextLensController({ channel });
+  } = useContextLensController({ channel, threadId: parentPost?.id });
 
   const [galleryEditShouldBlur, setGalleryEditShouldBlur] = useState(false);
 
@@ -408,8 +410,23 @@ function PostScreenViewContent({
       <ChannelHeaderItemsProvider>
         <ChannelProvider
           value={useMemo(
-            () => ({ channel, ownedBotShips }),
-            [channel, ownedBotShips]
+            () => ({
+              channel,
+              ownedBotShips,
+              inspectThinking: contextLensAvailable
+                ? isWindowNarrow
+                  ? goToContextLensRuns
+                  : inspectThinking
+                : undefined,
+            }),
+            [
+              channel,
+              ownedBotShips,
+              contextLensAvailable,
+              isWindowNarrow,
+              goToContextLensRuns,
+              inspectThinking,
+            ]
           )}
         >
           <FocusedPostContext.Provider
@@ -527,6 +544,12 @@ function PostScreenViewContent({
                       contextLensOpen &&
                       !isWindowNarrow && (
                         <ContextLensPanel
+                          key={JSON.stringify([
+                            channel.id,
+                            parentPost?.id,
+                            inspection,
+                          ])}
+                          threadId={parentPost?.id}
                           events={contextLensStream.events}
                           streamStatus={contextLensStream.status}
                           selectedMessage={selectedContextLensMessage}

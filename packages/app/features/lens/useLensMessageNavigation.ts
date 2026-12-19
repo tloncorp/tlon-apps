@@ -20,18 +20,20 @@ export function useLensMessageNavigation(botShip: string) {
       if (!channelId) {
         return;
       }
-      // Lens payloads don't record thread parents. Output-row clicks supply
-      // parentId from the resolved local post; trigger-row clicks (which
-      // don't pre-resolve) fall back to a db lookup. Without parentId,
-      // threaded replies dead-end in the channel scroller where they aren't
-      // visible.
+      // Native run records carry the parent. Older payloads may need
+      // the local post to recover it before entering the thread.
       let parentId: string | undefined = target.parentId;
       if (!parentId) {
         try {
           const post = await db.getPost({
             postId: getCanonicalPostId(target.postId),
           });
-          parentId = post?.parentId ?? undefined;
+          if (
+            post?.channelId === channelId &&
+            (!target.authorId || post.authorId === target.authorId)
+          ) {
+            parentId = post.parentId ?? undefined;
+          }
         } catch {
           // post not cached locally — fall back to channel navigation
         }

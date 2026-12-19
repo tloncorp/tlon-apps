@@ -13,9 +13,17 @@ import {
 import { ContactAvatar } from './Avatar';
 
 const mocks = vi.hoisted(() => ({
+  web: true,
+  nativeBots: true,
   contacts: {} as Record<
     string,
-    { id: string; botInfo?: string; botLiveness?: string }
+    {
+      id: string;
+      botInfo?: string;
+      botLiveness?: string;
+      nickname?: string;
+      avatarImage?: string;
+    }
   >,
 }));
 
@@ -25,7 +33,16 @@ vi.mock('tamagui', () => ({
   styled: () => 'AvatarFrame',
   useStyle: () => ({}),
   getTokenValue: () => 32,
-  isWeb: false,
+  get isWeb() {
+    return mocks.web;
+  },
+}));
+vi.mock('@tloncorp/api', () => ({
+  supportsVirtualBots: () => mocks.nativeBots,
+}));
+vi.mock('@tloncorp/shared/store', () => ({
+  useIsVirtualBot: (_owner: string, id: string) =>
+    id === '~dirmec-dolbes-sampel-palnet',
 }));
 vi.mock('@tloncorp/ui', () => ({
   Icon: 'Icon',
@@ -41,6 +58,7 @@ vi.mock('../utils/colorUtils', () => ({
   getContrastingColor: () => '#fff',
 }));
 vi.mock('../contexts/appDataContext', () => ({
+  useCurrentUserId: () => '~sampel-palnet',
   useContact: (id: string) => mocks.contacts[id] ?? null,
   useCalm: () => ({
     disableAvatars: false,
@@ -85,6 +103,54 @@ describe('ContactAvatar bot liveness', () => {
 
   beforeEach(() => {
     mocks.contacts = {};
+    mocks.web = true;
+    mocks.nativeBots = true;
+  });
+
+  it.each([true, false])(
+    'uses an initial only for an enabled virtual moon without an image (web=%s)',
+    async (web) => {
+      mocks.web = web;
+      const id = '~dirmec-dolbes-sampel-palnet';
+      mocks.contacts[id] = { id, nickname: 'Scout' };
+      const renderer = await renderAvatar(<ContactAvatar contactId={id} />);
+      expect(
+        renderer.root.find((n) => (n.type as unknown) === 'Text').children
+      ).toEqual(['S']);
+      act(() => renderer.unmount());
+      const real = await renderAvatar(
+        <ContactAvatar contactId="~pinser-botter-sampel-palnet" />
+      );
+      expect(
+        real.root.findAll((n) => (n.type as unknown) === 'UrbitSigil')
+      ).toHaveLength(1);
+      act(() => real.unmount());
+      mocks.nativeBots = false;
+      const disabled = await renderAvatar(<ContactAvatar contactId={id} />);
+      expect(
+        disabled.root.findAll((n) => (n.type as unknown) === 'UrbitSigil')
+      ).toHaveLength(1);
+      act(() => disabled.unmount());
+    }
+  );
+
+  it('prefers a configured moon image and falls back to the initial if it fails', async () => {
+    const id = '~dirmec-dolbes-sampel-palnet';
+    mocks.contacts[id] = {
+      id,
+      nickname: 'Quill',
+      avatarImage: '/local/quill.png',
+    };
+    const renderer = await renderAvatar(<ContactAvatar contactId={id} />);
+    const image = renderer.root.find((n) => (n.type as unknown) === 'Image');
+    expect(image.props.source.uri).toBe('/local/quill.png');
+    act(() => {
+      image.props.onError();
+    });
+    expect(
+      renderer.root.find((n) => (n.type as unknown) === 'Text').children
+    ).toEqual(['Q']);
+    act(() => renderer.unmount());
   });
 
   it('dims and dots the avatar of an offline bot from the context', async () => {

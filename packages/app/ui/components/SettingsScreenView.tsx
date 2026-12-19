@@ -26,6 +26,7 @@ interface Props {
   onPrivacyPressed: () => void;
   onManageAccountPressed: () => void;
   /** Opens Hosting's settings for its bot; absent for a bot Hosting doesn't run. */
+  onPlanetBotsPressed?: () => void;
   onBotSettingsPressed?: () => void;
   /**
    * Opens the bot's scheduled tasks. Supplied where the bot's own card is
@@ -130,6 +131,7 @@ function useSettingsSections(
     botSections,
     botEnabled,
     onBotSettingsPressed,
+    onPlanetBotsPressed,
     onScheduledTasksPressed,
     scheduledTaskCount,
     onPromptFilesPressed,
@@ -216,6 +218,18 @@ function useSettingsSections(
             },
           ]
         : [];
+    if (onPlanetBotsPressed) {
+      botLinkRows.unshift({
+        key: 'planet-bots',
+        title: 'My bots',
+        leading: { kind: 'icon', icon: 'Face' },
+        onPress: onPlanetBotsPressed,
+        testID: 'SettingsPlanetBotsRow',
+        isFocused:
+          focusedRouteName === 'PlanetBots' ||
+          focusedRouteName === 'BotSettings',
+      });
+    }
     if (onScheduledTasksPressed && !botSections) {
       botLinkRows.push({
         key: 'scheduled-tasks',
@@ -370,6 +384,7 @@ function useSettingsSections(
     botSections,
     focusedRouteName,
     onBotSettingsPressed,
+    onPlanetBotsPressed,
     onLogoutPressed,
     onPromptFilesPressed,
     onScheduledTasksPressed,

@@ -76,6 +76,7 @@ interface Props {
   /** Your own profile's Status and About cards open these. */
   onPressStatus?: () => void;
   onPressBio?: () => void;
+  onPressVirtualBotSettings?: () => void;
   onPressBotSettings?: () => void;
   /** Present on the owner's bot when it can show its scheduled tasks. */
   onPressScheduledTasks?: () => void;
@@ -92,7 +93,8 @@ export function UserProfileScreenView(props: Props) {
   const currentUserId = useCurrentUserId();
   const userContact = useContact(props.userId);
   const hasPromptFiles = useHasBotPromptFiles(props.userId);
-  const ownerId = api.getBotOwnerId(props.userId);
+  const virtual = Boolean(props.onPressVirtualBotSettings);
+  const ownerId = virtual ? currentUserId : api.getBotOwnerId(props.userId);
   const { botId: ownBotId } = store.useOwnBot(currentUserId);
   const botId =
     props.userId === currentUserId && ownBotId
@@ -180,7 +182,7 @@ export function UserProfileScreenView(props: Props) {
         <ProfileHeader
           userId={props.userId}
           ownerId={ownerId}
-          isBot={isBot}
+          isBot={virtual || isBot}
           hasNickname={!!userContact?.nickname?.length}
         />
 
@@ -227,8 +229,18 @@ export function UserProfileScreenView(props: Props) {
             />
           ) : null}
 
-          {isBot ? <BotActivityCard contactId={props.userId} /> : null}
+          {isBot && !virtual ? (
+            <BotActivityCard contactId={props.userId} />
+          ) : null}
 
+          {props.onPressVirtualBotSettings ? (
+            <ProfileLinkItem
+              icon="Settings"
+              title="Bot settings"
+              testID="VirtualBotSettingsButton"
+              onPress={props.onPressVirtualBotSettings}
+            />
+          ) : null}
           {showsBotSettings ? (
             <BotSettingsCard
               onPressBotSettings={props.onPressBotSettings}
@@ -281,21 +293,26 @@ export function UserProfileScreenView(props: Props) {
               </View>
             )}
 
-            <View width="48%" flexGrow={1} height={120}>
-              <InfoTile
-                label="Node"
-                value={connectionStateText(nodeStatus)}
-                mark={<ConnectionMark status={nodeStatus} />}
-              />
-            </View>
+            {/* An unbooted moon has no independent node to ping. */}
+            {!virtual ? (
+              <>
+                <View width="48%" flexGrow={1} height={120}>
+                  <InfoTile
+                    label="Node"
+                    value={connectionStateText(nodeStatus)}
+                    mark={<ConnectionMark status={nodeStatus} />}
+                  />
+                </View>
 
-            <View width="48%" flexGrow={1} height={120}>
-              <InfoTile
-                label="Sponsor"
-                value={connectionStateText(sponsorStatus)}
-                mark={<ConnectionMark status={sponsorStatus} square />}
-              />
-            </View>
+                <View width="48%" flexGrow={1} height={120}>
+                  <InfoTile
+                    label="Sponsor"
+                    value={connectionStateText(sponsorStatus)}
+                    mark={<ConnectionMark status={sponsorStatus} square />}
+                  />
+                </View>
+              </>
+            ) : null}
           </XStack>
         </YStack>
       </ScrollView>

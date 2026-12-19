@@ -427,6 +427,7 @@ function BareChatInput(
   const [needsHeightAdjustmentAfterLoad, setNeedsHeightAdjustmentAfterLoad] =
     useState(false);
 
+  const botParticipants = store.useWorkspaceBots(getCurrentUserId(), channelId);
   const roleOptions = useMemo(() => {
     return createMentionRoleOptions(groupRoles);
   }, [groupRoles]);
@@ -446,7 +447,12 @@ function BareChatInput(
     handleMentionSoftDismiss,
     resetMentionMode,
     shiftActiveMention,
-  } = useMentions({ chatId: groupId ?? channelId, groupId, roleOptions });
+  } = useMentions({
+    chatId: groupId ?? channelId,
+    groupId,
+    roleOptions,
+    botParticipants,
+  });
   const {
     isSlashCommandModeActive,
     rankedSlashCommands,

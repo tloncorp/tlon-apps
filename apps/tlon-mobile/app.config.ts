@@ -73,6 +73,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     automatedTest: process.env.AUTOMATED_TEST,
     forceSplashSequence: process.env.FORCE_SPLASH_SEQUENCE,
     agentShipOverride: process.env.AGENT_SHIP_OVERRIDE,
+    nativeBots: process.env.NATIVE_BOTS,
   },
   ios: {
     // demo builds triggered by GitHub require this to be explicitly set rather than handled
