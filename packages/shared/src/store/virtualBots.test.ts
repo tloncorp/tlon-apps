@@ -183,6 +183,47 @@ describe('native bot owner controls', () => {
     ).resolves.toEqual(saved);
   });
 
+  it('requires the current connection and confirms access for the selected moon only', async () => {
+    const service = {
+      id: 'oauth-calendar',
+      name: 'Calendar',
+      permission: 'oauth/calendar/read',
+      enabled: false,
+    };
+    const edit = {
+      op: 'connector' as const,
+      bot: '~a',
+      name: service.id,
+      permission: service.permission,
+      enabled: true,
+    };
+    const state = (selected: boolean, other: boolean) => ({
+      ...before,
+      services: [service],
+      bots: before.bots.map((bot, i) => ({
+        ...bot,
+        connectors: [{ ...service, enabled: i === 0 ? selected : other }],
+      })),
+    });
+    const initial = state(false, false);
+    await expect(
+      applyBotSettingsChange(initial, generation, {
+        ...edit,
+        permission: 'stale',
+      })
+    ).rejects.toThrow('Connection changed');
+    expect(api.editVirtualBot).not.toHaveBeenCalled();
+    vi.mocked(api.getVirtualBots).mockResolvedValueOnce(state(false, true));
+    await expect(
+      applyBotSettingsChange(initial, generation, edit)
+    ).rejects.toThrow('Unconfirmed');
+    vi.mocked(api.getVirtualBots).mockResolvedValueOnce(state(true, false));
+    await expect(
+      applyBotSettingsChange(initial, generation, edit)
+    ).resolves.toEqual(state(true, false));
+    expect(api.editVirtualBot).toHaveBeenLastCalledWith(edit);
+  });
+
   it('only mints on a connected provider and verifies the saved route', async () => {
     const route = { provider: 'xai-device' as const, zdr: false };
     await expect(

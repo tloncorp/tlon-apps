@@ -3,6 +3,7 @@ import type {
   VirtualBotEdit,
   BotRosterAction,
   BotConnectionRequest,
+  BotServiceRequest,
 } from '../../urbit/virtualBots';
 import type { NotesAction } from '../notesApi';
 
@@ -61,6 +62,7 @@ export interface PokePayloads {
   'harness-fleet-1':
     | VirtualBotEdit
     | BotConnectionRequest
+    | BotServiceRequest
     | { op: 'retry-run'; bot: string; name: string };
   'steward-roster-action-1': BotRosterAction;
   'steward-action-1': ub.StewardConfigure;

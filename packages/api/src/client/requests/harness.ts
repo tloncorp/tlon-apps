@@ -10,6 +10,36 @@ export const harness = {
     path: '/v1/bots',
     since: '12.6.0',
   },
+  botOAuth: {
+    kind: 'scry',
+    agent: 'harness',
+    desk: 'harness',
+    path: '/v1/bots/oauth',
+    since: '12.6.0',
+  },
+  // Independent of the Groups version. Only use the installed MCP desk
+  // after Harness confirms both %oauth and %mcp-proxy are available.
+  oauthProviders: {
+    kind: 'http',
+    agent: 'oauth',
+    method: 'GET',
+    path: '/oauth/api/providers',
+    since: '12.2.0',
+  },
+  oauthRelayProviders: {
+    kind: 'http',
+    agent: 'oauth',
+    method: 'GET',
+    path: '/oauth/api/relay-providers',
+    since: '12.2.0',
+  },
+  oauthAction: {
+    kind: 'http',
+    agent: 'oauth',
+    method: 'POST',
+    path: '/oauth/api',
+    since: '12.2.0',
+  },
   botModels: {
     kind: 'subscribe',
     agent: 'harness',

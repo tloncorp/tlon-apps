@@ -157,6 +157,27 @@ export interface BotTaskTiming {
   runs?: string;
 }
 
+export interface BotService {
+  id: string;
+  name: string;
+  permission: string;
+  enabled: boolean;
+  /** Present only for services managed by this planet's OAuth desk. */
+  provider?: string | null;
+}
+
+// Owner-only commands. Keep registration secrets out of stored settings edits.
+export type BotServiceRequest =
+  | {
+      op: 'register-mcp';
+      id: string;
+      name: string;
+      url: string;
+      secret?: string;
+    }
+  | { op: 'remove-mcp'; id: string; permission: string }
+  | { op: 'release-service'; provider: string };
+
 export interface VirtualBot {
   id: string;
   nickname: string;
@@ -169,12 +190,7 @@ export interface VirtualBot {
   forgotten?: Record<string, string>;
   tools: VirtualBotTool[];
   availableTools?: VirtualBotTool[];
-  connectors?: {
-    id: string;
-    name: string;
-    permission: string;
-    enabled: boolean;
-  }[];
+  connectors?: BotService[];
   grants: string[];
   /** Only source IDs. Preview bodies and object capabilities stay on the ship. */
   previewGrants?: string[];
@@ -199,6 +215,9 @@ export interface VirtualBot {
 
 export interface VirtualBots {
   owner: string;
+  /** Older desks only list preconfigured connectors on individual bots. */
+  services?: BotService[];
+  oauth?: boolean;
   /** Older Harness installations serve only the ChatGPT subscription. */
   providers?: BotProviderOption[];
   defaultProvider?: BotProvider;

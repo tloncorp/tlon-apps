@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from '@tloncorp/api';
-import { useCallback, useEffect, useReducer } from 'react';
+import { useCallback, useEffect, useMemo, useReducer } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 
 type BotRoute = { provider: api.BotProvider; zdr: boolean };
@@ -463,6 +463,16 @@ export async function applyBotSettingsChange(
   const owner = before.owner;
   assertAccount(owner, generation);
   if ('op' in edit) {
+    if (edit.op === 'connector') {
+      const bot = before.bots.find((row) => row.id === edit.bot);
+      if (
+        !bot?.connectors?.some(
+          (c) => c.id === edit.name && c.permission === edit.permission
+        )
+      ) {
+        throw new Error('Connection changed. Reopen it and try again.');
+      }
+    }
     if (
       (edit.op === 'focus' || edit.op === 'preview') &&
       !canFocus(
@@ -562,6 +572,64 @@ export async function applyBotSettingsChange(
     return after;
   }
   throw new BotUpdatePending();
+}
+
+// Registration secrets never enter a mutation key, mutation observer or
+// persisted query. Disconnect can retire private runs for several bots.
+export function usePlanetServices(owner: string) {
+  const client = useQueryClient();
+  const generation = api.getClientGeneration();
+  return useMemo(() => {
+    const planet = api.planetServiceClient(owner, generation);
+    const refresh = async (removed = false) => {
+      assertAccount(owner, generation);
+      if (removed) {
+        await Promise.all(
+          ['planetRun', 'planetActivity', 'conversationBotRuns'].map((name) =>
+            client.resetQueries({ queryKey: [name, owner, generation] })
+          )
+        );
+      }
+      const queryKey = settingsKey(owner, generation);
+      await client.cancelQueries({ queryKey });
+      assertAccount(owner, generation);
+      const snapshot = await api.getVirtualBots(owner);
+      assertAccount(owner, generation);
+      if (client.getQueryState(queryKey))
+        client.setQueryData(queryKey, snapshot);
+      return snapshot;
+    };
+    async function edit(request: api.BotServiceRequest) {
+      await planet.edit(request);
+      const snapshot = await refresh(request.op !== 'register-mcp');
+      if (
+        (request.op === 'register-mcp' &&
+          !snapshot.services?.some((s) => s.id === request.id)) ||
+        (request.op === 'remove-mcp' &&
+          snapshot.services?.some((s) => s.id === request.id))
+      ) {
+        throw new Error('Unconfirmed service update');
+      }
+    }
+    return {
+      planet,
+      refresh,
+      add: (name: string, url: string, secret: string) =>
+        edit({
+          op: 'register-mcp',
+          id: `custom-${uuidv4()}`,
+          name,
+          url,
+          ...(secret ? { secret } : {}),
+        }),
+      remove: (service: api.BotService) =>
+        edit({
+          op: 'remove-mcp',
+          id: service.id,
+          permission: service.permission,
+        }),
+    };
+  }, [owner, generation, client]);
 }
 
 // Owner settings are live, ephemeral reads. Never mirror them to the
