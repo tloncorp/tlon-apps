@@ -107,7 +107,11 @@ export async function sendVenterAction<TAction, TOk = null>(
     throw new Error(`%${entry.agent} venter response missing body`);
   }
   if ('error' in body) {
-    throw new VenterActionFailed(body.error.type, body.error.message, requestId);
+    throw new VenterActionFailed(
+      body.error.type,
+      body.error.message,
+      requestId
+    );
   }
   return { requestId, body };
 }
@@ -121,10 +125,7 @@ export async function pollVenterRequest<TOk = null>(
   requestId: string,
   options: PollVenterOptions = {}
 ): Promise<VenterResponseBody<TOk>> {
-  const path = entry.path.replace(
-    '{requestId}',
-    encodeURIComponent(requestId)
-  );
+  const path = entry.path.replace('{requestId}', encodeURIComponent(requestId));
   const res = await requestJson<VenterResponse<TOk>>(path, 'GET', undefined, {
     reauthStatuses: VENTER_AUTH_FAILURE_STATUSES,
     ...options.requestOptions,
@@ -134,7 +135,11 @@ export async function pollVenterRequest<TOk = null>(
     throw new Error(`%${entry.agent} venter status response missing body`);
   }
   if (options.throwOnError && 'error' in body) {
-    throw new VenterActionFailed(body.error.type, body.error.message, requestId);
+    throw new VenterActionFailed(
+      body.error.type,
+      body.error.message,
+      requestId
+    );
   }
   return body;
 }
