@@ -9,6 +9,8 @@ const baseURL = `http://${hostname}:${port}`;
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.cosmos.ts',
+  // Match the web suite's CI budget for the first Vite build of the fixtures.
+  timeout: process.env.CI ? 120 * 1000 : undefined,
   use: { baseURL },
   webServer: {
     command: 'pnpm run cosmos',
