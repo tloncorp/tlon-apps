@@ -2063,4 +2063,48 @@
   ;<  shown=(list card)  bind:m  (hear 'source' 'alice' 'show' '/model')
   ;<  listed=(list card)  bind:m  (hear 'source' 'alice' 'list' '/model list')
   (ex-equal !>((requests (weld shown listed))) !>(`(list http-card:renew)`~))
+++  test-a-renewed-subscription-accepts-a-model-listed-by-the-new-token
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start (expired-login (on-route fixture 'source' device-url:auth)))
+  ;<  asked=(list card)  bind:m  (hear 'source' 'alice' 'ask' '/model gpt-a')
+  ;<  lookup=(list card)  bind:m  (answer-release asked)
+  ;<  renewed=(list card)  bind:m  (renew-login lookup 200)
+  ;<  r=http-card:renew  bind:m  (one (but-context renewed))
+  ;<  ~  bind:m  (ex-equal !>((has-header r 'authorization' 'Bearer rotated-token')) !>(&))
+  ;<  *  bind:m  (answer-with r (catalog-of ~['gpt-a']))
+  ;<  after=current-state  bind:m  get-state
+  (ex-equal !>(model:(chosen after 'source')) !>('gpt-a'))
+++  test-an-older-hand-list-cannot-answer-a-pending-acp-model-check
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  first=(list card)  bind:m  (hear 'source' 'alice' 'list' '/models openai')
+  ;<  prior=http-card:renew  bind:m  (one first)
+  ;<  asked=(list card)  bind:m  (prompt 1 'source' '/model openai/gpt-a')
+  ;<  r=http-card:renew  bind:m  (one asked)
+  ;<  *  bind:m  (answer-with prior (catalog-of ~['gpt-a']))
+  ;<  waiting=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.waiting) 'source')) !>(&))
+  ;<  *  bind:m  (answer-with r (catalog-of ~['gpt-a']))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.after) 'source')) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(model:(chosen after 'source')) !>('gpt-a'))
+  (ex-exchange after 'source' '/models openai' (lines ~['Models from openai:' 'openai/gpt-a']))
+++  test-a-replaced-openrouter-key-cannot-use-the-previous-catalog
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start (keyed ~))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%set-key 'first-key']))
+  ;<  asked=(list card)  bind:m  (prompt 1 'local' '/model vendor/model')
+  ;<  r=http-card:renew  bind:m  (one asked)
+  ;<  ~  bind:m  (ex-equal !>((has-header r 'authorization' 'Bearer first-key')) !>(&))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%set-key 'second-key']))
+  ;<  *  bind:m  (answer-with r (catalog-of ~['vendor/model']))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(api-key.after) !>('second-key'))
+  (ex-equal !>(model:(chosen after 'local')) !>(model:(chosen fixture 'local')))
 --

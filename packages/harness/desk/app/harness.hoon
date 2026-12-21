@@ -4504,6 +4504,16 @@
   =?  openai-auth  =('openai' provider)  oauth.renewal
   =?  xai-auth  =('xai' provider)  oauth.renewal
   =/  changed  !=(provider-keys keys.renewal)
+  ::  A verified refresh can release catalog requests held for this login.
+  ::  Never rebind a check that belonged to a different login.
+  =?  model-checks  changed
+    =/  slot  (slot:hosted-auth provider)
+    =/  prior  (model-check-identity slot)
+    =.  provider-keys  keys.renewal
+    =/  renewed  (model-check-identity slot)
+    %-  ~(run by model-checks)
+    |=  check=[id=input-id:h identity=@uv]
+    ?:(=(identity.check prior) check(identity renewed) check)
   =.  provider-keys  keys.renewal
   =/  cards  cards.renewal
   =?  cards  changed
@@ -5850,6 +5860,12 @@
   ?~  current  `state
   =/  view  (replay sid log.u.current)
   ?:  |(?=(^ pending.view) !=(~ wait.view))  `state
+  ::  A direct catalog lookup has no pending model turn. Keep hand replies
+  ::  queued until its own command can settle the prompt.
+  ?:  ?&  |((~(has by acp-prompts) sid) (~(has by model-checks) sid))
+          ?=(^ (pending-direct-model log.u.current))
+      ==
+    `state
   =/  id  (next:hd hands sid)
   ?~  id  `state
   =/  observation  (need (~(get by observations.hands) u.id))
@@ -5965,7 +5981,7 @@
     ::  Only the latest admitted choice can use its lookup. Keep the
     ::  account fingerprint out of the command history and hand queue.
     =?  model-checks  check.u.catalog
-      =/  identity  (identity:model-context provider-keys credential.request.u.catalog)
+      =/  identity  (model-check-identity credential.request.u.catalog)
       (~(put by model-checks) sid [id.input.event identity])
     ?:  ?=(%hand -.source)  (models-fetch sid session id.input.event u.catalog)
     =/  request  request.u.catalog
@@ -6331,7 +6347,7 @@
   ?:  |(!=(provider provider.p.change) &(?=(%listed slot) !=(detail p.catalog)))
     ['unchecked' ~ (unchecked:command 'the provider changed while its models loaded')]
   ?~  identity  ['superseded' ~ 'Model unchanged. The selection is no longer current.']
-  ?.  =(u.identity (identity:model-context provider-keys p.catalog))
+  ?.  =(u.identity (model-check-identity p.catalog))
     ['unchecked' ~ (unchecked:command 'the credential changed while its models loaded')]
   ?-  slot
     %listed  ['listed' `own.p.change (model-set:command config.p.change)]
@@ -8041,6 +8057,13 @@
   =/  stored=@t  (key:auth provider-keys provider)
   ?:  !=('' stored)  stored
   ?:(=('openrouter' provider) api-key '')
+++  model-check-identity
+  |=  credential=@t
+  ^-  @uv
+  ?+  credential  (sham [credential (provider-key credential)])
+    %openai-device  (sham [credential (identity:oauth provider-keys 'openai')])
+    %xai-device     (sham [credential (identity:oauth provider-keys 'xai')])
+  ==
 ++  credential-saved
   |=(slot=@t !=('' (provider-key slot)))
 ++  refresh-model-config

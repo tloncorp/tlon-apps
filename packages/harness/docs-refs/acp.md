@@ -63,7 +63,8 @@ the conversation's instructions, history and tool permissions.
 selected provider's catalog. This applies to hands, ACP and the local UI.
 An unlisted ID, including an alias or routing suffix, leaves the current
 settings unchanged. The same applies if the catalog cannot be read or the
-provider or credential changes during the check. A later model choice or
+provider or credential changes during the check. Automatic token renewal
+for the same login keeps the check valid. A later model choice or
 reset in the same conversation supersedes an earlier lookup across clients.
 Editing the system prompt or tool grants leaves the lookup active.
 Use `/models <provider>` from a hand to
@@ -136,7 +137,8 @@ its `command-completed` reply once the conversation is idle. A hand's checked
 conversation is idle, the command is evaluated again as it would be then, so a
 refusal that has become true wins, and the change is recorded with its
 `/model` command and reply. The
-conversation is not held while the catalog is fetched. Replies appear in the shared transcript and ordinary
+conversation stays available during a hand's lookup. Hand replies wait for
+an active ACP or local model selection to finish. Replies appear in the shared transcript and ordinary
 ACP/hand output. Summary usage is included in cumulative usage and separately
 reported as `compactionUsage`; failed summaries retain the prior context and do
 not automatically retry. See the [ACP slash-command protocol](https://agentclientprotocol.com/protocol/v1/slash-commands).
