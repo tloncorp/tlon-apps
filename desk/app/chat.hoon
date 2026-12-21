@@ -1,5 +1,5 @@
 /-  c=chat, cv=chat-ver, d=channels, dv=channels-ver, g=groups
-/-  u=ui, e=epic, a=activity, av=activity-ver, s=story, meta
+/-  u=ui, e=epic, a=activity, av=activity-ver, s=story, meta, se=search
 /-  contacts
 /+  default-agent, verb, dbug,
     guard,
@@ -12,6 +12,7 @@
 /+  wood-lib=wood
 ::  performance, keep warm
 /+  chat-json
+/+  sh=search
 ::
 /*  desk-bill  %bill  /desk/bill  ::  keep warm
 ::
@@ -105,6 +106,8 @@
         [/x/heads %chat-heads]
         [/x/hidden-messages %hidden-messages]
         [/x/init %noun]
+        [/x/v1/search-entry %noun]
+        [/x/v1/search-backfill %noun]
         [/x/old %noun]
         [/x/unreads %chat-unreads]
       ::
@@ -268,6 +271,120 @@
 ++  emil  |=(caz=(list card) cor(cards (welp (flop caz) cards)))
 ++  give  |=(=gift:guard (emit %give gift))
 ++  now-id   `id:c`[our now]:bowl
+::  +search-running: is the local index agent installed?
+::
+++  search-running  .^(? %gu (scry-path %search /$))
+::  +submit-search-list: hand %search references to what changed
+::
+::    the pokes name the changes and stop there; %search tokenizes and
+::    indexes them in a later event, so sending a message never pays for
+::    indexing.
+::
+::    %search-action-1 isn't in /lib/rail's mark table, so the poke rides
+::    out as an unsafe cage; it arrives at %search as an ordinary poke.
+::
+++  submit-search-list
+  |=  acts=(list action:v1:se)
+  ^+  cor
+  ?~  acts  cor
+  ?.  search-running  cor
+  %-  emil
+  %+  turn  acts
+  |=(a=action:v1:se (unsafe:guard (submit:sh our.bowl a)))
+::  +chat-entry: an index submission for one message or reply
+::
+++  chat-entry
+  |=  $:  =whom:c
+          id=id:c
+          reply=(unit id:c)
+          context=@t
+          =story:d
+          =author:c
+          sent=time
+      ==
+  ^-  entry:v1:se
+  :*  `target:v1:se`[%chat whom id reply]
+      ''
+      context
+      (flatten:utils story)
+      `?@(author author ship.author)
+      sent
+      ~
+  ==
+::  +chat-index-acts: which submissions a writ response implies
+::
+::    reactions carry no text, so they produce nothing.
+::
+++  chat-index-acts
+  |=  [=whom:c context=@t =response:writs:c]
+  ^-  (list action:v1:se)
+  =*  id   id.response
+  =*  del  response.response
+  ?-    -.del
+      %add
+    =*  e  essay.del
+    ~[[%touch ~[(chat-entry whom id ~ context content.e author.e sent.e)]]]
+  ::
+      %del
+    ~[[%erase ~[`target:v1:se`[%chat whom id ~]]]]
+  ::
+      %reply
+    =*  rid  id.del
+    ?-    -.delta.del
+        %add
+      =*  re  reply-essay.delta.del
+      :_  ~
+      :-  %touch
+      ~[(chat-entry whom id `rid context content.re author.re sent.re)]
+    ::
+        %del
+      ~[[%erase ~[`target:v1:se`[%chat whom id `rid]]]]
+    ::
+        ?(%add-react %del-react)
+      ~
+    ==
+  ::
+      ?(%add-react %del-react)
+    ~
+  ==
+::  +submit-writs: submit every message and reply in one conversation
+::
+++  submit-writs
+  |=  [=whom:c context=@t =writs:c]
+  ^+  cor
+  =/  entries=(list entry:v1:se)
+    %-  zing
+    %+  turn  (tap:on:writs:c writs)
+    |=  [=time m=(may:c writ:c)]
+    ^-  (list entry:v1:se)
+    ?:  ?=(%| -.m)  ~
+    =*  w  +.m
+    :-  (chat-entry whom id.w ~ context content.w author.w sent.w)
+    %+  murn  (tap:on:replies:c replies.w)
+    |=  [rt=^time mr=(may:c reply:c)]
+    ^-  (unit entry:v1:se)
+    ?:  ?=(%| -.mr)  ~
+    =*  r  +.mr
+    `(chat-entry whom id.w `id.r context content.r author.r sent.r)
+  ?~  entries  cor
+  (submit-search-list ~[[%touch entries]])
+::  +search-rebuild: resubmit every message we hold
+::
+++  search-rebuild
+  ^+  cor
+  ?.  search-running  cor
+  =.  cor
+    =/  dl  ~(tap by dms)
+    |-  ^+  cor
+    ?~  dl  cor
+    =.  cor  (submit-writs [%ship p.i.dl] (scot %p p.i.dl) wit.pact.q.i.dl)
+    $(dl t.dl)
+  =/  cl  ~(tap by clubs)
+  |-  ^+  cor
+  ?~  cl  cor
+  =.  cor  (submit-writs [%club p.i.cl] title.met.crew.q.i.cl wit.pact.q.i.cl)
+  $(cl t.cl)
+::
 ++  scry-path
   |=  [agent=term =path]
   ~>  %spin.['scry-path']
@@ -821,6 +938,14 @@
         %chat-trim
       ?>  from-self
       trim:migrate
+    ::
+        %search-action-1
+      ::  %search asking us to resubmit everything we hold. it sends the
+      ::  whole action type; %rebuild is the only variant meant for us.
+      ?>  from-self
+      =+  !<(act=action:v1:se q.cage.rail)
+      ?.  ?=(%rebuild -.act)  cor
+      search-rebuild
     ==
   ?+    -.rail  ~|(bad-poke/-.rail !!)
       %chat-negotiate
@@ -1140,6 +1265,11 @@
     %-  (slog 'Failed to do chat data migration' u.p.sign)
     cor
   ::
+      [%search %submit ~]
+    ?>  ?=(%poke-ack -.sign)
+    ?~  p.sign  cor
+    (emit (fail-log %error ~['search submission failed'] u.p.sign ~))
+  ::
       [%activity %submit ~]
     ?>  ?=(%poke-ack -.sign)
     ?~  p.sign  cor
@@ -1204,12 +1334,149 @@
   ?+  pole  ~|(bad-arvo-take/pole !!)
     [%load %rectify-activity ~]  rectify-activity
   ==
+++  search-entry
+  ^-  resolver:v1:se
+  |=  sc=scope:v1:se
+  ?.  ?=(%all -.sc)  |=(target:v1:se ~)
+  |=  t=target:v1:se
+  ^-  (unit resolved:v1:se)
+  ?.  ?=(%chat -.t)  ~
+  ?:  (~(has in hidden-messages) id.t)  ~
+  =/  source=(unit [=pact:c label=@t])
+    ?-  -.whom.t
+        %ship
+      ?:  (~(has in blocked) p.whom.t)  ~
+      ?~  dm=(~(get by dms) p.whom.t)  ~
+      ?.  ?=(?(%done %inviting) net.u.dm)  ~
+      `[pact.u.dm (scot %p p.whom.t)]
+    ::
+        %club
+      ?~  cl=(~(get by clubs) p.whom.t)  ~
+      ?.  (~(has in team.crew.u.cl) our.bowl)  ~
+      ?.  =(%done net.crew.u.cl)  ~
+      `[pact.u.cl title.met.crew.u.cl]
+    ==
+  ?~  source  ~
+  =*  pc  pact.u.source
+  ?~  tm=(~(get by dex.pc) id.t)  ~
+  ?~  wm=(get:on:writs:c wit.pc u.tm)  ~
+  ?:  ?=(%| -.u.wm)  ~
+  =*  w  +.u.wm
+  ?~  reply.t
+    `[~ |.((chat-entry whom.t id.t ~ label.u.source content.w author.w sent.w))]
+  ?:  (~(has in hidden-messages) u.reply.t)  ~
+  ?~  rt=(~(get by dex.pc) u.reply.t)  ~
+  ?~  rm=(get:on:replies:c replies.w u.rt)  ~
+  ?:  ?=(%| -.u.rm)  ~
+  =*  r  +.u.rm
+  `[~ |.((chat-entry whom.t id.t reply.t label.u.source content.r author.r sent.r))]
+::
+::  +search-backfill: newest-first batched history export for %search
+::
+++  search-backfill
+  ^-  backfill:v1:se
+  :-  |.
+      %+  weld
+        %+  murn  ~(tap by dms)
+        |=  [who=ship =dm:c]
+        ^-  (unit frontier:v1:se)
+        ?~  latest=(ram:on:writs:c wit.pact.dm)  ~
+        `[key.u.latest [%chat [%ship who] ~ ~]]
+      %+  murn  ~(tap by clubs)
+      |=  [id=id:club:c =club:c]
+      ^-  (unit frontier:v1:se)
+      ?~  latest=(ram:on:writs:c wit.pact.club)  ~
+      `[key.u.latest [%chat [%club id] ~ ~]]
+  |=  [cur=cursor:v1:se limit=@ud]
+  ^-  batch:v1:se
+  ?.  ?=(%chat -.cur)  [~ ~]
+  ?:  =(0 limit)  [~ ~]
+  =/  source=(unit [=pact:c label=@t])
+    ?-  -.whom.cur
+        %ship
+      ?~  dm=(~(get by dms) p.whom.cur)  ~
+      `[pact.u.dm (scot %p p.whom.cur)]
+    ::
+        %club
+      ?~  cl=(~(get by clubs) p.whom.cur)  ~
+      `[pact.u.cl title.met.crew.u.cl]
+    ==
+  ?~  source  [~ ~]
+  =*  writs  wit.pact.u.source
+  =/  older-after
+    |=  tm=time
+    ^-  (unit frontier:v1:se)
+    =/  more  (bat:mope:pac writs `tm 1)
+    ?~  more  ~
+    `[-.i.more [%chat whom.cur `tm ~]]
+  ::  continue mid-thread if .reply is set
+  ?^  reply.cur
+    ?~  before.cur  [~ ~]
+    =/  tm=time  u.before.cur
+    ?~  wm=(get:on:writs:c writs tm)  [~ (older-after tm)]
+    ?:  ?=(%| -.u.wm)  [~ (older-after tm)]
+    =*  w  +.u.wm
+    =/  rls  (tab:on:replies:c replies.w reply.cur limit)
+    ?~  rls  [~ (older-after tm)]
+    =/  entries=(list entry:v1:se)
+      %+  murn  rls
+      |=  [rt=time mr=(may:c reply:c)]
+      ^-  (unit entry:v1:se)
+      ?:  ?=(%| -.mr)  ~
+      =*  r  +.mr
+      `(chat-entry whom.cur id.w `id.r label.u.source content.r author.r sent.r)
+    =/  last-rt=time  -:(rear rls)
+    =/  more-r  (tab:on:replies:c replies.w `last-rt 1)
+    ?^  more-r
+      [entries `[tm [%chat whom.cur `tm `last-rt]]]
+    [entries (older-after tm)]
+  =/  ls=(list [=time m=(may:c writ:c)])
+    %-  flop
+    ?~  before.cur
+      (top:mope:pac writs limit)
+    (bat:mope:pac writs before.cur limit)
+  ?~  ls  [~ ~]
+  =/  out=(list entry:v1:se)  ~
+  =/  rem=@ud  limit
+  =/  last=time  time.i.ls
+  =/  ws=(list [=time m=(may:c writ:c)])  ls
+  |-  ^-  batch:v1:se
+  ?~  ws  [(flop out) (older-after last)]
+  ?:  =(0 rem)  [(flop out) (older-after last)]
+  =.  last  time.i.ws
+  ?:  ?=(%| -.m.i.ws)  $(ws t.ws)
+  =*  w  +.m.i.ws
+  =.  out  [(chat-entry whom.cur id.w ~ label.u.source content.w author.w sent.w) out]
+  =.  rem  (dec rem)
+  ?:  =(0 rem)
+    ?^  (pry:on:replies:c replies.w)
+      [(flop out) `[time.i.ws [%chat whom.cur `time.i.ws `*@da]]]
+    [(flop out) (older-after time.i.ws)]
+  =/  rls  (tab:on:replies:c replies.w ~ rem)
+  ?~  rls  $(ws t.ws)
+  =/  rentries=(list entry:v1:se)
+    %+  murn  rls
+    |=  [rt=time mr=(may:c reply:c)]
+    ^-  (unit entry:v1:se)
+    ?:  ?=(%| -.mr)  ~
+    =*  r  +.mr
+    `(chat-entry whom.cur id.w `id.r label.u.source content.r author.r sent.r)
+  =.  out  (weld (flop rentries) out)
+  =.  rem  (sub rem (lent rls))
+  =/  last-rt=time  -:(rear rls)
+  =/  more-r  (tab:on:replies:c replies.w `last-rt 1)
+  ?^  more-r
+    [(flop out) `[time.i.ws [%chat whom.cur `time.i.ws `last-rt]]]
+  $(ws t.ws)
+::
 ++  peek
   |=  =path
   ~>  %spin.['peek']
   %-  peek:un:guard
   ^-  (unit (unit rail))
   ?+  path  [~ ~]
+    [%x %v1 %search-entry ~]  ``unsafe+noun+!>(search-entry)
+    [%x %v1 %search-backfill ~]  ``unsafe+noun+!>(search-backfill)
     [%x %full ~]  ``unsafe+noun+!>([dms clubs])
     [%x %old ~]  ``unsafe+noun+!>(old-chats)  ::  legacy data, for migration use
   ::
@@ -2119,6 +2386,8 @@
     ?~  response
       =.  cor  (emit (tell-log %error ~['+diff-to-response miss (cu)'] ~))
       cu-core
+    =.  cor
+      (submit-search-list (chat-index-acts whom title.met.crew.club u.response))
     =/  old-response-3=[whom:v3:cv response:writs:v3:cv]
       :-  whom
       %-  v3:response-writs:v5:cc
@@ -2655,6 +2924,8 @@
     ?~  response
       =.  cor  (emit (tell-log %error ~['+diff-to-response miss (di)'] ~))
       di-core
+    =.  cor
+      (submit-search-list (chat-index-acts whom (scot %p ship) u.response))
     =/  old-response-3=[whom:v3:cv response:writs:v3:cv]
       :-  whom
       %-  v3:response-writs:v5:cc

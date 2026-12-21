@@ -13,6 +13,7 @@ import { ChannelMembersScreen } from '../../features/channels/ChannelMembersScre
 import { ChannelMetaScreen } from '../../features/channels/ChannelMetaScreen';
 import { EditProfileScreen } from '../../features/settings/EditProfileScreen';
 import ChannelScreen from '../../features/top/ChannelScreen';
+import { UniversalSearchScreen } from '../../features/top/UniversalSearchScreen';
 import ChannelSearchScreen from '../../features/top/ChannelSearchScreen';
 import { ChatDetailsScreen } from '../../features/top/ChatDetailsScreen';
 import { ChatVolumeScreen } from '../../features/top/ChatVolumeScreen';
@@ -70,6 +71,7 @@ export const HomeNavigator = () => {
     >
       <HomeDrawer.Screen name="ChatList" component={MainStack} />
       <HomeDrawer.Screen name="GroupChannels" component={Empty} />
+      <HomeDrawer.Screen name="Find" component={ChannelStack} />
       <HomeDrawer.Screen name="Channel" component={ChannelStack} />
       <HomeDrawer.Screen name="DM" component={ChannelStack} />
       <HomeDrawer.Screen name="GroupDM" component={ChannelStack} />
@@ -190,10 +192,13 @@ function channelRouteParams(
 function ChannelStack(
   props: NativeStackScreenProps<
     HomeDrawerParamList,
-    'Channel' | 'DM' | 'GroupDM'
+    'Channel' | 'DM' | 'GroupDM' | 'Find'
   >
 ) {
-  const channelParams = channelRouteParams(props.route.params);
+  const finding = props.route.name === 'Find';
+  const channelParams = finding
+    ? undefined
+    : channelRouteParams(props.route.params);
   // A linked workspace Activity URL carries its workspace on the channel.
   const workspaceActivityParams =
     channelParams && 'groupId' in channelParams && channelParams.groupId
@@ -215,9 +220,13 @@ function ChannelStack(
       screenOptions={{
         headerShown: false,
       }}
-      initialRouteName="ChannelRoot"
+      initialRouteName={finding ? 'UniversalSearch' : 'ChannelRoot'}
     >
       <ChannelStackNavigator.Group navigationKey={navKey()}>
+        <ChannelStackNavigator.Screen
+          name="UniversalSearch"
+          component={UniversalSearchScreen}
+        />
         <ChannelStackNavigator.Screen
           name="ChannelRoot"
           component={ChannelScreen}

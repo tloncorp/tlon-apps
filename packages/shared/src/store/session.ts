@@ -25,6 +25,9 @@ export type Session = {
   phase?: SyncPhase;
   isSyncing?: boolean;
   deskCompat?: DeskCompatibility;
+  // The ship can hide a post before we have its local row. Undefined
+  // means we haven't received this login's visibility snapshot yet.
+  hiddenPostIds?: ReadonlySet<string>;
 };
 
 // Session — time when subscriptions were first initialized after which we can assume
@@ -87,6 +90,7 @@ export function updateInitializedClient(newValue: boolean) {
   // place the client's lifetime changes.
   clientGeneration += 1;
   initializedClient = newValue;
+  if (session?.hiddenPostIds) updateSession({ hiddenPostIds: undefined });
   initializedClientListeners.forEach((listener) => listener(newValue));
 }
 

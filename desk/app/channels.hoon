@@ -9,7 +9,8 @@
 ::    we can have resubscribe loop protection.
 ::
 /-  c=channels, cv=channels-ver, g=groups, gv=groups-ver, a=activity, av=activity-ver, story
-/-  meta
+/-  meta, se=search
+/+  sh=search
 /+  default-agent, verb, dbug,
     guard,
     neg=negotiate, discipline, logs,
@@ -97,6 +98,8 @@
         [/x/$/init %noun]
         [/x/channels %channels]
         [/x/init %noun]
+        [/x/v1/search-entry %noun]
+        [/x/v1/search-backfill %noun]
         [/x/pins %channel-pins]
         [/x/unreads %channel-unreads]
       ::
@@ -268,6 +271,33 @@
 ++  emit  |=(=card cor(cards [card cards]))
 ++  emil  |=(caz=(list card) cor(cards (welp (flop caz) cards)))
 ++  give  |=(=gift:guard (emit %give gift))
+::  +search-running: is the local index agent installed?
+::
+++  search-running  .^(? %gu (scry-path %search /$))
+::  +submit-search: hand %search a reference to what changed
+::
+::    the poke names the change and stops there; %search tokenizes and
+::    indexes it in a later event, so a post never pays for indexing.
+::
+::    %search-action-1 isn't in /lib/rail's mark table, so the poke rides
+::    out as an unsafe cage; it arrives at %search as an ordinary poke.
+::
+++  submit-search
+  |=  =action:v1:se
+  ^+  cor
+  ?.  search-running  cor
+  (emit (unsafe:guard (submit:sh our.bowl action)))
+::  +search-rebuild: resubmit every post and reply we hold
+::
+++  search-rebuild
+  ^+  cor
+  ?.  search-running  cor
+  =/  nests=(list nest:c)  ~(tap in ~(key by v-channels))
+  |-  ^+  cor
+  ?~  nests  cor
+  =.  cor  ca-abet:ca-index-all:(ca-abed:ca-core i.nests)
+  $(nests t.nests)
+::
 ++  server  (cat 3 dap.bowl '-server')
 ++  log
   |=  msg=(trap tape)
@@ -1007,6 +1037,14 @@
   ::
       %unsafe
     ?+  p.cage.rail  ~|(bad-poke+mark !!)
+        %search-action-1
+      ::  %search asking us to resubmit everything we hold. it sends the
+      ::  whole action type; %rebuild is the only variant meant for us.
+      ?>  =(our src):bowl
+      =+  !<(act=action:v1:se q.cage.rail)
+      ?.  ?=(%rebuild -.act)  cor
+      search-rebuild
+    ::
         %channel-migration
       ?>  =(our src):bowl
       =+  !<(new-channels=v-channels:c q.cage.rail)
@@ -1287,6 +1325,13 @@
       (~(rad og (sham our.bowl pole)) ~m15)
     (emit [%pass pole %arvo %b %wait :(add now.bowl ~h1 stagger)])
   ::
+      [%search %submit ~]
+    ?>  ?=(%poke-ack -.sign)
+    ?~  p.sign  cor
+    %-  emit
+    %-  unsafe:guard
+    (fail:plog %error ~['search submission failed'] u.p.sign ~)
+  ::
       [%activity %submit ~]
     ?>  ?=(%poke-ack -.sign)
     ?~  p.sign  cor
@@ -1378,12 +1423,149 @@
   =/  ca  (ca-abed:ca-core:co nest)
   ca-abet:(ca-recheck:ca sects)
 ::
+::  +can-search: check our current seat before searching a retained channel
+::
+++  can-search
+  |=  [g=flag:gv n=nest:c]
+  ^-  ?
+  =/  base  (scry-path %groups /)
+  ?.  .^(? %gu (weld base /groups/(scot %p p.g)/[q.g]))  |
+  =/  pax  (weld base /v2/groups/(scot %p p.g)/[q.g]/channels/can-read/noun)
+  =/  allowed  .^($-([ship nest:gv] ?) %gx pax)
+  (allowed our.bowl n)
+::
+::  +search-entry: check scope and return a lazy entry + group perm check
+::
+++  search-entry
+  ^-  resolver:v1:se
+  |=  sc=scope:v1:se
+  ?:  ?=(?(%note %bad) -.sc)
+    |=(target:v1:se ~)
+  |=  t=target:v1:se
+  ^-  (unit resolved:v1:se)
+  ?.  ?=(%channel -.t)  ~
+  ?.  ?=(?(%chat %heap %diary) kind.nest.t)  ~
+  =/  n=nest:c  [kind.nest.t host.nest.t name.nest.t]
+  ?~  ch=(~(get by v-channels) n)  ~
+  =/  g  group.perm.u.ch
+  ?.  ?-  -.sc
+        %all      &
+        %group    =(group.sc g)
+        %channel  =(nest.sc nest.t)
+      ==
+    ~
+  ?:  (~(has in hidden-posts) post.t)  ~
+  ?~  pm=(get:on-v-posts:c posts.u.ch post.t)  ~
+  ?:  ?=(%| -.u.pm)  ~
+  =*  p  +.u.pm
+  ?~  reply.t
+    :-  ~
+    :-  `[%can-read g n]
+    |.
+    =/  ca  (ca-abed:ca-core n)
+    (ca-entry:ca post.t ~ (ca-title:ca meta.p) content.p author.p sent.p)
+  ?:  (~(has in hidden-posts) u.reply.t)  ~
+  ?~  rm=(get:on-v-replies:c replies.p u.reply.t)  ~
+  ?:  ?=(%| -.u.rm)  ~
+  =*  r  +.u.rm
+  :-  ~
+  :-  `[%can-read g n]
+  |.
+  =/  ca  (ca-abed:ca-core n)
+  (ca-entry:ca post.t reply.t '' content.r author.r sent.r)
+::
+::  +search-backfill: newest-first batched history export for %search
+::
+++  search-backfill
+  ^-  backfill:v1:se
+  :-  |.
+      %+  murn  ~(tap by v-channels)
+      |=  [n=nest:c ch=v-channel:c]
+      ^-  (unit frontier:v1:se)
+      ?~  latest=(ram:on-v-posts:c posts.ch)  ~
+      `[key.u.latest [%channel n ~ ~]]
+  |=  [cur=cursor:v1:se limit=@ud]
+  ^-  batch:v1:se
+  ?.  ?=(%channel -.cur)  [~ ~]
+  ?.  ?=(?(%chat %heap %diary) kind.nest.cur)  [~ ~]
+  ?:  =(0 limit)  [~ ~]
+  =/  n=nest:c  [kind.nest.cur host.nest.cur name.nest.cur]
+  ?~  ch=(~(get by v-channels) n)  [~ ~]
+  =/  ca  (ca-abed:ca-core n)
+  =/  older-after
+    |=  id=id-post:c
+    ^-  (unit frontier:v1:se)
+    =/  more  (bat:mo-v-posts:c posts.u.ch `id 1)
+    ?~  more  ~
+    `[-.i.more [%channel nest.cur `id ~]]
+  ::  continue mid-thread if .reply is set
+  ?^  reply.cur
+    ?~  before.cur  [~ ~]
+    =/  pid=id-post:c  u.before.cur
+    ?~  pm=(get:on-v-posts:c posts.u.ch pid)  [~ (older-after pid)]
+    ?:  ?=(%| -.u.pm)  [~ (older-after pid)]
+    =*  p  +.u.pm
+    =/  rls  (tab:on-v-replies:c replies.p reply.cur limit)
+    ?~  rls  [~ (older-after pid)]
+    =/  entries=(list entry:v1:se)
+      %+  murn  rls
+      |=  [rid=id-reply:c mr=(may:c v-reply:c)]
+      ^-  (unit entry:v1:se)
+      ?:  ?=(%| -.mr)  ~
+      =*  r  +.mr
+      `(ca-entry:ca id.p `id.r '' content.r author.r sent.r)
+    =/  last-rid=id-reply:c  -:(rear rls)
+    =/  more-r  (tab:on-v-replies:c replies.p `last-rid 1)
+    ?^  more-r
+      [entries `[pid [%channel nest.cur `pid `last-rid]]]
+    [entries (older-after pid)]
+  =/  ls=(list [id=id-post:c m=(may:c v-post:c)])
+    %-  flop
+    ?~  before.cur
+      (top:mo-v-posts:c posts.u.ch limit)
+    (bat:mo-v-posts:c posts.u.ch before.cur limit)
+  ?~  ls  [~ ~]
+  =/  out=(list entry:v1:se)  ~
+  =/  rem=@ud  limit
+  =/  last=id-post:c  id.i.ls
+  =/  ps=(list [id=id-post:c m=(may:c v-post:c)])  ls
+  |-  ^-  batch:v1:se
+  ?~  ps  [(flop out) (older-after last)]
+  ?:  =(0 rem)  [(flop out) (older-after last)]
+  =.  last  id.i.ps
+  ?:  ?=(%| -.m.i.ps)  $(ps t.ps)
+  =*  p  +.m.i.ps
+  =.  out  [(ca-entry:ca id.p ~ (ca-title:ca meta.p) content.p author.p sent.p) out]
+  =.  rem  (dec rem)
+  ?:  =(0 rem)
+    ?^  (pry:on-v-replies:c replies.p)
+      [(flop out) `[id.i.ps [%channel nest.cur `id.i.ps `*@da]]]
+    [(flop out) (older-after id.i.ps)]
+  =/  rls  (tab:on-v-replies:c replies.p ~ rem)
+  ?~  rls  $(ps t.ps)
+  =/  rentries=(list entry:v1:se)
+    %+  murn  rls
+    |=  [rid=id-reply:c mr=(may:c v-reply:c)]
+    ^-  (unit entry:v1:se)
+    ?:  ?=(%| -.mr)  ~
+    =*  r  +.mr
+    `(ca-entry:ca id.p `id.r '' content.r author.r sent.r)
+  =.  out  (weld (flop rentries) out)
+  =.  rem  (sub rem (lent rls))
+  =/  last-rid=id-reply:c  -:(rear rls)
+  =/  more-r  (tab:on-v-replies:c replies.p `last-rid 1)
+  ?^  more-r
+    [(flop out) `[id.i.ps [%channel nest.cur `id.i.ps `last-rid]]]
+  $(ps t.ps)
+::
 ++  peek
   |=  =(pole knot)
   ~>  %spin.['peek']
   %-  peek:un:guard
   ^-  (unit (unit rail))
   ?>  ?=(^ pole)
+  ?:  ?=([%x %v1 %search-entry ~] pole)  ``unsafe+noun+!>(search-entry)
+  ?:  ?=([%x %v1 %search-backfill ~] pole)  ``unsafe+noun+!>(search-backfill)
   =?  +.pole  !?=([?(%v0 %v1 %v2 %v3 %v4 %v5 %v6) *] +.pole)
     [%v0 +.pole]
   ?+    pole  [~ ~]
@@ -1759,6 +1941,128 @@
   ++  ca-sub-wire  (weld ca-area /updates)
   ++  ca-give-unread
     (give %fact ~[/unreads /v0/unreads /v1/unreads] channel-unread-update+[nest ca-unread])
+  ::  +ca-entry: an index submission for one post or reply
+  ::
+  ::    .context is the channel slug; the target already carries the nest,
+  ::    so this only has to be good enough to label a result.
+  ::
+  ++  ca-entry
+    |=  $:  id=id-post:c
+            reply=(unit id-reply:c)
+            title=@t
+            =story:c
+            =author:c
+            sent=time
+        ==
+    ^-  entry:v1:se
+    :*  `target:v1:se`[%channel nest id reply]
+        title
+        name.nest
+        (flatten:utils story)
+        `?@(author author ship.author)
+        sent
+        `group.perm.channel
+    ==
+  ::
+  ++  ca-title
+    |=  meta=(unit data:meta)
+    ^-  @t
+    ?~(meta '' title.u.meta)
+  ::  +ca-index: mirror a channel change into the search index
+  ::
+  ++  ca-index
+    |=  =r-channel:c
+    ^+  ca-core
+    ?.  ?|  ?=([%post * %set *] r-channel)
+            ?=([%post * %essay *] r-channel)
+            ?=([%post * %reply * * %set *] r-channel)
+            ?=([%leave ~] r-channel)
+            ?=([%posts *] r-channel)
+        ==
+      ca-core
+    ?.  search-running  ca-core
+    =/  acts=(list action:v1:se)  (ca-index-acts r-channel)
+    ?~  acts  ca-core
+    %-  emil
+    (turn acts |=(a=action:v1:se (unsafe:guard (submit:sh our.bowl a))))
+  ::  +ca-index-acts: which submissions a response implies
+  ::
+  ::    a tombstone retracts the document; anything else (re)indexes it.
+  ::    reacts and metadata changes carry no text, so they are ignored.
+  ::
+  ++  ca-index-acts
+    |=  =r-channel:c
+    ^-  (list action:v1:se)
+    ?+    r-channel  ~
+        [%post * %set *]
+      =*  m  post.r-post.r-channel
+      ?:  ?=(%| -.m)
+        ~[[%erase ~[`target:v1:se`[%channel nest id.r-channel ~]]]]
+      =*  p  +.m
+      ~[[%touch ~[(ca-entry id.p ~ (ca-title meta.p) content.p author.p sent.p)]]]
+    ::
+        [%post * %essay *]
+      =*  e  essay.r-post.r-channel
+      :_  ~
+      :-  %touch
+      ~[(ca-entry id.r-channel ~ (ca-title meta.e) content.e author.e sent.e)]
+    ::
+        [%post * %reply * * %set *]
+      =*  m  reply.r-reply.r-post.r-channel
+      =/  rid  id.r-post.r-channel
+      ?:  ?=(%| -.m)
+        ~[[%erase ~[`target:v1:se`[%channel nest id.r-channel `rid]]]]
+      =*  r  +.m
+      :_  ~
+      :-  %touch
+      ~[(ca-entry id.r-channel `rid '' content.r author.r sent.r)]
+    ::
+        [%leave ~]
+      =/  ids  (tap:on-v-posts:c posts.channel)
+      ?~  ids  ~
+      :_  ~
+      :-  %erase
+      %+  turn  ids
+      |=  [id=id-post:c m=(may:c v-post:c)]
+      `target:v1:se`[%channel nest id ~]
+    ::
+        [%posts *]
+      %-  zing
+      %+  turn  (tap:on-posts:c posts.r-channel)
+      |=  [id=id-post:c m=(may:c post:c)]
+      ^-  (list action:v1:se)
+      ?:  ?=(%| -.m)
+        ~[[%erase ~[`target:v1:se`[%channel nest id ~]]]]
+      =*  p  +.m
+      :-  [%touch ~[(ca-entry id ~ (ca-title meta.p) content.p author.p sent.p)]]
+      %+  turn  (tap:on-replies:c replies.p)
+      |=  [rid=id-reply:c mr=(may:c reply:c)]
+      ^-  action:v1:se
+      ?:  ?=(%| -.mr)
+        [%erase ~[`target:v1:se`[%channel nest id `rid]]]
+      =*  r  +.mr
+      [%touch ~[(ca-entry id `rid '' content.r author.r sent.r)]]
+    ==
+  ::  +ca-index-all: submit every post and reply in this channel
+  ::
+  ++  ca-index-all
+    ^+  ca-core
+    =/  entries=(list entry:v1:se)
+      %-  zing
+      %+  turn  (tap:on-v-posts:c posts.channel)
+      |=  [id=id-post:c m=(may:c v-post:c)]
+      ^-  (list entry:v1:se)
+      ?:  ?=(%| -.m)  ~
+      =*  p  +.m
+      :-  (ca-entry id.p ~ (ca-title meta.p) content.p author.p sent.p)
+      %+  murn  (tap:on-v-replies:c replies.p)
+      |=  [rid=id-reply:c mr=(may:c v-reply:c)]
+      ^-  (unit entry:v1:se)
+      ?:  ?=(%| -.mr)  ~
+      =*  r  +.mr
+      `(ca-entry id.p `id.r '' content.r author.r sent.r)
+    ?~  entries  ca-core
+    (emit (unsafe:guard (submit:sh our.bowl [%touch entries])))
   ::
   ++  ca-activity
     =,  v9:av
@@ -2713,6 +3017,10 @@
   ++  ca-response
     |=  =r-channel:c
     ~>  %spin.['ca-response']
+    ::  every content change funnels through here, so this is the one
+    ::  place the index has to be told about
+    ::
+    =.  ca-core  (ca-index r-channel)
     =/  r-channels-10=r-channels:v10:cv
       [nest r-channel]
     =.  ca-core
@@ -3336,6 +3644,7 @@
     ++  scour-tries
       |=  [from=(unit id-post:c) tries=@ud =match-type]
       ~>  %spin.['scour-tries']
+      ?.  (can-search group.perm.channel nest)  [~ ~]
       =*  posts  posts.channel
       =.  posts  (lot:on-v-posts:c posts ~ from)  ::  verified correct
       =|  s=[tries=_tries last=(unit id-post:c) =scan:c]
@@ -3379,6 +3688,7 @@
     ++  scour-count
       |=  [skip=@ud len=@ud =match-type]
       ~>  %spin.['scour-count']
+      ?.  (can-search group.perm.channel nest)  ~
       =*  posts  posts.channel
       ?>  (gth len 0)
       =+  s=[skip=skip len=len *=scan:c]

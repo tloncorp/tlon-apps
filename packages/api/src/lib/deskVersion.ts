@@ -102,3 +102,6 @@ export const BOT_COMMANDS_MIN_GROUPS_VERSION = '12.6.0';
 // their `since`. Must move in lockstep with desk/desk.docket-0's version if
 // the release number changes.
 export const DISCOVERY_CURSOR_MIN_GROUPS_VERSION = '12.6.0';
+
+// First %groups release with the ship-local %search index.
+export const SEARCH_MIN_GROUPS_VERSION = '12.7.0';
