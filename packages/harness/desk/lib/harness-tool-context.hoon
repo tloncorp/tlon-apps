@@ -61,14 +61,44 @@
     savings  0
   ==
 ::
+++  can-project
+  |=  =view:h
+  ^-  ?
+  ::  Connected agents require the exact prefix. Reviews have no local corpus.
+  ?^  (route:runner url.config.view)  |
+  ?.  (tool-granted:ht 'lcm_read' tools.config.view)  |
+  !(lien tools.config.view |=(g=tool-grant:h =(%review g)))
+++  marker
+  |=  at=@ud
+  %+  rap  3
+  :~  '\0a[Shortened tool result. Use lcm_read eventCount="'
+      (scot %ud at)  '" for the original and follow nextOffset.]'
+  ==
+::  Additional bytes removed by stale pruning relative to previews alone.
+::  Count the replacement marker only where the preview had none.
+++  pruned-bytes
+  |=  =view:h
+  ^-  @ud
+  ?.  (can-project view)  0
+  =/  omit  (stale items.view positions.view)
+  ?:  =(~ omit)  0
+  =/  items  items.view
+  =/  positions  positions.view
+  =|  total=@ud
+  |-
+  ?~  items  total
+  ?~  positions  total
+  =/  it  i.items
+  =?  total  &(?=(%tool -.it) (~(has in omit) i.positions))
+    =/  bytes  (met 3 body.it)
+    %+  add  total
+    ?:  (gth bytes 16.384)  (met 3 (clip-plain:text body.it preview-size))
+    (sub bytes (met 3 (marker i.positions)))
+  $(items t.items, positions t.positions)
 ++  project
   |=  =view:h
   ^-  (list item:h)
-  ::  Connected agents require each request to extend the exact saved prefix.
-  ?^  (route:runner url.config.view)  items.view
-  ?.  (tool-granted:ht 'lcm_read' tools.config.view)  items.view
-  ::  Proactivity can read other conversations but has no corpus of its own.
-  ?:  (lien tools.config.view |=(g=tool-grant:h =(%review g)))  items.view
+  ?.  (can-project view)  items.view
   =/  items  items.view
   =/  positions  positions.view
   =/  omit  (stale items positions)
@@ -83,11 +113,6 @@
           =/  old  (~(has in omit) at)
           ?.  |(old (gth (met 3 body.it) 16.384))  it
           =/  prefix  ?:(old '' (clip-plain:text body.it preview-size))
-          =/  body
-            %+  rap  3
-            :~  prefix  '\0a[Shortened tool result. Use lcm_read eventCount="'
-                (scot %ud at)  '" for the original and follow nextOffset.]'
-            ==
-          it(body body)
+          it(body (cat 3 prefix (marker at)))
       $(items t.items, positions t.positions)
 --

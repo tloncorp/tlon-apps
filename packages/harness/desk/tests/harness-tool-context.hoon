@@ -61,6 +61,31 @@
           =((add 500 growth) (est-tokens:hp v ~ log ~ %none))
           (gth (encoded-bytes:hp v %compaction ~ ~ %none) (met 3 large))
       ==
+::  Hold previews and the workload fixed. Only the stale batch changes.
+++  test-pruned-bytes-count-the-difference-from-preview-only
+  =/  v  *view:h
+  =/  body  (rap 3 (reap 20.000 'x'))
+  =.  items.v
+    :~  [%user 'old']
+        [%assistant '' ~[['a' 'http_fetch' '{}'] ['b' 'http_fetch' '{}'] ['c' 'http_fetch' '{}']]]
+        [%tool 'a' 'http_fetch' body]
+        [%tool 'b' 'http_fetch' body]
+        [%tool 'c' 'http_fetch' body]
+        [%assistant 'old result' ~]
+        [%user 'previous']  [%assistant 'previous result' ~]
+        [%user 'active']
+    ==
+  =.  positions.v  ~[1 2 3 4 5 6 7 8 9]
+  =/  before  v(items (scag 7 items.v), positions (scag 7 positions.v))
+  =/  control  (weld (project:tc before) (slag 7 items.v))
+  =/  bytes  (encoded-bytes:hp v(items control, positions ~) %turn ~ ~ %none)
+  =/  actual  (encoded-bytes:hp v %turn ~ ~ %none)
+  ;:  weld
+      (expect-eq !>(0) !>((pruned-bytes:tc before)))
+      (expect-eq !>(36.000) !>((pruned-bytes:tc v)))
+      (expect-eq !>(36.000) !>((sub bytes actual)))
+      (expect-eq !>(0) !>((pruned-bytes:tc v(tools.config ~[%limited]))))
+  ==
 ++  test-stale-batches-protect-active-work-and-stable-prefix
   =/  v  *view:h
   =/  body  (rap 3 (reap 12.000 'x'))

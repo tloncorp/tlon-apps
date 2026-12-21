@@ -29,7 +29,7 @@
     admin=harness-admin, ownership=harness-ownership,
     local-mcp-lib=harness-local-mcp, peer-rpc=harness-peer-rpc,
     destination=harness-destination
-/+  schedule-lib=harness-schedule, calendar=harness-cron
+/+  schedule-lib=harness-schedule, calendar=harness-cron, tc=harness-tool-context
 /+  workspace-lib=harness-workspace, workspace-json=harness-workspace-json
 /+  notes-lib=harness-notes
 /+  workspace-index=harness-workspace-search, unified-search=harness-unified-search
@@ -225,6 +225,7 @@
           %:  track:observe  bowl  trace-clocks  before-sessions  sessions
             cards  trace-resolver:hc  browser-call:effects
           ==
+        =.  trace-clocks  (dispatched:observe trace-clocks cards)
         =^  cards  codex-refresh  (arm-codex-lookups:hc cards)
         [(dispatch:observe bowl (weld cards spans)) this]
   ::
@@ -8245,13 +8246,21 @@
     =/  streamed  (~(get by streams) [sid req])
     =.  streams  (~(del by streams) [sid req])
     =/  meta=(unit metadata:hp)
-      ?.  =(%turn kind)  `['' '']
-      ?:  ?=(%cancel -.response)  `['' '']
-      ?~  full-file.response  `['' '']
-      (mole |.((response-metadata:hp url.request-config q.data.u.full-file.response)))
-    =?  trace-clocks  ?=(^ meta)
-      (record-provider:observe trace-clocks sid req inference-provider.u.meta)
-    =/  reasoning=(unit @t)  ?~(meta ~ `reasoning.u.meta)
+      ?:  ?=(%cancel -.response)  ~
+      ?~  full-file.response  ~
+      %-  mole
+      |.  (response-details:hp url.request-config q.data.u.full-file.response =(%turn kind))
+    =?  trace-clocks  (~(has by trace-clocks) sid)
+      =/  fields=log-data:l  ?~(meta ~ cache.u.meta)
+      =?  fields  &(?=(^ meta) !=('' inference-provider.u.meta))
+        [['inference_provider' %s inference-provider.u.meta] fields]
+      =?  fields  &(?=(%turn kind) ?=([[%llm-routed *] *] log.session))
+        =/  pruned  (pruned-bytes:tc view(config request-config))
+        [['pruned_bytes' (numb:enjs:format pruned)] fields]
+      (attempt-fields:observe trace-clocks sid req fields)
+    =/  reasoning=(unit @t)
+      ?.  =(%turn kind)  `''
+      ?~(meta ~ `reasoning.u.meta)
     =/  event  (completion-event reasoning)
     =/  capture  (~(get by compactions.maintenance.knowledge) sid)
     =?  knowledge
