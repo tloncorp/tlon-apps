@@ -6,6 +6,7 @@
 /+  logs, failure=harness-failure, admin=harness-admin, hp=harness-provider,
     hl=harness, ht=harness-tools, j=harness-workspace-json, hd=harness-hand,
     tlon-spec=harness-tlon-tool, bo=harness-browser-observe
+/*  build  %txt  /commit/txt
 |%
 ++  summary
   |=  event=event:h
@@ -794,9 +795,12 @@
       ?(%timer %webhook %work)  'system'
       ?(%acp %poke)  'owner'
         %hand
-      ?~  actor.u.input  'system'
-      ?:  =(our u.actor.u.input)  'system'
-      ?:  (is-owner u.actor.u.input)  'owner'
+      ::  Tlon records the speaker on the hand observation. The admitted
+      ::  input's optional ship is unset on this path.
+      =/  actor  ?:(=('tlon' hand.src) (slaw %p actor.src) actor.u.input)
+      ?~  actor  'system'
+      ?:  =(our u.actor)  'system'
+      ?:  (is-owner u.actor)  'owner'
       'member'
     ==
   [surface role is-sub]
@@ -926,7 +930,8 @@
   =/  totals  (turn-rollup log result !=(id.run origin.run) decode)
   =*  stats  stats.totals
   =/  data=log-data:l
-    :~  ['trigger' %s ?:(scheduled %scheduled trigger.run)]
+    :~  ['harness_commit' %s ?~(build 'unknown' -.build)]
+        ['trigger' %s ?:(scheduled %scheduled trigger.run)]
         ['schedule' %s ?:(scheduled (scot %uv (sham sid)) '')]
         ['execution' %s -.result]
         ['reason' %s reason]
