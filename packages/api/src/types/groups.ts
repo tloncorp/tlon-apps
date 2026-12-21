@@ -49,6 +49,7 @@ export interface GroupFlaggedPosts {
 export interface GroupRole {
   id: string;
   groupId?: string | null;
+  isAdmin?: boolean;
   title?: string | null;
   description?: string | null;
   iconImage?: string | null;

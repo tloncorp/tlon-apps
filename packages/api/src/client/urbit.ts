@@ -8,6 +8,7 @@ import {
   ChannelStatus,
   NounPokeInterface,
   ReapError,
+  type Scry,
   SSEBadResponseError,
   SSETimeoutError,
   SpinAbortedError,
@@ -75,8 +76,10 @@ interface Config extends Pick<ClientParams, 'onQuitOrReset'> {
   deskCountsAllSeats: boolean;
   deskServesRosterPages: boolean | null;
   deskSupportsStewardBots: boolean | null;
+  deskSupportsSearch: boolean | null;
   deskKeepsDiscoveryCursor: boolean | null;
   deskSupportsBotCommands: boolean | null;
+  deskSupportsBotModels: boolean | null;
 }
 
 type Predicate = (event: any, mark: string) => boolean;
@@ -214,8 +217,10 @@ const config: Config = {
   deskServesRosterPages: null,
   // Guarded requests refuse only false.
   deskSupportsStewardBots: null,
+  deskSupportsSearch: null,
   deskKeepsDiscoveryCursor: null,
   deskSupportsBotCommands: null,
+  deskSupportsBotModels: null,
 };
 
 type ClientResolver = () => Urbit | null | undefined;
@@ -420,6 +425,33 @@ export const onDeskSupportsBotCommandsChange = (
   };
 };
 
+const deskSupportsBotModelsListeners = new Set<() => void>();
+
+// Whether the connected backend's %steward serves its trusted bots' models
+// and relays a change to one. Views gated on it listen below.
+export const setDeskSupportsBotModels = (value: boolean | null) => {
+  const changed = config.deskSupportsBotModels !== value;
+  config.deskSupportsBotModels = value;
+  if (changed) {
+    deskSupportsBotModelsListeners.forEach((listener) => listener());
+  }
+};
+
+// null until sync start resolves the capability; the request guard refuses
+// only a known false.
+export const getDeskSupportsBotModelsState = (): boolean | null => {
+  return config.deskSupportsBotModels;
+};
+
+export const onDeskSupportsBotModelsChange = (
+  listener: () => void
+): (() => void) => {
+  deskSupportsBotModelsListeners.add(listener);
+  return () => {
+    deskSupportsBotModelsListeners.delete(listener);
+  };
+};
+
 const deskSupportsBucketsListeners = new Set<() => void>();
 
 // Whether the connected backend serves /v11/init (Buckets and their writer
@@ -534,6 +566,11 @@ export const onDeskSupportsTaskRunsChange = (
 
 // Whether the connected backend's %lanyard keeps the contact discovery cursor.
 // Discovery reads it when it runs; nothing waits for it to change.
+export const setDeskSupportsSearch = (value: boolean | null) => {
+  config.deskSupportsSearch = value;
+};
+export const getDeskSupportsSearchState = () => config.deskSupportsSearch;
+
 export const setDeskKeepsDiscoveryCursor = (value: boolean | null) => {
   config.deskKeepsDiscoveryCursor = value;
 };
@@ -721,8 +758,10 @@ export function internalRemoveClient() {
   setDeskCountsAllSeats(false);
   setDeskServesRosterPages(null);
   setDeskSupportsStewardBots(null);
+  setDeskSupportsSearch(null);
   setDeskKeepsDiscoveryCursor(null);
   setDeskSupportsBotCommands(null);
+  setDeskSupportsBotModels(null);
 }
 
 function printEndpoint(endpoint: UrbitEndpoint) {
@@ -1522,15 +1561,7 @@ export function startSpinHintCheck(): SpinHintCheck {
   };
 }
 
-export async function scry<T>({
-  app,
-  path,
-  timeout,
-}: {
-  app: string;
-  path: string;
-  timeout?: number;
-}) {
+export async function scry<T>({ app, path, timeout, uncompressed }: Scry) {
   const activeClient = resolveClient();
   if (!activeClient) {
     throw new Error('Client not initialized');
@@ -1545,13 +1576,17 @@ export async function scry<T>({
     shouldTimeoutAfter: timeout ?? DEFAULT_SCRY_TIMEOUT,
   });
   const sent = captureSendContext(activeClient);
+  // Keep the same response encoding and timeout on retry. An un-timed
+  // retry could otherwise block its caller's sync queue indefinitely.
+  const params = {
+    app,
+    path,
+    timeout: timeout ?? DEFAULT_SCRY_TIMEOUT,
+    ...(uncompressed ? { uncompressed } : {}),
+  };
   try {
     const { result, responseSizeInBytes, responseStatus } =
-      await activeClient.scryWithInfo<T>({
-        app,
-        path,
-        timeout: timeout ?? DEFAULT_SCRY_TIMEOUT,
-      });
+      await activeClient.scryWithInfo<T>(params);
     trackDuration('success', { responseSizeInBytes, responseStatus });
     return result;
   } catch (res) {
@@ -1560,14 +1595,7 @@ export async function scry<T>({
       logger.log('scry failed with 403, authing to try again');
       await reauthOnce(sent);
       const { result, responseSizeInBytes, responseStatus } =
-        await activeClient.scryWithInfo<T>({
-          app,
-          path,
-          // Same bound as the first attempt: an un-timed retry has nothing to
-          // abort it, so a hung one never settles and holds its caller — and,
-          // for queued work, its sync queue thread — forever.
-          timeout: timeout ?? DEFAULT_SCRY_TIMEOUT,
-        });
+        await activeClient.scryWithInfo<T>(params);
       trackDuration('success', { responseSizeInBytes, responseStatus });
       return result;
     }

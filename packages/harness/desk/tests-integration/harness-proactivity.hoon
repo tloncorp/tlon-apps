@@ -46,6 +46,7 @@
   ?:  ?=([%gx @ %harness-tlon @ %proactive-dm %noun ~] parts)
     `!>(`(unit [sid=@t dm=(list message:pv)])``['owner' messages])
   ?:  ?=([%gu @ %harness-tlon @ %$ ~] parts)  `!>(&)
+  ?:  ?=([%gx @ %harness-tlon @ %main @ %noun ~] parts)  `!>(`(unit @t)`~)
   ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] parts)
     `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~ & ~ ~] |])
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] parts)

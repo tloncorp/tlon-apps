@@ -7,14 +7,15 @@
 ::    like lens data can be scried locally by the owner.
 ::
 ::    modules keep their own sur
-::    (sur/steward/{lens,gateway,automation,prompts,deputy,commands}.hoon)
+::    (sur/steward/{lens,gateway,automation,prompts,deputy,commands,models}.hoon)
 ::    and mark families;
 ::    %steward-action-1 carries only cross-cutting config (the shared owner).
 ::
 /-  s=steward, a=activity, av=activity-ver, c=chat, ch=channels, co=contacts
 /-  cv=chat-ver, chv=channels-ver, gv=groups-ver, st=story
 /-  sl=steward-lens, sg=steward-gateway, sa=steward-automation, sp=steward-prompts
-/-  sd=steward-deputy, sc=steward-commands, n=notes, b=buckets
+/-  sd=steward-deputy, sc=steward-commands, sm=steward-models, n=notes
+/-  b=buckets
 /-  lg=logs
 /+  default-agent, verb, dbug, server, logs, utils=channel-utils
 /+  aj=steward-automation-json, pj=steward-prompts-json
@@ -27,6 +28,23 @@
 ::            pokes cross-ship. explicit and ship-class-agnostic; an empty
 ::            set means only local pokes are accepted.
 ::
++$  state-8
+  $:  %8
+      owner=(unit ship)
+      bots=(set ship)
+      lens=state:v1:sl
+      gateway=state:v1:sg
+      automation=state:v1:sa
+      prompts=state:v1:sp
+      commands=state:v1:sc
+      models=state:v1:sm
+  ==
+::  Persisted shapes used only by +on-load migrations. state-7 is the shape
+::  before the models module, state-6 the shape before the commands
+::  mirror, state-4 the shape before the prompt-file projection;
+::  gateway-1 has the notification latch and interaction timestamp, and
+::  gateway-0 omits them.
+::
 +$  state-7
   $:  %7
       owner=(unit ship)
@@ -37,11 +55,6 @@
       prompts=state:v1:sp
       commands=state:v1:sc
   ==
-::  Persisted shapes used only by +on-load migrations. state-6 is the shape
-::  before the commands mirror, state-4 the shape before the prompt-file
-::  projection; gateway-1 has the notification latch and interaction
-::  timestamp, and gateway-0 omits them.
-::
 +$  state-6
   $:  %6
       owner=(unit ship)
@@ -124,7 +137,7 @@
       active-window=@dr
   ==
 +$  versioned-state
-  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6 state-7)
+  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6 state-7 state-8)
 ::  default cap on first install. conservative against the per-run ceiling:
 ::  3.000 runs * 512KB worst-case = ~1.5GB per bot, while typical runs are far
 ::  smaller. ships wanting more or less can poke %steward-lens-action-1
@@ -132,7 +145,7 @@
 ::
 ++  default-max-runs-per-bot  3.000
 --
-=|  state-7
+=|  state-8
 =*  state  -
 %-  agent:dbug
 %^  verb  |  %warn
@@ -227,7 +240,8 @@
   =?  old  ?=(%4 -.old)  (state-4-to-5 old)
   =?  old  ?=(%5 -.old)  (state-5-to-6 old)
   =?  old  ?=(%6 -.old)  (state-6-to-7 old)
-  ?>  ?=(%7 -.old)
+  =?  old  ?=(%7 -.old)  (state-7-to-8 old)
+  ?>  ?=(%8 -.old)
   =.  state  old
   ::  only a %5 owner can have dropped mirror snapshots for carrying
   ::  MEMORY.md: earlier shapes had no mirror, and anything they migrate
@@ -248,7 +262,8 @@
   =.  cor  (emit au-eyre-card:au-core)
   =.  cor  au-reconcile:au-core
   =.  cor  po-reconcile:po-core
-  co-reconcile:co-core
+  =.  cor  co-reconcile:co-core
+  mo-reconcile:mo-core
 ::  %0 → %1: the gateway slice gained leading .notify-on-start and
 ::  .last-interaction fields
 ++  state-0-to-1
@@ -317,6 +332,21 @@
       prompts.old
       *state:v1:sc
   ==
+::  %7 -> %8: the models module arrives with an empty slice. +reconcile
+::  watches the bots already trusted
+++  state-7-to-8
+  |=  old=state-7
+  ^-  state-8
+  :*  %8
+      owner.old
+      bots.old
+      lens.old
+      gateway.old
+      automation.old
+      prompts.old
+      commands.old
+      *state:v1:sm
+  ==
 ::  a %0 bot's gateway registered before the liveness claim existed, and
 ::  heartbeats only advertise on an up transition: seed the claim from the
 ::  migrated status, or an already-up gateway stays unknown until its next
@@ -351,19 +381,22 @@
       ?:  =(u.old our.bowl)  cor
       =.  cor  (give %kick ~[/v1/automation/tasks] `u.old)
       =.  cor  (give %kick ~[/v1/prompts/files] `u.old)
-      (give %kick ~[/v1/commands] `u.old)
+      =.  cor  (give %kick ~[/v1/commands] `u.old)
+      (give %kick ~[/v1/models] `u.old)
     ::
       %trust-bot
       =.  bots.state  (~(put in bots.state) ship.action)
       =.  cor  (au-trust-bot:au-core ship.action)
       =.  cor  (po-trust-bot:po-core ship.action)
-      (co-trust-bot:co-core ship.action)
+      =.  cor  (co-trust-bot:co-core ship.action)
+      (mo-trust-bot:mo-core ship.action)
     ::
       %untrust-bot
       =.  bots.state  (~(del in bots.state) ship.action)
       =.  cor  (au-untrust-bot:au-core ship.action)
       =.  cor  (po-untrust-bot:po-core ship.action)
-      (co-untrust-bot:co-core ship.action)
+      =.  cor  (co-untrust-bot:co-core ship.action)
+      (mo-untrust-bot:mo-core ship.action)
     ==
   ::
   ::  lens module actions. auth is per-variant (each shape expects a
@@ -402,6 +435,20 @@
       %steward-commands-action-1
     (co-poke-action:co-core !<(action:v1:sc vase))
   ::
+  ::  models module: the local harness's projection and answers and a
+  ::  local client's edit (both sides), a command from the owner (bot
+  ::  side) and a bot's answer (owner side). each expects a different
+  ::  src, enforced in mo-core
+  ::
+      %steward-models-action-1
+    (mo-poke-action:mo-core !<(action:v1:sm vase))
+  ::
+      %steward-models-command-1
+    (mo-poke-command:mo-core !<(command:v1:sm vase))
+  ::
+      %steward-models-response-1
+    (mo-poke-response:mo-core !<(response:v1:sm vase))
+  ::
   ::  deputy module: the local harness's request (bot side), a trusted
   ::  bot's command (owner side) and the owner's answer (bot side). each
   ::  expects a different src, enforced in de-core
@@ -434,10 +481,10 @@
     (handle-http !<([eyre-id=@ta =inbound-request:eyre] vase))
   ==
 ::
-::  watch auth is per-path: the automation, prompts and commands feeds
-::  admit the configured owner cross-ship, a bot's per-request paths
-::  admit only that owner, and every other path, /v1/commands/lists
-::  included, is local-only.
+::  watch auth is per-path: the automation, prompts, commands and models
+::  feeds admit the configured owner cross-ship, a bot's per-request
+::  paths admit only that owner, and every other path, /v1/commands/lists
+::  and /v1/models/entries included, is local-only.
 ::
 ++  watch
   |=  =path
@@ -519,6 +566,32 @@
     ?>  =(src.bowl our.bowl)
     cor
   ::
+      [%v1 %models ~]
+    ?>  |(=(src.bowl our.bowl) =(`src.bowl owner.state))
+    mo-watch:mo-core
+  ::
+  ::  every change to the models entries this ship holds, given as for
+  ::  /v1/commands/lists: local only, and nothing on subscribe
+  ::
+      [%v1 %models %entries ~]
+    ?>  =(src.bowl our.bowl)
+    cor
+  ::
+  ::  the harness's model changes (bot side): local only, and nothing on
+  ::  subscribe, since a command is never kept
+  ::
+      [%v1 %models %harness ~]
+    ?>  =(src.bowl our.bowl)
+    cor
+  ::
+  ::  a client's wait for one bot's answer (owner side): local only
+  ::
+      [%v1 %models %request @ @ ~]
+    ?>  =(src.bowl our.bowl)
+    ?>  ?=(^ (slaw %p i.t.t.t.path))
+    ?>  ?=(^ (slaw %uv i.t.t.t.t.path))
+    cor
+  ::
   ::  the harness's answer to one deputy command (bot side): local only
   ::
       [%v1 %deputy @ ?(~ [%notebook ~])]
@@ -536,6 +609,7 @@
     [%x %v1 %automation *]  (au-peek:au-core [%v1 t.t.t.path])
     [%x %v1 %prompts *]     (po-peek:po-core [%v1 t.t.t.path])
     [%x %v1 %commands ~]    ``steward-commands-1+!>(lists.commands.state)
+    [%x %v1 %models ~]      ``steward-models-1+!>(entries.models.state)
   ==
 ::
 ++  agent
@@ -663,6 +737,23 @@
       [%commands %list @ ~]
     (co-handle-bot-sign:co-core (slav %p i.t.t.wire) sign)
   ::
+      [%models %entry @ ~]
+    (mo-handle-bot-sign:mo-core (slav %p i.t.t.wire) sign)
+  ::
+  ::  every model change sent to one bot (owner side): wire carries the bot
+  ::
+      [%models %command @ ~]
+    (mo-handle-command-sign:mo-core (slav %p i.t.t.wire) sign)
+  ::
+      [%models %response ~]
+    ?+  -.sign  cor
+        %poke-ack
+      ?~  p.sign  cor
+      %:  mo-fail:mo-core  %warn  'Response Nacked'
+          ~['the owner refused the answer to a model change']  u.p.sign  ~
+      ==
+    ==
+  ::
   ::  a command relayed to the owner (bot side): wire carries the id
   ::
       [%deputy %command @ ~]
@@ -741,6 +832,10 @@
       [%commands %rewatch @ @ ~]
     ?.  ?=([%behn %wake *] sign)  cor
     (co-rewatch:co-core (slav %p i.t.t.wire) (slav %da i.t.t.t.wire))
+  ::
+      [%models %rewatch @ @ ~]
+    ?.  ?=([%behn %wake *] sign)  cor
+    (mo-rewatch:mo-core (slav %p i.t.t.wire) (slav %da i.t.t.t.wire))
   ==
 ::
 ::  +rewatch-delay: how long a nacked mirror watch waits before its next
@@ -3793,5 +3888,413 @@
     =/  retry  (~(get by rewatch.commands.state.cor) bot)
     ?:  &(?=(^ retry) (gth wake.u.retry now.bowl))  cor
     (co-trust-bot:co-core:cor bot)
+  --
+::  |mo-core: models module
+::
+::    the mirror is the commands module's with another value: the local
+::    harness projects this ship's default and pinned models, and an
+::    owner watches each trusted bot's entry and keeps it for its
+::    clients. the feed carries only this ship's own entry; local clients
+::    follow every change to .entries on /v1/models/entries
+::
+::    the relay is shaped like the deputy module's: a client's edit goes
+::    to the bot as a poke and the answer comes back as one, so nothing
+::    is kept but the ids of the commands whose poke is not yet acked
+::
+++  mo-core
+  |%
+  ++  mo-tell
+    |=  [vol=volume:v1:lg event=@t =echo:v1:lg extra=log-data:v1:lg]
+    ^+  cor
+    (log-tell vol event echo ['flow'^s+'steward-models' extra])
+  ++  mo-fail
+    |=  [vol=volume:v1:lg event=@t =echo:v1:lg =tang extra=log-data:v1:lg]
+    ^+  cor
+    (log-fail vol event echo tang ['flow'^s+'steward-models' extra])
+  ++  mo-log-props
+    |=  [id=request-id:v1:sm key=@t who=ship]
+    ^-  log-data:v1:lg
+    ~['requestId'^s+(scot %uv id) key^s+(scot %p who)]
+  ::
+  ::  v1's limits. as for +co-valid, an owner with narrower ones drops a
+  ::  bot's whole entry, so widening any of them needs every mirror
+  ::  refreshed
+  ::
+  ++  mo-valid-choice
+    |=  =choice:v1:sm
+    ^-  ?
+    ?&  (gte (met 3 provider.choice) 1)
+        (lte (met 3 provider.choice) 64)
+        (gte (met 3 model.choice) 1)
+        (lte (met 3 model.choice) 256)
+    ==
+  ::
+  ++  mo-valid-address
+    |=  address=@t
+    ^-  ?
+    &((gte (met 3 address) 1) (lte (met 3 address) 512))
+  ::
+  ++  mo-valid
+    |=  =models:v1:sm
+    ^-  ?
+    ?&  (mo-valid-choice default.models)
+        (lte ~(wyt by pinned.models) 256)
+        %+  levy  ~(tap by pinned.models)
+        |=  [address=@t =choice:v1:sm]
+        &((mo-valid-address address) (mo-valid-choice choice))
+    ==
+  ::
+  ++  mo-valid-edit
+    |=  =edit:v1:sm
+    ^-  ?
+    ?-  -.edit
+      %clear  (mo-valid-address address.edit)
+      %set    &((mo-valid-address address.edit) (mo-valid-choice choice.edit))
+    ==
+  ::
+  ++  mo-valid-body
+    |=  =body:v1:sm
+    ^-  ?
+    =/  message=@t
+      ?-  -.body
+        %ok     message.body
+        %error  message.body
+      ==
+    (lte (met 3 message) 1.024)
+  ::
+  ++  mo-poke-action
+    |=  =action:v1:sm
+    ^+  cor
+    ?>  =(src.bowl our.bowl)
+    ?-  -.action
+        %project
+      ?>  (mo-valid models.action)
+      ?:  =(`models.action (~(get by entries.models.state) our.bowl))
+        cor
+      =.  entries.models.state
+        (~(put by entries.models.state) our.bowl models.action)
+      %+  mo-give  ~[/v1/models /v1/models/entries]
+      [%set our.bowl models.action]
+    ::
+        %edit
+      (mo-send-edit [id bot edit]:action)
+    ::
+        %finalize
+      ?>  (mo-valid-body body.action)
+      (mo-send-response requester.action [id body]:action)
+    ==
+  ::
+  ++  mo-give
+    |=  [paths=(list path) =update:v1:sm]
+    ^+  cor
+    (give %fact paths %steward-models-update-1 !>(update))
+  ::
+  ::  a change to a mirrored entry, for local clients only
+  ::
+  ++  mo-give-local
+    |=  =update:v1:sm
+    ^+  cor
+    (mo-give ~[/v1/models/entries] update)
+  ::
+  ::  as +co-watch: this ship's entry, or %gone when it has none
+  ::
+  ++  mo-watch
+    ^+  cor
+    =/  =update:v1:sm
+      ?~  own=(~(get by entries.models.state) our.bowl)
+        [%gone our.bowl]
+      [%set our.bowl u.own]
+    (mo-give ~ update)
+  ::
+  ++  mo-wire
+    |=  bot=ship
+    ^-  wire
+    /models/entry/(scot %p bot)
+  ::
+  ++  mo-watch-card
+    |=  bot=ship
+    ^-  card
+    [%pass (mo-wire bot) %agent [bot %steward] %watch /v1/models]
+  ::
+  ::  as +co-trust-bot
+  ::
+  ++  mo-trust-bot
+    |=  bot=ship
+    ^+  cor
+    ?:  =(bot our.bowl)  cor
+    ?:  (~(has by wex.bowl) [(mo-wire bot) bot %steward])  cor
+    (emit (mo-watch-card bot))
+  ::
+  ::  as +co-untrust-bot, and a client still waiting on the bot is let
+  ::  go, since its answer would now be refused. .unacked is kept: those
+  ::  acks still arrive on the command wire, whatever the trust
+  ::
+  ++  mo-untrust-bot
+    |=  bot=ship
+    ^+  cor
+    ?:  =(bot our.bowl)  cor
+    =.  cor  (mo-kick-requests bot)
+    =.  cor  (emit %pass (mo-wire bot) %agent [bot %steward] %leave ~)
+    =.  rewatch.models.state  (~(del by rewatch.models.state) bot)
+    ?.  (~(has by entries.models.state) bot)  cor
+    =.  entries.models.state  (~(del by entries.models.state) bot)
+    (mo-give-local [%gone bot])
+  ::
+  ++  mo-kick-requests
+    |=  bot=ship
+    ^+  cor
+    =/  paths=(list path)
+      %~  tap  in
+      %-  ~(gas in *(set path))
+      %+  murn  ~(val by sup.bowl)
+      |=  [=ship =path]
+      ^-  (unit ^path)
+      ?.  ?=([%v1 %models %request @ @ ~] path)  ~
+      ?.  =(`bot (slaw %p i.t.t.t.path))  ~
+      `path
+    ?~  paths  cor
+    (give %kick paths ~)
+  ::
+  ::  as +co-arm-rewatch
+  ::
+  ++  mo-arm-rewatch
+    |=  bot=ship
+    ^+  cor
+    =/  attempt=@ud
+      +(attempt:(~(gut by rewatch.models.state) bot [attempt=0 wake=*@da]))
+    =/  wake=@da  (add now.bowl (rewatch-delay attempt))
+    =.  rewatch.models.state
+      (~(put by rewatch.models.state) bot [attempt wake])
+    (emit %pass /models/rewatch/(scot %p bot)/(scot %da wake) %arvo %b %wait wake)
+  ::
+  ++  mo-rewatch
+    |=  [bot=ship wake=@da]
+    ^+  cor
+    ?~  retry=(~(get by rewatch.models.state) bot)  cor
+    ?.  =(wake wake.u.retry)  cor
+    (mo-trust-bot bot)
+  ::
+  ::  as +co-handle-bot-sign
+  ::
+  ++  mo-handle-bot-sign
+    |=  [bot=ship =sign:agent:gall]
+    ^+  cor
+    ?+  -.sign  cor
+        %fact
+      ?>  ?=(%steward-models-update-1 p.cage.sign)
+      (mo-apply-bot-update bot !<(update:v1:sm q.cage.sign))
+    ::
+        %kick
+      ?.  (~(has in bots.state) bot)  cor
+      (mo-arm-rewatch bot)
+    ::
+        %watch-ack
+      ?~  p.sign
+        =.  rewatch.models.state  (~(del by rewatch.models.state) bot)
+        cor
+      =.  cor
+        %:  mo-fail  %info  'Mirror Watch Nacked'
+            ~['models mirror watch nacked']  u.p.sign
+            ~['bot'^s+(scot %p bot)]
+        ==
+      ?.  (~(has in bots.state) bot)  cor
+      (mo-arm-rewatch bot)
+    ==
+  ::
+  ::  as +co-reject-fact
+  ::
+  ++  mo-reject-fact
+    |=  [bot=ship kind=@tas why=@t]
+    ^+  cor
+    %:  mo-tell  %warn  'Mirror Fact Rejected'
+        ~[(cat 3 'models mirror fact rejected: ' why)]
+        ~['bot'^s+(scot %p bot) 'update'^s+kind]
+    ==
+  ::
+  ::  as +co-apply-bot-update
+  ::
+  ++  mo-apply-bot-update
+    |=  [bot=ship =update:v1:sm]
+    ^+  cor
+    ?-  -.update
+        %set
+      ?.  =(ship.update bot)  (mo-reject-fact bot %set 'another ship')
+      ?.  (mo-valid models.update)  (mo-reject-fact bot %set 'invalid entry')
+      ?:  =(`models.update (~(get by entries.models.state) bot))  cor
+      =.  entries.models.state
+        (~(put by entries.models.state) bot models.update)
+      (mo-give-local update)
+    ::
+        %gone
+      ?.  =(ship.update bot)  (mo-reject-fact bot %gone 'another ship')
+      ?.  (~(has by entries.models.state) bot)  cor
+      =.  entries.models.state  (~(del by entries.models.state) bot)
+      (mo-give-local update)
+    ==
+  ::
+  ::  as +co-reconcile: this also subscribes the trusted set on the
+  ::  upgrade into %8
+  ::
+  ++  mo-reconcile
+    ^+  cor
+    %+  roll  ~(tap in bots.state)
+    |=  [bot=ship =_cor]
+    =/  retry  (~(get by rewatch.models.state.cor) bot)
+    ?:  &(?=(^ retry) (gth wake.u.retry now.bowl))  cor
+    (mo-trust-bot:mo-core:cor bot)
+  ::
+  ::  owner side
+  ::
+  ++  mo-req-path
+    |=  [bot=ship id=request-id:v1:sm]
+    ^-  path
+    /v1/models/request/(scot %p bot)/(scot %uv id)
+  ::
+  ::  +mo-send-edit: relay a local client's edit to a bot this ship manages
+  ::
+  ::    every command to one bot goes on the same wire, one flow, so the
+  ::    bot takes them in the order they were made and acks them in that
+  ::    order. a bot that is offline acks nothing, so at most 64 wait for
+  ::    their ack, and past that an edit crashes until the bot answers
+  ::
+  ++  mo-send-edit
+    |=  [id=request-id:v1:sm bot=ship =edit:v1:sm]
+    ^+  cor
+    ?>  |(=(bot our.bowl) (~(has in bots.state) bot))
+    ?>  (mo-valid-edit edit)
+    =/  queue=(qeu request-id:v1:sm)
+      (~(gut by unacked.models.state) bot ~)
+    ?>  (lth (lent ~(tap to queue)) 64)
+    =.  unacked.models.state
+      (~(put by unacked.models.state) bot (~(put to queue) id))
+    =.  cor
+      %:  mo-tell  %dbug  'Edit Relayed'
+          ~['relaying a model change to a bot']
+          (mo-log-props id 'bot' bot)
+      ==
+    %-  emit
+    :*  %pass  /models/command/(scot %p bot)
+        %agent  [bot %steward]
+        %poke  %steward-models-command-1
+        !>(`command:v1:sm`[id now.bowl edit])
+    ==
+  ::
+  ::  +mo-handle-command-sign: settle the oldest command sent to .bot
+  ::
+  ::    an ack is not the answer, which follows as a poke. a nack is: a
+  ::    bot whose desk predates the module, or that has another owner,
+  ::    did not take the command
+  ::
+  ++  mo-handle-command-sign
+    |=  [bot=ship =sign:agent:gall]
+    ^+  cor
+    ?.  ?=(%poke-ack -.sign)  cor
+    =/  queue=(qeu request-id:v1:sm)
+      (~(gut by unacked.models.state) bot ~)
+    ?~  queue  cor
+    =/  [id=request-id:v1:sm rest=(qeu request-id:v1:sm)]
+      ~(get to queue)
+    =.  unacked.models.state
+      ?~  rest  (~(del by unacked.models.state) bot)
+      (~(put by unacked.models.state) bot rest)
+    ?~  p.sign  cor
+    =.  cor
+      %:  mo-fail  %warn  'Edit Unsupported'
+          ~['the bot did not take a model change']  u.p.sign
+          (mo-log-props id 'bot' bot)
+      ==
+    (mo-give-response bot [id %error %unsupported ''])
+  ::
+  ::  +mo-poke-response: a bot's answer to a model change
+  ::
+  ::    only this ship or a trusted bot may answer, and the answer goes on
+  ::    the path under the sender's name, so a bot settles only what was
+  ::    sent to it. an answer over the message limit is given as %invalid
+  ::
+  ++  mo-poke-response
+    |=  =response:v1:sm
+    ^+  cor
+    ?>  |(=(src.bowl our.bowl) (~(has in bots.state) src.bowl))
+    ?:  (mo-valid-body body.response)
+      (mo-give-response src.bowl response)
+    =.  cor
+      %:  mo-tell  %warn  'Response Rejected'
+          ~['a bot\'s answer to a model change is over the message limit']
+          (mo-log-props id.response 'bot' src.bowl)
+      ==
+    (mo-give-response src.bowl [id.response %error %invalid ''])
+  ::
+  ::  a client no longer watching has given the edit up, and the answer
+  ::  is dropped
+  ::
+  ++  mo-give-response
+    |=  [bot=ship =response:v1:sm]
+    ^+  cor
+    =/  route  (mo-req-path bot id.response)
+    =.  cor  (give %fact ~[route] %steward-models-response-1 !>(response))
+    (give %kick ~[route] ~)
+  ::
+  ::  bot side
+  ::
+  ++  mo-harness-path  `path`/v1/models/harness
+  ::
+  ++  mo-harness-online
+    ^-  ?
+    %+  lien  ~(val by sup.bowl)
+    |=  [=ship =path]
+    &(=(ship our.bowl) =(path mo-harness-path))
+  ::
+  ::  +mo-poke-command: hand the owner's edit to the harness, or answer
+  ::  why not
+  ::
+  ::    only the configured owner is obeyed. a command that took longer
+  ::    than +de-shelf to arrive is answered %expired, so a change is not
+  ::    applied long after the owner stopped waiting. nothing is kept, so
+  ::    a harness that connects later is not handed it
+  ::
+  ++  mo-poke-command
+    |=  =command:v1:sm
+    ^+  cor
+    =/  own  owner.state
+    ?>  ?&(?=(^ own) =(src.bowl u.own))
+    ?:  (gth now.bowl (add sent.command de-shelf:de-core))
+      (mo-refuse id.command %expired)
+    ?.  (mo-valid-edit edit.command)
+      (mo-refuse id.command %invalid)
+    ?.  mo-harness-online
+      (mo-refuse id.command %harness-offline)
+    =.  cor
+      %:  mo-tell  %dbug  'Command Dispatched'
+          ~['handing a model change to the harness']
+          (mo-log-props id.command 'requester' src.bowl)
+      ==
+    %-  give
+    :*  %fact  ~[mo-harness-path]  %steward-models-dispatch-1
+        !>(`dispatch:v1:sm`[id.command src.bowl edit.command])
+    ==
+  ::
+  ++  mo-refuse
+    |=  [id=request-id:v1:sm =error:v1:sm]
+    ^+  cor
+    =.  cor
+      %:  mo-tell  %info  'Command Refused'
+          ~[(cat 3 'refusing a model change: ' error)]
+          ['reason'^s+error (mo-log-props id 'requester' src.bowl)]
+      ==
+    (mo-send-response src.bowl [id %error error ''])
+  ::
+  ::  the answer goes to the requester the harness names, whoever the
+  ::  owner is by then: the harness refuses an edit from a previous
+  ::  owner, and that refusal has to reach it
+  ::
+  ++  mo-send-response
+    |=  [requester=ship =response:v1:sm]
+    ^+  cor
+    %-  emit
+    :*  %pass  /models/response
+        %agent  [requester %steward]
+        %poke  %steward-models-response-1
+        !>(response)
+    ==
   --
 --

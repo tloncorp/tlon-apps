@@ -776,6 +776,16 @@ A conversation uses the model settings in **Settings → Defaults** from its nex
 turn after they change, unless a model was set in it with `/model`; its
 instructions and tools are copied when it starts and stay its own.
 
+A thread in a DM or channel is its own conversation inside that DM or
+channel, its main conversation, which the hand names to the head through its
+`main` scry. A thread with no model of its own uses the model set in its main
+conversation with `/model`, or the default model settings when none was, from
+its next turn after either changes. `/model <id>` in the thread sets the
+thread's own model, and `/model default` there returns it to its main
+conversation's, which `/model` then names. A subagent started in a thread
+runs on the thread's model. While the Tlon hand is not running, a thread uses
+the default model settings.
+
 **Apply defaults to Tlon conversations** makes each conversation use the default
 model settings again, including later changes, while preserving instructions,
 history, and tools. You can also edit each conversation's settings. Changes

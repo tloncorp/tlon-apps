@@ -5,8 +5,10 @@ import {
   STEWARD_PROMPTS_MIN_GROUPS_VERSION,
   TASK_RUNS_MIN_GROUPS_VERSION,
   STEWARD_BOTS_MIN_GROUPS_VERSION,
+  SEARCH_MIN_GROUPS_VERSION,
   DISCOVERY_CURSOR_MIN_GROUPS_VERSION,
   BOT_COMMANDS_MIN_GROUPS_VERSION,
+  BOT_MODELS_MIN_GROUPS_VERSION,
 } from '../../lib/deskVersion';
 
 // Shape only: `${number}` admits '1e0'. The registry check re-validates every
@@ -22,6 +24,7 @@ export type ExternalDesk = 'base' | 'landscape';
 // registry check), and the request helpers refuse it once the guard is known
 // to be off (not while it is still unresolved).
 export const GUARDS = {
+  deskSupportsSearch: { since: SEARCH_MIN_GROUPS_VERSION },
   deskSupportsBuckets: { since: BUCKETS_MIN_GROUPS_VERSION },
   deskServesRosterPages: { since: ROSTER_PAGES_MIN_GROUPS_VERSION },
   deskSupportsAutomations: { since: AUTOMATIONS_MIN_GROUPS_VERSION },
@@ -30,6 +33,7 @@ export const GUARDS = {
   deskSupportsStewardBots: { since: STEWARD_BOTS_MIN_GROUPS_VERSION },
   deskKeepsDiscoveryCursor: { since: DISCOVERY_CURSOR_MIN_GROUPS_VERSION },
   deskSupportsBotCommands: { since: BOT_COMMANDS_MIN_GROUPS_VERSION },
+  deskSupportsBotModels: { since: BOT_MODELS_MIN_GROUPS_VERSION },
 } as const satisfies Record<string, { since: DeskVersion }>;
 export type GuardName = keyof typeof GUARDS;
 

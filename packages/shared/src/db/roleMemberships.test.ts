@@ -39,6 +39,30 @@ async function memberships() {
   });
 }
 
+test('a refreshed seat drops a revoked role without clearing other seats or groups', async () => {
+  const otherGroup = '~bus/other';
+  const otherMember = { ...membership, contactId: '~ten' };
+  const otherSeat = { ...membership, groupId: otherGroup };
+  await queries.insertGroups({
+    groups: [group, { ...baseGroup, id: otherGroup }],
+  });
+  await getClient()!
+    .insert(schema.chatMemberGroupRoles)
+    .values([otherMember, otherSeat]);
+  const seat = group.members![0];
+  const snapshot = (roles: typeof seat.roles) =>
+    queries.insertGroups({
+      groups: [{ ...group, members: [{ ...seat, roles }] }],
+    });
+  // A partial update can omit roles. An explicit empty list is authoritative.
+  await snapshot(undefined);
+  expect(await memberships()).toContainEqual(membership);
+  await snapshot([]);
+  expect(await memberships()).toEqual([otherSeat, otherMember]);
+  await snapshot([membership]);
+  expect(await memberships()).toContainEqual(membership);
+});
+
 describe('addChatMembersToRoles', () => {
   test.each(['optimistic assignment', 'group snapshot'])(
     'accepts a repeated assignment after %s',

@@ -328,6 +328,7 @@ CREATE TABLE `group_rank_bans` (
 CREATE INDEX `group_rank_bans_group_id_index` ON `group_rank_bans` (`group_id`);--> statement-breakpoint
 CREATE TABLE `group_roles` (
 	`id` text NOT NULL,
+	`is_admin` integer DEFAULT false NOT NULL,
 	`group_id` text,
 	`icon_image` text,
 	`icon_image_color` text,
