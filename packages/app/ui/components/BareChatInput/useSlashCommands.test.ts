@@ -1,5 +1,6 @@
 import {
   type SlashCommandOption,
+  buildPublishedHarnessManifest,
   getStaticSlashCommandManifest,
 } from '@tloncorp/shared/domain';
 import { describe, expect, test } from 'vitest';
@@ -229,6 +230,37 @@ describe('rankSlashCommands', () => {
         '/owner-listen',
       ]);
     });
+  });
+});
+
+describe('a list a Harness bot published', () => {
+  const published = buildPublishedHarnessManifest(
+    ['forget', 'memo-pin', 'remember', 'memory'].map((name) => ({
+      name,
+      description: name,
+      ownerOnly: false,
+    }))
+  ).commands;
+
+  test("an empty query shows the bot's order", () => {
+    expect(commandNames(rankSlashCommands(published, ''))).toEqual([
+      '/forget',
+      '/memo-pin',
+      '/remember',
+      '/memory',
+    ]);
+  });
+
+  test("a query keeps the bot's order inside each relevance tier", () => {
+    // Name matches first, then the keyword matches the static list lends
+    // /forget and /remember; the static list's own order would put /remember
+    // before /forget.
+    expect(commandNames(rankSlashCommands(published, 'mem'))).toEqual([
+      '/memo-pin',
+      '/memory',
+      '/forget',
+      '/remember',
+    ]);
   });
 });
 
