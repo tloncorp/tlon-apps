@@ -308,7 +308,10 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   `initialize` advertises `_meta["harness/cron"]` version 1 with capabilities
   `prompt`, `reminder`, `silent`, `tool-limit` and `context-mode`. With
   `context-mode`, new recurring prompts accept `args.contextMode` of
-  `isolated` (default) or `continuous`. With `silent`, a prompt job takes
+  `isolated` (default) or `continuous`. Connected runners require continuous
+  history. Edits preserve the mode while a job stays recurring. Changing to
+  a one-time job clears the mode and checkpoint. Changing to recurring uses
+  the creation default for the run's current route. With `silent`, a prompt job takes
   a `deliveryMode` of `announce` or `none`. See [scheduling](scheduling.md).
 - `harness/cron/add` — `{id, binding, actor, kind, args}`; idempotent bounded job creation.
   With `tool-limit`, this method accepts an optional `args.toolLimit` array

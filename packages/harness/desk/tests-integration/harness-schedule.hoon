@@ -340,6 +340,7 @@
   ^-  form:m
   =/  s  fixture
   =.  schedules.s  (my ~[[0v1 job]])
+  =.  schedule-checkpoints.s  (my ~[['schedule-0v1' `[t0 'Last check']]])
   =/  args
     %-  pairs:enjs:format
     :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Check deployment status']
@@ -358,6 +359,7 @@
       !>(prompt:(~(got by schedules.next) 0v1))
     !>('Check deployment status')
   ;<  ~  bind:m  (ex-equal !>(remaining:(~(got by schedules.next) 0v1)) !>(`5))
+  ;<  ~  bind:m  (ex-equal !>(schedule-checkpoints.next) !>(schedule-checkpoints.s))
   ;<  ~  bind:m  (ex-equal !>(schedules.unchanged) !>(schedules.next))
   ;<  ~  bind:m  (ex-equal !>(schedules.final) !>(~))
   ;<  ~  bind:m  (ex-equal !>((~(has by sessions.final) 'schedule-0v1')) !>(&))
@@ -2239,6 +2241,64 @@
           ?=([[%user *] [%assistant %'Notes tidied.' ~] [%user %'Check status'] ~] items)
     !>(&)
   $(modes t.modes)
+++  test-editing-recurrence-changes-the-returned-mode-and-the-next-context
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (model-fixture silent-job)
+  =.  schedule-checkpoints.s  (my ~[['schedule-0v1' ~]])
+  ;<  ~  bind:m  (setup s)
+  ;<  woken=(list card)  bind:m  wake-until-request
+  ;<  first=current-state  bind:m  (answer woken reply-stream)
+  =/  current  (~(got by schedules.first) 0v1)
+  =/  single
+    %-  pairs:enjs:format
+    ~[['at' %s '2026-09-09T00:03:00Z'] ['prompt' %s 'Once']]
+  ;<  [* r=(unit (each json @t)) saved=current-state]  bind:m
+    (control [%edit 0v1 (sham current) single])
+  ?>  ?=([~ %& *] r)
+  ;<  ~  bind:m  (ex-equal !>((get:j p.u.r 'contextMode')) !>(`~))
+  ;<  ~  bind:m  (ex-equal !>(schedule-checkpoints.saved) !>(~))
+  ;<  woken=(list card)  bind:m  wake-until-request
+  ;<  second=current-state  bind:m  (answer woken reply-stream)
+  =/  log  log:(~(got by sessions.second) 'schedule-0v1')
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((lent (skim log |=(e=event:h ?=(%context-received -.e)))))
+    !>(0)
+  =/  current  (~(got by schedules.second) 0v1)
+  =/  recurring
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '* * * * *']  ['timezone' %s 'UTC']
+        ['prompt' %s 'Repeat']  ['enabled' %b &]
+    ==
+  ;<  [* r=(unit (each json @t)) *]  bind:m
+    (control [%edit 0v1 (sham current) recurring])
+  ?>  ?=([~ %& *] r)
+  ;<  ~  bind:m  (ex-equal !>((get:j p.u.r 'contextMode')) !>(`[%s 'isolated']))
+  ;<  *  bind:m  wake-until-request
+  ;<  third=current-state  bind:m  get-state
+  =/  log  log:(~(got by sessions.third) 'schedule-0v1')
+  (ex-equal !>(items:(play:hl log)) !>(~[[%user 'Repeat']]))
+++  test-a-one-time-job-made-recurring-keeps-connected-runner-history
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  initial  (paused-once ~2026.9.9..00.01.17)
+  =/  s  (model-fixture initial)
+  =/  cfg  defaults.s(url 'connected://laptop', model '')
+  =.  sessions.s  (~(put by sessions.s) 'schedule-0v1' [~[[%config-replaced (pin:hl cfg)]] 1])
+  ;<  ~  bind:m  (setup s)
+  =/  args
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '* * * * *']  ['timezone' %s 'UTC']
+        ['prompt' %s 'Repeat']  ['enabled' %b |]
+    ==
+  ;<  [* r=(unit (each json @t)) saved=current-state]  bind:m
+    (control [%edit 0v1 (sham initial) args])
+  ?>  ?=([~ %& *] r)
+  ;<  ~  bind:m  (ex-equal !>((get:j p.u.r 'contextMode')) !>(`[%s 'continuous']))
+  (ex-equal !>(schedule-checkpoints.saved) !>(~))
 ::  A silent run's reply is kept in its run: nothing is published, the run
 ::  completes and frees its schedule, and it is not a failed run to retry.
 ::  The next run starts on time, and the last run of a counted job ends it.
@@ -3423,6 +3483,7 @@
     (control [%edit 0v1 (sham before) args])
   =/  after  (~(got by schedules.next) 0v1)
   ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] r)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(schedule-checkpoints.next) !>(~))
   ;<  ~  bind:m
     %+  ex-equal  !>([state reason expression prompt remaining next]:after)
     !>([%paused 'Paused by the owner' '0 9 * * *' 'Check deployment' `2 ~2026.9.9..09.00.00])

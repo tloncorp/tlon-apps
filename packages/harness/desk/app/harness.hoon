@@ -1407,7 +1407,10 @@
 ++  schedule-route-conflict
   |=  sid=session-id:h
   ^-  ?
-  ?.  (~(has by schedule-checkpoints) sid)  |
+  &((~(has by schedule-checkpoints) sid) (schedule-connected sid))
+++  schedule-connected
+  |=  sid=session-id:h
+  ^-  ?
   =/  session  (~(get by sessions) sid)
   ?~  session  |
   =/  own  config:(play:hl log.u.session)
@@ -1648,8 +1651,19 @@
               (mole |.((kept-next:schedule-lib timezone.job timezone.p.parsed next.job)))
       ==
     [[%| 'The next run would not keep its local date and time; edit again later'] ~ state]
+  =.  schedule-checkpoints  (edited-checkpoints job p.parsed)
   =.  schedules  (~(put by schedules) id.action p.parsed)
   [[%& (schedule-row id.action)] ~ state]
+::  A conversion starts with the new cadence's default. Other edits keep
+::  the existing choice, including continuous history on upgraded jobs.
+::
+++  edited-checkpoints
+  |=  [before=schedule:cr after=schedule:cr]
+  ^-  checkpoints:schedule-lib
+  ?:  =((once:schedule-lib before) (once:schedule-lib after))  schedule-checkpoints
+  ?:  |((once:schedule-lib after) (schedule-connected run-sid.after))
+    (~(del by schedule-checkpoints) run-sid.after)
+  (~(put by schedule-checkpoints) run-sid.after ~)
 ::  An edit that sets enabled says whether the schedule runs. Alone and
 ::  true, it turns a paused or cancelled job back on as it is; with timing
 ::  and content it replaces the job, as an edit does, and leaves it on or
@@ -1737,6 +1751,7 @@
     =:  hands  db.ledger
         hand-index  index.ledger
       ==
+    =.  schedule-checkpoints  (edited-checkpoints job changed)
     =^  cards  state  (stop-schedule id.action changed %paused 'Paused by the owner')
     :+  [%& (schedule-row id.action)]
       :-  (schedule-control:observe bowl %pause ?:(=(%active state.job) %applied %noop) '')
@@ -1757,6 +1772,7 @@
   =:  hands  db.ledger
       hand-index  index.ledger
       schedules  (~(put by schedules) id.action changed)
+      schedule-checkpoints  (edited-checkpoints job changed)
     ==
   =^  restored  state  ?.(stopped `state (restore-run changed))
   :+  [%& (schedule-row id.action)]

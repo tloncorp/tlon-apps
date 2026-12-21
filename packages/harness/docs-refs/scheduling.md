@@ -89,9 +89,14 @@ Set `contextMode: "continuous"` at creation for work that needs the previous
 transcript. Connected runners require continuous context to verify their
 saved history. They default to continuous and reject explicit isolation.
 If an isolated job later switches to a connected runner, it pauses before
-the next run without spending a run. Existing schedules stay continuous. Edits preserve the mode.
-Schedule JSON lists the mode without exposing the checkpoint. One-time
-prompts and literal reminders take no context mode.
+the next run without spending a run. Existing schedules stay continuous.
+Schedule JSON lists the mode without exposing the checkpoint.
+
+Edits that keep a prompt recurring preserve its mode and checkpoint.
+Converting it to a one-time prompt drops the checkpoint and keeps the run
+transcript. Converting a one-time prompt to recurring starts with the same
+default as a new job, isolated unless its run uses a connected runner.
+One-time prompts and literal reminders have a null `contextMode`.
 
 Scheduled agents receive the source configuration and permitted tools, not its
 transcript or document membership. A source conversation that uses the default
