@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   channel: vi.fn(),
   toast: vi.fn(),
   refreshStatus: vi.fn(),
+  addServer: vi.fn(),
   disconnect: vi.fn(),
 }));
 
@@ -29,7 +30,11 @@ vi.mock('@tloncorp/api', () => ({
   virtualBotTools: ['calculate', 'projects', 'work', 'web', 'curl'],
 }));
 vi.mock('@tloncorp/shared/store', () => ({
-  usePlanetServices: () => ({ planet: {}, refresh: vi.fn() }),
+  usePlanetServices: () => ({
+    planet: {},
+    refresh: vi.fn(),
+    add: mocks.addServer,
+  }),
   usePlanetActivity: (_: string, bot: string) => ({
     data: [
       {
@@ -183,7 +188,7 @@ async function render(id?: string) {
       act(() => {
         row(key).onPress!();
       }),
-    switchTo: (ship: string) =>
+    switchTo: (ship?: string) =>
       act(() => {
         tree.update(screen(ship));
       }),
@@ -854,6 +859,8 @@ it('manages access from the owner service by moon id and confirms a shared disco
   expect(mocks.refreshStatus).toHaveBeenCalledOnce();
   expect(page.row(service.id).value).toBe('1 bot');
   page.click(service.id);
+  expect(page.row('all')).toBeUndefined();
+  expect(page.row('selected')).toBeUndefined();
   expect(page.row('~a').subtitle).toBe('~a');
   expect(page.row('~a').toggle!.value).toBe(false);
   expect(page.row('~b').toggle!.value).toBe(true);
@@ -872,6 +879,178 @@ it('manages access from the owner service by moon id and confirms a shared disco
   await act(async () => page.dialog().onConfirm());
   expect(mocks.disconnect).toHaveBeenCalledOnce();
   expect(mocks.disconnect).toHaveBeenCalledWith('calendar');
+});
+
+const room = {
+  id: '~owner/design',
+  title: 'Design',
+  audience: 'v1',
+  others: [],
+};
+const guests = {
+  ...room,
+  id: '~owner/studio',
+  title: 'Studio',
+  others: ['~bob', '~sam'],
+};
+
+function newConnection(
+  mode: 'all' | 'selected' = 'all',
+  workspaces: string[] = []
+) {
+  mocks.snapshot.serviceWorkspaces = [room, guests];
+  mocks.snapshot.services = [{ ...service, mode, workspaces }];
+  mocks.snapshot.bots = [scout, quill].map((bot) => ({
+    ...bot,
+    connectors: [
+      { ...service, enabled: mode === 'all' || bot.id === scout.id },
+    ],
+  }));
+}
+
+it('shows all current and future bots, then reflects one bot opting out without changing its peers', async () => {
+  newConnection();
+  const page = await render();
+  page.click('connections');
+  expect(page.row(service.id).value).toBe('All my bots');
+  page.click(service.id);
+  expect(page.row('all').selected).toBe(true);
+  expect(page.row('selected').selected).toBe(false);
+  expect(page.row('~a').subtitle).toContain('DMs only');
+  expect(page.row('~a').toggle!.value).toBe(true);
+  expect(page.row('~b').toggle!.value).toBe(true);
+  await act(async () => page.row('~b').toggle!.onValueChange(false));
+  const edit = { name: service.id, permission: service.permission };
+  expect(mocks.save).toHaveBeenCalledOnce();
+  expect(mocks.save).toHaveBeenCalledWith({
+    ...edit,
+    op: 'connector',
+    enabled: false,
+    bot: '~b',
+  });
+  newConnection('selected');
+  page.switchTo();
+  expect(page.row('selected').selected).toBe(true);
+  expect(page.row('~a').toggle!.value).toBe(true);
+  expect(page.row('~b').toggle!.value).toBe(false);
+  await act(async () => page.row('~b').toggle!.onValueChange(true));
+  expect(mocks.save).toHaveBeenLastCalledWith({
+    ...edit,
+    op: 'connector',
+    enabled: true,
+    bot: '~b',
+  });
+  mocks.snapshot.bots[1] = {
+    ...quill,
+    connectors: [{ ...service, enabled: true }],
+  };
+  page.switchTo();
+  expect(page.row('~b').toggle!.value).toBe(true);
+  expect(page.row('selected').selected).toBe(true);
+  await act(async () => page.row('all').onPress!());
+  expect(mocks.save).toHaveBeenLastCalledWith({
+    ...edit,
+    op: 'service-mode',
+    mode: 'all',
+  });
+  newConnection();
+  page.switchTo();
+  await act(async () => page.row('selected').onPress!());
+  expect(mocks.save).toHaveBeenLastCalledWith({
+    ...edit,
+    op: 'service-mode',
+    mode: 'selected',
+  });
+});
+
+it('binds a workspace toggle to its audience and requires explicit review when other members can see replies', async () => {
+  newConnection('selected');
+  const page = await render();
+  page.click('connections');
+  page.click(service.id);
+  expect(page.row(room.id).toggle!.value).toBe(false);
+  await act(async () => page.row(room.id).toggle!.onValueChange(true));
+  const edit = {
+    op: 'service-workspace',
+    name: service.id,
+    permission: service.permission,
+    group: room.id,
+    audience: room.audience,
+    enabled: true,
+    allowGuests: false,
+  };
+  expect(mocks.save).toHaveBeenCalledWith(edit);
+  act(() => page.row(guests.id).toggle!.onValueChange(true));
+  expect(page.view().title).toBe('Review workspace access');
+  expect(page.row('~bob').title).toBe('~bob');
+  expect(page.row('~sam').title).toBe('~sam');
+  page.click('cancel');
+  expect(mocks.save).toHaveBeenCalledOnce();
+  act(() => page.row(guests.id).toggle!.onValueChange(true));
+  await act(async () => page.row('allow').onPress!());
+  expect(mocks.save).toHaveBeenLastCalledWith({
+    ...edit,
+    group: guests.id,
+    allowGuests: true,
+  });
+  newConnection('selected', [guests.id]);
+  page.switchTo();
+  expect(page.row(guests.id).toggle!.value).toBe(true);
+  await act(async () => page.row(guests.id).toggle!.onValueChange(false));
+  expect(mocks.save).toHaveBeenLastCalledWith({
+    ...edit,
+    group: guests.id,
+    enabled: false,
+  });
+});
+
+it('disables an open workspace confirmation after a membership change', async () => {
+  newConnection();
+  const page = await render();
+  page.click('connections');
+  page.click(service.id);
+  act(() => page.row(guests.id).toggle!.onValueChange(true));
+  mocks.snapshot.serviceWorkspaces = [
+    { ...guests, audience: 'v2', others: ['~new'] },
+  ];
+  page.switchTo();
+  expect(page.row('allow').disabled).toBe(true);
+  expect(page.row('allow').onPress).toBeUndefined();
+  page.back();
+  act(() => page.row(guests.id).toggle!.onValueChange(true));
+  expect(page.row('~new').title).toBe('~new');
+  expect(page.row('~sam')).toBeUndefined();
+  expect(mocks.save).not.toHaveBeenCalled();
+});
+
+it('explains default access before adding a server and opens only the confirmed permission', async () => {
+  mocks.snapshot.services = [];
+  mocks.snapshot.serviceWorkspaces = [];
+  const page = await render();
+  page.click('connections');
+  page.click('add');
+  expect(page.view().sections.at(-1).footer).toContain(
+    'All current and future bots'
+  );
+  act(() => {
+    page.row('name').textField!.onChangeText('Tracker');
+    page.row('url').textField!.onChangeText('https://tracker.example/mcp');
+  });
+  const custom = {
+    ...service,
+    id: 'custom-test',
+    provider: null,
+    name: 'Tracker',
+    permission: 'mcp/tracker/new',
+    mode: 'all' as const,
+    workspaces: [],
+  };
+  mocks.addServer.mockResolvedValueOnce(custom.permission);
+  mocks.snapshot.services = [custom];
+  await act(async () => page.view().rightActions[0].onPress());
+  expect(page.view().title).toBe('Tracker');
+  expect(page.row('all').selected).toBe(true);
+  expect(mocks.save).not.toHaveBeenCalled();
 });
 
 it('links permissions to the current bot’s connections and clears the selection when switching bots', async () => {

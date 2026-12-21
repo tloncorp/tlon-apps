@@ -12,6 +12,13 @@ import {
 } from '../../../ui/components/SettingsList';
 import { connectionEventMessage } from '../botMcpSettingsHelpers';
 import { useMcpConnections } from '../useMcpConnections';
+import {
+  accessToggle,
+  connectionAccessSections,
+  permission,
+  type WorkspaceReview,
+  workspaceReviewSections,
+} from './planetConnectionAccess';
 import { PlanetServerEditor } from './PlanetServerEditor';
 import { planetBotHeading, planetBotLabel } from './planetBotHeading';
 
@@ -23,36 +30,10 @@ type Props = {
   back: () => void;
 };
 
-function permission(bot: api.VirtualBot, service: api.BotService) {
-  return bot.connectors?.find(
-    (c) => c.id === service.id && c.permission === service.permission
-  );
-}
-
-function accessToggle(
-  bot: api.VirtualBot,
-  service: api.BotService,
-  update: Props['update']
-) {
-  const grant = permission(bot, service);
-  return {
-    value: grant?.enabled ?? false,
-    onValueChange: (enabled: boolean) => {
-      if (grant)
-        update({
-          op: 'connector',
-          bot: bot.id,
-          name: service.id,
-          permission: grant.permission,
-          enabled,
-        });
-    },
-  };
-}
-
 export function PlanetConnections({ data, bot, busy, update, back }: Props) {
   const { planet, refresh, add, remove } = usePlanetServices(data.owner);
   const [selected, setSelected] = useState<string>();
+  const [review, setReview] = useState<WorkspaceReview>();
   const [adding, setAdding] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -109,6 +90,7 @@ export function PlanetConnections({ data, bot, busy, update, back }: Props) {
 
   const services = data.services ?? [];
   const service = services.find((s) => s.permission === selected);
+  const allByDefault = !!data.serviceWorkspaces;
   const current = manage ? undefined : bot;
   const disabled = busy || removing || !!busyProviderId;
   const details = (s: api.BotService) =>
@@ -122,10 +104,46 @@ export function PlanetConnections({ data, bot, busy, update, back }: Props) {
     else back();
   };
   if (adding)
-    return <PlanetServerEditor add={add} close={() => setAdding(false)} />;
+    return (
+      <PlanetServerEditor
+        add={add}
+        allBots={allByDefault}
+        close={(permission) => {
+          setAdding(false);
+          if (permission) setSelected(permission);
+        }}
+      />
+    );
 
   if (service) {
     const title = label(service);
+    if (review && review.edit.permission === service.permission) {
+      const unchanged = data.serviceWorkspaces?.some(
+        (room) =>
+          room.id === review.room.id && room.audience === review.room.audience
+      );
+      const cancel = () => setReview(undefined);
+      return (
+        <SettingsListScreenView
+          key="review"
+          title="Review workspace access"
+          maxWidth={600}
+          showsBackOnWideWindows
+          onBackPressed={cancel}
+          sections={workspaceReviewSections(
+            review,
+            title,
+            !!unchanged,
+            disabled,
+            () => {
+              cancel();
+              update(review.edit);
+            },
+            cancel
+          )}
+        />
+      );
+    }
     const removable = !!service.provider || service.id.startsWith('custom-');
     const revoke = async () => {
       if (disabled) return;
@@ -147,29 +165,13 @@ export function PlanetConnections({ data, bot, busy, update, back }: Props) {
     const scopes = status?.grants.find(
       (g) => g.provider === service.provider
     )?.scopes;
-    const sections: SettingsSectionModel[] = [
-      {
-        key: 'access',
-        title: 'Bot access',
-        rows: [...data.bots]
-          .sort(
-            (a, b) =>
-              a.nickname.localeCompare(b.nickname) || a.id.localeCompare(b.id)
-          )
-          .map((target) => ({
-            key: target.id,
-            title: target.nickname || target.id,
-            subtitle: target.nickname ? target.id : undefined,
-            leading: { kind: 'contact', contactId: target.id },
-            disabled: disabled || !permission(target, service),
-            toggle: accessToggle(target, service, update),
-            testID: `ServiceAccess:${target.id}`,
-          })),
-        footer: data.bots.length
-          ? 'Access applies only in private conversations. These tools can read or change data on your account. Each bot’s approval policy still applies.'
-          : 'Create a bot in My bots to give it access.',
-      },
-    ];
+    const sections = connectionAccessSections(
+      data,
+      service,
+      disabled,
+      update,
+      setReview
+    );
     if (scopes)
       sections.push({
         key: 'scopes',
@@ -242,7 +244,12 @@ export function PlanetConnections({ data, bot, busy, update, back }: Props) {
             testID: `BotConnector:${s.id}`,
           }
         : {
-            value: allowed.length === 1 ? '1 bot' : `${allowed.length} bots`,
+            value:
+              s.mode === 'all'
+                ? 'All my bots'
+                : allowed.length === 1
+                  ? '1 bot'
+                  : `${allowed.length} bots`,
             onPress: () => setSelected(s.permission),
             testID: `PlanetService:${s.id}`,
           }),
@@ -256,9 +263,13 @@ export function PlanetConnections({ data, bot, busy, update, back }: Props) {
         ? `Access for ${planetBotLabel(current, data.bots)}`
         : 'Connected',
       rows: services.map(row),
-      footer: current
-        ? 'Allow this bot to use the selected services in your private conversations. Access can include reading and changing data.'
-        : 'Choose a service to manage access. New bots start with no access.',
+      footer: allByDefault
+        ? current
+          ? 'Turning off this bot keeps access for other bots. Manage connections to choose workspaces and access for future bots.'
+          : 'Choose a connection to manage which bots and workspaces can use it.'
+        : current
+          ? 'Allow this bot to use the selected services in your private conversations. Access can include reading and changing data.'
+          : 'Choose a service to manage access. New bots start with no access.',
     });
   const options: SettingsRowModel[] = [];
   if (current && services.length)
@@ -285,7 +296,9 @@ export function PlanetConnections({ data, bot, busy, update, back }: Props) {
       ? 'OAuth needs the OAuth and MCP Proxy agents running on your planet. You can still add an HTTPS server.'
       : !providers.length && !initialLoading
         ? 'No sign-in providers are available on this planet. You can add an HTTPS MCP server above.'
-        : 'Sign in once on your planet. You choose which bots can use the account.',
+        : allByDefault
+          ? 'New connections give all current and future bots access in DMs. Choose workspaces separately. Review access after reconnecting an expired service.'
+          : 'Sign in once on your planet. You choose which bots can use the account.',
   });
   return (
     <BotSettingsScreenView

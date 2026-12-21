@@ -89,9 +89,11 @@ export function rosterSections(
             ]
           : []),
       ],
-      footer: data.services
-        ? 'New bots inherit global memory. Access to services starts off.'
-        : 'New bots inherit global memory.',
+      footer: data.serviceWorkspaces
+        ? 'New bots inherit global memory and connections set to All my bots.'
+        : data.services
+          ? 'New bots inherit global memory. Access to services starts off.'
+          : 'New bots inherit global memory.',
     },
     {
       key: 'bots',

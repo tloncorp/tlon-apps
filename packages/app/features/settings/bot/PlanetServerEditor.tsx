@@ -27,9 +27,15 @@ function validEndpoint(value: string) {
 export function PlanetServerEditor({
   add,
   close,
+  allBots,
 }: {
-  add: (name: string, url: string, secret: string) => Promise<void>;
-  close: () => void;
+  add: (
+    name: string,
+    url: string,
+    secret: string
+  ) => Promise<string | undefined>;
+  close: (permission?: string) => void;
+  allBots: boolean;
 }) {
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
@@ -47,8 +53,8 @@ export function PlanetServerEditor({
     const token = secret.trim();
     setSecret('');
     try {
-      await add(name.trim(), url.trim(), token);
-      close();
+      const permission = await add(name.trim(), url.trim(), token);
+      close(permission);
     } catch {
       setError(true);
     }
@@ -103,7 +109,9 @@ export function PlanetServerEditor({
         placeholder: 'Token',
         maxLength: 8192,
       },
-      'The planet sends this token with requests. Bots receive tool results only. Access starts off for all bots.'
+      allBots
+        ? 'Your planet keeps the token. All current and future bots can use this server. Choose specific bots and workspaces after adding it.'
+        : 'The planet sends this token with requests. Bots receive tool results only. Access starts off for all bots.'
     ),
   ];
   if (error)

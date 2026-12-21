@@ -8,6 +8,7 @@ import {
   workspaceSections,
 } from '../features/settings/bot/PlanetBotWorkspaces';
 import { PlanetBotEditor } from '../features/settings/bot/PlanetBotEditor';
+import { connectionAccessSections } from '../features/settings/bot/planetConnectionAccess';
 import {
   permissions,
   rosterSections,
@@ -60,6 +61,29 @@ const seated = {
   },
 };
 const noop = () => {};
+
+const service = {
+  id: 'oauth-github',
+  permission: 'oauth/github/demo',
+  name: 'GitHub',
+  provider: 'github',
+  mode: 'selected' as const,
+  workspaces: ['~zod/review'],
+  enabled: false,
+};
+const connections: VirtualBots = {
+  ...example,
+  services: [service],
+  bots: example.bots.map((bot) => ({
+    ...bot,
+    policy: 'allow',
+    connectors: [{ ...service, enabled: bot.id === scout.id }],
+  })),
+  serviceWorkspaces: [
+    { id: '~zod/review', title: 'Code review', audience: 'one', others: [] },
+    { id: '~zod/roadmap', title: 'Roadmap', audience: 'two', others: ['~nec'] },
+  ],
+};
 
 function ModelField() {
   const [provider, setProvider] = useState<BotProvider>('openai-device');
@@ -125,6 +149,18 @@ function ModelField() {
 }
 export default {
   Model: <ModelField />,
+  ConnectionAccess: (
+    <SettingsList
+      maxWidth={600}
+      sections={connectionAccessSections(
+        connections,
+        service,
+        false,
+        noop,
+        noop
+      )}
+    />
+  ),
   Workspaces: (
     <SettingsList
       maxWidth={600}

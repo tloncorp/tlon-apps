@@ -144,7 +144,7 @@ async function loadPlanet() {
   return planet;
 }
 
-it('opens the newly confirmed account without granting access or following a replacement', async () => {
+it('shows the all-bots default before sign-in and opens the confirmed grant without replaying it', async () => {
   vi.useFakeTimers();
   vi.mocked(openOAuthUrl).mockResolvedValueOnce({ type: 'opened' });
   const planet = planetClient();
@@ -156,10 +156,13 @@ it('opens the newly confirmed account without granting access or following a rep
     permission: 'oauth/calendar/read',
     provider: 'calendar',
     enabled: true,
+    mode: 'all' as const,
+    workspaces: [],
   };
   const data: api.VirtualBots = {
     owner: '~zod',
     oauth: true,
+    serviceWorkspaces: [],
     services: [],
     bots: [],
     global: [],
@@ -179,6 +182,9 @@ it('opens the newly confirmed account without granting access or following a rep
     tree = create(screen([]));
   });
   const catalog = () => tree.root.findByProps({ title: 'Connections' });
+  expect(catalog().props.accessSections[0].footer).toContain(
+    'all current and future bots'
+  );
   await act(async () => {
     await catalog().props.onConnectProvider(calendar.id);
   });
@@ -190,9 +196,12 @@ it('opens the newly confirmed account without granting access or following a rep
   });
   expect(refresh).toHaveBeenCalledWith(true);
   act(() => tree.update(screen([linked])));
-  expect(
-    tree.root.findByProps({ title: 'Calendar' }).props.sections[0].title
-  ).toBe('Bot access');
+  const access = tree.root.findByProps({ title: 'Calendar' }).props.sections[0];
+  expect(access.title).toBe('Bot access');
+  expect(access.rows[0]).toMatchObject({
+    title: 'All my bots',
+    selected: true,
+  });
   act(() =>
     tree.update(screen([{ ...linked, permission: 'oauth/calendar/new' }]))
   );
