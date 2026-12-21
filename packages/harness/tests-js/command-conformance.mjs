@@ -35,7 +35,7 @@ async function make(name) {
   const { sessionId } = await client.call('session/new', { name })
   sessions.push(sessionId)
   await client.call('harness/session/configure', { sessionId, config: {
-    url, model: 'fixture-model', key: '', headers: [], 'max-context': 123456,
+    url, model: 'fixture-model', key: '', headers: [], 'max-context': 800000,
     system: 'Keep my instructions.', tools: [],
   } })
   return sessionId

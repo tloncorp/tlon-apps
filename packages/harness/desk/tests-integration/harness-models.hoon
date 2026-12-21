@@ -1747,6 +1747,14 @@
         'the openai model list did not load (the request was cancelled).'
     ==
   (ex-equal !>((last-reply after 'local')) !>(`reply))
+++  settings-rpc
+  |=  [method=@t params=@t]
+  %+  do-acp-frame  2
+  %-  en:json:html
+  %-  pairs:enjs:format
+  :~  ['jsonrpc' %s '2.0']  ['id' %n '2']  ['method' %s method]
+      ['params' (need (de:json:html params))]
+  ==
 ++  test-a-settings-edit-cannot-send-a-pending-model-command-to-inference
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1754,9 +1762,9 @@
   ;<  ~  bind:m  (start fixture)
   ;<  cards=(list card)  bind:m  (prompt 1 'local' '/model openai/gpt-a')
   ;<  r=http-card:renew  bind:m  (one cards)
-  =/  own  (pin:hl default-config)
   ;<  edited=(list card)  bind:m
-    (do-poke %harness-action-1 !>(`action:h`[%config 'local' own(system 'Updated')]))
+    %+  settings-rpc  'harness/session/configure'
+    '{"sessionId":"local","config":{"system":"Updated","tools":["web"],"headers":[]}}'
   ;<  ~  bind:m  (ex-equal !>((turns edited)) !>(~))
   ;<  waiting=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.waiting) 'local')) !>(&))
@@ -1765,7 +1773,103 @@
   ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.after) 'local')) !>(|))
   =/  view  (play:hl log:(~(got by sessions.after) 'local'))
   ;<  ~  bind:m  (ex-equal !>(system.config.view) !>('Updated'))
-  (ex-equal !>(model:(chosen after 'local')) !>('gpt-a'))
+  ;<  ~  bind:m  (ex-equal !>(prompt-pinned.view) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(tools.config.view) !>(~[%web]))
+  ;<  ~  bind:m  (ex-equal !>(model:(chosen after 'local')) !>('gpt-a'))
+  ;<  *  bind:m  (prompt 3 'local' '/model')
+  ;<  done=current-state  bind:m  get-state
+  (ex-equal !>((lent (items-of done 'local'))) !>(4))
+++  ex-settings-win
+  |=  reset=?
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  cards=(list card)  bind:m  (prompt 1 'local' '/model vendor/old')
+  ;<  r=http-card:renew  bind:m  (one cards)
+  ;<  *  bind:m
+    ?:  reset
+      (settings-rpc 'harness/session/use-default-model' '{"sessionId":"local"}')
+    %+  settings-rpc  'harness/session/configure'
+    '{"sessionId":"local","config":{"model":"vendor/new","tools":[]}}'
+  ;<  edited=current-state  bind:m  get-state
+  =/  selected  model:config:(play:hl log:(~(got by sessions.edited) 'local'))
+  ;<  ~  bind:m  (ex-equal !>(?~(selected '' model.u.selected)) !>(?:(reset '' 'vendor/new')))
+  ;<  *  bind:m  (answer-with r (catalog-of ~['vendor/old']))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.after) 'local')) !>(|))
+  (ex-equal !>(model:config:(play:hl log:(~(got by sessions.after) 'local'))) !>(selected))
+++  test-a-late-catalog-respects-a-reset-from-settings
+  (eval-mare (ex-settings-win &))
+++  test-a-late-catalog-respects-a-new-model-on-the-same-provider
+  (eval-mare (ex-settings-win |))
+++  test-a-local-choice-supersedes-a-chat-check-on-the-same-provider
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  chat=(list card)  bind:m  (hear 'source' 'alice' 'ask' '/model openai/gpt-a')
+  ;<  older=http-card:renew  bind:m  (one chat)
+  ;<  local=(list card)  bind:m  (send 'source' '/model openai/gpt-b')
+  ;<  newer=http-card:renew  bind:m  (one local)
+  ;<  *  bind:m  (answer-with newer (catalog-of ~['gpt-b']))
+  ;<  *  bind:m  (answer-with older (catalog-of ~['gpt-a']))
+  ;<  after=current-state  bind:m  get-state
+  (ex-equal !>(model:(chosen after 'source')) !>('gpt-b'))
+++  ex-replaced-key
+  |=  chat=?
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  =/  sid  ?:(chat 'source' 'local')
+  ;<  asked=(list card)  bind:m
+    ?:  chat  (hear sid 'alice' 'ask' '/model openai/gpt-a')
+    (prompt 1 sid '/model openai/gpt-a')
+  ;<  r=http-card:renew  bind:m  (one asked)
+  ;<  *  bind:m
+    (settings-rpc 'harness/credential/set' '{"provider":"openai","key":"replacement"}')
+  ;<  *  bind:m  (answer-with r (catalog-of ~['gpt-a']))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.after) sid)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((chosen after sid)) !>((chosen fixture sid)))
+  =/  reason  (unchecked:command 'the credential changed while its models loaded')
+  (ex-equal !>((last-reply after sid)) !>(`reason))
+++  test-an-acp-check-cannot-use-the-previous-accounts-catalog
+  (eval-mare (ex-replaced-key |))
+++  test-a-chat-check-cannot-use-the-previous-accounts-catalog
+  (eval-mare (ex-replaced-key &))
+++  test-reset-all-also-supersedes-a-pending-pin-while-following-defaults
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =/  cfg  (pin:hl defaults.s)
+  =.  sessions.s
+    (~(put by sessions.s) 'local' [~[[%config-replaced cfg(model ~)]] 1])
+  ;<  ~  bind:m  (start s)
+  ;<  asked=(list card)  bind:m  (prompt 1 'local' '/model openai/gpt-a')
+  ;<  r=http-card:renew  bind:m  (one asked)
+  ;<  *  bind:m  (settings-rpc 'harness/models/reset' '{}')
+  ;<  *  bind:m  (answer-with r (catalog-of ~['gpt-a']))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.after) 'local')) !>(|))
+  (ex-equal !>(model:config:(play:hl log:(~(got by sessions.after) 'local'))) !>(~))
+++  test-a-stale-chat-refusal-cannot-answer-a-newer-acp-check
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  chat=(list card)  bind:m  (hear 'source' 'alice' 'ask' '/model openai/gpt-a')
+  ;<  older=http-card:renew  bind:m  (one chat)
+  ;<  *  bind:m  (settings-rpc 'harness/credential/set' '{"provider":"openai","key":""}')
+  ;<  acp=(list card)  bind:m  (prompt 3 'source' '/model vendor/new')
+  ;<  newer=http-card:renew  bind:m  (one acp)
+  ;<  *  bind:m  (answer-with older (catalog-of ~['gpt-a']))
+  ;<  waiting=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.waiting) 'source')) !>(&))
+  ;<  *  bind:m  (answer-with newer (catalog-of ~['vendor/new']))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.after) 'source')) !>(|))
+  (ex-equal !>(model:(chosen after 'source')) !>('vendor/new'))
 ++  test-a-late-catalog-cannot-undo-a-local-reset
   %-  eval-mare
   =/  m  (mare ,~)

@@ -93,6 +93,7 @@
       references=(map session-id:h [id=input-id:h body=@t])
       unseen=(map session-id:h input-id:h)
       trace-clocks=active:observe
+      model-checks=(map session-id:h [id=input-id:h identity=@uv])
       scheduler-load=(unit card)
       schedule-delays=delays:observe
       heartbeat-wake=(unit @da)
@@ -250,6 +251,7 @@
         =.  browser-images  ~
         =.  codex-catalog  ~
         =.  codex-refresh  ~
+        =.  model-checks  ~
         =.  trace-clocks  ~
         =.  schedule-delays  ~
         =/  beat=@da  (add now.bowl ~h1)
@@ -5468,6 +5470,7 @@
   ::  Keep this conversation's instructions, history and tool authority.
   =/  config  config:(play:hl log.u.current)
   =.  model.config  ~
+  =.  model-checks  (~(del by model-checks) u.sid)
   =^  configured  state  (handle-action [%config u.sid config])
   =/  in-use  config:(replay log:(need-session u.sid))
   (acp-respond rpc configured (session-config-json:hj config in-use))
@@ -5918,6 +5921,11 @@
     ?.  ?=(%& -.credential)  ~
     `[& provider.p.change 1 p.credential]
   ?^  catalog
+    ::  Only the latest admitted choice can use its lookup. Keep the
+    ::  account fingerprint out of the command history and hand queue.
+    =?  model-checks  check.u.catalog
+      =/  identity  (identity:model-context provider-keys credential.request.u.catalog)
+      (~(put by model-checks) sid [id.input.event identity])
     ?:  ?=(%hand -.source)  (models-fetch sid session id.input.event u.catalog)
     =/  request  request.u.catalog
     =/  url  (need (endpoint:model-context credential.request))
@@ -6042,6 +6050,12 @@
     %+  snoc
       (weld events events.result)
     [%command-completed id.input.event name.u.parsed-command body.result]
+  =?  model-checks
+    ?&  ?=(^ parsed-command)
+        =(['model' 'default'] u.parsed-command)
+        (lien events |=(e=event:h ?=(%config-replaced -.e)))
+    ==
+    (~(del by model-checks) sid)
   =^  recorded  session  (record-all sid session events)
   =^  driven  state  (drive-put sid session)
   [(weld recorded driven) state]
@@ -6252,11 +6266,19 @@
     :+  %info  'harness.models.delivered'
     [['provider' %s provider.u.asked] ['page' %n (scot %ud u.page)] ~]
   [:(weld recorded driven ~[delivered]) state]
-::  Recompute the proposed config at commit time. A route change while
-::  waiting invalidates the previous catalog's answer.
+::  Consume a check only for the input that started it. A delayed reply
+::  must leave a newer lookup intact, including across clients.
+::
+++  take-model-check
+  |=  [sid=session-id:h id=input-id:h]
+  ^-  [(unit @uv) _model-checks]
+  =/  check  (~(get by model-checks) sid)
+  ?.  &(?=(^ check) =(id id.u.check))  `model-checks
+  [`identity.u.check (~(del by model-checks) sid)]
+::  Recompute the proposed config at commit time, including for queued hands.
 ::
 ++  model-verdict
-  |=  $:  arg=@t  =view:h  required=?  provider=@t
+  |=  $:  identity=(unit @uv)  arg=@t  =view:h  required=?  provider=@t
           slot=?(%listed %unlisted %unchecked)  detail=@t
       ==
   ^-  [verdict=@t own=(unit session-config:h) body=@t]
@@ -6266,6 +6288,9 @@
   ?:  ?=(%| -.catalog)  ['unchecked' ~ (unchecked:command p.catalog)]
   ?:  |(!=(provider provider.p.change) &(?=(%listed slot) !=(detail p.catalog)))
     ['unchecked' ~ (unchecked:command 'the provider changed while its models loaded')]
+  ?~  identity  ['superseded' ~ 'Model unchanged. The selection is no longer current.']
+  ?.  =(u.identity (identity:model-context provider-keys p.catalog))
+    ['unchecked' ~ (unchecked:command 'the credential changed while its models loaded')]
   ?-  slot
     %listed  ['listed' `own.p.change (model-set:command config.p.change)]
     %unlisted  ['unlisted' ~ (unlisted:command provider)]
@@ -6278,7 +6303,7 @@
   |=  log=(list event:h)
   ^-  (unit [id=input-id:h arg=@t])
   ?~  log  ~
-  ?:  ?=(?(%config-replaced %prompt-suffix) -.i.log)  $(log t.log)
+  ?:  ?=(?(%config-replaced %prompt-suffix %prompt-pinned) -.i.log)  $(log t.log)
   ?.  ?=(%input-received -.i.log)  ~
   =/  input  input.i.log
   ?.  &(?=(?(%acp %poke) -.source.input) ?=(%user -.item.input))  ~
@@ -6294,6 +6319,7 @@
   =/  found  (~(get by sessions) sid)
   ?~  found  `state
   =/  session  u.found
+  =^  identity  model-checks  (take-model-check sid id)
   =/  choice  (pending-direct-model log.session)
   ?.  &(?=(^ choice) =(id id.u.choice))  `state
   =/  slot
@@ -6302,7 +6328,7 @@
     ?:((lien p.ids |=(name=@t =(name asked))) %listed %unlisted)
   =/  result
     %:  model-verdict
-      arg.u.choice  (replay log.session)  (source-zdr sid log.session)
+      identity  arg.u.choice  (replay log.session)  (source-zdr sid log.session)
       provider  slot  ?:(?=(%| -.ids) p.ids credential)
     ==
   =/  changed=(list event:h)  ?~(own.result ~ ~[[%config-replaced u.own.result]])
@@ -6334,12 +6360,15 @@
     (settle-silent sid)
   ?.  (speaker-configures sid source.input.event |)  (settle-silent sid)
   =/  required  (source-zdr sid log.session)
-  ?:  (model-superseded sid (replay log.session) required u.original)  (settle-silent sid)
+  =^  identity  model-checks  (take-model-check sid id.asked)
+  ::  Even a refusal would append an answer to the direct client's prompt.
+  ?:  &(?=(~ identity) ?=(^ (pending-direct-model log.session)))  (settle-silent sid)
   =/  result
     %:  model-verdict
-      arg.u.parsed  (replay log.session)  required
+      identity  arg.u.parsed  (replay log.session)  required
       provider.asked  slot.asked  body.item.input.event
     ==
+  ?:  =('superseded' verdict.result)  (settle-silent sid)
   =?  body.result  =('unlisted' verdict.result)
     (rap 3 body.result ' Send /models ' provider.asked ' to see available models.' ~)
   =/  changed=(list event:h)  ?~(own.result ~ ~[[%config-replaced u.own.result]])
@@ -6353,27 +6382,6 @@
     :+  %info  'harness.models.model-checked'
     [['provider' %s provider.asked] ['verdict' %s verdict.result] ~]
   [:(weld recorded driven ~[checked]) state]
-::  Whether .sid heard a /model command after .original that changes its
-::  model: not cancelled, from a speaker who may change it, and not refused
-::  against .view.
-::  A pending /model records nothing, so its observation's time orders it.
-::
-++  model-superseded
-  |=  [sid=session-id:h =view:h source=? original=observation:hh]
-  ^-  ?
-  %-  ~(any by observations.hands)
-  |=  newer=observation:hh
-  ?.  (gth at.newer at.original)  |
-  ?:  ?=(?(%cancelled %failed) phase.newer)  |
-  =/  config  (~(get by bindings.hands) binding.newer)
-  ?~  config  |
-  ?.  =(sid sid.u.config)  |
-  =/  parsed  (parse:command text.newer)
-  ?~  parsed  |
-  ?.  (changes-model:command u.parsed view defaults source credential-saved)  |
-  %^  speaker-configures  sid
-    [%hand binding.newer hand.u.config address.u.config event.newer actor.newer]
-  |
 ++  models-reserved  'The models/ event prefix is reserved for Harness'
 ::  End the hand's active input in .sid with nothing recorded or published.
 ::
@@ -6947,6 +6955,7 @@
   =.  sessions  (~(del by sessions) sid)
   =.  schedule-checkpoints  (~(del by schedule-checkpoints) sid)
   =.  long-contexts  (~(del in long-contexts) sid)
+  =.  model-checks  (~(del by model-checks) sid)
   ::  End the pending ACP request and close session subscriptions.
   =/  prompt  (~(get by acp-prompts) sid)
   =?  cards  ?=(^ prompt)
@@ -6984,6 +6993,11 @@
   ^-  (quip card _state)
   ?>  ?=(%config -.action)
   =/  session  (need-session sid.action)
+  =?  model-checks
+    ?&  (~(has by model-checks) sid.action)
+        !=(model.config.action model:config:(play:hl log.session))
+    ==
+    (~(del by model-checks) sid.action)
   =^  recorded  session
     (record-all sid.action session ~[[%config-replaced config.action]])
   =^  driven  state
@@ -8070,10 +8084,17 @@
       =/  [sid=session-id:h session=session:h]  i.remaining
       =/  own  config:(play:hl log.session)
       ?-  (model-reset sid session own)
-        ?(%follows %keeps)  $(remaining t.remaining)
+          %follows
+        ::  There is no pin to count yet, but a pending choice can create one.
+        =?  model-checks
+          &(!dry (~(has by model-checks) sid) !(keeps-model sid session own))
+          (~(del by model-checks) sid)
+        $(remaining t.remaining)
+        %keeps  $(remaining t.remaining)
         %refused  $(remaining t.remaining, refused +(refused))
           %reset
         ?:  dry  $(remaining t.remaining, reset +(reset))
+        =.  model-checks  (~(del by model-checks) sid)
         =^  recorded  session
           (record-all sid session ~[[%config-replaced own(model ~)]])
         =.  sessions  (~(put by sessions) sid session)

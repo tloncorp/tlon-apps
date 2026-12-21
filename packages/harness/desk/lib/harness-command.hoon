@@ -359,19 +359,6 @@
       max-context  ?:(&(!switch =(model model.config)) max-context.config fallback-context:policy)
     ==
   [%& resulting model config own.view(model `(model-of:hl config))]
-::  Whether .parsed is a /model command that changes the conversation's
-::  model against .view, rather than showing it or being refused.
-++  changes-model
-  |=  [parsed=command view=view:h defaults=config:h source=? has-credential=$-(@t ?)]
-  ^-  ?
-  ?.  =('model' name.parsed)  |
-  ?:  (choosing parsed)
-    =/  change  (change-model arg.parsed view defaults source has-credential)
-    ?:  ?=(%| -.change)  |
-    =/  catalog  (catalog-for p.change has-credential)
-    ?=(%& -.catalog)
-  =/  result  (run parsed view defaults source has-credential)
-  ?=(^ config.result)
 ++  model-set
   |=  =config:h
   (cat 3 'Model set to: ' (model-label config))

@@ -63,7 +63,10 @@ the conversation's instructions, history and tool permissions.
 selected provider's catalog. This applies to hands, ACP and the local UI.
 An unlisted ID, including an alias or routing suffix, leaves the current
 settings unchanged. The same applies if the catalog cannot be read or the
-provider changes during the check. Use `/models <provider>` from a hand to
+provider or credential changes during the check. A later model choice or
+reset in the same conversation supersedes an earlier lookup across clients.
+Editing the system prompt or tool grants leaves the lookup active.
+Use `/models <provider>` from a hand to
 find a listed ID. For custom endpoints, configure the model in Settings.
 `/model default` works without a catalog lookup. The provider can still
 reject a listed model when the conversation sends a real request.
