@@ -13,6 +13,7 @@ export * from './rosterPagesSupport';
 export * from './stewardPromptsSupport';
 export * from './taskRunsSupport';
 export * from './stewardBotsSupport';
+export * from './botCommandsSupport';
 export * from './projectWorkspace';
 export * from './workspaceActivity';
 export * from './tabBarPins';

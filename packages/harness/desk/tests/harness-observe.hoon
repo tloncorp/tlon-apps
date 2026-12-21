@@ -64,6 +64,22 @@
       (expect !>(?=(^ (summary:observe [%halted 'private']))))
       (expect !>(?=(^ (summary:observe [%cancelled ~ ~ 'private']))))
   ==
+++  test-provider-bodies-and-tool-output-never-become-span-text
+  =/  raw  'http error 401: Authorization: Bearer PRIVATE_KEY PRIVATE_REASONING'
+  =/  fingerprint  (scot %uv (sham raw))
+  ;:  weld
+      %+  expect-eq
+        !>  ^-  log-data:l
+            :~  ['error_message' %s (public-message:failure raw)]
+                ['http_status' %n '401']
+                ['failure_stage' %s 'inference']
+                ['error_fingerprint' %s fingerprint]
+            ==
+      !>((failure-detail:observe 'inference' raw))
+      %+  expect-eq
+        !>(`log-data:l`~[['failure_stage' %s 'tool'] ['error_fingerprint' %s fingerprint]])
+      !>((failure-detail:observe 'tool' raw))
+  ==
 ++  test-card-uses-shared-sink-without-private-session-name
   =/  =bowl:gall  *bowl:gall
   =.  bowl  bowl(our ~zod)
@@ -276,6 +292,32 @@
         !>([kind='invalid_arg' arg=~])
       !>((classify-tool-error:observe 'error: invalid arguments or unavailable native state for action "history"'))
   ==
+++  test-tool-execution-pairs-tlon-error-kind-with-safe-field
+  =/  b=bowl:gall  *bowl:gall
+  =.  b  b(our ~zod, now ~2026.9.17)
+  =/  failed
+    |=  [name=@t message=@t]
+    =/  t=tool:observe  [1 now.b [name 'search_notes' ~] 'model' '']
+    =/  cards  (tool-end:observe b 'sid' 1 'call' t `message)
+    fields:(snag 0 (told cards))
+  =/  data  (failed 'tlon' 'error: invalid_arg(cursor) PRIVATE')
+  =/  other  (failed 'http_fetch' 'error: invalid_arg(cursor) PRIVATE')
+  ;:  weld
+      (expect-eq !>([%s 'invalid_arg']) !>((~(got by data) 'error_kind')))
+      (expect-eq !>([%s 'cursor']) !>((~(got by data) 'arg')))
+      (expect-eq !>(|) !>((~(has by other) 'arg')))
+  ==
+++  test-tlon-error-fields-exclude-values-and-untrusted-names
+  =/  field  tlon-error-field:observe
+  %-  expect
+  !>  ?&  =(`'notebook' (field 'error: invalid_arg(notebook) PRIVATE'))
+          =(`'revision' (field 'error: missing required argument "revision"; PRIVATE'))
+          =(`'action' (field 'error: invalid_arg(action) unknown Tlon action'))
+          =(~ (field 'error: invalid_arg(PRIVATE)'))
+          =(~ (field 'error: invalid_arg(query_PRIVATE)'))
+          =(~ (field 'error: missing required argument "PRIVATE"'))
+          =(~ (field 'other error: invalid_arg(query)'))
+      ==
 ++  test-turn-rollup-totals-tokens-and-classifies-tool-recovery
   =/  call-a=tool-call:h  ['c1' 'tlon' '{"action":"history"}']
   =/  call-b=tool-call:h  ['c2' 'tlon' '{"action":"history"}']
@@ -455,19 +497,25 @@
   ;:  weld
       %+  expect-eq
         !>(['dm' 'owner' |])
-      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'dm/~nec' 'e' '~nec'] `~nec) |))
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'dm/~nec' 'e' '~nec'] ~) |))
       %+  expect-eq
         !>(['thread' 'member' |])
-      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'dm/~bus/~bus/~2026.1.1' 'e' '~bus'] `~bus) |))
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'dm/~bus/~bus/~2026.1.1' 'e' '~bus'] ~) |))
       %+  expect-eq
         !>(['group' 'member' |])
-      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'chat/~nec/general' 'e' '~bus'] `~bus) |))
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'chat/~nec/general' 'e' '~bus'] ~) |))
       %+  expect-eq
         !>(['thread' 'system' |])
-      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'chat/~nec/general/~2026.1.1' 'e' '~nec'] `~nec) &))
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'chat/~nec/general/~2026.1.1' 'e' '~nec'] ~) &))
       %+  expect-eq
         !>(['club' 'member' |])
-      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'club/0v1.abc' 'e' '~bus'] `~bus) |))
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'club/0v1.abc' 'e' '~bus'] ~) |))
+      %+  expect-eq
+        !>(['dm' 'system' |])
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'dm/~nec' 'e' '~zod'] ~) |))
+      %+  expect-eq
+        !>(['thread' 'owner' |])
+      !>((turn-surface-role:observe ~zod is-owner (mk [%hand 'b' 'tlon' 'chat/~bus/general/~2026.1.1' 'e' '~nec'] ~) |))
       %+  expect-eq
         !>(['internal' 'subagent' &])
       !>((turn-surface-role:observe ~zod is-owner (mk [%subagent 'parent' 'call'] ~) |))

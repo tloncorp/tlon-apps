@@ -9,6 +9,7 @@ import {
   getDeskSupportsTaskRunsState,
   getDeskSupportsStewardBotsState,
   getDeskKeepsDiscoveryCursorState,
+  getDeskSupportsBotCommandsState,
   getDeskSupportsVenter,
   getDeskSupportsVenterState,
   poke,
@@ -117,6 +118,7 @@ const GUARD_FNS: Record<GuardName, () => boolean | null> = {
   deskSupportsTaskRuns: () => getDeskSupportsTaskRunsState(),
   deskSupportsStewardBots: () => getDeskSupportsStewardBotsState(),
   deskKeepsDiscoveryCursor: () => getDeskKeepsDiscoveryCursorState(),
+  deskSupportsBotCommands: () => getDeskSupportsBotCommandsState(),
   deskSupportsVenter: () => getDeskSupportsVenterState(),
 };
 

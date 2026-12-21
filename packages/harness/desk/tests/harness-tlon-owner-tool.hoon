@@ -175,7 +175,8 @@
         ['group' %s '~lux/test']  ['title' %s 'Plans']
     ==
   ::
-    %+  expect-eq  !>(~)
+    %+  expect-eq
+      !>((refused 'error: invalid_arg(group) account=owner requires an owner-hosted group.'))
     !>  %-  run
     :~  ['account' %s 'owner']  ['action' %s 'create_bucket']  ['group' %s '~lux/test']
         ['name' %s 'files']  ['title' %s 'Files']
@@ -247,7 +248,8 @@
         ['title' %s 'Plans']  ['readers' %s '["editors"]']
     ==
   ::
-    %+  expect-eq  !>(~)
+    %+  expect-eq
+      !>((refused 'error: invalid_arg(writers) supply a JSON-array string of role IDs from list_roles'))
     !>  %-  run
     :~  ['account' %s 'owner']  ['action' %s 'create_bucket']  ['group' %s '~nec/taken']
         ['name' %s 'files']  ['title' %s 'Files']  ['writers' %s '["editors"]']
