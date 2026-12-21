@@ -772,8 +772,25 @@ test('a preview goes through local visibility checks and disappears on leaving t
 
 test('substring From filter keeps indexed hits from unprofiled ship IDs', async () => {
   testPeople = [{ id: '~zod', name: 'Nec', blocked: false }];
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ['searchDirectory'] });
+  });
+  await advance(10);
   vi.mocked(searchIndex).mockResolvedValueOnce({
     hits: [
+      {
+        kind: 'message',
+        id: '8',
+        channelId: chat.id,
+        score: 10000,
+        author: '~zod',
+        time: 10,
+        title: '',
+        context: '',
+        snippet: 'archive note from contact',
+        parentId: undefined,
+        parentAuthor: undefined,
+      },
       {
         kind: 'message',
         id: '9',
@@ -784,6 +801,19 @@ test('substring From filter keeps indexed hits from unprofiled ship IDs', async 
         title: '',
         context: '',
         snippet: 'archive note',
+        parentId: undefined,
+        parentAuthor: undefined,
+      },
+      {
+        kind: 'message',
+        id: '10',
+        channelId: chat.id,
+        score: 10000,
+        author: '~bus',
+        time: 8,
+        title: '',
+        context: '',
+        snippet: 'archive note from bus',
         parentId: undefined,
         parentAuthor: undefined,
       },
@@ -799,5 +829,5 @@ test('substring From filter keeps indexed hits from unprofiled ship IDs', async 
     { source: undefined, scope: undefined, since: 0 },
     5
   );
-  expect(current.results.map((hit) => hit.authorId)).toEqual(['~nec']);
+  expect(current.results.map((hit) => hit.authorId)).toEqual(['~zod', '~nec']);
 });

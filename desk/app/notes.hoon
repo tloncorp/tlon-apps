@@ -271,6 +271,7 @@
   ^+  cor
   =/  bak  (load -:!>(*any-state:load) +>.old-state.egg)
   =.  books  (~(uni by books:bak) books)
+  =.  recency  (~(uni by recency:bak) recency)
   =.  next-id  (max next-id next-id:bak)
   =.  published  (~(uni by published:bak) published)
   ::  Request records belong to their live HTTP IDs, watches and timers.

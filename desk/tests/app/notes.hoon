@@ -3749,4 +3749,37 @@
   =/  p2=batch:v1:se  (step.bf cursor.u.next.p1 64)
   ;<  ~  bind:m  (ex-equal !>((lent entries.p2)) !>(2))
   (ex-equal !>(next.p2) !>(`(unit frontier:v1:se)`~))
+::  +test-search-backfill-after-egg-restore
+::
+::  restoring a backup-only hosted notebook via %egg-any must populate
+::  .recency so search-backfill exports its unedited notes
+::
+++  test-search-backfill-after-egg-restore
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  init-zod
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl:gall b(now ~2026.1.5)))
+  ;<  *  bind:m  (poke-a [%create-notebook 'Backup'])
+  =/  f=flag:n  (nb-flag ~zod 'Backup' 1)
+  ;<  *  bind:m  (poke-a [%notebook f [%create-note 2 'Saved' 'restored body']])
+  ;<  sv=vase  bind:m  get-save
+  ::  re-init a fresh empty agent and restore the backup egg
+  ;<  ~  bind:m  init-zod
+  =/  live=$>(%live egg:gall)
+    %*  .  *$>(%live egg:gall)
+      old-state  [%| sv]
+    ==
+  =/  egg=egg-any:gall  [%20 live]
+  ;<  *  bind:m  (do-poke %egg-any !>(egg))
+  ;<  =cage  bind:m  (got-peek /x/v1/search-backfill)
+  =+  !<(bf=backfill:v1:se q.cage)
+  =/  seeds=(list frontier:v1:se)  $:seeds.bf
+  ;<  ~  bind:m  (ex-equal !>((lent seeds)) !>(1))
+  =/  s0=frontier:v1:se  (snag 0 seeds)
+  ;<  ~  bind:m  (ex-equal !>(recent.s0) !>(~2026.1.5))
+  =/  p1=batch:v1:se  (step.bf cursor.s0 64)
+  ;<  ~  bind:m  (ex-equal !>((lent entries.p1)) !>(1))
+  =/  e0=entry:v1:se  (snag 0 entries.p1)
+  (ex-equal !>(target.e0) !>(`target:v1:se`[%note f 3]))
 --
