@@ -45,11 +45,23 @@
 +$  archive-7  [%fleet-7 previous=archive-6 listening=listening:wr]
 +$  offline  (map @p (set @t))
 +$  archive-8  [%fleet-8 previous=archive-7 blocked=offline history=(map @p @da)]
+::  Selection belongs to the owner, even when the fleet is empty.
++$  sharing
+  $:  everyone=(set @t)
+      destinations=(map @t (map @t @uv))
+      accounts=(map @t @da)
+  ==
++$  archive-9
+  $:  %fleet-9
+      previous=archive-8
+      services=sharing
+      rooms=(map @uv evidence:wr)
+  ==
 +$  job
   $%  [%message msg=input:vb]
       [%notice msg=input:vb reply=@t]
       [%reaction target=@t msg=input:vb]
-      [%room msg=message:wr]
+      [%room msg=message:wr related=(unit citation:wr)]
       [%refresh-tasks ~]
       [%close sent=@da success=? external=@t]
       [%receipt id=@uv success=? external=@t]

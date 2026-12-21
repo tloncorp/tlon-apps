@@ -147,7 +147,7 @@
   ?.  &(|(=('basic' slot) (supported:providers slot)) (valid:providers model.cfg))  ~
   (pairs:enjs:format ~[['provider' %s slot] ['model' %s model.cfg]])
 ++  project
-  |=  [bowl=bowl:gall layer=source id=@uv]
+  |=  [bowl=bowl:gall layer=source id=@uv refs=(list citation:w)]
   ^-  (unit json)
   ?~  run=(lookup layer id)  ~
   =/  entry  (need (admitted layer id))
@@ -157,6 +157,15 @@
   =?  input  !=(id id.input)  input(id id, at at.obs.entry)
   =*  cut  span.u.run
   =/  base  (project:report silent input end.cut (scag size.cut end.cut) defaults.head)
+  =?  base  &(?=(^ room.layer) !=(~ refs))
+    =/  seat  (need room.layer)
+    =/  addr  address:(~(got by bindings.hands.head) sid.entry)
+    ?~  route=(route:tasks seat sid.entry addr)  base
+    =/  sources  (citations:~(. rooms bowl) seat parent.u.route refs)
+    =/  context  (need (get:j base 'context'))
+    =/  prior  (need (get:j context 'sources'))
+    ?>  ?=(%a -.prior)
+    (put:j base 'context' (put:j context 'sources' [%a (weld sources p.prior)]))
   =/  pub  (~(get by outbox.hands.head) id)
   =?  pub  &(?=(^ room.layer) ?=(^ pub) !=('' external.u.pub))
     `u.pub(external (cat 3 'room/' external.u.pub))

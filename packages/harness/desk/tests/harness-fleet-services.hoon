@@ -1,5 +1,5 @@
 ::  Owner registrations, bot grants, and the scoped MCP proxy protocol.
-/-  h=harness
+/-  h=harness, vf=harness-fleet
 /+  *test, svc=harness-fleet-services, fleet=harness-fleet,
     proxy=harness-fleet-proxy, wire=harness-provider-wire, effects=harness-effects
 |%
@@ -19,7 +19,7 @@
   =/  offline  (put:wire (live 'old' 'read') 'connected' [%b |])
   =/  grants=json
     [%a ~[connected expired offline (live 'notes' 'full') (live 'browser' '') (live 'notes_other' '')]]
-  (registry:svc ~ `grants)
+  (registry:svc ~ `grants ~)
 ++  test-only-a-removal-from-oauth-retires-consent
   =/  lost  !>([%grant-removed %reports])
   =/  kept  !>([%grant-added %reports 'ignored'])
@@ -29,8 +29,12 @@
           =(~ (removed:svc [%fact %noun lost]))
           =(~ (removed:svc [%fact %oauth-update kept]))
           =(~ (removed:svc [%fact %oauth-update renewed]))
+          =(`'reports' (added:svc [%fact %oauth-update kept]))
+          =(~ (added:svc [%fact %oauth-update renewed]))
+          =(~ (added:svc [%fact %oauth-update lost]))
+          =(~ (added:svc [%fact %noun kept]))
       ==
-++  test-sign-in-gives-no-bot-access
+++  test-unclaimed-or-changed-registration-gives-no-bot-access
   =/  servers  (registry 'read')
   =/  reports  (~(got by servers) 'oauth-reports')
   =/  key  (need (connector:fleet 'oauth-reports' reports))
@@ -44,7 +48,64 @@
           (~(has by allowed) 'oauth-reports')
           !(~(has by allowed) 'oauth-notes')
           =(0 ~(wyt by (approved-servers:fleet granted (registry 'write'))))
-          =(0 ~(wyt by (registry:svc allowed ~)))
+          =(0 ~(wyt by (registry:svc allowed ~ ~)))
+      ==
+++  test-a-second-account-with-identical-scopes-needs-new-consent
+  =/  entries=json  [%a ~[(live 'reports' 'read')]]
+  =/  before  (registry:svc ~ `entries (my ~[['reports' ~2026.1.1]]))
+  =/  after  (registry:svc ~ `entries (my ~[['reports' ~2026.1.2]]))
+  =/  key  (need (connector:fleet 'oauth-reports' (~(got by before) 'oauth-reports')))
+  =/  bot  fresh
+  =.  tools.bot  (~(put in tools.bot) key)
+  %-  expect
+  !>  ?&  =(before (approved-servers:fleet bot before))
+          =(~ (approved-servers:fleet bot after))
+          (~(has in (inventory:svc `entries)) 'reports')
+      ==
+++  test-workspace-grant-needs-the-exact-service-bot-workspace-and-members
+  =/  servers  (registry 'read')
+  =/  key  (need (connector:fleet 'oauth-reports' (~(got by servers) 'oauth-reports')))
+  =/  scout  fresh
+  =.  tools.scout  (~(put in tools.scout) key)
+  =/  enabled  (approved-servers:fleet scout servers)
+  =/  share  (share:svc *sharing:vf key 'one' 0v1 &)
+  =/  off  (share:svc share key 'one' 0v1 |)
+  %-  expect
+  !>  ?&  !=(~ enabled)
+          =(enabled (shared-servers:fleet share 'one' 0v1 servers))
+          =(~ (shared-servers:fleet share 'one' 0v1 (approved-servers:fleet fresh servers)))
+          =(~ (shared-servers:fleet share 'one' 0v1 (registry 'write')))
+          =(~ (shared-servers:fleet share 'one' 0v2 enabled))
+          =(~ (shared-servers:fleet share 'two' 0v1 enabled))
+          =(~ (shared-servers:fleet off 'one' 0v1 enabled))
+      ==
+++  test-member-change-or-withdrawn-invite-cannot-revive-old-consent
+  =/  key  'oauth/reports/1'
+  =/  access=sharing:vf  [(silt ~[key]) ~ ~]
+  =.  access  (share:svc access key 'one' 0v1 &)
+  =.  access  (share:svc access key 'two' 0v2 &)
+  =/  then  (retain-audiences:svc access (my ~[['one' 0v3] ['two' 0v2]]))
+  =/  back  (retain-audiences:svc then (my ~[['one' 0v1] ['two' 0v2]]))
+  %-  expect
+  !>  ?&  !(allowed:svc back key 'one' 0v1)
+          !(allowed:svc back key 'one' 0v3)
+          (allowed:svc back key 'two' 0v2)
+          (~(has in everyone.back) key)
+          =(~ destinations:(retain-audiences:svc access ~))
+      ==
+++  test-release-clears-only-this-provider-for-workspaces-and-future-bots
+  =/  key  'oauth/reports/1'
+  =/  keep  'oauth/reports-extra/2'
+  =/  access=sharing:vf  [(silt ~[key keep]) ~ ~]
+  =.  access  (share:svc access key 'one' 0v1 &)
+  =.  access  (share:svc access keep 'one' 0v1 &)
+  =/  revoked  (clear:svc access (prefix:svc 'reports') |)
+  %-  expect
+  !>  ?&  !(allowed:svc revoked key 'one' 0v1)
+          !(~(has in everyone.revoked) key)
+          (~(has in everyone.revoked) keep)
+          (allowed:svc revoked keep 'one' 0v1)
+          =(*sharing:vf (clear:svc revoked keep &))
       ==
 ++  test-registration-never-projects-headers-or-url
   =/  args
@@ -98,14 +159,33 @@
           ?=(~ (mole |.((catalog:proxy 'reports' call wrong))))
           ?=(~ (mole |.((catalog:proxy 'reports' discovery other))))
       ==
-++  test-only-a-private-moon-can-watch-the-local-proxy
+++  test-local-proxy-cards-route-to-the-exact-private-or-room-engine
   =/  watch=card:agent:gall
     [%pass /local-mcp/a/1/b %agent [~zod %mcp-proxy] %watch /http-response/local]
   =/  own  (route-card:fleet ~zod ~nec ~)
   =/  room  (route-card:fleet ~zod ~nec `0v1)
   %-  expect
   !>  ?&  ?=([~ %pass [%moon @ %local-mcp *] *] (own watch))
-          ?=(~ (room watch))
+          ?=([~ %pass [%room @ %local-mcp *] *] (room watch))
           ?=(~ ((route-card:fleet ~bud ~nec ~) watch))
+          ?=(~ ((route-card:fleet ~bud ~nec `0v1) watch))
+          ?=(~ (room [%pass /unexpected/a/1/b %agent [~zod %mcp-proxy] %watch /http-response/local]))
+          ?=(~ (room [%pass /local-mcp/a/1/b %agent [~zod %mcp-proxy] %watch /unexpected]))
+          ?=(~ (room [%pass /local-mcp/a/1/b %agent [~zod %mcp-proxy] %poke %other !>(~)]))
+          ?=([~ %pass [%room @ %local-mcp *] %agent * %leave ~] (room [%pass /local-mcp/a/1/b %agent [~zod %mcp-proxy] %leave ~]))
+      ==
+++  test-room-loopback-only-accepts-a-local-mcp-effect
+  =/  route  (route-card:fleet ~zod ~nec `0v1)
+  =/  poke
+    |=  [ship=@p a=action:h]
+    ^-  card:agent:gall
+    :*  %pass  /local-mcp-request/s/1/c  %agent  [ship %harness]
+        %poke  %harness-effect  !>(`effect:h`[1 a])
+    ==
+  =/  local=action:h  [%local-mcp 's' 'c']
+  %-  expect
+  !>  ?&  ?=([~ %pass [%room @ %local-mcp-request *] %agent [@ %harness] %poke %harness-room-mcp *] (route (poke ~zod local)))
+          ?=(~ (route (poke ~bud local)))
+          ?=(~ (route (poke ~zod [%cancel 's'])))
       ==
 --

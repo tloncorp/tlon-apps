@@ -1,7 +1,7 @@
 ::  Personal connections belong to the owner. Only the sanitized grant
 ::  list is needed here. The local proxy attaches the OAuth header.
 ::
-/-  h=harness
+/-  h=harness, vf=harness-fleet
 /+  j=harness-provider-wire, destination=harness-destination
 |%
 +$  servers  (map @t mcp-server:h)
@@ -31,8 +31,8 @@
   ?.  .^(? %gu /[our]/oauth/[now]/$)  ~
   ?.  .^(? %gu /[our]/mcp-proxy/[now]/$)  ~
   `.^(json %gx /[our]/oauth/[now]/grants/json)
-::  %oauth also sends grants on this wire. Recognize only a removal
-::  tag and provider id. Never decode or keep a credential-bearing fact.
+::  Read only grant lifecycle tags and provider ids on the %oauth wire.
+::  Never decode or keep the credential-bearing payload.
 ++  removed
   |=  =sign:agent:gall
   ^-  (unit @t)
@@ -41,8 +41,73 @@
   ?.  ?=([%grant-removed @] event)  ~
   ?.  (provider +.event)  ~
   `+.event
+::  +added: read the id only, including on an initial subscription fact
+::
+++  added
+  |=  =sign:agent:gall
+  ^-  (unit @t)
+  ?.  &(?=(%fact -.sign) =(%oauth-update p.cage.sign))  ~
+  =/  event  q.q.cage.sign
+  ?.  ?=([%grant-added @ *] event)  ~
+  ?.  (provider -.+.event)  ~
+  `-.+.event
+++  clear
+  |=  [access=sharing:vf target=@t exact=?]
+  ^+  access
+  =/  matches  |=(key=@t ?:(exact =(target key) =(target (end [3 (met 3 target)] key))))
+  =.  everyone.access  (silt (skip ~(tap in everyone.access) matches))
+  =.  destinations.access
+    %-  my
+    %+  skip  ~(tap by destinations.access)
+    |=([key=@t rows=(map @t @uv)] (matches key))
+  access
+++  share
+  |=  [access=sharing:vf key=@t group=@t audience=@uv enabled=?]
+  ^+  access
+  =/  rows  (~(gut by destinations.access) key *(map @t @uv))
+  =.  rows  ?:(!enabled (~(del by rows) group) (~(put by rows) group audience))
+  %=  access
+    destinations
+      ?~  rows  (~(del by destinations.access) key)
+      (~(put by destinations.access) key rows)
+  ==
+::  Drop old workspace permissions as soon as the audience changes.
+::  Removing an invite or returning to an old membership cannot silently
+::  restore a grant. The owner's bot selection is independent of this.
+::
+++  retain-audiences
+  |=  [access=sharing:vf live=(map @t @uv)]
+  ^+  access
+  =.  destinations.access
+    %-  my
+    %+  murn  ~(tap by destinations.access)
+    |=  [key=@t rows=(map @t @uv)]
+    ^-  (unit (pair @t (map @t @uv)))
+    =/  keep
+      %+  skim  ~(tap by rows)
+      |=  [group=@t stamp=@uv]
+      =(`stamp (~(get by live) group))
+    ?~  keep  ~
+    `[key (my keep)]
+  access
+++  allowed
+  |=  [access=sharing:vf key=@t group=@t audience=@uv]
+  ^-  ?
+  ?~  rows=(~(get by destinations.access) key)  |
+  =(`audience (~(get by u.rows) group))
+::  The proxy sends the initial inventory as %grant-added too. Allow
+::  exactly one replay per id present when starting a new subscription.
+::  All subsequent additions are account changes, even at equal scopes.
+::
+++  inventory
+  |=  entries=(unit json)
+  ^-  (set @t)
+  ?.  ?=([~ %a *] entries)  ~
+  %-  silt
+  %+  turn  p.u.entries
+  |=(row=json (str:j row 'provider'))
 ++  registry
-  |=  [registered=servers entries=(unit json)]
+  |=  [registered=servers entries=(unit json) accounts=(map @t @da)]
   ^-  servers
   ::  scoped aliases are never sourced from a saved ACP URL
   =/  base=servers
@@ -60,7 +125,13 @@
           =(`[%b |] (get:j row 'expired'))
       ==
     ~
-  =/  scope  (scot %uv (sham (str:j row 'scopes')))
+  ::  Keep legacy keys until their account actually changes. A fresh
+  ::  authorization with identical scopes must reject stale editor keys.
+  =/  scopes  (str:j row 'scopes')
+  =/  scope
+    %+  scot  %uv
+    ?~  epoch=(~(get by accounts) id)  (sham scopes)
+    (sham [u.epoch scopes])
   `[(cat 3 'oauth-' id) id (rap 3 'oauth://' id '/' scope ~) ~ &]
 ++  prefix
   |=  id=@t

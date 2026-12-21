@@ -28,6 +28,16 @@
       routes=(map @uv route)
       awaiting=(map @da confirmation)
   ==
+::  No post bodies are retained for attribution. The digest identifies
+::  the unedited snippet supplied at the first dispatch of this input.
++$  citation  [stamp=@da author=@p name=@t digest=@uv]
++$  quote  [source=citation words=@t]
++$  service-scope  [audience=@uv connections=(set @uv)]
++$  evidence
+  $:  scope=(unit service-scope)
+      pending=(map @uv citation)
+      cited=(map @uv (list citation))
+  ==
 +$  proposal
   $:  lead=@p
       peer=@p

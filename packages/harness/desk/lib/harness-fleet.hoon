@@ -42,6 +42,31 @@
   ?~  permission=(connector id server)  ~
   ?.  (permitted spec u.permission)  ~
   `[id server]
+++  shared-servers
+  |=  [access=sharing:vf group=@t audience=@uv servers=(map @t mcp-server:h)]
+  ^+  servers
+  %-  my
+  %+  skim  ~(tap by servers)
+  |=  [id=@t server=mcp-server:h]
+  ?~  key=(connector id server)  |
+  (allowed:services access u.key group audience)
+++  service-list
+  |=  [access=sharing:vf rooms=(map @t @uv) servers=(map @t mcp-server:h)]
+  ^-  json
+  =/  rows  (connectors *profile:vf servers)
+  ?>  ?=(%a -.rows)
+  :-  %a
+  %+  turn  p.rows
+  |=  row=json
+  =/  key  (str:j row 'permission')
+  =/  all  (~(has in everyone.access) key)
+  =/  enabled
+    %+  murn  ~(tap by rooms)
+    |=  [id=@t audience=@uv]
+    ^-  (unit json)
+    ?.  (allowed:services access key id audience)  ~
+    `[%s id]
+  (put:j (put:j row 'mode' [%s ?:(all 'all' 'selected')]) 'workspaces' [%a enabled])
 ++  connectors
   |=  [spec=profile:vf servers=(map @t mcp-server:h)]
   ^-  json
@@ -412,13 +437,20 @@
   =/  prefix=wire  ?~(seat /moon/(scot %p moon) /room/(scot %uv u.seat))
   ?:  ?=([%pass * %arvo ?(%i %b) *] item)
     `item(p (weld prefix p.item))
-  ::  Workspace turns use inline tools. They have no self-pokes or tool watches.
-  ?^  seat  ~
-  ::  only the private engine's scoped MCP bridge talks to the local proxy
+  ::  The proxy is local. A room's callback returns to its exact seat.
   ?:  ?=([%pass * %agent [@ %mcp-proxy] *] item)
     =/  [%pass dest=wire %agent [planet=@p %mcp-proxy] *]  item
     ?.  &(=(our planet) ?=([%local-mcp @ @ @ ~] dest))  ~
+    ?.  ?=([%pass * %agent * ?([%watch [%http-response @ ~]] [%poke %handle-http-request *] [%leave ~])] item)
+      ~
     `item(p (weld prefix p.item))
+  ?^  seat
+    ?.  ?=([%pass [%local-mcp-request @ @ @ ~] %agent [@ %harness] %poke %harness-effect *] item)  ~
+    =/  [%pass dest=wire %agent [planet=@p %harness] %poke %harness-effect data=vase]  item
+    ?.  =(planet our)  ~
+    =/  action  !<(effect:h data)
+    ?.  ?=(%local-mcp -.act.action)  ~
+    `[%pass (weld prefix dest) %agent [our %harness] %poke %harness-room-mcp !>([u.seat action])]
   ?:  ?=([%pass * %agent [@ %harness] %poke *] item)
     =/  [%pass dest=wire %agent target=[p=@p q=term] %poke name=mark data=vase]  item
     ?.  =(our p.target)  ~

@@ -117,6 +117,14 @@ activate the owner exception.
    posts or the last eight replies to this parent, after enrollment. Exclude
    hidden, edited, self-authored and non-bot rows. This window is attached
    at inference. It is never copied into a private session or a task.
+
+   Context Lens credits the teammate whose message was included. This also
+   covers a handoff and the original post at the top of a thread. Harness
+   records the post ID, author, label and content digest when it issues the
+   request. Lens rechecks the channel, parent, current access, author and
+   original content before offering a preview and **View message**. A hidden,
+   edited, missing or inaccessible post has no preview or link. A turn
+   stopped before inference cannot claim it used these messages.
 4. Only an outbox-confirmed bot post can trigger a teammate. The head matches
    the enrollment, moon, channel, parent, time and text with the pending effect.
    A leading teammate handle can transfer the turn to one bot. Outside-member
@@ -256,6 +264,10 @@ Migrating a prior mentions-only enrollment leaves listening off for that
 channel. No previous opt-out is broadened. When a source is unavailable
 or a room history grant has a cutoff, `%fleet-8` also saves those boundaries.
 Reloading with a source still unavailable does not reset the DM a second time.
+`%fleet-9` adds the owner’s connection selections, account versions,
+approved workspace audiences and room citation records when needed.
+Existing connections retain their individual bot grants on upgrade. An older
+archive never implicitly grants access to a workspace or to future bots.
 Legacy primary states and all previous fleet archives still load.
 The primary keeps its normal save shape until multi-bot state is needed.
 Deploy the updated head before creating any bots. An older head cannot be
@@ -508,11 +520,38 @@ owner can review the arguments with **Ask first** or block requests with
 The owner signs in once under **Settings → My bots → Connections**.
 When the planet confirms a new connection, Messenger opens **Bot access**.
 To change access later, choose the service or open one bot’s **Connections**.
-A new account or bot starts with all its switches off. A switch gives a bot
-access in private conversations only. Scheduled work, subagents and
-workspaces do not get the service. **Ask first** applies to service calls.
-A connected service can read or change data outside Tlon. Review the
-provider’s own account permissions and tools before granting access.
+A connected service may read or change data outside Tlon. Review the
+provider's scopes before connecting. The two controls have separate effects.
+
+- **All my bots** is the default for a new OAuth connection from Messenger
+  or a newly registered personal MCP server. Each existing and future bot
+  can use it with the owner, subject to that bot's tools and approvals.
+- **Selected bots** keeps the current selection and excludes future bots.
+  Turning off one bot also selects this mode. Returning to **All my bots**
+  enables every current bot and includes subsequent bots.
+
+**Workspace access** starts off for every connection. Choose a specific
+secret workspace that you host, with a joined bot and no outstanding
+invitations. Review any other members explicitly. An invitation or change
+of members invalidates consent. Allow the workspace again after checking
+its audience. Additional services for an unchanged audience preserve
+the existing conversation and its Lens records.
+
+Only a direct owner request, including a native **@all**, can use the service
+there. The bot must also have its own grant and **Allow** in **Tools and
+approvals**. **Ask first** permits review in an owner DM. In a workspace it
+withholds the service. A guest, bot handoff, reaction, ambient message,
+scheduled job or child cannot spend this permission. Harness checks access
+on dispatch, tool execution and completion. A change can cancel a pending
+run. A request already at the provider may have taken effect.
+
+Anyone who can read the chat can see the answer. For example, Scout can
+post merge counts and Quill can analyze them without a GitHub grant.
+An **@all** starts independent turns. Scout can hand off its posted answer
+with a leading **@Quill** or the owner can ask Quill afterward. Previous
+tool arguments, results and provider continuations are excluded from later
+workspace turns and summary requests. The owner can inspect the original
+run in Lens.
 
 Messenger reuses the hosted connection screen, sign-in hook, browser session
 and provider rows. The hosted bot keeps its normal Hosting API. A virtual
@@ -536,10 +575,14 @@ bot’s individual permission. For a call, it first asks the proxy to
 describe the exact tool, which checks live tool filters. It qualifies
 the tool name itself, validates discovery results, and checks permission
 again at completion. The proxy supplies the upstream OAuth credential.
-Only the owner runtime watches for removals. Grant contents never enter
-a bot. Disconnecting through settings clears access before disconnecting
-the account. An external OAuth removal also retires affected turns. A
-request that reached a service may already have changed that account.
+The owner runtime watches grant lifecycle events. Credentials stay in the
+proxy. A fresh sign-in requires a confirmed absence of the grant plus a
+matching addition within 15 minutes. An initial subscription replay never
+widens access. A second authorization rotates the registration key even
+at identical scopes. Disconnect, replacement and loss of the subscription
+retire prior permissions. A normal `%grant-refreshed` preserves consent.
+A relay that reports a refresh as another `%grant-added` cannot establish
+account continuity. In that case, select the bots and workspaces again.
 
 **Add MCP server** registers an HTTPS URL and optional bearer on the owner.
 Consent binds to the exact registration. Harness exposes the name and
@@ -589,7 +632,12 @@ the owner editor data, `/v1/bots/ids` just the identities,
 `/v1/bots/oauth` reports availability and sanitized grant status. Use
 `register-mcp` and `remove-mcp` for personal servers, `release-service`
 before changing OAuth accounts, and `connector` with the current permission
-and moon ID to change one bot’s switch.
+and moon ID to change one bot’s switch. Only a fresh connection uses
+`newConnection`. Set `service-mode` to `all` or `selected` and use
+`service-workspace` with the permission, group and current audience from
+`serviceWorkspaces`. An approval for a mixed group requires `allowGuests`
+after review. This confirms who can see the result. It grants no member
+the right to invoke the connection.
 The owner can read `/v1/bots/<moon>/activity`, inspect a run at
 `/v1/bots/<moon>/activity/<input>`, and list conversation activity at
 `/v1/bots/recent/dm/<moon>/<parent>` or

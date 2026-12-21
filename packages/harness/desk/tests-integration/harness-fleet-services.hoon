@@ -8,7 +8,7 @@
 ++  edit
   |=  command=json
   (do-poke %harness-fleet-1 !>(command))
-++  test-register-grant-reload-remove
+++  test-new-services-default-to-everyone-and-an-exclusion-survives-reload
   %-  eval-mare
   =/  m  (mare ,~)
   ;<  ~  bind:m  start:tasks
@@ -16,14 +16,22 @@
     %-  edit
     %-  need
     (de:json:html '{"op":"register-mcp","id":"custom-test","name":"Board","url":"https://example.org/mcp","secret":"test-only"}')
-  ;<  saved=archive:vf  bind:m  snapshot:tasks
+  ;<  original=vase  bind:m  get-save
+  ;<  *  bind:m  (do-load head `original)
+  ;<  current=vase  bind:m  get-save
+  =/  record  !<(archive-9:vf current)
+  =/  saved  home.previous.previous.previous.previous.previous.record
   =/  id  'custom-test'
   =/  entry  (~(got by mcp-servers.primary.saved) id)
   =/  key  (need (connector:fleet id entry))
+  ;<  ~  bind:m  (ex-equal !>((~(has in everyone.services.record) key)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(destinations.services.record) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((permitted:fleet spec:(~(got by bots.saved) ~nec) key)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((permitted:fleet spec:(~(got by bots.saved) ~bud) key)) !>(&))
   =/  grant
     %-  pairs:enjs:format
-    :~  ['op' %s 'connector']  ['bot' %s '~nec']  ['name' %s id]
-        ['permission' %s key]  ['enabled' %b &]
+    :~  ['op' %s 'connector']  ['bot' %s '~bud']  ['name' %s id]
+        ['permission' %s key]  ['enabled' %b |]
     ==
   ;<  *  bind:m  (edit grant)
   ;<  =vase  bind:m  get-save

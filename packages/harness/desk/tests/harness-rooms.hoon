@@ -6,6 +6,17 @@
 /+  *test, hd=harness-hand, r=harness-rooms, f=harness-fleet, ht=harness-tools,
     rooms=harness-tlon-rooms, failure=harness-failure, proof=channel-proof
 |%
+++  test-expanding-services-keeps-the-same-audience-and-history
+  =/  current=service-scope:w  [0v1 (silt ~[0v2])]
+  =/  more=service-scope:w  [0v1 (silt ~[0v2 0v3])]
+  %-  expect
+  !>  ?&  (covers:r ~ `current)
+          (covers:r `current `current)
+          (covers:r `current `more)
+          !(covers:r `more `current)
+          !(covers:r `current `more(audience 0v4))
+          !(covers:r `current ~)
+      ==
 ++  test-handoff-preserves-guest-scope
   %-  expect
   !>  ?&  (guest-event:r 'guest-chat')

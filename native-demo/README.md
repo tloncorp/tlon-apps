@@ -201,17 +201,24 @@ only information you intend to share in a public role or assignment.
 1. Open **Settings → My bots → Connections**. Choose a provider under
    **Available** and finish sign-in. For a custom HTTPS service, choose
    **Add MCP server** and enter the name, endpoint and optional bearer.
-   A new connection starts with no bots selected.
-2. Select the service under **Connected** and turn on Scout. Check
-   **Quill → Connections**. Quill should still be off. You can manage
-   the same access from either screen.
+   New connections default to **All my bots**, including future bots.
+   Workspace access starts off. Existing registrations retain their choices.
+2. Choose **Selected bots**. Leave Scout on and turn off Quill. Check
+   **Quill → Connections**. Changing one switch under **All my bots** also
+   moves the service to **Selected bots**.
 3. In **Scout → Tools and approvals**, choose **Ask first**. In Scout’s
    DM, ask for a read-only lookup. Inspect the proposed arguments. Use
    `/deny CODE` to decline or `/approve CODE` to allow that request.
    A code for Scout cannot authorize a call in Quill’s DM.
-4. Turn off Scout to leave the account connected for other bots. To
+4. For a shared test, change Scout to **Allow** and approve one secret,
+   owner-hosted team under **Workspace access**. Review the member list.
+   Ask **@all** to look up a result and have Scout begin its report with
+   **@Quill**. Alternatively, mention Quill after Scout posts. Inspect both
+   runs in Context Lens. Quill should see Scout's published message and
+   link to it without a successful call to that service.
+5. Turn off Scout to leave the account connected for other bots. To
    disconnect it completely, use **Disconnect for all bots** on the
-   service page. A new sign-in requires fresh bot grants.
+   service page. Recheck access after reauthorizing a connected account.
 
 The stock fake planet ships without real service accounts. OAuth provider
 entries require a configured local provider or relay on the planet and
@@ -429,7 +436,7 @@ planet. No iOS or Android device build is included. The local test covers
 owner DMs, threads and explicitly enabled workspace chats. Bot-created groups
 are secret, owner-hosted and do not invite people. Remote hosts and additional
 human members require separate multi-ship testing. A project, note or artifact
-focus in a DM stays private. No external connector is granted by default.
+focus in a DM stays private. The fake starts with no external accounts.
 Working files are text previews, including code, without script execution.
 
 The seeded Bucket is empty. The app contains file references for forwarding

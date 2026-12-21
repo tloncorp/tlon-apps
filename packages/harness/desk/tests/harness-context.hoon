@@ -9,6 +9,22 @@
   |=  log=(list event:h)
   ^-  view:h
   (resolve-view:hs (play:hl log) *config:h)
+++  test-workspace-keeps-the-dialogue-without-sharing-private-tool-exchanges
+  =/  ask=item:h  [%user 'Find the trend']
+  =/  reply=item:h  [%assistant 'Traffic rose' ~]
+  =/  more=item:h  [%user 'Compare']
+  =/  steps=(list item:h)
+    :~  [%reasoning 'provider' 'model' 'continuation']
+        [%assistant '' ~[['a' 'call_mcp_tool' 'private arguments']]]
+        [%tool 'a' 'call_mcp_tool' 'private data']
+    ==
+  =/  active  [ask steps]
+  =/  next  (weld active [reply more steps])
+  %-  expect
+  !>  ?&  =(active (shared-history:ctx active &))
+          =([ask reply more steps] (shared-history:ctx next &))
+          =(~[ask reply more] (shared-history:ctx next |))
+      ==
 ++  fixture
   ^-  view:h
   =/  v=view:h  *view:h
