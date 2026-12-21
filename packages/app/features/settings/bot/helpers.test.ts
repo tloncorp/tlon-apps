@@ -183,29 +183,26 @@ describe('provider config', () => {
       keys: {},
       models: [],
       defaultKeys: { basic: { key: 'x' } },
+      defaultModels: {
+        primaryModel: 'openai/gpt-5.6-luna',
+        fallbackModels: [],
+      },
     });
-    // The current shared default model on openrouter maps to Basic.
-    expect(toDisplayProviderId(config, 'openrouter', 'openai/gpt-6-luna')).toBe(
-      'basic'
-    );
-    // Keep recognizing previous shared defaults for stored legacy configs.
+    // The model hosting reports for Basic, on openrouter, maps to Basic.
     expect(
       toDisplayProviderId(config, 'openrouter', 'openai/gpt-5.6-luna')
     ).toBe('basic');
+    // Any other openrouter model stays openrouter (otherwise a save would pin
+    // it to the current Basic default and rewrite the model the bot runs).
     expect(
       toDisplayProviderId(config, 'openrouter', 'minimax/minimax-m3')
-    ).toBe('basic');
-    // A custom openrouter model must stay openrouter (otherwise a save would
-    // pin it to the current Basic default and rewrite the user's real model).
-    expect(
-      toDisplayProviderId(config, 'openrouter', 'anthropic/claude-3.5')
     ).toBe('openrouter');
-    // with a personal openrouter key, even the default model stays openrouter
+    // with a personal openrouter key, even the Basic model stays openrouter
     expect(
       toDisplayProviderId(
         { ...config, keys: { openrouter: 'sk-or-abc' } },
         'openrouter',
-        'minimax/minimax-m3'
+        'openai/gpt-5.6-luna'
       )
     ).toBe('openrouter');
     expect(toDisplayProviderId(config, 'anthropic', 'claude-1')).toBe(
@@ -228,6 +225,26 @@ describe('provider config', () => {
       safeKeySummary(config, 'anthropic'.replace('anthropic', 'missing'))
     ).toBe('Not set');
     expect(safeKeySummary(config, 'basic')).toBe('Included');
+  });
+
+  it('shows the model hosting reports for Basic, not the stored id', () => {
+    const values = getModelFormValues({
+      keys: {},
+      defaultKeys: { basic: { key: 'shared' } },
+      defaultModels: {
+        primaryModel: 'openai/gpt-5.6-luna',
+        fallbackModels: [],
+      },
+      models: [
+        { provider: 'basic', model: 'default', primary: true },
+        { provider: 'basic', model: 'openai/gpt-6-luna' },
+      ],
+    });
+    expect(values.provider).toBe('basic');
+    expect(values.model).toBe('openai/gpt-5.6-luna');
+    expect(values.fallbacks).toEqual([
+      { provider: 'basic', model: 'openai/gpt-5.6-luna' },
+    ]);
   });
 
   it('derives model form values from the provider config', () => {
@@ -367,11 +384,15 @@ describe('tlonbot config', () => {
       {
         keys: {},
         defaultKeys: { basic: { key: 'x' } },
+        defaultModels: {
+          primaryModel: 'openai/gpt-5.6-luna',
+          fallbackModels: [],
+        },
         models: [
           {
-            provider: 'openrouter',
-            // the shared default model on openrouter (no user key) reads as Basic
-            model: 'minimax/minimax-m3',
+            provider: 'basic',
+            // a Basic override shows the model hosting reports
+            model: 'default',
             channels: ['chat/~zod/general'],
           },
         ],
@@ -381,7 +402,7 @@ describe('tlonbot config', () => {
       mode: 'allowlist',
       allowedShips: '~nec',
       modelOverrideProvider: 'basic',
-      modelOverride: 'minimax/minimax-m3',
+      modelOverride: 'openai/gpt-5.6-luna',
     });
     // a group channel with no explicit rule reads as an explicit snapshot of the
     // default authorized ships (no inherited flag), not an open channel

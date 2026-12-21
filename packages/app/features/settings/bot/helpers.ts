@@ -21,11 +21,6 @@ import {
   isLLMAuthProviderConnected,
 } from './openAiSubscription';
 
-const LEGACY_BASIC_DEFAULT_MODELS = new Set([
-  'minimax/minimax-m3',
-  'openai/gpt-6-luna',
-]);
-
 export type ChannelRuleDraft = {
   mode: 'open' | 'allowlist';
   // Always an explicit list. Solaris can't persist a "follow the defaults" rule
@@ -347,14 +342,12 @@ export const safeKeySummary = (
   return key.length > 4 ? `••••${key.slice(-4)}` : '••••';
 };
 
-// Basic is now persisted as its own backend provider (see toBackendModel), so a
-// stored `basic` entry displays as Basic directly. This heuristic additionally
-// covers legacy configs written before that: an openrouter entry running the
-// current or previous shared hosted default model with no custom openrouter key
-// is the Basic default key, so show it as Basic. It must be gated on the model —
-// a custom openrouter model (primary, fallback, or channel override) must NOT be
-// relabeled Basic, or a later save (toBackendModel) would pin it to the current
-// Basic default and silently rewrite the user's real model.
+// Basic is persisted as its own backend provider (see toBackendModel). Configs
+// written before that store it as an openrouter entry on the shared key, so an
+// openrouter entry running the model hosting reports for Basic, with no
+// openrouter key of the user's own, also reads as Basic. Any other openrouter
+// model stays openrouter: relabeled Basic, a later save would pin it to the
+// Basic default and rewrite the model the bot really runs.
 export const toDisplayProviderId = (
   config: TlawnProviderConfigInfo | undefined,
   providerId: string,
@@ -362,14 +355,27 @@ export const toDisplayProviderId = (
 ): string => {
   if (
     providerId === 'openrouter' &&
-    (model === BASIC_DEFAULT_MODEL ||
-      LEGACY_BASIC_DEFAULT_MODELS.has(model ?? '')) &&
+    model === getIncludedModelId(config) &&
     !config?.keys?.openrouter &&
     config?.defaultKeys?.[BASIC_PROVIDER_ID]
   ) {
     return BASIC_PROVIDER_ID;
   }
   return providerId;
+};
+
+// Hosting stores Basic under its own id and picks the model behind it, so a
+// Basic entry shows the model hosting reports rather than the stored id.
+const toDisplayModel = (
+  config: TlawnProviderConfigInfo | undefined,
+  entry: { provider: string; model: string }
+): { provider: string; model: string } => {
+  const provider = toDisplayProviderId(config, entry.provider, entry.model);
+  return {
+    provider,
+    model:
+      provider === BASIC_PROVIDER_ID ? getIncludedModelId(config) : entry.model,
+  };
 };
 
 export const getModelFormValues = (
@@ -394,15 +400,11 @@ export const getModelFormValues = (
     };
   }
   return {
-    provider: toDisplayProviderId(config, primary.provider, primary.model),
-    model: primary.model,
+    ...toDisplayModel(config, primary),
     zdr: primary.zdr === true,
     fallbacks: nonChannelModels
       .filter((model) => model !== primary)
-      .map((model) => ({
-        provider: toDisplayProviderId(config, model.provider, model.model),
-        model: model.model,
-      })),
+      .map((model) => toDisplayModel(config, model)),
   };
 };
 
@@ -484,14 +486,11 @@ export const buildChannelRuleDrafts = (
       const channelKey = normalizeChannelRuleKey(channel);
       const draft = drafts[channelKey];
       if (!draft) return;
+      const display = toDisplayModel(providerConfig, model);
       drafts[channelKey] = {
         ...draft,
-        modelOverrideProvider: toDisplayProviderId(
-          providerConfig,
-          model.provider,
-          model.model
-        ),
-        modelOverride: model.model,
+        modelOverrideProvider: display.provider,
+        modelOverride: display.model,
       };
     });
   });
@@ -550,8 +549,8 @@ export const startsZdrOnly = (current: PrimaryModel): boolean =>
 // to openrouter. It has no model picker, so pin its model to the fixed default;
 // the backend stores Basic as "default" either way. Persisting `basic` explicitly
 // keeps it distinct from openrouter even when the user also has their own
-// openrouter key; toDisplayProviderId still reads the previous OpenRouter-backed
-// Basic model as Basic for backward compatibility.
+// openrouter key; toDisplayProviderId still reads an OpenRouter-backed entry on
+// the Basic model as Basic for backward compatibility.
 export const toBackendModel = (
   provider: string,
   model: string
