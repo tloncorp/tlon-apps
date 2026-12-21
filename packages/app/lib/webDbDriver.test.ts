@@ -74,6 +74,25 @@ it('finishes RETURNING writes even when the caller discards rows', async () => {
   ).toEqual([[1], [2], [3], [4]]);
 });
 
+it('decodes only one row for get and still steps the entire write', async () => {
+  await driver.exec({ sql: 'create table items (id integer primary key)' });
+  const sql = 'insert into items values (?), (?), (?) returning id';
+  const statement = driver.connection.prepare(sql);
+  const step = vi.spyOn(statement, 'step');
+  const get = vi.spyOn(statement, 'get');
+  vi.spyOn(driver.connection, 'prepare').mockReturnValueOnce(statement);
+  const result = await driver.exec({ sql, params: [1, 2, 3], method: 'get' });
+  expect(result.rows).toHaveLength(1);
+  expect(step).toHaveBeenCalledTimes(4);
+  expect(get.mock.calls.filter(([arg]) => Array.isArray(arg))).toHaveLength(1);
+  expect(
+    (await driver.exec({ sql, params: [4, 5, 6], method: 'all' })).rows
+  ).toHaveLength(3);
+  expect(
+    (await driver.exec({ sql: 'select count(*) from items' })).rows
+  ).toEqual([[6]]);
+});
+
 it('preserves multi-statement execution and reads the restored snapshot', async () => {
   await driver.exec({ sql: 'create table items (id integer)' });
   const sql = 'select id from items';

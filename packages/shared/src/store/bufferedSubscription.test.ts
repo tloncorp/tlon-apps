@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { handleChange } from '../db/changeListener';
+import { getSettings, insertSettings } from '../db/queries';
+import { batchEffects, withTransactionCtx } from '../db/query';
 import { queryClient } from '../db/reactQuery';
+import { getClient, setupDb } from '../test/helpers';
 import { createDeferred } from '../utils/deferred';
 import { createBatchHandler, createHandler } from './bufferedSubscription';
+import { updateInitializedClient } from './session';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -41,7 +45,29 @@ test('a visible post brings its subscription forward but keeps activity batched'
   expect(activity.mock.calls.map(([ids]) => ids)).toEqual([[1, 4, 5, 6]]);
 });
 
-test('a new post does not start an early flush during an active handler', async () => {
+test('a workspace refresh cannot hold up messages on another subscription', async () => {
+  const refresh = createDeferred<void>();
+  const workspace = vi.fn(() => refresh.promise);
+  const messages = vi.fn(async (_id: number) => {});
+  const update = createHandler(workspace);
+  const post = createHandler(messages, (id) => id === 1);
+
+  update('renamed');
+  await vi.advanceTimersByTimeAsync(200);
+  expect(workspace).toHaveBeenCalledOnce();
+  post(1);
+  await vi.advanceTimersByTimeAsync(16);
+  const early = messages.mock.calls.length;
+  post(2);
+  await vi.advanceTimersByTimeAsync(200);
+  const delivered = messages.mock.calls.map(([id]) => id);
+  refresh.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(early).toBe(1);
+  expect(delivered).toEqual([1, 2]);
+});
+
+test('a post arriving during a write keeps its urgency and waits only for that write', async () => {
   const gate = createDeferred<void>();
   const handler = vi.fn(async (id: number) => {
     if (id === 1) await gate.promise;
@@ -53,8 +79,68 @@ test('a new post does not start an early flush during an active handler', async 
   await vi.advanceTimersByTimeAsync(50);
   expect(handler).toHaveBeenCalledTimes(1);
   gate.resolve();
-  await vi.advanceTimersByTimeAsync(150);
-  expect(handler.mock.calls.map(([id]) => id)).toEqual([1, 2]);
+  await vi.advanceTimersByTimeAsync(0);
+  const delivered = handler.mock.calls.map(([id]) => id);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(delivered).toEqual([1, 2]);
+});
+
+test('buffered events from a previous login cannot drain into the next client', async () => {
+  const handler = vi.fn(async (_id: number) => {});
+  const previous = createHandler(handler);
+  previous(1);
+  updateInitializedClient(false);
+  const current = createHandler(handler);
+  previous(2);
+  current(3);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(handler.mock.calls.map(([id]) => id)).toEqual([3]);
+});
+
+test('a write queued behind another transaction expires on logout', async () => {
+  setupDb();
+  const gate = createDeferred<void>();
+  const blocker = batchEffects('blocker', (ctx) =>
+    withTransactionCtx(ctx, () => gate.promise)
+  );
+  const started = vi.fn();
+  const save = createHandler(async (_, ctx) => {
+    started();
+    await insertSettings({ messagesFilter: 'all' }, ctx);
+  });
+  save(1);
+  await vi.advanceTimersByTimeAsync(200);
+  updateInitializedClient(false);
+  gate.resolve();
+  await blocker;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(started).toHaveBeenCalledOnce();
+  expect((await getSettings())?.messagesFilter).toBeUndefined();
+});
+
+test('an active transaction cannot follow a login into its new database', async () => {
+  setupDb();
+  const previous = getClient()!;
+  const gate = createDeferred<void>();
+  const started = vi.fn();
+  const save = createHandler(async (_, ctx) => {
+    await withTransactionCtx(ctx, async (tx) => {
+      await insertSettings({ messagesFilter: 'all' }, tx);
+      started();
+      await gate.promise;
+      await insertSettings({ messagesFilter: 'all' }, tx);
+    });
+  });
+  save(1);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(started).toHaveBeenCalledOnce();
+  updateInitializedClient(false);
+  setupDb();
+  updateInitializedClient(true);
+  gate.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect((await getSettings())?.messagesFilter).toBeUndefined();
+  expect(await previous.query.settings.findFirst()).toBeUndefined();
 });
 
 test('a regular flush waits for an urgent insert before applying its delete', async () => {
@@ -74,6 +160,42 @@ test('a regular flush waits for an urgent insert before applying its delete', as
   gate.resolve();
   await vi.advanceTimersByTimeAsync(0);
   expect(applied).toEqual(['insert', 'delete']);
+});
+
+test('one subscription cannot roll back a concurrent subscription’s write', async () => {
+  setupDb();
+  const release = createDeferred<void>();
+  const events: string[] = [];
+  const first = createHandler(async (_, ctx) => {
+    try {
+      await withTransactionCtx(ctx, async () => {
+        events.push('begin');
+        await release.promise;
+        throw new Error('abort');
+      });
+    } catch {
+      events.push('rollback');
+    }
+  });
+  const second = createHandler(
+    async (_, ctx) => {
+      events.push('received');
+      await insertSettings({ messagesFilter: 'all' }, ctx);
+      events.push('saved');
+    },
+    () => true
+  );
+
+  first(1);
+  await vi.advanceTimersByTimeAsync(200);
+  second(2);
+  await vi.advanceTimersByTimeAsync(16);
+  const beforeRollback = events.slice();
+  release.resolve();
+  await vi.advanceTimersByTimeAsync(200);
+  expect(beforeRollback).toEqual(['begin', 'received']);
+  expect(events).toEqual(['begin', 'received', 'rollback', 'saved']);
+  expect((await getSettings())?.messagesFilter).toBe('all');
 });
 
 test('post changes arrive immediately while a burst shares one table refresh', async () => {

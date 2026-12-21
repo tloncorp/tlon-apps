@@ -10,6 +10,16 @@ import * as schema from './schema';
 export type Schema = typeof schema;
 export type SchemaWithRelations = ExtractTablesWithRelations<Schema>;
 export type TableName = keyof SchemaWithRelations;
+// Writers that know which rows changed can publish a narrower effect.
+// changeListener expands these into the affected reader dependencies.
+export type QueryTable =
+  | TableName
+  | 'postHistory'
+  | 'postPreviews'
+  | 'dmChannels'
+  | 'groupChannels'
+  | 'dmUnreads'
+  | 'groupChannelUnreads';
 type TableSchema = SchemaWithRelations[keyof SchemaWithRelations];
 
 type SchemaFromDbTableName<T> = Extract<
