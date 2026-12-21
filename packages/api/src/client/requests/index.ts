@@ -10,6 +10,7 @@ import {
   getDeskSupportsStewardBotsState,
   getDeskKeepsDiscoveryCursorState,
   getDeskSupportsBotCommandsState,
+  getDeskSupportsBotModelsState,
   poke,
   pokeNoun,
   request,
@@ -116,6 +117,7 @@ const GUARD_FNS: Record<GuardName, () => boolean | null> = {
   deskSupportsStewardBots: () => getDeskSupportsStewardBotsState(),
   deskKeepsDiscoveryCursor: () => getDeskKeepsDiscoveryCursorState(),
   deskSupportsBotCommands: () => getDeskSupportsBotCommandsState(),
+  deskSupportsBotModels: () => getDeskSupportsBotModelsState(),
 };
 
 // Refuses a guarded request before anything is sent once its capability is

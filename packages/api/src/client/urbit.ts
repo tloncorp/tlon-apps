@@ -77,6 +77,7 @@ interface Config extends Pick<ClientParams, 'onQuitOrReset'> {
   deskSupportsStewardBots: boolean | null;
   deskKeepsDiscoveryCursor: boolean | null;
   deskSupportsBotCommands: boolean | null;
+  deskSupportsBotModels: boolean | null;
 }
 
 type Predicate = (event: any, mark: string) => boolean;
@@ -216,6 +217,7 @@ const config: Config = {
   deskSupportsStewardBots: null,
   deskKeepsDiscoveryCursor: null,
   deskSupportsBotCommands: null,
+  deskSupportsBotModels: null,
 };
 
 type ClientResolver = () => Urbit | null | undefined;
@@ -417,6 +419,33 @@ export const onDeskSupportsBotCommandsChange = (
   deskSupportsBotCommandsListeners.add(listener);
   return () => {
     deskSupportsBotCommandsListeners.delete(listener);
+  };
+};
+
+const deskSupportsBotModelsListeners = new Set<() => void>();
+
+// Whether the connected backend's %steward serves its trusted bots' models
+// and relays a change to one. Views gated on it listen below.
+export const setDeskSupportsBotModels = (value: boolean | null) => {
+  const changed = config.deskSupportsBotModels !== value;
+  config.deskSupportsBotModels = value;
+  if (changed) {
+    deskSupportsBotModelsListeners.forEach((listener) => listener());
+  }
+};
+
+// null until sync start resolves the capability; the request guard refuses
+// only a known false.
+export const getDeskSupportsBotModelsState = (): boolean | null => {
+  return config.deskSupportsBotModels;
+};
+
+export const onDeskSupportsBotModelsChange = (
+  listener: () => void
+): (() => void) => {
+  deskSupportsBotModelsListeners.add(listener);
+  return () => {
+    deskSupportsBotModelsListeners.delete(listener);
   };
 };
 
@@ -723,6 +752,7 @@ export function internalRemoveClient() {
   setDeskSupportsStewardBots(null);
   setDeskKeepsDiscoveryCursor(null);
   setDeskSupportsBotCommands(null);
+  setDeskSupportsBotModels(null);
 }
 
 function printEndpoint(endpoint: UrbitEndpoint) {
