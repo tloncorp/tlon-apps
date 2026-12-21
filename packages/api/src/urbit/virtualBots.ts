@@ -189,7 +189,7 @@ export type BotServiceRequest =
       secret?: string;
     }
   | { op: 'remove-mcp'; id: string; permission: string }
-  | { op: 'release-service'; provider: string };
+  | { op: 'release-service'; provider: string; newConnection?: true };
 
 export interface VirtualBot {
   id: string;

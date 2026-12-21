@@ -129,7 +129,14 @@ export function planetServiceClient(owner: string, generation: number) {
     ) {
       throw new Error('Service status changed');
     }
-    await edit({ op: 'release-service', provider: id });
+    // Reauthorization of an expired account must not widen its audience.
+    await edit({
+      op: 'release-service',
+      provider: id,
+      ...(current.grants.some((g) => g.provider === id)
+        ? {}
+        : { newConnection: true }),
+    });
     check();
     const { url } = await httpRequest(harness.oauthAction)<{ url: string }>(
       {},

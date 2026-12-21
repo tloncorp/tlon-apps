@@ -87,7 +87,11 @@ it.each([true, false])(
     expect(poke).toHaveBeenCalledWith({
       app: 'harness',
       mark: 'harness-fleet-1',
-      json: { op: 'release-service', provider: 'calendar' },
+      json: {
+        op: 'release-service',
+        provider: 'calendar',
+        newConnection: true,
+      },
     });
     expect(requestJson).toHaveBeenCalledWith(
       '/oauth/api',
@@ -101,6 +105,21 @@ it.each([true, false])(
     );
   }
 );
+it('keeps an expired account out of the all-bots default on reauthorization', async () => {
+  vi.mocked(scry).mockResolvedValueOnce({
+    available: true,
+    grants: [{ provider: 'calendar', connected: true, expired: true }],
+  });
+  vi.mocked(requestJson).mockResolvedValueOnce({
+    url: 'https://login.example/start',
+  });
+  await client.start(provider, next);
+  expect(poke).toHaveBeenCalledWith({
+    app: 'harness',
+    mark: 'harness-fleet-1',
+    json: { op: 'release-service', provider: 'calendar' },
+  });
+});
 it('refuses a pending or stale sign-in when the planet changes', async () => {
   vi.mocked(requestJson).mockImplementationOnce(async () => {
     session.generation++;
