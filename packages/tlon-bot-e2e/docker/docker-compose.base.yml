@@ -186,9 +186,34 @@ services:
         VERE="$$1"
         chmod +x "$$VERE"
         echo "==> Using vere: $$(basename "$$VERE")"
+        # Vere probes loopback ports (12321+) dynamically with no CLI override;
+        # starting ships concurrently can race uv_tcp_bind/uv_listen and leave a
+        # ship without a loopback listener ("http: listen: invalid argument").
+        start_ship() {
+          local pier="$$1"
+          local port="$$2"
+          local pid
+          local i=0
+          rm -f "$$pier/.http.ports"
+          "$$VERE" -t --loom 31 --http-port "$$port" "$$pier" &
+          pid=$$!
+          while ! grep -q loopback "$$pier/.http.ports" 2>/dev/null; do
+            if ! kill -0 "$$pid" 2>/dev/null; then
+              echo "ERROR: $$pier exited before binding a loopback HTTP port" >&2
+              exit 1
+            fi
+            i=$$((i + 1))
+            if [ "$$i" -ge 120 ]; then
+              echo "ERROR: $$pier did not bind a loopback HTTP port within 60s" >&2
+              exit 1
+            fi
+            sleep 0.5
+          done
+        }
         echo "==> Starting ships"
-        "$$VERE" -t --loom 31 --http-port 8080 zod &
-        "$$VERE" -t --loom 31 --http-port 8081 ten &
+        start_ship zod 8080
+        start_ship ten 8081
+        rm -f mug/.http.ports
         "$$VERE" -t --loom 31 --http-port 8082 mug
     volumes:
       - ships-data:/data
