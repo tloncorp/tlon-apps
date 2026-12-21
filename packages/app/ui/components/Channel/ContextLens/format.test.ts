@@ -258,6 +258,14 @@ describe('teammate messages in Context Lens', () => {
     expect(item().target).not.toHaveProperty('parentId');
   });
 
+  it('opens a quoted thread root as the original post', () => {
+    expect(item({}, { threadId: '67.890' }).target).toEqual({
+      postId: '67.890',
+      authorId: '~nec',
+      channelId: 'chat/~zod/team',
+    });
+  });
+
   it('keeps teammate attribution within the visible context limit', () => {
     const older: ContextLensSource = {
       kind: 'message',

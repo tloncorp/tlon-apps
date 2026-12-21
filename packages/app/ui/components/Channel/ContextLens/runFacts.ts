@@ -114,7 +114,9 @@ function teammateTarget(
     channelId,
     postId: source.sourceId,
     authorId: source.authorShip,
-    ...(lens.threadId ? { parentId: lens.threadId } : {}),
+    ...(lens.threadId && lens.threadId !== source.sourceId
+      ? { parentId: lens.threadId }
+      : {}),
   };
 }
 
