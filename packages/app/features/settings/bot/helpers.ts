@@ -329,12 +329,15 @@ export function providerConfigAfterWrite(
   };
 }
 
-export function updateProviderConfigCache(
+export async function updateProviderConfigCache(
   client: QueryClient,
   hostingUserId: string,
   saved: TlawnProviderConfigInfo
 ) {
   const filter = { queryKey: ['tlonbot', 'provider-config', hostingUserId] };
+  // Invalidation only refetches active ships. A late inactive read could
+  // overwrite the saved credentials and mark the old result fresh.
+  await client.cancelQueries(filter);
   client.setQueriesData<TlawnProviderConfigInfo>(
     filter,
     (current) => current && providerConfigAfterWrite(saved, current)

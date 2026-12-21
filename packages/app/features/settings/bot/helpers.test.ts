@@ -112,6 +112,38 @@ describe('channel rule keys', () => {
 });
 
 describe('provider config', () => {
+  it('keeps an account edit when a ship becomes inactive during a provider read', async () => {
+    const client = new QueryClient();
+    const queryKey = ['tlonbot', 'provider-config', 'owner', 'nec'];
+    const previous = normalizeProviderConfig({
+      defaultModels: { primaryModel: 'internal', fallbackModels: [] },
+    });
+    const saved = normalizeProviderConfig({ keys: { openrouter: 'masked' } });
+    client.setQueryData(queryKey, previous);
+    const delayed = Promise.withResolvers<typeof previous>();
+    const observer = new QueryObserver(client, {
+      queryKey,
+      queryFn: () => delayed.promise,
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    const read = observer.refetch();
+    unsubscribe();
+    try {
+      expect(client.getQueryState(queryKey)?.fetchStatus).toBe('fetching');
+      await updateProviderConfigCache(client, 'owner', saved);
+      delayed.resolve(previous);
+      await read;
+      expect(client.getQueryData(queryKey)).toEqual({
+        ...previous,
+        keys: saved.keys,
+      });
+      expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true);
+    } finally {
+      client.clear();
+    }
+  });
+
   it('refreshes active ships after a write and marks only this owner’s other ships stale', async () => {
     const client = new QueryClient();
     const active = ['tlonbot', 'provider-config', 'owner', 'zod'];
@@ -128,7 +160,11 @@ describe('provider config', () => {
     client.setQueryData(active, internal);
     client.setQueryData(inactive, fleet);
     client.setQueryData(other, fleet);
-    const queryFn = vi.fn(async () => refreshed);
+    let atRefresh: typeof internal | undefined;
+    const queryFn = vi.fn(async () => {
+      atRefresh = client.getQueryData(active);
+      return refreshed;
+    });
     const observer = new QueryObserver(client, {
       queryKey: active,
       queryFn,
@@ -136,12 +172,11 @@ describe('provider config', () => {
     });
     const unsubscribe = observer.subscribe(() => {});
     try {
-      const refresh = updateProviderConfigCache(client, 'owner', saved);
-      expect(client.getQueryData(active)).toEqual({
+      await updateProviderConfigCache(client, 'owner', saved);
+      expect(atRefresh).toEqual({
         ...internal,
         keys: saved.keys,
       });
-      await refresh;
       expect(queryFn).toHaveBeenCalledTimes(1);
       expect(client.getQueryData(active)).toEqual(refreshed);
       expect(client.getQueryData(inactive)).toEqual(saved);
