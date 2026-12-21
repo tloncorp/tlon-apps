@@ -169,7 +169,7 @@
           =(`[0v1 %notebook [~nec %book] %folder 3 %move 4] action.remote)
       ==
 ::
-++  test-invalid-notebook-ids-point-to-the-right-directory
+++  test-invalid-notebook-ids-point-to-the-right-source
   =/  check
     |=  [action=@t extra=(list [@t json]) source=@t]
     =/  args  (pairs:enjs:format [['action' %s action] extra])
@@ -183,6 +183,8 @@
           (check 'accept_notebook_invite' bad 'list_notebook_invites')
           (check 'decline_notebook_invite' ~ 'list_notebook_invites')
           (check 'decline_notebook_invite' bad 'list_notebook_invites')
+          (check 'join_notebook' ~ 'the shared notebook link or the requester')
+          (check 'join_notebook' bad 'the shared notebook link or the requester')
           (check 'get_notebook' bad 'list_notebooks')
       ==
 ::

@@ -221,9 +221,10 @@
     (mole |.((flag:spec (required:spec args 'notebook' 256))))
   ?~  target
     =/  source
-      ?:  ?=(?(%'accept_notebook_invite' %'decline_notebook_invite') action)
-        'list_notebook_invites'
-      'list_notebooks'
+      ?+  action  'list_notebooks'
+        %'join_notebook'  'the shared notebook link or the requester'
+        ?(%'accept_notebook_invite' %'decline_notebook_invite')  'list_notebook_invites'
+      ==
     [(cat 3 'error: invalid_arg(notebook) copy the exact ~ship/name from ' source) ~]
   =/  =flag:n  u.target
   =/  prefix=path  /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0

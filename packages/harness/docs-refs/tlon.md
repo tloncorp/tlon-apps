@@ -574,6 +574,10 @@ runs, and a closing line in the DM, the conversation that scheduled it.
 
 ### Group Notes, bulk imports and diary migration
 
+For `join_notebook`, copy the exact `~ship/name` from the shared notebook
+link or ask the requester for it. `join_notebook` rejects IDs already
+in `list_notebooks`.
+
 For `accept_notebook_invite` and `decline_notebook_invite`, copy the
 `notebook` field from `list_notebook_invites`. A pending invitation can refer
 to a notebook that does not yet appear in `list_notebooks`.

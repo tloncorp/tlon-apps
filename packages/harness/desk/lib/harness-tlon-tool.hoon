@@ -398,7 +398,7 @@
           %-  field
           'Diary migration only: true after explicit user approval of the plan write_widening warning'
       ==
-      ['notebook' (field 'Exact ~ship/name notebook flag from list_notebooks or search_notes. For pending invitations, copy notebook from list_notebook_invites.')]
+      ['notebook' (field 'Exact ~ship/name notebook flag. For join_notebook, use the shared notebook link or ask the requester. For pending invitations, use list_notebook_invites. For readable notebooks, use list_notebooks or search_notes.')]
       ['note_id' (field 'Exact decimal-string note ID from list_notes or search_notes')]
       :*  'folder_id'
           %-  field
