@@ -224,6 +224,101 @@ describe('native bot owner controls', () => {
     expect(api.editVirtualBot).toHaveBeenLastCalledWith(edit);
   });
 
+  const github = {
+    id: 'oauth-github',
+    name: 'GitHub',
+    permission: 'oauth/github/current',
+    enabled: false,
+  };
+  const project = {
+    id: '~owner/project',
+    title: 'Project',
+    audience: 'members-1',
+    others: ['~guest'],
+  };
+  const current: api.VirtualBots = {
+    ...before,
+    serviceWorkspaces: [project],
+    services: [{ ...github, mode: 'selected', workspaces: [] }],
+    bots: before.bots.map((row) => ({ ...row, connectors: [github] })),
+  };
+  const connection = { name: github.id, permission: github.permission };
+  it('checks the saved mode and each effective grant when switching to all bots', async () => {
+    const edit = { op: 'service-mode', ...connection, mode: 'all' } as const;
+    const partial: api.VirtualBots = {
+      ...current,
+      services: [{ ...github, mode: 'all', workspaces: [] }],
+    };
+    const all = {
+      ...partial,
+      bots: current.bots.map((row) => ({
+        ...row,
+        connectors: [{ ...github, enabled: true }],
+      })),
+    };
+    await expect(
+      applyBotSettingsChange(before, generation, edit)
+    ).rejects.toThrow('Connection');
+    expect(api.editVirtualBot).not.toHaveBeenCalled();
+    vi.mocked(api.getVirtualBots)
+      .mockResolvedValueOnce(partial)
+      .mockResolvedValueOnce(all);
+    await expect(
+      applyBotSettingsChange(current, generation, edit)
+    ).rejects.toThrow('Unconfirmed');
+    await expect(
+      applyBotSettingsChange(current, generation, edit)
+    ).resolves.toEqual(all);
+    await applyBotSettingsChange(all, generation, edit);
+    expect(api.editVirtualBot).toHaveBeenCalledTimes(2);
+  });
+
+  it('binds workspace access to the exact account and audience confirmed by the owner', async () => {
+    const edit = {
+      op: 'service-workspace',
+      ...connection,
+      group: project.id,
+      audience: project.audience,
+      enabled: true,
+      allowGuests: true,
+    } as const;
+    for (const stale of [
+      { ...edit, permission: 'old-account' },
+      { ...edit, audience: 'old-audience' },
+      { ...edit, allowGuests: false },
+      { ...edit, group: '~guest/elsewhere' },
+    ]) {
+      await expect(
+        applyBotSettingsChange(current, generation, stale)
+      ).rejects.toThrow('Connection');
+    }
+    expect(api.editVirtualBot).not.toHaveBeenCalled();
+    const enabled: api.VirtualBots = {
+      ...current,
+      services: [{ ...github, mode: 'selected', workspaces: [project.id] }],
+    };
+    vi.mocked(api.getVirtualBots)
+      .mockResolvedValueOnce({
+        ...enabled,
+        serviceWorkspaces: [{ ...project, audience: 'members-2' }],
+      })
+      .mockResolvedValueOnce(enabled)
+      .mockResolvedValueOnce(current);
+    await expect(
+      applyBotSettingsChange(current, generation, edit)
+    ).rejects.toThrow('Unconfirmed');
+    await expect(
+      applyBotSettingsChange(current, generation, edit)
+    ).resolves.toEqual(enabled);
+    await expect(
+      applyBotSettingsChange(enabled, generation, {
+        ...edit,
+        enabled: false,
+        allowGuests: false,
+      })
+    ).resolves.toEqual(current);
+  });
+
   it('only mints on a connected provider and verifies the saved route', async () => {
     const route = { provider: 'xai-device' as const, zdr: false };
     await expect(

@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import * as api from '@tloncorp/api';
 import { useCallback, useEffect, useMemo, useReducer } from 'react';
 import { v4 as uuidv4 } from 'uuid';
@@ -306,7 +311,50 @@ function canFocus(bot: api.VirtualBot | undefined, name: string) {
     : bot.tools.includes('projects') && bot.grants.includes(name);
 }
 
+type ServiceEdit = Extract<
+  api.VirtualBotEdit,
+  { op: 'service-mode' | 'service-workspace' }
+>;
+
+// Bind a workspace confirmation to the members seen when it opened.
+// The same provider or workspace name can outlive that authorization.
+function serviceTarget(fleet: api.VirtualBots, edit: ServiceEdit) {
+  const service = fleet.services?.find(
+    (s) => s.id === edit.name && s.permission === edit.permission
+  );
+  if (!service?.mode) return;
+  if (edit.op === 'service-workspace') {
+    const room = fleet.serviceWorkspaces?.find((row) => row.id === edit.group);
+    if (
+      !service.workspaces ||
+      !room ||
+      room.audience !== edit.audience ||
+      edit.allowGuests !== (edit.enabled && room.others.length > 0)
+    )
+      return;
+  }
+  return service;
+}
+
 function reflectsEdit(after: api.VirtualBots, edit: api.VirtualBotEdit) {
+  if (edit.op === 'service-mode' || edit.op === 'service-workspace') {
+    const service = serviceTarget(after, edit);
+    if (!service) return false;
+    if (edit.op === 'service-workspace')
+      return service.workspaces?.includes(edit.group) === edit.enabled;
+    return (
+      service.mode === edit.mode &&
+      (edit.mode === 'selected' ||
+        after.bots.every((bot) =>
+          bot.connectors?.some(
+            (c) =>
+              c.id === edit.name &&
+              c.permission === edit.permission &&
+              c.enabled
+          )
+        ))
+    );
+  }
   const bot = after.bots.find((item) => item.id === edit.bot);
   if (edit.op === 'global' || edit.op === 'memory') {
     const memory = edit.op === 'global' ? after.global : bot?.memory;
@@ -463,6 +511,18 @@ export async function applyBotSettingsChange(
   const owner = before.owner;
   assertAccount(owner, generation);
   if ('op' in edit) {
+    if (edit.op === 'service-mode' || edit.op === 'service-workspace') {
+      const service = serviceTarget(before, edit);
+      if (!service) {
+        throw new Error('Connection or audience changed. Review access again.');
+      }
+      if (
+        edit.op === 'service-mode'
+          ? service.mode === edit.mode
+          : service.workspaces?.includes(edit.group) === edit.enabled
+      )
+        return before;
+    }
     if (edit.op === 'connector') {
       const bot = before.bots.find((row) => row.id === edit.bot);
       if (
@@ -574,6 +634,24 @@ export async function applyBotSettingsChange(
   throw new BotUpdatePending();
 }
 
+function resetBotRuns(
+  client: QueryClient,
+  owner: string,
+  generation: number,
+  bot?: string
+) {
+  return Promise.all(
+    ['planetRun', 'planetActivity', 'conversationBotRuns'].map((name) =>
+      client.resetQueries({
+        queryKey:
+          bot && name !== 'conversationBotRuns'
+            ? [name, owner, generation, bot]
+            : [name, owner, generation],
+      })
+    )
+  );
+}
+
 // Registration secrets never enter a mutation key, mutation observer or
 // persisted query. Disconnect can retire private runs for several bots.
 export function usePlanetServices(owner: string) {
@@ -583,13 +661,7 @@ export function usePlanetServices(owner: string) {
     const planet = api.planetServiceClient(owner, generation);
     const refresh = async (removed = false) => {
       assertAccount(owner, generation);
-      if (removed) {
-        await Promise.all(
-          ['planetRun', 'planetActivity', 'conversationBotRuns'].map((name) =>
-            client.resetQueries({ queryKey: [name, owner, generation] })
-          )
-        );
-      }
+      if (removed) await resetBotRuns(client, owner, generation);
       const queryKey = settingsKey(owner, generation);
       await client.cancelQueries({ queryKey });
       assertAccount(owner, generation);
@@ -599,17 +671,16 @@ export function usePlanetServices(owner: string) {
         client.setQueryData(queryKey, snapshot);
       return snapshot;
     };
-    async function edit(request: api.BotServiceRequest) {
+    async function edit(
+      request: Exclude<api.BotServiceRequest, { op: 'release-service' }>
+    ) {
       await planet.edit(request);
       const snapshot = await refresh(request.op !== 'register-mcp');
-      if (
-        (request.op === 'register-mcp' &&
-          !snapshot.services?.some((s) => s.id === request.id)) ||
-        (request.op === 'remove-mcp' &&
-          snapshot.services?.some((s) => s.id === request.id))
-      ) {
+      const saved = snapshot.services?.find((s) => s.id === request.id);
+      if (!!saved !== (request.op === 'register-mcp')) {
         throw new Error('Unconfirmed service update');
       }
+      return saved?.permission;
     }
     return {
       planet,
@@ -696,18 +767,12 @@ export function useVirtualBots(owner: string, focused: boolean) {
               ].includes(edit.op)
             ? edit.bot
             : undefined;
-      if (changed) {
-        await Promise.all([
-          client.resetQueries({
-            queryKey: ['planetRun', owner, generation, changed],
-          }),
-          client.resetQueries({
-            queryKey: ['planetActivity', owner, generation, changed],
-          }),
-          client.resetQueries({
-            queryKey: ['conversationBotRuns', owner, generation],
-          }),
-        ]);
+      if (
+        changed ||
+        ('op' in edit &&
+          (edit.op === 'service-mode' || edit.op === 'service-workspace'))
+      ) {
+        await resetBotRuns(client, owner, generation, changed);
       }
       await Promise.all([
         client.cancelQueries({ queryKey }),
