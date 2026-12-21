@@ -187,6 +187,8 @@
       ``noun+!>((browser-owner:cor i.t.t.path))
         [%x %schedule-source @ @ ~]
       ``noun+!>((schedule-source:cor i.t.t.path i.t.t.t.path))
+        [%x %main @ ~]
+      ``noun+!>(`(unit @t)`(main:cor i.t.t.path))
       ::  The fourth segment is the hand event being admitted, whole.
         [%x %context @ @ @ @ ~]
       =/  speaker  (slaw %p i.t.t.t.t.path)
@@ -1893,6 +1895,27 @@
   :~  'The source conversation must be opened first; use '
       'harness/tlon/schedule-destination with its saved address and open:true, '
       'wait for ready:true, then retry'
+  ==
+::
+::  +main: the conversation .sid is a thread in, its DM or channel, or ~
+::  when .sid is no thread or that conversation was never opened. A
+::  conversation whose route was withdrawn has no lane until it reopens, so
+::  its destination is then read from .identities.
+::
+++  main
+  |=  sid=@t
+  ^-  (unit @t)
+  =/  to=(unit destination:t)
+    =/  lane  (~(get by lanes) sid)
+    ?^  lane  `to.u.lane
+    =/  places  (skim ~(tap by identities) |=([* id=@t] =(sid id)))
+    ?.  ?=([* ~] places)  ~
+    `p.i.places
+  ?~  to  ~
+  ?-  -.u.to
+    %notes    ~
+    %dm       ?~(parent.u.to ~ (~(get by identities) u.to(parent ~)))
+    %channel  ?~(parent.u.to ~ (~(get by identities) u.to(parent ~)))
   ==
 ::
 ++  browser-recipient
