@@ -1,5 +1,4 @@
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { isChatChannel } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
@@ -11,6 +10,7 @@ import { useCurrentUserId } from '../../hooks/useCurrentUser';
 import { useGroupContext } from '../../hooks/useGroupContext';
 import { useProjectMainChat } from '../../hooks/useProjectWorkspace';
 import type { RootStackParamList } from '../../navigation/types';
+import { useOpenUniversalSearch } from '../../navigation/utils';
 import { ChatOptionsProvider, useIsAdmin } from '../../ui';
 import {
   ProjectPanel,
@@ -50,8 +50,6 @@ export function ProjectPanelContent({
   const hostStatus = useShipConnectionStatus(group?.hostUserId ?? '', {
     enabled: !!group,
   });
-
-  const { data: currentChannel } = store.useChannel({ id: channelId });
 
   const sortBy = db.channelSortPreference.useValue();
   const { sections } = useMemo(
@@ -112,9 +110,10 @@ export function ProjectPanelContent({
       },
     });
   }, [groupId, navigation]);
+  const openSearch = useOpenUniversalSearch();
   const handlePressSearch = useCallback(() => {
-    navigation.navigate('ChannelSearch', { channelId, groupId });
-  }, [channelId, groupId, navigation]);
+    openSearch({ groupId });
+  }, [groupId, openSearch]);
   const handlePressActivity = useCallback(() => {
     navigation.navigate('WorkspaceActivity', { groupId });
   }, [groupId, navigation]);
@@ -175,11 +174,6 @@ export function ProjectPanelContent({
         currentChannelId={selectedChannelId}
         canEditChannels={
           isAdmin && hostStatus.complete && hostStatus.status === 'yes'
-        }
-        searchChannel={
-          currentChannel && isChatChannel(currentChannel)
-            ? currentChannel
-            : null
         }
         onPressSearch={handlePressSearch}
         onPressActivity={handlePressActivity}

@@ -8,6 +8,7 @@ import {
   getDeskSupportsStewardPromptsState,
   getDeskSupportsTaskRunsState,
   getDeskSupportsStewardBotsState,
+  getDeskSupportsSearchState,
   getDeskKeepsDiscoveryCursorState,
   getDeskSupportsBotCommandsState,
   poke,
@@ -35,6 +36,7 @@ import { notes } from './notes';
 import { presence } from './presence';
 import { reel } from './reel';
 import type { PayloadOf } from './payloads';
+import { search } from './search';
 import { steward } from './steward';
 import {
   GUARDS,
@@ -61,12 +63,14 @@ export {
   notes,
   presence,
   reel,
+  search,
   steward,
 };
 
 // Every request the client makes of a desk. The registry check enumerates
 // this object; the helpers below accept only its members.
 export const REGISTRY = {
+  search,
   groups,
   groupsUi,
   channels,
@@ -114,6 +118,7 @@ const GUARD_FNS: Record<GuardName, () => boolean | null> = {
   deskSupportsStewardPrompts: () => getDeskSupportsStewardPromptsState(),
   deskSupportsTaskRuns: () => getDeskSupportsTaskRunsState(),
   deskSupportsStewardBots: () => getDeskSupportsStewardBotsState(),
+  deskSupportsSearch: () => getDeskSupportsSearchState(),
   deskKeepsDiscoveryCursor: () => getDeskKeepsDiscoveryCursorState(),
   deskSupportsBotCommands: () => getDeskSupportsBotCommandsState(),
 };
@@ -219,13 +224,14 @@ export function entryPath<E extends ScryReg | SubscribeReg>(
 export function scryRequest<E extends ScryReg>(entry: One<E>) {
   return <T = unknown>(
     params: Params<E['path']>,
-    opts?: { timeout?: number }
+    opts?: { timeout?: number; uncompressed?: boolean }
   ): Promise<T> => {
     assertGuard(entry);
     return scry<T>({
       app: entry.agent,
       path: fillPath(entry, params),
       ...timeoutOf(opts),
+      ...(opts?.uncompressed ? { uncompressed: true } : {}),
     });
   };
 }

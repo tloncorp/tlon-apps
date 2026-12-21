@@ -428,6 +428,16 @@ export function useSyncNotesNotebook({
     retry: 1,
   });
 
+  useNotesNotebookStream(enabled ? notebookFlag : null);
+  return query;
+}
+
+// Search already has a snapshot from the index or SQLite. Listen only for
+// changes there, without fetching a whole notebook for each search result.
+export function useNotesNotebookStream(
+  notebookFlag: string | null | undefined,
+  updatesOnly = false
+) {
   const syncActiveNotebook = useMemo(
     () =>
       debounce(
@@ -443,12 +453,13 @@ export function useSyncNotesNotebook({
   );
 
   useEffect(() => {
-    if (!enabled || !notebookFlag) return;
+    if (!notebookFlag) return;
 
     let mounted = true;
     let subscriptionId: number | null = null;
     api
-      .subscribeToNotesNotebook(notebookFlag, () => {
+      .subscribeToNotesNotebook(notebookFlag, (event) => {
+        if (!mounted || (updatesOnly && event.type === 'snapshot')) return;
         syncActiveNotebook(notebookFlag);
       })
       .then((id) => {
@@ -469,9 +480,7 @@ export function useSyncNotesNotebook({
         api.unsubscribeFromNotesNotebook(subscriptionId);
       }
     };
-  }, [enabled, notebookFlag, syncActiveNotebook]);
-
-  return query;
+  }, [notebookFlag, syncActiveNotebook, updatesOnly]);
 }
 
 function createNotebookQueryHook<TReturn>(
