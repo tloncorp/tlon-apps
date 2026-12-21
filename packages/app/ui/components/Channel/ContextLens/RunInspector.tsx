@@ -2,7 +2,7 @@ import { LensButton } from './LensButton';
 import { getCanonicalPostId } from '@tloncorp/api/client';
 import * as store from '@tloncorp/shared/store';
 import { Icon } from '@tloncorp/ui';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { SizableText, View, XStack, YStack } from 'tamagui';
 
 import {
@@ -91,14 +91,38 @@ export function RunInspector({
       >
         {sources.length ? (
           <YStack gap="$xs">
-            {recordedSources.map((item) => (
-              <LensListItem
-                key={item.key}
-                title={item.title}
-                meta={item.meta}
-                detail={item.detail}
-                tone={item.tone}
-              />
+            {recordedSources.map(({ key, target, ...item }) => (
+              <Fragment key={key}>
+                <LensListItem {...item} />
+                {onPressMessage && target ? (
+                  <LensButton
+                    testID={`LensTeammateMessage:${target.postId}`}
+                    accessibilityLabel={`View message from ${item.title}`}
+                    onPress={() => onPressMessage(target)}
+                    pressStyle={{ opacity: 0.6 }}
+                  >
+                    <XStack
+                      alignItems="center"
+                      gap="$s"
+                      minWidth={0}
+                      paddingVertical="$2xs"
+                    >
+                      <SizableText
+                        size="$s"
+                        color="$tertiaryText"
+                        flex={1}
+                        numberOfLines={1}
+                        ellipsizeMode="middle"
+                      >
+                        {target.authorId}
+                      </SizableText>
+                      <SizableText size="$s" color="$positiveActionText">
+                        View message
+                      </SizableText>
+                    </XStack>
+                  </LensButton>
+                ) : null}
+              </Fragment>
             ))}
             {hiddenSourceCount > 0 ? (
               <MutedLine value={`${hiddenSourceCount} more not shown`} />

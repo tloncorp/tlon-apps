@@ -109,6 +109,9 @@ export type ContextLensSource = {
   kind: 'message' | 'memory' | 'identity' | 'system' | 'tool_result' | 'other';
   label: string;
   sourceId?: string;
+  /** A quoted bot message from this run's channel or thread. */
+  teammate?: boolean;
+  authorShip?: string;
   included: boolean;
   reason?: string;
   tokenEstimate?: number;

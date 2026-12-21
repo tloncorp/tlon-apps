@@ -6,11 +6,12 @@ import {
   formatWallDateTime,
   modelLabel,
 } from './format';
-import { triggerFacts } from './runFacts';
+import { contextSourceItems, triggerFacts } from './runFacts';
 import {
   runIdentity,
   uniqueRunAuthors,
   type ContextLens,
+  type ContextLensSource,
   type ContextLensStatus,
 } from './types';
 
@@ -205,6 +206,97 @@ describe('Context Lens attribution', () => {
     expect(message('~zod/74.589', { lensId: 'ordinary' })?.target?.postId).toBe(
       '~zod/74.589'
     );
+  });
+});
+
+describe('teammate messages in Context Lens', () => {
+  const source: ContextLensSource = {
+    kind: 'message',
+    label: 'Scout',
+    teammate: true,
+    authorShip: '~nec',
+    sourceId: '67.890',
+    preview: 'Weekly Merge Snapshot',
+    included: true,
+  };
+  const triggerDetails = {
+    type: 'unknown',
+    messageId: '87.654',
+    authorShip: '~zod',
+    conversationKind: 'channel' as const,
+    conversationId: 'chat/~zod/team',
+  };
+  const workspace = makeLens({
+    lensId: 'virtual-0v1',
+    visibility: 'owner',
+    botShip: '~bud',
+    chatType: 'channel',
+    triggerDetails,
+  });
+  const item = (
+    overrides: Partial<ContextLensSource> = {},
+    lens: Partial<ContextLens> = {}
+  ) =>
+    contextSourceItems({
+      ...workspace,
+      ...lens,
+      context: { ...workspace.context, sources: [{ ...source, ...overrides }] },
+    })[0];
+
+  it('credits the quoted bot and opens its own message in the same thread', () => {
+    expect(item({}, { threadId: '12.345' })).toMatchObject({
+      title: 'Scout',
+      meta: 'Teammate message',
+      detail: 'Weekly Merge Snapshot',
+      target: {
+        postId: '67.890',
+        authorId: '~nec',
+        channelId: 'chat/~zod/team',
+        parentId: '12.345',
+      },
+    });
+    expect(item().target).not.toHaveProperty('parentId');
+  });
+
+  it('keeps teammate attribution within the visible context limit', () => {
+    const older: ContextLensSource = {
+      kind: 'message',
+      label: 'user',
+      included: true,
+    };
+    const rows = contextSourceItems({
+      ...workspace,
+      context: {
+        ...workspace.context,
+        sources: [source, ...Array(12).fill(older)],
+      },
+    });
+    expect(rows).toHaveLength(8);
+    expect(rows[0].target?.authorId).toBe('~nec');
+    expect(rows[1].meta).toBe('message');
+    expect(rows[1].target).toBeUndefined();
+  });
+
+  it('shows a withheld teammate message without linking or retrieving its post', () => {
+    const unavailable = item({ sourceId: undefined, preview: undefined });
+    expect(unavailable.detail).toBe('Message unavailable');
+    expect(unavailable.target).toBeUndefined();
+    expect(item({ preview: undefined }).target).toBeUndefined();
+    expect(item({ included: false }).target).toBeUndefined();
+    expect(item({ teammate: undefined }).target).toBeUndefined();
+    expect(item({ sourceId: '~bud/67.890' }).target).toBeUndefined();
+  });
+
+  it('never navigates to a DM or an unrelated conversation from a teammate source', () => {
+    expect(item({}, { chatType: 'dm' }).target).toBeUndefined();
+    expect(item({}, { lensId: 'legacy' }).target).toBeUndefined();
+    expect(
+      item(
+        {},
+        { triggerDetails: { ...triggerDetails, conversationId: '~bud' } }
+      ).target
+    ).toBeUndefined();
+    expect(item({}, { threadId: 'chat/~nec/other' }).target).toBeUndefined();
   });
 });
 
