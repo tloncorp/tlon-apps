@@ -61,4 +61,38 @@
   ;<  *  bind:m  (do-poke log-action-1+!>(`a-log:l`[%set-volume ~]))
   ;<  muted=(list card)  bind:m  (do-poke poke)
   (ex-equal !>(muted) !>(~))
+++  test-span-log-goes-only-to-the-collector
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  (do-init dap agent)
+  ;<  *  bind:m  (jab-bowl |=(b=bowl b(sap /gall/harness)))
+  ;<  =bowl:gall  bind:m  get-bowl
+  =/  data=log-data:l
+    :~  ['otel_log_event' %s 'harness.tool.error']
+        ['error_message' %s 'PRIVATE']
+        ['error_fingerprint' %s 'fingerprint']
+    ==
+  =/  report=span:v1:l  [0x1 0x2 `0x3 'harness.tool.execution' now.bowl now.bowl data]
+  =/  poke  log-span-1+!>(report)
+  ;<  before=(list card)  bind:m  (do-poke poke)
+  ;<  ~  bind:m  (ex-equal !>(before) !>(~))
+  =/  url  'http://collector/v1/logs'
+  ;<  *  bind:m  (do-poke log-action-1+!>(`a-log:l`[%set-otel `url]))
+  ;<  cards=(list card)  bind:m  (do-poke poke)
+  ?>  ?=([[%pass [%send %otel ~] %arvo %k %fard *] [%pass [%send %otel ~] %arvo %k %fard *] ~] cards)
+  =/  [* first=@ *]  p.q.i.cards
+  =/  [* second=@ args=cage]  p.q.i.t.cards
+  ;<  ~  bind:m  (ex-equal !>([first second]) !>([%send-span %send-otel]))
+  =/  actual  (need !<((unit [@t path log-item:l log-data:l]) q.args))
+  =/  item=log-item:l  [now.bowl %tell %info ~[leaf+"harness.tool.error 0v2"]]
+  =/  fields=log-data:l
+    :*  ['commit' %s 'development']
+        ['trace_id' %s '00000000000000000000000000000001']
+        ['span_id' %s '0000000000000002']
+        data
+    ==
+  ;<  ~  bind:m  (ex-equal !>(actual) !>([url `path`/gall/harness item fields]))
+  ;<  *  bind:m  (do-poke log-action-1+!>(`a-log:l`[%set-volume `%warn]))
+  ;<  quiet=(list card)  bind:m  (do-poke poke)
+  (ex-equal !>(1) !>((lent quiet)))
 --

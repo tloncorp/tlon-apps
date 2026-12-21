@@ -124,12 +124,27 @@
   ?>  =(our src):bowl
   ?+    mark  ~|(bad-mark+mark !!)
       %log-span-1
-    ?~  otel  cor
-    ?~  volume  cor
+    =+  target=otel
+    =+  vol=volume
+    ?~  target  cor
+    ?~  vol  cor
     =/  report  !<(span:v1:l vase)
     =/  fard=(fyrd:khan cage)
-      [q.byk.bowl %send-span noun+!>(`[u.otel sap.bowl report])]
-    (emit %pass /send/otel [%arvo %k %fard fard])
+      [q.byk.bowl %send-span noun+!>(`[u.target sap.bowl report])]
+    =.  cor  (emit %pass /send/otel [%arvo %k %fard fard])
+    ::  An opted-in span also produces a private collector log. Never
+    ::  send span attributes through the shared PostHog event path.
+    ?.  (gte (volume-val:l %info) (volume-val:l u.vol))  cor
+    =/  event  (~(get by (my data.report)) 'otel_log_event')
+    ?.  ?=([~ %s *] event)  cor
+    =/  line  (rap 3 p.u.event ' ' (scot %uv span-id.report) ~)
+    =/  fields=log-data:l
+      :*  ['commit' %s commit]
+          ['trace_id' %s (crip ((x-co:co 32) trace-id.report))]
+          ['span_id' %s (crip ((x-co:co 16) span-id.report))]
+          data.report
+      ==
+    (send-otel-event u.target sap.bowl finish.report [%tell %info ~[leaf+(trip line)]] fields)
   ::
       %log-action-1
     =+  !<(=a-log:v1:l vase)
