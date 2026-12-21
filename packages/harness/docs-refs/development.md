@@ -666,6 +666,22 @@ Missing acknowledgements stay
 uncertain. Untracked notices and operator reconciliation are outside this
 measure. Each unhealthy run links to its Tempo trace.
 
+The release panels break down hand turns by surface and speaker, tool recovery
+and browser results. The speaker comes from the Tlon hand observation. A
+scheduled turn always has the system role. `harness_commit` on settled runs
+comes from the Harness desk's `commit.txt`, stamped at publication. Local
+builds report `unknown`. The separate `commit` field is stamped by Groups.
+
+Scheduled failure counts include notices that were successfully delivered.
+Authentication failures with zero recorded model attempts are grouped by ship
+and Harness build. Check the scheduled session's provider credentials and
+available fallbacks first. A missing credential can stop a run before a request
+is routed. The counter alone cannot identify the credential or prove expiry.
+
+Run `node tests-js/release-dashboard.mjs` with an empty disposable Loki on
+loopback port 3100. It writes synthetic events and checks all panel queries,
+including a retry, a missing acknowledgement and a delivered failure notice.
+
 The in-flight table refreshes every five seconds. It shows the oldest open
 turns first, with age measured from input acceptance. A queued hand input,
 a dispatched model request, a tool batch, a reply waiting for the Messenger
@@ -679,6 +695,40 @@ receipt. Confirmation records the hand's acknowledgement. Scheduled prompt
 start delay measures the interval from the scheduled due time to admission
 on the ship, including a late wake. It appears once the scheduler admits the
 prompt.
+
+To investigate a late prompt, filter Loki by `schedule`. Compare the
+`occurrence` on `harness.schedule.started` across starts. The same schedule
+and due time produce the same occurrence even if a second admission gets a
+new trace. Compare `due_ms` with the scheduler's shared `wake_ms` and
+`started_ms`. The wake reason distinguishes a timer from maintenance during
+another event. Look for `previous_input`, `previous_admitted_ms` when still
+in the ledger, and `next_due_ms` when the schedule remains active.
+
+`harness.schedule.deferred` reports a stopped adapter, busy run or full
+ledger once per change in blocker or due time. `harness.schedule.changed`
+records prompt creation, edits, state changes and deletion. Check the same
+ship's `harness.scheduler.loaded` for the first poll after reloading saved
+schedules or a committed restore. It counts active and already due jobs, including
+reminders. `default_preflight_passed` records the same local check on the
+ship defaults as the heartbeat's `provider_configured`. OpenRouter can pass
+this check without a key. A run can also select a different credential.
+
+Follow the trace ID into Tempo for credential diagnostics. A
+`harness.credential.failed` child span gives the provider, model, credential
+slot, fallback reason and local error text. A `preflight` failure can occur
+before any model attempt. A `renewal` failure includes the HTTP status
+when a response arrived. Both remain visible when a backup model succeeds.
+Failed turns and model requests include a safe failure message, stage,
+fingerprint and HTTP status when known. On a 401 or 403, `auth_hint` records
+a recognized marker for an invalid key, expired token or insufficient scope.
+Tool errors include a fingerprint
+so repeated failures can be grouped without sending tool output.
+
+These diagnostic fields travel only on spans to the OTEL endpoint configured
+in `%logs`. Restrict trace access at the collector and in Grafana. The
+companion logs also go to PostHog and omit the diagnostic fields. Keep
+arbitrary provider bodies, credentials, headers, prompts and model reasoning
+out of both paths.
 
 The model attempts panel groups requests by provider, model, route and outcome.
 The first dispatched request is `initial`, including when a candidate was
