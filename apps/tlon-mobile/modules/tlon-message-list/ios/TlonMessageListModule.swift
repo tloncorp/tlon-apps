@@ -24,8 +24,9 @@ public class TlonMessageListModule: Module {
                 "onLayoutReport"
             )
 
-            // Rows arrive as one JSON string: decoding it is far cheaper than
-            // converting thousands of nested records field by field.
+            // Rows arrive as one string of JSON lines: decoding it is far
+            // cheaper than converting thousands of nested records field by
+            // field, and a line that is unchanged is not decoded again.
             Prop("rowsJson") { (view, json: String) in
                 view.setRowsJson(json)
             }

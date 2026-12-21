@@ -33,6 +33,7 @@ import type {
   NativeMessageListArrival,
   NativeMessageListVisibleRows,
 } from './NativeMessageList.types';
+import { nativeRowsJson } from './messageRows';
 import { nativeTextStyle } from './nativeTextStyle';
 
 // Named as in the Tamagui theme.
@@ -239,7 +240,7 @@ export const NativeMessageList = forwardRef<
     []
   );
 
-  const rowsJson = useMemo(() => JSON.stringify(rows), [rows]);
+  const rowsJson = useMemo(() => nativeRowsJson(rows), [rows]);
   const avatarsJson = useMemo(() => JSON.stringify(avatars ?? {}), [avatars]);
   const styleJson = useMemo(() => JSON.stringify(buildNativeStyle()), []);
   // Text grows with the reader's text size, as React Native's does.

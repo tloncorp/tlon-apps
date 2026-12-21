@@ -354,6 +354,44 @@ struct MessageRow: Decodable {
     }
 }
 
+/// Decodes the list's rows from JSON, one row to a line, reusing the rows
+/// whose line is unchanged: a message, a reaction or an edit changes one row
+/// of the hundreds a conversation has loaded.
+struct MessageRowDecoder {
+    private var rowsByLine: [Data: MessageRow] = [:]
+
+    mutating func decode(_ json: String) throws -> [MessageRow] {
+        let decoder = JSONDecoder()
+        var rows: [MessageRow] = []
+        // Built again each time, so only the latest text is kept.
+        var byLine: [Data: MessageRow] = [:]
+        for line in Self.lines(of: Data(json.utf8)) {
+            let row = try rowsByLine[line] ?? decoder.decode(MessageRow.self, from: line)
+            rows.append(row)
+            byLine[line] = row
+        }
+        rowsByLine = byLine
+        return rows
+    }
+
+    /// With memchr, because Data's own split goes byte by byte and takes as
+    /// long as everything else an update of one row does.
+    private static func lines(of data: Data) -> [Data] {
+        data.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress else { return [] }
+            var lines: [Data] = []
+            var start = 0
+            while start < bytes.count {
+                let lineBreak = memchr(base + start, Int32(UInt8(ascii: "\n")), bytes.count - start)
+                let end = lineBreak.map { UnsafeRawPointer($0) - base } ?? bytes.count
+                lines.append(data[start..<end])
+                start = end + 1
+            }
+            return lines
+        }
+    }
+}
+
 // Mirrors NativeAvatar in messageRows.ts.
 struct MessageAvatar: Decodable, Equatable {
     let background: String

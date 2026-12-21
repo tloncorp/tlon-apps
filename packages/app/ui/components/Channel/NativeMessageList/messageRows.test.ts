@@ -9,6 +9,7 @@ import {
   buildNativeMessageRows,
   createNativeMessageRowCache,
   nativeRowContactIds,
+  nativeRowsJson,
 } from './messageRows';
 import type { NativeCard } from './nativeCards';
 import {
@@ -155,6 +156,26 @@ describe('buildNativeMessageRows', () => {
     expect(rows[2].author).not.toBeNull();
     expect(rows[2].startsBlock).toBe(false);
     expect([...nativeRowContactIds(rows)]).toEqual(['~zod']);
+  });
+
+  it('writes one line per row and keeps the lines of rows that stay', () => {
+    const cache = createNativeMessageRowCache();
+    const posts = [
+      post('1', '~zod', DAY, [text('two\nlines')]),
+      post('2', '~zod', DAY + 1000, [text('b')]),
+    ];
+    const options = { resolveName, currentUserId, cache };
+    const rows = buildRows(posts, options);
+    const lines = nativeRowsJson(rows).split('\n');
+    expect(lines.map((line) => JSON.parse(line))).toEqual(rows);
+
+    const edited = buildRows(
+      [posts[0], post('2', '~zod', DAY + 1000, [text('c')])],
+      options
+    );
+    const editedLines = nativeRowsJson(edited).split('\n');
+    expect(editedLines[0]).toBe(lines[0]);
+    expect(editedLines[1]).not.toBe(lines[1]);
   });
 
   it('names the author once per run and starts a block on a new author', () => {

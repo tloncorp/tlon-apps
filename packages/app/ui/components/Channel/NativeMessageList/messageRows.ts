@@ -615,6 +615,26 @@ function numberCodeBlocks(
   });
 }
 
+const rowJson = new WeakMap<NativeMessageRow, string>();
+
+/**
+ * The rows as the native list reads them: a line of JSON each, so it can tell
+ * which changed without decoding the rest. Rows kept from an earlier build
+ * keep their line. JSON escapes line breaks, so a line is always one row.
+ */
+export function nativeRowsJson(rows: NativeMessageRow[]): string {
+  return rows
+    .map((row) => {
+      let json = rowJson.get(row);
+      if (json === undefined) {
+        json = JSON.stringify(row);
+        rowJson.set(row, json);
+      }
+      return json;
+    })
+    .join('\n');
+}
+
 /** The text of a row's `index`th code block, as its Copy copies it. */
 export function nativeCodeBlockText(
   row: NativeMessageRow,

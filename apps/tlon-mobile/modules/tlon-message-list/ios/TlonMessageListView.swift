@@ -95,6 +95,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     private var rows: [MessageRow] = []
     private var indexByKey: [String: Int] = [:]
     private var layouts: [MessageRowLayout] = []
+    private var rowDecoder = MessageRowDecoder()
     private var pendingRows: [MessageRow]?
     /// Rows that came with a page of new ones, shown once those are measured
     /// off the main thread.
@@ -267,7 +268,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
 
     func setRowsJson(_ json: String) {
         do {
-            pendingRows = try JSONDecoder().decode([MessageRow].self, from: Data(json.utf8))
+            pendingRows = try rowDecoder.decode(json)
         } catch {
             log.error("TlonMessageList: could not decode rows: \(error)")
         }
