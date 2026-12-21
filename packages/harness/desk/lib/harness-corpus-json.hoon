@@ -2,7 +2,7 @@
 ::  The caller supplies current authority. Neither cursors nor source IDs
 ::  grant access, and search never obtains source content from another app.
 /-  h=harness, c=harness-corpus
-/+  idx=harness-corpus-index, hj=harness-json, reminder=harness-reminder
+/+  idx=harness-corpus-index, hj=harness-json, reminder=harness-reminder, corpus=harness-corpus
 |%
 ::
 ++  stamp
@@ -199,16 +199,32 @@
 ++  read
   |=  [db=state:c allowed=(set scope:c) scope=scope:c at=@ud offset=@ud]
   ^-  (each json @t)
+  (read-point db allowed scope at offset ~)
+::  Model-side recall can follow a result reference before indexing catches
+::  up, only in its own conversation. The scope check still applies.
+::
+++  read-point
+  |=  $:  db=state:c  allowed=(set scope:c)  scope=scope:c
+          at=@ud  offset=@ud  current=(unit scope:c)
+      ==
+  ^-  (each json @t)
   ?.  (~(has in allowed) scope)  [%| 'Source is not available in this recall scope.']
   =/  source  (~(get by scopes.db) scope)
   ?~  source  [%| 'Source is no longer available.']
   =/  record  (~(get by records.u.source) at)
-  ?~  record  [%| 'Source is not indexed yet or does not contain searchable content.']
-  =/  part  (chunk body.u.record offset)
+  ?^  record  (read-page (record-json db scope at) body.u.record offset)
+  =/  pending  ?:(=(current `scope) (pending-tool:corpus u.source at) ~)
+  ?~  pending  [%| 'Source is not indexed yet or does not contain searchable content.']
+  (read-page ~ u.pending offset)
+::
+++  read-page
+  |=  [record=json body=@t offset=@ud]
+  ^-  (each json @t)
+  =/  part  (chunk body offset)
   ?~  part  [%| 'Invalid source byte offset.']
   :-  %&
   %-  pairs:enjs:format
-  :~  ['record' (record-json db scope at)]
+  :~  ['record' record]
       ['body' %s text.u.part]
       ['offset' (numb:enjs:format offset)]
       ['nextOffset' ?~(next.u.part ~ (numb:enjs:format u.next.u.part))]

@@ -3,6 +3,7 @@ import { useIsWindowNarrow } from '@tloncorp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { isWeb } from 'tamagui';
 
+import { useBotCommandList } from '../../../features/botCommands/useBotCommandLists';
 import BareChatInput from '../BareChatInput';
 import { DraftInputContext } from './shared';
 
@@ -28,7 +29,12 @@ export function ChatInput({
   const isWindowNarrow = useIsWindowNarrow();
   const showWayfindingTooltip = store.useShowChatInputWayfinding(channel.id);
   const showBotMentionTooltip = store.useShowBotMentionWayfinding(channel.id);
-  const slashCommandManifest = store.useBotSlashCommandManifest(channel, group);
+  const publishedCommands = useBotCommandList(channel);
+  const slashCommandManifest = store.useBotSlashCommandManifest(
+    channel,
+    group,
+    publishedCommands
+  );
 
   return (
     // ConversationComposerPlacement owns the native bottom safe-area inset.

@@ -350,7 +350,9 @@
   =?  old  ?=(%7 -.old)  (state-7-to-8 old)
   =?  old  ?=(%8 -.old)  (state-8-to-9 old)
   =?  old  ?=(%9 -.old)  (state-9-to-10 old)
-  ?>  ?=(%10 -.old)
+  ::  Existing schedules keep continuous context, including after edits.
+  =?  old  ?=(%10 -.old)  [%11 ~ ~ ~ +.old]
+  ?>  ?=(%11 -.old)
   (migrate-memory-prefixes old)
 ::  Every saved schedule posted its runs' replies, and keeps every other
 ::  field, its fingerprint included.

@@ -57,6 +57,7 @@ tlon:
     - sur/reel.hoon
     - sur/steward.hoon
     - sur/steward/automation.hoon
+    - sur/steward/commands.hoon
     - sur/steward/deputy.hoon
     - sur/steward/gateway.hoon
     - sur/steward/lens.hoon

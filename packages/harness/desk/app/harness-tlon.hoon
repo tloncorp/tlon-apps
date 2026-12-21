@@ -9,6 +9,7 @@
 /-  hosted=harness-hosted
 /-  pv=harness-proactivity, chat=chat-ver, d=story
 /-  steward, steward-gateway, steward-lens, sa=steward-automation, deputy=steward-deputy
+/-  steward-commands
 /+  default-agent, dbug, p=harness-tlon-policy,
     continuity=harness-tlon-continuity, io=harness-tlon-io,
     publication=harness-tlon-publication, profile=harness-tlon-profile,
@@ -27,7 +28,7 @@
 /+  imports=harness-tlon-notes-import, invite-link=harness-tlon-invite-tool
 /+  hook-tool=harness-tlon-hook-tool, owner-tool=harness-tlon-owner-tool
 /+  owner-confirm=harness-tlon-owner-confirm
-/+  command=harness-command
+/+  command=harness-command, tlon-commands=harness-tlon-commands
 /+  hl=harness, failure=harness-failure
 /+  notes-migration=harness-tlon-notes-migration
 /+  membership=harness-tlon-membership
@@ -211,9 +212,14 @@
     ::  Steward restart, and a refused answer leaves the command for
     ::  Steward's sweep. The event that sends a lease schedules before
     ::  Steward applies it, so the lease's ack arms the wake that renews it,
-    ::  with Behn cards alone.
-    ?:  ?=(?([%claims ~] [%steward ?(%lease %project %finalize) ~]) wire)
+    ::  with Behn cards alone. Only the load's command list reports a
+    ::  refusal, so a Steward without the commands module, or one that
+    ::  refuses the list, is reported once per load, not every heartbeat.
+    ?:  ?|  ?=(?([%claims ~] [%steward ?(%lease %project %finalize) ~]) wire)
+            ?=([%steward %commands ?(%boot %beat) ~] wire)
+        ==
       ?^  error=?:(?=(%poke-ack -.sign) p.sign ~)
+        ?:  =(/steward/commands/beat wire)  `this
         %-  (slog (poke-refused:cor wire) u.error)
         =/  hook=@t
           ?+  wire  'poke'
@@ -221,6 +227,7 @@
             [%steward %lease ~]     'steward_lease'
             [%steward %project ~]   'steward_project'
             [%steward %finalize ~]  'steward_finalize'
+            [%steward %commands %boot ~]  'steward_commands'
           ==
         [(dispatch:observe bowl ~[(adapter-rejected:observe bowl hook)]) this]
       ?.  =(/steward/lease wire)  `this
@@ -312,7 +319,8 @@
       =^  cards  state  abet:rezone:boot:refresh-peers:cor
       =/  at=@da  (add now.bowl ~h1)
       :_  this(heartbeat-wake `at)
-      (snoc cards [%pass /telemetry/heartbeat/(scot %da at) %arvo %b %wait at])
+      %+  snoc  (weld cards (publish-commands:cor %boot))
+      [%pass /telemetry/heartbeat/(scot %da at) %arvo %b %wait at]
     ?:  &(?=([%telemetry %heartbeat @ ~] wire) ?=([%behn %wake *] sign))
       ?.  =(`(slav %da i.t.t.wire) heartbeat-wake)  `this
       =/  next=@da  (add now.bowl ~h1)
@@ -329,7 +337,7 @@
           ==
         ==
       :_  this(heartbeat-wake `next)
-      %+  snoc  (dispatch:observe bowl ~[beat])
+      %+  snoc  (weld (dispatch:observe bowl ~[beat]) (publish-commands:cor %beat))
       [%pass /telemetry/heartbeat/(scot %da next) %arvo %b %wait next]
     ?.  &(?=([%poll ~] wire) ?=([%behn %wake *] sign))  `this
     =.  wake  ~
@@ -380,6 +388,7 @@
     [%steward %lease ~]      'harness-tlon: steward lease refused'
     [%steward %project ~]    'harness-tlon: steward projection refused'
     [%steward %finalize ~]   'harness-tlon: steward edit answer refused'
+    [%steward %commands %boot ~]  'harness-tlon: steward command list refused'
   ==
 ::
 ++  sync-liveness
@@ -421,6 +430,21 @@
 ++  steward-running
   ^-  ?
   =(`& (mole |.(.^(? %gu /(scot %p our.bowl)/steward/(scot %da now.bowl)/$))))
+::  The bot's slash commands, for Steward to mirror to the owner's clients.
+::  Steward ignores a list it already holds, so the hand keeps no record of
+::  what it sent: it sends the list once per load and on every heartbeat,
+::  which is how a Steward that gains the commands module later gets it.
+::
+++  publish-commands
+  |=  when=?(%boot %beat)
+  ^-  (list card)
+  ?.  enabled.policy  ~
+  ?.  steward-running  ~
+  :_  ~
+  :*  %pass  /steward/commands/[when]  %agent  [our.bowl %steward]  %poke
+      %steward-commands-action-1
+      !>(`action:v1:steward-commands`[%project published:tlon-commands])
+  ==
 ::
 ::  Steward has no action to clear its owner, so a cleared owner sends nothing.
 ::  An owner change that also renews the lease names the owner once.
@@ -2255,7 +2279,7 @@
       ==
     %+  finish-tool  id
     'error: invalid_arg(readers) only Notes accepts readers at creation. Chat, diary and heap channels open to all members.'
-  ?:  (has:tlon-spec u.parsed 'account')  (tool-owner id u.parsed)
+  ?:  (has:tlon-spec u.parsed 'account')  (tool-owner id u.parsed p.u.action)
   =/  args=(each json @t)
     ?.  (conversation-read:tlon-spec p.u.action)  &+u.parsed
     =/  lane  (delivery-lane sid.request)
@@ -2302,16 +2326,7 @@
       p.args
       /tlon-tool/(scot %uv id)
     last-sent
-  ?~  built
-    ?.  (known-action:tlon-spec p.u.action)
-      (finish-tool id 'error: invalid_arg(action) unknown Tlon action. Use help to list topics.')
-    %+  finish-tool
-      id
-    %+  rap  3
-    :~  'error: invalid arguments or unavailable native state for action "'
-        p.u.action
-        '"; use action help for supported arguments and list_groups/list_channels for exact IDs'
-    ==
+  ?~  built  (finish-tool id (invalid-call:tlon-spec p.u.action))
   ?:  =(waiting:~(. invite-link bowl) body.u.built)
     =/  receipt  (~(got by tool-receipts) id)
     =.  tool-receipts  (~(put by tool-receipts) id receipt(body body.u.built))
@@ -2343,7 +2358,7 @@
 ::  local, so the watch is in place before Steward takes the command.
 ::
 ++  tool-owner
-  |=  [id=@uv args=json]
+  |=  [id=@uv args=json action=@t]
   ^+  cor
   ?~  owner.policy
     (finish-tool id 'error: this ship has no owner, so account=owner has no account to act on')
@@ -2352,10 +2367,7 @@
   ?.  steward-running
     (finish-tool id 'error: native %steward is not running on this ship, so it cannot act on your owner\'s account')
   =/  built  (mole |.((run:~(. owner-tool bowl) args u.owner.policy)))
-  ?~  built
-    %+  finish-tool
-      id
-    'error: invalid Tlon action, arguments or unavailable native state; use action help for supported arguments and list_groups/list_channels for exact IDs'
+  ?~  built  (finish-tool id (invalid-call:tlon-spec action))
   ?:  ?=(%| -.u.built)  (finish-tool id p.u.built)
   ::  A group is deleted only on the owner's tap, read from their DM: the
   ::  call's own confirm is the model's, and text it read may have written it.
@@ -2955,10 +2967,10 @@
       id
     (rap 3 'Finished arranging "' title.plan '" as ' name '. Reply in one line.' ~)
   ::  The DM answer opens the workspace chat, before any starter content.
-  =/  answered  !=('' answer.u.card)
+  =/  answered  ?=(^ answer.u.card)
   =^  first  cor  stamp
   =?  cor  answered
-    (emit (publish:messenger /workspace/answer chat answer.u.card first ~))
+    (emit (publish-story:messenger /workspace/answer chat answer.u.card first ~ ~))
   =^  second  cor  stamp
   ::  The group card in the DM carries the marker that settles this card.
   %^    settle-tool

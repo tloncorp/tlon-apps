@@ -163,7 +163,15 @@ than the owner, in a Tlon conversation or as a peer, is never offered it, and
 granting it `tlon` has no effect.
 
 Use `help` with an action name as `topic` for its argument list. A trailing `?`
-marks an optional argument. The `owner` topic lists delegated actions. The
+marks an optional argument. For example, `{"action":"help","topic":"search_notes"}`
+returns a sample call and explains how to read the matching notes. The
+`get_note`, `edit_note` and `create_bucket` topics also include example calls.
+Copy IDs from the actual results. Prefer targeted searches over reading every
+item. If a call returns `invalid_arg(field)`, check the action's help and
+correct the named field before trying again. Never retry an uncertain write
+automatically.
+
+The `owner` topic lists delegated actions. The
 `common` topic covers identifiers, paging and write safety.
 
 The tool acts as this ship. With `account: "owner"`, nine actions act as
@@ -520,7 +528,8 @@ it needs them. A card older than that is no longer known.
   `tlon_workspace_create`, **Edit** says to ask what to change.
 - A card's answer is the bot's reply after the card, up to the owner's next
   message. A card posted after the owner tapped **Edit** on the one before it
-  keeps that card's answer.
+  keeps that card's answer. The copied answer retains its native Story verses,
+  including links, headings and images.
 - `tlon_workspace_create(proposal_id, group?)` runs only for a card the owner
   tapped **Create** on. Called with the card alone it returns the steps: make
   the group with `create_group` and `account: "owner"`, so the owner's ship
@@ -565,6 +574,14 @@ follows the [scheduler](scheduling.md)'s limits: a UTC expression, at most 100
 runs, and a closing line in the DM, the conversation that scheduled it.
 
 ### Group Notes, bulk imports and diary migration
+
+For `join_notebook`, copy the exact `~ship/name` from the shared notebook
+link or ask the requester for it. `join_notebook` rejects IDs already
+in `list_notebooks`.
+
+For `accept_notebook_invite` and `decline_notebook_invite`, copy the
+`notebook` field from `list_notebook_invites`. A pending invitation can refer
+to a notebook that does not yet appear in `list_notebooks`.
 
 `create_note` returns the assigned `note_id` and `revision` as decimal strings
 from the native creation update. Use them for the next read or edit.
@@ -2012,7 +2029,8 @@ approval commands above, with these differences.
   a channel. Another speaker, a DM's partner included, may still use `/help`,
   `/status`, `/context`, `/model` and `/memory` with no argument or a query,
   and `/stop` for their own work, but `/model` with an argument (`/model
-  list` included), `/models`, `/compact`, `/new`, `/memory on` or `off`, `/remember`
+  list` included), `/models`, `/context long`, `/context default`, `/compact`,
+  `/new`, `/memory on` or `off`, `/remember`
   and `/forget` get the reply `Only the
   owner can change this conversation's settings.`; they reach no model and
   change nothing. In a channel `/work` gets the same reply; a DM's partner
@@ -2849,6 +2867,32 @@ before the owner has written there has the narrower tools above; while the
 list is held, Messenger shows the old tasks with nothing saying they are held,
 and a delete of one answers `not-found`, so its row disappears and comes back
 on refresh.
+
+### Slash commands in Tlon Messenger
+
+The hand gives this ship's Steward the bot's slash commands, and Steward
+mirrors them to the owner's ship for the owner's clients to list. The list is
+the commands the runtime advertises to ACP clients, then the owner's approval
+commands (`+orders` in `desk/lib/harness-tlon-approval.hoon`), built from those
+two tables by `desk/lib/harness-tlon-commands.hoon`. A command is marked
+owner-only when every form of it is the owner's alone: `/models`, `/compact`,
+`/new`, `/remember`, `/forget` and every approval command. `/work` is not,
+since a DM partner keeps it under their own Workspace permissions, nor are
+`/model` and `/memory`, whose bare forms only read. `/zdr` and `/proactive`
+are not listed.
+
+While the hand is enabled and Steward runs, it pokes Steward
+`%steward-commands-action-1` `%project` with the whole list once per load, on
+its `/boot` wake, and again on every hourly heartbeat. It keeps no record of
+what it sent, and Steward ignores a list it already holds, so a Steward that
+gains the commands module gets the list within an hour without a restart. It
+never reads the list back from Steward. A Steward that predates the module
+refuses the poke, as Steward does a list outside its limits; the refusal of the
+load's poke is logged and reported once as `harness.adapter.rejected` with
+hook `steward_commands`, and a heartbeat's is ignored. So a bot whose Tlon
+predates the module reports one refusal per load until it is updated. A hand
+enabled after its load sends the list at its next heartbeat, and one disabled
+after sending it leaves the list in Steward.
 
 ## Testing
 
