@@ -36,7 +36,6 @@ import {
   safeKeySummary,
   startsZdrOnly,
   toBackendModel,
-  toDisplayProviderId,
   validateProviderKey,
 } from './helpers';
 
@@ -176,38 +175,6 @@ describe('provider config', () => {
 
     expect(hasProviderCredential(config, 'anthropic', status)).toBe(true);
     expect(getAvailableProviderIds(config, status)).toEqual(['anthropic']);
-  });
-
-  it('maps default-key openrouter usage to the basic provider', () => {
-    const config = normalizeProviderConfig({
-      keys: {},
-      models: [],
-      defaultKeys: { basic: { key: 'x' } },
-      defaultModels: {
-        primaryModel: 'openai/gpt-5.6-luna',
-        fallbackModels: [],
-      },
-    });
-    // The model hosting reports for Basic, on openrouter, maps to Basic.
-    expect(
-      toDisplayProviderId(config, 'openrouter', 'openai/gpt-5.6-luna')
-    ).toBe('basic');
-    // Any other openrouter model stays openrouter (otherwise a save would pin
-    // it to the current Basic default and rewrite the model the bot runs).
-    expect(
-      toDisplayProviderId(config, 'openrouter', 'minimax/minimax-m3')
-    ).toBe('openrouter');
-    // with a personal openrouter key, even the Basic model stays openrouter
-    expect(
-      toDisplayProviderId(
-        { ...config, keys: { openrouter: 'sk-or-abc' } },
-        'openrouter',
-        'openai/gpt-5.6-luna'
-      )
-    ).toBe('openrouter');
-    expect(toDisplayProviderId(config, 'anthropic', 'claude-1')).toBe(
-      'anthropic'
-    );
   });
 
   it('redacts stored keys instead of rendering them in full', () => {
