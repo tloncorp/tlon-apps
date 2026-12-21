@@ -64,7 +64,7 @@ describe('venter client helpers', () => {
       body: { ok: null },
     });
     expect(requestJsonMock).toHaveBeenCalledWith(
-      '/apps/groups/~/v1',
+      '/groups/~/v1',
       'POST',
       {
         action: { leave: '~zod/test' },
@@ -163,7 +163,7 @@ describe('venter client helpers', () => {
     setDeskSupportsVenter(true);
     await pokeRequest(groups.action)({ leave: '~zod/test' } as never);
     expect(requestJsonMock).toHaveBeenCalledWith(
-      '/apps/groups/~/v1',
+      '/groups/~/v1',
       'POST',
       expect.objectContaining({ action: { leave: '~zod/test' } }),
       { reauthStatuses: VENTER_AUTH_FAILURE_STATUSES }

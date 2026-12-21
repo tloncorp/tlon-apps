@@ -943,7 +943,11 @@
   ::
       %chat-venter-dm-diff-1
     =/  [rid=request-id:venter dif=diff:dm:v7:cv]  p.rail
-    =.  reqs  (host-track:ve src.bowl rid)
+    =/  hres  (host-track:ve src.bowl rid)
+    ?:  ?=(%done -.hres)
+      =.  reqs  st.hres
+      (emit-venter cards.hres)
+    =.  reqs  st.hres
     (venter-run-dm-diff src.bowl rid dif)
   ::
       %chat-dm-action-2

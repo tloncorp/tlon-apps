@@ -232,9 +232,9 @@
     ^-  (unit [request-id (incoming bod)])
     ?~  result.req  `[id req]
     ?~  final.req   `[id req]
-    ?:  (gth (sub now u.final.req) max-age)  ~
+    ?:  (gth now (add u.final.req max-age))  ~
     ?:  (is-ok.hk u.result.req)
-      ?:  (gth (sub now u.final.req) ok-grace)  ~
+      ?:  (gth now (add u.final.req ok-grace))  ~
       `[id req]
     ?:  fetched.req  ~
     `[id req]
@@ -249,7 +249,7 @@
     ^-  (unit [hosted-key (hosted bod)])
     ?~  result.rec  `[key rec]
     ?~  final.rec   `[key rec]
-    ?:  (gth (sub now u.final.rec) ok-grace)  ~
+    ?:  (gth now (add u.final.rec ok-grace))  ~
     `[key rec]
   ::  +track: register a local request (idempotent), sweeping on insert.
   ::
@@ -273,7 +273,7 @@
     =/  old=(list request-id)
       %+  murn  ~(tap by pending.st)
       |=  [id=request-id rem=pending-remote]
-      ?.  (gth (sub now.bowl made.rem) max-age)  ~
+      ?.  (gth now.bowl (add made.rem max-age))  ~
       `id
     =|  cards=(list card)
     |-
@@ -359,13 +359,25 @@
     (reject id err msg)
   ::  +host-track: register an incoming remote request on the host.
   ::
+  ::  Deduplicates retries: an already-settled [src id] replays its
+  ::  cached answer without re-executing; an in-flight one is a no-op.
+  ::
   ++  host-track
     |=  [src=ship id=request-id]
-    ^-  (state bod)
+    ^-  $%([%run st=(state bod)] [%done cards=(list card) st=(state bod)])
     =/  key=hosted-key  [src id]
-    ?:  (~(has by hosted.st) key)  st
+    ?^  rec=(~(get by hosted.st) key)
+      ?~  result.u.rec
+        [%done ~ st]
+      =/  pax=path  (host-path src id)
+      =/  res=(response bod)  [id u.result.u.rec]
+      :+  %done
+        :~  [%give %fact ~[pax] (to-cage res)]
+            [%give %kick ~[pax] ~]
+        ==
+      st
     =.  hosted.st  (sweep-hosted now.bowl hosted.st)
-    st(hosted (~(put by hosted.st) key [~ ~]))
+    [%run st(hosted (~(put by hosted.st) key [~ ~]))]
   ::  +host-settle: cache a host answer, fact the requester's path, and kick.
   ::
   ++  host-settle

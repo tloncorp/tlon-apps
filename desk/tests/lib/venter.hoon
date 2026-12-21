@@ -315,4 +315,37 @@
     (expect-eq !>(~) !>(cards.w-miss))
     (expect-eq !>(|) !>((~(has by hosted.st.w-miss) [~bus rid-b])))
   ==
+::  sweeps tolerate now stepping backward without subtracting underflow
+::
+++  test-sweep-handles-backward-clock
+  =/  b-later=bowl:gall  (mk-bowl ~zod ~zod (add t0 ~m10) 0v1)
+  =/  b-early=bowl:gall  (mk-bowl ~zod ~zod t0 0v2)
+  =/  st=(state:venter bod-val)  *(state:venter bod-val)
+  =^  *  st  (track:(mk-eng b-later st) rid-a ~)
+  =^  *  st  (await:(mk-eng b-later st) rid-a [~bus %remote] ~s15)
+  =^  *  st  (settle:(mk-eng b-later st) rid-a [%ok 'ok'])
+  =^  *  st  (host-settle:(mk-eng b-later st) ~bus rid-a [%ok 'ok'])
+  =^  *  st  (track:(mk-eng b-early st) rid-b ~)
+  =/  hres  (host-track:(mk-eng b-early st) ~bus rid-b)
+  ?>  ?=(%run -.hres)
+  ;:  weld
+    (expect-eq !>(&) !>((~(has by requests.st.hres) rid-a)))
+    (expect-eq !>(&) !>((~(has by hosted.st.hres) [~bus rid-a])))
+  ==
+::  host-track deduplicates retries while in-flight and replays cached answers
+::
+++  test-host-track-deduplicates-retries
+  =/  b=bowl:gall  (mk-bowl ~zod ~bus t0 0v1)
+  =/  st=(state:venter bod-val)  *(state:venter bod-val)
+  =/  h1  (host-track:(mk-eng b st) ~bus rid-a)
+  ?>  ?=(%run -.h1)
+  =/  h2  (host-track:(mk-eng b st.h1) ~bus rid-a)
+  ?>  ?=(%done -.h2)
+  =^  *  st  (host-settle:(mk-eng b st.h2) ~bus rid-a [%ok 'done'])
+  =/  h3  (host-track:(mk-eng b st) ~bus rid-a)
+  ?>  ?=(%done -.h3)
+  ;:  weld
+    (expect-eq !>(~) !>(cards.h2))
+    (expect-eq !>(2) !>((lent cards.h3)))
+  ==
 --

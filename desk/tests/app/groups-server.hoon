@@ -1289,7 +1289,7 @@
   :~  (ex-fact ~[(host-path:venter ~dev rid-no)] %group-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-no [%error %not-authorized 'not authorized']]))
       (ex-card [%give %kick ~[(host-path:venter ~dev rid-no)] ~])
   ==
-::  +test-venter-http-post-and-get: HTTP POST /apps/groups/~/v1 and GET /request/<uv>
+::  +test-venter-http-post-and-get: HTTP POST /groups/~/v1 and GET /request/<uv>
 ::
 ++  test-venter-http-post-and-get
   %-  eval-mare
@@ -1308,11 +1308,11 @@
         ==
     ==
   =/  post-req=inbound-request:eyre
-    [& | [%ipv4 .127.0.0.1] [%'POST' '/apps/groups/~/v1' ~ `(as-octs:mimes:html body-txt)]]
+    [& | [%ipv4 .127.0.0.1] [%'POST' '/groups/~/v1' ~ `(as-octs:mimes:html body-txt)]]
   ;<  caz-post=(list card)  bind:m
     (do-poke %handle-http-request !>([`@ta`'eyre-post' post-req]))
   =/  get-req=inbound-request:eyre
-    [& | [%ipv4 .127.0.0.1] [%'GET' (crip "/apps/groups/~/v1/request/{(scow %uv rid)}") ~ ~]]
+    [& | [%ipv4 .127.0.0.1] [%'GET' (crip "/groups/~/v1/request/{(scow %uv rid)}") ~ ~]]
   ;<  caz-get=(list card)  bind:m
     (do-poke %handle-http-request !>([`@ta`'eyre-get' get-req]))
   ;<  peek=cage  bind:m  (got-peek /x/v3/groups/~zod/my-test-group)

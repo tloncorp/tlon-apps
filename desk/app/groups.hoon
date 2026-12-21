@@ -316,7 +316,11 @@
     ::
         %group-venter-command-1
       =+  !<([rid=request-id:venter =c-groups:v11:gv] vase)
-      =.  reqs  (host-track:ve src.bowl rid)
+      =/  hres  (host-track:ve src.bowl rid)
+      ?:  ?=(%done -.hres)
+        =.  reqs  st.hres
+        (emit-venter cards.hres)
+      =.  reqs  st.hres
       (venter-run-command src.bowl rid c-groups |)
     ::
         %group-venter-action-1
@@ -609,13 +613,13 @@
     ==
   ::
       %handle-http-request
-    ::  serve /apps/groups/~/v1 venter HTTP API; redirect everything else
+    ::  serve /groups/~/v1 venter HTTP API; redirect everything else
     ::  back into the web app.
     ::
     ?>  =(our.bowl src.bowl)
     =+  !<([id=@ta req=inbound-request:eyre] vase)
     =/  vres
-      %.  [id req ~['apps' 'groups' '~' 'v1'] authenticated:venter a-groups:v11:dejs:gj]
+      %.  [id req ~['groups' '~' 'v1'] authenticated:venter a-groups:v11:dejs:gj]
       (handle-http:ve a-groups:v11:gv)
     ?-    -.vres
         %done
@@ -1256,6 +1260,10 @@
   |=  [who=ship rid=request-id:venter =c-groups:v11:gv local=?]
   ^+  cor
   ?:  ?=(%create -.c-groups)
+    ?.  =(who our.bowl)
+      (venter-finish who rid [%error %not-authorized 'only host can create groups'] local)
+    ?.  ((sane %tas) name.create-group.c-groups)
+      (venter-finish who rid [%error %invalid-input 'invalid group name'] local)
     =/  =flag:g  [our.bowl name.create-group.c-groups]
     ?:  (~(has by groups) flag)
       (venter-finish who rid [%error %conflict 'group already exists'] local)
@@ -1271,7 +1279,7 @@
       %ask    flag.c-groups
       %leave  flag.c-groups
     ==
-  ?.  (~(has by groups) flag)
+  ?.  &(=(p.flag our.bowl) ?=([~ [%pub *] *] (~(get by groups) flag)))
     (venter-finish who rid [%error %not-found 'group not found'] local)
   =/  sc  (se-abed:se-core flag)
   ?:  (se-is-banned:sc who)
@@ -1279,6 +1287,8 @@
   ?:  ?=(%group -.c-groups)
     =*  cg  c-group.c-groups
     =/  permitted=?
+      ?:  ?=(%delete -.cg)
+        =(who our.bowl)
       ?:  ?=(%flag-content -.cg)
         (se-is-member:sc who)
       (se-is-admin:sc who)
@@ -1290,18 +1300,26 @@
       (venter-finish who rid [%error %request-too-large 'payload too large'] local)
     =.  cor  se-abet:(se-c-group:sc cg)
     (venter-finish who rid [%ok ~] local)
-  =.  cor
-    ?-  -.c-groups
-      %join   se-abet:(se-c-join:sc token.c-groups)
-      %ask    se-abet:(se-c-ask:sc story.c-groups)
-      %leave  se-abet:se-c-leave:sc
-    ==
+  ?:  ?=(%join -.c-groups)
+    =/  [access=? *]  (se-admit:sc who token.c-groups)
+    ?.  access
+      (venter-finish who rid [%error %not-authorized 'access denied'] local)
+    =.  cor  se-abet:(se-c-join:sc token.c-groups)
+    (venter-finish who rid [%ok ~] local)
+  ?:  ?=(%ask -.c-groups)
+    ?:  ?=(%secret privacy.admissions.group.sc)
+      (venter-finish who rid [%error %not-authorized 'group is secret'] local)
+    ?:  (gth (met 3 (jam story.c-groups)) size-limit)
+      (venter-finish who rid [%error %request-too-large 'ask payload too large'] local)
+    =.  cor  se-abet:(se-c-ask:sc story.c-groups)
+    (venter-finish who rid [%ok ~] local)
+  =.  cor  se-abet:se-c-leave:sc
   (venter-finish who rid [%ok ~] local)
 ::
 ++  inflate-io
   ^+  cor
   =.  cor
-    (emit (unsafe:guard [%pass /eyre/venter %arvo %e %connect [~ /apps/groups/~/v1] dap.bowl]))
+    (emit (unsafe:guard [%pass /eyre/venter %arvo %e %connect [~ /groups/~/v1] dap.bowl]))
   =.  cor  (watch-contacts |)
   =.  cor  (watch-channels |)
   =.  cor

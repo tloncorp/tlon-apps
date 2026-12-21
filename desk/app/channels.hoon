@@ -881,6 +881,13 @@
           [%~.~ %venter *]
         &
       ::
+          [=kind:c ship=@ name=@ %create ~]
+        ?.  =(server dude)  |
+        ?.  =((scot %p our.bowl) ship.pole)  |
+        ?.  =(our.bowl sub-ship)  |
+        ?.  (~(has by creating) kind.pole our.bowl name.pole)  |
+        =([kind.pole name.pole %create ~] path)
+      ::
           [=kind:c ship=@ name=@ %updates ~]
         ?.  =(server dude)  |
         ?.  =((scot %p sub-ship) ship.pole)  |
@@ -1224,6 +1231,8 @@
   ^+  cor
   ?:  ?=(%create -.a-channels)
     =*  create  create-channel.a-channels
+    ?.  ((sane %tas) name.create)
+      (venter-settle rid [%error %invalid-input 'invalid channel name'])
     =/  =nest:c  [kind.create our.bowl name.create]
     ?:  (~(has by v-channels) nest)
       (venter-settle rid [%error %conflict 'channel already exists'])
@@ -2285,6 +2294,22 @@
     ::  don't allow anyone else to proxy through us
     ?.  =(src.bowl our.bowl)
       ~|("%channel-action poke failed: only allowed from self" !!)
+    ::  reject oversized posts/replies cleanly for venter requests before
+    ::  signing, optimistic state, or hard-crashing below.
+    ::
+    ?:  ?&  ?=(^ rid)
+            ?=(%post -.c-channel.command)
+            ?|  &(?=(%add -.c-post.c-channel.command) (gth (met 3 (jam essay.c-post.c-channel.command)) size-limit))
+                &(?=(%edit -.c-post.c-channel.command) (gth (met 3 (jam essay.c-post.c-channel.command)) size-limit))
+                ?&  ?=(%reply -.c-post.c-channel.command)
+                    ?|  &(?=(%add -.c-reply.c-post.c-channel.command) (gth (met 3 (jam reply-essay.c-reply.c-post.c-channel.command)) size-limit))
+                        &(?=(%edit -.c-reply.c-post.c-channel.command) (gth (met 3 (jam reply-essay.c-reply.c-post.c-channel.command)) size-limit))
+                    ==
+                ==
+            ==
+        ==
+      =.  cor  (venter-settle u.rid [%error %request-too-large 'post payload too large'])
+      ca-core
     ::  if we're interacting with a channel that means we've read it
     =?  remark.channel  ?=(%post -.c-channel.command)
       %=  remark.channel
@@ -2481,7 +2506,9 @@
       =/  =wire  (weld ca-area /create)
       ((safe-watch wire [our.bowl server] path) |)
     ::
-        %kick       (ca-safe-sub &)
+        %kick
+      =.  ca-core  (ca-settle-create [%error %unknown 'channel creation interrupted'])
+      (ca-safe-sub &)
         %watch-ack
       ?~  p.sign  ca-core
       %-  (slog leaf+"{<dap.bowl>}: Failed creation" u.p.sign)
@@ -2506,7 +2533,9 @@
     ~>  %spin.['ca-take-update']
     ^+  ca-core
     ?+    -.sign  ca-core
-        %kick       (ca-safe-sub &)
+        %kick
+      =.  ca-core  (ca-settle-create [%error %unknown 'channel creation interrupted'])
+      (ca-safe-sub &)
         %watch-ack
       ?~  p.sign  ca-core
       %-  (slog leaf+"{<dap.bowl>}: Failed subscription" u.p.sign)

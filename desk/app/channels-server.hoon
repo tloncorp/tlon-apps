@@ -609,7 +609,11 @@
   ::
       %channel-venter-command-1
     =+  !<([rid=request-id:venter =c-channels:v10:cv] vase)
-    =.  reqs  (host-track:ve src.bowl rid)
+    =/  hres  (host-track:ve src.bowl rid)
+    ?:  ?=(%done -.hres)
+      =.  reqs  st.hres
+      (emit-venter cards.hres)
+    =.  reqs  st.hres
     (venter-run-command src.bowl rid c-channels)
   ::
       %channel-command
@@ -1042,8 +1046,22 @@
     ?.  =(who our.bowl)
       (venter-finish who rid [%error %not-authorized 'only host can create channels'])
     =/  =nest:c  [kind.create-channel.c-channels our.bowl name.create-channel.c-channels]
+    ?.  ((sane %tas) name.nest)
+      (venter-finish who rid [%error %invalid-input 'invalid channel name'])
     ?:  (~(has by v-channels) nest)
       (venter-finish who rid [%error %conflict 'channel already exists'])
+    =/  grps=groups:v9:gv
+      .^  groups:v9:gv
+        %gx
+        /(scot %p our.bowl)/groups/(scot %da now.bowl)/v2/groups/noun
+      ==
+    =/  grp=(unit group:v9:gv)  (~(get by grps) group.create-channel.c-channels)
+    =/  can-create=?
+      ?~  grp  |
+      ?~  seat=(~(get by seats.u.grp) our.bowl)  |
+      !=(~ (~(int in admins.u.grp) roles.u.seat))
+    ?.  can-create
+      (venter-finish who rid [%error %not-authorized 'not authorized to create channel'])
     =.  cor  ca-abet:(ca-create:ca-core nest create-channel.c-channels)
     (venter-finish who rid [%ok ~])
   =/  =nest:c  nest.c-channels
@@ -1054,10 +1072,75 @@
   ?:  ?=(%post -.cc)
     ?.  (can-write:ca-perms:ca who writers.perm.channel.ca)
       (venter-finish who rid [%error %not-authorized 'not authorized to write'])
-    ?:  ?|  &(?=(%add -.c-post.cc) (gth (met 3 (jam essay.c-post.cc)) size-limit))
-            &(?=(%edit -.c-post.cc) (gth (met 3 (jam essay.c-post.cc)) size-limit))
+    =*  cp  c-post.cc
+    =/  err=(unit [action-error:venter @t])
+      ?-    -.cp
+          %add
+        ?.  |(=(who our.bowl) =(who (get-author-ship:utils author.essay.cp)))
+          `[%not-authorized 'not the author']
+        ?.  =(kind.nest -.kind.essay.cp)
+          `[%invalid-input 'post kind does not match channel']
+        ?:  (gth (met 3 (jam essay.cp)) size-limit)
+          `[%request-too-large 'post payload too large']
+        ~
+      ::
+          %edit
+        ?.  |(=(who (get-author-ship:utils author.essay.cp)) (is-admin:ca-perms:ca who))
+          `[%not-authorized 'not authorized to edit post']
+        ?:  (gth (met 3 (jam essay.cp)) size-limit)
+          `[%request-too-large 'post payload too large']
+        =/  post  (get:on-v-posts:c posts.channel.ca id.cp)
+        ?:  ?&  ?=(^ post)
+                ?=(%& -.u.post)
+                !|(=(who (get-author-ship:utils author.u.post)) (is-admin:ca-perms:ca who))
+            ==
+          `[%not-authorized 'not authorized to edit post']
+        ~
+      ::
+          %del
+        =/  post  (get:on-v-posts:c posts.channel.ca id.cp)
+        ?:  ?&  ?=(^ post)
+                ?=(%& -.u.post)
+                !|(=(who (get-author-ship:utils author.u.post)) (is-admin:ca-perms:ca who))
+            ==
+          `[%not-authorized 'not authorized to delete post']
+        ~
+      ::
+          ?(%add-react %del-react)  ~
+      ::
+          %reply
+        =/  post  (get:on-v-posts:c posts.channel.ca id.cp)
+        ?:  |(?=(~ post) ?=(%| -.u.post))  ~
+        =*  cr  c-reply.cp
+        ?-    -.cr
+            %add
+          ?.  =(who (get-author-ship:utils author.reply-essay.cr))
+            `[%not-authorized 'not the author']
+          ?:  (gth (met 3 (jam reply-essay.cr)) size-limit)
+            `[%request-too-large 'reply payload too large']
+          ~
+        ::
+            %edit
+          =/  rep  (get:on-v-replies:c replies.u.post id.cr)
+          ?:  |(?=(~ rep) ?=(%| -.u.rep))  ~
+          ?.  =(who (get-author-ship:utils author.u.rep))
+            `[%not-authorized 'not authorized to edit reply']
+          ?:  (gth (met 3 (jam reply-essay.cr)) size-limit)
+            `[%request-too-large 'reply payload too large']
+          ~
+        ::
+            %del
+          =/  rep  (get:on-v-replies:c replies.u.post id.cr)
+          ?:  |(?=(~ rep) ?=(%| -.u.rep))  ~
+          ?.  |(=(who (get-author-ship:utils author.u.rep)) (is-admin:ca-perms:ca who))
+            `[%not-authorized 'not authorized to delete reply']
+          ~
+        ::
+            ?(%add-react %del-react)  ~
         ==
-      (venter-finish who rid [%error %request-too-large 'post payload too large'])
+      ==
+    ?^  err
+      (venter-finish who rid [%error -.u.err +.u.err])
     =.  cor  ca-abet:(ca-c-channel:ca cc)
     (venter-finish who rid [%ok ~])
   ?.  (is-admin:ca-perms:ca who)
