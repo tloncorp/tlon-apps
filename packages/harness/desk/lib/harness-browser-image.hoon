@@ -30,7 +30,11 @@
   |=  reply=json
   ^-  [body=@t image=(unit [mime=@t data=@t])]
   =/  result  (get:w reply 'result')
-  ?~  result  [(clip:ht (str:w (fall (get:w reply 'error') ~) 'message') 2.000) ~]
+  ?~  result
+    =/  message  (str:w (fall (get:w reply 'error') ~) 'message')
+    ?:  =('' message)  ['error: Invalid browser screenshot reply.' ~]
+    [(clip:ht message 2.000) ~]
+  ?.  ?=([%o *] u.result)  ['error: Invalid browser screenshot reply.' ~]
   =/  content  (get:w u.result 'content')
   ?.  ?=([~ %a *] content)  ['error: Invalid browser screenshot content.' ~]
   =/  text

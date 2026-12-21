@@ -1,6 +1,7 @@
 ::  Sparse operational events through the ship's existing Groups log sink.
 ::  Completed turn spans use the timestamp in the most recent admission.
 ::  The head counts the current turn's answers once per record it emits.
+/-  renew=harness-oauth
 /-  h=harness, l=logs, hh=harness-hand, cr=harness-cron
 /+  auth=harness-auth
 /+  logs, failure=harness-failure, admin=harness-admin, hp=harness-provider,
@@ -111,7 +112,10 @@
   =/  report=span:l  [id (root-id id) ~ 'harness.turn' start now.bowl data]
   (~(span logs bowl /telemetry) report)
 ::  Only open work needs a clock. Its origin tracks the latest joined admission.
-+$  attempt  [req=@ud start=@da url=@t model=@t slot=@t fallback=? decision=(unit @t) inference-provider=@t]
++$  attempt
+  $:  req=@ud  start=@da  url=@t  model=@t  slot=@t  fallback=?
+      decision=(unit @t)  metrics=log-data:l
+  ==
 +$  label  [name=@t subtool=@t browser=(unit detail:bo)]
 +$  tool  [req=@ud start=@da tag=label model=@t link=@t]
 +$  timing  [queue=@dr model-time=@dr tool-time=@dr]
@@ -526,15 +530,33 @@
   ?:  |((has 'expected ') (has 'invalid ') (has 'must be ') (has 'use either'))
     ['invalid_arg' ~]
   ['other' ~]
-++  record-provider
-  |=  [clocks=active sid=@t req=@ud label=@t]
+::  Inspect the final HTTP byte count after login renewal. A summary
+::  request can precede its routing fact, so clocks are opened first.
+++  dispatched
+  |=  [clocks=active cards=(list card:agent:gall)]
   ^-  active
-  ?:  =('' label)  clocks
+  ?:  =(~ clocks)  ~
+  ?~  cards  clocks
+  =/  c  i.cards
+  ?.  ?=([%pass [%llm @ @ ?(%turn %compaction) ~] %arvo %i %request *] c)
+    $(cards t.cards)
+  =/  sent=http-card:renew  c
+  ?~  body.request.sent  $(cards t.cards)
+  =/  req  (slav %ud i.t.t.p.c)
+  =/  estimate  (div (add 3 p.u.body.request.sent) 4)
+  =/  fields=log-data:l
+    :~  ['request_kind' %s i.t.t.t.p.c]
+        ['estimated_input_tokens' (numb:enjs:format estimate)]
+    ==
+  $(cards t.cards, clocks (attempt-fields clocks i.t.p.c req fields))
+++  attempt-fields
+  |=  [clocks=active sid=@t req=@ud fields=log-data:l]
+  ^-  active
   =/  run  (~(get by clocks) sid)
   ?~  run  clocks
   ?~  model.u.run  clocks
   ?.  =(req req.u.model.u.run)  clocks
-  (~(put by clocks) sid u.run(inference-provider.u.model label))
+  (~(put by clocks) sid u.run(metrics.u.model (weld fields metrics.u.model.u.run)))
 ++  fallback-decision
   |=  [clocks=active sid=@t req=@ud reason=@t]
   ^-  active
@@ -556,8 +578,7 @@
         ['model' %s model.a]
         ['route' %s ?:(fallback.a 'fallback' 'initial')]
     ==
-  =?  data  !=('' inference-provider.a)
-    [['inference_provider' %s inference-provider.a] data]
+  =.  data  (weld metrics.a data)
   =?  data  ?=(^ decision.a)
     =/  action=@t
       ?:  =('eligible_route' u.decision.a)  'taken'
@@ -717,7 +738,7 @@
       |(fallback.u.model.run !=([url model]:config.e [url model]:u.model.run))
     =.  run  (account run now.bowl)
     =/  a=attempt
-      [req.e now.bowl url.config.e model.config.e (credential-for-config:auth config.e) fallback ~ '']
+      [req.e now.bowl url.config.e model.config.e (credential-for-config:auth config.e) fallback ~ ~]
     =/  rank  (add 2 (mul 2 req.e))
     =/  operation  (child-id 'harness.model.attempt' id.run req.e)
     :-  %:  stage  bowl  sid  run  'waiting_on_model'  rank  operation
