@@ -1,0 +1,221 @@
+import type * as db from '@tloncorp/shared/db';
+import { createDeferred } from '@tloncorp/shared/utils/deferred';
+import React from 'react';
+import { Pressable } from 'react-native';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { afterEach, expect, it, vi } from 'vitest';
+
+import { useRootNavigation } from '../../navigation/utils';
+import {
+  Passthrough,
+  setupReactTestEnvironment,
+} from '../../test/sheetTestUtils';
+import { Channel } from '../../ui';
+import ChannelScreen from './ChannelScreen';
+
+const navigation = { navigate: vi.fn() };
+const mocks = vi.hoisted(() => ({
+  prefetchChannel: vi.fn(),
+  getCachedChannelUnread: vi.fn(),
+  fetchChannelUnread: vi.fn(),
+  useChannelPosts: vi.fn(),
+}));
+
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+  Pressable: 'Pressable',
+}));
+vi.mock('@react-navigation/native', () => ({
+  useNavigation: () => navigation,
+  useIsFocused: () => true,
+  useFocusEffect: (effect: React.EffectCallback) =>
+    React.useEffect(effect, [effect]),
+}));
+vi.mock('@react-navigation/elements', () => ({
+  HeaderHeightContext: React.createContext(0),
+}));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0 }),
+}));
+vi.mock('@tloncorp/api', () => ({
+  getCurrentUserId: () => '~zod',
+  getActivityCapabilitiesEpoch: () => 0,
+  onActivityCapabilitiesChange: () => () => {},
+}));
+vi.mock('@tloncorp/shared', async () => ({
+  ...(await import('@tloncorp/shared/logic/utilHooks')),
+  configurationFromChannel: () => ({}),
+  createDevLogger: () => ({ sensitiveCrumb: vi.fn() }),
+  isChatChannel: () => true,
+  useChannelContext: () => ({ channel, negotiationStatus: {} }),
+}));
+vi.mock('@tloncorp/shared/db', () => ({}));
+vi.mock('@tloncorp/shared/store', () => ({
+  ...mocks,
+  SyncPriority: { High: 1 },
+  syncChannelThreadUnreads: async () => {},
+  markChannelVisited: vi.fn(),
+  markPotentialWayfindingChannelVisit: vi.fn(),
+  useChannelUnread: () => null,
+  useOwnBotResolver: () => () => null,
+  useDeskCompatibility: () => null,
+  useShowDeleteMarkers: () => ({}),
+  usePostWithRelations: () => ({}),
+}));
+vi.mock('@tloncorp/ui', () => ({
+  useToast: vi.fn(),
+  useGlobalSearch: () => ({}),
+  useIsWindowNarrow: () => true,
+}));
+vi.mock('tamagui', () => ({}));
+vi.mock('../../utils/botSettings', () => ({}));
+vi.mock('../../hooks/useChannelNavigation', () => ({
+  useChannelNavigation: () => ({}),
+}));
+vi.mock('../../hooks/useChannelProject', () => ({
+  useChannelProject: vi.fn(),
+}));
+vi.mock('../../hooks/useChatSettingsNavigation', () => ({
+  useChatSettingsNavigation: () => ({}),
+}));
+vi.mock('../../hooks/useGroupActions', () => ({ useGroupActions: () => ({}) }));
+vi.mock('../../hooks/usePushNotifTapTelemetry', () => ({
+  usePushNotifTapTelemetry: vi.fn(),
+}));
+vi.mock('../../navigation/useFloatingHeaderHeight', () => ({}));
+vi.mock('../../navigation/nativeHeaderHost', () => ({
+  useNativeHeaderHost: () => ({}),
+}));
+vi.mock('../../navigation/useTopLevelTabBarContentInset', () => ({
+  useTopLevelTabBarClearance: () => 0,
+}));
+vi.mock('../../ui/components/ScreenHeader', () => ({}));
+vi.mock('../../ui/components/Channel/ConversationSkeleton', () => ({}));
+vi.mock('../../ui/components/ProjectPanelDrawer', () => ({
+  usesProjectPanelDrawer: false,
+}));
+vi.mock('./ProjectPanelContent', () => ({}));
+vi.mock('./useAgentOnboardingChannel', () => ({
+  useAgentOnboardingChannel: () => ({ agentOnboarding: {} }),
+}));
+vi.mock('./useAgentOnboardingFirstEntry', () => ({
+  useAgentOnboardingFirstEntry: vi.fn(),
+}));
+vi.mock('../automations/useScheduledTasksEntry', () => ({
+  useOpenScheduledTasks: vi.fn(),
+  useScheduledTasksEntry: () => ({ visible: false }),
+}));
+vi.mock('../../ui', () => ({
+  Channel: () => null,
+  ChatOptionsProvider: Passthrough,
+  useIsWindowNarrow: () => true,
+}));
+vi.mock('../../ui/contexts/attachment', () => ({
+  EditingAttachmentProvider: Passthrough,
+  ScopedAttachmentProvider: Passthrough,
+}));
+
+setupReactTestEnvironment();
+const channel = { id: 'chat/~zod/general', type: 'chat' } as db.Channel;
+const cached = [{ id: 'cached' }];
+let tree: ReactTestRenderer;
+afterEach(() => {
+  act(() => tree.unmount());
+  vi.clearAllMocks();
+});
+
+function page(posts: { id: string }[], isPlaceholderData: boolean) {
+  return { posts, query: { data: { pages: [{ posts }] }, isPlaceholderData } };
+}
+
+function ChatRow() {
+  const { navigateToChannel } = useRootNavigation();
+  return <Pressable onPress={() => navigateToChannel(channel)} />;
+}
+
+function reopen(cachedUnread: null | undefined) {
+  const unread = createDeferred<db.ChannelUnread | null>();
+  mocks.getCachedChannelUnread.mockReturnValue(cachedUnread);
+  mocks.fetchChannelUnread.mockReturnValue(unread.promise);
+  // React Query supplies the previous page even while the new query is disabled.
+  mocks.useChannelPosts.mockReturnValue(page(cached, true));
+
+  act(() => {
+    tree = create(<ChatRow />);
+  });
+  act(() => tree.root.findByType(Pressable).props.onPress());
+  expect(mocks.prefetchChannel).toHaveBeenCalledWith(channel.id);
+  const [name, params] = navigation.navigate.mock.calls[0];
+  const props = {
+    route: { key: channel.id, name, params },
+    navigation,
+  } as unknown as React.ComponentProps<typeof ChannelScreen>;
+  act(() => tree.update(<ChannelScreen {...props} />));
+  expect(mocks.fetchChannelUnread).toHaveBeenCalledWith(channel.id);
+  expect(mocks.useChannelPosts).toHaveBeenLastCalledWith(
+    expect.objectContaining({ channelId: channel.id, enabled: false })
+  );
+  return {
+    unread,
+    props,
+    view: () => ({ ...tree.root.findByType(Channel).props }),
+  };
+}
+
+it('holds cached iOS posts behind the skeleton until a missing unread snapshot arrives', async () => {
+  const { unread, props, view } = reopen(undefined);
+  expect(view()).toMatchObject({
+    posts: null,
+    showConversationSkeleton: true,
+    showingPreview: false,
+    shouldMarkRead: false,
+  });
+  await act(async () => unread.resolve(null));
+  expect(mocks.useChannelPosts).toHaveBeenLastCalledWith(
+    expect.objectContaining({ mode: 'newest', enabled: true })
+  );
+  expect(view()).toMatchObject({
+    posts: cached,
+    showingPreview: true,
+    showConversationSkeleton: false,
+    onFirstScreenShown: undefined,
+  });
+
+  const fresh = [{ id: 'fresh' }, ...cached];
+  mocks.useChannelPosts.mockReturnValue(page(fresh, false));
+  act(() => tree.update(<ChannelScreen {...props} />));
+  expect(view()).toMatchObject({
+    posts: fresh,
+    showingPreview: false,
+    showConversationSkeleton: false,
+    onFirstScreenShown: expect.any(Function),
+    shouldMarkRead: true,
+  });
+});
+
+it('previews a known read chat immediately but honors a fresh unread anchor', async () => {
+  const { unread, view } = reopen(null);
+  expect(view()).toMatchObject({
+    posts: cached,
+    showingPreview: true,
+    showConversationSkeleton: false,
+    shouldMarkRead: false,
+  });
+  const fresh = {
+    countWithoutThreads: 1,
+    firstUnreadPostId: 'anchor',
+  } as db.ChannelUnread;
+  await act(async () => unread.resolve(fresh));
+  expect(mocks.useChannelPosts).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      enabled: true,
+      mode: 'around',
+      cursorPostId: 'anchor',
+    })
+  );
+  expect(view()).toMatchObject({
+    initialChannelUnread: fresh,
+    posts: null,
+    showingPreview: false,
+  });
+});

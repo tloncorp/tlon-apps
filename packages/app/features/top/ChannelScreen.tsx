@@ -1115,7 +1115,7 @@ export default function ChannelScreen(props: Props) {
             }
             showConversationSkeleton={
               isIosChat &&
-              cachedPageChannelId !== currentChannelId &&
+              !canPreviewCachedPage &&
               !firstScreenShown &&
               !postsQueryNeverRuns &&
               !postsQuery.isError &&
