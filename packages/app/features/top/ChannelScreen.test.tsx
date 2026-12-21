@@ -47,7 +47,10 @@ vi.mock('@tloncorp/shared', async () => ({
   configurationFromChannel: () => ({}),
   createDevLogger: () => ({ sensitiveCrumb: vi.fn() }),
   isChatChannel: () => true,
-  useChannelContext: () => ({ channel, negotiationStatus: {} }),
+  useChannelContext: ({ channelId }: { channelId: string }) => ({
+    channel: { ...channel, id: channelId },
+    negotiationStatus: {},
+  }),
 }));
 vi.mock('@tloncorp/shared/db', () => ({}));
 vi.mock('@tloncorp/shared/store', () => ({
@@ -125,7 +128,11 @@ afterEach(() => {
 });
 
 function page(posts: { id: string }[], isPlaceholderData: boolean) {
-  return { posts, query: { data: { pages: [{ posts }] }, isPlaceholderData } };
+  return {
+    posts,
+    hasCachedInitialPage: true,
+    query: { data: { pages: [{ posts }] }, isPlaceholderData },
+  };
 }
 
 function ChatRow() {
@@ -190,6 +197,46 @@ it('holds cached iOS posts behind the skeleton until a missing unread snapshot a
     showConversationSkeleton: false,
     onFirstScreenShown: expect.any(Function),
     shouldMarkRead: true,
+  });
+});
+
+it('previews the channel picked in the drawer while its short page fills', async () => {
+  const { unread, props, view } = reopen(null);
+  await act(async () => unread.resolve(null));
+
+  // The drawer changes the params on the same screen without remounting it.
+  const channelId = 'chat/~zod/other';
+  const route = {
+    ...props.route,
+    params: { ...props.route.params, channelId },
+  };
+  const nextUnread = createDeferred<db.ChannelUnread | null>();
+  mocks.fetchChannelUnread.mockReturnValue(nextUnread.promise);
+  const posts = [{ id: 'other-post' }];
+  const preview = page(posts, true);
+  mocks.useChannelPosts.mockImplementation((options) =>
+    options.channelId === channelId ? preview : page(cached, false)
+  );
+  act(() => tree.update(<ChannelScreen {...props} route={route} />));
+  expect(mocks.fetchChannelUnread).toHaveBeenLastCalledWith(channelId);
+  expect(view()).toMatchObject({ posts: null, showConversationSkeleton: true });
+
+  await act(async () => nextUnread.resolve(null));
+  expect(view()).toMatchObject({ posts, showingPreview: true });
+
+  const firstRead = page(posts, false);
+  const loadOlder = vi.fn();
+  mocks.useChannelPosts.mockReturnValue({
+    ...firstRead,
+    query: { ...firstRead.query, hasNextPage: true },
+    loadOlder,
+  });
+  act(() => tree.update(<ChannelScreen {...props} route={route} />));
+  expect(loadOlder).toHaveBeenCalled();
+  expect(view()).toMatchObject({
+    posts,
+    showingPreview: true,
+    showConversationSkeleton: false,
   });
 });
 

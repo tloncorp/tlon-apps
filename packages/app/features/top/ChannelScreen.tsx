@@ -543,6 +543,7 @@ export default function ChannelScreen(props: Props) {
   const {
     posts,
     query: postsQuery,
+    hasCachedInitialPage,
     loadNewer,
     loadOlder,
     isLoading: isLoadingPosts,
@@ -663,14 +664,10 @@ export default function ChannelScreen(props: Props) {
     () => (includeDeletedPosts ? posts : posts?.filter((p) => !p.isDeleted)),
     [posts, includeDeletedPosts]
   );
-  // A first SQL result can arrive before the native list has laid out any rows.
-  const [cachedPageChannelId] = useState(() =>
-    postsQuery.isPlaceholderData ? currentChannelId : null
-  );
   const isIosChat =
     Platform.OS === 'ios' && !!channel && isChatChannel(channel);
   const canPreviewCachedPage =
-    isIosChat && cachedPageChannelId === currentChannelId && hasUnreadSnapshot;
+    isIosChat && hasCachedInitialPage && hasUnreadSnapshot;
   // A cursor needs both sides of its anchor before it can be positioned.
   const showingPreview = Boolean(
     isInitialFillPending &&
