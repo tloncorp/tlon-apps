@@ -150,11 +150,13 @@ export const GroupChannelsScreenView = React.memo(
       }
 
       for (const section of sections) {
-        result.push({
-          type: 'sectionHeader',
-          title: section.title,
-          id: `section-${section.id}`,
-        });
+        if (section.title) {
+          result.push({
+            type: 'sectionHeader',
+            title: section.title,
+            id: `section-${section.id}`,
+          });
+        }
         result.push(...section.channels);
       }
 

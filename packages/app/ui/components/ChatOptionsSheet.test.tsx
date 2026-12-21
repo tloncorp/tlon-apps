@@ -198,13 +198,13 @@ describe('ChannelOptionsSheetContent project pin options', () => {
       },
       {
         id: 'unpin',
-        title: 'Unpin from main chat',
+        title: 'Unpin from home',
         icon: 'Pin',
         action: vi.fn(),
       },
       {
         id: 'setMainChat',
-        title: 'Set as main chat',
+        title: 'Set as home',
         icon: 'Home',
         action: vi.fn(),
       },
@@ -214,10 +214,10 @@ describe('ChannelOptionsSheetContent project pin options', () => {
   it('hides move-to-front, project pin/unpin, and tab bar options on wide web while keeping Set as main chat', () => {
     const titles = renderChannelOptions();
 
-    expect(titles).toContain('Set as main chat');
-    expect(titles).not.toContain('Move to front of main chat pins');
-    expect(titles).not.toContain('Unpin from main chat');
-    expect(titles).not.toContain('Pin to main chat');
+    expect(titles).toContain('Set as home');
+    expect(titles).not.toContain('Move to front of home pins');
+    expect(titles).not.toContain('Unpin from home');
+    expect(titles).not.toContain('Pin to home');
     expect(titles).not.toContain('Add to tab bar');
     expect(mocks.tabBarToggleId).toBeUndefined();
   });
@@ -226,13 +226,13 @@ describe('ChannelOptionsSheetContent project pin options', () => {
     mocks.projectPinActions = [
       {
         id: 'pin',
-        title: 'Pin to main chat',
+        title: 'Pin to home',
         icon: 'Pin',
         action: vi.fn(),
       },
       {
         id: 'setMainChat',
-        title: 'Set as main chat',
+        title: 'Set as home',
         icon: 'Home',
         action: vi.fn(),
       },
@@ -240,8 +240,8 @@ describe('ChannelOptionsSheetContent project pin options', () => {
 
     const titles = renderChannelOptions();
 
-    expect(titles).toContain('Set as main chat');
-    expect(titles).not.toContain('Pin to main chat');
+    expect(titles).toContain('Set as home');
+    expect(titles).not.toContain('Pin to home');
   });
 
   it('keeps project pin options on narrow web', () => {
@@ -249,9 +249,9 @@ describe('ChannelOptionsSheetContent project pin options', () => {
 
     const titles = renderChannelOptions();
 
-    expect(titles).toContain('Move to front of main chat pins');
-    expect(titles).toContain('Unpin from main chat');
-    expect(titles).toContain('Set as main chat');
+    expect(titles).toContain('Move to front of home pins');
+    expect(titles).toContain('Unpin from home');
+    expect(titles).toContain('Set as home');
   });
 
   it('keeps project pin and tab bar options on native', () => {
@@ -260,9 +260,9 @@ describe('ChannelOptionsSheetContent project pin options', () => {
 
     const titles = renderChannelOptions();
 
-    expect(titles).toContain('Move to front of main chat pins');
-    expect(titles).toContain('Unpin from main chat');
-    expect(titles).toContain('Set as main chat');
+    expect(titles).toContain('Move to front of home pins');
+    expect(titles).toContain('Unpin from home');
+    expect(titles).toContain('Set as home');
     expect(titles).toContain('Add to tab bar');
     expect(mocks.tabBarToggleId).toBe(channel.id);
   });

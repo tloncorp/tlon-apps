@@ -1,6 +1,6 @@
 import type * as db from '@tloncorp/shared/db';
 import { Icon, Pressable, Text } from '@tloncorp/ui';
-import { type ReactNode } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { Platform, ScrollView, StyleSheet } from 'react-native';
 import { useKeyboardState } from 'react-native-keyboard-controller';
 import { View, XStack, getTokenValue, useTheme } from 'tamagui';
@@ -46,6 +46,10 @@ export interface ChannelProject {
  */
 export function ProjectPinsBar({ project }: { project: ChannelProject }) {
   const { group, barChannels, onPressPin } = project;
+  const barChannelIds = useMemo(
+    () => barChannels.map((channel) => channel.id),
+    [barChannels]
+  );
   const keyboardVisible = useKeyboardState((state) => state.isVisible);
   const scrollControlVisible =
     useConversationScrollToBottomControl()?.visible ?? false;
@@ -73,6 +77,7 @@ export function ProjectPinsBar({ project }: { project: ChannelProject }) {
             key={channel.id}
             channel={channel}
             group={group}
+            barChannelIds={barChannelIds}
             onPress={onPressPin}
           />
         ))}
@@ -84,14 +89,21 @@ export function ProjectPinsBar({ project }: { project: ChannelProject }) {
 function ProjectPin({
   channel,
   group,
+  barChannelIds,
   onPress,
 }: {
   channel: db.Channel;
   group: db.Group | null | undefined;
+  barChannelIds: readonly string[];
   onPress: (channel: db.Channel) => void;
 }) {
   const title = useChannelTitle(channel);
-  const menuItems = useProjectChannelMenu({ channel, group, from: 'pin' });
+  const menuItems = useProjectChannelMenu({
+    channel,
+    group,
+    from: 'pin',
+    barChannelIds,
+  });
   const hasUnreads = (channel.unread?.count ?? 0) > 0;
   const content = <ProjectPinContent channel={channel} />;
 

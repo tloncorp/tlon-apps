@@ -10,9 +10,9 @@
 ++  root  `path`/skills/tlon-product-guide
 ++  description
   %+  rap  3
-  :~  'Answer questions about Tlon, Urbit, Tlon Messenger, Tlonbot, and OpenClaw — what they are, how they work, and how to use them. '
+  :~  'Answer questions about Tlon, Urbit, Sato, and OpenClaw — what they are, how they work, and how to use them. '
       'Covers signup and onboarding, contacts and invites, groups (which the app calls workspaces), channels (Chat/Notebook/Bulletin/Gallery), roles and permissions, DMs, bot setup, crons, connected services (MCP), slash commands, models and API keys, privacy and encryption, hosting, exporting, self-hosting, and support. '
-      'A hosted Tlonbot can use models included with a ChatGPT, Claude or Grok subscription through Tlon\'s own connection flow; this is not generic API or OpenRouter billing. '
+      'A hosted Sato can use models included with a ChatGPT, Claude or Grok subscription through Tlon\'s own connection flow; this is not generic API or OpenRouter billing. '
       'Use whenever someone asks what Tlon is, how a product feature works, what they can do with their node or bot, or asks to be walked through a task in the app. '
       'Whether the bot can work with another app (Notion, GitHub, Gmail, a calendar) is a question about connected services, answered here before that app\'s own skill; so is what the AI provider keeps, zero data retention included.'
   ==

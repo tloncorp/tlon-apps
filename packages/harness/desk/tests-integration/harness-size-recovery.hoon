@@ -1,7 +1,7 @@
 ::  Run the complete head against fixture Iris responses, as the model routing
 ::  tests do. A provider's size rejection compacts and re-issues the turn in
 ::  the same event; these tests assert the emitted requests and settlement.
-/-  h=harness, *harness-store, renew=harness-oauth, ac=acp, r=harness-runner
+/-  h=harness, *harness-store, renew=harness-oauth, ac=acp, r=harness-runner, l=logs
 /+  hs=harness-session, *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json,
     failure=harness-failure, context=harness-context, pw=harness-provider-wire,
     lcm=harness-lcm, hs=harness-session, hp=harness-provider
@@ -680,13 +680,23 @@
     ;<  *  bind:m  (setup long-history)
     ;<  ~  bind:m  sink-running
     ;<  sent=(list card)  bind:m  (do-send 'Add one and two')
+    ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add now.b ~s2))))
     ;<  called=(list card)  bind:m  (respond (snag 0 (requests sent)) tool-call)
     ;<  compacting=(list card)  bind:m  (respond (snag 0 (requests called)) too-large)
+    ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add now.b ~s3))))
     ;<  retried=(list card)  bind:m
       (respond (snag 0 (requests compacting)) (answer 'Short checkpoint.'))
     ;<  done=(list card)  bind:m  (respond (snag 0 (requests retried)) (answer 'Three.'))
     ;<  log=(list event:h)  bind:m  get-log
     ;<  ~  bind:m  (ex-equal !>((counted log %checkpoint-completed)) !>(1))
+    =/  elapsed
+      %+  murn  done
+      |=  c=card
+      ?.  ?=([%pass * %agent [@ %logs] %poke %log-span-1 *] c)  ~
+      =/  span  !<(span:l +127.c)
+      ?.  =(name.span 'harness.turn')  ~
+      (~(get by (my data.span)) 'model_ms')
+    ;<  ~  bind:m  (ex-equal !>(elapsed) !>(~[[%n '5000']]))
     ;<  ~  bind:m
       (ex-equal !>((progress-of:observed 'harness.inference.failed' compacting)) !>(~[[1 | |]]))
     (ex-equal !>((progress-of:observed 'harness.turn.completed' done)) !>(~[[2 | |]]))

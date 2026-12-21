@@ -5,8 +5,8 @@ import test from 'node:test'
 import { access, readFile, readdir } from 'node:fs/promises'
 
 const desk = new URL('../desk-out/', import.meta.url)
-test('the assembled desk ships the current Kernel browser instructions', async () => {
-  for (const name of ['kernel-browser', 'kernel-browser-secure-entry', 'kernel-browser-payments']) {
+test('the assembled desk ships the current Kernel browser and document inspector instructions', async () => {
+  for (const name of ['kernel-browser', 'kernel-browser-secure-entry', 'kernel-browser-payments', 'document-inspector']) {
     const source = await readFile(new URL(`../skills/${name}.md`, import.meta.url), 'utf8')
     assert.equal(await readFile(new URL(`skills/${name}.txt`, desk), 'utf8'), source)
   }
@@ -25,7 +25,6 @@ test('Context Lens includes the versioned Steward protocol, not another agent', 
 test('Scheduled Tasks include the versioned Steward automation protocol', async () => {
   await access(new URL('sur/steward/automation.hoon', desk))
   await access(new URL('lib/harness-tlon-automation.hoon', desk))
-  await access(new URL('lib/harness-zones.hoon', desk))
   await access(new URL('mar/steward/automation/action-1.hoon', desk))
   await access(new URL('mar/steward/automation/dispatch-1.hoon', desk))
 })

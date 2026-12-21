@@ -106,7 +106,7 @@ Audit: 5 to 8 working days. Without code review: about 1.5 weeks. Agent-days: 10
 
 - Steward messages are small; the cost is on the Harness side. The head has no schedule change feed to project from. `delivery.to` needs resolving to an existing owner binding. Owner `%configure` is Lens-gated like the lease.
 - The app always sends the device timezone on create, so rejecting non-UTC kills the Create button. Fixed offsets must ship with A1.
-- Pause maps to cancel and cannot resume. The 100-run cap kills an hourly task in four days.
+- Pause maps to the head's pause, and switching a task back on to an edit that sets `enabled`. The 100-run cap kills an hourly task in four days.
 - Only SOUL.md and IDENTITY.md are editable in the app, so the prompt mapping shrinks.
 - The row does not shrink because it was never review-bound. It is bound by the live check: two ships on a groups desk at 12.5.0 or newer, a fake planet owner with a fake `~pinser-botter-` moon so the app finds the bot, a real owner Steward, and a dev Messenger build. Fixes can only start once that has run.
 

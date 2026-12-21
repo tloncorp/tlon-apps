@@ -35,8 +35,6 @@
     |+'error: omit owner with account=owner; the group is made on your owner\'s ship, with you as an admin'
   ?:  &(=('create_channel' action) =('notes' (string:spec args 'kind' '' 16)))
     |+'error: create_channel makes no notes channel on your owner\'s ship; use create_notebook with account=owner and the group'
-  ?:  &(=('create_notebook' action) !(has:spec args 'group'))
-    |+'error: with account=owner a notebook needs group, one your owner\'s ship hosts; omit account for a notebook of this ship\'s own'
   ::  A DM is named by its other side. On the owner's ship the owner's name
   ::  is their DM with themselves, which %activity would skip as unknown.
   ?:  =(`owner (mole |.((ship:spec (required:spec args 'ship' 128)))))
@@ -49,12 +47,21 @@
   ::  The roles a notebook or bucket names are checked against this ship's
   ::  copy of the group, which trails a group the owner's ship just made.
   =/  group  (mole |.((flag:spec (required:spec args 'group' 256))))
+  ?:  &(?=(?(%'create_notebook' %'create_bucket') action) ?~(group & !=(owner -.u.group)))
+    |+'error: invalid_arg(group) account=owner requires an owner-hosted group.'
   ?:  ?&  |(=('create_notebook' action) =('create_bucket' action))
           ?=(^ group)
           =(owner -.u.group)
           !(~(has by groups:~(. group-tool bowl)) u.group)
       ==
     |+'error: this ship has not joined that group, so nothing was sent. One your owner\'s ship just made takes a moment to arrive: try again shortly, or check the ID with list_groups'
+  ?:  =('create_bucket' action)
+    ?>  ?=(^ group)
+    =/  fields  (creation:~(. bucket-tool bowl) args (~(got by groups:~(. group-tool bowl)) u.group))
+    ?:  ?=(%| -.fields)  |+p.fields
+    :-  %&
+    :-  [%create-bucket name.p.fields title.p.fields u.group readers.p.fields writers.p.fields]
+    (done args)
   ::  The policy refuses a taken name outright; say why, as the group tool does.
   ?:  ?&  =('create_group' action)
           (~(has by groups:~(. group-tool bowl)) [owner (slug:spec (required:spec args 'name' 64))])
@@ -65,6 +72,12 @@
         '; choose a name no group uses. An existing group is not a stand-in for a new one.'
     ==
   &+[(command args action owner) (done args)]
+::
+++  admin-ready
+  |=  flag=[@p @tas]
+  =/  group  (~(get by groups:~(. group-tool bowl)) flag)
+  ?~  group  |
+  (admin:policy our.bowl -.flag u.group)
 ::
 ++  command
   |=  [args=json action=@t owner=@p]
@@ -88,18 +101,6 @@
     =/  readers  (readers:~(. notes-tool bowl) args)
     ?>  (levy ~(tap in readers) |=(role=@tas (~(has by roles.group) role)))
     [%create-notebook (required:spec args 'title' 128) flag readers]
-  ?:  =('create_bucket' action)
-    =/  flag  (flag:spec (required:spec args 'group' 256))
-    ?>  =(owner -.flag)
-    =/  group  (~(got by groups:~(. group-tool bowl)) flag)
-    =/  roles  roles:~(. bucket-tool bowl)
-    :*  %create-bucket
-        (slug:spec (required:spec args 'name' 63))
-        (required:spec args 'title' 128)
-        flag
-        (need (roles (string:spec args 'readers' '[]' 4.096) group))
-        (need (roles (string:spec args 'writers' '[]' 4.096) group))
-    ==
   =/  act=action:v10:a  -:(command:~(. activity bowl) args action)
   ?+  -.act  !!
     %read  [%read +<.act]

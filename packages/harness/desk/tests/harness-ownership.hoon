@@ -61,6 +61,13 @@
       (expect-eq !>(~) !>((origin [%hand 'b' 'tlon' 'chat/~lux/test' 'e' '~nec'])))
       (expect-eq !>(~) !>((origin-as [%hand 'b' 'tlon' 'dm/~bus' 'e' '~bus'] `~bus)))
   ==
+++  test-a-reserved-client-name-gives-no-local-origin
+  =/  name  (connection:admin ['session' 3 'call'])
+  ;:  weld
+      (expect-eq !>(~) !>((origin-as [%acp name] `~zod)))
+      (expect-eq !>(~) !>((origin-as [%acp 'admin--x'] `~zod)))
+      (expect-eq !>(`%local) !>((origin-as [%acp 'client'] `~zod)))
+  ==
 ++  test-only-owner-direct-input-has-administrative-provenance
   ;:  weld
       (expect-eq !>(`%peer) !>((origin [%peer ~nec 0v1])))
@@ -129,7 +136,7 @@
   =/  =bowl:gall  *bowl:gall
   =.  our.bowl  `@p`0x1.0000.0000
   =.  now.bowl  ~2026.9.8
-  =/  =policy:t  (change [& `~nec ~ %mentions (silt ~[speaker]) ~ ~ ~ & ~])
+  =/  =policy:t  (change [& `~nec ~ %mentions (silt ~[speaker]) ~ ~ ~ & ~ ~])
   =/  event=incoming-event:v8:a
     [%post [[speaker ~2026.9.8] ~2026.9.8] [%chat host %test] [host %test] ~[[%inline ~['hello']]] |]
   =/  gate  |=(who=@p (owner:~(. ownership bowl) owner.policy siblings who))

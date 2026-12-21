@@ -1,7 +1,8 @@
 // One-time import of an OpenClaw bot's approvals into the Tlon hand's policy.
 // It reads what the OpenClaw Tlon plugin saved in the moon's %settings, %chat's
 // block list and the channels the moon holds, and adds the closest Harness
-// grants, channel rules and owner-listen setting in one revision-checked save.
+// grants, channel rules, group inviters and owner-listen setting in one
+// revision-checked save.
 // It never removes a grant, lowers a channel's response, clears `everyone`,
 // or turns owner-listen on, in a channel or everywhere.
 //
@@ -50,6 +51,8 @@ export function merge({ settings, blocked, held, status }) {
   // report a change it never made.
   const listens = 'ownerListen' in base
   const unlistened = ': the desk has no owner-listen setting; update it and run the import again'
+  const invites = 'inviteAllowed' in base
+  const inviteAllowed = invites ? [...base.inviteAllowed] : []
   const heard = { ...base.ownerListenChannels }
   const everywhere = new Set([...base.allowed, ...base.trusted.map(({ ship }) => ship)])
   const blocks = new Set(blocked)
@@ -148,9 +151,21 @@ export function merge({ settings, blocked, held, status }) {
     const ship = grantee('defaultAuthorizedShips', raw)
     if (ship) line('defaultAuthorizedShips', ship, 'not carried', ': OpenClaw answered it in channels without a rule; Harness needs it approved per channel')
   }
+  // Not through +grantee: a ship allowed or trusted everywhere still asks
+  // the owner when it invites the bot to a group, unless it is on this list.
+  // The owner, the bot and a blocked ship are left off it as +grantee would.
   for (const raw of strings(settings.groupInviteAllowlist)) {
-    const ship = grantee('groupInviteAllowlist', raw)
-    if (ship) line('groupInviteAllowlist', ship, 'not carried', ': a group invite from it now asks the owner')
+    const ship = canonicalShip(raw)
+    if (!ship) line('groupInviteAllowlist', raw, 'not carried', ': not a ship')
+    else if (ship === owner) line('groupInviteAllowlist', ship, 'already there', ': the owner')
+    else if (ship === bot) line('groupInviteAllowlist', ship, 'already there', ': the bot itself')
+    else if (blocks.has(ship)) line('groupInviteAllowlist', ship, 'not carried', ': blocked in Messenger; unblocking it later does not grant it')
+    else if (!invites) line('groupInviteAllowlist', ship, 'not carried', ': the desk has no group invite list; update the desk and run the import again')
+    else if (inviteAllowed.includes(ship)) line('groupInviteAllowlist', ship, 'already there')
+    else {
+      inviteAllowed.push(ship)
+      line('groupInviteAllowlist', ship, 'add')
+    }
   }
   const pending = decoded(settings.pendingApprovals)
   notes.push(`${Array.isArray(pending) ? pending.length : 0} pending approval requests are dropped.`)
@@ -161,6 +176,7 @@ export function merge({ settings, blocked, held, status }) {
     dmGrants,
     channelGrants: [...channelGrants].map(([channel, ships]) => ({ channel, ships })),
     ...(listens && { ownerListenChannels: heard }),
+    ...(invites && { inviteAllowed }),
     ...(listens && settings.ownerListenEnabled === false && { ownerListen: false }),
   }
   return { policy, items, notes, rules: channels.size }

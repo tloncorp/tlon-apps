@@ -32,6 +32,7 @@
           name=$-(@p (unit @t))
       ==
   ^-  (unit @t)
+  ?:  ?=(%notes -.to)  ~
   ?:  ?=(%dm -.to)
     =/  shown  (label:input who.to (name who.to))
     ?:  =(shown (scot %p who.to))  ~

@@ -13,11 +13,15 @@
 ::
 ++  tree
   |=  args=json
-  ^-  (list import-node:n)
-  =/  value  (need (de:json:html (required:spec args 'tree' 65.536)))
-  =/  parsed  (nodes value 0 0)
-  ?>  (gth count.parsed 0)
-  items.parsed
+  ^-  (each (list import-node:n) @t)
+  =/  raw  (mole |.((required:spec args 'tree' 65.536)))
+  ?~  raw  |+'error: tree must be a nonempty JSON string of at most 65536 bytes.'
+  =/  value  (de:json:html u.raw)
+  ?~  value  |+'error: tree is not valid JSON. Pass a JSON array of note or folder nodes.'
+  =/  parsed  (mole |.((nodes u.value 0 0)))
+  ?:  |(?=(~ parsed) =(0 count.u.parsed))
+    |+'error: tree must be a nonempty array of note (title, text) or folder (title, children).'
+  &+items.u.parsed
 ::
 ++  nodes
   |=  [value=json depth=@ud count=@ud]
@@ -44,6 +48,30 @@
   ::  Carry the shared node budget through nested folders.
   =/  child  (nodes (~(got by p.row) 'children') +(depth) +(count))
   $(rows t.rows, count count.child, reversed [[%folder title items.child] reversed])
+::
+::  Native +se-batch-import-tree allocates one consecutive ID per node
+::  in depth-first order, in one event. Its receipt names the final node.
+++  imported
+  |=  [args=json last=@ud]
+  ^-  @t
+  =/  parsed  (tree args)
+  ?>  ?=(%& -.parsed)
+  =/  totals  (sizes p.parsed)
+  =/  rows  p.parsed
+  =/  id  (sub last (add notes.totals folders.totals))
+  =|  notes=(list json)
+  |-
+  ?~  rows
+    %-  en:json:html
+    %-  pairs:enjs:format
+    :~  ['status' %s 'saved']
+        ['count' (numb:enjs:format notes.totals)]
+        ['notes' %a (flop notes)]
+    ==
+  =.  id  +(id)
+  ?:  ?=(%folder -.i.rows)  $(rows (weld children.i.rows t.rows))
+  =/  row  (pairs:enjs:format ~[['note_id' %s (scot %ud id)] ['revision' %s '0']])
+  $(rows t.rows, notes [row notes])
 ::
 ++  sizes
   |=  items=(list import-node:n)

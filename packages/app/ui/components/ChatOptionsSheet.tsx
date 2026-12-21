@@ -728,8 +728,7 @@ export function ChannelOptionsSheetContent({
           },
           ...visibleProjectActions.map(({ id, title, icon, action }) => ({
             // Beside the home list's own Pin, this needs saying in full.
-            title:
-              id === 'moveToFront' ? 'Move to front of main chat pins' : title,
+            title: id === 'moveToFront' ? 'Move to front of home pins' : title,
             endIcon: icon,
             action: wrappedAction.bind(null, action),
           })),

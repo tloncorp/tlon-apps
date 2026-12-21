@@ -2,7 +2,7 @@
 /-  cv=chat-ver, dv=channels-ver, s=story
 /+  hist=harness-tlon-history, story=harness-tlon-story,
     authors=harness-tlon-author, attachment=harness-tlon-attachment,
-    utf=harness-text
+    utf=harness-text, spec=harness-tlon-tool, dates=harness-corpus-json
 |%
 +$  message  [id=@t author=@p sent=@da text=@t clipped=?]
 +$  row  [at=@da message=(unit message)]
@@ -25,6 +25,43 @@
     |=(char=@t |(=(char 32) =(char 10) =(char 13) =(char 9)))
   ?>  !blank
   (crip (cass (trip text)))
+::  Filter on sender timestamps, never on the local storage keys used by cursors.
++$  bounds  [after=(unit @da) before=(unit @da) actor=(unit @p)]
+++  filters
+  |=  args=json
+  ^-  bounds
+  =/  bound
+    |=  key=@t
+    ^-  (unit @da)
+    ?.  (has:spec args key)  ~
+    `(need (parse-time:dates (argument args key) =('before' key)))
+  =/  after  (bound 'after')
+  =/  before  (bound 'before')
+  ?>  |(?=(~ after) ?=(~ before) (lte u.after u.before))
+  :+  after  before
+  ?.  (has:spec args 'actor')  ~
+  `(ship:spec (argument args 'actor'))
+++  includes
+  |=  [f=bounds who=@p sent=@da]
+  ^-  ?
+  ?&  ?~(actor.f & =(who u.actor.f))
+      ?~(after.f & (gte sent u.after.f))
+      ?~(before.f & (lte sent u.before.f))
+  ==
+++  matching-message
+  |=  [f=bounds msg=(unit message)]
+  ^-  (unit message)
+  ?~  msg  ~
+  ?.  (includes f author.u.msg sent.u.msg)  ~
+  msg
+++  select
+  |=  [f=bounds rows=(list row)]
+  ^-  (list row)
+  ?:  =(*bounds f)  rows
+  ::  Keep skipped keys like tombstones so even an empty page advances.
+  %+  turn  rows
+  |=  r=row
+  r(message (matching-message f message.r))
 ++  cursor
   |=  [scope=@uv at=@da]
   ^-  @t
@@ -106,9 +143,9 @@
   ^-  message
   (make-message-blob (scot %da id:-.post) author:+.+.post sent:+.+.post content:+.+.post blob:+.+.post)
 ++  channel-reply
-  |=  reply=reply:v9:dv
+  |=  reply=reply:v10:dv
   ^-  message
-  (make-message (scot %da id:-.reply) author:+.+.reply sent:+.+.reply content:+.+.reply)
+  (make-message-blob (scot %da id:-.reply) author:+.+.reply sent:+.+.reply content:+.+.reply blob:+.+.reply)
 ++  message-json
   |=  message=message
   ^-  json
@@ -119,20 +156,50 @@
       ['text' %s (clip-text text.message 800)]
       ['text_truncated' %b |(clipped.message (gth (met 3 text.message) 800))]
   ==
+++  search-note
+  |=  [page=page parent=(unit message) needle=@t club=?]
+  ^-  (unit @t)
+  ?:  =('' needle)  ~
+  =/  parent-hit=?  ?~(parent | (matches needle u.parent))
+  =/  read-cmd=@t  ?:(club 'club_history' 'history')
+  ?^  messages.page
+    ?:  club
+      `'Check each hit\'s author against who was asked about; a keyword hit may be the question rather than the answer, so call club_history without query (or with parent set to a top-level hit\'s message_id for its thread replies) to inspect surrounding messages.'
+    `'Check each hit\'s author against who was asked about; a keyword hit may be the question rather than the answer, so call history_around with message_id for same-level neighbors or history with parent set to a top-level hit\'s message_id for its thread replies.'
+  ?^  before.page
+    ?:  parent-hit
+      `(rap 3 'The thread parent matched, but no replies matched on this page. Follow next_cursor to search older replies, or call ' read-cmd ' with parent and no query to read replies directly.' ~)
+    `(rap 3 'No matching rows on this page. Follow next_cursor to search older messages, or call ' read-cmd ' without query to read recent messages when the target uses different words.' ~)
+  ?:  parent-hit
+    `(rap 3 'The thread parent matched, and no replies matched on this page (no older rows remain). Call ' read-cmd ' with parent and no query to read replies directly.' ~)
+  `(rap 3 'No matching rows on this page and no older rows remain. A message described by topic may not use those exact words; call ' read-cmd ' without query to read the chat.' ~)
 ++  encode
   |=  [scope=@uv page=page parent=(unit message) needle=@t]
+  ^-  json
+  (encode-with scope page parent needle |)
+++  encode-club
+  |=  [scope=@uv page=page parent=(unit message) needle=@t]
+  ^-  json
+  (encode-with scope page parent needle &)
+++  encode-with
+  |=  [scope=@uv page=page parent=(unit message) needle=@t club=?]
   ^-  json
   =;  result=json
     ?>  (lte (met 3 (en:json:html result)) 23.000)
     result
+  =/  note=(unit @t)  (search-note page parent needle club)
   %-  pairs:enjs:format
-  :~  ['messages' %a (turn messages.page message-json)]
-      ['parent' ?~(parent ~ (message-json u.parent))]
-      ['parent_matches' %b ?~(parent | (matches needle u.parent))]
-      ['next_cursor' ?~(before.page ~ [%s (cursor scope u.before.page)])]
-      ['has_more' %b ?=(^ before.page)]
-      ['scanned' (numb:enjs:format scanned.page)]
-      ['scan_limit' (numb:enjs:format ?:(=('' needle) 20 64))]
-      ['text_limit_bytes' %n '800']
-  ==
+  %+  weld
+    ^-  (list [@t json])
+    :~  ['messages' %a (turn messages.page message-json)]
+        ['parent' ?~(parent ~ (message-json u.parent))]
+        ['parent_matches' %b ?~(parent | (matches needle u.parent))]
+        ['next_cursor' ?~(before.page ~ [%s (cursor scope u.before.page)])]
+        ['has_more' %b ?=(^ before.page)]
+        ['scanned' (numb:enjs:format scanned.page)]
+        ['scan_limit' (numb:enjs:format ?:(=('' needle) 20 64))]
+        ['text_limit_bytes' %n '800']
+    ==
+  ^-  (list [@t json])
+  ?~(note ~ ~[['note' %s u.note]])
 --

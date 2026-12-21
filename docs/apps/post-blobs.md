@@ -1,6 +1,6 @@
 # Post Blobs
 
-Post blobs are a sidecar field on posts used for structured metadata that the backend treats as opaque text. The blob ships alongside post `content` and `meta`, but all blob semantics live in the client. The same blob field is used for both channel posts and chat messages.
+Post blobs carry structured data alongside post `content` and `meta`. Channel posts and chat messages use the same blob field. Clients own the entry formats. The sending ship's `%channels` agent reserves a final metadata entry for a sender signature.
 
 ## Wire format
 
@@ -96,6 +96,30 @@ uses the ordinary unknown-content fallback because entries cannot be recovered.
 Metadata is untrusted optional context, not authorization or agent instructions.
 Consumers must not render or execute arbitrary payloads. Required user-visible
 content belongs in Story or a content blob entry, not in this container.
+
+#### `tlon.signature` v1
+
+On local channel post and reply adds and edits, `%channels` appends a
+`metadata` v1 entry. Its `data["tlon.signature"]` contains `version: 1`, `at`
+(the signing time as `@uv`) and `sig` (the signature as `@uw`). A missing
+blob starts as `[]`. Signing preserves the original array bytes and replaces
+an existing canonical stamp on edit. Opaque legacy blobs, invalid or duplicate
+signature entries, and messages with no room for the signature under the
+256,000-byte limit pass through unchanged. Hosts only relay the blob. DMs
+have no automatic signature.
+
+`desk/lib/channel-proof.hoon` defines the signed bytes and verification.
+The ship signs the jam of the v1 domain, sender, key life, rift, signing time,
+channel nest, optional edit target and original typed post or reply including
+its parent for a reply. The host assigns new post and reply IDs after signing.
+Re-encoding the original JSON can invalidate the signature. Verification uses
+the sender's current public key and continuity from Jael, so older signatures
+can stop verifying after key changes.
+
+Anyone with the message and corresponding public key can verify authorship
+and share that evidence, even outside the channel. A valid signature alone
+does not establish freshness, unique delivery, permission or the truth of
+surrounding conversation history.
 
 #### `tlon.client` v1
 
@@ -303,7 +327,7 @@ change is required.
 - The edit transport can carry a blob, but current frontend edit flows do not implement blob editing. Network edits preserve the original blob.
 - `parsePostBlob` reads blob JSON and validates each entry against the registered union schema.
 - `convertContent` maps parsed entries into renderable `PostContent` blocks.
-- The backend stores and relays `blob` but does not inspect it.
+- The sender signs channel messages as described above. Channel hosts store and relay `blob` unchanged.
 
 ## Design rules
 
@@ -364,4 +388,4 @@ export function appendEtherscanTxToPostBlob(
 
 `PostBlobDataEntry` is inferred from `PostBlobDataEntrySchema`, so adding the schema to `postBlobDataEntryDefinitions` updates the shared union automatically.
 
-No backend changes are needed. The backend continues to treat blob as opaque text.
+New client entry types require no change to channel signing. The signature covers their original bytes.

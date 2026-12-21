@@ -7,7 +7,7 @@ import {
   useId,
   useState,
 } from 'react';
-import { PixelRatio, useWindowDimensions } from 'react-native';
+import { PixelRatio, Platform, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
   type SharedValue,
@@ -41,6 +41,11 @@ import {
 export const LINE = 0.5;
 /** A glyph fills this much of the tile it sits in. */
 export const GLYPH_IN_TILE = 0.625;
+/**
+ * iOS lays a block of text out a pixel taller than its lines add up to. Gaps
+ * under text give the pixel back, so it doesn't pile up down a list.
+ */
+export const TEXT_ROUNDING = Platform.OS === 'ios' ? 1 / PixelRatio.get() : 0;
 /** The corners of tiles and text fields. */
 export const LINE_TILE_RADIUS = 12;
 /** A glyph's own lines, at the size its tile is drawn. */
@@ -53,8 +58,8 @@ export function useLineColors() {
   return {
     ink: theme.primaryText?.val as string,
     // Onboarding sits on the welcome screen's ground, so a box's fill hides
-    // what's under it without showing as a white patch.
-    paper: theme.secondaryBackground?.val as string,
+    // what's under it without showing as a patch.
+    paper: theme.background?.val as string,
   };
 }
 

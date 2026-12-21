@@ -18,7 +18,10 @@ import type { PostWithNeighbors } from './shared';
 import { usePostArrivalAnimation } from './usePostArrivalAnimation';
 
 const sentPost = (id: string, sentAt: string = id) =>
-  ({ post: { id, authorId: '~zod', sentAt } }) as unknown as PostWithNeighbors;
+  ({
+    kind: 'post',
+    post: { id, authorId: '~zod', sentAt },
+  }) as unknown as PostWithNeighbors;
 
 const posts = (...ids: string[]) => ids.map((id) => sentPost(id));
 
@@ -34,7 +37,10 @@ function List({
   const renderItem = usePostArrivalAnimation({
     posts: data,
     enabled,
-    renderItem: ({ item }) => React.createElement('post', { id: item.post.id }),
+    renderItem: ({ item }) =>
+      item.kind === 'post'
+        ? React.createElement('post', { id: item.post.id })
+        : null,
   });
   return (
     <>
@@ -78,6 +84,7 @@ function initialOpacity(id: string) {
 
 function message(id: string, content: unknown): PostWithNeighbors {
   return {
+    kind: 'post',
     post: { id, content, authorId: '~zod', sentAt: id },
   } as unknown as PostWithNeighbors;
 }

@@ -9,7 +9,7 @@ export function ChannelDivider({
   unreadCount,
   isFirstPostOfDay,
 }: {
-  post: db.Post;
+  post: Pick<db.Post, 'receivedAt'>;
   unreadCount: number;
   isFirstPostOfDay?: boolean;
 }) {

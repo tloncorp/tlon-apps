@@ -65,15 +65,22 @@
 ++  next
   |=  [config=config:h keys=(map @t @t) catalogs=model-contexts:h]
   ^-  (unit config:h)
-  ?~  fallbacks.config  ~
+  selected:(select-next config keys catalogs)
+++  select-next
+  |=  [config=config:h keys=(map @t @t) catalogs=model-contexts:h]
+  ^-  [selected=(unit config:h) reason=@t]
+  =/  reason=@t  'not_configured'
+  |-
+  ^-  [selected=(unit config:h) reason=@t]
+  ?~  fallbacks.config  [~ reason]
   =/  choice  i.fallbacks.config
   =/  remaining=config:h  config(fallbacks t.fallbacks.config)
   =/  url  (endpoint provider.choice)
-  ?:  ?|  =('' url)
-          &(zdr.config !=('openrouter' (provider-for-url:provider url)))
-          &(=(url url.config) =(model.choice model.config))
-      ==
-    $(config remaining)
+  ?:  =('' url)  $(config remaining, reason 'unknown_provider')
+  ?:  &(zdr.config !=('openrouter' (provider-for-url:provider url)))
+    $(config remaining, reason 'privacy_policy')
+  ?:  &(=(url url.config) =(model.choice model.config))
+    $(config remaining, reason 'same_model')
   =/  candidate
     %=  remaining
       url  url
@@ -82,9 +89,9 @@
       key  ''
       max-context  fallback-context:policy
     ==
-  ?:  =('' (key:auth keys provider.choice))  $(config remaining)
-  ?^  (missing:auth keys candidate)  $(config remaining)
-  `(resolve:context candidate keys catalogs)
+  ?:  |(=('' (key:auth keys provider.choice)) ?=(^ (missing:auth keys candidate)))
+    $(config remaining, reason 'missing_credentials')
+  [`(resolve:context candidate keys catalogs) 'eligible_route']
 ++  active
   |=  [view=view:h req=@ud]
   ^-  config:h

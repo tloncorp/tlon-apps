@@ -168,6 +168,154 @@
     (expect-eq !>('[File: x (1 B)]') !>((at 'https://user:pw@a.example/f')))
     (expect-eq !>('[File: x (1 B) - http://a.example/f]') !>((at 'http://a.example/f')))
   ==
+::  A heard file named x at .url, as its line shows the URL.
+::
+++  heard-url
+  |=  url=@t
+  ^-  @t
+  %-  heard:attachment
+  %-  blob
+  :~  %-  pairs:enjs:format
+      :~  ['type' %s 'file']  ['version' %n '1']  ['fileUri' %s url]  ['size' %n '1']
+          ['name' %s 'x']
+      ==
+  ==
+++  spaced-pdf  'https://storage.example/~sampel-palnet/2026.12.16..0000-Site plan - 12 ft - both sides.pdf'
+++  test-heard-file-name-with-spaces-and-dashes-keeps-its-url
+  =/  file
+    %-  pairs:enjs:format
+    :~  ['type' %s 'file']  ['version' %n '1']  ['fileUri' %s spaced-pdf]
+        ['mimeType' %s 'application/pdf']  ['name' %s 'Site plan - 12 ft - both sides.pdf']
+        ['size' %n '2621440']
+    ==
+  %+  expect-eq
+    !>  ^-  @t
+        %+  rap  3
+        :~  '[File: Site plan - 12 ft - both sides.pdf (application/pdf, 2.5 MB) - '
+            'https://storage.example/~sampel-palnet/2026.12.16..0000-Site%20plan%20-%2012%20ft%20-%20both%20sides.pdf]'
+        ==
+  !>((heard:attachment (blob ~[file])))
+++  test-heard-video-and-voice-memo-with-spaces-keep-their-urls
+  =/  video
+    %-  pairs:enjs:format
+    :~  ['type' %s 'video']  ['version' %n '1']  ['fileUri' %s 'https://storage.example/v/site walk.mp4']
+        ['mimeType' %s 'video/mp4']  ['size' %n '2048']
+    ==
+  =/  memo
+    %-  pairs:enjs:format
+    :~  ['type' %s 'voicememo']  ['version' %n '1']
+        ['fileUri' %s 'https://storage.example/m/voice memo 1.m4a']  ['size' %n '10']
+    ==
+  ;:  weld
+    %+  expect-eq
+      !>('[Video: video (video/mp4, 2 KB) - https://storage.example/v/site%20walk.mp4]')
+    !>((heard:attachment (blob ~[video])))
+    %+  expect-eq
+      !>('[Voice memo - https://storage.example/m/voice%20memo%201.m4a]')
+    !>((heard:attachment (blob ~[memo])))
+  ==
+++  test-heard-url-encodes-only-what-a-url-may-not-hold
+  ;:  weld
+    %+  expect-eq
+      !>('[File: x (1 B) - https://storage.example/Caf%C3%A9%20men%C3%BC.pdf]')
+    !>((heard-url 'https://storage.example/Café menü.pdf'))
+    %+  expect-eq
+      !>('[File: x (1 B) - https://storage.example/report%20(1).pdf]')
+    !>((heard-url 'https://storage.example/report (1).pdf'))
+    %+  expect-eq
+      !>('[File: x (1 B) - https://storage.example/Owner\'s.pdf]')
+    !>((heard-url 'https://storage.example/Owner\'s.pdf'))
+    %+  expect-eq
+      !>('[File: x (1 B) - https://storage.example/a,b.pdf]')
+    !>((heard-url 'https://storage.example/a,b.pdf'))
+    %+  expect-eq
+      !>('[File: x (1 B) - https://storage.example/a+b/c%20d.pdf]')
+    !>((heard-url 'https://storage.example/a+b/c d.pdf'))
+    %+  expect-eq
+      !>('[File: x (1 B) - https://storage.example/50%25%20off.pdf]')
+    !>((heard-url 'https://storage.example/50% off.pdf'))
+    %+  expect-eq
+      !>('[File: x (1 B) - https://storage.example/Invoice%20%2312.pdf]')
+    !>((heard-url 'https://storage.example/Invoice #12.pdf'))
+    %+  expect-eq
+      !>('[File: x (1 B) - https://storage.example/docs/report%20final%2fv2%2F.pdf?x=1&y=%2F]')
+    !>((heard-url 'https://storage.example/docs/report%20final%2fv2%2F.pdf?x=1&y=%2F'))
+  ==
+++  test-heard-url-with-a-bad-host-credentials-or-scheme-is-still-left-out
+  ;:  weld
+    (expect-eq !>('[File: x (1 B)]') !>((heard-url 'https://storage example/a b.pdf')))
+    (expect-eq !>('[File: x (1 B)]') !>((heard-url 'https://user:pw@storage.example/a b.pdf')))
+    (expect-eq !>('[File: x (1 B)]') !>((heard-url 'ftp://storage.example/a b.pdf')))
+  ==
+::  Whether +address takes a file URL whose query value holds .raw.
+::
+++  query-taken
+  |=  raw=@t
+  ^-  [@t ?]
+  [raw ?=(^ (address:attachment (rap 3 'https://storage.example/report.pdf?x=a' raw 'b' ~) |))]
+::  de-purl refuses a raw @, $ or second = in a query value and takes the
+::  rest; +encode-url encodes exactly those, so these pin the parser.
+::
+++  test-address-refuses-a-raw-at-dollar-or-second-equals-in-a-query
+  ;:  weld
+    (expect-eq !>(['@' |]) !>((query-taken '@')))
+    (expect-eq !>(['$' |]) !>((query-taken '$')))
+    (expect-eq !>(['=' |]) !>((query-taken '=')))
+    (expect-eq !>(['%40' &]) !>((query-taken '%40')))
+    (expect-eq !>(['%24' &]) !>((query-taken '%24')))
+    (expect-eq !>(['%3D' &]) !>((query-taken '%3D')))
+    (expect-eq !>(['!' &]) !>((query-taken '!')))
+    (expect-eq !>(['(' &]) !>((query-taken '(')))
+    (expect-eq !>([')' &]) !>((query-taken ')')))
+    (expect-eq !>(['*' &]) !>((query-taken '*')))
+    (expect-eq !>([',' &]) !>((query-taken ',')))
+    (expect-eq !>([':' &]) !>((query-taken ':')))
+    (expect-eq !>(['/' &]) !>((query-taken '/')))
+    (expect-eq !>(['\'' &]) !>((query-taken '\'')))
+    (expect-eq !>(['?' &]) !>((query-taken '?')))
+    (expect-eq !>(['+' &]) !>((query-taken '+')))
+    (expect-eq !>(['~' &]) !>((query-taken '~')))
+    (expect-eq !>(['&' &]) !>((query-taken '&')))
+    (expect-eq !>([';' &]) !>((query-taken ';')))
+    (expect-eq !>(['' &]) !>((query-taken '')))
+  ==
+++  test-address-refuses-an-empty-query-pair-or-key-and-a-fragment
+  =/  taken
+    |=  url=@t
+    [url ?=(^ (address:attachment url |))]
+  ;:  weld
+    (expect-eq !>(['https://s.example/a.pdf?x' &]) !>((taken 'https://s.example/a.pdf?x')))
+    (expect-eq !>(['https://s.example/a.pdf?x=' &]) !>((taken 'https://s.example/a.pdf?x=')))
+    (expect-eq !>(['https://s.example/a.pdf?' &]) !>((taken 'https://s.example/a.pdf?')))
+    (expect-eq !>(['https://s.example/a.pdf?x=1;y=2' &]) !>((taken 'https://s.example/a.pdf?x=1;y=2')))
+    (expect-eq !>(['https://s.example/@a$b/c.pdf' &]) !>((taken 'https://s.example/@a$b/c.pdf')))
+    (expect-eq !>(['https://s.example?x=a' &]) !>((taken 'https://s.example?x=a')))
+    (expect-eq !>(['https://s.example/a.pdf?x@=a' |]) !>((taken 'https://s.example/a.pdf?x@=a')))
+    (expect-eq !>(['https://s.example/a.pdf?=x' |]) !>((taken 'https://s.example/a.pdf?=x')))
+    (expect-eq !>(['https://s.example/a.pdf?x=1&' |]) !>((taken 'https://s.example/a.pdf?x=1&')))
+    (expect-eq !>(['https://s.example/a.pdf?&x=1' |]) !>((taken 'https://s.example/a.pdf?&x=1')))
+    (expect-eq !>(['https://s.example/a.pdf?x=a&&b' |]) !>((taken 'https://s.example/a.pdf?x=a&&b')))
+    (expect-eq !>(['https://s.example/a.pdf?x=a#b' |]) !>((taken 'https://s.example/a.pdf?x=a#b')))
+  ==
+++  test-heard-file-whose-query-holds-a-raw-at-and-dollar-keeps-its-url
+  ;:  weld
+    %+  expect-eq
+      !>('[File: x (1 B) - https://storage.example/~zod/report.pdf?sig=a%40b%24c&exp=1%3D2%3D3]')
+    !>((heard-url 'https://storage.example/~zod/report.pdf?sig=a@b$c&exp=1=2=3'))
+    ::  An @ or $ in the path parses raw and stays.
+    %+  expect-eq
+      !>('[File: x (1 B) - https://storage.example/@zod/a$b.pdf?x=%40]')
+    !>((heard-url 'https://storage.example/@zod/a$b.pdf?x=@'))
+    ::  A misplaced separator is left as it is, and the URL with it.
+    %+  expect-eq
+      !>('[File: x (1 B)]')
+    !>((heard-url 'https://storage.example/report.pdf?x=a@b&'))
+  ==
+++  test-compose-still-refuses-a-url-with-a-space
+  %-  expect
+  !>  ?&  (refused ~[['file' %s 'https://storage.example/a b.pdf']] chat)
+          (refused ~[['video' %s 'https://storage.example/a b.mp4']] chat)
+      ==
 ++  test-text-with-blob-joins-story-and-heard-attachments
   =/  file
     %-  pairs:enjs:format

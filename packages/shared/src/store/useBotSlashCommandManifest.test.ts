@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import * as db from '../db';
 import { STATIC_MANIFESTS, getStaticSlashCommandManifest } from '../domain';
 import {
+  botOwnership,
   resolveBotManifestShipId,
   resolveGroupChannelBotShipId,
   selectBotSlashCommandManifest,
@@ -322,5 +323,159 @@ describe('resolveBotManifestShipId', () => {
   test('null/undefined channels resolve to null', () => {
     expect(resolveBotManifestShipId(null)).toBeNull();
     expect(resolveBotManifestShipId(undefined)).toBeNull();
+  });
+});
+
+describe('botOwnership', () => {
+  const TRUSTED = '~fallyt-linpex';
+  const base = {
+    currentUserId: USER,
+    deskServesTrustedBots: true,
+    trustedBots: [TRUSTED],
+  };
+
+  test('a bot in the trusted set is owned', () => {
+    expect(botOwnership({ ...base, botShipId: TRUSTED })).toBe('owner');
+    expect(botOwnership({ ...base, botShipId: 'fallyt-linpex' })).toBe('owner');
+  });
+
+  test('a moon of the user is owned whatever the desk can say', () => {
+    expect(botOwnership({ ...base, botShipId: MOON, trustedBots: [] })).toBe(
+      'owner'
+    );
+    expect(
+      botOwnership({
+        ...base,
+        botShipId: MOON,
+        deskServesTrustedBots: null,
+        trustedBots: undefined,
+      })
+    ).toBe('owner');
+  });
+
+  test('a bot outside a trusted set the desk serves is not owned', () => {
+    expect(botOwnership({ ...base, botShipId: '~finned-palmer' })).toBe(
+      'non-owner'
+    );
+  });
+
+  test('without a trusted set to read, a bot that is no moon is unknown', () => {
+    for (const deskServesTrustedBots of [false, null]) {
+      expect(
+        botOwnership({
+          ...base,
+          botShipId: '~finned-palmer',
+          deskServesTrustedBots,
+        })
+      ).toBe('unknown');
+    }
+    expect(
+      botOwnership({
+        ...base,
+        botShipId: '~finned-palmer',
+        trustedBots: undefined,
+      })
+    ).toBe('unknown');
+  });
+});
+
+describe('selectBotSlashCommandManifest with a published list', () => {
+  const published = [
+    { name: 'stop', description: 'Cancel everything', ownerOnly: false },
+    { name: 'help', description: 'List commands', ownerOnly: false },
+    { name: 'forget', description: 'Forget', hint: 'name', ownerOnly: true },
+  ];
+  const harnessDm = {
+    enabled: true,
+    botInfo: claim('harness'),
+    channelType: 'dm' as const,
+  };
+  const ownerOnly = STATIC_MANIFESTS.harness.commands
+    .filter((option) => option.ownerOnly)
+    .map((option) => option.command);
+
+  test("the owner gets the bot's list in its order", () => {
+    const manifest = selectBotSlashCommandManifest({
+      ...harnessDm,
+      ownership: 'owner',
+      published,
+    });
+    expect(manifest?.commands.map((c) => [c.command, c.subtitle])).toEqual([
+      ['/stop', 'Cancel everything'],
+      ['/help', 'List commands'],
+      ['/forget', 'Forget'],
+    ]);
+  });
+
+  test('an owner whose bot published nothing keeps the whole static list', () => {
+    for (const absent of [undefined, null]) {
+      expect(
+        selectBotSlashCommandManifest({
+          ...harnessDm,
+          ownership: 'owner',
+          published: absent,
+        })
+      ).toBe(STATIC_MANIFESTS.harness);
+    }
+    expect(ownerOnly.length).toBeGreaterThan(0);
+  });
+
+  test('a published empty list replaces the static one', () => {
+    expect(
+      selectBotSlashCommandManifest({
+        ...harnessDm,
+        ownership: 'owner',
+        published: [],
+      })?.commands
+    ).toEqual([]);
+  });
+
+  test('another harness ignores the entry', () => {
+    expect(
+      selectBotSlashCommandManifest({
+        ...harnessDm,
+        botInfo: claim('openclaw'),
+        ownership: 'owner',
+        published,
+      })
+    ).toBe(staticOpenclaw);
+  });
+
+  test('a harness entry is still not offered outside a DM', () => {
+    expect(
+      selectBotSlashCommandManifest({
+        ...harnessDm,
+        channelType: 'chat',
+        ownership: 'owner',
+        published,
+      })
+    ).toBeNull();
+  });
+
+  test('a non-owner gets the static list without the owner commands', () => {
+    const manifest = selectBotSlashCommandManifest({
+      ...harnessDm,
+      ownership: 'non-owner',
+      published,
+    });
+    const tokens = manifest?.commands.map((c) => c.command) ?? [];
+    expect(tokens).toEqual(
+      STATIC_MANIFESTS.harness.commands
+        .filter((option) => !option.ownerOnly)
+        .map((option) => option.command)
+    );
+    for (const command of ownerOnly) {
+      expect(tokens).not.toContain(command);
+    }
+    // The same object every time, so the popup does not re-rank on render.
+    expect(
+      selectBotSlashCommandManifest({ ...harnessDm, ownership: 'non-owner' })
+    ).toBe(manifest);
+  });
+
+  test('when ownership is unknown, every command stays', () => {
+    expect(
+      selectBotSlashCommandManifest({ ...harnessDm, ownership: 'unknown' })
+    ).toBe(STATIC_MANIFESTS.harness);
   });
 });

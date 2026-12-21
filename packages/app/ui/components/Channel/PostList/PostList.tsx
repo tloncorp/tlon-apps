@@ -50,7 +50,9 @@ import {
   PostListComponent,
   PostListComponentProps,
   PostListMethods,
-  PostWithNeighbors,
+  type ConversationRow,
+  findNewestPostRow,
+  findPostRowIndex,
   describeWindowChange,
   getPostListKey,
   getPostRowType,
@@ -262,7 +264,7 @@ const SEND_HOLD_LAYOUT_WAIT_MS = 100;
  * changing (`holdsEnd`).
  * Posts are in visual order, oldest first.
  */
-function useHistoryReshape(posts: PostWithNeighbors[], isNearEnd: boolean) {
+function useHistoryReshape(posts: ConversationRow[], isNearEnd: boolean) {
   const [previous, setPrevious] = React.useState(() => ({
     posts,
     changesTop: false,
@@ -435,20 +437,18 @@ function useConversationListInitialization({
   anchor,
   channel,
   isLoading = false,
-  postsWithNeighbors,
+  rows,
 }: Pick<
   PostListComponentProps,
-  'anchor' | 'channel' | 'isLoading' | 'postsWithNeighbors'
+  'anchor' | 'channel' | 'isLoading' | 'rows'
 >): ConversationListInitialization {
   const anchorIndex = React.useMemo(() => {
     if (!anchor?.postId) {
       return -1;
     }
 
-    return postsWithNeighbors.findIndex(
-      ({ post }) => post.id === anchor.postId
-    );
-  }, [anchor?.postId, postsWithNeighbors]);
+    return findPostRowIndex(rows, anchor.postId);
+  }, [anchor?.postId, rows]);
   const anchorKey = getPostListAnchorKey(anchor);
   const anchorScopeKey = getPostListScopeKey(channel.id, anchor);
   const [timedOutAnchorScopeKey, setTimedOutAnchorScopeKey] = React.useState<
@@ -818,7 +818,7 @@ const ConversationPostListAttempt = React.forwardRef<
 >(
   (
     {
-      postsWithNeighbors,
+      rows,
       scrollEnabled = true,
       anchorToEnd = false,
       contentContainerStyle,
@@ -886,14 +886,13 @@ const ConversationPostListAttempt = React.forwardRef<
       newestKey: string | null;
     } | null>(null);
     // Rows run oldest to newest, so a new last key is a row arriving at the end.
-    const newestRow = postsWithNeighbors[postsWithNeighbors.length - 1];
+    const newestRow = findNewestPostRow(rows);
     const newestRowKey = newestRow ? getPostListKey(newestRow) : null;
     // A conversation shown while it was still empty has no first screen to
     // scroll to. LegendList would run its initial scroll to the end when the
     // first row arrives, and that end leaves out the keyboard: the row would
     // drop behind it and glide back up. The list follows its end instead.
-    const readyWhileEmpty =
-      isInitialAnchorReady && postsWithNeighbors.length === 0;
+    const readyWhileEmpty = isInitialAnchorReady && rows.length === 0;
     const [shownEmpty, setShownEmpty] = React.useState(readyWhileEmpty);
     if (readyWhileEmpty && !shownEmpty) {
       setShownEmpty(true);
@@ -966,7 +965,7 @@ const ConversationPostListAttempt = React.forwardRef<
       registerSend: registerComposerSend,
       sentMessageShown: composerSentMessageShown,
     } = useConversationComposerHeight();
-    const postsWithNeighborsRef = React.useRef(postsWithNeighbors);
+    const rowsRef = React.useRef(rows);
     const scrollViewNativeID = useConversationScrollViewNativeID();
     const bottomInset = useConversationBottomInset();
     const reduceMotion = useReducedMotion();
@@ -1032,8 +1031,7 @@ const ConversationPostListAttempt = React.forwardRef<
       if (!isComposerSendActive() || !docked || !anchorToEnd || !height) {
         return;
       }
-      const posts = postsWithNeighborsRef.current;
-      const newest = posts[posts.length - 1];
+      const newest = findNewestPostRow(rowsRef.current);
       const newestKey = newest ? getPostListKey(newest) : null;
       // A send that begins while one is still pinned keeps its height; the
       // content has grown by the pin's own slack since.
@@ -1147,7 +1145,7 @@ const ConversationPostListAttempt = React.forwardRef<
       nativeFollowsEnd,
       isInitialAnchorReady,
       isLoading,
-      itemCount: postsWithNeighbors.length,
+      itemCount: rows.length,
       onInitialScrollCompleted,
     });
     const followsViewportEnd = React.useRef(false);
@@ -1183,8 +1181,8 @@ const ConversationPostListAttempt = React.forwardRef<
     }, [cancelComposerSendFollowing, markInitialUserScrolled]);
     const { initialScrollIndex } = anchorTarget;
     React.useLayoutEffect(() => {
-      postsWithNeighborsRef.current = postsWithNeighbors;
-    }, [postsWithNeighbors]);
+      rowsRef.current = rows;
+    }, [rows]);
     // Nothing else re-anchors an empty conversation: LegendList skips its end
     // alignment and maintainScrollAtEnd without rows, and the composer inset
     // reaction can run before the scroll view has reported its size. Rest the
@@ -1194,14 +1192,14 @@ const ConversationPostListAttempt = React.forwardRef<
     // Keeps an empty conversation, or one held at its end while older rows are
     // measured above it, at its end as its content changes height.
     const settleConversationAtEnd = React.useCallback(() => {
-      if (holdsEndRef.current && postsWithNeighborsRef.current.length > 0) {
+      if (holdsEndRef.current && rowsRef.current.length > 0) {
         // Reported from the list's own layout, before the native content has
         // grown, so the list's scroll, which targets its own size, is used for
         // a conversation longer than its list.
         void scrollToConversationEnd();
         return;
       }
-      if (postsWithNeighborsRef.current.length > 0) {
+      if (rowsRef.current.length > 0) {
         return;
       }
       // LegendList types the native ref as the bare ScrollView component class;
@@ -1229,11 +1227,8 @@ const ConversationPostListAttempt = React.forwardRef<
     // LegendList recalculates this when scrolling, content, or row measurements
     // change. React Native onScroll can retain an intermediate value while the
     // initial anchor settles, briefly showing the scroll-to-bottom control.
-    const isNearEnd = useLegendListIsNearEnd(
-      listRef,
-      postsWithNeighbors.length === 0
-    );
-    const historyReshape = useHistoryReshape(postsWithNeighbors, isNearEnd);
+    const isNearEnd = useLegendListIsNearEnd(listRef, rows.length === 0);
+    const historyReshape = useHistoryReshape(rows, isNearEnd);
     const isReshapingTop = historyReshape.changesTop;
     const releaseHistoryReshape = historyReshape.release;
     // A fresh page that also brought newer posts to a list resting at its end
@@ -1273,8 +1268,8 @@ const ConversationPostListAttempt = React.forwardRef<
       }
     }, [reshapeHoldsEnd, scrollToConversationEnd]);
     const getRowKeys = React.useCallback(
-      () => postsWithNeighbors.map(getPostListKey),
-      [postsWithNeighbors]
+      () => rows.map(getPostListKey),
+      [rows]
     );
     // A send the list coordinates ends in the commit that shows its message
     // (see `BareChatInput`).
@@ -1321,7 +1316,7 @@ const ConversationPostListAttempt = React.forwardRef<
       diagnosticsRef.current = diagnostics;
     }, [diagnostics]);
     const renderAnimatedItem = usePostArrivalAnimation({
-      posts: postsWithNeighbors,
+      posts: rows,
       renderItem,
       // Posts that arrive while another screen covers this one were never
       // seen arriving; they should be in place, not fading in, on the way
@@ -1474,7 +1469,7 @@ const ConversationPostListAttempt = React.forwardRef<
       runImperativeScroll(() => scrollToConversationEnd());
     }, [isComposerSendActive, reshapeFollowsEnd, scrollToConversationEnd]);
     const maintainVisibleContentPosition =
-      postsWithNeighbors.length === 0
+      rows.length === 0
         ? false
         : collectionLayout.shouldMaintainVisibleContentPosition &&
             // The rows in view stay put when the top of the window changes,
@@ -1496,8 +1491,7 @@ const ConversationPostListAttempt = React.forwardRef<
       !opensAtNativeEnd &&
       !(
         isInitialAnchorReady &&
-        (didFinishInitialScroll ||
-          (isLoading && postsWithNeighbors.length === 0))
+        (didFinishInitialScroll || (isLoading && rows.length === 0))
       );
     React.useLayoutEffect(() => {
       if (!scrollDiagnostics.enabled) {
@@ -1558,9 +1552,7 @@ const ConversationPostListAttempt = React.forwardRef<
         scrollToPost: ({ postId, animated, viewPosition }) => {
           markUserScrolled();
           runNotedScroll(`scroll to post ${postId}`, animated, () => {
-            const index = postsWithNeighborsRef.current.findIndex(
-              ({ post }) => post.id === postId
-            );
+            const index = findPostRowIndex(rowsRef.current, postId);
             if (index === -1) {
               return undefined;
             }
@@ -1576,7 +1568,7 @@ const ConversationPostListAttempt = React.forwardRef<
     );
 
     const list = (
-      <ConversationList<PostWithNeighbors>
+      <ConversationList<ConversationRow>
         ref={listRef}
         renderScrollComponent={
           docked && Platform.OS === 'ios'
@@ -1584,7 +1576,7 @@ const ConversationPostListAttempt = React.forwardRef<
             : undefined
         }
         dataKey={channel.id}
-        data={postsWithNeighbors}
+        data={rows}
         keyboardShouldPersistTaps="handled"
         keyExtractor={getPostListKey}
         renderItem={renderAnimatedItem}

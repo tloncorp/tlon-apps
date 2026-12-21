@@ -29,7 +29,7 @@ services:
 
         echo "==> fake ships runtime pin"
         echo "    vere: latest release (see pier-archive.json for the producing vere)"
-        echo "    pier generation: 57"
+        echo "    pier generation: 61"
         echo "    zod code: lidlut-tabwed-pillex-ridrup"
         echo "    ten code: lapseg-nolmel-riswen-hopryc"
         echo "    mug code: ravsut-bolryd-hapsum-pastul"
@@ -130,23 +130,23 @@ services:
         }
 
         zod_archive="$$(artifact \
-          rube-zod57.tgz \
-          https://bootstrap.urbit.org/rube-zod57.tgz \
+          rube-zod61.tgz \
+          https://bootstrap.urbit.org/rube-zod61.tgz \
           md5 \
-          ec976c7c28c8e5e965c690521621c968 \
-          419231394)"
+          59b942d8475a99ea735c09d69c493ea8 \
+          425255350)"
         ten_archive="$$(artifact \
-          rube-ten57.tgz \
-          https://bootstrap.urbit.org/rube-ten57.tgz \
+          rube-ten61.tgz \
+          https://bootstrap.urbit.org/rube-ten61.tgz \
           md5 \
-          736d33521760bbe173c08a6f7dd3eb02 \
-          418034361)"
+          602ee0262edce008cf9e7ddd306165f7 \
+          424022519)"
         mug_archive="$$(artifact \
-          rube-mug57.tgz \
-          https://bootstrap.urbit.org/rube-mug57.tgz \
+          rube-mug61.tgz \
+          https://bootstrap.urbit.org/rube-mug61.tgz \
           md5 \
-          bb0d095ac1cd412353cf9d00637323de \
-          418548439)"
+          8f0e6f9c2a73efaf2d8c331b055151b5 \
+          424488026)"
 
         if [ ! -d zod ]; then
           echo "==> Extracting zod"
@@ -186,9 +186,34 @@ services:
         VERE="$$1"
         chmod +x "$$VERE"
         echo "==> Using vere: $$(basename "$$VERE")"
+        # Vere probes loopback ports (12321+) dynamically with no CLI override;
+        # starting ships concurrently can race uv_tcp_bind/uv_listen and leave a
+        # ship without a loopback listener ("http: listen: invalid argument").
+        start_ship() {
+          local pier="$$1"
+          local port="$$2"
+          local pid
+          local i=0
+          rm -f "$$pier/.http.ports"
+          "$$VERE" -t --loom 31 --http-port "$$port" "$$pier" &
+          pid=$$!
+          while ! grep -q loopback "$$pier/.http.ports" 2>/dev/null; do
+            if ! kill -0 "$$pid" 2>/dev/null; then
+              echo "ERROR: $$pier exited before binding a loopback HTTP port" >&2
+              exit 1
+            fi
+            i=$$((i + 1))
+            if [ "$$i" -ge 120 ]; then
+              echo "ERROR: $$pier did not bind a loopback HTTP port within 60s" >&2
+              exit 1
+            fi
+            sleep 0.5
+          done
+        }
         echo "==> Starting ships"
-        "$$VERE" -t --loom 31 --http-port 8080 zod &
-        "$$VERE" -t --loom 31 --http-port 8081 ten &
+        start_ship zod 8080
+        start_ship ten 8081
+        rm -f mug/.http.ports
         "$$VERE" -t --loom 31 --http-port 8082 mug
     volumes:
       - ships-data:/data

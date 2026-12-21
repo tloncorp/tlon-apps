@@ -1,6 +1,6 @@
 /-  g=groups-ver
 /+  *test, wp=harness-tlon-workspace-plan, ht=harness-tools,
-    oc=harness-tlon-owner-confirm
+    oc=harness-tlon-owner-confirm, story=harness-tlon-story
 |%
 ++  channel
   |=  [kind=@t title=@t]
@@ -28,19 +28,19 @@
 ++  card-post
   |=  [n=@ud id=@t =plan:wp]
   ^-  post:wp
-  [(at n) ~zod 'New workspace' `(blob:wp id plan)]
+  [(at n) ~zod (text-to-story:story 'New workspace') `(blob:wp id plan)]
 ++  said
   |=  [n=@ud who=@p text=@t]
   ^-  post:wp
-  [(at n) who text ~]
+  [(at n) who (text-to-story:story text) ~]
 ++  tapped
   |=  [n=@ud id=@t component=@t]
   ^-  post:wp
-  [(at n) ~nec 'Create the "Lisbon Trip" workspace' (receipt id component)]
+  [(at n) ~nec (text-to-story:story 'Create the "Lisbon Trip" workspace') (receipt id component)]
 ++  marked
   |=  [n=@ud id=@t]
   ^-  post:wp
-  [(at n) ~zod '' `(marker:wp (created-key:wp id [~nec %lisbon-trip]))]
+  [(at n) ~zod ~ `(marker:wp (created-key:wp id [~nec %lisbon-trip]))]
 ++  standing
   |=  [posts=(list post:wp) id=@t]
   ^-  standing:wp
@@ -146,11 +146,11 @@
   !>((card:wp `(blob:wp key sample)))
 ++  test-create-is-approved-only-by-the-owners-tap-on-that-card
   =/  open  (standing ~[(card-post 1 key sample) (said 2 ~zod 'The plan')] key)
-  =/  typed  (standing ~[(card-post 1 key sample) [(at 2) ~nec 'Create the "Lisbon Trip" workspace' ~]] key)
+  =/  typed  (standing ~[(card-post 1 key sample) [(at 2) ~nec (text-to-story:story 'Create the "Lisbon Trip" workspace') ~]] key)
   =/  other
     (standing ~[(card-post 1 key sample) (tapped 2 'workspace-plan-ffffffffffff' 'create')] key)
   =/  by-bot
-    (standing ~[(card-post 1 key sample) [(at 2) ~zod 'x' (receipt key 'create')]] key)
+    (standing ~[(card-post 1 key sample) [(at 2) ~zod (text-to-story:story 'x') (receipt key 'create')]] key)
   =/  done  (standing ~[(card-post 1 key sample) (tapped 2 key 'create')] key)
   %+  expect-eq
     !>(~[| | | | &])
@@ -172,30 +172,37 @@
         (said 5 ~zod 'Unrelated reply')
     ==
   %+  expect-eq
-    !>('Start with flights.\0a\0aThen the hotel.')
+    !>((text-to-story:story 'Start with flights.\0a\0aThen the hotel.'))
   !>(answer:(standing posts key))
+++  test-the-workspace-answer-preserves-native-story
+  =/  content  (text-to-story:story '# Training\0a\0a**Week 1**: [plan](https://example.com)\0a\0a![Route](https://example.com/route.png)')
+  =/  posts=(list post:wp)
+    :~  (card-post 1 key sample)
+        [(at 2) ~zod content ~]
+    ==
+  (expect-eq !>(content) !>(answer:(standing posts key)))
 ++  test-a-reply-with-a-lens-pointer-is-still-the-answer
   =/  lens  '[{"type":"tlon-context-lens","version":1,"ship":"~zod","run":"0v1"}]'
   =/  posts=(list post:wp)
     :~  (card-post 1 key sample)
-        [(at 2) ~zod 'Start with flights.' `lens]
+        [(at 2) ~zod (text-to-story:story 'Start with flights.') `lens]
     ==
-  (expect-eq !>('Start with flights.') !>(answer:(standing posts key)))
+  (expect-eq !>((text-to-story:story 'Start with flights.')) !>(answer:(standing posts key)))
 ++  test-a-delete-cards-fallback-line-is-not-the-answer
   =/  old  [~nec %old]
   =/  posts=(list post:wp)
     :~  (card-post 1 key sample)
         (said 2 ~zod 'Start with flights.')
-        [(at 3) ~zod (fallback:oc old 'Old') `(blob:oc 'group-delete-0123456789ab' old 'Old')]
+        [(at 3) ~zod (text-to-story:story (fallback:oc old 'Old')) `(blob:oc 'group-delete-0123456789ab' old 'Old')]
     ==
-  (expect-eq !>('Start with flights.') !>(answer:(standing posts key)))
+  (expect-eq !>((text-to-story:story 'Start with flights.')) !>(answer:(standing posts key)))
 ++  test-a-tap-before-the-reply-lands-does-not-cut-the-answer
   =/  posts=(list post:wp)
     :~  (card-post 1 key sample)
         (tapped 2 key 'create')
         (said 3 ~zod 'Start with flights.')
     ==
-  (expect-eq !>('Start with flights.') !>(answer:(standing posts key)))
+  (expect-eq !>((text-to-story:story 'Start with flights.')) !>(answer:(standing posts key)))
 ++  test-a-revised-card-keeps-the-edited-cards-answer
   =/  revised  'workspace-plan-ffffffffffff'
   =/  posts=(list post:wp)
@@ -208,7 +215,7 @@
         (said 7 ~zod 'Done.')
     ==
   ;:  weld
-      (expect-eq !>('The full answer') !>(answer:(standing posts revised)))
+      (expect-eq !>((text-to-story:story 'The full answer')) !>(answer:(standing posts revised)))
       (expect-eq !>(&) !>((revising:wp (scag 5 posts) ~zod ~nec)))
       (expect-eq !>(|) !>((revising:wp (scag 2 posts) ~zod ~nec)))
   ==
@@ -225,7 +232,7 @@
         (said 8 ~zod 'Its own answer')
     ==
   ;:  weld
-      (expect-eq !>('Its own answer') !>(answer:(standing posts other)))
+      (expect-eq !>((text-to-story:story 'Its own answer')) !>(answer:(standing posts other)))
       (expect-eq !>(|) !>((revising:wp (scag 6 posts) ~zod ~nec)))
   ==
 ++  test-the-group-card-marker-settles-the-card
@@ -339,7 +346,7 @@
 ::
 ++  test-brief-makes-the-first-chat-on-the-account-that-made-the-group
   =/  first
-    'so create that chat first, with create_channel and, when the group was made with account "owner", account "owner".'
+    'so create that chat first, with create_channel, name "planning-ab" and, when the group was made with account "owner", account "owner".'
   =/  one  sample
   =/  solo  (brief:wp 'workspace-plan-ab' ~nec one(channels ~[[%chat 'Planning' 'Day by day']]))
   %-  expect
@@ -352,9 +359,10 @@
   =/  nests=(list nest:wp)  ~[[%chat ~zod %trip] [%heap ~zod %places] [%notes ~zod %notes]]
   =/  result  (created:wp sample [~zod %trip] nests &)
   %-  expect
-  !>  ?&  (find-sub:ht 'create_group with title "Lisbon Trip"' brief)
+  !>  ?&  (find-sub:ht 'create_group with name "lisbon-trip-ab", title "Lisbon Trip"' brief)
           (find-sub:ht '" and account "owner", so the workspace is on your owner\'s ship' brief)
-          (find-sub:ht 'title "Places", kind heap, description "Three spots"' brief)
+          (find-sub:ht 'create_group with that name, title and description, without account and with owner ~nec' brief)
+          (find-sub:ht 'name "places-ab", title "Places", kind heap, description "Three spots"' brief)
           (find-sub:ht 'title "Notes", kind notes, and no description' brief)
           (find-sub:ht 'proposal_id "workspace-plan-ab" and group' brief)
           (find-sub:ht 'Created "Lisbon Trip" as ~zod/trip' result)
@@ -365,6 +373,35 @@
           !(find-sub:ht 'runs "' result)
           (find-sub:ht 'Start the prompt with "[Fare check]"' result)
           !(find-sub:ht 'already opens' (created:wp sample [~zod %trip] nests |))
+      ==
+::  The tlon tool refuses create_group and create_channel without a name,
+::  so the brief names each from the card alone.
+::
+++  test-brief-names-the-group-and-channels-from-the-card
+  =/  plan  sample
+  =/  odd
+    %=  plan
+      title  '2026: Half Marathon -- Training!'
+      channels  ~[[%chat 'Notes!' 'a'] [%gallery 'notes?' 'b'] [%chat '2026' 'c']]
+    ==
+  ;:  weld
+      %+  expect-eq
+        !>([%lisbon-trip-012345 ~[%planning-012345 %places-012345 %notes-012345]])
+      !>((slugs:wp key sample))
+      %+  expect-eq
+        !>([%half-marathon-training-012345 ~[%notes-012345 %notes-012345-2 %chat-012345]])
+      !>((slugs:wp key odd))
+  ==
+::  A long title leaves room for the tag and a count within the tlon
+::  tool's 64 bytes.
+::
+++  test-slug-fits-the-tag-and-a-count
+  =/  long  (slug:wp (crip (reap 60 'a')) %workspace)
+  %-  expect
+  !>  ?&  =(50 (met 3 long))
+          =(%workspace (slug:wp '!!! 123' %workspace))
+          =(%a-b (slug:wp 'A -- B-' %workspace))
+          (lte (met 3 (rap 3 long '-012345-99' ~)) 64)
       ==
 ++  test-group-id-accepts-a-citation-path-only-for-a-real-flag
   ;:  weld

@@ -3,7 +3,7 @@
 |%
 ++  policy
   ^-  policy:t
-  [& `~nec ~ %mentions (silt ~[~bud]) ~ ~ ~ & ~]
+  [& `~nec ~ %mentions (silt ~[~bud]) ~ ~ ~ & ~ ~]
 ::  The bot is ~zod, and each snapshot's own owner is its only owner.
 ++  owners
   |=  [before=policy:t after=policy:t]
@@ -401,9 +401,9 @@
   |=  ships=(list @p)
   ^-  json
   [%a (turn ships |=(who=@p [%s (scot %p who)]))]
-::  +app-save: what the app's bot settings send for .initial after the three
-::  lists are set to .ships: every channel rule as loaded, with the list
-::  .initial had.
+::  +app-save: what the app's bot settings send for .initial after the DM
+::  and default lists are set to .ships: the invite list and every channel
+::  rule as loaded, a rule with the list .initial had.
 ::
 ++  app-save
   |=  [initial=policy:t ships=(list @p)]
@@ -413,7 +413,6 @@
   =.  p.body  (~(del by p.body) 'fromDefaults')
   =.  p.body  (~(put by p.body) 'dmAllowlist' (ship-list ships))
   =.  p.body  (~(put by p.body) 'defaultAuthorizedShips' (ship-list ships))
-  =.  p.body  (~(put by p.body) 'groupInviteAllowlist' (ship-list ships))
   body
 ::  +rule-ships: .body with the allowlist rule of .name carrying .ships
 ::
@@ -614,4 +613,132 @@
   =/  view  (view:permissions policy 1)
   ?>  ?=(%o -.view)
   (~(del by p.view) 'revision')
+::  ~nec owns the ship, ~bud is allowed and ~wes is on the group invite
+::  list.
+::
+++  inviting
+  ^-  policy:t
+  =/  inviting  fenced
+  inviting(invite-allowed (silt ~[~wes]))
+::  +invite-save: .body with the group invite list set to .ships
+::
+++  invite-save
+  |=  [body=json ships=(list @p)]
+  ^-  json
+  ?>  ?=(%o -.body)
+  [%o (~(put by p.body) 'groupInviteAllowlist' (ship-list ships))]
+::  +listed: the ships .view reports under .key
+::
+++  listed
+  |=  [view=json key=@t]
+  ^-  (set @p)
+  ?>  ?=(%o -.view)
+  (silt ((ar:dejs:format (se:dejs:format %p)) (~(got by p.view) key)))
+++  test-the-app-shows-the-owner-and-the-invite-list-as-who-may-invite
+  =/  inviting  inviting
+  ;:  weld
+      %+  expect-eq  !>((silt ~[~nec ~wes]))
+      !>((listed (chat-view:permissions inviting) 'groupInviteAllowlist'))
+      %+  expect-eq  !>((silt ~[~wes]))
+      !>((listed (chat-view:permissions inviting(owner ~)) 'groupInviteAllowlist'))
+      ::  The DM and default lists show the ship-wide list alone.
+      %+  expect-eq  !>((silt ~[~nec ~bud]))
+      !>((listed (chat-view:permissions inviting) 'dmAllowlist'))
+      %+  expect-eq  !>((silt ~[~nec ~bud]))
+      !>((listed (chat-view:permissions inviting) 'defaultAuthorizedShips'))
+  ==
+++  test-an-app-save-that-changes-only-the-invite-list-saves-it-and-leaves-the-ship-wide-list
+  =/  body  (invite-save (app-save inviting ~[~nec ~bud]) ~[~nec ~wes ~dev])
+  =/  result  (chat-apply:permissions inviting body)
+  ?>  ?=(%& -.result)
+  =/  inviting  inviting
+  (expect-eq !>(inviting(invite-allowed (silt ~[~wes ~dev]))) !>(p.result))
+++  test-an-app-save-that-changes-the-ship-wide-list-leaves-the-invite-list
+  =/  result  (chat-apply:permissions inviting (app-save inviting ~[~nec ~bud ~zod]))
+  ?>  ?=(%& -.result)
+  ;:  weld
+      (expect-eq !>((silt ~[~wes])) !>(invite-allowed.p.result))
+      (expect !>((~(has in allowed.p.result) ~zod)))
+  ==
+::  As the DM and default lists must stay one list, a save that changes the
+::  DM list alone is refused, whatever the invite list says.
+::
+++  test-an-app-save-that-changes-only-the-dm-list-is-refused
+  =/  body  (app-save inviting ~[~nec ~bud ~zod])
+  ?>  ?=(%o -.body)
+  =.  p.body  (~(put by p.body) 'defaultAuthorizedShips' (ship-list ~[~nec ~bud]))
+  =/  result  (chat-apply:permissions inviting body)
+  ?>  ?=(%| -.result)
+  (expect-eq !>(400) !>(status.p.result))
+::  The owner the app shows on the invite list is not stored there.
+::
+++  test-the-owner-on-the-invite-list-is-not-stored
+  =/  saved  (chat-apply:permissions inviting (app-save inviting ~[~nec ~bud]))
+  =/  dropped  (chat-apply:permissions inviting (invite-save (app-save inviting ~[~nec ~bud]) ~[~wes]))
+  ?>  ?=(%& -.saved)
+  ?>  ?=(%& -.dropped)
+  ;:  weld
+      (expect-eq !>(inviting) !>(p.saved))
+      (expect-eq !>((silt ~[~wes])) !>(invite-allowed.p.dropped))
+      %+  expect-eq  !>((silt ~[~nec ~wes]))
+      !>((listed (chat-view:permissions p.dropped) 'groupInviteAllowlist'))
+  ==
+::  Removing a ship from either list leaves it on the other.
+::
+++  test-removing-a-ship-from-one-list-leaves-it-on-the-other
+  =/  inviting  inviting
+  =/  both  inviting(invite-allowed (silt ~[~bud ~wes]))
+  =/  off-dm  (chat-apply:permissions both (app-save both ~[~nec]))
+  =/  off-invites  (chat-apply:permissions both (invite-save (app-save both ~[~nec ~bud]) ~[~nec ~wes]))
+  ?>  ?=(%& -.off-dm)
+  ?>  ?=(%& -.off-invites)
+  ;:  weld
+      (expect !>(!(~(has in allowed.p.off-dm) ~bud)))
+      (expect-eq !>((silt ~[~bud ~wes])) !>(invite-allowed.p.off-dm))
+      (expect !>((~(has in allowed.p.off-invites) ~bud)))
+      (expect-eq !>((silt ~[~wes])) !>(invite-allowed.p.off-invites))
+  ==
+::  A save without the invite list, such as one with the DM list alone,
+::  keeps it.
+::
+++  test-a-save-without-the-invite-list-keeps-it
+  =/  partial  (chat-apply:permissions inviting (pairs:enjs:format ~[['dmAllowlist' (ship-list ~[~nec ~bud ~zod])]]))
+  ?>  ?=(%& -.partial)
+  ;:  weld
+      (expect-eq !>((silt ~[~wes])) !>(invite-allowed.p.partial))
+      (expect !>((~(has in allowed.p.partial) ~zod)))
+  ==
+++  test-an-invite-list-with-an-entry-that-is-no-ship-refuses-the-whole-save
+  =/  body  (app-save inviting ~[~nec ~bud ~zod])
+  ?>  ?=(%o -.body)
+  =.  p.body  (~(put by p.body) 'groupInviteAllowlist' [%a ~[[%s '~wes'] [%s 'wes']]])
+  =/  result  (chat-apply:permissions inviting body)
+  ?>  ?=(%| -.result)
+  (expect-eq !>(400) !>(status.p.result))
+::  A channel allowlist rule answers the ship-wide list, so one carrying the
+::  invite list is a list of its own.
+::
+++  test-an-allowlist-rule-carrying-the-invite-list-is-refused
+  =/  body  (rule-ships (app-save inviting ~[~nec ~bud]) 'chat/~nec/private' ~[~nec ~wes])
+  =/  result  (chat-apply:permissions inviting body)
+  ?>  ?=(%| -.result)
+  (expect-eq !>(400) !>(status.p.result))
+++  test-the-invite-list-roundtrips-through-policy-json-and-configure-without-it-keeps-it
+  =/  inviting  inviting
+  =/  encoded  (policy-json:p inviting)
+  ?>  ?=(%o -.encoded)
+  =/  older  [%o (~(del by p.encoded) 'inviteAllowed')]
+  =/  emptied  [%o (~(put by p.encoded) 'inviteAllowed' [%a ~])]
+  =/  owned  [%o (~(put by p.encoded) 'inviteAllowed' (ship-list ~[~nec ~wes]))]
+  ;:  weld
+      (expect-eq !>(inviting) !>((json-policy:p *policy:t encoded)))
+      (expect-eq !>(inviting) !>((json-policy:p inviting older)))
+      (expect-eq !>(fenced) !>((json-policy:p inviting emptied)))
+      ::  An owner sent on the list is stored as sent, and reported back.
+      =/  stored  (json-policy:p fenced owned)
+      ;:  weld
+        (expect-eq !>(inviting(invite-allowed (silt ~[~nec ~wes]))) !>(stored))
+        (expect-eq !>(stored) !>((json-policy:p fenced (policy-json:p stored))))
+      ==
+  ==
 --

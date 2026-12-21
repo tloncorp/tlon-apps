@@ -216,6 +216,16 @@
   %+  expect-eq
     !>(`[~[ideas] ~])
   !>((pinned ~ ideas &))
+++  test-changing-the-main-chat-preserves-pins-and-instructions
+  =/  next  (with-main:p `config second)
+  ?>  ?=(%ok -.next)
+  =/  wanted
+    '{"version":2,"mainChat":"chat/~nec/second","pins":["notes/~nec/quotes","heap/~nec/ideas"],"instructions":"Be kind."}'
+  ;:  weld
+      (expect-eq !>((de:json:html wanted)) !>((de:json:html (need blob.next))))
+      (expect-eq !>(%same) !>(-:(with-main:p blob.next second)))
+      (expect-eq !>(%foreign) !>(-:(with-main:p `'{"version":3}' second)))
+  ==
 ++  test-pinning-keeps-the-rest-of-the-config
   ;:  weld
       %+  expect-eq

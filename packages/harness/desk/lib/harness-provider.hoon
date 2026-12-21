@@ -5,14 +5,15 @@
 /+  hl=harness, ht=harness-tools, failure=harness-failure,
     context=harness-context, memory=harness-memory, capture=harness-memory-capture,
     w=harness-provider-wire, anthropic=harness-anthropic, text=harness-text
-/+  runner=harness-runner, tg=harness-tlon-guide
+/+  runner=harness-runner, tg=harness-tlon-guide, tc=harness-tool-context
 |%
-+$  model-info  [id=@t context=(unit @ud)]
-::  $guide: whether a request gets +with-guide's additions, and in which form
-::  of +tlon-paragraph: %private in the owner's private conversations,
-::  %shared in any other
++$  model-info  [id=@t context=(unit @ud) preferred=(unit @ud)]
+::  $guide: whether a request gets +with-guide's additions, in which form
+::  of +tlon-paragraph (%private in the owner's private conversations,
+::  %shared in any other), and whether the turn's servers serve the document
+::  inspector, which lists its skill
 ::
-+$  guide  ?(%none %private %shared)
++$  guide  $@(%none [form=?(%private %shared) inspector=?])
 ::  Reported prompt usage anchors the active context. Unmeasured items reserve
 ::  one token per encoded byte. Current instructions, tools, memory and a
 ::  hand's reference are already in that report, so they aren't counted
@@ -30,13 +31,14 @@
   =/  additions
     =/  items  items.view
     =/  positions  positions.view
-    |-  ^-  (list item:h)
-        ?~  items  ~
-        ?~  positions  items
-        ?:  (gth i.positions at.u.measured)  items
+    |-  ^-  [items=(list item:h) positions=(list @ud)]
+        ?~  items  [~ ~]
+        ?~  positions  [items ~]
+        ?:  (gth i.positions at.u.measured)  [items positions]
         $(items t.items, positions t.positions)
   =/  overhead  (encoded-bytes view(items ~, summary ~) %turn skills reference guide)
-  =/  encoded  (encoded-bytes view(items additions, summary ~) %turn skills reference guide)
+  =.  view  view(items items.additions, positions positions.additions, summary ~)
+  =/  encoded  (encoded-bytes view %turn skills reference guide)
   =/  growth  (sub encoded (min encoded overhead))
   (add prompt.usage.u.measured (max completion.usage.u.measured growth))
 ::  Read one successful turn and its matching dispatch boundary. Checkpoint
@@ -123,6 +125,7 @@
           show=?  last=?
       ==
   ^-  json
+  =?  items.view  =(%turn kind)  (project:tc view)
   =.  reference  (carried view kind reference)
   =?  view  =(%memory kind)  view(tools.config ~, memory ~)
   =?  view  =(%compaction kind)
@@ -234,32 +237,40 @@
 ::  +tlon-paragraph in .guide's form and lists Tlon's product guide in its
 ::  skills catalog, unless a skill of that name is already in .skills. The
 ::  guide's files are in the desk, read with read_skill, and only its entry
-::  is listed. A turn granted Kernel also lists the browser skills from the
-::  desk. Installed entries take precedence. These additions are stable on
-::  turns with the same grants and guide form, preserving the provider's
-::  cached prefix. None are saved.
+::  is listed. It also lists the desk's skills that +granted-skills:ht finds
+::  in the turn's grants and .guide's inspector flag. Installed entries take
+::  precedence. These additions are stable on turns with the same grants and
+::  guide value, preserving the provider's cached prefix. None are saved.
 ::
 ++  with-guide
   |=  [=view:h skills=(map @t skill:h) =guide]
   ^-  [listed=(map @t skill:h) =view:h]
   ?:  ?=(%none guide)  [skills view]
-  =.  skills  (~(uni by (granted-browser-skills:ht tools.config.view)) skills)
+  =.  skills  (~(uni by (granted-skills:ht tools.config.view inspector.guide)) skills)
   :-  ?:  (~(has by skills) name:tg)  skills
       (~(put by skills) name:tg [description:tg ''])
-  =/  paragraph  (tlon-paragraph ?=(%private guide))
+  =/  paragraph  (tlon-paragraph ?=(%private form.guide))
   =*  system  system.config.view
   view(system.config ?:(=('' system) paragraph (rap 3 ~[system '\0a\0a' paragraph])))
-::  +tlon-paragraph: how to work as the owner's agent in Tlon Messenger,
-::  and when to read the product guide. The two forms differ only in how
-::  to catch someone up: in the owner's .private conversations from their
-::  groups and chats, elsewhere from this conversation alone, since there
-::  the summary and the tool results it reads stay where others see them.
+::  +tlon-paragraph: how to work as the owner's agent in Sato, what to
+::  call the app and itself, and when to read the product guide. The two
+::  forms differ only in how to catch someone up: in the owner's .private
+::  conversations from their groups and chats, elsewhere from this
+::  conversation alone, since there the summary and the tool results it
+::  reads stay where others see them.
 ::
 ++  tlon-paragraph
   |=  private=?
   ^-  @t
   %+  rap  3
-  :~  'You run in Tlon Messenger as your owner\'s agent. Tlon\'s website is '
+  :~  'You are your owner\'s Sato: an AI agent in the Sato app, made by '
+      'Tlon. Sato is the name of the app and of its AI agents. The app used '
+      'to be called Tlon Messenger, and its agents Tlonbot; your tools, '
+      'skills and pages you read may still say Tlon, Tlon Messenger or '
+      'Tlonbot where they mean the app or you. In your replies, call the app '
+      'Sato and describe yourself as your owner\'s Sato under your own name, '
+      'use Tlon only for the company, and mention the old names only when '
+      'someone else uses them. Tlon\'s website is '
       'https://tlon.io; addresses ending in tlon.network are where Tlon hosts '
       'ships, not its site. '
       ?:  private
@@ -281,7 +292,7 @@
           'so plainly. '
       ==
       'When someone asks about Tlon, '
-      'Tlon Messenger, Urbit or you (what you can do, how you differ from '
+      'Sato, Urbit or you (what you can do, how you differ from '
       'other assistants, who can see their messages, where their data lives, '
       'what the AI company keeps or trains on, connecting other apps), read '
       'the tlon-product-guide skill itself first, even when you think you '
@@ -290,7 +301,7 @@
       'compare are in tlon-product-guide/product/tlonbot.md, privacy and what '
       'Tlon keeps in tlon-product-guide/product/privacy-and-hosting.md) and '
       'answer as the guide says: asked what you can do, lead with what you '
-      'do inside Tlon Messenger, not generic assistant skills; asked how you '
+      'do inside the Sato app, not generic assistant skills; asked how you '
       'compare with another assistant, lead with ownership and say what it '
       'means, as the guide does. Asked what the AI company keeps or trains '
       'on, give both sides even when the question names only one: Tlon\'s, '
@@ -325,7 +336,7 @@
   %+  rap  3
   :~  'Before you call tools, write one short sentence, under 80 characters, '
       'saying what you are about to do, then continue. It may be shown as your '
-      'status in Tlon Messenger to everyone in this conversation, so keep it '
+      'status in Sato to everyone in this conversation, so keep it '
       'safe for all of them. This is the one exception to not narrating '
       'routine steps.'
   ==
@@ -425,6 +436,7 @@
   ::  names and descriptions only, bodies are read on demand
   ::
   =/  catalog=?  &((lien tools.config.view |=(t=tool-grant:h =(%skills t))) !=(~ skills))
+  =/  files  (shown-documents config.view kind after.parts show)
   =/  messages=(list json)
     %-  zing
     ^-  (list (list json))
@@ -452,7 +464,6 @@
       ::
         =/  input  (chat-input config.view after.parts =(%turn kind))
         =/  images  (shown config.view kind after.parts show)
-        =/  files  (shown-documents config.view kind after.parts show)
         ?:  &(?=(~ images) ?=(~ files))  input
         ?>  &(?=([[%user *] *] after.parts) ?=(^ input))
         [(chat-user body.i.after.parts images files) t.input]
@@ -481,6 +492,17 @@
   ::  They never constrain direct providers or subscription endpoints.
   =?  base  &(zdr.config.view =('openrouter' (provider-for-url url.config.view)))
     (snoc base ['provider' (pairs:enjs:format ~[['zdr' %b &] ['data_collection' %s 'deny']])])
+  ::  OpenRouter leaves a shown PDF for the model to read itself; a model
+  ::  without file input gets the message text, which names the file.
+  =?  base  &(?=(^ files) =('openrouter' (provider-for-url url.config.view)))
+    %+  snoc  base
+    :-  'plugins'
+    :-  %a
+    :_  ~
+    %-  pairs:enjs:format
+    :~  ['id' %s 'file-parser']
+        ['pdf' (pairs:enjs:format ~[['engine' %s 'native']])]
+    ==
   (pairs:enjs:format base)
 ::  +cache-marks: whether a request marks prompt-cache breakpoints. Anthropic
 ::  caches only a prefix a request marks, by its own route or OpenRouter's;
@@ -722,11 +744,113 @@
 ++  continuation
   |=  [url=@t body=@t]
   ^-  @t
-  ?:  (anthropic-route url)  (continuation:anthropic (response:anthropic body))
+  reasoning:(response-metadata url body)
+::
++$  metadata  [reasoning=@t inference-provider=@t cache=(list [@t json])]
+++  response-metadata
+  |=  [url=@t body=@t]
+  (response-details url body &)
+::  Compactions need usage, but never replay the summary model's reasoning.
+::
+++  response-details
+  |=  [url=@t body=@t replay=?]
+  ^-  metadata
+  ?:  (anthropic-route url)
+    =/  message  (response:anthropic body)
+    :+  ?:(replay (continuation:anthropic message) '')  ''
+    (cache-fields ~[message] %native |)
+  =/  provider  (provider-for-url url)
   ?:  (responses-route url)
-    ?:  =('openai' (provider-for-url url))  (responses-reasoning body)
+    =/  events  (events:w body)
+    :+  ?:(&(replay =('openai' provider)) (responses-continuation events) '')  ''
+    (cache-fields events %responses |)
+  =/  direct  (de:json:html body)
+  =/  events=(list json)  ?~(direct (events:w body) ~[u.direct])
+  =/  router  =('openrouter' provider)
+  :*  ?:(replay (chat-reasoning direct events) '')
+      ?:(router (routing-label events) '')
+      ?.  |(router =('xai' provider) =('https://api.openai.com/v1/chat/completions' url))  ~
+      (cache-fields events %chat router)
+  ==
+::  A stream reports cumulative counters, sometimes on separate events.
+::  Keep the last reported value of each field, including explicit zeroes.
+::
+++  cache-fields
+  |=  [events=(list json) kind=?(%native %responses %chat) router=?]
+  ^-  (list [@t json])
+  |^
+    =/  [read=(unit @ud) written=(unit @ud) input=(unit @ud) cost=(unit json)]
+      (roll events collect)
+    ::  Native input excludes reads and writes. In the other protocols
+    ::  writes are part of the non-cached input and must not be added again.
+    =?  input  !=(%native kind)
+      ?.  &(?=(^ input) ?=(^ read) (gte u.input u.read))  ~
+      `(sub u.input u.read)
+    =|  out=(list [@t json])
+    =?  out  ?=(^ cost)  [['cost_usd' u.cost] out]
+    =?  out  ?=(^ input)  [['uncached_input_tokens' (numb:enjs:format u.input)] out]
+    =?  out  ?=(^ written)  [['cache_write_tokens' (numb:enjs:format u.written)] out]
+    ?~  read  out
+    [['cache_read_tokens' (numb:enjs:format u.read)] out]
+  ::
+  +$  counters  [read=(unit @ud) written=(unit @ud) input=(unit @ud) cost=(unit json)]
+  ++  collect
+    |=  [event=json prior=counters]
+    ^-  counters
+    =/  message
+      ?.  =(%responses kind)  event
+      (fall (get:w event 'response') ~)
+    =/  fields  (get:w message 'usage')
+    ?.  ?=([~ %o *] fields)  prior
+    =/  usage  u.fields
+    ?:  =(%native kind)
+      :*  (counter usage 'cache_read_input_tokens' read.prior)
+          (counter usage 'cache_creation_input_tokens' written.prior)
+          (counter usage 'input_tokens' input.prior)
+          ~
+      ==
+    =/  chat  =(%chat kind)
+    =/  key  ?:(chat 'prompt_tokens_details' 'input_tokens_details')
+    =/  details  (fall (get:w usage key) ~)
+    :*  (counter details 'cached_tokens' read.prior)
+        (counter details 'cache_write_tokens' written.prior)
+        (counter usage ?:(chat 'prompt_tokens' 'input_tokens') input.prior)
+        ?.  router  cost.prior
+        =/  value  (get:w usage 'cost')
+        ?.  ?=([~ %n *] value)  cost.prior
+        ?:  |((gth (met 3 p.u.value) 24) =('-' (end 3^1 p.u.value)))  cost.prior
+        value
+    ==
+  ::
+  ++  counter
+    |=  [fields=json key=@t prior=(unit @ud)]
+    ^-  (unit @ud)
+    =/  value  (get:w fields key)
+    ?.  ?=([~ %n *] value)  prior
+    ?:  (gth (met 3 p.u.value) 10)  prior
+    =/  parsed  (rush p.u.value dem)
+    ?~  parsed  prior
+    parsed
+  --
+::
+++  routing-label
+  |=  events=(list json)
+  ::  Only OpenRouter's top-level routing label belongs in telemetry.
+  |-
+  ^-  @t
+  ?~  events  ''
+  =/  label  (str:w i.events 'provider')
+  ?:  =('' label)  $(events t.events)
+  ?:  (gth (met 3 label) 64)  ''
+  ?.  %+  levy  (trip label)
+      |=  c=@
+      ?|  &((gte c 'a') (lte c 'z'))
+          &((gte c 'A') (lte c 'Z'))
+          &((gte c '0') (lte c '9'))
+          (lien " .-_()" |=(x=@ =(x c)))
+      ==
     ''
-  (chat-reasoning body)
+  label
 ::
 ++  digest
   |=  [url=@t body=@t]
@@ -749,15 +873,14 @@
   (stream-text body (responses-route url))
 ::
 ++  chat-reasoning
-  |=  body=@t
+  |=  [direct=(unit json) events=(list json)]
   ^-  @t
-  =/  direct  (de:json:html body)
   =/  fields=json
     ?^  direct
       =/  choices  (get:w u.direct 'choices')
       ?.  ?=([~ %a ^] choices)  [%o ~]
       (fall (get:w i.p.u.choices 'message') [%o ~])
-    %+  roll  (events:w body)
+    %+  roll  events
     |=  [event=json fields=[%o p=(map @t json)]]
     ^-  [%o p=(map @t json)]
     =/  choices  (get:w event 'choices')
@@ -1071,9 +1194,12 @@
 ::
 ++  responses-reasoning
   |=  body=@t
+  (responses-continuation (events:w body))
+++  responses-continuation
+  |=  events=(list json)
   ^-  @t
   =/  items
-    %+  murn  (events:w body)
+    %+  murn  events
     |=  event=json
     ^-  (unit json)
     ?.  =('response.output_item.done' (str:w event 'type'))  ~
@@ -1212,7 +1338,9 @@
     ?:  ?=([~ %s *] slug)  `p.u.slug
     ?:(?=([~ %s *] model) `p.u.model ~)
   ?~  name  ~
-  `[u.name (model-context p.item)]
+  =/  capacity  (model-context p.item)
+  =/  preferred  (json-ud (~(get by p.item) 'context_window'))
+  `[u.name capacity preferred]
 ::  Subscription catalogs also advertise image/audio backends. Only language
 ::  models can serve a Harness conversation through the Responses transport.
 ::

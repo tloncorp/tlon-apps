@@ -13,6 +13,7 @@ import {
   withMainChat,
   withProjectPin,
   withProjectPinFirst,
+  withProjectPins,
   withoutProjectPin,
 } from './projectWorkspace';
 
@@ -226,6 +227,7 @@ describe('getProjectNavSections', () => {
     const { mainChat, sections } = getProjectNavSections(group, 'recency');
     expect(mainChat?.id).toBe(main.id);
     expect(sections).toHaveLength(1);
+    expect(sections[0].title).toBe('');
     expect(sections[0].channels.map(({ id }) => id)).toEqual([
       notes.id,
       photos.id,
@@ -300,6 +302,23 @@ describe('config updates', () => {
     expect(withProjectPinFirst({ ...config, pins }, 'chat/~zod/no').pins).toBe(
       pins
     );
+  });
+
+  test('pinning several keeps their order, once each, up to the limit', () => {
+    expect(withProjectPins(config, [notes.id, talk.id, notes.id]).pins).toEqual(
+      [notes.id, talk.id]
+    );
+    const many = Array.from({ length: 10 }, (_, i) => `chat/~zod/c${i}`);
+    expect(withProjectPins(config, many).pins).toEqual(many.slice(0, 8));
+  });
+
+  test('pinning several keeps the pins already there first', () => {
+    // An admin who hasn't joined `photos` sees automatic pins on the bar, but
+    // the stored pin is still everyone else's.
+    expect(
+      withProjectPins({ ...config, pins: [photos.id] }, [notes.id, talk.id])
+        .pins
+    ).toEqual([photos.id, notes.id, talk.id]);
   });
 
   test('keeps a pin for a channel this client has not heard of', () => {

@@ -43,7 +43,7 @@ function PanelFixture({ isAdmin }: { isAdmin: boolean }) {
           sections={[
             {
               id: 'recent',
-              title: 'Recent',
+              title: '',
               channels: isAdmin
                 ? [talk, organizers, reading, photos]
                 : [talk, reading, photos],
@@ -53,7 +53,6 @@ function PanelFixture({ isAdmin }: { isAdmin: boolean }) {
             isAdmin ? [] : [channel('chat/~zod/offtopic', 'Off topic')]
           }
           currentChannelId={main.id}
-          pinnedChannelIds={new Set([talk.id, reading.id])}
           canEditChannels={isAdmin}
           searchChannel={main}
           onPressSearch={noop}

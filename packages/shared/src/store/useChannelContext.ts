@@ -30,8 +30,14 @@ export const useChannelContext = ({
     }
   }, [channelQuery.data?.groupId]);
 
-  // Post editing
+  // Post editing. An edit belongs to its channel, so it ends when a screen
+  // switches channels in place.
   const [editingPost, setEditingPost] = useState<Post>();
+  const [editingChannelId, setEditingChannelId] = useState(channelId);
+  if (editingChannelId !== channelId) {
+    setEditingChannelId(channelId);
+    setEditingPost(undefined);
+  }
 
   // Version negotiation
   const isDM = isDmChannelId(channelId);

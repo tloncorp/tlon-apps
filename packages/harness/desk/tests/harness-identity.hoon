@@ -134,7 +134,7 @@
     %+  rap  3
     :~  'Before you call tools, write one short sentence, under 80 characters, '
         'saying what you are about to do, then continue. It may be shown as '
-        'your status in Tlon Messenger to everyone in this conversation, so '
+        'your status in Sato to everyone in this conversation, so '
         'keep it safe for all of them. This is the one exception to not '
         'narrating routine steps.'
     ==

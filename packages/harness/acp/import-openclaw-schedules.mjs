@@ -10,10 +10,14 @@
 //
 // A recurring task runs until it is cancelled, as it did in OpenClaw;
 // --runs N limits each one to N runs. --rezone moves a task an earlier
-// import made at a fixed offset to its named zone.
+// import made at a fixed offset to its named zone, when its next run keeps
+// its local date and time. A task whose delivery mode
+// is none becomes a schedule that runs without posting its result; its
+// failures post to failureDestination if set, or otherwise to the owner's DM.
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { canonicalShip } from './people.mjs'
 import { nestOf } from './targets.mjs'
@@ -28,11 +32,16 @@ const soon = 30 * day
 const century = 36525 * day
 // The @da of the Unix epoch.
 const epoch = 170141184475152167957503069145530368000n
-const flags = { '--dry-run': 'dryRun', '--widen-tools': 'widenTools', '--none-to-owner-dm': 'noneToOwnerDm', '--threads-to-parent': 'threadsToParent', '--rezone': 'rezone' }
-const usage = `Usage: SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt node acp/import-openclaw-schedules.mjs --from export.json --owner '~sampel-palnet' [${Object.keys(flags).join('] [')}] [--runs N]\n`
+const flags = { '--dry-run': 'dryRun', '--widen-tools': 'widenTools', '--limit-tools': 'limitTools', '--none-to-owner-dm': 'noneToOwnerDm', '--threads-to-parent': 'threadsToParent', '--rezone': 'rezone' }
+const usage = `Usage: SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt node acp/import-openclaw-schedules.mjs --from export.json [--budget-holds tlon-cron-budget-holds.json] --owner '~sampel-palnet' [${Object.keys(flags).join('] [')}] [--runs N] [--thread-map threads.json]\n` +
+  'Confirmed credit holds import active. The importer looks for tlon-cron-budget-holds.json beside the export.\n' +
+  'A task with delivery mode none runs without posting, in the owner\'s DM; --none-to-owner-dm posts a task with no recorded destination there.\n'
 // What a head from before optional run counts answers a recurring create
 // without one: its general validation refusal.
 const countRequired = 'Require an authorized actor and prompt 1..4096 bytes with either a future RFC3339 at timestamp (explicit offset or Z) or a five-field schedule with timezone UTC or a fixed +HH:MM/-HH:MM offset and runs 1..100. Literal reminders require at and text, and a destination only if it names this conversation.'
+
+// How the Tlon hand's refusal of a thread whose first message is gone begins.
+const firstMessageGone = 'the first message of that thread is not in '
 
 const bytes = (text) => Buffer.byteLength(text, 'utf8')
 const minute = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
@@ -170,6 +179,12 @@ function nextInZone(pattern, zone, after) {
   }
   return null
 }
+// The instant of a wall time (ms) in a named zone, read as nextInZone reads
+// a run's: a time a change skips is the change, one it repeats the first.
+function instantIn(zone, wall) {
+  const start = wall - (wall % day), earlier = shiftAt(zone, start - day), later = shiftAt(zone, start + 2 * day)
+  return earlier === later ? wall - earlier : resolveWall(zone, wall, earlier, later)
+}
 // The first run after `after` (ms), on the calendar of that zone, offset or
 // UTC, searched over four years as the head does; null if there is none.
 // The head reads a zone from its own table, so for a name this is the
@@ -247,7 +262,10 @@ export function parentOf(threadId) {
   const text = String(threadId).trim()
   const match = text.match(/^(?:(~[a-z-]+)\/)?(\d[\d.]*)$/)
   if (!match) return null
-  return { author: match[1] ? canonicalShip(match[1]) : null, id: BigInt(match[2].replaceAll('.', '')) }
+  const id = BigInt(match[2].replaceAll('.', ''))
+  // The dates daText and daValue support: 1970 through 9999.
+  if (id < epoch || id >= epoch + (BigInt(Date.UTC(10000, 0, 1) / 1000) << 64n)) return null
+  return { author: match[1] ? canonicalShip(match[1]) : null, id }
 }
 export function daValue(text) {
   const match = text.match(/^~(\d+)\.(\d+)\.(\d+)(?:\.\.(\d+)\.(\d+)\.(\d+)(?:\.\.([0-9a-f]{4}(?:\.[0-9a-f]{4})*))?)?$/)
@@ -256,6 +274,21 @@ export function daValue(text) {
   const unix = BigInt(Date.UTC(Number(year), Number(month) - 1, Number(date), Number(hour), Number(minutes), Number(seconds)) / 1000)
   const chunks = fraction ? fraction.split('.') : []
   return epoch + (unix << 64n) + chunks.reduce((sum, chunk, index) => sum + (BigInt(`0x${chunk}`) << BigInt(48 - 16 * index)), 0n)
+}
+// A @da as `scot %da` prints it, for years 1970 to 9999: month and day in two
+// digits, and the fraction, the low 64 bits, in 16-bit chunks without trailing
+// zero chunks. It keeps the timestamp's exact value, which milliseconds would
+// lose. Kernels differ, and older ones print month and day unpadded, so
+// nothing compares this output as text; sameAddress compares addresses.
+export function daText(id) {
+  const offset = id - epoch
+  const date = new Date(Number(offset >> 64n) * 1000)
+  const fraction = (offset & ((1n << 64n) - 1n)).toString(16).padStart(16, '0').match(/.{4}/g).join('.').replace(/(\.?0000)+$/, '')
+  const two = (value) => String(value).padStart(2, '0')
+  const day = `~${date.getUTCFullYear()}.${two(date.getUTCMonth() + 1)}.${two(date.getUTCDate())}`
+  const time = `${two(date.getUTCHours())}.${two(date.getUTCMinutes())}.${two(date.getUTCSeconds())}`
+  if (time === '00.00.00' && !fraction) return day
+  return `${day}..${time}${fraction ? `..${fraction}` : ''}`
 }
 export const timeOf = (da) => {
   const value = daValue(da) - epoch
@@ -270,6 +303,15 @@ export function addressOf(address) {
   if (channel) return { conversation: channel[1], parent: channel[2] ? { author: null, id: daValue(channel[2]) } : null }
   return null
 }
+// Whether two Tlon addresses name the same place: kernels print a thread's
+// @da differently, so its parent is compared as a number, never as text.
+export function sameAddress(a, b) {
+  const [x, y] = [addressOf(a), addressOf(b)]
+  if (!x || !y) return a === b
+  if (x.conversation !== y.conversation) return false
+  if (!x.parent || !y.parent) return !x.parent && !y.parent
+  return x.parent.id === y.parent.id && x.parent.author === y.parent.author
+}
 
 // What OpenClaw did that a Harness schedule does not, reported without
 // refusing.
@@ -279,7 +321,7 @@ function notesOf(job) {
   if (schedule.staggerMs) notes.push(`a stagger of ${schedule.staggerMs} ms is not carried`)
   if (payload.model) notes.push(`model ${payload.model} is not carried; the conversation's model runs it`)
   if (job.failureAlert && typeof job.failureAlert === 'object') notes.push('failure alert is not carried')
-  if (delivery.failureDestination) notes.push('failure destination is not carried')
+  if (delivery.failureDestination?.accountId && delivery.failureDestination.accountId !== 'default') notes.push(`failure destination sent from account ${delivery.failureDestination.accountId}; Harness sends as this ship`)
   if (job.sessionTarget && job.sessionTarget !== 'isolated') notes.push(`ran in ${job.sessionTarget.startsWith('session:') ? 'a named session' : `the ${job.sessionTarget} session`}; a Harness run gets no transcript`)
   if (job.deleteAfterRun) notes.push('deleted after its run in OpenClaw; Harness keeps the finished record until cleared')
   if (job.wakeMode && job.wakeMode !== 'now') notes.push(`wake mode ${job.wakeMode}; Harness runs it at the time`)
@@ -289,37 +331,127 @@ function notesOf(job) {
 
 function destinationOf(job, owner, options) {
   const delivery = job.delivery
-  const unrecorded = !delivery || (delivery.mode === 'announce' && !delivery.to)
-  if (unrecorded || delivery.mode === 'none') {
-    const why = unrecorded ? 'no destination in the export (OpenClaw chose its last conversation)' : 'delivery is off (mode none)'
-    if (!options.noneToOwnerDm) return { refuse: `${why}; every Harness schedule posts its result, and --none-to-owner-dm sends it to the owner's DM` }
+  // A run that posts nothing runs in the owner's DM; its failures post there
+  // unless failureDestination sends them elsewhere.
+  if (delivery?.mode === 'none') return { address: `dm/${owner}`, parent: null, mode: 'none', notes: [] }
+  if (!delivery || (delivery.mode === 'announce' && !delivery.to)) {
+    const why = 'no destination in the export (OpenClaw chose its last conversation)'
+    if (!options.noneToOwnerDm) return { refuse: `${why}; --none-to-owner-dm sends it to the owner's DM` }
     return { address: `dm/${owner}`, parent: null, notes: [`${why}; posts to the owner's DM`] }
   }
   if (delivery.mode !== 'announce') return { refuse: `delivery mode ${delivery.mode} has no Harness equivalent` }
   if (delivery.channel !== undefined && delivery.channel !== 'tlon') return { refuse: `delivers through ${delivery.channel}, not Tlon` }
   const target = targetOf(delivery.to)
   if (!target || (target.kind === 'dm' && !target.ship)) return { refuse: `unrecognized destination ${delivery.to}` }
-  if (target.kind === 'notebook') return { refuse: `${target.nest} is a notebook; Harness has no conversation there` }
   if (target.kind === 'dm' && target.ship !== owner) return { refuse: `a DM with ${target.ship}, not the owner` }
   const address = target.kind === 'dm' ? `dm/${target.ship}` : target.nest
   if (delivery.threadId === undefined || delivery.threadId === null || delivery.threadId === '') return { address, parent: null, notes: [] }
+  if (target.kind === 'notebook') return { refuse: `${target.nest} is a notebook and has no threads` }
   const parent = parentOf(delivery.threadId)
   if (!parent) return { refuse: `unreadable thread id ${delivery.threadId}` }
-  // A DM reply with no author names the partner's message, as the plugin sends it.
-  if (target.kind === 'dm' && !parent.author) parent.author = target.ship
-  return { address, parent, notes: [] }
+  // A channel thread's address names only its first post's time.
+  if (target.kind !== 'dm') return { address, parent: { author: null, id: parent.id }, notes: [] }
+  // A DM thread id with no author names the DM's other ship's message, as
+  // OpenClaw sends a reply to it.
+  return { address, parent: { author: parent.author ?? target.ship, id: parent.id }, notes: [] }
+}
+
+function failureDestinationOf(job, owner) {
+  const fd = job.delivery?.failureDestination
+  if (!fd || !fd.to) return { address: null }
+  if (fd.mode !== undefined && fd.mode !== 'announce') return { refuse: `failure destination mode ${fd.mode} has no Harness equivalent` }
+  if (fd.channel !== undefined && fd.channel !== 'tlon') return { refuse: `failure destination delivers through ${fd.channel}, not Tlon` }
+  const target = targetOf(fd.to)
+  if (!target || (target.kind === 'dm' && !target.ship)) return { refuse: `unrecognized failure destination ${fd.to}` }
+  if (target.kind === 'notebook') return { refuse: `failure destination ${target.nest} is a notebook; choose a chat, gallery, diary or the owner's DM` }
+  if (target.kind === 'dm' && target.ship !== owner) return { refuse: `failure destination is a DM with ${target.ship}, not the owner` }
+  return { address: target.kind === 'dm' ? `dm/${target.ship}` : target.nest }
+}
+
+// OpenClaw records the original description before it pauses a recurring
+// job. The revision ties that pause to the export, even after an owner edit.
+const budgetLabel = '[Paused: credit budget]'
+export function parseBudgetHolds(text) {
+  let data
+  try { data = JSON.parse(text) } catch {} // Never quote private file contents.
+  if (data?.version !== 1 || !data.holds || typeof data.holds !== 'object' || Array.isArray(data.holds) ||
+      Object.values(data.holds).some((hold) => typeof hold?.description !== 'string' ||
+        (hold.revision !== undefined && !Number.isSafeInteger(hold.revision)))) {
+    throw new Error('Invalid OpenClaw budget hold file; nothing was imported.')
+  }
+  return new Map(Object.entries(data.holds))
+}
+
+export function readBudgetHolds({ from, budgetHolds }) {
+  const path = budgetHolds ?? join(dirname(from), 'tlon-cron-budget-holds.json')
+  try {
+    return parseBudgetHolds(readFileSync(path, 'utf8'))
+  } catch (error) {
+    if (budgetHolds === undefined && error.code === 'ENOENT') return
+    throw error
+  }
+}
+
+// A replacement names a parent in the same conversation. Check the original
+// ID against the frozen export so stale mappings cannot move a changed task.
+export function parseThreadMap(text, jobs) {
+  let data
+  try { data = JSON.parse(text) } catch {} // The parser can quote private input.
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Expected a thread map keyed by job ID.')
+  const byId = new Map(jobs.map(job => [job.id, job]))
+  const result = new Map()
+  for (const [id, entry] of Object.entries(data)) {
+    const delivery = byId.get(id)?.delivery
+    const parent = typeof entry?.to === 'string' && parentOf(entry.to)
+    if (!id || delivery?.mode !== 'announce' || !delivery.to || !delivery.threadId || entry?.from !== delivery.threadId ||
+        !parent || (entry.to.includes('/') && !parent.author)) {
+      throw new Error('Each thread mapping needs an exported job ID, its current threadId as from and a valid replacement ID as to.')
+    }
+    result.set(id, entry.to)
+  }
+  return result
+}
+
+// A family is available only when all its operations are in the source list.
+function limitedTools(tools, notes) {
+  const remaining = new Set(tools)
+  const limit = []
+  function allow(grant, ...names) {
+    if (!names.every(name => remaining.has(name))) return
+    limit.push(grant)
+    for (const name of names) remaining.delete(name)
+  }
+  allow('tlon', 'tlon')
+  allow('web', 'web_search', 'web_fetch')
+  allow('memory-read', 'memory_search', 'memory_get')
+  allow('lcm-search', 'lcm_grep')
+  allow('lcm-expand', 'lcm_expand')
+  allow('lcm-read', 'sessions_history')
+  notes.push(`tool limit: ${limit.join(', ') || 'none'}`)
+  if (remaining.size) notes.push(`unmapped tools: ${[...remaining].join(', ')}`)
+  return limit
 }
 
 // Plans one task without the ship: { import: {id, destination, kind, args},
 // notes, stop }, or { refuse, notes, stop }, or { disabled: true, notes }.
 // stop says when a new schedule would stop. runs, when given, limits a
 // recurring schedule to that many runs; without it the schedule has no count.
-export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = false, runs }) {
+export function plan(job, { owner, now, hold, replacement, limitTools = false, widenTools = false, noneToOwnerDm = false, runs }) {
   const notes = notesOf(job)
   let stop
   const refuse = (reason) => ({ refuse: reason, notes, stop })
-  if (!job.enabled) return { disabled: true, notes }
+  if (hold && job.enabled === false) {
+    if (job.schedule?.kind !== 'cron' || hold.revision === undefined ||
+        job.updatedAtMs !== hold.revision || job.description !== `${budgetLabel} ${hold.description}`.trimEnd()) {
+      return refuse('credit hold does not match a disabled recurring task at this revision; check both files')
+    }
+    notes.push('OpenClaw credit hold ignored for new schedules')
+  } else if (!job.enabled) {
+    if (typeof job.description === 'string' && job.description.startsWith(budgetLabel)) notes.push('unverified credit hold; supply tlon-cron-budget-holds.json beside the export or check --budget-holds')
+    return { disabled: true, notes }
+  }
   const { payload = {}, schedule = {} } = job
+  if (payload.kind === 'systemEvent' && job.delivery?.mode === 'none') return refuse('a reminder that posts nowhere does nothing')
   if (payload.kind !== 'agentTurn') return refuse(`a ${payload.kind} task, not an agent turn`)
   // OpenClaw wraps such a prompt as untrusted outside content; Harness would
   // run it as the owner's own instruction.
@@ -367,23 +499,39 @@ export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = fals
   // list is the agent's tools; any other list, an empty one included, held
   // the task to less than its conversation may give it.
   const tools = payload.toolsAllow
+  if (tools != null && (!Array.isArray(tools) || tools.some(tool => typeof tool !== 'string'))) return refuse('invalid toolsAllow list')
   if (tools == null || (tools.length === 1 && tools[0] === '*')) {
     // Imported as it is.
   } else if (payload.toolsAllowIsDefault === true && tools.length) {
     notes.push(`had OpenClaw's default list of ${tools.length} tools`)
+  } else if (limitTools) {
+    args.toolLimit = limitedTools(tools, notes)
   } else if (!widenTools) {
-    return refuse(`limited to ${tools.length} tools; a Harness schedule runs with its conversation's tools, which can be more, and --widen-tools imports it`)
+    return refuse(`limited to ${tools.length} tools; a Harness schedule runs with its conversation's tools, which can be more; --limit-tools imports the supported subset, --widen-tools grants the conversation's tools`)
   } else notes.push(`WARNING: was limited to ${tools.length} tools and now runs with its conversation's tools`)
-  const destination = destinationOf(job, owner, { noneToOwnerDm })
+  const target = replacement ? { ...job, delivery: { ...job.delivery, threadId: replacement } } : job
+  const destination = destinationOf(target, owner, { noneToOwnerDm })
+  if (replacement) notes.push('uses the replacement thread from --thread-map')
   if (destination.refuse) return refuse(destination.refuse)
+  const failure = failureDestinationOf(job, owner)
+  if (failure.refuse) return refuse(failure.refuse)
   notes.push(...destination.notes)
-  return { import: { id: idOf(job), destination: { address: destination.address, parent: destination.parent }, kind: 'prompt', args }, notes, stop }
+  if (destination.mode === 'none') {
+    notes.push(`runs without posting; failures go to ${failure.address && failure.address !== `dm/${owner}` ? failure.address : "the owner's DM"}`)
+    args = { ...args, deliveryMode: 'none' }
+  }
+  return { import: { id: idOf(job), destination: { address: destination.address, parent: destination.parent }, ...(failure.address ? { failureDestination: failure.address } : {}), kind: 'prompt', args }, notes, stop }
 }
 
 const sameParent = (a, b) => a.id === b.id && (!a.author || !b.author || a.author === b.author)
 
-// Match the exact thread first. A top-level address without a recorded
-// input is resolved by the Tlon hand under the current delivery policy.
+// A thread's Harness address, as the ship writes it.
+export const threadAddress = ({ address, parent }) =>
+  `${address}${parent.author ? `/${parent.author}` : ''}/${daText(parent.id)}`
+
+// Match the exact thread first. An address without a recorded input, a
+// thread's included, is resolved by the Tlon hand under the current delivery
+// policy.
 export function resolve(destination, conversations, { threadsToParent = false } = {}) {
   const find = (parent) => conversations.find(({ destination: address }) => {
     const parsed = addressOf(address)
@@ -393,7 +541,7 @@ export function resolve(destination, conversations, { threadsToParent = false } 
   if (destination.parent) {
     const thread = find(destination.parent)
     if (thread) return { binding: thread.binding, address: thread.destination, notes: [] }
-    if (!threadsToParent) return { refuse: 'no conversation in that thread yet; --threads-to-parent posts to its DM or channel instead' }
+    if (!threadsToParent) return { address: threadAddress(destination), notes: [] }
   }
   const found = find(null)
   const notes = destination.parent ? ['posts to the conversation, not the thread'] : []
@@ -438,9 +586,11 @@ const scheduleText = ({ schedule = {} }, timezone) =>
 // Does the schedule Harness holds do what this import asks? An edit in
 // Harness keeps the id, so the listing holds the edited row. Under a
 // count, a row with no count or more runs left than it was given differs; fewer
-// left are runs used up.
-export const matches = (row, { binding, address, kind, args }, owner) =>
-  row.sourceBinding === binding && row.destination === address && row.kind === kind && row.actor === owner && row.prompt === args.prompt &&
+// left are runs used up. A row from a desk without delivery modes posts.
+export const matches = (row, { binding, address, failureDestination = null, kind, args }, owner, existingFailure = null) =>
+  JSON.stringify(row.toolLimit) === JSON.stringify(args.toolLimit) &&
+  row.sourceBinding === binding && sameAddress(row.destination, address) && (existingFailure ?? null) === (failureDestination ?? null) && row.kind === kind && row.actor === owner && row.prompt === args.prompt &&
+  (row.deliveryMode ?? 'announce') === (args.deliveryMode ?? 'announce') &&
   (args.at ? row.schedule === args.at : row.schedule === args.schedule && row.timezone === args.timezone) &&
   (args.runs === undefined || (row.remaining !== null && row.remaining <= Number(args.runs)))
 
@@ -448,17 +598,44 @@ export const matches = (row, { binding, address, kind, args }, owner) =>
 // zone's offset on the day? It is when only its zone differs and it holds one
 // of the offsets the zone has during the year. An owner's edit to that offset
 // reads the same, so moving it is left to --rezone.
-export function heldOffset(row, { args, ...rest }, owner, now) {
+export function heldOffset(row, { args, ...rest }, owner, now, existingFailure = null) {
   if (!args.schedule || fixed(args.timezone)) return false
   const year = now.getUTCFullYear()
   const offsets = [0, 6].map((month) => offsetOf(args.timezone, new Date(Date.UTC(year, month, 15))))
-  return offsets.includes(row.timezone) && matches(row, { ...rest, args: { ...args, timezone: row.timezone } }, owner)
+  return offsets.includes(row.timezone) && matches(row, { ...rest, args: { ...args, timezone: row.timezone } }, owner, existingFailure)
+}
+
+// A move of a schedule held at a fixed offset to a zone keeps its pending
+// run's local date and time, as the head checks under keepNext: the zone's
+// next run is that wall time read in the zone.
+export const keptNext = (prior, zone) => instantIn(zone, timeOf(prior.next) + offsetMinutes(prior.timezone) * 60_000)
+const keepsNext = (schedule, prior, zone, now) => nextRun(parseCron(schedule), zone, now.getTime()) === keptNext(prior, zone)
+// When a move that would not keep it can be tried again: after the zone's
+// next run if that comes first, else after the pending run.
+function retryAfter(schedule, prior, zone, now) {
+  const candidate = nextRun(parseCron(schedule), zone, now.getTime())
+  return candidate !== null && candidate < keptNext(prior, zone) ? candidate : timeOf(prior.next)
 }
 
 // Returns the exit code: 1 when a create or a move failed, a schedule differs
-// from its task or the ship is not set up for the owner, 0 otherwise, refusals included. client needs call(method, params).
-export async function run({ client, exported, owner, now = new Date(), dryRun = false, widenTools = false, noneToOwnerDm = false, threadsToParent = false, rezone = false, runs, print = console.log }) {
-  const jobs = exported?.jobs ?? [], tasks = tasksOf(exported)
+// from its task, the export omits a held job or the ship is not set up for the
+// owner, 0 otherwise, refusals included. client needs call(method, params)
+// and .initialized, the agent's answer to its initialize.
+export async function run({ client, exported, owner, budgetHolds, threadMap, limitTools = false, now = new Date(), dryRun = false, widenTools = false, noneToOwnerDm = false, threadsToParent = false, rezone = false, runs, print = console.log }) {
+  if (limitTools && widenTools) throw new Error('Choose either --limit-tools or --widen-tools.')
+  if (threadMap && threadsToParent) throw new Error('Choose either --thread-map or --threads-to-parent.')
+  const tasks = tasksOf(exported), jobs = exported.jobs
+  // Steward replaces the whole task list on the first projection. Check
+  // every exported ID, including built-ins, before opening any conversations.
+  if (budgetHolds?.size) {
+    const ids = new Set(jobs.map(job => job.id))
+    const missing = [...budgetHolds.keys()].filter(id => !ids.has(id))
+    if (missing.length) {
+      print(`The export is missing credit-held job IDs ${JSON.stringify(missing)}. Recapture it with openclaw cron list --json --all and check the matching hold file. Nothing was imported.`)
+      return 1
+    }
+  }
+  const capabilities = client.initialized?._meta?.['harness/cron']?.capabilities ?? []
   const { policy } = await client.call('harness/tlon')
   if (!policy.enabled || policy.owner !== owner) {
     print(`Refused: the Tlon hand is ${policy.enabled ? `owned by ${policy.owner ?? 'nobody'}` : 'disabled'}, and every schedule is made as ${owner}, its owner. Nothing was imported.`)
@@ -466,25 +643,54 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
   }
   const conversations = await conversationsOf(client)
   const existing = new Map((await client.call('harness/cron')).map((row) => [row.id, row]))
+  let existingFailures = {}
+  try {
+    existingFailures = (await client.call('harness/tlon/schedule-failure', { owner })) ?? {}
+  } catch (error) {
+    if (error?.message !== 'Unknown Tlon method' && error?.code !== -32601) throw error
+    existingFailures = {}
+  }
   const status = new Map()
   const rows = []
   for (const job of tasks) {
-    const row = { job, label: labelOf(job), ...plan(job, { owner, now, widenTools, noneToOwnerDm, runs }) }
+    const row = { job, label: labelOf(job), ...plan(job, { owner, now, hold: budgetHolds?.get(job.id), replacement: threadMap?.get(job.id), limitTools, widenTools, noneToOwnerDm, runs }) }
     rows.push(row)
     if (!row.import) continue
-    const found = resolve(row.import.destination, conversations, { threadsToParent })
-    if (found.refuse) { row.refuse = found.refuse; continue }
+    if (row.import.args.toolLimit && !capabilities.includes('tool-limit')) {
+      row.refuse = 'this desk cannot limit schedule tools; update Harness first'
+      continue
+    }
+    // A desk that does not say it runs silent tasks would post every run of
+    // one, so none is opened or created there.
+    if (row.import.args.deliveryMode === 'none' && !capabilities.includes('silent')) { row.refuse = 'this desk cannot run a task without posting; update Harness first'; continue }
+    const check = (address) => client.call('harness/tlon/schedule-destination', { owner, address, open: false })
+    let found = resolve(row.import.destination, conversations, { threadsToParent })
+    // A thread's first message may be gone even where its conversation is
+    // recorded, and then no run could post there.
+    let target = !found.binding || addressOf(found.address)?.parent ? await check(found.address) : null
+    const gone = !!target?.refuse?.startsWith(firstMessageGone)
+    if (gone && threadsToParent) {
+      found = { ...resolve({ address: row.import.destination.address, parent: null }, conversations), notes: ['posts to the conversation, not the thread'] }
+      target = found.binding ? null : await check(found.address)
+    }
     row.notes.push(...found.notes)
     Object.assign(row.import, found)
-    if (!found.binding) {
-      const target = await client.call('harness/tlon/schedule-destination', { owner, address: found.address, open: false })
-      if (target.refuse) row.refuse = target.refuse
-      else {
+    if (row.import.failureDestination) {
+      const checked = await client.call('harness/tlon/schedule-failure', { owner, address: row.import.failureDestination, check: true })
+      if (checked?.refuse) { row.refuse = checked.refuse; continue }
+    }
+    if (target) {
+      if (target.refuse) {
+        const hint = gone && !threadsToParent ? '; --threads-to-parent posts to its DM or channel instead' : ''
+        row.refuse = `${target.refuse}${hint}`
+        continue
+      }
+      if (!found.binding) {
         row.import.binding = target.binding
         row.import.needsOpen = !target.ready
         if (!target.ready) row.notes.push('opens the conversation for delivery')
+        continue
       }
-      continue
     }
     if (!status.has(found.binding)) status.set(found.binding, await client.call('harness/hand', { status: { binding: found.binding } }))
     const hand = status.get(found.binding)
@@ -508,12 +714,20 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     // first, as one does after a move or with other options.
     else if (prior) {
       const { schedule, timezone, prompt } = row.import.args
+      const priorFailure = existingFailures[row.import.id] ?? null
       stop = stopOf(prior, now)
-      if (heldOffset(prior, row.import, owner, now)) {
+      if (heldOffset(prior, row.import, owner, now, priorFailure)) {
         // Only an active schedule is moved: an edit would make a completed one
         // active again.
         if (!rezone) [kind, detail] = ['exists at the fixed offset', ` ${prior.timezone}; ${prior.state === 'active' ? `--rezone moves it to ${timezone}` : `it is ${prior.state}, so --rezone would not move it`}`]
         else if (prior.state !== 'active') [kind, detail] = ['holds the fixed offset', ` ${prior.timezone}; not moved because it is ${prior.state}`]
+        // The move keeps the pending run at its local date and time: the
+        // zone's next run must be that wall time read in the zone. An earlier
+        // one would run a slot the offset already ran, a later one skip the
+        // pending one; either waits, until the earlier one has run or the
+        // pending one has. The edit's keepNext has the head check again when
+        // it applies.
+        else if (!keepsNext(schedule, prior, timezone, now)) [kind, detail] = ['holds the fixed offset', ` ${prior.timezone}; not moved because its next run would not keep its local date and time; run again after ${minute(retryAfter(schedule, prior, timezone, now))}`]
         // The edit dates the runs left from now in the new zone, so a counted
         // schedule's stop is worked out that way, not from its row.
         else if (dryRun) [kind, detail, stop] = ['would move', ` to ${timezone}`, prior.remaining === null ? stop : stopText(lastRun(parseCron(schedule), timezone, now, prior.remaining), now, false)]
@@ -521,7 +735,7 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
           try {
             // The edit keeps the id, the run conversation and the grants, and
             // replaces the timing, so the runs left are sent again.
-            const moved = await client.call('harness/cron/edit', { id: prior.id, revision: prior.revision, args: { schedule, timezone, prompt, ...(prior.remaining > 0 ? { runs: String(prior.remaining) } : {}) } })
+            const moved = await client.call('harness/cron/edit', { id: prior.id, revision: prior.revision, args: { schedule, timezone, prompt, ...(prior.remaining > 0 ? { runs: String(prior.remaining) } : {}), keepNext: true } })
             ;[kind, detail, stop] = ['moved', ` to ${timezone}, next run ${minute(timeOf(moved.next))}`, stopOf(moved, now)]
           } catch (error) {
             ;[kind, detail] = ['failed', `: ${error.message}`]
@@ -530,18 +744,48 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
       // Without a count, a schedule an earlier import made with one is the
       // same task unless it was edited since.
       } else if (!runs && schedule && prior.remaining !== null) {
-        const same = matches(prior, row.import, owner)
+        const same = matches(prior, row.import, owner, priorFailure)
         ;[kind, detail] = [same ? 'exists with a run limit' : 'exists but differs', same ? ' (imported earlier); left as it is' : '']
-      } else [kind, detail] = [matches(prior, row.import, owner) ? 'already there' : 'exists but differs', dryRun ? '' : `, next run ${minute(timeOf(prior.next))}`]
+      } else {
+        kind = matches(prior, row.import, owner, priorFailure) ? 'already there' : 'exists but differs'
+        if (prior.state === 'paused') detail = ', paused'
+        else if (!dryRun) detail = `, next run ${minute(timeOf(prior.next))}`
+      }
     }
     else if (dryRun) [kind, room] = ['would import', room - 1]
     else {
       let adding = false
       try {
         if (row.import.needsOpen) await openDestination(client, owner, row.import.address, row.import.binding)
+        let failureSet = false
+        if (row.import.failureDestination) {
+          const set = await client.call('harness/tlon/schedule-failure', { owner, id: row.import.id, address: row.import.failureDestination })
+          if (set?.refuse) throw new Error(set.refuse)
+          failureSet = true
+        }
         adding = true
-        const made = await client.call('harness/cron/add', { id: row.import.id, binding: row.import.binding, actor: owner, kind: row.import.kind, args: row.import.args })
-        ;[kind, detail, room] = ['imported', `, next run ${minute(timeOf(made.next))}`, room - 1]
+        let made
+        try {
+          made = await client.call('harness/cron/add', { id: row.import.id, binding: row.import.binding, actor: owner, kind: row.import.kind, args: row.import.args })
+        } catch (addError) {
+          if (failureSet) {
+            await client.call('harness/tlon/schedule-failure', { owner, id: row.import.id, address: null }).catch(() => {})
+          }
+          throw addError
+        }
+        if (failureSet) {
+          // Re-apply after cron/add in case a concurrent schedule-events fact
+          // pruned the entry before the new schedule existed.
+          const confirm = await client.call('harness/tlon/schedule-failure', { owner, id: row.import.id, address: row.import.failureDestination })
+          if (confirm?.refuse) throw new Error(confirm.refuse)
+          existingFailures[row.import.id] = row.import.failureDestination
+        }
+        if (row.import.args.toolLimit && JSON.stringify(made.toolLimit) !== JSON.stringify(row.import.args.toolLimit)) {
+          throw new Error('created schedule does not match the requested tool limit; check the schedule on the ship')
+        }
+        kind = 'imported'
+        detail = `, next run ${minute(timeOf(made.next))}`
+        room--
       } catch (error) {
         // No read says which names the ship's zone table holds.
         const { schedule, timezone } = row.import.args, named = timezone && !fixed(timezone)
@@ -555,8 +799,9 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     }
     if (kind === 'exists but differs') detail = ` (edited since import?); left as it is${detail}`
     totals[kind]++
-    const notes = [...(row.notes ?? []), ...(planned && stop ? [stop] : !planned && row.stop ? [row.stop] : [])]
-    const where = planned ? row.import.address : row.job.delivery?.to ?? (row.job.delivery?.mode ? `(${row.job.delivery.mode})` : '(no delivery)')
+    const notes = [...row.notes]
+    if (planned ? stop : row.stop) notes.push(planned ? stop : row.stop)
+    const where = planned ? `${row.import.address}${row.import.args.deliveryMode === 'none' ? ' (delivery none)' : ''}` : row.job.delivery?.to ?? (row.job.delivery?.mode ? `(${row.job.delivery.mode})` : '(no delivery)')
     print(`- ${row.label} | ${scheduleText(row.job, planned ? row.import.args.timezone : undefined)} | ${where} | ${kind}${detail}${notes.length ? ` | ${notes.join('; ')}` : ''}`)
   }
   print(`${dryRun ? 'Dry run: ' : ''}${Object.entries(totals).filter(([, count]) => count).map(([kind, count]) => `${kind} ${count}`).join(', ') || 'nothing'}, of ${tasks.length} tasks.`)
@@ -580,6 +825,8 @@ export function options(args) {
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]
     if (flags[arg]) parsed[flags[arg]] = true
+    else if (arg === '--thread-map' && index + 1 < args.length) parsed.threadMap = args[++index]
+    else if (arg === '--budget-holds' && index + 1 < args.length) parsed.budgetHolds = args[++index]
     else if ((arg === '--from' || arg === '--owner' || arg === '--runs') && index + 1 < args.length) parsed[arg.slice(2)] = args[++index]
     else return null
   }
@@ -587,6 +834,7 @@ export function options(args) {
     if (!/^\d+$/.test(parsed.runs) || Number(parsed.runs) < 1 || Number(parsed.runs) > maxRuns) return null
     parsed.runs = Number(parsed.runs)
   }
+  if ((parsed.widenTools && parsed.limitTools) || (parsed.threadsToParent && parsed.threadMap)) return null
   const owner = parsed.owner && canonicalShip(parsed.owner)
   return parsed.from && owner ? { ...parsed, owner } : null
 }
@@ -599,12 +847,14 @@ async function main() {
     return
   }
   const exported = parseExport(readFileSync(parsed.from, 'utf8'))
+  const threadMap = parsed.threadMap === undefined ? undefined : parseThreadMap(readFileSync(parsed.threadMap, 'utf8'), tasksOf(exported))
+  const budgetHolds = readBudgetHolds(parsed)
   // The client reads SHIP_COOKIE as it loads, so it is loaded only here.
   const { Client } = await import('../tests-js/lib/ship-client.mjs')
   const client = new Client()
   await client.start()
   try {
-    process.exitCode = await run({ client, exported, ...parsed })
+    process.exitCode = await run({ client, exported, ...parsed, budgetHolds, threadMap })
   } finally {
     await client.close()
   }

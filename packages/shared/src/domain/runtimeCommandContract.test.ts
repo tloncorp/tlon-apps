@@ -1,3 +1,4 @@
+import type { StewardCommand } from '@tloncorp/api';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -22,19 +23,29 @@ import {
 // Core commands are outside this relation by construction: the runtimes neither
 // register nor dispatch them, so their fixtures cannot mention them.
 //
+// Harness is held to a different relation, below: its owner gets the list the
+// bot publishes, and the static list is only the fallback.
+//
 // These assertions live here, in the package that owns the static lists, and
 // read the fixtures by relative path. Running them from the runtime packages
 // instead would make those packages depend on `@tloncorp/shared`, which is
 // workspace-only — the OpenClaw plugin is installed with plain `npm install` in
 // its containerized E2E, where an unpublished workspace dep is a hard 404.
-const RUNTIMES: { harness: BotAgentType; fixture: string }[] = [
+const RUNTIMES: {
+  harness: keyof typeof RUNTIME_COMMANDS;
+  fixture: string;
+}[] = [
   { harness: 'openclaw', fixture: '../../../openclaw/fixtures/commands.json' },
   {
     harness: 'hermes',
     fixture: '../../../hermes-tlon-adapter/fixtures/commands.json',
   },
-  { harness: 'harness', fixture: '../../../harness/fixtures/commands.json' },
 ];
+
+// What Harness publishes to its owner's ship, runtime and Tlon hand together,
+// in its order.
+const HARNESS_PUBLISHED =
+  '../../../harness/desk/tests/fixtures/commands/published.json';
 
 // The engagement parity contract reads each runtime's engagement fixture: the
 // token set that engages bare from the owner in a watched group channel.
@@ -77,6 +88,35 @@ describe.each(RUNTIMES)(
     });
   }
 );
+
+// The Harness fallback contract. The fallback shows when the bot has published
+// no list, so it may lag what Harness publishes, but must not offer a command
+// Harness does not publish or mark a command for the owner differently. A
+// published command the fallback lacks is fine: the owner sees it once the
+// bot's list arrives.
+describe('harness fallback contract', () => {
+  it('every fallback command is published, with the same owner flag', () => {
+    const published: StewardCommand[] = JSON.parse(
+      fs.readFileSync(path.resolve(__dirname, HARNESS_PUBLISHED), 'utf8')
+    );
+    const ownerOnlyByToken = new Map(
+      published.map((command) => [`/${command.name}`, command.ownerOnly])
+    );
+    for (const option of STATIC_MANIFESTS.harness.commands) {
+      expect({
+        command: option.command,
+        ownerOnly: ownerOnlyByToken.get(option.command),
+      }).toEqual({ command: option.command, ownerOnly: !!option.ownerOnly });
+    }
+  });
+
+  it('the fallback names each command once', () => {
+    const tokens = STATIC_MANIFESTS.harness.commands.map(
+      (option) => option.command
+    );
+    expect(new Set(tokens).size).toBe(tokens.length);
+  });
+});
 
 // The engagement parity contract. The popup inserts commands bare (no mention
 // prefix), and in third-party-hosted group channels a bare command only works

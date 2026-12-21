@@ -13,7 +13,7 @@ const bot = '~sampel-sipnup', owner = '~sampel-palnet'
 const lounge = `chat/${bot}/lounge`, garden = `chat/${owner}/garden`, club = 'chat/~marzod/club'
 const changed = 'Permissions changed; reload Tlon settings before saving.'
 
-const policyOf = (policy = {}) => ({ enabled: true, owner, response: 'mentions', allowed: [], channels: [], dmGrants: [], channelGrants: [], trusted: [], ownerListen: true, ownerListenChannels: {}, ...policy })
+const policyOf = (policy = {}) => ({ enabled: true, owner, response: 'mentions', allowed: [], channels: [], dmGrants: [], channelGrants: [], trusted: [], ownerListen: true, ownerListenChannels: {}, inviteAllowed: [], ...policy })
 // Owner-listen turned off in each of .nests.
 const offIn = (...nests) => Object.fromEntries(nests.map((nest) => [nest, false]))
 // Settings as %settings holds them on a real ship: channelRules is JSON text.
@@ -111,13 +111,37 @@ test('a channel rule applies only under its exact nest, while an opt-out is cano
   assert.equal(itemOf(result, spelled, 'open').kind, 'not carried')
 })
 
-test('default and group-invite ships are reported and not carried, apart from the owner', () => {
+test('default ships are reported and not carried, and group-invite ships other than the owner join the invite list', () => {
   const result = merged({ defaultAuthorizedShips: ['~nec', owner], groupInviteAllowlist: ['~bus', owner] })
-  assert.deepEqual(result.policy, policyOf())
+  assert.deepEqual(result.policy, policyOf({ inviteAllowed: ['~bus'] }))
   assert.equal(itemOf(result, 'defaultAuthorizedShips', '~nec').kind, 'not carried')
-  assert.equal(itemOf(result, 'groupInviteAllowlist', '~bus').kind, 'not carried')
-  assert.match(itemOf(result, 'groupInviteAllowlist', '~bus').detail, /asks the owner/)
+  assert.deepEqual(itemOf(result, 'groupInviteAllowlist', '~bus'), { where: 'groupInviteAllowlist', what: '~bus', kind: 'add', detail: '' })
+  assert.deepEqual(itemOf(result, 'groupInviteAllowlist', owner), { where: 'groupInviteAllowlist', what: owner, kind: 'already there', detail: ': the owner' })
   assert.equal(itemOf(result, 'defaultAuthorizedShips', owner).kind, 'already there')
+})
+
+test('a group-invite ship already allowed or trusted everywhere is still added, and one already on the invite list is kept', () => {
+  const result = merged({ groupInviteAllowlist: ['~wes', '~ten', '~dev'] }, {
+    policy: { allowed: ['~wes'], trusted: [{ ship: '~ten', tools: [] }], inviteAllowed: ['~dev', '~lux'] },
+  })
+  assert.deepEqual(result.policy.inviteAllowed, ['~dev', '~lux', '~wes', '~ten'])
+  assert.deepEqual(['~wes', '~ten', '~dev'].map((ship) => itemOf(result, 'groupInviteAllowlist', ship).kind), ['add', 'add', 'already there'])
+})
+
+test('a blocked ship and the bot itself are not added to the invite list, even when the blocked ship is allowed', () => {
+  const result = merged({ groupInviteAllowlist: ['~bus', '~wes', bot, '~nec'] }, { blocked: ['~bus', '~wes'], policy: { allowed: ['~wes'] } })
+  assert.deepEqual(result.policy.inviteAllowed, ['~nec'])
+  for (const ship of ['~bus', '~wes']) {
+    assert.deepEqual(itemOf(result, 'groupInviteAllowlist', ship), { where: 'groupInviteAllowlist', what: ship, kind: 'not carried', detail: ': blocked in Messenger; unblocking it later does not grant it' })
+  }
+  assert.deepEqual(itemOf(result, 'groupInviteAllowlist', bot), { where: 'groupInviteAllowlist', what: bot, kind: 'already there', detail: ': the bot itself' })
+})
+
+test('a group-invite entry that is no ship is not carried, and the rest still count', () => {
+  const result = merged({ groupInviteAllowlist: ['not-a-ship', 7, null, 'NEC'] })
+  assert.deepEqual(result.policy, policyOf({ inviteAllowed: ['~nec'] }))
+  assert.deepEqual(itemOf(result, 'groupInviteAllowlist', 'not-a-ship'), { where: 'groupInviteAllowlist', what: 'not-a-ship', kind: 'not carried', detail: ': not a ship' })
+  assert.equal(result.items.length, 2)
 })
 
 test('a blocked ship, the owner, the bot, a ship allowed everywhere and a name that is no ship get no grant', () => {
@@ -181,7 +205,8 @@ test('a populated policy comes back unchanged apart from the additions', () => {
 // A ship answering the three scries and the Tlon hand's calls as the desk
 // does: configure refuses a stale expectedRevision or owner and, as the desk's
 // decoder does, a policy missing a base field; otherwise it replaces the
-// policy, keeping per-place grants and the owner-listen fields that are left out.
+// policy, keeping per-place grants, the owner-listen fields and the invite list
+// when they are left out, and ignoring a field its policy does not have.
 function fakeShip(t, { policy = {}, bucket = settingsOf({ dmAllowlist: ['~nec'] }), desk = { tlon: bucket }, blocked = [], held = [lounge, garden, club], failing, before } = {}) {
   const state = { policy: policyOf(policy), revision: 1, calls: [], configured: [] }
   const scries = { 'settings/desk/moltbot': { desk }, 'chat/blocked': blocked, 'channels/v4/channels': Object.fromEntries(held.map((nest) => [nest, {}])) }
@@ -200,8 +225,8 @@ function fakeShip(t, { policy = {}, bucket = settingsOf({ dmAllowlist: ['~nec'] 
     if (expectedRevision !== undefined && expectedRevision !== `0v${state.revision}`) throw new Error(changed)
     if (['enabled', 'owner', 'response', 'allowed', 'channels', 'trusted'].some((field) => !(field in next))) throw new Error('Invalid owner, trusted ships or tools')
     if (expectedOwner !== undefined && expectedOwner !== state.policy.owner) throw new Error('Owner changed; reload Tlon settings. Use the ownership endpoint to change administrators.')
-    const kept = ['dmGrants', 'channelGrants', 'ownerListen', 'ownerListenChannels'].map((field) => [field, next[field] ?? state.policy[field]])
-    state.policy = { ...next, ...Object.fromEntries(kept) }
+    const kept = ['dmGrants', 'channelGrants', 'ownerListen', 'ownerListenChannels', 'inviteAllowed']
+    state.policy = Object.fromEntries(Object.keys(state.policy).map((field) => [field, kept.includes(field) ? next[field] ?? state.policy[field] : next[field]]))
     state.revision++
     return status()
   } }
@@ -239,7 +264,7 @@ test('the save sends every base field as read, the merged collections, expectedR
     enabled: true, owner, response: 'mentions', allowed: ['~wes'], trusted: [{ ship: '~ten', tools: [{ clay: '/harness/lib' }, 'web'] }],
     channels: [rule(lounge, 'all'), rule(garden, 'mentions', true)], dmGrants: ['~dev', '~nec'],
     channelGrants: [{ channel: lounge, ships: ['~dev'] }, { channel: club, ships: ['~lux', '~nec'] }],
-    ownerListen: true, ownerListenChannels: {}, expectedRevision: '0v1', expectedOwner: owner,
+    ownerListen: true, ownerListenChannels: {}, inviteAllowed: [], expectedRevision: '0v1', expectedOwner: owner,
   }])
 })
 
@@ -288,6 +313,23 @@ test('a save refused for a changed revision is retried on the new policy, which 
   assert.equal(ship.configures(), 2)
   assert.deepEqual(ship.state.policy.dmGrants, ['~bus', '~nec'])
   assert.match(output, /retry 1 of 3/)
+})
+
+test('a retry reads again whether the desk has the group invite list, and follows the policy read', async (t) => {
+  let upgraded = false
+  const ship = fakeShip(t, { bucket: settingsOf({ dmAllowlist: ['~nec'], groupInviteAllowlist: ['~bus'] }), before: (state) => {
+    if (!upgraded) edit(state, () => ({ inviteAllowed: [] }))
+    upgraded = true
+  } })
+  delete ship.state.policy.inviteAllowed
+  const { code, output } = await ship.importing()
+  assert.equal(code, 0)
+  assert.equal(ship.configures(), 2)
+  assert.ok(!('inviteAllowed' in ship.state.configured[0]), 'the first save follows the first read')
+  assert.deepEqual(ship.state.configured[1].inviteAllowed, ['~bus'])
+  assert.deepEqual(ship.state.policy.inviteAllowed, ['~bus'])
+  assert.match(output, /retry 1 of 3/)
+  assert.match(output, /^- groupInviteAllowlist \| ~bus \| imported$/m)
 })
 
 test(`after ${retries} retries refused for a changed revision the import stops, having saved nothing`, async (t) => {
@@ -339,6 +381,31 @@ test('against a desk without the owner-listen setting, its opt-outs are not carr
   assert.match(output, new RegExp(`^- ${garden} \\| owner listen off \\| not carried: the desk has no owner-listen setting`, 'm'))
   assert.match(output, /^- all channels \| owner listen off \| not carried: the desk has no owner-listen setting/m)
   assert.match(output, /^imported 1, not carried 2, of 3 items\.$/m)
+})
+
+test('against a desk without the group invite list, its ships are not carried or sent and the rest is imported', async (t) => {
+  const ship = fakeShip(t, { bucket: settingsOf({ dmAllowlist: ['~nec'], groupInviteAllowlist: ['~bus', owner] }) })
+  delete ship.state.policy.inviteAllowed
+  const { code, output } = await ship.importing()
+  assert.equal(code, 0)
+  assert.equal(ship.configures(), 1)
+  assert.ok(ship.state.configured.every((params) => !('inviteAllowed' in params)))
+  assert.ok(!('inviteAllowed' in ship.state.policy))
+  assert.deepEqual(ship.state.policy.dmGrants, ['~nec'])
+  assert.match(output, /^- groupInviteAllowlist \| ~bus \| not carried: the desk has no group invite list; update the desk and run the import again$/m)
+  assert.match(output, new RegExp(`^- groupInviteAllowlist \\| ${owner} \\| already there: the owner$`, 'm'))
+  assert.match(output, /^imported 1, already there 1, not carried 1, of 3 items\.$/m)
+})
+
+test('the group invite list is saved through configure and read back on the next run', async (t) => {
+  const ship = fakeShip(t, { bucket: settingsOf({ groupInviteAllowlist: ['~bus'] }) })
+  const { code, output } = await ship.importing()
+  assert.equal(code, 0)
+  assert.deepEqual(ship.state.policy.inviteAllowed, ['~bus'])
+  assert.match(output, /^- groupInviteAllowlist \| ~bus \| imported$/m)
+  const again = await ship.importing()
+  assert.equal(ship.configures(), 1, 'a second run sends no configure call')
+  assert.match(again.output, /^already there 1, of 1 items\.$/m)
 })
 
 test('the only option is --dry-run', () => {

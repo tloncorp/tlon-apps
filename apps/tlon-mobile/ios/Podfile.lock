@@ -2915,6 +2915,8 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - TlonHoldMenu (1.0.0):
+    - ExpoModulesCore
   - TlonMessageContextMenu (1.0.0):
     - ExpoModulesCore
   - TlonScrollEdgeEffect (1.0.0):
@@ -3091,6 +3093,7 @@ DEPENDENCIES:
   - sqlite3 (~> 3.50.3)
   - Teleport (from `../../../node_modules/react-native-teleport`)
   - "tentap (from `../../../node_modules/@10play/tentap-editor`)"
+  - TlonHoldMenu (from `../modules/tlon-hold-menu/ios`)
   - TlonMessageContextMenu (from `../modules/tlon-message-context-menu/ios`)
   - TlonScrollEdgeEffect (from `../modules/tlon-scroll-edge-effect/ios`)
   - UMAppLoader (from `../../../node_modules/unimodules-app-loader/ios`)
@@ -3455,6 +3458,8 @@ EXTERNAL SOURCES:
     :path: "../../../node_modules/react-native-teleport"
   tentap:
     :path: "../../../node_modules/@10play/tentap-editor"
+  TlonHoldMenu:
+    :path: "../modules/tlon-hold-menu/ios"
   TlonMessageContextMenu:
     :path: "../modules/tlon-message-context-menu/ios"
   TlonScrollEdgeEffect:
@@ -3655,6 +3660,7 @@ SPEC CHECKSUMS:
   sqlite3: 73513155ec6979715d3904ef53a8d68892d4032b
   Teleport: aae02159dbe140d8e1e898a07d93e08b7d16cb8d
   tentap: ea989cec67c9384e77d8118ac1fec0ae35fa4e8f
+  TlonHoldMenu: 8bc7b54aa538e6fe9864930034cdf81d89453bc8
   TlonMessageContextMenu: 2f2272970956e680ce33409db18d6e268cc4e3a2
   TlonScrollEdgeEffect: 1204a83a7c6401a98b0d4016b191484d5c6c3858
   UMAppLoader: 813e4d172a12484f5bb149d9e99b1e7c11ae0b0c

@@ -6,16 +6,20 @@ import type {
   McpCatalogEntry,
   McpProviderRow,
 } from '../../../../lib/mcpProviders';
+import type { ServiceDrawingIcon } from '../../Onboarding/line/onboardingArt';
 import {
+  FIRST_RUN_CONTACTS,
   FIRST_RUN_FEATURED_SERVICES,
   type ServiceAccessCopy,
 } from './firstRunCopy';
 
-export const MAX_FEATURED_SERVICES = 3;
-
 export type FeaturedService = {
   row: McpProviderRow;
-  access: ServiceAccessCopy;
+  /** The line under its name. */
+  summary: string;
+  drawingIcon: ServiceDrawingIcon;
+  /** What its access sheet says. Contacts have none: the system asks. */
+  access?: ServiceAccessCopy;
 };
 
 /**
@@ -67,37 +71,43 @@ export function catalogOffersFeatured(
  */
 export function selectFeaturedServices(
   catalog: McpCatalogEntry[],
-  rows: McpProviderRow[],
-  max = MAX_FEATURED_SERVICES
+  rows: McpProviderRow[]
 ): FeaturedService[] {
   const rowsById = new Map(rows.map((row) => [row.id.toLowerCase(), row]));
-  const featured: FeaturedService[] = [];
-  for (const [id, access] of FIRST_RUN_FEATURED_SERVICES) {
+  return FIRST_RUN_FEATURED_SERVICES.flatMap(([id, access]) => {
     const row = rowsById.get(id);
-    if (!row || !catalogOffersFeatured(catalog, id)) continue;
-    featured.push({ row, access });
-    if (featured.length === max) break;
-  }
-  return featured;
+    if (!row || !catalogOffersFeatured(catalog, id)) return [];
+    return [
+      {
+        row: { ...row, displayName: access.name ?? row.displayName },
+        summary: access.summary,
+        drawingIcon: access.drawingIcon,
+        access,
+      },
+    ];
+  });
 }
 
-const LOGO_BASE = 'https://storage.googleapis.com/tlon-prod-memex-assets/oauth';
+/** The contacts row's id, among the featured services' catalog ids. */
+export const CONTACTS_SERVICE_ID = 'device-contacts';
 
-/** The live catalog's name and logo for each featured service. */
-const FEATURED_LISTING: Record<
-  string,
-  Pick<McpCatalogEntry, 'displayName' | 'logoUrl'>
-> = {
-  'google-calendar': {
-    displayName: 'Google Calendar',
-    logoUrl: `${LOGO_BASE}/google-calendar.png`,
-  },
-  'google-gmail': {
-    displayName: 'Send Gmail',
-    logoUrl: `${LOGO_BASE}/google-gmail.png`,
-  },
-  github: { displayName: 'GitHub', logoUrl: `${LOGO_BASE}/github.png` },
-  notion: { displayName: 'Notion', logoUrl: `${LOGO_BASE}/notion.png` },
+/** The phone's contacts as a featured service: connected once allowed. */
+export function contactsService(allowed: boolean): FeaturedService {
+  return {
+    row: {
+      id: CONTACTS_SERVICE_ID,
+      displayName: FIRST_RUN_CONTACTS.name,
+      status: allowed ? 'connected' : 'not-connected',
+    },
+    summary: FIRST_RUN_CONTACTS.summary,
+    drawingIcon: FIRST_RUN_CONTACTS.drawingIcon,
+  };
+}
+
+/** The live catalog's name for each featured service. */
+const FEATURED_NAMES: Record<string, string> = {
+  'google-calendar': 'Google Calendar',
+  'google-gmail': 'Send Gmail',
 };
 
 /**
@@ -108,8 +118,8 @@ const FEATURED_LISTING: Record<
  */
 export const FIRST_RUN_FALLBACK_CATALOG: McpCatalogEntry[] =
   FIRST_RUN_FEATURED_SERVICES.flatMap(([id, access]) => {
-    const listing = FEATURED_LISTING[id];
-    return listing ? [{ id, scopes: access.scopes, ...listing }] : [];
+    const displayName = FEATURED_NAMES[id];
+    return displayName ? [{ id, scopes: access.scopes, displayName }] : [];
   });
 
 /** What a featured row shows: verified grants win over any attempt. */

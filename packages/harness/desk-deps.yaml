@@ -24,6 +24,7 @@ base:
     - sur/spider.hoon
     # one mark per file type in the desk
     - mar/bill.hoon
+    - mar/egg-any.hoon
     - mar/hoon.hoon
     - mar/kelvin.hoon
     # marks the ones above delegate revision control to
@@ -56,12 +57,14 @@ tlon:
     - sur/reel.hoon
     - sur/steward.hoon
     - sur/steward/automation.hoon
+    - sur/steward/commands.hoon
     - sur/steward/deputy.hoon
     - sur/steward/gateway.hoon
     - sur/steward/lens.hoon
     - sur/story.hoon
     # JSON codecs
     - lib/channel-json.hoon
+    - lib/channel-proof.hoon
     - lib/groups-json.hoon
     - lib/logs.hoon
     - lib/story-json.hoon

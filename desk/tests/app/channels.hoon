@@ -31,6 +31,9 @@
 ++  scry
   |=  =(pole knot)
   ?+  pole  ~|(`path`pole !!)
+    [%j @ %vile @ ~]
+      =/  key  sec:ex:(pit:nu:cric:crypto 8 ~zod %b ~)
+      `!>((jam `feed:jael`[[%2 ~] ~zod 0 [1 key] ~]))
     [%gu ship=@t %activity @ ~ ~]  `!>(|)
     [%gx @ %groups @ %v2 %groups host=@ term=@ %noun ~]  `!>(*group:v9:gv)
   ==

@@ -206,6 +206,11 @@ desk updates on such a pier, read each installed copy with `harness/skill`
 and remove it with `harness/skill/delete` using its name and returned revision.
 Keep any copy you want to use as a local override.
 
+`scripts/harness/doc-inspector.sh PIER < doc-inspector-mcp.json` registers a
+`doc-inspector` MCP server, adds it to the default tools and saves the
+`document-inspector` skill. The desk also supplies that skill on Tlon turns,
+but the saved copy takes precedence over the desk's on that ship.
+
 From the configured owner's DM, ask the bot to open a JavaScript-rendered
 test page, click a control, report the changed text, and close the session.
 The skill uses the session handle across the browser calls and reads page
@@ -225,6 +230,9 @@ Chat Completions route. Conversation history keeps the text receipt. The
 ship's Arvo event log retains the raw screenshot response.
 Other model routes receive a text notice that screenshot image input is
 unavailable and can inspect the page through Playwright.
+If the screenshot reply lacks a result, Harness returns the server's error
+message when available. A missing result without an error message or a
+non-object result produces `error: Invalid browser screenshot reply.`
 
 For a synthetic login, ask the bot to mark the login inputs and use
 `browser_secure_entry` from the owner's DM. Messenger opens the returned
@@ -390,6 +398,166 @@ an interface can set, seed it and add its key to the script's `newer` keys; it
 moves to `baseline` once every long-lived branch (`develop`, `staging` and
 `master`) seeds it.
 
+## Back up and restore Harness
+
+Use a matching pair of Gall eggs from the same ship and desk. The head owns
+history, memory, skills, workspace metadata, schedules and delivery receipts.
+The Tlon hand owns the corresponding conversation routes and permissions.
+Keep native Notes and Groups data in their own backups. Treat the eggs as
+secrets. They contain private messages, provider credentials and MCP headers.
+
+Capture both agents in one local strand. This writes `harness-backup.jam` in
+the pier's `.urb/put` directory. Move it to protected storage before the next
+export.
+
+```hoon
+=/  m  (strand ,vase)
+;<  our=@p  bind:m  get-our
+;<  hand=egg-any:gall  bind:m  (scry egg-any:gall /gv/harness-tlon/$)
+;<  head=egg-any:gall  bind:m  (scry egg-any:gall /gv/harness/$)
+=/  data  (jam [hand head])
+;<  ~  bind:m  (poke [our %hood] %drum-put !>([/harness-backup/jam data]))
+(pure:m !>((met 3 data)))
+```
+
+Restore on a destination without Harness running.
+
+1. Restore Groups and Notes using the Groups desk that checks the requester
+   of each pending Steward command on replay. **Before installing Harness**,
+   pause Steward and Chat in the dojo. Leave agents that are already paused
+   alone.
+
+   ```hoon
+   |rein %groups [%.n %steward]
+   |rein %groups [%.n %chat]
+   ```
+
+   Check that `.^(? %gu /=steward=/$)` and `.^(? %gu /=chat=/$)` both
+   return `%.n`. The fresh hand on a moon can accept the sponsor's DM or
+   receive a pending task before the saved owner and policy take effect.
+2. Install Harness fresh and keep clients disconnected.
+3. Set any destination credentials as described below and import the pair.
+   Keep both agents paused until the restore receipt matches.
+
+A populated head or hand refuses replacement. Configuring Context Lens
+(including opting out), enabling Dreaming or removing the discovered MCP
+proxy counts as a configuration change. A fresh moon can restore an owner
+different from its sponsor. Setting an owner explicitly on the destination
+prevents restore. Peer grants, including access to saved skills, refresh
+after the restored hand commits.
+
+Harness removes interrupted skill rehearsal sessions and retains ordinary
+subagent transcripts. The destination keeps its ACP connections and sequence numbers. The
+source's ACP queues, browser sessions and HTTP requests stay on the
+source pier.
+
+To use the backup's credentials, leave the destination's provider keys empty.
+To use destination credentials, set all required keys with
+`harness/credential/set` before import. Harness keeps that entire set.
+Run the following from `packages/harness` in Bash for an OpenRouter key on
+a fake `~zod`. For a mounted pier, export `CLICK=scripts/click` and replace
+`zod` with the pier path.
+
+```bash
+read -rsp 'OpenRouter API key: ' key
+printf '%s\n' "$key" | jq -Rc '{provider: "openrouter", key: .}' |
+  scripts/harness/acp-call.sh zod harness/credential/set
+unset key
+```
+
+Use `just provider` only after restore. It also sets model defaults, which
+makes the destination ineligible for import.
+
+In a local strand, bind `data=@` to the **trusted** jam from the export. Only
+use a backup whose origin and integrity you verify. The hand stages its egg
+without taking action. The head prepares its state and waits for the hand to
+accept the same ticket before releasing any effects. Check the head's receipt
+after the local pokes settle. A poke acknowledgement alone confirms admission.
+
+```hoon
+=/  [hand=* head=*]  ;;([* *] (cue data))
+;<  ~  bind:m  (poke [our %harness-tlon] %egg-any [-:!>(*egg-any:gall) hand])
+;<  ticket=(unit @uv)  bind:m  (scry (unit @uv) /gx/harness-tlon/restore/noun)
+?>  ?=(^ ticket)
+;<  ~  bind:m  (poke [our %harness] %egg-any [-:!>(*egg-any:gall) head])
+;<  ~  bind:m  (sleep ~s0)
+;<  receipt=(unit @uv)  bind:m  (scry (unit @uv) /gx/harness/restore/noun)
+?>  =(ticket receipt)
+(pure:m !>(%restored))
+```
+
+If the receipt is missing or differs, keep both agents paused while you
+investigate. After `%restored`, resume only the agents you paused. Bring
+Chat up first and restart the hand so it checks pending invitations under
+the restored policy. Then resume Steward.
+
+```hoon
+|rein %groups [%.y %chat]
+|rein %harness [%.n %harness-tlon]
+|rein %harness [%.y %harness-tlon]
+|rein %groups [%.y %steward]
+```
+
+The hand waits for Steward to confirm the restored owner before subscribing
+to task edits, even with a live lease. Steward rejects pending commands
+from other owners. If Harness owns the task list, its schedules replace
+the mirror, including when the last task has been deleted.
+
+The hand reconnects to live feeds and starts reading Activity at restore
+time. It accepts pending DMs from trusted senders and skips posts from
+before the restore. Check `harness/tlon` for connectivity and verify the
+owner and grants. A disabled hand stays disabled. Review uncertain deliveries
+and outstanding Notes writes before retrying. For a matching Tlon send,
+the `harness/hand` effect keeps the message or Notes request ID in
+`externalId`. The uncertain receipt also includes the destination before
+the ID when known. Check that destination before resolving the effect.
+
+A snapshot cannot tell whether a message or write completed on the source
+pier after export. For an uncertain notebook creation, Harness observes
+both the notebook receipt and the first note's receipt without sending
+either write again. For a confirmed `/work` action, the matching receipt
+also settles `/work result`. While the receipt is pending, the operation
+can block other document changes. If the watch closes, `/work result`
+reports that observation stopped. The request stays open for a receipt.
+
+Call `harness/workspace` with `{"action":"notes-status"}` and inspect the
+notebook for the change. Use `pending.id` to resume observation, for example
+`{"action":"notes-resume","args":{"id":"0v1"}}`. This watches for a receipt
+without repeating the write.
+
+If no receipt is coming and you want to stop observation, use the same
+`pending.id`. The separate
+`pending.requestId` identifies the native Notes request. For an operation
+with ID `0v1`, call `harness/workspace` with
+`{"action":"notes-release","args":{"id":"0v1","confirm":"release 0v1"}}`.
+This releases the pending operation without undoing any write.
+
+The hand requests revocation of outstanding secure-entry forms and wallet
+requests that have a saved URL or request ID. Inspect the external service
+before retrying. Revocation cannot undo an action that already completed.
+
+Connected runners keep their event sequence. A runner reconnecting from its
+saved cursor receives cancellations even for acknowledged prompts. If the local
+journal is ahead of the backup, the ship can reject a connection or result
+with HTTP 409. Stop the runner, keep its journal and inspect local work for
+effects that already happened. Revoke the old connection in Settings →
+Providers → Connected agent. [Pair a new connection](../acp/README.md#connected-agents-claude-code-codex-and-acp)
+with its own key and an unused `--state` path. Select it in the affected
+conversation or channel settings before sending more work.
+
+An interrupted owner review discards its temporary conversation so the
+next review can run. A destination with custom reviewer wording refuses
+an import to protect those instructions.
+
+Future timers keep their deadlines. Expired one-shot timers lapse and
+repeating timers restart from restore time. Overdue reminders and bounded
+schedules pause for review and their run bindings reject new inputs.
+Unbounded schedules advance to their next future run. A pending Steward
+pause, deletion or edit that disables a task also pauses the job and fences
+its run binding before the scheduler wakes. This includes a disabled create
+awaiting its final pause. In-flight turns close with a cancellation record
+and queued inputs stay in the ledger as cancelled.
+
 ## Live conformance
 
 Use disposable test ships. Read a fixture's header and environment options
@@ -501,6 +669,22 @@ Missing acknowledgements stay
 uncertain. Untracked notices and operator reconciliation are outside this
 measure. Each unhealthy run links to its Tempo trace.
 
+The release panels break down hand turns by surface and speaker, tool recovery
+and browser results. The speaker comes from the Tlon hand observation. A
+scheduled turn always has the system role. `harness_commit` on settled runs
+comes from the Harness desk's `commit.txt`, stamped at publication. Local
+builds report `unknown`. The separate `commit` field is stamped by Groups.
+
+Scheduled failure counts include notices that were successfully delivered.
+Authentication failures with zero recorded model attempts are grouped by ship
+and Harness build. Check the scheduled session's provider credentials and
+available fallbacks first. A missing credential can stop a run before a request
+is routed. The counter alone cannot identify the credential or prove expiry.
+
+Run `node tests-js/release-dashboard.mjs` with an empty disposable Loki on
+loopback port 3100. It writes synthetic events and checks all panel queries,
+including a retry, a missing acknowledgement and a delivered failure notice.
+
 The in-flight table refreshes every five seconds. It shows the oldest open
 turns first, with age measured from input acceptance. A queued hand input,
 a dispatched model request, a tool batch, a reply waiting for the Messenger
@@ -515,23 +699,174 @@ start delay measures the interval from the scheduled due time to admission
 on the ship, including a late wake. It appears once the scheduler admits the
 prompt.
 
+To investigate a late prompt, filter Loki by `schedule`. Compare the
+`occurrence` on `harness.schedule.started` across starts. The same schedule
+and due time produce the same occurrence even if a second admission gets a
+new trace. Compare `due_ms` with the scheduler's shared `wake_ms` and
+`started_ms`. The wake reason distinguishes a timer from maintenance during
+another event. Look for `previous_input`, `previous_admitted_ms` when still
+in the ledger, and `next_due_ms` when the schedule remains active.
+
+`harness.schedule.deferred` reports a stopped adapter, busy run or full
+ledger once per change in blocker or due time. `harness.schedule.changed`
+records prompt creation, edits, state changes and deletion. Check the same
+ship's `harness.scheduler.loaded` for the first poll after reloading saved
+schedules or a committed restore. It counts active and already due jobs, including
+reminders. `default_preflight_passed` records the same local check on the
+ship defaults as the heartbeat's `provider_configured`. OpenRouter can pass
+this check without a key. A run can also select a different credential.
+
+Follow the trace ID into Tempo for credential diagnostics. A
+`harness.credential.failed` child span gives the provider, model, credential
+slot, fallback reason and local error text. A `preflight` failure can occur
+before any model attempt. A `renewal` failure includes the HTTP status
+when a response arrived. Both remain visible when a backup model succeeds.
+Failed turns and model requests include a safe failure message, stage,
+fingerprint and HTTP status when known. On a 401 or 403, `auth_hint` records
+a recognized marker for an invalid key, expired token or insufficient scope.
+Tool errors include a fingerprint
+so repeated failures can be grouped without sending tool output.
+
+These diagnostic fields travel only on spans to the OTEL endpoint configured
+in `%logs`. Restrict trace access at the collector and in Grafana. The
+companion logs also go to PostHog and omit the diagnostic fields. Keep
+arbitrary provider bodies, credentials, headers, prompts and model reasoning
+out of both paths.
+
 The model attempts panel groups requests by provider, model, route and outcome.
 The first dispatched request is `initial`, including when a candidate was
 skipped before dispatch because it lacked credentials. A 402 appears as
 `credits` and a 429 as `rate-limit`. A request dispatched to a backup model appears
 on the `fallback` route. Retrying without rejected images keeps the original
-route label and records both attempts. Each `harness.model.attempt` and `harness.tool.execution`
-span includes its elapsed time. The tool failures panel counts error returns by
-tool name. Unknown tool names share the label `unknown`. A synchronous Hoon
-tool completes in one Gall event, so its measured duration is zero. Timing
-starts are transient across desk reloads. The trace omits unfinished operations
-whose start was lost, and newly dispatched requests can resume the same trace.
+route label and records both attempts. Each `harness.model.attempt` span and
+record includes its elapsed time and, when the provider reported usage, its
+`prompt_tokens` and `completion_tokens`. OpenRouter attempts retain
+`provider=openrouter` and include `inference_provider` when OpenRouter
+identifies the upstream provider in the response.
+
+Use `request_kind` to separate `turn` and `compaction`. The dispatch records
+`estimated_input_tokens` as the outgoing JSON body size divided by four,
+rounded up. This includes tool definitions and any encoded media. The
+admission check can instead use the last reported usage plus new history.
+On turns, `pruned_bytes` measures the tool text saved beyond previews, before
+JSON escaping. It is omitted if the session changed during the request.
+
+Provider-reported `cache_read_tokens` and `cache_write_tokens` are optional.
+A missing field means unknown. Zero is an observation. `uncached_input_tokens`
+is native Anthropic ordinary input, or total input less reads for Chat and
+Responses (which can include writes). Use `prompt_tokens` for the full
+context footprint. Never add reads or writes to that total. OpenRouter
+`cost_usd` is the reported cost of the attempt.
+
+Run `just test-js '^prompt-cache-conformance$'` to compare the message bytes
+and shared prefix of successive requests with the same previews kept or
+pruned. The local provider measures prefix changes only. For live comparisons
+hold model, upstream, workload and warm-up fixed. Compare the sum of reads
+divided by the sum of prompt tokens on attempts reporting both. Sum costs
+over all attempts, including summaries, retries and failed tasks, then divide
+by completed tasks. Report missing cost coverage, end-to-end latency and the
+fraction of tasks hitting a context limit alongside that figure.
+
+When a model request fails, the attempt records the routing decision in
+`fallback_decision` (`taken`, `skipped`, or `retry_without_images`). For example,
+a timeout with `fallback_reason=not_configured` had no backup configured.
+`exhausted` means the last dispatched backup had no further routes.
+`output_streamed` means output had already started. When several candidates
+are rejected, the reason describes the last rejection, such as
+`missing_credentials`, `privacy_policy`, or `context_limit`. A decision to
+try another model does not predict whether that request will succeed.
+
+Each `harness.tool.execution` span and record includes its elapsed time,
+active `model`, and `subtool` for known Tlon actions and allowlisted Kernel
+operations through the direct registration or the registered local MCP
+proxy, including wrapped calls. Other MCP calls and
+unknown actions share the label `unknown`. Errors include an allowlisted
+`error_kind`. A missing action reports `arg=action`. For Tlon validation
+errors, `arg` identifies the field when the diagnostic starts with a known
+missing or invalid argument prefix. Only fixed field names are emitted.
+Unrecognized names, argument values and error text are excluded.
+`harness.run.settled` and the root `harness.turn` span also carry `surface`
+(`dm`, `group`, `thread`, `club`, `acp`, `internal`), `actor_role` (`owner`,
+`member`, `peer`, `subagent`, `system`), `is_subagent`, rolled-up
+`total_prompt_tokens`, `total_completion_tokens`, `model_attempts`,
+`tool_errors`, and `tool_recovery` (`none`, `self_recovered`, `abandoned`,
+`repeated_abandoned`, `terminal`). A turn counts as `self_recovered` when every
+identified tool and subtool pair that failed later succeeded in the same
+turn. An unknown operation cannot establish recovery. Browser retries must
+also match the hashed session when present. This heuristic cannot establish
+that the later call solved the original problem.
+
+#### Browser telemetry
+
+Use `trace_id` to follow a turn and `browser_session` to follow a browser
+across turns on one ship. The latter hashes the session handle from the
+create receipt or a later call. It is absent when the handle is unavailable.
+A session can span multiple user requests. A turn can use several sessions.
+
+- `harness.run.stage.waiting_on_tool` and `harness.tool.execution` carry
+  `browser_operation`, `browser_family` and `browser_route` (`direct`, `local`
+  or `tlon`) for recognized calls. Waiting starts when the model asks for
+  the tool, even if the head then refuses it. Filter creation latency to
+  `browser_session_create` and group action latency by operation.
+- `browser_result` distinguishes `ok`, `http-error`, `rpc-error`, `tool-error`
+  (MCP `isError`), `error`, `cancelled`, `uncertain`, `unknown` and `returned`.
+  An unreadable envelope or one over 256 KiB yields `unknown`. MCP tool results
+  require a `content` array and a boolean `isError` when present. Violations
+  yield `unknown` and leave earlier errors unresolved. The computer
+  projection strips the original envelope and hand tools can return an
+  owner's decision. Their ordinary receipts yield `returned`, which cannot
+  demonstrate recovery. Use the hand's decision for the actual handoff outcome.
+- `%harness-tlon` emits `harness.browser.handoff` at request, card
+  acknowledgement when applicable, and resolution. Join `browser_handoff`
+  to the corresponding tool execution. `duration_ms` is cumulative from
+  receipt of the request. Compare the accepted card with resolution to
+  separate preparation from time waiting for the owner and polling.
+  `browser_phase` identifies where the hand was in the protocol. Filter
+  `stage=resolved` before counting outcomes such as `filled`, `approved`,
+  `shared`, `cancelled`, `expired`, `failed` or `uncertain`. Sharing confirms
+  the card acknowledgement only. Approval does not confirm a purchase.
+- Only browser turns add `browser_calls` and `browser_handoffs` (requested
+  calls), `browser_errors` (failed receipts), `browser_unresolved` (distinct
+  operation/session pairs still missing a confirmed retry) and
+  `browser_unknown` (unknown or uncertain receipts) to `harness.run.settled`
+  and the root span. Settlement replays the journal against the current MCP
+  registry, so a registry change mid-turn can affect attribution. Duration
+  and token totals cover the whole turn. A normal reply, session release or
+  absence of tool errors cannot establish that the user's task succeeded.
+
+Browser telemetry excludes raw session and request handles, URLs, scripts,
+page text, screenshots, form values and wallet details. Keep hashes in
+structured fields, outside metric labels.
+
+When the ship observed the full turn, the settlement and root span split out
+`queue_ms` before execution, `model_ms` across all model requests including
+fallback and compaction, and `tool_wait_ms` across tool batches. Parallel
+calls count once from dispatch until the last one finishes. Other work and
+rounding can make these numbers add up to less than `duration_ms`. The ship
+omits the breakdown when a reload interrupts the clocks.
+
+Compactions emit
+`harness.compaction.completed` with `reason`, `before_tokens`, `after_tokens`,
+`duration_ms`, and token usage. `%harness-tlon` emits
+`harness.approval.requested`, `harness.approval.resolved`,
+`harness.input.refused`, and `harness.adapter.rejected` (for refused Steward,
+schedule-feed, refusal-notice, and publication acks), and both `%harness` and
+`%harness-tlon` emit an hourly `harness.heartbeat` readiness record. The
+`%harness` heartbeat counts all retained hand bindings, including disabled
+bindings and those created for schedules.
+
+A synchronous Hoon tool completes in one Gall event, so its measured duration is
+zero. Timing starts are transient across desk reloads. The trace omits
+unfinished operations whose start was lost, and newly dispatched requests can
+resume the same trace.
 
 A native message sent while a model request or tool call is pending joins
 the active trace. The operation keeps its original start time and parent.
 
-An explicit retry after a terminal failure starts a new trace. A native
-retry of a failed ACP prompt records its own settlement, even after the ACP
+An explicit retry after a terminal failure starts a new trace. Its root span
+and settlement carry `retry_of_trace_id`, the original turn's trace ID, even
+after multiple retries. Each retry counts only its own attempts and tokens.
+A native retry of a failed ACP prompt records its own settlement, even after the ACP
 client has received the original failure. Automatic
 model fallback and repeated retry requests while a model call is pending
 stay on the current trace. A scheduled retry shares its trace ID with its

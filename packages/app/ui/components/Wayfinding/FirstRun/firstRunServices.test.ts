@@ -10,6 +10,7 @@ import {
   attemptAfterCheck,
   attemptAfterRefusedStart,
   catalogOffersFeatured,
+  contactsService,
   featuredRowState,
   hasConnectedService,
   selectFeaturedServices,
@@ -45,39 +46,29 @@ const LIVE_CATALOG = [
 const LIVE_ROWS = LIVE_CATALOG.map((entry) => row(entry.id));
 
 describe('featured services', () => {
-  it('features Calendar, Send Gmail and GitHub in that order', () => {
+  it('features Calendar, then Gmail under its short name', () => {
     expect(
-      selectFeaturedServices(LIVE_CATALOG, LIVE_ROWS).map((s) => s.row.id)
-    ).toEqual(['google-calendar', 'google-gmail', 'github']);
-  });
-
-  it('fills the third row with Notion while Send Gmail is missing', () => {
-    // Production's catalog has no Send Gmail.
-    const catalog = LIVE_CATALOG.filter((entry) => entry.id !== 'google-gmail');
-    const rows = catalog.map((entry) => row(entry.id));
-    expect(selectFeaturedServices(catalog, rows).map((s) => s.row.id)).toEqual([
-      'google-calendar',
-      'github',
-      'notion',
+      selectFeaturedServices(LIVE_CATALOG, LIVE_ROWS).map((s) => [
+        s.row.id,
+        s.row.displayName,
+      ])
+    ).toEqual([
+      ['google-calendar', 'google-calendar'],
+      ['google-gmail', 'Gmail'],
     ]);
-  });
-
-  it('reads an empty scope list the same as "default"', () => {
-    const catalog = [provider('notion', '')];
-    expect(catalogOffersFeatured(catalog, 'notion')).toBe(true);
-    expect(catalogOffersFeatured([provider('notion', 'pages')], 'notion')).toBe(
-      false
-    );
   });
 
   it('only offers the services it features', () => {
     expect(
       catalogOffersFeatured([provider('linear', 'default')], 'linear')
     ).toBe(false);
-    expect(catalogOffersFeatured([provider('github', 'repo')], 'github')).toBe(
-      false
-    );
-    expect(catalogOffersFeatured([], 'notion')).toBe(false);
+    expect(
+      catalogOffersFeatured(
+        [provider('google-calendar', 'openid email profile')],
+        'google-calendar'
+      )
+    ).toBe(false);
+    expect(catalogOffersFeatured([], 'google-calendar')).toBe(false);
   });
 
   it('accepts the same scopes in any order', () => {
@@ -105,17 +96,15 @@ describe('featured services', () => {
     );
     expect(
       selectFeaturedServices(catalog, LIVE_ROWS).map((s) => s.row.id)
-    ).toEqual(['google-calendar', 'github', 'notion']);
+    ).toEqual(['google-calendar']);
   });
 
   it('never invents a service the catalog does not offer', () => {
-    const catalog = LIVE_CATALOG.filter(
-      (entry) => entry.id !== 'notion' && entry.id !== 'github'
-    );
+    // Production's catalog has no Send Gmail.
+    const catalog = LIVE_CATALOG.filter((entry) => entry.id !== 'google-gmail');
     const rows = catalog.map((entry) => row(entry.id));
     expect(selectFeaturedServices(catalog, rows).map((s) => s.row.id)).toEqual([
       'google-calendar',
-      'google-gmail',
     ]);
     expect(selectFeaturedServices([], [])).toEqual([]);
   });
@@ -125,7 +114,12 @@ describe('featured services', () => {
     const rows = LIVE_ROWS.filter((entry) => entry.id !== 'google-gmail');
     expect(
       selectFeaturedServices(LIVE_CATALOG, rows).map((s) => s.row.id)
-    ).toEqual(['google-calendar', 'github', 'notion']);
+    ).toEqual(['google-calendar']);
+  });
+
+  it('counts contacts as connected once the phone allows them', () => {
+    expect(contactsService(false).row.status).toBe('not-connected');
+    expect(contactsService(true).row.status).toBe('connected');
   });
 });
 
@@ -136,13 +130,12 @@ describe('the built-in list', () => {
       selectFeaturedServices(FIRST_RUN_FALLBACK_CATALOG, rows).map(
         (s) => s.row.id
       )
-    ).toEqual(['google-calendar', 'google-gmail', 'github']);
+    ).toEqual(['google-calendar', 'google-gmail']);
   });
 
-  it('gives each row a name and a logo to show before the catalog loads', () => {
+  it('gives each row a name to show before the catalog loads', () => {
     for (const entry of FIRST_RUN_FALLBACK_CATALOG) {
       expect(entry.displayName).not.toBe('');
-      expect(entry.logoUrl).toMatch(/^https:\/\//);
     }
   });
 });

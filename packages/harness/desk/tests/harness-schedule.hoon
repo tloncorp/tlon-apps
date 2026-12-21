@@ -1,5 +1,6 @@
 /-  c=harness-cron, hh=harness-hand, h=harness, *harness-store
-/+  *test, schedule=harness-schedule, hd=harness-hand, ht=harness-tools, storage=harness-store
+/+  *test, schedule=harness-schedule, hd=harness-hand, ht=harness-tools, storage=harness-store,
+    acp=harness-acp
 |%
 ++  ix
   |=  db=state:hh
@@ -19,6 +20,18 @@
 ++  job
   ^-  schedule:c
   (create:schedule action source ~[%web] ~2026.9.9)
+++  test-only-success-advances-the-checkpoint-and-quiet-checks-keep-the-last-report
+  =/  first  (settled:schedule ~ [%reply (fil 3 8.192 'x')] ~2026.9.9 &)
+  =/  quiet  (settled:schedule first [%silent 'NO_REPLY'] ~2026.9.10 |)
+  ?>  ?&  ?=(^ first)  ?=(^ quiet)  ==
+  ;:  weld
+      (expect !>((lth (met 3 report.u.first) 4.128)))
+      (expect-eq !>(report.u.first) !>(report.u.quiet))
+      (expect-eq !>(~2026.9.10) !>(checked.u.quiet))
+      (expect-eq !>(quiet) !>((settled:schedule quiet [%reply 'partial'] ~2026.9.11 |)))
+      (expect-eq !>(quiet) !>((settled:schedule quiet [%failure 'error'] ~2026.9.11 |)))
+      (expect-eq !>(quiet) !>((settled:schedule quiet [%cancelled 'stop'] ~2026.9.11 |)))
+  ==
 ++  test-maintenance-follows-invalidation-and-the-armed-deadline
   =/  job  job
   =/  jobs  (my ~[[0v1 job]])
@@ -180,7 +193,7 @@
       (expect-eq !>(~2026.9.10..15.00.00) !>(next.second))
       (expect-eq !>(~2026.9.12..15.00.00) !>(next.late))
       %+  expect-eq  !>([%s '-06:00'])
-      !>((~(got by (pairs-of (one-json:schedule 0v1 out *indexed:hh))) 'timezone'))
+      !>((~(got by (pairs-of (one-json:schedule 0v1 out *indexed:hh ~))) 'timezone'))
   ==
 ++  test-offset-job-matches-local-calendar-across-the-date-line
   =/  action  action
@@ -262,7 +275,7 @@
 ++  test-source-binding-scopes-list-results
   =/  job  job
   =/  jobs  (my ~[[0v1 job] [0v2 job(binding 'another-binding')]])
-  =/  result  (list-json:schedule jobs (ix *state:hh) `'source-binding')
+  =/  result  (list-json:schedule jobs (ix *state:hh) `'source-binding' ~)
   ?>  ?=(%a -.result)
   (expect-eq !>(1) !>((lent p.result)))
 ++  test-schedules-strip-recursion-delegation-and-administration
@@ -486,13 +499,13 @@
       (expect-eq !>(%complete) !>(state.done))
       (expect-eq !>(`0) !>(remaining.done))
       %+  expect-eq  !>((numb:enjs:format count))
-      !>((~(got by (pairs-of (one-json:schedule 0v1 saved *indexed:hh))) 'remaining'))
+      !>((~(got by (pairs-of (one-json:schedule 0v1 saved *indexed:hh ~))) 'remaining'))
   ==
 ++  test-json-shows-null-for-a-job-without-a-limit
   =/  job  unlimited-job
   =/  remaining
     |=  job=schedule:c
-    (~(got by (pairs-of (one-json:schedule 0v1 job *indexed:hh))) 'remaining')
+    (~(got by (pairs-of (one-json:schedule 0v1 job *indexed:hh ~))) 'remaining')
   ;:  weld
       (expect-eq !>(`json`~) !>((remaining job)))
       (expect-eq !>(`json`~) !>((remaining (run-times job 120))))
@@ -506,7 +519,7 @@
   =/  done  (run-times job 2)
   =/  remaining
     |=  job=schedule:c
-    (~(got by (pairs-of (one-json:schedule 0v1 job *indexed:hh))) 'remaining')
+    (~(got by (pairs-of (one-json:schedule 0v1 job *indexed:hh ~))) 'remaining')
   ;:  weld
       (expect-eq !>(%complete) !>(state.done))
       (expect-eq !>((numb:enjs:format 0)) !>((remaining done(state %paused))))
@@ -540,4 +553,108 @@
       ::  Monday 2026-03-09 09:00 PDT = 16:00Z
       (expect-eq !>(~2026.3.9..16.00.00) !>(next.second))
   ==
+::  .args with a deliveryMode of .mode.
+++  with-mode
+  |=  [args=json mode=@t]
+  ^-  json
+  ?>  ?=(%o -.args)
+  [%o (~(put by p.args) 'deliveryMode' [%s mode])]
+++  once-args
+  (pairs:enjs:format ~[['at' %s '2026-09-10T10:00:00Z'] ['prompt' %s 'Tidy the notes']])
+++  reminder-args
+  (pairs:enjs:format ~[['at' %s '2026-09-10T10:00:00Z'] ['text' %s 'Stand up']])
+++  test-context-mode-is-only-for-recurring-prompts
+  =/  parse
+    |=  [args=json mode=@t]
+    ?>  ?=(%o -.args)
+    =.  p.args  (~(put by p.args) 'contextMode' [%s mode])
+    (mole |.((isolated:schedule %prompt args |)))
+  ;:  weld
+      (expect !>(!(isolated:schedule %prompt args:action &)))
+      (expect-eq !>(`&) !>((parse args:action 'isolated')))
+      (expect-eq !>(`|) !>((parse args:action 'continuous')))
+      (expect-eq !>(~) !>((parse args:action 'other')))
+      (expect-eq !>(~) !>((parse once-args 'isolated')))
+      (expect !>(!(isolated:schedule %reminder reminder-args |)))
+  ==
+::  A recurring or one-time prompt takes deliveryMode none, announce or
+::  nothing, which posts; any other value is refused.
+++  test-a-prompt-job-takes-a-delivery-mode
+  =/  act  action
+  =/  made
+    |=  [kind=?(%prompt %reminder) args=json]
+    (mule |.(delivery:(create:schedule act(kind kind, args args) source ~ ~2026.9.9)))
+  =/  recurring  args.act
+  ;:  weld
+      (expect-eq !>([%& %announce]) !>((made %prompt recurring)))
+      (expect-eq !>([%& %announce]) !>((made %prompt (with-mode recurring 'announce'))))
+      (expect-eq !>([%& %none]) !>((made %prompt (with-mode recurring 'none'))))
+      (expect-eq !>(|) !>(-:(made %prompt (with-mode recurring 'silent'))))
+      (expect-eq !>([%& %announce]) !>((made %prompt once-args)))
+      (expect-eq !>([%& %none]) !>((made %prompt (with-mode once-args 'none'))))
+      (expect-eq !>(|) !>(-:(made %prompt (with-mode once-args 'quiet'))))
+      (expect-eq !>([%& %announce]) !>((made %reminder reminder-args)))
+      (expect-eq !>([%& %announce]) !>((made %reminder (with-mode reminder-args 'announce'))))
+  ==
+::  A literal reminder's text is its only output, so it cannot be silent.
+++  test-a-reminder-refuses-delivery-mode-none
+  =/  act  action
+  =/  args  (with-mode reminder-args 'none')
+  =/  made  (mule |.((create:schedule act(kind %reminder, args args) source ~ ~2026.9.9)))
+  (expect !>(?=(%| -.made)))
+::  An edit and the job record keep a silent job silent, and its listing
+::  says so beside the last publication's status.
+++  test-a-silent-job-keeps-its-mode-through-an-edit-the-job-record-and-its-listing
+  =/  act  action
+  =/  silent  (create:schedule act(args (with-mode args.act 'none')) source ~ ~2026.9.9)
+  =/  edited  (editable:schedule 0v1 silent (recurring '0 9 * * *' 'UTC') ~2026.9.9)
+  =/  row  (pairs-of (one-json:schedule 0v1 silent *indexed:hh ~))
+  ;:  weld
+      (expect-eq !>(%none) !>(delivery.edited))
+      (expect-eq !>('0 9 * * *') !>(expression.edited))
+      (expect-eq !>(%none) !>(delivery:(job-value:schedule silent)))
+      (expect-eq !>(`[%s 'none']) !>((~(get by row) 'deliveryMode')))
+      (expect-eq !>(`~) !>((~(get by row) 'delivery')))
+      %+  expect-eq  !>(`[%s 'announce'])
+      !>((~(get by (pairs-of (one-json:schedule 0v1 job *indexed:hh ~))) 'deliveryMode'))
+  ==
+::  An ACP client learns from initialize that the scheduler takes a
+::  delivery mode, before it creates a task that posts nothing.
+++  test-tool-limits-apply-to-both-discovery-and-dispatch
+  =/  grants=(list tool-grant:h)  ~[%limited %web %memory-read %lcm-read]
+  =/  defs  (tool-defs:ht grants)
+  ?>  ?=(%a -.defs)
+  =/  names  (silt (turn p.defs def-name:ht))
+  =/  read=tool-call:h  ['id' 'memory' '{"operation":"read"}']
+  =/  save=tool-call:h  ['id' 'memory' '{"operation":"save"}']
+  ;:  weld
+      (expect-eq !>((silt ~['memory' 'web_search' 'http_fetch' 'lcm_read'])) !>(names))
+      (expect !>((call-granted:ht read grants ~)))
+      (expect !>(!(call-granted:ht save grants ~)))
+      (expect !>(!(tool-granted:ht 'lcm_search' grants)))
+      (expect !>(!(tool-granted:ht 'tlon_workspace_list' ~[%limited %tlon])))
+      (expect !>(!(tool-granted:ht 'call_mcp_tool' grants)))
+      (expect !>(!(tool-granted:ht 'calculate' ~[%limited])))
+      (expect-eq !>(`json`[%a ~]) !>((tool-defs:ht ~[%limited])))
+  ==
+++  test-tool-limits-cannot-grant-a-missing-family
+  =/  args  (pairs:enjs:format ~[['toolLimit' %a ~[[%s 'web']]]])
+  =/  denied  (mule |.((limit-tools:schedule args ~[%tlon])))
+  ;:  weld
+      (expect !>(?=(%| -.denied)))
+      %+  expect-eq
+        !>(`(list tool-grant:h)`~[%limited %web])
+      !>((limit-tools:schedule args ~[%web %tlon]))
+  ==
+++  test-initialize-advertises-schedule-capabilities
+  =/  result  ~(acp-initialize-result acp ~zod)
+  ?>  ?=(%o -.result)
+  =/  meta  (~(got by p.result) '_meta')
+  ?>  ?=(%o -.meta)
+  =/  cron  (~(got by p.meta) 'harness/cron')
+  ?>  ?=(%o -.cron)
+  =/  caps=(list @t)  ~['prompt' 'reminder' 'silent' 'tool-limit' 'context-mode']
+  %+  expect-eq
+    !>(`json`[%a (turn caps |=(cap=@t `json`[%s cap]))])
+  !>((~(got by p.cron) 'capabilities'))
 --

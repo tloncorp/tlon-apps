@@ -227,7 +227,6 @@ describe('GroupChannelsScreenView main chat placement', () => {
 
     expect(items.map((item) => item.id)).toEqual([
       general.id,
-      'section-recent',
       notes.id,
       flooring.id,
     ]);

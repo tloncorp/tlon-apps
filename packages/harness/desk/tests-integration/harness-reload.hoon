@@ -105,6 +105,10 @@
 ::  so both run once every agent on the desk has loaded.
 ++  test-reload-keeps-populated-state
   (expect-populated-reload !>(populated:up) expected-current:up)
+::  A save from before schedules had a delivery mode reloads with each
+::  schedule posting its runs and the active one's wake armed, as above.
+++  test-the-delivery-update-keeps-populated-state
+  (expect-populated-reload !>(head-9:up) expected-9:up)
 ::  A save from before corpus records gained tool names and scope stats
 ::  reloads with its scopes queued for rebuild and every other field intact.
 ++  test-the-corpus-update-keeps-populated-state

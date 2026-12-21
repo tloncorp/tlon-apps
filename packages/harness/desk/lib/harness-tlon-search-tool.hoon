@@ -3,7 +3,7 @@
 ::  its newest messages, replies included, as the production CLI runs it.
 /-  cv=chat-ver, dv=channels-ver
 /+  hp=harness-tlon-history-page, hist=harness-tlon-history,
-    club=harness-tlon-club-tool
+    club=harness-tlon-club-tool, authors=harness-tlon-author
 |_  bowl=bowl:gall
 +$  target
   $%  [%ship who=@p]
@@ -32,20 +32,27 @@
   ::  +query:hp validates; native search ignores case, so send it as typed.
   ?>  !=('' (query:hp args))
   =/  needle  (argument:hp args 'query')
+  =/  f  (filters:hp args)
+  =/  keep
+    |=  row=hit
+    (includes:hp f (author-ship:authors author.row) sent.row)
   =/  all  targets
   =/  searched  (scag chat-limit all)
   =/  hits=(list hit)
     %-  zing
     %+  turn  searched
     |=  =target
-    (scag per-chat (sort (search target needle) newer))
+    (scag per-chat (sort (skim (search target needle) keep) newer))
+  =/  shown=(list hit)  (scag hit-limit (sort hits newer))
   %-  pairs:enjs:format
-  :~  ['results' %a (turn (scag hit-limit (sort hits newer)) result)]
+  :~  ['results' %a (turn shown result)]
       ['chats_searched' (numb:enjs:format (lent searched))]
       ['chats_skipped' (numb:enjs:format (sub (lent all) (lent searched)))]
       ['messages_scanned_per_chat' (numb:enjs:format tries)]
       :*  'note'  %s
-          'Newest matches first. Each chat is searched to a fixed depth; use search_history with ship, club or channel to page further back in one chat.'
+          ?:  =(~ shown)
+            'No keyword matches found. A message described by topic may not use those exact words; find the chat with list_channels, list_dms or list_clubs and read it with history(ship OR channel) or club_history(club).'
+          'Newest matches first. Check each hit\'s author against who was asked about; a keyword hit may be the question rather than the answer. For a ship or channel hit, call history_around(ship OR channel, message_id, parent?) for same-level neighbors or history with parent set to a top-level hit\'s message_id for its thread replies; for a club hit, call club_history(club, parent?) or get_club_message. Each chat is searched to a fixed depth; use search_history(ship OR channel, query) or search_club_history(club, query) to page further back in one chat.'
       ==
   ==
 ::

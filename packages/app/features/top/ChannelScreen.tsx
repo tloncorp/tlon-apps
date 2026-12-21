@@ -1,5 +1,7 @@
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
+import { HeaderHeightContext } from '@react-navigation/elements';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as api from '@tloncorp/api';
 import { Story } from '@tloncorp/api/urbit';
@@ -34,13 +36,19 @@ import type {
   RootStackParamList,
 } from '../../navigation/types';
 import { isChannelTab } from '../../navigation/topLevelTabs';
+import { floatingHeaderHeight } from '../../navigation/useFloatingHeaderHeight';
+import { NativeHeaderHostProvider } from '../../navigation/nativeHeaderContext';
+import { useNativeHeaderHost } from '../../navigation/nativeHeaderHost';
+import { useTopLevelTabBarClearance } from '../../navigation/useTopLevelTabBarContentInset';
 import { useRootNavigation, useUsesRootStack } from '../../navigation/utils';
+import { InlineScreenHeaderProvider } from '../../ui/components/ScreenHeader';
 import {
   useOpenScheduledTasks,
   useScheduledTasksEntry,
 } from '../automations/useScheduledTasksEntry';
 import {
   Channel,
+  ChannelLoadingHeader,
   ChatOptionsProvider,
   InviteUsersSheet,
   useIsWindowNarrow,
@@ -51,7 +59,11 @@ import {
 } from '../../ui/contexts/attachment';
 import { ConversationSkeleton } from '../../ui/components/Channel/ConversationSkeleton';
 import { isAgentGroupSetupActive } from '../../ui/components/Channel/postVisibility';
-import { ProjectPanelSwipeArea } from '../../ui/components/ProjectPanel';
+import {
+  ProjectPanelDrawer,
+  usesProjectPanelDrawer,
+} from '../../ui/components/ProjectPanelDrawer';
+import { ProjectPanelContent } from './ProjectPanelContent';
 import { postCursorFor } from './channelCursor';
 import { shouldAutoLoadOlderPosts } from './channelPagination';
 import {
@@ -69,6 +81,14 @@ import { useAgentOnboardingFirstEntry } from './useAgentOnboardingFirstEntry';
 import { useRecoverCursorJump } from './useRecoverCursorJump';
 
 const logger = createDevLogger('ChannelScreen', false);
+
+const MIN_HEADER_HEIGHT = 44;
+/** After a picked channel is drawn, before the panel slides off it. */
+const PANEL_PICK_DRAWN_MS = 50;
+/** The longest the panel waits for a picked channel. */
+const PANEL_PICK_TIMEOUT_MS = 1000;
+/** By when a slide, or a screen pushed over the panel, has finished. */
+const PANEL_COVERED_MS = 600;
 
 type Props = {
   route: RouteProp<
@@ -750,14 +770,30 @@ export default function ChannelScreen(props: Props) {
 
   const chatOptionsNavProps = useChatSettingsNavigation();
   const usesRootStack = useUsesRootStack();
+  const [projectPanelOpen, setProjectPanelOpen] = React.useState(false);
+  // A channel picked in the panel, until the panel has slid away. It stays as
+  // it was over the channel it was picked from, so its rows don't move.
+  const [panelPick, setPanelPick] = React.useState<{
+    to: string;
+    from: string;
+  } | null>(null);
+  // Opening the panel again ends a pick that is still sliding out.
+  const handlePanelOpenChange = useCallback((open: boolean) => {
+    if (open) {
+      setPanelPick(null);
+    }
+    setProjectPanelOpen(open);
+  }, []);
   const openProjectPanel = useCallback(() => {
-    if (groupId) {
+    if (usesProjectPanelDrawer) {
+      handlePanelOpenChange(true);
+    } else if (groupId) {
       navigation.navigate('ProjectPanel', {
         groupId,
         channelId: currentChannelId,
       });
     }
-  }, [currentChannelId, groupId, navigation]);
+  }, [currentChannelId, groupId, handlePanelOpenChange, navigation]);
   const handlePressProjectPin = useCallback(
     (pinned: db.Channel) => {
       if (Platform.OS === 'ios') void store.prefetchChannel(pinned.id);
@@ -843,19 +879,20 @@ export default function ChannelScreen(props: Props) {
     [isTabRoot, navigation, navigationRef]
   );
 
-  const handleMarkRead = useCallback(async () => {
-    if (
-      unreadDidInitialize &&
-      channel &&
-      !channel.isPendingChannel &&
-      channelTracksUnreads
-    ) {
-      store.markChannelRead({
-        id: channel.id,
-        groupId: channel.groupId ?? undefined,
-      });
-    }
-  }, [channel?.type, channel?.id, channel?.groupId, unreadDidInitialize]);
+  // The one place that decides whether this channel can be read now: its
+  // unread snapshot is taken (so the divider holds), it exists on the ship,
+  // and it keeps unread state at all.
+  const shouldMarkRead =
+    unreadDidInitialize &&
+    !!channel &&
+    !channel.isPendingChannel &&
+    channelTracksUnreads;
+  const channelIdForRead = channel?.id;
+  const groupIdForRead = channel?.groupId ?? undefined;
+  const handleMarkRead = useCallback(() => {
+    if (!channelIdForRead) return;
+    store.markChannelRead({ id: channelIdForRead, groupId: groupIdForRead });
+  }, [channelIdForRead, groupIdForRead]);
 
   const handlePressInvite = useCallback(
     (groupId: string) => {
@@ -912,26 +949,147 @@ export default function ChannelScreen(props: Props) {
     [currentChannelId, isTabRoot, routeGroupId, channel?.groupId]
   );
 
-  const waitingForSnapshot = !hasUnreadSnapshot;
+  // With the panel open, a rightward swipe closes it rather than leaving.
+  useEffect(() => {
+    if (isTabRoot || !usesProjectPanelDrawer) return;
+    navigation.setOptions({ gestureEnabled: !projectPanelOpen });
+  }, [isTabRoot, navigation, projectPanelOpen]);
+  const closeProjectPanel = useCallback(() => setProjectPanelOpen(false), []);
+  const isChannelReady = !!channel && hasUnreadSnapshot;
+  // The one writer of this screen's native header: the channel's header and
+  // the panel over it declare what they want, and the panel's layout follows
+  // the header that is actually installed.
+  const { host: nativeHeaderHost, mode: nativeHeaderMode } =
+    useNativeHeaderHost(navigation);
+  const { top: topSafeArea } = useSafeAreaInsets();
+  const reportedHeaderHeight = React.useContext(HeaderHeightContext) ?? 0;
+  const panelTopInset =
+    nativeHeaderMode === 'transparent'
+      ? floatingHeaderHeight(
+          // Not reported yet where the channel before had no native header.
+          Math.max(reportedHeaderHeight, topSafeArea + MIN_HEADER_HEIGHT)
+        )
+      : 0;
+  const handleSelectPanelChannel = useCallback(
+    (picked: db.Channel) => {
+      const params = {
+        channelId: picked.id,
+        groupId: picked.groupId ?? undefined,
+      };
+      if (isTabRoot) {
+        // The main chat stays the tab; the channel goes over it, and the panel
+        // closes once it is covered.
+        navigation.navigate('Channel', params);
+        setTimeout(closeProjectPanel, PANEL_COVERED_MS);
+        return;
+      }
+      // Like a sidebar: the chat under the panel becomes the one picked.
+      setPanelPick({ to: picked.id, from: currentChannelId });
+      navigation.setParams({
+        ...params,
+        selectedPostId: undefined,
+        startDraft: undefined,
+      });
+    },
+    [closeProjectPanel, currentChannelId, isTabRoot, navigation]
+  );
+  // Drawing a channel holds up the slide that would reveal it, so the panel
+  // waits for it, though not forever.
+  const isPickReady = isChannelReady && currentChannelId === panelPick?.to;
+  useEffect(() => {
+    if (!panelPick) return;
+    const timer = setTimeout(
+      closeProjectPanel,
+      isPickReady ? PANEL_PICK_DRAWN_MS : PANEL_PICK_TIMEOUT_MS
+    );
+    return () => clearTimeout(timer);
+  }, [closeProjectPanel, isPickReady, panelPick]);
+  useEffect(() => {
+    if (projectPanelOpen || !panelPick) return;
+    const timer = setTimeout(() => setPanelPick(null), PANEL_COVERED_MS);
+    return () => clearTimeout(timer);
+  }, [panelPick, projectPanelOpen]);
+
+  // Route and group outlast the channel row, which is briefly missing after
+  // another channel is picked.
+  const panelGroupId = groupId ?? (isTabRoot ? undefined : routeGroupId);
+  const panelBottomInset = useTopLevelTabBarClearance();
+  const renderProjectPanel = () =>
+    panelGroupId ? (
+      <InlineScreenHeaderProvider value={nativeHeaderMode === 'hidden'}>
+        <ProjectPanelContent
+          groupId={panelGroupId}
+          channelId={panelPick?.from ?? currentChannelId}
+          selectedChannelId={panelPick?.to ?? currentChannelId}
+          navigation={navigation}
+          onBack={closeProjectPanel}
+          onSelectChannel={handleSelectPanelChannel}
+          ownsHeader={projectPanelOpen}
+          topInset={panelTopInset}
+          bottomInset={panelBottomInset}
+        />
+      </InlineScreenHeaderProvider>
+    ) : null;
+
+  const withProjectPanel = (content: React.ReactNode) => (
+    <NativeHeaderHostProvider value={nativeHeaderHost}>
+      {usesProjectPanelDrawer && usesRootStack ? (
+        <ProjectPanelDrawer
+          enabled={!!project?.panel}
+          open={projectPanelOpen}
+          onOpenChange={handlePanelOpenChange}
+          renderPanel={renderProjectPanel}
+        >
+          {content}
+        </ProjectPanelDrawer>
+      ) : (
+        content
+      )}
+    </NativeHeaderHostProvider>
+  );
+
   const holdPosts =
-    waitingForSnapshot || (isInitialFillPending && !showingPreview);
-  if (!channel || (waitingForSnapshot && !isIosChat)) {
-    if (Platform.OS === 'ios') return <ConversationSkeleton fullScreen />;
-    return (
-      <View
-        flex={1}
-        alignItems="center"
-        justifyContent="center"
-        testID="ConversationLoading"
-        accessibilityRole="progressbar"
-        accessibilityLabel="Loading conversation"
-      >
-        <LoadingSpinner />
-      </View>
+    !hasUnreadSnapshot || (isInitialFillPending && !showingPreview);
+  if (!channel || (!isChannelReady && !isIosChat)) {
+    return withProjectPanel(
+      <>
+        {channel?.groupId ? (
+          <ChannelLoadingHeader
+            channel={channel}
+            group={group}
+            goBack={
+              isWindowNarrow && !isTabRoot
+                ? navigationRef.current.goBack
+                : undefined
+            }
+            goToChatDetails={handleChatDetailsPressed}
+            goToSearch={navigateToSearch}
+            goToScheduledTasks={
+              scheduledTasks.visible ? handleGoToScheduledTasks : undefined
+            }
+            isProjectMainChat={isProjectMainChat}
+            projectPanel={project?.panel}
+          />
+        ) : null}
+        {Platform.OS === 'ios' ? (
+          <ConversationSkeleton fullScreen={!channel?.groupId} />
+        ) : (
+          <View
+            flex={1}
+            alignItems="center"
+            justifyContent="center"
+            testID="ConversationLoading"
+            accessibilityRole="progressbar"
+            accessibilityLabel="Loading conversation"
+          >
+            <LoadingSpinner />
+          </View>
+        )}
+      </>
     );
   }
 
-  return (
+  return withProjectPanel(
     <ChatOptionsProvider
       initialChat={initialChat}
       parentGroupId={channel.groupId ?? undefined}
@@ -940,84 +1098,80 @@ export default function ChannelScreen(props: Props) {
     >
       <ScopedAttachmentProvider key={currentChannelId} id={currentChannelId}>
         <EditingAttachmentProvider postId={editingPost?.id}>
-          {/* A leftward swipe pushes the channels page, as the header button
-              does; it comes in on its own once pushed. */}
-          <ProjectPanelSwipeArea
-            onOpen={project?.panel ? openProjectPanel : undefined}
-          >
-            <Channel
-              key={currentChannelId}
-              channel={channel}
-              initialChannelUnread={
-                clearedCursor || cursorPostIsHidden
-                  ? undefined
-                  : initialChannelUnread
-              }
-              showingPreview={showingPreview}
-              onFirstScreenShown={
-                showingPreview ? undefined : handleFirstScreenShown
-              }
-              isLoadingPosts={
-                isLoadingPosts || (isIosChat ? holdPosts : isInitialFillPending)
-              }
-              showConversationSkeleton={
-                isIosChat &&
-                cachedPageChannelId !== currentChannelId &&
-                !firstScreenShown &&
-                !postsQueryNeverRuns &&
-                !postsQuery.isError &&
-                (holdPosts || !!filteredPosts?.length) &&
-                !usesCursor
-              }
-              loadPostsError={postsQuery.error}
-              hasNewerPosts={postsQuery.hasPreviousPage}
-              // An older page that failed may never arrive.
-              hasOlderPosts={postsQuery.hasNextPage && !postsQuery.isError}
-              group={group}
-              groupIsLoading={groupIsLoading}
-              posts={holdPosts ? null : (filteredPosts ?? null)}
-              selectedPostId={
-                clearedCursor || cursorPostIsHidden ? undefined : selectedPostId
-              }
-              goBack={navigationRef.current.goBack}
-              isTopLevelTab={isTabRoot}
-              suppressEmptyState={agentGroupSetupActive}
-              suppressAnimatedSendScroll={agentGroupSetupActive}
-              pendingThinkingLabel={pendingThinkingLabel}
-              goToPost={navigateToPost}
-              goToMediaViewer={navigateToImage}
-              goToChatDetails={handleChatDetailsPressed}
-              goToSearch={navigateToSearch}
-              goToScheduledTasks={
-                scheduledTasks.visible ? handleGoToScheduledTasks : undefined
-              }
-              goToContextLensRuns={navigateToContextLensRuns}
-              goToContextLensRun={navigateToContextLensRun}
-              goToDm={handleGoToDm}
-              goToUserProfile={handleGoToUserProfile}
-              goToGroupSettings={handleGoToGroupSettings}
-              onLoadNewerPosts={loadNewer}
-              // While the screen is filling, its auto-load effect owns paging.
-              // A single preview row is always inside the top boundary.
-              onLoadOlderPosts={showingPreview ? undefined : loadOlder}
-              onPressRef={navigateToRef}
-              markRead={handleMarkRead}
-              onGroupAction={performGroupAction}
-              storeDraft={storeDraft}
-              clearDraft={clearDraft}
-              getDraft={getDraft}
-              editingPost={editingPost}
-              onPressDelete={handleDeletePost}
-              onPressRetrySend={handleRetrySend}
-              onPressRetryLoad={postsQuery.refetch}
-              setEditingPost={setEditingPost}
-              negotiationMatch={negotiationStatus.matchedOrPending}
-              startDraft={startDraft}
-              onPressScrollToBottom={handleScrollToBottom}
-              project={project}
-              contentMaxWidth={props.contentMaxWidth}
-            />
-          </ProjectPanelSwipeArea>
+          <Channel
+            key={currentChannelId}
+            channel={channel}
+            initialChannelUnread={
+              clearedCursor || cursorPostIsHidden
+                ? undefined
+                : initialChannelUnread
+            }
+            showingPreview={showingPreview}
+            onFirstScreenShown={
+              showingPreview ? undefined : handleFirstScreenShown
+            }
+            isLoadingPosts={
+              isLoadingPosts || (isIosChat ? holdPosts : isInitialFillPending)
+            }
+            showConversationSkeleton={
+              isIosChat &&
+              cachedPageChannelId !== currentChannelId &&
+              !firstScreenShown &&
+              !postsQueryNeverRuns &&
+              !postsQuery.isError &&
+              (holdPosts || !!filteredPosts?.length) &&
+              !usesCursor
+            }
+            loadPostsError={postsQuery.error}
+            hasNewerPosts={postsQuery.hasPreviousPage}
+            // An older page that failed may never arrive.
+            hasOlderPosts={postsQuery.hasNextPage && !postsQuery.isError}
+            group={group}
+            groupIsLoading={groupIsLoading}
+            posts={holdPosts ? null : (filteredPosts ?? null)}
+            selectedPostId={
+              clearedCursor || cursorPostIsHidden ? undefined : selectedPostId
+            }
+            goBack={navigationRef.current.goBack}
+            isTopLevelTab={isTabRoot}
+            isCovered={projectPanelOpen}
+            suppressEmptyState={agentGroupSetupActive}
+            suppressAnimatedSendScroll={agentGroupSetupActive}
+            pendingThinkingLabel={pendingThinkingLabel}
+            goToPost={navigateToPost}
+            goToMediaViewer={navigateToImage}
+            goToChatDetails={handleChatDetailsPressed}
+            goToSearch={navigateToSearch}
+            goToScheduledTasks={
+              scheduledTasks.visible ? handleGoToScheduledTasks : undefined
+            }
+            goToContextLensRuns={navigateToContextLensRuns}
+            goToContextLensRun={navigateToContextLensRun}
+            goToDm={handleGoToDm}
+            goToUserProfile={handleGoToUserProfile}
+            goToGroupSettings={handleGoToGroupSettings}
+            onLoadNewerPosts={loadNewer}
+            // While the screen is filling, its auto-load effect owns paging.
+            // A single preview row is always inside the top boundary.
+            onLoadOlderPosts={showingPreview ? undefined : loadOlder}
+            onPressRef={navigateToRef}
+            markRead={handleMarkRead}
+            shouldMarkRead={shouldMarkRead}
+            onGroupAction={performGroupAction}
+            storeDraft={storeDraft}
+            clearDraft={clearDraft}
+            getDraft={getDraft}
+            editingPost={editingPost}
+            onPressDelete={handleDeletePost}
+            onPressRetrySend={handleRetrySend}
+            onPressRetryLoad={postsQuery.refetch}
+            setEditingPost={setEditingPost}
+            negotiationMatch={negotiationStatus.matchedOrPending}
+            startDraft={startDraft}
+            onPressScrollToBottom={handleScrollToBottom}
+            project={project}
+            contentMaxWidth={props.contentMaxWidth}
+          />
         </EditingAttachmentProvider>
       </ScopedAttachmentProvider>
       {!isWindowNarrow && (

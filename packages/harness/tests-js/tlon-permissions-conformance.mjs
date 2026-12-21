@@ -35,7 +35,8 @@ try {
   console.log('Native and hosted permissions share revision-checked state: PASS')
 
   // Messenger's bot settings send the rules the owner did not touch with the
-  // ship list they loaded, beside the three edited lists.
+  // ship list they loaded, beside the edited DM and default lists and the
+  // group invite list as loaded.
   const fenced = 'chat/~nec/private'
   const channels = [
     { channel: fenced, response: 'mentions', everyone: false },
@@ -50,7 +51,7 @@ try {
   assert.deepEqual(settings.channelRules[fenced], { mode: 'allowlist', allowedShips: settings.dmAllowlist })
   const ships = [...settings.dmAllowlist, addition]
   const changed = await hosted('hosted-chat-config', {
-    ...settings, dmAllowlist: ships, defaultAuthorizedShips: ships, groupInviteAllowlist: ships,
+    ...settings, dmAllowlist: ships, defaultAuthorizedShips: ships,
   })
   assert.equal(changed.status, 200, JSON.stringify(changed.body))
   assert.deepEqual(new Set(changed.body.dmAllowlist), new Set(ships))

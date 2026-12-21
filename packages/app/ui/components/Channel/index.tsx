@@ -300,6 +300,8 @@ interface ChannelProps {
    * and the floating tab bar would otherwise cover its message input.
    */
   isTopLevelTab?: boolean;
+  /** Something drawn over the channel, such as the workspace panel, hides it. */
+  isCovered?: boolean;
   suppressEmptyState?: boolean;
   suppressAnimatedSendScroll?: boolean;
   pendingThinkingLabel?: string;
@@ -320,6 +322,12 @@ interface ChannelProps {
   loadPostsError?: Error | null;
   onPressRef: (channel: db.Channel, post: db.Post) => void;
   markRead: () => void;
+  /**
+   * Whether a read sent now would go through. The host owns this, so a read
+   * is never tried while it can't be sent: the try would count as made and
+   * not be repeated until new activity.
+   */
+  shouldMarkRead: boolean;
   onGroupAction: (action: GroupPreviewAction, group: db.Group) => void;
   storeDraft: (
     draft: JSONContent,
@@ -354,6 +362,7 @@ export function Channel({
   groupIsLoading,
   goBack,
   isTopLevelTab,
+  isCovered,
   contentMaxWidth,
   suppressEmptyState,
   suppressAnimatedSendScroll,
@@ -374,6 +383,7 @@ export function Channel({
   showConversationSkeleton,
   loadPostsError,
   markRead,
+  shouldMarkRead,
   onPressRef,
   onGroupAction,
   storeDraft,
@@ -411,7 +421,7 @@ export function Channel({
   const canRead = utils.useCanRead(channel, currentUserId);
   const isNarrow = useIsWindowNarrow();
   const tabBarClearance = useTopLevelTabBarClearance();
-  const inView = useIsFocused();
+  const inView = useIsFocused() && !isCovered;
   const collectionRef = useRef<PostCollectionHandle>(null);
   const orientationCompletePostId = useMemo(
     () => findAgentOnboardingOrientationCompletePostId(posts, groupAgentId),
@@ -661,7 +671,12 @@ export function Channel({
   useMarkReadInView({
     // Only mark as read when user is actively using the app (not idle)
     // This prevents auto-marking on desktop when user is AFK
-    canMarkRead: hasUnreadActivity && hasLoaded && inView && isUserActive,
+    canMarkRead:
+      shouldMarkRead &&
+      hasUnreadActivity &&
+      hasLoaded &&
+      inView &&
+      isUserActive,
     inView,
     stamp: currentReadAttemptStamp,
     markRead,

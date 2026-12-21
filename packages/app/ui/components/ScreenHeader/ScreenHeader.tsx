@@ -94,6 +94,8 @@ const androidNativeTitleHeight = 56;
 
 export const InlineScreenHeaderProvider = InlineScreenHeaderContext.Provider;
 
+export { NativeHeaderPausedProvider as ScreenHeaderPausedProvider } from '../../../navigation/nativeHeaderContext';
+
 export const ScreenHeaderComponent = ({
   children,
   title,

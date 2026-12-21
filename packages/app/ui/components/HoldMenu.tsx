@@ -1,14 +1,7 @@
-import {
-  Icon,
-  type IconType,
-  Pressable,
-  Text,
-  triggerHaptic,
-} from '@tloncorp/ui';
+import { Icon, Pressable, Text, triggerHaptic } from '@tloncorp/ui';
 import {
   type ComponentRef,
   Fragment,
-  type ReactNode,
   useCallback,
   useEffect,
   useRef,
@@ -20,20 +13,15 @@ import {
   Pressable as RNPressable,
   View as RNView,
   StyleSheet,
-  type ViewStyle,
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { View, useTheme } from 'tamagui';
 
 import { useIsDarkMode } from '../../hooks/useDarkMode';
+import type { HoldMenuProps } from './HoldMenu.types';
 
-export interface HoldMenuItem {
-  key: string;
-  title: string;
-  icon: IconType;
-  onPress: () => void;
-}
+export type { HoldMenuItem } from './HoldMenu.types';
 
 const MENU_RADIUS = 16;
 const MENU_ROW_HEIGHT = 48;
@@ -97,20 +85,7 @@ export function HoldMenu({
   liftedRadius,
   style,
   children,
-}: {
-  items: HoldMenuItem[];
-  align: 'center' | 'end';
-  /** Between what was held and the menu. */
-  gap: number;
-  menuWidth: number;
-  /** What was held, drawn again over the dimmed screen. */
-  renderLifted: () => ReactNode;
-  /** Trims the lifted copy on each side. */
-  liftedInset?: { horizontal: number; vertical: number };
-  liftedRadius: number;
-  style?: ViewStyle;
-  children: (open: (() => void) | undefined) => ReactNode;
-}) {
+}: HoldMenuProps) {
   const anchorRef = useRef<ComponentRef<typeof RNView>>(null);
   const [anchor, setAnchor] = useState<Rect | null>(null);
   const afterClose = useRef<(() => void) | null>(null);

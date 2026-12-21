@@ -75,6 +75,12 @@ try {
 
   const standalone = await createBook({ title: `${slug}-solo` })
   let target = { notebook: standalone.notebook, folder_id: standalone.root_folder_id }
+  const missing = { notebook: `${ship}/missing-${slug}` }
+  for (const action of ['get_notebook', 'list_notes', 'list_folders', 'list_notebook_members']) {
+    assert.match(await invoke(action, missing, 'error'), /^error: this ship has not joined that notebook/)
+  }
+  assert.match(await invoke('get_note', { ...target, note_id: '999' }, 'error'), /^error: that note is not there/)
+  assert.match(await invoke('get_note', { ...target, note_id: 'bad' }, 'error'), /^error: invalid_arg\(note_id\).*list_notes/)
   const members = await invoke('list_notebook_members', { notebook: target.notebook }, 'read')
   assert.ok(members.items.some((m) => m.ship === ship && m.role === 'owner'))
   assert.deepEqual((await invoke('list_notebook_members', { notebook: target.notebook, offset: '100' }, 'read')).items, [])
@@ -83,23 +89,59 @@ try {
   assert.equal((await invoke('get_notebook', { notebook: target.notebook }, 'read')).visibility, 'public')
   await invoke('set_notebook_visibility', { notebook: target.notebook, visibility: 'private', confirm: target.notebook }, 'saved')
 
+  for (const action of ['create_folder', 'create_note']) {
+    assert.match(await invoke(action, { ...target, folder_id: '999', title: 'Missing parent' }, 'error'), /^error: not_found\(folder\)/)
+  }
+
   const tree = JSON.stringify([{ type: 'note', title: 'Root note', text: 'α👍 **Markdown**' }, { type: 'folder', title: 'Nested', children: [{ type: 'note', title: 'Child note', text: 'nested\nbody' }] }])
+  assert.match(await invoke('plan_notes_import', { ...missing, tree }, 'error'), /^error: this ship has not joined that notebook/)
   let plan = await invoke('plan_notes_import', { ...target, tree }, 'read')
   assert.equal(plan.notes, 2); assert.equal(plan.folders, 1)
   await invoke('import_notes', { ...target, tree, revision: plan.revision, confirm: 'wrong' }, 'error')
   await invoke('import_notes', { ...target, tree, revision: '0v0', confirm: plan.confirm }, 'error')
-  await invoke('plan_notes_import', { ...target, folder_id: '999.999', tree }, 'error')
-  await invoke('plan_notes_import', { ...target, tree: '[{"type":"note","title":"Missing body"}]' }, 'error')
-  await invoke('import_notes', { ...target, tree, revision: plan.revision, confirm: plan.confirm }, 'saved')
+  assert.match(await invoke('plan_notes_import', { ...target, folder_id: '999.999', tree }, 'error'), /^error: not_found\(folder\)/)
+  for (const action of ['plan_notes_import', 'import_notes']) {
+    const params = { ...target, revision: plan.revision, confirm: plan.confirm }
+    assert.match(await invoke(action, { ...params, tree: '[{' }, 'error'), /tree is not valid JSON/)
+    assert.match(await invoke(action, { ...params, tree: '[{"type":"note","title":"Missing body"}]' }, 'error'), /tree must be a nonempty array/)
+  }
+  const imported = await invoke('import_notes', { ...target, tree, revision: plan.revision, confirm: plan.confirm }, 'read')
   await invoke('import_notes', { ...target, tree, revision: plan.revision, confirm: plan.confirm }, 'error')
   let folders = (await invoke('list_folders', { notebook: target.notebook }, 'read')).items
   let notes = (await invoke('list_notes', { notebook: target.notebook }, 'read')).items
+  assert.equal(imported.count, 2)
+  assert.deepEqual(imported.notes, ['Root note', 'Child note'].map((title) => {
+    const { note_id, revision } = notes.find((note) => note.title === title)
+    return { note_id, revision }
+  }))
+  assert.match(await invoke('search_notes', { query: '   ' }, 'error'), /^error: invalid_arg\(query\)/)
+  assert.match(await invoke('search_notes', { query: 'Child', notebook: 'bad' }, 'error'), /^error: invalid_arg\(notebook\).*list_notebooks/)
+  assert.match(await invoke('search_notes', { query: 'Child', cursor: 'bad' }, 'error'), /^error: invalid_arg\(cursor\).*next_cursor/)
+  assert.match(await invoke('get_notebook', { notebook: 'bad' }, 'error'), /^error: invalid_arg\(notebook\).*list_notebooks/)
+  const titles = await invoke('search_notes', { notebook: target.notebook, query: 'cHiLd' }, 'read')
+  assert.deepEqual(titles.items.map((hit) => hit.note_id), [imported.notes[1].note_id])
+  const bodies = await invoke('search_notes', { query: 'nested\nBODY' }, 'read')
+  assert.ok(bodies.items.some((hit) => hit.notebook === target.notebook && hit.note_id === imported.notes[1].note_id))
   const nested = folders.find((f) => f.name === 'Nested'), child = notes.find((n) => n.title === 'Child note')
   assert.equal(child.folder_id, nested.folder_id)
+  const parent = { ...target, folder_id: nested.folder_id }
+  await invoke('create_folder', { ...parent, title: 'Subfolder' }, 'saved')
+  const sub = (await invoke('list_folders', { notebook: target.notebook }, 'read')).items.find((f) => f.name === 'Subfolder')
+  assert.equal(sub.parent_folder_id, nested.folder_id)
+  assert.match(await invoke('move_folder', { ...parent, new_parent: sub.folder_id }, 'error'), /^error: cycle/)
+  assert.match(await invoke('move_folder', { ...parent, new_parent: '999' }, 'error'), /^error: not_found\(folder\)/)
+  await invoke('move_folder', { ...target, folder_id: sub.folder_id, new_parent: target.folder_id }, 'saved')
+  const childTarget = { notebook: target.notebook, note_id: child.note_id }
+  assert.match(await invoke('delete_folder', { ...target, folder_id: nested.folder_id, confirm: nested.folder_id }, 'error'), /^error: folder_not_empty.*recursive/)
+  assert.match(await invoke('delete_note', { ...childTarget, confirm: '999' }, 'error'), /^error: confirmation_mismatch/)
+  assert.match(await invoke('get_note', { ...target, note_id: child.note_id, revision: '999' }, 'error'), /^error: that revision is not there/)
   assert.equal((await invoke('get_note', { notebook: target.notebook, note_id: child.note_id }, 'read')).body.text, 'nested\nbody')
   plan = await invoke('plan_notes_import', { ...target, tree }, 'read')
-  await invoke('create_note', { ...target, title: 'Concurrent change', text: '' }, 'saved')
+  await invoke('create_note', { ...target, title: 'Concurrent change', text: '' }, 'read')
   await invoke('import_notes', { ...target, tree, revision: plan.revision, confirm: plan.confirm }, 'error')
+
+  await invoke('delete_note', { ...childTarget, confirm: child.note_id }, 'saved')
+  assert.match(await invoke('edit_note', { ...childTarget, revision: child.revision, text: 'Edit' }, 'error'), /^error: not_found\(note\).*deleted/)
 
   // Seed >64 roots to exercise resumable batching, independent of the 20-row history tool.
   for (let i = 0; i < 66; i++) await seed(`Entry ${i}`, [{ inline: [`Body ${i} `, { bold: ['rich'] }] }])
@@ -150,9 +192,20 @@ try {
   assert.equal(Object.keys((await nativePosts()).posts).length, 66, 'source preserved')
   notes = (await invoke('list_notes', target, 'read')).items
   assert.equal(notes.length, 66)
+  const search = { notebook: target.notebook, query: 'Entry' }
+  const page = await invoke('search_notes', search, 'read')
+  assert.ok(page.next_cursor)
+  const cursor = page.next_cursor
+  assert.match(await invoke('search_notes', { ...search, query: 'other', cursor }, 'error'), /^error: invalid_arg\(cursor\)/)
+  const next = await invoke('search_notes', { ...search, cursor }, 'read')
+  assert.equal(new Set([...page.items, ...next.items].map(hit => hit.note_id)).size, 66)
   const first = notes.find((n) => n.title === 'Entry 0')
   const copied = await invoke('get_note', { ...target, note_id: first.note_id }, 'read')
   assert.ok(copied.body.text.includes('Body 0 **rich**'))
+  assert.match(await invoke('get_note', { ...target, note_id: first.note_id, offset: 'bad' }, 'error'), /^error: invalid_arg\(offset\).*next_offset/)
+  const edit = { ...target, note_id: first.note_id, text: 'Invalid edit' }
+  assert.match(await invoke('edit_note', edit, 'error'), /^error: missing required argument "revision".*get_note/)
+  assert.match(await invoke('edit_note', { ...edit, revision: 'bad' }, 'error'), /^error: invalid_arg\(revision\).*get_note/)
   assert.ok(copied.body.text.includes(`Originally posted by ${ship}`))
   assert.ok(copied.body.text.includes(`/1/chan/${channel}/note/`))
   await invoke('edit_note', { ...target, note_id: first.note_id, revision: first.revision, text: copied.body.text.replace('Body 0', 'Edited copy') }, 'saved')

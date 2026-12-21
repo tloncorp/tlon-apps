@@ -3,7 +3,7 @@
 ++  get
   |=  [object=json key=@t]
   ^-  (unit json)
-  ?.  ?=(%o -.object)  ~
+  ?.  ?=([%o *] object)  ~
   (~(get by p.object) key)
 ::
 ++  str

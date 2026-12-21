@@ -39,22 +39,32 @@
     [at ?:(?=(%| -.value) ~ `(dm-post:hp +.value))]
       %channel
     ?^  parent.to
-      =/  page=paged-posts:v9:dv
-        .^  paged-posts:v9:dv  %gx
-          %+  weld  (channel-posts:read-path %v4 nest.to)
-          /older/(scot %ud +(u.parent.to))/1/outline/channel-posts-4
+      ::  A thread reads at %v5, the first version whose replies carry
+      ::  their blob, its parent with them.
+      =/  page=paged-posts:v10:dv
+        .^  paged-posts:v10:dv  %gx
+          %+  weld  (channel-posts:read-path %v5 nest.to)
+          /older/(scot %ud +(u.parent.to))/1/outline/channel-posts-5
         ==
       ::  The exclusive upper bound selects the parent at its exact post ID.
-      =/  parent  (get:on-posts:v9:dv posts.page u.parent.to)
+      =/  parent  (get:on-posts:v10:dv posts.page u.parent.to)
       ?>  ?=([~ %& *] parent)
+      =/  post  +.u.parent
       =/  target=path
         %+  weld
-          (channel-replies:read-path %v4 nest.to u.parent.to)
-        (weld window /channel-replies-4)
-      =/  =replies:v9:dv  .^(replies:v9:dv %gx target)
-      :-  `(channel-post:hp +.u.parent)
-      %+  turn  (tap:on-replies:v9:dv replies)
-      |=  [at=@da value=(may:v9:dv reply:v9:dv)]
+          (channel-replies:read-path %v5 nest.to u.parent.to)
+        (weld window /channel-replies-5)
+      =/  =replies:v10:dv  .^(replies:v10:dv %gx target)
+      :-  %-  some
+          %:  make-message-blob:hp
+            (scot %da id:-.post)
+            author:+.+.post
+            sent:+.+.post
+            content:+.+.post
+            blob:+.+.post
+          ==
+      %+  turn  (tap:on-replies:v10:dv replies)
+      |=  [at=@da value=(may:v10:dv reply:v10:dv)]
       ^-  row:hp
       [at ?:(?=(%| -.value) ~ `(channel-reply:hp +.value))]
     =/  target=path
@@ -67,6 +77,8 @@
     |=  [at=@da value=(may:v9:dv post:v9:dv)]
     ^-  row:hp
     [at ?:(?=(%| -.value) ~ `(channel-post:hp +.value))]
+      %notes
+    [~ ~]
   ==
 ::  Whether a channel message's own author has a bot profile.
 ++  bot-author
@@ -128,6 +140,8 @@
     ?~  reply  ~
     ?:  ?=(%| -.u.reply)  `[| author.u.reply ~ ~]
     `[& author content reacts]:+.u.reply
+      %notes
+    ~
   ==
 ::  +dm-at: the DM message with .who stored at .at, with its replies when
 ::  .mode is %heavy; ~ when %chat lacks the DM or the message
@@ -147,6 +161,33 @@
       /older/(scot %ud +(at))/1/[mode]/chat-paged-writs-4
     ==
   (get:on:writs:v7:cv writs.page at)
+::  +dm-live: whether %chat holds a live DM message with .who whose durable
+::  id is .id, wherever it stored it
+::
+::    The existence scry finds the message by that id without crashing on a
+::    miss, but answers for a deleted message too. The page around the
+::    message, with no neighbors, tells the two apart; for an id %chat
+::    lacks it comes under another mark, so it is read only after the
+::    existence scry.
+::
+++  dm-live
+  |=  [who=@p id=[@p @da]]
+  ^-  ?
+  =/  base=path  /(scot %p our.bowl)/chat/(scot %da now.bowl)
+  ?.  .^(? %gu (snoc base %$))  |
+  ?.  .^(? %gu (weld base /dm/(scot %p who)))  |
+  =/  key=path  /(scot %p -.id)/(scot %ud +.id)
+  ?.  .^(? %gu :(weld base /dm/(scot %p who)/writs/writ/id key))  |
+  =/  page=paged-writs:v7:cv
+    .^  paged-writs:v7:cv  %gx
+      ;:  weld
+        (dm-writs:read-path who)
+        /around
+        key
+        /0/light/chat-paged-writs-4
+      ==
+    ==
+  ?=([[@ %& *] ~] (tap:on:writs:v7:cv writs.page))
 ::  The current text of one channel post or reply, or ~ when local
 ::  %channels lacks it or it was deleted. Reads as +bot-author does.
 ++  channel-text

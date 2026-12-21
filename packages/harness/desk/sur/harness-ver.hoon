@@ -1198,4 +1198,44 @@
       ==
     --
   --
+::  The types of state-10. A schedule says whether a run's reply is posted.
+++  v9
+  |%
+  ++  cron
+    |%
+    +$  pattern
+      $:  minutes=(set @ud)
+          hours=(set @ud)
+          days=(set @ud)
+          months=(set @ud)
+          weekdays=(set @ud)
+          any-day=?
+          any-weekday=?
+      ==
+    +$  job
+      $:  kind=?(%prompt %reminder)
+          timezone=@t
+          destination=@t
+          sid=@t
+          run-sid=@t
+          expression=@t
+          pattern=pattern
+          prompt=@t
+          tools=(list tool-grant:h:v1)
+          next=@da
+          remaining=(unit @ud)
+          state=?(%active %paused %cancelled %complete)
+          reason=@t
+          last=(unit @uv)
+          delivery=?(%announce %none)
+      ==
+    +$  schedule
+      $:  binding=@t
+          actor=@t
+          hand=@t
+          fingerprint=@uvH
+          job
+      ==
+    --
+  --
 --
