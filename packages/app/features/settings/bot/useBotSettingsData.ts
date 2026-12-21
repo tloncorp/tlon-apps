@@ -32,6 +32,7 @@ import {
   normalizeMoonName,
   normalizeProviderConfig,
   normalizeTlonbotConfig,
+  providerConfigAfterWrite,
   toBackendModel,
 } from './helpers';
 import {
@@ -81,10 +82,12 @@ export function useBotSettingsQueries() {
   // the bot is ready and we have data. Inlined per query so react-query's
   // data-type inference stays intact.
   const providerConfigQuery = useQuery({
-    queryKey: ['tlonbot', 'provider-config', hostingUserId],
+    queryKey: ['tlonbot', 'provider-config', hostingUserId, ship],
     queryFn: async () =>
-      normalizeProviderConfig(await api.getTlawnProviderKeys(hostingUserId)),
-    enabled: Boolean(hostingUserId) && isFocused,
+      normalizeProviderConfig(
+        await api.getTlawnProviderKeys(hostingUserId, ship)
+      ),
+    enabled: Boolean(hostingUserId && ship) && isFocused,
     // This can 409/504 while tlawn is starting. Since draft readiness gates on
     // its success, poll until it resolves instead of getting stuck in an error
     // state after the default retries (matching the other tlawn queries).
@@ -389,9 +392,9 @@ export function useBotSettingsMutations() {
 
   const setProviderConfig = useCallback(
     (data: api.TlawnProviderConfigInfo) => {
-      queryClient.setQueryData(
-        ['tlonbot', 'provider-config', hostingUserId],
-        normalizeProviderConfig(data)
+      queryClient.setQueriesData<api.TlawnProviderConfigInfo>(
+        { queryKey: ['tlonbot', 'provider-config', hostingUserId] },
+        (current) => current && providerConfigAfterWrite(data, current)
       );
     },
     [queryClient, hostingUserId]

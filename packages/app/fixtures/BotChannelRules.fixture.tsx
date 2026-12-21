@@ -54,7 +54,7 @@ const config = normalizeTlonbotConfig({
 function seedBotQueries() {
   queryClient.setQueryData(['tlonbot', 'ready', SHIP], true);
   queryClient.setQueryData(
-    ['tlonbot', 'provider-config', ''],
+    ['tlonbot', 'provider-config', '', SHIP],
     normalizeProviderConfig({})
   );
   queryClient.setQueryData(['tlonbot', 'settings', SHIP], config);

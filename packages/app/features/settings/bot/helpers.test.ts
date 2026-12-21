@@ -26,6 +26,7 @@ import {
   normalizeChannelRuleKey,
   normalizeMoonName,
   normalizeProviderConfig,
+  providerConfigAfterWrite,
   normalizeShip,
   normalizeShipList,
   normalizeTlonbotConfig,
@@ -109,6 +110,31 @@ describe('channel rule keys', () => {
 });
 
 describe('provider config', () => {
+  it('keeps the selected ship’s preset when an account edit returns fleet defaults', () => {
+    const saved = normalizeProviderConfig({
+      keys: { openrouter: 'masked' },
+      models: [
+        { provider: 'openrouter', model: 'vendor/custom', primary: true },
+        { provider: 'basic', model: 'vendor/fleet' },
+      ],
+      defaultModels: { primaryModel: 'vendor/fleet', fallbackModels: [] },
+    });
+    const internal = normalizeProviderConfig({
+      defaultModels: {
+        primaryModel: 'vendor/internal',
+        fallbackModels: ['vendor/backup'],
+      },
+    });
+    const updated = providerConfigAfterWrite(saved, internal);
+    expect(updated.defaultModels).toEqual(internal.defaultModels);
+    expect(updated.keys).toEqual(saved.keys);
+    expect(updated.models.map((entry) => entry.model)).toEqual([
+      'vendor/custom',
+      'vendor/internal',
+    ]);
+    expect(providerConfigAfterWrite(saved, saved)).toEqual(saved);
+  });
+
   it('normalizes provider config and legacy default key field', () => {
     expect(normalizeProviderConfig(null)).toEqual({
       keys: {},

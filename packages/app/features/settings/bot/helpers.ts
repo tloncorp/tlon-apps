@@ -308,6 +308,26 @@ export const normalizeProviderConfig = (
   browserService: raw?.browserService === 'kernel' ? 'kernel' : 'steel',
 });
 
+// Writes return the owner's fleet preset. Each ship keeps its own resolved
+// Basic models while sharing the account's credentials and selections.
+export function providerConfigAfterWrite(
+  saved: TlawnProviderConfigInfo,
+  current: TlawnProviderConfigInfo
+): TlawnProviderConfigInfo {
+  const config = normalizeProviderConfig(saved);
+  const { defaultModels } = current;
+  if (!defaultModels) return config;
+  return {
+    ...config,
+    defaultModels,
+    models: config.models.map((entry) =>
+      entry.provider === BASIC_PROVIDER_ID
+        ? { ...entry, model: defaultModels.primaryModel }
+        : entry
+    ),
+  };
+}
+
 export const hasProviderCredential = (
   config: TlawnProviderConfigInfo | undefined,
   providerId: string,
