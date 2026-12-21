@@ -14,6 +14,7 @@ export * from './stewardPromptsSupport';
 export * from './taskRunsSupport';
 export * from './stewardBotsSupport';
 export * from './botCommandsSupport';
+export * from './botModelsSupport';
 export * from './projectWorkspace';
 export * from './workspaceActivity';
 export * from './tabBarPins';
