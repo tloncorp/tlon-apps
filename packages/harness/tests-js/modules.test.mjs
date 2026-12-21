@@ -54,7 +54,10 @@ test('permission synchronization is change-driven and trust reads stay small', a
   // A virtual turn borrows only the selected bot's grants. A bot without
   // OAuth consent must not cause even a local read of the grant list.
   assert.match(select, /mcp-servers\s+=\/  grants\s+\?\.  \(uses-oauth:services tools\.v-profile\.u\.engine\)  ~/)
-  assert.match(select, /\?\.  \(~\(has by wex\.bowl\) \/fleet-oauth our\.bowl %oauth\)  ~\s+\(grants:services bowl\)\s+\(approved-servers:fleet v-profile\.u\.engine \(registry:services mcp-servers grants\)\)/)
+  assert.match(select, /\?\.  \(~\(has by wex\.bowl\) \/fleet-oauth our\.bowl %oauth\)  ~\s+\(grants:services bowl\)\s+\(approved-servers:fleet v-profile\.u\.engine \(registry:services mcp-servers grants accounts\.service-access\)\)/)
+  const room = aliases.split(/\n[ \t]+room-services\n/)[1].split(/\n[ \t]+room-current\n/)[0]
+  assert.match(room, /uses-oauth:services tools\.spec[\s\S]*\/fleet-oauth our\.bowl %oauth[\s\S]*\(grants:services bowl\)/)
+  assert.match(room, /\(approved-servers:fleet spec \(registry:services mcp-servers grants accounts\.service-access\)\)\s+=\/  available  \(shared-servers:fleet service-access group stamp\.u\.audience approved\)/)
   assert.match(select, /saved=live-state[\s\S]*provider-keys\s+~\s+mcp-servers\s+~/)
   assert.match(agent, /\?:\s+!=\(0 local-mcp-seen\)\s+state/)
   assert.doesNotMatch(code('harness-peer-trust'), /status\/json|mole|dejs|cron|ledger/)
