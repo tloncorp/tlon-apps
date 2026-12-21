@@ -6916,11 +6916,11 @@
       call-id.action
       ~
     ==
-  ::  A child runs on the model its parent runs on, which for a thread with
-  ::  none of its own is its main conversation's: the child has no main.
+  ::  A thread's child takes the model the thread's turn runs on, since the
+  ::  child has no main conversation to follow.
   =/  child-config=session-config:h
     %=  own.parent-view
-      model  ?^(model.own.parent-view model.own.parent-view (main-model parent.action))
+      model  ?~((main parent.action) model.own.parent-view `(model-of:hl config.parent-view))
       tools  %+  skip  (execution-tools parent.action tools.config.parent-view)
              |=(grant=tool-grant:h ?=(?(%subagents %admin %cron %tlon-read %tlon-write) grant))
       system  %+  fall  system.action
@@ -6977,7 +6977,7 @@
     ==
   =/  child-config=session-config:h
     %=  own.parent-view
-      model  ?^(model.own.parent-view model.own.parent-view (main-model sid.action))
+      model  ?~((main sid.action) model.own.parent-view `(model-of:hl config.parent-view))
       tools  (rehearsal-tools:ht (execution-tools sid.action tools.config.parent-view))
       system  %+  rap  3
               :~  system.config.parent-view

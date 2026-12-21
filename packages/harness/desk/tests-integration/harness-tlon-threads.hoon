@@ -11,6 +11,7 @@
 /=  head  /app/harness
 /=  hand  /app/harness-tlon
 /=  sched  /tests-integration/harness-schedule
+/=  heard  /tests-integration/harness-hand
 |%
 ++  t0  ~2026.12.9..12.00.00
 ++  sent  ~2026.12.9..11.00.00
@@ -359,6 +360,32 @@
   ;<  caz=(list card)  bind:m
     (do-poke %harness-action !>(`action:h`[%spawn 'nec-thread' 'call-1' 'Do it' ~]))
   (ex-equal !>((sent-to caz)) !>([openai-url 'gpt-main']))
+::
+::  A turn that started on its main conversation's model keeps it when that
+::  conversation moves to another provider mid-turn, and so does the
+::  subagent the turn starts.
+::
+++  test-a-subagent-takes-the-model-its-threads-turn-runs-on
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture (pinned openrouter-url 'router-main' |) [~ | 'Session.' ~[%subagents]])
+  ;<  ~  bind:m  (start saved &)
+  ;<  first=(list card)  bind:m  (send 'nec-thread' 'Delegate this.')
+  ;<  *  bind:m  (configure 'nec-dm' (pinned openai-url 'gpt-main' |))
+  ;<  called=(list card)  bind:m
+    %+  do-arvo  wire:(snag 0 (requests first))
+    (answer:heard '' ~[['call-1' 'run_subagent' '{"prompt":"Do it"}']])
+  ::  The head hands itself the spawn.
+  =/  spawn=vase
+    %+  snag  0
+    %+  murn  called
+    |=  c=card
+    ?.  ?=([%pass [%spawn *] %agent * %poke %harness-effect *] c)  ~
+    `q.cage.task.q.c
+  ;<  child=(list card)  bind:m  (do-poke %harness-effect spawn)
+  ;<  ~  bind:m  (ex-equal !>((sent-to first)) !>([openrouter-url 'router-main']))
+  (ex-equal !>((sent-to child)) !>([openrouter-url 'router-main']))
 ::
 ::  /model default all judges a thread against its main conversation's
 ::  model as the reset leaves it. The owner's DM goes back to the defaults,
