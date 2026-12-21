@@ -68,7 +68,9 @@ try {
   assert.equal(previews.size, 3)
   assert.deepEqual(pruned.slice(0, 5), control.slice(0, 5))
   assert.ok(pruned[5].prefix < control[5].prefix)
-  for (const i of [5, 6]) assert.equal(control[i].bytes - pruned[i].bytes, 36000)
+  // Each 12,000-byte preview starts with the HTTP status and two newlines.
+  // Escaping those newlines adds two bytes on the wire per preview.
+  for (const i of [5, 6]) assert.equal(control[i].bytes - pruned[i].bytes, 3 * (12000 + 2))
   assert.ok(pruned[6].prefix > pruned[5].prefix)
   console.log('Message bytes and common prefix bytes by attempt', JSON.stringify({ control, pruned }))
 } finally {
