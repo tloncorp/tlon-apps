@@ -2470,7 +2470,8 @@
         ?.  &(!=(0 moon.v-profile) ?=([%behn %wake *] sign))  `this
         =/  failure  'authentication_error: Subscription login is unavailable.'
         =/  renewal=result:oauth  [~ openai-auth provider-keys ~[[t.wire failure]]]
-        =^  cards  state  (accept-auth:hc renewal 'openai')
+        ::  This is the local refusal wake. No HTTP status was received.
+        =^  cards  state  (accept-auth:hc renewal 'openai' 0)
         [cards this]
           [%runner-wake @ ~]
         ?.  ?=([%behn %wake *] sign)  `this
@@ -2841,7 +2842,8 @@
     (virtual-retry (slav %uv (str:wire-json args.job 'name')))
   ?:  ?=(%refresh-tasks -.job)
     ?>  ?=(^ w-lane)
-    poll-schedules
+    ::  Explicit room maintenance did not consume a scheduled wake.
+    (poll-schedules ~)
   ?:  &(?=(%control -.job) ?=(^ w-lane))
     ?>  (action:timed (str:wire-json args.job 'op'))
     (virtual-control args.job)
