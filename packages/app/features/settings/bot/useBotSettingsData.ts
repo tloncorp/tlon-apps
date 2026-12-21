@@ -32,8 +32,8 @@ import {
   normalizeMoonName,
   normalizeProviderConfig,
   normalizeTlonbotConfig,
-  providerConfigAfterWrite,
   toBackendModel,
+  updateProviderConfigCache,
 } from './helpers';
 import {
   getLLMAuthDisconnectQueryKeys,
@@ -93,7 +93,7 @@ export function useBotSettingsQueries() {
     // state after the default retries (matching the other tlawn queries).
     retry: false,
     refetchInterval: (query) =>
-      query.state.data !== undefined ? false : RETRY_INTERVAL_MS,
+      query.state.status === 'success' ? false : RETRY_INTERVAL_MS,
   });
 
   // Keep this ship-scoped value separate from account-wide provider keys.
@@ -392,10 +392,7 @@ export function useBotSettingsMutations() {
 
   const setProviderConfig = useCallback(
     (data: api.TlawnProviderConfigInfo) => {
-      queryClient.setQueriesData<api.TlawnProviderConfigInfo>(
-        { queryKey: ['tlonbot', 'provider-config', hostingUserId] },
-        (current) => current && providerConfigAfterWrite(data, current)
-      );
+      void updateProviderConfigCache(queryClient, hostingUserId, data);
     },
     [queryClient, hostingUserId]
   );

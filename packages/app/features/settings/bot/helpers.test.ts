@@ -1,3 +1,4 @@
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import type { TlawnChannelGroups } from '@tloncorp/api';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -26,17 +27,18 @@ import {
   normalizeChannelRuleKey,
   normalizeMoonName,
   normalizeProviderConfig,
-  providerConfigAfterWrite,
   normalizeShip,
   normalizeShipList,
   normalizeTlonbotConfig,
   parseChannelRuleKey,
   pickPrimaryModel,
+  providerConfigAfterWrite,
   resolveGroupFull,
   runApplySteps,
   safeKeySummary,
   startsZdrOnly,
   toBackendModel,
+  updateProviderConfigCache,
   validateProviderKey,
 } from './helpers';
 
@@ -110,6 +112,48 @@ describe('channel rule keys', () => {
 });
 
 describe('provider config', () => {
+  it('refreshes active ships after a write and marks only this owner’s other ships stale', async () => {
+    const client = new QueryClient();
+    const active = ['tlonbot', 'provider-config', 'owner', 'zod'];
+    const inactive = ['tlonbot', 'provider-config', 'owner', 'nec'];
+    const other = ['tlonbot', 'provider-config', 'other', 'bus'];
+    const preset = (primaryModel: string) =>
+      normalizeProviderConfig({
+        defaultModels: { primaryModel, fallbackModels: [] },
+      });
+    const fleet = preset('fleet');
+    const internal = preset('internal');
+    const saved = { ...fleet, keys: { openrouter: 'masked' } };
+    const refreshed = { ...preset('new-internal'), keys: saved.keys };
+    client.setQueryData(active, internal);
+    client.setQueryData(inactive, fleet);
+    client.setQueryData(other, fleet);
+    const queryFn = vi.fn(async () => refreshed);
+    const observer = new QueryObserver(client, {
+      queryKey: active,
+      queryFn,
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      const refresh = updateProviderConfigCache(client, 'owner', saved);
+      expect(client.getQueryData(active)).toEqual({
+        ...internal,
+        keys: saved.keys,
+      });
+      await refresh;
+      expect(queryFn).toHaveBeenCalledTimes(1);
+      expect(client.getQueryData(active)).toEqual(refreshed);
+      expect(client.getQueryData(inactive)).toEqual(saved);
+      expect(client.getQueryState(inactive)?.isInvalidated).toBe(true);
+      expect(client.getQueryData(other)).toEqual(fleet);
+      expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+    } finally {
+      unsubscribe();
+      client.clear();
+    }
+  });
+
   it('keeps the selected ship’s preset when an account edit returns fleet defaults', () => {
     const saved = normalizeProviderConfig({
       keys: { openrouter: 'masked' },

@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query';
 import { nestToFlag } from '@tloncorp/api';
 import type {
   TlawnChannelGroups,
@@ -326,6 +327,20 @@ export function providerConfigAfterWrite(
         : entry
     ),
   };
+}
+
+export function updateProviderConfigCache(
+  client: QueryClient,
+  hostingUserId: string,
+  saved: TlawnProviderConfigInfo
+) {
+  const filter = { queryKey: ['tlonbot', 'provider-config', hostingUserId] };
+  client.setQueriesData<TlawnProviderConfigInfo>(
+    filter,
+    (current) => current && providerConfigAfterWrite(saved, current)
+  );
+  // Only a ship-specific read can pick up a changed internal override.
+  return client.invalidateQueries(filter);
 }
 
 export const hasProviderCredential = (
