@@ -56,6 +56,27 @@ it('does not contact a planet when native bot support is off', async () => {
   expect(poke).not.toHaveBeenCalled();
 });
 
+it('keeps owner service policy and workspace approval separate from individual bot grants', async () => {
+  const target = { name: 'oauth-github', permission: 'oauth/github/read' };
+  const workspace = {
+    op: 'service-workspace',
+    group: '~zod/project',
+    audience: 'revision-one',
+    enabled: true,
+    allowGuests: false,
+    ...target,
+  } as const;
+  const mode = { op: 'service-mode', mode: 'all', ...target } as const;
+  for (const edit of [mode, workspace]) {
+    await editVirtualBot(edit);
+    expect(poke).toHaveBeenLastCalledWith({
+      app: 'harness',
+      mark: 'harness-fleet-1',
+      json: edit,
+    });
+  }
+});
+
 it('watches only the requested model list and rejects late replies from a different owner or provider', async () => {
   const catalog = {
     owner: '~owner',

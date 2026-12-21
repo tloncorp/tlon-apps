@@ -157,6 +157,16 @@ export interface BotTaskTiming {
   runs?: string;
 }
 
+export type BotServiceMode = 'all' | 'selected';
+
+export interface BotServiceWorkspace {
+  id: string;
+  title: string;
+  /** The owner must approve the exact audience displayed in Messenger. */
+  audience: string;
+  others: string[];
+}
+
 export interface BotService {
   id: string;
   name: string;
@@ -164,6 +174,9 @@ export interface BotService {
   enabled: boolean;
   /** Present only for services managed by this planet's OAuth desk. */
   provider?: string | null;
+  /** Owner settings. Older desks expose individual grants only. */
+  mode?: BotServiceMode;
+  workspaces?: string[];
 }
 
 // Owner-only commands. Keep registration secrets out of stored settings edits.
@@ -217,6 +230,8 @@ export interface VirtualBots {
   owner: string;
   /** Older desks only list preconfigured connectors on individual bots. */
   services?: BotService[];
+  /** Eligible secret workspaces hosted on this planet. */
+  serviceWorkspaces?: BotServiceWorkspace[];
   oauth?: boolean;
   /** Older Harness installations serve only the ChatGPT subscription. */
   providers?: BotProviderOption[];
@@ -252,6 +267,23 @@ export type VirtualBotEdit =
     }
   | { op: 'policy'; bot: string; body: BotApprovalPolicy }
   | { op: 'tool'; bot: string; name: VirtualBotTool; enabled: boolean }
+  | {
+      op: 'service-mode';
+      bot?: never;
+      name: string;
+      permission: string;
+      mode: BotServiceMode;
+    }
+  | {
+      op: 'service-workspace';
+      bot?: never;
+      name: string;
+      permission: string;
+      group: string;
+      audience: string;
+      enabled: boolean;
+      allowGuests: boolean;
+    }
   | {
       op: 'connector';
       bot: string;
