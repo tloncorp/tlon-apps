@@ -3782,4 +3782,33 @@
   ;<  ~  bind:m  (ex-equal !>((lent entries.p1)) !>(1))
   =/  e0=entry:v1:se  (snag 0 entries.p1)
   (ex-equal !>(target.e0) !>(`target:v1:se`[%note f 3]))
+::  +test-search-backfill-after-egg-restore-empty-live-collision
+::
+::  when an empty live notebook wins a flag collision against a backup
+::  notebook with notes, .recency must not import the backup's keys
+::
+++  test-search-backfill-after-egg-restore-empty-live-collision
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  init-zod
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl:gall b(now ~2026.1.5)))
+  ;<  *  bind:m  (poke-a [%create-notebook 'Collision'])
+  =/  f=flag:n  (nb-flag ~zod 'Collision' 1)
+  ;<  *  bind:m  (poke-a [%notebook f [%create-note 2 'Saved' 'backup body']])
+  ;<  sv=vase  bind:m  get-save
+  ::  re-init with an empty live notebook at the same flag, then restore
+  ;<  ~  bind:m  init-zod
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl:gall b(now ~2026.1.6)))
+  ;<  *  bind:m  (poke-a [%create-notebook 'Collision'])
+  =/  live=$>(%live egg:gall)
+    %*  .  *$>(%live egg:gall)
+      old-state  [%| sv]
+    ==
+  =/  egg=egg-any:gall  [%20 live]
+  ;<  *  bind:m  (do-poke %egg-any !>(egg))
+  ;<  =cage  bind:m  (got-peek /x/v1/search-backfill)
+  =+  !<(bf=backfill:v1:se q.cage)
+  =/  seeds=(list frontier:v1:se)  $:seeds.bf
+  (ex-equal !>((lent seeds)) !>(0))
 --

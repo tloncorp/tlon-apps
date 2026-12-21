@@ -270,8 +270,12 @@
   |=  egg=$>(%live egg:gall)
   ^+  cor
   =/  bak  (load -:!>(*any-state:load) +>.old-state.egg)
+  =.  recency
+    %+  roll  ~(tap by recency:bak)
+    |=  [[=flag:n r=note-order:n] acc=_recency]
+    ?:  (~(has by books) flag)  acc
+    (~(put by acc) flag r)
   =.  books  (~(uni by books:bak) books)
-  =.  recency  (~(uni by recency:bak) recency)
   =.  next-id  (max next-id next-id:bak)
   =.  published  (~(uni by published:bak) published)
   ::  Request records belong to their live HTTP IDs, watches and timers.
