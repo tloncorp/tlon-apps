@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   applyBotSettingsChange,
-  watchVirtualBotCommands,
   BotMemoryConflict,
   BotUpdatePending,
   mintedBot,
@@ -16,8 +15,6 @@ import {
 
 vi.mock('@tloncorp/api', () => ({
   getCurrentUserId: vi.fn(),
-  subscribeToVirtualBotCommands: vi.fn(),
-  unsubscribe: vi.fn(),
   getClientGeneration: vi.fn(),
   getVirtualBots: vi.fn(),
   getPlanetRun: vi.fn(),
@@ -858,37 +855,4 @@ it('drops an outstanding private run when the owner context changes', async () =
   await expect(loadPlanetRun('~nec', 'virtual-0v1')).rejects.toThrow(
     'Account changed'
   );
-});
-
-describe('DM command watch', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(api.getCurrentUserId).mockReturnValue('~owner');
-    vi.mocked(api.getClientGeneration).mockReturnValue(10);
-    vi.mocked(api.unsubscribe).mockResolvedValue(undefined);
-    vi.mocked(api.subscribeToVirtualBotCommands).mockResolvedValue(9);
-  });
-
-  it('cleans up a watch opened after leaving a conversation', async () => {
-    const refresh = vi.fn();
-    const cleanup = watchVirtualBotCommands('~owner', 10, '~a', refresh);
-    cleanup();
-    await vi.waitFor(() => expect(api.unsubscribe).toHaveBeenCalledWith(9));
-    vi.mocked(api.subscribeToVirtualBotCommands).mock.calls[0][1]();
-    expect(refresh).not.toHaveBeenCalled();
-  });
-
-  it('resyncs on entry and never touches a replacement account’s watch', async () => {
-    const refresh = vi.fn();
-    const cleanup = watchVirtualBotCommands('~owner', 10, '~a', refresh);
-    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
-    const fact = vi.mocked(api.subscribeToVirtualBotCommands).mock.calls[0][1];
-    fact();
-    expect(refresh).toHaveBeenCalledTimes(2);
-    vi.mocked(api.getClientGeneration).mockReturnValue(11);
-    fact();
-    cleanup();
-    expect(api.unsubscribe).not.toHaveBeenCalled();
-    expect(refresh).toHaveBeenCalledTimes(2);
-  });
 });

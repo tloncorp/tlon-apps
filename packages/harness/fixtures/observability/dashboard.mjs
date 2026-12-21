@@ -41,7 +41,23 @@ const queueTime = maximum(stages + ' | stage="admitted"', 'queue_ms')
 const toSettlement = maximum(executions + ' | execution="reply"', 'duration_ms')
 const confirmedReply = `(${confirmed}) and on (trace_id) (${toSettlement})`
 
+// A delivered failure notice is still a failed run. Restrict both sides to
+// this window, so the last bucket includes receipts outside it.
+const failures = settledAt('| trigger="scheduled" | execution="failure"')
+const failedSchedules = [
+  ['Notice delivered', `(${failures}) and on (trace_id) ((${states}) == 3)`],
+  ['Send failed', `(${failures}) and on (trace_id) ((${states}) == 2)`],
+  ['Uncertain', `(${failures}) and on (trace_id) ((${states}) < 2)`],
+  ['No request observed', `(${failures}) unless on (trace_id) (${requested})`],
+].map(([status, expr]) => named(`count by (reason) (${expr})`, 'notice', status)).join(' or on (reason, notice) ')
+
 export const queries = {
+  failedSchedules,
+  authBeforeModel: `sum by (ship, harness_commit) (count_over_time(${executions} | trigger="scheduled" | reason="authentication" | execution="failure" | model_attempts="0" [$__range]))`,
+  audiences: `sum by (surface, actor_role, execution) (count_over_time(${executions} | trigger="hand" [$__range]))`,
+  recovery: `sum by (harness_commit, tool_recovery) (count_over_time(${executions} | tool_recovery!="" | tool_recovery!="none" [$__range]))`,
+  releases: `sum by (harness_commit, trigger, execution) (count_over_time(${executions} [$__range]))`,
+  browser: `sum by (browser_operation, browser_result) (count_over_time({service_name="/gall/harness"} |= "harness.tool.execution" | browser_operation!="" [$__range]))`,
   inFlight: [
     executing,
     waiting(5, 'waiting_for_hand'),
@@ -155,6 +171,18 @@ export const dashboard = {
       [['outcome', 'Outcome'], ['Value #A', 'Reviews']]),
     table(12, 'Delivery of selected proactive messages', 'DMs selected within the time window, joined to their latest observed Messenger receipt. Include the selection and receipt in the time range.', 12, 43, 12, 6, queries.proactiveDelivery,
       [['outcome', 'Outcome'], ['Value #A', 'Messages']]),
+    table(13, 'Scheduled failures by notice outcome', 'Every row counts failed jobs, even when their failure notice arrived. Include the request and receipt in the time range.', 0, 49, 12, 7, queries.failedSchedules,
+      [['reason', 'Reason'], ['notice', 'Failure notice'], ['Value #A', 'Failed runs']]),
+    table(14, 'Scheduled authentication failures before a model attempt', 'Check for a shared provider or login problem on ships with multiple failed schedules. Only runs reporting zero model attempts qualify.', 12, 49, 12, 7, queries.authBeforeModel,
+      [['ship', 'Ship'], ['harness_commit', 'Harness build'], ['Value #A', 'Failed runs']], { sortBy: [{ displayName: 'Failed runs', desc: true }] }),
+    table(15, 'Interactive turns by speaker', 'Hand inputs only. Older builds can omit the role or report system for human speakers.', 0, 56, 12, 7, queries.audiences,
+      [['surface', 'Surface'], ['actor_role', 'Speaker'], ['execution', 'Execution'], ['Value #A', 'Turns']]),
+    table(16, 'Execution by Harness build', 'Build comes from the Harness desk. Older builds lack this field and unstamped builds report unknown.', 12, 56, 12, 7, queries.releases,
+      [['harness_commit', 'Harness build'], ['trigger', 'Trigger'], ['execution', 'Execution'], ['Value #A', 'Turns']]),
+    table(17, 'Turns with tool errors', 'Counts a turn once. A recovered tool call can still leave the user’s task unfinished.', 0, 63, 12, 7, queries.recovery,
+      [['harness_commit', 'Harness build'], ['tool_recovery', 'Recovery'], ['Value #A', 'Turns']]),
+    table(18, 'Browser operations', 'Includes the result of each instrumented browser call, including errors returned in successful HTTP responses.', 12, 63, 12, 7, queries.browser,
+      [['browser_operation', 'Operation'], ['browser_result', 'Result'], ['Value #A', 'Calls']]),
   ],
 }
 

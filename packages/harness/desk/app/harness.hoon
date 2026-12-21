@@ -7,7 +7,7 @@
 ::
 /-  h=harness, hh=harness-hand,
     adapter=harness-adapter, ac=acp, t=harness-tlon, *harness-store
-/-  cr=harness-cron
+/-  cr=harness-cron, l=logs
 /-  vf=harness-fleet, vb=harness-virtual, wr=harness-rooms, gv=groups-ver
 /-  runner-types=harness-runner
 /-  work=harness-workspace
@@ -108,6 +108,8 @@
       references=(map session-id:h [id=input-id:h body=@t])
       unseen=(map session-id:h input-id:h)
       trace-clocks=active:observe
+      scheduler-load=(unit card)
+      schedule-delays=delays:observe
       heartbeat-wake=(unit @da)
       binding-count=@ud
       picker-cache=cache:picker
@@ -173,6 +175,7 @@
         =/  before-listed  listed-sessions:hc
         =/  before-hands  hands
         =/  before-schedules  schedules
+        =/  armed  schedule-wake
         =/  before-prompts  prompts
         =/  before-access  access-inputs:hc
         =/  before-scheduler  schedule-inputs:hc
@@ -199,7 +202,7 @@
                   proactive-due:hc
               ==
             `state
-          =^  started  state  poll-schedules:hc
+          =^  started  state  (poll-schedules:hc armed)
           =^  reviewing  state  proactive-check:hc
           =^  waking  state  wake-schedules:hc
           [:(weld started reviewing waking) state]
@@ -243,6 +246,8 @@
         ::  this comparison. The store holds at most 64 schedules, which
         ::  bounds how many rows a full snapshot carries.
         =?  cards  !=(before-schedules schedules)
+          =?  cards  settle-live
+            (weld cards (schedule-changes:observe bowl before-schedules schedules))
           %+  snoc  cards
           :*  %give  %fact  ~[/v2/schedule-events]
               %harness-schedules-2  !>(`schedules:cr`schedules)
@@ -292,6 +297,7 @@
         =.  codex-catalog  ~
         =.  codex-refresh  ~
         =.  trace-clocks  ~
+        =.  schedule-delays  ~
         =/  beat=@da  (add now.bowl ~h1)
         =.  heartbeat-wake  `beat
         =.  references  ~
@@ -1479,6 +1485,19 @@
           !>(`archive-9:vf`[%fleet-9 history service-access recorded])
         ?:  &(=(~ blocked) =(~ room-history))  !>(prior)
         !>(history)
+      ::  The single-agent save and the primary head of a fleet use the
+      ::  same reload path. Keep private moon schedules out of this report.
+      reload-primary
+        |=  old-vase=vase
+        ^-  (quip card _this)
+        =/  saved  (load:storage old-vase)
+        =.  scheduler-load
+          ?~  schedules.saved  ~
+          :-  ~
+          %:  scheduler-loaded:observe  bowl  'reload'  schedules.saved
+            ?=(~ (missing:auth provider-keys.saved defaults.saved))
+          ==
+        (install saved)
       fleet-load
         |=  saved=archive:vf
         ^-  (quip card _this)
@@ -1493,7 +1512,7 @@
           =.  barrier.knowledge.bot  +(barrier.knowledge.bot)
           =/  [n=@ud idx=index:hh]  (reindex-counted:hd hands.bot)
           bot(hand-index idx, binding-count n)
-        =/  result  (install (load:storage !>(primary.saved)))
+        =/  result  (reload-primary !>(primary.saved))
         =/  kicks
           %+  turn  ~(tap in ~(key by engines))
           |=  who=@p
@@ -1598,7 +1617,7 @@
       (fleet-rooms saved ~)
     ?:  ?=([%fleet-3 *] q.old-vase)
       (fleet-load !<(archive:vf old-vase))
-    (install (load:storage old-vase))
+    (reload-primary old-vase)
   ++  on-poke
     |=  [=mark =vase]
     ^-  (quip card _this)
@@ -2185,7 +2204,13 @@
       ?^  p.sign
         %-  (slog 'harness: restore refused by Tlon hand' u.p.sign)
         `this
-      [effects.u.waiting this(state ready.u.waiting, restored `ticket.u.waiting)]
+      =*  saved  ready.u.waiting
+      =/  notice
+        %:  scheduler-loaded:observe  bowl  'restore'  schedules.saved
+          ?=(~ (missing:auth provider-keys.saved defaults.saved))
+        ==
+      :_  this(state saved(scheduler-load ~), restored `ticket.u.waiting)
+      (weld effects.u.waiting (dispatch:observe bowl ~[notice]))
     ::  Logging is best-effort; even a missing sink must not feed back into work.
     ?:  =(/telemetry wire)  `this
     %+  finish-event  &
@@ -2518,7 +2543,10 @@
             client-response.sign
             provider
           ==
-        =^  cards  state  (accept-auth:hc out provider)
+        =/  status
+          ?.  ?=(%finished -.client-response.sign)  0
+          status-code.response-header.client-response.sign
+        =^  cards  state  (accept-auth:hc out provider status)
         [cards this]
       ::  The filter checks the persisted deadline; stale watchdogs are harmless.
           [?(%openai-timeout %xai-timeout) @ ~]
@@ -5829,17 +5857,31 @@
       tools.defaults  proactive-live  due.proactivity
   ==
 ++  poll-schedules
+  |=  armed=(unit @da)
   ^-  (quip card _state)
+  =/  timer  &(?=(^ armed) ?=(~ schedule-wake))
   =/  pending  ~(tap by schedules)
-  =|  cards=(list card)
+  =|  held=delays:observe
+  ::  Gall reloads agents individually. Report the snapshot on the first
+  ::  schedule poll so neither reloads nor ordinary reads scry the sink.
+  =/  cards=(list card)  ?~(scheduler-load ~ ~[u.scheduler-load])
+  =.  scheduler-load  ~
   |-
   ^-  (quip card _state)
-  ?~  pending  [cards state]
+  ?~  pending
+    =?  cards  !=(held schedule-delays)
+      (weld cards (schedule-delays:observe bowl schedule-delays held))
+    [cards state(schedule-delays held)]
   =/  [id=@uv job=schedule:cr]  i.pending
   ?.  ?=(?(%active %complete) state.job)  $(pending t.pending)
+  =/  due  &(=(%active state.job) (lte next.job now.bowl))
+  =/  blocked
+    |=  reason=?(%adapter-down %busy %ledger-full)
+    ?.  &(due =(%prompt kind.job))  held
+    (~(put by held) run-sid.job [next.job reason])
   ::  A stopped adapter says nothing about authority. Wait: an overdue job is
   ::  polled again by wake-schedules, and checked once the adapter is back.
-  ?:  (schedule-adapter-down job)  $(pending t.pending)
+  ?:  (schedule-adapter-down job)  $(pending t.pending, held (blocked %adapter-down))
   ?.  (schedule-live job)
     =^  stopped  state
       %:  stop-schedule
@@ -5851,14 +5893,16 @@
         'Source hand or conversation authority changed; explicit rescheduling is required'
       ==
     $(pending t.pending, cards (weld cards stopped))
-  ?.  &(?=(%active state.job) (lte next.job now.bowl))  $(pending t.pending)
-  ?:  (busy:schedule-lib (job-value:schedule-lib job) [hands hand-index])  $(pending t.pending)
+  ?.  due  $(pending t.pending)
+  ?:  (busy:schedule-lib (job-value:schedule-lib job) [hands hand-index])
+    $(pending t.pending, held (blocked %busy))
   =/  event  (event:calendar id next.job)
   =/  input  (input-id:hd run-sid.job event)
   ::  Coalesce downtime to one run and advance the budget in the same Gall
   ::  transaction as admission. Advance before hand-call so the run's first
   ::  request sees last.job = input, and restore job if admission is refused.
-  =.  schedules  (~(put by schedules) id (advance:schedule-lib job input now.bowl))
+  =/  advanced  (advance:schedule-lib job input now.bowl)
+  =.  schedules  (~(put by schedules) id advanced)
   =/  =action:hh
     ?:  =(%reminder kind.job)
       [%notify run-sid.job event actor.job prompt.job]
@@ -5875,12 +5919,15 @@
     ::  A full ledger is transient: keep the job active without spending its
     ::  budget or recording an unadmitted input, and let wake-schedules retry.
     ?:  (capacity-error:hd p.result.admitted)
-      $(pending t.pending, cards (weld cards cards.admitted))
+      $(pending t.pending, held (blocked %ledger-full), cards (weld cards cards.admitted))
     =^  stopped  state
       (stop-schedule id job %paused p.result.admitted)
     $(pending t.pending, cards :(weld cards cards.admitted stopped))
   =?  cards  =(%prompt kind.job)
-    [(schedule-start:observe bowl run-sid.job input next.job) cards]
+    :_  cards
+    %:  schedule-start:observe  bowl  job  input  advanced  hands  armed  timer
+      ?=(~ (missing:auth provider-keys defaults))
+    ==
   $(pending t.pending, cards (weld cards cards.admitted))
 ::  Keep one wake for the earliest runnable schedule. Busy or overdue jobs
 ::  wait briefly so polling cannot spin while their hand finishes a turn.
@@ -6868,7 +6915,7 @@
   --
 ::
 ++  accept-auth
-  |=  [renewal=result:oauth provider=@t]
+  |=  [renewal=result:oauth provider=@t status=@ud]
   ^-  (quip card _state)
   ::  A verified renewal keeps the account's catalog usable. New logins and
   ::  disconnects invalidate catalogs through their own credential identity.
@@ -6941,9 +6988,16 @@
   =/  [reason=@t fallback=(unit [cards=(list card) =session:h])]
     (try-fallback sid session request-id kind)
   =.  trace-clocks  (fallback-decision:observe trace-clocks sid request-id reason)
+  ::  OAuth supplies fixed local messages, never the token response.
+  =/  observed
+    %:  credential-failure:observe  bowl  (trace-resolver sid log.session)  'renewal'  kind
+      request-id  provider  (cat 3 provider '-device')
+      model:(active:routing view request-id)  message  reason  status
+    ==
+  =.  cards  (weld cards observed)
   ?^  fallback
     =.  sessions  (~(put by sessions) sid session.u.fallback)
-    =/  observed  (end-attempt sid request-id 'authentication')
+    =/  observed  (end-attempt sid request-id 'authentication' ~)
     $(failed t.failed, cards :(weld cards observed cards.u.fallback))
   =/  =event:h
     ?:  =(%compaction i.t.t.t.wire)  [%compaction-failed request-id message [0 0]]
@@ -6957,9 +7011,9 @@
   ^-  (quip card _state)
   ?:  !=(0 moon.v-profile)  [cards state]
   =/  out  (filter:oauth cards openai-auth provider-keys now.bowl 'openai')
-  =^  renewed  state  (accept-auth out 'openai')
+  =^  renewed  state  (accept-auth out 'openai' 0)
   =/  out  (filter:oauth renewed xai-auth provider-keys now.bowl 'xai')
-  (accept-auth out 'xai')
+  (accept-auth out 'xai' 0)
 ::  Client ingress: ordered admission belongs here; frame encoding does not.
 ++  handle-acp-update
   |=  update=update:v1:ac
@@ -10235,12 +10289,17 @@
   =/  missing  (missing-model config)
   ?^  missing
     =/  chosen  ?~(children.p.planned compaction.summary-models lcm.summary-models)
+    =/  observed
+      %:  credential-failure:observe  bowl  (trace-resolver sid log.session)
+        'preflight'  %compaction  next-req.session  (provider-for-url:hp url.config)
+        (credential-for-config:auth config)  model.config  u.missing  'not_applicable'  0
+      ==
     ::  A privacy restriction can replace the chosen model with the conversation's.
     =/  reason=@t
       ?.  &(?=(^ chosen) =(url.u.chosen url.config))  u.missing
       (rap 3 u.missing ' This applies to the summary model ' model.config ', not the conversation\'s own.' ~)
     =^  cards  session  (record-all sid session ~[[%halted reason]])
-    [cards session knowledge]
+    [(weld observed cards) session knowledge]
   =/  req  next-req.session
   =/  capture
     ?:  |(!(capture-here sid) (review-session sid) ?=(^ children.p.planned))  ~
@@ -10374,9 +10433,16 @@
   =.  config.view  (expand-fallbacks:routing config.view basic-preset)
   =/  missing  (missing-model config.view)
   ?^  missing
-    =/  fallback  selected:(next-fallback sid view kind config.view reference)
-    ?~  fallback  (record-all sid session ~[[%halted u.missing]])
-    $(view view(config u.fallback))
+    =/  fallback  (next-fallback sid view kind config.view reference)
+    =/  observed
+      %:  credential-failure:observe  bowl  (trace-resolver sid log.session)
+        'preflight'  kind  next-req.session  (provider-for-url:hp url.config.view)
+        (credential-for-config:auth config.view)  model.config.view  u.missing  reason.fallback  0
+      ==
+    =^  cards  session
+      ?~  selected.fallback  (record-all sid session ~[[%halted u.missing]])
+      $(view view(config u.selected.fallback))
+    [(weld observed cards) session]
   =/  req  next-req.session
   =.  next-req.session  +(req)
   =^  recorded  session
@@ -10407,11 +10473,11 @@
     $(config u.selected)
   [selected reason]
 ++  end-attempt
-  |=  [sid=session-id:h req=@ud outcome=@t]
+  |=  [sid=session-id:h req=@ud outcome=@t detail=log-data:l]
   ^-  (list card)
   =/  run  (~(get by trace-clocks) sid)
   ?~  run  ~
-  (model-end:observe bowl sid u.run req outcome ~)
+  (model-end:observe bowl sid u.run req outcome ~ detail)
 ++  try-fallback
   |=  [sid=session-id:h =session:h req=@ud kind=request-kind:h]
   ^-  [reason=@t retry=(unit [cards=(list card) =session:h])]
@@ -10895,7 +10961,8 @@
       (fallback-decision:observe trace-clocks sid req reason)
     ?^  retry
       ?>  ?=(%llm-failed -.event)
-      =/  observed  (end-attempt sid req kind:(describe:failure err.event))
+      =/  detail  (failure-detail:observe ?:(=(%turn kind) 'inference' 'compaction') err.event)
+      =/  observed  (end-attempt sid req kind:(describe:failure err.event) detail)
       =/  cards  (weld observed cards.u.retry)
       ?:  routed.u.retry
         [cards state(sessions (~(put by sessions) sid session.u.retry))]

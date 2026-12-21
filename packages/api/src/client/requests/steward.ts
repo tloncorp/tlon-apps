@@ -8,20 +8,6 @@ import type { Entry } from './types';
 // Still bot-facing, and excluded by oxlint/desk-request-scope.json: the bot's
 // own side of automation (the harness feed and its finalize route).
 export const steward = {
-  commands: {
-    kind: 'scry',
-    agent: 'steward',
-    path: '/v1/commands',
-    since: '12.6.0',
-    guardedBy: 'deskSupportsVirtualBots',
-  },
-  commandsFeed: {
-    kind: 'subscribe',
-    agent: 'steward',
-    path: '/v1/commands/lists',
-    since: '12.6.0',
-    guardedBy: 'deskSupportsVirtualBots',
-  },
   rosterAction: {
     kind: 'poke',
     agent: 'steward',
@@ -97,6 +83,22 @@ export const steward = {
     path: '/v1/bots',
     since: '12.5.0',
     guardedBy: 'deskSupportsStewardBots',
+  },
+  // Every slash command list the owner's ship holds, and the local feed of
+  // their changes.
+  commands: {
+    kind: 'scry',
+    agent: 'steward',
+    path: '/v1/commands',
+    since: '12.6.0',
+    guardedBy: 'deskSupportsBotCommands',
+  },
+  commandsFeed: {
+    kind: 'subscribe',
+    agent: 'steward',
+    path: '/v1/commands/lists',
+    since: '12.6.0',
+    guardedBy: 'deskSupportsBotCommands',
   },
   lensFeed: {
     kind: 'subscribe',

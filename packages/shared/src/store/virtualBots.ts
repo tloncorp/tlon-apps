@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import * as api from '@tloncorp/api';
-import { useCallback, useEffect, useMemo, useReducer } from 'react';
+import { useCallback, useMemo } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 
 type BotRoute = { provider: api.BotProvider; zdr: boolean };
@@ -157,67 +157,6 @@ export function useVirtualBotIds(owner: string, active = true) {
     },
   });
   return enabled ? query.data : undefined;
-}
-
-// The local command mirror streams changes only. Read it after installing
-// the watch and again on reconnect. Advance the query key so that a slower
-// read for the previous grant can never replace a newer one.
-export function watchVirtualBotCommands(
-  owner: string,
-  generation: number,
-  bot: string,
-  refresh: () => void
-) {
-  let closed = false;
-  let watch: number | undefined;
-  const current = () =>
-    api.getClientGeneration() === generation &&
-    api.getCurrentUserId() === owner;
-  const invalidate = () => {
-    if (!closed && current()) refresh();
-  };
-  const release = () => {
-    if (watch !== undefined && current()) {
-      void api.unsubscribe(watch).catch(() => {});
-      watch = undefined;
-    }
-  };
-  if (current()) {
-    void api.subscribeToVirtualBotCommands(bot, invalidate).then((id) => {
-      watch = id;
-      if (closed) release();
-      else invalidate();
-    }, invalidate);
-  }
-  return () => {
-    closed = true;
-    release();
-  };
-}
-
-export function useVirtualBotCommands(owner: string, bot: string | null) {
-  const enabled = Boolean(owner && bot && api.supportsVirtualBots());
-  const generation = enabled ? api.getClientGeneration() : 0;
-  const [revision, refresh] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    if (enabled && bot) {
-      return watchVirtualBotCommands(owner, generation, bot, refresh);
-    }
-  }, [owner, generation, bot, enabled]);
-  const query = useQuery({
-    queryKey: ['virtualBotCommands', owner, generation, bot, revision],
-    enabled,
-    gcTime: 0,
-    staleTime: 0,
-    retry: false,
-    queryFn: async () => {
-      assertAccount(owner, generation);
-      const names = await api.getVirtualBotCommands(bot ?? '');
-      assertAccount(owner, generation);
-      return names;
-    },
-  });
-  return enabled && !query.isError ? query.data : undefined;
 }
 
 const participantKey = (owner: string, generation: number) =>

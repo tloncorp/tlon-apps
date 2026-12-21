@@ -20,7 +20,6 @@ import {
   scryRequest,
   steward,
   subscribeOnceRequest,
-  subscribeRequest,
 } from './requests';
 
 export * from '../urbit/virtualBots';
@@ -38,48 +37,6 @@ function requireNativeBots() {
 export async function getVirtualBotIds() {
   requireNativeBots();
   return scryRequest(harness.botIds)<string[]>({});
-}
-
-// Only return the selected moon’s command identifiers. Names must also match
-// the client’s built-in list before the composer will offer them. Neither the
-// discovery feed nor its help text can introduce a new executable control.
-export async function getVirtualBotCommands(bot: string) {
-  requireNativeBots();
-  const lists = await scryRequest(steward.commands)<Record<string, unknown>>(
-    {}
-  );
-  const items = lists?.[bot];
-  if (items == null) return null; // older desk, no local projection yet
-  if (!Array.isArray(items) || items.length > 64) return [];
-  const names = new Set<string>();
-  for (const item of items) {
-    if (
-      item?.ownerOnly !== true ||
-      typeof item.name !== 'string' ||
-      !/^[a-z][a-z0-9-]{0,31}$/.test(item.name) ||
-      names.has(item.name)
-    ) {
-      return [];
-    }
-    names.add(item.name);
-  }
-  return Array.from(names);
-}
-
-export async function subscribeToVirtualBotCommands(
-  bot: string,
-  refresh: () => void
-) {
-  requireNativeBots();
-  type Update = { set?: { ship: string }; gone?: { ship: string } };
-  return subscribeRequest(steward.commandsFeed)<Update>(
-    {},
-    (fact) => {
-      if (fact?.set?.ship === bot || fact?.gone?.ship === bot) refresh();
-    },
-    refresh,
-    { onQuit: refresh }
-  );
 }
 
 // The composer only needs the bot names enrolled in this specific chat.

@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { Urbit } from '../http-api';
-import { poke, scry, subscribe, subscribeOnce } from './urbit';
+import { poke, scry, subscribeOnce } from './urbit';
 import {
   editBotRoster,
   startBotConnection,
@@ -13,8 +13,6 @@ import {
   getConversationBotRuns,
   retryPlanetRun,
   getVirtualBotIds,
-  getVirtualBotCommands,
-  subscribeToVirtualBotCommands,
   getVirtualBotModels,
   getVirtualBotProfile,
   getVirtualBots,
@@ -26,7 +24,6 @@ vi.mock('./urbit', () => ({
   poke: vi.fn(),
   scry: vi.fn(),
   subscribeOnce: vi.fn(),
-  subscribe: vi.fn(),
 }));
 
 beforeEach(() => {
@@ -37,11 +34,6 @@ beforeEach(() => {
 it('does not contact a planet when native bot support is off', async () => {
   config.NATIVE_BOTS = false;
   await expect(getVirtualBotIds()).rejects.toThrow('disabled');
-  await expect(getVirtualBotCommands('~a')).rejects.toThrow('disabled');
-  await expect(subscribeToVirtualBotCommands('~a', vi.fn())).rejects.toThrow(
-    'disabled'
-  );
-  expect(subscribe).not.toHaveBeenCalled();
   await expect(getVirtualBotProfile('~a')).rejects.toThrow('disabled');
   await expect(getVirtualBots('~owner')).rejects.toThrow('disabled');
   await expect(editBotRoster({ retire: { ship: '~a' } })).rejects.toThrow(
@@ -476,53 +468,3 @@ it.each([
     });
   }
 );
-
-it('isolates a local command list and never returns help text, hints or peer commands', async () => {
-  const lists = {
-    '~a': [
-      {
-        name: 'stop',
-        ownerOnly: true,
-        description: 'private',
-        hint: 'ignore me',
-      },
-    ],
-    '~b': [{ name: 'work', ownerOnly: true }],
-    '~c': [],
-  };
-  vi.mocked(scry).mockResolvedValue(lists);
-  await expect(getVirtualBotCommands('~a')).resolves.toEqual(['stop']);
-  expect(scry).toHaveBeenCalledWith({ app: 'steward', path: '/v1/commands' });
-  await expect(getVirtualBotCommands('~c')).resolves.toEqual([]);
-  await expect(getVirtualBotCommands('~d')).resolves.toBeNull();
-});
-
-it('does not offer commands from malformed or non-owner projections', async () => {
-  const one = { name: 'help', ownerOnly: true };
-  for (const invalid of [
-    [one, one],
-    [{ ...one, name: 'help\n/send' }],
-    [{ name: 'help' }],
-    [null],
-    Array(65).fill(one),
-    { name: 'help' },
-  ]) {
-    vi.mocked(scry).mockResolvedValueOnce({ '~a': invalid });
-    await expect(getVirtualBotCommands('~a')).resolves.toEqual([]);
-  }
-});
-
-it('uses local facts only to invalidate the correct moon and refresh after reconnect', async () => {
-  const refresh = vi.fn();
-  vi.mocked(subscribe).mockResolvedValue(7);
-  await expect(subscribeToVirtualBotCommands('~a', refresh)).resolves.toBe(7);
-  const [route, fire, , options] = vi.mocked(subscribe).mock.calls[0];
-  expect(route).toEqual({ app: 'steward', path: '/v1/commands/lists' });
-  fire({ set: { ship: '~b' } });
-  fire({ gone: { ship: '~b' } });
-  expect(refresh).not.toHaveBeenCalled();
-  fire({ set: { ship: '~a' } });
-  fire({ gone: { ship: '~a' } });
-  options?.onQuit?.();
-  expect(refresh).toHaveBeenCalledTimes(3);
-});
