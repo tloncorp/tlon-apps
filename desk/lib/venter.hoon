@@ -171,6 +171,18 @@
   |=  req=inbound-request:eyre
   ^-  ?
   authenticated.req
+::  +json-request: require application/json so browsers run a CORS preflight.
+::
+::  Eyre's urbauth cookie is SameSite=None, so without this check a
+::  cross-site page could submit a CORS-simple text/plain POST with a JSON
+::  body and forge authenticated actions as our.bowl.
+::
+++  json-request
+  |=  req=inbound-request:eyre
+  ^-  ?
+  =/  ct=(unit @t)  (get-header:http 'content-type' header-list.request.req)
+  ?~  ct  |
+  =(`0 (find "application/json" (cass (trip u.ct))))
 ::  +enjs-response: default JSON encoder for a standard $body envelope.
 ::
 ++  enjs-response
@@ -574,6 +586,8 @@
         [%done (error:eyre-reply eyre-id 401 'unauthorized') st]
       ?.  =(%'POST' method)
         [%done (error:eyre-reply eyre-id 405 'method not allowed') st]
+      ?.  (json-request req)
+        [%done (error:eyre-reply eyre-id 415 'content-type must be application/json') st]
       ?~  body.request.req
         [%done (error:eyre-reply eyre-id 400 'missing body') st]
       ?~  jon=(de:json:html q.u.body.request.req)

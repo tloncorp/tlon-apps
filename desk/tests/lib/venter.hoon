@@ -41,7 +41,7 @@
       [%ipv4 .127.0.0.1]
       :*  method
           url
-          ~
+          ?:(=(%'POST' method) ~[['content-type' 'application/json']] ~)
           ?~(body ~ `(as-octs:mimes:html u.body))
       ==
   ==
@@ -110,6 +110,13 @@
   =/  r-method
     %.  ['e4' (mk-req & %'DELETE' '/test/~/v1' ~) mount authenticated:venter dejs-act]
     (handle-http:eng act-val)
+  =/  plain-req=inbound-request:eyre
+    :*  &  |  [%ipv4 .127.0.0.1]
+        [%'POST' '/test/~/v1' ~[['content-type' 'text/plain']] `(as-octs:mimes:html '{"action":{"msg":"hi"}}')]
+    ==
+  =/  r-ct
+    %.  ['e4b' plain-req mount authenticated:venter dejs-act]
+    (handle-http:eng act-val)
   =/  r-pass
     %.  ['e5' (mk-req & %'GET' '/other/path' ~) mount authenticated:venter dejs-act]
     (handle-http:eng act-val)
@@ -117,11 +124,13 @@
   ?>  ?=(%done -.r-badjson)
   ?>  ?=(%done -.r-badact)
   ?>  ?=(%done -.r-method)
+  ?>  ?=(%done -.r-ct)
   ;:  weld
     (expect-eq !>(`401) !>((http-code cards.r-unauth)))
     (expect-eq !>(`400) !>((http-code cards.r-badjson)))
     (expect-eq !>(`400) !>((http-code cards.r-badact)))
     (expect-eq !>(`405) !>((http-code cards.r-method)))
+    (expect-eq !>(`415) !>((http-code cards.r-ct)))
     (expect-eq !>(%pass) !>(-.r-pass))
   ==
 ::

@@ -475,7 +475,7 @@
         ['action' (frond:enjs:format 'pin' a+~)]
     ==
   =/  post-req=inbound-request:eyre
-    [& | [%ipv4 .127.0.0.1] [%'POST' '/channels/~/v1' ~ `(as-octs:mimes:html body-txt)]]
+    [& | [%ipv4 .127.0.0.1] [%'POST' '/channels/~/v1' ~[['content-type' 'application/json']] `(as-octs:mimes:html body-txt)]]
   ;<  caz-post=(list card)  bind:m
     (do-poke %handle-http-request !>([`@ta`'eyre-post' post-req]))
   =/  get-req=inbound-request:eyre
@@ -680,7 +680,7 @@
         ==
     ==
   =/  req=inbound-request:eyre
-    [& | [%ipv4 .127.0.0.1] [%'POST' '/channels/~/v1' ~ `(as-octs:mimes:html body-txt)]]
+    [& | [%ipv4 .127.0.0.1] [%'POST' '/channels/~/v1' ~[['content-type' 'application/json']] `(as-octs:mimes:html body-txt)]]
   ;<  caz=(list card)  bind:m
     (do-poke %handle-http-request !>([`@ta`'eyre-post' req]))
   ;<  ~  bind:m
