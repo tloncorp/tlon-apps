@@ -24,6 +24,8 @@ import {
   buildNativeMessageRows,
   createNativeMessageRowCache,
 } from '../ui/components/Channel/NativeMessageList/messageRows';
+import { buildConversationRows } from '../ui/components/Channel/conversationRows';
+import { getHeldBackPost } from '../ui/components/Channel/postRowPlacement';
 import { resolveContactNameProps } from '../ui/components/contactNameResolver';
 import { FixtureWrapper } from './FixtureWrapper';
 import {
@@ -238,19 +240,36 @@ function Lab({ preset }: { preset: Preset }) {
       }),
     [posts, grown, unsized, photos]
   );
-  const rows = useMemo(
-    () =>
-      buildNativeMessageRows(shownPosts, {
+  const rows = useMemo(() => {
+    const heldBack = getHeldBackPost({
+      posts: shownPosts,
+      hasOlderPosts: numberOfPost(shownPosts[0]) > OLDEST_POST,
+      anchorPostId: anchorKey,
+      firstUnreadId,
+    });
+    return buildNativeMessageRows(
+      buildConversationRows({
+        posts: heldBack ? shownPosts.slice(1) : shownPosts,
+        heldBack,
+        firstUnreadId,
+      }),
+      {
         firstUnreadId,
         unreadCount,
         anchorPostId: anchorKey,
-        hasOlderPosts: numberOfPost(shownPosts[0]) > OLDEST_POST,
         resolveName,
         currentUserId: ME,
         cache: rowCache,
-      }),
-    [shownPosts, firstUnreadId, unreadCount, anchorKey, resolveName, rowCache]
-  );
+      }
+    );
+  }, [
+    shownPosts,
+    firstUnreadId,
+    unreadCount,
+    anchorKey,
+    resolveName,
+    rowCache,
+  ]);
 
   const initialAnchor = useMemo(
     () =>

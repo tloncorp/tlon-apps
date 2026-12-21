@@ -13,6 +13,7 @@ import {
   type DraftInputContext,
 } from '../ui/components/draftInputs/shared';
 import { ChannelProvider } from '../ui/contexts/channel';
+import { buildConversationRows } from '../ui/components/Channel/conversationRows';
 import { NativePostList } from '../ui/components/Channel/NativeMessageList';
 import { FixtureWrapper } from './FixtureWrapper';
 import { makePost, verse } from './contentHelpers';
@@ -108,7 +109,10 @@ function DemoConversation({
           </YStack>
           {native ? (
             <NativePostList
-              posts={[sessionPost, post]}
+              rows={buildConversationRows({
+                posts: [sessionPost, post],
+                heldBack: null,
+              })}
               anchor={{ type: 'selected', postId: sessionPost.id }}
               contentInsets={{ top: 0, bottom: 0 }}
               postActionIds={[]}

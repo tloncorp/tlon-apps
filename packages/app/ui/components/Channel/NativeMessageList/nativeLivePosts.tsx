@@ -2,6 +2,8 @@ import type * as db from '@tloncorp/shared/db';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useLivePost } from '../../../../hooks/useLivePost';
+import type { ConversationRow } from '../PostList/shared';
+import { nativeRowKey } from './messageRows';
 
 /** Rows watched beyond those on screen, on each side. */
 const MARGIN = 15;
@@ -14,7 +16,7 @@ const INITIAL = 30;
  * elsewhere shows without the channel's list of posts being fetched again.
  * `watchers` must be rendered; `setVisible` takes the list's visible rows.
  */
-export function useNativeLivePosts(posts: db.Post[]) {
+export function useNativeLivePosts(rows: ConversationRow[]) {
   const [visible, setVisibleRange] = useState<{
     first: string;
     last: string;
@@ -30,14 +32,19 @@ export function useNativeLivePosts(posts: db.Post[]) {
   }, []);
 
   const watched = useMemo(() => {
-    const first = visible ? posts.findIndex((p) => p.id === visible.first) : -1;
-    const last = visible ? posts.findIndex((p) => p.id === visible.last) : -1;
-    if (first < 0 || last < 0) return posts.slice(-INITIAL);
-    return posts.slice(
-      Math.max(0, Math.min(first, last) - MARGIN),
-      Math.max(first, last) + MARGIN + 1
-    );
-  }, [posts, visible]);
+    const indexOf = (key: string) =>
+      rows.findIndex((row) => nativeRowKey(row) === key);
+    const first = visible ? indexOf(visible.first) : -1;
+    const last = visible ? indexOf(visible.last) : -1;
+    const near =
+      first < 0 || last < 0
+        ? rows.slice(-INITIAL)
+        : rows.slice(
+            Math.max(0, Math.min(first, last) - MARGIN),
+            Math.max(first, last) + MARGIN + 1
+          );
+    return near.flatMap((row) => (row.kind === 'post' ? [row.post] : []));
+  }, [rows, visible]);
 
   const report = useCallback((post: db.Post) => {
     setLive((previous) =>
@@ -47,16 +54,24 @@ export function useNativeLivePosts(posts: db.Post[]) {
     );
   }, []);
 
-  const livePosts = useMemo(
-    () => posts.map((post) => live.get(post.id) ?? post),
-    [live, posts]
-  );
+  const liveRows = useMemo(() => {
+    const now = (post: db.Post) => live.get(post.id) ?? post;
+    return rows.map((row) =>
+      row.kind === 'post'
+        ? {
+            ...row,
+            post: now(row.post),
+            previous: row.previous && now(row.previous),
+          }
+        : row
+    );
+  }, [live, rows]);
 
   const watchers = watched.map((post) => (
     <LivePostWatcher key={post.id} post={post} onChange={report} />
   ));
 
-  return { livePosts, watchers, setVisible };
+  return { liveRows, watchers, setVisible };
 }
 
 function LivePostWatcher({

@@ -125,7 +125,7 @@
   =/  page  ~>  %bout.[1 'cost-publications-json']  (publications-json:hd indexed 'tlon' ~ 4)
   =/  busy  ~>  %bout.[1 'cost-schedule-busy']  (busy:sl job indexed)
   =/  clear  ~>  %bout.[1 'cost-schedule-clearable']  (clearable:sl job(state %cancelled) indexed)
-  =/  listed  ~>  %bout.[1 'cost-schedule-list-json']  (list-json:sl (my ~[[0v7 schedule]]) indexed ~)
+  =/  listed  ~>  %bout.[1 'cost-schedule-list-json']  (list-json:sl (my ~[[0v7 schedule]]) indexed ~ ~)
   =/  lens
     ~>  %bout.[1 'cost-lens-window']
     %+  skim  (~(gut by recent.index) 'tlon' ~)
@@ -156,8 +156,8 @@
 ::
 ++  adapter-state
   |=  [n=@ud lensed=?]
-  ^-  state-13:t
-  =/  s=state-13:t  *state-13:t
+  ^-  state-14:t
+  =/  s=state-14:t  *state-14:t
   =/  ks  (gulf 0 (dec n))
   %=  s
     owner-initialized  1
@@ -522,7 +522,7 @@
     %+  timed-step  'cost-crowded-adapter-notification'
     (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
   ;<  =vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>(~(wyt by routes:!<(state-13:t vase))) !>(many))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by routes:!<(state-14:t vase))) !>(many))
   =/  off  policy:(adapter-state many |)
   ;<  cards=(list card)  bind:m
     %+  timed-step  'cost-crowded-adapter-hand-off'

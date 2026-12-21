@@ -1,5 +1,5 @@
 import * as api from '@tloncorp/api';
-import { useMemo } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 
 import * as db from '../db';
 import * as domain from '../domain';
@@ -68,12 +68,106 @@ export function resolveBotManifestShipId(
   return null;
 }
 
+// Whether the user owns a bot: it is a moon of the user's ship, or in the
+// trusted set of the user's %steward. Not owning it is known only when the
+// desk serves the trusted set and that set has been read. A bot the desk
+// cannot vouch for, and that is not a moon, is 'unknown'.
+export type BotOwnership = 'owner' | 'non-owner' | 'unknown';
+
+export function botOwnership(args: {
+  botShipId: string;
+  currentUserId: string;
+  deskServesTrustedBots: boolean | null;
+  trustedBots: readonly string[] | undefined;
+}): BotOwnership {
+  const { botShipId, currentUserId, deskServesTrustedBots, trustedBots } = args;
+  if (api.isMoonOfUser(botShipId, currentUserId)) {
+    return 'owner';
+  }
+  if (deskServesTrustedBots !== true || !trustedBots) {
+    return 'unknown';
+  }
+  const bot = api.preSig(botShipId.toLowerCase());
+  return trustedBots.some((trusted) => api.preSig(trusted) === bot)
+    ? 'owner'
+    : 'non-owner';
+}
+
+function useBotOwnership(botShipId: string | null): BotOwnership {
+  const deskServesTrustedBots = useSyncExternalStore(
+    api.onDeskSupportsStewardBotsChange,
+    api.getDeskSupportsStewardBotsState
+  );
+  const { value: trustedBots, isLoading } = db.stewardBots.useStorageItem();
+  const { value: trustedBotsRead, isLoading: readLoading } =
+    db.stewardBotsRead.useStorageItem();
+  // Until the ship has answered once, the stored set is its default and says
+  // nothing about who owns the bot.
+  const known = !isLoading && !readLoading && trustedBotsRead;
+  const currentUserId = api.getCurrentUserId();
+  return useMemo(
+    () =>
+      botShipId
+        ? botOwnership({
+            botShipId,
+            currentUserId,
+            deskServesTrustedBots,
+            trustedBots: known ? trustedBots : undefined,
+          })
+        : 'unknown',
+    [botShipId, currentUserId, deskServesTrustedBots, known, trustedBots]
+  );
+}
+
+// A Harness bot's commands are offered in a DM only. The popup inserts a
+// command without a mention, and a Harness bot hears an unmentioned channel
+// message only in some channels, so outside a DM the command could be
+// dropped silently.
+export function isHarnessBotDm(
+  botInfo: string | null | undefined,
+  channelType: db.Channel['type'] | undefined
+): boolean {
+  return (
+    channelType === 'dm' && domain.parseBotInfo(botInfo)?.harness === 'harness'
+  );
+}
+
+/**
+ * The bot of a DM, when the bot claims to run Harness and the user owns it:
+ * the conversations whose popup shows the list the bot publishes.
+ */
+export function useOwnedHarnessBotDm(
+  channel: db.Channel | null | undefined
+): string | null {
+  const botShipId =
+    channel?.type === 'dm' && channel.contactId ? channel.contactId : null;
+  const owned = useBotOwnership(botShipId) === 'owner';
+  const { data: contact } = useContact({
+    id: botShipId ?? '',
+    enabled: owned,
+  });
+  return botShipId && owned && isHarnessBotDm(contact?.botInfo, channel?.type)
+    ? botShipId
+    : null;
+}
+
+const HARNESS_NON_OWNER_MANIFEST: domain.SlashCommandManifest = {
+  ...domain.STATIC_MANIFESTS.harness,
+  commands: domain.STATIC_MANIFESTS.harness.commands.filter(
+    (option) => !option.ownerOnly
+  ),
+};
+
 // The claimed harness picks the list; an absent, malformed, or unrecognized
 // claim gets the OpenClaw list (getStaticSlashCommandManifest's fallback).
+// The owner of a Harness bot gets the list the bot published, when there is
+// one; a bot that is known not to be the user's offers no owner command.
 export function selectBotSlashCommandManifest(args: {
   enabled: boolean;
   botInfo?: string | null;
   channelType: db.Channel['type'] | undefined;
+  ownership?: BotOwnership;
+  published?: readonly api.StewardCommand[] | null;
 }): domain.SlashCommandManifest | null {
   if (!args.enabled) {
     return null;
@@ -81,17 +175,23 @@ export function selectBotSlashCommandManifest(args: {
   const manifest = domain.getStaticSlashCommandManifest(
     domain.parseBotInfo(args.botInfo)?.harness
   );
-  // The popup inserts a command without a mention, and a Harness bot hears an
-  // unmentioned channel message only in some channels, so outside a DM the
-  // command could be dropped silently.
-  if (manifest.agent === 'harness' && args.channelType !== 'dm') {
+  if (manifest.agent !== 'harness') {
+    return manifest;
+  }
+  if (!isHarnessBotDm(args.botInfo, args.channelType)) {
     return null;
+  }
+  if (args.ownership === 'owner' && args.published) {
+    return domain.buildPublishedHarnessManifest(args.published);
+  }
+  if (args.ownership === 'non-owner') {
+    return HARNESS_NON_OWNER_MANIFEST;
   }
   return manifest;
 }
 
 // Returns the slash-command manifest for a bot conversation, or null when
-// slash commands should not be offered. A channel qualifies when either:
+// slash commands should not be offered. A channel qualifies when one holds:
 //   - observed: the DM counterpart has sent bot-authored messages here. Bot
 //     authorship is self-declared by the sending ship (BotProfile author on the
 //     wire) — the same signal that renders the "Bot" tag on messages.
@@ -102,15 +202,21 @@ export function selectBotSlashCommandManifest(args: {
 //     moons suppress the popup (a bare command would have no single
 //     recipient); the home-group chat qualifies through the same membership
 //     signal.
+//   - owned: the DM counterpart is a bot the user's %steward trusts, which
+//     may not have posted yet either.
 // Which commands are shown: bots publish an identity claim in their contact
 // profile (see domain.parseBotInfo and docs/harness/bot-info.md), and the claimed
 // harness selects one of the app's static command lists. An unidentified bot
-// gets the OpenClaw list. A Harness bot's list is offered in DMs only.
+// gets the OpenClaw list. A Harness bot's list is offered in DMs only: to its
+// owner, the list it published (`published`, the bot's entry from the
+// owner's ship) when there is one, and to a known non-owner, the static list
+// without the owner's commands.
 export const useBotSlashCommandManifest = (
   channel: db.Channel | null | undefined,
   // Required (not optional) so TypeScript forces the call site to thread the
   // group through; the value itself stays nullable.
-  group: db.Group | null | undefined
+  group: db.Group | null | undefined,
+  published?: readonly api.StewardCommand[] | null
 ): domain.SlashCommandManifest | null => {
   const currentUserId = api.getCurrentUserId();
 
@@ -134,14 +240,19 @@ export const useBotSlashCommandManifest = (
   }, [channel, currentUserId, groupBotShipId]);
 
   const isDm = channel?.type === 'dm';
+  const botShipId = resolveBotManifestShipId(channel, groupBotShipId);
+  const ownership = useBotOwnership(isDm ? botShipId : null);
+  // A bot the user owns may not have posted yet, as a moon may not.
+  const ownedDmBot = isDm && ownership === 'owner';
+  const needsBotPost = isDm && !isStructuralBotChannel && !ownedDmBot;
   const { data: hasBotPosts } = useChannelHasBotPost({
-    channelId: isDm && !isStructuralBotChannel ? channel?.id : null,
-    authorId: isDm && !isStructuralBotChannel ? channel?.contactId : null,
+    channelId: needsBotPost ? channel?.id : null,
+    authorId: needsBotPost ? channel?.contactId : null,
   });
 
-  const enabled = isStructuralBotChannel || (isDm && hasBotPosts === true);
+  const enabled =
+    isStructuralBotChannel || ownedDmBot || (isDm && hasBotPosts === true);
 
-  const botShipId = resolveBotManifestShipId(channel, groupBotShipId);
   const { data: contact } = useContact({
     id: botShipId ?? '',
     enabled: enabled && !!botShipId,
@@ -153,7 +264,9 @@ export const useBotSlashCommandManifest = (
         enabled,
         botInfo: contact?.botInfo,
         channelType: channel?.type,
+        ownership,
+        published,
       }),
-    [enabled, contact?.botInfo, channel?.type]
+    [enabled, contact?.botInfo, channel?.type, ownership, published]
   );
 };

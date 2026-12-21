@@ -72,16 +72,20 @@ import {
   ConversationContentInsets,
   PostList,
   PostListMethods,
-  PostWithNeighbors,
 } from './PostList';
 import { ScrollDiagnosticsTimecode } from './PostList/ScrollDiagnosticsTimecode';
 import { getPostListScopeKey } from './PostList/postListInitialization';
-import { usesConversationPostList } from './PostList/shared';
+import {
+  type ConversationRow,
+  usesConversationPostList,
+} from './PostList/shared';
 import { isScrollDiagnosticsTimecodeEnabled } from './PostList/scrollDiagnostics';
 import {
   useScrollDiagnosticsRow,
   useScrollDiagnosticsScope,
 } from './PostList/useScrollDiagnosticsScope';
+import { ActivityRowItem } from './WorkspaceActivityRows';
+import { type PlacedActivity, buildConversationRows } from './conversationRows';
 import { isVisibleChannelPost } from './postVisibility';
 import {
   NativePostList,
@@ -130,7 +134,7 @@ const Scroller = forwardRef(
       onPressScrollToBottom,
       listHeaderComponent,
       listBottomComponent,
-      itemsBeforePost,
+      activity,
       highlightPostId,
       onGoToBotRun,
       onOpenContextLens,
@@ -176,18 +180,11 @@ const Scroller = forwardRef(
       listHeaderComponent?: React.ReactElement;
       listBottomComponent?: React.ReactElement;
       /**
-       * Content drawn above a post, by post id, such as activity lines:
-       * `element` under the post's day or unread divider, `aboveDivider` over
-       * it. `key` changes whenever either does.
+       * Activity rows to show among the posts, each a row of its own: before a
+       * post, or after the newest. Only a list that runs oldest first shows
+       * them.
        */
-      itemsBeforePost?: Map<
-        string,
-        {
-          key: string;
-          element: ReactElement | null;
-          aboveDivider: ReactElement | null;
-        }
-      >;
+      activity?: PlacedActivity;
       highlightPostId?: string | null;
       onGoToBotRun?: (params: { botShip: string; lensId: string }) => void;
       onOpenContextLens?: (post: db.Post) => void;
@@ -339,22 +336,28 @@ const Scroller = forwardRef(
       [heldBackPost, visiblePosts]
     );
 
-    const postsWithNeighbors: PostWithNeighbors[] | undefined = useMemo(
+    const rows: ConversationRow[] | undefined = useMemo(
       () =>
-        shownPosts?.map((post, postIndex, posts) => {
-          return {
-            post,
-            previous: postIndex > 0 ? posts[postIndex - 1] : heldBackPost,
-            next: postIndex + 1 < posts.length ? posts[postIndex + 1] : null,
-          };
-        }),
-      [heldBackPost, shownPosts]
+        shownPosts
+          ? buildConversationRows({
+              posts: shownPosts,
+              heldBack: heldBackPost,
+              activity: anchorToEnd ? activity : undefined,
+              firstUnreadId,
+            })
+          : undefined,
+      [activity, anchorToEnd, firstUnreadId, heldBackPost, shownPosts]
     );
-    const a2uiActionCompletions = useMemo(
-      () =>
-        getA2UIActionCompletions(shownPosts ?? [], currentUserId, !anchorToEnd),
-      [anchorToEnd, currentUserId, shownPosts]
-    );
+    const a2uiActionCompletions = useMemo(() => {
+      const completions = getA2UIActionCompletions(
+        shownPosts ?? [],
+        currentUserId,
+        !anchorToEnd
+      );
+      return new Map(
+        (shownPosts ?? []).map((post, index) => [post.id, completions[index]])
+      );
+    }, [anchorToEnd, currentUserId, shownPosts]);
 
     // Chats, DMs and threads are drawn by the native message list where it
     // exists, but not where the list has a header (a gallery or notebook
@@ -379,17 +382,6 @@ const Scroller = forwardRef(
       () => ChannelAction.channelActionIdsFor({ channel, canWrite }),
       [canWrite, channel]
     );
-    const nativeActionCompletions = useMemo(
-      () =>
-        new Map(
-          (shownPosts ?? []).map((post, index) => [
-            post.id,
-            a2uiActionCompletions[index],
-          ])
-        ),
-      [a2uiActionCompletions, shownPosts]
-    );
-
     const style = useMemo(() => {
       return {
         backgroundColor: theme.background.val,
@@ -397,42 +389,34 @@ const Scroller = forwardRef(
     }, [theme.background.val]);
 
     const listRenderItem = useCallback(
-      ({
-        item: { post, previous, next: _next, ...rest },
-        index,
-      }: {
-        item: PostWithNeighbors;
-        index: number;
-      }) => {
-        const before = itemsBeforePost?.get(post.id);
-        const {
-          isFirstPostOfDay,
-          isFirstPostOfBlock,
-          isFirstUnread,
-          showAuthor,
-        } = getPostRowPlacement({
-          post,
-          previous,
+      ({ item, index }: { item: ConversationRow; index: number }) => {
+        if (item.kind === 'activity') {
+          return (
+            <ActivityRowItem
+              item={item}
+              showDividers={showDividers && collectionLayout.dividersEnabled}
+              unreadCount={unreadCount}
+            />
+          );
+        }
+        const { post, previous } = item;
+        const { isFirstPostOfBlock, showAuthor } = getPostRowPlacement(item, {
           firstUnreadId,
           anchorPostId: anchor?.postId,
-          hasContentBefore: before != null,
         });
         const isSelected =
           (anchor?.type === 'selected' && anchor.postId === post.id) ||
           highlightPostId === post.id ||
           contextLensSelectedPostId === post.id;
-        const a2uiActionCompletion = a2uiActionCompletions[index];
+        const a2uiActionCompletion = a2uiActionCompletions.get(post.id);
 
         return (
           <ScrollerItem
             item={post}
             index={index}
             isSelected={isSelected}
-            showUnreadDivider={showDividers && isFirstUnread}
-            showDayDivider={showDividers && isFirstPostOfDay}
-            beforeContent={before?.element}
-            aboveDividerContent={before?.aboveDivider}
-            beforeContentKey={before?.key}
+            showUnreadDivider={showDividers && item.opensUnread}
+            showDayDivider={showDividers && item.opensDay}
             showAuthor={showAuthor}
             isFirstPostOfBlock={isFirstPostOfBlock}
             displayDebugMode={debugMessageJson}
@@ -464,7 +448,6 @@ const Scroller = forwardRef(
             columnCount={columns}
             previousPost={previous}
             a2uiActionCompletion={a2uiActionCompletion}
-            {...rest}
           />
         );
       },
@@ -474,7 +457,6 @@ const Scroller = forwardRef(
         highlightPostId,
         contextLensSelectedPostId,
         firstUnreadId,
-        itemsBeforePost,
         renderItem,
         unreadCount,
         showReplies,
@@ -662,8 +644,7 @@ const Scroller = forwardRef(
     const [showsDiagnosticsTimecode] = useState(
       () => Platform.OS !== 'web' && isScrollDiagnosticsTimecodeEnabled()
     );
-    const showsLoadingOverlay =
-      (postsWithNeighbors?.length ?? 0) > 0 && !readyToDisplayPosts;
+    const showsLoadingOverlay = (rows?.length ?? 0) > 0 && !readyToDisplayPosts;
     const wasDisplayedRef = useRef<string | null>(null);
     useEffect(() => {
       if (!scrollDiagnostics.enabled) {
@@ -685,7 +666,7 @@ const Scroller = forwardRef(
       scrollDiagnostics.watch('scroller', {
         anchorKey,
         readyToDisplayPosts,
-        rowCount: postsWithNeighbors?.length ?? 0,
+        rowCount: rows?.length ?? 0,
       });
     });
 
@@ -817,12 +798,11 @@ const Scroller = forwardRef(
         {channel.type === 'chat' && !!visiblePosts?.length && (
           <RememberGroupAgent channel={channel} />
         )}
-        {usesNativeList && visiblePosts != null && (
+        {usesNativeList && rows != null && (
           <NativePostList
             ref={listRef}
-            posts={visiblePosts}
+            rows={rows}
             anchor={anchor}
-            hasOlderPosts={hasOlderPosts}
             hasNewerPosts={hasNewerPosts}
             isLoading={isLoading}
             anchorToEnd={anchorToEnd}
@@ -836,10 +816,9 @@ const Scroller = forwardRef(
             scrollEnabled={!editingPost}
             postActionIds={nativePostActionIds}
             canWrite={canWrite}
-            a2uiActionCompletions={nativeActionCompletions}
+            a2uiActionCompletions={a2uiActionCompletions}
             renderEmptyComponent={renderEmptyComponent}
             footer={listBottomComponent}
-            itemsBeforePost={itemsBeforePost}
             onPressPost={onPressPost}
             onStartReached={handleStartReached}
             onEndReached={handleEndReached}
@@ -862,7 +841,7 @@ const Scroller = forwardRef(
             }}
           />
         )}
-        {!usesNativeList && postsWithNeighbors != null && (
+        {!usesNativeList && rows != null && (
           <PostList
             anchor={anchor}
             channel={channel}
@@ -891,7 +870,7 @@ const Scroller = forwardRef(
                 ? 0.25
                 : 1
             }
-            postsWithNeighbors={postsWithNeighbors}
+            rows={rows}
             ref={listRef}
             renderEmptyComponent={renderEmptyComponent}
             renderItem={listRenderItem}
@@ -904,20 +883,20 @@ const Scroller = forwardRef(
             contentInsets={contentInsets}
           />
         )}
-        {postsWithNeighbors != null &&
-          postsWithNeighbors.length > 0 &&
-          !readyToDisplayPosts &&
-          !jumpFrom && (
-            <View
-              position="absolute"
-              inset={0}
-              alignItems="center"
-              justifyContent="center"
-              pointerEvents="auto"
-            >
-              <LoadingSpinner size="small" />
-            </View>
-          )}
+        {showsLoadingOverlay && !jumpFrom && (
+          <View
+            position="absolute"
+            inset={0}
+            // The list runs under a see-through header; center the spinner
+            // in what shows below it.
+            paddingTop={contentInsets.top}
+            alignItems="center"
+            justifyContent="center"
+            pointerEvents="auto"
+          >
+            <LoadingSpinner size="small" />
+          </View>
+        )}
         {!hostsScrollButtonInComposer && (
           <View
             position="absolute"
@@ -1038,8 +1017,6 @@ const BaseScrollerItem = ({
   index,
   showUnreadDivider,
   showDayDivider,
-  beforeContent,
-  aboveDividerContent,
   showAuthor,
   Component,
   unreadCount,
@@ -1070,9 +1047,6 @@ const BaseScrollerItem = ({
   showUnreadDivider: boolean;
   showAuthor: boolean;
   showDayDivider: boolean;
-  beforeContent?: ReactElement | null;
-  aboveDividerContent?: ReactElement | null;
-  beforeContentKey?: string;
   item: db.Post;
   index: number;
   Component: RenderItemType;
@@ -1183,9 +1157,7 @@ const BaseScrollerItem = ({
       aspectRatio={itemAspectRatio}
     >
       {isFirstPostOfBlock && <PostBlockSeparator />}
-      {aboveDividerContent}
       {divider}
-      {beforeContent}
       <PressableMessage
         ref={messageRef}
         isActive={activeMessage?.id === post.id}
@@ -1233,7 +1205,6 @@ const ScrollerItem = React.memo(BaseScrollerItem, (prev, next) => {
     prev.showAuthor === next.showAuthor &&
     prev.showDayDivider === next.showDayDivider &&
     prev.showUnreadDivider === next.showUnreadDivider &&
-    prev.beforeContentKey === next.beforeContentKey &&
     prev.unreadCount === next.unreadCount &&
     prev.isFirstPostOfBlock === next.isFirstPostOfBlock &&
     prev.a2uiActionCompletion?.sentMessageText ===

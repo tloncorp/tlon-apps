@@ -67,8 +67,12 @@
       [%revoke ~]
   ==
 +$  browser-entry  [next=@da phase=browser-phase]
++$  upload-stage
+  $?  %fetch  %put  %put-no-acl  %grant  %hosted-put  %delete
+      %bucket-grant  %bucket-put  %bucket-finish
+  ==
 +$  upload
-  $:  stage=?(%fetch %put %put-no-acl %grant %hosted-put)  storage=@uv  key=@t  mime=@t
+  $:  stage=upload-stage  storage=@uv  key=@t  mime=@t
       public-url=@t  bytes=octs
   ==
 +$  route  [binding=@t phase=?(%ready %create %fence %config)]
@@ -120,8 +124,9 @@
       edits=(map @uv task-edit)
       projected=$~(| ?)
   ==
-+$  state-13
-  $:  %13
++$  state-14
+  $:  %14
+      post-proofs=(map @uv @da)
       deferred=(map destination [after=@da until=@da])
       =approvals
       automation=automation

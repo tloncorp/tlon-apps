@@ -15,13 +15,15 @@
   =/  denied  allowed(args '{"server":"notes","name":"any_tool"}')
   %-  expect
   !>  ?&  (call-granted:effects allowed tools)  !(call-granted:effects denied tools)
+          (call-granted:effects allowed(name 'describe_mcp_tool') tools)
+          !(call-granted:effects denied(name 'describe_mcp_tool') tools)
           !(call-granted:effects allowed ~[%mcp])  !(call-granted:effects allowed (rehearsal-tools:ht tools))
       ==
 ++  test-multiple-servers-advertise-one-schema-family
   (expect-eq !>((tool-defs:ht ~[[%mcp 'a']])) !>((tool-defs:ht ~[[%mcp 'a'] [%mcp 'b']])))
 ++  test-mcp-call-without-a-tool-name-produces-no-request
-  =/  call=tool-call:h  ['a' 'call_mcp_tool' '{"server":"kernel-browser"}']
-  =/  valid  call(args '{"server":"kernel-browser","name":"browser_session_create"}')
+  =/  call=tool-call:h  ['a' 'call_mcp_tool' '{"server":"kernel-browser","arguments":"{}"}']
+  =/  valid  call(args '{"server":"kernel-browser","name":"browser_session_create","arguments":"{}"}')
   (expect !>(&(?=(~ (mcp-payload:effects call)) ?=(^ (mcp-payload:effects valid)))))
 ++  test-proxy-browser-checks-the-upstream-and-the-underlying-operation
   =/  registry=(map mcp-server-id:h mcp-server:h)

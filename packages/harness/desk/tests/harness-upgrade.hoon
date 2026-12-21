@@ -16,10 +16,16 @@
   ^-  (list [path @t])
   ~
 ::
-::  The head's current saved shape: +head-8, whose every value it can hold,
-::  with each schedule's reply posted.
+::  The current head holds a checkpoint for the isolated job.
 ++  populated
   ^-  current-state
+  [%11 model-contexts:head-10 (sy ~['alpha']) checkpoints +:head-10]
+++  checkpoints
+  ^-  (map @t (unit [checked=@da report=@t]))
+  (my ~[[run-sid:paused-schedule `[~2026.10.20 'Already reported']]])
+::  Before isolated runs every schedule used continuous context.
+++  head-10
+  ^-  state-10
   =/  p  head-8
   [%10 +:p(schedules (~(run by schedules.p) (cury delivered %announce)))]
 ::  The head's shape before a schedule had a delivery mode: +head-8, which a
@@ -32,7 +38,7 @@
 ::  +head-9 as the load leaves it.
 ++  expected-9
   ^-  current-state
-  =/  e  expected-current
+  =/  e  expected-10
   e(schedules (~(put by schedules.e) 0v7e (delivered %announce unlimited-schedule)))
 ::  The head's shape before a log could hold a context reset: +head-7 with
 ::  each settings record's zero data retention in its own field.
@@ -199,11 +205,17 @@
       (my ~[[['alpha' 'call-search'] %searxng]])
       (my ~[['alpha' ~s45]])
   ==
-::  The Tlon hand's current saved shape, populated as above: +populated-12
+++  populated-14
+  ^-  state-14:t
+  [%14 (my ~[[0v1 ~2026.10.20]]) +:populated-13]
+++  without-proofs
+  ^-  state-14:t
+  [%14 ~ +:populated-13]
+::  The last shape before receipts: +populated-12
 ::  with a ship on the group invite list. The hand is disabled, so its
 ::  reload starts no subscriptions.
 ++  populated-13
-  ^-  state-13:t
+  ^-  state-13:mt
   =/  p  populated-12
   =*  saved  policy.p
   =/  =policy:t
@@ -215,8 +227,8 @@
 ::  A current hand state as a save from before +populated-13 holds it, with
 ::  no ship on the group invite list.
 ++  before-13
-  |=  e=state-13:t
-  ^-  state-13:t
+  |=  e=state-14:t
+  ^-  state-14:t
   e(invite-allowed.policy ~)
 ::  The hand's last shape before the group invite list: +populated-11 with
 ::  a failure destination for each schedule and a send target for each
@@ -271,8 +283,8 @@
 ::  A current hand state as a save from before +populated-10 holds it,
 ::  without the snapshot row only %10 could hold.
 ++  before-10
-  |=  e=state-13:t
-  ^-  state-13:t
+  |=  e=state-14:t
+  ^-  state-14:t
   e(schedules.automation (~(del by schedules.automation.e) 0v7e))
 ::  The hand's last shape before the owner-listen setting.
 ++  populated-9
@@ -448,8 +460,8 @@
   ==
 ::  A disabled hand that has not chosen its owner yet.
 ++  unowned
-  ^-  state-13:t
-  =/  s  *state-13:t
+  ^-  state-14:t
+  =/  s  *state-14:t
   s(enabled.policy |)
 ::  A saved %acp connection with a message queued in each direction.
 +$  acp-state  [%0 connections=(map connection-id:v1:ac connection:v1:ac)]
@@ -524,6 +536,10 @@
 ::
 ::  Every head load upgrades saved configurations in these places, and only
 ::  these. The fixture's prefix-index marker leaves the memory index as saved.
+++  expected-10
+  ^-  current-state
+  =/  e  expected-current
+  e(model-defaults ~, long-contexts ~, schedule-checkpoints ~)
 ++  expected-current
   ^-  current-state
   =/  e  populated
@@ -548,7 +564,7 @@
 ::  Proactivity starts on, as it is by default, and empty.
 ++  expected-5
   ^-  current-state
-  =/  e  expected-current
+  =/  e  expected-10
   e(proactivity *state:pv, basic-preset ~)
 ::  Corpus records gained tool names and conversations gained per-scope stats;
 ::  migrated scopes are queued for bounded incremental rebuild.
@@ -624,7 +640,8 @@
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-10) *state-10:mt))))
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-11) *state-11:mt))))
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-12) *state-12:mt))))
-      (expect-eq !>(~) !>((unexplained (defaults !>(populated-13) *state-13:t))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-13) *state-13:mt))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-14) *state-14:t))))
       (expect-eq !>(~) !>((unexplained (defaults !>(acp-populated) *acp-state))))
   ==
 ++  test-current-state-reload-keeps-every-field
@@ -633,8 +650,10 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
-++  test-state-8-upgrade-changes-only-the-tag-and-keeps-every-field
-  (expect-reload !>(head-8) expected-current)
+++  test-state-10-upgrade-keeps-schedules-continuous
+  (expect-reload !>(head-10) expected-10)
+++  test-state-8-upgrade-keeps-every-field
+  (expect-reload !>(head-8) expected-10)
 ::  Every saved schedule, active, paused, finished or cancelled, posts its
 ::  runs' replies after the upgrade and keeps every other field, its
 ::  fingerprint and its next run included.
@@ -643,7 +662,7 @@
   =/  loaded  (load:storage !>(head-9))
   ;:  weld
       (expect-reload !>(head-9) expected-9)
-      (expect-eq !>(%10) !>(-.loaded))
+      (expect-eq !>(%11) !>(-.loaded))
       (expect-eq !>(`(unit @ud)`~) !>(remaining:(~(got by schedules.loaded) 0v7e)))
       %+  expect-eq
         !>((~(run by saved) |=(job=schedule:cron:v1:hv [fingerprint.job next.job %announce])))
@@ -701,7 +720,7 @@
       (expect-eq !>(~['horizon-offsite-state']) !>((choose:mem everything:mem knowledge.loaded 'Horizon offsite' '~zod')))
   ==
 ++  test-state-7-upgrade-moves-zero-data-retention-to-each-record-and-keeps-every-field
-  (expect-reload !>(head-7) expected-current)
+  (expect-reload !>(head-7) expected-10)
 ::  A tag-7 save with a managed preset and three sessions: pinned with zero
 ::  data retention, pinned without it, and following the default.
 ++  test-state-7-upgrade-keeps-the-managed-preset-and-each-sessions-setting
@@ -732,17 +751,17 @@
   =/  model=model-settings:h
     [~ 'https://openrouter.ai/api/v1/chat/completions' 'model' ~ 1.000]
   ;:  weld
-      (expect-eq !>(%10) !>(-.loaded))
+      (expect-eq !>(%11) !>(-.loaded))
       (expect-eq !>(basic-preset.saved) !>(basic-preset.loaded))
       (expect-eq !>((own `model &)) !>(log:(~(got by sessions.loaded) 'on')))
       (expect-eq !>((own `model |)) !>(log:(~(got by sessions.loaded) 'off')))
       (expect-eq !>((own ~ |)) !>(log:(~(got by sessions.loaded) 'default')))
   ==
 ++  test-state-6-upgrade-preserves-owner-proactivity
-  =/  e  expected-current
+  =/  e  expected-10
   (expect-reload !>(head-6) e(basic-preset ~))
 ++  test-hosted-state-6-upgrade-preserves-managed-preset
-  =/  e  expected-current
+  =/  e  expected-10
   =/  saved  [%6 basic-preset.e +:head-5]
   (expect-reload !>(saved) e(proactivity *state:pv))
 ++  test-state-5-upgrade-starts-empty-proactivity-and-keeps-every-field
@@ -787,6 +806,25 @@
   ;:  weld
       (expect-eq !>(upgraded) !>(prompts.loaded))
       (expect-eq !>((compose-prompts:policy upgraded)) !>(system.defaults.loaded))
+  ==
+++  test-a-load-refreshes-only-exact-copies-of-the-mcp-summaries-prompt
+  =/  old  mcp-summaries-system:storage
+  =/  p  populated
+  =.  prompts.p  (~(put by prompts.p) %'AGENTS.md' old)
+  =.  system.defaults.p  (compose-prompts:policy prompts.p)
+  =.  peer-base.p  `defaults.p(system old)
+  =/  loaded  (load:storage !>(p))
+  =/  upgraded  (~(put by prompts.p) %'AGENTS.md' default-system:policy)
+  =/  edited  (cat 3 old ' Answer in French.')
+  =.  prompts.p  (~(put by prompts.p) %'AGENTS.md' edited)
+  =.  system.defaults.p  (compose-prompts:policy prompts.p)
+  =/  custom  (load:storage !>(p))
+  ;:  weld
+      (expect-eq !>(upgraded) !>(prompts.loaded))
+      (expect-eq !>((compose-prompts:policy upgraded)) !>(system.defaults.loaded))
+      (expect-eq !>(default-system:policy) !>(system:(need peer-base.loaded)))
+      (expect-eq !>(prompts.p) !>(prompts.custom))
+      (expect-eq !>(system.defaults.p) !>(system.defaults.custom))
   ==
 ::  Only an exact copy of a stock default was installed rather than written.
 ++  test-an-edited-agents-layer-is-left-alone

@@ -4,13 +4,13 @@ import type { ReactElement } from 'react';
 
 import type { A2UIActionCompletion } from '../../../contexts/componentsKits';
 import type { ConversationContentInsets } from '../../conversationInsets';
+import type { ConversationRow } from '../PostList/shared';
 import type { ScrollAnchor } from '../scrollerTypes';
 
 export type NativePostListProps = {
-  /** The channel's visible posts, oldest first; the list holds one back. */
-  posts: db.Post[];
+  /** The conversation's rows, oldest first, as PostList takes them. */
+  rows: ConversationRow[];
   anchor: ScrollAnchor | null | undefined;
-  hasOlderPosts?: boolean;
   hasNewerPosts?: boolean;
   isLoading?: boolean;
   /** Whether the conversation follows its end (Scroller's anchorToEnd). */
@@ -32,18 +32,6 @@ export type NativePostListProps = {
   renderEmptyComponent?: () => ReactElement;
   /** Drawn after the last post (Scroller's listBottomComponent). */
   footer?: ReactElement;
-  /**
-   * Drawn before a post (activity lines): `element` between its divider and
-   * the post, `aboveDivider` over the divider.
-   */
-  itemsBeforePost?: Map<
-    string,
-    {
-      key: string;
-      element: ReactElement | null;
-      aboveDivider: ReactElement | null;
-    }
-  >;
   onPressPost?: (post: db.Post) => void;
   onStartReached?: () => void;
   onEndReached?: () => void;

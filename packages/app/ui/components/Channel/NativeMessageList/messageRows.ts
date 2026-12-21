@@ -36,7 +36,12 @@ import {
   type HighlightedCodeRun,
   highlightCodeRuns,
 } from '../../HighlightedCode';
-import { getHeldBackPost, getPostRowPlacement } from '../postRowPlacement';
+import {
+  type ConversationRow,
+  type PostWithNeighbors,
+  getPostListKey,
+} from '../PostList/shared';
+import { getPostRowPlacement } from '../postRowPlacement';
 import type {
   NativeCardLookup,
   NativeCardNode,
@@ -329,11 +334,8 @@ export type NativeMessageRow = {
   delivery?: Exclude<db.PostDeliveryStatus, 'failed'>;
   /** The controls under a reply from the user's own bot. */
   feedback?: NativeFeedback;
-  /**
-   * Names the React content drawn between the divider and the message
-   * (Scroller's itemsBeforePost); it changes when that content does.
-   */
-  before?: string;
+  /** Drawn by React instead (an activity row); the list keeps its space. */
+  hosted?: true;
 };
 
 /**
@@ -355,8 +357,6 @@ export type BuildMessageRowsOptions = {
   firstUnreadId?: string | null;
   unreadCount?: number | null;
   anchorPostId?: string | null;
-  /** Older posts remain to load, so the oldest given is held back. */
-  hasOlderPosts?: boolean;
   showDividers?: boolean;
   resolveName: (contactId: string, contact?: db.Contact | null) => string;
   /** A role's title, for group mentions; pass a stable one. */
@@ -381,10 +381,8 @@ export type BuildMessageRowsOptions = {
   lookupFeedback?: NativeFeedbackLookup;
   /** Hidden or blocked messages the user chose to see ("Show anyway"). */
   isRevealed?: (postId: string) => boolean;
-  /** The key of the content Scroller draws before a post, if any. */
-  contentBefore?: (postId: string) => string | undefined;
   /**
-   * Rows from earlier builds, reused while the post, the post before it,
+   * Rows from earlier builds, reused while the post, its place in the list,
    * these options and the references the row drew are unchanged. Keep one per
    * list; pass a stable `resolveName`.
    */
@@ -394,12 +392,11 @@ export type BuildMessageRowsOptions = {
 export type NativeMessageRowCache = WeakMap<
   db.Post,
   {
-    previous: db.Post | null;
+    item: PostWithNeighbors;
     options: BuildMessageRowsOptions;
     references: [ReferenceBlockData, NativeReferenceData][];
     cards: NativeCardPost | null;
     feedback: NativeFeedback | null;
-    before: string | undefined;
     threadUnread: 'notify' | 'quiet' | null;
     copiedCode: number | null;
     row: NativeMessageRow;
@@ -411,33 +408,29 @@ export function createNativeMessageRowCache(): NativeMessageRowCache {
 }
 
 /**
- * Turns posts, oldest first, into the rows the native message list draws.
+ * Turns a conversation's rows, oldest first, into the rows the native message
+ * list draws.
  */
 export function buildNativeMessageRows(
-  posts: db.Post[],
+  items: ConversationRow[],
   options: BuildMessageRowsOptions
 ): NativeMessageRow[] {
-  const { firstUnreadId, anchorPostId, hasOlderPosts = false, cache } = options;
-  const heldBack = getHeldBackPost({
-    posts,
-    hasOlderPosts,
-    anchorPostId,
-    firstUnreadId,
-  });
-  const shown = heldBack ? posts.slice(1) : posts;
-  return shown.map((post, index) => {
-    const previous = index > 0 ? shown[index - 1] : heldBack;
+  const { cache } = options;
+  return items.map((item) => {
+    if (item.kind === 'activity') {
+      return hostedRow(nativeRowKey(item));
+    }
+    const { post } = item;
     const cached = cache?.get(post);
     if (
       cached &&
-      cached.previous === previous &&
+      samePlace(cached.item, item) &&
       sameRowOptions(cached.options, options) &&
       cached.references.every(
         ([reference, data]) => lookup(options, reference) === data
       ) &&
       (options.lookupCards?.(post) ?? null) === cached.cards &&
       (options.lookupFeedback?.(post) ?? null) === cached.feedback &&
-      options.contentBefore?.(post.id) === cached.before &&
       (options.lookupThreadUnread?.(post) ?? null) === cached.threadUnread &&
       (options.lookupCopiedCode?.(post.id) ?? null) === cached.copiedCode
     ) {
@@ -446,16 +439,13 @@ export function buildNativeMessageRows(
     const references: [ReferenceBlockData, NativeReferenceData][] = [];
     const cards = options.lookupCards?.(post) ?? null;
     const feedback = options.lookupFeedback?.(post) ?? null;
-    const before = options.contentBefore?.(post.id);
     const threadUnread = options.lookupThreadUnread?.(post) ?? null;
     const copiedCode = options.lookupCopiedCode?.(post.id) ?? null;
     const row = buildRow(
-      post,
-      previous,
+      item,
       options,
       cards,
       feedback,
-      before,
       threadUnread,
       copiedCode,
       (reference) => {
@@ -465,12 +455,11 @@ export function buildNativeMessageRows(
       }
     );
     cache?.set(post, {
-      previous,
+      item,
       options,
       references,
       cards,
       feedback,
-      before,
       threadUnread,
       copiedCode,
       row,
@@ -484,6 +473,39 @@ function lookup(
   reference: ReferenceBlockData
 ) {
   return options.lookupReference?.(reference) ?? LOADING_REFERENCE;
+}
+
+function samePlace(a: PostWithNeighbors, b: PostWithNeighbors) {
+  return (
+    a.previous === b.previous &&
+    a.followsActivity === b.followsActivity &&
+    a.opensDay === b.opensDay &&
+    a.opensUnread === b.opensUnread
+  );
+}
+
+/**
+ * A message is keyed by its post's id, which presses and menus answer with;
+ * activity rows as in the other lists.
+ */
+export function nativeRowKey(item: ConversationRow) {
+  return item.kind === 'post' ? item.post.id : getPostListKey(item);
+}
+
+/** A row React draws; its content and height change without the row. */
+function hostedRow(key: string): NativeMessageRow {
+  return {
+    key,
+    hash: 'hosted',
+    hosted: true,
+    noMenu: true,
+    authorId: '',
+    author: null,
+    dayDivider: null,
+    unreadDivider: null,
+    startsBlock: false,
+    blocks: [],
+  };
 }
 
 function sameRowOptions(
@@ -506,8 +528,7 @@ function sameRowOptions(
 }
 
 function buildRow(
-  post: db.Post,
-  previous: db.Post | null,
+  item: PostWithNeighbors,
   {
     firstUnreadId,
     unreadCount,
@@ -523,26 +544,20 @@ function buildRow(
   }: BuildMessageRowsOptions,
   cards: NativeCardPost | null,
   feedback: NativeFeedback | null,
-  before: string | undefined,
   threadUnread: 'notify' | 'quiet' | null,
   copiedCode: number | null,
   lookupReference: NativeReferenceLookup
 ): NativeMessageRow {
-  const placement = getPostRowPlacement({
-    post,
-    previous,
-    firstUnreadId,
-    anchorPostId,
-    hasContentBefore: before != null,
-  });
-  const showUnread = showDividers && placement.isFirstUnread;
-  const showDay = showDividers && placement.isFirstPostOfDay;
+  const { post, opensDay } = item;
+  const placement = getPostRowPlacement(item, { firstUnreadId, anchorPostId });
+  const showUnread = showDividers && item.opensUnread;
+  const showDay = showDividers && opensDay;
   const notice = moderationNotice(post, isAuthorBlocked, isRevealed);
   // Notices and notes stand in for the whole message, author line included.
   const showAuthor = placement.showAuthor && !notice && post.type !== 'notice';
   const bot = post.isBot ? (resolveBotBadge?.(post.authorId) ?? null) : null;
   const row: Omit<NativeMessageRow, 'hash'> = {
-    key: post.id,
+    key: nativeRowKey(item),
     authorId: post.authorId,
     author: showAuthor
       ? {
@@ -555,7 +570,7 @@ function buildRow(
     dayDivider:
       showDay && !showUnread ? makePrettyDay(new Date(post.receivedAt)) : null,
     unreadDivider: showUnread
-      ? unreadDividerLabel(post, unreadCount ?? 0, placement.isFirstPostOfDay)
+      ? unreadDividerLabel(post, unreadCount ?? 0, opensDay)
       : null,
     startsBlock: placement.isFirstPostOfBlock,
     ...(notice ? { notice } : {}),
@@ -580,7 +595,6 @@ function buildRow(
           threadUnread,
         })),
     ...(feedback && !notice ? { feedback } : {}),
-    ...(before != null ? { before } : {}),
   };
   return { ...row, hash: hashString(JSON.stringify(row)) };
 }
@@ -1121,6 +1135,7 @@ export function nativeRowContactIds(rows: NativeMessageRow[]): Set<string> {
     }
   };
   for (const row of rows) {
+    if (row.hosted) continue;
     ids.add(row.authorId);
     row.summary?.replies?.contactIds.forEach((id) => ids.add(id));
     visit(row.blocks);

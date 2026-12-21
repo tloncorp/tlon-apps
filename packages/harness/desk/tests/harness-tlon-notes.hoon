@@ -12,6 +12,13 @@
     '[{"type":"note","title":"First","text":""},{"type":"folder","title":"Folder","children":[{"type":"note","title":"Nested","text":"Body"}]}]'
   ?>  ?=(%& -.tree)
   (expect-eq !>([2 1 4]) !>((sizes:imports p.tree)))
+++  test-import-ids-skip-folders-in-creation-order
+  =/  items
+    %-  args
+    '[{"type":"folder","title":"A","children":[{"type":"note","title":"B","text":""}]},{"type":"folder","title":"C","children":[]}]'
+  %+  expect-eq
+    !>((de:json:html '{"status":"saved","count":1,"notes":[{"note_id":"42","revision":"0"}]}'))
+  !>((de:json:html (imported:imports items 43)))
 ++  test-import-rejects-malformed-or-lossy-payload
   =/  bad=(list @t)
     :~  '[]'  '{}'  '[{"type":"note","title":"A"}]'
@@ -160,6 +167,25 @@
           =(`0 (find "error: not_found(folder)" (trip body.source)))
           ?=([~ @ %notebook * %folder %4 %move %1] action.allowed)
           =(`[0v1 %notebook [~nec %book] %folder 3 %move 4] action.remote)
+      ==
+::
+++  test-invalid-notebook-ids-point-to-the-right-source
+  =/  check
+    |=  [action=@t extra=(list [@t json]) source=@t]
+    =/  args  (pairs:enjs:format [['action' %s action] extra])
+    =/  out  (notes-request args |)
+    ?&  =(~ action.out)
+        =(body.out (cat 3 'error: invalid_arg(notebook) copy the exact ~ship/name from ' source))
+    ==
+  =/  bad  ~[['notebook' %s 'bad']]
+  %-  expect
+  !>  ?&  (check 'accept_notebook_invite' ~ 'list_notebook_invites')
+          (check 'accept_notebook_invite' bad 'list_notebook_invites')
+          (check 'decline_notebook_invite' ~ 'list_notebook_invites')
+          (check 'decline_notebook_invite' bad 'list_notebook_invites')
+          (check 'join_notebook' ~ 'the shared notebook link or the requester')
+          (check 'join_notebook' bad 'the shared notebook link or the requester')
+          (check 'get_notebook' bad 'list_notebooks')
       ==
 ::
 ++  test-invalid-note-ids-name-the-field-without-dispatching-a-write

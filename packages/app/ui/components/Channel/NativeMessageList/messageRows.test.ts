@@ -5,11 +5,17 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   LOADING_REFERENCE,
   type NativeReferenceData,
+  type BuildMessageRowsOptions,
   buildNativeMessageRows,
   createNativeMessageRowCache,
   nativeRowContactIds,
 } from './messageRows';
 import type { NativeCard } from './nativeCards';
+import {
+  type PlacedActivity,
+  buildConversationRows,
+} from '../conversationRows';
+import { getHeldBackPost } from '../postRowPlacement';
 
 vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: false });
@@ -54,6 +60,36 @@ const text = (value: string) => ({ inline: [value] });
 const resolveName = (id: string) => id.toUpperCase();
 const currentUserId = '~zod';
 
+/** The native rows for posts, as Scroller builds the list's rows from them. */
+function buildRows(
+  posts: db.Post[],
+  {
+    hasOlderPosts,
+    activity,
+    ...options
+  }: BuildMessageRowsOptions & {
+    hasOlderPosts?: boolean;
+    activity?: PlacedActivity;
+  }
+) {
+  const { firstUnreadId, anchorPostId } = options;
+  const heldBack = getHeldBackPost({
+    posts,
+    hasOlderPosts,
+    anchorPostId,
+    firstUnreadId,
+  });
+  return buildNativeMessageRows(
+    buildConversationRows({
+      posts: heldBack ? posts.slice(1) : posts,
+      heldBack,
+      activity,
+      firstUnreadId,
+    }),
+    options
+  );
+}
+
 describe('buildNativeMessageRows', () => {
   it('holds back the oldest post so shown rows do not change when its page lands', () => {
     const page = [
@@ -61,15 +97,16 @@ describe('buildNativeMessageRows', () => {
       post('3', '~zod', DAY + 2000, [text('c')]),
       post('4', '~bus', DAY + 3000, [text('d')]),
     ];
-    const before = buildNativeMessageRows(page, {
+    const before = buildRows(page, {
       resolveName,
       currentUserId,
       hasOlderPosts: true,
     });
-    const after = buildNativeMessageRows(
-      [post('1', '~zod', DAY, [text('a')]), ...page],
-      { resolveName, currentUserId, hasOlderPosts: true }
-    );
+    const after = buildRows([post('1', '~zod', DAY, [text('a')]), ...page], {
+      resolveName,
+      currentUserId,
+      hasOlderPosts: true,
+    });
     expect(before.map((row) => row.key)).toEqual(['3', '4']);
     expect(before[0].author).toBeNull();
     expect(after.map((row) => row.key)).toEqual(['2', '3', '4']);
@@ -77,7 +114,7 @@ describe('buildNativeMessageRows', () => {
   });
 
   it('shows the oldest post when it is the one the conversation opens on', () => {
-    const rows = buildNativeMessageRows(
+    const rows = buildRows(
       [
         post('1', '~zod', DAY, [text('a')]),
         post('2', '~zod', DAY + 1000, [text('b')]),
@@ -87,8 +124,41 @@ describe('buildNativeMessageRows', () => {
     expect(rows.map((row) => row.key)).toEqual(['1', '2']);
   });
 
+  it('gives an activity row its own hosted row and lets it open the day', () => {
+    const activityRow = {
+      kind: 'activity' as const,
+      row: { key: 'files:1', lastAt: DAY + 1000 },
+      channel: { id: 'c' },
+      signature: 's',
+    } as unknown as PlacedActivity['trailing'][number];
+    const posts = [
+      post('1', '~zod', DAY - 86_400_000, [text('a')]),
+      post('2', '~zod', DAY + 2000, [text('b')]),
+    ];
+    const cache = createNativeMessageRowCache();
+    const alone = buildRows(posts, { resolveName, currentUserId, cache });
+    expect(alone[1].dayDivider).not.toBeNull();
+    const rows = buildRows(posts, {
+      resolveName,
+      currentUserId,
+      cache,
+      activity: {
+        beforePost: new Map([['2', [activityRow]]]),
+        trailing: [],
+      },
+    });
+    expect(rows.map((row) => row.key)).toEqual(['1', 'activity:files:1', '2']);
+    expect(rows[1]).toMatchObject({ hosted: true, noMenu: true, blocks: [] });
+    // The activity row carries the day divider, and the message under it
+    // names its author without a gap of its own.
+    expect(rows[2].dayDivider).toBeNull();
+    expect(rows[2].author).not.toBeNull();
+    expect(rows[2].startsBlock).toBe(false);
+    expect([...nativeRowContactIds(rows)]).toEqual(['~zod']);
+  });
+
   it('names the author once per run and starts a block on a new author', () => {
-    const rows = buildNativeMessageRows(
+    const rows = buildRows(
       [
         post('1', '~zod', DAY, [text('a')]),
         post('2', '~zod', DAY + 1000, [text('b')]),
@@ -107,7 +177,7 @@ describe('buildNativeMessageRows', () => {
   });
 
   it('flattens styled text, links and mentions into runs', () => {
-    const [row] = buildNativeMessageRows(
+    const [row] = buildRows(
       [
         post('1', '~zod', DAY, [
           {
@@ -140,7 +210,7 @@ describe('buildNativeMessageRows', () => {
   });
 
   it('replaces the day divider with the unread divider on the first unread', () => {
-    const rows = buildNativeMessageRows(
+    const rows = buildRows(
       [
         post('1', '~zod', DAY, [text('a')]),
         post('2', '~bus', DAY + 1, [text('b')]),
@@ -154,7 +224,7 @@ describe('buildNativeMessageRows', () => {
 
   it('changes the hash only when the row changes', () => {
     const build = (body: string) =>
-      buildNativeMessageRows([post('1', '~zod', DAY, [text(body)])], {
+      buildRows([post('1', '~zod', DAY, [text(body)])], {
         resolveName,
         currentUserId,
       })[0].hash;
@@ -166,12 +236,12 @@ describe('buildNativeMessageRows', () => {
     const cache = createNativeMessageRowCache();
     const a = post('1', '~zod', DAY, [text('a')]);
     const b = post('2', '~zod', DAY + 1000, [text('b')]);
-    const first = buildNativeMessageRows([a, b], {
+    const first = buildRows([a, b], {
       resolveName,
       currentUserId,
       cache,
     });
-    const again = buildNativeMessageRows([a, b], {
+    const again = buildRows([a, b], {
       resolveName,
       currentUserId,
       cache,
@@ -180,7 +250,7 @@ describe('buildNativeMessageRows', () => {
     expect(again[1]).toBe(first[1]);
 
     const edited = { ...a, content: JSON.stringify([text('a2')]) };
-    const afterEdit = buildNativeMessageRows([edited, b], {
+    const afterEdit = buildRows([edited, b], {
       resolveName,
       currentUserId,
       cache,
@@ -188,7 +258,7 @@ describe('buildNativeMessageRows', () => {
     expect(afterEdit[0]).not.toBe(first[0]);
     expect(afterEdit[1]).not.toBe(first[1]);
 
-    const unread = buildNativeMessageRows([edited, b], {
+    const unread = buildRows([edited, b], {
       resolveName,
       currentUserId,
       cache,
@@ -200,7 +270,7 @@ describe('buildNativeMessageRows', () => {
   it('presses a legacy shortcode reaction by its stored value', () => {
     // ReactionsDisplay removes the user's reaction only when the pressed value
     // equals the stored one, so the row must send the shortcode, not the emoji.
-    const [row] = buildNativeMessageRows(
+    const [row] = buildRows(
       [
         {
           ...post('1', '~bus', DAY, [text('a')]),
@@ -215,7 +285,7 @@ describe('buildNativeMessageRows', () => {
   });
 
   it('opens no menu on a deleted message, and shows a failed edit as it was', () => {
-    const rows = buildNativeMessageRows(
+    const rows = buildRows(
       [
         { ...post('1', '~bus', DAY, [text('a')]), isDeleted: true },
         {
@@ -232,7 +302,7 @@ describe('buildNativeMessageRows', () => {
   });
 
   it('marks my reaction and summarises replies and edits under a message', () => {
-    const [row] = buildNativeMessageRows(
+    const [row] = buildRows(
       [
         {
           ...post('1', '~bus', DAY, [text('a')]),
@@ -260,7 +330,7 @@ describe('buildNativeMessageRows', () => {
   });
 
   it('puts "Edited" on the author line when there is one, under the message when not', () => {
-    const rows = buildNativeMessageRows(
+    const rows = buildRows(
       [
         { ...post('1', '~zod', DAY, [text('a')]), isEdited: true },
         { ...post('2', '~zod', DAY + 1000, [text('b')]), isEdited: true },
@@ -274,7 +344,7 @@ describe('buildNativeMessageRows', () => {
   });
 
   it('shows a hidden message as a notice, without its author or content', () => {
-    const [row] = buildNativeMessageRows(
+    const [row] = buildRows(
       [{ ...post('1', '~zod', DAY, [text('secret')]), hidden: true }],
       { resolveName, currentUserId }
     );
@@ -287,7 +357,7 @@ describe('buildNativeMessageRows', () => {
   });
 
   it('maps headers, quotes, lists, rules, big emoji and images to their own blocks', () => {
-    const [row] = buildNativeMessageRows(
+    const [row] = buildRows(
       [
         post('1', '~zod', DAY, [
           { block: { header: { tag: 'h2', content: ['Title'] } } },
@@ -338,7 +408,7 @@ describe('buildNativeMessageRows', () => {
   });
 
   it('describes link previews by domain, falling back to it for the site name', () => {
-    const [row] = buildNativeMessageRows(
+    const [row] = buildRows(
       [
         post('1', '~zod', DAY, [
           { block: { link: { url: 'https://tlon.io/a', meta: {} } } },
@@ -373,7 +443,7 @@ describe('buildNativeMessageRows', () => {
     const cache = createNativeMessageRowCache();
     let data: NativeReferenceData = LOADING_REFERENCE;
     const build = () =>
-      buildNativeMessageRows(posts, {
+      buildRows(posts, {
         resolveName,
         currentUserId,
         cache,
@@ -412,7 +482,7 @@ describe('buildNativeMessageRows', () => {
       block: { cite: { chan: { nest: 'chat/~bus/general', where: '/msg/8' } } },
     };
     const quoted = post('9', '~bus', DAY - 5000, [inner, text('original')]);
-    const [row] = buildNativeMessageRows(
+    const [row] = buildRows(
       [
         post('1', '~zod', DAY, [
           {
@@ -453,7 +523,7 @@ describe('buildNativeMessageRows', () => {
       { block: { cite: { chan: { nest: 'chat/~bus/gone', where: '/' } } } },
       { block: { cite: { desk: { flag: '~zod/diary', where: '~zod' } } } },
     ];
-    const [row] = buildNativeMessageRows([post('1', '~zod', DAY, story)], {
+    const [row] = buildRows([post('1', '~zod', DAY, story)], {
       resolveName,
       currentUserId,
       lookupReference: (reference) =>
@@ -497,7 +567,7 @@ describe('buildNativeMessageRows', () => {
         '| **Ship** | Friday |',
       ],
     };
-    const [row] = buildNativeMessageRows([post('1', '~zod', DAY, [table])], {
+    const [row] = buildRows([post('1', '~zod', DAY, [table])], {
       resolveName,
       currentUserId,
     });
@@ -520,7 +590,7 @@ describe('buildNativeMessageRows', () => {
       retry: null,
     };
     const message = post('1', '~zod', DAY, [text('fallback')]);
-    const without = buildNativeMessageRows([message], {
+    const without = buildRows([message], {
       resolveName,
       currentUserId,
       lookupCards: () => null,
@@ -528,7 +598,7 @@ describe('buildNativeMessageRows', () => {
     expect(without[0].blocks).toEqual([
       { type: 'text', runs: [{ text: 'fallback' }] },
     ]);
-    const [row] = buildNativeMessageRows([message], {
+    const [row] = buildRows([message], {
       resolveName,
       currentUserId,
       lookupCards: () => ({ content: [a2ui], cards: new Map([[a2ui, card]]) }),

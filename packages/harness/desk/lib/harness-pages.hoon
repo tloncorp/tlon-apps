@@ -1,5 +1,5 @@
 ::  Small UTF-8-safe pages. Offsets address source bytes, never encoded JSON.
-/+  w=harness-provider-wire
+/+  w=harness-provider-wire, utf=harness-text
 |%
 ++  number
   |=  [args=json key=@t]
@@ -26,6 +26,57 @@
       ['bytes' (numb:enjs:format bytes)]
       ['nextOffset' ?:(=(end bytes) ~ [%s (crip (a-co:co end))])]
   ==
+::  +plain: the page of .body from byte .at, up to .cap source bytes, then a
+::  last line with the bytes shown, the total and the offset to read on.
+::  The first page of a body that fits is the body alone. Every number comes
+::  from the cut, so reading on from each offset rebuilds the body exactly.
+++  plain
+  |=  [body=octs at=@ud cap=@ud type=@t]
+  ^-  @t
+  =/  total  p.body
+  ?:  &((gth at 0) (gte at total))
+    %:  rap  3
+      'error: offset '  (crip (a-co:co at))
+      ' is past the end of the body ('  (crip (a-co:co total))  ' bytes)'
+      ~
+    ==
+  ?:  &(=(0 at) (lte total cap))  (clean:utf q.body)
+  =/  start  (character q.body at)
+  =/  end
+    ?:  (lte total (add start cap))  total
+    (character q.body (add start cap))
+  =/  kind  (media type)
+  %:  rap  3
+    (clean:utf (cut 3 [start (sub end start)] q.body))
+    '\0a\0a[bytes '  (crip (a-co:co start))  '-'  (crip (a-co:co (dec end)))
+    ' of '  (crip (a-co:co total))
+    ?:(=('' kind) '' (cat 3 ', ' kind))
+    ?:  =(end total)  '; end of body]'
+    (rap 3 '; pass offset ' (crip (a-co:co end)) ' to read on]' ~)
+    ~
+  ==
+::  A position inside a UTF-8 character moves back to the character's start.
+::  More than three continuation bytes are no character, so the position
+::  stays and pages of invalid bytes still move forward.
+++  character
+  |=  [body=@t at=@ud]
+  ^-  @ud
+  =/  back  (boundary body at)
+  ?:((gth (sub at back) 3) at back)
+::  A Content-Type header's media type without its parameters, or '' when
+::  the server sent something else.
+++  media
+  |=  type=@t
+  ^-  @t
+  =/  chars  (trip type)
+  =/  name=tape
+    (skip (scag (fall (find ";" chars) (lent chars)) chars) |=(c=@t =(' ' c)))
+  ?.  ?&  !=(~ name)
+          (lte (lent name) 100)
+          (levy name |=(c=@t &((gth c 32) (lth c 127))))
+      ==
+    ''
+  (crip name)
 ++  directory
   |=  [rows=(list @t) offset=@ud]
   ^-  json

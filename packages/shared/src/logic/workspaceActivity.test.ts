@@ -4,15 +4,17 @@ import { describe, expect, test } from 'vitest';
 import {
   WORKSPACE_ACTIVITY_QUIET_MS,
   bucketFileActivityItem,
+  countWorkspaceActivityLines,
   describeWorkspaceActivityLine,
   getLatestWorkspaceActivityLine,
+  getUnreadWorkspaceActivityLines,
   getWorkspaceActivityLines,
   groupWorkspaceActivity,
   isWorkspaceActivityRowUnread,
   notesNoteActivityItem,
   placeWorkspaceActivityLines,
   postMentions,
-  splitWorkspaceActivityDays,
+  workspaceActivityShownMessages,
 } from './workspaceActivity';
 
 const MIN = 60 * 1000;
@@ -50,6 +52,20 @@ function burst(
     })
   );
 }
+
+describe('workspaceActivityShownMessages', () => {
+  test('shows the first messages with text, where tapping the row opens', () => {
+    const [row] = groupWorkspaceActivity([
+      post({ sentAt: 0, textContent: '' }),
+      post({ sentAt: MIN, textContent: 'first words' }),
+      post({ sentAt: 2 * MIN, textContent: 'second' }),
+      post({ sentAt: 3 * MIN, textContent: 'latest' }),
+    ]);
+    expect(
+      workspaceActivityShownMessages(row).map((shown) => shown.textContent)
+    ).toEqual(['first words', 'second']);
+  });
+});
 
 describe('groupWorkspaceActivity', () => {
   test('a channel shares a row until 15 quiet minutes pass', () => {
@@ -321,30 +337,6 @@ describe('workspace activity across days', () => {
     expect(trailing.map((row) => row.lastAt)).toEqual([at(14, 20), at(15, 9)]);
   });
 
-  test('rows on the next post’s day go under its divider; earlier ones open their day', () => {
-    const { beforePost } = placeWorkspaceActivityLines(
-      lines([
-        post({ sentAt: at(14, 20) }),
-        post({ sentAt: at(14, 21), channelId: 'chat/~zod/eng' }),
-        post({ sentAt: at(15, 8) }),
-      ]),
-      [
-        { id: 'before', sentAt: at(13, 18) },
-        { id: 'next', sentAt: at(15, 10) },
-      ]
-    );
-    const days = splitWorkspaceActivityDays(beforePost.get('next')!, {
-      previousAt: at(13, 18),
-      nextAt: at(15, 10),
-    });
-    expect(
-      days.map((day) => [day.rows.length, day.withNextPost, day.opensDay])
-    ).toEqual([
-      [2, false, true],
-      [1, true, false],
-    ]);
-  });
-
   test('a row still open at midnight goes above the next day’s first post', () => {
     const lastAt = new Date(2026, 11, 14, 23, 55).getTime();
     const afterMidnight = new Date(2026, 11, 15, 0, 5).getTime();
@@ -368,29 +360,6 @@ describe('workspace activity across days', () => {
         }
       )
     ).toBeNull();
-  });
-
-  test('rows on the previous post’s day need no divider of their own', () => {
-    const rows = lines([post({ sentAt: at(14, 20) })]);
-    expect(
-      splitWorkspaceActivityDays(rows, {
-        previousAt: at(14, 18),
-        nextAt: at(15, 10),
-      }).map((day) => day.opensDay)
-    ).toEqual([false]);
-  });
-
-  test('trailing rows open each new day after the last post', () => {
-    const rows = lines([
-      post({ sentAt: at(14, 20) }),
-      post({ sentAt: at(15, 9) }),
-    ]);
-    expect(
-      splitWorkspaceActivityDays(rows, {
-        previousAt: at(14, 18),
-        nextAt: null,
-      }).map((day) => day.opensDay)
-    ).toEqual([false, true]);
   });
 });
 
@@ -552,5 +521,75 @@ describe('files and notes', () => {
       '2 new files',
     ]);
     expect(trailing[1].posts.map((item) => item.id)).toEqual(['1', '3']);
+  });
+});
+
+describe('unread lines in the main chat', () => {
+  const MAIN = 'chat/~zod/home';
+  const design = burst(2, { start: 0 });
+  const thread = [
+    post({ sentAt: 0, type: 'reply', parentId: 'root', receivedAt: 5 }),
+    post({ sentAt: 2 * MIN, type: 'reply', parentId: 'root' }),
+  ];
+  const open = post({ channelId: 'chat/~zod/plans', sentAt: 30 * MIN });
+  const home = post({ channelId: MAIN, sentAt: 0 });
+  const rows = groupWorkspaceActivity([...design, ...thread, open, home]);
+  const now = 30 * MIN + 1;
+  const unreads = {
+    channels: [
+      {
+        channelId: 'chat/~zod/design',
+        countWithoutThreads: 2,
+        firstUnreadPostReceivedAt: 0,
+      },
+      {
+        channelId: 'chat/~zod/plans',
+        countWithoutThreads: 1,
+        firstUnreadPostReceivedAt: 30 * MIN,
+      },
+    ],
+    threads: [
+      {
+        channelId: 'chat/~zod/design',
+        threadId: 'root',
+        count: 2,
+        firstUnreadPostReceivedAt: 5,
+      },
+    ],
+  };
+
+  test('only lines that have closed, outside the main chat, and are unread', () => {
+    const lines = getUnreadWorkspaceActivityLines(rows, {
+      now,
+      mainChatId: MAIN,
+      unreads,
+    });
+    expect(lines.map((line) => line.kind).sort()).toEqual([
+      'messages',
+      'replies',
+    ]);
+    expect(
+      getUnreadWorkspaceActivityLines(rows, {
+        now,
+        mainChatId: MAIN,
+        unreads: { channels: [], threads: [] },
+      })
+    ).toEqual([]);
+  });
+
+  test('a channel counts once however many of its lines are unread', () => {
+    const later = groupWorkspaceActivity(burst(1, { start: 40 * MIN }));
+    const lines = getUnreadWorkspaceActivityLines([...rows, ...later], {
+      now: 40 * MIN + QUIET,
+      mainChatId: MAIN,
+      unreads,
+    });
+    const designMessages = lines.filter(
+      (line) =>
+        line.kind === 'messages' && line.channelId === 'chat/~zod/design'
+    );
+    expect(designMessages).toHaveLength(2);
+    // Design's messages, its thread, and Plans.
+    expect(countWorkspaceActivityLines(lines)).toBe(3);
   });
 });

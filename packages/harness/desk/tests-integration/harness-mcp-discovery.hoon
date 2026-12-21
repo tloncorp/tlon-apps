@@ -97,7 +97,7 @@
   =?  cfg  peer  cfg(tools ~[%peers])
   =/  server=mcp-server:h  ['Fixture' 'https://example.test/mcp' ~ &]
   =/  large=?  |(peer =('large' name) =('schema' name))
-  =/  tool  ?:(&(large !=('schema' name)) 'call_mcp_tool' 'list_mcp_tools')
+  =/  tool  ?:(&(large !=('schema' name)) 'call_mcp_tool' 'describe_mcp_tool')
   =?  tool  peer  'call_peer_tool'
   =/  args  (en:json:html (pairs:enjs:format ~[['server' %s 'fixture'] ['name' %s name]]))
   =?  args  peer  '{"ship":"~nec","name":"read_skill","arguments":{}}'
@@ -351,7 +351,7 @@
   [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
 ++  call-args
   |=  server=@t
-  (rap 3 '{"server":"' server '","name":"small-3"}' ~)
+  (rap 3 '{"server":"' server '","name":"small-3","arguments":"{}"}' ~)
 ::  The model, at .first, asks which servers there are when .ask, then asks
 ::  .server for its tools and calls one from the definitions that came
 ::  back. The call's request and the number of model requests the turn

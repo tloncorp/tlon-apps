@@ -182,6 +182,33 @@ export async function getPagedActivityByBucket({
   return { events, nextCursor, relevantUnreads };
 }
 
+/**
+ * The newest `count` events in the activity stream sent before `before`, from
+ * every source and whether or not they notified, unlike the feed. Their source
+ * isn't part of the reply, so `sourceId` is empty.
+ */
+export async function getActivityEventsBefore({
+  before,
+  count,
+}: {
+  before: number;
+  count: number;
+}): Promise<db.ActivityEvent[]> {
+  const stream = await scryRequest(activityRequests.eventsBeforeV6)<ub.Stream>({
+    count,
+    start: formatUd(da.fromUnix(before).toString()),
+  });
+  return Object.entries(stream).flatMap(([id, event]) => {
+    const converted = toActivityEvent({
+      id,
+      event,
+      bucketId: 'all',
+      sourceId: '',
+    });
+    return converted ? [converted] : [];
+  });
+}
+
 export function fromFeedToActivityEvents(
   feed: ub.ActivityBundle[],
   bucket: db.ActivityBucket

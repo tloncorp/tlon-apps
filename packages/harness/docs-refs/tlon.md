@@ -45,10 +45,13 @@ badge. Older messages with a bare-ship author keep it.
 
 With Kernel browser access, the configured owner's interactive turns
 in DMs, channels and threads also list `kernel-browser`,
-`kernel-browser-secure-entry` and `kernel-browser-payments`. The desk ships
-their instructions from `packages/harness/skills/`, so a desk update refreshes
-them on existing moons. As with the product guide, an installed skill of the
-same name takes precedence.
+`kernel-browser-secure-entry` and `kernel-browser-payments`. A Tlon turn that
+can read skills and is granted the enabled `doc-inspector` MCP server or the
+ship's enabled `~<ship>-mcp` proxy server also lists `document-inspector`,
+which covers both routes. The desk ships these skills' instructions from
+`packages/harness/skills/`, so a desk update refreshes them on existing moons.
+As with the product guide, an installed skill of the same name takes
+precedence.
 
 ## Tlon instructions and the product guide
 
@@ -160,7 +163,15 @@ than the owner, in a Tlon conversation or as a peer, is never offered it, and
 granting it `tlon` has no effect.
 
 Use `help` with an action name as `topic` for its argument list. A trailing `?`
-marks an optional argument. The `owner` topic lists delegated actions. The
+marks an optional argument. For example, `{"action":"help","topic":"search_notes"}`
+returns a sample call and explains how to read the matching notes. The
+`get_note`, `edit_note` and `create_bucket` topics also include example calls.
+Copy IDs from the actual results. Prefer targeted searches over reading every
+item. If a call returns `invalid_arg(field)`, check the action's help and
+correct the named field before trying again. Never retry an uncertain write
+automatically.
+
+The `owner` topic lists delegated actions. The
 `common` topic covers identifiers, paging and write safety.
 
 The tool acts as this ship. With `account: "owner"`, nine actions act as
@@ -287,7 +298,15 @@ Pass `ship` or `channel` to target a different conversation. An explicit
 including the author prefix for DMs. Each page returns up to 20 messages, with
 800-byte text previews and explicit truncation flags. Search scans at most 64
 rows per page; follow `next_cursor` even when a page has no matches. Cursors are
-bound to the destination, parent and query. Search results include a `note`
+bound to the destination, parent, query and filters.
+
+`history`, `search_history`, `club_history` and `search_club_history` accept
+`actor` (a ship name) and inclusive `after` and `before` bounds on the
+message's sent time. Use RFC3339 timestamps or UTC dates such as
+`2026-09-01`. Use the same date for both bounds to read one day.
+Filtered pages can be empty even when older messages remain.
+
+Search results include a `note`
 about checking hit authors and reading context. Plain `history` pages omit it.
 Use the target on each hit, including hits from a cross-chat search.
 
@@ -314,9 +333,11 @@ To search one group DM, use `search_club_history(club, query, parent?, cursor?)`
 `history`, `history_around`, `get_message` and `search_history` reject a
 nonempty `club` before applying conversation defaults.
 
-`react` and `unreact` accept only messages in the latest 20-message window
-of a conversation or thread. `list_dms` includes active DMs and invitations
-and excludes archived conversations.
+`react` and `unreact` look up the exact live message by ID. Supply `parent`
+for a reply. `list_dms` includes active DMs and invitations and excludes
+archived conversations. Each row includes a nickname, a last-message preview
+when available and an unread count (null when activity is unavailable).
+Pass `next_offset` as `offset` for another page.
 
 `get_profile` defaults to self, or reads a known contact when given `ship`.
 `update_profile` edits only supplied nickname, bio, status, avatar or cover fields;
@@ -434,17 +455,44 @@ The same grant also covers:
   other than the default. Each is one native command for the group host or an
   admin; `move_channel` appends a channel to another section, or with `index`
   reorders it within its own.
-- `create_invite_link` asks `%reel` for a group's shareable link, then returns
-  `https://invite.tlon.io/<token>` on a later call and enables `%grouper`.
+- `create_invite_link` waits up to ten seconds for `%reel` to mint a token,
+  enables `%grouper` and returns `https://invite.tlon.io/<token>`. If the
+  provider is still working, the result says `status=pending`. Check again later.
   Private and secret groups need the host or an admin. Joining through someone
   else's link needs the invite provider's HTTP API and is not offered.
 - Group buckets: `list_buckets`, `list_bucket_files`, `search_bucket_files`,
-  `create_bucket`, `create_bucket_folder`, `rename_bucket_entry`,
-  `move_bucket_entry`, `delete_bucket_folder` (empty folders) and
-  `set_bucket_writers`. Changes go to this ship's `%buckets`, which forwards
-  them to the host; a bucket's host must be a planet. File bytes move through
-  Tlon's Memex service over HTTP, so reading, uploading and deleting files are
-  left to the app.
+  `bucket_file_url`, `create_bucket`, `create_bucket_folder`,
+  `rename_bucket_entry`, `move_bucket_entry`, `delete_bucket_folder` (empty
+  folders) and `set_bucket_writers`. Changes go to this ship's `%buckets`,
+  which forwards them to the host. A bucket's host must be a planet. Deleting
+  a single file is done in the app.
+- `bucket_file_url(bucket,entry_id)` links to one ready file. It asks this
+  ship's `%buckets` for the bucket's read token, watching `/v1/requests`
+  before it pokes `%issue-bucket-read`, then exchanges the token at the
+  broker's `read-grant` endpoint, the base `%buckets` serves at
+  `/x/v1/broker/base`, with one HTTP request that follows no redirects and
+  whose answer is limited to 16,384 bytes. It returns the file's `name`,
+  `mime` and `size`, an `https://` `url` of at most 8,192 bytes and the
+  broker's `expires`, after which the link stops working. Text is read with
+  `http_fetch` and its `offset`, PDF, Office and ZIP files with the
+  `doc-inspector` MCP server. Calls for the same bucket that wait at the same
+  time share one token request. The bot reads only buckets its own ship may
+  read: there is no `account=owner`, and a refused token or a 401 or 403
+  from the broker is a `failed:` result, as is a call with no answer within
+  a minute. The token appears in no result or log; the link appears only in
+  this result, which, like any tool result, is kept in the conversation's
+  record.
+- `upload_to_bucket(bucket,url,folder_id?,name?)` copies a public HTTPS
+  file to a bucket using the host's signed upload grant. Omit `folder_id`
+  for the root. The result includes `entry_id` once the host confirms the
+  upload. If the final reply is lost, the host may have published the file.
+  Check the bucket before retrying an uncertain upload.
+- `delete_bucket(bucket,confirm=bucket)` removes the bucket and all its
+  contents. It requires group admin authority and explicit user authorization.
+- `delete_upload(url,confirm=url)` deletes a Harness upload from this ship's
+  configured custom S3 store. The filename must use an extension that Harness
+  uploads support. Use the exact returned public URL and obtain explicit user
+  authorization. Hosted storage exposes no deletion operation.
 - `upload_image` and `upload_file` reuse the existing upload implementation,
   storage settings, signing, durable receipts and bounded transfer handling.
   They add ship-wide access and non-image files. A `path` is a ship-local Clay
@@ -480,7 +528,8 @@ it needs them. A card older than that is no longer known.
   `tlon_workspace_create`, **Edit** says to ask what to change.
 - A card's answer is the bot's reply after the card, up to the owner's next
   message. A card posted after the owner tapped **Edit** on the one before it
-  keeps that card's answer.
+  keeps that card's answer. The copied answer retains its native Story verses,
+  including links, headings and images.
 - `tlon_workspace_create(proposal_id, group?)` runs only for a card the owner
   tapped **Create** on. Called with the card alone it returns the steps: make
   the group with `create_group` and `account: "owner"`, so the owner's ship
@@ -525,6 +574,14 @@ follows the [scheduler](scheduling.md)'s limits: a UTC expression, at most 100
 runs, and a closing line in the DM, the conversation that scheduled it.
 
 ### Group Notes, bulk imports and diary migration
+
+For `join_notebook`, copy the exact `~ship/name` from the shared notebook
+link or ask the requester for it. `join_notebook` rejects IDs already
+in `list_notebooks`.
+
+For `accept_notebook_invite` and `decline_notebook_invite`, copy the
+`notebook` field from `list_notebook_invites`. A pending invitation can refer
+to a notebook that does not yet appear in `list_notebooks`.
 
 `create_note` returns the assigned `note_id` and `revision` as decimal strings
 from the native creation update. Use them for the next read or edit.
@@ -601,7 +658,14 @@ Then `import_notes` takes the same arguments plus the returned `revision` and
 `confirm`. Plans bind the tree, folder, and destination contents visible on
 this ship. For a remote notebook, wait until the destination appears in
 `list_folders` before planning. A change to the local copy invalidates the plan.
-Imports add items without overwriting existing ones.
+Imports add items without overwriting existing ones. A confirmed import
+returns the note count and `notes` with each `note_id` and `revision` in
+tree order.
+
+`search_notes(query,notebook?,cursor?)` matches titles and Markdown bodies
+across readable notebooks or within one notebook. Results include the
+notebook, folder, note ID, title and revision. Pass `next_cursor` back with
+the same query and notebook until it is null, including after empty pages.
 The entire payload is validated before the native action: at most 65,536 JSON
 bytes, 100 total nodes, eight folder levels, 128-byte titles and 16,384-byte
 Markdown bodies. The destination folder must exist. The tree supplies content directly; import does not read desktop or Clay files.
@@ -630,6 +694,9 @@ require the separate write-widening approval.
 Each call copies at most 64 notes / 128 KiB. Complete source inspection is
 bounded to 5,000 rows / 8 MiB of converted content, with explicit refusal for
 oversized or unknown custom payloads rather than clipping or partial reads.
+A sender signature alone is ignored when converting the entry to Markdown
+and comparing it with an earlier import. The plan still binds the full source
+snapshot, including the signature.
 Destination inspection is capped at 10,000 notes; oversized permission/listing
 responses fail explicitly rather than returning truncated JSON.
 Deleted/stub rows are counted and skipped. Markdown preserves styled text,
@@ -1068,8 +1135,10 @@ Hosted mode reads the ship's `%genuine` identity and asks the fixed
 `https://memex.tlon.network/v1/<ship>/upload` endpoint for an upload URL, with the
 exact file name, byte count and MIME type. Memex owns cloud authentication/signing;
 no static cloud keys or workload-identity credentials are copied into Harness.
-The returned GCS upload URL is used unchanged, with matching content type and
-cache-control headers. Only its separate public file URL reaches the model.
+The signed Google Cloud Storage URL can name the bucket in the hostname or
+the path. Harness checks that it names the same bucket and object as the
+public URL, then uses the signed URL unchanged with matching content type
+and cache-control headers. Only the public URL reaches the model.
 The identity token is never sent to the image source or storage PUT. Arbitrary
 custom presigning endpoints are not supported, even if `presignedUrl` is populated.
 
@@ -1098,6 +1167,26 @@ image through the ship, temporarily configures a local independently verifying
 S3 endpoint, and restores the test ship's storage configuration.
 
 ## Authority and conversation scope
+
+When a channel host is neither this ship nor its configured owner, the hand
+requires a sender signature before admitting an owner turn. It checks the
+exact native post or reply against Activity's author and story, verifies the
+[blob signature](../../../docs/apps/post-blobs.md#tlonsignature-v1) with
+Jael and admits only new messages after the applicable authority cutoff.
+The signing time can be at most ten minutes old or one minute ahead. Only
+an add can start a turn. Reactions carry no signature and cannot start an
+owner turn there. DMs and channels hosted by this ship or the configured
+owner keep their existing admission rules.
+
+A missing or invalid signature records `owner-unverified`. A stale,
+future, repeated or over-capacity proof records `owner-proof-refused`.
+In either case the post stays visible in the channel and the bot sends no
+reply. Only the Harness activity feed shows the reason.
+Each hand retains up to 4,096 receipts across reloads, keyed by sender,
+channel, parent and client timestamp. Expired receipts are pruned on the
+next verified turn. Upgrade the owner's Groups desk before relying on owner
+turns in third-party channels. Guest turns and surrounding history still
+depend on the host's attribution.
 
 A ship without access in a place is not answered there. Its message never
 starts a turn and is never admitted as one, and it gains no access. Instead,
@@ -1263,8 +1352,8 @@ hand handles no message from its own ship.
 - A command counts only in the owner's DM with the bot, where the card is,
   as a post or a reply in one of its threads; the reply is posted there,
   outside a turn, like the card, in the same thread. The network
-  authenticates a DM's author, but a channel post's author is whatever the
-  channel's host reports, so a host could post a command as the owner. In a
+  authenticates a DM's author. Channel signatures do not extend approval
+  commands beyond DMs. In a
   channel, the text of a command, from anyone, the apparent owner included,
   is not a command: it is an ordinary message, admitted or treated as an
   attempt as any other message there would be, except `/owner-listen`, which
@@ -1749,14 +1838,22 @@ approval commands above, with these differences.
   https://…]`, `[Video: clip.mp4 (video/mp4, 12s) - https://…]` and
   `[Voice memo (12s): "transcript" - https://…]`, so a voice memo or file
   sent alone is answered. History, thread, search and message reads append
-  the same attachment lines from each message's blob. Activity does not carry
+  the same attachment lines from each message's blob, a channel thread
+  reply's included, as they read a thread at `%v5`. Activity does not carry
   them: once a message is heard, the hand reads the post's blob at its exact
   ID, and a channel post's or reply's only while it is live and by the event's
   author. Only `file`, `video` and `voicememo` v1 entries add lines, at most
   eight; the metadata stamp every app message carries, cards, Lens pointers and
   every other entry add nothing, and an attachment never makes a message
   heard. Each field is put on one line and cut short, and a URL is shown
-  only when it is http(s) without credentials. A channel message with an
+  only when it is http(s) without credentials. A URL from another ship, a
+  file's or an image's, is percent-encoded where it has characters a URL may
+  not contain raw, such as a space in its file name. After the first `?`, an
+  `@`, a `$` and every `=` after the first in a pair are encoded too: the URL
+  parser takes them raw in a path but not in a query, where signed storage
+  URLs carry them. The `&` and `;` separators and the first `=` stay as they
+  are, so a file line whose URL has an empty pair or key, or a leading or
+  trailing separator, still has no link. A channel message with an
   attachment is attributed to its speaker, so it is never a command.
 - Channels require a mention by default. Replies to the bot's own posts count
   as addressed; DMs do not require mentions. Neither does a group whose only
@@ -1932,7 +2029,8 @@ approval commands above, with these differences.
   a channel. Another speaker, a DM's partner included, may still use `/help`,
   `/status`, `/context`, `/model` and `/memory` with no argument or a query,
   and `/stop` for their own work, but `/model` with an argument (`/model
-  list` included), `/models`, `/compact`, `/new`, `/memory on` or `off`, `/remember`
+  list` included), `/models`, `/context long`, `/context default`, `/compact`,
+  `/new`, `/memory on` or `off`, `/remember`
   and `/forget` get the reply `Only the
   owner can change this conversation's settings.`; they reach no model and
   change nothing. In a channel `/work` gets the same reply; a DM's partner
@@ -2472,6 +2570,12 @@ others can see the bot's reply. After handing control back in the viewer,
 ask the bot to continue in the original conversation. The bot uses the same
 session to inspect the page again.
 
+Harness checks for the session, request key, checkout URL, merchant,
+positive amount, lowercase three-letter currency code and context before
+sending a payment request.
+An incomplete request returns a local error so the bot can correct the
+checkout without waiting for an approval card.
+
 A purchase approval uses Kernel's `expires_at` deadline, which can be
 shorter than ten minutes when the browser session expires sooner.
 If the initial payment request loses its response, the bot can look up
@@ -2518,9 +2622,9 @@ The two-ship `tests-js/tlon-history-conformance.mjs` fixture requires
 marked native test messages, while restoring defaults, policy and native trust.
 
 `tlon_react` and `tlon_unreact` operate on those IDs in that same conversation,
-including the parent or individual thread replies. No model argument can select
-another destination or expand the recent reaction window. Reading older pages
-or search results does not authorize reactions to older messages. Reactions use a
+including older messages found by paging or searching. The hand checks that
+the message is live in the bound conversation. In a thread, only its parent
+and replies qualify. Model arguments cannot change the destination. Reactions use a
 persisted invocation receipt and report local Messenger acknowledgement, not
 remote delivery. Missing acknowledgements become uncertain after a minute and
 are not automatically retried. Ordinary final replies still use the publication
@@ -2763,6 +2867,32 @@ before the owner has written there has the narrower tools above; while the
 list is held, Messenger shows the old tasks with nothing saying they are held,
 and a delete of one answers `not-found`, so its row disappears and comes back
 on refresh.
+
+### Slash commands in Tlon Messenger
+
+The hand gives this ship's Steward the bot's slash commands, and Steward
+mirrors them to the owner's ship for the owner's clients to list. The list is
+the commands the runtime advertises to ACP clients, then the owner's approval
+commands (`+orders` in `desk/lib/harness-tlon-approval.hoon`), built from those
+two tables by `desk/lib/harness-tlon-commands.hoon`. A command is marked
+owner-only when every form of it is the owner's alone: `/models`, `/compact`,
+`/new`, `/remember`, `/forget` and every approval command. `/work` is not,
+since a DM partner keeps it under their own Workspace permissions, nor are
+`/model` and `/memory`, whose bare forms only read. `/zdr` and `/proactive`
+are not listed.
+
+While the hand is enabled and Steward runs, it pokes Steward
+`%steward-commands-action-1` `%project` with the whole list once per load, on
+its `/boot` wake, and again on every hourly heartbeat. It keeps no record of
+what it sent, and Steward ignores a list it already holds, so a Steward that
+gains the commands module gets the list within an hour without a restart. It
+never reads the list back from Steward. A Steward that predates the module
+refuses the poke, as Steward does a list outside its limits; the refusal of the
+load's poke is logged and reported once as `harness.adapter.rejected` with
+hook `steward_commands`, and a heartbeat's is ignored. So a bot whose Tlon
+predates the module reports one refusal per load until it is updated. A hand
+enabled after its load sends the list at its next heartbeat, and one disabled
+after sending it leaves the list in Steward.
 
 ## Testing
 

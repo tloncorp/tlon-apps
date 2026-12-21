@@ -23,7 +23,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     private let footerSlot = HostedSlot()
     private var footerHeight: CGFloat { footerSlot.height }
     /// Rows' own React content (Scroller's itemsBeforePost).
-    private var rowSlots: [RowSlotID: HostedSlot] = [:]
+    private var rowSlots: [String: HostedSlot] = [:]
     /// React blocks drawn inside rows (a bot's browser card), by block key.
     private var blockSlots: [String: HostedSlot] = [:]
     let onLayoutReport = EventDispatcher()
@@ -194,7 +194,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         collectionView.addGestureRecognizer(keyboardTouch)
         menu.install(on: collectionView, tap: tap)
         menu.rowAt = { [weak self] point in
-            guard let self, !isOnBeforeContent(point), let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count,
+            guard let self, !isOnHostedRow(point), let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count,
                   rows[indexPath.item].noMenu != true,
                   let cell = collectionView.cellForItem(at: indexPath) as? MessageListCell
             else { return nil }
@@ -783,8 +783,8 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
 
     // React content arrives as this view's children, told apart by testID:
     // the footer, drawn after the last row in the space the bottom inset keeps
-    // for it, and some rows' own content, over their divider or before their
-    // message, in the space those rows keep. Both scroll with the rows.
+    // for it, whole rows (activity), and blocks inside a message, in the space
+    // their rows keep. All scroll with the rows.
     override func mountChildComponentView(_ childComponentView: UIView, index _: Int) {
         let id = childComponentView.accessibilityIdentifier ?? ""
         let slot: HostedSlot
@@ -794,9 +794,9 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             slot.container.layer.zPosition = 1
             collectionView.addSubview(slot.container)
             collectionView.hostedContainers.append(slot.container)
-        } else if let place = RowSlotPlace.allCases.first(where: { id.hasPrefix($0.rawValue) }) {
+        } else if id.hasPrefix(Self.rowPrefix) {
             slot = HostedSlot()
-            rowSlots[RowSlotID(place: place, key: String(id.dropFirst(place.rawValue.count)))] = slot
+            rowSlots[String(id.dropFirst(Self.rowPrefix.count))] = slot
             // Over the rows, whose cells are opaque.
             slot.container.layer.zPosition = 1
             collectionView.addSubview(slot.container)
@@ -829,6 +829,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     }
 
     private static let blockPrefix = "NativeMessageListBlock:"
+    private static let rowPrefix = "NativeMessageListRow:"
 
     private func slotSizeChanged() {
         var changed = false
@@ -863,14 +864,14 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             width: width,
             height: footerHeight
         )
-        for (id, slot) in rowSlots {
-            guard let index = indexByKey[id.key], index < layouts.count, let y = layouts[index].slotY[id.place] else {
+        for (key, slot) in rowSlots {
+            guard let index = indexByKey[key], index < layouts.count else {
                 slot.container.isHidden = true
                 continue
             }
             let height = slot.view?.bounds.height ?? 0
             slot.container.isHidden = false
-            slot.container.frame = CGRect(x: 0, y: layout.frame(at: index).minY + y, width: width, height: height)
+            slot.container.frame = CGRect(x: 0, y: layout.frame(at: index).minY, width: width, height: height)
         }
         // Block keys are "<row key><US><index>".
         for (key, slot) in blockSlots {
@@ -892,13 +893,13 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     /// Whether a point in the collection view is on hosted React content,
     /// which handles its own touches.
     func isOnHostedContent(_ point: CGPoint) -> Bool {
-        isOnBeforeContent(point)
+        isOnHostedRow(point)
             || blockSlots.values.contains { !$0.container.isHidden && $0.container.frame.contains(point) }
     }
 
-    /// Whether a point is on React content between rows (activity lines),
-    /// which is not part of a message: holding it opens no message's menu.
-    func isOnBeforeContent(_ point: CGPoint) -> Bool {
+    /// Whether a point is on a row React draws (an activity row), which is
+    /// not a message: holding it opens no message's menu.
+    func isOnHostedRow(_ point: CGPoint) -> Bool {
         rowSlots.values.contains { !$0.container.isHidden && $0.container.frame.contains(point) }
     }
 

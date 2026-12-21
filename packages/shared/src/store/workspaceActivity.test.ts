@@ -1,9 +1,15 @@
-import { expect, test } from 'vitest';
+import { scry } from '@tloncorp/api';
+import { da } from '@urbit/aura';
+import { expect, test, vi } from 'vitest';
 
 import * as db from '../db';
 import * as schema from '../db/schema';
 import { getClient, setupDatabaseTestSuite } from '../test/helpers';
-import { loadWorkspaceActivity } from './workspaceActivity';
+import {
+  findMissingNoteChanges,
+  getWorkspaceNoteChanges,
+  loadWorkspaceActivity,
+} from './workspaceActivity';
 
 setupDatabaseTestSuite();
 
@@ -162,4 +168,96 @@ test('an edit that keeps the length still moves a mention', async () => {
     content: JSON.stringify([{ inline: [{ ship: me }] }]),
   });
   expect((await load())[0].isMention).toBe(true);
+});
+
+test('findMissingNoteChanges reads the event at a note change from the stream', async () => {
+  const at = 1_765_000_000_123;
+  const ud = (ms: number) => da.fromUnix(ms).toString();
+  const noteEvent = (id: string, notebook = '~zod/plans') => ({
+    'note-edit': {
+      id,
+      folder: '1',
+      notebook,
+      group: '~zod/space',
+      title: `Note ${id}`,
+      author: '~ten',
+    },
+    notified: false,
+  });
+  const paths: string[] = [];
+  vi.mocked(scry).mockImplementation(async ({ path }) => {
+    paths.push(path);
+    // The change itself, and an older event in another notebook.
+    return {
+      [ud(at)]: noteEvent('7'),
+      [ud(at - 5000)]: noteEvent('8', '~zod/other'),
+    };
+  });
+
+  const found = await findMissingNoteChanges([
+    { channelId: 'notes/~zod/plans', noteId: '7', at },
+    // Nothing in the reply matches it.
+    { channelId: 'notes/~zod/plans', noteId: '9', at: at - 5000 },
+  ]);
+
+  expect(found).toEqual([
+    {
+      channelId: 'notes/~zod/plans',
+      noteId: '7',
+      authorId: '~ten',
+      at,
+      title: 'Note 7',
+      edited: true,
+    },
+  ]);
+  expect(paths[0]).toMatch(/^\/v6\/all\/5\//);
+
+  // Kept for the session: asking again sends nothing.
+  await findMissingNoteChanges([
+    { channelId: 'notes/~zod/plans', noteId: '7', at },
+  ]);
+  expect(paths).toHaveLength(2);
+});
+
+test('getWorkspaceNoteChanges keeps one change per note and leaves blocked authors out', async () => {
+  const at = 1_765_100_000_456;
+  const ud = (ms: number) => da.fromUnix(ms).toString();
+  const noteEvent = (id: string, author: string) => ({
+    'note-edit': {
+      id,
+      folder: '1',
+      notebook: '~zod/plans',
+      group: '~zod/space',
+      title: `Note ${id}`,
+      author,
+    },
+    notified: false,
+  });
+  vi.mocked(scry).mockImplementation(async () => ({
+    [ud(at)]: noteEvent('12', '~ten'),
+    [ud(at + 1000)]: noteEvent('13', '~mus'),
+  }));
+  await getClient()!
+    .insert(schema.contacts)
+    .values({ id: '~mus', isBlocked: true });
+  const stored = {
+    channelId: 'notes/~zod/plans',
+    noteId: '12',
+    authorId: '~ten',
+    at: at - 60_000,
+    title: 'Note 12',
+    edited: false,
+  };
+
+  const changes = await getWorkspaceNoteChanges({
+    notes: [stored],
+    missingNotes: [
+      // Changed again since its stored event.
+      { channelId: 'notes/~zod/plans', noteId: '12', at },
+      // Changed by someone the viewer blocked.
+      { channelId: 'notes/~zod/plans', noteId: '13', at: at + 1000 },
+    ],
+  });
+
+  expect(changes).toEqual([{ ...stored, at, edited: true }]);
 });

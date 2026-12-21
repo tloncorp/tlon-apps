@@ -1,5 +1,11 @@
+import * as api from '@tloncorp/api';
+
 import * as db from '../db';
+import { queryClient } from '../db/reactQuery';
+import { createDevLogger } from '../debug';
 import * as logic from '../logic';
+
+const logger = createDevLogger('workspaceActivity', false);
 
 interface Loaded {
   since: number;
@@ -145,4 +151,106 @@ export async function loadWorkspaceActivity({
     grouping,
   });
   return grouping.newestFirst;
+}
+
+type NoteChange = { channelId: string; noteId: string; at: number };
+
+// Lookups at once, so a first open after a busy week doesn't send dozens.
+const NOTE_LOOKUPS_AT_ONCE = 4;
+
+/**
+ * The events behind note changes the phone kept no event for, as
+ * getWorkspaceActivityItems reports them, each read from the activity stream
+ * at the change's time. An answer is kept for the session; a change with no
+ * matching event is left out.
+ */
+export async function findMissingNoteChanges(
+  missing: NoteChange[]
+): Promise<db.WorkspaceActivityNote[]> {
+  const found: db.WorkspaceActivityNote[] = [];
+  for (let i = 0; i < missing.length; i += NOTE_LOOKUPS_AT_ONCE) {
+    const batch = await Promise.all(
+      missing.slice(i, i + NOTE_LOOKUPS_AT_ONCE).map((change) =>
+        queryClient
+          .fetchQuery({
+            queryKey: [
+              'noteChange',
+              change.channelId,
+              change.noteId,
+              change.at,
+            ],
+            queryFn: () => findNoteChange(change),
+            staleTime: Infinity,
+            retry: 2,
+          })
+          .catch((error) => {
+            logger.trackError('failed to look up a note change', error);
+            return null;
+          })
+      )
+    );
+    for (const note of batch) {
+      if (note) {
+        found.push(note);
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * A workspace's note changes, one per note at its latest change: the stored
+ * ones getWorkspaceActivityItems returns, and those looked up for the notes it
+ * reports in `missingNotes`. A looked-up change by someone the viewer blocked
+ * is left out, as stored ones are.
+ */
+export async function getWorkspaceNoteChanges({
+  notes,
+  missingNotes,
+}: {
+  notes: db.WorkspaceActivityNote[];
+  missingNotes: NoteChange[];
+}): Promise<db.WorkspaceActivityNote[]> {
+  if (!missingNotes.length) {
+    return notes;
+  }
+  const [found, blocked] = await Promise.all([
+    findMissingNoteChanges(missingNotes),
+    db.getBlockedUsers(),
+  ]);
+  const blockedIds = new Set(blocked.map((contact) => contact.id));
+  const latest = new Map<string, db.WorkspaceActivityNote>();
+  for (const note of [
+    ...notes,
+    ...found.filter((note) => !blockedIds.has(note.authorId)),
+  ]) {
+    const key = `${note.channelId}/${note.noteId}`;
+    const held = latest.get(key);
+    if (!held || note.at > held.at) {
+      latest.set(key, note);
+    }
+  }
+  return [...latest.values()];
+}
+
+async function findNoteChange({ channelId, noteId, at }: NoteChange) {
+  // A summary's time is its newest event's, cut to the millisecond, so the
+  // event is the newest before the next one unless another landed in the
+  // same millisecond; a few more cover that.
+  const events = await api.getActivityEventsBefore({
+    before: at + 1,
+    count: 5,
+  });
+  for (const event of events) {
+    const note = logic.noteChangeFromEvent(event);
+    if (
+      note &&
+      note.channelId === channelId &&
+      note.noteId === noteId &&
+      Math.abs(note.at - at) <= 1
+    ) {
+      return note;
+    }
+  }
+  return null;
 }

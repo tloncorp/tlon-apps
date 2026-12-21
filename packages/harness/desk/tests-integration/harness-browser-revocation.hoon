@@ -12,9 +12,9 @@
   (run-via phase live changed tool clock | owner-dm |)
 ++  run-via
   |=  [phase=browser-phase:t live=? changed=? tool=@t clock=@da proxy=? to=destination:t restored=?]
-  =/  m  (mare ,[(list card) state-13:t])
+  =/  m  (mare ,[(list card) state-14:t])
   ^-  form:m
-  =/  saved  *state-13:t
+  =/  saved  *state-14:t
   =.  owner-initialized.saved  1
   =.  policy.saved  [& `~nec ~ %mentions ~ ~ ~ ~ & ~ ~]
   =.  lanes.saved  (my ~[['source' [to 1 ~[%web]]]])
@@ -63,7 +63,7 @@
     =/  params  (policy-json:policy policy.saved(owner `~zod))
     (do-poke %noun !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/configure' `params]))
   ;<  =vase  bind:m  get-save
-  (pure:m caz !<(state-13:t vase))
+  (pure:m caz !<(state-14:t vase))
 ::
 ++  only-request
   |=  caz=(list card)
@@ -80,7 +80,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  tool  ?:(wallet 'browser_connect_wallet' 'browser_secure_entry')
-  ;<  [caz=(list card) saved=state-13:t]  bind:m  (run phase live changed tool minute-seven)
+  ;<  [caz=(list card) saved=state-14:t]  bind:m  (run phase live changed tool minute-seven)
   =/  fetch  (only-request caz)
   ;<  ~  bind:m  (ex-equal !>(method.fetch) !>(?:(wallet %'POST' %'DELETE')))
   =/  entry  (~(got by browser-entries.saved) 0v1)
@@ -111,7 +111,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  thread=destination:t  [%channel [%chat ~lux %test] `~2026.9.5]
-  ;<  [caz=(list card) saved=state-13:t]  bind:m
+  ;<  [caz=(list card) saved=state-14:t]  bind:m
     (run-via [%wait [%form form-url]] | & 'browser_secure_entry' minute-seven | thread |)
   ;<  ~  bind:m  (ex-equal !>((~(has by routes.saved) 'source')) !>(&))
   =/  fetch  (only-request caz)
@@ -126,7 +126,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) saved=state-13:t]  bind:m
+  ;<  [caz=(list card) saved=state-14:t]  bind:m
     (run-via [%wait [%payment payment-id]] & | 'browser_connect_wallet' minute-seven & owner-dm |)
   =/  fetch  (only-request caz)
   ;<  ~  bind:m  (ex-equal !>(url.fetch) !>('http://127.0.0.1:8787/apps/mcp/mcp/browser'))
@@ -139,7 +139,7 @@
   |=  confirmed=?
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) saved=state-13:t]  bind:m
+  ;<  [caz=(list card) saved=state-14:t]  bind:m
     (run [%wait [%payment payment-id]] | & 'browser_connect_wallet' minute-seven)
   =/  entry  (~(got by browser-entries.saved) 0v1)
   =/  body
@@ -151,7 +151,7 @@
       /browser-entry/0v1/(scot %da next.entry)
     [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
   ;<  =vase  bind:m  get-save
-  =/  settled  !<(state-13:t vase)
+  =/  settled  !<(state-14:t vase)
   =/  receipt  (~(got by tool-receipts.settled) 0v1)
   ;<  ~  bind:m  (ex-equal !>(stage.receipt) !>(%done))
   ;<  ~  bind:m  (ex-equal !>(browser-entries.settled) !>(~))
@@ -174,7 +174,7 @@
       %unavailable  ~2026.9.6..00.10.45
     ==
   =/  target=browser-result:t  [%payment payment-id]
-  ;<  [caz=(list card) saved=state-13:t]  bind:m
+  ;<  [caz=(list card) saved=state-14:t]  bind:m
     (run [%wait target] & | 'browser_request_payment' clock)
   =/  fetch  (only-request caz)
   =/  body  (trip q:(need body.fetch))
@@ -208,7 +208,7 @@
     [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html reply)]]
   ;<  ~  bind:m  (ex-equal !>((lien final |=(c=card ?=([%pass * %arvo %i %request *] c)))) !>(|))
   ;<  =vase  bind:m  get-save
-  =/  settled  !<(state-13:t vase)
+  =/  settled  !<(state-14:t vase)
   =/  receipt  (~(got by tool-receipts.settled) 0v1)
   ;<  ~  bind:m  (ex-equal !>(stage.receipt) !>(%done))
   ;<  ~  bind:m  (ex-equal !>(browser-entries.settled) !>(~))
@@ -227,7 +227,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) saved=state-13:t]  bind:m
+  ;<  [caz=(list card) saved=state-14:t]  bind:m
     (run [%wait [%form form-url]] | | 'browser_secure_entry' minute-seven)
   ;<  ~  bind:m
     (ex-equal !>((lien caz |=(c=card ?=([%pass * %arvo %i %request *] c)))) !>(|))

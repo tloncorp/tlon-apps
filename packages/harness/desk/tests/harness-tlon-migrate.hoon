@@ -45,7 +45,7 @@
   =/  old  every-field
   =/  new  (load:migrate !>(old))
   ;:  weld
-      (expect-eq !>(%13) !>(-.new))
+      (expect-eq !>(%14) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       (expect-eq !>(*approvals:t) !>(approvals.new))
       (expect-eq !>(lens.old) !>(lens.new))
@@ -165,11 +165,12 @@
   =.  epoch.old  7
   =/  new  (load:migrate !>(old))
   ;:  weld
-      (expect-eq !>(%13) !>(-.new))
+      (expect-eq !>(%14) !>(-.new))
       (expect-eq !>(`(set @p)`~) !>(invite-allowed.policy.new))
       %+  expect-eq  !>(policy.old)
       !>([enabled owner trusted response allowed channels dm-grants channel-grants owner-listen heard]:policy.new)
-      (expect-eq !>(+.old) !>(+:new(policy policy.old)))
+      (expect-eq !>(~) !>(post-proofs.new))
+      (expect-eq !>(+.old) !>(+>:new(policy policy.old)))
       (expect-eq !>(~) !>((dropped:migrate !>(old))))
   ==
 ++  test-state-zero-and-one-still-load
@@ -202,7 +203,7 @@
   =/  three  (two-to-three:migrate every-field)
   =/  new  (load:migrate !>(three))
   ;:  weld
-      (expect-eq !>(%13) !>(-.new))
+      (expect-eq !>(%14) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       (expect !>(&(?=(^ trusted.policy.three) ?=(^ allowed.policy.three))))
       (expect !>(?=(^ channels.policy.three)))
@@ -225,7 +226,7 @@
     (my ~[[0v1 `browser-entry:t`[~2026.11.2 [%wait [%form 'http://127.0.0.1/credential-result/fixture']]]]])
   =/  new  (load:migrate !>(four))
   ;:  weld
-      (expect-eq !>(%13) !>(-.new))
+      (expect-eq !>(%14) !>(-.new))
       (expect-eq !>(browser-entries.four) !>(browser-entries.new))
       (expect !>(&(?=(^ trusted.policy.four) ?=(^ allowed.policy.four))))
       (expect !>(?=(^ channels.policy.four)))
@@ -252,12 +253,12 @@
   =.  place-cuts.six  (my ~[[[~bus ~] ~2026.1.13]])
   =/  new  (load:migrate !>(six))
   ;:  weld
-      (expect-eq !>(%13) !>(-.new))
+      (expect-eq !>(%14) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       (expect-eq !>(*approvals:t) !>(approvals.new))
       (expect-eq !>([& ~ ~]) !>([owner-listen heard invite-allowed]:policy.new))
       =/  same  new(policy policy.six, automation automation.six, deliveries deliveries.six)
-      (expect-eq !>(+.six) !>(+>+.same))
+      (expect-eq !>(+.six) !>(+>+>.same))
       (expect-eq !>(~) !>((dropped:migrate !>(six))))
   ==
 ::  The Steward automation and the ship-wide access survive the upgrade
@@ -270,7 +271,7 @@
   =.  names.automation.five  (my ~[[0v1 [`'UTC' ~ `'Brief' ~]]])
   =/  new  (load:migrate !>(five))
   ;:  weld
-      (expect-eq !>(%13) !>(-.new))
+      (expect-eq !>(%14) !>(-.new))
       (expect-eq !>(&) !>(projected.automation.new))
       (expect-eq !>((my ~[[0v1 [`'UTC' ~ `'Brief' ~ ~]]])) !>(names.automation.new))
       (expect-eq !>(~) !>(schedules.automation.new))
@@ -344,7 +345,7 @@
     (my ~[[[~dev ~] 'd0001'] [[~dev room] 'c0001']])
   =/  new  (load:migrate !>(old))
   ;:  weld
-      (expect-eq !>(%13) !>(-.new))
+      (expect-eq !>(%14) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       %+  expect-eq
         !>  ^-  approvals:t
@@ -353,7 +354,7 @@
         ~
       !>(approvals.new)
       =/  same  new(policy policy.old, automation automation.old, deliveries deliveries.old)
-      (expect-eq !>(+>.old) !>(+>+.same))
+      (expect-eq !>(+>.old) !>(+>+>.same))
   ==
 ::  A card sent on %7 carries the token %7 computed, a hash of the id and
 ::  the stored request; the same request on %8 has the same token.
@@ -392,14 +393,14 @@
   =.  epoch.old  7
   =/  new  (load:migrate !>(old))
   ;:  weld
-      (expect-eq !>(%13) !>(-.new))
+      (expect-eq !>(%14) !>(-.new))
       (expect !>(owner-listen.policy.new))
       %+  expect-eq
         !>((my `(list [p=[?(%chat %diary %heap) @p @tas] q=?])`~[[[%chat ~lux %quiet] |] [[%chat ~lux %closed] |]]))
       !>(heard.policy.new)
       (expect-eq !>(channels.policy.old) !>(channels.policy.new))
       =/  same  new(policy policy.old, automation automation.old, deliveries deliveries.old)
-      (expect-eq !>(+.old) !>(+.same))
+      (expect-eq !>(+.old) !>(+>.same))
       ::  Loading again changes nothing.
       (expect-eq !>(new) !>((load:migrate !>(new))))
   ==

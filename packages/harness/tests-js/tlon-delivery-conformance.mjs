@@ -23,6 +23,7 @@ const marker = `delivery-${randomUUID()}`, client = new Client()
 const hand = new HandClient(client, { hand: 'tlon', worker: marker })
 let event = 0, defaults, policy, suspended = false, hostSuspended = false, sessionId
 const requests = []
+let scheduled
 const server = createServer(async (req, res) => {
   const raw = await readText(req)
   requests.push({ body: JSON.parse(raw), res })
@@ -143,6 +144,38 @@ try {
   for (const suffix of ['first', 'offline', 'held', 'behind', 'retry', 'revived']) assert.equal((await matches(suffix)).length, 1, `no duplicate ${suffix}`)
   assert.equal(requests.length, 6, 'recovery never reruns inference')
   console.log('PASS whole-desk revival, reply order, no duplicate sends or inference')
+  if (!inChannel) {
+    // The failure notice and the successful retry must each reach the
+    // recipient. A delivered notice alone cannot satisfy the schedule.
+    const id = '0v' + BigInt('0x' + randomUUID().replaceAll('-', '')).toString(32).replace(/\B(?=(.{5})+$)/g, '.')
+    const at = new Date(Date.now() + 7_000).toISOString().replace(/\.\d{3}Z$/, 'Z')
+    const before = new Set((await posts()).map(post => post.fixtureId))
+    scheduled = await hand.schedule(pending.binding, {
+      id, actor: peer, at, destination: 'dm/' + peer, prompt: marker + '-scheduled',
+    })
+    const current = async () => (await hand.schedules(pending.binding)).find(job => job.id === scheduled.id)
+    await until('scheduled prompt reaches inference', () => requests.length === 7)
+    requests[6].res.writeHead(401, { 'content-type': 'application/json' })
+    requests[6].res.end(JSON.stringify({ error: { message: 'fixture credentials rejected' } }))
+    const failed = await until('failed schedule has a delivered notice', async () => {
+      const job = await current()
+      return job.execution === 'failed' && job.delivery === 'delivered' && job
+    })
+    assert.equal(failed.retryable, true)
+    const notices = async () => (await posts()).filter(post => !before.has(post.fixtureId) &&
+      authorShip(post.essay?.author) === ship && JSON.stringify(post.essay.content).includes('could not authenticate'))
+    await until('owner sees the authentication notice', async () => (await notices()).length === 1)
+    await client.call('harness/cron/retry', { id: scheduled.id, input: failed.lastInput })
+    await until('retry reaches inference', () => requests.length === 8)
+    finish(7, 'recovered')
+    await until('owner receives the recovered answer', async () => (await matches('recovered')).length === 1)
+    await until('recovery has its own delivery receipt', async () => {
+      const job = await current()
+      return job.lastInput !== failed.lastInput && job.execution === 'completed' && job.delivery === 'delivered'
+    })
+    assert.equal((await notices()).length, 1)
+    assert.equal(requests.length, 8)
+  }
   if (inChannel && hostPier) {
     await send('confirmation'); await until('confirmation fixture reaches inference', () => requests.length === 7)
     hostSuspended = true
@@ -166,6 +199,7 @@ try {
 } finally {
   if (hostSuspended) await rein(hostPier, 'groups', 'channels-server', true)
   if (suspended) await resume()
+  if (scheduled) await hand.clearSchedule(scheduled.id)
   if (policy) await client.call('harness/tlon/configure', policy)
   if (defaults) await client.call('harness/defaults/configure', { config: { ...defaults, key: '' } })
   await client.close()

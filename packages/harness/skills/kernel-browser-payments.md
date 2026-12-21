@@ -27,12 +27,22 @@ value on the live page. Keep card numbers and verification codes out of chat.
 
 ## Request and complete approval
 
-Read the `payment_request` schema using the browser discovery instructions
-in `kernel-browser`. Call the native
-`browser_request_payment` tool directly, passing the checkout JSON as its
-`arguments` string. The raw MCP `payment_request` call is unavailable.
-Supply the merchant, line items, total in integer minor units, and a
-unique `request_key`. Keep the same browser and key for this attempt.
+Get the full `payment_request` input schema before building the approval.
+On the direct server, call `describe_mcp_tool` with
+`{"server":"kernel-browser","name":"payment_request"}`.
+On the ship's MCP proxy, call `describe` with
+`{"name":"browser_payment_request"}`. Never invoke the raw payment tool.
+
+Pass the checkout as a JSON string in the native `browser_request_payment`
+tool's `arguments`. Use the live `session_id`, a unique `request_key`,
+the current checkout URL from `page.url()` as `page_url`, and the observed
+`merchant_name`. Set `amount` to the total in integer minor units and
+`currency` to the lowercase currency code. Describe the purchase scope
+in `context` without personal details. Include the verified breakdown in
+`order` using the schema's item, shipping, and tax fields.
+
+If Harness says no request was sent, correct the fields using that schema.
+Keep the same browser and key for this attempt.
 Harness sends the Messenger card and waits. Use `payment_cancel` to
 abandon an unfilled request.
 

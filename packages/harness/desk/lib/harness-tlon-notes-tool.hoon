@@ -15,6 +15,7 @@
         'list_notebook_members'
         'list_folders'
         'list_notes'
+        'search_notes'
         'create_notebook'
         'rename_notebook'
         'delete_notebook'
@@ -55,6 +56,7 @@
         'list_notebook_members'
         'list_folders'
         'list_notes'
+        'search_notes'
         'get_note'
         'note_revisions'
         'list_published_notes'
@@ -195,15 +197,36 @@
   ?:  &((targets-note action) !=(`& (mole |.((gth (number:spec args 'note_id' 0) 0)))))
     =/  source  ?:(=('get_note_publication' action) 'list_published_notes' 'list_notes')
     [(cat 3 'error: invalid_arg(note_id) supply a positive decimal string from ' source) ~]
+  ?:  =('search_notes' action)
+    ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
+      [(stopped:spec %groups) ~]
+    =/  needle  (mole |.((query:hp args)))
+    ?~  needle  ['error: invalid_arg(query) supply 1..128 bytes of nonblank text' ~]
+    =/  books  notebooks
+    ?.  (has:spec args 'notebook')  [(search-notes args u.needle books) ~]
+    =/  target  (mole |.((flag:spec (required:spec args 'notebook' 256))))
+    ?~  target
+      ['error: invalid_arg(notebook) copy ~ship/name from list_notebooks or omit notebook to search all readable notebooks' ~]
+    =.  books  (skim books |=(item=notebook-summary:n =(u.target flag.item)))
+    ?~  books  [(absent:spec 'notebook') ~]
+    [(search-notes args u.needle books) ~]
   ?:  =('list_published_notes' action)
     (run-published args)
   ?:  =('list_notebooks' action)
     (run-notebooks args)
   ?:  =('list_notebook_invites' action)
     (run-invites args)
-  =/  =flag:n
-    ?:  =('create_notebook' action)  [our.bowl %unused]
-    (flag:spec (required:spec args 'notebook' 256))
+  =/  target=(unit flag:n)
+    ?:  =('create_notebook' action)  `[our.bowl %unused]
+    (mole |.((flag:spec (required:spec args 'notebook' 256))))
+  ?~  target
+    =/  source
+      ?+  action  'list_notebooks'
+        %'join_notebook'  'the shared notebook link or the requester'
+        ?(%'accept_notebook_invite' %'decline_notebook_invite')  'list_notebook_invites'
+      ==
+    [(cat 3 'error: invalid_arg(notebook) copy the exact ~ship/name from ' source) ~]
+  =/  =flag:n  u.target
   =/  prefix=path  /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0
   =/  suffix=path  /(scot %p ship.flag)/[name.flag]
   ?:  =('get_note_publication' action)
@@ -225,6 +248,19 @@
     ?.  check-write  ~
     (write-error args action prefix suffix =(ship.flag our.bowl))
   ?^  refusal  [u.refusal ~]
+  ?:  &(=('get_note' action) ?=(~ (mole |.((offset:spec args)))))
+    ['error: invalid_arg(offset) copy the decimal string next_offset from get_note or omit it to start at the beginning' ~]
+  ?:  &(=('edit_note' action) !(has:spec args 'revision'))
+    ['error: missing required argument "revision"; copy the current revision from get_note' ~]
+  ?:  ?&  ?=(?(%'edit_note' %'get_note') action)
+          (has:spec args 'revision')
+          ?=(~ (mole |.((number:spec args 'revision' 0))))
+      ==
+    ['error: invalid_arg(revision) use the current decimal string from get_note for edits or one from note_revisions for archived reads' ~]
+  ?:  &(=('edit_note' action) !(has:spec args 'text'))
+    ['error: missing required argument "text"; supply the full replacement Markdown' ~]
+  ?:  &(=('edit_note' action) ?=(~ (mole |.((string:spec args 'text' '' 16.384)))))
+    ['error: invalid_arg(text) supply the full replacement Markdown as a string up to 16384 bytes' ~]
   ?:  |(=('plan_notes_import' action) =('import_notes' action))
     (run-import args flag prefix suffix wire =('plan_notes_import' action))
   ?:  =('get_notebook' action)
@@ -417,16 +453,80 @@
   |=  [args=json prefix=path suffix=path]
   ^-  [body=@t effect=(unit card:agent:gall)]
   =/  rows  (live-notes prefix suffix)
-  =/  items
-    %+  turn  rows
-    |=  note=note:n
+  [(en:json:html (directory:spec args (turn rows note-json))) ~]
+::
+++  note-json
+  |=  note=note:n
+  ^-  json
+  %-  pairs:enjs:format
+  :~  ['note_id' %s (scot %ud id.note)]
+      ['title' %s title.note]
+      ['folder_id' %s (scot %ud folder-id.note)]
+      ['revision' %s (scot %ud revision.note)]
+  ==
+::
+++  matching
+  |=  [needle=@t note=note:n]
+  ^-  ?
+  =/  contains  |=(text=@t ?=(^ (find (trip needle) (cass (trip text)))))
+  |((contains title.note) (contains body-md.note))
+::
+::  The cursor counts books as well as notes, including empty notebooks.
+::  Only read the current, access-filtered directory on each call.
+++  search-notes
+  |=  [args=json needle=@t books=(list notebook-summary:n)]
+  ^-  @t
+  =/  scope  (sham [%notes-search needle (turn books |=(b=notebook-summary:n flag.b))])
+  =/  position
+    %-  mole
+    |.
+    ^-  [@ud @ud]
+    =/  token  (string:spec args 'cursor' '' 256)
+    ?:  =('' token)  [0 0]
+    =/  page  ;;([key=@uv book=@ud note=@ud] (cue (slav %uv token)))
+    ?>  =(scope key.page)
+    [book.page note.page]
+  ?~  position
+    'error: invalid_arg(cursor) use next_cursor from the same query and notebook or omit cursor to restart'
+  =/  [index=@ud skip=@ud]  u.position
+  =.  books  (slag index books)
+  =/  prefix=path  /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0
+  =|  hits=(list json)
+  =|  scanned=@ud
+  =|  bytes=@ud
+  =|  rows=(list note:n)
+  =/  book=@t  ''
+  |-
+  ^-  @t
+  =/  more  |(?=(^ books) ?=(^ rows))
+  ?:  |(!more (gte scanned 64) (gte bytes 16.000))
+    %-  en:json:html
     %-  pairs:enjs:format
-    :~  ['note_id' %s (scot %ud id.note)]
-        ['title' %s title.note]
-        ['folder_id' %s (scot %ud folder-id.note)]
-        ['revision' %s (scot %ud revision.note)]
+    :~  ['items' %a (flop hits)]
+        ['has_more' %b more]
+        ['next_cursor' ?:(more [%s (scot %uv (jam [scope index skip]))] ~)]
     ==
-  [(en:json:html (directory:spec args items)) ~]
+  ?~  rows
+    ?>  ?=(^ books)
+    =/  flag  flag.i.books
+    =/  all  (live-notes prefix /(scot %p ship.flag)/[name.flag])
+    =/  tail  (slag skip all)
+    %=  $
+      books  t.books
+      book  (id flag)
+      rows  tail
+      scanned  +(scanned)
+      index  ?~(tail +(index) index)
+      skip  ?~(tail 0 skip)
+    ==
+  =?  index  ?=(~ t.rows)  +(index)
+  =.  skip  ?~(t.rows 0 +(skip))
+  =.  scanned  +(scanned)
+  ?.  (matching needle i.rows)  $(rows t.rows)
+  =/  row  (note-json i.rows(title (clip-text:hp title.i.rows 512)))
+  ?>  ?=(%o -.row)
+  =.  p.row  (~(put by p.row) 'notebook' [%s book])
+  $(rows t.rows, hits [row hits], bytes (add bytes (met 3 (en:json:html row))))
 ::
 ++  run-note
   |=  [args=json action=@t prefix=path suffix=path]

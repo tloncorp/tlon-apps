@@ -12,18 +12,24 @@ import { useAnchorScrollLock } from '../useAnchorScrollLock';
 import {
   PostListComponent,
   PostListMethods,
-  PostWithNeighbors,
+  type ConversationRow,
+  findPostRowIndex,
+  getPostListKey,
   usePostListBottomCallbacks,
 } from './shared';
 
-function getPostId({ post }: PostWithNeighbors) {
+function getPostId(row: ConversationRow) {
+  if (row.kind === 'activity') {
+    return getPostListKey(row);
+  }
+  const { post } = row;
   return post.id;
 }
 
 export const PostList: PostListComponent = React.forwardRef(
   (
     {
-      postsWithNeighbors,
+      rows,
       scrollEnabled = true,
       numColumns,
       contentContainerStyle,
@@ -64,7 +70,7 @@ export const PostList: PostListComponent = React.forwardRef(
       scrollerItemProps: anchorScrollLockScrollerItemProps,
       flatlistProps: anchorScrollLockFlatlistProps,
     } = useAnchorScrollLock({
-      posts: postsWithNeighbors.map((x) => x.post),
+      posts: rows.flatMap((x) => (x.kind === 'post' ? [x.post] : [])),
       anchor: selectedAnchor,
       flatListRef: listRef,
       columnsCount: numColumns,
@@ -113,9 +119,7 @@ export const PostList: PostListComponent = React.forwardRef(
           }
         },
         scrollToPost: ({ postId, animated, viewPosition }) => {
-          const rawIndex = postsWithNeighbors.findIndex(
-            ({ post }) => post.id === postId
-          );
+          const rawIndex = findPostRowIndex(rows, postId);
           if (listRef.current && rawIndex !== -1) {
             listRef.current.scrollToIndex({
               index:
@@ -133,10 +137,10 @@ export const PostList: PostListComponent = React.forwardRef(
     }, [readyToDisplayPosts, style]);
 
     return (
-      <Animated.FlatList<PostWithNeighbors>
+      <Animated.FlatList<ConversationRow>
         ref={listRef}
         testID={scrollViewNativeID}
-        data={postsWithNeighbors}
+        data={rows}
         scrollEnabled={scrollEnabled}
         renderItem={renderItemWithExtraProps}
         ListEmptyComponent={renderEmptyComponent}

@@ -34,8 +34,13 @@ import {
   getPostListAnchorKey,
   usePostListInitialization,
 } from '../PostList/postListInitialization';
-import type { PostListMethods } from '../PostList/shared';
+import {
+  type ConversationRow,
+  findNewestPostRow,
+  type PostListMethods,
+} from '../PostList/shared';
 import { useIsScreenFocused } from '../PostList/useIsScreenFocused';
+import { ActivityRowItem } from '../WorkspaceActivityRows';
 import { NativeMessageList } from './NativeMessageList';
 import type {
   NativeMessageListHandle,
@@ -48,6 +53,7 @@ import {
   createNativeMessageRowCache,
   nativeCodeBlockText,
   nativeRowContactIds,
+  nativeRowKey,
   type NativeMessageRow,
 } from './messageRows';
 import { useNativeArrivals } from './nativeArrivals';
@@ -64,17 +70,19 @@ import type { NativePostListProps } from './NativePostList.types';
 
 export type { NativePostListProps };
 
+const postsOf = (rows: ConversationRow[]) =>
+  rows.flatMap((row) => (row.kind === 'post' ? [row.post] : []));
+
 /**
  * A conversation drawn by the native message list, in PostList's place: the
- * same posts, anchor and callbacks Scroller gives PostList, with rows built
+ * same rows, anchor and callbacks Scroller gives PostList, with rows built
  * natively and every press, menu and card answered as ChatMessage answers it.
  */
 export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
   function NativePostList(
     {
-      posts: listPosts,
+      rows: listRows,
       anchor,
-      hasOlderPosts,
       hasNewerPosts = false,
       isLoading = false,
       anchorToEnd = true,
@@ -91,7 +99,6 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
       a2uiActionCompletions,
       renderEmptyComponent,
       footer,
-      itemsBeforePost,
       onPressPost,
       onStartReached,
       onEndReached,
@@ -113,10 +120,11 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
     // The posts as the database has them now near the screen, as Scroller's
     // rows read theirs.
     const {
-      livePosts: posts,
+      liveRows,
       watchers: livePostWatchers,
       setVisible: setLiveVisible,
-    } = useNativeLivePosts(listPosts);
+    } = useNativeLivePosts(listRows);
+    const posts = useMemo(() => postsOf(liveRows), [liveRows]);
     const currentUserId = useCurrentUserId();
     const contactIndex = useContactIndex();
     const calm = useCalm();
@@ -268,33 +276,33 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
     });
 
     const [cache] = useState(createNativeMessageRowCache);
-    const contentBefore = useCallback(
-      (postId: string) => itemsBeforePost?.get(postId)?.key,
-      [itemsBeforePost]
-    );
-    const contentBeforeElements = useMemo(
+    // Activity rows are drawn by React, in rows the list keeps for them.
+    const hostedRows = useMemo(
       () =>
-        itemsBeforePost
-          ? new Map(
-              [...itemsBeforePost].map(([postId, item]) => [
-                postId,
-                {
-                  aboveDivider: item.aboveDivider,
-                  beforeMessage: item.element,
-                },
-              ])
-            )
-          : undefined,
-      [itemsBeforePost]
+        new Map(
+          listRows.flatMap((row) =>
+            row.kind === 'activity'
+              ? [
+                  [
+                    nativeRowKey(row),
+                    <ActivityRowItem
+                      item={row}
+                      showDividers={showDividers}
+                      unreadCount={unreadCount}
+                    />,
+                  ] as const,
+                ]
+              : []
+          )
+        ),
+      [listRows, showDividers, unreadCount]
     );
     const rows = useMemo(
       () =>
-        buildNativeMessageRows(posts, {
-          contentBefore,
+        buildNativeMessageRows(liveRows, {
           firstUnreadId,
           unreadCount,
           anchorPostId: anchor?.postId,
-          hasOlderPosts,
           showDividers,
           showReplies,
           resolveName,
@@ -313,18 +321,16 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
       [
         anchor?.postId,
         cache,
-        contentBefore,
         currentUserId,
         firstUnreadId,
-        hasOlderPosts,
         isAuthorBlocked,
         isRevealed,
+        liveRows,
         lookupCards,
         lookupFeedback,
         lookupReference,
         lookupCopiedCode,
         lookupThreadUnread,
-        posts,
         resolveBotBadge,
         resolveName,
         resolveRole,
@@ -454,7 +460,7 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
         }),
       [canHoldSend, registerSend]
     );
-    const newestKey = rows.at(-1)?.key;
+    const newestKey = findNewestPostRow(listRows)?.post.id;
     const shownNewestKey = useRef(newestKey);
     useEffect(() => {
       if (shownNewestKey.current === newestKey) return;
@@ -467,6 +473,7 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
     const reduceMotion = useReducedMotion();
     // The list's own posts: live copies change identity on every update,
     // which would end an arrival before the list fades it in.
+    const listPosts = useMemo(() => postsOf(listRows), [listRows]);
     const arrivals = useNativeArrivals(
       listPosts,
       screenIsFocused &&
@@ -504,7 +511,7 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
       [rows]
     );
 
-    if (posts.length === 0 && renderEmptyComponent) {
+    if (rows.length === 0 && renderEmptyComponent) {
       return renderEmptyComponent();
     }
 
@@ -528,7 +535,7 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
           arrivals={arrivals}
           scrollEnabled={scrollEnabled}
           footer={footer}
-          contentBefore={contentBeforeElements}
+          hostedRows={hostedRows}
           hostedBlocks={hostedBlocks}
           onStartReached={onStartReached}
           onEndReached={onEndReached}

@@ -9,6 +9,7 @@
     story=harness-tlon-story, ht=harness-tools, ask=harness-tlon-approval,
     continuity=harness-tlon-continuity, hd=harness-hand
 /=  adapter  /app/harness-tlon
+/=  sigs  /tests-integration/harness-tlon-signed
 /=  channel-read  /tests-integration/harness-tlon-channel-read
 |%
 ++  room-nest  `nest:dv`[%chat ~lux %test]
@@ -23,8 +24,8 @@
 ::  the bot blocks ~bel.
 ::
 ++  fixture
-  ^-  state-13:t
-  =/  s=state-13:t  *state-13:t
+  ^-  state-14:t
+  =/  s=state-14:t  *state-14:t
   =.  owner-initialized.s  1
   =.  activity-through.s  ~2026.9.9
   =.  policy.s
@@ -125,8 +126,9 @@
   ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>((silt ~[~bel]))
   ?:  ?=([%gx @ %chat @ %v4 %dm %'~dev' %writs %newest *] path)  `!>(invited)
   ?:  ?=([%gx @ %activity @ %v6 %all %noun ~] path)  `!>(events)
-  ::  Local %chat and %channels hold none of the posts read one at a
-  ::  time, so none is a known bot's or carries a blob.
+  ::  Only the owner's posts in .room-nest have signed native copies.
+  =/  signed  (answer:sigs events path)
+  ?^  signed  signed
   ?:  ?=([%gx @ %channels @ %v4 @ @ @ %posts *] path)
     `!>(*paged-posts:v9:dv)
   ?:  ?=([%gx @ %channels @ %v5 @ @ @ %posts *] path)
@@ -149,10 +151,10 @@
     |=(=nest:dv [nest `flag:g`[~lux %test]])
   ~
 ++  boot
-  |=  [saved=state-13:t now=@da events=stream:v10:a]
+  |=  [saved=state-14:t now=@da events=stream:v10:a]
   (boot-seeded saved now events (shax 'approvals'))
 ++  boot-seeded
-  |=  [saved=state-13:t now=@da events=stream:v10:a eny=@uvJ]
+  |=  [saved=state-14:t now=@da events=stream:v10:a eny=@uvJ]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now, eny eny))
@@ -165,25 +167,25 @@
 ::  Load .saved at .now, then deliver .events through Activity catch-up.
 ::
 ++  admit
-  |=  [saved=state-13:t now=@da events=(list [@da incoming-event:v8:a])]
-  =/  m  (mare ,[(list card) state-13:t])
+  |=  [saved=state-14:t now=@da events=(list [@da incoming-event:v8:a])]
+  =/  m  (mare ,[(list card) state-14:t])
   ^-  form:m
   (admit-seeded saved now events (shax 'approvals'))
 ++  admit-seeded
-  |=  [saved=state-13:t now=@da events=(list [@da incoming-event:v8:a]) eny=@uvJ]
-  =/  m  (mare ,[(list card) state-13:t])
+  |=  [saved=state-14:t now=@da events=(list [@da incoming-event:v8:a]) eny=@uvJ]
+  =/  m  (mare ,[(list card) state-14:t])
   ^-  form:m
   ;<  ~  bind:m  (boot-seeded saved now (stream events) eny)
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  (pure:m caz !<(state-13:t vase))
+  (pure:m caz !<(state-14:t vase))
 ::  Load .saved at .now with %chat holding .invited's invitations, or not
 ::  running, and fire the maintenance wake as the only event after the load:
 ::  Activity is already subscribed.
 ::
 ++  wake
-  |=  [saved=state-13:t now=@da invited=(unit (set @p))]
-  =/  m  (mare ,[(list card) state-13:t])
+  |=  [saved=state-14:t now=@da invited=(unit (set @p))]
+  =/  m  (mare ,[(list card) state-14:t])
   ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now, eny (shax 'approvals')))
   ;<  ~  bind:m  head-connected
@@ -200,25 +202,25 @@
   ;<  ~  bind:m  head-connected
   ;<  caz=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  =vase  bind:m  get-save
-  (pure:m caz !<(state-13:t vase))
+  (pure:m caz !<(state-14:t vase))
 ::  Load .saved, then save .next through the policy endpoint.
 ::
 ++  configure
-  |=  [saved=state-13:t next=policy:t]
-  =/  m  (mare ,[(list card) state-13:t])
+  |=  [saved=state-14:t next=policy:t]
+  =/  m  (mare ,[(list card) state-14:t])
   ^-  form:m
   ;<  ~  bind:m  (boot saved later *stream:v10:a)
   ;<  caz=(list card)  bind:m
     %+  do-poke  %noun
     !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/configure' `(policy-json:policy-lib next)])
   ;<  =vase  bind:m  get-save
-  (pure:m caz !<(state-13:t vase))
+  (pure:m caz !<(state-14:t vase))
 ::  As +configure, with Activity connected, so that only requests set the
 ::  maintenance wake.
 ::
 ++  configure-live
-  |=  [saved=state-13:t next=policy:t]
-  =/  m  (mare ,state-13:t)
+  |=  [saved=state-14:t next=policy:t]
+  =/  m  (mare ,state-14:t)
   ^-  form:m
   ;<  ~  bind:m  (boot saved later *stream:v10:a)
   ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
@@ -226,19 +228,19 @@
     %+  do-poke  %noun
     !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/configure' `(policy-json:policy-lib next)])
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-13:t vase))
+  (pure:m !<(state-14:t vase))
 ::  Load .saved, then hear from %channels that the bot left .nest.
 ::
 ++  leave
-  |=  [saved=state-13:t nest=nest:dv]
-  =/  m  (mare ,state-13:t)
+  |=  [saved=state-14:t nest=nest:dv]
+  =/  m  (mare ,state-14:t)
   ^-  form:m
   ;<  ~  bind:m  (boot saved later *stream:v10:a)
   ;<  *  bind:m
     %^  do-agent  /publications  [~zod %channels]
     [%fact %channel-response-4 !>(`r-channels:v9:dv`[nest %leave ~])]
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-13:t vase))
+  (pure:m !<(state-14:t vase))
 ::  The cards sent: to whom, their text and their blob.
 ::
 ++  sent
@@ -298,8 +300,8 @@
 ::  with .args
 ::
 ++  call-tool
-  |=  [saved=state-13:t now=@da args=@t]
-  =/  m  (mare ,[(list card) state-13:t])
+  |=  [saved=state-14:t now=@da args=@t]
+  =/  m  (mare ,[(list card) state-14:t])
   ^-  form:m
   =/  call=tool-call:h  ['call-1' 'tlon' args]
   ;<  ~  bind:m  (boot saved now *stream:v10:a)
@@ -312,13 +314,13 @@
   ;<  caz=(list card)  bind:m
     (do-poke %harness-tool !>(`tool-request:ad`['sid' 0 call]))
   ;<  =vase  bind:m  get-save
-  (pure:m caz !<(state-13:t vase))
+  (pure:m caz !<(state-14:t vase))
 ::  .saved with .count requests in place of its own, from planets with no
 ::  access, each in .room-nest, opened at .at.
 ::
 ++  crowd
-  |=  [saved=state-13:t count=@ud at=@da]
-  ^-  state-13:t
+  |=  [saved=state-14:t count=@ud at=@da]
+  ^-  state-14:t
   %=    saved
       approvals
     %+  roll  (gulf 1 count)
@@ -328,7 +330,7 @@
 ::  ~dev's DM and four other channels: as many requests as a ship may hold.
 ::
 ++  busy-dev
-  ^-  state-13:t
+  ^-  state-14:t
   =/  s  fixture
   =.  approvals.s
     %+  roll  (gulf 1 4)
@@ -339,7 +341,7 @@
 ::  Open requests by ship and place.
 ::
 ++  open
-  |=  s=state-13:t
+  |=  s=state-14:t
   ^-  (set [@p place:t])
   %-  silt
   %+  murn  ~(tap in ~(key by by-topic.approvals.s))
@@ -351,11 +353,11 @@
   ^-  (set [@p place:t])
   (silt places)
 ++  requested
-  |=  [s=state-13:t who=@p =place:t]
+  |=  [s=state-14:t who=@p =place:t]
   ^-  @t
   (~(got by by-topic.approvals.s) [who %place place])
 ++  kinds
-  |=  [s=state-13:t kind=@t]
+  |=  [s=state-14:t kind=@t]
   ^-  @ud
   (lent (skim notices.s |=(n=notice:t =(kind kind.n))))
 ++  dig
@@ -409,7 +411,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (dm ~dev ~2026.9.9..12.00.00)]])
   ;<  ~  bind:m  (ex-equal !>((open s)) !>((places ~[[~dev ~]])))
   =/  cards  (sent caz)
@@ -428,7 +430,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.01 [%dm-invite [%ship ~dev]]]])
   ;<  ~  bind:m  (ex-equal !>((open s)) !>((places ~[[~dev ~]])))
   =/  cards  (sent caz)
@@ -438,7 +440,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (mention ~dev room-nest ~2026.9.9..12.00.00)]])
   ;<  ~  bind:m  (ex-equal !>((open s)) !>((places ~[[~dev `room-nest]])))
   =/  cards  (sent caz)
@@ -456,9 +458,9 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [* s=state-13:t]  bind:m
+  ;<  [* s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (dm ~dev ~2026.9.9..12.00.00)]])
-  ;<  [caz=(list card) w=state-13:t]  bind:m
+  ;<  [caz=(list card) w=state-14:t]  bind:m
     (admit s later ~[[~2026.9.10..00.05.00 (dm ~dev ~2026.9.10..00.05.00)]])
   ;<  ~  bind:m  (ex-equal !>((kinds w 'permission-denied')) !>(2))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
@@ -467,9 +469,9 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [* s=state-13:t]  bind:m
+  ;<  [* s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (dm ~dev ~2026.9.9..12.00.00)]])
-  ;<  [caz=(list card) w=state-13:t]  bind:m
+  ;<  [caz=(list card) w=state-14:t]  bind:m
     (admit s later ~[[~2026.9.10..00.05.00 (mention ~dev room-nest ~2026.9.10..00.05.00)]])
   ;<  ~  bind:m  (ex-equal !>((open w)) !>((places ~[[~dev ~] [~dev `room-nest]])))
   ;<  ~  bind:m  (ex-equal !>((lent (sent caz))) !>(1))
@@ -481,9 +483,9 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [* s=state-13:t]  bind:m
+  ;<  [* s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (mention ~dev room-nest ~2026.9.9..12.00.00)]])
-  ;<  [caz=(list card) w=state-13:t]  bind:m
+  ;<  [caz=(list card) w=state-14:t]  bind:m
     (admit s later ~[[~2026.9.10..00.05.00 (reply ~dev room-nest ~2026.9.10..00.05.00)]])
   ;<  ~  bind:m  (ex-equal !>((kinds w 'permission-denied')) !>(2))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
@@ -494,7 +496,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  fixture  start
     :~  [~2026.9.9..12.00.00 (unmentioned ~dev room-nest ~2026.9.9..12.00.00)]
         [~2026.9.9..12.00.01 (unmentioned ~dev all-nest ~2026.9.9..12.00.01)]
@@ -506,7 +508,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (mention ~bel room-nest ~2026.9.9..12.00.00)]])
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
@@ -518,7 +520,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [* s=state-13:t]  bind:m
+  ;<  [* s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (mention ~dev room-nest ~2026.9.9..12.00.00)]])
   =/  id  (requested s ~dev `room-nest)
   %+  ex-equal
@@ -528,7 +530,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (mention ~dev room-nest ~2026.9.9..12.00.00)]])
   =/  id  (requested s ~dev `room-nest)
   =/  token  (scot %uv (button-token:ask id [~dev [%place `room-nest] start]))
@@ -546,7 +548,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  fixture  start
     :~  [~2026.9.9..12.00.00 (dm ~dev ~2026.9.9..12.00.00)]
         [~2026.9.9..12.00.01 (mention ~dev room-nest ~2026.9.9..12.00.01)]
@@ -565,18 +567,18 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [* s=state-13:t]  bind:m
+  ;<  [* s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (dm ~dev ~2026.9.9..12.00.00)]])
-  ;<  [* s=state-13:t]  bind:m
+  ;<  [* s=state-14:t]  bind:m
     (admit s later ~[[~2026.9.10..00.05.00 (mention ~dev room-nest ~2026.9.10..00.05.00)]])
   =/  dm-granted  policy.s
   =.  dm-grants.dm-granted  (~(put in dm-grants.dm-granted) ~dev)
-  ;<  [* w=state-13:t]  bind:m  (configure s dm-granted)
+  ;<  [* w=state-14:t]  bind:m  (configure s dm-granted)
   ;<  ~  bind:m  (ex-equal !>((open w)) !>((places ~[[~dev `room-nest]])))
   ;<  ~  bind:m  (ex-equal !>(~(key by by-id.approvals.w)) !>((sy ~[(requested s ~dev `room-nest)])))
   =/  allowed  dm-granted
   =.  allowed.allowed  (silt ~[~dev])
-  ;<  [* u=state-13:t]  bind:m  (configure w allowed)
+  ;<  [* u=state-14:t]  bind:m  (configure w allowed)
   (ex-equal !>(approvals.u) !>(*approvals:t))
 ::  A host that removes the channel and adds it back frees no slot: ~dev's
 ::  request stays through the leave, its mention after the bot joins again
@@ -586,13 +588,13 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [* s=state-13:t]  bind:m
+  ;<  [* s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (dm ~dev ~2026.9.9..12.00.00)]])
-  ;<  [* s=state-13:t]  bind:m
+  ;<  [* s=state-14:t]  bind:m
     (admit s later ~[[~2026.9.10..00.05.00 (mention ~dev room-nest ~2026.9.10..00.05.00)]])
-  ;<  w=state-13:t  bind:m  (leave s room-nest)
+  ;<  w=state-14:t  bind:m  (leave s room-nest)
   ;<  ~  bind:m  (ex-equal !>(approvals.w) !>(approvals.s))
-  ;<  [caz=(list card) u=state-13:t]  bind:m
+  ;<  [caz=(list card) u=state-14:t]  bind:m
     %^  admit  w  ~2026.9.10..00.30.00
     ~[[~2026.9.10..00.20.00 (mention ~dev room-nest ~2026.9.10..00.20.00)]]
   ;<  ~  bind:m  (ex-equal !>(approvals.u) !>(approvals.s))
@@ -600,7 +602,7 @@
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
   ;<  ~  bind:m  (ex-equal !>((kinds u 'permission-denied')) !>(3))
   ;<  ~  bind:m  (ex-equal !>((kinds u 'approval-request')) !>(2))
-  ;<  [* x=state-13:t]  bind:m  (wake u (add later ~h48) `~)
+  ;<  [* x=state-14:t]  bind:m  (wake u (add later ~h48) `~)
   ;<  ~  bind:m  (ex-equal !>((open x)) !>(`(set [@p place:t])`~))
   (ex-equal !>((kinds x 'approval-expired')) !>(2))
 ++  test-no-owner-or-a-disabled-adapter-opens-nothing
@@ -610,7 +612,7 @@
   =/  events  ~[[~2026.9.9..12.00.00 (dm ~dev ~2026.9.9..12.00.00)]]
   =/  ownerless  fixture
   =.  owner.policy.ownerless  ~
-  ;<  [caz=(list card) s=state-13:t]  bind:m  (admit ownerless start events)
+  ;<  [caz=(list card) s=state-14:t]  bind:m  (admit ownerless start events)
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
   ::  A disabled hand does not subscribe; hand it the acknowledgement anyway.
@@ -622,7 +624,7 @@
     |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [| /v6])))
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  =/  s  !<(state-13:t vase)
+  =/  s  !<(state-14:t vase)
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
   (ex-equal !>((kinds s 'permission-denied')) !>(0))
@@ -633,14 +635,14 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  fixture  start
     :~  [~2026.9.9..12.00.00 (mention ~dev off-nest ~2026.9.9..12.00.00)]
         [~2026.9.9..12.00.01 (mention ~bus open-nest ~2026.9.9..12.00.01)]
     ==
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
-  ;<  [caz=(list card) w=state-13:t]  bind:m
+  ;<  [caz=(list card) w=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (mention ~dev open-nest ~2026.9.9..12.00.00)]])
   ;<  ~  bind:m  (ex-equal !>((open w)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
@@ -653,7 +655,7 @@
   ^-  form:m
   =/  saved  fixture
   =.  cuts.saved  (my ~[[~dev ~2026.9.9..13.00.00]])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit saved start ~[[~2026.9.9..12.00.00 (mention ~dev room-nest ~2026.9.9..12.00.00)]])
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   (ex-equal !>((sent caz)) !>(~))
@@ -667,12 +669,12 @@
   =/  events  ~[[~2026.9.9..12.00.00 (mention ~dev room-nest ~2026.9.9..12.00.00)]]
   =/  everywhere  fixture
   =.  channel-after.everywhere  ~2026.9.9..13.00.00
-  ;<  [caz=(list card) s=state-13:t]  bind:m  (admit everywhere start events)
+  ;<  [caz=(list card) s=state-14:t]  bind:m  (admit everywhere start events)
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
   =/  here  fixture
   =.  channel-cuts.here  (my ~[[room-nest ~2026.9.9..13.00.00]])
-  ;<  [caz=(list card) s=state-13:t]  bind:m  (admit here start events)
+  ;<  [caz=(list card) s=state-14:t]  bind:m  (admit here start events)
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   (ex-equal !>((sent caz)) !>(~))
 ::  Activity keeps the row after the bot leaves the channel.
@@ -681,7 +683,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (mention ~dev left-nest ~2026.9.9..12.00.00)]])
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
@@ -701,7 +703,7 @@
     ((scries events) path)
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  =/  s  !<(state-13:t vase)
+  =/  s  !<(state-14:t vase)
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
   (ex-equal !>((kinds s 'approval-request')) !>(0))
@@ -711,7 +713,7 @@
 ::
 ++  mention-under
   |=  [governing=(set @p) other=(set @p)]
-  =/  m  (mare ,state-13:t)
+  =/  m  (mare ,state-14:t)
   ^-  form:m
   =/  events  (stream ~[[~2026.9.9..12.00.00 (mention ~dev room-nest ~2026.9.9..12.00.00)]])
   ;<  ~  bind:m  (boot fixture start events)
@@ -726,13 +728,13 @@
     ((scries events) path)
   ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-13:t vase))
+  (pure:m !<(state-14:t vase))
 ++  test-a-request-opens-only-for-a-ship-the-channels-own-group-admits
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  admitted=state-13:t  bind:m  (mention-under (silt ~[~dev]) ~)
-  ;<  refused=state-13:t  bind:m  (mention-under ~ (silt ~[~dev]))
+  ;<  admitted=state-14:t  bind:m  (mention-under (silt ~[~dev]) ~)
+  ;<  refused=state-14:t  bind:m  (mention-under ~ (silt ~[~dev]))
   ;<  ~  bind:m  (ex-equal !>((open admitted)) !>((places ~[[~dev `room-nest]])))
   (ex-equal !>((open refused)) !>(`(set [@p place:t])`~))
 ::  ~wes's invitation was declined, so %chat no longer has the DM, though
@@ -742,7 +744,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.01 [%dm-invite [%ship ~wes]]]])
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
@@ -758,7 +760,7 @@
   =/  at  ~2026.9.9..12.00.00
   =/  event=incoming-event:v8:a
     [%post [[~dev at] at] open-nest [~lux %test] ~[[%inline ~[long]]] &]
-  ;<  [caz=(list card) s=state-13:t]  bind:m  (admit fixture start ~[[at event]])
+  ;<  [caz=(list card) s=state-14:t]  bind:m  (admit fixture start ~[[at event]])
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.s)) !>(0))
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
@@ -770,7 +772,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  fixture  start
     :~  [~2026.9.9..12.00.00 (dm ~dev ~2026.9.9..12.00.00)]
         [~2026.9.9..12.00.01 (mention ~dev room-nest ~2026.9.9..12.00.01)]
@@ -783,7 +785,7 @@
   ^-  form:m
   ;<  [caz=(list card) *]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (dm ~dev ~2026.9.9..12.00.00)]])
-  ;<  [* w=state-13:t]  bind:m  (ack-card caz `~[leaf+"no"])
+  ;<  [* w=state-14:t]  bind:m  (ack-card caz `~[leaf+"no"])
   ;<  ~  bind:m  (ex-equal !>(approvals.w) !>(*approvals:t))
   (ex-equal !>((kinds w 'approval-card-rejected')) !>(1))
 ::  The second attempt is within ten minutes of the notice.
@@ -793,7 +795,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  crowded  (crowd fixture 100 ~2026.9.9..12.00.00)
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit crowded start ~[[~2026.9.9..13.00.00 (mention ~dev room-nest ~2026.9.9..13.00.00)]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals.crowded))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
@@ -804,7 +806,7 @@
         'Pending approval queue is full (100). New requests are dropped until existing ones are approved, denied, or blocked.'
     ==
   ;<  ~  bind:m  (ex-equal !>((kinds s 'approval-cap')) !>(1))
-  ;<  [caz=(list card) w=state-13:t]  bind:m
+  ;<  [caz=(list card) w=state-14:t]  bind:m
     %^  admit  s  ~2026.9.10..00.09.59
     ~[[~2026.9.10..00.05.00 (mention ~wes room-nest ~2026.9.10..00.05.00)]]
   ;<  ~  bind:m  (ex-equal !>((kinds w 'permission-denied')) !>(2))
@@ -816,14 +818,14 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  busy  busy-dev
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit busy start ~[[~2026.9.9..13.00.00 (mention ~dev room-nest ~2026.9.9..13.00.00)]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals.busy))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
   ;<  ~  bind:m  (ex-equal !>((full caz)) !>(~))
   ;<  ~  bind:m  (ex-equal !>((kinds s 'approval-cap')) !>(0))
   =/  fewer  s(approvals (close:ask approvals.s 'c1'))
-  ;<  [caz=(list card) w=state-13:t]  bind:m
+  ;<  [caz=(list card) w=state-14:t]  bind:m
     (admit fewer later ~[[~2026.9.10..00.05.00 (mention ~dev room-nest ~2026.9.10..00.05.00)]])
   ;<  ~  bind:m  (ex-equal !>(?=(^ (find:ask approvals.w ~dev `room-nest))) !>(&))
   (ex-equal !>((lent (sent caz))) !>(1))
@@ -835,7 +837,7 @@
   =.  approvals.saved
     =/  one  (open:ask approvals.saved 'c1' [~dev [%place `room-nest] start])
     (open:ask one 'c2' [~wes [%place `room-nest] (add start ~s1)])
-  ;<  [caz=(list card) w=state-13:t]  bind:m  (wake saved (add start ~h48) `~)
+  ;<  [caz=(list card) w=state-14:t]  bind:m  (wake saved (add start ~h48) `~)
   ;<  ~  bind:m  (ex-equal !>((open w)) !>((places ~[[~wes `room-nest]])))
   ;<  ~  bind:m  (ex-equal !>((kinds w 'approval-expired')) !>(1))
   (ex-equal !>(wake.w) !>(`(add start (add ~h48 ~s1))))
@@ -848,7 +850,7 @@
   ^-  form:m
   =/  saved  fixture
   =.  approvals.saved  (open:ask approvals.saved 'd1' [~dev [%place ~] start])
-  ;<  [caz=(list card) w=state-13:t]  bind:m  (wake saved (add start ~h48) `(silt ~[~dev ~wes]))
+  ;<  [caz=(list card) w=state-14:t]  bind:m  (wake saved (add start ~h48) `(silt ~[~dev ~wes]))
   ;<  ~  bind:m  (ex-equal !>((open w)) !>(`(set [@p place:t])`~))
   (ex-equal !>((declined caz)) !>(`(list [@p ?])`~[[~dev |]]))
 ::  No invitation of ~dev's, then a %chat that cannot answer.
@@ -859,10 +861,10 @@
   ^-  form:m
   =/  saved  fixture
   =.  approvals.saved  (open:ask approvals.saved 'd1' [~dev [%place ~] start])
-  ;<  [caz=(list card) w=state-13:t]  bind:m  (wake saved (add start ~h48) `(silt ~[~wes]))
+  ;<  [caz=(list card) w=state-14:t]  bind:m  (wake saved (add start ~h48) `(silt ~[~wes]))
   ;<  ~  bind:m  (ex-equal !>((open w)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((declined caz)) !>(`(list [@p ?])`~))
-  ;<  [caz=(list card) w=state-13:t]  bind:m  (wake saved (add start ~h48) ~)
+  ;<  [caz=(list card) w=state-14:t]  bind:m  (wake saved (add start ~h48) ~)
   ;<  ~  bind:m  (ex-equal !>((open w)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((kinds w 'approval-expired')) !>(1))
   (ex-equal !>((declined caz)) !>(`(list [@p ?])`~))
@@ -872,7 +874,7 @@
   ^-  form:m
   =/  saved  fixture
   =.  approvals.saved  (open:ask approvals.saved 'c1' [~dev [%place `room-nest] start])
-  ;<  [caz=(list card) w=state-13:t]  bind:m  (wake saved (add start ~h48) `(silt ~[~dev]))
+  ;<  [caz=(list card) w=state-14:t]  bind:m  (wake saved (add start ~h48) `(silt ~[~dev]))
   ;<  ~  bind:m  (ex-equal !>((open w)) !>(`(set [@p place:t])`~))
   (ex-equal !>((declined caz)) !>(`(list [@p ?])`~))
 ::  The DM request opens first and closes first, when ~dev gains DM access.
@@ -881,28 +883,28 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [* s=state-13:t]  bind:m
+  ;<  [* s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (dm ~dev ~2026.9.9..12.00.00)]])
   ;<  ~  bind:m  (ex-equal !>(wake.s) !>(`(add start ~h48)))
-  ;<  [* s=state-13:t]  bind:m
+  ;<  [* s=state-14:t]  bind:m
     (admit s later ~[[~2026.9.10..00.05.00 (mention ~dev room-nest ~2026.9.10..00.05.00)]])
   ;<  ~  bind:m  (ex-equal !>(wake.s) !>(`(add start ~h48)))
   =/  dm-granted  policy.s
   =.  dm-grants.dm-granted  (~(put in dm-grants.dm-granted) ~dev)
-  ;<  w=state-13:t  bind:m  (configure-live s dm-granted)
+  ;<  w=state-14:t  bind:m  (configure-live s dm-granted)
   ;<  ~  bind:m  (ex-equal !>((open w)) !>((places ~[[~dev `room-nest]])))
   (ex-equal !>(wake.w) !>(`(add later ~h48)))
 ++  test-after-expiry-the-same-ship-in-the-same-place-opens-a-new-request-with-a-new-card
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [* s=state-13:t]  bind:m
+  ;<  [* s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (dm ~dev ~2026.9.9..12.00.00)]])
   =/  first  (requested s ~dev ~)
-  ;<  [* w=state-13:t]  bind:m  (wake s (add start ~h48) `~)
+  ;<  [* w=state-14:t]  bind:m  (wake s (add start ~h48) `~)
   ;<  ~  bind:m  (ex-equal !>((open w)) !>(`(set [@p place:t])`~))
   =/  again  (add start (add ~h48 ~s30))
-  ;<  [caz=(list card) u=state-13:t]  bind:m
+  ;<  [caz=(list card) u=state-14:t]  bind:m
     (admit-seeded w (add again ~s30) ~[[again (dm ~dev again)]] (shax 'again'))
   ;<  ~  bind:m  (ex-equal !>((open u)) !>((places ~[[~dev ~]])))
   ;<  ~  bind:m  (ex-equal !>(=(first (requested u ~dev ~))) !>(|))
@@ -913,7 +915,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (mention comet room-nest ~2026.9.9..12.00.00)]])
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
@@ -927,7 +929,7 @@
   ^-  form:m
   =/  saved  fixture
   =.  dm-grants.policy.saved  (~(put in dm-grants.policy.saved) comet)
-  ;<  [* s=state-13:t]  bind:m
+  ;<  [* s=state-14:t]  bind:m
     (admit saved start ~[[~2026.9.9..12.00.00 (dm comet ~2026.9.9..12.00.00)]])
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.s)) !>(1))
   (ex-equal !>((kinds s 'permission-denied')) !>(0))
@@ -939,9 +941,9 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [* s=state-13:t]  bind:m
+  ;<  [* s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (dm ~dev ~2026.9.9..12.00.00)]])
-  ;<  [* w=state-13:t]  bind:m  (admit s later ~)
+  ;<  [* w=state-14:t]  bind:m  (admit s later ~)
   ;<  ~  bind:m  (ex-equal !>(approvals.w) !>(approvals.s))
   ;<  ~  bind:m  (ex-equal !>(wake.w) !>(`(add start ~h48)))
   =/  overdue  (add start ~h49)
@@ -950,7 +952,7 @@
   ;<  ~  bind:m  (set-scry-gate (scries *stream:v10:a))
   ;<  caz=(list card)  bind:m  (do-load adapter `!>(s))
   ;<  loaded=vase  bind:m  get-save
-  =/  u  !<(state-13:t loaded)
+  =/  u  !<(state-14:t loaded)
   ;<  ~  bind:m  (ex-equal !>(approvals.u) !>(approvals.s))
   ;<  ~  bind:m
     %+  ex-equal
@@ -959,7 +961,7 @@
   ;<  ~  bind:m  head-connected
   ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  woken=vase  bind:m  get-save
-  (ex-equal !>((open !<(state-13:t woken))) !>(`(set [@p place:t])`~))
+  (ex-equal !>((open !<(state-14:t woken))) !>(`(set [@p place:t])`~))
 ::  Under steady traffic each event would move an overdue wake later; the
 ::  event itself expires the request. Loading alone does not.
 ::
@@ -971,10 +973,10 @@
   =.  approvals.saved  (open:ask approvals.saved 'c1' [~dev [%place `room-nest] start])
   ;<  ~  bind:m  (boot saved (add start ~h48) *stream:v10:a)
   ;<  loaded=vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>((open !<(state-13:t loaded))) !>((places ~[[~dev `room-nest]])))
+  ;<  ~  bind:m  (ex-equal !>((open !<(state-14:t loaded))) !>((places ~[[~dev `room-nest]])))
   ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  after=vase  bind:m  get-save
-  =/  w  !<(state-13:t after)
+  =/  w  !<(state-14:t after)
   ;<  ~  bind:m  (ex-equal !>((open w)) !>(`(set [@p place:t])`~))
   (ex-equal !>((kinds w 'approval-expired')) !>(1))
 ::  %chat reports a pending invitation once; declined, ~dev's next message
@@ -985,7 +987,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  crowded  (crowd fixture 100 ~2026.9.9..12.00.00)
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit crowded start ~[[~2026.9.9..13.00.00 [%dm-invite [%ship ~dev]]]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals.crowded))
   ;<  ~  bind:m  (ex-equal !>((lent (full caz))) !>(1))
@@ -1000,7 +1002,7 @@
     |=  [n=@ud =approvals:t]
     =/  nest=nest:dv  [%chat ~lux `@tas`(crip (weld "other" (a-co:co n)))]
     (open:ask approvals (cat 3 'c' (crip (a-co:co n))) [~dev [%place `nest] ~2026.9.9..12.00.00])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit busy start ~[[~2026.9.9..13.00.00 [%dm-invite [%ship ~dev]]]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals.busy))
   ;<  ~  bind:m  (ex-equal !>((full caz)) !>(~))
@@ -1011,7 +1013,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  fixture  start
     :~  [~2026.9.9..12.00.00 (mention ~dev room-nest ~2026.9.9..12.00.00)]
         [~2026.9.9..12.00.01 [%dm-invite [%ship ~dev]]]
@@ -1033,7 +1035,7 @@
         [~2026.9.9..13.00.02 [%dm-invite [%ship comet]]]
     ==
   ;<  ~  bind:m  (ex-equal !>((declined caz)) !>(`(list [@p ?])`~))
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  fixture  start
     :~  [~2026.9.9..12.00.00 [%dm-invite [%ship ~dev]]]
         [~2026.9.9..12.00.01 [%dm-invite [%ship ~dev]]]
@@ -1052,7 +1054,7 @@
   =/  saved  fixture
   =.  approvals.saved  (open:ask approvals.saved 'd1' [~dev [%place ~] start])
   =/  due  (add start ~h48)
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (call-tool saved due '{"action":"accept_dm","ship":"~dev"}')
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((dm-effects caz)) !>(`(list [@tas @p])`~[[%decline ~dev] [%accept ~dev]]))
@@ -1066,7 +1068,7 @@
   ;<  ~  bind:m  head-connected
   ;<  woken=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  granted=vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>((open !<(state-13:t granted))) !>(`(set [@p place:t])`~))
+  ;<  ~  bind:m  (ex-equal !>((open !<(state-14:t granted))) !>(`(set [@p place:t])`~))
   (ex-equal !>((weld (rsvps (weld loaded booted)) (rsvps woken))) !>(`(list [@p ?])`~[[~dev &] [~dev &]]))
 ::  Before expiry, only the tool's own cleanup can close the request.
 ::
@@ -1076,7 +1078,7 @@
   ^-  form:m
   =/  saved  fixture
   =.  approvals.saved  (open:ask approvals.saved 'd1' [~dev [%place ~] start])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (call-tool saved (add start ~h1) '{"action":"accept_dm","ship":"~dev"}')
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((kinds s 'approval-expired')) !>(0))
@@ -1090,7 +1092,7 @@
   ^-  form:m
   =/  saved  fixture
   =.  approvals.saved  (open:ask approvals.saved 'd1' [~dev [%place ~] start])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (call-tool saved (add start ~h48) '{"action":"send_dm","ship":"~dev","text":"hello"}')
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   (ex-equal !>((dm-effects caz)) !>(`(list [@tas @p])`~[[%decline ~dev] [%post ~dev]]))
@@ -1102,11 +1104,11 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  crowded  (crowd fixture 100 ~2026.9.9..12.00.00)
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit crowded start ~[[~2026.9.9..13.00.00 [%dm-invite [%ship ~dev]]]])
   ;<  ~  bind:m  (ex-equal !>((declined caz)) !>(`(list [@p ?])`~[[~dev |]]))
   =/  fewer  s(approvals (close:ask approvals.s 'c1'))
-  ;<  [caz=(list card) u=state-13:t]  bind:m
+  ;<  [caz=(list card) u=state-14:t]  bind:m
     (admit fewer later ~[[~2026.9.10..00.05.00 [%dm-invite [%ship ~dev]]]])
   ;<  ~  bind:m  (ex-equal !>((declined caz)) !>(`(list [@p ?])`~))
   ;<  ~  bind:m  (ex-equal !>(?=(^ (find:ask approvals.u ~dev ~))) !>(&))
@@ -1119,7 +1121,7 @@
 ::  .room-nest, a minute apart, ~wes's the newest
 ::
 ++  asked
-  ^-  state-13:t
+  ^-  state-14:t
   =/  s  fixture
   =.  approvals.s
     =/  one  (open:ask approvals.s 'd0001' [~dev [%place ~] start])
@@ -1129,7 +1131,7 @@
 ::  The token the card of request .id in .s sends with its buttons
 ::
 ++  token
-  |=  [s=state-13:t id=@t]
+  |=  [s=state-14:t id=@t]
   ^-  @t
   (scot %uv (button-token:ask id (~(got by by-id.approvals.s) id)))
 ::  A DM post from .who
@@ -1147,8 +1149,8 @@
 ::  As +admit, with %chat holding .invited's DM invitations
 ::
 ++  admit-invited
-  |=  [saved=state-13:t now=@da events=(list [@da incoming-event:v8:a]) invited=(set @p)]
-  =/  m  (mare ,[(list card) state-13:t])
+  |=  [saved=state-14:t now=@da events=(list [@da incoming-event:v8:a]) invited=(set @p)]
+  =/  m  (mare ,[(list card) state-14:t])
   ^-  form:m
   =/  events  (stream events)
   ;<  ~  bind:m  (boot saved now events)
@@ -1159,18 +1161,18 @@
     ((scries events) path)
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  (pure:m caz !<(state-13:t vase))
+  (pure:m caz !<(state-14:t vase))
 ::  Acknowledge the one block in .caz with .ack, to the running adapter
 ::
 ++  ack-block
   |=  [caz=(list card) ack=(unit tang)]
-  =/  m  (mare ,[(list card) state-13:t])
+  =/  m  (mare ,[(list card) state-14:t])
   ^-  form:m
   =/  wires  (turn (ship-pokes %chat-block-ship caz) head)
   ?>  ?=([* ~] wires)
   ;<  out=(list card)  bind:m  (do-agent i.wires [~zod %chat] [%poke-ack ack])
   ;<  =vase  bind:m  get-save
-  (pure:m out !<(state-13:t vase))
+  (pure:m out !<(state-14:t vase))
 ::  The replies to approval commands: where they go and their text.
 ::
 ++  answered
@@ -1234,13 +1236,13 @@
   ^-  ?
   (lien caz |=(c=card ?=([%pass * %agent [@ %harness] %poke %harness-hand *] c)))
 ++  channel-ships
-  |=  [s=state-13:t nest=nest:dv]
+  |=  [s=state-14:t nest=nest:dv]
   ^-  (set @p)
   (fall (~(get by channel-grants.policy.s) nest) ~)
 ::  The turns admitted: speaker, destination and text.
 ::
 ++  admitted
-  |=  s=state-13:t
+  |=  s=state-14:t
   ^-  (list [@p destination:t @t])
   %+  turn  ~(val by jobs.s)
   |=(=job:t [actor to text]:input.job)
@@ -1284,25 +1286,25 @@
 ::  .events through Activity catch-up
 ::
 ++  admit-holding
-  |=  $:  saved=state-13:t  now=@da  events=(list [@da incoming-event:v8:a])
+  |=  $:  saved=state-14:t  now=@da  events=(list [@da incoming-event:v8:a])
           page=paged-writs:v7:cv  held=(list [at=@da live=?])
       ==
-  =/  m  (mare ,[(list card) state-13:t])
+  =/  m  (mare ,[(list card) state-14:t])
   ^-  form:m
   =/  events  (stream events)
   ;<  ~  bind:m  (boot saved now events)
   ;<  ~  bind:m  (set-scry-gate (holding events page held))
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  (pure:m caz !<(state-13:t vase))
+  (pure:m caz !<(state-14:t vase))
 ::  As +admit-holding, with the head's ledger holding input from the source
 ::  events .taken, under a binding of its own
 ::
 ++  admit-taken
-  |=  $:  saved=state-13:t  now=@da  events=(list [@da incoming-event:v8:a])
+  |=  $:  saved=state-14:t  now=@da  events=(list [@da incoming-event:v8:a])
           page=paged-writs:v7:cv  taken=(list @t)
       ==
-  =/  m  (mare ,[(list card) state-13:t])
+  =/  m  (mare ,[(list card) state-14:t])
   ^-  form:m
   =/  events  (stream events)
   =/  hands  *state:hh
@@ -1319,13 +1321,13 @@
     ((holding events page ~) path)
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  (pure:m caz !<(state-13:t vase))
+  (pure:m caz !<(state-14:t vase))
 ::  The head sets up the route of the one job in .s and takes its input, to
 ::  the running adapter, which then drops the job
 ::
 ++  observed
-  |=  s=state-13:t
-  =/  m  (mare ,state-13:t)
+  |=  s=state-14:t
+  =/  m  (mare ,state-14:t)
   ^-  form:m
   =/  jobs  ~(tap by jobs.s)
   ?>  ?=([* ~] jobs)
@@ -1336,16 +1338,16 @@
   ;<  *  bind:m  (do-agent /hand/bind/(scot %uv id) [~zod %harness] done)
   ;<  *  bind:m  (do-agent /hand/observe/(scot %uv id) [~zod %harness] done)
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-13:t vase))
+  (pure:m !<(state-14:t vase))
 ::  %chat's acknowledgement of the bot's acceptance of ~dev's invitation, to
 ::  the running adapter, which then catches up on the DM
 ::
 ++  ack-acceptance
-  =/  m  (mare ,state-13:t)
+  =/  m  (mare ,state-14:t)
   ^-  form:m
   ;<  *  bind:m  (do-agent /invite/dm/(scot %p ~dev) [~zod %chat] [%poke-ack ~])
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-13:t vase))
+  (pure:m !<(state-14:t vase))
 ::  Chat is paused before installation. Even a sponsor invitation in
 ::  Activity must not queue an RSVP under the fresh moon's default policy.
 ++  test-a-disabled-restore-leaves-the-sponsors-invitation-pending
@@ -1373,7 +1375,7 @@
   ;<  heard=(list card)  bind:m  (do-agent /activity [moon %activity] [%watch-ack ~])
   ;<  ~  bind:m  (ex-equal !>((rsvps (weld first heard))) !>(~))
   ;<  saved=vase  bind:m  get-save
-  =/  live  !<(state-13:t saved)
+  =/  live  !<(state-14:t saved)
   ;<  ~  bind:m  (ex-equal !>(owner.policy.live) !>(`sponsor))
   ;<  ~  bind:m  (ex-equal !>(activity-through.live) !>(later))
   =/  data  *$>(%live egg:gall)
@@ -1400,7 +1402,7 @@
   ;<  *  bind:m  (do-load adapter `!>(restored))
   ;<  cards=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  ~  bind:m  (ex-equal !>((accepted cards)) !>(`(list [@p ?])`~[[~dev &]]))
-  ;<  after=state-13:t  bind:m  ack-acceptance
+  ;<  after=state-14:t  bind:m  ack-acceptance
   (ex-equal !>((admitted after)) !>(~))
 ::
 ++  one-at  ~2026.9.10..00.01.00
@@ -1421,7 +1423,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit-invited asked later ~[[told (said ~nec '/allow d0001' told)]] (silt ~[~dev]))
   ;<  ~  bind:m  (ex-equal !>(dm-grants.policy.s) !>((silt ~[~bus ~dev])))
   ;<  ~  bind:m  (ex-equal !>(channel-grants.policy.s) !>(channel-grants.policy:asked))
@@ -1444,7 +1446,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit asked later ~[[told (said ~nec '/allow c0001' told)]])
   ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>((silt ~[~dev])))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by channel-grants.policy.s)) !>(1))
@@ -1467,7 +1469,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %:  admit-holding  asked  later  ~[[told (said ~nec '/allow d0001' told)]]
         (dm-page ~[[one-at 'may I ask?' &]])  ~
     ==
@@ -1475,9 +1477,9 @@
     %+  ex-equal  !>((admitted s))
     !>(`(list [@p destination:t @t])`~[[~dev [%dm ~dev ~] 'may I ask?']])
   ;<  ~  bind:m  (ex-equal !>((kinds s 'message')) !>(1))
-  ;<  done=state-13:t  bind:m  (observed s)
+  ;<  done=state-14:t  bind:m  (observed s)
   ;<  ~  bind:m  (ex-equal !>(jobs.done) !>(`(map @uv job:t)`~))
-  ;<  w=state-13:t  bind:m  ack-acceptance
+  ;<  w=state-14:t  bind:m  ack-acceptance
   ;<  ~  bind:m  (ex-equal !>(jobs.w) !>(`(map @uv job:t)`~))
   (ex-equal !>((kinds w 'message')) !>(1))
 ::  Attachments ride in a message's blob, which admission reads at the
@@ -1506,10 +1508,10 @@
 ::  .page, each post's .blob
 ::
 ++  admit-attached
-  |=  $:  saved=state-13:t  now=@da  events=(list [@da incoming-event:v8:a])
+  |=  $:  saved=state-14:t  now=@da  events=(list [@da incoming-event:v8:a])
           page=paged-writs:v7:cv  held=(list @da)  blob=@t
       ==
-  =/  m  (mare ,[(list card) state-13:t])
+  =/  m  (mare ,[(list card) state-14:t])
   ^-  form:m
   =/  events  (stream events)
   =/  blank  *post:v10:dv
@@ -1529,7 +1531,7 @@
     ((holding events page (turn held |=(at=@da [at &]))) path)
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  (pure:m caz !<(state-13:t vase))
+  (pure:m caz !<(state-14:t vase))
 ::  ~dev's waiting DM is only a voice memo. Allowed, it is answered, and
 ::  the turn is the memo's line, as it would be had ~dev had access.
 ::
@@ -1537,7 +1539,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %:  admit-attached  asked  later  ~[[told (said ~nec '/allow d0001' told)]]
         (blob-page memo-blob)  ~  ''
     ==
@@ -1555,7 +1557,7 @@
   =/  granted  policy:asked
   =.  dm-grants.granted  (~(put in dm-grants.granted) ~dev)
   =/  a  (need (normalize-owned:policy-lib ~zod later granted (said ~dev 'A' one-at) |=(@p |)))
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %:  admit-taken  asked  later  ~[[told (said ~nec '/allow d0001' told)]]
         (dm-page ~[[one-at 'A' &]])  ~[event.a]
     ==
@@ -1570,7 +1572,7 @@
   ^-  form:m
   =/  saved  asked
   =.  approvals.saved  (open:ask approvals.saved 'c0003' [~dev [%place `all-nest] start])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %:  admit-holding  saved  later
         :~  [one-at (addressed ~dev all-nest 'the question' one-at)]
             [two-at (unmentioned ~dev all-nest two-at)]
@@ -1592,7 +1594,7 @@
   ^-  form:m
   =/  saved  asked
   =.  approvals.saved  (open:ask approvals.saved 'c0003' [~dev [%place `all-nest] start])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %:  admit-holding  saved  later
         :~  [one-at (addressed ~dev all-nest 'the question' one-at)]
             [told (said ~nec '/allow c0003' told)]
@@ -1606,20 +1608,20 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %:  admit-holding  asked  later  ~[[told (said ~nec '/allow d0001' told)]]
         (dm-page ~[[one-at 'one' &] [two-at 'two' &] [three-at 'three' &]])  ~
     ==
   ;<  ~  bind:m
     %+  ex-equal  !>((admitted s))
     !>(`(list [@p destination:t @t])`~[[~dev [%dm ~dev ~] 'three']])
-  ;<  w=state-13:t  bind:m  ack-acceptance
+  ;<  w=state-14:t  bind:m  ack-acceptance
   (ex-equal !>((admitted w)) !>((admitted s)))
 ++  test-allow-answers-nothing-when-the-newest-dm-message-was-deleted
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %:  admit-holding  asked  later  ~[[told (said ~nec '/allow d0001' told)]]
         (dm-page ~[[one-at 'one' &] [two-at 'two' |]])  ~
     ==
@@ -1641,7 +1643,7 @@
     ((holding events (dm-page ~[[one-at 'may I ask?' &]]) ~) path)
   ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  =/  s  !<(state-13:t vase)
+  =/  s  !<(state-14:t vase)
   ;<  ~  bind:m  (ex-equal !>(dm-grants.policy.s) !>((silt ~[~bus ~dev])))
   (ex-equal !>((admitted s)) !>(`(list [@p destination:t @t])`~))
 ::  ~dev's newest DM message is an approval command, which only the owner
@@ -1651,7 +1653,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %:  admit-holding  asked  later  ~[[told (said ~nec '/allow d0001' told)]]
         (dm-page ~[[one-at 'one' &] [two-at '/allow d0001' &]])  ~
     ==
@@ -1669,7 +1671,7 @@
   ^-  form:m
   =/  saved  asked
   =.  place-cuts.saved  (~(put by place-cuts.saved) [~dev ~] two-at)
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %:  admit-holding  saved  later  ~[[told (said ~nec '/allow d0001' told)]]
         (dm-page ~[[one-at 'before' &]])  ~
     ==
@@ -1679,7 +1681,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %:  admit-holding  asked  later
         ~[(mentioned 'may I ask?' one-at) [told (said ~nec '/allow c0001' told)]]
         (dm-page ~)  ~[[one-at &]]
@@ -1694,7 +1696,7 @@
   ;<  *  bind:m  (do-agent /activity [~zod %activity] [%kick ~])
   ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  =/  w  !<(state-13:t vase)
+  =/  w  !<(state-14:t vase)
   ;<  ~  bind:m  (ex-equal !>(jobs.w) !>(`(map @uv job:t)`~))
   (ex-equal !>((kinds w 'message')) !>(1))
 ::  ~dev's waiting post mentions the bot and holds nothing else but a file.
@@ -1705,7 +1707,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  post=incoming-event:v8:a  [%post [[~dev one-at] one-at] room-nest [~lux %test] ~ &]
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %:  admit-attached  asked  later
         ~[[one-at post] [told (said ~nec '/allow c0001' told)]]
         (dm-page ~)  ~[one-at]  file-blob
@@ -1717,8 +1719,8 @@
 ::  lane
 ::
 ++  full-lane
-  |=  [s=state-13:t to=destination:t]
-  ^-  state-13:t
+  |=  [s=state-14:t to=destination:t]
+  ^-  state-14:t
   =/  sid  (identity:continuity to)
   %=  s
     identities  (my ~[[to sid]])
@@ -1743,13 +1745,13 @@
   =/  events  ~[(mentioned 'may I ask?' one-at) [told (said ~nec '/allow c0001' told)]]
   =/  saved  (full-lane asked [%channel room-nest ~])
   =.  activity-through.saved  one-at
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit-holding saved later events (dm-page ~) ~[[one-at &]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals:asked))
   ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>(`(set @p)`~))
   ;<  ~  bind:m  (ex-equal !>((answered caz)) !>(`(list [@t @t])`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s) !>(&))
-  ;<  [caz=(list card) w=state-13:t]  bind:m
+  ;<  [caz=(list card) w=state-14:t]  bind:m
     (admit-holding s(jobs ~) later events (dm-page ~) ~[[one-at &]])
   ;<  ~  bind:m  (ex-equal !>((channel-ships w room-nest)) !>((silt ~[~dev])))
   %+  ex-equal  !>((admitted w))
@@ -1766,12 +1768,12 @@
   =/  events  ~[(mentioned 'may I ask?' one-at) [told (said ~nec '/allow c0001' told)]]
   =/  saved  (full-lane asked [%channel room-nest ~])
   =.  activity-through.saved  one-at
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit-holding saved later events (dm-page ~) ~[[one-at &]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals:asked))
   ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>(`(set @p)`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s) !>(&))
-  ;<  [caz=(list card) w=state-13:t]  bind:m
+  ;<  [caz=(list card) w=state-14:t]  bind:m
     (admit-holding s later events (dm-page ~) ~[[one-at |]])
   ;<  ~  bind:m  (ex-equal !>((~(has by by-id.approvals.w) 'c0001')) !>(|))
   ;<  ~  bind:m  (ex-equal !>((channel-ships w room-nest)) !>((silt ~[~dev])))
@@ -1799,7 +1801,7 @@
       (my ~[[[~bud %place ~] 'd0001']])
     ~
   =.  activity-through.saved  one-at
-  ;<  [* s=state-13:t]  bind:m
+  ;<  [* s=state-14:t]  bind:m
     (admit-holding saved later events (dm-page ~) ~[[t3 &]])
   ;<  ~  bind:m  (ex-equal !>((~(has in dm-grants.policy.s) ~bud)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>(`(set @p)`~))
@@ -1809,7 +1811,7 @@
   ::  Free owner-dm and drain across t1..t4 (passing t2 inside the stretch):
   ::  both deferred owner messages are admitted, while the old bare /allow at t2
   ::  is skipped and ~dev is NOT granted access.
-  ;<  [* w=state-13:t]  bind:m
+  ;<  [* w=state-14:t]  bind:m
     (admit-holding s(jobs ~) later events (dm-page ~) ~[[t3 &]])
   ;<  ~  bind:m  (ex-equal !>(deferred.w) !>(`(map destination:t [after=@da until=@da])`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.w) !>(|))
@@ -1859,7 +1861,7 @@
   ::  Wake 1: drain scans 64 noise rows (room stays deferred with 0 jobs).
   ::  Frontier runs /allow c0001 immediately (room has space) and admits ~dev's
   ::  t66 mention plus the owner's DM at t69 behind it.
-  ;<  [* s1=state-13:t]  bind:m
+  ;<  [* s1=state-14:t]  bind:m
     (admit-holding saved later events (dm-page ~) ~[[t66 &]])
   ;<  ~  bind:m  (ex-equal !>(activity-through.s1) !>(t69))
   ;<  ~  bind:m  (ex-equal !>((channel-ships s1 room-nest)) !>((silt ~[~dev])))
@@ -1871,7 +1873,7 @@
   ::  Wake 2: clear jobs (so job-id dedup cannot hide a replay) and finish
   ::  draining room across t65..t67: ~bus's two mentions are admitted, while
   ::  ~dev's t66 inside the stretch is skipped and stays at 1 notice total.
-  ;<  [* s2=state-13:t]  bind:m
+  ;<  [* s2=state-14:t]  bind:m
     (admit-holding s1(jobs ~) later events (dm-page ~) ~[[t66 &]])
   ;<  ~  bind:m  (ex-equal !>(deferred.s2) !>(`(map destination:t [after=@da until=@da])`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s2) !>(|))
@@ -1888,7 +1890,7 @@
   =/  events  ~[(mentioned 'may I ask?' one-at) [told (said ~nec '/allow c0001' told)]]
   =/  saved  (full-lane asked [%dm ~nec ~])
   =.  activity-through.saved  one-at
-  ;<  [* s=state-13:t]  bind:m
+  ;<  [* s=state-14:t]  bind:m
     (admit-holding saved later events (dm-page ~) ~[[one-at &]])
   ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>((silt ~[~dev])))
   %+  ex-equal  !>((skim (admitted s) |=([who=@p *] =(~dev who))))
@@ -1911,11 +1913,11 @@
   =.  routes.saved  (my ~[[sid ['binding-new' %create]]])
   =.  jobs.saved  (my ~[[`@uv`1 [[~bus '1' to 'hi'] sid %create '']]])
   =.  activity-through.saved  one-at
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit-holding saved later events (dm-page ~) ~[[one-at &]])
   ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>(`(set @p)`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s) !>(&))
-  ;<  [caz=(list card) w=state-13:t]  bind:m
+  ;<  [caz=(list card) w=state-14:t]  bind:m
     %:  admit-holding  s(jobs ~, routes (my ~[[sid ['binding-new' %ready]]]))  later
         events  (dm-page ~)  ~[[one-at &]]
     ==
@@ -1933,7 +1935,7 @@
   =/  events  ~[(mentioned 'may I ask?' one-at) [told (said ~nec '/allow c0001' told)]]
   =/  saved  (full-lane asked [%channel all-nest ~])
   =.  activity-through.saved  one-at
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit-holding saved later events (dm-page ~) ~[[one-at &]])
   ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>((silt ~[~dev])))
   %+  ex-equal  !>((skim (admitted s) |=([who=@p *] =(~dev who))))
@@ -1946,8 +1948,8 @@
 ::  post at .parent-at and, live in its thread, ~dev's reply at .at
 ::
 ++  admit-replied
-  |=  [saved=state-13:t now=@da events=(list [@da incoming-event:v8:a]) at=@da]
-  =/  m  (mare ,[(list card) state-13:t])
+  |=  [saved=state-14:t now=@da events=(list [@da incoming-event:v8:a]) at=@da]
+  =/  m  (mare ,[(list card) state-14:t])
   ^-  form:m
   =/  events  (stream events)
   ;<  ~  bind:m  (boot saved now events)
@@ -1960,7 +1962,7 @@
     ((holding events (dm-page ~) ~[[parent-at &]]) path)
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  (pure:m caz !<(state-13:t vase))
+  (pure:m caz !<(state-14:t vase))
 ::  ~dev's waiting message is a reply in the thread of the bot's post, whose
 ::  lane is full though the channel's has room: the allow waits for room in
 ::  the thread, then runs and the reply is answered there.
@@ -1973,10 +1975,10 @@
   =/  events  ~[[one-at (reply ~dev room-nest one-at)] [told (said ~nec '/allow c0001' told)]]
   =/  saved  (full-lane asked thread)
   =.  activity-through.saved  one-at
-  ;<  [caz=(list card) s=state-13:t]  bind:m  (admit-replied saved later events one-at)
+  ;<  [caz=(list card) s=state-14:t]  bind:m  (admit-replied saved later events one-at)
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals:asked))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s) !>(&))
-  ;<  [caz=(list card) w=state-13:t]  bind:m  (admit-replied s(jobs ~) later events one-at)
+  ;<  [caz=(list card) w=state-14:t]  bind:m  (admit-replied s(jobs ~) later events one-at)
   ;<  ~  bind:m  (ex-equal !>((channel-ships w room-nest)) !>((silt ~[~dev])))
   %+  ex-equal
     !>((turn (admitted w) |=([who=@p to=destination:t *] [who to])))
@@ -1991,7 +1993,7 @@
   =/  events  ~[(mentioned 'may I ask?' one-at) [told (said ~nec '/allow c0001' told)]]
   =/  saved  (full-lane asked [%channel room-nest ~])
   =.  activity-through.saved  one-at
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit-holding saved later events (dm-page ~) ~[[one-at |]])
   ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>((silt ~[~dev])))
   (ex-equal !>((skim (admitted s) |=([who=@p *] =(~dev who)))) !>(`(list [@p destination:t @t])`~))
@@ -1999,7 +2001,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %:  admit-holding  asked  later
         :~  (mentioned 'one' one-at)
             (mentioned 'two' two-at)
@@ -2018,7 +2020,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %:  admit-holding  asked  later
         ~[(mentioned 'one' one-at) (mentioned 'two' two-at) [told (said ~nec '/allow c0001' told)]]
         (dm-page ~)  ~[[one-at &] [two-at |]]
@@ -2034,22 +2036,22 @@
   ^-  form:m
   =/  next  policy:asked
   =.  dm-grants.next  (~(put in dm-grants.next) ~dev)
-  ;<  [caz=(list card) s=state-13:t]  bind:m  (configure asked next)
+  ;<  [caz=(list card) s=state-14:t]  bind:m  (configure asked next)
   ;<  ~  bind:m  (ex-equal !>((accepted caz)) !>(`(list [@p ?])`~[[~dev &]]))
   ;<  ~  bind:m  (ex-equal !>((admitted s)) !>(`(list [@p destination:t @t])`~))
-  ;<  w=state-13:t  bind:m  ack-acceptance
+  ;<  w=state-14:t  bind:m  ack-acceptance
   (ex-equal !>((admitted w)) !>(`(list [@p destination:t @t])`~))
 ++  test-reject-answers-nothing
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %:  admit-holding  asked  later
         ~[(mentioned 'hello' one-at) [told (said ~nec '/reject c0001' told)]]
         (dm-page ~[[one-at 'hello' &]])  ~[[one-at &]]
     ==
   ;<  ~  bind:m  (ex-equal !>((admitted s)) !>(`(list [@p destination:t @t])`~))
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %:  admit-holding  asked  later  ~[[told (said ~nec '/reject d0001' told)]]
         (dm-page ~[[one-at 'hello' &]])  ~
     ==
@@ -2060,7 +2062,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit-invited asked later ~[[told (said ~nec '/reject d0001' told)]] (silt ~[~dev]))
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy:asked))
   ;<  ~  bind:m  (ex-equal !>(~(key by by-id.approvals.s)) !>((silt ~['c0001' 'c0002'])))
@@ -2072,7 +2074,7 @@
   ;<  ~  bind:m  (ex-equal !>(wake.s) !>(`(add start (add ~h48 ~m1))))
   ;<  ~  bind:m  (ex-equal !>((turned caz)) !>(|))
   =/  again  ~2026.9.10..00.20.00
-  ;<  [caz=(list card) w=state-13:t]  bind:m
+  ;<  [caz=(list card) w=state-14:t]  bind:m
     (admit s (add again ~s1) ~[[again (dm ~dev again)]])
   ;<  ~  bind:m  (ex-equal !>(?=(^ (find:ask approvals.w ~dev ~))) !>(&))
   (ex-equal !>((lent (sent caz))) !>(1))
@@ -2080,7 +2082,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit-invited asked later ~[[told (said ~nec '/reject c0001' told)]] (silt ~[~dev]))
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy:asked))
   ;<  ~  bind:m  (ex-equal !>(~(key by by-id.approvals.s)) !>((silt ~['d0001' 'c0002'])))
@@ -2099,12 +2101,12 @@
   =.  approvals.saved
     =/  open  (close:ask approvals.saved 'd0001')
     (open:ask open 'c0003' [~dev [%place `all-nest] start])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit saved later ~[[told (said ~nec '/ban c0001' told)]])
   ;<  ~  bind:m  (ex-equal !>((turn (ship-pokes %chat-block-ship caz) tail)) !>(`(list @p)`~[~dev]))
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals.saved))
   ;<  ~  bind:m  (ex-equal !>((answered caz)) !>(`(list [@t @t])`~))
-  ;<  [out=(list card) w=state-13:t]  bind:m  (ack-block caz ~)
+  ;<  [out=(list card) w=state-14:t]  bind:m  (ack-block caz ~)
   ;<  ~  bind:m  (ex-equal !>(~(key by by-id.approvals.w)) !>((silt ~['c0002'])))
   ;<  ~  bind:m  (ex-equal !>(dm-grants.policy.w) !>(dm-grants.policy:asked))
   ;<  ~  bind:m  (ex-equal !>(allowed.policy.w) !>(allowed.policy.saved))
@@ -2117,7 +2119,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit asked later ~[[told (said ~nec '/ban d0001' told)]])
   ;<  ~  bind:m  (boot s later *stream:v10:a)
   ;<  ~  bind:m
@@ -2129,7 +2131,7 @@
   ?>  ?=([* ~] wires)
   ;<  out=(list card)  bind:m  (do-agent i.wires [~zod %chat] [%poke-ack ~])
   ;<  =vase  bind:m  get-save
-  =/  w  !<(state-13:t vase)
+  =/  w  !<(state-14:t vase)
   ;<  ~  bind:m  (ex-equal !>(~(key by by-id.approvals.w)) !>((silt ~['c0002'])))
   (ex-equal !>((declined out)) !>(`(list [@p ?])`~[[~dev |]]))
 ::  Two taps on Block: both see ~dev unblocked and ask %chat to block it.
@@ -2140,7 +2142,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  asked  later
     =/  tap  (rap 3 '/ban c0001 ' (token asked 'c0001') ~)
     :~  [told (said ~nec tap told)]
@@ -2157,7 +2159,7 @@
   ;<  second=(list card)  bind:m
     (do-agent i.t.wires [~zod %chat] [%poke-ack `~[leaf+"already blocked"]])
   ;<  =vase  bind:m  get-save
-  =/  w  !<(state-13:t vase)
+  =/  w  !<(state-14:t vase)
   ;<  ~  bind:m  (ex-equal !>(~(key by by-id.approvals.w)) !>((silt ~['c0002'])))
   ;<  ~  bind:m  (ex-equal !>((kinds w 'approval-ban-failed')) !>(0))
   =/  told-banned  'Blocked ~dev. They will no longer be able to contact the bot.'
@@ -2169,9 +2171,9 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit asked later ~[[told (said ~nec '/ban c0001' told)]])
-  ;<  [out=(list card) w=state-13:t]  bind:m  (ack-block caz `~[leaf+"no"])
+  ;<  [out=(list card) w=state-14:t]  bind:m  (ack-block caz `~[leaf+"no"])
   ;<  ~  bind:m  (ex-equal !>(approvals.w) !>(approvals:asked))
   ;<  ~  bind:m  (ex-equal !>(policy.w) !>(policy:asked))
   ;<  ~  bind:m  (ex-equal !>((declined out)) !>(`(list [@p ?])`~))
@@ -2187,7 +2189,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  asked  later
     =/  tap  (rap 3 '/ban c0001 ' (token asked 'c0001') ~)
     :~  [told (said ~nec tap told)]
@@ -2199,11 +2201,11 @@
     (do-agent i.wires [~zod %chat] [%poke-ack `~[leaf+"no"]])
   ;<  refused=vase  bind:m  get-save
   ;<  ~  bind:m
-    %+  ex-equal  !>(error:!<(state-13:t refused))
+    %+  ex-equal  !>(error:!<(state-14:t refused))
     !>('Messenger rejected a block; inspect the ship log.')
   ;<  second=(list card)  bind:m  (do-agent i.t.wires [~zod %chat] [%poke-ack ~])
   ;<  taken=vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>(error:!<(state-13:t taken)) !>(''))
+  ;<  ~  bind:m  (ex-equal !>(error:!<(state-14:t taken)) !>(''))
   %+  ex-equal  !>((answered second))
   !>(`(list [@t @t])`~[['dm/~nec' 'Blocked ~dev. They will no longer be able to contact the bot.']])
 ::  %chat crashes on a block it already has, so none is asked for.
@@ -2214,7 +2216,7 @@
   ^-  form:m
   =/  saved  asked
   =.  approvals.saved  (open:ask approvals.saved 'c0004' [~bel [%place `room-nest] start])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit saved later ~[[told (said ~nec '/ban c0004' told)]])
   ;<  ~  bind:m  (ex-equal !>((ship-pokes %chat-block-ship caz)) !>(`(list [wire @p])`~))
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals:asked))
@@ -2227,7 +2229,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit asked later ~[[told (said ~nec '/allow d9999' told)]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals:asked))
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy:asked))
@@ -2237,7 +2239,7 @@
   ;<  ~  bind:m  (ex-equal !>((turned caz)) !>(|))
   =/  closed  asked
   =.  approvals.closed  (close:ask approvals.closed 'd0001')
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit closed later ~[[told (said ~nec '/ban d0001' told)]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals.closed))
   ;<  ~  bind:m  (ex-equal !>((ship-pokes %chat-block-ship caz)) !>(`(list [wire @p])`~))
@@ -2245,7 +2247,7 @@
     %+  ex-equal  !>((answered caz))
     !>(`(list [@t @t])`~[['dm/~nec' 'No pending approval found for ID: #d0001']])
   =/  late  (add start (add ~h48 ~m3))
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit asked (add late ~s1) ~[[late (said ~nec '/allow c0001' late)]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(*approvals:t))
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy:asked))
@@ -2271,7 +2273,7 @@
   ;<  *  bind:m  (do-load adapter `!>(asked))
   ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  =vase  bind:m  get-save
-  =/  s  !<(state-13:t vase)
+  =/  s  !<(state-14:t vase)
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy:asked))
   ;<  ~  bind:m  (ex-equal !>((kinds s 'approval-allowed')) !>(0))
   %+  ex-equal  !>((answered caz))
@@ -2285,7 +2287,7 @@
   ^-  form:m
   =/  saved  asked
   =.  trusted.policy.saved  (my ~[[~ryd ~[%web]]])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  saved  later
     :~  [told (said ~bus '/allow c0001' told)]
         [(add told ~s1) (said ~wes '/ban c0002' (add told ~s1))]
@@ -2304,9 +2306,8 @@
   ;<  ~  bind:m  (ex-equal !>((kinds s 'permission-denied')) !>(0))
   ;<  ~  bind:m  (ex-equal !>(jobs.s) !>(`(map @uv job:t)`~))
   (ex-equal !>((turned caz)) !>(|))
-::  A channel post's author is what the channel's host reports, so even the
-::  owner's command there is an ordinary message: the owner's mention is
-::  admitted as a turn, ~dev's is an attempt that joins its open request.
+::  Even a signed channel command is an ordinary message. The owner's
+::  mention is admitted as a turn, ~dev's joins its open request.
 ::
 ++  test-a-command-in-a-channel-is-an-ordinary-message-even-from-the-owner
   %-  eval-mare
@@ -2318,15 +2319,9 @@
         [(add told ~s1) (addressed ~dev room-nest '/allow c0001' (add told ~s1))]
     ==
   ;<  ~  bind:m  (boot asked later events)
-  ::  Admission reads the owner's post to tell a bot's message; it is none.
-  ;<  ~  bind:m
-    %-  set-scry-gate
-    |=  =path
-    ?:  (lien path |=(part=@ta =(%older part)))  `!>(*paged-posts:v9:dv)
-    ((scries events) path)
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  =/  s  !<(state-13:t vase)
+  =/  s  !<(state-14:t vase)
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals:asked))
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy:asked))
   ;<  ~  bind:m  (ex-equal !>((answered caz)) !>(`(list [@t @t])`~))
@@ -2335,6 +2330,87 @@
     %+  ex-equal  !>((turn ~(val by jobs.s) |=(=job:t actor.input.job)))
     !>(`(list @p)`~[~nec])
   (ex-equal !>((kinds s 'permission-denied')) !>(1))
+::  The host chooses the post id. Replaying a valid message under a new
+::  id, changing its story in Activity or rebroadcasting an old post must
+::  not give the owner another turn.
+::
+++  test-foreign-owner-turn-needs-a-fresh-matching-proof-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  signed
+    |=  [id=@da at=@da]
+    (post:sigs id at ~[[%inline ~['hello there']]])
+  =/  missing  (sub told ~s1)
+  =/  two  (add told ~s1)
+  =/  three  (add told ~s2)
+  =/  four  (add told ~s3)
+  =/  posts=paged-posts:v10:dv
+    :_  [~ ~ 0 0]
+    %+  gas:on-posts:v10:dv  ~
+    :~  (signed told told)
+        (signed two told)
+        (signed three three)
+        (signed four (sub later ~m11))
+    ==
+  =/  events
+    %-  stream
+    :~  [missing (reply ~nec room-nest missing)]
+        [told (mention ~nec room-nest told)]
+    ==
+  =/  retries
+    %-  stream
+    :~  [two (mention ~nec room-nest two)]
+        [three (addressed ~nec room-nest 'different' three)]
+        [four (mention ~nec room-nest four)]
+    ==
+  ::  Keep the route ready so catch-up can proceed past the missing parent.
+  =/  ready  fixture
+  =/  to=destination:t  [%channel room-nest ~]
+  =/  sid  (identity:continuity to)
+  =.  identities.ready  (my ~[[to sid]])
+  =.  lanes.ready  (my ~[[sid [to 1 ~[%web]]]])
+  =.  routes.ready  (my ~[[sid ['binding-room' %ready]]])
+  =/  hands  *state:hh
+  =.  bindings.hands  (my ~[['binding-room' ['tlon' 'chat/~lux/test' sid ~['*'] &]]])
+  =/  read
+    |=  rows=stream:v10:a
+    |=  =path
+    ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(hands)
+    ?:  ?=([%gx @ %channels @ %v5 @ @ @ %posts %older *] path)  `!>(posts)
+    ?:  ?=([%j *] path)  (jael:sigs path)
+    ((scries rows) path)
+  ;<  ~  bind:m  (boot ready later events)
+  ;<  ~  bind:m  (set-scry-gate (read events))
+  ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
+  ;<  first=vase  bind:m  get-save
+  =/  before  !<(state-14:t first)
+  ;<  ~  bind:m  (ex-equal !>((kinds before 'owner-unverified')) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((kinds before 'message')) !>(1))
+  ::  The host resends the first signed post under a new id after reload.
+  ;<  ~  bind:m  (boot before later retries)
+  ;<  ~  bind:m  (set-scry-gate (read retries))
+  ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
+  ;<  saved=vase  bind:m  get-save
+  =/  s  !<(state-14:t saved)
+  %+  ex-equal
+    !>  :*  ~(wyt by jobs.s)
+            (kinds s 'message')
+            (kinds s 'owner-unverified')
+            (kinds s 'owner-proof-refused')
+        ==
+  !>([1 1 2 2])
+::
+++  test-unverified-owner-on-foreign-host-cannot-start-a-turn
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
+    (admit fixture later ~[[told (addressed ~nec open-nest 'use my browser' told)]])
+  ;<  ~  bind:m  (ex-equal !>((kinds s 'owner-unverified')) !>(1))
+  ;<  ~  bind:m  (ex-equal !>(jobs.s) !>(`(map @uv job:t)`~))
+  (ex-equal !>((turned caz)) !>(|))
+::
 ::  The owner hosts .home-nest, which has no rule of its own, so the owner is
 ::  heard there without a mention: admitted as a turn, with no request or
 ::  card, and the open requests unchanged.
@@ -2354,7 +2430,7 @@
     ((scries events) path)
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  =/  s  !<(state-13:t vase)
+  =/  s  !<(state-14:t vase)
   ;<  ~  bind:m
     %+  ex-equal  !>((turn ~(val by jobs.s) |=(=job:t [actor to]:input.job)))
     !>(`(list [@p destination:t])`~[[~nec [%channel home-nest ~]]])
@@ -2373,7 +2449,7 @@
     :*  %dm-reply  [[~nec told] told]  [[~zod parent] parent]  [%ship ~nec]
         ~[[%inline ~['/reject c0001']]]  |
     ==
-  ;<  [caz=(list card) s=state-13:t]  bind:m  (admit asked later ~[[told event]])
+  ;<  [caz=(list card) s=state-14:t]  bind:m  (admit asked later ~[[told event]])
   ;<  ~  bind:m  (ex-equal !>(~(key by by-id.approvals.s)) !>((silt ~['d0001' 'c0002'])))
   ;<  ~  bind:m
     %+  ex-equal  !>((answered caz))
@@ -2389,13 +2465,13 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (mention ~dev room-nest ~2026.9.9..12.00.00)]])
   =/  cards  (sent caz)
   ?>  ?=([* ~] cards)
   =/  allow  (head (buttons blob.i.cards))
   ;<  ~  bind:m  (ex-equal !>(label.allow) !>('Allow'))
-  ;<  [caz=(list card) w=state-13:t]  bind:m
+  ;<  [caz=(list card) w=state-14:t]  bind:m
     (admit s later ~[[told (said ~nec text.allow told)]])
   ;<  ~  bind:m  (ex-equal !>(approvals.w) !>(*approvals:t))
   ;<  ~  bind:m  (ex-equal !>((channel-ships w room-nest)) !>((silt ~[~dev])))
@@ -2410,7 +2486,7 @@
   ^-  form:m
   =/  =incoming-event:v8:a
     [%dm-post [[~nec told] told] [%ship ~nec] ~[[%inline ~[[%bold ~['/allow c0001']]]]] |]
-  ;<  [caz=(list card) s=state-13:t]  bind:m  (admit asked later ~[[told incoming-event]])
+  ;<  [caz=(list card) s=state-14:t]  bind:m  (admit asked later ~[[told incoming-event]])
   ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>((silt ~[~dev])))
   ;<  ~  bind:m  (ex-equal !>(~(key by by-id.approvals.s)) !>((silt ~['d0001' 'c0002'])))
   ;<  ~  bind:m  (ex-equal !>((lent (answered caz))) !>(1))
@@ -2423,7 +2499,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  =incoming-event:v8:a  [%dm-post [[~nec told] told] [%ship ~nec] content |]
-  ;<  [caz=(list card) s=state-13:t]  bind:m  (admit asked later ~[[told incoming-event]])
+  ;<  [caz=(list card) s=state-14:t]  bind:m  (admit asked later ~[[told incoming-event]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals:asked))
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy:asked))
   (ex-equal !>((answered caz)) !>(`(list [@t @t])`~))
@@ -2457,7 +2533,7 @@
   =/  recycled  asked
   =.  approvals.recycled
     (open:ask (close:ask approvals.recycled 'c0001') 'c0001' [~wes [%place `all-nest] start])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit recycled later ~[[told (said ~nec tapped told)]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals.recycled))
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy:asked))
@@ -2467,7 +2543,7 @@
   =/  moved  asked
   =.  approvals.moved
     (open:ask (close:ask approvals.moved 'c0001') 'c0001' [~dev [%place `all-nest] (add start ~m6)])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit moved later ~[[told (said ~nec tapped told)]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals.moved))
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy:asked))
@@ -2477,14 +2553,14 @@
   =/  extended  asked
   =.  approvals.extended
     (open:ask (close:ask approvals.extended 'c0001') 'c00011234' [~dev [%place `room-nest] start])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit extended later ~[[told (said ~nec (rap 3 '/ban c0001 ' (token asked 'c0001') ~) told)]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals.extended))
   ;<  ~  bind:m  (ex-equal !>((ship-pokes %chat-block-ship caz)) !>(`(list [wire @p])`~))
   ;<  ~  bind:m
     %+  ex-equal  !>((answered caz))
     !>(`(list [@t @t])`~[['dm/~nec' 'No pending approval found for ID: #c0001']])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit extended later ~[[told (said ~nec '/reject c0001' told)]])
   (ex-equal !>(~(key by by-id.approvals.s)) !>((silt ~['d0001' 'c0002'])))
 ::  With several open, unlike OpenClaw, a bare command acts on none and
@@ -2494,7 +2570,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit asked later ~[[told (said ~nec '/allow' told)]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals:asked))
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy:asked))
@@ -2511,13 +2587,13 @@
     ==
   =/  single  asked
   =.  approvals.single  (close:ask (close:ask approvals.single 'd0001') 'c0001')
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit single later ~[[told (said ~nec '/reject' told)]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(*approvals:t))
   ;<  ~  bind:m
     %+  ex-equal  !>((answered caz))
     !>(`(list [@t @t])`~[['dm/~nec' 'Denied ~wes for Room in Lux group (chat/~lux/test).']])
-  ;<  [caz=(list card) w=state-13:t]  bind:m
+  ;<  [caz=(list card) w=state-14:t]  bind:m
     (admit fixture later ~[[told (said ~nec '/reject' told)]])
   %+  ex-equal  !>((answered caz))
   !>(`(list [@t @t])`~[['dm/~nec' 'No pending approval found.']])
@@ -2550,7 +2626,7 @@
 ::
 ++  ack-card
   |=  [caz=(list card) ack=(unit tang)]
-  =/  m  (mare ,[(list card) state-13:t])
+  =/  m  (mare ,[(list card) state-14:t])
   ^-  form:m
   =/  wires
     %+  murn  caz
@@ -2558,16 +2634,16 @@
   ?>  ?=([* ~] wires)
   ;<  out=(list card)  bind:m  (do-agent i.wires [~zod %chat] [%poke-ack ack])
   ;<  =vase  bind:m  get-save
-  (pure:m out !<(state-13:t vase))
+  (pure:m out !<(state-14:t vase))
 ::
 ++  test-a-first-channel-mention-without-access-is-told-the-bot-waits-for-its-owner
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (mention ~dev room-nest ~2026.9.9..12.00.00)]])
   ;<  ~  bind:m  (ex-equal !>((waiting caz)) !>(`(list [@t @t])`~))
-  ;<  [out=(list card) w=state-13:t]  bind:m  (ack-card caz ~)
+  ;<  [out=(list card) w=state-14:t]  bind:m  (ack-card caz ~)
   ;<  ~  bind:m
     (ex-equal !>((waiting out)) !>(`(list [@t @t])`~[['chat/~lux/test' waits-sent]]))
   (ex-equal !>(approvals.w) !>(approvals.s))
@@ -2580,8 +2656,8 @@
   ^-  form:m
   ;<  [caz=(list card) *]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (mention ~dev room-nest ~2026.9.9..12.00.00)]])
-  ;<  [* s=state-13:t]  bind:m  (ack-card caz ~)
-  ;<  [caz=(list card) w=state-13:t]  bind:m
+  ;<  [* s=state-14:t]  bind:m  (ack-card caz ~)
+  ;<  [caz=(list card) w=state-14:t]  bind:m
     (admit s later ~[[~2026.9.10..00.05.00 (mention ~dev room-nest ~2026.9.10..00.05.00)]])
   ;<  ~  bind:m  (ex-equal !>((kinds w 'permission-denied')) !>(2))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
@@ -2647,14 +2723,14 @@
   ^-  form:m
   ;<  [caz=(list card) *]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (mention ~dev room-nest ~2026.9.9..12.00.00)]])
-  ;<  [out=(list card) w=state-13:t]  bind:m  (ack-card caz `~[leaf+"no"])
+  ;<  [out=(list card) w=state-14:t]  bind:m  (ack-card caz `~[leaf+"no"])
   ;<  ~  bind:m  (ex-equal !>(approvals.w) !>(*approvals:t))
   (ex-equal !>((waiting out)) !>(`(list [@t @t])`~[['chat/~lux/test' waits-unsent]]))
 ++  test-a-refused-waiting-reply-leaves-the-request-open
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit fixture start ~[[~2026.9.9..12.00.00 (mention ~dev room-nest ~2026.9.9..12.00.00)]])
   ;<  [out=(list card) *]  bind:m  (ack-card caz ~)
   =/  wires
@@ -2663,7 +2739,7 @@
   ?>  ?=([* ~] wires)
   ;<  *  bind:m  (do-agent i.wires [~zod %channels] [%poke-ack `~[leaf+"no"]])
   ;<  =vase  bind:m  get-save
-  =/  w  !<(state-13:t vase)
+  =/  w  !<(state-14:t vase)
   ;<  ~  bind:m  (ex-equal !>(approvals.w) !>(approvals.s))
   (ex-equal !>(=('' error.w)) !>(|))
 ::
@@ -2683,8 +2759,8 @@
 ::  As +admit, with %chat blocking .blocked
 ::
 ++  admit-blocking
-  |=  [saved=state-13:t events=(list [@da incoming-event:v8:a]) blocked=(set @p)]
-  =/  m  (mare ,[(list card) state-13:t])
+  |=  [saved=state-14:t events=(list [@da incoming-event:v8:a]) blocked=(set @p)]
+  =/  m  (mare ,[(list card) state-14:t])
   ^-  form:m
   =/  events  (stream events)
   ;<  ~  bind:m  (boot saved later events)
@@ -2695,13 +2771,13 @@
     ((scries events) path)
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  (pure:m caz !<(state-13:t vase))
+  (pure:m caz !<(state-14:t vase))
 ::  %chat's acknowledgement, with .ack, of the unblock on .wire, while it
 ::  blocks .blocked
 ::
 ++  ack-unblock
   |=  [=wire ack=(unit tang) blocked=(set @p)]
-  =/  m  (mare ,[(list card) state-13:t])
+  =/  m  (mare ,[(list card) state-14:t])
   ^-  form:m
   ;<  ~  bind:m
     %-  set-scry-gate
@@ -2710,7 +2786,7 @@
     ((scries *stream:v10:a) path)
   ;<  out=(list card)  bind:m  (do-agent wire [~zod %chat] [%poke-ack ack])
   ;<  =vase  bind:m  get-save
-  (pure:m out !<(state-13:t vase))
+  (pure:m out !<(state-14:t vase))
 ::  The buttons the owner can tap: each label and the text it sends, in
 ::  order, reached from the card's root through its children
 ::
@@ -2749,7 +2825,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit asked later ~[[told (said ~nec '/pending' told)]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals:asked))
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy:asked))
@@ -2784,7 +2860,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit fixture later ~[[told (said ~nec '/pending' told)]])
   ;<  ~  bind:m
     %+  ex-equal  !>((answered caz))
@@ -2819,7 +2895,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit (crowd fixture 30 start) later ~[[told (said ~nec '/pending' told)]])
   =/  replies  (answered caz)
   ?>  ?=([[@ @] ~] replies)
@@ -2830,10 +2906,10 @@
     %+  ex-equal  !>((crip (slag (sub (lent text) 56) text)))
     !>(`@t`(cat 3 '\0a  and 5 more.' pending-tail))
   ;<  ~  bind:m  (ex-equal !>((carded caz)) !>(`(list (unit @t))`~[~]))
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit (crowd fixture 5 start) later ~[[told (said ~nec '/pending' told)]])
   ;<  ~  bind:m  (ex-equal !>((carded caz)) !>(`(list (unit @t))`~[~]))
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit (crowd fixture 4 start) later ~[[told (said ~nec '/pending' told)]])
   =/  cards  (carded caz)
   ?>  ?=([[~ @] ~] cards)
@@ -2849,15 +2925,15 @@
 ::  .long-group
 ::
 ++  admit-titled
-  |=  [saved=state-13:t now=@da events=(list [@da incoming-event:v8:a])]
+  |=  [saved=state-14:t now=@da events=(list [@da incoming-event:v8:a])]
   (admit-named saved now events long-channel long-group)
 ::  As +admit, with .room-nest titled .channel and its group .title
 ::
 ++  admit-named
-  |=  $:  saved=state-13:t  now=@da  events=(list [@da incoming-event:v8:a])
+  |=  $:  saved=state-14:t  now=@da  events=(list [@da incoming-event:v8:a])
           channel=@t  title=@t
       ==
-  =/  m  (mare ,[(list card) state-13:t])
+  =/  m  (mare ,[(list card) state-14:t])
   ^-  form:m
   =/  events  (stream events)
   =/  group  room-group
@@ -2877,7 +2953,7 @@
     ((scries events) path)
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  (pure:m caz !<(state-13:t vase))
+  (pure:m caz !<(state-14:t vase))
 ::  The UTF-8 decoder crashes on a tab, which a group's title may hold. The
 ::  request opens, its card goes out and catch-up moves past the mention.
 ::
@@ -2886,7 +2962,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  at  ~2026.9.9..12.00.00
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit-named fixture start ~[[at (mention ~dev room-nest at)]] 'Room' (crip "Lux\09group"))
   ;<  ~  bind:m  (ex-equal !>((open s)) !>((places ~[[~dev `room-nest]])))
   ;<  ~  bind:m  (ex-equal !>(activity-through.s) !>(at))
@@ -2954,14 +3030,14 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit-blocking fixture ~[[told (said ~nec '/banned' told)]] (silt ~[~bel ~dev]))
   ;<  ~  bind:m  (ex-equal !>((turned caz)) !>(|))
   ;<  ~  bind:m
     %+  ex-equal  !>((answered caz))
     !>  ^-  (list [@t @t])
     ~[['dm/~nec' 'Blocked users (2):\0a  ~bel\0a  ~dev\0aTo unban: /unban ~sampel-palnet']]
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit-blocking fixture ~[[told (said ~nec '/banned' told)]] ~)
   %+  ex-equal  !>((answered caz))
   !>(`(list [@t @t])`~[['dm/~nec' 'No users are currently blocked.']])
@@ -2971,30 +3047,30 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit asked later ~[[told (said ~nec '/unban ~bel' told)]])
   =/  asks  (ship-pokes %chat-unblock-ship caz)
   ;<  ~  bind:m  (ex-equal !>((turn asks tail)) !>(`(list @p)`~[~bel]))
   ;<  ~  bind:m  (ex-equal !>((answered caz)) !>(`(list [@t @t])`~))
   ?>  ?=([* ~] asks)
-  ;<  [out=(list card) w=state-13:t]  bind:m  (ack-unblock -.i.asks ~ ~)
+  ;<  [out=(list card) w=state-14:t]  bind:m  (ack-unblock -.i.asks ~ ~)
   ;<  ~  bind:m  (ex-equal !>((answered out)) !>(`(list [@t @t])`~[['dm/~nec' 'Unblocked ~bel.']]))
   ;<  ~  bind:m  (ex-equal !>((kinds w 'approval-unbanned')) !>(1))
   ;<  ~  bind:m  (ex-equal !>(approvals.w) !>(approvals:asked))
   ;<  ~  bind:m  (ex-equal !>(policy.w) !>(policy:asked))
   ::  As OpenClaw reads it, the sig and the case are optional.
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit asked later ~[[told (said ~nec '/unban BEL' told)]])
   (ex-equal !>((turn (ship-pokes %chat-unblock-ship caz) tail)) !>(`(list @p)`~[~bel]))
 ++  test-a-refused-unblock-is-reported
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit asked later ~[[told (said ~nec '/unban ~bel' told)]])
   =/  asks  (ship-pokes %chat-unblock-ship caz)
   ?>  ?=([* ~] asks)
-  ;<  [out=(list card) w=state-13:t]  bind:m  (ack-unblock -.i.asks `~[leaf+"no"] (silt ~[~bel]))
+  ;<  [out=(list card) w=state-14:t]  bind:m  (ack-unblock -.i.asks `~[leaf+"no"] (silt ~[~bel]))
   ;<  ~  bind:m
     (ex-equal !>((answered out)) !>(`(list [@t @t])`~[['dm/~nec' 'Failed to unblock ~bel.']]))
   ;<  ~  bind:m  (ex-equal !>((kinds w 'approval-unban-failed')) !>(1))
@@ -3007,19 +3083,19 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  asked  later
     :~  [told (said ~nec '/unban ~bel' told)]
         [(add told ~s1) (said ~nec '/unban ~bel' (add told ~s1))]
     ==
   =/  asks  (ship-pokes %chat-unblock-ship caz)
   ?>  ?=([* * ~] asks)
-  ;<  [first=(list card) refused=state-13:t]  bind:m
+  ;<  [first=(list card) refused=state-14:t]  bind:m
     (ack-unblock -.i.asks `~[leaf+"no"] (silt ~[~bel]))
   ;<  ~  bind:m
     %+  ex-equal  !>(error.refused)
     !>('Messenger rejected an unblock; inspect the ship log.')
-  ;<  [second=(list card) w=state-13:t]  bind:m  (ack-unblock -.i.t.asks ~ ~)
+  ;<  [second=(list card) w=state-14:t]  bind:m  (ack-unblock -.i.t.asks ~ ~)
   ;<  ~  bind:m  (ex-equal !>(error.w) !>(''))
   (ex-equal !>((answered second)) !>(`(list [@t @t])`~[['dm/~nec' 'Unblocked ~bel.']]))
 ::  Two unbans both see ~bel blocked; the second unblock is refused because
@@ -3029,7 +3105,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  asked  later
     :~  [told (said ~nec '/unban ~bel' told)]
         [(add told ~s1) (said ~nec '/unban ~bel' (add told ~s1))]
@@ -3037,7 +3113,7 @@
   =/  asks  (ship-pokes %chat-unblock-ship caz)
   ?>  ?=([* * ~] asks)
   ;<  [first=(list card) *]  bind:m  (ack-unblock -.i.asks ~ ~)
-  ;<  [second=(list card) w=state-13:t]  bind:m
+  ;<  [second=(list card) w=state-14:t]  bind:m
     (ack-unblock -.i.t.asks `~[leaf+"not blocked"] ~)
   ;<  ~  bind:m  (ex-equal !>((kinds w 'approval-unban-failed')) !>(0))
   ;<  ~  bind:m  (ex-equal !>((answered first)) !>(`(list [@t @t])`~[['dm/~nec' 'Unblocked ~bel.']]))
@@ -3049,7 +3125,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit asked later ~[[told (said ~nec '/unban ~dev' told)]])
   ;<  ~  bind:m  (ex-equal !>((ship-pokes %chat-unblock-ship caz)) !>(`(list [wire @p])`~))
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals:asked))
@@ -3059,7 +3135,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  asked  later
     :~  [told (said ~nec '/unban' told)]
         [(add told ~s1) (said ~nec '/unban sampel palnet' (add told ~s1))]
@@ -3080,7 +3156,7 @@
   ^-  form:m
   =/  saved  asked
   =.  trusted.policy.saved  (my ~[[~ryd ~[%web]]])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  saved  later
     :~  [told (said ~bus '/pending' told)]
         [(add told ~s1) (said ~wes '/banned' (add told ~s1))]
@@ -3108,14 +3184,9 @@
         [(add told ~s1) (addressed ~dev room-nest '/unban ~bel' (add told ~s1))]
     ==
   ;<  ~  bind:m  (boot asked later events)
-  ;<  ~  bind:m
-    %-  set-scry-gate
-    |=  =path
-    ?:  (lien path |=(part=@ta =(%older part)))  `!>(*paged-posts:v9:dv)
-    ((scries events) path)
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  =/  s  !<(state-13:t vase)
+  =/  s  !<(state-14:t vase)
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals:asked))
   ;<  ~  bind:m  (ex-equal !>((answered caz)) !>(`(list [@t @t])`~))
   ;<  ~  bind:m  (ex-equal !>((ship-pokes %chat-unblock-ship caz)) !>(`(list [wire @p])`~))
@@ -3145,7 +3216,7 @@
   ^-  form:m
   =/  saved  asked
   =.  channel-grants.policy.saved  (my ~[[room-nest (silt ~[~bus])]])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit saved later ~[[told (addressed ~nec room-nest text told)]])
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals:asked))
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy.saved))
@@ -3162,7 +3233,7 @@
 ::  ~bus holds its DM, .room-nest and .all-nest; ~dev holds .room-nest.
 ::
 ++  revoking
-  ^-  state-13:t
+  ^-  state-14:t
   =/  s  fixture
   =.  channel-grants.policy.s
     (my ~[[room-nest (silt ~[~bus ~dev])] [all-nest (silt ~[~bus])]])
@@ -3180,7 +3251,7 @@
       [three (said ~bus 'in the dm' three)]
   ==
 ++  where-admitted
-  |=  s=state-13:t
+  |=  s=state-14:t
   ^-  (set [@p destination:t])
   (silt (turn ~(val by jobs.s) |=(=job:t [actor to]:input.job)))
 ++  room-revoked
@@ -3199,7 +3270,7 @@
   ^-  form:m
   =/  saved  revoking
   =.  dm-grants.policy.saved  (silt ~[~bus ~wes])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  saved  later
     :~  [told (said ~nec '/revoke ~dev' told)]
         [(add told ~s1) (said ~nec '/revoke ~wes' (add told ~s1))]
@@ -3224,7 +3295,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit revoking later ~[[told (said ~nec '/revoke ~bus' told)]])
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy:revoking))
   ;<  ~  bind:m  (ex-equal !>((kinds s 'approval-revoked')) !>(0))
@@ -3246,18 +3317,18 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit revoking later ~[[told (said ~nec '/revoke ~bus chat/~lux/test' told)]])
   ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>((silt ~[~dev])))
   ;<  ~  bind:m  (ex-equal !>((channel-ships s all-nest)) !>((silt ~[~bus])))
   ;<  ~  bind:m  (ex-equal !>(dm-grants.policy.s) !>((silt ~[~bus])))
   ;<  ~  bind:m
     (ex-equal !>((answered caz)) !>(`(list [@t @t])`~[['dm/~nec' (room-revoked ~bus)]]))
-  ;<  [* w=state-13:t]  bind:m  (admit s afterwards bus-everywhere)
+  ;<  [* w=state-14:t]  bind:m  (admit s afterwards bus-everywhere)
   ;<  ~  bind:m
     %+  ex-equal  !>((where-admitted w))
     !>((silt `(list [@p destination:t])`~[[~bus [%channel all-nest ~]] [~bus [%dm ~bus ~]]]))
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit revoking later ~[[told (said ~nec '/revoke ~bus dm' told)]])
   ;<  ~  bind:m  (ex-equal !>(dm-grants.policy.s) !>(`(set @p)`~))
   ;<  ~  bind:m  (ex-equal !>(channel-grants.policy.s) !>(channel-grants.policy:revoking))
@@ -3289,7 +3360,7 @@
             [0v3 [[~dev 'e3' room 'hi'] room-sid %bind '']]
         ==
     ==
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit saved later ~[[told (said ~nec '/revoke ~bus chat/~lux/test' told)]])
   =/  acts=(list *)
     %+  murn  caz
@@ -3325,7 +3396,7 @@
         ^-  [@uv job:t]
         [`@uv`n [[~nec (scot %ud n) own 'hi'] own-sid %bind '']]
     ==
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit saved later ~[[told (said ~nec '/revoke ~dev' told)]])
   ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>((silt ~[~bus])))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.s)) !>(8))
@@ -3333,8 +3404,8 @@
 ::  .s with sixty-four of ~bus's jobs in .all-nest, a full adapter queue
 ::
 ++  busy-jobs
-  |=  s=state-13:t
-  ^-  state-13:t
+  |=  s=state-14:t
+  ^-  state-14:t
   =/  busy  `destination:t`[%channel all-nest ~]
   =/  busy-sid  (identity:continuity busy)
   %=  s
@@ -3358,7 +3429,7 @@
   ^-  form:m
   =/  next  (add told ~s1)
   =/  after  (add told ~s2)
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  (busy-jobs revoking)  later
     :~  [told (said ~nec '/revoke ~dev' told)]
         [next (said ~nec '/pending' next)]
@@ -3383,13 +3454,13 @@
   ^-  form:m
   =/  events  ~[[told (said ~nec '/allow d0001' told)]]
   =/  page  (dm-page ~[[one-at 'may I ask?' &]])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit-holding (busy-jobs asked) later events page ~)
   ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals:asked))
   ;<  ~  bind:m  (ex-equal !>(dm-grants.policy.s) !>(dm-grants.policy:asked))
   ;<  ~  bind:m  (ex-equal !>((answered caz)) !>(`(list [@t @t])`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s) !>(&))
-  ;<  [caz=(list card) w=state-13:t]  bind:m
+  ;<  [caz=(list card) w=state-14:t]  bind:m
     (admit-holding s(jobs ~) later events page ~)
   ;<  ~  bind:m  (ex-equal !>(dm-grants.policy.w) !>((silt ~[~bus ~dev])))
   %+  ex-equal  !>((admitted w))
@@ -3403,7 +3474,7 @@
   ^-  form:m
   =/  events  ~[[told (said ~nec '/allow d0001' told)]]
   =/  page  (dm-page ~[[one-at 'may I ask?' |]])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit-holding (busy-jobs asked) later events page ~)
   ;<  ~  bind:m  (ex-equal !>(dm-grants.policy.s) !>((silt ~[~bus ~dev])))
   (ex-equal !>(activity-through.s) !>(told))
@@ -3417,7 +3488,7 @@
   =/  saved  revoking
   =.  channel-grants.policy.saved
     (~(put by channel-grants.policy.saved) open-nest (silt ~[~bus]))
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     (admit saved later ~[[told (said ~nec '/revoke ~bus chat/~lux/open' told)]])
   ;<  ~  bind:m  (ex-equal !>(channel-grants.policy.s) !>(channel-grants.policy:revoking))
   %+  ex-equal  !>((answered caz))
@@ -3436,7 +3507,7 @@
   =.  trusted.policy.saved  (my ~[[~ryd ~[%web]]])
   =.  allowed.policy.saved  (silt ~[~bud])
   =.  dm-grants.policy.saved  (silt ~[~bus ~bud])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  saved  later
     :~  [told (said ~nec '/revoke ~ryd' told)]
         [(add told ~s1) (said ~nec '/revoke ~bud dm' (add told ~s1))]
@@ -3454,7 +3525,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  revoking  later
     :~  [told (said ~nec '/revoke ~dev dm' told)]
         [(add told ~s1) (said ~nec '/revoke ~wes chat/~lux/test' (add told ~s1))]
@@ -3474,7 +3545,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  revoking  later
     :~  [told (said ~nec '/revoke' told)]
         [(add told ~s1) (said ~nec '/revoke sampel palnet' (add told ~s1))]
@@ -3498,7 +3569,7 @@
   =/  saved  revoking
   =.  channel-grants.policy.saved
     (my ~[[room-nest (silt ~[~bus])] [all-nest (silt ~[~bus])]])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  saved  later
     :~  [told (said ~bus '/revoke ~dev' told)]
         [(add told ~s1) (said ~wes '/revoke ~bus dm' (add told ~s1))]
@@ -3514,11 +3585,11 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [revoked=(list card) s=state-13:t]  bind:m
+  ;<  [revoked=(list card) s=state-14:t]  bind:m
     (admit revoking later ~[[told (said ~nec '/revoke ~dev' told)]])
   ;<  ~  bind:m  (ex-equal !>((ship-pokes %chat-block-ship revoked)) !>(`(list [wire @p])`~))
   =/  at  (add later ~m1)
-  ;<  [caz=(list card) w=state-13:t]  bind:m
+  ;<  [caz=(list card) w=state-14:t]  bind:m
     (admit s afterwards ~[[at (addressed ~dev room-nest 'may I again?' at)]])
   ;<  ~  bind:m  (ex-equal !>((open w)) !>((places ~[[~dev `room-nest]])))
   ;<  ~  bind:m  (ex-equal !>((lent (sent caz))) !>(1))
@@ -3528,13 +3599,13 @@
 ::  .ack: the replies that tell a ship the bot waits, and the state after
 ::
 ++  ack-after
-  |=  [change=$-(state-13:t state-13:t) now=@da ack=(unit tang)]
-  =/  m  (mare ,[(list [@t @t]) state-13:t])
+  |=  [change=$-(state-14:t state-14:t) now=@da ack=(unit tang)]
+  =/  m  (mare ,[(list [@t @t]) state-14:t])
   ^-  form:m
   =/  at  ~2026.9.9..12.00.00
-  ;<  [caz=(list card) s=state-13:t]  bind:m  (admit fixture start ~[[at (mention ~dev room-nest at)]])
+  ;<  [caz=(list card) s=state-14:t]  bind:m  (admit fixture start ~[[at (mention ~dev room-nest at)]])
   ;<  ~  bind:m  (boot (change s) now *stream:v10:a)
-  ;<  [out=(list card) w=state-13:t]  bind:m  (ack-card caz ack)
+  ;<  [out=(list card) w=state-14:t]  bind:m  (ack-card caz ack)
   (pure:m (waiting out) w)
 ::  The acknowledgement names its request by its button token, so a request
 ::  that closed, expired or gave its id to another meanwhile is told
@@ -3545,25 +3616,25 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  closed
-    |=  s=state-13:t
+    |=  s=state-14:t
     s(approvals (close:ask approvals.s (requested s ~dev `room-nest)))
   =/  reused
-    |=  s=state-13:t
+    |=  s=state-14:t
     =/  id  (requested s ~dev `room-nest)
     s(approvals (open:ask (close:ask approvals.s id) id [~wes [%place `room-nest] (add start ~m1)]))
   ;<  [told=(list [@t @t]) *]  bind:m  (ack-after closed start ~)
   ;<  ~  bind:m  (ex-equal !>(told) !>(`(list [@t @t])`~))
   ;<  [told=(list [@t @t]) *]  bind:m  (ack-after closed start `~[leaf+"no"])
   ;<  ~  bind:m  (ex-equal !>(told) !>(`(list [@t @t])`~))
-  ;<  [told=(list [@t @t]) w=state-13:t]  bind:m
-    (ack-after |=(s=state-13:t s) (add start ~h49) ~)
+  ;<  [told=(list [@t @t]) w=state-14:t]  bind:m
+    (ack-after |=(s=state-14:t s) (add start ~h49) ~)
   ;<  ~  bind:m  (ex-equal !>(approvals.w) !>(*approvals:t))
   ;<  ~  bind:m  (ex-equal !>(told) !>(`(list [@t @t])`~))
-  ;<  [told=(list [@t @t]) w=state-13:t]  bind:m  (ack-after reused start ~)
+  ;<  [told=(list [@t @t]) w=state-14:t]  bind:m  (ack-after reused start ~)
   ;<  ~  bind:m  (ex-equal !>(~(wyt by by-id.approvals.w)) !>(1))
   ;<  ~  bind:m  (ex-equal !>(told) !>(`(list [@t @t])`~))
   ::  A refused card does not close the request that took its id.
-  ;<  [told=(list [@t @t]) w=state-13:t]  bind:m  (ack-after reused start `~[leaf+"no"])
+  ;<  [told=(list [@t @t]) w=state-14:t]  bind:m  (ack-after reused start `~[leaf+"no"])
   ;<  ~  bind:m
     %+  ex-equal  !>((turn ~(val by by-id.approvals.w) |=(=approval:t who.approval)))
     !>(`(list @p)`~[~wes])
@@ -3580,7 +3651,7 @@
   =/  one  ~2026.9.9..12.00.00
   =/  two  ~2026.9.9..12.00.01
   =/  three  ~2026.9.9..12.00.02
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  fixture  start
     :~  [one (mention ~dev room-nest one)]
         [two (said ~nec '/reject' two)]
@@ -3603,11 +3674,11 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  moved  |=(s=state-13:t s(owner.policy `~bus))
-  ;<  [told=(list [@t @t]) w=state-13:t]  bind:m  (ack-after moved start ~)
+  =/  moved  |=(s=state-14:t s(owner.policy `~bus))
+  ;<  [told=(list [@t @t]) w=state-14:t]  bind:m  (ack-after moved start ~)
   ;<  ~  bind:m  (ex-equal !>(told) !>(`(list [@t @t])`~))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by by-id.approvals.w)) !>(1))
-  ;<  [told=(list [@t @t]) w=state-13:t]  bind:m  (ack-after moved start `~[leaf+"no"])
+  ;<  [told=(list [@t @t]) w=state-14:t]  bind:m  (ack-after moved start `~[leaf+"no"])
   ;<  ~  bind:m  (ex-equal !>(told) !>(`(list [@t @t])`~))
   (ex-equal !>(approvals.w) !>(*approvals:t))
 ::  The story of the owner's one DM reply in .caz
@@ -3862,7 +3933,7 @@
             [%break ~]  '/revoke ~bus dm'
             [%break ~]  command
     ==  ==
-  ;<  [* s=state-13:t]  bind:m  (admit saved later ~[[told (said ~nec command told)]])
+  ;<  [* s=state-14:t]  bind:m  (admit saved later ~[[told (said ~nec command told)]])
   (ex-equal !>((channel-ships s long)) !>(`(set @p)`~))
 ::  ~dev's newest mention is too long for the bot to take. It is still the
 ::  newest attempt, so the allow answers neither it nor the older mention.
@@ -3871,7 +3942,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %:  admit-holding  asked  later
         :~  (mentioned 'may I ask?' one-at)
             (mentioned (crip (reap 70.000 'a')) two-at)
@@ -3894,7 +3965,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  fixture  later
     :~  [told (said ~nec '/owner-listen all' told)]
         [(add told ~s1) (said ~nec '/owner-listen ALL off' (add told ~s1))]
@@ -3921,7 +3992,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  fixture  later
     :~  [told (said ~nec '/owner-listen chat/~lux/test' told)]
         [(add told ~s1) (said ~nec '/owner-listen chat/~nec/home off' (add told ~s1))]
@@ -3974,7 +4045,7 @@
   =.  owner-listen.policy.saved  |
   =.  heard.policy.saved  (my ~[[owned-nest |]])
   =/  room=nest:dv  [%chat ~lux %test]
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  saved  later
     :~  [told (said ~nec '/owner-listen chat/~nec/home on' told)]
         [(add told ~s1) (said ~nec '/owner-listen chat/~lux/test on' (add told ~s1))]
@@ -4005,7 +4076,7 @@
   ^-  form:m
   =/  saved  fixture
   =.  owner-listen.policy.saved  |
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  saved  later
     ~[[told (said ~nec '/owner-listen chat/~nec/home off' told)]]
   ;<  ~  bind:m  (ex-equal !>(owner-listen.policy.s) !>(|))
@@ -4019,7 +4090,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  fixture  later
     :~  [told (said ~nec '/owner-listen' told)]
         [(add told ~s1) (said ~nec '/owner-listen off all' (add told ~s1))]
@@ -4045,7 +4116,7 @@
   ^-  form:m
   =/  saved  fixture
   =.  trusted.policy.saved  (my ~[[~ryd ~[%web]]])
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  saved  later
     :~  [told (said ~bus '/owner-listen all off' told)]
         [(add told ~s1) (said ~ryd '/owner-listen chat/~nec/home off' (add told ~s1))]
@@ -4075,7 +4146,7 @@
         ~[[%inline ~[[%ship ~zod] ' ' [%blockquote ~['/owner-listen all off']]]]]
         &
     ==
-  ;<  [caz=(list card) s=state-13:t]  bind:m
+  ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  saved  later
     :~  [told (addressed ~nec room-nest '/owner-listen all off' told)]
         [(add told ~s1) (addressed ~bus room-nest '/owner-listen chat/~nec/home off' (add told ~s1))]
@@ -4171,7 +4242,7 @@
   ;<  ~  bind:m  (set-scry-gate (quote-scries events page))
   ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  =/  s  !<(state-13:t vase)
+  =/  s  !<(state-14:t vase)
   =/  jobs  ~(tap by jobs.s)
   ?>  ?=([* ~] jobs)
   =/  [id=@uv =job:t]  i.jobs

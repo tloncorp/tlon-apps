@@ -5,9 +5,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { ScrollView } from 'react-native';
 
 import {
-  WorkspaceActivityDays,
+  WorkspaceActivityListItem,
   WorkspaceActivityRowGroup,
 } from '../ui/components/Channel/WorkspaceActivityRows';
+import { buildConversationRows } from '../ui/components/Channel/conversationRows';
 import { FixtureWrapper } from './FixtureWrapper';
 import { createImageContent, createSimpleContent, group } from './fakeData';
 
@@ -157,22 +158,19 @@ const rows = logic
   .reverse();
 
 // The chat and gallery rows moved to yesterday, to show the rows dated by the
-// chat's day dividers.
-const days = logic.splitWorkspaceActivityDays(
-  rows
-    .map((row) =>
-      row.kind === 'messages' || row.kind === 'posts'
-        ? {
-            ...row,
-            firstAt: row.firstAt - DAY,
-            lastAt: row.lastAt - DAY,
-            closesAt: row.closesAt - DAY,
-          }
-        : row
-    )
-    .sort((a, b) => a.lastAt - b.lastAt),
-  { previousAt: null, nextAt: null }
-);
+// chat's day dividers, as list rows of their own.
+const rowsOverDays = rows
+  .map((row) =>
+    row.kind === 'messages' || row.kind === 'posts'
+      ? {
+          ...row,
+          firstAt: row.firstAt - DAY,
+          lastAt: row.lastAt - DAY,
+          closesAt: row.closesAt - DAY,
+        }
+      : row
+  )
+  .sort((a, b) => a.lastAt - b.lastAt);
 
 async function seed() {
   await db.insertChannels(channels);
@@ -211,7 +209,38 @@ function Rows({ split, overDays }: { split: boolean; overDays?: boolean }) {
     <FixtureWrapper fillWidth fillHeight safeArea backgroundColor="$background">
       <ScrollView>
         {overDays ? (
-          <WorkspaceActivityDays days={days} channelsById={channelsById} />
+          buildConversationRows({
+            posts: [],
+            heldBack: null,
+            activity: {
+              beforePost: new Map(),
+              trailing: rowsOverDays.flatMap((row) => {
+                const rowChannel = channelsById.get(row.channelId);
+                return rowChannel
+                  ? [
+                      {
+                        kind: 'activity' as const,
+                        row,
+                        channel: rowChannel,
+                        signature: row.key,
+                      },
+                    ]
+                  : [];
+              }),
+            },
+          }).map((item) =>
+            item.kind === 'activity' ? (
+              <WorkspaceActivityListItem
+                key={item.row.key}
+                row={item.row}
+                channel={item.channel}
+                signature={item.signature}
+                divider={item.opensDay ? 'day' : null}
+                opensDay={item.opensDay}
+                unreadCount={0}
+              />
+            ) : null
+          )
         ) : split ? (
           rows.map((row) => (
             <WorkspaceActivityRowGroup

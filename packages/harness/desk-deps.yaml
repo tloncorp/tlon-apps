@@ -57,12 +57,14 @@ tlon:
     - sur/reel.hoon
     - sur/steward.hoon
     - sur/steward/automation.hoon
+    - sur/steward/commands.hoon
     - sur/steward/deputy.hoon
     - sur/steward/gateway.hoon
     - sur/steward/lens.hoon
     - sur/story.hoon
     # JSON codecs
     - lib/channel-json.hoon
+    - lib/channel-proof.hoon
     - lib/groups-json.hoon
     - lib/logs.hoon
     - lib/story-json.hoon

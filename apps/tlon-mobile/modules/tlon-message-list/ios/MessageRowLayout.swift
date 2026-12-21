@@ -93,20 +93,6 @@ final class RowNode {
     }
 }
 
-/// Where a row keeps space for React content of its own (Scroller's
-/// itemsBeforePost), named by the test id prefix of the view that holds it.
-enum RowSlotPlace: String, CaseIterable {
-    /// Over the row's divider: activity from earlier days.
-    case aboveDivider = "NativeMessageListAbove:"
-    /// Between the divider and the message.
-    case beforeMessage = "NativeMessageListBefore:"
-}
-
-struct RowSlotID: Hashable {
-    let place: RowSlotPlace
-    let key: String
-}
-
 /// A measured row: its unrounded height, and the boxes to round once the row's
 /// place in the list is known.
 struct MessageRowLayout {
@@ -114,8 +100,6 @@ struct MessageRowLayout {
     let root: RowNode
     /// The message's own box, below any divider: what a highlight fills.
     var messageFrame: CGRect?
-    /// Where the row's React content goes, in the row.
-    var slotY: [RowSlotPlace: CGFloat] = [:]
     /// Where hosted blocks go, in the row, by key.
     var hostedY: [String: CGFloat] = [:]
 }
@@ -185,14 +169,14 @@ final class MessageRowMeasurer {
     /// Rows laid out with a guessed image size, by image source.
     private var rowsAwaitingImage: [String: Set<String>] = [:]
     /// The heights of rows' React content.
-    private var slotHeights: [RowSlotID: CGFloat] = [:]
+    private var slotHeights: [String: CGFloat] = [:]
 
     /// Lays out again a row whose React content resized; false when its
     /// height is unchanged.
-    func setSlotHeight(_ height: CGFloat, for id: RowSlotID) -> Bool {
-        guard slotHeights[id] != height else { return false }
-        slotHeights[id] = height
-        cache.removeValue(forKey: id.key)
+    func setSlotHeight(_ height: CGFloat, for key: String) -> Bool {
+        guard slotHeights[key] != height else { return false }
+        slotHeights[key] = height
+        cache.removeValue(forKey: key)
         generation += 1
         return true
     }
@@ -341,6 +325,10 @@ final class MessageRowMeasurer {
         guard let style else {
             return MessageRowLayout(height: 0, root: RowNode(width: listWidth, height: 0))
         }
+        if row.hosted == true {
+            let height = slotHeights[row.key] ?? 0
+            return MessageRowLayout(height: height, root: RowNode(width: listWidth, height: height))
+        }
         let space = style.space
         // The list's content has $m of padding on each side.
         let width = max(0, listWidth - space.m * 2)
@@ -353,24 +341,13 @@ final class MessageRowMeasurer {
             children.append(node)
         }
 
-        var slotY: [RowSlotPlace: CGFloat] = [:]
-        func slot(_ place: RowSlotPlace) {
-            guard row.before != nil else { return }
-            slotY[place] = y
-            stack(RowNode(width: width, height: slotHeights[RowSlotID(place: place, key: row.key)] ?? 0))
-        }
-
         if row.startsBlock {
             stack(RowNode(width: width, height: space.m))
         }
-        // ScrollerItem draws its content from earlier days over the divider,
-        // and the rest after it.
-        slot(.aboveDivider)
         if let label = row.unreadDivider ?? row.dayDivider {
             stack(divider(label, isUnread: row.unreadDivider != nil, width: width, style: style))
             stack(RowNode(width: width, height: space.m))
         }
-        slot(.beforeMessage)
         var messageFrame: CGRect?
         if let notice = row.notice {
             stack(self.notice(notice, width: width, style: style))
@@ -381,7 +358,7 @@ final class MessageRowMeasurer {
         }
 
         let root = RowNode(x: space.m, width: width, height: y, children: children)
-        var layout = MessageRowLayout(height: y, root: root, messageFrame: messageFrame, slotY: slotY)
+        var layout = MessageRowLayout(height: y, root: root, messageFrame: messageFrame)
         func findHosted(_ node: RowNode, top: CGFloat) {
             let y = top + node.y
             if case let .hosted(key) = node.content {

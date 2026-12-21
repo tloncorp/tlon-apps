@@ -215,8 +215,10 @@ function renderList(onStartReached?: () => void) {
       collectionLayoutType="compact-list-bottom-to-top"
       numColumns={1}
       onStartReached={onStartReached}
-      postsWithNeighbors={
-        [{ post: { id: 'post' }, previous: null, next: null }] as never
+      rows={
+        [
+          { kind: 'post', post: { id: 'post' }, previous: null, next: null },
+        ] as never
       }
       renderItem={() => null}
     />

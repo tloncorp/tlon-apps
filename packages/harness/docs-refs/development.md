@@ -206,6 +206,11 @@ desk updates on such a pier, read each installed copy with `harness/skill`
 and remove it with `harness/skill/delete` using its name and returned revision.
 Keep any copy you want to use as a local override.
 
+`scripts/harness/doc-inspector.sh PIER < doc-inspector-mcp.json` registers a
+`doc-inspector` MCP server, adds it to the default tools and saves the
+`document-inspector` skill. The desk also supplies that skill on Tlon turns,
+but the saved copy takes precedence over the desk's on that ship.
+
 From the configured owner's DM, ask the bot to open a JavaScript-rendered
 test page, click a control, report the changed text, and close the session.
 The skill uses the session handle across the browser calls and reads page
@@ -225,6 +230,9 @@ Chat Completions route. Conversation history keeps the text receipt. The
 ship's Arvo event log retains the raw screenshot response.
 Other model routes receive a text notice that screenshot image input is
 unavailable and can inspect the page through Playwright.
+If the screenshot reply lacks a result, Harness returns the server's error
+message when available. A missing result without an error message or a
+non-object result produces `error: Invalid browser screenshot reply.`
 
 For a synthetic login, ask the bot to mark the login inputs and use
 `browser_secure_entry` from the owner's DM. Messenger opens the returned
@@ -661,6 +669,22 @@ Missing acknowledgements stay
 uncertain. Untracked notices and operator reconciliation are outside this
 measure. Each unhealthy run links to its Tempo trace.
 
+The release panels break down hand turns by surface and speaker, tool recovery
+and browser results. The speaker comes from the Tlon hand observation. A
+scheduled turn always has the system role. `harness_commit` on settled runs
+comes from the Harness desk's `commit.txt`, stamped at publication. Local
+builds report `unknown`. The separate `commit` field is stamped by Groups.
+
+Scheduled failure counts include notices that were successfully delivered.
+Authentication failures with zero recorded model attempts are grouped by ship
+and Harness build. Check the scheduled session's provider credentials and
+available fallbacks first. A missing credential can stop a run before a request
+is routed. The counter alone cannot identify the credential or prove expiry.
+
+Run `node tests-js/release-dashboard.mjs` with an empty disposable Loki on
+loopback port 3100. It writes synthetic events and checks all panel queries,
+including a retry, a missing acknowledgement and a delivered failure notice.
+
 The in-flight table refreshes every five seconds. It shows the oldest open
 turns first, with age measured from input acceptance. A queued hand input,
 a dispatched model request, a tool batch, a reply waiting for the Messenger
@@ -675,6 +699,40 @@ start delay measures the interval from the scheduled due time to admission
 on the ship, including a late wake. It appears once the scheduler admits the
 prompt.
 
+To investigate a late prompt, filter Loki by `schedule`. Compare the
+`occurrence` on `harness.schedule.started` across starts. The same schedule
+and due time produce the same occurrence even if a second admission gets a
+new trace. Compare `due_ms` with the scheduler's shared `wake_ms` and
+`started_ms`. The wake reason distinguishes a timer from maintenance during
+another event. Look for `previous_input`, `previous_admitted_ms` when still
+in the ledger, and `next_due_ms` when the schedule remains active.
+
+`harness.schedule.deferred` reports a stopped adapter, busy run or full
+ledger once per change in blocker or due time. `harness.schedule.changed`
+records prompt creation, edits, state changes and deletion. Check the same
+ship's `harness.scheduler.loaded` for the first poll after reloading saved
+schedules or a committed restore. It counts active and already due jobs, including
+reminders. `default_preflight_passed` records the same local check on the
+ship defaults as the heartbeat's `provider_configured`. OpenRouter can pass
+this check without a key. A run can also select a different credential.
+
+Follow the trace ID into Tempo for credential diagnostics. A
+`harness.credential.failed` child span gives the provider, model, credential
+slot, fallback reason and local error text. A `preflight` failure can occur
+before any model attempt. A `renewal` failure includes the HTTP status
+when a response arrived. Both remain visible when a backup model succeeds.
+Failed turns and model requests include a safe failure message, stage,
+fingerprint and HTTP status when known. On a 401 or 403, `auth_hint` records
+a recognized marker for an invalid key, expired token or insufficient scope.
+Tool errors include a fingerprint
+so repeated failures can be grouped without sending tool output.
+
+These diagnostic fields travel only on spans to the OTEL endpoint configured
+in `%logs`. Restrict trace access at the collector and in Grafana. The
+companion logs also go to PostHog and omit the diagnostic fields. Keep
+arbitrary provider bodies, credentials, headers, prompts and model reasoning
+out of both paths.
+
 The model attempts panel groups requests by provider, model, route and outcome.
 The first dispatched request is `initial`, including when a candidate was
 skipped before dispatch because it lacked credentials. A 402 appears as
@@ -682,7 +740,32 @@ skipped before dispatch because it lacked credentials. A 402 appears as
 on the `fallback` route. Retrying without rejected images keeps the original
 route label and records both attempts. Each `harness.model.attempt` span and
 record includes its elapsed time and, when the provider reported usage, its
-`prompt_tokens` and `completion_tokens`.
+`prompt_tokens` and `completion_tokens`. OpenRouter attempts retain
+`provider=openrouter` and include `inference_provider` when OpenRouter
+identifies the upstream provider in the response.
+
+Use `request_kind` to separate `turn` and `compaction`. The dispatch records
+`estimated_input_tokens` as the outgoing JSON body size divided by four,
+rounded up. This includes tool definitions and any encoded media. The
+admission check can instead use the last reported usage plus new history.
+On turns, `pruned_bytes` measures the tool text saved beyond previews, before
+JSON escaping. It is omitted if the session changed during the request.
+
+Provider-reported `cache_read_tokens` and `cache_write_tokens` are optional.
+A missing field means unknown. Zero is an observation. `uncached_input_tokens`
+is native Anthropic ordinary input, or total input less reads for Chat and
+Responses (which can include writes). Use `prompt_tokens` for the full
+context footprint. Never add reads or writes to that total. OpenRouter
+`cost_usd` is the reported cost of the attempt.
+
+Run `just test-js '^prompt-cache-conformance$'` to compare the message bytes
+and shared prefix of successive requests with the same previews kept or
+pruned. The local provider measures prefix changes only. For live comparisons
+hold model, upstream, workload and warm-up fixed. Compare the sum of reads
+divided by the sum of prompt tokens on attempts reporting both. Sum costs
+over all attempts, including summaries, retries and failed tasks, then divide
+by completed tasks. Report missing cost coverage, end-to-end latency and the
+fraction of tasks hitting a context limit alongside that figure.
 
 When a model request fails, the attempt records the routing decision in
 `fallback_decision` (`taken`, `skipped`, or `retry_without_images`). For example,
@@ -694,18 +777,66 @@ are rejected, the reason describes the last rejection, such as
 try another model does not predict whether that request will succeed.
 
 Each `harness.tool.execution` span and record includes its elapsed time,
-active `model`, and `subtool` for known Tlon actions and ordinary Kernel
-browser calls through the `kernel-browser` registration. Other MCP calls and
+active `model`, and `subtool` for known Tlon actions and allowlisted Kernel
+operations through the direct registration or the registered local MCP
+proxy, including wrapped calls. Other MCP calls and
 unknown actions share the label `unknown`. Errors include an allowlisted
-`error_kind` and, for a missing action, `arg=action`.
+`error_kind`. A missing action reports `arg=action`. For Tlon validation
+errors, `arg` identifies the field when the diagnostic starts with a known
+missing or invalid argument prefix. Only fixed field names are emitted.
+Unrecognized names, argument values and error text are excluded.
 `harness.run.settled` and the root `harness.turn` span also carry `surface`
 (`dm`, `group`, `thread`, `club`, `acp`, `internal`), `actor_role` (`owner`,
 `member`, `peer`, `subagent`, `system`), `is_subagent`, rolled-up
 `total_prompt_tokens`, `total_completion_tokens`, `model_attempts`,
 `tool_errors`, and `tool_recovery` (`none`, `self_recovered`, `abandoned`,
 `repeated_abandoned`, `terminal`). A turn counts as `self_recovered` when every
-tool and subtool pair that failed later succeeded in the same turn. This
-heuristic cannot establish that the later call solved the original problem.
+identified tool and subtool pair that failed later succeeded in the same
+turn. An unknown operation cannot establish recovery. Browser retries must
+also match the hashed session when present. This heuristic cannot establish
+that the later call solved the original problem.
+
+#### Browser telemetry
+
+Use `trace_id` to follow a turn and `browser_session` to follow a browser
+across turns on one ship. The latter hashes the session handle from the
+create receipt or a later call. It is absent when the handle is unavailable.
+A session can span multiple user requests. A turn can use several sessions.
+
+- `harness.run.stage.waiting_on_tool` and `harness.tool.execution` carry
+  `browser_operation`, `browser_family` and `browser_route` (`direct`, `local`
+  or `tlon`) for recognized calls. Waiting starts when the model asks for
+  the tool, even if the head then refuses it. Filter creation latency to
+  `browser_session_create` and group action latency by operation.
+- `browser_result` distinguishes `ok`, `http-error`, `rpc-error`, `tool-error`
+  (MCP `isError`), `error`, `cancelled`, `uncertain`, `unknown` and `returned`.
+  An unreadable envelope or one over 256 KiB yields `unknown`. MCP tool results
+  require a `content` array and a boolean `isError` when present. Violations
+  yield `unknown` and leave earlier errors unresolved. The computer
+  projection strips the original envelope and hand tools can return an
+  owner's decision. Their ordinary receipts yield `returned`, which cannot
+  demonstrate recovery. Use the hand's decision for the actual handoff outcome.
+- `%harness-tlon` emits `harness.browser.handoff` at request, card
+  acknowledgement when applicable, and resolution. Join `browser_handoff`
+  to the corresponding tool execution. `duration_ms` is cumulative from
+  receipt of the request. Compare the accepted card with resolution to
+  separate preparation from time waiting for the owner and polling.
+  `browser_phase` identifies where the hand was in the protocol. Filter
+  `stage=resolved` before counting outcomes such as `filled`, `approved`,
+  `shared`, `cancelled`, `expired`, `failed` or `uncertain`. Sharing confirms
+  the card acknowledgement only. Approval does not confirm a purchase.
+- Only browser turns add `browser_calls` and `browser_handoffs` (requested
+  calls), `browser_errors` (failed receipts), `browser_unresolved` (distinct
+  operation/session pairs still missing a confirmed retry) and
+  `browser_unknown` (unknown or uncertain receipts) to `harness.run.settled`
+  and the root span. Settlement replays the journal against the current MCP
+  registry, so a registry change mid-turn can affect attribution. Duration
+  and token totals cover the whole turn. A normal reply, session release or
+  absence of tool errors cannot establish that the user's task succeeded.
+
+Browser telemetry excludes raw session and request handles, URLs, scripts,
+page text, screenshots, form values and wallet details. Keep hashes in
+structured fields, outside metric labels.
 
 When the ship observed the full turn, the settlement and root span split out
 `queue_ms` before execution, `model_ms` across all model requests including

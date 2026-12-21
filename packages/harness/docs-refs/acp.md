@@ -45,7 +45,7 @@ hands use the same command interpreter; adapters do not implement command logic.
 | `/models <provider> [page\|all]` | List the provider's models as the `<provider>/<id>` strings `/model` takes, sorted by id, 20 per page (pages 1 to 1,000,000), or all of them in one reply. Refused while zero data retention is on and the provider named is not OpenRouter, as `/model` would refuse its models. The catalog is the one selecting the provider would use. Only conversation hands can deliver the list; an ACP prompt or the local UI gets a refusal and can use `harness/provider/models`. |
 | `/zdr` | Show whether the next request requires zero data retention and whose setting asks for it. |
 | `/zdr on` / `/zdr off` | Require zero data retention for this conversation, or stop requiring it. `/zdr on` is refused when the model the conversation would use next is not on OpenRouter; `/zdr off` is not. When the defaults or the conversation's source require it, `/zdr off` says that requests here still do. |
-| `/context` | Inspect the encoded-request estimate, input/output budgets, retained context and compaction usage. |
+| `/context`, `/context long`, `/context default` | Inspect the estimate, budgets and compaction usage. The owner can switch between the full model window and the default working window. |
 | `/compact` | Summarize older complete exchanges through the configured summary route; retain the recent turn and full transcript. |
 | `/new` | Start a new session in this conversation: later requests carry no earlier message or checkpoint. Settings, memory, schedules and the full transcript are kept. See [starting a new session](context-and-memory.md#starting-a-new-session). |
 | `/memory [query]` | Inspect or search the memories this conversation sees. |
@@ -174,10 +174,11 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/tools`
 - `harness/skills` — names and descriptions of saved shared skills. This list
   can be empty even when a [Tlon turn](tlon.md#tlon-instructions-and-the-product-guide)
-  includes the built-in product guide or browser skills. The model uses
-  `read_skill` to read skills in its current catalog. When this list is empty,
-  `harness_admin` adds a `note` alongside the model's `result` explaining where
-  to read built-ins. The editor still receives the saved skills array.
+  includes the built-in product guide, browser or document inspector skills.
+  The model uses `read_skill` to read skills in its current catalog. When this
+  list is empty, `harness_admin` adds a `note` alongside the model's `result`
+  explaining where to read built-ins. The editor still receives the saved
+  skills array.
   A saved skill takes precedence over a built-in with the same name.
 - `harness/skill` — read one saved shared skill by `name`, including instructions and revision.
 - `harness/skill/save` — owner save with `name`, `desc`, `body`, and `revision`.
@@ -305,7 +306,12 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/hand`
 - `harness/cron` — optional `{binding}`; shared jobs across hands.
   `initialize` advertises `_meta["harness/cron"]` version 1 with capabilities
-  `prompt`, `reminder`, `silent` and `tool-limit`. With `silent`, a prompt job takes
+  `prompt`, `reminder`, `silent`, `tool-limit` and `context-mode`. With
+  `context-mode`, new recurring prompts accept `args.contextMode` of
+  `isolated` (default) or `continuous`. Connected runners require continuous
+  history. Edits preserve the mode while a job stays recurring. Changing to
+  a one-time job clears the mode and checkpoint. Changing to recurring uses
+  the creation default for the run's current route. With `silent`, a prompt job takes
   a `deliveryMode` of `announce` or `none`. See [scheduling](scheduling.md).
 - `harness/cron/add` — `{id, binding, actor, kind, args}`; idempotent bounded job creation.
   With `tool-limit`, this method accepts an optional `args.toolLimit` array
@@ -481,7 +487,7 @@ provider is selected.
 With a named MCP grant such as `{"mcp":"calendar"}`,
 `list_mcp_servers` discovers granted, enabled IDs and names without exposing
 URLs or headers. A turn with a hand's reference also lists them; an ACP
-session's turns carry none. The bot uses `list_mcp_tools` and `call_mcp_tool` with those IDs.
+session's turns carry none. The bot uses `list_mcp_tools`, `describe_mcp_tool` and `call_mcp_tool` with those IDs.
 Discovery reads the current registry on demand; registering a server alone
 does not grant access. See [MCP configuration](integrations.md#mcp-client-configuration).
 

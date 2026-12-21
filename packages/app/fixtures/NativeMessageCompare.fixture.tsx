@@ -31,6 +31,7 @@ import {
 } from '../ui/components/Channel/NativeMessageList/nativeRowPresses';
 import { useNativeBrowserCards } from '../ui/components/Channel/NativeMessageList/nativeBrowserCards';
 import { PostBlockSeparator } from '../ui/components/Channel/Scroller';
+import { buildConversationRows } from '../ui/components/Channel/conversationRows';
 import { getPostRowPlacement } from '../ui/components/Channel/postRowPlacement';
 import { resolveContactNameProps } from '../ui/components/contactNameResolver';
 import { NowPlayingProvider } from '../ui/contexts/nowPlaying';
@@ -918,6 +919,7 @@ function useTopInset() {
 function ReactRows({ screen }: { screen: number }) {
   const top = useTopInset();
   const { posts, firstUnreadId, unreadCount, highlightId } = screens[screen];
+  const rows = buildConversationRows({ posts, heldBack: null, firstUnreadId });
   return (
     <ScrollView
       flex={1}
@@ -926,20 +928,18 @@ function ReactRows({ screen }: { screen: number }) {
         paddingHorizontal: getTokens().space.m.val,
       }}
     >
-      {posts.map((post, index) => {
-        const placement = getPostRowPlacement({
-          post,
-          previous: posts[index - 1] ?? null,
-          firstUnreadId,
-        });
+      {rows.map((row) => {
+        if (row.kind !== 'post') return null;
+        const { post, opensDay } = row;
+        const placement = getPostRowPlacement(row, { firstUnreadId });
         // As Scroller's ScrollerItem lays a row out.
-        const divider = placement.isFirstUnread ? (
+        const divider = row.opensUnread ? (
           <ChannelDivider
             post={post}
             unreadCount={unreadCount ?? 0}
-            isFirstPostOfDay={placement.isFirstPostOfDay}
+            isFirstPostOfDay={opensDay}
           />
-        ) : placement.isFirstPostOfDay ? (
+        ) : opensDay ? (
           <ChannelDivider unreadCount={0} post={post} />
         ) : null;
         return (
@@ -1047,17 +1047,20 @@ function NativeRows({ screen }: { screen: number }) {
   const [cache] = useState(createNativeMessageRowCache);
   const rows = useMemo(
     () =>
-      buildNativeMessageRows(posts, {
-        firstUnreadId,
-        unreadCount,
-        resolveName,
-        currentUserId: '~zod',
-        lookupReference,
-        lookupCards,
-        lookupFeedback,
-        isRevealed,
-        cache,
-      }),
+      buildNativeMessageRows(
+        buildConversationRows({ posts, heldBack: null, firstUnreadId }),
+        {
+          firstUnreadId,
+          unreadCount,
+          resolveName,
+          currentUserId: '~zod',
+          lookupReference,
+          lookupCards,
+          lookupFeedback,
+          isRevealed,
+          cache,
+        }
+      ),
     [
       posts,
       firstUnreadId,
