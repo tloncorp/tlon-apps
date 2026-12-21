@@ -330,15 +330,15 @@ export function trackedPokeRequest<E extends PokeReg, S extends SubscribeReg>(
     assertGuard(entry);
     assertGuard(watch);
     const upgraded = venterUpgradeFor(entry);
-    if (upgraded) {
-      assertGuard(upgraded);
-      return sendVenterAction(upgraded, json).then(() => undefined);
-    }
+    if (upgraded) assertGuard(upgraded);
+    // The host's answer says the action was accepted. Callers go on to read
+    // what it changed, so they still wait for the event that carries it.
     return trackedPoke<T, R>(
       { app: entry.agent, mark: entry.mark, json },
       { app: watch.agent, path: fillPath(watch, watchParams) },
       predicate,
-      ...config
+      config[0],
+      upgraded ? () => sendVenterAction(upgraded, json) : undefined
     );
   };
 }

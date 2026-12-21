@@ -159,7 +159,7 @@ describe('venter client helpers', () => {
     expect(trackedPokeMock).toHaveBeenCalledTimes(1);
     expect(requestJsonMock).not.toHaveBeenCalled();
 
-    // 12.6.0+ desk: routes both over HTTP venter without touching poke/trackedPoke
+    // 12.6.0+ desk: routes plain pokes over HTTP venter
     setDeskSupportsVenter(true);
     await pokeRequest(groups.action)({ leave: '~zod/test' } as never);
     expect(requestJsonMock).toHaveBeenCalledWith(
@@ -169,11 +169,19 @@ describe('venter client helpers', () => {
       { reauthStatuses: VENTER_AUTH_FAILURE_STATUSES }
     );
 
+    // a tracked action is sent over HTTP, and still waits for its event
+    const predicate = () => true;
     await trackedPokeRequest(channels.action, channels.updates)(
       { pin: [] } as never,
       {},
-      () => true
+      predicate
     );
+    expect(pokeMock).toHaveBeenCalledTimes(1);
+    expect(trackedPokeMock).toHaveBeenCalledTimes(2);
+    const [, endpoint, passed, , send] = trackedPokeMock.mock.calls[1];
+    expect(endpoint).toEqual({ app: 'channels', path: '/v4' });
+    expect(passed).toBe(predicate);
+    await send();
     expect(requestJsonMock).toHaveBeenCalledWith(
       '/channels/~/v1',
       'POST',
@@ -181,6 +189,16 @@ describe('venter client helpers', () => {
       { reauthStatuses: VENTER_AUTH_FAILURE_STATUSES }
     );
     expect(pokeMock).toHaveBeenCalledTimes(1);
-    expect(trackedPokeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats an action its host has not answered yet as sent', async () => {
+    setDeskSupportsVenter(true);
+    requestJsonMock.mockResolvedValue({
+      id: '0v1.23456.789ab',
+      body: { pending: 'sending' },
+    });
+    await expect(
+      pokeRequest(groups.action)({ leave: '~zod/test' } as never)
+    ).resolves.toBeUndefined();
   });
 });

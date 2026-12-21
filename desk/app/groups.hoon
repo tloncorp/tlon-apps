@@ -146,7 +146,7 @@
 ::
 %-  %-  agent:neg
     :+  notify=&
-      [~.groups^%3 ~ ~]
+      (my ~.groups^%3 [protocol:venter %1] ~)
     %-  my
     :~  %groups^[~.groups^%3 ~ ~]
         %channels^[~.channels^%4 ~ ~]
@@ -612,6 +612,7 @@
     ::  serve /apps/groups/~/v1 venter HTTP API; redirect everything else
     ::  back into the web app.
     ::
+    ?>  =(our.bowl src.bowl)
     =+  !<([id=@ta req=inbound-request:eyre] vase)
     =/  vres
       %.  [id req ~['apps' 'groups' '~' 'v1'] authenticated:venter a-groups:v11:dejs:gj]
@@ -1192,6 +1193,30 @@
     (host-settle:ve who rid bod)
   =.  reqs  vst
   (emit-venter vcards)
+::  +venter-await: watch for the host's answer to a request we poke it with.
+::
+++  venter-await
+  |=  [rid=request-id:venter =dock]
+  ^+  cor
+  =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+    (await:ve rid dock venter-timeout)
+  =.  reqs  vst
+  (emit-venter vcards)
+::  +venter-probe: learn whether a host answers requests, for the next one.
+::
+++  venter-probe
+  |=  =dock
+  ^+  cor
+  =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+    (probe:ve dock)
+  =.  reqs  vst
+  (emit-venter vcards)
+::  +venter-timeout: how long an http request waits on a remote host.
+::
+::  past this the client is told the request is still pending, as it would
+::  have assumed of a plain poke.
+::
+++  venter-timeout  ~s15
 ::  +venter-dispatch-action: run a local or remote group action and settle rid.
 ::
 ++  venter-dispatch-action
@@ -1221,16 +1246,9 @@
     =/  cmd=c-groups:v11:gv  [%group flag `c-group:g`a-group.a-groups]
     ?:  =(p.flag our.bowl)
       (venter-run-command our.bowl rid cmd &)
-    =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
-      %:  forward:ve
-          rid
-          [p.flag server]
-          [%group-venter-command-1 !>([rid cmd])]
-          (host-path:venter our.bowl rid)
-          default-timeout:venter
-      ==
-    =.  reqs  vst
-    (emit-venter vcards)
+    =<  go-abet
+    %-  go-send-request:(go-abed:go-core flag)
+    [rid /command/[-.a-group.a-groups] `c-group:g`a-group.a-groups]
   ==
 ::  +venter-run-command: validate and execute a group command, settling rid.
 ::
@@ -1675,7 +1693,7 @@
   ^+  cor
   ~|  `wire`pole
   ?+    pole  ~|(bad-agent-take+pole !!)
-      [%~.~ %venter %req *]
+      [%~.~ %venter *]
     =/  vres  (on-agent:ve pole sign)
     ?-    -.vres
         %pass  cor
@@ -1821,8 +1839,8 @@
   ?+  pole  ~|(bad-arvo-take/pole !!)
       [%eyre %venter ~]  cor
   ::
-      [%~.~ %venter %req *]
-    =/  vres  (on-arvo:ve pole sign %fail)
+      [%~.~ %venter *]
+    =/  vres  (on-arvo:ve pole sign %pending)
     ?:  ?=(%pass -.vres)  cor
     =.  reqs  st.vres
     (emit-venter cards.vres)
@@ -4063,6 +4081,25 @@
     =/  =^wire  (weld go-area wire)
     =/  =rail  group-command+`c-groups:g`[%group flag c-group]
     (emit %pass wire %agent [p.flag server] %poke rail)
+  ::  +go-send-request: send command to the group host, settling rid
+  ::
+  ::    a request is sent as one only to a host known to answer it, and on
+  ::    the wire that command always goes out on. a host a release behind
+  ::    gets the command it knows, and the request settles as soon as that
+  ::    is sent.
+  ::
+  ++  go-send-request
+    |=  [rid=request-id:venter =wire =c-group:g]
+    ~>  %spin.['go-send-request']
+    ^+  go-core
+    =/  host=dock  [p.flag server]
+    ?.  (answers:ve host)
+      =.  cor  (venter-probe:(venter-finish our.bowl rid [%ok ~] &) host)
+      (go-send-command wire c-group)
+    =.  cor  (venter-await rid host)
+    =/  =^wire  (weld go-area wire)
+    =/  =rail  [%group-venter-command-1 rid `c-groups:g`[%group flag c-group]]
+    (emit %pass wire %agent host %poke rail)
   ::  +go-a-navigation: process navigation action
   ::
   ++  go-a-navigation

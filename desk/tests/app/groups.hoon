@@ -2,7 +2,7 @@
 ::
 /-  g=groups, gv=groups-ver, cv=channels-ver, meta, s=story
 /+  *test, *test-negotiate-agent
-/+  gc=groups-conv
+/+  gc=groups-conv, venter
 /=  groups-agent  /app/groups
 |%
 ::NOTE  do not adjust agent name, as this will break lib-negotiate.
@@ -1283,4 +1283,63 @@
             full-count=member-count.full-ui
         ==
   !>([light-seats=15 light-count=21 full-seats=21 full-count=21])
+::
+++  rid-1  `request-id:venter`0v1.11111
+++  rid-2  `request-id:venter`0v2.22222
+++  host  `dock`[~zod my-agent]
+++  meta-wire  (weld go-area /command/meta)
+++  is-answer
+  |=  res=(response:venter (body:venter ~))
+  (is-fact (local-path:venter id.res) %group-venter-response-1 res)
+++  do-venter-meta
+  |=  [rid=request-id:venter title=@t]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  ~  bind:m  (wait ~m1)
+  =/  =a-groups:v11:gv  [%group my-flag %meta [title '' '' '']]
+  ((do-as ~dev) (do-poke group-venter-action-1+!>([rid a-groups])))
+::  a host that has not said it answers requests gets the command every
+::  release understands, on the usual wire, and is asked for next time
+::
+++  test-venter-command-to-unknown-host
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  do-groups-init
+  ;<  *  bind:m  do-join-group
+  ;<  caz=(list card)  bind:m  (do-venter-meta rid-1 'one')
+  ;<  ~  bind:m  (ex-some "legacy command" caz (is-poke meta-wire host %group-command))
+  ;<  ~  bind:m  (ex-none "request" caz (is-poke meta-wire host %group-venter-command-1))
+  ;<  ~  bind:m  (ex-some "ok" caz (is-answer rid-1 %ok ~))
+  ;<  ~  bind:m
+    %^  ex-some  "probe"  caz
+    (is-watch (probe-wire:venter host) host /~/negotiate/version/[protocol:venter])
+  ;<  *  bind:m  (do-agent (probe-wire:venter host) host %watch-ack `~['no'])
+  ;<  caz=(list card)  bind:m  (do-venter-meta rid-2 'two')
+  ;<  ~  bind:m  (ex-some "legacy command" caz (is-poke meta-wire host %group-command))
+  ;<  ~  bind:m  (ex-some "ok" caz (is-answer rid-2 %ok ~))
+  %^  ex-none  "probe"  caz
+  (is-watch (probe-wire:venter host) host /~/negotiate/version/[protocol:venter])
+::  a host that answers gets the request on the same wire as the plain
+::  command, and its answer settles the request
+::
+++  test-venter-command-to-answering-host
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  do-groups-init
+  ;<  *  bind:m  do-join-group
+  ;<  *  bind:m  (do-venter-meta rid-1 'one')
+  ;<  *  bind:m  (do-agent (probe-wire:venter host) host %watch-ack ~)
+  ;<  caz=(list card)  bind:m  (do-venter-meta rid-2 'two')
+  ;<  ~  bind:m  (ex-some "request" caz (is-poke meta-wire host %group-venter-command-1))
+  ;<  ~  bind:m  (ex-none "legacy command" caz (is-poke meta-wire host %group-command))
+  ;<  ~  bind:m
+    %^  ex-some  "answer watch"  caz
+    (is-watch (watch-wire:venter host rid-2) host (host-path:venter ~dev rid-2))
+  ;<  ~  bind:m  (ex-none "early answer" caz (is-answer rid-2 %ok ~))
+  =/  no=(response:venter (body:venter ~))
+    [rid-2 %error %not-authorized 'not authorized']
+  ;<  caz=(list card)  bind:m
+    %^  do-agent  (watch-wire:venter host rid-2)  host
+    [%fact %group-venter-response-1 !>(no)]
+  (ex-some "host's answer" caz (is-answer no))
 --

@@ -163,33 +163,32 @@
     (expect-eq !>(&) !>((~(has by requests.st6) 0v3)))
   ==
 ::
-++  test-forward-poke-ack-and-fact-lifecycle
+++  test-await-fact-lifecycle
   =/  b=bowl:gall  (mk-bowl ~zod ~zod t0 0v1)
   =/  st=(state:venter bod-val)  *(state:venter bod-val)
   =^  *  st  (track:(mk-eng b st) rid-a `'e1')
-  =^  fcards  st
-    (forward:(mk-eng b st) rid-a [~bus %remote] [%noun !>(%cmd)] /v1/request/~zod/0v1 ~m2)
-  =/  ack-res
-    (on-agent:(mk-eng b st) (poke-wire:venter [~bus %remote] rid-a) [%poke-ack ~])
-  ?>  ?=(%done -.ack-res)
-  =/  rec=(incoming:venter bod-val)  (~(got by requests.st.ack-res) rid-a)
+  =^  acards  st  (await:(mk-eng b st) rid-a [~bus %remote] ~s15)
+  =/  watch=card:agent:gall
+    :*  %pass  (watch-wire:venter [~bus %remote] rid-a)
+        %agent  [~bus %remote]  %watch  (host-path:venter ~zod rid-a)
+    ==
+  =/  timer=card:agent:gall
+    [%pass (wake-wire:venter [~bus %remote] rid-a) %arvo %b %wait (add t0 ~s15)]
   =/  fact-res
-    (on-agent:(mk-eng b st.ack-res) (watch-wire:venter [~bus %remote] rid-a) [%fact %noun !>(%ans)])
+    (on-agent:(mk-eng b st) (watch-wire:venter [~bus %remote] rid-a) [%fact %noun !>(%ans)])
   ?>  ?=(%fact -.fact-res)
   ;:  weld
-    (expect-eq !>(3) !>((lent fcards)))
-    (expect-eq !>(%acked) !>(poke-status.rec))
+    (expect-eq !>(`(list card:agent:gall)`~[watch timer]) !>(acards))
     (expect-eq !>(rid-a) !>(id.fact-res))
     (expect-eq !>(|) !>((~(has by pending.st.fact-res) rid-a)))
   ==
 ::
-++  test-forward-kick-and-timeout-modes
+++  test-await-kick-and-timeout-modes
   =/  b=bowl:gall  (mk-bowl ~zod ~zod t0 0v1)
   ::  %kick while pending abandons with error
   =/  st=(state:venter bod-val)  *(state:venter bod-val)
   =^  *  st  (track:(mk-eng b st) rid-a `'e1')
-  =^  *  st
-    (forward:(mk-eng b st) rid-a [~bus %remote] [%noun !>(%cmd)] /p ~m2)
+  =^  *  st  (await:(mk-eng b st) rid-a [~bus %remote] ~m2)
   =/  kres
     (on-agent:(mk-eng b st) (watch-wire:venter [~bus %remote] rid-a) [%kick ~])
   ?>  ?=(%done -.kres)
@@ -197,20 +196,106 @@
   ::  %pending timeout answers HTTP with %pending and keeps pending live
   =/  stp=(state:venter bod-val)  *(state:venter bod-val)
   =^  *  stp  (track:(mk-eng b stp) rid-b `'e2')
-  =^  *  stp
-    (forward:(mk-eng b stp) rid-b [~bus %remote] [%noun !>(%cmd)] /p ~m2)
+  =^  *  stp  (await:(mk-eng b stp) rid-b [~bus %remote] ~m2)
   =/  wres
     (on-arvo:(mk-eng b stp) (wake-wire:venter [~bus %remote] rid-b) [%behn %wake ~] %pending)
   ?>  ?=(%done -.wres)
   =/  rec-p=(incoming:venter bod-val)  (~(got by requests.st.wres) rid-b)
+  ::  a late answer still settles the request the client was told is pending
+  =^  *  st.wres  (settle:(mk-eng b st.wres) rid-b [%ok 'late'])
+  =/  rec-l=(incoming:venter bod-val)  (~(got by requests.st.wres) rid-b)
   ;:  weld
     (expect-eq !>(|) !>((~(has by pending.st.kres) rid-a)))
     (expect-eq !>(~) !>(http-id.rec-k))
     (expect-eq !>(&) !>(?=([~ %error %unknown *] result.rec-k)))
-    (expect-eq !>(&) !>((~(has by pending.st.wres) rid-b)))
+    (expect-eq !>(`200) !>((http-code cards.wres)))
     (expect-eq !>(~) !>(http-id.rec-p))
     (expect-eq !>(&) !>(?=([~ %pending %sending] result.rec-p)))
+    (expect-eq !>(&) !>(?=([~ %ok %late] result.rec-l)))
+    (expect-eq !>(|) !>((~(has by pending.st.wres) rid-b)))
   ==
+::  a host that never answers is given up on, so its subscription closes
+::
+++  test-sweep-pending
+  =/  b=bowl:gall  (mk-bowl ~zod ~zod t0 0v1)
+  =/  st=(state:venter bod-val)  *(state:venter bod-val)
+  =^  *  st  (track:(mk-eng b st) rid-a ~)
+  =^  *  st  (await:(mk-eng b st) rid-a [~bus %remote] ~s15)
+  =/  wres
+    (on-arvo:(mk-eng b st) (wake-wire:venter [~bus %remote] rid-a) [%behn %wake ~] %pending)
+  ?>  ?=(%done -.wres)
+  =/  later=bowl:gall  (mk-bowl ~zod ~zod (add t0 ~h25) 0v2)
+  =^  cards  st  (track:(mk-eng later st.wres) rid-b ~)
+  =/  leave=card:agent:gall
+    [%pass (watch-wire:venter [~bus %remote] rid-a) %agent [~bus %remote] %leave ~]
+  ;:  weld
+    (expect-eq !>(`(list card:agent:gall)`~[leave]) !>(cards))
+    (expect-eq !>(|) !>((~(has by pending.st) rid-a)))
+  ==
+::  a host is asked once whether it answers, and not sent requests until
+::  it says so. a host that nacked is asked again later, as it may upgrade
+::
+++  test-probe
+  =/  b=bowl:gall  (mk-bowl ~zod ~zod t0 0v1)
+  =/  bus=dock  [~bus %remote]
+  =/  st=(state:venter bod-val)  *(state:venter bod-val)
+  =/  ask=card:agent:gall
+    [%pass (probe-wire:venter bus) %agent bus %watch /~/negotiate/version/venter]
+  =/  unknown=?  (answers:(mk-eng b st) bus)
+  =^  first  st  (probe:(mk-eng b st) bus)
+  =^  again  st  (probe:(mk-eng b st) bus)
+  =/  waiting=?  (answers:(mk-eng b st) bus)
+  ::  an older host nacks
+  =/  no  (on-agent:(mk-eng b st) (probe-wire:venter bus) [%watch-ack `~['no']])
+  ?>  ?=(%done -.no)
+  =/  refused=?  (answers:(mk-eng b st.no) bus)
+  =^  soon  st.no  (probe:(mk-eng b st.no) bus)
+  =/  later=bowl:gall  (mk-bowl ~zod ~zod (add t0 ~d1) 0v2)
+  =^  retry  st.no  (probe:(mk-eng later st.no) bus)
+  ::  a current host acks, and we stop watching
+  =/  yes  (on-agent:(mk-eng later st.no) (probe-wire:venter bus) [%watch-ack ~])
+  ?>  ?=(%done -.yes)
+  =/  leave=card:agent:gall
+    [%pass (probe-wire:venter bus) %agent bus %leave ~]
+  =^  known  st.yes  (probe:(mk-eng later st.yes) bus)
+  ;:  weld
+    (expect-eq !>(|) !>(unknown))
+    (expect-eq !>(`(list card:agent:gall)`~[ask]) !>(first))
+    (expect-eq !>(~) !>(again))
+    (expect-eq !>(|) !>(waiting))
+    (expect-eq !>(|) !>(refused))
+    (expect-eq !>(~) !>(soon))
+    (expect-eq !>(`(list card:agent:gall)`~[ask]) !>(retry))
+    (expect-eq !>(`(list card:agent:gall)`~[leave]) !>(cards.yes))
+    (expect-eq !>(&) !>((answers:(mk-eng later st.yes) bus)))
+    (expect-eq !>(~) !>(known))
+    (expect-eq !>(&) !>((answers:(mk-eng b st) [~zod %remote])))
+  ==
+::  eyre's watch for the response must be accepted locally and rejected from
+::  foreign ships so remote peers cannot eavesdrop on held-open responses
+::
+++  test-http-response-watch
+  =/  b=bowl:gall  (mk-bowl ~zod ~zod t0 0v1)
+  =/  res  (on-watch:(mk-eng b *(state:venter bod-val)) /http-response/'eyre-1')
+  ?>  ?=(%done -.res)
+  =/  bf=bowl:gall  (mk-bowl ~zod ~bus t0 0v1)
+  =/  foreign=(each * tang)
+    (mule |.((on-watch:(mk-eng bf *(state:venter bod-val)) /http-response/'eyre-1')))
+  ;:  weld
+    (expect-eq !>(~) !>(cards.res))
+    (expect-eq !>(%|) !>(-.foreign))
+  ==
+::  a foreign ship poking a request it built itself is rejected before dispatch
+::
+++  test-http-foreign-src-rejected
+  =/  b=bowl:gall  (mk-bowl ~zod ~bus t0 0v1)
+  =/  req-body=@t
+    (en:json:html (frond:enjs:format 'action' (frond:enjs:format 'msg' s+'hi')))
+  =/  got=(each * tang)
+    %-  mule  |.
+    %.  ['e1' (mk-req & %'POST' '/test/~/v1' `req-body) mount authenticated:venter dejs-act]
+    (handle-http:(mk-eng b *(state:venter bod-val)) act-val)
+  (expect-eq !>(%|) !>(-.got))
 ::
 ++  test-host-isolation-and-late-watch
   =/  b-bus=bowl:gall  (mk-bowl ~zod ~bus t0 0v1)

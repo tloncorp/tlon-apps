@@ -193,6 +193,8 @@
         =^subs:s
         =pimp:imp
         reqs=(state:venter venter-body)
+        ::  channels being created for a request, settled by +ca-take-create
+        creating=(map nest:cv request-id:venter)
     ==
   --
 =|  current-state
@@ -503,6 +505,7 @@
         subs.s
         pimp.s
         *(state:venter venter-body)
+        ~
     ==
   ::
   ++  state-18-to-19
@@ -875,7 +878,7 @@
           [%groups *]
         &(=(%groups dude) =(our.bowl sub-ship) =(/v1/groups path))
       ::
-          [%~.~ %venter %req *]
+          [%~.~ %venter *]
         &
       ::
           [=kind:c ship=@ name=@ %updates ~]
@@ -1040,7 +1043,7 @@
       (toggle-post toggle.a-channels)
     ?:  ?=(%join -.a-channel.a-channels)
       ca-abet:(ca-join:ca-core [nest group.a-channel]:a-channels)
-    ca-abet:(ca-a-channel:(ca-abed:ca-core nest.a-channels) a-channel.a-channels)
+    ca-abet:(ca-a-channel:(ca-abed:ca-core nest.a-channels) a-channel.a-channels ~)
   ::
       %channel-request-join
     ca-abet:(ca-join:ca-core p.rail)
@@ -1057,6 +1060,7 @@
       %unsafe
     ?+  p.cage.rail  ~|(bad-poke+mark !!)
         %handle-http-request
+      ?>  =(our.bowl src.bowl)
       =+  !<([id=@ta req=inbound-request:eyre] q.cage.rail)
       =/  vres
         %.  [id req ~['channels' '~' 'v1'] authenticated:venter a-channels:v10:dejs:cj]
@@ -1186,23 +1190,45 @@
     (settle:ve rid bod)
   =.  reqs  vst
   (emit-venter vcards)
-::  +venter-dispatch-action: run local channel action or forward to host server.
+::  +venter-await: watch for the host's answer to a request we poke it with.
+::
+++  venter-await
+  |=  [rid=request-id:venter =dock]
+  ^+  cor
+  =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+    (await:ve rid dock venter-timeout)
+  =.  reqs  vst
+  (emit-venter vcards)
+::  +venter-probe: learn whether a host answers requests, for the next one.
+::
+++  venter-probe
+  |=  =dock
+  ^+  cor
+  =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+    (probe:ve dock)
+  =.  reqs  vst
+  (emit-venter vcards)
+::  +venter-timeout: how long an http request waits on a remote host.
+::
+::  past this the client is told the request is still pending, as it would
+::  have assumed of a plain poke.
+::
+++  venter-timeout  ~s15
+::  +venter-dispatch-action: run a channel action, settling rid.
+::
+::  everything goes through the arms the plain %channel-action poke uses.
+::  rid only decides how the outcome is reported.
 ::
 ++  venter-dispatch-action
   |=  [rid=request-id:venter =a-channels:v10:cv]
   ^+  cor
   ?:  ?=(%create -.a-channels)
-    =/  cmd=c-channels:v10:cv  [%create create-channel.a-channels]
-    =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
-      %:  forward:ve
-          rid
-          [our.bowl server]
-          [%channel-venter-command-1 !>([rid cmd])]
-          (host-path:venter our.bowl rid)
-          default-timeout:venter
-      ==
-    =.  reqs  vst
-    (emit-venter vcards)
+    =*  create  create-channel.a-channels
+    =/  =nest:c  [kind.create our.bowl name.create]
+    ?:  (~(has by v-channels) nest)
+      (venter-settle rid [%error %conflict 'channel already exists'])
+    =.  creating  (~(put by creating) nest rid)
+    ca-abet:(ca-create:ca-core create)
   ?:  ?=(%pin -.a-channels)
     (venter-settle rid [%ok ~])
   ?:  ?=(%toggle-post -.a-channels)
@@ -1213,21 +1239,11 @@
     (venter-settle rid [%ok ~])
   ?.  (~(has by v-channels) nest.a-channels)
     (venter-settle rid [%error %not-found 'channel not found'])
+  =/  ca  (ca-abed:ca-core nest.a-channels)
   ?:  ?=(?(%leave %read %read-at %watch %unwatch) -.a-channel.a-channels)
-    =.  cor  ca-abet:(ca-a-channel:(ca-abed:ca-core nest.a-channels) a-channel.a-channels)
+    =.  cor  ca-abet:(ca-a-channel:ca a-channel.a-channels ~)
     (venter-settle rid [%ok ~])
-  =/  =nest:c  nest.a-channels
-  =/  cmd=c-channels:v10:cv  [%channel nest `c-channel:c`a-channel.a-channels]
-  =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
-    %:  forward:ve
-        rid
-        [ship.nest server]
-        [%channel-venter-command-1 !>([rid cmd])]
-        (host-path:venter our.bowl rid)
-        default-timeout:venter
-    ==
-  =.  reqs  vst
-  (emit-venter vcards)
+  ca-abet:(ca-a-channel:ca a-channel.a-channels `rid)
 ::
 ++  watch
   |=  =(pole knot)
@@ -1399,7 +1415,7 @@
       [%pimp ~]  cor
       [%logs ~]  cor
   ::
-      [%~.~ %venter %req *]
+      [%~.~ %venter *]
     =/  gall-sign=sign:agent:gall
       ?.  ?=(%fact -.sign)  sign
       [%fact (de-rail:guard rail.sign)]
@@ -1416,7 +1432,7 @@
       ?.  =(%channel-venter-response-1 p.cage.vres)
         cor
       =+  !<(res=(response:venter venter-body) q.cage.vres)
-      (venter-settle id.res body.res)
+      (venter-settle id.vres body.res)
     ==
   ::
       [%kiln *]
@@ -1811,8 +1827,8 @@
   ?+  pole  ~|(bad-arvo-take/pole !!)
       [%eyre %venter ~]  cor
   ::
-      [%~.~ %venter %req *]
-    =/  vres  (on-arvo:ve pole sign %fail)
+      [%~.~ %venter *]
+    =/  vres  (on-arvo:ve pole sign %pending)
     ?:  ?=(%pass -.vres)  cor
     =.  reqs  st.vres
     (emit-venter cards.vres)
@@ -2176,10 +2192,10 @@
   ::    host (for global things like posting a post).
   ::
   ++  ca-a-channel
-    |=  =a-channel:c
+    |=  [=a-channel:c rid=(unit request-id:venter)]
     ~>  %spin.['ca-a-channel']
     ?>  from-self
-    ?+  -.a-channel  (ca-send-command [%channel nest a-channel])
+    ?+  -.a-channel  (ca-send-command [%channel nest a-channel] rid)
       %join       !!  ::  handled elsewhere
       %leave      ca-leave
       ?(%read %read-at %watch %unwatch)  (ca-a-remark a-channel)
@@ -2192,6 +2208,8 @@
       ?:  ?&  ?=(%add -.c-post.a-channel)
               (~(has ju debounce) nest sent.essay.c-post.a-channel)
           ==
+        ?~  rid  ca-core
+        =.  cor  (venter-settle u.rid [%ok ~])
         ca-core
       =?  debounce  ?=(%add -.c-post.a-channel)
         (~(put ju debounce) nest sent.essay.c-post.a-channel)
@@ -2199,6 +2217,18 @@
       ::  as opposed to the direct unicode emoji.
       ::  reject their action when they do.
       ::
+      ?:  ?&  ?=(^ rid)
+              ?|  ?&  ?=([%add-react * * @] c-post.a-channel)
+                      (gth (met 3 q.c-post.a-channel) 1)
+                      =(':' (end 3^1 q.c-post.a-channel))
+                  ==
+                  ?&  ?=([%reply * %add-react * * @] c-post.a-channel)
+                      (gth (met 3 q.c-reply.c-post.a-channel) 1)
+                      =(':' (end 3^1 q.c-reply.c-post.a-channel))
+          ==  ==  ==
+        =/  msg=@t  'shortcode reactions not allowed'
+        =.  cor  (venter-settle u.rid [%error %invalid-input msg])
+        ca-core
       ?<  ?|  ?&  ?=([%add-react * * @] c-post.a-channel)
                   (gth (met 3 q.c-post.a-channel) 1)
                   =(':' (end 3^1 q.c-post.a-channel))
@@ -2218,7 +2248,7 @@
           [[(get-author-ship:utils author.post) id] id]
         `[%thread [message-key nest group.perm.channel]]
       =?  ca-core  ?=(^ source)  (send:ca-activity [%bump u.source] ~)
-      (ca-send-command [%channel nest a-channel])
+      (ca-send-command [%channel nest a-channel] rid)
     ==
   ::
   ++  ca-a-remark
@@ -2248,7 +2278,7 @@
   ::  proxy command to host
   ::
   ++  ca-send-command
-    |=  command=c-channels:c
+    |=  [command=c-channels:c rid=(unit request-id:venter)]
     ~>  %spin.['ca-send-command']
     ^+  ca-core
     ?>  ?=(%channel -.command)
@@ -2311,6 +2341,18 @@
         ==
       ==
     =.  pending.channel  new-pending
+    =/  host=dock  [ship.nest.command server]
+    ::  a request is sent as one only to a host known to answer it. either
+    ::  way it goes out on the wire commands always have, to keep their
+    ::  order. a host a release behind gets the command it knows, and the
+    ::  request settles as soon as that is sent.
+    ::
+    ?:  &(?=(^ rid) (answers:ve host))
+      =.  cor  (venter-await u.rid host)
+      =/  =rail  [%channel-venter-command-1 u.rid command]
+      (emit %pass ca-area %agent host %poke rail)
+    =?  cor  ?=(^ rid)
+      (venter-probe:(venter-settle u.rid [%ok ~]) host)
     =/  =rail  [%channel-command command]
     ::  NB: we must have already subscribed to something from this ship,
     ::  so that we have negotiated a matching version.  If we want to do
@@ -2414,10 +2456,22 @@
       [%checkpoint ~]   (ca-take-checkpoint sign)
     ==
   ::
+  ::  +ca-settle-create: answer the request that asked for this channel
+  ::
+  ++  ca-settle-create
+    |=  bod=venter-body
+    ^+  ca-core
+    ?~  rid=(~(get by creating) nest)  ca-core
+    =.  creating  (~(del by creating) nest)
+    =.  cor  (venter-settle u.rid bod)
+    ca-core
+  ::
   ++  ca-take-create
     |=  =sign:guard
     ~>  %spin.['ca-take-create']
     ^+  ca-core
+    =?  ca-core  ?=([?(%poke-ack %watch-ack) ~ *] sign)
+      (ca-settle-create [%error %unknown 'channel creation failed'])
     ?-    -.sign
         %poke-ack
       =+  ?~  p.sign  ~
@@ -2443,7 +2497,8 @@
       =.  ca-core  (ca-u-channels update)
       =.  ca-core  ca-give-unread
       =.  ca-core  (unsubscribe (weld ca-area /create) [ship.nest server])
-      (ca-safe-sub |)
+      =.  ca-core  (ca-safe-sub |)
+      (ca-settle-create [%ok ~])
     ==
   ::
   ++  ca-take-update

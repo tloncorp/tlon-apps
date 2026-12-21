@@ -163,7 +163,7 @@
 ::
 %-  %-  agent:neg
     :+  |
-      [~.chat-dms^%2 ~ ~]
+      (my ~.chat-dms^%2 [protocol:venter %1] ~)
     [%chat^[~.chat-dms^%2 ~ ~] ~ ~]
 %-  agent:dbug
 %^  verb  |  %warn
@@ -856,6 +856,7 @@
   ?:  ?=(%unsafe -.rail)
     ?+  p.cage.rail  ~|(bad-poke/-.rail !!)
         %handle-http-request
+      ?>  =(our.bowl src.bowl)
       =+  !<([id=@ta req=inbound-request:eyre] q.cage.rail)
       =/  vres
         %.  [id req ~['chat' '~' 'v1'] authenticated:venter dm-action:v7:dejs:cj]
@@ -966,7 +967,7 @@
     ::  don't proxy to self, creates an infinite loop
     ?:  =(p.action our.bowl)
       di-abet:(di-ingest-diff:(di-abed-soft:di-core p.action) q.action)
-    di-abet:(di-proxy:(di-abed-soft:di-core p.action) q.action)
+    di-abet:(di-proxy:(di-abed-soft:di-core p.action) q.action ~)
   ::
       %chat-dm-diff-2
     =*  diff=diff:dm:v7:cv  p.rail
@@ -1183,7 +1184,31 @@
     (host-settle:ve who rid bod)
   =.  reqs  vst
   (emit-venter vcards)
-::  +venter-dispatch-dm: validate, ingest locally, and forward DM diff to peer.
+::  +venter-await: watch for the host's answer to a request we poke it with.
+::
+++  venter-await
+  |=  [rid=request-id:venter =dock]
+  ^+  cor
+  =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+    (await:ve rid dock venter-timeout)
+  =.  reqs  vst
+  (emit-venter vcards)
+::  +venter-probe: learn whether a host answers requests, for the next one.
+::
+++  venter-probe
+  |=  =dock
+  ^+  cor
+  =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+    (probe:ve dock)
+  =.  reqs  vst
+  (emit-venter vcards)
+::  +venter-timeout: how long an http request waits on a remote host.
+::
+::  past this the client is told the request is still pending, as it would
+::  have assumed of a plain poke.
+::
+++  venter-timeout  ~s15
+::  +venter-dispatch-dm: send a dm as the plain %chat-dm-action poke would, settling rid.
 ::
 ++  venter-dispatch-dm
   |=  [rid=request-id:venter action=action:dm:v7:cv]
@@ -1204,17 +1229,7 @@
     (venter-finish our.bowl rid [%error %not-authorized 'recipient is blocked'] &)
   ?:  (~(has in blocked-by) p.action)
     (venter-finish our.bowl rid [%error %not-authorized 'blocked by recipient'] &)
-  =.  cor  di-abet:(di-ingest-diff:(di-abed-soft:di-core p.action) q.action)
-  =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
-    %:  forward:ve
-        rid
-        [p.action dap.bowl]
-        [%chat-venter-dm-diff-1 !>([rid q.action])]
-        (host-path:venter our.bowl rid)
-        default-timeout:venter
-    ==
-  =.  reqs  vst
-  (emit-venter vcards)
+  di-abet:(di-proxy:(di-abed-soft:di-core p.action) q.action `rid)
 ::  +venter-run-dm-diff: validate and ingest an incoming remote DM diff.
 ::
 ++  venter-run-dm-diff
@@ -1280,7 +1295,7 @@
       [%hook *]  cor
       [%logs ~]  cor
   ::
-      [%~.~ %venter %req *]
+      [%~.~ %venter *]
     =/  gall-sign=sign:agent:gall
       ?.  ?=(%fact -.sign)  sign
       [%fact (de-rail:guard rail.sign)]
@@ -1297,7 +1312,7 @@
       ?.  =(%chat-venter-response-1 p.cage.vres)
         cor
       =+  !<(res=(response:venter venter-body) q.cage.vres)
-      (venter-finish our.bowl id.res body.res &)
+      (venter-finish our.bowl id.vres body.res &)
     ==
   ::
       [%migrate ~]
@@ -1370,8 +1385,8 @@
   ?+  pole  ~|(bad-arvo-take/pole !!)
       [%eyre %venter ~]  cor
   ::
-      [%~.~ %venter %req *]
-    =/  vres  (on-arvo:ve pole sign %fail)
+      [%~.~ %venter *]
+    =/  vres  (on-arvo:ve pole sign %pending)
     ?:  ?=(%pass -.vres)  cor
     =.  reqs  st.vres
     (emit-venter cards.vres)
@@ -2792,7 +2807,7 @@
   ::  +di-proxy: send a message
   ::
   ++  di-proxy
-    |=  =diff:dm:c
+    |=  [=diff:dm:c rid=(unit request-id:venter)]
     ~>  %spin.['di-proxy']
     =.  di-core  (di-ingest-diff diff)
     ::  track the id of the message we sent so that we can handle nacks
@@ -2813,6 +2828,17 @@
       [[p.p q.p] q.id.q]:diff
     =?  di-core  ?=(%invited net.dm)
       (di-send-rsvp &)
+    =/  peer=dock  [ship dap.bowl]
+    ::  a request is sent as one only to a peer known to answer it, and on
+    ::  the wire diffs always go out on. a peer a release behind gets the
+    ::  diff it knows, and the request settles as soon as that is sent.
+    ::
+    ?:  &(?=(^ rid) (answers:ve peer))
+      =.  cor  (venter-await u.rid peer)
+      =.  cor  (emit (proxy-request:di-pass u.rid diff))
+      di-core
+    =?  cor  ?=(^ rid)
+      (venter-probe:(venter-finish our.bowl u.rid [%ok ~] &) peer)
     =.  cor  (emit (proxy:di-pass diff))
     di-core
   ::
@@ -3283,6 +3309,11 @@
       ::NOTE  static wire important for ordering guarantees and preventing flow
       ::      proliferation, see also +di-proxy
       (poke-them /proxy/diff chat-dm-diff-2+diff)
+    ++  proxy-request
+      |=  [rid=request-id:venter =diff:dm:c]
+      ^-  card
+      ::NOTE  same wire as +proxy, for the same reasons
+      (poke-them /proxy/diff chat-venter-dm-diff-1+[rid diff])
     --
   --
 ::  a bug caused us to hear one last gossip about a club we left. this

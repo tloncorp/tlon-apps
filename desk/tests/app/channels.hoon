@@ -17,6 +17,7 @@
       =^subs:s
       =pimp:imp
       reqs=(state:venter (body:venter ~))
+      creating=(map nest:c request-id:venter)
   ==
 ::
 ++  dap  %channels-test
@@ -263,7 +264,7 @@
     =/  m  (mare ,~)
     =/  bad-state=current-state
       =;  chans=v-channels:c
-        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~))]
+        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~)) ~]
       =/  chan=v-channel:c
         sequence-fix-test-channel
       ::  bad 7->8 migration in old code had dropped the tombstone
@@ -300,7 +301,7 @@
     ;<  save=vase  bind:m  get-save
     =/  fixed-state=current-state
       =;  chans=v-channels:c
-        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~))]
+        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~)) ~]
       =/  chan=v-channel:c
         sequence-fix-test-channel
       ::  missing message will not have magically recovered,
@@ -369,7 +370,7 @@
     =/  m  (mare ,~)
     =/  bad-state=current-state
       =;  chans=v-channels:c
-        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~))]
+        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~)) ~]
       =/  chan=v-channel:c
         tombstone-fix-test-channel
       ::  client had just bunted tombstones
@@ -423,7 +424,7 @@
     ;<  save=vase  bind:m  get-save
     =/  fixed-state=current-state
       =;  chans=v-channels:c
-        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~))]
+        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~)) ~]
       =/  chan=v-channel:c
         tombstone-fix-test-channel
       (~(put by *v-channels:c) *nest:c chan)
@@ -483,4 +484,184 @@
   ;<  ~  bind:m
     (ex-equal !>(&) !>((lien caz-post |=(c=card ?=([%give %fact [[%http-response %eyre-post ~] ~] %http-response-header *] c)))))
   (ex-equal !>(&) !>((lien caz-get |=(c=card ?=([%give %fact [[%http-response %eyre-get ~] ~] %http-response-header *] c)))))
+::
+++  rid-1  `request-id:venter`0v1.11111
+++  rid-2  `request-id:venter`0v2.22222
+++  rid-3  `request-id:venter`0v3.33333
+::  posts are signed with our key, and the poster here is ~dev
+::
+++  dev-scry
+  |=  =(pole knot)
+  ?.  ?=([%j @ %vile @ ~] pole)  (scry pole)
+  =/  key  sec:ex:(pit:nu:cric:crypto 8 ~dev %b ~)
+  `!>((jam `feed:jael`[[%2 ~] ~dev 0 [1 key] ~]))
+++  probe-wire  (weld negotiate (probe-wire:venter the-dock))
+++  answer-wire
+  |=  rid=request-id:venter
+  (weld negotiate (watch-wire:venter the-dock rid))
+++  a-post
+  |=  sent=@da
+  ^-  a-channels:v10:cv
+  [%channel the-nest %post %add [[*story:c ~dev sent] /chat ~ ~]]
+++  is-answer
+  |=  res=(response:venter (body:venter ~))
+  (is-fact (local-path:venter id.res) %channel-venter-response-1 res)
+::  a host that has not said it answers requests gets the command every
+::  release understands, on the channel's own wire, and is asked for next time
+::
+++  test-venter-post-to-unknown-host
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  ~  bind:m  (set-scry-gate dev-scry)
+  ;<  *  bind:m  channel-join
+  ;<  caz=(list card)  bind:m
+    (do-poke %channel-venter-action-1 !>([rid-1 (a-post ~2025.8.7)]))
+  ;<  ~  bind:m
+    (ex-some "legacy command" caz (is-poke sub-wire the-dock %channel-command))
+  ;<  ~  bind:m
+    (ex-none "request" caz (is-poke sub-wire the-dock %channel-venter-command-1))
+  ;<  ~  bind:m
+    (ex-some "ok" caz (is-answer rid-1 %ok ~))
+  ;<  ~  bind:m
+    %^  ex-some  "probe"  caz
+    (is-watch probe-wire the-dock /~/negotiate/version/[protocol:venter])
+  ::  an older host refuses the probe, so the next post is sent the same way
+  ::  without asking again
+  ::
+  ;<  *  bind:m  (do-agent probe-wire the-dock %watch-ack `~['no'])
+  ;<  caz=(list card)  bind:m
+    (do-poke %channel-venter-action-1 !>([rid-2 (a-post ~2025.8.8)]))
+  ;<  ~  bind:m
+    (ex-some "legacy command" caz (is-poke sub-wire the-dock %channel-command))
+  ;<  ~  bind:m
+    (ex-some "ok" caz (is-answer rid-2 %ok ~))
+  %^  ex-none  "probe"  caz
+  (is-watch probe-wire the-dock /~/negotiate/version/[protocol:venter])
+::  a host that answers gets the request on the same wire as every other
+::  command to the channel, and its answer settles the request
+::
+++  test-venter-post-to-answering-host
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  ~  bind:m  (set-scry-gate dev-scry)
+  ;<  *  bind:m  channel-join
+  ;<  *  bind:m
+    (do-poke %channel-venter-action-1 !>([rid-1 (a-post ~2025.8.7)]))
+  ;<  caz=(list card)  bind:m  (do-agent probe-wire the-dock %watch-ack ~)
+  ;<  ~  bind:m
+    %^  ex-some  "probe leave"  caz
+    |=(car=card ?=([%pass * %agent * %leave *] car))
+  ;<  caz=(list card)  bind:m
+    (do-poke %channel-venter-action-1 !>([rid-2 (a-post ~2025.8.8)]))
+  ;<  ~  bind:m
+    (ex-some "request" caz (is-poke sub-wire the-dock %channel-venter-command-1))
+  ;<  ~  bind:m
+    (ex-none "legacy command" caz (is-poke sub-wire the-dock %channel-command))
+  ;<  ~  bind:m
+    %^  ex-some  "answer watch"  caz
+    (is-watch (answer-wire rid-2) the-dock (host-path:venter ~dev rid-2))
+  ;<  ~  bind:m
+    (ex-none "early answer" caz (is-answer rid-2 %ok ~))
+  ::  a resend of the same post is dropped, and still answered
+  ::
+  ;<  caz=(list card)  bind:m
+    (do-poke %channel-venter-action-1 !>([rid-3 (a-post ~2025.8.8)]))
+  ;<  ~  bind:m
+    (ex-none "second request" caz (is-poke sub-wire the-dock %channel-venter-command-1))
+  ;<  ~  bind:m
+    (ex-some "ok for the resend" caz (is-answer rid-3 %ok ~))
+  ::  the host refuses the post
+  ::
+  =/  no=(response:venter (body:venter ~))
+    [rid-2 %error %not-authorized 'not authorized']
+  ;<  caz=(list card)  bind:m
+    %^  do-agent  (answer-wire rid-2)  the-dock
+    [%fact %channel-venter-response-1 !>(no)]
+  (ex-some "host's answer" caz (is-answer no))
+::  a host that is slow to answer leaves the request pending, not failed,
+::  and its answer still settles it
+::
+++  test-venter-slow-host-is-pending
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  ~  bind:m  (set-scry-gate dev-scry)
+  ;<  *  bind:m  channel-join
+  ;<  *  bind:m
+    (do-poke %channel-venter-action-1 !>([rid-1 (a-post ~2025.8.7)]))
+  ;<  *  bind:m  (do-agent probe-wire the-dock %watch-ack ~)
+  ;<  *  bind:m
+    (do-poke %channel-venter-action-1 !>([rid-2 (a-post ~2025.8.8)]))
+  ;<  caz=(list card)  bind:m
+    (do-arvo (wake-wire:venter the-dock rid-2) %behn %wake ~)
+  ;<  ~  bind:m
+    (ex-some "pending" caz (is-answer rid-2 %pending %sending))
+  ;<  caz=(list card)  bind:m
+    %^  do-agent  (answer-wire rid-2)  the-dock
+    [%fact %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-2 %ok ~])]
+  (ex-some "late ok" caz (is-answer rid-2 %ok ~))
+::  creating a channel on its host goes through the usual create flow, and
+::  the request is answered once the host has made it
+::
+++  test-venter-create
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  ~  bind:m  (set-scry-gate scry)
+  ;<  *  bind:m  (do-init dap channels-agent)
+  ;<  *  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod)))
+  =/  act=a-channels:v10:cv
+    [%create %chat %test the-group 'title' 'desc' ~ ~ ~]
+  ;<  caz=(list card)  bind:m  (do-poke %channel-venter-action-1 !>([rid-1 act]))
+  ;<  ~  bind:m
+    (ex-some "create command" caz (is-poke (weld sub-wire /create) the-dock %channel-command))
+  ;<  ~  bind:m
+    (ex-none "early answer" caz (is-answer rid-1 %ok ~))
+  ::  a second create for the same channel conflicts
+  ::
+  ;<  caz=(list card)  bind:m  (do-poke %channel-venter-action-1 !>([rid-2 act]))
+  ;<  ~  bind:m
+    %^  ex-some  "conflict"  caz
+    (is-answer rid-2 %error %conflict 'channel already exists')
+  ;<  *  bind:m  (do-agent (weld sub-wire /create) the-dock %poke-ack ~)
+  ;<  *  bind:m  (do-agent (weld negotiate-wire /create) the-dock %watch-ack ~)
+  ;<  caz=(list card)  bind:m
+    %^  do-agent  (weld negotiate-wire /create)  the-dock
+    [%fact %channel-update !>(`update:c`[~2025.8.6 %create [~ the-group] ~])]
+  (ex-some "ok" caz (is-answer rid-1 %ok ~))
+::  eyre watches for the response before it sends the request, and a
+::  request to a remote host is answered once the host answers
+::
+++  test-venter-http-remote-post
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  ~  bind:m  (set-scry-gate dev-scry)
+  ;<  *  bind:m  channel-join
+  ;<  *  bind:m
+    (do-poke %channel-venter-action-1 !>([rid-1 (a-post ~2025.8.7)]))
+  ;<  *  bind:m  (do-agent probe-wire the-dock %watch-ack ~)
+  ;<  *  bind:m  (do-watch /http-response/eyre-post)
+  =/  body-txt=@t
+    %-  en:json:html
+    %-  pairs:enjs:format
+    :~  ['requestId' s+(scot %uv rid-2)]
+        :-  'action'
+        %+  frond:enjs:format  'channel'
+        %-  pairs:enjs:format
+        :~  ['nest' s+'chat/~zod/test']
+            ['action' (frond:enjs:format 'meta' s+'m')]
+        ==
+    ==
+  =/  req=inbound-request:eyre
+    [& | [%ipv4 .127.0.0.1] [%'POST' '/channels/~/v1' ~ `(as-octs:mimes:html body-txt)]]
+  ;<  caz=(list card)  bind:m
+    (do-poke %handle-http-request !>([`@ta`'eyre-post' req]))
+  ;<  ~  bind:m
+    (ex-some "request" caz (is-poke sub-wire the-dock %channel-venter-command-1))
+  ;<  ~  bind:m
+    %^  ex-none  "early http response"  caz
+    |=(car=card ?=([%give %fact [[%http-response *] ~] *] car))
+  ;<  caz=(list card)  bind:m
+    %^  do-agent  (answer-wire rid-2)  the-dock
+    [%fact %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-2 %ok ~])]
+  %^  ex-some  "http response"  caz
+  |=(car=card ?=([%give %fact [[%http-response %eyre-post ~] ~] %http-response-header *] car))
 --

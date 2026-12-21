@@ -1,9 +1,15 @@
-::  venter: request/response tracking, HTTP surface, and remote forwarding.
+::  venter: request/response tracking, HTTP surface, and answers from remote hosts.
 ::
 ::  Provides a single-shot request/response lifecycle for Gall agents:
 ::  held-open Eyre POST with idempotent retry deduplication, GET status
-::  polling, per-request SSE delivery, cross-ship forwarding with unified
+::  polling, per-request SSE delivery, cross-ship answers with unified
 ::  failure handling, and host-side per-ship response caching.
+::
+::  the request to a remote host is poked by the agent itself, on the wire
+::  it has always used for that host, so that requests keep their order and
+::  an older host can be sent the mark it already knows. this library only
+::  opens the subscription the answer comes back on, and tracks which
+::  hosts answer at all.
 ::
 /+  server, eyre-reply
 |%
@@ -62,15 +68,28 @@
       final=(unit @da)
       fetched=?
   ==
-::  $pending-remote: live forwarded request awaiting a host answer.
+::  $pending-remote: a request awaiting a host's answer.
 ::
 ::  Tracked in state rather than read from wex.bowl because Gall drops
 ::  the subscription before delivering %kick. .until is cleared once the
-::  timeout fires in %pending mode so a later close skips %rest.
+::  timeout fires in %pending mode so a later close skips %rest. .made
+::  lets +sweep-pending give up on a host that never answers.
 ::
 +$  pending-remote
   $:  =dock
       until=(unit @da)
+      made=@da
+  ==
+::  $peer: whether a remote agent answers venter requests.
+::
+::  %wait while the probe is unanswered, during which the host is treated
+::  as not answering. %no is asked again after probe-retry, since a host
+::  may upgrade.
+::
++$  peer
+  $%  [%wait ~]
+      [%yes ~]
+      [%no at=@da]
   ==
 ::  $hosted: host-side cached answer for one [src id] pair.
 ::
@@ -86,11 +105,18 @@
   $:  requests=(map request-id (incoming bod))
       pending=(map request-id pending-remote)
       hosted=(map hosted-key (hosted bod))
+      peers=(map dock peer)
   ==
 ::
 ++  ok-grace  ~m5
 ++  max-age  ~d1
-++  default-timeout  ~m2
+++  probe-retry  ~h12
+::  +protocol: the lib negotiate protocol a venter host exposes.
+::
+::  an agent wrapped by lib negotiate nacks a watch for a protocol it does
+::  not list, which is what +probe relies on to find hosts a release behind.
+::
+++  protocol  ~.venter
 ::  +local-path: SSE path for a local subscriber request.
 ::
 ++  local-path
@@ -103,19 +129,27 @@
   |=  [src=ship id=request-id]
   ^-  path
   /v1/request/(scot %p src)/(scot %uv id)
-::  +watch-wire: wire for a forwarded remote watch.
+::  +watch-wire: wire for the watch on a host's answer.
 ::
 ++  watch-wire
   |=  [=dock id=request-id]
   ^-  wire
   /~/venter/req/(scot %p p.dock)/[q.dock]/(scot %uv id)/watch
-::  +poke-wire: wire for a forwarded remote poke.
+::  +probe-wire: wire for asking a remote agent whether it answers.
 ::
-++  poke-wire
-  |=  [=dock id=request-id]
+++  probe-wire
+  |=  =dock
   ^-  wire
-  /~/venter/req/(scot %p p.dock)/[q.dock]/(scot %uv id)/poke
-::  +wake-wire: wire for a forwarded remote timeout.
+  /~/venter/probe/(scot %p p.dock)/[q.dock]
+::  +parse-probe-wire: decode a venter probe wire into its dock.
+::
+++  parse-probe-wire
+  |=  =wire
+  ^-  (unit dock)
+  ?.  ?=([%~.~ %venter %probe @ @ ~] wire)  ~
+  ?~  who=(slaw %p i.t.t.t.wire)  ~
+  `[u.who i.t.t.t.t.wire]
+::  +wake-wire: wire for the timer on a host's answer.
 ::
 ++  wake-wire
   |=  [=dock id=request-id]
@@ -225,9 +259,27 @@
     ?:  (~(has by requests.st) id)
       [~ st]
     =.  requests.st  (sweep-requests now.bowl requests.st)
+    =^  cards  st  sweep-pending
     =.  requests.st
       (~(put by requests.st) id [id http-id %sending ~ ~ |])
-    [~ st]
+    [cards st]
+  ::  +sweep-pending: stop waiting on hosts that never answered.
+  ::
+  ::  after a %pending timeout the subscription stays open for a late
+  ::  answer. a host that is gone for good would keep it open forever.
+  ::
+  ++  sweep-pending
+    ^-  [(list card) (state bod)]
+    =/  old=(list request-id)
+      %+  murn  ~(tap by pending.st)
+      |=  [id=request-id rem=pending-remote]
+      ?.  (gth (sub now.bowl made.rem) max-age)  ~
+      `id
+    =|  cards=(list card)
+    |-
+    ?~  old  [cards st]
+    =^  caz  st  (close-remote i.old)
+    $(old t.old, cards (weld cards caz))
   ::  +set-poke-status: update poke-status for an existing request.
   ::
   ++  set-poke-status
@@ -235,7 +287,7 @@
     ^-  (state bod)
     ?~  req=(~(get by requests.st) id)  st
     st(requests (~(put by requests.st) id u.req(poke-status status)))
-  ::  +close-remote: drop a forwarded watch and cancel its timer if armed.
+  ::  +close-remote: drop the watch on a host's answer and cancel its timer if armed.
   ::
   ++  close-remote
     |=  id=request-id
@@ -297,7 +349,7 @@
     |=  [id=request-id err=action-error msg=@t]
     ^-  [(list card) (state bod)]
     (settle id (mk-error.hk err msg))
-  ::  +abandon: fail a still-live forwarded request.
+  ::  +abandon: fail a request still awaiting its host.
   ::
   ++  abandon
     |=  [id=request-id err=action-error msg=@t]
@@ -334,18 +386,41 @@
     |=  [src=ship id=request-id err=action-error msg=@t]
     ^-  [(list card) (state bod)]
     (host-settle src id (mk-error.hk err msg))
-  ::  +forward: watch, poke, and arm a timeout for a remote host request.
+  ::  +await: watch for a remote host's answer and arm a timeout.
   ::
-  ++  forward
-    |=  [id=request-id =dock =cage =path timeout=@dr]
+  ::  the caller pokes the host itself. the watch and the poke travel on
+  ::  different flows, so the host may see either first: +host-settle
+  ::  caches the answer for a watch that arrives late.
+  ::
+  ++  await
+    |=  [id=request-id =dock timeout=@dr]
     ^-  [(list card) (state bod)]
     =/  until=@da  (add now.bowl timeout)
-    =.  pending.st  (~(put by pending.st) id [dock `until])
+    =.  pending.st  (~(put by pending.st) id [dock `until now.bowl])
     :_  st
-    :~  [%pass (watch-wire dock id) %agent dock %watch path]
-        [%pass (poke-wire dock id) %agent dock %poke cage]
+    :~  [%pass (watch-wire dock id) %agent dock %watch (host-path our.bowl id)]
         [%pass (wake-wire dock id) %arvo %b %wait until]
     ==
+  ::  +answers: whether a remote agent is known to answer venter requests.
+  ::
+  ++  answers
+    |=  =dock
+    ^-  ?
+    ?:  =(our.bowl p.dock)  &
+    ?=([~ %yes ~] (~(get by peers.st) dock))
+  ::  +probe: ask a remote agent whether it answers, unless we know.
+  ::
+  ++  probe
+    |=  =dock
+    ^-  [(list card) (state bod)]
+    ?:  =(our.bowl p.dock)  [~ st]
+    =/  known=(unit peer)  (~(get by peers.st) dock)
+    ?:  ?=([~ ?(%wait %yes) ~] known)  [~ st]
+    ?:  &(?=([~ %no @] known) (lth now.bowl (add at.u.known probe-retry)))
+      [~ st]
+    =.  peers.st  (~(put by peers.st) dock [%wait ~])
+    :_  st
+    [%pass (probe-wire dock) %agent dock %watch /~/negotiate/version/[protocol]]~
   ::  +on-watch: serve local and per-ship host request subscriptions.
   ::
   ::  Never invents a request on watch. If a terminal answer is already
@@ -354,6 +429,12 @@
   ++  on-watch
     |=  =path
     ^-  $%([%pass ~] [%done cards=(list card) st=(state bod)])
+    ::  eyre watches here for the answer to each http request it pokes us
+    ::  with, and reports a nack to the client as a failure.
+    ::
+    ?:  ?=([%http-response @ ~] path)
+      ?>  =(src.bowl our.bowl)
+      [%done ~ st]
     ?:  ?=([%v1 %request @ ~] path)
       ?>  =(src.bowl our.bowl)
       =/  id=request-id  (slav %uv i.t.t.path)
@@ -386,18 +467,25 @@
             [%done cards=(list card) st=(state bod)]
             [%fact cards=(list card) st=(state bod) id=request-id =cage]
         ==
+    ?^  asked=(parse-probe-wire wire)
+      =*  dock  u.asked
+      ?+    -.sign  [%done ~ st]
+          %kick
+        [%done ~ st(peers (~(del by peers.st) dock))]
+      ::
+          %watch-ack
+        ?^  p.sign
+          [%done ~ st(peers (~(put by peers.st) dock [%no now.bowl]))]
+        :+  %done
+          [%pass wire %agent dock %leave ~]~
+        st(peers (~(put by peers.st) dock [%yes ~]))
+      ==
     ?~  parsed=(parse-wire wire)
       [%pass ~]
     =*  id    id.u.parsed
     =*  kind  kind.u.parsed
     ?-    -.sign
-        %poke-ack
-      ?.  =(%poke kind)  [%done ~ st]
-      ?~  p.sign
-        [%done ~ (set-poke-status id %acked)]
-      =.  st  (set-poke-status id %nacked)
-      =^  cards  st  (abandon id %unknown 'remote poke rejected')
-      [%done cards st]
+        %poke-ack  [%done ~ st]
     ::
         %watch-ack
       ?.  =(%watch kind)  [%done ~ st]
@@ -463,6 +551,11 @@
     =/  mlen=@ud  (lent mount)
     ?.  =(mount (scag mlen site))
       [%pass ~]
+    ::  eyre pokes as our ship for local sessions (including unauthenticated
+    ::  requests such as api-key callers). crash nonlocal pokes so a foreign
+    ::  ship cannot forge authenticated=%.y or emit /http-response facts.
+    ::
+    ?>  =(our.bowl src.bowl)
     =/  tail=(list @t)  (slag mlen site)
     ?:  =(~ tail)
       ?.  (auth req)

@@ -37,7 +37,7 @@
 ::
 %-  %-  agent:neg
     :+  notify=|
-      [~.channels^%4 ~ ~]
+      (my ~.channels^%4 [protocol:venter %1] ~)
     (my %groups^[~.groups^%3 ~ ~] ~)
 %-  agent:dbug
 %^  verb  |  %warn

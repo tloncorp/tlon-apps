@@ -1230,7 +1230,9 @@ export async function trackedPoke<T, R = T>(
   params: PokeParams,
   endpoint: UrbitEndpoint,
   predicate: (event: R) => boolean,
-  requestConfig?: { tag?: string; timeout?: number }
+  requestConfig?: { tag?: string; timeout?: number },
+  // Sends the action some other way than the poke `params` describes.
+  send: () => Promise<unknown> = () => poke(params)
 ) {
   if (config.session?.pendingAuth) {
     await config.session.pendingAuth;
@@ -1246,7 +1248,7 @@ export async function trackedPoke<T, R = T>(
       predicate,
       requestConfig?.timeout ?? 20000
     );
-    const poking = poke(params).then(() => (pokeCompleted = true));
+    const poking = send().then(() => (pokeCompleted = true));
     await Promise.all([tracking, poking]);
     trackDuration('success');
   } catch (e) {
