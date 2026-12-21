@@ -1,6 +1,6 @@
 /-  g=groups-ver
 /+  *test, wp=harness-tlon-workspace-plan, ht=harness-tools,
-    oc=harness-tlon-owner-confirm
+    oc=harness-tlon-owner-confirm, story=harness-tlon-story
 |%
 ++  channel
   |=  [kind=@t title=@t]
@@ -28,19 +28,19 @@
 ++  card-post
   |=  [n=@ud id=@t =plan:wp]
   ^-  post:wp
-  [(at n) ~zod 'New workspace' `(blob:wp id plan)]
+  [(at n) ~zod (text-to-story:story 'New workspace') `(blob:wp id plan)]
 ++  said
   |=  [n=@ud who=@p text=@t]
   ^-  post:wp
-  [(at n) who text ~]
+  [(at n) who (text-to-story:story text) ~]
 ++  tapped
   |=  [n=@ud id=@t component=@t]
   ^-  post:wp
-  [(at n) ~nec 'Create the "Lisbon Trip" workspace' (receipt id component)]
+  [(at n) ~nec (text-to-story:story 'Create the "Lisbon Trip" workspace') (receipt id component)]
 ++  marked
   |=  [n=@ud id=@t]
   ^-  post:wp
-  [(at n) ~zod '' `(marker:wp (created-key:wp id [~nec %lisbon-trip]))]
+  [(at n) ~zod ~ `(marker:wp (created-key:wp id [~nec %lisbon-trip]))]
 ++  standing
   |=  [posts=(list post:wp) id=@t]
   ^-  standing:wp
@@ -146,11 +146,11 @@
   !>((card:wp `(blob:wp key sample)))
 ++  test-create-is-approved-only-by-the-owners-tap-on-that-card
   =/  open  (standing ~[(card-post 1 key sample) (said 2 ~zod 'The plan')] key)
-  =/  typed  (standing ~[(card-post 1 key sample) [(at 2) ~nec 'Create the "Lisbon Trip" workspace' ~]] key)
+  =/  typed  (standing ~[(card-post 1 key sample) [(at 2) ~nec (text-to-story:story 'Create the "Lisbon Trip" workspace') ~]] key)
   =/  other
     (standing ~[(card-post 1 key sample) (tapped 2 'workspace-plan-ffffffffffff' 'create')] key)
   =/  by-bot
-    (standing ~[(card-post 1 key sample) [(at 2) ~zod 'x' (receipt key 'create')]] key)
+    (standing ~[(card-post 1 key sample) [(at 2) ~zod (text-to-story:story 'x') (receipt key 'create')]] key)
   =/  done  (standing ~[(card-post 1 key sample) (tapped 2 key 'create')] key)
   %+  expect-eq
     !>(~[| | | | &])
@@ -172,30 +172,37 @@
         (said 5 ~zod 'Unrelated reply')
     ==
   %+  expect-eq
-    !>('Start with flights.\0a\0aThen the hotel.')
+    !>((text-to-story:story 'Start with flights.\0a\0aThen the hotel.'))
   !>(answer:(standing posts key))
+++  test-the-workspace-answer-preserves-native-story
+  =/  content  (text-to-story:story '# Training\0a\0a**Week 1**: [plan](https://example.com)\0a\0a![Route](https://example.com/route.png)')
+  =/  posts=(list post:wp)
+    :~  (card-post 1 key sample)
+        [(at 2) ~zod content ~]
+    ==
+  (expect-eq !>(content) !>(answer:(standing posts key)))
 ++  test-a-reply-with-a-lens-pointer-is-still-the-answer
   =/  lens  '[{"type":"tlon-context-lens","version":1,"ship":"~zod","run":"0v1"}]'
   =/  posts=(list post:wp)
     :~  (card-post 1 key sample)
-        [(at 2) ~zod 'Start with flights.' `lens]
+        [(at 2) ~zod (text-to-story:story 'Start with flights.') `lens]
     ==
-  (expect-eq !>('Start with flights.') !>(answer:(standing posts key)))
+  (expect-eq !>((text-to-story:story 'Start with flights.')) !>(answer:(standing posts key)))
 ++  test-a-delete-cards-fallback-line-is-not-the-answer
   =/  old  [~nec %old]
   =/  posts=(list post:wp)
     :~  (card-post 1 key sample)
         (said 2 ~zod 'Start with flights.')
-        [(at 3) ~zod (fallback:oc old 'Old') `(blob:oc 'group-delete-0123456789ab' old 'Old')]
+        [(at 3) ~zod (text-to-story:story (fallback:oc old 'Old')) `(blob:oc 'group-delete-0123456789ab' old 'Old')]
     ==
-  (expect-eq !>('Start with flights.') !>(answer:(standing posts key)))
+  (expect-eq !>((text-to-story:story 'Start with flights.')) !>(answer:(standing posts key)))
 ++  test-a-tap-before-the-reply-lands-does-not-cut-the-answer
   =/  posts=(list post:wp)
     :~  (card-post 1 key sample)
         (tapped 2 key 'create')
         (said 3 ~zod 'Start with flights.')
     ==
-  (expect-eq !>('Start with flights.') !>(answer:(standing posts key)))
+  (expect-eq !>((text-to-story:story 'Start with flights.')) !>(answer:(standing posts key)))
 ++  test-a-revised-card-keeps-the-edited-cards-answer
   =/  revised  'workspace-plan-ffffffffffff'
   =/  posts=(list post:wp)
@@ -208,7 +215,7 @@
         (said 7 ~zod 'Done.')
     ==
   ;:  weld
-      (expect-eq !>('The full answer') !>(answer:(standing posts revised)))
+      (expect-eq !>((text-to-story:story 'The full answer')) !>(answer:(standing posts revised)))
       (expect-eq !>(&) !>((revising:wp (scag 5 posts) ~zod ~nec)))
       (expect-eq !>(|) !>((revising:wp (scag 2 posts) ~zod ~nec)))
   ==
@@ -225,7 +232,7 @@
         (said 8 ~zod 'Its own answer')
     ==
   ;:  weld
-      (expect-eq !>('Its own answer') !>(answer:(standing posts other)))
+      (expect-eq !>((text-to-story:story 'Its own answer')) !>(answer:(standing posts other)))
       (expect-eq !>(|) !>((revising:wp (scag 6 posts) ~zod ~nec)))
   ==
 ++  test-the-group-card-marker-settles-the-card
