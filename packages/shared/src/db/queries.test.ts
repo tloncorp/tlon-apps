@@ -14,6 +14,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../db/schema';
 import { useDebugStore } from '../debug';
 import { AnalyticsEvent } from '../domain';
+import { getProjectMainChat } from '../logic/projectWorkspace';
 import { perfRefresh } from '../perfLog';
 import { countUnseenActivity } from '../store/activityBadges';
 import { syncContacts, syncGroup, syncInitData } from '../store/sync';
@@ -500,6 +501,42 @@ test('chat titles get the effective nickname without fetching full profiles', as
       nickname: 'Buddy',
     });
   }
+});
+
+test("the chat list picks a workspace's main chat the way opening it does", async () => {
+  const client = getClient()!;
+  const groupId = '~zod/team';
+  await client.insert(schema.groups).values({
+    id: groupId,
+    currentUserIsMember: true,
+    currentUserIsHost: false,
+    hostUserId: '~zod',
+  });
+  // The oldest chat is the main chat, though another had the last word.
+  await client.insert(schema.channels).values([
+    {
+      id: 'chat/~zod/home',
+      type: 'chat',
+      groupId,
+      currentUserIsMember: true,
+      addedToGroupAt: 1000,
+      lastPostAt: 1,
+    },
+    {
+      id: 'chat/~zod/busy',
+      type: 'chat',
+      groupId,
+      currentUserIsMember: true,
+      addedToGroupAt: 2000,
+      lastPostAt: 9000,
+    },
+  ]);
+
+  const { unpinned } = await queries.getChats({});
+  const chat = unpinned.find((item) => item.type === 'group');
+  expect(chat?.type).toBe('group');
+  const group = chat?.type === 'group' ? chat.group : null;
+  expect(getProjectMainChat(group)?.id).toBe('chat/~zod/home');
 });
 
 test('web reads keep fixed limits out of the bindings and preserve placeholders', () => {
@@ -2121,8 +2158,12 @@ test('getWorkspaceActivityPosts reads the countable posts of joined channels', a
       post('notice', { type: 'notice' }),
       post('old', { sentAt: refDate - 10 }),
       post('elsewhere', { channelId: 'chat/~zod/left' }),
+      post('blocked', { authorId: '~mus' }),
     ],
   });
+  await getClient()!
+    .insert(schema.contacts)
+    .values({ id: '~mus', isBlocked: true });
 
   const posts = await queries.getWorkspaceActivityPosts({
     groupId,
@@ -2134,6 +2175,234 @@ test('getWorkspaceActivityPosts reads the countable posts of joined channels', a
   expect(posts.map((p) => p.mentionsViewer)).toEqual([true, true, false]);
   expect(posts[2].textContent).toHaveLength(200);
   expect(posts[1]).toMatchObject({ type: 'reply', parentId: 'mention' });
+});
+
+test('getWorkspaceActivityItems reads new files and notes of joined channels', async () => {
+  const groupId = '~zod/kitchen';
+  const seconds = Math.floor(refDate / 1000);
+  await getClient()!.insert(schema.groups).values({
+    id: groupId,
+    currentUserIsMember: true,
+    currentUserIsHost: true,
+    hostUserId: '~zod',
+  });
+  await queries.insertChannels([
+    {
+      id: 'buckets/~zod/docs',
+      type: 'buckets',
+      groupId,
+      currentUserIsMember: true,
+    },
+    {
+      id: 'buckets/~zod/left',
+      type: 'buckets',
+      groupId,
+      currentUserIsMember: false,
+    },
+    {
+      id: 'notes/~zod/plans',
+      type: 'notes',
+      groupId,
+      currentUserIsMember: true,
+    },
+  ]);
+  const entry = (
+    id: number,
+    createdAt: number,
+    kind: 'file' | 'folder' = 'file',
+    status: 'ready' | 'pending' = 'ready'
+  ) => ({
+    id,
+    parentId: kind === 'file' ? 1 : null,
+    name: `entry ${id}`,
+    createdBy: '~ten',
+    createdAt,
+    updatedBy: '~ten',
+    updatedAt: createdAt,
+    ...(kind === 'file'
+      ? {
+          kind,
+          file: {
+            mime: 'application/pdf',
+            size: 10,
+            checksum: null,
+            objectKey: `objects/${id}`,
+            status,
+          },
+        }
+      : { kind }),
+  });
+  await queries.replaceBucketEntries({
+    channelId: 'buckets/~zod/docs',
+    revision: 1,
+    entries: [
+      entry(1, seconds, 'folder'),
+      entry(2, seconds),
+      entry(3, seconds, 'file', 'pending'),
+      entry(4, seconds - 3600),
+      { ...entry(6, seconds), createdBy: '~mus' },
+    ] as Parameters<typeof queries.replaceBucketEntries>[0]['entries'],
+  });
+  await queries.replaceBucketEntries({
+    channelId: 'buckets/~zod/left',
+    revision: 1,
+    entries: [entry(5, seconds)] as Parameters<
+      typeof queries.replaceBucketEntries
+    >[0]['entries'],
+  });
+  const noteEvent = (
+    id: string,
+    noteId: string,
+    type: 'note-create' | 'note-edit' = 'note-create',
+    timestamp = refDate
+  ) => ({
+    id,
+    bucketId: 'all' as const,
+    sourceId: 'notes/~zod/plans',
+    type,
+    timestamp,
+    postId: noteId,
+    authorId: '~ten',
+    channelId: 'notes/~zod/plans',
+    groupId,
+    content: [{ inline: [`Note ${noteId}`] }],
+  });
+  // The legacy contact-group FK rejects a direct activity event insert, as in
+  // insertNoteActivityEvent above.
+  getClient()!.run($.sql`PRAGMA foreign_keys = OFF`);
+  await getClient()!
+    .insert(schema.activityEvents)
+    .values([
+      noteEvent('e1', '11'),
+      noteEvent('e2', '12'),
+      { ...noteEvent('e3', '13'), authorId: '~mus' },
+      // Created and edited inside %notes' debounce, so reported as an edit.
+      noteEvent('e4', '14', 'note-edit'),
+      // Created, then edited later: one item, for the edit.
+      noteEvent('e5', '15'),
+      noteEvent('e6', '15', 'note-edit', refDate + 1000),
+    ]);
+  await getClient()!
+    .insert(schema.contacts)
+    .values({ id: '~mus', isBlocked: true });
+  await getClient()!
+    .insert(schema.notesActivityEventTombstones)
+    .values({ channelId: 'notes/~zod/plans', noteId: '12' });
+
+  const items = await queries.getWorkspaceActivityItems({
+    groupId,
+    since: refDate - 60_000,
+  });
+
+  expect(items.files).toEqual([
+    {
+      channelId: 'buckets/~zod/docs',
+      entryId: 2,
+      parentId: 1,
+      createdBy: '~ten',
+      createdAt: seconds,
+    },
+  ]);
+  const note = (noteId: string, at: number, edited: boolean) => ({
+    channelId: 'notes/~zod/plans',
+    noteId,
+    authorId: '~ten',
+    at,
+    title: `Note ${noteId}`,
+    edited,
+  });
+  expect(
+    [...items.notes].sort((a, b) => a.noteId.localeCompare(b.noteId))
+  ).toEqual([
+    note('11', refDate, false),
+    note('14', refDate, true),
+    note('15', refDate + 1000, true),
+  ]);
+  expect(items.missingNotes).toEqual([]);
+});
+
+test('getWorkspaceActivityItems reports changed notes with no stored event', async () => {
+  const groupId = '~zod/kitchen';
+  await getClient()!.insert(schema.groups).values({
+    id: groupId,
+    currentUserIsMember: true,
+    currentUserIsHost: true,
+    hostUserId: '~zod',
+  });
+  await queries.insertChannels([
+    {
+      id: 'notes/~zod/plans',
+      type: 'notes',
+      groupId,
+      currentUserIsMember: true,
+    },
+  ]);
+  getClient()!.run($.sql`PRAGMA foreign_keys = OFF`);
+  await getClient()!
+    .insert(schema.activityEvents)
+    .values({
+      id: 'e1',
+      bucketId: 'all',
+      sourceId: 'notes/~zod/plans',
+      type: 'note-create',
+      timestamp: refDate,
+      postId: '11',
+      authorId: '~ten',
+      channelId: 'notes/~zod/plans',
+      groupId,
+      content: [{ inline: ['Note 11'] }],
+    });
+  const summary = (noteId: string, updatedAt: number) => ({
+    channelId: 'notes/~zod/plans',
+    threadId: noteId,
+    notify: false,
+    count: 0,
+    updatedAt,
+  });
+  await getClient()!
+    .insert(schema.threadUnreads)
+    .values([
+      // Its stored event is its latest change.
+      summary('11', refDate),
+      // Changed again since its stored event.
+      summary('12', refDate),
+      // No stored event at all.
+      summary('13', refDate + 1000),
+      // Before the window.
+      summary('14', refDate - 3_600_000),
+      // Deleted.
+      summary('15', refDate),
+    ]);
+  await getClient()!
+    .insert(schema.activityEvents)
+    .values({
+      id: 'e2',
+      bucketId: 'all',
+      sourceId: 'notes/~zod/plans',
+      type: 'note-create',
+      timestamp: refDate - 1000,
+      postId: '12',
+      authorId: '~ten',
+      channelId: 'notes/~zod/plans',
+      groupId,
+      content: [{ inline: ['Note 12'] }],
+    });
+  await getClient()!
+    .insert(schema.notesActivityEventTombstones)
+    .values({ channelId: 'notes/~zod/plans', noteId: '15' });
+
+  const items = await queries.getWorkspaceActivityItems({
+    groupId,
+    since: refDate - 60_000,
+  });
+
+  expect(items.notes.map((note) => note.noteId).sort()).toEqual(['11', '12']);
+  expect(
+    [...items.missingNotes].sort((a, b) => a.noteId.localeCompare(b.noteId))
+  ).toEqual([
+    { channelId: 'notes/~zod/plans', noteId: '12', at: refDate },
+    { channelId: 'notes/~zod/plans', noteId: '13', at: refDate + 1000 },
+  ]);
 });
 
 test('sequenced posts: gets newest posts', async () => {

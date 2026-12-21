@@ -78,6 +78,7 @@ interface Config extends Pick<ClientParams, 'onQuitOrReset'> {
   deskSupportsStewardBots: boolean | null;
   deskSupportsSearch: boolean | null;
   deskKeepsDiscoveryCursor: boolean | null;
+  deskSupportsBotCommands: boolean | null;
 }
 
 type Predicate = (event: any, mark: string) => boolean;
@@ -217,6 +218,7 @@ const config: Config = {
   deskSupportsStewardBots: null,
   deskSupportsSearch: null,
   deskKeepsDiscoveryCursor: null,
+  deskSupportsBotCommands: null,
 };
 
 type ClientResolver = () => Urbit | null | undefined;
@@ -391,6 +393,33 @@ export const onDeskSupportsStewardBotsChange = (
   deskSupportsStewardBotsListeners.add(listener);
   return () => {
     deskSupportsStewardBotsListeners.delete(listener);
+  };
+};
+
+const deskSupportsBotCommandsListeners = new Set<() => void>();
+
+// Whether the connected backend's %steward serves the slash command lists of
+// its trusted bots. Views gated on it listen below.
+export const setDeskSupportsBotCommands = (value: boolean | null) => {
+  const changed = config.deskSupportsBotCommands !== value;
+  config.deskSupportsBotCommands = value;
+  if (changed) {
+    deskSupportsBotCommandsListeners.forEach((listener) => listener());
+  }
+};
+
+// null until sync start resolves the capability; the request guard refuses
+// only a known false.
+export const getDeskSupportsBotCommandsState = (): boolean | null => {
+  return config.deskSupportsBotCommands;
+};
+
+export const onDeskSupportsBotCommandsChange = (
+  listener: () => void
+): (() => void) => {
+  deskSupportsBotCommandsListeners.add(listener);
+  return () => {
+    deskSupportsBotCommandsListeners.delete(listener);
   };
 };
 
@@ -702,6 +731,7 @@ export function internalRemoveClient() {
   setDeskSupportsStewardBots(null);
   setDeskSupportsSearch(null);
   setDeskKeepsDiscoveryCursor(null);
+  setDeskSupportsBotCommands(null);
 }
 
 function printEndpoint(endpoint: UrbitEndpoint) {

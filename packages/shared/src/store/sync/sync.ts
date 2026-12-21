@@ -25,6 +25,7 @@ import {
   deskVersionSupportsTaskRuns,
   deskVersionSupportsStewardBots,
   deskVersionSupportsSearch,
+  deskVersionSupportsBotCommands,
   deskVersionKeepsDiscoveryCursor,
   activityVersionSupportsReactions,
   classifyDeskVersion,
@@ -806,6 +807,9 @@ export const syncAppInfo = async (
     deskVersionSupportsStewardBots(appInfo?.groupsVersion)
   );
   api.setDeskSupportsSearch(deskVersionSupportsSearch(appInfo?.groupsVersion));
+  api.setDeskSupportsBotCommands(
+    deskVersionSupportsBotCommands(appInfo?.groupsVersion)
+  );
   api.setDeskKeepsDiscoveryCursor(
     deskVersionKeepsDiscoveryCursor(appInfo?.groupsVersion)
   );
@@ -854,6 +858,7 @@ export const syncReactionSupport = async () => {
   api.setDeskSupportsTaskRuns(deskVersionSupportsTaskRuns(groupsVersion));
   api.setDeskSupportsStewardBots(deskVersionSupportsStewardBots(groupsVersion));
   api.setDeskSupportsSearch(deskVersionSupportsSearch(groupsVersion));
+  api.setDeskSupportsBotCommands(deskVersionSupportsBotCommands(groupsVersion));
   api.setDeskKeepsDiscoveryCursor(
     deskVersionKeepsDiscoveryCursor(groupsVersion)
   );
@@ -1400,6 +1405,7 @@ export const syncStewardBots = async (ctx?: SyncCtx) => {
     api.getStewardBots()
   );
   await db.stewardBots.setValue(bots);
+  await db.stewardBotsRead.setValue(true);
 };
 
 export async function handleLensUpdate(runs: api.LensRun[]) {

@@ -1,26 +1,37 @@
+import { getTextContent } from '@tloncorp/api';
+import { isSameDay } from '@tloncorp/api/lib/utils';
 import type * as db from '@tloncorp/api/types/models';
 
-// A workspace's activity, grouped the way its Activity screen and the system
-// lines in its main chat show it. Posts in one channel, or one thread, share a
-// row until 15 minutes pass with nothing new. A mention of the viewer is
-// always a row of its own. Everything here is a rule over posts the app
-// already has; nothing depends on what the viewer has seen.
+// A workspace's activity, grouped the way its Activity screen and the rows in
+// its main chat show it. Posts in one channel, or one thread, share a row
+// until 15 minutes pass with nothing new; files share one per folder. A
+// mention of the viewer, and a note, is always a row of its own. Everything
+// here is a rule over what the app already has; nothing depends on what the
+// viewer has seen.
 
 export const WORKSPACE_ACTIVITY_QUIET_MS = 15 * 60 * 1000;
 
-export type WorkspaceActivityKind = 'messages' | 'replies' | 'posts' | 'notes';
+export type WorkspaceActivityKind =
+  | 'messages'
+  | 'replies'
+  | 'posts'
+  | 'notes'
+  | 'files';
 
 /**
  * What activity rows need from a post. The database query returns only these
  * fields, with `mentionsViewer` worked out in SQL; full posts work too, and
  * are checked for mentions from their content.
+ *
+ * A file added to a Bucket is an item of type `file`: its id is the entry id
+ * and its `parentId` the folder it is in. A note in a Notes channel is a
+ * `note` whose id is the note id.
  */
 export type WorkspaceActivityPost = Pick<
   db.Post,
   | 'id'
   | 'channelId'
   | 'parentId'
-  | 'type'
   | 'authorId'
   | 'sentAt'
   | 'receivedAt'
@@ -32,7 +43,12 @@ export type WorkspaceActivityPost = Pick<
       db.Post,
       'content' | 'isDeleted' | 'hidden' | 'isSequenceStub' | 'deliveryStatus'
     >
-  > & { mentionsViewer?: boolean };
+  > & {
+    type: db.PostType | 'file';
+    mentionsViewer?: boolean;
+    /** A note item for an edit rather than the note's creation. */
+    edited?: boolean;
+  };
 
 export interface WorkspaceActivityRow {
   /** Stable while the row grows: channel, thread and first post. */
@@ -53,6 +69,19 @@ export interface WorkspaceActivityRow {
   isMention: boolean;
 }
 
+/** How many of a chat row's messages it shows. */
+export const WORKSPACE_ACTIVITY_SHOWN_MESSAGES = 2;
+
+/**
+ * The messages a chat row shows: its first ones with text, as tapping the row
+ * opens at its first message.
+ */
+export function workspaceActivityShownMessages(row: WorkspaceActivityRow) {
+  return row.posts
+    .filter((post) => post.textContent)
+    .slice(0, WORKSPACE_ACTIVITY_SHOWN_MESSAGES);
+}
+
 function kindOf(post: WorkspaceActivityPost): WorkspaceActivityKind | null {
   switch (post.type) {
     case 'chat':
@@ -63,6 +92,8 @@ function kindOf(post: WorkspaceActivityPost): WorkspaceActivityKind | null {
       return 'posts';
     case 'note':
       return 'notes';
+    case 'file':
+      return 'files';
     default:
       return null;
   }
@@ -163,8 +194,13 @@ export function extendWorkspaceActivity(
       rows.push({ ...makeRow(post, kind, quietMs), isMention: true });
       continue;
     }
+    if (kind === 'notes') {
+      rows.push(makeRow(post, kind, quietMs));
+      continue;
+    }
+    // Replies group by thread and files by folder.
     const streamKey = `${post.channelId}:${
-      post.type === 'reply' ? (post.parentId ?? '') : ''
+      post.type === 'reply' || post.type === 'file' ? (post.parentId ?? '') : ''
     }`;
     const index = latest.get(streamKey);
     if (index !== undefined && post.sentAt - rows[index].lastAt < quietMs) {
@@ -219,16 +255,21 @@ export function getWorkspaceActivityLines(
 
 /**
  * Lines with no message between them, with a channel's repeats added up: one
- * line for its messages and one for its replies, so a quiet main chat doesn't
- * fill with them. Mentions stay apart. Replies from more than one thread have
- * no `parentId`.
+ * line for its messages, one for its replies and one per folder for its files,
+ * so a quiet main chat doesn't fill with them. Mentions and notes stay apart.
+ * Replies from more than one thread have no `parentId`.
  */
 function mergeWorkspaceActivityLines(
   lines: WorkspaceActivityRow[]
 ): WorkspaceActivityRow[] {
   const merged = new Map<string, WorkspaceActivityRow>();
   for (const line of lines) {
-    const key = line.isMention ? line.key : `${line.channelId}:${line.kind}`;
+    const key =
+      line.isMention || line.kind === 'notes'
+        ? line.key
+        : line.kind === 'files'
+          ? `${line.channelId}:files:${line.posts[0].parentId ?? ''}`
+          : `${line.channelId}:${line.kind}`;
     const held = merged.get(key);
     if (!held) {
       merged.set(key, line);
@@ -265,9 +306,15 @@ export function describeWorkspaceActivityLine(line: WorkspaceActivityRow) {
         ? `${replies} in a thread`
         : `${replies} in ${threads} threads`;
     }
-    case 'posts':
     case 'notes':
+      if (line.posts[0].edited) {
+        return 'Updated note';
+      }
       return count === 1 ? 'New post' : `${count} new posts`;
+    case 'posts':
+      return count === 1 ? 'New post' : `${count} new posts`;
+    case 'files':
+      return count === 1 ? 'New file' : `${count} new files`;
   }
 }
 
@@ -284,18 +331,30 @@ export function getLatestWorkspaceActivityLine(
   }: { now: number; mainChatId: string; lastPostSentAt: number | null }
 ): WorkspaceActivityRow | null {
   const lines = getWorkspaceActivityLines(rows, { now, mainChatId }).filter(
-    (line) => lastPostSentAt === null || line.closesAt > lastPostSentAt
+    (line) => lastPostSentAt === null || !goesBefore(line, lastPostSentAt)
   );
   return mergeWorkspaceActivityLines(lines).at(-1) ?? null;
 }
 
 /**
+ * Whether a line goes before a post sent at `sentAt`: the post came after the
+ * line appeared, or on a later day than the line's last post. A line still
+ * open at midnight would otherwise land among the next day's posts.
+ */
+function goesBefore(line: WorkspaceActivityRow, sentAt: number) {
+  return (
+    sentAt >= line.closesAt ||
+    (sentAt > line.lastAt && !isSameDay(sentAt, line.lastAt))
+  );
+}
+
+/**
  * Places lines among a chat's posts. Each line goes before the first post sent
- * after it appeared; lines newer than every post, or every line when the chat
+ * after it appeared, or the first on a later day; lines newer than every post, or every line when the chat
  * has no posts, come back as `trailing`. Lines older than the loaded posts are
  * left out while `hasOlderPosts` (unloaded history) remains, and otherwise go
- * before the first post. Lines that land together are merged. `posts` may be in
- * either order.
+ * before the first post. Lines that land together are merged, a day at a time.
+ * `posts` may be in either order.
  */
 export function placeWorkspaceActivityLines(
   lines: WorkspaceActivityRow[],
@@ -308,7 +367,7 @@ export function placeWorkspaceActivityLines(
   const ascending = [...posts].sort((a, b) => a.sentAt - b.sentAt);
   const beforePost = new Map<string, WorkspaceActivityRow[]>();
   if (!ascending.length) {
-    return { beforePost, trailing: mergeWorkspaceActivityLines(lines) };
+    return { beforePost, trailing: mergeWorkspaceActivityDays(lines) };
   }
   const trailing: WorkspaceActivityRow[] = [];
   const oldest = ascending[0].sentAt;
@@ -317,7 +376,7 @@ export function placeWorkspaceActivityLines(
     if (hasOlderPosts && line.closesAt < oldest) {
       continue;
     }
-    const next = ascending.find((post) => post.sentAt >= line.closesAt);
+    const next = ascending.find((post) => goesBefore(line, post.sentAt));
     if (!next) {
       trailing.push(line);
       continue;
@@ -327,9 +386,26 @@ export function placeWorkspaceActivityLines(
     beforePost.set(next.id, list);
   }
   beforePost.forEach((list, postId) =>
-    beforePost.set(postId, mergeWorkspaceActivityLines(list))
+    beforePost.set(postId, mergeWorkspaceActivityDays(list))
   );
-  return { beforePost, trailing: mergeWorkspaceActivityLines(trailing) };
+  return { beforePost, trailing: mergeWorkspaceActivityDays(trailing) };
+}
+
+/**
+ * Merges lines that land together within each day of their last posts, so a
+ * row never spans a day divider. Days come back in order.
+ */
+function mergeWorkspaceActivityDays(lines: WorkspaceActivityRow[]) {
+  const days: WorkspaceActivityRow[][] = [];
+  for (const line of [...lines].sort((a, b) => a.closesAt - b.closesAt)) {
+    const day = days.at(-1);
+    if (day && isSameDay(day[0].lastAt, line.lastAt)) {
+      day.push(line);
+    } else {
+      days.push([line]);
+    }
+  }
+  return days.flatMap(mergeWorkspaceActivityLines);
 }
 
 interface UnreadMark {
@@ -367,4 +443,105 @@ export function isWorkspaceActivityRowUnread(
     boundary == null ||
     row.posts.some((post) => (post.receivedAt ?? post.sentAt) >= boundary)
   );
+}
+
+/**
+ * The main chat's lines whose posts the viewer hasn't read. A workspace's
+ * unread count adds one for each line as the main chat shows them, until the
+ * viewer opens what a line covers.
+ */
+export function getUnreadWorkspaceActivityLines(
+  rows: WorkspaceActivityRow[],
+  {
+    now,
+    mainChatId,
+    unreads,
+  }: {
+    now: number;
+    mainChatId: string;
+    unreads: Parameters<typeof isWorkspaceActivityRowUnread>[1];
+  }
+): WorkspaceActivityRow[] {
+  return getWorkspaceActivityLines(rows, { now, mainChatId }).filter((line) =>
+    isWorkspaceActivityRowUnread(line, unreads)
+  );
+}
+
+/** How many lines the main chat shows for `lines`, a channel's repeats added up. */
+export function countWorkspaceActivityLines(lines: WorkspaceActivityRow[]) {
+  return mergeWorkspaceActivityLines(lines).length;
+}
+
+/** A Bucket file as an activity item. The manifest stores seconds. */
+export function bucketFileActivityItem(file: {
+  channelId: string;
+  entryId: number;
+  parentId: number | null;
+  createdBy: string;
+  createdAt: number;
+}): WorkspaceActivityPost {
+  const sentAt = file.createdAt * 1000;
+  return {
+    id: String(file.entryId),
+    channelId: file.channelId,
+    parentId: file.parentId === null ? null : String(file.parentId),
+    type: 'file',
+    authorId: file.createdBy,
+    sentAt,
+    receivedAt: sentAt,
+    title: null,
+    textContent: null,
+  };
+}
+
+/** A stored note-create or note-edit event as the note change it reports. */
+export function noteChangeFromEvent(
+  event: Pick<
+    db.ActivityEvent,
+    'type' | 'channelId' | 'postId' | 'authorId' | 'timestamp' | 'content'
+  >
+) {
+  if (
+    (event.type !== 'note-create' && event.type !== 'note-edit') ||
+    !event.channelId ||
+    !event.postId ||
+    !event.authorId
+  ) {
+    return null;
+  }
+  return {
+    channelId: event.channelId,
+    noteId: event.postId,
+    authorId: event.authorId,
+    at: event.timestamp,
+    title: event.content
+      ? getTextContent(
+          event.content as Parameters<typeof getTextContent>[0]
+        )?.trim() || null
+      : null,
+    edited: event.type === 'note-edit',
+  };
+}
+
+/** A note created or edited in a Notes channel as an activity item. */
+export function notesNoteActivityItem(note: {
+  channelId: string;
+  noteId: string;
+  authorId: string;
+  at: number;
+  title: string | null;
+  edited: boolean;
+}): WorkspaceActivityPost {
+  return {
+    id: note.noteId,
+    channelId: note.channelId,
+    parentId: null,
+    type: 'note',
+    authorId: note.authorId,
+    sentAt: note.at,
+    receivedAt: note.at,
+    title: note.title,
+    textContent: null,
+    edited: note.edited,
+  };
 }

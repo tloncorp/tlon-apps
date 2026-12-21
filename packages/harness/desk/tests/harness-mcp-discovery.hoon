@@ -83,12 +83,18 @@
       (expect-eq !>('page2') !>((str:w next 'cursor')))
       (expect-eq !>(`json`[%a ~]) !>((need (get:w result 'tools'))))
   ==
+++  test-mcp-required-inputs
+  =/  run  ~(. effects [*bowl:gall ~])
+  =/  missing  (mcp-payload:run ['c' 'call_mcp_tool' '{"server":"local","name":"read"}'])
+  =/  empty  (mcp-payload:run ['c' 'call_mcp_tool' '{"server":"local","name":"read","arguments":"{}"}'])
+  =/  unnamed  (mcp-payload:run ['c' 'describe_mcp_tool' '{"server":"local"}'])
+  (expect !>(&(?=(~ missing) ?=(^ empty) ?=(~ unnamed))))
 ++  test-pagination-only-forwards-the-opaque-server-cursor
   =/  run  ~(. effects [*bowl:gall ~])
   =/  payload
     %-  need
     %-  mcp-payload:run
-    ['c' 'list_mcp_tools' '{"server":"local","name":"tool-1","cursor":"opaque/+==","offset":"50"}']
+    ['c' 'describe_mcp_tool' '{"server":"local","name":"tool-1","cursor":"opaque/+==","offset":"50"}']
   %+  expect-eq
     !>((need (de:json:html '{"cursor":"opaque/+=="}')))
   !>((need (get:w payload 'params')))

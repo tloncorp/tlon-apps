@@ -58,7 +58,10 @@ import { isEqual } from 'lodash';
 
 import { trackEvent } from '../analytics';
 import { createDevLogger } from '../debug';
-import type { WorkspaceActivityPost } from '../logic/workspaceActivity';
+import {
+  type WorkspaceActivityPost,
+  noteChangeFromEvent,
+} from '../logic/workspaceActivity';
 import * as domain from '../domain';
 import { reduceUrls } from '../errorReporting';
 import { appendContactIdToReplies, noteTimestampMs } from '../logic';
@@ -1802,6 +1805,9 @@ const chatChannelSelection = {
     currentUserIsHost: true,
     lastPostId: true,
     lastPostAt: true,
+    // A workspace's main chat defaults to its oldest chat, which its row
+    // previews and counts.
+    addedToGroupAt: true,
     isPendingChannel: true,
     isNewMatchedContact: true,
     isDmInvite: true,
@@ -7802,9 +7808,18 @@ async function getJoinedChannelIds(groupId: string, ctx: QueryCtx) {
   return channels.map((channel) => channel.id);
 }
 
+/**
+ * Whether `authorId` is someone the viewer blocked. Activity leaves their
+ * posts, files and notes out, as the chat hides their messages.
+ */
+function authorIsBlocked(authorId: SQLWrapper) {
+  return sql`EXISTS (SELECT 1 FROM ${$contacts} WHERE ${$contacts.id} = ${authorId} AND ${$contacts.isBlocked} = 1)`;
+}
+
 /** The posts workspace activity counts, the same rule as its grouping uses. */
 function workspaceActivityPostsWhere(channelIds: string[], since: number) {
   return and(
+    not(authorIsBlocked($posts.authorId)),
     inArray($posts.channelId, channelIds),
     gte($posts.sentAt, since),
     inArray($posts.type, ['chat', 'reply', 'block', 'note']),
@@ -7889,7 +7904,196 @@ export const getWorkspaceActivityPosts = createReadQuery(
       )
       .orderBy(asc($posts.sentAt), asc($posts.id));
   },
-  ['posts', 'channels']
+  ['posts', 'channels', 'contacts']
+);
+
+/** A file added to one of a workspace's Buckets. Times are in seconds. */
+export interface WorkspaceActivityFile {
+  channelId: string;
+  entryId: number;
+  parentId: number | null;
+  createdBy: string;
+  createdAt: number;
+}
+
+/** A note created or changed in one of a workspace's Notes channels. */
+export interface WorkspaceActivityNote {
+  channelId: string;
+  noteId: string;
+  authorId: string;
+  /** When its latest event was. */
+  at: number;
+  title: string | null;
+  /** The latest event is an edit, not the note's creation. */
+  edited: boolean;
+}
+
+/**
+ * What a workspace's Buckets and Notes channels added since `since`: files
+ * that finished uploading, from the manifests the %buckets subscription keeps,
+ * and notes, from their activity events, since a notebook's notes are only
+ * fetched when it is opened. A note whose deletion was confirmed is left out.
+ *
+ * A note comes once, as its latest event. Edits count as well as creations:
+ * %notes reports a note created and then edited within its two-minute
+ * debounce as one `note-edit`, which is how most new notes arrive.
+ *
+ * Which notes changed comes from their activity summaries, which sync keeps
+ * for every note. The events themselves are kept only for the newest sources
+ * of the activity feed and are replaced at every sync start, so a note whose
+ * latest change has no stored event is returned in `missingNotes`, with the
+ * time of that change, for the caller to look up.
+ */
+export const getWorkspaceActivityItems = createReadQuery(
+  'getWorkspaceActivityItems',
+  async (
+    { groupId, since }: { groupId: string; since: number },
+    ctx: QueryCtx
+  ): Promise<{
+    files: WorkspaceActivityFile[];
+    notes: WorkspaceActivityNote[];
+    missingNotes: { channelId: string; noteId: string; at: number }[];
+  }> => {
+    const channelIds = await getJoinedChannelIds(groupId, ctx);
+    if (!channelIds.length) {
+      return { files: [], notes: [], missingNotes: [] };
+    }
+    const files = await ctx.db
+      .select({
+        channelId: $bucketEntries.channelId,
+        entryId: $bucketEntries.entryId,
+        parentId: $bucketEntries.parentId,
+        createdBy: $bucketEntries.createdBy,
+        createdAt: $bucketEntries.createdAt,
+      })
+      .from($bucketEntries)
+      .where(
+        and(
+          inArray($bucketEntries.channelId, channelIds),
+          eq($bucketEntries.kind, 'file'),
+          eq($bucketEntries.status, 'ready'),
+          gte($bucketEntries.createdAt, Math.floor(since / 1000)),
+          not(authorIsBlocked($bucketEntries.createdBy))
+        )
+      );
+    const events = await ctx.db
+      .select({
+        channelId: $activityEvents.channelId,
+        postId: $activityEvents.postId,
+        authorId: $activityEvents.authorId,
+        type: $activityEvents.type,
+        timestamp: $activityEvents.timestamp,
+        content: $activityEvents.content,
+      })
+      .from($activityEvents)
+      .where(
+        and(
+          eq($activityEvents.bucketId, 'all'),
+          inArray($activityEvents.type, ['note-create', 'note-edit']),
+          inArray($activityEvents.channelId, channelIds),
+          gte($activityEvents.timestamp, since),
+          not(authorIsBlocked($activityEvents.authorId)),
+          notExists(
+            ctx.db
+              .select()
+              .from($notesActivityEventTombstones)
+              .where(
+                and(
+                  eq(
+                    $notesActivityEventTombstones.channelId,
+                    $activityEvents.channelId
+                  ),
+                  eq(
+                    $notesActivityEventTombstones.noteId,
+                    $activityEvents.postId
+                  )
+                )
+              )
+          )
+        )
+      );
+    const latest = new Map<string, WorkspaceActivityNote>();
+    for (const event of events) {
+      const note = noteChangeFromEvent(event);
+      if (!note) {
+        continue;
+      }
+      const key = `${note.channelId}/${note.noteId}`;
+      const held = latest.get(key);
+      if (held && held.at >= note.at) {
+        continue;
+      }
+      latest.set(key, note);
+    }
+    const notesChannelIds = channelIds.filter((id) => id.startsWith('notes/'));
+    const summaries = notesChannelIds.length
+      ? await ctx.db
+          .select({
+            channelId: $threadUnreads.channelId,
+            noteId: $threadUnreads.threadId,
+            at: $threadUnreads.updatedAt,
+          })
+          .from($threadUnreads)
+          .where(
+            and(
+              inArray($threadUnreads.channelId, notesChannelIds),
+              gte($threadUnreads.updatedAt, since),
+              notExists(
+                ctx.db
+                  .select()
+                  .from($notesActivityEventTombstones)
+                  .where(
+                    and(
+                      eq(
+                        $notesActivityEventTombstones.channelId,
+                        $threadUnreads.channelId
+                      ),
+                      eq(
+                        $notesActivityEventTombstones.noteId,
+                        $threadUnreads.threadId
+                      )
+                    )
+                  )
+              )
+            )
+          )
+      : [];
+    const missingNotes = summaries.flatMap(({ channelId, noteId, at }) => {
+      if (!channelId || !noteId) {
+        return [];
+      }
+      // Event times and summary times are both cut to the millisecond.
+      const held = latest.get(`${channelId}/${noteId}`);
+      return held && held.at >= at ? [] : [{ channelId, noteId, at }];
+    });
+    return { files, notes: [...latest.values()], missingNotes };
+  },
+  [
+    'bucketEntries',
+    'activityEvents',
+    'threadUnreads',
+    'notesActivityEventTombstones',
+    'channels',
+    'contacts',
+  ]
+);
+
+/** Posts by id, for previews of what activity rows point to. */
+export const getPostsByIds = createReadQuery(
+  'getPostsByIds',
+  async ({ postIds }: { postIds: string[] }, ctx: QueryCtx) => {
+    if (!postIds.length) {
+      return [];
+    }
+    return ctx.db.query.posts.findMany({
+      where: and(
+        inArray($posts.id, postIds),
+        or(isNull($posts.isDeleted), eq($posts.isDeleted, false)),
+        or(isNull($posts.hidden), eq($posts.hidden, false))
+      ),
+    });
+  },
+  ['posts']
 );
 
 /** A cheap description of a set of posts that changes when the set does. */
@@ -7917,7 +8121,7 @@ export interface WorkspaceActivityPreview {
  *
  * Counts and lengths miss an edit that keeps a post's length, so for a
  * caller holding rows this also reads exactly what those rows show from
- * post content: the previews of `previewIds` (each row's newest post), and
+ * post content: the previews of `previewIds` (the posts the rows show), and
  * which posts up to `upTo` mention `currentUserId`.
  */
 export const getWorkspaceActivitySummary = createReadQuery(
@@ -8015,7 +8219,7 @@ export const getWorkspaceActivitySummary = createReadQuery(
       latestSentAt: row?.latestSentAt ?? null,
     };
   },
-  ['posts', 'channels']
+  ['posts', 'channels', 'contacts']
 );
 
 /** A group's joined channel and thread unread rows, for tinting its activity. */

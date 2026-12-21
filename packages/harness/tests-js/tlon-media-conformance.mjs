@@ -142,13 +142,14 @@ try {
   assert.equal(puts.at(-1).path, puts.at(-2).path); assert.equal(puts.at(-1).acl, null)
   mode = 'uncertain'; const beforeUncertain = putCount; await send()
   await until('server failure is reported uncertain', () => results.some((r) => r.startsWith('uncertain:')))
+  assert.match(results.at(-1), /^uncertain:.*HTTP 503/)
   await sleep(2000); assert.equal(putCount, beforeUncertain + 1)
   if (process.env.SHIP_PIER) {
     mode = 'reload-put'; const beforePut = putCount, resultCountPut = results.length
     await send(); await until('reload fixture holds dispatched PUT', () => heldPut)
     await reloadAdapter()
     await until('reload reports dispatched PUT uncertain', () => results.length > resultCountPut)
-    assert.match(results.at(-1), /^uncertain:/)
+    assert.match(results.at(-1), /^uncertain:.*reloaded/)
     if (!heldPut.destroyed) { heldPut.writeHead(200); heldPut.end() }
     await sleep(2000); assert.equal(putCount, beforePut + 1)
     console.log('PASS reload never repeats a PUT and late acceptance cannot republish')
@@ -172,7 +173,7 @@ try {
     mode = 'timeout-put'; heldPut = null; const before = putCount, resultCount = results.length
     await send(); await until('timeout fixture holds dispatched PUT', () => heldPut)
     await until('one-minute upload deadline settles uncertain', () => results.length > resultCount, 75000)
-    assert.match(results.at(-1), /^uncertain:/); assert.equal(putCount, before + 1)
+    assert.match(results.at(-1), /^uncertain:.*deadline expired/); assert.equal(putCount, before + 1)
   }
   mode = 'revoke-put'; heldPut = null; const beforeRevocation = putCount; await send()
   await until('first PUT held before permission revocation', () => heldPut)

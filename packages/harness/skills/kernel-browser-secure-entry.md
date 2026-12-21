@@ -62,6 +62,24 @@ check `kernel_secure_form_status` and inspect the same page before deciding
 how to continue. Never read field values to check a fill. Clear the protected
 step with `kernel_secure_form_clear` before abandoning it for a fresh attempt.
 
-Verify authenticated content after the form is gone. If the site rejects
-the credentials, report the observed error and stop. Dismiss an optional
-passkey prompt through an observed skip control unless requested.
+If the site rejects the credentials, report the observed error and stop.
+Verify authenticated content after the form is gone.
+
+## When Next leaves the same sign-in step
+
+Give the page a moment to advance. If the same step remains with no error
+or new field, a native passkey dialog may be covering the page. Neither
+the DOM nor masked form observations show browser dialogs. Do not click
+Next again, request a second fill of the same step, or script WebAuthn.
+
+1. Stay in the same session. If the completed email step still reports
+   `protected: true`, ordinary computer tools are blocked. Use
+   `kernel_secure_form_clear` to empty that stale field and confirm
+   `protected: false` before inspecting the display. If the fill is
+   uncertain, resolve its status first.
+2. Take a `kernel_computer_screenshot`. Only if the image shows a passkey
+   dialog, use `kernel_computer_click` on its visible password option or
+   Cancel control. Never guess coordinates or approve passkey enrollment.
+3. Inspect the page again. If a password field appears, mark just that
+   field and request secure entry in this session. If a passkey is required
+   or you cannot inspect the dialog, offer the owner the same live browser.

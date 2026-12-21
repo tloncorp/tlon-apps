@@ -595,7 +595,7 @@ export async function setupMultiChannelGroup(
   await page
     .getByTestId(`ChannelListItem-${secondChannelName}`)
     .click({ button: 'right' });
-  await page.getByText('Set as main chat', { exact: true }).click();
+  await page.getByText('Set as home', { exact: true }).click();
   await page.getByTestId('ChannelListItem-General').click();
   await expect(page.getByTestId('MessageInput')).toBeVisible({ timeout: 5000 });
   // The main chat is headed by the workspace's name, so General's own title

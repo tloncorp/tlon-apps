@@ -1,10 +1,10 @@
 {
-  "generation": 59,
-  "sourceSha": "aa85743057387a674dfca239f6d18a62f26b8b96",
-  "deskTreeNoGlob": "99c947dd49b94f30fda086db5487306661716ade",
+  "generation": 61,
+  "sourceSha": "6ac81fb86d1a1389070ef8ded68de15582e8edb3",
+  "deskTreeNoGlob": "57bf6092b1b54b3b208b00f4aa440be995580bf5",
   "deskDepsBlob": "080cccf7f5573b70de8b83e33ee4441a8a75a233",
   "justfileBlob": "03face9ab4ef064e8012366c3d993cd71398c80d",
   "fetchDepsBlob": "e9ae2b9fedf2f6edaaff5fe0d4a81ead8677aac5",
   "vere": "urbit 4.6",
-  "producedAt": "2026-12-16T09:22:54Z"
+  "producedAt": "2026-12-19T09:15:22Z"
 }

@@ -332,6 +332,17 @@
   :*  (~(got by sessions.s) 's')  defaults.s  provider-keys.s  summary-models.s
       peers.s  peer-base.s  peer-limits.s  mcp-servers.s
   ==
+++  test-empty-skill-list-explains-built-ins-only-to-the-model
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [body=@t *]  bind:m  (admin-call fixture 'harness/skills' [%o ~])
+  =/  frame  (need (de:json:html body))
+  ;<  ~  bind:m  (ex-equal !>((result body)) !>([%a ~]))
+  ;<  ~  bind:m  (ex-equal !>(?=(^ (find "read_skill" (trip (str:j frame 'note'))))) !>(&))
+  ;<  [reply=json *]  bind:m  (owner-call fixture 'harness/skills' [%o ~])
+  (ex-equal !>([(get:j reply 'result') (get:j reply 'note')]) !>([`[%a ~] ~]))
+::
 ::  .method with .params, read back from a result as the tool returned it.
 ::
 ++  reread

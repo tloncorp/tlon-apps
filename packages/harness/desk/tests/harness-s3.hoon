@@ -26,6 +26,20 @@
   =/  want
     'http://localhost:9000/bucket/nec/a%20b.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKID%2F20260906%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20260906T000000Z&X-Amz-Expires=300&X-Amz-SignedHeaders=cache-control%3Bcontent-type%3Bhost&x-amz-acl=public-read&X-Amz-Signature=d1e63ab2c3da30a904609cc4c745023fb469fd2680826375eb2cf32b5b3c0683'
   (expect !>(&(=(want url.got) =(public-url.got 'https://cdn.example.com/images/nec/a%20b.png'))))
+++  test-delete-signs-only-this-ships-exact-public-url
+  =/  config=credentials:s
+    ['http://localhost:9000' 'AKID' 'secret' 'bucket' 'us-east-1' 'https://cdn.example.com/images/']
+  =/  request  |=(url=@t (mole |.((deletion:s config ~2026.9.6 ~nec url))))
+  =/  public  'https://cdn.example.com/images/~nec/harness-0v1.png'
+  =/  signed
+    'http://localhost:9000/bucket/~nec/harness-0v1.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKID%2F20260906%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20260906T000000Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=87d5aab2f56ab5643ce7b21310f9cd9c6537656b6a4708f3971cf5a94b37a058'
+  %-  expect
+  !>  ?&  =(`[%'DELETE' signed ~ ~] (request public))
+          =(~ (request (cat 3 public '?extra')))
+          =(~ (request 'https://elsewhere.example.com/images/~nec/harness-0v1.png'))
+          =(~ (request 'https://cdn.example.com/images/~zod/harness-0v1.png'))
+          =(~ (request 'https://cdn.example.com/images/~nec/harness-0v1/other.png'))
+      ==
 ++  test-uri-encoding-path-versus-query
   %+  expect-eq
     !>(['a%20b/%C3%A9%2B' 'a%20b%2F%C3%A9%2B'])

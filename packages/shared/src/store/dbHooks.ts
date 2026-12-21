@@ -3,6 +3,7 @@ import {
   UseQueryOptions,
   UseQueryResult,
   skipToken,
+  useQueries,
   useQuery,
 } from '@tanstack/react-query';
 import * as api from '@tloncorp/api';
@@ -15,7 +16,10 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import * as db from '../db';
 import { GroupedChats } from '../db/types';
 import * as logic from '../logic';
-import { loadWorkspaceActivity } from './workspaceActivity';
+import {
+  getWorkspaceNoteChanges,
+  loadWorkspaceActivity,
+} from './workspaceActivity';
 import {
   type UnseenActivityExclusions,
   countUnseenActivity,
@@ -656,13 +660,18 @@ export const useGroupUnread = ({ groupId }: { groupId: string }) => {
 export const WORKSPACE_ACTIVITY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
+/** Rounded to the hour so a query key holds still between renders. */
+function workspaceActivitySince() {
+  return (
+    Math.floor((Date.now() - WORKSPACE_ACTIVITY_WINDOW_MS) / HOUR_MS) * HOUR_MS
+  );
+}
+
 /** A workspace's activity rows over the last week, newest first. */
 export const useWorkspaceActivity = (groupId?: string | null) => {
   const depsKey = useKeyFromQueryDeps(db.getWorkspaceActivitySummary);
   const currentUserId = api.getCurrentUserId();
-  // Rounded to the hour so the query key holds still between renders.
-  const since =
-    Math.floor((Date.now() - WORKSPACE_ACTIVITY_WINDOW_MS) / HOUR_MS) * HOUR_MS;
+  const since = workspaceActivitySince();
   const { data } = useQuery({
     enabled: !!groupId,
     queryKey: ['workspaceActivity', depsKey, groupId, since, currentUserId],
@@ -673,6 +682,65 @@ export const useWorkspaceActivity = (groupId?: string | null) => {
 };
 
 const noWorkspaceActivity: logic.WorkspaceActivityRow[] = [];
+
+/**
+ * Activity rows for what a workspace's Buckets and Notes channels added:
+ * files by folder, and a row per note. Kept apart from useWorkspaceActivity,
+ * which the Activity screen lists; the main chat shows both.
+ */
+export const useWorkspaceItemActivity = (groupId?: string | null) => {
+  const depsKey = useKeyFromQueryDeps(db.getWorkspaceActivityItems);
+  const since = workspaceActivitySince();
+  const { data } = useQuery({
+    enabled: !!groupId,
+    queryKey: ['workspaceItemActivity', depsKey, groupId, since],
+    queryFn: async () => {
+      const { files, notes, missingNotes } = await db.getWorkspaceActivityItems(
+        {
+          groupId: groupId ?? '',
+          since,
+        }
+      );
+      const noteChanges = await getWorkspaceNoteChanges({
+        notes,
+        missingNotes,
+      });
+      return logic.groupWorkspaceActivity([
+        ...files.map(logic.bucketFileActivityItem),
+        ...noteChanges.map(logic.notesNoteActivityItem),
+      ]);
+    },
+  });
+  return data ?? noWorkspaceActivity;
+};
+
+/**
+ * Posts by id, without deleted or hidden ones, in the order asked for. Each
+ * refreshes only when it changes, through the per-post invalidation that
+ * ['post', id] keys get, so a message elsewhere doesn't reload them all.
+ */
+export const usePostsByIds = (postIds: string[]) =>
+  useQueries({
+    queries: postIds.map((id) => ({
+      queryKey: ['post', id, 'byId'],
+      staleTime: Infinity,
+      gcTime: PER_POST_GC_TIME_MS,
+      queryFn: async () =>
+        (await db.getPostsByIds({ postIds: [id] }))[0] ?? null,
+    })),
+    combine: combinePostsByIds,
+  });
+
+type PostById = Awaited<ReturnType<typeof db.getPostsByIds>>[number];
+
+/** Declared once, so useQueries can keep its result between renders. */
+function combinePostsByIds(results: UseQueryResult<PostById | null>[]) {
+  return {
+    data: results.every((result) => result.isSuccess)
+      ? results.flatMap((result) => (result.data ? [result.data] : []))
+      : undefined,
+  };
+}
 
 /** A workspace's channel and thread unread rows. */
 export const useWorkspaceUnreads = (groupId?: string | null) => {
@@ -1030,6 +1098,19 @@ export const useDeskSupportsStewardBots = (): boolean | undefined => {
 };
 
 /**
+ * Whether the user's own ship serves the slash command lists of its trusted
+ * bots, as the client capability has it: set at sync start from the fetched
+ * desk version, or from the stored one when that fetch fails, and null until
+ * then. Unlike its siblings it does not read the stored app info itself, so
+ * nothing goes to the commands module before sync start has set the flag.
+ */
+export const useDeskSupportsBotCommands = (): boolean | null =>
+  useSyncExternalStore(
+    api.onDeskSupportsBotCommandsChange,
+    api.getDeskSupportsBotCommandsState
+  );
+
+/**
  * One Bucket's manifest, as reduced from the %buckets subscription.
  *
  * Invalidated by the tables the reducer writes, so an update arriving on that
@@ -1094,23 +1175,30 @@ export const useBucketUploads = (options: { channelId?: string }) => {
   });
 };
 
-export const useChannel = (options: { id?: string }) => {
-  const { id } = options;
+const getChannelQueryOptions = (id?: string) => ({
+  queryKey: [
+    'channelWithRelations',
+    keyFromQueryDeps(db.getChannelWithRelations),
+    id,
+  ],
+  queryFn: () => {
+    if (!id) {
+      throw new Error('missing channel id');
+    }
+    return db.getChannelWithRelations({ id });
+  },
+});
+
+export const useChannel = ({ id }: { id?: string }) => {
   return useQuery({
+    ...getChannelQueryOptions(id),
     enabled: !!id,
-    queryKey: [
-      'channelWithRelations',
-      useKeyFromQueryDeps(db.getChannelWithRelations),
-      options.id,
-    ],
-    queryFn: () => {
-      if (!id) {
-        throw new Error('missing channel id');
-      }
-      return db.getChannelWithRelations({ id });
-    },
   });
 };
+
+/** Reads a channel into the cache useChannel reads from. */
+export const fetchChannel = (id: string) =>
+  db.queryClient.fetchQuery(getChannelQueryOptions(id));
 
 // Transient per-post queries can accumulate in the cache after threads/action
 // menus close. The default 5m gcTime keeps them sitting in the invalidation

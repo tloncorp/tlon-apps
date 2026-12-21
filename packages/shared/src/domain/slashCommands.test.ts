@@ -6,6 +6,7 @@ import {
   BOT_INFO_MAX_RAW_BYTES,
   RUNTIME_COMMANDS,
   STATIC_MANIFESTS,
+  buildPublishedHarnessManifest,
   getStaticSlashCommandManifest,
   isBotAgentType,
   parseBotInfo,
@@ -254,4 +255,63 @@ describe('static command lists', () => {
       }
     }
   );
+});
+
+describe('buildPublishedHarnessManifest', () => {
+  const staticEntry = (command: string) =>
+    STATIC_MANIFESTS.harness.commands.find((c) => c.command === command)!;
+
+  test('a command the static list knows keeps its title, icon and keywords', () => {
+    const [stop] = buildPublishedHarnessManifest([
+      { name: 'stop', description: 'Stop everything', ownerOnly: false },
+    ]).commands;
+    expect(stop).toMatchObject({
+      command: '/stop',
+      title: staticEntry('/stop').title,
+      icon: staticEntry('/stop').icon,
+      keywords: staticEntry('/stop').keywords,
+      subtitle: 'Stop everything',
+    });
+  });
+
+  test('an unseen command gets a title from its name and no icon', () => {
+    const [option] = buildPublishedHarnessManifest([
+      { name: 'owner-digest', description: 'Send a digest', ownerOnly: false },
+    ]).commands;
+    expect(option).toMatchObject({
+      command: '/owner-digest',
+      title: 'Owner digest',
+      subtitle: 'Send a digest',
+    });
+    expect(option.icon).toBeUndefined();
+    expect(option.keywords).toBeUndefined();
+  });
+
+  test("keeps the bot's order and its flags", () => {
+    const manifest = buildPublishedHarnessManifest([
+      { name: 'stop', description: 'Stop', ownerOnly: false },
+      { name: 'forget', description: 'Forget', hint: 'name', ownerOnly: true },
+      { name: 'help', description: 'Help', ownerOnly: false },
+    ]);
+    expect(manifest.agent).toBe('harness');
+    expect(
+      manifest.commands.map(({ command, priority, ownerOnly, hint }) => ({
+        command,
+        priority,
+        ownerOnly,
+        hint,
+      }))
+    ).toEqual([
+      { command: '/stop', priority: 1, ownerOnly: false, hint: undefined },
+      { command: '/forget', priority: 2, ownerOnly: true, hint: 'name' },
+      { command: '/help', priority: 3, ownerOnly: false, hint: undefined },
+    ]);
+  });
+
+  test('an empty list gives no commands', () => {
+    expect(buildPublishedHarnessManifest([])).toEqual({
+      agent: 'harness',
+      commands: [],
+    });
+  });
 });

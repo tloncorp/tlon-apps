@@ -151,13 +151,28 @@
 ::
 ++  payment-arguments
   |=  raw=@t
-  ^-  [session=@t args=(list [@t json])]
+  ^-  [session=@t fields=(map @t json)]
   =/  args  (need (de:json:html raw))
   =/  payment  (need (de:json:html (str:w args 'arguments')))
   ?>  ?=(%o -.payment)
   =/  session  (str:w payment 'session_id')
   ?>  !=('' session)
-  [session ~(tap by p.payment)]
+  [session p.payment]
+::
+::  Check new requests before dispatch. Pending receipts still need their
+::  original session for status checks, even if the arguments were incomplete.
+++  checkout
+  |=  raw=@t
+  ^-  (list [@t json])
+  =/  fields  fields:(payment-arguments raw)
+  =/  payment=json  [%o fields]
+  ?>  (gth (num:w payment 'amount') 0)
+  =/  currency  (str:w payment 'currency')
+  ?>  =(3 (met 3 currency))
+  ?>  (levy (trip currency) |=(c=@t &((gte c 'a') (lte c 'z'))))
+  =/  required=(list @t)  ~['page_url' 'merchant_name' 'request_key' 'context']
+  ?>  (levy required |=(key=@t !=('' (str:w payment key))))
+  ~(tap by fields)
 ::
 ++  wallet-reply
   |=  [session=(unit @t) body=@t]
@@ -185,27 +200,29 @@
 ++  payment-unconfirmed
   'Payment status is uncertain. Check payment_status and inspect the checkout before taking another action.'
 ::
++$  resolution
+  [status=?(%connected %approved %filled %cancelled %expired %failed %uncertain %released) text=@t]
 ++  wallet-outcome
   |=  [connect=? status=@t expires=@da now=@da]
-  ^-  (unit @t)
+  ^-  (unit resolution)
   ?:  connect
     ?+  status  ~
-      %'connected'  `'Stripe Link is connected. Check the checkout and request separate payment approval.'
-      %'cancelled'  `'The owner cancelled the Stripe Link connection.'
-      %'expired'  `'The Stripe Link connection request expired.'
-      %'failed'  `'The Stripe Link connection failed.'
-      %'unknown'  `'The Stripe Link connection outcome is uncertain. Check wallet_status before trying again.'
+      %'connected'  `[%connected 'Stripe Link is connected. Check the checkout and request separate payment approval.']
+      %'cancelled'  `[%cancelled 'The owner cancelled the Stripe Link connection.']
+      %'expired'  `[%expired 'The Stripe Link connection request expired.']
+      %'failed'  `[%failed 'The Stripe Link connection failed.']
+      %'unknown'  `[%uncertain 'The Stripe Link connection outcome is uncertain. Check wallet_status before trying again.']
     ==
-  =/  elapsed=(unit @t)  ?:((gte now expires) `payment-unconfirmed ~)
+  =/  elapsed=(unit resolution)  ?:((gte now expires) `[%uncertain payment-unconfirmed] ~)
   ?+  status  elapsed
     %'ready'
-      ?^  elapsed  `'The payment approval window ended. Check payment_status and the checkout before continuing.'
-      `'The owner approved the reviewed checkout. Check payment_status for the payment source. For Link, fill the approved card fields before submitting. Recheck the order and verify the confirmation.'
-    %'filled'  `'Payment fields were filled. Inspect the page and confirm the order status.'
-    %'cancelled'  `'The owner cancelled payment approval.'
-    %'expired'  `'Payment approval expired.'
-    %'failed'  `'Payment approval failed.'
-    %'unknown'  `'The payment outcome is uncertain. Inspect the checkout or order history before taking another action.'
+      ?^  elapsed  `[%expired 'The payment approval window ended. Check payment_status and the checkout before continuing.']
+      `[%approved 'The owner approved the reviewed checkout. Check payment_status for the payment source. For Link, fill the approved card fields before submitting. Recheck the order and verify the confirmation.']
+    %'filled'  `[%filled 'Payment fields were filled. Inspect the page and confirm the order status.']
+    %'cancelled'  `[%cancelled 'The owner cancelled payment approval.']
+    %'expired'  `[%expired 'Payment approval expired.']
+    %'failed'  `[%failed 'Payment approval failed.']
+    %'unknown'  `[%uncertain 'The payment outcome is uncertain. Inspect the checkout or order history before taking another action.']
   ==
 ::
 ++  uuid
@@ -319,23 +336,23 @@
 ::
 ++  outcome
   |=  body=@t
-  ^-  (unit @t)
+  ^-  (unit resolution)
   =/  data  (de:json:html body)
   ?~  data  ~
   ?+  (str:w u.data 'status')  ~
     %'pending'  ~
     %'filled'
       ?:  =(`[%b &] (get:w u.data 'submitted'))
-        `'Secure entry filled; submission was attempted. Inspect the page before continuing.'
-      `'Secure entry filled. Inspect the page and choose the next action.'
-    %'cancelled'  `'The owner cancelled secure entry.'
-    %'expired'  `'Secure entry expired or is no longer available.'
-    %'released'  `'The browser session ended before secure entry completed.'
+        `[%filled 'Secure entry filled; submission was attempted. Inspect the page before continuing.']
+      `[%filled 'Secure entry filled. Inspect the page and choose the next action.']
+    %'cancelled'  `[%cancelled 'The owner cancelled secure entry.']
+    %'expired'  `[%expired 'Secure entry expired or is no longer available.']
+    %'released'  `[%released 'The browser session ended before secure entry completed.']
     %'failed'
-      ?+  (str:w u.data 'outcome')  `'Secure entry failed. Inspect the page before requesting a new form.'
-        %'expired'  `'Secure entry expired or is no longer available.'
-        %'unknown'  `'Secure entry outcome is uncertain. Inspect the page before taking another action.'
+      ?+  (str:w u.data 'outcome')  `[%failed 'Secure entry failed. Inspect the page before requesting a new form.']
+        %'expired'  `[%expired 'Secure entry expired or is no longer available.']
+        %'unknown'  `[%uncertain 'Secure entry outcome is uncertain. Inspect the page before taking another action.']
       ==
-    %'unknown'  `'Secure entry outcome is uncertain. Inspect the page before taking another action.'
+    %'unknown'  `[%uncertain 'Secure entry outcome is uncertain. Inspect the page before taking another action.']
   ==
 --

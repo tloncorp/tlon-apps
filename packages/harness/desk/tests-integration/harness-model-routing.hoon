@@ -281,6 +281,18 @@
   =/  a  (only (named retried 'harness.model.attempt'))
   =/  b  (only (named done 'harness.model.attempt'))
   =/  root  (only (named done 'harness.turn'))
+  =/  diagnostic  (only (named retried 'harness.credential.failed'))
+  ;<  ~  bind:m  (ex-equal !>(trace-id.diagnostic) !>(trace-id.root))
+  ;<  ~  bind:m  (ex-equal !>((span-label diagnostic 'failure_stage')) !>([%s 'renewal']))
+  ;<  ~  bind:m  (ex-equal !>((span-label diagnostic 'credential_slot')) !>([%s 'openai-device']))
+  ;<  ~  bind:m  (ex-equal !>((span-label diagnostic 'http_status')) !>([%n '401']))
+  ::  A reload drops the transient model clock while renewal is in flight.
+  ;<  *  bind:m  (do-load head `!>(waiting))
+  ;<  resumed=(list card)  bind:m
+    (do-arvo /openai-renew/(scot %ud serial.renewal) [%iris %http-response rejected])
+  =/  restored  (only (named resumed 'harness.credential.failed'))
+  ;<  ~  bind:m  (ex-equal !>((span-label restored 'model')) !>([%s model.cfg]))
+  ;<  ~  bind:m  (ex-equal !>(trace-id.restored) !>(trace-id.root))
   ;<  ~  bind:m
     %+  ex-equal
       !>([(span-label a 'outcome') (span-label b 'outcome') (span-label b 'route')])

@@ -174,9 +174,12 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/tools`
 - `harness/skills` — names and descriptions of saved shared skills. This list
   can be empty even when a [Tlon turn](tlon.md#tlon-instructions-and-the-product-guide)
-  includes the built-in product guide or browser skills. The model uses
-  `read_skill` to read skills in its current catalog. A saved skill takes
-  precedence over a built-in with the same name.
+  includes the built-in product guide, browser or document inspector skills.
+  The model uses `read_skill` to read skills in its current catalog. When this
+  list is empty, `harness_admin` adds a `note` alongside the model's `result`
+  explaining where to read built-ins. The editor still receives the saved
+  skills array.
+  A saved skill takes precedence over a built-in with the same name.
 - `harness/skill` — read one saved shared skill by `name`, including instructions and revision.
 - `harness/skill/save` — owner save with `name`, `desc`, `body`, and `revision`.
   Creation requires an empty revision; updates require the revision from the last
@@ -303,9 +306,15 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/hand`
 - `harness/cron` — optional `{binding}`; shared jobs across hands.
   `initialize` advertises `_meta["harness/cron"]` version 1 with capabilities
-  `prompt`, `reminder` and `silent`, the last saying a prompt job takes a
-  `deliveryMode` of `announce` or `none`; see [scheduling](scheduling.md).
+  `prompt`, `reminder`, `silent` and `tool-limit`. With `silent`, a prompt job takes
+  a `deliveryMode` of `announce` or `none`. See [scheduling](scheduling.md).
 - `harness/cron/add` — `{id, binding, actor, kind, args}`; idempotent bounded job creation.
+  With `tool-limit`, this method accepts an optional `args.toolLimit` array
+  and returns it in the schedule record. An empty array disables all tools.
+  Supported entries are `tlon`, `web`, `memory-read`, `lcm-search`, `lcm-expand`
+  and `lcm-read`. Tlon and web require the source conversation's grants.
+  The limit applies to the tools shown to the model and to each call. Edits
+  and resumes preserve it.
 - `harness/cron/cancel` — `{id}`; stops future work, not dispatched effects.
 - `harness/cron/pause` — `{id}`; pauses an active job, keeping it to be turned back on by `harness/cron/edit` with `enabled`.
 - `harness/cron/clear` — `{id}`; removes settled schedule records, retaining evidence.
@@ -473,7 +482,7 @@ provider is selected.
 With a named MCP grant such as `{"mcp":"calendar"}`,
 `list_mcp_servers` discovers granted, enabled IDs and names without exposing
 URLs or headers. A turn with a hand's reference also lists them; an ACP
-session's turns carry none. The bot uses `list_mcp_tools` and `call_mcp_tool` with those IDs.
+session's turns carry none. The bot uses `list_mcp_tools`, `describe_mcp_tool` and `call_mcp_tool` with those IDs.
 Discovery reads the current registry on demand; registering a server alone
 does not grant access. See [MCP configuration](integrations.md#mcp-client-configuration).
 

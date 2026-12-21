@@ -506,6 +506,15 @@ export const stewardBots = createStorageItem<string[]>({
 });
 
 /**
+ * Whether `stewardBots` holds an answer from the ship, rather than its
+ * default: an empty set the ship sent and one it never sent look the same.
+ */
+export const stewardBotsRead = createStorageItem<boolean>({
+  key: 'stewardBotsRead',
+  defaultValue: false,
+});
+
+/**
  * What the bot's settings card last showed, so the card can draw at once
  * while its live values load. Scoped to the ship it was read for.
  */

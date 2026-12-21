@@ -153,12 +153,16 @@
   =/  items
     %+  turn  rows
     |=  [flag=[@p @tas] foreign=foreign:v8:g]
+    =/  fields=(list [@t json])
+      :~  ['group' %s (group-id flag)]
+          ['title' %s ?~(preview.foreign '' title.meta.u.preview.foreign)]
+          ['has_invite' %b (invited foreign)]
+          ['progress' ?~(progress.foreign ~ [%s u.progress.foreign])]
+      ==
     %-  pairs:enjs:format
-    :~  ['group' %s (group-id flag)]
-        ['title' %s ?~(preview.foreign '' title.meta.u.preview.foreign)]
-        ['has_invite' %b (invited foreign)]
-        ['progress' ?~(progress.foreign ~ [%s u.progress.foreign])]
-    ==
+    ?.  =(`%error progress.foreign)  fields
+    :-  ['warning' %s 'Group operation failed. Only has_invite=true indicates a valid invitation.']
+    fields
   [(en:json:html (directory:spec args items)) ~]
 ::
 ++  list-roles

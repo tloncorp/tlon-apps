@@ -490,7 +490,7 @@ function channelContentConfigurationForChannelType(
 /** A workspace's main chat stays; another chat has to take its place first. */
 export class MainChatDeleteError extends Error {
   constructor() {
-    super('Set another chat as the main chat before deleting this one.');
+    super('Set another chat as home before deleting this one.');
     this.name = 'MainChatDeleteError';
   }
 }

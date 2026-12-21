@@ -9,6 +9,10 @@ import {
 
 function rows(...ids: string[]): PostWithNeighbors[] {
   return ids.map((id) => ({
+    kind: 'post',
+    followsActivity: false,
+    opensDay: false,
+    opensUnread: false,
     post: {
       id,
       authorId: '~zod',
@@ -64,6 +68,10 @@ describe('getPostRowType', () => {
   function row(post: Partial<db.Post>): PostWithNeighbors {
     next += 1;
     return {
+      kind: 'post',
+      followsActivity: false,
+      opensDay: false,
+      opensUnread: false,
       post: {
         id: `x${next}`,
         type: 'chat',
@@ -106,8 +114,14 @@ describe('getPostRowType', () => {
       textContent: 'ok',
     } as db.Post;
     const other = { id: 'y', type: 'chat', authorId: '~zod' } as db.Post;
-    expect(getPostRowType({ post, previous: null, next: null })).toBe(
-      getPostRowType({ post, previous: other, next: null })
-    );
+    const fields = {
+      kind: 'post' as const,
+      followsActivity: false,
+      opensDay: false,
+      opensUnread: false,
+    };
+    expect(
+      getPostRowType({ ...fields, post, previous: null, next: null })
+    ).toBe(getPostRowType({ ...fields, post, previous: other, next: null }));
   });
 });

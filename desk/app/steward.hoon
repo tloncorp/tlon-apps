@@ -7,14 +7,14 @@
 ::    like lens data can be scried locally by the owner.
 ::
 ::    modules keep their own sur
-::    (sur/steward/{lens,gateway,automation,prompts,deputy}.hoon) and mark
-::    families;
+::    (sur/steward/{lens,gateway,automation,prompts,deputy,commands}.hoon)
+::    and mark families;
 ::    %steward-action-1 carries only cross-cutting config (the shared owner).
 ::
 /-  s=steward, a=activity, av=activity-ver, c=chat, ch=channels, co=contacts
 /-  cv=chat-ver, chv=channels-ver, gv=groups-ver, st=story
 /-  sl=steward-lens, sg=steward-gateway, sa=steward-automation, sp=steward-prompts
-/-  sd=steward-deputy, n=notes, b=buckets
+/-  sd=steward-deputy, sc=steward-commands, n=notes, b=buckets
 /-  lg=logs
 /+  default-agent, verb, dbug, server, logs, utils=channel-utils
 /+  aj=steward-automation-json, pj=steward-prompts-json
@@ -27,6 +27,21 @@
 ::            pokes cross-ship. explicit and ship-class-agnostic; an empty
 ::            set means only local pokes are accepted.
 ::
++$  state-7
+  $:  %7
+      owner=(unit ship)
+      bots=(set ship)
+      lens=state:v1:sl
+      gateway=state:v1:sg
+      automation=state:v1:sa
+      prompts=state:v1:sp
+      commands=state:v1:sc
+  ==
+::  Persisted shapes used only by +on-load migrations. state-6 is the shape
+::  before the commands mirror, state-4 the shape before the prompt-file
+::  projection; gateway-1 has the notification latch and interaction
+::  timestamp, and gateway-0 omits them.
+::
 +$  state-6
   $:  %6
       owner=(unit ship)
@@ -36,10 +51,6 @@
       automation=state:v1:sa
       prompts=state:v1:sp
   ==
-::  Persisted shapes used only by +on-load migrations. state-4 is the shape
-::  before the prompt-file projection; gateway-1 has the notification latch
-::  and interaction timestamp, and gateway-0 omits them.
-::
 +$  state-5
   $:  %5
       owner=(unit ship)
@@ -113,7 +124,7 @@
       active-window=@dr
   ==
 +$  versioned-state
-  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6)
+  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6 state-7)
 ::  default cap on first install. conservative against the per-run ceiling:
 ::  3.000 runs * 512KB worst-case = ~1.5GB per bot, while typical runs are far
 ::  smaller. ships wanting more or less can poke %steward-lens-action-1
@@ -121,7 +132,7 @@
 ::
 ++  default-max-runs-per-bot  3.000
 --
-=|  state-6
+=|  state-7
 =*  state  -
 %-  agent:dbug
 %^  verb  |  %warn
@@ -215,7 +226,8 @@
   =?  old  ?=(%3 -.old)  (state-3-to-4 old)
   =?  old  ?=(%4 -.old)  (state-4-to-5 old)
   =?  old  ?=(%5 -.old)  (state-5-to-6 old)
-  ?>  ?=(%6 -.old)
+  =?  old  ?=(%6 -.old)  (state-6-to-7 old)
+  ?>  ?=(%7 -.old)
   =.  state  old
   ::  only a %5 owner can have dropped mirror snapshots for carrying
   ::  MEMORY.md: earlier shapes had no mirror, and anything they migrate
@@ -235,7 +247,8 @@
   =.  cor  (emil init-subs)
   =.  cor  (emit au-eyre-card:au-core)
   =.  cor  au-reconcile:au-core
-  po-reconcile:po-core
+  =.  cor  po-reconcile:po-core
+  co-reconcile:co-core
 ::  %0 → %1: the gateway slice gained leading .notify-on-start and
 ::  .last-interaction fields
 ++  state-0-to-1
@@ -290,6 +303,20 @@
   |=  old=state-5
   ^-  state-6
   [%6 +.old]
+::  %6 -> %7: the commands module arrives with an empty slice. +reconcile
+::  watches the bots already trusted
+++  state-6-to-7
+  |=  old=state-6
+  ^-  state-7
+  :*  %7
+      owner.old
+      bots.old
+      lens.old
+      gateway.old
+      automation.old
+      prompts.old
+      *state:v1:sc
+  ==
 ::  a %0 bot's gateway registered before the liveness claim existed, and
 ::  heartbeats only advertise on an up transition: seed the claim from the
 ::  migrated status, or an already-up gateway stays unknown until its next
@@ -323,17 +350,20 @@
       ?:  =(u.old owner.action)  cor
       ?:  =(u.old our.bowl)  cor
       =.  cor  (give %kick ~[/v1/automation/tasks] `u.old)
-      (give %kick ~[/v1/prompts/files] `u.old)
+      =.  cor  (give %kick ~[/v1/prompts/files] `u.old)
+      (give %kick ~[/v1/commands] `u.old)
     ::
       %trust-bot
       =.  bots.state  (~(put in bots.state) ship.action)
       =.  cor  (au-trust-bot:au-core ship.action)
-      (po-trust-bot:po-core ship.action)
+      =.  cor  (po-trust-bot:po-core ship.action)
+      (co-trust-bot:co-core ship.action)
     ::
       %untrust-bot
       =.  bots.state  (~(del in bots.state) ship.action)
       =.  cor  (au-untrust-bot:au-core ship.action)
-      (po-untrust-bot:po-core ship.action)
+      =.  cor  (po-untrust-bot:po-core ship.action)
+      (co-untrust-bot:co-core ship.action)
     ==
   ::
   ::  lens module actions. auth is per-variant (each shape expects a
@@ -365,6 +395,12 @@
   ::
       %steward-prompts-command-1
     (po-poke-command:po-core !<(c-prompts:v1:sp vase))
+  ::
+  ::  the local harness's command list: local only, enforced in
+  ::  co-poke-action
+  ::
+      %steward-commands-action-1
+    (co-poke-action:co-core !<(action:v1:sc vase))
   ::
   ::  deputy module: the local harness's request (bot side), a trusted
   ::  bot's command (owner side) and the owner's answer (bot side). each
@@ -398,9 +434,10 @@
     (handle-http !<([eyre-id=@ta =inbound-request:eyre] vase))
   ==
 ::
-::  watch auth is per-path: the automation and prompts feeds admit the
-::  configured owner cross-ship, a bot's per-request paths admit only that
-::  owner, and every other path is local-only.
+::  watch auth is per-path: the automation, prompts and commands feeds
+::  admit the configured owner cross-ship, a bot's per-request paths
+::  admit only that owner, and every other path, /v1/commands/lists
+::  included, is local-only.
 ::
 ++  watch
   |=  =path
@@ -469,6 +506,19 @@
         ==
     (po-watch-bot-request:po-core (slav %uv i.t.t.t.t.path))
   ::
+      [%v1 %commands ~]
+    ?>  |(=(src.bowl our.bowl) =(`src.bowl owner.state))
+    co-watch:co-core
+  ::
+  ::  every change to the command lists this ship holds, its own and
+  ::  each trusted bot's: local only, and nothing on subscribe, since a
+  ::  client subscribes here first, then reads the lists at
+  ::  /x/v1/commands and applies what arrived meanwhile on top
+  ::
+      [%v1 %commands %lists ~]
+    ?>  =(src.bowl our.bowl)
+    cor
+  ::
   ::  the harness's answer to one deputy command (bot side): local only
   ::
       [%v1 %deputy @ ?(~ [%notebook ~])]
@@ -485,6 +535,7 @@
     [%x %v1 %gateway *]     (ga-peek:ga-core [%v1 t.t.t.path])
     [%x %v1 %automation *]  (au-peek:au-core [%v1 t.t.t.path])
     [%x %v1 %prompts *]     (po-peek:po-core [%v1 t.t.t.path])
+    [%x %v1 %commands ~]    ``steward-commands-1+!>(lists.commands.state)
   ==
 ::
 ++  agent
@@ -609,6 +660,9 @@
     %-  po-handle-req-poke-sign:po-core
     [(slav %p i.t.t.wire) (slav %uv i.t.t.t.wire) sign]
   ::
+      [%commands %list @ ~]
+    (co-handle-bot-sign:co-core (slav %p i.t.t.wire) sign)
+  ::
   ::  a command relayed to the owner (bot side): wire carries the id
   ::
       [%deputy %command @ ~]
@@ -683,7 +737,20 @@
       [%prompts %rewatch @ @ ~]
     ?.  ?=([%behn %wake *] sign)  cor
     (po-rewatch:po-core (slav %p i.t.t.wire) (slav %da i.t.t.t.wire))
+  ::
+      [%commands %rewatch @ @ ~]
+    ?.  ?=([%behn %wake *] sign)  cor
+    (co-rewatch:co-core (slav %p i.t.t.wire) (slav %da i.t.t.t.wire))
   ==
+::
+::  +rewatch-delay: how long a nacked mirror watch waits before its next
+::  try. 1, 2, 4 … minutes, capped at an hour: each retry crashes the
+::  bot's on-watch until it upgrades, and an upgrade takes minutes
+::
+++  rewatch-delay
+  |=  attempt=@ud
+  ^-  @dr
+  (min ~h1 (mul ~m1 (bex (min 6 (dec attempt)))))
 ::
 ++  watch-activity
   ^-  card
@@ -1814,6 +1881,11 @@
     ::
         %watch-ack
       ?~  p.sign  cor
+      =.  cor
+        %:  de-fail  %warn  'Notebook Watch Nacked'
+            ~['could not listen for the notebook receipt']  u.p.sign
+            (de-log-props id 'bot' bot)
+        ==
       (de-answer bot id %done ~)
     ::
         %kick  (de-answer bot id %done ~)
@@ -2383,8 +2455,8 @@
     =.  pending.automation.state  (~(del by pending.automation.state) rid)
     (au-give-response requester.u.pen [rid body])
   ::
-  ::  a (re)subscribing harness receives every outstanding command,
-  ::  oldest first, so a restart resumes in-flight work
+  ::  A restored command can predate the configured owner. Only replay
+  ::  that owner's commands, oldest first.
   ::
   ++  au-watch-harness
     ^+  cor
@@ -2393,7 +2465,10 @@
       |=([a=pending-command:v1:sa b=pending-command:v1:sa] (lth sent-at.a sent-at.b))
     |-  ^+  cor
     ?~  entries  cor
-    =.  cor  (au-give-dispatch ~ [id edit]:i.entries)
+    =.  cor
+      ?.  =(`requester.i.entries owner.state)
+        (au-handle-finalize id.i.entries [%error %not-authorized ~])
+      (au-give-dispatch ~ [id edit]:i.entries)
     $(entries t.entries)
   ::
   ::  sweep: terminal records go once fetched or after a day; a pending
@@ -2769,18 +2844,16 @@
     =.  files.prompts.state  (~(del by files.prompts.state) bot)
     (po-give-update [%gone bot])
   ::
-  ::  1, 2, 4 … minutes, capped at an hour: each retry crashes the bot's
-  ::  on-watch until it upgrades, and an upgrade takes minutes. the wire
-  ::  carries the wake time and .rewatch the one armed last, so a re-poked
-  ::  %trust-bot or a re-trust cannot leave two retry chains running
+  ::  the wire carries the wake time and .rewatch the one armed last, so a
+  ::  re-poked %trust-bot or a re-trust cannot leave two retry chains
+  ::  running
   ::
   ++  po-arm-rewatch
     |=  bot=ship
     ^+  cor
     =/  attempt=@ud
       +(attempt:(~(gut by rewatch.prompts.state) bot [attempt=0 wake=*@da]))
-    =/  delay=@dr  (min ~h1 (mul ~m1 (bex (min 6 (dec attempt)))))
-    =/  wake=@da  (add now.bowl delay)
+    =/  wake=@da  (add now.bowl (rewatch-delay attempt))
     =.  rewatch.prompts.state
       (~(put by rewatch.prompts.state) bot [attempt wake])
     (emit %pass /prompts/rewatch/(scot %p bot)/(scot %da wake) %arvo %b %wait wake)
@@ -3511,5 +3584,214 @@
     ^+  cor
     %^  give-http  eyre-id  200
     ['application/json' (en:json:html (response:enjs:pj response))]
+  --
+::  |co-core: slash command mirror
+::
+::    the local harness projects this ship's command list, and an owner
+::    watches each trusted bot's list and keeps it for its clients. the
+::    feed carries only this ship's own list, so nothing mirrored is
+::    republished; local clients follow every change to .lists on
+::    /v1/commands/lists
+::
+++  co-core
+  |%
+  ++  co-tell
+    |=  [vol=volume:v1:lg event=@t =echo:v1:lg extra=log-data:v1:lg]
+    ^+  cor
+    (log-tell vol event echo ['flow'^s+'steward-commands' extra])
+  ++  co-fail
+    |=  [vol=volume:v1:lg event=@t =echo:v1:lg =tang extra=log-data:v1:lg]
+    ^+  cor
+    (log-fail vol event echo tang ['flow'^s+'steward-commands' extra])
+  ::
+  ::  v1's limits. an owner with narrower ones drops a bot's whole list,
+  ::  so widening any of them needs every mirror refreshed, as
+  ::  +po-refresh-prompts does
+  ::
+  ++  co-valid
+    |=  =commands:v1:sc
+    ^-  ?
+    =/  names=(list @t)  (turn commands |=(=command:v1:sc name.command))
+    ?&  (lte (lent commands) 64)
+        =((lent names) ~(wyt in (silt names)))
+        %+  levy  commands
+        |=  =command:v1:sc
+        ?&  (gte (met 3 name.command) 1)
+            (lte (met 3 name.command) 32)
+            ((sane %tas) name.command)
+            (gte (met 3 description.command) 1)
+            (lte (met 3 description.command) 256)
+            (lte (met 3 hint.command) 256)
+        ==
+    ==
+  ::
+  ++  co-poke-action
+    |=  =action:v1:sc
+    ^+  cor
+    ?>  =(src.bowl our.bowl)
+    ?-  -.action
+        %project
+      ?>  (co-valid commands.action)
+      ?:  =(`commands.action (~(get by lists.commands.state) our.bowl))
+        cor
+      =.  lists.commands.state
+        (~(put by lists.commands.state) our.bowl commands.action)
+      %+  co-give  ~[/v1/commands /v1/commands/lists]
+      [%set our.bowl commands.action]
+    ==
+  ::
+  ++  co-give
+    |=  [paths=(list path) =update:v1:sc]
+    ^+  cor
+    (give %fact paths %steward-commands-update-1 !>(update))
+  ::
+  ::  a change to a mirrored entry, for local clients only
+  ::
+  ++  co-give-local
+    |=  =update:v1:sc
+    ^+  cor
+    (co-give ~[/v1/commands/lists] update)
+  ::
+  ::  a watcher gets this ship's list, or %gone when it has none, so an
+  ::  owner drops the list it kept for a bot that has since been wiped
+  ::
+  ++  co-watch
+    ^+  cor
+    =/  =update:v1:sc
+      ?~  own=(~(get by lists.commands.state) our.bowl)
+        [%gone our.bowl]
+      [%set our.bowl u.own]
+    (co-give ~ update)
+  ::
+  ++  co-wire
+    |=  bot=ship
+    ^-  wire
+    /commands/list/(scot %p bot)
+  ::
+  ++  co-watch-card
+    |=  bot=ship
+    ^-  card
+    [%pass (co-wire bot) %agent [bot %steward] %watch /v1/commands]
+  ::
+  ::  as +po-trust-bot: the local list is %project's, and the watch is
+  ::  guarded on wex.bowl so a re-poke repairs a nacked watch without
+  ::  duplicating a live one
+  ::
+  ++  co-trust-bot
+    |=  bot=ship
+    ^+  cor
+    ?:  =(bot our.bowl)  cor
+    ?:  (~(has by wex.bowl) [(co-wire bot) bot %steward])  cor
+    (emit (co-watch-card bot))
+  ::
+  ++  co-untrust-bot
+    |=  bot=ship
+    ^+  cor
+    ?:  =(bot our.bowl)  cor
+    =.  cor  (emit %pass (co-wire bot) %agent [bot %steward] %leave ~)
+    =.  rewatch.commands.state  (~(del by rewatch.commands.state) bot)
+    ?.  (~(has by lists.commands.state) bot)  cor
+    =.  lists.commands.state  (~(del by lists.commands.state) bot)
+    (co-give-local [%gone bot])
+  ::
+  ::  as +po-arm-rewatch: one retry chain per bot, armed by a nacked or
+  ::  kicked watch
+  ::
+  ++  co-arm-rewatch
+    |=  bot=ship
+    ^+  cor
+    =/  attempt=@ud
+      +(attempt:(~(gut by rewatch.commands.state) bot [attempt=0 wake=*@da]))
+    =/  wake=@da  (add now.bowl (rewatch-delay attempt))
+    =.  rewatch.commands.state
+      (~(put by rewatch.commands.state) bot [attempt wake])
+    (emit %pass /commands/rewatch/(scot %p bot)/(scot %da wake) %arvo %b %wait wake)
+  ::
+  ++  co-rewatch
+    |=  [bot=ship wake=@da]
+    ^+  cor
+    ?~  retry=(~(get by rewatch.commands.state) bot)  cor
+    ?.  =(wake wake.u.retry)  cor
+    (co-trust-bot bot)
+  ::
+  ++  co-handle-bot-sign
+    |=  [bot=ship =sign:agent:gall]
+    ^+  cor
+    ?+  -.sign  cor
+        %fact
+      ::  an unexpected mark on this wire is protocol drift: crash
+      ::  loudly rather than drop the fact
+      ::
+      ?>  ?=(%steward-commands-update-1 p.cage.sign)
+      (co-apply-bot-update bot !<(update:v1:sc q.cage.sign))
+    ::
+    ::  a kicked watch waits out the backoff like a nacked one, so a bot
+    ::  that kicks every watch is not re-watched in a tight loop
+    ::
+        %kick
+      ?.  (~(has in bots.state) bot)  cor
+      (co-arm-rewatch bot)
+    ::
+    ::  as for prompts: the usual nack is a bot whose desk predates the
+    ::  module, so retry on a backoff while the bot stays trusted and
+    ::  keep the list we have meanwhile
+    ::
+        %watch-ack
+      ?~  p.sign
+        =.  rewatch.commands.state  (~(del by rewatch.commands.state) bot)
+        cor
+      =.  cor
+        %:  co-fail  %info  'Mirror Watch Nacked'
+            ~['commands mirror watch nacked']  u.p.sign
+            ~['bot'^s+(scot %p bot)]
+        ==
+      ?.  (~(has in bots.state) bot)  cor
+      (co-arm-rewatch bot)
+    ==
+  ::
+  ::  as +po-reject-fact: a crash would kick the watch into a re-watch
+  ::  that replays the same fact
+  ::
+  ++  co-reject-fact
+    |=  [bot=ship kind=@tas why=@t]
+    ^+  cor
+    %:  co-tell  %warn  'Mirror Fact Rejected'
+        ~[(cat 3 'commands mirror fact rejected: ' why)]
+        ~['bot'^s+(scot %p bot) 'update'^s+kind]
+    ==
+  ::
+  ::  only the wire's bot's own list is applied, and only a change is
+  ::  given: every re-watch replays the list we already hold
+  ::
+  ++  co-apply-bot-update
+    |=  [bot=ship =update:v1:sc]
+    ^+  cor
+    ?-  -.update
+        %set
+      ?.  =(ship.update bot)  (co-reject-fact bot %set 'another ship')
+      ?.  (co-valid commands.update)  (co-reject-fact bot %set 'invalid list')
+      ?:  =(`commands.update (~(get by lists.commands.state) bot))  cor
+      =.  lists.commands.state
+        (~(put by lists.commands.state) bot commands.update)
+      (co-give-local update)
+    ::
+        %gone
+      ?.  =(ship.update bot)  (co-reject-fact bot %gone 'another ship')
+      ?.  (~(has by lists.commands.state) bot)  cor
+      =.  lists.commands.state  (~(del by lists.commands.state) bot)
+      (co-give-local update)
+    ==
+  ::
+  ::  as +po-reconcile: a bot with no live watch and no retry still ahead
+  ::  is watched. this also subscribes the trusted set on the upgrade
+  ::  into %7
+  ::
+  ++  co-reconcile
+    ^+  cor
+    %+  roll  ~(tap in bots.state)
+    |=  [bot=ship =_cor]
+    =/  retry  (~(get by rewatch.commands.state.cor) bot)
+    ?:  &(?=(^ retry) (gth wake.u.retry now.bowl))  cor
+    (co-trust-bot:co-core:cor bot)
   --
 --
