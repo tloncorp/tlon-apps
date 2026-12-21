@@ -582,6 +582,40 @@
   ;<  ~  bind:m
     (ex-some "host's answer" caz (is-answer no))
   (ex-some "duplicate gets refusal" caz (is-answer rid-3 %error %not-authorized 'not authorized'))
+::  when the remote watch is rejected or closed, any queued debounced
+::  duplicate settles with the same terminal error
+::
+++  test-venter-debounced-watch-rejection-and-close
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  ~  bind:m  (set-scry-gate dev-scry)
+  ;<  *  bind:m  channel-join
+  ;<  *  bind:m
+    (do-poke %channel-venter-action-1 !>([rid-1 (a-post ~2025.8.7)]))
+  ;<  *  bind:m  (do-agent probe-wire the-dock %watch-ack ~)
+  ::  case 1: remote %watch-ack nack settles both original and debounced duplicate
+  ;<  *  bind:m
+    (do-poke %channel-venter-action-1 !>([rid-2 (a-post ~2025.8.8)]))
+  ;<  *  bind:m
+    (do-poke %channel-venter-action-1 !>([rid-3 (a-post ~2025.8.8)]))
+  ;<  caz-nack=(list card)  bind:m
+    (do-agent (answer-wire rid-2) the-dock %watch-ack `~[leaf+"no"])
+  ;<  ~  bind:m
+    (ex-some "orig settled on watch nack" caz-nack (is-answer rid-2 %error %unknown 'remote watch rejected'))
+  ;<  ~  bind:m
+    (ex-some "dupe settled on watch nack" caz-nack (is-answer rid-3 %error %unknown 'remote watch rejected'))
+  ::  case 2: remote %kick settles both original and debounced duplicate
+  =/  rid-4=request-id:venter  0v4.44444
+  =/  rid-5=request-id:venter  0v5.55555
+  ;<  *  bind:m
+    (do-poke %channel-venter-action-1 !>([rid-4 (a-post ~2025.8.9)]))
+  ;<  *  bind:m
+    (do-poke %channel-venter-action-1 !>([rid-5 (a-post ~2025.8.9)]))
+  ;<  caz-kick=(list card)  bind:m
+    (do-agent (answer-wire rid-4) the-dock %kick ~)
+  ;<  ~  bind:m
+    (ex-some "orig settled on kick" caz-kick (is-answer rid-4 %error %unknown 'remote host closed request'))
+  (ex-some "dupe settled on kick" caz-kick (is-answer rid-5 %error %unknown 'remote host closed request'))
 ::  a host that is slow to answer leaves the request pending, not failed,
 ::  and its answer still settles it
 ::

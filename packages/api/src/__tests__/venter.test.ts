@@ -23,7 +23,7 @@ import {
   pokeRequest,
   trackedPokeRequest,
 } from '../client/requests';
-import { setDeskSupportsVenter } from '../client/urbit';
+import { setDeskSupportsVenter, TimeoutError } from '../client/urbit';
 import {
   mintRequestId,
   pollVenterRequest,
@@ -70,7 +70,10 @@ describe('venter client helpers', () => {
         action: { leave: '~zod/test' },
         requestId: '0v1.23456.789ab',
       },
-      { reauthStatuses: VENTER_AUTH_FAILURE_STATUSES }
+      {
+        reauthStatuses: VENTER_AUTH_FAILURE_STATUSES,
+        signal: expect.any(AbortSignal),
+      }
     );
   });
 
@@ -166,7 +169,10 @@ describe('venter client helpers', () => {
       '/groups/~/v1',
       'POST',
       expect.objectContaining({ action: { leave: '~zod/test' } }),
-      { reauthStatuses: VENTER_AUTH_FAILURE_STATUSES }
+      {
+        reauthStatuses: VENTER_AUTH_FAILURE_STATUSES,
+        signal: expect.any(AbortSignal),
+      }
     );
 
     // a tracked action is sent over HTTP, and still waits for its event
@@ -186,7 +192,10 @@ describe('venter client helpers', () => {
       '/channels/~/v1',
       'POST',
       expect.objectContaining({ action: { pin: [] } }),
-      { reauthStatuses: VENTER_AUTH_FAILURE_STATUSES }
+      {
+        reauthStatuses: VENTER_AUTH_FAILURE_STATUSES,
+        signal: expect.any(AbortSignal),
+      }
     );
     expect(pokeMock).toHaveBeenCalledTimes(1);
   });
@@ -200,5 +209,65 @@ describe('venter client helpers', () => {
     await expect(
       pokeRequest(groups.action)({ leave: '~zod/test' } as never)
     ).resolves.toBeUndefined();
+  });
+
+  it('aborts and rejects with TimeoutError on a stalled or late response', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveLate!: (value: unknown) => void;
+      let capturedSignal: AbortSignal | undefined;
+      requestJsonMock.mockImplementation((_path, _method, _body, opts) => {
+        capturedSignal = opts?.signal;
+        return new Promise((resolve) => {
+          resolveLate = resolve;
+        });
+      });
+
+      const pending = sendVenterAction(
+        groups.venterAction,
+        { leave: '~zod/test' },
+        { requestId: '0v1.23456.789ab', timeoutMs: 100 }
+      );
+      const assertion = expect(pending).rejects.toBeInstanceOf(TimeoutError);
+
+      await vi.advanceTimersByTimeAsync(100);
+      await assertion;
+      expect(capturedSignal?.aborted).toBe(true);
+
+      // A late HTTP response after the deadline settles cleanly without throwing.
+      resolveLate({ id: '0v1.23456.789ab', body: { ok: null } });
+      await Promise.resolve();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('preserves caller AbortSignal cancellation', async () => {
+    const caller = new AbortController();
+    let capturedSignal: AbortSignal | undefined;
+    requestJsonMock.mockImplementation((_path, _method, _body, opts) => {
+      capturedSignal = opts?.signal;
+      return new Promise((_resolve, reject) => {
+        opts?.signal?.addEventListener('abort', () => {
+          const err = new Error('Aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      });
+    });
+
+    const pending = sendVenterAction(
+      groups.venterAction,
+      { leave: '~zod/test' },
+      {
+        requestId: '0v1.23456.789ab',
+        timeoutMs: 30_000,
+        requestOptions: { signal: caller.signal },
+      }
+    );
+    caller.abort();
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(capturedSignal?.aborted).toBe(true);
   });
 });

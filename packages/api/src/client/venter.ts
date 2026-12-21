@@ -1,4 +1,12 @@
-import { requestJson, type RequestJsonOptions } from './urbit';
+import { createTimeoutSignal } from '../lib/timeoutSignal';
+import { requestJson, type RequestJsonOptions, TimeoutError } from './urbit';
+
+/**
+ * Default client-side HTTP deadline for venter writes (matches the 30s
+ * acknowledgment deadline on legacy channel pokes and sits safely above the
+ * 15s desk soft timeout).
+ */
+export const DEFAULT_VENTER_TIMEOUT_MS = 30_000;
 
 /**
  * HTTP venter endpoints return 401 on an unauthenticated request, while
@@ -68,6 +76,8 @@ export function mintRequestId(): string {
 
 export interface SendVenterOptions {
   requestId?: string;
+  /** Client-side HTTP deadline in ms; defaults to DEFAULT_VENTER_TIMEOUT_MS (30s). */
+  timeoutMs?: number;
   requestOptions?: RequestJsonOptions;
 }
 
@@ -93,15 +103,61 @@ export async function sendVenterAction<TAction, TOk = null>(
   options: SendVenterOptions = {}
 ): Promise<{ requestId: string; body: VenterResponseBody<TOk> }> {
   const requestId = options.requestId ?? mintRequestId();
-  const res = await requestJson<VenterResponse<TOk>>(
+  const timeoutMs = options.timeoutMs ?? DEFAULT_VENTER_TIMEOUT_MS;
+  const callerSignal = options.requestOptions?.signal;
+
+  const controller = new AbortController();
+  const onCallerAbort = () => {
+    controller.abort(callerSignal?.reason);
+  };
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort(callerSignal.reason);
+    } else {
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+  }
+
+  let timedOut = false;
+  const deadline = createTimeoutSignal(timeoutMs);
+  let onDeadline!: () => void;
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    onDeadline = () => {
+      timedOut = true;
+      const err = new TimeoutError({ timeoutDuration: timeoutMs });
+      controller.abort(err);
+      reject(err);
+    };
+  });
+  deadline.addEventListener('abort', onDeadline, { once: true });
+
+  const requestPromise = requestJson<VenterResponse<TOk>>(
     entry.path,
     'POST',
     { action, requestId },
     {
       reauthStatuses: VENTER_AUTH_FAILURE_STATUSES,
       ...options.requestOptions,
+      signal: controller.signal,
     }
   );
+  // Prevent unhandled rejection if the underlying request rejects after timeoutPromise wins.
+  requestPromise.catch(() => {});
+
+  let res: VenterResponse<TOk>;
+  try {
+    res = await Promise.race([requestPromise, timeoutPromise]);
+  } catch (err) {
+    if (timedOut && !(err instanceof TimeoutError)) {
+      throw new TimeoutError({ timeoutDuration: timeoutMs });
+    }
+    throw err;
+  } finally {
+    deadline.removeEventListener('abort', onDeadline);
+    deadline.cleanup();
+    callerSignal?.removeEventListener('abort', onCallerAbort);
+  }
+
   const body = res?.body;
   if (!body) {
     throw new Error(`%${entry.agent} venter response missing body`);

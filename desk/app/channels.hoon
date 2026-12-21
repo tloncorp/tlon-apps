@@ -1190,6 +1190,39 @@
   |=  cards=(list card:agent:gall)
   ^+  cor
   (emil (turn cards unsafe:guard))
+::  +venter-settle-dupes: propagate a settled outcome to any debounced duplicates.
+::
+++  venter-settle-dupes
+  |=  [orig-id=request-id:venter bod=venter-body]
+  ^+  cor
+  =/  dupes=(list request-id:venter)
+    %+  roll  ~(tap by debounced)
+    |=  $:  [k=[nest:c @da] orig=request-id:venter ds=(list request-id:venter)]
+            acc=(list request-id:venter)
+        ==
+    ?.  =(orig orig-id)  acc
+    (weld acc ds)
+  ?:  =(~ dupes)  cor
+  ?:  ?=(%pending -.bod)
+    |-
+    ?~  dupes  cor
+    =/  [dcards=(list card:agent:gall) dst=(state:venter venter-body)]
+      (settle-pending:ve i.dupes)
+    =.  reqs  dst
+    =.  cor  (emit-venter dcards)
+    $(dupes t.dupes)
+  =.  debounced
+    %-  ~(run by debounced)
+    |=  [orig=request-id:venter ds=(list request-id:venter)]
+    ?.  =(orig orig-id)  [orig ds]
+    [orig ~]
+  |-
+  ?~  dupes  cor
+  =/  [dcards=(list card:agent:gall) dst=(state:venter venter-body)]
+    (settle:ve i.dupes bod)
+  =.  reqs  dst
+  =.  cor  (emit-venter dcards)
+  $(dupes t.dupes)
 ::  +venter-settle: settle a local channel request and any debounced duplicates.
 ::
 ++  venter-settle
@@ -1199,25 +1232,7 @@
     (settle:ve rid bod)
   =.  reqs  vst
   =.  cor  (emit-venter vcards)
-  =/  dupes=(list request-id:venter)
-    %+  roll  ~(tap by debounced)
-    |=  $:  [k=[nest:c @da] orig=request-id:venter ds=(list request-id:venter)]
-            acc=(list request-id:venter)
-        ==
-    ?.  =(orig rid)  acc
-    (weld acc ds)
-  =?  debounced  ?=(^ dupes)
-    %-  ~(run by debounced)
-    |=  [orig=request-id:venter ds=(list request-id:venter)]
-    ?.  =(orig rid)  [orig ds]
-    [orig ~]
-  |-
-  ?~  dupes  cor
-  =/  [dcards=(list card:agent:gall) dst=(state:venter venter-body)]
-    (settle:ve i.dupes bod)
-  =.  reqs  dst
-  =.  cor  (emit-venter dcards)
-  $(dupes t.dupes)
+  (venter-settle-dupes rid bod)
 ::  +venter-await: watch for the host's answer to a request we poke it with.
 ::
 ++  venter-await
@@ -1454,7 +1469,11 @@
         %pass  cor
         %done
       =.  reqs  st.vres
-      (emit-venter cards.vres)
+      =.  cor  (emit-venter cards.vres)
+      ?~  parsed=(parse-wire:venter pole)  cor
+      ?~  rec=(~(get by requests.reqs) id.u.parsed)  cor
+      ?~  result.u.rec  cor
+      (venter-settle-dupes id.u.parsed u.result.u.rec)
     ::
         %fact
       =.  reqs  st.vres
@@ -1863,20 +1882,9 @@
     =.  reqs  st.vres
     =.  cor  (emit-venter cards.vres)
     ?~  parsed=(parse-wire:venter pole)  cor
-    =/  dupes=(list request-id:venter)
-      %+  roll  ~(tap by debounced)
-      |=  $:  [k=[nest:c @da] orig=request-id:venter ds=(list request-id:venter)]
-              acc=(list request-id:venter)
-          ==
-      ?.  =(orig id.u.parsed)  acc
-      (weld acc ds)
-    |-
-    ?~  dupes  cor
-    =/  [dcards=(list card:agent:gall) dst=(state:venter venter-body)]
-      (settle-pending:ve i.dupes)
-    =.  reqs  dst
-    =.  cor  (emit-venter dcards)
-    $(dupes t.dupes)
+    ?~  rec=(~(get by requests.reqs) id.u.parsed)  cor
+    ?~  result.u.rec  cor
+    (venter-settle-dupes id.u.parsed u.result.u.rec)
   ::
       [%~.~ %cancel-retry rest=*]  cor
   ::
