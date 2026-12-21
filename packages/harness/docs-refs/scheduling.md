@@ -76,6 +76,28 @@ its only output, so a reminder refuses `none`, whoever asks. Listings give each
 row's `deliveryMode`; a row's `delivery` is still the status of its last run's
 publication.
 
+New recurring prompts default to `contextMode: "isolated"`. Each occurrence
+starts a fresh model transcript in the same run session. A per-task checkpoint
+supplies the start time of the last successful run and the first 4 KiB of the latest
+non-silent result, marked as data. This records execution, so check the
+delivery receipt before assuming a recipient saw the result. A quiet success
+advances the time and keeps the result. Failures, truncated responses and cancellations leave
+both untouched. A retry resumes the failed run with its tool results.
+The journal and receipts remain available for inspection.
+
+Set `contextMode: "continuous"` at creation for work that needs the previous
+transcript. Connected runners require continuous context to verify their
+saved history. They default to continuous and reject explicit isolation.
+If an isolated job later switches to a connected runner, it pauses before
+the next run without spending a run. Existing schedules stay continuous.
+Schedule JSON lists the mode without exposing the checkpoint.
+
+Edits that keep a prompt recurring preserve its mode and checkpoint.
+Converting it to a one-time prompt drops the checkpoint and keeps the run
+transcript. Converting a one-time prompt to recurring starts with the same
+default as a new job, isolated unless its run uses a connected runner.
+One-time prompts and literal reminders have a null `contextMode`.
+
 Scheduled agents receive the source configuration and permitted tools, not its
 transcript or document membership. A source conversation that uses the default
 model gives its schedule the default in force when each run starts; one with a
@@ -281,6 +303,29 @@ while it is on and has its wording; see [owner proactivity](proactivity.md).
 A run or hourly check on a subscription login that is about to expire renews
 the login before its first request; see
 [provider authentication](acp.md#provider-authentication).
+
+## Importing the OpenClaw owner timezone
+
+If the moon has `tlon-owner-timezone.json` in its OpenClaw state directory,
+copy that file before stopping OpenClaw. Skip this step if the file is absent.
+The file records the owner's choice. A hosting default or a single task's
+timezone can differ from it.
+
+Run the import on the same moon during cutover, before importing schedules.
+Use the moon's URL and its authenticated Netscape cookie file.
+
+```sh
+cd packages/harness
+SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt \
+  node acp/import-openclaw-timezone.mjs --from tlon-owner-timezone.json --dry-run
+```
+
+Check the proposed zone and repeat without `--dry-run` to apply it.
+The importer keeps any existing Harness zone and only writes an empty
+setting at the revision it reads. A conflict or rejected zone exits nonzero.
+Review the moon's setting before retrying. Run this once during cutover.
+A later run can fill a setting the owner has since cleared. Each schedule
+retains its own timezone.
 
 ## Importing OpenClaw scheduled tasks
 
@@ -565,7 +610,9 @@ work. Repeating a create with the same id and payload returns the existing job;
 a conflicting payload is rejected. `kind` is `prompt` or `reminder`, and `args`
 contains that tool's fields, `deliveryMode` included. `initialize` advertises
 `_meta["harness/cron"]` version 1 with capabilities `prompt`, `reminder`,
-`silent` and `tool-limit`. The `silent` capability enables `deliveryMode`.
+`silent`, `tool-limit` and `context-mode`. The `silent` capability enables
+`deliveryMode`. The `context-mode` capability enables `args.contextMode`
+for recurring prompts and indicates that they default to isolated runs.
 With `tool-limit`, `args.toolLimit` restricts what the job can call when it runs.
 On a Tlon binding, the `actor` must be the bot's owner. The source binding
 supplies the hand, destination and source session. Callers cannot replace

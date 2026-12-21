@@ -143,7 +143,7 @@ export const groups = {
     agent: 'groups',
     method: 'POST',
     path: '/groups/~/v1',
-    since: '12.6.0',
+    since: '12.7.0',
     guardedBy: 'deskSupportsVenter',
   },
   venterRequest: {
@@ -151,7 +151,7 @@ export const groups = {
     agent: 'groups',
     method: 'GET',
     path: '/groups/~/v1/request/{requestId}',
-    since: '12.6.0',
+    since: '12.7.0',
     guardedBy: 'deskSupportsVenter',
   },
 } as const satisfies Record<string, Entry>;

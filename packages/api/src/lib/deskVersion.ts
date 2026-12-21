@@ -96,6 +96,14 @@ export const STEWARD_BOTS_MIN_GROUPS_VERSION = '12.5.0';
 // desk/desk.docket-0's version if the release number changes.
 export const BOT_COMMANDS_MIN_GROUPS_VERSION = '12.6.0';
 
+// The first %groups release whose %steward has the models module: each
+// trusted bot's default and pinned models (/v1/models), the local feed of
+// their changes, and the relay of a change to one conversation's model with
+// the bot's answer. Guarded registry entries name it as their `since`. Must
+// move in lockstep with desk/desk.docket-0's version if the release number
+// changes.
+export const BOT_MODELS_MIN_GROUPS_VERSION = '12.6.0';
+
 // The first %groups release whose %lanyard keeps the contact discovery cursor
 // and takes a whole address book (%lanyard-query-2's %whose-set). Below it,
 // the client keeps the cursor itself. Guarded registry entries name it as
@@ -103,7 +111,12 @@ export const BOT_COMMANDS_MIN_GROUPS_VERSION = '12.6.0';
 // the release number changes.
 export const DISCOVERY_CURSOR_MIN_GROUPS_VERSION = '12.6.0';
 
+// First %groups release with the ship-local %search index.
+export const SEARCH_MIN_GROUPS_VERSION = '12.7.0';
+
 // The first %groups release whose %groups, %channels, and %chat agents serve
 // lib/venter HTTP request/response endpoints (/groups/~/v1, /channels/~/v1,
 // /chat/~/v1). Below it, writes fall back to legacy pokes / trackedPoke.
-export const VENTER_MIN_GROUPS_VERSION = '12.6.0';
+// Must move in lockstep with desk/desk.docket-0's version if the release number
+// changes.
+export const VENTER_MIN_GROUPS_VERSION = '12.7.0';

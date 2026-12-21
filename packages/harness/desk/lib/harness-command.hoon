@@ -48,6 +48,7 @@
   ^-  ?
   ?+  name.parsed  |
     ?(%compact %new %remember %forget %work %models)  &
+    %context  |(=('long' arg.parsed) =('default' arg.parsed))
     %model  !=('' arg.parsed)
     ?(%memory %zdr)  |(=('on' arg.parsed) =('off' arg.parsed))
   ==
@@ -125,7 +126,7 @@
       '/models — list connected providers (also /model list)\0a'
       '/models <provider> [page|all] — list a provider\'s models\0a'
       '/zdr [on|off] — show or set whether this conversation requires zero data retention routing (OpenRouter only)\0a'
-      '/context — inspect context budgets and checkpoint usage\0a'
+      '/context [long|default] — inspect or change the working window\0a'
       '/compact — summarize older exchanges, keeping the recent turn\0a'
       '/new — start a new session: earlier messages stay in history but are no longer sent to the model\0a'
       '/memory [query|on|off] — inspect or control shared memory\0a'
@@ -147,7 +148,7 @@
       ?:  ?=(^ (reported-usage:hp log config.view))
         ' tokens (reported usage plus unmeasured context reserve)'
       ' tokens (encoded bytes / 4; no matching usage report)'
-      '\0aConfigured model window: '  (scot %ud max-context.config.view)  ' (catalog or fallback)'
+      '\0aWorking window: '  (scot %ud max-context.config.view)
       '\0aInput budget: '  (scot %ud (input-budget:context max-context.config.view))
       '\0aRetained-tail target: '
       (scot %ud (tail-budget:context max-context.config.view))
@@ -182,27 +183,30 @@
 ::  Command effects are nouns, not agent actions. The head records these and
 ::  the acknowledgement in one admission; all hands get the same semantics.
 ::  .source says whether the conversation's source requires zero data
-::  retention, which the conversation's own settings do not hold.
+::  retention, which the conversation's own settings do not hold. .main is
+::  the model chosen by the conversation this one is inside, a thread's DM
+::  or channel, which it follows in place of the default model.
 ++  evaluate
-  |=  $:  parsed=command  view=view:h  defaults=config:h  skills=(map @t skill:h)
-          log=(list event:h)  tools=(list tool-grant:h)  owner=?  source=?
-          has-credential=$-(@t ?)
+  |=  $:  parsed=command  view=view:h  defaults=config:h  main=(unit model-settings:h)
+          skills=(map @t skill:h)  log=(list event:h)  tools=(list tool-grant:h)  owner=?
+          source=?  has-credential=$-(@t ?)
       ==
   ^-  [events=(list event:h) body=@t]
   |^
     ?:  =('context' name.parsed)
-      [~ ?:(=('' arg.parsed) (context-report view(tools.config tools) skills log) 'Usage: /context')]
+      ?.  |(=('' arg.parsed) (changing parsed))  [~ 'Usage: /context [long|default]']
+      [~ (context-report view(tools.config tools) skills log)]
     ?:  =('status' name.parsed)
       [~ ?:(=('' arg.parsed) (status-report view defaults tools owner source) 'Usage: /status')]
     ?:  =('compact' name.parsed)  [~ 'Usage: /compact']
     ?:  =('new' name.parsed)  ?.(=('' arg.parsed) [~ 'Usage: /new'] new-session)
-    =/  result  (run parsed view defaults source has-credential)
+    =/  result  (run parsed view defaults main source has-credential)
     ::  The head checks a hand's model name against the provider's catalog
     ::  before it gets here; any other change applies unchecked.
     =?  body.result  &((choosing parsed) ?=(^ config.result))
       %^  cat  3  body.result
       %-  unchecked
-      =/  change  (change-model arg.parsed view defaults source has-credential)
+      =/  change  (change-model arg.parsed view defaults main source has-credential)
       ?>  ?=(%& -.change)
       =/  catalog  (catalog-for p.change has-credential)
       ?:(?=(%| -.catalog) p.catalog 'this client cannot check model names')
@@ -230,16 +234,20 @@
 ++  zdr-refusal  'Zero data retention routing requires OpenRouter.'
 ::  Whether /model default is refused in a conversation with own settings
 ::  .own: its requests require zero data retention, by its own setting, the
-::  defaults' or its .source, and the default model is not on OpenRouter.
-::  /model default all keeps such a conversation's model by the same test.
+::  defaults' or its .source, and the model it would follow is not on
+::  OpenRouter: the default model, or the model chosen by the conversation
+::  it is inside, .main. /model default all keeps such a conversation's model
+::  by the same test.
 ++  refuses-default
-  |=  [own=session-config:h defaults=config:h source=?]
+  |=  [own=session-config:h defaults=config:h main=(unit model-settings:h) source=?]
   ^-  ?
   ?&  |(zdr.own zdr.defaults source)
-      !=('openrouter' (provider-for-url:hp url.defaults))
+      !=('openrouter' (provider-for-url:hp url:(follow:hl defaults main)))
   ==
 ++  run
-  |=  [parsed=command view=view:h defaults=config:h source=? has-credential=$-(@t ?)]
+  |=  $:  parsed=command  view=view:h  defaults=config:h  main=(unit model-settings:h)
+          source=?  has-credential=$-(@t ?)
+      ==
   ^-  [config=(unit session-config:h) body=@t]
   ?+  name.parsed  [~ 'Unknown command. Send /help for the available commands.']
     %help  [~ ?:(=('' arg.parsed) help 'Usage: /help')]
@@ -267,15 +275,20 @@
       :-  ~
       %+  rap  3
       :~  'Model: '  (model-label config.view)
-          ?~(model.own.view ' (the default)' ' (set for this conversation)')
+          ?^  model.own.view  ' (set for this conversation)'
+          ?~(main ' (the default)' ' (the main conversation\'s)')
           '\0a'  (zdr-line own.view defaults source)
       ==
     ?:  =('list' arg.parsed)  [~ (providers-reply config.view has-credential)]
     ?:  =('default' arg.parsed)
-      ?:  (refuses-default own.view defaults source)  [~ zdr-refusal]
+      ?:  (refuses-default own.view defaults main source)  [~ zdr-refusal]
       :-  `own.view(model ~)
-      (cat 3 'Using the default model, including later changes: ' (model-label defaults))
-    =/  change  (change-model arg.parsed view defaults source has-credential)
+      ?~  main
+        (cat 3 'Using the default model, including later changes: ' (model-label defaults))
+      %^  cat  3
+        'Using the main conversation\'s model, including later changes: '
+      (model-label (follow:hl defaults main))
+    =/  change  (change-model arg.parsed view defaults main source has-credential)
     ?:  ?=(%| -.change)  [~ p.change]
     [`own.p.change (model-set config.p.change)]
   ::
@@ -283,8 +296,8 @@
     ?:  =('' arg.parsed)  [~ (zdr-line own.view defaults source)]
     ?:  =('on' arg.parsed)
       ::  Checked against the model settings the conversation would use next.
-      ?.  =('openrouter' (provider-for-url:hp url:(fill:hl own.view defaults)))
-        [~ zdr-refusal]
+      =/  next  (fill:hl own.view (follow:hl defaults main))
+      ?.  =('openrouter' (provider-for-url:hp url.next))  [~ zdr-refusal]
       [`own.view(zdr &) 'Zero data retention is now on for this conversation.']
     ?.  =('off' arg.parsed)  [~ 'Usage: /zdr, /zdr on or /zdr off']
     :-  `own.view(zdr |)
@@ -318,11 +331,14 @@
 ::  or the reply that refuses it.
 +$  model-change  [provider=@t model=@t =config:h own=session-config:h]
 ++  change-model
-  |=  [arg=@t view=view:h defaults=config:h source=? has-credential=$-(@t ?)]
+  |=  $:  arg=@t  view=view:h  defaults=config:h  main=(unit model-settings:h)
+          source=?  has-credential=$-(@t ?)
+      ==
   ^-  (each model-change @t)
   ::  A change edits the conversation's own choice, starting from the model
   ::  settings it would use next, never a turn's. The result is its own.
-  =/  =config:h  (fill:hl own.view defaults)
+  =/  followed  (follow:hl defaults main)
+  =/  =config:h  (fill:hl own.view followed)
   =?  zdr.config  source  &
   =/  [provider=@t model=@t]  (model-target arg)
   =/  qualified  !=('' provider)
@@ -335,7 +351,7 @@
     =/  choice  (personal-model:routing (model-of:hl config) model (has-credential 'openrouter'))
     ?:  ?=(%| -.choice)  [%| p.choice]
     =/  own  own.view(model `p.choice)
-    =/  chosen  (fill:hl own defaults)
+    =/  chosen  (fill:hl own followed)
     [%& (provider-for-url:hp url.chosen) model.chosen chosen own]
   =/  switch  |(was-basic &(qualified !=(provider (provider-for-url:hp url.config))))
   =/  on-openrouter  =('openrouter' (provider-for-url:hp url.config))
@@ -363,10 +379,12 @@
 ::  Whether .parsed is a /model command that changes the conversation's
 ::  model against .view, rather than showing it or being refused.
 ++  changes-model
-  |=  [parsed=command view=view:h defaults=config:h source=? has-credential=$-(@t ?)]
+  |=  $:  parsed=command  view=view:h  defaults=config:h  main=(unit model-settings:h)
+          source=?  has-credential=$-(@t ?)
+      ==
   ^-  ?
   ?.  =('model' name.parsed)  |
-  =/  result  (run parsed view defaults source has-credential)
+  =/  result  (run parsed view defaults main source has-credential)
   ?=(^ config.result)
 ++  model-set
   |=  =config:h
@@ -535,7 +553,7 @@
       :*  'models'  'List connected providers or a provider\'s models'
           '[provider] [page|all]'
       ==
-      ['context' 'Inspect context budgets and checkpoint usage' '']
+      ['context' 'Inspect or change the working window' '[long|default]']
       ['compact' 'Summarize older exchanges using the current provider' '']
       ['new' 'Start a fresh session; settings and history are kept' '']
       ['memory' 'Inspect or control shared memory' '[query|on|off]']

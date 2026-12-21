@@ -113,7 +113,7 @@ export const channels = {
     agent: 'channels',
     method: 'POST',
     path: '/channels/~/v1',
-    since: '12.6.0',
+    since: '12.7.0',
     guardedBy: 'deskSupportsVenter',
   },
   venterRequest: {
@@ -121,7 +121,7 @@ export const channels = {
     agent: 'channels',
     method: 'GET',
     path: '/channels/~/v1/request/{requestId}',
-    since: '12.6.0',
+    since: '12.7.0',
     guardedBy: 'deskSupportsVenter',
   },
 } as const satisfies Record<string, Entry>;

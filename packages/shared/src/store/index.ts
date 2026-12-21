@@ -35,3 +35,5 @@ export * from './metagrabActions';
 export * from './lensActions';
 export * from './botReplyFeedback';
 export { useChannelContext } from './useChannelContext';
+export * from './useUniversalSearch';
+export * from './searchResults';

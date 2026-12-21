@@ -175,7 +175,7 @@ export const chat = {
     agent: 'chat',
     method: 'POST',
     path: '/chat/~/v1',
-    since: '12.6.0',
+    since: '12.7.0',
     guardedBy: 'deskSupportsVenter',
   },
   venterRequest: {
@@ -183,7 +183,7 @@ export const chat = {
     agent: 'chat',
     method: 'GET',
     path: '/chat/~/v1/request/{requestId}',
-    since: '12.6.0',
+    since: '12.7.0',
     guardedBy: 'deskSupportsVenter',
   },
 } as const satisfies Record<string, Entry>;

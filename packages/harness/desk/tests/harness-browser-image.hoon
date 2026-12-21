@@ -21,6 +21,8 @@
     :~  '{"jsonrpc":"2.0","id":1,"result":null}'
         '{"jsonrpc":"2.0","id":1}'
         '{"jsonrpc":"2.0","id":1,"error":null}'
+        '{"jsonrpc":"2.0","id":1,"error":{"message":""}}'
+        '{"jsonrpc":"2.0","id":1,"result":[]}'
     ==
   %-  zing
   %+  turn  replies
@@ -28,6 +30,11 @@
   %+  expect-eq
     !>(['error: Invalid browser screenshot reply.' ~])
   !>((receipt:image (cat 3 'HTTP 200\0a\0a' reply) &))
+++  test-screenshot-rpc-errors-preserve-the-server-message
+  =/  body  'HTTP 200\0a\0a{"id":1,"error":{"code":-32000,"message":"Session expired."}}'
+  %+  expect-eq
+    !>(['Session expired.' ~])
+  !>((receipt:image body &))
 ++  test-unsupported-image-routes-record-a-text-notice-without-pixels
   =/  result  (receipt:image (cat 3 'HTTP 200\0a\0a' packet) |)
   ;:  weld

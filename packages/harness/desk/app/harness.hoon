@@ -29,7 +29,7 @@
     admin=harness-admin, ownership=harness-ownership,
     local-mcp-lib=harness-local-mcp, peer-rpc=harness-peer-rpc,
     destination=harness-destination
-/+  schedule-lib=harness-schedule, calendar=harness-cron
+/+  schedule-lib=harness-schedule, calendar=harness-cron, tc=harness-tool-context
 /+  workspace-lib=harness-workspace, workspace-json=harness-workspace-json
 /+  notes-lib=harness-notes
 /+  workspace-index=harness-workspace-search, unified-search=harness-unified-search
@@ -225,6 +225,7 @@
           %:  track:observe  bowl  trace-clocks  before-sessions  sessions
             cards  trace-resolver:hc  browser-call:effects
           ==
+        =.  trace-clocks  (dispatched:observe trace-clocks cards)
         =^  cards  codex-refresh  (arm-codex-lookups:hc cards)
         [(dispatch:observe bowl (weld cards spans)) this]
   ::
@@ -580,7 +581,7 @@
           [%x %proactive-owner ~]
         ``noun+!>(`(unit @p)`?.(proactive-live:hc ~ owner.proactivity))
           [%x %cron ~]
-        ``json+!>((list-json:schedule-lib schedules [hands hand-index] ~))
+        ``json+!>((schedule-rows:hc schedules ~))
           [%x %cron-session @ ~]
         ``noun+!>((for-session:schedule-lib schedules i.t.t.path))
           [%x %cron-authority @ ~]
@@ -623,7 +624,7 @@
         =/  sid=session-id:h  i.t.t.path
         =/  ses  (~(get by sessions) sid)
         ?~  ses  [~ ~]
-        =/  view  (memory-view:hc sid (replay:hc log.u.ses))
+        =/  view  (memory-view:hc sid (replay:hc sid log.u.ses))
         ``json+!>((view-json:hj view))
       ::
           [%x %events @ ~]
@@ -638,13 +639,13 @@
         =/  sid=session-id:h  i.t.t.path
         =/  ses  (~(get by sessions) sid)
         ?~  ses  [~ ~]
-        ``json+!>((snapshot:hs u.ses ~ (memory-view:hc sid (replay:hc log.u.ses))))
+        ``json+!>((snapshot:hs u.ses ~ (memory-view:hc sid (replay:hc sid log.u.ses))))
       ::
           [%x %head @ ~]
         =/  sid=session-id:h  i.t.t.path
         =/  ses  (~(get by sessions) sid)
         ?~  ses  [~ ~]
-        ``noun+!>((inspect:hs u.ses (skills-visible:hc sid skills) defaults))
+        ``noun+!>((inspect:hs u.ses (skills-visible:hc sid skills) (base:hc sid) (window-for:hc sid)))
       ::
           [%x %tool-call @ @ @ ~]
         =/  sid=@t  i.t.t.path
@@ -1309,7 +1310,7 @@
   ?.  (schedule-source-live job)  |
   =/  source  (~(get by sessions) sid.job)
   ?~  source  |
-  =/  cfg  config:(replay log.u.source)
+  =/  cfg  config:(replay sid.job log.u.source)
   =/  live
     %:  granted-tools-as
       sid.job  tools.cfg  `actor.job  |
@@ -1353,7 +1354,7 @@
   =?  state  ?=(^ disabled)  state(hands db.u.disabled, hand-index index.u.disabled)
   =^  fenced  state
     ?.  (~(has by sessions) run-sid.job)  `state
-    =/  current  (replay log:(need-session run-sid.job))
+    =/  current  (replay run-sid.job log:(need-session run-sid.job))
     ?:  ?&  =(~ tools.config.current)
             ?=(~ pending.current)
             =(~ wait.current)
@@ -1401,11 +1402,36 @@
   ?.  (mcp-granted:ht 'kernel-browser' grants)  tools
   (snoc tools [%mcp 'kernel-browser'])
 ::
+::  A connected runner accepts only extensions of the transcript it saved.
+++  runner-context-error
+  'Connected runners require contextMode "continuous". Choose a different route for isolation.'
+++  schedule-route-conflict
+  |=  sid=session-id:h
+  ^-  ?
+  &((~(has by schedule-checkpoints) sid) (schedule-connected sid))
+++  schedule-connected
+  |=  sid=session-id:h
+  ^-  ?
+  =/  session  (~(get by sessions) sid)
+  ?~  session  |
+  =/  own  config:(play:hl log.u.session)
+  ?=(^ (route:runner-lib url:(fill:hl own defaults)))
+::
+++  schedule-row
+  |=  id=@uv
+  ^-  json
+  (one-json:schedule-lib id (~(got by schedules) id) [hands hand-index] schedule-checkpoints)
+::
+++  schedule-rows
+  |=  [jobs=schedules:cr binding=(unit @t)]
+  ^-  json
+  (list-json:schedule-lib jobs [hands hand-index] binding schedule-checkpoints)
+::
 ++  schedule-call
   |=  action=action:cr
   ^-  [result=(each json @t) cards=(list card) new=_state]
   ?:  ?=(%list -.action)
-    [[%& (list-json:schedule-lib schedules [hands hand-index] binding.action)] ~ state]
+    [[%& (schedule-rows schedules binding.action)] ~ state]
   ?:  ?=(%add -.action)
     (schedule-add action)
   =/  key=@uv
@@ -1440,7 +1466,7 @@
       %cancelled
       'Cancelled by the source conversation or owner'
     ==
-  [[%& (list-json:schedule-lib schedules [hands hand-index] ~)] cards state]
+  [[%& (schedule-rows schedules ~)] cards state]
 ::  +control-request: whether .action asks to pause a schedule or turn one
 ::  on: a pause, or an edit that sets enabled.
 ::
@@ -1462,11 +1488,11 @@
   ^-  [result=(each json @t) cards=(list card) new=_state]
   ?>  ?=(%pause -.action)
   ?.  =(%active state.job)
-    :+  [%& (one-json:schedule-lib id.action job [hands hand-index])]
+    :+  [%& (schedule-row id.action)]
       ~[(schedule-control:observe bowl %pause %noop state.job)]
     state
   =^  cards  state  (stop-schedule id.action job %paused 'Paused by the owner')
-  :+  [%& (one-json:schedule-lib id.action (~(got by schedules) id.action) [hands hand-index])]
+  :+  [%& (schedule-row id.action)]
     [(schedule-control:observe bowl %pause %applied '') cards]
   state
 ::
@@ -1480,7 +1506,7 @@
   ?^  prior
     ?.  =(fingerprint.u.prior (fingerprint:schedule-lib action))
       [[%| 'Schedule ID already belongs to a different request'] ~ state]
-    [[%& (one-json:schedule-lib id.action u.prior [hands hand-index])] ~ state]
+    [[%& (schedule-row id.action)] ~ state]
   ?:  (gte ~(wyt by schedules) 64)
     [[%| 'Schedule capacity reached; clear settled jobs in Settings'] ~ state]
   =/  source  (~(get by bindings.hands) binding.action)
@@ -1495,7 +1521,7 @@
           (~(has by rehearsals) sid.u.source)
       ==
     [[%| 'Scheduled and delegated work cannot create schedules'] ~ state]
-  =/  source-view=view:h  (replay log.session)
+  =/  source-view=view:h  (replay sid.u.source log.session)
   =/  config=session-config:h  own.source-view
   =/  grants
     %:  granted-tools-as
@@ -1514,6 +1540,11 @@
         ~  state
     ==
   =/  job=schedule:cr  p.parsed
+  =/  connected  ?=(^ (route:runner-lib url:(fill:hl config defaults)))
+  =/  isolated  (mole |.((isolated:schedule-lib kind.job args.action connected)))
+  ?~  isolated
+    ?:  connected  [[%| runner-context-error] ~ state]
+    [[%| 'Only recurring prompts accept contextMode, either isolated or continuous'] ~ state]
   ?:  (schedule-forbidden job)
     [[%| 'This conversation is not permitted to schedule'] ~ state]
   ?.  (schedule-source-live job)
@@ -1523,6 +1554,8 @@
   ::  Commit the job with a separate conversation and a tool ceiling derived
   ::  from its source. Literal reminders have no model tools.
   =.  schedules  (~(put by schedules) id.action job)
+  =?  schedule-checkpoints  u.isolated
+    (~(put by schedule-checkpoints) run-sid.job ~)
   =.  tools.config  (run-tools kind.job grants)
   ::  The run follows its source's zero data retention through +source-zdr,
   ::  so it is not copied.
@@ -1575,7 +1608,7 @@
   =:  hands  db.ledger.p.bound
       hand-index  index.ledger.p.bound
     ==
-  [[%& (one-json:schedule-lib id.action job [hands hand-index])] created state]
+  [[%& (schedule-row id.action)] created state]
 ::
 ++  schedule-edit
   |=  [action=action:cr job=schedule:cr]
@@ -1586,6 +1619,8 @@
     :+  [%| 'Schedule changed; list schedules again before editing']
       ?~(control ~ ~[(schedule-control:observe bowl u.control %refused 'revision')])
     state
+  ?:  &(?=(%o -.args.action) (~(has by p.args.action) 'contextMode'))
+    [[%| 'contextMode is set only when creating a schedule'] ~ state]
   =/  enabled=(unit json)
     ?.(?=(%o -.args.action) ~ (~(get by p.args.action) 'enabled'))
   ?^  enabled  (schedule-switch action job u.enabled)
@@ -1617,8 +1652,19 @@
               (mole |.((kept-next:schedule-lib timezone.job timezone.p.parsed next.job)))
       ==
     [[%| 'The next run would not keep its local date and time; edit again later'] ~ state]
+  =.  schedule-checkpoints  (edited-checkpoints job p.parsed)
   =.  schedules  (~(put by schedules) id.action p.parsed)
-  [[%& (one-json:schedule-lib id.action p.parsed [hands hand-index])] ~ state]
+  [[%& (schedule-row id.action)] ~ state]
+::  A conversion starts with the new cadence's default. Other edits keep
+::  the existing choice, including continuous history on upgraded jobs.
+::
+++  edited-checkpoints
+  |=  [before=schedule:cr after=schedule:cr]
+  ^-  checkpoints:schedule-lib
+  ?:  =((once:schedule-lib before) (once:schedule-lib after))  schedule-checkpoints
+  ?:  |((once:schedule-lib after) (schedule-connected run-sid.after))
+    (~(del by schedule-checkpoints) run-sid.after)
+  (~(put by schedule-checkpoints) run-sid.after ~)
 ::  An edit that sets enabled says whether the schedule runs. Alone and
 ::  true, it turns a paused or cancelled job back on as it is; with timing
 ::  and content it replaces the job, as an edit does, and leaves it on or
@@ -1706,8 +1752,9 @@
     =:  hands  db.ledger
         hand-index  index.ledger
       ==
+    =.  schedule-checkpoints  (edited-checkpoints job changed)
     =^  cards  state  (stop-schedule id.action changed %paused 'Paused by the owner')
-    :+  [%& (one-json:schedule-lib id.action (~(got by schedules) id.action) [hands hand-index])]
+    :+  [%& (schedule-row id.action)]
       :-  (schedule-control:observe bowl %pause ?:(=(%active state.job) %applied %noop) '')
       (weld abandoned cards)
     state
@@ -1726,9 +1773,10 @@
   =:  hands  db.ledger
       hand-index  index.ledger
       schedules  (~(put by schedules) id.action changed)
+      schedule-checkpoints  (edited-checkpoints job changed)
     ==
   =^  restored  state  ?.(stopped `state (restore-run changed))
-  :+  [%& (one-json:schedule-lib id.action changed [hands hand-index])]
+  :+  [%& (schedule-row id.action)]
     :-  (schedule-control:observe bowl %activate ?:(=(%active state.job) %noop %applied) '')
     (weld abandoned restored)
   state
@@ -1796,6 +1844,7 @@
         ==
         ~  state
     ==
+  ?:  (schedule-route-conflict run-sid.job)  [[%| runner-context-error] ~ state]
   =/  session  (~(get by sessions) run-sid.job)
   ?.  ?&  ?=(^ session)
           (retry-session:schedule-lib run-sid.job u.session)
@@ -1821,7 +1870,7 @@
     ==
   =.  schedules  (~(put by schedules) id.action job(last `input))
   =^  cards  state  (handle-action [%retry run-sid.job])
-  [[%& (list-json:schedule-lib schedules [hands hand-index] ~)] cards state]
+  [[%& (schedule-rows schedules ~)] cards state]
 ::
 ++  schedule-delete
   |=  [action=action:cr job=schedule:cr]
@@ -1831,7 +1880,8 @@
     [[%| 'Work or delivery is still pending; cancel first and delete after it settles'] ~ state]
   =^  cards  state  (stop-schedule id.action job %cancelled 'Schedule deleted')
   =.  schedules  (~(del by schedules) id.action)
-  [[%& (list-json:schedule-lib schedules [hands hand-index] ~)] cards state]
+  =.  schedule-checkpoints  (~(del by schedule-checkpoints) run-sid.job)
+  [[%& (schedule-rows schedules ~)] cards state]
 ::
 ++  schedule-clear
   |=  [action=action:cr job=schedule:cr]
@@ -1847,7 +1897,8 @@
     ==
   =^  cards  state  (stop-schedule id.action job %cancelled 'Cleared in owner settings')
   =.  schedules  (~(del by schedules) id.action)
-  [[%& (list-json:schedule-lib schedules [hands hand-index] ~)] cards state]
+  =.  schedule-checkpoints  (~(del by schedule-checkpoints) run-sid.job)
+  [[%& (schedule-rows schedules ~)] cards state]
 ::
 ++  schedule-tool
   |=  request=tool-request:adapter
@@ -1898,7 +1949,7 @@
         %+  skim  ~(tap by visible)
         |=  [id=@uv job=schedule:cr]
         ?=(?(%active %paused) state.job)
-      [[%& (list-json:schedule-lib jobs [hands hand-index] ~)] ~ state]
+      [[%& (schedule-rows jobs ~)] ~ state]
     ?:  %+  lien  `(list @t)`~['cron_remove' 'cron_update' 'cron_delete' 'cron_retry']
         |=(name=@t =(name name.call.request))
       =/  id
@@ -1933,9 +1984,9 @@
       =/  handled  (schedule-call p.change)
       ?:  ?=(%| -.result.handled)  handled
       ::  Do not return the owner-wide mutation response to a scoped caller.
-      =/  job  (~(get by schedules.new.handled) p.id)
+      =.  state  new.handled
       %*  .  handled
-        result  [%& ?~(job ~ (one-json:schedule-lib p.id u.job [hands hand-index]:new.handled))]
+        result  [%& ?:((~(has by schedules) p.id) (schedule-row p.id) ~)]
       ==
     %-  schedule-call
     :*  %add
@@ -2016,7 +2067,7 @@
     ?~  name  args
     =/  scope  (~(got by names.corpus) u.name)
     =/  target  (~(got by sessions) u.name)
-    ?>  (tool-granted:ht 'workspace' tools.config:(replay log.target))
+    ?>  (tool-granted:ht 'workspace' tools.config:(replay u.name log.target))
     ?>  ?=(%o -.args)
     [%o (~(put by p.args) 'scope' [%s (scot %uv scope)])]
   ?.  ?=(%& -.assigned)
@@ -2084,7 +2135,7 @@
         :-  'workspaceTools'
         :-  %b
         ?~  session  |
-        (tool-granted:ht 'workspace' tools.config:(replay log.u.session))
+        (tool-granted:ht 'workspace' tools.config:(replay sid log.u.session))
     ==
   =/  result  (mule |.((page:workspace-json rows args &)))
   ?.  ?=(%& -.result)  [[%| 'Invalid directory offset or limit'] state]
@@ -2584,7 +2635,7 @@
     ==
   ?:  ?=(%hand -.source)
     ?:  owner  `[& [u.scope actor.source] u.scope]
-    =/  granted  tools.config:(replay log.u.session)
+    =/  granted  tools.config:(replay sid log.u.session)
     ?.  (tool-granted:ht 'workspace' (granted-tools-as sid granted (session-speaker sid) | ~))  ~
     (workspace-authority sid)
   ?:  owner  `[& [u.scope (scot %p our.bowl)] u.scope]
@@ -2600,7 +2651,7 @@
   ^-  (unit json)
   =/  current  (~(get by sessions) sid)
   ?~  current  ~
-  =/  report  (read:run-report (ended-silent:hd hands id) u.current id defaults)
+  =/  report  (read:run-report (ended-silent:hd hands id) u.current id (base sid))
   ?~  report  ~
   `(with-delivery:run-report u.report (~(get by outbox.hands) id))
 ::
@@ -3445,6 +3496,9 @@
   ?.  due  $(pending t.pending)
   ?:  (busy:schedule-lib (job-value:schedule-lib job) [hands hand-index])
     $(pending t.pending, held (blocked %busy))
+  ?:  (schedule-route-conflict run-sid.job)
+    =^  stopped  state  (stop-schedule id job %paused runner-context-error)
+    $(pending t.pending, cards (weld cards stopped))
   =/  event  (event:calendar id next.job)
   =/  input  (input-id:hd run-sid.job event)
   ::  Coalesce downtime to one run and advance the budget in the same Gall
@@ -3538,9 +3592,42 @@
 ::  turn, that is the turn's model settings.
 ::
 ++  replay
-  |=  log=(list event:h)
+  |=  [sid=session-id:h log=(list event:h)]
   ^-  view:h
-  (resolve-view:hs (play:hl log) defaults)
+  (resolve-view:hs (play:hl log) (base sid))
+::  +base: the defaults conversation .sid follows when it has no model of
+::  its own: the default model, or the model of its main conversation
+::  (+main) when that conversation chose one.
+::
+++  base
+  |=  sid=session-id:h
+  ^-  config:h
+  (follow:hl defaults (main-model sid))
+::  +main: the conversation .sid is inside, as the Tlon hand tells it: a
+::  thread's DM or channel. It is a thread's source, as a schedule's source
+::  is the conversation the schedule was made in. Without a running hand
+::  there is none. A scry the hand does not serve would crash the event, so
+::  +on-load, which can run before the hand has loaded new code, never
+::  reaches this.
+::
+++  main
+  |=  sid=session-id:h
+  ^-  (unit [sid=session-id:h =session:h])
+  ?.  (session-tlon sid)  ~
+  ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  ~
+  =/  found
+    .^((unit @t) %gx /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/main/[sid]/noun)
+  ?~  found  ~
+  =/  session  (~(get by sessions) u.found)
+  ?~  session  ~
+  `[u.found u.session]
+::  The model of the conversation .sid is inside, when it chose one.
+::
+++  main-model
+  |=  sid=session-id:h
+  ^-  (unit model-settings:h)
+  =/  found  (main sid)
+  ?~(found ~ (own-model log.session.u.found))
 ::  Owner proactivity. A review is one turn on a packet built in one event;
 ::  the one message it may select goes to the owner's DM.
 ::
@@ -3712,7 +3799,7 @@
   ^-  (quip card _state)
   =/  session  (~(get by sessions) sid)
   ?~  session  (proactive-skip %no-dm)
-  =/  prepared  (proactive-config log.u.session)
+  =/  prepared  (proactive-config sid log.u.session)
   ?:  ?=(%| -.prepared)  (proactive-skip p.prepared)
   =/  =config:h  p.prepared
   ?^  (missing:auth provider-keys config)
@@ -3729,7 +3816,7 @@
         [%prompt-pinned &]
         [%config-replaced own]
     ==
-  ?:  %+  gth  (estimate:hp (replay log.review) %turn ~ ~ %none)
+  ?:  %+  gth  (estimate:hp (replay proactive-sid log.review) %turn ~ ~ %none)
       (input-budget:context max-context.config)
     (proactive-skip %too-large)
   =.  pending.proactivity
@@ -3746,9 +3833,9 @@
 ::  log, or %runner when that is a local runner. The review searches every
 ::  conversation, so it requires zero data retention when any of them does.
 ++  proactive-config
-  |=  log=(list event:h)
+  |=  [sid=session-id:h log=(list event:h)]
   ^-  (each config:h @tas)
-  =/  =config:h  config:(replay log)
+  =/  =config:h  config:(replay sid log)
   =.  config  (resolve:model-context config provider-keys model-contexts)
   ?^  (route:runner-lib url.config)  [%| %runner]
   =?  zdr.config  !zdr.config  proactive-private
@@ -3772,6 +3859,13 @@
   ^-  ?
   ?~  log  |
   ?:  ?=(%config-replaced -.i.log)  zdr.config.i.log
+  $(log t.log)
+::  The model the newest settings record in .log chose, if any.
+++  own-model
+  |=  log=(list event:h)
+  ^-  (unit model-settings:h)
+  ?~  log  ~
+  ?:  ?=(%config-replaced -.i.log)  model.config.i.log
   $(log t.log)
 ::  The review's turn has ended, and its conversation goes with it: what is
 ::  kept is the decision. A turn whose review was withdrawn decides nothing.
@@ -4180,7 +4274,7 @@
     ?.  &(?=(^ end) (gth u.end 0))
       [%| 'Expected a valid endEventCount.']
     (read-range:corpus-json corpus allowed u.scope u.at u.end)
-  (read:corpus-json corpus allowed u.scope u.at u.offset)
+  (read-point:corpus-json corpus allowed u.scope u.at u.offset default-scope)
 ::
 ++  corpus-search-request
   |=  [params=(unit json) allowed=(set @uv)]
@@ -4450,7 +4544,7 @@
   =/  current  (~(get by sessions) sid)
   ?~  current  $(failed t.failed)
   =/  =session:h  u.current
-  =/  view  (replay log.session)
+  =/  view  (replay sid log.session)
   =/  kind  ;;(request-kind:h i.t.t.t.wire)
   ?.  =(pending.view `[request-id kind])  $(failed t.failed)
   =/  [reason=@t fallback=(unit [cards=(list card) =session:h])]
@@ -5313,7 +5407,7 @@
   =/  current  (~(get by sessions) u.sid)
   ?~  current
     (acp-fail rpc '-32602' 'Unknown session')
-  =/  result=json  (view-json:hj (memory-view u.sid (replay log.u.current)))
+  =/  result=json  (view-json:hj (memory-view u.sid (replay u.sid log.u.current)))
   (acp-respond rpc ~ result)
 ::
 ++  acp-session-history
@@ -5365,7 +5459,7 @@
   ?~  current
     (acp-fail rpc '-32602' 'Unknown session')
   =/  since  (acp-param-number:wire-codec params 'since')
-  =/  view  (memory-view u.sid (replay log.u.current))
+  =/  view  (memory-view u.sid (replay u.sid log.u.current))
   =/  streaming=@t
     ?~  pending.view  ''
     ?.  =(%turn kind.u.pending.view)  ''
@@ -5415,7 +5509,7 @@
   =/  config  config:(play:hl log.u.current)
   =.  model.config  ~
   =^  configured  state  (handle-action [%config u.sid config])
-  =/  in-use  config:(replay log:(need-session u.sid))
+  =/  in-use  config:(replay u.sid log:(need-session u.sid))
   (acp-respond rpc configured (session-config-json:hj config in-use))
 ::
 ++  acp-session-configure
@@ -5430,7 +5524,7 @@
     (acp-fail rpc '-32602' 'Unknown session')
   ::  A partial edit changes the session's choice, not the turn under way.
   =/  own  config:(play:hl log:(need-session u.sid))
-  =/  in-use  (model-of:hl (fill:hl own defaults))
+  =/  in-use  (model-of:hl (fill:hl own (base u.sid)))
   =/  kept=(unit json)
     ?~  (decode:admin connection)  raw
     (keep-headers:hj u.raw (some [url headers]:in-use))
@@ -5465,7 +5559,7 @@
     (acp-fail rpc '-32602' admin-model-url-refusal)
   =?  provider-keys  &(!=('' key) ?=(^ model.config))
     (put-key:auth provider-keys (credential-for-url:auth url.u.model.config) key)
-  =/  current-view=view:h  (replay log:(need-session u.sid))
+  =/  current-view=view:h  (replay u.sid log:(need-session u.sid))
   =/  has-system=?  &(?=(%o -.u.kept) (~(has by p.u.kept) 'system'))
   =/  keep-prompt=?
     ?|  !has-system
@@ -5495,7 +5589,7 @@
     =.  sessions  (~(put by sessions) u.sid ses)
     [rec state]
   =/  current=session:h  (need (~(get by sessions) u.sid))
-  =/  result=json  (view-json:hj (replay log.current))
+  =/  result=json  (view-json:hj (replay u.sid log.current))
   (acp-respond rpc (weld configured prompt-cards) result)
 ::
 ++  acp-credential-set
@@ -5591,13 +5685,15 @@
   ?:  (session-unavailable u.name)
     (acp-fail rpc '-32602' 'Name already in use')
   =/  current=session:h  (need (~(get by sessions) u.sid))
-  =/  =view:h  (replay log.current)
+  =/  =view:h  (replay u.sid log.current)
   ?:  |(?=(^ pending.view) !=(~ wait.view))
     (acp-fail rpc '-32600' 'Session is busy')
   ::  A rename changes the address of the same record; it is not a fork and
   ::  therefore does not invent ancestry in the session history.
   ::
   =.  sessions  (~(put by sessions) u.name current)
+  =?  long-contexts  (~(has in long-contexts) u.sid)
+    (~(put in long-contexts) u.name)
   =.  corpus  (rename:corpus-lib corpus u.sid u.name)
   =^  deleted  state  (handle-action [%delete u.sid])
   :_  state
@@ -5622,7 +5718,7 @@
   ?:  (~(has by acp-prompts) u.sid)
     (acp-fail rpc '-32600' 'A prompt is already running')
   =/  current=session:h  (need (~(get by sessions) u.sid))
-  =/  current-view  (replay log.current)
+  =/  current-view  (replay u.sid log.current)
   ?:  |(?=(^ pending.current-view) !=(~ wait.current-view))
     (acp-fail rpc '-32600' 'A turn is already running')
   =/  cursor=@ud  (lent (transcript-items:hl log.current))
@@ -5749,7 +5845,7 @@
   ^-  (quip card _state)
   =/  current  (~(get by sessions) sid)
   ?~  current  `state
-  =/  view  (replay log.u.current)
+  =/  view  (replay sid log.u.current)
   ?:  |(?=(^ pending.view) !=(~ wait.view))  `state
   =/  id  (next:hd hands sid)
   ?~  id  `state
@@ -5768,7 +5864,14 @@
         at.observation
         [%user text.observation]
     ==
-  (admit sid u.current event)
+  ::  A retry resumes its request directly. Only admission of a new
+  ::  occurrence starts a fresh transcript, preserving the session journal.
+  =/  prior  (~(get by schedule-checkpoints) sid)
+  ?~  prior  (admit sid u.current event)
+  =/  session  u.current
+  =^  reset  session  (record-all sid session (fresh-context:schedule-lib u.id u.prior))
+  =^  admitted  state  (admit sid session event)
+  [(weld reset admitted) state]
 ::  Shared human ingress. Commands produce an ordinary terminal assistant
 ::  item and their own audit event. /compact alone admits a summary request,
 ::  and /new alone records an event before its input.
@@ -5821,6 +5924,11 @@
     =^  recorded  session  (record-all sid session ~[event refusal])
     =^  driven  state  (drive-put sid session)
     [(weld recorded driven) state]
+  =?  long-contexts  &(?=(^ parsed-command) =('context' name.u.parsed-command))
+    ?+  arg.u.parsed-command  long-contexts
+      %long  (~(put in long-contexts) sid)
+      %default  (~(del in long-contexts) sid)
+    ==
   ::  A hand can take a later reply, so its /models <provider> and its
   ::  /model <id> wait for the provider's catalog.
   =/  catalog=(unit [check=? request=catalog-request:command])
@@ -5829,7 +5937,7 @@
       =/  request
         %:  models-request:command
           arg.u.parsed-command
-          (replay log.session)
+          (replay sid log.session)
           defaults
           (source-zdr sid log.session)
           credential-saved
@@ -5839,8 +5947,9 @@
     =/  change
       %:  change-model:command
         arg.u.parsed-command
-        (replay log.session)
+        (replay sid log.session)
         defaults
+        (main-model sid)
         (source-zdr sid log.session)
         credential-saved
       ==
@@ -5863,7 +5972,7 @@
   ?:  ?&  ?=(^ parsed-command)
           ?=(?(%memory %remember %forget) name.u.parsed-command)
       ==
-    =/  view  (replay log.session)
+    =/  view  (replay sid log.session)
     =/  =source:memory-types
       [sid id.input.event +(revision.view) at.input.event (actor:memory input.event)]
     ::  The input is recorded after the command runs, but it already
@@ -5909,7 +6018,7 @@
     [(weld recorded driven) state]
   ?:  =(`['compact' ''] parsed-command)
     =^  recorded  session  (record-all sid session ~[event])
-    =/  compacted  (start-compaction sid session `id.input.event |)
+    =/  compacted  (start-compaction sid session `id.input.event %manual)
     =/  started  cards.compacted
     =.  session  session.compacted
     =.  knowledge  knowledge.compacted
@@ -5936,23 +6045,32 @@
   =?  events  ?=(^ parsed-command)
     =/  view
       =.  sessions  (~(put by sessions) sid session(log [event log.session]))
-      (memory-view sid (replay log.session))
+      (memory-view sid (replay sid log.session))
     ::  Authority follows the latest input, so resolve it with this one in the
     ::  log, which is recorded only after the command is evaluated.
     =/  [tools=(list tool-grant:h) owner=?]
       =.  sessions  (~(put by sessions) sid session(log [event log.session]))
       [(execution-tools sid tools.config.view) (session-admin sid)]
+    =/  context-command  =('context' name.u.parsed-command)
     =/  result
+      =?  max-context.config.view  context-command  ((window-for sid) config.view)
       %:  evaluate:command
         u.parsed-command
         view
         defaults
+        (main-model sid)
         (skills-visible sid skills)
         log.session
         tools
         owner
         (source-zdr sid log.session)
         credential-saved
+      ==
+    =?  body.result
+      &(context-command |(=('' arg.u.parsed-command) (changing:command u.parsed-command)))
+      %+  rap  3
+      :~  body.result  '\0aConfigured model window: '  (scot %ud max-context.config.view)
+          ?:((~(has in long-contexts) sid) '\0aMode: long' '\0aMode: default')
       ==
     %+  snoc
       (weld events events.result)
@@ -6186,12 +6304,13 @@
     (settle-silent sid)
   ?.  (speaker-configures sid source.input.event |)  (settle-silent sid)
   =/  required  (source-zdr sid log.session)
-  ?:  (model-superseded sid (replay log.session) required u.original)  (settle-silent sid)
+  ?:  (model-superseded sid (replay sid log.session) required u.original)  (settle-silent sid)
   =/  change
     %:  change-model:command
       arg.u.parsed
-      (replay log.session)
+      (replay sid log.session)
       defaults
+      (main-model sid)
       required
       credential-saved
     ==
@@ -6242,7 +6361,7 @@
   ?.  =(sid sid.u.config)  |
   =/  parsed  (parse:command text.newer)
   ?~  parsed  |
-  ?.  (changes-model:command u.parsed view defaults source credential-saved)  |
+  ?.  (changes-model:command u.parsed view defaults (main-model sid) source credential-saved)  |
   %^  speaker-configures  sid
     [%hand binding.newer hand.u.config address.u.config event.newer actor.newer]
   |
@@ -6302,7 +6421,7 @@
   ?~  dm  ~
   =/  session  (~(get by sessions) sid.u.dm)
   ?~  session  ~
-  =/  prepared  (proactive-config log.u.session)
+  =/  prepared  (proactive-config sid.u.dm log.u.session)
   ?:  ?=(%| -.prepared)  ~
   ?.  (proactive-zdr-blocked p.prepared)  ~
   =/  live  (skip ~(tap by sessions) |=([sid=session-id:h *] (review-session sid)))
@@ -6389,7 +6508,7 @@
   ^-  (quip card _state)
   ?.  (stopping:command text)  `state
   ?^  who  (fence-actor sid u.who)
-  =/  view  (replay log:(need-session sid))
+  =/  view  (replay sid log:(need-session sid))
   ?.  ?|  ?=(^ pending.view)
           !=(~ wait.view)
           (~(has by active.hands) sid)
@@ -6415,6 +6534,14 @@
     %:  execution:observe  bowl  sid  log.u.current  u.result  %hand
       scheduled  trace-resolver  is-owner  browser-call:effects
     ==
+  =/  prior  (~(get by schedule-checkpoints) sid)
+  =?  schedule-checkpoints  ?=(^ prior)
+    ::  A retry keeps the original admission. Changes after the run began
+    ::  might not have been seen by the time it finished.
+    =/  input  (current-input:admin log.u.current)
+    ?~  input  schedule-checkpoints
+    %+  ~(put by schedule-checkpoints)  sid
+    (settled:schedule-lib u.prior u.result at.u.input (stopped:hl log.u.current))
   ::  The reply of a run whose schedule posts none stays in its run.
   =/  kept=?
     ?.  ?=(%reply -.u.result)  |
@@ -6561,7 +6688,7 @@
   =^  stopped  state  (stop-command sid.action text.action ~)
   =/  session  (need-session sid.action)
   ?>  !(~(has by active.hands) sid.action)
-  =/  view  (replay log.session)
+  =/  view  (replay sid.action log.session)
   ?>  ?|  ?=(~ (parse:command text.action))
           &(?=(~ pending.view) =(~ wait.view))
       ==
@@ -6585,7 +6712,7 @@
   =?  disabled.knowledge  !(enabled:memory knowledge from.action)
     (~(put in disabled.knowledge) to.action)
   =/  session  (need-session from.action)
-  =/  view  (replay log.session)
+  =/  view  (replay from.action log.session)
   =/  request=(unit @ud)  ?~(pending.view ~ `req.u.pending.view)
   =/  =event:h
     [%forked from.action (lent log.session) request wait.view]
@@ -6620,9 +6747,9 @@
   ^-  (quip card _state)
   ?>  ?=(%compact -.action)
   =/  session  (need-session sid.action)
-  =/  view  (replay log.session)
+  =/  view  (replay sid.action log.session)
   ?:  |(?=(^ pending.view) !=(~ wait.view))  `state
-  =/  compacted  (start-compaction sid.action session ~ |)
+  =/  compacted  (start-compaction sid.action session ~ %manual)
   =/  cards  cards.compacted
   =.  session  session.compacted
   =.  knowledge  knowledge.compacted
@@ -6697,7 +6824,7 @@
   |=  [sid=session-id:h reason=@t]
   ^-  (quip card _state)
   =/  session  (need-session sid)
-  =/  view  (replay log.session)
+  =/  view  (replay sid log.session)
   =.  search-requests  (forget-requests:search search-requests sid)
   =.  browser-images  (~(del by browser-images) sid)
   ::  Withdraw local HTTP waits as well as fencing their results. This
@@ -6809,6 +6936,8 @@
   ::  The review's cancellation fact still needs its clock to close the span.
   =?  trace-clocks  !review  (~(del by trace-clocks) sid)
   =.  sessions  (~(del by sessions) sid)
+  =.  schedule-checkpoints  (~(del by schedule-checkpoints) sid)
+  =.  long-contexts  (~(del in long-contexts) sid)
   ::  End the pending ACP request and close session subscriptions.
   =/  prompt  (~(get by acp-prompts) sid)
   =?  cards  ?=(^ prompt)
@@ -6862,7 +6991,7 @@
   ?.  (authorized-call parent.action call-id.action 'run_subagent')  `state
   =/  parent-session  (~(get by sessions) parent.action)
   ?~  parent-session  `state
-  =/  parent-view  (replay log.u.parent-session)
+  =/  parent-view  (replay parent.action log.u.parent-session)
   =/  child-id=session-id:h
     %:  rap
       3
@@ -6873,8 +7002,11 @@
       call-id.action
       ~
     ==
+  ::  A thread's child takes the model the thread's turn runs on, since the
+  ::  child has no main conversation to follow.
   =/  child-config=session-config:h
     %=  own.parent-view
+      model  ?~((main parent.action) model.own.parent-view `(model-of:hl config.parent-view))
       tools  %+  skip  (execution-tools parent.action tools.config.parent-view)
              |=(grant=tool-grant:h ?=(?(%subagents %admin %cron %tlon-read %tlon-write) grant))
       system  %+  fall  system.action
@@ -6917,7 +7049,7 @@
     [(weld recorded driven) state]
   =/  parent-session  (~(get by sessions) sid.action)
   ?~  parent-session  `state
-  =/  parent-view  (replay log.u.parent-session)
+  =/  parent-view  (replay sid.action log.u.parent-session)
   =/  child-id=session-id:h
     %:  rap
       3
@@ -6931,6 +7063,7 @@
     ==
   =/  child-config=session-config:h
     %=  own.parent-view
+      model  ?~((main sid.action) model.own.parent-view `(model-of:hl config.parent-view))
       tools  (rehearsal-tools:ht (execution-tools sid.action tools.config.parent-view))
       system  %+  rap  3
               :~  system.config.parent-view
@@ -7263,6 +7396,7 @@
     =?  cursors.knowledge  !(enabled:memory knowledge sid)
       (~(put by cursors.knowledge) sid log.session)
     =/  projection  (play:hl log.session)
+    =/  followed  (base sid)
     =/  capture  (~(get by compactions.maintenance.knowledge) sid)
     =?  compactions.maintenance.knowledge
       &(?=(^ capture) !=(pending.projection `[id.u.capture %compaction]))
@@ -7271,18 +7405,21 @@
     ^-  drive-result
     ::  Authority follows this admitted input, not the previous turn's actor.
     =.  sessions  (~(put by sessions) sid session)
-    =/  view  (memory-view-as reach sid (resolve-view:hs projection defaults))
+    =/  view  (memory-view-as reach sid (resolve-view:hs projection followed))
     =.  tools.config.view  (execution-tools sid tools.config.view)
     =/  reference  (turn-context sid tools.config.view)
     =/  guide  (guide-form sid %turn tools.config.view)
     =/  decision
       ?:  (~(has by peer-active) sid)  (step:peer-rpc view)
-      (next:hs view (skills-visible sid skills) log.session reference guide)
+      %:  next-within:hs
+        view  (skills-visible sid skills)  log.session  reference  guide
+        ((window-for sid) config.view)
+      ==
     ?~  decision
       ::  A capture job is made for the turn that just answered, so it keeps
       ::  the settings that answer was routed with, its privacy routing too.
       =/  answered
-        %^  resolve-with:hs  projection  defaults
+        %^  resolve-with:hs  projection  followed
         (bind route.projection |=([@ud =config:h] [zdr.config (model-of:hl config)]))
       =.  knowledge
         (enqueue:memory-capture knowledge sid session answered now.bowl)
@@ -7305,7 +7442,7 @@
       [(weld cards requested) session skills staged search-requests knowledge owner-timezone]
     ::
         %compact
-      =/  compacted  (start-compaction sid session ~ &)
+      =/  compacted  (start-compaction sid session ~ [%auto view reference guide])
       =/  requested  cards.compacted
       =.  session  session.compacted
       =.  knowledge  knowledge.compacted
@@ -7512,18 +7649,20 @@
 ::  The plan event and request are emitted atomically. Coverage refers to the
 ::  pre-dispatch log and active prefix, not whatever happens to be current when
 ::  Iris finishes. A command is acknowledged only after completion (or refusal).
-::  With turn set, a refusal ends an unanswered turn: a terminal size failure.
 ++  start-compaction
-  |=  [sid=session-id:h =session:h input=(unit input-id:h) turn=?]
+  |=  $:  sid=session-id:h  =session:h  input=(unit input-id:h)
+          cause=?(%manual %recovery [%auto live=view:h reference=(unit @t) guide=guide:hp])
+      ==
   ^-  [cards=(list card) session=session:h knowledge=state:memory-types]
+  =/  turn  !=(%manual cause)
   ::  Reach follows the session as admitted, the input that asked included.
   =.  sessions  (~(put by sessions) sid session)
   ::  Compaction for a turn, size recovery included, stays on the turn's
   ::  provider and privacy settings.
   =/  view
     =/  stored  (play:hl log.session)
-    ?.  turn  (resolve-view:hs stored defaults)
-    (resolve-for-turn:hs stored defaults)
+    ?.  turn  (resolve-view:hs stored (base sid))
+    (resolve-for-turn:hs stored (base sid))
   =.  config.view  (zdr-floor sid log.session config.view)
   =/  visible  (skills-visible sid skills)
   ::  Without a chosen summary model, content stays with the conversation's
@@ -7537,10 +7676,21 @@
   =.  zdr.branch  |(zdr.branch zdr.config.view)
   =/  planned
     %:  plan:lcm-context
-      view  (lent log.session)  input  leaf  branch
+      view(max-context.config ((window-for sid) config.view))
+      (lent log.session)  input  leaf  branch
       |=(candidate=view:h (estimate:hp candidate %compaction visible ~ %none))
     ==
   ?:  ?=(%| -.planned)
+    ::  A summary model can be too small for even the oldest exchange.
+    ::  If only the working target asked for compaction, keep the turn.
+    ::  A provider rejection or a hard limit never takes this path.
+    ?:  ?&  ?=(^ cause)
+            (lth ((window-for sid) config.view) max-context.config.view)
+            ?=  [~ %turn *]
+            (next:hs live.cause visible log.session reference.cause guide.cause)
+        ==
+      =^  cards  session  (issue-llm sid session %turn live.cause reference.cause)
+      [cards session knowledge]
     =/  =event:h
       ?^  input  [%command-completed u.input 'compact' p.planned]
       ::  Below the attempt limit, a pending group or an earlier exchange is
@@ -7609,7 +7759,7 @@
   =/  current  (~(get by sessions) sid)
   ?~  current  `state
   =/  session  u.current
-  =/  view  (replay log.session)
+  =/  view  (replay sid log.session)
   ?.  =(pending.view `[req %compaction])  `state
   ?~  compaction.view  `state
   ::  A session name can be reused after deletion. Match its dispatch log as
@@ -7652,12 +7802,12 @@
 ::  Whether a conversation's requests require zero data retention because
 ::  its source does. A peer conversation, told by a peer's request in its
 ::  log and not by its name, follows the peer defaults. A schedule's run
-::  follows its source conversation while the schedule exists, and a
-::  subagent or rehearsal its parent: each by the source's own newest
-::  settings record or, in turn, its own source. A fork starts with what
-::  the conversation it was forked from required (+fork-zdr) and is
-::  independent of it afterward. The walk stops at eight conversations, and
-::  a source that is gone does not require it.
+::  follows its source conversation while the schedule exists, a subagent
+::  or rehearsal its parent, and a thread its main conversation (+main):
+::  each by the source's own newest settings record or, in turn, its own
+::  source. A fork starts with what the conversation it was forked from
+::  required (+fork-zdr) and is independent of it afterward. The walk stops
+::  at eight conversations, and a source that is gone does not require it.
 ::
 ++  source-zdr
   |=  [sid=session-id:h log=(list event:h)]
@@ -7670,11 +7820,13 @@
   ?:  peer.from  ?~(peer-base | zdr.u.peer-base)
   =/  job  (for-session:schedule-lib schedules sid)
   =/  next=(unit session-id:h)  ?^(job `sid.u.job parent.from)
-  ?~  next  |
-  =/  found  (~(get by sessions) u.next)
+  =/  found=(unit [sid=session-id:h =session:h])
+    ?~  next  (main sid)
+    =/  session  (~(get by sessions) u.next)
+    ?~(session ~ `[u.next u.session])
   ?~  found  |
-  ?:  (own-zdr log.u.found)  &
-  $(sid u.next, log log.u.found, depth +(depth))
+  ?:  (own-zdr log.session.u.found)  &
+  $(sid sid.u.found, log log.session.u.found, depth +(depth))
 ::  The settings record a fork starts with, to follow its fork event: the
 ::  copied history's own settings with zero data retention on, when the
 ::  conversation .from (.original) requires it now, by its own setting or
@@ -7747,7 +7899,7 @@
 ++  try-fallback
   |=  [sid=session-id:h =session:h req=@ud kind=request-kind:h]
   ^-  [reason=@t retry=(unit [cards=(list card) =session:h])]
-  =/  view  (memory-view sid (replay log.session))
+  =/  view  (memory-view sid (replay sid log.session))
   =/  reference
     ?.  =(%turn kind)  ~
     (turn-context sid (execution-tools sid tools.config.view))
@@ -7794,7 +7946,7 @@
 ++  retry-without-images
   |=  [sid=session-id:h =session:h req=@ud]
   ^-  [cards=(list card) =session:h routed=?]
-  =/  view  (memory-view sid (replay log.session))
+  =/  view  (memory-view sid (replay sid log.session))
   =/  config  (active:routing view req)
   =/  progress  (turn-progress sid log.session `req)
   =/  request-id  next-req.session
@@ -7830,6 +7982,11 @@
   %+  turn  ~(tap in (silt (credentials:model-context config)))
   |=(credential=@t (context-request credential))
 ::
+++  window-for
+  |=  sid=session-id:h
+  |=  cfg=config:h
+  (working:model-context cfg provider-keys model-defaults (~(has in long-contexts) sid))
+::
 ++  refresh-model-contexts
   ^-  (list card)
   ::  Reload resolves every configured route once, including conversations
@@ -7840,7 +7997,12 @@
         %+  murn
           ~[peer-base compaction.summary-models lcm.summary-models]
         |=(value=(unit config:h) value)
-        (turn ~(val by sessions) |=(session=session:h config:(replay log.session)))
+        ::  Each conversation's own model, never what a thread follows from its
+        ::  main conversation (+base): a reload must not read the hand, which
+        ::  may still run earlier code. A main conversation's own model is in
+        ::  this list too.
+        %+  turn  ~(val by sessions)
+        |=(session=session:h config:(resolve-view:hs (play:hl log.session) defaults))
     ==
   =/  slots=(list @t)
     (zing (turn configs |=(config=config:h (credentials:model-context config))))
@@ -7858,7 +8020,10 @@
   ?~  windows
     ~&  [%harness-model-context-unavailable credential]
     `state
-  =.  model-contexts  (remember:model-context model-contexts provider-keys credential u.windows)
+  =.  model-contexts
+    (remember:model-context model-contexts provider-keys credential limits.u.windows)
+  =.  model-defaults
+    (remember:model-context model-defaults provider-keys credential preferred.u.windows)
   %-  update-model-configs
   |=(config=config:h (resolve:model-context config provider-keys model-contexts))
 ::
@@ -7892,22 +8057,36 @@
 ::  because /model default there would be refused (+refuses-default:command);
 ::  a .dry run changes nothing and gives the same counts.
 ::  An applied reset, even of nothing, is told in telemetry with its .source.
+::  A thread is judged against its main conversation's model, which the same
+::  reset may clear, so conversations inside no other go first, and a thread
+::  then follows its main conversation's model as that pass left it.
 ::
 ++  reset-models
   |=  [dry=? source=?(%command %acp %hosted)]
   ^-  [reset=@ud refused=@ud cards=(list card) new=_state]
-  =|  [reset=@ud refused=@ud batches=(list (list card))]
-  =/  remaining  ~(tap by sessions)
+  =|  [reset=@ud refused=@ud batches=(list (list card)) cleared=(set session-id:h)]
+  =/  remaining=(list [sid=session-id:h main=(unit session-id:h)])
+    =/  all
+      %+  turn  ~(tap in ~(key by sessions))
+      |=(sid=session-id:h [sid (bind (main sid) head)])
+    %+  weld  (skim all |=([* main=(unit session-id:h)] ?=(~ main)))
+    (skip all |=([* main=(unit session-id:h)] ?=(~ main)))
   |-  ^-  [reset=@ud refused=@ud cards=(list card) new=_state]
       ?~  remaining
         =?  batches  !dry  [~[(reset:observe bowl source reset refused)] batches]
         [reset refused (zing (flop batches)) state]
-      =/  [sid=session-id:h session=session:h]  i.remaining
+      =/  sid  sid.i.remaining
+      =/  session  (~(got by sessions) sid)
       =/  own  config:(play:hl log.session)
-      ?-  (model-reset sid session own)
+      =/  followed=(unit model-settings:h)
+        ?~  main.i.remaining  ~
+        ?:  (~(has in cleared) u.main.i.remaining)  ~
+        (own-model log:(~(got by sessions) u.main.i.remaining))
+      ?-  (model-reset sid session own followed)
         ?(%follows %keeps)  $(remaining t.remaining)
         %refused  $(remaining t.remaining, refused +(refused))
           %reset
+        =.  cleared  (~(put in cleared) sid)
         ?:  dry  $(remaining t.remaining, reset +(reset))
         =^  recorded  session
           (record-all sid session ~[[%config-replaced own(model ~)]])
@@ -7917,15 +8096,16 @@
 ::  What a reset does to .sid with own settings .own: nothing when it follows
 ::  the default already, or it keeps its model (+keeps-model), or keeps it
 ::  where /model default would be refused (+refuses-default:command, with
-::  its source read through +source-zdr as the command's is); otherwise it
-::  resets the model alone, and its own zero data retention setting stays.
+::  the model of its main conversation .main and its source read through
+::  +source-zdr as the command's are); otherwise it resets the model alone,
+::  and its own zero data retention setting stays.
 ::
 ++  model-reset
-  |=  [sid=session-id:h =session:h own=session-config:h]
+  |=  [sid=session-id:h =session:h own=session-config:h main=(unit model-settings:h)]
   ^-  ?(%follows %keeps %refused %reset)
   ?~  model.own  %follows
   ?:  (keeps-model sid session own)  %keeps
-  ?:  (refuses-default:command own defaults (source-zdr sid log.session))  %refused
+  ?:  (refuses-default:command own defaults main (source-zdr sid log.session))  %refused
   %reset
 ::  Whether .sid keeps its own model through a reset: its saved model route
 ::  is a connected runner's (connected://...), whether or not that runner is
@@ -8125,7 +8305,7 @@
   =/  found  (~(get by sessions) sid)
   ?~  found  `state
   =/  session  u.found
-  =/  view  (replay log.session)
+  =/  view  (replay sid log.session)
   ::  Ignore responses whose request is cancelled or no longer pending.
   ::
   ?~  pending.view  `state
@@ -8136,13 +8316,21 @@
     =/  streamed  (~(get by streams) [sid req])
     =.  streams  (~(del by streams) [sid req])
     =/  meta=(unit metadata:hp)
-      ?.  =(%turn kind)  `['' '']
-      ?:  ?=(%cancel -.response)  `['' '']
-      ?~  full-file.response  `['' '']
-      (mole |.((response-metadata:hp url.request-config q.data.u.full-file.response)))
-    =?  trace-clocks  ?=(^ meta)
-      (record-provider:observe trace-clocks sid req inference-provider.u.meta)
-    =/  reasoning=(unit @t)  ?~(meta ~ `reasoning.u.meta)
+      ?:  ?=(%cancel -.response)  ~
+      ?~  full-file.response  ~
+      %-  mole
+      |.  (response-details:hp url.request-config q.data.u.full-file.response =(%turn kind))
+    =?  trace-clocks  (~(has by trace-clocks) sid)
+      =/  fields=log-data:l  ?~(meta ~ cache.u.meta)
+      =?  fields  &(?=(^ meta) !=('' inference-provider.u.meta))
+        [['inference_provider' %s inference-provider.u.meta] fields]
+      =?  fields  &(?=(%turn kind) ?=([[%llm-routed *] *] log.session))
+        =/  pruned  (pruned-bytes:tc view(config request-config))
+        [['pruned_bytes' (numb:enjs:format pruned)] fields]
+      (attempt-fields:observe trace-clocks sid req fields)
+    =/  reasoning=(unit @t)
+      ?.  =(%turn kind)  `''
+      ?~(meta ~ `reasoning.u.meta)
     =/  event  (completion-event reasoning)
     =/  capture  (~(get by compactions.maintenance.knowledge) sid)
     =?  knowledge
@@ -8240,7 +8428,7 @@
     ::  checkpoint re-issues the turn, or the planner's refusal halts it.
     =/  compacted=[cards=(list card) =session:h knowledge=state:memory-types]
       ?.  recover  [~ session knowledge]
-      (start-compaction sid session ~ &)
+      (start-compaction sid session ~ %recovery)
     =.  session  session.compacted
     =.  knowledge  knowledge.compacted
     =^  driven  state  (drive-put sid session)
@@ -8484,7 +8672,7 @@
   =/  found  (~(get by sessions) sid)
   ?~  found  `state
   =.  cursors.knowledge  (~(put by cursors.knowledge) sid log.u.found)
-  =/  view  (replay log.u.found)
+  =/  view  (replay sid log.u.found)
   =^  cards  state
     ?.  ?|  ?=(^ pending.view)
             !=(~ wait.view)
@@ -8651,7 +8839,7 @@
     ::  The child identity must match a still-outstanding parent request.
     ::  Recursing through the parent also applies its current grant limits.
     ?.  (delegation-current sid u.parent)  ~
-    =/  parent-view  (replay log:(~(got by sessions) parent.u.parent))
+    =/  parent-view  (replay parent.u.parent log:(~(got by sessions) parent.u.parent))
     =/  ceiling
       %=  $
         sid  parent.u.parent
@@ -8867,7 +9055,7 @@
   ^-  ?
   =/  found  (~(get by sessions) sid)
   ?~  found  |
-  =/  view  (replay log.u.found)
+  =/  view  (replay sid log.u.found)
   ?.  (~(has in wait.view) call-id)  |
   ?.  (tool-granted:ht name (execution-tools sid tools.config.view))  |
   =/  requested  (requested-tool u.found call-id)
@@ -8904,7 +9092,7 @@
   =/  session  (~(get by sessions) sid)
   ?~  session  ~
   ?.  =(generation next-req.u.session)  ~
-  =/  view  (replay log.u.session)
+  =/  view  (replay sid log.u.session)
   ?.  (~(has in wait.view) call-id)  ~
   =/  call  (requested-call u.session call-id)
   ?~  call  ~
@@ -8920,7 +9108,7 @@
   ?~  found  `state
   =/  session  u.found
   ?.  =(generation next-req.session)  `state
-  =/  view  (replay log.session)
+  =/  view  (replay sid log.session)
   ?.  (~(has in wait.view) call-id)  `state
   =/  call  (requested-call session call-id)
   ?~  call  `state
@@ -8944,7 +9132,7 @@
   =/  generation  next-req.session
   =/  call  (requested-call session call-id)
   ?~  call  `state
-  =/  config  config:(replay log.session)
+  =/  config  config:(replay sid log.session)
   ?.  (call-granted:effects u.call (execution-tools sid tools.config))
     (finish-local-mcp sid generation call-id 'rejected: local MCP request is no longer authorized')
   =/  server  (tool-str:effects args.u.call 'server')
@@ -9063,7 +9251,7 @@
   =/  call  (requested-call u.found call-id)
   ?~  call  [cleanup state]
   ?.  (mcp-request:ht name.u.call)  [cleanup state]
-  =/  config  config:(replay log.u.found)
+  =/  config  config:(replay sid log.u.found)
   =/  current  ?~(pending ~ (~(get by mcp-servers) server.u.pending))
   ::  Dispatch failures can arrive without a pending entry. For a dispatched
   ::  call, the server must also match the configuration captured at dispatch.
@@ -9094,7 +9282,7 @@
   ?~  found  `state
   =/  session  u.found
   ?.  (request-current:hl session generation call-id)  `state
-  =/  view  (replay log.session)
+  =/  view  (replay sid log.session)
   =/  tool-name=@t  (fall (requested-tool session call-id) 'http_fetch')
   =/  body=@t
     ?:  ?=(%cancel -.response)  'error: request cancelled by runtime'
@@ -9162,7 +9350,7 @@
   ?:  |(=('browser_session_create' name.u.op) =('browser_session_release' name.u.op))
     [(browser-session:mcp body =('browser_session_release' name.u.op)) browser-images]
   ?.  (computer:browser-image `name.u.op)  [body browser-images]
-  =/  config  config:(replay log:(need-session sid))
+  =/  config  config:(replay sid log:(need-session sid))
   =/  result  (receipt:browser-image body (images-in-tool-results:hp config))
   ?~  image.result  [body.result browser-images]
   =/  input  (work-origin sid)
@@ -9187,7 +9375,7 @@
   =/  changed  ?~(old & !=(log.u.old log.session.result))
   =.  sessions  (~(put by sessions) sid session.result)
   =?  browser-images  (~(has by browser-images) sid)
-    =/  view  (replay log.session.result)
+    =/  view  (replay sid log.session.result)
     ?:  |(?=(^ pending.view) !=(~ wait.view))  browser-images
     (~(del by browser-images) sid)
   =^  settled  state  (settle sid changed)
@@ -9465,7 +9653,7 @@
         state
     ==
   =/  session  (fall (~(get by sessions) sid) `session:h`[~ 0])
-  =/  view  (replay log.session)
+  =/  view  (replay sid log.session)
   =/  config=session-config:h  [~ (peer-zdr sid) system.defaults tools]
   ?:  |(?=(^ pending.view) !=(~ wait.view))
     [~[(peer-rpc-card src [%result id.message [%| 'direct tool conversation is busy']])] state]
@@ -9816,7 +10004,7 @@
   =/  sid=session-id:h  (cat 3 'peer--' (scot %p ship))
   =/  session  (~(get by sessions) sid)
   ?~  session  0
-  =/  view  (replay log.u.session)
+  =/  view  (replay sid log.u.session)
   (add prompt.total.view completion.total.view)
 ::
 ++  peer-used
@@ -9889,7 +10077,7 @@
   =/  session  (~(get by sessions) sid.request)
   ?~  session  |
   ?.  (runner-lineage request log.u.session)  |
-  =/  view  (replay log.u.session)
+  =/  view  (replay sid.request log.u.session)
   ?~  pending.view  |
   =/  config  (active:routing view req.request)
   ?&  =(req.request req.u.pending.view)
@@ -9912,7 +10100,7 @@
   =/  session  (~(get by sessions) sid.request)
   ?~  session  |
   ?.  (runner-lineage request log.u.session)  |
-  =/  view  (replay log.u.session)
+  =/  view  (replay sid.request log.u.session)
   ?&  ?=(~ err.view)
       ?=(~ cancelled.view)
       =(`runner.request (route:runner-lib url.config.view))

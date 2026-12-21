@@ -134,6 +134,13 @@
     system  system.own
     tools  tools.own
   ==
+::  The defaults a conversation inside another follows: .defaults, with the
+::  model settings that conversation chose for itself, .main, when it did.
+::
+++  follow
+  |=  [defaults=config:h main=(unit model-settings:h)]
+  ^-  config:h
+  (fill [main | system.defaults tools.defaults] defaults)
 ::  +play: fold the event log (newest first) into a view
 ::
 ++  play
