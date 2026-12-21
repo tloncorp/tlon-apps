@@ -64,12 +64,16 @@
   ^-  card:agent:gall
   ::  Attribute observations to this ship, including when a peer supplied a tool result.
   (~(tell logs bowl(src our.bowl) /telemetry) level ~[leaf+(trip name)] data)
+::  Session names can contain user text. Only a correlation hash leaves.
+::
+++  session-field
+  |=  sid=@t
+  ^-  (pair @t json)
+  ['session' %s (scot %uv (sham sid))]
 ++  tell
   |=  [=bowl:gall sid=@t level=volume:l name=@t data=log-data:l]
   ^-  card:agent:gall
-  ::  Session names can contain user text; only a correlation hash leaves.
-  =.  data  [['session' %s (scot %uv (sham sid))] data]
-  (local-log bowl level name data)
+  (local-log bowl level name [(session-field sid) data])
 ::  +progress: what every conversation record carries about its turn: model
 ::  answers since the latest admitted input, whether they passed the step
 ::  limit, and whether the conversation is a schedule's run.
@@ -389,6 +393,23 @@
   =/  key  (child-id name id [stage kind req slot model])
   =/  report=span:l  [id key `(root-id id) name now.bowl now.bowl data]
   ~[(~(span logs bowl /telemetry) report)]
+::  Only the diagnostic line belongs in telemetry. HTTP and MCP envelopes
+::  can contain page content even when the operation failed.
+::
+++  tool-message
+  |=  raw=@t
+  ^-  (unit @t)
+  =/  chars  (trip (clip:ht raw 512))
+  =/  line  (scag (fall (find "\0a" chars) (lent chars)) chars)
+  =.  line  (scag (fall (find "\0d" line) (lent line)) line)
+  ?~  line  ~
+  =/  lower  (cass line)
+  =/  sensitive=(list @t)
+    :~  '://'  'authorization'  'bearer '  'cookie'  'password'  'secret'
+        'api_key'  'api-key'  'api key'  'apikey'  'token'  'sk-'  'private key'
+    ==
+  ?:  (lien sensitive |=(part=@t ?=(^ (find (trip part) lower))))  ~
+  `(crip line)
 ::  Provider bodies and tool results can echo arbitrary request content.
 ::  Retain a correlation key even for errors outside the known vocabulary.
 ::
@@ -466,10 +487,10 @@
 ::
 ++  tool-result
   |=  [tag=label body=@t]
-  ^-  [status=@tas handle=@t]
+  ^-  measured:bo
   ?^  browser.tag  (receipt:bo u.browser.tag body)
-  ?:  (is-cancelled:hl body)  [%cancelled '']
-  ?:((is-error:hl body) [%error ''] [%ok ''])
+  ?:  (is-cancelled:hl body)  [%cancelled '' '']
+  ?:((is-error:hl body) [%error '' body] [%ok '' ''])
 ::  Match fixed diagnostic prefixes. Only literal keys can become labels.
 ::
 ++  tlon-error-field
@@ -597,8 +618,10 @@
           body=(unit @t)
       ==
   ^-  (list card:agent:gall)
-  =/  [status=@tas handle=@t]
-    ?~(body [%cancelled ''] (tool-result tag.t u.body))
+  =/  result=measured:bo
+    ?~(body [%cancelled '' ''] (tool-result tag.t u.body))
+  =*  status  status.result
+  =*  handle  handle.result
   =/  outcome=@t
     ?:  (failed:bo status)  'error'
     ?:  =(%ok status)  'success'
@@ -618,7 +641,16 @@
       (tlon-error-field (fall body ''))
     =.  data  [['error_kind' %s kind] data]
     ?~(arg data [['arg' %s u.arg] data])
-  =/  detail  ?.(=('error' outcome) ~ (failure-detail 'tool' (fall body '')))
+  =/  detail
+    ?.  =('error' outcome)  ~
+    =/  fields  (failure-detail 'tool' (fall body ''))
+    =/  message  (tool-message diagnostic.result)
+    ::  Older %logs agents only export the span. The companion execution
+    ::  log goes to PostHog on every version and must stay free of detail.
+    :*  ['otel_log_event' %s 'harness.tool.error']
+        (session-field sid)
+        ?~(message fields [['error_message' %s u.message] fields])
+    ==
   (child bowl sid id 'harness.tool.execution' [req.t call-id] start.t outcome data detail)
 ++  compaction-info
   |=  [log=(list event:h) req=@ud]

@@ -724,14 +724,30 @@ when a response arrived. Both remain visible when a backup model succeeds.
 Failed turns and model requests include a safe failure message, stage,
 fingerprint and HTTP status when known. On a 401 or 403, `auth_hint` records
 a recognized marker for an invalid key, expired token or insufficient scope.
-Tool errors include a fingerprint
-so repeated failures can be grouped without sending tool output.
 
 These diagnostic fields travel only on spans to the OTEL endpoint configured
 in `%logs`. Restrict trace access at the collector and in Grafana. The
 companion logs also go to PostHog and omit the diagnostic fields. Keep
 arbitrary provider bodies, credentials, headers, prompts and model reasoning
 out of both paths.
+
+To investigate tool failures, search Loki for
+`{service_name="/gall/harness"} |= "harness.tool.error "`. Group identical
+results by `error_fingerprint`. Use `trace_id` and `span_id` to find the
+corresponding `harness.tool.execution` span in Tempo, even when a later
+retry succeeded.
+
+When present, `error_message` contains the first diagnostic line (up to
+512 bytes plus a truncation marker). Browser HTTP failures report the
+status code. Browser RPC and MCP failures use `error.message` or
+`result.structuredContent.error.message`. The fingerprint covers the full
+result and remains available when the message is omitted.
+
+Each failed tool span requests one additional info-level log through
+`otel_log_event`. The Groups `%logs` agent sends it directly to the OTEL
+collector. Older agents ignore the request and still export the span.
+Continue counting calls with `harness.tool.execution`. That event also
+goes to PostHog and excludes the message and fingerprint.
 
 The model attempts panel groups requests by provider, model, route and outcome.
 The first dispatched request is `initial`, including when a candidate was
@@ -783,8 +799,8 @@ proxy, including wrapped calls. Other MCP calls and
 unknown actions share the label `unknown`. Errors include an allowlisted
 `error_kind`. A missing action reports `arg=action`. For Tlon validation
 errors, `arg` identifies the field when the diagnostic starts with a known
-missing or invalid argument prefix. Only fixed field names are emitted.
-Unrecognized names, argument values and error text are excluded.
+missing or invalid argument prefix. Only fixed field names are emitted
+in `arg`. Companion logs exclude error text and argument values.
 `harness.run.settled` and the root `harness.turn` span also carry `surface`
 (`dm`, `group`, `thread`, `club`, `acp`, `internal`), `actor_role` (`owner`,
 `member`, `peer`, `subagent`, `system`), `is_subagent`, rolled-up
@@ -834,9 +850,9 @@ A session can span multiple user requests. A turn can use several sessions.
   and token totals cover the whole turn. A normal reply, session release or
   absence of tool errors cannot establish that the user's task succeeded.
 
-Browser telemetry excludes raw session and request handles, URLs, scripts,
-page text, screenshots, form values and wallet details. Keep hashes in
-structured fields, outside metric labels.
+Browser metrics and shared logs exclude raw session and request handles, URLs,
+scripts, page text, screenshots, form values and wallet details. Keep hashes
+in structured fields, outside metric labels.
 
 When the ship observed the full turn, the settlement and root span split out
 `queue_ms` before execution, `model_ms` across all model requests including
