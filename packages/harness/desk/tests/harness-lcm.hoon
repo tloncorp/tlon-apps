@@ -1,6 +1,6 @@
 /-  h=harness, l=harness-lcm
 /+  hs=harness-session, *test, hl=harness, lc=harness-lcm, planner=harness-lcm-context, context=harness-context,
-    policy=harness-defaults
+    policy=harness-defaults, hp=harness-provider
 |%
 ::  A replayed view as a request sees it; the logs here record complete
 ::  configurations, so no defaults are filled in.
@@ -121,6 +121,50 @@
           ?=(^ (validate:planner v p %length [%assistant 'short' ~]))
           ?=(^ (validate:planner v p %stop [%assistant huge ~]))
       ==
+++  test-a-short-follow-up-keeps-an-oversized-exchange-splittable
+  =/  body  (rap 3 (reap 20.000 'x'))
+  =/  args  '{"server":"kernel-browser","name":"kernel_playwright_execute"}'
+  =/  batches=(list event:h)
+    %-  zing
+    %+  turn  (gulf 1 6)
+    |=  n=@ud
+    ^-  (list event:h)
+    =/  id  (scot %ud n)
+    :~  [%llm-completed n %tool-calls [1 1] [%assistant '' ~[[id 'call_mcp_tool' args]]]]
+        [%tool-completed id 'call_mcp_tool' body]
+    ==
+  =/  start=(list event:h)
+    ~[[%config-replaced (pin:hl builtin-config:policy)] [%input-admitted [%user 'Browse']]]
+  =/  initial=(list event:h)  (weld start batches)
+  =/  before=(list event:h)
+    :*  [%input-admitted [%user 'Follow up']]
+        [%llm-completed 7 %stop [1 1] [%assistant 'Done' ~]]
+        (flop initial)
+    ==
+  =/  after=(list event:h)
+    :*  [%input-admitted [%user 'Next']]
+        [%llm-completed 8 %stop [1 1] [%assistant 'OK' ~]]
+        before
+    ==
+  =/  plan
+    |=  events=(list event:h)
+    =/  v  (replay events)
+    =/  leaf  config.v(max-context 32.000)
+    %:  plan:planner  v  (lent events)  ~  leaf  leaf
+      |=(candidate=view:h (estimate:hp candidate %compaction ~ ~ %none))
+    ==
+  =/  first  (plan before)
+  =/  second  (plan after)
+  ?>  &(?=(%& -.first) ?=(%& -.second))
+  =/  completed=(list event:h)
+    [[%checkpoint-completed 9 'Browsed.' [1 1] ~] [%lcm-planned 9 p.second] after]
+  =/  next  (play:hl completed)
+  ;:  weld
+      (expect-eq !>(`(list @ud)`~[2 3 4 5 6 7 8]) !>(sources.p.first))
+      (expect-eq !>(sources.p.first) !>(sources.p.second))
+      (expect-eq !>(`(list @ud)`~[2 9 10 11 12 13 14 15 16 17 18]) !>(positions.next))
+      (expect-eq !>(~) !>((open-calls:hl items.next)))
+  ==
 ++  test-mid-turn-checkpoint-keeps-request-addresses-and-complete-transcript
   =/  events=(list event:h)
     %-  flop

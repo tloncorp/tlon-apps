@@ -23,7 +23,8 @@
   },
   {
     "name": "context",
-    "description": "Inspect context budgets and checkpoint usage",
+    "description": "Inspect or change the working window",
+    "hint": "[long|default]",
     "ownerOnly": false
   },
   {

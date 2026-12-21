@@ -16,10 +16,16 @@
   ^-  (list [path @t])
   ~
 ::
-::  The head's current saved shape: +head-8, whose every value it can hold,
-::  with each schedule's reply posted.
+::  The current head holds a checkpoint for the isolated job.
 ++  populated
   ^-  current-state
+  [%11 model-contexts:head-10 (sy ~['alpha']) checkpoints +:head-10]
+++  checkpoints
+  ^-  (map @t (unit [checked=@da report=@t]))
+  (my ~[[run-sid:paused-schedule `[~2026.10.20 'Already reported']]])
+::  Before isolated runs every schedule used continuous context.
+++  head-10
+  ^-  state-10
   =/  p  head-8
   [%10 +:p(schedules (~(run by schedules.p) (cury delivered %announce)))]
 ::  The head's shape before a schedule had a delivery mode: +head-8, which a
@@ -32,7 +38,7 @@
 ::  +head-9 as the load leaves it.
 ++  expected-9
   ^-  current-state
-  =/  e  expected-current
+  =/  e  expected-10
   e(schedules (~(put by schedules.e) 0v7e (delivered %announce unlimited-schedule)))
 ::  The head's shape before a log could hold a context reset: +head-7 with
 ::  each settings record's zero data retention in its own field.
@@ -530,6 +536,10 @@
 ::
 ::  Every head load upgrades saved configurations in these places, and only
 ::  these. The fixture's prefix-index marker leaves the memory index as saved.
+++  expected-10
+  ^-  current-state
+  =/  e  expected-current
+  e(model-defaults ~, long-contexts ~, schedule-checkpoints ~)
 ++  expected-current
   ^-  current-state
   =/  e  populated
@@ -554,7 +564,7 @@
 ::  Proactivity starts on, as it is by default, and empty.
 ++  expected-5
   ^-  current-state
-  =/  e  expected-current
+  =/  e  expected-10
   e(proactivity *state:pv, basic-preset ~)
 ::  Corpus records gained tool names and conversations gained per-scope stats;
 ::  migrated scopes are queued for bounded incremental rebuild.
@@ -640,8 +650,10 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
-++  test-state-8-upgrade-changes-only-the-tag-and-keeps-every-field
-  (expect-reload !>(head-8) expected-current)
+++  test-state-10-upgrade-keeps-schedules-continuous
+  (expect-reload !>(head-10) expected-10)
+++  test-state-8-upgrade-keeps-every-field
+  (expect-reload !>(head-8) expected-10)
 ::  Every saved schedule, active, paused, finished or cancelled, posts its
 ::  runs' replies after the upgrade and keeps every other field, its
 ::  fingerprint and its next run included.
@@ -650,7 +662,7 @@
   =/  loaded  (load:storage !>(head-9))
   ;:  weld
       (expect-reload !>(head-9) expected-9)
-      (expect-eq !>(%10) !>(-.loaded))
+      (expect-eq !>(%11) !>(-.loaded))
       (expect-eq !>(`(unit @ud)`~) !>(remaining:(~(got by schedules.loaded) 0v7e)))
       %+  expect-eq
         !>((~(run by saved) |=(job=schedule:cron:v1:hv [fingerprint.job next.job %announce])))
@@ -708,7 +720,7 @@
       (expect-eq !>(~['horizon-offsite-state']) !>((choose:mem everything:mem knowledge.loaded 'Horizon offsite' '~zod')))
   ==
 ++  test-state-7-upgrade-moves-zero-data-retention-to-each-record-and-keeps-every-field
-  (expect-reload !>(head-7) expected-current)
+  (expect-reload !>(head-7) expected-10)
 ::  A tag-7 save with a managed preset and three sessions: pinned with zero
 ::  data retention, pinned without it, and following the default.
 ++  test-state-7-upgrade-keeps-the-managed-preset-and-each-sessions-setting
@@ -739,17 +751,17 @@
   =/  model=model-settings:h
     [~ 'https://openrouter.ai/api/v1/chat/completions' 'model' ~ 1.000]
   ;:  weld
-      (expect-eq !>(%10) !>(-.loaded))
+      (expect-eq !>(%11) !>(-.loaded))
       (expect-eq !>(basic-preset.saved) !>(basic-preset.loaded))
       (expect-eq !>((own `model &)) !>(log:(~(got by sessions.loaded) 'on')))
       (expect-eq !>((own `model |)) !>(log:(~(got by sessions.loaded) 'off')))
       (expect-eq !>((own ~ |)) !>(log:(~(got by sessions.loaded) 'default')))
   ==
 ++  test-state-6-upgrade-preserves-owner-proactivity
-  =/  e  expected-current
+  =/  e  expected-10
   (expect-reload !>(head-6) e(basic-preset ~))
 ++  test-hosted-state-6-upgrade-preserves-managed-preset
-  =/  e  expected-current
+  =/  e  expected-10
   =/  saved  [%6 basic-preset.e +:head-5]
   (expect-reload !>(saved) e(proactivity *state:pv))
 ++  test-state-5-upgrade-starts-empty-proactivity-and-keeps-every-field

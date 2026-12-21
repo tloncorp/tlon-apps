@@ -3,7 +3,7 @@
 ::  holds the cards, the taps and the answers, and these arms read them
 ::  from its posts. Pure; the Tlon hand owns the authority checks and every
 ::  effect.
-/-  g=groups-ver
+/-  g=groups-ver, d=story
 /+  work-card=harness-tlon-work-card, cron=harness-cron, spec=harness-tlon-tool
 |%
 +$  nest  [kind=@tas ship=@p name=@tas]
@@ -13,7 +13,7 @@
 +$  task  [title=@t description=@t]
 +$  plan  [title=@t description=@t channels=(list channel) task=(unit task)]
 ::  A DM post, oldest first, as the hand reads them
-+$  post  [at=@da author=@p text=@t blob=(unit @t)]
++$  post  [at=@da author=@p content=story:d blob=(unit @t)]
 ::  What the DM says about one card
 +$  standing
   $:  plan=plan
@@ -22,7 +22,7 @@
       approved=?
       edited=?
       created=(unit [@p @tas])
-      answer=@t
+      answer=story:d
   ==
 ++  prefix  'workspace-plan-'
 ::  +delete-prefix: the surface of the card that asks whether to delete a
@@ -480,7 +480,7 @@
           index=@ud
           tapped=$-([@t ?] ?)
       ==
-  ^-  @t
+  ^-  story:d
   =/  this  (snag index cards)
   ?:  ?&  (gth index 0)
           =/  before  id:(snag (dec index) cards)
@@ -510,9 +510,8 @@
             ==
         ==
       ~
-    `text.post
-  %+  roll  said
-  |=([line=@t out=@t] ?:(=('' out) line (rap 3 out '\0a\0a' line ~)))
+    `content.post
+  (zing said)
 ::  +note: what the model is told about a tap, appended to the owner's
 ::  message
 ::

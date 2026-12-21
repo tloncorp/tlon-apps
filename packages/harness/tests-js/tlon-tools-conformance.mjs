@@ -16,6 +16,9 @@ const peerCookie = `${row[5]}=${row[6]}`, peer = row[5].slice('urbauth-'.length)
 const ship = cookie.split('=')[0].slice('urbauth-'.length), client = new Client()
 const marker = `hand-tools-${randomUUID()}`, channel = marker, failures = [], receipts = [], schedules = []
 let event = 0, defaults, policy, mode = 'unbound', sourceSid, scheduledSid, targetId, held, scheduledRequests = 0, unbound, broadened = false, managed, citeResult, catalog
+const slug = `trip-${randomUUID().slice(0, 8)}`, group = `${ship}/${slug}`, chat = `chat/${group}`
+const plan = { intro: 'A place for the itinerary.', title: slug, description: 'May trip', channels: [{ kind: 'chat', title: 'Planning', purpose: 'Day by day' }] }
+let proposal
 const cronTools = ['schedule_once', 'reminder_add', 'cron_add', 'cron_list', 'cron_update', 'cron_remove', 'cron_delete', 'cron_retry'], denials = {}, extra = [], halts = {}, lastSteps = []
 // The tools of Clay, skill authoring, peers and the internal workspace, which a Tlon conversation is not offered.
 const trimmedTools = ['list_desk_scopes', 'read_desk_file', 'list_desk_files', 'propose_skill', 'rehearse_skill', 'commit_skill', 'discard_skill',
@@ -110,6 +113,21 @@ const server = createServer(async (req, res) => {
       if (body.tool_choice === 'none') lastSteps.push({ at: halts[mode], tools: body.tools.length, note: body.messages.at(-1) })
       return answer(res, '', [call(`${mode}-${halts[mode]}`, 'current_time', {})])
     }
+    if (mode === 'workspace-plan') {
+      if (!current.length) return answer(res, '', [call(mode, 'tlon_workspace_plan', plan)])
+      assert.match(current[0].content, /^Posted /)
+      return answer(res, `## ${slug}\n\n**Visit** [Lisbon](https://example.com/trip)\n\n![Map](https://example.com/map.png)`)
+    }
+    if (mode === 'workspace-create') {
+      const steps = [
+        call('brief', 'tlon_workspace_create', { proposal_id: proposal }),
+        call('group', 'tlon', { action: 'create_group', name: slug, title: slug, owner: peer }),
+        call('chat', 'tlon', { action: 'create_channel', group, name: slug, title: plan.channels[0].title }),
+        call('settle', 'tlon_workspace_create', { proposal_id: proposal, group }),
+      ]
+      if (current.length) assert.match(current.at(-1).content, [/^Approved:/, /^accepted:/, /^accepted:/, /^Created /][current.length - 1])
+      return current.length < steps.length ? answer(res, '', [steps[current.length]]) : answer(res, `${slug}-created`)
+    }
     if (mode === 'catalog') {
       if (current.length) { catalog.results = current.map((m) => m.content); return answer(res, `${marker}-catalog-ok`) }
       catalog = { names: body.tools.map((t) => t.function.name), bytes: JSON.stringify(body.tools).length }
@@ -142,9 +160,9 @@ async function scry(path, remote = false) {
   })
   assert.ok(res.ok, `scry ${path}: ${res.status}`); return res.json()
 }
-async function send(text, inChannel = false, content = [{ inline: [...(inChannel ? [{ ship }] : []), text] }]) {
+async function send(text, inChannel = false, content = [{ inline: [...(inChannel ? [{ ship }] : []), text] }], blob = null) {
   const da = (((BigInt(Date.now()) * (1n << 64n)) / 1000n) + 170141184475152167957503069145530368000n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-  const essay = { content, author: peer, sent: Date.now(), kind: '/chat', meta: null, blob: null }
+  const essay = { content, author: peer, sent: Date.now(), kind: '/chat', meta: null, blob }
   const res = await fetch(`${peerUrl}/~/channel/${channel}`, { method: 'PUT', headers: { cookie: peerCookie, 'content-type': 'application/json' },
     body: JSON.stringify([{ id: ++event, action: 'poke', ship: peer.slice(1), app: inChannel ? 'channels' : 'chat',
       mark: inChannel ? 'channel-action-1' : 'chat-dm-action-2', json: inChannel ? { channel: { nest, action: { post: { add: essay } } } }
@@ -194,6 +212,35 @@ try {
   assert.ok(cited.text.includes(`${marker}-channel-react`), cited.text); assert.equal(cited.author, peer)
   assert.equal(cited.channel, nest); assert.equal(cited.citation, `/1/chan/${nest}${where}`); assert.equal(cited.parent, null)
   console.log('PASS a reference-only message is resolved from the citation in its turn')
+  mode = 'workspace-plan'
+  assert.ok(!(await scry('groups/v2/groups'))[group])
+  await send(`Plan ${slug}`)
+  const ownerDM = async () => Object.values((await page(false, true)).writs)
+  const reply = await until('rich answer delivered to the owner', async () => (await ownerDM()).find((p) => p.essay?.content.some((v) => v.block?.header?.content.includes(slug))))
+  const story = reply.essay.content
+  assert.ok(story.some((v) => v.inline?.some((i) => i.bold)))
+  assert.ok(story.some((v) => v.inline?.some((i) => i.link?.href === 'https://example.com/trip')))
+  assert.ok(story.some((v) => v.block?.image?.src === 'https://example.com/map.png'))
+  const card = (await ownerDM()).find((p) => p.essay?.blob?.includes(slug))
+  const { updateComponents: surface } = JSON.parse(card.essay.blob)[0].messages.find((m) => m.updateComponents)
+  proposal = surface.surfaceId
+  const create = surface.components.find((c) => c.id === 'create')
+  const text = create.action.event.context.text
+  const receipt = [{ type: 'tlon-a2ui-selection', version: 1, sourcePostId: card.seal.id, surfaceId: proposal, componentId: create.id, values: [text] }]
+  mode = 'workspace-create'
+  try {
+    await send(text, false, undefined, JSON.stringify(receipt))
+    await until('workspace created', async () => JSON.stringify(await ownerDM()).includes(`${slug}-created`))
+    const posts = await until('opening chat post persisted', async () => {
+      const rows = Object.values((await scry(`channels/v5/${chat}/posts/newest/10/post`)).posts)
+      return rows.length && rows
+    })
+    assert.equal(posts.length, 1)
+    assert.deepEqual(posts[0].essay.content, story, 'the first workspace post preserves the DM Story')
+    assert.equal(posts[0].essay.blob, null)
+  } finally {
+    if ((await scry('groups/v2/groups'))[group]) await client.pokeAgent('groups', 'group-action-4', { group: { flag: group, 'a-group': { delete: null } } })
+  }
   // The owner's DM turn is offered none of those tools, and a call to one by name is refused.
   mode = 'catalog'; await send(`${marker}-catalog`)
   await until('catalog turn answered', async () => JSON.stringify(await page(false, true)).includes(`${marker}-catalog-ok`))

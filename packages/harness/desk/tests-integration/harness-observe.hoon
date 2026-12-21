@@ -370,7 +370,7 @@
   ;<  sent=(list card)  bind:m  (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
   =/  req1  (snag 0 (requests sent))
   =/  bad-tool
-    '{"provider":"Fireworks","choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"calculate","arguments":"{\\"expr\\":\\"1/0\\"}"}}]}}],"usage":{"prompt_tokens":100,"completion_tokens":10}}'
+    '{"provider":"Fireworks","choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"calculate","arguments":"{\\"expr\\":\\"1/0\\"}"}}]}}],"usage":{"prompt_tokens":100,"prompt_tokens_details":{"cached_tokens":60,"cache_write_tokens":5},"cost":0.003,"completion_tokens":10}}'
   ;<  step1=(list card)  bind:m
     %+  do-response  wire.req1
     [%finished [200 ~] `['application/json' (as-octs:mimes:html bad-tool)]]
@@ -387,6 +387,17 @@
   =/  root  (only-span done 'harness.turn')
   =/  a1  (my data.attempt1)
   =/  a2  (my data:(only-span step2 'harness.model.attempt'))
+  =/  estimate  (div (add 3 p:(need body.request.req1)) 4)
+  ;<  ~  bind:m
+    (ex-equal !>((~(got by a1) 'estimated_input_tokens')) !>((numb:enjs:format estimate)))
+  ;<  ~  bind:m  (ex-equal !>((~(got by a1) 'request_kind')) !>([%s 'turn']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by a1) 'pruned_bytes')) !>([%n '0']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by a1) 'cache_read_tokens')) !>([%n '60']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by a1) 'cache_write_tokens')) !>([%n '5']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by a1) 'uncached_input_tokens')) !>([%n '40']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by a1) 'cost_usd')) !>([%n '0.003']))
+  ;<  ~  bind:m  (ex-equal !>((~(has by a2) 'cache_read_tokens')) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((~(has by a2) 'cost_usd')) !>(|))
   ;<  ~  bind:m  (ex-equal !>((~(got by a1) 'provider')) !>(`json`[%s 'openrouter']))
   ;<  ~  bind:m  (ex-equal !>((~(got by a1) 'inference_provider')) !>(`json`[%s 'Fireworks']))
   ;<  ~  bind:m  (ex-equal !>((~(has by a2) 'inference_provider')) !>(|))
@@ -405,6 +416,42 @@
   ;<  ~  bind:m  (ex-equal !>((~(got by r) 'surface')) !>(`json`[%s 'acp']))
   ;<  ~  bind:m  (ex-equal !>((~(got by r) 'actor_role')) !>(`json`[%s 'owner']))
   (ex-equal !>((~(got by r) 'is_subagent')) !>(`json`[%b |]))
+++  test-summary-usage-belongs-to-its-own-attempt
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fallback-fixture
+  =/  log=(list event:h)
+    :~  [%llm-completed 0 %stop [0 0] [%assistant (rap 3 (reap 40 'Earlier answer with project detail. ')) ~]]
+        [%input-admitted [%user 'Earlier question']]
+        [%config-replaced (pin:hl defaults.s)]
+    ==
+  =.  sessions.s  (my ~[['fixture' [log 1]]])
+  ;<  ~  bind:m  (setup ~2026.9.17 s)
+  ;<  sent=(list card)  bind:m  send-private
+  =/  reject  '{"error":{"code":"context_length_exceeded"}}'
+  ;<  compacting=(list card)  bind:m
+    %+  do-response  wire:(snag 0 (requests sent))
+    [%finished [400 ~] `['application/json' (as-octs:mimes:html reject)]]
+  =/  summary  (snag 0 (requests compacting))
+  =/  body
+    %+  rap  3
+    :~  '{"choices":[{"message":{"role":"assistant","content":"Summary."},"finish_reason":"stop"}],'
+        '"provider":"Fireworks","usage":{"prompt_tokens":100,"completion_tokens":1,'
+        '"prompt_tokens_details":{"cached_tokens":0}}}'
+    ==
+  ;<  retried=(list card)  bind:m
+    %+  do-response  wire.summary
+    [%finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+  =/  data  (my data:(only-span retried 'harness.model.attempt'))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'request_kind')) !>([%s 'compaction']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'cache_read_tokens')) !>([%n '0']))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'inference_provider')) !>([%s 'Fireworks']))
+  ;<  ~  bind:m  (ex-equal !>((~(has by data) 'pruned_bytes')) !>(|))
+  ;<  done=(list card)  bind:m  (do-response wire:(snag 0 (requests retried)) private-reply)
+  =/  turn  (my data:(only-span done 'harness.model.attempt'))
+  ;<  ~  bind:m  (ex-equal !>((~(got by turn) 'request_kind')) !>([%s 'turn']))
+  (ex-equal !>((~(has by turn) 'cache_read_tokens')) !>(|))
 ++  test-heartbeat-wake-emits-readiness-and-rearms
   %-  eval-mare
   =/  m  (mare ,~)

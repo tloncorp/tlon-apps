@@ -230,6 +230,9 @@ Chat Completions route. Conversation history keeps the text receipt. The
 ship's Arvo event log retains the raw screenshot response.
 Other model routes receive a text notice that screenshot image input is
 unavailable and can inspect the page through Playwright.
+If the screenshot reply lacks a result, Harness returns the server's error
+message when available. A missing result without an error message or a
+non-object result produces `error: Invalid browser screenshot reply.`
 
 For a synthetic login, ask the bot to mark the login inputs and use
 `browser_secure_entry` from the owner's DM. Messenger opens the returned
@@ -741,6 +744,29 @@ record includes its elapsed time and, when the provider reported usage, its
 `provider=openrouter` and include `inference_provider` when OpenRouter
 identifies the upstream provider in the response.
 
+Use `request_kind` to separate `turn` and `compaction`. The dispatch records
+`estimated_input_tokens` as the outgoing JSON body size divided by four,
+rounded up. This includes tool definitions and any encoded media. The
+admission check can instead use the last reported usage plus new history.
+On turns, `pruned_bytes` measures the tool text saved beyond previews, before
+JSON escaping. It is omitted if the session changed during the request.
+
+Provider-reported `cache_read_tokens` and `cache_write_tokens` are optional.
+A missing field means unknown. Zero is an observation. `uncached_input_tokens`
+is native Anthropic ordinary input, or total input less reads for Chat and
+Responses (which can include writes). Use `prompt_tokens` for the full
+context footprint. Never add reads or writes to that total. OpenRouter
+`cost_usd` is the reported cost of the attempt.
+
+Run `just test-js '^prompt-cache-conformance$'` to compare the message bytes
+and shared prefix of successive requests with the same previews kept or
+pruned. The local provider measures prefix changes only. For live comparisons
+hold model, upstream, workload and warm-up fixed. Compare the sum of reads
+divided by the sum of prompt tokens on attempts reporting both. Sum costs
+over all attempts, including summaries, retries and failed tasks, then divide
+by completed tasks. Report missing cost coverage, end-to-end latency and the
+fraction of tasks hitting a context limit alongside that figure.
+
 When a model request fails, the attempt records the routing decision in
 `fallback_decision` (`taken`, `skipped`, or `retry_without_images`). For example,
 a timeout with `fallback_reason=not_configured` had no backup configured.
@@ -755,7 +781,10 @@ active `model`, and `subtool` for known Tlon actions and allowlisted Kernel
 operations through the direct registration or the registered local MCP
 proxy, including wrapped calls. Other MCP calls and
 unknown actions share the label `unknown`. Errors include an allowlisted
-`error_kind` and, for a missing action, `arg=action`.
+`error_kind`. A missing action reports `arg=action`. For Tlon validation
+errors, `arg` identifies the field when the diagnostic starts with a known
+missing or invalid argument prefix. Only fixed field names are emitted.
+Unrecognized names, argument values and error text are excluded.
 `harness.run.settled` and the root `harness.turn` span also carry `surface`
 (`dm`, `group`, `thread`, `club`, `acp`, `internal`), `actor_role` (`owner`,
 `member`, `peer`, `subagent`, `system`), `is_subagent`, rolled-up

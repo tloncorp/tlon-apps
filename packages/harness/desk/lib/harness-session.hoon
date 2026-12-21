@@ -66,13 +66,28 @@
   |=  $:  =view:h  skills=(map @t skill:h)  log=(list event:h)
           reference=(unit @t)  guide=guide:provider
       ==
+  (next-within view skills log reference guide max-context.config.view)
+++  next-within
+  |=  $:  =view:h  skills=(map @t skill:h)  log=(list event:h)
+          reference=(unit @t)  guide=guide:provider  window=@ud
+      ==
   ^-  (unit step:h)
   ::  The current model's window determines the trigger, including after a
   ::  model switch. Idle polls and tool waits never evaluate the lazy estimate.
   ::
-  =/  budget  (input-budget:context max-context.config.view)
+  =/  budget  (input-budget:context window)
   =/  next
     %^  decide:head  view(max-context.config budget)
+      (steps-since-input:head log)
+    |=(~ (est-tokens:provider view skills log reference guide))
+  ::  A fresh, indivisible request can exceed the working target. Only the
+  ::  provider budget can make that a hard stop.
+  =?  next
+    ?&  ?=([~ %compact ~] next)
+        (lth window max-context.config.view)
+        ?=(~ (tool-boundaries:context items.view))
+    ==
+    %^  decide:head  view(max-context.config (input-budget:context max-context.config.view))
       (steps-since-input:head log)
     |=(~ (est-tokens:provider view skills log reference guide))
   ?.  ?=([~ %turn *] next)  next
@@ -141,10 +156,10 @@
   `(encoded-bytes:provider sent %turn skills reference guide)
 ::
 ++  inspect
-  |=  [=session:h skills=(map @t skill:h) defaults=config:h]
+  |=  [=session:h skills=(map @t skill:h) defaults=config:h window=$-(config:h @ud)]
   ^-  [revision=@ud =view:h next=(unit step:h)]
   =/  =view:h  (resolve-view (play:head log.session) defaults)
-  [(lent log.session) view (next view skills log.session ~ %none)]
+  [(lent log.session) view (next-within view skills log.session ~ %none (window config.view))]
 ::
 ++  branch
   |=  [from=session-id:h =session:h at=@ud]
