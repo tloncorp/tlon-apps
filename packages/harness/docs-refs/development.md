@@ -230,6 +230,9 @@ Chat Completions route. Conversation history keeps the text receipt. The
 ship's Arvo event log retains the raw screenshot response.
 Other model routes receive a text notice that screenshot image input is
 unavailable and can inspect the page through Playwright.
+If the screenshot reply lacks a result, Harness returns the server's error
+message when available. A missing result without an error message or a
+non-object result produces `error: Invalid browser screenshot reply.`
 
 For a synthetic login, ask the bot to mark the login inputs and use
 `browser_secure_entry` from the owner's DM. Messenger opens the returned
