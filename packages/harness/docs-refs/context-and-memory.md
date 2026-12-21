@@ -177,7 +177,7 @@ Before inference, compaction compares the usage-based context budget with
 `window - output-budget - floor(window / 10)`. Requests above this threshold
 trigger compaction. A fresh request without an eligible history prefix can
 exceed the working target if it still fits the model's input budget. The
-same applies if the summary model cannot fit even the oldest complete exchange.
+same applies if the summary model cannot fit even the smallest safe prefix.
 Switching models changes the next decision.
 
 Selection targets one third of the working input budget, up to 32,000 tokens
@@ -185,9 +185,12 @@ of recent exchanges alongside summaries and other prompt material. The
 resulting request is measured again.
 
 Selection first chooses complete historical exchanges while keeping the latest
-completed exchange and unanswered input. If no older exchange is available, it
-can summarize through a completed tool batch in the active turn, retaining that
-turn's user input verbatim. A parallel tool batch is eligible only after every
+completed exchange and unanswered input. If the oldest exchange exceeds the
+summary model's input budget, the planner tries a shorter prefix ending at a
+completed tool batch inside that exchange. With no older exchange available,
+it can also summarize through a completed tool batch in the active turn. Both
+cases retain the split turn's user input verbatim at its original address.
+A parallel tool batch is eligible only after every
 call has a result. Tool calls and their results stay together. A recent-tail
 budget target selects the prefix, which must fit the summary request's budget.
 On already-short history, explicit compaction selects the older exchanges
