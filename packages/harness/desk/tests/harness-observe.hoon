@@ -64,6 +64,22 @@
       (expect !>(?=(^ (summary:observe [%halted 'private']))))
       (expect !>(?=(^ (summary:observe [%cancelled ~ ~ 'private']))))
   ==
+++  test-provider-bodies-and-tool-output-never-become-span-text
+  =/  raw  'http error 401: Authorization: Bearer PRIVATE_KEY PRIVATE_REASONING'
+  =/  fingerprint  (scot %uv (sham raw))
+  ;:  weld
+      %+  expect-eq
+        !>  ^-  log-data:l
+            :~  ['error_message' %s (public-message:failure raw)]
+                ['http_status' %n '401']
+                ['failure_stage' %s 'inference']
+                ['error_fingerprint' %s fingerprint]
+            ==
+      !>((failure-detail:observe 'inference' raw))
+      %+  expect-eq
+        !>(`log-data:l`~[['failure_stage' %s 'tool'] ['error_fingerprint' %s fingerprint]])
+      !>((failure-detail:observe 'tool' raw))
+  ==
 ++  test-card-uses-shared-sink-without-private-session-name
   =/  =bowl:gall  *bowl:gall
   =.  bowl  bowl(our ~zod)
