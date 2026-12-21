@@ -18,6 +18,7 @@
       =pimp:imp
       reqs=(state:venter (body:venter ~))
       creating=(map nest:c request-id:venter)
+      debounced=(map [nest:c @da] [orig=request-id:venter dupes=(list request-id:venter)])
   ==
 ::
 ++  dap  %channels-test
@@ -264,7 +265,7 @@
     =/  m  (mare ,~)
     =/  bad-state=current-state
       =;  chans=v-channels:c
-        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~)) ~]
+        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~)) ~ ~]
       =/  chan=v-channel:c
         sequence-fix-test-channel
       ::  bad 7->8 migration in old code had dropped the tombstone
@@ -301,7 +302,7 @@
     ;<  save=vase  bind:m  get-save
     =/  fixed-state=current-state
       =;  chans=v-channels:c
-        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~)) ~]
+        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~)) ~ ~]
       =/  chan=v-channel:c
         sequence-fix-test-channel
       ::  missing message will not have magically recovered,
@@ -370,7 +371,7 @@
     =/  m  (mare ,~)
     =/  bad-state=current-state
       =;  chans=v-channels:c
-        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~)) ~]
+        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~)) ~ ~]
       =/  chan=v-channel:c
         tombstone-fix-test-channel
       ::  client had just bunted tombstones
@@ -424,7 +425,7 @@
     ;<  save=vase  bind:m  get-save
     =/  fixed-state=current-state
       =;  chans=v-channels:c
-        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~)) ~]
+        [%20 chans ~ ~ ~ ~ ~ *^subs:s *pimp:imp *(state:venter (body:venter ~)) ~ ~]
       =/  chan=v-channel:c
         tombstone-fix-test-channel
       (~(put by *v-channels:c) *nest:c chan)
@@ -562,22 +563,25 @@
     (is-watch (answer-wire rid-2) the-dock (host-path:venter ~dev rid-2))
   ;<  ~  bind:m
     (ex-none "early answer" caz (is-answer rid-2 %ok ~))
-  ::  a resend of the same post is dropped, and still answered
+  ::  a resend of the same post is dropped without settling early, and shares
+  ::  the original request's outcome when the host responds
   ::
   ;<  caz=(list card)  bind:m
     (do-poke %channel-venter-action-1 !>([rid-3 (a-post ~2025.8.8)]))
   ;<  ~  bind:m
     (ex-none "second request" caz (is-poke sub-wire the-dock %channel-venter-command-1))
   ;<  ~  bind:m
-    (ex-some "ok for the resend" caz (is-answer rid-3 %ok ~))
-  ::  the host refuses the post
+    (ex-none "no early ok for resend" caz (is-answer rid-3 %ok ~))
+  ::  the host refuses the post; both original and duplicate receive the refusal
   ::
   =/  no=(response:venter (body:venter ~))
     [rid-2 %error %not-authorized 'not authorized']
   ;<  caz=(list card)  bind:m
     %^  do-agent  (answer-wire rid-2)  the-dock
     [%fact %channel-venter-response-1 !>(no)]
-  (ex-some "host's answer" caz (is-answer no))
+  ;<  ~  bind:m
+    (ex-some "host's answer" caz (is-answer no))
+  (ex-some "duplicate gets refusal" caz (is-answer rid-3 %error %not-authorized 'not authorized'))
 ::  a host that is slow to answer leaves the request pending, not failed,
 ::  and its answer still settles it
 ::
@@ -627,6 +631,31 @@
     %^  do-agent  (weld negotiate-wire /create)  the-dock
     [%fact %channel-update !>(`update:c`[~2025.8.6 %create [~ the-group] ~])]
   (ex-some "ok" caz (is-answer rid-1 %ok ~))
+::  a creation poke nack rolls back the provisional channel, does not watch
+::  /create, and allows creating the same name again
+::
+++  test-venter-create-nack-rolls-back
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  ~  bind:m  (set-scry-gate scry)
+  ;<  *  bind:m  (do-init dap channels-agent)
+  ;<  *  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod)))
+  =/  act=a-channels:v10:cv
+    [%create %chat %test the-group 'title' 'desc' ~ ~ ~]
+  ;<  *  bind:m  (do-poke %channel-venter-action-1 !>([rid-1 act]))
+  ;<  caz-nack=(list card)  bind:m
+    (do-agent (weld sub-wire /create) the-dock %poke-ack `~[leaf+"denied"])
+  ;<  ~  bind:m
+    %^  ex-some  "create failed"  caz-nack
+    (is-answer rid-1 %error %unknown 'channel creation failed')
+  ;<  ~  bind:m
+    %^  ex-none  "no watch after nack"  caz-nack
+    (is-watch (weld negotiate-wire /create) the-dock /chat/test/create)
+  ::  retrying the same channel name is not blocked by a phantom channel
+  ::
+  ;<  caz-retry=(list card)  bind:m
+    (do-poke %channel-venter-action-1 !>([rid-2 act]))
+  (ex-some "retry create command" caz-retry (is-poke (weld sub-wire /create) the-dock %channel-command))
 ::  eyre watches for the response before it sends the request, and a
 ::  request to a remote host is answered once the host answers
 ::

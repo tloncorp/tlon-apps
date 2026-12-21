@@ -195,6 +195,8 @@
         reqs=(state:venter venter-body)
         ::  channels being created for a request, settled by +ca-take-create
         creating=(map nest:cv request-id:venter)
+        ::  debounced post requests so duplicate retries share the original outcome
+        debounced=(map [nest:cv @da] [orig=request-id:venter dupes=(list request-id:venter)])
     ==
   --
 =|  current-state
@@ -358,10 +360,9 @@
   =.  cor  (emil caz-19)
   =?  old  ?=(%19 -.old)  (state-19-to-20 old)
   ?>  ?=(%20 -.old)
-  ::  periodically clear .debounce to avoid space leak
+  ::  periodically clear .debounce/.debounced to avoid space leak
   ::
-  =.  debounce  ~
-  =.  state  old
+  =.  state  old(debounce ~, debounced ~)
   inflate-io
   ::
   +$  versioned-state
@@ -505,6 +506,7 @@
         subs.s
         pimp.s
         *(state:venter venter-body)
+        ~
         ~
     ==
   ::
@@ -1188,7 +1190,7 @@
   |=  cards=(list card:agent:gall)
   ^+  cor
   (emil (turn cards unsafe:guard))
-::  +venter-settle: settle a local channel request.
+::  +venter-settle: settle a local channel request and any debounced duplicates.
 ::
 ++  venter-settle
   |=  [rid=request-id:venter bod=venter-body]
@@ -1196,7 +1198,26 @@
   =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
     (settle:ve rid bod)
   =.  reqs  vst
-  (emit-venter vcards)
+  =.  cor  (emit-venter vcards)
+  =/  dupes=(list request-id:venter)
+    %+  roll  ~(tap by debounced)
+    |=  $:  [k=[nest:c @da] orig=request-id:venter ds=(list request-id:venter)]
+            acc=(list request-id:venter)
+        ==
+    ?.  =(orig rid)  acc
+    (weld acc ds)
+  =?  debounced  ?=(^ dupes)
+    %-  ~(run by debounced)
+    |=  [orig=request-id:venter ds=(list request-id:venter)]
+    ?.  =(orig rid)  [orig ds]
+    [orig ~]
+  |-
+  ?~  dupes  cor
+  =/  [dcards=(list card:agent:gall) dst=(state:venter venter-body)]
+    (settle:ve i.dupes bod)
+  =.  reqs  dst
+  =.  cor  (emit-venter dcards)
+  $(dupes t.dupes)
 ::  +venter-await: watch for the host's answer to a request we poke it with.
 ::
 ++  venter-await
@@ -1840,7 +1861,22 @@
     =/  vres  (on-arvo:ve pole sign %pending)
     ?:  ?=(%pass -.vres)  cor
     =.  reqs  st.vres
-    (emit-venter cards.vres)
+    =.  cor  (emit-venter cards.vres)
+    ?~  parsed=(parse-wire:venter pole)  cor
+    =/  dupes=(list request-id:venter)
+      %+  roll  ~(tap by debounced)
+      |=  $:  [k=[nest:c @da] orig=request-id:venter ds=(list request-id:venter)]
+              acc=(list request-id:venter)
+          ==
+      ?.  =(orig id.u.parsed)  acc
+      (weld acc ds)
+    |-
+    ?~  dupes  cor
+    =/  [dcards=(list card:agent:gall) dst=(state:venter venter-body)]
+      (settle-pending:ve i.dupes)
+    =.  reqs  dst
+    =.  cor  (emit-venter dcards)
+    $(dupes t.dupes)
   ::
       [%~.~ %cancel-retry rest=*]  cor
   ::
@@ -2211,17 +2247,34 @@
     ::
         %post
       ::  the client retries very aggressively. as a temporary bandaid,
-      ::  track the post we've sent, and silently drop any duplicates
-      ::  (based on the .sent timestamp).
+      ::  track the post we've sent, and deduplicate retries (based on the
+      ::  .sent timestamp). venter retries share the original request's outcome.
       ::
       ?:  ?&  ?=(%add -.c-post.a-channel)
               (~(has ju debounce) nest sent.essay.c-post.a-channel)
           ==
         ?~  rid  ca-core
-        =.  cor  (venter-settle u.rid [%ok ~])
+        =/  key=[nest:c @da]  [nest sent.essay.c-post.a-channel]
+        ?~  deb=(~(get by debounced) key)
+          =.  cor  (venter-settle u.rid [%ok ~])
+          ca-core
+        ?~  orig-rec=(~(get by requests.reqs) orig.u.deb)
+          =.  cor  (venter-settle u.rid [%ok ~])
+          ca-core
+        ?~  result.u.orig-rec
+          =.  debounced
+            (~(put by debounced) key [orig.u.deb [u.rid dupes.u.deb]])
+          ca-core
+        ?:  ?=(%pending -.u.result.u.orig-rec)
+          =.  debounced
+            (~(put by debounced) key [orig.u.deb [u.rid dupes.u.deb]])
+          =/  [pcards=(list card:agent:gall) pst=(state:venter venter-body)]
+            (settle-pending:ve u.rid)
+          =.  reqs  pst
+          =.  cor  (emit-venter pcards)
+          ca-core
+        =.  cor  (venter-settle u.rid u.result.u.orig-rec)
         ca-core
-      =?  debounce  ?=(%add -.c-post.a-channel)
-        (~(put ju debounce) nest sent.essay.c-post.a-channel)
       ::  bad clients may submit shortcode strings as reactions,
       ::  as opposed to the direct unicode emoji.
       ::  reject their action when they do.
@@ -2247,6 +2300,25 @@
                   =(':' (end 3^1 q.c-reply.c-post.a-channel))
               ==
           ==
+      ::  reject oversized posts/replies for venter before bumping activity,
+      ::  writing debounce, signing, or hitting hard assertions in ca-send-command.
+      ::
+      ?:  ?&  ?=(^ rid)
+              ?|  &(?=(%add -.c-post.a-channel) (gth (met 3 (jam essay.c-post.a-channel)) size-limit))
+                  &(?=(%edit -.c-post.a-channel) (gth (met 3 (jam essay.c-post.a-channel)) size-limit))
+                  ?&  ?=(%reply -.c-post.a-channel)
+                      ?|  &(?=(%add -.c-reply.c-post.a-channel) (gth (met 3 (jam reply-essay.c-reply.c-post.a-channel)) size-limit))
+                          &(?=(%edit -.c-reply.c-post.a-channel) (gth (met 3 (jam reply-essay.c-reply.c-post.a-channel)) size-limit))
+                      ==
+                  ==
+              ==
+          ==
+        =.  cor  (venter-settle u.rid [%error %request-too-large 'post payload too large'])
+        ca-core
+      =?  debounce  ?=(%add -.c-post.a-channel)
+        (~(put ju debounce) nest sent.essay.c-post.a-channel)
+      =?  debounced  &(?=(^ rid) ?=(%add -.c-post.a-channel))
+        (~(put by debounced) [nest sent.essay.c-post.a-channel] [u.rid ~])
       =/  source=(unit source:v9:av)
         ?.  ?=(%reply -.c-post.a-channel)
           `[%channel nest group.perm.channel]
@@ -2294,22 +2366,6 @@
     ::  don't allow anyone else to proxy through us
     ?.  =(src.bowl our.bowl)
       ~|("%channel-action poke failed: only allowed from self" !!)
-    ::  reject oversized posts/replies cleanly for venter requests before
-    ::  signing, optimistic state, or hard-crashing below.
-    ::
-    ?:  ?&  ?=(^ rid)
-            ?=(%post -.c-channel.command)
-            ?|  &(?=(%add -.c-post.c-channel.command) (gth (met 3 (jam essay.c-post.c-channel.command)) size-limit))
-                &(?=(%edit -.c-post.c-channel.command) (gth (met 3 (jam essay.c-post.c-channel.command)) size-limit))
-                ?&  ?=(%reply -.c-post.c-channel.command)
-                    ?|  &(?=(%add -.c-reply.c-post.c-channel.command) (gth (met 3 (jam reply-essay.c-reply.c-post.c-channel.command)) size-limit))
-                        &(?=(%edit -.c-reply.c-post.c-channel.command) (gth (met 3 (jam reply-essay.c-reply.c-post.c-channel.command)) size-limit))
-                    ==
-                ==
-            ==
-        ==
-      =.  cor  (venter-settle u.rid [%error %request-too-large 'post payload too large'])
-      ca-core
     ::  if we're interacting with a channel that means we've read it
     =?  remark.channel  ?=(%post -.c-channel.command)
       %=  remark.channel
@@ -2374,7 +2430,7 @@
     ::
     ?:  &(?=(^ rid) (answers:ve host))
       =.  cor  (venter-await u.rid host)
-      =/  =rail  [%channel-venter-command-1 u.rid command]
+      =/  =rail  [%channel-venter-command-1 u.rid `c-channels:v10:cv`command]
       (emit %pass ca-area %agent host %poke rail)
     =?  cor  ?=(^ rid)
       (venter-probe:(venter-settle u.rid [%ok ~]) host)
@@ -2495,13 +2551,12 @@
     |=  =sign:guard
     ~>  %spin.['ca-take-create']
     ^+  ca-core
-    =?  ca-core  ?=([?(%poke-ack %watch-ack) ~ *] sign)
-      (ca-settle-create [%error %unknown 'channel creation failed'])
     ?-    -.sign
         %poke-ack
-      =+  ?~  p.sign  ~
-          %-  (slog leaf+"{<dap.bowl>}: Failed creation (poke)" u.p.sign)
-          ~
+      ?^  p.sign
+        %-  (slog leaf+"{<dap.bowl>}: Failed creation (poke)" u.p.sign)
+        =.  ca-core  (ca-settle-create [%error %unknown 'channel creation failed'])
+        ca-core(gone &)
       =/  =path  /[kind.nest]/[name.nest]/create
       =/  =wire  (weld ca-area /create)
       ((safe-watch wire [our.bowl server] path) |)
@@ -2512,7 +2567,8 @@
         %watch-ack
       ?~  p.sign  ca-core
       %-  (slog leaf+"{<dap.bowl>}: Failed creation" u.p.sign)
-      ca-core
+      =.  ca-core  (ca-settle-create [%error %unknown 'channel creation failed'])
+      ca-core(gone &)
     ::
         %fact
       =*  rail  rail.sign

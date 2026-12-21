@@ -1106,7 +1106,12 @@
           `[%not-authorized 'not authorized to delete post']
         ~
       ::
-          ?(%add-react %del-react)  ~
+          ?(%add-react %del-react)
+        =/  who-react=author:c
+          ?:(?=(%add-react -.cp) p.cp p.cp)
+        ?.  |(=(who our.bowl) =(who (get-author-ship:utils who-react)))
+          `[%not-authorized 'not authorized to react']
+        ~
       ::
           %reply
         =/  post  (get:on-v-posts:c posts.channel.ca id.cp)
@@ -1136,12 +1141,21 @@
             `[%not-authorized 'not authorized to delete reply']
           ~
         ::
-            ?(%add-react %del-react)  ~
+            ?(%add-react %del-react)
+          =/  who-react=author:c
+            ?:(?=(%add-react -.cr) p.cr p.cr)
+          ?.  |(=(who our.bowl) =(who (get-author-ship:utils who-react)))
+            `[%not-authorized 'not authorized to react']
+          ~
         ==
       ==
     ?^  err
       (venter-finish who rid [%error -.u.err +.u.err])
-    =.  cor  ca-abet:(ca-c-channel:ca cc)
+    =^  cerr=(unit [action-error:venter @t])  ca
+      (ca-c-channel-res:ca cc)
+    =.  cor  ca-abet:ca
+    ?^  cerr
+      (venter-finish who rid [%error -.u.cerr +.u.cerr])
     (venter-finish who rid [%ok ~])
   ?.  (is-admin:ca-perms:ca who)
     (venter-finish who rid [%error %not-authorized 'admin required'])
@@ -1263,62 +1277,75 @@
     |=  =c-channel:c
     ~>  %spin.['ca-c-channel']
     ^+  ca-core
+    =^  err  ca-core  (ca-c-channel-res c-channel)
+    ::  preserve legacy crash when a hook blocks deletion on plain %channel-command
+    ::
+    ?<  ?&(?=(^ err) =(+.u.err 'delete blocked'))
+    ca-core
+  ::
+  ++  ca-c-channel-res
+    |=  =c-channel:c
+    ~>  %spin.['ca-c-channel-res']
+    ^-  [(unit [action-error:venter @t]) _ca-core]
     ?>  our-host:ca-perms
     ?-    -.c-channel
         %view
       ?>  (is-admin:ca-perms src.bowl)
       =^  changed  view.channel  (next-rev:c view.channel view.c-channel)
-      ?.  changed  ca-core
-      (ca-update %view view.channel)
+      ?.  changed  [~ ca-core]
+      [~ (ca-update %view view.channel)]
     ::
         %sort
       ?>  (is-admin:ca-perms src.bowl)
       =^  changed  sort.channel  (next-rev:c sort.channel sort.c-channel)
-      ?.  changed  ca-core
-      (ca-update %sort sort.channel)
+      ?.  changed  [~ ca-core]
+      [~ (ca-update %sort sort.channel)]
     ::
         %order
       ?>  (is-admin:ca-perms src.bowl)
       =^  changed  order.channel  (next-rev:c order.channel order.c-channel)
-      ?.  changed  ca-core
-      (ca-update %order order.channel)
+      ?.  changed  [~ ca-core]
+      [~ (ca-update %order order.channel)]
     ::
         %meta
       ?>  (is-admin:ca-perms src.bowl)
       ?>  (lte (met 3 (jam meta.c-channel)) size-limit)
       =^  changed  meta.channel  (next-rev:c meta.channel meta.c-channel)
-      ?.  changed  ca-core
-      (ca-update %meta meta.channel)
+      ?.  changed  [~ ca-core]
+      [~ (ca-update %meta meta.channel)]
     ::
         %add-writers
       ?>  (is-admin:ca-perms src.bowl)
       =/  new-writers  (~(uni in writers.perm.channel) sects.c-channel)
       =^  changed  perm.channel
         (next-rev:c perm.channel new-writers group.perm.channel)
-      ?.  changed  ca-core
-      (ca-update %perm perm.channel)
+      ?.  changed  [~ ca-core]
+      [~ (ca-update %perm perm.channel)]
     ::
         %del-writers
       ?>  (is-admin:ca-perms src.bowl)
       =/  new-writers  (~(dif in writers.perm.channel) sects.c-channel)
       =^  changed  perm.channel
         (next-rev:c perm.channel new-writers group.perm.channel)
-      ?.  changed  ca-core
-      (ca-update %perm perm.channel)
+      ?.  changed  [~ ca-core]
+      [~ (ca-update %perm perm.channel)]
     ::
         %post
-      =^  update=(unit u-channel:c)  ca-core
+      =^  res=(each (unit u-channel:c) [action-error:venter @t])  ca-core
         (ca-c-post c-post.c-channel)
-      ?~  update  ca-core
-      (ca-update u.update)
+      ?:  ?=(%| -.res)
+        [`p.res ca-core]
+      ?~  p.res  [~ ca-core]
+      [~ (ca-update u.p.res)]
     ==
   ::
   ++  ca-c-post
     |=  =c-post:c
     ~>  %spin.['ca-c-post']
-    ^-  [(unit u-channel:c) _ca-core]
+    ^-  [(each (unit u-channel:c) [action-error:venter @t]) _ca-core]
     ?>  (can-write:ca-perms src.bowl writers.perm.channel)
-    =*  no-op  `ca-core
+    =*  no-op      [[%& ~] ca-core]
+    =*  not-found  [[%| [%not-found 'post not found']] ca-core]
     ?-    -.c-post
         %add
       ?>  |(=(src.bowl our.bowl) =(src.bowl (get-author-ship:utils author.essay.c-post)))
@@ -1335,31 +1362,31 @@
         =/  =event:h  [%on-post %add new]
         (run-hooks event nest 'post blocked')
       ?:  ?=(%.n -.result)
-        ((slog p.result) [~ ca-core])
+        ((slog p.result) [[%| [%not-authorized 'post blocked']] ca-core])
       =.  new
         ?>  ?=([%on-post %add *] p.result)
         post.p.result
-      :-  `[%post id %set &+new]
+      :-  [%& `[%post id %set &+new]]
       ca-core(posts.channel (put:on-v-posts:c posts.channel id &+new))
     ::
         %edit
       ?>  |(=(src.bowl (get-author-ship:utils author.essay.c-post)) (is-admin:ca-perms src.bowl))
       ?>  (lte (met 3 (jam essay.c-post)) size-limit)
       =/  post  (get:on-v-posts:c posts.channel id.c-post)
-      ?~  post  no-op
-      ?:  ?=(%| -.u.post)  no-op
+      ?~  post  not-found
+      ?:  ?=(%| -.u.post)  not-found
       ?>  |(=(src.bowl (get-author-ship:utils author.u.post)) (is-admin:ca-perms src.bowl))
       =^  result=(each event:h tang)  cor
         =/  =event:h  [%on-post %edit +.u.post essay.c-post]
         (run-hooks event nest 'edit blocked')
       ?:  ?=(%.n -.result)
-        ((slog p.result) no-op)
+        ((slog p.result) [[%| [%not-authorized 'edit blocked']] ca-core])
       =/  =essay:c
         ?>  ?=([%on-post %edit *] p.result)
         essay.p.result
       ::TODO  could optimize and no-op if the edit is identical to current
       =/  new=v-post:c  [+<.u.post(mod-at now.bowl) +(rev.u.post) essay]
-      :-  `[%post id.c-post %set &+new]
+      :-  [%& `[%post id.c-post %set &+new]]
       ca-core(posts.channel (put:on-v-posts:c posts.channel id.c-post &+new))
     ::
         %del
@@ -1370,7 +1397,8 @@
       =^  result=(each event:h tang)  cor
         =/  =event:h  [%on-post %del +.u.post]
         (run-hooks event nest 'delete blocked')
-      ?>  =(& -.result)
+      ?:  ?=(%.n -.result)
+        ((slog p.result) [[%| [%not-authorized 'delete blocked']] ca-core])
       ::  a deleted post cannot stay pinned or arranged: drop it from
       ::  the order and let subscribers know
       ::
@@ -1384,13 +1412,13 @@
       =/  =tombstone:c
         =,  +.u.post
         [id author seq now.bowl]
-      :-  `[%post id.c-post %set |+tombstone]
+      :-  [%& `[%post id.c-post %set |+tombstone]]
       ca-core(posts.channel (put:on-v-posts:c posts.channel id.c-post |+tombstone))
     ::
         ?(%add-react %del-react)
       =/  post  (get:on-v-posts:c posts.channel id.c-post)
-      ?~  post  no-op
-      ?:  ?=(%| -.u.post)  no-op
+      ?~  post  not-found
+      ?:  ?=(%| -.u.post)  not-found
       =^  result=(each event:h tang)  cor
         =/  =event:h
           =*  post-author  (get-author-ship:utils p.c-post)
@@ -1400,7 +1428,7 @@
           ==
         (run-hooks event nest 'react action blocked')
       ?:  ?=(%.n -.result)
-        ((slog p.result) no-op)
+        ((slog p.result) [[%| [%not-authorized 'react blocked']] ca-core])
       =/  new=$>(?(%add-react %del-react) c-post:c)
         ?>  ?=([%on-post %react *] p.result)
         ?~  react.p.result
@@ -1418,7 +1446,7 @@
       =/  [update=? reacts=v-reacts:c]
         (ca-c-react reacts.u.post new)
       ?.  update  no-op
-      :-  `[%post id.c-post %reacts reacts]
+      :-  [%& `[%post id.c-post %reacts reacts]]
       %=  ca-core
           posts.channel
         %+  put:on-v-posts:c
@@ -1428,8 +1456,8 @@
     ::
         %reply
       =/  post  (get:on-v-posts:c posts.channel id.c-post)
-      ?~  post  no-op
-      ?:  ?=(%| -.u.post)  no-op
+      ?~  post  not-found
+      ?:  ?=(%| -.u.post)  not-found
       ::  if we get reacts trying to pass shortcodes off as unicode
       ::  (due to non-compliant clients putting garbage in the field)
       ::  detect those and replace the shortcode with its unicode.
@@ -1439,10 +1467,11 @@
         ?^  q.c-reply.c-post                c-reply.c-post
         ?~  moj=(kill:em q.c-reply.c-post)  c-reply.c-post
         c-reply.c-post(q u.moj)
-      =^  update=(unit u-post:c)  replies.u.post
+      =^  res=(each (unit u-post:c) [action-error:venter @t])  replies.u.post
         (ca-c-reply +.u.post c-reply.c-post)
-      ?~  update  no-op
-      :-  `[%post id.c-post u.update]
+      ?:  ?=(%| -.res)  [res ca-core]
+      ?~  p.res  no-op
+      :-  [%& `[%post id.c-post u.p.res]]
       %=  ca-core
           posts.channel
         %+  put:on-v-posts:c
@@ -1454,8 +1483,10 @@
   ++  ca-c-reply
     |=  [parent=v-post:c =c-reply:c]
     ~>  %spin.['ca-c-reply']
-    ^-  [(unit u-post:c) v-replies:c]
-    =*  replies  replies.parent
+    ^-  [(each (unit u-post:c) [action-error:venter @t]) v-replies:c]
+    =*  replies    replies.parent
+    =*  no-op      [[%& ~] replies]
+    =*  not-found  [[%| [%not-found 'reply not found']] replies]
     ?-    -.c-reply
         %add
       ?>  =(src.bowl (get-author-ship:utils author.reply-essay.c-reply))
@@ -1471,51 +1502,52 @@
         =/  =event:h  [%on-reply %add parent new]
         (run-hooks event nest 'reply blocked')
       ?:  ?=(%.n -.result)
-        ((slog p.result) [~ replies])
+        ((slog p.result) [[%| [%not-authorized 'reply blocked']] replies])
       =.  new
         ?>  ?=([%on-reply %add *] p.result)
         reply.p.result
-      :-  `[%reply id %set &+new]
+      :-  [%& `[%reply id %set &+new]]
       (put:on-v-replies:c replies id &+new)
     ::
         %edit
       =/  reply  (get:on-v-replies:c replies id.c-reply)
-      ?~  reply    `replies
-      ?:  ?=(%| -.u.reply)  `replies
+      ?~  reply  not-found
+      ?:  ?=(%| -.u.reply)  not-found
       ?>  =(src.bowl (get-author-ship:utils author.u.reply))
       ?>  (lte (met 3 (jam reply-essay.c-reply)) size-limit)
       =^  result=(each event:h tang)  cor
         =/  =event:h  [%on-reply %edit parent +.u.reply reply-essay.c-reply]
         (run-hooks event nest 'edit blocked')
       ?:  ?=(%.n -.result)
-        ((slog p.result) [~ replies])
+        ((slog p.result) [[%| [%not-authorized 'edit blocked']] replies])
       =/  =reply-essay:c
         ?>  ?=([%on-reply %edit *] p.result)
         reply-essay.p.result
       ::TODO  could optimize and no-op if the edit is identical to current
       =/  new=v-reply:c  [+<.u.reply +(rev.u.reply) reply-essay]
-      :-  `[%reply id.c-reply %set &+new]
+      :-  [%& `[%reply id.c-reply %set &+new]]
       (put:on-v-replies:c replies id.c-reply &+new)
     ::
         %del
       =/  reply  (get:on-v-replies:c replies id.c-reply)
-      ?~  reply  `replies
-      ?:  ?=(%| -.u.reply)  `replies
+      ?~  reply  no-op
+      ?:  ?=(%| -.u.reply)  no-op
       ?>  |(=(src.bowl (get-author-ship:utils author.u.reply)) (is-admin:ca-perms src.bowl))
       =^  result=(each event:h tang)  cor
         =/  =event:h  [%on-reply %del parent +.u.reply]
         (run-hooks event nest 'delete blocked')
-      ?>  =(& -.result)
+      ?:  ?=(%.n -.result)
+        ((slog p.result) [[%| [%not-authorized 'delete blocked']] replies])
       =/  =tombstone:c
         =,  +.u.reply
         [id author seq=0 now.bowl]
-      :-  `[%reply id.c-reply %set |+tombstone]
+      :-  [%& `[%reply id.c-reply %set |+tombstone]]
       (put:on-v-replies:c replies id.c-reply |+tombstone)
     ::
         ?(%add-react %del-react)
       =/  reply  (get:on-v-replies:c replies id.c-reply)
-      ?~  reply  `replies
-      ?:  ?=(%| -.u.reply)  `replies
+      ?~  reply  not-found
+      ?:  ?=(%| -.u.reply)  not-found
       =^  result=(each event:h tang)  cor
         =/  =event:h
           :*  %on-reply  %react  parent  +.u.reply
@@ -1524,15 +1556,15 @@
           ==
         (run-hooks event nest 'delete blocked')
       ?:  ?=(%.n -.result)
-        ((slog p.result) [~ replies])
+        ((slog p.result) [[%| [%not-authorized 'react blocked']] replies])
       =/  new=$>(?(%add-react %del-react) c-reply:c)
         ?>  ?=([%on-reply %react *] p.result)
         ?~  react.p.result  [%del-react id.c-reply ship.p.result]
         [%add-react id.c-reply [ship u.react]:p.result]
       =/  [update=? reacts=v-reacts:c]
         (ca-c-react reacts.u.reply new)
-      ?.  update  `replies
-      :-  `[%reply id.c-reply %reacts reacts]
+      ?.  update  no-op
+      :-  [%& `[%reply id.c-reply %reacts reacts]]
       (put:on-v-replies:c replies id.c-reply u.reply(reacts reacts))
     ==
   ::

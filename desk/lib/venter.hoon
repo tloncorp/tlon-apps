@@ -593,7 +593,7 @@
         =/  got=(each @uv tang)  (mule |.((slav %uv p.u.rj)))
         ?:(?=(%& -.got) p.got `@uv`eny.bowl)
       ?^  seen=(~(get by requests.st) id)
-        ?:  ?&(?=(^ result.u.seen) (is-terminal.hk u.result.u.seen))
+        ?^  result.u.seen
           :-  %done
           :_  st
           (json-reply:eyre-reply eyre-id (enjs.hk [id u.result.u.seen]))

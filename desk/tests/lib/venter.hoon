@@ -201,8 +201,20 @@
     (on-arvo:(mk-eng b stp) (wake-wire:venter [~bus %remote] rid-b) [%behn %wake ~] %pending)
   ?>  ?=(%done -.wres)
   =/  rec-p=(incoming:venter bod-val)  (~(got by requests.st.wres) rid-b)
+  ::  retrying HTTP POST after %pending timeout replies immediately instead of hanging
+  =/  retry-body=@t
+    %-  en:json:html
+    %-  pairs:enjs:format
+    :~  ['requestId' s+(scot %uv rid-b)]
+        ['action' (frond:enjs:format 'msg' s+'hi')]
+    ==
+  =/  r-pend
+    %.  ['e3' (mk-req & %'POST' '/test/~/v1' `retry-body) mount authenticated:venter dejs-act]
+    (handle-http:(mk-eng b st.wres) act-val)
+  ?>  ?=(%done -.r-pend)
+  =/  rec-r=(incoming:venter bod-val)  (~(got by requests.st.r-pend) rid-b)
   ::  a late answer still settles the request the client was told is pending
-  =^  *  st.wres  (settle:(mk-eng b st.wres) rid-b [%ok 'late'])
+  =^  *  st.wres  (settle:(mk-eng b st.r-pend) rid-b [%ok 'late'])
   =/  rec-l=(incoming:venter bod-val)  (~(got by requests.st.wres) rid-b)
   ;:  weld
     (expect-eq !>(|) !>((~(has by pending.st.kres) rid-a)))
@@ -211,6 +223,8 @@
     (expect-eq !>(`200) !>((http-code cards.wres)))
     (expect-eq !>(~) !>(http-id.rec-p))
     (expect-eq !>(&) !>(?=([~ %pending %sending] result.rec-p)))
+    (expect-eq !>(`200) !>((http-code cards.r-pend)))
+    (expect-eq !>(~) !>(http-id.rec-r))
     (expect-eq !>(&) !>(?=([~ %ok %late] result.rec-l)))
     (expect-eq !>(|) !>((~(has by pending.st.wres) rid-b)))
   ==

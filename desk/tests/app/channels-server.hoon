@@ -422,9 +422,20 @@
     :~  (ex-fact ~[(host-path:venter ~dev rid-un)] %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-un [%error %not-authorized 'only host can create channels']]))
         (ex-card [%give %kick ~[(host-path:venter ~dev rid-un)] ~])
     ==
-  %+  ex-cards  w-ok
-  :~  (ex-fact ~ %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-ok [%ok ~]]))
-      (ex-card [%give %kick ~ ~])
+  ;<  ~  bind:m
+    %+  ex-cards  w-ok
+    :~  (ex-fact ~ %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-ok [%ok ~]]))
+        (ex-card [%give %kick ~ ~])
+    ==
+  ::  editing a missing post settles with %not-found instead of %ok
+  ::
+  =/  rid-ep=request-id:venter  0v4.56789.abcde
+  =/  =essay:c  [[*story:c ~zod ~2025.8.7] /chat ~ ~]
+  ;<  caz-ep=(list card)  bind:m
+    ((do-as ~zod) (do-poke %channel-venter-command-1 !>([rid-ep `c-channels:c`[%channel nest %post %edit ~2025.8.7 essay]])))
+  %+  ex-cards  caz-ep
+  :~  (ex-fact ~[(host-path:venter ~zod rid-ep)] %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-ep [%error %not-found 'post not found']]))
+      (ex-card [%give %kick ~[(host-path:venter ~zod rid-ep)] ~])
   ==
 ::  a channel in .group, as its host keeps it
 ::
