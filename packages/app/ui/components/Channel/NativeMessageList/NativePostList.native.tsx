@@ -132,10 +132,12 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
     const themeName = useThemeName();
     const { data: blockedContacts } = store.useBlockedContacts();
 
+    // The index has nicknames as they are now; a post keeps its author as it
+    // was read.
     const resolveName = useCallback(
       (contactId: string, contact?: db.Contact | null) =>
         resolveContactNameProps({
-          contact: contact ?? contactIndex?.[contactId],
+          contact: contactIndex?.[contactId] ?? contact,
           contactId,
           calmDisableNicknames: calm.disableNicknames,
         }).children,

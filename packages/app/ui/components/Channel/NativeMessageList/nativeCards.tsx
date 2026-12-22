@@ -47,7 +47,10 @@ import {
   getA2UICardButtonStyle,
 } from '../../PostContent/a2uiCardParts';
 import type { A2UICardNode } from '../../PostContent/a2uiCardModel';
-import { usePostContent } from '../../PostContent/contentUtils';
+import {
+  usePostContent,
+  usePostLastEditContent,
+} from '../../PostContent/contentUtils';
 import {
   useMcpConnectMenu,
   useMcpProviders,
@@ -538,13 +541,16 @@ const PostCardsController = memo(function PostCardsController({
     hasRenderableA2UIContent,
     contentContext,
   } = useA2UIPostContext({ post, postContent, a2uiActionCompletion });
+  const lastEditContent = usePostLastEditContent(post);
+  const shownContent =
+    post.editStatus === 'failed' ? lastEditContent : postContent;
   const blobContent = useMemo(
     () => convertContent(undefined, post.blob ?? undefined),
     [post.blob]
   );
   const content = useMemo(
     () =>
-      selectA2UIPostContent(postContent, {
+      selectA2UIPostContent(shownContent, {
         blobContent,
         hasBrowserCard: postContent.some(
           (block) => block.type === 'browser-card'
@@ -562,6 +568,7 @@ const PostCardsController = memo(function PostCardsController({
       canUseHostedBotControls,
       hasRenderableA2UIContent,
       postContent,
+      shownContent,
     ]
   );
   const blocks = useMemo(
