@@ -7,8 +7,8 @@ import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 
 /**
- * The iOS module's interface, as far as Android goes: scrolling and holding
- * the reader's place over rows of text. The app's chats don't use it yet
+ * The iOS module's interface, as far as Android goes: drawing the rows,
+ * scrolling and holding the reader's place. The app's chats don't use it yet
  * (isNativeMessageListAvailable).
  */
 class TlonMessageListModule : Module() {
@@ -25,6 +25,14 @@ class TlonMessageListModule : Module() {
 
       Prop("rowsJson") { view: TlonMessageListView, json: String ->
         view.setRowsJson(json)
+      }
+
+      Prop("avatarsJson") { view: TlonMessageListView, json: String ->
+        view.setAvatarsJson(json)
+      }
+
+      Prop("highlightKeys") { view: TlonMessageListView, keys: List<String> ->
+        view.setHighlightKeys(keys)
       }
 
       Prop("styleJson") { view: TlonMessageListView, json: String ->

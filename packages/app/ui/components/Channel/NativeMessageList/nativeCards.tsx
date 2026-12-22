@@ -74,7 +74,7 @@ export type NativeCardText = {
   color: string;
   align?: 'center';
   maxLines?: number;
-  /** A2UI_TEXT_BREAKING: iOS's push-out line breaking. */
+  /** A2UI_TEXT_BREAKING: push-out line breaking on iOS, balanced on Android. */
   pushOut?: true;
 };
 

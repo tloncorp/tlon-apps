@@ -3,6 +3,7 @@ package io.tlon.messagelist
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
+import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
 import android.view.ViewGroup
@@ -16,12 +17,15 @@ import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import org.json.JSONObject
+import java.util.WeakHashMap
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+internal const val LOG_TAG = "TlonMessageList"
 
 /**
  * A conversation list drawn natively. As on iOS, it keeps the reader's place
@@ -63,8 +67,21 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
   private val recycler = MessageRecyclerView(context)
   private val spring = ScrollSpring()
 
-  private var style: JSONObject? = null
-  private var theme: Map<String, Int> = emptyMap()
+  private val pictures = MessagePictures(context)
+  private val avatars = MessageAvatars(density.toDouble())
+  private val painter = RowPainter(density.toDouble(), avatars)
+
+  /** Every row view there is, shown or waiting to be shown again as it is. */
+  private val rowViews = WeakHashMap<MessageRowView, Unit>()
+
+  private var style: RowStyle? = null
+  private var theme: RowTheme? = null
+
+  /** When each highlighted row's highlight began, by key. */
+  private var highlights: Map<String, Long> = emptyMap()
+
+  /** The rows whose images have been asked for, as they near the screen. */
+  private var preparedRows = IntRange.EMPTY
   private var measurer: MessageRowMeasurer? = null
 
   /** Rows as they came, each one line of JSON. */
@@ -105,6 +122,7 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
   private var flingEnd: Int? = null
 
   init {
+    pictures.onChange = ::imageChanged
     recycler.layoutManager = layoutManager
     recycler.adapter = rowAdapter
     recycler.itemAnimator = null
@@ -144,21 +162,50 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
   }
 
   fun setStyleJson(json: String) {
-    style = JSONObject(json)
+    style = RowStyle(JSONObject(json))
     measurer = null
   }
 
   fun setTheme(colors: Map<String, String>) {
-    theme = colors.mapValues { (name, value) ->
-      try {
-        Color.parseColor(value)
-      } catch (error: IllegalArgumentException) {
-        Log.e(TAG, "Unreadable colour for $name: $value", error)
-        Color.TRANSPARENT
+    val theme = RowTheme(
+      colors.mapValues { (name, value) ->
+        cssColor(value) ?: Color.TRANSPARENT.also { Log.e(LOG_TAG, "Unreadable colour for $name: $value") }
       }
-    }
-    recycler.setBackgroundColor(theme["background"] ?: Color.TRANSPARENT)
+    )
+    this.theme = theme
+    painter.placeholderColor = theme.secondaryBackground
+    recycler.setBackgroundColor(theme.background)
     measurer = null
+  }
+
+  fun setAvatarsJson(json: String) {
+    if (avatars.setJson(json)) for (view in rowViews.keys) view.avatarsChanged()
+  }
+
+  /** A row that becomes highlighted starts its highlight then, whether or not it is on screen. */
+  fun setHighlightKeys(keys: List<String>) {
+    val now = SystemClock.uptimeMillis()
+    highlights = keys.associateWith { highlights[it] ?: now }
+    for (view in rowViews.keys) view.highlight = view.row?.let { highlight(it) }
+  }
+
+  private fun highlight(row: MessageRow): RowHighlight? {
+    val start = highlights[row.key] ?: return null
+    val color = theme?.positiveBackground ?: return null
+    return RowHighlight(start, color, ((style?.radius?.m ?: 0.0) * density).toFloat())
+  }
+
+  /**
+   * An image has loaded or failed. Rows it changes the size of are measured
+   * again, holding the reader's place; the rest only draw it.
+   */
+  private fun imageChanged(src: String) {
+    val fresh = measured.filterValues { !it.isStale(pictures) }
+    if (fresh.size < measured.size) {
+      measured = fresh
+      update("images") {}
+    }
+    for (view in rowViews.keys) view.imageChanged(src)
   }
 
   private var measurerWidth = -1
@@ -167,12 +214,23 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
   /** The measurer for the current width and style; null before they are known. */
   private fun currentMeasurer(): MessageRowMeasurer? {
     val style = style ?: return null
+    val theme = theme ?: return null
     if (width == 0) return null
     measurer?.let { if (measurerWidth == width && measurerFontScale == fontScale) return it }
     measurerWidth = width
     measurerFontScale = fontScale
     measured = emptyMap()
-    return MessageRowMeasurer(width, style, theme, density, fontScale).also { measurer = it }
+    val metrics = resources.displayMetrics
+    return MessageRowMeasurer(
+      width,
+      style,
+      theme,
+      pictures,
+      density.toDouble(),
+      metrics.widthPixels / density.toDouble(),
+      metrics.heightPixels / density.toDouble(),
+      fontScale.toDouble()
+    ).also { measurer = it }
   }
 
   fun commitProps() {
@@ -215,7 +273,8 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
 
   private fun finishMeasuringAhead(from: MessageRowMeasurer, ahead: Map<String, MessageRow>) {
     isMeasuringAhead = false
-    if (from === measurer) measured = measured + ahead
+    // An image may have arrived since its row was measured.
+    if (from === measurer) measured = measured + ahead.filterValues { !it.isStale(pictures) }
     val newLines = takeLinesBeingMeasured() ?: return
     if (from === measurer && measureAhead(newLines)) return
     update("rows") { lines = newLines }
@@ -413,6 +472,7 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
       next.forEachIndexed { index, row -> tops[index + 1] = tops[index] + row.height }
     }
     difference.dispatchUpdatesTo(rowAdapter)
+    preparedRows = IntRange.EMPTY
   }
 
   /** Scrolls on the next layout, leaving a fling in progress to carry on from there. */
@@ -492,9 +552,20 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
 
   // Events
 
+  /** Asks for images up to a screen away, so they are there when their row is. */
+  private fun prepareImages(offset: Int) {
+    val near = firstIndexBelow(offset - height)..firstIndexBelow(offset + height * 2)
+    if (near == preparedRows) return
+    for (index in near) {
+      if (index !in preparedRows) for (request in rows[index].images) pictures.picture(request)
+    }
+    preparedRows = near
+  }
+
   private fun scrollStateChanged() {
     if (!hasPlaced || isUpdating || rows.isEmpty()) return
     val current = offset
+    prepareImages(current)
     val threshold = height * 3 / 2
     val resting = flingEnd ?: current
     if (min(current, resting) < threshold && startReachedRowCount != rows.size) {
@@ -527,8 +598,8 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
     )
     anchorKey?.let { payload["anchorKey"] = it }
     shift?.let { payload["shift"] = it / density }
-    if (Log.isLoggable(TAG, Log.DEBUG)) {
-      Log.d(TAG, "$reason rows=${rows.size} shift=$shift ms=%.1f state=${recycler.scrollState}".format(milliseconds))
+    if (Log.isLoggable(LOG_TAG, Log.DEBUG)) {
+      Log.d(LOG_TAG, "$reason rows=${rows.size} shift=$shift ms=%.1f state=${recycler.scrollState}".format(milliseconds))
     }
     onLayoutReport(payload)
   }
@@ -542,14 +613,17 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
     override fun getItemCount() = rows.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RowHolder {
-      val view = MessageRowView(parent.context)
+      val view = MessageRowView(parent.context, painter, pictures)
+      rowViews[view] = Unit
       view.layoutParams =
         RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
       return RowHolder(view)
     }
 
     override fun onBindViewHolder(holder: RowHolder, position: Int) {
-      holder.view.row = rows[position]
+      val row = rows[position]
+      holder.view.row = row
+      holder.view.highlight = highlight(row)
     }
   }
 
@@ -633,7 +707,6 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
   }
 
   private companion object {
-    const val TAG = "TlonMessageList"
     const val END_SLOP = 2
     const val OMEGA = 22.0
 
