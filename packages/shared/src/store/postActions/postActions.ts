@@ -9,10 +9,17 @@ import * as urbit from '@tloncorp/api/urbit';
 import { trackEvent } from '../../analytics';
 import * as db from '../../db';
 import type * as domain from '../../domain';
-import { AnalyticsEvent, Attachment, PostDataDraft } from '../../domain';
+import {
+  AnalyticsEvent,
+  Attachment,
+  PostDataDraft,
+  botLivenessOf,
+  isBotContact,
+} from '../../domain';
 import * as logic from '../../logic';
 import * as Transcription from '../../transcription';
 import { sessionActionQueue } from '../SessionActionQueue';
+import { startOptimisticThinking } from '../presence';
 import {
   clearUploadState,
   finalizeAttachments,
@@ -217,7 +224,7 @@ async function _sendPost({
     return;
   }
 
-  const { group, ...channel } = destination;
+  const { group, contact, ...channel } = destination;
   let cachePost: db.Post;
 
   if (existingPost) {
@@ -297,6 +304,13 @@ async function _sendPost({
 
   logger.crumb('done optimistic update');
   let backendDeliveryCompleted = false;
+  const cancelThinking =
+    channel.type === 'dm' &&
+    sessionActionQueue.connected &&
+    isBotContact({ id: channel.id, botInfo: contact?.botInfo }) &&
+    botLivenessOf(contact) !== 'offline'
+      ? startOptimisticThinking(channel.id)
+      : undefined;
   try {
     logger.crumb('enqueuing sending post to backend');
     const debug = {
@@ -421,6 +435,7 @@ async function _sendPost({
       return;
     }
 
+    cancelThinking?.();
     logger.trackEvent(
       cachePost.parentId == null
         ? AnalyticsEvent.ErrorSendPost
