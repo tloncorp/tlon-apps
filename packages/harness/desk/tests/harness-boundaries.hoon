@@ -167,4 +167,66 @@
   %+  expect-eq
     !>(`(list model-info:hp)`~[['zero' `12.345 ~] ['null' `12.345 `12.345]])
   !>((parse-model-list:hp jon))
+::  A catalog keeps the provider's order and each model's name, and a price
+::  only where both of OpenRouter's pricing strings are given.
+++  test-an-openrouter-catalog-keeps-order-names-and-prices
+  =/  jon
+    %-  need
+    %-  de:json:html
+    %+  rap  3
+    :~  '{"data":['
+        '{"id":"vendor/zeta","name":"Zeta","pricing":{"prompt":"0.000003","completion":"0.000015"}},'
+        '{"id":"vendor/alpha","name":"Alpha","pricing":{"prompt":"0"}},'
+        '{"id":"vendor/beta","pricing":{"prompt":1,"completion":2}}'
+        ']}'
+    ==
+  %+  expect-eq
+    !>  ^-  (list catalog-entry:h)
+        :~  ['vendor/zeta' 'Zeta' `['0.000003' '0.000015']]
+            ['vendor/alpha' 'Alpha' ~]
+            ['vendor/beta' '' ~]
+        ==
+  !>((parse-model-catalog:hp jon))
+++  test-anthropic-and-subscription-catalogs-give-their-names
+  =/  anthropic
+    %-  need
+    (de:json:html '{"data":[{"id":"claude-x","display_name":"Claude X","type":"model"}]}')
+  =/  subscription
+    %-  need
+    %-  de:json:html
+    '{"models":[{"slug":"gpt-x"},{"slug":"gpt-image","api_backend":"images"}]}'
+  ;:  weld
+    %+  expect-eq  !>(`(list catalog-entry:h)`~[['claude-x' 'Claude X' ~]])
+    !>((parse-model-catalog:hp anthropic))
+  ::
+    %+  expect-eq  !>(`(list catalog-entry:h)`~[['gpt-x' '' ~]])
+    !>((parse-model-catalog:hp subscription))
+  ==
+::  A row may name its model by id, slug or model, in that order.
+++  test-a-catalog-takes-the-id-from-id-slug-or-model
+  =/  jon
+    %-  need
+    %-  de:json:html
+    '{"data":[{"model":"by-model"},{"slug":"by-slug","model":"no"},{"id":"by-id","slug":"no"}]}'
+  %+  expect-eq
+    !>(`(list catalog-entry:h)`~[['by-model' '' ~] ['by-slug' '' ~] ['by-id' '' ~]])
+  !>((parse-model-catalog:hp jon))
+++  test-a-catalog-without-rows-is-not-a-catalog
+  =/  jon  (need (de:json:html '{"data":[]}'))
+  (expect-eq !>(~) !>((mole |.((parse-model-catalog:hp jon)))))
+::  The models OpenRouter's endpoint list names, each once.
+++  test-an-endpoint-list-names-its-models
+  =/  jon
+    %-  need
+    %-  de:json:html
+    %+  rap  3
+    :~  '{"data":[{"model_id":"vendor/a","provider_name":"One"},'
+        '{"model_id":"vendor/a","provider_name":"Two"},{"model_id":"vendor/b"},'
+        '{"model_name":"no id"}]}'
+    ==
+  %+  expect-eq  !>(`(set @t)`(silt ~['vendor/a' 'vendor/b']))
+  !>((parse-eligible-models:hp jon))
+++  test-an-endpoint-list-without-data-is-refused
+  =/  jon  (need (de:json:html '{"models":[{"model_id":"vendor/a"}]}'))
+  (expect-eq !>(~) !>((mole |.((parse-eligible-models:hp jon)))))
 --
