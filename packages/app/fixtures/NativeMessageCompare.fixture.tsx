@@ -540,6 +540,8 @@ const notebookPost = createFakePost(
 );
 const NOTES_CHANNEL = 'notes/~sampel-palnet/handbook';
 const NOTE_ID = '12';
+const LONG_NOTE_ID = '13';
+const CODE_NOTE_ID = '14';
 
 const notebookSpecs: Spec[] = [
   {
@@ -574,6 +576,21 @@ const notebookSpecs: Spec[] = [
     ],
   },
 ];
+
+// Notes cut off by the card's height: in a paragraph, and in a code block.
+const longNoteSpecs: Spec[] = [LONG_NOTE_ID, CODE_NOTE_ID].map(
+  (noteId, index) => ({
+    author: index,
+    minute: 3600 + index,
+    story: [
+      {
+        block: {
+          cite: { chan: { nest: NOTES_CHANNEL, where: `/note/${noteId}` } },
+        },
+      },
+    ],
+  })
+);
 
 // Quoted gallery posts: an image post shows only its images; a text post
 // shows its blocks.
@@ -773,6 +790,7 @@ const screens: {
     highlightId: makePost(specs[2]).id,
   },
   { posts: [...browserSpecs, ...filler(6100)].map(makePost) },
+  { posts: [...longNoteSpecs, ...filler(6300)].map(makePost) },
 ];
 
 // What the references resolve to, for both renderers: develop's read React
@@ -826,21 +844,32 @@ function seedReferences(catalog = servicesCatalog) {
     notebookPost,
     fresh
   );
-  queryClient.setQueryData(
-    ['noteReference', NOTES_CHANNEL, NOTE_ID],
-    {
-      host: '~sampel-palnet',
-      flagName: 'handbook',
-      id: Number(NOTE_ID),
-      title: 'Onboarding checklist',
-      snippet:
-        '# Onboarding checklist\n\nEverything a new teammate needs in their **first week**, from accounts to the people to meet.',
-      author: contacts[2].id,
-      updatedAt: BASE_TIME,
-      notebookTitle: 'Handbook',
-    },
-    fresh
-  );
+  const paragraph =
+    'Everything a new teammate needs in their **first week**, from accounts to the people to meet. ';
+  for (const [id, title, snippet] of [
+    [NOTE_ID, 'Onboarding checklist', `# Onboarding checklist\n\n${paragraph}`],
+    [LONG_NOTE_ID, 'A long note', paragraph.repeat(4)],
+    [
+      CODE_NOTE_ID,
+      'A note with code',
+      `${paragraph}\n\n\`\`\`\nsources -> [1 raw log] -> [2 derived memory] -> [3 broker]\nsecond line\nthird line\nfourth line\n\`\`\``,
+    ],
+  ]) {
+    queryClient.setQueryData(
+      ['noteReference', NOTES_CHANNEL, id],
+      {
+        host: '~sampel-palnet',
+        flagName: 'handbook',
+        id: Number(id),
+        title,
+        snippet,
+        author: contacts[2].id,
+        updatedAt: BASE_TIME,
+        notebookTitle: 'Handbook',
+      },
+      fresh
+    );
+  }
 }
 
 // The bot cards' authors too, so both renderers name them alike.

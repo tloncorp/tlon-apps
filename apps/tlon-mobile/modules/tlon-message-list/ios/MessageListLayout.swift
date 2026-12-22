@@ -359,6 +359,15 @@ final class MessageListCell: UICollectionViewCell {
     }()
     /// Tables, scrolling sideways, each drawn in a row view of its own.
     private var scrollViews: [(scroll: UIScrollView, content: MessageRowView)] = []
+    /// Fades in a row that has scroll views, which would cover them if they
+    /// were drawn with the rest.
+    private let fadesView: MessageRowView = {
+        let view = MessageRowView()
+        view.isOpaque = false
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+        return view
+    }()
     private weak var images: MessageImageStore?
     private var placeholder: UIColor = .secondarySystemBackground
     /// The tap target under a held finger, drawn in its pressed style.
@@ -394,6 +403,7 @@ final class MessageListCell: UICollectionViewCell {
         var spinners: [RowDrawItem] = []
         var scrollers: [RowDrawItem] = []
         var scrolled: [[RowDrawItem]] = []
+        var fades: [RowDrawItem] = []
         let drawItems = layout.drawItems(offset: offset, scale: UIScreen.main.scale)
         buildAccessibilityElements(
             drawItems,
@@ -411,6 +421,8 @@ final class MessageListCell: UICollectionViewCell {
                 segments.append([])
             } else if item.isSpinner {
                 spinners.append(item)
+            } else if item.isFade, !scrollers.isEmpty {
+                fades.append(item)
             } else {
                 segments[segments.count - 1].append(item)
             }
@@ -485,6 +497,14 @@ final class MessageListCell: UICollectionViewCell {
             view.content.avatars = avatars
             view.content.items = scrolled[index]
             contentView.bringSubviewToFront(view.scroll)
+        }
+        fadesView.items = fades
+        fadesView.pressed = nil
+        if fades.isEmpty {
+            fadesView.removeFromSuperview()
+        } else {
+            fadesView.frame = contentView.bounds
+            contentView.addSubview(fadesView)
         }
         while spinnerViews.count < spinners.count {
             let spinner = UIActivityIndicatorView(style: .medium)
@@ -595,6 +615,7 @@ final class MessageListCell: UICollectionViewCell {
         for view in segmentViews {
             view.pressed = value
         }
+        fadesView.pressed = value
         updateImageLayers()
     }
 
@@ -789,6 +810,11 @@ extension RowDrawItem {
 
     var isSpinner: Bool {
         if case .spinner = content { return true }
+        return false
+    }
+
+    var isFade: Bool {
+        if case .fade = content { return true }
         return false
     }
 

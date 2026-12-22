@@ -51,6 +51,9 @@ final class RowNode {
         case fallback(String)
         /// Space kept for React content the list hosts here, by its key.
         case hosted(String)
+        /// Clear at the top to this colour at the bottom, over content that is
+        /// cut off there.
+        case fade(UIColor)
         /// Draws nothing: names its frame for accessibility, as a React
         /// view's testID does (ChatMessageDeliveryStatus).
         case marker(String)
@@ -2392,7 +2395,7 @@ final class MessageRowMeasurer {
 
     /// NoteReferenceContent and NotesSaidReferenceContent: $l around, $m
     /// between the title, the author's line, and six lines of text or the
-    /// note's snippet (no taller than 200pt).
+    /// note's snippet (no taller than 200pt, faded out where it is cut).
     private func notebookContent(_ content: MessageRow.ReferenceContent, width: CGFloat, style: MessageListStyle) -> RowNode {
         let space = style.space
         let innerWidth = width - space.l * 2
@@ -2428,8 +2431,18 @@ final class MessageRowMeasurer {
         } else if let blocks = content.blocks {
             let node = contentBlocks(blocks, width: innerWidth, style: style)
             let height = min(node.height, 200)
+            var children = [node]
+            if node.height > height {
+                let fadeHeight: CGFloat = 48
+                children.append(RowNode(
+                    y: height - fadeHeight,
+                    width: innerWidth,
+                    height: fadeHeight,
+                    content: .fade(theme.secondaryBackground)
+                ))
+            }
             place(
-                RowNode(width: innerWidth, height: height, content: .box(fill: nil, radius: 0, clips: true), children: [node]),
+                RowNode(width: innerWidth, height: height, content: .box(fill: nil, radius: 0, clips: true), children: children),
                 height: height
             )
         }
@@ -3417,6 +3430,16 @@ final class MessageRowView: UIView {
         case .image, .scroller, .spinner, .fallback, .hosted, .marker:
             // Views in MessageListCell, or only a marker for its subtree.
             break
+        case let .fade(color):
+            let colors = [color.withAlphaComponent(0).cgColor, color.cgColor] as CFArray
+            guard let gradient = CGGradient(colorsSpace: nil, colors: colors, locations: nil) else { break }
+            context.clip(to: frame)
+            context.drawLinearGradient(
+                gradient,
+                start: CGPoint(x: frame.midX, y: frame.minY),
+                end: CGPoint(x: frame.midX, y: frame.maxY),
+                options: []
+            )
         case let .topBorder(color):
             context.setFillColor(color.cgColor)
             context.fill(CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: 1))
