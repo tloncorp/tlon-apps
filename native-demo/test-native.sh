@@ -4,7 +4,7 @@ set -euo pipefail
 desk=harness
 suite="$1"
 case "$1" in
-  chat|presence|vouch|contacts|steward|steward-commands|steward-prompts|buckets|groups|groups-server|groups-ui|channels) desk=groups; tree="%tests %app %$1" ;;
+  chat|presence|vouch|contacts|steward|steward-commands|steward-prompts|steward-models|buckets|groups|groups-server|groups-ui|channels) desk=groups; tree="%tests %app %$1" ;;
   native-harness) tree="%tests" ;;
   native-mcp) desk=mcp; tree="%tests" ;;
   native-integration)

@@ -54,7 +54,10 @@ export function SearchResults({
   const renderItem = useCallback(
     ({ item: post }: { item: db.Post }) => (
       <SearchResult
-        onPress={() => navigateToPost(post)}
+        onPress={() => {
+          Keyboard.dismiss();
+          navigateToPost(post);
+        }}
         post={post}
         searchQuery={search.query}
       />
@@ -75,7 +78,7 @@ export function SearchResults({
       marginHorizontal="$m"
       marginTop="$true"
       flex={1}
-      onTouchStart={Keyboard.dismiss}
+      onTouchStart={posts.length ? undefined : Keyboard.dismiss}
     >
       {isInitial && (
         <View flex={1} justifyContent="center" alignItems="center">
@@ -100,13 +103,22 @@ export function SearchResults({
 
           {posts.length > 0 && (
             <>
-              <XStack justifyContent="space-between" marginBottom="$xl">
-                <SizableText size="$s" color="$secondaryText">
-                  Results for "
+              <XStack
+                onTouchStart={Keyboard.dismiss}
+                justifyContent="space-between"
+                marginBottom="$xl"
+              >
+                <SizableText
+                  flexShrink={1}
+                  numberOfLines={1}
+                  size="$s"
+                  color="$secondaryText"
+                >
+                  Results for &quot;
                   <SizableText size="$s" fontWeight="$xl" color="$primaryText">
                     {search.query}
                   </SizableText>
-                  "
+                  &quot;
                 </SizableText>
                 <SizableText size="$s" color="$secondaryText">
                   Sorted by:{' '}
@@ -117,6 +129,9 @@ export function SearchResults({
               </XStack>
 
               <FlatList
+                automaticallyAdjustKeyboardInsets
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
                 data={posts}
                 onEndReached={onEndReached}
                 onEndReachedThreshold={0.3}

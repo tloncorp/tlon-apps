@@ -1157,10 +1157,15 @@ export class Urbit {
     const { app, path, timeout } = params;
     const signal = timeout ? createTimeoutSignal(timeout) : undefined;
     try {
+      const options = this.fetchOptions;
+      // Browsers negotiate content encoding themselves.
+      if (params.uncompressed && !isBrowser) {
+        options.headers['Accept-Encoding'] = 'identity';
+      }
       const response = await this.fetchFn(
         `${this.url}/~/scry/${app}${path}.json`,
         {
-          ...this.fetchOptions,
+          ...options,
           signal,
         }
       );

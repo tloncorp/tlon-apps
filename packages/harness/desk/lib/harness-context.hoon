@@ -10,11 +10,9 @@
 ++  input-budget
   |=  window=@ud
   (sub window (add (output-budget window) (div window 10)))
-::  There is one model-relative trigger, not a second absolute context cap.
-::  Compaction leaves a fraction of that budget as raw recent exchanges, so
-::  the next request has room to grow instead of immediately compacting again.
+::  Keep room for new work even on models with very large windows.
 ++  tail-budget
-  |=(window=@ud (div (input-budget window) 3))
+  |=(window=@ud (min 32.000 (div (input-budget window) 3)))
 ::  +shared-history: a workspace can change speakers between turns.
 ::  Keep the visible dialogue. Only the current turn can continue its
 ::  tool exchange. No tool arguments, raw results or continuations from
@@ -49,7 +47,7 @@
     (add total (met 3 args.call))
   ==
 ::  Prefer complete exchanges. Tool batches provide additional safe cuts when
-::  an unfinished exchange grows beyond the conversation's working budget.
+::  a single exchange exceeds the summary model's input budget.
 ++  boundaries
   |=  items=(list item:h)
   =|  at=@ud
@@ -149,7 +147,12 @@
       =/  size  (estimate view(items (scag count items.view)))
       ?:  (gth size limit)
         ?~  t.cuts
-          [%| 'A complete exchange or tool batch exceeds the compaction input budget.']
+          ::  The oldest exchange can still fit in parts. Look strictly
+          ::  before its final answer so each retry covers a shorter prefix.
+          =/  earlier  (tool-boundaries (scag (dec count) items.view))
+          ?~  earlier
+            [%| 'A complete exchange or tool batch exceeds the compaction input budget.']
+          $(cuts earlier)
         $(cuts (scag (div (lent cuts) 2) `(list @ud)`cuts))
       :*  %&
           through

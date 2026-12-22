@@ -68,6 +68,7 @@ export interface PokePayloads {
   'steward-action-1': ub.StewardConfigure;
   'steward-gateway-action-1': ub.StewardGatewayAction;
   'steward-lens-action-1': { retry: { bot: string; id: string } };
+  'steward-models-action-1': ub.StewardModelsAction;
   'ui-action': { pins: Pins };
   'ui-add-contact-suggestions': string[];
   'ui-hide-contact': string;

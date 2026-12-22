@@ -194,6 +194,8 @@
       ``noun+!>((browser-owner:cor i.t.t.path))
         [%x %schedule-source @ @ ~]
       ``noun+!>((schedule-source:cor i.t.t.path i.t.t.t.path))
+        [%x %main @ ~]
+      ``noun+!>(`(unit @t)`(main:cor i.t.t.path))
       ::  The fourth segment is the hand event being admitted, whole.
         [%x %context @ @ @ @ ~]
       =/  speaker  (slaw %p i.t.t.t.t.path)
@@ -1925,6 +1927,27 @@
       'wait for ready:true, then retry'
   ==
 ::
+::  +main: the conversation .sid is a thread in, its DM or channel, or ~
+::  when .sid is no thread or that conversation was never opened. A
+::  conversation whose route was withdrawn has no lane until it reopens, so
+::  its destination is then read from .identities.
+::
+++  main
+  |=  sid=@t
+  ^-  (unit @t)
+  =/  to=(unit destination:t)
+    =/  lane  (~(get by lanes) sid)
+    ?^  lane  `to.u.lane
+    =/  places  (skim ~(tap by identities) |=([* id=@t] =(sid id)))
+    ?.  ?=([* ~] places)  ~
+    `p.i.places
+  ?~  to  ~
+  ?-  -.u.to
+    %notes    ~
+    %dm       ?~(parent.u.to ~ (~(get by identities) u.to(parent ~)))
+    %channel  ?~(parent.u.to ~ (~(get by identities) u.to(parent ~)))
+  ==
+::
 ++  browser-recipient
   |=  [request=tool-request:ad server=@t]
   ^-  (unit destination:t)
@@ -2997,10 +3020,10 @@
       id
     (rap 3 'Finished arranging "' title.plan '" as ' name '. Reply in one line.' ~)
   ::  The DM answer opens the workspace chat, before any starter content.
-  =/  answered  !=('' answer.u.card)
+  =/  answered  ?=(^ answer.u.card)
   =^  first  cor  stamp
   =?  cor  answered
-    (emit (publish:messenger /workspace/answer chat answer.u.card first ~))
+    (emit (publish-story:messenger /workspace/answer chat answer.u.card first ~ ~))
   =^  second  cor  stamp
   ::  The group card in the DM carries the marker that settles this card.
   %^    settle-tool

@@ -273,6 +273,19 @@ The primary keeps its normal save shape until multi-bot state is needed.
 Deploy the updated head before creating any bots. An older head cannot be
 assumed to read the new archive.
 
+The fleet version describes how the planet groups its engines. Each engine
+also has a Harness storage version. A fleet saved with Harness 10 loads through
+the standard Harness 11 migration for the primary, every private bot and each
+workspace enrollment. Each keeps its own sessions, tasks and grants. Long
+context choices and task checkpoints start empty in each upgraded engine.
+Session replay uses the selected session's working window, including when
+checking a delegated task or an approval.
+
+Steward 9 keeps the model settings mirror and the virtual roster together.
+The standard and virtual desks both used versions 7 and 8 for different
+records. Steward uses the saved type to identify them, preserves the fields
+that were present and starts the missing module empty.
+
 The provider key map and model metadata come from the primary for the duration
 of a trusted event. The runtime strips them, owner defaults, timezone and
 ephemeral review decisions before putting the engine back in the map.

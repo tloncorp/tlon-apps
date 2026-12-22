@@ -125,7 +125,7 @@
   =/  page  ~>  %bout.[1 'cost-publications-json']  (publications-json:hd indexed 'tlon' ~ 4)
   =/  busy  ~>  %bout.[1 'cost-schedule-busy']  (busy:sl job indexed)
   =/  clear  ~>  %bout.[1 'cost-schedule-clearable']  (clearable:sl job(state %cancelled) indexed)
-  =/  listed  ~>  %bout.[1 'cost-schedule-list-json']  (list-json:sl (my ~[[0v7 schedule]]) indexed ~)
+  =/  listed  ~>  %bout.[1 'cost-schedule-list-json']  (list-json:sl (my ~[[0v7 schedule]]) indexed ~ ~)
   =/  lens
     ~>  %bout.[1 'cost-lens-window']
     %+  skim  (~(gut by recent.index) 'tlon' ~)
@@ -378,6 +378,7 @@
   |=  =path
   ^-  (unit vase)
   ?:  ?=([%gu @ %harness-tlon @ %$ ~] path)  `!>(&)
+  ?:  ?=([%gx @ %harness-tlon @ %main @ %noun ~] path)  `!>(`(unit @t)`~)
   ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] path)
     `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~ & ~ ~] |])
   ?:  ?|  ?=([%gx @ %harness-tlon @ %authority @ %noun ~] path)

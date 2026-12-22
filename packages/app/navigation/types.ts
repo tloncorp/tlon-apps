@@ -60,6 +60,11 @@ export type RootStackParamList = {
     /** The channel the panel was opened from. */
     channelId: string;
   };
+  UniversalSearch: {
+    groupId?: string;
+    channelId?: string;
+    initialQuery?: string;
+  };
   ChannelSearch: {
     channelId: string;
     groupId: string;
@@ -264,6 +269,7 @@ export type CombinedParamList = RootStackParamList & RootDrawerParamList;
 
 export type HomeDrawerParamList = Pick<TopLevelTabParamList, 'ChatList'> &
   Pick<RootStackParamList, 'GroupChannels' | 'InviteUsers'> & {
+    Find: NavigatorScreenParams<ChannelStackParamList>;
     MainContent: undefined;
     Channel:
       | NavigatorScreenParams<ChannelStackParamList>
@@ -359,6 +365,7 @@ export type ChannelScreenParamList = {
 };
 
 export type ChannelStackParamList = {
+  UniversalSearch: RootStackParamList['UniversalSearch'];
   ChannelRoot: RootStackParamList['Channel'];
   GroupSettings: RootStackParamList['GroupSettings'];
   ChannelSearch: RootStackParamList['ChannelSearch'];
@@ -402,6 +409,7 @@ export type DesktopBotStackParamList = {
 export type DesktopChannelStackParamList = Pick<
   RootStackParamList,
   | 'GroupSettings'
+  | 'UniversalSearch'
   | 'ChannelSearch'
   | 'Post'
   | 'NotesDetail'

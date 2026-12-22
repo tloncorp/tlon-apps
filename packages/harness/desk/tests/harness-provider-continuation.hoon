@@ -56,6 +56,68 @@
         !>((continuation:hp native native-body))
       !>((continuation:hp native native-stream))
   ==
+++  test-anthropic-cache-counters-are-separate-from-ordinary-input
+  =/  expected
+    :~  ['cache_read_tokens' %n '20']
+        ['cache_write_tokens' %n '3']
+        ['uncached_input_tokens' %n '10']
+    ==
+  ;:  weld
+      (expect-eq !>(expected) !>(cache:(response-metadata:hp native native-body)))
+      (expect-eq !>(expected) !>(cache:(response-metadata:hp native native-stream)))
+  ==
+++  test-openrouter-cache-and-cost-are-reported-once-from-partial-usage
+  =/  body
+    %+  rap  3
+    :~  'data: {"usage":{"prompt_tokens":20,"prompt_tokens_details":{"cached_tokens":3}}}\0a'
+        'data: {"provider":"DeepInfra","usage":{"prompt_tokens_details":{"cached_tokens":5}}}\0a'
+        'data: {"usage":{"cost":0.002,"prompt_tokens_details":{"cache_write_tokens":2}}}\0a'
+        'data: {"usage":{"prompt_tokens":null,"cost":"bad"},"choices":[]}\0a'
+        'data: [DONE]\0a'
+    ==
+  =/  expected
+    :~  ['cache_read_tokens' %n '5']
+        ['cache_write_tokens' %n '2']
+        ['uncached_input_tokens' %n '15']
+        ['cost_usd' %n '0.002']
+    ==
+  =/  summary  (response-details:hp router body |)
+  ;:  weld
+      (expect-eq !>(expected) !>(cache.summary))
+      (expect-eq !>('DeepInfra') !>(inference-provider.summary))
+      (expect-eq !>(~) !>(cache:(response-metadata:hp 'https://example.test' body)))
+  ==
+++  test-chat-and-responses-use-their-own-cache-details-and-keep-zero-reads
+  =/  chat
+    %^  cat  3
+      '{"usage":{"prompt_tokens":15,"cost":0.4,'
+    '"prompt_tokens_details":{"cached_tokens":0}}}'
+  =/  stream
+    %+  rap  3
+    :~  'data: {"type":"response.completed","response":{"usage":{"input_tokens":15,'
+        '"input_tokens_details":{"cached_tokens":0}}}}\0a'
+    ==
+  =/  expected  ~[['cache_read_tokens' %n '0'] ['uncached_input_tokens' %n '15']]
+  =/  check
+    |=  [url=@t body=@t]
+    (expect-eq !>(expected) !>(cache:(response-metadata:hp url body)))
+  ;:  weld
+      (check 'https://api.openai.com/v1/chat/completions' chat)
+      (check 'https://api.x.ai/v1/chat/completions' chat)
+      (check 'https://api.openai.com/v1/responses' stream)
+      (check 'https://cli-chat-proxy.grok.com/v1/responses' stream)
+  ==
+++  test-unknown-usage-stays-absent-and-zero-cost-is-reported
+  =/  bad
+    %+  rap  3
+    :~  '{"usage":{"prompt_tokens":4,"cost":"private","prompt_tokens_details":'
+        '{"cached_tokens":"private","cache_write_tokens":-1}}}'
+    ==
+  =/  zero  '{"usage":{"prompt_tokens":4,"cost":0}}'
+  ;:  weld
+      (expect-eq !>(~) !>(cache:(response-metadata:hp router bad)))
+      (expect-eq !>(~[['cost_usd' %n '0']]) !>(cache:(response-metadata:hp router zero)))
+  ==
 ++  test-chat-details-reassemble-without-duplicating-text-projection
   ;:  weld
       (expect-eq !>((continuation:hp router chat-body)) !>((continuation:hp router chat-stream)))

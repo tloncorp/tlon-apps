@@ -1,5 +1,5 @@
 /-  h=harness
-/+  *test, picker=harness-fleet-models, policy=harness-defaults,
+/+  *test, picker=harness-fleet-models, policy=harness-defaults, context=harness-model-context,
     providers=harness-fleet-providers, auth=harness-auth, j=harness-provider-wire
 |%
 ++  response
@@ -21,6 +21,17 @@
         (pairs:enjs:format ~[['id' %s 'second'] ['name' %s 'second']])
     ==
   (expect-eq !>(expected) !>((catalog:picker 'openai-device' (response 200 fixture))))
+++  test-picker-keeps-provider-window-separate-from-capacity
+  =/  row  '{"models":[{"slug":"large","max_context_window":872000,"context_window":196000}]}'
+  =/  body  (catalog-body:context (response 200 row))
+  =/  windows  (need (capacities:context body))
+  =/  entry  (pairs:enjs:format ~[['id' %s 'large'] ['name' %s 'large']])
+  ;:  weld
+      (expect-eq !>(~[entry]) !>((project:picker 'openai-device' body)))
+      (expect-eq !>(872.000) !>((~(got by limits.windows) 'large')))
+      (expect-eq !>(196.000) !>((~(got by preferred.windows) 'large')))
+      (expect-eq !>(~) !>((parse:context (response 401 row))))
+  ==
 ++  test-failure-does-not-publish-an-error-body
   %-  expect
   !>  ?&  =(~ (catalog:picker 'openai-device' (response 401 fixture)))

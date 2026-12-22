@@ -528,7 +528,8 @@ it needs them. A card older than that is no longer known.
   `tlon_workspace_create`, **Edit** says to ask what to change.
 - A card's answer is the bot's reply after the card, up to the owner's next
   message. A card posted after the owner tapped **Edit** on the one before it
-  keeps that card's answer.
+  keeps that card's answer. The copied answer retains its native Story verses,
+  including links, headings and images.
 - `tlon_workspace_create(proposal_id, group?)` runs only for a card the owner
   tapped **Create** on. Called with the card alone it returns the steps: make
   the group with `create_group` and `account: "owner"`, so the owner's ship
@@ -774,6 +775,16 @@ Tlon uses the same providers and credentials as every other Harness client.
 A conversation uses the model settings in **Settings → Defaults** from its next
 turn after they change, unless a model was set in it with `/model`; its
 instructions and tools are copied when it starts and stay its own.
+
+A thread in a DM or channel is its own conversation inside that DM or
+channel, its main conversation, which the hand names to the head through its
+`main` scry. A thread with no model of its own uses the model set in its main
+conversation with `/model`, or the default model settings when none was, from
+its next turn after either changes. `/model <id>` in the thread sets the
+thread's own model, and `/model default` there returns it to its main
+conversation's, which `/model` then names. A subagent started in a thread
+runs on the thread's model. While the Tlon hand is not running, a thread uses
+the default model settings.
 
 **Apply defaults to Tlon conversations** makes each conversation use the default
 model settings again, including later changes, while preserving instructions,
@@ -2028,7 +2039,8 @@ approval commands above, with these differences.
   a channel. Another speaker, a DM's partner included, may still use `/help`,
   `/status`, `/context`, `/model` and `/memory` with no argument or a query,
   and `/stop` for their own work, but `/model` with an argument (`/model
-  list` included), `/models`, `/compact`, `/new`, `/memory on` or `off`, `/remember`
+  list` included), `/models`, `/context long`, `/context default`, `/compact`,
+  `/new`, `/memory on` or `off`, `/remember`
   and `/forget` get the reply `Only the
   owner can change this conversation's settings.`; they reach no model and
   change nothing. In a channel `/work` gets the same reply; a DM's partner

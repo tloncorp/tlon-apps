@@ -1,5 +1,5 @@
 /+  *test, oc=harness-tlon-owner-confirm, wp=harness-tlon-workspace-plan,
-    ht=harness-tools
+    ht=harness-tools, story=harness-tlon-story
 |%
 ::  ~zod is the bot, ~nec its owner; the card asks about ~nec's group trip.
 ::
@@ -10,7 +10,7 @@
 ++  asked
   |=  [second=@ud id=@t flag=[@p @tas]]
   ^-  post:wp
-  [(at second) ~zod 'Delete the group?' `(blob:oc id flag 'Lisbon Trip')]
+  [(at second) ~zod (text-to-story:story 'Delete the group?') `(blob:oc id flag 'Lisbon Trip')]
 ++  receipt
   |=  [surface=@t component=@t]
   ^-  (unit @t)
@@ -27,7 +27,7 @@
 ++  tapped
   |=  [second=@ud who=@p id=@t component=@t]
   ^-  post:wp
-  [(at second) who 'Delete the group ~nec/trip' (receipt id component)]
+  [(at second) who (text-to-story:story 'Delete the group ~nec/trip') (receipt id component)]
 ++  review
   |=  [posts=(list post:wp) second=@ud]
   (review:oc posts ~zod ~nec trip (at second))
@@ -127,7 +127,7 @@
   ::
     %+  expect-eq  !>(%waiting)
     !>  %+  review
-          ~[(asked 1 key trip) [(at 3) ~nec 'Delete the group ~nec/trip' ~]]
+          ~[(asked 1 key trip) [(at 3) ~nec (text-to-story:story 'Delete the group ~nec/trip') ~]]
         5
   ::  a receipt in a post the owner did not write
   ::
@@ -139,7 +139,7 @@
   ::
     %+  expect-eq  !>(%none)
     !>  %+  review
-          :~  [(at 1) ~nec 'Delete the group?' `(blob:oc key trip 'Lisbon Trip')]
+          :~  [(at 1) ~nec (text-to-story:story 'Delete the group?') `(blob:oc key trip 'Lisbon Trip')]
               (tapped 3 ~nec key 'delete')
           ==
         5

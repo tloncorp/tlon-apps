@@ -8,6 +8,7 @@ import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { Client, base, cookie } from './lib/ship-client.mjs'
+import { run as importTimezone } from '../acp/import-openclaw-timezone.mjs'
 import { HandClient } from '../acp/hand-client.mjs'
 
 const marker = `timezone-${randomUUID()}`
@@ -192,7 +193,9 @@ try {
   await hosted('timezone', { revision: empty.revision, timezone: 'PST' }, 400)
   await hosted('timezone', { revision: empty.revision, zone: 'UTC' }, 400)
 
-  const setHosted = await hosted('timezone', { revision: empty.revision, timezone: 'Asia/Tokyo' })
+  await importTimezone({ base, cookie, record: { timezone: 'Asia/Tokyo' } })
+  await importTimezone({ base, cookie, record: { timezone: 'UTC' } })
+  const setHosted = await hosted('timezone', {})
   assert.equal(setHosted.timezone, 'Asia/Tokyo')
   assert.equal(setHosted.utcOffset, '+09:00')
   await hosted('timezone', { revision: empty.revision, timezone: 'UTC' }, 409)

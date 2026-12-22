@@ -102,6 +102,44 @@
   |=  [cards=(list card) expected=card]
   ^-  ?
   (lien cards |=(c=card =(expected c)))
+::  The fleet tag did not change when Harness moved from %10 to %11.
+::  Check all three embedded heads, including a room with a pending job.
+++  legacy  (layout:vf state-10)
+++  test-upgrade-preserves-private-and-room-heads
+  %-  eval-mare
+  =/  m  (mare ,~)
+  =/  old  *archive-9:legacy
+  =.  accounts.services.old  (my ~[['docs' t0:regular]])
+  =/  base  previous.previous.previous.previous.previous.old
+  =.  owner-timezone.primary.home.base  `'America/New_York'
+  =/  private  *state-10
+  =.  defaults.private  builtin-config:defaults
+  =.  sessions.private  (my ~[['dm' (running 'Private history')]])
+  =/  bot  (fresh:fleet ~nec 'Scout')
+  =.  tools.bot  (silt ~['workspace_schedule' 'oauth/docs/key'])
+  =.  bots.home.base  (my ~[[~nec [bot private]]])
+  =/  room  *state-10
+  =.  defaults.room  defaults.head.bot:workspace
+  =.  sessions.room  sessions.head.bot:workspace
+  =.  schedules.room  schedules.head.bot:workspace
+  =.  hands.room  hands.head.bot:workspace
+  =.  seats.registry.base  (my ~[[token:seat seat]])
+  =.  shared.base  (my ~[[token:seat [lane:workspace spec.bot:workspace room]]])
+  =.  previous.previous.previous.previous.previous.old  base
+  ;<  ~  bind:m  prepare:regular
+  ;<  *  bind:m  (do-load head `!>(old))
+  ;<  saved=vase  bind:m  get-save
+  =/  current  !<(archive-9:vf saved)
+  =/  db  previous.previous.previous.previous.previous.current
+  =/  dm  (~(got by bots.home.db) ~nec)
+  =/  live  bot:(~(got by shared.db) token:seat)
+  ;<  ~  bind:m  (ex-equal !>(accounts.services.current) !>(accounts.services.old))
+  ;<  ~  bind:m  (ex-equal !>(owner-timezone.primary.home.db) !>(owner-timezone.primary.home.base))
+  ;<  ~  bind:m  (ex-equal !>(tools.spec.dm) !>(tools.bot))
+  ;<  ~  bind:m  (ex-equal !>(sessions.head.dm) !>(sessions.private))
+  ;<  ~  bind:m  (ex-equal !>(sessions.head.live) !>(sessions.room))
+  ;<  ~  bind:m  (ex-equal !>(schedules.head.live) !>(schedules.room))
+  (ex-equal !>([model-defaults.primary.home.db long-contexts.head.dm schedule-checkpoints.head.live]) !>([~ ~ ~]))
 ++  test-grant-keeps-work-and-window-across-reload
   %-  eval-mare
   =/  m  (mare ,~)

@@ -33,11 +33,10 @@ import {
   NavigationProvider,
   ScreenHeader,
   View,
-  useGlobalSearch,
 } from '../../ui';
 import { SplashModal } from '../../ui/components/Wayfinding/SplashModal';
 import { identifyTlonEmployee } from '../../utils/posthog';
-import { useRootNavigation } from '../utils';
+import { useOpenUniversalSearch, useRootNavigation } from '../utils';
 
 const logger = createDevLogger('HomeSidebar', false);
 
@@ -67,7 +66,7 @@ export const HomeSidebar = memo(
     const { data: selectedGroup } = store.useGroup({
       id: selectedGroupId ?? '',
     });
-    const { setIsOpen } = useGlobalSearch();
+    const openSearch = useOpenUniversalSearch();
     const showSplash = useShowWebSplashModal();
 
     const { data: chats } = store.useCurrentChats();
@@ -259,8 +258,9 @@ export const HomeSidebar = memo(
     );
 
     const handleSearch = useCallback(() => {
-      setIsOpen(true);
-    }, [setIsOpen]);
+      logger.trackEvent(AnalyticsEvent.HomeSearchOpened, { tab: 'home' });
+      openSearch({});
+    }, [openSearch]);
 
     const handlePressInvite = useCallback((groupId: string) => {
       setInviteSheetGroup(groupId);
@@ -293,6 +293,7 @@ export const HomeSidebar = memo(
               rightControls={
                 <>
                   <ScreenHeader.IconButton
+                    testID="HomeSearchTrigger"
                     type="Search"
                     onPress={handleSearch}
                   />

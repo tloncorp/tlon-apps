@@ -453,8 +453,12 @@ export function useNavigateBackFromPost() {
       const previousRouteParams = previousRoute?.params as
         | { channelId?: string; groupId?: string }
         | undefined;
-      if (isWorkspaceActivityBackTarget(previousRoute)) {
-        // Opened from a workspace's activity list: return to it as left.
+      if (
+        isWorkspaceActivityBackTarget(previousRoute) ||
+        previousRoute?.name === 'ChannelSearch' ||
+        previousRoute?.name === 'UniversalSearch'
+      ) {
+        // Keep the originating list, query and scroll position intact.
         navigation.goBack();
         return;
       }
@@ -571,6 +575,24 @@ function getTab(
   }
 
   return lastOpenTab;
+}
+
+export function useOpenUniversalSearch() {
+  const navigation = useNavigation();
+  const mobile = useUsesRootStack();
+  return useCallback(
+    (params: RootStackParamList['UniversalSearch']) => {
+      if (mobile) {
+        navigation.navigate('UniversalSearch', params);
+      } else {
+        navigation.navigate('Home', {
+          screen: 'Find',
+          params: { screen: 'UniversalSearch', params },
+        });
+      }
+    },
+    [mobile, navigation]
+  );
 }
 
 export function useRootNavigation() {

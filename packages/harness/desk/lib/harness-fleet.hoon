@@ -210,11 +210,11 @@
   (rap 3 base '-' (scot %uv (end [3 12] (sham thread))) ~)
 ++  upgrade
   |=  old=archive-1:vf
-  ^-  archive:vf
-  =/  bots=(map @p saved:vf)
+  ^-  archive:readable:vf
+  =/  bots=(map @p saved:readable:vf)
     %-  ~(run by bots.old)
     |=  data=saved-1:vf
-    ^-  saved:vf
+    ^-  saved:readable:vf
     =/  seen
       %-  silt
       %+  turn  ~(val by observations.hands.head.data)
@@ -223,11 +223,11 @@
   [%fleet-3 primary.old bank.old bots]
 ++  upgrade-2
   |=  old=archive-2:vf
-  ^-  archive:vf
-  =/  bots=(map @p saved:vf)
+  ^-  archive:readable:vf
+  =/  bots=(map @p saved:readable:vf)
     %-  ~(run by bots.old)
     |=  data=saved-2:vf
-    ^-  saved:vf
+    ^-  saved:readable:vf
     [[~ spec.data] head.data]
   [%fleet-3 primary.old bank.old bots]
 ++  conversation
@@ -339,7 +339,7 @@
   |=  [id=@uv job=schedule:cr]
   ^-  (unit json)
   =/  value  (job-value:scheduler job)
-  =/  row  (one-json:scheduler id job [hands.head idx])
+  =/  row  (one-json:scheduler id job [hands.head idx] schedule-checkpoints.head)
   =.  row  (put:j row 'label' [%s prompt.job])
   =.  row  (put:j row 'once' [%b (once:scheduler job)])
   =.  row  (put:j row 'busy' [%b (busy:scheduler value [hands.head idx])])

@@ -28,7 +28,8 @@ result.
 `deskSupportsBuckets`, read by `getDeskSupportsBuckets`,
 `deskSupportsAutomations`, read by `getDeskSupportsAutomationsState`,
 `deskSupportsStewardPrompts`, read by `getDeskSupportsStewardPromptsState`,
-and `deskSupportsBotCommands`, read by `getDeskSupportsBotCommandsState`).
+`deskSupportsBotCommands`, read by `getDeskSupportsBotCommandsState`, and
+`deskSupportsBotModels`, read by `getDeskSupportsBotModelsState`).
 Each is set from the desk version at sync start. The one caller of
 `deskSupportsBotCommands` sends nothing until it is `true`. The request helpers
 assert it at call time and throw `DeskUnsupportedError` before any network

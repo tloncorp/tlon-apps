@@ -1,6 +1,7 @@
 ::  steward commands: projection, feed, owner-side mirror and migration
 ::
 /-  s=steward, sc=steward-commands, pr=steward-prompts, au=steward-automation
+/-  sm=steward-models
 /-  l=steward-lens, g=steward-gateway, lg=logs
 /-  r=steward-roster
 /+  *test-agent
@@ -9,8 +10,8 @@
 /=  update-mark  /mar/steward/commands/update-1
 /=  commands-mark  /mar/steward/commands-1
 |%
-+$  state-8
-  $:  %8
++$  state-9
+  $:  %9
       owner=(unit ship)
       bots=(set ship)
       lens=state:v1:l
@@ -18,6 +19,7 @@
       automation=state:v1:au
       prompts=state:v1:pr
       commands=state:v1:sc
+      models=state:v1:sm
       roster=state:v2:r
   ==
 ::  the shape before the commands module, as released
@@ -68,14 +70,14 @@
   ;<  *  bind:m  (trust peer)
   (pure:m ~)
 ++  got-state
-  =/  m  (mare ,state-8)
+  =/  m  (mare ,state-9)
   ^-  form:m
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  (pure:m !<(state-8 !<(vase q.res)))
+  (pure:m !<(state-9 !<(vase q.res)))
 ++  got-lists
   =/  m  (mare ,(map ship commands:v1:sc))
   ^-  form:m
-  ;<  st=state-8  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (pure:m lists.commands.st)
 ++  advance-clock
   |=  by=@dr
@@ -119,6 +121,12 @@
 ++  ex-rewatch-timer
   |=  [bot=ship at=@da]
   (ex-card %pass /commands/rewatch/(scot %p bot)/(scot %da at) %arvo %b %wait at)
+::  the models mirror follows every trust change too
+::
+++  ex-models-watch
+  (ex-task /models/entry/(scot %p peer) [peer %steward] %watch /v1/models)
+++  ex-models-leave
+  (ex-task /models/entry/(scot %p peer) [peer %steward] %leave ~)
 ++  ex-eyre-connect
   (ex-card %pass /eyre/steward %arvo %e %connect [~ /steward] %steward)
 ++  do-bot-sign
@@ -339,6 +347,7 @@
   :~  (ex-card %give %kick ~[/v1/automation/tasks] `peer)
       (ex-card %give %kick ~[/v1/prompts/files] `peer)
       (ex-card %give %kick ~[commands-path] `peer)
+      (ex-card %give %kick ~[/v1/models] `peer)
   ==
 ::
 ::  trusting a bot watches its list; trusting our own ship watches nothing
@@ -354,6 +363,7 @@
     :~  (ex-task /automation/tasks/(scot %p peer) [peer %steward] %watch /v1/automation/tasks)
         (ex-task /prompts/files/(scot %p peer) [peer %steward] %watch /v1/prompts/files)
         (ex-list-watch peer)
+        ex-models-watch
     ==
   ;<  caz=(list card)  bind:m  (trust peer)
   ;<  ~  bind:m  (ex-cards caz ~)
@@ -442,8 +452,9 @@
         (ex-task /prompts/files/(scot %p peer) [peer %steward] %leave ~)
         (ex-list-leave peer)
         (ex-local [%gone peer])
+        ex-models-leave
     ==
-  ;<  st=state-8  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>(commands.st) !>(*state:v1:sc))
 ::
 ::  a bot that never sent a list leaves no entry to report gone
@@ -458,6 +469,7 @@
   :~  (ex-task /automation/tasks/(scot %p peer) [peer %steward] %leave ~)
       (ex-task /prompts/files/(scot %p peer) [peer %steward] %leave ~)
       (ex-list-leave peer)
+      ex-models-leave
   ==
 ::
 ::  a kick arms the backoff, and its wake watches again
@@ -506,7 +518,7 @@
   ;<  ~  bind:m  (advance-clock ~m2)
   ;<  *  bind:m  (do-rewatch-wake-at peer (add ~2024.1.1 ~m3))
   ;<  *  bind:m  (do-bot-sign peer [%watch-ack ~])
-  ;<  st=state-8  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>(rewatch.commands.st) !>(*(map ship [attempt=@ud wake=@da])))
 ::
 ::  a %trust-bot re-poked during the backoff watches again, and that
@@ -539,7 +551,7 @@
   ;<  caz=(list card)  bind:m  (do-load agent ~)
   (ex-cards caz ~[ex-eyre-connect (ex-list-watch peer)])
 ::
-::  a %6 state loads as %8 with every other slice as it was, and the bots
+::  a %6 state loads as %9 with every other slice as it was, and the bots
 ::  it already trusted get their watch. our own ship gets none
 ::
 ++  test-commands-migrate-state-6-watches-trusted-bots
@@ -547,7 +559,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup
-  ;<  st=state-8  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   =/  old=state-6
     [%6 `peer (sy ~[peer ~dev]) lens.st gateway.st automation.st prompts.st]
   ;<  caz=(list card)  bind:m  (do-load agent `!>(old))
@@ -557,10 +569,14 @@
         (ex-task /automation/tasks/(scot %p peer) [peer %steward] %watch /v1/automation/tasks)
         (ex-task /prompts/files/(scot %p peer) [peer %steward] %watch /v1/prompts/files)
         (ex-list-watch peer)
+        ex-models-watch
     ==
-  ;<  after=state-8  bind:m  got-state
+  ;<  after=state-9  bind:m  got-state
   %+  ex-equal  !>(after)
-  !>(`state-8`[%8 owner.old bots.old lens.old gateway.old automation.old prompts.old *state:v1:sc *state:v2:r])
+  !>  ^-  state-9
+  :*  %9  owner.old  bots.old  lens.old  gateway.old
+      automation.old  prompts.old  *state:v1:sc  *state:v1:sm  *state:v2:r
+  ==
 ::
 ::  the scry serves every list under its own mark; its json is keyed by
 ::  ship, keeps each list's order and leaves an empty hint out

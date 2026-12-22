@@ -992,6 +992,7 @@
   ?+    path  ~
     [%gu @ %activity @ %$ ~]         `!>(&)
     [%gu @ %vouch @ %$ ~]            `!>(&)
+    [%gu @ %search @ %$ ~]           `!>(|)
     [%gu @ %groups @ *]           `!>(&)
     [%gx @ %groups @ %volume *]   `!>(%soft)
   ::  di-proxy scrys %vouch to classify a moon target; these tests drive the
