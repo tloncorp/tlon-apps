@@ -2904,6 +2904,87 @@ predates the module reports one refusal per load until it is updated. A hand
 enabled after its load sends the list at its next heartbeat, and one disabled
 after sending it leaves the list in Steward.
 
+### Models in Tlon Messenger
+
+The hand gives this ship's Steward the bot's default model and the model
+pinned in each of its conversations, and Steward mirrors them to the owner's
+ship, where the owner's clients show them and can change one conversation's
+model. This uses Steward's models module (`sur/steward/models.hoon`), which
+the hand plays the harness of.
+
+As for Scheduled Tasks, the hand watches Steward's `/v1/models/harness` feed
+once Steward has acknowledged `%configure` for the hand's current owner, and
+leaves it when the owner changes or is cleared. It publishes only while that
+watch is acknowledged, so a ship that stopped being the owner here is sent
+nothing more; what it was sent before stays with it, since Steward cannot be
+told to forget an owner. A Steward that predates the module refuses the watch.
+The refusal is logged and reported once per load as `harness.adapter.rejected`
+with hook `steward_models`. While the hand is enabled, has an owner and the
+feed is down, each hourly heartbeat, and each lease renewal, tells Steward the
+owner again, and the feed is watched on that acknowledgement, so a Steward
+that gains the module is found within an hour. A kicked feed is configured
+again the same way. Until the bot's Steward has taken the owner, it refuses
+the owner's command, and the owner's Steward answers the change
+`unsupported`; once it has, and until the hand watches the feed, it answers
+`harness-offline` itself.
+
+While the hand is enabled, has an explicit owner, Steward runs, the feed is
+acknowledged and the head is connected, the hand reads the head's
+`/model-pins` and pokes Steward `%steward-models-action-1` `%project` with
+the bot's entry. It does so when the feed is acknowledged, when the head's
+watch is (after a reload the feed's acknowledgement does not come again),
+when the head gives `%models`, when an event opens, adopts or rotates a
+conversation, and at every heartbeat. Steward ignores an entry equal to the
+one it holds, so the hand keeps no copy, and the projection's refusal is not
+reported. A disabled hand sends nothing and leaves the last entry in Steward.
+
+| Entry field | From |
+| --- | --- |
+| `default` | the head's default model: provider and model id as `/model` names them, Tlon Default as `basic` |
+| `pinned` | each conversation the hand has whose session has a model of its own, by its address: `dm/~ship` for a DM, so the owner's DM is `dm/~owner`, `kind/~host/name` for a channel, `notes/~host/name` for a notebook, and a thread with its suffix |
+| `partial` | whether any pinned conversation was left out |
+
+A scheduled run's session belongs to no conversation and is not listed. An
+entry stays within Steward's limits: a conversation whose provider, model or
+address is outside them is left out, and over 256 pinned conversations the
+owner's DM is kept first, then other DMs, then channels and notebooks, then
+threads, each in address order. So the owner's DM is listed whenever it is
+pinned to a model Steward can carry, even in a partial entry. A default
+outside the limits sends nothing and is logged.
+
+Steward relays a change the owner makes as a dispatch `[id requester edit]`
+on the feed, and the hand answers each with one `%finalize`, its message cut
+to Steward's 1,024 bytes:
+
+1. The hand is disabled, or the head is not connected: `harness-offline`.
+2. The requester is not the hand's owner: `refused`, with `/model`'s own
+   text, "Only the owner can change this conversation's settings."
+3. The address is not one the hand reads back as a conversation: `invalid`.
+4. The conversation's session id is in the hand and the head has that
+   session: the hand watches the head's `/model-edits/<id>` and pokes it
+   `%harness-model` on `/steward/models/edit/<id>/<requester>`. The head
+   evaluates the change as `/model <provider>/<model>` or `/model default`
+   would be in that conversation. Success answers `ok` with no message;
+   `/model`'s refusal answers `refused` with its text. A refused request or
+   watch, or a dropped watch, answers `refused`, "The bot could not apply
+   the change." The hand leaves the watch after the answer.
+5. The owner's own DM with no session yet: the hand opens it and answers
+   `refused`, "The bot is opening this conversation. Try again in a
+   moment." It keeps nothing; a retry before the DM is ready opens nothing
+   twice.
+6. Any other conversation with no session, such as one given a new session
+   id that has not started: `refused`, "This conversation has not started
+   yet."
+
+The owner can change any conversation the hand has this way, from wherever
+the owner's client is, where a typed `/model` has to be sent in the
+conversation itself. A relayed change records only the new settings: nothing
+appears in the conversation, and a turn under way keeps its model until it
+ends. The model name is not checked against the provider's model list, as
+with a change from Settings. A typed `/model` that is still waiting, behind
+a turn or on the provider's list, is applied when its turn comes, after a
+change made from the app meanwhile.
+
 ## Testing
 
 `tests-js/tlon-membership-conformance.mjs` uses two disposable ships to check
