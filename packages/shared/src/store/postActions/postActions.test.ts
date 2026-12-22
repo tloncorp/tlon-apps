@@ -9,10 +9,12 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import * as db from '../../db';
+import { batchEffects } from '../../db/query';
 import { useDebugStore } from '../../debug';
 import { AnalyticsEvent } from '../../domain';
 import { toPostData } from '../../logic';
 import { getClient, setupDatabaseTestSuite } from '../../test/helpers';
+import { clearPresenceState, isOptimisticallyThinking } from '../presence';
 import { updateSession } from '../session';
 import { setUploadState } from '../storage';
 import * as storage from '../storage';
@@ -70,6 +72,7 @@ describe('sendPost', () => {
   });
 
   afterEach(() => {
+    clearPresenceState();
     vi.useRealTimers();
     vi.mocked(scry).mockClear();
     vi.mocked(poke).mockClear();
@@ -236,6 +239,57 @@ describe('sendPost', () => {
         rejectOnDefinitiveFailure: true,
       })
     ).rejects.toThrow('channel missing-channel is missing');
+  });
+
+  test.each([
+    ['~pinser-botter-sampel', null, true],
+    ['~nec', JSON.stringify({ v: 1, harness: 'harness', version: '1' }), true],
+    ['~bus', null, false],
+  ] as const)(
+    'optimistic thinking during a DM send to %s rolls back on failure',
+    async (id, botInfo, expected) => {
+      await db.insertContacts([{ id, botInfo }]);
+      await db.insertChannels([
+        db.buildChannel({ id, contactId: id, type: 'dm' }),
+      ]);
+      updateSession({ startTime: Date.now(), channelStatus: 'active' });
+      vi.mocked(poke).mockRejectedValueOnce(new Error('send failed'));
+      let thinkingAtSend: boolean | undefined;
+      await finalizeAndSendPost(
+        buildTestDraft({ channelId: id, channelType: 'dm' }),
+        {
+          onEnqueued: () => {
+            thinkingAtSend = isOptimisticallyThinking(id);
+          },
+        }
+      );
+      expect(thinkingAtSend).toBe(expected);
+      expect(isOptimisticallyThinking(id)).toBe(false);
+    }
+  );
+
+  test('a bot reply ends optimistic thinking even without presence', async () => {
+    const id = '~pinser-botter-sampel';
+    const channel = db.buildChannel({ id, contactId: id, type: 'dm' });
+    await db.insertChannels([channel]);
+    updateSession({ startTime: Date.now(), channelStatus: 'active' });
+    vi.mocked(poke).mockResolvedValueOnce(0);
+    await finalizeAndSendPost(
+      buildTestDraft({ channelId: id, channelType: 'dm' })
+    );
+    expect(isOptimisticallyThinking(id)).toBe(true);
+    const post = db.buildPost({
+      authorId: id,
+      author: null,
+      channel,
+      sequenceNum: 2,
+      content: [{ inline: ['Done'] }],
+      deliveryStatus: 'sent',
+    });
+    await batchEffects('test:botReply', (ctx) =>
+      sync.handleChatUpdate({ type: 'addPost', post }, ctx)
+    );
+    expect(isOptimisticallyThinking(id)).toBe(false);
   });
 
   test('tracks whether a sent post is going to a bot DM', async () => {

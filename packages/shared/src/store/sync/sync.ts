@@ -60,7 +60,11 @@ import {
   recheckNotesNotebookJoined,
 } from '../notesActions';
 import { verifyPostDelivery } from '../postActions/verifyPostDelivery';
-import { clearPresenceState, handlePresenceEvent } from '../presence';
+import {
+  clearPresenceState,
+  handlePresenceEvent,
+  stopOptimisticThinking,
+} from '../presence';
 import { searchPreviewKey } from '../recentSearch';
 import {
   getClientGeneration,
@@ -2330,6 +2334,9 @@ export const handleChatUpdate = async (
       break;
     case 'addPost':
       await handleAddPost(update.post, update.replyMeta, ctx);
+      if (update.post.authorId === update.post.channelId) {
+        stopOptimisticThinking(update.post.channelId);
+      }
       break;
     case 'deletePost':
       recordThreadPostDeleted(update.postId);

@@ -17,6 +17,56 @@ const EMPTY_CONTEXT_STATUSES = Object.freeze({}) as PresenceStatusesByKey;
 let presenceStatusesByContext: PresenceStatusesByContext = {};
 const presenceListeners: Array<() => void> = [];
 
+function notifyPresenceListeners() {
+  presenceListeners.forEach((listener) => listener());
+}
+
+// Shared by the DM footer and header. Keep this out of real computing
+// presence so expiry doesn't start the extra wait for a bot reply.
+const optimisticThinking = new Map<string, ReturnType<typeof setTimeout>>();
+
+export function startOptimisticThinking(conversationId: string) {
+  if (
+    getConversationPresence(conversationId).some(
+      (status) => status.key.topic === 'computing'
+    )
+  ) {
+    return;
+  }
+
+  clearTimeout(optimisticThinking.get(conversationId));
+  const cancel = () => {
+    // A failed send must not cancel a more recent send.
+    if (optimisticThinking.get(conversationId) === timer) {
+      stopOptimisticThinking(conversationId);
+    }
+  };
+  const timer = setTimeout(cancel, 3_000);
+  optimisticThinking.set(conversationId, timer);
+  notifyPresenceListeners();
+  return cancel;
+}
+
+export function stopOptimisticThinking(conversationId: string) {
+  const timer = optimisticThinking.get(conversationId);
+  if (timer === undefined) {
+    return;
+  }
+  clearTimeout(timer);
+  optimisticThinking.delete(conversationId);
+  notifyPresenceListeners();
+}
+
+export function isOptimisticallyThinking(conversationId: string) {
+  return optimisticThinking.has(conversationId);
+}
+
+export function useOptimisticThinking(conversationId: string) {
+  return useSyncExternalStore(subscribeToPresence, () =>
+    isOptimisticallyThinking(conversationId)
+  );
+}
+
 // Reduce normalized presence init/set/clear events into the grouped store shape.
 export const reducePresenceState = (
   currentPresenceStatusesByContext: PresenceStatusesByContext,
@@ -177,18 +227,32 @@ function setPresenceState(nextState: PresenceStatusesByContext) {
     nextState: summarizePresenceState(nextState),
     listenerCount: presenceListeners.length,
   });
-  presenceListeners.forEach((listener) => listener());
+  notifyPresenceListeners();
 }
 
 export function handlePresenceEvent(event: PresenceEvent) {
   logger.log('handling presence event', summarizePresenceEvent(event));
   setPresenceState(reducePresenceState(presenceStatusesByContext, event));
+  if (!optimisticThinking.size) {
+    return;
+  }
+  const updates =
+    event.type === 'init'
+      ? event.states
+      : [event.type === 'set' ? event.state : event];
+  for (const { contextId, key } of updates) {
+    if (contextId && key.topic === 'computing') {
+      stopOptimisticThinking(contextId);
+    }
+  }
 }
 
 export function clearPresenceState() {
   logger.log('clearing presence state', {
     previousState: summarizePresenceState(presenceStatusesByContext),
   });
+  optimisticThinking.forEach((timer) => clearTimeout(timer));
+  optimisticThinking.clear();
   setPresenceState({});
 }
 
