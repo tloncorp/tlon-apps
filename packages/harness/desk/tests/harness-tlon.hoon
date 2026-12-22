@@ -277,6 +277,16 @@
         [%assistant said ~[['pending' 'http_fetch' 'private URL']]]
     ==
   view
+++  test-presence-compaction-supersedes-tool-commentary-until-inference-resumes
+  =/  view  (calling 'Checking the calendar')
+  =.  wait.view  ~
+  =.  pending.view  `[1 %compaction]
+  =/  compacting  (commentary:presence view)
+  =.  pending.view  `[2 %turn]
+  ;:  weld
+      (expect-eq !>(`(unit @t)``'Compacting…') !>(compacting))
+      (expect-eq !>(`(unit @t)``'Checking the calendar') !>((commentary:presence view)))
+  ==
 ++  test-presence-commentary-is-the-current-turns-tool-calling-text
   =/  =view:h  (calling 'Checking the calendar')
   =/  later  view(items (snoc items.view [%tool 'pending' 'http_fetch' 'private result']))

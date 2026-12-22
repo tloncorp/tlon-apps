@@ -32,6 +32,7 @@
 ++  commentary
   |=  view=view:h
   ^-  (unit @t)
+  ?:  ?=([~ * %compaction] pending.view)  `'Compacting…'
   =/  items  (flop items.view)
   |-  ^-  (unit @t)
   ?~  items  ~
@@ -135,6 +136,23 @@
         ==
     ==
   [~ `text `(en:json:html blob)]
+::  Keep the last estimate available between turns, independently of the
+::  computing lease. Only the DM peer receives it.
+::
+++  usage
+  |=  [our=@p peer=@p used=@ud budget=@ud]
+  ^-  card:agent:gall
+  =/  blob
+    %-  pairs:enjs:format
+    :~  ['protocol' %s 'tlon.context-usage.v1']
+        ['used' (numb:enjs:format used)]
+        ['budget' (numb:enjs:format budget)]
+    ==
+  =/  action=action-1:pr
+    :*  %set  (silt ~[peer])  [/dm/(scot %p peer) our %other]
+        `~d1  [~ ~ `(en:json:html blob)]
+    ==
+  [%pass /presence %agent [our %presence] %poke %presence-action-1 !>(action)]
 ++  context
   |=  to=destination:t
   ^-  path

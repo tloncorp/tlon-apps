@@ -641,6 +641,9 @@
         ?~  ses  [~ ~]
         ``json+!>((snapshot:hs u.ses ~ (memory-view:hc sid (replay:hc sid log.u.ses))))
       ::
+          [%x %context-usage @ ~]
+        ``noun+!>((context-usage:hc i.t.t.path))
+      ::
           [%x %head @ ~]
         =/  sid=session-id:h  i.t.t.path
         =/  ses  (~(get by sessions) sid)
@@ -2654,6 +2657,17 @@
   =/  report  (read:run-report (ended-silent:hd hands id) u.current id (base sid))
   ?~  report  ~
   `(with-delivery:run-report u.report (~(get by outbox.hands) id))
+::
+++  context-usage
+  |=  sid=session-id:h
+  ^-  (unit [used=@ud budget=@ud])
+  =/  ses  (~(get by sessions) sid)
+  ?~  ses  ~
+  =/  view  (memory-view sid (replay sid log.u.ses))
+  =.  tools.config.view  (execution-tools sid tools.config.view)
+  =/  window  ((window-for sid) config.view)
+  =/  used  (est-tokens:hp view (skills-visible sid skills) log.u.ses ~ %none)
+  `[used (input-budget:context window)]
 ::
 ++  work-card
   |=  id=@uv

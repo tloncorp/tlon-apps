@@ -1074,6 +1074,8 @@ Chat computing indicators use `%presence-action-1` and the
 Presence protocol.
 The adapter publishes “Thinking...” or named tool activity (for example,
 “Searching the web” or “Reading chat history”) in the DM/channel context.
+While a checkpoint request is pending, “Compacting…” takes precedence over
+the previous tool commentary. The ordinary label returns when inference resumes.
 Only unfinished calls in the latest tool batch contribute. Names are restricted
 to the native catalog; unknown calls get a generic label.
 
@@ -1112,6 +1114,12 @@ finishing cannot clear another's indicator. Head events update tool/phase change
 and clear settled or revoked work. A lease deadline renews active presence every
 ten seconds. Leases expire after thirty seconds if the adapter stops. Presence
 is presentation only: it neither admits work nor determines settlement.
+
+For a top-level DM, the hand also publishes the conversation's estimated
+input tokens and working input budget when sending a reply. This peer-only
+`%other` presence entry (`tlon.context-usage.v1`, numeric `used` and `budget`)
+expires after a day and survives the end of the computing lease. Thread and
+scheduled replies leave the conversation's estimate alone.
 
 ## Images and storage
 

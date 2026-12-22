@@ -7175,6 +7175,18 @@
     `(pointer:lens-codec our.bowl input.publication blob)
   =/  =wire  /publish/(scot %uv id)/(scot %ud attempt)
   =.  cor  (observe-request hands publication attempt)
+  ::  Threads and scheduled runs have their own budgets but share the DM.
+  =?  cor
+    ?&  ?=([%dm * ~] u.target)
+        (~(has by lanes) sid.publication)
+    ==
+    =/  sid  sid.publication
+    =/  usage
+      .^  (unit [used=@ud budget=@ud])  %gx
+        /(scot %p our.bowl)/harness/(scot %da now.bowl)/context-usage/[sid]/noun
+      ==
+    ?~  usage  cor
+    (emit (usage:presence our.bowl who.u.target u.usage))
   ::  A model list holds ids the provider chose. Parsed text could turn them
   ::  into formatting, links, images or mentions, so its lines go literally.
   ?:  (models-event:hd event:(~(got by observations.hands) input.publication))
