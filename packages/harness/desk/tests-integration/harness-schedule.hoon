@@ -2347,7 +2347,7 @@
   ^-  form:m
   =/  s  (model-fixture job)
   =/  old  saved-9-job
-  =/  saved=state-9  [%9 +>+>:s(schedules (my ~[[0v1 old]]))]
+  =/  saved=state-9  [%9 +>+>:s(schedules (my ~[[0v1 old]]), wording.proactivity '')]
   ;<  ~  bind:m  prepare
   ;<  *  bind:m  (do-load head `!>(saved))
   ;<  woken=(list card)  bind:m  wake-until-request
