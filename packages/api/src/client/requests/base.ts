@@ -1,7 +1,7 @@
 import type { Entry } from './types';
 
 // Agents outside the %groups desk carry the desk that owns them; the
-// registry check holds the ownership map. %genuine, %grouper, %notify and
+// registry check holds the ownership map. %fetch, %genuine, %grouper, %notify and
 // %metagrab ship in %groups.
 export const base = {
   loginCode: {
@@ -123,5 +123,13 @@ export const base = {
     method: 'GET',
     path: '/apps/groups/~/metagrab/{url}',
     since: '12.2.0',
+  },
+  fetchImage: {
+    kind: 'raw',
+    agent: 'fetch',
+    method: 'GET',
+    path: '/apps/groups/~/fetch/image/{url}',
+    since: '12.7.0',
+    guardedBy: 'deskServesFetchImage',
   },
 } as const satisfies Record<string, Entry>;

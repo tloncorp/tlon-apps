@@ -80,6 +80,7 @@ interface Config extends Pick<ClientParams, 'onQuitOrReset'> {
   deskKeepsDiscoveryCursor: boolean | null;
   deskSupportsBotCommands: boolean | null;
   deskSupportsBotModels: boolean | null;
+  deskServesFetchImage: boolean | null;
 }
 
 type Predicate = (event: any, mark: string) => boolean;
@@ -221,6 +222,7 @@ const config: Config = {
   deskKeepsDiscoveryCursor: null,
   deskSupportsBotCommands: null,
   deskSupportsBotModels: null,
+  deskServesFetchImage: null,
 };
 
 type ClientResolver = () => Urbit | null | undefined;
@@ -450,6 +452,16 @@ export const onDeskSupportsBotModelsChange = (
   return () => {
     deskSupportsBotModelsListeners.delete(listener);
   };
+};
+
+// Whether the connected backend's %fetch serves /fetch/image (%groups
+// 12.7.0). null until sync start resolves it.
+export const setDeskServesFetchImage = (value: boolean | null) => {
+  config.deskServesFetchImage = value;
+};
+
+export const getDeskServesFetchImageState = (): boolean | null => {
+  return config.deskServesFetchImage;
 };
 
 const deskSupportsBucketsListeners = new Set<() => void>();
@@ -762,6 +774,7 @@ export function internalRemoveClient() {
   setDeskKeepsDiscoveryCursor(null);
   setDeskSupportsBotCommands(null);
   setDeskSupportsBotModels(null);
+  setDeskServesFetchImage(null);
 }
 
 function printEndpoint(endpoint: UrbitEndpoint) {
