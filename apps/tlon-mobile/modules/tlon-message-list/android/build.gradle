@@ -1,0 +1,19 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'io.tlon.messagelist'
+version = '1.0.0'
+
+android {
+  namespace 'io.tlon.messagelist'
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  implementation 'androidx.recyclerview:recyclerview:1.3.0'
+}

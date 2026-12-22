@@ -2,6 +2,7 @@ import type * as db from '@tloncorp/shared/db';
 import { da, render } from '@urbit/aura';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,7 +18,6 @@ import {
   NativeMessageList,
   type NativeMessageListHandle,
   type NativeMessageListLayoutReport,
-  isNativeMessageListAvailable,
 } from '../ui/components/Channel/NativeMessageList';
 import {
   buildNativeAvatar,
@@ -422,8 +422,8 @@ function Lab({ preset }: { preset: Preset }) {
     []
   );
 
-  if (!isNativeMessageListAvailable) {
-    return <Text style={styles.unavailable}>iOS only for now.</Text>;
+  if (Platform.OS === 'web') {
+    return <Text style={styles.unavailable}>iOS and Android only.</Text>;
   }
 
   const topInset = insets.top + 96;

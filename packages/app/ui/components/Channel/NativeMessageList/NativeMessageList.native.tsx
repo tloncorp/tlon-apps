@@ -11,6 +11,7 @@ import { FILE_PREVIEW_ICON } from '@tloncorp/ui';
 import {
   Image,
   type NativeSyntheticEvent,
+  Platform,
   StyleSheet,
   View,
   useWindowDimensions,
@@ -187,7 +188,11 @@ const NativeView = requireNativeViewManager<NativeProps>(
   'TlonMessageListView'
 );
 
-export const isNativeMessageListAvailable = true;
+/**
+ * Whether chats use the list. On Android it draws only text so far, so it is
+ * shown in fixtures alone.
+ */
+export const isNativeMessageListAvailable = Platform.OS === 'ios';
 
 export const NativeMessageList = forwardRef<
   NativeMessageListHandle,
