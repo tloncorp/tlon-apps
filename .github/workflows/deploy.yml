@@ -103,6 +103,10 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     needs: glob
+    # Only the publish step shares the ship's lens port with Deploy Harness.
+    concurrency:
+      group: wannec-dozzod-marnus-publish
+      queue: max
     name: "Deploy a glob to ~wannec-dozzod-marnus (devstream)"
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     steps:
