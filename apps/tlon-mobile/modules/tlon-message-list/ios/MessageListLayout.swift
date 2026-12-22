@@ -311,6 +311,13 @@ final class MessageListCell: UICollectionViewCell {
             case "submit": return "A2UISmallChoiceSubmit"
             default: return nil
             }
+        case "mcp":
+            guard fields.count == 3 else { return nil }
+            switch fields[1] {
+            case "submit": return "A2UIMcpConnectSubmit"
+            case "complete": return "A2UIMcpConnectComplete"
+            default: return fields[2].isEmpty ? "A2UIMcpConnectSeeAll" : "A2UIMcpConnect-\(fields[2])"
+            }
         case "retry":
             return "A2UIAutoProvisionRetry"
         default:
