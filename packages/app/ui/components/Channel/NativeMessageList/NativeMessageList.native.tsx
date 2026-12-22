@@ -189,8 +189,8 @@ const NativeView = requireNativeViewManager<NativeProps>(
 );
 
 /**
- * Whether chats use the list. On Android it draws every row but does not take
- * taps or follow the keyboard yet, so it is shown in fixtures alone.
+ * Whether chats use the list. The Android one is complete but not yet tried in
+ * real chats, so it is shown in fixtures alone.
  */
 export const isNativeMessageListAvailable = Platform.OS === 'ios';
 

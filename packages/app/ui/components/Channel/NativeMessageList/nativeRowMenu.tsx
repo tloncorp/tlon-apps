@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { Platform } from 'react-native';
 
 import {
   type NativeMessageMenuSelection,
@@ -31,15 +32,18 @@ type MenuCallbacks = {
  * gives each React message: when a row is held, a controller builds that
  * post's menu with the same hook and the list presents it. Pass
  * `requestMenu` and `selectMenu` to the list's onLongPressRow and
- * onMenuSelect, and render `controller` beside it.
+ * onMenuSelect, and render `controller` beside it. On Android the list only
+ * reports the hold, and `onLongPressPost` opens the app's own actions.
  */
 export function useNativeRowMenu({
   posts,
   listRef,
+  onLongPressPost,
   ...callbacks
 }: MenuCallbacks & {
   posts: db.Post[];
   listRef: RefObject<NativeMessageListHandle | null>;
+  onLongPressPost?: (post: db.Post) => void;
 }): {
   requestMenu: (postId: string, kind: 'menu' | 'reactions') => void;
   selectMenu: (postId: string, selection: NativeMessageMenuSelection) => void;
@@ -68,9 +72,15 @@ export function useNativeRowMenu({
         onViewReactions?.(post);
         return;
       }
+      // Android's list has no menu of its own: the app's actions open over it,
+      // as they do for a React message.
+      if (Platform.OS === 'android') {
+        onLongPressPost?.(post);
+        return;
+      }
       setHeld((previous) => ({ postId, press: (previous?.press ?? 0) + 1 }));
     },
-    [onViewReactions, postsById]
+    [onLongPressPost, onViewReactions, postsById]
   );
 
   const register = useCallback(

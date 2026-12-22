@@ -834,6 +834,7 @@ const Scroller = forwardRef(
               setEditingPost?.(livePost);
               setActiveMessage(null);
             }}
+            onLongPressPost={handlePostLongPressed}
             onViewReactions={setViewReactionsPost}
             onShowEmojiPicker={(livePost) => {
               setActiveMessage(livePost);

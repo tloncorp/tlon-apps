@@ -112,6 +112,11 @@ vi.mock('../conversationScrollChrome', () => ({
   unobscuredConversationBottomGap: 8,
 }));
 vi.mock('../draftInputs/shared', () => ({}));
+vi.mock('./NativeMessageList/NativeMessageList', () => ({
+  get isNativeMessageListAvailable() {
+    return keyboard.platform === 'ios';
+  },
+}));
 
 let renderer: ReactTestRenderer | undefined;
 let ConversationLayout: typeof import('./ConversationLayout').ConversationLayout;

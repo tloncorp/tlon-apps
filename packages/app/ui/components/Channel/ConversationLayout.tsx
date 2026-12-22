@@ -20,6 +20,8 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { YStack } from 'tamagui';
 
+import { isNativeMessageListAvailable } from './NativeMessageList/NativeMessageList';
+
 const DockedConversationContext = createContext(false);
 const ConversationBottomInsetContext = createContext<number | null>(null);
 const ComposerLayoutContext = createContext({
@@ -141,9 +143,10 @@ function KeyboardResizingConversation({
   );
 }
 
-// Resizing re-lays out the whole conversation on every keyboard frame. iOS
-// keeps the frame fixed: chrome translates and the list animates its insets.
-const resizesForKeyboard = Platform.OS !== 'ios';
+// Resizing re-lays out the whole conversation on every keyboard frame. The
+// native message list keeps the frame fixed instead: chrome translates and the
+// list moves its own insets with the keyboard.
+const resizesForKeyboard = !isNativeMessageListAvailable;
 
 const styles = StyleSheet.create({
   container: { flex: 1, minWidth: 0, minHeight: 0 },
