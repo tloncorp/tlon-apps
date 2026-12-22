@@ -508,7 +508,7 @@ export const onDeskSupportsAutomationsChange = (
 };
 
 // Whether the connected backend's %reel takes the lure pokes %grouper used
-// to (%groups 12.8.0). null until sync start resolves it.
+// to (%groups 12.7.0). null until sync start resolves it.
 export const setDeskServesLureOnReel = (value: boolean | null) => {
   config.deskServesLureOnReel = value;
 };

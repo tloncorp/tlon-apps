@@ -119,4 +119,4 @@ export const SEARCH_MIN_GROUPS_VERSION = '12.7.0';
 // old state over before it is deleted. Guarded registry entries name it as
 // their `since`. Must move in lockstep with desk/desk.docket-0's version if
 // the release number changes.
-export const LURE_ON_REEL_MIN_GROUPS_VERSION = '12.8.0';
+export const LURE_ON_REEL_MIN_GROUPS_VERSION = '12.7.0';

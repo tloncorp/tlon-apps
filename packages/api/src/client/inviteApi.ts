@@ -28,7 +28,7 @@ export async function createInviteLink(
   });
 }
 
-// %reel takes grouper-enable from %groups 12.8.0; older desks still
+// %reel takes grouper-enable from %groups 12.7.0; older desks still
 // run %grouper. While the desk version is unresolved, try %reel and fall back.
 export async function enableGroup(name: string) {
   const onReel = getDeskServesLureOnReelState();
