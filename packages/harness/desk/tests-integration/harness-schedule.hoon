@@ -267,6 +267,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  s  fixture
+  =.  on.proactivity.s  |
   =.  bindings.hands.s
     %-  my
     :~  ['source-binding' ['tlon' 'room' 'source' ~['alice'] &]]
@@ -496,6 +497,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  s  fixture
+  =.  on.proactivity.s  |
   =.  bindings.hands.s
     %-  ~(gas by bindings.hands.s)
     %+  turn  (gulf 1 300)
@@ -2767,6 +2769,8 @@
   |=  j=schedule:c
   ^-  current-state
   =/  s  (model-fixture j)
+  ::  Only the jobs under test should arm the shared wake.
+  =.  on.proactivity.s  |
   =.  bindings.hands.s
     %-  my
     :~  ['source-binding' ['tlon' destination.j 'source' ~['~nec'] &]]
