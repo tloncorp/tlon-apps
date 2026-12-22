@@ -602,6 +602,12 @@ A scope change, disconnect, account replacement or loss of the subscription
 clears access. After reconnecting, choose the bots and workspaces again.
 Older relays that send `%grant-added` on refresh also require reapproval.
 
+If you start a second sign-in for the same service, only the newer one
+can finish. Disconnecting, removing the service or revoking access cancels
+its pending sign-ins, even before the first connection completes. A token
+refresh leaves an intentional sign-in in progress. Signing in to another
+service is independent.
+
 **Add MCP server** registers an HTTPS URL and optional bearer on the owner.
 Consent binds to the exact registration. Harness exposes the name and
 ID to an authorized bot and attaches the configuration for execution.
