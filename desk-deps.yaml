@@ -64,7 +64,7 @@ landscape:
 # Harness checks the whole repository out at this commit too (packages/harness/justfile).
 mcp:
   url: https://github.com/tloncorp/mcp.git
-  rev: a9d9956c4fc3a3ea12f87aa416b4f392fcb9f679
+  rev: 4b865d61dc39f7e599cfa0d73706dc2ead8c4f1e
   export: desk
   files:
     - mar/mcp-proxy-action.hoon
