@@ -1,6 +1,7 @@
 /-  h=harness, l=logs, hh=harness-hand
 /+  *test, observe=harness-observe, failure=harness-failure,
-    bindings=harness-effects, bo=harness-browser-observe, ht=harness-tools
+    bindings=harness-effects, bo=harness-browser-observe, ht=harness-tools,
+    image=harness-browser-image
 |%
 ++  decode
   ~(browser-call bindings [*bowl:gall ~])
@@ -447,6 +448,37 @@
       %+  expect-eq  !>(~)
       !>((message 'HTTP 200\0a\0a{"id":1,"error":{"message":"Bearer PRIVATE"}}'))
   ==
+::
+++  test-computer-failures-keep-the-fingerprint-without-projected-text
+  =/  b=bowl:gall  *bowl:gall
+  =.  b  b(our ~zod, now ~2026.9.17)
+  =/  call=tool-call:h
+    ['c' 'call_mcp_tool' '{"server":"kernel-browser","name":"kernel_computer_click"}']
+  =/  t=tool:observe  [1 now.b (tool-label:observe call decode) 'model' '']
+  %-  zing
+  %+  turn  ~['error: could not fill account 123456789' 'failed: field 987654321']
+  |=  text=@t
+  =/  reply
+    %+  rap  3
+    :~  'HTTP 200\0a\0a{"id":1,"result":{"isError":true,"content":[{"type":"text","text":"'
+        text  '"}]}}'
+    ==
+  =/  body  body:(receipt:image reply &)
+  =/  cards  (tool-end:observe b 'sid' 1 id.call t `body)
+  =/  c  (snag 0 cards)
+  ?>  ?=([%pass * %agent [@ %logs] %poke %log-span-1 *] c)
+  =/  report  !<(span:l +127.c)
+  =/  data  (my data.report)
+  =/  log  fields:(snag 0 (told cards))
+  %-  expect
+  !>  ?&  =(text body)
+          =([%s 'error'] (~(got by data) 'browser_result'))
+          =([%s 'harness.tool.error'] (~(got by data) 'otel_log_event'))
+          =([%s (scot %uv (sham text))] (~(got by data) 'error_fingerprint'))
+          !(~(has by data) 'error_message')
+          !(~(has by log) 'error_message')
+          !(~(has by log) 'error_fingerprint')
+      ==
 ::
 ++  test-only-a-confirmed-browser-retry-in-the-same-session-recovers
   =/  first  (local-call 'a' 'browser_kernel_playwright_execute' '{"session_id":"one"}')

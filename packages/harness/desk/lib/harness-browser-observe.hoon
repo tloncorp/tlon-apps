@@ -65,7 +65,9 @@
   |=  [info=detail body=@t]
   ^-  measured
   ?:  (is-cancelled:hl body)  [%cancelled '' '']
-  ?:  |((is-error:hl body) =('failed: ' (end 3^8 body)))  [%error '' body]
+  ?:  |((is-error:hl body) =('failed: ' (end 3^8 body)))
+    ::  An error prefix can come from the computer action's MCP content.
+    [%error '' ?:(=(%computer family.info) '' body)]
   ?:  =('uncertain: ' (end 3^11 body))  [%uncertain '' '']
   ?:  =(%handoff family.info)  [%returned '' '']
   ?.  =('HTTP ' (end 3^5 body))

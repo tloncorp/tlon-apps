@@ -740,8 +740,9 @@ retry succeeded.
 When present, `error_message` contains the first diagnostic line (up to
 512 bytes plus a truncation marker). Browser HTTP failures report the
 status code. Browser RPC and MCP failures use `error.message` or
-`result.structuredContent.error.message`. The fingerprint covers the full
-result and remains available when the message is omitted.
+`result.structuredContent.error.message` when the envelope is available.
+Computer actions that return flattened text report the failure category
+without `error_message`. The fingerprint still covers the full result.
 
 Each failed tool span requests one additional info-level log through
 `otel_log_event`. The Groups `%logs` agent sends it directly to the OTEL
