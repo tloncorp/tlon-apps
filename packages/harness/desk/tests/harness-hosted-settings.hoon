@@ -211,6 +211,22 @@
       (expect-eq !>(~) !>(fallbacks.config.switched))
       (expect-eq !>(keys) !>(keys.switched))
   ==
+++  test-live-basic-edit-turns-zdr-off
+  =/  keys  (my ~[['hosted-basic' 'included']])
+  =/  preset=hosted-preset:h  ['primary' ~[['basic' 'backup']]]
+  =/  edit
+    |=  [cfg=config:h body=@t]
+    =/  args  (models:settings cfg keys (need (de:json:html body)))
+    (apply:settings cfg keys `preset args)
+  =/  on  (edit config '{"models":[{"provider":"basic","model":"default","zdr":true}]}')
+  =/  off  (edit config.on '{"models":[{"provider":"basic","model":"default","zdr":false}]}')
+  ;:  weld
+      (expect !>(zdr.config.on))
+      (expect-eq !>(200) !>((number:j response.off 'status' 0)))
+      (expect !>(!zdr.config.off))
+      (expect-eq !>('basic') !>((credential-for-config:auth config.off)))
+      (expect-eq !>(fallbacks.preset) !>(fallbacks.config.off))
+  ==
 ++  test-tlon-default-requires-the-included-key-and-provisioned-preset
   =/  preset=hosted-preset:h  ['primary' ~]
   =/  keys  (my ~[['hosted-openrouter' 'personal']])

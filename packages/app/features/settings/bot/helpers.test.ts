@@ -1,3 +1,4 @@
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import type { TlawnChannelGroups } from '@tloncorp/api';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -31,11 +32,13 @@ import {
   normalizeTlonbotConfig,
   parseChannelRuleKey,
   pickPrimaryModel,
+  providerConfigAfterWrite,
   resolveGroupFull,
   runApplySteps,
   safeKeySummary,
   startsZdrOnly,
   toBackendModel,
+  updateProviderConfigCache,
   validateProviderKey,
 } from './helpers';
 
@@ -109,6 +112,108 @@ describe('channel rule keys', () => {
 });
 
 describe('provider config', () => {
+  it('keeps an account edit when a ship becomes inactive during a provider read', async () => {
+    const client = new QueryClient();
+    const queryKey = ['tlonbot', 'provider-config', 'owner', 'nec'];
+    const previous = normalizeProviderConfig({
+      defaultModels: { primaryModel: 'internal', fallbackModels: [] },
+    });
+    const saved = normalizeProviderConfig({ keys: { openrouter: 'masked' } });
+    client.setQueryData(queryKey, previous);
+    const delayed = Promise.withResolvers<typeof previous>();
+    const observer = new QueryObserver(client, {
+      queryKey,
+      queryFn: () => delayed.promise,
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    const read = observer.refetch();
+    unsubscribe();
+    try {
+      expect(client.getQueryState(queryKey)?.fetchStatus).toBe('fetching');
+      await updateProviderConfigCache(client, 'owner', saved);
+      delayed.resolve(previous);
+      await read;
+      expect(client.getQueryData(queryKey)).toEqual({
+        ...previous,
+        keys: saved.keys,
+      });
+      expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true);
+    } finally {
+      client.clear();
+    }
+  });
+
+  it('refreshes active ships after a write and marks only this owner’s other ships stale', async () => {
+    const client = new QueryClient();
+    const active = ['tlonbot', 'provider-config', 'owner', 'zod'];
+    const inactive = ['tlonbot', 'provider-config', 'owner', 'nec'];
+    const other = ['tlonbot', 'provider-config', 'other', 'bus'];
+    const preset = (primaryModel: string) =>
+      normalizeProviderConfig({
+        defaultModels: { primaryModel, fallbackModels: [] },
+      });
+    const fleet = preset('fleet');
+    const internal = preset('internal');
+    const saved = { ...fleet, keys: { openrouter: 'masked' } };
+    const refreshed = { ...preset('new-internal'), keys: saved.keys };
+    client.setQueryData(active, internal);
+    client.setQueryData(inactive, fleet);
+    client.setQueryData(other, fleet);
+    let atRefresh: typeof internal | undefined;
+    const queryFn = vi.fn(async () => {
+      atRefresh = client.getQueryData(active);
+      return refreshed;
+    });
+    const observer = new QueryObserver(client, {
+      queryKey: active,
+      queryFn,
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      await updateProviderConfigCache(client, 'owner', saved);
+      expect(atRefresh).toEqual({
+        ...internal,
+        keys: saved.keys,
+      });
+      expect(queryFn).toHaveBeenCalledTimes(1);
+      expect(client.getQueryData(active)).toEqual(refreshed);
+      expect(client.getQueryData(inactive)).toEqual(saved);
+      expect(client.getQueryState(inactive)?.isInvalidated).toBe(true);
+      expect(client.getQueryData(other)).toEqual(fleet);
+      expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+    } finally {
+      unsubscribe();
+      client.clear();
+    }
+  });
+
+  it('keeps the selected ship’s preset when an account edit returns fleet defaults', () => {
+    const saved = normalizeProviderConfig({
+      keys: { openrouter: 'masked' },
+      models: [
+        { provider: 'openrouter', model: 'vendor/custom', primary: true },
+        { provider: 'basic', model: 'vendor/fleet' },
+      ],
+      defaultModels: { primaryModel: 'vendor/fleet', fallbackModels: [] },
+    });
+    const internal = normalizeProviderConfig({
+      defaultModels: {
+        primaryModel: 'vendor/internal',
+        fallbackModels: ['vendor/backup'],
+      },
+    });
+    const updated = providerConfigAfterWrite(saved, internal);
+    expect(updated.defaultModels).toEqual(internal.defaultModels);
+    expect(updated.keys).toEqual(saved.keys);
+    expect(updated.models.map((entry) => entry.model)).toEqual([
+      'vendor/custom',
+      'vendor/internal',
+    ]);
+    expect(providerConfigAfterWrite(saved, saved)).toEqual(saved);
+  });
+
   it('normalizes provider config and legacy default key field', () => {
     expect(normalizeProviderConfig(null)).toEqual({
       keys: {},

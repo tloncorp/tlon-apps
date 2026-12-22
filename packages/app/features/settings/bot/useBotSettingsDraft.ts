@@ -15,8 +15,8 @@ import {
   mergeChannelRules,
   normalizeShipList,
   normalizeChannelRuleKey,
-  normalizeProviderConfig,
   normalizeTlonbotConfig,
+  providerConfigAfterWrite,
   runApplySteps,
   toChatFormValues,
 } from './helpers';
@@ -226,9 +226,8 @@ export function useApplyBotSettings(queries: BotSettingsQueries) {
           // primary model (or only the fallbacks) doesn't write the other's
           // stale value back and clobber a concurrent change.
           run: async () => {
-            const serverModel = getModelFormValues(
-              await getFreshProviderConfig()
-            );
+            const serverConfig = await getFreshProviderConfig();
+            const serverModel = getModelFormValues(serverConfig);
             const primaryDirty =
               draft.pending.modelProvider ||
               draft.pending.model ||
@@ -243,7 +242,10 @@ export function useApplyBotSettings(queries: BotSettingsQueries) {
                 ? nextValues.model.fallbacks
                 : serverModel.fallbacks,
             });
-            const savedProviderConfig = normalizeProviderConfig(saved);
+            const savedProviderConfig = providerConfigAfterWrite(
+              saved,
+              serverConfig
+            );
             const savedModel = getModelFormValues(savedProviderConfig);
             if (draft.pending.modelProvider || draft.pending.model) {
               trackTlonbotSettingUpdated({
@@ -437,8 +439,9 @@ export function useApplyBotSettings(queries: BotSettingsQueries) {
         // Normalize like configQuery does so the cache and the committed
         // baseline match what a later refetch would yield.
         const savedConfig = normalizeTlonbotConfig(result.config);
-        const savedProviderConfig = normalizeProviderConfig(
-          result.providerConfig
+        const savedProviderConfig = providerConfigAfterWrite(
+          result.providerConfig,
+          providerConfigForMerge
         );
         const savedChat = toChatFormValues(savedConfig, savedProviderConfig);
         if (draft.pending.dmAllowlist) {

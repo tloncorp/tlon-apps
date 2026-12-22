@@ -61,6 +61,7 @@ tlon:
     - sur/steward/deputy.hoon
     - sur/steward/gateway.hoon
     - sur/steward/lens.hoon
+    - sur/steward/models.hoon
     - sur/steward/roster.hoon
     - sur/story.hoon
     # JSON codecs

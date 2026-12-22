@@ -30,6 +30,13 @@ lux_tests="tlon-notes-conformance tlon-completion-conformance tlon-hooks-publish
 # and ~nec in the same channel, as owner, guest or a ship that asks for access.
 three_tests="tlon-shared-channel-conformance tlon-owner-channel-conformance tlon-deferred-queue-conformance tlon-approval-commands-dm-conformance tlon-approval-commands-channel-conformance tlon-approval-commands-revoke-conformance tlon-approval-commands-group-conformance tlon-owner-listen-command-conformance"
 nec_tests="tlon-permissions-conformance $three_tests"
+# Scripts on ships of their own, ~bud as the bot and ~wes as its owner, both on
+# this checkout's %groups, so no other script runs against that build. They run
+# only when a PATTERN names them, never in a full or sharded run: the image's
+# %groups predates the models module, and committing this checkout's adds two
+# ship boots and two long desk commits. They can join the default run once the
+# image's %groups has the module.
+models_tests="tlon-models-conformance"
 
 # A group's test files, in the order the full run takes them: the offline tests, the
 # live scripts on ~zod, with ~lux as their peer, those on ~lux and those needing ~nec.
@@ -41,13 +48,14 @@ function tests
       for file in tests-js/*-conformance.mjs tests-js/conformance.mjs tests-js/reliability-soak.mjs
       do
         name=${file#tests-js/}
-        case " $lux_tests $nec_tests " in
+        case " $lux_tests $nec_tests $models_tests " in
           *" ${name%.mjs} "*) ;;
           *) echo "$file" ;;
         esac
       done ;;
     lux) for name in $lux_tests; do echo "tests-js/$name.mjs"; done ;;
     nec) for name in $nec_tests; do echo "tests-js/$name.mjs"; done ;;
+    models) for name in $models_tests; do echo "tests-js/$name.mjs"; done ;;
   esac
 }
 
@@ -73,7 +81,10 @@ fi
 # them alike; that also spreads the slow tlon- scripts, which sort together.
 function in_shard
 {
-  if [ -z "$shard" ] || [ "$shard_count" -eq 1 ]
+  if [ "$1" == "models" ]
+  then
+    [ -n "$pattern" ] && [ -z "$shard" ]
+  elif [ -z "$shard" ] || [ "$shard_count" -eq 1 ]
   then
     return 0
   elif [ "$1" != "zod" ]
@@ -109,6 +120,13 @@ then
       in_shard $group "$file" && echo "$group ${name%.test}"
     done
   done
+  if [ -z "$shard" ]
+  then
+    for name in $models_tests
+    do
+      echo "models $name (only when a PATTERN names it)"
+    done
+  fi
   exit 0
 fi
 
@@ -181,8 +199,10 @@ then
   echo "Building the desks..."
   { just build && just --justfile mcp/justfile build; } > "$logs/build.log" 2>&1 ||
     { echo "Failed to build the desks; see $logs/build.log"; exit 1; }
-  # The pill predates channel signatures. Only the owner needs the signer.
-  if [[ -z $pattern || tlon-approval-commands-channel-conformance =~ $pattern ]] && shard_has nec
+  # The pill predates channel signatures and the models module. Only the
+  # owner needs the signer; both models ships need the module.
+  if { [[ -z $pattern || tlon-approval-commands-channel-conformance =~ $pattern ]] && shard_has nec; } ||
+    { [[ -z $pattern || tlon-models-conformance =~ $pattern ]] && shard_has models; }
   then
     (cd "$repo" && just build) > "$logs/build-groups.log" 2>&1 ||
       { echo "Failed to build %groups; see $logs/build-groups.log"; exit 1; }
@@ -210,8 +230,8 @@ then
       $runtime volume create --label fakeship-base-cache=1 "$cache_vol" > /dev/null ||
       { echo "Failed to create base pier cache volume"; exit 1; }
     cache_mount="-v $cache_vol:/base-piers:ro"
-    need_zod= need_lux= need_nec=
-    for group in zod lux nec
+    need_zod= need_lux= need_nec= need_bud= need_wes=
+    for group in zod lux nec models
     do
       for file in $(tests "$group")
       do
@@ -226,12 +246,13 @@ then
               case " $three_tests " in
                 *" $name "*) need_zod=1 need_lux=1 ;;
               esac ;;
+            models) need_bud=1 need_wes=1 ;;
           esac
         fi
       done
     done
     cache_pids=
-    for ship in ${need_zod:+zod} ${need_lux:+lux} ${need_nec:+nec}
+    for ship in ${need_zod:+zod} ${need_lux:+lux} ${need_nec:+nec} ${need_bud:+bud} ${need_wes:+wes}
     do
       ensure_base_pier "$ship" > "$logs/base-pier-$ship.log" 2>&1 &
       cache_pids="$cache_pids $!"
@@ -854,10 +875,41 @@ then
     fi
   fi
 
+  models_matched=
+  for name in $models_tests
+  do
+    matches "$name" && models_matched="$models_matched $name"
+  done
+  if [ -n "$models_matched" ] && shard_has models
+  then
+    echo "Live tests on ~bud with ~wes as its owner"
+    if boot_ships bud 9193 wes 9194
+    then
+      [ -z "$pattern" ] || deploy bud wes
+      for ship in bud wes
+      do
+        (
+          pier=$piers/$ship
+          if [ ! -d "$pier/groups" ]; then mount_desk groups || exit 1; fi
+          sync_desk groups "$root/../../desk-out"
+        ) > "$logs/groups-$ship.log" 2>&1 ||
+          { echo "Failed to deploy %groups to ~$ship; see $logs/groups-$ship.log"; exit 1; }
+      done
+      use_ship bud 9193
+      use_peer wes 9194
+      for name in $models_matched
+      do
+        live "$name" "tests-js/$name.mjs" models
+      done
+    fi
+  fi
+
   if [ -z "$pattern" ]
   then
     stop_ship lux
     stop_ship nec
+    stop_ship bud
+    stop_ship wes
   fi
 fi
 
