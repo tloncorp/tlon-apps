@@ -852,7 +852,7 @@ function seedReferences(catalog = servicesCatalog) {
     [
       CODE_NOTE_ID,
       'A note with code',
-      `${paragraph}\n\n\`\`\`\nsources -> [1 raw log] -> [2 derived memory] -> [3 broker]\nsecond line\nthird line\nfourth line\n\`\`\``,
+      `> ${paragraph}\n\n\`\`\`\nsources -> [1 raw log] -> [2 derived memory] -> [3 broker]\nsecond line\nthird line\nfourth line\n\`\`\``,
     ],
   ]) {
     queryClient.setQueryData(

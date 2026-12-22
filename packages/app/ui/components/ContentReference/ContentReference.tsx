@@ -22,7 +22,7 @@ import {
   useState,
 } from 'react';
 import { Platform, View as RNView } from 'react-native';
-import { View, XStack, styled, useTheme } from 'tamagui';
+import { View, XStack, getTokenValue, styled, useTheme } from 'tamagui';
 
 import type { RootStackParamList } from '../../../navigation/types';
 import { useNavigation } from '../../contexts/navigation';
@@ -576,6 +576,9 @@ function NoteSnippet({ markdown, title }: { markdown: string; title: string }) {
   const { secondaryBackground } = useTheme();
   return (
     <View
+      // Each block brings its own $l of padding. Out to the card's edges, the
+      // text lines up with the title. `$-l` stays 12 on web, where `$l` is 10.
+      marginHorizontal={-getTokenValue('$l', 'space')}
       maxHeight={SNIPPET_MAX_HEIGHT}
       // As in ExpandableContent: on native, `hidden` would bound the content
       // being measured.

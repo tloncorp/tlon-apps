@@ -2429,20 +2429,22 @@ final class MessageRowMeasurer {
         if let body = content.text {
             text(body, style.body, color: theme.primaryText, maxLines: 6)
         } else if let blocks = content.blocks {
-            let node = contentBlocks(blocks, width: innerWidth, style: style)
+            // Out to the card's edges, so the blocks' own $l lines their text up
+            // with the title.
+            let node = contentBlocks(blocks, width: width, style: style)
             let height = min(node.height, 200)
             var children = [node]
             if node.height > height {
                 let fadeHeight: CGFloat = 48
                 children.append(RowNode(
                     y: height - fadeHeight,
-                    width: innerWidth,
+                    width: width,
                     height: fadeHeight,
                     content: .fade(theme.secondaryBackground)
                 ))
             }
             place(
-                RowNode(width: innerWidth, height: height, content: .box(fill: nil, radius: 0, clips: true), children: children),
+                RowNode(x: -space.l, width: width, height: height, content: .box(fill: nil, radius: 0, clips: true), children: children),
                 height: height
             )
         }
