@@ -1214,6 +1214,13 @@ export type GroupRoleDelete = {
   roleId: string;
 };
 
+export type GroupRoleAdmin = {
+  type: 'setRoleAdmin';
+  groupId: string;
+  roleIds: string[];
+  isAdmin: boolean;
+};
+
 export type GroupRoleEdit = {
   type: 'editRole';
   roleId: string;
@@ -1328,6 +1335,7 @@ export type GroupUpdate =
   | GroupRemoveMembersFromRole
   | GroupRoleAdd
   | GroupRoleDelete
+  | GroupRoleAdmin
   | GroupRoleEdit
   | GroupJoinRequest
   | GroupRevokeJoinRequests
@@ -1444,6 +1452,15 @@ export const toGroupsUpdate = (
       return null;
     }
     const rRole = roleData['r-role'];
+
+    if ('set-admin' in rRole || 'del-admin' in rRole) {
+      return {
+        type: 'setRoleAdmin',
+        roleIds: roleData.roles,
+        groupId,
+        isAdmin: 'set-admin' in rRole,
+      };
+    }
 
     if ('add' in rRole) {
       return {
@@ -1887,6 +1904,7 @@ export function toClientGroup(
       const data: db.GroupRole = {
         id: roleId,
         groupId: id,
+        isAdmin: group.admins.includes(roleId),
         ...toClientMeta(role), // v7 role IS the meta object
       };
       rolesById[roleId] = data;

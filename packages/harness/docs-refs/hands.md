@@ -177,6 +177,30 @@ data. Subscription sends an initial fact, allowing recovery after disconnection.
 Re-subscribe after a kick. Status reads emit no notification. Tlon uses this
 watch rather than polling publications.
 
+The same watch gives `%noun` `%models` when an event changes the default model
+or a session's own model, as `/model` names them: provider and model id, with
+Tlon Default as `basic`. The head compares the state before and after each
+event, so every path that changes a model gives it: `/model` and its catalog
+verdict, the resets, hosted settings and provisioning, ACP configuration, and
+creating or deleting a pinned session. A turn gives none, nor does a change
+that leaves every name as it was, such as one to fallbacks alone, nor an
+install or load; a hand reads the pins again when its watch is acknowledged,
+as after a restore. Read
+`/x/model-pins` (`noun`, `model-pins` in `sur/harness.hoon`) on each: the
+named default and each pinned session's own model, by session id. A session
+with no model of its own is not listed.
+
+A local `%harness-model` poke, `[id sid edit]` with `edit` `[%set
+model-choice]` or `[%clear ~]`, sets or clears one session's own model. Watch
+`/model-edits/<id>` first: the head answers in the poke's event with one
+`(each @t @t)`, `/model`'s reply or its refusal. It is evaluated as a `/model
+<provider>/<model>` or `/model default` in that session would be, and a
+provider `/model` would read as part of the model's name is refused. The model
+name is not checked against the provider's model list. The request is local
+only, like `%harness-cron`, and the hand that sends it decides who may ask.
+Only the new settings are recorded: no input, reply or reset, and a turn under
+way keeps the model it started with.
+
 Publications carry `version`, `effectId`, `inputId`, `binding`, `hand`, `address`,
 `sessionId`, `capability`, `kind`, `text`, `status`, `worker`, `externalId`, and
 `attempt`, chronological `receipts`, and owner `resolutions`. One terminal publication is created per executed

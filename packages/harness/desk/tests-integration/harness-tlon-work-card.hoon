@@ -18,6 +18,7 @@
   ?:  (lien path |=(part=@ta =(%authority part)))
     `!>(`hand-authority:adapter`[allowed ~])
   ?:  (lien path |=(part=@ta =(%admin part)))  `!>(allowed)
+  ?:  (lien path |=(part=@ta =(%main part)))  `!>(`(unit @t)`~)
   ?:  =(%$ (rear path))  `!>(&)
   `!>(|)
 ::  Load saved as ~zod and read the work card for input 0v4.

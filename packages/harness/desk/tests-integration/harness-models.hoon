@@ -82,6 +82,7 @@
   ^-  (unit vase)
   =/  parts=(list @ta)  path
   ?:  ?=([%gu @ %harness-tlon @ %$ ~] parts)  `!>(&)
+  ?:  ?=([%gx @ %harness-tlon @ %main @ %noun ~] parts)  `!>(`(unit @t)`~)
   ::  Telemetry is emitted only while the ship's log agent runs.
   ?:  ?=([%gu @ %logs @ %$ ~] parts)  `!>(&)
   ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] parts)

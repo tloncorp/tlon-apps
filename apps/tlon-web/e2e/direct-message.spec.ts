@@ -28,6 +28,9 @@ test('should test comprehensive direct message functionality between ~zod and ~t
 
   // ~ten receives the DM and accepts it
   await tenPage.reload();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible({
+    timeout: 15000,
+  });
   await expect(tenPage.getByTestId('ChannelListItem-~zod')).toBeVisible();
   await tenPage.getByTestId('ChannelListItem-~zod').click();
 

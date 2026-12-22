@@ -1,5 +1,5 @@
 import { da, render, tryParse, valid } from '@urbit/aura';
-import { Atom } from '@urbit/nockjs';
+import { Buffer } from 'buffer';
 
 import { createDevLogger } from '../lib/logger';
 import type {
@@ -115,13 +115,11 @@ export function pathToCite(path: string): ubc.Cite | undefined {
   return undefined;
 }
 
-//  encode the string as @t into url-safe format, using logic from +wood.
-//  for example, 'some Chars!' becomes '~.some.~43.hars~21.'
-//  this is equivalent to (scot %t string), and is url-safe encoding for
-//  arbitrary strings.
-//
+// A cord stores UTF-8 bytes in little-endian order. Atom.fromCord takes
+// only the low byte of each JS code unit, losing non-ASCII search terms.
 export function encodeString(string: string) {
-  return render('t', Atom.fromCord(string).number);
+  const hex = Buffer.from(string, 'utf8').reverse().toString('hex');
+  return render('t', hex ? BigInt('0x' + hex) : 0n);
 }
 
 export function idIsNest(id: string) {

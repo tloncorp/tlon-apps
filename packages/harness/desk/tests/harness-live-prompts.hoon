@@ -121,7 +121,7 @@
   =/  expected-est  (est-tokens:hp drive-view ~ log ~ %none)
   =/  saved-est  (est-tokens:hp resolved ~ log ~ %none)
   =/  result
-    (evaluate:cmd ['context' ''] resolved defaults ~ log live-tools & | |=(@t |))
+    (evaluate:cmd ['context' ''] resolved defaults ~ ~ log live-tools & | |=(@t |))
   %-  expect
   !>  ?&  (gth expected-est saved-est)
           ?=(^ (find (trip (cat 3 'Context estimate: ' (scot %ud expected-est))) (trip body.result)))
