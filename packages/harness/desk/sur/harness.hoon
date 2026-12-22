@@ -99,6 +99,9 @@
   ==
 +$  prompts  (map prompt-name @t)
 +$  model-choice  [provider=@t model=@t]
+::  The default model and each pinned session's own, as /model names them.
+::
++$  model-pins  [default=model-choice pins=(map session-id model-choice)]
 +$  hosted-preset  [primary=@t fallbacks=(list model-choice)]
 +$  model-contexts  (map @t [identity=@uvH windows=(map @t @ud)])
 ::  Remote, stateless Streamable HTTP MCP server. Headers are held in

@@ -127,6 +127,7 @@
         =/  before-workspace  workspace
         =/  before-notes  workspace-notes
         =/  before-sessions  sessions
+        =/  before-defaults  defaults
         =/  before-listed  listed-sessions:hc
         =/  before-hands  hands
         =/  before-schedules  schedules
@@ -197,6 +198,13 @@
           |(!=(before-hands hands) !=(before-sessions sessions) !=(before-schedules schedules))
         =?  cards  changed
           (snoc cards [%give %fact ~[/hand-events] %noun !>(%changed)])
+        ::  No one arm sees every model change, so the state before and after
+        ::  the event is compared.
+        =?  cards
+            ?|  !=((named:routing [url model]:before-defaults) (named:routing [url model]:defaults))
+                &(!=(before-sessions sessions) (pins-changed:hc before-sessions sessions))
+            ==
+          (snoc cards [%give %fact ~[/hand-events] %noun !>(%models)])
         ::  Every schedule write, including maintenance above, lands before
         ::  this comparison. The store holds at most 64 schedules, which
         ::  bounds how many rows a full snapshot carries.
@@ -598,6 +606,9 @@
       ::
           [%x %hand-index ~]
         ``noun+!>(hand-index)
+      ::
+          [%x %model-pins ~]
+        ``noun+!>(model-pins:hc)
       ::
           [%x %work-card @ ~]
         ``noun+!>((work-card:hc (slav %uv i.t.t.path)))
@@ -3867,6 +3878,38 @@
   ?~  log  ~
   ?:  ?=(%config-replaced -.i.log)  model.config.i.log
   $(log t.log)
+::  The model the newest settings record in .log chose, as /model names it.
+++  own-named
+  |=  log=(list event:h)
+  ^-  (unit model-choice:h)
+  (bind (own-model log) |=(own=model-settings:h (named:routing url.own model.own)))
+::  The default model and every pinned session's own, as /model names them.
+++  model-pins
+  ^-  model-pins:h
+  :-  (named:routing url.defaults model.defaults)
+  %-  ~(gas by *(map session-id:h model-choice:h))
+  %+  murn  ~(tap by sessions)
+  |=  [sid=session-id:h =session:h]
+  ^-  (unit [session-id:h model-choice:h])
+  (bind (own-named log.session) |=(=model-choice:h [sid model-choice]))
+::  Whether any session's own named model differs between .before and
+::  .after. A log that only grew, by events that record no settings, keeps
+::  it, and is not walked.
+++  pins-changed
+  |=  [before=(map session-id:h session:h) after=(map session-id:h session:h)]
+  ^-  ?
+  %+  lien  ~(tap in (~(uni in ~(key by before)) ~(key by after)))
+  |=  sid=session-id:h
+  =/  old  (~(get by before) sid)
+  =/  new  (~(get by after) sid)
+  =/  grown
+    ?.  &(?=(^ old) ?=(^ new))  ~
+    (delta:corpus-lib log.u.new log.u.old)
+  ?:  ?&  ?=(^ grown)
+          !(lien u.grown |=(=event:h ?=(%config-replaced -.event)))
+      ==
+    |
+  !=(?~(old ~ (own-named log.u.old)) ?~(new ~ (own-named log.u.new)))
 ::  The review's turn has ended, and its conversation goes with it: what is
 ::  kept is the decision. A turn whose review was withdrawn decides nothing.
 ++  proactive-settled
