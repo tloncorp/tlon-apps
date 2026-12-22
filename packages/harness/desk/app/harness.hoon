@@ -2666,7 +2666,8 @@
   =/  view  (memory-view sid (replay sid log.u.ses))
   =.  tools.config.view  (execution-tools sid tools.config.view)
   =/  window  ((window-for sid) config.view)
-  =/  used  (est-tokens:hp view (skills-visible sid skills) log.u.ses ~ %none)
+  =/  guide  (guide-form sid %turn tools.config.view)
+  =/  used  (est-tokens:hp view (skills-visible sid skills) log.u.ses ~ guide)
   `[used (input-budget:context window)]
 ::
 ++  work-card
