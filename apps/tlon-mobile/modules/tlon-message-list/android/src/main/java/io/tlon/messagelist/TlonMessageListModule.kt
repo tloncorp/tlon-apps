@@ -9,8 +9,7 @@ import expo.modules.kotlin.records.Record
 
 /**
  * The iOS module's interface, but for the message menu: on Android a held
- * message opens the app's own overlay. The app's chats don't use it yet
- * (isNativeMessageListAvailable).
+ * message opens the app's own overlay.
  */
 class TlonMessageListModule : Module() {
   override fun definition() = ModuleDefinition {
