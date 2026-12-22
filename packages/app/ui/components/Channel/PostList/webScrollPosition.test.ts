@@ -6,12 +6,22 @@ const VIEW = 500;
 
 /** A scroller of stacked rows that clamps and rounds as a browser does. */
 function createPage({ anchorsScrolling = true, ignoresFrameResize = false }) {
-  let top = 0;
+  /** The scroll position, which a list laid out from its end counts from there. */
+  let scrolled = 0;
   let view = VIEW;
   let rows: { id: string; height: number }[] = [];
   const elements = new Map<string, Element>();
   const contentHeight = () => rows.reduce((sum, row) => sum + row.height, 0);
-  const limit = () => Math.max(0, contentHeight() - view);
+  const content = { style: { marginBottom: '' } };
+  const scrollHeight = () =>
+    Math.max(
+      view,
+      contentHeight() + (parseFloat(content.style.marginBottom) || 0)
+    );
+  const limit = () => scrollHeight() - view;
+  /** How far down the content the view starts. */
+  const viewTop = () =>
+    position.laysOutFromEnd ? limit() + scrolled : scrolled;
   const offsetOf = (id: string) => {
     let offset = 0;
     for (const row of rows) {
@@ -32,8 +42,8 @@ function createPage({ anchorsScrolling = true, ignoresFrameResize = false }) {
           return above ? elementOf(above.id) : null;
         },
         getBoundingClientRect: () => ({
-          top: offsetOf(id) - top,
-          bottom: offsetOf(id) - top + (heightOf(id) ?? 0),
+          top: offsetOf(id) - viewTop(),
+          bottom: offsetOf(id) - viewTop() + (heightOf(id) ?? 0),
         }),
       } as unknown as Element);
     }
@@ -42,13 +52,16 @@ function createPage({ anchorsScrolling = true, ignoresFrameResize = false }) {
   const scroller = {
     style: { overflowAnchor: '' },
     get scrollTop() {
-      return top;
+      return scrolled;
     },
     set scrollTop(value: number) {
-      top = Math.min(limit(), Math.max(0, Math.round(value)));
+      const [least, most] = position.laysOutFromEnd
+        ? [-limit(), 0]
+        : [0, limit()];
+      scrolled = Math.min(most, Math.max(least, Math.round(value)));
     },
     get scrollHeight() {
-      return Math.max(view, contentHeight());
+      return scrollHeight();
     },
     get clientHeight() {
       return view;
@@ -60,13 +73,14 @@ function createPage({ anchorsScrolling = true, ignoresFrameResize = false }) {
     },
   };
   const scrolls: string[] = [];
-  const position = new WebScrollPosition(
+  const position: WebScrollPosition = new WebScrollPosition(
     scroller as unknown as HTMLElement,
+    content as unknown as HTMLElement,
     () => rows.map((row) => elementOf(row.id)),
     { anchorsScrolling, ignoresFrameResize }
   );
   const settle = () => {
-    scroller.scrollTop = top;
+    scroller.scrollTop = scrolled;
     position.onResize();
   };
   return {
@@ -74,8 +88,10 @@ function createPage({ anchorsScrolling = true, ignoresFrameResize = false }) {
     scroller,
     scrolls,
     elementOf,
-    fromEnd: () => limit() - top,
-    topOf: (id: string) => offsetOf(id) - top,
+    content,
+    viewTop,
+    fromEnd: () => contentHeight() - view - viewTop(),
+    topOf: (id: string) => offsetOf(id) - viewTop(),
     setRows(next: [string, number][]) {
       rows = next.map(([id, height]) => ({ id, height }));
       settle();
@@ -87,14 +103,19 @@ function createPage({ anchorsScrolling = true, ignoresFrameResize = false }) {
     /** The rows change and the reader scrolls before the browser lays out. */
     setRowsMidScroll(next: [string, number][], scrolledBy: number) {
       rows = next.map(([id, height]) => ({ id, height }));
-      scroller.scrollTop = top + scrolledBy;
+      scroller.scrollTop = scrolled + scrolledBy;
       position.onScroll();
       settle();
     },
+    /** The reader, or an animation, scrolls, and the list may still move. */
+    flingTo(next: number) {
+      scroller.scrollTop += next - viewTop();
+      position.onScroll();
+    },
     /** The reader, or an animation, scrolls. */
     scrollTo(next: number) {
-      scroller.scrollTop = next;
-      position.onScroll();
+      this.flingTo(next);
+      position.onScrollEnd();
     },
   };
 }
@@ -277,12 +298,59 @@ describe('WebScrollPosition', () => {
     const page = createPage({ anchorsScrolling: false });
     page.setRows(chat(10, 30));
     page.position.followEdge();
-    page.scrollTo(400);
+    page.flingTo(400);
     const before = page.topOf('m15');
     page.setRowsMidScroll(chat(0, 30), -40);
     expect(page.topOf('m15')).toBe(before + 40);
-    page.scrollTo(page.scroller.scrollTop - 40);
+    page.flingTo(page.viewTop() - 40);
     page.setRows(chat(0, 30, { 2: 300 }));
     expect(page.topOf('m15')).toBe(before + 80);
+  });
+
+  test('leaves the scroll position alone while a fling goes on', () => {
+    const page = createPage({ anchorsScrolling: false });
+    page.setRows(chat(10, 30));
+    page.position.followEdge();
+    page.flingTo(730);
+    const { scrollTop } = page.scroller;
+    const top = page.topOf('m18');
+    page.setRows(chat(0, 33, { 12: 260, 31: 180 }));
+    expect(page.topOf('m18')).toBe(top);
+    expect(page.scroller.scrollTop).toBe(scrollTop);
+
+    page.position.onScrollEnd();
+    expect(page.topOf('m18')).toBe(top);
+    expect(page.content.style.marginBottom).toBe('');
+  });
+
+  test('does not take the end a fling can reach for the newest message', () => {
+    const page = createPage({ anchorsScrolling: false });
+    page.setRows(chat(10, 30));
+    page.position.followEdge();
+    page.flingTo(1500);
+    page.setRows(chat(10, 33));
+    page.flingTo(1600);
+    page.position.onScrollEnd();
+    expect(page.fromEnd()).toBe(300);
+    expect(page.position.isFollowing).toBe(false);
+  });
+
+  test('waits above newer pages in a list laid out from its end', () => {
+    const page = createPage({ anchorsScrolling: false });
+    page.setRows(chat(10, 30));
+    page.position.followEdge();
+    page.position.followsEdge = false;
+    page.setRows(chat(10, 50));
+    expect(page.fromEnd()).toBe(2000);
+  });
+
+  test('follows the newest message in a list laid out from its end', () => {
+    const page = createPage({ anchorsScrolling: false });
+    page.setRows(chat(10, 30));
+    page.position.followEdge();
+    page.setRows(chat(0, 36, { 36: 900 }));
+    expect(page.fromEnd()).toBe(0);
+    page.setView(300);
+    expect(page.fromEnd()).toBe(0);
   });
 });

@@ -16,6 +16,10 @@ import { WebScrollPosition } from './webScrollPosition';
 
 const isWithinAnchorDistance = (distance: number) => distance < 100;
 const IS_FIREFOX = navigator.userAgent.includes('Firefox');
+// https://caniuse.com/css-overflow-anchor
+const ANCHORS_SCROLLING = CSS.supports('overflow-anchor', 'auto');
+// No scroll event for this long means the list has stopped.
+const SCROLL_END_MS = 150;
 // Keep the ChatMessageActions trigger from changing scroll height on hover.
 const rowStyle = { contain: 'layout' };
 
@@ -68,6 +72,8 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
     const scrollerContentContainerRef = useRef<HTMLDivElement>(null);
 
     const orderedData = orderedRows;
+    // See `WebScrollPosition`.
+    const laysOutFromEnd = anchorToEnd && !ANCHORS_SCROLLING;
 
     const hasInFlightPost = React.useMemo(
       () =>
@@ -108,6 +114,7 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
     const scrollHeight = useContentHeight(scrollerContentContainerRef.current);
     useBoundaryCallbacks({
       element: scrollerRef.current,
+      laysOutFromEnd,
       onEndReached,
       onEndReachedThreshold,
       onStartReached,
@@ -123,6 +130,7 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
           ? isWithinAnchorDistance
           : withinViewportRatioOfBoundary(onScrolledToBottomThreshold),
         side: 'bottom',
+        laysOutFromEnd,
       }
     );
     usePostListBottomCallbacks(insideScrolledToBottomBoundary, {
@@ -135,7 +143,7 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
         if (scrollerRef.current) {
           position.current?.letGo();
           scrollerRef.current.scrollTo({
-            top: 0,
+            top: laysOutFromEnd ? -scrollerRef.current.scrollHeight : 0,
             behavior: animated ? 'smooth' : 'instant',
           });
         }
@@ -186,6 +194,9 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
           style={{
             flex: 1,
             overflowY: scrollEnabled ? 'auto' : 'hidden',
+            ...(laysOutFromEnd
+              ? { display: 'flex', flexDirection: 'column-reverse' }
+              : null),
           }}
         >
           <div
@@ -193,6 +204,7 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
             style={{
               display: 'flex',
               minHeight: '100%',
+              flexShrink: 0,
               flexDirection: 'column',
               alignItems: 'stretch',
               justifyContent: anchorToEnd ? 'flex-end' : 'flex-start',
@@ -215,24 +227,15 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
 );
 PostListSingleColumn.displayName = 'PostListSingleColumn';
 
-function isElementScrolledNearTop(
+function distanceFromBoundary(
   element: HTMLElement,
-  isNearBoundary: (distance: number, viewportHeight: number) => boolean
-): boolean {
-  const distanceFromTop = element.scrollTop;
-  const viewportHeight = element.clientHeight;
-  const isNearTop = isNearBoundary(distanceFromTop, viewportHeight);
-  return isNearTop;
-}
-function isElementScrolledNearBottom(
-  element: HTMLElement,
-  isNearBoundary: (distance: number, viewportHeight: number) => boolean
-): boolean {
-  const distanceFromBottom =
-    element.scrollHeight - (element.scrollTop + element.clientHeight);
-  const viewportHeight = element.clientHeight;
-  const isNearBottom = isNearBoundary(distanceFromBottom, viewportHeight);
-  return isNearBottom;
+  side: 'top' | 'bottom',
+  laysOutFromEnd: boolean
+) {
+  const { scrollTop } = element;
+  const scrollable = element.scrollHeight - element.clientHeight;
+  const fromTop = laysOutFromEnd ? scrollable + scrollTop : scrollTop;
+  return side === 'top' ? fromTop : scrollable - fromTop;
 }
 
 /**
@@ -271,19 +274,22 @@ function useScrollBoundary(
   {
     isNearBoundary,
     side,
+    laysOutFromEnd,
   }: {
     isNearBoundary: (distance: number, viewportHeight: number) => boolean;
     side: 'top' | 'bottom';
+    laysOutFromEnd: boolean;
   }
 ) {
   const checkInsideBoundary = React.useCallback(() => {
     if (element == null) {
       return null;
     }
-    const check =
-      side === 'top' ? isElementScrolledNearTop : isElementScrolledNearBottom;
-    return check(element, isNearBoundary);
-  }, [element, side, isNearBoundary]);
+    return isNearBoundary(
+      distanceFromBoundary(element, side, laysOutFromEnd),
+      element.clientHeight
+    );
+  }, [element, side, isNearBoundary, laysOutFromEnd]);
 
   const [insideBoundary, setInsideBoundary] = React.useState(
     () => checkInsideBoundary() ?? false
@@ -324,10 +330,10 @@ function useWebScrollPosition({
     if (!scroller || !content) return;
     const position = new WebScrollPosition(
       scroller,
+      content,
       () => content.firstElementChild?.children ?? [],
       {
-        // https://caniuse.com/css-overflow-anchor
-        anchorsScrolling: CSS.supports('overflow-anchor', 'auto'),
+        anchorsScrolling: ANCHORS_SCROLLING,
         // Firefox triggers a mysterious scroll on the next keypress after the
         // list's height changes with the composer's, which would unstick it
         // from the bottom. Leaving it alone hides the end of the chat while
@@ -336,13 +342,19 @@ function useWebScrollPosition({
       }
     );
     positionRef.current = position;
-    const onScroll = () => position.onScroll();
+    let end: ReturnType<typeof setTimeout> | undefined;
+    const onScroll = () => {
+      position.onScroll();
+      clearTimeout(end);
+      end = setTimeout(() => position.onScrollEnd(), SCROLL_END_MS);
+    };
     scroller.addEventListener('scroll', onScroll, { passive: true });
     const observer = new ResizeObserver(() => position.onResize());
     observer.observe(scroller);
     observer.observe(content);
     return () => {
       observer.disconnect();
+      clearTimeout(end);
       scroller.removeEventListener('scroll', onScroll);
       positionRef.current = null;
     };
@@ -473,6 +485,7 @@ const KEY_TO_PASSTHROUGH_NEXT_INVOCATION = Symbol();
  */
 function useBoundaryCallbacks({
   element,
+  laysOutFromEnd,
   onEndReached,
   onEndReachedThreshold,
   onStartReached,
@@ -480,6 +493,7 @@ function useBoundaryCallbacks({
   scrollerContentKey,
 }: {
   element: HTMLElement | null;
+  laysOutFromEnd: boolean;
   onEndReached?: () => void;
   onEndReachedThreshold: number;
   onStartReached?: () => void;
@@ -500,6 +514,7 @@ function useBoundaryCallbacks({
   const [reachedStart, getReachedStart] = useScrollBoundary(element, {
     isNearBoundary: withinViewportRatioOfBoundary(onStartReachedThreshold),
     side: 'top',
+    laysOutFromEnd,
   });
   useEffect(() => {
     if (canLoadStart && getReachedStart()) {
@@ -540,6 +555,7 @@ function useBoundaryCallbacks({
   const [reachedEnd, getReachedEnd] = useScrollBoundary(element, {
     isNearBoundary: withinViewportRatioOfBoundary(onEndReachedThreshold),
     side: 'bottom',
+    laysOutFromEnd,
   });
   useEffect(() => {
     if (canLoadEnd && getReachedEnd()) {
