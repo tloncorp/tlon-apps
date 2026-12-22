@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query';
 import { nestToFlag } from '@tloncorp/api';
 import type {
   TlawnChannelGroups,
@@ -307,6 +308,43 @@ export const normalizeProviderConfig = (
   defaultModels: raw?.defaultModels,
   browserService: raw?.browserService === 'kernel' ? 'kernel' : 'steel',
 });
+
+// Writes return the owner's fleet preset. Each ship keeps its own resolved
+// Basic models while sharing the account's credentials and selections.
+export function providerConfigAfterWrite(
+  saved: TlawnProviderConfigInfo,
+  current: TlawnProviderConfigInfo
+): TlawnProviderConfigInfo {
+  const config = normalizeProviderConfig(saved);
+  const { defaultModels } = current;
+  if (!defaultModels) return config;
+  return {
+    ...config,
+    defaultModels,
+    models: config.models.map((entry) =>
+      entry.provider === BASIC_PROVIDER_ID
+        ? { ...entry, model: defaultModels.primaryModel }
+        : entry
+    ),
+  };
+}
+
+export async function updateProviderConfigCache(
+  client: QueryClient,
+  hostingUserId: string,
+  saved: TlawnProviderConfigInfo
+) {
+  const filter = { queryKey: ['tlonbot', 'provider-config', hostingUserId] };
+  // Invalidation only refetches active ships. A late inactive read could
+  // overwrite the saved credentials and mark the old result fresh.
+  await client.cancelQueries(filter);
+  client.setQueriesData<TlawnProviderConfigInfo>(
+    filter,
+    (current) => current && providerConfigAfterWrite(saved, current)
+  );
+  // Only a ship-specific read can pick up a changed internal override.
+  return client.invalidateQueries(filter);
+}
 
 export const hasProviderCredential = (
   config: TlawnProviderConfigInfo | undefined,
