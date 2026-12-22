@@ -399,6 +399,8 @@
     `!>(`(list notebook-summary:notes)`~[[[~lux %briefs] [41 'Briefs' ~lux ~2026.10.1 ~2026.10.1 ~lux] %private]])
   ?:  ?=([%gx @ %harness @ %cron-authority @ %noun ~] path)  `!>(&)
   ?:  ?=([%gx @ %harness @ %work-card @ %noun ~] path)  `!>(`(unit @t)`~)
+  ?:  ?=([%gx @ %harness @ %context-usage @ %noun ~] path)
+    `!>(`(unit [used=@ud budget=@ud])`~)
   ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
   ::  Context Lens reads these when it is on.
   ?:  ?=([%gx @ %harness @ %head @ %noun ~] path)
