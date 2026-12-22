@@ -667,18 +667,31 @@ function workspaceActivitySince() {
   );
 }
 
+/**
+ * Keeps a workspace's rows while the week they cover moves on an hour, so the
+ * chat showing them doesn't lose them for a moment.
+ */
+function sameWorkspaceRows(
+  rows: logic.WorkspaceActivityRow[] | undefined,
+  query: { queryKey: readonly unknown[] } | undefined,
+  groupId: string | null | undefined
+) {
+  return query?.queryKey[2] === groupId ? rows : undefined;
+}
+
 /** A workspace's activity rows over the last week, newest first. */
 export const useWorkspaceActivity = (groupId?: string | null) => {
   const depsKey = useKeyFromQueryDeps(db.getWorkspaceActivitySummary);
   const currentUserId = api.getCurrentUserId();
   const since = workspaceActivitySince();
-  const { data } = useQuery({
+  const { data = noWorkspaceActivity, isPending } = useQuery({
     enabled: !!groupId,
     queryKey: ['workspaceActivity', depsKey, groupId, since, currentUserId],
     queryFn: () =>
       loadWorkspaceActivity({ groupId: groupId ?? '', since, currentUserId }),
+    placeholderData: (rows, query) => sameWorkspaceRows(rows, query, groupId),
   });
-  return data ?? noWorkspaceActivity;
+  return { data, isPending };
 };
 
 const noWorkspaceActivity: logic.WorkspaceActivityRow[] = [];
@@ -691,9 +704,10 @@ const noWorkspaceActivity: logic.WorkspaceActivityRow[] = [];
 export const useWorkspaceItemActivity = (groupId?: string | null) => {
   const depsKey = useKeyFromQueryDeps(db.getWorkspaceActivityItems);
   const since = workspaceActivitySince();
-  const { data } = useQuery({
+  const { data = noWorkspaceActivity, isPending } = useQuery({
     enabled: !!groupId,
     queryKey: ['workspaceItemActivity', depsKey, groupId, since],
+    placeholderData: (rows, query) => sameWorkspaceRows(rows, query, groupId),
     queryFn: async () => {
       const { files, notes, missingNotes } = await db.getWorkspaceActivityItems(
         {
@@ -711,7 +725,7 @@ export const useWorkspaceItemActivity = (groupId?: string | null) => {
       ]);
     },
   });
-  return data ?? noWorkspaceActivity;
+  return { data, isPending };
 };
 
 /**

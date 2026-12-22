@@ -60,7 +60,7 @@ export function useWorkspacePreview(group: db.Group): WorkspacePreview | null {
       (channel) =>
         channel.id !== mainChat.id && (channel.unread?.count ?? 0) > 0
     );
-  const rows = store.useWorkspaceActivity(
+  const { data: rows } = store.useWorkspaceActivity(
     mayEndInLine || hasUnreadElsewhere ? group.id : null
   );
   const unreads = store.useWorkspaceUnreads(
