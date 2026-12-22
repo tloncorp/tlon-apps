@@ -326,6 +326,7 @@ function BareChatInput(
     showWayfindingTooltip,
     showBotMentionTooltip,
     slashCommandManifest,
+    beforeSend,
     sendPostFromDraft,
   }: MessageInputProps,
   ref: ForwardedRef<DraftInputHandle>
@@ -1606,6 +1607,7 @@ function BareChatInput(
 
   return (
     <MessageInputContainer
+      beforeSend={beforeSend}
       onPressSend={handleSend}
       setShouldBlur={setShouldBlur}
       containerHeight={MESSAGE_INPUT_CONTAINER_HEIGHT}
