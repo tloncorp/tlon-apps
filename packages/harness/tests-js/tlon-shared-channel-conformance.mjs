@@ -122,9 +122,9 @@ try {
   const before = await model(sid)
   await command(guest, '/model other-model', /Only the owner can change this conversation/)
   assert.equal(await model(sid), before, 'a guest\'s /model leaves the channel session\'s model')
-  await command(owner, '/model other-model', /Model set to: .*other-model/)
-  assert.equal(await model(sid), 'other-model', 'the owner\'s /model changes it')
-  console.log('PASS a guest cannot change the shared channel\'s model; the owner can')
+  await command(owner, '/model other-model', /Model unchanged\..*custom models cannot be listed here\./)
+  assert.equal(await model(sid), before, 'the shared model survives an unverifiable choice')
+  console.log('PASS only the owner reaches model validation in a shared channel')
 
   // Owner first: the owner's tools do not leak into the guest's turn after it.
   const parent = await speak(owner, 'owner2')

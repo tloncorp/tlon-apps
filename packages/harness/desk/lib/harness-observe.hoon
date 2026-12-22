@@ -624,7 +624,7 @@
   |=  [log=(list event:h) req=@ud]
   ^-  [reason=@t before=@ud]
   =|  plan=(unit compaction-plan:h)
-  =|  overflow=?
+  =/  overflow=?  |
   |-
   ?~  log
     =/  reason=@t
