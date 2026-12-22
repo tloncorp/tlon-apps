@@ -24,6 +24,8 @@ if [ ! -d "$DIST" ] || [ -z "$(ls -A "$DIST" 2>/dev/null)" ]; then
   exit 1
 fi
 
+"$REPO/.github/helpers/check-glob-names.sh" "$DIST"
+
 if ! docker info >/dev/null 2>&1; then
   echo "error: docker daemon not reachable — start Docker Desktop and retry" >&2
   exit 1
