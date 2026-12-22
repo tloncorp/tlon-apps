@@ -45,14 +45,28 @@ test('production build loads without runtime errors', async ({
   );
   expect(manifest.ok()).toBe(true);
   const assets = await manifest.text();
-  expect(assets).toMatch(/assets\/BucketsLiveChannel-[\w-]+\.js/);
-  expect(assets).toMatch(/assets\/HighlightedCode-[\w-]+\.js/);
+  // The app shell can answer a missing chunk with HTTP 200 and HTML.
+  // Check the actual responses as well as the service worker manifest.
+  for (const [pattern, contentType] of [
+    [/assets\/bucketslivechannel-[a-z0-9]+\.js/, 'javascript'],
+    [/assets\/bucketslivechannel-[a-z0-9]+\.css/, 'text/css'],
+    [/assets\/bucketslivefile-[a-z0-9]+\.js/, 'javascript'],
+    [/assets\/highlightedcode-[a-z0-9]+\.js/, 'javascript'],
+  ] as const) {
+    const path = assets.match(pattern)?.[0];
+    if (!path) throw new Error('Missing deferred asset for ' + pattern);
+    const response = await page.request.get(
+      new URL('/apps/groups/' + path, page.url()).href
+    );
+    expect(response.ok(), path).toBe(true);
+    expect(response.headers()['content-type'], path).toContain(contentType);
+  }
   expect(
     await page.evaluate(() =>
       performance
         .getEntriesByType('resource')
         .some(({ name }) =>
-          /\/(BucketsLiveChannel|HighlightedCode)-/.test(name)
+          /\/(bucketslivechannel|highlightedcode)-/.test(name)
         )
     )
   ).toBe(false);
@@ -61,7 +75,7 @@ test('production build loads without runtime errors', async ({
   // Chromium should load SQLite in a dedicated worker.
   const databaseWorker = page
     .workers()
-    .find((worker) => worker.url().includes('webDb.worker'));
+    .find((worker) => worker.url().includes('webdb.worker'));
   expect(databaseWorker).toBeDefined();
   expect(
     await databaseWorker!.evaluate(() =>
@@ -91,7 +105,7 @@ test('loads the phone picker on demand from the profile', async ({
     page.evaluate(() =>
       performance
         .getEntriesByType('resource')
-        .some(({ name }) => name.includes('/PhoneNumberInput-'))
+        .some(({ name }) => name.includes('/phonenumberinput-'))
     );
   expect(await pickerLoaded()).toBe(false);
   await page.getByTestId('AvatarNavIcon').click();
