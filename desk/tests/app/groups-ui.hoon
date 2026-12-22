@@ -6,7 +6,7 @@
 ::    slots they already occupy and leaving every omitted pin fixed in place.
 ::
 /-  u=ui, co=contacts
-/+  *test-agent
+/+  *test-agent, logs
 /=  groups-ui-agent  /app/groups-ui
 |%
 ++  my-agent  %groups-ui
@@ -118,8 +118,11 @@
   ;<  cards=(list card:agent:gall)  bind:m
     (do-agent /retired-public-pages [our.bowl %contacts] [%poke-ack `~])
   =/  expected=(list card:agent:gall)
-    ~[[%pass /retired-public-pages %arvo %b %wait (add now.bowl ~s30)]]
-  (ex-equal !>(expected) !>((pass-cards cards)))
+    :~  [%pass /retired-public-pages %arvo %b %wait (add now.bowl ~s30)]
+        %-  ~(fail logs bowl /logs)
+        [%info ~['retired public pages cleanup nacked; retrying'] ~ ~]
+    ==
+  (ex-equal !>((sy expected)) !>((sy (pass-cards cards))))
 ::
 ++  test-retirement-disconnects-after-binding-ack
   %-  eval-mare

@@ -78,6 +78,7 @@ try {
   await invoke('edit_hook', { hook_id, revision: '0v0', title: slug, confirm: hook_id }, 'error')
   const source = template.on_post_add_example
   await invoke('edit_hook', { hook_id, revision: detail.hook.revision, source, confirm: hook_id }, 'read')
+  await invoke('send_channel', { channel, text: `${slug} hook-trigger` })
   await until('hook produces a real native reaction', async () => JSON.stringify(await scry(`channels/v5/${channel}/posts/newest/20/post`)).includes('ok'))
   detail = await invoke('get_hook', { hook_id }, 'read')
   await invoke('edit_hook', { hook_id, revision: detail.hook.revision, source: 'this is not hoon', confirm: hook_id }, 'error')

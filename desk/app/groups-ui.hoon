@@ -1,6 +1,6 @@
 /-  u=ui, gv=groups-ver, c=chat, cv=chat-ver, d=channels, dv=channels-ver,
     a=activity, av=activity-ver, b=buckets, co=contacts
-/+  default-agent, dbug, verb, vita-client, hutils=http-utils
+/+  default-agent, dbug, verb, vita-client, hutils=http-utils, logs
 ::  performance, keep warm
 ^-  agent:gall
 =>
@@ -533,10 +533,14 @@
     [%contact ~]  cor
     [%vita-toggle ~]  cor
     [%set-activity ~]  cor
+    [%logs ~]  cor
     [%retired-public-pages ~]
       ?>  ?=(%poke-ack -.sign)
       ?~  p.sign  cor(retired-public-pages-cleaned &)
-      ~&  %groups-ui-retired-public-pages-cleanup-retrying
+      =.  cor
+        %-  emit
+        %-  ~(fail logs bowl /logs)
+        [%info ~['retired public pages cleanup nacked; retrying'] u.p.sign ~]
       (emit %pass /retired-public-pages %arvo %b %wait (add now.bowl ~s30))
   ==
 ::
