@@ -20,6 +20,55 @@ describe.each(['react-native.js', 'react-native.mjs'])(
     // Execute that section of the installed bundle so these tests cover the
     // pnpm patch, without loading React Native's renderer in Node.
     const source = readFileSync(path.join(packageDirectory, bundle), 'utf8');
+    it('repositions the full suffix when a tall row is measured during a fling', () => {
+      const begin = source.indexOf('function updateItemPositions(');
+      const stop = source.indexOf('// src/core/viewability.ts', begin);
+      expect(begin).toBeGreaterThanOrEqual(0);
+      expect(stop).toBeGreaterThan(begin);
+      const data = Array.from({ length: 70 }, (_, index) => String(index));
+      const height = 100;
+      const tallHeight = 14000;
+      const positions = data.map((_, index) => height * index);
+      const sizesKnown = new Map(data.map((key) => [key, height]));
+      sizesKnown.set(data[0], tallHeight);
+      const updateTotalSize = vi.fn();
+      const updatePositions = runInNewContext(
+        source.slice(begin, stop) + '\nupdateItemPositions',
+        {
+          IS_DEV: false,
+          Platform: { OS: 'android' },
+          peek$: (_ctx: unknown, key: string) => (key === 'numColumns' ? 1 : 0),
+          updateTotalSize,
+        }
+      );
+      updatePositions(
+        {
+          positionListeners: new Set(),
+          state: {
+            columns: [],
+            columnSpans: [],
+            idCache: data,
+            indexByKey: new Map(data.map((key, index) => [key, index])),
+            minIndexSizeChanged: 0,
+            positions,
+            props: { data },
+            sizesKnown,
+          },
+        },
+        false,
+        {
+          doMVCP: false,
+          scrollBottomBuffered: 1200,
+          scrollVelocity: 1,
+          startIndex: 0,
+        }
+      );
+      expect(positions.slice(1)).toEqual(
+        data.slice(1).map((_, index) => tallHeight + height * index)
+      );
+      expect(updateTotalSize).toHaveBeenCalledOnce();
+    });
+
     const start = source.indexOf('// src/core/checkFinishedScroll.ts');
     const end = source.indexOf('// src/core/doScrollTo.native.ts', start);
     if (start < 0 || end < 0) {
