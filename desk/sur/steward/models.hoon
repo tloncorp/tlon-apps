@@ -87,5 +87,53 @@
   $%  [%set =ship =models]
       [%gone =ship]
   ==
+::  $entry: one model a provider lists
+::
+::    .id: the model id within its provider, as an edit names it
+::    .name: the provider's name for it, '' for none
+::    .price: what the provider charges per token, as it writes the
+::      numbers, when it says
+::
++$  entry  [id=@t name=@t price=(unit [prompt=@t completion=@t])]
+::  $listing: one provider's models, in the provider's order
+::
+::    .partial: the bot left some out to stay under the cap
+::    .zdr: only models that meet zero data retention are listed
+::
++$  listing  [models=(list entry) partial=? zdr=?]
+::  $offer: what one conversation can be switched to
+::
+::    .providers: the providers whose models can be listed for it
+::    .zdr: zero data retention applies to it
+::
++$  offer  [providers=(list @t) zdr=?]
+::  $inquiry: a read about one conversation, named by its address
+::
++$  inquiry
+  $%  [%providers address=@t]
+      [%models provider=@t address=@t]
+  ==
+::  $problem: why a read was not answered
+::
+::    %refused: the harness turned it down, as .message says
+::    %unavailable: no answer could be had: no harness took it, or the
+::      bot did not take the watch
+::    %invalid: the answer was over the limits
+::
++$  problem  ?(%refused %unavailable %invalid)
+::  $catalog: the answer to one inquiry
+::
++$  catalog
+  $%  [%providers =offer]
+      [%models provider=@t =listing]
+      [%error type=problem message=@t]
+  ==
+::  $question: an inquiry handed to the bot's harness, with the read's id
+::  and the owner that asked
+::
++$  question  [id=request-id requester=ship =inquiry]
+::  $reply: the harness's answer to question .id, local only
+::
++$  reply  [id=request-id =catalog]
 ++  v1  .
 --
