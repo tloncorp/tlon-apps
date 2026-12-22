@@ -3,7 +3,8 @@
 ::    serves an api endpoint at /apps/groups/~/fetch, with the mode in the
 ::    path, and the target as an @uw-encoded url string:
 ::
-::      /apps/groups/~/fetch/meta/[@uw-url]  metadata parsed from the page
+::      /apps/groups/~/fetch/meta/[@uw-url]   metadata parsed from the page
+::      /apps/groups/~/fetch/image/[@uw-url]  a raster image's bytes
 ::
 ::    a browser cannot make these requests itself, because the target does
 ::    not send CORS headers. the ship fetches on the client's behalf and
@@ -15,8 +16,13 @@
 ::    cached, and redirects are resolved here rather than by iris, so that
 ::    we can detect loops -- see the proof above +on-poke.
 ::
-::    new modes (oembed is next) follow the same shape: fetch, parse, and
-::    return our own json.
+::    %image fetches a url that must be a raster image, and returns its
+::    bytes under headers we set ourselves. nothing from the caller's
+::    request goes upstream, and nothing from upstream's headers comes
+::    back. svg is refused, because it can carry script. not cached.
+::
+::    new modes (oembed is next) follow the same shape: fetch, check or
+::    parse, and return content we vouch for -- never a relay.
 ::
 ::    this agent is NOT the outbound half of the hook layer, and the two
 ::    should not be merged later. that path talks to *our own* services,
@@ -36,9 +42,10 @@
 ::
 ::  $mode: what the caller wants back
 ::
-::    .meta: metadata parsed out of the page
+::    .meta:  metadata parsed out of the page
+::    .image: a raster image's bytes
 ::
-+$  mode  ?(%meta)
++$  mode  ?(%meta %image)
 ::
 ::  $target: a mode and the url it applies to
 ::
@@ -73,6 +80,27 @@
   ==
 ::
 ++  cache-time  ~m5
+::  +max-image: cap on an %image body we will hand back
+::
+::    iris hands us the whole body at once, so this cannot stop the ship
+::    from *fetching* something huge -- only from passing it on to eyre.
+::
+++  max-image  ^~((mul 10 (bex 20)))  ::  10MiB
+++  max-image-hops  5
+::  +image-types: the content types %image will hand back
+::
+::    raster only. svg is an image type, but it is also a document that
+::    can run script, so it never qualifies.
+::
+++  image-types
+  ^~  %-  silt
+  ^-  (list @t)
+  :~  'image/png'
+      'image/jpeg'
+      'image/gif'
+      'image/webp'
+      'image/avif'
+  ==
 ++  user-agent  'chrome/123.0.0.0'  ::  fallback user-agent string
 ::  +private-ip: is this v4 address one we refuse to fetch from?
 ::
@@ -196,6 +224,31 @@
     [?-(met %head %'HEAD', %get %'GET') url hes ~]
   ::TODO  would we be fine with iris handling redirects for us?
   [%pass /meta/(scot %t url)/(crip ~(rend co %blob hes))/[met] %arvo %i %request request redirects=0 retries=3]
+::
+::  +fetch-image: issue an %image request
+::
+::    a plain GET carrying nothing of the caller's. iris follows no
+::    redirects, so each hop comes back here and passes the address guard.
+::
+++  fetch-image
+  |=  [eid=@ta hops=@ud url=@t]
+  ^-  card
+  =/  =request:http
+    [%'GET' url ~[['accept' 'image/*'] ['user-agent' user-agent]] ~]
+  [%pass /image/[eid]/(scot %ud hops)/(scot %t url) %arvo %i %request request redirects=0 retries=3]
+::  +image-refused: answer an %image request with an error status
+::
+++  image-refused
+  |=  [eid=@ta cod=@ud why=@t]
+  ^-  (list card)
+  (spout:hutils eid [cod ~] `(as-octs:mimes:html why))
+::  +image-type: the bare, lowercased media type of a content-type value
+::
+++  image-type
+  |=  typ=@t
+  ^-  @t
+  =/  t=tape  (cass (trip typ))
+  (crip (scag (fall (find ";" t) (lent t)) t))
 ::
 ++  extract-data
   |=  $:  url=@t
@@ -458,8 +511,9 @@
     ::
     =/  route=(unit [=mode raw=@ta])
       ?+  site  ~
-        [%fetch %meta @ ~]  `[%meta i.t.t.site]
-        [%metagrab @ ~]     `[%meta i.t.site]
+        [%fetch %meta @ ~]   `[%meta i.t.t.site]
+        [%fetch %image @ ~]  `[%image i.t.t.site]
+        [%metagrab @ ~]      `[%meta i.t.site]
       ==
     ?~  route
       [(spout:hutils id [404 ~] `(as-octs:mimes:html 'bad path')) this]
@@ -475,6 +529,11 @@
     ?^  why=(unsafe-target u.target)
       =.  msg  u.why
       bad-req
+    ?:  ?=(%image mode.u.route)
+      ?.  =(%'GET' method.request)
+        =.  msg  'image fetches are GET only'
+        bad-req
+      [[(fetch-image id 0 u.target)]~ this]
     ::TODO  special-case x.com/twitter.com links
     ::TODO  deduplicate with +on-arvo somehow?
     |-
@@ -542,6 +601,47 @@
     %-  (tell:l %error 'failed to eyre-bind' i.t.t.wire ~)
     %-  (slog dap.bowl 'failed to eyre-bind' ~)
     [~ this]
+  ::
+  ::  %image: follow redirects through the guard, then check the type
+  ::
+      [%image @ @ @ ~]
+    =/  eid=@ta   i.t.wire
+    =/  hops=@ud  (slav %ud i.t.t.wire)
+    =/  url=@t    (slav %t i.t.t.t.wire)
+    =.  url.log  `url
+    ?>  ?=([%iris %http-response *] sign)
+    =*  res  client-response.sign
+    ?.  ?=(%finished -.res)
+      [(image-refused eid 502 'upstream request did not finish') this]
+    =*  cod  status-code.response-header.res
+    ?:  &((gte cod 300) (lth cod 400))
+      ?~  loc=(get-header:http 'location' headers.response-header.res)
+        [(image-refused eid 502 'redirect without a location') this]
+      =/  nex  (expand-url:mg url u.loc)
+      ?^  why=(unsafe-target nex)
+        %-  (tell:l %warn 'unsafe image redirect' nex ~)
+        [(image-refused eid 400 u.why) this]
+      ?:  (gte hops max-image-hops)
+        [(image-refused eid 502 'too many redirects') this]
+      [[(fetch-image eid +(hops) nex)]~ this]
+    ?.  =(200 cod)
+      [(image-refused eid 502 'upstream did not answer 200') this]
+    ?~  full-file.res
+      [(image-refused eid 502 'upstream sent no body') this]
+    =/  typ  (image-type type.u.full-file.res)
+    ?.  (~(has in image-types) typ)
+      [(image-refused eid 415 'not a raster image') this]
+    ?:  (gth p.data.u.full-file.res max-image)
+      %-  (tell:l %warn 'oversized image' ~)
+      [(image-refused eid 413 'image too large') this]
+    :_  this
+    %+  spout:hutils  eid
+    :_  `data.u.full-file.res
+    :-  200
+    :~  ['content-type' typ]
+        ['x-content-type-options' 'nosniff']
+        ['content-security-policy' 'sandbox']
+    ==
   ::
   ::  %meta: resolve redirects ourselves, then parse
   ::

@@ -11,15 +11,19 @@ A **mode** is what the caller wants back from the same URL. It is part of the ca
 | Mode | Behaviour | Cached |
 |------|-----------|--------|
 | `%meta` | Issues its own `HEAD` (escalating to `GET` for html), parses the body via `/lib/metagrab`, returns JSON metadata. | yes, `~m5` |
+| `%image` | Issues a plain `GET` carrying nothing of the caller's, follows up to 5 redirects through the address guard, and returns the body only if it is a raster image (`png`, `jpeg`, `gif`, `webp`, `avif`) of at most 10MiB, under headers it sets itself. | no |
 
-New modes follow the same shape: fetch, parse, return our own JSON. oEmbed is next (for providers like Twitter that the client cannot reach because of CORS), fetched from an allowlisted set of providers.
+New modes follow the same shape: fetch, then check or parse, and return content `%fetch` vouches for. oEmbed is next (for providers like Twitter that the client cannot reach because of CORS), fetched from an allowlisted set of providers.
 
-**Why there is no raw mode.** `%dumb-proxy` relayed upstream responses mostly as-is, and no client used it. A general relay serves attacker-choosable content from the ship's origin, which is a long tail of hazards: cookies set on the ship, scripts running as the ship, HSTS pinning, the caller's credentials and network identity forwarded upstream, redirects bouncing the browser. Each is closable, but the next always appears. A mode that parses and re-emits needs none of that.
+**Why there is no raw mode.** `%dumb-proxy` relayed upstream responses mostly as-is, and no client used it. A general relay serves attacker-choosable content from the ship's origin, which is a long tail of hazards: cookies set on the ship, scripts running as the ship, HSTS pinning, the caller's credentials and network identity forwarded upstream, redirects bouncing the browser. Each is closable, but the next always appears. A mode that parses and re-emits needs none of that, and neither does `%image`: no caller header goes upstream, no upstream header comes back, and only types that cannot run script are returned.
+
+`%image` exists for web uploads of pasted image links (TLON-6047): when a host sends no CORS headers, the browser cannot read the bytes to resize and upload them, so it reads them from the ship instead.
 
 ## endpoints
 
 ```
 /apps/groups/~/fetch/meta/[@uw-url]   %meta
+/apps/groups/~/fetch/image/[@uw-url]  %image
 ```
 
 The target is an `@uw`-encoded URL string, as it was for `%metagrab`.
@@ -33,6 +37,8 @@ The legacy binding is also served, so that clients which have not moved to `/fet
 The client itself still calls `/metagrab` (`base.metagrab` in the request registry), because that path works on desks before and after `%fetch`; moving it to `/fetch/meta` needs a guarded registry entry. The binding can be dropped once no client uses it; only its `%connect` card in `+on-init` and one line of route dispatch in `+on-poke` change.
 
 `/apps/groups/~/proxy` is not bound by `%fetch`. It stays with the suspended `%dumb-proxy`, so requests there fail.
+
+`%image` answers `200` with the bytes and exactly `content-type` (the bare upstream media type), `x-content-type-options: nosniff` and `content-security-policy: sandbox`. Refusals: `400` for a guarded target or redirect hop, `415` for any other type (SVG included: it is a document that can run script), `413` over 10MiB, `502` for an upstream failure, non-200, or too many redirects. Like `%meta`, it is GET only.
 
 `%meta` responses are JSON: `fetched_at`, `status`, and a `result` whose shape depends on the status. A `%200` carries either `{type: 'page', ...buckets}` or `{type: 'file', mime, size}`. See `+give-response`.
 
@@ -93,7 +99,9 @@ Two practical consequences:
 
 There is no request timeout: iris's `outbound-config` only has `redirects` and `retries`, so we cannot set one even though we would like to. This is inherited from both predecessors.
 
-`redirects` does matter. Iris follows 301, 303 and 307 itself while redirects remain, and it does so without our address guard, so `%meta` sends `redirects=0`, follows redirects itself, and checks every hop.
+`redirects` does matter. Iris follows 301, 303 and 307 itself while redirects remain, and it does so without our address guard, so both modes send `redirects=0`, follow redirects themselves, and check every hop.
+
+`%image` holds the whole body in one event, so each fetch writes it to the event log. The 10MiB cap bounds that, but it is a cost per paste, not free.
 
 ## what this agent is not
 
