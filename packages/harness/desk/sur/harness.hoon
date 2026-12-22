@@ -102,6 +102,11 @@
 ::  The default model and each pinned session's own, as /model names them.
 ::
 +$  model-pins  [default=model-choice pins=(map session-id model-choice)]
+::  A local request to set or clear one session's own model, answered with
+::  a (each @t @t) on /model-edits/<id>: /model's reply, or its refusal.
+::
++$  model-edit  $%([%set =model-choice] [%clear ~])
++$  model-request  [id=@t sid=session-id edit=model-edit]
 +$  hosted-preset  [primary=@t fallbacks=(list model-choice)]
 +$  model-contexts  (map @t [identity=@uvH windows=(map @t @ud)])
 ::  Remote, stateless Streamable HTTP MCP server. Headers are held in

@@ -477,6 +477,13 @@
         :_  this(state new.handled)
         %+  snoc  cards.handled
         [%give %fact ~[/crons/[id.request]] %noun !>(result.handled)]
+          %harness-model
+        ?>  =(src.bowl our.bowl)
+        =/  request  !<(model-request:h vase)
+        =/  handled  (model-edit:hc [sid edit]:request)
+        :_  this(state new.handled)
+        %+  snoc  cards.handled
+        [%give %fact ~[/model-edits/[id.request]] %noun !>(result.handled)]
           %harness-tool
         ?>  =(src.bowl our.bowl)
         =/  request  !<(tool-request:adapter vase)
@@ -559,6 +566,7 @@
       [%session @ ~]  `this
       [%hands @ ~]  `this
       [%crons @ ~]  `this
+      [%model-edits @ ~]  `this
       [%hosted @ ~]  `this
       [%tools @ ~]  `this
     ==
@@ -8093,6 +8101,43 @@
         (record-all sid session ~[[%config-replaced own(model `after)]])
       =.  sessions  (~(put by sessions) sid session)
       $(remaining t.remaining, cards (weld cards recorded))
+::  +model-edit: set or clear .sid's own model as /model would there, and
+::  give /model's reply or refusal. Only the settings are recorded: no
+::  input, reply or reset, and nothing is driven, so a turn under way keeps
+::  its model. A provider /model would read as part of the model's name is
+::  refused here.
+::
+++  model-edit
+  |=  [sid=session-id:h edit=model-edit:h]
+  ^-  [result=(each @t @t) cards=(list card) new=_state]
+  =/  session  (~(get by sessions) sid)
+  ?~  session  [[%| 'This conversation does not exist.'] ~ state]
+  =/  arg=(each @t @t)
+    ?-  -.edit
+      %clear  [%& 'default']
+        %set
+      =*  choice  model-choice.edit
+      ?:  =('' (endpoint:routing provider.choice))
+        [%| (cat 3 'Unknown provider: ' provider.choice)]
+      [%& (rap 3 provider.choice '/' model.choice ~)]
+    ==
+  ?:  ?=(%| -.arg)  [arg ~ state]
+  =/  view  (replay sid log.u.session)
+  =/  result
+    %:  run:command
+      ['model' p.arg]
+      view
+      defaults
+      (main-model sid)
+      (source-zdr sid log.u.session)
+      credential-saved
+    ==
+  ?~  config.result  [[%| body.result] ~ state]
+  ?:  =(u.config.result own.view)  [[%& body.result] ~ state]
+  =/  [recorded=(list card) =session:h]
+    (record-all sid u.session ~[[%config-replaced u.config.result]])
+  =.  sessions  (~(put by sessions) sid session)
+  [[%& body.result] recorded state]
 ::  Put every conversation that may follow the default model back on it, as
 ::  /model default in each would, keeping its stored instructions and tools.
 ::  Nothing is driven: a turn under way keeps the settings it started with.
