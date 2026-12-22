@@ -4,13 +4,19 @@ import {
   useConversationPresence,
 } from '@tloncorp/shared/store';
 import { formatCount } from '@tloncorp/shared/utils';
-import { Text } from '@tloncorp/ui';
+import { Icon, Text, View } from '@tloncorp/ui';
 import { useState } from 'react';
 import { useReducedMotion } from 'react-native-reanimated';
-import { Tooltip, getTokenValue, useTheme } from 'tamagui';
+import { Tooltip, XStack, getTokenValue, styled, useTheme } from 'tamagui';
 
 import { useContact } from '../../contexts/appDataContext';
 import { DEFAULT_MESSAGE_INPUT_HEIGHT } from './MessageInputBase';
+
+const TooltipLabel = styled(Text, {
+  size: '$label/m',
+  color: '$secondaryText',
+  trimmed: false,
+});
 
 export function DmContextGauge({ channelId }: { channelId: string }) {
   const contact = useContact(channelId);
@@ -33,16 +39,17 @@ function ContextGauge({ used, budget }: ContextUsage) {
     percent >= 90
       ? getTokenValue('$red', 'color')
       : percent >= 75
-        ? '#E6AF19'
+        ? getTokenValue('$yellow', 'color')
         : theme.secondaryText.val;
-  const label = `Context ${Math.round(percent)}% full`;
-  const detail = `~${formatCount(used).text} of ${formatCount(budget).text} tokens used`;
+  const percentage = `${Math.round(percent)}%`;
+  const detail = `${formatCount(used).text} of ${formatCount(budget).text} tokens`;
+  const remaining = formatCount(Math.max(0, budget - used)).text;
 
   return (
     <Tooltip
       placement="top-end"
       delay={150}
-      offset={6}
+      offset={{ mainAxis: 12, crossAxis: 48 }}
       open={open}
       onOpenChange={setOpen}
     >
@@ -54,7 +61,7 @@ function ContextGauge({ used, budget }: ContextUsage) {
         tabIndex={0}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
-        aria-label={`${label}, ${detail}`}
+        aria-label={`Context ${percentage} full, about ${detail} used, ${remaining} left`}
       >
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
           <circle
@@ -86,22 +93,55 @@ function ContextGauge({ used, budget }: ContextUsage) {
         </svg>
       </Tooltip.Trigger>
       <Tooltip.Content
-        width={250}
-        padding="$m"
-        gap="$s"
-        alignItems="flex-start"
-        backgroundColor="$background"
+        width={320}
+        padding="$xl"
+        gap="$l"
+        alignItems="stretch"
+        backgroundColor="$secondaryBackground"
         borderWidth={1}
-        borderColor="$border"
-        borderRadius="$l"
+        borderColor="$secondaryBorder"
+        borderRadius="$xl"
+        shadowColor="$black"
+        shadowOpacity={0.2}
+        shadowRadius={16}
+        shadowOffset={{ width: 0, height: 8 }}
       >
-        <Text size="$label/m" fontWeight="600">
-          {label}
-        </Text>
-        <Text size="$label/s">{detail}</Text>
-        <Text size="$label/s" color="$secondaryText" marginTop="$xs">
-          Older messages are summarized automatically as context fills.
-        </Text>
+        <Tooltip.Arrow
+          size={12}
+          backgroundColor="$secondaryBackground"
+          borderColor="$secondaryBorder"
+          borderWidth={1}
+        />
+        <XStack justifyContent="space-between">
+          <TooltipLabel $gtSm={{ fontWeight: '600' }}>Context</TooltipLabel>
+          <TooltipLabel>{remaining} left</TooltipLabel>
+        </XStack>
+        <XStack alignItems="baseline" gap="$m">
+          <Text size="$title/l" trimmed={false} $gtSm={{ fontWeight: '700' }}>
+            {percentage}
+          </Text>
+          <TooltipLabel>{detail}</TooltipLabel>
+        </XStack>
+        <View height="$s" backgroundColor="$activeBorder" borderRadius="$s">
+          <View
+            height="100%"
+            width={`${percent}%`}
+            borderRadius="$s"
+            backgroundColor={color}
+          />
+        </View>
+        <XStack
+          gap="$m"
+          borderTopWidth={1}
+          borderColor="$secondaryBorder"
+          paddingTop="$l"
+        >
+          <Icon type="Filter" size="$m" color="$secondaryText" />
+          <TooltipLabel flex={1}>
+            When this fills up, older messages are summarized automatically.
+            Nothing is lost.
+          </TooltipLabel>
+        </XStack>
       </Tooltip.Content>
     </Tooltip>
   );
