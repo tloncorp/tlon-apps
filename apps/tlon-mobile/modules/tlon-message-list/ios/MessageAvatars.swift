@@ -1,4 +1,5 @@
 import ExpoModulesCore
+import SDWebImage
 import UIKit
 
 /// Authors' avatars as ContactAvatar draws them at size $2xl: the author's
@@ -42,7 +43,7 @@ final class MessageAvatarStore {
     func look(for id: String, small: Bool) -> Look? {
         guard let avatar = avatars[id] else { return nil }
         if let url = avatar.image, !failed.contains(url) {
-            if let image = images[url] {
+            if let image = images[url] ?? cached(url) {
                 return Look(background: nil, image: image, sigil: nil)
             }
             load(url)
@@ -59,24 +60,44 @@ final class MessageAvatarStore {
         return Look(background: background, image: nil, sigil: sigil)
     }
 
+    /// An image another chat has already loaded, so opening this one draws it
+    /// at once.
+    private func cached(_ url: String) -> UIImage? {
+        guard let key = SDWebImageManager.shared.cacheKey(for: URL(string: url)),
+              let image = SDImageCache.shared.imageFromMemoryCache(forKey: key)
+        else { return nil }
+        return keep(image, for: url)
+    }
+
+    /// The image, or its first frame if it moves: rows draw avatars still.
+    @discardableResult
+    private func keep(_ image: UIImage, for url: String) -> UIImage {
+        let still = image.images?.first ?? image
+        images[url] = still
+        return still
+    }
+
+    /// Through the cache expo-image keeps, as MessageImageStore loads. The
+    /// image arrives decoded, so no row decodes it on the main thread. Told to
+    /// retry because SDWebImage otherwise refuses a URL that failed in an
+    /// earlier list.
     private func load(_ url: String) {
         guard !loading.contains(url), let address = URL(string: url) else { return }
         loading.insert(url)
-        URLSession.shared.dataTask(with: address) { [weak self] data, _, _ in
-            // Decoded here, not when a row first draws it on the main thread.
-            let decoded = data.flatMap { UIImage(data: $0) }
-            let image = decoded?.preparingForDisplay() ?? decoded
+        SDWebImageManager.shared.loadImage(with: address, options: [.retryFailed], progress: nil) {
+            [weak self] image, _, _, _, finished, _ in
+            guard finished else { return }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.loading.remove(url)
                 if let image {
-                    self.images[url] = image
+                    self.keep(image, for: url)
                 } else {
                     self.failed.insert(url)
                 }
                 self.onChange?()
             }
-        }.resume()
+        }
     }
 }
 

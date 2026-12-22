@@ -90,6 +90,9 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     }
     private let avatars = MessageAvatarStore()
     private let images = MessageImageStore()
+    /// Every row view made. UIKit draws rows before they come on screen, and
+    /// `visibleCells` leaves those out.
+    private let cells = NSHashTable<MessageListCell>.weakObjects()
     private var pendingStyle: MessageListStyle?
 
     private var rows: [MessageRow] = []
@@ -217,7 +220,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             guard let self else { return }
             measurer.imageFallbackChanged(src)
             update(reason: "images") {}
-            collectionView.visibleCells.forEach { ($0 as? MessageListCell)?.showImageFallbacks() }
+            cells(showing: src).forEach { $0.showImageFallbacks() }
         }
         images.onRecover = { [weak self] src in
             guard let self else { return }
@@ -225,7 +228,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             update(reason: "images") {}
             // Link previews and logos keep their size through a failure, so
             // their rows aren't laid out again; only what they draw changes.
-            collectionView.visibleCells.forEach { ($0 as? MessageListCell)?.showImageFallbacks() }
+            cells(showing: src).forEach { $0.showImageFallbacks() }
         }
         images.onLoad = { [weak self] src, sizeWasUnknown in
             guard let self else { return }
@@ -235,11 +238,11 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
                 measurer.imageSizeArrived(src)
                 update(reason: "images") {}
             } else {
-                collectionView.visibleCells.forEach { ($0 as? MessageListCell)?.showImages() }
+                cells(showing: src).forEach { $0.showImages() }
             }
         }
         avatars.onChange = { [weak self] in
-            self?.collectionView.visibleCells.forEach { ($0 as? MessageListCell)?.redrawAvatars() }
+            self?.cells.allObjects.forEach { $0.redrawAvatars() }
         }
         // Hidden until it has been placed where it opens.
         collectionView.alpha = 0
@@ -256,6 +259,10 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             name: UIApplication.didBecomeActiveNotification,
             object: nil
         )
+    }
+
+    private func cells(showing src: String) -> [MessageListCell] {
+        cells.allObjects.filter { $0.imageSources.contains(src) }
     }
 
     /// The connection may be back: the failed images still on screen get
@@ -276,7 +283,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
 
     func setAvatarsJson(_ json: String) {
         avatars.setJson(json)
-        collectionView.visibleCells.forEach { ($0 as? MessageListCell)?.redrawAvatars() }
+        cells.allObjects.forEach { $0.redrawAvatars() }
     }
 
     func setStyleJson(_ json: String) {
@@ -1251,6 +1258,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             withReuseIdentifier: MessageListCell.reuseIdentifier,
             for: indexPath
         ) as! MessageListCell
+        cells.add(cell)
         let row = rows[indexPath.item]
         cell.configure(
             layouts[indexPath.item],
