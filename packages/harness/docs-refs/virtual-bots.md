@@ -5,6 +5,13 @@ provider connections, the owner’s knowledge, and the running Harness engines. 
 bot gets an empty engine and a live view of owner defaults on its first turn.
 Switching contacts selects an identity. Nobody needs to switch accounts.
 
+Open **Your profile → Bots** to see the hosted contact, trusted bots and
+active virtual bots together. Each moon appears once. Select its row to
+open its profile, then **Message** or **Bot settings**. The local roster
+comes from the owner-only `/v1/bots/ids` read. Viewing someone else's
+profile does not expose that roster. A retired moon can remain in your DM
+history without appearing as an active virtual bot.
+
 ## What changed in Harness
 
 The original head already had a persistent `current-state`, a layered prompt

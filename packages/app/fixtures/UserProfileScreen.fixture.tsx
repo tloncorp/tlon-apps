@@ -86,33 +86,55 @@ const exampleContacts: Record<string, db.Contact> = {
 
 const noop = () => {};
 
+const multiBotContacts = {
+  ...exampleContacts,
+  botOwner: {
+    ...exampleContacts.botOwner,
+    botInfo: JSON.stringify({ v: 1, harness: 'harness', version: '0.1.0' }),
+    botLiveness: JSON.stringify({ v: 1, state: 'offline' }),
+  },
+  scout: { id: '~dirmec-dolbes-sampel-palnet', nickname: 'Scout' },
+  quill: { id: '~wicdet-datsyp-sampel-palnet', nickname: 'Quill' },
+};
+const virtualBotIds = [multiBotContacts.scout.id, multiBotContacts.quill.id];
+
 function ProfileScreenFixture({
   contactId,
   viewerId,
   self,
+  multiBot,
 }: {
   contactId: string;
   /** Who is looking, when not ~zod: the owner, for their own bot. */
   viewerId?: string;
   /** Looking at your own profile. */
   self?: boolean;
+  multiBot?: boolean;
 }) {
   const [isCurrentUserInput] = useFixtureInput('isCurrentUser', false);
-  const isCurrentUser = self || isCurrentUserInput;
   const [userId, setUserId] = useState(contactId);
-  const ownsBot = !!viewerId && api.getBotOwnerId(userId) === viewerId;
-  const actions = useFixtureActions(exampleContacts, userId);
-  const canEdit = isCurrentUser || ownsBot;
+  const currentUserId =
+    self || isCurrentUserInput ? contactId : (viewerId ?? '~zod');
+  const isCurrentUser = currentUserId === userId;
+  const ownsBot = api.getBotOwnerId(userId) === currentUserId;
+  const virtual = multiBot && virtualBotIds.includes(userId);
+  const contacts = multiBot ? multiBotContacts : exampleContacts;
+  const actions = useFixtureActions(contacts, userId);
+  const canEdit = isCurrentUser || ownsBot || !!virtual;
 
   return (
     <FullScreen>
       <AppDataContextProvider
-        currentUserId={isCurrentUser ? contactId : (viewerId ?? '~zod')}
-        contacts={Object.values(exampleContacts)}
+        currentUserId={currentUserId}
+        contacts={Object.values(contacts)}
       >
         <ProfileSurface canEdit={canEdit}>
           <UserProfileScreenView
             userId={userId}
+            virtualBotIds={
+              multiBot && isCurrentUser ? virtualBotIds : undefined
+            }
+            onPressVirtualBotSettings={virtual ? noop : undefined}
             connectionStatus={{ complete: true, status: 'yes' }}
             actions={isCurrentUser ? undefined : actions}
             onPressStatus={isCurrentUser ? noop : undefined}
@@ -237,6 +259,13 @@ export default {
   ),
   'Your profile': (
     <ProfileScreenFixture contactId={exampleContacts.botOwner.id} self />
+  ),
+  'Your profile with multiple bots': (
+    <ProfileScreenFixture
+      contactId={exampleContacts.botOwner.id}
+      self
+      multiBot
+    />
   ),
   'Your profile, nothing set': (
     <ProfileScreenFixture contactId={exampleContacts.empty.id} self />

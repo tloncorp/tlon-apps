@@ -10,7 +10,7 @@
   |=  head=?
   %-  jab-bowl
   |=  b=bowl
-  b(wex (~(put by wex.b) [/head ~zod %harness] [head /hand-events]))
+  b(wex (~(put by wex.b) [/head our.b %harness] [head /hand-events]))
 ::  Profile claim patches among the emitted cards, in order.
 ::
 ++  badges
@@ -25,29 +25,33 @@
   ?>  ?=(%self -.action)
   `+.action
 ::
++$  trial
+  $:  enabled=?  head=?  contact=(unit contact:ct)
+      event=?(%load %disable %enable %kick %recover %nack)
+  ==
 ++  run
-  |=  $:  enabled=?  head=?  contact=(unit contact:ct)
-          event=?(%load %disable %enable %kick %recover %nack)
-      ==
+  |=  sample=trial
+  =.  contact.sample
+    (bind contact.sample |=(con=contact:ct (~(uni by (bot-info:profile ~)) con)))
+  (run-as ~zod `~zod sample)
+++  run-as
+  |=  [who=@p owner=(unit @p) trial]
   =/  m  (mare ,(list contact:ct))
   =/  n  (mare ,(list card))
   ^-  form:m
   =/  saved=state-14:t  *state-14:t
   =.  saved
-    %=  saved  owner-initialized  1  policy  [enabled `~zod ~ %mentions ~ ~ ~ ~ & ~ ~]  watching  &
+    %=  saved  owner-initialized  1  policy  [enabled owner ~ %mentions ~ ~ ~ ~ & ~ ~]  watching  &
       activity-through  ~2026.10.1
     ==
-  ::  A stored profile already carries the current bot-info claim unless the
-  ::  fixture gives it another.
-  =.  contact  (bind contact |=(con=contact:ct (~(uni by (bot-info:profile ~)) con)))
-  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now ~2026.10.1..00.00.10))
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our who, src who, now ~2026.10.1..00.00.10))
   ;<  ~  bind:m  (head-sub head)
   ::  The Activity watch is acknowledged, except that recovery needs Gall's
   ::  acknowledgement still to arrive.
   ;<  ~  bind:m
     %-  jab-bowl
     |=  b=bowl
-    b(wex (~(put by wex.b) [/activity ~zod %activity] [!=(%recover event) /v6]))
+    b(wex (~(put by wex.b) [/activity our.b %activity] [!=(%recover event) /v6]))
   ;<  ~  bind:m
     %-  set-scry-gate
     |=  =path
@@ -67,9 +71,9 @@
   ;<  caz=(list card)  bind:m
     ?-  event
       %load     (do-arvo /boot [%behn %wake ~])
-      %kick     (do-agent /activity [~zod %activity] [%kick ~])
-      %recover  (do-agent /activity [~zod %activity] [%watch-ack ~])
-      %nack     (do-agent /claims [~zod %contacts] [%poke-ack `~])
+      %kick     (do-agent /activity [who %activity] [%kick ~])
+      %recover  (do-agent /activity [who %activity] [%watch-ack ~])
+      %nack     (do-agent /claims [who %contacts] [%poke-ack `~])
         ?(%enable %disable)
       =/  params  (policy-json:policy policy.saved(enabled =(%enable event)))
       %+  do-poke  %noun
@@ -87,6 +91,22 @@
   (my ~[[%bot-liveness [%text '{"v":1,"state":"online"}']]])
 ++  offline
   (my ~[[%bot-liveness [%text '{"v":1,"state":"offline"}']]])
+++  test-planet-host-withdraws-native-claims-and-stays-quiet
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  clean=contact:ct  (my ~[[%nickname %text 'Human']])
+  =/  stale  (~(uni by clean) (~(uni by `contact:ct`online) (bot-info:profile ~)))
+  =/  clear=contact:ct  (my ~[[%bot-info ~] [%bot-liveness ~]])
+  ;<  ~  bind:m  (expect-badges ~[clear] (run-as ~sampel-sampel ~ & & `stale %load))
+  (expect-badges ~ (run-as ~sampel-sampel ~ & & `clean %load))
+++  test-configured-standalone-planet-and-real-moon-still-advertise
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  patch  (~(uni by `contact:ct`online) (bot-info:profile ~))
+  ;<  ~  bind:m  (expect-badges ~[patch] (run-as ~sampel-sampel `~zod & & `~ %load))
+  (expect-badges ~[patch] (run-as ~lanbur-posmul-sampel-sampel ~ & & `~ %load))
 ++  test-reload-repairs-offline-badge-and-current-badge-is-quiet
   %-  eval-mare
   =/  m  (mare ,~)

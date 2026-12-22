@@ -44,8 +44,10 @@ export function UserProfileScreen({ route, navigation }: Props) {
   const { performGroupAction } = useGroupActions();
   const currentUserId = useCurrentUserId();
   const userId = params?.userId || currentUserId;
+  const isOwnProfile = currentUserId === userId;
   const { data: contacts } = store.useContacts();
-  const isVirtualBot = store.useIsVirtualBot(currentUserId, userId);
+  const virtualBotIds = store.useVirtualBotIds(currentUserId);
+  const isVirtualBot = !isOwnProfile && !!virtualBotIds?.includes(userId);
   const connectionStatus = useShipConnectionStatus(userId, {
     enabled: !isVirtualBot,
   });
@@ -128,7 +130,7 @@ export function UserProfileScreen({ route, navigation }: Props) {
   const openVirtualBotSettings = useCallback(() => {
     navigateToBotSettings(userId);
   }, [navigateToBotSettings, userId]);
-  const isOwnBotProfile = ownBotId !== null && userId === ownBotId;
+  const isOwnBotProfile = isVirtualBot || userId === ownBotId;
   const scheduledTasks = useScheduledTasksEntry({ forShip: userId });
   const { visible: canOpenScheduledTasks } = scheduledTasks;
   const openScheduledTasks = useOpenScheduledTasks();
@@ -154,7 +156,6 @@ export function UserProfileScreen({ route, navigation }: Props) {
     navigateToBotSettings();
   }, [navigateToBotSettings]);
 
-  const isOwnProfile = currentUserId === userId;
   const actions = useProfileActions({
     userId,
     isOwnProfile,
@@ -165,7 +166,7 @@ export function UserProfileScreen({ route, navigation }: Props) {
   const { isOwnedBot, isPending: isOwnedBotPending } = useIsOwnedBot(userId);
   const canBlock =
     actions.isBlocked ||
-    (!isVirtualBot && !isOwnBotProfile && !isOwnedBot && !isOwnedBotPending);
+    (!isOwnBotProfile && !isOwnedBot && !isOwnedBotPending);
 
   // The Edit pill is for what you can change: your profile and your bot.
   // Someone else's nickname, which only you see, is edited from the ⋯ menu.
@@ -293,6 +294,7 @@ export function UserProfileScreen({ route, navigation }: Props) {
             />
             <UserProfileScreenView
               userId={userId}
+              virtualBotIds={isOwnProfile ? virtualBotIds : undefined}
               connectionStatus={connectionStatus}
               actions={isOwnProfile ? undefined : actions}
               onPressStatus={isOwnProfile ? handleOpenStatusSheet : undefined}

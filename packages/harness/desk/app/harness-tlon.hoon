@@ -460,7 +460,10 @@
   =/  online  &(enabled.policy watching head-live)
   =?  cor  online  hold-steward-lease
   =.  cor  watch-steward
-  =/  effect  (mole |.((claims:messenger online)))
+  ::  A planet with no configured bot owner is the human host. A roster
+  ::  can be empty or temporarily unavailable while Gall reloads.
+  =/  advertise  |(?=(^ owner.policy) !=(%duke (clan:title our.bowl)))
+  =/  effect  (mole |.((claims:messenger advertise online)))
   ?~  effect  cor
   ?~  u.effect  cor
   (emit u.u.effect)

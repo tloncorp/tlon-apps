@@ -152,7 +152,14 @@ export async function exercise({ base, ctx, page, tid, rows, shot, mode }) {
     return;
   }
   if (mode === 'contacts') {
-    const claims = (await get('contacts/v1/self')).bots?.value ?? [];
+    const self = await get('contacts/v1/self');
+    expect(self['bot-info']).toBeUndefined();
+    expect(self['bot-liveness']).toBeUndefined();
+    const claims = self.bots?.value ?? [];
+    const moons = await get('harness/v1/bots/ids');
+    // Narrow navigation keeps earlier profiles mounted behind this one.
+    const current = tid('UserProfileScreen').last();
+    const header = current.getByTestId('ProfileName');
     const suggestions = new Set(await get('groups-ui/suggested-contacts'));
     // The fixture has no manually suggested bots or pals. A long DM
     // history alone must not suggest adding a retired bot again.
@@ -170,17 +177,33 @@ export async function exercise({ base, ctx, page, tid, rows, shot, mode }) {
       });
       await expect(contact).toContainText('Bot', { timeout: 13000 });
       await contact.click();
-      await tid('VirtualBotSettingsButton').waitFor();
-      await tid('ProfileOwnerCard').waitFor();
+      await current.getByTestId('VirtualBotSettingsButton').waitFor();
+      await current.getByTestId('ProfileOwnerCard').waitFor();
       expect(page.url()).toContain(moon);
-      await expect(page.getByText('Node', { exact: true })).toHaveCount(0);
+      await expect(header.getByTestId('ProfileBotTag')).toBeVisible();
+      await current.getByTestId('ProfileOwnerCard').click();
+      await current.getByTestId('ProfileTlonbotCard').waitFor();
+      await expect(header).toBeVisible();
+      await expect(header.getByTestId('ProfileBotTag')).toHaveCount(0);
+      await expect(current.getByTestId('ProfileBotStatus')).toHaveCount(0);
+      for (const botId of moons) {
+        await expect(current.getByTestId('ProfileBotRow-' + botId)).toHaveCount(
+          1
+        );
+      }
+      await shot('owner-profile');
+      await current.getByTestId('ProfileBotRow-' + moon).click();
+      await current.getByTestId('VirtualBotSettingsButton').waitFor();
+      expect(page.url()).toContain(moon);
+      await expect(header).toContainText(name);
+      await expect(current.getByText('Node', { exact: true })).toHaveCount(0);
       if (baseProfile.bio?.value) {
         await expect(
-          page.getByText(baseProfile.bio.value, { exact: true })
+          current.getByText(baseProfile.bio.value, { exact: true })
         ).toBeVisible();
       }
       await shot(name.toLowerCase() + '-profile');
-      await page.getByText('Message', { exact: true }).first().click();
+      await current.getByTestId('ProfileMessageButton').click();
       await tid('MessageInput').waitFor();
       await tid('ChannelHeaderBotSettingsButton').waitFor();
       expect(page.url()).toContain('/dm/' + moon);

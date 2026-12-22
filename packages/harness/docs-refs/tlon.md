@@ -1052,6 +1052,13 @@ each reference say so; identity and authority stay with the ship.
 
 ## Thinking and tool activity
 
+An unconfigured planet hosts its owner's bots under their moon identities.
+It leaves the human profile unmarked even when the roster is empty. On
+upgrade the hand removes its own previous `bot-info` and matching standard
+`bot-liveness` claims in a single Contacts edit. It leaves other providers'
+claims and unrelated profile fields alone. A standalone planet with an
+explicit bot owner and a booted moon still publish their own identity.
+
 The public “Bot · Offline” badge reads the `bot-liveness` Contacts field.
 The native hand publishes `{"v":1,"state":"online"}` when it is enabled,
 its Activity subscription is acknowledged, and its head subscription is live;

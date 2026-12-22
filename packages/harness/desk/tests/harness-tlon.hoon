@@ -513,6 +513,23 @@
       (expect-eq !>(expected) !>((bot-info:profile ~)))
       (expect-eq !>(`contact:ct`~) !>((bot-info:profile (~(put by con) %bot-info claim))))
   ==
+++  test-withdraw-only-clears-claims-this-hand-could-have-published
+  =/  old=contact:ct
+    %-  my
+    :~  [%nickname %text 'Human']
+        [%bot-info %text '{"v":1,"harness":"harness","version":"0.0.0"}']
+        [%bot-liveness %text '{"v":1,"state":"offline"}']
+    ==
+  =/  expected=contact:ct  (my ~[[%bot-info ~] [%bot-liveness ~]])
+  =/  other  (~(put by old) %bot-info [%text '{"v":1,"harness":"openclaw","version":"1"}'])
+  =/  custom  (~(put by old) %bot-liveness [%text 'custom'])
+  ;:  weld
+      (expect-eq !>(expected) !>((withdraw:profile old)))
+      (expect-eq !>((~(del by expected) %bot-liveness)) !>((withdraw:profile custom)))
+      (expect-eq !>(`contact:ct`~) !>((withdraw:profile other)))
+      (expect-eq !>(`contact:ct`~) !>((withdraw:profile (~(del by old) %bot-info))))
+      (expect-eq !>(`contact:ct`~) !>((withdraw:profile (~(put by old) %bot-info [%text 'malformed']))))
+  ==
 ++  test-profile-edits-only-nickname-and-avatar
   =/  patch
     %-  decode:profile

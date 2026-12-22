@@ -22,7 +22,11 @@ import {
 } from 'tamagui';
 
 import { RootStackParamList } from '../../navigation/types';
-import { useContact, useCurrentUserId } from '../contexts/appDataContext';
+import {
+  useCalm,
+  useContact,
+  useCurrentUserId,
+} from '../contexts/appDataContext';
 import { useGroupTitle } from '../utils';
 import { ContactAvatar } from './Avatar';
 import { useHasBotPromptFiles } from './BotSystemPrompts';
@@ -70,6 +74,8 @@ export interface ProfileActions {
 
 interface Props {
   userId: string;
+  /** Just the active moon identities, never the bots' private settings. */
+  virtualBotIds?: string[];
   connectionStatus: api.ConnectionStatus | null;
   /** Absent on your own profile, which has no circles. */
   actions?: ProfileActions;
@@ -91,18 +97,46 @@ export function UserProfileScreenView(props: Props) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const currentUserId = useCurrentUserId();
-  const userContact = useContact(props.userId);
+  const contact = useContact(props.userId);
   const hasPromptFiles = useHasBotPromptFiles(props.userId);
   const virtual = Boolean(props.onPressVirtualBotSettings);
   const ownerId = virtual ? currentUserId : api.getBotOwnerId(props.userId);
-  const { botId: ownBotId } = store.useOwnBot(currentUserId);
-  const botId =
-    props.userId === currentUserId && ownBotId
-      ? ownBotId
-      : api.getBotUserIdForUser(props.userId);
-  // Every planet has a would-be Tlonbot @p; only show one we know exists.
-  const botContact = useContact(botId);
   const isOwnProfile = currentUserId === props.userId;
+  // Older Harness builds published their own bot claim on the planet
+  // hosting the moons. Ignore that cached claim until contacts catches up.
+  const hostsBots = isOwnProfile && !ownerId && !!props.virtualBotIds?.length;
+  const userContact = useMemo(() => {
+    if (
+      hostsBots &&
+      contact &&
+      domain.parseBotInfo(contact.botInfo)?.harness === 'harness'
+    ) {
+      return { ...contact, botInfo: null, botLiveness: null };
+    }
+    return contact;
+  }, [hostsBots, contact]);
+  const hostedBot = useContact(api.getBotUserIdForUser(props.userId));
+  const trustedBots = db.stewardBots.useValue();
+  const bots = useMemo(() => {
+    if (ownerId) return [];
+    // Anyone can have a would-be hosted moon @p. Only link a known
+    // contact on someone else's profile. The two rosters are local.
+    const ids = new Map<string, boolean>();
+    if (hostedBot) ids.set(hostedBot.id, false);
+    if (isOwnProfile) {
+      for (const id of trustedBots) ids.set(id, false);
+      for (const id of props.virtualBotIds ?? []) ids.set(id, true);
+      ids.delete(currentUserId);
+    }
+    return Array.from(ids, ([id, virtual]) => ({ id, virtual }));
+  }, [
+    ownerId,
+    hostedBot,
+    isOwnProfile,
+    trustedBots,
+    props.virtualBotIds,
+    currentUserId,
+  ]);
   const isBot = domain.isBotContact({
     id: props.userId,
     botInfo: userContact?.botInfo,
@@ -183,7 +217,7 @@ export function UserProfileScreenView(props: Props) {
           userId={props.userId}
           ownerId={ownerId}
           isBot={virtual || isBot}
-          hasNickname={!!userContact?.nickname?.length}
+          contact={userContact}
         />
 
         {props.actions && !isOwnProfile ? (
@@ -265,8 +299,8 @@ export function UserProfileScreenView(props: Props) {
             />
           ) : null}
 
-          {!ownerId && botContact ? (
-            <BotsCard botId={botId} onPress={props.onPressUserProfile} />
+          {bots.length ? (
+            <BotsCard bots={bots} onPress={props.onPressUserProfile} />
           ) : null}
 
           <PinnedGroupsList groups={pinnedGroups} onPressGroup={onPressGroup} />
@@ -489,49 +523,88 @@ function BotSettingsCard({
   );
 }
 
-/** A person's own bot, linked from their profile. */
 function BotsCard({
+  bots,
+  onPress,
+}: {
+  bots: { id: string; virtual: boolean }[];
+  onPress: (contactId: string) => void;
+}) {
+  return (
+    <PaddedBlock
+      testID="ProfileTlonbotCard"
+      paddingHorizontal={0}
+      paddingBottom="$s"
+      gap={0}
+    >
+      <Text
+        size="$body"
+        color="$tertiaryText"
+        paddingHorizontal="$2xl"
+        paddingBottom="$s"
+      >
+        Bots
+      </Text>
+      {bots.map(({ id, virtual }, i) => (
+        <BotRow
+          key={id}
+          botId={id}
+          virtual={virtual}
+          first={i === 0}
+          onPress={onPress}
+        />
+      ))}
+    </PaddedBlock>
+  );
+}
+
+function BotRow({
   botId,
+  virtual,
+  first,
   onPress,
 }: {
   botId: string;
+  virtual: boolean;
+  first: boolean;
   onPress: (contactId: string) => void;
 }) {
   const botContact = useContact(botId);
-  const version = botVersionLabel(botContact);
+  const calm = useCalm();
+  const version = virtual ? null : botVersionLabel(botContact);
+  const showId = virtual && botContact?.nickname && !calm.disableNicknames;
   const handlePress = useCallback(() => {
     onPress(botId);
     triggerHaptic('baseButtonClick');
   }, [botId, onPress]);
 
   return (
-    <Pressable
-      borderRadius="$2xl"
-      onPress={handlePress}
-      testID="ProfileTlonbotCard"
-    >
-      <PaddedBlock>
-        <Text size="$body" color="$tertiaryText">
-          Bots
-        </Text>
-        <XStack alignItems="center" gap="$l">
-          <ContactAvatar contactId={botId} size="$4xl" />
-          <YStack flex={1} minWidth={0} gap="$m">
-            <XStack alignItems="center" gap="$s">
-              <Text size="$label/l" numberOfLines={1} flexShrink={1}>
-                <ContactName contactId={botId} />
-              </Text>
-              <BotTag onCard />
-            </XStack>
-            {version ? (
-              <Text size="$label/m" color="$secondaryText">
-                {version}
-              </Text>
-            ) : null}
-          </YStack>
-          <Icon type="ChevronRight" color="$tertiaryText" />
-        </XStack>
-      </PaddedBlock>
+    <Pressable onPress={handlePress} testID={`ProfileBotRow-${botId}`}>
+      {first ? null : <ListCardDivider avatarSize={getTokenValue('$4xl')} />}
+      <XStack
+        alignItems="center"
+        gap="$l"
+        paddingHorizontal="$2xl"
+        paddingVertical="$m"
+      >
+        <ContactAvatar contactId={botId} size="$4xl" />
+        <YStack flex={1} minWidth={0} gap="$m">
+          <XStack alignItems="center" gap="$s">
+            <Text size="$label/l" numberOfLines={1} flexShrink={1}>
+              <ContactName contactId={botId} expandLongIds />
+            </Text>
+            <BotTag onCard />
+          </XStack>
+          {version || showId ? (
+            <Text size="$label/m" color="$secondaryText" numberOfLines={1}>
+              {version ?? (
+                <ContactName contactId={botId} mode="contactId" expandLongIds />
+              )}
+            </Text>
+          ) : null}
+        </YStack>
+        <Icon type="ChevronRight" color="$tertiaryText" />
+      </XStack>
     </Pressable>
   );
 }
@@ -734,13 +807,14 @@ function ProfileHeader(props: {
   userId: string;
   ownerId: string | null;
   isBot: boolean;
-  hasNickname: boolean;
+  contact: db.Contact | null;
 }) {
   const { doCopy } = useCopy(props.userId);
   const showToast = useToast();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const contact = useContact(props.userId);
+  const { contact } = props;
+  const avatarImage = contact?.avatarImage;
 
   const handleCopy = useCallback(() => {
     doCopy();
@@ -749,16 +823,16 @@ function ProfileHeader(props: {
   }, [doCopy, showToast]);
 
   const handleAvatarPress = useCallback(() => {
-    if (contact?.avatarImage) {
+    if (avatarImage) {
       navigation.navigate('MediaViewer', {
         mediaType: 'image',
-        uri: contact.avatarImage,
+        uri: avatarImage,
       });
       triggerHaptic('baseButtonClick');
     }
-  }, [navigation, contact?.avatarImage]);
+  }, [navigation, avatarImage]);
 
-  const primaryNameProps = props.hasNickname
+  const primaryNameProps = contact?.nickname
     ? { mode: 'nickname' as const, color: '$primaryText' }
     : { mode: 'contactId' as const };
 
@@ -773,6 +847,7 @@ function ProfileHeader(props: {
           <View {...infoHeaderAvatarShadow}>
             <ContactAvatar
               contactId={props.userId}
+              contactOverride={contact ?? undefined}
               size="custom"
               width={INFO_HEADER_AVATAR_SIZE}
               height={INFO_HEADER_AVATAR_SIZE}
@@ -795,6 +870,7 @@ function ProfileHeader(props: {
         ) : null}
       </View>
       <Pressable
+        testID="ProfileName"
         marginTop={20}
         maxWidth="100%"
         onPress={handleCopy}
@@ -813,7 +889,7 @@ function ProfileHeader(props: {
           />
           {props.isBot ? <BotTag /> : null}
         </XStack>
-        {props.hasNickname ? (
+        {contact?.nickname ? (
           <Text size="$label/l" color="$secondaryText" marginTop="$xs">
             <ContactName
               contactId={props.userId}

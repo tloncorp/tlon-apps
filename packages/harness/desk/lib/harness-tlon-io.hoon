@@ -467,12 +467,14 @@
   .^(contact:ct %gx /(scot %p our.bowl)/contacts/(scot %da now.bowl)/v1/self/contact-1)
 ::
 ++  claims
-  |=  online=?
+  |=  [advertise=? online=?]
   ^-  (unit card)
   ?.  .^(? %gu /(scot %p our.bowl)/contacts/(scot %da now.bowl)/$)  ~
   =/  con
     .^(contact:ct %gx /(scot %p our.bowl)/contacts/(scot %da now.bowl)/v1/self/contact-1)
-  =/  patch  (~(uni by (liveness:profile online con)) (bot-info:profile con))
+  =/  patch
+    ?.  advertise  (withdraw:profile con)
+    (~(uni by (liveness:profile online con)) (bot-info:profile con))
   ?~  patch  ~
   `(edit-profile /claims patch)
 ::
