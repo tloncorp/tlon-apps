@@ -1086,29 +1086,60 @@
   |=  [bot=ship id=request-id:v1:sm =inquiry:v1:sm]
   ^-  path
   (weld /v1/models/catalog/(scot %p bot)/(scot %uv id) (inquiry-tail inquiry))
-++  read-wire
-  |=  [bot=ship id=request-id:v1:sm =inquiry:v1:sm]
-  ^-  wire
-  (weld /models/inquiry/(scot %p bot)/(scot %uv id) (inquiry-tail inquiry))
-::  the owner's read on the bot
+::  the owner's wire for a read, with the token it minted for the watch
 ::
+++  read-wire
+  |=  [bot=ship id=request-id:v1:sm token=@ta =inquiry:v1:sm]
+  ^-  wire
+  (weld /models/inquiry/(scot %p bot)/(scot %uv id)/[token] (inquiry-tail inquiry))
+::  the token in the one watch .caz opens on a bot
+::
+++  watch-token
+  |=  caz=(list card)
+  ^-  @ta
+  =/  tokens=(list @ta)
+    %+  murn  caz
+    |=  =card
+    ^-  (unit @ta)
+    ?.  ?=([%pass [%models %inquiry @ @ @ *] %agent * %watch *] card)  ~
+    `i.t.t.t.t.p.card
+  ?>  ?=([@ ~] tokens)
+  i.tokens
+::  a client's read, giving the token of the watch it opened
+::
+++  do-read
+  |=  [bot=ship id=request-id:v1:sm =inquiry:v1:sm]
+  =/  m  (mare ,@ta)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (do-watch (read-path bot id inquiry))
+  (pure:m (watch-token caz))
+::  the owner's read on the bot. a bot-side test's watch .id carries the
+::  token +tok, unless the test names another
+::
+++  tok
+  |=  id=request-id:v1:sm
+  ^-  @uv
+  (mix 0vvvv id)
+++  inquiry-path-at
+  |=  [id=request-id:v1:sm token=@uv =inquiry:v1:sm]
+  ^-  path
+  (weld /v1/models/inquiry/(scot %uv id)/(scot %uv token) (inquiry-tail inquiry))
 ++  inquiry-path
   |=  [id=request-id:v1:sm =inquiry:v1:sm]
-  ^-  path
-  (weld /v1/models/inquiry/(scot %uv id) (inquiry-tail inquiry))
+  (inquiry-path-at id (tok id) inquiry)
 ++  ex-read-watch
-  |=  [bot=ship id=request-id:v1:sm =inquiry:v1:sm]
-  %^  ex-task  (read-wire bot id inquiry)  [bot %steward]
-  [%watch (inquiry-path id inquiry)]
+  |=  [bot=ship id=request-id:v1:sm token=@ta =inquiry:v1:sm]
+  %^  ex-task  (read-wire bot id token inquiry)  [bot %steward]
+  [%watch (weld /v1/models/inquiry/(scot %uv id)/[token] (inquiry-tail inquiry))]
 ++  ex-read-leave
-  |=  [bot=ship id=request-id:v1:sm =inquiry:v1:sm]
-  (ex-task (read-wire bot id inquiry) [bot %steward] %leave ~)
+  |=  [bot=ship id=request-id:v1:sm token=@ta =inquiry:v1:sm]
+  (ex-task (read-wire bot id token inquiry) [bot %steward] %leave ~)
 ++  do-read-sign
-  |=  [bot=ship id=request-id:v1:sm =inquiry:v1:sm =sign:agent:gall]
-  (do-agent (read-wire bot id inquiry) [bot %steward] sign)
+  |=  [bot=ship id=request-id:v1:sm token=@ta =inquiry:v1:sm =sign:agent:gall]
+  (do-agent (read-wire bot id token inquiry) [bot %steward] sign)
 ++  read-fact
-  |=  [bot=ship id=request-id:v1:sm =inquiry:v1:sm =catalog:v1:sm]
-  (do-read-sign bot id inquiry %fact %steward-models-catalog-1 !>(catalog))
+  |=  [bot=ship id=request-id:v1:sm token=@ta =inquiry:v1:sm =catalog:v1:sm]
+  (do-read-sign bot id token inquiry %fact %steward-models-catalog-1 !>(catalog))
 ::  an answer is given on .path, which is then closed
 ::
 ++  ex-catalog
@@ -1117,15 +1148,24 @@
   :~  (ex-fact ~[path] %steward-models-catalog-1 !>(catalog))
       (ex-card %give %kick ~[path] ~)
   ==
-++  ex-question
+++  ex-question-at
   |=  =question:v1:sm
   (ex-fact ~[catalog-harness-path] %steward-models-question-1 !>(question))
+++  ex-question
+  |=  [id=request-id:v1:sm requester=ship =inquiry:v1:sm]
+  (ex-question-at [id (tok id) requester inquiry])
+++  ask-at
+  |=  [id=request-id:v1:sm token=@uv =inquiry:v1:sm]
+  ((do-as peer) (do-watch (inquiry-path-at id token inquiry)))
 ++  ask
   |=  [id=request-id:v1:sm =inquiry:v1:sm]
-  ((do-as peer) (do-watch (inquiry-path id inquiry)))
+  (ask-at id (tok id) inquiry)
+++  do-reply-at
+  |=  [id=request-id:v1:sm token=@uv =catalog:v1:sm]
+  (do-poke %steward-models-reply-1 !>(`reply:v1:sm`[id token catalog]))
 ++  do-reply
   |=  [id=request-id:v1:sm =catalog:v1:sm]
-  (do-poke %steward-models-reply-1 !>(`reply:v1:sm`[id catalog]))
+  (do-reply-at id (tok id) catalog)
 ::  a bot whose owner is +peer and whose harness reads the catalog feed
 ::
 ++  setup-catalog-bot
@@ -1228,16 +1268,23 @@
   ;<  ~  bind:m  (ex-fail (ask rid [%models '' 'dm/~zod']))
   ;<  ~  bind:m  (ex-fail (ask rid [%models (bytes 65) 'dm/~zod']))
   ;<  ~  bind:m
-    (ex-fail ((do-as peer) (do-watch /v1/models/inquiry/(scot %uv rid)/providers)))
+    %-  ex-fail  %-  (do-as peer)
+    (do-watch (weld /v1/models/inquiry/(scot %uv rid) /providers/(scot %t 'dm/~zod')))
+  =/  at=path  /v1/models/inquiry/(scot %uv rid)/(scot %uv (tok rid))
   ;<  ~  bind:m
-    (ex-fail ((do-as peer) (do-watch /v1/models/inquiry/(scot %uv rid)/other/(scot %t 'dm/~zod'))))
+    (ex-fail ((do-as peer) (do-watch (weld at /providers))))
   ;<  ~  bind:m
-    (ex-fail ((do-as peer) (do-watch /v1/models/inquiry/one/providers/(scot %t 'dm/~zod'))))
-  ;<  ~  bind:m
-    (ex-fail ((do-as peer) (do-watch /v1/models/inquiry/(scot %uv rid)/providers/x)))
+    (ex-fail ((do-as peer) (do-watch (weld at /other/(scot %t 'dm/~zod')))))
   ;<  ~  bind:m
     %-  ex-fail  %-  (do-as peer)
-    (do-watch /v1/models/inquiry/(scot %uv rid)/models/x/(scot %t 'dm/~zod'))
+    (do-watch /v1/models/inquiry/one/(scot %uv (tok rid))/providers/(scot %t 'dm/~zod'))
+  ;<  ~  bind:m
+    %-  ex-fail  %-  (do-as peer)
+    (do-watch /v1/models/inquiry/(scot %uv rid)/two/providers/(scot %t 'dm/~zod'))
+  ;<  ~  bind:m
+    (ex-fail ((do-as peer) (do-watch (weld at /providers/x))))
+  ;<  ~  bind:m
+    (ex-fail ((do-as peer) (do-watch (weld at /models/x/(scot %t 'dm/~zod')))))
   ;<  caz=(list card)  bind:m  (ask rid [%models (bytes 64) (bytes 512)])
   (ex-cards caz ~[(ex-question [rid peer [%models (bytes 64) (bytes 512)]])])
 ::
@@ -1258,6 +1305,61 @@
   ;<  b=bowl  bind:m  get-bowl
   %+  ex-equal  !>((sort ~(val by sup.b) aor))
   !>((sort ~[[~dev catalog-harness-path] [peer (inquiry-path rid-2 ask-models)]] aor))
+::
+::  a read whose token another open read holds is refused, and the open
+::  read is still answered and closed alone
+::
+++  test-models-catalog-inquiry-refuses-open-token
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-catalog-bot
+  ;<  *  bind:m  (ask-at rid 0v11 ask-providers)
+  ;<  ~  bind:m  (ex-fail (ask-at rid-2 0v11 ask-models))
+  ;<  caz=(list card)  bind:m  (do-reply-at rid 0v11 offered)
+  ;<  ~  bind:m  (ex-cards caz (ex-catalog (inquiry-path-at rid 0v11 ask-providers) offered))
+  ;<  b=bowl  bind:m  get-bowl
+  (ex-equal !>(~(val by sup.b)) !>(~[[~dev catalog-harness-path]]))
+::
+::  a reply for a read given up goes nowhere, even when a newer read has
+::  since opened under the same id: only the watch with the reply's
+::  token is answered
+::
+++  test-models-catalog-late-reply-skips-newer-read
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-catalog-bot
+  =/  zod=inquiry:v1:sm  [%models 'openrouter' 'dm/~zod']
+  =/  bus=inquiry:v1:sm  [%models 'openrouter' 'dm/~bus']
+  =/  stale=catalog:v1:sm  [%models 'openrouter' ~[claude-entry] | |]
+  =/  fresh=catalog:v1:sm  [%models 'openrouter' ~[claude-entry] | &]
+  ;<  *  bind:m  (ask-at 0v1 0v11 zod)
+  ;<  *  bind:m  ((do-as peer) (do-leave (inquiry-path-at 0v1 0v11 zod)))
+  ;<  caz=(list card)  bind:m  (ask-at 0v1 0v12 bus)
+  ;<  ~  bind:m  (ex-cards caz ~[(ex-question-at [0v1 0v12 peer bus])])
+  ;<  caz=(list card)  bind:m  (do-reply-at 0v1 0v11 stale)
+  ;<  ~  bind:m  (ex-cards caz ~)
+  ;<  ~  bind:m  (ex-equal !>((got-logs caz)) !>(*(list [volume:v1:lg @t])))
+  ;<  caz=(list card)  bind:m  (do-reply-at 0v1 0v12 fresh)
+  ;<  ~  bind:m  (ex-cards caz (ex-catalog (inquiry-path-at 0v1 0v12 bus) fresh))
+  ;<  b=bowl  bind:m  get-bowl
+  (ex-equal !>(~(val by sup.b)) !>(~[[~dev catalog-harness-path]]))
+::
+::  a reply with the read's id but another token emits nothing, and the
+::  read is still answered by its own
+::
+++  test-models-catalog-reply-with-wrong-token-is-dropped
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-catalog-bot
+  ;<  *  bind:m  (ask rid ask-providers)
+  ;<  caz=(list card)  bind:m  (do-reply-at rid 0v99 offered)
+  ;<  ~  bind:m  (ex-cards caz ~)
+  ;<  ~  bind:m  (ex-equal !>((got-logs caz)) !>(*(list [volume:v1:lg @t])))
+  ;<  caz=(list card)  bind:m  (do-reply rid offered)
+  (ex-cards caz (ex-catalog (inquiry-path rid ask-providers) offered))
 ::
 ::  with no harness on the feed the read is answered %unavailable at once
 ::  and closed
@@ -1405,20 +1507,26 @@
 ::  the catalog, owner side
 ::
 ::  a client's read becomes one watch on the bot, on a wire naming the
-::  bot, the id and the read; a ship that is its own bot watches itself
+::  bot, the id, a token minted for the watch and the read; a ship that
+::  is its own bot watches itself
 ::
 ++  test-models-catalog-read-watches-bot
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(eny 0v1.23456)))
   ;<  caz=(list card)  bind:m  (do-watch (read-path peer rid ask-providers))
-  ;<  ~  bind:m  (ex-cards caz ~[(ex-read-watch peer rid ask-providers)])
+  =/  one  (watch-token caz)
+  ;<  ~  bind:m  (ex-cards caz ~[(ex-read-watch peer rid one ask-providers)])
   ;<  ~  bind:m  (ex-equal !>((got-logs caz)) !>(~[[%dbug 'Catalog Read Relayed']]))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(eny 0v7.89abc)))
   ;<  caz=(list card)  bind:m  (do-watch (read-path peer rid-2 ask-models))
-  ;<  ~  bind:m  (ex-cards caz ~[(ex-read-watch peer rid-2 ask-models)])
+  =/  two  (watch-token caz)
+  ;<  ~  bind:m  (ex-cards caz ~[(ex-read-watch peer rid-2 two ask-models)])
+  ;<  ~  bind:m  (ex-equal !>(=(one two)) !>(|))
   ;<  caz=(list card)  bind:m  (do-watch (read-path ~dev rid ask-providers))
-  (ex-cards caz ~[(ex-read-watch ~dev rid ask-providers)])
+  (ex-cards caz ~[(ex-read-watch ~dev rid (watch-token caz) ask-providers)])
 ::
 ::  a read is local only, for a bot this ship manages, and within the
 ::  limits
@@ -1439,7 +1547,22 @@
   ;<  ~  bind:m
     (ex-fail (do-watch /v1/models/catalog/(scot %p peer)/(scot %uv rid)/providers/x))
   ;<  caz=(list card)  bind:m  (do-watch (read-path peer rid ask-providers))
-  (ex-cards caz ~[(ex-read-watch peer rid ask-providers)])
+  (ex-cards caz ~[(ex-read-watch peer rid (watch-token caz) ask-providers)])
+::
+::  one reader is one watch: a second reader on a read path is refused
+::
+++  test-models-catalog-read-refuses-second-reader
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=  b=bowl
+    b(sup (~(put by sup.b) ~[/other/reader] [~dev (read-path peer rid ask-providers)]))
+  ;<  ~  bind:m  (ex-fail (do-watch (read-path peer rid ask-providers)))
+  ;<  caz=(list card)  bind:m  (do-watch (read-path peer rid-2 ask-providers))
+  (ex-cards caz ~[(ex-read-watch peer rid-2 (watch-token caz) ask-providers)])
 ::
 ::  the answer is given and the read closed, and the watch on the bot
 ::  left, all in one event
@@ -1449,18 +1572,18 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  *  bind:m  (do-watch (read-path peer rid ask-models))
-  ;<  caz=(list card)  bind:m  (do-read-sign peer rid ask-models %watch-ack ~)
+  ;<  t=@ta  bind:m  (do-read peer rid ask-models)
+  ;<  caz=(list card)  bind:m  (do-read-sign peer rid t ask-models %watch-ack ~)
   ;<  ~  bind:m  (ex-cards caz ~)
-  ;<  caz=(list card)  bind:m  (read-fact peer rid ask-models listed)
+  ;<  caz=(list card)  bind:m  (read-fact peer rid t ask-models listed)
   ;<  ~  bind:m
     %+  ex-cards  caz
     %+  weld  (ex-catalog (read-path peer rid ask-models) listed)
     ^-  (list $-(card tang))
-    ~[(ex-read-leave peer rid ask-models)]
+    ~[(ex-read-leave peer rid t ask-models)]
   ;<  b=bowl  bind:m  get-bowl
   ;<  ~  bind:m  (ex-equal !>(~(val by sup.b)) !>(*(list [ship path])))
-  (ex-equal !>((~(has by wex.b) [(read-wire peer rid ask-models) peer %steward])) !>(|))
+  (ex-equal !>((~(has by wex.b) [(read-wire peer rid t ask-models) peer %steward])) !>(|))
 ::
 ::  a refused watch, and a kick before any answer, are %unavailable at
 ::  once
@@ -1470,15 +1593,15 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  *  bind:m  (do-watch (read-path peer rid ask-providers))
+  ;<  t=@ta  bind:m  (do-read peer rid ask-providers)
   ;<  caz=(list card)  bind:m
-    (do-read-sign peer rid ask-providers %watch-ack `~[leaf+"bad-watch-path"])
+    (do-read-sign peer rid t ask-providers %watch-ack `~[leaf+"bad-watch-path"])
   ;<  ~  bind:m
     (ex-cards caz (ex-catalog (read-path peer rid ask-providers) unavailable))
   ;<  ~  bind:m  (ex-equal !>((got-logs caz)) !>(~[[%info 'Catalog Watch Nacked']]))
-  ;<  *  bind:m  (do-watch (read-path peer rid-2 ask-providers))
-  ;<  *  bind:m  (do-read-sign peer rid-2 ask-providers %watch-ack ~)
-  ;<  caz=(list card)  bind:m  (do-read-sign peer rid-2 ask-providers %kick ~)
+  ;<  t=@ta  bind:m  (do-read peer rid-2 ask-providers)
+  ;<  *  bind:m  (do-read-sign peer rid-2 t ask-providers %watch-ack ~)
+  ;<  caz=(list card)  bind:m  (do-read-sign peer rid-2 t ask-providers %kick ~)
   ;<  ~  bind:m
     (ex-cards caz (ex-catalog (read-path peer rid-2 ask-providers) unavailable))
   (ex-equal !>((got-logs caz)) !>(~[[%info 'Catalog Read Kicked']]))
@@ -1490,17 +1613,17 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  *  bind:m  (do-watch (read-path peer rid ask-providers))
-  ;<  *  bind:m  (do-watch (read-path peer rid-2 ask-providers))
+  ;<  t=@ta  bind:m  (do-read peer rid ask-providers)
+  ;<  t-2=@ta  bind:m  (do-read peer rid-2 ask-providers)
   ;<  caz=(list card)  bind:m  (do-leave (read-path peer rid ask-providers))
-  ;<  ~  bind:m  (ex-cards caz ~[(ex-read-leave peer rid ask-providers)])
+  ;<  ~  bind:m  (ex-cards caz ~[(ex-read-leave peer rid t ask-providers)])
   ;<  b=bowl  bind:m  get-bowl
   ;<  ~  bind:m
     %+  ex-equal
-      !>((~(has by wex.b) [(read-wire peer rid ask-providers) peer %steward]))
+      !>((~(has by wex.b) [(read-wire peer rid t ask-providers) peer %steward]))
     !>(|)
   %+  ex-equal
-    !>((~(has by wex.b) [(read-wire peer rid-2 ask-providers) peer %steward]))
+    !>((~(has by wex.b) [(read-wire peer rid-2 t-2 ask-providers) peer %steward]))
   !>(&)
 ::
 ::  an answer over the limits reaches the client as %invalid; one at
@@ -1516,23 +1639,23 @@
   =/  id=@uv  0v1
   |-  ^-  form:m
   ?^  bad
-    ;<  *  bind:m  (do-watch (read-path peer id ask-providers))
-    ;<  caz=(list card)  bind:m  (read-fact peer id ask-providers i.bad)
+    ;<  t=@ta  bind:m  (do-read peer id ask-providers)
+    ;<  caz=(list card)  bind:m  (read-fact peer id t ask-providers i.bad)
     ;<  ~  bind:m
       %+  ex-cards  caz
       %+  weld  (ex-catalog (read-path peer id ask-providers) invalid)
       ^-  (list $-(card tang))
-      ~[(ex-read-leave peer id ask-providers)]
+      ~[(ex-read-leave peer id t ask-providers)]
     ;<  ~  bind:m  (ex-equal !>((got-logs caz)) !>(~[[%warn 'Catalog Rejected']]))
     $(bad t.bad, id +(id))
   ?^  good
-    ;<  *  bind:m  (do-watch (read-path peer id ask-providers))
-    ;<  caz=(list card)  bind:m  (read-fact peer id ask-providers i.good)
+    ;<  t=@ta  bind:m  (do-read peer id ask-providers)
+    ;<  caz=(list card)  bind:m  (read-fact peer id t ask-providers i.good)
     ;<  ~  bind:m
       %+  ex-cards  caz
       %+  weld  (ex-catalog (read-path peer id ask-providers) i.good)
       ^-  (list $-(card tang))
-      ~[(ex-read-leave peer id ask-providers)]
+      ~[(ex-read-leave peer id t ask-providers)]
     $(good t.good, id +(id))
   (pure:m ~)
 ::
@@ -1545,8 +1668,8 @@
   ^-  form:m
   ;<  ~  bind:m  setup-owner
   ;<  *  bind:m  (trust ~zod)
-  ;<  *  bind:m  (do-watch (read-path peer rid ask-providers))
-  ;<  *  bind:m  (do-watch (read-path ~zod rid-2 ask-providers))
+  ;<  t=@ta  bind:m  (do-read peer rid ask-providers)
+  ;<  t-2=@ta  bind:m  (do-read ~zod rid-2 ask-providers)
   ;<  caz=(list card)  bind:m  (untrust peer)
   ;<  ~  bind:m
     %+  ex-cards  caz
@@ -1554,7 +1677,7 @@
       (ex-other-leaves peer)
       (ex-catalog (read-path peer rid ask-providers) unavailable)
       ^-  (list $-(card tang))
-      :~  (ex-read-leave peer rid ask-providers)
+      :~  (ex-read-leave peer rid t ask-providers)
           (ex-entry-leave peer)
       ==
     ==
@@ -1562,7 +1685,7 @@
   ;<  ~  bind:m
     (ex-equal !>(~(val by sup.b)) !>(~[[~dev (read-path ~zod rid-2 ask-providers)]]))
   %+  ex-equal
-    !>((~(has by wex.b) [(read-wire ~zod rid-2 ask-providers) ~zod %steward]))
+    !>((~(has by wex.b) [(read-wire ~zod rid-2 t-2 ask-providers) ~zod %steward]))
   !>(&)
 ::
 ::  the catalog's JSON and marks
@@ -1609,8 +1732,8 @@
     %+  ex-equal  !>((noun:grab:catalog-mark offered))
     !>(offered)
   ;<  ~  bind:m
-    %+  ex-equal  !>((noun:grab:question-mark [rid peer ask-models]))
-    !>(`question:v1:sm`[rid peer ask-models])
-  %+  ex-equal  !>((noun:grab:reply-mark [rid unavailable]))
-  !>(`reply:v1:sm`[rid unavailable])
+    %+  ex-equal  !>((noun:grab:question-mark [rid 0v2 peer ask-models]))
+    !>(`question:v1:sm`[rid 0v2 peer ask-models])
+  %+  ex-equal  !>((noun:grab:reply-mark [rid 0v2 unavailable]))
+  !>(`reply:v1:sm`[rid 0v2 unavailable])
 --

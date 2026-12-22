@@ -128,12 +128,13 @@
       [%models provider=@t =listing]
       [%error type=problem message=@t]
   ==
-::  $question: an inquiry handed to the bot's harness, with the read's id
-::  and the owner that asked
+::  $question: an inquiry handed to the bot's harness, with the read's
+::  id, the token of the watch that asked, and the owner that asked
 ::
-+$  question  [id=request-id requester=ship =inquiry]
-::  $reply: the harness's answer to question .id, local only
++$  question  [id=request-id token=@uv requester=ship =inquiry]
+::  $reply: the harness's answer to question .id, echoing its .token.
+::  local only
 ::
-+$  reply  [id=request-id =catalog]
++$  reply  [id=request-id token=@uv =catalog]
 ++  v1  .
 --
