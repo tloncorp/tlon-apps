@@ -9,7 +9,7 @@
     message=harness-tlon-message-tool, hp=harness-tlon-history-page,
     hist=harness-tlon-history
 /+  notes=harness-tlon-notes-tool, inbox=harness-tlon-inbox-tool, club=harness-tlon-club-tool
-/+  hooks=harness-tlon-hook-tool, publishing=harness-tlon-publish-tool,
+/+  hooks=harness-tlon-hook-tool,
     activity=harness-tlon-activity-tool, channel=harness-tlon-channel-tool,
     section=harness-tlon-section-tool, attachment=harness-tlon-attachment,
     search=harness-tlon-search-tool, invite=harness-tlon-invite-tool,
@@ -365,6 +365,17 @@
 ::  +resolved: the message read, with the channel and the canonical citation
 ::  it came from
 ::
+::  +citation-kind: the cite path segment for a channel kind's posts
+::
+++  citation-kind
+  |=  kind=@tas
+  ^-  @ta
+  ?+  kind  !!
+    %chat  %msg
+    %diary  %note
+    %heap  %curio
+  ==
+::
 ++  resolved
   |=  [args=json to=destination:t id=@da read=message:hp]
   ^-  @t
@@ -373,7 +384,7 @@
   ?>  ?=(%o -.result)
   =/  digits  |=(at=@da (crip (a-co:co at)))
   =/  where=path
-    :-  (citation-kind:~(. publishing bowl) kind.nest.to)
+    :-  (citation-kind kind.nest.to)
     ?~  parent.to  /(digits id)
     /(digits u.parent.to)/(digits id)
   =/  source=(list [@t json])
@@ -416,7 +427,6 @@
   ?:  (handles:~(. hooks bowl) action)
     ?>  ?=([@ @ ~] wire)
     (run:~(. hooks bowl) args /tlon-hooks/[i.t.wire])
-  ?:  (handles:~(. publishing bowl) action)  (run:~(. publishing bowl) args wire)
   ?:  &(=('edit_message' action) !(has:spec args 'channel'))
     ['error: native Tlon supports editing channel posts and replies, not DM or group-DM messages' ~]
   ?:  |(=('get_message' action) =('history_around' action))

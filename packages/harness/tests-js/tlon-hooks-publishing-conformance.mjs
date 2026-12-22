@@ -10,7 +10,7 @@ import { Client, cookie, base } from './lib/ship-client.mjs'
 const ship = cookie.split('=')[0].slice('urbauth-'.length)
 assert.equal(ship, '~lux')
 const slug = `publish-${randomUUID().slice(0, 8)}`, group = `${ship}/${slug}`, channel = `chat/${group}`
-const client = new Client(), errors = [], hooks = new Set(), publications = new Set()
+const client = new Client(), errors = [], hooks = new Set()
 let args, result, calls = 0, policy, session = false, createdGroup = false, notebook
 const model = createServer(async (req, res) => {
   try {
@@ -78,7 +78,6 @@ try {
   await invoke('edit_hook', { hook_id, revision: '0v0', title: slug, confirm: hook_id }, 'error')
   const source = template.on_post_add_example
   await invoke('edit_hook', { hook_id, revision: detail.hook.revision, source, confirm: hook_id }, 'read')
-  await invoke('send_channel', { channel, text: `${slug} public-post` })
   await until('hook produces a real native reaction', async () => JSON.stringify(await scry(`channels/v5/${channel}/posts/newest/20/post`)).includes('ok'))
   detail = await invoke('get_hook', { hook_id }, 'read')
   await invoke('edit_hook', { hook_id, revision: detail.hook.revision, source: 'this is not hoon', confirm: hook_id }, 'error')
@@ -90,24 +89,6 @@ try {
   assert.deepEqual((await invoke('get_hook_order', { channel }, 'read')).hook_ids, [])
   assert.ok(!(await invoke('list_hooks', {}, 'read')).items.some((h) => h.hook_id === hook_id))
 
-  const posts = await scry(`channels/v5/${channel}/posts/newest/20/post`)
-  const [postId] = Object.entries(posts.posts).find(([, p]) => JSON.stringify(p).includes(`${slug} public-post`))
-  const citation = `/1/chan/${channel}/msg/${postId.replaceAll('.', '')}`
-  const history = await invoke('history', { channel }, 'read')
-  const message = history.messages.find((p) => p.text === `${slug} public-post`)
-  assert.equal((await invoke('get_publication', { channel, message_id: message.message_id }, 'read')).citation, citation)
-  await invoke('publish_post', { citation, confirm: 'wrong' }, 'error')
-  await invoke('publish_post', { citation: `${citation}/1`, confirm: `${citation}/1` }, 'error')
-  publications.add(citation)
-  await invoke('publish_post', { citation, confirm: citation })
-  const publication = await invoke('get_publication', { citation }, 'read')
-  assert.equal(publication.published, true)
-  await until('post is readable without authentication', async () => (await publicPage(publication.public_path)).text.includes(`${slug} public-post`))
-  assert.ok((await invoke('list_publications', {}, 'read')).items.some((p) => p.citation === citation))
-  await invoke('unpublish_post', { citation, confirm: 'wrong' }, 'error')
-  await invoke('unpublish_post', { citation, confirm: citation }); publications.delete(citation)
-  assert.equal((await invoke('get_publication', { citation }, 'read')).published, false)
-  await until('unpublished post is no longer served', async () => !(await publicPage(publication.public_path)).text.includes(`${slug} public-post`))
 
   const book = await invoke('create_notebook', { title: slug }, 'read'); notebook = book.notebook
   const note = await invoke('create_note', { notebook, folder_id: book.root_folder_id, title: slug, text: `${slug} note-body <script>alert(1)</script>` }, 'read')
@@ -147,7 +128,6 @@ try {
         } while (offset)
       }
       for (const hook_id of hooks) await invoke('delete_hook', { hook_id, confirm: hook_id }, 'saved')
-      for (const citation of publications) await invoke('unpublish_post', { citation, confirm: citation })
     } finally {
       try {
         if (notebook) await client.pokeAgent('notes', 'notes-action', { type: 'notebook', flag: notebook, action: { type: 'delete' } })
