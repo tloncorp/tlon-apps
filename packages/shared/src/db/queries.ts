@@ -7776,8 +7776,8 @@ export const getThreadUnreadsByChannel = createReadQuery(
   ['threadUnreads']
 );
 
-/** The preview an activity row shows is two lines; this is plenty for that. */
-const WORKSPACE_ACTIVITY_PREVIEW_CHARS = 200;
+/** Two lines of preview, as an activity row shows, on a wide window. */
+const WORKSPACE_ACTIVITY_PREVIEW_CHARS = 400;
 const workspaceActivityPreviewText = sql<
   string | null
 >`substr(${$posts.textContent}, 1, ${WORKSPACE_ACTIVITY_PREVIEW_CHARS})`;
