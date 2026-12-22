@@ -93,6 +93,7 @@
       references=(map session-id:h [id=input-id:h body=@t])
       unseen=(map session-id:h input-id:h)
       trace-clocks=active:observe
+      model-checks=(map session-id:h [id=input-id:h identity=@uv])
       scheduler-load=(unit card)
       schedule-delays=delays:observe
       heartbeat-wake=(unit @da)
@@ -258,6 +259,7 @@
         =.  browser-images  ~
         =.  codex-catalog  ~
         =.  codex-refresh  ~
+        =.  model-checks  ~
         =.  trace-clocks  ~
         =.  schedule-delays  ~
         =/  beat=@da  (add now.bowl ~h1)
@@ -1086,7 +1088,7 @@
         =^  cards  state  (handle-model-response:hc req client-response.sign)
         [cards this]
       ::
-          ?([%models %list @ @ @ @ @ ~] [%models %check @ @ @ @ ~])
+          ?([%models ?(%list %check) @ @ @ @ @ ~] [%models ?(%check %direct) @ @ @ @ ~])
         ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
         =^  cards  state  (models-response:hc t.wire client-response.sign)
         [cards this]
@@ -4568,6 +4570,16 @@
   =?  openai-auth  =('openai' provider)  oauth.renewal
   =?  xai-auth  =('xai' provider)  oauth.renewal
   =/  changed  !=(provider-keys keys.renewal)
+  ::  A verified refresh can release catalog requests held for this login.
+  ::  Never rebind a check that belonged to a different login.
+  =?  model-checks  changed
+    =/  slot  (slot:hosted-auth provider)
+    =/  prior  (model-check-identity slot)
+    =.  provider-keys  keys.renewal
+    =/  renewed  (model-check-identity slot)
+    %-  ~(run by model-checks)
+    |=  check=[id=input-id:h identity=@uv]
+    ?:(=(identity.check prior) check(identity renewed) check)
   =.  provider-keys  keys.renewal
   =/  cards  cards.renewal
   =?  cards  changed
@@ -4592,7 +4604,7 @@
           cards
         (acp-error-card:wire-codec connection.u.pending request-id.u.pending '-32603' message)
     ==
-  ?:  ?=(?([%models %list @ @ @ @ @ ~] [%models %check @ @ @ @ ~]) wire)
+  ?:  ?=(?([%models ?(%list %check) @ @ @ @ @ ~] [%models ?(%check %direct) @ @ @ @ ~]) wire)
     =^  delivered  state  (deliver-models t.wire [%| message])
     $(failed t.failed, cards (weld cards delivered))
   ?.  ?=([%llm @ @ @ ~] wire)  $(failed t.failed)
@@ -5574,6 +5586,7 @@
   ::  Keep this conversation's instructions, history and tool authority.
   =/  config  config:(play:hl log.u.current)
   =.  model.config  ~
+  =.  model-checks  (~(del by model-checks) u.sid)
   =^  configured  state  (handle-action [%config u.sid config])
   =/  in-use  config:(replay u.sid log:(need-session u.sid))
   (acp-respond rpc configured (session-config-json:hj config in-use))
@@ -5913,6 +5926,12 @@
   ?~  current  `state
   =/  view  (replay sid log.u.current)
   ?:  |(?=(^ pending.view) !=(~ wait.view))  `state
+  ::  A direct catalog lookup has no pending model turn. Keep hand replies
+  ::  queued until its own command can settle the prompt.
+  ?:  ?&  |((~(has by acp-prompts) sid) (~(has by model-checks) sid))
+          ?=(^ (pending-direct-model log.u.current))
+      ==
+    `state
   =/  id  (next:hd hands sid)
   ?~  id  `state
   =/  observation  (need (~(get by observations.hands) u.id))
@@ -5995,11 +6014,12 @@
       %long  (~(put in long-contexts) sid)
       %default  (~(del in long-contexts) sid)
     ==
-  ::  A hand can take a later reply, so its /models <provider> and its
-  ::  /model <id> wait for the provider's catalog.
+  ::  Every named choice needs a catalog check. Only hands page through
+  ::  the catalog by command.
   =/  catalog=(unit [check=? request=catalog-request:command])
-    ?.  &(?=(^ parsed-command) ?=(%hand -.source))  ~
+    ?~  parsed-command  ~
     ?:  =('models' name.u.parsed-command)
+      ?.  ?=(%hand -.source)  ~
       =/  request
         %:  models-request:command
           arg.u.parsed-command
@@ -6023,7 +6043,20 @@
     =/  credential  (catalog-for:command p.change credential-saved)
     ?.  ?=(%& -.credential)  ~
     `[& provider.p.change 1 p.credential]
-  ?^  catalog  (models-fetch sid session id.input.event u.catalog)
+  ?^  catalog
+    ::  Only the latest admitted choice can use its lookup. Keep the
+    ::  account fingerprint out of the command history and hand queue.
+    =?  model-checks  check.u.catalog
+      =/  identity  (model-check-identity credential.request.u.catalog)
+      (~(put by model-checks) sid [id.input.event identity])
+    ?:  ?=(%hand -.source)  (models-fetch sid session id.input.event u.catalog)
+    =/  request  request.u.catalog
+    =/  url  (need (endpoint:model-context credential.request))
+    =/  =wire
+      /models/direct/[sid]/(scot %uv id.input.event)/[provider.request]/[credential.request]
+    =^  recorded  session  (record-all sid session ~[event])
+    =.  sessions  (~(put by sessions) sid session)
+    [(weld recorded (model-list-cards wire credential.request url)) state]
   ::  The reset is recorded ahead of the input, so the new context begins
   ::  with this exchange and its reply stays the newest event.
   ?:  =(`['new' ''] parsed-command)
@@ -6141,6 +6174,12 @@
     %+  snoc
       (weld events events.result)
     [%command-completed id.input.event name.u.parsed-command body.result]
+  =?  model-checks
+    ?&  ?=(^ parsed-command)
+        =(['model' 'default'] u.parsed-command)
+        (lien events |=(e=event:h ?=(%config-replaced -.e)))
+    ==
+    (~(del by model-checks) sid)
   =^  recorded  session  (record-all sid session events)
   =^  driven  state  (drive-put sid session)
   [(weld recorded driven) state]
@@ -6182,7 +6221,8 @@
   =/  url  (need (endpoint:model-context credential.request))
   =/  length  (scot %ud (lent log.session))
   =/  =wire
-    ?:  check  /models/check/[sid]/(scot %uv id)/[provider.request]/[length]
+    ?:  check
+      /models/check/[sid]/(scot %uv id)/[provider.request]/[credential.request]/[length]
     :~  %models  %list  sid  (scot %uv id)  provider.request
         (scot %ud page.request)  length
     ==
@@ -6217,11 +6257,13 @@
 ++  deliver-models
   |=  [=wire ids=(each (list @t) @t)]
   ^-  (quip card _state)
-  ?>  ?=([?(%list %check) @ @ @ @ *] wire)
+  ?>  ?=([?(%list %check %direct) @ @ @ @ *] wire)
   =/  check  ?=(%check i.wire)
   =/  sid=session-id:h  i.t.wire
   =/  id  (slav %uv i.t.t.wire)
   =/  provider  i.t.t.t.wire
+  ?:  ?=(%direct i.wire)
+    (direct-model-verdict sid id provider i.t.t.t.t.wire ids)
   =/  length  (slav %ud (rear `path`wire))
   =/  tell
     |=  [name=@t data=(list [@t json])]
@@ -6253,10 +6295,11 @@
   ::  A paused schedule or a speaker no longer allowed refuses it, as meant.
   ?.  &(enabled.u.config (actor-allowed:hd actors.u.config actor.u.observation))
     [failed state]
-  ::  A verdict travels in the event id, with a failure's reason as the text.
+  ::  A listed verdict carries the credential slot whose catalog we read.
   =/  [slot=@t text=@t]
     ?:  check
-      ?:(?=(%& -.outcome) [p.outcome p.outcome] ['unchecked' p.outcome])
+      ?:  ?=(%| -.outcome)  ['unchecked' p.outcome]
+      [p.outcome i.t.t.t.t.wire]
     :-  (crip (a-co:co (slav %ud i.t.t.t.t.wire)))
     ?:(?=(%& -.outcome) p.outcome (models-failure:command provider p.outcome))
   =/  event  (rap 3 models-prefix:hd (scot %uv id) '/' provider '/' slot ~)
@@ -6347,6 +6390,77 @@
     :+  %info  'harness.models.delivered'
     [['provider' %s provider.u.asked] ['page' %n (scot %ud u.page)] ~]
   [:(weld recorded driven ~[delivered]) state]
+::  Consume a check only for the input that started it. A delayed reply
+::  must leave a newer lookup intact, including across clients.
+::
+++  take-model-check
+  |=  [sid=session-id:h id=input-id:h]
+  ^-  [(unit @uv) _model-checks]
+  =/  check  (~(get by model-checks) sid)
+  ?.  &(?=(^ check) =(id id.u.check))  `model-checks
+  [`identity.u.check (~(del by model-checks) sid)]
+::  Recompute the proposed config at commit time, including for queued hands.
+::
+++  model-verdict
+  |=  $:  sid=session-id:h  identity=(unit @uv)  arg=@t  =view:h  required=?  provider=@t
+          slot=?(%listed %unlisted %unchecked)  detail=@t
+      ==
+  ^-  [verdict=@t own=(unit session-config:h) body=@t]
+  =/  change  (change-model:command arg view defaults (main-model sid) required credential-saved)
+  ?:  ?=(%| -.change)  ['refused' ~ p.change]
+  =/  catalog  (catalog-for:command p.change credential-saved)
+  ?:  ?=(%| -.catalog)  ['unchecked' ~ (unchecked:command p.catalog)]
+  ?:  |(!=(provider provider.p.change) &(?=(%listed slot) !=(detail p.catalog)))
+    ['unchecked' ~ (unchecked:command 'the provider changed while its models loaded')]
+  ?~  identity  ['superseded' ~ 'Model unchanged. The selection is no longer current.']
+  ?.  =(u.identity (model-check-identity p.catalog))
+    ['unchecked' ~ (unchecked:command 'the credential changed while its models loaded')]
+  ?-  slot
+    %listed  ['listed' `own.p.change (model-set:command config.p.change)]
+    %unlisted  ['unlisted' ~ (unlisted:command provider)]
+    %unchecked  ['unchecked' ~ (unchecked:command (catalog-failed:command provider detail))]
+  ==
+::  Direct commands wait in the log for their catalog. A settings edit
+::  can arrive meanwhile and must not drive the command as ordinary text.
+::
+++  pending-direct-model
+  |=  log=(list event:h)
+  ^-  (unit [id=input-id:h arg=@t])
+  ?~  log  ~
+  ?:  ?=(?(%config-replaced %prompt-suffix %prompt-pinned) -.i.log)  $(log t.log)
+  ?.  ?=(%input-received -.i.log)  ~
+  =/  input  input.i.log
+  ?.  &(?=(?(%acp %poke) -.source.input) ?=(%user -.item.input))  ~
+  =/  parsed  (parse:command body.item.input)
+  ?.  &(?=(^ parsed) (choosing:command u.parsed))  ~
+  `[id.input arg.u.parsed]
+::  A direct client's command is already recorded. A later input or a
+::  cancellation supersedes it while the catalog is in flight.
+::
+++  direct-model-verdict
+  |=  [sid=session-id:h id=input-id:h provider=@t credential=@t ids=(each (list @t) @t)]
+  ^-  (quip card _state)
+  =/  found  (~(get by sessions) sid)
+  ?~  found  `state
+  =/  session  u.found
+  =^  identity  model-checks  (take-model-check sid id)
+  =/  choice  (pending-direct-model log.session)
+  ?.  &(?=(^ choice) =(id id.u.choice))  `state
+  =/  slot
+    ?:  ?=(%| -.ids)  %unchecked
+    =/  asked  model:(model-target:command arg.u.choice)
+    ?:((lien p.ids |=(name=@t =(name asked))) %listed %unlisted)
+  =/  result
+    %:  model-verdict
+      sid  identity  arg.u.choice  (replay sid log.session)  (source-zdr sid log.session)
+      provider  slot  ?:(?=(%| -.ids) p.ids credential)
+    ==
+  =/  changed=(list event:h)  ?~(own.result ~ ~[[%config-replaced u.own.result]])
+  =^  recorded  session
+    %^  record-all  sid  session
+    (snoc changed [%command-completed id 'model' body.result])
+  =^  driven  state  (drive-put sid session)
+  [(weld recorded driven) state]
 ::  A /model command whose name the provider's catalog was asked about. It
 ::  is evaluated again against the conversation as it is now, so a refusal
 ::  that has become true wins; the verdict decides only a change to the
@@ -6370,35 +6484,17 @@
     (settle-silent sid)
   ?.  (speaker-configures sid source.input.event |)  (settle-silent sid)
   =/  required  (source-zdr sid log.session)
-  ?:  (model-superseded sid (replay sid log.session) required u.original)  (settle-silent sid)
-  =/  change
-    %:  change-model:command
-      arg.u.parsed
-      (replay sid log.session)
-      defaults
-      (main-model sid)
-      required
-      credential-saved
+  =^  identity  model-checks  (take-model-check sid id.asked)
+  ::  Even a refusal would append an answer to the direct client's prompt.
+  ?:  &(?=(~ identity) ?=(^ (pending-direct-model log.session)))  (settle-silent sid)
+  =/  result
+    %:  model-verdict
+      sid  identity  arg.u.parsed  (replay sid log.session)  required
+      provider.asked  slot.asked  body.item.input.event
     ==
-  =/  verdict=@t
-    ?:  ?=(%| -.change)  'refused'
-    ?.  =(provider.asked provider.p.change)  'unchecked'
-    slot.asked
-  =/  result=[own=(unit session-config:h) body=@t]
-    ?:  ?=(%| -.change)  [~ p.change]
-    =/  set  (model-set:command config.p.change)
-    ?.  =(provider.asked provider.p.change)
-      :-  `own.p.change
-      (cat 3 set (unchecked:command 'the provider changed while its models loaded'))
-    ?-  slot.asked
-      %listed  [`own.p.change set]
-      %unlisted  [`own.p.change (cat 3 set (unlisted:command provider.asked))]
-    ::
-        %unchecked
-      :-  `own.p.change
-      %^  cat  3  set
-      (unchecked:command (catalog-failed:command provider.asked body.item.input.event))
-    ==
+  ?:  =('superseded' verdict.result)  (settle-silent sid)
+  =?  body.result  =('unlisted' verdict.result)
+    (rap 3 body.result ' Send /models ' provider.asked ' to see available models.' ~)
   =/  changed=(list event:h)  ?~(own.result ~ ~[[%config-replaced u.own.result]])
   =/  events=(list event:h)
     :-  [%input-received input.event(item [%user text.u.original])]
@@ -6408,29 +6504,8 @@
   =/  checked
     %^  tell:observe  bowl  sid
     :+  %info  'harness.models.model-checked'
-    [['provider' %s provider.asked] ['verdict' %s verdict] ~]
+    [['provider' %s provider.asked] ['verdict' %s verdict.result] ~]
   [:(weld recorded driven ~[checked]) state]
-::  Whether .sid heard a /model command after .original that changes its
-::  model: not cancelled, from a speaker who may change it, and not refused
-::  against .view.
-::  A pending /model records nothing, so its observation's time orders it.
-::
-++  model-superseded
-  |=  [sid=session-id:h =view:h source=? original=observation:hh]
-  ^-  ?
-  %-  ~(any by observations.hands)
-  |=  newer=observation:hh
-  ?.  (gth at.newer at.original)  |
-  ?:  ?=(?(%cancelled %failed) phase.newer)  |
-  =/  config  (~(get by bindings.hands) binding.newer)
-  ?~  config  |
-  ?.  =(sid sid.u.config)  |
-  =/  parsed  (parse:command text.newer)
-  ?~  parsed  |
-  ?.  (changes-model:command u.parsed view defaults (main-model sid) source credential-saved)  |
-  %^  speaker-configures  sid
-    [%hand binding.newer hand.u.config address.u.config event.newer actor.newer]
-  |
 ++  models-reserved  'The models/ event prefix is reserved for Harness'
 ::  End the hand's active input in .sid with nothing recorded or published.
 ::
@@ -6754,6 +6829,9 @@
   =^  stopped  state  (stop-command sid.action text.action ~)
   =/  session  (need-session sid.action)
   ?>  !(~(has by active.hands) sid.action)
+  ::  Catalog lookups have no pending inference. A native input would
+  ::  settle the ACP prompt with its own reply before the catalog arrives.
+  ?<  &((~(has by acp-prompts) sid.action) ?=(^ (pending-direct-model log.session)))
   =/  view  (replay sid.action log.session)
   ?>  ?|  ?=(~ (parse:command text.action))
           &(?=(~ pending.view) =(~ wait.view))
@@ -7004,6 +7082,7 @@
   =.  sessions  (~(del by sessions) sid)
   =.  schedule-checkpoints  (~(del by schedule-checkpoints) sid)
   =.  long-contexts  (~(del in long-contexts) sid)
+  =.  model-checks  (~(del by model-checks) sid)
   ::  End the pending ACP request and close session subscriptions.
   =/  prompt  (~(get by acp-prompts) sid)
   =?  cards  ?=(^ prompt)
@@ -7041,9 +7120,17 @@
   ^-  (quip card _state)
   ?>  ?=(%config -.action)
   =/  session  (need-session sid.action)
+  =?  model-checks
+    ?&  (~(has by model-checks) sid.action)
+        !=(model.config.action model:config:(play:hl log.session))
+    ==
+    (~(del by model-checks) sid.action)
   =^  recorded  session
     (record-all sid.action session ~[[%config-replaced config.action]])
-  =^  driven  state  (drive-put sid.action session)
+  =^  driven  state
+    ?^  (pending-direct-model log.session)
+      `state(sessions (~(put by sessions) sid.action session))
+    (drive-put sid.action session)
   [:(weld recorded driven (refresh-model-config (fill:hl config.action defaults))) state]
 ::
 ++  action-spawn
@@ -8039,6 +8126,13 @@
   =/  stored=@t  (key:auth provider-keys provider)
   ?:  !=('' stored)  stored
   ?:(=('openrouter' provider) api-key '')
+++  model-check-identity
+  |=  credential=@t
+  ^-  @uv
+  ?+  credential  (sham [credential (provider-key credential)])
+    %openai-device  (sham [credential (identity:oauth provider-keys 'openai')])
+    %xai-device     (sham [credential (identity:oauth provider-keys 'xai')])
+  ==
 ++  credential-saved
   |=(slot=@t !=('' (provider-key slot)))
 ++  refresh-model-config
@@ -8186,11 +8280,18 @@
         ?:  (~(has in cleared) u.main.i.remaining)  ~
         (own-model log:(~(got by sessions) u.main.i.remaining))
       ?-  (model-reset sid session own followed)
-        ?(%follows %keeps)  $(remaining t.remaining)
+          %follows
+        ::  There is no pin to count yet, but a pending choice can create one.
+        =?  model-checks
+          &(!dry (~(has by model-checks) sid) !(keeps-model sid session own))
+          (~(del by model-checks) sid)
+        $(remaining t.remaining)
+        %keeps  $(remaining t.remaining)
         %refused  $(remaining t.remaining, refused +(refused))
           %reset
         =.  cleared  (~(put in cleared) sid)
         ?:  dry  $(remaining t.remaining, reset +(reset))
+        =.  model-checks  (~(del by model-checks) sid)
         =^  recorded  session
           (record-all sid session ~[[%config-replaced own(model ~)]])
         =.  sessions  (~(put by sessions) sid session)
