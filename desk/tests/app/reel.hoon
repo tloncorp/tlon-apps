@@ -658,6 +658,37 @@
   ;<  ~  bind:m  (ex-equal !>(civ.new) !>(provider))
   ;<  ~  bind:m  (ex-equal !>(enabled-groups.new) !>(*(set cord)))
   (ex-equal !>(served.new) !>(*(map token:reel metadata:reel)))
+::  +test-load-8-to-9-replays-pending-describes: no stuck nonces
+::
+::  a describe the old code sent to the provider's %bait after the
+::  provider moved to %reel was nacked, leaving its nonce pending. the
+::  upgrade sends it again to [civ %reel], and the provider's
+::  confirmation then resolves the link as usual.
+::
+++  test-load-8-to-9-replays-pending-describes
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (do-init dap reel-agent)
+  =/  nonce=nonce:reel  ~.~2026.12.1
+  =/  md=metadata:v1:reel  [%groups-0 (my ~[[%'inviteType' 'group']])]
+  =/  old=state-8
+    :*  %8  'https://tlon.network/lure/'  provider  *contact:t
+        (my ~[[nonce md]])  ~  (my ~[[nonce |]])  (my ~[['~zod/sunrise' nonce]])  ~
+    ==
+  ;<  caz=(list card)  bind:m  (do-load reel-agent `!>(old))
+  ;<  ~  bind:m
+    %+  ex-cards  caz
+    :~  (ex-arvo-wire /eyre/connect)
+        (ex-arvo-wire /takeover)
+        (ex-poke /bait [provider %reel] bait-describe+!>([nonce md]))
+    ==
+  ;<  *  bind:m  (set-src provider)
+  ;<  *  bind:m  (do-poke reel-confirmation+!>([nonce ~.0v9]))
+  ;<  save=vase  bind:m  get-save
+  =+  !<(new=state-9 save)
+  ;<  ~  bind:m  (ex-equal !>((~(get by stable-id.new) '~zod/sunrise')) !>(`~.0v9))
+  (ex-equal !>(open-describes.new) !>(*(map token:reel ?)))
 ::  +test-import: %grouper and %bait hand over their old state
 ::
 ++  test-import

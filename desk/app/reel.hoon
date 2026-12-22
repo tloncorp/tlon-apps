@@ -401,9 +401,22 @@
             subs.old
             ~  ~  ~  ''
         ==
-    :~  [%pass /eyre/connect %arvo %e %connect [~ /lure] dap.bowl]
-        [%pass /takeover %arvo %b %wait now.bowl]
-    ==
+    ::  replay every describe still waiting on a token. one sent by the
+    ::  old code to the provider's %bait after the provider had moved to
+    ::  %reel was nacked, and nothing would ever retry it: its nonce would
+    ::  stay pending in stable-id forever. a replay of one that did land
+    ::  only leaves the provider an unused token.
+    ::
+    %+  weld
+      ^-  (list card)
+      :~  [%pass /eyre/connect %arvo %e %connect [~ /lure] dap.bowl]
+          [%pass /takeover %arvo %b %wait now.bowl]
+      ==
+    %+  murn  ~(tap by open-describes.old)
+    |=  [nonce=token:reel *]
+    ^-  (unit card)
+    ?~  md=(~(get by our-metadata.old) nonce)  ~
+    `[%pass /bait %agent [civ.old %reel] %poke %bait-describe !>([nonce u.md])]
   ?>  ?=(%9 -.old)
   =.  state  old
   :_  this
