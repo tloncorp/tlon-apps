@@ -30,6 +30,7 @@ import {
   useNativeRowPresses,
 } from '../ui/components/Channel/NativeMessageList/nativeRowPresses';
 import { useNativeBrowserCards } from '../ui/components/Channel/NativeMessageList/nativeBrowserCards';
+import { useNativeVoiceMemos } from '../ui/components/Channel/NativeMessageList/nativeVoiceMemos';
 import { PostBlockSeparator } from '../ui/components/Channel/Scroller';
 import { buildConversationRows } from '../ui/components/Channel/conversationRows';
 import { getPostRowPlacement } from '../ui/components/Channel/postRowPlacement';
@@ -1042,11 +1043,13 @@ function NativeRows({ screen }: { screen: number }) {
       canWrite: true,
     }),
     canReact: true,
+    onLongPressPost: (post) => recordPress('hold', post.id),
     onReply: (post) => recordPress('reply', post.id),
     onEdit: (post) => recordPress('edit', post.id),
     onViewReactions: (post) => recordPress('viewReactions', post.id),
     onShowEmojiPicker: (post) => recordPress('emojiPicker', post.id),
   });
+  const { playback, pressVoiceMemo, scrubVoiceMemo } = useNativeVoiceMemos();
   const handlePress = useNativeRowPresses({
     posts,
     currentUserId: '~zod',
@@ -1062,6 +1065,7 @@ function NativeRows({ screen }: { screen: number }) {
       pressReference(key);
     },
     pressFeedback,
+    pressVoiceMemo,
   });
   // Every press is recorded for checks from the debugger; links are only
   // recorded, so a check does not open Safari.
@@ -1138,6 +1142,11 @@ function NativeRows({ screen }: { screen: number }) {
           onPressCard={pressCard}
           ref={listRef}
           onPressControl={pressControl}
+          voiceMemo={playback}
+          onScrubVoiceMemo={(scrub) => {
+            recordPress('scrub', scrub.phase, scrub.fraction.toFixed(2));
+            scrubVoiceMemo(scrub);
+          }}
           onLongPressRow={requestMenu}
           onMenuSelect={(postId, selection) => {
             recordPress('menu', postId, selection.kind, selection.value);

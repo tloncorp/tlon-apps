@@ -67,7 +67,7 @@ import {
 
 import { useAttachmentContext } from '../../contexts/attachment';
 import { canAddAttachment } from '../../contexts/attachmentRules';
-import { useConversationComposerHeight } from '../../contexts/scroll';
+import { useConversationComposerSend } from '../../contexts/scroll';
 import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import { prepareWebAttachments } from '../../utils/prepareWebAttachments';
 import { MentionController } from '../MentionPopup';
@@ -366,7 +366,7 @@ function BareChatInput(
     finishSend: finishComposerSend,
     isSendCoordinated,
     registerSentMessageShown,
-  } = useConversationComposerHeight();
+  } = useConversationComposerSend();
   // While the list coordinates a send it keeps its rows where they are, so the
   // composer can shrink at once as it is cleared. The rows then rise once,
   // when the message lands, by the message less the space the composer gave

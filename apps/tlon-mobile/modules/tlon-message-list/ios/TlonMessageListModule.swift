@@ -118,7 +118,7 @@ public class TlonMessageListModule: Module {
             }.runOnQueue(.main)
 
             // A send from the composer: hold the rows still while it shrinks,
-            // until the sent message lands (useComposerSendTransition).
+            // until the sent message lands.
             AsyncFunction("holdForSend") { (view: TlonMessageListView, hold: Bool) in
                 view.holdForSend(hold)
             }.runOnQueue(.main)

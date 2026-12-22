@@ -26,9 +26,6 @@ vi.mock('tamagui', () => ({
   isWeb: false,
 }));
 vi.mock('react-native-keyboard-controller', () => ({ KeyboardController: {} }));
-vi.mock('../../contexts/scroll', () => ({
-  useConversationScrollEndAnchor: () => null,
-}));
 vi.mock('../ActionSheet', () => ({ ActionSheet: 'ActionSheet' }));
 vi.mock('../Form', () => ({ TextInput: 'TextInput' }));
 vi.mock('./A2UIMenuRow', () => ({ A2UIMenuRow: 'A2UIMenuRow' }));

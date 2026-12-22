@@ -64,7 +64,6 @@ import { ChannelDivider } from './ChannelDivider';
 import { getHeldBackPost, getPostRowPlacement } from './postRowPlacement';
 import {
   useConversationBottomInset,
-  useConversationComposerLayout,
   useConversationKeyboardLiftStyle,
 } from './ConversationLayout';
 import { ContextLensRunSheet } from './ContextLens/ContextLensRunSheet';
@@ -75,10 +74,7 @@ import {
 } from './PostList';
 import { ScrollDiagnosticsTimecode } from './PostList/ScrollDiagnosticsTimecode';
 import { getPostListScopeKey } from './PostList/postListInitialization';
-import {
-  type ConversationRow,
-  usesConversationPostList,
-} from './PostList/shared';
+import { type ConversationRow } from './PostList/shared';
 import { isScrollDiagnosticsTimecodeEnabled } from './PostList/scrollDiagnostics';
 import {
   useScrollDiagnosticsRow,
@@ -266,6 +262,12 @@ const Scroller = forwardRef(
         listRef.current?.scrollToEnd(params),
     }));
 
+    // An older page loading is no reason to keep the reader from the newest
+    // messages when those are already here.
+    const isLoadingNewest = Boolean(
+      isLoading && (hasNewerPosts || !posts?.length)
+    );
+
     const pressedGoToBottom = useCallback(() => {
       setHasPressedGoToBottom(true);
       // Started before the newest messages are asked for, so the rows on
@@ -278,12 +280,12 @@ const Scroller = forwardRef(
       }
       onPressScrollToBottom?.();
 
-      if (listRef.current && !isLoading) {
+      if (listRef.current && !isLoadingNewest) {
         requestAnimationFrame(() => {
           listRef.current?.scrollToEnd({ animated: true });
         });
       }
-    }, [hasNewerPosts, isLoading, onPressScrollToBottom, posts]);
+    }, [hasNewerPosts, isLoadingNewest, onPressScrollToBottom, posts]);
 
     const activeMessageRefs = useRef<
       Record<string, RefObject<ViewInstance | null>>
@@ -323,7 +325,7 @@ const Scroller = forwardRef(
 
     const heldBackPost =
       Platform.OS !== 'web' &&
-      usesConversationPostList({ collectionLayoutType })
+      collectionLayoutType === 'compact-list-bottom-to-top'
         ? getHeldBackPost({
             posts: visiblePosts,
             hasOlderPosts,
@@ -483,26 +485,11 @@ const Scroller = forwardRef(
     const insets = useSafeAreaInsets();
     const rootVerticalPadding = getTokens().space.l.val;
     const composerBottomInset = contentInsets.bottom;
-    const composerLayout = useConversationComposerLayout();
     const keyboardLiftStyle = useConversationKeyboardLiftStyle();
-    // iOS conversation lists keep the composer inset native so the list can
-    // own keyboard and composer clearance; every other layout pads for it.
-    const listOwnsComposerInset =
-      Platform.OS === 'ios' &&
-      collectionLayoutType === 'compact-list-bottom-to-top';
-    const scrollContentBottomInset = listOwnsComposerInset
-      ? 0
-      : contentInsets.bottom;
-    const [listFrameHeight, setListFrameHeight] = useState<number | null>(null);
-    const handleListFrameLayout = useCallback((event: LayoutChangeEvent) => {
-      const { height } = event.nativeEvent.layout;
-      setListFrameHeight((current) => (current === height ? current : height));
-    }, []);
     const standaloneBottomSafeArea =
       composerBottomInset > 0 ? 0 : insets.bottom;
-    const scrollButtonBottom = composerLayout.floating
-      ? composerLayout.height + getTokens().space.s.val
-      : composerBottomInset > 0
+    const scrollButtonBottom =
+      composerBottomInset > 0
         ? composerBottomInset + getTokens().space.s.val
         : getTokens().space.m.val;
     const contentContainerStyle = useStyle(
@@ -526,27 +513,14 @@ const Scroller = forwardRef(
               paddingBottom:
                 standaloneBottomSafeArea +
                 rootVerticalPadding +
-                scrollContentBottomInset,
-            };
-          }
-          // LegendList end-aligns rows within the area above the native composer
-          // inset, but only once it has rows. With none it falls back to a
-          // viewport-sized container whose footer (the thinking indicator)
-          // lands wherever the scroll offset happens to be. Give the empty
-          // conversation that same above-the-composer height so the footer
-          // rests in place at offset 0 with no scroll range to drift into.
-          if (listOwnsComposerInset && listFrameHeight != null) {
-            return {
-              ...constrainedWidth,
-              minHeight: Math.max(0, listFrameHeight - contentInsets.bottom),
-              paddingTop: contentInsets.top,
+                contentInsets.bottom,
             };
           }
           return {
             ...constrainedWidth,
             flexGrow: 1,
             paddingTop: contentInsets.top,
-            paddingBottom: scrollContentBottomInset,
+            paddingBottom: contentInsets.bottom,
           };
         }
 
@@ -556,7 +530,7 @@ const Scroller = forwardRef(
               ...constrainedWidth,
               paddingHorizontal: '$m',
               paddingTop: contentInsets.top,
-              paddingBottom: scrollContentBottomInset,
+              paddingBottom: contentInsets.bottom,
             };
           }
 
@@ -569,7 +543,7 @@ const Scroller = forwardRef(
               paddingBottom:
                 standaloneBottomSafeArea +
                 rootVerticalPadding +
-                scrollContentBottomInset,
+                contentInsets.bottom,
             };
           }
 
@@ -582,7 +556,7 @@ const Scroller = forwardRef(
               paddingBottom:
                 standaloneBottomSafeArea +
                 rootVerticalPadding +
-                scrollContentBottomInset,
+                contentInsets.bottom,
             };
           }
         }
@@ -593,10 +567,7 @@ const Scroller = forwardRef(
         contentInsets.bottom,
         contentInsets.top,
         contentMaxWidth,
-        listFrameHeight,
-        listOwnsComposerInset,
         rootVerticalPadding,
-        scrollContentBottomInset,
       ])
     ) as StyleProp<ViewStyle>;
 
@@ -651,6 +622,9 @@ const Scroller = forwardRef(
         return;
       }
       if (readyToDisplayPosts) {
+        if (wasDisplayedRef.current === null) {
+          scrollDiagnostics.note('visibility', 'list first shown');
+        }
         wasDisplayedRef.current = anchorKey;
       } else if (showsLoadingOverlay && wasDisplayedRef.current !== null) {
         // The spinner covers a list the user was already looking at.
@@ -715,7 +689,12 @@ const Scroller = forwardRef(
     const [isAtBottom, setIsAtBottom] = useState(true);
 
     const shouldShowScrollButton = useCallback(() => {
-      if (!isAtBottom && hasPressedGoToBottom && !isLoading && !hasNewerPosts) {
+      if (
+        !isAtBottom &&
+        hasPressedGoToBottom &&
+        !isLoadingNewest &&
+        !hasNewerPosts
+      ) {
         setHasPressedGoToBottom(false);
       }
 
@@ -728,7 +707,7 @@ const Scroller = forwardRef(
         collectionLayoutType === 'compact-list-bottom-to-top' &&
         anchorToEnd &&
         !isAtBottom &&
-        (!hasPressedGoToBottom || isLoading || hasNewerPosts);
+        (!hasPressedGoToBottom || isLoadingNewest || hasNewerPosts);
 
       return shouldShowForUnreads || shouldShowForScroll;
     }, [
@@ -737,7 +716,7 @@ const Scroller = forwardRef(
       collectionLayoutType,
       anchorToEnd,
       unreadCount,
-      isLoading,
+      isLoadingNewest,
       hasNewerPosts,
     ]);
 
@@ -768,7 +747,7 @@ const Scroller = forwardRef(
       setScrollToBottomControl(
         hostsScrollButtonInComposer
           ? {
-              isLoading: Boolean(isLoading && hasPressedGoToBottom),
+              isLoading: isLoadingNewest && hasPressedGoToBottom,
               onPress: pressedGoToBottom,
               visible: showScrollButton,
             }
@@ -777,7 +756,7 @@ const Scroller = forwardRef(
     }, [
       hasPressedGoToBottom,
       hostsScrollButtonInComposer,
-      isLoading,
+      isLoadingNewest,
       pressedGoToBottom,
       setScrollToBottomControl,
       showScrollButton,
@@ -791,10 +770,7 @@ const Scroller = forwardRef(
     );
 
     return (
-      <View
-        flex={1}
-        onLayout={listOwnsComposerInset ? handleListFrameLayout : undefined}
-      >
+      <View flex={1}>
         {channel.type === 'chat' && !!visiblePosts?.length && (
           <RememberGroupAgent channel={channel} />
         )}
@@ -834,6 +810,7 @@ const Scroller = forwardRef(
               setEditingPost?.(livePost);
               setActiveMessage(null);
             }}
+            onLongPressPost={handlePostLongPressed}
             onViewReactions={setViewReactionsPost}
             onShowEmojiPicker={(livePost) => {
               setActiveMessage(livePost);
@@ -916,7 +893,7 @@ const Scroller = forwardRef(
             >
               <Animated.View style={keyboardLiftStyle}>
                 <ConversationScrollToBottomButton
-                  loading={Boolean(isLoading && hasPressedGoToBottom)}
+                  loading={isLoadingNewest && hasPressedGoToBottom}
                   onPress={pressedGoToBottom}
                   visible={showScrollButton}
                 />

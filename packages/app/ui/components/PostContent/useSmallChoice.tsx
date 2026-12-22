@@ -8,7 +8,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardController } from 'react-native-keyboard-controller';
 import { XStack, YStack, isWeb } from 'tamagui';
 
-import { useConversationScrollEndAnchor } from '../../contexts/scroll';
 import { ActionSheet } from '../ActionSheet';
 import { TextInput } from '../Form';
 import { shouldDismissKeyboardForChoice } from './a2uiActionConsumption';
@@ -47,30 +46,16 @@ export function useSmallChoice({
   const [customInputOpen, setCustomInputOpen] = useState(false);
   const customInputMountedRef = useRef(true);
   const customInputOpenRef = useRef(false);
-  const conversationScrollEndAnchor = useConversationScrollEndAnchor();
   const oneShot = useOneShotAction(Boolean(consumedSelection));
   const isSingleSelect = component.selectionMode === 'single';
 
-  const setCustomInputVisibility = useCallback(
-    (open: boolean) => {
-      customInputOpenRef.current = open;
-      if (open) {
-        conversationScrollEndAnchor?.capture();
-        setCustomInputOpen(true);
-        return;
-      }
-
-      setCustomInputOpen(false);
-      void KeyboardController.dismiss().finally(() => {
-        if (customInputMountedRef.current && !customInputOpenRef.current) {
-          requestAnimationFrame(() => {
-            conversationScrollEndAnchor?.restore();
-          });
-        }
-      });
-    },
-    [conversationScrollEndAnchor]
-  );
+  const setCustomInputVisibility = useCallback((open: boolean) => {
+    customInputOpenRef.current = open;
+    setCustomInputOpen(open);
+    if (!open) {
+      void KeyboardController.dismiss();
+    }
+  }, []);
 
   useEffect(
     () => () => {
@@ -218,16 +203,14 @@ export function useSmallChoice({
 
       // Keep the sheet over the conversation until its keyboard has fully
       // settled. Closing it first exposes the floating composer's native
-      // bottom-edge effect while it still has keyboard-sized geometry, and a
-      // scroll-to-end during that transition anchors against the wrong inset.
-      conversationScrollEndAnchor?.restore();
+      // bottom-edge effect while it still has keyboard-sized geometry.
       requestAnimationFrame(() => {
         if (customInputMountedRef.current && !customInputOpenRef.current) {
           setCustomInputOpen(false);
         }
       });
     });
-  }, [conversationScrollEndAnchor]);
+  }, []);
 
   const saveCustomInput = useCallback(() => {
     if (oneShot.isLocked()) {

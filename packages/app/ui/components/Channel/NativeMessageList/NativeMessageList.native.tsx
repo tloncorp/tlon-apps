@@ -187,6 +187,7 @@ const NativeView = requireNativeViewManager<NativeProps>(
   'TlonMessageListView'
 );
 
+/** Whether this platform has the list: iOS and Android do, web does not. */
 export const isNativeMessageListAvailable = true;
 
 export const NativeMessageList = forwardRef<

@@ -144,7 +144,7 @@ vi.mock('../../contexts/attachment', async () => {
   };
 });
 vi.mock('../../contexts/scroll', () => ({
-  useConversationComposerHeight: () => ({
+  useConversationComposerSend: () => ({
     beginSend: mocks.noop,
     finishSend: mocks.noop,
     isSendCoordinated: () => false,

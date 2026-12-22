@@ -1,17 +1,11 @@
-import {
-  createContext,
-  useContext,
-  useMemo,
-  useState,
-  type PropsWithChildren,
-} from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { createContext, useContext, type PropsWithChildren } from 'react';
+import { Platform } from 'react-native';
 import {
   KeyboardController,
   useKeyboardHandler,
   type NativeEvent,
 } from 'react-native-keyboard-controller';
-import Animated, {
+import {
   type SharedValue,
   useAnimatedStyle,
   useDerivedValue,
@@ -22,17 +16,6 @@ import { YStack } from 'tamagui';
 
 const DockedConversationContext = createContext(false);
 const ConversationBottomInsetContext = createContext<number | null>(null);
-const ComposerLayoutContext = createContext({
-  floating: false,
-  height: 0,
-  setFloating: (_floating: boolean) => {},
-  setHeight: (_height: number) => {},
-});
-
-export function useConversationComposerLayout() {
-  return useContext(ComposerLayoutContext);
-}
-
 export function useConversationBottomInset(bottomChromeClearance = 0) {
   const inset = useContext(ConversationBottomInsetContext);
   const { bottom } = useSafeAreaInsets();
@@ -44,7 +27,7 @@ export function useConversationBottomInset(bottomChromeClearance = 0) {
 
 const KeyboardLiftContext = createContext<SharedValue<number> | null>(null);
 
-/** Moves chrome with the iOS keyboard; the list follows through its insets. */
+/** Moves chrome with the keyboard; the list follows through its insets. */
 export function useConversationKeyboardLiftStyle() {
   const lift = useContext(KeyboardLiftContext);
   const fallback = useSharedValue(0);
@@ -56,7 +39,6 @@ export function useConversationKeyboardLiftStyle() {
 }
 
 export function useIsConversationDocked() {
-  // Layout ownership stays fixed even while its composer floats over history.
   return useContext(DockedConversationContext);
 }
 
@@ -76,11 +58,9 @@ export function ConversationLayout({
   return (
     <DockedConversationContext.Provider value={docked}>
       {docked ? (
-        <KeyboardResizingConversation
-          bottomChromeClearance={bottomChromeClearance}
-        >
+        <DockedConversation bottomChromeClearance={bottomChromeClearance}>
           {children}
-        </KeyboardResizingConversation>
+        </DockedConversation>
       ) : (
         <YStack flex={1} minWidth={0} paddingBottom={bottomInset}>
           {children}
@@ -90,16 +70,15 @@ export function ConversationLayout({
   );
 }
 
-function KeyboardResizingConversation({
+/**
+ * Resizing would re-lay out the whole conversation on every keyboard frame.
+ * Its frame stays fixed instead: chrome translates, and the list moves its own
+ * insets with the keyboard.
+ */
+function DockedConversation({
   children,
   bottomChromeClearance,
 }: PropsWithChildren<{ bottomChromeClearance?: number }>) {
-  const [floating, setFloating] = useState(false);
-  const [composerHeight, setHeight] = useState(0);
-  const composerLayout = useMemo(
-    () => ({ floating, height: composerHeight, setFloating, setHeight }),
-    [floating, composerHeight]
-  );
   const bottomInset = useConversationBottomInset(bottomChromeClearance);
   const isVisible = KeyboardController.isVisible();
   const height = useSharedValue(
@@ -120,31 +99,14 @@ function KeyboardResizingConversation({
   const lift = useDerivedValue(() =>
     Math.max(0, height.value - progress.value * bottomInset)
   );
-  const keyboardStyle = useAnimatedStyle(() => ({
-    paddingBottom: resizesForKeyboard ? lift.value : 0,
-  }));
 
   return (
-    <Animated.View style={[styles.container, keyboardStyle]}>
-      <KeyboardLiftContext.Provider value={resizesForKeyboard ? null : lift}>
-        <ConversationBottomInsetContext.Provider value={bottomInset}>
-          <ComposerLayoutContext.Provider value={composerLayout}>
-            {/* Absolute composers use the keyboard-resized bounds, not the outer
-              view's padding box. Keep this parent and both children mounted. */}
-            <YStack flex={1} minHeight={0} minWidth={0}>
-              {children}
-            </YStack>
-          </ComposerLayoutContext.Provider>
-        </ConversationBottomInsetContext.Provider>
-      </KeyboardLiftContext.Provider>
-    </Animated.View>
+    <KeyboardLiftContext.Provider value={lift}>
+      <ConversationBottomInsetContext.Provider value={bottomInset}>
+        <YStack flex={1} minHeight={0} minWidth={0}>
+          {children}
+        </YStack>
+      </ConversationBottomInsetContext.Provider>
+    </KeyboardLiftContext.Provider>
   );
 }
-
-// Resizing re-lays out the whole conversation on every keyboard frame. iOS
-// keeps the frame fixed: chrome translates and the list animates its insets.
-const resizesForKeyboard = Platform.OS !== 'ios';
-
-const styles = StyleSheet.create({
-  container: { flex: 1, minWidth: 0, minHeight: 0 },
-});

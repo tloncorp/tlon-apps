@@ -44,6 +44,8 @@ export type NativePostListProps = {
   onPressRetry?: (post: db.Post) => Promise<void>;
   onPressBotRun?: (post: db.Post) => void;
   onPressEdit?: (post: db.Post) => void;
+  /** Opens the app's own message actions, where the list has no menu (Android). */
+  onLongPressPost?: (post: db.Post) => void;
   onViewReactions?: (post: db.Post) => void;
   onShowEmojiPicker?: (post: db.Post) => void;
 };

@@ -28,10 +28,6 @@ const keyboard = vi.hoisted(() => ({
   })[],
 }));
 
-const composer = vi.hoisted(() => ({
-  reports: [] as Array<[number, number]>,
-}));
-
 vi.mock('@tloncorp/api', () => ({ DraftInputId: { chat: 'chat' } }));
 vi.mock('react-native', () => ({
   Platform: {
@@ -98,11 +94,6 @@ vi.mock('../../contexts/componentsKits', () => ({}));
 vi.mock('../../contexts/scroll', () => ({
   useConversationScrollViewNativeID: () => undefined,
   useConversationScrollToBottomControl: () => undefined,
-  useConversationComposerHeight: () => ({
-    report: (height: number, collapsibleInset: number) => {
-      composer.reports.push([height, collapsibleInset]);
-    },
-  }),
 }));
 vi.mock('../ScrollEdgeElementContainer', () => ({
   ScrollEdgeElementContainer: 'ScrollEdgeElementContainer',
@@ -115,7 +106,6 @@ vi.mock('../draftInputs/shared', () => ({}));
 
 let renderer: ReactTestRenderer | undefined;
 let ConversationLayout: typeof import('./ConversationLayout').ConversationLayout;
-let useConversationComposerLayout: typeof import('./ConversationLayout').useConversationComposerLayout;
 let ConversationComposerPlacement: typeof import('./DraftInputView').ConversationComposerPlacement;
 
 beforeEach(async () => {
@@ -129,10 +119,9 @@ beforeEach(async () => {
   keyboard.styles = [];
   // The platform-specific wrapper is selected when the module is loaded.
   vi.resetModules();
-  ({ ConversationLayout, useConversationComposerLayout } =
-    await vi.importActual<typeof import('./ConversationLayout')>(
-      './ConversationLayout'
-    ));
+  ({ ConversationLayout } = await vi.importActual<
+    typeof import('./ConversationLayout')
+  >('./ConversationLayout'));
   ({ ConversationComposerPlacement } =
     await vi.importActual<typeof import('./DraftInputView')>(
       './DraftInputView'
@@ -162,16 +151,11 @@ function emit(name: string, height: number) {
 }
 
 const offset = () => keyboard.style().transform![0].translateY;
-const latestStyle = (key: 'paddingBottom' | 'transform') =>
-  keyboard.styles.findLast((style) => key in style())!();
-// iOS keeps the conversation frame fixed and translates its composer instead.
-const containerPadding = () => latestStyle('paddingBottom').paddingBottom;
-const composerLift = () => -latestStyle('transform').transform![0].translateY;
-const expectKeyboardClearance = (overlap: number) => {
-  const ios = keyboard.platform === 'ios';
-  expect(containerPadding()).toBe(ios ? 0 : overlap);
-  expect(composerLift()).toBe(ios ? overlap : 0);
-};
+const composerLift = () =>
+  -keyboard.styles.findLast((style) => 'transform' in style())!().transform![0]
+    .translateY;
+const expectKeyboardClearance = (overlap: number) =>
+  expect(composerLift()).toBe(overlap);
 const findComposer = () =>
   renderer!.root.find(
     (node) =>
@@ -187,46 +171,7 @@ describe.each(['ios', 'android'] as const)('%s', (platform) => {
     keyboard.platform = platform;
   });
 
-  it('preserves the input instance and draft while docking and floating above the keyboard', () => {
-    let layout: ReturnType<typeof useConversationComposerLayout>;
-    let changeDraft: React.Dispatch<React.SetStateAction<string>>;
-    let mounts = 0;
-    function Draft() {
-      layout = useConversationComposerLayout();
-      const [draft, setDraft] = React.useState('');
-      changeDraft = setDraft;
-      React.useEffect(() => {
-        mounts += 1;
-      }, []);
-      return <input value={draft} />;
-    }
-    act(() => {
-      renderer = create(
-        <ConversationLayout enabled>
-          <section />
-          <ConversationComposerPlacement enabled>
-            <Draft />
-          </ConversationComposerPlacement>
-        </ConversationLayout>
-      );
-    });
-    act(() => changeDraft('Keep this draft'));
-    emit('onEnd', 300);
-    act(() => layout.setFloating(true));
-    expect(composerStyle().position).toBe('absolute');
-    expect(composerStyle().bottom).toBe(0);
-    expect(
-      findComposer().findByType('View' as never).props.backgroundColor
-    ).toBe('transparent');
-    expectKeyboardClearance(266);
-    act(() => layout.setFloating(false));
-    expect(renderer!.root.findByType('input').props.value).toBe(
-      'Keep this draft'
-    );
-    expect(mounts).toBe(1);
-  });
-
-  it('gives the list and composer a shared resizing keyboard container', () => {
+  it('moves the docked composer with the keyboard', () => {
     act(() => {
       renderer = create(
         <ConversationLayout enabled>
@@ -270,18 +215,13 @@ describe.each(['ios', 'android'] as const)('%s', (platform) => {
     expectKeyboardClearance(266);
   });
 
-  it('clears a tab bar in docked and floating modes without leaving a keyboard gap', () => {
-    let layout: ReturnType<typeof useConversationComposerLayout>;
-    function Draft() {
-      layout = useConversationComposerLayout();
-      return <input />;
-    }
+  it('clears a tab bar without leaving a keyboard gap', () => {
     act(() => {
       renderer = create(
         <ConversationLayout enabled bottomChromeClearance={84}>
           <section />
           <ConversationComposerPlacement enabled>
-            <Draft />
+            <input />
           </ConversationComposerPlacement>
         </ConversationLayout>
       );
@@ -296,15 +236,10 @@ describe.each(['ios', 'android'] as const)('%s', (platform) => {
     expectKeyboardClearance(108);
     emit('onEnd', 300);
     expectKeyboardClearance(216);
-    act(() => layout.setFloating(true));
-    expect(composerStyle().position).toBe('absolute');
-    expect(padding()).toBe(84);
-    expectKeyboardClearance(216);
     emit('onInteractive', 150);
     expectKeyboardClearance(108);
     emit('onEnd', 0);
     expectKeyboardClearance(0);
-    act(() => layout.setFloating(false));
     expect(padding()).toBe(84);
   });
 
@@ -428,25 +363,6 @@ describe('floating composer bottom clearance', () => {
     } finally {
       keyboard.visible = false;
     }
-  });
-
-  it('reports the part of its height the keyboard collapses', () => {
-    composer.reports.length = 0;
-    act(() => {
-      renderer = create(
-        <ConversationComposerPlacement enabled bottomChromeClearance={84}>
-          <input />
-        </ConversationComposerPlacement>
-      );
-    });
-    act(() => {
-      renderer!.root
-        .findByType('ScrollEdgeElementContainer' as never)
-        .props.onLayout({ nativeEvent: { layout: { height: 140 } } });
-    });
-
-    // 84pt of padding, of which the 34pt home indicator still counts.
-    expect(composer.reports.at(-1)).toEqual([140, 50]);
   });
 
   it('does not stack the safe area on top of the clearance', () => {

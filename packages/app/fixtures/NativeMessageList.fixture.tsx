@@ -2,6 +2,7 @@ import type * as db from '@tloncorp/shared/db';
 import { da, render } from '@urbit/aura';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,7 +18,6 @@ import {
   NativeMessageList,
   type NativeMessageListHandle,
   type NativeMessageListLayoutReport,
-  isNativeMessageListAvailable,
 } from '../ui/components/Channel/NativeMessageList';
 import {
   buildNativeAvatar,
@@ -89,6 +89,54 @@ function photoContent(seed: string) {
   ]);
 }
 
+// Every other post is one of these: the content most likely to load late, to
+// change size, or to be slow to draw.
+function richContent(postNumber: number) {
+  const seed = `rich-${postNumber}`;
+  switch (Math.abs(postNumber) % 10) {
+    case 1:
+      return photoContent(seed);
+    case 3:
+      return unsizedImageContent(seed);
+    case 5:
+      return JSON.stringify([
+        {
+          block: {
+            link: {
+              url: `https://example.com/${seed}`,
+              meta: {
+                siteName: 'Example',
+                title: 'A page with a picture',
+                description: sentences[3],
+                previewImageUrl: `https://picsum.photos/seed/${seed}/1200/600`,
+              },
+            },
+          },
+        },
+      ]);
+    case 7:
+      return JSON.stringify([
+        {
+          block: {
+            image: {
+              src: `https://upload.wikimedia.org/wikipedia/commons/2/2c/Rotating_earth_%28large%29.gif`,
+              height: 400,
+              width: 400,
+            },
+          },
+        },
+      ]);
+    case 9:
+      return JSON.stringify([
+        ...JSON.parse(createSimpleContent(sentences[1])),
+        ...JSON.parse(photoContent(seed)),
+        ...JSON.parse(createCodeContent('const value = compute(0);')),
+      ]);
+    default:
+      return contentFor(postNumber);
+  }
+}
+
 function contentFor(postNumber: number, grown = false) {
   const random = seeded(postNumber);
   if (grown) {
@@ -125,11 +173,13 @@ function authorFor(postNumber: number, mine: boolean) {
 
 function makePost(
   postNumber: number,
-  { mine = false, grown = false } = {}
+  { mine = false, grown = false, rich = false } = {}
 ): db.Post {
   const sentAt = BASE_TIME + postNumber * POST_INTERVAL_MS;
   const author = authorFor(postNumber, mine);
-  return createFakePost('chat', contentFor(postNumber, grown), undefined, {
+  const content =
+    rich && !grown ? richContent(postNumber) : contentFor(postNumber, grown);
+  return createFakePost('chat', content, undefined, {
     id: render('ud', da.fromUnix(sentAt)),
     authorId: author.id,
     author,
@@ -142,10 +192,10 @@ function makePost(
   });
 }
 
-function range(first: number, last: number) {
+function range(first: number, last: number, rich = false) {
   const posts: db.Post[] = [];
   for (let n = first; n <= last; n++) {
-    posts.push(makePost(n));
+    posts.push(makePost(n, { rich }));
   }
   return posts;
 }
@@ -157,6 +207,8 @@ type Preset = {
   newest?: number;
   firstUnread?: number;
   linked?: number;
+  /** Photos, GIFs and link previews in every other post. */
+  rich?: boolean;
   pageDelayMs: number;
 };
 
@@ -169,7 +221,9 @@ function numberOfPost(post: db.Post | undefined) {
 function Lab({ preset }: { preset: Preset }) {
   const insets = useSafeAreaInsets();
   const listRef = useRef<NativeMessageListHandle>(null);
-  const [posts, setPosts] = useState(() => range(preset.first, preset.last));
+  const [posts, setPosts] = useState(() =>
+    range(preset.first, preset.last, preset.rich)
+  );
   const postsRef = useRef(posts);
   postsRef.current = posts;
   const [grown, setGrown] = useState<Set<string>>(() => new Set());
@@ -289,11 +343,15 @@ function Lab({ preset }: { preset: Preset }) {
     setTimeout(() => {
       loadingOlder.current = false;
       setPosts((latest) => [
-        ...range(Math.max(OLDEST_POST, oldest - PAGE_SIZE), oldest - 1),
+        ...range(
+          Math.max(OLDEST_POST, oldest - PAGE_SIZE),
+          oldest - 1,
+          preset.rich
+        ),
         ...latest,
       ]);
     }, preset.pageDelayMs);
-  }, [preset.pageDelayMs]);
+  }, [preset.pageDelayMs, preset.rich]);
 
   const loadNewer = useCallback(() => {
     const last = numberOfPost(postsRef.current[postsRef.current.length - 1]);
@@ -422,8 +480,8 @@ function Lab({ preset }: { preset: Preset }) {
     []
   );
 
-  if (!isNativeMessageListAvailable) {
-    return <Text style={styles.unavailable}>iOS only for now.</Text>;
+  if (Platform.OS === 'web') {
+    return <Text style={styles.unavailable}>iOS and Android only.</Text>;
   }
 
   const topInset = insets.top + 96;
@@ -575,4 +633,5 @@ export default {
   longHistory: fixture({ first: -79, last: 0, pageDelayMs: 300 }),
   shortChat: fixture({ first: -2, last: 0, pageDelayMs: 300 }),
   slowOlderPages: fixture({ first: -9, last: 0, pageDelayMs: 1200 }),
+  richHistory: fixture({ first: -79, last: 0, rich: true, pageDelayMs: 300 }),
 };

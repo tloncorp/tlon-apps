@@ -20,11 +20,10 @@ import { syncUiClock, watchFrames } from './scrollDiagnosticsFrames';
 /**
  * Conversation scroll diagnostics.
  *
- * Everything that can move rows on screen is written to one timeline: data
- * changes, row resizes, the list's own offset corrections, native scroll
- * offsets, gestures, insets, the keyboard, and the list being hidden or
- * remounted. Movement that nothing accounts for is flagged as a jump or a
- * flicker and logged with the events that led up to it.
+ * What the components around a conversation's list do is written to one
+ * timeline: data changes, rows mounting, and the list being hidden or shown.
+ * A list that is hidden after it was shown is flagged as a flicker and logged
+ * with the events that led up to it.
  *
  * Off unless one of these holds, checked when a list mounts:
  * - `ENABLED_LOGGERS` includes `scroller` (dev builds); add
@@ -35,7 +34,7 @@ import { syncUiClock, watchFrames } from './scrollDiagnosticsFrames';
  *
  * While diagnostics are on, the whole timeline is reachable from the debugger
  * as `globalThis.__scrollDiag` (`dump()`, `flagged()`, `events()`, `counts()`,
- * `frames()`, `nativeTrail()`, `clear()`, `mark(label)`).
+ * `frames()`, `clear()`, `mark(label)`).
  *
  * The UI thread's frame clock is watched as well, for the app as a whole:
  * frames that arrive late are added to the timeline as they happened, and
@@ -257,35 +256,6 @@ function startExportingTimeline() {
   }, EXPORT_INTERVAL_MS);
 }
 
-// --- Raw scroll events ------------------------------------------------------
-
-const NATIVE_TRAIL_LENGTH = 400;
-/** `t, offset, content height, viewport height, bottom inset` per event. */
-const nativeTrail: number[][] = [];
-
-/**
- * Keeps the scroll view's last few hundred events as it reported them. The
- * timeline says what moved and by how much in a frame; when two things move
- * the offset in one frame, only the order they arrived in tells them apart.
- */
-export function recordNativeScroll(
-  offset: number,
-  contentHeight: number,
-  viewportHeight: number,
-  insetBottom: number
-) {
-  nativeTrail.push([
-    Math.round(scrollDiagRecorder.time()),
-    Math.round(offset * 10) / 10,
-    Math.round(contentHeight),
-    Math.round(viewportHeight),
-    Math.round(insetBottom),
-  ]);
-  if (nativeTrail.length > NATIVE_TRAIL_LENGTH) {
-    nativeTrail.shift();
-  }
-}
-
 function installDebuggerHandle() {
   if (debuggerHandleInstalled) {
     return;
@@ -301,8 +271,6 @@ function installDebuggerHandle() {
     counts: () => scrollDiagRecorder.getCounts(),
     /** UI-thread frame pacing since the last `clear()`. */
     frames: () => frameTally.summary(),
-    /** The scroll view's own recent events, oldest first. */
-    nativeTrail: () => nativeTrail.slice(),
     clear: () => {
       scrollDiagRecorder.clear();
       frameTally.reset();

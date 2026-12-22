@@ -4,7 +4,6 @@ import {
   ComponentPropsWithoutRef,
   PropsWithChildren,
   ReactNode,
-  useEffect,
 } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import {
@@ -22,7 +21,6 @@ import { View, getVariableValue, useTheme } from 'tamagui';
 
 import { useComponentsKitContext } from '../../contexts/componentsKits';
 import {
-  useConversationComposerHeight,
   useConversationScrollToBottomControl,
   useConversationScrollViewNativeID,
 } from '../../contexts/scroll';
@@ -32,7 +30,6 @@ import { DraftInputContext } from '../draftInputs';
 import { DraftInputContextProvider } from '../draftInputs/shared';
 import {
   useConversationBottomInset,
-  useConversationComposerLayout,
   useConversationKeyboardLiftStyle,
   useIsConversationDocked,
 } from './ConversationLayout';
@@ -141,51 +138,24 @@ export function ConversationComposerPlacement({
 }>) {
   const insets = useSafeAreaInsets();
   const docked = useIsConversationDocked();
-  const composerLayout = useConversationComposerLayout();
   const keyboardLiftStyle = useConversationKeyboardLiftStyle();
   const composerBottomInset = useConversationBottomInset(bottomChromeClearance);
-  // Padding and the sticky view's offset have to agree, so both stay constant —
-  // changing them on keyboard visibility jumps the composer mid-animation. The
-  // sticky view cancels this padding to sit on the keyboard's edge, so that much
-  // of the measured height stops occupying the list; the list interpolates it
-  // away on keyboard progress instead.
-  const collapsibleInset = composerBottomInset - insets.bottom;
   const theme = useTheme();
   const scrollToBottomControl = useConversationScrollToBottomControl();
   const scrollViewNativeID = useConversationScrollViewNativeID();
-  const { report: reportConversationComposerHeight } =
-    useConversationComposerHeight();
   const content = contentProps ? (
     <View {...contentProps}>{children}</View>
   ) : (
     children
   );
 
-  useEffect(() => {
-    if (docked || !enabled || !supportsFloatingComposer) {
-      return;
-    }
-    return () => reportConversationComposerHeight(0);
-  }, [docked, enabled, reportConversationComposerHeight]);
-
   if (enabled && docked) {
     return (
-      <Animated.View
-        style={[
-          styles.dockedInput,
-          composerLayout.floating && styles.floatingDockedInput,
-          keyboardLiftStyle,
-        ]}
-      >
+      <Animated.View style={[styles.dockedInput, keyboardLiftStyle]}>
         <View
           id={inlineID}
           paddingBottom={composerBottomInset}
-          backgroundColor={
-            composerLayout.floating ? 'transparent' : '$background'
-          }
-          onLayout={(event) =>
-            composerLayout.setHeight(event.nativeEvent.layout.height)
-          }
+          backgroundColor="$background"
         >
           {content}
         </View>
@@ -223,10 +193,6 @@ export function ConversationComposerPlacement({
               0,
               event.nativeEvent.layout.height - scrollControlClearance
             );
-            // Feed the list's Reanimated content inset before publishing the
-            // React geometry used by surrounding controls. The scroll view can
-            // then adjust its inset and offset in one native commit.
-            reportConversationComposerHeight(height, collapsibleInset);
             onFloatingHeightChange?.(height);
           }}
         >
@@ -260,12 +226,6 @@ const styles = StyleSheet.create({
   dockedInput: {
     flexShrink: 0,
     zIndex: 10,
-  },
-  floatingDockedInput: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
   },
   floatingInput: {
     position: 'absolute',

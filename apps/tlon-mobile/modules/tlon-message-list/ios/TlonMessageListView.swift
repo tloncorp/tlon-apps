@@ -69,7 +69,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     private var jump: Jump?
     /// A send in progress: the rows stay where they are on screen while the
     /// composer gives back its lines, even past the end, and rise once when
-    /// the message lands, as useComposerSendTransition holds them.
+    /// the message lands.
     private var sendHold = false
     /// Space kept below the rows while a send holds them: what the composer
     /// gave back, so the held place stays one the list can scroll to, as
@@ -135,6 +135,10 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         /// kept so a rubber band in progress carries on rather than snapping
         /// back.
         case rows([(key: String, top: CGFloat)], stretch: (top: CGFloat, bottom: CGFloat))
+
+        var isEnd: Bool {
+            if case .end = self { true } else { false }
+        }
     }
 
     /// Eases the list to a target read every frame: the end as rows arrive,
@@ -445,12 +449,17 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         let rowsChange = reason == "rows" || reason == "images" || reason == "slots"
         let anchor = hasPlaced ? captureAnchor(rowsChange: rowsChange) : nil
         let newestBefore = rows.last?.key
+        let keysBefore = indexByKey
         let offsetBefore = collectionView.contentOffset.y
+        let topKeyBefore = hasPlaced && layout.heights.count == rows.count
+            ? layout.firstIndex(below: offsetBefore + layout.viewportInsets.top).map { rows[$0].key }
+            : nil
         isUpdating = true
         defer { isUpdating = false }
         change()
         guard bounds.width > 0 else { return }
 
+        var catchesUp = false
         let width = bounds.width
         measurer.windowSize = window?.bounds.size ?? UIScreen.main.bounds.size
         if width != measuredWidth || layouts.count != rows.count || rowsChange {
@@ -459,6 +468,16 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             indexByKey = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($1.key, $0) })
             let measured = rows.map { measurer.layout(for: $0, width: width) }
             measurer.retainOnly(Set(indexByKey.keys))
+            if reason == "rows", !sendHold, anchor?.isEnd == true || isFollowingEnd,
+               let start = topKeyBefore.flatMap({ indexByKey[$0] })
+            {
+                catchesUp = fillsScreen(measured, before: keysBefore, from: start)
+            }
+            // Easing past so many would show nothing but rows still fading in.
+            if catchesUp {
+                stopSpring()
+                arrivals.removeAll()
+            }
             if restyled || !applyChanges(measured, anchor: anchor) {
                 layouts = measured
                 shownKeys = rows.map(\.key)
@@ -478,12 +497,15 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         {
             setOffsetY(offset(toShow: index, centered: placedAnchor.centered))
             (anchorKey, shift) = (placedAnchor.key, 0)
+        } else if catchesUp {
+            setOffsetY(maxOffsetY)
+            shift = 0
         } else if hasPlaced, case .end? = anchor, reason == "rows", let newestBefore,
                   rows.last?.key != newestBefore, indexByKey[newestBefore] != nil,
                   !UIAccessibility.isReduceMotionEnabled
         {
             // A row arrived at the end: hold the rows where they are and ease
-            // on to the new end, as ConversationViewport follows it.
+            // on to the new end.
             // A sent message eases from wherever the send held the rows.
             setOffsetY(sendHold ? offsetBefore : clamp(offsetBefore))
             followEnd()
@@ -506,6 +528,14 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         isUpdating = false
         noteJumpArrival()
         scrollStateChanged()
+    }
+
+    /// Whether the rows that arrived from `start` on, but for the last, are
+    /// more than a screen: messages missed while away.
+    private func fillsScreen(_ measured: [MessageRowLayout], before: [String: Int], from start: Int) -> Bool {
+        let arrived = (start ..< rows.count).filter { before[rows[$0].key] == nil }
+        guard let first = arrived.first, let last = arrived.last else { return false }
+        return measured[first ..< last].reduce(0) { $0 + $1.height } > visibleHeight
     }
 
     /// The keys of the rows the collection view shows, in order.
@@ -1516,8 +1546,7 @@ private final class MessageCollectionView: UICollectionView {
 }
 
 /// A critically damped spring toward a target read each frame, stepped by its
-/// exact solution, as ConversationViewport follows the end. A nil
-/// target, or a finger on the list, stops it.
+/// exact solution. A nil target, or a finger on the list, stops it.
 private final class ScrollSpring {
     private weak var scrollView: UIScrollView?
     private var target: (() -> CGFloat?)?
