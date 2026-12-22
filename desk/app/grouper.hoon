@@ -5,7 +5,7 @@
 ::    state to %reel; it refuses everything else. delete it, and drop it
 ::    from desk.bill, in the release after %reel's state-9 ships.
 ::
-/+  default-agent, verb, dbug
+/+  default-agent, verb, dbug, logs
 |%
 +$  card  card:agent:gall
 +$  versioned-state
@@ -69,8 +69,10 @@
   ?~  p.sign  `this(pending ~)
   ::  keep it and try again on the next load
   ::
-  %-  (slog leaf+"grouper: %reel refused import" u.p.sign)
-  `this
+  :_  this
+  :~  %-  ~(fail logs bowl /logs)
+      [%error ~['%reel refused the %grouper import; retrying on next load'] u.p.sign ~]
+  ==
 ::
 ::  timers and threads started by the old %grouper may still report here
 ::

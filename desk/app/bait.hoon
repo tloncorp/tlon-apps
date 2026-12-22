@@ -7,7 +7,7 @@
 ::    release after %reel's state-9 ships.
 ::
 /-  reel
-/+  default-agent, verb, dbug, *reel
+/+  default-agent, verb, dbug, logs, *reel
 |%
 +$  card  card:agent:gall
 +$  versioned-state
@@ -120,8 +120,10 @@
   ?~  p.sign  `this(pending ~)
   ::  keep it and try again on the next load
   ::
-  %-  (slog leaf+"bait: %reel refused import" u.p.sign)
-  `this
+  :_  this
+  :~  %-  ~(fail logs bowl /logs)
+      [%error ~['%reel refused the %bait import; retrying on next load'] u.p.sign ~]
+  ==
 ::
 ::  eyre binds and branch threads started by the old %bait may still
 ::  report here
