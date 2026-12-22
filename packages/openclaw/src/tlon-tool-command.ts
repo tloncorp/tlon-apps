@@ -173,7 +173,6 @@ const ACTION_OPERATIONS_BY_SUBCOMMAND = new Map<string, ReadonlySet<string>>([
       'decline',
     ]),
   ],
-  ['expose', new Set(['list', 'show', 'hide', 'check', 'url'])],
   [
     'groups',
     new Set([
@@ -755,7 +754,7 @@ function isSearchQueryHelpLiteral(rest: string[]): boolean {
  * | groups invite-link                           | as groups, or any help token after `invite-link`                         |
  * | groups join --invite                         | as groups, or any help token after `join` when an `--invite` is present  |
  * | activity, browser, settings, upload          | any help token                                                           |
- * | buckets, notes, expose                       | `<op>` is a help token, or any help token after `<op>`                   |
+ * | buckets, notes                               | `<op>` is a help token, or any help token after `<op>`                   |
  * | posts                                        | as buckets, except inside `send`/`reply`/`edit` message text (content)   |
  * | dms                                          | as buckets, except inside `send`/`reply` message text (content)          |
  * | messages                                     | as buckets, except `search --help --channel <nest>` (a literal query)    |
@@ -795,7 +794,6 @@ export function isTlonHelpInvocation(commandArgs: string[]): boolean {
       return anyHelpToken(rest);
     case 'buckets':
     case 'notes':
-    case 'expose':
       return operationHelp || anyHelpToken(rest.slice(1));
     case 'posts':
       return (
@@ -2506,8 +2504,6 @@ function summarizeKnownTlonCommand(
       return summarizeNotesOperation(operation, remainder, build);
     case 'dms':
       return summarizeDmsOperation(operation, remainder, build);
-    case 'expose':
-      return summarizeExposeOperation(operation, remainder, build);
     case 'posts':
       return summarizePostsOperation(operation, remainder, build);
     case 'notebook':
@@ -2973,31 +2969,6 @@ function summarizeDmsOperation(
       dmTargetKind: detectDmTargetKind(positionals[0]),
     }
   );
-}
-
-function summarizeExposeOperation(
-  operation: string,
-  args: string[],
-  build: (
-    intent: TlonToolIntent,
-    extra?: Omit<
-      Partial<TlonToolCallContext>,
-      | 'kind'
-      | 'summaryKey'
-      | 'subcommand'
-      | 'operation'
-      | 'intent'
-      | 'isKnownSubcommand'
-      | 'blockedSendOperation'
-    >
-  ) => TlonToolCallContext
-): TlonToolCallContext {
-  const positionals = collectPositionals(args);
-  const intent =
-    operation === 'show' || operation === 'hide' ? 'admin' : 'read';
-  return build(intent, {
-    channelKind: detectChannelKind(positionals[0]),
-  });
 }
 
 function summarizePostsOperation(
