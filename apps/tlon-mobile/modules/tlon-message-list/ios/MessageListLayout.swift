@@ -392,6 +392,7 @@ final class MessageListCell: UICollectionViewCell {
         // keeps where its tables and code were scrolled, as a mounted
         // ScrollView does; another row starts at the left.
         let keptOffsets = rowKey == self.rowKey ? scrollViews.map(\.scroll.contentOffset.x) : []
+        let imagesBefore = rowKey == self.rowKey ? imageSources : []
         self.rowKey = rowKey
         pressed = nil
         self.images = images
@@ -427,6 +428,7 @@ final class MessageListCell: UICollectionViewCell {
                 segments[segments.count - 1].append(item)
             }
         }
+        images.replace(imagesBefore, with: imageSources)
         while segmentViews.count < segments.count {
             let view = MessageRowView()
             view.isOpaque = false
@@ -766,30 +768,37 @@ final class MessageListCell: UICollectionViewCell {
             view.frame = item.frame.offsetBy(dx: -clipRect.minX, dy: -clipRect.minY)
             layer.cornerRadius = min(radius, item.frame.width / 2, item.frame.height / 2)
             layer.contentsGravity = cover ? .resizeAspectFill : .resizeAspect
-            let image = images?.image(src)
-            if let image, image.isAnimatedImage {
-                // Played, as expo-image plays it, rather than drawn from its
-                // first frame.
-                let player = animatedView(at: index)
-                player.frame = view.bounds
-                player.layer.cornerRadius = layer.cornerRadius
-                player.contentMode = cover ? .scaleAspectFill : .scaleAspectFit
-                if player.image !== image { player.image = image }
-                layer.contents = nil
-                layer.backgroundColor = nil
-                continue
-            }
+            if showImage(src, at: index, cover: cover) { continue }
+            if let standIn = images?.standIn(for: src), showImage(standIn, at: index, cover: cover) { continue }
+            // Filled while it loads, so it reads as an image on its way.
             animatedViews[index]?.image = nil
-            if let image, let shown = fitted(image, src: src, in: item.frame.size, cover: cover) {
-                layer.contents = shown.cgImage
-                layer.contentsScale = shown.scale
-                layer.backgroundColor = nil
-            } else {
-                // Filled while it loads, so it reads as an image on its way.
-                layer.contents = nil
-                layer.backgroundColor = placeholder.cgColor
-            }
+            layer.contents = nil
+            layer.backgroundColor = placeholder.cgColor
         }
+    }
+
+    /// False when the image is not ready to show.
+    private func showImage(_ src: String, at index: Int, cover: Bool) -> Bool {
+        guard let image = images?.image(src) else { return false }
+        let view = imageViews[index]
+        if image.isAnimatedImage {
+            // Played, as expo-image plays it, rather than drawn from its
+            // first frame.
+            let player = animatedView(at: index)
+            player.frame = view.bounds
+            player.layer.cornerRadius = view.layer.cornerRadius
+            player.contentMode = cover ? .scaleAspectFill : .scaleAspectFit
+            if player.image !== image { player.image = image }
+            view.layer.contents = nil
+            view.layer.backgroundColor = nil
+            return true
+        }
+        guard let shown = fitted(image, src: src, in: imageItems[index].frame.size, cover: cover) else { return false }
+        animatedViews[index]?.image = nil
+        view.layer.contents = shown.cgImage
+        view.layer.contentsScale = shown.scale
+        view.layer.backgroundColor = nil
+        return true
     }
 }
 

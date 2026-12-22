@@ -36,6 +36,8 @@ final class MessageImageStore: MessageImageFacts {
     /// while, and never by a draw.
     private var failedAt: [String: CFTimeInterval] = [:]
     private static let retryInterval: CFTimeInterval = 15
+    /// The image to show until another loads, by the other's source.
+    private var standIns: [String: String] = [:]
     /// Sources whose size a layout asked for before it was known.
     private var sizeRequested: Set<String> = []
 
@@ -44,6 +46,20 @@ final class MessageImageStore: MessageImageFacts {
         if let image = images.object(forKey: src as NSString) { return image }
         load(src)
         return nil
+    }
+
+    /// A message's images have changed, as a sent photo's do when its uploaded
+    /// copy takes the place of the one on the phone.
+    func replace(_ before: [String], with now: [String]) {
+        guard before.count == now.count else { return }
+        for (old, new) in zip(before, now) where old != new {
+            standIns[new] = old
+        }
+    }
+
+    /// The image that shows until this one can.
+    func standIn(for src: String) -> String? {
+        standIns[src]
     }
 
     /// The image could not be loaded; what it covers shows instead.
