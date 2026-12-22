@@ -1,6 +1,8 @@
 package io.tlon.messagelist
 
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.SpannableString
@@ -34,6 +36,20 @@ internal class RowText(val layout: Layout, val width: Double, val height: Double
     return text.getSpans(touched, touched + 1, Press::class.java).firstOrNull {
       text.getSpanStart(it) <= touched && touched < text.getSpanEnd(it)
     }?.id
+  }
+
+  /** A link or mention: what it opens, and where its first line is, in pixels. */
+  class Link(val text: String, val press: String, val bounds: RectF)
+
+  fun links(): List<Link> {
+    val text = layout.text as? Spanned ?: return emptyList()
+    return text.getSpans(0, text.length, Press::class.java).sortedBy(text::getSpanStart).map { press ->
+      val start = text.getSpanStart(press)
+      val end = text.getSpanEnd(press)
+      val path = Path()
+      layout.getSelectionPath(start, min(end, layout.getLineEnd(layout.getLineForOffset(start))), path)
+      Link(text.substring(start, end), press.id, RectF().also { path.computeBounds(it, true) })
+    }
   }
 
   /** Marks a run that opens something when tapped. */

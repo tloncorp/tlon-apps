@@ -11,7 +11,8 @@ import kotlin.math.roundToInt
 internal class MessageRow(
   val key: String,
   val height: Int,
-  val text: String,
+  /** React draws all of it. */
+  val isHosted: Boolean,
   val items: List<DrawItem>,
   /** The images it draws, besides authors' avatars. */
   val images: List<ImageRequest>,
@@ -72,7 +73,7 @@ internal class MessageRowMeasurer(
     return MessageRow(
       row.getString("key"),
       (root.height * density).roundToInt(),
-      description(items),
+      row.flag("hosted"),
       items,
       items.mapNotNull { it.image },
       frame,
@@ -100,17 +101,6 @@ internal class MessageRowMeasurer(
       }
     }
   }
-
-  private fun description(items: List<DrawItem>): String = buildList {
-    fun add(items: List<DrawItem>) {
-      for (item in items) {
-        if (item.unlessLoaded != null) continue
-        (item.content as? Content.Text)?.let { add(it.text.layout.text) }
-        add(item.children)
-      }
-    }
-    add(items)
-  }.joinToString("\n")
 }
 
 /**
@@ -421,7 +411,12 @@ internal class RowLayout(private val measurer: MessageRowMeasurer) {
       if (unread != null) {
         val dot = style.unreadDotSize
         val color = if (unread == "notify") theme.positiveActionText else theme.neutralUnreadDot
-        items += RowNode(dot, dot, content = Content.Box(color, dot / 2))
+        items += RowNode(
+          dot,
+          dot,
+          content = Content.Marker("ThreadUnreadDot"),
+          children = listOf(RowNode(dot, dot, content = Content.Box(color, dot / 2)))
+        )
       }
       items += label(replies.getString("time"), theme.tertiaryText, paddingTop = 1.0)
     }
@@ -458,6 +453,7 @@ internal class RowLayout(private val measurer: MessageRowMeasurer) {
       size,
       x = width - space.l - size,
       y = space.m,
+      content = Content.Marker("ChatMessageDeliveryStatus"),
       children = listOf(
         RowNode(chevron, chevron, 2.0, 4.0, Content.Icon("ChevronRight", first)),
         RowNode(chevron, chevron, 8.0, 4.0, Content.Icon("ChevronRight", second))

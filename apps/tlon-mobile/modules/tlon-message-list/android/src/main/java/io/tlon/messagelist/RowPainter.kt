@@ -120,7 +120,8 @@ internal class RowPainter(val density: Double, private val avatars: MessageAvata
         fill.shader = null
       }
       // Views, or only a frame for what is in it.
-      is Content.Scroller, Content.Spinner, is Content.Hosted, is Content.Fallback, is Content.Tap -> Unit
+      is Content.Scroller, Content.Spinner, is Content.Hosted, is Content.Marker, is Content.Fallback,
+      is Content.Tap -> Unit
     }
   }
 

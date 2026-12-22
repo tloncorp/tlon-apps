@@ -875,9 +875,10 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
 
   // Touches
 
-  private val gestures = RowGestures(
-    context,
+  private val gestureTarget =
     object : RowGestures.Target {
+      override val handlesRowTaps get() = rowTapsHandled
+
       override fun rowAt(x: Float, y: Float) = recycler.findChildViewUnder(x, y) as? MessageRowView
 
       override fun postDelayed(action: Runnable, delay: Long) = this@TlonMessageListView.postDelayed(action, delay)
@@ -905,7 +906,8 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
         )
       }
     }
-  )
+
+  private val gestures = RowGestures(context, gestureTarget)
 
   private fun tapped(view: MessageRowView?, target: String?, x: Float) {
     val row = view?.row
@@ -1057,7 +1059,7 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
       if (viewType == FOOTER) return FooterHolder(FooterFrame())
-      val view = MessageRowView(parent.context, painter, pictures, hosted)
+      val view = MessageRowView(parent.context, painter, pictures, hosted, gestureTarget)
       rowViews[view] = Unit
       view.layoutParams =
         RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)

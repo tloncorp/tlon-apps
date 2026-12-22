@@ -12,6 +12,9 @@ import kotlin.math.abs
  */
 internal class RowGestures(context: Context, private val list: Target) {
   interface Target {
+    /** Whether a tap on a row, away from its controls, does something. */
+    val handlesRowTaps: Boolean
+
     /** The row view at a point in the list. */
     fun rowAt(x: Float, y: Float): MessageRowView?
 

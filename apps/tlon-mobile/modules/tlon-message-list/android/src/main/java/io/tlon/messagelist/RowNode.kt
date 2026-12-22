@@ -67,6 +67,9 @@ internal sealed interface Content {
   /** Space for the React view with this testID, which is placed over it. */
   class Hosted(val id: String) : Content
 
+  /** Draws nothing: names what is inside it with a React test id. */
+  class Marker(val id: String) : Content
+
   /** Its subtree is drawn only once the image at `src` has failed to load. */
   class Fallback(val src: String) : Content
 

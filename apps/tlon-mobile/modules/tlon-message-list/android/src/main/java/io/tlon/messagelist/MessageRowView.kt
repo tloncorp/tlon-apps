@@ -5,9 +5,13 @@ import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.drawable.Animatable
 import android.graphics.drawable.Drawable
+import android.os.Bundle
 import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.animation.PathInterpolator
 import android.widget.HorizontalScrollView
 import android.widget.ProgressBar
@@ -25,18 +29,35 @@ internal class MessageRowView(
   private val painter: RowPainter,
   private val pictures: MessagePictures,
   /** The React views there are, by the id a row keeps their space under. */
-  private val hosted: Map<String, HostedSlot>
+  private val hosted: Map<String, HostedSlot>,
+  private val gestures: RowGestures.Target
 ) : ViewGroup(context) {
+  private val accessibilityActions = object : RowAccessibility.Actions {
+    override fun press(target: String): Boolean {
+      gestures.onTap(this@MessageRowView, target, left + width / 2f, top + height / 2f)
+      return true
+    }
+
+    override fun holdLabel(target: String) = when {
+      row?.noMenu != false -> null
+      target.startsWith("row:reaction:") -> "View reactions"
+      else -> HOLD_LABEL
+    }
+
+    override fun hold(target: String) = gestures.onHold(this@MessageRowView, target)
+  }
+  private val accessibility = RowAccessibility(this, painter.density, pictures::hasFailed, accessibilityActions) { views[it] }
+
   var row: MessageRow? = null
     set(value) {
       if (field === value) return
       val previous = field
       field = value
       pressed = null
-      contentDescription = value?.text
       placeViews(keepingScroll = previous?.key == value?.key)
       if (previous != null && previous.key == value?.key) pictures.replace(previous.images, value.images)
       findPictures()
+      accessibility.items = value?.items.orEmpty()
       // The list keeps a view's measured size unless it is told otherwise.
       forceLayout()
       invalidate()
@@ -101,6 +122,7 @@ internal class MessageRowView(
   fun imageChanged(src: String) {
     if (requests().none { it.src == src }) return
     findPictures()
+    if (pictures.hasFailed(src)) accessibility.changed()
     invalidate()
   }
 
@@ -147,7 +169,9 @@ internal class MessageRowView(
     for (item in row?.items.orEmpty()) {
       when (val content = item.content) {
         is Content.Scroller ->
-          next[item] = RowScroller(context, painter, item).also { it.startAt = scrolled.getOrElse(scroller++) { 0 } }
+          next[item] = RowScroller(context, painter, item, accessibilityActions).also {
+            it.startAt = scrolled.getOrElse(scroller++) { 0 }
+          }
         is Content.Spinner -> next[item] = ProgressBar(context, null, android.R.attr.progressBarStyleSmall).apply {
           indeterminateTintList = ColorStateList.valueOf(SPINNER_COLOR)
         }
@@ -201,6 +225,37 @@ internal class MessageRowView(
       item.children.link(x - item.frame.left + view.scrollX, y - item.frame.top, painter.density)?.let { return it }
     }
     return (control(x, y)?.content as? Content.Tap)?.id
+  }
+
+  // For TalkBack and UI tests: a "Post", as the React row is, that holds its
+  // texts and controls
+
+  override fun getAccessibilityNodeProvider() = accessibility
+
+  override fun dispatchHoverEvent(event: MotionEvent) = accessibility.hover(event) || super.dispatchHoverEvent(event)
+
+  override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+    super.onInitializeAccessibilityNodeInfo(info)
+    val row = row ?: return
+    if (row.isHosted) return
+    info.viewIdResourceName = "Post"
+    if (gestures.handlesRowTaps) {
+      info.isClickable = true
+      info.addAction(AccessibilityAction.ACTION_CLICK)
+    }
+    if (!row.noMenu) {
+      info.isLongClickable = true
+      info.addAction(AccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK, HOLD_LABEL))
+    }
+  }
+
+  override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean = when {
+    action == AccessibilityNodeInfo.ACTION_CLICK && gestures.handlesRowTaps -> {
+      gestures.onTap(this, null, left + width / 2f, top + height / 2f)
+      true
+    }
+    action == AccessibilityNodeInfo.ACTION_LONG_CLICK -> gestures.onHold(this, null)
+    else -> super.performAccessibilityAction(action, arguments)
   }
 
   /** PostArrival's fade, from transparent, for a row that just arrived. */
@@ -279,6 +334,7 @@ internal class MessageRowView(
   private companion object {
     // react-native-ease's easeInOut.
     val EASE_IN_OUT = PathInterpolator(0.42f, 0f, 0.58f, 1f)
+    const val HOLD_LABEL = "Message actions"
     const val HIGHLIGHT_HOLD_MS = 3000L
     const val HIGHLIGHT_FADE_MS = 2000L
 
@@ -288,13 +344,27 @@ internal class MessageRowView(
 }
 
 /** Part of a row that scrolls sideways: code, or a table. */
-private class RowScroller(context: Context, painter: RowPainter, item: DrawItem) : HorizontalScrollView(context) {
+private class RowScroller(
+  context: Context,
+  painter: RowPainter,
+  item: DrawItem,
+  actions: RowAccessibility.Actions
+) : HorizontalScrollView(context) {
   /** Where it was scrolled to before its row was drawn again. */
   var startAt = 0
 
   init {
     isHorizontalScrollBarEnabled = false
     addView(object : View(context) {
+      private val accessibility = RowAccessibility(this, painter.density, { false }, actions).also {
+        it.items = item.children
+      }
+
+      override fun getAccessibilityNodeProvider() = accessibility
+
+      override fun dispatchHoverEvent(event: MotionEvent) =
+        accessibility.hover(event) || super.dispatchHoverEvent(event)
+
       override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(
         item.children.maxOfOrNull { it.frame.right.toInt() } ?: 0,
         item.frame.height().toInt()
