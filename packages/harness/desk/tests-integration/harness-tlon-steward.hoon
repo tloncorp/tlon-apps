@@ -296,6 +296,40 @@
   ;<  wake=(unit @da)  bind:m  saved-wake
   (ex-equal !>(wake) !>(`(unit @da)``~2026.10.1..00.11.00))
 ::
+++  test-a-command-ack-shares-the-lease-check-only-within-its-event
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  valid  (leased & `~2026.10.1..00.15.10)
+  ;<  *  bind:m  (boot-with (saved `~nec |) valid)
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
+  ;<  *  bind:m  (do-agent /command [~zod %harness] [%poke-ack ~])
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?<  ?=([%gx @ %steward @ %v1 %gateway %status %noun ~] path)
+    (valid path)
+  ;<  *  bind:m  (do-agent /presence [~zod %presence] [%poke-ack ~])
+  ;<  wake=(unit @da)  bind:m  saved-wake
+  ;<  ~  bind:m  (ex-equal !>(wake) !>(`(unit @da)``~2026.10.1..00.10.10))
+  ;<  ~  bind:m  (set-scry-gate (scries &))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now +(now.b))))
+  ;<  caz=(list card)  bind:m  (do-agent /command [~zod %harness] [%poke-ack ~])
+  (ex-equal !>((leases caz)) !>(1))
+::
+++  test-a-gateway-event-invalidates-the-shared-check
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot-with (saved `~nec |) (leased & `~2026.10.1..00.15.10))
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
+  ;<  *  bind:m  (do-agent /presence [~zod %presence] [%poke-ack ~])
+  ;<  ~  bind:m  (set-scry-gate (scries &))
+  ;<  *  bind:m  (do-agent /steward/gateway [~zod %steward] [%kick ~])
+  ;<  caz=(list card)  bind:m  (do-agent /command [~zod %harness] [%poke-ack ~])
+  (ex-equal !>((leases caz)) !>(1))
+::
 ++  test-the-first-lease-ack-arms-its-renewal
   %-  eval-mare
   =/  m  (mare ,~)

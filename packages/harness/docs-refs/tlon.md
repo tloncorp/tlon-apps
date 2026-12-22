@@ -142,9 +142,14 @@ participants. Changing owners disables sync and clears the adapter's retry
 cache; it never retargets previously captured records. Disabling sync does not
 delete the owner's accepted records or the head's journal.
 
-The adapter retains the latest 64 eligible runs for sync recovery. Updates are
-idempotent Steward entries with bounded automatic attempts; **Retry sync**
-retries pending records without rerunning inference or resending chat replies.
+The adapter retains the latest 64 eligible runs for sync recovery. When a
+final record's publication hash is unchanged, the adapter skips the route
+lookups for rebuilding that record. Each send, including a retry, still checks
+that the delivery lane is live.
+
+Steward updates are idempotent. The adapter limits automatic attempts.
+**Retry sync** retries pending records without rerunning inference or
+resending chat replies.
 Sync health is separate from message delivery. Steward's run **Retry** action
 admits a fresh, deduplicated input only for failed or interrupted runs that still
 have current conversation authority and no active run. It uses current context
@@ -1068,6 +1073,12 @@ readiness. The version is `version` in `desk/lib/harness-defaults.hoon`, which
 the ACP agent info also reports; `package.json` repeats it for the shared bot
 E2E, and `tests-js/distribution.test.mjs` keeps the two equal. Both claims
 share one Contacts read and, when either differs, one `%self` edit.
+
+Within one event, delivery callbacks for the same owner can reuse a
+liveness check if the hand is online, the Steward lease has a future renewal
+time and the check emitted no cards. Each callback still updates local
+deadlines. The result never enters saved state. A new event time, a gateway
+or subscription change, a policy edit or a reload requires a fresh check.
 
 Chat computing indicators use `%presence-action-1` and the
 `tlon.computing-status.v1` display payload, matching the versioned Groups
@@ -2470,6 +2481,20 @@ approval commands are never replayed). Current
 actor/channel cutoffs, mentions and grants still apply. The normal source-event
 identity prevents re-admission across restart; quoted messages and new
 nonconversational Activity variants do not acquire command authority.
+
+When a live Activity update admits a message on a ready route with no
+pending jobs or computing indicator, the adapter saves the job at `%create`
+and publishes “Thinking...” before asking the head to bind it. A local Behn
+wake on `/wake-job/<id>` runs on the next tick. It looks up the job again
+and checks the route and the speaker's current grants before binding.
+Commands and reactions skip this delay.
+
+If another input arrives for the same conversation before the wake, the
+adapter binds the waiting job first, even when the new input is `/stop`.
+After a reload or head reconnection, the head watch acknowledgement resumes
+pending `%create` jobs on ready routes before Activity catch-up. A late wake
+does nothing if the job is gone or has advanced past `%create`. A refused
+bind clears the indicator when no other work shares that context.
 
 The cursor recovers events still retained by native Activity, not deleted or
 expired native history. Initial activation sets an admission cutoff rather

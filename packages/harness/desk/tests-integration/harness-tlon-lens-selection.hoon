@@ -185,6 +185,8 @@
     %-  set-scry-gate
     |=  =path
     ^-  (unit vase)
+    ::  An unchanged final record needs no delivery lane lookup.
+    ?<  (lien path |=(a=@ta =(%cron-session a)))
     ?:  (lien path |=(a=@ta =(%head a)))
       `!>(`[revision=@ud view=view:h next=(unit step:h)]`[1 *view:h ~])
     ((scry db) path)
