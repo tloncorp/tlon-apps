@@ -5,7 +5,7 @@
     adapter=harness-adapter, ac=acp, renew=harness-oauth, *harness-store
 /+  *test-agent, policy=harness-defaults, hd=harness-hand, hl=harness,
     command=harness-command, schedule=harness-schedule, auth=harness-auth,
-    ht=harness-tools, mc=harness-model-context
+    ht=harness-tools, mc=harness-model-context, transport=harness-acp
 /=  head  /app/harness
 |%
 ++  t0  ~2026.10.1
@@ -1731,6 +1731,42 @@
             ~
         ==
   (ex-equal !>((chosen after 'local')) !>((chosen set 'local')))
+++  ex-prompt-finished
+  |=  [cards=(list card) id=@ud reason=@t]
+  =/  result  (pairs:enjs:format ~[['stopReason' %s reason]])
+  =/  finish  (acp-result-card:~(. transport ~zod) 'fixture' (numb:enjs:format id) result)
+  (ex-equal !>((lent (skim cards |=(c=card =(c finish))))) !>(1))
+++  ex-native-busy
+  |=  text=@t
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  asked=(list card)  bind:m  (prompt 17 'local' '/model openai/gpt-a')
+  ;<  r=http-card:renew  bind:m  (one asked)
+  ;<  ~  bind:m  (ex-fail (send 'local' text))
+  ;<  done=(list card)  bind:m  (answer-with r (catalog-of ~['gpt-a']))
+  ;<  ~  bind:m  (ex-prompt-finished done 17 'end_turn')
+  ;<  after=current-state  bind:m  get-state
+  (ex-equal !>(model:(chosen after 'local')) !>('gpt-a'))
+++  test-native-status-cannot-answer-an-acp-model-check
+  (eval-mare (ex-native-busy '/status'))
+++  test-a-native-model-choice-cannot-answer-an-acp-model-check
+  (eval-mare (ex-native-busy '/model openai/gpt-b'))
+++  test-native-text-cannot-interrupt-an-acp-model-check
+  (eval-mare (ex-native-busy 'Hello'))
+++  test-native-stop-cancels-the-acp-model-check-and-fences-its-reply
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  asked=(list card)  bind:m  (prompt 23 'local' '/model openai/gpt-a')
+  ;<  r=http-card:renew  bind:m  (one asked)
+  ;<  stopped=(list card)  bind:m  (send 'local' '/stop')
+  ;<  ~  bind:m  (ex-prompt-finished stopped 23 'cancelled')
+  ;<  late=(list card)  bind:m  (answer-with r (catalog-of ~['gpt-a']))
+  ;<  ~  bind:m  (ex-equal !>(late) !>(`(list card)`~))
+  ;<  after=current-state  bind:m  get-state
+  (ex-equal !>((chosen after 'local')) !>((chosen fixture 'local')))
 ++  test-a-failed-acp-catalog-lookup-finishes-the-prompt-and-keeps-the-model
   %-  eval-mare
   =/  m  (mare ,~)

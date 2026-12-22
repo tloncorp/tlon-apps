@@ -116,11 +116,13 @@ Snapshots expose selected shared memories as `memory: [{name, body}]`. Edits app
 See [shared memory](context-and-memory.md#shared-memory) for limits.
 
 Only an exact `/stop` (ignoring surrounding whitespace) interrupts active work.
-Other commands submitted through ACP while busy get the normal busy error;
-hands queue them until settlement. Hand authorization and source-event
-deduplication happen before interruption: replaying an old stop cannot cancel
-a newer turn. Admission/storage limits still apply. Cancellation fences late
-results but cannot undo external actions already started.
+Other commands submitted through ACP while busy get the normal busy error.
+While an ACP model selection awaits its catalog, the same session rejects
+native `%send` input except for `/stop`. Hands queue input until settlement.
+Hand authorization and source-event deduplication happen before interruption
+so replaying an old stop cannot cancel a newer turn. Admission/storage limits
+still apply. Cancellation fences late results but cannot undo external actions
+already started.
 
 Commands are recognized only at human ingress, not in model/tool output, timers
 or subagent instructions. Lowercase slash words reserve the command namespace;

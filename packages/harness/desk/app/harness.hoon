@@ -6763,6 +6763,9 @@
   =^  stopped  state  (stop-command sid.action text.action ~)
   =/  session  (need-session sid.action)
   ?>  !(~(has by active.hands) sid.action)
+  ::  Catalog lookups have no pending inference. A native input would
+  ::  settle the ACP prompt with its own reply before the catalog arrives.
+  ?<  &((~(has by acp-prompts) sid.action) ?=(^ (pending-direct-model log.session)))
   =/  view  (replay sid.action log.session)
   ?>  ?|  ?=(~ (parse:command text.action))
           &(?=(~ pending.view) =(~ wait.view))
