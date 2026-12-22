@@ -1,5 +1,5 @@
 import { createTimeoutSignal } from '../lib/timeoutSignal';
-import { requestJson, type RequestJsonOptions, TimeoutError } from './urbit';
+import { type RequestJsonOptions, TimeoutError } from './urbit';
 
 /**
  * Default client-side HTTP deadline for venter writes (matches the 30s
@@ -86,37 +86,57 @@ export interface PollVenterOptions {
   requestOptions?: RequestJsonOptions;
 }
 
-interface VenterHttpTarget {
-  readonly agent: string;
-  readonly path: string;
+function toAbortError(reason: unknown): unknown {
+  if (reason !== undefined) {
+    return reason;
+  }
+  const err = new Error('The operation was aborted.');
+  err.name = 'AbortError';
+  return err;
+}
+
+export interface VenterActionTransport<TOk = null> {
+  (
+    body: { action: unknown; requestId: string },
+    options: RequestJsonOptions
+  ): Promise<VenterResponse<TOk>>;
+}
+
+export interface VenterPollTransport<TOk = null> {
+  (options: RequestJsonOptions): Promise<VenterResponse<TOk>>;
 }
 
 /**
- * Submit a venter action over HTTP POST and wait for its terminal answer.
- *
- * Passing a stable `requestId` makes retries idempotent: the agent rebinds an
- * in-flight request or answers from its settled cache without re-executing.
+ * Execute a venter action with a bounded client deadline and direct caller
+ * AbortSignal racing, delegating the actual HTTP POST to a registry-backed
+ * transport.
  */
-export async function sendVenterAction<TAction, TOk = null>(
-  entry: VenterHttpTarget,
+export async function executeVenterAction<TAction, TOk = null>(
+  agent: string,
   action: TAction,
+  transport: VenterActionTransport<TOk>,
   options: SendVenterOptions = {}
 ): Promise<{ requestId: string; body: VenterResponseBody<TOk> }> {
   const requestId = options.requestId ?? mintRequestId();
   const timeoutMs = options.timeoutMs ?? DEFAULT_VENTER_TIMEOUT_MS;
   const callerSignal = options.requestOptions?.signal;
 
-  const controller = new AbortController();
-  const onCallerAbort = () => {
-    controller.abort(callerSignal?.reason);
-  };
-  if (callerSignal) {
-    if (callerSignal.aborted) {
-      controller.abort(callerSignal.reason);
-    } else {
-      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
-    }
+  if (callerSignal?.aborted) {
+    throw toAbortError(callerSignal.reason);
   }
+
+  const controller = new AbortController();
+  let onCallerAbort: (() => void) | undefined;
+  const callerAbortPromise = callerSignal
+    ? new Promise<never>((_resolve, reject) => {
+        onCallerAbort = () => {
+          const reason = toAbortError(callerSignal.reason);
+          controller.abort(reason);
+          reject(reason);
+        };
+        callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+      })
+    : undefined;
 
   let timedOut = false;
   const deadline = createTimeoutSignal(timeoutMs);
@@ -131,22 +151,28 @@ export async function sendVenterAction<TAction, TOk = null>(
   });
   deadline.addEventListener('abort', onDeadline, { once: true });
 
-  const requestPromise = requestJson<VenterResponse<TOk>>(
-    entry.path,
-    'POST',
-    { action, requestId },
-    {
-      reauthStatuses: VENTER_AUTH_FAILURE_STATUSES,
-      ...options.requestOptions,
-      signal: controller.signal,
-    }
-  );
-  // Prevent unhandled rejection if the underlying request rejects after timeoutPromise wins.
-  requestPromise.catch(() => {});
-
   let res: VenterResponse<TOk>;
   try {
-    res = await Promise.race([requestPromise, timeoutPromise]);
+    const requestPromise = transport(
+      { action, requestId },
+      {
+        reauthStatuses: VENTER_AUTH_FAILURE_STATUSES,
+        ...options.requestOptions,
+        signal: controller.signal,
+      }
+    );
+    // Prevent unhandled rejection if the underlying request rejects after a race winner settles.
+    requestPromise.catch(() => {});
+
+    const racers: Promise<VenterResponse<TOk>>[] = [
+      requestPromise,
+      timeoutPromise,
+    ];
+    if (callerAbortPromise) {
+      racers.push(callerAbortPromise);
+    }
+
+    res = await Promise.race(racers);
   } catch (err) {
     if (timedOut && !(err instanceof TimeoutError)) {
       throw new TimeoutError({ timeoutDuration: timeoutMs });
@@ -155,12 +181,14 @@ export async function sendVenterAction<TAction, TOk = null>(
   } finally {
     deadline.removeEventListener('abort', onDeadline);
     deadline.cleanup();
-    callerSignal?.removeEventListener('abort', onCallerAbort);
+    if (callerSignal && onCallerAbort) {
+      callerSignal.removeEventListener('abort', onCallerAbort);
+    }
   }
 
   const body = res?.body;
   if (!body) {
-    throw new Error(`%${entry.agent} venter response missing body`);
+    throw new Error(`%${agent} venter response missing body`);
   }
   if ('error' in body) {
     throw new VenterActionFailed(
@@ -173,22 +201,22 @@ export async function sendVenterAction<TAction, TOk = null>(
 }
 
 /**
- * Poll GET /<mount>/request/<requestId> to recover the state of an earlier
- * venter action (e.g. after a dropped HTTP POST or timeout).
+ * Execute a venter status poll, delegating the HTTP GET to a registry-backed
+ * transport.
  */
-export async function pollVenterRequest<TOk = null>(
-  entry: VenterHttpTarget,
+export async function executeVenterPoll<TOk = null>(
+  agent: string,
+  transport: VenterPollTransport<TOk>,
   requestId: string,
   options: PollVenterOptions = {}
 ): Promise<VenterResponseBody<TOk>> {
-  const path = entry.path.replace('{requestId}', encodeURIComponent(requestId));
-  const res = await requestJson<VenterResponse<TOk>>(path, 'GET', undefined, {
+  const res = await transport({
     reauthStatuses: VENTER_AUTH_FAILURE_STATUSES,
     ...options.requestOptions,
   });
   const body = res?.body;
   if (!body) {
-    throw new Error(`%${entry.agent} venter status response missing body`);
+    throw new Error(`%${agent} venter status response missing body`);
   }
   if (options.throwOnError && 'error' in body) {
     throw new VenterActionFailed(

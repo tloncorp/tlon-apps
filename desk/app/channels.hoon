@@ -1063,10 +1063,10 @@
       %channel-venter-action-1
     ?>  from-self
     =/  [rid=request-id:venter =a-channels:v10:cv]  p.rail
-    =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
-      (track:ve rid ~)
-    =.  reqs  vst
-    =.  cor  (emit-venter vcards)
+    =/  lres  (local-track:ve rid)
+    =.  reqs  st.lres
+    =.  cor  (emit-venter cards.lres)
+    ?:  ?=(%done -.lres)  cor
     (venter-dispatch-action rid a-channels)
   ::
       %channel-action-2

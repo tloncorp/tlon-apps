@@ -1,5 +1,5 @@
 /-  c=channels, cv=channels-ver, gv=groups-ver, h=hooks
-/+  *test-agent, imp=import-aid, venter
+/+  *test-agent, imp=import-aid, venter, utils=channel-utils
 /=  agent  /app/channels-server
 ::
 |%
@@ -437,6 +437,79 @@
   :~  (ex-fact ~[(host-path:venter ~zod rid-ep)] %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-ep [%error %not-found 'post not found']]))
       (ex-card [%give %kick ~[(host-path:venter ~zod rid-ep)] ~])
   ==
+::  hook-denied post and reply deletions record the reason via lib/logs
+::  and return the hook's explanation instead of crashing or returning %ok
+::
+++  test-venter-hook-denied-deletes-logged
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  (do-init dap agent)
+  ;<  save=vase  bind:m  get-save
+  =/  =nest:c  [%chat ~zod %general]
+  =/  pid=id-post:c   ~2025.8.7
+  =/  rid=id-reply:c  ~2025.8.8
+  =/  =reply-essay:c  *reply-essay:c
+  =.  author.reply-essay  ~zod
+  =.  sent.reply-essay    rid
+  =/  =v-reply:c  [[rid ~] 0 reply-essay]
+  =/  =essay:c  [[*story:c ~zod pid] /chat ~ ~]
+  =/  =v-post:c
+    [[pid 1 pid (put:on-v-replies:c *v-replies:c rid &+v-reply) ~] 0 essay]
+  =/  =v-channel:c
+    =|  chan=v-channel:c
+    %=  chan
+      group.perm  [~zod %g]
+      posts       (put:on-v-posts:c *v-posts:c pid &+v-post)
+    ==
+  =/  hid=id-hook:h  0v1.11111
+  =/  src=@t  '|=  =args:h  [%& [[%denied `\'no deletes allowed\'] ~] !>(~)]'
+  =/  compiled=(each vase tang)
+    (compile:utils src)
+  ?>  ?=(%& -.compiled)
+  =/  =hook:h  *hook:h
+  =.  id.hook        hid
+  =.  name.hook      'deny-del'
+  =.  src.hook       src
+  =.  compiled.hook  `p.compiled
+  =/  =hooks:h
+    =|  hs=hooks:h
+    %=  hs
+      hooks  (my [hid hook] ~)
+      order  (my [nest ~[hid]] ~)
+    ==
+  =/  state=vase
+    !>(`current-state`[%17 (my [nest v-channel] ~) hooks *pimp:imp *(state:venter (body:venter ~))])
+  ;<  *  bind:m
+    (do-load agent `:(slop (slot 2 save) (slot 6 save) state))
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gu @ %groups @ *] path)  `!>(|)
+    ~
+  =/  rid-post=request-id:venter   0v5.11111.22222
+  =/  rid-reply=request-id:venter  0v6.22222.33333
+  ;<  caz-post=(list card)  bind:m
+    ((do-as ~zod) (do-poke %channel-venter-command-1 !>([rid-post `c-channels:c`[%channel nest %post %del pid]])))
+  ;<  caz-reply=(list card)  bind:m
+    ((do-as ~zod) (do-poke %channel-venter-command-1 !>([rid-reply `c-channels:c`[%channel nest %post %reply pid %del rid]])))
+  =/  has-log
+    |=  caz=(list card)
+    ^-  ?
+    %+  lien  caz
+    |=  =card
+    ?=([%pass [%logs ~] %agent [@ %logs] %poke [%log-action-1 *]] card)
+  =/  has-err
+    |=  [caz=(list card) id=request-id:venter]
+    ^-  ?
+    %+  lien  caz
+    |=  =card
+    ?.  ?=([%give %fact * %channel-venter-response-1 *] card)  |
+    =/  res  !<((response:venter (body:venter ~)) q.cage.p.card)
+    =(res [id %error %not-authorized 'no deletes allowed'])
+  ;<  ~  bind:m  (ex-equal !>(&) !>((has-log caz-post)))
+  ;<  ~  bind:m  (ex-equal !>(&) !>((has-err caz-post rid-post)))
+  ;<  ~  bind:m  (ex-equal !>(&) !>((has-log caz-reply)))
+  (ex-equal !>(&) !>((has-err caz-reply rid-reply)))
 ::  a channel in .group, as its host keeps it
 ::
 ++  in-group

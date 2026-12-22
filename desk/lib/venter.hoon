@@ -275,6 +275,21 @@
     =.  requests.st
       (~(put by requests.st) id [id http-id %sending ~ ~ |])
     [cards st]
+  ::  +local-track: register a local poke request, deduplicating retries.
+  ::
+  ::  If .id is already tracked, skips dispatch and replays its cached
+  ::  result (if any) on the local request path.
+  ::
+  ++  local-track
+    |=  id=request-id
+    ^-  $%([%run cards=(list card) st=(state bod)] [%done cards=(list card) st=(state bod)])
+    ?^  req=(~(get by requests.st) id)
+      ?~  result.u.req
+        [%done ~ st]
+      =/  res=(response bod)  [id u.result.u.req]
+      [%done ~[[%give %fact ~[(local-path id)] (to-cage res)]] st]
+    =^  cards  st  (track id ~)
+    [%run cards st]
   ::  +sweep-pending: stop waiting on hosts that never answered.
   ::
   ::  after a %pending timeout the subscription stays open for a late

@@ -1358,11 +1358,11 @@
         $(now.bowl `@da`(add now.bowl ^~((div ~s1 (bex 16)))))
       =.  count.channel  +(count.channel)
       =/  new=v-post:c  [[id count.channel id ~ ~] 0 essay.c-post]
-      =^  result=(each event:h tang)  cor
+      =^  result=(each event:h cord)  cor
         =/  =event:h  [%on-post %add new]
         (run-hooks event nest 'post blocked')
-      ?:  ?=(%.n -.result)
-        ((slog p.result) [[%| [%not-authorized 'post blocked']] ca-core])
+      ?:  ?=(%| -.result)
+        [[%| [%not-authorized p.result]] ca-core]
       =.  new
         ?>  ?=([%on-post %add *] p.result)
         post.p.result
@@ -1376,11 +1376,11 @@
       ?~  post  not-found
       ?:  ?=(%| -.u.post)  not-found
       ?>  |(=(src.bowl (get-author-ship:utils author.u.post)) (is-admin:ca-perms src.bowl))
-      =^  result=(each event:h tang)  cor
+      =^  result=(each event:h cord)  cor
         =/  =event:h  [%on-post %edit +.u.post essay.c-post]
         (run-hooks event nest 'edit blocked')
-      ?:  ?=(%.n -.result)
-        ((slog p.result) [[%| [%not-authorized 'edit blocked']] ca-core])
+      ?:  ?=(%| -.result)
+        [[%| [%not-authorized p.result]] ca-core]
       =/  =essay:c
         ?>  ?=([%on-post %edit *] p.result)
         essay.p.result
@@ -1394,11 +1394,11 @@
       ?~  post  no-op
       ?:  ?=(%| -.u.post)  no-op
       ?>  |(=(src.bowl (get-author-ship:utils author.u.post)) (is-admin:ca-perms src.bowl))
-      =^  result=(each event:h tang)  cor
+      =^  result=(each event:h cord)  cor
         =/  =event:h  [%on-post %del +.u.post]
         (run-hooks event nest 'delete blocked')
-      ?:  ?=(%.n -.result)
-        ((slog p.result) [[%| [%not-authorized 'delete blocked']] ca-core])
+      ?:  ?=(%| -.result)
+        [[%| [%not-authorized p.result]] ca-core]
       ::  a deleted post cannot stay pinned or arranged: drop it from
       ::  the order and let subscribers know
       ::
@@ -1419,7 +1419,7 @@
       =/  post  (get:on-v-posts:c posts.channel id.c-post)
       ?~  post  not-found
       ?:  ?=(%| -.u.post)  not-found
-      =^  result=(each event:h tang)  cor
+      =^  result=(each event:h cord)  cor
         =/  =event:h
           =*  post-author  (get-author-ship:utils p.c-post)
           :*  %on-post  %react  +.u.post
@@ -1427,8 +1427,8 @@
               [post-author `q.c-post]
           ==
         (run-hooks event nest 'react action blocked')
-      ?:  ?=(%.n -.result)
-        ((slog p.result) [[%| [%not-authorized 'react blocked']] ca-core])
+      ?:  ?=(%| -.result)
+        [[%| [%not-authorized p.result]] ca-core]
       =/  new=$>(?(%add-react %del-react) c-post:c)
         ?>  ?=([%on-post %react *] p.result)
         ?~  react.p.result
@@ -1467,8 +1467,10 @@
         ?^  q.c-reply.c-post                c-reply.c-post
         ?~  moj=(kill:em q.c-reply.c-post)  c-reply.c-post
         c-reply.c-post(q u.moj)
-      =^  res=(each (unit u-post:c) [action-error:venter @t])  replies.u.post
+      =/  [res=(each (unit u-post:c) [action-error:venter @t]) replies=v-replies:c next-ca=_ca-core]
         (ca-c-reply +.u.post c-reply.c-post)
+      =.  ca-core  next-ca
+      =.  replies.u.post  replies
       ?:  ?=(%| -.res)  [res ca-core]
       ?~  p.res  no-op
       :-  [%& `[%post id.c-post u.p.res]]
@@ -1483,10 +1485,10 @@
   ++  ca-c-reply
     |=  [parent=v-post:c =c-reply:c]
     ~>  %spin.['ca-c-reply']
-    ^-  [(each (unit u-post:c) [action-error:venter @t]) v-replies:c]
+    ^-  [(each (unit u-post:c) [action-error:venter @t]) v-replies:c _ca-core]
     =*  replies    replies.parent
-    =*  no-op      [[%& ~] replies]
-    =*  not-found  [[%| [%not-found 'reply not found']] replies]
+    =*  no-op      [[%& ~] replies ca-core]
+    =*  not-found  [[%| [%not-found 'reply not found']] replies ca-core]
     ?-    -.c-reply
         %add
       ?>  =(src.bowl (get-author-ship:utils author.reply-essay.c-reply))
@@ -1498,16 +1500,16 @@
         $(now.bowl `@da`(add now.bowl ^~((div ~s1 (bex 16)))))
       =/  reply-seal=v-reply-seal:c  [id ~]
       =/  new=v-reply:c  [reply-seal 0 reply-essay.c-reply]
-      =^  result=(each event:h tang)  cor
+      =^  result=(each event:h cord)  cor
         =/  =event:h  [%on-reply %add parent new]
         (run-hooks event nest 'reply blocked')
-      ?:  ?=(%.n -.result)
-        ((slog p.result) [[%| [%not-authorized 'reply blocked']] replies])
+      ?:  ?=(%| -.result)
+        [[%| [%not-authorized p.result]] replies ca-core]
       =.  new
         ?>  ?=([%on-reply %add *] p.result)
         reply.p.result
       :-  [%& `[%reply id %set &+new]]
-      (put:on-v-replies:c replies id &+new)
+      [(put:on-v-replies:c replies id &+new) ca-core]
     ::
         %edit
       =/  reply  (get:on-v-replies:c replies id.c-reply)
@@ -1515,48 +1517,48 @@
       ?:  ?=(%| -.u.reply)  not-found
       ?>  =(src.bowl (get-author-ship:utils author.u.reply))
       ?>  (lte (met 3 (jam reply-essay.c-reply)) size-limit)
-      =^  result=(each event:h tang)  cor
+      =^  result=(each event:h cord)  cor
         =/  =event:h  [%on-reply %edit parent +.u.reply reply-essay.c-reply]
         (run-hooks event nest 'edit blocked')
-      ?:  ?=(%.n -.result)
-        ((slog p.result) [[%| [%not-authorized 'edit blocked']] replies])
+      ?:  ?=(%| -.result)
+        [[%| [%not-authorized p.result]] replies ca-core]
       =/  =reply-essay:c
         ?>  ?=([%on-reply %edit *] p.result)
         reply-essay.p.result
       ::TODO  could optimize and no-op if the edit is identical to current
       =/  new=v-reply:c  [+<.u.reply +(rev.u.reply) reply-essay]
       :-  [%& `[%reply id.c-reply %set &+new]]
-      (put:on-v-replies:c replies id.c-reply &+new)
+      [(put:on-v-replies:c replies id.c-reply &+new) ca-core]
     ::
         %del
       =/  reply  (get:on-v-replies:c replies id.c-reply)
       ?~  reply  no-op
       ?:  ?=(%| -.u.reply)  no-op
       ?>  |(=(src.bowl (get-author-ship:utils author.u.reply)) (is-admin:ca-perms src.bowl))
-      =^  result=(each event:h tang)  cor
+      =^  result=(each event:h cord)  cor
         =/  =event:h  [%on-reply %del parent +.u.reply]
         (run-hooks event nest 'delete blocked')
-      ?:  ?=(%.n -.result)
-        ((slog p.result) [[%| [%not-authorized 'delete blocked']] replies])
+      ?:  ?=(%| -.result)
+        [[%| [%not-authorized p.result]] replies ca-core]
       =/  =tombstone:c
         =,  +.u.reply
         [id author seq=0 now.bowl]
       :-  [%& `[%reply id.c-reply %set |+tombstone]]
-      (put:on-v-replies:c replies id.c-reply |+tombstone)
+      [(put:on-v-replies:c replies id.c-reply |+tombstone) ca-core]
     ::
         ?(%add-react %del-react)
       =/  reply  (get:on-v-replies:c replies id.c-reply)
       ?~  reply  not-found
       ?:  ?=(%| -.u.reply)  not-found
-      =^  result=(each event:h tang)  cor
+      =^  result=(each event:h cord)  cor
         =/  =event:h
           :*  %on-reply  %react  parent  +.u.reply
               ?:  ?=(%del-react -.c-reply)  [(get-author-ship:utils p.c-reply) ~]
               [(get-author-ship:utils p.c-reply) `q.c-reply]
           ==
-        (run-hooks event nest 'delete blocked')
-      ?:  ?=(%.n -.result)
-        ((slog p.result) [[%| [%not-authorized 'react blocked']] replies])
+        (run-hooks event nest 'react blocked')
+      ?:  ?=(%| -.result)
+        [[%| [%not-authorized p.result]] replies ca-core]
       =/  new=$>(?(%add-react %del-react) c-reply:c)
         ?>  ?=([%on-reply %react *] p.result)
         ?~  react.p.result  [%del-react id.c-reply ship.p.result]
@@ -1565,7 +1567,7 @@
         (ca-c-react reacts.u.reply new)
       ?.  update  no-op
       :-  [%& `[%reply id.c-reply %reacts reacts]]
-      (put:on-v-replies:c replies id.c-reply u.reply(reacts reacts))
+      [(put:on-v-replies:c replies id.c-reply u.reply(reacts reacts)) ca-core]
     ==
   ::
   ++  ca-c-react
@@ -1855,7 +1857,7 @@
 ++  run-hooks
   |=  [=event:h =nest:c default=cord]
   ~>  %spin.['run-hooks']
-  ^-  [(each event:h tang) _cor]
+  ^-  [(each event:h cord) _cor]
   =|  effects=(list effect:h)
   =/  order  (~(gut by order.hooks) nest ~)
   =/  channel  `[nest (~(got by v-channels) nest)]
@@ -1873,7 +1875,15 @@
   =.  effects  (weld effects effects.u.return)
   =.  hooks.hooks  (~(put by hooks.hooks) i.order hook(state new-state.u.return))
   ?:  ?=(%denied -.result)
-    [|+~[(fall msg.result default)] (run-hook-effects effects nest)]
+    =/  reason=cord  (fall msg.result default)
+    =.  cor  (run-hook-effects effects nest)
+    =.  cor
+      %-  emit
+      %-  unsafe:guard
+      %^  tell:log  %warn
+        ~['channels-server: hook denied action' reason]
+      ~['nest'^s+(spat /[kind.nest]/(scot %p ship.nest)/[name.nest])]
+    [|+reason cor]
   =.  event  event.result
   next
 ++  wake-hook

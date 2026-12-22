@@ -1342,4 +1342,18 @@
     %^  do-agent  (watch-wire:venter host rid-2)  host
     [%fact %group-venter-response-1 !>(no)]
   (ex-some "host's answer" caz (is-answer no))
+::  retrying a local venter action with the same request id skips
+::  re-dispatch and replays the cached answer
+::
+++  test-venter-local-action-dedup
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  do-groups-init
+  ;<  *  bind:m  do-join-group
+  ;<  caz-1=(list card)  bind:m  (do-venter-meta rid-1 'one')
+  ;<  ~  bind:m  (ex-some "first dispatch" caz-1 (is-poke meta-wire host %group-command))
+  ;<  ~  bind:m  (ex-some "first ok" caz-1 (is-answer rid-1 %ok ~))
+  ;<  caz-2=(list card)  bind:m  (do-venter-meta rid-1 'one')
+  ;<  ~  bind:m  (ex-none "no second dispatch" caz-2 (is-poke meta-wire host %group-command))
+  (ex-some "replayed ok" caz-2 (is-answer rid-1 %ok ~))
 --

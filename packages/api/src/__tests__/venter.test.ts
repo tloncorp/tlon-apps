@@ -21,13 +21,17 @@ import {
   chat,
   groups,
   pokeRequest,
-  trackedPokeRequest,
-} from '../client/requests';
-import { setDeskSupportsVenter, TimeoutError } from '../client/urbit';
-import {
-  mintRequestId,
   pollVenterRequest,
   sendVenterAction,
+  trackedPokeRequest,
+} from '../client/requests';
+import {
+  DeskUnsupportedError,
+  setDeskSupportsVenter,
+  TimeoutError,
+} from '../client/urbit';
+import {
+  mintRequestId,
   VENTER_AUTH_FAILURE_STATUSES,
   VenterActionFailed,
 } from '../client/venter';
@@ -162,7 +166,7 @@ describe('venter client helpers', () => {
     expect(trackedPokeMock).toHaveBeenCalledTimes(1);
     expect(requestJsonMock).not.toHaveBeenCalled();
 
-    // 12.6.0+ desk: routes plain pokes over HTTP venter
+    // 12.7.0+ desk: routes plain pokes over HTTP venter
     setDeskSupportsVenter(true);
     await pokeRequest(groups.action)({ leave: '~zod/test' } as never);
     expect(requestJsonMock).toHaveBeenCalledWith(
@@ -269,5 +273,50 @@ describe('venter client helpers', () => {
 
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
     expect(capturedSignal?.aborted).toBe(true);
+  });
+
+  it('settles caller cancellation immediately during a pending auth wait without timing out', async () => {
+    vi.useFakeTimers();
+    try {
+      const caller = new AbortController();
+      let capturedSignal: AbortSignal | undefined;
+      // Simulate requestJson waiting on authentication before reaching fetch:
+      // the returned promise ignores opts.signal and stays pending.
+      requestJsonMock.mockImplementation((_path, _method, _body, opts) => {
+        capturedSignal = opts?.signal;
+        return new Promise(() => {});
+      });
+
+      const pending = sendVenterAction(
+        groups.venterAction,
+        { leave: '~zod/test' },
+        {
+          requestId: '0v1.23456.789ab',
+          timeoutMs: 100,
+          requestOptions: { signal: caller.signal },
+        }
+      );
+
+      caller.abort();
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      expect(capturedSignal?.aborted).toBe(true);
+
+      // Advancing past the deadline after caller abort must not trigger a late error.
+      await vi.advanceTimersByTimeAsync(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('enforces the deskSupportsVenter registry guard on direct send and poll', async () => {
+    setDeskSupportsVenter(false);
+
+    await expect(
+      sendVenterAction(groups.venterAction, { leave: '~zod/test' })
+    ).rejects.toBeInstanceOf(DeskUnsupportedError);
+    await expect(
+      pollVenterRequest(channels.venterRequest, '0v3.45678.9abcd')
+    ).rejects.toBeInstanceOf(DeskUnsupportedError);
+    expect(requestJsonMock).not.toHaveBeenCalled();
   });
 });

@@ -326,10 +326,10 @@
         %group-venter-action-1
       =+  !<([rid=request-id:venter =a-groups:v11:gv] vase)
       ?>  from-self
-      =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
-        (track:ve rid ~)
-      =.  reqs  vst
-      =.  cor  (emit-venter vcards)
+      =/  lres  (local-track:ve rid)
+      =.  reqs  st.lres
+      =.  cor  (emit-venter cards.lres)
+      ?:  ?=(%done -.lres)  cor
       (venter-dispatch-action rid a-groups)
     ::
         %group-command
