@@ -67,6 +67,7 @@ async function checkPreview(
     await markContextAsE2E(reader.context());
     await withErrorDetection(reader, async () => {
       await reader.goto(`${ship.webUrl}/apps/groups/`);
+      await reader.getByTestId('HomeSidebarHeader').waitFor();
       const workspace = reader.getByTestId(
         'GroupListItem-Untitled workspace-unpinned'
       );
