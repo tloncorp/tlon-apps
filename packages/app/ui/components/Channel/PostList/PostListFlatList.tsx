@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { useMemo } from 'react';
-import { Platform } from 'react-native';
+import { Platform, type ScrollViewInstance } from 'react-native';
+import { KeyboardChatScrollView } from 'react-native-keyboard-controller';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -26,10 +27,35 @@ function getPostId(row: ConversationRow) {
   return post.id;
 }
 
+/**
+ * The scroll view of a post's page. Its composer rises over the list with the
+ * keyboard, so the list makes the same room below its comments, and moves up
+ * with the composer when it was showing the last one.
+ */
+function CommentsScrollView(
+  props: React.ComponentProps<typeof KeyboardChatScrollView>
+) {
+  const { bottom } = useSafeAreaInsets();
+  return (
+    <KeyboardChatScrollView
+      {...props}
+      keyboardLiftBehavior="whenAtEnd"
+      offset={bottom}
+    />
+  );
+}
+
+function renderCommentsScrollView(
+  props: React.ComponentProps<typeof KeyboardChatScrollView>
+) {
+  return <CommentsScrollView {...props} />;
+}
+
 export const PostList: PostListComponent = React.forwardRef(
   (
     {
       rows,
+      collectionLayoutType,
       scrollEnabled = true,
       numColumns,
       contentContainerStyle,
@@ -53,6 +79,8 @@ export const PostList: PostListComponent = React.forwardRef(
   ) => {
     const listRef =
       React.useRef<React.ElementRef<typeof Animated.FlatList>>(null);
+    // A gallery or notebook post's page: the post, then its comments.
+    const showsComments = collectionLayoutType === 'compact-list-bottom-to-top';
     const scrollViewNativeID = useConversationScrollViewNativeID();
     const selectedAnchor = anchor?.type === 'selected' ? anchor : null;
     const insets = useSafeAreaInsets();
@@ -102,10 +130,36 @@ export const PostList: PostListComponent = React.forwardRef(
       [anchorScrollLockScrollerItemProps, renderItem]
     );
 
+    // FlatList's own scrollToEnd leaves out the room the scroll view makes for
+    // the keyboard.
+    const scrollToContentEnd = React.useCallback((animated?: boolean) => {
+      const scrollView = listRef.current?.getNativeScrollRef() as
+        | ScrollViewInstance
+        | null
+        | undefined;
+      scrollView?.scrollToEnd({ animated });
+    }, []);
+
+    // The content only reaches as far as the rows drawn so far, so a scroll to
+    // the end carries on as more are drawn, until the reader takes over.
+    const followsEndRef = React.useRef<{ animated?: boolean } | null>(null);
+    const handleContentSizeChange = React.useCallback(() => {
+      if (followsEndRef.current) {
+        scrollToContentEnd(followsEndRef.current.animated);
+      }
+    }, [scrollToContentEnd]);
+    const handleAnchorScrollBeginDrag =
+      anchorScrollLockFlatlistProps.onScrollBeginDrag;
+    const handleScrollBeginDrag = React.useCallback(() => {
+      followsEndRef.current = null;
+      handleAnchorScrollBeginDrag();
+    }, [handleAnchorScrollBeginDrag]);
+
     React.useImperativeHandle(
       forwardedRef,
       (): PostListMethods => ({
         scrollToStart: (opts) => {
+          followsEndRef.current = null;
           if (listRef.current) {
             listRef.current.scrollToOffset({
               offset: 0,
@@ -114,11 +168,11 @@ export const PostList: PostListComponent = React.forwardRef(
           }
         },
         scrollToEnd: (opts) => {
-          if (listRef.current) {
-            listRef.current.scrollToEnd({ animated: opts.animated });
-          }
+          followsEndRef.current = opts;
+          scrollToContentEnd(opts.animated);
         },
         scrollToPost: ({ postId, animated, viewPosition }) => {
+          followsEndRef.current = null;
           const rawIndex = findPostRowIndex(rows, postId);
           if (listRef.current && rawIndex !== -1) {
             listRef.current.scrollToIndex({
@@ -144,11 +198,21 @@ export const PostList: PostListComponent = React.forwardRef(
         scrollEnabled={scrollEnabled}
         renderItem={renderItemWithExtraProps}
         ListEmptyComponent={renderEmptyComponent}
-        keyExtractor={getPostId}
-        keyboardDismissMode="on-drag"
-        // Conversation composers float above these fallback notebook/gallery
-        // lists, so iOS must add the keyboard to the scrollable inset too.
-        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+        // A comment keeps its row when the host confirms it.
+        keyExtractor={showsComments ? getPostListKey : getPostId}
+        {...(showsComments
+          ? {
+              renderScrollComponent: renderCommentsScrollView,
+              keyboardDismissMode:
+                Platform.OS === 'ios' ? 'interactive' : 'on-drag',
+              keyboardShouldPersistTaps: 'handled',
+            }
+          : {
+              keyboardDismissMode: 'on-drag',
+              // Conversation composers float above these fallback notebook/gallery
+              // lists, so iOS must add the keyboard to the scrollable inset too.
+              automaticallyAdjustKeyboardInsets: Platform.OS === 'ios',
+            })}
         contentContainerStyle={contentContainerStyle}
         columnWrapperStyle={
           // FlatList raises an error if `columnWrapperStyle` is provided
@@ -170,7 +234,9 @@ export const PostList: PostListComponent = React.forwardRef(
         scrollIndicatorInsets={scrollIndicatorInsets}
         automaticallyAdjustsScrollIndicatorInsets={false}
         onScroll={handleScroll}
+        onContentSizeChange={handleContentSizeChange}
         {...anchorScrollLockFlatlistProps}
+        onScrollBeginDrag={handleScrollBeginDrag}
       />
     );
   }

@@ -230,8 +230,16 @@ export function describeWindowChange(
 
 export function usesConversationPostList({
   collectionLayoutType,
-}: Pick<PostListComponentProps, 'collectionLayoutType'>) {
-  return collectionLayoutType === 'compact-list-bottom-to-top';
+  listHeaderComponent,
+}: Pick<
+  PostListComponentProps,
+  'collectionLayoutType' | 'listHeaderComponent'
+>) {
+  // A gallery or notebook post's page starts at its post, not at its end.
+  return (
+    collectionLayoutType === 'compact-list-bottom-to-top' &&
+    !listHeaderComponent
+  );
 }
 
 export function usePostListBottomCallbacks(
