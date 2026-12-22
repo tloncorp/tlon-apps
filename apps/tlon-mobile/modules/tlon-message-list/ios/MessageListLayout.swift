@@ -538,16 +538,26 @@ final class MessageListCell: UICollectionViewCell {
             return id
         }
         for view in segmentViews where !view.isHidden {
-            for item in view.items.reversed() {
-                guard case let .text(text, inset) = item.content, item.frame.contains(point) else { continue }
-                let local = CGPoint(x: point.x - item.frame.minX - inset.x, y: point.y - item.frame.minY - inset.y)
-                if let press = text.press(at: local) {
-                    return "row:open:\(press)"
-                }
-            }
+            if let id = linkTarget(at: point, in: view) { return id }
+        }
+        for (scroll, content) in scrollViews where !scroll.isHidden && scroll.frame.contains(point) {
+            if let id = linkTarget(at: content.convert(point, from: contentView), in: content) { return id }
         }
         guard let item = tapItem(at: point), case let .tap(id, _, _) = item.content else { return nil }
         return id
+    }
+
+    /// The tap id of a link or mention in the text under `point`, in the
+    /// view's coordinates.
+    private func linkTarget(at point: CGPoint, in view: MessageRowView) -> String? {
+        for item in view.items.reversed() {
+            guard case let .text(text, inset) = item.content, item.frame.contains(point) else { continue }
+            let local = CGPoint(x: point.x - item.frame.minX - inset.x, y: point.y - item.frame.minY - inset.y)
+            if let press = text.press(at: local) {
+                return "row:open:\(press)"
+            }
+        }
+        return nil
     }
 
     /// The tap target under `point` and its frame in the cell, counting its
