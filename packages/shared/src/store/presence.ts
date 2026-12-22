@@ -23,7 +23,14 @@ function notifyPresenceListeners() {
 
 // Shared by the DM footer and header. Keep this out of real computing
 // presence so expiry doesn't start the extra wait for a bot reply.
-const optimisticThinking = new Map<string, ReturnType<typeof setTimeout>>();
+const optimisticThinking = new Map<
+  string,
+  {
+    startedAt: number;
+    timer: ReturnType<typeof setTimeout>;
+    cancel: () => void;
+  }
+>();
 
 export function startOptimisticThinking(conversationId: string) {
   if (
@@ -34,27 +41,32 @@ export function startOptimisticThinking(conversationId: string) {
     return;
   }
 
-  clearTimeout(optimisticThinking.get(conversationId));
+  clearTimeout(optimisticThinking.get(conversationId)?.timer);
   const cancel = () => {
-    // A failed send must not cancel a more recent send.
-    if (optimisticThinking.get(conversationId) === timer) {
-      stopOptimisticThinking(conversationId);
+    // A send failure or reply can finish after the next send starts.
+    if (optimisticThinking.get(conversationId)?.timer !== timer) {
+      return;
     }
+    clearTimeout(timer);
+    optimisticThinking.delete(conversationId);
+    notifyPresenceListeners();
   };
   const timer = setTimeout(cancel, 3_000);
-  optimisticThinking.set(conversationId, timer);
+  optimisticThinking.set(conversationId, {
+    startedAt: Date.now(),
+    timer,
+    cancel,
+  });
   notifyPresenceListeners();
   return cancel;
 }
 
-export function stopOptimisticThinking(conversationId: string) {
-  const timer = optimisticThinking.get(conversationId);
-  if (timer === undefined) {
-    return;
-  }
-  clearTimeout(timer);
-  optimisticThinking.delete(conversationId);
-  notifyPresenceListeners();
+export function getOptimisticThinkingCancelForReply(
+  conversationId: string,
+  sentAt: number
+) {
+  const pending = optimisticThinking.get(conversationId);
+  return pending && sentAt >= pending.startedAt ? pending.cancel : undefined;
 }
 
 export function isOptimisticallyThinking(conversationId: string) {
@@ -233,16 +245,13 @@ function setPresenceState(nextState: PresenceStatusesByContext) {
 export function handlePresenceEvent(event: PresenceEvent) {
   logger.log('handling presence event', summarizePresenceEvent(event));
   setPresenceState(reducePresenceState(presenceStatusesByContext, event));
-  if (!optimisticThinking.size) {
+  if (!optimisticThinking.size || event.type === 'clear') {
     return;
   }
-  const updates =
-    event.type === 'init'
-      ? event.states
-      : [event.type === 'set' ? event.state : event];
+  const updates = event.type === 'init' ? event.states : [event.state];
   for (const { contextId, key } of updates) {
     if (contextId && key.topic === 'computing') {
-      stopOptimisticThinking(contextId);
+      optimisticThinking.get(contextId)?.cancel();
     }
   }
 }
@@ -251,7 +260,7 @@ export function clearPresenceState() {
   logger.log('clearing presence state', {
     previousState: summarizePresenceState(presenceStatusesByContext),
   });
-  optimisticThinking.forEach((timer) => clearTimeout(timer));
+  optimisticThinking.forEach(({ timer }) => clearTimeout(timer));
   optimisticThinking.clear();
   setPresenceState({});
 }

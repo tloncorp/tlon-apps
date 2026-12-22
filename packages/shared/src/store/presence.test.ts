@@ -58,6 +58,16 @@ test('only the latest send owns the three-second window in its DM', () => {
   expect(isOptimisticallyThinking('~nec')).toBe(false);
 });
 
+test('an unmatched computing clear leaves the next send visible', () => {
+  startOptimisticThinking('~nec');
+  handlePresenceEvent({
+    type: 'clear',
+    key: computingStatus.key,
+    contextId: '~nec',
+  });
+  expect(isOptimisticallyThinking('~nec')).toBe(true);
+});
+
 test('computing takes over until cleared, even within the optimistic window', () => {
   vi.useFakeTimers();
   startOptimisticThinking('~nec');

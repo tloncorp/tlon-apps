@@ -13,6 +13,7 @@ import {
   AnalyticsEvent,
   Attachment,
   PostDataDraft,
+  botLivenessOf,
   isBotContact,
 } from '../../domain';
 import * as logic from '../../logic';
@@ -305,8 +306,9 @@ async function _sendPost({
   let backendDeliveryCompleted = false;
   const cancelThinking =
     channel.type === 'dm' &&
+    sessionActionQueue.connected &&
     isBotContact({ id: channel.id, botInfo: contact?.botInfo }) &&
-    sessionActionQueue.connected
+    botLivenessOf(contact) !== 'offline'
       ? startOptimisticThinking(channel.id)
       : undefined;
   try {

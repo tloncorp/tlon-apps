@@ -14,7 +14,11 @@ import { useDebugStore } from '../../debug';
 import { AnalyticsEvent } from '../../domain';
 import { toPostData } from '../../logic';
 import { getClient, setupDatabaseTestSuite } from '../../test/helpers';
-import { clearPresenceState, isOptimisticallyThinking } from '../presence';
+import {
+  clearPresenceState,
+  isOptimisticallyThinking,
+  startOptimisticThinking,
+} from '../presence';
 import { updateSession } from '../session';
 import { setUploadState } from '../storage';
 import * as storage from '../storage';
@@ -242,13 +246,24 @@ describe('sendPost', () => {
   });
 
   test.each([
-    ['~pinser-botter-sampel', null, true],
-    ['~nec', JSON.stringify({ v: 1, harness: 'harness', version: '1' }), true],
-    ['~bus', null, false],
+    ['~pinser-botter-sampel', null, null, true],
+    [
+      '~nec',
+      JSON.stringify({ v: 1, harness: 'harness', version: '1' }),
+      null,
+      true,
+    ],
+    ['~bus', null, null, false],
+    [
+      '~pinser-botter-sampel',
+      null,
+      JSON.stringify({ v: 1, state: 'offline' }),
+      false,
+    ],
   ] as const)(
-    'optimistic thinking during a DM send to %s rolls back on failure',
-    async (id, botInfo, expected) => {
-      await db.insertContacts([{ id, botInfo }]);
+    'optimistic thinking during a DM send to %s (bot info %s, liveness %s) rolls back on failure',
+    async (id, botInfo, botLiveness, expected) => {
+      await db.insertContacts([{ id, botInfo, botLiveness }]);
       await db.insertChannels([
         db.buildChannel({ id, contactId: id, type: 'dm' }),
       ]);
@@ -268,15 +283,18 @@ describe('sendPost', () => {
     }
   );
 
-  test('a bot reply ends optimistic thinking even without presence', async () => {
+  test('a fast bot reply ends thinking once, even if replayed after another send', async () => {
     const id = '~pinser-botter-sampel';
     const channel = db.buildChannel({ id, contactId: id, type: 'dm' });
     await db.insertChannels([channel]);
     updateSession({ startTime: Date.now(), channelStatus: 'active' });
-    vi.mocked(poke).mockResolvedValueOnce(0);
-    await finalizeAndSendPost(
-      buildTestDraft({ channelId: id, channelType: 'dm' })
-    );
+    const send = () => {
+      vi.mocked(poke).mockResolvedValueOnce(0);
+      return finalizeAndSendPost(
+        buildTestDraft({ channelId: id, channelType: 'dm' })
+      );
+    };
+    await send();
     expect(isOptimisticallyThinking(id)).toBe(true);
     const post = db.buildPost({
       authorId: id,
@@ -286,11 +304,44 @@ describe('sendPost', () => {
       content: [{ inline: ['Done'] }],
       deliveryStatus: 'sent',
     });
-    await batchEffects('test:botReply', (ctx) =>
-      sync.handleChatUpdate({ type: 'addPost', post }, ctx)
-    );
+    // A bot clock ahead of ours makes the replay look fresh by timestamp alone.
+    post.sentAt += 10_000;
+    const deliver = () =>
+      batchEffects('test:botReply', (ctx) =>
+        sync.handleChatUpdate({ type: 'addPost', post }, ctx)
+      );
+    await deliver();
     expect(isOptimisticallyThinking(id)).toBe(false);
+    await send();
+    await deliver();
+    expect(isOptimisticallyThinking(id)).toBe(true);
   });
+
+  test.each(['delayed', 'in flight'])(
+    'keeps the next indicator when the previous bot reply is %s',
+    async (timing) => {
+      const id = '~pinser-botter-sampel';
+      const channel = db.buildChannel({ id, contactId: id, type: 'dm' });
+      await db.insertChannels([channel]);
+      const post = db.buildPost({
+        authorId: id,
+        channel,
+        sequenceNum: 2,
+        content: [{ inline: ['Done'] }],
+        deliveryStatus: 'sent',
+      });
+      startOptimisticThinking(id);
+      post.sentAt = Date.now() - (timing === 'delayed' ? 10_000 : 0);
+      await batchEffects('test:previousBotReply', async (ctx) => {
+        const pending = sync.handleChatUpdate({ type: 'addPost', post }, ctx);
+        if (timing === 'in flight') {
+          startOptimisticThinking(id);
+        }
+        await pending;
+      });
+      expect(isOptimisticallyThinking(id)).toBe(true);
+    }
+  );
 
   test('tracks whether a sent post is going to a bot DM', async () => {
     const botDmId = '~pinser-botter-sampel';

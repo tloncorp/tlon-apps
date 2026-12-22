@@ -4183,7 +4183,7 @@ export const getPostActionChannel = createReadQuery(
         isPendingChannel: true,
       },
       with: {
-        contact: { columns: { id: true, botInfo: true } },
+        contact: { columns: { id: true, botInfo: true, botLiveness: true } },
         group: {
           columns: { id: true, privacy: true },
           // getModelAnalytics only distinguishes single and multi-topic
