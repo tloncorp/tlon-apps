@@ -363,6 +363,8 @@
       =/  =flag:gv  [(slav %p i.t.wire) (slav %tas i.t.t.wire)]
       =^  cards  state  abet:(hello-wake:due flag (slav %ud i.t.t.t.wire))
       [cards this]
+    ?:  &(?=([%context-usage @ @ @ ~] wire) ?=([%behn %wake *] sign))
+      [(usage-wake:cor i.t.wire i.t.t.wire (slav %p i.t.t.t.wire)) this]
     ?:  &(?=([%publish-notes-timeout @ @ ~] wire) ?=([%behn %wake *] sign))
       =^  cards  state
         abet:(publish-notes-timeout:due (slav %uv i.t.wire) (slav %ud i.t.t.wire))
@@ -7467,17 +7469,43 @@
     `(pointer:lens-codec our.bowl input.publication blob)
   =/  =wire  /publish/(scot %uv id)/(scot %ud attempt)
   =.  cor  (observe-request hands publication attempt)
-  ::  A model list holds ids the provider chose. Parsed text could turn them
-  ::  into formatting, links, images or mentions, so its lines go literally.
-  ?:  (models-event:hd event:(~(got by observations.hands) input.publication))
-    =/  lines  (to-wain:format body.publication)
-    =/  content=story:v9:dv
-      :_  ~
-      :-  %inline
-      %+  join  `inline:v9:dv`[%break ~]
-      (turn lines |=(line=@t `inline:v9:dv`line))
-    (emit (publish-story:messenger wire u.target content last-sent ~ blob))
-  (emit (publish:messenger wire u.target body.publication last-sent blob))
+  =/  post=card
+    ::  A model list holds ids the provider chose. Parsed text could turn them
+    ::  into formatting, links, images or mentions, so its lines go literally.
+    ?:  (models-event:hd event:(~(got by observations.hands) input.publication))
+      =/  lines  (to-wain:format body.publication)
+      =/  content=story:v9:dv
+        :_  ~
+        :-  %inline
+        %+  join  `inline:v9:dv`[%break ~]
+        (turn lines |=(line=@t `inline:v9:dv`line))
+      (publish-story:messenger wire u.target content last-sent ~ blob)
+    (publish:messenger wire u.target body.publication last-sent blob)
+  =.  cor  (emit post)
+  ::  Estimation replays the session. Keep it out of the delivery event,
+  ::  and leave the main DM's gauge alone for threads and scheduled runs.
+  ?.  &(?=([%dm * ~] u.target) (~(has by lanes) sid.publication))  cor
+  =/  wake-wire  /context-usage/[sid.publication]/[binding.publication]/(scot %p who.u.target)
+  (emit [%pass wake-wire %arvo %b %wait +(now.bowl)])
+::
+++  usage-wake
+  |=  [sid=@t binding=@t peer=@p]
+  ^-  (list card)
+  ::  A grant can be withdrawn and the same session rebound before the wake.
+  =/  lane  (~(get by lanes) sid)
+  ?.  ?&  ?=(^ lane)
+          =([%dm peer ~] to.u.lane)
+          =(`[binding %ready] (~(get by routes) sid))
+          ?=(^ (speaker-grants peer to.u.lane ~))
+          head-live
+      ==
+    ~
+  =/  usage
+    .^  (unit [used=@ud budget=@ud])  %gx
+      /(scot %p our.bowl)/harness/(scot %da now.bowl)/context-usage/[sid]/noun
+    ==
+  ?~  usage  ~
+  ~[(usage:presence our.bowl peer u.usage)]
 ::
 ::  +schedule-id: the schedule @uv for a run session id 'schedule-<id>'
 ::

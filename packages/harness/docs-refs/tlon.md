@@ -1085,6 +1085,9 @@ Chat computing indicators use `%presence-action-1` and the
 Presence protocol.
 The adapter publishes “Thinking...” or named tool activity (for example,
 “Searching the web” or “Reading chat history”) in the DM/channel context.
+While a checkpoint request is pending, “Compacting…” takes precedence over
+tool commentary, even when another thread is active. The row still carries
+the active tools. The ordinary label returns when compaction ends.
 Only unfinished calls in the latest tool batch contribute. Names are restricted
 to the native catalog; unknown calls get a generic label.
 
@@ -1103,8 +1106,9 @@ characters are dropped, ASCII whitespace, no-break spaces and Unicode line and
 paragraph separators collapse to single spaces, and text longer than 80 code
 points is cut to 79 and ends in “…”. Messenger draws it as plain
 text. When more than one conversation works in the same DM or channel (a
-channel and its threads share one row), the row shows tool labels only. The
-text never becomes a `toolCalls` entry. A change of text republishes at once:
+channel and its threads share one row), the row suppresses model commentary
+and shows tool labels unless a session is compacting. The text never becomes
+a `toolCalls` entry. A change of text republishes at once:
 the lease remembers what the row shows, the tool names and the text under a
 `commentary: ` prefix, so its saved type is unchanged.
 
@@ -1123,6 +1127,14 @@ finishing cannot clear another's indicator. Head events update tool/phase change
 and clear settled or revoked work. A lease deadline renews active presence every
 ten seconds. Leases expire after thirty seconds if the adapter stops. Presence
 is presentation only: it neither admits work nor determines settlement.
+
+For a top-level DM, the hand also publishes the conversation's estimated
+input tokens and working input budget. A separate local event after dispatch
+checks that the same DM and binding are still authorized before estimating
+usage, so the reply does not wait for the calculation. This peer-only
+`%other` presence entry (`tlon.context-usage.v1`, numeric `used` and `budget`)
+expires after a day and survives the end of the computing lease. Thread and
+scheduled replies leave the conversation's estimate alone.
 
 ## Images and storage
 
