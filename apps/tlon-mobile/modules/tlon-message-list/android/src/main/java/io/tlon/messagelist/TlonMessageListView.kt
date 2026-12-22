@@ -114,6 +114,12 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
 
   /** A React view has come, gone or resized since the rows were last laid out. */
   private var slotsChanged = false
+
+  /**
+   * The screen is on its way out. React takes its views away at once, while
+   * the screen still shows, so the rows they were in have to stay as they are.
+   */
+  private var isScreenClosing = false
   private val avatars = MessageAvatars(density.toDouble())
   private val painter = RowPainter(density.toDouble(), avatars)
 
@@ -840,6 +846,7 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
   fun removeReactChildAt(index: Int) {
     val (_, slot) = reactChildren.removeAt(index)
     slot.release()
+    if (isScreenClosing) return
     if (slot !== footer) {
       val id = hosted.entries.find { it.value === slot }?.key
       if (id != null) {
@@ -1013,6 +1020,19 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
       Log.d(LOG_TAG, "$reason rows=${rows.size} shift=$shift ms=%.1f state=${recycler.scrollState}".format(milliseconds))
     }
     onLayoutReport(payload)
+  }
+
+  // react-native-screens calls these on every view of a closing screen, before
+  // React removes any, so that they go on being drawn until it has left.
+
+  override fun startViewTransition(view: View) {
+    super.startViewTransition(view)
+    isScreenClosing = true
+  }
+
+  override fun endViewTransition(view: View) {
+    super.endViewTransition(view)
+    isScreenClosing = false
   }
 
   override fun onAttachedToWindow() {
