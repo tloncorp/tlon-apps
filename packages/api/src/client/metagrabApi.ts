@@ -22,6 +22,16 @@ export async function getLinkMetadata(
     );
     logger.log('metagrab response', response);
 
+    // The ship answers 400 only for a malformed request or a target its
+    // address guard refuses (private or local-only addresses). Report that
+    // as a refusal so the caller doesn't hand the URL to the hosted fallback.
+    if (response.status === 400) {
+      logger.trackEvent(domain.AnalyticsEvent.FetchLinkMetadata, {
+        refused: true,
+      });
+      return { type: 'error', reason: 'refused' };
+    }
+
     if (response.status !== 200) {
       logger.trackError(domain.AnalyticsEvent.ErrorFetchLinkMetadata, {
         message: `bad metagrab response: ${response.status}`,
