@@ -4,6 +4,7 @@ import {
   conversationIdToPresenceContext,
   getPresenceContextIdFromKey,
   groupIdToPresenceContext,
+  parseContextUsage,
   subscribeToPresenceUpdates,
   toPresenceEvent,
   toPresenceStatuses,
@@ -192,5 +193,32 @@ describe('presenceApi', () => {
       },
       expect.any(Function)
     );
+  });
+});
+
+describe('parseContextUsage', () => {
+  const data = {
+    protocol: 'tlon.context-usage.v1',
+    used: 250000,
+    budget: 240704,
+  };
+
+  test('keeps an over-budget estimate for the tooltip', () => {
+    expect(parseContextUsage(JSON.stringify(data))).toEqual({
+      used: data.used,
+      budget: data.budget,
+    });
+  });
+
+  test.each([
+    null,
+    'opaque',
+    'null',
+    JSON.stringify({ ...data, protocol: 'other' }),
+    JSON.stringify({ ...data, used: -1 }),
+    JSON.stringify({ ...data, budget: 0 }),
+    JSON.stringify({ ...data, used: '123' }),
+  ])('ignores unrelated or invalid blobs %s', (blob) => {
+    expect(parseContextUsage(blob)).toBeNull();
   });
 });

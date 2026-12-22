@@ -277,6 +277,16 @@
         [%assistant said ~[['pending' 'http_fetch' 'private URL']]]
     ==
   view
+++  test-presence-compaction-supersedes-tool-commentary-until-inference-resumes
+  =/  view  (calling 'Checking the calendar')
+  =.  wait.view  ~
+  =.  pending.view  `[1 %compaction]
+  =/  compacting  (commentary:presence view)
+  =.  pending.view  `[2 %turn]
+  ;:  weld
+      (expect-eq !>(%compaction) !>(compacting))
+      (expect-eq !>(`(unit @t)``'Checking the calendar') !>((commentary:presence view)))
+  ==
 ++  test-presence-commentary-is-the-current-turns-tool-calling-text
   =/  =view:h  (calling 'Checking the calendar')
   =/  later  view(items (snoc items.view [%tool 'pending' 'http_fetch' 'private result']))
@@ -380,6 +390,24 @@
   ;:  weld
       (expect-eq !>(`(unit @t)``'Checking the calendar') !>((set-text -.out)))
       (expect-eq !>((silt ~['http_fetch' 'commentary: Checking the calendar'])) !>(tools.lease))
+  ==
+++  test-presence-compaction-interrupts-and-restores-a-threads-tool-label
+  =/  dm=destination:t  [%dm ~nec ~]
+  =/  thread=destination:t  [%dm ~nec `[~nec ~2026.9.4]]
+  =/  active  (merge:presence ~ thread `['thread' (silt ~['web_search']) ~])
+  ::  Identical model text is still ordinary commentary.
+  =/  both  (merge:presence active dm `['main' ~ `'Compacting…'])
+  =/  view  *view:h
+  =.  pending.view  `[1 %compaction]
+  =/  during  (merge:presence both dm `['main' ~ (commentary:presence view)])
+  =/  first  (sync:presence ~lux ~2026.9.5 ~ both)
+  =/  second  (sync:presence ~lux (add ~2026.9.5 ~s1) +.first during)
+  =/  third  (sync:presence ~lux (add ~2026.9.5 ~s2) +.second both)
+  ;:  weld
+      (expect-eq !>(`(unit @t)``'Searching the web') !>((set-text -.first)))
+      (expect-eq !>(`(unit @t)``'Compacting…') !>((set-text -.second)))
+      (expect !>((~(has in tools:(~(got by +.second) /dm/~nec)) 'web_search')))
+      (expect-eq !>(`(unit @t)``'Searching the web') !>((set-text -.third)))
   ==
 ++  test-presence-two-sessions-on-one-row-show-labels
   =/  to=destination:t  [%dm ~nec ~]

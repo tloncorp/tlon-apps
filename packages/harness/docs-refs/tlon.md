@@ -142,9 +142,14 @@ participants. Changing owners disables sync and clears the adapter's retry
 cache; it never retargets previously captured records. Disabling sync does not
 delete the owner's accepted records or the head's journal.
 
-The adapter retains the latest 64 eligible runs for sync recovery. Updates are
-idempotent Steward entries with bounded automatic attempts; **Retry sync**
-retries pending records without rerunning inference or resending chat replies.
+The adapter retains the latest 64 eligible runs for sync recovery. When a
+final record's publication hash is unchanged, the adapter skips the route
+lookups for rebuilding that record. Each send, including a retry, still checks
+that the delivery lane is live.
+
+Steward updates are idempotent. The adapter limits automatic attempts.
+**Retry sync** retries pending records without rerunning inference or
+resending chat replies.
 Sync health is separate from message delivery. Steward's run **Retry** action
 admits a fresh, deduplicated input only for failed or interrupted runs that still
 have current conversation authority and no active run. It uses current context
@@ -1069,11 +1074,20 @@ the ACP agent info also reports; `package.json` repeats it for the shared bot
 E2E, and `tests-js/distribution.test.mjs` keeps the two equal. Both claims
 share one Contacts read and, when either differs, one `%self` edit.
 
+Within one event, delivery callbacks for the same owner can reuse a
+liveness check if the hand is online, the Steward lease has a future renewal
+time and the check emitted no cards. Each callback still updates local
+deadlines. The result never enters saved state. A new event time, a gateway
+or subscription change, a policy edit or a reload requires a fresh check.
+
 Chat computing indicators use `%presence-action-1` and the
 `tlon.computing-status.v1` display payload, matching the versioned Groups
 Presence protocol.
 The adapter publishes “Thinking...” or named tool activity (for example,
 “Searching the web” or “Reading chat history”) in the DM/channel context.
+While a checkpoint request is pending, “Compacting…” takes precedence over
+tool commentary, even when another thread is active. The row still carries
+the active tools. The ordinary label returns when compaction ends.
 Only unfinished calls in the latest tool batch contribute. Names are restricted
 to the native catalog; unknown calls get a generic label.
 
@@ -1092,8 +1106,9 @@ characters are dropped, ASCII whitespace, no-break spaces and Unicode line and
 paragraph separators collapse to single spaces, and text longer than 80 code
 points is cut to 79 and ends in “…”. Messenger draws it as plain
 text. When more than one conversation works in the same DM or channel (a
-channel and its threads share one row), the row shows tool labels only. The
-text never becomes a `toolCalls` entry. A change of text republishes at once:
+channel and its threads share one row), the row suppresses model commentary
+and shows tool labels unless a session is compacting. The text never becomes
+a `toolCalls` entry. A change of text republishes at once:
 the lease remembers what the row shows, the tool names and the text under a
 `commentary: ` prefix, so its saved type is unchanged.
 
@@ -1112,6 +1127,14 @@ finishing cannot clear another's indicator. Head events update tool/phase change
 and clear settled or revoked work. A lease deadline renews active presence every
 ten seconds. Leases expire after thirty seconds if the adapter stops. Presence
 is presentation only: it neither admits work nor determines settlement.
+
+For a top-level DM, the hand also publishes the conversation's estimated
+input tokens and working input budget. A separate local event after dispatch
+checks that the same DM and binding are still authorized before estimating
+usage, so the reply does not wait for the calculation. This peer-only
+`%other` presence entry (`tlon.context-usage.v1`, numeric `used` and `budget`)
+expires after a day and survives the end of the computing lease. Thread and
+scheduled replies leave the conversation's estimate alone.
 
 ## Images and storage
 
@@ -2471,6 +2494,20 @@ actor/channel cutoffs, mentions and grants still apply. The normal source-event
 identity prevents re-admission across restart; quoted messages and new
 nonconversational Activity variants do not acquire command authority.
 
+When a live Activity update admits a message on a ready route with no
+pending jobs or computing indicator, the adapter saves the job at `%create`
+and publishes “Thinking...” before asking the head to bind it. A local Behn
+wake on `/wake-job/<id>` runs on the next tick. It looks up the job again
+and checks the route and the speaker's current grants before binding.
+Commands and reactions skip this delay.
+
+If another input arrives for the same conversation before the wake, the
+adapter binds the waiting job first, even when the new input is `/stop`.
+After a reload or head reconnection, the head watch acknowledgement resumes
+pending `%create` jobs on ready routes before Activity catch-up. A late wake
+does nothing if the job is gone or has advanced past `%create`. A refused
+bind clears the indicator when no other work shares that context.
+
 The cursor recovers events still retained by native Activity, not deleted or
 expired native history. Initial activation sets an admission cutoff rather
 than answering all historical messages. When the hand ledger refuses a
@@ -2903,6 +2940,87 @@ hook `steward_commands`, and a heartbeat's is ignored. So a bot whose Tlon
 predates the module reports one refusal per load until it is updated. A hand
 enabled after its load sends the list at its next heartbeat, and one disabled
 after sending it leaves the list in Steward.
+
+### Models in Tlon Messenger
+
+The hand gives this ship's Steward the bot's default model and the model
+pinned in each of its conversations, and Steward mirrors them to the owner's
+ship, where the owner's clients show them and can change one conversation's
+model. This uses Steward's models module (`sur/steward/models.hoon`), which
+the hand plays the harness of.
+
+As for Scheduled Tasks, the hand watches Steward's `/v1/models/harness` feed
+once Steward has acknowledged `%configure` for the hand's current owner, and
+leaves it when the owner changes or is cleared. It publishes only while that
+watch is acknowledged, so a ship that stopped being the owner here is sent
+nothing more; what it was sent before stays with it, since Steward cannot be
+told to forget an owner. A Steward that predates the module refuses the watch.
+The refusal is logged and reported once per load as `harness.adapter.rejected`
+with hook `steward_models`. While the hand is enabled, has an owner and the
+feed is down, each hourly heartbeat, and each lease renewal, tells Steward the
+owner again, and the feed is watched on that acknowledgement, so a Steward
+that gains the module is found within an hour. A kicked feed is configured
+again the same way. Until the bot's Steward has taken the owner, it refuses
+the owner's command, and the owner's Steward answers the change
+`unsupported`; once it has, and until the hand watches the feed, it answers
+`harness-offline` itself.
+
+While the hand is enabled, has an explicit owner, Steward runs, the feed is
+acknowledged and the head is connected, the hand reads the head's
+`/model-pins` and pokes Steward `%steward-models-action-1` `%project` with
+the bot's entry. It does so when the feed is acknowledged, when the head's
+watch is (after a reload the feed's acknowledgement does not come again),
+when the head gives `%models`, when an event opens, adopts or rotates a
+conversation, and at every heartbeat. Steward ignores an entry equal to the
+one it holds, so the hand keeps no copy, and the projection's refusal is not
+reported. A disabled hand sends nothing and leaves the last entry in Steward.
+
+| Entry field | From |
+| --- | --- |
+| `default` | the head's default model: provider and model id as `/model` names them, Tlon Default as `basic` |
+| `pinned` | each conversation the hand has whose session has a model of its own, by its address: `dm/~ship` for a DM, so the owner's DM is `dm/~owner`, `kind/~host/name` for a channel, `notes/~host/name` for a notebook, and a thread with its suffix |
+| `partial` | whether any pinned conversation was left out |
+
+A scheduled run's session belongs to no conversation and is not listed. An
+entry stays within Steward's limits: a conversation whose provider, model or
+address is outside them is left out, and over 256 pinned conversations the
+owner's DM is kept first, then other DMs, then channels and notebooks, then
+threads, each in address order. So the owner's DM is listed whenever it is
+pinned to a model Steward can carry, even in a partial entry. A default
+outside the limits sends nothing and is logged.
+
+Steward relays a change the owner makes as a dispatch `[id requester edit]`
+on the feed, and the hand answers each with one `%finalize`, its message cut
+to Steward's 1,024 bytes:
+
+1. The hand is disabled, or the head is not connected: `harness-offline`.
+2. The requester is not the hand's owner: `refused`, with `/model`'s own
+   text, "Only the owner can change this conversation's settings."
+3. The address is not one the hand reads back as a conversation: `invalid`.
+4. The conversation's session id is in the hand and the head has that
+   session: the hand watches the head's `/model-edits/<id>` and pokes it
+   `%harness-model` on `/steward/models/edit/<id>/<requester>`. The head
+   evaluates the change as `/model <provider>/<model>` or `/model default`
+   would be in that conversation. Success answers `ok` with no message;
+   `/model`'s refusal answers `refused` with its text. A refused request or
+   watch, or a dropped watch, answers `refused`, "The bot could not apply
+   the change." The hand leaves the watch after the answer.
+5. The owner's own DM with no session yet: the hand opens it and answers
+   `refused`, "The bot is opening this conversation. Try again in a
+   moment." It keeps nothing; a retry before the DM is ready opens nothing
+   twice.
+6. Any other conversation with no session, such as one given a new session
+   id that has not started: `refused`, "This conversation has not started
+   yet."
+
+The owner can change any conversation the hand has this way, from wherever
+the owner's client is, where a typed `/model` has to be sent in the
+conversation itself. A relayed change records only the new settings: nothing
+appears in the conversation, and a turn under way keeps its model until it
+ends. The model name is not checked against the provider's model list, as
+with a change from Settings. A typed `/model` that is still waiting, behind
+a turn or on the provider's list, is applied when its turn comes, after a
+change made from the app meanwhile.
 
 ## Testing
 

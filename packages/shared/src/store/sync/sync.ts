@@ -60,7 +60,11 @@ import {
   recheckNotesNotebookJoined,
 } from '../notesActions';
 import { verifyPostDelivery } from '../postActions/verifyPostDelivery';
-import { clearPresenceState, handlePresenceEvent } from '../presence';
+import {
+  clearPresenceState,
+  getOptimisticThinkingCancelForReply,
+  handlePresenceEvent,
+} from '../presence';
 import { searchPreviewKey } from '../recentSearch';
 import {
   getClientGeneration,
@@ -2328,9 +2332,21 @@ export const handleChatUpdate = async (
         ctx
       );
       break;
-    case 'addPost':
-      await handleAddPost(update.post, update.replyMeta, ctx);
+    case 'addPost': {
+      const { post } = update;
+      const cancelThinking =
+        post.authorId === post.channelId
+          ? getOptimisticThinkingCancelForReply(post.channelId, post.sentAt)
+          : undefined;
+      // Replayed DM posts can look new when the bot's clock runs ahead.
+      const cached =
+        cancelThinking && (await db.getPost({ postId: post.id }, ctx));
+      await handleAddPost(post, update.replyMeta, ctx);
+      if (!cached) {
+        cancelThinking?.();
+      }
       break;
+    }
     case 'deletePost':
       recordThreadPostDeleted(update.postId);
       removeDmFromSearchPreview(update.channelId, update.postId);

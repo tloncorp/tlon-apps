@@ -125,7 +125,7 @@ function seedFixtureData({
     // A key in either case, so a Basic bot's model list offers OpenRouter too.
     keys: { openrouter: 'fixture-key-never-sent' },
     defaultKeys: provider === 'basic' ? { basic: { key: 'included' } } : {},
-    // What hosting reports behind Basic (`tlonDefaultModels` in ylem).
+    // What hosting reports behind Basic for this ship.
     defaultModels: {
       primaryModel: 'openai/gpt-5.6-luna',
       fallbackModels: ['z-ai/glm-5.3-flash:nitro'],
@@ -143,7 +143,7 @@ function seedFixtureData({
   queryClient.setQueryData(['hostingUserId'], fixtureUserId);
   queryClient.setQueryData(['tlonbot', 'ready', fixtureShip], true);
   queryClient.setQueryData(
-    ['tlonbot', 'provider-config', fixtureUserId],
+    ['tlonbot', 'provider-config', fixtureUserId, fixtureShip],
     providerConfig
   );
   queryClient.setQueryData(['tlonbot', 'settings', fixtureShip], botConfig);

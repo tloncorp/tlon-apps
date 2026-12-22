@@ -8,6 +8,7 @@ import {
   disconnectTlawnLLMAuth,
   getHostingHeartBeat,
   getTlawnBotInfo,
+  getTlawnProviderKeys,
   getTlawnBrowserService,
   setTlawnBrowserService,
   getTlawnLLMAuthFlow,
@@ -202,6 +203,19 @@ describe('Tlawn provider auth', () => {
       'https://hosting.test/v1/tlawn/ships/zod/llm-auth/providers/openai',
       expect.objectContaining({ method: 'DELETE' })
     );
+  });
+
+  it('requests the selected ship’s model defaults for the owner', async () => {
+    const fetchMock = vi.fn().mockImplementation(() => respond(providerConfig));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getTlawnProviderKeys('user-1', '~zod');
+    await getTlawnProviderKeys('user-1', 'nec');
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      'https://hosting.test/v1/tlawn/users/user-1/provider-keys?ship=zod',
+      'https://hosting.test/v1/tlawn/users/user-1/provider-keys?ship=nec',
+    ]);
   });
 
   it('passes ship when deleting an OpenAI API key', async () => {
