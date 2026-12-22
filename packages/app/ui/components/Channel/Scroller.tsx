@@ -266,6 +266,12 @@ const Scroller = forwardRef(
         listRef.current?.scrollToEnd(params),
     }));
 
+    // An older page loading is no reason to keep the reader from the newest
+    // messages when those are already here.
+    const isLoadingNewest = Boolean(
+      isLoading && (hasNewerPosts || !posts?.length)
+    );
+
     const pressedGoToBottom = useCallback(() => {
       setHasPressedGoToBottom(true);
       // Started before the newest messages are asked for, so the rows on
@@ -278,12 +284,12 @@ const Scroller = forwardRef(
       }
       onPressScrollToBottom?.();
 
-      if (listRef.current && !isLoading) {
+      if (listRef.current && !isLoadingNewest) {
         requestAnimationFrame(() => {
           listRef.current?.scrollToEnd({ animated: true });
         });
       }
-    }, [hasNewerPosts, isLoading, onPressScrollToBottom, posts]);
+    }, [hasNewerPosts, isLoadingNewest, onPressScrollToBottom, posts]);
 
     const activeMessageRefs = useRef<
       Record<string, RefObject<ViewInstance | null>>
@@ -715,7 +721,12 @@ const Scroller = forwardRef(
     const [isAtBottom, setIsAtBottom] = useState(true);
 
     const shouldShowScrollButton = useCallback(() => {
-      if (!isAtBottom && hasPressedGoToBottom && !isLoading && !hasNewerPosts) {
+      if (
+        !isAtBottom &&
+        hasPressedGoToBottom &&
+        !isLoadingNewest &&
+        !hasNewerPosts
+      ) {
         setHasPressedGoToBottom(false);
       }
 
@@ -728,7 +739,7 @@ const Scroller = forwardRef(
         collectionLayoutType === 'compact-list-bottom-to-top' &&
         anchorToEnd &&
         !isAtBottom &&
-        (!hasPressedGoToBottom || isLoading || hasNewerPosts);
+        (!hasPressedGoToBottom || isLoadingNewest || hasNewerPosts);
 
       return shouldShowForUnreads || shouldShowForScroll;
     }, [
@@ -737,7 +748,7 @@ const Scroller = forwardRef(
       collectionLayoutType,
       anchorToEnd,
       unreadCount,
-      isLoading,
+      isLoadingNewest,
       hasNewerPosts,
     ]);
 
@@ -768,7 +779,7 @@ const Scroller = forwardRef(
       setScrollToBottomControl(
         hostsScrollButtonInComposer
           ? {
-              isLoading: Boolean(isLoading && hasPressedGoToBottom),
+              isLoading: isLoadingNewest && hasPressedGoToBottom,
               onPress: pressedGoToBottom,
               visible: showScrollButton,
             }
@@ -777,7 +788,7 @@ const Scroller = forwardRef(
     }, [
       hasPressedGoToBottom,
       hostsScrollButtonInComposer,
-      isLoading,
+      isLoadingNewest,
       pressedGoToBottom,
       setScrollToBottomControl,
       showScrollButton,
@@ -917,7 +928,7 @@ const Scroller = forwardRef(
             >
               <Animated.View style={keyboardLiftStyle}>
                 <ConversationScrollToBottomButton
-                  loading={Boolean(isLoading && hasPressedGoToBottom)}
+                  loading={isLoadingNewest && hasPressedGoToBottom}
                   onPress={pressedGoToBottom}
                   visible={showScrollButton}
                 />
