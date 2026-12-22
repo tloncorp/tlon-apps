@@ -314,6 +314,19 @@ function GalleryRow({ row, channel }: { row: Row; channel: db.Channel }) {
             />
           ))}
         </XStack>
+      ) : !posts ? (
+        // Holds the tiles' place, so the chat doesn't move when they load.
+        <XStack gap="$s">
+          {ids.slice(0, GALLERY_TILES).map((id) => (
+            <View
+              key={id}
+              width={GALLERY_TILE_SIZE}
+              height={GALLERY_TILE_SIZE}
+              borderRadius="$l"
+              backgroundColor="$secondaryBackground"
+            />
+          ))}
+        </XStack>
       ) : null}
     </RowFrame>
   );
@@ -438,6 +451,8 @@ function NotebookPostRow({ row, channel }: { row: Row; channel: db.Channel }) {
   const ids = useMemo(() => [row.posts[0].id], [row.posts]);
   const { data: posts } = store.usePostsByIds(ids);
   const post = posts?.[0];
+  // The row has the note's text, so the card needn't wait for the post.
+  const shown = posts ? post : row.posts[0];
   const handlePress = useCallback(() => {
     if (post) {
       navigateToPost(post);
@@ -445,10 +460,10 @@ function NotebookPostRow({ row, channel }: { row: Row; channel: db.Channel }) {
   }, [navigateToPost, post]);
   return (
     <RowFrame row={row} channel={channel} summary={noteSummary(row, channel)}>
-      {post ? (
+      {shown ? (
         <NoteCard
-          title={post.title}
-          body={post.textContent}
+          title={shown.title ?? null}
+          body={shown.textContent ?? null}
           onPress={handlePress}
         />
       ) : null}
