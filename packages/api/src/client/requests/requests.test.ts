@@ -11,6 +11,7 @@ import {
   scry,
   scryNoun,
   setDeskSupportsBotCommands,
+  setDeskSupportsBotModels,
   setDeskSupportsBuckets,
   setDeskSupportsStewardBots,
   subscribe,
@@ -166,10 +167,10 @@ test('the steward bots read is refused unsent on a desk without it', async () =>
 test('the command lists are refused unsent on a desk without them', async () => {
   setDeskSupportsBotCommands(false);
   expect(() => scryRequest(steward.commands)({})).toThrow(
-    'steward.commands needs desk 12.6.0 (deskSupportsBotCommands is off)'
+    'steward.commands needs desk 12.7.0 (deskSupportsBotCommands is off)'
   );
   expect(() => subscribeRequest(steward.commandsFeed)({}, vi.fn())).toThrow(
-    'steward.commandsFeed needs desk 12.6.0 (deskSupportsBotCommands is off)'
+    'steward.commandsFeed needs desk 12.7.0 (deskSupportsBotCommands is off)'
   );
   expect([calls(scry), calls(subscribe)]).toEqual([[], []]);
 
@@ -181,6 +182,52 @@ test('the command lists are refused unsent on a desk without them', async () => 
     app: 'steward',
     path: '/v1/commands/lists',
   });
+});
+
+test('the bot models requests are refused unsent on a desk without them', async () => {
+  const edit = {
+    edit: {
+      requestId: '0v1',
+      bot: '~bus',
+      action: { clear: { address: 'dm/~zod' } },
+    },
+  };
+  setDeskSupportsBotModels(false);
+  expect(() => scryRequest(steward.models)({})).toThrow(
+    'steward.models needs desk 12.7.0 (deskSupportsBotModels is off)'
+  );
+  expect(() => subscribeRequest(steward.modelsFeed)({}, vi.fn())).toThrow(
+    'steward.modelsFeed needs desk 12.7.0 (deskSupportsBotModels is off)'
+  );
+  expect(() =>
+    subscribeRequest(steward.modelsRequest)(
+      { bot: '~bus', requestId: '0v1' },
+      vi.fn()
+    )
+  ).toThrow(
+    'steward.modelsRequest needs desk 12.7.0 (deskSupportsBotModels is off)'
+  );
+  expect(() => pokeRequest(steward.modelsAction)(edit)).toThrow(
+    'steward.modelsAction needs desk 12.7.0 (deskSupportsBotModels is off)'
+  );
+  expect([calls(scry), calls(subscribe), calls(poke)]).toEqual([[], [], []]);
+
+  setDeskSupportsBotModels(true);
+  await scryRequest(steward.models)({});
+  await subscribeRequest(steward.modelsFeed)({}, vi.fn());
+  await subscribeRequest(steward.modelsRequest)(
+    { bot: '~bus', requestId: '0v1' },
+    vi.fn()
+  );
+  await pokeRequest(steward.modelsAction)(edit);
+  expect(calls(scry)).toEqual([[{ app: 'steward', path: '/v1/models' }]]);
+  expect(calls(subscribe).map((c) => c[0])).toEqual([
+    { app: 'steward', path: '/v1/models/entries' },
+    { app: 'steward', path: '/v1/models/request/~bus/0v1' },
+  ]);
+  expect(calls(poke)).toEqual([
+    [{ app: 'steward', mark: 'steward-models-action-1', json: edit }],
+  ]);
 });
 
 async function sendGuardedRequests() {

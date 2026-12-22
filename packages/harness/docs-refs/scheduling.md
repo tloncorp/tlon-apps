@@ -304,6 +304,29 @@ A run or hourly check on a subscription login that is about to expire renews
 the login before its first request; see
 [provider authentication](acp.md#provider-authentication).
 
+## Importing the OpenClaw owner timezone
+
+If the moon has `tlon-owner-timezone.json` in its OpenClaw state directory,
+copy that file before stopping OpenClaw. Skip this step if the file is absent.
+The file records the owner's choice. A hosting default or a single task's
+timezone can differ from it.
+
+Run the import on the same moon during cutover, before importing schedules.
+Use the moon's URL and its authenticated Netscape cookie file.
+
+```sh
+cd packages/harness
+SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt \
+  node acp/import-openclaw-timezone.mjs --from tlon-owner-timezone.json --dry-run
+```
+
+Check the proposed zone and repeat without `--dry-run` to apply it.
+The importer keeps any existing Harness zone and only writes an empty
+setting at the revision it reads. A conflict or rejected zone exits nonzero.
+Review the moon's setting before retrying. Run this once during cutover.
+A later run can fill a setting the owner has since cleared. Each schedule
+retains its own timezone.
+
 ## Importing OpenClaw scheduled tasks
 
 When Harness replaces an OpenClaw bot on the same moon,

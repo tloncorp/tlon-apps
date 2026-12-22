@@ -129,6 +129,24 @@ describe('toGroupsUpdate seat responses', () => {
 });
 
 describe('toGroupsUpdate role responses', () => {
+  test('preserves every role when admin authority changes', () => {
+    const roles = ['maintainers', 'owners'];
+    for (const isAdmin of [true, false]) {
+      const action = isAdmin ? { 'set-admin': null } : { 'del-admin': null };
+      expect(
+        toGroupsUpdate({
+          flag,
+          'r-group': { role: { roles, 'r-role': action } },
+        })
+      ).toEqual({
+        type: 'setRoleAdmin',
+        groupId: flag,
+        roleIds: roles,
+        isAdmin,
+      });
+    }
+  });
+
   test('converts an add-role response to client metadata field names', () => {
     expect(toGroupsUpdate(roleAdd)).toEqual({
       type: 'addRole',
@@ -238,6 +256,16 @@ function wireGroup(seatIds: string[], memberCount?: number): ub.GroupV11 {
     init: true,
   };
 }
+
+test('the group decides which roles are admins, independently of their names', () => {
+  const wire = wireGroup(['~zod']);
+  wire.roles = { admin: wire.meta, owners: wire.meta };
+  wire.admins = ['owners'];
+  expect(toClientGroup(flag, wire, true).roles).toMatchObject([
+    { id: 'admin', isAdmin: false },
+    { id: 'owners', isAdmin: true },
+  ]);
+});
 
 const previewV7 = {
   flag,

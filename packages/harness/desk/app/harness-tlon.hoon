@@ -9,7 +9,7 @@
 /-  hosted=harness-hosted
 /-  pv=harness-proactivity, chat=chat-ver, d=story
 /-  steward, steward-gateway, steward-lens, sa=steward-automation, deputy=steward-deputy
-/-  steward-commands
+/-  steward-commands, sm=steward-models
 /+  default-agent, dbug, p=harness-tlon-policy,
     continuity=harness-tlon-continuity, io=harness-tlon-io,
     publication=harness-tlon-publication, profile=harness-tlon-profile,
@@ -46,7 +46,8 @@
 /+  workspace-plan=harness-tlon-workspace-plan, group-policy=harness-tlon-group-policy,
     conversation-tool=harness-tlon-conversation-tool, group-tool=harness-tlon-group-tool
 /+  project-rule=harness-tlon-project
-/+  automation-lib=harness-tlon-automation
+/+  automation-lib=harness-tlon-automation, models-lib=harness-tlon-models
+/+  utf=harness-text
 |%
 +$  card  card:agent:gall
 +$  storage-source  $%([%credentials creds=credentials:s3] [%hosted token=@t config=json])
@@ -58,6 +59,9 @@
 ::  A staged import has no effects and never enters +on-save.
 =|  staged-egg=(unit [ticket=@uv bak=state-14:t dropped=(list [sid=@t binding=@t])])
 =|  heartbeat-wake=(unit @da)
+::  Whether this load reported that Steward refused the models feed. An
+::  older Steward refuses it on every retry.
+=|  models-refused=$~(| ?)
 =|  state-14:t
 =*  state  -
 ^-  agent:gall
@@ -65,7 +69,7 @@
   |_  =bowl:gall
   +*  this  .
       def  ~(. (default-agent this %.n) bowl)
-      cor  ~(. +> [bowl ~])
+      cor  ~(. +> [bowl ~ identities])
       ::  An event first expires what is due, so a DM decline reaches %chat
       ::  before anything the event sends there: a decline after an accept,
       ::  or after a message that accepts implicitly, deletes the DM.
@@ -75,6 +79,7 @@
         ^-  (quip card _this)
         =.  state  new
         =.  heartbeat-wake  ~
+        =.  models-refused  |
         =?  watching  !enabled.policy  |
         =/  engine  (retire-dropped:cor dropped)
         =^  cards  state
@@ -187,6 +192,8 @@
       ``noun+!>((browser-owner:cor i.t.t.path))
         [%x %schedule-source @ @ ~]
       ``noun+!>((schedule-source:cor i.t.t.path i.t.t.t.path))
+        [%x %main @ ~]
+      ``noun+!>(`(unit @t)`(main:cor i.t.t.path))
       ::  The fourth segment is the hand event being admitted, whole.
         [%x %context @ @ @ @ ~]
       =/  speaker  (slaw %p i.t.t.t.t.path)
@@ -217,9 +224,12 @@
     ::  refuses the list, is reported once per load, not every heartbeat.
     ?:  ?|  ?=(?([%claims ~] [%steward ?(%lease %project %finalize) ~]) wire)
             ?=([%steward %commands ?(%boot %beat) ~] wire)
+            ?=([%steward %models ?(%project %finalize) ~] wire)
         ==
       ?^  error=?:(?=(%poke-ack -.sign) p.sign ~)
         ?:  =(/steward/commands/beat wire)  `this
+        ::  The feed's refusal is the models module's report.
+        ?:  =(/steward/models/project wire)  `this
         %-  (slog (poke-refused:cor wire) u.error)
         =/  hook=@t
           ?+  wire  'poke'
@@ -228,6 +238,7 @@
             [%steward %project ~]   'steward_project'
             [%steward %finalize ~]  'steward_finalize'
             [%steward %commands %boot ~]  'steward_commands'
+            [%steward %models %finalize ~]  'steward_models_finalize'
           ==
         [(dispatch:observe bowl ~[(adapter-rejected:observe bowl hook)]) this]
       ?.  =(/steward/lease wire)  `this
@@ -239,7 +250,7 @@
       ?.  &(?=(%poke-ack -.sign) =(`(slav %p i.t.t.wire) owner.policy))  `this
       ?~  p.sign
         ?.  enabled.policy  `this
-        [(flop cards:watch-automation:cor) this]
+        [(flop cards:watch-models:watch-automation:cor) this]
       =/  rejected  (dispatch:observe bowl ~[(adapter-rejected:observe bowl 'steward_owner')])
       ::  Lens's Retry sync sends the owner again, so only Lens shows the refusal.
       ?.  &(enabled.lens =(owner.lens owner.policy))
@@ -262,6 +273,17 @@
         [(dispatch:observe bowl ~[(adapter-rejected:observe bowl 'steward_automation')]) this]
       =^  cards  state  rearm:first-projection:cor
       [cards this]
+    ::  As the automation feed's: the ack is handled outside +abet. A
+    ::  Steward without the models module refuses the watch on every
+    ::  retry, and is reported once per load.
+    ?:  &(=(/steward/models/feed wire) ?=(%watch-ack -.sign))
+      ?~  p.sign
+        =^  cards  state  rearm:publish-models:cor
+        [cards this]
+      ?:  models-refused  `this
+      %-  (slog 'harness-tlon: steward models feed refused' u.p.sign)
+      :-  (dispatch:observe bowl ~[(adapter-rejected:observe bowl 'steward_models')])
+      this(models-refused &)
     ::  Only the watch's ack builds effects: it is how a Steward that starts
     ::  late gets the owner and the lease. Steward gives a fact in answer to
     ::  the lease poke, so a fact that took the lease would poke without end.
@@ -337,7 +359,12 @@
           ==
         ==
       :_  this(heartbeat-wake `next)
-      %+  snoc  (weld (dispatch:observe bowl ~[beat]) (publish-commands:cor %beat))
+      %+  snoc
+        ;:  weld
+          (dispatch:observe bowl ~[beat])
+          (publish-commands:cor %beat)
+          models-beat:cor
+        ==
       [%pass /telemetry/heartbeat/(scot %da next) %arvo %b %wait next]
     ?.  &(?=([%poll ~] wire) ?=([%behn %wake *] sign))  `this
     =.  wake  ~
@@ -353,7 +380,7 @@
   --
 ::  Effect-building core: each arm carries state and cards in reverse order.
 ::
-|_  [=bowl:gall cards=(list card)]
+|_  [=bowl:gall cards=(list card) began=(map destination:t @t)]
 +*  messenger  ~(. io bowl)
     codec  ~(. wire-codec our.bowl)
 ::
@@ -372,6 +399,9 @@
 ::
 ++  abet
   =/  engine  schedule:sync-liveness
+  ::  A conversation opened, adopted or given a new session changes which
+  ::  pins are published under which address.
+  =?  engine  !=(began identities.engine)  publish-models:engine
   [(dispatch:observe bowl (flop cards.engine)) state.engine]
 ::  +abet without the liveness sync: only Behn cards, never a Steward poke.
 ::
@@ -389,6 +419,7 @@
     [%steward %project ~]    'harness-tlon: steward projection refused'
     [%steward %finalize ~]   'harness-tlon: steward edit answer refused'
     [%steward %commands %boot ~]  'harness-tlon: steward command list refused'
+    [%steward %models %finalize ~]  'harness-tlon: steward model answer refused'
   ==
 ::
 ++  sync-liveness
@@ -548,9 +579,14 @@
 ::  projects only to a Steward that acknowledged the watch, and reads its
 ::  tasks only in the acknowledgement's event, never while loading.
 ::
-++  automation-ready
+++  automation-ready  (steward-acked /steward/dispatch)
+::
+::  +steward-acked: whether Steward acknowledged our watch on .wire
+::
+++  steward-acked
+  |=  =wire
   ^-  ?
-  =/  watch  (~(get by wex.bowl) /steward/dispatch our.bowl %steward)
+  =/  watch  (~(get by wex.bowl) wire our.bowl %steward)
   ?~(watch | acked.u.watch)
 ::
 ::  Steward replaces the whole task set with each projection, and ignores
@@ -1106,6 +1142,179 @@
   :*  %pass  /steward/finalize  %agent  [our.bowl %steward]  %poke
       %steward-automation-action-1
       !>(`action:v1:sa`[%finalize id body])
+  ==
+::
+::  The hand also plays the harness of Steward's models module: it tells
+::  Steward the bot's default model and the model pinned in each of its
+::  conversations, and applies a change Steward relays from the owner. As
+::  for the automation feed, the feed is watched only once Steward has
+::  taken the current owner, and is left when the owner changes, so a ship
+::  that stops being the owner is sent nothing more.
+::
+++  models-feed  `wire`/steward/models/feed
+::
+++  watch-models
+  ^+  cor
+  ?:  =(~ owner.policy)  cor
+  ?.  steward-running  cor
+  (watch-once models-feed %steward /v1/models/harness)
+::
+++  leave-models
+  ^+  cor
+  ?.  (~(has by wex.bowl) models-feed our.bowl %steward)  cor
+  (emit [%pass models-feed %agent [our.bowl %steward] %leave ~])
+::
+++  models-ready  (steward-acked models-feed)
+::
+::  +models-beat: the heartbeat's models cards. Steward is told the owner
+::  again while the feed is down, as when it refused the feed or gained the
+::  module since, and the feed is watched on that acknowledgement: the
+::  feed's own says nothing of who the owner is.
+::
+++  models-beat
+  ^-  (list card)
+  =/  engine  publish-models
+  =?  engine  ?&  enabled.policy
+                  !(~(has by wex.bowl) models-feed our.bowl %steward)
+              ==
+    configure-steward:engine
+  (flop cards.engine)
+::
+::  +publish-models: give Steward the bot's models. Steward ignores an
+::  entry equal to the one it holds, so the hand keeps no copy. Disabling
+::  the hand leaves both watches up, so it checks that it is enabled.
+::
+++  publish-models
+  ^+  cor
+  ?.  enabled.policy  cor
+  ?~  owner.policy  cor
+  ?.  steward-running  cor
+  ?.  models-ready  cor
+  ?.  head-live  cor
+  =/  pins
+    .^(model-pins:h %gx /(scot %p our.bowl)/harness/(scot %da now.bowl)/model-pins/noun)
+  =/  models  (project:models-lib u.owner.policy pins identities)
+  ?~  models
+    %-  (slog 'harness-tlon: the default model is outside Steward\'s limits' ~)
+    cor
+  =/  project=card
+    :*  %pass  /steward/models/project  %agent  [our.bowl %steward]  %poke
+        %steward-models-action-1  !>(`action:v1:sm`[%project u.models])
+    ==
+  ?:  (lien cards |=(=card =(card project)))  cor
+  (emit project)
+::
+++  agent-steward-models
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?+  -.sign  cor
+    %kick  configure-steward
+  ::
+      %fact
+    ?.  =(%steward-models-dispatch-1 p.cage.sign)  cor
+    (take-model-change !<(dispatch:v1:sm q.cage.sign))
+  ==
+::
+::  +take-model-change: answer a change Steward relays, with exactly one
+::  +finalize-model. The owner may change any conversation the hand has. A
+::  conversation the head has a session for goes to the head, which
+::  answers it; an identity alone is no proof of one. The owner's DM with
+::  no session yet is opened, and the owner asked to try again.
+::
+++  take-model-change
+  |=  =dispatch:v1:sm
+  ^+  cor
+  =/  id  id.dispatch
+  =/  requester  requester.dispatch
+  ?.  &(enabled.policy head-live)
+    (finalize-model id requester [%error %harness-offline ''])
+  ?.  =(`requester owner.policy)
+    (finalize-model id requester [%error %refused refused:command])
+  =/  address  ?-(-.edit.dispatch %set address.edit.dispatch, %clear address.edit.dispatch)
+  =/  to  (place:automation-lib address)
+  ?~  to  (finalize-model id requester [%error %invalid ''])
+  =/  sid  (~(get by identities) u.to)
+  ?:  &(?=(^ sid) ?=(^ (saved-config u.sid)))
+    (change-model id requester u.sid edit.dispatch)
+  ?:  =(u.to [%dm requester ~])
+    =.  cor  (open-conversation ~ u.to)
+    %^  finalize-model  id  requester
+    [%error %refused 'The bot is opening this conversation. Try again in a moment.']
+  %^  finalize-model  id  requester
+  [%error %refused 'This conversation has not started yet.']
+::
+::  +change-model: ask the head to apply .edit to session .sid. The wire
+::  names the request and its requester, which the answer needs.
+::
+++  change-model
+  |=  [id=request-id:v1:sm requester=@p sid=@t =edit:v1:sm]
+  ^+  cor
+  =/  =wire  /steward/models/edit/(scot %uv id)/(scot %p requester)
+  =/  request=@t  (scot %uv id)
+  =/  change=model-edit:h
+    ?-  -.edit
+      %set    [%set choice.edit]
+      %clear  [%clear ~]
+    ==
+  ::  The head gives the answer during the poke, so the watch goes first.
+  =?  cor  (~(has by wex.bowl) wire our.bowl %harness)
+    (emit [%pass wire %agent [our.bowl %harness] %leave ~])
+  =.  cor  (emit [%pass wire %agent [our.bowl %harness] %watch /model-edits/[request]])
+  %-  emit
+  :*  %pass  wire  %agent  [our.bowl %harness]  %poke  %harness-model
+      !>(`model-request:h`[request sid change])
+  ==
+::
+::  The head's answer to a relayed change. A fact or a refused poke ends
+::  the watch; a refused watch or a kick has ended it already. So only the
+::  first of them answers, and any later sign finds no watch.
+::
+++  agent-model-edit
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%steward %models %edit @ @ ~] wire)
+  =/  id  (slav %uv i.t.t.t.wire)
+  =/  requester  (slav %p i.t.t.t.t.wire)
+  =/  held  (~(has by wex.bowl) wire our.bowl %harness)
+  =/  leave  [%pass wire %agent [our.bowl %harness] %leave ~]
+  =/  failed=body:v1:sm  [%error %refused 'The bot could not apply the change.']
+  ?-  -.sign
+      %poke-ack
+    ?~  p.sign  cor
+    ?.  held  cor
+    (finalize-model:(emit leave) id requester failed)
+  ::
+      %watch-ack
+    ?~  p.sign  cor
+    (finalize-model id requester failed)
+  ::
+      %kick  (finalize-model id requester failed)
+  ::
+      %fact
+    ?.  =(%noun p.cage.sign)  cor
+    =/  result  !<((each @t @t) q.cage.sign)
+    %^  finalize-model:(emit leave)  id  requester
+    ?-  -.result
+      %&  [%ok '']
+      %|  [%error %refused p.result]
+    ==
+  ==
+::
+::  As +finalize: sent whether or not Steward is running. A message is cut
+::  to Steward's limit, which would refuse a longer one.
+::
+++  finalize-model
+  |=  [id=request-id:v1:sm requester=@p =body:v1:sm]
+  ^+  cor
+  =.  body
+    ?-  -.body
+      %ok     body(message (clip-plain:utf message.body 1.024))
+      %error  body(message (clip-plain:utf message.body 1.024))
+    ==
+  %-  emit
+  :*  %pass  /steward/models/finalize  %agent  [our.bowl %steward]  %poke
+      %steward-models-action-1
+      !>(`action:v1:sm`[%finalize id requester body])
   ==
 ::
 ++  refresh-peers
@@ -1893,6 +2102,27 @@
   :~  'The source conversation must be opened first; use '
       'harness/tlon/schedule-destination with its saved address and open:true, '
       'wait for ready:true, then retry'
+  ==
+::
+::  +main: the conversation .sid is a thread in, its DM or channel, or ~
+::  when .sid is no thread or that conversation was never opened. A
+::  conversation whose route was withdrawn has no lane until it reopens, so
+::  its destination is then read from .identities.
+::
+++  main
+  |=  sid=@t
+  ^-  (unit @t)
+  =/  to=(unit destination:t)
+    =/  lane  (~(get by lanes) sid)
+    ?^  lane  `to.u.lane
+    =/  places  (skim ~(tap by identities) |=([* id=@t] =(sid id)))
+    ?.  ?=([* ~] places)  ~
+    `p.i.places
+  ?~  to  ~
+  ?-  -.u.to
+    %notes    ~
+    %dm       ?~(parent.u.to ~ (~(get by identities) u.to(parent ~)))
+    %channel  ?~(parent.u.to ~ (~(get by identities) u.to(parent ~)))
   ==
 ::
 ++  browser-recipient
@@ -4058,7 +4288,8 @@
   =.  error  ''
   =.  cor  (sync-presence hands)
   ::  Retire the previous owner's feed before configuring the next one.
-  =?  cor  !=(owner.before owner.updated-policy)  configure-steward:leave-automation
+  =?  cor  !=(owner.before owner.updated-policy)
+    configure-steward:leave-models:leave-automation
   ?:  =(enabled.before enabled.updated-policy)  schedule:accept-granted-invitations
   ?:  enabled.updated-policy  boot
   =?  cor  (~(has by wex.bowl) /activity our.bowl %activity)
@@ -4073,6 +4304,8 @@
     [%steward %dispatch ~]  (agent-steward-dispatch wire sign)
     [%steward %edit @ ~]  (agent-steward-edit wire sign)
     [%steward %rezone @ ~]  (agent-rezone wire sign)
+    [%steward %models %feed ~]  (agent-steward-models wire sign)
+    [%steward %models %edit @ @ ~]  (agent-model-edit wire sign)
     [%lens %events ~]  (agent-lens-events wire sign)
     [%lens %send @ @ @ ~]  (agent-lens-send wire sign)
     [%channel-join @ @ @ ~]  (agent-channel-join wire sign)
@@ -4192,11 +4425,12 @@
   ?>  ?=([%head ~] wire)
   ?+  -.sign  cor
       %watch-ack
-    ?~  p.sign  recover
+    ?~  p.sign  publish-models:recover
     cor(error 'Head subscription failed; reload the Tlon adapter to reconnect.')
     %kick  watch-head
       %fact
     ?.  =(%noun p.cage.sign)  cor
+    ?:  =(%models q.q.cage.sign)  publish-models
     reconcile
   ==
 ::

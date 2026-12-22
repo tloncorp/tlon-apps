@@ -80,52 +80,53 @@ in_ship cp /repo/desk/commit.txt $pier/groups/commit.txt
 in_ship rm -rf $pier/groups/tests
 in_ship cp -r /repo/desk/tests $pier/groups/tests
 
-result=$( $run_click $pier <<EOF
-=/  m  (strand ,vase)  
-;<  hash=@uvI  bind:m  (scry @uvI %cz /groups)  
-(pure:m !>(hash))  
-EOF
-)
-desk_hash_a=`echo $result | sed -n 's/\[0 %avow 0 %noun \(.*\)\]/\1/p'`
-
-if [ -z "$desk_hash_a" ]
-then
-  echo "Invalid empty desk hash (a)"
-  exit 1
-fi
-
+# Commit the desk and wait for Clay's verdict. Kiln only passes the commit on:
+# Clay takes it in a later event, and a build error rolls that event back and
+# goes only to %dill %logs subscribers, so the thread listens there as well as
+# for the next revision. The compile takes about 4.5 minutes; the thread gives
+# up after 15, and click after 20, so a refusal or a hang is always the
+# thread's own answer rather than click's.
 echo "Updating groups desk"
-${run_click} $pier <<EOF
+result=$( in_ship $click -t 1200 -b urbit -i - -kp $pier <<EOF
 =/  m  (strand ,vase)  
-;<  our=ship  bind:m  get-our  
-;<  ~  bind:m  (poke [our %hood] kiln-commit+!>([%groups |]))  
-(pure:m !>(%ok))  
-EOF
-
-sleep 3
-echo "Awaiting desk update..."
-await_ship
-
-result=$( $run_click $pier <<EOF
-=/  m  (strand ,vase)  
-;<  hash=@uvI  bind:m  (scry @uvI %cz /groups)  
-(pure:m !>(hash))  
+=/  render  |=(err=tang ^-(@t (rap 3 (turn (flop err) |=(t=tank (rap 3 (turn (wash [0 160] t) |=(l=tape (cat 3 (rap 3 (turn l |=(c=@ ?:(&((gte c 32) (lte c 126)) c 63)))) (cat 3 92 %n))))))))))  
+;<  =bowl  bind:m  get-bowl  
+=/  rev  ud:.^(cass:clay %cw /(scot %p our.bowl)/groups/(scot %da now.bowl))  
+=/  until  (add now.bowl ~m15)  
+;<  ~  bind:m  (send-raw-card [%pass /logs %arvo %d %logs \`~])  
+;<  ~  bind:m  (send-raw-card [%pass /next %arvo %c %warp our.bowl %groups \`[%sing %w [%ud +(rev)] /]])  
+;<  ~  bind:m  (send-raw-card [%pass /bound %arvo %b %wait until])  
+;<  ~  bind:m  (poke [our.bowl %hood] kiln-commit+!>([%groups |]))  
+|-  ^-  form:m  
+;<  [=wire =sign-arvo]  bind:m  take-sign-arvo  
+=/  verdict=(unit vase)  
+  ?:  ?=([%dill %logs %crud %into *] sign-arvo)  
+    \`!>([%commit-refused (render q.told.sign-arvo)])  
+  ?:  ?=([%clay %writ *] sign-arvo)  \`!>(%desk-committed)  
+  ?:  ?=([%behn %wake *] sign-arvo)  \`!>(%commit-timed-out)  
+  ~  
+?~  verdict  \$  
+;<  ~  bind:m  (send-raw-card [%pass /logs %arvo %d %logs ~])  
+;<  ~  bind:m  (send-raw-card [%pass /next %arvo %c %warp our.bowl %groups ~])  
+;<  ~  bind:m  (send-raw-card [%pass /bound %arvo %b %rest until])  
+(pure:m u.verdict)  
 EOF
 )
-desk_hash_b=`echo $result | sed -n 's/\[0 %avow 0 %noun \(.*\)\]/\1/p'`
-
-if [ -z "$desk_hash_b" ]
-then
-  echo "Invalid empty desk hash (b)"
-  exit 1
-fi
-
-
-if [ "$desk_hash_a" == "$desk_hash_b" ]
-then
-  echo "Desk upgrade failed ❌"
-  exit 1
-fi
+result=${result%"${result##*[![:space:]]}"}
+case $result in
+  "[0 %avow 0 %noun %desk-committed]")
+    ;;
+  "[0 %avow 0 %noun %commit-refused '"*)
+    echo "Desk upgrade failed ❌"
+    sed -n "s/.*%avow 0 %noun %commit-refused '\\(.*\\)'\\].*/\\1/p" <<<"$result" |
+      awk '{ gsub(/\\n/, "\n"); print }' | grep -v -e '^/sys/' -e '^ *$'
+    exit 1
+    ;;
+  *)
+    echo "Desk commit did not finish: $result"
+    exit 1
+    ;;
+esac
 
 # Run the unit tests
 echo "Running unit tests..."

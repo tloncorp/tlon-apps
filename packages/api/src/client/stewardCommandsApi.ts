@@ -12,7 +12,7 @@ export type StewardCommandsUpdate =
 /**
  * Every slash command list the user's own %steward holds: its own and each
  * trusted bot's, keyed by `~ship`. Refused with DeskUnsupportedError on a
- * desk older than 12.6.0.
+ * desk older than 12.7.0.
  */
 export async function getStewardCommandLists(): Promise<StewardCommandLists> {
   return scryRequest(steward.commands)<StewardCommandLists>({});
