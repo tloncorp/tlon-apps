@@ -30,14 +30,17 @@
   (pure:m ~)
 ++  add-job
   |=  [id=@uv pattern=@t]
+  (plan ~nec id pattern '1')
+++  plan
+  |=  [moon=@p id=@uv pattern=@t runs=@t]
   =/  timing=json
     %-  pairs:enjs:format
     :~  ['schedule' %s pattern]  ['timezone' %s 'UTC']
-        ['prompt' %s 'Check status']  ['runs' %s '1']
+        ['prompt' %s 'Check status']  ['runs' %s runs]
     ==
   =/  args=json
     %-  pairs:enjs:format
-    :~  ['bot' %s '~nec']  ['op' %s 'schedule']
+    :~  ['bot' %s (scot %p moon)]  ['op' %s 'schedule']
         ['name' %s (scot %uv id)]  ['timing' timing]
     ==
   (do-poke %harness-fleet-1 !>(args))
@@ -73,6 +76,248 @@
   ^-  form:m
   ;<  ~  bind:m  (wait ~m15)
   (do-arvo /moon/~nec/schedules/(scot %da (add t0:regular ~m15)) [%behn %wake ~])
+++  requests
+  |=  cards=(list card)
+  ^-  (list card)
+  %+  murn  cards
+  |=  c=card
+  ^-  (unit card)
+  ?.  ?=([%pass [%moon @ %llm *] %arvo %i %request *] c)  ~
+  `c(p t.t.p.c)
+++  test-private-forget-keeps-a-dm-task-running
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  ~  bind:m  start
+  ;<  *  bind:m  (dm ~nec 'save' '' '/remember trail bluejay')
+  ;<  *  bind:m  (add-job 0v1 '15 * * * *')
+  ;<  *  bind:m  (dm ~nec 'forget' '' '/forget trail')
+  ;<  cards=(list card)  bind:m  fire
+  ;<  db=archive:vf  bind:m  snapshot
+  =/  bot  (~(got by bots.db) ~nec)
+  =/  job  (~(got by schedules.head.bot) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(epoch.spec.bot) !>(1))
+  ;<  ~  bind:m  (ex-equal !>([state.job remaining.job]) !>([%complete `0]))
+  ;<  ~  bind:m  (ex-equal !>((mentions:hand (requests cards) 'bluejay')) !>(|))
+  ;<  sent=(list card)  bind:m  (reply cards 'Checked.' ~)
+  (ex-equal !>((announced sent ~nec '' 'Checked.')) !>(&))
+++  test-global-forget-keeps-both-bots-timers-on-their-original-dms
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  ~  bind:m  start
+  ;<  *  bind:m  (dm ~nec 'save' '' '/global trail: bluejay')
+  ;<  *  bind:m  (add-job 0v1 '15 * * * *')
+  ;<  *  bind:m  (plan ~bud 0v1 '15 * * * *' '1')
+  ;<  *  bind:m  (dm ~nec 'forget' '' 'Forget this for all my bots: trail')
+  ;<  first=(list card)  bind:m  fire
+  ;<  second=(list card)  bind:m
+    (do-arvo /moon/~bud/schedules/(scot %da (add t0:regular ~m15)) [%behn %wake ~])
+  ;<  db=archive:vf  bind:m  snapshot
+  =/  a  (~(got by bots.db) ~nec)
+  =/  b  (~(got by bots.db) ~bud)
+  ;<  ~  bind:m  (ex-equal !>([epoch.spec.a epoch.spec.b]) !>([1 1]))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests first))) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests second))) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((mentions:hand (requests first) 'bluejay')) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((mentions:hand (requests second) 'bluejay')) !>(|))
+  ;<  one=(list card)  bind:m  (reply first 'Dawn.' ~)
+  ;<  two=(list card)  bind:m  (reply second 'Dusk.' ~)
+  ;<  ~  bind:m  (ex-equal !>((announced one ~nec '' 'Dawn.')) !>(&))
+  (ex-equal !>((announced two ~bud '' 'Dusk.')) !>(&))
+++  test-previous-result-is-retired-before-the-next-tick-and-across-reload
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  ~  bind:m  start
+  ;<  *  bind:m  (dm ~nec 'save' '' '/remember trail bluejay')
+  ;<  *  bind:m  (plan ~nec 0v1 '*/15 * * * *' '3')
+  ;<  one=(list card)  bind:m  fire
+  ;<  sent=(list card)  bind:m  (reply one 'bluejay' ~)
+  ;<  ~  bind:m  (ex-equal !>((announced sent ~nec '' 'bluejay')) !>(&))
+  ;<  first=archive:vf  bind:m  snapshot
+  =/  old  (~(got by bots.first) ~nec)
+  =/  prior  (~(got by schedules.head.old) 0v1)
+  =/  rid  run-sid.prior
+  =/  stamp  (~(got by schedule-checkpoints.head.old) rid)
+  ;<  ~  bind:m  (ex-equal !>(report:(need stamp)) !>('bluejay'))
+  ;<  *  bind:m
+    (do-poke %harness-virtual-input-1 !>(`action:vb`[%receipt ~nec (need last.prior) & 'first']))
+  ;<  *  bind:m  (dm ~nec 'forget' '' '/forget trail')
+  ;<  reset=archive:vf  bind:m  snapshot
+  =/  fresh  (~(got by bots.reset) ~nec)
+  =/  job  (~(got by schedules.head.fresh) 0v1)
+  ;<  ~  bind:m  (ex-equal !>([state.job remaining.job next.job last.job]) !>([%active `2 next.prior ~]))
+  ;<  ~  bind:m  (ex-equal !>([destination.job tools.job]) !>([destination.prior tools.prior]))
+  ;<  ~  bind:m  (ex-equal !>((~(got by schedule-checkpoints.head.fresh) rid)) !>(~))
+  =/  scope  (~(got by names.corpus.head.old) rid)
+  ;<  ~  bind:m  (ex-equal !>(=(`scope (~(get by names.corpus.head.fresh) rid))) !>(|))
+  ;<  *  bind:m  (do-load head `!>(reset))
+  ;<  ~  bind:m  (wait ~s1)
+  ;<  *  bind:m  (do-arvo /resume-moon/~nec [%behn %wake ~])
+  ;<  =bowl  bind:m  get-bowl
+  ;<  ~  bind:m  (wait (sub next.job now.bowl))
+  ;<  two=(list card)  bind:m  (do-arvo /moon/~nec/schedules/(scot %da next.job) [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((mentions:hand (requests two) 'bluejay')) !>(|))
+  ;<  again=(list card)  bind:m  (reply two 'Fresh result.' ~)
+  (ex-equal !>((announced again ~nec '' 'Fresh result.')) !>(&))
+++  test-a-forget-at-the-deadline-runs-once-with-fresh-context
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  ~  bind:m  start
+  ;<  *  bind:m  (dm ~nec 'save' '' '/remember trail bluejay')
+  ;<  *  bind:m  (plan ~nec 0v1 '*/15 * * * *' '3')
+  ;<  ~  bind:m  (wait ~m15)
+  ;<  due=(list card)  bind:m  (dm ~nec 'forget' '' '/forget trail')
+  ;<  ~  bind:m  (ex-equal !>((lent (requests due))) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((mentions:hand (requests due) 'bluejay')) !>(|))
+  ;<  late=(list card)  bind:m
+    (do-arvo /moon/~nec/schedules/(scot %da (add t0:regular ~m15)) [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((requests late)) !>(~))
+  ;<  sent=(list card)  bind:m  (reply due 'Still scheduled.' ~)
+  (ex-equal !>((announced sent ~nec '' 'Still scheduled.')) !>(&))
+++  tool
+  |=  [name=@t yes=?]
+  =/  args=json
+    %-  pairs:enjs:format
+    :~  ['bot' %s '~nec']  ['op' %s 'tool']
+        ['name' %s name]  ['enabled' %b yes]
+    ==
+  (do-poke %harness-fleet-1 !>(args))
+++  test-revoking-a-saved-tool-or-scheduling-still-pauses-through-forget
+  %-  eval-mare
+  =/  m  (mare ,~)
+  =/  tools=(list @t)  ~['files' 'calculate' 'schedule']
+  |-  ^-  form:m
+  ?~  tools  (pure:m ~)
+  ;<  ~  bind:m  start
+  ;<  *  bind:m  (dm ~nec 'save' '' '/remember trail bluejay')
+  ;<  *  bind:m  (add-job 0v1 '15 * * * *')
+  ;<  *  bind:m  (tool i.tools |)
+  ;<  *  bind:m  (dm ~nec 'forget' '' '/forget trail')
+  ;<  *  bind:m  (tool i.tools &)
+  ;<  cards=(list card)  bind:m  fire
+  ;<  db=archive:vf  bind:m  snapshot
+  =/  bot  (~(got by bots.db) ~nec)
+  =/  job  (~(got by schedules.head.bot) 0v1)
+  ;<  ~  bind:m  (ex-equal !>([state.job remaining.job]) !>([%paused `1]))
+  ;<  ~  bind:m  (ex-equal !>(enabled:(~(got by bindings.hands.head.bot) run-sid.job)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((requests cards)) !>(~))
+  $(tools t.tools)
+++  switch
+  |=  [moon=@p op=@t id=@uv rev=@uvH]
+  =/  args=json
+    %-  pairs:enjs:format
+    :~  ['bot' %s (scot %p moon)]  ['op' %s op]
+        ['name' %s (scot %uv id)]  ['revision' %s (scot %uv rev)]
+    ==
+  (do-poke %harness-fleet-1 !>(args))
+++  test-pause-can-be-the-first-event-on-another-bot-after-global-forget
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  ~  bind:m  start
+  ;<  *  bind:m  (dm ~nec 'save' '' '/global trail: bluejay')
+  ;<  *  bind:m  (plan ~bud 0v1 '15 * * * *' '2')
+  ;<  db=archive:vf  bind:m  snapshot
+  =/  prior  (~(got by bots.db) ~bud)
+  =/  job  (~(got by schedules.head.prior) 0v1)
+  ;<  *  bind:m  (dm ~nec 'forget' '' 'Forget this for all my bots: trail')
+  ;<  *  bind:m  (switch ~bud 'pause' 0v1 (sham job))
+  ;<  *  bind:m  (dm ~bud 'save' '' '/remember place meadow')
+  ;<  *  bind:m  (dm ~bud 'forget' '' '/forget place')
+  ;<  held=archive:vf  bind:m  snapshot
+  =/  bot  (~(got by bots.held) ~bud)
+  =/  paused  (~(got by schedules.head.bot) 0v1)
+  ;<  ~  bind:m  (ex-equal !>([state.paused epoch.spec.bot]) !>([%paused 2]))
+  ;<  *  bind:m  (switch ~bud 'resume' 0v1 (sham paused))
+  ;<  ~  bind:m  (wait ~m15)
+  ;<  cards=(list card)  bind:m
+    (do-arvo /moon/~bud/schedules/(scot %da (add t0:regular ~m15)) [%behn %wake ~])
+  (ex-equal !>((lent (requests cards))) !>(1))
+::  Use a real cron_add from the DM, including the planet-local return
+::  poke. This exercises a focused thread and exact toolLimit grants
+::  that are not exposed in the settings editor.
+++  from-chat
+  |=  [thread=@t args=@t]
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  enable  (pairs:enjs:format ~[['op' %s 'policy'] ['bot' %s '~nec'] ['body' %s 'allow']])
+  ;<  *  bind:m  (do-poke %harness-fleet-1 !>(enable))
+  ;<  begun=(list card)  bind:m  (dm ~nec 'plan' thread 'Schedule this.')
+  ;<  emitted=(list card)  bind:m  (reply begun '' ~[['add' 'cron_add' args]])
+  =/  pokes
+    %+  murn  emitted
+    |=  c=card
+    ^-  (unit vase)
+    ?.  ?=([%pass * %agent * %poke %harness-virtual-local-1 *] c)  ~
+    =/  [%pass * %agent * %poke * data=vase]  c
+    `data
+  ?>  ?=([* ~] pokes)
+  ;<  *  bind:m  (do-poke %harness-virtual-local-1 i.pokes)
+  (pure:m ~)
+++  test-deleting-a-file-only-invalidates-its-own-task
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  ~  bind:m  start
+  =/  thread  (cat 3 '~zod/' (scot %da t0:regular))
+  ;<  *  bind:m  (dm ~nec 'focus' thread '/focus file/draft.md')
+  ;<  *  bind:m
+    (from-chat thread '{"schedule":"15 * * * *","timezone":"UTC","prompt":"Check draft","runs":"1"}')
+  ;<  db=archive:vf  bind:m  snapshot
+  =/  old  (~(got by bots.db) ~nec)
+  =/  ids  ~(tap in ~(key by schedules.head.old))
+  ?>  ?=([* ~] ids)
+  =/  id  i.ids
+  ;<  *  bind:m  (add-job 0v1 '15 * * * *')
+  =/  drop  (pairs:enjs:format ~[['op' %s 'file'] ['bot' %s '~nec'] ['name' %s 'draft.md'] ['body' %s '']])
+  ;<  *  bind:m  (do-poke %harness-fleet-1 !>(drop))
+  ;<  cards=(list card)  bind:m  fire
+  ;<  after=archive:vf  bind:m  snapshot
+  =/  bot  (~(got by bots.after) ~nec)
+  =/  linked  (~(got by schedules.head.bot) id)
+  =/  other  (~(got by schedules.head.bot) 0v1)
+  ;<  ~  bind:m  (ex-equal !>([state.linked destination.linked remaining.linked]) !>([%paused (cat 3 'dm:' thread) `1]))
+  ;<  ~  bind:m  (ex-equal !>([state.other remaining.other]) !>([%complete `0]))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests cards))) !>(1))
+  ;<  out=(list card)  bind:m  (reply cards 'Main DM.' ~)
+  (ex-equal !>((announced out ~nec '' 'Main DM.')) !>(&))
+++  test-revoking-an-exact-read-pauses-a-limited-task
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  ~  bind:m  start
+  ;<  *  bind:m
+    (from-chat '' '{"schedule":"15 * * * *","timezone":"UTC","prompt":"Check status","toolLimit":["memory-read"]}')
+  ;<  before=archive:vf  bind:m  snapshot
+  =/  old  (~(got by bots.before) ~nec)
+  =/  jobs  ~(val by schedules.head.old)
+  ?>  ?=([* ~] jobs)
+  ;<  ~  bind:m  (ex-equal !>([state tools]:i.jobs) !>([%active ~[%limited %memory-read]]))
+  ;<  *  bind:m  (tool 'memory' |)
+  ;<  cards=(list card)  bind:m  fire
+  ;<  after=archive:vf  bind:m  snapshot
+  =/  bot  (~(got by bots.after) ~nec)
+  =/  final  ~(val by schedules.head.bot)
+  ?>  ?=([* ~] final)
+  ;<  ~  bind:m  (ex-equal !>(state.i.final) !>(%paused))
+  (ex-equal !>((requests cards)) !>(~))
+++  test-an-in-flight-response-cannot-satisfy-the-new-run
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  ~  bind:m  start
+  ;<  *  bind:m  (dm ~nec 'save' '' '/remember trail bluejay')
+  ;<  *  bind:m  (plan ~nec 0v1 '*/15 * * * *' '3')
+  ;<  first=(list card)  bind:m  fire
+  ;<  started=archive:vf  bind:m  snapshot
+  =/  bot  (~(got by bots.started) ~nec)
+  =/  work  (~(got by schedules.head.bot) 0v1)
+  ;<  *  bind:m  (dm ~nec 'forget' '' '/forget trail')
+  ;<  *  bind:m
+    (do-poke %harness-virtual-input-1 !>(`action:vb`[%receipt ~nec (need last.work) & 'stopped']))
+  ;<  ~  bind:m  (wait ~m15)
+  ;<  second=(list card)  bind:m
+    (do-arvo /moon/~nec/schedules/(scot %da next.work) [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((lent (requests second))) !>(1))
+  ;<  late=(list card)  bind:m  (reply first 'Wrong.' ~)
+  ;<  ~  bind:m  (ex-equal !>((announced late ~nec '' 'Wrong.')) !>(|))
+  ;<  done=(list card)  bind:m  (reply second 'Current.' ~)
+  (ex-equal !>((announced done ~nec '' 'Current.')) !>(&))
 ++  changes
   ^-  (list tool-call:h)
   ~[['write' 'files' '{"operation":"write","name":"scheduled.md","body":"Approved"}']]
@@ -224,13 +469,7 @@
     (~(put by rules.registry.db) ~nec [| & '' 'Different task.'])
   ;<  *  bind:m  (do-load head `!>(db))
   ;<  cards=(list card)  bind:m  fire
-  =/  sent
-    %+  murn  cards
-    |=  c=card
-    ^-  (unit card)
-    ?.  ?=([%pass [%moon @ %llm *] %arvo %i %request *] c)  ~
-    `c(p t.t.p.c)
-  ;<  ~  bind:m  (ex-equal !>((mentions:hand sent 'create_workspace')) !>(=(%same mode)))
+  ;<  ~  bind:m  (ex-equal !>((mentions:hand (requests cards) 'create_workspace')) !>(=(%same mode)))
   ;<  done=(list card)  bind:m  (reply cards 'Done.' ~)
   (ex-equal !>((announced done ~nec '' 'Done.')) !>(&))
 ++  test-schedule-keeps-exact-workspace-brief

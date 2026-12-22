@@ -232,8 +232,10 @@
   [%fleet-3 primary.old bank.old bots]
 ++  conversation
   |=  [spec=profile:vf thread=@t]
+  (conversation-at spec thread (~(gut by contexts.spec) thread ''))
+++  conversation-at
+  |=  [spec=profile:vf thread=@t focus=@t]
   ^-  @t
-  =/  focus  (~(gut by contexts.spec) thread '')
   ?:  &(=(0 epoch.spec) =('' focus))  (sid moon.spec thread)
   (sid moon.spec (jam [epoch.spec thread focus]))
 ++  subject-allowed

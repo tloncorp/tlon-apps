@@ -180,12 +180,22 @@
         =/  before-prompts  prompts
         =/  before-access  access-inputs:hc
         =/  before-scheduler  schedule-inputs:hc
+        ::  A forget and a due task can meet in one event. Retire old
+        ::  context before dispatch, and before computing the next wake.
+        =/  forgotten
+          ?&  settle-live  !=(0 moon.v-profile)
+              =(epoch.v-profile epoch.v-profile.saved)
+              ?|  !=(owner-fence.v-profile.saved barrier.owner-bank.saved)
+                  &(!=(barrier.knowledge barrier.knowledge.saved) !=(revision.knowledge revision.knowledge.saved))
+              ==
+          ==
         =.  state  saved
+        =^  retired  state  ?:(forgotten virtual-rotate:hc `state)
         =?  writes.workspace  &(!=(before-notes workspace-notes) =(before-writes writes.workspace))
           +(writes.workspace)
         =^  cards  state
           ?.  settle-live  [-.result state]
-          (renew-logins:hc -.result)
+          (renew-logins:hc (weld -.result retired))
         ::  Schedules and runners may start provider requests in this event, so
         ::  their cards pass the same login renewal before they are sent.
         ::
@@ -727,13 +737,13 @@
             model-defaults  model-defaults
             enabled.dreaming.maintenance.knowledge  |
           ==
+        =/  prior-tasks  schedules
         =^  fenced  state
           ?:  ?=([%arvo * %iris %http-response %progress *] job)  virtual-owner-boundary:hc
           virtual-source-boundary:hc
+        =?  job  &(?=(%control -.job) !=(prior-tasks schedules))
+          job(args (rebound-control:hc args.job prior-tasks))
         =.  owner-timezone  ?~(place virtual-zone:hc ~)
-        =/  old-bank  barrier.knowledge
-        =/  old-revision  revision.knowledge
-        =/  old-epoch  epoch.v-profile
         =/  out=(quip card _this)
           ?+  -.job
             ::  Keep the pre-event engine for +finish-event's comparisons.
@@ -750,13 +760,6 @@
         ::  focuses to their DMs without cancelling the deleting turn.
         =?  v-profile  &(?=(~ place) !=(files.v-profile files.v-profile.u.engine))
           (prune-focus:fleet v-profile)
-        =^  stopped  state
-          ?:  ?&  !=(old-bank barrier.knowledge)
-                  !=(old-revision revision.knowledge)
-                  =(old-epoch epoch.v-profile)
-              ==
-            virtual-rotate:hc
-          virtual-owner-boundary:hc
         =/  stamp=@da  +((max now.bowl room-clock))
         =^  published  state
           ?~  place  publish-virtual:hc
@@ -788,7 +791,7 @@
           (collect-room token.u.place)
         =/  key=(unit @uv)  ?~(place ~ `token.u.place)
         =/  cards
-          %+  murn  :(weld fenced -.out stopped)
+          %+  murn  (weld fenced -.out)
           |=  item=card
           ^-  (unit card)
           ?.  ?=([%pass [%bot-reaction @ @ @ ~] %agent [@ %harness] %poke %harness-v-react *] item)
@@ -2906,7 +2909,7 @@
     =/  heard  (hand-call [%observe sid event.msg actor text.msg])
     ?.  ?=(%& -.result.heard)  `state
     [cards.heard new.heard]
-  =.  state  (virtual-bind sid thread.msg (~(gut by contexts.v-profile) thread.msg ''))
+  =.  state  (virtual-bind sid thread.msg (~(gut by contexts.v-profile) thread.msg '') |)
   ?:  ?=(%notice -.job)
     =/  delivered  (hand-call [%notify sid event.msg actor reply.job])
     ?>  ?=(%& -.result.delivered)
@@ -3199,6 +3202,7 @@
   virtual-rotate
 ++  virtual-rotate
   ^-  (quip card _state)
+  =/  prior  v-profile
   =.  state  virtual-restrict
   ::  No hold or pending selection may cross an authority epoch.
   =.  work-controls  (disarm:local-work work-controls ~)
@@ -3211,9 +3215,57 @@
   =/  todo  ~(tap in ~(key by active.hands))
   =|  output=(list card)
   |-  ^-  (quip card _state)
-  ?~  todo  [output state]
+  ?~  todo  [output (carry-tasks prior)]
   =^  closed  state  (stop-command i.todo '/stop' ~)
   $(todo t.todo, output (weld output closed))
+::  A task follows the owner, thread and subject that admitted it. Never
+::  promote a past conversation or copy the DM's current focus. The normal
+::  scheduler still checks the saved ceiling before activation and use.
+++  carry-tasks
+  |=  prior=profile:vf
+  ^-  _state
+  ?:  !=(~ w-lane)  state
+  =/  todo  ~(tap by schedules)
+  |-  ^-  _state
+  ?~  todo  state
+  =/  [id=@uv job=schedule:cr]  i.todo
+  ?.  ?&  =('virtual' hand.job)  =(binding.job sid.job)
+          =(actor.job (scot %p our.bowl))  =('dm:' (end [3 3] destination.job))
+          ?=(?(%active %paused) state.job)
+          (hand-source-live binding.job sid.job hand.job destination.job actor.job)
+      ==
+    $(todo t.todo)
+  ?~  origin=(~(get by viewed.prior) sid.job)  $(todo t.todo)
+  ?~  source=(~(get by sessions) sid.job)  $(todo t.todo)
+  ?~  run=(~(get by sessions) run-sid.job)  $(todo t.todo)
+  =/  thread=@t  (rsh [3 3] destination.job)
+  =*  focus  subject.u.origin
+  ?.  ?&  =(epoch.prior epoch.u.origin)
+          =(sid.job (conversation-at:fleet prior thread focus))
+          (virtual-scope epoch.v-profile focus)
+      ==
+    $(todo t.todo)
+  =/  sid  (conversation-at:fleet v-profile thread focus)
+  =.  state  (virtual-bind sid thread focus (own-zdr log.u.source))
+  =?  disabled.knowledge  (~(has in disabled.knowledge) sid.job)
+    (~(put in disabled.knowledge) sid)
+  =.  schedules  (~(put by schedules) id job(sid sid, binding sid, last ~))
+  =?  schedule-checkpoints  (~(has by schedule-checkpoints) run-sid.job)
+    (~(put by schedule-checkpoints) run-sid.job ~)
+  ?~  last.job  $(todo t.todo)
+  ::  A context reset alone still allows corpus reads of earlier events.
+  ::  Keep the journal in a separate, unbound scope. Keep request numbers
+  ::  monotone so a late answer cannot satisfy a new run on the same hand.
+  =/  archive  (rap 3 'past-' run-sid.job '-' sid.job ~)
+  =.  corpus  (rename:corpus-lib corpus run-sid.job archive)
+  =.  sessions  (~(put by sessions) archive u.run)
+  =/  view  (play:hl log.u.run)
+  =/  seed=(list event:h)  ~[[%config-replaced config.view(system '')]]
+  =?  seed  ?=(^ prompt-suffix.view)  [[%prompt-suffix u.prompt-suffix.view] seed]
+  =.  sessions  (~(put by sessions) run-sid.job u.run(log seed))
+  =.  turns.knowledge  (~(del by turns.knowledge) run-sid.job)
+  =.  cursors.knowledge  (~(del by cursors.knowledge) run-sid.job)
+  $(todo t.todo)
 ++  virtual-zone
   ^-  (unit @t)
   ?.  (permitted:fleet v-profile 'memory')  ~
@@ -3267,12 +3319,12 @@
 ::  for a task created in settings before its first DM.
 ::
 ++  virtual-bind
-  |=  [sid=session-id:h thread=@t target=@t]
+  |=  [sid=session-id:h thread=@t target=@t zdr=?]
   ^-  _state
   =/  actor  (scot %p our.bowl)
   =.  viewed.v-profile  (~(put by viewed.v-profile) sid [epoch.v-profile target])
   ?:  (~(has by sessions) sid)  state
-  =/  cfg=session-config:h  [~ | '' (grants-for:fleet v-profile | |)]
+  =/  cfg=session-config:h  [~ zdr '' (grants-for:fleet v-profile | |)]
   =/  ses=session:h  [~[[%config-replaced cfg]] 0]
   =.  sessions  (~(put by sessions) sid ses)
   =/  dest  (address:fleet thread)
@@ -3330,6 +3382,23 @@
   =/  retry  (hand-call [%observe binding.obs event actor.obs text.obs])
   ?.  ?=(%& -.result.retry)  `state(w-lane prior)
   [cards.retry new.retry]
+::  A different bot may have forgotten a global fact since the owner
+::  opened Settings. Accept only the exact revision at entry to this
+::  event, and only across our own move to a clean source. Never retry
+::  an old input or accept a concurrent edit.
+++  rebound-control
+  |=  [args=json prior=schedules:cr]
+  ^-  json
+  ?.  ?=(?(%pause %resume %cancel %reschedule) (str:wire-json args 'op'))  args
+  ?~  id=(slaw %uv (str:wire-json args 'name'))  args
+  ?~  old=(~(get by prior) u.id)  args
+  ?~  job=(~(get by schedules) u.id)  args
+  ?.  ?&  =('virtual' hand.u.job)  !=(sid.u.old sid.u.job)
+          =(u.job u.old(sid sid.u.job, binding sid.u.job, last ~))
+          =((str:wire-json args 'revision') (scot %uv (sham u.old)))
+      ==
+    args
+  (put:wire-json args 'revision' [%s (scot %uv (sham u.job))])
 ++  virtual-control
   |=  args=json
   ^-  (quip card _state)
@@ -3454,7 +3523,7 @@
       =/  sid  ?~(where (conversation:fleet v-profile(contexts ~) '') sid.u.where)
       [%add id sid (scot %p our.bowl) %prompt timing]
     =?  state  ?=(%add -.action)
-      ?~  where  (virtual-bind binding.action '' '')
+      ?~  where  (virtual-bind binding.action '' '' |)
       (work-bind u.where)
     =/  saved  (schedule-call action)
     ?>  ?=(%& -.result.saved)
@@ -3685,6 +3754,11 @@
   =/  saved  (skip tools.job |=(g=tool-grant:h |(=(%cron g) =(%code g))))
   =?  saved  &(!=(0 moon.v-profile) =(~ w-lane))
     (skim saved required:room)
+  ::  Exact virtual reads need their underlying permission at every
+  ::  activation, just as at admission. Ordinary timers have ambient reads.
+  ?:  &(!=(0 moon.v-profile) (limited:ht saved))
+    =/  ceiling  (silt (virtual-ceiling:ht live saved))
+    (levy saved |=(g=tool-grant:h (~(has in ceiling) g)))
   =?  saved  (limited:ht saved)
     (skip saved |=(g=tool-grant:h ?=(?(%limited %memory-read %lcm-search %lcm-expand %lcm-read) g)))
   (levy saved |=(g=tool-grant:h (~(has in (silt actual)) g)))

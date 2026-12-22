@@ -373,6 +373,19 @@ delivery mode and run limit. Ask the bot for a one-time reminder. Settings
 can pause, resume or cancel a job, clear a settled job, and retry an eligible
 failed run. The owner can still cancel after revoking scheduling.
 
+Forgetting a private fact gives that bot a clean conversation. Forgetting
+an owner fact does the same for each bot before it processes its next event.
+An authorized DM task keeps its calendar, remaining runs, original thread,
+subject, and saved tool limits. Its next run starts without the previous
+transcript, summary or last result, even if it comes due during the forget.
+The task's instructions and messages already delivered remain in place.
+
+Harness checks the original owner, source, permissions and saved tools at
+the new binding and again before use. Deleting an unrelated file leaves
+the timer running. Losing the selected file, a required tool, or permission
+to schedule stops the task. A paused task stays paused until the owner
+resumes it with valid permissions. Workspace timers have their own checks.
+
 A DM task awaiting **Ask first** appears under `/pending` in the owner
 conversation that received its request. Approve or deny the code there even
 after changing the focused item. The code belongs to that bot, destination,

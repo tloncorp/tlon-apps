@@ -209,6 +209,8 @@
   |=  [run=frame prior=_acc]
   =/  id  id.run
   ?~  hit=(admitted layer id)  prior
+  ::  A retired task journal has no live binding of its own.
+  ?.  =(sid sid.u.hit)  prior
   =*  obs  obs.u.hit
   =/  output
     %-  pairs:enjs:format
