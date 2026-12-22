@@ -69,7 +69,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     private var jump: Jump?
     /// A send in progress: the rows stay where they are on screen while the
     /// composer gives back its lines, even past the end, and rise once when
-    /// the message lands, as useComposerSendTransition holds them.
+    /// the message lands.
     private var sendHold = false
     /// Space kept below the rows while a send holds them: what the composer
     /// gave back, so the held place stays one the list can scroll to, as
@@ -505,7 +505,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
                   !UIAccessibility.isReduceMotionEnabled
         {
             // A row arrived at the end: hold the rows where they are and ease
-            // on to the new end, as ConversationViewport follows it.
+            // on to the new end.
             // A sent message eases from wherever the send held the rows.
             setOffsetY(sendHold ? offsetBefore : clamp(offsetBefore))
             followEnd()
@@ -1546,8 +1546,7 @@ private final class MessageCollectionView: UICollectionView {
 }
 
 /// A critically damped spring toward a target read each frame, stepped by its
-/// exact solution, as ConversationViewport follows the end. A nil
-/// target, or a finger on the list, stops it.
+/// exact solution. A nil target, or a finger on the list, stops it.
 private final class ScrollSpring {
     private weak var scrollView: UIScrollView?
     private var target: (() -> CGFloat?)?

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   platform: 'ios',
   glass: true,
-  floating: false,
+  scrolledUp: false,
   send: vi.fn(),
 }));
 
@@ -33,10 +33,11 @@ vi.mock('../../contexts/attachment', () => ({
   useAttachmentContext: () => ({ canUpload: false }),
 }));
 vi.mock('../../contexts/scroll', () => ({
-  useConversationScrollToBottomControl: () => null,
-}));
-vi.mock('../Channel/ConversationLayout', () => ({
-  useConversationComposerLayout: () => ({ floating: state.floating }),
+  useConversationScrollToBottomControl: () => ({
+    isLoading: false,
+    onPress: () => {},
+    visible: state.scrolledUp,
+  }),
 }));
 vi.mock('../GlassSurface', () => ({
   supportsLiquidGlass: () => state.glass,
@@ -83,7 +84,7 @@ function render(floatingActionButton = false) {
 }
 
 beforeEach(() => {
-  state.floating = false;
+  state.scrolledUp = false;
   state.send.mockClear();
   inputMounts = 0;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -114,8 +115,8 @@ describe.each([
     const buttonType = platform === 'web' ? 'button' : ('Button' as never);
     const sendButton = renderer.root.findByType(buttonType);
     const draft = renderer.root.findByType('input');
-    for (const floating of [false, true, false]) {
-      state.floating = floating;
+    for (const scrolledUp of [false, true, false]) {
+      state.scrolledUp = scrolledUp;
       act(() => renderer.update(render()));
       expect(renderer.root.findByType(buttonType)).toBe(sendButton);
       expect(renderer.root.findByType('input')).toBe(draft);

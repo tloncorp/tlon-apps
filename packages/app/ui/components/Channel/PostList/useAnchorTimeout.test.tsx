@@ -10,13 +10,13 @@ import {
   vi,
 } from 'vitest';
 
-import { usePostListInitialization } from './postListInitialization';
+import { useAnchorTimeout } from './postListInitialization';
 
-type Input = Parameters<typeof usePostListInitialization>[0];
+type Input = Parameters<typeof useAnchorTimeout>[0];
 
-let result: ReturnType<typeof usePostListInitialization>;
+let didTimeout: boolean;
 function List(props: Input) {
-  result = usePostListInitialization(props);
+  didTimeout = useAnchorTimeout(props);
   return null;
 }
 
@@ -53,23 +53,22 @@ const wait = (ms: number) =>
     vi.advanceTimersByTime(ms);
   });
 
-describe('usePostListInitialization', () => {
+describe('useAnchorTimeout', () => {
   it('gives up on an anchor that never arrives', () => {
     show(missing);
     wait(1_999);
-    expect(result.isAnchorReady).toBe(false);
+    expect(didTimeout).toBe(false);
     wait(1);
-    expect(result.isAnchorReady).toBe(true);
-    expect(result.didTimeoutWaitingForAnchor).toBe(true);
+    expect(didTimeout).toBe(true);
   });
 
   it('waits for loading to settle first', () => {
     show({ ...missing, isLoading: true });
     wait(10_000);
-    expect(result.isAnchorReady).toBe(false);
+    expect(didTimeout).toBe(false);
     show(missing);
     wait(2_000);
-    expect(result.didTimeoutWaitingForAnchor).toBe(true);
+    expect(didTimeout).toBe(true);
   });
 
   it('keeps an anchor that arrives in time', () => {
@@ -77,8 +76,7 @@ describe('usePostListInitialization', () => {
     wait(1_000);
     show({ ...missing, anchorIndex: 3 });
     wait(10_000);
-    expect(result.isAnchorReady).toBe(true);
-    expect(result.didTimeoutWaitingForAnchor).toBe(false);
+    expect(didTimeout).toBe(false);
   });
 
   it('waits afresh for the next anchor', () => {
@@ -89,7 +87,6 @@ describe('usePostListInitialization', () => {
       anchorKey: 'selected:b',
       anchorIndex: -1,
     });
-    expect(result.didTimeoutWaitingForAnchor).toBe(false);
-    expect(result.isAnchorReady).toBe(false);
+    expect(didTimeout).toBe(false);
   });
 });

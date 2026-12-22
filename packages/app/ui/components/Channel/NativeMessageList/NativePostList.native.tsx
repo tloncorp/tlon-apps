@@ -21,7 +21,7 @@ import {
   useCurrentUserId,
 } from '../../../contexts/appDataContext';
 import { useOptionalChannelContext } from '../../../contexts/channel';
-import { useConversationComposerHeight } from '../../../contexts/scroll';
+import { useConversationComposerSend } from '../../../contexts/scroll';
 import { useThreadUnreads } from '../../../contexts/threadUnreads';
 import { botBadgeLabel } from '../../BotBadge';
 import { useOpenVideoViewer } from '../../VideoPreview';
@@ -32,7 +32,7 @@ import {
 import { resolveContactNameProps } from '../../contactNameResolver';
 import {
   getPostListAnchorKey,
-  usePostListInitialization,
+  useAnchorTimeout,
 } from '../PostList/postListInitialization';
 import {
   type ConversationRow,
@@ -368,10 +368,10 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
     const anchorKey = anchor?.postId ?? null;
     const anchorType = anchor?.type;
     // The list stays hidden until it has the post it opens on. One that never
-    // comes (deleted, or never synced) is given up on, as PostList does, and
-    // the list opens at the end.
+    // comes (deleted, or never synced) is given up on, and the list opens at
+    // the end.
     const [isPlaced, setIsPlaced] = useState(false);
-    const { didTimeoutWaitingForAnchor } = usePostListInitialization({
+    const didTimeoutWaitingForAnchor = useAnchorTimeout({
       scopeKey: getPostListAnchorKey(anchor) ?? 'latest',
       anchorKey: getPostListAnchorKey(anchor),
       // Once placed, losing the post (it was deleted) moves nothing.
@@ -438,11 +438,11 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
       [onScrolledAwayFromBottom, onScrolledToBottom, setLiveVisible]
     );
 
-    // A send from the composer, as PostList's useComposerSendTransition: near
-    // the end of a conversation that follows its end, the list holds its
-    // rows still while the composer shrinks, tells the composer when the sent
-    // message shows, and eases to the end once the composer ends the send.
-    const { registerSend, sentMessageShown } = useConversationComposerHeight();
+    // A send from the composer: near the end of a conversation that follows
+    // its end, the list holds its rows still while the composer shrinks, tells
+    // the composer when the sent message shows, and eases to the end once the
+    // composer ends the send.
+    const { registerSend, sentMessageShown } = useConversationComposerSend();
     const sendActive = useRef(false);
     const canHoldSend = anchorToEnd && !hasNewerPosts;
     useLayoutEffect(
@@ -470,7 +470,6 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
       if (sendActive.current) sentMessageShown();
     }, [newestKey, sentMessageShown]);
 
-    // New posts fade in under the conditions PostList fades them in.
     const screenIsFocused = useIsScreenFocused();
     const reduceMotion = useReducedMotion();
     // The list's own posts: live copies change identity on every update,

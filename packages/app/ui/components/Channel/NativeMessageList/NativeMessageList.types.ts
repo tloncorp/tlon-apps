@@ -132,7 +132,7 @@ export type NativeMessageListHandle = {
   ) => Promise<boolean>;
 };
 
-/** A row's fade-in, in milliseconds (usePostArrivalAnimation's timing). */
+/** A row's fade-in, in milliseconds. */
 export type NativeMessageListArrival = {
   key: string;
   delay: number;

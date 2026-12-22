@@ -10,8 +10,6 @@ import {
   vi,
 } from 'vitest';
 
-vi.mock('react-native-ease', () => ({ EaseView: 'animated-row' }));
-
 import type { NativeMessageListArrival } from './NativeMessageList.types';
 import { useNativeArrivals } from './nativeArrivals';
 
@@ -44,7 +42,7 @@ function show(posts: db.Post[], enabled = true) {
 }
 
 describe('useNativeArrivals', () => {
-  it('fades in posts appended at the end, with PostList timing', () => {
+  it('fades in posts appended at the end, slower when multiline', () => {
     const a = post('a');
     show([a]);
     expect(arrivals).toEqual([]);

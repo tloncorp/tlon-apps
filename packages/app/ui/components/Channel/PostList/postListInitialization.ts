@@ -15,46 +15,12 @@ export function getPostListScopeKey(
   return `${channelId}:${getPostListAnchorKey(anchor) ?? 'latest'}`;
 }
 
-export function getPostListInitialization({
-  anchorKey,
-  anchorIndex,
-  didTimeoutWaitingForAnchor = false,
-  isLoading = false,
-}: {
-  anchorKey?: string;
-  anchorIndex: number;
-  didTimeoutWaitingForAnchor?: boolean;
-  isLoading?: boolean;
-}) {
-  // LegendList reads its initial scroll target only during mount, so the key
-  // advances when an awaited anchor resolves (or falls back). This is a v1
-  // bridge until readiness can be driven by measured-row quiescence.
-  if (!anchorKey) {
-    return {
-      isAnchorReady: true,
-      mountKey: 'latest',
-      shouldStartAnchorTimeout: false,
-    };
-  }
-
-  const resolution = didTimeoutWaitingForAnchor
-    ? 'fallback'
-    : anchorIndex !== -1
-      ? 'ready'
-      : 'waiting';
-  return {
-    isAnchorReady: resolution !== 'waiting',
-    mountKey: `anchor:${anchorKey}:${resolution}`,
-    shouldStartAnchorTimeout: resolution === 'waiting' && !isLoading,
-  };
-}
-
 /**
- * getPostListInitialization, giving up on an anchor that has not arrived a
- * while after loading settled. `scopeKey` names the conversation and anchor; a
- * new one waits afresh.
+ * Whether to give up on an anchor that has not arrived a while after loading
+ * settled. `scopeKey` names the conversation and anchor; a new one waits
+ * afresh.
  */
-export function usePostListInitialization({
+export function useAnchorTimeout({
   scopeKey,
   anchorKey,
   anchorIndex,
@@ -66,17 +32,12 @@ export function usePostListInitialization({
   isLoading?: boolean;
 }) {
   const [timedOutScopeKey, setTimedOutScopeKey] = useState<string | null>(null);
-  const didTimeoutWaitingForAnchor = timedOutScopeKey === scopeKey;
-  const initialization = getPostListInitialization({
-    anchorKey,
-    anchorIndex,
-    didTimeoutWaitingForAnchor,
-    isLoading,
-  });
-  const { shouldStartAnchorTimeout } = initialization;
+  const didTimeout = timedOutScopeKey === scopeKey;
+  const isWaiting =
+    !!anchorKey && anchorIndex === -1 && !isLoading && !didTimeout;
 
   useEffect(() => {
-    if (!shouldStartAnchorTimeout) {
+    if (!isWaiting) {
       return;
     }
 
@@ -87,11 +48,11 @@ export function usePostListInitialization({
       setTimedOutScopeKey(scopeKey);
     }, ANCHOR_RESOLUTION_TIMEOUT_MS);
     return () => clearTimeout(timeout);
-  }, [scopeKey, shouldStartAnchorTimeout]);
+  }, [isWaiting, scopeKey]);
 
   useLayoutEffect(() => {
     setTimedOutScopeKey(null);
   }, [scopeKey]);
 
-  return { ...initialization, didTimeoutWaitingForAnchor };
+  return didTimeout;
 }

@@ -178,7 +178,7 @@ vi.mock('tamagui', () => ({
 }));
 vi.mock('../../contexts/scroll', () => ({
   ScrollContextProvider: ({ children }: React.PropsWithChildren) => children,
-  useConversationComposerHeight: () => ({
+  useConversationComposerSend: () => ({
     beginSend: mocks.noop,
     finishSend: mocks.noop,
     isSendCoordinated: () => false,
