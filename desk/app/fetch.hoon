@@ -4,21 +4,19 @@
 ::    path, and the target as an @uw-encoded url string:
 ::
 ::      /apps/groups/~/fetch/meta/[@uw-url]  metadata parsed from the page
-::      /apps/groups/~/fetch/raw/[@uw-url]   the response, mostly as-is
 ::
-::    both modes exist for the same reason: a browser cannot make these
-::    requests itself, because the target does not send CORS headers. the
-::    ship fetches on the client's behalf and hands back either distilled
-::    metadata or the raw response.
+::    a browser cannot make these requests itself, because the target does
+::    not send CORS headers. the ship fetches on the client's behalf and
+::    hands back distilled, structured data -- never the upstream response
+::    itself, which would be served from (and act on) our own origin.
 ::
 ::    %meta issues its own HEAD (escalating to GET for html) and parses the
 ::    body; see /lib/metagrab for what it pulls out of it. results are
 ::    cached, and redirects are resolved here rather than by iris, so that
 ::    we can detect loops -- see the proof above +on-poke.
 ::
-::    %raw forwards the inbound request's method, headers (minus cookies)
-::    and body to the target, and relays the response back. it is not
-::    cached: callers get exactly one upstream request per inbound one.
+::    new modes (oembed is next) follow the same shape: fetch, parse, and
+::    return our own json.
 ::
 ::    this agent is NOT the outbound half of the hook layer, and the two
 ::    should not be merged later. that path talks to *our own* services,
@@ -26,9 +24,9 @@
 ::    idempotency keys. this one talks to arbitrary untrusted urls, carries
 ::    no credential, and needs an address guard instead. opposite problems.
 ::
-::    supersedes %metagrab and %dumb-proxy. their old endpoints are still
-::    bound here so that clients which have not moved over keep working;
-::    those two bindings can go once no client uses them.
+::    supersedes %metagrab, whose old endpoint is still bound here so that
+::    clients keep working; that binding can go once no client uses it.
+::    %dumb-proxy's raw relay is retired, not absorbed.
 ::
 /+  de-html, mg=metagrab, hutils=http-utils,
     logs, dbug, verb
@@ -39,9 +37,8 @@
 ::  $mode: what the caller wants back
 ::
 ::    .meta: metadata parsed out of the page
-::    .raw:  the upstream response, relayed
 ::
-+$  mode  ?(%meta %raw)
++$  mode  ?(%meta)
 ::
 ::  $target: a mode and the url it applies to
 ::
@@ -77,14 +74,6 @@
 ::
 ++  cache-time  ~m5
 ++  user-agent  'chrome/123.0.0.0'  ::  fallback user-agent string
-::  +max-relay: cap on a %raw response body we will relay
-::
-::    iris hands us the whole body at once, so this cannot stop the ship
-::    from *fetching* something huge -- it only stops us relaying it back
-::    into eyre. a streaming cap would need runtime support we don't have.
-::
-++  max-relay  ^~((bex 22))  ::  4MiB
-::
 ::  +private-ip: is this v4 address one we refuse to fetch from?
 ::
 ++  private-ip
@@ -102,118 +91,6 @@
       &(=(198 a) |(=(18 b) =(19 b)))       ::  198.18.0.0/15, benchmarking
       (gte a 224)                          ::  multicast and reserved
   ==
-::
-::  +hop-by-hop: headers that describe a single connection, not the payload
-::
-::    these must not be forwarded in either direction. relaying upstream's
-::    transfer-encoding or content-length in particular breaks the response:
-::    eyre frames the body itself from the octs we hand it, so an inherited
-::    framing header makes the client wait for data that never arrives in
-::    that shape, and the body is dropped. (%dumb-proxy relayed headers
-::    verbatim and had this bug; nothing ever called it, so nobody saw it.)
-::
-++  hop-by-hop
-  ^~
-  %-  ~(gas in *(set @t))
-  :~  'connection'
-      'keep-alive'
-      'transfer-encoding'
-      'te'
-      'trailer'
-      'upgrade'
-      'proxy-authenticate'
-      'proxy-authorization'
-      'content-length'
-  ==
-::
-::  +strip-hops: drop hop-by-hop headers, case-insensitively
-::
-::    besides the fixed set, any header a connection header names is
-::    connection-scoped too, and must not be relayed (rfc 9110, 7.6.1).
-::
-++  strip-hops
-  |=  hes=header-list:http
-  ^-  header-list:http
-  =/  drop=(set @t)
-    %-  ~(gas in hop-by-hop)
-    %-  zing
-    %+  turn  hes
-    |=  [key=@t val=@t]
-    ?.  =('connection' (crip (cass (trip key))))  ~
-    (connection-names val)
-  %+  skip  hes
-  |=  [key=@t val=@t]
-  (~(has in drop) (crip (cass (trip key))))
-::
-::  +origin-scoped: response headers that would act on *our* origin
-::
-::    a relayed response is served from the ship, so the browser applies
-::    these to the ship's own origin: an upstream set-cookie could
-::    overwrite the session cookie, clear-site-data could wipe it,
-::    strict-transport-security could pin the ship (and its subdomains) to
-::    https, and service-worker-allowed could widen a worker's scope.
-::
-++  origin-scoped
-  ^~
-  %-  ~(gas in *(set @t))
-  :~  'set-cookie'
-      'set-cookie2'
-      'clear-site-data'
-      'strict-transport-security'
-      'service-worker-allowed'
-  ==
-::
-::  +caller-scoped: request headers that describe the caller to *us*
-::
-::    their credentials for the ship (cookie, an authorization header a
-::    reverse proxy passes through), where they were on it (referer,
-::    origin), who they are on the network (proxy-added forwarding
-::    headers), and our own host. none of it is the target's business.
-::
-++  caller-scoped
-  ^~
-  %-  ~(gas in *(set @t))
-  :~  'cookie'
-      'authorization'
-      'host'
-      'referer'
-      'origin'
-      'forwarded'
-      'x-forwarded-for'
-      'x-forwarded-host'
-      'x-forwarded-proto'
-      'x-real-ip'
-  ==
-::
-::  +contained: headers added to every relayed response
-::
-::    an upstream html page served from the ship's origin would run its
-::    scripts as the ship, with the caller's session. sandbox it into an
-::    opaque origin with scripts off, and refuse content sniffing. callers
-::    that fetch the bytes are unaffected: csp governs documents.
-::
-++  contained
-  ^-  header-list:http
-  :~  ['content-security-policy' 'sandbox']
-      ['x-content-type-options' 'nosniff']
-  ==
-::
-::  +connection-names: the field names a connection header lists,
-::  lowercased, ignoring whitespace and empty entries
-::
-++  connection-names
-  |=  val=@t
-  ^-  (list @t)
-  =|  [cur=tape out=(list @t)]
-  =/  t=tape  (cass (trip val))
-  |-
-  ?~  t
-    (flop ?~(cur out [(crip (flop cur)) out]))
-  ?:  =(',' i.t)
-    $(t t.t, cur ~, out ?~(cur out [(crip (flop cur)) out]))
-  ?:  |(=(' ' i.t) =('\09' i.t))
-    $(t t.t)
-  $(t t.t, cur [i.t cur])
 ::
 ::  +unsafe-target: why we refuse to fetch this url, if we do
 ::
@@ -319,29 +196,6 @@
     [?-(met %head %'HEAD', %get %'GET') url hes ~]
   ::TODO  would we be fine with iris handling redirects for us?
   [%pass /meta/(scot %t url)/(crip ~(rend co %blob hes))/[met] %arvo %i %request request redirects=0 retries=3]
-::
-::  +relay: issue a %raw request, forwarding the caller's own request
-::
-++  relay
-  |=  [for=@ta secure=? url=@t =request:http]
-  ^-  card
-  =.  url.request  url
-  =.  header-list.request
-    %+  skip  header-list.request
-    |=([key=@t @t] (~(has in caller-scoped) (crip (cass (trip key)))))
-  =.  header-list.request  (strip-hops header-list.request)
-  =.  header-list.request
-    =-  (set-header:http 'forwarded' - header-list.request)
-    ::NOTE  we intentionally don't include the originating ip address
-    %+  rap  3
-    :~  'for="tm-fetch";'
-        'proto='  ?:(secure 'https' 'http')
-    ==
-  ::  iris follows 301/303/307 itself while redirects remain, without our
-  ::  +unsafe-target check, so a public url could redirect us into private
-  ::  space. relay the redirect to the caller instead. outbound-config has
-  ::  no timeout, so we cannot set one.
-  [%pass /raw/[for]/(scot %t url) %arvo %i %request request redirects=0 retries=3]
 ::
 ++  extract-data
   |=  $:  url=@t
@@ -505,12 +359,11 @@
 ++  on-init
   ^-  (quip card _this)
   :_  this
-  ::  the two legacy bindings keep %metagrab's and %dumb-proxy's endpoints
-  ::  working for clients that have not moved to /fetch yet.
+  ::  the legacy binding keeps %metagrab's endpoint working for clients
+  ::  that have not moved to /fetch yet.
   ::
   :~  [%pass /eyre/bind/fetch %arvo %e %connect [~ /apps/groups/~/fetch] dap.bowl]
       [%pass /eyre/bind/metagrab %arvo %e %connect [~ /apps/groups/~/metagrab] dap.bowl]
-      [%pass /eyre/bind/proxy %arvo %e %connect [~ /apps/groups/~/proxy] dap.bowl]
   ==
 ::
 ++  on-load
@@ -599,20 +452,17 @@
         [404 ~]
       `(as-octs:mimes:html (cat 3 'bad route into ' dap.bowl))
     =/  site  t.t.t.site  ::  tmi
-    ::  resolve the endpoint into a $mode and the raw target string.
-    ::  /metagrab and /proxy are the pre-%fetch endpoints, kept alive
-    ::  until no client uses them.
+    ::  resolve the endpoint into a $mode and the encoded target string.
+    ::  /metagrab is the pre-%fetch endpoint, kept alive until no client
+    ::  uses it.
     ::
     =/  route=(unit [=mode raw=@ta])
       ?+  site  ~
         [%fetch %meta @ ~]  `[%meta i.t.t.site]
-        [%fetch %raw @ ~]   `[%raw i.t.t.site]
         [%metagrab @ ~]     `[%meta i.t.site]
-        [%proxy @ ~]        `[%raw i.t.site]
       ==
     ?~  route
       [(spout:hutils id [404 ~] `(as-octs:mimes:html 'bad path')) this]
-    =/  mod  mode.u.route
     =|  msg=@t
     =*  bad-req
       %-  (tell:l %warn msg url.request ~)
@@ -620,13 +470,11 @@
     ?~  target=(slaw %uw raw.u.route)
       =.  msg  'target not @uw'
       bad-req
-    ::  refuse targets we should not be reaching at all, in either mode
+    ::  refuse targets we should not be reaching at all
     ::
     ?^  why=(unsafe-target u.target)
       =.  msg  u.why
       bad-req
-    ?:  ?=(%raw mod)
-      [[(relay id secure u.target request)]~ this]
     ::TODO  special-case x.com/twitter.com links
     ::TODO  deduplicate with +on-arvo somehow?
     |-
@@ -694,66 +542,6 @@
     %-  (tell:l %error 'failed to eyre-bind' i.t.t.wire ~)
     %-  (slog dap.bowl 'failed to eyre-bind' ~)
     [~ this]
-  ::
-  ::  %raw: relay the upstream response straight back to the caller
-  ::
-      [%raw @ @ ~]
-    =/  eid=@ta  i.t.wire
-    =/  url=@t   (slav %t i.t.t.wire)
-    =.  url.log  `url
-    ?>  ?=([%iris %http-response *] sign)
-    =*  res  client-response.sign
-    ::  %progress responses are unexpected, the runtime doesn't support them
-    ::  right now. if they occur, just treat them as cancels.
-    ::
-    %-  ?.  ?=(%progress -.res)  same
-        (tell:l %warn 'strange iris %progress response' ~)
-    =?  res  ?=(%progress -.res)
-      ~&  [dap.bowl %strange-iris-progress-response]
-      [%cancel ~]
-    ::  we might get a %cancel if the runtime was restarted during our
-    ::  request.
-    ::
-    ?:  ?=(%cancel -.res)
-      :_  this
-      %+  spout:hutils  eid
-      :-  [502 'x-tlon-fetch'^'cancelled' ~]
-      ~
-    ::
-    ?>  ?=(%finished -.res)
-    ::  refuse to relay a body larger than we are willing to buffer
-    ::
-    ?:  ?&  ?=(^ full-file.res)
-            (gth p.data.u.full-file.res max-relay)
-        ==
-      %-  (tell:l %warn 'oversized raw response' url ~)
-      :_  this
-      %+  spout:hutils  eid
-      :-  [502 'x-tlon-fetch'^'too-large' ~]
-      ~
-    :_  this
-    %+  spout:hutils  eid
-    :-  =,  response-header.res
-        :-  status-code
-        %+  snoc
-          %+  weld
-            ::  point a redirect back through %raw, so the next hop stays
-            ::  same-origin for the caller and passes the address guard
-            ::  like any other request
-            ::
-            %+  turn
-              %+  skip  (strip-hops headers)
-              |=([key=@t @t] (~(has in origin-scoped) (crip (cass (trip key)))))
-            |=  [key=@t val=@t]
-            ?.  =('location' (crip (cass (trip key))))  [key val]
-            :-  key
-            %+  cat  3
-            :-  '/apps/groups/~/fetch/raw/'
-            (scot %uw (expand-url:mg url val))
-          contained
-        'x-tlon-fetch'^'finished'
-    ?~  full-file.res  ~
-    `data.u.full-file.res
   ::
   ::  %meta: resolve redirects ourselves, then parse
   ::

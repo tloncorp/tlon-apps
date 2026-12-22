@@ -116,6 +116,14 @@
   %+  expect-url-equivalence
     'https://example.com/catalog.json?page=2'
   (expand-url:mg 'https://example.com/catalog.json?page=1' '?page=2')
+++  test-expand-url-dot-slash-query-is-the-directory
+  %+  expect-url-equivalence
+    'https://example.com/dir/?page=2'
+  (expand-url:mg 'https://example.com/dir/catalog.json?page=1' './?page=2')
+++  test-expand-url-dot-dot-slash-query-is-the-parent
+  %+  expect-url-equivalence
+    'https://example.com/a/?page=2'
+  (expand-url:mg 'https://example.com/a/b/catalog.json' '../?page=2')
 ++  test-expand-url-fragment-addition-to-root-url
   %+  expect-url-equivalence
     'http://example.com/#features'

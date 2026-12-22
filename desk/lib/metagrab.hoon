@@ -258,7 +258,11 @@
     ::  query params
     ::
       [%'?' *]
-    (cat 3 (crip (en-purl:html b(p.q ext))) (crip u))
+    ::  a bare query keeps the base's file, extension and all. after ./ or
+    ::  ../ the base is now a directory, so it keeps that trailing slash.
+    ::
+    =.  b  ?:(rel b(q.q (snoc q.q.b %$)) b(p.q ext))
+    (cat 3 (crip (en-purl:html b)) (crip u))
   ::
     ::  generic relative
     ::
