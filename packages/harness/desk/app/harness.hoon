@@ -246,7 +246,7 @@
         ::  When upkeep is due, wake one tick later, after every agent has loaded.
         =/  upkeep=(unit @da)
           ?.  ?|  (maintenance-needed:schedule-lib schedules.new ~ now.bowl |)
-                  &(on.proactivity.new !=('' wording.proactivity.new))
+                  (live:pa proactivity.new)
               ==
             ~
           `+(now.bowl)
@@ -3687,11 +3687,9 @@
   |=  sid=session-id:h
   ^-  ?
   |(=(proactive-sid sid) (~(has by sessions) sid))
-::  Proactivity is on by default and does nothing until the reviewer's wording
-::  is installed, so a ship without it keeps no hourly wake.
 ++  proactive-live
   ^-  ?
-  &(on.proactivity !=('' wording.proactivity))
+  (live:pa proactivity)
 ::  A check waits for the armed wake, as schedule upkeep does: a reload arms
 ::  one a tick ahead, so no check reads a hand that has not reloaded yet.
 ++  proactive-due
@@ -3841,7 +3839,8 @@
   ?^  (missing:auth provider-keys config)
     ?.  (proactive-zdr-blocked config)  (proactive-skip %no-provider)
     (proactive-skip %zdr)
-  =.  config  config(system wording.proactivity, tools review-tools:ht)
+  =/  wording  (reviewer-wording:pa proactivity)
+  =.  config  config(system wording, tools review-tools:ht)
   =/  own=session-config:h  (pin:hl config)
   =.  zdr.own  zdr.config
   ::  A timer is the ship's own input, so the turn sees memory as the owner's
@@ -3858,7 +3857,7 @@
   =.  pending.proactivity
     :-  ~
     :*  (need owner.proactivity)  hash.built  (citable:pa proactivity built)
-        (sham wording.proactivity)  now.bowl
+        (sham wording)  now.bowl
     ==
   =.  running.proactivity  &
   =/  run  (need (trace-resolver proactive-sid log.review))
@@ -3993,7 +3992,7 @@
   |=  [pending=pending:pv body=@t work=review-work]
   ^-  (quip card _state)
   ?.  ?&  on.proactivity
-          =((sham wording.proactivity) wording.pending)
+          =((sham (reviewer-wording:pa proactivity)) wording.pending)
           =((mole |.(owner:~(. peer-trust bowl))) ``owner.pending)
       ==
     (proactive-discard %dropped work)
@@ -7343,13 +7342,22 @@
   ?>  (lte (met 3 body.action) prompt-limit:policy)
   ?>  (prompt-fits:policy prompts name.action body.action)
   `(set-prompt name.action body.action)
-::  The reviewer's wording is stored like a layer but never composed.
+::  Install an override, or send the current desk text to resume following it.
 ++  action-proactive-wording
   |=  action=action:h
   ^-  (quip card _state)
   ?>  ?=(%proactive-wording -.action)
   ?>  (lte (met 3 body.action) prompt-limit:policy)
-  `state(wording.proactivity body.action)
+  =/  override=(unit @t)  ?:(=(body.action default-wording:pa) ~ `body.action)
+  ::  A check skipped during setup must not delay the first review when
+  ::  the operator re-arms it. Keep the cadence once a review has started.
+  =?  due.proactivity  ?&  =(`'' wording.proactivity)
+                           !=('' body.action)
+                           =(0 next.proactivity)
+                           !running.proactivity
+                       ==
+    now.bowl
+  `state(wording.proactivity override)
 ::  The single-text surfaces (Settings, harness/defaults and hosted-soul) read
 ::  and write the AGENTS.md layer; new conversations copy the composition.
 ++  editable-defaults
