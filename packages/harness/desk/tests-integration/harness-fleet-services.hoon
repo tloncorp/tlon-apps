@@ -69,14 +69,28 @@
     |=  bowl=bowl:gall
     bowl(wex (~(put by wex.bowl) [/fleet-oauth ~zod %oauth] [& /grants]))
   ;<  *  bind:m
+    (do-agent /fleet-oauth [~zod %oauth] [%fact %oauth-update !>([%grant-refreshed %docs 'ignored'])])
+  ;<  renewed=archive:vf  bind:m  snapshot:tasks
+  ;<  ~  bind:m  (ex-equal !>(spec:(~(got by bots.renewed) ~nec)) !>(spec.dawn))
+  ;<  *  bind:m
     (do-agent /fleet-oauth [~zod %oauth] [%fact %oauth-update !>([%grant-removed %docs])])
-  ;<  done=archive:vf  bind:m  snapshot:tasks
+  ;<  removed=vase  bind:m  get-save
+  =/  marker  !<(archive-9:vf removed)
+  ;<  ~  bind:m  (ex-equal !>((~(has by accounts.services.marker) 'docs')) !>(&))
+  ;<  *  bind:m  (do-load head `removed)
+  ;<  restored=vase  bind:m  get-save
+  =/  reloaded  !<(archive-9:vf restored)
+  ;<  ~  bind:m  (ex-equal !>(accounts.services.reloaded) !>(accounts.services.marker))
+  =/  done  home.previous.previous.previous.previous.previous.reloaded
   =/  next  (~(got by bots.done) ~nec)
   ;<  ~  bind:m  (ex-equal !>((permitted:fleet spec.next a)) !>(|))
   ;<  ~  bind:m  (ex-equal !>((permitted:fleet spec.next b)) !>(&))
   ;<  ~  bind:m  (ex-equal !>(epoch.spec.next) !>(+(epoch.spec.dawn)))
   ;<  ~  bind:m  (ex-equal !>(epoch.spec:(~(got by bots.done) ~bud)) !>(0))
   ;<  *  bind:m  (do-agent /fleet-oauth [~zod %oauth] [%kick ~])
-  ;<  lost=archive:vf  bind:m  snapshot:tasks
+  ;<  latest=vase  bind:m  get-save
+  =/  disconnected  !<(archive-9:vf latest)
+  =/  lost  home.previous.previous.previous.previous.previous.disconnected
+  ;<  ~  bind:m  (ex-equal !>((~(has by accounts.services.disconnected) 'docs')) !>(&))
   (ex-equal !>((permitted:fleet spec:(~(got by bots.lost) ~nec) b)) !>(|))
 --

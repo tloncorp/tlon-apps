@@ -523,8 +523,8 @@ To change access later, choose the service or open one bot’s **Connections**.
 A connected service may read or change data outside Tlon. Review the
 provider's scopes before connecting. The two controls have separate effects.
 
-- **All my bots** is the default for a new OAuth connection from Messenger
-  or a newly registered personal MCP server. Each existing and future bot
+- **All my bots** is the default the first time you connect an OAuth
+  provider from Messenger or register a new personal MCP server. Each existing and future bot
   can use it with the owner, subject to that bot's tools and approvals.
 - **Selected bots** keeps the current selection and excludes future bots.
   Turning off one bot also selects this mode. Returning to **All my bots**
@@ -576,13 +576,18 @@ describe the exact tool, which checks live tool filters. It qualifies
 the tool name itself, validates discovery results, and checks permission
 again at completion. The proxy supplies the upstream OAuth credential.
 The owner runtime watches grant lifecycle events. Credentials stay in the
-proxy. A fresh sign-in requires a confirmed absence of the grant plus a
-matching addition within 15 minutes. An initial subscription replay never
-widens access. A second authorization rotates the registration key even
-at identical scopes. Disconnect, replacement and loss of the subscription
-retire prior permissions. A normal `%grant-refreshed` preserves consent.
-A relay that reports a refresh as another `%grant-added` cannot establish
-account continuity. In that case, select the bots and workspaces again.
+proxy. First-use access requires an unseen provider, a confirmed
+absence of its grant and a matching addition within 15 minutes. The planet
+keeps the provider ID and last account change time across disconnects.
+An initial subscription replay never widens access.
+
+A direct or managed token refresh with the same scopes preserves bot
+and workspace permissions. The relay and Pioneer forward the ship’s
+one-use refresh ID. Only a matching response produces `%grant-refreshed`.
+Reauthorizing, even with identical scopes, changes the registration key.
+A scope change, disconnect, account replacement or loss of the subscription
+clears access. After reconnecting, choose the bots and workspaces again.
+Older relays that send `%grant-added` on refresh also require reapproval.
 
 **Add MCP server** registers an HTTPS URL and optional bearer on the owner.
 Consent binds to the exact registration. Harness exposes the name and

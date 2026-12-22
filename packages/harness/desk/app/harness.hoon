@@ -1226,10 +1226,17 @@
           =/  id  (str:wire-json args 'provider')
           ?>  (provider:services id)
           =.  service-starts  (~(del by service-starts) id)
-          =?  service-starts  =(`[%b &] (get:wire-json args 'newConnection'))
+          =/  fresh  =(`[%b &] (get:wire-json args 'newConnection'))
+          ::  A disconnected account disappears from the provider list.
+          ::  Keep its generation so a later browser flow cannot claim
+          ::  first-use defaults, including for a pre-existing connection.
+          =?  accounts.service-access  !fresh
+            (~(put by accounts.service-access) id now.bowl)
+          =?  service-starts  fresh
             =/  grants  (need (grants:services bowl))
             ?>  ?=(%a -.grants)
             ?<  (lien p.grants |=(row=json =(id (str:wire-json row 'provider'))))
+            ?:  (~(has by accounts.service-access) id)  service-starts
             (~(put by service-starts) id (add now.bowl ~m15))
           (release-service (prefix:services id) |)
         ?:  ?=(?(%service-mode %service-workspace %connector) op)
@@ -2149,7 +2156,8 @@
       ?:  |(?=(%kick -.sign) ?=([%watch-ack ^] sign))
         =.  service-starts  ~
         =.  service-initial  ~
-        =.  accounts.service-access  ~
+        =.  accounts.service-access
+          (~(run by accounts.service-access) |=(@da now.bowl))
         (audit-rooms (refresh-bubbles (release-service 'oauth/' |)))
       ?^  id=(added:services sign)
         ?:  (~(has in service-initial) u.id)
@@ -2167,7 +2175,7 @@
         =.  this  (grant-everyone (need (connector:fleet name u.server)))
         (service-watch `this)
       ?~  id=(removed:services sign)  `this
-      =.  accounts.service-access  (~(del by accounts.service-access) u.id)
+      =.  accounts.service-access  (~(put by accounts.service-access) u.id now.bowl)
       =.  service-initial  (~(del in service-initial) u.id)
       =.  service-starts  (~(del by service-starts) u.id)
       (service-watch (audit-rooms (refresh-bubbles (release-service (prefix:services u.id) |))))
