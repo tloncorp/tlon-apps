@@ -215,7 +215,8 @@
   ::TODO  or split url by / ? but that might break on query params...
   =+  b=(need (de-purl:html base))
   =+  u=(trip url)
-  =.  p.q.b  ~  ::  never preserve file extension
+  =/  ext  p.q.b
+  =.  p.q.b  ~  ::  never preserve file extension, except below
   =.    r.b  ~  ::  never preserve query params
   ::  arbitrary protocol
   ::
@@ -257,7 +258,7 @@
     ::  query params
     ::
       [%'?' *]
-    (cat 3 (crip (en-purl:html b)) (crip u))
+    (cat 3 (crip (en-purl:html b(p.q ext))) (crip u))
   ::
     ::  generic relative
     ::

@@ -112,6 +112,10 @@
   %+  expect-url-equivalence
     'http://example.com/blog/post?edit=true'
   (expand-url:mg 'http://example.com/blog/post' '?edit=true')
+++  test-expand-url-query-string-keeps-file-extension
+  %+  expect-url-equivalence
+    'https://example.com/catalog.json?page=2'
+  (expand-url:mg 'https://example.com/catalog.json?page=1' '?page=2')
 ++  test-expand-url-fragment-addition-to-root-url
   %+  expect-url-equivalence
     'http://example.com/#features'
