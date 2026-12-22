@@ -120,6 +120,21 @@ function normalizePreviewUrl(url: string) {
   }
 }
 
+/** How tall a web text field has to be to show everything in it. */
+function measureInputHeight(field: HTMLElement) {
+  const { height, marginBottom } = field.style;
+  // Only a collapsed field reports its text's own height. The margin takes up
+  // the room meanwhile: were the composer to shrink, the chat above would grow
+  // and the browser would scroll it off the newest message.
+  field.style.marginBottom = `${field.offsetHeight}px`;
+  field.style.height = '0';
+  const contentHeight =
+    field.offsetHeight - field.clientHeight + field.scrollHeight;
+  field.style.height = height;
+  field.style.marginBottom = marginBottom;
+  return contentHeight;
+}
+
 function useMaxInputHeight(maxInputHeightBasic: number) {
   const keyboardHeight = useKeyboardHeight();
   return keyboardHeight > 0
@@ -1250,9 +1265,7 @@ function BareChatInput(
       // We need to use requestAnimationFrame to ensure DOM is fully updated
       // after setting the text state before calculating the scrollHeight.
       requestAnimationFrame(() => {
-        htmlEl.style.height = '0'; // Temporarily shrink to calculate scrollHeight correctly
-        const newHeight =
-          htmlEl.offsetHeight - htmlEl.clientHeight + htmlEl.scrollHeight;
+        const newHeight = measureInputHeight(htmlEl);
         // Only resize if new height is greater than initial height to avoid shrinking unnecessarily
         if (newHeight > initialHeight) {
           htmlEl.style.height = `${newHeight}px`;
@@ -1499,8 +1512,7 @@ function BareChatInput(
 
     const el = e?.target;
     if (el && 'style' in el && 'height' in el.style) {
-      el.style.height = 0;
-      const newHeight = el.offsetHeight - el.clientHeight + el.scrollHeight;
+      const newHeight = measureInputHeight(el);
       el.style.height = `${newHeight}px`;
       setInputHeight(newHeight);
     }
