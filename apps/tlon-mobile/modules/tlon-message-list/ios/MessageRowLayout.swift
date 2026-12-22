@@ -127,6 +127,15 @@ struct RowClip {
     var path: CGPath {
         circularRoundedRect(rect, radius: radius)
     }
+
+    /// This box's clip inside another's. One that is cut off by the outer box
+    /// loses its corners, as it no longer ends at them.
+    func inside(_ outer: RowClip?) -> RowClip {
+        // Pixel-rounded edges that meet can differ in their last digits.
+        guard let outer, !outer.rect.insetBy(dx: -0.01, dy: -0.01).contains(rect) else { return self }
+        let shared = rect.intersection(outer.rect)
+        return RowClip(rect: shared.isNull ? .zero : shared, radius: 0)
+    }
 }
 
 final class MessageRowMeasurer {
@@ -3235,7 +3244,7 @@ extension MessageRowLayout {
                 childClip = RowClip(
                     rect: frame.insetBy(dx: borderWidth, dy: borderWidth),
                     radius: max(0, radius - borderWidth)
-                )
+                ).inside(clip)
             }
         default:
             items.append(item(node.content))

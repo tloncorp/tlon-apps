@@ -466,13 +466,22 @@ final class MessageListCell: UICollectionViewCell {
                 view.scroll.isHidden = true
                 continue
             }
-            let frame = scrollers[index].frame
-            view.scroll.isHidden = false
+            let item = scrollers[index]
+            // A scroll view draws past the row, so what a box cuts off is left
+            // out of its frame.
+            let frame = item.clip.map { item.frame.intersection($0.rect) } ?? item.frame
+            view.scroll.isHidden = frame.isEmpty
+            guard !frame.isEmpty else { continue }
             view.scroll.frame = frame
             view.scroll.contentSize = CGSize(width: contentWidth, height: frame.height)
             let kept = index < keptOffsets.count ? keptOffsets[index] : 0
             view.scroll.contentOffset = CGPoint(x: min(kept, max(0, contentWidth - frame.width)), y: 0)
-            view.content.frame = CGRect(x: 0, y: 0, width: contentWidth, height: frame.height)
+            view.content.frame = CGRect(
+                x: 0,
+                y: item.frame.minY - frame.minY,
+                width: contentWidth,
+                height: item.frame.height
+            )
             view.content.avatars = avatars
             view.content.items = scrolled[index]
             contentView.bringSubviewToFront(view.scroll)
