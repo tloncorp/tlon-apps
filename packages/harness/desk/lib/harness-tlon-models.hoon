@@ -1,8 +1,9 @@
 ::  The bot's models as Steward's models module carries them to the owner:
 ::  the default, and the model pinned in each Tlon conversation the hand
-::  has, keyed by its address, within the module's v1 limits.
+::  has, keyed by its address, within the module's v1 limits; and the
+::  answers to the owner's reads of what the bot can be switched to.
 /-  h=harness, t=harness-tlon, sm=steward-models
-/+  p=harness-tlon-policy
+/+  p=harness-tlon-policy, command=harness-command, utf=harness-text
 |%
 ::  v1's limits, as Steward checks them on a projection
 ::
@@ -52,6 +53,44 @@
     %-  ~(gas by *(map @t choice:v1:sm))
     (turn kept |=([* address=@t choice=model-choice:h] [address choice]))
   (lth (lent kept) (lent pinned))
+::
+::  +answer: the head's answer to a catalog read, within v1's limits.
+::
+::    A refusal's text is cut to the message limit. A model whose id /model
+::    would not take is left out, and so is a price either of whose strings
+::    is empty or over 32 bytes; a name is cut to 128 bytes. Over 1,024
+::    models the listing keeps the first, in the head's order, and is
+::    partial.
+::
+++  answer
+  |=  result=(each model-catalog:h @t)
+  ^-  catalog:v1:sm
+  ?:  ?=(%| -.result)  [%error %refused (clip-plain:utf p.result 1.024)]
+  =/  got  p.result
+  ?-  -.got
+      %providers
+    =/  names  (skim providers.got |=(name=@t (sized name 1 64)))
+    [%providers (scag 8 names) zdr.got]
+  ::
+      %models
+    =/  entries=(list entry:v1:sm)
+      %+  murn  models.got
+      |=  =catalog-entry:h
+      ^-  (unit entry:v1:sm)
+      ?.  (selectable:command id.catalog-entry)  ~
+      =/  price  price.catalog-entry
+      =?  price  ?&  ?=(^ price)
+                     !&((sized prompt.u.price 1 32) (sized completion.u.price 1 32))
+                 ==
+        ~
+      `[id.catalog-entry (clip-plain:utf name.catalog-entry 128) price]
+    =/  over  (gth (lent entries) 1.024)
+    [%models provider.got (scag 1.024 entries) |(partial.got over) zdr.got]
+  ==
+++  sized
+  |=  [text=@t least=@ud most=@ud]
+  ^-  ?
+  &((gte (met 3 text) least) (lte (met 3 text) most))
 ::
 ++  rank
   |=  [owner=@p to=destination:t]
