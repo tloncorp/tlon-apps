@@ -77,6 +77,9 @@ internal class MessagePictures(context: Context) : ImageFacts {
   // Read while rows are measured off the main thread. When each last failed.
   private val failed = ConcurrentHashMap<String, Long>()
 
+  /** The image to draw until another loads, by the other's source. */
+  private val standIns = HashMap<String, String>()
+
   init {
     shareMemory(this.context)
   }
@@ -88,14 +91,27 @@ internal class MessagePictures(context: Context) : ImageFacts {
   /**
    * The image, or null while it loads; asking starts the load. One decoded for
    * another size serves meanwhile, or for good when it is large enough, so an
-   * image stays drawn as its row learns its size.
+   * image stays drawn as its row learns its size. Failing that, the image it
+   * took the place of serves until it loads.
    */
   fun picture(request: ImageRequest): FoundPicture? {
     decoded.get(request)?.let { return FoundPicture(it, settled = true) }
     val other = latest[request.src]?.let { key -> decoded.get(key)?.let { key to it } }
     if (other != null && suits(other.first, other.second, request)) return FoundPicture(other.second, settled = true)
-    if (!failed.containsKey(request.src)) load(request)
-    return other?.let { FoundPicture(it.second, settled = false) }
+    val hasFailed = failed.containsKey(request.src)
+    if (!hasFailed) load(request)
+    val meanwhile = other?.second
+      ?: standIns[request.src]?.takeUnless { hasFailed }?.let { latest[it] }?.let { decoded.get(it) }
+    return meanwhile?.let { FoundPicture(it, settled = false) }
+  }
+
+  /**
+   * A message's images have changed, as a sent photo's do when its uploaded
+   * copy takes the place of the one on the phone.
+   */
+  fun replace(before: List<ImageRequest>, now: List<ImageRequest>) {
+    if (before.size != now.size) return
+    for ((old, new) in before zip now) if (old.src != new.src) standIns[new.src] = old.src
   }
 
   private fun suits(key: ImageRequest, picture: Picture, request: ImageRequest): Boolean {

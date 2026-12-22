@@ -35,6 +35,7 @@ internal class MessageRowView(
       pressed = null
       contentDescription = value?.text
       placeViews(keepingScroll = previous?.key == value?.key)
+      if (previous != null && previous.key == value?.key) pictures.replace(previous.images, value.images)
       findPictures()
       // The list keeps a view's measured size unless it is told otherwise.
       forceLayout()
