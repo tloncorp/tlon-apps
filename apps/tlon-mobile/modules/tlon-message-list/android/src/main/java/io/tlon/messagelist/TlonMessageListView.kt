@@ -527,6 +527,7 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
     val rowsChange = reason == "rows"
     val anchor = if (hasPlaced && rows.isNotEmpty()) captureAnchor(rowsChange) else null
     val newestBefore = rows.lastOrNull()?.key
+    val keysBefore = indexByKey
     val offsetBefore = offset
     isUpdating = true
     change()
@@ -551,6 +552,7 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
     val heldTop = held?.let { (key, top) -> top - headerSpace - tops[indexByKey.getValue(key)] }
     topPad = restingTopPad
     endPad = 0
+    val wasAtEnd = anchor?.isEnd == true || spring.isFollowingEnd
     when {
       rows.isEmpty() -> applyPadding()
       !hasPlaced -> {
@@ -561,6 +563,14 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
         applyPadding()
         moveTo(offsetToShow(opened, placed.centered))
         anchorKey = placed.key
+        shift = 0
+      }
+      held != null && rowsChange && wasAtEnd && !sendHold && fillsScreen(keysBefore, indexByKey.getValue(held.first)) -> {
+        // Easing past them would show nothing but rows still fading in.
+        spring.stop()
+        waitingArrivals.clear()
+        applyPadding()
+        moveTo(maxOffset)
         shift = 0
       }
       anchor != null && anchor.isEnd -> {
@@ -604,6 +614,12 @@ class TlonMessageListView(context: Context, appContext: AppContext) : ExpoView(c
     report(reason, anchorKey, shift, (System.nanoTime() - started) / 1e6)
     showJumpArrival()
     scrollStateChanged()
+  }
+
+  /** Whether the rows that arrived from `start` on, but for the last, are more than a screen: messages missed while away. */
+  private fun fillsScreen(before: Map<String, Int>, start: Int): Boolean {
+    val arrived = (start until rows.size).filter { rows[it].key !in before }
+    return arrived.isNotEmpty() && tops[arrived.last()] - tops[arrived.first()] > visibleHeight
   }
 
   private fun applyPadding() = recycler.setPadding(0, headerSpace + topPad, 0, composerSpace + endPad)
