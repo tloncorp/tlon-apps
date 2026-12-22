@@ -1,5 +1,6 @@
 ::  notes: shared notebook surface types
 ::
+/+  mp=mop-extensions
 |%
 +$  role
   ?(%owner %editor %viewer)
@@ -399,8 +400,32 @@
     ==
   +$  requests  (map request-id incoming-request)
   --
+::  $note-key: recency-ordered key for bounded newest-first search backfill
+::
++$  note-key  [at=@da id=@ud]
+++  note-lte
+  |=  [a=note-key b=note-key]
+  ^-  ?
+  ?:  =(at.a at.b)  (lte id.a id.b)
+  (lte at.a at.b)
++$  note-order     ((mop note-key @ud) note-lte)
+++  on-note-order  ((on note-key @ud) note-lte)
+++  mo-note-order  ((mp note-key @ud) note-lte)
 ::  Versioned state — newest first
 ::
+::  state-16: adds per-notebook .recency mop for O(log N + limit) newest-first
+::  search backfill without scanning the full note map per page.
+::
++$  state-16
+  $:  %16
+      books=(map flag [=net =notebook-state])
+      next-id=@ud
+      published=(map [=flag note-id=@ud] @t)
+      invites=(map flag invite-info)
+      requests=requests:v1
+      api-key=(unit @t)
+      recency=(map flag note-order)
+  ==
 ::  state-15: drops the vestigial rid-counter — request-ids are minted
 ::  directly from bowl.eny (unique per event), so the counter is dead weight.
 ::
@@ -428,6 +453,6 @@
       rid-counter=@ud
   ==
 ::
-+$  state  state-15
++$  state  state-16
 ::
 --
