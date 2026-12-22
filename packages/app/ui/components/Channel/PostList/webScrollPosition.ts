@@ -142,13 +142,30 @@ export class WebScrollPosition {
   }
 
   private noticeReader() {
-    const { scrollTop } = this.scroller;
+    const { scrollTop, scrollHeight } = this.scroller;
     const moved = scrollTop - this.last.top;
     if (Math.abs(moved) <= 1) return;
+    const heldRows = this.holdsRows();
     const isLeaving = this.edge === 'start' ? moved > 0 : moved < 0;
     if (!this.isTravelling || isLeaving) {
       this.isTravelling = false;
       this.hold(this.isAtEdge() ? 'edge' : 'reading');
+    }
+    if (
+      heldRows &&
+      this.place === 'reading' &&
+      !this.options.anchorsScrolling &&
+      scrollHeight !== this.last.contentHeight
+    ) {
+      // The content changed too, and `onResize` has yet to make up for it. The
+      // rows are already out of place, so work out where the scroll alone
+      // would have put them.
+      for (const held of this.held) {
+        held.top -= moved;
+        held.bottom -= moved;
+      }
+      this.last.top = scrollTop;
+      return;
     }
     this.remember();
   }

@@ -84,6 +84,13 @@ function createPage({ anchorsScrolling = true, ignoresFrameResize = false }) {
       view = next;
       settle();
     },
+    /** The rows change and the reader scrolls before the browser lays out. */
+    setRowsMidScroll(next: [string, number][], scrolledBy: number) {
+      rows = next.map(([id, height]) => ({ id, height }));
+      scroller.scrollTop = top + scrolledBy;
+      position.onScroll();
+      settle();
+    },
     /** The reader, or an animation, scrolls. */
     scrollTo(next: number) {
       scroller.scrollTop = next;
@@ -264,5 +271,18 @@ describe('WebScrollPosition', () => {
     expect(page.fromEnd()).toBe(100);
     page.setRows(chat(10, 31));
     expect(page.fromEnd()).toBe(0);
+  });
+
+  test('keeps up with a fling that an older page lands in', () => {
+    const page = createPage({ anchorsScrolling: false });
+    page.setRows(chat(10, 30));
+    page.position.followEdge();
+    page.scrollTo(400);
+    const before = page.topOf('m15');
+    page.setRowsMidScroll(chat(0, 30), -40);
+    expect(page.topOf('m15')).toBe(before + 40);
+    page.scrollTo(page.scroller.scrollTop - 40);
+    page.setRows(chat(0, 30, { 2: 300 }));
+    expect(page.topOf('m15')).toBe(before + 80);
   });
 });
