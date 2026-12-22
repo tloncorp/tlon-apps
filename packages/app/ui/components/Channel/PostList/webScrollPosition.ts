@@ -1,0 +1,213 @@
+/** How near the edge counts as at it: a zoomed page leaves part of a pixel. */
+const AT_EDGE = 2;
+
+/** Rows remembered to hold the place, in case the first of them goes away. */
+const HELD_ROWS = 8;
+
+type HeldRow = {
+  row: Element;
+  /** What it is laid out after. */
+  above: Element | null;
+  top: number;
+  bottom: number;
+};
+
+/**
+ * The one thing that decides where a web conversation is scrolled to. It
+ * holds one of three places, and puts it right after a layout and before the
+ * browser paints, so a late image or a page of history never shows a frame out
+ * of place:
+ *
+ * - `edge`: the newest message. Only the reader scrolling off it lets go.
+ * - `row`: the message the list opened on, until the reader scrolls.
+ * - `reading`: wherever the reader scrolled to. Browsers that anchor scrolling
+ *   hold this themselves, without interrupting a wheel or trackpad scroll.
+ */
+export class WebScrollPosition {
+  /** The side new messages arrive on. */
+  edge: 'start' | 'end' = 'end';
+
+  /** False while newer pages are still loading, which the list stays above. */
+  followsEdge = true;
+
+  private place: 'edge' | 'row' | 'reading' = 'reading';
+  private held: HeldRow[] = [];
+  /** A smooth scroll to the edge is under way. */
+  private isTravelling = false;
+  /** As this last saw it: any other scroll position is the reader's doing. */
+  private last = { top: 0, contentHeight: 0 };
+
+  constructor(
+    private scroller: HTMLElement,
+    /** The list's rows, in the order they are laid out. */
+    private getRows: () => ArrayLike<Element>,
+    private options: {
+      /** The browser holds the place as content above it changes size. */
+      anchorsScrolling: boolean;
+      /** Leave the list where it is when only its frame resizes. */
+      ignoresFrameResize: boolean;
+    }
+  ) {
+    this.hold('reading');
+  }
+
+  get isFollowing() {
+    return this.place === 'edge';
+  }
+
+  /** Goes to the newest message and stays there. */
+  followEdge({ animated = false } = {}) {
+    this.hold('edge');
+    this.isTravelling = animated && !this.isAtEdge();
+    this.goToEdge();
+    this.remember();
+  }
+
+  /** Holds the row the list opened on where it now is. */
+  holdRow(row: Element) {
+    this.isTravelling = false;
+    this.hold(this.isAtEdge() ? 'edge' : 'row');
+    this.held = [this.measure(row)];
+    this.remember();
+  }
+
+  /** The list is being scrolled somewhere other than the edge. */
+  letGo() {
+    this.isTravelling = false;
+    this.hold('reading');
+    this.remember();
+  }
+
+  /** The scroller scrolled, by the reader or not. */
+  onScroll() {
+    this.noticeReader();
+    if (this.isTravelling && this.isAtEdge()) this.isTravelling = false;
+  }
+
+  /** The content or the scroller changed size. Called between layout and paint. */
+  onResize() {
+    this.noticeReader();
+    if (this.place === 'edge') {
+      const isFrameAlone =
+        this.scroller.scrollHeight === this.last.contentHeight;
+      if (
+        this.followsEdge &&
+        !(isFrameAlone && this.options.ignoresFrameResize)
+      ) {
+        this.goToEdge();
+      }
+    } else if (this.holdsRows()) {
+      const held = this.held.find(({ row }) => row.isConnected);
+      if (held) {
+        const now = this.measure(held.row);
+        // A date or an author heads a message only after certain others, so a
+        // new neighbour above, as an older page brings, can take it away. The
+        // message under it is what stays.
+        const moved =
+          now.above === held.above
+            ? now.top - held.top
+            : now.bottom - held.bottom;
+        if (moved !== 0) this.scroller.scrollTop += moved;
+        if (now.above !== held.above) {
+          held.above = now.above;
+          held.top = now.top - moved;
+        }
+      }
+    }
+    this.remember();
+  }
+
+  private get limit() {
+    return this.scroller.scrollHeight - this.scroller.clientHeight;
+  }
+
+  private isAtEdge() {
+    const { scrollTop } = this.scroller;
+    return this.edge === 'start'
+      ? scrollTop <= AT_EDGE
+      : scrollTop >= this.limit - AT_EDGE;
+  }
+
+  private goToEdge() {
+    this.scroller.scrollTo({
+      top: this.edge === 'start' ? 0 : this.limit,
+      behavior: this.isTravelling ? 'smooth' : 'instant',
+    });
+  }
+
+  private hold(place: typeof this.place) {
+    this.place = place;
+    // Two things correcting the same change would move it twice.
+    this.scroller.style.overflowAnchor = place === 'reading' ? '' : 'none';
+  }
+
+  private noticeReader() {
+    const { scrollTop } = this.scroller;
+    const moved = scrollTop - this.last.top;
+    if (Math.abs(moved) <= 1) return;
+    const isLeaving = this.edge === 'start' ? moved > 0 : moved < 0;
+    if (!this.isTravelling || isLeaving) {
+      this.isTravelling = false;
+      this.hold(this.isAtEdge() ? 'edge' : 'reading');
+    }
+    this.remember();
+  }
+
+  /** Whether this, rather than the browser, keeps the rows in place. */
+  private holdsRows() {
+    return (
+      this.place === 'row' ||
+      (this.place === 'reading' &&
+        // Browsers do not anchor a list that is scrolled to its top.
+        (!this.options.anchorsScrolling || this.last.top <= 0))
+    );
+  }
+
+  private remember() {
+    const { scrollTop, scrollHeight } = this.scroller;
+    this.last = { top: scrollTop, contentHeight: scrollHeight };
+    // A held row keeps its first place: scroll positions round to a pixel, and
+    // measuring it again would let that add up.
+    if (this.place === 'reading' && this.holdsRows()) {
+      this.held = this.rowsInView();
+    }
+  }
+
+  /** Where a row is, from the top of the view. */
+  private measure(row: Element): HeldRow {
+    const view = this.scroller.getBoundingClientRect();
+    const { top, bottom } = row.getBoundingClientRect();
+    return {
+      row,
+      above: row.previousElementSibling,
+      top: top - view.top,
+      bottom: bottom - view.top,
+    };
+  }
+
+  /**
+   * The first rows that start in view, so one that grows above the fold does
+   * not push them down; or the row filling the view.
+   */
+  private rowsInView(): HeldRow[] {
+    const rows = this.getRows();
+    let low = 0;
+    let high = rows.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (this.measure(rows[middle]).top < 0) low = middle + 1;
+      else high = middle;
+    }
+    if (
+      low > 0 &&
+      (low === rows.length ||
+        this.measure(rows[low]).top >= this.scroller.clientHeight)
+    ) {
+      low -= 1;
+    }
+    return Array.from(
+      { length: Math.min(HELD_ROWS, rows.length - low) },
+      (_, index) => this.measure(rows[low + index])
+    );
+  }
+}
