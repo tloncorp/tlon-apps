@@ -22,16 +22,6 @@ export async function getLinkMetadata(
     );
     logger.log('metagrab response', response);
 
-    // The ship answers 400 only for a malformed request or a target its
-    // address guard refuses (private or local-only addresses). Report that
-    // as a refusal so the caller doesn't hand the URL to the hosted fallback.
-    if (response.status === 400) {
-      logger.trackEvent(domain.AnalyticsEvent.FetchLinkMetadata, {
-        refused: true,
-      });
-      return { type: 'error', reason: 'refused' };
-    }
-
     if (response.status !== 200) {
       logger.trackError(domain.AnalyticsEvent.ErrorFetchLinkMetadata, {
         message: `bad metagrab response: ${response.status}`,
@@ -52,9 +42,29 @@ export async function getLinkMetadata(
     }
     return parsed;
   } catch (error) {
+    // The request rejects with the HTTP response for a non-2xx answer. The
+    // ship answers 400 only for a malformed request or a target its address
+    // guard refuses (private or local-only addresses), so report that as a
+    // refusal and the caller won't hand the URL to the hosted fallback. (The
+    // `status` inside a 200 body is the upstream site's, not the ship's.)
+    if (isShipRefusal(error)) {
+      logger.trackEvent(domain.AnalyticsEvent.FetchLinkMetadata, {
+        refused: true,
+      });
+      return { type: 'error', reason: 'refused' };
+    }
     logger.trackError(domain.AnalyticsEvent.ErrorFetchLinkMetadata, error);
     return { type: 'error', reason: 'unknown error' };
   }
+}
+
+function isShipRefusal(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'status' in error &&
+    (error as { status: unknown }).status === 400
+  );
 }
 
 function parseLinkMetadataResponse(
