@@ -4,7 +4,7 @@
 // DM through native Tlon with its read-only tools, and the one message it
 // selects reaches that DM once, as the bot.
 // Requires SHIP_COOKIE, SHIP_PIER, PEER_COOKIE and PEER_URL. Leaves marked test
-// messages; restores the defaults, the policy, the time zone and the wording.
+// messages and the reviewer disarmed. The test runner resets the ship.
 import assert from 'node:assert/strict'
 import { text as readText } from 'node:stream/consumers'
 import { readFile } from 'node:fs/promises'
@@ -118,6 +118,8 @@ const model = createServer(async (req, res) => {
   }))
 })
 try {
+  // Stage the owner's DM and preferences before arming the fixture reviewer.
+  await install('')
   await new Promise((resolve) => model.listen(0, '127.0.0.1', resolve))
   await client.call('harness/defaults/configure', { config: { ...defaults, url: `http://127.0.0.1:${model.address().port}/completions`, model: 'fixture', key: '', tools: [], headers: [] } })
   await client.call('harness/tlon/configure', { enabled: true, owner: peer, response: 'mentions', allowed: [], channels: [], trusted: [] })
