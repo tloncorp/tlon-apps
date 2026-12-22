@@ -20,6 +20,7 @@ import {
   deskVersionSupportsAutomations,
   deskVersionCountsAllSeats,
   deskVersionServesRosterPages,
+  deskVersionServesLureOnReel,
   deskVersionSupportsBuckets,
   deskVersionSupportsStewardPrompts,
   deskVersionSupportsTaskRuns,
@@ -817,6 +818,9 @@ export const syncAppInfo = async (
   api.setDeskKeepsDiscoveryCursor(
     deskVersionKeepsDiscoveryCursor(appInfo?.groupsVersion)
   );
+  api.setDeskServesLureOnReel(
+    deskVersionServesLureOnReel(appInfo?.groupsVersion)
+  );
   // Awaited so the App Info screen and the notes-search gate see it promptly.
   // The capability flags don't depend on it landing: what protects those is
   // the in-memory version recorded above.
@@ -867,6 +871,7 @@ export const syncReactionSupport = async () => {
   api.setDeskKeepsDiscoveryCursor(
     deskVersionKeepsDiscoveryCursor(groupsVersion)
   );
+  api.setDeskServesLureOnReel(deskVersionServesLureOnReel(groupsVersion));
 };
 
 export const syncVolumeSettings = async (ctx?: SyncCtx) => {

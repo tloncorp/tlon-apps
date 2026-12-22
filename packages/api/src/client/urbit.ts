@@ -80,6 +80,7 @@ interface Config extends Pick<ClientParams, 'onQuitOrReset'> {
   deskKeepsDiscoveryCursor: boolean | null;
   deskSupportsBotCommands: boolean | null;
   deskSupportsBotModels: boolean | null;
+  deskServesLureOnReel: boolean | null;
 }
 
 type Predicate = (event: any, mark: string) => boolean;
@@ -221,6 +222,9 @@ const config: Config = {
   deskKeepsDiscoveryCursor: null,
   deskSupportsBotCommands: null,
   deskSupportsBotModels: null,
+  // Unknown (null) until the app confirms the backend's desk version. Lure
+  // pokes try %reel first while unknown; see enableGroup.
+  deskServesLureOnReel: null,
 };
 
 type ClientResolver = () => Urbit | null | undefined;
@@ -503,6 +507,16 @@ export const onDeskSupportsAutomationsChange = (
   };
 };
 
+// Whether the connected backend's %reel takes the lure pokes %grouper used
+// to (%groups 12.8.0). null until sync start resolves it.
+export const setDeskServesLureOnReel = (value: boolean | null) => {
+  config.deskServesLureOnReel = value;
+};
+
+export const getDeskServesLureOnReelState = (): boolean | null => {
+  return config.deskServesLureOnReel;
+};
+
 export const onDeskSupportsBucketsChange = (
   listener: () => void
 ): (() => void) => {
@@ -762,6 +776,7 @@ export function internalRemoveClient() {
   setDeskKeepsDiscoveryCursor(null);
   setDeskSupportsBotCommands(null);
   setDeskSupportsBotModels(null);
+  setDeskServesLureOnReel(null);
 }
 
 function printEndpoint(endpoint: UrbitEndpoint) {

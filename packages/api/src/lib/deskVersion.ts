@@ -113,3 +113,10 @@ export const DISCOVERY_CURSOR_MIN_GROUPS_VERSION = '12.6.0';
 
 // First %groups release with the ship-local %search index.
 export const SEARCH_MIN_GROUPS_VERSION = '12.7.0';
+
+// The first %groups release whose %reel runs the whole lure flow
+// (TLON-6761): grouper-enable is poked at %reel, and %grouper only hands its
+// old state over before it is deleted. Guarded registry entries name it as
+// their `since`. Must move in lockstep with desk/desk.docket-0's version if
+// the release number changes.
+export const LURE_ON_REEL_MIN_GROUPS_VERSION = '12.8.0';

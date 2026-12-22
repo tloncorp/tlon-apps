@@ -4,6 +4,7 @@ import {
   DeskUnsupportedError,
   getDeskServesRosterPagesState,
   getDeskSupportsAutomationsState,
+  getDeskServesLureOnReelState,
   getDeskSupportsBucketsState,
   getDeskSupportsStewardPromptsState,
   getDeskSupportsTaskRunsState,
@@ -123,6 +124,7 @@ const GUARD_FNS: Record<GuardName, () => boolean | null> = {
   deskKeepsDiscoveryCursor: () => getDeskKeepsDiscoveryCursorState(),
   deskSupportsBotCommands: () => getDeskSupportsBotCommandsState(),
   deskSupportsBotModels: () => getDeskSupportsBotModelsState(),
+  deskServesLureOnReel: () => getDeskServesLureOnReelState(),
 };
 
 // Refuses a guarded request before anything is sent once its capability is

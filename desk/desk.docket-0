@@ -4,7 +4,7 @@
     image+'https://bootstrap.urbit.org/sato.svg?v=1'
     glob-http+['https://bootstrap.urbit.org/glob-0v7.esnbf.0lqtm.3r7mg.49a13.2uaus.glob' 0v7.esnbf.0lqtm.3r7mg.49a13.2uaus]
     base+'groups'
-    version+[12 7 0]
+    version+[12 8 0]
     website+'https://tlon.io'
     license+'MIT'
 ==
