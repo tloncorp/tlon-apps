@@ -21,11 +21,19 @@ internal class MessageRow(
   private val sources: Set<String>,
   private val failed: Set<String>,
   /** Images whose own size it had to guess. */
-  private val guessed: Set<String>
+  private val guessed: Set<String>,
+  /** The hosted React views it keeps space for, by testID, and their heights in pixels. */
+  private val hosted: Map<String, Int>,
+  private val voiceMemos: Map<String, VoiceMemoState>,
+  /** Holding it opens no menu. */
+  val noMenu: Boolean
 ) {
-  /** Whether an image has since loaded or failed, which may size it differently. */
-  fun isStale(images: ImageFacts) =
-    guessed.any { images.size(it) != null } || sources.any { images.hasFailed(it) != it in failed }
+  /** Whether what it was measured with has since changed. */
+  fun isStale(facts: RowFacts) =
+    guessed.any { facts.size(it) != null } ||
+      sources.any { facts.hasFailed(it) != it in failed } ||
+      hosted.any { facts.hostedHeight(it.key) != it.value } ||
+      voiceMemos.any { facts.voiceMemo(it.key) != it.value }
 }
 
 /**
@@ -37,7 +45,7 @@ internal class MessageRowMeasurer(
   val width: Int,
   val style: RowStyle,
   val theme: RowTheme,
-  val images: ImageFacts,
+  val facts: RowFacts,
   val density: Double,
   /** The window's size in dp: an image may take up to a share of its height. */
   val windowWidth: Double,
@@ -50,7 +58,7 @@ internal class MessageRowMeasurer(
   fun measure(json: String): MessageRow {
     val row = JSONObject(json)
     val layout = RowLayout(this)
-    val (root, message) = layout.row(row)
+    val (root, message) = if (row.flag("hosted")) layout.hostedRow(row) else layout.row(row)
     val items = rounding.items(root)
     drawAhead(items)
     val frame = message?.let {
@@ -69,8 +77,11 @@ internal class MessageRowMeasurer(
       items.mapNotNull { it.image },
       frame,
       layout.sources,
-      layout.sources.filterTo(mutableSetOf()) { images.hasFailed(it) },
-      layout.guessed
+      layout.sources.filterTo(mutableSetOf()) { facts.hasFailed(it) },
+      layout.guessed,
+      layout.hosted,
+      layout.voiceMemos,
+      row.flag("noMenu") || row.flag("hosted")
     )
   }
 
@@ -112,7 +123,7 @@ internal class MessageRowMeasurer(
 internal class RowLayout(private val measurer: MessageRowMeasurer) {
   val style = measurer.style
   val theme = measurer.theme
-  val images = measurer.images
+  val images: ImageFacts = measurer.facts
   val space = style.space
   val radius = style.radius
   val texts = measurer.texts
@@ -121,8 +132,25 @@ internal class RowLayout(private val measurer: MessageRowMeasurer) {
   val sources = mutableSetOf<String>()
   val guessed = mutableSetOf<String>()
 
+  /** The hosted views and voice memos it was laid out with. */
+  val hosted = mutableMapOf<String, Int>()
+  val voiceMemos = mutableMapOf<String, VoiceMemoState>()
+
   /** Which of the row's bot cards is being laid out, from 0; taps name it. */
   var cardIndex = 0
+
+  /** A row React draws whole: the list keeps its height free. */
+  fun hostedRow(row: JSONObject): Pair<RowNode, RowNode?> {
+    val view = hostedView(ROW_PREFIX + row.getString("key"), measurer.width / measurer.density)
+    return RowNode(view.width, view.height, children = listOf(view)) to null
+  }
+
+  private fun hostedView(id: String, width: Double): RowNode {
+    val height = hosted.getOrPut(id) { measurer.facts.hostedHeight(id) }
+    return RowNode(width, height / measurer.density, content = Content.Hosted(id))
+  }
+
+  fun voiceMemoState(src: String) = voiceMemos.getOrPut(src) { measurer.facts.voiceMemo(src) }
 
   /** The row's boxes, and the message's frame in it. */
   fun row(row: JSONObject): Pair<RowNode, RowNode?> {
@@ -592,6 +620,9 @@ internal class RowLayout(private val measurer: MessageRowMeasurer) {
         return RowNode(width, pad + card.height, children = listOf(card))
       }
       "space" -> return RowNode(width, space.l)
+      // In BlockRenderer's wrapper, as the React block is: $l above and below,
+      // its own height between.
+      "hosted" -> hostedView(BLOCK_PREFIX + (block.text("key") ?: ""), innerWidth)
       "empty" -> RowNode(innerWidth, 0.0)
       else -> placeholder(block.text("label") ?: "", cardWidth)
     }
@@ -993,11 +1024,16 @@ internal class RowLayout(private val measurer: MessageRowMeasurer) {
         else -> 0
       },
       underline = run.text("link") != null,
-      strike = run.flag("strike")
+      strike = run.flag("strike"),
+      press = run.text("mention")?.let { (if (run.flag("groupMention")) "groupmention" else "mention") + "\u001f$it" }
+        ?: run.text("link")?.let { "url\u001f$it" }
     )
   }
 
-  private companion object {
-    val HEADER_SIZES = doubleArrayOf(24.0, 20.0, 16.0, 14.0, 12.0, 10.0)
+  companion object {
+    /** The testIDs of hosted React views (NativeMessageList.native.tsx), before their keys. */
+    const val ROW_PREFIX = "NativeMessageListRow:"
+    const val BLOCK_PREFIX = "NativeMessageListBlock:"
+    private val HEADER_SIZES = doubleArrayOf(24.0, 20.0, 16.0, 14.0, 12.0, 10.0)
   }
 }

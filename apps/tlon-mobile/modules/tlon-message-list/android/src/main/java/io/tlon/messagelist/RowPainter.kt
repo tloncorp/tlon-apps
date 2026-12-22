@@ -21,7 +21,7 @@ internal class Shown(val found: FoundPicture) {
 }
 
 /** Draws rows' items. Main thread only. */
-internal class RowPainter(private val density: Double, private val avatars: MessageAvatars) {
+internal class RowPainter(val density: Double, private val avatars: MessageAvatars) {
   /** What an image shows while it loads. */
   var placeholderColor = 0
 
@@ -32,6 +32,10 @@ internal class RowPainter(private val density: Double, private val avatars: Mess
   private val matrix = Matrix()
 
   private fun px(dp: Double) = (dp * density).toFloat()
+
+  /** A control's background while it is held. */
+  fun pressedFill(canvas: Canvas, item: DrawItem, color: Int) =
+    box(canvas, item.frame, color, px((item.content as Content.Tap).style.pressRadius))
 
   fun box(canvas: Canvas, frame: RectF, color: Int, radius: Float) {
     fill.color = color
@@ -88,8 +92,8 @@ internal class RowPainter(private val density: Double, private val avatars: Mess
         }
       }
       is Content.Candles -> {
-        fill.color = content.color
-        for (candle in content.rects) {
+        content.rects.forEachIndexed { index, candle ->
+          fill.color = if (index < content.played) content.playedColor else content.color
           val scale = density.toFloat()
           rect.set(candle.left * scale, candle.top * scale, candle.right * scale, candle.bottom * scale)
           rect.offset(frame.left, frame.top)
@@ -116,7 +120,7 @@ internal class RowPainter(private val density: Double, private val avatars: Mess
         fill.shader = null
       }
       // Views, or only a frame for what is in it.
-      is Content.Scroller, Content.Spinner, is Content.Fallback, is Content.Tap -> Unit
+      is Content.Scroller, Content.Spinner, is Content.Hosted, is Content.Fallback, is Content.Tap -> Unit
     }
   }
 

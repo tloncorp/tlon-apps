@@ -458,6 +458,7 @@ internal fun RowLayout.fileCard(block: JSONObject, width: Double) =
  */
 internal fun RowLayout.voiceMemo(block: JSONObject, width: Double): RowNode {
   val src = block.text("src") ?: ""
+  val (playback, expanded) = voiceMemoState(src)
   return referenceFrame(
     width,
     null,
@@ -467,9 +468,11 @@ internal fun RowLayout.voiceMemo(block: JSONObject, width: Double): RowNode {
     centered = true
   ) { inner ->
     val contentWidth = inner - space.l * 2
-    // The play button: $4xl square on $background, its icon 24dp.
+    // The play button: $4xl square on $background, its icon 24dp, or a
+    // spinner while it loads.
     val button = space.xxxxl
-    val iconSize = 24.0
+    val isLoading = playback?.status == "loading"
+    val iconSize = if (isLoading) 20.0 else 24.0
     val play = RowNode(
       button,
       button,
@@ -485,7 +488,11 @@ internal fun RowLayout.voiceMemo(block: JSONObject, width: Double): RowNode {
               iconSize,
               (button - iconSize) / 2,
               (button - iconSize) / 2,
-              Content.Icon("Play", theme.primaryText)
+              if (isLoading) {
+                Content.Spinner
+              } else {
+                Content.Icon(if (playback?.status == "playing") "Stop" else "Play", theme.primaryText)
+              }
             )
           )
         )
@@ -496,10 +503,11 @@ internal fun RowLayout.voiceMemo(block: JSONObject, width: Double): RowNode {
     var waveWidth = lineWidth
     val waveHeight = 22.0
     val duration = block.text("duration")?.let {
-      val text = texts.lay(it, TextLook(style.labelS, theme.secondaryText), lineWidth)
+      val text = texts.lay(playback?.time ?: it, TextLook(style.labelS, theme.secondaryText), lineWidth)
       waveWidth = lineWidth - 9 - text.width
       trimmed(text, style.labelS, waveWidth + 9, (waveHeight - trimmedHeight(text, style.labelS)) / 2)
     }
+    val rects = candles(block.optJSONArray("waveform")?.numbers() ?: emptyList(), waveWidth, waveHeight)
     val candles = RowNode(
       waveWidth,
       waveHeight,
@@ -513,8 +521,10 @@ internal fun RowLayout.voiceMemo(block: JSONObject, width: Double): RowNode {
           waveWidth,
           waveHeight,
           content = Content.Candles(
-            candles(block.optJSONArray("waveform")?.numbers() ?: emptyList(), waveWidth, waveHeight),
-            theme.tertiaryText
+            rects,
+            theme.tertiaryText,
+            played = (playback?.played ?: 0.0) * rects.size,
+            playedColor = theme.primaryText
           )
         )
       )
@@ -528,10 +538,22 @@ internal fun RowLayout.voiceMemo(block: JSONObject, width: Double): RowNode {
     )
     val children = mutableListOf(RowNode(contentWidth, button, space.l, space.l, children = listOf(play, wave)))
     var height = space.l + button
-    block.text("transcription")?.let {
+    val transcription = block.text("transcription")
+    if (transcription != null && expanded) {
+      val text = texts.lay(transcription, TextLook(style.labelM, theme.primaryText), contentWidth)
+      val lineHeight = text.height - style.labelM.trimTop
+      children += RowNode(
+        contentWidth,
+        lineHeight,
+        space.l,
+        height + space.l,
+        children = listOf(trimmed(text, style.labelM, 0.0, 0.0))
+      )
+      height += space.l + lineHeight
+    } else if (transcription != null) {
       val more = texts.lay("See more", TextLook(style.labelM, theme.tertiaryText), contentWidth)
       val textWidth = contentWidth - space.s - more.width
-      val text = texts.lay(it, TextLook(style.labelM, theme.primaryText), textWidth, maxLines = 1)
+      val text = texts.lay(transcription, TextLook(style.labelM, theme.primaryText), textWidth, maxLines = 1)
       // Aligned on their baselines, which for two lines of the same style puts
       // both at the top, the row keeping the space below: the text's height
       // without its top trim.

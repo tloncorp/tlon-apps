@@ -8,6 +8,7 @@ import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.PathInterpolator
 import android.widget.HorizontalScrollView
 import android.widget.ProgressBar
 
@@ -16,18 +17,22 @@ internal class RowHighlight(val start: Long, val color: Int, val radius: Float)
 
 /**
  * Draws one row, at the height it was measured to. Everything is drawn in one
- * pass, in order, but what scrolls sideways and spinners, which are views.
+ * pass, in order, but what scrolls sideways, spinners and what React draws,
+ * which are views.
  */
 internal class MessageRowView(
   context: Context,
   private val painter: RowPainter,
-  private val pictures: MessagePictures
+  private val pictures: MessagePictures,
+  /** The React views there are, by the id a row keeps their space under. */
+  private val hosted: Map<String, HostedSlot>
 ) : ViewGroup(context) {
   var row: MessageRow? = null
     set(value) {
       if (field === value) return
       val previous = field
       field = value
+      pressed = null
       contentDescription = value?.text
       placeViews(keepingScroll = previous?.key == value?.key)
       findPictures()
@@ -43,14 +48,22 @@ internal class MessageRowView(
       invalidate()
     }
 
+  /** The control being held, which its style may dim or fill. */
+  var pressed: TapGroup? = null
+    set(value) {
+      if (field === value) return
+      field = value
+      invalidate()
+    }
+
   /**
    * The row's images that have loaded. Kept here so that one on screen stays
    * drawn even if the shared store lets it go.
    */
   private var shown = emptyMap<ImageRequest, Shown>()
 
-  /** The row's scrollers and spinners, in the order they are drawn. */
-  private var views = emptyList<View>()
+  /** The row's scrollers, spinners and React views, by what they draw. */
+  private var views = emptyMap<DrawItem, View>()
   private val showImage = { request: ImageRequest -> shown[request] }
   private val hasFailed = pictures::hasFailed
 
@@ -126,25 +139,78 @@ internal class MessageRowView(
   }
 
   private fun placeViews(keepingScroll: Boolean) {
-    val scrolled = if (keepingScroll) views.filterIsInstance<RowScroller>().map { it.scrollX } else emptyList()
-    if (views.isNotEmpty()) removeAllViews()
-    val items = row?.items?.filter { it.content is Content.Scroller || it.content is Content.Spinner }
-    if (items.isNullOrEmpty()) {
-      views = emptyList()
-      return
-    }
+    val scrolled =
+      if (keepingScroll) views.values.filterIsInstance<RowScroller>().map { it.scrollX } else emptyList()
     var scroller = 0
-    views = items.map { item ->
-      val view = if (item.content is Content.Scroller) {
-        RowScroller(context, painter, item).also { it.startAt = scrolled.getOrElse(scroller++) { 0 } }
-      } else {
-        ProgressBar(context, null, android.R.attr.progressBarStyleSmall).apply {
+    val next = LinkedHashMap<DrawItem, View>()
+    for (item in row?.items.orEmpty()) {
+      when (val content = item.content) {
+        is Content.Scroller ->
+          next[item] = RowScroller(context, painter, item).also { it.startAt = scrolled.getOrElse(scroller++) { 0 } }
+        is Content.Spinner -> next[item] = ProgressBar(context, null, android.R.attr.progressBarStyleSmall).apply {
           indeterminateTintList = ColorStateList.valueOf(SPINNER_COLOR)
         }
+        is Content.Hosted -> hosted[content.id]?.let { next[item] = it }
+        else -> Unit
       }
-      addView(view)
-      view
     }
+    // A React view that stays is left in place: taking it out would end a
+    // touch on it, or its focus.
+    for (index in childCount - 1 downTo 0) {
+      if (next.values.none { it === getChildAt(index) }) removeViewAt(index)
+    }
+    views = next
+    addViews()
+  }
+
+  private fun addViews() {
+    for (view in views.values) {
+      if (view.parent === this) continue
+      (view as? HostedSlot)?.leave()
+      addView(view)
+    }
+  }
+
+  /** Takes back React views another view of this row has had since. */
+  fun reclaimHosted() {
+    if (views.values.any { it.parent !== this }) addViews()
+  }
+
+  /** A row's React views have come or gone. */
+  fun hostedChanged() {
+    if (row?.items?.any { it.content is Content.Hosted } == true) placeViews(keepingScroll = true)
+  }
+
+  // Touches, in this view's coordinates
+
+  fun isOnHosted(y: Float) =
+    views.any { (item, view) -> view is HostedSlot && y >= item.frame.top && y < item.frame.bottom }
+
+  /** The control at a point, counting the room around it that counts as it. */
+  fun control(x: Float, y: Float): DrawItem? = row?.items?.control(x, y, painter.density)
+
+  /** What a tap at a point is on: a control, else a link in the text there, else a control close by. */
+  fun tapTarget(x: Float, y: Float): String? {
+    val items = row?.items ?: return null
+    val exact = items.control(x, y, painter.density, withSlop = false)
+    if (exact != null) return (exact.content as Content.Tap).id
+    items.link(x, y, painter.density)?.let { return it }
+    for ((item, view) in views) {
+      if (view !is RowScroller || !item.frame.contains(x, y)) continue
+      item.children.link(x - item.frame.left + view.scrollX, y - item.frame.top, painter.density)?.let { return it }
+    }
+    return (control(x, y)?.content as? Content.Tap)?.id
+  }
+
+  /** PostArrival's fade, from transparent, for a row that just arrived. */
+  fun fadeIn(delay: Long, duration: Long) {
+    alpha = 0f
+    animate().alpha(1f).setStartDelay(delay).setDuration(duration).setInterpolator(EASE_IN_OUT).withLayer()
+  }
+
+  fun endFade() {
+    animate().cancel()
+    alpha = 1f
   }
 
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -152,23 +218,22 @@ internal class MessageRowView(
   }
 
   override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-    var next = 0
-    for (item in row?.items ?: return) {
-      if (item.content !is Content.Scroller && item.content !is Content.Spinner) continue
-      val view = views[next++]
+    for ((item, view) in views) {
       val frame = item.frame
       view.measure(
         MeasureSpec.makeMeasureSpec(frame.width().toInt(), MeasureSpec.EXACTLY),
         MeasureSpec.makeMeasureSpec(frame.height().toInt(), MeasureSpec.EXACTLY)
       )
-      view.layout(frame.left.toInt(), frame.top.toInt(), frame.right.toInt(), frame.bottom.toInt())
+      // React pads its view to the column itself.
+      val left = if (view is HostedSlot) 0 else frame.left.toInt()
+      val right = if (view is HostedSlot) width else frame.right.toInt()
+      view.layout(left, frame.top.toInt(), right, frame.bottom.toInt())
     }
   }
 
   override fun dispatchDraw(canvas: Canvas) {
     val row = row ?: return
     drawHighlight(canvas, row)
-    var nextView = 0
     var group: TapGroup? = null
     var layer = -1
     for (item in row.items) {
@@ -177,18 +242,21 @@ internal class MessageRowView(
         layer = -1
         group = item.group
         // Faded as one, as a View's opacity composites what is in it.
-        val opacity = group?.tap?.opacity ?: 1.0
+        val held = if (group != null && group === pressed) group.tap.style.pressOpacity else null
+        val opacity = (group?.tap?.opacity ?: 1.0) * (held ?: 1f)
         if (opacity < 1) {
           layer = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (opacity * 255).toInt())
         }
       }
-      val view = if (item.content is Content.Scroller || item.content is Content.Spinner) views[nextView++] else null
+      val view = views[item]?.takeIf { it.parent === this }
       if (item.unlessLoaded != null && !pictures.hasFailed(item.unlessLoaded)) continue
       val clip = item.clip
       if (clip != null) {
         canvas.save()
         painter.clip(canvas, clip.rect, clip.radius)
       }
+      val fill = (item.content as? Content.Tap)?.style?.pressFill
+      if (fill != null && item.group === pressed) painter.pressedFill(canvas, item, fill)
       if (view != null) drawChild(canvas, view, drawingTime) else painter.draw(canvas, item, showImage, hasFailed)
       if (clip != null) canvas.restore()
     }
@@ -208,6 +276,8 @@ internal class MessageRowView(
   }
 
   private companion object {
+    // react-native-ease's easeInOut.
+    val EASE_IN_OUT = PathInterpolator(0.42f, 0f, 0.58f, 1f)
     const val HIGHLIGHT_HOLD_MS = 3000L
     const val HIGHLIGHT_FADE_MS = 2000L
 

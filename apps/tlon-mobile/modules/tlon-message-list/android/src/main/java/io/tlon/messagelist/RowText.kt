@@ -19,7 +19,26 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** A text laid out, with its size in dp. */
-internal class RowText(val layout: Layout, val width: Double, val height: Double)
+internal class RowText(val layout: Layout, val width: Double, val height: Double) {
+  /** What a link or mention at a point in the text opens, in pixels from its top left. */
+  fun press(x: Float, y: Float): String? {
+    val text = layout.text as? Spanned ?: return null
+    if (y < 0 || y >= layout.height) return null
+    val line = layout.getLineForVertical(y.toInt())
+    if (x < layout.getLineLeft(line) || x > layout.getLineRight(line)) return null
+    // The offset is the nearest gap between characters; the one touched is on
+    // either side of it.
+    val nearest = layout.getOffsetForHorizontal(line, x)
+    val isBefore = (x < layout.getPrimaryHorizontal(nearest)) != layout.isRtlCharAt(nearest)
+    val touched = (if (isBefore) nearest - 1 else nearest).coerceIn(layout.getLineStart(line), text.length)
+    return text.getSpans(touched, touched + 1, Press::class.java).firstOrNull {
+      text.getSpanStart(it) <= touched && touched < text.getSpanEnd(it)
+    }?.id
+  }
+
+  /** Marks a run that opens something when tapped. */
+  class Press(val id: String)
+}
 
 /** One entry of the type ramp (NativeTextStyle), in dp; no line height is the font's own. */
 internal class TextStyle(
@@ -51,7 +70,9 @@ internal class TextLook(
   val italic: Boolean = false,
   val background: Int = 0,
   val underline: Boolean = false,
-  val strike: Boolean = false
+  val strike: Boolean = false,
+  /** What tapping it opens: "<kind><US><value>". */
+  val press: String? = null
 )
 
 internal enum class TextAlign { START, CENTER, RIGHT }
@@ -130,6 +151,7 @@ internal class TextMeasurer(private val density: Double, fontScale: Double) {
     Dress(look).updateDrawState(paint)
     val spannable = SpannableString(text)
     lineHeight(look.style)?.let { spannable.setSpan(it, 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
+    look.press?.let { spannable.setSpan(RowText.Press(it), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
     return lay(spannable, paint, maxWidth, maxLines, ellipsize, align, stretch, balanced)
   }
 
@@ -147,6 +169,7 @@ internal class TextMeasurer(private val density: Double, fontScale: Double) {
       text.append(string)
       text.setSpan(Dress(look), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
       lineHeight(look.style)?.let { text.setSpan(it, start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+      look.press?.let { text.setSpan(RowText.Press(it), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
     }
     val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
     runs.firstOrNull()?.let { Dress(it.second).updateMeasureState(paint) }

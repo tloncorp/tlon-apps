@@ -49,7 +49,7 @@ internal sealed interface Content {
   ) : Content
 
   /** A waveform, in the node's own unrounded coordinates. */
-  class Candles(val rects: List<RectF>, val color: Int) : Content
+  class Candles(val rects: List<RectF>, val color: Int, val played: Double, val playedColor: Int) : Content
 
   /** A border drawn inside the frame. */
   class Ring(val color: Int, val width: Double, val radius: Double) : Content
@@ -63,6 +63,9 @@ internal sealed interface Content {
   class Scroller(val contentWidth: Double) : Content
 
   object Spinner : Content
+
+  /** Space for the React view with this testID, which is placed over it. */
+  class Hosted(val id: String) : Content
 
   /** Its subtree is drawn only once the image at `src` has failed to load. */
   class Fallback(val src: String) : Content

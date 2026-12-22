@@ -1,5 +1,6 @@
 package io.tlon.messagelist
 
+import android.view.View
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -7,8 +8,8 @@ import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 
 /**
- * The iOS module's interface, as far as Android goes: drawing the rows,
- * scrolling and holding the reader's place. The app's chats don't use it yet
+ * The iOS module's interface, but for the message menu: on Android a held
+ * message opens the app's own overlay. The app's chats don't use it yet
  * (isNativeMessageListAvailable).
  */
 class TlonMessageListModule : Module() {
@@ -20,7 +21,12 @@ class TlonMessageListModule : Module() {
         "onStartReached",
         "onEndReached",
         "onVisibleRowsChange",
-        "onLayoutReport"
+        "onLayoutReport",
+        "onPressRow",
+        "onPressCard",
+        "onPressControl",
+        "onLongPressRow",
+        "onScrubVoiceMemo"
       )
 
       Prop("rowsJson") { view: TlonMessageListView, json: String ->
@@ -63,6 +69,22 @@ class TlonMessageListModule : Module() {
         view.fontScale = scale
       }
 
+      Prop("keyboardOpenedOffset") { view: TlonMessageListView, offset: Float? ->
+        view.keyboardOpenedOffset = offset
+      }
+
+      Prop("rowTapsHandled") { view: TlonMessageListView, handled: Boolean ->
+        view.rowTapsHandled = handled
+      }
+
+      Prop("arrivals") { view: TlonMessageListView, arrivals: List<MessageListArrivalRecord> ->
+        view.arrivals = arrivals.associate { it.key to (it.delay.toLong() to it.duration.toLong()) }
+      }
+
+      Prop("voiceMemo") { view: TlonMessageListView, memo: MessageListVoiceMemoRecord? ->
+        view.setVoiceMemo(memo?.let { VoiceMemoPlayback(it.src, it.status, it.played, it.time) })
+      }
+
       Prop("initialAnchor") { view: TlonMessageListView, anchor: MessageListAnchorRecord? ->
         view.initialAnchor = anchor?.let { MessageListAnchor(it.key, it.position == "center") }
       }
@@ -80,8 +102,51 @@ class TlonMessageListModule : Module() {
       AsyncFunction("scrollToKey") { view: TlonMessageListView, key: String, position: String, animated: Boolean ->
         view.scrollToKey(key, position == "center", animated)
       }.runOnQueue(Queues.MAIN)
+
+      AsyncFunction("jumpToNewest") { view: TlonMessageListView ->
+        view.jumpToNewest()
+      }.runOnQueue(Queues.MAIN)
+
+      AsyncFunction("holdForSend") { view: TlonMessageListView, hold: Boolean ->
+        view.holdForSend(hold)
+      }.runOnQueue(Queues.MAIN)
+
+      // The React content the list places in its rows. React counts these
+      // alone as its children, not the views the list is made of.
+      GroupView<TlonMessageListView> {
+        AddChildView { list: TlonMessageListView, child: View, index -> list.addReactChild(child, index) }
+        GetChildCount { list -> list.reactChildCount }
+        GetChildViewAt { list, index -> list.reactChildAt(index) }
+        RemoveChildViewAt { list, index -> list.removeReactChildAt(index) }
+        RemoveChildView { list, child: View -> list.removeReactChild(child) }
+      }
     }
   }
+}
+
+class MessageListArrivalRecord : Record {
+  @Field
+  val key: String = ""
+
+  @Field
+  val delay: Double = 0.0
+
+  @Field
+  val duration: Double = 0.0
+}
+
+class MessageListVoiceMemoRecord : Record {
+  @Field
+  val src: String = ""
+
+  @Field
+  val status: String? = null
+
+  @Field
+  val played: Double = 0.0
+
+  @Field
+  val time: String? = null
 }
 
 class MessageListAnchorRecord : Record {
