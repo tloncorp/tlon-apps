@@ -123,6 +123,19 @@
       (expect !>(!=(id:(snag 0 lines) id:(snag 1 lines))))
       (expect !>(=(~ (queued:observe bowl cleared cleared))))
   ==
+++  test-size-recovery-requires-a-size-rejection-in-this-turn
+  =/  plan  *lcm-plan:h
+  =.  checkpoint.plan  checkpoint.plan(input 250.000)
+  =/  input=event:h  [%input-received [0v1 [%poke ~zod] ~ ~ ~2026.9.17 [%user 'hi']]]
+  =/  rejected=event:h  [%llm-failed 1 'context_length_exceeded']
+  =/  info
+    |=  prior=(list event:h)
+    (compaction-info:observe [[%lcm-planned 2 plan] prior] 2)
+  ;:  weld
+      (expect-eq !>(['threshold' 250.000]) !>((info ~[input])))
+      (expect-eq !>(['size_recovery' 250.000]) !>((info ~[rejected input])))
+      (expect-eq !>(['threshold' 250.000]) !>((info ~[input rejected])))
+  ==
 ++  test-joined-input-and-fallback-keep-the-summary-plan
   =/  input=admitted-input:h  [0v1 [%poke ~zod] ~ ~ ~2026.9.17 [%user 'hi']]
   =/  plan  *lcm-plan:h
