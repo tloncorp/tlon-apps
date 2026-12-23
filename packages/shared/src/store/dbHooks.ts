@@ -14,6 +14,7 @@ import { isMatch, pick } from 'lodash';
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 
 import * as db from '../db';
+import { loadPlanetRun } from './virtualBots';
 import { GroupedChats } from '../db/types';
 import * as logic from '../logic';
 import {
@@ -164,14 +165,43 @@ export const useSettings = () => useSettingsQuery();
 export const useContextLensRun = ({
   botShip,
   lensId,
+  enabled = true,
 }: {
   botShip: string;
   lensId: string;
+  enabled?: boolean;
 }) => {
   const deps = useKeyFromQueryDeps(db.getContextLensRun);
-  return useQuery({
-    queryKey: ['contextLensRun', deps, botShip, lensId],
-    queryFn: () => db.getContextLensRun({ botShip, lensId }),
+  const local = api.isPlanetRun(lensId);
+  return useQuery<db.ContextLensRun | null>({
+    queryKey: local
+      ? [
+          'planetRun',
+          api.getCurrentUserId(),
+          api.getClientGeneration(),
+          botShip,
+          lensId,
+        ]
+      : ['contextLensRun', deps, botShip, lensId],
+    queryFn: () =>
+      local
+        ? loadPlanetRun(botShip, lensId)
+        : db.getContextLensRun({ botShip, lensId }),
+    enabled: Boolean(enabled && botShip && lensId),
+    ...(local
+      ? {
+          gcTime: 0,
+          retry: false,
+          refetchInterval: (snapshot) =>
+            // Check the current access epoch while an inspector stays
+            // open, including revocations made on another device.
+            snapshot.state.error || !snapshot.state.data
+              ? false
+              : snapshot.state.data.complete
+                ? 15000
+                : 2500,
+        }
+      : {}),
   });
 };
 

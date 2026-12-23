@@ -13,6 +13,23 @@
 ::  Keep room for new work even on models with very large windows.
 ++  tail-budget
   |=(window=@ud (min 32.000 (div (input-budget window) 3)))
+::  +shared-history: a workspace can change speakers between turns.
+::  Keep the visible dialogue. Only the current turn can continue its
+::  tool exchange. No tool arguments, raw results or continuations from
+::  an earlier turn enter a later speaker's context or a group summary.
+::  The original journal stays intact for replay and owner inspection.
+::
+++  shared-history
+  |=  [items=(list item:h) working=?]
+  ^+  items
+  =.  items  (flop items)
+  =|  kept=(list item:h)
+  |-  ^+  kept
+  ?~  items  kept
+  =*  it  i.items
+  =?  kept  |(working ?=(%user -.it) &(?=(%assistant -.it) =(~ calls.it)))
+    [it kept]
+  $(items t.items, working &(working !?=(%user -.it)))
 ++  source-hash
   |=  [view=view:h count=@ud]
   (sham [summary.view (scag count items.view)])

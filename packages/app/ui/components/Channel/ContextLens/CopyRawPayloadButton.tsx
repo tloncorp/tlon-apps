@@ -1,4 +1,5 @@
-import { Icon, Pressable, useCopy } from '@tloncorp/ui';
+import { LensButton } from './LensButton';
+import { Icon, useCopy } from '@tloncorp/ui';
 import { useMemo } from 'react';
 import { SizableText, XStack } from 'tamagui';
 
@@ -25,7 +26,7 @@ export function CopyRawPayloadButton({ payload }: { payload: unknown }) {
   }
 
   return (
-    <Pressable
+    <LensButton
       onPress={doCopy}
       cursor="pointer"
       borderWidth={1}
@@ -46,6 +47,6 @@ export function CopyRawPayloadButton({ payload }: { payload: unknown }) {
           {didCopy ? 'Copied' : 'Copy raw'}
         </SizableText>
       </XStack>
-    </Pressable>
+    </LensButton>
   );
 }

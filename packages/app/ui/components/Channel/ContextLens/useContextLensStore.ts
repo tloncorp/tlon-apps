@@ -6,18 +6,22 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform } from 'react-native';
 import create from 'zustand';
 
+import { useCurrentUserId } from '../../../contexts/appDataContext';
 import { channelHasPosts } from '../../../utils/channelUtils';
 import {
   type ContextLensGatewayConfig,
   fetchRecentContextLensEvents,
   streamContextLensEvents,
 } from './gatewayClient';
-import { getContextLensStamp } from './lensPost';
+import { getOwnContextLensStamp } from './lensPost';
+import { useConversationRunIndex } from './useConversationRunIndex';
+import { useConversationComputingState } from '../useConversationComputingState';
 import {
   type ContextLensEvent,
   type ContextLensSelectedMessage,
   type LensStreamState,
   isContextLensEventActive,
+  runIdentity,
 } from './types';
 
 const MAX_EVENTS = 160;
@@ -28,7 +32,7 @@ function eventKey(event: ContextLensEvent) {
     event.seq,
     event.at,
     event.phase,
-    event.lens.lensId,
+    runIdentity(event),
     event.detail?.toolCallCount ?? '',
     event.detail?.toolName ?? '',
   ].join(':');
@@ -223,11 +227,8 @@ export function useContextLensEvents(): LensStreamState {
   );
 }
 
-// Match a live gateway event to a channel. Live events don't carry the bot
-// ship, so for DM matching resolve it from the synced rows when available;
-// before a %context-lens row has synced for a new lensId, fall back to the
-// channel id itself (a DM channel id is the bot ship). Ignored for group
-// matching, which keys off the conversation nest.
+// Anonymous gateway events cannot establish a DM counterpart. Presence
+// and the owner read model cover local runs before a reply lands.
 export function liveEventMatchesChannel(
   event: ContextLensEvent,
   channelId: string,
@@ -238,7 +239,9 @@ export function liveEventMatchesChannel(
       chatType: event.lens.chatType,
       conversationId: event.lens.triggerDetails?.conversationId ?? null,
     },
-    botShipByLensId?.get(event.lens.lensId) ?? channelId,
+    event.botShip ??
+      event.lens.botShip ??
+      botShipByLensId?.get(event.lens.lensId),
     channelId
   );
 }
@@ -247,7 +250,8 @@ export function useContextLensRuns(events: ContextLensEvent[]) {
   return useMemo(() => {
     const latestByLens = new Map<string, ContextLensEvent>();
     for (const event of events) {
-      latestByLens.set(event.lens.lensId, event);
+      if (!event.lens.lensId.startsWith('virtual-'))
+        latestByLens.set(runIdentity(event), event);
     }
     return [...latestByLens.values()].sort((left, right) => right.at - left.at);
   }, [events]);
@@ -255,13 +259,38 @@ export function useContextLensRuns(events: ContextLensEvent[]) {
 
 export function useContextLensController(params?: {
   channel?: db.Channel | null;
+  threadId?: string;
+  isNarrow?: boolean;
 }) {
-  const { data: ownedBotShips } = store.useContextLensBotShips();
-  const contextLensAvailable = useContextLensAvailable(
-    params?.channel,
-    ownedBotShips
+  const { data: syncedShips } = store.useContextLensBotShips();
+  const owner = useCurrentUserId();
+  const localShips = store.useVirtualBotIds(owner);
+  const ownedBotShips = useMemo(
+    () =>
+      localShips?.length
+        ? [...new Set([...(syncedShips ?? []), ...localShips])]
+        : syncedShips,
+    [localShips, syncedShips]
   );
+  const channelId = params?.channel?.id;
+  const participants = store.useWorkspaceBots(owner, channelId);
+  const available = useContextLensAvailable(params?.channel, ownedBotShips);
+  const contextLensAvailable =
+    available ||
+    Boolean(participants?.some((bot) => localShips?.includes(bot.id)));
   const [open, setOpen] = useState(false);
+  const localRuns = useConversationRunIndex(
+    channelId,
+    params?.threadId,
+    contextLensAvailable && open && !params?.isNarrow
+  );
+  const activity = useConversationComputingState(
+    channelId ?? '',
+    params?.threadId,
+    localRuns.activity
+  );
+
+  const [inspection, setInspection] = useState(0);
   const [selectedContextLensMessage, setSelectedContextLensMessage] =
     useState<ContextLensSelectedMessage | null>(null);
   const contextLensStream = useContextLensEvents();
@@ -279,7 +308,9 @@ export function useContextLensController(params?: {
     );
   }, [contextLensRuns, params?.channel?.id]);
   const contextLensActive =
-    contextLensAvailable && scopedRuns.some(isContextLensEventActive);
+    contextLensAvailable &&
+    (scopedRuns.some(isContextLensEventActive) ||
+      !!activity?.ships.some((bot) => ownedBotShips?.includes(bot.ship)));
 
   useEffect(() => {
     if (!contextLensAvailable && open) {
@@ -294,20 +325,31 @@ export function useContextLensController(params?: {
     setOpen((wasOpen) => !wasOpen);
   }, [open]);
 
+  const inspectThinking = useCallback(() => {
+    setSelectedContextLensMessage(null);
+    // The user explicitly asked to follow current work. Leave a pinned
+    // run and bring the current responders back into view.
+    setInspection((value) => value + 1);
+    setOpen(true);
+  }, []);
+
   const clearSelectedContextLensMessage = useCallback(() => {
     setSelectedContextLensMessage(null);
   }, []);
 
-  const inspectContextLensPost = useCallback((post: db.Post) => {
-    const stamp = getContextLensStamp(post);
-    setSelectedContextLensMessage({
-      id: post.id,
-      authorId: post.authorId,
-      channelId: post.channelId,
-      lensId: stamp?.lensId ?? null,
-      botShip: stamp?.botShip ?? null,
-    });
-  }, []);
+  const inspectContextLensPost = useCallback(
+    (post: db.Post) => {
+      const stamp = getOwnContextLensStamp(post, ownedBotShips ?? []);
+      setSelectedContextLensMessage({
+        id: post.id,
+        authorId: post.authorId,
+        channelId: post.channelId,
+        lensId: stamp?.lensId ?? null,
+        botShip: stamp?.botShip ?? null,
+      });
+    },
+    [ownedBotShips]
+  );
 
   const openContextLensForPost = useCallback(
     (post: db.Post) => {
@@ -319,11 +361,17 @@ export function useContextLensController(params?: {
 
   return {
     ownedBotShips,
+    localRuns,
+    inspection,
+    inspectThinking,
     contextLensAvailable,
     contextLensOpen: contextLensAvailable && open,
     contextLensActive,
     contextLensStream,
-    selectedContextLensMessage,
+    selectedContextLensMessage:
+      selectedContextLensMessage?.channelId === channelId
+        ? selectedContextLensMessage
+        : null,
     toggleContextLens,
     clearSelectedContextLensMessage,
     inspectContextLensPost,

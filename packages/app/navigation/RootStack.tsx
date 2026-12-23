@@ -32,6 +32,7 @@ import { BotPromptFileScreen } from '../features/settings/BotPromptFileScreen';
 import { BotPromptFilesScreen } from '../features/settings/BotPromptFilesScreen';
 import { BotProviderListSettingsScreen } from '../features/settings/BotProviderListSettingsScreen';
 import { SecureVaultScreen } from '../features/settings/SecureVaultScreen';
+import { PlanetBotsScreen } from '../features/settings/PlanetBotsScreen';
 import { BotSettingsScreen } from '../features/settings/BotSettingsScreen';
 import { BotShipListSettingsScreen } from '../features/settings/BotShipListSettingsScreen';
 import { EditProfileScreen } from '../features/settings/EditProfileScreen';
@@ -209,6 +210,11 @@ function RootStackContent() {
         name="ManageAccount"
         component={ManageAccountScreen}
         options={{ gestureEnabled: false }}
+      />
+      <Root.Screen
+        name="PlanetBots"
+        component={PlanetBotsScreen}
+        options={nativeHeaderScreenOptions}
       />
       <Root.Screen
         name="BotSettings"

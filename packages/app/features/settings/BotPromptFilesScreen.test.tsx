@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   botShips: [] as string[],
 }));
 
+vi.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
 vi.mock('@tloncorp/api', () => {
   class PromptsUnsupportedError extends Error {}
   class DeskUnsupportedError extends Error {}
@@ -28,6 +29,21 @@ vi.mock('@tloncorp/api', () => {
   };
 });
 vi.mock('@tloncorp/shared/store', () => ({
+  useVirtualBots: () => ({
+    query: {
+      data: {
+        bots: [
+          {
+            id: '~scout',
+            nickname: 'Scout',
+            prompts: { 'MEMORY.md': 'Use British spelling.' },
+          },
+        ],
+      },
+      isPending: false,
+    },
+    save: vi.fn(),
+  }),
   useOwnBot: () => ({
     botId: null,
     hasBot: false,
@@ -73,7 +89,7 @@ beforeEach(() => {
   };
 });
 
-async function render(params?: { botShip?: string }) {
+async function render(params?: { botShip?: string; native?: boolean }) {
   let tree!: ReactTestRenderer;
   await act(async () => {
     tree = create(
@@ -175,4 +191,25 @@ describe('BotPromptFilesScreen', () => {
       }),
     ]);
   });
+});
+
+it('lists every native prompt, including empty files, with the selected identity', async () => {
+  const tree = await render({ botShip: '~scout', native: true });
+  expect(view(tree).title).toBe('Scout · System Prompts');
+  expect(rows(tree).map((row: { key: string }) => row.key)).toEqual([
+    'AGENTS.md',
+    'SOUL.md',
+    'IDENTITY.md',
+    'USER.md',
+    'MEMORY.md',
+    'TOOLS.md',
+    'BOOTSTRAP.md',
+  ]);
+  rows(tree)[4].onPress();
+  expect(mocks.navigate).toHaveBeenCalledWith('BotPromptFile', {
+    botShip: '~scout',
+    native: true,
+    name: 'MEMORY.md',
+  });
+  expect(mocks.botShips).toEqual([]);
 });

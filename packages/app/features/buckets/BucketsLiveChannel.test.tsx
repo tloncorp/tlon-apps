@@ -11,6 +11,7 @@ import { BucketsLiveChannel } from './BucketsLiveChannel';
 import { BucketsLiveFile } from './BucketsLiveFile';
 
 const mocks = vi.hoisted(() => ({
+  share: vi.fn(),
   canEdit: true,
   showToast: vi.fn(),
   deleteEntry: vi.fn().mockResolvedValue(undefined),
@@ -39,7 +40,16 @@ vi.mock('@react-navigation/native', async () => {
     },
   };
 });
-vi.mock('@tloncorp/api', () => ({ isBotUserId: () => false }));
+vi.mock('@tloncorp/api', () => ({
+  isBotUserId: () => false,
+  supportsVirtualBots: () => true,
+}));
+vi.mock('./ShareBucketFileSheet', () => ({
+  ShareBucketFileSheet: (props: unknown) => {
+    mocks.share(props);
+    return null;
+  },
+}));
 vi.mock('@tloncorp/shared', () => ({
   useChannel: () => ({ data: { id: 'buckets/~zod/test' } }),
 }));
@@ -194,6 +204,7 @@ function stackPane() {
     items: { name: string }[];
     showBreadcrumb?: boolean;
     onOpenItem: (item: object) => void;
+    onShareItem: (item: object) => void;
   };
 }
 
@@ -254,6 +265,19 @@ describe('BucketsLiveChannel on the narrow layout', () => {
       })
     );
     expect(stackPane().currentFolder).toBeUndefined();
+  });
+
+  it('selects a discrete file for sharing without requesting storage credentials', () => {
+    const navigation = navigationMock();
+    render(navigation, 1);
+    act(() => stackPane().onShareItem(stackPane().items[0]));
+    expect(mocks.readGrant).not.toHaveBeenCalled();
+    expect(mocks.share.mock.calls.at(-1)?.[0]).toMatchObject({
+      sourceChannelId: 'buckets/~zod/files',
+      entry: { name: 'notes.txt', id: 2 },
+    });
+    expect(mocks.share.mock.calls.at(-1)?.[0].entry).not.toHaveProperty('file');
+    expect(navigation.dispatch).not.toHaveBeenCalled();
   });
 
   it('pushes a file rather than previewing it in place', () => {

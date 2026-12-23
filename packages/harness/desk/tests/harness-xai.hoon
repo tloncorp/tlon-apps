@@ -160,6 +160,35 @@
       ==
       [0 0]
   ==
+++  test-subscription-only-version-survives-virtual-routing
+  =/  cfg  *config:h
+  =.  url.cfg  xai-url:auth
+  =.  headers.cfg
+    :~  ['x-grok-client-version' 'stale']  ['X-Grok-Client-Version' 'override']
+        ['Authorization' 'stale']  ['ChatGPT-Account-Id' 'private']
+    ==
+  =/  tag  ['x-grok-client-version' grok-version:auth]
+  =/  normal  (request-headers:auth keys:done cfg 'OPAQUE_ACCESS')
+  =/  expected  ~[['authorization' 'Bearer OPAQUE_ACCESS'] tag]
+  =/  run
+    |=  path=wire
+    =/  req=http-card:renew  request
+    =.  wire.req  path
+    =.  header-list.request.req  normal
+    =/  filtered  (filter:oa ~[req] *state:renew keys:done (add now ~s15) 'xai')
+    =/  sent=http-card:renew  ;;(http-card:renew (snag 0 cards.filtered))
+    header-list.request.sent
+  %-  expect
+  !>  ?&  (stable-version:auth grok-version:auth)
+          =(expected normal)
+          =(expected (run /llm/run/1/turn))
+          =(expected (run /moon/~nec/llm/run/1/turn))
+          =(expected (run /room/0v1/llm/run/1/turn))
+          =(~[tag] (headers:auth ~ xai-models:auth ~))
+          =(~ (headers:auth ~ 'https://api.x.ai/v1/chat/completions' ~))
+          =(~ (headers:auth ~ device-url:auth ~))
+          =(~ (grok-headers:auth 'https://cli-chat-proxy.grok.com.example/v1/responses' ~))
+      ==
 ++  test-renewal-coalesces-and-rotates-only-xai-credentials
   =/  req=http-card:renew  request
   =/  keys  (~(put by keys:done) 'openai-device' 'KEEP_OPENAI')
@@ -181,7 +210,7 @@
       (expect-eq !>('KEEP_OPENAI') !>((key:auth keys.out 'openai-device')))
       (expect-eq !>('FRESH') !>((key:auth keys.out 'xai-device')))
       (expect-eq !>('ROTATED') !>((key:auth keys.out 'xai-refresh')))
-      (expect-eq !>(~[['authorization' 'Bearer FRESH']]) !>(header-list.request.sent))
+      (expect-eq !>(~[['authorization' 'Bearer FRESH'] ['x-grok-client-version' grok-version:auth]]) !>(header-list.request.sent))
       (expect-eq !>(~) !>(waiting.oauth.out))
   ==
 ++  test-xai-renewal-does-not-touch-api-or-openai-requests

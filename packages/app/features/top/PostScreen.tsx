@@ -96,6 +96,7 @@ function PostScreenContent({
     navigateToContextLensRun,
   } = useChannelNavigation({
     channelId: channelId,
+    threadId: postId,
   });
 
   const currentUserId = useCurrentUserId();

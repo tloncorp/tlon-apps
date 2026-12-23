@@ -40,4 +40,13 @@
             ==
       !>((~(got by p.body) 'totals'))
   ==
+++  test-only-the-current-utc-month-rolls-into-a-bot
+  =/  room=month-usage:h  [~2026.12.1 [23 8]]
+  =/  earlier  (collect:ledger room november ~2026.12.12)
+  =/  current  (collect:ledger november room ~2026.12.12)
+  =/  later  (collect:ledger current room ~2026.12.16)
+  %-  expect
+  !>  ?&  =(room earlier)  =(room current)  =([46 16] usage.later)
+          =((summary:ledger later ~2026.12.16) (summary:ledger later ~2026.12.16..19.42.31))
+      ==
 --

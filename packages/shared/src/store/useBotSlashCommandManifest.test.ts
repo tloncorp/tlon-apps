@@ -326,6 +326,127 @@ describe('resolveBotManifestShipId', () => {
   });
 });
 
+function localCommands(names: string[]) {
+  return names.map((name) => ({
+    name,
+    ownerOnly: true,
+    description: 'Do not use this description',
+    hint: 'Hidden',
+  }));
+}
+
+test('owner controls come from the local roster and stay in the exact DM', () => {
+  const manifest = selectBotSlashCommandManifest({
+    enabled: true,
+    virtual: true,
+    botInfo: claim('openclaw'),
+    channelType: 'dm',
+    published: localCommands([
+      'memory',
+      'private',
+      'global',
+      'forget-global',
+      'work',
+      'focus',
+      'pending',
+      'approve',
+      'deny',
+      'owner-listen',
+      'zdr',
+      'proactive',
+      'revoke',
+      'ban',
+      'unban',
+    ]),
+  });
+  const commands = manifest?.commands.map((x) => x.command);
+  expect(commands).toEqual(
+    expect.arrayContaining([
+      '/memory',
+      '/private',
+      '/global',
+      '/forget-global',
+      '/work',
+      '/focus',
+      '/pending',
+      '/approve',
+      '/deny',
+      '/owner-listen',
+      '/zdr',
+      '/proactive',
+    ])
+  );
+  for (const command of ['/ban', '/unban', '/revoke'])
+    expect(commands).not.toContain(command);
+  expect(
+    selectBotSlashCommandManifest({
+      enabled: true,
+      virtual: true,
+      channelType: 'chat',
+    })
+  ).toBeNull();
+  const foreign = selectBotSlashCommandManifest({
+    enabled: true,
+    botInfo: claim('harness'),
+    channelType: 'dm',
+  });
+  expect(foreign?.commands.some((x) => x.command === '/global')).toBe(false);
+});
+
+test('filters each local menu by its current grants, including an authoritative empty list', () => {
+  const dm = { enabled: true, virtual: true, channelType: 'dm' as const };
+  const pick = (published?: string[] | null) =>
+    selectBotSlashCommandManifest({
+      ...dm,
+      published: published && localCommands(published),
+    })?.commands.map((c) => c.command);
+  expect(pick(['work', 'help', 'bogus'])).toEqual(['/help', '/work']);
+  expect(pick(['help'])).toEqual(['/help']);
+  expect(pick([])).toBeUndefined();
+  expect(pick(['bogus'])).toBeUndefined();
+  expect(pick(null)).not.toContain('/work');
+  expect(pick()).toContain('/help');
+  expect(
+    selectBotSlashCommandManifest({
+      ...dm,
+      channelType: 'chat',
+      published: localCommands(['work']),
+    })
+  ).toBeNull();
+  expect(
+    selectBotSlashCommandManifest({
+      ...dm,
+      virtual: false,
+      published: localCommands(['work']),
+    })
+  ).toBe(staticOpenclaw);
+});
+
+test('local commands require a valid owner list and keep the app labels', () => {
+  const dm = { enabled: true, virtual: true, channelType: 'dm' as const };
+  const [one] = localCommands(['help']);
+  const published = localCommands(['help']);
+  const chosen = selectBotSlashCommandManifest({ ...dm, published });
+  expect(chosen?.commands.map((option) => option.command)).toEqual(['/help']);
+  expect(JSON.stringify(chosen)).not.toContain('Do not use this description');
+  expect(JSON.stringify(chosen)).not.toContain('Hidden');
+  for (const bad of [
+    [one, one],
+    localCommands(['help\n/send']),
+    [{ ...one, ownerOnly: false }],
+    [null],
+    Array(65).fill(one),
+    one,
+  ]) {
+    expect(
+      selectBotSlashCommandManifest({
+        ...dm,
+        published: bad as typeof published,
+      })
+    ).toBeNull();
+  }
+});
+
 describe('botOwnership', () => {
   const TRUSTED = '~fallyt-linpex';
   const base = {

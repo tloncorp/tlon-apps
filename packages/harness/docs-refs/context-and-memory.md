@@ -4,6 +4,9 @@ Harness keeps full conversation history, summarizes older exchanges for the
 model, and lets you pin notes that stay in context. Search and summaries link
 back to the event log.
 
+See [Virtual Tlonbots](virtual-bots.md) for owner defaults, separate bot
+memories, live project grants and the lifetime of individual conversations.
+
 ## Hierarchy and model settings
 
 `harness-lcm` stores immutable nodes with either original event addresses or

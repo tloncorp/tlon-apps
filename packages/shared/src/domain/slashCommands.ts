@@ -597,6 +597,112 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
   },
 ];
 
+// This is selected only from the owner's local Harness roster. A contact
+// claiming "harness" must never acquire the planet's private controls.
+export const VIRTUAL_BOT_MANIFEST: SlashCommandManifest = {
+  agent: 'harness',
+  commands: [
+    ...HARNESS_RUNTIME_COMMANDS.filter(({ command }) =>
+      [
+        '/help',
+        '/status',
+        '/model',
+        '/models',
+        '/context',
+        '/compact',
+        '/new',
+        '/stop',
+      ].includes(command)
+    ),
+    {
+      command: '/memory',
+      title: 'Private memory',
+      subtitle: 'Search this bot’s memory or turn it on or off',
+      priority: 8,
+    },
+    {
+      command: '/remember',
+      title: 'Remember',
+      subtitle: 'Save a private memory for this bot',
+      priority: 9,
+    },
+    {
+      command: '/forget',
+      title: 'Forget',
+      subtitle: 'Remove one private memory by name',
+      priority: 10,
+    },
+    {
+      command: '/global',
+      title: 'Remember for all bots',
+      subtitle: 'Save an owner default with a name and value',
+      priority: 13,
+    },
+    {
+      command: '/private',
+      title: 'Remember for this bot',
+      subtitle: 'Save a fact for this bot alone',
+      priority: 14,
+    },
+    {
+      command: '/forget-global',
+      title: 'Forget for all bots',
+      subtitle: 'Remove an owner default by name',
+      priority: 15,
+    },
+    {
+      command: '/focus',
+      title: 'Focus',
+      subtitle: 'Discuss an authorized item or return with /focus dm',
+      priority: 16,
+    },
+    {
+      command: '/pending',
+      title: 'Pending change',
+      subtitle: 'Review the change waiting in this DM',
+      priority: 17,
+    },
+    {
+      command: '/approve',
+      title: 'Approve change',
+      subtitle: 'Include the code from the review',
+      priority: 18,
+    },
+    {
+      command: '/deny',
+      title: 'Deny change',
+      subtitle: 'Include the code from the review',
+      priority: 19,
+    },
+    {
+      command: '/owner-listen',
+      title: 'Owner listening',
+      subtitle: 'Choose a channel or all, then on or off',
+      priority: 20,
+    },
+    {
+      command: '/zdr',
+      title: 'Zero data retention',
+      subtitle: 'Check or change this conversation’s provider requirement',
+      priority: 21,
+    },
+    {
+      command: '/proactive',
+      title: 'Proactive messages',
+      subtitle:
+        'Review the main DM hourly during waking hours. Choose on or off.',
+      priority: 22,
+    },
+    {
+      command: '/work',
+      title: 'Private projects',
+      subtitle: 'Review drafts and track tasks',
+      keywords: ['tasks', 'projects', 'drafts', 'review'],
+      priority: 23,
+    },
+  ],
+};
+
 // The CI-bound half of each list, keyed by harness. The drift contract reads
 // this; nothing else should need it. Harness is bound as a whole instead.
 export const RUNTIME_COMMANDS: Record<

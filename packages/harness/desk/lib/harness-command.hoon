@@ -216,7 +216,9 @@
   [~[[%context-reset ~]] 'New session started.']
 ++  model-label
   |=  config=config:h
-  =/  name  ?:(=(basic-url:hp url.config) 'Tlon Default' (provider-for-url:hp url.config))
+  =/  name
+    ?:  =(local-claude-url:auth url.config)  'Claude Code'
+    ?:(=(basic-url:hp url.config) 'Tlon Default' (provider-for-url:hp url.config))
   (rap 3 name ' / ' model.config ~)
 ::  Whether the conversation's next request requires zero data retention, and
 ::  whose setting asks for it.

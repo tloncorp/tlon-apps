@@ -145,4 +145,6 @@ export * from './stewardGatewayApi';
 export * from './stewardAutomationApi';
 export * from './lensApi';
 export * from './stewardPromptsApi';
+export * from './virtualBotsApi';
+export * from './planetServicesApi';
 export * from './stewardCommandsApi';

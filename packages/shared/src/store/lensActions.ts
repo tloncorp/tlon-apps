@@ -2,6 +2,7 @@ import * as api from '@tloncorp/api';
 
 import * as db from '../db';
 import { createDevLogger } from '../debug';
+import { loadPlanetRun } from './virtualBots';
 
 const logger = createDevLogger('lensActions', false);
 
@@ -16,6 +17,8 @@ export async function ensureContextLensRun({
   botShip: string;
   lensId: string;
 }): Promise<db.ContextLensRun | null> {
+  if (api.isPlanetRun(lensId))
+    return loadPlanetRun(botShip, lensId).catch(() => null);
   const existing = await db.getContextLensRun({ botShip, lensId });
   if (existing) {
     return existing;
@@ -88,6 +91,7 @@ export async function retryLensRun({
   botShip: string;
   lensId: string;
 }): Promise<void> {
+  if (api.isPlanetRun(lensId)) return api.retryPlanetRun(botShip, lensId);
   logger.log('requesting lens run retry', botShip, lensId);
   await api.retryLensRun({ botShip, lensId });
 }

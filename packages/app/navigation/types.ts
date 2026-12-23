@@ -73,6 +73,7 @@ export type RootStackParamList = {
     groupId: string;
   };
   ContextLensRuns: {
+    threadId?: string;
     channelId?: string;
   };
   ContextLensRun: {
@@ -133,7 +134,8 @@ export type RootStackParamList = {
   Theme: undefined;
   FeatureFlags: undefined;
   ManageAccount: undefined;
-  BotSettings: undefined;
+  PlanetBots: undefined;
+  BotSettings: { botShip: string } | undefined;
   SecureVault: undefined;
   BotMcpSettings: { providerId?: string } | undefined;
   BotModelSettings: { mode: 'default' | 'fallbacks' };
@@ -153,8 +155,8 @@ export type RootStackParamList = {
   BotPermissionsSettings: undefined;
   BotIdentitySettings: undefined;
   /** The bot defaults to the user's hosted bot. */
-  BotPromptFiles: { botShip?: string } | undefined;
-  BotPromptFile: { name: string; botShip?: string };
+  BotPromptFiles: { botShip?: string; native?: boolean } | undefined;
+  BotPromptFile: { name: string; botShip?: string; native?: boolean };
   BotProviderListSettings: { kind: 'subscriptions' | 'apiKeys' };
   BotModels: undefined;
   ScheduledTasks: {
@@ -317,6 +319,8 @@ export type SettingsDrawerParamList = Pick<
   | 'Theme'
   | 'FeatureFlags'
   | 'ManageAccount'
+  | 'PlanetBots'
+  | 'ContextLensRun'
   | 'BotSettings'
   | 'SecureVault'
   | 'BotMcpSettings'

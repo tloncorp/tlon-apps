@@ -5,6 +5,7 @@
 /-  t=harness-tlon, h=harness, hh=harness-hand, ad=harness-adapter,
     a=activity-ver, dv=channels-ver, gv=groups-ver, ac=acp, cr=harness-cron
 /-  notes, b=buckets
+/-  vb=harness-virtual, wr=harness-rooms
 /-  hooks
 /-  hosted=harness-hosted
 /-  pv=harness-proactivity, chat=chat-ver, d=story
@@ -48,6 +49,7 @@
 /+  project-rule=harness-tlon-project
 /+  automation-lib=harness-tlon-automation, models-lib=harness-tlon-models
 /+  utf=harness-text
+/+  virtual=harness-tlon-virtual, rooms=harness-tlon-rooms
 |%
 +$  card  card:agent:gall
 +$  storage-source  $%([%credentials creds=credentials:s3] [%hosted token=@t config=json])
@@ -72,6 +74,7 @@
   +*  this  .
       def  ~(. (default-agent this %.n) bowl)
       cor  ~(. +> [bowl ~ identities |])
+      virtuals  ~(. virtual bowl)
       ::  An event first expires what is due, so a DM decline reaches %chat
       ::  before anything the event sends there: a decline after an accept,
       ::  or after a message that accepts implicitly, deletes the DM.
@@ -107,6 +110,10 @@
     |=  [=mark =vase]
     =.  checked  ~
     ?>  =(our.bowl src.bowl)
+    ?:  =(%harness-virtual-room-output-1 mark)
+      [(send:~(. rooms bowl) !<(delivery:wr vase) enabled.policy) this]
+    ?:  =(%harness-virtual-output-1 mark)
+      [(publish:virtuals !<(publication:vb vase) enabled.policy) this]
     ?:  =(%egg-any mark)
       =/  saved  (unpack:restore bowl vase)
       =/  bak  (load:migration saved)
@@ -219,6 +226,11 @@
         %fact       ?=(?([%hand @ @ ~] [%activity ~] [%head ~]) wire)
       ==
     =?  checked  !ordinary  ~
+    ?:  ?=([%rooms %post @ @ ~] wire)
+      ?.  &(?=(%poke-ack -.sign) ?=(^ p.sign))  `this
+      [~[(miss:~(. rooms bowl) t.t.wire)] this]
+    ?:  ?=([%virtual *] wire)
+      [(agent:virtuals wire sign enabled.policy after) this]
     ?:  &(?=([%browser-post @ ~] wire) ?=(%poke-ack -.sign))
       =^  cards  state  abet:(browser-posted:cor (slav %uv i.t.wire) ?=(~ p.sign))
       [cards this]
@@ -337,6 +349,23 @@
   ++  on-arvo
     |=  [=wire sign=sign-arvo]
     =.  checked  ~
+    ?:  ?=([%virtual %reaction @ ~] wire)
+      ?.  &(?=([%behn %wake ~] sign) enabled.policy)  `this
+      [(resume-reaction:virtuals i.t.t.wire after) this]
+    ?:  ?=([%rooms %feedback @ ~] wire)
+      ?.  &(?=([%behn %wake ~] sign) enabled.policy)  `this
+      ?.  (~(has by wex.bowl) /virtual/roster our.bowl %steward)  `this
+      [(resume-feedback:~(. rooms bowl) i.t.t.wire after) this]
+    ?:  ?=([?(%rooms %virtual) %read @ ~] wire)
+      ?.  ?=([%behn %wake ~] sign)  (on-arvo:def wire sign)
+      ?.  enabled.policy  `this
+      ?:  =(%virtual i.wire)  [(resume:virtuals i.t.t.wire after) this]
+      ?.  (~(has by wex.bowl) /virtual/roster our.bowl %steward)  `this
+      [(resume:~(. rooms bowl) i.t.t.wire after) this]
+    ?:  &(?=([%rooms %timeout @ @ ~] wire) ?=([%behn %wake *] sign))
+      [~[(miss:~(. rooms bowl) t.t.wire)] this]
+    ?:  &(?=([%virtual %verify *] wire) ?=([%behn %wake *] sign))
+      [(verify:virtuals t.t.wire |) this]
     ?:  &(?=([%browser-entry @ @ ~] wire) ?=([%iris %http-response *] sign))
       =^  cards  state
         abet:(browser-response:cor (slav %uv i.t.wire) i.t.t.wire client-response.sign)
@@ -374,6 +403,7 @@
       ::  The move of tasks held at an offset runs once per load, from this
       ::  wake only: +boot also runs on an enable, a kick and maintenance.
       =^  cards  state  abet:rezone:boot:refresh-peers:cor
+      =?  cards  enabled.policy  (weld cards boot:virtuals)
       =/  at=@da  (add now.bowl ~h1)
       :_  this(heartbeat-wake `at)
       %+  snoc  (weld cards (publish-commands:cor %boot))
@@ -467,7 +497,10 @@
   =/  online  &(enabled.policy watching head-live)
   =?  cor  online  hold-steward-lease
   =.  cor  watch-steward
-  =/  effect  (mole |.((claims:messenger online)))
+  ::  A planet with no configured bot owner is the human host. A roster
+  ::  can be empty or temporarily unavailable while Gall reloads.
+  =/  advertise  |(?=(^ owner.policy) !=(%duke (clan:title our.bowl)))
+  =/  effect  (mole |.((claims:messenger advertise online)))
   ?~  effect  cor
   ?~  u.effect  cor
   (emit u.u.effect)
@@ -4328,6 +4361,7 @@
   =?  cor  !=(owner.before owner.updated-policy)
     configure-steward:leave-models:leave-automation
   ?:  =(enabled.before enabled.updated-policy)  schedule:accept-granted-invitations
+  =?  cor  enabled.updated-policy  (emil boot:~(. virtual bowl))
   ?:  enabled.updated-policy  boot
   =?  cor  (~(has by wex.bowl) /activity our.bowl %activity)
     (emit [%pass /activity %agent [our.bowl %activity] %leave ~])
@@ -4435,6 +4469,8 @@
       %fact
     ?.  =(%channel-response-4 p.cage.sign)  cor
     =/  response  !<(r-channels:v9:dv q.cage.sign)
+    =?  cor  &(enabled.policy =(our.bowl src.bowl) (~(has by wex.bowl) /virtual/roster our.bowl %steward))
+      (emil (update:~(. rooms bowl) response))
     ?:  ?=(%leave -.r-channel.response)  (left nest.response)
     =/  proofs  (channel:publication our.bowl response)
     %+  roll  proofs
@@ -5576,6 +5612,15 @@
 ++  activity
   |=  event=incoming-event:v8:a
   ^+  cor
+  ::  The owner's copy of a hosted DM cannot also address the primary
+  ::  hand, request permission or answer an approval in that hand.
+  =/  peer=(unit @p)
+    ?+  -.event  ~
+      %dm-post    ?:(?=(%ship -.whom.event) `p.whom.event ~)
+      %dm-reply   ?:(?=(%ship -.whom.event) `p.whom.event ~)
+      %dm-invite  ?:(?=(%ship -.whom.event) `p.whom.event ~)
+    ==
+  ?:  &(?=(^ peer) (hosting:~(. virtual bowl) u.peer))  cor
   =/  changed  (target:membership our.bowl enabled.policy event)
   ?^  changed
     =/  effects  (mole |.((reconcile:~(. io:membership bowl) u.changed)))
@@ -5956,6 +6001,7 @@
   |=  [at=@da =reaction:p]
   ^+  cor
   =/  [actor=@p to=destination:t]  [actor to]:reaction
+  ?:  &(?=(%dm -.to) (hosting:~(. virtual bowl) who.to))  cor
   ::  The signature covers the message, never a reaction to it.
   ?:  (needs-proof actor to)  cor
   ?:  (lte at (admission-cutoff actor to))  cor

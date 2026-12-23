@@ -134,12 +134,14 @@ const MINUTES = Array.from({ length: 60 }, (_, index) => index);
 
 export function RecurringTaskEditorView({
   title,
+  botLabel,
   draft,
   onChange,
   onBack,
   disabled = false,
   notice,
   promptEditable = true,
+  showName = true,
   scheduleLabel,
   timezone,
   destinationLabel,
@@ -154,14 +156,16 @@ export function RecurringTaskEditorView({
   deleting = false,
 }: {
   title: string;
+  botLabel?: string;
   draft: AutomationTaskDraft;
   onChange: (draft: AutomationTaskDraft) => void;
   onBack: () => void;
   /** Locks every control, for a task that must not be edited right now. */
   disabled?: boolean;
-  /** Why the task is locked. */
+  /** Explains a locked task or the current audience. */
   notice?: string;
   promptEditable?: boolean;
+  showName?: boolean;
   /** Shown in place of the day and time rows when `draft.schedule` is null. */
   scheduleLabel?: string;
   timezone?: string;
@@ -214,13 +218,15 @@ export function RecurringTaskEditorView({
 
   return (
     <SettingsListScreenView
-      title={title}
+      title={botLabel ? `${botLabel} · ${title}` : title}
       sections={taskEditorSections({
+        destinationFirst: !!botLabel,
         draft,
         onChange,
         disabled,
         notice,
         promptEditable,
+        showName,
         scheduleLabel,
         timezone,
         destinationLabel,

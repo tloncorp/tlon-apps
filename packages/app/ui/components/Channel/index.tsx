@@ -310,6 +310,7 @@ interface ChannelProps {
   goToGroupSettings: () => void;
   goToMediaViewer: (post: db.Post, imageUri?: string) => void;
   goToSearch: () => void;
+  goToBotSettings?: () => void;
   goToScheduledTasks?: () => void;
   goToContextLensRuns?: () => void;
   goToContextLensRun?: (params: { botShip: string; lensId: string }) => void;
@@ -367,6 +368,7 @@ export function Channel({
   pendingThinkingLabel,
   goToChatDetails,
   goToSearch,
+  goToBotSettings,
   goToScheduledTasks,
   goToContextLensRuns,
   goToContextLensRun,
@@ -520,6 +522,9 @@ export function Channel({
             : null;
   // For DMs, get the other participant's ID
   const dmRecipientId = useMemo(() => {
+    // The owner can open a freshly registered contact before the DM has
+    // its first synced member row or the bot-info profile has arrived.
+    if (isDM && goToBotSettings) return channel.id;
     if (isDM && channel.members) {
       const otherMember = channel.members.find(
         (member) => member.contactId !== currentUserId
@@ -527,7 +532,7 @@ export function Channel({
       return otherMember?.contactId;
     }
     return undefined;
-  }, [isDM, channel.members, currentUserId]);
+  }, [isDM, channel.id, channel.members, currentUserId, goToBotSettings]);
 
   const handleGoToProfile = useCallback(() => {
     if (dmRecipientId) {
@@ -542,7 +547,8 @@ export function Channel({
   const isBotDm =
     channel.type === 'dm' &&
     !!dmRecipientId &&
-    domain.isBotContact({ id: dmRecipientId, botInfo: dmContact?.botInfo });
+    (!!goToBotSettings ||
+      domain.isBotContact({ id: dmRecipientId, botInfo: dmContact?.botInfo }));
   const botRestarting =
     isBotDm &&
     dmRecipientId === getBotUserIdForUser(currentUserId) &&
@@ -886,6 +892,9 @@ export function Channel({
 
   const {
     ownedBotShips,
+    localRuns,
+    inspection,
+    inspectThinking,
     contextLensAvailable,
     contextLensOpen,
     contextLensActive,
@@ -895,13 +904,28 @@ export function Channel({
     clearSelectedContextLensMessage,
     inspectContextLensPost,
     openContextLensForPost,
-  } = useContextLensController({ channel });
+  } = useContextLensController({ channel, isNarrow });
 
   const backgroundColor = getVariableValue(useTheme().background);
 
   const channelProviderValue = useMemo(
-    () => ({ channel, ownedBotShips }),
-    [channel, ownedBotShips]
+    () => ({
+      channel,
+      ownedBotShips,
+      inspectThinking: contextLensAvailable
+        ? isNarrow
+          ? goToContextLensRuns
+          : inspectThinking
+        : undefined,
+    }),
+    [
+      channel,
+      ownedBotShips,
+      contextLensAvailable,
+      isNarrow,
+      goToContextLensRuns,
+      inspectThinking,
+    ]
   );
 
   const isProjectMainChat = project?.isMainChat ?? false;
@@ -980,6 +1004,17 @@ export function Channel({
         label: 'Search',
         onPress: goToSearch,
       },
+      ...(goToBotSettings
+        ? [
+            {
+              id: 'bot-settings',
+              icon: 'Settings' as const,
+              label: 'Bot settings',
+              onPress: goToBotSettings,
+              testID: 'ChannelHeaderBotSettingsButton',
+            },
+          ]
+        : []),
       ...(goToScheduledTasks
         ? [
             {
@@ -995,8 +1030,10 @@ export function Channel({
         ? [
             {
               id: 'channel-context-lens',
-              icon: 'RightSidebar' as const,
-              label: 'Toggle context lens',
+              icon: goToContextLensRuns
+                ? ('InfoCircle' as const)
+                : ('RightSidebar' as const),
+              label: goToContextLensRuns ? 'Bot runs' : 'Toggle context lens',
               onPress: goToContextLensRuns ?? toggleContextLens,
               active: contextLensActive,
               testID: 'ContextLensHeaderButton',
@@ -1008,6 +1045,7 @@ export function Channel({
       contextLensActive,
       contextLensAvailable,
       goToContextLensRuns,
+      goToBotSettings,
       goToScheduledTasks,
       goToSearch,
       toggleContextLens,
@@ -1062,7 +1100,10 @@ export function Channel({
   return (
     <ScrollContextProvider>
       <GroupsProvider groups={groups}>
-        <ChannelProvider value={channelProviderValue}>
+        <ChannelProvider
+          value={channelProviderValue}
+          activity={localRuns?.activity}
+        >
           <ThreadUnreadsProvider
             channelId={channel.id}
             enabled={THREAD_UNREAD_OVERLAY_CHANNEL_TYPES.includes(channel.type)}
@@ -1115,12 +1156,12 @@ export function Channel({
                             goToChatDetails={goToChatDetails}
                             goToProfile={handleGoToProfile}
                             goToSearch={goToSearch}
+                            goToBotSettings={goToBotSettings}
                             goToScheduledTasks={goToScheduledTasks}
                             isProjectMainChat={isProjectMainChat}
                             projectPanel={project?.panel}
                             onToggleContextLens={
-                              // The panel has the lens's icon, and a row for it.
-                              contextLensAvailable && !project?.panel
+                              contextLensAvailable
                                 ? isNarrow && goToContextLensRuns
                                   ? goToContextLensRuns
                                   : toggleContextLens
@@ -1317,6 +1358,8 @@ export function Channel({
                               contextLensOpen &&
                               !isNarrow && (
                                 <ContextLensPanel
+                                  local={localRuns}
+                                  key={JSON.stringify([channel.id, inspection])}
                                   events={contextLensStream.events}
                                   streamStatus={contextLensStream.status}
                                   selectedMessage={selectedContextLensMessage}

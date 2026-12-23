@@ -1,3 +1,4 @@
+import { isPlanetRun } from '@tloncorp/api';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
 import { useEffect, useMemo, useState } from 'react';
@@ -8,7 +9,8 @@ import { ContactAvatar } from '../../Avatar';
 import { ContactName } from '../../ContactNameV2';
 import { ListItem } from '../../ListItem';
 import { RunSummary } from './RunSummary';
-import { getContextLensStamp } from './lensPost';
+import { useChannelBotShips } from '../../../contexts/channel';
+import { getOwnContextLensStamp } from './lensPost';
 import { lensFromRunPayload } from './types';
 
 export function ContextLensRunSheet({
@@ -22,13 +24,17 @@ export function ContextLensRunSheet({
   onOpenChange: (open: boolean) => void;
   onExpand?: (params: { botShip: string; lensId: string }) => void;
 }) {
-  const stamp = useMemo(() => getContextLensStamp(post), [post]);
+  const owned = useChannelBotShips();
+  const stamp = useMemo(
+    () => getOwnContextLensStamp(post, owned ?? []),
+    [post, owned]
+  );
   const botShip = stamp?.botShip ?? null;
   const lensId = stamp?.lensId ?? null;
 
   const [resolving, setResolving] = useState(false);
   useEffect(() => {
-    if (!open || !botShip || !lensId) {
+    if (!open || !botShip || !lensId || isPlanetRun(lensId)) {
       return;
     }
     let cancelled = false;
@@ -47,14 +53,20 @@ export function ContextLensRunSheet({
   }, [open, botShip, lensId]);
 
   const runQuery = store.useContextLensRun({
+    enabled: open,
     botShip: botShip ?? '',
     lensId: lensId ?? '',
   });
   const lens = useMemo(
-    () => (runQuery.data ? lensFromRunPayload(runQuery.data.payload) : null),
-    [runQuery.data]
+    () =>
+      !runQuery.isError && runQuery.data
+        ? lensFromRunPayload(runQuery.data.payload)
+        : null,
+    [runQuery.data, runQuery.isError]
   );
-  const loading = runQuery.isLoading || (resolving && !lens);
+  const loading =
+    runQuery.isLoading ||
+    (resolving && !(lensId && isPlanetRun(lensId)) && !lens);
 
   return (
     <ActionSheet open={open} onOpenChange={onOpenChange} modal>

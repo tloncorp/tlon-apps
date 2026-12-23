@@ -13,6 +13,7 @@ import {
   useBotSettingsHub,
   useBotSettingsSectionModels,
 } from './bot/BotSettingsSections';
+import { PlanetBotSettingsScreen } from './PlanetBotsScreen';
 import { useHostingSession } from './bot/useHostingSession';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'BotSettings'>;
@@ -24,6 +25,19 @@ const logger = createDevLogger('BotSettingsScreen', false);
  * renders the same sections inline, so both surfaces stay in step.
  */
 export function BotSettingsScreen(props: Props) {
+  const botShip = props.route.params?.botShip;
+  return botShip ? (
+    <PlanetBotSettingsScreen
+      key={botShip}
+      botShip={botShip}
+      navigation={props.navigation}
+    />
+  ) : (
+    <HostedBotSettingsScreen {...props} />
+  );
+}
+
+function HostedBotSettingsScreen(props: Props) {
   const resetDb = useResetDb();
   const handleLogout = useHandleLogout({ resetDb });
   const hub = useBotSettingsHub();

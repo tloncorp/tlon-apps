@@ -1,4 +1,4 @@
-import { Pressable } from '@tloncorp/ui';
+import { LensButton } from './LensButton';
 import { useState } from 'react';
 import { SizableText, XStack, YStack } from 'tamagui';
 
@@ -47,7 +47,7 @@ export function RunSummary({
             {statusLabel(lens.status)}
           </SizableText>
           {showRetry ? (
-            <Pressable
+            <LensButton
               testID="LensRetryButton"
               onPress={handleRetry}
               disabled={retrying}
@@ -63,7 +63,7 @@ export function RunSummary({
               <SizableText size="$s" color="$positiveActionText">
                 {retrying ? 'Retrying…' : 'Retry'}
               </SizableText>
-            </Pressable>
+            </LensButton>
           ) : null}
         </XStack>
         <SizableText size="$s" color="$tertiaryText">

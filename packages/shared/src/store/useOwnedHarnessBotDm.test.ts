@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => {
   return {
     trustedBots: { value: [] as string[], isLoading: false },
     trustedBotsRead: { value: true, isLoading: false },
+    virtual: null as string | null,
     hasBotPost: false,
     botInfo: null as string | null,
     contactReads: [] as { id: string; enabled?: boolean }[],
@@ -30,6 +31,11 @@ vi.mock('../db', async (importOriginal) => {
     },
   };
 });
+
+vi.mock('./virtualBots', () => ({
+  useIsVirtualBot: (_: string, id: string | null) =>
+    !!id && id === mocks.virtual,
+}));
 
 vi.mock('./dbHooks', () => ({
   useChannelHasBotPost: () => ({ data: mocks.hasBotPost }),
@@ -78,6 +84,7 @@ beforeEach(() => {
   api.setDeskSupportsStewardBots(true);
   mocks.trustedBots = { value: [TRUSTED], isLoading: false };
   mocks.trustedBotsRead = { value: true, isLoading: false };
+  mocks.virtual = null;
   mocks.hasBotPost = false;
   mocks.botInfo = harnessClaim;
   mocks.contactReads = [];
@@ -178,4 +185,13 @@ test('a moon is owned whether or not the trusted set was read', () => {
   mocks.trustedBots = { value: [], isLoading: false };
   mocks.trustedBotsRead = { value: false, isLoading: false };
   expect(commandsOf(renderComposer(dm(MOON)))).toEqual(['/digest']);
+});
+
+test('a local moon uses the owner command feed before contact sync', () => {
+  mocks.virtual = MOON;
+  mocks.botInfo = null;
+  expect(render(dm(MOON))).toBe(MOON);
+  expect(render(dm(TRUSTED))).toBeNull();
+  // The feed's digest command is unknown to the virtual DM.
+  expect(renderComposer(dm(MOON))).toBeNull();
 });

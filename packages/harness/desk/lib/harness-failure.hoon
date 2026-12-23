@@ -58,6 +58,11 @@
       (has 'is longer than the model\'s context length')
       (has 'context_window_exceeded')
   ==
+::  +review-too-large: the owner must be able to inspect every change.
+::  Use only this fixed text in the public failure, never the arguments.
+::
+++  review-too-large
+  'The full approval request exceeded 4,096 bytes. I ran none of the proposed actions. Please request a smaller change.'
 ::  +texts: every public failure text, by name, with its kind
 ::
 ++  texts
@@ -71,6 +76,8 @@
       'Zero data retention is on, and this conversation\'s model cannot use it. The owner can switch this conversation\'s model with /model or change the privacy setting.'
       :+  %zdr-policy  'privacy'
       'Zero data retention is on, and no provider for this conversation\'s model offers it. The owner can switch this conversation\'s model with /model or change the privacy setting.'
+      :+  %upgrade  'upgrade'
+      'The model provider requires a newer connector. Update Harness or choose another connected provider in My bots, then try again.'
       :+  %authentication  'authentication'
       'I could not authenticate with the model provider. The owner needs to update this provider\'s API key or sign in again in Harness settings, then send a new message.'
       :+  %too-large  'context'
@@ -95,6 +102,8 @@
       'OpenAI login renewal could not finish. Wait a minute and send another message. If this continues, the owner should check OpenAI settings.'
       :+  %request  'request'
       'The model provider rejected the request format or options. The owner can inspect the session details and check model compatibility.'
+      :+  %review-size  'request'
+      review-too-large
       :+  %response  'response'
       'The model provider returned an empty, incomplete or unreadable response. Try another message; if it repeats, the owner should check provider compatibility.'
       :+  %unknown  'unknown'
@@ -103,6 +112,7 @@
 ++  describe
   |=  raw=@t
   ^-  [kind=@t message=@t]
+  ?:  =(raw review-too-large)  (~(got by texts) %review-size)
   =/  has  |=(part=@t (contains raw part))
   =/  status  (http-status raw)
   ::  A marked provider error still has its size wording, so this comes first.
@@ -117,6 +127,7 @@
   ::  retention. Its wording for image input, or another data policy, differs.
   ?:  &((has 'no endpoints found matching your data policy') (has 'zero data retention'))
     (~(got by texts) %zdr-policy)
+  ?:  =(426 status)  (~(got by texts) %upgrade)
   ?:  ?|  =(401 status)  (has 'authentication_error')  (has 'invalid_api_key')
           %-  has
           'invalid api key'
@@ -163,13 +174,13 @@
 ::
 ++  owner-kinds
   ^-  (set @t)
-  (silt ~['authentication' 'credits' 'permission' 'model' 'request' 'compaction' 'privacy' 'unknown'])
+  (silt ~['upgrade' 'authentication' 'credits' 'permission' 'model' 'request' 'compaction' 'privacy' 'unknown'])
 ::  +lasting-kinds: the owner kinds that last until the owner acts, so
 ::  every channel fails alike until then
 ::
 ++  lasting-kinds
   ^-  (set @t)
-  (silt ~['authentication' 'credits' 'permission' 'model'])
+  (silt ~['upgrade' 'authentication' 'credits' 'permission' 'model'])
 ::  +lasting-window: how long the owner hears of a lasting kind only once,
 ::  for the whole bot
 ::

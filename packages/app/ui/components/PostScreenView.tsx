@@ -259,6 +259,9 @@ function PostScreenViewContent({
   const [focusedPost, setFocusedPost] = useState<db.Post | null>(parentPost);
   const {
     ownedBotShips,
+    localRuns,
+    inspection,
+    inspectThinking,
     contextLensAvailable,
     contextLensOpen,
     contextLensActive,
@@ -268,7 +271,11 @@ function PostScreenViewContent({
     clearSelectedContextLensMessage,
     inspectContextLensPost,
     openContextLensForPost,
-  } = useContextLensController({ channel });
+  } = useContextLensController({
+    channel,
+    threadId: parentPost?.id,
+    isNarrow: isWindowNarrow,
+  });
 
   const [galleryEditShouldBlur, setGalleryEditShouldBlur] = useState(false);
 
@@ -407,9 +414,25 @@ function PostScreenViewContent({
     >
       <ChannelHeaderItemsProvider>
         <ChannelProvider
+          activity={localRuns?.activity}
           value={useMemo(
-            () => ({ channel, ownedBotShips }),
-            [channel, ownedBotShips]
+            () => ({
+              channel,
+              ownedBotShips,
+              inspectThinking: contextLensAvailable
+                ? isWindowNarrow
+                  ? goToContextLensRuns
+                  : inspectThinking
+                : undefined,
+            }),
+            [
+              channel,
+              ownedBotShips,
+              contextLensAvailable,
+              isWindowNarrow,
+              goToContextLensRuns,
+              inspectThinking,
+            ]
           )}
         >
           <FocusedPostContext.Provider
@@ -527,6 +550,13 @@ function PostScreenViewContent({
                       contextLensOpen &&
                       !isWindowNarrow && (
                         <ContextLensPanel
+                          local={localRuns}
+                          key={JSON.stringify([
+                            channel.id,
+                            parentPost?.id,
+                            inspection,
+                          ])}
+                          threadId={parentPost?.id}
                           events={contextLensStream.events}
                           streamStatus={contextLensStream.status}
                           selectedMessage={selectedContextLensMessage}

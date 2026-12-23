@@ -2,7 +2,7 @@
 ::  Credentials, transport headers and provider reasoning are never projected.
 /-  h=harness, hh=harness-hand
 /+  head=harness, hs=harness-session, text=harness-text, provider=harness-provider
-/+  failure=harness-failure
+/+  failure=harness-failure, ctx=harness-context
 |%
 +$  invocation  [request=@ud call=tool-call:h after=(list event:h)]
 ++  recent
@@ -60,6 +60,8 @@
   =/  context  (play:head (first-dispatch end (lent span)))
   ::  A run that sent nothing names the model and instructions it would have used.
   =/  model-config  (routed-config config:(resolve-view:hs context defaults) span)
+  =?  items.context  &(?=(%hand -.source.input) =('workspace' hand.source.input))
+    (shared-history:ctx items.context &)
   =/  items  (skip items.context |=(it=item:h ?=(%reasoning -.it)))
   =/  calls  (invocations span)
   %-  pairs:enjs:format
@@ -202,6 +204,7 @@
         ?~  result
           ?:  |(?=(^ cancelled.view) ?=(^ err.view))  'blocked'
           'running'
+        ?:  =('rejected: ' (end [3 10] u.result))  'blocked'
         ?:((is-error:head u.result) 'error' 'completed')
         ['startedAt' ~]
         ['completedAt' ~]

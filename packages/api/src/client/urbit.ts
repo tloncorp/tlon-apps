@@ -21,6 +21,7 @@ import { preSig } from '../lib/urbit';
 import { AnalyticsEvent } from '../types/analytics';
 import { getConstants } from '../types/constants';
 import * as Hosting from '../types/hosting';
+import { isPrivateBotMark } from '../urbit/virtualBots';
 import { AuthFailureError, getLandscapeAuthCookie } from './landscapeApi';
 
 const logger = createDevLogger('urbit', false);
@@ -1192,7 +1193,9 @@ export async function pokeNoun<T>({ app, mark, noun, signal }: NounPokeParams) {
 }
 
 export async function poke({ app, mark, json }: PokeParams) {
-  logger.log('poke', app, mark, json);
+  // Fleet actions can contain private memory, prompts or whole files.
+  const privateEdit = isPrivateBotMark(mark);
+  logger.log('poke', app, mark, privateEdit ? '[redacted]' : json);
   const trackDuration = createDurationTracker(AnalyticsEvent.Poke, {
     app,
     mark,
@@ -1213,7 +1216,7 @@ export async function poke({ app, mark, json }: PokeParams) {
   const fail = (err: any) => {
     const session = config.session;
     logger.trackError('bad poke', {
-      ...describeError(err),
+      ...(privateEdit ? {} : describeError(err)),
       app,
       mark,
       // `AuthError: invalid session` carries no status and no session context.

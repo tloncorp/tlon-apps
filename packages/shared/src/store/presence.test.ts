@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   clearPresenceState,
   getConversationPresence,
+  getOptimisticThinkingCancelForReply,
   handlePresenceEvent,
   isOptimisticallyThinking,
   reducePresenceState,
@@ -56,6 +57,19 @@ test('only the latest send owns the three-second window in its DM', () => {
   expect(isOptimisticallyThinking('~nec')).toBe(true);
   vi.advanceTimersByTime(1);
   expect(isOptimisticallyThinking('~nec')).toBe(false);
+});
+
+test('only the sending DM thread and its parent show the pending reply', () => {
+  startOptimisticThinking('~nec', 'draft');
+  expect(isOptimisticallyThinking('~nec')).toBe(true);
+  expect(isOptimisticallyThinking('~nec', 'draft')).toBe(true);
+  expect(isOptimisticallyThinking('~nec', 'other')).toBe(false);
+  getOptimisticThinkingCancelForReply('~nec', Date.now(), 'other')?.();
+  expect(isOptimisticallyThinking('~nec', 'draft')).toBe(true);
+  getOptimisticThinkingCancelForReply('~nec', Date.now(), 'draft')?.();
+  expect(isOptimisticallyThinking('~nec')).toBe(false);
+  startOptimisticThinking('~nec');
+  expect(isOptimisticallyThinking('~nec', 'draft')).toBe(false);
 });
 
 test('an unmatched computing clear leaves the next send visible', () => {

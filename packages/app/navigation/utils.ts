@@ -693,22 +693,32 @@ export function useRootNavigation() {
     navigationRef.current.goBack();
   }, [navigationRef]);
 
-  const navigateToBotSettings = useCallback(() => {
-    // Native always mounts the root stack, even on a wide tablet; only wide
-    // web has the nested settings navigator.
-    if (usesRootStack) {
-      navigationRef.current.navigate('BotSettings');
-      return;
-    }
+  const navigateToBotSettings = useCallback(
+    (botShip?: string) => {
+      const params = botShip ? { botShip } : undefined;
+      // Native always mounts the root stack, even on a wide tablet; only wide
+      // web has the nested settings navigator.
+      if (usesRootStack) {
+        navigationRef.current.navigate('BotSettings', params);
+        return;
+      }
 
-    const navigateToNestedSettings = navigationRef.current.navigate as (
-      screen: 'Settings',
-      params: { screen: 'BotSettings' }
-    ) => void;
-    navigateToNestedSettings('Settings', {
-      screen: 'BotSettings',
-    });
-  }, [usesRootStack, navigationRef]);
+      const navigateToNestedSettings = navigationRef.current.navigate as (
+        screen: 'Settings',
+        params: { screen: 'BotSettings'; params?: { botShip: string } },
+        options: { pop: true }
+      ) => void;
+      navigateToNestedSettings(
+        'Settings',
+        {
+          screen: 'BotSettings',
+          params,
+        },
+        { pop: true }
+      );
+    },
+    [usesRootStack, navigationRef]
+  );
 
   const navigateToBotIdentitySettings = useCallback(() => {
     // Native always mounts the root stack, even on a wide tablet; only wide

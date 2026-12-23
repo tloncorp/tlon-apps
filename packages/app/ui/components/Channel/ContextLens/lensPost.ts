@@ -23,7 +23,7 @@ export function parseLensMessageId(
     return null;
   }
   const authorId = messageId.slice(0, slash);
-  if (!authorId.startsWith('~')) {
+  if (!/^~[a-z]+(?:-+[a-z]+)*$/.test(authorId)) {
     return null;
   }
   try {
@@ -37,6 +37,29 @@ export function parseLensMessageId(
   }
 }
 
+// A host-confirmed id may not be globally unique across chat and DM
+// tables. Verify both the sender and the audience before using a result.
+// A bot's DM is indexed by its own ship on the owner's client.
+export function lensOutputScope(output: ContextLensOutput) {
+  const parsed = parseLensMessageId(output.messageId);
+  if (!parsed || !output.conversationId) return null;
+  const channelId =
+    output.kind === 'dm' ? parsed.authorId : output.conversationId;
+  if (output.kind !== 'dm' && !channelId.includes('/')) return null;
+  return { channelId, ...parsed };
+}
+
+export function matchesLensOutput(
+  post: Pick<db.Post, 'authorId' | 'channelId'> | null | undefined,
+  scope: ReturnType<typeof lensOutputScope>
+) {
+  return (
+    !!scope &&
+    post?.authorId === scope.authorId &&
+    post.channelId === scope.channelId
+  );
+}
+
 /**
  * The post a run's output became, from the local db, or null when it hasn't
  * synced. A channel post is keyed by its host's receipt time rather than the
@@ -45,26 +68,14 @@ export function parseLensMessageId(
 export async function findLensOutputPost(
   output: ContextLensOutput
 ): Promise<db.Post | null> {
-  let canonicalId: string | null = null;
-  try {
-    canonicalId = getCanonicalPostId(output.messageId);
-  } catch {
-    canonicalId = null;
-  }
-  const direct = canonicalId
-    ? await db.getPostWithRelations({ id: canonicalId })
-    : null;
-  if (direct) {
-    return direct;
-  }
-  const parsed = parseLensMessageId(output.messageId);
-  return parsed && output.conversationId
-    ? db.getPostBySentAt({
-        channelId: output.conversationId,
-        authorId: parsed.authorId,
-        sentAt: parsed.sentAt,
-      })
-    : null;
+  const scope = lensOutputScope(output);
+  if (!scope) return null;
+  const direct = await db.getPostWithRelations({
+    id: getCanonicalPostId(output.messageId),
+  });
+  if (direct && matchesLensOutput(direct, scope)) return direct;
+  const sent = await db.getPostBySentAt(scope);
+  return sent && matchesLensOutput(sent, scope) ? sent : null;
 }
 
 export function getContextLensStamp(post: db.Post): ContextLensStamp | null {

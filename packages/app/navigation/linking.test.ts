@@ -96,6 +96,27 @@ describe('desktop linking', () => {
   });
 });
 
+describe('planet bot settings', () => {
+  for (const [variant, config] of [
+    ['mobile', getMobileLinkingConfig().config!],
+    ['desktop', getDesktopLinkingConfig().config!],
+  ] as const) {
+    test(`${variant} addresses the roster and an individual bot by identity`, () => {
+      expect(
+        routesFor('/apps/groups/settings/bots', config).at(-1)
+      ).toMatchObject({
+        name: 'PlanetBots',
+      });
+      expect(
+        routesFor('/apps/groups/settings/bots/~scout', config).at(-1)
+      ).toMatchObject({
+        name: 'BotSettings',
+        params: { botShip: '~scout' },
+      });
+    });
+  }
+});
+
 test('universal search opens on both layouts without serializing the query', () => {
   const check = (config: Parameters<typeof getStateFromPath>[1]) => {
     const path = '/apps/groups/search?initialQuery=private-query';

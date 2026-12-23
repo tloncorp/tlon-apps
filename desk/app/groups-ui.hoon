@@ -520,6 +520,7 @@
     =+  .^  [dms=(map ship dm:c) *]
       (scry %gx %chat /full/noun)
     ==
+    =+  .^(vouch-running=? (scry %gu %vouch /$))
     %-  ~(uni in suggestions)
     %-  sy
     %+  murn
@@ -529,6 +530,15 @@
     =/  count  (wyt:on:writs:c wit.pact.dm)
     =/  cutoff  (sub now.bowl ~d30)
     ?.  &((gth count 10) (gth -.u.latest cutoff))  ~
+    ::  Our unbooted bots are already managed contacts. Retiring one
+    ::  keeps the DM for attribution, which should never by itself offer
+    ::  to add it back. Real moons, pals and manual suggestions still work.
+    ?:  ?&  vouch-running
+            ?=(%earl (clan:title ship))
+            =(our.bowl (^sein:title ship))
+            =(%bot .^(?(%unknown %real %bot) (scry %gx %vouch /status/(scot %p ship)/noun)))
+        ==
+      ~
     `ship
   =+  .^(pals-running=? (scry %gu %pals /$))
   =?  suggestions  pals-running

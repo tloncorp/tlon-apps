@@ -4,6 +4,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import * as db from '../db';
 import * as domain from '../domain';
 import { useChannelHasBotPost, useContact } from './dbHooks';
+import { useIsVirtualBot } from './virtualBots';
 
 type BotRoster = readonly Readonly<
   Pick<db.ChatMember, 'contactId' | 'status'>
@@ -142,11 +143,17 @@ export function useOwnedHarnessBotDm(
   const botShipId =
     channel?.type === 'dm' && channel.contactId ? channel.contactId : null;
   const owned = useBotOwnership(botShipId) === 'owner';
+  const virtual = useIsVirtualBot(
+    api.getCurrentUserId(),
+    owned ? botShipId : null
+  );
   const { data: contact } = useContact({
     id: botShipId ?? '',
     enabled: owned,
   });
-  return botShipId && owned && isHarnessBotDm(contact?.botInfo, channel?.type)
+  return botShipId &&
+    owned &&
+    (virtual || isHarnessBotDm(contact?.botInfo, channel?.type))
     ? botShipId
     : null;
 }
@@ -158,6 +165,29 @@ const HARNESS_NON_OWNER_MANIFEST: domain.SlashCommandManifest = {
   ),
 };
 
+// A virtual DM uses the same Steward watch as a regular Harness DM.
+// Only take command names from a valid owner-only list for this moon.
+// Help text, hints and unknown commands never become local controls.
+function virtualCommandNames(
+  items?: readonly api.StewardCommand[] | null
+): Set<string> | null {
+  if (items == null) return null;
+  const names = new Set<string>();
+  if (!Array.isArray(items) || items.length > 64) return names;
+  for (const item of items) {
+    if (
+      item?.ownerOnly !== true ||
+      typeof item.name !== 'string' ||
+      !/^[a-z][a-z0-9-]{0,31}$/.test(item.name) ||
+      names.has(item.name)
+    ) {
+      return new Set();
+    }
+    names.add(item.name);
+  }
+  return names;
+}
+
 // The claimed harness picks the list; an absent, malformed, or unrecognized
 // claim gets the OpenClaw list (getStaticSlashCommandManifest's fallback).
 // The owner of a Harness bot gets the list the bot published, when there is
@@ -165,10 +195,20 @@ const HARNESS_NON_OWNER_MANIFEST: domain.SlashCommandManifest = {
 export function selectBotSlashCommandManifest(args: {
   enabled: boolean;
   botInfo?: string | null;
+  virtual?: boolean;
   channelType: db.Channel['type'] | undefined;
   ownership?: BotOwnership;
   published?: readonly api.StewardCommand[] | null;
 }): domain.SlashCommandManifest | null {
+  if (args.virtual) {
+    if (args.channelType !== 'dm') return null;
+    const allowed = virtualCommandNames(args.published);
+    const manifest = domain.VIRTUAL_BOT_MANIFEST;
+    const commands = manifest.commands.filter(({ command }) =>
+      allowed ? allowed.has(command.slice(1)) : command !== '/work'
+    );
+    return commands.length ? { ...manifest, commands } : null;
+  }
   if (!args.enabled) {
     return null;
   }
@@ -253,6 +293,7 @@ export const useBotSlashCommandManifest = (
   const enabled =
     isStructuralBotChannel || ownedDmBot || (isDm && hasBotPosts === true);
 
+  const virtual = useIsVirtualBot(currentUserId, botShipId);
   const { data: contact } = useContact({
     id: botShipId ?? '',
     enabled: enabled && !!botShipId,
@@ -262,11 +303,12 @@ export const useBotSlashCommandManifest = (
     () =>
       selectBotSlashCommandManifest({
         enabled,
+        virtual,
         botInfo: contact?.botInfo,
         channelType: channel?.type,
         ownership,
         published,
       }),
-    [enabled, contact?.botInfo, channel?.type, ownership, published]
+    [enabled, virtual, contact?.botInfo, channel?.type, ownership, published]
   );
 };

@@ -2336,7 +2336,11 @@ export const handleChatUpdate = async (
       const { post } = update;
       const cancelThinking =
         post.authorId === post.channelId
-          ? getOptimisticThinkingCancelForReply(post.channelId, post.sentAt)
+          ? getOptimisticThinkingCancelForReply(
+              post.channelId,
+              post.sentAt,
+              post.parentId ?? undefined
+            )
           : undefined;
       // Replayed DM posts can look new when the bot's clock runs ahead.
       const cached =

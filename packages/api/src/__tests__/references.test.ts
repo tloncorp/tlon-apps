@@ -5,6 +5,7 @@ import {
   contentReferenceToCite,
   findBareChannelPaths,
   isReferenceBoundary,
+  getBucketFileReferencePath,
   getChannelReferencePath,
   getDroppedCites,
   getNoteReferencePath,
@@ -419,4 +420,47 @@ test('isUneditableCitesError recognizes the refusal by name', () => {
   expect(isUneditableCitesError(copy)).toBe(true);
   expect(isUneditableCitesError(new Error(refusal.message))).toBe(false);
   expect(isUneditableCitesError('UneditableCitesError')).toBe(false);
+});
+
+test('a Bucket file round trips through a regular channel cite with no credential or filename', () => {
+  const channelId = 'buckets/~zod/studio-files';
+  const path = getBucketFileReferencePath(channelId, 1024);
+  const cite = pathToCite(path)!;
+  expect(cite).toEqual({
+    chan: { nest: channelId, where: '/bucket/file/1024' },
+  });
+  const ref = toContentReference(cite)!;
+  expect(ref).toEqual({
+    type: 'reference',
+    referenceType: 'bucketFile',
+    channelId,
+    entryId: 1024,
+  });
+  expect(citeToPath(contentReferenceToCite(ref))).toBe(path);
+  expect(
+    toContentReference({
+      chan: { nest: channelId, where: '/bucket/file/1.024' },
+    })
+  ).toEqual(ref);
+  expect(getUneditableCites([{ block: { cite } }])).toEqual([]);
+  for (const suffix of [
+    '0',
+    '1.2',
+    '01',
+    '1/url',
+    '9007199254740992',
+    '1?key=x',
+    '..',
+    '-3',
+  ]) {
+    expect(
+      toContentReference({
+        chan: { nest: channelId, where: '/bucket/file/' + suffix },
+      })
+    ).toBeNull();
+  }
+  expect(() => getBucketFileReferencePath('chat/~zod/log', 1)).toThrow();
+  expect(() =>
+    getBucketFileReferencePath('buckets/~zod/files/extra', 1)
+  ).toThrow();
 });

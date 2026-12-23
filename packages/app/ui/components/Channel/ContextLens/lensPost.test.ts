@@ -1,7 +1,12 @@
 import { da, scot } from '@urbit/aura';
 import { describe, expect, it } from 'vitest';
 
-import { getOwnContextLensStamp, parseLensMessageId } from './lensPost';
+import {
+  getOwnContextLensStamp,
+  parseLensMessageId,
+  lensOutputScope,
+  matchesLensOutput,
+} from './lensPost';
 
 // mirrors the gateway's formatSentAt (src/urbit/send.ts)
 function gatewayMessageId(ship: string, sentAt: number) {
@@ -70,5 +75,57 @@ describe('getOwnContextLensStamp', () => {
         ['~zod']
       )
     ).toBeNull();
+  });
+});
+
+describe('scoped output links', () => {
+  const sentAt = 1718200000123;
+  const messageId = gatewayMessageId('~bud', sentAt);
+  it('checks bot and audience before displaying or navigating to a local post', () => {
+    const scope = lensOutputScope({
+      kind: 'channel',
+      messageId,
+      conversationId: 'chat/~nec/room',
+      sentAt,
+    });
+    expect(scope).toEqual({
+      channelId: 'chat/~nec/room',
+      authorId: '~bud',
+      sentAt,
+    });
+    expect(
+      matchesLensOutput(
+        { channelId: 'chat/~nec/room', authorId: '~bud' },
+        scope
+      )
+    ).toBe(true);
+    expect(
+      matchesLensOutput(
+        { channelId: 'chat/~nec/room', authorId: '~nec' },
+        scope
+      )
+    ).toBe(false);
+    expect(
+      matchesLensOutput({ channelId: '~bud', authorId: '~bud' }, scope)
+    ).toBe(false);
+    expect(matchesLensOutput(undefined, scope)).toBe(false);
+  });
+  it('uses the bot as DM counterparty for old and native Lens payloads', () => {
+    for (const conversationId of ['~nec', '~bud']) {
+      expect(
+        lensOutputScope({ kind: 'dm', messageId, conversationId, sentAt })
+      ).toEqual({ channelId: '~bud', authorId: '~bud', sentAt });
+    }
+  });
+  it('will not resolve a forged prefix or an unqualified channel', () => {
+    expect(
+      lensOutputScope({
+        kind: 'channel',
+        messageId,
+        conversationId: '~bud',
+        sentAt,
+      })
+    ).toBeNull();
+    expect(parseLensMessageId('~nec/' + messageId)).toBeNull();
   });
 });

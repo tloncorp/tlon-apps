@@ -1,3 +1,4 @@
+import { useIsFocused } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as api from '@tloncorp/api';
 import { convertContent, markdownToStory } from '@tloncorp/shared';
@@ -34,6 +35,7 @@ import {
 } from '../../ui/components/SettingsList';
 import {
   joinPromptFile,
+  PROMPT_LABELS,
   promptDescription,
   promptDisplayText,
   promptFileAccess,
@@ -41,6 +43,7 @@ import {
   splitPromptFile,
 } from '../../ui/components/botPromptFiles';
 import { BotSettingsSection } from './bot/BotSettingsUI';
+import { planetBotHeading, planetBotLabel } from './bot/planetBotHeading';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'BotPromptFile'>;
 
@@ -75,6 +78,117 @@ function PromptText({ text, testID }: { text: string; testID?: string }) {
  * managed blocks, since the prompt sync replaces those on every restart.
  */
 export function BotPromptFileScreen(props: Props) {
+  const { name, native, botShip } = props.route.params;
+  const focused = useIsFocused();
+  if (native && !focused) return null;
+  return native && botShip ? (
+    <PlanetPromptFile
+      key={`${botShip}/${name}`}
+      navigation={props.navigation}
+      botShip={botShip}
+      name={name}
+    />
+  ) : (
+    <HostedPromptFile {...props} />
+  );
+}
+
+function PlanetPromptFile({
+  navigation,
+  botShip,
+  name,
+}: Pick<Props, 'navigation'> & { botShip: string; name: string }) {
+  const owner = useCurrentUserId();
+  const { query, save } = store.useVirtualBots(owner, true);
+  const bot = query.data?.bots.find((item) => item.id === botShip);
+  const { page } = useSettingsListSurfaces();
+  const headerColor = useSettingsListHeaderColor();
+  const [editing, setEditing] = useState<{
+    owner: string;
+    text: string;
+  } | null>(null);
+
+  const savePrompt = useCallback(
+    async (body: string) => {
+      const updated = await save({ op: 'prompt', bot: botShip, name, body });
+      const current = updated.bots.find((item) => item.id === botShip);
+      if (!current || (current.prompts[name] ?? '') !== body) {
+        throw new Error('Prompt update was not confirmed');
+      }
+    },
+    [save, botShip, name]
+  );
+
+  const text = bot?.prompts[name] ?? '';
+  const available = bot && Object.hasOwn(PROMPT_LABELS, name);
+  return (
+    <View flex={1} backgroundColor={page}>
+      <ScreenHeader
+        backgroundColor={headerColor}
+        borderBottom
+        backAction={navigation.goBack}
+        title={planetBotHeading(promptLabel(name), bot, query.data?.bots)}
+        placement="navigation"
+      />
+      <SettingsContentScrollView
+        paddingHorizontal="$l"
+        paddingTop="$l"
+        safeAreaBottomOffset={24}
+      >
+        <YStack gap="$2xl" paddingBottom="$2xl">
+          {available ? (
+            <>
+              <BotPromptHeader
+                paddingHorizontal="$s"
+                meta={name}
+                description={promptDescription(name).replaceAll(
+                  'Sato',
+                  () => bot.nickname
+                )}
+              />
+              <BotSettingsSection>
+                {text ? (
+                  <PromptText text={text} testID="BotPromptFileContents" />
+                ) : (
+                  <Text padding="$l" color="$secondaryText" size="$body">
+                    This file is empty.
+                  </Text>
+                )}
+              </BotSettingsSection>
+              <Button
+                preset="primary"
+                label="Edit prompt"
+                centered
+                onPress={() => setEditing({ owner, text })}
+                testID="BotPromptFileEdit"
+              />
+            </>
+          ) : query.isPending && api.supportsVirtualBots() ? (
+            <LoadingSpinner />
+          ) : (
+            <Text color="$secondaryText" size="$body">
+              This prompt file is unavailable.
+            </Text>
+          )}
+        </YStack>
+      </SettingsContentScrollView>
+      {available && editing?.owner === owner ? (
+        <BotSystemPromptEditorSheet
+          botShip={botShip}
+          prompt={{ name, text }}
+          planet={{
+            nickname: planetBotLabel(bot, query.data?.bots ?? []),
+            save: savePrompt,
+          }}
+          changedElsewhere={editing.text !== text}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function HostedPromptFile(props: Props) {
   const { navigation } = props;
   const { name } = props.route.params;
   const { page: settingsPage } = useSettingsListSurfaces();

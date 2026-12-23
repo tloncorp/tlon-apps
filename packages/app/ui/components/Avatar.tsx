@@ -1,4 +1,6 @@
+import { supportsVirtualBots } from '@tloncorp/api';
 import * as db from '@tloncorp/shared/db';
+import { useIsVirtualBot } from '@tloncorp/shared/store';
 import * as domain from '@tloncorp/shared/domain';
 import { Icon, IconType } from '@tloncorp/ui';
 import { Image } from '@tloncorp/ui';
@@ -15,7 +17,11 @@ import {
   useStyle,
 } from 'tamagui';
 
-import { useCalm, useContact } from '../contexts/appDataContext';
+import {
+  useCalm,
+  useContact,
+  useCurrentUserId,
+} from '../contexts/appDataContext';
 import * as utils from '../utils';
 import { getChannelTypeIcon } from '../utils';
 import { getContrastingColor, useSigilColors } from '../utils/colorUtils';
@@ -94,16 +100,29 @@ export const ContactAvatar = React.memo(function ContactAvatarComponent({
   const contact = contactOverride ?? dbContact;
   const offline = domain.botLivenessOf(contact) === 'offline';
 
+  const sigil = (
+    <SigilAvatar
+      contactId={contactId}
+      contactOverride={contactOverride}
+      innerSigilSize={innerSigilSize}
+      {...props}
+    />
+  );
   const avatar = (
     <ImageAvatar
       imageUrl={overrideUrl ?? contact?.avatarImage ?? undefined}
       fallback={
-        <SigilAvatar
-          contactId={contactId}
-          contactOverride={contactOverride}
-          innerSigilSize={innerSigilSize}
-          {...props}
-        />
+        /^~[a-z]+-[a-z]+-[a-z]+(?:-[a-z]+)?$/.test(contactId) &&
+        supportsVirtualBots() ? (
+          <MoonFallback
+            contactId={contactId}
+            nickname={contact?.nickname}
+            sigil={sigil}
+            {...props}
+          />
+        ) : (
+          sigil
+        )
       }
       ignoreCalm={ignoreCalm}
       {...props}
@@ -139,6 +158,29 @@ export const ContactAvatar = React.memo(function ContactAvatarComponent({
     </View>
   );
 });
+
+// Moons have no sigil artwork. The shared ID query distinguishes a virtual
+// bot from a real moon and is mounted only if no contact image is shown.
+function MoonFallback({
+  contactId,
+  nickname,
+  sigil,
+  ...props
+}: AvatarProps & {
+  contactId: string;
+  nickname?: string | null;
+  sigil: React.ReactElement;
+}) {
+  const isBot = useIsVirtualBot(useCurrentUserId(), contactId);
+  const calm = useCalm();
+  if (!isBot) return sigil;
+  return (
+    <TextAvatar
+      {...props}
+      text={(!calm.disableNicknames && nickname?.trim()) || contactId.slice(1)}
+    />
+  );
+}
 
 export interface GroupImageShim {
   id: string;

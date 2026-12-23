@@ -1,4 +1,5 @@
-import { Icon, Pressable } from '@tloncorp/ui';
+import { LensButton } from './LensButton';
+import { Icon } from '@tloncorp/ui';
 import { SizableText, View, XStack, YStack } from 'tamagui';
 
 import {
@@ -9,7 +10,8 @@ import {
   statusLabel,
   statusTone,
 } from './format';
-import type { ContextLensEvent } from './types';
+import { RunAttribution } from './RunAttribution';
+import { type ContextLensEvent, runIdentity } from './types';
 
 export function RecentRunList({
   runs,
@@ -50,7 +52,7 @@ export function RecentRunList({
       backgroundColor="$secondaryBackground"
     >
       <XStack alignItems="center" justifyContent="space-between" gap="$s">
-        <Pressable
+        <LensButton
           onPress={onToggleExpanded}
           cursor="pointer"
           flex={1}
@@ -72,8 +74,8 @@ export function RecentRunList({
           <SizableText size="$s" color="$tertiaryText">
             {runs.length}
           </SizableText>
-        </Pressable>
-        <Pressable
+        </LensButton>
+        <LensButton
           onPress={onFollowLatest}
           cursor="pointer"
           flexShrink={0}
@@ -90,18 +92,18 @@ export function RecentRunList({
           >
             {followLatest ? 'Following latest' : 'Follow latest'}
           </SizableText>
-        </Pressable>
+        </LensButton>
       </XStack>
 
       {expanded ? (
         <YStack gap="$xs">
           {visibleRuns.map((event) => {
             const selected =
-              !followLatest && activeLensId === event.lens.lensId;
+              !followLatest && activeLensId === runIdentity(event);
             const tone = TONE_COLORS[statusTone(event.lens.status)];
             return (
-              <Pressable
-                key={event.lens.lensId}
+              <LensButton
+                key={runIdentity(event)}
                 onPress={() => onSelectRun(event)}
                 cursor="pointer"
                 gap="$2xs"
@@ -115,6 +117,9 @@ export function RecentRunList({
                   selected ? '$secondaryBackground' : '$background'
                 }
               >
+                {event.botShip ? (
+                  <RunAttribution botShip={event.botShip} compact />
+                ) : null}
                 <XStack
                   alignItems="center"
                   justifyContent="space-between"
@@ -147,11 +152,11 @@ export function RecentRunList({
                 <SizableText size="$s" color="$tertiaryText">
                   {runMeta(event.lens)}
                 </SizableText>
-              </Pressable>
+              </LensButton>
             );
           })}
           {hasMore ? (
-            <Pressable
+            <LensButton
               onPress={onShowMore}
               cursor="pointer"
               justifyContent="center"
@@ -165,7 +170,7 @@ export function RecentRunList({
               <SizableText size="$s" color="$positiveActionText">
                 Show {Math.min(8, runs.length - visibleCount)} more
               </SizableText>
-            </Pressable>
+            </LensButton>
           ) : null}
         </YStack>
       ) : null}

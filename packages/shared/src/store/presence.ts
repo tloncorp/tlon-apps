@@ -27,12 +27,16 @@ const optimisticThinking = new Map<
   string,
   {
     startedAt: number;
+    parentId?: string;
     timer: ReturnType<typeof setTimeout>;
     cancel: () => void;
   }
 >();
 
-export function startOptimisticThinking(conversationId: string) {
+export function startOptimisticThinking(
+  conversationId: string,
+  parentId?: string
+) {
   if (
     getConversationPresence(conversationId).some(
       (status) => status.key.topic === 'computing'
@@ -54,6 +58,7 @@ export function startOptimisticThinking(conversationId: string) {
   const timer = setTimeout(cancel, 3_000);
   optimisticThinking.set(conversationId, {
     startedAt: Date.now(),
+    parentId,
     timer,
     cancel,
   });
@@ -63,19 +68,30 @@ export function startOptimisticThinking(conversationId: string) {
 
 export function getOptimisticThinkingCancelForReply(
   conversationId: string,
-  sentAt: number
+  sentAt: number,
+  parentId?: string
 ) {
   const pending = optimisticThinking.get(conversationId);
-  return pending && sentAt >= pending.startedAt ? pending.cancel : undefined;
+  return pending && pending.parentId === parentId && sentAt >= pending.startedAt
+    ? pending.cancel
+    : undefined;
 }
 
-export function isOptimisticallyThinking(conversationId: string) {
-  return optimisticThinking.has(conversationId);
+export function isOptimisticallyThinking(
+  conversationId: string,
+  threadId?: string
+) {
+  // The DM header covers its threads. Inside a thread show only that send.
+  const pending = optimisticThinking.get(conversationId);
+  return !!pending && (!threadId || pending.parentId === threadId);
 }
 
-export function useOptimisticThinking(conversationId: string) {
+export function useOptimisticThinking(
+  conversationId: string,
+  threadId?: string
+) {
   return useSyncExternalStore(subscribeToPresence, () =>
-    isOptimisticallyThinking(conversationId)
+    isOptimisticallyThinking(conversationId, threadId)
   );
 }
 

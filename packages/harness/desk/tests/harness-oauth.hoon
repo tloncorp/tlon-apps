@@ -32,6 +32,17 @@
   !>  ?&  =(2 (lent cards.out))  =(2 (lent ~(tap by waiting.oauth.out)))  ?=(^ active.oauth.out)
           =(~ header-list.request.held)
       ==
+++  test-virtual-dm-and-workspace-wait-on-the-same-renewal
+  =/  request=http-card  req
+  =/  dm  request(wire /moon/bot/llm/conversation/0/turn)
+  =/  room  request(wire /room/seat/llm/thread/0/turn)
+  =/  out  (filter:oa ~[dm room] *state keys ~2026.1.1 'openai')
+  %-  expect
+  !>  ?&  =(2 (lent cards.out))
+          (~(has by waiting.oauth.out) wire.dm)
+          (~(has by waiting.oauth.out) wire.room)
+          ?=(^ active.oauth.out)
+      ==
 ++  test-cancellation-removes-waiter
   =/  request=http-card  req
   =/  first  (filter:oa ~[req] *state keys ~2026.1.1 'openai')

@@ -1,7 +1,10 @@
+import { useIsFocused } from '@react-navigation/native';
+import { isPlanetRun } from '@tloncorp/api';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as store from '@tloncorp/shared/store';
 import { useEffect, useMemo, useState } from 'react';
 
+import { RunAttribution } from '../../ui/components/Channel/ContextLens/RunAttribution';
 import type { RootStackParamList } from '../../navigation/types';
 import { useFloatingHeaderHeight } from '../../navigation/useFloatingHeaderHeight';
 import {
@@ -24,6 +27,7 @@ export function ContextLensRunScreen(props: Props) {
 
   const [resolving, setResolving] = useState(true);
   useEffect(() => {
+    if (isPlanetRun(lensId)) return;
     let cancelled = false;
     setResolving(true);
     // db-first; scries the owner ship's %steward agent on a local miss
@@ -38,12 +42,20 @@ export function ContextLensRunScreen(props: Props) {
     };
   }, [botShip, lensId]);
 
-  const runQuery = store.useContextLensRun({ botShip, lensId });
+  const focused = useIsFocused();
+  const runQuery = store.useContextLensRun({
+    botShip,
+    lensId: focused || !isPlanetRun(lensId) ? lensId : '',
+  });
   const lens = useMemo(
-    () => (runQuery.data ? lensFromRunPayload(runQuery.data.payload) : null),
-    [runQuery.data]
+    () =>
+      !runQuery.isError && runQuery.data
+        ? lensFromRunPayload(runQuery.data.payload)
+        : null,
+    [runQuery.data, runQuery.isError]
   );
-  const loading = runQuery.isLoading || (resolving && !lens);
+  const loading =
+    runQuery.isLoading || (resolving && !isPlanetRun(lensId) && !lens);
   // The copy row sits above the scroll view, so it clears the floating header
   // itself. Only the lens branch mounts the scroll view that makes the header
   // float; the empty state leaves it opaque, with content already beneath it.
@@ -62,7 +74,7 @@ export function ContextLensRunScreen(props: Props) {
       {/* Outside the `lens` branch on purpose: the stored envelope is worth
           copying precisely when `lensFromRunPayload` rejects it and the
           inspector below cannot render. */}
-      {runQuery.data?.payload != null ? (
+      {!runQuery.isError && runQuery.data?.payload != null ? (
         <XStack
           justifyContent="flex-end"
           marginTop={headerClearance}
@@ -75,6 +87,7 @@ export function ContextLensRunScreen(props: Props) {
       {lens ? (
         <ScreenScrollView showsVerticalScrollIndicator={false}>
           <YStack gap="$m" padding="$l" paddingBottom="$2xl">
+            <RunAttribution botShip={botShip} />
             <RunSummary
               lens={lens}
               onRetry={() => store.retryLensRun({ botShip, lensId })}
@@ -102,8 +115,9 @@ export function ContextLensRunScreen(props: Props) {
           </SizableText>
           {!loading ? (
             <SizableText size="$s" color="$tertiaryText" textAlign="center">
-              Run records sync from your ship and are retained for about 30
-              days. This run is no longer available.
+              {isPlanetRun(lensId)
+                ? 'This run is unavailable. Check the bot’s access to this conversation.'
+                : 'Run records sync from your ship and are retained for about 30 days. This run is no longer available.'}
             </SizableText>
           ) : null}
         </YStack>

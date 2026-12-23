@@ -4,6 +4,7 @@
 ::  result handlers in the agent fence late receipts before appending events.
 ::  Sync reads return a result noun; async helpers describe cards, not a loop.
 /-  h=harness
+/+  services=harness-fleet-services
 /+  ht=harness-tools, local-mcp=harness-local-mcp,
     calculator=harness-calculate, mcp=harness-mcp, pages=harness-pages,
     tz=harness-timezone, tg=harness-tlon-guide, command=harness-command,
@@ -330,7 +331,9 @@
   ?.  enabled.u.configured  ~
   =/  payload  (mcp-payload call)
   ?~  payload  ~
-  ?:  =((url:local-mcp our.bowl) url.u.configured)
+  ?:  ?|  =((url:local-mcp our.bowl) url.u.configured)
+          (linked:services u.server-id u.configured)
+      ==
     :-  ~
     :*  %pass  /local-mcp-request/[sid]/(scot %ud generation)/[id.call]
         %agent  [our.bowl dap.bowl]  %poke  %harness-effect

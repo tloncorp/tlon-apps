@@ -309,7 +309,7 @@ async function _sendPost({
     sessionActionQueue.connected &&
     isBotContact({ id: channel.id, botInfo: contact?.botInfo }) &&
     botLivenessOf(contact) !== 'offline'
-      ? startOptimisticThinking(channel.id)
+      ? startOptimisticThinking(channel.id, cachePost.parentId ?? undefined)
       : undefined;
   try {
     logger.crumb('enqueuing sending post to backend');
@@ -651,6 +651,37 @@ export async function forwardGroup({
     logger.trackError('Failed to forward group', error);
     throw error;
   }
+}
+
+/** Forward an entry by identity. An authorized recipient resolves its own
+ * manifest and obtains a fresh read grant on open. The message carries
+ * neither a snapshot, a file name nor the sender's storage authority. */
+export async function forwardBucketFile({
+  sourceChannelId,
+  entryId,
+  channelId,
+}: {
+  sourceChannelId: string;
+  entryId: number;
+  channelId: string;
+}) {
+  const generation = api.getClientGeneration();
+  const path = logic.getBucketFileReferencePath(sourceChannelId, entryId);
+  const [source, bucket] = await Promise.all([
+    db.getChannel({ id: sourceChannelId }),
+    db.getBucket({ channelId: sourceChannelId }),
+  ]);
+  const row = bucket?.entries.find((entry) => entry.entryId === entryId);
+  if (
+    api.getClientGeneration() !== generation ||
+    source?.type !== 'buckets' ||
+    source.currentUserIsMember === false ||
+    row?.kind !== 'file' ||
+    row.status !== 'ready'
+  ) {
+    throw new Error('This Bucket file is no longer available');
+  }
+  return forwardReference({ path, channelId, notebookTitle: 'Bucket file' });
 }
 
 export async function forwardChannel({

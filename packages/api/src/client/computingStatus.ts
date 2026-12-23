@@ -11,7 +11,14 @@ export interface ComputingToolCall {
   label: string;
 }
 
+export interface ComputingThread {
+  /** null identifies the top-level conversation. */
+  parentId: string | null;
+  toolCalls: ComputingToolCall[];
+}
 export interface ComputingStatus {
+  /** Omitted by older producers with channel-wide activity only. */
+  threads?: ComputingThread[];
   protocol: typeof COMPUTING_STATUS_PROTOCOL;
   thinking: boolean;
   toolCalls: ComputingToolCall[];
@@ -92,6 +99,7 @@ export const parseComputingStatus = (
       protocol?: unknown;
       thinking?: unknown;
       toolCalls?: unknown;
+      threads?: unknown;
     };
 
     if (
@@ -102,27 +110,56 @@ export const parseComputingStatus = (
       return null;
     }
 
-    return createComputingStatus({
+    const status: ComputingStatus = {
+      protocol: COMPUTING_STATUS_PROTOCOL,
       thinking: value.thinking,
-      toolCalls: value.toolCalls.flatMap((toolCall) => {
-        if (!toolCall || typeof toolCall !== 'object') {
-          return [];
-        }
-
-        const toolName = 'toolName' in toolCall ? toolCall.toolName : undefined;
-        const label = 'label' in toolCall ? toolCall.label : undefined;
-
-        return [
-          {
-            toolName: typeof toolName === 'string' ? toolName : undefined,
-            label: typeof label === 'string' ? label : undefined,
-          },
-        ];
-      }),
-    });
+      toolCalls: readTools(value.toolCalls),
+    };
+    if ('threads' in value) {
+      // A malformed scope cannot grant activity in unrelated threads.
+      const seen = new Set<string | null>();
+      status.threads = Array.isArray(value.threads)
+        ? value.threads.flatMap((row): ComputingThread[] => {
+            if (
+              !row ||
+              typeof row !== 'object' ||
+              !Array.isArray(row.toolCalls)
+            )
+              return [];
+            const { parentId } = row;
+            if (
+              parentId !== null &&
+              (typeof parentId !== 'string' ||
+                parentId.length > 60 ||
+                !/^\d{1,3}(?:\.\d{3})*$/.test(parentId))
+            )
+              return [];
+            if (seen.has(parentId)) return [];
+            seen.add(parentId);
+            return [{ parentId, toolCalls: readTools(row.toolCalls) }];
+          })
+        : [];
+    }
+    return status;
   } catch {
     return null;
   }
 };
 
+function readTools(rows: unknown[]): ComputingToolCall[] {
+  return createComputingStatus({
+    thinking: true,
+    toolCalls: rows.flatMap((toolCall) => {
+      if (!toolCall || typeof toolCall !== 'object') return [];
+      const toolName = 'toolName' in toolCall ? toolCall.toolName : undefined;
+      const label = 'label' in toolCall ? toolCall.label : undefined;
+      return [
+        {
+          toolName: typeof toolName === 'string' ? toolName : undefined,
+          label: typeof label === 'string' ? label : undefined,
+        },
+      ];
+    }),
+  }).toolCalls;
+}
 export { COMPUTING_STATUS_PROTOCOL };

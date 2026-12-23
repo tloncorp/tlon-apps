@@ -156,6 +156,25 @@ describe('taskEditorSections', () => {
     ]);
   });
 
+  it('shows a fixed bot audience and visibility notice before the prompt', () => {
+    const notice = 'Everyone in this chat can read the result.';
+    const sections = taskEditorSections({
+      ...base,
+      showName: false,
+      destinationLabel: 'Team · Project',
+      destinationFirst: true,
+      notice,
+      onPressDestination: undefined,
+    });
+    expect(sections[0]).toMatchObject({
+      key: 'destination',
+      footer: notice,
+      rows: [{ title: 'Team · Project', expanded: true }],
+    });
+    expect(sections[1].key).toBe('prompt');
+    expect(sections.filter((x) => x.key === 'destination')).toHaveLength(1);
+  });
+
   it("puts a saved task's run history and test run last, above delete", () => {
     const sections = taskEditorSections({
       ...base,

@@ -6,7 +6,10 @@ import * as db from '@tloncorp/shared/db';
 import { ContentReference } from '@tloncorp/shared/domain';
 import { noteSnippetContent } from '@tloncorp/shared/logic';
 import {
+  useBucket,
+  useChannel,
   useChannelPreview,
+  useGroup,
   useGroupPreview,
   useNoteReference,
   usePostReference,
@@ -17,6 +20,7 @@ import React from 'react';
 import { ComponentProps, useCallback, useContext, useMemo } from 'react';
 import { View, XStack, styled } from 'tamagui';
 
+import { pushBucketEntry } from '../../../features/buckets/bucketEntryRoute';
 import type { RootStackParamList } from '../../../navigation/types';
 import { useNavigation } from '../../contexts/navigation';
 import {
@@ -71,6 +75,14 @@ export const ContentReferenceLoader: ContentReferenceLoaderComponent = ({
     );
   } else if (reference.referenceType === 'group') {
     return <GroupReferenceLoader groupId={reference.groupId} {...props} />;
+  } else if (reference.referenceType === 'bucketFile') {
+    return (
+      <BucketFileReferenceLoader
+        channelId={reference.channelId}
+        entryId={reference.entryId}
+        {...props}
+      />
+    );
   } else if (reference.referenceType === 'note') {
     return (
       <NotesNoteReferenceLoader
@@ -479,6 +491,65 @@ export function ChannelLinkReference({
   );
 }
 
+// Never download an object to display its citation. Recipients see only
+// their own local manifest. Opening it uses the normal gated Bucket route.
+export function BucketFileReferenceLoader({
+  channelId,
+  entryId,
+  openOnPress = true,
+  ...props
+}: ReferenceProps & {
+  channelId: string;
+  entryId: number;
+}) {
+  const channel = useChannel({ id: channelId });
+  const group = useGroup({ id: channel.data?.groupId ?? undefined });
+  const allowed =
+    !!group.data?.currentUserIsMember &&
+    channel.data?.currentUserIsMember !== false &&
+    channel.data?.type === 'buckets';
+  const bucket = useBucket({ channelId: allowed ? channelId : undefined });
+  const navigation =
+    useReactNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const file =
+    allowed &&
+    bucket.data?.entries.find(
+      (row) =>
+        row.kind === 'file' && row.status === 'ready' && row.entryId === entryId
+    );
+  const open = () => {
+    if (channel.data && file)
+      navigation.dispatch(
+        pushBucketEntry(channel.data, { kind: 'file', id: file.entryId })
+      );
+  };
+  return (
+    <Reference
+      {...props}
+      hasData={!!file}
+      isLoading={
+        (allowed && bucket.isLoading) ||
+        channel.isLoading ||
+        (!!channel.data?.groupId && group.isLoading)
+      }
+      isError={bucket.isError || channel.isError}
+      onPress={openOnPress && file ? open : undefined}
+    >
+      <ContentReferenceHeader type="buckets" />
+      {file && (
+        <Reference.Body>
+          <NoteBookReferenceContent>
+            <NoteReferenceTitleText>{file.name}</NoteReferenceTitleText>
+            <Text color="$tertiaryText" size="$label/s">
+              {channel.data?.title}
+            </Text>
+          </NoteBookReferenceContent>
+        </Reference.Body>
+      )}
+    </Reference>
+  );
+}
+
 // Note reference (%notes shared notebooks)
 
 export function NotesNoteReferenceLoader({
@@ -588,6 +659,7 @@ const typeMeta: Record<string, { label: string; icon: IconType }> = {
     label: 'Channel',
     icon: 'ChannelTalk',
   },
+  buckets: { label: 'Bucket file', icon: 'Folder' },
   notes: {
     label: 'Note',
     icon: 'ChannelNotebooks',

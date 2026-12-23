@@ -1,4 +1,10 @@
 import type * as ub from '../../urbit';
+import type {
+  VirtualBotEdit,
+  BotRosterAction,
+  BotConnectionRequest,
+  BotServiceRequest,
+} from '../../urbit/virtualBots';
 import type { NotesAction } from '../notesApi';
 
 type Pins = { add: string } | { del: string } | { 'set-order': string[] };
@@ -53,6 +59,12 @@ export interface PokePayloads {
   };
   'run-check': string;
   'settings-event': ub.SettingsEvent['settings-event'];
+  'harness-fleet-1':
+    | VirtualBotEdit
+    | BotConnectionRequest
+    | BotServiceRequest
+    | { op: 'retry-run'; bot: string; name: string };
+  'steward-roster-action-1': BotRosterAction;
   'steward-action-1': ub.StewardConfigure;
   'steward-gateway-action-1': ub.StewardGatewayAction;
   'steward-lens-action-1': { retry: { bot: string; id: string } };

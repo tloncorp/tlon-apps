@@ -82,15 +82,14 @@ export const DetailView = ({
 
   const shouldShowThinkingState = useShouldShowThinkingState(channel);
   const latestPost = resolvedPosts?.[resolvedPosts.length - 1];
-  // Computing presence is channel-scoped, so this shows bots thinking
-  // anywhere in the channel, not just in this thread. The ideal end state is
-  // thread-scoped presence contexts (e.g. /channel/chat/~host/name/thread/<id>)
-  // published by the gateway, with the channel view aggregating by prefix.
+  // A scoped row belongs only to this parent. Legacy presence without a
+  // thread list still follows the channel-wide fallback.
   const listBottomComponent = useMemo(
     () =>
       shouldShowThinkingState ? (
         <ThinkingState
           conversationId={channel.id}
+          threadId={post.id}
           channelType={channel.type}
           latestPostId={latestPost?.id}
           latestPostAuthorId={latestPost?.authorId}
@@ -98,6 +97,7 @@ export const DetailView = ({
       ) : undefined,
     [
       shouldShowThinkingState,
+      post.id,
       channel.id,
       channel.type,
       latestPost?.authorId,

@@ -1,7 +1,13 @@
+import { LensButton } from '../../ui/components/Channel/ContextLens/LensButton';
+import { useIsFocused } from '@react-navigation/native';
+import {
+  RunAttribution,
+  PlanetRunList,
+} from '../../ui/components/Channel/ContextLens/RunAttribution';
+import { useConversationRunIndex } from '../../ui/components/Channel/ContextLens/useConversationRunIndex';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { lensRunMatchesChannel } from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
-import { Pressable } from '@tloncorp/ui';
 import { useCallback, useMemo } from 'react';
 
 import type { RootStackParamList } from '../../navigation/types';
@@ -38,6 +44,9 @@ const CHANNEL_FILTER_RUN_LIMIT = 500;
 
 export function ContextLensRunsScreen(props: Props) {
   const channelId = props.route.params?.channelId;
+  const threadId = props.route.params?.threadId;
+  const focused = useIsFocused();
+  const local = useConversationRunIndex(channelId, threadId, focused);
   const recentRunsQuery = store.useRecentContextLensRuns(
     channelId ? CHANNEL_FILTER_RUN_LIMIT : undefined
   );
@@ -49,9 +58,11 @@ export function ContextLensRunsScreen(props: Props) {
           return [];
         }
         const lens = lensFromRunPayload(row.payload);
-        return lens ? [{ botShip: row.botShip, lens }] : [];
+        return lens && (!threadId || lens.threadId === threadId)
+          ? [{ botShip: row.botShip, lens }]
+          : [];
       }),
-    [recentRunsQuery.data, channelId]
+    [recentRunsQuery.data, channelId, threadId]
   );
 
   const openRun = useCallback(
@@ -68,17 +79,33 @@ export function ContextLensRunsScreen(props: Props) {
   return (
     <YStack flex={1} backgroundColor="$background">
       <ScreenHeader
-        title={channelId ? 'Bot runs in this channel' : 'Bot runs'}
+        title={
+          threadId
+            ? 'Bot runs in this thread'
+            : channelId
+              ? 'Bot runs in this chat'
+              : 'Bot runs'
+        }
         backAction={props.navigation.goBack}
         borderBottom
         placement="navigation"
       />
       <ScreenScrollView showsVerticalScrollIndicator={false}>
         <YStack gap="$xs" padding="$l" paddingBottom="$2xl">
+          <PlanetRunList
+            rows={local.rows}
+            onSelect={({ botShip, lensId }) =>
+              props.navigation.push('ContextLensRun', {
+                botShip,
+                lensId,
+                channelId,
+              })
+            }
+          />
           {rows.map((row) => {
             const tone = TONE_COLORS[statusTone(row.lens.status)];
             return (
-              <Pressable
+              <LensButton
                 key={`${row.botShip}/${row.lens.lensId}`}
                 onPress={() => openRun(row)}
                 cursor="pointer"
@@ -93,6 +120,7 @@ export function ContextLensRunsScreen(props: Props) {
                 paddingVertical="$xs"
                 backgroundColor="$background"
               >
+                <RunAttribution botShip={row.botShip} compact />
                 <XStack
                   alignItems="center"
                   justifyContent="space-between"
@@ -125,10 +153,10 @@ export function ContextLensRunsScreen(props: Props) {
                 <SizableText size="$s" color="$tertiaryText">
                   {runMeta(row.lens)}
                 </SizableText>
-              </Pressable>
+              </LensButton>
             );
           })}
-          {!rows.length ? (
+          {!rows.length && !local.rows.length ? (
             <YStack
               alignItems="center"
               justifyContent="center"
@@ -141,9 +169,11 @@ export function ContextLensRunsScreen(props: Props) {
               padding="$m"
             >
               <SizableText size="$m" color="$secondaryText" textAlign="center">
-                {recentRunsQuery.isLoading
-                  ? 'Loading bot runs'
-                  : 'No bot runs yet'}
+                {local.error
+                  ? 'Could not load bot runs'
+                  : recentRunsQuery.isLoading || local.loading
+                    ? 'Loading bot runs'
+                    : 'No bot runs yet'}
               </SizableText>
               <SizableText size="$s" color="$tertiaryText" textAlign="center">
                 Run records sync from your ship and are retained for about 30

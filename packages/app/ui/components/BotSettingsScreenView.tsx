@@ -10,6 +10,9 @@ import {
 } from './SettingsList';
 
 interface BotSettingsScreenViewProps {
+  title?: string;
+  // A planet supplies its own connected rows with per-bot grants.
+  accessSections?: SettingsSectionModel[];
   available: boolean;
   busyProviderId: string | null;
   initialLoading: boolean;
@@ -23,6 +26,8 @@ interface BotSettingsScreenViewProps {
 }
 
 export function BotSettingsScreenView({
+  title = 'Connect services',
+  accessSections,
   available,
   busyProviderId,
   initialLoading,
@@ -48,13 +53,18 @@ export function BotSettingsScreenView({
       return {
         key: provider.id,
         title: provider.displayName,
+        testID: `ConnectService:${provider.id}`,
         value: busy
           ? isConnected
             ? 'Disconnecting…'
             : 'Connecting…'
           : isConnected
             ? 'Active'
-            : undefined,
+            : accessSections
+              ? provider.status === 'expired'
+                ? 'Reconnect'
+                : 'Connect'
+              : undefined,
         leading: {
           kind: 'element',
           render: ({ compact }) => (
@@ -84,7 +94,8 @@ export function BotSettingsScreenView({
     const connected = providers.filter((p) => p.status === 'connected');
     const others = providers.filter((p) => p.status !== 'connected');
     const result: SettingsSectionModel[] = [
-      ...(connected.length > 0
+      ...(accessSections ?? []),
+      ...(!accessSections && connected.length > 0
         ? [
             {
               key: 'connected',
@@ -112,6 +123,7 @@ export function BotSettingsScreenView({
       ? [{ ...result[0], footer: notice }, ...result.slice(1)]
       : [{ key: 'unavailable', rows: [{ key: 'unavailable', title: notice }] }];
   }, [
+    accessSections,
     available,
     busyProviderId,
     onConnectProvider,
@@ -121,7 +133,9 @@ export function BotSettingsScreenView({
 
   return (
     <SettingsListScreenView
-      title="Connect services"
+      title={title}
+      showsBackOnWideWindows={!!accessSections}
+      maxWidth={accessSections ? 600 : undefined}
       sections={sections}
       onBackPressed={onBackPressed}
       loading={initialLoading}

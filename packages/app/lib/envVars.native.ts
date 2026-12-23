@@ -77,6 +77,7 @@ export const FORCE_SPLASH_SEQUENCE = envVars.forceSplashSequence === 'true';
 export const AGENT_SHIP_OVERRIDE = envVars.agentShipOverride ?? '';
 
 export const ENV_VARS = {
+  NATIVE_BOTS: envVars.nativeBots === 'true',
   DEV_SHIP_URL,
   INVITE_PROVIDER,
   NOTIFY_PROVIDER,

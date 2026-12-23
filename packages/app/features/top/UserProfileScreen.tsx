@@ -1,3 +1,4 @@
+import { useIsFocused } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as api from '@tloncorp/api';
 import { AnalyticsEvent, createDevLogger, trackEvent } from '@tloncorp/shared';
@@ -44,8 +45,18 @@ export function UserProfileScreen({ route, navigation }: Props) {
   const { performGroupAction } = useGroupActions();
   const currentUserId = useCurrentUserId();
   const userId = params?.userId || currentUserId;
+  const isOwnProfile = currentUserId === userId;
   const { data: contacts } = store.useContacts();
-  const connectionStatus = useShipConnectionStatus(userId);
+  const focused = useIsFocused();
+  const virtualBotIds = store.useVirtualBotIds(
+    currentUserId,
+    true,
+    isOwnProfile ? focused : undefined
+  );
+  const isVirtualBot = !isOwnProfile && !!virtualBotIds?.includes(userId);
+  const connectionStatus = useShipConnectionStatus(userId, {
+    enabled: !isVirtualBot,
+  });
   const { data: calmSettings } = store.useCalmSettings();
   const [selectedGroup, setSelectedGroup] = useState<db.Group | null>(null);
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
@@ -122,7 +133,10 @@ export function UserProfileScreen({ route, navigation }: Props) {
   }, []);
 
   const { botId: ownBotId, hasHostedBot } = store.useOwnBot(currentUserId);
-  const isOwnBotProfile = ownBotId !== null && userId === ownBotId;
+  const openVirtualBotSettings = useCallback(() => {
+    navigateToBotSettings(userId);
+  }, [navigateToBotSettings, userId]);
+  const isOwnBotProfile = isVirtualBot || userId === ownBotId;
   const scheduledTasks = useScheduledTasksEntry({ forShip: userId });
   const { visible: canOpenScheduledTasks } = scheduledTasks;
   const openScheduledTasks = useOpenScheduledTasks();
@@ -137,7 +151,8 @@ export function UserProfileScreen({ route, navigation }: Props) {
   );
 
   // The bot's settings are Hosting's, so only the bot Hosting runs has them.
-  const shouldShowBotSettingsProfileAction = hasHostedBot && isOwnBotProfile;
+  const shouldShowBotSettingsProfileAction =
+    !isVirtualBot && hasHostedBot && isOwnBotProfile;
 
   const handlePressBotSettings = useCallback(() => {
     if (isWeb) {
@@ -147,7 +162,6 @@ export function UserProfileScreen({ route, navigation }: Props) {
     navigateToBotSettings();
   }, [navigateToBotSettings]);
 
-  const isOwnProfile = currentUserId === userId;
   const actions = useProfileActions({
     userId,
     isOwnProfile,
@@ -171,9 +185,11 @@ export function UserProfileScreen({ route, navigation }: Props) {
   }, [navigateToBotIdentitySettings]);
   const editAction = isOwnProfile
     ? handlePressEdit
-    : isOwnBotProfile && shouldShowBotSettingsProfileAction
-      ? handlePressEditBot
-      : undefined;
+    : isVirtualBot
+      ? openVirtualBotSettings
+      : isOwnBotProfile && shouldShowBotSettingsProfileAction
+        ? handlePressEditBot
+        : undefined;
 
   const menuItems = useMemo(() => {
     const items: (ScreenHeaderMenuActionItem | false)[] = isOwnProfile
@@ -284,20 +300,28 @@ export function UserProfileScreen({ route, navigation }: Props) {
             />
             <UserProfileScreenView
               userId={userId}
+              virtualBotIds={isOwnProfile ? virtualBotIds : undefined}
               connectionStatus={connectionStatus}
               actions={isOwnProfile ? undefined : actions}
               onPressStatus={isOwnProfile ? handleOpenStatusSheet : undefined}
               onPressBio={isOwnProfile ? handlePressEdit : undefined}
+              onPressVirtualBotSettings={
+                isVirtualBot ? openVirtualBotSettings : undefined
+              }
               onPressBotSettings={
                 shouldShowBotSettingsProfileAction
                   ? handlePressBotSettings
                   : undefined
               }
               onPressScheduledTasks={
-                canOpenScheduledTasks ? handlePressScheduledTasks : undefined
+                !isVirtualBot && canOpenScheduledTasks
+                  ? handlePressScheduledTasks
+                  : undefined
               }
               scheduledTaskCount={scheduledTasks.count}
-              onPressPromptFiles={handlePressPromptFiles}
+              onPressPromptFiles={
+                isVirtualBot ? undefined : handlePressPromptFiles
+              }
               onPressGroup={handlePressGroup}
               onPressUserProfile={handlePressUserProfile}
             />

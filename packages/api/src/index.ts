@@ -51,6 +51,7 @@ export type {
 export * from './urbit/buckets';
 export type {
   AppReference,
+  BucketFileReference,
   ChannelLinkReference,
   ChannelReference,
   ContentReference,

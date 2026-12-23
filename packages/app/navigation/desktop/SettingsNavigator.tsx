@@ -3,6 +3,7 @@ import {
   createDrawerNavigator,
 } from '@react-navigation/drawer';
 import { getVariableValue, useTheme } from '@tamagui/core';
+import { supportsVirtualBots } from '@tloncorp/api';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
 import { useCallback, useEffect, useState } from 'react';
@@ -28,6 +29,8 @@ import { BotPromptFileScreen } from '../../features/settings/BotPromptFileScreen
 import { BotPromptFilesScreen } from '../../features/settings/BotPromptFilesScreen';
 import { BotProviderListSettingsScreen } from '../../features/settings/BotProviderListSettingsScreen';
 import { SecureVaultScreen } from '../../features/settings/SecureVaultScreen';
+import { PlanetBotsScreen } from '../../features/settings/PlanetBotsScreen';
+import { ContextLensRunScreen } from '../../features/lens/ContextLensRunScreen';
 import { BotSettingsScreen } from '../../features/settings/BotSettingsScreen';
 import { BotShipListSettingsScreen } from '../../features/settings/BotShipListSettingsScreen';
 import { FeatureFlagScreen } from '../../features/settings/FeatureFlagScreen';
@@ -66,6 +69,10 @@ function DrawerContent(props: DrawerContentComponentProps) {
   const onScheduledTasksPressed = useCallback(() => {
     navigate('ScheduledTasks', { botShip: scheduledTasks.botShip });
   }, [navigate, scheduledTasks.botShip]);
+
+  const onPlanetBotsPressed = useCallback(() => {
+    navigate('PlanetBots');
+  }, [navigate]);
 
   const onPromptFilesPressed = useCallback(() => {
     navigate('BotPromptFiles');
@@ -121,6 +128,9 @@ function DrawerContent(props: DrawerContentComponentProps) {
       onNotificationSettingsPressed={onPushNotifPressed}
       onBlockedUsersPressed={onBlockedUsersPressed}
       onManageAccountPressed={onManageAccountPressed}
+      onPlanetBotsPressed={
+        supportsVirtualBots() ? onPlanetBotsPressed : undefined
+      }
       onBotSettingsPressed={hasHostedBot ? onBotSettingsPressed : undefined}
       onScheduledTasksPressed={
         scheduledTasks.visible ? onScheduledTasksPressed : undefined
@@ -179,7 +189,12 @@ export const SettingsNavigator = () => {
         name="ManageAccount"
         component={ManageAccountScreen}
       />
+      <SettingsDrawer.Screen name="PlanetBots" component={PlanetBotsScreen} />
       <SettingsDrawer.Screen name="BotSettings" component={BotSettingsScreen} />
+      <SettingsDrawer.Screen
+        name="ContextLensRun"
+        component={ContextLensRunScreen}
+      />
       <SettingsDrawer.Screen name="SecureVault" component={SecureVaultScreen} />
       <SettingsDrawer.Screen
         name="BotMcpSettings"

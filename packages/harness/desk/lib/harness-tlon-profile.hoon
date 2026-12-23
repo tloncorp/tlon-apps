@@ -11,13 +11,32 @@
   ?:  =(`claim (~(get by con) %bot-liveness))  ~
   (my ~[[%bot-liveness claim]])
 ::  The stored claim is compared by its bytes, so the key order is fixed.
+++  native-claim
+  |=  version=@t
+  ^-  value:ct
+  [%text (rap 3 ~['{"v":1,"harness":"harness","version":"' version '"}'])]
 ++  bot-info
   |=  con=contact:ct
   ^-  contact:ct
-  =/  claim=value:ct
-    [%text (rap 3 ~['{"v":1,"harness":"harness","version":"' version:defaults '"}'])]
+  =/  claim  (native-claim version:defaults)
   ?:  =(`claim (~(get by con) %bot-info))  ~
   (my ~[[%bot-info claim]])
+::  Older hands also claimed the host's human profile. Withdraw only
+::  fields this hand wrote, including a claim from a previous release.
+++  withdraw
+  |=  con=contact:ct
+  ^-  contact:ct
+  ?~  info=(~(get by con) %bot-info)  ~
+  ?.  ?=([%text *] u.info)  ~
+  ?.  (lte (met 3 p.u.info) 512)  ~
+  ?~  data=(de:json:html p.u.info)  ~
+  ?.  ?=([%o *] u.data)  ~
+  ?~  version=(~(get by p.u.data) 'version')  ~
+  ?.  ?=([%s *] u.version)  ~
+  ?.  =(u.info (native-claim p.u.version))  ~
+  =/  patch=contact:ct  (my ~[[%bot-info ~]])
+  ?.  |(=(~ (liveness & con)) =(~ (liveness | con)))  patch
+  (~(put by patch) %bot-liveness ~)
 ++  encode
   |=  con=contact:ct
   ^-  json

@@ -1,4 +1,5 @@
-import { Icon, Pressable } from '@tloncorp/ui';
+import { LensButton } from './LensButton';
+import { Icon } from '@tloncorp/ui';
 import { type ReactNode, useState } from 'react';
 import { SizableText, View, XStack, YStack } from 'tamagui';
 
@@ -89,9 +90,9 @@ export function Metric({
   }
 
   return (
-    <Pressable onPress={onPress} pressStyle={{ opacity: 0.6 }}>
+    <LensButton onPress={onPress} pressStyle={{ opacity: 0.6 }}>
       {row}
-    </Pressable>
+    </LensButton>
   );
 }
 
@@ -211,12 +212,13 @@ export function LensListItem({
   }
 
   return (
-    <Pressable
+    <LensButton
+      aria-expanded={expanded}
       onPress={() => setExpanded((value) => !value)}
       cursor="pointer"
       pressStyle={{ opacity: 0.6 }}
     >
       {content}
-    </Pressable>
+    </LensButton>
   );
 }

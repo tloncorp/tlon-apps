@@ -3,6 +3,7 @@ import {
   type BucketsEntry,
   type BucketsFlag,
   isBotUserId,
+  supportsVirtualBots,
 } from '@tloncorp/api';
 import * as db from '@tloncorp/shared/db';
 import { ConfirmDialog, Text, useToast } from '@tloncorp/ui';
@@ -51,6 +52,7 @@ import {
 import { resolveContactNameProps } from '../../ui/components/contactNameResolver';
 import { pushBucketEntry } from './bucketEntryRoute';
 import { buildBucketFolderCounts } from './bucketFolderCounts';
+import { ShareBucketFileSheet } from './ShareBucketFileSheet';
 import { bucketLinkCopiedMessage, copyPendingText } from './bucketLinkCopy';
 import { imagePickerAssetsToBucketUploadCandidates } from './bucketMediaPicker';
 import { findUploadShadowEntryIds } from './bucketUploadReconciliation';
@@ -169,6 +171,12 @@ export function BucketsLiveChannel({
   // that lists the root's folders.
   const pushesRoutes = embedded && isMobileLayout && navigation !== undefined;
   const live = useLiveBucket(flag);
+  const [sharing, setSharing] = useState<{
+    channel: string;
+    id: number;
+    owner: string;
+    updatedAt: number;
+  } | null>(null);
   const showToast = useToast();
   const [activeFolderId, setActiveFolderId] = useState<number | null>(folderId);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
@@ -326,6 +334,17 @@ export function BucketsLiveChannel({
     [flag.host, flag.name, rootLabel]
   );
   const channel = providedChannel ?? fallbackChannel;
+  const shareEnabled = supportsVirtualBots();
+  const shared =
+    sharing && sharing.channel === channel.id && sharing.owner === currentUserId
+      ? live.entries.find(
+          (row) =>
+            row.id === sharing.id &&
+            row.updatedAt === sharing.updatedAt &&
+            row.kind === 'file' &&
+            row.file.status === 'ready'
+        )
+      : null;
   const canEdit = useCanWrite(channel, currentUserId);
 
   const reportOperation = async (operation: Promise<unknown>) => {
@@ -566,6 +585,18 @@ export function BucketsLiveChannel({
           )
         );
     },
+    onShareItem: shareEnabled
+      ? (item: BucketItem) => {
+          const file = live.entries.find((row) => row.id === Number(item.id));
+          if (file?.kind === 'file' && file.file.status === 'ready')
+            setSharing({
+              channel: channel.id,
+              id: file.id,
+              owner: currentUserId,
+              updatedAt: file.updatedAt,
+            });
+        }
+      : undefined,
     onCopyItemLink: (item: BucketItem) => {
       setOperationError(null);
       // Started before the grant arrives so the browser still counts the
@@ -620,6 +651,14 @@ export function BucketsLiveChannel({
       height={embedded ? '100%' : windowHeight}
       backgroundColor="$background"
     >
+      {shareEnabled && (
+        <ShareBucketFileSheet
+          key={currentUserId + '-' + channel.id}
+          sourceChannelId={channel.id}
+          entry={shared ? { id: shared.id, name: shared.name } : null}
+          onClose={() => setSharing(null)}
+        />
+      )}
       <MaybeChannelHeaderItemsProvider embedded={embedded}>
         {previewItem ? (
           <BucketFileViewer

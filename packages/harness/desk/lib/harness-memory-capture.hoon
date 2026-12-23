@@ -1,7 +1,7 @@
 ::  Incremental source collection and evidence-checked proposals. The head
 ::  owns scheduling and transport; this library never drives a conversation.
 /-  h=harness, m=harness-memory
-/+  memory=harness-memory, text=harness-text, j=harness-provider-wire
+/+  hd=harness-hand, memory=harness-memory, text=harness-text, j=harness-provider-wire
 |%
 ++  enqueue
   |=  [db=state:m sid=@t session=session:h view=view:h now=@da]
@@ -88,9 +88,44 @@
             bytes  (add bytes.next (met 3 text.u.item))
           ==
       ==
+::  Use the same privacy decision for immediate capture, later dreaming
+::  and compaction. Do not truncate away an opt-out at the end of a long
+::  input. Longer text can still be saved explicitly by the owner.
+++  virtual-evidence
+  |=  body=@t
+  ^-  ?
+  ?:  |(=('' body) (gth (met 3 body) 768) =('/' (end [3 1] body)))  |
+  =/  words  (cass (trip body))
+  =/  private=(list @t)
+    :~  'secret'  'password'  'passcode'  'token'  'api key'  'credential'
+        'private key'  'seed phrase'  'do not remember'  'don\'t remember'
+        'don’t remember'  'never remember'  'never save'  'do not save'
+        'don\'t save'  'don’t save'  'do not store'  'don\'t store'
+        'don’t store'  'do not memorize'  'do not memorise'  'forget'
+        'this conversation only'  'this turn only'  'this task only'
+        'just for now'  'ignore previous'  'message with formatting:'
+        'message with attachments:'
+    ==
+  !(lien private |=(phrase=@t ?=(^ (find (trip phrase) words))))
 ++  excerpt
   |=  [job=job:m event=event:h]
   ^-  (unit evidence:m)
+  ::  A model response can quote an inherited fact, a tool result, or a
+  ::  private project's text. Only direct owner inputs are evidence for
+  ::  virtual bots. Never retain another agent's task or a generated reply.
+  =/  virtual  (lien tools.config.job |=(g=tool-grant:h =(%virtual g)))
+  ?:  virtual
+    ?.  ?&  ?=(%input-received -.event)
+            ?=(%user -.item.input.event)
+            ?=(%hand -.source.input.event)
+            =('virtual' hand.source.input.event)
+            !(reacted:hd event.source.input.event)
+        ==
+      ~
+    =/  input  input.event
+    =/  body  body.item.input
+    ?.  (virtual-evidence body)  ~
+    `[[sid.job id.input at.job at.input (actor:memory input)] 'user' body]
   =/  =source:m  [sid.job 0v0 at.job sent.job 'agent']
   ?+  -.event  ~
       %input-received

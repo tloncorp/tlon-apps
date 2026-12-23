@@ -3,6 +3,7 @@
 ::
 /-  s=steward, sm=steward-models, sc=steward-commands, pr=steward-prompts
 /-  au=steward-automation, l=steward-lens, g=steward-gateway, lg=logs
+/-  r=steward-roster
 /+  *test-agent
 /=  agent  /app/steward
 /=  action-mark  /mar/steward/models/action-1
@@ -12,8 +13,8 @@
 /=  update-mark  /mar/steward/models/update-1
 /=  models-mark  /mar/steward/models-1
 |%
-+$  state-8
-  $:  %8
++$  state-9
+  $:  %9
       owner=(unit ship)
       bots=(set ship)
       lens=state:v1:l
@@ -22,6 +23,7 @@
       prompts=state:v1:pr
       commands=state:v1:sc
       models=state:v1:sm
+      roster=state:v2:r
   ==
 ::  the shape before the models module, as released
 ::
@@ -79,19 +81,19 @@
   ;<  ~  bind:m  setup
   (configure peer)
 ++  got-state
-  =/  m  (mare ,state-8)
+  =/  m  (mare ,state-9)
   ^-  form:m
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  (pure:m !<(state-8 !<(vase q.res)))
+  (pure:m !<(state-9 !<(vase q.res)))
 ++  got-entries
   =/  m  (mare ,(map ship models:v1:sm))
   ^-  form:m
-  ;<  st=state-8  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (pure:m entries.models.st)
 ++  got-unacked
   =/  m  (mare ,(map ship (list request-id:v1:sm)))
   ^-  form:m
-  ;<  st=state-8  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   %-  pure:m
   (~(run by unacked.models.st) |=(q=(qeu request-id:v1:sm) ~(tap to q)))
 ++  advance-clock
@@ -495,7 +497,7 @@
     :~  (ex-entry-leave peer)
         (ex-local [%gone peer])
     ==
-  ;<  st=state-8  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>(models.st) !>(*state:v1:sm))
 ::
 ::  a bot that never sent an entry leaves nothing to report gone
@@ -560,7 +562,7 @@
   ;<  ~  bind:m  (advance-clock ~m2)
   ;<  *  bind:m  (do-rewatch-wake-at peer (add ~2024.1.1 ~m3))
   ;<  *  bind:m  (do-bot-sign peer [%watch-ack ~])
-  ;<  st=state-8  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>(rewatch.models.st) !>(*(map ship [attempt=@ud wake=@da])))
 ::
 ::  a %trust-bot re-poked during the backoff watches again, and that
@@ -579,7 +581,7 @@
   ;<  caz=(list card)  bind:m  (do-rewatch-wake-at peer (add ~2024.1.1 ~m1))
   (ex-cards caz ~)
 ::
-::  a %7 state loads as %8 with every other slice as it was, and the bots
+::  a %7 state loads as %9 with every other slice as it was, and the bots
 ::  it already trusted get their watch. our own ship gets none
 ::
 ++  test-models-migrate-state-7-watches-trusted-bots
@@ -588,7 +590,7 @@
   ^-  form:m
   ;<  ~  bind:m  setup
   ;<  *  bind:m  (do-poke %steward-commands-action-1 !>(`action:v1:sc`[%project ~]))
-  ;<  st=state-8  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   =/  old=state-7
     :*  %7  `peer  (sy ~[peer ~dev])  lens.st  gateway.st
         automation.st  prompts.st  commands.st
@@ -597,12 +599,12 @@
   ;<  ~  bind:m
     %+  ex-cards  caz
     (weld `(list $-(card tang))`~[ex-eyre-connect] (ex-trust-watches peer))
-  ;<  after=state-8  bind:m  got-state
+  ;<  after=state-9  bind:m  got-state
   ;<  ~  bind:m  (ex-equal !>(commands.after) !>(commands.st))
   %+  ex-equal  !>(after)
-  !>  ^-  state-8
-  :*  %8  owner.old  bots.old  lens.old  gateway.old
-      automation.old  prompts.old  commands.old  *state:v1:sm
+  !>  ^-  state-9
+  :*  %9  owner.old  bots.old  lens.old  gateway.old
+      automation.old  prompts.old  commands.old  *state:v1:sm  *state:v2:r
   ==
 ::
 ::  the scry serves every entry under its own mark; its json is keyed by

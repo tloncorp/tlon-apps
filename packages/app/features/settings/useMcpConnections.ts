@@ -45,13 +45,16 @@ export type ConnectStart = 'started' | 'busy' | 'unavailable';
  */
 export function useMcpConnections({
   onEvent,
+  planet,
 }: {
   onEvent?: (event: McpConnectionEvent) => void;
+  /** Virtual bots share the owner's on-planet account, outside Hosting's moon. */
+  planet?: api.PlanetServiceClient;
 } = {}) {
   const currentUserId = useCurrentUserId();
-  const [providerConfigs, setProviderConfigs] = useState<
-    api.TlawnOAuthProvider[]
-  >([]);
+  const [providerConfigs, setProviderConfigs] = useState<api.PlanetProvider[]>(
+    []
+  );
   const [status, setStatus] = useState<api.TlawnOAuthStatus | null>(null);
   const [hostingSessionUnavailable, setHostingSessionUnavailable] =
     useState(false);
@@ -63,6 +66,8 @@ export function useMcpConnections({
   const [disconnectingProviderId, setDisconnectingProviderId] = useState<
     string | null
   >(null);
+  const disconnecting = useRef(false);
+  const [pendingGrant, setPendingGrant] = useState<string | null>(null);
   const handledCompletionUrls = useRef(new Set<string>());
   // Read by the completion handler, which can run before a re-render.
   const startingProviderIdRef = useRef<string | null>(null);
@@ -98,10 +103,13 @@ export function useMcpConnections({
       }
 
       const reportLoadFailure = (error: unknown) => {
-        trackMcpError('Failed to load OAuth status', {
-          action: 'loadStatus',
-          error,
-        });
+        // A private provider can return account identifiers or callback
+        // payloads in its errors. Keep them out of hosted telemetry.
+        if (!planet)
+          trackMcpError('Failed to load OAuth status', {
+            action: 'loadStatus',
+            error,
+          });
         if (isMounted.current) {
           emit({ type: 'load-failed' });
         }
@@ -109,11 +117,13 @@ export function useMcpConnections({
 
       setRefreshing(true);
       try {
-        const [authToken, hostingUserId] = await Promise.all([
-          db.hostingAuthToken.getValue(),
-          db.hostingUserId.getValue(),
-        ]);
-        if (!authToken || !hostingUserId) {
+        const session = planet
+          ? null
+          : await Promise.all([
+              db.hostingAuthToken.getValue(),
+              db.hostingUserId.getValue(),
+            ]);
+        if (session && (!session[0] || !session[1])) {
           if (isMounted.current) {
             setHostingSessionUnavailable(true);
             setProviderConfigs([]);
@@ -126,20 +136,22 @@ export function useMcpConnections({
           setHostingSessionUnavailable(false);
         }
         const [providersResult, statusResult] = await Promise.allSettled([
-          api.getTlawnOAuthProviders(),
-          api.getTlawnOAuthStatus(currentUserId),
+          planet ? planet.providers() : api.getTlawnOAuthProviders(),
+          planet ? planet.status() : api.getTlawnOAuthStatus(currentUserId),
         ]);
         // These screens own mutations to connector grants. Publish their
         // authoritative refresh into the shared cache so mounted chat
         // controls reflect changes made here. A status is kept even when the
         // catalog fails, so a sign-in can still be confirmed.
-        if (providersResult.status === 'fulfilled') {
+        // Planet services belong to a distinct principal and must never
+        // populate the hosted moon's service or status cache.
+        if (!planet && providersResult.status === 'fulfilled') {
           db.queryClient.setQueryData(
             mcpProviderQueryKeys.providers,
             providersResult.value
           );
         }
-        if (statusResult.status === 'fulfilled') {
+        if (!planet && statusResult.status === 'fulfilled') {
           db.queryClient.setQueryData(
             mcpProviderQueryKeys.status(currentUserId),
             statusResult.value
@@ -169,7 +181,7 @@ export function useMcpConnections({
           setRefreshing(false);
         }
       }
-    }, [currentUserId, emit]);
+    }, [currentUserId, emit, planet]);
 
   const handleOAuthCompletion = useCallback(
     (url: string) => {
@@ -215,6 +227,7 @@ export function useMcpConnections({
   );
 
   useEffect(() => {
+    if (planet) return;
     Linking.getInitialURL().then((initialUrl) => {
       if (initialUrl) {
         handleOAuthCompletion(initialUrl);
@@ -232,11 +245,11 @@ export function useMcpConnections({
       }
     });
     return () => subscription.remove();
-  }, [handleOAuthCompletion]);
+  }, [handleOAuthCompletion, planet]);
 
   useEffect(() => {
     // Native sessions own completion: foregrounding can precede their result.
-    if (Platform.OS !== 'web' || !startingProviderId) {
+    if (planet || Platform.OS !== 'web' || !startingProviderId) {
       return;
     }
 
@@ -253,7 +266,52 @@ export function useMcpConnections({
     return () => {
       subscription.remove();
     };
-  }, [emit, refreshStatus, setStarting, startingProviderId]);
+  }, [emit, planet, refreshStatus, setStarting, startingProviderId]);
+
+  // A web popup need not change AppState. The local callback also returns
+  // before the code exchange finishes. Trust only the planet's live grant.
+  const stopWaiting = useCallback(() => {
+    if (pendingGrant) {
+      setStarting(null);
+      setPendingGrant(null);
+    }
+  }, [pendingGrant, setStarting]);
+
+  useEffect(() => {
+    if (!planet || !pendingGrant) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const until = Date.now() + 120_000;
+    const poll = async () => {
+      const result = await planet.status().catch(() => null);
+      if (!active) return;
+      if (
+        result?.grants.some(
+          (g) => g.provider === pendingGrant && g.connected && !g.expired
+        )
+      ) {
+        setStatus(result);
+        stopWaiting();
+        triggerHaptic('success');
+        emit({
+          type: 'completed',
+          success: true,
+          providerId: pendingGrant,
+          message: 'Connected. Choose which bots can use this service.',
+        });
+      } else if (Date.now() >= until) {
+        stopWaiting();
+        emit({ type: 'returned', providerId: pendingGrant });
+      } else {
+        timer = setTimeout(poll, 1500);
+      }
+    };
+    void poll();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [emit, pendingGrant, planet, stopWaiting]);
 
   const providers = useMemo(
     () => buildProviderRows(providerConfigs, status?.grants ?? []),
@@ -271,26 +329,45 @@ export function useMcpConnections({
       // The ref also catches a second tap before the first one re-renders.
       if (
         startingProviderIdRef.current ||
+        disconnecting.current ||
         startingProviderId ||
         disconnectingProviderId
       ) {
         return 'busy';
       }
 
+      const provider = providerConfigs.find((row) => row.id === providerId);
+      if (planet && !provider) return 'unavailable';
       handledCompletionUrls.current.clear();
       setStarting(providerId);
-      trackMcpEvent(MCP_TELEMETRY_EVENTS.initiatedOAuth, { providerId });
+      if (!planet)
+        trackMcpEvent(MCP_TELEMETRY_EVENTS.initiatedOAuth, { providerId });
       try {
         const finalRedirectUrl = getFinalRedirectUrl();
-        const response = await api.startTlawnOAuth(currentUserId, {
-          providerId,
-          finalRedirectUrl,
-        });
+        const response =
+          planet && provider
+            ? await planet.start(provider, finalRedirectUrl)
+            : await api.startTlawnOAuth(currentUserId, {
+                providerId,
+                finalRedirectUrl,
+              });
+        if (!isMounted.current) return 'unavailable';
         const openResult = await openOAuthUrl(
           response.authUrl,
-          finalRedirectUrl
+          planet && provider?.local ? null : finalRedirectUrl
         );
-        if (openResult.type === 'completed') {
+        if (!isMounted.current) return 'unavailable';
+        if (planet && openResult.type !== 'canceled') {
+          if (
+            openResult.type === 'completed' &&
+            parseOAuthCompletionUrl(openResult.url)?.success === false
+          ) {
+            setStarting(null);
+            emit({ type: 'start-failed', providerId });
+          } else {
+            setPendingGrant(providerId);
+          }
+        } else if (openResult.type === 'completed') {
           handleOAuthCompletion(openResult.url);
         } else if (
           openResult.type === 'canceled' ||
@@ -301,11 +378,12 @@ export function useMcpConnections({
           refreshStatus();
         }
       } catch (err) {
-        trackMcpError('Failed to start OAuth flow', {
-          action: 'startOAuth',
-          providerId,
-          error: err,
-        });
+        if (!planet)
+          trackMcpError('Failed to start OAuth flow', {
+            action: 'startOAuth',
+            providerId,
+            error: err,
+          });
         setStarting(null);
         emit({ type: 'start-failed', providerId });
       }
@@ -316,6 +394,8 @@ export function useMcpConnections({
       disconnectingProviderId,
       emit,
       handleOAuthCompletion,
+      planet,
+      providerConfigs,
       refreshStatus,
       setStarting,
       startingProviderId,
@@ -324,30 +404,44 @@ export function useMcpConnections({
 
   const disconnect = useCallback(
     async (providerId: string) => {
-      if (!currentUserId || startingProviderId || disconnectingProviderId) {
+      if (
+        !currentUserId ||
+        startingProviderIdRef.current ||
+        startingProviderId ||
+        disconnecting.current ||
+        disconnectingProviderId
+      ) {
         return;
       }
 
+      disconnecting.current = true;
       setDisconnectingProviderId(providerId);
       try {
-        await api.deleteTlawnOAuthGrant(currentUserId, providerId);
-        trackMcpEvent(MCP_TELEMETRY_EVENTS.disconnected, { providerId });
-        trackTlonbotSettingUpdated({
-          setting: 'connected_service',
-          action: 'disconnected',
-          provider: providerId,
-        });
+        if (planet) {
+          await planet.disconnect(providerId);
+        } else {
+          await api.deleteTlawnOAuthGrant(currentUserId, providerId);
+          trackMcpEvent(MCP_TELEMETRY_EVENTS.disconnected, { providerId });
+          trackTlonbotSettingUpdated({
+            setting: 'connected_service',
+            action: 'disconnected',
+            provider: providerId,
+          });
+        }
+        if (!isMounted.current) return;
         triggerHaptic('success');
         emit({ type: 'disconnected', providerId });
         await refreshStatus();
       } catch (err) {
-        trackMcpError('Failed to disconnect OAuth provider', {
-          action: 'disconnectOAuth',
-          providerId,
-          error: err,
-        });
+        if (!planet)
+          trackMcpError('Failed to disconnect OAuth provider', {
+            action: 'disconnectOAuth',
+            providerId,
+            error: err,
+          });
         emit({ type: 'disconnect-failed', providerId });
       } finally {
+        disconnecting.current = false;
         if (isMounted.current) {
           setDisconnectingProviderId(null);
         }
@@ -357,6 +451,7 @@ export function useMcpConnections({
       currentUserId,
       disconnectingProviderId,
       emit,
+      planet,
       refreshStatus,
       startingProviderId,
     ]
@@ -370,6 +465,7 @@ export function useMcpConnections({
     initialLoading,
     refreshing,
     startingProviderId,
+    stopWaiting,
     busyProviderId: startingProviderId ?? disconnectingProviderId,
     refreshStatus,
     connect,

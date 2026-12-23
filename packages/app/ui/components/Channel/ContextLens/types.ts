@@ -1,3 +1,5 @@
+import type { BotRunRoute } from '@tloncorp/api';
+
 export type ContextLensStatus =
   | 'assembling'
   | 'queued'
@@ -11,6 +13,9 @@ export type ContextLensStatus =
   | 'error';
 
 export type ContextLens = {
+  botRoute?: BotRunRoute | null;
+  botShip?: string;
+  threadId?: string | null;
   lensId: string;
   messageId: string;
   sessionKeyHash?: string | null;
@@ -104,6 +109,9 @@ export type ContextLensSource = {
   kind: 'message' | 'memory' | 'identity' | 'system' | 'tool_result' | 'other';
   label: string;
   sourceId?: string;
+  /** A quoted bot message from this run's channel or thread. */
+  teammate?: boolean;
+  authorShip?: string;
   included: boolean;
   reason?: string;
   tokenEstimate?: number;
@@ -145,6 +153,7 @@ export type ContextLensPersistenceEvent = {
 };
 
 export type ContextLensEvent = {
+  botShip?: string;
   seq: number;
   at: number;
   phase: string;
@@ -204,4 +213,25 @@ export function lensFromRunPayload(payload: unknown): ContextLens | null {
     return null;
   }
   return lens;
+}
+
+export function runIdentity(event: ContextLensEvent) {
+  return JSON.stringify([
+    event.botShip ?? event.lens.botShip ?? null,
+    event.lens.lensId,
+  ]);
+}
+
+// A gateway event without a ship can be associated with a synced record
+// only when exactly one bot has the id. Ambiguous events stay unattributed.
+export function uniqueRunAuthors(rows: { botShip: string; lensId: string }[]) {
+  const result = new Map<string, string>();
+  for (const row of rows) {
+    const prior = result.get(row.lensId);
+    result.set(
+      row.lensId,
+      prior === undefined || prior === row.botShip ? row.botShip : ''
+    );
+  }
+  return result;
 }

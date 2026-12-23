@@ -3,7 +3,8 @@
 /-  h=harness, wc=harness-work-control, w=harness-workspace
 /+  control=harness-work-control, j=harness-workspace-json,
     view=harness-work-view, cmd=harness-command,
-    help=harness-work-help, copy=harness-work-copy
+    help=harness-work-help, copy=harness-work-copy,
+    personal=harness-fleet-work
 |%
 ++  has-command-result
   |=  [input=@uv text=@t log=(list event:h)]
@@ -18,6 +19,10 @@
 ++  browse
   |=  [db=state:w who=authority:w input=@uv prompt=@t text=@t log=(list event:h)]
   ^-  (unit @t)
+  (browse-with | db who input prompt text log)
+++  browse-with
+  |=  [local=? db=state:w who=authority:w input=@uv prompt=@t text=@t log=(list event:h)]
+  ^-  (unit @t)
   ::  Only a matching head command result can produce a navigation card.
   ?.  (has-command-result input text log)  ~
   =/  outer  (parse:cmd prompt)
@@ -26,6 +31,9 @@
   =/  action  ?~(parsed 'help' name.u.parsed)
   =/  argument  ?~(parsed '' arg.u.parsed)
   ?:  =('help' action)
+    ?:  local
+      ?.  =(text overview:personal)  ~
+      `(navigation input text home:personal)
     ?.  =(text (topic:help argument))  ~
     :-  ~
     %^  navigation
@@ -37,9 +45,17 @@
     `(navigation input (creation-help:view action argument) ~[['Projects' '/work projects']])
   =/  more  =('more' action)
   =?  action  more  'task'
-  ?.  (handles:view action)  ~
-  =/  args  (mole |.((read-arguments:view db action (need (arguments:view action argument)))))
+  =?  action  &(local =('revision' action))  'artifact'
+  ?.  |((handles:view action) &(local (listing:personal action)))  ~
+  =?  db  local  (visible:personal db)
+  =/  args
+    %-  mole
+    |.
+    =/  parse  ?:(local (arguments:personal action argument) (arguments:view action argument))
+    =/  kind  ?:(&(local =('revisions' action)) 'artifact' action)
+    (read-arguments:view db kind (need parse))
   ?~  args  ~
+  ?:  &(local !(allowed:personal action u.args))  ~
   =/  result
     %-  mole
     |.
@@ -56,8 +72,11 @@
   ?~  result
     `(navigation input 'This view is unavailable. Refresh to check current access.' refresh)
   =/  links
+    ?:  local  (actions:personal action u.args u.result more)
     ?:(more (all-actions:view action u.args u.result) (actions:view action u.args u.result))
-  =/  body  (summary:view action u.args u.result)
+  =/  body
+    ?:  local  (summary:personal action u.args u.result)
+    (summary:view action u.args u.result)
   =/  expected  (rap 3 ~[body '\0a' (footer:copy links)])
   ?.  =(text expected)
     `(navigation input 'Work changed. Refresh this view before choosing an action.' refresh)
