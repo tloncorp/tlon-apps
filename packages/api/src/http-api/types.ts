@@ -196,10 +196,10 @@ export interface SubscriptionInterface {
   event?(data: any, mark: string, id: number): void;
   /**
    * Handle %kick, or the end of a channel. With `resubOnQuit`, `replaced`
-   * settles once the subscription opened in its place has been accepted, and
-   * rejects when that request fails.
+   * settles once the subscription opened in its place has been accepted,
+   * with what closes it, and rejects when that request fails.
    */
-  quit?(data: any, replaced?: Promise<void>): void;
+  quit?(data: any, replaced?: Promise<() => Promise<void>>): void;
 }
 
 export type OnceSubscriptionErr = 'quit' | 'nack' | 'timeout';
