@@ -31,7 +31,8 @@ result.
 `deskSupportsBotCommands`, read by `getDeskSupportsBotCommandsState`, and
 `deskSupportsBotModels`, read by `getDeskSupportsBotModelsState`).
 Each is set from the desk version at sync start. The one caller of
-`deskSupportsBotCommands` sends nothing until it is `true`. The request helpers
+`deskSupportsBotCommands` sends nothing until it is `true`, and neither do the
+bot chat's model trigger and sheet, the callers of `deskSupportsBotModels`. The request helpers
 assert it at call time and throw `DeskUnsupportedError` before any network
 call once the desk is known not to serve it; until the sync-start probe (or
 persisted app info) has resolved the capability, the request goes out as an
