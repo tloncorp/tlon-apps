@@ -432,3 +432,97 @@ test('an abort while a login is under way sends nothing once it ends', async () 
   await vi.advanceTimersByTimeAsync(60_000);
   expect(sent).toHaveLength(0);
 });
+
+function outstanding(client: Urbit) {
+  return (
+    client as unknown as {
+      outstandingSubscriptions: Map<number, { path: string }>;
+    }
+  ).outstandingSubscriptions;
+}
+
+test("a logout ends a pending edit, and nothing reaches the next account's client", async () => {
+  setup();
+  const result = edit();
+  await flush();
+  const watchId = watches()[0].id;
+  deliver({ id: pokes()[0].id, response: 'poke', ok: 'ok' });
+  await flush();
+
+  let outcome: Awaited<typeof result> | undefined;
+  void result.then((settled) => (outcome = settled));
+  internalRemoveClient();
+  await flush();
+  const atLogout = outcome;
+
+  sent = [];
+  const next = setup();
+  await subscribe({ app: 'a', path: '/next' }, () => {});
+  // The replacement's own numbering hands it the old watch's id.
+  expect(outstanding(next).get(watchId)?.path).toBe('/next');
+  // Past the edit's deadline, where its cleanup would have run.
+  await vi.advanceTimersByTimeAsync(60_000);
+  await flush();
+  expect(pokes()).toHaveLength(0);
+  expect(unsubscribes()).toHaveLength(0);
+  expect(outstanding(next).get(watchId)?.path).toBe('/next');
+  expect(atLogout && failure(atLogout)).toEqual({
+    reason: 'aborted',
+    reported: false,
+  });
+  expect(trackError).not.toHaveBeenCalled();
+});
+
+test("a logout while the watch's request is out sends no poke to the next account", async () => {
+  const watchPut = deferred<Response>();
+  setup((message) =>
+    message.action === 'subscribe' ? watchPut.promise : undefined
+  );
+  const result = edit();
+  await flush();
+  expect(watches()).toHaveLength(1);
+
+  let outcome: Awaited<typeof result> | undefined;
+  void result.then((settled) => (outcome = settled));
+  internalRemoveClient();
+  await flush();
+  const atLogout = outcome;
+
+  sent = [];
+  const next = setup();
+  await subscribe({ app: 'a', path: '/next' }, () => {});
+  watchPut.resolve(new Response(null, { status: 204 }));
+  await vi.advanceTimersByTimeAsync(60_000);
+  await flush();
+  expect(pokes()).toHaveLength(0);
+  expect(unsubscribes()).toHaveLength(0);
+  expect([...outstanding(next).values()].map((s) => s.path)).toEqual(['/next']);
+  expect(atLogout && failure(atLogout)).toEqual({
+    reason: 'aborted',
+    reported: false,
+  });
+});
+
+test("cleanup still waiting on the watch's request leaves a switched-to account's client alone", async () => {
+  const watchPut = deferred<Response>();
+  setup((message) =>
+    message.action === 'subscribe' ? watchPut.promise : undefined
+  );
+  const controller = new AbortController();
+  const result = edit(controller.signal);
+  await flush();
+  const watchId = watches()[0].id;
+  controller.abort();
+  expect(failure(await result)).toEqual({ reason: 'aborted', reported: false });
+
+  // An account switch with no logout in between leaves the old client
+  // running, so its watch request can still land.
+  sent = [];
+  const next = setup();
+  await subscribe({ app: 'a', path: '/next' }, () => {});
+  expect(outstanding(next).get(watchId)?.path).toBe('/next');
+  watchPut.resolve(new Response(null, { status: 204 }));
+  await flush();
+  expect(unsubscribes()).toHaveLength(0);
+  expect(outstanding(next).get(watchId)?.path).toBe('/next');
+});

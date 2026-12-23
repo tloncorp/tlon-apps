@@ -9,7 +9,11 @@ import {
   subscribeOnceRequest,
   subscribeRequest,
 } from './requests';
-import { unsubscribe } from './urbit';
+import {
+  getClientGeneration,
+  onClientSessionChange,
+  unsubscribe,
+} from './urbit';
 
 export type StewardModelChoice = ub.StewardModelChoice;
 export type StewardModels = ub.StewardModels;
@@ -67,7 +71,7 @@ export type StewardModelEditResult = ub.StewardModelsResponse['body'];
  * - `timeout`: no answer by the deadline, or no acknowledgement of the poke.
  * - `lost`: the answer's watch ended first, or the poke failed in a way that
  *   leaves its delivery unknown.
- * - `aborted`: the caller canceled.
+ * - `aborted`: the caller canceled, or the session it was made in ended.
  *
  * Every reason but `nack` may leave the change applied.
  */
@@ -114,6 +118,7 @@ export function editStewardModel({
     ? { set: { address, choice } }
     : { clear: { address } };
   const cancellation = new AbortController();
+  const generation = getClientGeneration();
 
   return new Promise<StewardModelEditResult>((resolve, reject) => {
     let settled = false;
@@ -129,10 +134,19 @@ export function editStewardModel({
       settled = true;
       clearTimeout(deadline);
       signal?.removeEventListener('abort', onAbort);
+      stopWatchingSession();
       cancellation.abort();
       outcome();
+      // unsubscribe goes to whichever client is configured when it is sent,
+      // and on a client from another session the id may name one of its
+      // subscriptions.
       void watching
-        ?.then((id) => unsubscribe(id, () => !watchEnded))
+        ?.then((id) =>
+          unsubscribe(
+            id,
+            () => !watchEnded && getClientGeneration() === generation
+          )
+        )
         .catch(() => {});
     };
     const fail = (
@@ -146,6 +160,12 @@ export function editStewardModel({
     const onAbort = () => fail('aborted', false);
     const deadline = setTimeout(() => fail('timeout', false), EDIT_DEADLINE_MS);
     signal?.addEventListener('abort', onAbort, { once: true });
+    // The edit does not outlive the session it began in: a logout ends the
+    // watch without a quit, and the poke would go to the account that
+    // replaced it.
+    const stopWatchingSession = onClientSessionChange(() =>
+      fail('aborted', false)
+    );
 
     try {
       watching = subscribeRequest(
@@ -175,8 +195,8 @@ export function editStewardModel({
 
     watching.then(
       async () => {
-        // A kick or a reset while the watch's request was out has already
-        // settled this.
+        // A kick, a reset or the end of the session while the watch's request
+        // was out has already settled this.
         if (settled) return;
         poked = true;
         try {
