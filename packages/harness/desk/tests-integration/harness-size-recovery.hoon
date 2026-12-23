@@ -6,6 +6,7 @@
     failure=harness-failure, context=harness-context, pw=harness-provider-wire,
     lcm=harness-lcm, hs=harness-session, hp=harness-provider
 /=  head  /app/harness
+/=  models  /tests-integration/harness-default-model
 /=  seed  /tests/harness-runner
 /=  guards  /tests/harness-failure
 /=  observed  /tests/harness-observe
@@ -501,7 +502,7 @@
   ;<  compacting=(list card)  bind:m  (do-send '/compact')
   ;<  log=(list event:h)  bind:m  get-log
   =/  view  (play:hl log)
-  ;<  *  bind:m  (do-send '/model openrouter/vendor/model')
+  ;<  *  bind:m  (choose-listed:models 'openrouter/vendor/model')
   ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
   =/  next  (snag 0 (requests sent))
   ;<  ~  bind:m  (ex-equal !>((requests compacting)) !>(~))

@@ -157,6 +157,7 @@
     |=  =path
     ^-  (unit vase)
     ?:  ?=([%gu @ %harness-tlon @ %$ ~] path)  `!>(&)
+    ?:  ?=([%gx @ %harness-tlon @ %main @ %noun ~] path)  `!>(`(unit @t)`~)
     ?:  ?=([%gx @ %harness-tlon @ %authority @ %noun ~] path)
       `!>(`hand-authority:adapter`[& ~])
     ?:  ?=([%gx @ %harness-tlon *] path)  ~
@@ -266,6 +267,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  s  fixture
+  =.  on.proactivity.s  |
   =.  bindings.hands.s
     %-  my
     :~  ['source-binding' ['tlon' 'room' 'source' ~['alice'] &]]
@@ -495,6 +497,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  s  fixture
+  =.  on.proactivity.s  |
   =.  bindings.hands.s
     %-  ~(gas by bindings.hands.s)
     %+  turn  (gulf 1 300)
@@ -915,6 +918,7 @@
   |=  =path
   ^-  (unit vase)
   ?:  ?=([%gu @ %harness-tlon @ %$ ~] path)  `!>(&)
+  ?:  ?=([%gx @ %harness-tlon @ %main @ %noun ~] path)  `!>(`(unit @t)`~)
   ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] path)
     `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~ & ~ ~] |])
   ?:  ?|  ?=([%gx @ %harness-tlon @ %authority @ %noun ~] path)
@@ -2345,7 +2349,7 @@
   ^-  form:m
   =/  s  (model-fixture job)
   =/  old  saved-9-job
-  =/  saved=state-9  [%9 +>+>:s(schedules (my ~[[0v1 old]]))]
+  =/  saved=state-9  [%9 +>+>:s(schedules (my ~[[0v1 old]]), wording.proactivity '')]
   ;<  ~  bind:m  prepare
   ;<  *  bind:m  (do-load head `!>(saved))
   ;<  woken=(list card)  bind:m  wake-until-request
@@ -2765,6 +2769,8 @@
   |=  j=schedule:c
   ^-  current-state
   =/  s  (model-fixture j)
+  ::  Only the jobs under test should arm the shared wake.
+  =.  on.proactivity.s  |
   =.  bindings.hands.s
     %-  my
     :~  ['source-binding' ['tlon' destination.j 'source' ~['~nec'] &]]

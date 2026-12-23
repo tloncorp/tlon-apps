@@ -83,15 +83,47 @@ export const steward = {
     kind: 'scry',
     agent: 'steward',
     path: '/v1/commands',
-    since: '12.6.0',
+    since: '12.7.0',
     guardedBy: 'deskSupportsBotCommands',
   },
   commandsFeed: {
     kind: 'subscribe',
     agent: 'steward',
     path: '/v1/commands/lists',
-    since: '12.6.0',
+    since: '12.7.0',
     guardedBy: 'deskSupportsBotCommands',
+  },
+  // Every bot's default and pinned models the owner's ship holds, the local
+  // feed of their changes, and a change to one conversation's model: the
+  // client watches the request path, then pokes the edit, and the bot's
+  // answer arrives there once before the path is closed.
+  models: {
+    kind: 'scry',
+    agent: 'steward',
+    path: '/v1/models',
+    since: '12.7.0',
+    guardedBy: 'deskSupportsBotModels',
+  },
+  modelsFeed: {
+    kind: 'subscribe',
+    agent: 'steward',
+    path: '/v1/models/entries',
+    since: '12.7.0',
+    guardedBy: 'deskSupportsBotModels',
+  },
+  modelsRequest: {
+    kind: 'subscribe',
+    agent: 'steward',
+    path: '/v1/models/request/{bot}/{requestId}',
+    since: '12.7.0',
+    guardedBy: 'deskSupportsBotModels',
+  },
+  modelsAction: {
+    kind: 'poke',
+    agent: 'steward',
+    mark: 'steward-models-action-1',
+    since: '12.7.0',
+    guardedBy: 'deskSupportsBotModels',
   },
   lensFeed: {
     kind: 'subscribe',

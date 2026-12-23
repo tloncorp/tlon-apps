@@ -2,7 +2,7 @@
 /-  h=harness, t=harness-tlon, hh=harness-hand, g=groups-ver, cr=harness-cron, steward-lens,
     cv=chat-ver, dv=channels-ver, notes
 /+  *test-agent, tp=harness-tlon-policy, hd=harness-hand,
-    failure=harness-failure, observe=harness-observe
+    failure=harness-failure, observe=harness-observe, presence=harness-tlon-presence
 /=  adapter  /app/harness-tlon
 /=  channel-read  /tests-integration/harness-tlon-channel-read
 |%
@@ -1476,6 +1476,32 @@
     %-  jab-bowl
     |=(b=bowl b(wex (~(put by wex.b) [wire ~zod %harness] [& /hands/tlon-claim])))
   (hand-result wire claim)
+::  The head serves no usage scry during dispatch. Only the later wake
+::  may read the estimate, and only for the same DM and binding.
+::
+++  test-dm-dispatch-defers-context-usage-and-drops-stale-wakes
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  sent=(list card)  bind:m
+    (claim-cards [[%dm ~nec ~] '0v1' %reply 'Answer'])
+  ;<  ~  bind:m  (ex-equal !>((lent (dm-posts sent))) !>(1))
+  =/  =wire  /context-usage/room/binding/~nec
+  =/  wake=card  [%pass wire %arvo %b %wait +(quiet-now)]
+  ;<  ~  bind:m  (ex-equal !>((lien sent |=(c=card =(wake c)))) !>(&))
+  ;<  stale=(list card)  bind:m  (do-arvo /context-usage/room/old/~nec [%behn %wake ~])
+  ;<  other=(list card)  bind:m  (do-arvo /context-usage/room/binding/~lux [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((weld stale other)) !>(~))
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gx @ %harness @ %context-usage %room %noun ~] path)
+      `!>(`(unit [used=@ud budget=@ud])``[10 100])
+    ((quiet-gate *state:hh ~) path)
+  ;<  shown=(list card)  bind:m  (do-arvo wire [%behn %wake ~])
+  (ex-equal !>(shown) !>(~[(usage:presence ~zod ~nec 10 100)]))
+::
 ::  The content of each DM posted as a publication.
 ::
 ++  dm-posts

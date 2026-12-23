@@ -7,14 +7,15 @@
 ::    like lens data can be scried locally by the owner.
 ::
 ::    modules keep their own sur
-::    (sur/steward/{lens,gateway,automation,prompts,deputy,commands}.hoon)
+::    (sur/steward/{lens,gateway,automation,prompts,deputy,commands,models}.hoon)
 ::    and mark families;
 ::    %steward-action-1 carries only cross-cutting config (the shared owner).
 ::
 /-  s=steward, a=activity, av=activity-ver, c=chat, ch=channels, co=contacts
 /-  cv=chat-ver, chv=channels-ver, gv=groups-ver, st=story
 /-  sl=steward-lens, sg=steward-gateway, sa=steward-automation, sp=steward-prompts
-/-  sd=steward-deputy, sc=steward-commands, n=notes, b=buckets
+/-  sd=steward-deputy, sc=steward-commands, sm=steward-models, n=notes
+/-  b=buckets
 /-  lg=logs
 /+  default-agent, verb, dbug, server, logs, utils=channel-utils
 /+  aj=steward-automation-json, pj=steward-prompts-json
@@ -27,6 +28,23 @@
 ::            pokes cross-ship. explicit and ship-class-agnostic; an empty
 ::            set means only local pokes are accepted.
 ::
++$  state-8
+  $:  %8
+      owner=(unit ship)
+      bots=(set ship)
+      lens=state:v1:sl
+      gateway=state:v1:sg
+      automation=state:v1:sa
+      prompts=state:v1:sp
+      commands=state:v1:sc
+      models=state:v1:sm
+  ==
+::  Persisted shapes used only by +on-load migrations. state-7 is the shape
+::  before the models module, state-6 the shape before the commands
+::  mirror, state-4 the shape before the prompt-file projection;
+::  gateway-1 has the notification latch and interaction timestamp, and
+::  gateway-0 omits them.
+::
 +$  state-7
   $:  %7
       owner=(unit ship)
@@ -37,11 +55,6 @@
       prompts=state:v1:sp
       commands=state:v1:sc
   ==
-::  Persisted shapes used only by +on-load migrations. state-6 is the shape
-::  before the commands mirror, state-4 the shape before the prompt-file
-::  projection; gateway-1 has the notification latch and interaction
-::  timestamp, and gateway-0 omits them.
-::
 +$  state-6
   $:  %6
       owner=(unit ship)
@@ -124,7 +137,7 @@
       active-window=@dr
   ==
 +$  versioned-state
-  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6 state-7)
+  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6 state-7 state-8)
 ::  default cap on first install. conservative against the per-run ceiling:
 ::  3.000 runs * 512KB worst-case = ~1.5GB per bot, while typical runs are far
 ::  smaller. ships wanting more or less can poke %steward-lens-action-1
@@ -132,7 +145,7 @@
 ::
 ++  default-max-runs-per-bot  3.000
 --
-=|  state-7
+=|  state-8
 =*  state  -
 %-  agent:dbug
 %^  verb  |  %warn
@@ -177,7 +190,11 @@
     ^-  (quip card _this)
     =^  cards  state  abet:(arvo:cor wire sign)
     [cards this]
-  ++  on-leave  |=(path `this)
+  ++  on-leave
+    |=  =path
+    ^-  (quip card _this)
+    =^  cards  state  abet:(leave:cor path)
+    [cards this]
   ++  on-fail
     |=  [=term =tang]
     ^-  (quip card _this)
@@ -227,7 +244,8 @@
   =?  old  ?=(%4 -.old)  (state-4-to-5 old)
   =?  old  ?=(%5 -.old)  (state-5-to-6 old)
   =?  old  ?=(%6 -.old)  (state-6-to-7 old)
-  ?>  ?=(%7 -.old)
+  =?  old  ?=(%7 -.old)  (state-7-to-8 old)
+  ?>  ?=(%8 -.old)
   =.  state  old
   ::  only a %5 owner can have dropped mirror snapshots for carrying
   ::  MEMORY.md: earlier shapes had no mirror, and anything they migrate
@@ -248,7 +266,8 @@
   =.  cor  (emit au-eyre-card:au-core)
   =.  cor  au-reconcile:au-core
   =.  cor  po-reconcile:po-core
-  co-reconcile:co-core
+  =.  cor  co-reconcile:co-core
+  mo-reconcile:mo-core
 ::  %0 → %1: the gateway slice gained leading .notify-on-start and
 ::  .last-interaction fields
 ++  state-0-to-1
@@ -317,6 +336,21 @@
       prompts.old
       *state:v1:sc
   ==
+::  %7 -> %8: the models module arrives with an empty slice. +reconcile
+::  watches the bots already trusted
+++  state-7-to-8
+  |=  old=state-7
+  ^-  state-8
+  :*  %8
+      owner.old
+      bots.old
+      lens.old
+      gateway.old
+      automation.old
+      prompts.old
+      commands.old
+      *state:v1:sm
+  ==
 ::  a %0 bot's gateway registered before the liveness claim existed, and
 ::  heartbeats only advertise on an up transition: seed the claim from the
 ::  migrated status, or an already-up gateway stays unknown until its next
@@ -348,22 +382,29 @@
       =.  owner.state  `owner.action
       ?~  old  cor
       ?:  =(u.old owner.action)  cor
+      ::  every open catalog read is the old owner's, this ship's
+      ::  included, and none may be answered once it is replaced
+      ::
+      =.  cor  mo-kick-inquiries:mo-core
       ?:  =(u.old our.bowl)  cor
       =.  cor  (give %kick ~[/v1/automation/tasks] `u.old)
       =.  cor  (give %kick ~[/v1/prompts/files] `u.old)
-      (give %kick ~[/v1/commands] `u.old)
+      =.  cor  (give %kick ~[/v1/commands] `u.old)
+      (give %kick ~[/v1/models] `u.old)
     ::
       %trust-bot
       =.  bots.state  (~(put in bots.state) ship.action)
       =.  cor  (au-trust-bot:au-core ship.action)
       =.  cor  (po-trust-bot:po-core ship.action)
-      (co-trust-bot:co-core ship.action)
+      =.  cor  (co-trust-bot:co-core ship.action)
+      (mo-trust-bot:mo-core ship.action)
     ::
       %untrust-bot
       =.  bots.state  (~(del in bots.state) ship.action)
       =.  cor  (au-untrust-bot:au-core ship.action)
       =.  cor  (po-untrust-bot:po-core ship.action)
-      (co-untrust-bot:co-core ship.action)
+      =.  cor  (co-untrust-bot:co-core ship.action)
+      (mo-untrust-bot:mo-core ship.action)
     ==
   ::
   ::  lens module actions. auth is per-variant (each shape expects a
@@ -402,6 +443,26 @@
       %steward-commands-action-1
     (co-poke-action:co-core !<(action:v1:sc vase))
   ::
+  ::  models module: the local harness's projection and answers and a
+  ::  local client's edit (both sides), a command from the owner (bot
+  ::  side) and a bot's answer (owner side). each expects a different
+  ::  src, enforced in mo-core
+  ::
+      %steward-models-action-1
+    (mo-poke-action:mo-core !<(action:v1:sm vase))
+  ::
+      %steward-models-command-1
+    (mo-poke-command:mo-core !<(command:v1:sm vase))
+  ::
+      %steward-models-response-1
+    (mo-poke-response:mo-core !<(response:v1:sm vase))
+  ::
+  ::  the local harness's answer to a catalog read (bot side): local
+  ::  only, enforced in mo-poke-reply
+  ::
+      %steward-models-reply-1
+    (mo-poke-reply:mo-core !<(reply:v1:sm vase))
+  ::
   ::  deputy module: the local harness's request (bot side), a trusted
   ::  bot's command (owner side) and the owner's answer (bot side). each
   ::  expects a different src, enforced in de-core
@@ -434,10 +495,10 @@
     (handle-http !<([eyre-id=@ta =inbound-request:eyre] vase))
   ==
 ::
-::  watch auth is per-path: the automation, prompts and commands feeds
-::  admit the configured owner cross-ship, a bot's per-request paths
-::  admit only that owner, and every other path, /v1/commands/lists
-::  included, is local-only.
+::  watch auth is per-path: the automation, prompts, commands and models
+::  feeds admit the configured owner cross-ship, a bot's per-request
+::  paths and catalog reads admit only that owner, and every other path,
+::  /v1/commands/lists and /v1/models/entries included, is local-only.
 ::
 ++  watch
   |=  =path
@@ -519,6 +580,51 @@
     ?>  =(src.bowl our.bowl)
     cor
   ::
+      [%v1 %models ~]
+    ?>  |(=(src.bowl our.bowl) =(`src.bowl owner.state))
+    mo-watch:mo-core
+  ::
+  ::  every change to the models entries this ship holds, given as for
+  ::  /v1/commands/lists: local only, and nothing on subscribe
+  ::
+      [%v1 %models %entries ~]
+    ?>  =(src.bowl our.bowl)
+    cor
+  ::
+  ::  the harness's model changes (bot side): local only, and nothing on
+  ::  subscribe, since a command is never kept
+  ::
+      [%v1 %models %harness ~]
+    ?>  =(src.bowl our.bowl)
+    cor
+  ::
+  ::  a client's wait for one bot's answer (owner side): local only
+  ::
+      [%v1 %models %request @ @ ~]
+    ?>  =(src.bowl our.bowl)
+    ?>  ?=(^ (slaw %p i.t.t.t.path))
+    ?>  ?=(^ (slaw %uv i.t.t.t.t.path))
+    cor
+  ::
+  ::  the harness's catalog reads (bot side): local only, and nothing on
+  ::  subscribe, since a read is never kept
+  ::
+      [%v1 %models %catalog %harness ~]
+    ?>  =(src.bowl our.bowl)
+    cor
+  ::
+  ::  a client's catalog read from one bot (owner side): local only
+  ::
+      [%v1 %models %catalog @ @ *]
+    ?>  =(src.bowl our.bowl)
+    (mo-watch-read:mo-core [i.t.t.t i.t.t.t.t t.t.t.t.t]:path)
+  ::
+  ::  the owner's catalog read (bot side): only the configured owner,
+  ::  enforced first in mo-watch-inquiry
+  ::
+      [%v1 %models %inquiry @ @ *]
+    (mo-watch-inquiry:mo-core [i.t.t.t i.t.t.t.t t.t.t.t.t]:path)
+  ::
   ::  the harness's answer to one deputy command (bot side): local only
   ::
       [%v1 %deputy @ ?(~ [%notebook ~])]
@@ -536,6 +642,7 @@
     [%x %v1 %automation *]  (au-peek:au-core [%v1 t.t.t.path])
     [%x %v1 %prompts *]     (po-peek:po-core [%v1 t.t.t.path])
     [%x %v1 %commands ~]    ``steward-commands-1+!>(lists.commands.state)
+    [%x %v1 %models ~]      ``steward-models-1+!>(entries.models.state)
   ==
 ::
 ++  agent
@@ -663,6 +770,30 @@
       [%commands %list @ ~]
     (co-handle-bot-sign:co-core (slav %p i.t.t.wire) sign)
   ::
+      [%models %entry @ ~]
+    (mo-handle-bot-sign:mo-core (slav %p i.t.t.wire) sign)
+  ::
+  ::  every model change sent to one bot (owner side): wire carries the bot
+  ::
+      [%models %command @ ~]
+    (mo-handle-command-sign:mo-core (slav %p i.t.t.wire) sign)
+  ::
+  ::  a catalog read relayed to one bot (owner side): wire carries the
+  ::  read's bot, id, the watch's token and the inquiry
+  ::
+      [%models %inquiry @ @ @ *]
+    %-  mo-handle-read-sign:mo-core
+    [[i.t.t i.t.t.t i.t.t.t.t t.t.t.t.t]:wire sign]
+  ::
+      [%models %response ~]
+    ?+  -.sign  cor
+        %poke-ack
+      ?~  p.sign  cor
+      %:  mo-fail:mo-core  %warn  'Response Nacked'
+          ~['the owner refused the answer to a model change']  u.p.sign  ~
+      ==
+    ==
+  ::
   ::  a command relayed to the owner (bot side): wire carries the id
   ::
       [%deputy %command @ ~]
@@ -697,6 +828,17 @@
           ~['bot refused the answer to its command']  u.p.sign  ~
       ==
     ==
+  ==
+::
+::  +leave: only a catalog reader's leave does anything. gall has already
+::  taken the leaving subscriber out of sup.bowl
+::
+++  leave
+  |=  =path
+  ^+  cor
+  ?+  path  cor
+      [%v1 %models %catalog @ @ *]
+    (mo-leave-read:mo-core [i.t.t.t i.t.t.t.t t.t.t.t.t]:path)
   ==
 ::
 ++  arvo
@@ -741,6 +883,10 @@
       [%commands %rewatch @ @ ~]
     ?.  ?=([%behn %wake *] sign)  cor
     (co-rewatch:co-core (slav %p i.t.t.wire) (slav %da i.t.t.t.wire))
+  ::
+      [%models %rewatch @ @ ~]
+    ?.  ?=([%behn %wake *] sign)  cor
+    (mo-rewatch:mo-core (slav %p i.t.t.wire) (slav %da i.t.t.t.wire))
   ==
 ::
 ::  +rewatch-delay: how long a nacked mirror watch waits before its next
@@ -3793,5 +3939,707 @@
     =/  retry  (~(get by rewatch.commands.state.cor) bot)
     ?:  &(?=(^ retry) (gth wake.u.retry now.bowl))  cor
     (co-trust-bot:co-core:cor bot)
+  --
+::  |mo-core: models module
+::
+::    the mirror is the commands module's with another value: the local
+::    harness projects this ship's default and pinned models, and an
+::    owner watches each trusted bot's entry and keeps it for its
+::    clients. the feed carries only this ship's own entry; local clients
+::    follow every change to .entries on /v1/models/entries
+::
+::    the relay is shaped like the deputy module's: a client's edit goes
+::    to the bot as a poke and the answer comes back as one, so nothing
+::    is kept but the ids of the commands whose poke is not yet acked
+::
+++  mo-core
+  |%
+  ++  mo-tell
+    |=  [vol=volume:v1:lg event=@t =echo:v1:lg extra=log-data:v1:lg]
+    ^+  cor
+    (log-tell vol event echo ['flow'^s+'steward-models' extra])
+  ++  mo-fail
+    |=  [vol=volume:v1:lg event=@t =echo:v1:lg =tang extra=log-data:v1:lg]
+    ^+  cor
+    (log-fail vol event echo tang ['flow'^s+'steward-models' extra])
+  ++  mo-log-props
+    |=  [id=request-id:v1:sm key=@t who=ship]
+    ^-  log-data:v1:lg
+    ~['requestId'^s+(scot %uv id) key^s+(scot %p who)]
+  ::
+  ::  v1's limits. as for +co-valid, an owner with narrower ones drops a
+  ::  bot's whole entry, so widening any of them needs every mirror
+  ::  refreshed
+  ::
+  ++  mo-valid-choice
+    |=  =choice:v1:sm
+    ^-  ?
+    ?&  (mo-valid-provider provider.choice)
+        (gte (met 3 model.choice) 1)
+        (lte (met 3 model.choice) 256)
+    ==
+  ::
+  ++  mo-valid-address
+    |=  address=@t
+    ^-  ?
+    &((gte (met 3 address) 1) (lte (met 3 address) 512))
+  ::
+  ++  mo-valid
+    |=  =models:v1:sm
+    ^-  ?
+    ?&  (mo-valid-choice default.models)
+        (lte ~(wyt by pinned.models) 256)
+        %+  levy  ~(tap by pinned.models)
+        |=  [address=@t =choice:v1:sm]
+        &((mo-valid-address address) (mo-valid-choice choice))
+    ==
+  ::
+  ++  mo-valid-edit
+    |=  =edit:v1:sm
+    ^-  ?
+    ?-  -.edit
+      %clear  (mo-valid-address address.edit)
+      %set    &((mo-valid-address address.edit) (mo-valid-choice choice.edit))
+    ==
+  ::
+  ++  mo-valid-body
+    |=  =body:v1:sm
+    ^-  ?
+    =/  message=@t
+      ?-  -.body
+        %ok     message.body
+        %error  message.body
+      ==
+    (lte (met 3 message) 1.024)
+  ::
+  ::  the catalog's limits, checked on a read's inquiry at both ends and
+  ::  on its answer at both ends
+  ::
+  ++  mo-valid-provider
+    |=  provider=@t
+    ^-  ?
+    &((gte (met 3 provider) 1) (lte (met 3 provider) 64))
+  ::
+  ++  mo-valid-inquiry
+    |=  =inquiry:v1:sm
+    ^-  ?
+    ?-  -.inquiry
+      %providers  (mo-valid-address address.inquiry)
+      %models     &((mo-valid-provider provider.inquiry) (mo-valid-address address.inquiry))
+    ==
+  ::
+  ::  a model id is one word, as the harness takes it in an edit
+  ::
+  ++  mo-valid-entry
+    |=  =entry:v1:sm
+    ^-  ?
+    =/  price-valid
+      |=  price=@t
+      &((gte (met 3 price) 1) (lte (met 3 price) 32))
+    ?&  (gte (met 3 id.entry) 1)
+        (lte (met 3 id.entry) 256)
+        !(lien (rip 3 id.entry) |=(c=@ |(=(9 c) =(10 c) =(13 c) =(32 c))))
+        (lte (met 3 name.entry) 128)
+        ?~  price.entry  &
+        &((price-valid prompt.u.price.entry) (price-valid completion.u.price.entry))
+    ==
+  ::
+  ++  mo-valid-catalog
+    |=  =catalog:v1:sm
+    ^-  ?
+    ?-  -.catalog
+        %providers
+      ?&  (lte (lent providers.offer.catalog) 8)
+          (levy providers.offer.catalog mo-valid-provider)
+      ==
+    ::
+        %models
+      ?&  (mo-valid-provider provider.catalog)
+          (lte (lent models.listing.catalog) 1.024)
+          (levy models.listing.catalog mo-valid-entry)
+      ==
+    ::
+        %error
+      (lte (met 3 message.catalog) 1.024)
+    ==
+  ::
+  ++  mo-poke-action
+    |=  =action:v1:sm
+    ^+  cor
+    ?>  =(src.bowl our.bowl)
+    ?-  -.action
+        %project
+      ?>  (mo-valid models.action)
+      ?:  =(`models.action (~(get by entries.models.state) our.bowl))
+        cor
+      =.  entries.models.state
+        (~(put by entries.models.state) our.bowl models.action)
+      %+  mo-give  ~[/v1/models /v1/models/entries]
+      [%set our.bowl models.action]
+    ::
+        %edit
+      (mo-send-edit [id bot edit]:action)
+    ::
+        %finalize
+      ?>  (mo-valid-body body.action)
+      (mo-send-response requester.action [id body]:action)
+    ==
+  ::
+  ++  mo-give
+    |=  [paths=(list path) =update:v1:sm]
+    ^+  cor
+    (give %fact paths %steward-models-update-1 !>(update))
+  ::
+  ::  a change to a mirrored entry, for local clients only
+  ::
+  ++  mo-give-local
+    |=  =update:v1:sm
+    ^+  cor
+    (mo-give ~[/v1/models/entries] update)
+  ::
+  ::  as +co-watch: this ship's entry, or %gone when it has none
+  ::
+  ++  mo-watch
+    ^+  cor
+    =/  =update:v1:sm
+      ?~  own=(~(get by entries.models.state) our.bowl)
+        [%gone our.bowl]
+      [%set our.bowl u.own]
+    (mo-give ~ update)
+  ::
+  ++  mo-wire
+    |=  bot=ship
+    ^-  wire
+    /models/entry/(scot %p bot)
+  ::
+  ++  mo-watch-card
+    |=  bot=ship
+    ^-  card
+    [%pass (mo-wire bot) %agent [bot %steward] %watch /v1/models]
+  ::
+  ::  as +co-trust-bot
+  ::
+  ++  mo-trust-bot
+    |=  bot=ship
+    ^+  cor
+    ?:  =(bot our.bowl)  cor
+    ?:  (~(has by wex.bowl) [(mo-wire bot) bot %steward])  cor
+    (emit (mo-watch-card bot))
+  ::
+  ::  as +co-untrust-bot, and a client still waiting on the bot is let
+  ::  go, since its answer would now be refused: an edit's wait is kicked,
+  ::  and a catalog read is answered %unavailable and its watch left.
+  ::  .unacked is kept: those acks still arrive on the command wire,
+  ::  whatever the trust
+  ::
+  ++  mo-untrust-bot
+    |=  bot=ship
+    ^+  cor
+    ?:  =(bot our.bowl)  cor
+    =.  cor  (mo-kick-requests bot)
+    =.  cor  (mo-close-reads bot)
+    =.  cor  (emit %pass (mo-wire bot) %agent [bot %steward] %leave ~)
+    =.  rewatch.models.state  (~(del by rewatch.models.state) bot)
+    ?.  (~(has by entries.models.state) bot)  cor
+    =.  entries.models.state  (~(del by entries.models.state) bot)
+    (mo-give-local [%gone bot])
+  ::
+  ++  mo-kick-requests
+    |=  bot=ship
+    ^+  cor
+    =/  paths=(list path)
+      %~  tap  in
+      %-  ~(gas in *(set path))
+      %+  murn  ~(val by sup.bowl)
+      |=  [=ship =path]
+      ^-  (unit ^path)
+      ?.  ?=([%v1 %models %request @ @ ~] path)  ~
+      ?.  =(`bot (slaw %p i.t.t.t.path))  ~
+      `path
+    ?~  paths  cor
+    (give %kick paths ~)
+  ::
+  ::  as +co-arm-rewatch
+  ::
+  ++  mo-arm-rewatch
+    |=  bot=ship
+    ^+  cor
+    =/  attempt=@ud
+      +(attempt:(~(gut by rewatch.models.state) bot [attempt=0 wake=*@da]))
+    =/  wake=@da  (add now.bowl (rewatch-delay attempt))
+    =.  rewatch.models.state
+      (~(put by rewatch.models.state) bot [attempt wake])
+    (emit %pass /models/rewatch/(scot %p bot)/(scot %da wake) %arvo %b %wait wake)
+  ::
+  ++  mo-rewatch
+    |=  [bot=ship wake=@da]
+    ^+  cor
+    ?~  retry=(~(get by rewatch.models.state) bot)  cor
+    ?.  =(wake wake.u.retry)  cor
+    (mo-trust-bot bot)
+  ::
+  ::  as +co-handle-bot-sign
+  ::
+  ++  mo-handle-bot-sign
+    |=  [bot=ship =sign:agent:gall]
+    ^+  cor
+    ?+  -.sign  cor
+        %fact
+      ?>  ?=(%steward-models-update-1 p.cage.sign)
+      (mo-apply-bot-update bot !<(update:v1:sm q.cage.sign))
+    ::
+        %kick
+      ?.  (~(has in bots.state) bot)  cor
+      (mo-arm-rewatch bot)
+    ::
+        %watch-ack
+      ?~  p.sign
+        =.  rewatch.models.state  (~(del by rewatch.models.state) bot)
+        cor
+      =.  cor
+        %:  mo-fail  %info  'Mirror Watch Nacked'
+            ~['models mirror watch nacked']  u.p.sign
+            ~['bot'^s+(scot %p bot)]
+        ==
+      ?.  (~(has in bots.state) bot)  cor
+      (mo-arm-rewatch bot)
+    ==
+  ::
+  ::  as +co-reject-fact
+  ::
+  ++  mo-reject-fact
+    |=  [bot=ship kind=@tas why=@t]
+    ^+  cor
+    %:  mo-tell  %warn  'Mirror Fact Rejected'
+        ~[(cat 3 'models mirror fact rejected: ' why)]
+        ~['bot'^s+(scot %p bot) 'update'^s+kind]
+    ==
+  ::
+  ::  as +co-apply-bot-update
+  ::
+  ++  mo-apply-bot-update
+    |=  [bot=ship =update:v1:sm]
+    ^+  cor
+    ?-  -.update
+        %set
+      ?.  =(ship.update bot)  (mo-reject-fact bot %set 'another ship')
+      ?.  (mo-valid models.update)  (mo-reject-fact bot %set 'invalid entry')
+      ?:  =(`models.update (~(get by entries.models.state) bot))  cor
+      =.  entries.models.state
+        (~(put by entries.models.state) bot models.update)
+      (mo-give-local update)
+    ::
+        %gone
+      ?.  =(ship.update bot)  (mo-reject-fact bot %gone 'another ship')
+      ?.  (~(has by entries.models.state) bot)  cor
+      =.  entries.models.state  (~(del by entries.models.state) bot)
+      (mo-give-local update)
+    ==
+  ::
+  ::  as +co-reconcile: this also subscribes the trusted set on the
+  ::  upgrade into %8
+  ::
+  ++  mo-reconcile
+    ^+  cor
+    %+  roll  ~(tap in bots.state)
+    |=  [bot=ship =_cor]
+    =/  retry  (~(get by rewatch.models.state.cor) bot)
+    ?:  &(?=(^ retry) (gth wake.u.retry now.bowl))  cor
+    (mo-trust-bot:mo-core:cor bot)
+  ::
+  ::  owner side
+  ::
+  ++  mo-req-path
+    |=  [bot=ship id=request-id:v1:sm]
+    ^-  path
+    /v1/models/request/(scot %p bot)/(scot %uv id)
+  ::
+  ::  +mo-send-edit: relay a local client's edit to a bot this ship manages
+  ::
+  ::    every command to one bot goes on the same wire, one flow, so the
+  ::    bot takes them in the order they were made and acks them in that
+  ::    order. a bot that is offline acks nothing, so at most 64 wait for
+  ::    their ack, and past that an edit crashes until the bot answers
+  ::
+  ++  mo-send-edit
+    |=  [id=request-id:v1:sm bot=ship =edit:v1:sm]
+    ^+  cor
+    ?>  |(=(bot our.bowl) (~(has in bots.state) bot))
+    ?>  (mo-valid-edit edit)
+    =/  queue=(qeu request-id:v1:sm)
+      (~(gut by unacked.models.state) bot ~)
+    ?>  (lth (lent ~(tap to queue)) 64)
+    =.  unacked.models.state
+      (~(put by unacked.models.state) bot (~(put to queue) id))
+    =.  cor
+      %:  mo-tell  %dbug  'Edit Relayed'
+          ~['relaying a model change to a bot']
+          (mo-log-props id 'bot' bot)
+      ==
+    %-  emit
+    :*  %pass  /models/command/(scot %p bot)
+        %agent  [bot %steward]
+        %poke  %steward-models-command-1
+        !>(`command:v1:sm`[id now.bowl edit])
+    ==
+  ::
+  ::  +mo-handle-command-sign: settle the oldest command sent to .bot
+  ::
+  ::    an ack is not the answer, which follows as a poke. a nack is: a
+  ::    bot whose desk predates the module, or that has another owner,
+  ::    did not take the command
+  ::
+  ++  mo-handle-command-sign
+    |=  [bot=ship =sign:agent:gall]
+    ^+  cor
+    ?.  ?=(%poke-ack -.sign)  cor
+    =/  queue=(qeu request-id:v1:sm)
+      (~(gut by unacked.models.state) bot ~)
+    ?~  queue  cor
+    =/  [id=request-id:v1:sm rest=(qeu request-id:v1:sm)]
+      ~(get to queue)
+    =.  unacked.models.state
+      ?~  rest  (~(del by unacked.models.state) bot)
+      (~(put by unacked.models.state) bot rest)
+    ?~  p.sign  cor
+    =.  cor
+      %:  mo-fail  %warn  'Edit Unsupported'
+          ~['the bot did not take a model change']  u.p.sign
+          (mo-log-props id 'bot' bot)
+      ==
+    (mo-give-response bot [id %error %unsupported ''])
+  ::
+  ::  +mo-poke-response: a bot's answer to a model change
+  ::
+  ::    only this ship or a trusted bot may answer, and the answer goes on
+  ::    the path under the sender's name, so a bot settles only what was
+  ::    sent to it. an answer over the message limit is given as %invalid
+  ::
+  ++  mo-poke-response
+    |=  =response:v1:sm
+    ^+  cor
+    ?>  |(=(src.bowl our.bowl) (~(has in bots.state) src.bowl))
+    ?:  (mo-valid-body body.response)
+      (mo-give-response src.bowl response)
+    =.  cor
+      %:  mo-tell  %warn  'Response Rejected'
+          ~['a bot\'s answer to a model change is over the message limit']
+          (mo-log-props id.response 'bot' src.bowl)
+      ==
+    (mo-give-response src.bowl [id.response %error %invalid ''])
+  ::
+  ::  a client no longer watching has given the edit up, and the answer
+  ::  is dropped
+  ::
+  ++  mo-give-response
+    |=  [bot=ship =response:v1:sm]
+    ^+  cor
+    =/  route  (mo-req-path bot id.response)
+    =.  cor  (give %fact ~[route] %steward-models-response-1 !>(response))
+    (give %kick ~[route] ~)
+  ::
+  ::  bot side
+  ::
+  ++  mo-harness-path  `path`/v1/models/harness
+  ::
+  ++  mo-harness-online
+    |=  feed=path
+    ^-  ?
+    %+  lien  ~(val by sup.bowl)
+    |=  [=ship =path]
+    &(=(ship our.bowl) =(path feed))
+  ::
+  ::  +mo-poke-command: hand the owner's edit to the harness, or answer
+  ::  why not
+  ::
+  ::    only the configured owner is obeyed. a command that took longer
+  ::    than +de-shelf to arrive is answered %expired, so a change is not
+  ::    applied long after the owner stopped waiting. nothing is kept, so
+  ::    a harness that connects later is not handed it
+  ::
+  ++  mo-poke-command
+    |=  =command:v1:sm
+    ^+  cor
+    =/  own  owner.state
+    ?>  ?&(?=(^ own) =(src.bowl u.own))
+    ?:  (gth now.bowl (add sent.command de-shelf:de-core))
+      (mo-refuse id.command %expired)
+    ?.  (mo-valid-edit edit.command)
+      (mo-refuse id.command %invalid)
+    ?.  (mo-harness-online mo-harness-path)
+      (mo-refuse id.command %harness-offline)
+    =.  cor
+      %:  mo-tell  %dbug  'Command Dispatched'
+          ~['handing a model change to the harness']
+          (mo-log-props id.command 'requester' src.bowl)
+      ==
+    %-  give
+    :*  %fact  ~[mo-harness-path]  %steward-models-dispatch-1
+        !>(`dispatch:v1:sm`[id.command src.bowl edit.command])
+    ==
+  ::
+  ++  mo-refuse
+    |=  [id=request-id:v1:sm =error:v1:sm]
+    ^+  cor
+    =.  cor
+      %:  mo-tell  %info  'Command Refused'
+          ~[(cat 3 'refusing a model change: ' error)]
+          ['reason'^s+error (mo-log-props id 'requester' src.bowl)]
+      ==
+    (mo-send-response src.bowl [id %error error ''])
+  ::
+  ::  the answer goes to the requester the harness names, whoever the
+  ::  owner is by then: the harness refuses an edit from a previous
+  ::  owner, and that refusal has to reach it
+  ::
+  ++  mo-send-response
+    |=  [requester=ship =response:v1:sm]
+    ^+  cor
+    %-  emit
+    :*  %pass  /models/response
+        %agent  [requester %steward]
+        %poke  %steward-models-response-1
+        !>(response)
+    ==
+  ::
+  ::  the catalog
+  ::
+  ::    a read is a subscription the bot answers once. a client's read on
+  ::    its own ship is one watch on the bot, and both close with the
+  ::    answer. nothing is kept: gall holds the subscriptions. a read's
+  ::    local path, its wire and its path on the bot carry the same
+  ::    segments after their prefixes, as the client wrote them. the
+  ::    wire and the bot's path also carry a token minted for the watch,
+  ::    since a client may reuse an id while the harness still works on
+  ::    the answer to its first read
+  ::
+  ++  mo-catalog-harness-path  `path`/v1/models/catalog/harness
+  ::
+  ++  mo-read-path
+    |=  [bot=@ta id=@ta tail=path]
+    ^-  path
+    [%v1 %models %catalog bot id tail]
+  ::
+  ++  mo-read-wire
+    |=  [bot=@ta id=@ta token=@ta tail=path]
+    ^-  wire
+    [%models %inquiry bot id token tail]
+  ::
+  ::  the open watch for a read, found from its local path's segments
+  ::
+  ++  mo-find-read-wire
+    |=  [who=ship bot=@ta id=@ta tail=path]
+    ^-  (unit wire)
+    =/  wires=(list wire)
+      %+  murn  ~(tap in ~(key by wex.bowl))
+      |=  [=wire =ship =term]
+      ^-  (unit ^wire)
+      ?.  &(=(who ship) =(%steward term))  ~
+      ?.  ?=([%models %inquiry @ @ @ *] wire)  ~
+      ?.  &(=(bot i.t.t.wire) =(id i.t.t.t.wire) =(tail t.t.t.t.t.wire))  ~
+      `wire
+    ?~(wires ~ `i.wires)
+  ::
+  ++  mo-inquiry
+    |=  tail=path
+    ^-  inquiry:v1:sm
+    ?+  tail  ~|(bad-inquiry+tail !!)
+      [%providers @ ~]  [%providers (slav %t i.t.tail)]
+      [%models @ @ ~]   [%models (slav %t i.t.tail) (slav %t i.t.t.tail)]
+    ==
+  ::
+  ::  the answer goes on .paths, which are then closed
+  ::
+  ++  mo-give-catalog
+    |=  [paths=(list path) =catalog:v1:sm]
+    ^+  cor
+    ?~  paths  cor
+    =.  cor  (give %fact paths %steward-models-catalog-1 !>(catalog))
+    (give %kick paths ~)
+  ::
+  ::  owner side
+  ::
+  ::  +mo-watch-read: relay a local client's read to a bot this ship
+  ::  manages
+  ::
+  ::    one reader is one watch: a second reader on a path that already
+  ::    has one is refused. gall has already put this reader in sup.bowl
+  ::
+  ++  mo-watch-read
+    |=  [bot=@ta id=@ta tail=path]
+    ^+  cor
+    =/  who  (slav %p bot)
+    =/  rid  (slav %uv id)
+    ?>  |(=(who our.bowl) (~(has in bots.state) who))
+    ?>  (mo-valid-inquiry (mo-inquiry tail))
+    =/  read=path  (mo-read-path bot id tail)
+    ?>  =(1 (lent (skim ~(val by sup.bowl) |=([ship =path] =(path read)))))
+    =/  token=@ta  (scot %uv (end [3 16] eny.bowl))
+    =/  =wire  (mo-read-wire bot id token tail)
+    =.  cor
+      %:  mo-tell  %dbug  'Catalog Read Relayed'
+          ~['relaying a catalog read to a bot']
+          (mo-log-props rid 'bot' who)
+      ==
+    %-  emit
+    [%pass wire %agent [who %steward] %watch [%v1 %models %inquiry id token tail]]
+  ::
+  ::  +mo-handle-read-sign: the bot's answer, or why there is none
+  ::
+  ::    the answer is given to the reader and the watch left, so
+  ::    nothing outlives the read. a refused watch, or a kick before any
+  ::    answer, is %unavailable at once rather than at the client's
+  ::    deadline
+  ::
+  ++  mo-handle-read-sign
+    |=  [[bot=@ta id=@ta token=@ta tail=path] =sign:agent:gall]
+    ^+  cor
+    =/  who  (slav %p bot)
+    =/  props  (mo-log-props (slav %uv id) 'bot' who)
+    =/  read=path  (mo-read-path bot id tail)
+    ?+  -.sign  cor
+        %watch-ack
+      ?~  p.sign  cor
+      =.  cor
+        %:  mo-fail  %info  'Catalog Watch Nacked'
+            ~['the bot did not take a catalog read']  u.p.sign  props
+        ==
+      (mo-give-catalog ~[read] [%error %unavailable ''])
+    ::
+        %kick
+      =.  cor
+        %:  mo-tell  %info  'Catalog Read Kicked'
+            ~['the bot closed a catalog read before answering']  props
+        ==
+      (mo-give-catalog ~[read] [%error %unavailable ''])
+    ::
+        %fact
+      ?>  ?=(%steward-models-catalog-1 p.cage.sign)
+      =+  !<(=catalog:v1:sm q.cage.sign)
+      =/  valid  (mo-valid-catalog catalog)
+      =?  cor  !valid
+        %:  mo-tell  %warn  'Catalog Rejected'
+            ~['a bot\'s catalog answer is over the limits']  props
+        ==
+      =.  cor  (mo-give-catalog ~[read] ?:(valid catalog [%error %invalid '']))
+      (emit %pass (mo-read-wire bot id token tail) %agent [who %steward] %leave ~)
+    ==
+  ::
+  ::  a reader that leaves first gives the read up
+  ::
+  ++  mo-leave-read
+    |=  [bot=@ta id=@ta tail=path]
+    ^+  cor
+    =/  who  (slav %p bot)
+    ?~  wire=(mo-find-read-wire who bot id tail)  cor
+    (emit %pass u.wire %agent [who %steward] %leave ~)
+  ::
+  ++  mo-close-reads
+    |=  bot=ship
+    ^+  cor
+    =/  reads=(list [bot=@ta id=@ta tail=path])
+      %+  murn  ~(val by sup.bowl)
+      |=  [=ship =path]
+      ^-  (unit [bot=@ta id=@ta tail=^path])
+      ?.  ?=([%v1 %models %catalog @ @ *] path)  ~
+      ?.  =(`bot (slaw %p i.t.t.t.path))  ~
+      `[i.t.t.t i.t.t.t.t t.t.t.t.t]:path
+    %+  roll  reads
+    |=  [read=[bot=@ta id=@ta tail=path] =_cor]
+    =.  cor
+      (mo-give-catalog:mo-core:cor ~[(mo-read-path read)] [%error %unavailable ''])
+    ?~  wire=(mo-find-read-wire bot read)  cor
+    (emit:cor %pass u.wire %agent [bot %steward] %leave ~)
+  ::
+  ::  bot side
+  ::
+  ::  every open read, or every one with .id, and .token when given
+  ::
+  ++  mo-inquiry-paths
+    |=  [id=(unit request-id:v1:sm) token=(unit @uv)]
+    ^-  (list path)
+    %+  murn  ~(val by sup.bowl)
+    |=  [=ship =path]
+    ^-  (unit ^path)
+    ?.  ?=([%v1 %models %inquiry @ @ *] path)  ~
+    ?:  &(?=(^ id) !=(id (slaw %uv i.t.t.t.path)))  ~
+    ?:  &(?=(^ token) !=(token (slaw %uv i.t.t.t.t.path)))  ~
+    `path
+  ::
+  ::  +mo-watch-inquiry: hand the owner's read to the harness, or answer
+  ::  why not
+  ::
+  ::    the watcher must be the configured owner, checked before
+  ::    anything else. a read's id is its own, and so is its watch's
+  ::    token: a read already open with either refuses the new one. the
+  ::    question carries the token, and the harness echoes it, so a reply
+  ::    reaches only the watch that asked. at most 16 reads are open at
+  ::    once. gall has already put the new
+  ::    one in sup.bowl, so both counts include it. with no harness on
+  ::    the feed the read is answered %unavailable at once and closed
+  ::
+  ++  mo-watch-inquiry
+    |=  [id=@ta token=@ta tail=path]
+    ^+  cor
+    =/  own  owner.state
+    ?>  ?&(?=(^ own) =(src.bowl u.own))
+    =/  rid  (slav %uv id)
+    =/  tok  (slav %uv token)
+    ?>  =(1 (lent (mo-inquiry-paths `rid ~)))
+    ?>  =(1 (lent (mo-inquiry-paths ~ `tok)))
+    =/  =inquiry:v1:sm  (mo-inquiry tail)
+    ?>  (mo-valid-inquiry inquiry)
+    ?>  %+  lte
+          %-  lent
+          %+  skim  ~(val by sup.bowl)
+          |=([ship =path] ?=([%v1 %models %inquiry @ @ *] path))
+        16
+    =/  props  (mo-log-props rid 'requester' src.bowl)
+    ?.  (mo-harness-online mo-catalog-harness-path)
+      =.  cor
+        %:  mo-tell  %info  'Catalog Unavailable'
+            ~['no harness to take a catalog read']  props
+        ==
+      %+  mo-give-catalog  ~[[%v1 %models %inquiry id token tail]]
+      [%error %unavailable '']
+    =.  cor
+      %:  mo-tell  %dbug  'Catalog Dispatched'
+          ~['handing a catalog read to the harness']  props
+      ==
+    %-  give
+    :*  %fact  ~[mo-catalog-harness-path]  %steward-models-question-1
+        !>(`question:v1:sm`[rid tok src.bowl inquiry])
+    ==
+  ::
+  ::  +mo-poke-reply: the harness's answer to a read
+  ::
+  ::    it goes only on the open watch with both its id and its token. a
+  ::    reply matching none, for a read given up, closed or replaced by a
+  ::    newer one under the same id, is dropped. an answer over the
+  ::    limits is given as %invalid
+  ::
+  ++  mo-poke-reply
+    |=  =reply:v1:sm
+    ^+  cor
+    ?>  =(src.bowl our.bowl)
+    =/  paths  (mo-inquiry-paths `id.reply `token.reply)
+    ?~  paths  cor
+    ?:  (mo-valid-catalog catalog.reply)
+      (mo-give-catalog paths catalog.reply)
+    =.  cor
+      %:  mo-tell  %warn  'Catalog Reply Rejected'
+          ~['the harness\'s catalog answer is over the limits']
+          ~['requestId'^s+(scot %uv id.reply)]
+      ==
+    (mo-give-catalog paths [%error %invalid ''])
+  ::
+  ::  a new owner closes every read still open, so no answer reaches the
+  ::  owner it replaced
+  ::
+  ++  mo-kick-inquiries
+    ^+  cor
+    =/  paths  (mo-inquiry-paths ~ ~)
+    ?~  paths  cor
+    (give %kick paths ~)
   --
 --

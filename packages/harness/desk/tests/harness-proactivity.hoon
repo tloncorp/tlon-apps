@@ -18,7 +18,7 @@
   %=  st
     on  &
     owner  `~nec
-    wording  'Review the packet.'
+    wording  `'Review the packet.'
     preferences  'Weekdays only.'
     decisions  ~[[t0 %quiet 0v1 ~ 'Nothing new.' 0]]
     holds  ~[['task:cmp-1/0v2' 'The comparison result' 'Ready for Friday.' ~2026.3.13..15.00.00]]
@@ -67,9 +67,15 @@
       (found 'Your preferences: Weekdays only.' (report:pa running t0 chicago))
       (found 'Your preferences: none. Tell me here' (report:pa bare(preferences '') t0 chicago))
   ==
+++  test-default-report-identifies-the-built-in-reviewer
+  =/  st  *state:pv
+  ;:  weld
+      (found 'Proactive messages: on' (report:pa st t0 chicago))
+      (found (cat 3 'Reviewer wording: installed, ' (scot %uv (sham default-wording:pa))) (report:pa st t0 chicago))
+  ==
 ++  test-missing-wording-is-reported
   =/  bare  running
-  (found 'not installed, so no review runs' (report:pa bare(wording '') t0 chicago))
+  (found 'not installed, so no review runs' (report:pa bare(wording `'') t0 chicago))
 ::  State made before the owner was known is the first owner's.
 ++  test-a-new-owner-starts-with-nothing-of-the-last-owners-reviews
   =/  next  (follow:pa running `~bus)
@@ -82,7 +88,7 @@
       (expect-eq !>(~) !>(holds.next))
       (expect-eq !>(~) !>(waiting.next))
       (expect-eq !>('') !>(preferences.next))
-      (expect-eq !>('Review the packet.') !>(wording.next))
+      (expect-eq !>('Review the packet.') !>((need wording.next)))
       (expect-eq !>(running) !>((follow:pa running `~nec)))
       (expect-eq !>(running) !>((follow:pa unowned `~nec)))
   ==
@@ -175,7 +181,7 @@
   %=  st
     on  &
     owner  `~nec
-    wording  'Review the packet.'
+    wording  `'Review the packet.'
     preferences  'Bring me anything with a deadline this week. Never raise newsletters. Weekdays only, after nine.'
     holds
       :~  :*  sample-held  'The owner asked to be reminded on Friday to book the caterer.'

@@ -504,10 +504,11 @@ export async function setTlawnBrowserService(
 // --- Tlawn (bot) user-level endpoints ---
 
 export async function getTlawnProviderKeys(
-  userId: string
+  userId: string,
+  ship: string
 ): Promise<TlawnProviderConfigInfo> {
   return hostingFetch<TlawnProviderConfigInfo>(
-    `/v1/tlawn/users/${userId}/provider-keys`
+    `/v1/tlawn/users/${userId}/provider-keys?ship=${normalizeTlawnShipId(ship)}`
   );
 }
 

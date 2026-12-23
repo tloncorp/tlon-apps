@@ -46,6 +46,7 @@
   ?:  ?=([%gx @ %harness-tlon @ %proactive-dm %noun ~] parts)
     `!>(`(unit [sid=@t dm=(list message:pv)])``['owner' messages])
   ?:  ?=([%gu @ %harness-tlon @ %$ ~] parts)  `!>(&)
+  ?:  ?=([%gx @ %harness-tlon @ %main @ %noun ~] parts)  `!>(`(unit @t)`~)
   ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] parts)
     `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~ & ~ ~] |])
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] parts)
@@ -103,10 +104,11 @@
   =/  saved  owned
   =.  owner-timezone.saved  `'America/Chicago'
   ;<  ~  bind:m  (load saved)
+  ;<  before=current-state  bind:m  get-state
   ;<  *  bind:m  (hear 'guest' '~bus' 'guest-on' '/proactive on')
   ;<  *  bind:m  (hear 'room' '~nec' 'room-on' '/proactive on')
   ;<  after=current-state  bind:m  get-state
-  ;<  ~  bind:m  (ex-equal !>(proactivity.saved) !>(proactivity.after))
+  ;<  ~  bind:m  (ex-equal !>(proactivity.before) !>(proactivity.after))
   ;<  ~  bind:m  (ex-equal !>((reply after 'guest')) !>(refused:pa))
   (ex-equal !>((reply after 'room')) !>(refused:pa))
 ::  The owner turns proactivity on in their DM, then off; off leaves nothing
@@ -117,7 +119,7 @@
   ^-  form:m
   =/  saved  owned
   =.  owner-timezone.saved  `'America/Chicago'
-  =.  wording.proactivity.saved  'Review the packet.'
+  =.  wording.proactivity.saved  `'Review the packet.'
   ;<  ~  bind:m  (load saved)
   ;<  *  bind:m  (hear 'owner' '~nec' 'on' '/proactive on')
   ;<  on=current-state  bind:m  get-state
@@ -142,7 +144,7 @@
   ;<  caz=(list card)  bind:m
     (do-poke %harness-action !>(`action:h`[%proactive-wording 'Review the packet.']))
   ;<  after=current-state  bind:m  get-state
-  ;<  ~  bind:m  (ex-equal !>(wording.proactivity.after) !>('Review the packet.'))
+  ;<  ~  bind:m  (ex-equal !>((need wording.proactivity.after)) !>('Review the packet.'))
   ;<  ~  bind:m  (ex-equal !>(prompts.after) !>(prompts:owned))
   %+  ex-equal  !>(&)
   !>  %+  levy  caz
@@ -192,7 +194,7 @@
     %=  proactivity.saved
       on  &
       owner  `~nec
-      wording  'Review the packet and reply with the decision JSON.'
+      wording  `'Review the packet and reply with the decision JSON.'
       due  t0
     ==
   saved
@@ -348,7 +350,7 @@
   ;<  ~  bind:m  (ex-equal !>((~(has by names.corpus.after) '~proactive')) !>(|))
   ;<  ~  bind:m  (ex-equal !>(?=(^ pending.proactivity.asked)) !>(&))
   ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%selected))
-  ;<  ~  bind:m  (ex-equal !>(wording.i.decided) !>((sham wording:proactivity:reviewing)))
+  ;<  ~  bind:m  (ex-equal !>(wording.i.decided) !>((sham (need wording:proactivity:reviewing))))
   ;<  ~  bind:m  (ex-equal !>(pending.proactivity.after) !>(~))
   ;<  ~  bind:m  (ex-equal !>(?=(^ reviewed.proactivity.after)) !>(&))
   =/  posted  ~(val by outbox.hands.after)
@@ -581,7 +583,7 @@
 ++  worded
   |=  saved=current-state
   ^-  current-state
-  saved(wording.proactivity 'Review the packet.')
+  saved(wording.proactivity `'Review the packet.')
 ++  proactive-report
   |=  saved=current-state
   =/  m  (mare ,@t)
@@ -626,7 +628,7 @@
   =/  off  blocked
   =.  on.proactivity.off  |
   =/  bare  blocked
-  =.  wording.proactivity.bare  ''
+  =.  wording.proactivity.bare  `''
   ;<  stopped=@t  bind:m  (proactive-report off)
   ;<  unworded=@t  bind:m  (proactive-report bare)
   ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Proactive messages: off' stopped)) !>(&))
@@ -1105,14 +1107,45 @@
   ;<  ~  bind:m  (ex-equal !>(wake) !>((add t0 ~h1)))
   ;<  ~  bind:m  (ex-equal !>((requests later)) !>(~))
   (ex-equal !>(skips.counts.proactivity.after) !>((my ~[[%unchanged 1]])))
-::  Proactivity is on by default: a ship that never heard /proactive reviews
-::  once the reviewer's wording is installed.
+++  test-the-built-in-reviewer-runs-without-an-install-or-owner-command
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  owned
+  =.  owner-timezone.saved  `'America/Chicago'
+  ;<  caz=(list card)  bind:m  (start saved scry)
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((lent (requests caz))) !>(1))
+  =/  req  (snag 0 (requests caz))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Should the owner hear from you now?' body.req)) !>(&))
+  =/  review  (need pending.proactivity.after)
+  (ex-equal !>(wording.review) !>((sham default-wording:pa)))
+++  test-restoring-the-desk-reviewer-keeps-the-hourly-limit
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  req  (snag 0 (requests caz))
+  ;<  *  bind:m  (do-arvo wire.req (answer quiet))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%proactive-wording '']))
+  ;<  cleared=current-state  bind:m  get-state
+  ;<  ~  bind:m  (load cleared)
+  ;<  idle=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(schedule-wake.idle) !>(~))
+  ;<  *  bind:m
+    (do-poke %harness-action !>(`action:h`[%proactive-wording default-wording:pa]))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(wording.proactivity.after) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(checks.counts.proactivity.after) !>(1))
+  (ex-equal !>(schedule-wake.after) !>(`(unit @da)``(add t0 ~h1)))
 ++  test-installing-the-wording-starts-the-reviews-without-a-command
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  saved  owned
   =.  owner-timezone.saved  `'America/Chicago'
+  =.  wording.proactivity.saved  `''
+  =.  due.proactivity.saved  (add t0 ~h1)
   ;<  ~  bind:m  (load saved)
   ;<  quiet=current-state  bind:m  get-state
   ;<  caz=(list card)  bind:m
@@ -1188,7 +1221,7 @@
   =/  zoneless  reviewing
   =.  owner-timezone.zoneless  ~
   =/  unworded  reviewing
-  =.  wording.proactivity.unworded  ''
+  =.  wording.proactivity.unworded  `''
   ;<  off=(list card)  bind:m  (start forgetful scry)
   ;<  off-state=current-state  bind:m  get-state
   ;<  lost=(list card)  bind:m  (start zoneless scry)

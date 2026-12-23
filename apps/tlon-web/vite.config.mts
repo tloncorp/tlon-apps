@@ -207,6 +207,8 @@ export default ({ mode }: { mode: string }) => {
         },
         injectManifest: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm}'],
+          // MSW's public dev worker is copied verbatim and never ships in Clay.
+          globIgnores: ['**/mockServiceWorker.js'],
           maximumFileSizeToCacheInBytes: 100000000,
           plugins: [reactNativeWeb()],
         },
@@ -227,13 +229,22 @@ export default ({ mode }: { mode: string }) => {
     ];
   };
 
+  // Vere skips files whose names are not valid @ta when importing the
+  // web build into Clay. Let Rollup name chunks and assets before it writes
+  // references to them, including CSS, dynamic imports and the DB worker.
+  const shipAssetNames = {
+    hashCharacters: 'base36' as const,
+    sanitizeFileName: (name: string) =>
+      name.toLowerCase().replace(/[^a-z0-9_.~/-]/g, '_'),
+  };
+
   const rollupOptions = {
     external:
       mode === 'mock' || mode === 'staging' || mode === 'electron'
         ? ['react-native-device-info']
         : ['@urbit/sigil-js/dist/core', 'react-native-device-info'],
     output: {
-      hashCharacters: 'base36' as any,
+      ...shipAssetNames,
       manualChunks: {
         // The server branch of Expo's UUID helper uses direct eval, which
         // prevents esbuild from minifying names throughout its entire chunk.
@@ -376,7 +387,7 @@ export default ({ mode }: { mode: string }) => {
       format: 'es',
       rollupOptions: {
         output: {
-          hashCharacters: 'base36' as any,
+          ...shipAssetNames,
         },
       },
     },
