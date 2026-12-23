@@ -57,6 +57,7 @@ import {
   EditingAttachmentProvider,
   ScopedAttachmentProvider,
 } from '../../ui/contexts/attachment';
+import { ConversationSkeleton } from '../../ui/components/Channel/ConversationSkeleton';
 import { isAgentGroupSetupActive } from '../../ui/components/Channel/postVisibility';
 import {
   ProjectPanelDrawer,
@@ -284,7 +285,14 @@ export default function ChannelScreen(props: Props) {
   // move as the channel is marked read; see nextChannelUnreadSnapshot for when
   // a return to the channel takes a new one.
   const [initialChannelUnreadSnapshot, setInitialChannelUnreadSnapshot] =
-    React.useState<ChannelUnreadSnapshot | null>(null);
+    React.useState<ChannelUnreadSnapshot | null>(() => {
+      if (Platform.OS !== 'ios' || selectedPostId || !channel) return null;
+      const unread = store.getCachedChannelUnread(currentChannelId);
+      // Only preview the newest page. A fresh focus read still owns the divider and read receipts.
+      return unread !== undefined && !unread?.countWithoutThreads
+        ? { channelId: currentChannelId, unread }
+        : null;
+    });
   const [unreadSnapshotIsFresh, setUnreadSnapshotIsFresh] =
     React.useState(false);
   const [clearedCursor, setClearedCursor] = React.useState(false);
@@ -535,6 +543,7 @@ export default function ChannelScreen(props: Props) {
   const {
     posts,
     query: postsQuery,
+    hasCachedInitialPage,
     loadNewer,
     loadOlder,
     isLoading: isLoadingPosts,
@@ -637,7 +646,6 @@ export default function ChannelScreen(props: Props) {
     canLoadPosts,
   ]);
 
-  const opensAtLatestOnWeb = isWideWebChat && !usesCursor;
   const isInitialFillPending = useInitialPostFill({
     scopeKey: `${currentChannelId}:${usesCursor ? cursor : 'newest'}`,
     // A cached preview has no page boundaries. Start the fill timeout only
@@ -656,11 +664,15 @@ export default function ChannelScreen(props: Props) {
     () => (includeDeletedPosts ? posts : posts?.filter((p) => !p.isDeleted)),
     [posts, includeDeletedPosts]
   );
-  // The web list pins the newest row while history is prepended. A cursor
-  // needs both sides of its anchor before it can be positioned.
+  const isIosChat =
+    Platform.OS === 'ios' && !!channel && isChatChannel(channel);
+  const canPreviewCachedPage =
+    isIosChat && hasCachedInitialPage && hasUnreadSnapshot;
+  // A cursor needs both sides of its anchor before it can be positioned.
   const showingPreview = Boolean(
     isInitialFillPending &&
-    opensAtLatestOnWeb &&
+    !usesCursor &&
+    (isWideWebChat || canPreviewCachedPage) &&
     postsQuery.data &&
     !postsQuery.hasPreviousPage &&
     filteredPosts?.length
@@ -781,6 +793,7 @@ export default function ChannelScreen(props: Props) {
   }, [currentChannelId, groupId, handlePanelOpenChange, navigation]);
   const handlePressProjectPin = useCallback(
     (pinned: db.Channel) => {
+      if (Platform.OS === 'ios') void store.prefetchChannel(pinned.id);
       if (isTabRoot) {
         navigation.navigate('Channel', {
           channelId: pinned.id,
@@ -939,8 +952,7 @@ export default function ChannelScreen(props: Props) {
     navigation.setOptions({ gestureEnabled: !projectPanelOpen });
   }, [isTabRoot, navigation, projectPanelOpen]);
   const closeProjectPanel = useCallback(() => setProjectPanelOpen(false), []);
-  const isChannelReady =
-    !!channel && initialChannelUnreadSnapshot?.channelId === currentChannelId;
+  const isChannelReady = !!channel && hasUnreadSnapshot;
   // The one writer of this screen's native header: the channel's header and
   // the panel over it declare what they want, and the panel's layout follows
   // the header that is actually installed.
@@ -1033,7 +1045,9 @@ export default function ChannelScreen(props: Props) {
     </NativeHeaderHostProvider>
   );
 
-  if (!channel || !isChannelReady) {
+  const holdPosts =
+    !hasUnreadSnapshot || (isInitialFillPending && !showingPreview);
+  if (!channel || (!isChannelReady && !isIosChat)) {
     return withProjectPanel(
       <>
         {channel?.groupId ? (
@@ -1054,16 +1068,20 @@ export default function ChannelScreen(props: Props) {
             projectPanel={project?.panel}
           />
         ) : null}
-        <View
-          flex={1}
-          alignItems="center"
-          justifyContent="center"
-          testID="ConversationLoading"
-          accessibilityRole="progressbar"
-          accessibilityLabel="Loading conversation"
-        >
-          <LoadingSpinner />
-        </View>
+        {Platform.OS === 'ios' ? (
+          <ConversationSkeleton fullScreen={!channel?.groupId} />
+        ) : (
+          <View
+            flex={1}
+            alignItems="center"
+            justifyContent="center"
+            testID="ConversationLoading"
+            accessibilityRole="progressbar"
+            accessibilityLabel="Loading conversation"
+          >
+            <LoadingSpinner />
+          </View>
+        )}
       </>
     );
   }
@@ -1089,18 +1107,25 @@ export default function ChannelScreen(props: Props) {
             onFirstScreenShown={
               showingPreview ? undefined : handleFirstScreenShown
             }
-            isLoadingPosts={isLoadingPosts || isInitialFillPending}
+            isLoadingPosts={
+              isLoadingPosts || (isIosChat ? holdPosts : isInitialFillPending)
+            }
+            showConversationSkeleton={
+              isIosChat &&
+              !canPreviewCachedPage &&
+              !firstScreenShown &&
+              !postsQueryNeverRuns &&
+              !postsQuery.isError &&
+              (holdPosts || !!filteredPosts?.length) &&
+              !usesCursor
+            }
             loadPostsError={postsQuery.error}
             hasNewerPosts={postsQuery.hasPreviousPage}
             // An older page that failed may never arrive.
             hasOlderPosts={postsQuery.hasNextPage && !postsQuery.isError}
             group={group}
             groupIsLoading={groupIsLoading}
-            posts={
-              isInitialFillPending && !showingPreview
-                ? null
-                : (filteredPosts ?? null)
-            }
+            posts={holdPosts ? null : (filteredPosts ?? null)}
             selectedPostId={
               clearedCursor || cursorPostIsHidden ? undefined : selectedPostId
             }
