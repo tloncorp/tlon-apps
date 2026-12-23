@@ -1,8 +1,13 @@
+import { useQueryClient } from '@tanstack/react-query';
 import type * as api from '@tloncorp/api';
 import { useToast } from '@tloncorp/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { failureLine } from './botModelSheetSections';
+import {
+  type RememberedName,
+  rememberModelNames,
+} from './rememberedModelNames';
 import type { BotModel } from './useBotModel';
 
 /**
@@ -19,6 +24,7 @@ export function useModelChange(
   closeSheet: () => void
 ) {
   const showToast = useToast();
+  const queryClient = useQueryClient();
   const [changing, setChanging] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const busy = useRef(false);
@@ -31,7 +37,12 @@ export function useModelChange(
   }, []);
 
   const onSelect = useCallback(
-    async (choice: api.StewardModelChoice | null, rowKey: string) => {
+    async (
+      choice: api.StewardModelChoice | null,
+      rowKey: string,
+      /** The picked row's name, taken when it was pressed. */
+      name?: RememberedName
+    ) => {
       if (!change || busy.current) return;
       busy.current = true;
       setChanging(rowKey);
@@ -44,6 +55,7 @@ export function useModelChange(
           line = failureLine(result);
         } else {
           warning = result?.message ?? '';
+          if (result?.type === 'ok') rememberModelNames(queryClient, [name]);
         }
       } catch (error) {
         // The store action has reported it.
@@ -61,7 +73,7 @@ export function useModelChange(
         showToast({ message: line });
       }
     },
-    [change, closeSheet, isSheetOpen, showToast]
+    [change, closeSheet, isSheetOpen, queryClient, showToast]
   );
 
   /** Forgets the last failure, for a sheet that is closing. */

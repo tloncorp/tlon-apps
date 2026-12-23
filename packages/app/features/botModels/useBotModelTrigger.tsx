@@ -9,6 +9,7 @@ import {
   useBotSettingsIds,
 } from '../settings/bot/useBotSettingsData';
 import { BotModelSheet } from './BotModelSheet';
+import { useRememberedModelName } from './rememberedModelNames';
 import { modelLabel, useBotModel } from './useBotModel';
 import { useModelChange } from './useModelChange';
 
@@ -61,8 +62,11 @@ export function useBotModelTrigger(channel: db.Channel): {
     clearStatus();
   }, [clearStatus, setSheetOpen]);
 
+  // The name the sheet's row gave the model, remembered on the device. The
+  // sheet records it once its list names it, and a pick records it too.
+  const rememberedName = useRememberedModelName(model?.current);
   const label = model
-    ? modelLabel(model.current, { providerConfig })
+    ? modelLabel(model.current, { providerConfig, rememberedName })
     : undefined;
   // It crosses the composer's memo boundary on every render.
   const trigger = useMemo(

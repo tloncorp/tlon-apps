@@ -50,7 +50,11 @@ const mocks = vi.hoisted(() => {
       change: {
         changing: string | null;
         status: string | null;
-        onSelect: (choice: unknown, rowKey: string) => Promise<void>;
+        onSelect: (
+          choice: unknown,
+          rowKey: string,
+          name?: [string, string]
+        ) => Promise<void>;
       };
       onClose: () => void;
     },
@@ -59,6 +63,10 @@ const mocks = vi.hoisted(() => {
     listings: {} as Record<string, unknown>,
     getBotModelProviders: vi.fn(),
     getBotModelListing: vi.fn(),
+    // The device's remembered model names, as the storage item holds them.
+    names: [] as [string, string][],
+    readNames: vi.fn(),
+    writeNames: vi.fn(),
     trackError: vi.fn(),
     fetchProviderConfig: vi.fn(),
     unsubscribe: vi.fn(),
@@ -92,6 +100,13 @@ vi.mock('@tloncorp/shared', () => ({
     return mocks.queryClient;
   },
   createDevLogger: () => ({ trackError: mocks.trackError }),
+}));
+vi.mock('@tloncorp/shared/db', () => ({
+  botModelNames: {
+    config: { key: 'botModelNames' },
+    getValue: mocks.readNames,
+    setValue: mocks.writeNames,
+  },
 }));
 vi.mock('@tloncorp/shared/store', () => ({
   useDeskSupportsBotModels: () => mocks.deskSupports,
@@ -181,6 +196,19 @@ beforeEach(() => {
   mocks.getBotModelListing.mockImplementation(
     async ({ provider }: { provider: string }) => mocks.listings[provider]
   );
+  mocks.names = [];
+  mocks.readNames.mockReset();
+  mocks.readNames.mockImplementation(async () => mocks.names);
+  mocks.writeNames.mockReset();
+  mocks.writeNames.mockImplementation(
+    async (
+      next:
+        | [string, string][]
+        | ((current: [string, string][]) => [string, string][])
+    ) => {
+      mocks.names = typeof next === 'function' ? next(mocks.names) : next;
+    }
+  );
   mocks.trigger = undefined;
   mocks.sheet = null;
 });
@@ -203,6 +231,14 @@ const catalogObservers = () =>
     .getQueryCache()
     .findAll({ queryKey: ['botModelCatalog'] })
     .reduce((count, query) => count + query.getObserversCount(), 0);
+
+const listing = (provider: string, models: { id: string; name: string }[]) => ({
+  type: 'models',
+  provider,
+  models: models.map((model) => ({ ...model, price: null })),
+  partial: false,
+  zdr: false,
+});
 
 function Host({ channel: hosted }: { channel: unknown }) {
   const { trigger, sheet } = useBotModelTrigger(hosted as never);
@@ -288,6 +324,69 @@ describe('useBotModelTrigger', () => {
     });
     await settle();
     expect(mocks.sheet).toBeNull();
+  });
+
+  describe('remembered names', () => {
+    it('names its model on a fresh mount from the name the device remembered, reading no list', async () => {
+      mocks.names = [[`openrouter:${A.model}`, 'Vendor: Model A']];
+      await mountHost();
+      mocks.reads[0].resolve({ '~bus': entry({ [OWN_DM]: A }) });
+      await settle();
+      expect(label()).toBe('Vendor: Model A');
+      expect(mocks.readNames).toHaveBeenCalledTimes(1);
+      expect(mocks.getBotModelProviders).not.toHaveBeenCalled();
+      expect(mocks.getBotModelListing).not.toHaveBeenCalled();
+      expect(catalogObservers()).toBe(0);
+    });
+
+    async function pick(result: unknown) {
+      mocks.offer = {
+        type: 'providers',
+        providers: ['openrouter'],
+        zdr: false,
+      };
+      mocks.listings.openrouter = listing('openrouter', [
+        { id: A.model, name: 'Vendor: Model A' },
+      ]);
+      await mountHost();
+      mocks.reads[0].resolve({ '~bus': entry() });
+      await settle();
+      press();
+      await settle();
+      let accept!: (value: unknown) => void;
+      mocks.setBotConversationModel.mockReturnValueOnce(
+        new Promise((resolve) => (accept = resolve))
+      );
+      let pending!: Promise<void>;
+      act(() => {
+        // The name the row showed when it was pressed, as the sheet takes it.
+        pending = mocks.sheet!.change.onSelect(A, 'openrouter:vendor/model-a', [
+          `openrouter:${A.model}`,
+          'Vendor: Model A',
+        ]);
+      });
+      // The list no longer has it by the time the bot answers.
+      mocks.queryClient.removeQueries({ queryKey: ['botModelCatalog'] });
+      await act(async () => {
+        accept(result);
+        await pending;
+      });
+      await settle();
+    }
+
+    it('names a model picked in the sheet at once when the bot accepts it', async () => {
+      await pick({ type: 'ok', message: '' });
+      expect(label()).toBe('Vendor: Model A');
+      expect(mocks.names).toEqual([
+        [`openrouter:${A.model}`, 'Vendor: Model A'],
+      ]);
+    });
+
+    it('remembers nothing for a change the bot refuses', async () => {
+      await pick({ type: 'error', errorType: 'refused', message: 'No.' });
+      expect(mocks.names).toEqual([]);
+      expect(mocks.writeNames).not.toHaveBeenCalled();
+    });
   });
 
   describe('a change', () => {
@@ -413,5 +512,6 @@ describe('useBotModelTrigger', () => {
     expect(providerConfigObservers()).toBe(0);
     expect(catalogObservers()).toBe(0);
     expect(mocks.getBotModelProviders).not.toHaveBeenCalled();
+    expect(mocks.readNames).not.toHaveBeenCalled();
   });
 });

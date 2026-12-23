@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   hostingFetches: [] as string[],
   navigateToBotSettings: vi.fn(),
   openExternalBotSettings: vi.fn(),
+  names: [] as [string, string][],
+  writeNames: vi.fn(),
 }));
 
 vi.mock('react-native', () => ({
@@ -44,6 +46,13 @@ vi.mock('@tloncorp/api', () => ({
 }));
 vi.mock('@tloncorp/shared', () => ({
   createDevLogger: () => ({ trackError: vi.fn() }),
+}));
+vi.mock('@tloncorp/shared/db', () => ({
+  botModelNames: {
+    config: { key: 'botModelNames' },
+    getValue: async () => mocks.names,
+    setValue: mocks.writeNames,
+  },
 }));
 vi.mock('@tloncorp/shared/store', () => ({
   useOwnBot: () => mocks.ownBot,
@@ -162,6 +171,17 @@ beforeEach(() => {
   };
   mocks.navigateToBotSettings.mockReset();
   mocks.openExternalBotSettings.mockReset();
+  mocks.names = [];
+  mocks.writeNames.mockReset();
+  mocks.writeNames.mockImplementation(
+    async (
+      next:
+        | [string, string][]
+        | ((current: [string, string][]) => [string, string][])
+    ) => {
+      mocks.names = typeof next === 'function' ? next(mocks.names) : next;
+    }
+  );
 });
 
 afterEach(() => {
@@ -225,6 +245,74 @@ describe('BotModelSheet', () => {
       expect(mocks[opener]).toHaveBeenCalledTimes(1);
     }
   );
+
+  it('remembers the names it lists for the conversation’s model and the default, and no others', async () => {
+    const pinned = { provider: 'openrouter', model: 'vendor/model-a' };
+    mocks.offer = {
+      type: 'providers',
+      providers: ['openrouter', 'anthropic'],
+      zdr: false,
+    };
+    mocks.listings.anthropic = {
+      type: 'models',
+      provider: 'anthropic',
+      models: [
+        { id: D.model, name: 'Anthropic: Prime Default', price: null },
+        { id: 'prime-other', name: 'Prime Other', price: null },
+      ],
+      partial: false,
+      zdr: false,
+    };
+    const pinnedModel = { ...model, pinned, current: pinned };
+    const render = () => (
+      <QueryClientProvider client={queryClient}>
+        <BotModelSheet model={pinnedModel} change={change} onClose={vi.fn()} />
+      </QueryClientProvider>
+    );
+    act(() => {
+      renderer = create(render());
+    });
+    await settle();
+    expect(mocks.names).toEqual([
+      ['openrouter:vendor/model-a', 'Model A'],
+      ['anthropic:prime-default', 'Anthropic: Prime Default'],
+    ]);
+    expect(mocks.writeNames).toHaveBeenCalledTimes(1);
+
+    // Opened again with the same names: nothing is written.
+    act(() => renderer?.unmount());
+    act(() => {
+      renderer = create(render());
+    });
+    await settle();
+    expect(mocks.writeNames).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands a pick the name its row shows when it is pressed', async () => {
+    const onSelect = vi.fn();
+    act(() => {
+      renderer = create(
+        <QueryClientProvider client={queryClient}>
+          <BotModelSheet
+            model={model}
+            change={{ ...change, onSelect }}
+            onClose={vi.fn()}
+          />
+        </QueryClientProvider>
+      );
+    });
+    await settle();
+    act(() => row('openrouter:vendor/model-b').onPress!());
+    act(() => row('default').onPress!());
+    expect(onSelect.mock.calls).toEqual([
+      [
+        { provider: 'openrouter', model: 'vendor/model-b' },
+        'openrouter:vendor/model-b',
+        ['openrouter:vendor/model-b', 'Model B'],
+      ],
+      [null, 'default', undefined],
+    ]);
+  });
 
   it('decides hosted or self-run by whether this is the user’s hosted bot', async () => {
     mocks.ownBot = { botId: '~bus', hasBot: true, hasHostedBot: false };

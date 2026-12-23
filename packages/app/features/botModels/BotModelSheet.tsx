@@ -25,6 +25,7 @@ import {
   type BotModelCatalog,
   buildBotModelSheetSections,
 } from './botModelSheetSections';
+import { nameToRemember, useRememberListedNames } from './rememberedModelNames';
 import { useBotModelCatalog } from './useBotModelCatalog';
 import { type BotModel, modelLabel } from './useBotModel';
 import type { ModelChange } from './useModelChange';
@@ -81,6 +82,21 @@ export function BotModelSheet({
     address: model.address,
     enabled: store.useDeskSupportsBotModels() === true,
   });
+  // Once the list names the conversation's model or the default, the name is
+  // remembered for the composer's caption.
+  useRememberListedNames(model, models);
+  // A pick is remembered by the title its row shows now, should the list
+  // change before the bot accepts it.
+  const changeOnSelect = change.onSelect;
+  const onSelect = useCallback(
+    (choice: api.StewardModelChoice | null, rowKey: string) =>
+      void changeOnSelect(
+        choice,
+        rowKey,
+        choice ? nameToRemember(choice, models) : undefined
+      ),
+    [changeOnSelect, models]
+  );
   const metadata = useCachedOpenRouterMetadata();
   const { navigateToBotSettings } = useRootNavigation();
   const openBotSettings = useCallback(() => {
@@ -109,7 +125,7 @@ export function BotModelSheet({
       zdrPrices={metadata.zdrPrices}
       changing={change.changing}
       status={change.status}
-      onSelect={change.onSelect}
+      onSelect={onSelect}
       onOpenBotSettings={openBotSettings}
     />
   );

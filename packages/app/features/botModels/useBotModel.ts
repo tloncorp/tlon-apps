@@ -154,15 +154,28 @@ export function useBotModel(
   };
 }
 
+/** The title the sheet's row gives `choice`, if `models` lists it. */
+export function listedModelTitle(
+  choice: api.StewardModelChoice,
+  models?: Record<string, api.TlawnProviderModel[]>
+): string | undefined {
+  const listed = models?.[choice.provider]?.find(
+    (model) => model.id === choice.model
+  );
+  return listed ? getModelDisplayName(listed) : undefined;
+}
+
 /**
  * A model's name for people. Ids are kept as sent for comparing and sending;
- * this is only what is shown.
+ * this is only what is shown. A listed name comes first, then one remembered
+ * from an earlier listing.
  */
 export function modelLabel(
   choice: api.StewardModelChoice,
   catalog?: {
     models?: Record<string, api.TlawnProviderModel[]>;
     providerConfig?: api.TlawnProviderConfigInfo;
+    rememberedName?: string;
   }
 ): string {
   if (choice.provider === BASIC_PROVIDER_ID) {
@@ -173,8 +186,9 @@ export function modelLabel(
       (choice.model !== 'default' ? choice.model : '');
     return modelId ? getBasicModelLabelFor(modelId) : BASIC_PROVIDER_LABEL;
   }
-  const listed = catalog?.models?.[choice.provider]?.find(
-    (model) => model.id === choice.model
+  return (
+    listedModelTitle(choice, catalog?.models) ??
+    catalog?.rememberedName ??
+    getModelName(choice.model)
   );
-  return listed ? getModelDisplayName(listed) : getModelName(choice.model);
 }

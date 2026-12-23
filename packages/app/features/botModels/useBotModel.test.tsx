@@ -506,4 +506,22 @@ describe('modelLabel', () => {
     ).toBe('Model A');
     expect(modelLabel(A)).toBe('model-a');
   });
+
+  it('names a model by its remembered name after the catalog and before its id, and never Basic', () => {
+    expect(modelLabel(A, { rememberedName: 'Remembered A' })).toBe(
+      'Remembered A'
+    );
+    expect(
+      modelLabel(A, {
+        models: { openrouter: [{ id: A.model, name: 'Model A' }] },
+        rememberedName: 'Remembered A',
+      })
+    ).toBe('Model A');
+    expect(
+      modelLabel(
+        { provider: 'basic', model: 'vendor/gpt-5.1-mini' },
+        { rememberedName: 'Remembered Basic' }
+      )
+    ).toBe('Basic (GPT-5.1 Mini)');
+  });
 });

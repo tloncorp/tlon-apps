@@ -14,13 +14,17 @@ const mocks = vi.hoisted(() => ({
 }));
 
 // Everything from the composer's own feed hook down is real but the bot's
-// published model and the sheet it opens.
+// published model, the sheet it opens and the names remembered from it.
 vi.mock('../../../features/botModels/useBotModel', () => ({
   useBotModel: () => mocks.model,
   modelLabel: (choice: { model: string }) => choice.model,
 }));
 vi.mock('../../../features/botModels/BotModelSheet', () => ({
   BotModelSheet: () => null,
+}));
+vi.mock('../../../features/botModels/rememberedModelNames', () => ({
+  rememberModelNames: () => {},
+  useRememberedModelName: () => undefined,
 }));
 vi.mock('../../../features/settings/bot/useBotSettingsData', () => ({
   useBotSettingsIds: () => ({ hostingUserId: '', ship: 'zod' }),
