@@ -1237,14 +1237,14 @@
   ::
     [%x %hidden-messages ~]  ``hidden-messages+hidden-messages
   ::
-    [%x %unreads ~]  ``chat-unreads+unreads
+    [%x %unreads ~]  ``chat-unreads+*unreads:c
   ::
       [%x %init ~]
     :+  ~  ~
     :+  %unsafe  %noun  !>
     :*  (~(run by clubs) |=(=club:c crew.club))
         ~(key by accepted-dms)
-        unreads
+        *unreads:c
         ~(key by pending-dms)
         pins
     ==
@@ -1455,30 +1455,6 @@
       ==
     ~
   `[whom recency.remark `+.writ.u.vp]
-::
-++  unreads
-  ~>  %spin.['unreads']
-  ^-  unreads:c
-  %-  ~(gas by *unreads:c)
-  %+  welp
-    %+  turn  ~(tap by clubs)
-    |=  [=id:club:c =club:c]
-    =/  loyal  (~(has in team.crew.club) our.bowl)
-    =/  invited  (~(has in hive.crew.club) our.bowl)
-    ?:  &(!loyal !invited)
-      [club/id *time 0 ~ ~]
-    =/  cu  (cu-abed id)
-    [club/id cu-unread:cu]
-  %+  murn  ~(tap in ~(key by dms))
-  |=  =ship
-  =/  di  (di-abed:di-core ship)
-  ?:  ?=(?(%invited %archive) net.dm.di)  ~
-  ?~  (latest:db [%ship ship])  ~
-  `[ship/ship di-unread:di]
-++  give-unread
-  |=  [=whom:c =unread:unreads:c]
-  ~>  %spin.['give-unread']
-  (give %fact ~[/unreads] chat-unread-update+[whom unread])
 ::
 ++  pass-activity
   =,  v9:av
@@ -2070,15 +2046,11 @@
       [*heard:club:c *remark:c *pact:c (silt our.bowl ~) hive.create *data:meta net |]
     cu-core(id id.create, club clab)
   ::
-  ++  cu-unread
-    (unread:db [%club id] our.bowl [recency last-read unread-threads]:remark.club)
-  ::
   ++  cu-create
     |=  =create:club:c
     ~>  %spin.['cu-create']
     =.  cu-core  (cu-init %done create)
     =.  cu-core  (cu-diff 0v0 [%init team hive met]:crew.club)
-    =.  cor  (give-unread club/id cu-unread)
     =/  =delta:writs:c
       %+  make-notice  our.bowl
       %+  rap  3
@@ -2255,7 +2227,6 @@
           (add now.bowl (div ~s1 100))
         =?  cu-core  !(~(has in blocked) author)
           =.  recency.remark.club  now.bowl
-          =.  cor  (give-unread club/id cu-unread)
           =/  concern  [%post p.diff.delta now.bowl]
           =/  mention  (was-mentioned:utils content.essay our.bowl ~)
           (cu-activity concern content.essay mention)
@@ -2312,10 +2283,7 @@
           =?  last-read.remark.club  =(author our.bowl)
             (add now.bowl (div ~s1 100))
           =?  cu-core  !(~(has in blocked) author)
-            =?  unread-threads.remark.club  !=(our.bowl author)
-              (~(put in unread-threads.remark.club) p.diff.delta)
             =.  recency.remark.club  now.bowl
-            =.  cor  (give-unread club/id cu-unread)
             =*  op  writ.u.entry
             =/  top-con  [id time]:op
             =/  concern  [%reply [id.q.diff.delta now.bowl] top-con]
@@ -2338,7 +2306,6 @@
       =.  hive.crew.club  (~(del in hive.crew.club) ship)
       ?.  ok.delta
         (cu-post-notice ship ' declined the invite')
-      =.  cor  (give-unread club/id cu-unread)
       =.  team.crew.club  (~(put in team.crew.club) ship)
       =?  last-read.remark.club  =(ship our.bowl)  now.bowl
       (cu-post-notice ship ' joined the chat')
@@ -2378,8 +2345,6 @@
           unread-threads  *(set id:c)
         ==
       ==
-    =.  cor
-      (give-unread club/id cu-unread)
     cu-core
   ::
   ++  cu-peek
@@ -2721,7 +2686,6 @@
     =/  =wire  /contacts/(scot %p ship)
     =/  =rail  contact-action-1+`action:contacts`[%meet ~[ship]]
     =.  cor  (emit %pass wire %agent [our.bowl %contacts] %poke rail)
-    =/  old-unread  di-unread
     =/  had=(unit [=time writ=(may:c writ:c)])
       (get:db [%ship ship] p.diff)
     =/  reply=(unit [=time reply=(may:c reply:c)])
@@ -2763,8 +2727,6 @@
           =((get-author-ship:utils author.essay) our.bowl)
         (add now.bowl (div ~s1 100))
       =.  recency.remark.dm  now.bowl
-      =?  cor  &(!=(old-unread di-unread) !=(net.dm %invited))
-        (give-unread ship/ship di-unread)
       =/  concern  [%post p.diff now.bowl]
       =/  mention  (was-mentioned:utils content.essay our.bowl ~)
       =.  di-core  (di-activity concern content.essay mention)
@@ -2819,13 +2781,9 @@
           %add
         =*  reply-essay  reply-essay.delta
         =/  author  (get-author-ship:utils author.reply-essay)
-        =?  unread-threads.remark.dm  !=(our.bowl author)
-            (~(put in unread-threads.remark.dm) p.diff)
         =?  last-read.remark.dm  =(author our.bowl)
           (add now.bowl (div ~s1 100))
         =.  recency.remark.dm  now.bowl
-        =?  cor  &(!=(old-unread di-unread) !=(net.dm %invited))
-          (give-unread ship/ship di-unread)
         =/  top-con  [id time]:writ.u.entry
         =/  concern  [%reply [id.q.diff now.bowl] top-con]
         =/  mention  (was-mentioned:utils content.reply-essay our.bowl ~)
@@ -3087,8 +3045,6 @@
       (slav %p nedl.pole)
     ==
   ::
-  ++  di-unread
-    (unread:db [%ship ship] our.bowl [recency last-read unread-threads]:remark.dm)
   ++  di-remark-diff
     |=  diff=remark-diff:c
     ~>  %spin.['di-remark-diff']
@@ -3107,7 +3063,6 @@
           unread-threads  *(set id:c)
         ==
       ==
-    =.  cor  (give-unread ship/ship di-unread)
     di-core
   ++  di-pass
     |%

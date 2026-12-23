@@ -6,8 +6,8 @@
 ::      - chatreacts  : reactions on writs and replies (O(1) INSERT/DELETE, zero cue/jam)
 ::      - chatfts     : FTS5 index for mentions & text search
 ::
-::    Unread counts, reply-meta (light mode), pagination, reactions, tombstones,
-::    and search all execute directly in SQL without cueing unrelated writs.
+::    Reply-meta (light mode), pagination, reactions, tombstones, and search
+::    all execute directly in SQL without cueing unrelated writs.
 ::
 ::    An ephemeral per-event write-through overlay handles same-event
 ::    read-your-own-writes until %quel supports synchronous writes.
@@ -43,7 +43,6 @@
   );
   CREATE INDEX IF NOT EXISTS idx_cw_whom_upd ON chatwrits(whom, updated_hex);
   CREATE INDEX IF NOT EXISTS idx_cw_whom_seq ON chatwrits(whom, seq);
-  CREATE INDEX IF NOT EXISTS idx_cw_whom_unread ON chatwrits(whom, time_hex, author);
 
   CREATE TABLE IF NOT EXISTS chatreplies (
     whom TEXT NOT NULL,
@@ -61,7 +60,6 @@
     UNIQUE (whom, parent_id, id)
   );
   CREATE INDEX IF NOT EXISTS idx_cr_parent ON chatreplies(whom, parent_id, deleted, time_hex);
-  CREATE INDEX IF NOT EXISTS idx_cr_unread ON chatreplies(whom, parent_id, time_hex, author);
 
   CREATE TABLE IF NOT EXISTS chatreacts (
     whom TEXT NOT NULL,
@@ -900,91 +898,6 @@
       ~[(t:en:ql (whom-key w)) (t:en:ql (da-hex since))]
     ?~  rs  ~
     `(gas:on:writs:c *writs:c (turn rs |=(r=row:quel (decode-writ-row w %.n r))))
-  ::  +unread: pure-SQL unread counts + unread threads (zero essay cues!)
-  ::
-  ++  unread
-    |=  [w=whom:c our=ship recency=time last-read=time unread-threads=(set id:c)]
-    ^-  unread:unreads:c
-    =/  wk=@t   (whom-key w)
-    =/  lrh=@t  (da-hex last-read)
-    ::  1. Top-level unread count + oldest unread message-key in SQL
-    =/  sql-top=(list [t=time =id:c])
-      =/  rs=(list row:quel)
-        %^  rows:ql  bowl
-          'SELECT time_hex, id FROM chatwrits WHERE whom = ? AND time_hex > ? AND author != ? ORDER BY time_hex ASC;'
-        ~[(t:en:ql wk) (t:en:ql lrh) (p:en:ql our)]
-      %+  turn  rs
-      |=  r=row:quel
-      [(hex-da (so:de:ql (snag 0 r))) (parse-id-key (so:de:ql (snag 1 r)))]
-    ::  Merge any same-event overlay writs newer than last-read from non-self
-    =/  merged-top=(map id:c time)
-      =/  m=(map id:c time)
-        (malt (turn sql-top |=([t=time =id:c] [id t])))
-      %+  roll  (ov-for w)
-      |=  [e=entry acc=_m]
-      ?.  (gth time.e last-read)  acc
-      =/  aut=author:c  ?:(?=(%| -.writ.e) author.writ.e author.writ.e)
-      ?:  =((get-author-ship:cu aut) our)  acc
-      =/  id=id:c  ?:(?=(%| -.writ.e) id.writ.e id.writ.e)
-      (~(put by acc) id time.e)
-    =/  count=@ud  ~(wyt by merged-top)
-    =/  unread-top=(unit [message-key:c @ud])
-      ?:  =(0 count)  ~
-      =/  oldest=[=id:c =time]
-        =/  ls=(list [=id:c =time])  ~(tap by merged-top)
-        ?>  ?=(^ ls)
-        %+  roll  t.ls
-        |=  [cur=[=id:c =time] best=_i.ls]
-        ?:((lth time.cur time.best) cur best)
-      `[[id.oldest time.oldest] count]
-    ::  2. Unread threads: pure SQL per unread thread id (no essay cues!)
-    =/  [sum=@ud threads=(map message-key:c [message-key:c @ud])]
-      %+  roll  ~(tap in unread-threads)
-      |=  [pid=id:c sum=@ud threads=(map message-key:c [message-key:c @ud])]
-      =/  pik=@t  (id-key pid)
-      ::  Look up parent writ time (and ensure parent isn't tombstoned)
-      =/  par-time=(unit time)
-        ?^  ovh=(~(get by ov) [w pid])
-          ?:(?=(%| -.writ.u.ovh) ~ `time.u.ovh)
-        =/  pr=(unit row:quel)
-          %^  one:ql  bowl
-            'SELECT time_hex FROM chatwrits WHERE whom = ? AND id = ? AND deleted = 0 LIMIT 1;'
-          ~[(t:en:ql wk) (t:en:ql pik)]
-        ?~  pr  ~
-        `(hex-da (so:de:ql (head u.pr)))
-      ?~  par-time  [sum threads]
-      =/  rs=(list row:quel)
-        %^  rows:ql  bowl
-          'SELECT time_hex, id FROM chatreplies WHERE whom = ? AND parent_id = ? AND time_hex > ? AND author != ? ORDER BY time_hex ASC;'
-        ~[(t:en:ql wk) (t:en:ql pik) (t:en:ql lrh) (p:en:ql our)]
-      =/  rm=(map id:c time)
-        %-  malt
-        %+  turn  rs
-        |=  r=row:quel
-        [(parse-id-key (so:de:ql (snag 1 r))) (hex-da (so:de:ql (snag 0 r)))]
-      ::  Merge any same-event overlay replies on this parent
-      =?  rm  ?=(^ (~(get by ov) [w pid]))
-        =/  oe=entry  (~(got by ov) [w pid])
-        ?:  ?=(%| -.writ.oe)  rm
-        %+  roll  (tap:on:replies:c replies.writ.oe)
-        |=  [[rt=time rep=(may:c reply:c)] acc=_rm]
-        ?.  (gth rt last-read)  acc
-        =/  ra=author:c  ?:(?=(%| -.rep) author.rep author.rep)
-        ?:  =((get-author-ship:cu ra) our)  acc
-        =/  rid=id:c  ?:(?=(%| -.rep) id.rep id.rep)
-        (~(put by acc) rid rt)
-      =/  rcnt=@ud  ~(wyt by rm)
-      :-  (add sum rcnt)
-      ?:  =(0 rcnt)  threads
-      =/  oldest-r=[=id:c =time]
-        =/  ls=(list [=id:c =time])  ~(tap by rm)
-        ?>  ?=(^ ls)
-        %+  roll  t.ls
-        |=  [cur=[=id:c =time] best=_i.ls]
-        ?:((lth time.cur time.best) cur best)
-      %+  ~(put by threads)  [pid u.par-time]
-      [[id.oldest-r time.oldest-r] rcnt]
-    [recency (add count sum) unread-top threads]
   ::  +peek: SQLite-backed drop-in for peek:pac
   ::
   ++  peek
