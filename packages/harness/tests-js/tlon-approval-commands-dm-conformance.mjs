@@ -46,6 +46,14 @@ try {
   const parts = new Map(entry.messages.find((message) => message.updateComponents).updateComponents.components.map((c) => [c.id, c]))
   const allow = parts.get('allow').action.event.context.text
   assert.match(allow, new RegExp(`^/allow ${request.id} 0v[0-9a-v.]+$`))
+  // What the app shows in place of the buttons once one is used.
+  const hints = (button) => button && [button.resultLabel, button.statusLabel, button.tone]
+  assert.deepEqual(['allow', 'reject', 'ban'].map((id) => hints(parts.get(id))), [
+    [`You allowed ${guest.ship} to DM the bot.`, 'Allowed', undefined],
+    [`You rejected ${guest.ship}'s request.`, 'Rejected', undefined],
+    [`You blocked ${guest.ship}.`, 'Blocked', 'destructive'],
+  ], 'the card\'s buttons do not say what the owner answered')
+  assert.equal(parts.get('eyebrow').role, 'kicker', 'the card has no kicker to show the answer\'s status beside')
 
   const listing = t.da(Date.now())
   await t.dm(owner, bot, '/pending')
@@ -59,6 +67,13 @@ try {
   const pendingAllow = pendingParts.find((c) => c.component === 'Button' && c.action.event.context.text === allow)
   assert.ok(pendingAllow, 'the /pending card has no Allow button for the request')
   assert.ok(pendingParts.some((c) => c.component === 'Row' && c.children.includes(pendingAllow.id)), 'the /pending card\'s Allow button is in no row')
+  const row = pendingAllow.id.replace(/Allow$/, '')
+  assert.deepEqual(['Allow', 'Reject', 'Block'].map((name) => hints(pendingParts.find((c) => c.id === row + name))), [
+    [`You allowed ${guest.ship}.`, 'Allowed', undefined],
+    [`You rejected ${guest.ship}'s request.`, 'Rejected', undefined],
+    [`You blocked ${guest.ship}.`, 'Blocked', 'destructive'],
+  ], 'the /pending card\'s buttons do not say what the owner answered')
+  assert.ok(pendingParts.some((c) => c.component === 'Card' && c.child === row), 'the /pending card\'s row is not a card of its own')
   console.log('PASS /pending lists the open request\'s id, with a card whose Allow button is the request\'s own')
 
   // The owner taps Allow on the /pending card; the app sends the button's
