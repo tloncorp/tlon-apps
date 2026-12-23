@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import type * as api from '@tloncorp/api';
+import * as api from '@tloncorp/api';
 import { useToast } from '@tloncorp/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -16,7 +16,8 @@ import type { BotModel } from './useBotModel';
  * out, and reopened to find it still out. One at a time. Its outcome is a line in the sheet
  * when the sheet is open, and a toast when it is not. `isSheetOpen` is asked
  * when the outcome arrives, so it must already know of a dismissal that has
- * not been drawn yet.
+ * not been drawn yet. An outcome that arrives after the chat has closed is
+ * still a toast, from the app's provider, unless the account has changed.
  */
 export function useModelChange(
   change: BotModel['change'] | undefined,
@@ -45,6 +46,7 @@ export function useModelChange(
     ) => {
       if (!change || busy.current) return;
       busy.current = true;
+      const session = api.getClientGeneration();
       setChanging(rowKey);
       setStatus(null);
       let line: string | null = null;
@@ -62,12 +64,17 @@ export function useModelChange(
         line = failureLine(error as api.StewardModelEditError);
       }
       busy.current = false;
-      if (!mounted.current) return;
-      setChanging(null);
+      // A chat that closed with its sheet open leaves the sheet's refs open.
+      const open = mounted.current && isSheetOpen();
+      if (mounted.current) {
+        setChanging(null);
+        if (line === null) closeSheet();
+      }
+      // After a logout or another account's login, it is not theirs to see.
+      if (api.getClientGeneration() !== session) return;
       if (line === null) {
         if (warning) showToast({ message: warning });
-        closeSheet();
-      } else if (isSheetOpen()) {
+      } else if (open) {
         setStatus(line);
       } else {
         showToast({ message: line });

@@ -29,6 +29,9 @@ const mocks = vi.hoisted(() => {
   return {
     queryClient: null as unknown as import('@tanstack/react-query').QueryClient,
     deskSupports: true as boolean | null,
+    // The api client's session generation, which a logout or a login to
+    // another account moves on.
+    clientGeneration: 0,
     ownedBot: '~bus' as string | null,
     subscriptions: [] as {
       onUpdate: (update: Update, id?: number) => void;
@@ -77,6 +80,7 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('@tloncorp/api', () => ({
   getDeskSupportsBotModelsState: () => mocks.deskSupports,
+  getClientGeneration: () => mocks.clientGeneration,
   getStewardModels: () =>
     new Promise((resolve, reject) => mocks.reads.push({ resolve, reject })),
   subscribeToStewardModels: (
@@ -181,6 +185,7 @@ beforeEach(() => {
     defaultOptions: { queries: { staleTime: Infinity } },
   });
   mocks.deskSupports = true;
+  mocks.clientGeneration = 0;
   mocks.ownedBot = '~bus';
   mocks.subscriptions.length = 0;
   mocks.reads.length = 0;
@@ -247,10 +252,15 @@ function Host({ channel: hosted }: { channel: unknown }) {
 }
 
 describe('useBotModelTrigger', () => {
-  function render(target: unknown = channel) {
+  // `keyed` mounts a new Host for each conversation, as ChannelScreen keys
+  // its Channel.
+  function render(target: unknown = channel, { keyed = false } = {}) {
     return (
       <QueryClientProvider client={mocks.queryClient}>
-        <Host channel={target} />
+        <Host
+          key={keyed ? (target as { id: string }).id : undefined}
+          channel={target}
+        />
       </QueryClientProvider>
     );
   }
@@ -384,6 +394,9 @@ describe('useBotModelTrigger', () => {
 
     it('remembers nothing for a change the bot refuses', async () => {
       await pick({ type: 'error', errorType: 'refused', message: 'No.' });
+      // Told in the sheet, which is still open, and not as a toast too.
+      expect(mocks.sheet!.change.status).toBe('No.');
+      expect(mocks.showToast).not.toHaveBeenCalled();
       expect(mocks.names).toEqual([]);
       expect(mocks.writeNames).not.toHaveBeenCalled();
     });
@@ -496,6 +509,73 @@ describe('useBotModelTrigger', () => {
       expect(mocks.showToast.mock.calls).toEqual([
         [{ message: "Your bot isn't running right now." }],
       ]);
+    });
+
+    it('tells a failure as a toast after the chat it was picked in has closed', async () => {
+      const { answer, pending } = await openWithChange();
+      dismiss();
+      act(() => {
+        renderer!.update(
+          render({ ...channel, id: '~nec', contactId: '~nec' }, { keyed: true })
+        );
+      });
+      await act(async () => {
+        answer({ type: 'error', errorType: 'harness-offline', message: '' });
+        await pending;
+      });
+      await settle();
+      expect(mocks.showToast.mock.calls).toEqual([
+        [{ message: "Your bot isn't running right now." }],
+      ]);
+    });
+
+    function closeChat() {
+      mocks.sheet = null;
+      act(() => {
+        renderer!.update(
+          render({ ...channel, id: '~nec', contactId: '~nec' }, { keyed: true })
+        );
+      });
+    }
+
+    it('tells a failure as a toast when the chat closes with its sheet open', async () => {
+      const { answer, pending } = await openWithChange();
+      closeChat();
+      await act(async () => {
+        answer({ type: 'error', errorType: 'harness-offline', message: '' });
+        await pending;
+      });
+      await settle();
+      expect(mocks.showToast.mock.calls).toEqual([
+        [{ message: "Your bot isn't running right now." }],
+      ]);
+    });
+
+    it('tells the bot’s warning on an accepted change after the chat has closed', async () => {
+      const { answer, pending } = await openWithChange();
+      dismiss();
+      closeChat();
+      await act(async () => {
+        answer({ type: 'ok', message: 'Switched; this model has no tools.' });
+        await pending;
+      });
+      await settle();
+      expect(mocks.showToast.mock.calls).toEqual([
+        [{ message: 'Switched; this model has no tools.' }],
+      ]);
+    });
+
+    it('tells nothing once the account has logged out', async () => {
+      const { answer, pending } = await openWithChange();
+      dismiss();
+      closeChat();
+      mocks.clientGeneration += 1;
+      await act(async () => {
+        answer({ type: 'error', errorType: 'harness-offline', message: '' });
+        await pending;
+      });
+      await settle();
+      expect(mocks.showToast).not.toHaveBeenCalled();
     });
   });
 
