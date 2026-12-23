@@ -118,6 +118,7 @@ export function BotModelSheet({
           : undefined
       }
       defaultLabel={modelLabel(model.default, { models, providerConfig })}
+      defaultProvider={model.default.provider}
       catalog={catalog}
       hosted={hosted}
       custom={model.current.provider === 'custom'}
@@ -174,6 +175,7 @@ type BotModelListProps = {
   pinned: api.StewardModelChoice | null;
   pinnedLabel?: string;
   defaultLabel: string;
+  defaultProvider: string;
   catalog: BotModelCatalog;
   hosted: boolean;
   custom: boolean;
@@ -189,6 +191,7 @@ function BotModelList({
   pinned,
   pinnedLabel,
   defaultLabel,
+  defaultProvider,
   catalog,
   hosted,
   custom,
@@ -212,6 +215,7 @@ function BotModelList({
         pinned,
         pinnedLabel,
         defaultLabel,
+        defaultProvider,
         catalog,
         hosted,
         custom,
@@ -233,6 +237,7 @@ function BotModelList({
       changing,
       custom,
       defaultLabel,
+      defaultProvider,
       expandedProviders,
       hosted,
       onExpand,

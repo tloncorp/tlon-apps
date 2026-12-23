@@ -147,6 +147,29 @@ const rows = () => mocks.sections.flatMap((section) => section.rows);
 const row = (key: string) =>
   rows().find((candidate) => candidate.key === key) as SettingsRowModel;
 const titles = () => rows().map((candidate) => candidate.title);
+// A press as the list draws it: a disabled row has none.
+const press = (candidate: SettingsRowModel) => {
+  if (!candidate.disabled) candidate.onPress?.();
+};
+
+async function openWith(
+  sheetModel: Parameters<typeof BotModelSheet>[0]['model'],
+  onSelect = vi.fn()
+) {
+  act(() => {
+    renderer = create(
+      <QueryClientProvider client={queryClient}>
+        <BotModelSheet
+          model={sheetModel}
+          change={{ ...change, onSelect }}
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>
+    );
+  });
+  await settle();
+  return onSelect;
+}
 
 beforeEach(() => {
   queryClient = new QueryClient({
@@ -312,6 +335,87 @@ describe('BotModelSheet', () => {
       ],
       [null, 'default', undefined],
     ]);
+  });
+
+  describe('an inherited default', () => {
+    it('is shown only under “Use bot default” when its provider’s listing leaves it out, and no press picks it', async () => {
+      const embedding = { provider: 'openai', model: 'text-embedding-3-small' };
+      mocks.offer = { type: 'providers', providers: ['openai'], zdr: false };
+      mocks.listings = {
+        openai: {
+          type: 'models',
+          provider: 'openai',
+          models: [{ id: 'gpt-4.1', name: 'GPT-4.1', price: null }],
+          partial: false,
+          zdr: false,
+        },
+      };
+      const onSelect = await openWith({
+        ...model,
+        current: embedding,
+        default: embedding,
+      });
+      expect(titles()).toEqual(['Use bot default', 'GPT-4.1']);
+      expect(row('default')).toMatchObject({
+        subtitle: 'text-embedding-3-small',
+        selected: true,
+      });
+      expect(
+        rows().filter((candidate) =>
+          [candidate.key, candidate.title].some((text) =>
+            text.includes('text-embedding-3-small')
+          )
+        )
+      ).toEqual([]);
+      act(() => rows().forEach(press));
+      expect(onSelect.mock.calls).toEqual([
+        [
+          { provider: 'openai', model: 'gpt-4.1' },
+          'openai:gpt-4.1',
+          ['openai:gpt-4.1', 'GPT-4.1'],
+        ],
+      ]);
+    });
+
+    it('stays an ordinary row in its provider’s list when listed, so the conversation can be pinned to it', async () => {
+      const listed = { provider: 'openrouter', model: 'vendor/model-a' };
+      const onSelect = await openWith({
+        ...model,
+        current: listed,
+        default: listed,
+      });
+      expect(row('default')).toMatchObject({
+        subtitle: 'Model A',
+        selected: true,
+      });
+      const own = row('openrouter:vendor/model-a');
+      expect(own.selected).toBeFalsy();
+      expect(own.disabled).toBeFalsy();
+      act(() => press(own));
+      expect(onSelect.mock.calls).toEqual([
+        [
+          listed,
+          'openrouter:vendor/model-a',
+          ['openrouter:vendor/model-a', 'Model A'],
+        ],
+      ]);
+    });
+  });
+
+  it('disables “Use bot default” under zero data retention when the bot’s default is not on OpenRouter', async () => {
+    const pinned = { provider: 'openrouter', model: 'vendor/model-a' };
+    mocks.offer = { type: 'providers', providers: ['openrouter'], zdr: true };
+    mocks.listings.openrouter = {
+      ...(mocks.listings.openrouter as object),
+      zdr: true,
+    };
+    const onSelect = await openWith({ ...model, pinned, current: pinned });
+    expect(row('default')).toMatchObject({
+      subtitle: 'Not available with zero data retention.',
+      disabled: true,
+    });
+    act(() => press(row('default')));
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it('decides hosted or self-run by whether this is the user’s hosted bot', async () => {

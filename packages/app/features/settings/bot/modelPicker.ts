@@ -13,7 +13,7 @@ import { getErrorMessage, getModelDisplayName } from './helpers';
 /** How many of a provider's models show before "See all". */
 export const COLLAPSED_MODEL_COUNT = 5;
 
-const ZDR_PROVIDER_ID = 'openrouter';
+export const ZDR_PROVIDER_ID = 'openrouter';
 
 /** A model's key in a list of choices, as every model list writes it. */
 export const modelChoiceKey = (choice: { provider: string; model: string }) =>

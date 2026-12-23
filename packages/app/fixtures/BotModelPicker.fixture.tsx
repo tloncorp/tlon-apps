@@ -75,6 +75,7 @@ function Sheet({ pinned = null, ...props }: SheetProps) {
         <BotModelSheetView
           pinned={pinned}
           defaultLabel={DEFAULT_LABEL}
+          defaultProvider="anthropic"
           hosted
           custom={false}
           recommendedRank={new Map()}
@@ -126,6 +127,7 @@ function InComposer() {
                 catalog={list}
                 pinned={null}
                 defaultLabel={DEFAULT_LABEL}
+                defaultProvider="anthropic"
                 hosted
                 custom={false}
                 recommendedRank={new Map()}
@@ -222,6 +224,9 @@ export default {
       catalog={offer([openRouter], true)}
       zdrPrices={new Map([['vendor/fast-model', 0.35]])}
     />
+  ),
+  'Zero data retention, pinned with an Anthropic default': (
+    <Sheet catalog={offer([openRouter], true)} pinned={PINNED} />
   ),
   'Nothing to list, hosted': <Sheet catalog={offer([])} />,
   'Nothing to list, self-run': <Sheet catalog={offer([])} hosted={false} />,

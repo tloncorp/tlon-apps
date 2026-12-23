@@ -48,6 +48,8 @@ const offer = (
 function sections({
   pinned = null as typeof A | null,
   pinnedLabel = undefined as string | undefined,
+  defaultLabel = 'Prime Default',
+  defaultProvider = 'anthropic',
   catalog = offer(),
   hosted = true,
   custom = false,
@@ -62,7 +64,8 @@ function sections({
   return buildBotModelSheetSections({
     pinned,
     pinnedLabel,
-    defaultLabel: 'Prime Default',
+    defaultLabel,
+    defaultProvider,
     catalog,
     hosted,
     custom,
@@ -84,6 +87,10 @@ const row = (built: SettingsSectionModel[], key: string) =>
   rows(built).find((candidate) => candidate.key === key) as SettingsRowModel;
 const titles = (built: SettingsSectionModel[]) =>
   rows(built).map((candidate) => candidate.title);
+// A press as the list draws it: a disabled row has none.
+const press = (candidate: SettingsRowModel) => {
+  if (!candidate.disabled) candidate.onPress?.();
+};
 const checked = (built: SettingsSectionModel[]) =>
   rows(built)
     .filter((candidate) => candidate.selected)
@@ -357,6 +364,106 @@ describe('buildBotModelSheetSections', () => {
     expect(checked(built)).toEqual([`openrouter:${A.model}`]);
     expect(row(built, `openrouter:${A.model}`).disabled).toBe(true);
     expect(row(built, 'default').disabled).toBe(false);
+  });
+
+  it('draws an inherited default the listing leaves out only under the default row, where nothing picks it', () => {
+    const onSelect = vi.fn();
+    const gpt = { provider: 'openai', model: 'gpt-4.1' };
+    const built = sections({
+      defaultLabel: 'text-embedding-3-small',
+      catalog: offer([
+        {
+          id: 'openai',
+          label: 'OpenAI',
+          models: [{ id: gpt.model, name: 'GPT-4.1' }],
+          loading: false,
+          failure: null,
+        },
+      ]),
+      onSelect,
+    });
+    expect(row(built, 'default')).toMatchObject({
+      subtitle: 'text-embedding-3-small',
+      selected: true,
+    });
+    expect(checked(built)).toEqual(['default']);
+    expect(
+      rows(built).filter(
+        (candidate) =>
+          candidate.key.includes('text-embedding-3-small') ||
+          candidate.title.includes('text-embedding-3-small')
+      )
+    ).toEqual([]);
+    rows(built).forEach(press);
+    expect(onSelect.mock.calls).toEqual([[gpt, `openai:${gpt.model}`]]);
+  });
+
+  it('keeps a listed default an ordinary row, so the conversation can be pinned to it', () => {
+    const onSelect = vi.fn();
+    const built = sections({ defaultLabel: 'Model A', onSelect });
+    const listed = row(built, `openrouter:${A.model}`);
+    expect(listed.selected).toBeFalsy();
+    expect(listed.disabled).toBeFalsy();
+    press(listed);
+    expect(onSelect.mock.calls).toEqual([[A, `openrouter:${A.model}`]]);
+  });
+
+  describe('under zero data retention', () => {
+    const zdrOffer = offer([openRouter], true);
+
+    it('disables “Use bot default” for a pinned conversation whose default is not on OpenRouter, and says why', () => {
+      const onSelect = vi.fn();
+      const built = sections({ pinned: A, catalog: zdrOffer, onSelect });
+      const own = row(built, 'default');
+      expect(own).toMatchObject({
+        subtitle: 'Not available with zero data retention.',
+        disabled: true,
+        selected: false,
+      });
+      expect(own.fullContrast).toBeFalsy();
+      press(own);
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it.each(['openrouter', 'basic'])(
+      'keeps “Use bot default” for a %s default',
+      (defaultProvider) => {
+        const onSelect = vi.fn();
+        const built = sections({
+          pinned: A,
+          defaultProvider,
+          catalog: zdrOffer,
+          onSelect,
+        });
+        expect(row(built, 'default')).toMatchObject({
+          subtitle: 'Prime Default',
+          disabled: false,
+        });
+        press(row(built, 'default'));
+        expect(onSelect.mock.calls).toEqual([[null, 'default']]);
+      }
+    );
+
+    it('checks the default as before for a conversation that follows it', () => {
+      const built = sections({ catalog: zdrOffer });
+      expect(row(built, 'default')).toMatchObject({
+        subtitle: 'Prime Default',
+        selected: true,
+        disabled: true,
+        fullContrast: true,
+      });
+    });
+  });
+
+  it('keeps “Use bot default” for a pinned conversation without zero data retention, whatever the default', () => {
+    const onSelect = vi.fn();
+    const built = sections({ pinned: A, onSelect });
+    expect(row(built, 'default')).toMatchObject({
+      subtitle: 'Prime Default',
+      disabled: false,
+    });
+    press(row(built, 'default'));
+    expect(onSelect.mock.calls).toEqual([[null, 'default']]);
   });
 
   it('draws the checked row at full contrast, and no other', () => {

@@ -7,6 +7,7 @@ import type {
 import { BASIC_PROVIDER_ID, providerLabel } from '../settings/bot/constants';
 import {
   type ModelPickerProvider,
+  ZDR_PROVIDER_ID,
   buildDefaultModelSections,
   modelChoiceKey,
 } from '../settings/bot/modelPicker';
@@ -48,6 +49,7 @@ export const LINES = {
   failed: "Couldn't load your models. Try again in a moment.",
   unavailable: "Couldn't list your bot's models. It may need an update.",
   zdr: 'This conversation requires zero data retention. Only models that support it are listed.',
+  zdrDefault: 'Not available with zero data retention.',
   noneHosted: 'Add a provider key in bot settings to use other models.',
   noneSelfRun: 'Connect a provider on your bot to use other models.',
   noneZdrHosted:
@@ -99,6 +101,7 @@ export function buildBotModelSheetSections({
   pinned,
   pinnedLabel,
   defaultLabel,
+  defaultProvider,
   catalog,
   hosted,
   custom,
@@ -116,6 +119,8 @@ export function buildBotModelSheetSections({
   /** The pinned model's name for when no listing has it. */
   pinnedLabel?: string;
   defaultLabel: string;
+  /** The provider of the bot's default model. */
+  defaultProvider: string;
   catalog: BotModelCatalog;
   /** The bot is the user's hosted bot, whose keys are set in bot settings. */
   hosted: boolean;
@@ -277,6 +282,13 @@ export function buildBotModelSheetSections({
         ]
       : [];
 
+  // The bot refuses to return a conversation under zero data retention to a
+  // default it would not route through OpenRouter; Basic's route is.
+  const defaultRefused =
+    zdr &&
+    pinned !== null &&
+    defaultProvider !== ZDR_PROVIDER_ID &&
+    defaultProvider !== BASIC_PROVIDER_ID;
   const head: SettingsSectionModel[] = [
     ...(status ? [note('status', status)] : []),
     {
@@ -285,9 +297,9 @@ export function buildBotModelSheetSections({
         settle({
           key: DEFAULT_ROW_KEY,
           title: 'Use bot default',
-          subtitle: defaultLabel,
+          subtitle: defaultRefused ? LINES.zdrDefault : defaultLabel,
           selected: pinned === null,
-          disabled: pinned === null,
+          disabled: pinned === null || defaultRefused,
           onPress: () => onSelect(null, DEFAULT_ROW_KEY),
         }),
         ...pinnedRow,
