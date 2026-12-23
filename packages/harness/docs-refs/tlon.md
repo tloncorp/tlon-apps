@@ -3066,7 +3066,7 @@ What a read gives, by kind of bot:
 | --- | --- | --- |
 | Tlon Default with only its included key | none | nothing to list |
 | Tlon Default with a personal OpenRouter key | `openrouter` | OpenRouter's models, through that key |
-| Own provider keys | each connected provider that can be listed | that provider's models, through its key |
+| Own provider keys | each connected provider that can be listed | that provider's models, through its key; for OpenAI, its conversation models (see `hands.md`) |
 | A device sign-in | the signed-in provider | its models, by the sign-in's own route |
 | A custom endpoint | only the providers otherwise connected | a custom endpoint's models are never listed |
 

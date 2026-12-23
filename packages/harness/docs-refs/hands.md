@@ -206,7 +206,9 @@ A local `%harness-catalog` poke, `[id sid inquiry]` (`catalog-request` in
 `(unit session-id)`: with none, or a session the head does not have, the
 defaults apply. Watch `/model-catalogs/<id>` first: the head answers with one
 `(each model-catalog @t)`, the answer or why there is none. Nothing is
-recorded in a conversation, and the request is local only.
+recorded in a conversation, and the request is local only. The session is
+read with the settings its next turn would use, as `/models` reads them when
+no turn is under way.
 
 - `[%providers ~]` is answered in the poke's event: the providers whose
   models `/models <provider>` would list in the session, in `/models`'s
@@ -219,8 +221,13 @@ recorded in a conversation, and the request is local only.
   device sign-in by its own route, and answers in a later event: the
   language models `/model` would take, in the provider's order, each with its
   name and, where OpenRouter gives them, its prompt and completion prices
-  as OpenRouter writes them. Under zero data retention the head also reads
-  OpenRouter's public list of endpoints that meet it,
+  as OpenRouter writes them. OpenAI's list by API key says nothing of what a
+  model does, so through that key only conversation models are listed: ids
+  that begin `gpt-` and have no hyphen-separated part `image`, `audio`,
+  `live`, `realtime`, `transcribe`, `tts`, `search` or `instruct`. The
+  session's current model is kept when OpenAI's list has it. Under zero data
+  retention the head also reads OpenRouter's public list of endpoints that
+  meet it,
   `https://openrouter.ai/api/v1/endpoints/zdr`, with no credential, and keeps
   only the models that list names; if that read fails, the listing fails.
   Over 1,024 models the listing keeps the first, with the session's current
