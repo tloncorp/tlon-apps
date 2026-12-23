@@ -65,7 +65,7 @@
         rooms=(map @uv evidence:wr)
     ==
   --
-++  readable  (layout $%(state-10:store current-state:store))
+++  readable  (layout $%(state-10:store state-11:store current-state:store))
 ++  latest  (layout current-state:store)
 +$  saved  saved:latest
 +$  archive  archive:latest

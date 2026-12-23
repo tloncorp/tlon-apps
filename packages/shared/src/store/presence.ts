@@ -17,6 +17,84 @@ const EMPTY_CONTEXT_STATUSES = Object.freeze({}) as PresenceStatusesByKey;
 let presenceStatusesByContext: PresenceStatusesByContext = {};
 const presenceListeners: Array<() => void> = [];
 
+function notifyPresenceListeners() {
+  presenceListeners.forEach((listener) => listener());
+}
+
+// Shared by the DM footer and header. Keep this out of real computing
+// presence so expiry doesn't start the extra wait for a bot reply.
+const optimisticThinking = new Map<
+  string,
+  {
+    startedAt: number;
+    parentId?: string;
+    timer: ReturnType<typeof setTimeout>;
+    cancel: () => void;
+  }
+>();
+
+export function startOptimisticThinking(
+  conversationId: string,
+  parentId?: string
+) {
+  if (
+    getConversationPresence(conversationId).some(
+      (status) => status.key.topic === 'computing'
+    )
+  ) {
+    return;
+  }
+
+  clearTimeout(optimisticThinking.get(conversationId)?.timer);
+  const cancel = () => {
+    // A send failure or reply can finish after the next send starts.
+    if (optimisticThinking.get(conversationId)?.timer !== timer) {
+      return;
+    }
+    clearTimeout(timer);
+    optimisticThinking.delete(conversationId);
+    notifyPresenceListeners();
+  };
+  const timer = setTimeout(cancel, 3_000);
+  optimisticThinking.set(conversationId, {
+    startedAt: Date.now(),
+    parentId,
+    timer,
+    cancel,
+  });
+  notifyPresenceListeners();
+  return cancel;
+}
+
+export function getOptimisticThinkingCancelForReply(
+  conversationId: string,
+  sentAt: number,
+  parentId?: string
+) {
+  const pending = optimisticThinking.get(conversationId);
+  return pending && pending.parentId === parentId && sentAt >= pending.startedAt
+    ? pending.cancel
+    : undefined;
+}
+
+export function isOptimisticallyThinking(
+  conversationId: string,
+  threadId?: string
+) {
+  // The DM header covers its threads. Inside a thread show only that send.
+  const pending = optimisticThinking.get(conversationId);
+  return !!pending && (!threadId || pending.parentId === threadId);
+}
+
+export function useOptimisticThinking(
+  conversationId: string,
+  threadId?: string
+) {
+  return useSyncExternalStore(subscribeToPresence, () =>
+    isOptimisticallyThinking(conversationId, threadId)
+  );
+}
+
 // Reduce normalized presence init/set/clear events into the grouped store shape.
 export const reducePresenceState = (
   currentPresenceStatusesByContext: PresenceStatusesByContext,
@@ -177,18 +255,29 @@ function setPresenceState(nextState: PresenceStatusesByContext) {
     nextState: summarizePresenceState(nextState),
     listenerCount: presenceListeners.length,
   });
-  presenceListeners.forEach((listener) => listener());
+  notifyPresenceListeners();
 }
 
 export function handlePresenceEvent(event: PresenceEvent) {
   logger.log('handling presence event', summarizePresenceEvent(event));
   setPresenceState(reducePresenceState(presenceStatusesByContext, event));
+  if (!optimisticThinking.size || event.type === 'clear') {
+    return;
+  }
+  const updates = event.type === 'init' ? event.states : [event.state];
+  for (const { contextId, key } of updates) {
+    if (contextId && key.topic === 'computing') {
+      optimisticThinking.get(contextId)?.cancel();
+    }
+  }
 }
 
 export function clearPresenceState() {
   logger.log('clearing presence state', {
     previousState: summarizePresenceState(presenceStatusesByContext),
   });
+  optimisticThinking.forEach(({ timer }) => clearTimeout(timer));
+  optimisticThinking.clear();
   setPresenceState({});
 }
 

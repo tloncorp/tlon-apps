@@ -1,11 +1,14 @@
 import type { PresenceEvent, PresenceStatus } from '@tloncorp/api';
-import { beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import {
   clearPresenceState,
   getConversationPresence,
+  getOptimisticThinkingCancelForReply,
   handlePresenceEvent,
+  isOptimisticallyThinking,
   reducePresenceState,
+  startOptimisticThinking,
 } from './presence';
 
 const FIRST_SINCE = new Date('2026-04-07T10:00:00.000Z').getTime();
@@ -35,6 +38,74 @@ const computingStatus: PresenceStatus = {
 
 beforeEach(() => {
   clearPresenceState();
+});
+
+afterEach(() => {
+  clearPresenceState();
+  vi.useRealTimers();
+});
+
+test('only the latest send owns the three-second window in its DM', () => {
+  vi.useFakeTimers();
+  const cancelFirst = startOptimisticThinking('~nec');
+  expect(isOptimisticallyThinking('~nec')).toBe(true);
+  expect(isOptimisticallyThinking('~bus')).toBe(false);
+  vi.advanceTimersByTime(1000);
+  startOptimisticThinking('~nec');
+  cancelFirst?.();
+  vi.advanceTimersByTime(2999);
+  expect(isOptimisticallyThinking('~nec')).toBe(true);
+  vi.advanceTimersByTime(1);
+  expect(isOptimisticallyThinking('~nec')).toBe(false);
+});
+
+test('only the sending DM thread and its parent show the pending reply', () => {
+  startOptimisticThinking('~nec', 'draft');
+  expect(isOptimisticallyThinking('~nec')).toBe(true);
+  expect(isOptimisticallyThinking('~nec', 'draft')).toBe(true);
+  expect(isOptimisticallyThinking('~nec', 'other')).toBe(false);
+  getOptimisticThinkingCancelForReply('~nec', Date.now(), 'other')?.();
+  expect(isOptimisticallyThinking('~nec', 'draft')).toBe(true);
+  getOptimisticThinkingCancelForReply('~nec', Date.now(), 'draft')?.();
+  expect(isOptimisticallyThinking('~nec')).toBe(false);
+  startOptimisticThinking('~nec');
+  expect(isOptimisticallyThinking('~nec', 'draft')).toBe(false);
+});
+
+test('an unmatched computing clear leaves the next send visible', () => {
+  startOptimisticThinking('~nec');
+  handlePresenceEvent({
+    type: 'clear',
+    key: computingStatus.key,
+    contextId: '~nec',
+  });
+  expect(isOptimisticallyThinking('~nec')).toBe(true);
+});
+
+test('computing takes over until cleared, even within the optimistic window', () => {
+  vi.useFakeTimers();
+  startOptimisticThinking('~nec');
+  handlePresenceEvent({ type: 'set', state: typingStatus });
+  expect(isOptimisticallyThinking('~nec')).toBe(true);
+  handlePresenceEvent({ type: 'set', state: computingStatus });
+  expect(isOptimisticallyThinking('~nec')).toBe(false);
+  startOptimisticThinking('~nec');
+  handlePresenceEvent({
+    type: 'clear',
+    key: computingStatus.key,
+    contextId: '~nec',
+  });
+  expect(isOptimisticallyThinking('~nec')).toBe(false);
+  expect(getConversationPresence('~nec')).toEqual([]);
+});
+
+test('a restored computing status survives the optimistic deadline', () => {
+  vi.useFakeTimers();
+  startOptimisticThinking('~nec');
+  handlePresenceEvent({ type: 'init', states: [computingStatus] });
+  expect(isOptimisticallyThinking('~nec')).toBe(false);
+  vi.advanceTimersByTime(3000);
+  expect(getConversationPresence('~nec')).toEqual([computingStatus]);
 });
 
 test('reducePresenceState buckets init states by normalized context id', () => {

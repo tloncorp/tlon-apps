@@ -399,8 +399,13 @@ after changing the focused item. The code belongs to that bot, destination,
 task run and proposed actions. It cannot be used a second time. Focusing a
 file or a shared source leaves routine DM tasks scheduled. A job that depends
 on workspace creation still requires the exact authorized project brief.
-Virtual background reviews skip before dispatch if the selected model lacks
-a credential.
+
+Each virtual bot needs its own `/proactive on` in the main owner DM before
+it reviews that conversation. Loading the fleet preserves that choice
+even when the regular Harness head follows the desk's default reviewer.
+Reviews need history, scheduling and memory permission and skip before
+dispatch if the selected model lacks a credential. Workspace conversations
+do not run private reviews.
 
 The scheduler compares each change against the prior engine and arms the
 earliest eligible deadline on that moon or seat. Reload reconciles the

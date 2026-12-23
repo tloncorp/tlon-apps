@@ -68,7 +68,7 @@
     ~[[%llm-requested 0 %turn] [%input-admitted [%user 'PRIVATE_PROMPT']] [%config-replaced (pin:hl cfg)]]
   =/  saved=current-state  *current-state
   =.  saved  saved(local-mcp-seen 1, sessions (my ~[['private-session' [log 1]]]))
-  (setup ~2026.9.25 saved)
+  (setup ~2026.9.25 saved(on.proactivity |))
 ++  private-reply
   ^-  client-response:iris
   :*  %finished  [200 ~]
@@ -201,11 +201,13 @@
   (weld (check ~ 'not_configured') (check ~[['anthropic' 'backup']] 'missing_credentials'))
 ++  test-fallback-logs-once-without-logging-stream-chunks
   ::  A late failure follows the retry; a stream chunk follows the send.
+  =/  saved  fallback-fixture
+  =.  on.proactivity.saved  |
   ;:  weld
     %-  eval-mare
     =/  m  (mare ,~)
     ^-  form:m
-    ;<  ~  bind:m  (setup ~2026.9.17 fallback-fixture)
+    ;<  ~  bind:m  (setup ~2026.9.17 saved)
     ;<  sent=(list card)  bind:m  send-private
     =/  request  (snag 0 (requests sent))
     ;<  retried=(list card)  bind:m  (do-response wire.request fallback-failed)
@@ -226,7 +228,7 @@
     %-  eval-mare
     =/  m  (mare ,~)
     ^-  form:m
-    ;<  ~  bind:m  (setup ~2026.9.17 fallback-fixture)
+    ;<  ~  bind:m  (setup ~2026.9.17 saved)
     ;<  sent=(list card)  bind:m  send-private
     =/  request  (snag 0 (requests sent))
     =/  chunk  (as-octs:mimes:html 'data: {"choices":[{"delta":{"content":"private"}}]}\0a\0a')

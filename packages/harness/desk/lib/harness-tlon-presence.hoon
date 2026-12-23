@@ -6,10 +6,13 @@
 /-  t=harness-tlon, pr=presence, h=harness
 /+  ht=harness-tools, utf=harness-text
 |%
+::  Keep system status distinct from model text until the row is combined.
+::
++$  caption  $?(%compaction (unit @t))
 ::  +work: one row's contributors, by session ID. Queued adapter jobs keep
 ::  a row up without one.
 ::
-+$  work  (map @t [tools=(set @t) commentary=(unit @t)])
++$  work  (map @t [tools=(set @t) commentary=caption])
 ++  names
   |=  view=view:h
   ^-  (set @t)
@@ -31,7 +34,8 @@
 ::
 ++  commentary
   |=  view=view:h
-  ^-  (unit @t)
+  ^-  caption
+  ?:  ?=([~ * %compaction] pending.view)  %compaction
   =/  items  (flop items.view)
   |-  ^-  (unit @t)
   ?~  items  ~
@@ -152,7 +156,7 @@
   |=  row=work
   ^-  (list json)
   %+  murn  ~(tap by row)
-  |=  [key=@t tools=(set @t) commentary=(unit @t)]
+  |=  [key=@t tools=(set @t) commentary=caption]
   ^-  (unit json)
   ?.  |(=('root' key) ?=(^ (slaw %ud key)))  ~
   :-  ~
@@ -181,6 +185,23 @@
     ?>  ?=(%o -.blob)
     [%o (~(put by p.blob) 'threads' [%a views])]
   [~ `text `(en:json:html blob)]
+::  Keep the last estimate available between turns, independently of the
+::  computing lease. Only the DM peer receives it.
+::
+++  usage
+  |=  [our=@p peer=@p used=@ud budget=@ud]
+  ^-  card:agent:gall
+  =/  blob
+    %-  pairs:enjs:format
+    :~  ['protocol' %s 'tlon.context-usage.v1']
+        ['used' (numb:enjs:format used)]
+        ['budget' (numb:enjs:format budget)]
+    ==
+  =/  action=action-1:pr
+    :*  %set  (silt ~[peer])  [/dm/(scot %p peer) our %other]
+        `~d1  [~ ~ `(en:json:html blob)]
+    ==
+  [%pass /presence %agent [our %presence] %poke %presence-action-1 !>(action)]
 ++  context
   |=  to=destination:t
   ^-  path
@@ -194,7 +215,7 @@
 ++  merge
   |=  $:  active=(map path work)
           to=destination:t
-          from=(unit [sid=@t tools=(set @t) commentary=(unit @t)])
+          from=(unit [sid=@t tools=(set @t) commentary=caption])
       ==
   ^+  active
   =/  target  (context to)
@@ -202,8 +223,8 @@
   %+  ~(put by active)  target
   ?~  from  row
   (~(put by row) sid.u.from [tools commentary]:u.from)
-::  +sync: commentary shows only while one conversation works on the row;
-::  otherwise the row shows every contributor's tools.
+::  +sync: compaction takes precedence across the row. Only a single
+::  contributor may supply model commentary. Tools from all remain visible.
 ::
 ++  sync
   |=  [our=@p now=@da leases=(map path presence-lease:t) active=(map path work)]
@@ -231,14 +252,16 @@
   =/  seed=[cards=(list card:agent:gall) renewed=(map path presence-lease:t)]  [cards renewed]
   %+  roll  ~(tap by active)
   |=  [[target=path row=work] result=_seed]
+  =/  each  ~(val by row)
   =/  tools=(set @t)
-    %+  roll  ~(val by row)
+    %+  roll  each
     |=  [[tools=(set @t) *] all=(set @t)]
     (~(uni in all) tools)
-  =/  commentary=(unit @t)
-    =/  each  ~(val by row)
+  =/  text=caption
+    ?:  (lien each |=([* c=caption] ?=(%compaction c)))  %compaction
     ?.  ?=([* ~] each)  ~
     commentary.i.each
+  =/  commentary=(unit @t)  ?:(?=(%compaction text) `'Compacting…' text)
   =/  views  ?:(=(who our) ~ (surfaces row))
   =/  key  (shown tools commentary)
   ::  Moving between threads can leave the tool list unchanged.

@@ -478,6 +478,15 @@
   (eval-mare (wizard %used))
 ++  test-schedule-cannot-inherit-new-brief
   (eval-mare (wizard %changed))
+++  test-the-desk-reviewer-does-not-arm-a-virtual-bot-without-opt-in
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  ~  bind:m  start
+  ;<  *  bind:m  (dm ~nec 'remember' '' '/remember trail bluejay')
+  ;<  db=archive:vf  bind:m  snapshot
+  =/  bot  (~(got by bots.db) ~nec)
+  ;<  ~  bind:m  (ex-equal !>(checks.counts.proactivity.head.bot) !>(0))
+  (ex-equal !>(schedule-wake.head.bot) !>(~))
 ::  The primary head permits keyless OpenRouter for local tests. A private
 ::  review must skip before building a synthetic session on the same route.
 ++  test-virtual-review-without-openrouter-credential-skips-before-dispatch

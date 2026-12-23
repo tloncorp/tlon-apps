@@ -267,6 +267,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  s  fixture
+  =.  on.proactivity.s  |
   =.  bindings.hands.s
     %-  my
     :~  ['source-binding' ['tlon' 'room' 'source' ~['alice'] &]]
@@ -496,6 +497,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  s  fixture
+  =.  on.proactivity.s  |
   =.  bindings.hands.s
     %-  ~(gas by bindings.hands.s)
     %+  turn  (gulf 1 300)
@@ -2347,7 +2349,7 @@
   ^-  form:m
   =/  s  (model-fixture job)
   =/  old  saved-9-job
-  =/  saved=state-9  [%9 +>+>:s(schedules (my ~[[0v1 old]]))]
+  =/  saved=state-9  [%9 +>+>:s(schedules (my ~[[0v1 old]]), wording.proactivity '')]
   ;<  ~  bind:m  prepare
   ;<  *  bind:m  (do-load head `!>(saved))
   ;<  woken=(list card)  bind:m  wake-until-request
@@ -2767,6 +2769,8 @@
   |=  j=schedule:c
   ^-  current-state
   =/  s  (model-fixture j)
+  ::  Only the jobs under test should arm the shared wake.
+  =.  on.proactivity.s  |
   =.  bindings.hands.s
     %-  my
     :~  ['source-binding' ['tlon' destination.j 'source' ~['~nec'] &]]

@@ -61,6 +61,8 @@
 ::  A staged import has no effects and never enters +on-save.
 =|  staged-egg=(unit [ticket=@uv bak=state-14:t dropped=(list [sid=@t binding=@t])])
 =|  heartbeat-wake=(unit @da)
+::  A successful liveness check can serve the local callbacks of one event.
+=|  checked=(unit [at=@da owner=@p renew=@da])
 ::  Whether this load reported that Steward refused the models feed. An
 ::  older Steward refuses it on every retry.
 =|  models-refused=$~(| ?)
@@ -71,7 +73,7 @@
   |_  =bowl:gall
   +*  this  .
       def  ~(. (default-agent this %.n) bowl)
-      cor  ~(. +> [bowl ~ identities])
+      cor  ~(. +> [bowl ~ identities |])
       virtuals  ~(. virtual bowl)
       ::  An event first expires what is due, so a DM decline reaches %chat
       ::  before anything the event sends there: a decline after an accept,
@@ -83,6 +85,7 @@
         =.  state  new
         =.  heartbeat-wake  ~
         =.  models-refused  |
+        =.  checked  ~
         =?  watching  !enabled.policy  |
         =/  engine  (retire-dropped:cor dropped)
         =^  cards  state
@@ -105,6 +108,7 @@
     (install (load:migration old) (dropped:migration old))
   ++  on-poke
     |=  [=mark =vase]
+    =.  checked  ~
     ?>  =(our.bowl src.bowl)
     ?:  =(%harness-virtual-room-output-1 mark)
       [(send:~(. rooms bowl) !<(delivery:wr vase) enabled.policy) this]
@@ -213,6 +217,15 @@
   ::
   ++  on-agent
     |=  [=wire =sign:agent:gall]
+    ::  Only callbacks in the same delivery can reuse an online check.
+    ::  Watch changes, gateway updates and policy edits invalidate it.
+    =/  ordinary
+      ?+  -.sign  |
+        %poke-ack   ?=(?([%command ~] [%presence ~] [%publish @ @ ~] [%lens %send @ @ @ ~]) wire)
+        %watch-ack  ?=([%hand @ @ ~] wire)
+        %fact       ?=(?([%hand @ @ ~] [%activity ~] [%head ~]) wire)
+      ==
+    =?  checked  !ordinary  ~
     ?:  ?=([%rooms %post @ @ ~] wire)
       ?.  &(?=(%poke-ack -.sign) ?=(^ p.sign))  `this
       [~[(miss:~(. rooms bowl) t.t.wire)] this]
@@ -314,11 +327,28 @@
         =^  cards  state  abet:configure-steward:cor
         [cards this]
       ==
-    =^  cards  state  abet:(agent:due wire sign)
+    =/  engine  (agent:due wire sign)
+    ?.  &(ordinary enabled.policy.engine watching.engine ?=(^ owner.policy.engine))
+      =^  cards  state  abet:engine
+      [cards this(checked ~)]
+    ?:  ?&  ?=(^ checked)
+            =(at.u.checked now.bowl)
+            =(`owner.u.checked owner.policy.engine)
+        ==
+      =^  cards  state  finish:(schedule-at:engine | `renew.u.checked)
+      [cards this]
+    =/  synced  sync-liveness:engine
+    =/  renew  lease-renewal:synced
+    ::  A new claim or lease still needs its ack. Always recompute local deadlines.
+    =.  checked
+      ?.  &(?=(^ renew) =(cards.synced cards.engine))  ~
+      `[now.bowl (need owner.policy.engine) u.renew]
+    =^  cards  state  finish:(schedule-at:synced !head-live:synced renew)
     [cards this]
   ::
   ++  on-arvo
     |=  [=wire sign=sign-arvo]
+    =.  checked  ~
     ?:  ?=([%virtual %reaction @ ~] wire)
       ?.  &(?=([%behn %wake ~] sign) enabled.policy)  `this
       [(resume-reaction:virtuals i.t.t.wire after) this]
@@ -348,6 +378,9 @@
       =^  cards  state
         abet:(bucket-grant-response:due (slav %uv i.t.wire) client-response.sign)
       [cards this]
+    ?:  &(?=([%wake-job @ ~] wire) ?=([%behn %wake *] sign))
+      =^  cards  state  abet:(wake-job:due (slav %uv i.t.wire))
+      [cards this]
     ?:  &(?=([%invite-read @ ~] wire) ?=([%behn %wake *] sign))
       =^  cards  state  abet:(invite-read:due (slav %uv i.t.wire))
       [cards this]
@@ -359,6 +392,8 @@
       =/  =flag:gv  [(slav %p i.t.wire) (slav %tas i.t.t.wire)]
       =^  cards  state  abet:(hello-wake:due flag (slav %ud i.t.t.t.wire))
       [cards this]
+    ?:  &(?=([%context-usage @ @ @ ~] wire) ?=([%behn %wake *] sign))
+      [(usage-wake:cor i.t.wire i.t.t.wire (slav %p i.t.t.t.wire)) this]
     ?:  &(?=([%publish-notes-timeout @ @ ~] wire) ?=([%behn %wake *] sign))
       =^  cards  state
         abet:(publish-notes-timeout:due (slav %uv i.t.wire) (slav %ud i.t.t.wire))
@@ -410,7 +445,7 @@
   --
 ::  Effect-building core: each arm carries state and cards in reverse order.
 ::
-|_  [=bowl:gall cards=(list card) began=(map destination:t @t)]
+|_  [=bowl:gall cards=(list card) began=(map destination:t @t) live-add=?]
 +*  messenger  ~(. io bowl)
     codec  ~(. wire-codec our.bowl)
 ::
@@ -427,8 +462,10 @@
   state(cuts (~(put by cuts) u.owner.policy now.bowl))
 ::  +abet: schedule maintenance and return the cards in dispatch order
 ::
-++  abet
-  =/  engine  schedule:sync-liveness
+++  abet  finish:schedule:sync-liveness
+::
+++  finish
+  =/  engine  cor
   ::  A conversation opened, adopted or given a new session changes which
   ::  pins are published under which address.
   =?  engine  !=(began identities.engine)  publish-models:engine
@@ -4978,7 +5015,7 @@
     ?.  =(%activity-update-6 p.cage.sign)  cor
     =/  update  !<(update:v10:a q.cage.sign)
     ?.  ?=(%add -.update)  cor
-    catch-up
+    catch-up(live-add &)
   ==
 ::
 ++  agent-route
@@ -5103,6 +5140,9 @@
   =.  error  reason
   =.  jobs  (~(del by jobs) id)
   =/  [actor=@p to=destination:t]  [actor to]:input.job
+  ::  A refused bind can already have published computing.
+  =?  cor  &((~(has by computing) (context:presence to)) head-live)
+    (sync-presence ledger)
   =/  address  (address:p to)
   =.  cor  (emit (input-refused:observe bowl (refusal-reason reason) (address-surface:observe address)))
   =/  lane  (~(get by lanes) sid.job)
@@ -5922,7 +5962,28 @@
   =.  cor  (note kind actor.input (address:p to.input) event.input)
   =.  cor  (open-lane to.input)
   ?:  ?=(^ existing)
-    ?:  (route-ready sid)  (bind-job id job)
+    ?:  (route-ready sid)
+      ::  Let Gall publish computing before model setup. Only a live message
+      ::  on an idle, ready route needs a separate event.
+      =/  prior
+        %+  skim  ~(tap by jobs)
+        |=  [key=@uv other=job:t]
+        &(!=(key id) =(sid sid.other))
+      ?:  ?&  live-add
+              =(~ prior)
+              !=('reaction' kind)
+              ?=(~ (parse:command text.input))
+              !(~(has by computing) (context:presence to.input))
+          ==
+        =.  cor  (sync-presence ledger)
+        (emit [%pass /wake-job/(scot %uv id) %arvo %b %wait +(now.bowl)])
+      ::  A second input, including /stop, must not overtake the first.
+      =.  cor
+        %+  roll  prior
+        |=  [[key=@uv other=job:t] engine=_cor]
+        ?.  =(%create stage.other)  engine
+        (bind-job:engine key other)
+      (bind-job id job)
     ?:  (lien ~(val by jobs) |=(pending=job:t &(=(sid sid.pending) =(%error stage.pending))))
       (start-route sid)
     cor
@@ -6964,6 +7025,20 @@
   ?:  &(?=(~ (waiting sid)) (lien ~(val by jobs) |=(=job:t =(sid sid.job))))  cor
   (bind-route sid)
 ::
+::  A removed, flushed or recovered job leaves a harmless stale wake.
+::  The head's watch ack resumes waiting jobs if it is offline.
+::
+++  wake-job
+  |=  id=@uv
+  ^+  cor
+  =/  pending  (~(get by jobs) id)
+  ?~  pending  cor
+  ?.  &(enabled.policy =(%create stage.u.pending))  cor
+  ?.  head-live  cor
+  =.  cor  (bind-job id u.pending)
+  ?:  (~(has by jobs) id)  cor
+  (sync-presence ledger)
+::
 ++  bind-job
   |=  [id=@uv job=job:t]
   ^+  cor
@@ -7040,6 +7115,13 @@
 ++  recover
   ^+  cor
   ?.  head-live  schedule
+  ::  A ready route has at most one deferred bind. Resume it ahead of
+  ::  new Activity even if its Behn wake is lost across a reload.
+  =.  cor
+    %+  roll  ~(tap by jobs)
+    |=  [[id=@uv job=job:t] engine=_cor]
+    ?.  &(enabled.policy =(%create stage.job) (route-ready:engine sid.job))  engine
+    (bind-job:engine id job)
   =.  cor  catch-up
   ::  Resume only incomplete authorization setup. Ready conversations and
   ::  their surviving Gall subscriptions are left alone.
@@ -7237,10 +7319,7 @@
   =.  cor
     %+  roll  candidates
     |=  [[id=input-id:h observation=observation:hh] engine=_cor]
-    =/  binding  (~(got by bindings.hands) binding.observation)
-    =/  sid  sid.binding
-    =/  lane  (delivery-lane:engine sid)
-    ?.  &(?=(^ lane) (lane-live:engine sid (scheduled:engine sid)))  engine
+    ::  Check the cache before the lane lookups scry the head for each run.
     =/  publication  (~(get by outbox.hands) id)
     =/  publication-hash  (sham publication)
     =/  cached  (~(get by records.lens.engine) id)
@@ -7249,6 +7328,10 @@
             =(publication-hash publication.u.cached)
         ==
       engine
+    =/  binding  (~(got by bindings.hands) binding.observation)
+    =/  sid  sid.binding
+    =/  lane  (delivery-lane:engine sid)
+    ?.  &(?=(^ lane) (lane-live:engine sid (scheduled:engine sid)))  engine
     =/  snapshot
       %-  mole
       |.
@@ -7432,17 +7515,43 @@
     `(pointer:lens-codec our.bowl input.publication blob)
   =/  =wire  /publish/(scot %uv id)/(scot %ud attempt)
   =.  cor  (observe-request hands publication attempt)
-  ::  A model list holds ids the provider chose. Parsed text could turn them
-  ::  into formatting, links, images or mentions, so its lines go literally.
-  ?:  (models-event:hd event:(~(got by observations.hands) input.publication))
-    =/  lines  (to-wain:format body.publication)
-    =/  content=story:v9:dv
-      :_  ~
-      :-  %inline
-      %+  join  `inline:v9:dv`[%break ~]
-      (turn lines |=(line=@t `inline:v9:dv`line))
-    (emit (publish-story:messenger wire u.target content last-sent ~ blob))
-  (emit (publish:messenger wire u.target body.publication last-sent blob))
+  =/  post=card
+    ::  A model list holds ids the provider chose. Parsed text could turn them
+    ::  into formatting, links, images or mentions, so its lines go literally.
+    ?:  (models-event:hd event:(~(got by observations.hands) input.publication))
+      =/  lines  (to-wain:format body.publication)
+      =/  content=story:v9:dv
+        :_  ~
+        :-  %inline
+        %+  join  `inline:v9:dv`[%break ~]
+        (turn lines |=(line=@t `inline:v9:dv`line))
+      (publish-story:messenger wire u.target content last-sent ~ blob)
+    (publish:messenger wire u.target body.publication last-sent blob)
+  =.  cor  (emit post)
+  ::  Estimation replays the session. Keep it out of the delivery event,
+  ::  and leave the main DM's gauge alone for threads and scheduled runs.
+  ?.  &(?=([%dm * ~] u.target) (~(has by lanes) sid.publication))  cor
+  =/  wake-wire  /context-usage/[sid.publication]/[binding.publication]/(scot %p who.u.target)
+  (emit [%pass wake-wire %arvo %b %wait +(now.bowl)])
+::
+++  usage-wake
+  |=  [sid=@t binding=@t peer=@p]
+  ^-  (list card)
+  ::  A grant can be withdrawn and the same session rebound before the wake.
+  =/  lane  (~(get by lanes) sid)
+  ?.  ?&  ?=(^ lane)
+          =([%dm peer ~] to.u.lane)
+          =(`[binding %ready] (~(get by routes) sid))
+          ?=(^ (speaker-grants peer to.u.lane ~))
+          head-live
+      ==
+    ~
+  =/  usage
+    .^  (unit [used=@ud budget=@ud])  %gx
+      /(scot %p our.bowl)/harness/(scot %da now.bowl)/context-usage/[sid]/noun
+    ==
+  ?~  usage  ~
+  ~[(usage:presence our.bowl peer u.usage)]
 ::
 ::  +schedule-id: the schedule @uv for a run session id 'schedule-<id>'
 ::

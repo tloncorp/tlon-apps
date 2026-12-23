@@ -37,6 +37,7 @@ const model = vi.hoisted(() => ({
 }));
 vi.mock('@tloncorp/shared', () => ({
   useConversationPresence: () => model.current,
+  useOptimisticThinking: () => false,
 }));
 vi.mock('@tloncorp/shared/store', () => ({
   useVirtualBotIds: () => bots,

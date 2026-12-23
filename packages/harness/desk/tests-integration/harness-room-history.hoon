@@ -102,7 +102,7 @@
   |=  [cards=(list card) expected=card]
   ^-  ?
   (lien cards |=(c=card =(expected c)))
-::  The fleet tag did not change when Harness moved from %10 to %11.
+::  The fleet tag stays the same as the Harness head changes.
 ::  Check all three embedded heads, including a room with a pending job.
 ++  legacy  (layout:vf state-10)
 ++  test-upgrade-preserves-private-and-room-heads
@@ -140,6 +140,38 @@
   ;<  ~  bind:m  (ex-equal !>(sessions.head.live) !>(sessions.room))
   ;<  ~  bind:m  (ex-equal !>(schedules.head.live) !>(schedules.room))
   (ex-equal !>([model-defaults.primary.home.db long-contexts.head.dm schedule-checkpoints.head.live]) !>([~ ~ ~]))
+++  prior  (layout:vf state-11)
+++  test-upgrade-keeps-each-review-choice-and-the-workspace-task
+  %-  eval-mare
+  =/  m  (mare ,~)
+  =/  old  *archive-9:prior
+  =/  base  previous.previous.previous.previous.previous.old
+  =.  on.proactivity.primary.home.base  |
+  =/  private  *state-11
+  =.  wording.proactivity.private  'My private reviewer'
+  =.  sessions.private  (my ~[['dm' (running 'Owner DM')]])
+  =/  spec  (fresh:fleet ~nec 'Scout')
+  =.  bots.home.base  (my ~[[~nec [spec private]]])
+  =/  room  *state-11
+  =.  defaults.room  defaults.head.bot:workspace
+  =.  sessions.room  sessions.head.bot:workspace
+  =.  schedules.room  schedules.head.bot:workspace
+  =.  hands.room  hands.head.bot:workspace
+  =.  seats.registry.base  (my ~[[token:seat seat]])
+  =.  shared.base  (my ~[[token:seat [lane:workspace spec.bot:workspace room]]])
+  =.  previous.previous.previous.previous.previous.old  base
+  ;<  ~  bind:m  prepare:regular
+  ;<  *  bind:m  (do-load head `!>(old))
+  ;<  saved=vase  bind:m  get-save
+  =/  current  !<(archive-9:vf saved)
+  =/  db  previous.previous.previous.previous.previous.current
+  =/  dm  head:(~(got by bots.home.db) ~nec)
+  =/  live  head.bot:(~(got by shared.db) token:seat)
+  ;<  ~  bind:m  (ex-equal !>(on.proactivity.primary.home.db) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(wording.proactivity.dm) !>(`'My private reviewer'))
+  ;<  ~  bind:m  (ex-equal !>(sessions.dm) !>(sessions.private))
+  ;<  ~  bind:m  (ex-equal !>(wording.proactivity.live) !>(~))
+  (ex-equal !>(schedules.live) !>(schedules.room))
 ++  test-grant-keeps-work-and-window-across-reload
   %-  eval-mare
   =/  m  (mare ,~)

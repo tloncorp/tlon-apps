@@ -1,3 +1,4 @@
+import { useOptimisticThinking } from '@tloncorp/shared';
 import { useEffect, useRef, useState } from 'react';
 
 import { useChannelActivity } from '../../contexts/channel';
@@ -21,8 +22,8 @@ function includesIndexedBot(
 }
 
 /**
- * When a conversation shows its thinking indicator. It shows while a bot
- * reports computing, for a caller's forced label, and after computing ends
+ * The indicator shows briefly after sending a bot DM, while a bot reports
+ * computing, for a caller's forced label, and after computing ends
  * until the bot's reply lands (or two seconds pass), so the indicator does
  * not drop out in the gap before the reply appears. An open inspector
  * supplies the definitive active set for the owner's virtual bots.
@@ -43,6 +44,7 @@ export function useThinkingIndicator({
   forcedLabel?: string;
 }): ThinkingIndicator {
   const activity = useChannelActivity(conversationId, threadId);
+  const optimisticThinking = useOptimisticThinking(conversationId, threadId);
   const indexed = activity?.local;
   const computingState = useConversationComputingState(
     conversationId,
@@ -115,7 +117,7 @@ export function useThinkingIndicator({
 
   const status = computingState ?? bridging;
   return {
-    visible: Boolean(forcedLabel || status),
+    visible: Boolean(forcedLabel || optimisticThinking || status),
     label: status?.label ?? forcedLabel ?? 'Thinking...',
     computingState: status,
   };

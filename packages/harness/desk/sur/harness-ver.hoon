@@ -1238,4 +1238,27 @@
       ==
     --
   --
+++  v10
+  |%
+  ++  pv
+    |%
+    +$  state
+      $:  on=$~(& ?)
+          owner=(unit @p)
+          wording=(unit @t)
+          preferences=@t
+          decisions=(list decision:pv:v5)
+          holds=(list hold:pv:v5)
+          reviewed=(unit [hash=@uvH at=@da])
+          running=$~(| ?)
+          pending=(unit pending:pv:v5)
+          due=@da
+          next=@ud
+          origins=(map @t origin:pv:v5)
+          last-task=(unit @uv)
+          waiting=(list waiting:pv:v5)
+          counts=counts:pv:v5
+      ==
+    --
+  --
 --
