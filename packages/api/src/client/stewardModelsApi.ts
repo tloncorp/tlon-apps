@@ -1,10 +1,12 @@
 import { PokeAckTimeoutError } from '../http-api';
 import type * as ub from '../urbit';
+import { encodeString } from '../urbit/utils';
 import { mintRequestId } from './bucketsApi';
 import {
   pokeRequest,
   scryRequest,
   steward,
+  subscribeOnceRequest,
   subscribeRequest,
 } from './requests';
 import { unsubscribe } from './urbit';
@@ -65,7 +67,7 @@ export type StewardModelEditResult = ub.StewardModelsResponse['body'];
  * - `timeout`: no answer by the deadline, or no acknowledgement of the poke.
  * - `lost`: the answer's watch ended first, or the poke failed in a way that
  *   leaves its delivery unknown.
- * - `aborted`: the caller cancelled.
+ * - `aborted`: the caller canceled.
  *
  * Every reason but `nack` may leave the change applied.
  */
@@ -200,4 +202,151 @@ export function editStewardModel({
       }
     );
   });
+}
+
+export type BotModelCatalogEntry = ub.StewardCatalogEntry;
+export type BotModelCatalogProblem = ub.StewardCatalogProblem;
+
+/** The bot's reason for answering a catalog read with no list. */
+export interface BotModelCatalogFailure {
+  type: 'error';
+  problem: BotModelCatalogProblem;
+  message: string;
+}
+
+export type BotModelOffer =
+  | { type: 'providers'; providers: string[]; zdr: boolean }
+  | BotModelCatalogFailure;
+
+export type BotModelListing =
+  | {
+      type: 'models';
+      provider: string;
+      models: BotModelCatalogEntry[];
+      partial: boolean;
+      zdr: boolean;
+    }
+  | BotModelCatalogFailure;
+
+/**
+ * Why a catalog read got no answer at all.
+ * - `nack`: the owner's ship refused the watch, or it was never sent.
+ * - `timeout`: no answer within the read's deadline.
+ * - `lost`: the watch was closed before an answer came.
+ * - `aborted`: the caller canceled.
+ */
+export type BotModelReadFailure = 'nack' | 'timeout' | 'lost' | 'aborted';
+
+export class BotModelReadError extends Error {
+  constructor(
+    readonly reason: BotModelReadFailure,
+    /** The client has already reported the failure. */
+    readonly reported: boolean,
+    options?: { cause?: unknown }
+  ) {
+    super(`Model catalog read ${reason}`, options);
+    this.name = 'BotModelReadError';
+  }
+}
+
+const CATALOG_READ_TIMEOUT_MS = 30_000;
+
+async function readCatalog<T>(
+  read: () => Promise<T>,
+  signal?: AbortSignal
+): Promise<T> {
+  if (signal?.aborted) throw new BotModelReadError('aborted', false);
+  // A desk known not to serve the read refuses it here, unsent.
+  const answer = read();
+  try {
+    return await answer;
+  } catch (error) {
+    if (signal?.aborted) {
+      throw new BotModelReadError('aborted', false, { cause: error });
+    }
+    // subscribeOnce rejects with these two strings. It counts a timeout and
+    // reports any other failure itself, but not a quit.
+    if (error === 'timeout') {
+      throw new BotModelReadError('timeout', true, { cause: error });
+    }
+    if (error === 'quit') {
+      throw new BotModelReadError('lost', false, { cause: error });
+    }
+    throw new BotModelReadError('nack', true, { cause: error });
+  }
+}
+
+function toFailure(answer: ub.StewardCatalogError): BotModelCatalogFailure {
+  return {
+    type: 'error',
+    problem: answer.error.type,
+    message: answer.error.message,
+  };
+}
+
+/**
+ * What the conversation at `address` on `bot` can be switched to, asked of
+ * the bot through the owner's own %steward. Resolves with the bot's answer,
+ * which may be its reason for giving none; throws BotModelReadError when no
+ * answer arrives.
+ */
+export async function getBotModelProviders({
+  bot,
+  address,
+  signal,
+}: {
+  bot: string;
+  address: string;
+  signal?: AbortSignal;
+}): Promise<BotModelOffer> {
+  const answer = await readCatalog(
+    () =>
+      subscribeOnceRequest(
+        steward.modelsCatalogProviders
+      )<ub.StewardCatalogOffer>(
+        { bot, requestId: mintRequestId(), address: encodeString(address) },
+        CATALOG_READ_TIMEOUT_MS,
+        undefined,
+        { signal }
+      ),
+    signal
+  );
+  if ('error' in answer) return toFailure(answer);
+  return { type: 'providers', ...answer.providers };
+}
+
+/**
+ * The models `provider` lists for the conversation at `address` on `bot`,
+ * asked as getBotModelProviders asks.
+ */
+export async function getBotModelListing({
+  bot,
+  provider,
+  address,
+  signal,
+}: {
+  bot: string;
+  provider: string;
+  address: string;
+  signal?: AbortSignal;
+}): Promise<BotModelListing> {
+  const answer = await readCatalog(
+    () =>
+      subscribeOnceRequest(
+        steward.modelsCatalogListing
+      )<ub.StewardCatalogListing>(
+        {
+          bot,
+          requestId: mintRequestId(),
+          provider: encodeString(provider),
+          address: encodeString(address),
+        },
+        CATALOG_READ_TIMEOUT_MS,
+        undefined,
+        { signal }
+      ),
+    signal
+  );
+  if ('error' in answer) return toFailure(answer);
+  return { type: 'models', ...answer.models };
 }

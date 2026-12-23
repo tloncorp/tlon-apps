@@ -59,3 +59,47 @@ export interface StewardModelsResponse {
     | { type: 'ok'; message: string }
     | { type: 'error'; errorType: StewardModelsError; message: string };
 }
+
+/** One model a provider lists, with its per-token price when it gives one. */
+export interface StewardCatalogEntry {
+  id: string;
+  /** The provider's name for it, '' for none. */
+  name: string;
+  price: { prompt: string; completion: string } | null;
+}
+
+/**
+ * Why a catalog read got no list: the bot turned it down (`refused`, with
+ * its text), no answer could be had from it (`unavailable`), or its answer
+ * was over the limits (`invalid`).
+ */
+export type StewardCatalogProblem = 'refused' | 'unavailable' | 'invalid';
+
+export type StewardCatalogError = {
+  error: { type: StewardCatalogProblem; message: string };
+};
+
+/**
+ * The answer on a providers path: the providers one conversation can be
+ * switched to and whose models can be listed, and whether zero data
+ * retention applies to it.
+ */
+export type StewardCatalogOffer =
+  | { providers: { providers: string[]; zdr: boolean } }
+  | StewardCatalogError;
+
+/**
+ * The answer on a models path: one provider's models for a conversation, in
+ * the provider's order. `partial`: the bot left some out to stay under its
+ * cap. `zdr`: only models that meet zero data retention are listed.
+ */
+export type StewardCatalogListing =
+  | {
+      models: {
+        provider: string;
+        models: StewardCatalogEntry[];
+        partial: boolean;
+        zdr: boolean;
+      };
+    }
+  | StewardCatalogError;
