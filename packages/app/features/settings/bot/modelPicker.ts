@@ -1,16 +1,23 @@
-import type { TlawnProviderModel } from '@tloncorp/api';
+import type {
+  TlawnOpenRouterZdrEndpoint,
+  TlawnProviderModel,
+} from '@tloncorp/api';
 
 import type {
   SettingsRowModel,
   SettingsSectionModel,
 } from '../../../ui/components/SettingsList';
 import { BASIC_PROVIDER_ID, MAX_VISIBLE_MODELS } from './constants';
-import { getModelDisplayName } from './helpers';
+import { getErrorMessage, getModelDisplayName } from './helpers';
 
 /** How many of a provider's models show before "See all". */
 export const COLLAPSED_MODEL_COUNT = 5;
 
 const ZDR_PROVIDER_ID = 'openrouter';
+
+/** A model's key in a list of choices, as every model list writes it. */
+export const modelChoiceKey = (choice: { provider: string; model: string }) =>
+  `${choice.provider}:${choice.model}`;
 
 export type ModelPickerProvider = {
   id: string;
@@ -18,6 +25,8 @@ export type ModelPickerProvider = {
   models: TlawnProviderModel[];
   loading: boolean;
   error: string | null;
+  /** A line under the provider's models, such as why some are left out. */
+  note?: string;
 };
 
 const parseTokenPrice = (value?: string) => {
@@ -46,6 +55,57 @@ const formatBlendedPrice = (price: number | null, zdr: boolean) => {
   return `${zdr ? 'from ' : '~'}$${formatted} / 1m`;
 };
 
+/**
+ * What the picker needs from OpenRouter's metadata: the recommended models'
+ * order, the models with a zero data retention endpoint, and the cheapest
+ * such endpoint's blended price for each.
+ */
+export function prepareOpenRouterMetadata(
+  recommendedModelIds: readonly string[],
+  zdrEndpoints: readonly TlawnOpenRouterZdrEndpoint[]
+) {
+  const recommendedRank = new Map(
+    recommendedModelIds.map((modelId, index) => [modelId, index])
+  );
+  const zdrModelIds = new Set(zdrEndpoints.map((endpoint) => endpoint.modelId));
+  const zdrPrices = new Map<string, number>();
+  zdrEndpoints.forEach((endpoint) => {
+    const price = blendedPricePerMillion(
+      endpoint.promptPrice,
+      endpoint.completionPrice
+    );
+    if (price === null) return;
+    const current = zdrPrices.get(endpoint.modelId);
+    if (current === undefined || price < current) {
+      zdrPrices.set(endpoint.modelId, price);
+    }
+  });
+  return { recommendedRank, zdrModelIds, zdrPrices };
+}
+
+/** Each provider's catalog as the picker lists it. */
+export function toPickerProviders(
+  providers: readonly { id: string; label: string }[],
+  catalog: {
+    models: Record<string, TlawnProviderModel[]>;
+    loading: Record<string, boolean>;
+    errors: Record<string, unknown>;
+  }
+): ModelPickerProvider[] {
+  return providers.map((provider) => {
+    const error = catalog.errors[provider.id];
+    return {
+      id: provider.id,
+      label: provider.label,
+      models: catalog.models[provider.id] ?? [],
+      loading: Boolean(catalog.loading[provider.id]),
+      error: error
+        ? (getErrorMessage(error) ?? 'Unable to load models.')
+        : null,
+    };
+  });
+}
+
 export const hiddenModelsNote = (count: number) =>
   count > 0 ? `${count} more — refine your search to see them.` : undefined;
 
@@ -71,7 +131,8 @@ export function buildDefaultModelSections({
   onToggleZdr,
 }: {
   providers: ModelPickerProvider[];
-  selection: { provider: string; model: string };
+  /** The checked model, or none. */
+  selection: { provider: string; model: string } | null;
   search: string;
   expandedProviders: ReadonlySet<string>;
   recommendedRank: ReadonlyMap<string, number>;
@@ -85,13 +146,14 @@ export function buildDefaultModelSections({
   };
   onSelect: (provider: string, model: string) => void;
   onExpand: (provider: string) => void;
-  onToggleZdr: (enabled: boolean) => void;
+  /** Left out, the list has no zero data retention switch. */
+  onToggleZdr?: (enabled: boolean) => void;
 }): SettingsSectionModel[] {
   const query = search.trim().toLowerCase();
 
   const sections = providers.flatMap<SettingsSectionModel>((provider) => {
     const isSelected = (model: TlawnProviderModel) =>
-      selection.provider === provider.id && selection.model === model.id;
+      selection?.provider === provider.id && selection.model === model.id;
     const key = `provider:${provider.id}`;
 
     if (provider.id === BASIC_PROVIDER_ID) {
@@ -107,7 +169,7 @@ export function buildDefaultModelSections({
             getModelDisplayName(model),
             model.id,
           ]),
-          ...(selection.provider === provider.id ? [selection.model] : []),
+          ...(selection?.provider === provider.id ? [selection.model] : []),
         ].some((value) => value.toLowerCase().includes(query));
       return matches
         ? [
@@ -115,11 +177,11 @@ export function buildDefaultModelSections({
               key,
               title: 'Included with Sato',
               rows: provider.models.map((model) => ({
-                key: `${provider.id}:${model.id}`,
+                key: modelChoiceKey({ provider: provider.id, model: model.id }),
                 title: getModelDisplayName(model),
                 // Tlon picks the model behind this option, so a bot on it may
                 // report a different id than the one listed here.
-                selected: selection.provider === provider.id,
+                selected: selection?.provider === provider.id,
                 onPress: () => onSelect(provider.id, model.id),
               })),
             },
@@ -129,7 +191,7 @@ export function buildDefaultModelSections({
 
     const zdrOnly = provider.id === ZDR_PROVIDER_ID && zdr.enabled;
     const zdrRow: SettingsRowModel[] =
-      provider.id === ZDR_PROVIDER_ID
+      provider.id === ZDR_PROVIDER_ID && onToggleZdr
         ? [
             {
               key: `${provider.id}:zdr`,
@@ -224,7 +286,7 @@ export function buildDefaultModelSections({
         zdrOnly ? 'ZDR' : null,
       ].filter(Boolean);
       return {
-        key: `${provider.id}:${model.id}`,
+        key: modelChoiceKey({ provider: provider.id, model: model.id }),
         title,
         subtitle:
           [model.id === title ? null : model.id, price]
@@ -240,9 +302,15 @@ export function buildDefaultModelSections({
       {
         key,
         title: provider.label,
-        footer: collapsed
-          ? undefined
-          : hiddenModelsNote(ordered.length - visible.length),
+        footer:
+          [
+            collapsed
+              ? undefined
+              : hiddenModelsNote(ordered.length - visible.length),
+            provider.note,
+          ]
+            .filter(Boolean)
+            .join(' ') || undefined,
         rows: [
           ...zdrRow,
           ...(modelRows.length > 0

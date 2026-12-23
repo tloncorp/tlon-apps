@@ -1,0 +1,73 @@
+import type * as api from '@tloncorp/api';
+import { useToast } from '@tloncorp/ui';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { failureLine } from './botModelSheetSections';
+import type { BotModel } from './useBotModel';
+
+/**
+ * A change to the conversation's model, kept beside the composer's trigger
+ * so it outlives the sheet: the sheet can be dismissed while the change is
+ * out, and reopened to find it still out. One at a time. Its outcome is a line in the sheet
+ * when the sheet is open, and a toast when it is not. `isSheetOpen` is asked
+ * when the outcome arrives, so it must already know of a dismissal that has
+ * not been drawn yet.
+ */
+export function useModelChange(
+  change: BotModel['change'] | undefined,
+  isSheetOpen: () => boolean,
+  closeSheet: () => void
+) {
+  const showToast = useToast();
+  const [changing, setChanging] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const busy = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const onSelect = useCallback(
+    async (choice: api.StewardModelChoice | null, rowKey: string) => {
+      if (!change || busy.current) return;
+      busy.current = true;
+      setChanging(rowKey);
+      setStatus(null);
+      let line: string | null = null;
+      let warning = '';
+      try {
+        const result = await change(choice);
+        if (result?.type === 'error') {
+          line = failureLine(result);
+        } else {
+          warning = result?.message ?? '';
+        }
+      } catch (error) {
+        // The store action has reported it.
+        line = failureLine(error as api.StewardModelEditError);
+      }
+      busy.current = false;
+      if (!mounted.current) return;
+      setChanging(null);
+      if (line === null) {
+        if (warning) showToast({ message: warning });
+        closeSheet();
+      } else if (isSheetOpen()) {
+        setStatus(line);
+      } else {
+        showToast({ message: line });
+      }
+    },
+    [change, closeSheet, isSheetOpen, showToast]
+  );
+
+  /** Forgets the last failure, for a sheet that is closing. */
+  const clearStatus = useCallback(() => setStatus(null), []);
+
+  return { changing, status, onSelect, clearStatus };
+}
+
+export type ModelChange = ReturnType<typeof useModelChange>;

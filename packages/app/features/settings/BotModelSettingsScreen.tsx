@@ -23,10 +23,11 @@ import {
   startsZdrOnly,
 } from './bot/helpers';
 import {
-  type ModelPickerProvider,
-  blendedPricePerMillion,
   buildDefaultModelSections,
   hiddenModelsNote,
+  modelChoiceKey,
+  prepareOpenRouterMetadata,
+  toPickerProviders,
 } from './bot/modelPicker';
 import {
   useAllProviderModels,
@@ -39,9 +40,6 @@ import {
 } from './bot/useBotSettingsDraft';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'BotModelSettings'>;
-
-const fallbackKey = (selection: { provider: string; model: string }) =>
-  `${selection.provider}:${selection.model}`;
 
 export function BotModelSettingsScreen(props: Props) {
   const { mode } = props.route.params;
@@ -136,9 +134,9 @@ export function BotModelSettingsScreen(props: Props) {
     (selection: { provider: string; model: string }) => {
       if (!ready) return;
       draft.commitDraft((current) => {
-        const key = fallbackKey(selection);
+        const key = modelChoiceKey(selection);
         const exists = current.model.fallbacks.some(
-          (fallback) => fallbackKey(fallback) === key
+          (fallback) => modelChoiceKey(fallback) === key
         );
         return {
           ...current,
@@ -146,7 +144,7 @@ export function BotModelSettingsScreen(props: Props) {
             ...current.model,
             fallbacks: exists
               ? current.model.fallbacks.filter(
-                  (fallback) => fallbackKey(fallback) !== key
+                  (fallback) => modelChoiceKey(fallback) !== key
                 )
               : [...current.model.fallbacks, selection],
           },
@@ -169,38 +167,18 @@ export function BotModelSettingsScreen(props: Props) {
     [draft]
   );
 
-  const recommendedModelRank = useMemo(
+  const {
+    recommendedRank: recommendedModelRank,
+    zdrModelIds,
+    zdrPrices,
+  } = useMemo(
     () =>
-      new Map(
-        openRouterMetadata.recommendedModelIds.map((modelId, index) => [
-          modelId,
-          index,
-        ])
+      prepareOpenRouterMetadata(
+        openRouterMetadata.recommendedModelIds,
+        openRouterMetadata.zdrEndpoints
       ),
-    [openRouterMetadata.recommendedModelIds]
+    [openRouterMetadata.recommendedModelIds, openRouterMetadata.zdrEndpoints]
   );
-  const zdrModelIds = useMemo(
-    () =>
-      new Set(
-        openRouterMetadata.zdrEndpoints.map((endpoint) => endpoint.modelId)
-      ),
-    [openRouterMetadata.zdrEndpoints]
-  );
-  const zdrPrices = useMemo(() => {
-    const prices = new Map<string, number>();
-    openRouterMetadata.zdrEndpoints.forEach((endpoint) => {
-      const price = blendedPricePerMillion(
-        endpoint.promptPrice,
-        endpoint.completionPrice
-      );
-      if (price === null) return;
-      const current = prices.get(endpoint.modelId);
-      if (current === undefined || price < current) {
-        prices.set(endpoint.modelId, price);
-      }
-    });
-    return prices;
-  }, [openRouterMetadata.zdrEndpoints]);
   const toggleZdr = useCallback(
     (enabled: boolean) => {
       setZdrOverride(enabled);
@@ -226,7 +204,7 @@ export function BotModelSettingsScreen(props: Props) {
     () =>
       availableProviders.flatMap((provider) =>
         (allProviderModels.models[provider.id] || []).map((model) => ({
-          key: fallbackKey({ provider: provider.id, model: model.id }),
+          key: modelChoiceKey({ provider: provider.id, model: model.id }),
           providerId: provider.id,
           providerLabel: provider.label,
           modelId: model.id,
@@ -252,7 +230,7 @@ export function BotModelSettingsScreen(props: Props) {
     };
   }, [allSelectableModels, normalizedSearch]);
   const selectedFallbackKeys = useMemo(
-    () => new Set(modelValues.fallbacks.map(fallbackKey)),
+    () => new Set(modelValues.fallbacks.map(modelChoiceKey)),
     [modelValues.fallbacks]
   );
   const fallbackLabelByKey = useMemo(
@@ -266,20 +244,8 @@ export function BotModelSettingsScreen(props: Props) {
     [allSelectableModels]
   );
 
-  const pickerProviders = useMemo<ModelPickerProvider[]>(
-    () =>
-      availableProviders.map((provider) => {
-        const error = allProviderModels.errors[provider.id];
-        return {
-          id: provider.id,
-          label: provider.label,
-          models: allProviderModels.models[provider.id] ?? [],
-          loading: Boolean(allProviderModels.loading[provider.id]),
-          error: error
-            ? (getErrorMessage(error) ?? 'Unable to load models.')
-            : null,
-        };
-      }),
+  const pickerProviders = useMemo(
+    () => toPickerProviders(availableProviders, allProviderModels),
     [allProviderModels, availableProviders]
   );
 
@@ -324,9 +290,9 @@ export function BotModelSettingsScreen(props: Props) {
           modelValues.fallbacks.length === 0
             ? [noteRow('empty', 'No fallback models set.')]
             : modelValues.fallbacks.map((fallback, index) => ({
-                key: `${fallbackKey(fallback)}:${index}`,
+                key: `${modelChoiceKey(fallback)}:${index}`,
                 title:
-                  fallbackLabelByKey.get(fallbackKey(fallback)) ??
+                  fallbackLabelByKey.get(modelChoiceKey(fallback)) ??
                   `${fallback.provider}: ${fallback.model}`,
                 leading: {
                   kind: 'element',

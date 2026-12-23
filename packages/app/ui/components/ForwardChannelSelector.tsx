@@ -32,7 +32,7 @@ const isSectionLabel = (row: Row): row is SectionLabel => 'label' in row;
 
 const ITEM_H = 76;
 const LIST_HEIGHT_RATIO = 0.68;
-const SEARCH_INPUT_PROPS = {
+export const SEARCH_INPUT_PROPS = {
   spellCheck: false,
   autoCapitalize: 'none',
   autoComplete: 'off',
