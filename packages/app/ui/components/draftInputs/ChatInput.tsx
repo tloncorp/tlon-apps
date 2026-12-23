@@ -1,3 +1,4 @@
+import { useIsFocused } from '@react-navigation/native';
 import * as store from '@tloncorp/shared/store';
 import { useIsWindowNarrow } from '@tloncorp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -27,6 +28,7 @@ export function ChatInput({
     storeDraft,
   } = draftInputContext;
 
+  const isFocused = useIsFocused();
   const isWindowNarrow = useIsWindowNarrow();
   const showWayfindingTooltip = store.useShowChatInputWayfinding(channel.id);
   const showBotMentionTooltip = store.useShowBotMentionWayfinding(channel.id);
@@ -57,7 +59,9 @@ export function ChatInput({
         editingPost={editingPost}
         setEditingPost={setEditingPost}
         channelType={channel.type}
-        shouldAutoFocus={!!editingPost || (isWeb && !isWindowNarrow)}
+        shouldAutoFocus={
+          isFocused && (!!editingPost || (isWeb && !isWindowNarrow))
+        }
         showInlineAttachments
         showAttachmentButton
         showWayfindingTooltip={showWayfindingTooltip}

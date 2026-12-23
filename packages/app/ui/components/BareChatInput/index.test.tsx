@@ -117,7 +117,9 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('tamagui', () => ({
   View: 'View',
   YStack: 'YStack',
-  isWeb: false,
+  get isWeb() {
+    return mocks.platform === 'web';
+  },
   getFontSize: () => 16,
   getTokenValue: () => 8,
   getVariableValue: (value: unknown) => value,
@@ -1240,3 +1242,143 @@ test.each([
     );
   }
 );
+
+function stubWebGlobals(initialActiveElement: unknown) {
+  const body = { tagName: 'BODY' };
+  const doc = {
+    body,
+    activeElement: initialActiveElement ?? body,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  };
+  const win = {
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  };
+  const pending = new Map<number, FrameRequestCallback>();
+  let nextId = 1;
+  vi.stubGlobal('document', doc);
+  vi.stubGlobal('window', win);
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    const id = nextId++;
+    pending.set(id, callback);
+    return id;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+    pending.delete(id);
+  });
+  const flushFrame = () => {
+    const entries = [...pending.entries()];
+    pending.clear();
+    for (const [, callback] of entries) {
+      callback(0);
+    }
+  };
+  return { body, doc, win, flushFrame };
+}
+
+test('web autofocuses when the previous active element unmounts to body', async () => {
+  mocks.platform = 'web';
+  const oldSidebarItem = { tagName: 'DIV' };
+  const { body, doc, flushFrame } = stubWebGlobals(oldSidebarItem);
+
+  await mount({ shouldAutoFocus: true });
+  // Simulate the outgoing sidebar/search element unmounting before paint settles.
+  doc.activeElement = body;
+  act(() => {
+    flushFrame();
+    flushFrame();
+  });
+
+  expect(mocks.input.focus).toHaveBeenCalledTimes(1);
+});
+
+test('web does not steal focus when another control takes focus before autofocus runs', async () => {
+  mocks.platform = 'web';
+  const { doc, flushFrame } = stubWebGlobals(null);
+
+  await mount({ shouldAutoFocus: true });
+  doc.activeElement = { tagName: 'INPUT' };
+  act(() => {
+    flushFrame();
+    flushFrame();
+  });
+
+  expect(mocks.input.focus).not.toHaveBeenCalled();
+});
+
+test('web autofocuses again when returning to a kept-alive channel screen', async () => {
+  mocks.platform = 'web';
+  const { flushFrame } = stubWebGlobals(null);
+
+  await mount({ shouldAutoFocus: true });
+  act(() => {
+    flushFrame();
+    flushFrame();
+  });
+  expect(mocks.input.focus).toHaveBeenCalledTimes(1);
+
+  const props = renderer.root.findByType(BareChatInput)
+    .props as React.ComponentProps<typeof BareChatInput>;
+
+  await act(async () => {
+    renderer.update(<BareChatInput {...props} shouldAutoFocus={false} />);
+  });
+  await act(async () => {
+    renderer.update(<BareChatInput {...props} shouldAutoFocus={true} />);
+  });
+  act(() => {
+    flushFrame();
+    flushFrame();
+  });
+
+  expect(mocks.input.focus).toHaveBeenCalledTimes(2);
+});
+
+test('web autofocuses again when channelId changes on a mounted input', async () => {
+  mocks.platform = 'web';
+  const { flushFrame } = stubWebGlobals(null);
+
+  await mount({ channelId: 'chat-a', shouldAutoFocus: true });
+  act(() => {
+    flushFrame();
+    flushFrame();
+  });
+  expect(mocks.input.focus).toHaveBeenCalledTimes(1);
+
+  const props = renderer.root.findByType(BareChatInput)
+    .props as React.ComponentProps<typeof BareChatInput>;
+
+  await act(async () => {
+    renderer.update(<BareChatInput {...props} channelId="chat-b" />);
+  });
+  act(() => {
+    flushFrame();
+    flushFrame();
+  });
+
+  expect(mocks.input.focus).toHaveBeenCalledTimes(2);
+});
+
+test('web focuses when entering edit mode after initial autofocus', async () => {
+  mocks.platform = 'web';
+  const { flushFrame } = stubWebGlobals(null);
+
+  await mount({ shouldAutoFocus: true });
+  act(() => {
+    flushFrame();
+    flushFrame();
+  });
+  expect(mocks.input.focus).toHaveBeenCalledTimes(1);
+
+  const props = renderer.root.findByType(BareChatInput)
+    .props as React.ComponentProps<typeof BareChatInput>;
+
+  await act(async () => {
+    renderer.update(
+      <BareChatInput {...props} editingPost={makeEditingPost()} />
+    );
+  });
+
+  expect(mocks.input.focus).toHaveBeenCalledTimes(2);
+});
