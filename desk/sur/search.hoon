@@ -32,9 +32,12 @@
       [%chat =whom id=mid reply=(unit mid)]
       [%note =book id=@ud]
   ==
-::  $tid: target digest, the index's internal document key
+::  $tid: target digest, the index's stable target key
 ::
 +$  tid  @uvH
+::  $did: monotonic integer document id used in postings and docs
+::
++$  did  @ud
 ::  $key: a normalized search term
 ::
 +$  key  @t
@@ -44,11 +47,19 @@
 ::  $rank: a term's weight within one document
 ::
 +$  rank  @ud
-::  $doc: what the index retains about a document
+::  $meta: minimal document metadata retained by the index
 ::
-::    the index stores no full text. .snippet is a leading slice kept for
-::    result display; clients resolve .target against the owning agent
-::    for anything richer.
+::    title, context and excerpt are resolved live from the owning agent
+::    on query, so the index only keeps fields needed for pre-filtering
+::    and ranking.
+::
++$  meta
+  $:  =target
+      author=(unit ship)
+      time=@da
+      group=(unit [p=ship q=term])
+  ==
+::  $doc: a resolved document returned in search results
 ::
 +$  doc
   $:  =target
@@ -81,22 +92,26 @@
   ==
 ::  $postings: documents containing a term, and that term's weight in each
 ::
-+$  postings  (map tid rank)
++$  postings  (map did rank)
 ::  $index: the inverted index
 ::
-::    .terms  term -> documents containing it
-::    .grams  trigram -> terms containing it, for fuzzy and prefix matching
-::    .trail  document -> its terms, so a document can be fully retracted
-::    .docs   document -> its stored record
-::    .kids   post/message -> its replies, which are documents in their own
-::            right; deleting the parent has to take them with it, or a
-::            delete leaves results pointing at nothing
+::    .next    next integer document id to allocate
+::    .dead    tombstones accumulated since the last compaction sweep
+::    .terms   term -> documents containing it
+::    .grams   trigram -> terms containing it, for fuzzy and prefix matching
+::    .docs    live document id -> minimal metadata for filtering/ranking
+::    .by-tid  target digest -> live document id
+::    .kids    post/message -> its replies, which are documents in their own
+::             right; deleting the parent has to take them with it, or a
+::             delete leaves results pointing at nothing
 ::
 +$  index
-  $:  terms=(map key postings)
+  $:  next=did
+      dead=@ud
+      terms=(map key postings)
       grams=(jug gram key)
-      trail=(map tid (set key))
-      docs=(map tid doc)
+      docs=(map did meta)
+      by-tid=(map tid did)
       kids=(jug tid tid)
   ==
 ::  $job: one queued unit of deferred index work
@@ -118,6 +133,9 @@
       [%wipe =source]
       [%reset ~]
   ==
+::  $match: an unresolved hit returned by +seek before live resolution
+::
++$  match  [=meta score=@ud]
 ::  $hit: a scored result
 ::
 +$  hit  [=doc score=@ud]

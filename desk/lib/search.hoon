@@ -245,14 +245,14 @@
 ::  +matches-scope: check whether an indexed doc falls within a parsed scope
 ::
 ++  matches-scope
-  |=  [sc=scope:v1:se d=doc:v1:se]
+  |=  [sc=scope:v1:se m=meta:v1:se]
   ^-  ?
   ?-  -.sc
     %all      &
     %bad      |
-    %group    ?^(group.d =(u.group.d group.sc) ?=(%channel -.target.d))
-    %channel  &(?=(%channel -.target.d) =(nest.target.d nest.sc))
-    %note     &(?=(%note -.target.d) =(book.target.d book.sc))
+    %group    ?^(group.m =(u.group.m group.sc) ?=(%channel -.target.m))
+    %channel  &(?=(%channel -.target.m) =(nest.target.m nest.sc))
+    %note     &(?=(%note -.target.m) =(book.target.m book.sc))
   ==
 ::  +parent-of: the post or message a reply hangs off, if this is one
 ::
@@ -274,31 +274,20 @@
 ::
 ++  dex
   |_  ix=index:v1:se
-  ::  +strip: retract a document and every posting that points at it
+  ::  +strip: tombstone a document in O(log N); dead postings are ignored
+  ::  by +seek and reclaimed later by +sweep (or immediately if no live
+  ::  docs remain)
   ::
   ++  strip
     |=  =tid:v1:se
     ^+  ix
-    ?~  ks=(~(get by trail.ix) tid)
-      ix(docs (~(del by docs.ix) tid))
-    ::  a term whose last posting just went away is dropped outright, and
-    ::  its trigrams with it, so vocabulary doesn't leak as content churns
-    ::
-    =/  res
-      =/  kl=(list key:v1:se)  ~(tap in u.ks)
-      =/  ts=(map key:v1:se postings:v1:se)  terms.ix
-      =/  dead=(set key:v1:se)  ~
-      |-  ^-  [(map key:v1:se postings:v1:se) (set key:v1:se)]
-      ?~  kl  [ts dead]
-      ?~  ps=(~(get by ts) i.kl)  $(kl t.kl)
-      =/  rest=postings:v1:se  (~(del by u.ps) tid)
-      ?~  rest
-        $(kl t.kl, ts (~(del by ts) i.kl), dead (~(put in dead) i.kl))
-      $(kl t.kl, ts (~(put by ts) i.kl rest))
-    =.  terms.ix  -.res
-    =.  grams.ix  (shed +.res)
-    =.  trail.ix  (~(del by trail.ix) tid)
-    =.  docs.ix   (~(del by docs.ix) tid)
+    ?~  id=(~(get by by-tid.ix) tid)  ix
+    =.  docs.ix    (~(del by docs.ix) u.id)
+    =.  by-tid.ix  (~(del by by-tid.ix) tid)
+    =?  ix  =(~ docs.ix)
+      ix(terms ~, grams ~, dead 0)
+    =?  dead.ix  ?=(^ docs.ix)
+      +(dead.ix)
     ix
   ::  +shed: drop trigram entries for terms that no longer exist
   ::
@@ -365,17 +354,12 @@
       %-  silt
       %+  skim  ~(tap in ks)
       |=(k=key:v1:se !(~(has by terms.ix) k))
-    =/  =doc:v1:se
-      :*  target.entry
-          title.entry
-          context.entry
-          (snippet text.entry)
-          author.entry
-          time.entry
-          group.entry
-      ==
-    =.  docs.ix   (~(put by docs.ix) tid doc)
-    =.  trail.ix  (~(put by trail.ix) tid ks)
+    =/  id=did:v1:se  next.ix
+    =.  next.ix  +(next.ix)
+    =/  =meta:v1:se
+      [target.entry author.entry time.entry group.entry]
+    =.  docs.ix    (~(put by docs.ix) id meta)
+    =.  by-tid.ix  (~(put by by-tid.ix) tid id)
     =/  par=(unit target:v1:se)  (parent-of target.entry)
     =?  kids.ix  ?=(^ par)  (~(put ju kids.ix) (digest u.par) tid)
     =.  terms.ix
@@ -384,7 +368,7 @@
       |-  ^-  (map key:v1:se postings:v1:se)
       ?~  wl  ts
       =/  ps=postings:v1:se  (~(gut by ts) k.i.wl ~)
-      $(wl t.wl, ts (~(put by ts) k.i.wl (~(put by ps) tid r.i.wl)))
+      $(wl t.wl, ts (~(put by ts) k.i.wl (~(put by ps) id r.i.wl)))
     =.  grams.ix  (sow fresh)
     ix
   ::  +retract: remove a document and every reply hanging off it
@@ -397,8 +381,9 @@
     |=  =tid:v1:se
     ^+  ix
     =/  par=(unit tid:v1:se)
-      ?~  d=(~(get by docs.ix) tid)  ~
-      ?~  p=(parent-of target.u.d)  ~
+      ?~  id=(~(get by by-tid.ix) tid)  ~
+      ?~  m=(~(get by docs.ix) u.id)  ~
+      ?~  p=(parent-of target.u.m)  ~
       `(digest u.p)
     =/  children=(list tid:v1:se)  ~(tap in (~(get ju kids.ix) tid))
     =.  ix       (strip tid)
@@ -420,12 +405,39 @@
     ^+  ix
     =/  tl=(list tid:v1:se)
       %+  murn  ~(tap by docs.ix)
-      |=  [=tid:v1:se =doc:v1:se]
+      |=  [id=did:v1:se =meta:v1:se]
       ^-  (unit tid:v1:se)
-      ?.(=(source (owner target.doc)) ~ `tid)
+      ?.(=(source (owner target.meta)) ~ `(digest target.meta))
     |-  ^+  ix
     ?~  tl  ix
     $(tl t.tl, ix (retract i.tl))
+  ::  +sweep: reclaim dead postings for a batch of terms, shedding any
+  ::  terms whose postings become empty from .grams
+  ::
+  ++  sweep
+    |=  kl=(list key:v1:se)
+    ^+  ix
+    =/  res
+      =/  ts=(map key:v1:se postings:v1:se)  terms.ix
+      =/  gone=(set key:v1:se)  ~
+      |-  ^-  [(map key:v1:se postings:v1:se) (set key:v1:se)]
+      ?~  kl  [ts gone]
+      ?~  ups=(~(get by ts) i.kl)  $(kl t.kl)
+      =/  clean=[p=postings:v1:se c=?]
+        =/  ps=postings:v1:se  u.ups
+        =/  pl=(list [id=did:v1:se r=rank:v1:se])  ~(tap by ps)
+        =/  changed=?  |
+        |-  ^-  [postings:v1:se ?]
+        ?~  pl  [ps changed]
+        ?:  (~(has by docs.ix) id.i.pl)  $(pl t.pl)
+        $(pl t.pl, ps (~(del by ps) id.i.pl), changed &)
+      ?.  c.clean  $(kl t.kl)
+      ?~  p.clean
+        $(kl t.kl, ts (~(del by ts) i.kl), gone (~(put in gone) i.kl))
+      $(kl t.kl, ts (~(put by ts) i.kl p.clean))
+    =.  terms.ix  -.res
+    =.  grams.ix  (shed +.res)
+    ix
   ::  +nearby: stored terms sharing enough trigrams with .term
   ::
   ++  nearby
@@ -490,24 +502,24 @@
   ::
   ++  candidates
     |=  term=key:v1:se
-    ^-  (map tid:v1:se @ud)
+    ^-  (map did:v1:se @ud)
     ::  Reserve disjoint score ranges so even a repeated fuzzy
     ::  title cannot bury an exact body match.
     ::
     =/  part-base  (mul rank-cap weight-fuzzy)
     =/  exact-base  (add part-base (mul rank-cap weight-part))
-    =/  out=(map tid:v1:se @ud)
+    =/  out=(map did:v1:se @ud)
       %-  ~(run by (~(gut by terms.ix) term ~))
       |=(r=rank:v1:se (add exact-base (mul r weight-exact)))
     =/  near=(list key:v1:se)  (nearby term)
-    |-  ^-  (map tid:v1:se @ud)
+    |-  ^-  (map did:v1:se @ud)
     ?~  near  out
     =/  w=@ud  ?:((contains term i.near) weight-part weight-fuzzy)
     =/  base  ?:(=(w weight-part) part-base 0)
-    =/  pl=(list [p=tid:v1:se q=rank:v1:se])
+    =/  pl=(list [p=did:v1:se q=rank:v1:se])
       ~(tap by (~(gut by terms.ix) i.near ~))
     =.  out
-      |-  ^-  (map tid:v1:se @ud)
+      |-  ^-  (map did:v1:se @ud)
       ?~  pl  out
       =/  cur  (~(gut by out) p.i.pl 0)
       $(pl t.pl, out (~(put by out) p.i.pl (max cur (add base (mul q.i.pl w)))))
@@ -519,18 +531,18 @@
   ::
   ++  seek
     |=  [query=@t src=(unit source:v1:se)]
-    ^-  (list hit:v1:se)
+    ^-  (list match:v1:se)
     =/  qs=(list key:v1:se)  ~(tap in (silt (tokens query)))
-    =/  acc=(map tid:v1:se [hits=@ud score=@ud])
+    =/  acc=(map did:v1:se [hits=@ud score=@ud])
       ::  One term already gives us a single score per document.
       ::
       ?:  =(1 (lent qs))
         %-  ~(run by (candidates (snag 0 qs)))
         |=(v=@ud [1 v])
-      =/  acc=(map tid:v1:se [hits=@ud score=@ud])  ~
+      =/  acc=(map did:v1:se [hits=@ud score=@ud])  ~
       |-  ^+  acc
       ?~  qs  acc
-      =/  cl=(list [p=tid:v1:se q=@ud])  ~(tap by (candidates i.qs))
+      =/  cl=(list [p=did:v1:se q=@ud])  ~(tap by (candidates i.qs))
       =.  acc
         |-  ^+  acc
         ?~  cl  acc
@@ -540,20 +552,20 @@
           acc  (~(put by acc) p.i.cl [+(hits.cur) (add score.cur q.i.cl)])
         ==
       $(qs t.qs)
-    =/  hits=(list hit:v1:se)
+    =/  hits=(list match:v1:se)
       %+  murn  ~(tap by acc)
-      |=  [=tid:v1:se v=[hits=@ud score=@ud]]
-      ^-  (unit hit:v1:se)
-      ?~  d=(~(get by docs.ix) tid)  ~
+      |=  [id=did:v1:se v=[hits=@ud score=@ud]]
+      ^-  (unit match:v1:se)
+      ?~  m=(~(get by docs.ix) id)  ~
       =/  wanted=?
         ?~  src  &
-        =(u.src (owner target.u.d))
+        =(u.src (owner target.u.m))
       ?.  wanted  ~
-      `[u.d (add (mul hits.v term-bonus) score.v)]
+      `[u.m (add (mul hits.v term-bonus) score.v)]
     %+  sort  hits
-    |=  [a=hit:v1:se b=hit:v1:se]
+    |=  [a=match:v1:se b=match:v1:se]
     ?.  =(score.a score.b)  (gth score.a score.b)
-    (gth time.doc.a time.doc.b)
+    (gth time.meta.a time.meta.b)
   --
 ::  producer helpers
 ::

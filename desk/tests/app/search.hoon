@@ -122,6 +122,55 @@
   %+  ex-cards-with-logs  caz
   ~[(ex-card (~(on-fail logs b /logs) %poke why))]
 ::
+++  test-upgrade-from-v0-rebuilds-cleanly
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  b=bowl  bind:m  get-bowl
+  ;<  caz=(list card)  bind:m  (do-load agent `!>([%0 ~]))
+  %+  ex-cards-with-logs  caz
+  ~[(ex-arvo /init %b %wait now.b)]
+::
+++  test-compaction-sweeps-after-threshold
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  =/  entries
+    %+  turn  (gulf 1 270)
+    |=  i=@ud
+    (ent i '' (cat 3 'shared word' (scot %ud i)))
+  ;<  *  bind:m  (do-poke (act [%touch entries]))
+  ::  5 drain batches of 64 index all 270 docs
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  st0=cage  bind:m  (got-peek /x/v1/status)
+  =+  !<(s0=status:v1:se q.st0)
+  ;<  ~  bind:m  (ex-equal !>([docs.s0 keys.s0]) !>([270 271]))
+  ::  erase 260 docs (dead = 260 >= 256 and 5*260 > 10 live)
+  =/  erases=(list target:v1:se)  (turn (gulf 1 260) bt)
+  ;<  *  bind:m  (do-poke (act [%erase erases]))
+  ::  5 drain batches process all 260 erases; the 5th arms a sweep wake
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  c5=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  b=bowl  bind:m  get-bowl
+  ;<  ~  bind:m  (ex-cards c5 ~[(ex-arvo /drain [%b %wait now.b])])
+  ::  2 sweep wakes of 256 compact all 271 terms; second stops re-arming
+  ;<  c6=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c6 ~[(ex-arvo /drain [%b %wait now.b])])
+  ;<  c7=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c7 ~)
+  ;<  st1=cage  bind:m  (got-peek /x/v1/status)
+  =+  !<(s1=status:v1:se q.st1)
+  (ex-equal !>([docs.s1 keys.s1]) !>([10 11]))
+::
 ++  test-unreadable-index-reports-and-rebuilds
   %-  eval-mare
   =/  m  (mare ,~)
@@ -539,7 +588,7 @@
           =(%allowed +>.nest)
     (producers-up pax)
   ;<  ids=(list @ud)  bind:m  (hits 'beacon')
-  (ex-equal !>(ids) !>(`(list @ud)`~[2 1]))
+  (ex-equal !>((silt ids)) !>((silt `(list @ud)`~[1 2])))
 ::
 ::  group-scoped queries pre-filter on indexed group before calling resolver
 ::

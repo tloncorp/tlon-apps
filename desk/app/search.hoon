@@ -22,13 +22,14 @@
 |%
 +$  card  card:agent:gall
 ::
-+$  state-0
-  $:  %0
++$  state-1
+  $:  %1
       =index:v1:se
       queue=(qeu [epoch=@ud =job:v1:se])
       epochs=(map source:v1:se @ud)
       frontiers=(list frontier:v1:se)
       paused=(list frontier:v1:se)
+      sweep=(list key:v1:se)
       ::  .pending tracks queue depth; $qeu has no size arm and counting
       ::  it per submission would be the one expensive thing on the hot path
       ::
@@ -37,9 +38,9 @@
       resume-armed=_|
       last-indexed=@da
   ==
-+$  versioned-state  $%(state-0)
++$  versioned-state  $%(state-1)
 --
-=|  state-0
+=|  state-1
 =*  state  -
 %-  agent:dbug
 %^  verb  |  %warn
@@ -60,6 +61,12 @@
     =/  attempt  (mule |.(!<(versioned-state ole)))
     ?:  ?=(%& -.attempt)
       [~ this(state p.attempt)]
+    ::  an old index version is entirely derived data: drop it cleanly
+    ::  and rebuild the slim index from producing agents
+    ::
+    ?:  &(?=(^ q.ole) =(%0 -.q.ole))
+      =^  cards  state  abet:init:cor
+      [cards this]
     ::  an unreadable index is not worth a migration: it is entirely
     ::  derived data, so drop it and rebuild from the producing agents
     ::
@@ -102,7 +109,9 @@
 ::    small enough that one event stays short, large enough that a
 ::    backfill of a busy ship doesn't take all day.
 ::
-++  batch-size  64
+++  batch-size      64
+++  sweep-size      256
+++  sweep-min-dead  256
 ++  sources
   ^-  (set source:v1:se)
   (silt `(list source:v1:se)`~[%channels %chat %notes])
@@ -139,6 +148,7 @@
     =.  queue      ~
     =.  frontiers  ~
     =.  paused     ~
+    =.  sweep      ~
     =.  pending    0
     cor
   ==
@@ -184,12 +194,18 @@
     =.  pending  +(pending)
     $(jobs t.jobs)
   arm
+++  should-sweep
+  ^-  ?
+  ?&  ?=(~ sweep)
+      (gte dead.index sweep-min-dead)
+      (gth (mul 5 dead.index) ~(wyt by docs.index))
+  ==
 ::  +arm: schedule a drain, unless one is already scheduled
 ::
 ++  arm
   ^+  cor
   ?:  armed  cor
-  ?:  &(=(0 pending) ?=(~ frontiers))  cor
+  ?:  &(=(0 pending) ?=(~ frontiers) ?=(~ sweep) !should-sweep)  cor
   =.  armed  &
   (emit %pass /drain %arvo %b %wait now.bowl)
 ::
@@ -235,7 +251,9 @@
     =.  cor
       ?:  (gth pending 0)
         (drain batch-size)
-      (step-backfill batch-size)
+      ?:  ?=(^ frontiers)
+        (step-backfill batch-size)
+      (step-sweep sweep-size)
     arm
   ==
 ::  +drain: index a bounded batch of queued jobs
@@ -290,6 +308,19 @@
   =.  last-indexed  now.bowl
   =.  index  (~(catalog dex:sl index) i.es)
   $(es t.es)
+::  +step-sweep: compact one bounded batch of terms to reclaim tombstones
+::
+++  step-sweep
+  |=  n=@ud
+  ^+  cor
+  =?  sweep  should-sweep
+    ~(tap in ~(key by terms.index))
+  ?:  =(~ sweep)  cor
+  =/  batch=(list key:v1:se)  (scag n sweep)
+  =.  sweep  (slag n sweep)
+  =.  index  (~(sweep dex:sl index) batch)
+  =?  dead.index  =(~ sweep)  0
+  cor
 ::  +rebuild: seed newest-first backfill frontiers from running producers
 ::
 ::    each source is purged first so content deleted while %search was
@@ -391,7 +422,7 @@
   ^-  result:v1:se
   =/  sc=scope:v1:se  (parse-scope:sl scope)
   ?:  ?=(%bad -.sc)  [query ~ 0 skip]
-  =/  hits=(list hit:v1:se)  (~(seek dex:sl index) query src)
+  =/  hits=(list match:v1:se)  (~(seek dex:sl index) query src)
   =/  out=(list hit:v1:se)  ~
   =/  seen=@ud  0
   =/  cap  (add skip (min count 100))
@@ -399,10 +430,10 @@
   =|  cache=[synced=(map [ship term] ?) groups=(map [ship term] $-([ship [term ship term]] ?)) perms=(map perm:v1:se ?)]
   |-  ^-  result:v1:se
   ?~  hits  [query (flop out) seen skip]
-  ?.  (matches-scope:sl sc doc.i.hits)  $(hits t.hits)
-  ?:  ?&(?=(^ who) !=(who author.doc.i.hits))  $(hits t.hits)
-  ?:  ?&(?=(^ since) (lth time.doc.i.hits u.since))  $(hits t.hits)
-  =*  t  target.doc.i.hits
+  ?.  (matches-scope:sl sc meta.i.hits)  $(hits t.hits)
+  ?:  ?&(?=(^ who) !=(who author.meta.i.hits))  $(hits t.hits)
+  ?:  ?&(?=(^ since) (lth time.meta.i.hits u.since))  $(hits t.hits)
+  =*  t  target.meta.i.hits
   =/  owner  (owner:sl t)
   =?  readers  !(~(has by readers) owner)
     (~(put by readers) owner (get-resolver owner sc))
@@ -432,8 +463,7 @@
   ?:  (gte seen cap)  [query (flop out) +(seen) skip]
   ?:  (lth seen skip)  $(hits t.hits, seen +(seen))
   =/  e=entry:v1:se  $:load.u.res
-  =/  h  i.hits
-  =.  doc.h
+  =/  =doc:v1:se
     [t title.e context.e (excerpt:sl query text.e) author.e time.e group.e]
-  $(hits t.hits, seen +(seen), out [h out])
+  $(hits t.hits, seen +(seen), out [[doc score.i.hits] out])
 --
