@@ -12,10 +12,13 @@ import {
   getDeskKeepsDiscoveryCursorState,
   getDeskSupportsBotCommandsState,
   getDeskSupportsBotModelsState,
+  getDeskSupportsVenter,
+  getDeskSupportsVenterState,
   poke,
   pokeNoun,
   request,
   requestJson,
+  type RequestJsonOptions,
   scry,
   scryNoun,
   subscribe,
@@ -39,6 +42,14 @@ import { reel } from './reel';
 import type { PayloadOf } from './payloads';
 import { search } from './search';
 import { steward } from './steward';
+import {
+  executeVenterAction,
+  executeVenterPoll,
+  type PollVenterOptions,
+  type SendVenterOptions,
+  type VenterResponse,
+  type VenterResponseBody,
+} from '../venter';
 import {
   GUARDS,
   type GuardName,
@@ -123,6 +134,7 @@ const GUARD_FNS: Record<GuardName, () => boolean | null> = {
   deskKeepsDiscoveryCursor: () => getDeskKeepsDiscoveryCursorState(),
   deskSupportsBotCommands: () => getDeskSupportsBotCommandsState(),
   deskSupportsBotModels: () => getDeskSupportsBotModelsState(),
+  deskSupportsVenter: () => getDeskSupportsVenterState(),
 };
 
 // Refuses a guarded request before anything is sent once its capability is
@@ -291,9 +303,96 @@ export function subscribeOnceRequest<E extends SubscribeReg>(entry: One<E>) {
   };
 }
 
+export type VenterActionEntry =
+  | typeof groups.venterAction
+  | typeof channels.venterAction
+  | typeof chat.venterAction;
+
+export type VenterPollEntry =
+  | typeof groups.venterRequest
+  | typeof channels.venterRequest
+  | typeof chat.venterRequest;
+
+const VENTER_UPGRADE: Partial<Record<string, VenterActionEntry>> = {
+  'groups:group-action-5': groups.venterAction,
+  'channels:channel-action-2': channels.venterAction,
+  'chat:chat-dm-action-2': chat.venterAction,
+};
+
+function venterUpgradeFor(entry: PokeReg): VenterActionEntry | undefined {
+  const upgraded = VENTER_UPGRADE[`${entry.agent}:${entry.mark}`];
+  if (!upgraded || !getDeskSupportsVenter()) return undefined;
+  return upgraded;
+}
+
+// Registry-backed JSON transport for venter POST and poll GET entries so
+// every call enforces assertGuard and fillPath.
+function venterJsonRequest<T = any>(
+  entry: VenterActionEntry | VenterPollEntry,
+  params: Record<string, string | number>,
+  body: unknown,
+  options?: RequestJsonOptions
+): Promise<T> {
+  assertGuard(entry);
+  const path = fillPath(entry, params);
+  if (options) {
+    return requestJson<T>(path, entry.method, body, options);
+  }
+  if (body !== undefined) {
+    return requestJson<T>(path, entry.method, body);
+  }
+  return requestJson<T>(path, entry.method);
+}
+
+/**
+ * Submit a venter action over HTTP POST through the request registry and wait
+ * for its terminal answer.
+ */
+export function sendVenterAction<TAction, TOk = null>(
+  entry: VenterActionEntry,
+  action: TAction,
+  options: SendVenterOptions = {}
+): Promise<{ requestId: string; body: VenterResponseBody<TOk> }> {
+  return executeVenterAction<TAction, TOk>(
+    entry.agent,
+    action,
+    (body, requestOptions) =>
+      venterJsonRequest<VenterResponse<TOk>>(entry, {}, body, requestOptions),
+    options
+  );
+}
+
+/**
+ * Poll GET /<mount>/request/<requestId> through the request registry to
+ * recover the state of an earlier venter action.
+ */
+export function pollVenterRequest<TOk = null>(
+  entry: VenterPollEntry,
+  requestId: string,
+  options: PollVenterOptions = {}
+): Promise<VenterResponseBody<TOk>> {
+  return executeVenterPoll<TOk>(
+    entry.agent,
+    (requestOptions) =>
+      venterJsonRequest<VenterResponse<TOk>>(
+        entry,
+        { requestId },
+        undefined,
+        requestOptions
+      ),
+    requestId,
+    options
+  );
+}
+
 export function pokeRequest<E extends PokeReg>(entry: One<E>) {
   return (json: PayloadOf<E>) => {
     assertGuard(entry);
+    const upgraded = venterUpgradeFor(entry);
+    if (upgraded) {
+      assertGuard(upgraded);
+      return sendVenterAction(upgraded, json).then(() => undefined);
+    }
     return poke({ app: entry.agent, mark: entry.mark, json });
   };
 }
@@ -318,11 +417,16 @@ export function trackedPokeRequest<E extends PokeReg, S extends SubscribeReg>(
   ) => {
     assertGuard(entry);
     assertGuard(watch);
+    const upgraded = venterUpgradeFor(entry);
+    if (upgraded) assertGuard(upgraded);
+    // The host's answer says the action was accepted. Callers go on to read
+    // what it changed, so they still wait for the event that carries it.
     return trackedPoke<T, R>(
       { app: entry.agent, mark: entry.mark, json },
       { app: watch.agent, path: fillPath(watch, watchParams) },
       predicate,
-      ...config
+      config[0],
+      upgraded ? () => sendVenterAction(upgraded, json) : undefined
     );
   };
 }

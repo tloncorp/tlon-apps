@@ -20,6 +20,7 @@ export * from './workspaceActivity';
 export * from './tabBarPins';
 export * from './discoveryCursorSupport';
 export * from './searchSupport';
+export * from './venterSupport';
 export * from './notesActivitySupport';
 export * from './notesPublish';
 export * from './notesPermissionsCompat';

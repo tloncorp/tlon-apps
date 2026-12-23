@@ -28,6 +28,7 @@ import {
   deskVersionSupportsBotCommands,
   deskVersionSupportsBotModels,
   deskVersionKeepsDiscoveryCursor,
+  deskVersionSupportsVenter,
   activityVersionSupportsReactions,
   classifyDeskVersion,
 } from '../../logic';
@@ -821,6 +822,7 @@ export const syncAppInfo = async (
   api.setDeskKeepsDiscoveryCursor(
     deskVersionKeepsDiscoveryCursor(appInfo?.groupsVersion)
   );
+  api.setDeskSupportsVenter(deskVersionSupportsVenter(appInfo?.groupsVersion));
   // Awaited so the App Info screen and the notes-search gate see it promptly.
   // The capability flags don't depend on it landing: what protects those is
   // the in-memory version recorded above.
@@ -871,6 +873,7 @@ export const syncReactionSupport = async () => {
   api.setDeskKeepsDiscoveryCursor(
     deskVersionKeepsDiscoveryCursor(groupsVersion)
   );
+  api.setDeskSupportsVenter(deskVersionSupportsVenter(groupsVersion));
 };
 
 export const syncVolumeSettings = async (ctx?: SyncCtx) => {

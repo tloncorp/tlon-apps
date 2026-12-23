@@ -113,3 +113,10 @@ export const DISCOVERY_CURSOR_MIN_GROUPS_VERSION = '12.6.0';
 
 // First %groups release with the ship-local %search index.
 export const SEARCH_MIN_GROUPS_VERSION = '12.7.0';
+
+// The first %groups release whose %groups, %channels, and %chat agents serve
+// lib/venter HTTP request/response endpoints (/groups/~/v1, /channels/~/v1,
+// /chat/~/v1). Below it, writes fall back to legacy pokes / trackedPoke.
+// Must move in lockstep with desk/desk.docket-0's version if the release number
+// changes.
+export const VENTER_MIN_GROUPS_VERSION = '12.7.0';

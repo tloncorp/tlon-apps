@@ -80,6 +80,7 @@ interface Config extends Pick<ClientParams, 'onQuitOrReset'> {
   deskKeepsDiscoveryCursor: boolean | null;
   deskSupportsBotCommands: boolean | null;
   deskSupportsBotModels: boolean | null;
+  deskSupportsVenter: boolean | null;
 }
 
 type Predicate = (event: any, mark: string) => boolean;
@@ -221,6 +222,7 @@ const config: Config = {
   deskKeepsDiscoveryCursor: null,
   deskSupportsBotCommands: null,
   deskSupportsBotModels: null,
+  deskSupportsVenter: null,
 };
 
 type ClientResolver = () => Urbit | null | undefined;
@@ -579,6 +581,20 @@ export const getDeskKeepsDiscoveryCursorState = (): boolean | null => {
   return config.deskKeepsDiscoveryCursor;
 };
 
+// Whether the connected backend's %groups/%channels/%chat serve lib/venter HTTP
+// request/response endpoints. Below it, client writes fall back to legacy pokes.
+export const setDeskSupportsVenter = (value: boolean | null) => {
+  config.deskSupportsVenter = value;
+};
+
+export const getDeskSupportsVenter = (): boolean => {
+  return config.deskSupportsVenter === true;
+};
+
+export const getDeskSupportsVenterState = (): boolean | null => {
+  return config.deskSupportsVenter;
+};
+
 export const client = new Proxy(
   {},
   {
@@ -762,6 +778,7 @@ export function internalRemoveClient() {
   setDeskKeepsDiscoveryCursor(null);
   setDeskSupportsBotCommands(null);
   setDeskSupportsBotModels(null);
+  setDeskSupportsVenter(null);
 }
 
 function printEndpoint(endpoint: UrbitEndpoint) {
@@ -1282,7 +1299,9 @@ export async function trackedPoke<T, R = T>(
   params: PokeParams,
   endpoint: UrbitEndpoint,
   predicate: (event: R) => boolean,
-  requestConfig?: { tag?: string; timeout?: number }
+  requestConfig?: { tag?: string; timeout?: number },
+  // Sends the action some other way than the poke `params` describes.
+  send: () => Promise<unknown> = () => poke(params)
 ) {
   if (config.session?.pendingAuth) {
     await config.session.pendingAuth;
@@ -1298,7 +1317,7 @@ export async function trackedPoke<T, R = T>(
       predicate,
       requestConfig?.timeout ?? 20000
     );
-    const poking = poke(params).then(() => (pokeCompleted = true));
+    const poking = send().then(() => (pokeCompleted = true));
     await Promise.all([tracking, poking]);
     trackDuration('success');
   } catch (e) {

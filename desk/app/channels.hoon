@@ -13,12 +13,12 @@
 /+  sh=search
 /+  default-agent, verb, dbug,
     guard,
-    neg=negotiate, discipline, logs,
+    neg=negotiate, discipline, logs, venter,
     sparse, kol, imp=import-aid
 /+  utils=channel-utils, volume, s=subscriber,
     em=emojimart, ccv=channel-conv
 ::  performance, keep warm
-/+  channel-json, signer=channel-sign
+/+  cj=channel-json, signer=channel-sign
 ::
 %-  %-  discipline
     :+  ::  unchanging marks
@@ -58,6 +58,8 @@
             %channel-simple-reply
             %channel-unread-update
             %channel-unreads
+            %channel-venter-action-1
+            %channel-venter-response-1
             %channels
             %channels-3
             %channels-4
@@ -88,6 +90,9 @@
           [/v3/said %channel-said-1 %channel-denied ~]
           [/v4/said %channel-said-2 %channel-denied ~]
           [/v5/said %channel-said-3 %channel-denied ~]
+        ::
+          [/http-response/$ ~]
+          [/v1/request/$ %channel-venter-response-1 ~]
       ==
     ::  scries
     ::
@@ -175,8 +180,9 @@
   |%
   +$  card  card:guard
   +$  rail  rail:guard
+  +$  venter-body  (body:venter ~)
   +$  current-state
-    $:  %19
+    $:  %20
         =v-channels:v10:cv
         voc=(map [nest:cv plan:cv] (unit said:v10:cv))
         hidden-posts=(set id-post:cv)
@@ -189,6 +195,11 @@
         :: delayed resubscribes
         =^subs:s
         =pimp:imp
+        reqs=(state:venter venter-body)
+        ::  channels being created for a request, settled by +ca-take-create
+        creating=(map nest:cv request-id:venter)
+        ::  debounced post requests so duplicate retries share the original outcome
+        debounced=(map [nest:cv @da] [orig=request-id:venter dupes=(list request-id:venter)])
     ==
   --
 =|  current-state
@@ -377,15 +388,16 @@
     ?.  ?=(%18 -.old)  [~ old]
     [reconcile-notes-cards (state-18-to-19 old)]
   =.  cor  (emil caz-19)
-  ?>  ?=(%19 -.old)
-  ::  periodically clear .debounce to avoid space leak
+  =?  old  ?=(%19 -.old)  (state-19-to-20 old)
+  ?>  ?=(%20 -.old)
+  ::  periodically clear .debounce/.debounced to avoid space leak
   ::
-  =.  debounce  ~
-  =.  state  old
+  =.  state  old(debounce ~, debounced ~)
   inflate-io
   ::
   +$  versioned-state
-    $%  state-19
+    $%  state-20
+        state-19
         state-18
         state-17
         state-16
@@ -406,7 +418,18 @@
         state-1
         state-0
     ==
-  +$  state-19  current-state
+  +$  state-20  current-state
+  +$  state-19
+    $:  %19
+        =v-channels:v10:cv
+        voc=(map [nest:cv plan:cv] (unit said:v10:cv))
+        hidden-posts=(set id-post:cv)
+        debounce=(jug nest:cv @da)
+        last-updated=(list [=nest:cv =time])
+        pending-ref-edits=(jug ship [=kind:v9:cv name=term])
+        =^subs:s
+        =pimp:imp
+    ==
   +$  state-18  _%*(. *state-19 - %18)
   +$  state-17  _%*(. *state-18 - %17)
   +$  state-16
@@ -498,6 +521,23 @@
         :: delayed resubscribes
         =^subs:s
         =pimp:imp
+    ==
+  ::
+  ++  state-19-to-20
+    |=  s=state-19
+    ^-  state-20
+    :*  %20
+        v-channels.s
+        voc.s
+        hidden-posts.s
+        debounce.s
+        last-updated.s
+        pending-ref-edits.s
+        subs.s
+        pimp.s
+        *(state:venter venter-body)
+        ~
+        ~
     ==
   ::
   ++  state-18-to-19
@@ -870,6 +910,16 @@
           [%groups *]
         &(=(%groups dude) =(our.bowl sub-ship) =(/v1/groups path))
       ::
+          [%~.~ %venter *]
+        &
+      ::
+          [=kind:c ship=@ name=@ %create ~]
+        ?.  =(server dude)  |
+        ?.  =((scot %p our.bowl) ship.pole)  |
+        ?.  =(our.bowl sub-ship)  |
+        ?.  (~(has by creating) kind.pole our.bowl name.pole)  |
+        =([kind.pole name.pole %create ~] path)
+      ::
           [=kind:c ship=@ name=@ %updates ~]
         ?.  =(server dude)  |
         ?.  =((scot %p sub-ship) ship.pole)  |
@@ -904,6 +954,8 @@
   ::  watch all the subscriptions we expect to have
   ::
   =.  cor  (watch-groups |)
+  =.  cor
+    (emit (unsafe:guard [%pass /eyre/venter %arvo %e %connect [~ /channels/~/v1] dap.bowl]))
   ::
   =.  cor
     %+  roll
@@ -1008,6 +1060,15 @@
       (v10:a-channels:v9:ccv p.rail)
     $(+< channel-action-2+a-channels)
   ::
+      %channel-venter-action-1
+    ?>  from-self
+    =/  [rid=request-id:venter =a-channels:v10:cv]  p.rail
+    =/  lres  (local-track:ve rid)
+    =.  reqs  st.lres
+    =.  cor  (emit-venter cards.lres)
+    ?:  ?=(%done -.lres)  cor
+    (venter-dispatch-action rid a-channels)
+  ::
       %channel-action-2
     =/  =a-channels:v10:cv  p.rail
     ?:  ?=(%create -.a-channels)
@@ -1021,7 +1082,7 @@
       (toggle-post toggle.a-channels)
     ?:  ?=(%join -.a-channel.a-channels)
       ca-abet:(ca-join:ca-core [nest group.a-channel]:a-channels)
-    ca-abet:(ca-a-channel:(ca-abed:ca-core nest.a-channels) a-channel.a-channels)
+    ca-abet:(ca-a-channel:(ca-abed:ca-core nest.a-channels) a-channel.a-channels ~)
   ::
       %channel-request-join
     ca-abet:(ca-join:ca-core p.rail)
@@ -1037,6 +1098,24 @@
   ::
       %unsafe
     ?+  p.cage.rail  ~|(bad-poke+mark !!)
+        %handle-http-request
+      ?>  =(our.bowl src.bowl)
+      =+  !<([id=@ta req=inbound-request:eyre] q.cage.rail)
+      =/  vres
+        %.  [id req ~['channels' '~' 'v1'] authenticated:venter a-channels:v10:dejs:cj]
+        (handle-http:ve a-channels:v10:cv)
+      ?-    -.vres
+          %pass  cor
+          %done
+        =.  reqs  st.vres
+        (emit-venter cards.vres)
+      ::
+          %action
+        =.  reqs  st.vres
+        =.  cor  (emit-venter cards.vres)
+        (venter-dispatch-action id.vres act.vres)
+      ==
+    ::
         %search-action-1
       ::  %search asking us to resubmit everything we hold. it sends the
       ::  whole action type; %rebuild is the only variant meant for us.
@@ -1139,10 +1218,124 @@
   =.  voc           (~(uni by voc:bak) voc)
   =.  hidden-posts  (~(uni in hidden-posts:bak) hidden-posts)
   (emil (turn (prod-next:imp [our dap]:bowl) unsafe:guard))
+++  venter-enjs
+  ((enjs-response:venter ,~) |=(~ ~))
+::
+++  ve
+  ~(. (core:venter venter-body) bowl reqs |=(r=(response:venter venter-body) channel-venter-response-1+!>(r)) ((default-hooks:venter ,~) venter-enjs))
+::
+++  emit-venter
+  |=  cards=(list card:agent:gall)
+  ^+  cor
+  (emil (turn cards unsafe:guard))
+::  +venter-settle-dupes: propagate a settled outcome to any debounced duplicates.
+::
+++  venter-settle-dupes
+  |=  [orig-id=request-id:venter bod=venter-body]
+  ^+  cor
+  =/  dupes=(list request-id:venter)
+    %+  roll  ~(tap by debounced)
+    |=  $:  [k=[nest:c @da] orig=request-id:venter ds=(list request-id:venter)]
+            acc=(list request-id:venter)
+        ==
+    ?.  =(orig orig-id)  acc
+    (weld acc ds)
+  ?:  =(~ dupes)  cor
+  ?:  ?=(%pending -.bod)
+    |-
+    ?~  dupes  cor
+    =/  [dcards=(list card:agent:gall) dst=(state:venter venter-body)]
+      (settle-pending:ve i.dupes)
+    =.  reqs  dst
+    =.  cor  (emit-venter dcards)
+    $(dupes t.dupes)
+  =.  debounced
+    %-  ~(run by debounced)
+    |=  [orig=request-id:venter ds=(list request-id:venter)]
+    ?.  =(orig orig-id)  [orig ds]
+    [orig ~]
+  |-
+  ?~  dupes  cor
+  =/  [dcards=(list card:agent:gall) dst=(state:venter venter-body)]
+    (settle:ve i.dupes bod)
+  =.  reqs  dst
+  =.  cor  (emit-venter dcards)
+  $(dupes t.dupes)
+::  +venter-settle: settle a local channel request and any debounced duplicates.
+::
+++  venter-settle
+  |=  [rid=request-id:venter bod=venter-body]
+  ^+  cor
+  =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+    (settle:ve rid bod)
+  =.  reqs  vst
+  =.  cor  (emit-venter vcards)
+  (venter-settle-dupes rid bod)
+::  +venter-await: watch for the host's answer to a request we poke it with.
+::
+++  venter-await
+  |=  [rid=request-id:venter =dock]
+  ^+  cor
+  =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+    (await:ve rid dock venter-timeout)
+  =.  reqs  vst
+  (emit-venter vcards)
+::  +venter-probe: learn whether a host answers requests, for the next one.
+::
+++  venter-probe
+  |=  =dock
+  ^+  cor
+  =/  [vcards=(list card:agent:gall) vst=(state:venter venter-body)]
+    (probe:ve dock)
+  =.  reqs  vst
+  (emit-venter vcards)
+::  +venter-timeout: how long an http request waits on a remote host.
+::
+::  past this the client is told the request is still pending, as it would
+::  have assumed of a plain poke.
+::
+++  venter-timeout  ~s15
+::  +venter-dispatch-action: run a channel action, settling rid.
+::
+::  everything goes through the arms the plain %channel-action poke uses.
+::  rid only decides how the outcome is reported.
+::
+++  venter-dispatch-action
+  |=  [rid=request-id:venter =a-channels:v10:cv]
+  ^+  cor
+  ?:  ?=(%create -.a-channels)
+    =*  create  create-channel.a-channels
+    ?.  ((sane %tas) name.create)
+      (venter-settle rid [%error %invalid-input 'invalid channel name'])
+    =/  =nest:c  [kind.create our.bowl name.create]
+    ?:  (~(has by v-channels) nest)
+      (venter-settle rid [%error %conflict 'channel already exists'])
+    =.  creating  (~(put by creating) nest rid)
+    ca-abet:(ca-create:ca-core create)
+  ?:  ?=(%pin -.a-channels)
+    (venter-settle rid [%ok ~])
+  ?:  ?=(%toggle-post -.a-channels)
+    =.  cor  (toggle-post toggle.a-channels)
+    (venter-settle rid [%ok ~])
+  ?:  ?=(%join -.a-channel.a-channels)
+    =.  cor  ca-abet:(ca-join:ca-core [nest group.a-channel]:a-channels)
+    (venter-settle rid [%ok ~])
+  ?.  (~(has by v-channels) nest.a-channels)
+    (venter-settle rid [%error %not-found 'channel not found'])
+  =/  ca  (ca-abed:ca-core nest.a-channels)
+  ?:  ?=(?(%leave %read %read-at %watch %unwatch) -.a-channel.a-channels)
+    =.  cor  ca-abet:(ca-a-channel:ca a-channel.a-channels ~)
+    (venter-settle rid [%ok ~])
+  ca-abet:(ca-a-channel:ca a-channel.a-channels `rid)
+::
 ++  watch
   |=  =(pole knot)
   ~>  %spin.['watch']
   ^+  cor
+  =/  vres  (on-watch:ve pole)
+  ?.  ?=(%pass -.vres)
+    =.  reqs  st.vres
+    (emit-venter cards.vres)
   =?  pole  !?=([?(%v0 %v1 %v2 %v3 %v4 %v5) *] pole)
     [%v0 pole]
   ?+  pole  ~|(bad-watch-path+`path`pole !!)
@@ -1304,6 +1497,30 @@
       ~          cor
       [%pimp ~]  cor
       [%logs ~]  cor
+  ::
+      [%~.~ %venter *]
+    =/  gall-sign=sign:agent:gall
+      ?.  ?=(%fact -.sign)  sign
+      [%fact (de-rail:guard rail.sign)]
+    =/  vres  (on-agent:ve pole gall-sign)
+    ?-    -.vres
+        %pass  cor
+        %done
+      =.  reqs  st.vres
+      =.  cor  (emit-venter cards.vres)
+      ?~  parsed=(parse-wire:venter pole)  cor
+      ?~  rec=(~(get by requests.reqs) id.u.parsed)  cor
+      ?~  result.u.rec  cor
+      (venter-settle-dupes id.u.parsed u.result.u.rec)
+    ::
+        %fact
+      =.  reqs  st.vres
+      =.  cor  (emit-venter cards.vres)
+      ?.  =(%channel-venter-response-1 p.cage.vres)
+        cor
+      =+  !<(res=(response:venter venter-body) q.cage.vres)
+      (venter-settle id.vres body.res)
+    ==
   ::
       [%kiln *]
     ::  ack from a notes-desk reconcile poke to %hood (+reconcile-notes-cards).
@@ -1839,6 +2056,18 @@
   ~>  %spin.['arvo']
   ^+  cor
   ?+  pole  ~|(bad-arvo-take/pole !!)
+      [%eyre %venter ~]  cor
+  ::
+      [%~.~ %venter *]
+    =/  vres  (on-arvo:ve pole sign %pending)
+    ?:  ?=(%pass -.vres)  cor
+    =.  reqs  st.vres
+    =.  cor  (emit-venter cards.vres)
+    ?~  parsed=(parse-wire:venter pole)  cor
+    ?~  rec=(~(get by requests.reqs) id.u.parsed)  cor
+    ?~  result.u.rec  cor
+    (venter-settle-dupes id.u.parsed u.result.u.rec)
+  ::
       [%~.~ %cancel-retry rest=*]  cor
   ::
       [%~.~ %retry rest=*]
@@ -2320,29 +2549,60 @@
   ::    host (for global things like posting a post).
   ::
   ++  ca-a-channel
-    |=  =a-channel:c
+    |=  [=a-channel:c rid=(unit request-id:venter)]
     ~>  %spin.['ca-a-channel']
     ?>  from-self
-    ?+  -.a-channel  (ca-send-command [%channel nest a-channel])
+    ?+  -.a-channel  (ca-send-command [%channel nest a-channel] rid)
       %join       !!  ::  handled elsewhere
       %leave      ca-leave
       ?(%read %read-at %watch %unwatch)  (ca-a-remark a-channel)
     ::
         %post
       ::  the client retries very aggressively. as a temporary bandaid,
-      ::  track the post we've sent, and silently drop any duplicates
-      ::  (based on the .sent timestamp).
+      ::  track the post we've sent, and deduplicate retries (based on the
+      ::  .sent timestamp). venter retries share the original request's outcome.
       ::
       ?:  ?&  ?=(%add -.c-post.a-channel)
               (~(has ju debounce) nest sent.essay.c-post.a-channel)
           ==
+        ?~  rid  ca-core
+        =/  key=[nest:c @da]  [nest sent.essay.c-post.a-channel]
+        ?~  deb=(~(get by debounced) key)
+          =.  cor  (venter-settle u.rid [%ok ~])
+          ca-core
+        ?~  orig-rec=(~(get by requests.reqs) orig.u.deb)
+          =.  cor  (venter-settle u.rid [%ok ~])
+          ca-core
+        ?~  result.u.orig-rec
+          =.  debounced
+            (~(put by debounced) key [orig.u.deb [u.rid dupes.u.deb]])
+          ca-core
+        ?:  ?=(%pending -.u.result.u.orig-rec)
+          =.  debounced
+            (~(put by debounced) key [orig.u.deb [u.rid dupes.u.deb]])
+          =/  [pcards=(list card:agent:gall) pst=(state:venter venter-body)]
+            (settle-pending:ve u.rid)
+          =.  reqs  pst
+          =.  cor  (emit-venter pcards)
+          ca-core
+        =.  cor  (venter-settle u.rid u.result.u.orig-rec)
         ca-core
-      =?  debounce  ?=(%add -.c-post.a-channel)
-        (~(put ju debounce) nest sent.essay.c-post.a-channel)
       ::  bad clients may submit shortcode strings as reactions,
       ::  as opposed to the direct unicode emoji.
       ::  reject their action when they do.
       ::
+      ?:  ?&  ?=(^ rid)
+              ?|  ?&  ?=([%add-react * * @] c-post.a-channel)
+                      (gth (met 3 q.c-post.a-channel) 1)
+                      =(':' (end 3^1 q.c-post.a-channel))
+                  ==
+                  ?&  ?=([%reply * %add-react * * @] c-post.a-channel)
+                      (gth (met 3 q.c-reply.c-post.a-channel) 1)
+                      =(':' (end 3^1 q.c-reply.c-post.a-channel))
+          ==  ==  ==
+        =/  msg=@t  'shortcode reactions not allowed'
+        =.  cor  (venter-settle u.rid [%error %invalid-input msg])
+        ca-core
       ?<  ?|  ?&  ?=([%add-react * * @] c-post.a-channel)
                   (gth (met 3 q.c-post.a-channel) 1)
                   =(':' (end 3^1 q.c-post.a-channel))
@@ -2352,6 +2612,25 @@
                   =(':' (end 3^1 q.c-reply.c-post.a-channel))
               ==
           ==
+      ::  reject oversized posts/replies for venter before bumping activity,
+      ::  writing debounce, signing, or hitting hard assertions in ca-send-command.
+      ::
+      ?:  ?&  ?=(^ rid)
+              ?|  &(?=(%add -.c-post.a-channel) (gth (met 3 (jam essay.c-post.a-channel)) size-limit))
+                  &(?=(%edit -.c-post.a-channel) (gth (met 3 (jam essay.c-post.a-channel)) size-limit))
+                  ?&  ?=(%reply -.c-post.a-channel)
+                      ?|  &(?=(%add -.c-reply.c-post.a-channel) (gth (met 3 (jam reply-essay.c-reply.c-post.a-channel)) size-limit))
+                          &(?=(%edit -.c-reply.c-post.a-channel) (gth (met 3 (jam reply-essay.c-reply.c-post.a-channel)) size-limit))
+                      ==
+                  ==
+              ==
+          ==
+        =.  cor  (venter-settle u.rid [%error %request-too-large 'post payload too large'])
+        ca-core
+      =?  debounce  ?=(%add -.c-post.a-channel)
+        (~(put ju debounce) nest sent.essay.c-post.a-channel)
+      =?  debounced  &(?=(^ rid) ?=(%add -.c-post.a-channel))
+        (~(put by debounced) [nest sent.essay.c-post.a-channel] [u.rid ~])
       =/  source=(unit source:v9:av)
         ?.  ?=(%reply -.c-post.a-channel)
           `[%channel nest group.perm.channel]
@@ -2362,7 +2641,7 @@
           [[(get-author-ship:utils author.post) id] id]
         `[%thread [message-key nest group.perm.channel]]
       =?  ca-core  ?=(^ source)  (send:ca-activity [%bump u.source] ~)
-      (ca-send-command [%channel nest a-channel])
+      (ca-send-command [%channel nest a-channel] rid)
     ==
   ::
   ++  ca-a-remark
@@ -2392,7 +2671,7 @@
   ::  proxy command to host
   ::
   ++  ca-send-command
-    |=  command=c-channels:c
+    |=  [command=c-channels:c rid=(unit request-id:venter)]
     ~>  %spin.['ca-send-command']
     ^+  ca-core
     ?>  ?=(%channel -.command)
@@ -2455,6 +2734,18 @@
         ==
       ==
     =.  pending.channel  new-pending
+    =/  host=dock  [ship.nest.command server]
+    ::  a request is sent as one only to a host known to answer it. either
+    ::  way it goes out on the wire commands always have, to keep their
+    ::  order. a host a release behind gets the command it knows, and the
+    ::  request settles as soon as that is sent.
+    ::
+    ?:  &(?=(^ rid) (answers:ve host))
+      =.  cor  (venter-await u.rid host)
+      =/  =rail  [%channel-venter-command-1 u.rid `c-channels:v10:cv`command]
+      (emit %pass ca-area %agent host %poke rail)
+    =?  cor  ?=(^ rid)
+      (venter-probe:(venter-settle u.rid [%ok ~]) host)
     =/  =rail  [%channel-command command]
     ::  NB: we must have already subscribed to something from this ship,
     ::  so that we have negotiated a matching version.  If we want to do
@@ -2558,24 +2849,38 @@
       [%checkpoint ~]   (ca-take-checkpoint sign)
     ==
   ::
+  ::  +ca-settle-create: answer the request that asked for this channel
+  ::
+  ++  ca-settle-create
+    |=  bod=venter-body
+    ^+  ca-core
+    ?~  rid=(~(get by creating) nest)  ca-core
+    =.  creating  (~(del by creating) nest)
+    =.  cor  (venter-settle u.rid bod)
+    ca-core
+  ::
   ++  ca-take-create
     |=  =sign:guard
     ~>  %spin.['ca-take-create']
     ^+  ca-core
     ?-    -.sign
         %poke-ack
-      =+  ?~  p.sign  ~
-          %-  (slog leaf+"{<dap.bowl>}: Failed creation (poke)" u.p.sign)
-          ~
+      ?^  p.sign
+        %-  (slog leaf+"{<dap.bowl>}: Failed creation (poke)" u.p.sign)
+        =.  ca-core  (ca-settle-create [%error %unknown 'channel creation failed'])
+        ca-core(gone &)
       =/  =path  /[kind.nest]/[name.nest]/create
       =/  =wire  (weld ca-area /create)
       ((safe-watch wire [our.bowl server] path) |)
     ::
-        %kick       (ca-safe-sub &)
+        %kick
+      =.  ca-core  (ca-settle-create [%error %unknown 'channel creation interrupted'])
+      (ca-safe-sub &)
         %watch-ack
       ?~  p.sign  ca-core
       %-  (slog leaf+"{<dap.bowl>}: Failed creation" u.p.sign)
-      ca-core
+      =.  ca-core  (ca-settle-create [%error %unknown 'channel creation failed'])
+      ca-core(gone &)
     ::
         %fact
       =*  rail  rail.sign
@@ -2587,7 +2892,8 @@
       =.  ca-core  (ca-u-channels update)
       =.  ca-core  ca-give-unread
       =.  ca-core  (unsubscribe (weld ca-area /create) [ship.nest server])
-      (ca-safe-sub |)
+      =.  ca-core  (ca-safe-sub |)
+      (ca-settle-create [%ok ~])
     ==
   ::
   ++  ca-take-update
@@ -2595,7 +2901,9 @@
     ~>  %spin.['ca-take-update']
     ^+  ca-core
     ?+    -.sign  ca-core
-        %kick       (ca-safe-sub &)
+        %kick
+      =.  ca-core  (ca-settle-create [%error %unknown 'channel creation interrupted'])
+      (ca-safe-sub &)
         %watch-ack
       ?~  p.sign  ca-core
       %-  (slog leaf+"{<dap.bowl>}: Failed subscription" u.p.sign)

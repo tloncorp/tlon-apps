@@ -1,5 +1,5 @@
 /-  c=chat, cv=chat-ver, ch=channels, contacts, av=activity-ver, meta
-/+  *test-agent, cc=chat-conv
+/+  *test-agent, cc=chat-conv, venter
 /=  agent  /app/chat
 |%
 ++  dap  %chat-test
@@ -456,7 +456,7 @@
   ^-  form:m
   ;<  save=vase  bind:m  get-save
   ::  past lib discipline and lib negotiate, our state and its dms
-  =+  ;;([[%13 dms=(map ship *) *] *] q:(slot 7 save))
+  =+  ;;([[%14 dms=(map ship *) *] *] q:(slot 7 save))
   =/  =remark:c  ;;(remark:c +<:(~(got by dms) who))
   %+  ex-equal
     !>([last-read unread-threads]:remark)
@@ -520,4 +520,119 @@
   =/  =essay:c
     [[~[verse] author time] chat+/ ~ ~]
   [[author time] %add essay ~]
+::
+++  test-venter-dm-diff-and-blocked
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  (do-init dap agent)
+  ;<  ~  bind:m  (set-scry-gate scries)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~dev, src ~zod)))
+  ;<  bw=bowl  bind:m  get-bowl
+  =/  rid-ok=request-id:venter  0v1.23456.789ab
+  =/  rid-blk=request-id:venter  0v2.34567.89abc
+  =/  =verse:ch  [%inline ~['hello']]
+  =/  dif=diff:dm:c  (dm-message-from ~zod now.bw verse)
+  ::  unblocked peer diff succeeds with %ok and replays on late watch
+  ;<  caz-ok=(list card)  bind:m
+    (do-poke %chat-venter-dm-diff-1 !>([rid-ok dif]))
+  ;<  w-ok=(list card)  bind:m
+    (do-watch (host-path:venter ~zod rid-ok))
+  ::  block ~zod, then next diff settles with %not-authorized
+  ;<  ~  bind:m  (set-src ~dev)
+  ;<  *  bind:m  (do-poke %chat-block-ship !>(~zod))
+  ;<  ~  bind:m  (set-src ~zod)
+  ;<  caz-blk=(list card)  bind:m
+    (do-poke %chat-venter-dm-diff-1 !>([rid-blk dif]))
+  ;<  ~  bind:m
+    %+  ex-cards  w-ok
+    :~  (ex-fact ~ %chat-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-ok [%ok ~]]))
+        (ex-card [%give %kick ~ ~])
+    ==
+  %+  ex-cards  caz-blk
+  :~  (ex-fact ~[(host-path:venter ~zod rid-blk)] %chat-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-blk [%error %not-authorized 'blocked by recipient']]))
+      (ex-card [%give %kick ~[(host-path:venter ~zod rid-blk)] ~])
+  ==
+::
+++  rid-1  `request-id:venter`0v1.11111
+++  rid-2  `request-id:venter`0v2.22222
+++  zod  `dock`[~zod dap]
+++  negotiate  /~/negotiate/inner-watch/~zod/[dap]
+++  proxy-wire  /dm/~zod/proxy/diff
+++  probe-wire  (weld negotiate (probe-wire:venter zod))
+++  answer-wire
+  |=  rid=request-id:venter
+  (weld negotiate (watch-wire:venter zod rid))
+++  is-answer
+  |=  res=(response:venter (body:venter ~))
+  (is-fact (local-path:venter id.res) %chat-venter-response-1 res)
+++  do-dm
+  |=  [rid=request-id:venter =verse:ch]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  ~  bind:m  (wait ~s1)
+  ;<  bw=bowl  bind:m  get-bowl
+  =/  act=action:dm:c  [~zod (dm-message-from ~dev now.bw verse)]
+  (do-poke %chat-venter-dm-action-1 !>([rid act]))
+::  a peer that has not said it answers requests gets the diff every release
+::  understands, on the dm's one wire, and is asked for next time
+::
+++  test-venter-dm-to-unknown-peer
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  (do-init dap agent)
+  ;<  ~  bind:m  (set-scry-gate scries)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~dev, src ~dev)))
+  ;<  caz=(list card)  bind:m  (do-dm rid-1 [%inline ~['hi']])
+  ;<  ~  bind:m  (ex-some "legacy diff" caz (is-poke proxy-wire zod %chat-dm-diff-2))
+  ;<  ~  bind:m  (ex-none "request" caz (is-poke proxy-wire zod %chat-venter-dm-diff-1))
+  ;<  ~  bind:m  (ex-some "ok" caz (is-answer rid-1 %ok ~))
+  ;<  ~  bind:m  (ex-dm-status caz [~zod `%inviting] ~)
+  ;<  ~  bind:m
+    %^  ex-some  "probe"  caz
+    (is-watch probe-wire zod /~/negotiate/version/[protocol:venter])
+  ;<  *  bind:m  (do-agent probe-wire zod %watch-ack `~['no'])
+  ;<  caz=(list card)  bind:m  (do-dm rid-2 [%inline ~['again']])
+  ;<  ~  bind:m  (ex-some "legacy diff" caz (is-poke proxy-wire zod %chat-dm-diff-2))
+  ;<  ~  bind:m  (ex-some "ok" caz (is-answer rid-2 %ok ~))
+  %^  ex-none  "probe"  caz
+  (is-watch probe-wire zod /~/negotiate/version/[protocol:venter])
+::  a peer that answers gets the request on the same wire, so that messages
+::  arrive in the order they were sent, and its answer settles the request
+::
+++  test-venter-dm-to-answering-peer
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  (do-init dap agent)
+  ;<  ~  bind:m  (set-scry-gate scries)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~dev, src ~dev)))
+  ;<  *  bind:m  (do-dm rid-1 [%inline ~['hi']])
+  ;<  *  bind:m  (do-agent probe-wire zod %watch-ack ~)
+  ;<  caz=(list card)  bind:m  (do-dm rid-2 [%inline ~['again']])
+  ;<  ~  bind:m  (ex-some "request" caz (is-poke proxy-wire zod %chat-venter-dm-diff-1))
+  ;<  ~  bind:m  (ex-none "legacy diff" caz (is-poke proxy-wire zod %chat-dm-diff-2))
+  ;<  ~  bind:m
+    %^  ex-some  "answer watch"  caz
+    (is-watch (answer-wire rid-2) zod (host-path:venter ~dev rid-2))
+  ;<  ~  bind:m  (ex-none "early answer" caz (is-answer rid-2 %ok ~))
+  =/  no=(response:venter (body:venter ~))
+    [rid-2 %error %not-authorized 'blocked by recipient']
+  ;<  caz=(list card)  bind:m
+    (do-agent (answer-wire rid-2) zod [%fact %chat-venter-response-1 !>(no)])
+  (ex-some "peer's answer" caz (is-answer no))
+::  replying to a dm we were invited to accepts the invite
+::
+++  test-venter-dm-reply-accepts-invite
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  (do-init dap agent)
+  ;<  ~  bind:m  (set-scry-gate scries)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~dev, src ~zod)))
+  ;<  bw=bowl  bind:m  get-bowl
+  ;<  caz=(list card)  bind:m
+    (do-poke %chat-dm-diff-2 !>((dm-message ~zod now.bw [%inline ~['hi']])))
+  ;<  ~  bind:m  (ex-dm-status caz [~zod `%invited] ~)
+  ;<  ~  bind:m  (set-src ~dev)
+  ;<  caz=(list card)  bind:m  (do-dm rid-1 [%inline ~['hello']])
+  ;<  ~  bind:m  (ex-dm-status caz [~zod `%done] ~)
+  (ex-some "rsvp" caz (is-poke /dm/~zod/proxy/rsvp/(scot %f &) zod %chat-dm-rsvp))
 --

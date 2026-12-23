@@ -18,11 +18,11 @@ import {
   subscribeRequest,
 } from './requests';
 import { BadResponseError } from './urbit';
+import { mintRequestId, VENTER_AUTH_FAILURE_STATUSES } from './venter';
 
-// The agent answers an unauthenticated request with 401, as %notes does, but
-// requestJson only reauths on 403 by default. Without both, an expired Eyre
-// cookie fails every Bucket action outright instead of refreshing once.
-export const BUCKETS_AUTH_FAILURE_STATUSES: readonly number[] = [401, 403];
+export const BUCKETS_AUTH_FAILURE_STATUSES: readonly number[] =
+  VENTER_AUTH_FAILURE_STATUSES;
+export { mintRequestId };
 
 /**
  * A typed refusal from %buckets.
@@ -91,48 +91,6 @@ export async function getBucket(
     if (e instanceof BadResponseError && e.status === 404) return null;
     throw e;
   }
-}
-
-/**
- * Submit an action and wait for its terminal answer.
- *
- * The agent holds the request open until it has a real answer — including
- * across the network when the bucket lives on another ship — so there is no
- * correlation to do here. A `pending` body is never terminal and never
- * reaches us.
- */
-const UV_DIGITS = '0123456789abcdefghijklmnopqrstuv';
-
-/**
- * A request id of our own choosing.
- *
- * The agent keys both its deduplication and its /request/<id> lookup on this,
- * and mints one itself when we leave it out -- which leaves the caller holding
- * an id it never saw, so a lost response cannot be polled for and cannot be
- * safely retried. A non-idempotent action is exactly where that matters: a
- * dropped %begin-upload answer strands a session, and retrying opens another.
- *
- * Written in @uv's canonical shape -- 0v, then dot-separated groups of five
- * base-32 digits -- because the agent parses it with (slav %uv) and quietly
- * falls back to its own id for anything that does not parse.
- */
-export function mintRequestId(): string {
-  const bytes = new Uint8Array(25);
-  if (globalThis.crypto?.getRandomValues) {
-    globalThis.crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i += 1) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
-  }
-  const digits = Array.from(bytes, (byte) => UV_DIGITS[byte & 31]);
-  // A leading zero is not a shape +scot would ever produce, so do not send one.
-  if (digits[0] === '0') digits[0] = '1';
-  const groups: string[] = [];
-  for (let i = 0; i < digits.length; i += 5) {
-    groups.push(digits.slice(i, i + 5).join(''));
-  }
-  return `0v${groups.join('.')}`;
 }
 
 /**

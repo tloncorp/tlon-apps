@@ -1,12 +1,12 @@
 /-  c=channels, cv=channels-ver, gv=groups-ver, h=hooks
-/+  *test-agent, imp=import-aid
+/+  *test-agent, imp=import-aid, venter, utils=channel-utils
 /=  agent  /app/channels-server
 ::
 |%
 ++  dap  %channels-server
 ::
 +$  current-state
-  [%16 =v-channels:v10:cv =hooks:h =pimp:imp]
+  [%17 =v-channels:v10:cv =hooks:h =pimp:imp reqs=(state:venter (body:venter ~))]
 +$  state-15
   [%15 =v-channels:v10:cv =hooks:h =pimp:imp]
 +$  state-8
@@ -273,6 +273,11 @@
         +:(del:on-v-posts:c posts.chan tombstone-rescue-key)
       (~(put by *v-channels:c) *nest:c chan)
     ;<  *  bind:m  (do-init dap agent)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gu @ %groups @ *] path)  `!>(|)
+    ~
     ::  edit carefully to work around lib negotiate state.
     ::
     ;<  save=vase  bind:m  get-save
@@ -289,7 +294,7 @@
     ;<  save=vase  bind:m  get-save
     =/  fixed-state=current-state
       =;  chans=v-channels:c
-        [%16 chans *hooks:h *pimp:imp]
+        [%17 chans *hooks:h *pimp:imp *(state:venter (body:venter ~))]
       =/  chan=v-channel:c
         tombstone-rescue-test-channel-new
       (~(put by *v-channels:c) *nest:c chan)
@@ -321,6 +326,11 @@
       order  [rev=1 `~[post-id]]
     ==
   ;<  *  bind:m  (do-init dap agent)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gu @ %groups @ *] path)  `!>(|)
+    ~
   ::  install state containing the channel with the arranged post.
   ::  edit carefully to work around lib negotiate state.
   ::
@@ -330,7 +340,7 @@
       (slot 2 save)  ::  lib discipline
       (slot 6 save)  ::  lib negotiate
       !>  ^-  current-state
-      [%16 (~(put by *v-channels:c) nest chan) *hooks:h *pimp:imp]
+      [%17 (~(put by *v-channels:c) nest chan) *hooks:h *pimp:imp *(state:venter (body:venter ~))]
     ==
   ;<  *  bind:m  (do-load agent `save)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl:gall b(now now)))
@@ -367,7 +377,144 @@
   =.  save  (slot 3 save)  ::  lib negotiate
   %+  ex-equal  save
   !>  ^-  current-state
-  [%16 (~(put by *v-channels:c) nest expected) *hooks:h *pimp:imp]
+  [%17 (~(put by *v-channels:c) nest expected) *hooks:h *pimp:imp *(state:venter (body:venter ~))]
+::
+++  test-venter-command-errors-and-create
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  (do-init dap agent)
+  =/  rid-nf=request-id:venter  0v1.23456.789ab
+  =/  rid-un=request-id:venter  0v2.34567.89abc
+  =/  rid-ok=request-id:venter  0v3.45678.9abcd
+  =/  grp=group:v9:gv
+    =/  g=group:v9:gv  *group:v9:gv
+    %=  g
+      admins  (sy %admin ~)
+      seats   (my [~zod [(sy %admin ~) *time]] ~)
+    ==
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gu @ %groups @ *] path)  `!>(|)
+    ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)
+      `!>(`groups:v9:gv`(my [[~zod %g] grp] ~))
+    ~
+  =/  =nest:c  [%chat ~zod %general]
+  ::  missing channel settles with %not-found
+  ;<  caz-nf=(list card)  bind:m
+    ((do-as ~zod) (do-poke %channel-venter-command-1 !>([rid-nf `c-channels:c`[%channel nest %order ~]])))
+  ::  non-host create settles with %not-authorized
+  =/  cre=create-channel:c  [%chat %general [~zod %g] 'General' '' ~ ~ ~]
+  ;<  caz-un=(list card)  bind:m
+    ((do-as ~dev) (do-poke %channel-venter-command-1 !>([rid-un `c-channels:c`[%create cre]])))
+  ::  host create settles with %ok and late watch replays cached answer + kick
+  ;<  caz-ok=(list card)  bind:m
+    ((do-as ~zod) (do-poke %channel-venter-command-1 !>([rid-ok `c-channels:c`[%create cre]])))
+  ;<  w-ok=(list card)  bind:m
+    ((do-as ~zod) (do-watch (host-path:venter ~zod rid-ok)))
+  ;<  ~  bind:m
+    %+  ex-cards  caz-nf
+    :~  (ex-fact ~[(host-path:venter ~zod rid-nf)] %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-nf [%error %not-found 'channel not found']]))
+        (ex-card [%give %kick ~[(host-path:venter ~zod rid-nf)] ~])
+    ==
+  ;<  ~  bind:m
+    %+  ex-cards  caz-un
+    :~  (ex-fact ~[(host-path:venter ~dev rid-un)] %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-un [%error %not-authorized 'only host can create channels']]))
+        (ex-card [%give %kick ~[(host-path:venter ~dev rid-un)] ~])
+    ==
+  ;<  ~  bind:m
+    %+  ex-cards  w-ok
+    :~  (ex-fact ~ %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-ok [%ok ~]]))
+        (ex-card [%give %kick ~ ~])
+    ==
+  ::  editing a missing post settles with %not-found instead of %ok
+  ::
+  =/  rid-ep=request-id:venter  0v4.56789.abcde
+  =/  =essay:c  [[*story:c ~zod ~2025.8.7] /chat ~ ~]
+  ;<  caz-ep=(list card)  bind:m
+    ((do-as ~zod) (do-poke %channel-venter-command-1 !>([rid-ep `c-channels:c`[%channel nest %post %edit ~2025.8.7 essay]])))
+  %+  ex-cards  caz-ep
+  :~  (ex-fact ~[(host-path:venter ~zod rid-ep)] %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-ep [%error %not-found 'post not found']]))
+      (ex-card [%give %kick ~[(host-path:venter ~zod rid-ep)] ~])
+  ==
+::  hook-denied post and reply deletions record the reason via lib/logs
+::  and return the hook's explanation instead of crashing or returning %ok
+::
+++  test-venter-hook-denied-deletes-logged
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  (do-init dap agent)
+  ;<  save=vase  bind:m  get-save
+  =/  =nest:c  [%chat ~zod %general]
+  =/  pid=id-post:c   ~2025.8.7
+  =/  rid=id-reply:c  ~2025.8.8
+  =/  =reply-essay:c  *reply-essay:c
+  =.  author.reply-essay  ~zod
+  =.  sent.reply-essay    rid
+  =/  =v-reply:c  [[rid ~] 0 reply-essay]
+  =/  =essay:c  [[*story:c ~zod pid] /chat ~ ~]
+  =/  =v-post:c
+    [[pid 1 pid (put:on-v-replies:c *v-replies:c rid &+v-reply) ~] 0 essay]
+  =/  =v-channel:c
+    =|  chan=v-channel:c
+    %=  chan
+      group.perm  [~zod %g]
+      posts       (put:on-v-posts:c *v-posts:c pid &+v-post)
+    ==
+  =/  hid=id-hook:h  0v1.11111
+  =/  src=@t  '|=  =args:h  [%& [[%denied `\'no deletes allowed\'] ~] !>(~)]'
+  =/  compiled=(each vase tang)
+    (compile:utils src)
+  ?>  ?=(%& -.compiled)
+  =/  =hook:h  *hook:h
+  =.  id.hook        hid
+  =.  name.hook      'deny-del'
+  =.  src.hook       src
+  =.  compiled.hook  `p.compiled
+  =/  =hooks:h
+    =|  hs=hooks:h
+    %=  hs
+      hooks  (my [hid hook] ~)
+      order  (my [nest ~[hid]] ~)
+    ==
+  =/  state=vase
+    !>(`current-state`[%17 (my [nest v-channel] ~) hooks *pimp:imp *(state:venter (body:venter ~))])
+  ;<  *  bind:m
+    (do-load agent `:(slop (slot 2 save) (slot 6 save) state))
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gu @ %groups @ *] path)  `!>(|)
+    ~
+  =/  rid-post=request-id:venter   0v5.11111.22222
+  =/  rid-reply=request-id:venter  0v6.22222.33333
+  ;<  caz-post=(list card)  bind:m
+    ((do-as ~zod) (do-poke %channel-venter-command-1 !>([rid-post `c-channels:c`[%channel nest %post %del pid]])))
+  ;<  caz-reply=(list card)  bind:m
+    ((do-as ~zod) (do-poke %channel-venter-command-1 !>([rid-reply `c-channels:c`[%channel nest %post %reply pid %del rid]])))
+  =/  has-log
+    |=  caz=(list card)
+    ^-  ?
+    %+  lien  caz
+    |=  =card
+    ?=([%pass [%logs ~] %agent [@ %logs] %poke [%log-action-1 *]] card)
+  =/  has-err
+    |=  [caz=(list card) id=request-id:venter]
+    ^-  ?
+    %+  lien  caz
+    |=  =card
+    ?.  ?=([%give %fact * %channel-venter-response-1 *] card)  |
+    =/  res  !<((response:venter (body:venter ~)) q.cage.p.card)
+    =(res [id %error %not-authorized 'no deletes allowed'])
+  ;<  ~  bind:m  (ex-equal !>(&) !>((has-log caz-post)))
+  ;<  ~  bind:m  (ex-equal !>(&) !>((has-err caz-post rid-post)))
+  ;<  ~  bind:m  (ex-equal !>(&) !>((has-log caz-reply)))
+  ;<  ~  bind:m  (ex-equal !>(&) !>((has-err caz-reply rid-reply)))
+  ::  plain %channel-command still nacks on custom hook-denied deletions
+  ::
+  ;<  ~  bind:m
+    (ex-fail ((do-as ~zod) (do-poke %channel-command !>(`c-channels:c`[%channel nest %post %del pid]))))
+  (ex-fail ((do-as ~zod) (do-poke %channel-command !>(`c-channels:c`[%channel nest %post %reply pid %del rid]))))
 ::  a channel in .group, as its host keeps it
 ::
 ++  in-group
@@ -386,7 +533,7 @@
   =/  state=vase
     ?:  old
       !>(`state-15`[%15 chans *hooks:h *pimp:imp])
-    !>(`current-state`[%16 chans *hooks:h *pimp:imp])
+    !>(`current-state`[%17 chans *hooks:h *pimp:imp *(state:venter (body:venter ~))])
   (do-load agent `:(slop (slot 2 save) (slot 6 save) state))
 ++  got-channels
   =/  m  (mare ,v-channels:c)
@@ -423,7 +570,7 @@
     =|  =hooks:h
     =/  [id=id-wait:h wait=[origin:h waiting-hook:h]]  plans-wait
     hooks(waiting (my [id wait] ~))
-  =/  state=vase  !>(`current-state`[%16 chans hooks *pimp:imp])
+  =/  state=vase  !>(`current-state`[%17 chans hooks *pimp:imp *(state:venter (body:venter ~))])
   ;<  *  bind:m
     (do-load agent `:(slop (slot 2 save) (slot 6 save) state))
   ::  lib negotiate watches /groups once %groups says its version

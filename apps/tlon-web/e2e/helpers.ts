@@ -1613,44 +1613,55 @@ function waitForChannelPost(page: Page) {
     (response) => {
       const request = response.request();
       const postData = request.postData();
+      const hasPostAdd =
+        !postData ||
+        (postData.includes('"post"') && postData.includes('"add"'));
 
-      return (
+      const isLegacyPoke =
         request.method() === 'PUT' &&
         response.status() === 204 &&
-        response.url().includes('/~/channel/') &&
-        (!postData ||
-          (postData.includes('"post"') && postData.includes('"add"')))
-      );
+        response.url().includes('/~/channel/');
+      const isVenterPost =
+        request.method() === 'POST' &&
+        response.status() === 200 &&
+        response.url().includes('/channels/~/v1');
+
+      return (isLegacyPoke || isVenterPost) && hasPostAdd;
     },
     { timeout: 10000 }
   );
 }
 
-function getPostAddFromChannelAction(postData: string | null) {
-  expect(postData).toBeTruthy();
-
-  const events = JSON.parse(postData ?? '[]') as {
-    json?: {
-      channel?: {
-        action?: {
-          post?: {
+type ChannelPostPayload = {
+  channel?: {
+    action?: {
+      post?: {
+        add?: { content?: unknown };
+        reply?: {
+          action?: {
             add?: { content?: unknown };
-            reply?: {
-              action?: {
-                add?: { content?: unknown };
-              };
-            };
           };
         };
       };
     };
-  }[];
-  const event = events.find(
-    (event) =>
-      event.json?.channel?.action?.post?.add ||
-      event.json?.channel?.action?.post?.reply?.action?.add
+  };
+};
+
+function getPostAddFromChannelAction(postData: string | null) {
+  expect(postData).toBeTruthy();
+
+  const parsed = JSON.parse(postData ?? 'null') as
+    | { action?: ChannelPostPayload }
+    | { json?: ChannelPostPayload }[];
+  const payloads: (ChannelPostPayload | undefined)[] = Array.isArray(parsed)
+    ? parsed.map((event) => event.json)
+    : [parsed?.action];
+  const payload = payloads.find(
+    (item) =>
+      item?.channel?.action?.post?.add ||
+      item?.channel?.action?.post?.reply?.action?.add
   );
-  const post = event?.json?.channel?.action?.post;
+  const post = payload?.channel?.action?.post;
   const postAdd = post?.add ?? post?.reply?.action?.add;
 
   expect(postAdd).toBeTruthy();

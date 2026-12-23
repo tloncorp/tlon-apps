@@ -134,7 +134,7 @@
   =/  req=request:http
     :*  %'POST'
         '/notes/~/v1'
-        hdrs
+        [['content-type' 'application/json'] hdrs]
         `[(met 3 body) body]
     ==
   =/  inbound=inbound-request:eyre
