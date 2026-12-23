@@ -509,7 +509,12 @@
   ;<  ~  bind:m  (ex-equal !>(&) !>((has-log caz-post)))
   ;<  ~  bind:m  (ex-equal !>(&) !>((has-err caz-post rid-post)))
   ;<  ~  bind:m  (ex-equal !>(&) !>((has-log caz-reply)))
-  (ex-equal !>(&) !>((has-err caz-reply rid-reply)))
+  ;<  ~  bind:m  (ex-equal !>(&) !>((has-err caz-reply rid-reply)))
+  ::  plain %channel-command still nacks on custom hook-denied deletions
+  ::
+  ;<  ~  bind:m
+    (ex-fail ((do-as ~zod) (do-poke %channel-command !>(`c-channels:c`[%channel nest %post %del pid]))))
+  (ex-fail ((do-as ~zod) (do-poke %channel-command !>(`c-channels:c`[%channel nest %post %reply pid %del rid]))))
 ::  a channel in .group, as its host keeps it
 ::
 ++  in-group

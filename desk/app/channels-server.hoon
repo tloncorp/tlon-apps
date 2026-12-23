@@ -1278,9 +1278,15 @@
     ~>  %spin.['ca-c-channel']
     ^+  ca-core
     =^  err  ca-core  (ca-c-channel-res c-channel)
-    ::  preserve legacy crash when a hook blocks deletion on plain %channel-command
+    ::  preserve legacy crash when a hook blocks post or reply deletion on
+    ::  plain %channel-command (any custom hook reason, not just the default)
     ::
-    ?<  ?&(?=(^ err) =(+.u.err 'delete blocked'))
+    =/  is-del=?
+      ?|  ?=([%post %del *] c-channel)
+          ?=([%post %reply @ %del *] c-channel)
+      ==
+    ?:  ?&(is-del ?=(^ err) =(-.u.err %not-authorized))
+      ~|(+.u.err !!)
     ca-core
   ::
   ++  ca-c-channel-res
