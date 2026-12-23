@@ -8,7 +8,7 @@
     g=groups-ver, h=harness, ad=harness-adapter
 /+  *test-agent, policy=harness-tlon-policy, continuity=harness-tlon-continuity,
     codec=harness-acp, hd=harness-hand, workspace-plan=harness-tlon-workspace-plan,
-    paths=harness-tlon-paths
+    paths=harness-tlon-paths, onboarding=harness-tlon-onboarding
 /=  adapter  /app/harness-tlon
 /=  channel-read  /tests-integration/harness-tlon-channel-read
 |%
@@ -516,6 +516,17 @@
   |=  out=outcome
   ^-  (list @t)
   (turn ~(val by jobs.saved.out) |=(=job:t text.input.job))
+++  test-an-empty-owner-dm-starts-setup-only-with-the-receipt
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  event=incoming-event:v8:a
+    [%dm-post [[~nec message-at] message-at] [%ship ~nec] ~ |]
+  ;<  setup=outcome  bind:m  (run-full ~ fixture event ~ `setup-receipt)
+  ;<  blank=outcome  bind:m  (run-full ~ fixture event ~ ~)
+  =/  prompt  (need (request:onboarding ~nec `setup-receipt))
+  ;<  ~  bind:m  (ex-equal !>((texts setup)) !>(`(list @t)`~[prompt]))
+  (ex-equal !>((texts blank)) !>(`(list @t)`~))
 ++  test-a-dm-of-only-a-voice-memo-starts-a-turn-with-its-transcript
   %-  eval-mare
   =/  m  (mare ,~)
