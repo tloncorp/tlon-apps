@@ -1240,3 +1240,40 @@ test.each([
     );
   }
 );
+
+test.each(['Delta.', ' Delta.'])(
+  'Android replaces a batched query before %j',
+  async (suffix) => {
+    mocks.platform = 'android';
+    await mount();
+    act(() => input().props.onChangeText(suffix));
+    act(() => {
+      input().props.onChangeText('@' + suffix);
+      input().props.onChangeText('@bil' + suffix);
+    });
+    expect(container().props.mentionText).toBe('bil');
+    act(() =>
+      container().props.onSelectMention({
+        id: '~zod',
+        title: 'bill',
+        type: 'contact',
+        priority: 1,
+      })
+    );
+    expect(inputText()).toBe('@bill Delta.');
+    act(() => frames.splice(0).forEach((callback) => callback(0)));
+    expect(mocks.input.setSelection).toHaveBeenCalledWith(6, 6);
+    act(() => input().props.onChangeText('@bill zDelta.'));
+    expect(mocks.input.setSelection).toHaveBeenCalledTimes(1);
+  }
+);
+
+test('Android submits once on the first press after input blur', async () => {
+  mocks.platform = 'android';
+  const sendPostFromDraft = vi.fn(async () => {});
+  await mount({ ...draftStorage(), sendPostFromDraft });
+  act(() => input().props.onChangeText('test'));
+  act(() => input().props.onBlur());
+  await act(async () => container().props.onPressSend());
+  expect(sendPostFromDraft).toHaveBeenCalledTimes(1);
+});
