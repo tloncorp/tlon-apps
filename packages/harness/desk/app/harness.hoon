@@ -6414,7 +6414,10 @@
   ?.  =(at deadline.u.read)  `state
   (catalog-end id u.read [%| 'timed out'])
 ::  Answer .read once both of its reads are in: the language models /model
-::  would take, those that meet zero data retention when it applies, cut.
+::  would take; by an OpenAI API key, whose list says nothing of what a
+::  model does, only conversation models (+openai-conversation-model:hp)
+::  and the session's current model; those that meet zero data retention
+::  when it applies; cut.
 ::
 ++  catalog-settle
   |=  [id=@t read=catalog-read]
@@ -6423,6 +6426,10 @@
     =.  catalog-reads  (~(put by catalog-reads) id read)
     `state
   =/  listed  (skim (fall models.read ~) |=(entry=catalog-entry:h (selectable:command id.entry)))
+  =?  listed  =('openai' credential.read)
+    %+  skim  listed
+    |=  entry=catalog-entry:h
+    |(=(`id.entry current.read) (openai-conversation-model:hp id.entry))
   =?  listed  zdr.read
     =/  eligible  (fall eligible.read ~)
     (skim listed |=(entry=catalog-entry:h (~(has in eligible) id.entry)))

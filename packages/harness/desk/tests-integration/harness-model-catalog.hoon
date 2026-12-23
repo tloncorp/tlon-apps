@@ -292,6 +292,60 @@
   ;<  back=(list card)  bind:m  (respond:hm r 200 '{"models":[{"slug":"gpt-b"},{"slug":"gpt-a"}]}')
   %^  ex-answer  'r1'  back
   [%& %models 'openai' ~[['gpt-b' '' ~] ['gpt-a' '' ~]] | |]
+::  OpenAI's API-key list, as it gives a conversation model and an
+::  embedding model.
+::
+++  openai-mixed
+  ^-  @t
+  %+  rap  3
+  :~  '{"object":"list","data":[{"id":"gpt-4.1","object":"model"},'
+      '{"id":"text-embedding-3-small","object":"model"}]}'
+  ==
+::  By an OpenAI API key, whose list says nothing of what a model does, only
+::  conversation models are listed.
+::
+++  test-an-openai-key-listing-keeps-only-conversation-models
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start:hm fixture:hm)
+  ;<  caz=(list card)  bind:m  (ask 'r1' ~ [%models 'openai'])
+  ;<  r=http-card:renew  bind:m  (one (listings caz))
+  ;<  ~  bind:m  (ex-equal !>(url.request.r) !>(openai-catalog:hm))
+  ;<  back=(list card)  bind:m  (respond:hm r 200 openai-mixed)
+  (ex-answer 'r1' back [%& %models 'openai' ~[['gpt-4.1' '' ~]] | |])
+::  The session's current model stays listed by an OpenAI API key, though
+::  it is not a conversation model.
+::
+++  test-an-openai-key-listing-keeps-the-current-model
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  fixture:hm
+  =.  sessions.saved
+    %+  ~(put by sessions.saved)  'local'
+    (idle:hm defaults.saved(url openai-url:hm, model 'text-embedding-3-small'))
+  ;<  ~  bind:m  (start:hm saved)
+  ;<  caz=(list card)  bind:m  (ask 'r1' `'local' [%models 'openai'])
+  ;<  r=http-card:renew  bind:m  (one (listings caz))
+  ;<  ~  bind:m  (ex-equal !>(url.request.r) !>(openai-catalog:hm))
+  ;<  back=(list card)  bind:m  (respond:hm r 200 openai-mixed)
+  %^  ex-answer  'r1'  back
+  [%& %models 'openai' ~[['gpt-4.1' '' ~] ['text-embedding-3-small' '' ~]] | |]
+::  By sign-in, OpenAI's list is not narrowed to conversation models.
+::
+++  test-a-sign-in-listing-is-not-narrowed-to-conversation-models
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start:hm (keyed:hm (my ~[['openai-device' 'fixture-openai-login']])))
+  ;<  caz=(list card)  bind:m  (ask 'r1' ~ [%models 'openai'])
+  ;<  fetched=(list card)  bind:m  (answer-release:hm caz)
+  ;<  r=http-card:renew  bind:m  (one (listings fetched))
+  ;<  back=(list card)  bind:m
+    (respond:hm r 200 '{"models":[{"slug":"gpt-a"},{"slug":"text-embedding-3-small"}]}')
+  %^  ex-answer  'r1'  back
+  [%& %models 'openai' ~[['gpt-a' '' ~] ['text-embedding-3-small' '' ~]] | |]
 ::  A login renewal that fails is the listing's failure, as /models words it.
 ::
 ++  test-a-failed-login-renewal-fails-the-listing

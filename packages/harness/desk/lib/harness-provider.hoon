@@ -5,7 +5,8 @@
 /+  hl=harness, ht=harness-tools, failure=harness-failure,
     context=harness-context, memory=harness-memory, capture=harness-memory-capture,
     w=harness-provider-wire, anthropic=harness-anthropic, text=harness-text
-/+  runner=harness-runner, tg=harness-tlon-guide, tc=harness-tool-context
+/+  runner=harness-runner, tg=harness-tlon-guide, tc=harness-tool-context,
+    calendar=harness-cron
 |%
 +$  model-info  [id=@t context=(unit @ud) preferred=(unit @ud)]
 ::  $guide: whether a request gets +with-guide's additions, in which form
@@ -1408,6 +1409,22 @@
   ?~  backend  &
   ?.  ?=(%s -.u.backend)  |
   (~(has in (silt ~['responses' 'chat' 'language'])) p.u.backend)
+::  +openai-conversation-model: whether .id, from OpenAI's API-key model
+::  list, names a model a conversation can run on. That list's rows say
+::  nothing of what a model does, so only a gpt- model is taken, and none
+::  whose name marks it as an image, audio, realtime, transcription,
+::  speech, search or completion model.
+::
+++  openai-conversation-model
+  |=  id=@t
+  ^-  ?
+  =/  parts  (split:calendar id '-')
+  ?.  ?=([%gpt ^] parts)  |
+  =/  others
+    %-  silt
+    ^-  (list @t)
+    ~['image' 'audio' 'live' 'realtime' 'transcribe' 'tts' 'search' 'instruct']
+  !(lien `(list @t)`t.parts |=(part=@t (~(has in others) part)))
 ::
 ++  model-context
   |=  row=(map @t json)

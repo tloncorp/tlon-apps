@@ -214,6 +214,27 @@
 ++  test-a-catalog-without-rows-is-not-a-catalog
   =/  jon  (need (de:json:html '{"data":[]}'))
   (expect-eq !>(~) !>((mole |.((parse-model-catalog:hp jon)))))
+::  On OpenAI's API-key list, a conversation model is a gpt- model with no
+::  part of its name marking another kind; a part is compared whole.
+++  test-openai-api-key-conversation-models-are-gpt-models-of-no-other-kind
+  =/  taken=(list @t)
+    :~  'gpt-4.1'  'gpt-4.1-mini-2025-04-14'  'gpt-6.3-astra'  'gpt-5.3-codex'
+        'gpt-7-olive'
+    ==
+  =/  left=(list @t)
+    :~  'text-embedding-3-small'  'omni-moderation-latest'  'whisper-1'  'tts-1'
+        'dall-e-3'  'gpt-image-2.6-sunburst'  'gpt-4o-mini-tts'
+        'gpt-realtime-2.1-mini'  'gpt-live-1.2'  'gpt-audio-1.5'  'gpt-transcribe'
+        'gpt-4o-audio-preview'  'gpt-4o-search-preview'  'gpt-3.5-turbo-instruct'
+        'chat-latest'  'gpt'
+    ==
+  =/  judged
+    |=  ids=(list @t)
+    (turn ids |=(id=@t [id (openai-conversation-model:hp id)]))
+  ;:  weld
+    (expect-eq !>((turn taken |=(id=@t [id &]))) !>((judged taken)))
+    (expect-eq !>((turn left |=(id=@t [id |]))) !>((judged left)))
+  ==
 ::  The models OpenRouter's endpoint list names, each once.
 ++  test-an-endpoint-list-names-its-models
   =/  jon
