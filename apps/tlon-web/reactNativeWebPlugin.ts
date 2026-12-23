@@ -1,9 +1,11 @@
 // ref: https://github.com/Bram-dc/vite-plugin-react-native-web
+import type { EmojiMartData } from '@emoji-mart/data';
 import type { Plugin as ESBuildPlugin } from 'esbuild';
 // @ts-expect-error - flow-remove-types is not typed
 import flowRemoveTypes from 'flow-remove-types';
 import { existsSync } from 'fs';
 import fs from 'fs/promises';
+import { createRequire } from 'node:module';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { transformWithEsbuild } from 'vite';
@@ -12,6 +14,20 @@ import type { Plugin as VitePlugin } from 'vite';
 // import type { ViteReactNativeWebOptions } from '../types'
 
 const development = process.env.NODE_ENV === 'development';
+
+// Reactions and the unfiltered picker need only the default glyph for each id.
+const { emojis } = createRequire(import.meta.url)(
+  '@emoji-mart/data'
+) as EmojiMartData;
+const glyphs = Object.fromEntries(
+  Object.entries(emojis).map(([id, emoji]) => [id, emoji.skins[0].native])
+);
+const emojiSearchTerms = Object.fromEntries(
+  Object.entries(emojis).map(([id, { name, keywords }]) => [
+    id,
+    { name, keywords },
+  ])
+);
 
 const extensions = [
   '.web.mjs',
@@ -64,6 +80,8 @@ const reactNativeWeb = (
       // this is necessary for sqlocal and @tamagui/animations-moti to work
       global: 'globalThis',
       __DEV__: JSON.stringify(development),
+      __TLON_EMOJI_GLYPHS__: JSON.stringify(glyphs),
+      __TLON_EMOJI_TERMS__: JSON.stringify(emojiSearchTerms),
       'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV),
     },
     resolve: {
