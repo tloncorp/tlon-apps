@@ -145,6 +145,8 @@
   %-  eval-mare
   =/  m  (mare ,~)
   =/  old  *archive-9:prior
+  ::  Without a connection or recorded evidence the save can use %fleet-7.
+  =.  accounts.services.old  (my ~[['docs' t0:regular]])
   =/  base  previous.previous.previous.previous.previous.old
   =.  on.proactivity.primary.home.base  |
   =/  private  *state-11
@@ -167,6 +169,7 @@
   =/  db  previous.previous.previous.previous.previous.current
   =/  dm  head:(~(got by bots.home.db) ~nec)
   =/  live  head.bot:(~(got by shared.db) token:seat)
+  ;<  ~  bind:m  (ex-equal !>(services.current) !>(services.old))
   ;<  ~  bind:m  (ex-equal !>(on.proactivity.primary.home.db) !>(|))
   ;<  ~  bind:m  (ex-equal !>(wording.proactivity.dm) !>(`'My private reviewer'))
   ;<  ~  bind:m  (ex-equal !>(sessions.dm) !>(sessions.private))
