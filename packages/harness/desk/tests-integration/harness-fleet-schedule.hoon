@@ -19,6 +19,9 @@
   =.  model.defaults.bot  'fixture-model'
   =.  tools.defaults.bot  (grants-for:fleet spec | |)
   =/  db=archive:vf  *archive:vf
+  ::  Leave the primary timer idle so the alarm checks can detect a
+  ::  virtual wake incorrectly installed on the primary head.
+  =.  on.proactivity.primary.db  |
   =.  provider-keys.primary.db  (my ~[['openrouter' 'fixture-key']])
   =.  bots.db  (my ~[[~nec [spec bot]] [~bud [spec(moon ~bud, nickname 'Dusk') bot]]])
   db
