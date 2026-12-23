@@ -30,6 +30,10 @@
 ::
 ++  boot-with
   |=  [old=state-14:t gate=scry]
+  (boot-head old & gate)
+::
+++  boot-head
+  |=  [old=state-14:t head=? gate=scry]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now ~2026.10.1..00.00.10))
@@ -38,7 +42,7 @@
     |=  b=bowl
     %=  b  wex
       %-  ~(gas by wex.b)
-      :~  [[/head ~zod %harness] [& /hand-events]]
+      :~  [[/head ~zod %harness] [head /hand-events]]
           [[/activity ~zod %activity] [& /v6]]
       ==
     ==
@@ -152,6 +156,25 @@
   ;<  caz=(list card)  bind:m  (boot `~nec | &)
   ;<  ~  bind:m  (ex-equal !>((owners caz)) !>(~[~nec]))
   (ex-equal !>((leases caz)) !>(1))
+::
+++  test-an-offline-hand-takes-no-steward-lease
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  initial  (saved `~nec |)
+  ;<  disabled=(list card)  bind:m  (boot-head initial(enabled.policy |) & (leased & ~))
+  ;<  ~  bind:m  (ex-equal !>((owners disabled)) !>(`(list @p)`~))
+  ;<  ~  bind:m  (ex-equal !>((leases disabled)) !>(0))
+  ::  Even an unexpired lease from before disabling must not arm a renewal.
+  ;<  ~  bind:m  (set-scry-gate (leased & `~2026.10.1..00.15.10))
+  ;<  *  bind:m  (do-agent /command [~zod %harness] [%poke-ack ~])
+  ;<  wake=(unit @da)  bind:m  saved-wake
+  ;<  ~  bind:m  (ex-equal !>(wake) !>(`(unit @da)`~))
+  ::  An enabled hand still configures Steward at boot, but takes no lease
+  ::  until its head watch is live.
+  ;<  pending=(list card)  bind:m  (boot-head initial | (leased & ~))
+  ;<  ~  bind:m  (ex-equal !>((owners pending)) !>(~[~nec]))
+  (ex-equal !>((leases pending)) !>(0))
 ::
 ++  test-a-ship-without-steward-gets-no-steward-pokes
   %-  eval-mare
@@ -329,6 +352,29 @@
   ;<  *  bind:m  (do-agent /steward/gateway [~zod %steward] [%kick ~])
   ;<  caz=(list card)  bind:m  (do-agent /command [~zod %harness] [%poke-ack ~])
   (ex-equal !>((leases caz)) !>(1))
+::
+++  test-status-distinguishes-head-connection-from-lease-renewal
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  initial  (saved `~nec |)
+  ;<  *  bind:m  (boot-head initial(enabled.policy |) & (scries &))
+  ;<  ~  bind:m  (set-scry-gate (leased & `~2026.10.1..00.15.10))
+  ;<  off-cage=cage  bind:m  (got-peek /x/status)
+  =/  off  !<(json q.off-cage)
+  ?>  ?=(%o -.off)
+  ;<  ~  bind:m  (ex-equal !>((~(got by p.off) 'headConnected')) !>(`json`[%b &]))
+  ;<  ~  bind:m  (ex-equal !>((~(got by p.off) 'leaseRenewal')) !>(`json`~))
+  ;<  *  bind:m  (boot `~nec | &)
+  ;<  ~  bind:m  (set-scry-gate (leased & `~2026.10.1..00.15.10))
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
+  ;<  wake=(unit @da)  bind:m  saved-wake
+  ;<  on-cage=cage  bind:m  (got-peek /x/status)
+  =/  on  !<(json q.on-cage)
+  ?>  ?=(%o -.on)
+  %+  ex-equal
+    !>((~(got by p.on) 'leaseRenewal'))
+  !>(`json`[%s (scot %da (need wake))])
 ::
 ++  test-the-first-lease-ack-arms-its-renewal
   %-  eval-mare

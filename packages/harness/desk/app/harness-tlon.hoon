@@ -335,13 +335,14 @@
         ==
       =^  cards  state  finish:(schedule-at:engine | `renew.u.checked)
       [cards this]
-    =/  synced  sync-liveness:engine
-    =/  renew  lease-renewal:synced
+    =/  live  readiness:engine
+    =/  synced  (sync-liveness:engine online.live lease.live)
+    =/  renew  (renewal-at:synced lease.live)
     ::  A new claim or lease still needs its ack. Always recompute local deadlines.
     =.  checked
       ?.  &(?=(^ renew) =(cards.synced cards.engine))  ~
       `[now.bowl (need owner.policy.engine) u.renew]
-    =^  cards  state  finish:(schedule-at:synced !head-live:synced renew)
+    =^  cards  state  finish:(schedule-at:synced &(enabled.policy.synced !ready.live) renew)
     [cards this]
   ::
   ++  on-arvo
@@ -442,7 +443,7 @@
   state(cuts (~(put by cuts) u.owner.policy now.bowl))
 ::  +abet: schedule maintenance and return the cards in dispatch order
 ::
-++  abet  finish:schedule:sync-liveness
+++  abet  finish:(schedule-with &)
 ::
 ++  finish
   =/  engine  cor
@@ -471,12 +472,12 @@
   ==
 ::
 ++  sync-liveness
+  |=  [online=? lease=(unit @da)]
   ^+  cor
   ::  The in-ship hand publishes readiness and its bot-info claim through
   ::  Contacts; the native subscriptions determine readiness. It also holds
   ::  Steward's gateway lease.
-  =/  online  &(enabled.policy watching head-live)
-  =?  cor  online  hold-steward-lease
+  =?  cor  online  (hold-steward-lease lease)
   =.  cor  watch-steward
   =/  effect  (mole |.((claims:messenger online)))
   ?~  effect  cor
@@ -539,19 +540,26 @@
     ==
   ?:  (lien cards |=(=card =(card configure)))  cor
   (emit configure)
-::  Renew the Steward lease before it expires, while the hand is online.
+::  Status and maintenance agree on when to read the lease. A live
+::  head needs no retry even when Activity is down.
 ::
-++  lease-renewal
+++  readiness
+  ^-  [ready=? online=? lease=(unit @da)]
+  =/  ready  &(enabled.policy head-live)
+  =/  online  &(ready watching)
+  [ready online ?:(online steward-lease ~)]
+::
+++  renewal-at
+  |=  lease=(unit @da)
   ^-  (unit @da)
-  =/  lease  ?:(&(enabled.policy watching head-live) steward-lease ~)
   ?~  lease  ~
   =/  at  (sub u.lease (min u.lease ~m5))
   ?.  (gth at now.bowl)  ~
   `at
 ::
 ++  hold-steward-lease
+  |=  lease=(unit @da)
   ^+  cor
-  =/  lease  steward-lease
   ?~  lease  cor
   ?:  (gth u.lease (add now.bowl ~m5))  cor
   ::  The owner goes with the lease, so a Steward that starts after this hand
@@ -1631,7 +1639,16 @@
   cor(wake ~)
 ::
 ++  schedule
-  (schedule-at &(enabled.policy !head-live) lease-renewal)
+  (schedule-with |)
+::  A lease poke takes effect after this callback. Its ack reads the new
+::  expiry, so liveness and scheduling can share this callback's reading.
+::
+++  schedule-with
+  |=  sync=?
+  ^+  cor
+  =/  live  readiness
+  =?  cor  sync  (sync-liveness online.live lease.live)
+  (schedule-at &(enabled.policy !ready.live) (renewal-at lease.live))
 ::  +schedule-local: arm maintenance from local state alone, without scrying
 ::
 ++  schedule-local
@@ -1690,7 +1707,8 @@
 ::
 ++  status
   ^-  json
-  =/  head-watch  (~(get by wex.bowl) /head our.bowl %harness)
+  =/  live  readiness
+  =/  renew  (renewal-at lease.live)
   %-  pairs:enjs:format
   :~  ['policy' (policy-json:p policy)]
       ['revision' %s (revision:permissions policy epoch)]
@@ -1701,13 +1719,13 @@
       ==
       ['siblingMoonOwners' %b sibling-moon-owners]
       ['connected' %b watching]
-      ['headConnected' %b &(head-live ?~(head-watch | acked.u.head-watch))]
+      ['headConnected' %b ?:(enabled.policy ready.live head-live)]
       ['publicationsConnected' %b publications-connected]
       ['deliveryMode' %s 'events']
       ['lens' lens-status]
       ['automationHeld' %b held]
       ['maintenanceWake' ?~(wake ~ [%s (scot %da u.wake)])]
-      ['leaseRenewal' =/(renew lease-renewal ?~(renew ~ [%s (scot %da u.renew)]))]
+      ['leaseRenewal' ?~(renew ~ [%s (scot %da u.renew)])]
       ['error' %s error]
       ['pending' (numb:enjs:format ~(wyt by jobs))]
       ['delivering' (numb:enjs:format ~(wyt by deliveries))]
