@@ -943,12 +943,13 @@ export class Urbit {
    * @param json The data to send
    */
   async poke<T>(params: PokeInterface<T>): Promise<number> {
-    const { app, mark, json, ship, onSuccess, onError } = {
+    const { app, mark, json, ship, signal, onSuccess, onError } = {
       onSuccess: () => {},
       onError: () => {},
       ship: desig(this.nodeId ?? ''),
       ...params,
     };
+    if (signal?.aborted) throw signal.reason ?? new Error('Request aborted');
 
     if (this.lastEventId === 0) {
       this.emit('status-update', { status: 'opening' });
@@ -966,11 +967,16 @@ export class Urbit {
     return new Promise((resolve, reject) => {
       const cleanup = () => {
         clearTimeout(ackTimer);
+        signal?.removeEventListener('abort', abort);
         // A reset reuses numeric ids while old PUTs can still finish. Only
         // remove this poke, not a replacement that now occupies its slot.
         if (this.outstandingPokes.get(message.id) === entry) {
           this.outstandingPokes.delete(message.id);
         }
+      };
+      const abort = () => {
+        cleanup();
+        reject(signal?.reason ?? new Error('Request aborted'));
       };
       const entry: PokeHandlers = {
         onSuccess: () => {
@@ -992,6 +998,7 @@ export class Urbit {
         onError(err);
         reject(err);
       }, DEFAULT_POKE_ACK_TIMEOUT);
+      signal?.addEventListener('abort', abort, { once: true });
 
       this.sendJSONtoChannel(message).catch((err) => {
         cleanup();

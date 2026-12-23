@@ -1,6 +1,12 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
+import {
+  internalConfigureClient,
+  internalRemoveClient,
+  subscribe,
+} from '../client/urbit';
 import { Urbit } from '../http-api/Urbit';
+import { ChannelPutError } from '../http-api';
 import type { SubscriptionRequestInterface } from '../http-api';
 
 type ClientState = {
@@ -191,3 +197,46 @@ test('a reset during an unsubscribe PUT does not replay the subscription', async
   await vi.advanceTimersByTimeAsync(0);
   expect(state.outstandingSubscriptions.size).toBe(0);
 });
+
+test.each([
+  ['a channel identity mismatch', 403],
+  ['any other failure', 500],
+])(
+  'a one-shot watch whose request fails with %s is not sent again',
+  async (_, status) => {
+    vi.useFakeTimers();
+    const fetch = vi.fn(
+      async (_url: unknown, options?: RequestInit) =>
+        new Response(null, { status: options?.method === 'PUT' ? status : 204 })
+    );
+    const client = new Urbit(
+      'http://example.test',
+      undefined,
+      undefined,
+      fetch
+    );
+    (client as any).sseClientInitialized = true;
+    internalConfigureClient({
+      shipName: '~zod',
+      shipUrl: client.url,
+      client,
+      getCode: async () => 'code',
+    });
+    const channel = client.channelId;
+    try {
+      await expect(
+        subscribe({ app: 'a', path: '/once' }, () => {}, undefined, {
+          oneShot: true,
+        })
+      ).rejects.toBeInstanceOf(ChannelPutError);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(
+        fetch.mock.calls.filter(([, options]) => options?.method === 'PUT')
+      ).toHaveLength(1);
+      // A refused identity still gets a fresh channel for what comes next.
+      expect(client.channelId !== channel).toBe(status === 403);
+    } finally {
+      internalRemoveClient();
+    }
+  }
+);
