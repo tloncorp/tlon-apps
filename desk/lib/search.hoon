@@ -284,6 +284,7 @@
     ?~  id=(~(get by by-tid.ix) tid)  ix
     =.  docs.ix    (~(del by docs.ix) u.id)
     =.  by-tid.ix  (~(del by by-tid.ix) tid)
+    =.  live.ix    (dec live.ix)
     =?  ix  =(~ docs.ix)
       ix(terms ~, grams ~, dead 0)
     =?  dead.ix  ?=(^ docs.ix)
@@ -356,6 +357,7 @@
       |=(k=key:v1:se !(~(has by terms.ix) k))
     =/  id=did:v1:se  next.ix
     =.  next.ix  +(next.ix)
+    =.  live.ix  +(live.ix)
     =/  =meta:v1:se
       [target.entry author.entry time.entry group.entry]
     =.  docs.ix    (~(put by docs.ix) id meta)

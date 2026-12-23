@@ -201,7 +201,7 @@
   ^-  ?
   ?&  ?=(~ sweep)
       (gte dead.index sweep-min-dead)
-      (gth (mul 5 dead.index) ~(wyt by docs.index))
+      (gth (mul 5 dead.index) live.index)
   ==
 ::  +arm: schedule a drain, unless one is already scheduled
 ::
@@ -391,7 +391,7 @@
   ::
       [%x %v1 %status ~]
     =/  =status:v1:se
-      :*  ~(wyt by docs.index)
+      :*  live.index
           ~(wyt by terms.index)
           :(add pending (lent frontiers) (lent paused) ~(wyt in unseeded))
           last-indexed

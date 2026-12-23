@@ -107,6 +107,7 @@
 ::
 +$  index
   $:  next=did
+      live=@ud
       dead=@ud
       terms=(map key postings)
       grams=(jug gram key)
