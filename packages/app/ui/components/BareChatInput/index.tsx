@@ -48,6 +48,7 @@ import {
 } from 'react';
 import {
   Keyboard,
+  type LayoutChangeEvent,
   Platform,
   type TextInputInstance,
   type TextInputSelectionChangeEvent,
@@ -77,6 +78,7 @@ import {
   MessageInputContainer,
   MessageInputProps,
 } from '../MessageInput/MessageInputBase';
+import { ComposerModelTrigger } from '../MessageInput/ComposerModelTrigger';
 import { hydrateEditPost } from '../MessageInput/helpers';
 import { type SlashCommandController } from '../SlashCommandPopup';
 import type { DraftInputHandle } from '../draftInputs/shared';
@@ -328,6 +330,7 @@ function BareChatInput(
     slashCommandManifest,
     beforeSend,
     sendPostFromDraft,
+    modelTrigger,
   }: MessageInputProps,
   ref: ForwardedRef<DraftInputHandle>
 ) {
@@ -401,6 +404,14 @@ function BareChatInput(
     [registerSentMessageShown]
   );
   const [inputHeight, setInputHeight] = useState(initialHeight);
+  const [modelCaptionHeight, setModelCaptionHeight] = useState(0);
+  const [contentHeight, setContentHeight] = useState(0);
+  const shownModelTrigger = editingPost ? undefined : modelTrigger;
+  const handleContentLayout = useCallback(
+    (event: LayoutChangeEvent) =>
+      setContentHeight(event.nativeEvent.layout.height),
+    []
+  );
   const [sendError, setSendError] = useState(false);
   const [initializedDraft, setInitializedDraft] = useState<{
     getDraft: MessageInputProps['getDraft'];
@@ -1632,8 +1643,17 @@ function BareChatInput(
       onPressEdit={handleEdit}
       goBack={goBack}
       contentBackgroundColor={backgroundColor}
+      modelCaptionHeight={shownModelTrigger ? modelCaptionHeight : 0}
+      // One line of text and the caption, with nothing above them: the
+      // controls center on the input, as they sit when there is no caption.
+      centerControls={
+        Boolean(shownModelTrigger) &&
+        contentHeight > 0 &&
+        contentHeight <= minimumInputHeight + modelCaptionHeight + 1
+      }
     >
       <YStack
+        onLayout={shownModelTrigger ? handleContentLayout : undefined}
         flex={1}
         paddingHorizontal={paddingHorizontal}
         maxHeight={maxInputHeight}
@@ -1758,6 +1778,14 @@ function BareChatInput(
               </View>
             )}
         </AnimatedInputHeight>
+        {shownModelTrigger ? (
+          // Outside AnimatedInputHeight, which holds and snaps the input's
+          // height around a send.
+          <ComposerModelTrigger
+            {...shownModelTrigger}
+            onHeightChange={setModelCaptionHeight}
+          />
+        ) : null}
       </YStack>
     </MessageInputContainer>
   );
