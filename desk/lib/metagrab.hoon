@@ -215,7 +215,8 @@
   ::TODO  or split url by / ? but that might break on query params...
   =+  b=(need (de-purl:html base))
   =+  u=(trip url)
-  =.  p.q.b  ~  ::  never preserve file extension
+  =/  ext  p.q.b
+  =.  p.q.b  ~  ::  never preserve file extension, except below
   =.    r.b  ~  ::  never preserve query params
   ::  arbitrary protocol
   ::
@@ -257,6 +258,10 @@
     ::  query params
     ::
       [%'?' *]
+    ::  a bare query keeps the base's file, extension and all. after ./ or
+    ::  ../ the base is now a directory, so it keeps that trailing slash.
+    ::
+    =.  b  ?:(rel b(q.q (snoc q.q.b %$)) b(p.q ext))
     (cat 3 (crip (en-purl:html b)) (crip u))
   ::
     ::  generic relative
