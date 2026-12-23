@@ -82,9 +82,25 @@
       knowledge=state:memory-types
       owner-timezone=(unit @t)
   ==
+::  A local catalog read waiting on its provider: the provider and the
+::  credential it lists through, the session's current model there, which
+::  a cut listing keeps, whether zero data retention applies, when the read
+::  expires, each of its two reads once it has returned, and the wire its
+::  listing request last went out on.
+::
++$  catalog-read
+  $:  provider=@t
+      credential=@t
+      current=(unit @t)
+      zdr=?
+      deadline=@da
+      models=(unit (list catalog-entry:h))
+      eligible=(unit (set @t))
+      sent=(unit wire)
+  ==
 ::  The hand index, browser frames, running Tlon turns' references, inputs
-::  whose images a provider refused and trace clocks are transient.
-::  +on-save keeps only the current-state.
+::  whose images a provider refused, trace clocks and catalog reads are
+::  transient. +on-save keeps only the current-state.
 ::
 +$  live-state
   $:  current-state
@@ -100,6 +116,7 @@
       binding-count=@ud
       codex-catalog=(unit [expires=@da url=@t])
       codex-refresh=(unit [dest=wire at=@da])
+      catalog-reads=(map @t catalog-read)
   ==
 --
 %-  agent:dbug
@@ -236,6 +253,11 @@
           ==
         =.  trace-clocks  (dispatched:observe trace-clocks cards)
         =^  cards  codex-refresh  (arm-codex-lookups:hc cards)
+        ::  Login renewal can hold a listing or rename its wire, so a read's
+        ::  wire is taken from the cards as they leave: before renewal, the
+        ::  one a held request waits under, then the one it goes out on.
+        =?  catalog-reads  !=(~ catalog-reads)
+          (catalog-sent:hc (weld -.result cards))
         [(dispatch:observe bowl (weld cards spans)) this]
   ::
       install
@@ -259,6 +281,7 @@
         =.  browser-images  ~
         =.  codex-catalog  ~
         =.  codex-refresh  ~
+        =.  catalog-reads  ~
         =.  model-checks  ~
         =.  trace-clocks  ~
         =.  schedule-delays  ~
@@ -327,6 +350,14 @@
         ::  The schedule feed is served on /v2 only. A subscriber to /v1, the
         ::  hand as an earlier release left it, is kicked and watches again.
         =.  base  (snoc base [%give %kick ~[/v1/schedule-events] ~])
+        ::  A catalog read did not survive the load, so its watcher is told
+        ::  now rather than left to wait.
+        =/  reads=(list path)
+          %+  murn  ~(val by sup.bowl)
+          |=  [* =path]
+          ^-  (unit ^path)
+          ?.(?=([%model-catalogs @ ~] path) ~ `path)
+        =?  base  ?=(^ reads)  (snoc base [%give %kick ~(tap in (silt reads)) ~])
         =?  base  ?=(^ pending.workspace-notes)
           =/  rid  (request-id:notes-lib u.pending.workspace-notes)
           %+  snoc
@@ -486,6 +517,10 @@
         :_  this(state new.handled)
         %+  snoc  cards.handled
         [%give %fact ~[/model-edits/[id.request]] %noun !>(result.handled)]
+          %harness-catalog
+        ?>  =(src.bowl our.bowl)
+        =^  cards  state  (catalog-ask:hc !<(catalog-request:h vase))
+        [cards this]
           %harness-tool
         ?>  =(src.bowl our.bowl)
         =/  request  !<(tool-request:adapter vase)
@@ -569,6 +604,7 @@
       [%hands @ ~]  `this
       [%crons @ ~]  `this
       [%model-edits @ ~]  `this
+      [%model-catalogs @ ~]  `this
       [%hosted @ ~]  `this
       [%tools @ ~]  `this
     ==
@@ -1061,6 +1097,10 @@
                 !(~(has by model-requests) (slav %ud i.t.dest))
             ==
           [~[cleanup] this]
+        ?:  ?&  ?=([%models %catalog @ ~] dest)
+                !(catalog-fetching:hc i.t.t.dest)
+            ==
+          [~[cleanup] this]
         [~[cleanup (codex-card:hc dest url)] this]
       ::
           [?(%models %model-context) %codex-catalog @ @ *]
@@ -1079,6 +1119,8 @@
                 (version-rejected:auth client-response.sign)
             ==
             `[expires.u.codex-catalog device-models:auth]
+          ?:  &(?=([%models %catalog @ ~] dest) !(catalog-fetching:hc i.t.t.dest))
+            `this
           [~[(model-list-card:hc dest 'openai-device' device-models:auth)] this]
         request-response(wire dest)
       ::
@@ -1091,6 +1133,21 @@
           ?([%models ?(%list %check) @ @ @ @ @ ~] [%models ?(%check %direct) @ @ @ @ ~])
         ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
         =^  cards  state  (models-response:hc t.wire client-response.sign)
+        [cards this]
+      ::
+          [%models %catalog @ ~]
+        ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
+        =^  cards  state  (catalog-listed:hc i.t.t.wire client-response.sign)
+        [cards this]
+      ::
+          [%catalog-eligible @ ~]
+        ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
+        =^  cards  state  (catalog-eligible:hc i.t.wire client-response.sign)
+        [cards this]
+      ::
+          [%catalog-deadline @ @ ~]
+        ?.  ?=([%behn %wake *] sign)  (on-arvo:def wire sign)
+        =^  cards  state  (catalog-expired:hc i.t.wire (slav %da i.t.t.wire))
         [cards this]
       ::
           [%model-context @ @ ~]
@@ -4606,6 +4663,9 @@
   ?:  ?=(?([%models ?(%list %check) @ @ @ @ @ ~] [%models ?(%check %direct) @ @ @ @ ~]) wire)
     =^  delivered  state  (deliver-models t.wire [%| message])
     $(failed t.failed, cards (weld cards delivered))
+  ?:  ?=([%models %catalog @ ~] wire)
+    =^  ended  state  (catalog-unsent i.t.t.wire message)
+    $(failed t.failed, cards (weld cards ended))
   ?.  ?=([%llm @ @ @ ~] wire)  $(failed t.failed)
   =/  sid=session-id:h  i.t.wire
   =/  request-id  (slav %ud i.t.t.wire)
@@ -6237,18 +6297,255 @@
 ++  catalog-ids
   |=  response=client-response:iris
   ^-  (each (list @t) @t)
+  =/  body  (catalog-body response)
+  ?:  ?=(%| -.body)  [%| p.body]
+  =/  parsed  (mole |.((parse-model-list:hp p.body)))
+  ?~  parsed  [%| catalog-invalid]
+  [%& (turn u.parsed |=(model=model-info:hp id.model))]
+::
+++  catalog-invalid  'the response was not a model catalog'
+::  A provider's finished response as JSON, or why it is not.
+::
+++  catalog-body
+  |=  response=client-response:iris
+  ^-  (each json @t)
   ?:  ?=(%cancel -.response)  [%| 'the request was cancelled']
   ?>  ?=(%finished -.response)
   =/  status  status-code.response-header.response
   ?.  &((gte status 200) (lth status 300))  [%| (cat 3 'HTTP ' (crip (a-co:co status)))]
-  =/  invalid  'the response was not a model catalog'
-  ?~  full-file.response  [%| invalid]
+  ?~  full-file.response  [%| catalog-invalid]
   ?:  (gth p.data.u.full-file.response 16.777.216)  [%| 'the response was too large']
   =/  body  (de:json:html q.data.u.full-file.response)
-  ?~  body  [%| invalid]
-  =/  parsed  (mole |.((parse-model-list:hp u.body)))
-  ?~  parsed  [%| invalid]
-  [%& (turn u.parsed |=(model=model-info:hp id.model))]
+  ?~  body  [%| catalog-invalid]
+  [%& u.body]
+::
+::  Catalog reads: a local request for what a session can be switched to,
+::  answered at once, or for one provider's models, answered when the
+::  provider's list returns. Each read is held until then, at most
+::  +catalog-cap at a time and for 20 seconds; what is still out when one
+::  fails or expires is cancelled, and a response for a read that has
+::  ended is ignored.
+::
+++  catalog-cap  8
+++  catalog-limit  1.024
+++  eligible-url  'https://openrouter.ai/api/v1/endpoints/zdr'
+::
+++  catalog-answer
+  |=  [id=@t result=(each model-catalog:h @t)]
+  ^-  card
+  [%give %fact ~[/model-catalogs/[id]] %noun !>(result)]
+::  The session's view with the settings its next turn would use, which a
+::  model change also starts from, not those of a turn under way; and
+::  whether its source requires zero data retention. The defaults' for none.
+::
+++  catalog-view
+  |=  sid=(unit session-id:h)
+  ^-  [view:h ?]
+  =/  none  [(resolve-view:hs (play:hl ~) defaults) |]
+  ?~  sid  none
+  =/  session  (~(get by sessions) u.sid)
+  ?~  session  none
+  [(resolve-with:hs (play:hl log.u.session) (base u.sid) ~) (source-zdr u.sid log.u.session)]
+::  +catalog-ask: a provider is offered, and listed, when /models <provider>
+::  all would list it in the session with no turn under way: each is asked
+::  as that command, so a provider of more than one word is refused as the
+::  command refuses it.
+::  Under zero data retention only OpenRouter passes, and its models are
+::  kept only when OpenRouter's list of endpoints that meet it names them.
+::  That list is public, so it is read with no credential.
+::
+++  catalog-ask
+  |=  request=catalog-request:h
+  ^-  (quip card _state)
+  =*  id  id.request
+  ::  An answer on the id's path would reach the original's watcher.
+  ?:  (~(has by catalog-reads) id)
+    ~|('A read with this id is already under way.' !!)
+  =/  [=view:h source=?]  (catalog-view sid.request)
+  =/  zdr  |(zdr.own.view zdr.defaults source)
+  =/  listing
+    |=  provider=@t
+    (models-request:command (cat 3 provider ' all') view defaults source credential-saved)
+  ?-    -.inquiry.request
+      %providers
+    =/  names  (skim listable:command |=(name=@t =(%& -:(listing name))))
+    [~[(catalog-answer id [%& %providers names zdr])] state]
+  ::
+      %models
+    =/  checked  (listing provider.inquiry.request)
+    ?:  ?=(%| -.checked)  [~[(catalog-answer id [%| p.checked])] state]
+    =/  provider  provider.p.checked
+    ?:  (gte ~(wyt by catalog-reads) catalog-cap)
+      :_  state
+      ~[(catalog-answer id [%| 'The bot is loading too many model lists. Try again shortly.'])]
+    =/  credential  credential.p.checked
+    =/  current=(unit @t)
+      =/  named  (named:routing url.config.view model.config.view)
+      ?.(=(provider provider.named) ~ `model.named)
+    =/  deadline  (add now.bowl ~s20)
+    =.  catalog-reads
+      (~(put by catalog-reads) id [provider credential current zdr deadline ~ ~ ~])
+    =/  url  (need (endpoint:model-context credential))
+    =/  eligibility=(list card)
+      ?.  zdr  ~
+      :_  ~
+      :*  %pass  /catalog-eligible/[id]  %arvo  %i  %request
+          [%'GET' eligible-url ~[['accept' 'application/json']] ~]  [0 3]
+      ==
+    :_  state
+    %+  weld  (model-list-cards /models/catalog/[id] credential url)
+    %+  snoc  eligibility
+    [%pass /catalog-deadline/[id]/(scot %da deadline) %arvo %b %wait deadline]
+  ==
+::  Whether read .id still waits on its provider's list.
+::
+++  catalog-fetching
+  |=  id=@t
+  ^-  ?
+  =/  read  (~(get by catalog-reads) id)
+  &(?=(^ read) ?=(~ models.u.read))
+::
+++  catalog-listed
+  |=  [id=@t response=client-response:iris]
+  ^-  (quip card _state)
+  ?:  ?=(%progress -.response)  `state
+  =/  read  (~(get by catalog-reads) id)
+  ?~  read  `state
+  ?^  models.u.read  `state
+  =/  body  (catalog-body response)
+  =/  parsed=(each (list catalog-entry:h) @t)
+    ?:  ?=(%| -.body)  [%| p.body]
+    =/  rows  (mole |.((parse-model-catalog:hp p.body)))
+    ?~(rows [%| catalog-invalid] [%& u.rows])
+  ?:  ?=(%| -.parsed)  (catalog-end id u.read(models `~) [%| p.parsed])
+  (catalog-settle id u.read(models `p.parsed))
+::
+++  catalog-eligible
+  |=  [id=@t response=client-response:iris]
+  ^-  (quip card _state)
+  ?:  ?=(%progress -.response)  `state
+  =/  read  (~(get by catalog-reads) id)
+  ?~  read  `state
+  ?^  eligible.u.read  `state
+  =/  body  (catalog-body response)
+  =/  parsed=(each (set @t) @t)
+    ?:  ?=(%| -.body)  [%| p.body]
+    =/  ids  (mole |.((parse-eligible-models:hp p.body)))
+    ?~(ids [%| 'unexpected response format'] [%& u.ids])
+  ?:  ?=(%| -.parsed)
+    %^  catalog-end  id  u.read(eligible `~)
+    :-  %|
+    %+  rap  3
+    ~['could not verify zero data retention models (' p.parsed ')']
+  (catalog-settle id u.read(eligible `p.parsed))
+::  A read whose listing the login renewal refused never went out.
+::
+++  catalog-unsent
+  |=  [id=@t reason=@t]
+  ^-  (quip card _state)
+  =/  read  (~(get by catalog-reads) id)
+  ?~  read  `state
+  (catalog-end id u.read(models `~) [%| reason])
+::
+++  catalog-expired
+  |=  [id=@t at=@da]
+  ^-  (quip card _state)
+  =/  read  (~(get by catalog-reads) id)
+  ?~  read  `state
+  ?.  =(at deadline.u.read)  `state
+  (catalog-end id u.read [%| 'timed out'])
+::  Answer .read once both of its reads are in: the language models /model
+::  would take; by an OpenAI API key, whose list says nothing of what a
+::  model does, only conversation models (+openai-conversation-model:hp)
+::  and the session's current model; those that meet zero data retention
+::  when it applies; cut.
+::
+++  catalog-settle
+  |=  [id=@t read=catalog-read]
+  ^-  (quip card _state)
+  ?:  |(?=(~ models.read) &(zdr.read ?=(~ eligible.read)))
+    =.  catalog-reads  (~(put by catalog-reads) id read)
+    `state
+  =/  listed  (skim (fall models.read ~) |=(entry=catalog-entry:h (selectable:command id.entry)))
+  =?  listed  =('openai' credential.read)
+    %+  skim  listed
+    |=  entry=catalog-entry:h
+    |(=(`id.entry current.read) (openai-conversation-model:hp id.entry))
+  =?  listed  zdr.read
+    =/  eligible  (fall eligible.read ~)
+    (skim listed |=(entry=catalog-entry:h (~(has in eligible) id.entry)))
+  =/  [kept=(list catalog-entry:h) partial=?]  (catalog-cut listed current.read)
+  (catalog-end id read [%& %models provider.read kept partial zdr.read])
+::  Over +catalog-limit, the first models in the provider's order, with the
+::  session's current model last in place of the one before it when it
+::  would be cut.
+::
+++  catalog-cut
+  |=  [listed=(list catalog-entry:h) current=(unit @t)]
+  ^-  [(list catalog-entry:h) ?]
+  ?:  (lte (lent listed) catalog-limit)  [listed |]
+  =/  kept  (scag catalog-limit listed)
+  ?~  current  [kept &]
+  ?:  (lien kept |=(entry=catalog-entry:h =(id.entry u.current)))  [kept &]
+  =/  mine
+    (skim (slag catalog-limit listed) |=(entry=catalog-entry:h =(id.entry u.current)))
+  ?~  mine  [kept &]
+  [(snoc (scag (dec catalog-limit) listed) i.mine) &]
+::  End .read with .result, a failure as /models words it, and cancel its
+::  timer and what it still has out.
+::
+++  catalog-end
+  |=  [id=@t read=catalog-read result=(each model-catalog:h @t)]
+  ^-  (quip card _state)
+  =.  catalog-reads  (~(del by catalog-reads) id)
+  =/  answer=(each model-catalog:h @t)
+    ?:  ?=(%& -.result)  result
+    [%| (models-failure:command provider.read p.result)]
+  =/  cancels=(list card)
+    (turn (catalog-out id read) |=(=wire [%pass wire %arvo %i %cancel-request ~]))
+  =?  cancels  ?=(%| -.result)
+    :_  cancels
+    %^  local-log:observe  bowl  %warn
+    ['harness.models.catalog-failed' ~[['provider' %s provider.read] ['reason' %s p.result]]]
+  :_  state
+  :*  (catalog-answer id answer)
+      [%pass /catalog-deadline/[id]/(scot %da deadline.read) %arvo %b %rest deadline.read]
+      cancels
+  ==
+::  The wires .read still has a request out on: its listing's, unless it
+::  returned, and its eligibility list's. A sign-in's release lookup is not
+::  one: it ends on its own timer, and its answer finds no read.
+::
+++  catalog-out
+  |=  [id=@t read=catalog-read]
+  ^-  (list wire)
+  %+  weld
+    ^-  (list wire)
+    ?^  models.read  ~
+    ?~(sent.read ~ ~[u.sent.read])
+  ^-  (list wire)
+  ?.  &(zdr.read ?=(~ eligible.read))  ~
+  ~[/catalog-eligible/[id]]
+::  .catalog-reads with each listing request among .cards as the wire its
+::  read's listing last went out on.
+::
+++  catalog-sent
+  |=  cards=(list card)
+  ^+  catalog-reads
+  =/  reads  catalog-reads
+  |-
+  ?~  cards  reads
+  =/  hit=(unit [id=@t =wire])
+    =*  card  i.cards
+    ?.  ?=([%pass * %arvo %i %request *] card)  ~
+    ?+  p.card  ~
+      [%models %catalog @ ~]  `[i.t.t.p.card p.card]
+      [%models %codex-catalog @ @ %catalog @ ~]  `[i.t.t.t.t.t.p.card p.card]
+    ==
+  =/  read  ?~(hit ~ (~(get by reads) id.u.hit))
+  ?~  read  $(cards t.cards)
+  ?>  ?=(^ hit)
+  $(cards t.cards, reads (~(put by reads) id.u.hit u.read(sent `wire.u.hit)))
 ::  Queue a catalog's reply, a /model name's verdict, or the catalog's
 ::  failure as an input of the hand that heard the command, unless the
 ::  command's record or conversation is gone or a /stop came after it.

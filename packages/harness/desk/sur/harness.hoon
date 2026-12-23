@@ -107,6 +107,25 @@
 ::
 +$  model-edit  $%([%set =model-choice] [%clear ~])
 +$  model-request  [id=@t sid=session-id edit=model-edit]
+::  A local request for what a session can be switched to, or for one
+::  provider's models, answered with an (each model-catalog @t) on
+::  /model-catalogs/<id>: the answer, or why there is none. With no
+::  session, or one the head does not have, the defaults apply.
+::
++$  catalog-inquiry  $%([%providers ~] [%models provider=@t])
++$  catalog-request  [id=@t sid=(unit session-id) inquiry=catalog-inquiry]
+::  A listed model, with its price per token as the provider writes it.
+::
++$  catalog-entry  [id=@t name=@t price=(unit [prompt=@t completion=@t])]
+::  %providers: those /models <provider> would list in the session, and
+::  whether zero data retention applies to it. %models: in the provider's
+::  order; .partial when some were cut to stay under the cap, .zdr when
+::  only models that meet zero data retention are listed.
+::
++$  model-catalog
+  $%  [%providers providers=(list @t) zdr=?]
+      [%models provider=@t models=(list catalog-entry) partial=? zdr=?]
+  ==
 +$  hosted-preset  [primary=@t fallbacks=(list model-choice)]
 +$  model-contexts  (map @t [identity=@uvH windows=(map @t @ud)])
 ::  Remote, stateless Streamable HTTP MCP server. Headers are held in

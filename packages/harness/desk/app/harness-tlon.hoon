@@ -61,9 +61,10 @@
 =|  heartbeat-wake=(unit @da)
 ::  A successful liveness check can serve the local callbacks of one event.
 =|  checked=(unit [at=@da owner=@p renew=@da])
-::  Whether this load reported that Steward refused the models feed. An
-::  older Steward refuses it on every retry.
+::  Whether this load reported that Steward refused the models feed, or
+::  the model catalog feed. An older Steward refuses them on every retry.
 =|  models-refused=$~(| ?)
+=|  catalog-refused=$~(| ?)
 =|  state-14:t
 =*  state  -
 ^-  agent:gall
@@ -83,6 +84,7 @@
         =.  heartbeat-wake  ~
         =.  models-refused  |
         =.  checked  ~
+        =.  catalog-refused  |
         =?  watching  !enabled.policy  |
         =/  engine  (retire-dropped:cor dropped)
         =^  cards  state
@@ -237,7 +239,7 @@
     ::  refuses the list, is reported once per load, not every heartbeat.
     ?:  ?|  ?=(?([%claims ~] [%steward ?(%lease %project %finalize) ~]) wire)
             ?=([%steward %commands ?(%boot %beat) ~] wire)
-            ?=([%steward %models ?(%project %finalize) ~] wire)
+            ?=([%steward %models ?(%project %finalize %reply) ~] wire)
         ==
       ?^  error=?:(?=(%poke-ack -.sign) p.sign ~)
         ?:  =(/steward/commands/beat wire)  `this
@@ -252,6 +254,7 @@
             [%steward %finalize ~]  'steward_finalize'
             [%steward %commands %boot ~]  'steward_commands'
             [%steward %models %finalize ~]  'steward_models_finalize'
+            [%steward %models %reply ~]  'steward_models_reply'
           ==
         [(dispatch:observe bowl ~[(adapter-rejected:observe bowl hook)]) this]
       ?.  =(/steward/lease wire)  `this
@@ -297,6 +300,13 @@
       %-  (slog 'harness-tlon: steward models feed refused' u.p.sign)
       :-  (dispatch:observe bowl ~[(adapter-rejected:observe bowl 'steward_models')])
       this(models-refused &)
+    ::  The model catalog feed's ack, as the models feed's.
+    ?:  &(=(/steward/models/catalog wire) ?=(%watch-ack -.sign))
+      ?~  p.sign  `this
+      ?:  catalog-refused  `this
+      %-  (slog 'harness-tlon: steward model catalog feed refused' u.p.sign)
+      :-  (dispatch:observe bowl ~[(adapter-rejected:observe bowl 'steward_model_catalog')])
+      this(catalog-refused &)
     ::  Only the watch's ack builds effects: it is how a Steward that starts
     ::  late gets the owner and the lease. Steward gives a fact in answer to
     ::  the lease poke, so a fact that took the lease would poke without end.
@@ -457,6 +467,7 @@
     [%steward %finalize ~]   'harness-tlon: steward edit answer refused'
     [%steward %commands %boot ~]  'harness-tlon: steward command list refused'
     [%steward %models %finalize ~]  'harness-tlon: steward model answer refused'
+    [%steward %models %reply ~]  'harness-tlon: steward model catalog answer refused'
   ==
 ::
 ++  sync-liveness
@@ -1189,30 +1200,39 @@
 ::  that stops being the owner is sent nothing more.
 ::
 ++  models-feed  `wire`/steward/models/feed
+::  The owner's reads of the bot's model catalog come on a feed of their
+::  own, watched and left with the models feed.
+::
+++  catalog-feed  `wire`/steward/models/catalog
 ::
 ++  watch-models
   ^+  cor
   ?:  =(~ owner.policy)  cor
   ?.  steward-running  cor
-  (watch-once models-feed %steward /v1/models/harness)
+  =.  cor  (watch-once models-feed %steward /v1/models/harness)
+  (watch-once catalog-feed %steward /v1/models/catalog/harness)
 ::
 ++  leave-models
   ^+  cor
+  =?  cor  (~(has by wex.bowl) catalog-feed our.bowl %steward)
+    (emit [%pass catalog-feed %agent [our.bowl %steward] %leave ~])
   ?.  (~(has by wex.bowl) models-feed our.bowl %steward)  cor
   (emit [%pass models-feed %agent [our.bowl %steward] %leave ~])
 ::
 ++  models-ready  (steward-acked models-feed)
 ::
 ::  +models-beat: the heartbeat's models cards. Steward is told the owner
-::  again while the feed is down, as when it refused the feed or gained the
-::  module since, and the feed is watched on that acknowledgement: the
-::  feed's own says nothing of who the owner is.
+::  again while either feed is down, as when it refused the feed or gained
+::  the module since, and the feeds are watched on that acknowledgement:
+::  a feed's own says nothing of who the owner is.
 ::
 ++  models-beat
   ^-  (list card)
   =/  engine  publish-models
   =?  engine  ?&  enabled.policy
-                  !(~(has by wex.bowl) models-feed our.bowl %steward)
+                  ?|  !(~(has by wex.bowl) models-feed our.bowl %steward)
+                      !(~(has by wex.bowl) catalog-feed our.bowl %steward)
+                  ==
               ==
     configure-steward:engine
   (flop cards.engine)
@@ -1352,6 +1372,112 @@
   :*  %pass  /steward/models/finalize  %agent  [our.bowl %steward]  %poke
       %steward-models-action-1
       !>(`action:v1:sm`[%finalize id requester body])
+  ==
+::
+++  agent-steward-catalog
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?+  -.sign  cor
+    %kick  configure-steward
+  ::
+      %fact
+    ?.  =(%steward-models-question-1 p.cage.sign)  cor
+    (take-question !<(question:v1:sm q.cage.sign))
+  ==
+::
+::  +take-question: answer a read of the bot's models that Steward relays
+::  from the owner, with exactly one +reply-catalog. Only the owner may
+::  read them. The head answers for the conversation's session, and for
+::  the defaults when the hand has none for the address. A read is its
+::  watch's token: an id comes again with a new token when its reader left
+::  and another opened, and is answered under that token, while a question
+::  whose token has a read out already is dropped, so that read keeps its
+::  answer. Each reply echoes the token, and Steward drops one whose watch
+::  has gone.
+::
+++  take-question
+  |=  =question:v1:sm
+  ^+  cor
+  =/  id  id.question
+  =/  token  token.question
+  ?:  (~(has by wex.bowl) (read-wire id token) our.bowl %harness)  cor
+  ?.  =(`requester.question owner.policy)
+    (reply-catalog id token [%error %refused refused:command])
+  ?.  &(enabled.policy head-live)
+    (reply-catalog id token [%error %unavailable ''])
+  =/  [address=@t inquiry=catalog-inquiry:h]
+    ?-  -.inquiry.question
+      %providers  [address.inquiry.question [%providers ~]]
+      %models     [address.inquiry.question [%models provider.inquiry.question]]
+    ==
+  =/  to  (place:automation-lib address)
+  ?~  to
+    (reply-catalog id token [%error %refused 'This is not a conversation address.'])
+  (ask-catalog id token (~(get by identities) u.to) inquiry)
+::
+::  The wire of the read of watch .token, which also names .id for the
+::  reply.
+::
+++  read-wire
+  |=  [id=request-id:v1:sm token=@uv]
+  ^-  wire
+  /steward/models/read/(scot %uv token)/(scot %uv id)
+::
+::  +ask-catalog: ask the head for the read of watch .token, under the
+::  token's text, so two reads of one id are two requests. As for a change,
+::  the watch goes first, since the head can answer during the poke.
+::
+++  ask-catalog
+  |=  [id=request-id:v1:sm token=@uv sid=(unit @t) inquiry=catalog-inquiry:h]
+  ^+  cor
+  =/  =wire  (read-wire id token)
+  =/  request=@t  (scot %uv token)
+  =.  cor  (emit [%pass wire %agent [our.bowl %harness] %watch /model-catalogs/[request]])
+  %-  emit
+  :*  %pass  wire  %agent  [our.bowl %harness]  %poke  %harness-catalog
+      !>(`catalog-request:h`[request sid inquiry])
+  ==
+::
+::  The head's answer to a read, as +agent-model-edit takes a change's: a
+::  fact or a refused poke ends the watch, and only the first sign answers.
+::  A listing comes in a later event than the poke's acknowledgement.
+::
+++  agent-model-catalog
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%steward %models %read @ @ ~] wire)
+  =/  token  (slav %uv i.t.t.t.wire)
+  =/  id  (slav %uv i.t.t.t.t.wire)
+  =/  held  (~(has by wex.bowl) wire our.bowl %harness)
+  =/  leave  [%pass wire %agent [our.bowl %harness] %leave ~]
+  =/  failed=catalog:v1:sm  [%error %refused 'The bot could not list its models.']
+  ?-  -.sign
+      %poke-ack
+    ?~  p.sign  cor
+    ?.  held  cor
+    (reply-catalog:(emit leave) id token failed)
+  ::
+      %watch-ack
+    ?~  p.sign  cor
+    (reply-catalog id token failed)
+  ::
+      %kick  (reply-catalog id token failed)
+  ::
+      %fact
+    ?.  =(%noun p.cage.sign)  cor
+    %^  reply-catalog:(emit leave)  id  token
+    (answer:models-lib !<((each model-catalog:h @t) q.cage.sign))
+  ==
+::
+::  As +finalize-model: sent whether or not Steward is running.
+::
+++  reply-catalog
+  |=  [id=request-id:v1:sm token=@uv =catalog:v1:sm]
+  ^+  cor
+  %-  emit
+  :*  %pass  /steward/models/reply  %agent  [our.bowl %steward]  %poke
+      %steward-models-reply-1
+      !>(`reply:v1:sm`[id token catalog])
   ==
 ::
 ++  refresh-peers
@@ -4343,6 +4469,8 @@
     [%steward %rezone @ ~]  (agent-rezone wire sign)
     [%steward %models %feed ~]  (agent-steward-models wire sign)
     [%steward %models %edit @ @ ~]  (agent-model-edit wire sign)
+    [%steward %models %catalog ~]  (agent-steward-catalog wire sign)
+    [%steward %models %read @ @ ~]  (agent-model-catalog wire sign)
     [%lens %events ~]  (agent-lens-events wire sign)
     [%lens %send @ @ @ ~]  (agent-lens-send wire sign)
     [%channel-join @ @ @ ~]  (agent-channel-join wire sign)

@@ -201,6 +201,49 @@ only, like `%harness-cron`, and the hand that sends it decides who may ask.
 Only the new settings are recorded: no input, reply or reset, and a turn under
 way keeps the model it started with.
 
+A local `%harness-catalog` poke, `[id sid inquiry]` (`catalog-request` in
+`sur/harness.hoon`), reads what one session can be switched to. `sid` is a
+`(unit session-id)`: with none, or a session the head does not have, the
+defaults apply. Watch `/model-catalogs/<id>` first: the head answers with one
+`(each model-catalog @t)`, the answer or why there is none. Nothing is
+recorded in a conversation, and the request is local only. The session is
+read with the settings its next turn would use, as `/models` reads them when
+no turn is under way.
+
+- `[%providers ~]` is answered in the poke's event: the providers whose
+  models `/models <provider>` would list in the session, in `/models`'s
+  order, and whether zero data retention applies to it, by its own setting,
+  the defaults' or its source's. Under zero data retention only OpenRouter
+  can be listed.
+- `[%models provider]` is checked as `/models <provider> all` would be there,
+  and refused at once with that command's text. Otherwise the head fetches
+  the provider's model list through the credential `/models` would use, a
+  device sign-in by its own route, and answers in a later event: the
+  language models `/model` would take, in the provider's order, each with its
+  name and, where OpenRouter gives them, its prompt and completion prices
+  as OpenRouter writes them. OpenAI's list by API key says nothing of what a
+  model does, so through that key only conversation models are listed: ids
+  that begin `gpt-` and have no hyphen-separated part `image`, `audio`,
+  `live`, `realtime`, `transcribe`, `tts`, `search` or `instruct`. The
+  session's current model is kept when OpenAI's list has it. Under zero data
+  retention the head also reads OpenRouter's public list of endpoints that
+  meet it,
+  `https://openrouter.ai/api/v1/endpoints/zdr`, with no credential, and keeps
+  only the models that list names; if that read fails, the listing fails.
+  Over 1,024 models the listing keeps the first, with the session's current
+  model in place of the last when it would be cut, and says it is partial. A
+  failure is `/models`'s text for it, such as "Could not load models from
+  openrouter: HTTP 503".
+
+At most eight listings wait at once; another is refused. A listing is
+given up as timed out after about 20 seconds, though a provider answer that
+arrives just after, before the timer fires, is still taken; what it still has
+out is cancelled, and a response that comes after is ignored. A second
+request under an id still waiting crashes the poke, and nothing is given on
+the id's path, so the first request keeps its answer. Waiting listings do
+not survive a load: the head kicks each `/model-catalogs/<id>` watcher as it
+loads.
+
 Publications carry `version`, `effectId`, `inputId`, `binding`, `hand`, `address`,
 `sessionId`, `capability`, `kind`, `text`, `status`, `worker`, `externalId`, and
 `attempt`, chronological `receipts`, and owner `resolutions`. One terminal publication is created per executed
