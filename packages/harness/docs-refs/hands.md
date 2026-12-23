@@ -224,12 +224,10 @@ no turn is under way.
   as OpenRouter writes them. OpenAI's list by API key says nothing of what a
   model does, so through that key only conversation models are listed: ids
   that begin `gpt-` and have no hyphen-separated part `image`, `audio`,
-  `live`, `realtime`, `transcribe`, `tts`, `search` or `instruct`. The
-  session's current model is kept when OpenAI's list has it. Under zero data
-  retention the head also reads OpenRouter's public list of endpoints that
-  meet it,
-  `https://openrouter.ai/api/v1/endpoints/zdr`, with no credential, and keeps
-  only the models that list names; if that read fails, the listing fails.
+  `live`, `realtime`, `transcribe`, `tts`, `search` or `instruct`. Under zero
+  data retention the head also reads OpenRouter's public list of endpoints that
+  meet it, `https://openrouter.ai/api/v1/endpoints/zdr`, with no credential, and
+  keeps only the models that list names; if that read fails, the listing fails.
   Over 1,024 models the listing keeps the first, with the session's current
   model in place of the last when it would be cut, and says it is partial. A
   failure is `/models`'s text for it, such as "Could not load models from
