@@ -65,8 +65,10 @@ import { getHeldBackPost, getPostRowPlacement } from './postRowPlacement';
 import {
   useConversationBottomInset,
   useConversationComposerLayout,
+  useIsConversationDocked,
   useConversationKeyboardLiftStyle,
 } from './ConversationLayout';
+import { ConversationSkeleton } from './ConversationSkeleton';
 import { ContextLensRunSheet } from './ContextLens/ContextLensRunSheet';
 import {
   ConversationContentInsets,
@@ -644,7 +646,14 @@ const Scroller = forwardRef(
     const [showsDiagnosticsTimecode] = useState(
       () => Platform.OS !== 'web' && isScrollDiagnosticsTimecodeEnabled()
     );
-    const showsLoadingOverlay = (rows?.length ?? 0) > 0 && !readyToDisplayPosts;
+    const docked = useIsConversationDocked();
+    const opensAtNativeEnd =
+      Platform.OS === 'ios' && docked && anchorToEnd && !anchor;
+    const showsLoadingOverlay =
+      (rows?.length ?? 0) > 0 &&
+      !readyToDisplayPosts &&
+      !opensAtNativeEnd &&
+      !jumpFrom;
     const wasDisplayedRef = useRef<string | null>(null);
     useEffect(() => {
       if (!scrollDiagnostics.enabled) {
@@ -883,7 +892,10 @@ const Scroller = forwardRef(
             contentInsets={contentInsets}
           />
         )}
-        {showsLoadingOverlay && !jumpFrom && (
+        {listOwnsComposerInset && showsLoadingOverlay && (
+          <ConversationSkeleton />
+        )}
+        {!listOwnsComposerInset && showsLoadingOverlay && (
           <View
             position="absolute"
             inset={0}

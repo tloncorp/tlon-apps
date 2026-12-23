@@ -324,6 +324,9 @@
 /%  ship                        %ship
 /%  ships                       %ships
 /%  sigil                       %sigil
+/%  steward-models-catalog-1    %steward-models-catalog-1
+/%  steward-models-question-1   %steward-models-question-1
+/%  steward-models-reply-1      %steward-models-reply-1
 /%  thread-done                 %thread-done
 /%  thread-fail                 %thread-fail
 /%  toc                         %toc
@@ -686,6 +689,9 @@
       $:  %ship                        $+  ship                        p=_*vale:ship                        ==
       $:  %ships                       $+  ships                       p=_*vale:ships                       ==
       $:  %sigil                       $+  sigil                       p=_*vale:sigil                       ==
+      $:  %steward-models-catalog-1    $+  steward-models-catalog-1    p=_*vale:steward-models-catalog-1    ==
+      $:  %steward-models-question-1   $+  steward-models-question-1   p=_*vale:steward-models-question-1   ==
+      $:  %steward-models-reply-1      $+  steward-models-reply-1      p=_*vale:steward-models-reply-1      ==
       $:  %thread-done                 $+  thread-done                 p=_*vale:thread-done                 ==
       $:  %thread-fail                 $+  thread-fail                 p=_*vale:thread-fail                 ==
       $:  %toc                         $+  toc                         p=_*vale:toc                         ==
@@ -1050,6 +1056,9 @@
     %ship                        [-.rail !>(+.rail)]
     %ships                       [-.rail !>(+.rail)]
     %sigil                       [-.rail !>(+.rail)]
+    %steward-models-catalog-1    [-.rail !>(+.rail)]
+    %steward-models-question-1   [-.rail !>(+.rail)]
+    %steward-models-reply-1      [-.rail !>(+.rail)]
     %thread-done                 [-.rail !>(+.rail)]
     %thread-fail                 [-.rail !>(+.rail)]
     %toc                         [-.rail !>(+.rail)]
@@ -1412,6 +1421,9 @@
     %ship                        [p !<(_*vale:ship q)]
     %ships                       [p !<(_*vale:ships q)]
     %sigil                       [p !<(_*vale:sigil q)]
+    %steward-models-catalog-1    [p !<(_*vale:steward-models-catalog-1 q)]
+    %steward-models-question-1   [p !<(_*vale:steward-models-question-1 q)]
+    %steward-models-reply-1      [p !<(_*vale:steward-models-reply-1 q)]
     %thread-done                 [p !<(_*vale:thread-done q)]
     %thread-fail                 [p !<(_*vale:thread-fail q)]
     %toc                         [p !<(_*vale:toc q)]
@@ -1774,6 +1786,9 @@
       :-  %ship                        -:!>(*vale:ship)
       :-  %ships                       -:!>(*vale:ships)
       :-  %sigil                       -:!>(*vale:sigil)
+      :-  %steward-models-catalog-1    -:!>(*vale:steward-models-catalog-1)
+      :-  %steward-models-question-1   -:!>(*vale:steward-models-question-1)
+      :-  %steward-models-reply-1      -:!>(*vale:steward-models-reply-1)
       :-  %thread-done                 -:!>(*vale:thread-done)
       :-  %thread-fail                 -:!>(*vale:thread-fail)
       :-  %toc                         -:!>(*vale:toc)

@@ -394,6 +394,16 @@ const channelUnreadOptions = (channelId?: string | null) => ({
     (await db.getChannelUnread({ channelId: channelId ?? '' })) ?? null,
 });
 
+// A missing cache entry and a checked channel with no unread row are distinct.
+export function getCachedChannelUnread(channelId: string) {
+  const entry = db.queryClient.getQueryState<db.ChannelUnread | null>(
+    channelUnreadOptions(channelId).queryKey
+  );
+  return entry?.status === 'success' && !entry.isInvalidated
+    ? entry.data
+    : undefined;
+}
+
 // The entry snapshot and the live observer mount together. Share the first
 // read, but always ask SQLite again when returning to a cached channel.
 export const fetchChannelUnread = (channelId: string) => {
@@ -1190,11 +1200,13 @@ const getChannelQueryOptions = (id?: string) => ({
 });
 
 export const useChannel = ({ id }: { id?: string }) => {
-  return useQuery({
-    ...getChannelQueryOptions(id),
-    enabled: !!id,
-  });
+  const options = useMemo(() => getChannelQueryOptions(id), [id]);
+  return useQuery({ ...options, enabled: !!id });
 };
+
+// Start the same local read as the destination, once the tap has chosen a channel.
+export const prefetchChannel = (id: string) =>
+  db.queryClient.prefetchQuery(getChannelQueryOptions(id));
 
 /** Reads a channel into the cache useChannel reads from. */
 export const fetchChannel = (id: string) =>

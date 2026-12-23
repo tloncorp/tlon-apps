@@ -7,6 +7,8 @@
 # $1: the folder of files to glob
 # $2: the location of the docket file
 
+"$(dirname "$0")/check-glob-names.sh" $1 || exit 1
+
 # globber is a prebooted and docked fakezod
 curl https://storage.googleapis.com/bootstrap.urbit.org/globberv4.tar.gz | tar xzk
 ./zod/.run -d

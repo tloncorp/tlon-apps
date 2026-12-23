@@ -351,6 +351,7 @@ function useNavigateToChannel() {
   return useCallback(
     (channel: db.Channel, selectedPostId?: string) => {
       if (usesRootStack) {
+        if (Platform.OS === 'ios') void store.prefetchChannel(channel.id);
         const screenName = screenNameFromChannelId(channel.id);
         navigation.navigate(
           screenName,

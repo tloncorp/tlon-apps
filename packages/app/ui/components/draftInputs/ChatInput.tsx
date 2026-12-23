@@ -5,6 +5,7 @@ import { isWeb } from 'tamagui';
 
 import { useBotCommandList } from '../../../features/botCommands/useBotCommandLists';
 import BareChatInput from '../BareChatInput';
+import { DmContextGauge } from '../MessageInput/ContextGauge';
 import { DraftInputContext } from './shared';
 
 export function ChatInput({
@@ -62,6 +63,11 @@ export function ChatInput({
         showWayfindingTooltip={showWayfindingTooltip}
         showBotMentionTooltip={showBotMentionTooltip}
         slashCommandManifest={slashCommandManifest}
+        beforeSend={
+          isWeb && !isWindowNarrow && channel.type === 'dm' ? (
+            <DmContextGauge key={channel.id} channelId={channel.id} />
+          ) : null
+        }
       />
     </SafeAreaView>
   );

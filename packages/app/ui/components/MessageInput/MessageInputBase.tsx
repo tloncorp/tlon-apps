@@ -71,6 +71,7 @@ export interface MessageInputProps {
   // When present, the input offers bot slash commands. Consumers that omit it
   // (e.g. threads via PostScreenView) get no slash commands.
   slashCommandManifest?: SlashCommandManifest | null;
+  beforeSend?: ReactNode;
   floatingActionButton?: boolean;
   paddingHorizontal?: SpaceTokens;
   backgroundColor?: ThemeTokens;
@@ -101,6 +102,7 @@ export interface MessageInputProps {
 export const MessageInputContainer = memo(
   ({
     children,
+    beforeSend,
     onPressSend,
     setShouldBlur,
     containerHeight,
@@ -130,6 +132,7 @@ export const MessageInputContainer = memo(
     contentBackgroundColor,
   }: PropsWithChildren<{
     setShouldBlur: (shouldBlur: boolean) => void;
+    beforeSend?: ReactNode;
     onPressSend: () => void;
     containerHeight: number;
     sendError: boolean;
@@ -292,6 +295,7 @@ export const MessageInputContainer = memo(
               >
                 {children}
               </MessageInputContentFrame>
+              {!isEditing && beforeSend}
               {!separateGlassSend && sendAction}
             </MessageInputChromeBody>
             {separateGlassSend && sendAction}

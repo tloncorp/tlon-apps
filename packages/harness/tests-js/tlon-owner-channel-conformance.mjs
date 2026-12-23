@@ -101,8 +101,8 @@ const post = (who, inline, blob = null) => poke(who, 'channels', 'channel-action
   content: [{ inline }], author: who.ship, sent: Date.now(), kind: '/chat', meta: null, blob,
 } } } } })
 const da = () => (((BigInt(Date.now()) * (1n << 64n)) / 1000n) + 170141184475152167957503069145530368000n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-const dm = (who, text) => poke(who, 'chat', 'chat-dm-action-2', { ship, diff: { id: `${who.ship}/${da()}`, delta: { add: { time: null, essay: {
-  content: [{ inline: [text] }], author: who.ship, sent: Date.now(), kind: '/chat', meta: null, blob: null,
+const dm = (who, text, blob = null) => poke(who, 'chat', 'chat-dm-action-2', { ship, diff: { id: `${who.ship}/${da()}`, delta: { add: { time: null, essay: {
+  content: [{ inline: [text] }], author: who.ship, sent: Date.now(), kind: '/chat', meta: null, blob,
 } } } } })
 const bot = { url: base, cookie }
 const computing = async () => (await scry(owner, 'presence/v1/init')).init?.[`/channel/${nest}`]?.computing?.[ship]
@@ -171,6 +171,11 @@ try {
   // The app's setup request: the receipt rides in the post's blob, and the
   // model gets the setup prompt with its client context.
   const receipt = [{ type: 'tlon-agent-intro-request', version: 1, groupId: `${owner.ship}/harness-tests`, clientLocale: `${marker}-setup1` }]
+  const firstDm = [{ ...receipt[0], isFirstGroup: true, clientLocale: `${marker}-setupdm` }]
+  await dm(owner, '', JSON.stringify(firstDm))
+  await until('the hidden first DM gets a greeting', () => dmAnswered('setupdm', owner))
+  assert.ok(inputs.some((input) => input.includes('The owner opens Sato setup') && stepsIn(input).includes('setupdm')), 'the empty DM reaches the model as setup')
+
   await post(owner, ['Let\'s get set up.'], JSON.stringify(receipt))
   await until('a setup request in the channel is answered', () => answered('setup1'))
   assert.ok(inputs.some((input) => input.includes('The owner opens Sato setup') && stepsIn(input).includes('setup1')), 'the setup request reaches the model as setup, from its receipt')

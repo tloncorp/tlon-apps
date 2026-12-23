@@ -32,6 +32,7 @@ import * as fixtureNativeMessageList from './../../packages/app/fixtures/NativeM
 import * as fixtureNativeMessageCompare from './../../packages/app/fixtures/NativeMessageCompare.fixture';
 import * as fixtureBrowserCardsCompare from './../../packages/app/fixtures/BrowserCardsCompare.fixture';
 import * as fixtureA2UI from './../../packages/app/fixtures/A2UI.fixture';
+import * as fixtureConversationSkeleton from './../../packages/app/fixtures/ConversationSkeleton.fixture';
 import * as fixtureProjectPanel from './../../packages/app/fixtures/ProjectPanel.fixture';
 import * as fixture21 from './../../packages/app/fixtures/ChannelDivider.fixture';
 import * as fixture22 from './../../packages/app/fixtures/ChannelHeader.fixture';
@@ -171,6 +172,9 @@ const fixtures = {
   },
   '../../packages/app/fixtures/A2UI.fixture.tsx': {
     module: fixtureA2UI,
+  },
+  '../../packages/app/fixtures/ConversationSkeleton.fixture.tsx': {
+    module: fixtureConversationSkeleton,
   },
   '../../packages/app/fixtures/ProjectPanel.fixture.tsx': {
     module: fixtureProjectPanel,

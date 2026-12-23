@@ -1,3 +1,4 @@
+import { useOptimisticThinking } from '@tloncorp/shared';
 import { useEffect, useRef, useState } from 'react';
 
 import {
@@ -13,8 +14,8 @@ export type ThinkingIndicator = {
 };
 
 /**
- * When a conversation shows its thinking indicator. It shows while a bot
- * reports computing, for a caller's forced label, and after computing ends
+ * The indicator shows briefly after sending a bot DM, while a bot reports
+ * computing, for a caller's forced label, and after computing ends
  * until the bot's reply lands (or two seconds pass), so the indicator does
  * not drop out in the gap before the reply appears.
  *
@@ -32,6 +33,7 @@ export function useThinkingIndicator({
   forcedLabel?: string;
 }): ThinkingIndicator {
   const computingState = useConversationComputingState(conversationId);
+  const optimisticThinking = useOptimisticThinking(conversationId);
   const [holdUntilResponse, setHoldUntilResponse] = useState(false);
   const [responseObserved, setResponseObserved] = useState(false);
   const postIdWhenThinkingStarted = useRef<string | undefined>(latestPostId);
@@ -117,6 +119,7 @@ export function useThinkingIndicator({
             expectedResponders.current.has(latestPostAuthorId)))));
   const visible =
     Boolean(forcedLabel) ||
+    optimisticThinking ||
     Boolean(computingState) ||
     (holdUntilResponse && !responseHasArrived);
 

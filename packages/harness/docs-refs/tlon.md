@@ -142,9 +142,14 @@ participants. Changing owners disables sync and clears the adapter's retry
 cache; it never retargets previously captured records. Disabling sync does not
 delete the owner's accepted records or the head's journal.
 
-The adapter retains the latest 64 eligible runs for sync recovery. Updates are
-idempotent Steward entries with bounded automatic attempts; **Retry sync**
-retries pending records without rerunning inference or resending chat replies.
+The adapter retains the latest 64 eligible runs for sync recovery. When a
+final record's publication hash is unchanged, the adapter skips the route
+lookups for rebuilding that record. Each send, including a retry, still checks
+that the delivery lane is live.
+
+Steward updates are idempotent. The adapter limits automatic attempts.
+**Retry sync** retries pending records without rerunning inference or
+resending chat replies.
 Sync health is separate from message delivery. Steward's run **Retry** action
 admits a fresh, deduplicated input only for failed or interrupted runs that still
 have current conversation authority and no active run. It uses current context
@@ -892,8 +897,8 @@ reloads. Forgetting leaves historical copies. See
 
 ### Owner proactivity
 
-Unless they send `/proactive off` in their DM, the owner's DM is reviewed
-hourly once the reviewer wording is installed. For it the hand notes, without
+The built-in reviewer checks hourly by default. Owners can send
+`/proactive off` in their DM to opt out. The hand notes, without
 text, posts in joined channels and group DMs that name the owner or reply to
 the owner's post, and reads the newest DM messages and those posts back for
 the head. The one message a review may select is delivered to that DM as a
@@ -1069,11 +1074,20 @@ the ACP agent info also reports; `package.json` repeats it for the shared bot
 E2E, and `tests-js/distribution.test.mjs` keeps the two equal. Both claims
 share one Contacts read and, when either differs, one `%self` edit.
 
+Within one event, delivery callbacks for the same owner can reuse a
+liveness check if the hand is online, the Steward lease has a future renewal
+time and the check emitted no cards. Each callback still updates local
+deadlines. The result never enters saved state. A new event time, a gateway
+or subscription change, a policy edit or a reload requires a fresh check.
+
 Chat computing indicators use `%presence-action-1` and the
 `tlon.computing-status.v1` display payload, matching the versioned Groups
 Presence protocol.
 The adapter publishes “Thinking...” or named tool activity (for example,
 “Searching the web” or “Reading chat history”) in the DM/channel context.
+While a checkpoint request is pending, “Compacting…” takes precedence over
+tool commentary, even when another thread is active. The row still carries
+the active tools. The ordinary label returns when compaction ends.
 Only unfinished calls in the latest tool batch contribute. Names are restricted
 to the native catalog; unknown calls get a generic label.
 
@@ -1092,8 +1106,9 @@ characters are dropped, ASCII whitespace, no-break spaces and Unicode line and
 paragraph separators collapse to single spaces, and text longer than 80 code
 points is cut to 79 and ends in “…”. Messenger draws it as plain
 text. When more than one conversation works in the same DM or channel (a
-channel and its threads share one row), the row shows tool labels only. The
-text never becomes a `toolCalls` entry. A change of text republishes at once:
+channel and its threads share one row), the row suppresses model commentary
+and shows tool labels unless a session is compacting. The text never becomes
+a `toolCalls` entry. A change of text republishes at once:
 the lease remembers what the row shows, the tool names and the text under a
 `commentary: ` prefix, so its saved type is unchanged.
 
@@ -1112,6 +1127,14 @@ finishing cannot clear another's indicator. Head events update tool/phase change
 and clear settled or revoked work. A lease deadline renews active presence every
 ten seconds. Leases expire after thirty seconds if the adapter stops. Presence
 is presentation only: it neither admits work nor determines settlement.
+
+For a top-level DM, the hand also publishes the conversation's estimated
+input tokens and working input budget. A separate local event after dispatch
+checks that the same DM and binding are still authorized before estimating
+usage, so the reply does not wait for the calculation. This peer-only
+`%other` presence entry (`tlon.context-usage.v1`, numeric `used` and `budget`)
+expires after a day and survives the end of the computing lease. Thread and
+scheduled replies leave the conversation's estimate alone.
 
 ## Images and storage
 
@@ -2471,6 +2494,20 @@ actor/channel cutoffs, mentions and grants still apply. The normal source-event
 identity prevents re-admission across restart; quoted messages and new
 nonconversational Activity variants do not acquire command authority.
 
+When a live Activity update admits a message on a ready route with no
+pending jobs or computing indicator, the adapter saves the job at `%create`
+and publishes “Thinking...” before asking the head to bind it. A local Behn
+wake on `/wake-job/<id>` runs on the next tick. It looks up the job again
+and checks the route and the speaker's current grants before binding.
+Commands and reactions skip this delay.
+
+If another input arrives for the same conversation before the wake, the
+adapter binds the waiting job first, even when the new input is `/stop`.
+After a reload or head reconnection, the head watch acknowledgement resumes
+pending `%create` jobs on ready routes before Activity catch-up. A late wake
+does nothing if the job is gone or has advanced past `%create`. A refused
+bind clears the indicator when no other work shares that context.
+
 The cursor recovers events still retained by native Activity, not deleted or
 expired native history. Initial activation sets an admission cutoff rather
 than answering all historical messages. When the hand ledger refuses a
@@ -2984,6 +3021,80 @@ ends. The model name is not checked against the provider's model list, as
 with a change from Settings. A typed `/model` that is still waiting, behind
 a turn or on the provider's list, is applied when its turn comes, after a
 change made from the app meanwhile.
+
+#### The model catalog
+
+The owner's clients also read, for one conversation, what it can be switched
+to, so their model sheet lists only models the bot can use there. Steward
+relays each read from the owner as a question `[id token requester
+inquiry]`, its mark `%steward-models-question-1`, on a feed of its own,
+`/v1/models/catalog/harness`. The hand watches it with the models feed, on
+the same acknowledgement of `%configure`, and leaves it with that feed when
+the owner changes. Each heartbeat tells Steward the owner again while either
+feed is down. A refused catalog feed is reported once per load as
+`harness.adapter.rejected` with hook `steward_model_catalog`.
+
+The hand answers each question with one `%steward-models-reply-1` poke, `[id
+token catalog]`, echoing the question's id and token. The token is the
+watch's: the owner's Steward mints one for each watch it opens, and the bot's
+Steward gives a reply only on the open watch with both that id and that
+token, so an answer that comes after its reader left reaches no newer read
+under the same id. The hand keys a read by its token, so a question with the
+same id and a new token is a read of its own, while one whose token has a
+read out already is dropped unanswered, so that read keeps its answer.
+Otherwise:
+
+1. The requester is not the hand's owner: `refused`, with `/model`'s text,
+   "Only the owner can change this conversation's settings."
+2. The hand is disabled, or the head is not connected: `unavailable`.
+3. The address is not one the hand reads back as a conversation: `refused`,
+   "This is not a conversation address."
+4. Otherwise the hand looks the address up among its conversations, watches
+   the head's `/model-catalogs/<token>` and pokes it `%harness-catalog`, its
+   request id the token's text, on `/steward/models/read/<token>/<id>` with
+   the conversation's session id, or none
+   for an address it has no conversation for, whose read is the defaults'.
+   The head's answer (see `hands.md`) goes to Steward, and its refusal as
+   `refused` with the head's text. A refused request or watch, or a dropped
+   watch, as when the head loads while a listing is out, answers `refused`,
+   "The bot could not list its models." The hand leaves the watch after the
+   answer.
+
+What a read gives, by kind of bot:
+
+| Bot | `providers` | A listing |
+| --- | --- | --- |
+| Tlon Default with only its included key | none | nothing to list |
+| Tlon Default with a personal OpenRouter key | `openrouter` | OpenRouter's models, through that key |
+| Own provider keys | each connected provider that can be listed | that provider's models, through its key; for OpenAI, its conversation models (see `hands.md`) |
+| A device sign-in | the signed-in provider | its models, by the sign-in's own route |
+| A custom endpoint | only the providers otherwise connected | a custom endpoint's models are never listed |
+
+A bot with nothing to list answers `providers` with an empty list, and
+whether zero data retention applies; a listing read for a provider it cannot
+list is `refused` with `/models`'s text, such as "xai is not connected. Send
+/models to see the connected providers."
+
+`zdr` says whether zero data retention applies to the conversation. When it
+does, only OpenRouter is offered, and its listing is filtered: the head also
+reads OpenRouter's public list of endpoints that meet zero data retention,
+with no credential, and keeps only the models it names. A model counts as
+eligible when any of its endpoints is listed. If that read fails, the
+listing fails; it never falls back to the unfiltered list. A listing keeps
+the provider's order, and gives each model's name and, from OpenRouter, its
+prompt and completion prices as OpenRouter writes them.
+
+An answer stays within Steward's limits: at most eight providers of 1 to 64
+bytes; at most 1,024 models, the first in the provider's order with the
+conversation's current model kept, marked `partial` when some were cut; a
+model whose id `/model` would not take is left out; a name is cut to 128
+bytes, and a price with a string that is empty or over 32 bytes is dropped;
+a message is cut to 1,024 bytes. A listing reads what one request to the
+provider returns, as `/models` does, and is given up as timed out after
+about 20 seconds, though a provider answer that arrives just after, before
+the timer fires, is still taken; at most eight listings wait at once. A failed
+listing is reported as `harness.models.catalog-failed`, with the provider and
+the reason, as `/models` reports one.
 
 ## Testing
 
