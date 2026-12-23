@@ -11,12 +11,18 @@ export const BASIC_PROVIDER_LABEL = 'Basic';
 export const BASIC_PROVIDER_ID = 'basic';
 export const BASIC_DEFAULT_MODEL = 'openai/gpt-5.6-luna';
 
-/** The model hosting runs behind Basic, as it last reported it. */
-export const getIncludedModelId = (config?: TlawnProviderConfigInfo): string =>
+/** The model hosting has reported behind Basic, if it has reported one. */
+export const getReportedIncludedModelId = (
+  config?: TlawnProviderConfigInfo
+): string | undefined =>
   config?.defaultModels?.primaryModel ||
   config?.models?.find((entry) => entry.provider === BASIC_PROVIDER_ID)
     ?.model ||
-  BASIC_DEFAULT_MODEL;
+  undefined;
+
+/** The model hosting runs behind Basic, as it last reported it. */
+export const getIncludedModelId = (config?: TlawnProviderConfigInfo): string =>
+  getReportedIncludedModelId(config) ?? BASIC_DEFAULT_MODEL;
 
 /**
  * A model id as people know the model: "openai/gpt-5.6-luna" is "GPT-5.6 Luna",
@@ -34,8 +40,12 @@ export const getModelName = (modelId: string): string => {
   return [`GPT-${gpt[1]}`, ...words].join(' ');
 };
 
+/** Basic's label for the model Tlon runs behind it. */
+export const getBasicModelLabelFor = (modelId: string): string =>
+  `${BASIC_PROVIDER_LABEL} (${getModelName(modelId)})`;
+
 export const getBasicModelLabel = (config?: TlawnProviderConfigInfo): string =>
-  `${BASIC_PROVIDER_LABEL} (${getModelName(getIncludedModelId(config))})`;
+  getBasicModelLabelFor(getIncludedModelId(config));
 
 export const getBasicProviderModel = (
   config?: TlawnProviderConfigInfo

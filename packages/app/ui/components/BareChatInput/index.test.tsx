@@ -3,8 +3,9 @@ import type { Attachment } from '@tloncorp/shared';
 import type { Post } from '@tloncorp/shared/db';
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+import { COMPOSER_MODEL_TRIGGER_TEST_ID } from '../MessageInput/composerModelTriggerTestId';
 import BareChatInput from './index';
 
 const mocks = vi.hoisted(() => ({
@@ -96,6 +97,8 @@ vi.mock('@tloncorp/shared/store', () => ({
 }));
 vi.mock('@tloncorp/ui', () => ({
   HEADER_HEIGHT: 48,
+  Icon: 'Icon',
+  Pressable: 'Pressable',
   LoadingSpinner: 'LoadingSpinner',
   RawText: 'RawText',
   Text: 'Text',
@@ -116,6 +119,7 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 vi.mock('tamagui', () => ({
   View: 'View',
+  XStack: 'XStack',
   YStack: 'YStack',
   isWeb: false,
   getFontSize: () => 16,
@@ -1240,3 +1244,89 @@ test.each([
     );
   }
 );
+
+describe('the model trigger', () => {
+  const modelTrigger = { label: 'Model A', onPress: vi.fn() };
+
+  // What the web E2E suite finds by its test id: the trigger's <button>.
+  function triggerButtons() {
+    return renderer.root.findAll(
+      (node) =>
+        node.type === 'button' &&
+        node.props['data-testid'] === COMPOSER_MODEL_TRIGGER_TEST_ID
+    );
+  }
+
+  beforeEach(() => {
+    mocks.platform = 'web';
+  });
+  afterEach(() => {
+    mocks.platform = 'ios';
+  });
+
+  test('shows under the text as a button named for the model', async () => {
+    await mount({ modelTrigger });
+    const [button] = triggerButtons();
+    expect(button.props['aria-label']).toBe('Model: Model A');
+    act(() => button.props.onClick());
+    expect(modelTrigger.onPress).toHaveBeenCalledTimes(1);
+  });
+
+  test('is absent without one, and while a message is edited', async () => {
+    await mount();
+    expect(triggerButtons()).toHaveLength(0);
+    act(() => renderer.unmount());
+    await mount({ modelTrigger, editingPost: makeEditingPost() });
+    expect(triggerButtons()).toHaveLength(0);
+    expect(container().props.modelCaptionHeight).toBe(0);
+  });
+
+  test('tells the container the height it adds, for the popups', async () => {
+    await mount({ modelTrigger });
+    expect(container().props.modelCaptionHeight).toBe(0);
+    const caption = renderer.root.find(
+      (node) =>
+        (node.type as unknown) === 'XStack' && Boolean(node.props.onLayout)
+    );
+    // Its line and the room under it, about as much as above the text.
+    expect(caption.props.paddingBottom).toBe(11);
+    act(() =>
+      caption.props.onLayout({ nativeEvent: { layout: { height: 28 } } })
+    );
+    // Less the 4pt it tucks into the input's own padding.
+    expect(container().props.modelCaptionHeight).toBe(24);
+  });
+
+  test('centers the controls for one line of text, not for more', async () => {
+    await mount({ modelTrigger });
+    const caption = renderer.root.find(
+      (node) =>
+        (node.type as unknown) === 'XStack' && Boolean(node.props.onLayout)
+    );
+    act(() =>
+      caption.props.onLayout({ nativeEvent: { layout: { height: 28 } } })
+    );
+    const column = renderer.root.find(
+      (node) =>
+        (node.type as unknown) === 'YStack' && Boolean(node.props.onLayout)
+    );
+    const layOut = (height: number) =>
+      act(() => column.props.onLayout({ nativeEvent: { layout: { height } } }));
+    // The input's 44pt single line and the 24pt the caption adds.
+    layOut(68);
+    expect(container().props.centerControls).toBe(true);
+    layOut(86);
+    expect(container().props.centerControls).toBe(false);
+  });
+
+  test('leaves the controls where they were without a caption', async () => {
+    await mount();
+    expect(container().props.centerControls).toBe(false);
+    expect(
+      renderer.root.findAll(
+        (node) =>
+          (node.type as unknown) === 'YStack' && Boolean(node.props.onLayout)
+      )
+    ).toHaveLength(0);
+  });
+});

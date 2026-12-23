@@ -47,6 +47,11 @@ export interface SettingsRowModel {
   /** Marks an edit that is staged but not yet applied. */
   pending?: boolean;
   disabled?: boolean;
+  /**
+   * With `disabled`: drawn at full contrast, for a row that can't be pressed
+   * because it is already the choice, not because it is unavailable.
+   */
+  fullContrast?: boolean;
   destructive?: boolean;
   /**
    * A command that runs in place, such as exporting logs. Drawn in the accent

@@ -49,8 +49,10 @@ vi.mock('../conversationScrollChrome', async () => ({
   ConversationScrollToBottomButton: 'ScrollToBottomButton',
 }));
 vi.mock('./AttachmentButton', () => ({ default: 'AttachmentButton' }));
-vi.mock('./InputMentionPopup', () => ({ default: () => null }));
-vi.mock('./InputSlashCommandPopup', () => ({ default: () => null }));
+vi.mock('./InputMentionPopup', () => ({ default: 'InputMentionPopup' }));
+vi.mock('./InputSlashCommandPopup', () => ({
+  default: 'InputSlashCommandPopup',
+}));
 
 let MessageInputContainer: typeof import('./MessageInputBase').MessageInputContainer;
 let renderer: ReactTestRenderer;
@@ -66,9 +68,13 @@ function Draft() {
   );
 }
 
-function render(floatingActionButton = false) {
+function render(
+  floatingActionButton = false,
+  extra?: Partial<React.ComponentProps<typeof MessageInputContainer>>
+) {
   return (
     <MessageInputContainer
+      {...extra}
       onPressSend={state.send}
       setShouldBlur={() => {}}
       containerHeight={48}
@@ -140,6 +146,54 @@ describe.each([
       act(() => sendButton.props.onPress());
     }
     expect(state.send).toHaveBeenCalledOnce();
+  });
+
+  it('lifts the mention and slash command popups clear of a model caption', () => {
+    const anchors = () =>
+      ['InputMentionPopup', 'InputSlashCommandPopup'].map(
+        (popup) =>
+          renderer.root.findByType(popup as never).props.containerHeight
+      );
+    const slashCommands = { onSelectSlashCommand: () => {} };
+    act(() => {
+      renderer = create(render(false, slashCommands));
+    });
+    expect(anchors()).toEqual([48, 48]);
+    act(() =>
+      renderer.update(
+        render(false, { ...slashCommands, modelCaptionHeight: 18 })
+      )
+    );
+    expect(anchors()).toEqual([66, 66]);
+  });
+
+  it('centers its controls on a one-line input only when asked', () => {
+    const alignments = () =>
+      renderer.root
+        .findAll(
+          (node) =>
+            typeof node.type === 'string' &&
+            (node.props.alignItems !== undefined ||
+              node.props.alignSelf !== undefined)
+        )
+        .map((node) => [node.props.alignItems, node.props.alignSelf]);
+    act(() => {
+      renderer = create(render());
+    });
+    const resting = alignments();
+    act(() => renderer.update(render(false, { centerControls: false })));
+    expect(alignments()).toEqual(resting);
+    act(() => renderer.update(render(false, { centerControls: true })));
+    if (glass) {
+      // The glass row centers its controls already.
+      expect(alignments()).toEqual(resting);
+    } else {
+      expect(resting.flat()).toContain(
+        platform === 'web' || platform === 'android' ? 'flex-end' : 'center'
+      );
+      expect(alignments().flat()).not.toContain('flex-end');
+      expect(alignments().flat()).toContain('center');
+    }
   });
 
   it('preserves the standalone floating action button used by other composers', () => {

@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { isWeb } from 'tamagui';
 
 import { useBotCommandList } from '../../../features/botCommands/useBotCommandLists';
+import { useBotModelTrigger } from '../../../features/botModels/useBotModelTrigger';
 import BareChatInput from '../BareChatInput';
 import { DmContextGauge } from '../MessageInput/ContextGauge';
 import { DraftInputContext } from './shared';
@@ -36,6 +37,7 @@ export function ChatInput({
     group,
     publishedCommands
   );
+  const botModel = useBotModelTrigger(channel);
 
   return (
     // ConversationComposerPlacement owns the native bottom safe-area inset.
@@ -68,7 +70,9 @@ export function ChatInput({
             <DmContextGauge key={channel.id} channelId={channel.id} />
           ) : null
         }
+        modelTrigger={botModel.trigger}
       />
+      {botModel.sheet}
     </SafeAreaView>
   );
 }
