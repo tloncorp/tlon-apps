@@ -196,7 +196,7 @@ export async function getStewardPromptFiles(): Promise<StewardPromptFiles> {
 // resolved.
 export async function subscribeToStewardPrompts(
   handler: (update: StewardPromptUpdate) => void,
-  onQuit?: () => void,
+  onQuit?: (landed?: Promise<void>) => void,
   onRejected?: (error: unknown) => void
 ) {
   return subscribeRequest(steward.promptFeed)<StewardPromptUpdate>(

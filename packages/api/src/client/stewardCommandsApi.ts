@@ -41,12 +41,13 @@ function toCommandsUpdate(
  * has the watch; a fact's id follows a channel reset, which replays the watch
  * under a new one. `onRejected` hears a watch the ship turns down after this
  * has resolved, and `onQuit` a watch that ended and was opened again, after
- * which changes made in between are not sent.
+ * which changes made in between are not sent. It is handed a promise that
+ * settles once the new watch is on the ship.
  */
 export function subscribeToStewardCommands(
   onUpdate: (update: StewardCommandsUpdate, id?: number) => void,
   onRejected?: (error: unknown) => void,
-  onQuit?: () => void
+  onQuit?: (landed?: Promise<void>) => void
 ): Promise<number> {
   return subscribeRequest(steward.commandsFeed)<ub.StewardCommandsUpdate>(
     {},

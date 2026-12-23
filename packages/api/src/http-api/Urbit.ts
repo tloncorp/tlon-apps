@@ -50,6 +50,22 @@ export class ThreadResponseBodyError extends Error {
   }
 }
 
+/**
+ * Settles once the subscription that replaces an ended one has been accepted,
+ * or rejects when its request fails. Handed to the ended one's `quit`, which
+ * runs before the replacement is sent; it never rejects unhandled.
+ */
+function replacementLanding() {
+  let resolve!: () => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<void>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  promise.catch(() => {});
+  return { promise, resolve: () => resolve(), reject };
+}
+
 export class SpinAbortedError extends Error {
   constructor(message: string) {
     super(message);
@@ -560,17 +576,20 @@ export class Urbit {
               this.outstandingSubscriptions.has(data.id)
             ) {
               const sub = this.outstandingSubscriptions.get(data.id);
-              sub?.quit?.(data);
+              const landing = sub?.resubOnQuit ? replacementLanding() : null;
+              sub?.quit?.(data, ...(landing ? [landing.promise] : []));
               this.outstandingSubscriptions.delete(data.id);
               this.emit('subscription', {
                 id: data.id,
                 status: 'close',
               });
-              if (sub?.resubOnQuit) {
+              if (sub && landing) {
                 // `subscribe` re-throws a failed PUT, and this callback
                 // returns void — same hazard the replay path in
                 // seamlessReset() already guards against.
-                this.subscribe(sub).catch(() => {});
+                const replay = this.subscribe(sub);
+                replay.then(landing.resolve, landing.reject);
+                replay.catch(() => {});
               }
             } else if (this.verbose) {
               console.log([...this.outstandingSubscriptions.keys()]);
@@ -653,17 +672,22 @@ export class Urbit {
     const oldSubs = [...this.outstandingSubscriptions.entries()];
     this.outstandingSubscriptions = new Map();
     oldSubs.forEach(([id, sub]) => {
-      sub.quit?.({
-        id,
-        response: 'quit',
-      });
+      const landing = sub.resubOnQuit ? replacementLanding() : null;
+      sub.quit?.(
+        {
+          id,
+          response: 'quit',
+        },
+        ...(landing ? [landing.promise] : [])
+      );
       this.emit('subscription', {
         id,
         status: 'close',
       });
 
-      if (sub.resubOnQuit) {
+      if (landing) {
         const replay = this.subscribe(sub);
+        replay.then(landing.resolve, landing.reject);
         replay.catch(() => {});
         this.replayedSubscriptions.set(sub, replay);
       }
