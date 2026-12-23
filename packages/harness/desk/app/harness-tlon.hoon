@@ -333,7 +333,7 @@
             =(at.u.checked now.bowl)
             =(`owner.u.checked owner.policy.engine)
         ==
-      =^  cards  state  finish:(schedule-at:engine | `renew.u.checked)
+      =^  cards  state  finish:(set-wake:engine (next-wake:engine & `renew.u.checked))
       [cards this]
     =/  live  readiness:engine
     =/  synced  (sync-liveness:engine online.live lease.live)
@@ -342,7 +342,7 @@
     =.  checked
       ?.  &(?=(^ renew) =(cards.synced cards.engine))  ~
       `[now.bowl (need owner.policy.engine) u.renew]
-    =^  cards  state  finish:(schedule-at:synced &(enabled.policy.synced !ready.live) renew)
+    =^  cards  state  finish:(set-wake:synced (next-wake:synced ready.live renew))
     [cards this]
   ::
   ++  on-arvo
@@ -454,7 +454,7 @@
 ::  +abet without the liveness sync: only Behn cards, never a Steward poke.
 ::
 ++  rearm
-  =/  engine  schedule
+  =/  engine  (schedule-with |)
   [(flop cards.engine) state.engine]
 ::  What the log says when a poke whose ack sends nothing is refused.
 ::
@@ -1508,16 +1508,15 @@
   =/  subscription  (~(get by wex.bowl) /activity our.bowl %activity)
   ?:  &(?=(^ subscription) =(/v6 path.u.subscription))
     =.  watching  acked.u.subscription
-    ?.  watching  schedule
-    schedule:catch-up(error '')
+    ?.  watching  cor
+    catch-up(error '')
   ::  Only /v6 carries reactions. A watch on another path, as an earlier
   ::  build left it, is replaced on the same wire: Gall refuses a second
   ::  watch there until the first is left.
   =?  cor  ?=(^ subscription)
     (emit [%pass /activity %agent [our.bowl %activity] %leave ~])
   =.  watching  |
-  =.  cor  (emit [%pass /activity %agent [our.bowl %activity] %watch /v6])
-  schedule
+  (emit [%pass /activity %agent [our.bowl %activity] %watch /v6])
 ::
 ++  watch-head
   ^+  cor
@@ -1638,38 +1637,50 @@
   =.  cor  (emit [%pass /poll %arvo %b %rest (need wake)])
   cor(wake ~)
 ::
-++  schedule
-  (schedule-with |)
-::  A lease poke takes effect after this callback. Its ack reads the new
-::  expiry, so liveness and scheduling can share this callback's reading.
+::  +abet and +rearm schedule after a callback finishes; +on-load uses
+::  +schedule-local. A lease poke takes effect after this callback. Its
+::  ack reads the new expiry, so liveness and scheduling can share this
+::  callback's reading.
 ::
 ++  schedule-with
   |=  sync=?
   ^+  cor
   =/  live  readiness
   =?  cor  sync  (sync-liveness online.live lease.live)
-  (schedule-at &(enabled.policy !ready.live) (renewal-at lease.live))
+  (set-wake (next-wake ready.live (renewal-at lease.live)))
 ::  +schedule-local: arm maintenance from local state alone, without scrying
 ::
 ++  schedule-local
-  (schedule-at | ~)
+  (set-wake (deadline:clock now.bowl state))
 ::
-++  schedule-at
-  |=  [head-retry=? renew=(unit @da)]
-  ^+  cor
-  ::  Presence leases, tool timeouts and watch recovery need clocks.
-  ::  Head invalidations and receipts drive message delivery.
-  =/  deadline
-    ?:  head-retry  `(add now.bowl ~s5)
-    (deadline:clock now.bowl state)
-  =?  deadline  ?&(?=(^ renew) |(?=(~ deadline) (lth u.renew (need deadline))))
-    renew
+++  settle-wake
+  |=  deadline=(unit @da)
+  ^-  (unit @da)
   ::  A busy feed must not keep postponing a one-second seat check.
   ?:  ?&  ?=(^ wake)  ?=(^ deadline)
-          (lte u.wake (need deadline))
+          (lte u.wake u.deadline)
           (lte u.wake (add now.bowl ~s1))
       ==
-    cor
+    wake
+  deadline
+::
+++  next-wake
+  |=  [ready=? renew=(unit @da)]
+  ^-  (unit @da)
+  ::  Presence leases, tool timeouts and watch recovery need clocks.
+  ::  Head invalidations and receipts drive message delivery.
+  =/  deadline=(unit @da)
+    ?:  &(enabled.policy !ready)  `(add now.bowl ~s5)
+    =/  local  (deadline:clock now.bowl state)
+    ?~  renew  local
+    ?~  local  renew
+    `(min u.renew u.local)
+  (settle-wake deadline)
+::
+++  set-wake
+  |=  deadline=(unit @da)
+  ^+  cor
+  =.  deadline  (settle-wake deadline)
   ?:  =(deadline wake)  cor
   =.  cor  reset-wake
   =.  wake  deadline
@@ -1706,9 +1717,16 @@
   ==
 ::
 ++  status
+  (status-with |)
+::  An ACP reply precedes +abet. Report the deadline +abet will arm from
+::  this state, while a status scry shows the actual saved wake.
+::
+++  status-with
+  |=  configured=?
   ^-  json
   =/  live  readiness
   =/  renew  (renewal-at lease.live)
+  =/  next  ?:(configured (next-wake ready.live renew) wake)
   %-  pairs:enjs:format
   :~  ['policy' (policy-json:p policy)]
       ['revision' %s (revision:permissions policy epoch)]
@@ -1724,7 +1742,7 @@
       ['deliveryMode' %s 'events']
       ['lens' lens-status]
       ['automationHeld' %b held]
-      ['maintenanceWake' ?~(wake ~ [%s (scot %da u.wake)])]
+      ['maintenanceWake' ?~(next ~ [%s (scot %da u.next)])]
       ['leaseRenewal' ?~(renew ~ [%s (scot %da u.renew)])]
       ['error' %s error]
       ['pending' (numb:enjs:format ~(wyt by jobs))]
@@ -1792,7 +1810,7 @@
   |^
     ?+  method.inbound  owner-method
         %'harness/tlon'
-      (emit (reply status))
+      (emit (reply (status-with &)))
         %'harness/tlon/permissions'
       (permission-reply inbound 'permissions')
         %'harness/tlon/channels'
@@ -1807,7 +1825,7 @@
         :*  %pass  /client/[connection.inbound]  %agent  [our.bowl %acp]  %watch
             /v1/[connection.inbound]/client
         ==
-      (emit (reply status))
+      (emit (reply (status-with &)))
         %'harness/tlon/contacts'
       =/  found  (mule |.(contacts:messenger))
       ?:  ?=(%| -.found)
@@ -1859,7 +1877,7 @@
         &(?=(~ owner.updated-policy) !siblings.u.parsed)
         |
       =.  cor  (configure updated-policy siblings.u.parsed)
-      (emit (reply status))
+      (emit (reply (status-with &)))
         %'harness/tlon/configure'
       =/  expected-revision  (acp-param-json:wire-codec params.inbound 'expectedRevision')
       ?:  ?&  ?=(^ expected-revision)
@@ -1877,7 +1895,7 @@
           '-32602'
         'Owner changed; reload Tlon settings. Use the ownership endpoint to change administrators.'
       =.  cor  (configure p.parsed sibling-moon-owners)
-      (emit (reply status))
+      (emit (reply (status-with &)))
     ::
     ::  One channel's own rule, set or removed, leaving every other part of
     ::  the policy as saved.
@@ -1912,7 +1930,7 @@
       ?:  (gth ~(wyt by channels) 256)
         (emit (fail '-32602' 'At most 256 channels can have their own rule'))
       =.  cor  (configure policy(channels channels) sibling-moon-owners)
-      (emit (reply status))
+      (emit (reply (status-with &)))
     ==
   ++  lens-method
     ?+  method.inbound  work-method
@@ -1929,7 +1947,7 @@
         (emit (fail '-32602' 'Set an explicit owner before syncing Context Lens'))
       =.  lens  [-.u.parsed owner.policy now.bowl ~ '']
       =.  cor  boot-lens
-      (emit (reply status))
+      (emit (reply (status-with &)))
         %'harness/tlon/lens/retry'
       ?.  &(enabled.lens =(owner.lens owner.policy))
         (emit (fail '-32602' 'Enable Context Lens for the current owner first'))
@@ -1940,7 +1958,7 @@
         record(attempts 0, next `now.bowl)
       =.  error.lens  ''
       =.  cor  send-lenses:boot-lens
-      (emit (reply status))
+      (emit (reply (status-with &)))
     ==
   ++  work-method
     ?+  method.inbound  (emit (fail '-32601' 'Unknown Tlon method'))
@@ -4474,12 +4492,11 @@
   ::  Retire the previous owner's feed before configuring the next one.
   =?  cor  !=(owner.before owner.updated-policy)
     configure-steward:leave-models:leave-automation
-  ?:  =(enabled.before enabled.updated-policy)  schedule:accept-granted-invitations
+  ?:  =(enabled.before enabled.updated-policy)  accept-granted-invitations
   ?:  enabled.updated-policy  boot
   =?  cor  (~(has by wex.bowl) /activity our.bowl %activity)
     (emit [%pass /activity %agent [our.bowl %activity] %leave ~])
-  =.  watching  |
-  schedule
+  cor(watching |)
 ++  agent
   |=  [wire=wire sign=sign:agent:gall]
   ^+  cor
@@ -5121,7 +5138,7 @@
   ?+  -.sign  cor
       %watch-ack
     ?~  p.sign  catch-up(watching &, error '')
-    schedule(watching |, error 'Activity subscription failed; retrying.')
+    cor(watching |, error 'Activity subscription failed; retrying.')
     %kick  boot
       %fact
     ?.  enabled.policy  cor
@@ -7207,17 +7224,16 @@
 ++  maintain
   ^+  cor
   =.  cor  poll-tools
-  ?.  enabled.policy  schedule
-  ?.  head-live  schedule
+  ?.  enabled.policy  cor
+  ?.  head-live  cor
   ?.  watching  boot
   =?  cor  catching-up  catch-up
   =.  cor  (sync-presence ledger)
-  =.  cor  send-lenses
-  schedule
+  send-lenses
 ::
 ++  recover
   ^+  cor
-  ?.  head-live  schedule
+  ?.  head-live  cor
   ::  A ready route has at most one deferred bind. Resume it ahead of
   ::  new Activity even if its Behn wake is lost across a reload.
   =.  cor
@@ -7320,14 +7336,13 @@
 ++  reconcile
   ^+  cor
   ?.  enabled.policy  cor
-  ?.  head-live  schedule
+  ?.  head-live  cor
   =.  cor  poll-tools
   =/  hands  ledger
   =/  indexed=indexed:hh  [hands hand-index]
   =.  cor  (sync-lenses indexed)
   =.  state  (detach-routes:continuity state hands)
   =.  cor  (sync-presence hands)
-  =.  cor  schedule
   ::  Honor explicit reconciliation and retirement in the shared ledger.
   ::  Uncertain sends still block their destination; only the owner can decide
   ::  their outcome. A confirmed failure followed by retry is a fresh claim.

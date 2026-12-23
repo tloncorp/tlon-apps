@@ -2474,6 +2474,10 @@ A disabled hand schedules neither retry. Status and maintenance use the
 same rule for Steward renewal. The hand must be enabled with both
 subscriptions live.
 
+The adapter schedules maintenance once after processing a callback.
+ACP status replies report the wake the callback will arm or clear.
+A status scry reports the wake already saved.
+
 Activity catch-up uses a durable native ingestion-time cursor
 (`activityThrough`) plus per-conversation deferred ranges. Each wake is
 bounded in the current native ordered tree without serializing or converting
