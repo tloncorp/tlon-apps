@@ -346,6 +346,31 @@
     (respond:hm r 200 '{"models":[{"slug":"gpt-a"},{"slug":"text-embedding-3-small"}]}')
   %^  ex-answer  'r1'  back
   [%& %models 'openai' ~[['gpt-a' '' ~] ['text-embedding-3-small' '' ~]] | |]
+::  A turn under way does not choose the listing's route: the listing takes
+::  the one the session's next turn would. Here the turn went out by
+::  sign-in, and the defaults the session follows are on the API key.
+::
+++  test-a-listing-during-a-turn-takes-the-next-turns-route
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved
+    (keyed:hm (my ~[['openai' 'fixture-openai-key'] ['openai-device' 'fixture-openai-login']]))
+  =.  url.defaults.saved  openai-url:hm
+  =/  own  (pin:hl defaults.saved)
+  =.  sessions.saved
+    %+  ~(put by sessions.saved)  'local'
+    :_  1
+    ^-  (list event:h)
+    :~  [%llm-routed 0 defaults.saved(url device-url:auth)]
+        [%llm-requested 0 %turn]
+        [%config-replaced own(model ~)]
+    ==
+  ;<  ~  bind:m  (start:hm saved)
+  ;<  caz=(list card)  bind:m  (ask 'r1' `'local' [%models 'openai'])
+  ;<  r=http-card:renew  bind:m  (one (listings caz))
+  ;<  ~  bind:m  (ex-equal !>(url.request.r) !>(openai-catalog:hm))
+  (ex-equal !>((has-header:hm r 'authorization' 'Bearer fixture-openai-key')) !>(&))
 ::  A login renewal that fails is the listing's failure, as /models words it.
 ::
 ++  test-a-failed-login-renewal-fails-the-listing

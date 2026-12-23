@@ -6295,8 +6295,9 @@
   |=  [id=@t result=(each model-catalog:h @t)]
   ^-  card
   [%give %fact ~[/model-catalogs/[id]] %noun !>(result)]
-::  The session's view, and whether its source requires zero data
-::  retention, as /models reads them there; the defaults' for none.
+::  The session's view with the settings its next turn would use, which a
+::  model change also starts from, not those of a turn under way; and
+::  whether its source requires zero data retention. The defaults' for none.
 ::
 ++  catalog-view
   |=  sid=(unit session-id:h)
@@ -6305,10 +6306,11 @@
   ?~  sid  none
   =/  session  (~(get by sessions) u.sid)
   ?~  session  none
-  [(replay u.sid log.u.session) (source-zdr u.sid log.u.session)]
+  [(resolve-with:hs (play:hl log.u.session) (base u.sid) ~) (source-zdr u.sid log.u.session)]
 ::  +catalog-ask: a provider is offered, and listed, when /models <provider>
-::  all would list it in the session: each is asked as that command, so a
-::  provider of more than one word is refused as the command refuses it.
+::  all would list it in the session with no turn under way: each is asked
+::  as that command, so a provider of more than one word is refused as the
+::  command refuses it.
 ::  Under zero data retention only OpenRouter passes, and its models are
 ::  kept only when OpenRouter's list of endpoints that meet it names them.
 ::  That list is public, so it is read with no credential.
