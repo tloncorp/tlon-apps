@@ -529,6 +529,16 @@ export const botSettingsSummary = createStorageItem<BotSettingsSummary | null>({
   defaultValue: null,
 });
 
+/**
+ * The names the user's bot's model lists gave the models its chats with the
+ * user use or default to, as [provider:model, name], oldest first, so a
+ * composer can name its model before the list is read again.
+ */
+export const botModelNames = createStorageItem<[string, string][]>({
+  key: 'botModelNames',
+  defaultValue: [],
+});
+
 /** Set once the owner has read the warning before their first prompt edit. */
 export const botPromptEditWarningSeen = createStorageItem<boolean>({
   key: 'botPromptEditWarningSeen',

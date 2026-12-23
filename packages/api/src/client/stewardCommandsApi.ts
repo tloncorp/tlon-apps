@@ -1,5 +1,6 @@
 import type * as ub from '../urbit';
 import { scryRequest, steward, subscribeRequest } from './requests';
+import type { ReplacementLanding } from './urbit';
 
 export type StewardCommand = ub.StewardCommand;
 export type StewardCommandLists = ub.StewardCommandLists;
@@ -41,12 +42,13 @@ function toCommandsUpdate(
  * has the watch; a fact's id follows a channel reset, which replays the watch
  * under a new one. `onRejected` hears a watch the ship turns down after this
  * has resolved, and `onQuit` a watch that ended and was opened again, after
- * which changes made in between are not sent.
+ * which changes made in between are not sent. It is handed the new watch's
+ * ReplacementLanding.
  */
 export function subscribeToStewardCommands(
   onUpdate: (update: StewardCommandsUpdate, id?: number) => void,
   onRejected?: (error: unknown) => void,
-  onQuit?: () => void
+  onQuit?: (landed?: ReplacementLanding) => void
 ): Promise<number> {
   return subscribeRequest(steward.commandsFeed)<ub.StewardCommandsUpdate>(
     {},

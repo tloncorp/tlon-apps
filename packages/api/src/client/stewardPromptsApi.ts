@@ -6,6 +6,7 @@ import type {
   StewardPromptUpdate,
 } from '../urbit/stewardPrompts';
 import { httpRequest, steward, subscribeRequest } from './requests';
+import type { ReplacementLanding } from './urbit';
 
 // Steward answers an expired session with 401, where requestJson only
 // reauthenticates on 403 by default. 403 is left out on purpose: the edit
@@ -196,7 +197,7 @@ export async function getStewardPromptFiles(): Promise<StewardPromptFiles> {
 // resolved.
 export async function subscribeToStewardPrompts(
   handler: (update: StewardPromptUpdate) => void,
-  onQuit?: () => void,
+  onQuit?: (landed?: ReplacementLanding) => void,
   onRejected?: (error: unknown) => void
 ) {
   return subscribeRequest(steward.promptFeed)<StewardPromptUpdate>(

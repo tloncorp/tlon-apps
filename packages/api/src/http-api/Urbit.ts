@@ -50,6 +50,23 @@ export class ThreadResponseBodyError extends Error {
   }
 }
 
+/**
+ * Settles once the subscription that replaces an ended one has been accepted,
+ * with what closes it, or rejects when its request fails. Handed to the ended
+ * one's `quit`, which runs before the replacement is sent; it never rejects
+ * unhandled.
+ */
+function replacementLanding() {
+  let resolve!: (close: () => Promise<void>) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<() => Promise<void>>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  promise.catch(() => {});
+  return { promise, resolve, reject };
+}
+
 export class SpinAbortedError extends Error {
   constructor(message: string) {
     super(message);
@@ -560,17 +577,23 @@ export class Urbit {
               this.outstandingSubscriptions.has(data.id)
             ) {
               const sub = this.outstandingSubscriptions.get(data.id);
-              sub?.quit?.(data);
+              const landing = sub?.resubOnQuit ? replacementLanding() : null;
+              sub?.quit?.(data, ...(landing ? [landing.promise] : []));
               this.outstandingSubscriptions.delete(data.id);
               this.emit('subscription', {
                 id: data.id,
                 status: 'close',
               });
-              if (sub?.resubOnQuit) {
+              if (sub && landing) {
                 // `subscribe` re-throws a failed PUT, and this callback
                 // returns void — same hazard the replay path in
                 // seamlessReset() already guards against.
-                this.subscribe(sub).catch(() => {});
+                const replay = this.subscribe(sub);
+                replay.then(
+                  (id) => landing.resolve(this.closer(id, sub.event)),
+                  landing.reject
+                );
+                replay.catch(() => {});
               }
             } else if (this.verbose) {
               console.log([...this.outstandingSubscriptions.keys()]);
@@ -653,17 +676,25 @@ export class Urbit {
     const oldSubs = [...this.outstandingSubscriptions.entries()];
     this.outstandingSubscriptions = new Map();
     oldSubs.forEach(([id, sub]) => {
-      sub.quit?.({
-        id,
-        response: 'quit',
-      });
+      const landing = sub.resubOnQuit ? replacementLanding() : null;
+      sub.quit?.(
+        {
+          id,
+          response: 'quit',
+        },
+        ...(landing ? [landing.promise] : [])
+      );
       this.emit('subscription', {
         id,
         status: 'close',
       });
 
-      if (sub.resubOnQuit) {
+      if (landing) {
         const replay = this.subscribe(sub);
+        replay.then(
+          (id) => landing.resolve(this.closer(id, sub.event)),
+          landing.reject
+        );
         replay.catch(() => {});
         this.replayedSubscriptions.set(sub, replay);
       }
@@ -829,13 +860,7 @@ export class Urbit {
           // Only unsubscribe once the watch PUT has landed, or Eyre can see the
           // unsubscribe first and keep the watch. A reset since then may have
           // reused the id, so check the slot still holds this one-shot.
-          subscribed
-            .then((id) => {
-              if (this.outstandingSubscriptions.get(id)?.event === event) {
-                return this.unsubscribe(id);
-              }
-            })
-            .catch(() => {});
+          subscribed.then((id) => this.closer(id, event)()).catch(() => {});
         }
         return true;
       };
@@ -943,12 +968,13 @@ export class Urbit {
    * @param json The data to send
    */
   async poke<T>(params: PokeInterface<T>): Promise<number> {
-    const { app, mark, json, ship, onSuccess, onError } = {
+    const { app, mark, json, ship, signal, onSuccess, onError } = {
       onSuccess: () => {},
       onError: () => {},
       ship: desig(this.nodeId ?? ''),
       ...params,
     };
+    if (signal?.aborted) throw signal.reason ?? new Error('Request aborted');
 
     if (this.lastEventId === 0) {
       this.emit('status-update', { status: 'opening' });
@@ -966,11 +992,16 @@ export class Urbit {
     return new Promise((resolve, reject) => {
       const cleanup = () => {
         clearTimeout(ackTimer);
+        signal?.removeEventListener('abort', abort);
         // A reset reuses numeric ids while old PUTs can still finish. Only
         // remove this poke, not a replacement that now occupies its slot.
         if (this.outstandingPokes.get(message.id) === entry) {
           this.outstandingPokes.delete(message.id);
         }
+      };
+      const abort = () => {
+        cleanup();
+        reject(signal?.reason ?? new Error('Request aborted'));
       };
       const entry: PokeHandlers = {
         onSuccess: () => {
@@ -992,6 +1023,7 @@ export class Urbit {
         onError(err);
         reject(err);
       }, DEFAULT_POKE_ACK_TIMEOUT);
+      signal?.addEventListener('abort', abort, { once: true });
 
       this.sendJSONtoChannel(message).catch((err) => {
         cleanup();
@@ -1076,6 +1108,19 @@ export class Urbit {
     }
 
     return message.id;
+  }
+
+  /**
+   * Closes subscription `id` while it is still the one `event` handles. A
+   * reset restarts the id sequence, so by the time this runs `id` may name
+   * another subscription, which is left alone.
+   */
+  private closer(id: number, event: SubscriptionRequestInterface['event']) {
+    return async () => {
+      if (this.outstandingSubscriptions.get(id)?.event === event) {
+        await this.unsubscribe(id);
+      }
+    };
   }
 
   /**
