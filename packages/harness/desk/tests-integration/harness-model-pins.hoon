@@ -73,7 +73,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (setup:dm (fixture:dm following:dm))
-  ;<  cards=(list card)  bind:m  (do-send:dm '/model chosen')
+  ;<  cards=(list card)  bind:m  (choose-listed:dm 'chosen')
   ;<  ~  bind:m  (ex-equal !>((told cards)) !>(&))
   ;<  got=model-pins:h  bind:m  pins
   (ex-equal !>((~(get by pins.got) 'fixture')) !>(`(unit model-choice:h)``['openrouter' 'chosen']))

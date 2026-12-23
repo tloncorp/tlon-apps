@@ -157,7 +157,7 @@
       =(~ compaction.summary-models.live)
       =(~ lcm.summary-models.live)
       =([%brave ''] search-config.live)
-      =('' wording.proactivity.live)
+      ?=(~ wording.proactivity.live)
       =('' preferences.proactivity.live)
       on.proactivity.live
       =(~ project-clients.live)

@@ -26,7 +26,7 @@
   |=  [saved=current-state act=action:h scries=?]
   =/  m  (mare ,[(list card) current-state])
   ^-  form:m
-  ;<  ~  bind:m  (setup ~zod saved(local-mcp-seen 1))
+  ;<  ~  bind:m  (setup ~zod saved(local-mcp-seen 1, on.proactivity |))
   ;<  ~  bind:m  ?:(scries (pure:(mare ,~) ~) no-scries)
   ;<  caz=(list card)  bind:m  (do-poke %harness-action !>(act))
   ;<  save=vase  bind:m  get-save

@@ -897,8 +897,8 @@ reloads. Forgetting leaves historical copies. See
 
 ### Owner proactivity
 
-Unless they send `/proactive off` in their DM, the owner's DM is reviewed
-hourly once the reviewer wording is installed. For it the hand notes, without
+The built-in reviewer checks hourly by default. Owners can send
+`/proactive off` in their DM to opt out. The hand notes, without
 text, posts in joined channels and group DMs that name the owner or reply to
 the owner's post, and reads the newest DM messages and those posts back for
 the head. The one message a review may select is delivered to that DM as a
