@@ -8,12 +8,12 @@ export interface SharedFeedOptions<Update> {
    * Opens the subscription and resolves with its id once the ship has the
    * request. `onRejected` hears a refusal that arrives after that, and
    * `onReplaced` a subscription the client has ended and opened again under
-   * an id it is not told.
+   * an id it is not told, with what settles once the new one is accepted.
    */
   open: (
     onUpdate: (update: Update, id?: number) => void,
     onRejected: (error: unknown) => void,
-    onReplaced: () => void
+    onReplaced: (landed?: Promise<unknown>) => void
   ) => Promise<number>;
   close: (id: number) => unknown;
   onUpdate: (update: Update) => void;
@@ -44,6 +44,9 @@ export function createSharedFeed<Update>({
   // `replaced` is set while its subscription has an id no update has shown.
   let current: { replaced: boolean } | null = null;
   let opened: Promise<number> | null = null;
+  // The replacement of a replaced subscription, until the ship accepts it.
+  // A read made before then can miss a change the replacement will not send.
+  let landing: Promise<unknown> | null = null;
   // A channel reset replays the watch under a new id, so the id on the
   // latest update is the one to close; the id the open resolved with may by
   // then name another subscription.
@@ -55,6 +58,7 @@ export function createSharedFeed<Update>({
     const attempt = { replaced: false };
     current = attempt;
     latestId = undefined;
+    landing = null;
     const failed = () => {
       if (current !== attempt) return;
       current = null;
@@ -62,11 +66,16 @@ export function createSharedFeed<Update>({
       latestId = undefined;
       scheduleReopen();
     };
-    const replaced = () => {
+    const replaced = (landed?: Promise<unknown>) => {
       if (current !== attempt) return;
       attempt.replaced = true;
       latestId = undefined;
+      landing = landed ?? null;
       onGap?.();
+      // A replacement that could not be opened is a failed attempt.
+      landed?.then(undefined, () => {
+        if (landing === landed) failed();
+      });
     };
     let opening: Promise<number>;
     try {
@@ -125,6 +134,7 @@ export function createSharedFeed<Update>({
       const unknownId = current?.replaced ?? false;
       current = null;
       opened = null;
+      landing = null;
       latestId = undefined;
       if (unknownId) return;
       void closing?.then((openedId) => close(id ?? openedId)).catch(() => {});
@@ -132,17 +142,19 @@ export function createSharedFeed<Update>({
   }
 
   /**
-   * Settles once the attempt in use has opened, so a read made after it
-   * misses nothing the subscription would not deliver. At once when no
-   * attempt is under way, and also when the attempt fails: the read is then
-   * no worse for not waiting, and a later reopen reports a gap. An attempt
-   * that replaced the awaited one while it opened is awaited in turn.
+   * Settles once the attempt in use has opened, or once the subscription
+   * that replaced it has, so a read made after it misses nothing the
+   * subscription would not deliver. At once when no attempt is under way,
+   * and also when the opening fails: the read is then no worse for not
+   * waiting. Whatever replaces the awaited one meanwhile is awaited in turn.
    */
   retain.ready = async (): Promise<void> => {
-    let awaited: Promise<number> | null = null;
-    while (opened && opened !== awaited) {
-      awaited = opened;
-      await awaited.catch(() => undefined);
+    let awaited: Promise<unknown> | null = null;
+    for (;;) {
+      const pending = landing ?? opened;
+      if (!pending || pending === awaited) return;
+      awaited = pending;
+      await pending.catch(() => undefined);
     }
   };
 
