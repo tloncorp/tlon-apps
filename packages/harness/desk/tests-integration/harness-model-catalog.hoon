@@ -314,10 +314,10 @@
   ;<  ~  bind:m  (ex-equal !>(url.request.r) !>(openai-catalog:hm))
   ;<  back=(list card)  bind:m  (respond:hm r 200 openai-mixed)
   (ex-answer 'r1' back [%& %models 'openai' ~[['gpt-4.1' '' ~]] | |])
-::  The session's current model stays listed by an OpenAI API key, though
-::  it is not a conversation model.
+::  By an OpenAI API key, the session's current model is not listed when it
+::  is not a conversation model: every row is one the owner may pick.
 ::
-++  test-an-openai-key-listing-keeps-the-current-model
+++  test-an-openai-key-listing-leaves-out-a-current-model-it-would-not-offer
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -330,8 +330,7 @@
   ;<  r=http-card:renew  bind:m  (one (listings caz))
   ;<  ~  bind:m  (ex-equal !>(url.request.r) !>(openai-catalog:hm))
   ;<  back=(list card)  bind:m  (respond:hm r 200 openai-mixed)
-  %^  ex-answer  'r1'  back
-  [%& %models 'openai' ~[['gpt-4.1' '' ~] ['text-embedding-3-small' '' ~]] | |]
+  (ex-answer 'r1' back [%& %models 'openai' ~[['gpt-4.1' '' ~]] | |])
 ::  By sign-in, OpenAI's list is not narrowed to conversation models.
 ::
 ++  test-a-sign-in-listing-is-not-narrowed-to-conversation-models
