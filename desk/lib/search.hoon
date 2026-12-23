@@ -411,18 +411,36 @@
     |-  ^+  ix
     ?~  tl  ix
     $(tl t.tl, ix (retract i.tl))
-  ::  +sweep: reclaim dead postings for a batch of terms, shedding any
-  ::  terms whose postings become empty from .grams
+  ::  +has-live: does this term still have at least one live posting?
+  ::
+  ::    walks the posting tree directly and stops at the first live doc
+  ::    so +nearby can skip dead vocabulary without tapping the map.
+  ::
+  ++  has-live
+    |=  k=key:v1:se
+    ^-  ?
+    =/  ps=postings:v1:se  (~(gut by terms.ix) k ~)
+    |-  ^-  ?
+    ?~  ps  |
+    ?:  (~(has by docs.ix) p.n.ps)  &
+    ?:  $(ps l.ps)  &
+    $(ps r.ps)
+  ::  +sweep: reclaim dead postings up to a posting-check budget, always
+  ::  processing at least one term. returns updated index and remaining keys.
   ::
   ++  sweep
-    |=  kl=(list key:v1:se)
-    ^+  ix
+    |=  [kl=(list key:v1:se) budget=@ud]
+    ^-  [index:v1:se (list key:v1:se)]
     =/  res
       =/  ts=(map key:v1:se postings:v1:se)  terms.ix
       =/  gone=(set key:v1:se)  ~
-      |-  ^-  [(map key:v1:se postings:v1:se) (set key:v1:se)]
-      ?~  kl  [ts gone]
-      ?~  ups=(~(get by ts) i.kl)  $(kl t.kl)
+      =/  spent=@ud  0
+      |-  ^-  [(map key:v1:se postings:v1:se) (set key:v1:se) (list key:v1:se)]
+      ?~  kl  [ts gone ~]
+      ?:  &((gth spent 0) (gte spent budget))  [ts gone kl]
+      ?~  ups=(~(get by ts) i.kl)
+        $(kl t.kl, spent +(spent))
+      =/  cost=@ud  (max 1 ~(wyt by u.ups))
       =/  clean=[p=postings:v1:se c=?]
         =/  ps=postings:v1:se  u.ups
         =/  pl=(list [id=did:v1:se r=rank:v1:se])  ~(tap by ps)
@@ -431,13 +449,13 @@
         ?~  pl  [ps changed]
         ?:  (~(has by docs.ix) id.i.pl)  $(pl t.pl)
         $(pl t.pl, ps (~(del by ps) id.i.pl), changed &)
-      ?.  c.clean  $(kl t.kl)
+      ?.  c.clean  $(kl t.kl, spent (add spent cost))
       ?~  p.clean
-        $(kl t.kl, ts (~(del by ts) i.kl), gone (~(put in gone) i.kl))
-      $(kl t.kl, ts (~(put by ts) i.kl p.clean))
+        $(kl t.kl, ts (~(del by ts) i.kl), gone (~(put in gone) i.kl), spent (add spent cost))
+      $(kl t.kl, ts (~(put by ts) i.kl p.clean), spent (add spent cost))
     =.  terms.ix  -.res
-    =.  grams.ix  (shed +.res)
-    ix
+    =.  grams.ix  (shed +<.res)
+    [ix +>.res]
   ::  +nearby: stored terms sharing enough trigrams with .term
   ::
   ++  nearby
@@ -493,11 +511,15 @@
         `[k total]
       ?.  (gte (mul 10 n) (mul 6 total))  ~
       `[k n]
-    %+  scag  fuzzy-cap
-    %+  turn
+    =/  ranked=(list [k=key:v1:se n=@ud])
       %+  sort  kept
       |=([a=[k=key:v1:se n=@ud] b=[k=key:v1:se n=@ud]] (gth n.a n.b))
-    |=([k=key:v1:se n=@ud] k)
+    =|  out=(list key:v1:se)
+    =|  taken=@ud
+    |-  ^-  (list key:v1:se)
+    ?:  |(?=(~ ranked) (gte taken fuzzy-cap))  (flop out)
+    ?.  (has-live k.i.ranked)  $(ranked t.ranked)
+    $(ranked t.ranked, out [k.i.ranked out], taken +(taken))
   ::  +candidates: per-document score contribution for one query term
   ::
   ++  candidates

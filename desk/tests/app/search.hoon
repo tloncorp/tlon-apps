@@ -132,6 +132,50 @@
   %+  ex-cards-with-logs  caz
   ~[(ex-arvo /init %b %wait now.b)]
 ::
+::  a producer down during /init is queued for /resume and seeded once up
+::
+++  test-upgrade-with-suspended-producer-resumes
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  b=bowl  bind:m  get-bowl
+  =/  bk=[ship term]  [sid %notebook]
+  =/  e1=entry:v1:se  [[%note bk 7] '' 'Book' 'resumednote' `sid ~2026.1.5 ~]
+  =/  bf=backfill:v1:se
+    :-  |.(~[[~2026.1.5 [%note bk ~]]])
+    |=  [c=cursor:v1:se limit=@ud]
+    ^-  batch:v1:se
+    [~[e1] ~]
+  =/  notes-up=scry
+    |=  pax=path
+    ?:  ?=([%gx @ %notes @ %v1 %search-backfill %noun ~] pax)
+      `!>(bf)
+    ?:  ?=([%gx @ @ @ %v1 %search-backfill %noun ~] pax)
+      `!>(`backfill:v1:se`[|.(~) |=([cursor:v1:se @ud] [~ ~])])
+    ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
+      `!>(`resolver:v1:se`|=(scope:v1:se |=(t=target:v1:se `[~ |.(e1)])))
+    (producers-up pax)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  pax=path
+    ?:  ?=([%gu @ %notes @ %$ ~] pax)  `!>(|)
+    (notes-up pax)
+  ;<  *  bind:m  (do-load agent `!>([%0 ~]))
+  ;<  c1=(list card)  bind:m  (do-arvo /init [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c1 ~[(ex-arvo /resume [%b %wait (add now.b ~s30)])])
+  ;<  st=cage  bind:m  (got-peek /x/v1/status)
+  =+  !<(=status:v1:se q.st)
+  ;<  ~  bind:m  (ex-equal !>(pending.status) !>(1))
+  ::  bring %notes back up and fire /resume -> seeds and indexes e1
+  ;<  ~  bind:m  (set-scry-gate notes-up)
+  ;<  c2=(list card)  bind:m  (do-arvo /resume [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c2 ~[(ex-arvo /drain [%b %wait now.b])])
+  ;<  c3=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c3 ~)
+  ;<  ids=(list @ud)  bind:m  (hits 'resumednote')
+  (ex-equal !>(ids) !>(`(list @ud)`~[7]))
+::
 ++  test-compaction-sweeps-after-threshold
   %-  eval-mare
   =/  m  (mare ,~)
@@ -162,14 +206,41 @@
   ;<  c5=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
   ;<  b=bowl  bind:m  get-bowl
   ;<  ~  bind:m  (ex-cards c5 ~[(ex-arvo /drain [%b %wait now.b])])
-  ::  2 sweep wakes of 256 compact all 271 terms; second stops re-arming
+  ::  1 sweep wake (budget 4.096 postings) compacts all 271 terms and stops
   ;<  c6=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
-  ;<  ~  bind:m  (ex-cards c6 ~[(ex-arvo /drain [%b %wait now.b])])
-  ;<  c7=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
-  ;<  ~  bind:m  (ex-cards c7 ~)
+  ;<  ~  bind:m  (ex-cards c6 ~)
   ;<  st1=cage  bind:m  (got-peek /x/v1/status)
   =+  !<(s1=status:v1:se q.st1)
   (ex-equal !>([docs.s1 keys.s1]) !>([10 11]))
+::
+::  %wipe arms compaction when surviving docs from another source remain
+::
+++  test-wipe-arms-compaction
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  =/  chat-entry=entry:v1:se
+    [[%chat [%ship sid] [sid ~2026.1.1] ~] '' 'DM' 'survivor' `sid ~2026.1.1 ~]
+  =/  entries=(list entry:v1:se)
+    :-  chat-entry
+    %+  turn  (gulf 1 260)
+    |=  i=@ud
+    (ent i '' (cat 3 'wiped' (scot %ud i)))
+  ;<  *  bind:m  (do-poke (act [%touch entries]))
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  b=bowl  bind:m  get-bowl
+  ;<  cw=(list card)  bind:m  (do-poke (act [%wipe %notes]))
+  ;<  ~  bind:m  (ex-cards cw ~[(ex-arvo /drain [%b %wait now.b])])
+  ;<  cs=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards cs ~)
+  ;<  st=cage  bind:m  (got-peek /x/v1/status)
+  =+  !<(=status:v1:se q.st)
+  (ex-equal !>([docs.status keys.status]) !>([1 1]))
 ::
 ++  test-unreadable-index-reports-and-rebuilds
   %-  eval-mare

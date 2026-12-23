@@ -29,6 +29,7 @@
       epochs=(map source:v1:se @ud)
       frontiers=(list frontier:v1:se)
       paused=(list frontier:v1:se)
+      unseeded=(set source:v1:se)
       sweep=(list key:v1:se)
       ::  .pending tracks queue depth; $qeu has no size arm and counting
       ::  it per submission would be the one expensive thing on the hot path
@@ -110,7 +111,7 @@
 ::    backfill of a busy ship doesn't take all day.
 ::
 ++  batch-size      64
-++  sweep-size      256
+++  sweep-budget    4.096
 ++  sweep-min-dead  256
 ++  sources
   ^-  (set source:v1:se)
@@ -141,13 +142,14 @@
     (rebuild sources.action)
   ::
       %wipe
-    (forget source.action)
+    arm:(forget source.action)
   ::
       %reset
     =.  index      *index:v1:se
     =.  queue      ~
     =.  frontiers  ~
     =.  paused     ~
+    =.  unseeded   ~
     =.  sweep      ~
     =.  pending    0
     cor
@@ -181,6 +183,7 @@
   =.  epochs     (~(put by epochs) s +((~(gut by epochs) s 0)))
   =.  frontiers  (skip frontiers |=(f=frontier:v1:se =(s (cursor-source cursor.f))))
   =.  paused     (skip paused |=(f=frontier:v1:se =(s (cursor-source cursor.f))))
+  =.  unseeded   (~(del in unseeded) s)
   cor(index (~(purge dex:sl index) s))
 ::
 ++  enqueue
@@ -212,7 +215,7 @@
 ++  arm-resume
   ^+  cor
   ?:  resume-armed  cor
-  ?:  ?=(~ paused)  cor
+  ?:  &(?=(~ paused) ?=(~ unseeded))  cor
   =.  resume-armed  &
   (emit %pass /resume %arvo %b %wait (add now.bowl ~s30))
 ::
@@ -239,8 +242,18 @@
         $(ps t.ps, r [i.ps r])
       $(ps t.ps, s [i.ps s])
     =.  paused  (flop still)
-    =?  frontiers  ?=(^ ready)
-      %+  sort  (weld ready frontiers)
+    =/  us=(list source:v1:se)  ~(tap in unseeded)
+    =.  unseeded  ~
+    =^  seeded=(list frontier:v1:se)  unseeded
+      =|  [acc=(list frontier:v1:se) left=(set source:v1:se)]
+      |-  ^+  [acc left]
+      ?~  us  [acc left]
+      ?~  bf=(get-backfill i.us)
+        $(us t.us, left (~(put in left) i.us))
+      $(us t.us, acc (weld $:seeds.u.bf acc))
+    =/  added=(list frontier:v1:se)  (weld seeded ready)
+    =?  frontiers  ?=(^ added)
+      %+  sort  (weld added frontiers)
       |=  [a=frontier:v1:se b=frontier:v1:se]
       (gth recent.a recent.b)
     =.  cor  arm
@@ -253,7 +266,7 @@
         (drain batch-size)
       ?:  ?=(^ frontiers)
         (step-backfill batch-size)
-      (step-sweep sweep-size)
+      (step-sweep sweep-budget)
     arm
   ==
 ::  +drain: index a bounded batch of queued jobs
@@ -311,16 +324,15 @@
 ::  +step-sweep: compact one bounded batch of terms to reclaim tombstones
 ::
 ++  step-sweep
-  |=  n=@ud
+  |=  budget=@ud
   ^+  cor
-  =?  sweep  should-sweep
-    ~(tap in ~(key by terms.index))
+  =?  cor  should-sweep
+    =.  sweep       ~(tap in ~(key by terms.index))
+    =.  dead.index  0
+    cor
   ?:  =(~ sweep)  cor
-  =/  batch=(list key:v1:se)  (scag n sweep)
-  =.  sweep  (slag n sweep)
-  =.  index  (~(sweep dex:sl index) batch)
-  =?  dead.index  =(~ sweep)  0
-  cor
+  =^  ix  sweep  (~(sweep dex:sl index) sweep budget)
+  cor(index ix)
 ::  +rebuild: seed newest-first backfill frontiers from running producers
 ::
 ::    each source is purged first so content deleted while %search was
@@ -336,13 +348,15 @@
     |-  ^+  [acc cor]
     ?~  todo  [acc cor]
     =.  cor  (forget i.todo)
-    ?~  bf=(get-backfill i.todo)  $(todo t.todo)
+    ?~  bf=(get-backfill i.todo)
+      $(todo t.todo, cor cor(unseeded (~(put in unseeded.cor) i.todo)))
     $(todo t.todo, acc (weld $:seeds.u.bf acc))
   =.  frontiers
     %+  sort  (weld added frontiers)
     |=  [a=frontier:v1:se b=frontier:v1:se]
     (gth recent.a recent.b)
-  arm
+  =.  cor  arm
+  arm-resume
 ::
 ++  agent
   |=  [=wire =sign:agent:gall]
@@ -379,7 +393,7 @@
     =/  =status:v1:se
       :*  ~(wyt by docs.index)
           ~(wyt by terms.index)
-          (add pending (add (lent frontiers) (lent paused)))
+          :(add pending (lent frontiers) (lent paused) ~(wyt in unseeded))
           last-indexed
       ==
     ``search-status-1+!>(status)
