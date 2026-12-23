@@ -5,7 +5,7 @@
     guard,
     neg=negotiate, discipline, logs,
     em=emojimart
-/+  pac=dm
+/+  pac=dm, dq=dm-quel
 /+  cc=chat-conv, chc=channel-conv
 /+  utils=channel-utils, kol
 /+  volume
@@ -198,7 +198,7 @@
   +*  this  .
       def   ~(. (default-agent this %|) bowl)
       log   ~(. logs [bowl /logs])
-      cor   ~(. +> [bowl ~])
+      cor   ~(. +> [bowl ~ ~])
   ++  on-init
     %-  step:un:guard
     ^-  (quip card _this)
@@ -256,16 +256,18 @@
       abet:(arvo:cor wire sign)
     [cards this]
   --
-|_  [=bowl:gall cards=(list card)]
+|_  [=bowl:gall cards=(list card) ov=overlay:dq]
 +*  wood  ~(. wood-lib [bowl wood-state])
     log   ~(. logs [bowl /logs])
     ol    (kol gte)
+    db    ~(. db:dq [bowl ov])
     tell-log  (cork tell:log unsafe:guard)
     fail-log  (cork fail:log unsafe:guard)
 ++  abet  [(flop cards) state]
 ++  cor   .
 ++  emit  |=(=card cor(cards [card cards]))
 ++  emil  |=(caz=(list card) cor(cards (welp (flop caz) cards)))
+++  emil-raw  |=(caz=(list card:agent:gall) (emil (turn caz unsafe:guard)))
 ++  give  |=(=gift:guard (emit %give gift))
 ++  now-id   `id:c`[our now]:bowl
 ++  scry-path
@@ -273,7 +275,8 @@
   ~>  %spin.['scry-path']
   ^-  ^path
   (welp /(scot %p our.bowl)/[agent]/(scot %da now.bowl) path)
-++  init  cor
+++  init
+  (emil-raw (boot:dq bowl))
 ::  +load: load next state
 ++  load
   |^  |=  =vase
@@ -292,6 +295,18 @@
   =?  old  ?=(%12 -.old)  (state-12-to-13 old)
   ?>  ?=(%13 -.old)
   =.  state  old
+  =.  cor  (emil-raw (boot:dq bowl))
+  ::  Migrate any existing in-loom writs into %quel SQLite and clear pact in loom
+  =.  cor
+    %+  roll  ~(tap by dms)
+    |=  [[who=ship =dm:c] c=_cor]
+    (emil-raw:c (migrate-pact:dq [%ship who] pact.dm now.bowl))
+  =.  cor
+    %+  roll  ~(tap by clubs)
+    |=  [[cid=id:club:c =club:c] c=_cor]
+    (emil-raw:c (migrate-pact:dq [%club cid] pact.club now.bowl))
+  =.  dms    (~(run by dms) |=(=dm:c dm(pact *pact:c)))
+  =.  clubs  (~(run by clubs) |=(=club:c club(pact *pact:c)))
   =.  cor
     (emit [%pass /load/rectify-activity %arvo %b %wait now.bowl])
   rectify-club-state
@@ -1203,6 +1218,7 @@
   ^+  cor
   ?+  pole  ~|(bad-arvo-take/pole !!)
     [%load %rectify-activity ~]  rectify-activity
+    [%quel *]                    cor
   ==
 ++  peek
   |=  =path
@@ -1300,13 +1316,13 @@
         |=  [who=ship =dm:c]
         ^-  (unit [whom:c (unit writs:c)])
         %+  bind
-          (~(changes pac pact.dm) since)
+          (changes:db [%ship who] since)
         (cork some (lead [%ship who]))
       %+  murn  ~(tap by clubs)
       |=  [=id:club:c =club:c]
       ^-  (unit [whom:c (unit writs:c)])
       %+  bind
-        (~(changes pac pact.club) since)
+        (changes:db [%club id] since)
       (cork some (lead [%club id]))
     =.  changes
       %+  roll  (~(top ol last-updated) since)
@@ -1371,10 +1387,10 @@
       ?~(unread.u.act ~ `time.u.unread.u.act)
     ?~  around
       ::NOTE  equivalent of /newest scry
-      (top:mope:pac wit.pact context)
+      (top:db whom context)
     ::NOTE  analogous to /around scry
-    =/  older  (bat:mope:pac wit.pact `+(u.around) context)
-    =/  newer  (tab:on:writs:c wit.pact `u.around context)
+    =/  older  (older:db whom +(u.around) context)
+    =/  newer  (newer:db whom u.around context)
     (weld older newer)
   ::
       [%x %dm ~]
@@ -1424,28 +1440,21 @@
   ^-  chat-heads:c
   %+  murn
     %+  welp
-      (turn ~(tap by dms) |=([=@p dm:c] [ship+p pact remark]))
-    (turn ~(tap by clubs) |=([=id:club:c club:c] [club+id pact remark]))
-  |=  [=whom:c =pact:c =remark:c]
-  =|  slip=_|
-  |-  ^-  (unit [_whom time (unit writ:c)])
-  ::  if there is no latest post, give nothing
-  ::
-  ?~  vp=(ram:on:writs:c wit.pact)  ~
-  ::  if latest was deleted, try the next-latest message instead
-  ::
-  ?:  ?=(%| -.val.u.vp)
-    $(slip &, wit.pact +:(del:on:writs:c wit.pact key.u.vp))
-  ::  if the request is bounded, check that latest message is "in bounds"
-  ::  (and not presumably already known by the requester). if it is only
-  ::  latest because something else was deleted, give it regardless.
-  ::
+      (turn ~(tap by dms) |=([=@p dm:c] [ship+p remark]))
+    (turn ~(tap by clubs) |=([=id:club:c club:c] [club+id remark]))
+  |=  [=whom:c =remark:c]
+  ^-  (unit [_whom time (unit writ:c)])
+  =/  vp=(unit entry:dq)  (latest-non-deleted:db whom)
+  ?~  vp  ~
+  ?.  ?=(%& -.writ.u.vp)  ~
+  =/  lat=(unit entry:dq)  (latest:db whom)
+  =/  slip=?  &(?=(^ lat) ?=(%| -.writ.u.lat))
   ?.  ?|  ?=(~ since)
           slip
-          |((gth key.u.vp u.since) (gth recency.remark u.since))
+          |((gth time.u.vp u.since) (gth recency.remark u.since))
       ==
     ~
-  `[whom recency.remark `+.val.u.vp]
+  `[whom recency.remark `+.writ.u.vp]
 ::
 ++  unreads
   ~>  %spin.['unreads']
@@ -1464,7 +1473,7 @@
   |=  =ship
   =/  di  (di-abed:di-core ship)
   ?:  ?=(?(%invited %archive) net.dm.di)  ~
-  ?:  =([~ ~] pact.dm.di)  ~
+  ?~  (latest:db [%ship ship])  ~
   `[ship/ship di-unread:di]
 ++  give-unread
   |=  [=whom:c =unread:unreads:c]
@@ -1603,7 +1612,7 @@
   ==
 ::
 ++  diff-to-response
-  |=  [=diff:writs:c =pact:c]
+  |=  [=whom:c =diff:writs:c]
   ~>  %spin.['diff-to-response']
   ^-  (unit response:writs:c)
   =;  delta=?(~ response-delta:writs:c)
@@ -1611,12 +1620,10 @@
     `[p.diff delta]
   ?+  -.q.diff  q.diff
       %add
-    =/  time=(unit time)    (~(get by dex.pact) p.diff)
-    ?~  time  ~
-    =/  writ=(unit (may:c writ:c))  (get:on:writs:c wit.pact u.time)
-    ?~  writ  ~&(%diff-to-response-miss ~)
-    ?:  ?=(%| -.u.writ)  ~&(%diff-to-response-miss-on-tomb ~)
-    [%add essay.q.diff seq.u.writ u.time]
+    =/  en=(unit entry:dq)  (get:db whom p.diff)
+    ?~  en  ~&(%diff-to-response-miss ~)
+    ?:  ?=(%| -.writ.u.en)  ~&(%diff-to-response-miss-on-tomb ~)
+    [%add essay.q.diff seq.writ.u.en time.u.en]
   ::
       %reply
     =;  delta=?(~ response-delta:replies:c)
@@ -1624,9 +1631,13 @@
       [%reply id.q.diff meta.q.diff delta]
     ?+  -.delta.q.diff  delta.q.diff
         %add
-      =/  time=(unit time)  (~(get by dex.pact) id.q.diff)
-      ?~  time  ~
-      [%add reply-essay.delta.q.diff u.time]
+      =/  en=(unit entry:dq)  (get:db whom p.diff)
+      ?~  en  ~
+      ?:  ?=(%| -.writ.u.en)  ~
+      =/  rep=(unit [=time reply=(may:c reply:c)])
+        (~(get-reply pac *pact:c) id.q.diff replies.writ.u.en)
+      ?~  rep  ~
+      [%add reply-essay.delta.q.diff time.u.rep]
     ==
   ==
 ++  from-self  =(our src):bowl
@@ -2060,8 +2071,7 @@
     cu-core(id id.create, club clab)
   ::
   ++  cu-unread
-    %+  unread:cu-pact  our.bowl
-    [recency last-read unread-threads]:remark.club
+    (unread:db [%club id] our.bowl [recency last-read unread-threads]:remark.club)
   ::
   ++  cu-create
     |=  =create:club:c
@@ -2089,7 +2099,10 @@
     =/  =id:c             [ship now.bowl]
     =/  =delta:writs:c    (make-notice ship text)
     =/  w-d=diff:writs:c  [id delta]
-    =.  pact.club  (reduce:cu-pact now.bowl from-self w-d)
+    =/  [caz=(list card:agent:gall) ov2=overlay:dq *]
+      (reduce:db [%club ^id] now.bowl from-self w-d)
+    =.  ov.cor  ov2
+    =.  cor     (emil-raw caz)
     (cu-give-writs-diff w-d)
   ::
   ++  cu-give-action
@@ -2115,7 +2128,7 @@
     ~>  %spin.['cu-give-writs-diff']
     =/  =whom:c  [%club id]
     =/  response=(unit response:writs:c)
-      (diff-to-response diff pact.club)
+      (diff-to-response whom diff)
     ?~  response
       =.  cor  (emit (tell-log %error ~['+diff-to-response miss (cu)'] ~))
       cu-core
@@ -2204,13 +2217,16 @@
       ?:  &(!loyal !invited)
          cu-core
       =/  had=(unit [=time writ=(may:c writ:c)])
-        (get:cu-pact p.diff.delta)
+        (get:db [%club id] p.diff.delta)
       =/  reply=(unit [=time reply=(may:c reply:c)])
         ?.  ?=(%reply -.q.diff.delta)  ~
         ?~  had  ~
         ?:  ?=(%| -.writ.u.had)  ~
         (get-reply:cu-pact id.q.diff.delta replies.writ.u.had)
-      =.  pact.club  (reduce:cu-pact now.bowl from-self diff.delta)
+      =/  [caz=(list card:agent:gall) ov2=overlay:dq reduced=(unit entry:dq)]
+        (reduce:db [%club id] now.bowl from-self diff.delta)
+      =.  ov.cor  ov2
+      =.  cor     (emil-raw caz)
       ?-    -.q.diff.delta
           %add-react
         =?  cu-core  &(?=(^ had) ?=(%& -.writ.u.had))
@@ -2232,7 +2248,7 @@
         (cu-give-writs-diff diff.delta)
       ::
           %add
-        =.  time.q.diff.delta  (~(get by dex.pact.club) p.diff.delta)
+        =.  time.q.diff.delta  (bind reduced head)
         =*  essay   essay.q.diff.delta
         =/  author  (get-author-ship:utils author.essay)
         =?  last-read.remark.club  =(author our.bowl)
@@ -2255,7 +2271,7 @@
           %reply
         =*  reply-id  id.q.diff.delta
         =*  delt  delta.q.diff.delta
-        =/  entry=(unit [=time writ=(may:c writ:c)])  (get:cu-pact p.diff.delta)
+        =/  entry=(unit [=time writ=(may:c writ:c)])  (get:db [%club id] p.diff.delta)
         ?~  entry  cu-core
         ?:  ?=(%| -.writ.u.entry)  cu-core
         =.  meta.q.diff.delta  `reply-meta.writ.u.entry
@@ -2371,7 +2387,7 @@
     ~>  %spin.['cu-peek']
     ^-  (unit (unit rail))
     ?+  pole  [~ ~]
-      [%writs rest=*]  (peek:cu-pact care ver rest.pole)
+      [%writs rest=*]  (peek:db [%club id] care ver rest.pole)
       [%crew ~]   ``[%unsafe %chat-club-crew !>(crew.club)]
     ::
         [%search %bounded kind=?(%text %mention) from=@ tries=@ nedl=@ ~]
@@ -2384,16 +2400,15 @@
           %v3  chat-scam-3+(v6:scam:v7:cc scam)
           %v4  chat-scam-4+`scam:v7:cv`scam
         ==
-      %^    ?-  kind.pole
-              %text     text:tries-bound:search:cu-pact
-              %mention  mention:tries-bound:search:cu-pact
-            ==
-          ?:  =(%$ from.pole)  ~
-          `(slav %ud from.pole)
-        (slav %ud tries.pole)
-      ?-  kind.pole
-        %text     (fall (slaw %t nedl.pole) nedl.pole)
-        %mention  (slav %p nedl.pole)
+      %-  search-tries:db
+      :*  [%club id]
+          ?:(=(%$ from.pole) ~ `(slav %ud from.pole))
+          (slav %ud tries.pole)
+          kind.pole
+          ?-  kind.pole
+            %text     (fall (slaw %t nedl.pole) nedl.pole)
+            %mention  (slav %p nedl.pole)
+          ==
       ==
     ::
         [%search %text skip=@ count=@ nedl=@ ~]
@@ -2476,7 +2491,7 @@
           =/  mid=id:c
             [(slav %p i.t.t.wire) (slav %ud i.t.t.t.wire)]
           =/  msg=(unit [=time writ=(may:c writ:c)])
-            (get:cu-pact mid)
+            (get:db [%club id] mid)
           :^  id  uid  %writ
           ^-  diff:writs:v2:cv
           :-  mid
@@ -2651,7 +2666,7 @@
     ~>  %spin.['di-give-writs-diff']
     =/  =whom:c  [%ship ship]
     =/  response=(unit response:writs:c)
-      (diff-to-response diff pact.dm)
+      (diff-to-response whom diff)
     ?~  response
       =.  cor  (emit (tell-log %error ~['+diff-to-response miss (di)'] ~))
       di-core
@@ -2708,13 +2723,16 @@
     =.  cor  (emit %pass wire %agent [our.bowl %contacts] %poke rail)
     =/  old-unread  di-unread
     =/  had=(unit [=time writ=(may:c writ:c)])
-      (get:di-pact p.diff)
+      (get:db [%ship ship] p.diff)
     =/  reply=(unit [=time reply=(may:c reply:c)])
       ?.  ?=(%reply -.q.diff)  ~
       ?~  had  ~
       ?:  ?=(%| -.writ.u.had)  ~
       (get-reply:di-pact id.q.diff replies.writ.u.had)
-    =.  pact.dm  (reduce:di-pact now.bowl from-self diff)
+    =/  [caz=(list card:agent:gall) ov2=overlay:dq reduced=(unit entry:dq)]
+      (reduce:db [%ship ship] now.bowl from-self diff)
+    =.  ov.cor  ov2
+    =.  cor     (emil-raw caz)
     =?  cor  &(=(net.dm %invited) !=(ship our.bowl))
       =.  dms  (~(put by dms) ship dm)  ::NOTE  +give-invites needs latest state
       give-invites
@@ -2739,7 +2757,7 @@
       (di-give-writs-diff diff)
     ::
         %add
-      =.  time.q.diff  (~(get by dex.pact.dm) p.diff)
+      =.  time.q.diff  (bind reduced head)
       =*  essay  essay.q.diff
       =?    last-read.remark.dm
           =((get-author-ship:utils author.essay) our.bowl)
@@ -2761,7 +2779,7 @@
     ::
         %reply
       =*  delta  delta.q.diff
-      =/  entry=(unit [=time writ=(may:c writ:c)])  (get:di-pact p.diff)
+      =/  entry=(unit [=time writ=(may:c writ:c)])  (get:db [%ship ship] p.diff)
       ::  if we don't have the entry, we can't reply to it
       ?~  entry  di-core
       ?:  ?=(%| -.writ.u.entry)  di-core
@@ -2980,7 +2998,7 @@
             =/  id=time  (slav %ud i.t.wire)
             :-  [our.bowl id]
             =/  msg=(unit [=time writ=(may:c writ:c)])
-              (get:di-pact our.bowl id)
+              (get:db [%ship ship] [our.bowl id])
             ?~  msg  [%del ~]
             ?:  ?=(%| -.writ.u.msg)
               [%del ~]
@@ -2991,14 +3009,13 @@
           =/  =id:c     [(slav %p i.t.wire) (slav %ud i.t.t.wire)]
           =/  rid=time  (slav %ud i.t.t.t.wire)
           =/  msg=(unit memo:v7:dv)
-            %+  biff  (get:di-pact id)
+            %+  biff  (get:db [%ship ship] id)
             |=  [time writ=(may:c writ:c)]
             ^-  (unit memo:v7:dv)
-            ?~  id=(~(get by dex.pact.dm) our.bowl rid)  ~
             ?:  ?=(%| -.writ)  ~
-            ?~  rep=(get:on:replies:c replies.writ u.id)  ~
-            ?:  ?=(%| -.u.rep)  ~
-            =/  =reply-essay:v10:dv  +>.u.rep
+            ?~  rep=(get-reply:di-pact [our.bowl rid] replies.writ)  ~
+            ?:  ?=(%| -.reply.u.rep)  ~
+            =/  =reply-essay:v10:dv  +>.reply.u.rep
             `(v7:reply-essay:v10:chc reply-essay)
           :-  [our.bowl rid]
           ?~  msg  [%del ~]
@@ -3016,7 +3033,7 @@
     ^-  (unit (unit rail))
     ?+    pole  [~ ~]
         [%writs rest=*]
-      (peek:di-pact care ver rest.pole)
+      (peek:db [%ship ship] care ver rest.pole)
     ::
         [%search %bounded kind=?(%text %mention) from=@ tries=@ nedl=@ ~]
       =;  =scam:c
@@ -3028,16 +3045,15 @@
           %v3  chat-scam-3+(v6:scam:v7:cc scam)
           %v4  chat-scam-4+`scam:v7:cv`scam
         ==
-      %^    ?-  kind.pole
-              %text     text:tries-bound:search:di-pact
-              %mention  mention:tries-bound:search:di-pact
-            ==
-          ?:  =(%$ from.pole)  ~
-          `(slav %ud from.pole)
-        (slav %ud tries.pole)
-      ?-  kind.pole
-        %text     (fall (slaw %t nedl.pole) nedl.pole)
-        %mention  (slav %p nedl.pole)
+      %-  search-tries:db
+      :*  [%ship ship]
+          ?:(=(%$ from.pole) ~ `(slav %ud from.pole))
+          (slav %ud tries.pole)
+          kind.pole
+          ?-  kind.pole
+            %text     (fall (slaw %t nedl.pole) nedl.pole)
+            %mention  (slav %p nedl.pole)
+          ==
       ==
     ::
         [%search %text skip=@ count=@ nedl=@ ~]
@@ -3072,8 +3088,7 @@
     ==
   ::
   ++  di-unread
-    %+  unread:di-pact  our.bowl
-    [recency last-read unread-threads]:remark.dm
+    (unread:db [%ship ship] our.bowl [recency last-read unread-threads]:remark.dm)
   ++  di-remark-diff
     |=  diff=remark-diff:c
     ~>  %spin.['di-remark-diff']
