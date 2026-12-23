@@ -224,6 +224,23 @@ describe('muteThread', () => {
   test('hidden on standalone posts', () => {
     expect(isMessageActionVisible('muteThread', context())).toBe(false);
   });
+
+  test('shown on a muted thread whose replies were all deleted', () => {
+    expect(
+      isMessageActionVisible(
+        'muteThread',
+        context({
+          isThreadMuted: true,
+          post: {
+            id: 'post-1',
+            authorId: OTHER_USER,
+            replyCount: 0,
+            reactionCount: 0,
+          },
+        })
+      )
+    ).toBe(true);
+  });
 });
 
 describe('viewReactions', () => {

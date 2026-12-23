@@ -126,7 +126,8 @@ type ButtonColors = {
   foreground: ButtonColor;
 };
 
-function resolveColors(
+/** A button's colours for its intent and fill; for renderers that draw it themselves. */
+export function resolveColors(
   intent: ButtonIntent,
   fill: ButtonStyle,
   disabled: boolean

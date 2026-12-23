@@ -1,6 +1,6 @@
 import { type Mock, beforeEach, expect, test, vi } from 'vitest';
 
-import { joinChannel, leaveChannel } from './channelsApi';
+import { joinChannel, leaveChannel, toChannelsUpdate } from './channelsApi';
 import { trackedPoke } from './urbit';
 
 vi.mock('./urbit', async () => {
@@ -49,4 +49,67 @@ test('joinChannel is confirmed by the %join response for its channel', async () 
   expect(
     matches({ nest: 'chat/~zod/other', response: { join: '~zod/group' } })
   ).toBe(false);
+});
+
+test('a reply event carries the host reply summary for the parent', () => {
+  const update = toChannelsUpdate({
+    nest: channelId,
+    response: {
+      post: {
+        id: '170141184507216766447025954526838505472',
+        'r-post': {
+          reply: {
+            id: '170141184507216766447025954526838571008',
+            'r-reply': {
+              set: {
+                type: 'tombstone',
+                author: '~zod',
+                id: '170141184507216766447025954526838571008',
+                'deleted-at': 1700000000000,
+                seq: 0,
+              },
+            },
+            meta: {
+              replyCount: 1,
+              lastRepliers: ['~zod'],
+              lastReply: 1700000000000,
+            },
+          },
+        },
+      },
+    },
+  } as unknown as Parameters<typeof toChannelsUpdate>[0]);
+
+  expect(update).toMatchObject({
+    type: 'addPost',
+    post: { isDeleted: true },
+    replyMeta: { replyCount: 1, replyContactIds: ['~zod'] },
+  });
+});
+
+test('a reply event from a ship that sends no summary leaves it out', () => {
+  const update = toChannelsUpdate({
+    nest: channelId,
+    response: {
+      post: {
+        id: '170141184507216766447025954526838505472',
+        'r-post': {
+          reply: {
+            id: '170141184507216766447025954526838571008',
+            'r-reply': {
+              set: {
+                type: 'tombstone',
+                author: '~zod',
+                id: '170141184507216766447025954526838571008',
+                'deleted-at': 1700000000000,
+                seq: 0,
+              },
+            },
+          },
+        },
+      },
+    },
+  } as unknown as Parameters<typeof toChannelsUpdate>[0]);
+
+  expect(update).toMatchObject({ type: 'addPost', replyMeta: null });
 });

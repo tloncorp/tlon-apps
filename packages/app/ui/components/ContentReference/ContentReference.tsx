@@ -14,8 +14,15 @@ import {
 import { IconType } from '@tloncorp/ui';
 import { Text } from '@tloncorp/ui';
 import React from 'react';
-import { ComponentProps, useCallback, useContext, useMemo } from 'react';
-import { View, XStack, styled } from 'tamagui';
+import {
+  ComponentProps,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+} from 'react';
+import { Platform, View as RNView } from 'react-native';
+import { View, XStack, getTokenValue, styled, useTheme } from 'tamagui';
 
 import type { RootStackParamList } from '../../../navigation/types';
 import { useNavigation } from '../../contexts/navigation';
@@ -26,6 +33,7 @@ import {
 } from '../../utils';
 import { ContactAvatar } from '../Avatar';
 import { useContactName } from '../ContactNameV2';
+import { BottomFade } from '../ExpandableContent';
 import { GalleryContentRenderer } from '../GalleryPost/GalleryContentRenderer';
 import { GroupAvatar } from '../GroupAvatar';
 import { ListItem } from '../ListItem';
@@ -553,6 +561,8 @@ function NotesSaidReferenceContent({
 }
 
 const NoteSnippetRenderer = createContentRenderer({});
+const SNIPPET_MAX_HEIGHT = 200;
+const SNIPPET_FADE_HEIGHT = 48;
 
 // The snippet is the first 400 bytes of the note's markdown, so it can end
 // mid-syntax; the parser treats that as text. The height cap stands in for
@@ -562,8 +572,28 @@ function NoteSnippet({ markdown, title }: { markdown: string; title: string }) {
     () => noteSnippetContent(markdown, title),
     [markdown, title]
   );
+  const [height, setHeight] = useState(0);
+  const { secondaryBackground } = useTheme();
   return (
-    <NoteSnippetRenderer content={content} maxHeight={200} overflow="hidden" />
+    <View
+      // Each block brings its own $l of padding. Out to the card's edges, the
+      // text lines up with the title. `$-l` stays 12 on web, where `$l` is 10.
+      marginHorizontal={-getTokenValue('$l', 'space')}
+      maxHeight={SNIPPET_MAX_HEIGHT}
+      // As in ExpandableContent: on native, `hidden` would bound the content
+      // being measured.
+      overflow={Platform.OS === 'web' ? 'hidden' : 'scroll'}
+    >
+      <RNView onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
+        <NoteSnippetRenderer content={content} />
+      </RNView>
+      {height > SNIPPET_MAX_HEIGHT ? (
+        <BottomFade
+          color={secondaryBackground.val}
+          height={SNIPPET_FADE_HEIGHT}
+        />
+      ) : null}
+    </View>
   );
 }
 

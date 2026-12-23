@@ -1,4 +1,8 @@
+import { useEffect, useLayoutEffect, useState } from 'react';
+
 import type { ScrollAnchor } from '../scrollerTypes';
+
+const ANCHOR_RESOLUTION_TIMEOUT_MS = 2_000;
 
 export function getPostListAnchorKey(anchor?: ScrollAnchor | null) {
   return anchor ? `${anchor.type}:${anchor.postId}` : undefined;
@@ -43,4 +47,51 @@ export function getPostListInitialization({
     mountKey: `anchor:${anchorKey}:${resolution}`,
     shouldStartAnchorTimeout: resolution === 'waiting' && !isLoading,
   };
+}
+
+/**
+ * getPostListInitialization, giving up on an anchor that has not arrived a
+ * while after loading settled. `scopeKey` names the conversation and anchor; a
+ * new one waits afresh.
+ */
+export function usePostListInitialization({
+  scopeKey,
+  anchorKey,
+  anchorIndex,
+  isLoading = false,
+}: {
+  scopeKey: string;
+  anchorKey?: string;
+  anchorIndex: number;
+  isLoading?: boolean;
+}) {
+  const [timedOutScopeKey, setTimedOutScopeKey] = useState<string | null>(null);
+  const didTimeoutWaitingForAnchor = timedOutScopeKey === scopeKey;
+  const initialization = getPostListInitialization({
+    anchorKey,
+    anchorIndex,
+    didTimeoutWaitingForAnchor,
+    isLoading,
+  });
+  const { shouldStartAnchorTimeout } = initialization;
+
+  useEffect(() => {
+    if (!shouldStartAnchorTimeout) {
+      return;
+    }
+
+    // Query failures switch ChannelScreen back to newest mode. A cache-backed
+    // query can appear settled while its around-cursor fetch and cache updates
+    // are still arriving, so wait briefly before falling back here.
+    const timeout = setTimeout(() => {
+      setTimedOutScopeKey(scopeKey);
+    }, ANCHOR_RESOLUTION_TIMEOUT_MS);
+    return () => clearTimeout(timeout);
+  }, [scopeKey, shouldStartAnchorTimeout]);
+
+  useLayoutEffect(() => {
+    setTimedOutScopeKey(null);
+  }, [scopeKey]);
+
+  return { ...initialization, didTimeoutWaitingForAnchor };
 }

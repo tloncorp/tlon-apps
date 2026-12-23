@@ -331,7 +331,7 @@ function matchParity(value: number, base: number): number {
   const rounded = Math.floor(value);
   return rounded % 2 === base % 2 ? rounded : rounded + 1;
 }
-function getDefaultInnerSigilSize(sigilSize: number): number {
+export function getDefaultInnerSigilSize(sigilSize: number): number {
   // small sizes need a larger ratio to be recognizable
   if (sigilSize <= 16) return matchParity(sigilSize * 0.75, sigilSize);
   if (sigilSize <= 24) return matchParity(sigilSize * 0.625, sigilSize);

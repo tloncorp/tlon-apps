@@ -6,6 +6,16 @@ import { Platform } from 'react-native';
 import { useChannelBotShips } from '../../../contexts/channel';
 import { getOwnContextLensStamp } from './lensPost';
 
+/** Whether a post has a bot run of the user's own to show. */
+export function useShowsContextLens(post: db.Post) {
+  const ownedBotShips = useChannelBotShips();
+  const stamp = useMemo(
+    () => getOwnContextLensStamp(post, ownedBotShips ?? []),
+    [ownedBotShips, post]
+  );
+  return Boolean(stamp);
+}
+
 export function ContextLensButton({
   post,
   onPress,
@@ -13,13 +23,7 @@ export function ContextLensButton({
   post: db.Post;
   onPress?: (post: db.Post) => void;
 }) {
-  const ownedBotShips = useChannelBotShips();
-  const stamp = useMemo(
-    () => getOwnContextLensStamp(post, ownedBotShips ?? []),
-    [ownedBotShips, post]
-  );
-
-  if (!stamp || !onPress) {
+  if (!useShowsContextLens(post) || !onPress) {
     return null;
   }
 

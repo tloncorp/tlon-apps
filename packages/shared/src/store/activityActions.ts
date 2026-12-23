@@ -84,6 +84,14 @@ async function getChatVolumeSettings(chat: db.Chat) {
   return chat.volumeSettings ?? (await db.getVolumeSetting(chat.id));
 }
 
+/**
+ * The post a thread's volume belongs to: its root. The ship keys thread
+ * volume by the root post, and the menu offers muting from any reply.
+ */
+async function getThreadRoot(post: db.Post) {
+  return post.parentId ? db.getPost({ postId: post.parentId }) : post;
+}
+
 export async function muteThread({
   channel,
   thread,
@@ -91,36 +99,7 @@ export async function muteThread({
   channel: db.Channel;
   thread: db.Post;
 }) {
-  const initialSettings = await db.getVolumeSetting(thread.id);
-  // if we don't have a parent post then we are the parent post
-  // note: we don't currently allow users to mute the root/parent post in the UI
-  const parentPost = await db.getPost({ postId: thread.parentId ?? thread.id });
-
-  db.setVolumes({
-    volumes: [{ itemId: thread.id, itemType: 'thread', level: 'soft' }],
-  });
-
-  try {
-    const { source } = api.getThreadSource({
-      channel,
-      post: parentPost ?? thread,
-    });
-    const volume = ub.getVolumeMap('soft', true);
-    await api.adjustVolumeSetting(source, volume);
-    trackEvent(AnalyticsEvent.ThreadMuted, {
-      channelType: channel.type,
-    });
-  } catch (e) {
-    logger.trackError('ActivityAction: Failed to mute thread', {
-      error: e,
-      ...logic.getModelAnalytics({ channel, post: thread }),
-    });
-    if (initialSettings) {
-      db.setVolumes({ volumes: [initialSettings] });
-    } else {
-      db.clearVolumeSetting(thread.id);
-    }
-  }
+  await setThreadVolume({ channel, thread, muted: true });
 }
 
 export async function unmuteThread({
@@ -130,27 +109,62 @@ export async function unmuteThread({
   channel: db.Channel;
   thread: db.Post;
 }) {
-  const initialSettings = await db.getVolumeSetting(thread.id);
+  await setThreadVolume({ channel, thread, muted: false });
+}
+
+async function setThreadVolume({
+  channel,
+  thread,
+  muted,
+}: {
+  channel: db.Channel;
+  thread: db.Post;
+  muted: boolean;
+}) {
+  const root = await getThreadRoot(thread);
+  if (!root) {
+    logger.trackError('ActivityAction: thread root not found', {
+      muted,
+      ...logic.getModelAnalytics({ channel, post: thread }),
+    });
+    return;
+  }
+  const initialSettings = await db.getVolumeSetting(root.id);
 
   db.setVolumes({
-    volumes: [{ itemId: thread.id, itemType: 'thread', level: 'default' }],
+    volumes: [
+      {
+        itemId: root.id,
+        itemType: 'thread',
+        level: muted ? 'soft' : 'default',
+      },
+    ],
   });
 
   try {
-    const { source } = api.getThreadSource({ channel, post: thread });
-    await api.adjustVolumeSetting(source, null);
-    trackEvent(AnalyticsEvent.ThreadUnmuted, {
-      channelType: channel.type,
-    });
+    const { source } = api.getThreadSource({ channel, post: root });
+    await api.adjustVolumeSetting(
+      source,
+      muted ? ub.getVolumeMap('soft', true) : null
+    );
+    trackEvent(
+      muted ? AnalyticsEvent.ThreadMuted : AnalyticsEvent.ThreadUnmuted,
+      { channelType: channel.type }
+    );
   } catch (e) {
-    logger.trackError('ActivityAction: Failed to unmute thread', {
-      error: e,
-      ...logic.getModelAnalytics({ channel, post: thread }),
-    });
+    logger.trackError(
+      muted
+        ? 'ActivityAction: Failed to mute thread'
+        : 'ActivityAction: Failed to unmute thread',
+      {
+        error: e,
+        ...logic.getModelAnalytics({ channel, post: thread }),
+      }
+    );
     if (initialSettings) {
       db.setVolumes({ volumes: [initialSettings] });
     } else {
-      db.clearVolumeSetting(thread.id);
+      db.clearVolumeSetting(root.id);
     }
   }
 }
