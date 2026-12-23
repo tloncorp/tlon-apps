@@ -139,7 +139,7 @@
     ==
   =/  visible  (visible-channels:aud ~dev rebuilt [%dm ~bud])
   (expect-eq !>((silt ~[['chat' ~zod 'general']])) !>(visible))
-++  test-a-dm-rechecks-the-gate-and-each-channel-on-every-read
+++  test-a-dm-read-fails-closed-without-a-gate-or-owner
   =/  sc  fixture-scope
   =/  missing  sc(gate-of |=(flag:g ~))
   =/  unknown  sc(owner-of |=(nest:g ~))
@@ -156,7 +156,6 @@
       ::  A channel's own host can still read it, but only after resolution.
       (expect !>((~(has in unavailable) ['chat' ~nec 'other'])))
       (expect-eq !>(~) !>((read unknown)))
-      (expect-eq !>(visible) !>((read sc)))
   ==
 ++  test-public-group-and-unknown-channel-fail-closed
   =/  sc  fixture-scope

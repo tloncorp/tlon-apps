@@ -201,7 +201,7 @@
   ^-  (set [@t @p @t])
   %+  roll  ~(tap by groups.scope)
   |=  [[=flag:g =group:v11:g] acc=(set [@t @p @t])]
-  ::  Channel readers have sibling and fail-closed paths that need no gate.
+  ::  A DM reader always reaches +subset-check, and a single channel saves nothing.
   =?  scope  &(?=(%dm -.reader) (gth ~(wyt by channels.group) 1))
     (group-scope scope flag)
   %+  roll  ~(tap by channels.group)
