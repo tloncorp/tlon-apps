@@ -137,6 +137,13 @@ to retry on the next wake, leaving it editable, deletable, and clearable after
 cancellation. Pending execution or pending,
 claimed or uncertain publication blocks another run of that schedule.
 
+The head rechecks schedules when a deadline arrives or a relevant input
+changes. These inputs include source conversations, hand bindings,
+tool settings and peer grants. Near a deadline, a receipt that clears a busy
+run can release the next one immediately. Ordinary replies in other
+conversations leave the timer alone. Scheduled work still checks current
+authority before admission, tool use and delivery.
+
 A run of a task that posts (`announce`) sends its final message to the
 conversation that created the job. To post elsewhere, the run uses the ship-wide `tlon` tool, which it has when the creating
 conversation's grants include `tlon`. An owner DM has it; other conversations take
