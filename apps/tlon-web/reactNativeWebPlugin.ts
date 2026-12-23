@@ -80,8 +80,6 @@ const reactNativeWeb = (
       // this is necessary for sqlocal and @tamagui/animations-moti to work
       global: 'globalThis',
       __DEV__: JSON.stringify(development),
-      __TLON_EMOJI_GLYPHS__: JSON.stringify(glyphs),
-      __TLON_EMOJI_TERMS__: JSON.stringify(emojiSearchTerms),
       'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV),
     },
     resolve: {
@@ -173,6 +171,17 @@ const reactNativeWeb = (
   },
 
   async transform(code, id) {
+    // Vite sends global defines to every dev client. Inline these only in
+    // the modules that use them so opening the picker loads the vocabulary.
+    if (id.endsWith('.web.ts') && code.includes('__TLON_EMOJI_')) {
+      return transformWithEsbuild(code, id, {
+        define: {
+          __TLON_EMOJI_GLYPHS__: JSON.stringify(glyphs),
+          __TLON_EMOJI_TERMS__: JSON.stringify(emojiSearchTerms),
+        },
+      });
+    }
+
     // Returning the code string would tell Rollup the module was transformed without a map and drop its mapping.
     if (!filter.test(id)) return null;
 
