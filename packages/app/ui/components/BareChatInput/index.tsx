@@ -1091,12 +1091,14 @@ function BareChatInput(
     if (lastAutoFocusedChannelId.current !== channelId) {
       lastAutoFocusedChannelId.current = channelId;
       hasAutoFocused.current = false;
+      lastAutoFocusedEditId.current = undefined;
     }
     if (!editingPost) {
       lastAutoFocusedEditId.current = undefined;
     }
     if (!shouldAutoFocus) {
       hasAutoFocused.current = false;
+      lastAutoFocusedEditId.current = undefined;
       return;
     }
     if (shouldBlur) return;

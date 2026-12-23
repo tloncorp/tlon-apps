@@ -1382,3 +1382,24 @@ test('web focuses when entering edit mode after initial autofocus', async () => 
 
   expect(mocks.input.focus).toHaveBeenCalledTimes(2);
 });
+
+test('web refocuses a retained edit when returning to a kept-alive channel screen', async () => {
+  mocks.platform = 'web';
+  stubWebGlobals(null);
+  const editingPost = makeEditingPost();
+
+  await mount({ shouldAutoFocus: true, editingPost });
+  expect(mocks.input.focus).toHaveBeenCalledTimes(1);
+
+  const props = renderer.root.findByType(BareChatInput)
+    .props as React.ComponentProps<typeof BareChatInput>;
+
+  await act(async () => {
+    renderer.update(<BareChatInput {...props} shouldAutoFocus={false} />);
+  });
+  await act(async () => {
+    renderer.update(<BareChatInput {...props} shouldAutoFocus={true} />);
+  });
+
+  expect(mocks.input.focus).toHaveBeenCalledTimes(2);
+});
