@@ -52,18 +52,19 @@ export class ThreadResponseBodyError extends Error {
 
 /**
  * Settles once the subscription that replaces an ended one has been accepted,
- * or rejects when its request fails. Handed to the ended one's `quit`, which
- * runs before the replacement is sent; it never rejects unhandled.
+ * with what closes it, or rejects when its request fails. Handed to the ended
+ * one's `quit`, which runs before the replacement is sent; it never rejects
+ * unhandled.
  */
 function replacementLanding() {
-  let resolve!: () => void;
+  let resolve!: (close: () => Promise<void>) => void;
   let reject!: (error: unknown) => void;
-  const promise = new Promise<void>((res, rej) => {
+  const promise = new Promise<() => Promise<void>>((res, rej) => {
     resolve = res;
     reject = rej;
   });
   promise.catch(() => {});
-  return { promise, resolve: () => resolve(), reject };
+  return { promise, resolve, reject };
 }
 
 export class SpinAbortedError extends Error {
@@ -588,7 +589,10 @@ export class Urbit {
                 // returns void — same hazard the replay path in
                 // seamlessReset() already guards against.
                 const replay = this.subscribe(sub);
-                replay.then(landing.resolve, landing.reject);
+                replay.then(
+                  (id) => landing.resolve(this.closer(id, sub.event)),
+                  landing.reject
+                );
                 replay.catch(() => {});
               }
             } else if (this.verbose) {
@@ -687,7 +691,10 @@ export class Urbit {
 
       if (landing) {
         const replay = this.subscribe(sub);
-        replay.then(landing.resolve, landing.reject);
+        replay.then(
+          (id) => landing.resolve(this.closer(id, sub.event)),
+          landing.reject
+        );
         replay.catch(() => {});
         this.replayedSubscriptions.set(sub, replay);
       }
@@ -853,13 +860,7 @@ export class Urbit {
           // Only unsubscribe once the watch PUT has landed, or Eyre can see the
           // unsubscribe first and keep the watch. A reset since then may have
           // reused the id, so check the slot still holds this one-shot.
-          subscribed
-            .then((id) => {
-              if (this.outstandingSubscriptions.get(id)?.event === event) {
-                return this.unsubscribe(id);
-              }
-            })
-            .catch(() => {});
+          subscribed.then((id) => this.closer(id, event)()).catch(() => {});
         }
         return true;
       };
@@ -1107,6 +1108,19 @@ export class Urbit {
     }
 
     return message.id;
+  }
+
+  /**
+   * Closes subscription `id` while it is still the one `event` handles. A
+   * reset restarts the id sequence, so by the time this runs `id` may name
+   * another subscription, which is left alone.
+   */
+  private closer(id: number, event: SubscriptionRequestInterface['event']) {
+    return async () => {
+      if (this.outstandingSubscriptions.get(id)?.event === event) {
+        await this.unsubscribe(id);
+      }
+    };
   }
 
   /**

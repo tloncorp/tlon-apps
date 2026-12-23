@@ -8,12 +8,13 @@ export interface SharedFeedOptions<Update> {
    * Opens the subscription and resolves with its id once the ship has the
    * request. `onRejected` hears a refusal that arrives after that, and
    * `onReplaced` a subscription the client has ended and opened again under
-   * an id it is not told, with what settles once the new one is accepted.
+   * an id it is not told. It is handed a promise of what closes the new one,
+   * which settles once the ship has accepted it.
    */
   open: (
     onUpdate: (update: Update, id?: number) => void,
     onRejected: (error: unknown) => void,
-    onReplaced: (landed?: Promise<unknown>) => void
+    onReplaced: (landed?: Promise<() => unknown>) => void
   ) => Promise<number>;
   close: (id: number) => unknown;
   onUpdate: (update: Update) => void;
@@ -46,7 +47,7 @@ export function createSharedFeed<Update>({
   let opened: Promise<number> | null = null;
   // The replacement of a replaced subscription, until the ship accepts it.
   // A read made before then can miss a change the replacement will not send.
-  let landing: Promise<unknown> | null = null;
+  let landing: Promise<() => unknown> | null = null;
   // A channel reset replays the watch under a new id, so the id on the
   // latest update is the one to close; the id the open resolved with may by
   // then name another subscription.
@@ -66,7 +67,7 @@ export function createSharedFeed<Update>({
       latestId = undefined;
       scheduleReopen();
     };
-    const replaced = (landed?: Promise<unknown>) => {
+    const replaced = (landed?: Promise<() => unknown>) => {
       if (current !== attempt) return;
       attempt.replaced = true;
       latestId = undefined;
@@ -129,14 +130,17 @@ export function createSharedFeed<Update>({
       const closing = opened;
       const id = latestId;
       // Its id on the new channel is unknown, and the old one may by now
-      // name another subscription there, so it is left until the channel
-      // ends.
-      const unknownId = current?.replaced ?? false;
+      // name another subscription there, so it is closed by what its landing
+      // hands over.
+      const replacement = current?.replaced ? landing : undefined;
       current = null;
       opened = null;
       landing = null;
       latestId = undefined;
-      if (unknownId) return;
+      if (replacement !== undefined) {
+        void replacement?.then((closeIt) => closeIt()).catch(() => {});
+        return;
+      }
       void closing?.then((openedId) => close(id ?? openedId)).catch(() => {});
     };
   }

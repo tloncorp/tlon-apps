@@ -47,7 +47,7 @@ export function createStewardMirror<Entry>({
   subscribe: (
     onUpdate: (update: StewardMirrorUpdate<Entry>, id?: number) => void,
     onRejected: (error: unknown) => void,
-    onQuit: (landed?: Promise<unknown>) => void
+    onQuit: (landed?: Promise<() => unknown>) => void
   ) => Promise<number>;
   read: () => Promise<Record<string, Entry>>;
   /** The client capability for the mirror: null until sync start sets it. */

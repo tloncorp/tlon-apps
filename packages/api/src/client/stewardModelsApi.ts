@@ -10,6 +10,7 @@ import {
   subscribeRequest,
 } from './requests';
 import {
+  type ReplacementLanding,
   getClientGeneration,
   onClientSessionChange,
   unsubscribe,
@@ -53,7 +54,7 @@ function toModelsUpdate(update: ub.StewardModelsUpdate): StewardModelsUpdate {
 export function subscribeToStewardModels(
   onUpdate: (update: StewardModelsUpdate, id?: number) => void,
   onRejected?: (error: unknown) => void,
-  onQuit?: (landed?: Promise<void>) => void
+  onQuit?: (landed?: ReplacementLanding) => void
 ): Promise<number> {
   return subscribeRequest(steward.modelsFeed)<ub.StewardModelsUpdate>(
     {},

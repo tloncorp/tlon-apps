@@ -865,13 +865,33 @@ async function reauthOnce(sent: SendContext) {
   await reauth(sent.session);
 }
 
+/**
+ * Settles once the watch opened in place of an ended one is on the ship, with
+ * what closes it, and rejects when it could not be opened. Its id is not
+ * passed on: a feed that sends nothing on subscribe would otherwise have no
+ * way to close it.
+ */
+export type ReplacementLanding = Promise<() => Promise<void>>;
+
+// The replacement is on the client of the session it was opened in. Once that
+// session has ended its close does nothing: its channel is gone.
+function closingWithin(
+  session: Session | null,
+  landed: ReplacementLanding
+): ReplacementLanding {
+  const guarded = landed.then((close) => async () => {
+    if (config.session === session) await close();
+  });
+  guarded.catch(() => {});
+  return guarded;
+}
+
 export interface SubscribeOptions {
   /**
-   * Hears the watch end. `landed` settles once the watch opened in its place
-   * is on the ship, and rejects when it could not be opened; a one-shot gets
-   * none.
+   * Hears the watch end, with the ReplacementLanding of the watch opened in
+   * its place; a one-shot gets none.
    */
-  onQuit?: (landed?: Promise<void>) => void;
+  onQuit?: (landed?: ReplacementLanding) => void;
   /**
    * A watch that serves one request: never replayed after a kick or a
    * channel reset, never sent again after a failure, and its end is not
@@ -949,7 +969,7 @@ export async function subscribe<T>(
         }
         // The client resubscribes, but facts emitted in the gap are gone.
         // Let stateful callers request their own backfill.
-        options?.onQuit?.(landed);
+        options?.onQuit?.(landed && closingWithin(session, landed));
       },
       err: (error, id) => {
         logger.trackError('subscribe error', {

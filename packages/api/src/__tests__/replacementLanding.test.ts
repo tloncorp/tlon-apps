@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import { subscribeToStewardModels } from '../client/stewardModelsApi';
 import {
+  type ReplacementLanding,
   internalConfigureClient,
   internalRemoveClient,
   subscribe,
@@ -31,6 +33,7 @@ function deferred<T>() {
 
 let eventId = 0;
 let subscribePuts = 0;
+let sent: { action: string; subscription?: number; path?: string }[] = [];
 // The PUT of each subscribe after the first, which the test settles.
 let replacementPut = deferred<Response>();
 
@@ -40,6 +43,7 @@ function setup() {
       return Promise.resolve(new Response('~zod', { status: 200 }));
     }
     const [message] = JSON.parse(String(options.body));
+    sent.push(message);
     if (message.action === 'subscribe' && (subscribePuts += 1) > 1) {
       return replacementPut.promise;
     }
@@ -91,6 +95,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   eventId = 0;
   subscribePuts = 0;
+  sent = [];
   streams.length = 0;
   replacementPut = deferred<Response>();
 });
@@ -155,3 +160,77 @@ test.each(['kick', 'reset'] as const)(
     expect(subscribePuts).toBe(1);
   }
 );
+
+function outstanding(client: Urbit) {
+  return (
+    client as unknown as {
+      outstandingSubscriptions: Map<number, { path: string }>;
+    }
+  ).outstandingSubscriptions;
+}
+
+const modelWatches = (client: Urbit) =>
+  [...outstanding(client).values()].filter(
+    (sub) => sub.path === '/v1/models/entries'
+  ).length;
+const unsubscribes = () => sent.filter((m) => m.action === 'unsubscribe');
+
+async function quietModelsFeed() {
+  const onQuit = vi.fn<[ReplacementLanding?], void>();
+  await subscribeToStewardModels(() => {}, undefined, onQuit);
+  await vi.advanceTimersByTimeAsync(0);
+  return onQuit;
+}
+
+test('a quiet feed replaced by a reset can close the replacement, which the next reset then leaves closed', async () => {
+  const client = setup();
+  const onQuit = await quietModelsFeed();
+  client.seamlessReset();
+  replacementPut.resolve(new Response(null, { status: 204 }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(modelWatches(client)).toBe(1);
+
+  const close = await onQuit.mock.calls[0][0]!;
+  await close();
+  expect(modelWatches(client)).toBe(0);
+  expect(unsubscribes()).toHaveLength(1);
+
+  sent = [];
+  client.seamlessReset();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent.filter((m) => m.action === 'subscribe')).toHaveLength(0);
+});
+
+test('a replacement closed after its id moved on leaves the subscription that took the id alone', async () => {
+  const client = setup();
+  const onQuit = await quietModelsFeed();
+  client.seamlessReset();
+  replacementPut.resolve(new Response(null, { status: 204 }));
+  await vi.advanceTimersByTimeAsync(0);
+  const close = await onQuit.mock.calls[0][0]!;
+  await close();
+  // A later reset restarts the ids, and another watch gets the one the
+  // replacement had.
+  client.seamlessReset();
+  await subscribe({ app: 'a', path: '/other' }, () => {});
+  await vi.advanceTimersByTimeAsync(0);
+  const [otherId] = [...outstanding(client).keys()];
+
+  await close();
+  expect(unsubscribes()).toHaveLength(1);
+  expect(outstanding(client).get(otherId)?.path).toBe('/other');
+});
+
+test('a replacement whose session has ended is not closed on the old channel', async () => {
+  const client = setup();
+  const onQuit = await quietModelsFeed();
+  client.seamlessReset();
+  replacementPut.resolve(new Response(null, { status: 204 }));
+  await vi.advanceTimersByTimeAsync(0);
+  const close = await onQuit.mock.calls[0][0]!;
+
+  internalRemoveClient();
+  sent = [];
+  await close();
+  expect(sent).toHaveLength(0);
+});
