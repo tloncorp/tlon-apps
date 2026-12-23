@@ -1,4 +1,7 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as api from '@tloncorp/api';
+import React from 'react';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -11,11 +14,14 @@ import {
   loadVirtualBotModels,
   startVirtualBotConnection,
   checkVirtualBotConnection,
+  useVirtualBotIds,
 } from './virtualBots';
 
 vi.mock('@tloncorp/api', () => ({
   getCurrentUserId: vi.fn(),
   getClientGeneration: vi.fn(),
+  supportsVirtualBots: vi.fn(),
+  getVirtualBotIds: vi.fn(),
   getVirtualBots: vi.fn(),
   getPlanetRun: vi.fn(),
   getVirtualBotModels: vi.fn(),
@@ -125,6 +131,54 @@ afterEach(() => {
 });
 
 describe('native bot owner controls', () => {
+  it('rechecks only the active IDs when returning to a mounted profile', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.useFakeTimers();
+    vi.mocked(api.supportsVirtualBots).mockReturnValue(true);
+    vi.mocked(api.getVirtualBotIds)
+      .mockResolvedValueOnce(['~scout', '~jim'])
+      .mockResolvedValueOnce(['~scout', '~quill']);
+    const client = new QueryClient();
+    let current: string[] | undefined;
+    function Profile({ focused }: { focused: boolean }) {
+      const ids = useVirtualBotIds(before.owner, true, focused);
+      React.useEffect(() => {
+        current = ids;
+      }, [ids]);
+      return null;
+    }
+    const view = (focused: boolean) =>
+      React.createElement(
+        QueryClientProvider,
+        { client },
+        React.createElement(Profile, { focused })
+      );
+    const flushQueryUpdates = () =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+    let screen!: ReactTestRenderer;
+    try {
+      await act(async () => {
+        screen = create(view(true));
+      });
+      await flushQueryUpdates();
+      expect(current).toEqual(['~scout', '~jim']);
+      await act(async () => screen.update(view(false)));
+      expect(current).toEqual(['~scout', '~jim']);
+      expect(api.getVirtualBotIds).toHaveBeenCalledTimes(1);
+      await act(async () => screen.update(view(true)));
+      await flushQueryUpdates();
+      expect(current).toEqual(['~scout', '~quill']);
+      expect(api.getVirtualBotIds).toHaveBeenCalledTimes(2);
+      expect(api.getVirtualBots).not.toHaveBeenCalled();
+    } finally {
+      act(() => screen?.unmount());
+      client.clear();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('sends only the login reference back to the UI and stops polling on logout', async () => {
     const flow = await startVirtualBotConnection(
       before.owner,

@@ -1,3 +1,4 @@
+import { useIsFocused } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as api from '@tloncorp/api';
 import { AnalyticsEvent, createDevLogger, trackEvent } from '@tloncorp/shared';
@@ -46,7 +47,12 @@ export function UserProfileScreen({ route, navigation }: Props) {
   const userId = params?.userId || currentUserId;
   const isOwnProfile = currentUserId === userId;
   const { data: contacts } = store.useContacts();
-  const virtualBotIds = store.useVirtualBotIds(currentUserId);
+  const focused = useIsFocused();
+  const virtualBotIds = store.useVirtualBotIds(
+    currentUserId,
+    true,
+    isOwnProfile ? focused : undefined
+  );
   const isVirtualBot = !isOwnProfile && !!virtualBotIds?.includes(userId);
   const connectionStatus = useShipConnectionStatus(userId, {
     enabled: !isVirtualBot,

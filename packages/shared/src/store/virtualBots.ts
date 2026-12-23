@@ -141,13 +141,19 @@ export function useBotConnection(
 
 // A DM must never need the owner's memory, files, or even bot profiles to
 // decide whether to offer a shortcut to settings.
-export function useVirtualBotIds(owner: string, active = true) {
+// A profile kept on the navigation stack retains its cached rows while
+// hidden and checks for changes from other clients when it regains focus.
+export function useVirtualBotIds(
+  owner: string,
+  active = true,
+  focused?: boolean
+) {
   const enabled = Boolean(active && owner && api.supportsVirtualBots());
   const generation = enabled ? api.getClientGeneration() : 0;
   const query = useQuery({
     queryKey: idKey(owner, generation),
-    enabled,
-    staleTime: 30_000,
+    enabled: enabled && focused !== false,
+    staleTime: focused === undefined ? 30_000 : 0,
     retry: false,
     queryFn: async () => {
       assertAccount(owner, generation);
