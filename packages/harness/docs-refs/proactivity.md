@@ -155,10 +155,13 @@ conversation's newest saved settings when the check runs. A conversation that
 requires it only through its source is not named by `/proactive`; its source,
 or the peer defaults, is. To clear a named conversation, send `/zdr off` there,
 or call `harness/session/configure` with only `zdr` for one that cannot be
-messaged; the peer defaults are changed in the peer settings. A conversation that had zero data retention on
-in a model it chose before the setting moved apart from the model keeps it on
-after the upgrade; until its owner sends `/zdr off` there, a ship whose DM
-model is not on OpenRouter skips its reviews. Harness sends
+messaged; the peer defaults are changed in the peer settings. A conversation
+that had zero data retention on in a model it chose before the setting moved
+apart from the model keeps it on after the upgrade when that model is on
+OpenRouter or is Tlon's default. Where the model is on another provider, a
+later upgrade turned the setting off once, except in a forked conversation,
+which keeps it until it is turned off there. While any conversation requires
+it, a ship whose DM model is not on OpenRouter skips its reviews. Harness sends
 `provider.zdr: true` and `provider.data_collection: "deny"` on OpenRouter
 requests, including the request after a tool returns.
 
