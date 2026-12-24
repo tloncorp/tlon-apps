@@ -353,8 +353,89 @@
   ::  Existing schedules keep continuous context, including after edits.
   =?  old  ?=(%10 -.old)  [%11 ~ ~ ~ +.old]
   =?  old  ?=(%11 -.old)  (state-11-to-12 old)
-  ?>  ?=(%12 -.old)
+  =?  old  ?=(%12 -.old)  (state-12-to-13 old)
+  ?>  ?=(%13 -.old)
   (migrate-memory-prefixes old)
+::  A conversation's own record that requires zero data retention with its
+::  own model off OpenRouter, which no request can meet, no longer requires
+::  it. A fork can start so on purpose, so a conversation whose log holds
+::  its fork keeps every record, in the log and in each copy naming it.
+::  Each record is converted by itself, as +state-7-to-8 does.
+++  state-12-to-13
+  |=  old=state-12
+  ^-  state-13
+  =/  forks=(set @t)
+    %-  silt
+    %+  murn  ~(tap by sessions.old)
+    |=  [sid=@t s=session:h:v8:hv]
+    ?.  (lien log.s |=(e=event:h:v8:hv ?=(%forked -.e)))  ~
+    `sid
+  =/  relog
+    |=  [sid=@t log=(list event:h:v8:hv)]
+    ^+  log
+    ?:  (~(has in forks) sid)  log
+    (turn log event-12-to-13)
+  =/  rejob
+    |=  old=job:memory:v8:hv
+    ^+  old
+    old(log (relog sid.old log.old), stop (relog sid.old stop.old))
+  =/  repend
+    |=  old=pending:memory:v8:hv
+    ^+  old
+    old(job (rejob job.old))
+  =/  k  knowledge.old
+  =/  knowledge=state:memory:v8:hv
+    %=  k
+      maintenance
+        :-  dreaming.maintenance.k(buffered (~(run by buffered.dreaming.maintenance.k) rejob))
+        (~(run by compactions.maintenance.k) repend)
+      cursors  (~(urn by cursors.k) relog)
+      jobs  (~(run by jobs.k) rejob)
+      pending  (bind pending.k repend)
+    ==
+  =/  rescope
+    |=  old=conversation:corpus:v8:hv
+    ^+  old
+    ?:  (~(has in forks) sid.old)  old
+    =/  v  view.old
+    %=  old
+      seen  (relog sid.old seen.old)
+      reverse  (relog sid.old reverse.old)
+      forward  (relog sid.old forward.old)
+      incoming  (relog sid.old incoming.old)
+      view  v(config (settings-12-to-13 config.v))
+    ==
+  =/  sessions
+    (~(urn by sessions.old) |=([sid=@t s=session:h:v8:hv] s(log (relog sid log.s))))
+  =.  jobs.runners.old
+    %^  rehash  jobs.runners.old
+      (~(run by sessions.old) |=(s=session:h:v8:hv log.s))
+    (~(run by sessions) |=(s=session:h:v8:hv log.s))
+  %=  old
+    -  %13
+    sessions  sessions
+    knowledge  knowledge
+    corpus  corpus.old(scopes (~(run by scopes.corpus.old) rescope))
+  ==
+++  event-12-to-13
+  |=  e=event:h:v8:hv
+  ^-  event:h:v8:hv
+  ?.  ?=(%config-replaced -.e)  e
+  e(config (settings-12-to-13 config.e))
+++  settings-12-to-13
+  |=  own=session-config:h:v7:hv
+  ^-  session-config:h:v7:hv
+  ?~  model.own  own
+  ?:  (openrouter-13 url.u.model.own)  own
+  own(zdr |)
+::  The URLs that routed to OpenRouter at that update, written here so the
+::  step keeps the meaning it had then, as +model-of-2 does.
+++  openrouter-13
+  |=  url=@t
+  ^-  ?
+  ?|  =('tlon://default' url)
+      =('https://openrouter.ai/api/v1/chat/completions' url)
+  ==
 ::  An empty legacy prompt was also the factory setting. Keep the owner's
 ::  on/off choice and any installed text.
 ++  state-11-to-12

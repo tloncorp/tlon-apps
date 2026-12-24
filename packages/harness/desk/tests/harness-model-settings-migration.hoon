@@ -39,23 +39,25 @@
     %+  murn  log:(~(got by sessions.s) sid)
     |=(e=event:h ?.(?=(%config-replaced -.e) ~ `config.e))
   ?>(?=(^ found) i.found)
-::  A pinned record kept the default's zero data retention, which a later
-::  update moved to the session's own record.
+::  A session whose model settings equal the default's follows it, and any
+::  other stays pinned to its own. Every pinned model here is off OpenRouter,
+::  so each loads without the default's zero data retention.
 ++  test-a-session-on-the-default-model-follows-it-and-any-other-keeps-its-own
   =/  default  fixture-defaults
   =/  loaded  (load:storage !>(saved))
   ;:  weld
       (expect-eq !>(`session-config:h`[~ | 'Own.' ~[%web]]) !>((recorded loaded 'same')))
-      (expect-eq !>((pinned default(model 'other-model') &)) !>((recorded loaded 'other')))
-      (expect-eq !>((pinned default(fallbacks ~) &)) !>((recorded loaded 'no-fallbacks')))
-      %+  expect-eq  !>((pinned default(headers ~[['x-session' 'own']]) &))
+      (expect-eq !>((pinned default(model 'other-model') |)) !>((recorded loaded 'other')))
+      (expect-eq !>((pinned default(fallbacks ~) |)) !>((recorded loaded 'no-fallbacks')))
+      %+  expect-eq  !>((pinned default(headers ~[['x-session' 'own']]) |))
       !>((recorded loaded 'headers'))
-      (expect-eq !>((pinned default(url endpoint) &)) !>((recorded loaded 'endpoint')))
-      (expect-eq !>((pinned default(max-context 123.456) &)) !>((recorded loaded 'context')))
+      (expect-eq !>((pinned default(url endpoint) |)) !>((recorded loaded 'endpoint')))
+      (expect-eq !>((pinned default(max-context 123.456) |)) !>((recorded loaded 'context')))
   ==
-::  A session that asked for zero data retention where the default does not
-::  keeps asking for it.
-++  test-a-session-with-zero-data-retention-the-default-lacks-keeps-it
+::  A session whose full configuration requires zero data retention where
+::  the default does not stays pinned, and loads without the requirement, its
+::  model being off OpenRouter.
+++  test-a-session-with-zero-data-retention-the-default-lacks-stays-pinned
   =/  default  fixture-defaults
   =.  zdr.default  |
   =/  s  *state-1
@@ -65,7 +67,7 @@
       sessions  (my ~[['private' [~[[%config-replaced default(zdr &)]] 0]]])
     ==
   =/  loaded  (load:storage !>(s))
-  (expect-eq !>((pinned default &)) !>((recorded loaded 'private')))
+  (expect-eq !>((pinned default |)) !>((recorded loaded 'private')))
 ::  A later load, with defaults that now equal a pinned session's, leaves
 ::  every session as the first load did.
 ++  test-the-rule-applies-only-at-the-update

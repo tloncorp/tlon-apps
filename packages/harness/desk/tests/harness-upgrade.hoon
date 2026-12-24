@@ -16,9 +16,14 @@
   ^-  (list [path @t])
   ~
 ::
-::  The current head holds a checkpoint for the isolated job.
+::  The current head: +head-12 under the current tag.
 ++  populated
   ^-  current-state
+  [%13 +:head-12]
+::  The head's shape before conversations pinned off OpenRouter stopped
+::  requiring zero data retention. It holds a checkpoint for the isolated job.
+++  head-12
+  ^-  state-12
   =/  p  head-11
   [%12 +:p(wording.proactivity `'Reviewer wording.')]
 ++  head-11
@@ -542,8 +547,40 @@
 ::  these. The fixture's prefix-index marker leaves the memory index as saved.
 ++  expected-10
   ^-  current-state
-  =/  e  expected-current
+  =/  e  expected-12
   e(model-defaults ~, long-contexts ~, schedule-checkpoints ~)
+::  +head-12 as the load leaves it. The records pinned to OpenAI that
+::  required zero data retention no longer do: each memory job's newest
+::  record, and both scopes' view and first reverse record and the alpha
+::  scope's first seen record. The session's own record and the other job
+::  and scope records already did not, and no log holds a fork.
+++  expected-12
+  ^-  current-state
+  =/  e  expected-current
+  =.  jobs.knowledge.e  (~(run by jobs.knowledge.e) zdr-off-job)
+  =.  buffered.dreaming.maintenance.knowledge.e
+    (~(run by buffered.dreaming.maintenance.knowledge.e) zdr-off-job)
+  =.  compactions.maintenance.knowledge.e
+    (~(run by compactions.maintenance.knowledge.e) |=(p=pending:memory p(job (zdr-off-job job.p))))
+  =.  pending.knowledge.e
+    (bind pending.knowledge.e |=(p=pending:memory p(job (zdr-off-job job.p))))
+  =/  alpha  (~(got by scopes.corpus.e) 0v1a)
+  =/  beta  (~(got by scopes.corpus.e) 0v1e)
+  =.  scopes.corpus.e
+    %-  my
+    :~  :-  0v1a
+        %=  alpha
+          seen  (zdr-off-first seen.alpha)
+          reverse  (zdr-off-first reverse.alpha)
+          config.view  (zdr-off config.view.alpha)
+        ==
+        :-  0v1e
+        %=  beta
+          reverse  (zdr-off-first reverse.beta)
+          config.view  (zdr-off config.view.beta)
+        ==
+    ==
+  e
 ++  expected-current
   ^-  current-state
   =/  e  populated
@@ -581,6 +618,9 @@
     |=  [sid=@t old=conversation:corpus:v1:hv]
     ^-  conversation:cp
     =/  seen  (turn (turn (turn seen.old pin-event) own-zdr-event) upgrade-event)
+    ::  The alpha scope's record is pinned to OpenAI and requires zero data
+    ::  retention, which it no longer does; the beta scope's does not.
+    =?  seen  =('alpha' sid)  (zdr-off-first seen)
     =/  fresh  *conversation:cp
     fresh(sid sid, seen seen, reverse seen)
   =/  migrated=state:cp  *state:cp
@@ -636,10 +676,10 @@
   e(runners *state:runner)
 ::
 ++  test-state-11-keeps-custom-wording-and-owner-opt-out
-  (expect-reload !>(head-11) expected-current)
+  (expect-reload !>(head-11) expected-12)
 ++  test-state-11-gets-the-desk-reviewer-without-changing-the-owner-choice
   =/  p  head-11
-  =/  e  expected-current
+  =/  e  expected-12
   ;:  weld
       (expect-reload !>(p(wording.proactivity '')) e(wording.proactivity ~))
       (expect-reload !>(p(wording.proactivity '', on.proactivity &)) e(wording.proactivity ~, on.proactivity &))
@@ -675,7 +715,7 @@
   =/  loaded  (load:storage !>(head-9))
   ;:  weld
       (expect-reload !>(head-9) expected-9)
-      (expect-eq !>(%12) !>(-.loaded))
+      (expect-eq !>(%13) !>(-.loaded))
       (expect-eq !>(`(unit @ud)`~) !>(remaining:(~(got by schedules.loaded) 0v7e)))
       %+  expect-eq
         !>((~(run by saved) |=(job=schedule:cron:v1:hv [fingerprint.job next.job %announce])))
@@ -764,11 +804,298 @@
   =/  model=model-settings:h
     [~ 'https://openrouter.ai/api/v1/chat/completions' 'model' ~ 1.000]
   ;:  weld
-      (expect-eq !>(%12) !>(-.loaded))
+      (expect-eq !>(%13) !>(-.loaded))
       (expect-eq !>(basic-preset.saved) !>(basic-preset.loaded))
       (expect-eq !>((own `model &)) !>(log:(~(got by sessions.loaded) 'on')))
       (expect-eq !>((own `model |)) !>(log:(~(got by sessions.loaded) 'off')))
       (expect-eq !>((own ~ |)) !>(log:(~(got by sessions.loaded) 'default')))
+  ==
+++  test-state-12-upgrade-keeps-every-field
+  (expect-reload !>(head-12) expected-12)
+::
+::  The update that stopped conversations pinned off OpenRouter requiring
+::  zero data retention, which no request there can meet. Only a record
+::  with its own model off OpenRouter changes, and only its setting.
+::
+++  openai-url  'https://api.openai.com/v1/responses'
+++  anthropic-url  'https://api.anthropic.com/v1/messages'
+++  xai-url  'https://api.x.ai/v1/chat/completions'
+++  openrouter-url  'https://openrouter.ai/api/v1/chat/completions'
+++  pinned-to
+  |=  [url=@t zdr=?]
+  ^-  session-config:h
+  :*  `[~[['openrouter' 'fixture-backup']] url 'fixture-model' ~[['x-fixture' 'pinned']] 32.000]
+      zdr
+      'Pinned system.'
+      ~[%web]
+  ==
+++  configured
+  |=  own=session-config:h
+  ^-  event:h
+  [%config-replaced own]
+++  saved-12
+  |=  sessions=(list [@t (list event:h)])
+  ^-  state-12
+  =/  s  *state-12
+  =/  saved=(list [@t session:h])
+    (turn sessions |=([sid=@t log=(list event:h)] [sid [log 0]]))
+  s(sessions (~(gas by *(map @t session:h)) saved))
+++  loaded-log
+  |=  [s=current-state sid=@t]
+  ^-  (list event:h)
+  log:(~(got by sessions.s) sid)
+++  test-a-record-pinned-off-openrouter-no-longer-requires-zero-data-retention
+  =/  loaded
+    %-  load:storage
+    !>  %-  saved-12
+        :~  ['openai' ~[(configured (pinned-to openai-url &))]]
+            ['anthropic' ~[(configured (pinned-to anthropic-url &))]]
+            ['xai' ~[(configured (pinned-to xai-url &))]]
+        ==
+  ;:  weld
+      (expect-eq !>(%13) !>(-.loaded))
+      (expect-eq !>(~[(configured (pinned-to openai-url |))]) !>((loaded-log loaded 'openai')))
+      (expect-eq !>(~[(configured (pinned-to anthropic-url |))]) !>((loaded-log loaded 'anthropic')))
+      (expect-eq !>(~[(configured (pinned-to xai-url |))]) !>((loaded-log loaded 'xai')))
+  ==
+::  A record without its own model, one pinned to OpenRouter or to Tlon's
+::  default, and one that does not require it, each load as saved.
+++  test-a-record-without-a-model-or-on-openrouter-keeps-its-setting
+  =/  unpinned  `session-config:h`[~ & 'Own.' ~[%web]]
+  =/  saved
+    %-  saved-12
+    :~  ['unpinned' ~[(configured unpinned)]]
+        ['openrouter' ~[(configured (pinned-to openrouter-url &))]]
+        ['tlon' ~[(configured (pinned-to 'tlon://default' &))]]
+        ['off' ~[(configured (pinned-to openai-url |))]]
+    ==
+  =/  loaded  (load:storage !>(saved))
+  ;:  weld
+      (expect-eq !>(~[(configured unpinned)]) !>((loaded-log loaded 'unpinned')))
+      %+  expect-eq  !>(~[(configured (pinned-to openrouter-url &))])
+      !>((loaded-log loaded 'openrouter'))
+      %+  expect-eq  !>(~[(configured (pinned-to 'tlon://default' &))])
+      !>((loaded-log loaded 'tlon'))
+      (expect-eq !>(~[(configured (pinned-to openai-url |))]) !>((loaded-log loaded 'off')))
+  ==
+::  Each record converts by itself: in one log, an older record pinned to
+::  OpenAI changes, and a record pinned to OpenRouter, a routed request and
+::  the newest record, without a model, keep requiring it.
+++  test-each-record-in-a-log-converts-by-itself
+  =/  sent=config:h
+    [& ~ openai-url 'fixture-model' '' ~ 'Routed system.' 32.000 ~]
+  =/  newest  `session-config:h`[~ & 'Newest.' ~[%web]]
+  =/  log=(list event:h)
+    :~  (configured newest)
+        [%llm-routed 3 sent]
+        [%input-admitted [%user 'Hi']]
+        (configured (pinned-to openrouter-url &))
+        (configured (pinned-to openai-url &))
+    ==
+  =/  loaded  (load:storage !>((saved-12 ~[['mixed' log]])))
+  %+  expect-eq
+    !>  ^-  (list event:h)
+        :~  (configured newest)
+            [%llm-routed 3 sent]
+            [%input-admitted [%user 'Hi']]
+            (configured (pinned-to openrouter-url &))
+            (configured (pinned-to openai-url |))
+        ==
+  !>((loaded-log loaded 'mixed'))
+::  The step reads a URL as it was saved, before the load upgrades it.
+++  test-a-pinned-chat-completions-url-is-cleared-and-still-upgraded
+  =/  saved  (saved-12 ~[['legacy' ~[(configured (pinned-to openai-legacy &))]]])
+  =/  loaded  (load:storage !>(saved))
+  (expect-eq !>(~[(configured (pinned-to openai-url |))]) !>((loaded-log loaded 'legacy')))
+::  A conversation's memory cursor and jobs and its corpus scope hold copies
+::  of its log, and the view its own settings; each loads as the log does.
+::  A view's turn and route keep what they captured.
+++  test-every-copy-of-a-log-converts-as-the-log-does
+  =/  log=(list event:h)
+    :~  (configured (pinned-to openai-url &))
+        [%input-admitted [%user 'Hi']]
+    ==
+  =/  stop=(list event:h)  ~[(configured (pinned-to anthropic-url &))]
+  =/  saved  (saved-12 ~[['copied' log]])
+  =/  job=job:memory  *job:memory
+  =.  job  job(sid 'copied', log log, stop stop)
+  =/  conv=conversation:cp  *conversation:cp
+  =/  under-way  `[& (need model:(pinned-to openai-url &))]
+  =/  route  `[2 `config:h`[& ~ openai-url 'fixture-model' '' ~ 'Route.' 32.000 ~]]
+  =.  conv
+    %=  conv
+      sid  'copied'
+      seen  log
+      reverse  log
+      forward  ~[(configured (pinned-to xai-url &))]
+      incoming  stop
+      config.view  (pinned-to anthropic-url &)
+      turn.view  under-way
+      route.view  route
+    ==
+  =.  saved
+    %=  saved
+      cursors.knowledge  (my ~[['copied' log]])
+      jobs.knowledge  (my ~[[1 job]])
+      scopes.corpus  (my ~[[0v1 conv]])
+    ==
+  =/  loaded  (load:storage !>(saved))
+  =/  new-log  (zdr-off-first log)
+  =/  new-stop  (zdr-off-first stop)
+  =/  job-loaded  (~(got by jobs.knowledge.loaded) 1)
+  =/  cached  (~(got by scopes.corpus.loaded) 0v1)
+  ;:  weld
+      (expect-eq !>(new-log) !>((loaded-log loaded 'copied')))
+      (expect-eq !>(new-log) !>((~(got by cursors.knowledge.loaded) 'copied')))
+      (expect-eq !>(new-log) !>(log.job-loaded))
+      (expect-eq !>(new-stop) !>(stop.job-loaded))
+      (expect-eq !>(new-log) !>(seen.cached))
+      (expect-eq !>(new-log) !>(reverse.cached))
+      (expect-eq !>(~[(configured (pinned-to xai-url |))]) !>(forward.cached))
+      (expect-eq !>(new-stop) !>(incoming.cached))
+      (expect-eq !>((pinned-to anthropic-url |)) !>(config.view.cached))
+      (expect-eq !>(under-way) !>(turn.view.cached))
+      (expect-eq !>(route) !>(route.view.cached))
+  ==
+::  A fork can start requiring zero data retention on purpose, so a
+::  conversation whose log holds its fork keeps it, in the log and in every
+::  copy naming it, even a cursor that does not hold the fork. A conversation
+::  saved beside it with the same record changes.
+++  test-a-forked-conversation-and-its-copies-keep-their-setting
+  =/  pinned=(list event:h)  ~[(configured (pinned-to openai-url &))]
+  =/  forked=(list event:h)  (weld pinned `(list event:h)`~[[%forked 'parent' 2 ~ ~]])
+  =/  saved  (saved-12 ~[['fork' forked] ['plain' pinned]])
+  =/  job=job:memory  *job:memory
+  =.  job  job(sid 'fork', log pinned, stop pinned)
+  =/  pend=pending:memory  *pending:memory
+  =.  pend  pend(job job)
+  =/  conv=conversation:cp  *conversation:cp
+  =.  conv
+    %=  conv
+      sid  'fork'
+      seen  pinned
+      reverse  pinned
+      forward  pinned
+      incoming  pinned
+      config.view  (pinned-to openai-url &)
+    ==
+  =.  saved
+    %=  saved
+      cursors.knowledge  (my ~[['fork' pinned] ['plain' pinned]])
+      jobs.knowledge  (my ~[[1 job]])
+      buffered.dreaming.maintenance.knowledge  (my ~[['fork' job]])
+      compactions.maintenance.knowledge  (my ~[['fork' pend]])
+      pending.knowledge  `pend
+      scopes.corpus  (my ~[[0v1 conv] [0v2 conv(sid 'plain')]])
+    ==
+  =/  loaded  (load:storage !>(saved))
+  =/  cleared=(list event:h)  ~[(configured (pinned-to openai-url |))]
+  =/  k  knowledge.loaded
+  =/  jobs=(list job:memory)
+    :~  (~(got by jobs.k) 1)
+        (~(got by buffered.dreaming.maintenance.k) 'fork')
+        job:(~(got by compactions.maintenance.k) 'fork')
+        job:(need pending.k)
+    ==
+  =/  fork-scope  (~(got by scopes.corpus.loaded) 0v1)
+  =/  plain-scope  (~(got by scopes.corpus.loaded) 0v2)
+  ;:  weld
+      (expect-eq !>(forked) !>((loaded-log loaded 'fork')))
+      (expect-eq !>(pinned) !>((~(got by cursors.knowledge.loaded) 'fork')))
+      %+  expect-eq  !>((reap 4 [pinned pinned]))
+      !>((turn jobs |=(j=job:memory [log.j stop.j])))
+      %+  expect-eq  !>([pinned pinned pinned pinned])
+      !>([seen reverse forward incoming]:fork-scope)
+      (expect-eq !>((pinned-to openai-url &)) !>(config.view.fork-scope))
+      (expect-eq !>(cleared) !>((loaded-log loaded 'plain')))
+      (expect-eq !>(cleared) !>((~(got by cursors.knowledge.loaded) 'plain')))
+      (expect-eq !>(cleared) !>(seen.plain-scope))
+      (expect-eq !>((pinned-to openai-url |)) !>(config.view.plain-scope))
+  ==
+::  A cursor or corpus scope kept for a conversation no longer saved
+::  converts, even one holding a fork: only a saved session log is read for it.
+++  test-a-copy-of-a-conversation-no-longer-saved-converts
+  =/  fork=event:h  [%forked 'parent' 2 ~ ~]
+  =/  pinned=(list event:h)  ~[(configured (pinned-to openai-url &)) fork]
+  =/  saved  (saved-12 ~)
+  =/  conv=conversation:cp  *conversation:cp
+  =.  saved
+    %=  saved
+      cursors.knowledge  (my ~[['gone' pinned]])
+      scopes.corpus  (my ~[[0v1 conv(sid 'gone', seen pinned, config.view (pinned-to openai-url &))]])
+    ==
+  =/  loaded  (load:storage !>(saved))
+  =/  cached  (~(got by scopes.corpus.loaded) 0v1)
+  =/  cleared=(list event:h)  ~[(configured (pinned-to openai-url |)) fork]
+  ;:  weld
+      (expect-eq !>(cleared) !>((~(got by cursors.knowledge.loaded) 'gone')))
+      (expect-eq !>(cleared) !>(seen.cached))
+      (expect-eq !>((pinned-to openai-url |)) !>(config.view.cached))
+  ==
+::  A runner's turn in flight was dispatched from a log the step rewrites,
+::  and still names it.
+++  test-a-runner-turn-dispatched-from-a-converted-log-still-names-it
+  =/  sent=config:h
+    [| ~ 'connected://laptop' 'fixture-model' '' ~ 'Routed system.' 32.000 ~]
+  =/  log=(list event:h)
+    :~  [%llm-routed 2 sent]
+        [%llm-requested 2 %turn]
+        (configured (pinned-to openai-url &))
+    ==
+  =/  saved  (saved-12 ~[['routed' log]])
+  =/  =job:runner  [['laptop' 'routed' 2 %turn 'attempt-1' (sham log) s+'Body'] ~2026.10.31 & &]
+  =.  jobs.runners.saved  (my ~[['attempt-1' job]])
+  =/  loaded  (load:storage !>(saved))
+  =/  new  (loaded-log loaded 'routed')
+  =/  runner-job  (~(got by jobs.runners.loaded) 'attempt-1')
+  ;:  weld
+      (expect !>(!=(log new)))
+      %+  expect-eq
+        !>  (sham (dispatched:storage 2 new))
+      !>  checkpoint.request.runner-job
+  ==
+::  The step runs once, from a save made before it: a record written after
+::  it is left as it was.
+++  test-the-step-applies-only-at-the-update
+  =/  once  (load:storage !>((saved-12 ~[['earlier' ~[(configured (pinned-to openai-url &))]]])))
+  =/  later=(list event:h)  ~[(configured (pinned-to openai-url &))]
+  =.  sessions.once  (~(put by sessions.once) 'later' [later 0])
+  =/  twice  (load:storage !>(once))
+  ;:  weld
+      (expect-eq !>(%13) !>(-.twice))
+      (expect-eq !>(later) !>((loaded-log twice 'later')))
+      %+  expect-eq  !>(`(list event:h)`~[(configured (pinned-to openai-url |))])
+      !>((loaded-log twice 'earlier'))
+  ==
+::  A tag-1 session whose full configuration requires zero data retention
+::  where the defaults, the same in every other model setting, do not, and
+::  the equivalent tag-7 session pinned with it on, both load pinned without
+::  the requirement, the model being off OpenRouter.
+++  test-a-conversation-kept-pinned-by-zero-data-retention-alone-loads-with-it-off
+  =/  cfg=config:h
+    [| ~ anthropic-url 'fixture-model' '' ~[['x-fixture' 'default']] 'Own.' 32.000 ~[%web]]
+  =/  s1  *state-1
+  =.  s1
+    %=  s1
+      defaults  cfg
+      sessions  (my ~[['stale' [~[[%config-replaced cfg(zdr &)]] 0]]])
+    ==
+  =/  model=model-settings:h
+    [fallbacks.cfg url.cfg model.cfg headers.cfg max-context.cfg]
+  =/  s7  *state-7
+  =.  s7
+    %=  s7
+      defaults  cfg
+      sessions
+        %-  my
+        :~  :-  'stale'
+            [~[[%config-replaced `[& model] system.cfg tools.cfg]] 0]
+        ==
+    ==
+  =/  expected=(list event:h)  ~[(configured [`model | system.cfg tools.cfg])]
+  ;:  weld
+      (expect-eq !>(expected) !>((loaded-log (load:storage !>(s1)) 'stale')))
+      (expect-eq !>(expected) !>((loaded-log (load:storage !>(s7)) 'stale')))
   ==
 ++  test-state-6-upgrade-preserves-owner-proactivity
   =/  e  expected-10
@@ -1242,6 +1569,22 @@
     incoming  (turn incoming.old upgrade-event)
     view  view(config (upgrade-session-config config.view))
   ==
+::  The step that cleared zero data retention a record kept with its own
+::  model off OpenRouter, for a fixture record checked to be one.
+++  zdr-off
+  |=  own=session-config:h
+  ^-  session-config:h
+  ?>  &(?=(^ model.own) zdr.own)
+  own(zdr |)
+++  zdr-off-first
+  |=  log=(list event:h)
+  ^-  (list event:h)
+  ?>  ?=([[%config-replaced *] *] log)
+  [i.log(config (zdr-off config.i.log)) t.log]
+++  zdr-off-job
+  |=  job=job:memory
+  ^-  job:memory
+  job(log (zdr-off-first log.job))
 ::  The update to optional model settings, for a save whose recorded
 ::  configurations all differ from its defaults: each keeps its own, then
 ::  with the model settings that held zero data retention.
