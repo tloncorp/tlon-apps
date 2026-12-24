@@ -1,4 +1,4 @@
-::  browser telemetry keeps only closed labels and opaque correlation keys
+::  browser metrics use closed labels and opaque correlation keys
 /-  h=harness, l=logs
 /+  ht=harness-tools, w=harness-provider-wire, mcp=harness-mcp,
     image=harness-browser-image, hl=harness
@@ -60,31 +60,38 @@
 ::  the computer projection has already removed the RPC envelope. A
 ::  Messenger receipt can represent an owner declining or a form expiring.
 ::
++$  measured  [status=@tas handle=@t diagnostic=@t]
 ++  receipt
   |=  [info=detail body=@t]
-  ^-  [status=@tas handle=@t]
-  ?:  (is-cancelled:hl body)  [%cancelled '']
-  ?:  |((is-error:hl body) =('failed: ' (end 3^8 body)))  [%error '']
-  ?:  =('uncertain: ' (end 3^11 body))  [%uncertain '']
-  ?:  =(%handoff family.info)  [%returned '']
-  ?:  =(%computer family.info)
-    ?:(=('HTTP ' (end 3^5 body)) [%http-error ''] [%returned ''])
-  ?.  =('HTTP ' (end 3^5 body))  [%unknown '']
-  ?.  =('HTTP 200\0a\0a' (end 3^10 body))  [%http-error '']
+  ^-  measured
+  ?:  (is-cancelled:hl body)  [%cancelled '' '']
+  ?:  |((is-error:hl body) =('failed: ' (end 3^8 body)))
+    ::  An error prefix can come from the computer action's MCP content.
+    [%error '' ?:(=(%computer family.info) '' body)]
+  ?:  =('uncertain: ' (end 3^11 body))  [%uncertain '' '']
+  ?:  =(%handoff family.info)  [%returned '' '']
+  ?.  =('HTTP ' (end 3^5 body))
+    [?:(=(%computer family.info) %returned %unknown) '' '']
+  ?:  |(=(%computer family.info) !=('HTTP 200\0a\0a' (end 3^10 body)))
+    =/  code  (rush (cut 3 [5 3] body) dem)
+    [%http-error '' ?~(code '' (cat 3 'HTTP ' (scot %ud u.code)))]
   ::  bound the work on untrusted page output, including journal replay
-  ?:  (gth (met 3 body) 262.154)  [%unknown '']
+  ?:  (gth (met 3 body) 262.154)  [%unknown '' '']
   =/  reply  (mole |.((rpc:mcp (rsh 3^10 body))))
-  ?~  reply  [%unknown '']
-  ?^  (get:w u.reply 'error')  [%rpc-error '']
+  ?~  reply  [%unknown '' '']
+  ::  MCP content can include page text and images even on failure.
+  =/  err  (get:w u.reply 'error')
+  ?^  err  [%rpc-error '' (str:w u.err 'message')]
   =/  result  (get:w u.reply 'result')
-  ?.  ?=([~ %o *] result)  [%unknown '']
-  ?.  ?=([~ %a *] (get:w u.result 'content'))  [%unknown '']
+  ?.  ?=([~ %o *] result)  [%unknown '' '']
+  ?.  ?=([~ %a *] (get:w u.result 'content'))  [%unknown '' '']
   =/  flag=json  (fall (get:w u.result 'isError') [%b |])
-  ?.  ?=([%b *] flag)  [%unknown '']
-  ?:  p.flag  [%tool-error '']
-  ?.  =('browser_session_create' op.info)  [%ok '']
-  =/  handle  (session-key (fall (get:w u.result 'structuredContent') ~))
-  ?:(=('' handle) [%unknown ''] [%ok handle])
+  ?.  ?=([%b *] flag)  [%unknown '' '']
+  =/  details  (fall (get:w u.result 'structuredContent') ~)
+  ?:  p.flag  [%tool-error '' (str:w (fall (get:w details 'error') ~) 'message')]
+  ?.  =('browser_session_create' op.info)  [%ok '' '']
+  =/  handle  (session-key details)
+  ?:(=('' handle) [%unknown '' ''] [%ok handle ''])
 ::
 ++  failed
   |=  status=@tas

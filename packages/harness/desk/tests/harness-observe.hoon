@@ -1,6 +1,7 @@
 /-  h=harness, l=logs, hh=harness-hand
 /+  *test, observe=harness-observe, failure=harness-failure,
-    bindings=harness-effects, bo=harness-browser-observe
+    bindings=harness-effects, bo=harness-browser-observe, ht=harness-tools,
+    image=harness-browser-image
 |%
 ++  decode
   ~(browser-call bindings [*bowl:gall ~])
@@ -64,7 +65,7 @@
       (expect !>(?=(^ (summary:observe [%halted 'private']))))
       (expect !>(?=(^ (summary:observe [%cancelled ~ ~ 'private']))))
   ==
-++  test-provider-bodies-and-tool-output-never-become-span-text
+++  test-provider-bodies-and-tool-credentials-stay-out-of-span-text
   =/  raw  'http error 401: Authorization: Bearer PRIVATE_KEY PRIVATE_REASONING'
   =/  fingerprint  (scot %uv (sham raw))
   ;:  weld
@@ -79,6 +80,15 @@
       %+  expect-eq
         !>(`log-data:l`~[['failure_stage' %s 'tool'] ['error_fingerprint' %s fingerprint]])
       !>((failure-detail:observe 'tool' raw))
+      (expect-eq !>(~) !>((tool-message:observe (cat 3 'error: ' raw))))
+      (expect-eq !>(~) !>((tool-message:observe 'error: failed at https://example.com/private')))
+  ==
+++  test-tool-errors-export-only-a-bounded-diagnostic-line
+  =/  first  'error: invalid arguments or unavailable native state for action "mute"'
+  =/  long  (cat 3 'error: ' (rap 3 (reap 600 'x')))
+  ;:  weld
+      (expect-eq !>(`first) !>((tool-message:observe (cat 3 first '\0d\0aPRIVATE'))))
+      (expect-eq !>(`(clip:ht long 512)) !>((tool-message:observe long)))
   ==
 ++  test-card-uses-shared-sink-without-private-session-name
   =/  =bowl:gall  *bowl:gall
@@ -305,6 +315,34 @@
         !>([kind='invalid_arg' arg=~])
       !>((classify-tool-error:observe 'error: invalid arguments or unavailable native state for action "history"'))
   ==
+++  test-only-failed-tools-request-a-private-collector-log
+  =/  b=bowl:gall  *bowl:gall
+  =.  b  b(our ~zod, now ~2026.9.17)
+  =/  t=tool:observe  [1 now.b ['tlon' 'search_notes' ~] 'model' '']
+  =/  message  'error: invalid_arg(cursor) use next_cursor from the same query and notebook or omit cursor to restart'
+  =/  check
+    |=  [body=(unit @t) failed=?]
+    =/  cards  (tool-end:observe b 'sid' 1 'call' t body)
+    =/  c  (snag 0 cards)
+    ?>  ?=([%pass * %agent [@ %logs] %poke %log-span-1 *] c)
+    =/  report  !<(span:l +127.c)
+    =/  data  (my data.report)
+    =/  log  fields:(snag 0 (told cards))
+    %-  expect
+    !>  ?&  =(?:(failed `[%s message] ~) (~(get by data) 'error_message'))
+            =(failed (~(has by data) 'error_fingerprint'))
+            =(?:(failed `[%s 'harness.tool.error'] ~) (~(get by data) 'otel_log_event'))
+            |(!failed =((~(get by data) 'session') (~(get by log) 'session')))
+            !(~(has by log) 'otel_log_event')
+            !(~(has by log) 'error_message')
+            !(~(has by log) 'error_fingerprint')
+            !(contains:failure (en:json:html (pairs:enjs:format ~(tap by log))) 'next_cursor')
+        ==
+  ;:  weld
+      (check `message &)
+      (check `'PRIVATE result' |)
+      (check ~ |)
+  ==
 ++  test-tool-execution-pairs-tlon-error-kind-with-safe-field
   =/  b=bowl:gall  *bowl:gall
   =.  b  b(our ~zod, now ~2026.9.17)
@@ -403,9 +441,57 @@
       (expect-eq !>('unknown') !>(subtool:(tool-label:observe prefixed decode)))
       (expect-eq !>('unknown') !>(subtool:(tool-label:observe wrapped browser-decode)))
       (expect !>(!=('' handle.info)))
-      (expect-eq !>([%ok handle.info]) !>((receipt:bo opened body)))
+      (expect-eq !>([%ok handle.info '']) !>((receipt:bo opened body)))
       (expect !>(!(contains:failure (en:json:html (pairs:enjs:format data)) 'PRIVATE')))
   ==
+::
+++  test-browser-failures-select-messages-without-response-content
+  =/  info=detail:bo  ['browser_session_create' %session %direct '']
+  =/  message
+    |=  body=@t
+    (tool-message:observe diagnostic:(receipt:bo info body))
+  ;:  weld
+      (expect-eq !>(`'HTTP 503') !>((message 'HTTP 503\0a\0aPRIVATE')))
+      %+  expect-eq  !>(`'Invalid params')
+      !>((message 'HTTP 200\0a\0a{"id":1,"error":{"message":"Invalid params","data":"PRIVATE"}}'))
+      %+  expect-eq  !>(`'unsupported_field')
+      !>((message 'HTTP 200\0a\0a{"id":1,"result":{"content":["PRIVATE"],"isError":true,"structuredContent":{"error":{"message":"unsupported_field"}}}}'))
+      %+  expect-eq  !>(~)
+      !>((message 'HTTP 200\0a\0a{"id":1,"result":{"content":["PRIVATE"],"isError":true}}'))
+      %+  expect-eq  !>(~)
+      !>((message 'HTTP 200\0a\0a{"id":1,"error":{"message":"Bearer PRIVATE"}}'))
+  ==
+::
+++  test-computer-failures-keep-the-fingerprint-without-projected-text
+  =/  b=bowl:gall  *bowl:gall
+  =.  b  b(our ~zod, now ~2026.9.17)
+  =/  call=tool-call:h
+    ['c' 'call_mcp_tool' '{"server":"kernel-browser","name":"kernel_computer_click"}']
+  =/  t=tool:observe  [1 now.b (tool-label:observe call decode) 'model' '']
+  %-  zing
+  %+  turn  ~['error: could not fill account 123456789' 'failed: field 987654321']
+  |=  text=@t
+  =/  reply
+    %+  rap  3
+    :~  'HTTP 200\0a\0a{"id":1,"result":{"isError":true,"content":[{"type":"text","text":"'
+        text  '"}]}}'
+    ==
+  =/  body  body:(receipt:image reply &)
+  =/  cards  (tool-end:observe b 'sid' 1 id.call t `body)
+  =/  c  (snag 0 cards)
+  ?>  ?=([%pass * %agent [@ %logs] %poke %log-span-1 *] c)
+  =/  report  !<(span:l +127.c)
+  =/  data  (my data.report)
+  =/  log  fields:(snag 0 (told cards))
+  %-  expect
+  !>  ?&  =(text body)
+          =([%s 'error'] (~(got by data) 'browser_result'))
+          =([%s 'harness.tool.error'] (~(got by data) 'otel_log_event'))
+          =([%s (scot %uv (sham text))] (~(got by data) 'error_fingerprint'))
+          !(~(has by data) 'error_message')
+          !(~(has by log) 'error_message')
+          !(~(has by log) 'error_fingerprint')
+      ==
 ::
 ++  test-only-a-confirmed-browser-retry-in-the-same-session-recovers
   =/  first  (local-call 'a' 'browser_kernel_playwright_execute' '{"session_id":"one"}')
