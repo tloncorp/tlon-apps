@@ -189,12 +189,12 @@ describe('buildBotModelSheetSections', () => {
 
   it('names OpenRouter when zero data retention leaves nothing to list', () => {
     expect(titles(sections({ catalog: offer([], true) }))[1]).toBe(
-      'This conversation requires zero data retention, which only OpenRouter models support. Add an OpenRouter key in bot settings, or turn off zero data retention, to use other models.'
+      'Zero data retention is on, and only OpenRouter models support it. To use other models, add an OpenRouter key in bot settings, or turn zero data retention off: send /zdr off in this chat, and turn it off in bot settings if the bot default requires it.'
     );
     expect(
       titles(sections({ catalog: offer([], true), hosted: false }))[1]
     ).toBe(
-      'This conversation requires zero data retention, which only OpenRouter models support. Connect OpenRouter on your bot, or turn off zero data retention, to use other models.'
+      'Zero data retention is on, and only OpenRouter models support it. To use other models, connect OpenRouter on your bot, or turn zero data retention off: send /zdr off in this chat, and turn it off on your bot if the bot default requires it.'
     );
     expect(
       row(sections({ catalog: offer([], true) }), 'none').onPress
@@ -216,10 +216,13 @@ describe('buildBotModelSheetSections', () => {
     const built = sections({ catalog: zdr });
     expect(titles(built)).toEqual([
       'Use bot default',
-      'This conversation requires zero data retention. Only models that support it are listed.',
+      'Zero data retention is on, so only models that support it are listed. To turn it off, send /zdr off in this chat. If the bot default requires it, turn it off in bot settings.',
       'Model A',
       'Model B',
     ]);
+    expect(titles(sections({ catalog: zdr, hosted: false }))[1]).toBe(
+      'Zero data retention is on, so only models that support it are listed. To turn it off, send /zdr off in this chat. If the bot default requires it, turn it off on your bot.'
+    );
     expect(row(built, `openrouter:${A.model}`).subtitle).toBe(A.model);
     expect(row(built, `openrouter:${A.model}`).value).toBe('ZDR');
 
@@ -338,7 +341,7 @@ describe('buildBotModelSheetSections', () => {
     ];
     const prose = rows(built).filter(
       (candidate) =>
-        candidate.title.startsWith('This conversation') ||
+        candidate.title.startsWith('Zero data retention is on') ||
         candidate.title === 'A long reason.' ||
         candidate.title === "Couldn't reach your bot."
     );

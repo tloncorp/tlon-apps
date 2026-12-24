@@ -237,7 +237,7 @@ describe('BotModelSheet', () => {
     await open();
     expect(titles()).toEqual([
       'Use bot default',
-      'This conversation requires zero data retention. Only models that support it are listed.',
+      'Zero data retention is on, so only models that support it are listed. To turn it off, send /zdr off in this chat. If the bot default requires it, turn it off in bot settings.',
       'Model B',
       'Model A',
     ]);
