@@ -49,16 +49,16 @@ export const LINES = {
   failed: "Couldn't load your models. Try again in a moment.",
   unavailable: "Couldn't list your bot's models. It may need an update.",
   zdrHosted:
-    'Zero data retention is on, so only models that support it are listed. To turn it off, send /zdr off in this chat. If the bot default requires it, turn it off in bot settings.',
+    'Zero data retention is on, so only models that support it are listed. Send /zdr off to turn it off for this chat. If it stays on, the bot default requires it, and changing that in bot settings affects other chats too.',
   zdrSelfRun:
-    'Zero data retention is on, so only models that support it are listed. To turn it off, send /zdr off in this chat. If the bot default requires it, turn it off on your bot.',
+    'Zero data retention is on, so only models that support it are listed. Send /zdr off to turn it off for this chat. If it stays on, the bot default requires it, and changing that on your bot affects other chats too.',
   zdrDefault: 'Not available with zero data retention.',
   noneHosted: 'Add a provider key in bot settings to use other models.',
   noneSelfRun: 'Connect a provider on your bot to use other models.',
   noneZdrHosted:
-    'Zero data retention is on, and only OpenRouter models support it. To use other models, add an OpenRouter key in bot settings, or turn zero data retention off: send /zdr off in this chat, and turn it off in bot settings if the bot default requires it.',
+    'Zero data retention is on, and only OpenRouter models support it. To use other models, add an OpenRouter key in bot settings, or send /zdr off to turn it off for this chat. If it stays on, the bot default requires it, and changing that in bot settings affects other chats too.',
   noneZdrSelfRun:
-    'Zero data retention is on, and only OpenRouter models support it. To use other models, connect OpenRouter on your bot, or turn zero data retention off: send /zdr off in this chat, and turn it off on your bot if the bot default requires it.',
+    'Zero data retention is on, and only OpenRouter models support it. To use other models, connect OpenRouter on your bot, or send /zdr off to turn it off for this chat. If it stays on, the bot default requires it, and changing that on your bot affects other chats too.',
 } as const;
 
 /** Under a provider's list when the bot cut it at its cap. */
