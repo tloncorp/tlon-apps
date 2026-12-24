@@ -106,7 +106,7 @@ Notes: files ending in .md, .markdown or .txt are imported; each becomes a note 
 
 ## Link to a note from a chat
 
-Phone: press and hold the note in the notebook's list and tap `Copy Tlon reference`. Paste it into a message, and it shows as a card with the note's title, author and opening lines.
+Phone: press and hold the note in the notebook's list and tap `Copy Sato reference`. Paste it into a message, and it shows as a card with the note's title, author and opening lines.
 Desktop: hover the note and open its three-dot menu, or right-click it.
 Notes: anyone who can open the notebook can copy a reference. Tapping the card opens the note for people who are in that notebook. For a link anyone can open in a browser, publish the note instead.
 

@@ -19,17 +19,17 @@ Desktop: click your avatar in the left rail, then the plus icon at the top of th
 Notes: search covers people the app already has a profile for. To add anyone else, type their full ID (it starts with ~) and they appear as a result. People who are already contacts show a blue check and can't be unticked here.
 
 ## Add or remove a contact from their profile
-<!-- src: packages/app/ui/components/UserProfileScreenView.tsx, packages/shared/src/store/contactActions.ts -->
+<!-- src: packages/app/ui/components/UserProfileScreenView.tsx, packages/app/features/top/UserProfileScreen.tsx, packages/shared/src/store/contactActions.ts -->
 
-Phone: open the person's profile. In the row of buttons under their name, tap `Add Contact`. To remove them later, tap `Remove Contact` in the same place.
+Phone: open the person's profile. In the row of buttons under their name, tap `Add`; it then reads `Added`. To remove them later, open the three-dot menu at the top right and tap `Remove contact`.
 Notes: it happens on the tap, with no confirmation, and the button flips to the other label. Removing a contact does not block them or delete your DM with them.
 
 ## Add or dismiss a suggested contact
-<!-- src: packages/app/ui/components/ContactsScreenView.tsx, packages/app/features/top/ContactsScreen.tsx, packages/app/navigation/desktop/ProfileNavigator.tsx, packages/app/ui/components/UserProfileScreenView.tsx -->
+<!-- src: packages/app/ui/components/ContactsScreenView.tsx, packages/app/features/top/ContactsScreen.tsx, packages/app/navigation/desktop/ProfileNavigator.tsx, packages/app/ui/components/UserProfileScreenView.tsx, packages/app/features/top/UserProfileScreen.tsx -->
 
-Phone: open the Settings tab and tap `Contacts`. People under `Suggested from %pals and DMs` have an `Add` badge. Tap the badge to add them. Press and hold a suggestion to choose `Add Contact` or `Decline Suggestion`. You can also open their profile and tap `Clear Suggestion`.
-Desktop: click the `Add` badge in the Contacts sidebar. There is no press-and-hold menu, so to dismiss a suggestion open the profile and click `Clear Suggestion`.
-Notes: `Clear Suggestion` only shows on the profile of someone who is currently a suggestion.
+Phone: open the Settings tab and tap `Contacts`. People under `Suggested from %pals and DMs` have an `Add` badge. Tap the badge to add them. Press and hold a suggestion to choose `Add Contact` or `Decline Suggestion`. You can also open their profile, open the three-dot menu at the top right and tap `Clear suggestion`.
+Desktop: click the `Add` badge in the Contacts sidebar. There is no press-and-hold menu, so to dismiss a suggestion open the profile, open its three-dot menu and click `Clear suggestion`.
+Notes: `Clear suggestion` only shows on the profile of someone who is currently a suggestion.
 
 ## What changes when you add someone as a contact
 <!-- src: packages/app/ui/components/ContactsScreenView.tsx, packages/app/ui/components/ContactBook.tsx, packages/app/features/top/UserProfileScreen.tsx, packages/app/ui/components/EditProfileScreenView.tsx, packages/shared/src/store/contactActions.ts -->
@@ -62,7 +62,7 @@ Notes: the app only opens the draft. Nothing is sent until you send it. People y
 ## Share your personal invite link or QR code
 <!-- src: packages/app/features/top/ChatListScreen.tsx, packages/app/ui/components/PersonalInviteSheet.tsx, packages/app/ui/components/PersonalInviteButton.tsx, packages/app/navigation/desktop/TopLevelDrawer.tsx, packages/app/ui/components/Activity/ActivityScreenView.tsx -->
 
-Phone: on the Workspaces tab, tap the person-with-a-plus icon at the top left. A sheet titled `Invite Friends to Tlon Messenger` shows a QR code and your link. Tap `Share link` to send it with another app, or `Copy`.
+Phone: on the Workspaces tab, tap the person-with-a-plus icon at the top left. A sheet titled `Invite Friends to Sato` shows a QR code and your link. Tap `Share link` to send it with another app, or `Copy`.
 Desktop: click the person-with-a-plus icon near the bottom of the left rail. If the browser has no share menu, `Share link` copies the link.
 Who: on the phone the icon only appears once the app has a personal invite link for your node.
 Notes: desktop shows the icon either way. Without a link the sheet stays on `Preparing invite link` and shows no QR code. When the Activity tab is empty, its `Invite Friends` button opens the same sheet.
@@ -78,13 +78,13 @@ Notes: the invite sheet puts it this way: anyone you invite skips the waitlist a
 
 Phone: tap the person's avatar or name on any message they sent. Other ways in: tap an @mention of them, tap their name at the top of a one-to-one DM, or tap them in your contacts list. In a group's member list, tap the member, then tap the card with their name at the top of the sheet.
 Desktop: the same clicks work, and the profile opens in the main pane.
-Notes: the screen is titled `Profile`. The member sheet in a group also has `Block`, and admin actions if you are an admin there.
+Notes: the member sheet in a group also has `Block`, and admin actions if you are an admin there.
 
 ## What's on someone's profile
 <!-- src: packages/app/ui/components/UserProfileScreenView.tsx, packages/app/features/top/UserProfileScreen.tsx, packages/app/ui/components/Profile/ConnectedAccountsWidget.tsx -->
 <!-- absent: share profile, last seen -->
 
-Notes: at the top are their avatar, nickname and ID. Tap the avatar to see the picture full screen, if they have set one. Under that is a row of buttons: `Message`, `Add Contact` or `Remove Contact`, and `Block` or `Unblock`. Then come their `Status` and `About` text if they wrote any, tiles for a verified `𝕏 Account` or `Phone`, two tiles marked `Node` and `Sponsor`, and any groups they pinned. Tap a pinned group to open its preview. There is no button to share a profile, and the app does not show when someone was last active.
+Notes: at the top are their avatar, nickname and ID. Tap the avatar to see the picture full screen, if they have set one. Under that is a row of buttons: `Message`, `Add` (`Added` once they are a contact), and `Mute` where you can, with `Block` or `Unblock` in the three-dot menu. `Remove contact` is in that menu too. Then come their `Status` and `About` text if they wrote any, tiles for a verified `𝕏 Account` or `Phone`, two tiles marked `Node` and `Sponsor`, and any groups they pinned. Tap a pinned group to open its preview. There is no button to share a profile, and the app does not show when someone was last active.
 
 ## Message someone from their profile
 <!-- src: packages/app/ui/components/UserProfileScreenView.tsx, packages/app/features/top/UserProfileScreen.tsx -->
@@ -99,7 +99,7 @@ Phone: open the profile and tap the person's name. The app copies their ID and s
 Notes: this works the same on your own profile. The ID is the name that starts with ~. When someone has a nickname, the ID is the smaller line under it. Tapping either line copies the ID, never the nickname.
 
 ## Check whether someone's node is online
-<!-- src: packages/app/ui/components/UserProfileScreenView.tsx, packages/app/features/top/useShipConnectionStatus.tsx, packages/app/ui/components/ConnectionStatus.tsx -->
+<!-- src: packages/app/ui/components/UserProfileScreenView.tsx, packages/app/features/top/useShipConnectionStatus.tsx, packages/app/ui/components/ConnectionStatus.tsx, packages/app/ui/components/InfoCards.tsx -->
 
 Phone: open their profile and look at the two tiles marked `Node` and `Sponsor`. Each one reads `Online`, `Offline` or `Pending`.
 Notes: `Pending` means the check has not finished yet, and it can take a moment after the profile opens. `Node` reads `Online` only when your node reached theirs. Any other result reads `Offline`, even a problem on your own connection. `Sponsor` is the node theirs connects through. It reads `Offline` only when the check failed at their sponsor or the root node above it, so it can read `Online` while `Node` reads `Offline`. Your own profile always shows both as `Online`.
@@ -110,7 +110,7 @@ Notes: `Pending` means the check has not finished yet, and it can take a moment 
 Phone: look for a small `Bot` badge beside the name, on the profile and on messages. The badge reads `Bot · Offline` when the bot is reported offline. On the profile of your own bot there is also a `Bot settings` row, which opens its settings.
 Desktop: `Bot settings` shows only on hosted accounts that have a DM with their bot, and it opens Tlon's bot settings page in a new browser tab.
 Who: `Bot settings` is only on your own bot's profile, never on someone else's bot.
-Notes: apart from that, a bot's profile works like a person's, with the same `Message`, `Add Contact` and `Block` buttons. Your own bot has no `Block` button.
+Notes: apart from that, a bot's profile works like a person's, with the same `Message`, `Add` and `Block` options. Your own bot has no `Block` button.
 
 ## Check how someone's phone or X account was verified
 <!-- src: packages/app/ui/components/Profile/ConnectedAccountsWidget.tsx, packages/app/ui/components/Profile/HiddenPhoneDisplay.tsx, packages/app/ui/components/AttestationSheet.tsx, packages/app/ui/components/AttestationPane.tsx -->

@@ -15,7 +15,7 @@ Notes: a blue dot under the bell means there is activity you have not seen. The 
 ## See all my groups and DMs on desktop (Home)
 
 Desktop: click the house at the top of the left rail. The sidebar is headed `Home` and lists your groups, DMs and any chat channels you pinned, with pinned ones under `Pinned` and the rest under `All`. Click one to open it in the main pane. The magnifying glass at the top opens search, and the plus icon beside it opens the create menu.
-Notes: this is the desktop version of the phone's Workspaces tab. It has no `Just me`, `With others` or `Messages` filter row; use the Messages view to see only DMs. With nothing in the list yet, the sidebar shows a `Welcome to Tlon` card instead.
+Notes: this is the desktop version of the phone's Workspaces tab. It has no `Just me`, `With others` or `Messages` filter row; use the Messages view to see only DMs. With nothing in the list yet, the sidebar shows a `Welcome to Sato` card instead.
 
 ## Show only DMs or only chat channels on desktop (Messages)
 
@@ -35,13 +35,13 @@ Notes: with no activity at all yet, the sidebar shows an `Invite Friends` button
 ## Find my contacts and my own profile on desktop
 
 Desktop: click your own avatar in the left rail. The sidebar is headed `Contacts`: you come first, marked `You`, then your contacts. Your own profile shows in the main pane; click the pencil icon at its top right to edit it. Click a contact to see their profile. The plus icon at the top of the sidebar adds contacts.
-Notes: Settings on desktop has no `Your profile` or `Contacts` row, so the avatar is the way in. Suggested people sit under `Suggested from %pals and DMs` with an `Add` badge; to dismiss one, open their profile and click `Clear Suggestion`. People from your phone's address book are not listed on desktop.
+Notes: Settings on desktop has no `Your profile` or `Contacts` row, so the avatar is the way in. Suggested people sit under `Suggested from %pals and DMs` with an `Add` badge; to dismiss one, open their profile, open its three-dot menu and click `Clear suggestion`. People from your phone's address book are not listed on desktop.
 
 ## Open Settings on desktop
 
 Desktop: click the gear near the bottom of the left rail. The sidebar lists the settings, and the one you click opens in the main pane. The rows are `Notifications`, `Appearance`, `Privacy`, `Blocked users`, `App info`, `Report a bug` and `Experimental features`.
 Who: `Bot Settings` shows above that list only on a hosted account that already has a DM with its bot, with `Scheduled tasks` under it when your node can show tasks, and `Prompt files` under that.
-Notes: rows the phone has that desktop lacks: `Your profile` and `Contacts` (use your avatar in the rail), `Tlon Messenger on the Web` and `Log out`.
+Notes: rows the phone has that desktop lacks: `Your profile` and `Contacts` (use your avatar in the rail), `Sato on the Web` and `Log out`.
 
 ## Find my bot's chat and its settings on desktop
 
@@ -57,7 +57,7 @@ Notes: the app learns that when you sign in to Tlon hosting, which happens in th
 
 ## Share my personal invite link on desktop
 
-Desktop: click the person-with-a-plus icon near the bottom of the left rail. A sheet titled `Invite Friends to Tlon Messenger` opens with a QR code and your link. Click `Copy` to copy the link, or `Share link`.
+Desktop: click the person-with-a-plus icon near the bottom of the left rail. A sheet titled `Invite Friends to Sato` opens with a QR code and your link. Click `Copy` to copy the link, or `Share link`.
 Notes: `Share link` opens the browser's own share dialog where the browser has one; otherwise it copies the link. The icon is always there on desktop, even on an account with no personal invite link. In that case the link box stays on `Preparing invite link` and both buttons stay disabled; use a group invite instead.
 
 ## Jump to a group, DM or channel with search on desktop
@@ -98,7 +98,7 @@ Notes: none of these exist in the phone app. Notifications work differently too:
 
 ## Things only the phone app can do
 
-Phone: taking a photo or video from inside the app, and recording a `Voice Memo`. Syncing your phone's contacts and inviting people from your address book. Push notifications while the app is closed. The Bot tab, and the bot's settings screens, except its scheduled tasks and its prompt files. `New Workspace`, unless the app on your computer knows about your bot. `Manage Tlon account`. `Log out`. Swiping chats in the list. `Export DB` under `App info`.
+Phone: taking a photo or video from inside the app, and recording a `Voice Memo`. Syncing your phone's contacts and inviting people from your address book. Push notifications while the app is closed. The Bot tab, and the bot's settings screens, except its scheduled tasks and its prompt files. `New Workspace`, unless the app on your computer knows about your bot. `Manage Sato account`. `Log out`. Swiping chats in the list. `Export DB` under `App info`.
 Desktop: none of these are offered in a browser or in the desktop app.
 
 ## Turn on notifications in the browser
@@ -113,7 +113,7 @@ Notes: clicking a notification brings the window forward and marks that chat as 
 
 ## Open Tlon Messenger in a browser
 
-Phone: on a hosted account, Settings has a `Tlon Messenger on the Web` row that opens the login page, tlon.network/login.
+Phone: on a hosted account, Settings has a `Sato on the Web` row that opens the login page, tlon.network/login.
 Desktop: the web app runs from your own node, at your node's address followed by /apps/groups. Hosted: go to tlon.network/login and sign in. Self-hosted: open your node's address and sign in to the node with its access code. The web app has no login screen of its own; if you are not signed in to the node, it sends you to the node's front page to sign in there.
 Notes: each time the page loads it shows "Starting up…" while it fetches your data from the node again.
 
@@ -146,7 +146,7 @@ Notes: the desktop app adds no menu items of its own, and has no tray icon or sy
 
 ## Get the phone app from the browser version
 
-Desktop: at the bottom of the Home sidebar there is a card that says `Get Tlon for iOS and Android`. Click `App Store` or `Play Store` to open the phone app's store page in a new tab. Click the X at the card's top right to get rid of it.
+Desktop: at the bottom of the Home sidebar there is a card that says `Get Sato for iOS and Android`. Click `App Store` or `Play Store` to open the phone app's store page in a new tab. Click the X at the card's top right to get rid of it.
 Notes: the card shows a moment after the app loads. Once dismissed it stays gone for your account, on every computer, and no setting brings it back.
 
 ## Install Tlon Messenger from the browser as an app
