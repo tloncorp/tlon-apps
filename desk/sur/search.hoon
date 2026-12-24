@@ -44,11 +44,10 @@
 ::  $rank: a term's weight within one document
 ::
 +$  rank  @ud
-::  $doc: what the index retains about a document
+::  $doc: a result after resolving its target against the owner
 ::
-::    the index stores no full text. .snippet is a leading slice kept for
-::    result display; clients resolve .target against the owning agent
-::    for anything richer.
+::    the original persisted index also used this shape. new rows omit
+::    the display fields, which are loaded only for visible results.
 ::
 +$  doc
   $:  =target
@@ -82,7 +81,7 @@
 ::  $postings: documents containing a term, and that term's weight in each
 ::
 +$  postings  (map tid rank)
-::  $index: the inverted index
+::  $index: original persisted shape (agent state %0), retained for upgrades
 ::
 ::    .terms  term -> documents containing it
 ::    .grams  trigram -> terms containing it, for fuzzy and prefix matching

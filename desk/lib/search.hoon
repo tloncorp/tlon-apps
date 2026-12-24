@@ -2,9 +2,8 @@
 ::
 ::    the index is a plain inverted map from normalized term to the
 ::    documents containing it, with a trigram side-index that supplies
-::    prefix and typo tolerance. it holds no document text beyond a
-::    display snippet, so it stays a fraction of the size of the corpus
-::    it covers.
+::    prefix and typo tolerance. display text comes from the owner after
+::    checking access to the result.
 ::
 ::    scoring is deliberately simple: a term's weight in a document comes
 ::    from where it appeared (title beats body) and how often, a match's
@@ -15,6 +14,53 @@
 /-  se=search
 |%
 +$  card  card:agent:gall
+::  $packed: earlier %1 prototype, with the reverse keys packed per row
+::
++$  row
+  $?(doc:v1:se [keys=@ =target:v1:se author=(unit ship) time=@da group=(unit [p=ship q=term])])
++$  packed
+  $:  terms=(map key:v1:se postings:v1:se)
+      grams=(jug gram:v1:se key:v1:se)
+      trail=(map tid:v1:se (set key:v1:se))
+      docs=(map tid:v1:se row)
+      kids=(jug tid:v1:se tid:v1:se)
+  ==
+::  $slim: the other %1 layout already has integer postings
+::
++$  did  @ud
++$  meta  [=target:v1:se author=(unit ship) time=@da group=(unit [p=ship q=term])]
++$  slim
+  $:  next=did
+      live=@ud
+      dead=@ud
+      terms=(map key:v1:se (map did rank:v1:se))
+      grams=(jug gram:v1:se key:v1:se)
+      docs=(map did meta)
+      by-tid=(map tid:v1:se did)
+      kids=(jug tid:v1:se tid:v1:se)
+  ==
+::  $index: one inverted map, shared with the old state on upgrade
+::
+::    a posting key is either an old digest or a new integer. .moving
+::    records the only row that may have postings under both keys.
+::    .legacy and .trail drain to empty. .sweep stores two keys, never
+::    a copy of the vocabulary or a posting list.
+::
++$  postings  (map @ rank:v1:se)
++$  index
+  $:  next=did
+      live=@ud
+      dead=@ud
+      terms=(map key:v1:se postings)
+      grams=(jug gram:v1:se key:v1:se)
+      docs=(map did meta)
+      by-tid=(map tid:v1:se did)
+      kids=(jug tid:v1:se tid:v1:se)
+      legacy=(map tid:v1:se row)
+      trail=(map tid:v1:se (set key:v1:se))
+      moving=(unit [=tid:v1:se id=(unit did) left=(set key:v1:se)])
+      sweep=(unit [word=(unit key:v1:se) after=(unit @)])
+  ==
 ::  weights: a term's worth inside a document
 ::
 ++  rank-title  8
@@ -152,7 +198,7 @@
     ?:  (gth (add i wid) len)  i
     $(i (add i wid), t (slag (dec wid) t.t))
   (crip (scag cut (trip txt)))
-::  +snippet: the stored display slice of a document body
+::  +snippet: the leading slice when a match has no exact span
 ::
 ++  snippet
   |=  txt=@t
@@ -270,36 +316,163 @@
   |=  =target:v1:se
   ^-  tid:v1:se
   (shaf %sear (jam target))
+::  +describe: restore the shape expected by the result filter
+::
+++  describe
+  |=  r=row
+  ^-  doc:v1:se
+  ?^  -.r  r
+  [target.r '' '' '' author.r time.r group.r]
+::  +successor: first key strictly past a saved position in map order
+::
+++  successor
+  |*  [tree=(map @ *) prev=(unit @)]
+  ^-  (unit @)
+  =|  best=(unit @)
+  |-  ^-  (unit @)
+  ?~  tree  best
+  ?:  &(?=(^ prev) (gor p.n.tree u.prev))
+    $(tree r.tree)
+  $(tree l.tree, best `p.n.tree)
 ::  +dex: index operations
 ::
 ++  dex
-  |_  ix=index:v1:se
-  ::  +strip: retract a document and every posting that points at it
+  |_  ix=index
+  ::  +free-id: reserve old digests until even their last posting is gone
+  ::
+  ++  free-id
+    ^-  did
+    =/  id=@  next.ix
+    |-  ^-  did
+    ?:  ?|  (~(has by legacy.ix) id)
+            (~(has by trail.ix) id)
+            &(?=(^ moving.ix) =(tid.u.moving.ix id))
+        ==
+      $(id +(id))
+    id
+  ::
+  ++  store
+    |=  [=tid:v1:se id=did d=meta]
+    ^+  ix
+    %=  ix
+      next    +(id)
+      live    +(live.ix)
+      docs    (~(put by docs.ix) id d)
+      by-tid  (~(put by by-tid.ix) tid id)
+    ==
+  ::  +lookup: resolve a posting to its document, ignoring tombstones
+  ::
+  ++  lookup
+    |=  ref=@
+    ^-  (unit doc:v1:se)
+    ?^  d=(~(get by docs.ix) ref)
+      `[target.u.d '' '' '' author.u.d time.u.d group.u.d]
+    ?~  old=(~(get by legacy.ix) ref)  ~
+    `(describe u.old)
+  ::  +strip: make an edit or deletion visible before the next sweep
   ::
   ++  strip
     |=  =tid:v1:se
     ^+  ix
-    ?~  ks=(~(get by trail.ix) tid)
-      ix(docs (~(del by docs.ix) tid))
-    ::  a term whose last posting just went away is dropped outright, and
-    ::  its trigrams with it, so vocabulary doesn't leak as content churns
-    ::
-    =/  res
-      =/  kl=(list key:v1:se)  ~(tap in u.ks)
-      =/  ts=(map key:v1:se postings:v1:se)  terms.ix
-      =/  dead=(set key:v1:se)  ~
-      |-  ^-  [(map key:v1:se postings:v1:se) (set key:v1:se)]
-      ?~  kl  [ts dead]
-      ?~  ps=(~(get by ts) i.kl)  $(kl t.kl)
-      =/  rest=postings:v1:se  (~(del by u.ps) tid)
-      ?~  rest
-        $(kl t.kl, ts (~(del by ts) i.kl), dead (~(put in dead) i.kl))
-      $(kl t.kl, ts (~(put by ts) i.kl rest))
-    =.  terms.ix  -.res
-    =.  grams.ix  (shed +.res)
-    =.  trail.ix  (~(del by trail.ix) tid)
-    =.  docs.ix   (~(del by docs.ix) tid)
-    ix
+    =.  ix
+      ?^  id=(~(get by by-tid.ix) tid)
+        =?  moving.ix  &(?=(^ moving.ix) =(tid tid.u.moving.ix))
+          `u.moving.ix(id ~)
+        %=  ix
+          docs    (~(del by docs.ix) u.id)
+          by-tid  (~(del by by-tid.ix) tid)
+          live    (dec live.ix)
+          dead    +(dead.ix)
+        ==
+      ?~  old=(~(get by legacy.ix) tid)  ix
+      ::  keep the reverse keys for bounded disposal of old postings
+      ::
+      =?  trail.ix  ?=(@ -.u.old)
+        (~(put by trail.ix) tid (silt ;;((list key:v1:se) (cue keys.u.old))))
+      ix(legacy (~(del by legacy.ix) tid))
+    ?.  &(?=(~ docs.ix) ?=(~ legacy.ix))  ix
+    ix(terms ~, grams ~, dead 0, trail ~, moving ~, sweep ~)
+  ::  +replace: the last posting takes the term and its trigrams with it
+  ::
+  ++  replace
+    |=  [k=key:v1:se ps=postings]
+    ^+  ix
+    ?^  ps  ix(terms (~(put by terms.ix) k ps))
+    ix(terms (~(del by terms.ix) k), grams (shed (silt ~[k])))
+  ::
+  ++  migrating
+    |(?=(^ moving.ix) ?=(^ trail.ix) ?=(^ legacy.ix))
+  ::
+  ++  busy
+    ?|  migrating
+        ?=(^ sweep.ix)
+        &((gte dead.ix 256) (gth (mul 5 dead.ix) live.ix))
+    ==
+  ::  +start-row: reuse the root of an old reverse set, or unpack one
+  ::  prototype row. an erased row has only its reverse set left.
+  ::
+  ++  start-row
+    ^+  ix
+    =/  [=tid:v1:se keys=(set key:v1:se)]
+      ?^  t=trail.ix  n.t
+      ?>  ?=(^ legacy.ix)
+      =/  r  q.n.legacy.ix
+      ?>  ?=(@ -.r)
+      [p.n.legacy.ix (silt ;;((list key:v1:se) (cue keys.r)))]
+    =/  id=(unit did)
+      ?~  old=(~(get by legacy.ix) tid)  ~
+      `free-id
+    =?  ix  ?=(^ id)
+      =/  d  (describe (~(got by legacy.ix) tid))
+      (store tid u.id [target.d author.d time.d group.d])
+    %=  ix
+      legacy  (~(del by legacy.ix) tid)
+      trail   (~(del by trail.ix) tid)
+      moving  `[tid id keys]
+    ==
+  ::  +compact: transfer existing ranks, bounded by both rows and keys
+  ::
+  ++  compact
+    |=  [rows=@ud budget=@ud]
+    ^+  ix
+    ?:  =(0 budget)  ix
+    =/  m  moving.ix
+    ?~  m
+      ?:  |(=(0 rows) !migrating)  ix
+      $(rows (dec rows), ix start-row)
+    =/  keys  left.u.m
+    ?~  keys  $(ix ix(moving ~))
+    =/  k  n.keys
+    =/  ps  (~(got by terms.ix) k)
+    =/  rest  (~(del by ps) tid.u.m)
+    =?  rest  ?=(^ id.u.m)
+      (~(put by rest) u.id.u.m (~(got by ps) tid.u.m))
+    =.  ix  (replace k rest)
+    =/  rest-keys  (~(del in left.u.m) k)
+    =.  moving.ix  ?~(rest-keys ~ `u.m(left rest-keys))
+    $(budget (dec budget))
+  ::  +sweep: resume even within a common term. count both term changes
+  ::  and posting checks. edits during a pass accrue toward the next.
+  ::
+  ++  sweep
+    |=  budget=@ud
+    ^+  ix
+    ?:  |(migrating !busy)  ix
+    =?  ix  ?=(~ sweep.ix)  ix(sweep `[~ ~], dead 0)
+    |-  ^+  ix
+    ?:  =(0 budget)  ix
+    =/  cur  (need sweep.ix)
+    =/  step=(unit @)
+      ?~  word.cur  ~
+      (successor (~(gut by terms.ix) u.word.cur ~) after.cur)
+    ?~  step
+      ?~  k=(successor terms.ix word.cur)  ix(sweep ~)
+      $(ix ix(sweep `[k ~]), budget (dec budget))
+    ?>  ?=(^ word.cur)
+    =/  key  u.word.cur
+    =?  ix  !(~(has by docs.ix) u.step)
+      (replace key (~(del by (~(got by terms.ix) key)) u.step))
+    $(ix ix(sweep `[word.cur step]), budget (dec budget))
   ::  +shed: drop trigram entries for terms that no longer exist
   ::
   ++  shed
@@ -320,9 +493,8 @@
   ::  +sow: add trigram entries for newly seen terms
   ::
   ++  sow
-    |=  fresh=(set key:v1:se)
+    |=  kl=(list key:v1:se)
     ^-  (jug gram:v1:se key:v1:se)
-    =/  kl=(list key:v1:se)  ~(tap in fresh)
     =/  gg  grams.ix
     |-  ^-  (jug gram:v1:se key:v1:se)
     ?~  kl  gg
@@ -360,31 +532,21 @@
     =.  ix  (strip tid)
     =/  weights  (weigh title.entry text.entry)
     ?:  =(~ weights)  ix
-    =/  ks=(set key:v1:se)  ~(key by weights)
-    =/  fresh=(set key:v1:se)
-      %-  silt
-      %+  skim  ~(tap in ks)
+    =/  wl=(list [k=key:v1:se r=rank:v1:se])  ~(tap by weights)
+    =/  keys  (turn wl |=([k=key:v1:se r=rank:v1:se] k))
+    =/  fresh=(list key:v1:se)
+      %+  skim  keys
       |=(k=key:v1:se !(~(has by terms.ix) k))
-    =/  =doc:v1:se
-      :*  target.entry
-          title.entry
-          context.entry
-          (snippet text.entry)
-          author.entry
-          time.entry
-          group.entry
-      ==
-    =.  docs.ix   (~(put by docs.ix) tid doc)
-    =.  trail.ix  (~(put by trail.ix) tid ks)
+    =/  id  free-id
+    =.  ix  (store tid id [target.entry author.entry time.entry group.entry])
     =/  par=(unit target:v1:se)  (parent-of target.entry)
     =?  kids.ix  ?=(^ par)  (~(put ju kids.ix) (digest u.par) tid)
     =.  terms.ix
-      =/  wl=(list [k=key:v1:se r=rank:v1:se])  ~(tap by weights)
       =/  ts  terms.ix
-      |-  ^-  (map key:v1:se postings:v1:se)
+      |-  ^-  (map key:v1:se postings)
       ?~  wl  ts
-      =/  ps=postings:v1:se  (~(gut by ts) k.i.wl ~)
-      $(wl t.wl, ts (~(put by ts) k.i.wl (~(put by ps) tid r.i.wl)))
+      =/  ps=postings  (~(gut by ts) k.i.wl ~)
+      $(wl t.wl, ts (~(put by ts) k.i.wl (~(put by ps) id r.i.wl)))
     =.  grams.ix  (sow fresh)
     ix
   ::  +retract: remove a document and every reply hanging off it
@@ -397,8 +559,13 @@
     |=  =tid:v1:se
     ^+  ix
     =/  par=(unit tid:v1:se)
-      ?~  d=(~(get by docs.ix) tid)  ~
-      ?~  p=(parent-of target.u.d)  ~
+      =/  t=(unit target:v1:se)
+        ?^  id=(~(get by by-tid.ix) tid)
+          `target:(~(got by docs.ix) u.id)
+        ?~  r=(~(get by legacy.ix) tid)  ~
+        `target:(describe u.r)
+      ?~  t  ~
+      ?~  p=(parent-of u.t)  ~
       `(digest u.p)
     =/  children=(list tid:v1:se)  ~(tap in (~(get ju kids.ix) tid))
     =.  ix       (strip tid)
@@ -418,14 +585,38 @@
   ++  purge
     |=  =source:v1:se
     ^+  ix
-    =/  tl=(list tid:v1:se)
-      %+  murn  ~(tap by docs.ix)
-      |=  [=tid:v1:se =doc:v1:se]
+    =/  old=(list tid:v1:se)
+      %+  murn  ~(tap by legacy.ix)
+      |=  [=tid:v1:se r=row]
       ^-  (unit tid:v1:se)
-      ?.(=(source (owner target.doc)) ~ `tid)
+      ?.(=(source (owner target:(describe r))) ~ `tid)
+    =/  fresh=(list tid:v1:se)
+      %+  murn  ~(tap by by-tid.ix)
+      |=  [=tid:v1:se id=did]
+      ^-  (unit tid:v1:se)
+      =/  d  (~(got by docs.ix) id)
+      ?:(=(source (owner target.d)) `tid ~)
+    =/  tl  (weld old fresh)
     |-  ^+  ix
     ?~  tl  ix
     $(tl t.tl, ix (retract i.tl))
+  ::  +has-live: dead terms cannot consume the fuzzy candidate budget
+  ::
+  ++  has-live
+    |=  k=key:v1:se
+    ^-  ?
+    =/  ps=postings  (~(gut by terms.ix) k ~)
+    |-  ^-  ?
+    ?~  ps  |
+    ?:  (~(has by docs.ix) p.n.ps)  &
+    ?:  (~(has by legacy.ix) p.n.ps)  &
+    ?:  ?&  ?=(^ moving.ix)
+            ?=(^ id.u.moving.ix)
+            =(p.n.ps tid.u.moving.ix)
+        ==
+      &
+    ?:  $(ps l.ps)  &
+    $(ps r.ps)
   ::  +nearby: stored terms sharing enough trigrams with .term
   ::
   ++  nearby
@@ -470,6 +661,7 @@
       |=  [k=key:v1:se n=@ud]
       ^-  (unit [k=key:v1:se n=@ud])
       ?:  =(k term)  ~
+      ?.  (has-live k)  ~
       ?:  =(n total)  `[k n]
       ?:  ?&  check
               (gte (add n 4) total)
@@ -488,26 +680,39 @@
     |=([k=key:v1:se n=@ud] k)
   ::  +candidates: per-document score contribution for one query term
   ::
+  ::    a partially moved row can match the same query word under two
+  ::    keys. take the best match before counting distinct query words.
+  ::
   ++  candidates
     |=  term=key:v1:se
-    ^-  (map tid:v1:se @ud)
+    ^-  (map @ @ud)
+    =/  out  (raw-candidates term)
+    ?~  m=moving.ix  out
+    ?~  id.u.m  out
+    ?~  score=(~(get by out) tid.u.m)  out
+    =/  best  (max u.score (~(gut by out) u.id.u.m 0))
+    (~(put by (~(del by out) tid.u.m)) u.id.u.m best)
+  ::
+  ++  raw-candidates
+    |=  term=key:v1:se
+    ^-  (map @ @ud)
     ::  Reserve disjoint score ranges so even a repeated fuzzy
     ::  title cannot bury an exact body match.
     ::
     =/  part-base  (mul rank-cap weight-fuzzy)
     =/  exact-base  (add part-base (mul rank-cap weight-part))
-    =/  out=(map tid:v1:se @ud)
+    =/  out=(map @ @ud)
       %-  ~(run by (~(gut by terms.ix) term ~))
       |=(r=rank:v1:se (add exact-base (mul r weight-exact)))
     =/  near=(list key:v1:se)  (nearby term)
-    |-  ^-  (map tid:v1:se @ud)
+    |-  ^-  (map @ @ud)
     ?~  near  out
     =/  w=@ud  ?:((contains term i.near) weight-part weight-fuzzy)
     =/  base  ?:(=(w weight-part) part-base 0)
-    =/  pl=(list [p=tid:v1:se q=rank:v1:se])
+    =/  pl=(list [p=@ q=rank:v1:se])
       ~(tap by (~(gut by terms.ix) i.near ~))
     =.  out
-      |-  ^-  (map tid:v1:se @ud)
+      |-  ^-  (map @ @ud)
       ?~  pl  out
       =/  cur  (~(gut by out) p.i.pl 0)
       $(pl t.pl, out (~(put by out) p.i.pl (max cur (add base (mul q.i.pl w)))))
@@ -521,16 +726,16 @@
     |=  [query=@t src=(unit source:v1:se)]
     ^-  (list hit:v1:se)
     =/  qs=(list key:v1:se)  ~(tap in (silt (tokens query)))
-    =/  acc=(map tid:v1:se [hits=@ud score=@ud])
+    =/  acc=(map @ [hits=@ud score=@ud])
       ::  One term already gives us a single score per document.
       ::
       ?:  =(1 (lent qs))
         %-  ~(run by (candidates (snag 0 qs)))
         |=(v=@ud [1 v])
-      =/  acc=(map tid:v1:se [hits=@ud score=@ud])  ~
+      =/  acc=(map @ [hits=@ud score=@ud])  ~
       |-  ^+  acc
       ?~  qs  acc
-      =/  cl=(list [p=tid:v1:se q=@ud])  ~(tap by (candidates i.qs))
+      =/  cl=(list [p=@ q=@ud])  ~(tap by (candidates i.qs))
       =.  acc
         |-  ^+  acc
         ?~  cl  acc
@@ -542,18 +747,22 @@
       $(qs t.qs)
     =/  hits=(list hit:v1:se)
       %+  murn  ~(tap by acc)
-      |=  [=tid:v1:se v=[hits=@ud score=@ud]]
+      |=  [ref=@ v=[hits=@ud score=@ud]]
       ^-  (unit hit:v1:se)
-      ?~  d=(~(get by docs.ix) tid)  ~
+      ?~  d=(lookup ref)  ~
+      =/  doc  u.d
       =/  wanted=?
         ?~  src  &
-        =(u.src (owner target.u.d))
+        =(u.src (owner target.doc))
       ?.  wanted  ~
-      `[u.d (add (mul hits.v term-bonus) score.v)]
+      `[doc (add (mul hits.v term-bonus) score.v)]
     %+  sort  hits
     |=  [a=hit:v1:se b=hit:v1:se]
     ?.  =(score.a score.b)  (gth score.a score.b)
-    (gth time.doc.a time.doc.b)
+    ?.  =(time.doc.a time.doc.b)  (gth time.doc.a time.doc.b)
+    ::  preserve the old digest map's traversal order across pages
+    ::
+    (gor (digest target.doc.b) (digest target.doc.a))
   --
 ::  producer helpers
 ::

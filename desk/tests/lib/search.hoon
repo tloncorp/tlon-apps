@@ -31,9 +31,9 @@
 ::
 ++  index-of
   |=  entries=(list entry:v1:se)
-  ^-  index:v1:se
-  =|  ix=index:v1:se
-  |-  ^-  index:v1:se
+  ^-  index:sl
+  =|  ix=index:sl
+  |-  ^-  index:sl
   ?~  entries  ix
   $(entries t.entries, ix (~(catalog dex:sl ix) i.entries))
 ::
@@ -45,9 +45,211 @@
   ?>(?=([%note *] target.doc.h) id.target.doc.h)
 ::
 ++  seek-ids
-  |=  [ix=index:v1:se query=@t]
+  |=  [ix=index:sl query=@t]
   ^-  (list @ud)
   (hit-ids (~(seek dex:sl ix) query ~))
+::
+::  +legacy: a one-row digest index with known weights and reverse keys
+::
+++  legacy
+  |=  [e=entry:v1:se ref=@uvH packed=?]
+  ^-  index:sl
+  =/  ix  (index-of ~[e])
+  =/  keys  ~(key by terms.ix)
+  =/  r=row:sl
+    ?:  packed  [(jam ~(tap in keys)) target.e author.e time.e group.e]
+    [target.e title.e context.e 'old text' author.e time.e group.e]
+  =.  terms.ix
+    %-  ~(run by terms.ix)
+    |=  ps=postings:sl
+    (~(put by *postings:sl) ref (~(got by ps) 0))
+  =.  legacy.ix  (~(put by legacy.ix) ref r)
+  =?  trail.ix  !packed  (~(put by trail.ix) ref keys)
+  ix(next 0, live 0, by-tid ~, docs ~)
+::
+++  test-rekey-existing-scores
+  =/  e  (ent 7 'glacier' 'glaciers glacier gelato interop')
+  =/  tid  (digest:sl target.e)
+  =/  old  (legacy e tid |)
+  =/  fresh  (index-of ~[e])
+  =/  half  (~(compact dex:sl old) 1 1)
+  ?>  ?=(^ moving.half)
+  =/  done  (~(compact dex:sl half) 1 3)
+  =/  proto  (legacy e tid &)
+  =/  score
+    |=  ix=index:sl
+    =/  hits  (~(seek dex:sl ix) 'glacier gelato interop' ~)
+    ?>  ?=([* ~] hits)
+    score.i.hits
+  ;:  weld
+    %+  expect-eq  !>(3)  !>(~(wyt in left.u.moving.half))
+    %+  expect-eq  !>((score old))  !>((score half))
+    %+  expect-eq  !>((score fresh))  !>((score done))
+    %+  expect-eq  !>(fresh)  !>(done)
+    %+  expect-eq  !>(fresh)  !>((~(compact dex:sl proto) 1 4))
+    %+  expect-eq  !>(`(list @ud)`~[7])  !>((seek-ids half 'glacer'))
+  ==
+::
+::  a fuzzy and exact match for one query word can straddle the cursor
+::
+++  test-fuzzy-across-move
+  =/  e  (ent 1 'sunrise' 'sunrises')
+  =/  ix  (legacy e (digest:sl target.e) |)
+  =/  half  (~(compact dex:sl ix) 1 1)
+  =/  score
+    |=  i=index:sl
+    =/  hits  (~(seek dex:sl i) 'sunrise' ~)
+    ?>  ?=([* ~] hits)
+    score.i.hits
+  %+  expect-eq  !>((score ix))  !>((score half))
+::
+++  test-edit-legacy-row
+  =/  e  (ent 1 '' 'glacier snowstorm')
+  =/  tid  (digest:sl target.e)
+  =/  ix  (legacy e tid |)
+  =/  live  (~(catalog dex:sl ix) (ent 2 '' 'frost'))
+  =/  half  (~(compact dex:sl live) 1 1)
+  =/  edited  (~(catalog dex:sl half) (ent 1 '' 'panda'))
+  =/  done  (~(compact dex:sl edited) 1 32)
+  =/  gone  (~(erase dex:sl half) target.e)
+  =/  erased  (~(compact dex:sl gone) 1 32)
+  ;:  weld
+    %+  expect-eq  !>(~)  !>((seek-ids edited 'glacier snowstorm'))
+    %+  expect-eq  !>(~)  !>((seek-ids done 'glacier snowstorm'))
+    %+  expect-eq  !>(~)  !>((seek-ids erased 'glacier snowstorm'))
+    %+  expect-eq  !>(`(list @ud)`~[2])  !>((seek-ids erased 'frost'))
+    %+  expect-eq  !>(`(list @ud)`~[1])  !>((seek-ids done 'panda'))
+    %+  expect-eq  !>(|)  !>(~(migrating dex:sl done))
+    %+  expect-eq  !>(2)  !>(live.done)
+  ==
+::
+++  test-erase-before-move
+  =/  e  (ent 1 '' 'glacier')
+  =/  ix  (legacy e (digest:sl target.e) &)
+  =.  ix  (~(catalog dex:sl ix) (ent 2 '' 'frost'))
+  =.  ix  (~(erase dex:sl ix) target.e)
+  =/  done  (~(compact dex:sl ix) 1 1)
+  ;:  weld
+    %+  expect-eq  !>(~)  !>((seek-ids ix 'glacier'))
+    %+  expect-eq  !>(|)  !>((~(has by terms.done) 'glacier'))
+    %+  expect-eq  !>(~)  !>(trail.done)
+    %+  expect-eq  !>(`(list @ud)`~[2])  !>((seek-ids done 'frost'))
+  ==
+::
+++  test-reserve-old-keys
+  =/  ix  (legacy (ent 1 '' 'glacier snowstorm') 0v0 |)
+  =.  ix  (~(catalog dex:sl ix) (ent 2 '' 'frost'))
+  =/  half  (~(compact dex:sl ix) 1 1)
+  =/  done  (~(compact dex:sl half) 1 1)
+  ;:  weld
+    %+  expect-eq  !>(2)  !>(next.ix)
+    %+  expect-eq  !>(3)  !>(next.half)
+    %+  expect-eq  !>(`(list @ud)`~[1])  !>((seek-ids half 'glacier snowstorm'))
+    %+  expect-eq  !>(`(list @ud)`~[2])  !>((seek-ids done 'frost'))
+    %+  expect-eq  !>(|)  !>((~(has by docs.done) 0))
+  ==
+::
+++  test-reply-during-move
+  =/  parent  (msg ~2026.1.1 'initial post')
+  =/  ix  (legacy parent (digest:sl target.parent) |)
+  =.  ix  (~(compact dex:sl ix) 1 1)
+  =.  ix  (~(catalog dex:sl ix) (rep ~2026.1.1 ~2026.1.2 'tulip'))
+  =.  ix  (~(catalog dex:sl ix) (ent 1 '' 'first'))
+  =/  gone  (~(erase dex:sl ix) target.parent)
+  =.  gone  (~(compact dex:sl gone) 1 32)
+  ;:  weld
+    %+  expect-eq  !>(~)  !>((~(seek dex:sl gone) 'initial post tulip' ~))
+    %+  expect-eq  !>(~)  !>(kids.gone)
+    %+  expect-eq  !>(1)  !>(live.gone)
+  ==
+::
+++  test-stable-order-after-edit
+  =/  es  (turn (gulf 1 8) |=(i=@ud (ent i '' 'otter')))
+  =/  ix  (index-of es)
+  =/  order  (seek-ids ix 'otter')
+  =/  edited  (~(catalog dex:sl ix) (ent (snag 2 order) '' 'otter'))
+  =/  old
+    %-  malt
+    %+  turn  es
+    |=  e=entry:v1:se
+    ?>  ?=(%note -.target.e)
+    [(digest:sl target.e) id.target.e]
+  =/  initial  (turn ~(tap by old) |=([t=@uvH n=@ud] n))
+  ;:  weld
+    %+  expect-eq  !>(initial)  !>(order)
+    %+  expect-eq  !>(order)  !>((seek-ids edited 'otter'))
+  ==
+::
+++  test-sweep-reclaims-dead-postings
+  =/  ix
+    %-  index-of
+    ~[(ent 1 '' 'shared alpha') (ent 2 '' 'shared beta')]
+  =.  ix  (~(erase dex:sl ix) (bt 1))
+  =/  before-dead  dead.ix
+  =/  swept  (~(sweep dex:sl ix(dead 256)) 100)
+  ;:  weld
+    %+  expect-eq  !>(1)  !>(before-dead)
+    %+  expect-eq  !>(~)  !>(sweep.swept)
+    %+  expect-eq  !>(`(list @ud)`~)     !>((seek-ids ix 'alpha'))
+    %+  expect-eq  !>(`(list @ud)`~[2])  !>((seek-ids ix 'shared'))
+    %+  expect-eq  !>(|)  !>((~(has by terms.swept) 'alpha'))
+    %+  expect-eq  !>(&)  !>((~(has by terms.swept) 'beta'))
+    %+  expect-eq  !>(1)  !>(~(wyt by (~(got by terms.swept) 'shared')))
+    %+  expect-eq  !>(|)  !>((~(has ju grams.swept) 'alp' 'alpha'))
+  ==
+::
+::  re-cataloging tombstones the old doc id so +sweep cleans old terms
+::
+++  test-recatalog-sweep-cleans-old-terms
+  =/  ix
+    %-  index-of
+    ~[(ent 1 '' 'obsolete wording') (ent 2 '' 'unrelated note')]
+  =.  ix  (~(catalog dex:sl ix) (ent 1 '' 'fresh wording'))
+  =/  swept  (~(sweep dex:sl ix(dead 256)) 100)
+  ;:  weld
+    %+  expect-eq  !>(~)  !>(sweep.swept)
+    %+  expect-eq  !>(`(list @ud)`~)     !>((seek-ids swept 'obsolete'))
+    %+  expect-eq  !>(`(list @ud)`~[1])  !>((seek-ids swept 'fresh'))
+    %+  expect-eq  !>(|)  !>((~(has by terms.swept) 'obsolete'))
+    %+  expect-eq  !>(1)  !>(~(wyt by (~(got by terms.swept) 'wording')))
+  ==
+::
+::  dead vocabulary must not crowd out a live fuzzy match under fuzzy-cap
+::
+++  test-dead-vocab-does-not-hide-live-fuzzy
+  =/  dead-words=@t
+    %+  rap  3
+    %+  join  ' '
+    %+  turn  (gulf 1 32)
+    |=(i=@ud (cat 3 'abcdef' (scot %ud i)))
+  =/  ix
+    %-  index-of
+    :~  (ent 1 '' 'abcdezz')
+        (ent 2 '' dead-words)
+    ==
+  =.  ix  (~(erase dex:sl ix) (bt 2))
+  %+  expect-eq  !>(`(list @ud)`~[1])  !>((seek-ids ix 'abcdef'))
+::
+::  a single word spans multiple sweeps. editing during one pass must
+::  neither restart the cursor nor make the new id eligible for removal.
+::
+++  test-sweep-respects-posting-budget
+  =/  ix  (index-of (turn (gulf 1 20) |=(i=@ud (ent i '' 'shared'))))
+  =.  ix  (~(catalog dex:sl ix) (ent 21 '' 'unrelated'))
+  =.  ix
+    =/  n  20
+    |-  ^+  ix
+    ?:  =(0 n)  ix
+    $(ix (~(erase dex:sl ix) (bt n)), n (dec n))
+  =/  first  (~(sweep dex:sl ix(sweep `[`'shared' ~])) 3)
+  =/  added  (~(catalog dex:sl first) (ent 22 '' 'shared'))
+  =/  done  (~(sweep dex:sl added) 64)
+  ;:  weld
+    %+  expect-eq  !>(17)  !>(~(wyt by (~(got by terms.first) 'shared')))
+    %+  expect-eq  !>(1)  !>(~(wyt by (~(got by terms.done) 'shared')))
+    %+  expect-eq  !>(~)  !>(sweep.done)
+    %+  expect-eq  !>(`(list @ud)`~[22])  !>((seek-ids done 'shared'))
+  ==
 ::
 ++  test-tokens-splits-and-lowercases
   %+  expect-eq

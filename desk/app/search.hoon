@@ -10,8 +10,8 @@
 ::    does nothing but push onto .queue and arm a behn wake, so the work
 ::    lands in a separate arvo event and the producing agent's event stays
 ::    as cheap as it was before. +drain then handles a bounded batch per
-::    wake, re-arming while the queue is non-empty, so a large backfill is
-::    spread across many small events instead of one enormous one.
+::    wake. history has a separate, slower timer so it never holds up
+::    scheduling a live change.
 ::
 ::    hits are resolved through the owning agent before returning any
 ::    text, so a leave, hide or deletion wins even during a rebuild.
@@ -37,9 +37,52 @@
       resume-armed=_|
       last-indexed=@da
   ==
-+$  versioned-state  $%(state-0)
++$  state-1
+  $:  %1
+      index=packed:sl
+      queue=(qeu [epoch=@ud =job:v1:se])
+      epochs=(map source:v1:se @ud)
+      frontiers=(list frontier:v1:se)
+      paused=(list frontier:v1:se)
+      pending=@ud
+      armed=_|
+      resume-armed=_|
+      last-indexed=@da
+      backfill-armed=_|
+  ==
+::  both prototypes used %1. distinguish them by their saved types.
+::
++$  slim-state
+  $:  %1
+      index=slim:sl
+      queue=(qeu [epoch=@ud =job:v1:se])
+      epochs=(map source:v1:se @ud)
+      frontiers=(list frontier:v1:se)
+      paused=(list frontier:v1:se)
+      unseeded=(set source:v1:se)
+      sweep=(list key:v1:se)
+      pending=@ud
+      armed=_|
+      resume-armed=_|
+      last-indexed=@da
+  ==
++$  state-2
+  $:  %2
+      index=index:sl
+      queue=(qeu [epoch=@ud =job:v1:se])
+      epochs=(map source:v1:se @ud)
+      frontiers=(list frontier:v1:se)
+      paused=(list frontier:v1:se)
+      pending=@ud
+      armed=_|
+      resume-armed=_|
+      last-indexed=@da
+      backfill-armed=_|
+      unseeded=(set source:v1:se)
+  ==
++$  versioned-state  $%(state-0 state-1 state-2)
 --
-=|  state-0
+=|  state-2
 =*  state  -
 %-  agent:dbug
 %^  verb  |  %warn
@@ -59,7 +102,12 @@
     ^-  (quip card _this)
     =/  attempt  (mule |.(!<(versioned-state ole)))
     ?:  ?=(%& -.attempt)
-      [~ this(state p.attempt)]
+      =^  cards  state  abet:(load:cor p.attempt)
+      [cards this]
+    =/  slim  (mule |.(!<(slim-state ole)))
+    ?:  ?=(%& -.slim)
+      =^  cards  state  abet:(load:cor (slim-to-2:cor p.slim))
+      [cards this]
     ::  an unreadable index is not worth a migration: it is entirely
     ::  derived data, so drop it and rebuild from the producing agents
     ::
@@ -97,12 +145,14 @@
 ++  log   ~(. logs [bowl /logs])
 ++  abet  [(flop cards) state]
 ++  emit  |=(=card cor(cards [card cards]))
-::  +batch-size: jobs indexed per wake
+::  revisit the newest cursor between small slices of history
 ::
-::    small enough that one event stays short, large enough that a
-::    backfill of a busy ship doesn't take all day.
+++  batch-size      64
+++  backfill-size   8
+++  backfill-delay  ~s1
+++  compact-size    32
+++  posting-budget  256
 ::
-++  batch-size  64
 ++  sources
   ^-  (set source:v1:se)
   (silt `(list source:v1:se)`~[%channels %chat %notes])
@@ -114,6 +164,85 @@
 ++  init
   ^+  cor
   (emit %pass /init %arvo %b %wait now.bowl)
+::  +load: keep existing timers and cursors. compact old rows in small
+::  batches without a scan, scry or rebuild during reload.
+::
+++  load
+  |=  old=versioned-state
+  ^+  cor
+  =?  old  ?=(%0 -.old)  (state-0-to-1 old)
+  =?  old  ?=(%1 -.old)  (state-1-to-2 old)
+  ?>  ?=(%2 -.old)
+  =.  state  old
+  =.  cor  arm
+  arm-resume
+::
+++  state-0-to-1
+  |=  old=state-0
+  ^-  state-1
+  :*  %1
+      index.old
+      queue.old
+      epochs.old
+      frontiers.old
+      paused.old
+      pending.old
+      armed.old
+      resume-armed.old
+      last-indexed.old
+      |
+  ==
+::
+++  state-1-to-2
+  |=  old=state-1
+  ^-  state-2
+  =|  i=index:sl
+  =.  terms.i   terms.index.old
+  =.  grams.i   grams.index.old
+  =.  kids.i    kids.index.old
+  =.  legacy.i  docs.index.old
+  =.  trail.i   trail.index.old
+  :*  %2
+      i
+      queue.old
+      epochs.old
+      frontiers.old
+      paused.old
+      pending.old
+      armed.old
+      resume-armed.old
+      last-indexed.old
+      backfill-armed.old
+      ~
+  ==
+::  +slim-to-2: restart any unfinished sweep with bounded cursors
+::
+++  slim-to-2
+  |=  old=slim-state
+  ^-  state-2
+  =|  i=index:sl
+  =.  next.i    next.index.old
+  =.  live.i    live.index.old
+  =.  dead.i    dead.index.old
+  =.  terms.i   terms.index.old
+  =.  grams.i   grams.index.old
+  =.  docs.i    docs.index.old
+  =.  by-tid.i  by-tid.index.old
+  =.  kids.i    kids.index.old
+  =?  sweep.i  ?=(^ sweep.old)  `[~ ~]
+  :*  %2
+      i
+      queue.old
+      epochs.old
+      frontiers.old
+      paused.old
+      pending.old
+      armed.old
+      resume-armed.old
+      last-indexed.old
+      |
+      unseeded.old
+  ==
 ::
 ++  poke
   |=  [=mark =vase]
@@ -132,13 +261,15 @@
     (rebuild sources.action)
   ::
       %wipe
-    (forget source.action)
+    =.  cor  (forget source.action)
+    arm
   ::
       %reset
-    =.  index      *index:v1:se
+    =.  index      *index:sl
     =.  queue      ~
     =.  frontiers  ~
     =.  paused     ~
+    =.  unseeded   ~
     =.  pending    0
     cor
   ==
@@ -171,6 +302,7 @@
   =.  epochs     (~(put by epochs) s +((~(gut by epochs) s 0)))
   =.  frontiers  (skip frontiers |=(f=frontier:v1:se =(s (cursor-source cursor.f))))
   =.  paused     (skip paused |=(f=frontier:v1:se =(s (cursor-source cursor.f))))
+  =.  unseeded   (~(del in unseeded) s)
   cor(index (~(purge dex:sl index) s))
 ::
 ++  enqueue
@@ -184,19 +316,23 @@
     =.  pending  +(pending)
     $(jobs t.jobs)
   arm
-::  +arm: schedule a drain, unless one is already scheduled
+::  +arm: live writes can always request an immediate wake
 ::
 ++  arm
   ^+  cor
-  ?:  armed  cor
-  ?:  &(=(0 pending) ?=(~ frontiers))  cor
-  =.  armed  &
-  (emit %pass /drain %arvo %b %wait now.bowl)
+  ?:  (gth pending 0)
+    ?:  armed  cor
+    =.  armed  &
+    (emit %pass /drain %arvo %b %wait now.bowl)
+  ?:  backfill-armed  cor
+  ?:  &(?=(~ frontiers) !~(busy dex:sl index))  cor
+  =.  backfill-armed  &
+  (emit %pass /backfill %arvo %b %wait (add now.bowl backfill-delay))
 ::
 ++  arm-resume
   ^+  cor
   ?:  resume-armed  cor
-  ?:  ?=(~ paused)  cor
+  ?:  &(?=(~ paused) ?=(~ unseeded))  cor
   =.  resume-armed  &
   (emit %pass /resume %arvo %b %wait (add now.bowl ~s30))
 ::
@@ -223,8 +359,18 @@
         $(ps t.ps, r [i.ps r])
       $(ps t.ps, s [i.ps s])
     =.  paused  (flop still)
-    =?  frontiers  ?=(^ ready)
-      %+  sort  (weld ready frontiers)
+    =/  us=(list source:v1:se)  ~(tap in unseeded)
+    =.  unseeded  ~
+    =^  seeded=(list frontier:v1:se)  unseeded
+      =|  [acc=(list frontier:v1:se) left=(set source:v1:se)]
+      |-  ^+  [acc left]
+      ?~  us  [acc left]
+      ?~  bf=(get-backfill i.us)
+        $(us t.us, left (~(put in left) i.us))
+      $(us t.us, acc (weld $:seeds.u.bf acc))
+    =/  added=(list frontier:v1:se)  (weld seeded ready)
+    =?  frontiers  ?=(^ added)
+      %+  sort  (weld added frontiers)
       |=  [a=frontier:v1:se b=frontier:v1:se]
       (gth recent.a recent.b)
     =.  cor  arm
@@ -232,10 +378,17 @@
   ::
       [%drain ~]
     =.  armed  |
-    =.  cor
-      ?:  (gth pending 0)
-        (drain batch-size)
-      (step-backfill batch-size)
+    =.  cor  (drain batch-size)
+    arm
+  ::
+      [%backfill ~]
+    =.  backfill-armed  |
+    ?:  (gth pending 0)  arm
+    =.  index
+      ?:  ~(migrating dex:sl index)
+        (~(compact dex:sl index) compact-size posting-budget)
+      (~(sweep dex:sl index) posting-budget)
+    =.  cor  backfill
     arm
   ==
 ::  +drain: index a bounded batch of queued jobs
@@ -268,6 +421,25 @@
   =/  base  /(scot %p our.bowl)/[src]/(scot %da now.bowl)
   ?.  .^(? %gu (weld base /$))  ~
   `.^(backfill:v1:se %gx (weld base /v1/search-backfill/noun))
+::  +backfill: give the newest conversations a smaller first page. look
+::  at the timestamps again halfway through the same eight-entry budget
+::  so one busy channel needn't outrun every other recent conversation.
+::
+++  backfill
+  ^+  cor
+  =/  fs  frontiers
+  ?~  fs  cor
+  ?~  t.fs  (step-backfill backfill-size)
+  =/  fresh=?
+    ?+  cursor.i.fs  |
+      [%channel * ~ ~]  &
+      [%chat * ~ ~]     &
+      [%note * ~]       &
+    ==
+  ?.  fresh  (step-backfill backfill-size)
+  =/  half  (div backfill-size 2)
+  =.  cor  (step-backfill half)
+  (step-backfill (sub backfill-size half))
 ::  +step-backfill: index one bounded batch from the newest frontier
 ::
 ++  step-backfill
@@ -294,7 +466,7 @@
 ::
 ::    each source is purged first so content deleted while %search was
 ::    down or absent doesn't survive as an orphaned result. actual history
-::    traversal happens in bounded batches on /drain wakes.
+::    traversal happens in paced batches on /backfill wakes.
 ::
 ++  rebuild
   |=  want=(set source:v1:se)
@@ -305,13 +477,15 @@
     |-  ^+  [acc cor]
     ?~  todo  [acc cor]
     =.  cor  (forget i.todo)
-    ?~  bf=(get-backfill i.todo)  $(todo t.todo)
+    ?~  bf=(get-backfill i.todo)
+      $(todo t.todo, cor cor(unseeded (~(put in unseeded.cor) i.todo)))
     $(todo t.todo, acc (weld $:seeds.u.bf acc))
   =.  frontiers
     %+  sort  (weld added frontiers)
     |=  [a=frontier:v1:se b=frontier:v1:se]
     (gth recent.a recent.b)
-  arm
+  =.  cor  arm
+  arm-resume
 ::
 ++  agent
   |=  [=wire =sign:agent:gall]
@@ -346,9 +520,9 @@
   ::
       [%x %v1 %status ~]
     =/  =status:v1:se
-      :*  ~(wyt by docs.index)
+      :*  (add live.index ~(wyt by legacy.index))
           ~(wyt by terms.index)
-          (add pending (add (lent frontiers) (lent paused)))
+          (add pending (add (lent frontiers) (add (lent paused) ~(wyt in unseeded))))
           last-indexed
       ==
     ``search-status-1+!>(status)

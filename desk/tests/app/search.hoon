@@ -122,6 +122,207 @@
   %+  ex-cards-with-logs  caz
   ~[(ex-card (~(on-fail logs b /logs) %poke why))]
 ::
+::  the posting budget can split a single note. reload before the next
+::  wake and let a live edit supersede both halves of the old result.
+::
+++  test-reload-partial-row
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  b=bowl  bind:m  get-bowl
+  =/  tid  (digest:sl (bt 7))
+  =/  keys  (turn (gulf 1 300) |=(n=@ud (cat 3 'word' (scot %ud n))))
+  =|  i=index:v1:se
+  =.  docs.i   (~(put by docs.i) tid [(bt 7) '' '' '' `sid now.b ~])
+  =.  trail.i  (~(put by trail.i) tid (silt keys))
+  =.  terms.i
+    =/  ps  (~(put by *postings:v1:se) tid 2)
+    (malt (turn keys |=(k=key:v1:se [k ps])))
+  =/  timer  (ex-arvo /backfill [%b %wait (add now.b ~s1)])
+  =/  old  [%0 i ~ ~ ~ ~ 0 | | now.b]
+  ;<  c=(list card)  bind:m  (do-load agent `!>(old))
+  ;<  ~  bind:m  (ex-cards c ~[timer])
+  ;<  d=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards d ~[timer])
+  ;<  r=(list card)  bind:m  (do-load agent ~)
+  ;<  ~  bind:m  (ex-cards r ~)
+  ;<  ids=(list @ud)  bind:m  (hits 'word1 word300')
+  ;<  ~  bind:m  (ex-equal !>(ids) !>(`(list @ud)`~[7]))
+  ;<  e=(list card)  bind:m
+    (do-poke (act [%touch ~[(ent 8 '' 'separate') (ent 7 '' 'aurora')]]))
+  ;<  ~  bind:m  (ex-cards e ~[(ex-arvo /drain [%b %wait now.b])])
+  ;<  l=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards l ~)
+  ;<  gone=(list @ud)  bind:m  (hits 'word1 word300')
+  ;<  ~  bind:m  (ex-equal !>(gone) !>(~))
+  ;<  end=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards end ~)
+  ;<  fresh=(list @ud)  bind:m  (hits 'aurora')
+  (ex-equal !>(fresh) !>(`(list @ud)`~[7]))
+::
+::  the two %1 snapshots have different index layouts and timer fields
+::
+++  test-upgrade-packed
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  b=bowl  bind:m  get-bowl
+  =/  tid  (digest:sl (bt 7))
+  =|  i=packed:sl
+  =/  keys=(list key:v1:se)  ~['sunrise']
+  =.  docs.i   (~(put by docs.i) tid [(jam keys) (bt 7) `sid ~2026.1.1 ~])
+  =.  terms.i  (~(put by terms.i) 'sunrise' (~(put by *postings:v1:se) tid 8))
+  =/  old  [%1 i ~ ~ ~ ~ 0 | | ~2026.1.1 |]
+  ;<  c=(list card)  bind:m  (do-load agent `!>(old))
+  ;<  ~  bind:m  (ex-cards c ~[(ex-arvo /backfill [%b %wait (add now.b ~s1)])])
+  ;<  before=(list @ud)  bind:m  (hits 'sunrise')
+  ;<  ~  bind:m  (ex-equal !>(before) !>(`(list @ud)`~[7]))
+  ;<  d=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards d ~)
+  ;<  after=(list @ud)  bind:m  (hits 'sunrise')
+  (ex-equal !>(before) !>(after))
+::
+++  test-upgrade-slim
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  b=bowl  bind:m  get-bowl
+  =|  i=slim:sl
+  =.  docs.i    (~(put by docs.i) 5 [(bt 7) `sid ~2026.1.1 ~])
+  =.  by-tid.i  (~(put by by-tid.i) (digest:sl (bt 7)) 5)
+  =.  terms.i   (~(put by terms.i) 'sunrise' (~(put by *(map did:sl rank:v1:se)) 5 8))
+  =/  old  [%1 i(next 6, live 1) ~ ~ ~ ~ ~ ~['sunrise'] 0 & | ~2026.1.1]
+  ;<  c=(list card)  bind:m  (do-load agent `!>(old))
+  ;<  ~  bind:m  (ex-cards c ~[(ex-arvo /backfill [%b %wait (add now.b ~s1)])])
+  ;<  d=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards d ~)
+  ;<  hits1=(list @ud)  bind:m  (hits 'sunrise')
+  ;<  ~  bind:m  (ex-equal !>(hits1) !>(`(list @ud)`~[7]))
+  ;<  finish=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards finish ~)
+  ;<  *  bind:m  (do-poke (act [%touch ~[(ent 8 '' 'sunrise')]]))
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  n=@ud  bind:m  docs-indexed
+  (ex-equal !>(n) !>(2))
+::
+++  test-init-with-suspended-producer-resumes
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  b=bowl  bind:m  get-bowl
+  =/  bk=[ship term]  [sid %notebook]
+  =/  e1=entry:v1:se  [[%note bk 7] '' 'Book' 'resumednote' `sid ~2026.1.5 ~]
+  =/  bf=backfill:v1:se
+    :-  |.(~[[~2026.1.5 [%note bk ~]]])
+    |=  [c=cursor:v1:se limit=@ud]
+    ^-  batch:v1:se
+    [~[e1] ~]
+  =/  notes-up=scry
+    |=  pax=path
+    ?:  ?=([%gx @ %notes @ %v1 %search-backfill %noun ~] pax)
+      `!>(bf)
+    ?:  ?=([%gx @ @ @ %v1 %search-backfill %noun ~] pax)
+      `!>(`backfill:v1:se`[|.(~) |=([cursor:v1:se @ud] [~ ~])])
+    ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
+      `!>(`resolver:v1:se`|=(scope:v1:se |=(t=target:v1:se `[~ |.(e1)])))
+    (producers-up pax)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  pax=path
+    ?:  ?=([%gu @ %notes @ %$ ~] pax)  `!>(|)
+    (notes-up pax)
+  ;<  c1=(list card)  bind:m  (do-arvo /init [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c1 ~[(ex-arvo /resume [%b %wait (add now.b ~s30)])])
+  ;<  st=cage  bind:m  (got-peek /x/v1/status)
+  =+  !<(=status:v1:se q.st)
+  ;<  ~  bind:m  (ex-equal !>(pending.status) !>(1))
+  ::  bring %notes back up and fire /resume -> seeds and indexes e1
+  ;<  ~  bind:m  (set-scry-gate notes-up)
+  ;<  c2=(list card)  bind:m  (do-arvo /resume [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c2 ~[(ex-arvo /backfill [%b %wait (add now.b ~s1)])])
+  ;<  c3=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c3 ~)
+  ;<  ids=(list @ud)  bind:m  (hits 'resumednote')
+  (ex-equal !>(ids) !>(`(list @ud)`~[7]))
+::
+++  test-compaction-sweeps-after-threshold
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  =/  entries
+    %+  turn  (gulf 1 270)
+    |=  i=@ud
+    (ent i '' (cat 3 'shared word' (scot %ud i)))
+  ;<  *  bind:m  (do-poke (act [%touch entries]))
+  ::  5 drain batches of 64 index all 270 docs
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  st0=cage  bind:m  (got-peek /x/v1/status)
+  =+  !<(s0=status:v1:se q.st0)
+  ;<  ~  bind:m  (ex-equal !>([docs.s0 keys.s0]) !>([270 271]))
+  ::  erase 260 docs (dead = 260 >= 256 and 5*260 > 10 live)
+  =/  erases=(list target:v1:se)  (turn (gulf 1 260) bt)
+  ;<  *  bind:m  (do-poke (act [%erase erases]))
+  ::  5 drain batches process all 260 erases; the 5th arms a sweep wake
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  c5=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  b=bowl  bind:m  get-bowl
+  =/  wake  (ex-arvo /backfill [%b %wait (add now.b ~s1)])
+  ;<  ~  bind:m  (ex-cards c5 ~[wake])
+  ::  540 postings plus 271 term changes span four paced wakes
+  ::
+  ;<  c6=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c6 ~[wake])
+  ;<  *  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  c9=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c9 ~)
+  ;<  st1=cage  bind:m  (got-peek /x/v1/status)
+  =+  !<(s1=status:v1:se q.st1)
+  (ex-equal !>([docs.s1 keys.s1]) !>([10 11]))
+::
+::  %wipe arms compaction when surviving docs from another source remain
+::
+++  test-wipe-arms-compaction
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  =/  chat-entry=entry:v1:se
+    [[%chat [%ship sid] [sid ~2026.1.1] ~] '' 'DM' 'survivor' `sid ~2026.1.1 ~]
+  =/  entries=(list entry:v1:se)
+    :-  chat-entry
+    %+  turn  (gulf 1 260)
+    |=  i=@ud
+    (ent i '' (cat 3 'wiped' (scot %ud i)))
+  ;<  *  bind:m  (do-poke (act [%touch entries]))
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  b=bowl  bind:m  get-bowl
+  ;<  cw=(list card)  bind:m  (do-poke (act [%wipe %notes]))
+  ;<  ~  bind:m  (ex-cards cw ~[(ex-arvo /backfill [%b %wait (add now.b ~s1)])])
+  ;<  *  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  cs=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards cs ~)
+  ;<  st=cage  bind:m  (got-peek /x/v1/status)
+  =+  !<(=status:v1:se q.st)
+  (ex-equal !>([docs.status keys.status]) !>([1 1]))
+::
 ++  test-unreadable-index-reports-and-rebuilds
   %-  eval-mare
   =/  m  (mare ,~)
@@ -244,27 +445,161 @@
     (producers-up pax)
   ;<  caz=(list card)  bind:m
     (do-poke (act [%rebuild (silt `(list source:v1:se)`~[%notes])]))
-  ::  stale docs purged, drain timer armed, nothing indexed inline
-  ;<  ~  bind:m  (ex-cards caz ~[(ex-arvo /drain [%b %wait ~2026.1.1])])
+  ::  stale docs purged, history timer armed, nothing indexed inline
+  ;<  ~  bind:m  (ex-cards caz ~[(ex-arvo /backfill [%b %wait (add ~2026.1.1 ~s1)])])
   ;<  n0=@ud  bind:m  docs-indexed
   ;<  ~  bind:m  (ex-equal !>(n0) !>(0))
-  ::  wake 1: newest batch (new-book @ ~2026.1.5 -> id 10) indexed first
-  ;<  c1=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
-  ;<  ~  bind:m  (ex-cards c1 ~[(ex-arvo /drain [%b %wait ~2026.1.1])])
+  ::  both halves of the first wake choose the freshest remaining head
+  ;<  c1=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c1 ~[(ex-arvo /backfill [%b %wait (add ~2026.1.1 ~s1)])])
   ;<  h1=(list @ud)  bind:m  (hits 'fresh')
   ;<  m1=(list @ud)  bind:m  (hits 'middle')
-  ;<  ~  bind:m  (ex-equal !>([h1 m1]) !>([`(list @ud)`~[10] `(list @ud)`~]))
-  ::  wake 2: next newest (new-book @ ~2026.1.3 -> id 11) before old-book
-  ;<  c2=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
-  ;<  ~  bind:m  (ex-cards c2 ~[(ex-arvo /drain [%b %wait ~2026.1.1])])
-  ;<  m2=(list @ud)  bind:m  (hits 'middle')
+  ;<  o1=(list @ud)  bind:m  (hits 'older')
+  ;<  ~  bind:m  (ex-equal !>(h1) !>(`(list @ud)`~[10]))
+  ;<  ~  bind:m  (ex-equal !>(m1) !>(`(list @ud)`~[11]))
+  ;<  ~  bind:m  (ex-equal !>(o1) !>(`(list @ud)`~))
+  ;<  c2=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c2 ~)
   ;<  o2=(list @ud)  bind:m  (hits 'older')
-  ;<  ~  bind:m  (ex-equal !>([m2 o2]) !>([`(list @ud)`~[11] `(list @ud)`~]))
-  ::  wake 3: final batch (old-book @ ~2026.1.2 -> id 20); no further timer
-  ;<  c3=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
-  ;<  ~  bind:m  (ex-cards c3 ~)
-  ;<  o3=(list @ud)  bind:m  (hits 'older')
-  (ex-equal !>(o3) !>(`(list @ud)`~[20]))
+  (ex-equal !>(o2) !>(`(list @ud)`~[20]))
+::
+::  Recent rooms share the first tick. Live changes get a separate immediate
+::  timer even with a history wake outstanding. A reload arms neither twice.
+::
+++  test-live-ahead-of-history
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  b=bowl  bind:m  get-bowl
+  =/  a=[ship term]  [sid %one]
+  =/  z=[ship term]  [sid %two]
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  pax=path
+    ?.  ?=([%gx @ %notes @ %v1 %search-backfill %noun ~] pax)
+      (producers-up pax)
+    :-  ~
+    !>  ^-  backfill:v1:se
+        :-  |.(~[[~2026.1.4 [%note a ~]] [~2026.1.3 [%note z ~]]])
+        |=  [c=cursor:v1:se limit=@ud]
+        ^-  batch:v1:se
+        ?>  ?=(%note -.c)
+        ?^  before.c
+          ?>  =(8 limit)
+          [~[(ent 10 '' 'archive')] ~]
+        ?>  =(4 limit)
+        ?:  =(book.c z)
+          [~[(ent 9 '' 'secondbook')] ~]
+        :-  (turn (gulf 1 limit) |=(i=@ud (ent i '' 'firstbook')))
+        `[~2026.1.2 [%note a `[~2026.1.3 4]]]
+  ;<  c=(list card)  bind:m
+    (do-poke (act [%rebuild (silt `(list source:v1:se)`~[%notes])]))
+  =/  timer  (ex-arvo /backfill [%b %wait (add now.b ~s1)])
+  ;<  ~  bind:m  (ex-cards c ~[timer])
+  ;<  l=(list card)  bind:m  (do-poke (act [%touch ~[(ent 50 '' 'instant')]]))
+  ;<  ~  bind:m  (ex-cards l ~[(ex-arvo /drain [%b %wait now.b])])
+  ;<  saved=(list card)  bind:m  (do-load agent ~)
+  ;<  ~  bind:m  (ex-cards saved ~)
+  ;<  d=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards d ~)
+  ;<  live=(list @ud)  bind:m  (hits 'instant')
+  ;<  ~  bind:m  (ex-equal !>(live) !>(`(list @ud)`~[50]))
+  ;<  n=@ud  bind:m  docs-indexed
+  ;<  ~  bind:m  (ex-equal !>(n) !>(1))
+  ;<  h=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards h ~[timer])
+  ;<  n=@ud  bind:m  docs-indexed
+  ;<  ~  bind:m  (ex-equal !>(n) !>(6))
+  ;<  second=(list @ud)  bind:m  (hits 'secondbook')
+  ;<  ~  bind:m  (ex-equal !>(second) !>(`(list @ud)`~[9]))
+  ::  If both timers are due, history yields and the drain restarts it.
+  ;<  *  bind:m  (do-poke (act [%erase ~[(bt 50)]]))
+  ;<  h=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards h ~)
+  ;<  d=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards d ~[timer])
+  ;<  n=@ud  bind:m  docs-indexed
+  ;<  ~  bind:m  (ex-equal !>(n) !>(5))
+  ;<  h=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards h ~)
+  ;<  past=(list @ud)  bind:m  (hits 'archive')
+  (ex-equal !>(past) !>(`(list @ud)`~[10]))
+::
+::  Old index rows remain searchable throughout a bounded, restartable
+::  upgrade. The old /drain wake must not run any history work.
+::
+++  test-upgrade-keeps-results
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  b=bowl  bind:m  get-bowl
+  =/  ix=index:v1:se
+    =|  i=index:v1:se
+    =/  n  33
+    |-  ^+  i
+    ?:  =(0 n)  i
+    =/  tid  (digest:sl (bt n))
+    =/  doc=doc:v1:se  [(bt n) '' 'Notebook' 'old copy' `sid ~2026.1.1 ~]
+    =/  ps=postings:v1:se  (~(gut by terms.i) 'sunrise' ~)
+    =.  terms.i  (~(put by terms.i) 'sunrise' (~(put by ps) tid 2))
+    =.  docs.i   (~(put by docs.i) tid doc)
+    =.  trail.i  (~(put by trail.i) tid (silt `(list @t)`~['sunrise']))
+    $(n (dec n))
+  =/  old  [%0 ix ~ ~ ~ ~ 0 & | ~2026.1.1]
+  ;<  c=(list card)  bind:m  (do-load agent `!>(old))
+  =/  timer  (ex-arvo /backfill [%b %wait (add now.b ~s1)])
+  ;<  ~  bind:m  (ex-cards c ~[timer])
+  ;<  stale=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards stale ~)
+  ;<  first=(list @ud)  bind:m  (hits 'sunrise')
+  ;<  ~  bind:m  (ex-equal !>((lent first)) !>(33))
+  ;<  c=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c ~[timer])
+  ;<  c=(list card)  bind:m  (do-load agent ~)
+  ;<  ~  bind:m  (ex-cards c ~)
+  ;<  mixed=(list @ud)  bind:m  (hits 'sunrise')
+  ;<  ~  bind:m  (ex-equal !>(mixed) !>(first))
+  ;<  c=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c ~)
+  ;<  last=(list @ud)  bind:m  (hits 'sunrise')
+  (ex-equal !>(last) !>(first))
+::
+::  Upgrade while the old immediate timer owns both a live edit and
+::  unfinished history. Preserve the job's epoch and the precise cursor.
+::
+++  test-upgrade-queued-work
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  =/  cursor=cursor:v1:se  [%note [sid %notebook] `[~2026.1.1 42]]
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  pax=path
+    ?.  ?=([%gx @ %notes @ %v1 %search-backfill %noun ~] pax)
+      (producers-up pax)
+    :-  ~
+    !>  ^-  backfill:v1:se
+        :-  |.(~)
+        |=  [c=cursor:v1:se limit=@ud]
+        ?>  =(c cursor)
+        [~[(ent 41 '' 'archived')] ~]
+  =|  q=(qeu [epoch=@ud =job:v1:se])
+  =.  q  (~(put to q) [3 %touch (ent 50 '' 'queued')])
+  =/  epochs  (~(put by *(map source:v1:se @ud)) %notes 3)
+  =/  old  [%0 *index:v1:se q epochs ~[[~2026.1.1 cursor]] ~ 1 & | ~2026.1.1]
+  ;<  cards=(list card)  bind:m  (do-load agent `!>(old))
+  ;<  ~  bind:m  (ex-cards cards ~)
+  ;<  d=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards d ~[(ex-arvo /backfill [%b %wait (add ~2026.1.1 ~s1)])])
+  ;<  live=(list @ud)  bind:m  (hits 'queued')
+  ;<  ~  bind:m  (ex-equal !>(live) !>(`(list @ud)`~[50]))
+  ;<  h=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards h ~)
+  ;<  past=(list @ud)  bind:m  (hits 'archived')
+  (ex-equal !>(past) !>(`(list @ud)`~[41]))
 ::
 ::  suspending a producer mid-backfill defers its frontier without spinning
 ::  and resumes once the producer is running again
@@ -294,7 +629,7 @@
   ;<  ~  bind:m  (set-scry-gate notes-up)
   ;<  *  bind:m  (do-poke (act [%rebuild (silt `(list source:v1:se)`~[%notes])]))
   ::  page 1 drains normally
-  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /backfill [%behn %wake ~])
   ;<  h1=(list @ud)  bind:m  (hits 'firstpage')
   ;<  ~  bind:m  (ex-equal !>(h1) !>(`(list @ud)`~[1]))
   ::  suspend %notes before page 2
@@ -303,18 +638,18 @@
     |=  pax=path
     ?:  ?=([%gu @ %notes @ %$ ~] pax)  `!>(|)
     (notes-up pax)
-  ::  drain defers the frontier and schedules /resume in ~s30 (no spin)
-  ;<  c2=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ::  backfill defers the frontier and schedules /resume in ~s30 (no spin)
+  ;<  c2=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
   ;<  ~  bind:m  (ex-cards c2 ~[(ex-arvo /resume [%b %wait (add now.b ~s30)])])
   ::  status still reports pending work while paused
   ;<  st=cage  bind:m  (got-peek /x/v1/status)
   =+  !<(=status:v1:se q.st)
   ;<  ~  bind:m  (ex-equal !>(pending.status) !>(1))
-  ::  resume %notes and fire /resume -> re-arms /drain -> page 2 indexed
+  ::  resume %notes and fire /resume -> re-arms /backfill -> page 2 indexed
   ;<  ~  bind:m  (set-scry-gate notes-up)
   ;<  c3=(list card)  bind:m  (do-arvo /resume [%behn %wake ~])
-  ;<  ~  bind:m  (ex-cards c3 ~[(ex-arvo /drain [%b %wait now.b])])
-  ;<  c4=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m  (ex-cards c3 ~[(ex-arvo /backfill [%b %wait (add now.b ~s1)])])
+  ;<  c4=(list card)  bind:m  (do-arvo /backfill [%behn %wake ~])
   ;<  ~  bind:m  (ex-cards c4 ~)
   ;<  h2=(list @ud)  bind:m  (hits 'secondpage')
   (ex-equal !>(h2) !>(`(list @ud)`~[2]))
