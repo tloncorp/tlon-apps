@@ -48,14 +48,17 @@ export const LINES = {
   loading: 'Loading models…',
   failed: "Couldn't load your models. Try again in a moment.",
   unavailable: "Couldn't list your bot's models. It may need an update.",
-  zdr: 'This conversation requires zero data retention. Only models that support it are listed.',
+  zdrHosted:
+    'Zero data retention is on, so only models that support it are listed. Send /zdr off to turn it off for this chat. If it stays on, the bot default requires it, and changing that in bot settings affects other chats too.',
+  zdrSelfRun:
+    'Zero data retention is on, so only models that support it are listed. Send /zdr off to turn it off for this chat. If it stays on, the bot default requires it, and changing that on your bot affects other chats too.',
   zdrDefault: 'Not available with zero data retention.',
   noneHosted: 'Add a provider key in bot settings to use other models.',
   noneSelfRun: 'Connect a provider on your bot to use other models.',
   noneZdrHosted:
-    'This conversation requires zero data retention, which only OpenRouter models support. Add an OpenRouter key in bot settings, or turn off zero data retention, to use other models.',
+    'Zero data retention is on, and only OpenRouter models support it. To use other models, add an OpenRouter key in bot settings, or send /zdr off to turn it off for this chat. If it stays on, the bot default requires it, and changing that in bot settings affects other chats too.',
   noneZdrSelfRun:
-    'This conversation requires zero data retention, which only OpenRouter models support. Connect OpenRouter on your bot, or turn off zero data retention, to use other models.',
+    'Zero data retention is on, and only OpenRouter models support it. To use other models, connect OpenRouter on your bot, or send /zdr off to turn it off for this chat. If it stays on, the bot default requires it, and changing that on your bot affects other chats too.',
 } as const;
 
 /** Under a provider's list when the bot cut it at its cap. */
@@ -378,7 +381,7 @@ export function buildBotModelSheetSections({
   return [
     ...head,
     ...offerFailure,
-    ...(zdr ? [note('zdr', LINES.zdr)] : []),
+    ...(zdr ? [note('zdr', hosted ? LINES.zdrHosted : LINES.zdrSelfRun)] : []),
     ...body.map((section) => ({
       ...section,
       rows: section.rows.map(settle),
