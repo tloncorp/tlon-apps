@@ -1067,6 +1067,28 @@
       %+  expect-eq  !>(`(list event:h)`~[(configured (pinned-to openai-url |))])
       !>((loaded-log twice 'earlier'))
   ==
+::  A load reports how many conversations stopped requiring zero data
+::  retention by their own setting: only a load from a save before the step,
+::  counting a conversation whose newest record changed and never a fork.
+++  test-a-load-counts-the-conversations-it-converted
+  =/  stale  (configured (pinned-to openai-url &))
+  =/  on-openrouter  (configured (pinned-to openrouter-url &))
+  =/  mixed
+    %-  saved-12
+    :~  ['stale' ~[stale]]
+        ['fork' ~[stale [%forked 'parent' 2 ~ ~]]]
+        ['older' ~[(configured (pinned-to openai-url |)) stale]]
+        ['openrouter' ~[on-openrouter]]
+        ['unpinned' ~[(configured [~ & 'Own.' ~[%web]])]]
+    ==
+  =/  told  (load-told:storage !>(mixed))
+  =/  unchanged  (load-told:storage !>((saved-12 ~[['openrouter' ~[on-openrouter]]])))
+  ;:  weld
+      (expect-eq !>(`(unit @ud)`[~ 1]) !>(cleared.told))
+      (expect-eq !>((load:storage !>(mixed))) !>(+.told))
+      (expect-eq !>(`(unit @ud)`[~ 0]) !>(cleared.unchanged))
+      (expect-eq !>(`(unit @ud)`~) !>(cleared:(load-told:storage !>(+.told))))
+  ==
 ::  A tag-1 session whose full configuration requires zero data retention
 ::  where the defaults, the same in every other model setting, do not, and
 ::  the equivalent tag-7 session pinned with it on, both load pinned without
