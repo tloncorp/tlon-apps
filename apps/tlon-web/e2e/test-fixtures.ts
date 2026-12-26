@@ -72,6 +72,7 @@ async function performCleanup(page: Page, shipName: string) {
       }
       await helpers.rejectGroupInvite(page);
       await helpers.leaveGroup(page, '~ten, ~zod');
+      await helpers.cleanupExistingGroup(page);
     } else if (shipName === 'bus') {
       if (await page.getByTestId('ChannelListItem-~zod').isVisible()) {
         await helpers.leaveDM(page, '~zod');

@@ -138,3 +138,44 @@ test('a workspace chat sits in a centered column on a very wide window', async (
   expect(notice.x).toBeGreaterThanOrEqual(columnLeft);
   expect(notice.x).toBeLessThan(columnLeft + 40);
 });
+
+/** How many alerts ~ten's ship holds for ~zod's workspaces. */
+async function zodWorkspaceAlerts(page: Page) {
+  const url = new URL('/~/scry/activity/v6/activity.json', page.url());
+  const response = await page.request.get(url.href);
+  expect(response.ok()).toBeTruthy();
+  const activity: Record<string, { 'notify-count': number }> =
+    await response.json();
+  return Object.entries(activity)
+    .filter(([source]) => source.startsWith('group/~zod/'))
+    .reduce((total, [, summary]) => total + summary['notify-count'], 0);
+}
+
+test('an invitation stays unread until the workspace list shows it', async ({
+  zodPage,
+  tenPage,
+}) => {
+  await helpers.createGroup(tenPage);
+  await expect(workspaceList(tenPage)).not.toBeVisible();
+
+  await helpers.createGroup(zodPage);
+  await helpers.inviteMembersToGroup(zodPage, ['ten']);
+  await expect
+    .poll(() => zodWorkspaceAlerts(tenPage), { timeout: 30_000 })
+    .toBe(1);
+
+  // Opening the app on a workspace shows only the rail.
+  await tenPage.clock.install();
+  await tenPage.reload();
+  await expect(toggle(tenPage)).toBeVisible({ timeout: 15_000 });
+  await expect(tenPage.getByTestId('MessageInput')).toBeVisible();
+  await tenPage.clock.runFor(5000);
+  await helpers.sendMessage(tenPage, 'Still in my workspace');
+  expect(await zodWorkspaceAlerts(tenPage)).toBe(1);
+
+  await toggle(tenPage).click();
+  await expect(workspaceList(tenPage)).toBeVisible();
+  await expect
+    .poll(() => zodWorkspaceAlerts(tenPage), { timeout: 15_000 })
+    .toBe(0);
+});

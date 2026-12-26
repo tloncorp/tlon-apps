@@ -189,6 +189,10 @@ export const HomeSidebar = memo(
     const { navigateToGroup, navigateToChannel } = useRootNavigation();
 
     const [isHovered, setIsHovered] = useState(false);
+    // Hovering the rail's button slides the list out over the workspace;
+    // pressing it makes room for the list instead.
+    const isPeeking = isHovered && !showsList;
+    const isListOut = showsList || isPeeking;
     const createChatSheetRef = useRef<CreateChatSheetMethods | null>(null);
     const onPressChat = useCallback(
       async (item: db.Chat) => {
@@ -212,22 +216,26 @@ export const HomeSidebar = memo(
     );
 
     const isFocused = useIsFocused();
+    // Behind the rail, invitations are out of sight and stay unread.
+    const showsInvites = isFocused && isListOut;
     useEffect(() => {
-      if (isFocused) {
-        setTimeout(() => {
-          store.syncQueue.add(
-            'markInvitesRead',
-            { priority: store.SyncPriority.Medium },
-            async () => {
-              // left unawaited so the queue thread isn't held for the backoff
-              markInvitesRead().catch(
-                reportBackgroundFailure(logger, 'mark invites read')
-              );
-            }
-          );
-        }, 1000);
+      if (!showsInvites) {
+        return;
       }
-    }, [isFocused]);
+      const timeout = setTimeout(() => {
+        store.syncQueue.add(
+          'markInvitesRead',
+          { priority: store.SyncPriority.Medium },
+          async () => {
+            // left unawaited so the queue thread isn't held for the backoff
+            markInvitesRead().catch(
+              reportBackgroundFailure(logger, 'mark invites read')
+            );
+          }
+        );
+      }, 1000);
+      return () => clearTimeout(timeout);
+    }, [showsInvites]);
 
     useEffect(() => {
       if (previewGroupId) {
@@ -311,10 +319,6 @@ export const HomeSidebar = memo(
       activeTab: 'home',
     });
 
-    // Hovering the rail's button slides the list out over the workspace;
-    // pressing it makes room for the list instead.
-    const isPeeking = isHovered && !showsList;
-    const isListOut = showsList || isPeeking;
     const slide = getSidebarSlide(slideMs, !showsList);
     const isListMounted = usePresentUntilClosed(isListOut, slide);
     const isRailMounted = usePresentUntilClosed(!isListOut, slide);

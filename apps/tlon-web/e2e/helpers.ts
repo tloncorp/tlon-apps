@@ -457,10 +457,6 @@ export async function rejectGroupInvite(page: Page) {
     await page.getByText('Workspace invitation').isVisible({ timeout: 10000 })
   ) {
     await page.getByText('Workspace invitation').click();
-  }
-
-  // If there's a reject invitation button, click it
-  if (await page.getByText('Reject invite').isVisible({ timeout: 10000 })) {
     await page.getByText('Reject invite').click();
   }
 }
