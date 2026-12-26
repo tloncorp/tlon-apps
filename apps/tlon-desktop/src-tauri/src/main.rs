@@ -84,6 +84,7 @@ fn main() {
             db::db_migrate,
             db::db_purge,
             notifications::show_notification,
+            updates::show_updates_menu,
         ])
         .setup(|app| {
             app.manage(ship::Ship::new()?);
@@ -92,6 +93,8 @@ fn main() {
             let config = app.config();
             let dev_url = config.build.dev_url.clone().filter(|_| tauri::is_dev());
             let window = WebviewWindowBuilder::from_config(app, &config.app.windows[0])?
+                // The macOS overlay keeps the native window controls.
+                .decorations(cfg!(target_os = "macos"))
                 .on_navigation(move |url| {
                     if app_url(url, dev_url.as_ref())
                         || matches!(url.as_str(), "about:srcdoc" | "about:blank")

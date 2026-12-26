@@ -4,14 +4,19 @@ import { AnalyticsEvent, createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
 import { Text } from '@tloncorp/ui';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import { TLON_EMPLOYEE_GROUP } from '../../constants';
 import { ChatList } from '../../features/chat-list/ChatList';
-import {
-  CreateChatSheet,
-  CreateChatSheetMethods,
-} from '../../features/top/CreateChatSheet';
+import { CreateChatSheet } from '../../features/top/CreateChatSheet';
 import {
   getGroupInviteSheetState,
   isGroupInviteReady,
@@ -37,6 +42,7 @@ import {
 import { SplashModal } from '../../ui/components/Wayfinding/SplashModal';
 import { identifyTlonEmployee } from '../../utils/posthog';
 import { useOpenUniversalSearch, useRootNavigation } from '../utils';
+import { DesktopTitleBarContext } from './titleBar';
 
 const logger = createDevLogger('HomeSidebar', false);
 
@@ -166,7 +172,7 @@ export const HomeSidebar = memo(
     const resolvedChats = useResolvedChats(chats);
     const { navigateToGroup, navigateToChannel } = useRootNavigation();
 
-    const createChatSheetRef = useRef<CreateChatSheetMethods | null>(null);
+    const titleBar = useContext(DesktopTitleBarContext);
     const onPressChat = useCallback(
       async (item: db.Chat) => {
         if (item.type === 'group') {
@@ -291,17 +297,18 @@ export const HomeSidebar = memo(
               showSubtitle={true}
               testID="HomeSidebarHeader"
               rightControls={
-                <>
-                  <ScreenHeader.IconButton
-                    testID="HomeSearchTrigger"
-                    type="Search"
-                    onPress={handleSearch}
-                  />
-                  <CreateChatSheet
-                    ref={createChatSheetRef}
-                    trigger={<ScreenHeader.IconButton type="Add" />}
-                  />
-                </>
+                !titleBar && (
+                  <>
+                    <ScreenHeader.IconButton
+                      testID="HomeSearchTrigger"
+                      type="Search"
+                      onPress={handleSearch}
+                    />
+                    <CreateChatSheet
+                      trigger={<ScreenHeader.IconButton type="Add" />}
+                    />
+                  </>
+                )
               }
             />
             <View flex={1}>

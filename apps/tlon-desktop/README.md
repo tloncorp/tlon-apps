@@ -27,6 +27,11 @@ in the desktop window. The app saves the session in the system credential store.
 Users upgrading from Electron sign in again and sync a fresh local cache.
 The old app's data stays in place.
 
+The title bar holds the main tabs, search, New, invites, settings and profile.
+Toggle the sidebar with the button next to the flower. Click the shortcut in
+the search box or press Command-K on macOS or Ctrl-K on Windows and Linux to
+jump to a workspace, channel or DM. Narrow windows use the mobile navigation.
+
 ## Test and build
 
 After changing the iOS `sato-flower.svg`, run `pnpm --filter tlon-desktop icons`
@@ -35,7 +40,7 @@ to regenerate the desktop icons with Tauri.
 ```sh
 pnpm --filter tlon-desktop test:rust
 node --test apps/tlon-desktop/scripts/release.test.mjs
-pnpm --filter tlon-web test run src/desktop.test.ts
+pnpm --filter tlon-web test run src/desktop.test.ts src/components/DesktopWindow.test.ts
 pnpm --filter @tloncorp/app test run desktopDb useDesktopNotifications SettingsScreenView BucketFileViewer
 pnpm run build:desktop
 ```
@@ -53,8 +58,9 @@ appear again. Development and release builds have separate sessions and caches.
 
 ## App updates
 
-Use the **Updates** menu to choose a track. The choice applies to all ships
-for this OS user and survives restarts.
+Click the **Sato** flower in the title bar to check for updates or choose a
+track. On macOS you can also use the **Updates** menu. The choice applies to
+all ships for this OS user and survives restarts.
 
 - **Stable** (default) offers only stable releases.
 - **Testing (previews)** also offers prereleases. Switch back to Stable to

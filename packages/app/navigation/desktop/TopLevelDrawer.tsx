@@ -6,7 +6,7 @@ import { DrawerNavigationState } from '@react-navigation/native';
 import { AnalyticsEvent, trackEvent } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { getVariableValue, useTheme } from 'tamagui';
 
 import { GlobalSearch } from '../../features/chat-list/GlobalSearch';
@@ -31,17 +31,20 @@ import {
   trackTopLevelTabSelection,
 } from '../topLevelTabs';
 import { RootDrawerParamList } from '../types';
-import { useRootNavigation } from '../utils';
+import { useOpenUniversalSearch, useRootNavigation } from '../utils';
 import { ActivityNavigator } from './ActivityNavigator';
 import { BotNavigator } from './BotNavigator';
 import { HomeNavigator } from './HomeNavigator';
 import { MessagesNavigator } from './MessagesNavigator';
 import { ProfileNavigator } from './ProfileNavigator';
 import { SettingsNavigator } from './SettingsNavigator';
+import { DesktopTitleBarContext } from './titleBar';
 
 const Drawer = createDrawerNavigator<RootDrawerParamList>();
 
 const DrawerContent = (props: DrawerContentComponentProps) => {
+  const titleBar = useContext(DesktopTitleBarContext);
+  const search = useOpenUniversalSearch();
   const userId = useCurrentUserId();
   const botDm = useBotDmTab();
   const botDmChannelId = botDm.enabled ? botDm.channelId : undefined;
@@ -140,6 +143,60 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
     setPersonalInviteOpen(true);
   }, []);
 
+  const selectTab = async (tab: keyof RootDrawerParamList) => {
+    if (tab === 'BotChat') {
+      if (!botDm.enabled) return;
+      const alreadyOnBot = isRouteActive('BotChat');
+      if (!alreadyOnBot) trackTopLevelTabSelection('BotChat');
+      saveHomeState();
+      await ensureBotDmChannel(botDm.channelId);
+      const current = props.state.routes[props.state.index];
+      if (alreadyOnBot && (current.state?.index ?? 0) === 0) return;
+    } else {
+      titleBar?.setSidebarVisible(true);
+      trackTabSelection(tab);
+      if (tab === 'Home') {
+        restoreHomeState();
+        return;
+      }
+      saveHomeState();
+    }
+    props.navigation.reset({ index: 0, routes: [{ name: tab }] });
+  };
+
+  const inviteSheet = (
+    <PersonalInviteSheet
+      open={personalInviteOpen}
+      onOpenChange={() => setPersonalInviteOpen(false)}
+      onPressInviteFriends={handlePersonalInvitePress}
+    />
+  );
+
+  if (titleBar) {
+    return (
+      <>
+        <titleBar.Navigation
+          activeTab={
+            props.state.routes[props.state.index]
+              .name as keyof RootDrawerParamList
+          }
+          userId={userId}
+          botId={botDmChannelId}
+          botUnread={botDmHasUnread}
+          activityUnread={haveUnreadUnseenActivity}
+          onSelectTab={selectTab}
+          onInvite={handlePersonalInvitePress}
+          onQuickJump={() => setIsOpen(!isOpen)}
+          onSearch={() => {
+            trackEvent(AnalyticsEvent.HomeSearchOpened, { tab: 'home' });
+            search({});
+          }}
+        />
+        {inviteSheet}
+      </>
+    );
+  }
+
   return (
     <YStack flex={1} paddingVertical="$l">
       <YStack gap="$xl" alignItems="center">
@@ -150,10 +207,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
           // hasUnreads={(unreadCount?.channels ?? 0) > 0}
           // intentionally leave undotted for now
           shouldShowUnreads={false}
-          onPress={() => {
-            trackTabSelection('Home');
-            restoreHomeState();
-          }}
+          onPress={() => selectTab('Home')}
           testID="HomeNavIcon"
         />
         <NavIcon
@@ -161,14 +215,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
           activeType="MessagesFilled"
           isActive={isRouteActive('Messages')}
           shouldShowUnreads={false}
-          onPress={() => {
-            trackTabSelection('Messages');
-            saveHomeState();
-            props.navigation.reset({
-              index: 0,
-              routes: [{ name: 'Messages' }],
-            });
-          }}
+          onPress={() => selectTab('Messages')}
           testID="MessagesNavIcon"
         />
         <NavIcon
@@ -177,14 +224,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
           hasUnreads={haveUnreadUnseenActivity}
           isActive={isRouteActive('Activity')}
           testID="ActivityNavIcon"
-          onPress={() => {
-            trackTabSelection('Activity');
-            saveHomeState();
-            props.navigation.reset({
-              index: 0,
-              routes: [{ name: 'Activity' }],
-            });
-          }}
+          onPress={() => selectTab('Activity')}
         />
         {botDm.enabled && (
           <NavIcon
@@ -193,24 +233,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
             sigilContactId={botContact?.id}
             isActive={isRouteActive('BotChat')}
             hasUnreads={botDmHasUnread}
-            onPress={async () => {
-              const alreadyOnBot = isRouteActive('BotChat');
-              if (!alreadyOnBot) {
-                trackTopLevelTabSelection('BotChat');
-              }
-              saveHomeState();
-              await ensureBotDmChannel(botDm.channelId);
-              if (alreadyOnBot) {
-                const botRoute = props.state.routes[props.state.index];
-                if ((botRoute?.state?.index ?? 0) === 0) {
-                  return;
-                }
-              }
-              props.navigation.reset({
-                index: 0,
-                routes: [{ name: 'BotChat' }],
-              });
-            }}
+            onPress={() => selectTab('BotChat')}
             testID="BotNavIcon"
           />
         )}
@@ -228,14 +251,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
         <AvatarNavIcon
           id={userId}
           focused={isRouteActive('Contacts')}
-          onPress={() => {
-            trackTabSelection('Contacts');
-            saveHomeState();
-            props.navigation.reset({
-              index: 0,
-              routes: [{ name: 'Contacts' }],
-            });
-          }}
+          onPress={() => selectTab('Contacts')}
         />
         <NavIcon
           type="AddPerson"
@@ -249,14 +265,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
           testID="SettingsNavIcon"
           isActive={isRouteActive('Settings')}
           shouldShowUnreads={false}
-          onPress={() => {
-            trackTabSelection('Settings');
-            saveHomeState();
-            props.navigation.reset({
-              index: 0,
-              routes: [{ name: 'Settings' }],
-            });
-          }}
+          onPress={() => selectTab('Settings')}
         />
         <NavIcon
           type="Command"
@@ -265,16 +274,13 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
           onPress={() => setIsOpen(!isOpen)}
         />
       </YStack>
-      <PersonalInviteSheet
-        open={personalInviteOpen}
-        onOpenChange={() => setPersonalInviteOpen(false)}
-        onPressInviteFriends={handlePersonalInvitePress}
-      />
+      {inviteSheet}
     </YStack>
   );
 };
 
 const TopLevelDrawerInner = () => {
+  const titleBar = useContext(DesktopTitleBarContext);
   // This must stay below GlobalSearchProvider so notification navigation uses
   // the user's actual last-open desktop tab instead of the context default.
   useBrowserNotifications();
@@ -316,6 +322,7 @@ const TopLevelDrawerInner = () => {
           drawerType: 'permanent',
           headerShown: false,
           drawerStyle: {
+            display: titleBar ? 'none' : 'flex',
             width: DESKTOP_TOPLEVEL_SIDEBAR_WIDTH,
             backgroundColor: getVariableValue(useTheme().background),
             borderRightColor: getVariableValue(useTheme().border),

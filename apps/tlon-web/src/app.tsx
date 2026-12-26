@@ -91,6 +91,7 @@ import { toggleDevTools, useLocalState, useShowDevTools } from '@/state/local';
 import { useTheme } from '@/state/settings';
 
 import { DesktopLoginScreen } from './components/DesktopLoginScreen';
+import { DesktopWindow } from './components/DesktopWindow';
 import { checkDb, useMigrations } from './database';
 import { DesktopAccount, desktopFetch, restoreSession } from './desktop';
 
@@ -675,7 +676,7 @@ function RoutedApp({ theme }: { theme: string }) {
 }
 
 export default function WebApp() {
-  return (
+  const content = (
     <RootErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <PostHogProvider client={analyticsClient}>
@@ -684,6 +685,7 @@ export default function WebApp() {
       </QueryClientProvider>
     </RootErrorBoundary>
   );
+  return isTauri() ? <DesktopWindow>{content}</DesktopWindow> : content;
 }
 
 // Converting a route for the other navigator loses its history. Keep the

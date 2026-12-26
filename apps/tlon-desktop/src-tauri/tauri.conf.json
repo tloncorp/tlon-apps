@@ -16,8 +16,13 @@
         "create": false,
         "label": "main",
         "title": "Sato",
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 14, "y": 30 },
         "width": 1200,
         "height": 800,
+        "minWidth": 440,
+        "minHeight": 480,
         "dragDropEnabled": false
       }
     ],
@@ -32,6 +37,12 @@
             "core:menu:allow-new",
             "core:menu:allow-popup",
             "core:resources:allow-close",
+            "core:window:allow-start-dragging",
+            "core:window:allow-internal-toggle-maximize",
+            "core:window:allow-is-maximized",
+            "core:window:allow-toggle-maximize",
+            "core:window:allow-minimize",
+            "core:window:allow-close",
             "notification:allow-is-permission-granted"
           ]
         }

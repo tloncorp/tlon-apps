@@ -142,6 +142,30 @@ enum Action {
     Select(Track),
 }
 
+struct UpdatesMenu(Submenu<tauri::Wry>);
+
+#[tauri::command]
+pub async fn show_updates_menu(window: tauri::WebviewWindow, x: f64, y: f64) -> tauri::Result<()> {
+    // GTK holds a mutable borrow of the popup while it's open. Keep the
+    // submenu itself free for the update worker to change its status.
+    let popup = Menu::new(&window)?;
+    match window.try_state::<UpdatesMenu>().as_deref() {
+        Some(UpdatesMenu(menu)) if menu.is_enabled()? => {
+            for item in menu.items()? {
+                popup.append(&item)?;
+            }
+        }
+        other => {
+            let status = match other {
+                Some(UpdatesMenu(menu)) => menu.text()?,
+                None => "Updates unavailable in this build".into(),
+            };
+            popup.append(&MenuItem::new(&window, status, false, None::<&str>)?)?;
+        }
+    }
+    window.popup_menu_at(&popup, tauri::LogicalPosition::new(x, y))
+}
+
 #[cfg(any(target_os = "macos", test))]
 fn in_mac_bundle(exe: &Path) -> bool {
     exe.parent()
@@ -181,11 +205,11 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
             &testing,
         ],
     )?;
+    #[cfg(target_os = "macos")]
     if let Some(menu) = app.menu() {
         menu.append(&updates)?;
-    } else {
-        app.set_menu(Menu::with_items(app, &[&updates])?)?;
     }
+    app.manage(UpdatesMenu(updates.clone()));
 
     // Keep timer checks, manual checks and track changes on one worker.
     let (send, mut actions) = mpsc::unbounded_channel();
