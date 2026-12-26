@@ -76,7 +76,17 @@ export function useNotebookData(
               : 'unjoinable'
             : null;
 
-  return { notebook, folders, notes, canEdit, rootFolderId, gate };
+  return {
+    notebook,
+    folders,
+    notes,
+    canEdit,
+    rootFolderId,
+    gate,
+    // Fetching the notebook over a stored copy, which can lack notes newer
+    // than it.
+    refreshing: syncQuery.isFetching,
+  };
 }
 
 export function NotebookGateMessage({
