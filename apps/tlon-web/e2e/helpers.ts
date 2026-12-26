@@ -1546,15 +1546,10 @@ export async function createGalleryImagePost(
 
   await page.getByTestId('GalleryPostButton').click();
   await page.waitForTimeout(1500);
+  // The tile shows only the image; the caption is in the opened post.
   await expect(page.getByTestId('GalleryPostContentPreview')).toBeVisible({
     timeout: 15000,
   });
-
-  if (caption) {
-    await expect(page.getByText(caption).first()).toBeVisible({
-      timeout: 45000,
-    });
-  }
 }
 
 // Chat-related helper functions

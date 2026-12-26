@@ -91,16 +91,23 @@ test('a workspace chat sits in a centered column on a very wide window', async (
   await helpers.createGroup(page);
   await page.setViewportSize({ width: 1920, height: 900 });
 
-  // The composer's row, send button included, is as far from the icon rail as
-  // from the panel.
-  const input = page.getByTestId('MessageInput');
-  await expect
-    .poll(async () => (await input.boundingBox())!.width)
-    .toBeLessThan(896);
+  // The welcome notice starts at the column's left edge and the send button
+  // ends at its right edge, as far from the icon rail as from the panel.
   const rail = 48;
   const panelWidth = 260;
   const columnLeft = rail + (1920 - rail - panelWidth - 896) / 2;
-  const { x } = (await input.boundingBox())!;
-  expect(x).toBeGreaterThanOrEqual(columnLeft);
-  expect(x).toBeLessThan(columnLeft + 40);
+  const columnRight = columnLeft + 896;
+  const sendButton = page.getByTestId('MessageInputSendButton');
+  await expect
+    .poll(async () => {
+      const { x, width } = (await sendButton.boundingBox())!;
+      return x + width;
+    })
+    .toBeLessThanOrEqual(columnRight);
+  const send = (await sendButton.boundingBox())!;
+  expect(send.x + send.width).toBeGreaterThan(columnRight - 40);
+
+  const notice = (await page.getByText('Invite people').boundingBox())!;
+  expect(notice.x).toBeGreaterThanOrEqual(columnLeft);
+  expect(notice.x).toBeLessThan(columnLeft + 40);
 });
