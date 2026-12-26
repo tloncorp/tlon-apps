@@ -106,6 +106,14 @@ type Props = {
   contentMaxWidth?: number;
 };
 
+// Only preview the newest page. A fresh focus read still owns the divider and read receipts.
+function cachedReadSnapshot(channelId: string): ChannelUnreadSnapshot | null {
+  const unread = store.getCachedChannelUnread(channelId);
+  return unread !== undefined && !unread?.countWithoutThreads
+    ? { channelId, unread }
+    : null;
+}
+
 export default function ChannelScreen(props: Props) {
   const {
     channelId,
@@ -287,11 +295,7 @@ export default function ChannelScreen(props: Props) {
   const [initialChannelUnreadSnapshot, setInitialChannelUnreadSnapshot] =
     React.useState<ChannelUnreadSnapshot | null>(() => {
       if (Platform.OS !== 'ios' || selectedPostId || !channel) return null;
-      const unread = store.getCachedChannelUnread(currentChannelId);
-      // Only preview the newest page. A fresh focus read still owns the divider and read receipts.
-      return unread !== undefined && !unread?.countWithoutThreads
-        ? { channelId: currentChannelId, unread }
-        : null;
+      return cachedReadSnapshot(currentChannelId);
     });
   const [unreadSnapshotIsFresh, setUnreadSnapshotIsFresh] =
     React.useState(false);
@@ -677,6 +681,8 @@ export default function ChannelScreen(props: Props) {
     !postsQuery.hasPreviousPage &&
     filteredPosts?.length
   );
+  const showingCachedWebPage =
+    isWideWebChat && hasCachedInitialPage && showingPreview && !selectedPostId;
   const agentGroupSetupActive = useMemo(() => {
     return isAgentGroupSetupActive(
       filteredPosts,
@@ -952,7 +958,12 @@ export default function ChannelScreen(props: Props) {
     navigation.setOptions({ gestureEnabled: !projectPanelOpen });
   }, [isTabRoot, navigation, projectPanelOpen]);
   const closeProjectPanel = useCallback(() => setProjectPanelOpen(false), []);
-  const isChannelReady = !!channel && hasUnreadSnapshot;
+  // Wide web can display the cached page while focus reads SQLite. Leave the
+  // posts query and read receipts gated on the real snapshot.
+  const isChannelReady =
+    !!channel &&
+    (hasUnreadSnapshot ||
+      (showingCachedWebPage && cachedReadSnapshot(currentChannelId) !== null));
   // The one writer of this screen's native header: the channel's header and
   // the panel over it declare what they want, and the panel's layout follows
   // the header that is actually installed.
@@ -1046,7 +1057,7 @@ export default function ChannelScreen(props: Props) {
   );
 
   const holdPosts =
-    !hasUnreadSnapshot || (isInitialFillPending && !showingPreview);
+    !isChannelReady || (isInitialFillPending && !showingPreview);
   if (!channel || (!isChannelReady && !isIosChat)) {
     return withProjectPanel(
       <>
@@ -1108,7 +1119,10 @@ export default function ChannelScreen(props: Props) {
               showingPreview ? undefined : handleFirstScreenShown
             }
             isLoadingPosts={
-              isLoadingPosts || (isIosChat ? holdPosts : isInitialFillPending)
+              isLoadingPosts ||
+              (isIosChat || showingCachedWebPage
+                ? holdPosts
+                : isInitialFillPending)
             }
             showConversationSkeleton={
               isIosChat &&

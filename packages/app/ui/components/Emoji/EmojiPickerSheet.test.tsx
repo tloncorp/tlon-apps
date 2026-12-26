@@ -18,7 +18,6 @@ vi.mock('@tloncorp/ui', () => ({
   SizableEmoji: 'Emoji',
   View: 'View',
   getNativeEmoji: (id: string) => id,
-  searchEmojis: () => [],
   usePreloadedEmojis: () => ['grinning', 'wave'],
 }));
 vi.mock('tamagui', () => ({ getTokenValue: () => 8 }));

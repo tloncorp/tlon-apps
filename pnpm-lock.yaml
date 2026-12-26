@@ -775,6 +775,9 @@ importers:
       '@babel/plugin-proposal-export-namespace-from':
         specifier: ^7.18.9
         version: 7.18.9(@babel/core@7.29.0)
+      '@emoji-mart/data':
+        specifier: ^1.1.2
+        version: 1.1.2
       '@faker-js/faker':
         specifier: ^8.4.1
         version: 8.4.1

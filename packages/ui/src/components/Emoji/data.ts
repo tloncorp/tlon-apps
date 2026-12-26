@@ -1,44 +1,46 @@
-import EmojiData, { EmojiMartData } from '@emoji-mart/data';
 import { createDevLogger } from '@tloncorp/shared';
-import Fuse from 'fuse.js';
 import { useMemo } from 'react';
+
+import { glyphs, useEmojiSearch } from './pickerData';
 
 const logger = createDevLogger('EmojiData', false);
 
-export type EmojiObject = {
-  id: string;
-  name: string;
-  keywords: string[];
-  skins: { native: string }[];
-};
+function orderedShortcodes() {
+  const keys = Object.keys(glyphs);
+  // handle exceptions in the default ordering
+  const [hundredEmoji, countingEmoj] = keys.splice(0, 2);
 
-const eIndex = processEmojiData();
-export const EMOJI_MAP = Object.freeze(eIndex.emojiMap);
-export const ALL_EMOJIS = Object.freeze(eIndex.emojiKeys);
-export const ALL_EMOJI_VALUES = Object.freeze(eIndex.emojiValues);
+  const boomIndex = keys.indexOf('boom');
+  if (boomIndex !== -1) {
+    keys.splice(boomIndex + 1, 0, hundredEmoji);
+  }
 
-const emojiSearchOptions = {
-  keys: [
-    { name: 'id', weight: 1 },
-    { name: 'name', weight: 2 },
-    { name: 'keywords', weight: 1.5 },
-  ],
-  threshold: 0.2,
-};
-// Rendering reactions needs only the shortcode map. Build the fuzzy index
-// when someone first searches the picker.
-let fuse: Fuse<EmojiObject> | undefined;
+  const abcdIndex = keys.indexOf('abcd');
+  if (abcdIndex !== -1) {
+    keys.splice(abcdIndex + 1, 0, countingEmoj);
+  }
 
-export function usePreloadedEmojis() {
-  return useMemo(() => ALL_EMOJIS, []);
+  return Object.freeze(keys);
+}
+
+export const ALL_EMOJIS = orderedShortcodes();
+
+export function usePreloadedEmojis(
+  { open, query } = { open: false, query: '' }
+) {
+  const search = useEmojiSearch(open);
+  return useMemo(
+    () => (query ? search(query, ALL_EMOJIS) : ALL_EMOJIS),
+    [query, search]
+  );
 }
 
 export function getNativeEmoji(input: string): string | undefined {
   try {
     // if it's a shortcode, transform it to a native emoji
     const sanitizedShortcode = input.replace(/^:|:$/g, '');
-    const shortcodeEmoji = EMOJI_MAP[sanitizedShortcode]?.skins[0].native;
-    if (shortcodeEmoji) {
+    const shortcodeEmoji = glyphs[sanitizedShortcode];
+    if (typeof shortcodeEmoji === 'string') {
       return shortcodeEmoji;
     }
 
@@ -73,46 +75,4 @@ export function getNativeEmoji(input: string): string | undefined {
     });
     return undefined;
   }
-}
-
-export function searchEmojis(query: string): EmojiObject[] {
-  if (!query) return Object.values(EMOJI_MAP);
-  fuse ??= new Fuse(ALL_EMOJI_VALUES, emojiSearchOptions);
-  return fuse.search(query).map((result) => result.item);
-}
-
-function processEmojiData() {
-  const emojiMap = Object.entries((EmojiData as EmojiMartData).emojis).reduce(
-    (acc, [key, value]) => {
-      acc[key] = {
-        id: key,
-        name: value.name,
-        keywords: value.keywords,
-        skins: value.skins,
-      };
-      return acc;
-    },
-    {} as Record<string, EmojiObject>
-  );
-  const emojiEntries = Object.entries(emojiMap);
-
-  // handle exceptions in the default ordering
-  const [hundredEmoji, countingEmoj] = emojiEntries.splice(0, 2);
-
-  const boomIndex = emojiEntries.findIndex(([key]) => key === 'boom');
-  if (boomIndex !== -1) {
-    emojiEntries.splice(boomIndex + 1, 0, hundredEmoji);
-  }
-
-  const abcdIndex = emojiEntries.findIndex(([key]) => key === 'abcd');
-  if (abcdIndex !== -1) {
-    emojiEntries.splice(abcdIndex + 1, 0, countingEmoj);
-  }
-
-  return {
-    emojiMap,
-    emojiEntries,
-    emojiKeys: emojiEntries.map(([key]) => key),
-    emojiValues: emojiEntries.map(([, value]) => value),
-  };
 }

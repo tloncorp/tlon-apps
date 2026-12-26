@@ -1,9 +1,11 @@
 // ref: https://github.com/Bram-dc/vite-plugin-react-native-web
+import type { EmojiMartData } from '@emoji-mart/data';
 import type { Plugin as ESBuildPlugin } from 'esbuild';
 // @ts-expect-error - flow-remove-types is not typed
 import flowRemoveTypes from 'flow-remove-types';
 import { existsSync } from 'fs';
 import fs from 'fs/promises';
+import { createRequire } from 'node:module';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { transformWithEsbuild } from 'vite';
@@ -12,6 +14,20 @@ import type { Plugin as VitePlugin } from 'vite';
 // import type { ViteReactNativeWebOptions } from '../types'
 
 const development = process.env.NODE_ENV === 'development';
+
+// Reactions and the unfiltered picker need only the default glyph for each id.
+const { emojis } = createRequire(import.meta.url)(
+  '@emoji-mart/data'
+) as EmojiMartData;
+const glyphs = Object.fromEntries(
+  Object.entries(emojis).map(([id, emoji]) => [id, emoji.skins[0].native])
+);
+const emojiSearchTerms = Object.fromEntries(
+  Object.entries(emojis).map(([id, { name, keywords }]) => [
+    id,
+    { name, keywords },
+  ])
+);
 
 const extensions = [
   '.web.mjs',
@@ -155,6 +171,17 @@ const reactNativeWeb = (
   },
 
   async transform(code, id) {
+    // Vite sends global defines to every dev client. Inline these only in
+    // the modules that use them so opening the picker loads the vocabulary.
+    if (id.endsWith('.web.ts') && code.includes('__TLON_EMOJI_')) {
+      return transformWithEsbuild(code, id, {
+        define: {
+          __TLON_EMOJI_GLYPHS__: JSON.stringify(glyphs),
+          __TLON_EMOJI_TERMS__: JSON.stringify(emojiSearchTerms),
+        },
+      });
+    }
+
     // Returning the code string would tell Rollup the module was transformed without a map and drop its mapping.
     if (!filter.test(id)) return null;
 
