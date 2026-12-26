@@ -9,6 +9,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TLON_EMPLOYEE_GROUP } from '../../constants';
 import { ChatList } from '../../features/chat-list/ChatList';
 import { ChatListFilterTabs } from '../../features/chat-list/ChatListFilterTabs';
+import { WorkspaceRail } from '../../features/chat-list/WorkspaceRail';
 import {
   CreateChatSheet,
   CreateChatSheetMethods,
@@ -28,6 +29,8 @@ import { useShowWebSplashModal } from '../../hooks/useShowWebSplashModal';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
 import {
   ChatOptionsProvider,
+  DESKTOP_SIDEBAR_WIDTH,
+  DESKTOP_WORKSPACE_RAIL_WIDTH,
   GroupPreviewAction,
   GroupPreviewSheet,
   InviteUsersSheet,
@@ -35,11 +38,17 @@ import {
   NavigationProvider,
   ScreenHeader,
   View,
+  XStack,
 } from '../../ui';
 import { SplashModal } from '../../ui/components/Wayfinding/SplashModal';
 import { useReopenedChatList } from '../../ui/contexts/desktopSidebars';
 import { identifyTlonEmployee } from '../../utils/posthog';
 import { useOpenUniversalSearch, useRootNavigation } from '../utils';
+import {
+  getSidebarSlide,
+  slideStyle,
+  useMountedUntilClosed,
+} from './sidebarSlide';
 
 const logger = createDevLogger('HomeSidebar', false);
 
@@ -48,6 +57,9 @@ interface Props {
   previewGroupFromInviteNotification?: boolean;
   focusedChannelId?: string;
   focusedGroupId?: string;
+  /** The whole list, rather than the rail of workspace icons. */
+  showsList: boolean;
+  slideMs: number;
 }
 
 export const HomeSidebar = memo(
@@ -56,6 +68,8 @@ export const HomeSidebar = memo(
     previewGroupFromInviteNotification,
     focusedChannelId,
     focusedGroupId,
+    showsList,
+    slideMs,
   }: Props) => {
     const [inviteSheetGroup, setInviteSheetGroup] = useState<string | null>();
 
@@ -287,6 +301,17 @@ export const HomeSidebar = memo(
       listFilter: filterTabs.activeFilter,
     });
 
+    // The rail has no filter tabs to show why a workspace is missing.
+    const railData = useFilteredChats({
+      ...resolvedChats,
+      searchQuery: '',
+      activeTab: 'home',
+    });
+
+    const slide = getSidebarSlide(slideMs, !showsList);
+    const isListMounted = useMountedUntilClosed(showsList, slide);
+    const isRailMounted = useMountedUntilClosed(!showsList, slide);
+
     useInviteParam();
 
     useRenderCount('HomeSidebar');
@@ -302,62 +327,86 @@ export const HomeSidebar = memo(
           focusedGroupId={focusedGroupId}
         >
           <View userSelect="none" flex={1} position="relative">
-            <ScreenHeader
-              title="Workspaces"
-              subtitle={syncSubtitle}
-              loadingSubtitle={loadingSubtitle}
-              showSubtitle={true}
-              testID="HomeSidebarHeader"
-              rightControls={
-                <>
-                  <ScreenHeader.IconButton
-                    testID="HomeSearchTrigger"
-                    type="Search"
-                    onPress={handleSearch}
-                  />
-                  <CreateChatSheet
-                    ref={createChatSheetRef}
-                    trigger={<ScreenHeader.IconButton type="Add" />}
-                  />
-                </>
-              }
-            />
-            <View flex={1}>
-              {chats && noChats ? (
-                <View
-                  padding="$xl"
-                  margin="$xl"
-                  borderRadius="$m"
-                  backgroundColor="$positiveBackground"
-                  justifyContent="center"
-                >
-                  <Text fontSize="$l">Welcome to Sato</Text>
-                  <Text fontSize="$s" marginTop="$m">
-                    This is Sato, an app for messaging friends and constructing
-                    communities.
-                  </Text>
-                  <Text fontSize="$s" marginTop="$m">
-                    To get started, click the &quot;
-                    <Text fontWeight="$xl" fontSize="$l">
-                      +
-                    </Text>
-                    &quot; button above to create a new chat.
-                  </Text>
-                </View>
-              ) : (
-                <>
-                  <ChatListFilterTabs {...filterTabs} />
-                  <ChatList
-                    data={displayData}
-                    allPinnedChats={resolvedChats.pinned}
+            {/* The list and the rail are one strip that slides under the
+                sidebar's edge: as one leaves, the other follows it in. */}
+            <XStack
+              position="absolute"
+              top={0}
+              bottom={0}
+              left={showsList ? 0 : -DESKTOP_SIDEBAR_WIDTH}
+              style={slideStyle('left', slide)}
+            >
+              <View width={DESKTOP_SIDEBAR_WIDTH}>
+                {isListMounted ? (
+                  <>
+                    <ScreenHeader
+                      title="Workspaces"
+                      subtitle={syncSubtitle}
+                      loadingSubtitle={loadingSubtitle}
+                      showSubtitle={true}
+                      testID="HomeSidebarHeader"
+                      rightControls={
+                        <>
+                          <ScreenHeader.IconButton
+                            testID="HomeSearchTrigger"
+                            type="Search"
+                            onPress={handleSearch}
+                          />
+                          <CreateChatSheet
+                            ref={createChatSheetRef}
+                            trigger={<ScreenHeader.IconButton type="Add" />}
+                          />
+                        </>
+                      }
+                    />
+                    <View flex={1}>
+                      {chats && noChats ? (
+                        <View
+                          padding="$xl"
+                          margin="$xl"
+                          borderRadius="$m"
+                          backgroundColor="$positiveBackground"
+                          justifyContent="center"
+                        >
+                          <Text fontSize="$l">Welcome to Sato</Text>
+                          <Text fontSize="$s" marginTop="$m">
+                            This is Sato, an app for messaging friends and
+                            constructing communities.
+                          </Text>
+                          <Text fontSize="$s" marginTop="$m">
+                            To get started, click the &quot;
+                            <Text fontWeight="$xl" fontSize="$l">
+                              +
+                            </Text>
+                            &quot; button above to create a new chat.
+                          </Text>
+                        </View>
+                      ) : (
+                        <>
+                          <ChatListFilterTabs {...filterTabs} />
+                          <ChatList
+                            data={displayData}
+                            allPinnedChats={resolvedChats.pinned}
+                            onPressItem={onPressChat}
+                            disableScrollAnchoring
+                            scrollerTestID="HomeSidebarChatScroller"
+                          />
+                        </>
+                      )}
+                    </View>
+                    <MobileAppPromoBanner />
+                  </>
+                ) : null}
+              </View>
+              <View width={DESKTOP_WORKSPACE_RAIL_WIDTH}>
+                {isRailMounted ? (
+                  <WorkspaceRail
+                    sections={railData}
                     onPressItem={onPressChat}
-                    disableScrollAnchoring
-                    scrollerTestID="HomeSidebarChatScroller"
                   />
-                </>
-              )}
-            </View>
-            <MobileAppPromoBanner />
+                ) : null}
+              </View>
+            </XStack>
             <GroupPreviewSheet
               open={groupPreviewSheetOpen}
               onOpenChange={handleGroupPreviewSheetOpenChange}

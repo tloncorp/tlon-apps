@@ -5,7 +5,7 @@ import {
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { isEqual } from 'lodash';
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect } from 'react';
 import type { ViewStyle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import {
@@ -43,6 +43,7 @@ import { ScheduledTaskRunsScreen } from '../../features/automations/ScheduledTas
 import { ScheduledTasksScreen } from '../../features/automations/ScheduledTasksScreen';
 import { GroupSettingsStack } from '../../navigation/GroupSettingsStack';
 import {
+  DESKTOP_WORKSPACE_RAIL_WIDTH,
   DESKTOP_SIDEBAR_WIDTH,
   DESKTOP_TOPLEVEL_SIDEBAR_WIDTH,
   DESKTOP_WORKSPACE_PANEL_WIDTH,
@@ -59,18 +60,25 @@ import {
 import { DesktopChannelStackParamList, HomeDrawerParamList } from '../types';
 import { mediaViewerScreenOptions } from '../utils';
 import { HomeSidebar } from './HomeSidebar';
+import {
+  type SidebarSlide,
+  getSidebarSlide,
+  slideStyle,
+  useMountedUntilClosed,
+} from './sidebarSlide';
 
 // The narrowest window that leaves the chat a comfortable column between the
 // chat list and the workspace panel.
 const BOTH_SIDEBARS_MIN_WINDOW_WIDTH = 1280;
-const SIDEBAR_SLIDE_MS = 200;
+const SIDEBAR_SLIDE_MS = 300;
 
 type HomeRoute = Parameters<typeof getHomeRouteFocus>[0];
 
 /**
  * The sidebars around a Home screen: the chat list on the left, and the open
- * workspace's channels on the right. A workspace closes the list until it is
- * reopened, which in a window with no room for both puts the panel away.
+ * workspace's channels on the right. A workspace swaps the list for a rail of
+ * icons until it is reopened, which in a window with no room for both puts the
+ * panel away.
  */
 function useHomeSidebars() {
   const { reopenedFor } = useReopenedChatList();
@@ -82,12 +90,14 @@ function useHomeSidebars() {
       const { groupId } = getHomeRouteFocus(route);
       const showsList = !groupId || reopenedFor === groupId;
       const showsPanel = !!groupId && (!showsList || fitsBoth);
+      const listWidth = showsList
+        ? DESKTOP_SIDEBAR_WIDTH
+        : DESKTOP_WORKSPACE_RAIL_WIDTH;
       return {
         showsList,
+        listWidth,
         showsPanel,
-        width:
-          (showsList ? DESKTOP_SIDEBAR_WIDTH : 0) +
-          (showsPanel ? DESKTOP_WORKSPACE_PANEL_WIDTH : 0),
+        width: listWidth + (showsPanel ? DESKTOP_WORKSPACE_PANEL_WIDTH : 0),
       };
     },
     [fitsBoth, reopenedFor]
@@ -135,11 +145,13 @@ export const HomeNavigator = () => {
           drawerType: 'permanent',
           headerShown: false,
           drawerStyle: {
-            width: getSidebars(route).showsList ? DESKTOP_SIDEBAR_WIDTH : 0,
+            width: getSidebars(route).listWidth,
             backgroundColor,
-            // DrawerContent draws it, so a closed list leaves no line behind.
+            // DrawerContent draws it.
             borderRightWidth: 0,
-            ...slideWidth(slideMs),
+            ...slideWidth(
+              getSidebarSlide(slideMs, !getSidebars(route).showsList)
+            ),
           },
         };
       }}
@@ -169,26 +181,27 @@ const DrawerContent = memo(
   ({ state, open, slideMs }: DrawerContentComponentProps & SlidingProps) => {
     const focusedRoute = state.routes[state.index];
     const { groupId, channelId } = getHomeRouteFocus(focusedRoute);
-    const isMounted = useMountedUntilClosed(open, slideMs);
-
-    return isMounted ? (
-      // Held to the right edge, so the list slides out rather than narrowing.
-      <View
-        position="absolute"
-        top={0}
-        bottom={0}
-        right={0}
-        width={DESKTOP_SIDEBAR_WIDTH}
-        borderRightWidth={1}
-        borderRightColor="$border"
-      >
+    return (
+      <>
         <HomeSidebar
           focusedGroupId={groupId}
           focusedChannelId={channelId}
+          showsList={open}
+          slideMs={slideMs}
           {...getDesktopGroupInvitePreviewProps(focusedRoute.params)}
         />
-      </View>
-    ) : null;
+        {/* Over the lists that slide past it. */}
+        <View
+          position="absolute"
+          top={0}
+          bottom={0}
+          right={0}
+          width={1}
+          backgroundColor="$border"
+          pointerEvents="none"
+        />
+      </>
+    );
   },
   isEqual
 );
@@ -203,58 +216,43 @@ const WorkspacePanel = memo(
     screen,
     open,
     slideMs,
-  }: ReturnType<typeof getHomeRouteFocus> & SlidingProps) => (
-    <View
-      width={open ? DESKTOP_WORKSPACE_PANEL_WIDTH : 0}
-      // Its workspace is gone by the time it closes, so it only slides in.
-      style={slideWidth(open ? slideMs : 0)}
-    >
-      {open && groupId ? (
-        <View
-          flex={1}
-          width={DESKTOP_WORKSPACE_PANEL_WIDTH}
-          backgroundColor="$background"
-          borderLeftWidth={1}
-          borderLeftColor="$border"
-        >
-          <GroupChannelsScreenContent
-            groupId={groupId}
-            focusedChannelId={channelId}
-            focusedScreen={screen}
-          />
-        </View>
-      ) : null}
-    </View>
-  )
+  }: ReturnType<typeof getHomeRouteFocus> & SlidingProps) => {
+    // Leaving the workspace leaves nothing to draw while it slides.
+    const slide = getSidebarSlide(groupId ? slideMs : 0, open);
+    const isMounted = useMountedUntilClosed(open, slide);
+    return (
+      <View
+        width={open ? DESKTOP_WORKSPACE_PANEL_WIDTH : 0}
+        style={slideWidth(slide)}
+      >
+        {isMounted && groupId ? (
+          <View
+            flex={1}
+            width={DESKTOP_WORKSPACE_PANEL_WIDTH}
+            backgroundColor="$background"
+            borderLeftWidth={1}
+            borderLeftColor="$border"
+          >
+            <GroupChannelsScreenContent
+              groupId={groupId}
+              focusedChannelId={channelId}
+              focusedScreen={screen}
+            />
+          </View>
+        ) : null}
+      </View>
+    );
+  }
 );
 
 WorkspacePanel.displayName = 'WorkspacePanel';
 
-/**
- * A CSS transition: this tree is laid out by the browser. Clipped rather than
- * hidden, as focusing something inside can scroll a hidden overflow.
- */
-function slideWidth(durationMs: number) {
+/** Clipped, not hidden: focusing something inside can scroll a hidden overflow. */
+function slideWidth(slide: SidebarSlide) {
   return {
     overflow: 'clip',
-    transitionProperty: 'width',
-    transitionDuration: `${durationMs}ms`,
-    transitionTimingFunction: 'ease-out',
+    ...slideStyle('width', slide),
   } as unknown as ViewStyle;
-}
-
-/** Whether a sidebar still has something to draw: until it has slid closed. */
-function useMountedUntilClosed(open: boolean, slideMs: number) {
-  const [isMounted, setIsMounted] = useState(open);
-  useEffect(() => {
-    if (open) {
-      setIsMounted(true);
-      return;
-    }
-    const timer = setTimeout(() => setIsMounted(false), slideMs);
-    return () => clearTimeout(timer);
-  }, [open, slideMs]);
-  return open || isMounted;
 }
 
 const MainStackNavigator = createNativeStackNavigator();

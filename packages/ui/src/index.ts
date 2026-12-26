@@ -1,6 +1,8 @@
 // Layout constants
 export const DESKTOP_TOPLEVEL_SIDEBAR_WIDTH = 48;
 export const DESKTOP_SIDEBAR_WIDTH = 325;
+/** The workspace icons that stand in for the chat list beside a workspace. */
+export const DESKTOP_WORKSPACE_RAIL_WIDTH = 68;
 export const DESKTOP_WORKSPACE_PANEL_WIDTH = 260;
 /** The centered column of a chat in a wide window. */
 export const DESKTOP_CHAT_MAX_WIDTH = 896;

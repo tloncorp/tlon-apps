@@ -7,9 +7,11 @@ const workspaceList = (page: Page) => page.getByTestId('HomeSidebarHeader');
 const workspaceRow = (page: Page) =>
   page.getByTestId('GroupListItem-Untitled workspace-unpinned');
 const panel = (page: Page) => page.getByTestId('GroupChannelsHeaderTrigger');
+const railIcon = (page: Page) =>
+  page.getByTestId('WorkspaceRailIcon-Untitled workspace');
 const toggle = (page: Page) => page.getByTestId('WorkspaceListToggle');
 
-test('a workspace puts its panel on the right and the workspace list away', async ({
+test('a workspace puts its panel on the right and swaps the list for a rail', async ({
   zodPage: page,
 }) => {
   await expect(toggle(page)).not.toBeVisible();
@@ -24,11 +26,19 @@ test('a workspace puts its panel on the right and the workspace list away', asyn
   expect(input!.x + input!.width).toBeLessThanOrEqual(channel!.x);
 
   // The list comes back beside the workspace, and leaves again.
+  await expect(railIcon(page)).toBeVisible();
   await toggle(page).click();
   await expect(workspaceRow(page)).toBeVisible();
   await expect(panel(page)).toBeVisible();
+  await expect(railIcon(page)).not.toBeVisible();
   await toggle(page).click();
   await expect(workspaceList(page)).not.toBeVisible();
+
+  // The rail's icon returns to the workspace's chat.
+  await page.getByTestId('GroupChannelsSearch').click();
+  await expect(page.getByTestId('MessageInput')).not.toBeVisible();
+  await railIcon(page).click();
+  await expect(page.getByTestId('MessageInput')).toBeVisible();
 
   // Choosing a workspace puts it away too, even the one already open.
   await toggle(page).click();
@@ -40,6 +50,7 @@ test('a workspace puts its panel on the right and the workspace list away', asyn
   await page.getByTestId('HomeNavIcon').click();
   await expect(workspaceList(page)).toBeVisible();
   await expect(panel(page)).not.toBeVisible();
+  await expect(railIcon(page)).not.toBeVisible();
   await expect(toggle(page)).not.toBeVisible();
 });
 
@@ -92,8 +103,8 @@ test('a workspace chat sits in a centered column on a very wide window', async (
   await page.setViewportSize({ width: 1920, height: 900 });
 
   // The welcome notice starts at the column's left edge and the send button
-  // ends at its right edge, as far from the icon rail as from the panel.
-  const rail = 48;
+  // ends at its right edge, as far from the rails as from the panel.
+  const rail = 48 + 68;
   const panelWidth = 260;
   const columnLeft = rail + (1920 - rail - panelWidth - 896) / 2;
   const columnRight = columnLeft + 896;
