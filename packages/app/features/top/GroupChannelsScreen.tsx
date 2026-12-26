@@ -15,6 +15,7 @@ import {
   useNavigateToWorkspaceActivity,
   useOpenUniversalSearch,
   useRootNavigation,
+  useUsesRootStack,
 } from '../../navigation/utils';
 import {
   ChatOptionsProvider,
@@ -66,6 +67,7 @@ export function GroupChannelsScreenContent({
   focusedScreen?: string;
 }) {
   const isWindowNarrow = useIsWindowNarrow();
+  const usesRootStack = useUsesRootStack();
   const { group } = useGroupContext({ groupId: id });
   const [inviteSheetGroup, setInviteSheetGroup] = useState<string | null>(null);
   const { data: unjoinedChannels } = store.useUnjoinedGroupChannels(
@@ -171,7 +173,7 @@ export function GroupChannelsScreenContent({
         <GroupChannelsScreenView
           onChannelPressed={handleChannelSelected}
           // On desktop this is a sidebar, which the icon rail leads out of.
-          onBackPressed={isWindowNarrow ? handleGoBackPressed : undefined}
+          onBackPressed={usesRootStack ? handleGoBackPressed : undefined}
           onJoinChannel={handleJoinChannel}
           onGoToGroupMembers={handleGoToGroupMembers}
           onPressManageChannels={chatSettingsNav.onPressManageChannels}
