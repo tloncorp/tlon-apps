@@ -48,6 +48,7 @@ import {
   CombinedParamList,
 } from '@tloncorp/app/navigation/types';
 import { useAppNavigationTheme } from '@tloncorp/app/navigation/useAppNavigationTheme';
+import { confirmWeb } from '@tloncorp/app/platform/confirmWeb';
 import { AppDataProvider } from '@tloncorp/app/provider/AppDataProvider';
 import { BaseProviderStack } from '@tloncorp/app/provider/BaseProviderStack';
 import {
@@ -494,6 +495,15 @@ function ConnectedWebApp({ shipUrl = '' }: { shipUrl?: string }) {
             Starting up&hellip;
           </Text>
         </View>
+        {isTauri() && (
+          <Button
+            marginTop="$xl"
+            label="Log out"
+            onPress={() =>
+              confirmWeb('Are you sure you want to log out?', handleLogout)
+            }
+          />
+        )}
       </View>
     );
   }

@@ -166,7 +166,7 @@ export default ({ mode }: { mode: string }) => {
       svgr({
         include: '**/*.svg',
       }) as Plugin,
-      reactNativeWeb(),
+      reactNativeWeb({ desktop }),
       tamaguiPlugin({
         config: './tamagui.config.ts',
         platform: 'web',
