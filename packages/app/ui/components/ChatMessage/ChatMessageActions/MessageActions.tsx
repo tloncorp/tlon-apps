@@ -464,6 +464,7 @@ export async function handleAction({
       } else {
         // For other channel types, use reference attachment
         addAttachment({ type: 'reference', reference, path });
+        draftTextTarget?.startDraft?.();
       }
       break;
     case 'replyToComment':

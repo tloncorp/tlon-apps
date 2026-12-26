@@ -1946,7 +1946,7 @@ export async function quoteReply(
   }
 
   const messageInput = page.getByTestId('MessageInput');
-  await messageInput.click();
+  await expect(messageInput).toBeFocused();
 
   if (isDM) {
     // In DMs, the quote is already inserted as "> originalMessage"
@@ -1989,7 +1989,7 @@ export async function threadQuoteReply(
 
   // Use thread-specific reply input
   const replyInput = page.getByPlaceholder('Reply');
-  await replyInput.click();
+  await expect(replyInput).toBeFocused();
 
   if (isDM) {
     // In DM threads, the quote is already inserted as "> originalMessage"
