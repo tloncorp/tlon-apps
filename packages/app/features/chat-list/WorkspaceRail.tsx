@@ -1,16 +1,21 @@
 import { FlashList, FlashListRef } from '@shopify/flash-list';
 import * as db from '@tloncorp/shared/db';
-import { HEADER_HEIGHT, Pressable, Text } from '@tloncorp/ui';
+import * as logic from '@tloncorp/shared/logic';
+import { HEADER_HEIGHT, Icon, Pressable, Text } from '@tloncorp/ui';
 import { type ReactNode, memo, useCallback, useMemo, useRef } from 'react';
 import { Tooltip, View } from 'tamagui';
 
 import type { SectionedChatData } from '../../hooks/useFilteredChats';
+import {
+  getWorkspaceUnread,
+  useWorkspacePreview,
+} from '../../hooks/useWorkspacePreview';
 import { useNavigation } from '../../ui';
 import { useContact } from '../../ui/contexts/appDataContext';
 import { ChatOptionsSheet } from '../../ui/components/ChatOptionsSheet';
 import { GroupAvatar } from '../../ui/components/GroupAvatar';
 import { useRowOptionsMenu } from '../../ui/components/listItems/useRowOptionsMenu';
-import { useGroupTitle } from '../../ui/utils';
+import { numberWithMax, useGroupTitle } from '../../ui/utils';
 import {
   type RailItem,
   type WorkspaceChat,
@@ -137,6 +142,12 @@ const RailIcon = memo(function RailIcon({
     disabled: chat.isPending,
   });
   const handlePress = useCallback(() => onPress(chat), [chat, onPress]);
+  const { count, notify } = getWorkspaceUnread(
+    group,
+    useWorkspacePreview(group)
+  );
+  const unreadCount = chat.isPending ? 0 : count;
+  const muted = logic.isMuted(group.volumeSettings?.level, 'group');
 
   return (
     <View ref={containerRef}>
@@ -149,13 +160,23 @@ const RailIcon = memo(function RailIcon({
             backgroundColor: isFocused ? '$shadow' : '$secondaryBackground',
           }}
           onPress={open ? undefined : handlePress}
-          aria-label={title}
+          aria-label={[
+            title,
+            unreadCount > 0 && `${unreadCount} unread`,
+            muted && 'muted',
+          ]
+            .filter(Boolean)
+            .join(', ')}
           testID={`WorkspaceRailIcon-${title}`}
         >
           <GroupAvatar
             model={group}
             memberCount={group.memberCount ?? undefined}
           />
+          {unreadCount > 0 ? (
+            <RailUnreadBadge count={unreadCount} notify={notify} />
+          ) : null}
+          {muted ? <RailMutedOverlay /> : null}
           {open ? (
             // The menu's anchor: its trigger has no room here.
             <View position="absolute" right={0} top="$2xl" opacity={0}>
@@ -171,3 +192,63 @@ const RailIcon = memo(function RailIcon({
     </View>
   );
 });
+
+/** Blue when something unread notifies, such as a mention; gray otherwise. */
+function RailUnreadBadge({
+  count,
+  notify,
+}: {
+  count: number;
+  notify: boolean;
+}) {
+  return (
+    <View
+      position="absolute"
+      top={0}
+      right={0}
+      minWidth={20}
+      height={20}
+      paddingHorizontal="$xs"
+      alignItems="center"
+      justifyContent="center"
+      borderRadius={10}
+      borderWidth={2}
+      borderColor="$background"
+      backgroundColor={notify ? '$blue' : '$secondaryText'}
+      pointerEvents="none"
+      testID={notify ? 'WorkspaceRailAlertBadge' : 'WorkspaceRailUnreadBadge'}
+    >
+      <Text
+        size="$label/s"
+        fontSize={11}
+        lineHeight={16}
+        fontWeight="600"
+        color={notify ? '$white' : '$background'}
+      >
+        {numberWithMax(count, 99)}
+      </Text>
+    </View>
+  );
+}
+
+function RailMutedOverlay() {
+  return (
+    <View
+      position="absolute"
+      bottom={0}
+      right={0}
+      width={20}
+      height={20}
+      alignItems="center"
+      justifyContent="center"
+      borderRadius={10}
+      borderWidth={2}
+      borderColor="$background"
+      backgroundColor="$secondaryBackground"
+      pointerEvents="none"
+      testID="WorkspaceRailMuted"
+    >
+      <Icon type="Muted" customSize={[12, 12]} color="$secondaryText" />
+    </View>
+  );
+}

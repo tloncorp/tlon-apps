@@ -20,6 +20,19 @@ export interface WorkspacePreview {
   notify: boolean;
 }
 
+/** A workspace with a main chat counts what it shows there. */
+export function getWorkspaceUnread(
+  group: db.Group,
+  preview: WorkspacePreview | null
+) {
+  return preview
+    ? { count: preview.unreadCount, notify: preview.notify }
+    : {
+        count: group.unread?.count ?? 0,
+        notify: group.unread?.notify ?? false,
+      };
+}
+
 /**
  * What a workspace's row in the chat list previews: the latest thing in its
  * main chat, a message or an activity line, or neither while the main chat is

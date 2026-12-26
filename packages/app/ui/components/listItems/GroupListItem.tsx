@@ -9,7 +9,10 @@ import { Pressable } from '@tloncorp/ui';
 import { View, isWeb } from 'tamagui';
 
 import { useMemo } from 'react';
-import { useWorkspacePreview } from '../../../hooks/useWorkspacePreview';
+import {
+  getWorkspaceUnread,
+  useWorkspacePreview,
+} from '../../../hooks/useWorkspacePreview';
 import { useContact } from '../../contexts/appDataContext';
 import { useNavigation } from '../../contexts/navigation';
 import { useGroupTitle } from '../../utils';
@@ -71,11 +74,7 @@ export const GroupListItem = ({
   });
 
   const preview = useWorkspacePreview(model);
-  // A workspace with a main chat counts what it shows there.
-  const unreadCount = preview
-    ? preview.unreadCount
-    : (model.unread?.count ?? 0);
-  const notified = preview ? preview.notify : (model.unread?.notify ?? false);
+  const unread = getWorkspaceUnread(model, preview);
 
   const wayfindingProgress = db.wayfindingProgress.useValue();
   const shouldHighlight = useMemo(() => {
@@ -163,8 +162,8 @@ export const GroupListItem = ({
                   />
                   <ListItem.Count
                     opacity={isHovered ? 0 : 1}
-                    notified={notified}
-                    count={unreadCount}
+                    notified={unread.notify}
+                    count={unread.count}
                     muted={logic.isMuted(model.volumeSettings?.level, 'group')}
                     marginTop={isWeb ? 3 : 'unset'}
                     testID="UnreadCount"
