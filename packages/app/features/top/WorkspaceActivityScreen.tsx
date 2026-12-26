@@ -24,7 +24,7 @@ type Tab = 'all' | 'mentions';
 export function WorkspaceActivityScreen({ route, navigation }: Props) {
   const { groupId } = route.params;
   const { data: group } = store.useGroup({ id: groupId });
-  const rows = store.useWorkspaceActivity(groupId);
+  const { data: rows } = store.useWorkspaceActivity(groupId);
   const unreads = store.useWorkspaceUnreads(groupId);
   const currentUserId = useCurrentUserId();
   const isWindowNarrow = useIsWindowNarrow();
