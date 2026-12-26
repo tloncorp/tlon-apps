@@ -312,6 +312,10 @@ jobs:
         working-directory: ./apps/tlon-web
         continue-on-error: false
 
+      - name: Run Cosmos browser tests
+        run: pnpm exec playwright test -c playwright.cosmos.config.ts
+        working-directory: ./apps/tlon-web
+
       - name: Upload Production Test Artifacts
         if: failure() && steps.smoke-test.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

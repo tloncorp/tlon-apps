@@ -22,6 +22,7 @@ import {
 } from '@expo/ui/swift-ui';
 import {
   accessibilityAddTraits,
+  accessibilityHidden,
   accessibilityIdentifier,
   accessibilityLabel,
   accessibilityValue,
@@ -332,7 +333,7 @@ function SettingsRow({
   }
 
   if (row.textField) {
-    return <TextFieldRow row={row} modifiers={rowModifiers} />;
+    return <TextFieldRow row={row} modifiers={rowModifiers} colors={colors} />;
   }
 
   if (row.picker) {
@@ -570,8 +571,10 @@ function SettingsRow({
 function TextFieldRow({
   row,
   modifiers,
+  colors,
 }: {
   row: SettingsRowModel;
+  colors: SettingsListColors;
   modifiers: ReturnType<typeof listRowBackground>[];
 }) {
   const field = row.textField!;
@@ -589,7 +592,9 @@ function TextFieldRow({
     onTextChange: onChangeText,
     onFocusChange: field.onFocusChange,
     modifiers: [
-      ...modifiers,
+      ...(field.search
+        ? [submitLabel('search'), accessibilityAddTraits(['isSearchField'])]
+        : modifiers),
       ...(field.lines ? [lineLimit(field.lines, { reservesSpace: true })] : []),
       accessibilityLabel(row.title),
       textInputAutocapitalization(
@@ -603,6 +608,34 @@ function TextFieldRow({
         : []),
     ],
   };
+  if (field.search) {
+    return (
+      <HStack spacing={8} modifiers={modifiers}>
+        <Image
+          systemName="magnifyingglass"
+          modifiers={[accessibilityHidden()]}
+          size={16}
+          color={colors.secondaryText}
+        />
+        <TextField {...fieldProps} />
+        {field.value ? (
+          <Button
+            onPress={() => field.onChangeText('')}
+            modifiers={[
+              buttonStyle('borderless'),
+              accessibilityLabel('Clear search'),
+            ]}
+          >
+            <Image
+              systemName="xmark.circle.fill"
+              size={18}
+              color={colors.tertiaryText}
+            />
+          </Button>
+        ) : null}
+      </HStack>
+    );
+  }
   return field.secure ? (
     <SecureField {...fieldProps} />
   ) : (

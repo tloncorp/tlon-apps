@@ -111,6 +111,8 @@ export interface SettingsRowModel {
     value: string;
     onChangeText: (text: string) => void;
     placeholder?: string;
+    /** An inline filter with a search icon and a button to clear the query. */
+    search?: boolean;
     /** Masks the value, for secrets. */
     secure?: boolean;
     /**

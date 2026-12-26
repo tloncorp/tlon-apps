@@ -32,6 +32,7 @@ import {
   toggleable,
   weight,
 } from '@expo/ui/jetpack-compose/modifiers';
+import { Icon } from '@tloncorp/ui';
 import { Fragment, useCallback, useMemo, useState } from 'react';
 import {
   type LayoutChangeEvent,
@@ -487,11 +488,12 @@ function TextFieldRow({
     [sendText]
   );
 
-  return (
+  const input = (
     <Box
       modifiers={[
-        fillMaxWidth(),
-        padding(16, 14, 16, 14),
+        ...(field.search
+          ? [weight(1)]
+          : [fillMaxWidth(), padding(16, 14, 16, 14)]),
         ...(row.disabled ? [alpha(0.5)] : []),
       ]}
     >
@@ -517,10 +519,15 @@ function TextFieldRow({
           autoCorrectEnabled: field.capitalization === 'sentences',
           keyboardType: field.secure
             ? 'password'
-            : field.capitalization && field.capitalization !== 'none'
+            : field.search ||
+                (field.capitalization && field.capitalization !== 'none')
               ? 'text'
               : 'uri',
-          ...(field.onSubmit ? { imeAction: 'done' as const } : {}),
+          imeAction: field.search
+            ? 'search'
+            : field.onSubmit
+              ? 'done'
+              : undefined,
         }}
         keyboardActions={
           field.onSubmit ? { onDone: () => field.onSubmit?.() } : undefined
@@ -537,6 +544,30 @@ function TextFieldRow({
         ]}
       />
     </Box>
+  );
+  if (!field.search) return input;
+  return (
+    <Row
+      verticalAlignment="center"
+      horizontalArrangement={{ spacedBy: 8 }}
+      modifiers={[fillMaxWidth(), padding(16, 14, 16, 14)]}
+    >
+      <RNHostView matchContents>
+        <Icon type="Search" size="$m" color="$secondaryText" />
+      </RNHostView>
+      {input}
+      {!isEmpty ? (
+        <Text
+          color={colors.accent}
+          modifiers={[
+            ...(row.disabled ? [] : [clickable(() => field.onChangeText(''))]),
+            semantics({ contentDescription: 'Clear search' }),
+          ]}
+        >
+          Clear
+        </Text>
+      ) : null}
+    </Row>
   );
 }
 
