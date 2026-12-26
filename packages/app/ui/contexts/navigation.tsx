@@ -11,6 +11,7 @@ type State = {
   onGoToGroupSettings?: () => void;
   openExternalLink: (url: string) => Promise<void>;
   focusedChannelId?: string;
+  focusedGroupId?: string;
 };
 
 type ContextValue = State;
@@ -53,6 +54,7 @@ export const NavigationProvider = ({
   onGoToUserProfile,
   onGoToGroupSettings,
   focusedChannelId,
+  focusedGroupId,
 }: {
   children: React.ReactNode;
   onPressRef?: (channel: db.Channel, post: db.Post) => void;
@@ -62,6 +64,7 @@ export const NavigationProvider = ({
   onGoToUserProfile?: (userId: string) => void;
   onGoToGroupSettings?: () => void;
   focusedChannelId?: string;
+  focusedGroupId?: string;
 }) => {
   const value = useMemo(
     () => ({
@@ -75,6 +78,7 @@ export const NavigationProvider = ({
         return Linking.openURL(url);
       },
       focusedChannelId,
+      focusedGroupId,
     }),
     [
       onPressRef,
@@ -84,6 +88,7 @@ export const NavigationProvider = ({
       onGoToUserProfile,
       onGoToGroupSettings,
       focusedChannelId,
+      focusedGroupId,
     ]
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;

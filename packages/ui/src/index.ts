@@ -1,6 +1,9 @@
 // Layout constants
 export const DESKTOP_TOPLEVEL_SIDEBAR_WIDTH = 48;
 export const DESKTOP_SIDEBAR_WIDTH = 325;
+export const DESKTOP_WORKSPACE_PANEL_WIDTH = 260;
+/** The centered column of a chat in a wide window. */
+export const DESKTOP_CHAT_MAX_WIDTH = 896;
 
 // Common UI dimensions
 export const HEADER_HEIGHT = 48;

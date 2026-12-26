@@ -6,7 +6,7 @@ import { DrawerNavigationState } from '@react-navigation/native';
 import { AnalyticsEvent, trackEvent } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getVariableValue, useTheme } from 'tamagui';
 
 import { GlobalSearch } from '../../features/chat-list/GlobalSearch';
@@ -24,8 +24,12 @@ import {
 } from '../../ui';
 import { PersonalInviteSheet } from '../../ui/components/PersonalInviteSheet';
 import { useContact } from '../../ui/contexts/appDataContext';
+import {
+  ReopenedChatListProvider,
+  useReopenedChatList,
+} from '../../ui/contexts/desktopSidebars';
 import { useAllowInitialBotClaim } from '../initialBotClaim';
-import { getDesktopChannelRoute } from '../routeHelpers';
+import { getDesktopChannelRoute, getHomeRouteFocus } from '../routeHelpers';
 import {
   isAtDesktopColdStartPosition,
   trackTopLevelTabSelection,
@@ -135,6 +139,16 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
     }
   }, [props.navigation, isRouteActive]);
 
+  const { reopenedFor, setReopenedFor } = useReopenedChatList();
+  const homeState = isRouteActive('Home')
+    ? props.state.routes[props.state.index].state
+    : undefined;
+  const homeRoute = homeState?.routes[homeState.index ?? 0];
+  const openGroupId = homeRoute
+    ? getHomeRouteFocus(homeRoute).groupId
+    : undefined;
+  const isChatListReopened = !!openGroupId && reopenedFor === openGroupId;
+
   const handlePersonalInvitePress = useCallback(() => {
     db.hasViewedPersonalInvite.setValue(true);
     setPersonalInviteOpen(true);
@@ -214,6 +228,18 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
             testID="BotNavIcon"
           />
         )}
+        {openGroupId ? (
+          <NavIcon
+            type="LeftSidebar"
+            label={isChatListReopened ? 'Hide workspaces' : 'Show workspaces'}
+            isActive={isChatListReopened}
+            shouldShowUnreads={false}
+            onPress={() =>
+              setReopenedFor(isChatListReopened ? null : openGroupId)
+            }
+            testID="WorkspaceListToggle"
+          />
+        ) : null}
         {webAppNeedsUpdate && (
           <NavIcon
             backgroundColor="$yellow"
@@ -334,9 +360,16 @@ const TopLevelDrawerInner = () => {
 };
 
 export const TopLevelDrawer = () => {
+  const [reopenedFor, setReopenedFor] = useState<string | null>(null);
+  const reopenedChatList = useMemo(
+    () => ({ reopenedFor, setReopenedFor }),
+    [reopenedFor]
+  );
   return (
     <GlobalSearchProvider>
-      <TopLevelDrawerInner />
+      <ReopenedChatListProvider value={reopenedChatList}>
+        <TopLevelDrawerInner />
+      </ReopenedChatListProvider>
     </GlobalSearchProvider>
   );
 };

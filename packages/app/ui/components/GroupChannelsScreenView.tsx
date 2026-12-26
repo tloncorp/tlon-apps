@@ -1,24 +1,12 @@
 import { FlashList, ListRenderItem } from '@shopify/flash-list';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
-import {
-  Pressable,
-  SectionListHeader,
-  Text,
-  pluralize,
-  useIsWindowNarrow,
-} from '@tloncorp/ui';
+import { Text, pluralize, useIsWindowNarrow } from '@tloncorp/ui';
 import { LoadingSpinner } from '@tloncorp/ui';
 import { capitalize } from 'lodash';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  View,
-  YStack,
-  getTokenValue,
-  getVariableValue,
-  useTheme,
-} from 'tamagui';
+import { View, YStack } from 'tamagui';
 
 import { useShipConnectionStatus } from '../../features/top/useShipConnectionStatus';
 import { useRenderCount } from '../../hooks/useRenderCount';
@@ -27,14 +15,15 @@ import { useCurrentUserId } from '../contexts/appDataContext';
 import { useChatOptions } from '../contexts/chatOptions';
 import { useGroupTitle, useIsAdmin } from '../utils/channelUtils';
 import { getGroupMemberCount } from '../utils/groupUtils';
-import { Badge } from './Badge';
 import { GroupAvatar } from './GroupAvatar';
-import { ListItem } from './ListItem';
-import { CreateChannelSheet } from './ManageChannels/CreateChannelSheet';
+import { PANEL_ROW_EDGE, PanelRow, PanelSection } from './PanelRow';
 import { ScreenHeader } from './ScreenHeader';
 import SystemNotices from './SystemNotices';
 import WayfindingNotice from './Wayfinding/Notices';
-import { ChannelListItem } from './listItems/ChannelListItem';
+import {
+  AvailableChannelRow,
+  ChannelPanelRow,
+} from './listItems/ChannelPanelRow';
 import { useScreenScrollProps } from './useScreenScrollProps';
 
 const EMPTY_CHANNELS: db.Channel[] = [];
@@ -51,11 +40,17 @@ type GroupChannelsScreenViewProps = {
   unjoinedChannels?: db.Channel[];
   onChannelPressed: (channel: db.Channel) => void;
   onJoinChannel: (channel: db.Channel) => void;
-  onBackPressed: () => void;
+  /** Leaves the workspace; no back button is shown without it. */
+  onBackPressed?: () => void;
   onGoToGroupMembers: () => void;
   onPressManageChannels: (groupId: string, fromChatDetails?: boolean) => void;
   /** Opens the workspace's Activity screen; no row is shown without it. */
   onPressActivity?: () => void;
+  /** Searches the workspace; no row is shown without it. */
+  onPressSearch?: () => void;
+  onPressCreateChannel?: (groupId: string) => void;
+  /** The screen showing within the workspace, to mark the row that opens it. */
+  focusedScreen?: string;
 };
 
 export const GroupChannelsScreenView = React.memo(
@@ -68,9 +63,11 @@ export const GroupChannelsScreenView = React.memo(
     onGoToGroupMembers,
     onPressManageChannels,
     onPressActivity,
+    onPressSearch,
+    onPressCreateChannel,
+    focusedScreen,
   }: GroupChannelsScreenViewProps) {
     useRenderCount('GroupChannelsScreenView');
-    const [showCreateChannel, setShowCreateChannel] = useState(false);
     const sortBy = db.channelSortPreference.useValue();
     const insets = useSafeAreaInsets();
     const userId = useCurrentUserId();
@@ -119,7 +116,6 @@ export const GroupChannelsScreenView = React.memo(
       return privacy;
     }, [group]);
 
-    const listSectionTitleColor = getVariableValue(useTheme().secondaryText);
     const isWindowNarrow = useIsWindowNarrow();
     const hasChannels =
       (group?.channels?.length ?? 0) > 0 || unjoinedChannels.length > 0;
@@ -150,13 +146,11 @@ export const GroupChannelsScreenView = React.memo(
       }
 
       for (const section of sections) {
-        if (section.title) {
-          result.push({
-            type: 'sectionHeader',
-            title: section.title,
-            id: `section-${section.id}`,
-          });
-        }
+        result.push({
+          type: 'sectionHeader',
+          title: section.title,
+          id: `section-${section.id}`,
+        });
         result.push(...section.channels);
       }
 
@@ -164,7 +158,7 @@ export const GroupChannelsScreenView = React.memo(
       if (unjoinedChannels.length > 0) {
         result.push({
           type: 'sectionHeader',
-          title: 'Available Channels',
+          title: 'Available',
           id: 'available-channels',
         });
         result.push(...unjoinedChannels);
@@ -173,46 +167,33 @@ export const GroupChannelsScreenView = React.memo(
       return result;
     }, [group?.channels, mainChat, sections, unjoinedChannels]);
 
+    const mainChatId = mainChat?.id;
     const renderItem: ListRenderItem<ChannelListData> = useCallback(
       ({ item }) => {
         if (isSectionHeader(item)) {
-          return (
-            <SectionListHeader>
-              <SectionListHeader.Text color={listSectionTitleColor}>
-                {item.title}
-              </SectionListHeader.Text>
-            </SectionListHeader>
-          );
+          return <PanelSection title={item.title} />;
         }
-
-        // Check if it's an unjoined channel
-        const isUnjoined = unjoinedIds.has(item.id);
-
         return (
-          <ChannelListItem
-            key={item.id}
-            model={item}
-            onPress={isUnjoined ? onJoinChannel : onChannelPressed}
-            onLongPress={!isUnjoined ? handleOpenChannelOptions : undefined}
-            useTypeIcon={true}
-            dimmed={isUnjoined}
-            disableOptions={isUnjoined}
-            EndContent={
-              isUnjoined ? (
-                <View justifyContent="center">
-                  <Badge text="Join" />
-                </View>
-              ) : undefined
-            }
-          />
+          <View paddingHorizontal={PANEL_ROW_EDGE}>
+            {unjoinedIds.has(item.id) ? (
+              <AvailableChannelRow channel={item} onPress={onJoinChannel} />
+            ) : (
+              <ChannelPanelRow
+                channel={item}
+                isMainChat={item.id === mainChatId}
+                onPress={onChannelPressed}
+                onLongPress={handleOpenChannelOptions}
+              />
+            )}
+          </View>
         );
       },
       [
         unjoinedIds,
+        mainChatId,
         onJoinChannel,
         onChannelPressed,
         handleOpenChannelOptions,
-        listSectionTitleColor,
       ]
     );
 
@@ -271,23 +252,27 @@ export const GroupChannelsScreenView = React.memo(
                   <SystemNotices.ConnectedJoinRequestNotice
                     group={group}
                     onViewRequests={onGoToGroupMembers}
-                    horizontalInset={false}
                   />
-                  {onPressActivity ? (
-                    <Pressable
-                      borderRadius="$xl"
-                      onPress={onPressActivity}
-                      hoverStyle={{ backgroundColor: '$secondaryBackground' }}
-                      testID="GroupChannelsActivity"
-                    >
-                      <ListItem>
-                        <ListItem.SystemIcon icon="Notifications" />
-                        <ListItem.MainContent>
-                          <ListItem.Title>Activity</ListItem.Title>
-                        </ListItem.MainContent>
-                      </ListItem>
-                    </Pressable>
-                  ) : null}
+                  <View paddingHorizontal={PANEL_ROW_EDGE}>
+                    {onPressSearch ? (
+                      <PanelRow
+                        icon="Search"
+                        title="Search"
+                        selected={focusedScreen === 'UniversalSearch'}
+                        onPress={onPressSearch}
+                        testID="GroupChannelsSearch"
+                      />
+                    ) : null}
+                    {onPressActivity ? (
+                      <PanelRow
+                        icon="Notifications"
+                        title="Activity"
+                        selected={focusedScreen === 'WorkspaceActivity'}
+                        onPress={onPressActivity}
+                        testID="GroupChannelsActivity"
+                      />
+                    ) : null}
+                  </View>
                 </YStack>
               }
               ListHeaderComponentStyle={{
@@ -295,11 +280,7 @@ export const GroupChannelsScreenView = React.memo(
                 minWidth: '100%',
                 alignSelf: 'stretch',
               }}
-              contentContainerStyle={{
-                paddingTop: getTokenValue('$l'),
-                paddingHorizontal: getTokenValue('$l'),
-                paddingBottom: insets.bottom,
-              }}
+              contentContainerStyle={{ paddingVertical: 8 }}
             />
           </YStack>
         ) : group && group.channels && group.channels.length === 0 ? (
@@ -327,12 +308,20 @@ export const GroupChannelsScreenView = React.memo(
           </YStack>
         )}
 
-        {showCreateChannel && group && (
-          <CreateChannelSheet
-            onOpenChange={(open) => setShowCreateChannel(open)}
-            group={group}
-          />
-        )}
+        {group && isGroupAdmin && canEdit && onPressCreateChannel ? (
+          <View
+            paddingHorizontal={PANEL_ROW_EDGE}
+            paddingTop={8}
+            paddingBottom={insets.bottom + 8}
+          >
+            <PanelRow
+              icon="Add"
+              title="New channel"
+              onPress={() => onPressCreateChannel(group.id)}
+              testID="GroupChannelsNewChannel"
+            />
+          </View>
+        ) : null}
       </View>
     );
   }

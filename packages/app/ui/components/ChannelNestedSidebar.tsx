@@ -6,6 +6,8 @@ import { YStack, styled } from 'tamagui';
 // replaces the app sidebar beside it.
 export const ChannelNestedSidebar = styled(YStack, {
   width: DESKTOP_SIDEBAR_WIDTH,
+  // Gives way to the content when the workspace panel narrows the pane.
+  maxWidth: '40%',
   height: '100%',
   backgroundColor: '$background',
   borderRightColor: '$border',

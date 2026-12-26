@@ -8,6 +8,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { TLON_EMPLOYEE_GROUP } from '../../constants';
 import { ChatList } from '../../features/chat-list/ChatList';
+import { ChatListFilterTabs } from '../../features/chat-list/ChatListFilterTabs';
 import {
   CreateChatSheet,
   CreateChatSheetMethods,
@@ -17,6 +18,7 @@ import {
   isGroupInviteReady,
 } from '../../features/top/groupInvitePreview';
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
+import { useChatListFilters } from '../../hooks/useChatListFilters';
 import { useFilteredChats } from '../../hooks/useFilteredChats';
 import { useGroupActions } from '../../hooks/useGroupActions';
 import { useInviteParam } from '../../hooks/useInviteParam';
@@ -35,6 +37,7 @@ import {
   View,
 } from '../../ui';
 import { SplashModal } from '../../ui/components/Wayfinding/SplashModal';
+import { useReopenedChatList } from '../../ui/contexts/desktopSidebars';
 import { identifyTlonEmployee } from '../../utils/posthog';
 import { useOpenUniversalSearch, useRootNavigation } from '../utils';
 
@@ -44,6 +47,7 @@ interface Props {
   previewGroupId?: string;
   previewGroupFromInviteNotification?: boolean;
   focusedChannelId?: string;
+  focusedGroupId?: string;
 }
 
 export const HomeSidebar = memo(
@@ -51,6 +55,7 @@ export const HomeSidebar = memo(
     previewGroupId,
     previewGroupFromInviteNotification,
     focusedChannelId,
+    focusedGroupId,
   }: Props) => {
     const [inviteSheetGroup, setInviteSheetGroup] = useState<string | null>();
 
@@ -166,9 +171,14 @@ export const HomeSidebar = memo(
     const resolvedChats = useResolvedChats(chats);
     const { navigateToGroup, navigateToChannel } = useRootNavigation();
 
+    const { setReopenedFor } = useReopenedChatList();
+
     const createChatSheetRef = useRef<CreateChatSheetMethods | null>(null);
     const onPressChat = useCallback(
       async (item: db.Chat) => {
+        if (!item.isPending) {
+          setReopenedFor(null);
+        }
         if (item.type === 'group') {
           if (item.isPending) {
             setSelectedGroupId(item.id);
@@ -181,7 +191,7 @@ export const HomeSidebar = memo(
           navigateToChannel(item.channel);
         }
       },
-      [navigateToGroup, navigateToChannel]
+      [navigateToGroup, navigateToChannel, setReopenedFor]
     );
 
     const isFocused = useIsFocused();
@@ -266,10 +276,15 @@ export const HomeSidebar = memo(
       setInviteSheetGroup(groupId);
     }, []);
 
+    const filterTabs = useChatListFilters({
+      chats: resolvedChats,
+      loaded: !!chats,
+    });
     const displayData = useFilteredChats({
       ...resolvedChats,
       searchQuery: '',
       activeTab: 'home',
+      listFilter: filterTabs.activeFilter,
     });
 
     useInviteParam();
@@ -282,10 +297,13 @@ export const HomeSidebar = memo(
         {...useChatSettingsNavigation()}
         onPressInvite={handlePressInvite}
       >
-        <NavigationProvider focusedChannelId={focusedChannelId}>
+        <NavigationProvider
+          focusedChannelId={focusedChannelId}
+          focusedGroupId={focusedGroupId}
+        >
           <View userSelect="none" flex={1} position="relative">
             <ScreenHeader
-              title={'Home'}
+              title="Workspaces"
               subtitle={syncSubtitle}
               loadingSubtitle={loadingSubtitle}
               showSubtitle={true}
@@ -327,13 +345,16 @@ export const HomeSidebar = memo(
                   </Text>
                 </View>
               ) : (
-                <ChatList
-                  data={displayData}
-                  allPinnedChats={resolvedChats.pinned}
-                  onPressItem={onPressChat}
-                  disableScrollAnchoring
-                  scrollerTestID="HomeSidebarChatScroller"
-                />
+                <>
+                  <ChatListFilterTabs {...filterTabs} />
+                  <ChatList
+                    data={displayData}
+                    allPinnedChats={resolvedChats.pinned}
+                    onPressItem={onPressChat}
+                    disableScrollAnchoring
+                    scrollerTestID="HomeSidebarChatScroller"
+                  />
+                </>
               )}
             </View>
             <MobileAppPromoBanner />

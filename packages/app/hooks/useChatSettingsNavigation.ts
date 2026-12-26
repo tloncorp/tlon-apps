@@ -135,6 +135,16 @@ export const useChatSettingsNavigation = () => {
     [navigateToGroupSettings]
   );
 
+  const onPressCreateChannel = useCallback(
+    (groupId: string) => {
+      navigateToGroupSettings('ManageChannels', {
+        groupId,
+        createChannel: true,
+      });
+    },
+    [navigateToGroupSettings]
+  );
+
   const onPressGroupPrivacy = useCallback(
     (groupId: string, fromChatDetails?: boolean) => {
       navigateToGroupSettings('Privacy', { groupId, fromChatDetails });
@@ -262,6 +272,7 @@ export const useChatSettingsNavigation = () => {
     onPressGroupMeta,
     onPressGroupMembers,
     onPressManageChannels,
+    onPressCreateChannel,
     onPressGroupPrivacy,
     onPressChatDetails: navigateToChatDetails,
     onPressChatVolume,
