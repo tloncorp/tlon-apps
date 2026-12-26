@@ -63,7 +63,7 @@ impl Track {
 
 fn dialog(message: &str) -> AsyncMessageDialog {
     AsyncMessageDialog::new()
-        .set_title("Tlon Messenger Updates")
+        .set_title("Sato Updates")
         .set_description(message)
 }
 
@@ -76,11 +76,11 @@ async fn offer_update(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let url = format!("{RELEASES}/desktop-v{}/", update.version);
     if !update.download_url.as_str().starts_with(&url) {
-        return Err("Unexpected Tlon update URL".into());
+        return Err("Unexpected desktop update URL".into());
     }
     const INSTALL: &str = "Update and restart";
     let response = dialog(&format!(
-        "Tlon Messenger {} is available on {}.\n\nThe app will restart after the download. Save your work first.",
+        "Sato {} is available on {}.\n\nThe app will restart after the download. Save your work first.",
         update.version, track.label()
     ))
     .set_buttons(MessageButtons::OkCancelCustom(INSTALL.into(), "Later".into()))
@@ -264,11 +264,11 @@ mod tests {
     #[test]
     fn only_replace_an_app_bundle_on_macos() {
         assert!(in_mac_bundle(Path::new(
-            "/Applications/Tlon.app/Contents/MacOS/tlon"
+            "/Applications/Sato.app/Contents/MacOS/Sato"
         )));
-        assert!(!in_mac_bundle(Path::new("target/release/tlon")));
+        assert!(!in_mac_bundle(Path::new("target/release/Sato")));
         assert!(!in_mac_bundle(Path::new(
-            "target/release/Contents/MacOS/tlon"
+            "target/release/Contents/MacOS/Sato"
         )));
     }
 

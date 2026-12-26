@@ -50,7 +50,7 @@ fn set_viewer(viewer: tauri::State<'_, Viewer>, url: Option<Url>) -> Result<(), 
 async fn confirm_dialog(message: String) -> bool {
     use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult};
     AsyncMessageDialog::new()
-        .set_title("Tlon Messenger")
+        .set_title("Sato")
         .set_description(message)
         .set_buttons(MessageButtons::OkCancel)
         .show()
@@ -116,7 +116,7 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("Failed to run Tlon Messenger");
+        .expect("Failed to run Sato");
 }
 
 #[cfg(test)]

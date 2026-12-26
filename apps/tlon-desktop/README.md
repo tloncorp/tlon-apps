@@ -1,4 +1,4 @@
-# Tlon Messenger for desktop
+# Sato for desktop
 
 Tauri 2 runs the [web client](../tlon-web) in the system webview. The Rust app
 in `src-tauri/` handles ship requests, session storage, SQLite and notifications.
@@ -28,6 +28,9 @@ Users upgrading from Electron sign in again and sync a fresh local cache.
 The old app's data stays in place.
 
 ## Test and build
+
+After changing the iOS `sato-flower.svg`, run `pnpm --filter tlon-desktop icons`
+to regenerate the desktop icons with Tauri.
 
 ```sh
 pnpm --filter tlon-desktop test:rust

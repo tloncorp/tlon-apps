@@ -1,4 +1,4 @@
-name: Tlon Desktop
+name: Sato Desktop
 
 on:
   pull_request:
@@ -115,7 +115,7 @@ jobs:
         run: |
           mkdir artifacts
           target=apps/tlon-desktop/src-tauri/target
-          name="artifacts/tlon-messenger-${{ matrix.name }}-$VERSION"
+          name="artifacts/sato-${{ matrix.name }}-$VERSION"
           cp "$target"/${{ matrix.updater }} "$name.${{ matrix.extension }}"
           cp "$target"/${{ matrix.updater }}.sig "$name.${{ matrix.extension }}.sig"
           if [[ "$RUNNER_OS" == macOS ]]; then
@@ -123,7 +123,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: tlon-messenger-${{ matrix.name }}
+          name: sato-${{ matrix.name }}
           path: artifacts/*
           if-no-files-found: error
           retention-days: 5

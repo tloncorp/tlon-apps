@@ -38,7 +38,7 @@ export function feeds(version) {
 
 export function manifest(repo, version, dir) {
   const asset = (target, extension) => {
-    const name = `tlon-messenger-${target}-${version}.${extension}`;
+    const name = `sato-${target}-${version}.${extension}`;
     if (!statSync(`${dir}/${name}`).size)
       throw new Error(`Empty update artifact ${name}`);
     const signature = readFileSync(`${dir}/${name}.sig`, 'utf8').trim();
@@ -105,7 +105,7 @@ async function publish(tag, version) {
       '--verify-tag',
       '--generate-notes',
       '--title',
-      `Tlon Messenger (${tag})`,
+      `Sato (${tag})`,
       '--latest=false',
       `--prerelease=${!channels.includes('desktop-stable')}`
     );
@@ -119,7 +119,7 @@ async function publish(tag, version) {
         feed,
         path,
         '--title',
-        `Tlon Messenger (${feed})`,
+        `Sato (${feed})`,
         '--notes',
         'Desktop update manifest',
         '--prerelease',

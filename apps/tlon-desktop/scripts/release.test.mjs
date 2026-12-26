@@ -32,7 +32,7 @@ test('updater targets embed signatures for the corresponding versioned assets', 
   const version = '1.2.3-testing.4';
   const repo = 'tloncorp/tlon-apps';
   const fixture = (target, ext) => {
-    const name = `tlon-messenger-${target}-${version}.${ext}`;
+    const name = `sato-${target}-${version}.${ext}`;
     writeFileSync(join(dir, name), 'installer');
     writeFileSync(join(dir, name + '.sig'), target + '\n');
     return {
@@ -52,6 +52,6 @@ test('updater targets embed signatures for the corresponding versioned assets', 
       'linux-x86_64': linux,
     },
   });
-  writeFileSync(join(dir, `tlon-messenger-linux-${version}.AppImage.sig`), '');
+  writeFileSync(join(dir, `sato-linux-${version}.AppImage.sig`), '');
   assert.throws(() => manifest(repo, version, dir), /Missing signature/);
 });

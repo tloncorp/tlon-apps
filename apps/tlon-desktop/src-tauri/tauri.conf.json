@@ -1,6 +1,7 @@
 {
   "$schema": "../../../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Tlon Messenger",
+  "productName": "Sato",
+  "mainBinaryName": "Sato",
   "identifier": "io.tlon.desktop",
   "version": "../package.json",
   "build": {
@@ -14,7 +15,7 @@
       {
         "create": false,
         "label": "main",
-        "title": "Tlon Messenger",
+        "title": "Sato",
         "width": 1200,
         "height": 800,
         "dragDropEnabled": false
@@ -50,9 +51,9 @@
     "linux": { "appimage": { "bundleMediaFramework": true } },
     "macOS": { "minimumSystemVersion": "13.3" },
     "icon": [
+      "../resources/icons/png/256x256.png",
       "../resources/icons/png/32x32.png",
       "../resources/icons/png/128x128.png",
-      "../resources/icons/png/256x256.png",
       "../resources/icons/png/512x512.png",
       "../resources/icons/mac/icon.icns",
       "../resources/icons/win/icon.ico"
