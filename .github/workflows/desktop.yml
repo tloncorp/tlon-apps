@@ -16,17 +16,20 @@ jobs:
   test:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-22.04
-    defaults:
-      run:
-        working-directory: apps/tlon-desktop/src-tauri
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - run: node --test apps/tlon-desktop/scripts/release.test.mjs
       - name: Install WebKitGTK and D-Bus headers
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libdbus-1-dev
       - run: cargo fmt --check
+        working-directory: apps/tlon-desktop/src-tauri
       - run: cargo test --locked
+        working-directory: apps/tlon-desktop/src-tauri
 
   build:
     if: github.event_name == 'push'
@@ -38,17 +41,17 @@ jobs:
           - os: macos-latest
             name: mac-universal
             args: --target universal-apple-darwin --bundles app,dmg
-            installer: universal-apple-darwin/release/bundle/dmg/*.dmg
-            extension: dmg
+            updater: universal-apple-darwin/release/bundle/macos/*.app.tar.gz
+            extension: app.tar.gz
           - os: windows-latest
             name: win-x64
             args: --bundles nsis
-            installer: release/bundle/nsis/*.exe
+            updater: release/bundle/nsis/*.exe
             extension: exe
           - os: ubuntu-22.04
             name: linux
             args: --bundles appimage
-            installer: release/bundle/appimage/*.AppImage
+            updater: release/bundle/appimage/*.AppImage
             extension: AppImage
 
     steps:
@@ -61,11 +64,7 @@ jobs:
       - name: Verify tag matches the desktop version
         shell: bash
         run: |
-          version=$(node -p "require('./apps/tlon-desktop/package.json').version")
-          if [[ "$GITHUB_REF_NAME" != "desktop-v$version" ]]; then
-            echo "Expected tag desktop-v$version, got $GITHUB_REF_NAME" >&2
-            exit 1
-          fi
+          version=$(node apps/tlon-desktop/scripts/release.mjs)
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Use Git Bash for pnpm scripts
@@ -101,19 +100,27 @@ jobs:
       - name: Build installer
         env:
           NODE_OPTIONS: --max-old-space-size=6144
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
           APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_ID_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
-        run: pnpm --filter tlon-desktop build ${{ matrix.args }}
+        run: pnpm --filter tlon-desktop build --config scripts/release.conf.json ${{ matrix.args }}
       - name: Verify notarization
         if: runner.os == 'macOS'
         run: xcrun stapler validate apps/tlon-desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app
 
-      - name: Stage installer
+      - name: Stage installer and signed update
         shell: bash
         run: |
           mkdir artifacts
-          cp apps/tlon-desktop/src-tauri/target/${{ matrix.installer }} "artifacts/tlon-messenger-${{ matrix.name }}-$VERSION.${{ matrix.extension }}"
+          target=apps/tlon-desktop/src-tauri/target
+          name="artifacts/tlon-messenger-${{ matrix.name }}-$VERSION"
+          cp "$target"/${{ matrix.updater }} "$name.${{ matrix.extension }}"
+          cp "$target"/${{ matrix.updater }}.sig "$name.${{ matrix.extension }}.sig"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            cp "$target"/universal-apple-darwin/release/bundle/dmg/*.dmg "$name.dmg"
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: tlon-messenger-${{ matrix.name }}
@@ -124,19 +131,42 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
+    # Serialize the feed reads and writes across all desktop version tags.
+    concurrency:
+      group: desktop-releases
+      queue: max
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: artifacts
           merge-multiple: true
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        with:
-          name: Tlon Messenger (${{ github.ref_name }})
-          files: |
-            artifacts/*.dmg
-            artifacts/*.exe
-            artifacts/*.AppImage
-          fail_on_unmatched_files: true
-          generate_release_notes: true
+      # Tauri can finish a build after warning that the signing key doesn't
+      # match the public key installed clients use.
+      - name: Verify updater signatures and signed versions
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y minisign
+          version=$(node apps/tlon-desktop/scripts/release.mjs)
+          key="$RUNNER_TEMP/updater.pub"
+          sig="$RUNNER_TEMP/updater.minisig"
+          jq -er '.plugins.updater.pubkey' apps/tlon-desktop/src-tauri/tauri.conf.json | base64 --decode > "$key"
+          for asset in artifacts/*.app.tar.gz artifacts/*.exe artifacts/*.AppImage; do
+            echo "Verifying $asset"
+            base64 --decode "$asset.sig" > "$sig"
+            comment=$(minisign -VQm "$asset" -p "$key" -x "$sig")
+            if [[ "$comment" != *$'\t'"version:$version" ]]; then
+              echo "Expected a signed version of $version for $asset" >&2
+              exit 1
+            fi
+          done
+      - name: Publish installers and advance desktop update feeds
+        run: node apps/tlon-desktop/scripts/release.mjs publish
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -3,6 +3,7 @@
 mod db;
 mod notifications;
 mod ship;
+mod updates;
 
 use std::sync::{Arc, Mutex};
 use tauri::{Manager, Url, WebviewWindowBuilder, webview::NewWindowResponse};
@@ -68,6 +69,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(db::Database::default())
         .invoke_handler(tauri::generate_handler![
             confirm_dialog,
@@ -106,6 +108,11 @@ fn main() {
                 })
                 .build()?;
             notifications::setup(&window)?;
+            if !tauri::is_dev()
+                && let Err(error) = updates::setup(app.handle())
+            {
+                eprintln!("Could not enable desktop updates: {error}");
+            }
             Ok(())
         })
         .run(tauri::generate_context!())

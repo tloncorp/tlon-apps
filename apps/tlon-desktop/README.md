@@ -31,6 +31,7 @@ The old app's data stays in place.
 
 ```sh
 pnpm --filter tlon-desktop test:rust
+node --test apps/tlon-desktop/scripts/release.test.mjs
 pnpm --filter tlon-web test run src/desktop.test.ts
 pnpm --filter @tloncorp/app test run desktopDb useDesktopNotifications SettingsScreenView BucketFileViewer
 pnpm run build:desktop
@@ -47,6 +48,24 @@ restart. The same account should open without prompting for a code. In Settings,
 cancel **Log out** once, then confirm it and restart. The sign-in form should
 appear again. Development and release builds have separate sessions and caches.
 
+## App updates
+
+Use the **Updates** menu to choose a track. The choice applies to all ships
+for this OS user and survives restarts.
+
+- **Stable** (default) offers only stable releases.
+- **Testing (previews)** also offers prereleases. Switch back to Stable to
+  stop getting previews. If your build is ahead, the app waits for the next
+  newer stable release without downgrading.
+
+The app checks GitHub Releases shortly after startup, every six hours and
+when you change tracks. **Update and restart** downloads the full update,
+verifies its signature and version, installs it and restarts the app.
+**Later** defers that version until you restart or select
+**Check for Updates…**. Checks run in the native shell, even before sign-in.
+Development mode, unpackaged Linux binaries and Mac binaries outside an
+`.app` bundle skip updates. Install the first updater-enabled build manually.
+
 ## Releases
 
 Keep `package.json` and `src-tauri/Cargo.toml` at the same version and update
@@ -54,8 +73,24 @@ Keep `package.json` and `src-tauri/Cargo.toml` at the same version and update
 runs the [desktop workflow](../../.github/workflows/desktop.yml). It publishes
 a universal macOS DMG, a Windows x64 NSIS installer and a Linux x64 AppImage
 together on [GitHub Releases](https://github.com/tloncorp/tlon-apps/releases).
-Install updates manually from there. The Electron updater feed is incompatible
-with Tauri, and this build has no Tauri update signing key or feed configured.
+
+| Example tag | GitHub release | Feeds advanced if newer |
+| --- | --- | --- |
+| `desktop-v0.3.1-testing.1` | Prerelease | Testing |
+| `desktop-v0.3.1` | Release | Stable and Testing |
+
+The workflow verifies the signed Mac app archive, NSIS installer and AppImage
+before publishing. Each versioned release includes a Tauri `latest.json`
+manifest pointing at those assets. Two persistent prereleases, `desktop-stable`
+and `desktop-testing`, host the current manifest for each track. Keep those
+assets mutable. The first release for each track creates its feed. Desktop
+releases leave the repository's global latest release unchanged.
+
+Set the encrypted Tauri signing key and password in the GitHub Actions
+secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+Keep a secure backup of both. Installed clients trust the public key in
+`src-tauri/tauri.conf.json`. Losing the signing key requires a manual
+reinstall. To roll back a bad release, ship the fix under a higher version.
 
 For macOS signing and notarization, the workflow uses `APPLE_CERTIFICATE_BASE64`
 (a Developer ID Application certificate and private key exported as a base64
