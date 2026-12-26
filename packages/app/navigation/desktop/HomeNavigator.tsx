@@ -64,7 +64,7 @@ import {
   type SidebarSlide,
   getSidebarSlide,
   slideStyle,
-  useMountedUntilClosed,
+  usePresentUntilClosed,
 } from './sidebarSlide';
 
 // The narrowest window that leaves the chat a comfortable column between the
@@ -219,11 +219,14 @@ const WorkspacePanel = memo(
   }: ReturnType<typeof getHomeRouteFocus> & SlidingProps) => {
     // Leaving the workspace leaves nothing to draw while it slides.
     const slide = getSidebarSlide(groupId ? slideMs : 0, open);
-    const isMounted = useMountedUntilClosed(open, slide);
+    const isMounted = usePresentUntilClosed(open, slide);
+    const isOpening = usePresentUntilClosed(!open, slide);
     return (
       <View
         width={open ? DESKTOP_WORKSPACE_PANEL_WIDTH : 0}
         style={slideWidth(slide)}
+        // A click on the way in would land beside what it was aimed at.
+        pointerEvents={isOpening ? 'none' : 'auto'}
       >
         {isMounted && groupId ? (
           <View

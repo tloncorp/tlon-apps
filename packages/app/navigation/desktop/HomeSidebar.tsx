@@ -47,7 +47,7 @@ import { useOpenUniversalSearch, useRootNavigation } from '../utils';
 import {
   getSidebarSlide,
   slideStyle,
-  useMountedUntilClosed,
+  usePresentUntilClosed,
 } from './sidebarSlide';
 
 const logger = createDevLogger('HomeSidebar', false);
@@ -309,8 +309,8 @@ export const HomeSidebar = memo(
     });
 
     const slide = getSidebarSlide(slideMs, !showsList);
-    const isListMounted = useMountedUntilClosed(showsList, slide);
-    const isRailMounted = useMountedUntilClosed(!showsList, slide);
+    const isListMounted = usePresentUntilClosed(showsList, slide);
+    const isRailMounted = usePresentUntilClosed(!showsList, slide);
 
     useInviteParam();
 

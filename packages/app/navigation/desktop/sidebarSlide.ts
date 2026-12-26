@@ -34,19 +34,19 @@ export function slideStyle(
   } as unknown as ViewStyle;
 }
 
-/** Whether a sidebar still has something to draw: until it has slid closed. */
-export function useMountedUntilClosed(
+/** `open`, but still true while the slide that follows its end plays out. */
+export function usePresentUntilClosed(
   open: boolean,
   { durationMs, delayMs }: SidebarSlide
 ) {
-  const [isMounted, setIsMounted] = useState(open);
+  const [isPresent, setIsPresent] = useState(open);
   useEffect(() => {
     if (open) {
-      setIsMounted(true);
+      setIsPresent(true);
       return;
     }
-    const timer = setTimeout(() => setIsMounted(false), delayMs + durationMs);
+    const timer = setTimeout(() => setIsPresent(false), delayMs + durationMs);
     return () => clearTimeout(timer);
   }, [delayMs, durationMs, open]);
-  return open || isMounted;
+  return open || isPresent;
 }
