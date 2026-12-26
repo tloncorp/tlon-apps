@@ -19,7 +19,7 @@ test('should open and close the gallery image media viewer on web', async ({
     'Requires S3-backed upload config to create an image post in web e2e'
   );
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
   await helpers.createGroup(page);
   await helpers.openGroupSettings(page);
   await page.getByTestId('GroupChannels').getByText('Channels').click();

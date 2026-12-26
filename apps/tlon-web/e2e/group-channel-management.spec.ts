@@ -45,7 +45,7 @@ test('Back from a newly created channel opens the main chat on narrow screens', 
 test('should handle channel management operations', async ({ zodPage }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group
   await helpers.createGroup(page);
@@ -323,7 +323,7 @@ test('should handle channel management operations', async ({ zodPage }) => {
   // await page.getByTestId('HeaderBackButton').first().click();
   // await expect(page.getByText('General')).toBeVisible();
   // await page.getByTestId('HeaderBackButton').first().click();
-  // await expect(page.getByText('Home')).toBeVisible();
+  // await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // await page.getByText('Untitled workspace').click();
   // await expect(page.getByText('Untitled workspace')).toBeVisible();
@@ -373,7 +373,7 @@ test('opens the created channel, and the manager from channel info', async ({
 }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
   await helpers.createGroup(page);
 
   await helpers.openGroupSettings(page);

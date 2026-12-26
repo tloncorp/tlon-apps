@@ -22,7 +22,9 @@ test.describe('Secret Workspace Reference Display', () => {
     // Step 2: ~ten accepts the DM
     await tenPage.reload();
     await tenPage.getByTestId('HomeNavIcon').click();
-    await expect(tenPage.getByText('Home')).toBeVisible({ timeout: 10000 });
+    await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible({
+      timeout: 10000,
+    });
     await tenPage.getByTestId('ChannelListItem-~zod').click();
     await tenPage.getByText('Accept').click();
     await expect(tenPage.getByText('Accept')).not.toBeVisible({

@@ -8,7 +8,7 @@ test('should test gallery functionality', async ({ zodSetup, tenSetup }) => {
   const tenPage = tenSetup.page;
 
   // Assert that we're on the Home page
-  await expect(zodPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group
   await helpers.createGroup(zodPage);
@@ -39,8 +39,8 @@ test('should test gallery functionality', async ({ zodSetup, tenSetup }) => {
 
   // Navigate to the post
   await zodPage
+    .getByTestId('Post')
     .getByText('Test Gallery Post Content')
-    .nth(1)
     .click({ force: true });
   await zodPage.waitForTimeout(2000);
   await expect(
@@ -146,7 +146,7 @@ test('should test gallery functionality', async ({ zodSetup, tenSetup }) => {
   ).toBeVisible();
 
   // Navigate to the group as ~ten
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Accept the group invitation
   await helpers.acceptGroupInvite(tenPage, groupName);

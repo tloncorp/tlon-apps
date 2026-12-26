@@ -20,7 +20,7 @@ test('should add an image to a note by dropping it on the body', async ({
     'Requires S3-backed upload config to upload a note image in web e2e'
   );
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
   await helpers.createGroup(page);
   await helpers.openGroupSettings(page);
   await page.getByTestId('GroupChannels').getByText('Channels').click();

@@ -11,7 +11,7 @@ test.skip('should handle gallery posts in activity without crashing', async ({
   const tenPage = tenSetup.page;
 
   // Verify we're on Home
-  await expect(zodPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a group as ~zod
   await helpers.createGroup(zodPage);
@@ -36,7 +36,7 @@ test.skip('should handle gallery posts in activity without crashing', async ({
   await helpers.createGalleryPost(zodPage, 'Test gallery post content');
 
   // Meanwhile, ~ten accepts the group invitation
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
   await helpers.acceptGroupInvite(tenPage, groupName);
 
   // Create another gallery post to generate activity

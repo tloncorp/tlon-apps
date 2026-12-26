@@ -6,7 +6,7 @@ import { test } from './test-fixtures';
 test('should handle group privacy and role management', async ({ zodPage }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group
   await helpers.createGroup(page);
@@ -18,10 +18,12 @@ test('should handle group privacy and role management', async ({ zodPage }) => {
 
   // Navigate back to Home and verify group creation
   await helpers.navigateBack(page);
-  if (await page.getByText('Home').isVisible()) {
-    await expect(page.getByText('Untitled workspace').first()).toBeVisible();
-    await page.getByText('Untitled workspace').first().click();
-    await expect(page.getByText('Untitled workspace').first()).toBeVisible();
+  if (await page.getByTestId('HomeSidebarHeader').isVisible()) {
+    await expect(
+      page.getByTestId('GroupListItem-Untitled workspace-unpinned')
+    ).toBeVisible();
+    await page.getByTestId('GroupListItem-Untitled workspace-unpinned').click();
+    await expect(page.getByTestId('GroupChannelsHeaderTrigger')).toBeVisible();
   }
 
   // Open group settings

@@ -10,8 +10,8 @@ test('should test DM thread interactions and message operations', async ({
   // Increase timeout for this complex test
   test.setTimeout(120000); // 2 minutes instead of default 60 seconds
   // Assert that we're on the Home page for both ships
-  await expect(zodPage.getByText('Home')).toBeVisible();
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Setup: Create DM and establish thread
   await helpers.createDirectMessage(zodPage, '~ten');

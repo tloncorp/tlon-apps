@@ -10,7 +10,7 @@ test('opens a channel after creating it with custom permissions', async ({
   await helpers.openGroupSettings(page);
   await page.getByTestId('GroupChannels').getByText('Channels').click();
   await page.getByText('New', { exact: true }).click();
-  await page.getByText('New channel', { exact: true }).click();
+  await page.getByTestId('ActionSheetAction-New channel').click();
   await helpers.fillFormField(page, 'ChannelTitleInput', 'Private chat');
   await page.getByTestId('PrivateChannelToggle').click();
   await page.getByText('Next', { exact: true }).click();
@@ -29,7 +29,7 @@ test('Everyone can see and post by default on channel permissions', async ({
 }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a group with multiple channels so channel details is accessible
   await helpers.createGroup(page);
@@ -97,7 +97,7 @@ test('message actions respect a change to read-only access', async ({
 test('Members row appears in GroupRolesScreen', async ({ zodPage }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group
   await helpers.createGroup(page);
@@ -114,10 +114,9 @@ test('Members row appears in GroupRolesScreen', async ({ zodPage }) => {
     await helpers.navigateBack(page, 1);
   }
 
-  if (await page.getByText('Home').isVisible()) {
-    await expect(page.getByText('Untitled workspace').first()).toBeVisible();
-    await page.getByText('Untitled workspace').first().click();
-    await expect(page.getByText('Untitled workspace').first()).toBeVisible();
+  if (await page.getByTestId('HomeSidebarHeader').isVisible()) {
+    await page.getByTestId('GroupListItem-Untitled workspace-unpinned').click();
+    await expect(page.getByTestId('GroupChannelsHeaderTrigger')).toBeVisible();
   }
 
   // Open group settings and navigate to Roles

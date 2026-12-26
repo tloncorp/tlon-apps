@@ -13,7 +13,7 @@ test('should test comprehensive direct message functionality between ~zod and ~t
   const tenPage = tenSetup.page;
 
   // Assert that we're on the Home page
-  await expect(zodPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // ~zod creates a direct message with ~ten
   await helpers.createDirectMessage(zodPage, '~ten');

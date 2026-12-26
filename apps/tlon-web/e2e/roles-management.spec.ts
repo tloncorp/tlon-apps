@@ -6,7 +6,7 @@ import { test } from './test-fixtures';
 test('should prevent Admin role from being edited', async ({ zodPage }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group
   await helpers.createGroup(page);
@@ -23,10 +23,12 @@ test('should prevent Admin role from being edited', async ({ zodPage }) => {
     await helpers.navigateBack(page, 1);
   }
 
-  if (await page.getByText('Home').isVisible()) {
-    await expect(page.getByText('Untitled workspace').first()).toBeVisible();
-    await page.getByText('Untitled workspace').first().click();
-    await expect(page.getByText('Untitled workspace').first()).toBeVisible();
+  if (await page.getByTestId('HomeSidebarHeader').isVisible()) {
+    await expect(
+      page.getByTestId('GroupListItem-Untitled workspace-unpinned')
+    ).toBeVisible();
+    await page.getByTestId('GroupListItem-Untitled workspace-unpinned').click();
+    await expect(page.getByTestId('GroupChannelsHeaderTrigger')).toBeVisible();
   }
 
   // Open group settings and navigate to Roles
@@ -72,7 +74,7 @@ test('should manage roles lifecycle: create, assign, modify permissions, rename,
 }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group
   await helpers.createGroup(page);
@@ -89,10 +91,12 @@ test('should manage roles lifecycle: create, assign, modify permissions, rename,
     await helpers.navigateBack(page, 1);
   }
 
-  if (await page.getByText('Home').isVisible()) {
-    await expect(page.getByText('Untitled workspace').first()).toBeVisible();
-    await page.getByText('Untitled workspace').first().click();
-    await expect(page.getByText('Untitled workspace').first()).toBeVisible();
+  if (await page.getByTestId('HomeSidebarHeader').isVisible()) {
+    await expect(
+      page.getByTestId('GroupListItem-Untitled workspace-unpinned')
+    ).toBeVisible();
+    await page.getByTestId('GroupListItem-Untitled workspace-unpinned').click();
+    await expect(page.getByTestId('GroupChannelsHeaderTrigger')).toBeVisible();
   }
 
   // Open group settings and navigate to Roles
@@ -269,7 +273,7 @@ test('should persist role permissions after save and reopen', async ({
 }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group
   await helpers.createGroup(page);
@@ -286,10 +290,12 @@ test('should persist role permissions after save and reopen', async ({
     await helpers.navigateBack(page, 1);
   }
 
-  if (await page.getByText('Home').isVisible()) {
-    await expect(page.getByText('Untitled workspace').first()).toBeVisible();
-    await page.getByText('Untitled workspace').first().click();
-    await expect(page.getByText('Untitled workspace').first()).toBeVisible();
+  if (await page.getByTestId('HomeSidebarHeader').isVisible()) {
+    await expect(
+      page.getByTestId('GroupListItem-Untitled workspace-unpinned')
+    ).toBeVisible();
+    await page.getByTestId('GroupListItem-Untitled workspace-unpinned').click();
+    await expect(page.getByTestId('GroupChannelsHeaderTrigger')).toBeVisible();
   }
 
   // Open group settings and create a role

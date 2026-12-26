@@ -34,7 +34,10 @@ export async function navigateToChannel(page: Page, channelName: string) {
   await expect(page.getByTestId(`ChannelListItem-${channelName}`)).toBeVisible({
     timeout: 10000,
   });
-  await page.getByTestId(`ChannelListItem-${channelName}`).click();
+  const row = page.getByTestId(`ChannelListItem-${channelName}`);
+  // Pressing a row that hasn't joined yet joins it, without opening it.
+  await expect(row.getByText('Join', { exact: true })).toBeHidden();
+  await row.click();
   await channelIsLoaded(page);
 }
 
@@ -91,6 +94,9 @@ export async function createGroup(page: Page) {
       timeout: 5000,
     });
   }
+
+  // The workspace list slides shut behind the new workspace.
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeHidden();
 }
 
 /**
@@ -253,7 +259,7 @@ async function clickVisibleTestId(page: Page, testId: string, timeout = 1000) {
       `Expected exactly one visible element for testID "${testId}", found ${count}`
     );
   }
-  await locator.click({ force: true });
+  await locator.click();
   return true;
 }
 
@@ -290,9 +296,11 @@ export async function leaveGroup(page: Page, groupName: string) {
 }
 
 export async function openGroupOptionsSheet(page: Page) {
+  // The open workspace's panel first: a hovered row's trigger goes away with
+  // the workspace list as the workspace opens.
   const clicked = await clickFirstVisibleTestId(page, [
-    'GroupOptionsSheetTrigger',
     'GroupChannelsHeaderTrigger',
+    'GroupOptionsSheetTrigger',
   ]);
   if (!clicked) {
     throw new Error('Could not find a visible group options trigger');
@@ -676,6 +684,23 @@ export async function cleanupExistingGroup(page: Page, groupName?: string) {
 }
 
 /**
+ * Leaves whatever is open for the workspace list. From another tab, Home first
+ * returns to the workspace that was open there, and only then to the list.
+ */
+export async function goHome(page: Page) {
+  const list = page.getByTestId('HomeSidebarHeader');
+  // Only there with a workspace open, whose list may still be sliding shut.
+  const listToggle = page.getByTestId('WorkspaceListToggle');
+  await expect(async () => {
+    if (!(await list.isVisible()) || (await listToggle.isVisible())) {
+      await page.getByTestId('HomeNavIcon').click();
+    }
+    await expect(listToggle).toBeHidden({ timeout: 1000 });
+    await expect(list).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10000 });
+}
+
+/**
  * Navigates back using header back button with fallback logic.
  * NativeStack on web renders all stacked screens in the DOM, so there can be
  * many HeaderBackButton elements. We click the last visible one (the topmost screen).
@@ -939,11 +964,11 @@ export async function createChannel(
   // Click the "New" button in the header
   await page.getByText('New', { exact: true }).click();
 
-  // Click "New channel" from the action sheet (use .first() to avoid strict mode violation)
-  await expect(page.getByText('New channel').first()).toBeVisible({
+  // Click "New channel" from the action sheet, not the workspace panel
+  await expect(page.getByTestId('ActionSheetAction-New channel')).toBeVisible({
     timeout: 5000,
   });
-  await page.getByText('New channel').first().click();
+  await page.getByTestId('ActionSheetAction-New channel').click();
 
   await expect(
     page.getByText('Create a new channel', { exact: true })
@@ -2230,7 +2255,8 @@ export async function editMessageWithCodeBlock(
 }
 
 /**
- * Verifies message preview on Home screen
+ * Verifies the open chat's message preview in the chat list. A workspace puts
+ * the list away, so it is opened for the check and closed again.
  */
 export async function verifyMessagePreview(
   page: Page,
@@ -2238,16 +2264,18 @@ export async function verifyMessagePreview(
   isDM = false,
   channelTitle: string
 ) {
-  await page.waitForTimeout(500);
-  if (!isDM) {
+  if (isDM) {
     await expect(
       page.getByTestId(`ChannelListItem-${channelTitle}`).getByText(messageText)
     ).toBeVisible({ timeout: 15000 });
-  } else {
-    await expect(
-      page.getByTestId(`ChannelListItem-${channelTitle}`).getByText(messageText)
-    ).toBeVisible({ timeout: 15000 });
+    return;
   }
+  await page.getByLabel('Show workspaces').click();
+  await expect(
+    page.getByTestId('HomeSidebarChatScroller').getByText(messageText)
+  ).toBeVisible({ timeout: 15000 });
+  await page.getByLabel('Hide workspaces').click();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeHidden();
 }
 
 /**
@@ -2455,7 +2483,7 @@ export async function verifyNavigation(
   // Check if we ended up on an unexpected page
   if (expectedNotVisible) {
     const unexpectedVisible = await page
-      .getByText(expectedNotVisible)
+      .getByTestId(expectedNotVisible)
       .isVisible()
       .catch(() => false);
     if (unexpectedVisible && fallbackAction) {
