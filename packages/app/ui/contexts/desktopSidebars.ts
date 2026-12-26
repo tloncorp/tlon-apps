@@ -14,16 +14,3 @@ export const useDesktopSidebarsWidth = () =>
 
 export const DesktopSidebarsWidthProvider =
   DesktopSidebarsWidthContext.Provider;
-
-/**
- * The workspace whose visitor reopened the chat list over it. Opening a
- * workspace closes the list, so it is open only for the one it was asked for in.
- */
-const ReopenedChatListContext = createContext<{
-  reopenedFor: string | null;
-  setReopenedFor: (groupId: string | null) => void;
-}>({ reopenedFor: null, setReopenedFor: () => {} });
-
-export const useReopenedChatList = () => useContext(ReopenedChatListContext);
-
-export const ReopenedChatListProvider = ReopenedChatListContext.Provider;

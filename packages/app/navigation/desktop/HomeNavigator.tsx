@@ -5,7 +5,7 @@ import {
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { isEqual } from 'lodash';
-import { memo, useCallback, useEffect } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import type { ViewStyle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import {
@@ -49,10 +49,7 @@ import {
   DESKTOP_WORKSPACE_PANEL_WIDTH,
   useGlobalSearch,
 } from '../../ui';
-import {
-  DesktopSidebarsWidthProvider,
-  useReopenedChatList,
-} from '../../ui/contexts/desktopSidebars';
+import { DesktopSidebarsWidthProvider } from '../../ui/contexts/desktopSidebars';
 import {
   getDesktopGroupInvitePreviewProps,
   getHomeRouteFocus,
@@ -61,9 +58,9 @@ import { DesktopChannelStackParamList, HomeDrawerParamList } from '../types';
 import { mediaViewerScreenOptions } from '../utils';
 import { HomeSidebar } from './HomeSidebar';
 import {
-  type SidebarSlide,
   getSidebarSlide,
   slideStyle,
+  slideWidth,
   usePresentUntilClosed,
 } from './sidebarSlide';
 
@@ -80,8 +77,7 @@ type HomeRoute = Parameters<typeof getHomeRouteFocus>[0];
  * icons until it is reopened, which in a window with no room for both puts the
  * panel away.
  */
-function useHomeSidebars() {
-  const { reopenedFor } = useReopenedChatList();
+function useHomeSidebars(reopenedFor: string | null) {
   const fitsBoth =
     useWindowDimensions().width >= BOTH_SIDEBARS_MIN_WINDOW_WIDTH;
 
@@ -111,7 +107,10 @@ export const HomeNavigator = () => {
   const { setLastOpenTab } = useGlobalSearch();
   const backgroundColor = getVariableValue(theme.background);
   const slideMs = useReducedMotion() ? 0 : SIDEBAR_SLIDE_MS;
-  const getSidebars = useHomeSidebars();
+  // The workspace the list was reopened over. Opening a workspace closes the
+  // list, so it is open only for the one it was asked for in.
+  const [reopenedFor, setReopenedFor] = useState<string | null>(null);
+  const getSidebars = useHomeSidebars(reopenedFor);
 
   useEffect(() => {
     setLastOpenTab('Home');
@@ -124,6 +123,7 @@ export const HomeNavigator = () => {
           {...props}
           open={getSidebars(props.state.routes[props.state.index]).showsList}
           slideMs={slideMs}
+          onReopenList={setReopenedFor}
         />
       )}
       initialRouteName="ChatList"
@@ -147,9 +147,10 @@ export const HomeNavigator = () => {
           drawerStyle: {
             width: getSidebars(route).listWidth,
             backgroundColor,
-            // DrawerContent draws it.
+            // HomeSidebar draws it, and reaches past the drawer on hover.
             borderRightWidth: 0,
-            ...slideWidth(
+            ...slideStyle(
+              'width',
               getSidebarSlide(slideMs, !getSidebars(route).showsList)
             ),
           },
@@ -178,29 +179,24 @@ export const HomeNavigator = () => {
 type SlidingProps = { open: boolean; slideMs: number };
 
 const DrawerContent = memo(
-  ({ state, open, slideMs }: DrawerContentComponentProps & SlidingProps) => {
+  ({
+    state,
+    open,
+    slideMs,
+    onReopenList,
+  }: DrawerContentComponentProps &
+    SlidingProps & { onReopenList: (groupId: string | null) => void }) => {
     const focusedRoute = state.routes[state.index];
     const { groupId, channelId } = getHomeRouteFocus(focusedRoute);
     return (
-      <>
-        <HomeSidebar
-          focusedGroupId={groupId}
-          focusedChannelId={channelId}
-          showsList={open}
-          slideMs={slideMs}
-          {...getDesktopGroupInvitePreviewProps(focusedRoute.params)}
-        />
-        {/* Over the lists that slide past it. */}
-        <View
-          position="absolute"
-          top={0}
-          bottom={0}
-          right={0}
-          width={1}
-          backgroundColor="$border"
-          pointerEvents="none"
-        />
-      </>
+      <HomeSidebar
+        focusedGroupId={groupId}
+        focusedChannelId={channelId}
+        showsList={open}
+        onReopenList={onReopenList}
+        slideMs={slideMs}
+        {...getDesktopGroupInvitePreviewProps(focusedRoute.params)}
+      />
     );
   },
   isEqual
@@ -249,14 +245,6 @@ const WorkspacePanel = memo(
 );
 
 WorkspacePanel.displayName = 'WorkspacePanel';
-
-/** Clipped, not hidden: focusing something inside can scroll a hidden overflow. */
-function slideWidth(slide: SidebarSlide) {
-  return {
-    overflow: 'clip',
-    ...slideStyle('width', slide),
-  } as unknown as ViewStyle;
-}
 
 const MainStackNavigator = createNativeStackNavigator();
 

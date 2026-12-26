@@ -3,7 +3,7 @@ import { markInvitesRead, reportBackgroundFailure } from '@tloncorp/api';
 import { AnalyticsEvent, createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
-import { Text } from '@tloncorp/ui';
+import { HEADER_HEIGHT, Text } from '@tloncorp/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { TLON_EMPLOYEE_GROUP } from '../../constants';
@@ -41,12 +41,12 @@ import {
   XStack,
 } from '../../ui';
 import { SplashModal } from '../../ui/components/Wayfinding/SplashModal';
-import { useReopenedChatList } from '../../ui/contexts/desktopSidebars';
 import { identifyTlonEmployee } from '../../utils/posthog';
 import { useOpenUniversalSearch, useRootNavigation } from '../utils';
 import {
   getSidebarSlide,
   slideStyle,
+  slideWidth,
   usePresentUntilClosed,
 } from './sidebarSlide';
 
@@ -59,6 +59,8 @@ interface Props {
   focusedGroupId?: string;
   /** The whole list, rather than the rail of workspace icons. */
   showsList: boolean;
+  /** Shows the list over the given workspace, or over none. */
+  onReopenList: (groupId: string | null) => void;
   slideMs: number;
 }
 
@@ -69,6 +71,7 @@ export const HomeSidebar = memo(
     focusedChannelId,
     focusedGroupId,
     showsList,
+    onReopenList,
     slideMs,
   }: Props) => {
     const [inviteSheetGroup, setInviteSheetGroup] = useState<string | null>();
@@ -185,13 +188,13 @@ export const HomeSidebar = memo(
     const resolvedChats = useResolvedChats(chats);
     const { navigateToGroup, navigateToChannel } = useRootNavigation();
 
-    const { setReopenedFor } = useReopenedChatList();
-
+    const [isHovered, setIsHovered] = useState(false);
     const createChatSheetRef = useRef<CreateChatSheetMethods | null>(null);
     const onPressChat = useCallback(
       async (item: db.Chat) => {
         if (!item.isPending) {
-          setReopenedFor(null);
+          onReopenList(null);
+          setIsHovered(false);
         }
         if (item.type === 'group') {
           if (item.isPending) {
@@ -205,7 +208,7 @@ export const HomeSidebar = memo(
           navigateToChannel(item.channel);
         }
       },
-      [navigateToGroup, navigateToChannel, setReopenedFor]
+      [navigateToGroup, navigateToChannel, onReopenList]
     );
 
     const isFocused = useIsFocused();
@@ -308,9 +311,13 @@ export const HomeSidebar = memo(
       activeTab: 'home',
     });
 
+    // Hovering the rail's button slides the list out over the workspace;
+    // pressing it makes room for the list instead.
+    const isPeeking = isHovered && !showsList;
+    const isListOut = showsList || isPeeking;
     const slide = getSidebarSlide(slideMs, !showsList);
-    const isListMounted = usePresentUntilClosed(showsList, slide);
-    const isRailMounted = usePresentUntilClosed(!showsList, slide);
+    const isListMounted = usePresentUntilClosed(isListOut, slide);
+    const isRailMounted = usePresentUntilClosed(!isListOut, slide);
 
     useInviteParam();
 
@@ -326,14 +333,34 @@ export const HomeSidebar = memo(
           focusedChannelId={focusedChannelId}
           focusedGroupId={focusedGroupId}
         >
-          <View userSelect="none" flex={1} position="relative">
+          <View
+            userSelect="none"
+            position="absolute"
+            top={0}
+            bottom={0}
+            left={0}
+            width={
+              isListOut ? DESKTOP_SIDEBAR_WIDTH : DESKTOP_WORKSPACE_RAIL_WIDTH
+            }
+            backgroundColor="$background"
+            {...(isPeeking && {
+              shadowColor: '$black',
+              shadowOpacity: 0.05,
+              shadowRadius: 10,
+              shadowOffset: { width: 2, height: 0 },
+            })}
+            style={slideWidth(slide)}
+            onMouseLeave={() => setIsHovered(false)}
+          >
             {/* The list and the rail are one strip that slides under the
                 sidebar's edge: as one leaves, the other follows it in. */}
             <XStack
               position="absolute"
               top={0}
               bottom={0}
-              left={showsList ? 0 : -DESKTOP_SIDEBAR_WIDTH}
+              // Keeps the list header's own zIndex below the button.
+              zIndex={0}
+              left={isListOut ? 0 : -DESKTOP_SIDEBAR_WIDTH}
               style={slideStyle('left', slide)}
             >
               <View width={DESKTOP_SIDEBAR_WIDTH}>
@@ -407,6 +434,44 @@ export const HomeSidebar = memo(
                 ) : null}
               </View>
             </XStack>
+            {/* Over the strip, so that it stays put under the pointer. */}
+            {focusedGroupId ? (
+              <View
+                position="absolute"
+                top={0}
+                left={0}
+                width={DESKTOP_WORKSPACE_RAIL_WIDTH}
+                height={HEADER_HEIGHT}
+                zIndex={1}
+                alignItems="center"
+                justifyContent="center"
+                pointerEvents="box-none"
+              >
+                <View onMouseEnter={() => setIsHovered(true)}>
+                  <ScreenHeader.IconButton
+                    type="LeftSidebar"
+                    aria-label={
+                      showsList ? 'Hide workspaces' : 'Show workspaces'
+                    }
+                    onPress={() => {
+                      onReopenList(showsList ? null : focusedGroupId);
+                      setIsHovered(false);
+                    }}
+                    testID="WorkspaceListToggle"
+                  />
+                </View>
+              </View>
+            ) : null}
+            <View
+              position="absolute"
+              top={0}
+              bottom={0}
+              right={0}
+              width={1}
+              zIndex={1}
+              backgroundColor="$border"
+              pointerEvents="none"
+            />
             <GroupPreviewSheet
               open={groupPreviewSheetOpen}
               onOpenChange={handleGroupPreviewSheetOpenChange}

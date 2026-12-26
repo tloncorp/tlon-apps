@@ -70,10 +70,8 @@ export default function NavIcon({
   onPress,
   backgroundColor,
   shouldShowUnreads = true,
-  label,
 }: {
   testID?: string;
-  label?: string;
   type: IconType;
   activeType?: IconType;
   /** Shown in place of the glyph, which remains the fallback. */
@@ -102,7 +100,6 @@ export default function NavIcon({
   return (
     <Pressable
       testID={testID}
-      aria-label={label}
       alignItems="center"
       onPress={onPress}
       borderRadius="$s"

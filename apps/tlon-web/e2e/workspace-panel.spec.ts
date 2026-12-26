@@ -34,6 +34,22 @@ test('a workspace puts its panel on the right and swaps the list for a rail', as
   await toggle(page).click();
   await expect(workspaceList(page)).not.toBeVisible();
 
+  // Hovering an icon names its workspace.
+  await railIcon(page).hover();
+  await expect(page.getByTestId('WorkspaceRailTooltip')).toHaveText(
+    'Untitled workspace'
+  );
+
+  // Hovering the button shows the list over the workspace, which stays put.
+  const messageInput = page.getByTestId('MessageInput');
+  const beforeHover = await messageInput.boundingBox();
+  await toggle(page).hover();
+  await expect(workspaceRow(page)).toBeVisible();
+  await expect(railIcon(page)).not.toBeVisible();
+  expect(await messageInput.boundingBox()).toEqual(beforeHover);
+  await messageInput.hover();
+  await expect(workspaceList(page)).not.toBeVisible();
+
   // The rail's icon returns to the workspace's chat.
   await page.getByTestId('GroupChannelsSearch').click();
   await expect(page.getByTestId('MessageInput')).not.toBeVisible();

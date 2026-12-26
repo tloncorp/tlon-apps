@@ -50,3 +50,11 @@ export function usePresentUntilClosed(
   }, [delayMs, durationMs, open]);
   return open || isPresent;
 }
+
+/** Clipped, not hidden: focusing something inside can scroll a hidden overflow. */
+export function slideWidth(slide: SidebarSlide) {
+  return {
+    overflow: 'clip',
+    ...slideStyle('width', slide),
+  } as unknown as ViewStyle;
+}

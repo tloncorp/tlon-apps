@@ -1,8 +1,8 @@
 import { FlashList, FlashListRef } from '@shopify/flash-list';
 import * as db from '@tloncorp/shared/db';
-import { Pressable } from '@tloncorp/ui';
-import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
-import { View } from 'tamagui';
+import { HEADER_HEIGHT, Pressable, Text } from '@tloncorp/ui';
+import { type ReactNode, memo, useCallback, useMemo, useRef } from 'react';
+import { Tooltip, View } from 'tamagui';
 
 import type { SectionedChatData } from '../../hooks/useFilteredChats';
 import { useNavigation } from '../../ui';
@@ -64,18 +64,59 @@ export function WorkspaceRail({
   );
 
   return (
-    <FlashList
-      ref={listRef}
-      data={items}
-      keyExtractor={keyExtractor}
-      getItemType={getItemType}
-      renderItem={renderItem}
-      onLoad={showFocused}
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ padding: 6 }}
-      maintainVisibleContentPosition={{ disabled: true }}
-      testID="WorkspaceRail"
-    />
+    <>
+      {/* The sidebar's button sits here. */}
+      <View height={HEADER_HEIGHT} />
+      <View flex={1}>
+        <FlashList
+          ref={listRef}
+          data={items}
+          keyExtractor={keyExtractor}
+          getItemType={getItemType}
+          renderItem={renderItem}
+          onLoad={showFocused}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 6, paddingBottom: 6 }}
+          maintainVisibleContentPosition={{ disabled: true }}
+          testID="WorkspaceRail"
+        />
+      </View>
+    </>
+  );
+}
+
+function RailTooltip({
+  label,
+  disabled,
+  children,
+}: {
+  label: string;
+  disabled: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip
+      placement="right"
+      delay={{ open: 150, close: 0 }}
+      offset={8}
+      open={disabled ? false : undefined}
+    >
+      <Tooltip.Trigger>{children}</Tooltip.Trigger>
+      <Tooltip.Content
+        paddingVertical="$s"
+        paddingHorizontal="$m"
+        maxWidth={260}
+        backgroundColor="$background"
+        borderWidth={1}
+        borderColor="$border"
+        borderRadius="$s"
+        testID="WorkspaceRailTooltip"
+      >
+        <Text size="$label/m" numberOfLines={1}>
+          {label}
+        </Text>
+      </Tooltip.Content>
+    </Tooltip>
   );
 }
 
@@ -97,39 +138,36 @@ const RailIcon = memo(function RailIcon({
   });
   const handlePress = useCallback(() => onPress(chat), [chat, onPress]);
 
-  // Names the icon on hover. `View` has no `title` prop.
-  useEffect(() => {
-    containerRef.current?.setAttribute('title', title);
-  }, [containerRef, title]);
-
   return (
     <View ref={containerRef}>
-      <Pressable
-        padding={6}
-        borderRadius="$l"
-        backgroundColor={isFocused ? '$shadow' : undefined}
-        hoverStyle={{
-          backgroundColor: isFocused ? '$shadow' : '$secondaryBackground',
-        }}
-        onPress={open ? undefined : handlePress}
-        aria-label={title}
-        testID={`WorkspaceRailIcon-${title}`}
-      >
-        <GroupAvatar
-          model={group}
-          memberCount={group.memberCount ?? undefined}
-        />
-        {open ? (
-          // The menu's anchor: its trigger has no room here.
-          <View position="absolute" right={0} top="$2xl" opacity={0}>
-            <ChatOptionsSheet
-              open={open}
-              onOpenChange={onOpenChange}
-              chat={{ type: 'group', id: group.id }}
-            />
-          </View>
-        ) : null}
-      </Pressable>
+      <RailTooltip label={title} disabled={open}>
+        <Pressable
+          padding={6}
+          borderRadius="$l"
+          backgroundColor={isFocused ? '$shadow' : undefined}
+          hoverStyle={{
+            backgroundColor: isFocused ? '$shadow' : '$secondaryBackground',
+          }}
+          onPress={open ? undefined : handlePress}
+          aria-label={title}
+          testID={`WorkspaceRailIcon-${title}`}
+        >
+          <GroupAvatar
+            model={group}
+            memberCount={group.memberCount ?? undefined}
+          />
+          {open ? (
+            // The menu's anchor: its trigger has no room here.
+            <View position="absolute" right={0} top="$2xl" opacity={0}>
+              <ChatOptionsSheet
+                open={open}
+                onOpenChange={onOpenChange}
+                chat={{ type: 'group', id: group.id }}
+              />
+            </View>
+          ) : null}
+        </Pressable>
+      </RailTooltip>
     </View>
   );
 });
