@@ -1,8 +1,10 @@
+import { isTauri } from '@tauri-apps/api/core';
 import { useIsWindowNarrow } from '@tloncorp/ui';
 import { useMemo } from 'react';
 import { Alert } from 'react-native';
 import { View, isWeb } from 'tamagui';
 
+import { confirmWeb } from '../../platform/confirmWeb';
 import { useContactName } from './ContactNameV2';
 import { ScreenHeader } from './ScreenHeader';
 import {
@@ -137,6 +139,10 @@ function useSettingsSections(
 
   return useMemo(() => {
     const handleLogoutPressed = () => {
+      if (isTauri() && onLogoutPressed) {
+        confirmWeb('Are you sure you want to log out?', onLogoutPressed);
+        return;
+      }
       Alert.alert('Log out from Sato', 'Are you sure you want to log out?', [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -350,7 +356,7 @@ function useSettingsSections(
         rows: [...accountRows, ...preferenceRows, ...aboutRows],
       },
     ];
-    if (!isWeb) {
+    if (!isWeb || (isTauri() && onLogoutPressed)) {
       sections.push({
         key: 'logout',
         rows: [

@@ -1015,7 +1015,7 @@ function attributeOf(
  * inline frames, or nests one `srcdoc` in another deeper than
  * MAX_NESTED_DOCUMENTS, which are not read; the viewer offers Open instead.
  * The file is read as a frame that runs scripts, or one that does not
- * (`scripting: false`, under Electron), reads it.
+ * (`scripting: false`, in the desktop app), reads it.
  */
 export function htmlPreviewReadable(
   html: string,
@@ -1101,7 +1101,7 @@ function framesReadable(
  * `<svg>`'s own, which is a tooltip -- its text with ASCII whitespace
  * collapsed, the way `document.title` reads it. Undefined when the file has
  * none, it is blank, or the file cannot be read (htmlPreviewReadable). In a
- * frame that runs no scripts (`scripting: false`, under Electron), a
+ * frame that runs no scripts (`scripting: false`, in the desktop app), a
  * `<noscript>` holds markup, and a title in it counts.
  */
 export function htmlPreviewTitle(
@@ -1153,7 +1153,7 @@ export function bucketFileViewerHeading(
 /**
  * Whose scripts a preview runs: the file's and ours (`all`: once the reader
  * asks), ours alone (`ours`: on web, iOS and Android until then), or none
- * (`none`: under Electron). A file's script waits for the reader everywhere
+ * (`none`: in the desktop app). A file's script waits for the reader everywhere
  * it can run (BucketFileViewer): on web it runs on the app's own thread,
  * where a loop that never ends would freeze the whole tab; on iOS and
  * Android it can post to the WebView's message bridge as often as it likes,
@@ -1179,13 +1179,10 @@ export type HtmlPreviewScripts = 'all' | 'ours' | 'none';
  * (htmlPreviewDocument), and the shell, which may open windows, opens it once
  * it has checked that the reader really tapped (htmlPreviewShell).
  *
- * Under Electron neither frame runs a script, so nothing in the file can
+ * In the desktop app neither frame runs a script, so nothing in the file can
  * click for the reader, and its own frame may open windows: a link the reader
  * clicks opens as a popup, which the desktop shell sends to the system
- * browser. The desktop shell starts its window with `webSecurity: false`
- * (apps/tlon-desktop/src/main/index.ts), which grants every document in it
- * universal access, so there the opaque origin would not keep a script in
- * the file out of the app's window.
+ * browser. Files never need access to the desktop command bridge.
  */
 export function htmlPreviewSandboxes({
   scripts,
@@ -1541,9 +1538,8 @@ function authoredPolicy(element: ParsedElement): AuthoredPolicy | undefined {
  * The base an element resolves addresses against: the base set when the
  * parser made it (baseReached), or `inherited` without one -- or where a
  * `base-uri` the file's own policies had set by the time the parser made the
- * base refuses its address in both engines, as with 'none'. Read for
- * Electron's Chromium alone (`selfMatchesWeb` false), a 'self' there allows
- * no web base (sourceMatches).
+ * base refuses its address in both engines, as with 'none'. When settling
+ * desktop links (`selfMatchesWeb` false), 'self' never grants a web base.
  */
 function baseResolver(
   document: ParsedDocument,
@@ -1669,8 +1665,8 @@ const HOST_SOURCE =
  * as both were measured: `*` matches web addresses; a scheme its own and,
  * upgraded, `http:` an https one; 'self' an https one (WebKit, from a
  * srcdoc document), where Chromium matches it only against the origin the
- * frames descend from, the app's own, which on desktop is a `file:` page no
- * web address shares (`selfMatchesWeb` false); a host source an https
+ * frames descend from, the app's own. Desktop links are settled against
+ * the local app origin (`selfMatchesWeb` false). A host source matches an https
  * address on that host (or under `*.` it, below), with or without a scheme,
  * on its default port or one the source names (443 or `*`), and under its
  * path -- a prefix ending in `/`, or else the whole path, case and all.
@@ -1745,7 +1741,7 @@ function allowsEvaluation(list: string[] | undefined): boolean {
  * to run; the preview reads neither file (htmlPreviewReadable).
  *
  * Each document is read as a frame that runs scripts reads it, and a select
- * as WebKit and Electron's Chromium read it, holding scripts but dropping
+ * as WebKit and Chromium read it, holding scripts but dropping
  * most other tags.
  */
 export function htmlPreviewHasScripts(
@@ -1892,8 +1888,7 @@ const SCRIPT_CDNS = `${PREVIEW_CDNS} https://cdn.tailwindcss.com https://code.jq
  * Nothing may load from the reader's ship, nor from anywhere a page's author
  * controls. On web the frame sits on the ship's own page and the ship's
  * cookie is `SameSite=None`, so a request from the frame to the ship goes out
- * with the reader's session; under Electron the desktop shell attaches the
- * cookie to every request for the ship's address; on Android every WebView
+ * with the reader's session. On Android every WebView
  * shares the cookie jar React Native's networking keeps it in. Urbit logs out
  * on a GET to `/~/logout`, so a page whose `<img>` pointed there would sign
  * the reader out just by being opened, and any other GET on the ship would go
@@ -2522,7 +2517,7 @@ function withoutAttributes(attributes: string, names: Set<string>): string {
 /**
  * A document's `<base href>` elements, in tree order: the HTML ones the
  * parser makes the document's -- not one in a template, an svg or math, nor,
- * as Electron's parser drops it, one in a select. The first sets the
+ * as the desktop webview drops it, one in a select. The first sets the
  * document's base.
  */
 function baseElements(document: ParsedDocument): ParsedElement[] {
@@ -2670,20 +2665,19 @@ function relWithoutHints(rel: string | undefined): string[] | undefined {
  * an ordinary template never loads. Markup that holds neither
  * (MAY_NEED_REWRITE) is left unread.
  *
- * With `settle` (under Electron, where no script runs), every link as well
+ * With `settle` (in the desktop app, where no script runs), every link as well
  * -- an HTML or SVG `<a>`, an HTML `<area>`, and any MathML element with an
  * `href`, which WebKit follows -- made safe to follow with no script
- * running. A link Electron's parser reads otherwise than parse5 still opens
+ * running. A link the webview reads differently from parse5 still opens
  * only through the desktop shell's window-open handler, which hands the
- * system browser web, mail and phone addresses alone, and there a relative
- * address resolves against the app's `file:` one.
+ * system browser web, mail and phone addresses alone.
  *
  * Its own frame opens a link as a popup that escapes the sandbox, with no
  * script of ours to check where it goes, so each link is settled here
  * (settledLink), and an address it keeps is an absolute one computed here.
  * Left to the browser, a relative one -- `help.html`, `https:/path`, or one
  * under a `<base>` the browser does not use -- would resolve against the
- * app's own address, the reader's ship.
+ * app's own address.
  *
  * - A web, mail or phone link is aimed at `_blank`, whatever its target was:
  *   one aimed at the frame itself would be refused by the shell's
@@ -2725,7 +2719,7 @@ function rewrittenMarkup(
       ? parsedHtml(html, false)
       : parseHtml(html, scripting, { locations: true });
   if (!parsed) return null;
-  // Electron's Chromium judges the file's base-uri, so its 'self' too.
+  // A desktop link must not resolve 'self' to a remote site.
   const baseFor = settle
     ? baseResolver(parsed.document, inherited, inheritedPolicies, false)
     : undefined;
@@ -2843,8 +2837,8 @@ function rewrittenMarkup(
  * the held policy, under which only scripts carrying `nonce` run, and our
  * script carries it: the file is parsed by the browser as it is, and our
  * script handles its links by what the browser made of them, as when its
- * scripts run. In a frame that runs no scripts (`scripts: 'none'`, under
- * Electron) our script would be inert, so it is left out, and every link in
+ * scripts run. In a frame that runs no scripts (`scripts: 'none'`, in
+ * the desktop app) our script would be inert, so it is left out, and every link in
  * the markup is settled instead (rewrittenMarkup): a link the reader clicks
  * becomes a popup, which the desktop shell opens in the system browser, and
  * only for a web, mail or phone address. In every mode the markup's resource

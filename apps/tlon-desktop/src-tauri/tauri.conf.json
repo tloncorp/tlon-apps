@@ -1,0 +1,48 @@
+{
+  "$schema": "../../../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Tlon Messenger",
+  "identifier": "io.tlon.desktop",
+  "version": "../package.json",
+  "build": {
+    "devUrl": "http://localhost:1420",
+    "beforeDevCommand": "pnpm run dev:web",
+    "frontendDist": "../../tlon-web/dist-desktop",
+    "beforeBuildCommand": "pnpm run build:web"
+  },
+  "app": {
+    "windows": [
+      {
+        "create": false,
+        "label": "main",
+        "title": "Tlon Messenger",
+        "width": 1200,
+        "height": 800,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "main",
+          "windows": ["main"],
+          "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "notification:allow-is-permission-granted"]
+        }
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "appimage", "dmg"],
+    "category": "SocialNetworking",
+    "linux": { "appimage": { "bundleMediaFramework": true } },
+    "macOS": { "minimumSystemVersion": "13.3" },
+    "icon": [
+      "../resources/icons/png/32x32.png",
+      "../resources/icons/png/128x128.png",
+      "../resources/icons/png/256x256.png",
+      "../resources/icons/png/512x512.png",
+      "../resources/icons/mac/icon.icns",
+      "../resources/icons/win/icon.ico"
+    ]
+  }
+}

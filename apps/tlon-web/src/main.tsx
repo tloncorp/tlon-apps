@@ -17,10 +17,10 @@ import './sentry-init';
 // This is a temporary fix until we can figure out why this is happening.
 // This was most likely caused by a recent dependency change.
 import regeneratorRuntime from '@babel/runtime/regenerator';
+import { isTauri } from '@tauri-apps/api/core';
 import { connectWebDb } from '@tloncorp/app/lib/webDbConnection';
 import { createRoot } from 'react-dom/client';
 
-import { isElectron } from './electron-bridge';
 import './styles/index.css';
 
 window.regeneratorRuntime = regeneratorRuntime;
@@ -28,7 +28,7 @@ window.regeneratorRuntime = regeneratorRuntime;
 async function start() {
   // Start the SQLite download before evaluating the store and screens.
   const connection =
-    !isElectron() && typeof Worker !== 'undefined'
+    !isTauri() && typeof Worker !== 'undefined'
       ? connectWebDb(true)
       : undefined;
   const { setupDb } = await import('./bootstrap');
@@ -45,7 +45,7 @@ async function start() {
     window.our = '~finned-palmer';
   }
 
-  window.our = `~${window.ship}`;
+  if (!isTauri()) window.our = `~${window.ship}`;
 
   const container = document.getElementById('app') as HTMLElement;
   // Strict mode breaks react-navigation on web.

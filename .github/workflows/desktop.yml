@@ -1,0 +1,142 @@
+name: Tlon Desktop
+
+on:
+  pull_request:
+    paths:
+      - 'apps/tlon-desktop/**'
+      - '.github/workflows/desktop.yml'
+  push:
+    tags:
+      - 'desktop-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: apps/tlon-desktop/src-tauri
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install WebKitGTK and D-Bus headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libdbus-1-dev
+      - run: cargo fmt --check
+      - run: cargo test --locked
+
+  build:
+    if: github.event_name == 'push'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: mac-universal
+            args: --target universal-apple-darwin --bundles app,dmg
+            installer: universal-apple-darwin/release/bundle/dmg/*.dmg
+            extension: dmg
+          - os: windows-latest
+            name: win-x64
+            args: --bundles nsis
+            installer: release/bundle/nsis/*.exe
+            extension: exe
+          - os: ubuntu-22.04
+            name: linux
+            args: --bundles appimage
+            installer: release/bundle/appimage/*.AppImage
+            extension: AppImage
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Verify tag matches the desktop version
+        shell: bash
+        run: |
+          version=$(node -p "require('./apps/tlon-desktop/package.json').version")
+          if [[ "$GITHUB_REF_NAME" != "desktop-v$version" ]]; then
+            echo "Expected tag desktop-v$version, got $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Use Git Bash for pnpm scripts
+        if: runner.os == 'Windows'
+        shell: bash
+        run: echo "TLON_SHELL=$(cygpath -w /bin/bash.exe)" >> "$GITHUB_ENV"
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
+      - name: Install Rust targets for the universal binary
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build:packages
+
+      - name: Import Developer ID certificate
+        if: runner.os == 'macOS'
+        uses: apple-actions/import-codesign-certs@8f3fb608891dd2244cdab3d69cd68c0d37a7fe93 # v2
+        with:
+          p12-file-base64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          p12-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      - name: Select Developer ID signing identity
+        if: runner.os == 'macOS'
+        run: |
+          identity=$(security find-identity -v -p codesigning | awk -F'"' '/"Developer ID Application:/ {print $2; exit}')
+          test -n "$identity"
+          echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+
+      - name: Build installer
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_ID_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+        run: pnpm --filter tlon-desktop build ${{ matrix.args }}
+      - name: Verify notarization
+        if: runner.os == 'macOS'
+        run: xcrun stapler validate apps/tlon-desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app
+
+      - name: Stage installer
+        shell: bash
+        run: |
+          mkdir artifacts
+          cp apps/tlon-desktop/src-tauri/target/${{ matrix.installer }} "artifacts/tlon-messenger-${{ matrix.name }}-$VERSION.${{ matrix.extension }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tlon-messenger-${{ matrix.name }}
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 5
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          name: Tlon Messenger (${{ github.ref_name }})
+          files: |
+            artifacts/*.dmg
+            artifacts/*.exe
+            artifacts/*.AppImage
+          fail_on_unmatched_files: true
+          generate_release_notes: true

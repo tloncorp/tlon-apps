@@ -147,7 +147,9 @@ export function configureUrbitClient({
   shipUrl,
   authType,
   onAuthFailure,
+  fetchFn = apiFetch,
 }: {
+  fetchFn?: typeof fetch;
   ship: string;
   shipUrl: string;
   authType: 'self' | 'hosted';
@@ -157,7 +159,7 @@ export function configureUrbitClient({
     shipName: ship,
     shipUrl: shipUrl,
     verbose: ENABLED_LOGGERS.includes('urbit'),
-    fetchFn: apiFetch,
+    fetchFn,
     onQuitOrReset: (cause, relevantSubscription) => {
       const discontinuityParams =
         cause === 'subscriptionQuit'
@@ -248,16 +250,12 @@ export function configureUrbitClient({
 export function useConfigureUrbitClient() {
   const shipInfo = useShip();
   const { ship, shipUrl, authType } = shipInfo;
-  const runResetDb = useCallback(() => {
-    resetDb();
-  }, []);
-  const logout = useHandleLogout({
-    resetDb: runResetDb,
-  });
+  const logout = useHandleLogout({ resetDb });
 
   return useCallback(
     (params?: Partial<ClientParams>) => {
       configureUrbitClient({
+        fetchFn: params?.fetchFn,
         ship: params?.shipName ?? ship ?? '',
         shipUrl: params?.shipUrl ?? shipUrl ?? '',
         authType,
