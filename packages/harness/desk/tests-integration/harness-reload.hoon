@@ -3,6 +3,7 @@
 /+  *test-agent, notes=harness-notes
 /=  head  /app/harness
 /=  up  /tests/harness-upgrade
+/=  observed  /tests/harness-observe
 |%
 ::  Existing agents are live, but their new endpoints are not loaded yet.
 ::  A data scry during reload must fail rather than be silently stubbed.
@@ -117,6 +118,36 @@
 ::  corpus update does, its parked runner job included.
 ++  test-the-model-settings-update-keeps-populated-state
   (expect-populated-reload !>(populated-1:up) expected-4:up)
+::  A load that converts a save from before tag 13 reports its count once,
+::  at the first event that may log; a load of a current save reports none.
+++  test-a-converting-load-reports-its-count-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  stale  (configured:up (pinned-to:up openai-url:up &))
+  =/  saved  (saved-12:up ~[['stale' ~[stale]]])
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.11.15)))
+  ;<  ~  bind:m  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
+  ;<  loaded=(list card)  bind:m  (do-load head `!>(saved))
+  ;<  first=(list card)  bind:m  bound
+  ;<  second=(list card)  bind:m  bound
+  ;<  current=vase  bind:m  get-save
+  ;<  reloaded=(list card)  bind:m  (do-load head `current)
+  ;<  after=(list card)  bind:m  bound
+  ;<  ~  bind:m  (ex-equal !>((counts loaded)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((counts first)) !>(~[[%n '1']]))
+  ;<  ~  bind:m  (ex-equal !>((counts second)) !>(~))
+  (ex-equal !>((counts (weld reloaded after))) !>(~))
+::  A settled event that changes nothing.
+++  bound
+  (do-arvo /eyre/connect [%eyre %bound & [~ /harness-api]])
+++  counts
+  |=  cards=(list card)
+  ^-  (list json)
+  %+  murn  (told:observed cards)
+  |=  [name=@t fields=(map @t json)]
+  ?.  =('harness.zdr.cleared' name)  ~
+  (~(get by fields) 'conversations')
 ++  expect-populated-reload
   |=  [saved=vase e=current-state]
   %-  eval-mare

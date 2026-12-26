@@ -715,6 +715,11 @@ schedules or a committed restore. It counts active and already due jobs, includi
 reminders. `default_preflight_passed` records the same local check on the
 ship defaults as the heartbeat's `provider_configured`. OpenRouter can pass
 this check without a key. A run can also select a different credential.
+`harness.zdr.cleared` follows the load that converts a save from before tag
+13, at the first event after it that may log, even when its `conversations`
+count is zero: the conversations whose newest settings no longer require zero
+data retention by their own setting. It is not saved, so like other telemetry
+it is best-effort: a second reload before it is sent loses it.
 
 Follow the trace ID into Tempo for credential diagnostics. A
 `harness.credential.failed` child span gives the provider, model, credential

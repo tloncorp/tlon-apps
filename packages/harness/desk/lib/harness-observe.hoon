@@ -352,6 +352,15 @@
         ['due_schedules' (numb:enjs:format (lent due))]
     ==
   ==
+::  +zdr-cleared: how many conversations a load stopped requiring zero data
+::  retention by their own setting. Nothing else records it.
+::
+++  zdr-cleared
+  |=  [=bowl:gall count=@ud]
+  ^-  card:agent:gall
+  %:  local-log  bowl  %info  'harness.zdr.cleared'
+    ~[['conversations' (numb:enjs:format count)]]
+  ==
 ::  +schedule-control: a requested pause or activation of a schedule, and
 ::  what came of it. A refusal names the gate that refused it.
 ::
