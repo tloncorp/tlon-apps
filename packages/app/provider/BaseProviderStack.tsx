@@ -1,4 +1,5 @@
 import { QueryClientProvider, queryClient } from '@tloncorp/shared';
+import type { ShipInfo } from '@tloncorp/shared/db';
 import { ToastProvider } from '@tloncorp/ui';
 import { PropsWithChildren, ReactNode } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -22,6 +23,7 @@ interface MigrationState {
 
 interface BaseProviderStackProps {
   migrationState: MigrationState;
+  initialShipInfo?: ShipInfo;
   tamaguiState?: { defaultTheme?: string };
   /** Shown while the database migrates, in place of a spinner. */
   migrationFallback?: ReactNode;
@@ -29,12 +31,13 @@ interface BaseProviderStackProps {
 
 export function BaseProviderStack({
   tamaguiState,
+  initialShipInfo,
   migrationState,
   migrationFallback,
   children,
 }: PropsWithChildren<BaseProviderStackProps>) {
   return (
-    <GlobalProviderStack>
+    <GlobalProviderStack initialShipInfo={initialShipInfo}>
       <UIProviderStack
         tamaguiState={tamaguiState}
         migrationsSucceeded={migrationState.success}
@@ -101,11 +104,16 @@ function UIProviderStack({
 /**
  * Global logic + providers not dependent on UI
  */
-function GlobalProviderStack({ children }: PropsWithChildren) {
+function GlobalProviderStack({
+  children,
+  initialShipInfo,
+}: PropsWithChildren<Pick<BaseProviderStackProps, 'initialShipInfo'>>) {
   return (
     <QueryClientProvider client={queryClient}>
       <TelemetryProvider>
-        <ShipProvider>{children}</ShipProvider>
+        <ShipProvider initialShipInfo={initialShipInfo}>
+          {children}
+        </ShipProvider>
       </TelemetryProvider>
     </QueryClientProvider>
   );

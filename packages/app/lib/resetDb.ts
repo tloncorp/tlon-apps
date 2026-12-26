@@ -1,3 +1,6 @@
-import { resetDb } from './webDb';
+import { isTauri } from '@tauri-apps/api/core';
 
-export { resetDb };
+import * as desktopDb from './desktopDb';
+import * as webDb from './webDb';
+
+export const resetDb = isTauri() ? desktopDb.resetDb : webDb.resetDb;

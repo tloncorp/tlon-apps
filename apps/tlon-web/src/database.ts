@@ -1,8 +1,7 @@
-import * as electronDb from '@tloncorp/app/lib/electronDb';
+import { isTauri } from '@tauri-apps/api/core';
+import * as desktopDb from '@tloncorp/app/lib/desktopDb';
 import * as webDb from '@tloncorp/app/lib/webDb';
 
-import { isElectron } from './electron-bridge';
-
-export const { setupDb, checkDb, useMigrations } = isElectron()
-  ? electronDb
+export const { setupDb, checkDb, useMigrations } = isTauri()
+  ? desktopDb
   : webDb;

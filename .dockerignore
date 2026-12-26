@@ -82,10 +82,9 @@ android/build
 android/app/build
 
 # Ignore desktop build artifacts
-**/desktop/out
-**/desktop/dist
-apps/tlon-desktop/out
-apps/tlon-desktop/dist
+apps/tlon-web/dist-desktop
+apps/tlon-desktop/src-tauri/target
+apps/tlon-desktop/src-tauri/gen
 
 # Ignore cache directories
 .cache

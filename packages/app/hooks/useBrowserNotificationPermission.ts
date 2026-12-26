@@ -1,18 +1,17 @@
+import { isTauri } from '@tauri-apps/api/core';
 import { AnalyticsEvent, trackEvent } from '@tloncorp/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-
-import { isElectron } from './useIsElectron';
 
 type BrowserNotificationPermission = NotificationPermission | 'unsupported';
 
 function browserNotificationsSupported() {
-  // Electron uses native desktop notifications (useDesktopNotifications), so
+  // Tauri uses native desktop notifications (useDesktopNotifications), so
   // browser notifications are not offered there.
   return (
     typeof window !== 'undefined' &&
     window.isSecureContext &&
     'Notification' in window &&
-    !isElectron()
+    !isTauri()
   );
 }
 

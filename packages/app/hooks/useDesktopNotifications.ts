@@ -1,3 +1,5 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import * as api from '@tloncorp/api';
 import {
   AnalyticsEvent,
@@ -12,28 +14,21 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 
 import { reactDisplayValue } from '../ui/components/Activity/ActivitySummaryMessage';
 import { getNotificationCopy, isReactActivityType } from './notificationCopy';
-import { useIsElectron } from './useIsElectron';
 
 const logger = createDevLogger('useDesktopNotifications', false);
 
 interface NotificationData {
-  type: string;
-  notificationType?: string;
-  channelId?: string;
-  groupId?: string;
+  ship: string;
+  notificationType: string;
+  channelId: string;
   postId?: string;
 }
 
 export default function useDesktopNotifications(isClientReady: boolean) {
   const processedNotifications = useRef<Set<string>>(new Set());
-  const isElectron = useIsElectron();
 
   const processActivityEvent = useCallback(
     async (activityEvent: db.ActivityEvent) => {
-      if (!isElectron || !window.electronAPI) {
-        return;
-      }
-
       const notificationKey = `${activityEvent.channelId}-${activityEvent.timestamp}`;
 
       if (processedNotifications.current.has(notificationKey)) {
@@ -92,22 +87,18 @@ export default function useDesktopNotifications(isClientReady: boolean) {
 
         logger.log('Showing desktop notification:', title);
 
-        window.electronAPI.showNotification({
+        await invoke('show_notification', {
           title,
           body,
           data: {
-            type: 'channel',
+            ship: window.our,
             notificationType: activityEvent.type,
             channelId: activityEvent.channelId,
-            groupId: channel.groupId,
             postId: activityEvent.postId ?? undefined,
-          },
+          } satisfies NotificationData,
         });
       } catch (error) {
-        logger.error(
-          'Error processing channel activity for notifications',
-          error
-        );
+        logger.trackError('Failed to show desktop notification', { error });
       }
     },
     []
@@ -115,13 +106,14 @@ export default function useDesktopNotifications(isClientReady: boolean) {
 
   const handleNotificationClick = useCallback(
     async (data: NotificationData) => {
-      if (!data || !data.channelId) return;
+      // A notification can outlive the signed-in session that posted it.
+      if (data.ship !== window.our) return;
 
       try {
         logger.log('Notification clicked:', data);
         trackEvent(AnalyticsEvent.ActionTappedPushNotif, {
           surface: 'desktop',
-          notificationType: data.notificationType ?? data.type,
+          notificationType: data.notificationType,
         });
         // notes channels track reads per note on the %notebook source; a
         // %chat read poke wouldn't parse there, let alone clear anything
@@ -134,10 +126,8 @@ export default function useDesktopNotifications(isClientReady: boolean) {
         } else {
           await api.markChatRead(data.channelId);
         }
-
-        // In the future, we could add navigation logic here
       } catch (error) {
-        logger.error('Error handling notification click', error);
+        logger.trackError('Error handling notification click', { error });
       }
     },
     []
@@ -153,7 +143,7 @@ export default function useDesktopNotifications(isClientReady: boolean) {
   );
 
   useEffect(() => {
-    if (!isElectron || !window.electronAPI || !isClientReady) return;
+    if (!isTauri() || !isClientReady) return;
 
     let cancelled = false;
     let subscriptionId: number | null = null;
@@ -161,7 +151,11 @@ export default function useDesktopNotifications(isClientReady: boolean) {
     api
       .subscribeToActivity((event: api.ActivityEvent) => {
         logger.log('Activity event:', event);
-        if (event.type === 'addActivityEvent' && event.events[0].shouldNotify) {
+        if (
+          !cancelled &&
+          event.type === 'addActivityEvent' &&
+          event.events[0]?.shouldNotify
+        ) {
           processActivityEvent(event.events[0]);
         }
       })
@@ -181,21 +175,36 @@ export default function useDesktopNotifications(isClientReady: boolean) {
         // the next effect run (e.g. isClientReady cycling) will retry
       });
 
-    const unsubscribeNotificationClick =
-      window.electronAPI.onNotificationClicked(handleNotificationClick);
+    const unsubscribeNotificationClick = listen<NotificationData>(
+      'notification-clicked',
+      ({ payload }) => {
+        if (!cancelled) {
+          void handleNotificationClick(payload);
+        }
+      }
+    ).catch((error) => {
+      logger.trackError('Failed to listen for desktop notification clicks', {
+        error,
+      });
+    });
 
     return () => {
       cancelled = true;
       if (subscriptionId != null) {
         api.unsubscribe(subscriptionId);
       }
-      unsubscribeNotificationClick();
+      unsubscribeNotificationClick
+        .then((unlisten) => unlisten?.())
+        .catch((error) => {
+          logger.trackError('Failed to remove desktop notification listener', {
+            error,
+          });
+        });
     };
   }, [
     processActivityEvent,
     handleNotificationClick,
     isClientReady,
-    isElectron,
     activityCapabilitiesEpoch,
   ]);
 }

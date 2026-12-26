@@ -1,6 +1,7 @@
 node_modules
 .DS_Store
 dist
+dist-desktop
 dev-dist
 dist-ssr
 *.local

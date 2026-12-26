@@ -8,6 +8,7 @@ import {
   useNavigation,
   useNavigationContainerRef,
 } from '@react-navigation/native';
+import { isTauri } from '@tauri-apps/api/core';
 import { RootErrorBoundary } from '@tloncorp/app/RootErrorBoundary';
 import {
   ENABLED_LOGGERS,
@@ -47,9 +48,11 @@ import {
   CombinedParamList,
 } from '@tloncorp/app/navigation/types';
 import { useAppNavigationTheme } from '@tloncorp/app/navigation/useAppNavigationTheme';
+import { confirmWeb } from '@tloncorp/app/platform/confirmWeb';
 import { AppDataProvider } from '@tloncorp/app/provider/AppDataProvider';
 import { BaseProviderStack } from '@tloncorp/app/provider/BaseProviderStack';
 import {
+  Button,
   ForwardPostSheetProvider,
   LoadingSpinner,
   Text,
@@ -60,7 +63,6 @@ import {
   AnalyticsSeverity,
   QueryClientProvider,
   createDevLogger,
-  getAuthInfo,
   queryClient,
 } from '@tloncorp/shared';
 import { sync } from '@tloncorp/shared';
@@ -90,7 +92,7 @@ import { useTheme } from '@/state/settings';
 
 import { DesktopLoginScreen } from './components/DesktopLoginScreen';
 import { checkDb, useMigrations } from './database';
-import { isElectron } from './electron-bridge';
+import { DesktopAccount, desktopFetch, restoreSession } from './desktop';
 
 const logger = createDevLogger('app', false);
 
@@ -231,8 +233,10 @@ function AppRoutes() {
 
   // Only the bare app URL opens on the bot DM; a bookmarked route such as
   // /Home keeps the destination it names.
-  const [openedAtBasePath] = useState(() =>
-    isBasePath(window.location.pathname)
+  const [openedAtBasePath] = useState(
+    () =>
+      isBasePath(window.location.pathname) ||
+      (isTauri() && window.location.pathname === '/')
   );
   const allowInitialBotClaim = openedAtBasePath && !hasSwitchedNavigator;
 
@@ -312,7 +316,7 @@ function AppRoutes() {
   );
 }
 
-// This client can be pointed at any ship — a dev server, Electron, or a cached
+// This client can be pointed at any ship — a dev server, Tauri, or a cached
 // build that outlived the ship's desk — so the notice belongs on web too. It
 // takes precedence over the loading states below: a gated start never sets
 // session.startTime, so the splash screen would otherwise wait forever.
@@ -347,107 +351,13 @@ function DeskOutdatedNotice({
   );
 }
 
-function ConnectedDesktopApp({
-  ship,
-  shipUrl,
-  authCookie,
-}: {
-  ship: string;
-  shipUrl: string;
-  authCookie: string;
-}) {
-  const [clientReady, setClientReady] = useState(false);
-  const configureClient = useConfigureUrbitClient();
-  const deskCompat = store.useDeskCompatibility();
-  const hasSyncedRef = React.useRef(false);
-  // Same handler the desktop settings navigator uses: it clears the stored
-  // Electron credentials and reloads back to the login screen, which is the
-  // only way off a ship whose desk this build can't talk to.
-  const resetDb = useResetDb();
-  const handleLogout = useHandleLogout({ resetDb });
-  useDesktopNotifications(clientReady);
-
-  useEffect(() => {
-    splashScreenProgress.emitter.on('complete', () => {
-      setClientReady(true);
-    });
-  }, []);
-
-  useEffect(() => {
-    window.ship = ship;
-    window.our = ship;
-
-    const initializeClient = async () => {
-      store.removeClient();
-
-      configureClient({
-        shipName: ship,
-        shipUrl,
-      });
-
-      if (!hasSyncedRef.current) {
-        try {
-          await sync.syncStart(false);
-          hasSyncedRef.current = true;
-        } catch (e) {
-          console.error('Error starting sync:', e);
-          setClientReady(false);
-        }
-      }
-    };
-
-    initializeClient();
-  }, [configureClient, ship, shipUrl, authCookie]);
-
-  // Rendered outside AppRoutes, so there is no NavigationContainer above it.
-  // Depends on TLON-6529 (dropping link support from ui/Pressable, which calls
-  // useLinkProps unconditionally) landing first; this branch rebases onto it.
-  if (store.shouldShowDeskNotice(deskCompat)) {
-    return (
-      <DeskOutdatedNotice
-        deskCompat={deskCompat}
-        shipName={ship}
-        onLogout={handleLogout}
-      />
-    );
-  }
-
-  if (!clientReady) {
-    return (
-      <View
-        height="100%"
-        width="100%"
-        justifyContent="center"
-        alignItems="center"
-        backgroundColor="$secondaryBackground"
-      >
-        <View
-          backgroundColor="$background"
-          padding="$xl"
-          borderRadius="$l"
-          aspectRatio={1}
-          alignItems="center"
-          justifyContent="center"
-          borderWidth={1}
-          borderColor="$border"
-        >
-          <LoadingSpinner color="$primaryText" />
-          <Text color="$primaryText" marginTop="$xl" fontSize="$s">
-            Starting up&hellip;
-          </Text>
-        </View>
-      </View>
-    );
-  }
-
-  return <AppRoutes />;
-}
-
 // The web db is rebuilt on every load, so the splash screen waits for it to
 // report a nonzero size before handing over to the app.
 const DB_LOAD_ATTEMPTS = 10;
 
-function ConnectedWebApp() {
+function ConnectedWebApp({ shipUrl = '' }: { shipUrl?: string }) {
+  const resetDb = useResetDb();
+  const handleLogout = useHandleLogout({ resetDb });
   const currentUserId = useCurrentUserId();
   const [dbIsLoaded, setDbIsLoaded] = useState(false);
   const configureClient = useConfigureUrbitClient();
@@ -464,7 +374,8 @@ function ConnectedWebApp() {
   useEffect(() => {
     configureClient({
       shipName: currentUserId,
-      shipUrl: '',
+      shipUrl,
+      fetchFn: isTauri() ? desktopFetch : undefined,
     });
 
     const syncStart = async () => {
@@ -485,7 +396,7 @@ function ConnectedWebApp() {
           })
           .catch(() => {});
         hasSyncedRef.current = true;
-        telemetry.captureAppActive('web');
+        telemetry.captureAppActive(isTauri() ? 'desktop' : 'web');
       }
 
       if (!session?.startTime) {
@@ -532,6 +443,7 @@ function ConnectedWebApp() {
   }, [
     dbIsLoaded,
     currentUserId,
+    shipUrl,
     configureClient,
     session?.startTime,
     isNewSignup,
@@ -547,15 +459,15 @@ function ConnectedWebApp() {
     splashScreenProgress.finished
   );
 
-  // Rendered outside AppRoutes, so there is no NavigationContainer above it.
-  // Depends on TLON-6529 (dropping link support from ui/Pressable, which calls
-  // useLinkProps unconditionally) landing first; this branch rebases onto it.
-  // No onLogout: the app offers no logout on plain web either (Log out is
-  // hidden when isWeb, ui/components/SettingsScreenView.tsx), and there the
-  // handler would only clear local state and reload into the same cookie.
+  useDesktopNotifications(hideSplashScreen);
+
   if (store.shouldShowDeskNotice(deskCompat)) {
     return (
-      <DeskOutdatedNotice deskCompat={deskCompat} shipName={currentUserId} />
+      <DeskOutdatedNotice
+        deskCompat={deskCompat}
+        shipName={currentUserId}
+        onLogout={isTauri() ? handleLogout : undefined}
+      />
     );
   }
 
@@ -583,6 +495,15 @@ function ConnectedWebApp() {
             Starting up&hellip;
           </Text>
         </View>
+        {isTauri() && (
+          <Button
+            marginTop="$xl"
+            label="Log out"
+            onPress={() =>
+              confirmWeb('Are you sure you want to log out?', handleLogout)
+            }
+          />
+        )}
       </View>
     );
   }
@@ -593,47 +514,30 @@ function ConnectedWebApp() {
 const App = React.memo(function AppComponent() {
   const handleError = useErrorHandler();
   const isDarkMode = useIsDark();
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [authParams, setAuthParams] = useState<{
-    ship: string;
-    shipUrl: string;
-    authCookie: string;
-  } | null>(null);
+  const [account, setAccount] = useState<DesktopAccount | null>();
+  const [restoreError, setRestoreError] = useState(false);
 
-  // Check login for web
-  useEffect(() => {
-    if (!isElectron()) {
-      handleError(() => {
-        checkIfLoggedIn();
-      })();
-      setIsLoading(false);
+  const selectAccount = useCallback((saved: DesktopAccount | null) => {
+    if (saved) {
+      window.ship = saved.ship.slice(1);
+      window.our = saved.ship;
+      window.desk = 'groups';
     }
-  }, [handleError]);
-
-  useEffect(() => {
-    if (isElectron()) {
-      const checkStoredAuth = async () => {
-        try {
-          const storedAuth = await getAuthInfo();
-          if (storedAuth) {
-            console.log(
-              'Found stored auth credentials for ship:',
-              storedAuth.ship
-            );
-            setAuthParams(storedAuth);
-            setIsAuthenticated(true);
-          }
-        } catch (error) {
-          console.error('Error loading stored auth:', error);
-        } finally {
-          setIsLoading(false);
-        }
-      };
-
-      checkStoredAuth();
-    }
+    setAccount(saved);
   }, []);
+
+  useEffect(() => {
+    if (!isTauri()) {
+      handleError(checkIfLoggedIn)();
+      return;
+    }
+    restoreSession()
+      .then(selectAccount)
+      .catch((error) => {
+        logger.trackError('Failed to load desktop session', { error });
+        setRestoreError(true);
+      });
+  }, [handleError, selectAccount]);
 
   const migrationState = useMigrations();
 
@@ -651,57 +555,45 @@ const App = React.memo(function AppComponent() {
       }}
     >
       <BaseProviderStack
+        key={account?.ship}
+        initialShipInfo={
+          account
+            ? { ...account, authType: 'self', authCookie: undefined }
+            : undefined
+        }
         migrationState={migrationState}
         tamaguiState={{ defaultTheme }}
       >
-        {isElectron() ? (
-          isLoading ? (
-            <View
-              height="100%"
-              width="100%"
-              justifyContent="center"
-              alignItems="center"
-              backgroundColor="$secondaryBackground"
-            >
-              <View
-                backgroundColor="$background"
-                padding="$xl"
-                borderRadius="$l"
-                aspectRatio={1}
-                alignItems="center"
-                justifyContent="center"
-                borderWidth={1}
-                borderColor="$border"
-              >
-                <LoadingSpinner color="$primaryText" />
-                <Text color="$primaryText" marginTop="$xl" fontSize="$s">
-                  Loading saved credentials&hellip;
-                </Text>
-              </View>
-            </View>
-          ) : isAuthenticated && authParams ? (
-            <ConnectedDesktopApp
-              ship={authParams.ship}
-              shipUrl={authParams.shipUrl}
-              authCookie={authParams.authCookie}
-            />
-          ) : (
-            <DesktopLoginScreen
-              onLoginSuccess={(params) => {
-                setAuthParams(params);
-                setIsAuthenticated(true);
-              }}
-            />
-          )
+        {!isTauri() || account ? (
+          <ConnectedWebApp shipUrl={account?.shipUrl} />
+        ) : restoreError ? (
+          <View flex={1} alignItems="center" justifyContent="center" gap="$m">
+            <Text>
+              Could not access the system credential store. Unlock it and try
+              again.
+            </Text>
+            <Button label="Retry" onPress={() => window.location.reload()} />
+          </View>
+        ) : account === undefined ? (
+          <View flex={1} alignItems="center" justifyContent="center">
+            <LoadingSpinner color="$primaryText" />
+          </View>
         ) : (
-          <ConnectedWebApp />
+          <DesktopLoginScreen onLoginSuccess={selectAccount} />
         )}
       </BaseProviderStack>
     </div>
   );
 });
 
-function RoutedApp() {
+// Only the ship-served page can subscribe to Landscape before sign-in.
+// Desktop gets its app theme from the shared settings database.
+function BrowserApp() {
+  const theme = useTheme();
+  return <RoutedApp theme={theme} />;
+}
+
+function RoutedApp({ theme }: { theme: string }) {
   const [userThemeColor, setUserThemeColor] = useState('#ffffff');
   const showDevTools = useShowDevTools();
   const isStandAlone = useIsStandaloneMode();
@@ -710,7 +602,6 @@ function RoutedApp() {
   const colorSchemeFromNative =
     window.nativeOptions?.colorScheme ?? window.colorscheme;
 
-  const theme = useTheme();
   const isDarkMode = useIsDark();
 
   useEffect(() => {
@@ -788,7 +679,7 @@ export default function WebApp() {
     <RootErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <PostHogProvider client={analyticsClient}>
-          <RoutedApp />
+          {isTauri() ? <RoutedApp theme="auto" /> : <BrowserApp />}
         </PostHogProvider>
       </QueryClientProvider>
     </RootErrorBoundary>

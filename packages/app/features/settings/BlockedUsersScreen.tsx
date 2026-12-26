@@ -5,6 +5,7 @@ import { useCallback, useMemo } from 'react';
 import { Alert } from 'react-native';
 import { isWeb } from 'tamagui';
 
+import { confirmWeb } from '../../platform/confirmWeb';
 import { RootStackParamList } from '../../navigation/types';
 import { useCalm } from '../../ui';
 import {
@@ -26,12 +27,9 @@ export function BlockedUsersScreen(props: Props) {
     const message = store.getConfirmationMessage(false); // Always unblocking from this screen
 
     if (isWeb) {
-      const confirmed = window.confirm(
-        `Are you sure you want to unblock ${displayName}?`
-      );
-      if (confirmed) {
+      confirmWeb(`Are you sure you want to unblock ${displayName}?`, () => {
         store.handleBlockingAction(contact.id, true);
-      }
+      });
     } else {
       Alert.alert(displayName, message, [
         {

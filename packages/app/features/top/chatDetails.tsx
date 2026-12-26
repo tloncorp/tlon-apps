@@ -9,6 +9,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Alert } from 'react-native';
 import { isWeb } from 'tamagui';
 
+import { confirmWeb } from '../../platform/confirmWeb';
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
 import { useGroupContext } from '../../hooks/useGroupContext';
 import type {
@@ -231,9 +232,7 @@ export function ChatDetailsView({
     }
     const message = `You will no longer receive updates from this workspace.\n\nWarning: Leaving this workspace will invalidate any invitations you've sent.`;
     if (isWeb) {
-      if (window.confirm(`Leave ${groupTitle}?\n\n${message}`)) {
-        await leaveGroup();
-      }
+      await confirmWeb(`Leave ${groupTitle}?\n\n${message}`, leaveGroup);
     } else {
       Alert.alert(`Leave ${groupTitle}?`, message, [
         { text: 'Cancel', style: 'cancel' },

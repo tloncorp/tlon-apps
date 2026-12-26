@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, ReactNode } from 'react';
 import { Alert } from 'react-native';
 import { isWeb } from 'tamagui';
 
+import { confirmWeb } from '../../platform/confirmWeb';
 import { useCurrentUserId } from '../contexts/appDataContext';
 import { useIsNativeSheet } from '../hooks/useIsNativeSheet';
 import { useSheetDismissalAction } from '../hooks/useSheetDismissalAction';
@@ -200,10 +201,7 @@ export function ProfileSheet({
     const message = `This user will be removed from the workspace.\n\nWarning: Kicking this user will invalidate all the invitations they've sent.`;
 
     if (isWeb) {
-      const confirmed = window.confirm(`Kick ${displayName}?\n\n${message}`);
-      if (confirmed) {
-        onPressKick?.();
-      }
+      confirmWeb(`Kick ${displayName}?\n\n${message}`, () => onPressKick?.());
     } else {
       Alert.alert(`Kick ${displayName}?`, message, [
         {

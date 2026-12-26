@@ -7,11 +7,11 @@
     "build:test": "cross-env VITE_DISABLE_SPLASH_MODAL=true vite build",
     "build:mock": "tsc && vite build --mode staging",
     "build:profile": "tsc && vite build --mode profile",
-    "build:electron": "tsc && vite build --mode electron",
+    "build:desktop": "tsc && vite build --mode desktop --outDir dist-desktop",
     "dev": "cross-env SSL=true vite",
     "dev:native": "cross-env APP=chat vite --mode native --host",
     "dev-no-ssl": "vite",
-    "dev:electron": "vite --mode electron",
+    "dev:desktop": "vite --mode desktop --port 1420 --strictPort",
     "dev2": "cross-env SSL=true vite --mode dev2",
     "multi": "cross-env SSL=true concurrently \"vite\" \"vite --mode dev2\"",
     "dev-sw": "vite --mode sw",
@@ -54,6 +54,7 @@
     ]
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
     "@10play/react-native-web-webview": "^0.0.3",
     "@10play/tentap-editor": "0.5.21",
     "@aws-sdk/client-s3": "^3.190.0",

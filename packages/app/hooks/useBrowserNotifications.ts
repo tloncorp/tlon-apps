@@ -1,3 +1,4 @@
+import { isTauri } from '@tauri-apps/api/core';
 import * as api from '@tloncorp/api';
 import { AnalyticsEvent, createDevLogger, trackEvent } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
@@ -16,7 +17,6 @@ import {
   navigateToBrowserNotificationTarget,
   parseBrowserNotificationForegroundTab,
 } from './useBrowserNotifications.helpers';
-import { useIsElectron } from './useIsElectron';
 
 const logger = createDevLogger('useBrowserNotifications', false);
 const CHANNEL_LOOKUP_RETRY_DELAYS_MS = [250, 500, 1_000, 2_000] as const;
@@ -252,7 +252,7 @@ async function showGroupNotification({
 }
 
 /**
- * Shows browser notifications for incoming activity. Electron gets native
+ * Shows browser notifications for incoming activity. Tauri gets native
  * notifications via useDesktopNotifications instead, so this bails there.
  *
  * Must be mounted inside the NavigationContainer (clicking a notification
@@ -262,8 +262,8 @@ async function showGroupNotification({
 export default function useBrowserNotifications() {
   const processedNotifications = useRef<Set<string>>(new Set());
   const inFlightNotifications = useRef<Set<string>>(new Set());
-  const isElectron = useIsElectron();
-  const isAppForegrounded = useIsAppForegroundedAcrossTabs(!isElectron);
+  const inDesktopApp = isTauri();
+  const isAppForegrounded = useIsAppForegroundedAcrossTabs(!inDesktopApp);
   const { disableNicknames } = useCalm();
   const { resetToChannel, resetToGroup, resetToGroupInvite, resetToPost } =
     useRootNavigation();
@@ -426,7 +426,7 @@ export default function useBrowserNotifications() {
   );
 
   useEffect(() => {
-    if (isElectron || !canUseBrowserNotifications()) {
+    if (inDesktopApp || !canUseBrowserNotifications()) {
       return;
     }
 
@@ -469,5 +469,5 @@ export default function useBrowserNotifications() {
         api.unsubscribe(subscriptionId);
       }
     };
-  }, [isElectron, showActivityNotification, activityCapabilitiesEpoch]);
+  }, [inDesktopApp, showActivityNotification, activityCapabilitiesEpoch]);
 }

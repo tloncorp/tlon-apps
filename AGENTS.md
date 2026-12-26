@@ -3,7 +3,7 @@
 Tlon Messenger: a group chat and collaboration app whose backend is a set of
 Urbit agents (Hoon, in `desk/`) running on each user's ship, and whose client
 is one TypeScript codebase serving web, iOS and Android. (`apps/tlon-desktop`,
-an Electron wrapper of the web app, has not been released since April 2025.)
+a Tauri wrapper of the web app, has not been released since April 2025.)
 
 `CLAUDE.md` files are symlinks to these `AGENTS.md` files, so Codex and Claude
 read the same guidance. This file covers the whole repository. Each area has
@@ -35,7 +35,7 @@ packages/shared   sync ingests → SQLite (Drizzle) → React Query invalidation
 packages/ui       Tamagui primitives
 packages/app      screens, navigation (mobile tree + desktop tree), hooks
       ▼
-apps/tlon-web (Vite) · apps/tlon-mobile (Expo) · [apps/tlon-desktop (Electron)]
+apps/tlon-web (Vite) · apps/tlon-mobile (Expo) · [apps/tlon-desktop (Tauri)]
 ```
 
 - Data reaches the UI one way: ship → api → sync handler → SQLite → table
@@ -268,7 +268,7 @@ Do not flag:
   vendored files, proxies) without citing the config that proves them.
 - Eyre HTTP scry URLs for missing `/x`: Eyre applies the `%x` care itself
   (`/~/scry/<app>/v1/foo.json`). Do flag a URL that includes the care.
-- Electron-only behavior: `apps/tlon-desktop` is not currently released.
+- Desktop-only behavior: `apps/tlon-desktop` is not currently released.
   Supported clients are iOS, Android and web.
 - Rare failure branches, cleanup or timing in maintainer-run scripts
   (`scripts/`, `apps/tlon-web/rube/`, `.agents/`) and fixtures.

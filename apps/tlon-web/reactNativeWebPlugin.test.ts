@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import reactNativeWeb from './reactNativeWebPlugin';
@@ -5,6 +6,23 @@ import reactNativeWeb from './reactNativeWebPlugin';
 type TransformResult = null | { code: string; map: unknown };
 
 describe('reactNativeWebPlugin', () => {
+  it('keeps the web contact snapshot out of both sides of desktop sync', () => {
+    const store = new URL('../../packages/shared/src/store/', import.meta.url);
+    for (const source of ['sync/sync.ts', 'sync/syncContacts.ts']) {
+      const importer = fileURLToPath(new URL(source, store));
+      const resolve = (desktop: boolean) => {
+        const hook = reactNativeWeb({ desktop }).resolveId as {
+          handler: (id: string, importer: string) => string | null;
+        };
+        return hook.handler('../cachedData', importer);
+      };
+      expect(resolve(true)).toBe(
+        fileURLToPath(new URL('cachedData.ts', store))
+      );
+      expect(resolve(false)).toBeNull();
+    }
+  });
+
   const plugin = reactNativeWeb();
   const transform = plugin.transform as unknown as (
     this: unknown,

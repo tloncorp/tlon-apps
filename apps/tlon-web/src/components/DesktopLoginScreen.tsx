@@ -1,20 +1,18 @@
 import { ACCESS_CODE_REGEX } from '@tloncorp/app/constants';
-import { useShip } from '@tloncorp/app/contexts/ship';
+import { resetDb } from '@tloncorp/app/lib/desktopDb';
 import { Button, Field, Text, TextInput, View, YStack } from '@tloncorp/app/ui';
-import { getShipFromCookie } from '@tloncorp/app/utils/ship';
 import { transformShipURL } from '@tloncorp/app/utils/string';
-import { storeAuthInfo } from '@tloncorp/shared';
-import { useCallback, useState } from 'react';
+import { AnalyticsEvent, createDevLogger } from '@tloncorp/shared';
+import { clearSessionStorageItems } from '@tloncorp/shared/db';
+import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
-import { loginToShip, setUrbitShip } from '../electron-bridge';
+import { DesktopAccount, loginToShip } from '../desktop';
+
+const logger = createDevLogger('desktop login', false);
 
 interface DesktopLoginScreenProps {
-  onLoginSuccess: (data: {
-    ship: string;
-    shipUrl: string;
-    authCookie: string;
-  }) => void;
+  onLoginSuccess: (account: DesktopAccount) => void;
 }
 
 type FormData = {
@@ -25,15 +23,13 @@ type FormData = {
 export const DesktopLoginScreen = ({
   onLoginSuccess,
 }: DesktopLoginScreenProps) => {
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [remoteError, setRemoteError] = useState<string | undefined>();
   const [codeVisible, setCodeVisible] = useState(false);
-  const { setShip } = useShip();
 
   const {
     control,
     handleSubmit,
-    formState: { errors, isValid },
+    formState: { errors, isValid, isSubmitting },
     trigger,
   } = useForm<FormData>({
     defaultValues: {
@@ -42,73 +38,35 @@ export const DesktopLoginScreen = ({
     },
   });
 
-  const isValidUrl = useCallback((url: string) => {
-    const urlPattern =
-      /^(https?:\/\/)?(localhost|(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})|[\w.-]+\.([a-z]{2,}))(:\d+)?$/i;
-    const hostedPattern = /tlon\.network/i;
-    if (!urlPattern.test(url)) {
-      return false;
-    }
-    if (hostedPattern.test(url)) {
-      return 'hosted';
-    }
-    return true;
-  }, []);
-
-  const onSubmit = handleSubmit(async (params) => {
-    const { shipUrl: rawShipUrl, accessCode } = params;
-    setIsSubmitting(true);
+  const onSubmit = async ({ shipUrl, accessCode }: FormData) => {
     setRemoteError(undefined);
-
-    const shipUrl = transformShipURL(rawShipUrl);
-
+    const start = Date.now();
+    logger.trackEvent('Desktop login started');
     try {
-      const authCookie = await loginToShip(shipUrl, accessCode.trim());
-
-      if (authCookie) {
-        const shipId = getShipFromCookie(authCookie);
-
-        // Store authentication info in Electron
-        await setUrbitShip(shipUrl);
-        try {
-          const stored = await storeAuthInfo({
-            ship: shipId,
-            shipUrl,
-            authCookie,
-          });
-          if (stored) {
-            console.log('Successfully stored auth credentials');
-          } else {
-            console.warn('Failed to store auth credentials');
-          }
-        } catch (error) {
-          console.error('Error storing auth credentials:', error);
-        }
-
-        // Set ship context
-        setShip({
-          ship: shipId,
-          shipUrl,
-          authCookie,
-          authType: 'self',
-        });
-
-        onLoginSuccess({
-          ship: shipId,
-          shipUrl,
-          authCookie,
-        });
-      } else {
-        setRemoteError(
-          "Sorry, we couldn't log in to your ship. It may be busy or offline."
-        );
-      }
-    } catch (err) {
-      setRemoteError((err as Error).message);
+      // A missing credential can leave the previous account's cache behind.
+      // Clear it before the new session can be restored on restart.
+      await clearSessionStorageItems();
+      await resetDb();
+      const account = await loginToShip(
+        transformShipURL(shipUrl),
+        accessCode.trim()
+      );
+      logger.trackEvent(AnalyticsEvent.NodeAuthSaved, {
+        duration: Date.now() - start,
+      });
+      onLoginSuccess(account);
+    } catch (error) {
+      logger.trackError('Desktop login failed', {
+        error,
+        duration: Date.now() - start,
+      });
+      setRemoteError(
+        typeof error === 'string'
+          ? error
+          : 'Could not prepare the local database. Try again.'
+      );
     }
-
-    setIsSubmitting(false);
-  });
+  };
 
   return (
     <View
@@ -147,16 +105,10 @@ export const DesktopLoginScreen = ({
               name="shipUrl"
               rules={{
                 required: 'Please enter a valid URL.',
-                validate: (value) => {
-                  const urlValidation = isValidUrl(value);
-                  if (urlValidation === false) {
-                    return 'Please enter a valid URL.';
-                  }
-                  // disabled until we add hosted login
-                  // if (urlValidation === 'hosted') {
-                  //   return 'Please log in to your hosted Tlon ship using email and password.';
-                  // }
-                  return true;
+                pattern: {
+                  value:
+                    /^(https?:\/\/)?(localhost|(\d{1,3}\.){3}\d{1,3}|[\w.-]+\.[a-z]{2,})(:\d+)?\/?$/i,
+                  message: 'Please enter a valid URL.',
                 },
               }}
               render={({ field: { onChange, onBlur, value } }) => (
@@ -213,13 +165,13 @@ export const DesktopLoginScreen = ({
 
           <Button
             label="Connect"
-            onPress={() => onSubmit()}
+            onPress={() => handleSubmit(onSubmit)()}
             disabled={!isValid || isSubmitting}
             width="100%"
           />
 
           <Text fontSize="$s" color="$tertiaryText" textAlign="center">
-            By logging in you agree to Tlon's Terms of Service
+            By logging in you agree to Tlon&apos;s Terms of Service
           </Text>
         </YStack>
       </View>

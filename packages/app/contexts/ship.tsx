@@ -136,7 +136,7 @@ export const ShipProvider = ({
       applyShipInfo(nextShipInfo, { newSession: true });
 
       // Configure analytics (only on native platforms)
-      // Skip for web/electron to avoid 'crashlytics is not a function' error
+      // Skip for web and desktop to avoid 'crashlytics is not a function' error
       if (Platform.OS !== 'web') {
         try {
           crashlytics().setAttribute(
