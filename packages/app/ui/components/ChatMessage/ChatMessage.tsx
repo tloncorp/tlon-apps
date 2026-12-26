@@ -13,7 +13,10 @@ import { getOwnContextLensStamp } from '../Channel/ContextLens/lensPost';
 import { OverflowTriggerButton } from '../OverflowMenuButton';
 import { MaskedChatMessage } from '../PostModeration';
 import { BotFeedbackRow } from './BotFeedbackRow';
-import { HoverMessageActions } from './ChatMessageActions/HoverMessageActions';
+import {
+  HoverMessageActions,
+  useMessageMenu,
+} from './ChatMessageActions/HoverMessageActions';
 import { MessageContextMenu } from './MessageContextMenu';
 import { StaticChatMessage } from './StaticChatMessage';
 
@@ -65,7 +68,9 @@ const ChatMessage = ({
   searchQuery?: string;
 }) => {
   const [isHovered, setIsHovered] = useState(false);
-  const [isPopoverOpen, setIsPopoverOpen] = useState(false);
+  const { menu, setMenu, onContextMenu } = useMessageMenu(
+    !hideOverflowMenu && !!onLongPress && post.type !== 'notice'
+  );
   const currentUserId = useCurrentUserId();
   // Rating feedback is only supported for the user's Tlon-hosted bot, but
   // lens-stamped posts from any owned bot ship (e.g. self-hosted bots) still
@@ -147,6 +152,7 @@ const ChatMessage = ({
             pressStyle={{}}
             cursor="default"
             testID="Post"
+            onContextMenu={onContextMenu}
             borderRadius={'$m'}
             overflow="hidden"
             backgroundColor={
@@ -184,16 +190,16 @@ const ChatMessage = ({
                   : undefined,
               }}
             />
-            {!hideOverflowMenu && (isHovered || isPopoverOpen) && (
+            {!hideOverflowMenu && (isHovered || menu) && (
               <View position="absolute" top={showAuthor ? 8 : 2} right={12}>
                 <HoverMessageActions
                   post={post}
                   onDismiss={() => {
-                    setIsPopoverOpen(false);
+                    setMenu(false);
                     setIsHovered(false);
                   }}
-                  open={isPopoverOpen}
-                  onOpenChange={setIsPopoverOpen}
+                  open={menu}
+                  onOpenChange={setMenu}
                   onReply={handleRepliesPressed}
                   onEdit={handleEditPressed}
                   onViewReactions={setViewReactionsPost}

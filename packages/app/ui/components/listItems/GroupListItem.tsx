@@ -6,18 +6,18 @@ import {
   useWarmNotesNotebookSnapshot,
 } from '@tloncorp/shared/store';
 import { Pressable } from '@tloncorp/ui';
-import { TamaguiWebElement, View, isWeb } from 'tamagui';
+import { View, isWeb } from 'tamagui';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import { useWorkspacePreview } from '../../../hooks/useWorkspacePreview';
 import { useContact } from '../../contexts/appDataContext';
-import { useChatOptions } from '../../contexts/chatOptions/useChatOptions';
 import { useGroupTitle } from '../../utils';
 import { Badge } from '../Badge';
 import { ChatOptionsSheet } from '../ChatOptionsSheet';
 import { ListItem, ListItemProps } from '../ListItem';
 import { getGroupStatus } from './listItemUtils';
 import type { GroupRecencyOverride } from './chatListRecency';
+import { useChatRowMenu } from './useChatRowMenu';
 
 function NotesActivitySubtitle({
   override,
@@ -44,54 +44,19 @@ export const GroupListItem = ({
   customSubtitle?: string;
   recencyOverride?: GroupRecencyOverride | null;
 } & ListItemProps<db.Group>) => {
-  const [open, setOpen] = useState(false);
-  const { setChat } = useChatOptions(disableOptions);
-  const [isHovered, setIsHovered] = useState(false);
-  const containerRef = useRef<TamaguiWebElement>(null);
-
   const { isPending, label: statusLabel, isErrored } = getGroupStatus(model);
   const hostContact = useContact(model.hostUserId);
   const title = useGroupTitle(model, hostContact);
 
-  const handleHoverIn = useCallback(() => {
-    if (isWeb) {
-      setIsHovered(true);
-    }
-  }, []);
-
-  const handleHoverOut = useCallback(() => {
-    if (isWeb) {
-      setIsHovered(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isWeb && !isPending && !disableOptions && containerRef.current) {
-      const handleContextMenu = (e: MouseEvent) => {
-        e.preventDefault();
-        setOpen(true);
-        setChat({
-          type: 'group',
-          id: model.id,
-        });
-      };
-
-      const element = containerRef.current;
-      element.addEventListener('contextmenu', handleContextMenu);
-
-      return () => {
-        element.removeEventListener('contextmenu', handleContextMenu);
-      };
-    }
-  }, [disableOptions, isPending, model.id, setChat]);
-
-  const handleOpenChange = (isOpen: boolean) => {
-    setOpen(isOpen);
-    if (!isOpen) {
-      setChat(null);
-      setIsHovered(false);
-    }
-  };
+  const {
+    onContextMenu,
+    isHovered,
+    handleHoverIn,
+    handleHoverOut,
+    open,
+    contextMenu,
+    handleOpenChange,
+  } = useChatRowMenu('group', model.id, disableOptions || isPending);
 
   const handlePress = logic.useMutableCallback(() => {
     onPress?.(model);
@@ -129,7 +94,7 @@ export const GroupListItem = ({
   ]);
 
   return (
-    <View ref={containerRef}>
+    <View onContextMenu={onContextMenu}>
       <Pressable
         data-group-id={model.id}
         borderRadius="$xl"
@@ -205,6 +170,7 @@ export const GroupListItem = ({
           <View position="absolute" right={10} top="$3xl">
             <ChatOptionsSheet
               open={open}
+              contextMenu={contextMenu}
               onOpenChange={handleOpenChange}
               chat={{ type: 'group', id: model.id }}
             />

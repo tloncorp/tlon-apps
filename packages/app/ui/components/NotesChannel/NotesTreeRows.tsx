@@ -6,13 +6,18 @@ import {
 } from '@tloncorp/shared/logic';
 import { Icon, Pressable, useIsWindowNarrow } from '@tloncorp/ui';
 import type { IconType } from '@tloncorp/ui';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Platform, Switch } from 'react-native';
-import { TamaguiWebElement, View, XStack } from 'tamagui';
+import { View, XStack } from 'tamagui';
 
+import {
+  desktopMenuPosition,
+  showDesktopMenu,
+} from '../../../platform/desktopMenu';
+import { useCopyLink } from '../../hooks/useCopyChannelLink';
 import { useSheetDismissalAction } from '../../hooks/useSheetDismissalAction';
-import type { ActionGroup } from '../ActionSheet';
+import type { Action, ActionGroup } from '../ActionSheet';
 import { ActionSheet, createActionGroups } from '../ActionSheet';
 import { ListItem } from '../ListItem';
 import { OverflowTriggerButton } from '../OverflowMenuButton';
@@ -190,73 +195,89 @@ export function NoteRow({
       },
     ]
   );
-  // pasteable in-app reference; chat inputs convert it to a note citation
-  const referenceSection = (
-    <ActionSheet.ActionGroup accent="neutral">
-      <ActionSheet.CopyAction
-        action={{ title: 'Copy Sato reference', startIcon: 'Copy' }}
-        copyText={getNoteReferencePath(
-          `notes/${note.notebookFlag}`,
-          note.noteId
-        )}
-        testID={`NotesCopyReferenceAction-${note.noteId}`}
-      />
-    </ActionSheet.ActionGroup>
+  const referencePath = getNoteReferencePath(
+    `notes/${note.notebookFlag}`,
+    note.noteId
   );
-  // Rendered outside NotesActionGroupList's dismiss-on-press wrapper: the
-  // sheet stays open, so the switch flips and the published-note actions
-  // appear in place instead of the sheet vanishing mid-operation.
-  const publishSection = (
-    <ActionSheet.ActionGroup accent="neutral">
-      {canEdit ? (
-        <ActionSheet.Action
-          action={{
-            title: 'Publish to web',
-            startIcon: 'EyeOpen',
-            // Visual-only: the row press drives the toggle. Letting the Switch
-            // handle taps double-fires with the row action, and its taps get
-            // eaten by the sheet's pan gesture on Android (see
-            // ChannelPermissions.tsx for the same workaround).
-            endIcon: (
-              <View pointerEvents="none">
-                <Switch value={isPublished} disabled={publishDisabled} />
-              </View>
+  const copyReference = useCopyLink(referencePath);
+  const copyPublishedLink = useCopyLink(publishedUrl ?? '');
+  const publishToggle: Action = {
+    title: 'Publish to web',
+    startIcon: 'EyeOpen',
+    action: isPublished ? onUnpublish : onPublish,
+    disabled: publishDisabled,
+    testID: `NotesPublishToggleAction-${note.noteId}`,
+    // The row handles the press. Letting the switch handle taps too can
+    // double-fire and conflicts with Android's sheet pan gesture.
+    endIcon: (
+      <View pointerEvents="none">
+        <Switch value={isPublished} disabled={publishDisabled} />
+      </View>
+    ),
+  };
+  // Sheets keep these rows open so the publish switch and links update in place.
+  const bottomGroups = createActionGroups(
+    [
+      'neutral',
+      {
+        title: 'Copy Sato reference',
+        startIcon: 'Copy',
+        testID: `NotesCopyReferenceAction-${note.noteId}`,
+        action: copyReference,
+        render: ({ action }) => (
+          <ActionSheet.CopyAction
+            action={action}
+            copyText={referencePath}
+            testID={action.testID}
+          />
+        ),
+      },
+    ],
+    (canEdit || (isPublished && !!publishedUrl)) && [
+      'neutral',
+      canEdit && {
+        ...publishToggle,
+        selected: isPublished,
+        render: () => (
+          <ActionSheet.Action
+            action={publishToggle}
+            testID={publishToggle.testID}
+          />
+        ),
+      },
+      canEdit &&
+        isPublished &&
+        hasPublishedUpdate && {
+          title: 'Update published note',
+          startIcon: 'Refresh',
+          action: onPublish,
+          disabled: publishDisabled,
+          testID: `NotesPublishNoteAction-${note.noteId}`,
+        },
+      isPublished && publishedUrl
+        ? {
+            title: 'Copy link',
+            startIcon: 'Link',
+            testID: `NotesCopyPublishedNoteAction-${note.noteId}`,
+            action: copyPublishedLink,
+            render: ({ action }) => (
+              <ActionSheet.CopyAction
+                action={action}
+                copyText={publishedUrl}
+                testID={action.testID}
+              />
             ),
-            action: isPublished ? onUnpublish : onPublish,
-            disabled: publishDisabled,
-          }}
-          testID={`NotesPublishToggleAction-${note.noteId}`}
-        />
-      ) : null}
-      {canEdit && isPublished && hasPublishedUpdate ? (
-        <ActionSheet.Action
-          action={{
-            title: 'Update published note',
-            startIcon: 'Refresh',
-            action: onPublish,
-            disabled: publishDisabled,
-          }}
-          testID={`NotesPublishNoteAction-${note.noteId}`}
-        />
-      ) : null}
-      {isPublished && publishedUrl ? (
-        <ActionSheet.CopyAction
-          action={{ title: 'Copy link', startIcon: 'Link' }}
-          copyText={publishedUrl}
-          testID={`NotesCopyPublishedNoteAction-${note.noteId}`}
-        />
-      ) : null}
-      {isPublished && publishedUrl && onViewPublished ? (
-        <ActionSheet.Action
-          action={{
-            title: 'View published note',
-            startIcon: 'ExternalLink',
-            action: onViewPublished,
-          }}
-          testID={`NotesViewPublishedNoteAction-${note.noteId}`}
-        />
-      ) : null}
-    </ActionSheet.ActionGroup>
+          }
+        : null,
+      isPublished &&
+        !!publishedUrl &&
+        onViewPublished && {
+          title: 'View published note',
+          startIcon: 'ExternalLink',
+          action: onViewPublished,
+          testID: `NotesViewPublishedNoteAction-${note.noteId}`,
+        },
+    ]
   );
   const { actionsMenu, rowActionProps } = useRowActions({
     actionGroups,
@@ -266,12 +287,7 @@ export function NoteRow({
       title: note.title || 'Untitled',
       subtitle: bodyPreview || 'Note',
     },
-    bottomContent: (
-      <>
-        {referenceSection}
-        {canEdit || (isPublished && publishedUrl) ? publishSection : null}
-      </>
-    ),
+    bottomGroups,
   });
 
   return (
@@ -316,7 +332,7 @@ function useRowActions({
   actionGroups,
   enabled,
   header,
-  bottomContent,
+  bottomGroups,
 }: {
   actionGroups: ActionGroup[];
   enabled: boolean;
@@ -325,7 +341,7 @@ function useRowActions({
     subtitle?: string;
     title: string;
   };
-  bottomContent?: ReactNode;
+  bottomGroups?: ActionGroup[];
 }) {
   const [open, setOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
@@ -340,9 +356,17 @@ function useRowActions({
     onOpenChange: setOpen,
     waitForDismissal: Platform.OS !== 'web',
   });
-  const openActions = () => {
-    if (enabled) {
-      cancelPendingAction();
+  const openActions = (event?: MouseEvent) => {
+    cancelPendingAction();
+    const position = event && desktopMenuPosition(event);
+    if (position) {
+      void showDesktopMenu(position, [
+        ...actionGroups,
+        ...(bottomGroups ?? []),
+      ]).then((shown) => {
+        if (!shown) setOpen(true);
+      });
+    } else {
       setOpen(true);
     }
   };
@@ -400,7 +424,11 @@ function useRowActions({
           onAction={handleAction}
           onOpenChange={handleOpenChange}
           onNativeDismissed={onDismissed}
-          bottomContent={bottomContent}
+          bottomContent={
+            bottomGroups && (
+              <ActionSheet.SimpleActionGroupList actionGroups={bottomGroups} />
+            )
+          }
           trigger={actionsTrigger}
         />
       ) : null,
@@ -422,17 +450,25 @@ function TreeRowFrame({
 }: {
   children: ReactNode;
   onPress: () => void;
-  onOpenMenu?: () => void;
+  onOpenMenu?: (event?: MouseEvent) => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
   selected?: boolean;
   testID?: string;
 }) {
   return (
-    <TreeRowPressable
+    <Pressable
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      onOpenMenu={onOpenMenu}
+      onLongPress={onOpenMenu ? () => onOpenMenu() : undefined}
+      onContextMenu={
+        onOpenMenu &&
+        ((event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onOpenMenu(event.nativeEvent);
+        })
+      }
       onPress={onPress}
       testID={testID}
     >
@@ -448,55 +484,6 @@ function TreeRowFrame({
       >
         {children}
       </ListItem>
-    </TreeRowPressable>
-  );
-}
-
-function TreeRowPressable({
-  children,
-  onPress,
-  onOpenMenu,
-  onMouseEnter,
-  onMouseLeave,
-  testID,
-}: {
-  children: ReactNode;
-  onPress: () => void;
-  onOpenMenu?: () => void;
-  onMouseEnter?: () => void;
-  onMouseLeave?: () => void;
-  testID?: string;
-}) {
-  const containerRef = useRef<TamaguiWebElement>(null);
-
-  useEffect(() => {
-    if (Platform.OS !== 'web' || !onOpenMenu || !containerRef.current) {
-      return;
-    }
-
-    const element = containerRef.current;
-    const handleContextMenu = (event: MouseEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      onOpenMenu();
-    };
-
-    element.addEventListener('contextmenu', handleContextMenu);
-    return () => {
-      element.removeEventListener('contextmenu', handleContextMenu);
-    };
-  }, [onOpenMenu]);
-
-  return (
-    <Pressable
-      ref={containerRef}
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
-      onLongPress={onOpenMenu}
-      onPress={onPress}
-      testID={testID}
-    >
-      {children}
     </Pressable>
   );
 }

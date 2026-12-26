@@ -13,6 +13,10 @@ import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScrollView, View, XStack, YStack, getTokenValue } from 'tamagui';
 
+import {
+  desktopMenuPosition,
+  showDesktopMenu,
+} from '../../../platform/desktopMenu';
 import { calculateBucketUploadProgress } from '../../../utils/bucketUploadProgress';
 import { useSheetDismissalAction } from '../../hooks/useSheetDismissalAction';
 import { ActionSheet, createActionGroups } from '../ActionSheet';
@@ -535,6 +539,13 @@ function BucketRow({
   return (
     <Pressable
       aria-label={`${item.kind === 'folder' ? 'Folder' : 'File'} ${item.name}`}
+      onContextMenu={async (event) => {
+        const position = desktopMenuPosition(event.nativeEvent);
+        if (!position || uploadState) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!(await showDesktopMenu(position, groups))) setOpen(true);
+      }}
       onLongPress={() => {
         if (!uploadState) setOpen(true);
       }}

@@ -15,6 +15,10 @@ import React, {
 } from 'react';
 import { Popover, isWeb } from 'tamagui';
 
+import {
+  type DesktopMenuPosition,
+  useDesktopMenu,
+} from '../../platform/desktopMenu';
 import { useCurrentUserId } from '../contexts/appDataContext';
 import { ChatOptionsContext } from '../contexts/chatOptions/context';
 import { useChatOptions } from '../contexts/chatOptions/useChatOptions';
@@ -55,6 +59,7 @@ function getNotificationTitle(
 type ChatOptionsSheetProps = {
   // Make open/onOpenChange optional since we can use context
   open?: boolean;
+  contextMenu?: DesktopMenuPosition;
   onOpenChange?: (open: boolean) => void;
   chat?: {
     type: 'group' | 'channel';
@@ -66,6 +71,7 @@ type ChatOptionsSheetProps = {
 export const ChatOptionsSheet = React.memo(function ChatOptionsSheet({
   chat,
   open: propOpen,
+  contextMenu,
   onOpenChange: propOnOpenChange,
   onNativeDismissed,
 }: ChatOptionsSheetProps) {
@@ -74,12 +80,12 @@ export const ChatOptionsSheet = React.memo(function ChatOptionsSheet({
   const isOpen = propOpen ?? false;
   const preserveChatOnDismiss = useIsNativeSheet();
   const isWindowNarrow = useIsWindowNarrow();
-  const isDesktopFlyout = isWeb && !isWindowNarrow;
+  const isDesktopFlyout = !!contextMenu || (isWeb && !isWindowNarrow);
 
   // Handle open state changes
   const handleOpenChange = useCallback(
     (open: boolean, clearChat = true) => {
-      if (open && chat) {
+      if (open && chat && !contextMenu) {
         // Set chat state for both popovers and sheets
         contextOpen(chat.id, chat.type);
       } else if (
@@ -98,6 +104,7 @@ export const ChatOptionsSheet = React.memo(function ChatOptionsSheet({
     [
       chat,
       contextOpen,
+      contextMenu,
       isDesktopFlyout,
       setChat,
       propOnOpenChange,
@@ -107,6 +114,17 @@ export const ChatOptionsSheet = React.memo(function ChatOptionsSheet({
 
   // The provider owns native host lifetime through dismissal completion.
   if (!chat || (!isOpen && !preserveChatOnDismiss && !isDesktopFlyout)) {
+    return null;
+  }
+
+  // The OS takes a snapshot. Wait for the workspace before deciding whether
+  // a channel should show its own actions or the single-channel workspace's.
+  if (
+    contextMenu &&
+    chat.type === 'channel' &&
+    channel?.groupId &&
+    group === undefined
+  ) {
     return null;
   }
 
@@ -122,6 +140,7 @@ export const ChatOptionsSheet = React.memo(function ChatOptionsSheet({
   const props = {
     open: isOpen,
     onOpenChange: handleOpenChange,
+    contextMenu,
     onNativeDismissed,
     isDesktopFlyout,
   };
@@ -131,7 +150,7 @@ export const ChatOptionsSheet = React.memo(function ChatOptionsSheet({
     <ChannelOptionsSheetLoader {...props} channelId={chat.id} />
   );
 
-  if (!isDesktopFlyout) return content;
+  if (contextMenu || !isDesktopFlyout) return content;
 
   // A pointer crossing the list only needs the button. Mounting the
   // popover on hover also runs its positioning work on a normal row click.
@@ -169,6 +188,7 @@ export const ChatOptionsSheet = React.memo(function ChatOptionsSheet({
 }, isEqual);
 
 type SheetLoaderProps = {
+  contextMenu?: DesktopMenuPosition;
   open: boolean;
   onOpenChange: (open: boolean, clearChat?: boolean) => void;
   onNativeDismissed?: () => void;
@@ -177,6 +197,7 @@ type SheetLoaderProps = {
 
 function GroupOptionsSheetLoader({
   groupId,
+  contextMenu,
   open,
   onOpenChange,
   onNativeDismissed,
@@ -219,6 +240,7 @@ function GroupOptionsSheetLoader({
 
   const initial = (
     <GroupOptionsSheetContent
+      contextMenu={contextMenu}
       currentUserIsAdmin={currentUserIsAdmin}
       onPressNotifications={handlePressNotifications}
       onPressSort={handlePressSort}
@@ -276,6 +298,7 @@ function GroupOptionsSheetLoader({
 }
 
 export function GroupOptionsSheetContent({
+  contextMenu,
   chatTitle,
   group,
   currentUserIsAdmin,
@@ -283,6 +306,7 @@ export function GroupOptionsSheetContent({
   onPressSort,
   onOpenChange,
 }: {
+  contextMenu?: DesktopMenuPosition;
   group: db.Group;
   chatTitle: string;
   currentUserIsAdmin: boolean;
@@ -303,9 +327,9 @@ export function GroupOptionsSheetContent({
   const wrappedAction = useCallback(
     (action: () => void, clearChat = true) => {
       action();
-      onOpenChange(false, clearChat);
+      if (!contextMenu) onOpenChange(false, clearChat);
     },
-    [onOpenChange]
+    [contextMenu, onOpenChange]
   );
 
   const wrappedInviteAction = useCallback(() => {
@@ -418,6 +442,18 @@ export function GroupOptionsSheetContent({
     ? `${privacy} workspace with ${memberCount} member${memberCount === 1 ? '' : 's'}`
     : '';
 
+  if (contextMenu) {
+    return (
+      <DesktopChatMenu
+        position={contextMenu}
+        groups={actionGroups}
+        onPressNotifications={onPressNotifications}
+        onPressSort={onPressSort}
+        onOpenChange={onOpenChange}
+      />
+    );
+  }
+
   return (
     <ChatOptionsSheetContent
       title={chatTitle}
@@ -428,6 +464,67 @@ export function GroupOptionsSheetContent({
   );
 }
 
+function DesktopChatMenu({
+  position,
+  groups,
+  onPressNotifications,
+  onPressSort,
+  onOpenChange,
+}: {
+  position: DesktopMenuPosition;
+  groups: ActionGroup[];
+  onPressNotifications: () => void;
+  onPressSort?: () => void;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { currentLevel, options, updateVolume, isLoading } =
+    useChatVolumeOptions();
+  const sort = useSortActions(db.channelSortPreference.useValue());
+  const notifications = options.map(({ title, value }) => ({
+    title,
+    selected: currentLevel === value,
+    action: () => updateVolume(value),
+  }));
+  const menu = groups.map(({ actions, accent }) => ({
+    accent,
+    actions: actions.map((item) => {
+      if (item.action === onPressNotifications) {
+        return { ...item, submenu: [{ actions: notifications }] };
+      }
+      if (onPressSort && item.action === onPressSort) {
+        return { ...item, submenu: sort };
+      }
+      return item;
+    }),
+  }));
+  useDesktopMenu(isLoading ? undefined : position, menu, (shown) =>
+    onOpenChange(!shown)
+  );
+  return null;
+}
+
+function useSortActions(selected?: string | null) {
+  const { setChannelSortPreference } = useChatOptions();
+
+  return useMemo(
+    () =>
+      createActionGroups([
+        'neutral',
+        {
+          title: 'Sort by recency',
+          selected: selected === 'recency',
+          action: () => setChannelSortPreference?.('recency'),
+        },
+        {
+          title: 'Sort by arrangement',
+          selected: selected === 'arranged',
+          action: () => setChannelSortPreference?.('arranged'),
+        },
+      ]),
+    [selected, setChannelSortPreference]
+  );
+}
+
 function SortChannelsSheetContent({
   chatTitle,
   onPressBack,
@@ -435,23 +532,7 @@ function SortChannelsSheetContent({
   chatTitle: string;
   onPressBack: () => void;
 }) {
-  const { setChannelSortPreference } = useChatOptions();
-
-  const sortActions = useMemo(
-    () =>
-      createActionGroups([
-        'neutral',
-        {
-          title: 'Sort by recency',
-          action: () => setChannelSortPreference?.('recency'),
-        },
-        {
-          title: 'Sort by arrangement',
-          action: () => setChannelSortPreference?.('arranged'),
-        },
-      ]),
-    [setChannelSortPreference]
-  );
+  const sortActions = useSortActions();
 
   return (
     <ChatOptionsSheetContent
@@ -540,6 +621,7 @@ type ChannelPanes = 'initial' | 'notifications';
 const ChannelOptionsSheetLoader = memo(
   ({
     channelId,
+    contextMenu,
     open,
     onOpenChange,
     onNativeDismissed,
@@ -576,6 +658,7 @@ const ChannelOptionsSheetLoader = memo(
 
     const initial = (
       <ChannelOptionsSheetContent
+        contextMenu={contextMenu}
         chatTitle={chatTitle}
         channel={channel}
         onPressNotifications={handlePressNotifications}
@@ -623,11 +706,13 @@ const ChannelOptionsSheetLoader = memo(
 ChannelOptionsSheetLoader.displayName = 'ChannelOptionsSheetLoader';
 
 export function ChannelOptionsSheetContent({
+  contextMenu,
   chatTitle,
   channel,
   onPressNotifications,
   onOpenChange,
 }: {
+  contextMenu?: DesktopMenuPosition;
   chatTitle: string;
   channel: db.Channel;
   onPressNotifications: () => void;
@@ -695,9 +780,9 @@ export function ChannelOptionsSheetContent({
   const wrappedAction = useCallback(
     (action: () => void, clearChat = true) => {
       action();
-      onOpenChange(false, clearChat);
+      if (!contextMenu) onOpenChange(false, clearChat);
     },
-    [onOpenChange]
+    [contextMenu, onOpenChange]
   );
 
   const notificationTitle = useMemo(
@@ -806,8 +891,7 @@ export function ChannelOptionsSheetContent({
     [
       notificationTitle,
       onPressNotifications,
-      channel?.pin,
-      channel.type,
+      channel,
       wrappedAction,
       togglePinned,
       tabBarToggle,
@@ -848,6 +932,17 @@ export function ChannelOptionsSheetContent({
           : '';
     }
   }, [channel, group, groupTitle, isSingleChannelGroup]);
+
+  if (contextMenu) {
+    return (
+      <DesktopChatMenu
+        position={contextMenu}
+        groups={actionGroups}
+        onPressNotifications={onPressNotifications}
+        onOpenChange={onOpenChange}
+      />
+    );
+  }
 
   return (
     <ChatOptionsSheetContent

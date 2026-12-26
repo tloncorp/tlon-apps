@@ -25,7 +25,14 @@
         {
           "identifier": "main",
           "windows": ["main"],
-          "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "notification:allow-is-permission-granted"]
+          "permissions": [
+            "core:event:allow-listen",
+            "core:event:allow-unlisten",
+            "core:menu:allow-new",
+            "core:menu:allow-popup",
+            "core:resources:allow-close",
+            "notification:allow-is-permission-granted"
+          ]
         }
       ]
     }

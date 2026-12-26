@@ -1,8 +1,20 @@
+import { useMutableCallback } from '@tloncorp/shared/logic';
 import { useChannel } from '@tloncorp/shared/store';
 import { Pressable } from '@tloncorp/ui';
-import type { ReactElement } from 'react';
+import {
+  type MouseEvent,
+  type ReactElement,
+  useCallback,
+  useState,
+} from 'react';
 import { Popover, XStack, YStack, isWeb } from 'tamagui';
 
+import {
+  type DesktopMenuPosition,
+  desktopMenuPosition,
+  useDesktopMenu,
+} from '../../../../platform/desktopMenu';
+import { useNativeMessageMenu } from '../nativeMessageMenu';
 import { EmojiToolbar } from './EmojiToolbar';
 import MessageActions, { useMessagePermissions } from './MessageActions';
 import type { ChatMessageActionsProps } from './types';
@@ -12,13 +24,44 @@ type MenuProps = Omit<
   'postActionIds' | 'postRef' | 'width' | 'height'
 >;
 
+export function useMessageMenu(enabled: boolean) {
+  const [menu, setMenu] = useState<boolean | DesktopMenuPosition>(false);
+  const handleContextMenu = useCallback((event: MouseEvent<HTMLElement>) => {
+    const position = desktopMenuPosition(event.nativeEvent);
+    if (!position || event.defaultPrevented) return;
+    // Keep the webview's editing, selection, link and media menus.
+    const target = event.target;
+    const selection = window.getSelection();
+    if (
+      !(target instanceof Element) ||
+      !event.currentTarget.contains(target) ||
+      target.closest(
+        'a, input, textarea, [contenteditable], img, video, audio'
+      ) ||
+      (selection &&
+        !selection.isCollapsed &&
+        selection.getRangeAt(0).intersectsNode(target))
+    ) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    setMenu(position);
+  }, []);
+  return {
+    menu,
+    setMenu,
+    onContextMenu: isWeb && enabled ? handleContextMenu : undefined,
+  };
+}
+
 export function HoverMessageActions({
   open,
   onOpenChange,
   trigger,
   ...props
 }: MenuProps & {
-  open: boolean;
+  open: boolean | DesktopMenuPosition;
   onOpenChange: (open: boolean) => void;
   trigger: ReactElement;
 }) {
@@ -37,6 +80,15 @@ export function HoverMessageActions({
       >
         {trigger}
       </Pressable>
+    );
+  }
+  if (typeof open === 'object') {
+    return (
+      <DesktopMessageMenu
+        {...props}
+        position={open}
+        onFallback={() => onOpenChange(true)}
+      />
     );
   }
   return (
@@ -99,4 +151,64 @@ function MenuContent({
       />
     </YStack>
   );
+}
+
+function DesktopMessageMenu({
+  position,
+  onFallback,
+  ...props
+}: MenuProps & {
+  position: DesktopMenuPosition;
+  onFallback: () => void;
+}) {
+  const { data: channel, isLoading } = useChannel({ id: props.post.channelId });
+  const { canWrite, postActionIds } = useMessagePermissions(channel);
+  const { actions, reactions, moreReactionsToken, onSelect } =
+    useNativeMessageMenu({
+      ...props,
+      postActionIds,
+      canReact: canWrite,
+    });
+  const select = useMutableCallback(onSelect);
+  const groups = [false, true].map((destructive) => ({
+    actions: actions
+      .filter((action) => !!action.destructive === destructive)
+      .map(({ id, title, token }) => ({
+        title,
+        action: () => select({ kind: 'action', value: id, token }),
+      })),
+  }));
+  const quickReactions = reactions.map(({ value, selected, token }) => ({
+    title: value,
+    selected,
+    action: () => select({ kind: 'reaction', value, token }),
+  }));
+  const more =
+    moreReactionsToken && props.onShowEmojiPicker
+      ? [
+          {
+            title: 'More reactions…',
+            action: () =>
+              select({
+                kind: 'moreReactions',
+                value: '',
+                token: moreReactionsToken,
+              }),
+          },
+        ]
+      : [];
+  const reactionMenu = canWrite
+    ? [
+        {
+          title: 'React',
+          submenu: [{ actions: quickReactions }, { actions: more }],
+        },
+      ]
+    : [];
+  useDesktopMenu(
+    isLoading ? undefined : position,
+    [{ actions: reactionMenu }, ...groups],
+    (shown) => (shown ? props.onDismiss() : onFallback())
+  );
+  return null;
 }
