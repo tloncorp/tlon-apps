@@ -1,3 +1,4 @@
+import { isTauri } from '@tauri-apps/api/core';
 import * as store from '@tloncorp/shared/store';
 import { Icon, Image, TlonText } from '@tloncorp/ui';
 import { useCallback, useEffect, useState } from 'react';
@@ -83,7 +84,11 @@ export function MobileAppPromoBanner() {
           <Image
             style={{ width: '100%', height: 150 }}
             contentFit={'cover'}
-            source={`/apps/groups/mobile-banner.png`}
+            source={
+              isTauri()
+                ? '/mobile-banner.png'
+                : '/apps/groups/mobile-banner.png'
+            }
           />
         </YStack>
         <Pressable
