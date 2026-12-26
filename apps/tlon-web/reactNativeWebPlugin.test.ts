@@ -31,6 +31,23 @@ describe('reactNativeWebPlugin', () => {
     ).toBeNull();
   });
 
+  it('keeps search keywords out of the emoji glyph lookup', async () => {
+    const lookup = await transform.call(
+      plugin,
+      'export const glyphs = __TLON_EMOJI_GLYPHS__;',
+      '/x/pickerData.web.ts'
+    );
+    expect(lookup?.code).toContain('rocket');
+    expect(lookup?.code).not.toContain('launch');
+    const terms = await transform.call(
+      plugin,
+      'export const terms = __TLON_EMOJI_TERMS__;',
+      '/x/searchTerms.web.ts'
+    );
+    expect(terms?.code).toContain('launch');
+    expect(terms?.map).toBeTruthy();
+  });
+
   it('transforms .js files and returns a source map', async () => {
     const input = 'export default () => <div/>;';
     const result = await transform.call(plugin, input, '/x/bar.js');

@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 
+import * as helpers from './helpers';
 import { test } from './test-fixtures';
 
 // Skip this test unless explicitly running production tests
@@ -114,4 +115,32 @@ test('loads the phone picker on demand from the profile', async ({
   await page.getByTestId('ProfileAttestation-phone').click();
   await expect(page.locator('input[type="tel"]')).toBeVisible();
   expect(await pickerLoaded()).toBe(true);
+});
+
+test('loads emoji search on opening the picker, after quick reactions render', async ({
+  zodPage: page,
+}) => {
+  const searchLoaded = () =>
+    page.evaluate(() =>
+      performance
+        .getEntriesByType('resource')
+        .some(({ name }) => name.includes('/emojisearch-'))
+    );
+  const message = 'Choose a reaction';
+  await helpers.createGroup(page);
+  await helpers.sendMessage(page, message);
+  await helpers.longPressMessage(page, message);
+  await expect(page.getByTestId('EmojiToolbarButton-thumb')).toHaveText('👍');
+  expect(await searchLoaded()).toBe(false);
+
+  await page.getByTestId('EmojiToolbarButton-more').click();
+  const picker = page.getByRole('dialog');
+  await expect(picker.getByText('😀', { exact: true })).toBeVisible();
+  // A keyword match needs the full search vocabulary, unlike a shortcode.
+  await picker.locator('input').fill('launch');
+  await picker.getByText('🚀', { exact: true }).click();
+  await expect(
+    page.getByTestId('ReactionDisplay').getByText('🚀')
+  ).toBeVisible();
+  expect(await searchLoaded()).toBe(true);
 });
