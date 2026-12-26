@@ -3,7 +3,6 @@ import type { Schema } from '@tloncorp/shared/db';
 import { schema, setClient, sqliteContent } from '@tloncorp/shared/db';
 import { migrations } from '@tloncorp/shared/db/migrations';
 import { drizzle } from 'drizzle-orm/sqlite-proxy';
-import { debounce } from 'lodash';
 import type { SQLocalDrizzle } from 'sqlocal/drizzle';
 
 import {
@@ -22,6 +21,8 @@ const IS_SECURE_CONTEXT =
   typeof globalThis !== 'undefined' && globalThis.isSecureContext !== false;
 const ENABLE_DB_FILE_LOAD = IS_SECURE_CONTEXT;
 const ENABLE_DB_FILE_SAVE = IS_SECURE_CONTEXT;
+const SNAPSHOT_QUIET_MS = 1000;
+const MAX_SNAPSHOT_WAIT_MS = 5000;
 const MIN_FREE_BYTES_BEFORE_VACUUM = 4 * 1024 * 1024;
 const MIN_FREE_RATIO_BEFORE_VACUUM = 0.25;
 const SQLITE_WASM_BASENAME = /^sqlite3-[A-Za-z0-9_-]+\.wasm$/;
@@ -123,6 +124,7 @@ function readOnline(): boolean | undefined {
 
 export class WebDb extends BaseDb {
   private sqlocal: SQLocalDrizzle | null = null;
+  private snapshots?: ReturnType<WebDb['createSnapshotWriter']>;
   private restoredCurrentSchema = false;
   private useWorker = typeof Worker !== 'undefined';
   private readonly enableStoragePersistence: boolean;
@@ -250,6 +252,9 @@ export class WebDb extends BaseDb {
       this.restoredCurrentSchema = loadedFromFile;
       setClient(this.client);
       clientRegistered = true;
+      if (this.enableStoragePersistence && ENABLE_DB_FILE_SAVE) {
+        this.snapshots = this.createSnapshotWriter(sqlocal);
+      }
 
       if (enableLogger) {
         phase = 'read-db-info';
@@ -300,38 +305,91 @@ export class WebDb extends BaseDb {
     return true;
   }
 
-  private saveToFile = debounce(
-    async () => {
-      if (this.sqlocal == null) {
-        return;
-      }
-      await this.maybeCompactBeforeSave();
+  private createSnapshotWriter(sqlocal: SQLocalDrizzle) {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let deadline: number | undefined;
+    let saving = false;
+    let quietAt = 0;
+    const canCompact = () =>
+      !signal.aborted && !globalThis.document?.hidden && Date.now() >= quietAt;
 
-      const sqlocal = this.sqlocal;
-      if (sqlocal == null) {
-        return;
-      }
+    // Export and VACUUM share the worker with channel reads. Input can push
+    // back the quiet period, but never the first pending change's deadline.
+    const schedule = () => {
+      if (saving || timer !== undefined || deadline === undefined) return;
+      timer = setTimeout(
+        save,
+        Math.max(0, Math.min(quietAt, deadline) - Date.now())
+      );
+    };
 
+    const save = async () => {
+      if (saving || deadline === undefined) return;
+      clearTimeout(timer);
+      timer = undefined;
+      saving = true;
       try {
-        const dbFile = await sqlocal.getDatabaseFile();
-        if (dbFile == null) {
+        if (canCompact()) {
+          await this.maybeCompactBeforeSave(sqlocal, canCompact);
+        }
+        if (signal.aborted) return;
+        // Input may have arrived while the worker was checking free pages.
+        if (
+          !globalThis.document?.hidden &&
+          Date.now() < Math.min(quietAt, deadline)
+        ) {
           return;
         }
-
-        await sqliteContent.setValue(dbFile);
+        deadline = undefined;
+        const dbFile = await sqlocal.getDatabaseFile();
+        if (dbFile && !signal.aborted) await sqliteContent.setValue(dbFile);
       } catch (e) {
         console.error('Failed to save to file', e);
+      } finally {
+        saving = false;
+        schedule();
       }
-    },
-    1000,
-    { trailing: true }
-  );
+    };
+    const onInput = () => {
+      quietAt = Date.now() + SNAPSHOT_QUIET_MS;
+    };
+    for (const event of ['pointerdown', 'keydown', 'popstate', 'wheel']) {
+      globalThis.window?.addEventListener(event, onInput, {
+        signal,
+        capture: true,
+        passive: true,
+      });
+    }
+    globalThis.document?.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.hidden) void save();
+      },
+      { signal }
+    );
 
-  private async maybeCompactBeforeSave() {
-    if (this.sqlocal == null) return;
+    return {
+      request() {
+        deadline ??= Date.now() + MAX_SNAPSHOT_WAIT_MS;
+        quietAt = Date.now() + SNAPSHOT_QUIET_MS;
+        schedule();
+      },
+      cancel() {
+        controller.abort();
+        deadline = undefined;
+        clearTimeout(timer);
+      },
+    };
+  }
 
+  private async maybeCompactBeforeSave(
+    sqlocal: SQLocalDrizzle,
+    canCompact: () => boolean
+  ) {
     try {
-      const [stats] = await this.sqlocal.sql<{
+      const [stats] = await sqlocal.sql<{
         page_count: number;
         freelist_count: number;
         page_size: number;
@@ -339,7 +397,7 @@ export class WebDb extends BaseDb {
         SELECT page_count AS page_count, freelist_count AS freelist_count, page_size AS page_size
         FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()
       `);
-      if (!stats || stats.page_count <= 0) return;
+      if (!stats || stats.page_count <= 0 || !canCompact()) return;
 
       const { page_count, freelist_count, page_size } = stats;
       const freeBytes = freelist_count * page_size;
@@ -359,7 +417,7 @@ export class WebDb extends BaseDb {
         freeBytes,
         freeRatio,
       });
-      await this.sqlocal.sql('VACUUM');
+      await sqlocal.sql('VACUUM');
     } catch (e) {
       console.warn('Failed to compact SQLite database before export', e);
     }
@@ -372,10 +430,9 @@ export class WebDb extends BaseDb {
     if (this.pendingProcessChanges != null) return;
     this.pendingProcessChanges = setTimeout(async () => {
       this.pendingProcessChanges = null;
+      const snapshots = this.snapshots;
       await this.processChanges();
-      if (this.enableStoragePersistence && ENABLE_DB_FILE_SAVE) {
-        this.saveToFile();
-      }
+      if (snapshots === this.snapshots) snapshots?.request();
     }, 0);
   }
 
@@ -399,7 +456,8 @@ export class WebDb extends BaseDb {
       return;
     }
     logger.log('purging sqlite database');
-    this.saveToFile.cancel();
+    this.snapshots?.cancel();
+    this.snapshots = undefined;
     if (this.enableStoragePersistence) {
       await sqliteContent.resetValue();
       await resetDbSyncState();

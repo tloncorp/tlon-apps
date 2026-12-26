@@ -15,6 +15,7 @@ import ChannelScreen from './ChannelScreen';
 
 const navigation = { navigate: vi.fn() };
 const mocks = vi.hoisted(() => ({
+  platform: { OS: 'ios' },
   prefetchChannel: vi.fn(),
   getCachedChannelUnread: vi.fn(),
   fetchChannelUnread: vi.fn(),
@@ -22,7 +23,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('react-native', () => ({
-  Platform: { OS: 'ios' },
+  Platform: mocks.platform,
   Pressable: 'Pressable',
 }));
 vi.mock('@react-navigation/native', () => ({
@@ -111,7 +112,8 @@ vi.mock('../automations/useScheduledTasksEntry', () => ({
 vi.mock('../../ui', () => ({
   Channel: () => null,
   ChatOptionsProvider: Passthrough,
-  useIsWindowNarrow: () => true,
+  InviteUsersSheet: () => null,
+  useIsWindowNarrow: () => mocks.platform.OS !== 'web',
 }));
 vi.mock('../../ui/contexts/attachment', () => ({
   EditingAttachmentProvider: Passthrough,
@@ -124,6 +126,7 @@ const cached = [{ id: 'cached' }];
 let tree: ReactTestRenderer;
 afterEach(() => {
   act(() => tree.unmount());
+  mocks.platform.OS = 'ios';
   vi.clearAllMocks();
 });
 
@@ -140,7 +143,14 @@ function ChatRow() {
   return <Pressable onPress={() => navigateToChannel(channel)} />;
 }
 
-function reopen(cachedUnread: null | undefined) {
+function tapChatRow() {
+  act(() => tree.root.findByType(Pressable).props.onPress());
+  expect(mocks.prefetchChannel).toHaveBeenCalledWith(channel.id);
+  return navigation.navigate.mock.calls[0];
+}
+
+function reopen(cachedUnread: null | undefined, platform = 'ios') {
+  mocks.platform.OS = platform;
   const unread = createDeferred<db.ChannelUnread | null>();
   mocks.getCachedChannelUnread.mockReturnValue(cachedUnread);
   mocks.fetchChannelUnread.mockReturnValue(unread.promise);
@@ -148,11 +158,12 @@ function reopen(cachedUnread: null | undefined) {
   mocks.useChannelPosts.mockReturnValue(page(cached, true));
 
   act(() => {
-    tree = create(<ChatRow />);
+    tree = create(platform === 'ios' ? <ChatRow /> : <></>);
   });
-  act(() => tree.root.findByType(Pressable).props.onPress());
-  expect(mocks.prefetchChannel).toHaveBeenCalledWith(channel.id);
-  const [name, params] = navigation.navigate.mock.calls[0];
+  const [name, params] =
+    platform === 'ios'
+      ? tapChatRow()
+      : ['ChannelRoot', { channelId: channel.id }];
   const props = {
     route: { key: channel.id, name, params },
     navigation,
@@ -240,10 +251,11 @@ it('previews the channel picked in the drawer while its short page fills', async
   });
 });
 
-it('previews a known read chat immediately but honors a fresh unread anchor', async () => {
-  const { unread, view } = reopen(null);
+it.each(['ios', 'web'])('%s honors a fresh unread anchor', async (os) => {
+  const { unread, view } = reopen(null, os);
   expect(view()).toMatchObject({
     posts: cached,
+    isLoadingPosts: false,
     showingPreview: true,
     showConversationSkeleton: false,
     shouldMarkRead: false,
