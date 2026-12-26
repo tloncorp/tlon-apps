@@ -4,10 +4,17 @@ import {
 } from '@react-navigation/drawer';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { NavigationState } from '@react-navigation/routers';
 import { isEqual } from 'lodash';
-import { memo, useEffect } from 'react';
-import { getVariableValue, useTheme } from 'tamagui';
+import { memo, useCallback, useEffect, useState } from 'react';
+import type { ViewStyle } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
+import {
+  View,
+  XStack,
+  getVariableValue,
+  useTheme,
+  useWindowDimensions,
+} from 'tamagui';
 
 import { ChannelMembersScreen } from '../../features/channels/ChannelMembersScreen';
 import { ChannelMetaScreen } from '../../features/channels/ChannelMetaScreen';
@@ -35,11 +42,63 @@ import { ScheduledTaskRunScreen } from '../../features/automations/ScheduledTask
 import { ScheduledTaskRunsScreen } from '../../features/automations/ScheduledTaskRunsScreen';
 import { ScheduledTasksScreen } from '../../features/automations/ScheduledTasksScreen';
 import { GroupSettingsStack } from '../../navigation/GroupSettingsStack';
-import { DESKTOP_SIDEBAR_WIDTH, useGlobalSearch } from '../../ui';
-import { getDesktopGroupInvitePreviewProps } from '../routeHelpers';
+import {
+  DESKTOP_WORKSPACE_RAIL_WIDTH,
+  DESKTOP_SIDEBAR_WIDTH,
+  DESKTOP_TOPLEVEL_SIDEBAR_WIDTH,
+  DESKTOP_WORKSPACE_PANEL_WIDTH,
+  useGlobalSearch,
+} from '../../ui';
+import { DesktopSidebarsWidthProvider } from '../../ui/contexts/desktopSidebars';
+import {
+  getDesktopGroupInvitePreviewProps,
+  getHomeRouteFocus,
+} from '../routeHelpers';
 import { DesktopChannelStackParamList, HomeDrawerParamList } from '../types';
 import { mediaViewerScreenOptions } from '../utils';
 import { HomeSidebar } from './HomeSidebar';
+import {
+  getSidebarSlide,
+  slideStyle,
+  slideWidth,
+  usePresentUntilClosed,
+} from './sidebarSlide';
+
+// The narrowest window that leaves the chat a comfortable column between the
+// chat list and the workspace panel.
+const BOTH_SIDEBARS_MIN_WINDOW_WIDTH = 1280;
+const SIDEBAR_SLIDE_MS = 300;
+
+type HomeRoute = Parameters<typeof getHomeRouteFocus>[0];
+
+/**
+ * The sidebars around a Home screen: the chat list on the left, and the open
+ * workspace's channels on the right. A workspace swaps the list for a rail of
+ * icons until it is reopened, which in a window with no room for both puts the
+ * panel away.
+ */
+function useHomeSidebars(reopenedFor: string | null) {
+  const fitsBoth =
+    useWindowDimensions().width >= BOTH_SIDEBARS_MIN_WINDOW_WIDTH;
+
+  return useCallback(
+    (route: HomeRoute) => {
+      const { groupId } = getHomeRouteFocus(route);
+      const showsList = !groupId || reopenedFor === groupId;
+      const showsPanel = !!groupId && (!showsList || fitsBoth);
+      const listWidth = showsList
+        ? DESKTOP_SIDEBAR_WIDTH
+        : DESKTOP_WORKSPACE_RAIL_WIDTH;
+      return {
+        showsList,
+        listWidth,
+        showsPanel,
+        width: listWidth + (showsPanel ? DESKTOP_WORKSPACE_PANEL_WIDTH : 0),
+      };
+    },
+    [fitsBoth, reopenedFor]
+  );
+}
 
 const HomeDrawer = createDrawerNavigator<HomeDrawerParamList>();
 
@@ -47,7 +106,11 @@ export const HomeNavigator = () => {
   const theme = useTheme();
   const { setLastOpenTab } = useGlobalSearch();
   const backgroundColor = getVariableValue(theme.background);
-  const borderColor = getVariableValue(theme.border);
+  const slideMs = useReducedMotion() ? 0 : SIDEBAR_SLIDE_MS;
+  // The workspace the list was reopened over. Opening a workspace closes the
+  // list, so it is open only for the one it was asked for in.
+  const [reopenedFor, setReopenedFor] = useState<string | null>(null);
+  const getSidebars = useHomeSidebars(reopenedFor);
 
   useEffect(() => {
     setLastOpenTab('Home');
@@ -55,19 +118,51 @@ export const HomeNavigator = () => {
 
   return (
     <HomeDrawer.Navigator
-      drawerContent={(props) => <DrawerContent {...props} />}
+      drawerContent={(props) => (
+        <DrawerContent
+          {...props}
+          open={getSidebars(props.state.routes[props.state.index]).showsList}
+          slideMs={slideMs}
+          onReopenList={setReopenedFor}
+        />
+      )}
       initialRouteName="ChatList"
-      screenOptions={() => {
+      layout={({ state, children }) => {
+        const route = state.routes[state.index];
+        return (
+          <XStack flex={1}>
+            <View flex={1}>{children}</View>
+            <WorkspacePanel
+              {...getHomeRouteFocus(route)}
+              open={getSidebars(route).showsPanel}
+              slideMs={slideMs}
+            />
+          </XStack>
+        );
+      }}
+      screenOptions={({ route }) => {
         return {
           drawerType: 'permanent',
           headerShown: false,
           drawerStyle: {
-            width: DESKTOP_SIDEBAR_WIDTH,
+            width: getSidebars(route).listWidth,
             backgroundColor,
-            borderRightColor: borderColor,
+            // HomeSidebar draws it, and reaches past the drawer on hover.
+            borderRightWidth: 0,
+            ...slideStyle(
+              'width',
+              getSidebarSlide(slideMs, !getSidebars(route).showsList)
+            ),
           },
         };
       }}
+      screenLayout={({ route, children }) => (
+        <DesktopSidebarsWidthProvider
+          value={DESKTOP_TOPLEVEL_SIDEBAR_WIDTH + getSidebars(route).width}
+        >
+          {children}
+        </DesktopSidebarsWidthProvider>
+      )}
     >
       <HomeDrawer.Screen name="ChatList" component={MainStack} />
       <HomeDrawer.Screen name="GroupChannels" component={Empty} />
@@ -81,76 +176,75 @@ export const HomeNavigator = () => {
   );
 };
 
-const DrawerContent = memo((props: DrawerContentComponentProps) => {
-  const state = props.state as NavigationState<HomeDrawerParamList>;
-  const focusedRoute = state.routes[props.state.index];
-  const focusedRouteParams = focusedRoute.params;
-  const groupInvitePreviewProps =
-    getDesktopGroupInvitePreviewProps(focusedRouteParams);
-  // @ts-expect-error - nested params is not in the type
-  const nestedFocusedRouteParams = focusedRouteParams?.params;
-  if (
-    focusedRouteParams &&
-    'groupId' in focusedRouteParams &&
-    focusedRouteParams.groupId
-  ) {
-    if ('channelId' in focusedRouteParams) {
-      return (
-        <GroupChannelsScreenContent
-          groupId={focusedRouteParams.groupId}
-          focusedChannelId={focusedRouteParams.channelId}
-        />
-      );
-    }
-    return <GroupChannelsScreenContent groupId={focusedRouteParams.groupId} />;
-  } else if (
-    focusedRouteParams &&
-    nestedFocusedRouteParams &&
-    'groupId' in nestedFocusedRouteParams
-  ) {
-    if ('channelId' in nestedFocusedRouteParams) {
-      return (
-        <GroupChannelsScreenContent
-          groupId={nestedFocusedRouteParams.groupId}
-          focusedChannelId={nestedFocusedRouteParams.channelId}
-        />
-      );
-    }
+type SlidingProps = { open: boolean; slideMs: number };
+
+const DrawerContent = memo(
+  ({
+    state,
+    open,
+    slideMs,
+    onReopenList,
+  }: DrawerContentComponentProps &
+    SlidingProps & { onReopenList: (groupId: string | null) => void }) => {
+    const focusedRoute = state.routes[state.index];
+    const { groupId, channelId } = getHomeRouteFocus(focusedRoute);
     return (
-      <GroupChannelsScreenContent groupId={nestedFocusedRouteParams.groupId} />
+      <HomeSidebar
+        focusedGroupId={groupId}
+        focusedChannelId={channelId}
+        showsList={open}
+        onReopenList={onReopenList}
+        slideMs={slideMs}
+        {...getDesktopGroupInvitePreviewProps(focusedRoute.params)}
+      />
     );
-  } else if (
-    focusedRouteParams &&
-    focusedRoute.name === 'ChatDetails' &&
-    'chatId' in focusedRouteParams &&
-    'chatType' in focusedRouteParams
-  ) {
-    if (focusedRouteParams.chatType === 'channel') {
-      // If groupId is provided, show the group's channel list in the sidebar
-      if ('groupId' in focusedRouteParams && focusedRouteParams.groupId) {
-        return (
-          <GroupChannelsScreenContent
-            groupId={focusedRouteParams.groupId as string}
-            focusedChannelId={focusedRouteParams.chatId as string}
-          />
-        );
-      }
-      return (
-        <HomeSidebar focusedChannelId={focusedRouteParams.chatId as string} />
-      );
-    } else if (focusedRouteParams.chatType === 'group') {
-      return <GroupChannelsScreenContent groupId={focusedRouteParams.chatId} />;
-    }
-  } else if (focusedRoute.params && 'channelId' in focusedRoute.params) {
-    return <HomeSidebar focusedChannelId={focusedRoute.params.channelId} />;
-  } else if (groupInvitePreviewProps) {
-    return <HomeSidebar {...groupInvitePreviewProps} />;
-  } else {
-    return <HomeSidebar />;
-  }
-}, isEqual);
+  },
+  isEqual
+);
 
 DrawerContent.displayName = 'HomeSidebarDrawerContent';
+
+/** The open workspace's channels and controls, right of its screens. */
+const WorkspacePanel = memo(
+  ({
+    groupId,
+    channelId,
+    screen,
+    open,
+    slideMs,
+  }: ReturnType<typeof getHomeRouteFocus> & SlidingProps) => {
+    // Leaving the workspace leaves nothing to draw while it slides.
+    const slide = getSidebarSlide(groupId ? slideMs : 0, open);
+    const isMounted = usePresentUntilClosed(open, slide);
+    const isOpening = usePresentUntilClosed(!open, slide);
+    return (
+      <View
+        width={open ? DESKTOP_WORKSPACE_PANEL_WIDTH : 0}
+        style={slideWidth(slide)}
+        // A click on the way in would land beside what it was aimed at.
+        pointerEvents={isOpening ? 'none' : 'auto'}
+      >
+        {isMounted && groupId ? (
+          <View
+            flex={1}
+            width={DESKTOP_WORKSPACE_PANEL_WIDTH}
+            backgroundColor="$background"
+            borderLeftWidth={1}
+            borderLeftColor="$border"
+          >
+            <GroupChannelsScreenContent
+              groupId={groupId}
+              focusedChannelId={channelId}
+              focusedScreen={screen}
+            />
+          </View>
+        ) : null}
+      </View>
+    );
+  }
+);
+
+WorkspacePanel.displayName = 'WorkspacePanel';
 
 const MainStackNavigator = createNativeStackNavigator();
 

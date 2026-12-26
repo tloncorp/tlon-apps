@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as api from '@tloncorp/api';
 import { Story } from '@tloncorp/api/urbit';
-import { LoadingSpinner } from '@tloncorp/ui';
+import { DESKTOP_CHAT_MAX_WIDTH, LoadingSpinner } from '@tloncorp/ui';
 import { View } from 'tamagui';
 import {
   configurationFromChannel,
@@ -1181,7 +1181,15 @@ export default function ChannelScreen(props: Props) {
             startDraft={startDraft}
             onPressScrollToBottom={handleScrollToBottom}
             project={project}
-            contentMaxWidth={props.contentMaxWidth}
+            contentMaxWidth={
+              props.contentMaxWidth ??
+              // A workspace's chats on wide web; DMs have types of their own.
+              (Platform.OS === 'web' &&
+              !isWindowNarrow &&
+              channel.type === 'chat'
+                ? DESKTOP_CHAT_MAX_WIDTH
+                : undefined)
+            }
           />
         </EditingAttachmentProvider>
       </ScopedAttachmentProvider>

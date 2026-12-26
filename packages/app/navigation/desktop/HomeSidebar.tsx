@@ -3,11 +3,13 @@ import { markInvitesRead, reportBackgroundFailure } from '@tloncorp/api';
 import { AnalyticsEvent, createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
-import { Text } from '@tloncorp/ui';
+import { HEADER_HEIGHT, Text } from '@tloncorp/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { TLON_EMPLOYEE_GROUP } from '../../constants';
 import { ChatList } from '../../features/chat-list/ChatList';
+import { ChatListFilterTabs } from '../../features/chat-list/ChatListFilterTabs';
+import { WorkspaceRail } from '../../features/chat-list/WorkspaceRail';
 import {
   CreateChatSheet,
   CreateChatSheetMethods,
@@ -17,6 +19,7 @@ import {
   isGroupInviteReady,
 } from '../../features/top/groupInvitePreview';
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
+import { useChatListFilters } from '../../hooks/useChatListFilters';
 import { useFilteredChats } from '../../hooks/useFilteredChats';
 import { useGroupActions } from '../../hooks/useGroupActions';
 import { useInviteParam } from '../../hooks/useInviteParam';
@@ -26,6 +29,8 @@ import { useShowWebSplashModal } from '../../hooks/useShowWebSplashModal';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
 import {
   ChatOptionsProvider,
+  DESKTOP_SIDEBAR_WIDTH,
+  DESKTOP_WORKSPACE_RAIL_WIDTH,
   GroupPreviewAction,
   GroupPreviewSheet,
   InviteUsersSheet,
@@ -33,10 +38,17 @@ import {
   NavigationProvider,
   ScreenHeader,
   View,
+  XStack,
 } from '../../ui';
 import { SplashModal } from '../../ui/components/Wayfinding/SplashModal';
 import { identifyTlonEmployee } from '../../utils/posthog';
 import { useOpenUniversalSearch, useRootNavigation } from '../utils';
+import {
+  getSidebarSlide,
+  slideStyle,
+  slideWidth,
+  usePresentUntilClosed,
+} from './sidebarSlide';
 
 const logger = createDevLogger('HomeSidebar', false);
 
@@ -44,6 +56,12 @@ interface Props {
   previewGroupId?: string;
   previewGroupFromInviteNotification?: boolean;
   focusedChannelId?: string;
+  focusedGroupId?: string;
+  /** The whole list, rather than the rail of workspace icons. */
+  showsList: boolean;
+  /** Shows the list over the given workspace, or over none. */
+  onReopenList: (groupId: string | null) => void;
+  slideMs: number;
 }
 
 export const HomeSidebar = memo(
@@ -51,6 +69,10 @@ export const HomeSidebar = memo(
     previewGroupId,
     previewGroupFromInviteNotification,
     focusedChannelId,
+    focusedGroupId,
+    showsList,
+    onReopenList,
+    slideMs,
   }: Props) => {
     const [inviteSheetGroup, setInviteSheetGroup] = useState<string | null>();
 
@@ -166,9 +188,14 @@ export const HomeSidebar = memo(
     const resolvedChats = useResolvedChats(chats);
     const { navigateToGroup, navigateToChannel } = useRootNavigation();
 
+    const [isHovered, setIsHovered] = useState(false);
     const createChatSheetRef = useRef<CreateChatSheetMethods | null>(null);
     const onPressChat = useCallback(
       async (item: db.Chat) => {
+        if (!item.isPending) {
+          onReopenList(null);
+          setIsHovered(false);
+        }
         if (item.type === 'group') {
           if (item.isPending) {
             setSelectedGroupId(item.id);
@@ -181,7 +208,7 @@ export const HomeSidebar = memo(
           navigateToChannel(item.channel);
         }
       },
-      [navigateToGroup, navigateToChannel]
+      [navigateToGroup, navigateToChannel, onReopenList]
     );
 
     const isFocused = useIsFocused();
@@ -266,11 +293,31 @@ export const HomeSidebar = memo(
       setInviteSheetGroup(groupId);
     }, []);
 
+    const filterTabs = useChatListFilters({
+      chats: resolvedChats,
+      loaded: !!chats,
+    });
     const displayData = useFilteredChats({
       ...resolvedChats,
       searchQuery: '',
       activeTab: 'home',
+      listFilter: filterTabs.activeFilter,
     });
+
+    // The rail has no filter tabs to show why a workspace is missing.
+    const railData = useFilteredChats({
+      ...resolvedChats,
+      searchQuery: '',
+      activeTab: 'home',
+    });
+
+    // Hovering the rail's button slides the list out over the workspace;
+    // pressing it makes room for the list instead.
+    const isPeeking = isHovered && !showsList;
+    const isListOut = showsList || isPeeking;
+    const slide = getSidebarSlide(slideMs, !showsList);
+    const isListMounted = usePresentUntilClosed(isListOut, slide);
+    const isRailMounted = usePresentUntilClosed(!isListOut, slide);
 
     useInviteParam();
 
@@ -282,61 +329,149 @@ export const HomeSidebar = memo(
         {...useChatSettingsNavigation()}
         onPressInvite={handlePressInvite}
       >
-        <NavigationProvider focusedChannelId={focusedChannelId}>
-          <View userSelect="none" flex={1} position="relative">
-            <ScreenHeader
-              title={'Home'}
-              subtitle={syncSubtitle}
-              loadingSubtitle={loadingSubtitle}
-              showSubtitle={true}
-              testID="HomeSidebarHeader"
-              rightControls={
-                <>
+        <NavigationProvider
+          focusedChannelId={focusedChannelId}
+          focusedGroupId={focusedGroupId}
+        >
+          <View
+            userSelect="none"
+            position="absolute"
+            top={0}
+            bottom={0}
+            left={0}
+            width={
+              isListOut ? DESKTOP_SIDEBAR_WIDTH : DESKTOP_WORKSPACE_RAIL_WIDTH
+            }
+            backgroundColor="$background"
+            {...(isPeeking && {
+              shadowColor: '$black',
+              shadowOpacity: 0.05,
+              shadowRadius: 10,
+              shadowOffset: { width: 2, height: 0 },
+            })}
+            style={slideWidth(slide)}
+            onMouseLeave={() => setIsHovered(false)}
+          >
+            {/* The list and the rail are one strip that slides under the
+                sidebar's edge: as one leaves, the other follows it in. */}
+            <XStack
+              position="absolute"
+              top={0}
+              bottom={0}
+              // Keeps the list header's own zIndex below the button.
+              zIndex={0}
+              left={isListOut ? 0 : -DESKTOP_SIDEBAR_WIDTH}
+              style={slideStyle('left', slide)}
+            >
+              <View width={DESKTOP_SIDEBAR_WIDTH}>
+                {isListMounted ? (
+                  <>
+                    <ScreenHeader
+                      title="Workspaces"
+                      subtitle={syncSubtitle}
+                      loadingSubtitle={loadingSubtitle}
+                      showSubtitle={true}
+                      testID="HomeSidebarHeader"
+                      rightControls={
+                        <>
+                          <ScreenHeader.IconButton
+                            testID="HomeSearchTrigger"
+                            type="Search"
+                            onPress={handleSearch}
+                          />
+                          <CreateChatSheet
+                            ref={createChatSheetRef}
+                            trigger={<ScreenHeader.IconButton type="Add" />}
+                          />
+                        </>
+                      }
+                    />
+                    <View flex={1}>
+                      {chats && noChats ? (
+                        <View
+                          padding="$xl"
+                          margin="$xl"
+                          borderRadius="$m"
+                          backgroundColor="$positiveBackground"
+                          justifyContent="center"
+                        >
+                          <Text fontSize="$l">Welcome to Sato</Text>
+                          <Text fontSize="$s" marginTop="$m">
+                            This is Sato, an app for messaging friends and
+                            constructing communities.
+                          </Text>
+                          <Text fontSize="$s" marginTop="$m">
+                            To get started, click the &quot;
+                            <Text fontWeight="$xl" fontSize="$l">
+                              +
+                            </Text>
+                            &quot; button above to create a new chat.
+                          </Text>
+                        </View>
+                      ) : (
+                        <>
+                          <ChatListFilterTabs {...filterTabs} />
+                          <ChatList
+                            data={displayData}
+                            allPinnedChats={resolvedChats.pinned}
+                            onPressItem={onPressChat}
+                            disableScrollAnchoring
+                            scrollerTestID="HomeSidebarChatScroller"
+                          />
+                        </>
+                      )}
+                    </View>
+                    <MobileAppPromoBanner />
+                  </>
+                ) : null}
+              </View>
+              <View width={DESKTOP_WORKSPACE_RAIL_WIDTH}>
+                {isRailMounted ? (
+                  <WorkspaceRail
+                    sections={railData}
+                    onPressItem={onPressChat}
+                  />
+                ) : null}
+              </View>
+            </XStack>
+            {/* Over the strip, so that it stays put under the pointer. */}
+            {focusedGroupId ? (
+              <View
+                position="absolute"
+                top={0}
+                left={0}
+                width={DESKTOP_WORKSPACE_RAIL_WIDTH}
+                height={HEADER_HEIGHT}
+                zIndex={1}
+                alignItems="center"
+                justifyContent="center"
+                pointerEvents="box-none"
+              >
+                <View onMouseEnter={() => setIsHovered(true)}>
                   <ScreenHeader.IconButton
-                    testID="HomeSearchTrigger"
-                    type="Search"
-                    onPress={handleSearch}
+                    type="LeftSidebar"
+                    aria-label={
+                      showsList ? 'Hide workspaces' : 'Show workspaces'
+                    }
+                    onPress={() => {
+                      onReopenList(showsList ? null : focusedGroupId);
+                      setIsHovered(false);
+                    }}
+                    testID="WorkspaceListToggle"
                   />
-                  <CreateChatSheet
-                    ref={createChatSheetRef}
-                    trigger={<ScreenHeader.IconButton type="Add" />}
-                  />
-                </>
-              }
-            />
-            <View flex={1}>
-              {chats && noChats ? (
-                <View
-                  padding="$xl"
-                  margin="$xl"
-                  borderRadius="$m"
-                  backgroundColor="$positiveBackground"
-                  justifyContent="center"
-                >
-                  <Text fontSize="$l">Welcome to Sato</Text>
-                  <Text fontSize="$s" marginTop="$m">
-                    This is Sato, an app for messaging friends and constructing
-                    communities.
-                  </Text>
-                  <Text fontSize="$s" marginTop="$m">
-                    To get started, click the &quot;
-                    <Text fontWeight="$xl" fontSize="$l">
-                      +
-                    </Text>
-                    &quot; button above to create a new chat.
-                  </Text>
                 </View>
-              ) : (
-                <ChatList
-                  data={displayData}
-                  allPinnedChats={resolvedChats.pinned}
-                  onPressItem={onPressChat}
-                  disableScrollAnchoring
-                  scrollerTestID="HomeSidebarChatScroller"
-                />
-              )}
-            </View>
-            <MobileAppPromoBanner />
+              </View>
+            ) : null}
+            <View
+              position="absolute"
+              top={0}
+              bottom={0}
+              right={0}
+              width={1}
+              zIndex={1}
+              backgroundColor="$border"
+              pointerEvents="none"
+            />
             <GroupPreviewSheet
               open={groupPreviewSheetOpen}
               onOpenChange={handleGroupPreviewSheetOpenChange}

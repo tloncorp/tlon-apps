@@ -11,7 +11,7 @@ test('should show and clear unread message counts', async ({
   const tenPage = tenSetup.page;
 
   // Assert that we're on the Home page
-  await expect(zodPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group
   await helpers.createGroup(zodPage);
@@ -26,7 +26,7 @@ test('should show and clear unread message counts', async ({
   });
 
   // Navigate to the group as ~ten
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Accept the group invitation
   await helpers.acceptGroupInvite(tenPage, groupName);
@@ -34,7 +34,7 @@ test('should show and clear unread message counts', async ({
   // Navigate ~ten to home BEFORE message is sent (so it will be unread)
   await tenPage.getByTestId('HomeNavIcon').click();
   await tenPage.waitForTimeout(1000);
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Wait for the group to appear in the home list (group sync)
   await expect(
@@ -83,11 +83,11 @@ test('should show and clear unread message counts', async ({
     tenPage
       .getByTestId('ChannelListItem-General')
       .getByTestId('UnreadCountNumber')
-  ).toHaveText('0');
+  ).toHaveCount(0);
 
   // Navigate back to home and verify unread count is cleared
   await tenPage.getByTestId('HomeNavIcon').click();
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
   await helpers.verifyChatUnreadCount(
     tenPage,
     'Untitled workspace',

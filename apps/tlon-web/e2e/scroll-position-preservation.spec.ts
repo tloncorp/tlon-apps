@@ -14,7 +14,7 @@ test.describe('Scroll position preservation', () => {
   }) => {
     const page = zodPage;
 
-    await expect(page.getByText('Home')).toBeVisible();
+    await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
     await helpers.createGroup(page);
 
     // Send enough messages to create scrollable content
@@ -77,7 +77,7 @@ test.describe('Scroll position preservation', () => {
   }) => {
     const page = zodPage;
 
-    await expect(page.getByText('Home')).toBeVisible();
+    await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
     await helpers.createGroup(page);
 
     // Send messages and create a thread on an early one

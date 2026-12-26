@@ -465,6 +465,7 @@ export function ManageChannelsSheets({
         actions={[
           {
             title: 'New channel',
+            testID: 'ActionSheetAction-New channel',
             description: 'Create a new channel in this workspace',
             action: () => {
               state.setShowNewMenu(false);

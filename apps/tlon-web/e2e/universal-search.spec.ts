@@ -165,7 +165,10 @@ test('an open search follows another member editing and deleting a note', async 
   await helpers.createChannel(host, 'Review Notes', 'notes');
   await helpers.acceptGroupInvite(reader, groupName);
   const notebook = reader.getByTestId('ChannelListItem-Review Notes');
-  await expect(notebook.getByText('No notes')).toBeVisible({ timeout: 15000 });
+  await expect(notebook).toBeVisible({ timeout: 15000 });
+  await expect(notebook.getByText('Join', { exact: true })).not.toBeVisible({
+    timeout: 15000,
+  });
   await notebook.click();
   await expect(reader.getByTestId('NotesSidebarHeader')).toBeVisible({
     timeout: 15000,
@@ -330,7 +333,7 @@ async function setUpRestrictedChannel(host: Page, reader: Page) {
   await helpers.navigateBack(host);
   await host.getByTestId('GroupChannels').click();
   await host.getByText('New', { exact: true }).click();
-  await host.getByText('New channel', { exact: true }).click();
+  await host.getByTestId('ActionSheetAction-New channel').click();
   await helpers.fillFormField(host, 'ChannelTitleInput', 'Archive');
   await host.getByTestId('PrivateChannelToggle').click();
   await host.getByText('Next', { exact: true }).click();
@@ -454,9 +457,6 @@ test('losing a reader role clears an open channel search and its preview', async
     .getByTestId('Post')
     .filter({ hasText: restricted, visible: true });
   await expect(result).toBeVisible();
-  await expect(reader.getByTestId('ChannelListItem-Archive')).toContainText(
-    restricted
-  );
 
   await revoke();
   await check(reader, word, [general]);
@@ -470,7 +470,8 @@ test('losing a reader role clears an open channel search and its preview', async
   ).toBeVisible();
   await expect(result).toHaveCount(0);
   await expect(reader.getByTestId('ChannelListItem-Archive')).toBeHidden();
-  await expect(reader.getByTestId('ChannelListItem-General')).toContainText(
-    general
-  );
+  await reader.getByTestId('WorkspaceListToggle').click();
+  const workspaces = reader.getByTestId('HomeSidebarChatScroller');
+  await expect(workspaces).toContainText(general);
+  await expect(workspaces).not.toContainText(restricted);
 });

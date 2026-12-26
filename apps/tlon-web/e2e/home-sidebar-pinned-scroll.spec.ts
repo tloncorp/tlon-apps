@@ -120,7 +120,7 @@ test('home sidebar mounts at the top with the Pinned section visible', async ({
     // relying on incidental production bottom padding.
     await page.setViewportSize({ width: 1024, height: 360 });
 
-    await expect(page.getByText('Home')).toBeVisible();
+    await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
     // Setup: uniquely-named filler groups so we can assert on / clean up by
     // exact title without colliding on duplicate "Untitled workspace" rows.
@@ -158,7 +158,9 @@ test('home sidebar mounts at the top with the Pinned section visible', async ({
     // Force a fresh Home mount — closest equivalent to the originally reported
     // bug, where the cold render briefly has [All] before pinned hydrates.
     await page.reload();
-    await page.waitForSelector('text=Home', { state: 'visible' });
+    await page.waitForSelector('[data-testid="HomeSidebarHeader"]', {
+      state: 'visible',
+    });
     await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible({
       timeout: 10000,
     });

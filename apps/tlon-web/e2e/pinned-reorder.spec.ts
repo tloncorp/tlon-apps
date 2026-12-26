@@ -163,7 +163,7 @@ test('pinned chats can be reordered by drag and the new order persists', async (
   };
 
   try {
-    await expect(page.getByText('Home')).toBeVisible();
+    await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
     // Setup: three uniquely-named groups, pinned in TITLES order so the initial
     // pinned order is [Alpha, Bravo, Charlie] (new pins append).
@@ -200,7 +200,9 @@ test('pinned chats can be reordered by drag and the new order persists', async (
     // Force a fresh mount: the reordered order must survive a reload (proves it
     // persisted to the backend/cache, not just the optimistic local state).
     await page.reload();
-    await page.waitForSelector('text=Home', { state: 'visible' });
+    await page.waitForSelector('[data-testid="HomeSidebarHeader"]', {
+      state: 'visible',
+    });
     await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible({
       timeout: 10000,
     });

@@ -11,7 +11,7 @@ test('Forward chat message from group channel to DM - verify toast and reference
   const tenPage = tenSetup.page;
 
   // Assert that we're on the Home page
-  await expect(zodPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create DM between ~zod and ~ten
   await helpers.createDirectMessage(zodPage, '~ten');
@@ -30,7 +30,9 @@ test('Forward chat message from group channel to DM - verify toast and reference
   // Accept the DM on ~ten's side
   await tenPage.reload();
   await tenPage.getByTestId('HomeNavIcon').click();
-  await expect(tenPage.getByText('Home')).toBeVisible({ timeout: 10000 });
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible({
+    timeout: 10000,
+  });
   await tenPage.getByTestId('ChannelListItem-~zod').click();
   await tenPage.getByText('Accept').click();
   await expect(tenPage.getByText('Accept')).not.toBeVisible({

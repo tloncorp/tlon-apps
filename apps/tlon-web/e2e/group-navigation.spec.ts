@@ -37,7 +37,7 @@ test('returning to a group preserves the last selected channel instead of reopen
   await page.getByTestId('GroupChannels').getByText('Channels').click();
 
   await page.getByText('New', { exact: true }).click();
-  await page.getByText('New channel').first().click();
+  await page.getByTestId('ActionSheetAction-New channel').click();
   await helpers.fillFormField(page, 'ChannelTitleInput', 'Project Notebook');
   await page.getByText('Notebook', { exact: true }).click();
   await page.getByText('Create channel').click();
@@ -98,7 +98,7 @@ test('opening a workspace channel from the command palette shows the workspace s
   await page.getByTestId('GroupChannels').getByText('Channels').click();
 
   await page.getByText('New', { exact: true }).click();
-  await page.getByText('New channel').first().click();
+  await page.getByTestId('ActionSheetAction-New channel').click();
   await helpers.fillFormField(page, 'ChannelTitleInput', 'Palette Target');
   await page.getByText('Create channel').click();
   await expect(page.getByTestId('ChannelListItem-Palette Target')).toBeVisible({

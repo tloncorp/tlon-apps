@@ -8,7 +8,7 @@ test('should edit a notebook post', async ({ zodSetup, tenSetup }) => {
   const tenPage = tenSetup.page;
 
   // Assert that we're on the Home page
-  await expect(zodPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group
   await helpers.createGroup(zodPage);
@@ -87,7 +87,7 @@ test('should edit a notebook post', async ({ zodSetup, tenSetup }) => {
   await zodPage.getByText(postText).first().click({ force: true });
 
   // Verify navigation and recover if needed
-  await helpers.verifyNavigation(zodPage, 'Home', {
+  await helpers.verifyNavigation(zodPage, 'HomeSidebarHeader', {
     timeout: 3000,
     fallbackAction: async () => {
       // Try to navigate back to the group and channel
@@ -141,12 +141,11 @@ test('should edit a notebook post', async ({ zodSetup, tenSetup }) => {
       .or(zodPage.locator('input[type="text"]').first())
   ).toBeVisible({ timeout: 5000 });
 
-  // Verify we're still in the correct context (not navigated to Home)
-  const homeVisible = await zodPage
-    .getByText('Home')
-    .isVisible({ timeout: 1000 })
-    .catch(() => false);
-  if (homeVisible) {
+  // Verify we're still in the workspace (not navigated to Home)
+  const inWorkspace = await zodPage
+    .getByTestId('GroupChannelsHeaderTrigger')
+    .isVisible();
+  if (!inWorkspace) {
     throw new Error(
       'Edit button click caused navigation back to Home screen - edit mode did not activate'
     );
@@ -216,7 +215,7 @@ test('should edit a notebook post', async ({ zodSetup, tenSetup }) => {
   ).toBeVisible();
 
   // Navigate to the group as ~ten
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Accept the group invitation using the helper
   await helpers.acceptGroupInvite(tenPage, groupName);

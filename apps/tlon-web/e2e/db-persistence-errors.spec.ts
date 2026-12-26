@@ -18,7 +18,7 @@ test.describe('Database persistence error handling', () => {
     const consoleMsgs = captureConsole(zodPage);
 
     // Wait for initial load
-    await expect(zodPage.getByText('Home')).toBeVisible();
+    await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
     // Create some initial data to verify recovery starts fresh
     await helpers.createGroup(zodPage);
@@ -37,7 +37,9 @@ test.describe('Database persistence error handling', () => {
     await zodPage.goto(zodUrl);
 
     // Wait for app to recover - should load successfully despite corruption
-    await expect(zodPage.getByText('Home')).toBeVisible({ timeout: 30000 });
+    await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible({
+      timeout: 30000,
+    });
 
     await expect
       .poll(() =>
@@ -64,7 +66,7 @@ test.describe('Database persistence error handling', () => {
   }) => {
     const zodPage = zodSetup.page;
 
-    await expect(zodPage.getByText('Home')).toBeVisible();
+    await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
     // Set up console monitoring to catch save errors
     const consoleMsgs = captureConsole(zodPage);

@@ -1,23 +1,16 @@
 import type * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import { Pressable } from '@tloncorp/ui';
-import React, {
-  ComponentProps,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import { TamaguiWebElement, View, isWeb } from 'tamagui';
+import React, { ComponentProps, useMemo } from 'react';
+import { View, isWeb } from 'tamagui';
 
-import { useChatOptions } from '../../contexts/chatOptions/useChatOptions';
 import { useNavigation } from '../../contexts/navigation';
 import * as utils from '../../utils';
 import { Badge } from '../Badge';
 import { ChatOptionsSheet } from '../ChatOptionsSheet';
 import { ContactName } from '../ContactNameV2';
 import { ListItem, type ListItemProps } from '../ListItem';
+import { useRowOptionsMenu } from './useRowOptionsMenu';
 
 // Its own component so only notes rows — and only when this is the
 // subtitle that wins — subscribe to the shared notes counts query. Read
@@ -74,10 +67,18 @@ const ChannelRow = React.memo(function ChannelRow({
   hoverStyle,
   ...props
 }: ChannelListItemProps & { isFocused: boolean }) {
-  const [open, setOpen] = useState(false);
-  const { setChat } = useChatOptions(disableOptions);
-  const [isHovered, setIsHovered] = useState(false);
-  const containerRef = useRef<TamaguiWebElement>(null);
+  const {
+    containerRef,
+    open,
+    onOpenChange,
+    isHovered,
+    showTrigger,
+    hoverHandlers,
+  } = useRowOptionsMenu({
+    type: 'channel',
+    id: model.id,
+    disabled: disableOptions,
+  });
   const unreadCount = model.unread?.count ?? 0;
   const notified = model.unread?.notify ?? false;
   const title = utils.useChannelTitle(model);
@@ -93,46 +94,6 @@ const ChannelRow = React.memo(function ChannelRow({
   // Three lines don't fit the two-line row's spacing, as in search results
   // that name the workspace too.
   const isThreeLines = hasPreview && hasSubtitle;
-
-  const handleHoverIn = useCallback(() => {
-    if (isWeb) {
-      setIsHovered(true);
-    }
-  }, []);
-
-  const handleHoverOut = useCallback(() => {
-    if (isWeb) {
-      setIsHovered(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isWeb && !disableOptions && containerRef.current) {
-      const handleContextMenu = (e: MouseEvent) => {
-        e.preventDefault();
-        setOpen(true);
-        setChat({
-          type: 'channel',
-          id: model.id,
-        });
-      };
-
-      const element = containerRef.current;
-      element.addEventListener('contextmenu', handleContextMenu);
-
-      return () => {
-        element.removeEventListener('contextmenu', handleContextMenu);
-      };
-    }
-  }, [disableOptions, setChat, model.id]);
-
-  const handleOpenChange = (isOpen: boolean) => {
-    setOpen(isOpen);
-    if (!isOpen) {
-      setChat(null);
-      setIsHovered(false);
-    }
-  };
 
   const handlePress = logic.useMutableCallback(() => {
     onPress?.(model);
@@ -154,21 +115,24 @@ const ChannelRow = React.memo(function ChannelRow({
   const isDmType = model.type === 'dm' || model.type === 'groupDm';
   const dmMembers = isDmType ? model.members : [];
 
+  const showsFocus = isFocused && !disableFocusedStyle;
+
   return (
     <View ref={containerRef}>
       <Pressable
         borderRadius="$xl"
         onPress={open ? undefined : handlePress}
         onLongPress={isWeb ? undefined : handleLongPress}
-        backgroundColor={
-          !disableFocusedStyle && isFocused ? '$shadow' : undefined
-        }
+        backgroundColor={showsFocus ? '$shadow' : undefined}
         {...(isWeb && !disableFocusedStyle && onPress
           ? { pressStyle: { backgroundColor: '$shadow' } }
           : {})}
-        hoverStyle={hoverStyle ?? { backgroundColor: '$secondaryBackground' }}
-        onMouseEnter={handleHoverIn}
-        onMouseLeave={handleHoverOut}
+        hoverStyle={
+          showsFocus
+            ? { backgroundColor: '$shadow' }
+            : (hoverStyle ?? { backgroundColor: '$secondaryBackground' })
+        }
+        {...hoverHandlers}
       >
         <ListItem
           onLayout={onLayout}
@@ -268,11 +232,11 @@ const ChannelRow = React.memo(function ChannelRow({
               </ListItem.ChatEndContent>
             ) : null)}
         </ListItem>
-        {isWeb && !disableOptions && (isHovered || open) && (
+        {showTrigger && (
           <View position="absolute" right={10} top="$3xl">
             <ChatOptionsSheet
               open={open}
-              onOpenChange={handleOpenChange}
+              onOpenChange={onOpenChange}
               chat={{ type: 'channel', id: model.id }}
             />
           </View>

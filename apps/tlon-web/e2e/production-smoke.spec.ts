@@ -26,7 +26,9 @@ test('production build loads without runtime errors', async ({
   // The error detector in test-fixtures will automatically catch any runtime errors
   // when USE_PRODUCTION_BUILD=true
 
-  await expect(page.getByText('Home')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible({
+    timeout: 15000,
+  });
 
   // Vite also inserts links at runtime. Only a link in the initial HTML
   // starts downloading the store and screens before the entry script executes.

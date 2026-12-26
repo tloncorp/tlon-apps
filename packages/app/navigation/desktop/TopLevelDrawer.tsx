@@ -117,8 +117,15 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
     try {
       const currentScreenIsHome = isRouteActive('Home');
       if (currentScreenIsHome) {
-        // If already on Home, just reset navigation state
-        props.navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
+        // Already on Home, just reset navigation state. Its key keeps it mounted,
+        // so the chat list widens rather than reappears.
+        const { key } = props.state.routes[props.state.index];
+        props.navigation.reset({
+          index: 0,
+          routes: [
+            { name: 'Home', key, state: { routes: [{ name: 'ChatList' }] } },
+          ],
+        });
         return;
       }
 
@@ -133,7 +140,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
       // Fallback to default state if restoration fails
       props.navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
     }
-  }, [props.navigation, isRouteActive]);
+  }, [props.navigation, props.state, isRouteActive]);
 
   const handlePersonalInvitePress = useCallback(() => {
     db.hasViewedPersonalInvite.setValue(true);
