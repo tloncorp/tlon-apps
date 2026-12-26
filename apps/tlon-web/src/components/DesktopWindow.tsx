@@ -25,7 +25,7 @@ import { createPortal } from 'react-dom';
 import '../styles/desktopWindow.css';
 
 const logger = createDevLogger('DesktopWindow', false);
-const mac = navigator.platform.includes('Mac');
+const isMac = () => navigator.platform.includes('Mac');
 const NavigationHost = createContext<HTMLDivElement | null>(null);
 
 function reportWindowError(error: unknown) {
@@ -120,6 +120,7 @@ function AppNavigation({
   onQuickJump,
   onInvite,
 }: DesktopNavigation) {
+  const mac = isMac();
   const host = useContext(NavigationHost);
   const titleBar = useContext(DesktopTitleBarContext);
   const createChat = useRef<CreateChatSheetMethods>(null);
@@ -159,7 +160,7 @@ function AppNavigation({
             </svg>
           </button>
         )}
-        <span className="bar-divider" />
+        {activeTab !== 'BotChat' && <span className="bar-divider" />}
         {tabs.map(([tab, icon, selected]) => (
           <button
             key={tab}
@@ -298,6 +299,7 @@ function AppNavigation({
 }
 
 export function DesktopWindow({ children }: { children: ReactNode }) {
+  const mac = isMac();
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const titleBar = useMemo(
@@ -313,29 +315,34 @@ export function DesktopWindow({ children }: { children: ReactNode }) {
           data-mac={mac}
           data-tauri-drag-region="deep"
         >
-          <button
-            type="button"
-            className="bar-brand"
-            aria-label="Sato updates"
-            title="Updates"
-            aria-haspopup="menu"
-            onClick={showUpdates}
-          >
-            <span className="bar-flower" />
-            <span>Sato</span>
-            <svg
-              width="11"
-              height="11"
-              viewBox="0 0 12 12"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-            >
-              <path d="m2 4 4 4 4-4" />
-            </svg>
-          </button>
           <div ref={setHost} className="bar-navigation" />
-          {!mac && <WindowButtons />}
+          {!mac && (
+            <>
+              <button
+                type="button"
+                className="bar-updates"
+                aria-label="Updates"
+                title="Updates"
+                aria-haspopup="menu"
+                onClick={showUpdates}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="10" cy="10" r="8" />
+                  <path d="M10 6v8m-3-3 3 3 3-3" />
+                </svg>
+              </button>
+              <WindowButtons />
+            </>
+          )}
         </header>
         <NavigationHost.Provider value={host}>
           <div className="window-content">{children}</div>

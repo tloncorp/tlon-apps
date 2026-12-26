@@ -28,7 +28,7 @@ Users upgrading from Electron sign in again and sync a fresh local cache.
 The old app's data stays in place.
 
 The title bar holds the main tabs, search, New, invites, settings and profile.
-Toggle the sidebar with the button next to the flower. Click the shortcut in
+Toggle the sidebar with the button beside Home. Click the shortcut in
 the search box or press Command-K on macOS or Ctrl-K on Windows and Linux to
 jump to a workspace, channel or DM. Narrow windows use the mobile navigation.
 
@@ -58,9 +58,9 @@ appear again. Development and release builds have separate sessions and caches.
 
 ## App updates
 
-Click the **Sato** flower in the title bar to check for updates or choose a
-track. On macOS you can also use the **Updates** menu. The choice applies to
-all ships for this OS user and survives restarts.
+Use **Updates** in the macOS menu bar to check for updates or choose a track.
+On Windows and Linux, click the down arrow in a circle next to the window
+controls. The choice applies to all ships for this OS user and survives restarts.
 
 - **Stable** (default) offers only stable releases.
 - **Testing (previews)** also offers prereleases. Switch back to Stable to

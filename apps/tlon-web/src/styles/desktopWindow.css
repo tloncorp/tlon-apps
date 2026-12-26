@@ -68,24 +68,9 @@
   outline-offset: -2px;
 }
 
-.sato-titlebar .bar-brand {
-  font-size: 14px;
-  letter-spacing: -0.3px;
-  font-weight: 650;
-  padding-inline: 6px;
-  margin-right: 6px;
-}
-
-.sato-titlebar .bar-brand svg {
-  color: var(--secondaryText, #6e6e6e);
-}
-
-.bar-flower {
-  width: 26px;
-  height: 26px;
-  background: currentColor;
-  -webkit-mask: url('/icon.svg') center / contain no-repeat;
-  mask: url('/icon.svg') center / contain no-repeat;
+.sato-titlebar .bar-updates {
+  margin-left: 2px;
+  color: var(--secondaryText, #5c5c5c);
 }
 
 .bar-navigation,
@@ -201,5 +186,4 @@
 @media (max-width: 949px) {
   .sato-titlebar .search-detail { display: none; }
   .sato-titlebar .bar-search { width: 170px; margin-inline: 12px; }
-  .sato-titlebar:has(nav) .bar-brand span:nth-child(2) { display: none; }
 }

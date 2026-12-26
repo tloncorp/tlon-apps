@@ -27,13 +27,23 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   clearMocks();
   ipc.mockReset();
 });
 
+test('macOS uses the native window buttons and Updates menu', () => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+  render(createElement(DesktopWindow));
+  const bar = screen.getByRole('banner');
+  expect(bar.dataset.mac).toBe('true');
+  expect(bar.querySelector('button')).toBeNull();
+  expect(bar.textContent).toBe('');
+});
+
 test('the window can be closed and updates opened before sign-in', () => {
   render(createElement(DesktopWindow));
-  fireEvent.click(screen.getByLabelText('Sato updates'));
+  fireEvent.click(screen.getByLabelText('Updates'));
   expect(ipc).toHaveBeenCalledWith(
     'show_updates_menu',
     expect.objectContaining({ x: 0, y: 4 })
