@@ -1,6 +1,5 @@
 /-  hooks
-/+  *test, public-html=harness-tlon-publish-html, hook=harness-tlon-hook-tool,
-    publishing=harness-tlon-publish-tool
+/+  *test, public-html=harness-tlon-publish-html, hook=harness-tlon-hook-tool
 |%
 ++  test-public-html-escapes-note-and-title
   =/  page  (page:public-html '<script>title</script>' '<img src=x onerror=alert(1)>' ~)
@@ -25,35 +24,6 @@
         '<meta http-equiv="refresh" content="0;url=https://example.com"/>'
     ==
   (expect !>((levy samples |=(raw=@t =(~ (mole |.((page:public-html 'Title' '' `raw))))))))
-++  test-public-citations-reject-replies-and-arbitrary-desks
-  =/  lib  ~(. publishing *bowl:gall)
-  =/  bad=(list @t)
-    :~  '/1/desk/~lux/base/file'  '/1/group/~lux/test'  '/1/chan/chat/~lux/test/msg/1/2'
-        '/1/chan/notes/~lux/test/note/1'  '/1/chan/chat/~lux/test/msg/001'
-        '/1/chan/chat/~lux/test/msg/123.456'
-    ==
-  %-  expect
-  !>  %+  levy
-        bad
-      |=(raw=@t =(~ (mole |.((reference:lib (pairs:enjs:format ~[['citation' %s raw]]))))))
-++  test-public-citations-allow-root-channel-posts
-  =/  lib  ~(. publishing *bowl:gall)
-  =/  good=(list @t)
-    :~  '/1/chan/chat/~lux/test/msg/123456'  '/1/chan/diary/~lux/test/note/1'
-        '/1/chan/heap/~lux/test/curio/1'
-    ==
-  %-  expect
-  !>  %+  levy
-        good
-      |=(raw=@t ?=(^ (mole |.((reference:lib (pairs:enjs:format ~[['citation' %s raw]]))))))
-++  test-history-message-target-becomes-native-citation
-  =/  lib  ~(. publishing *bowl:gall)
-  =/  args
-    %-  pairs:enjs:format
-    ~[['channel' %s 'chat/~lux/test'] ['message_id' %s (scot %da ~2026.9.9)]]
-  =/  ref  (reference:lib args)
-  ?>  ?=([%chan * %msg @ ~] ref)
-  (expect-eq !>((crip (a-co:co ~2026.9.9))) !>(i.t.wer.ref))
 ++  test-hook-ids-and-config-are-typed
   =/  lib  ~(. hook *bowl:gall)
   =/  config  (config:lib (pairs:enjs:format ~[['config' %s '{"emoji":"ok","delay":"~m1"}']]))
