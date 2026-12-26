@@ -98,6 +98,32 @@ test('production build loads without runtime errors', async ({
   );
 });
 
+test('installs the app shell and caches onboarding images only when viewed', async ({
+  zodPage,
+}) => {
+  await zodPage.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  // The first page may have loaded before the worker took control.
+  const page = await zodPage.context().newPage();
+  await page.goto(new URL('/apps/groups/manifest.json', zodPage.url()).href);
+  const cached = (file: string) =>
+    page.evaluate(async (file) => {
+      const url = new URL(file, location.href);
+      return !!(await caches.match(url, { ignoreSearch: true }));
+    }, file);
+
+  expect(await cached('icon-192.png')).toBe(true);
+  expect(await cached('garden-party-invite.png')).toBe(false);
+  await page.evaluate(async () => {
+    const image = new Image();
+    image.src = './garden-party-invite.png';
+    await image.decode();
+  });
+  await expect.poll(() => cached('garden-party-invite.png')).toBe(true);
+  expect(await cached('garden-party-invite-dark.png')).toBe(false);
+});
+
 test('loads the phone picker on demand from the profile', async ({
   zodPage: page,
 }) => {
