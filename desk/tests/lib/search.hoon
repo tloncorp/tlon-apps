@@ -38,11 +38,11 @@
   $(entries t.entries, ix (~(catalog dex:sl ix) i.entries))
 ::
 ++  hit-ids
-  |=  hits=(list hit:v1:se)
+  |=  hits=(list match:v1:se)
   ^-  (list @ud)
   %+  turn  hits
-  |=  h=hit:v1:se
-  ?>(?=([%note *] target.doc.h) id.target.doc.h)
+  |=  h=match:v1:se
+  ?>(?=([%note *] target.meta.h) id.target.meta.h)
 ::
 ++  seek-ids
   |=  [ix=index:v1:se query=@t]
@@ -203,8 +203,7 @@
     %+  expect-eq  !>(1)  !>(~(wyt by docs.ix))
   ==
 ::
-::  erasing retracts the document and, with it, every term only it used —
-::  otherwise vocabulary would leak as content churns
+::  erasing the last document drops terms and grams immediately
 ::
 ++  test-erase-retracts-terms
   =/  ix  (index-of ~[(ent 1 '' 'solitary vocabulary')])
@@ -212,9 +211,86 @@
   ;:  weld
     %+  expect-eq  !>(`(list @ud)`~)  !>((seek-ids ix 'solitary'))
     %+  expect-eq  !>(0)  !>(~(wyt by docs.ix))
+    %+  expect-eq  !>(0)  !>(~(wyt by by-tid.ix))
     %+  expect-eq  !>(0)  !>(~(wyt by terms.ix))
     %+  expect-eq  !>(0)  !>(~(wyt by grams.ix))
-    %+  expect-eq  !>(0)  !>(~(wyt by trail.ix))
+    %+  expect-eq  !>(0)  !>(dead.ix)
+  ==
+::
+::  +sweep reclaims dead postings and drops emptied terms from .terms and .grams
+::
+++  test-sweep-reclaims-dead-postings
+  =/  ix
+    %-  index-of
+    ~[(ent 1 '' 'shared alpha') (ent 2 '' 'shared beta')]
+  =.  ix  (~(erase dex:sl ix) (bt 1))
+  =/  before-dead  dead.ix
+  =/  [swept=index:v1:se rem=(list key:v1:se)]
+    (~(sweep dex:sl ix) ~(tap in ~(key by terms.ix)) 100)
+  ;:  weld
+    %+  expect-eq  !>(1)  !>(before-dead)
+    %+  expect-eq  !>(`(list key:v1:se)`~)  !>(rem)
+    %+  expect-eq  !>(`(list @ud)`~)     !>((seek-ids ix 'alpha'))
+    %+  expect-eq  !>(`(list @ud)`~[2])  !>((seek-ids ix 'shared'))
+    %+  expect-eq  !>(|)  !>((~(has by terms.swept) 'alpha'))
+    %+  expect-eq  !>(&)  !>((~(has by terms.swept) 'beta'))
+    %+  expect-eq  !>(1)  !>(~(wyt by (~(got by terms.swept) 'shared')))
+    %+  expect-eq  !>(|)  !>((~(has ju grams.swept) 'alp' 'alpha'))
+  ==
+::
+::  re-cataloging tombstones the old doc id so +sweep cleans old terms
+::
+++  test-recatalog-sweep-cleans-old-terms
+  =/  ix
+    %-  index-of
+    ~[(ent 1 '' 'obsolete wording') (ent 2 '' 'unrelated note')]
+  =.  ix  (~(catalog dex:sl ix) (ent 1 '' 'fresh wording'))
+  =/  [swept=index:v1:se rem=(list key:v1:se)]
+    (~(sweep dex:sl ix) ~(tap in ~(key by terms.ix)) 100)
+  ;:  weld
+    %+  expect-eq  !>(`(list key:v1:se)`~)  !>(rem)
+    %+  expect-eq  !>(`(list @ud)`~)     !>((seek-ids swept 'obsolete'))
+    %+  expect-eq  !>(`(list @ud)`~[1])  !>((seek-ids swept 'fresh'))
+    %+  expect-eq  !>(|)  !>((~(has by terms.swept) 'obsolete'))
+    %+  expect-eq  !>(1)  !>(~(wyt by (~(got by terms.swept) 'wording')))
+  ==
+::
+::  dead vocabulary must not crowd out a live fuzzy match under fuzzy-cap
+::
+++  test-dead-vocab-does-not-hide-live-fuzzy
+  =/  dead-words=@t
+    %+  rap  3
+    %+  join  ' '
+    %+  turn  (gulf 1 32)
+    |=(i=@ud (cat 3 'abcdef' (scot %ud i)))
+  =/  ix
+    %-  index-of
+    :~  (ent 1 '' 'abcdezz')
+        (ent 2 '' dead-words)
+    ==
+  =.  ix  (~(erase dex:sl ix) (bt 2))
+  %+  expect-eq  !>(`(list @ud)`~[1])  !>((seek-ids ix 'abcdef'))
+::
+::  +sweep stops once the posting-check budget is reached and returns the rest
+::
+++  test-sweep-respects-posting-budget
+  =/  ix
+    %-  index-of
+    :~  (ent 1 '' 'alpha beta gamma')
+        (ent 2 '' 'alpha beta gamma')
+        (ent 3 '' 'alpha beta gamma')
+    ==
+  =.  ix  (~(erase dex:sl ix) (bt 1))
+  =/  all=(list key:v1:se)  ~['alpha' 'beta' 'gamma']
+  =/  [ix1=index:v1:se rem1=(list key:v1:se)]  (~(sweep dex:sl ix) all 4)
+  =/  [ix2=index:v1:se rem2=(list key:v1:se)]  (~(sweep dex:sl ix1) rem1 4)
+  ;:  weld
+    %+  expect-eq  !>(`(list key:v1:se)`~['gamma'])  !>(rem1)
+    %+  expect-eq  !>(2)  !>(~(wyt by (~(got by terms.ix1) 'alpha')))
+    %+  expect-eq  !>(2)  !>(~(wyt by (~(got by terms.ix1) 'beta')))
+    %+  expect-eq  !>(3)  !>(~(wyt by (~(got by terms.ix1) 'gamma')))
+    %+  expect-eq  !>(`(list key:v1:se)`~)  !>(rem2)
+    %+  expect-eq  !>(2)  !>(~(wyt by (~(got by terms.ix2) 'gamma')))
   ==
 ::
 ::  a term shared with a surviving document must not be dropped with it
