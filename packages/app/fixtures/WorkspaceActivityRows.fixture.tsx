@@ -1,9 +1,12 @@
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { queryClient } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import { useEffect, useMemo, useState } from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, View, useWindowDimensions } from 'react-native';
 
+import { WorkspaceActivityScreen } from '../features/top/WorkspaceActivityScreen';
+import type { RootStackParamList } from '../navigation/types';
 import {
   WorkspaceActivityListItem,
   WorkspaceActivityRowGroup,
@@ -257,7 +260,63 @@ function Rows({ split, overDays }: { split: boolean; overDays?: boolean }) {
   );
 }
 
+const screenOnlyPosts: db.Post[] = [
+  post('m1', contractors.id, 45, {
+    authorId: '~solfer-magfed',
+    textContent: 'Can you sign off on the plumbing today?',
+    content: [{ inline: [{ ship: '~zod' }] }],
+  }),
+  post('r1', contractors.id, 55, {
+    type: 'reply',
+    parentId: 'c1',
+    authorId: '~solfer-magfed',
+    textContent:
+      'He asked whether the shutoff under the sink stays where it is, because moving it means opening the wall again and that pushes the tile to the week after. I said to leave it unless you object.',
+  }),
+];
+
+async function seedScreen() {
+  await db.insertGroups({ groups: [group] });
+  await seed();
+  // The gallery's posts moved to yesterday, to show a second day.
+  await db.insertChannelPosts({
+    posts: [
+      ...posts
+        .filter((item) => item.channelId === ideas.id)
+        .map((item) => ({ ...item, sentAt: item.sentAt - DAY })),
+      ...screenOnlyPosts,
+    ],
+  });
+}
+
+const Stack =
+  createNativeStackNavigator<Pick<RootStackParamList, 'WorkspaceActivity'>>();
+
+/** The workspace's Activity screen, over the same posts. */
+function ActivityScreen() {
+  const { height } = useWindowDimensions();
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    seedScreen().then(() => setReady(true));
+  }, []);
+  return ready ? (
+    // On web the wrapper takes its height from its parent.
+    <View style={{ height }}>
+      <FixtureWrapper fillWidth fillHeight safeArea>
+        <Stack.Navigator screenOptions={{ headerShown: false }}>
+          <Stack.Screen
+            name="WorkspaceActivity"
+            component={WorkspaceActivityScreen}
+            initialParams={{ groupId: group.id }}
+          />
+        </Stack.Navigator>
+      </FixtureWrapper>
+    </View>
+  ) : null;
+}
+
 export default {
+  'Activity screen': <ActivityScreen />,
   'Each kind': <Rows split />,
   'Several at once': <Rows split={false} />,
   'Over two days': <Rows split={false} overDays />,
