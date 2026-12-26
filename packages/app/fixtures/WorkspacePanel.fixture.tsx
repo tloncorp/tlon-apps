@@ -48,14 +48,29 @@ const channels = [
     'Photos from the last several chapter meetups',
     'gallery'
   ),
+  channel('buckets/~zod/files', 'Shared files', 'buckets'),
+  channel('chat/~zod/random', 'Random', 'chat', {
+    unread: unread(12, false),
+    volumeSettings: {
+      itemId: 'chat/~zod/random',
+      itemType: 'channel',
+      level: 'hush',
+    },
+  }),
 ];
+const joinRequest = {
+  groupId: fakeGroup.id,
+  contactId: '~solfer-magfed',
+};
 const noop = () => {};
 
 function WorkspacePanelFixture({
   focusedScreen,
+  joinRequests,
   onBackPressed,
 }: {
   focusedScreen?: string;
+  joinRequests?: db.Group['joinRequests'];
   onBackPressed?: () => void;
 }) {
   return (
@@ -66,7 +81,12 @@ function WorkspacePanelFixture({
             focusedChannelId={focusedScreen ? undefined : main.id}
           >
             <GroupChannelsScreenView
-              group={{ ...fakeGroup, channels, navSections: [] }}
+              group={{
+                ...fakeGroup,
+                channels,
+                navSections: [],
+                joinRequests,
+              }}
               unjoinedChannels={[
                 channel('chat/~zod/offtopic', 'Off topic', 'chat'),
               ]}
@@ -90,5 +110,6 @@ function WorkspacePanelFixture({
 export default {
   Desktop: <WorkspacePanelFixture />,
   'Activity open': <WorkspacePanelFixture focusedScreen="WorkspaceActivity" />,
+  'Join requests': <WorkspacePanelFixture joinRequests={[joinRequest]} />,
   'With a way back': <WorkspacePanelFixture onBackPressed={noop} />,
 };

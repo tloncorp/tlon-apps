@@ -245,13 +245,20 @@ export const GroupChannelsScreenView = React.memo(
               getItemType={getItemType}
               {...screenScrollProps}
               ListHeaderComponent={
-                <YStack width="100%" minWidth="100%" alignSelf="stretch">
+                <YStack
+                  width="100%"
+                  minWidth="100%"
+                  alignSelf="stretch"
+                  gap="$m"
+                >
                   {isPersonalGroup ? (
                     <WayfindingNotice.GroupChannels group={group} />
                   ) : null}
                   <SystemNotices.ConnectedJoinRequestNotice
                     group={group}
                     onViewRequests={onGoToGroupMembers}
+                    // The desktop panel is too narrow for the one-line banner.
+                    presentation={isWindowNarrow ? undefined : 'expanded'}
                   />
                   <View paddingHorizontal={PANEL_ROW_EDGE}>
                     {onPressSearch ? (
