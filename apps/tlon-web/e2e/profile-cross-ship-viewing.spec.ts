@@ -25,7 +25,9 @@ test('should allow viewing and syncing profiles across ships', async ({
   await zodPage.getByTestId('ProfileStatusInput').click();
   await zodPage.getByTestId('ProfileStatusInput').fill('Zod Testing status');
   await zodPage.getByTestId('ProfileBioInput').click();
-  await zodPage.getByTestId('ProfileBioInput').fill('Zod Testing bio');
+  await zodPage
+    .getByTestId('ProfileBioInput')
+    .fill('Zod Testing bio https://example.com/zod.');
   await zodPage.getByText('Save').click();
 
   // Wait for profile to sync
@@ -68,6 +70,13 @@ test('should allow viewing and syncing profiles across ships', async ({
   await expect(tenPage.getByText('Zod Testing nickname').first()).toBeVisible();
   await expect(tenPage.getByText('Zod Testing status').first()).toBeVisible();
   await expect(tenPage.getByText('Zod Testing bio')).toBeVisible();
+
+  // A URL in the bio opens, without the sentence's full stop
+  const popupPromise = tenPage.waitForEvent('popup');
+  await tenPage.getByText('https://example.com/zod', { exact: true }).click();
+  const popup = await popupPromise;
+  await expect(popup).toHaveURL('https://example.com/zod');
+  await popup.close();
 
   // Now test the reverse - ~zod adds ~ten and views their profile
   // First, ~ten sets up their profile

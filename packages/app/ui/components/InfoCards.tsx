@@ -11,6 +11,7 @@ import {
 import { type ComponentProps, type ReactNode, useCallback } from 'react';
 import { View, XStack, YStack, getTokenValue, styled } from 'tamagui';
 
+import { InlineLink } from './PostContent/InlineRenderer';
 import { WidgetPane } from './WidgetPane';
 
 export const PaddedBlock = styled(YStack, {
@@ -378,16 +379,38 @@ export type TextCardProps = {
   text: string;
   /** Shown in place of empty text, in grey. */
   placeholder?: string;
+  /** Makes http(s) URLs in the text open when pressed. */
+  linkify?: boolean;
   /** Makes the card a button with a chevron. */
   onPress?: () => void;
   onLongPress?: () => void;
 } & ComponentProps<typeof WidgetPane>;
+
+// Leaves out punctuation that ends the sentence or parenthetical around a URL.
+const TEXT_URL_PATTERN = /(https?:\/\/\S*[^\s.,!?)])/i;
+
+function LinkifiedText({ text }: { text: string }) {
+  // Splitting on a capture group puts the URLs at the odd indices.
+  return text
+    .split(TEXT_URL_PATTERN)
+    .map((part, index) =>
+      index % 2 ? (
+        <InlineLink
+          key={index}
+          inline={{ type: 'link', href: part, text: part }}
+        />
+      ) : (
+        part
+      )
+    );
+}
 
 /** A titled card of text, such as a status, a bio or a description. */
 export function TextCard({
   title,
   text,
   placeholder,
+  linkify,
   onPress,
   onLongPress,
   ...rest
@@ -409,7 +432,13 @@ export function TextCard({
             trimmed={false}
             color={text.length ? '$primaryText' : '$tertiaryText'}
           >
-            {text.length ? text : placeholder}
+            {!text.length ? (
+              placeholder
+            ) : linkify ? (
+              <LinkifiedText text={text} />
+            ) : (
+              text
+            )}
           </Text>
         </YStack>
         {onPress ? (
