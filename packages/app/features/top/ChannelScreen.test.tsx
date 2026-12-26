@@ -67,6 +67,7 @@ vi.mock('@tloncorp/shared/store', () => ({
   usePostWithRelations: () => ({}),
 }));
 vi.mock('@tloncorp/ui', () => ({
+  DESKTOP_CHAT_MAX_WIDTH: 896,
   useToast: vi.fn(),
   useGlobalSearch: () => ({}),
   useIsWindowNarrow: () => true,
