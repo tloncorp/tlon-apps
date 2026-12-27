@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import androidx.annotation.NonNull
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.facebook.react.PackageList
+import com.facebook.react.modules.network.OkHttpClientProvider
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
 import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
@@ -15,6 +16,8 @@ import expo.modules.ExpoReactHostFactory
 import io.tlon.landscape.images.GlideGifDecoders
 import io.tlon.landscape.notifications.TalkNotificationManager
 import io.tlon.landscape.storage.SecureStorage
+import io.tlon.landscape.storage.ShipCookieJar
+import io.tlon.landscape.storage.ShipProfiles
 import io.branch.rnbranch.RNBranchModule
 import java.io.IOException
 import java.security.GeneralSecurityException
@@ -38,9 +41,6 @@ class MainApplication : Application(), ReactApplication {
     DefaultNewArchitectureEntryPoint.releaseLevel = ReleaseLevel.STABLE
     loadReactNative(this)
 
-    ApplicationLifecycleDispatcher.onApplicationCreate(this)
-    ProcessLifecycleOwner.get().lifecycle.addObserver(AppLifecycleManager(this))
-
     try {
       SecureStorage.create(this)
     } catch (e: GeneralSecurityException) {
@@ -48,6 +48,15 @@ class MainApplication : Application(), ReactApplication {
     } catch (e: IOException) {
       throw RuntimeException(e)
     }
+
+    ShipProfiles.initialize()
+    OkHttpClientProvider.setOkHttpClientFactory {
+      OkHttpClientProvider.createClientBuilder()
+        .cookieJar(ShipCookieJar(ShipProfiles.current))
+        .build()
+    }
+    ApplicationLifecycleDispatcher.onApplicationCreate(this)
+    ProcessLifecycleOwner.get().lifecycle.addObserver(AppLifecycleManager(this))
 
     TalkNotificationManager.createNotificationChannel(this)
 

@@ -1,10 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 
-import { activeProfile } from '../activeProfile';
+import { profileSessionStorage } from '../profileSession';
+import { activeProfile, profiles } from '../activeProfile';
 import { BinaryStorageValue, GetStorageMethods, StorageMethods } from './types';
 
-export const getStorageMethods: GetStorageMethods = ({ isSecure }) => {
+export const getStorageMethods: GetStorageMethods = ({ isSecure, key }) => {
+  if (profiles && key === 'store') {
+    return profileSessionStorage(profiles, AsyncStorage);
+  }
   if (isSecure) {
     return activeProfile.scope({
       getItem: SecureStore.getItemAsync,

@@ -1,14 +1,13 @@
 import { Platform, type TurboModule, TurboModuleRegistry } from 'react-native';
 
 import { createProfileScope } from './profileScope';
+import type { NativeProfileStore } from './profileSession';
 
-interface ProfileModule extends TurboModule {
-  getProfileId(): string;
-}
+type ProfileModule = TurboModule & NativeProfileStore;
 
 // Evaluated exactly once per React runtime, including headless background work.
 // A late write cannot follow a mutable pointer into the next ship's store.
-const profiles =
+export const profiles =
   Platform.OS === 'android'
     ? TurboModuleRegistry.get<ProfileModule>('ShipProfiles')
     : null;
