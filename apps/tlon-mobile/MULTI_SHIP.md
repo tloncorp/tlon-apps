@@ -2,17 +2,19 @@
 
 This build keeps one Tlon Hosting identity and multiple self-hosted ships signed in. One ship at a time owns the visible app, live subscriptions and sync. It does not combine inboxes, keep a live connection to every ship, or select among ships on a single Hosting account. The normal iOS app still uses one login.
 
-The signed test APK is `Tlon-MultiShip-61292ef420.apk`, version `9.5.11-multiship.2` (109), built from the code at `61292ef420`. Its SHA-256 is `46601bdff90ea2f77fc10dbf325d7c848d2b32d9814b01b64158da686aa9b9f9`. Install it over the first private preview to keep your logins. A local rebuild signed with another key will have a different digest.
+The signed test APK is `Tlon-MultiShip-fa9957734f.apk`, version `9.5.11-multiship.3` (110), built from the code at `fa9957734f`. Its SHA-256 is `3b55ff59b2a29530147d6a0afcbc1362a79abe542abfc45485df8a6a7f9c85f9`. Install it over the previous private preview to keep your logins. A local rebuild signed with another key will have a different digest.
 
 ## Trying it
 
 1. Install the signed APK on Android 9 or later, on arm64 or x86-64. Look for **Sato - Preview** (`io.tlon.groups.preview`). The stable app can stay installed. Android will reject an update to an existing preview signed with a different key. Removing that preview erases its local sessions, caches and drafts.
-2. Choose **Sign in with Tlon Hosting** or **Connect a self-hosted ship**. For self-hosted, use the ship's reachable URL and access code. Prefer HTTPS. For Hosting, use an existing email and password, or **I already have a login code** with the same email or international phone number used to request it. This sideload has no Android reCAPTCHA configuration for issuing codes or creating accounts.
+2. Choose **Sign in with Tlon Hosting** or **Connect a self-hosted ship**. For self-hosted, use the ship's reachable URL and access code. Prefer HTTPS. For Hosting, use an existing email and password. An emailed code failed in field testing. This sideload has no Android reCAPTCHA configuration for issuing codes or creating accounts.
 3. Tap the title at the top of Workspaces, or use **Settings → Switch or add a ship**. Add the next ship and finish its onboarding. Back cancels an unfinished addition. The Hosting option disappears once its slot is occupied. A duplicate ship is rejected even if reached through a different URL.
 4. Select a saved ship. Check the ship name above Workspaces and the sending sigil in the chat composer. Tap the sigil to switch from a conversation. Switching starts on the selected ship's Workspaces screen. A saved draft should be there when you reopen its conversation. Finish uploads and sends before switching, since changing runtimes can interrupt in-flight work.
 5. Use **Switch ships** to leave a blocked connection or expired Hosting prompt. Reconnection must identify the saved account. Logging out removes the selected login and its local data, then selects a remaining ship if there is one. Expired or revoked credentials can still require a new sign-in.
 
 For a quick isolation check, add two self-hosted ships and a hosted ship, leave an unsent draft in one workspace, and switch through all three. Reopen the app with a different ship selected. Check the visible sender, draft, unread state and workspace list on each ship. Then log out of just one and check the others again.
+
+To check the tray, choose **Settings → Appearance → Gruvbox** on one ship and **Dracula** on another. Both are dark themes with different palettes. Open **Your ships** from Settings and Workspaces. The entire tray should use the current ship's colors, including the other ships' sigils. Switch and reopen the tray. The actions and checkmark should change from yellow-green to bright green.
 
 ## How switching works
 
@@ -41,13 +43,17 @@ For other self-hosted ships, Android checks the desk's notified activity summary
 
 A newer aggregate with a rising notification count and permission `all` can show **New activity on ~ship** and **New** in the picker. The active foreground ship is skipped. `some` and `none` suppress summary alerts because the aggregate cannot prove a particular event is permitted. Offline, sleeping or incompatible ships, unchanged counts, expired logins and Android background limits can delay or miss alerts. Hosting has no polling fallback when push is unavailable. Reliable instant alerts across accounts would require provider support for multiple bindings per device, a trusted destination on each event and per-binding unregistration.
 
-## What iOS still needs
+## What iPhone support requires
 
-1. Implement the `ShipProfiles` bridge for the app and headless startup before resolving the database. Store credentials in a shared Keychain access group, with only routing metadata in the App Group. Migrate `ios/Shared/Storage/LoginStore.swift` and namespace the shared contact, group, club, channel, settings and changes stores and `ios/BackgroundCache.swift`. Enable the iOS branch of both module lookups in `activeProfile.native.ts` and `packages/app/lib/shipProfiles.ts` only when this is in place.
-2. Replace shared cookie forwarding in `ios/Landscape/AppDelegate.swift` and `ios/Shared/Extensions/Alamofire+sessionWithSharedCookieStorage.swift`. Scope URLSession, RN, Expo, Alamofire and web content to the selected origin. Update `ios/Landscape/UrbitModule.swift` to validate and publish cookie refreshes to the matching activation.
-3. Implement a safe React host teardown and recreation on iOS or explicitly isolate every singleton. Cover the old view during handoff, close database handles, stop streams and background tasks, invalidate stale completions, and reopen the selected profile after interruption. Keep deep links, pending taps, share actions and Siri intents from acting under the wrong sender.
-4. Coordinate the app, `ios/Notifications/NotificationService.swift` and `ios/Shared/Notifications/PushNotificationManager.swift`. Use a single APNs owner until provider support exists. Never resolve an ambiguous UID against the foreground login. A safe generic payload must also work when the extension times out. Respect iOS background limits for additional checks.
-5. Build the app and extension with matching entitlements on macOS. Test on physical iPhones with APNs, including cold launch, locked-device delivery, app termination, account removal, reauthentication, two ports on the same host, background expiry, drafts and rapid switching. No iOS build or device test was performed for this preview.
+The React tray already reads the active Tamagui theme. The two native module lookups in `packages/shared/src/db/activeProfile.native.ts` and `packages/app/lib/shipProfiles.ts` are Android-only. Keep iOS disabled until the following work is in place. No iOS build or device test was performed for this preview.
+
+1. **Resolve the profile before opening storage.** Implement the `ShipProfiles` contract in Swift for foreground and background startup. Migrate the single login in `ios/Shared/Storage/LoginStore.swift` into the original profile without losing the existing database, credentials or drafts. Keep credentials in Keychain and give only the targets that need them access to [shared Keychain items](https://developer.apple.com/documentation/security/sharing-access-to-keychain-items-among-a-collection-of-apps). Use the existing App Group for routing metadata and profile-specific caches. Commit selection atomically and reject writes from a retired session, even after switching back to the same ship.
+2. **Isolate network sessions.** `ios/Landscape/AppDelegate.swift` forwards the system cookie jar to the App Group. `ios/Shared/Networking/PocketAPI.swift` uses that shared jar and one login. Bind each React Native, Expo, URLSession, Alamofire and web-content request to the originating profile and exact scheme, host and port. Keep Hosting credentials separate. Replace the no-op cookie refresh in `ios/Landscape/UrbitModule.swift` with an identity-checked write.
+3. **Switch the React runtime safely.** The app delegate creates the Expo React Native factory and `ios/Landscape/SceneDelegate.swift` starts the scene. Prototype teardown and recreation there first. Cover the transition, stop streams and pending work, close SQLite and restore the selected profile before showing its first frame. Verify that old UI managers and subscriptions are released and that a process interruption resumes on one consistent profile.
+4. **Scope background data and external entry points.** In `ios/Shared/Storage/ChangesLoader.swift`, separate the shared `changes_cache.json` file, sync timestamps and acknowledgements by profile. Carry that ID through `ios/BackgroundCache.swift`, contact, group, club, channel and settings stores. `ios/SQLiteDB.swift` opens `default/tlon.sqlite` for `ios/Intents/ChannelEntity.swift`. Resolve the correct database and include the profile in shortcut identity. Route pending shares, deep links and Siri actions to their intended ship or ask the user before composing.
+5. **Route push before fetching content.** Start with one APNs registration owner, preferring Hosting. In `ios/Notifications/NotificationService.swift`, check the intended ship before calling `ChangesLoader.sync` or `PushNotificationManager.parseNotificationUserInfo`. The latter can fetch a UID on the wrong ship. For ambiguous events, show a generic alert that opens the picker. Skip cross-ship dismissals and badge changes in `ios/Landscape/NotificationDismissHandler.swift`. The provider's original alert must be safe if the [extension times out](https://developer.apple.com/documentation/usernotifications/modifying-content-in-newly-delivered-notifications). Check additional ships in the foreground and opportunistically in the background. [Background notifications can be delayed or dropped](https://developer.apple.com/documentation/usernotifications/pushing-background-updates-to-your-app). Replace the tray’s Android-specific delivery text. Timely alerts for every ship without polling require provider support for multiple bindings, a trusted recipient and independent revocation.
+
+**Release checks.** Build and sign the app, notification service and share extension on macOS with matching App Group and provisioning settings. Use a physical iPhone and a TestFlight build to test an existing single-ship upgrade, a hosted login plus two self-hosted ships on different ports of one host, repeated switches, per-ship themes and drafts, reauthentication and removal. Exercise APNs while locked, terminated and switching, delayed pushes after logout, extension expiry and a cold launch from a tap. Verify no wrong-ship previews, sends, reads or dismissals. Profile memory and check animations after repeated reloads because the Reanimated patch is shared.
 
 ## Reproducing the Android build
 
@@ -75,6 +81,18 @@ sha256sum multiship.apk
 
 ## Test record
 
+### Themed preview (110)
+
+The signed APK downloaded over HTTPS matched the build byte for byte. Resuming from a byte offset returned the correct final 16 KiB. The signer, native libraries and Expo endpoint configuration matched preview 109. The package passed signature and 16 KiB ZIP alignment checks.
+
+Installed the download directly over 109 on an x86-64 Android emulator with two saved self-hosted logins. The local Urbit test ships lacked the `%settings` agent, so a loopback fixture supplied only the settings read for each ship. The ships handled authentication and chat traffic. Both logins survived the update, switching and a cold restart. Verified Gruvbox and Dracula in both Workspaces and Settings. For each theme the tray content below the rounded corners matched pixel for pixel across the two entry points. Changing one ship’s settings response to Sato Light also updated the tray on the next switch.
+
+Mobile TypeScript, formatting and lint checks for the change passed. All three new tray tests passed, including Sato Light. The full mobile Jest run passed 229 tests across 20 suites. The same `ExpoSpeechRecognition` issue as in 109 blocked the remaining suite. The full run left an open handle and was repeated with `--forceExit`. The focused tests exited normally.
+
+### Previous preview (109)
+
+On an Android phone, a tester confirmed password sign-in to Tlon Hosting and self-hosted sign-in with `+code`. An emailed login code failed. The theme update leaves authentication unchanged. The remaining results in this section are from development testing through build 109.
+
 The test environment used an x86-64 Android emulator and disposable local Urbit 4.6 ships with the Groups desk. A test proxy checked ship cookie names on a shared hostname with different ports. No production credentials were used. An initial build ran the project's default Crashlytics mapping upload task. Remote receipt is unknown. The standalone build disables that task.
 
 | Scope | Evidence |
@@ -101,6 +119,6 @@ Use disposable ships and an emulator. For a stronger origin check, route multipl
 
 ### Still unverified
 
-Test an actual Tlon Hosting login, passwordless code issuance in a configured build, phone verification, suspended or migrating hosted nodes, real credential rotation and an upgrade from an earlier official single-ship login. The delivered preview uses the normal production endpoint defaults. The local Hosting fixture establishes client behavior only.
+Retest the themed build on a physical phone with a real hosted and self-hosted pair. Investigate the emailed-code failure separately. Test code issuance in a configured build, phone verification, suspended or migrating hosted nodes, real credential rotation and an upgrade from an earlier official single-ship login. The delivered preview uses the normal production endpoint defaults. The local Hosting fixture establishes client behavior only.
 
 Physical arm64 phones, Google Play Services token delivery, provider handoff and revocation, push while killed, Android's discretionary background scheduling, battery cost, large histories and many saved profiles still need field testing. Check media uploads, interrupted sends, notification races, external links, sharing, accessibility and device-specific process death before upstream release. No desktop or browser UI tests were run.
