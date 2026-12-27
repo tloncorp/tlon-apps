@@ -45,7 +45,7 @@ const ENABLE_COPY_JSON = __DEV__;
 
 type DraftTextTarget = Pick<
   DraftInputContext,
-  'getDraft' | 'startDraft' | 'storeDraft'
+  'focusInput' | 'getDraft' | 'startDraft' | 'storeDraft'
 >;
 
 type RunAfterDismiss = (action: () => void) => void;
@@ -331,6 +331,7 @@ export function useMessageActionModel({
         addAttachment,
         draftTextTarget: draftInputContext
           ? {
+              focusInput: draftInputContext.focusInput,
               getDraft: draftInputContext.getDraft,
               startDraft: draftInputContext.startDraft,
               storeDraft: draftInputContext.storeDraft,
@@ -464,7 +465,7 @@ export async function handleAction({
       } else {
         // For other channel types, use reference attachment
         addAttachment({ type: 'reference', reference, path });
-        draftTextTarget?.startDraft?.();
+        draftTextTarget?.focusInput?.();
       }
       break;
     case 'replyToComment':
