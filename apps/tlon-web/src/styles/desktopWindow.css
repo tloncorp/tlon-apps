@@ -68,6 +68,15 @@
   outline-offset: -2px;
 }
 
+.sato-titlebar button.bar-new {
+  background: var(--primaryText, #1a1818);
+  color: var(--background, #fff);
+}
+
+.sato-titlebar .bar-new:active {
+  opacity: 0.7;
+}
+
 .sato-titlebar .bar-updates {
   margin-left: 2px;
   color: var(--secondaryText, #5c5c5c);

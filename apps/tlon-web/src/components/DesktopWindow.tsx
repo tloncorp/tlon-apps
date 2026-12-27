@@ -234,6 +234,7 @@ function AppNavigation({
       <div className="bar-tools">
         <button
           type="button"
+          className="bar-new"
           title="New message or workspace"
           aria-label="New message or workspace"
           data-testid="CreateChatSheetTrigger"
