@@ -10,7 +10,7 @@ import {
   resetDbSyncState,
   useMigrations as useMigrationsBase,
 } from './baseDb';
-import { ACTIVITY_PAGE_INDEXES } from './dbIndexes';
+import { SHARED_DB_INDEXES } from './dbIndexes';
 import {
   type ForegroundTimeout,
   startForegroundTimeout,
@@ -659,13 +659,15 @@ export class NativeDb extends BaseDb {
       await this.connection.execute(TRIGGER_SETUP);
       this.throwIfAbandoned(generation, 'runMigrations');
 
-      // The shared activity page seeks six rows per source. An index build
-      // failure should never send an otherwise healthy cache through purge.
+      // An index build failure should never send an otherwise healthy cache
+      // through purge, which would discard pending sends.
       try {
-        await this.connection.execute(ACTIVITY_PAGE_INDEXES);
+        await this.connection.execute(SHARED_DB_INDEXES);
       } catch (error) {
         this.throwIfAbandoned(generation, 'runMigrations');
-        logger.trackError('Failed to install activity page indexes', { error });
+        logger.trackError('Failed to install native database indexes', {
+          error,
+        });
       }
       this.throwIfAbandoned(generation, 'runMigrations');
       this.didMigrate = true;
