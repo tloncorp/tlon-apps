@@ -3,7 +3,6 @@ import {
   ShipSwitcherContext,
   useShipSwitcher,
 } from '@tloncorp/app/contexts/shipSwitcher';
-import { useIsDarkMode } from '@tloncorp/app/hooks/useDarkMode';
 import { changeShip } from '@tloncorp/app/lib/changeShip.native';
 import {
   getShipDirectory,
@@ -31,6 +30,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from 'tamagui';
 
 import { checkOtherShips } from '../lib/shipAlerts';
 
@@ -151,7 +151,7 @@ function RecoveryView({
   children: ReactNode;
   open: () => void;
 }) {
-  const dark = useIsDarkMode();
+  const theme = useTheme();
   const { bottom } = useSafeAreaInsets();
   return (
     <View style={styles.fill}>
@@ -161,7 +161,7 @@ function RecoveryView({
         onPress={open}
         accessibilityRole="button"
       >
-        <Text style={[styles.action, { color: dark ? '#9ABFFF' : '#245DB4' }]}>
+        <Text style={[styles.action, { color: theme.positiveActionText.val }]}>
           Switch ships
         </Text>
       </Pressable>
@@ -176,12 +176,16 @@ function ShipPicker({
   directory: ShipDirectory;
   onClose: () => void;
 }) {
-  const dark = useIsDarkMode();
+  const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const foreground = { color: dark ? '#F3F4F5' : '#18191B' };
-  const secondary = { color: dark ? '#A5A9AE' : '#676B73' };
-  const accent = { color: dark ? '#9ABFFF' : '#245DB4' };
-  const divider = { borderTopColor: dark ? '#37393C' : '#E6E7EB' };
+  const foreground = { color: theme.primaryText.val };
+  const secondary = { color: theme.secondaryText.val };
+  const accent = { color: theme.positiveActionText.val };
+  const divider = { borderTopColor: theme.secondaryBorder.val };
+  const sigilColors = {
+    backgroundColor: theme.primaryText.val,
+    foregroundColor: theme.background.val,
+  };
   const hasHosted = directory.profiles.some(
     (profile) => profile.authType === 'hosted'
   );
@@ -198,17 +202,18 @@ function ShipPicker({
       onRequestClose={onClose}
       statusBarTranslucent
     >
-      <View style={styles.scrim}>
+      <View style={[styles.scrim, { backgroundColor: theme.mediaScrim.val }]}>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={onClose}
           accessibilityLabel="Close ship list"
         />
         <View
+          testID="ShipPicker"
           style={[
             styles.sheet,
             {
-              backgroundColor: dark ? '#1E2023' : 'white',
+              backgroundColor: theme.background.val,
               paddingBottom: insets.bottom + 14,
             },
           ]}
@@ -252,14 +257,14 @@ function ShipPicker({
                   <View
                     style={[
                       styles.avatar,
-                      { backgroundColor: foreground.color },
+                      { backgroundColor: sigilColors.backgroundColor },
                     ]}
                   >
                     {name.length > 14 ? (
                       <Text
                         style={[
                           styles.detail,
-                          { color: dark ? '#15171A' : '#FFFFFF' },
+                          { color: sigilColors.foregroundColor },
                         ]}
                       >
                         {name.slice(-3)}
@@ -269,10 +274,7 @@ function ShipPicker({
                         contactId={name}
                         size={28}
                         renderDetail
-                        colors={{
-                          backgroundColor: foreground.color,
-                          foregroundColor: dark ? '#15171A' : '#FFFFFF',
-                        }}
+                        colors={sigilColors}
                       />
                     )}
                   </View>
@@ -358,7 +360,6 @@ const styles = StyleSheet.create({
   scrim: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.4)',
   },
   sheet: {
     maxHeight: '85%',
