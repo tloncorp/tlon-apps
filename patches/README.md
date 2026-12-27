@@ -235,7 +235,16 @@ start date, or if we stop relying on frequent background refresh.
 Local patch:
 `patches/expo-modules-core@58.0.20.patch`
 
-The patch makes two independent changes.
+### Swift compiler crash when building Expo from source
+
+Xcode 26.6 on an Intel runner crashed while lowering the consuming
+`Result` switch in `AsyncFunctionDefinition.build(appContext:)` for iOS.
+The failure occurs before the app target compiles. The patch applies the
+[one-line fix from Expo](https://github.com/expo/expo/pull/52631). Binding
+the failure directly passes the same error to `promise.reject`.
+
+Drop this hunk when the pinned module includes that fix. Verify a source
+build of ExpoModulesCore for both an iPhone and a simulator.
 
 ### Empty runtime `global.js`
 
