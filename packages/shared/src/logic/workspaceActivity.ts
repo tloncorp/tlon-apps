@@ -253,6 +253,55 @@ export function getWorkspaceActivityLines(
     .sort((a, b) => a.closesAt - b.closesAt);
 }
 
+function activityLineKey(line: WorkspaceActivityRow) {
+  if (line.isMention || line.kind === 'notes') {
+    return line.key;
+  }
+  return line.kind === 'files'
+    ? `${line.channelId}:files:${line.posts[0].parentId ?? ''}`
+    : `${line.channelId}:${line.kind}`;
+}
+
+function mergeLineGroup(group: WorkspaceActivityRow[]): WorkspaceActivityRow {
+  const first = group[0];
+  if (group.length === 1) {
+    return first;
+  }
+
+  // Each row already lists its authors newest first. Prefer the newest
+  // row's ordering when the same author appears in several rows.
+  const authors = new Set<string>();
+  let { parentId, firstAt, lastAt } = first;
+  for (let i = group.length - 1; i >= 0; i--) {
+    const line = group[i];
+    for (const author of line.authorIds) {
+      authors.add(author);
+    }
+    if (line.parentId !== parentId) {
+      parentId = null;
+    }
+    firstAt = Math.min(firstAt, line.firstAt);
+    lastAt = Math.max(lastAt, line.lastAt);
+  }
+  // Threads can overlap. Sort once, keeping row order for tied timestamps.
+  const posts: WorkspaceActivityRow['posts'] = [];
+  for (const line of group) {
+    for (const post of line.posts) {
+      posts.push(post);
+    }
+  }
+  posts.sort((a, b) => a.sentAt - b.sentAt);
+  return {
+    ...first,
+    parentId,
+    posts,
+    authorIds: [...authors],
+    firstAt,
+    lastAt,
+    closesAt: group[group.length - 1].closesAt,
+  };
+}
+
 /**
  * Lines with no message between them, with a channel's repeats added up: one
  * line for its messages, one for its replies and one per folder for its files,
@@ -262,32 +311,20 @@ export function getWorkspaceActivityLines(
 function mergeWorkspaceActivityLines(
   lines: WorkspaceActivityRow[]
 ): WorkspaceActivityRow[] {
-  const merged = new Map<string, WorkspaceActivityRow>();
+  const groups = new Map<string, WorkspaceActivityRow[]>();
   for (const line of lines) {
-    const key =
-      line.isMention || line.kind === 'notes'
-        ? line.key
-        : line.kind === 'files'
-          ? `${line.channelId}:files:${line.posts[0].parentId ?? ''}`
-          : `${line.channelId}:${line.kind}`;
-    const held = merged.get(key);
-    if (!held) {
-      merged.set(key, line);
+    const key = activityLineKey(line);
+    const group = groups.get(key);
+    if (!group) {
+      groups.set(key, [line]);
       continue;
     }
-    // Moved to the end, where its newest activity belongs.
-    merged.delete(key);
-    merged.set(key, {
-      ...held,
-      parentId: held.parentId === line.parentId ? held.parentId : null,
-      posts: [...held.posts, ...line.posts].sort((a, b) => a.sentAt - b.sentAt),
-      authorIds: [...new Set([...line.authorIds, ...held.authorIds])],
-      firstAt: Math.min(held.firstAt, line.firstAt),
-      lastAt: Math.max(held.lastAt, line.lastAt),
-      closesAt: line.closesAt,
-    });
+    group.push(line);
+    // Move the group to the end, where its newest activity belongs.
+    groups.delete(key);
+    groups.set(key, group);
   }
-  return [...merged.values()];
+  return [...groups.values()].map(mergeLineGroup);
 }
 
 /** What a line says happened, without where. */
@@ -333,7 +370,12 @@ export function getLatestWorkspaceActivityLine(
   const lines = getWorkspaceActivityLines(rows, { now, mainChatId }).filter(
     (line) => lastPostSentAt === null || !goesBefore(line, lastPostSentAt)
   );
-  return mergeWorkspaceActivityLines(lines).at(-1) ?? null;
+  const latest = lines.at(-1);
+  if (!latest) {
+    return null;
+  }
+  const key = activityLineKey(latest);
+  return mergeLineGroup(lines.filter((line) => activityLineKey(line) === key));
 }
 
 /**
@@ -376,18 +418,32 @@ export function placeWorkspaceActivityLines(
     if (hasOlderPosts && line.closesAt < oldest) {
       continue;
     }
-    const next = ascending.find((post) => goesBefore(line, post.sentAt));
-    if (!next) {
+    // Once a post reaches the close time or a later day, every later post
+    // qualifies too. Find the first one, preserving ties in input order.
+    let low = 0;
+    let high = ascending.length;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (goesBefore(line, ascending[middle].sentAt)) {
+        high = middle;
+      } else {
+        low = middle + 1;
+      }
+    }
+    if (low === ascending.length) {
       trailing.push(line);
       continue;
     }
+    const next = ascending[low];
     const list = beforePost.get(next.id) ?? [];
     list.push(line);
     beforePost.set(next.id, list);
   }
-  beforePost.forEach((list, postId) =>
-    beforePost.set(postId, mergeWorkspaceActivityDays(list))
-  );
+  beforePost.forEach((list, postId) => {
+    if (list.length > 1) {
+      beforePost.set(postId, mergeWorkspaceActivityDays(list));
+    }
+  });
   return { beforePost, trailing: mergeWorkspaceActivityDays(trailing) };
 }
 
@@ -396,16 +452,19 @@ export function placeWorkspaceActivityLines(
  * row never spans a day divider. Days come back in order.
  */
 function mergeWorkspaceActivityDays(lines: WorkspaceActivityRow[]) {
-  const days: WorkspaceActivityRow[][] = [];
+  const result: WorkspaceActivityRow[] = [];
+  let day: WorkspaceActivityRow[] = [];
   for (const line of [...lines].sort((a, b) => a.closesAt - b.closesAt)) {
-    const day = days.at(-1);
-    if (day && isSameDay(day[0].lastAt, line.lastAt)) {
-      day.push(line);
-    } else {
-      days.push([line]);
+    if (day.length && !isSameDay(day[0].lastAt, line.lastAt)) {
+      for (const item of mergeWorkspaceActivityLines(day)) {
+        result.push(item);
+      }
+      day = [];
     }
+    day.push(line);
   }
-  return days.flatMap(mergeWorkspaceActivityLines);
+  const last = mergeWorkspaceActivityLines(day);
+  return result.length ? result.concat(last) : last;
 }
 
 interface UnreadMark {
@@ -431,11 +490,15 @@ export function isWorkspaceActivityRowUnread(
           thread.channelId === row.channelId && thread.threadId === row.parentId
       )
     : unreads.channels.find((channel) => channel.channelId === row.channelId);
-  const count = row.parentId
-    ? (mark?.count ?? 0)
-    : ((mark as { countWithoutThreads?: number } | undefined)
-        ?.countWithoutThreads ?? 0);
-  if (!mark || count <= 0) {
+  return hasUnreadPost(row, mark);
+}
+
+function hasUnreadPost(
+  row: WorkspaceActivityRow,
+  mark?: (UnreadMark & { countWithoutThreads?: number }) | null
+) {
+  const count = row.parentId ? mark?.count : mark?.countWithoutThreads;
+  if (!mark || (count ?? 0) <= 0) {
     return false;
   }
   const boundary = mark.firstUnreadPostReceivedAt;
@@ -462,14 +525,74 @@ export function getUnreadWorkspaceActivityLines(
     unreads: Parameters<typeof isWorkspaceActivityRowUnread>[1];
   }
 ): WorkspaceActivityRow[] {
-  return getWorkspaceActivityLines(rows, { now, mainChatId }).filter((line) =>
-    isWorkspaceActivityRowUnread(line, unreads)
+  const lines = getWorkspaceActivityLines(rows, { now, mainChatId });
+  // For short previews or small mark lists, a direct scan costs less
+  // than building the lookup tables.
+  if (
+    lines.length < 4 ||
+    unreads.channels.length + unreads.threads.length <= 32
+  ) {
+    return lines.filter((line) => isWorkspaceActivityRowUnread(line, unreads));
+  }
+
+  // The query includes marks outside the activity window. Index only
+  // visible channels and threads. The first match replaces null, even
+  // when that mark has been cleared, as in the single-row lookup.
+  const channels = new Map<
+    string | null,
+    (typeof unreads.channels)[number] | null
+  >();
+  const threads = new Map<string | null, Map<string, UnreadMark | null>>();
+  let pending = 0;
+  for (const line of lines) {
+    if (!line.parentId) {
+      channels.set(line.channelId, null);
+      continue;
+    }
+    let byId = threads.get(line.channelId);
+    if (!byId) {
+      byId = new Map();
+      threads.set(line.channelId, byId);
+    }
+    if (!byId.has(line.parentId)) {
+      byId.set(line.parentId, null);
+      pending++;
+    }
+  }
+  if (channels.size) {
+    for (const mark of unreads.channels) {
+      if (channels.get(mark.channelId) === null) {
+        channels.set(mark.channelId, mark);
+      }
+    }
+  }
+  for (const mark of unreads.threads) {
+    if (!pending) {
+      break;
+    }
+    const byId = threads.get(mark.channelId);
+    if (mark.threadId && byId?.get(mark.threadId) === null) {
+      byId.set(mark.threadId, mark);
+      pending--;
+    }
+  }
+  return lines.filter((line) =>
+    hasUnreadPost(
+      line,
+      line.parentId
+        ? threads.get(line.channelId)?.get(line.parentId)
+        : channels.get(line.channelId)
+    )
   );
 }
 
 /** How many lines the main chat shows for `lines`, a channel's repeats added up. */
 export function countWorkspaceActivityLines(lines: WorkspaceActivityRow[]) {
-  return mergeWorkspaceActivityLines(lines).length;
+  const keys = new Set<string>();
+  for (const line of lines) {
+    keys.add(activityLineKey(line));
+  }
+  return keys.size;
 }
 
 /** A Bucket file as an activity item. The manifest stores seconds. */
