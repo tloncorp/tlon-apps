@@ -142,6 +142,27 @@ final class ShipDirectoryTests: XCTestCase {
         XCTAssertTrue(store.activation.switched)
     }
 
+    func testSlowShipsShareADeliveryBudgetAndRotate() async {
+        actor Attempts {
+            var started = Set<Int>()
+            var cancelled = Set<Int>()
+            func check(_ index: Int) async {
+                started.insert(index)
+                do { try await Task.sleep(for: .seconds(3)) }
+                catch { cancelled.insert(index) }
+            }
+        }
+        let attempts = Attempts()
+        let next = await ShipAlertBatch.run(count: 7, startingAt: 6, budget: .milliseconds(80)) {
+            await attempts.check($0)
+        }
+        let started = await attempts.started
+        let cancelled = await attempts.cancelled
+        XCTAssertEqual(started, [6, 0])
+        XCTAssertEqual(cancelled, started)
+        XCTAssertEqual(next, 1)
+    }
+
     func testActivitySummaryUsesOnlyNotifyingBase() throws {
         let data = Data(#"""
             [

@@ -8,6 +8,7 @@ actor ShipActivityChecker {
     static let shared = ShipActivityChecker()
     private var checking = false
     private var lastCheck: TimeInterval = -.infinity
+    private var nextTarget = 0
 
     private final class NoRedirects: NSObject, URLSessionTaskDelegate {
         func urlSession(_ session: URLSession, task: URLSessionTask,
@@ -50,14 +51,20 @@ actor ShipActivityChecker {
         configuration.timeoutIntervalForResource = 8
         let session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
-        let data = try await read(notifiedPath, credential: credential, session: session, limit: 512 * 1024)
-        let result = try ShipAlertSummary.parse(data)
-        if result.count > 0 {
-            // A summary can't establish whether an event passed a narrower filter.
-            let allowed = try await read(allowedPath, credential: credential, session: session, limit: 32)
-            guard try JSONDecoder().decode(String.self, from: allowed) == "all" else { return nil }
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            let data = try await read(notifiedPath, credential: credential, session: session, limit: 512 * 1024)
+            let result = try ShipAlertSummary.parse(data)
+            if result.count > 0 {
+                // A summary can't establish whether an event passed a narrower filter.
+                try Task.checkCancellation()
+                let allowed = try await read(allowedPath, credential: credential, session: session, limit: 32)
+                guard try JSONDecoder().decode(String.self, from: allowed) == "all" else { return nil }
+            }
+            return result
+        } onCancel: {
+            session.invalidateAndCancel()
         }
-        return result
     }
 
     func check(store: ShipProfileStore, activation: ShipProfileStore.Activation,
@@ -74,34 +81,30 @@ actor ShipActivityChecker {
         let targets = state.profiles.filter { state.shouldCheck($0, background: background) }
         guard !targets.isEmpty else { return }
         lastCheck = now
-        await withTaskGroup(of: Void.self) { group in
-            for (index, profile) in targets.enumerated() {
-                if index >= 2 { await group.next() }
-                guard store.activation === activation, let credential = profile.credential else { continue }
-                group.addTask {
-                    guard let summary = try? await Self.summary(for: credential,
-                        notifiedPath: notifiedPath, allowedPath: allowedPath) else { return }
-                    let background = await UIApplication.shared.applicationState != .active
-                    guard let alert = try? store.update(activation, { directory in
-                        directory.record(id: profile.id, credential: credential, background: background,
-                                         newest: summary.newest, count: summary.count)
-                    }) else { return }
-                    let id = "ship-activity." + profile.id
-                    if alert {
-                        let content = UNMutableNotificationContent()
-                        content.title = "New activity on ~" + profile.ship
-                        content.body = "Tap to view your ships"
-                        content.sound = .default
-                        content.userInfo = ["shipPicker": true]
-                        let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
-                        try? await center.add(request)
-                        if store.activation !== activation {
-                            center.removeDeliveredNotifications(withIdentifiers: [id])
-                        }
-                    } else {
-                        center.removeDeliveredNotifications(withIdentifiers: [id])
-                    }
+        nextTarget = await ShipAlertBatch.run(count: targets.count, startingAt: nextTarget) { index in
+            let profile = targets[index]
+            guard store.activation === activation, let credential = profile.credential,
+                  let summary = try? await Self.summary(for: credential,
+                      notifiedPath: notifiedPath, allowedPath: allowedPath) else { return }
+            let background = await UIApplication.shared.applicationState != .active
+            guard !Task.isCancelled, let alert = try? store.update(activation, { directory in
+                directory.record(id: profile.id, credential: credential, background: background,
+                                 newest: summary.newest, count: summary.count)
+            }) else { return }
+            let id = "ship-activity." + profile.id
+            if alert {
+                let content = UNMutableNotificationContent()
+                content.title = "New activity on ~" + profile.ship
+                content.body = "Tap to view your ships"
+                content.sound = .default
+                content.userInfo = ["shipPicker": true]
+                let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
+                try? await center.add(request)
+                if store.activation !== activation {
+                    center.removeDeliveredNotifications(withIdentifiers: [id])
                 }
+            } else {
+                center.removeDeliveredNotifications(withIdentifiers: [id])
             }
         }
     }
