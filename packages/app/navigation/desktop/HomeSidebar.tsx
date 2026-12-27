@@ -1,5 +1,4 @@
 import { useIsFocused } from '@react-navigation/native';
-import { markInvitesRead, reportBackgroundFailure } from '@tloncorp/api';
 import { AnalyticsEvent, createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
@@ -23,6 +22,7 @@ import { useChatListFilters } from '../../hooks/useChatListFilters';
 import { useFilteredChats } from '../../hooks/useFilteredChats';
 import { useGroupActions } from '../../hooks/useGroupActions';
 import { useInviteParam } from '../../hooks/useInviteParam';
+import { useMarkInvitesRead } from '../../hooks/useMarkInvitesRead';
 import { useRenderCount } from '../../hooks/useRenderCount';
 import { useResolvedChats } from '../../hooks/useResolvedChats';
 import { useShowWebSplashModal } from '../../hooks/useShowWebSplashModal';
@@ -291,31 +291,7 @@ export const HomeSidebar = memo(
     });
 
     const isFocused = useIsFocused();
-    // Invitations behind the rail, or that the filter leaves out, stay unread.
-    const showsInvites =
-      isFocused &&
-      isListOut &&
-      displayData.some((section) =>
-        section.data.some((chat) => chat.type === 'group' && chat.isPending)
-      );
-    useEffect(() => {
-      if (!showsInvites) {
-        return;
-      }
-      const timeout = setTimeout(() => {
-        store.syncQueue.add(
-          'markInvitesRead',
-          { priority: store.SyncPriority.Medium },
-          async () => {
-            // left unawaited so the queue thread isn't held for the backoff
-            markInvitesRead().catch(
-              reportBackgroundFailure(logger, 'mark invites read')
-            );
-          }
-        );
-      }, 1000);
-      return () => clearTimeout(timeout);
-    }, [showsInvites]);
+    useMarkInvitesRead({ displayData, isVisible: isFocused && isListOut });
 
     // The rail has no filter tabs to show why a workspace is missing.
     const railData = useFilteredChats({

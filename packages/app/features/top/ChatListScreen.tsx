@@ -1,6 +1,5 @@
 import { RouteProp, useIsFocused, useRoute } from '@react-navigation/native';
 import { FlashListRef } from '@shopify/flash-list';
-import { markInvitesRead, reportBackgroundFailure } from '@tloncorp/api';
 import { AnalyticsEvent, createDevLogger, trackEvent } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
@@ -14,6 +13,7 @@ import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation
 import { useChatListFilters } from '../../hooks/useChatListFilters';
 import { useFilteredChats } from '../../hooks/useFilteredChats';
 import { useGroupActions } from '../../hooks/useGroupActions';
+import { useMarkInvitesRead } from '../../hooks/useMarkInvitesRead';
 import { useScrollToTabTop } from '../../hooks/useScrollToTabTop';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
 import { reportChatListFirstPaint } from '../../lib/chatListSettleTelemetry';
@@ -280,23 +280,6 @@ export function ChatListScreenView({
     );
   }, [resolvedChats]);
 
-  useEffect(() => {
-    if (isFocused) {
-      setTimeout(() => {
-        store.syncQueue.add(
-          'markInvitesRead',
-          { priority: store.SyncPriority.Medium },
-          async () => {
-            // left unawaited so the queue thread isn't held for the backoff
-            markInvitesRead().catch(
-              reportBackgroundFailure(logger, 'mark invites read')
-            );
-          }
-        );
-      }, 1000);
-    }
-  }, [isFocused]);
-
   useChatListSettleTelemetry({ chats, isFocused });
 
   useEffect(() => {
@@ -342,6 +325,7 @@ export function ChatListScreenView({
     activeTab: COMBINED_CHAT_TAB,
     listFilter: filterTabs.activeFilter,
   });
+  useMarkInvitesRead({ displayData, isVisible: isFocused });
   const handleChatListLoad = useCallback(() => {
     if (chats) {
       reportChatListFirstPaint();
