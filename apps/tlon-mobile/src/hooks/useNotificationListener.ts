@@ -5,6 +5,8 @@ import {
   isGroupDmChannelId,
 } from '@tloncorp/api/client/apiUtils';
 import { getCurrentUserId } from '@tloncorp/api/client/urbit';
+import { useShipSwitcher } from '@tloncorp/app/contexts/shipSwitcher';
+import { getShipDirectory } from '@tloncorp/app/lib/shipProfiles';
 import {
   connectNotifications,
   presentContactMatchNotification,
@@ -195,7 +197,15 @@ export default function useNotificationListener() {
   }, []);
 
   const notificationResponse = useLastNotificationResponse();
+  const openShips = useShipSwitcher()?.open;
   useEffect(() => {
+    if (notificationResponse && getShipDirectory()?.separateAlerts) {
+      // Including a stale rich notification or a local contact match.
+      // These payloads cannot prove which local database owns the target.
+      openShips?.();
+      void clearLastNotificationResponseAsync().catch(() => {});
+      return;
+    }
     if (deskOk && notificationResponse != null) {
       try {
         const data = payloadFromNotification(notificationResponse.notification);
@@ -246,7 +256,7 @@ export default function useNotificationListener() {
         });
       }
     }
-  }, [deskOk, notificationResponse]);
+  }, [deskOk, notificationResponse, openShips]);
 
   // Emit DM-tap telemetry (TLON-5728) in its own effect, decoupled from the
   // routing effect above so it cannot cause routing/navigation to re-run.
@@ -257,7 +267,7 @@ export default function useNotificationListener() {
   // race the response-clearing in the routing effect and drop a cold-start
   // tap. Best-effort: a throw here (incl. an uninitialized client) is swallowed.
   useEffect(() => {
-    if (notificationResponse == null) {
+    if (notificationResponse == null || getShipDirectory()?.separateAlerts) {
       return;
     }
     try {

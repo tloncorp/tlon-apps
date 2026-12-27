@@ -16,6 +16,12 @@ export const activity = {
     path: '/v4/activity',
     since: '12.2.0',
   },
+  notifiedV4: {
+    kind: 'scry',
+    agent: 'activity',
+    path: '/v4/activity/notified',
+    since: '12.2.0',
+  },
   channelThreads: {
     kind: 'scry',
     agent: 'activity',

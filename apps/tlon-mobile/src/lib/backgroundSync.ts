@@ -17,6 +17,7 @@ import * as TaskManager from 'expo-task-manager';
 import { v4 as uuidv4 } from 'uuid';
 
 import { refreshHostingAuth } from './hostingAuth';
+import { checkOtherShips } from './shipAlerts';
 
 const logger = createDevLogger('backgroundSync', true);
 
@@ -235,7 +236,8 @@ export function initializeBackgroundSync() {
       }
 
       try {
-        return await performSync();
+        const [result] = await Promise.all([performSync(), checkOtherShips()]);
+        return result;
       } catch (err) {
         logger.trackError('Failed background task', {
           error: err instanceof Error ? err : undefined,

@@ -20,6 +20,8 @@ import {
 } from 'react';
 import {
   Alert,
+  AppState,
+  DeviceEventEmitter,
   Modal,
   Pressable,
   ScrollView,
@@ -28,6 +30,8 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { checkOtherShips } from '../lib/shipAlerts';
 
 type Selection = Parameters<typeof changeShip>[0];
 
@@ -59,6 +63,43 @@ export function ShipSwitcherProvider({ children }: { children: ReactNode }) {
     const frame = requestAnimationFrame(() => shipProfiles?.finishSwitch());
     return () => cancelAnimationFrame(frame);
   }, [isLoading]);
+
+  useEffect(() => {
+    if (!shipProfiles || isLoading) return;
+    const handleTap = () => {
+      if (
+        shipProfiles?.consumeAlertTap() &&
+        getShipDirectory()?.profiles.length
+      )
+        open();
+    };
+    const listener = DeviceEventEmitter.addListener(
+      'OpenShipPicker',
+      handleTap
+    );
+    handleTap();
+    return () => listener.remove();
+  }, [isLoading, open]);
+
+  useEffect(() => {
+    if (!value?.multiple || isLoading) return;
+    let cancelled = false;
+    const check = async () => {
+      if (AppState.currentState !== 'active') return;
+      await checkOtherShips();
+      if (!cancelled) setDirectory((old) => old && getShipDirectory());
+    };
+    const subscription = AppState.addEventListener('change', (status) => {
+      if (status === 'active') void check();
+    });
+    const timer = setInterval(check, 120_000);
+    void check();
+    return () => {
+      cancelled = true;
+      subscription.remove();
+      clearInterval(timer);
+    };
+  }, [isLoading, value?.multiple]);
 
   return (
     <ShipSwitcherContext.Provider value={value}>
@@ -177,7 +218,7 @@ function ShipPicker({
             </Pressable>
           </View>
           <ScrollView style={styles.ships} keyboardShouldPersistTaps="handled">
-            {directory.profiles.map(({ id, ship, authType }) => {
+            {directory.profiles.map(({ id, ship, authType, hasActivity }) => {
               const active = id === directory.active;
               const name = `~${ship}`;
               return (
@@ -220,9 +261,12 @@ function ShipPicker({
                     <Text style={[styles.name, foreground]}>{name}</Text>
                     <Text style={[styles.detail, secondary]}>
                       {authType === 'hosted' ? 'Tlon Hosting' : 'Self-hosted'}
-                      {directory.owner === id ? '  ·  Push notifications' : ''}
+                      {directory.owner === id ? '  ·  Primary for push' : ''}
                     </Text>
                   </View>
+                  {!active && hasActivity && (
+                    <Text style={[styles.action, accent]}>New</Text>
+                  )}
                   {active && (
                     <Text
                       style={[styles.check, accent]}
@@ -235,6 +279,13 @@ function ShipPicker({
               );
             })}
           </ScrollView>
+          {directory.profiles.length > 1 && (
+            <Text style={[styles.caption, secondary]}>
+              {directory.pushRegistered
+                ? 'Other ships are checked periodically when Android allows.'
+                : 'Push isn’t registered yet. Self-hosted ships are checked periodically when Android allows.'}
+            </Text>
+          )}
           <View style={[styles.actions, divider]}>
             {directory.adding ? (
               <Pressable
@@ -314,6 +365,7 @@ const styles = StyleSheet.create({
   },
   name: { fontSize: 17, fontWeight: '600' },
   detail: { fontSize: 13, marginTop: 4 },
+  caption: { fontSize: 13, lineHeight: 18, paddingVertical: 6 },
   check: { fontSize: 22, fontWeight: '600' },
   actions: {
     borderTopWidth: StyleSheet.hairlineWidth,
