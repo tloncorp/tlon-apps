@@ -17,8 +17,8 @@ import { ENABLED_LOGGERS } from '@tloncorp/app/constants';
 // Setup custom dev menu items
 import '@tloncorp/app/lib/devMenuItems';
 import { initializeNotifications } from '@tloncorp/app/lib/notifications';
+import { createShipFetch } from '@tloncorp/app/lib/shipFetch';
 import { shipProfiles } from '@tloncorp/app/lib/shipProfiles';
-import { initializePolyfills } from '@tloncorp/app/platform/polyfills';
 import { setStorage } from '@tloncorp/app/ui';
 import { addCustomEnabledLoggers, useDebugStore } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
@@ -54,8 +54,13 @@ screensFeatureFlags.experiment.androidResetScreenShadowStateOnOrientationChangeE
   return Number(this);
 };
 
-// Background tasks can run before the first client hook mounts.
-initializePolyfills();
+// Install once per React host before any foreground or background sync.
+if (Platform.OS === 'ios' && shipProfiles?.cookieForURL) {
+  globalThis.fetch = createShipFetch(
+    globalThis.fetch,
+    (url) => shipProfiles?.cookieForURL?.(url) ?? ''
+  );
+}
 addCustomEnabledLoggers(ENABLED_LOGGERS);
 setStorage(db.activeProfile.scope(AsyncStorage));
 
