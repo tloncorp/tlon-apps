@@ -1,11 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 
+import { activeProfile } from '../activeProfile';
 import { BinaryStorageValue, GetStorageMethods, StorageMethods } from './types';
 
 export const getStorageMethods: GetStorageMethods = ({ isSecure }) => {
   if (isSecure) {
-    return {
+    return activeProfile.scope({
       getItem: SecureStore.getItemAsync,
       setItem: async (key: string, value: string) => {
         // This deletion should be temporary -- we just want to be sure that all
@@ -21,14 +22,10 @@ export const getStorageMethods: GetStorageMethods = ({ isSecure }) => {
         });
       },
       removeItem: SecureStore.deleteItemAsync,
-    };
+    });
   }
 
-  return {
-    getItem: AsyncStorage.getItem,
-    setItem: AsyncStorage.setItem,
-    removeItem: AsyncStorage.removeItem,
-  };
+  return activeProfile.scope(AsyncStorage);
 };
 
 // Only the web database snapshot uses binary storage.

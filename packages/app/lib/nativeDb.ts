@@ -1,6 +1,6 @@
 import { open } from '@op-engineering/op-sqlite';
 import { AnalyticsEvent, AnalyticsSeverity, escapeLog } from '@tloncorp/shared';
-import { schema, setClient } from '@tloncorp/shared/db';
+import { activeProfile, schema, setClient } from '@tloncorp/shared/db';
 import { getTableName, sql } from 'drizzle-orm';
 
 import {
@@ -782,7 +782,10 @@ export class NativeDb extends BaseDb {
 }
 
 // Create singleton instance
-const nativeDb = new NativeDb({ cacheGeneration: getNativeCacheGeneration() });
+const nativeDb = new NativeDb({
+  databaseName: activeProfile.databaseName,
+  cacheGeneration: getNativeCacheGeneration(),
+});
 export const setupDb = () => nativeDb.setupDb();
 export const ensureDbReady = () => nativeDb.ensureDbReady();
 export const ensureDbReadyForBackgroundSync = () =>

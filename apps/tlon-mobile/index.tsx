@@ -55,7 +55,7 @@ screensFeatureFlags.experiment.androidResetScreenShadowStateOnOrientationChangeE
 // Modifies fetch to support server sent events which
 // are required for Urbit client subscriptions
 addCustomEnabledLoggers(ENABLED_LOGGERS);
-setStorage(AsyncStorage);
+setStorage(db.activeProfile.scope(AsyncStorage));
 
 // This is the default configuration
 configureReanimatedLogger({

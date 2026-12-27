@@ -144,6 +144,7 @@ vi.mock('@tloncorp/shared', () => ({
 }));
 
 vi.mock('@tloncorp/shared/db', () => ({
+  activeProfile: { databaseName: 'tlon.sqlite' },
   changesSyncedAt: { resetValue: sharedDbSpies.resetChangesSyncedAt },
   didSyncInitialPosts: { resetValue: sharedDbSpies.resetDidSyncInitialPosts },
   handleChange: vi.fn(),
