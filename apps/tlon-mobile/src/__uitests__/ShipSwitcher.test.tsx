@@ -29,7 +29,10 @@ jest.mock('@tloncorp/app/lib/shipProfiles', () => ({
   getShipDirectory: jest.fn(),
 }));
 jest.mock('expo-notifications', () => ({
-  useLastNotificationResponse: jest.fn(),
+  addNotificationResponseReceivedListener: jest.fn(() => ({
+    remove: jest.fn(),
+  })),
+  getLastNotificationResponse: jest.fn(),
   clearLastNotificationResponseAsync: jest.fn(),
 }));
 jest.mock('../lib/shipAlerts', () => ({ checkOtherShips: async () => {} }));
@@ -39,7 +42,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockAuthenticated = true;
   mockLogout.mockResolvedValue(undefined);
-  jest.mocked(notifications.useLastNotificationResponse).mockReturnValue(null);
+  jest.mocked(notifications.getLastNotificationResponse).mockReturnValue(null);
   jest
     .mocked(notifications.clearLastNotificationResponseAsync)
     .mockResolvedValue(undefined);
@@ -61,7 +64,7 @@ it('opens saved ships on an unaddressed tap during sign-in', () => {
     separateAlerts: true,
     profiles: [{ id: 'one', ship: 'zod', authType: 'hosted' }],
   });
-  jest.mocked(notifications.useLastNotificationResponse).mockReturnValue({
+  jest.mocked(notifications.getLastNotificationResponse).mockReturnValue({
     actionIdentifier: 'default',
   } as notifications.NotificationResponse);
   render(
@@ -107,8 +110,39 @@ it('requires confirmation to free a saved login that cannot reconnect', () => {
   }
 });
 
+it('handles a live notification while the authenticated app is unavailable', () => {
+  const current = getShipDirectory()!;
+  jest
+    .mocked(getShipDirectory)
+    .mockReturnValue({ ...current, separateAlerts: true });
+  const remove = jest.fn<() => void>();
+  const subscribe = jest.mocked(
+    notifications.addNotificationResponseReceivedListener
+  );
+  subscribe.mockReturnValueOnce({ remove });
+  const { unmount } = render(
+    <TamaguiProvider config={config} defaultTheme="light">
+      <ShipSwitcherProvider>
+        <Text>Reconnecting</Text>
+      </ShipSwitcherProvider>
+    </TamaguiProvider>
+  );
+  expect(screen.queryByTestId('ShipPicker')).toBeNull();
+  act(() => {
+    subscribe.mock.calls[0][0]({
+      actionIdentifier: 'default',
+    } as notifications.NotificationResponse);
+  });
+  expect(screen.getByTestId('ShipPicker')).toBeTruthy();
+  expect(
+    notifications.clearLastNotificationResponseAsync
+  ).toHaveBeenCalledTimes(1);
+  unmount();
+  expect(remove).toHaveBeenCalledTimes(1);
+});
+
 it('leaves ordinary taps for the authenticated notification listener', () => {
-  jest.mocked(notifications.useLastNotificationResponse).mockReturnValue({
+  jest.mocked(notifications.getLastNotificationResponse).mockReturnValue({
     actionIdentifier: 'default',
   } as notifications.NotificationResponse);
   render(
@@ -119,6 +153,9 @@ it('leaves ordinary taps for the authenticated notification listener', () => {
     </TamaguiProvider>
   );
   expect(screen.queryByTestId('ShipPicker')).toBeNull();
+  expect(
+    notifications.addNotificationResponseReceivedListener
+  ).not.toHaveBeenCalled();
   expect(
     notifications.clearLastNotificationResponseAsync
   ).not.toHaveBeenCalled();

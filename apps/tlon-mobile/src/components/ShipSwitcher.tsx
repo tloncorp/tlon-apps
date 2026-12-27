@@ -13,8 +13,9 @@ import {
 } from '@tloncorp/app/lib/shipProfiles';
 import { UrbitSigil } from '@tloncorp/ui';
 import {
+  addNotificationResponseReceivedListener,
   clearLastNotificationResponseAsync,
-  useLastNotificationResponse,
+  getLastNotificationResponse,
 } from 'expo-notifications';
 import {
   type ReactNode,
@@ -78,14 +79,16 @@ export function ShipSwitcherProvider({ children }: { children: ReactNode }) {
 
   // An unaddressed tap can arrive while adding a ship or reconnecting,
   // before the authenticated notification listener is mounted.
-  const response = useLastNotificationResponse();
   useEffect(() => {
-    if (!response || isLoading) return;
-    const snapshot = getShipDirectory();
-    if (!snapshot?.separateAlerts) return;
-    if (snapshot.profiles.length) open();
-    void clearLastNotificationResponseAsync().catch(() => {});
-  }, [isLoading, open, response]);
+    if (isLoading || !getShipDirectory()?.separateAlerts) return;
+    const handleTap = () => {
+      if (getShipDirectory()?.profiles.length) open();
+      void clearLastNotificationResponseAsync().catch(() => {});
+    };
+    const listener = addNotificationResponseReceivedListener(handleTap);
+    if (getLastNotificationResponse()) handleTap();
+    return () => listener.remove();
+  }, [isLoading, open]);
 
   useEffect(() => {
     if (!shipProfiles?.consumeAlertTap || isLoading) return;
