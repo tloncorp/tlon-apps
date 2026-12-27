@@ -124,6 +124,19 @@ final class ShipDirectoryTests: XCTestCase {
         XCTAssertTrue(store.activation.switched)
     }
 
+    func testActivitySummaryUsesOnlyNotifyingBase() throws {
+        let data = Data(#"""
+            [
+                {"source":{"ship":"~bus"},"activity":{"notify":true,"recency":1,"notify-count":4}},
+                {"source":{"base":null},"activity":{"notify":true,"recency":1000000000000,"notify-count":2}}
+            ]
+            """#.utf8)
+        XCTAssertEqual(try ShipAlertSummary.parse(data), ShipAlertSummary(newest: 1000000000000, count: 2))
+        let muted = Data(#"[{"source":{"base":null},"activity":{"notify":false,"recency":8,"notify-count":6}}]"#.utf8)
+        XCTAssertEqual(try ShipAlertSummary.parse(muted), ShipAlertSummary(newest: 0, count: 0))
+        XCTAssertThrowsError(try ShipAlertSummary.parse(Data("{}".utf8)))
+    }
+
     func testOnlyNewInactiveActivityIsDelivered() throws {
         var state = ShipDirectory()
         try state.save(first, now: 1)
