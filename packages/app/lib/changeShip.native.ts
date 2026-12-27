@@ -22,6 +22,7 @@ let switching = false;
 export async function changeShip(selection: Selection) {
   const directory = getShipDirectory();
   if (!shipProfiles || !directory || switching) return;
+  if (directory.active !== db.activeProfile.id) return;
   switching = true;
   try {
     const remove = 'remove' in selection;
@@ -32,6 +33,15 @@ export async function changeShip(selection: Selection) {
           directory.profiles.find((item) => item.id !== directory.active)?.id)
         : undefined) ||
       '';
+    if (
+      (target && !directory.profiles.some((item) => item.id === target)) ||
+      target === directory.active ||
+      ('adding' in selection &&
+        selection.adding === 'hosted' &&
+        directory.profiles.some((item) => item.authType === 'hosted'))
+    ) {
+      throw new Error('Your ship list changed. Open the list and try again.');
+    }
     await db.shipInfo.getValue(true);
     await clearLastNotificationResponseAsync().catch(() => {});
     if (remove) {
