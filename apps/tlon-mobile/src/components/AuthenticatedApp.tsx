@@ -1,5 +1,6 @@
 import { ShipRecovery } from './ShipSwitcher';
-import { getShipDirectory } from '@tloncorp/app/lib/shipProfiles';
+import { getShipDirectory, shipProfiles } from '@tloncorp/app/lib/shipProfiles';
+import { RECAPTCHA_SITE_KEY } from '@tloncorp/app/constants';
 import NetInfo, { useNetInfo } from '@react-native-community/netinfo';
 import { useShip } from '@tloncorp/app/contexts/ship';
 import {
@@ -68,6 +69,7 @@ import {
   selectRecaptchaPlatform,
 } from '../lib/hostingAuth';
 import { HostingAuthReconnectScreen } from '../screens/HostingAuthReconnectScreen';
+import { HostingLoginForm } from '../screens/Onboarding/HostingLoginForm';
 import { AutomatedTestSyncScreen } from '../screens/e2e/AutomatedTestSyncScreen';
 import { ShareIntentForwardSheetProvider } from './ShareIntentForwardSheetProvider';
 import { useTlonbotRevivalPrompt } from './TlonbotRevivalPromptSheet';
@@ -500,13 +502,20 @@ export default function ConnectedAuthenticatedApp({
     });
   }, [getRecaptchaToken]);
 
-  const verifyReconnectCode = useCallback(async (otp: string) => {
-    await store.confirmHostingAuthReconnectCode(otp);
+  const completeReconnect = useCallback(async () => {
     await clearHostingNativeCookie();
     hostingAuthLogger.trackEvent('Hosting Reconnect Succeeded');
     setHostingAuthState('checking');
     setAuthAttempt((attempt) => attempt + 1);
   }, []);
+
+  const verifyReconnectCode = useCallback(
+    async (otp: string) => {
+      await store.confirmHostingAuthReconnectCode(otp);
+      await completeReconnect();
+    },
+    [completeReconnect]
+  );
 
   useEffect(() => {
     let canceled = false;
@@ -520,12 +529,7 @@ export default function ConnectedAuthenticatedApp({
         authAttempt,
         isInternetReachable,
       });
-      if (
-        !(await requireHostingAuth({
-          force: !getShipDirectory()?.switched || authAttempt > 0,
-        })) ||
-        canceled
-      ) {
+      if (!(await requireHostingAuth({ force: true })) || canceled) {
         return;
       }
 
@@ -540,6 +544,21 @@ export default function ConnectedAuthenticatedApp({
   }, [authAttempt, connected, isInternetReachable, requireHostingAuth]);
 
   if (needsHostingReconnect) {
+    if (shipProfiles && !RECAPTCHA_SITE_KEY) {
+      return (
+        <ShipRecovery>
+          <HostingLoginForm
+            reconnect
+            ship={contactId ?? 'this ship'}
+            logout={onLogout}
+            onLogin={async (login) => {
+              await store.reconnectHostingUser(login);
+              await completeReconnect();
+            }}
+          />
+        </ShipRecovery>
+      );
+    }
     return (
       <ShipRecovery>
         <HostingAuthReconnectScreen

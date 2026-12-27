@@ -124,14 +124,18 @@ export function ShipRecovery({
   delayed?: boolean;
 }) {
   const switcher = useShipSwitcher();
-  const [visible, setVisible] = useState(!delayed);
+  const [delayElapsed, setDelayElapsed] = useState(false);
 
   useEffect(() => {
     if (!delayed || !switcher) return;
-    const timer = setTimeout(() => setVisible(true), 1200);
+    const timer = setTimeout(() => setDelayElapsed(true), 1200);
     return () => clearTimeout(timer);
   }, [delayed, switcher]);
-  if (!switcher || !visible || !getShipDirectory()?.profiles.length)
+  if (
+    !switcher ||
+    (delayed && !delayElapsed) ||
+    !getShipDirectory()?.profiles.length
+  )
     return children;
   return <RecoveryView open={switcher.open}>{children}</RecoveryView>;
 }

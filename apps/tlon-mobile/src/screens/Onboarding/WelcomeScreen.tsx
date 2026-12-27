@@ -42,7 +42,7 @@ export const WelcomeScreen = ({ navigation }: Props) => {
   const isFocused = useIsFocused();
   const [screenHeight, setScreenHeight] = useState(0);
   const [actionsHeight, setActionsHeight] = useState(0);
-  const passwordLogin = !!shipProfiles && !RECAPTCHA_SITE_KEY;
+  const manualLogin = !!shipProfiles && !RECAPTCHA_SITE_KEY;
   const [open, setOpen] = useState(false);
   const [signupOpen, setSignupOpen] = useState(false);
   const { isAuthenticated } = useShip();
@@ -150,7 +150,13 @@ export const WelcomeScreen = ({ navigation }: Props) => {
       >
         <YStack gap={4} paddingHorizontal="$2xl" width={'100%'}>
           <YStack gap="$2xl">
-            {lureMeta ? (
+            {manualLogin ? (
+              <OnboardingButton
+                onPress={() => navigation.navigate('TlonLoginLegacy')}
+                label="Sign in with Tlon Hosting"
+                testID="log-in-with-password"
+              />
+            ) : lureMeta ? (
               <Pressable
                 borderRadius="$2xl"
                 pressStyle={{
@@ -187,7 +193,9 @@ export const WelcomeScreen = ({ navigation }: Props) => {
               pressStyle={{
                 backgroundColor: '$transparent',
               }}
-              onPress={() => setOpen(true)}
+              onPress={() =>
+                manualLogin ? navigation.navigate('ShipLogin') : setOpen(true)
+              }
             >
               <TlonText.Text
                 fontSize={17}
@@ -195,7 +203,9 @@ export const WelcomeScreen = ({ navigation }: Props) => {
                 letterSpacing={-0.2}
                 color="$primaryText"
               >
-                Have an account? Log in
+                {manualLogin
+                  ? 'Connect a self-hosted ship'
+                  : 'Have an account? Log in'}
               </TlonText.Text>
             </Pressable>
           </XStack>
@@ -265,50 +275,35 @@ export const WelcomeScreen = ({ navigation }: Props) => {
       </LineSheet>
       <LineSheet open={open} onOpenChange={setOpen} title="Log in">
         <ActionSheet.ActionGroup accent="neutral">
-          {passwordLogin ? (
-            <ActionSheet.Action
-              testID="log-in-with-password"
-              action={{
-                title: 'Tlon Hosting · Email and password',
-                action: () => {
-                  setOpen(false);
-                  navigation.navigate('TlonLoginLegacy');
-                },
-              }}
-            />
-          ) : (
-            <>
-              <ActionSheet.Action
-                action={{
-                  title: 'Log in with phone number',
-                  action: () => {
-                    trackEvent(AnalyticsEvent.OnboardingPathSelected, {
-                      path: 'login',
-                    });
-                    setOpen(false);
-                    navigation.navigate('TlonLogin', {
-                      initialLoginMethod: 'phone',
-                    });
-                  },
-                }}
-              />
-              <ActionSheet.Action
-                testID="log-in-with-email"
-                action={{
-                  title: 'Log in with email',
-                  action: () => {
-                    trackEvent(AnalyticsEvent.OnboardingPathSelected, {
-                      path: 'login',
-                    });
-                    setOpen(false);
-                    navigation.navigate('TlonLogin', {
-                      initialLoginMethod: 'email',
-                    });
-                  },
-                }}
-              />
-            </>
-          )}
+          <ActionSheet.Action
+            action={{
+              title: 'Log in with phone number',
+              action: () => {
+                trackEvent(AnalyticsEvent.OnboardingPathSelected, {
+                  path: 'login',
+                });
+                setOpen(false);
+                navigation.navigate('TlonLogin', {
+                  initialLoginMethod: 'phone',
+                });
+              },
+            }}
+          />
+          <ActionSheet.Action
+            testID="log-in-with-email"
+            action={{
+              title: 'Log in with email',
+              action: () => {
+                trackEvent(AnalyticsEvent.OnboardingPathSelected, {
+                  path: 'login',
+                });
+                setOpen(false);
+                navigation.navigate('TlonLogin', {
+                  initialLoginMethod: 'email',
+                });
+              },
+            }}
+          />
         </ActionSheet.ActionGroup>
         <ActionSheet.ContentBlock alignItems="center">
           <Pressable
