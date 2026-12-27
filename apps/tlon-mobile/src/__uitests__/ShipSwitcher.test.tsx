@@ -16,12 +16,6 @@ const mockLogout = jest.fn<() => Promise<void>>();
 jest.mock('@tloncorp/app/contexts/ship', () => ({
   useShip: () => ({ isLoading: false, isAuthenticated: mockAuthenticated }),
 }));
-jest.mock('@tloncorp/app/hooks/useResetDb', () => ({
-  useResetDb: () => jest.fn(),
-}));
-jest.mock('@tloncorp/app/hooks/useHandleLogout', () => ({
-  useHandleLogout: () => mockLogout,
-}));
 jest.mock('@tloncorp/app/lib/changeShip.native', () => ({
   changeShip: jest.fn(),
 }));
@@ -69,7 +63,7 @@ it('opens saved ships on an unaddressed tap during sign-in', () => {
   } as notifications.NotificationResponse);
   render(
     <TamaguiProvider config={config} defaultTheme="light">
-      <ShipSwitcherProvider>
+      <ShipSwitcherProvider onLogout={mockLogout}>
         <Text>Sign in</Text>
       </ShipSwitcherProvider>
     </TamaguiProvider>
@@ -87,7 +81,7 @@ it('requires confirmation to free a saved login that cannot reconnect', () => {
   try {
     render(
       <TamaguiProvider config={config} defaultTheme="light">
-        <ShipSwitcherProvider>
+        <ShipSwitcherProvider onLogout={mockLogout}>
           <ShipRecovery>
             <Text>Reconnecting</Text>
           </ShipRecovery>
@@ -122,7 +116,7 @@ it('handles a live notification while the authenticated app is unavailable', () 
   subscribe.mockReturnValueOnce({ remove });
   const { unmount } = render(
     <TamaguiProvider config={config} defaultTheme="light">
-      <ShipSwitcherProvider>
+      <ShipSwitcherProvider onLogout={mockLogout}>
         <Text>Reconnecting</Text>
       </ShipSwitcherProvider>
     </TamaguiProvider>
@@ -147,7 +141,7 @@ it('leaves ordinary taps for the authenticated notification listener', () => {
   } as notifications.NotificationResponse);
   render(
     <TamaguiProvider config={config} defaultTheme="light">
-      <ShipSwitcherProvider>
+      <ShipSwitcherProvider onLogout={mockLogout}>
         <Text>Chats</Text>
       </ShipSwitcherProvider>
     </TamaguiProvider>
@@ -174,7 +168,7 @@ it('releases the full-screen loading overlay before offering recovery', () => {
   try {
     render(
       <TamaguiProvider config={config} defaultTheme="light">
-        <ShipSwitcherProvider>
+        <ShipSwitcherProvider onLogout={mockLogout}>
           <ShipRecovery delayed>
             <Loading />
           </ShipRecovery>
@@ -204,7 +198,7 @@ it.each(['gruvbox', 'dracula', 'light'] as const)(
     const theme = themes[name];
     render(
       <TamaguiProvider config={config} defaultTheme={name}>
-        <ShipSwitcherProvider>
+        <ShipSwitcherProvider onLogout={mockLogout}>
           <ShipRecovery>
             <Text>Disconnected</Text>
           </ShipRecovery>

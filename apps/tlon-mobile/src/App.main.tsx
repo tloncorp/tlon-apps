@@ -18,7 +18,7 @@ import { useHandleLogout } from '@tloncorp/app/hooks/useHandleLogout';
 import { useNavigationLogging } from '@tloncorp/app/hooks/useNavigationLogger';
 import { useRequiredUpdate } from '@tloncorp/app/hooks/useRequiredUpdate';
 import { useResetDb } from '@tloncorp/app/hooks/useResetDb';
-import { getShipDirectory } from '@tloncorp/app/lib/shipProfiles';
+import { getShipDirectory, shipProfiles } from '@tloncorp/app/lib/shipProfiles';
 import { useMigrations } from '@tloncorp/app/lib/nativeDb';
 import { splashScreenProgress } from '@tloncorp/app/lib/splashscreen';
 import { useAppNavigationTheme } from '@tloncorp/app/navigation/useAppNavigationTheme';
@@ -107,6 +107,15 @@ const useSplashHider = () => {
 const App = () => {
   const isDarkMode = useIsDarkMode();
   const updateRequired = useRequiredUpdate();
+  const { isLoading } = useShip();
+
+  // A required update replaces the whole navigator, including the picker.
+  // Release the transition window as soon as either screen is ready.
+  useEffect(() => {
+    if (!shipProfiles || (isLoading && !updateRequired)) return;
+    const frame = requestAnimationFrame(() => shipProfiles?.finishSwitch());
+    return () => cancelAnimationFrame(frame);
+  }, [isLoading, updateRequired]);
 
   if (updateRequired) {
     return (
@@ -117,11 +126,7 @@ const App = () => {
     );
   }
 
-  return (
-    <ShipSwitcherProvider>
-      <MainApp />
-    </ShipSwitcherProvider>
-  );
+  return <MainApp />;
 };
 
 const MainApp = () => {
@@ -231,27 +236,29 @@ const MainApp = () => {
     ) : undefined;
 
   return (
-    <View height={'100%'} width={'100%'} backgroundColor="$background">
-      {isLoading ? (
-        <AppLoadingScreen />
-      ) : showAuthenticatedApp ? (
-        <AuthenticatedApp
-          connected={connected}
-          onLogout={handleSessionLogout}
-          authenticatedContent={authenticatedContent}
-          authenticatedOverlay={authenticatedOverlay}
-        />
-      ) : connected && restoringNode ? (
-        <ShipRecovery>
+    <ShipSwitcherProvider onLogout={handleSessionLogout}>
+      <View height={'100%'} width={'100%'} backgroundColor="$background">
+        {isLoading ? (
+          <AppLoadingScreen />
+        ) : showAuthenticatedApp ? (
+          <AuthenticatedApp
+            connected={connected}
+            onLogout={handleSessionLogout}
+            authenticatedContent={authenticatedContent}
+            authenticatedOverlay={authenticatedOverlay}
+          />
+        ) : connected && restoringNode ? (
+          <ShipRecovery>
+            <OnboardingStack />
+          </ShipRecovery>
+        ) : connected ? (
           <OnboardingStack />
-        </ShipRecovery>
-      ) : connected ? (
-        <OnboardingStack />
-      ) : (
-        offline
-      )}
-      <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
-    </View>
+        ) : (
+          offline
+        )}
+        <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
+      </View>
+    </ShipSwitcherProvider>
   );
 };
 

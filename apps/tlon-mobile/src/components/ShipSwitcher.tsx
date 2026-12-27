@@ -3,8 +3,6 @@ import {
   ShipSwitcherContext,
   useShipSwitcher,
 } from '@tloncorp/app/contexts/shipSwitcher';
-import { useHandleLogout } from '@tloncorp/app/hooks/useHandleLogout';
-import { useResetDb } from '@tloncorp/app/hooks/useResetDb';
 import { changeShip } from '@tloncorp/app/lib/changeShip.native';
 import {
   getShipDirectory,
@@ -51,7 +49,13 @@ function choose(selection: Selection) {
   });
 }
 
-export function ShipSwitcherProvider({ children }: { children: ReactNode }) {
+export function ShipSwitcherProvider({
+  children,
+  onLogout,
+}: {
+  children: ReactNode;
+  onLogout: () => Promise<void>;
+}) {
   const { contactId, isLoading } = useShip();
   const [directory, setDirectory] = useState<ShipDirectory>();
   const open = useCallback(() => {
@@ -70,12 +74,6 @@ export function ShipSwitcherProvider({ children }: { children: ReactNode }) {
       multiple: snapshot.profiles.length > 1,
     };
   }, [contactId, open]);
-
-  useEffect(() => {
-    if (!shipProfiles || isLoading) return;
-    const frame = requestAnimationFrame(() => shipProfiles?.finishSwitch());
-    return () => cancelAnimationFrame(frame);
-  }, [isLoading]);
 
   // An unaddressed tap can arrive while adding a ship or reconnecting,
   // before the authenticated notification listener is mounted.
@@ -133,6 +131,7 @@ export function ShipSwitcherProvider({ children }: { children: ReactNode }) {
       {directory && (
         <ShipPicker
           directory={directory}
+          onLogout={onLogout}
           onClose={() => setDirectory(undefined)}
         />
       )}
@@ -207,9 +206,11 @@ function RecoveryView({
 
 function ShipPicker({
   directory,
+  onLogout,
   onClose,
 }: {
   directory: ShipDirectory;
+  onLogout: () => Promise<void>;
   onClose: () => void;
 }) {
   const theme = useTheme();
@@ -226,8 +227,6 @@ function ShipPicker({
     (profile) => profile.authType === 'hosted'
   );
   const { isAuthenticated, isLoading } = useShip();
-  const resetDb = useResetDb();
-  const logout = useHandleLogout({ resetDb });
   // A paused or expired login still reserves its slot. Settings may be
   // unreachable if restoring it failed before opening the navigator.
   const unavailable =
@@ -245,7 +244,7 @@ function ShipPicker({
           style: 'destructive',
           onPress: () => {
             onClose();
-            void logout().catch((error: Error) =>
+            void onLogout().catch((error: Error) =>
               Alert.alert('Couldn’t log out', error.message)
             );
           },
