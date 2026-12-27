@@ -1,11 +1,22 @@
 diff --git a/ios/OPSQLite.mm b/ios/OPSQLite.mm
-index 8200ea7113da461245c546c7d82f3f936e0b6112..489818f9c68bb70bf0fb41eee3d05aefd3e12dda 100644
+index 8200ea7113da461245c546c7d82f3f936e0b6112..8652cc18946bd444392ee6e5b11c7db30ec92a4e 100644
 --- a/ios/OPSQLite.mm
 +++ b/ios/OPSQLite.mm
-@@ -6,6 +6,14 @@
+@@ -5,6 +5,24 @@
+ #import <React/RCTUtils.h>
  #import <ReactCommon/RCTTurboModule.h>
  #import <jsi/jsi.h>
- 
++#include <chrono>
++#include <condition_variable>
++#include <mutex>
++
++// RCTHost starts the next instance while the previous JS thread is
++// invalidating modules. OPSqlite.cpp owns a process-wide list of databases.
++// Finish closing that list before a new host can install its bindings.
++static std::mutex runtimeLock;
++static std::condition_variable runtimeReleased;
++static __weak OPSQLite *runtimeOwner;
++
 +// Backported from op-sqlite 18.1.0 (OP-Engineering/op-sqlite#433). React
 +// Native 0.87 removed RCTCxxBridge with the old architecture. In bridgeless
 +// mode `_bridge` is an RCTBridgeProxy, which implements `-(void *)runtime`
@@ -13,11 +24,10 @@ index 8200ea7113da461245c546c7d82f3f936e0b6112..489818f9c68bb70bf0fb41eee3d05aef
 +@protocol OPSQLiteRuntimeProvider <NSObject>
 +- (void *)runtime;
 +@end
-+
+ 
  @implementation OPSQLite
  
- @synthesize bridge = _bridge;
-@@ -33,12 +41,23 @@ RCT_EXPORT_MODULE()
+@@ -33,12 +51,23 @@ RCT_EXPORT_MODULE()
  }
  
  RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install) {
@@ -44,3 +54,33 @@ index 8200ea7113da461245c546c7d82f3f936e0b6112..489818f9c68bb70bf0fb41eee3d05aef
    if (jsiRuntime == nil) {
      return @false;
    }
+@@ -95,6 +124,14 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install) {
+   NSString *sqlite_vec_path = @"";
+ #endif
+ 
++  std::unique_lock<std::mutex> lock(runtimeLock);
++  if (runtimeOwner != self &&
++      !runtimeReleased.wait_for(lock, std::chrono::seconds(10),
++                                [] { return runtimeOwner == nil; })) {
++    RCTLogError(@"[OP-SQLITE] Previous runtime did not release its databases");
++    return @false;
++  }
++  runtimeOwner = self;
+   opsqlite::install(runtime, callInvoker, [documentPath UTF8String],
+                     [crsqlite_path UTF8String], [sqlite_vec_path UTF8String]);
+   return @true;
+@@ -151,7 +188,14 @@ RCT_EXPORT_METHOD(moveAssetsDatabase : (NSDictionary *)args resolve : (
+ }
+ 
+ - (void)invalidate {
++  std::unique_lock<std::mutex> lock(runtimeLock);
++  if (runtimeOwner != self) {
++    return;
++  }
+   opsqlite::invalidate();
++  runtimeOwner = nil;
++  lock.unlock();
++  runtimeReleased.notify_all();
+ }
+ 
+ + (void)expoUpdatesWorkaround {

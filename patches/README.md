@@ -774,6 +774,13 @@ implements that method, so this reaches the same runtime the cast did on
 0.86. Android is unchanged; it still builds against 0.88's
 `catalystInstance` shim, as op-sqlite 18 does.
 
+On iOS a ship switch also reloads the React host. React Native invalidates
+the old modules on the old JS thread while starting the new instance.
+op-sqlite 15 keeps a process-wide database list, so a late invalidation
+could close the new login's handles. The patched iOS module waits for its
+predecessor to release that list before installing, with the same ten-second
+limit as React Native's teardown. Only the owning module may clear it.
+
 Upstream:
 - [OP-Engineering/op-sqlite#433](https://github.com/OP-Engineering/op-sqlite/pull/433),
   released in 18.1.0
@@ -788,8 +795,10 @@ Validation:
 - The iOS app builds, opens its database, and loads the chat list.
 
 Removal:
-Drop the patch when we upgrade to op-sqlite 18.1.0 or later together with a
-drizzle-orm that reads `rawRows`.
+Drop the bridge fix when we upgrade to op-sqlite 18.1.0 or later together
+with a drizzle-orm that reads `rawRows`. Drop the reload guard once database
+handles are scoped to their runtime. Test rapid switches during sync and
+check that the selected ship can still read and write.
 
 ## react-native-country-codes-picker@2.3.5
 
