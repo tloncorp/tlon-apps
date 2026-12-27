@@ -246,6 +246,15 @@ the failure directly passes the same error to `promise.reject`.
 Drop this hunk when the pinned module includes that fix. Verify a source
 build of ExpoModulesCore for both an iPhone and a simulator.
 
+### Reuse Android Fabric view handles on host reload
+
+Fabric identifies each Expo view by its name pointer. Allocating a new name
+on every ship switch added another provider to every surviving registry.
+The patch interns one immutable name per view and refreshes its prop map
+under the registry lock. When upgrading, check that repeated switches keep
+the number of view handles stable. Drop this hunk when Expo reuses handles
+or releases the registry on teardown.
+
 ### Empty runtime `global.js`
 
 Why:
@@ -610,6 +619,19 @@ Remove when upstream can hold its end alignment across a resize.
 
 ## react-native-reanimated@4.7.1
 
+### Release native animations across React Native reloads
+
+The CSS registries own their operations loop. A strong reference back to
+the updates manager retained the old Fabric tree after switching ships.
+The native patch keeps a weak reference and acquires it for one frame at
+a time. A queued frame stops if its manager has gone away.
+
+Check memory and animations after repeated switches on both platforms.
+Remove this hunk when upstream breaks the ownership cycle and handles a
+late frame after teardown.
+
+### Web updater guards
+
 Why:
 - Fixes production-only web crashes in Reanimated's JS web updater
   (`ReanimatedModule/js-reanimated/index.js`) when animated refs resolve to
@@ -653,7 +675,7 @@ Validation:
   that falls back to `.current?.host`
 
 Removal:
-Remove this patch once we upgrade to a Reanimated version that includes an
+Remove the web changes once we upgrade to a Reanimated version that includes an
 upstream fix for the web JS updater path and confirm production web no longer
 needs the local guards or transform fallback.
 
