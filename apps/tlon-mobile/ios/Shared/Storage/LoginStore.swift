@@ -10,6 +10,7 @@ struct LoginStore {
 
     func read() throws -> Login? {
         guard
+            !ShipAlertRouting.separate,
             let shipName = userDefaults.string(forKey: StorageKey.shipName),
             let shipUrl = userDefaults.string(forKey: StorageKey.shipUrl)
         else {
@@ -20,6 +21,7 @@ struct LoginStore {
     }
 
     func save(_ login: Login) throws {
+        guard !ShipAlertRouting.separate else { return }
         userDefaults.setValue(login.shipName, forKey: StorageKey.shipName)
         userDefaults.setValue(login.shipUrl, forKey: StorageKey.shipUrl)
     }

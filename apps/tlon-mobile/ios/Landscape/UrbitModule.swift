@@ -13,6 +13,7 @@ class UrbitModule: NSObject {
 
     @objc(setUrbit:shipUrl:authCookie:)
     func setUrbit(shipName: String, shipUrl: String, authCookie _: String) {
+        guard !ShipAlertRouting.separate else { return }
         try? UrbitModule.loginStore.save(Login(shipName: shipName, shipUrl: shipUrl))
         // reset the cached backend capabilities for the new login; JS
         // re-resolves them from the ship's version. avoids using a prior
@@ -27,6 +28,8 @@ class UrbitModule: NSObject {
         Task {
             // Delay this a bit so that js init requests have time to fire
             try? await Task.sleep(for: .seconds(10))
+            guard let login = try? UrbitModule.loginStore.read(),
+                  login.shipName == shipName, login.shipUrl == shipUrl else { return }
             try? await UrbitAPI.shared.open(for: shipUrl)
             try? await PocketAPI.shared.fetchSettings()
         }
@@ -44,11 +47,8 @@ class UrbitModule: NSObject {
         )
     }
 
-    // No-op by design: iOS keeps no cookie of its own. PocketAPI reads the
-    // app-group HTTPCookieStorage, which AppDelegate keeps in sync with the
-    // main app's jar via forwardChanges(to:), so a reauth's cookie reaches the
-    // notification extension without help. Implemented so the shared JS call
-    // site does not have to branch per platform.
+    // ShipProfiles.refreshCookie checks the runtime and login and updates
+    // the original login's extension cookie. Never repeat that write here.
     @objc(setAuthCookie:shipUrl:authCookie:)
     func setAuthCookie(shipName _: String, shipUrl _: String, authCookie _: String) {}
 
@@ -59,11 +59,13 @@ class UrbitModule: NSObject {
 
     @objc(setActivitySupportsReactions:)
     func setActivitySupportsReactions(supported: Bool) {
+        guard !ShipAlertRouting.separate else { return }
         UserDefaults.forDefaultAppGroup.set(supported, forKey: SettingsStore.activitySupportsReactionsKey)
     }
 
     @objc(setActivitySupportsNotes:)
     func setActivitySupportsNotes(supported: Bool) {
+        guard !ShipAlertRouting.separate else { return }
         UserDefaults.forDefaultAppGroup.set(supported, forKey: SettingsStore.activitySupportsNotesKey)
     }
 

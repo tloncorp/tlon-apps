@@ -19,7 +19,7 @@ import NotificationCenter
     }
 
     static func parseNotificationUserInfo(_ userInfo: [AnyHashable: Any]) async -> ParseNotificationResult {
-        guard let action = userInfo["action"] as? String else {
+        guard !ShipAlertRouting.separate, let action = userInfo["action"] as? String else {
             return .invalid
         }
 

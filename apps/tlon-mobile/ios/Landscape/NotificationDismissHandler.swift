@@ -13,6 +13,7 @@ import JavaScriptCore
     }
 
     @objc func handleNotificationDismiss(userInfo: [AnyHashable: Any]) {
+        guard !ShipAlertRouting.separate else { return }
         print("[dismisser] handleNotificationDismiss called with userInfo: \(userInfo)")
         
         guard let action = userInfo["action"] as? String else {
@@ -51,6 +52,7 @@ import JavaScriptCore
 
         // Get delivered notifications and dismiss older ones
         let notifications = await center.deliveredNotifications()
+        guard !ShipAlertRouting.separate else { return }
         var identifiersToDismiss: [String] = []
 
         for notification in notifications {
@@ -76,6 +78,7 @@ import JavaScriptCore
 
     @MainActor
     func updateBadgeCountIfNeeded(newCount: Int, uid: String) async {
+        guard !ShipAlertRouting.separate else { return }
         let center = UNUserNotificationCenter.current()
         let latestNotif = userDefaults.string(forKey: "latest-notification") ?? "0v0"
         

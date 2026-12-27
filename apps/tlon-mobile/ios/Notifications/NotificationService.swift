@@ -147,7 +147,28 @@ class NotificationService: UNNotificationServiceExtension {
         return notification
     }
 
-    override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
+    // Construct a fresh payload. A mutable copy can still contain a channel,
+    // sender, badge or activity UID that belongs to a different ship.
+    private static func shipPickerAlert(dismiss: Bool) -> UNNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = dismiss ? "Activity updated" : "New activity"
+        content.body = "Tap to view your ships"
+        if !dismiss { content.sound = .default }
+        content.userInfo = ["shipPicker": true]
+        return content
+    }
+
+    override func didReceive(_ request: UNNotificationRequest, withContentHandler handler: @escaping (UNNotificationContent) -> Void) {
+        let dismiss = request.content.userInfo["action"] as? String == "dismiss"
+        guard !ShipAlertRouting.separate else {
+            handler(Self.shipPickerAlert(dismiss: dismiss))
+            return
+        }
+        // The first switch can occur during the fetch or while the extension
+        // is expiring. Recheck the marker on *every* completion path.
+        let contentHandler: (UNNotificationContent) -> Void = { content in
+            handler(ShipAlertRouting.separate ? Self.shipPickerAlert(dismiss: dismiss) : content)
+        }
         self.contentHandler = contentHandler
         bestAttemptContent = (request.content.mutableCopy() as? UNMutableNotificationContent)
       // use the provided timeslice as an opportunity to cache fresh /changes data

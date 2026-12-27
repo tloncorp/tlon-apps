@@ -7,6 +7,7 @@ class ChangesLoader {
     private static let latestNotificationSyncCompletedKey = "latestNotificationSyncCompleted"
 
     static func setLastSyncTimestamp(_ date: Date?) throws {
+        guard date == nil || !ShipAlertRouting.separate else { return }
         let sharedDefaults = UserDefaults.forDefaultAppGroup
 
         if let date {
@@ -59,10 +60,12 @@ class ChangesLoader {
     }
 
     static func acknowledge(_ cacheId: String) throws -> Bool {
-        try cacheFile().acknowledge(cacheId)
+        guard !ShipAlertRouting.separate else { return false }
+        return try cacheFile().acknowledge(cacheId)
     }
 
     static func sync(notificationReceivedAt: Date? = nil) async throws {
+        guard !ShipAlertRouting.separate else { return }
         print("[ChangesLoader] Syncing...")
         let now = Date()
 
@@ -87,7 +90,7 @@ class ChangesLoader {
                     return nil
                 }
             }()
-            guard try cacheFile().write(
+            guard !ShipAlertRouting.separate, try cacheFile().write(
                 CachedChanges(
                     begin: cached.beginTimestamp,
                     end: now,
@@ -110,7 +113,7 @@ class ChangesLoader {
         if let lastSyncedAt = getLastSyncTimestamp() {
             print("[ChangesLoader] Found last sync timestamp, fetching changes...")
             let fetchedChanges = try await PocketAPI.shared.fetchChangesSince(lastSyncedAt)
-            guard try cacheFile().write(
+            guard !ShipAlertRouting.separate, try cacheFile().write(
                 CachedChanges(
                     begin: lastSyncedAt,
                     end: now,
@@ -127,7 +130,7 @@ class ChangesLoader {
     }
 
     static func retrieve() throws -> Data? {
-        guard let cached = try readCachedChanges() else {
+        guard !ShipAlertRouting.separate, let cached = try readCachedChanges() else {
             return nil
         }
 

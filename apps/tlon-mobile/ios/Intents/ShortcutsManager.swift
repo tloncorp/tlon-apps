@@ -24,6 +24,7 @@ final class IntentNotepad: ObservableObject, @unchecked Sendable {
       .sink { action in
         switch action {
         case let .openChannel(channelId, startDraft):
+          guard !ShipAlertRouting.separate else { return }
           if let url = URL.deeplinkToOpenChannel(withId: channelId, startDraft: startDraft) {
             UIApplication.shared.open(url)
           }
