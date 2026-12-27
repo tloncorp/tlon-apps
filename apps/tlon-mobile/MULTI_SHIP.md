@@ -41,7 +41,14 @@ Use the repository's pinned pnpm, run `pnpm install --frozen-lockfile` and `pnpm
 
 ### iOS
 
-From `apps/tlon-mobile`, run `pnpm test-ship-profiles` with Swift 5.8 or newer on macOS or Linux. Run `pnpm test-native-cache` on macOS. Install Pods and build `ios/Landscape.xcworkspace` with scheme `Landscape-preview` or `Landscape`. Sign the app, notification service and share extension for the same Apple team with matching App Groups (`group.io.tlon.groups.preview` or `group.io.tlon.groups`). Use the matching APNs environment and notification service. No additional shared Keychain entitlement is needed.
+From `apps/tlon-mobile`, run `pnpm test-ship-profiles` with Swift 5.8 or newer on macOS or Linux. On a Mac, pass an installed simulator destination to run the same tests under iOS. The script builds a temporary Swift package, so it works independently of CocoaPods and the missing bridging header in the legacy `LandscapeTests` target.
+
+```sh
+pnpm test-ship-profiles "platform=iOS Simulator,name=iPhone 17"
+pnpm test-native-cache
+```
+
+For the app, install Pods and build `ios/Landscape.xcworkspace` with scheme `Landscape-preview` or `Landscape`. Sign the app, notification service and share extension for the same Apple team with matching App Groups (`group.io.tlon.groups.preview` or `group.io.tlon.groups`). Use the matching APNs environment and notification service. No additional shared Keychain entitlement is needed.
 
 Before release, test a signed upgrade and a clean install on a physical iPhone. Check Keychain access after reboot and first unlock, same-host ships on distinct ports, repeated switches under sync load, cancellation, password and code-based sign-in, reauthentication, per-ship logout and reinstall. Verify links and shares, memory and animations, and APNs while foregrounded, locked, terminated and mid-switch. Include cold taps, an expired extension, an unavailable ship, background scheduling, a change of push owner and delayed events after logout. Confirm there are no wrong-ship previews, sends, reads or dismissals. These device checks are outstanding.
 
@@ -63,6 +70,7 @@ Use the same private preview key for updates. The standalone build embeds its JS
 
 ## Test evidence and limits
 
+- Xcode 26.4.1 built the unsigned preview app for ARM64 iPhone and the standard app for the Intel iPhone simulator, including their extensions. The ten profile tests passed on iOS, macOS and Linux. The native cache tests passed on macOS.
 - The previous Android release preview supported password sign-in to Hosting and self-hosted `+code` sign-in on a phone. An emailed code failed on the sideload, which lacked reCAPTCHA configuration. Verify issuance separately on a configured build.
 - On an x86-64 Android emulator, 36 consecutive switches between disposable ships produced 1,469 observed requests with no wrong-ship cookies or extra logins. The switching cover lasted 292 ms at the median and 329 ms at the 95th percentile, excluding network catch-up. A separate mixed-account run used a Hosting fixture backed by a fourth ship. All 12 switches selected the expected sender and preserved a single push owner.
 - The themed Android update retained two logins in place. A settings fixture supplied the missing theme endpoint on the test ships. Local notification checks exercised a muted and an unmuted ship, duplicate suppression and opening the picker from a tap.
