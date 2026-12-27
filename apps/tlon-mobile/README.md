@@ -2,6 +2,8 @@
 
 Tlon mobile app including React Native-based wrapper around Groups
 
+See the [multi-ship Android preview](./MULTI_SHIP.md) for sideloading, testing, notification behavior and the remaining iOS work.
+
 ## Local Development
 
 ### Prerequisites
