@@ -66,22 +66,4 @@ enum ShipKeychain {
             try check(status)
         }
     }
-
-    /// Only called by the replacement host, after op-sqlite releases the old
-    /// handles. A crash before deletion leaves an idempotent retry queued.
-    static func removeDatabase(_ id: String) throws {
-        guard id == ShipDirectory.original || UUID(uuidString: id) != nil else {
-            throw ShipDirectory.Failure.invalidSelection
-        }
-        let library = try FileManager.default.url(for: .libraryDirectory, in: .userDomainMask,
-                                                   appropriateFor: nil, create: false)
-        let name = id == ShipDirectory.original ? "tlon.sqlite" : "tlon-\(id).sqlite"
-        for suffix in ["", "-shm", "-wal", "-journal"] {
-            do {
-                try FileManager.default.removeItem(at: library.appendingPathComponent("default/" + name + suffix))
-            } catch let error as CocoaError where error.code == .fileNoSuchFile {
-                continue
-            }
-        }
-    }
 }

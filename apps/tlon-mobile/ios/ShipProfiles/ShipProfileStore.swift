@@ -56,6 +56,32 @@ final class ShipProfileStore {
         lock.withLock { activation === current ? credential?.header(for: url) : nil }
     }
 
+    /// The incoming host calls this after op-sqlite releases the outgoing
+    /// handles. Leave incomplete deletions queued for the next launch.
+    func cleanRetiredDatabases(_ activation: Activation, in library: URL) throws {
+        try update(activation) { directory in
+            let saved = Set(directory.profiles.map(\.id) + [directory.active])
+            directory.retired.removeAll { id in
+                guard !saved.contains(id), id == ShipDirectory.original || UUID(uuidString: id) != nil
+                else { return false }
+                let name = id == ShipDirectory.original ? "tlon.sqlite" : "tlon-\(id).sqlite"
+                for suffix in ["", "-shm", "-wal", "-journal"] {
+                    let file = library.appendingPathComponent("default/" + name + suffix)
+                    do {
+                        guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+                        else { return false }
+                        try FileManager.default.removeItem(at: file)
+                    } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+                        continue
+                    } catch {
+                        return false
+                    }
+                }
+                return true
+            }
+        }
+    }
+
     /// Publish only after one durable write. A failed write leaves the original
     /// React host, cookie and database selection intact.
     @discardableResult

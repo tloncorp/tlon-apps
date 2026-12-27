@@ -134,13 +134,10 @@ final class ShipProfiles: NSObject {
             Self.cover?.isHidden = true
             Self.cover = nil
         }
-        guard let retired = state?.retired, !retired.isEmpty else { return }
-        try? store.update(activation) { directory in
-            for id in retired where id != directory.active {
-                try ShipKeychain.removeDatabase(id)
-                directory.retired.removeAll { $0 == id }
-            }
-        }
+        guard state?.retired.isEmpty == false,
+              let library = try? FileManager.default.url(for: .libraryDirectory, in: .userDomainMask,
+                                                         appropriateFor: nil, create: false) else { return }
+        try? store.cleanRetiredDatabases(activation, in: library)
     }
 
     @objc func notePushRegistration() {

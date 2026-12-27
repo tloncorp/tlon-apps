@@ -142,6 +142,46 @@ final class ShipDirectoryTests: XCTestCase {
         XCTAssertTrue(store.activation.switched)
     }
 
+    func testRemovalCleansOnlyRetiredFilesAndRetriesFailedSidecars() throws {
+        let fm = FileManager.default
+        let library = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let location = library.appendingPathComponent("default")
+        try fm.createDirectory(at: location, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: library) }
+        var state = ShipDirectory()
+        try state.save(first, now: 1)
+        try state.select(target: "", adding: "self", remove: false, now: 2)
+        try state.save(other, now: 3)
+        let second = state.active
+        let originalFile = location.appendingPathComponent("tlon.sqlite")
+        let files = ["", "-shm", "-wal", "-journal"].map {
+            location.appendingPathComponent("tlon-\(second).sqlite" + $0)
+        }
+        try Data([42]).write(to: originalFile)
+        for file in files { try Data([7]).write(to: file) }
+        // A directory at the expected journal path must never be deleted.
+        let journal = files[3]
+        try fm.removeItem(at: journal)
+        try fm.createDirectory(at: journal, withIntermediateDirectories: false)
+        try state.select(target: "legacy", adding: nil, remove: true, now: 4)
+        let store = ShipProfileStore(state) { _ in }
+        let host = store.activation
+        try store.cleanRetiredDatabases(host, in: library)
+        XCTAssertEqual(store.read(host)?.retired, [second])
+        XCTAssertTrue(fm.fileExists(atPath: journal.path))
+        try fm.removeItem(at: journal)
+        try Data([7]).write(to: journal)
+        try store.cleanRetiredDatabases(host, in: library)
+        XCTAssertEqual(store.read(host)?.retired, [])
+        XCTAssertFalse(files.contains { fm.fileExists(atPath: $0.path) })
+        XCTAssertEqual(try Data(contentsOf: originalFile), Data([42]))
+        try store.update(host) { try $0.select(target: "", adding: nil, remove: true, now: 5) }
+        XCTAssertThrowsError(try store.cleanRetiredDatabases(host, in: library))
+        XCTAssertTrue(fm.fileExists(atPath: originalFile.path))
+        try store.cleanRetiredDatabases(store.activation, in: library)
+        XCTAssertFalse(fm.fileExists(atPath: originalFile.path))
+    }
+
     func testSlowShipsShareADeliveryBudgetAndRotate() async {
         actor Attempts {
             var started = Set<Int>()
