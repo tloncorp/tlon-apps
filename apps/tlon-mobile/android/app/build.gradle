@@ -257,7 +257,8 @@ android {
             applicationId "io.tlon.groups.preview"
             if (standaloneShipPreview) {
                 manifestPlaceholders["expoUpdatesEnabled"] = "false"
-                versionNameSuffix "-multiship.1"
+                versionCode defaultConfig.versionCode + 1
+                versionNameSuffix "-multiship.2"
             }
         }
     }
