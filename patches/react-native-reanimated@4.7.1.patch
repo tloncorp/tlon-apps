@@ -1,3 +1,60 @@
+diff --git a/Common/cpp/reanimated/Fabric/updates/OperationsLoop.cpp b/Common/cpp/reanimated/Fabric/updates/OperationsLoop.cpp
+index 8db76a98ae78f87a9c1afe127b0b61b766b4880b..b776d7f42d4b3a607a30573c9b923344eba32971 100644
+--- a/Common/cpp/reanimated/Fabric/updates/OperationsLoop.cpp
++++ b/Common/cpp/reanimated/Fabric/updates/OperationsLoop.cpp
+@@ -47,10 +47,16 @@
+ }
+ 
+ void OperationsLoop::update() {
++  // A queued frame can outlive the React instance. Hold the manager
++  // through the whole frame, or stop before scheduling another one.
++  auto manager = updatesRegistryManager_.lock();
++  if (!manager) {
++    return;
++  }
+   auto [operations, timestamp] = beginFrame();
+   applyScheduledOperations(std::move(operations), timestamp);
+   activateDelayedOperations(timestamp);
+-  updateActiveOperations(timestamp);
++  updateActiveOperations(timestamp, *manager);
+   endFrame();
+ }
+ 
+@@ -144,8 +150,8 @@
+   }
+ }
+ 
+-void OperationsLoop::updateActiveOperations(double timestamp) {
+-  auto lock = updatesRegistryManager_->lock();
++void OperationsLoop::updateActiveOperations(double timestamp, UpdatesRegistryManager &manager) {
++  auto lock = manager.lock();
+   std::erase_if(activeOps_, [&](auto &op) { return !op->update(timestamp, *this); });
+ }
+ 
+diff --git a/Common/cpp/reanimated/Fabric/updates/OperationsLoop.h b/Common/cpp/reanimated/Fabric/updates/OperationsLoop.h
+index 35937184c9c53d397dba0c9ccaed6eac6425534f..bd624ec3135d9446168538a8492d5417460193c3 100644
+--- a/Common/cpp/reanimated/Fabric/updates/OperationsLoop.h
++++ b/Common/cpp/reanimated/Fabric/updates/OperationsLoop.h
+@@ -59,7 +59,9 @@
+   const std::shared_ptr<worklets::UIScheduler> uiScheduler_;
+   const RequestRenderFunction requestRender_;
+   const GetAnimationTimestampFunction getTimestamp_;
+-  const std::shared_ptr<UpdatesRegistryManager> updatesRegistryManager_;
++  // The manager owns the CSS registries, which own this loop. A strong
++  // back-reference retains the entire Fabric tree after React reloads.
++  const std::weak_ptr<UpdatesRegistryManager> updatesRegistryManager_;
+ 
+   mutable std::mutex queueMutex_;
+   std::vector<ScheduledOperation> scheduledOperations_;
+@@ -80,7 +82,7 @@
+   void endFrame();
+   void applyScheduledOperations(std::vector<ScheduledOperation> operations, double timestamp);
+   void activateDelayedOperations(double timestamp);
+-  void updateActiveOperations(double timestamp);
++  void updateActiveOperations(double timestamp, UpdatesRegistryManager &manager);
+ };
+ 
+ } // namespace reanimated
 diff --git a/lib/module/ReanimatedModule/js-reanimated/index.js b/lib/module/ReanimatedModule/js-reanimated/index.js
 index bd5293b0c854462bf3ca211d0497183175220d96..8473da79db5e21d990e7d390f2357c1650b1eab6 100644
 --- a/lib/module/ReanimatedModule/js-reanimated/index.js
