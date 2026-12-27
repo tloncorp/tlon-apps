@@ -6,13 +6,21 @@ import { appLoading } from '@tloncorp/app/ui/components/appLoading';
 import { config, themes } from '@tloncorp/ui/config';
 import * as notifications from 'expo-notifications';
 import { useLayoutEffect } from 'react';
-import { Platform, StyleSheet, Text } from 'react-native';
+import { Alert, Platform, StyleSheet, Text } from 'react-native';
 import { TamaguiProvider } from 'tamagui';
 
 import { ShipRecovery, ShipSwitcherProvider } from '../components/ShipSwitcher';
 
+let mockAuthenticated = true;
+const mockLogout = jest.fn<() => Promise<void>>();
 jest.mock('@tloncorp/app/contexts/ship', () => ({
-  useShip: () => ({ isLoading: false }),
+  useShip: () => ({ isLoading: false, isAuthenticated: mockAuthenticated }),
+}));
+jest.mock('@tloncorp/app/hooks/useResetDb', () => ({
+  useResetDb: () => jest.fn(),
+}));
+jest.mock('@tloncorp/app/hooks/useHandleLogout', () => ({
+  useHandleLogout: () => mockLogout,
 }));
 jest.mock('@tloncorp/app/lib/changeShip.native', () => ({
   changeShip: jest.fn(),
@@ -29,6 +37,8 @@ jest.mock('@tloncorp/ui', () => ({ UrbitSigil: () => null }));
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockAuthenticated = true;
+  mockLogout.mockResolvedValue(undefined);
   jest.mocked(notifications.useLastNotificationResponse).mockReturnValue(null);
   jest
     .mocked(notifications.clearLastNotificationResponseAsync)
@@ -44,6 +54,7 @@ beforeEach(() => {
 });
 
 it('opens saved ships on an unaddressed tap during sign-in', () => {
+  mockAuthenticated = false;
   jest.mocked(getShipDirectory).mockReturnValue({
     active: 'pending',
     adding: 'self',
@@ -65,6 +76,35 @@ it('opens saved ships on an unaddressed tap during sign-in', () => {
   ).toHaveBeenCalledTimes(1);
   fireEvent.press(screen.getByText('~zod'));
   expect(changeShip).toHaveBeenCalledWith({ remove: true, target: 'one' });
+});
+
+it('requires confirmation to free a saved login that cannot reconnect', () => {
+  mockAuthenticated = false;
+  const dialog = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  try {
+    render(
+      <TamaguiProvider config={config} defaultTheme="light">
+        <ShipSwitcherProvider>
+          <ShipRecovery>
+            <Text>Reconnecting</Text>
+          </ShipRecovery>
+        </ShipSwitcherProvider>
+      </TamaguiProvider>
+    );
+    fireEvent.press(screen.getByText('Switch ships'));
+    expect(screen.queryByText('Log out of ~nec')).toBeNull();
+    fireEvent.press(screen.getByText('Log out of ~zod'));
+    expect(mockLogout).not.toHaveBeenCalled();
+    const actions = dialog.mock.calls[0][2];
+    expect(actions?.[0].style).toBe('cancel');
+    act(() => {
+      actions?.find((action) => action.style === 'destructive')?.onPress?.();
+    });
+    expect(mockLogout).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('ShipPicker')).toBeNull();
+  } finally {
+    dialog.mockRestore();
+  }
 });
 
 it('leaves ordinary taps for the authenticated notification listener', () => {
@@ -145,6 +185,7 @@ it.each(['gruvbox', 'dracula', 'light'] as const)(
       backgroundColor: theme.background,
     });
     expect(textColor('~zod')).toBe(theme.primaryText);
+    expect(screen.queryByText('Log out of ~zod')).toBeNull();
     expect(textColor('Self-hosted')).toBe(theme.secondaryText);
     expect(textColor('Done')).toBe(theme.positiveActionText);
     expect(textColor('New')).toBe(theme.positiveActionText);

@@ -3,6 +3,8 @@ import {
   ShipSwitcherContext,
   useShipSwitcher,
 } from '@tloncorp/app/contexts/shipSwitcher';
+import { useHandleLogout } from '@tloncorp/app/hooks/useHandleLogout';
+import { useResetDb } from '@tloncorp/app/hooks/useResetDb';
 import { changeShip } from '@tloncorp/app/lib/changeShip.native';
 import {
   getShipDirectory,
@@ -220,6 +222,34 @@ function ShipPicker({
   const hasHosted = directory.profiles.some(
     (profile) => profile.authType === 'hosted'
   );
+  const { isAuthenticated, isLoading } = useShip();
+  const resetDb = useResetDb();
+  const logout = useHandleLogout({ resetDb });
+  // A paused or expired login still reserves its slot. Settings may be
+  // unreachable if restoring it failed before opening the navigator.
+  const unavailable =
+    !isLoading &&
+    !isAuthenticated &&
+    directory.profiles.find((profile) => profile.id === directory.active);
+  const confirmLogout = (ship: string) => {
+    Alert.alert(
+      `Log out of ~${ship}?`,
+      'This removes the saved login and local drafts for this ship on this device.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Log out',
+          style: 'destructive',
+          onPress: () => {
+            onClose();
+            void logout().catch((error: Error) =>
+              Alert.alert('Couldn’t log out', error.message)
+            );
+          },
+        },
+      ]
+    );
+  };
   const select = (selection: Selection) => {
     onClose();
     choose(selection);
@@ -375,6 +405,22 @@ function ShipPicker({
                   >
                     <Text style={[styles.action, accent]}>
                       ＋ Sign in with Tlon Hosting
+                    </Text>
+                  </Pressable>
+                )}
+                {unavailable && (
+                  <Pressable
+                    style={styles.add}
+                    onPress={() => confirmLogout(unavailable.ship)}
+                    accessibilityRole="button"
+                  >
+                    <Text
+                      style={[
+                        styles.action,
+                        { color: theme.negativeActionText.val },
+                      ]}
+                    >
+                      Log out of ~{unavailable.ship}
                     </Text>
                   </Pressable>
                 )}
