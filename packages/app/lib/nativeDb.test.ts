@@ -1,6 +1,6 @@
 import { Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ACTIVITY_PAGE_INDEXES } from './dbIndexes';
+import { SHARED_DB_INDEXES } from './dbIndexes';
 import {
   DbInitAbandonedError,
   NativeDb,
@@ -81,6 +81,7 @@ const sqliteRuntime = vi.hoisted(() => {
 
 const loggerSpies = vi.hoisted(() => ({
   trackEvent: vi.fn(),
+  trackError: vi.fn(),
   log: vi.fn(),
   error: vi.fn(),
 }));
@@ -341,11 +342,31 @@ describe('NativeDb', () => {
       ])
     );
     expect(connection.execute).toHaveBeenCalledWith(TRIGGER_SETUP);
-    expect(connection.execute).toHaveBeenCalledWith(ACTIVITY_PAGE_INDEXES);
+    expect(connection.execute).toHaveBeenCalledWith(SHARED_DB_INDEXES);
 
     await db.ensureDbReady();
     await db.runMigrations();
     expect(connection.migrateClient).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a migrated cache when an optional index cannot be built', async () => {
+    const error = new Error('out of space');
+    const connection = sqliteRuntime.makeConnection({
+      execute: vi.fn(async (query: string) => {
+        if (query === SHARED_DB_INDEXES) throw error;
+      }),
+    });
+    sqliteRuntime.enqueueConnection(connection);
+    const db = new NativeDb();
+
+    await db.runMigrations();
+
+    expect(loggerSpies.trackError).toHaveBeenCalledWith(
+      'Failed to install native database indexes',
+      { error }
+    );
+    expect(connection.delete).not.toHaveBeenCalled();
+    expect(sqliteRuntime.constructor).toHaveBeenCalledTimes(1);
   });
 
   it('retries through purge/setup when initial migrate fails', async () => {
