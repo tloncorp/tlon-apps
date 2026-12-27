@@ -21,6 +21,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -41,7 +42,10 @@ internal object ShipAlerts {
     private val client by lazy {
         OkHttpClient.Builder()
             .callTimeout(5, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(false)
+            // Reuse the connection for the permission lookup, but retire
+            // idle sockets before the next check. OkHttp may retry a stale
+            // connection inside the original five-second GET deadline.
+            .connectionPool(ConnectionPool(3, 30, TimeUnit.SECONDS))
             .followRedirects(false)
             .build()
     }
