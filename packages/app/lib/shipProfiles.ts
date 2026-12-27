@@ -31,6 +31,7 @@ interface ShipProfilesSpec extends TurboModule {
     remove: boolean,
     dark: boolean
   ): Promise<void>;
+  reloadAfterSelection(): void;
   finishSwitch(): void;
   consumeAlertTap?(): boolean;
   notePushRegistration(): void;

@@ -17,6 +17,7 @@ class ShipProfilesModule(context: ReactApplicationContext) : ReactContextBaseJav
     // Immutable for the life of this bridge. Do not re-read the active selector
     // from an async completion, which may belong to an outgoing runtime.
     private val activation = ShipProfiles.current
+    private var pendingSelection: ShipProfiles.Activation? = null
     private val checks = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {
@@ -73,7 +74,8 @@ class ShipProfilesModule(context: ReactApplicationContext) : ReactContextBaseJav
             promise.reject("E_SELECT", "Could not select this ship. Reopen the list and try again.")
             return
         }
-        val login = ShipProfiles.current.login
+        val next = ShipProfiles.current
+        val login = next.login
         val title = when (adding) {
             "self" -> "Connect a ship"
             "hosted" -> "Tlon Hosting"
@@ -83,10 +85,19 @@ class ShipProfilesModule(context: ReactApplicationContext) : ReactContextBaseJav
         ShipAlerts.onSelection(reactApplicationContext, activation.id, adding != null, remove)
         activity.runOnUiThread {
             activity.beginShipSwitch(title, dark)
+            pendingSelection = next
             promise.resolve(null)
+        }
+    }
+
+    @ReactMethod
+    fun reloadAfterSelection() {
+        reactApplicationContext.runOnUiQueueThread {
+            if (pendingSelection !== ShipProfiles.current) return@runOnUiQueueThread
+            pendingSelection = null
             // The host's reload invalidates the old modules, including the
             // op-sqlite handles, before creating the next JS runtime.
-            (activity.application as MainApplication).reactHost.reload("switch ship")
+            (reactApplicationContext.applicationContext as MainApplication).reactHost.reload("switch ship")
         }
     }
 

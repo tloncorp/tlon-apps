@@ -23,6 +23,17 @@ export function useHandleLogout({ resetDb }: { resetDb: () => void }) {
   const clearTelemetry = useClearTelemetryConfig();
 
   const handleLogout = useCallback(async () => {
+    if (shipProfiles) {
+      // Native retires this host after committing the selection. Its in-memory
+      // state goes away with it. Only do the external cleanup after that commit.
+      await changeShip({ remove: true }, (outgoing) => {
+        trackEvent(AnalyticsEvent.LogoutCompleted);
+        void clearTelemetry();
+        void cancelNodeResumeNudge(outgoing);
+        resetUploadQueue();
+      });
+      return;
+    }
     // A target held while the desk notice was up must not be consumed by the
     // next login (TLON-6531).
     try {
@@ -40,7 +51,7 @@ export function useHandleLogout({ resetDb }: { resetDb: () => void }) {
     clearDeepLink();
     trackEvent(AnalyticsEvent.LogoutCompleted);
     clearTelemetry();
-    if (!shipProfiles) clearSessionStorageItems();
+    clearSessionStorageItems();
     store.updateSession(null);
     store.clearSyncStartLock();
     cancelNodeResumeNudge();
@@ -48,10 +59,6 @@ export function useHandleLogout({ resetDb }: { resetDb: () => void }) {
     resetNavigationRestored();
     // Queued Bucket uploads belong to this account; the next must not run them.
     resetUploadQueue();
-    if (shipProfiles) {
-      await changeShip({ remove: true });
-      return;
-    }
     if (!resetDb) {
       logger.trackError('could not reset db on logout');
       return;

@@ -8,6 +8,7 @@ final class ShipProfiles: NSObject {
     private static let store = try? ShipKeychain.open()
     private let activation = ShipProfiles.store?.activation
     @MainActor private static var cover: UIWindow?
+    @MainActor private var pendingSelection: ShipProfileStore.Activation?
 
     private var state: ShipDirectory? {
         guard let activation else { return nil }
@@ -103,7 +104,16 @@ final class ShipProfiles: NSObject {
             window.rootViewController = root
             Self.cover = window
             window.isHidden = false
+            self.pendingSelection = store.activation
             resolve(nil)
+        }
+    }
+
+    // Only the runtime that committed this exact transition can reload it.
+    @objc func reloadAfterSelection() {
+        DispatchQueue.main.async {
+            guard let pending = self.pendingSelection, pending === Self.store?.activation else { return }
+            self.pendingSelection = nil
             RCTTriggerReloadCommandListeners("Switch ship")
         }
     }

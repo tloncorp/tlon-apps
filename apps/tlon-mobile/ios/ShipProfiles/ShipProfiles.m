@@ -10,6 +10,7 @@ RCT_EXTERN__BLOCKING_SYNCHRONOUS_METHOD(refreshCookie:(NSString *)ship url:(NSSt
 RCT_EXTERN__BLOCKING_SYNCHRONOUS_METHOD(cookieForURL:(NSString *)url)
 RCT_EXTERN_METHOD(select:(NSString *)target adding:(NSString * _Nullable)adding remove:(BOOL)remove dark:(BOOL)dark
                   resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(reloadAfterSelection)
 RCT_EXTERN_METHOD(finishSwitch)
 RCT_EXTERN_METHOD(notePushRegistration)
 RCT_EXTERN_METHOD(checkActivity:(NSString *)notifiedPath allowedPath:(NSString *)allowedPath

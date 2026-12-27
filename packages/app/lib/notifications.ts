@@ -330,8 +330,7 @@ export async function scheduleNodeResumeNudge(ship: string) {
     },
   });
 }
-export async function cancelNodeResumeNudge() {
-  const directory = getShipDirectory();
+export async function cancelNodeResumeNudge(directory = getShipDirectory()) {
   const active = directory?.profiles.find(
     (item) => item.id === directory.active
   );

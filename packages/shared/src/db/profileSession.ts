@@ -15,6 +15,9 @@ export function profileSessionStorage(
 ): StorageMethods {
   const original = profiles.getProfileId() === 'legacy';
   const save = (value: string) => {
+    // Removing a profile already deleted its native session atomically.
+    // Clearing the outgoing JS storage must not write to a retired host.
+    if (value === 'null' && !profiles.getSession()) return;
     if (!profiles.setSession(value)) {
       throw new Error('This login does not match the selected ship.');
     }

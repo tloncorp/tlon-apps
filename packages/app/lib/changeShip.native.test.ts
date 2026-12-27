@@ -10,11 +10,12 @@ const state = vi.hoisted(() => ({
   remove: vi.fn(),
   stop: vi.fn(),
   select: vi.fn(),
+  reload: vi.fn(),
 }));
 
 vi.mock('./shipProfiles', () => ({
   getShipDirectory: () => state.directory,
-  shipProfiles: { select: state.select },
+  shipProfiles: { select: state.select, reloadAfterSelection: state.reload },
 }));
 vi.mock('@tloncorp/shared/db', () => ({
   activeProfile: {
@@ -71,6 +72,10 @@ describe('switching native runtimes', () => {
     expect(state.stop).toHaveBeenCalledTimes(1);
     expect(state.select).toHaveBeenCalledTimes(1);
     expect(state.select).toHaveBeenCalledWith('second', null, false, true);
+    expect(state.select.mock.invocationCallOrder[0]).toBeLessThan(
+      state.stop.mock.invocationCallOrder[0]
+    );
+    expect(state.reload).toHaveBeenCalledOnce();
   });
 
   it('preserves the source session while entering a new self-hosted login', async () => {
@@ -92,10 +97,48 @@ describe('switching native runtimes', () => {
 
   it('removes only the active profile and its unmounted drafts', async () => {
     const { changeShip } = await import('./changeShip.native');
-    await changeShip({ remove: true });
+    const onRemoved = vi.fn();
+    await changeShip({ remove: true }, onRemoved);
+    expect(onRemoved).toHaveBeenCalledWith(state.directory);
+    expect(state.select.mock.invocationCallOrder[0]).toBeLessThan(
+      onRemoved.mock.invocationCallOrder[0]
+    );
+    expect(state.select.mock.invocationCallOrder[0]).toBeLessThan(
+      state.clear.mock.invocationCallOrder[0]
+    );
+    expect(state.remove.mock.invocationCallOrder[0]).toBeLessThan(
+      state.reload.mock.invocationCallOrder[0]
+    );
     expect(state.clear).toHaveBeenCalledOnce();
     expect(state.remove).toHaveBeenCalledWith(['ship.first.draft']);
     expect(state.select).toHaveBeenCalledWith('second', null, true, true);
+  });
+
+  it('keeps the source live if native cannot commit and allows a retry', async () => {
+    const { changeShip } = await import('./changeShip.native');
+    const onRemoved = vi.fn();
+    state.select.mockRejectedValueOnce(new Error('No foreground scene'));
+    await expect(changeShip({ remove: true }, onRemoved)).rejects.toThrow(
+      'No foreground scene'
+    );
+    expect(onRemoved).not.toHaveBeenCalled();
+    expect(state.stop).not.toHaveBeenCalled();
+    expect(state.clear).not.toHaveBeenCalled();
+    expect(state.remove).not.toHaveBeenCalled();
+    expect(state.reload).not.toHaveBeenCalled();
+    await changeShip({ target: 'second' });
+    expect(state.reload).toHaveBeenCalledOnce();
+  });
+
+  it('reloads the committed ship even if clearing old drafts fails', async () => {
+    const { changeShip } = await import('./changeShip.native');
+    state.remove.mockRejectedValueOnce(new Error('cleanup failed'));
+    await expect(changeShip({ remove: true })).rejects.toThrow(
+      'cleanup failed'
+    );
+    expect(state.reload).toHaveBeenCalledOnce();
+    await changeShip({ target: 'second' });
+    expect(state.select).toHaveBeenCalledOnce();
   });
 
   it('ignores a callback from a retired activation', async () => {

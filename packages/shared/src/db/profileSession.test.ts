@@ -42,6 +42,12 @@ describe('native session migration', () => {
     expect(storage.removeItem).not.toHaveBeenCalled();
   });
 
+  it('can reset an already removed session without writing to a retired host', async () => {
+    const { session } = fixture('retired', false);
+    await session.setItem('store', 'null');
+    await expect(session.setItem('store', '{"ship":"nec"}')).rejects.toThrow();
+  });
+
   it('never imports original credentials into a pending login', async () => {
     const { session, storage } = fixture('other');
     expect(await session.getItem('store')).toBeNull();
