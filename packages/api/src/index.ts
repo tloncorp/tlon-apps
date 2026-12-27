@@ -22,6 +22,7 @@ export {
   checkNodeIsTlonbotReady,
 } from './client/hostingApi';
 export type {
+  HostingLogin,
   HostingLoginOtpInfo,
   HostingRecaptchaPlatform,
 } from './client/hostingApi';

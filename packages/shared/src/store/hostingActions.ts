@@ -1,5 +1,6 @@
 import {
   HostingError,
+  type HostingLogin,
   type HostingLoginOtpInfo,
   type HostingRecaptchaPlatform,
   checkPhoneVerify as checkPhoneVerifyApi,
@@ -62,6 +63,16 @@ export async function confirmHostingAuthReconnectCode(otp: string) {
   await recordValidHostingAuth();
   logger.trackEvent('Reconnected with hosting');
   return user;
+}
+
+export async function reconnectHostingUser(login: HostingLogin) {
+  const userId = await getHostingUserIdForReconnect();
+  const session = await db.shipInfo.getValue(true);
+  if (!session?.ship || session.authType !== 'hosted') {
+    throw new Error('No Tlon Hosting ship selected.');
+  }
+  await logInHostingUser(login, { userId, ship: session.ship });
+  await recordValidHostingAuth();
 }
 
 export enum HostingAccountIssue {

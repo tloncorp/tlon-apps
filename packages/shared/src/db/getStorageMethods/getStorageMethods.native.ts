@@ -13,13 +13,14 @@ export const getStorageMethods: GetStorageMethods = ({ isSecure, key }) => {
     return activeProfile.scope({
       getItem: SecureStore.getItemAsync,
       setItem: async (key: string, value: string) => {
-        // This deletion should be temporary -- we just want to be sure that all
-        // keys are initially set with the correct `keychainAccessible` option.
-        // see issue here: https://github.com/expo/expo/issues/23924
-        try {
-          await SecureStore.deleteItemAsync(key);
-        } catch (e) {
-          // ignore error -- we don't care if it can't be deleted because it doesn't exist
+        // iOS migration for keychainAccessible (expo/expo#23924). A runtime
+        // switch must not interrupt an Android write between delete and set.
+        if (!profiles) {
+          try {
+            await SecureStore.deleteItemAsync(key);
+          } catch {
+            // Ignore a missing key.
+          }
         }
         return SecureStore.setItemAsync(key, value, {
           keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,

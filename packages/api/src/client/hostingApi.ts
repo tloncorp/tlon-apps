@@ -1105,12 +1105,17 @@ export const signUpHostingUser = async (params: {
   return user;
 };
 
-export const logInHostingUser = async (params: {
+export type HostingLogin = {
   email?: string;
   phoneNumber?: string;
   otp?: string;
   password?: string;
-}) => {
+};
+
+export const logInHostingUser = async (
+  params: HostingLogin,
+  reconnect?: { userId: string; ship: string }
+) => {
   const response = await hostingFetchResponse('/v1/login', {
     method: 'POST',
     body: JSON.stringify(params),
@@ -1128,6 +1133,22 @@ export const logInHostingUser = async (params: {
   }
 
   const user = result as User;
+  // A manual reconnect can be submitted with a different account's details.
+  // Reject it before replacing any saved token, ID or feature flags.
+  if (reconnect) {
+    if (
+      user.id !== reconnect.userId ||
+      user.ships[0]?.replace(/^~/, '') !== reconnect.ship.replace(/^~/, '')
+    ) {
+      throw new Error('Use the Tlon Hosting account for this ship.');
+    }
+    if (
+      (user.requirePhoneNumberVerification && !user.phoneNumberVerifiedAt) ||
+      !response.headers.get('Set-Cookie')
+    ) {
+      throw new Error('Please complete sign-in with Tlon Hosting first.');
+    }
+  }
   await persistHostingSession(response, user);
   return user;
 };

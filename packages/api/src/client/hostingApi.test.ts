@@ -7,6 +7,7 @@ import {
   deleteTlawnProviderKey,
   disconnectTlawnLLMAuth,
   getHostingHeartBeat,
+  logInHostingUser,
   getTlawnBotInfo,
   getTlawnProviderKeys,
   getTlawnBrowserService,
@@ -339,6 +340,52 @@ describe('Hosting auth reconnect', () => {
         setValue: async () => undefined,
       },
     });
+  });
+
+  it.each([
+    ['other', 'nec'],
+    ['user/1', 'zod'],
+  ])(
+    'keeps saved credentials when reconnect returns %s and %s',
+    async (id, ship) => {
+      vi.stubGlobal(
+        'fetch',
+        async () =>
+          new Response(JSON.stringify({ id, ships: [ship] }), {
+            headers: { 'Set-Cookie': 'other=session' },
+          })
+      );
+      await expect(
+        logInHostingUser(
+          { email: 'sample@example.test', password: 'sample' },
+          {
+            userId: 'user/1',
+            ship: '~nec',
+          }
+        )
+      ).rejects.toThrow('account for this ship');
+      expect(setAuthToken).not.toHaveBeenCalled();
+      expect(setUserId).not.toHaveBeenCalled();
+    }
+  );
+
+  it('renews a matching account without sending the local check to Hosting', async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ id: 'user/1', ships: ['nec'] }), {
+          headers: { 'Set-Cookie': 'renewed=session' },
+        })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const login = { phoneNumber: '+12125550123', otp: '123456' };
+    await logInHostingUser(login, { userId: 'user/1', ship: '~nec' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://hosting.test/v1/login',
+      expect.objectContaining({
+        body: JSON.stringify(login),
+      })
+    );
+    expect(setAuthToken).toHaveBeenCalledWith('renewed=session');
   });
 
   it('requests an OTP using the stored user identity contract', async () => {
