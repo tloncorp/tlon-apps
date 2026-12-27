@@ -155,17 +155,38 @@ test('an invitation stays unread until the workspace list shows it', async ({
   zodPage,
   tenPage,
 }) => {
+  const filter = (name: string) => tenPage.getByText(name, { exact: true });
+  const invitation = tenPage.getByText('Workspace invitation');
+
   await helpers.createGroup(tenPage);
+  await toggle(tenPage).click();
+  await filter('Just me').click();
+  await toggle(tenPage).click();
   await expect(workspaceList(tenPage)).not.toBeVisible();
 
   await helpers.createGroup(zodPage);
   await helpers.inviteMembersToGroup(zodPage, ['ten']);
-  await expect
-    .poll(() => zodWorkspaceAlerts(tenPage), { timeout: 30_000 })
-    .toBe(1);
+  await expect(tenPage.getByTestId(/^WorkspaceRailIcon-/)).toHaveCount(2, {
+    timeout: 30_000,
+  });
+  expect(await zodWorkspaceAlerts(tenPage)).toBe(1);
+
+  // The list kept its filter, and neither of these shows the invitation.
+  await tenPage.clock.install();
+  await toggle(tenPage).click();
+  await expect(workspaceRow(tenPage)).toBeVisible();
+  await expect(invitation).toBeHidden();
+  await tenPage.clock.runFor(5000);
+  await helpers.sendMessage(tenPage, 'Just me in the list');
+  expect(await zodWorkspaceAlerts(tenPage)).toBe(1);
+
+  await filter('Messages').click();
+  await expect(workspaceRow(tenPage)).toBeHidden();
+  await tenPage.clock.runFor(5000);
+  await helpers.sendMessage(tenPage, 'Only messages in the list');
+  expect(await zodWorkspaceAlerts(tenPage)).toBe(1);
 
   // Opening the app on a workspace shows only the rail.
-  await tenPage.clock.install();
   await tenPage.reload();
   await expect(toggle(tenPage)).toBeVisible({ timeout: 15_000 });
   await expect(tenPage.getByTestId('MessageInput')).toBeVisible();
@@ -174,7 +195,7 @@ test('an invitation stays unread until the workspace list shows it', async ({
   expect(await zodWorkspaceAlerts(tenPage)).toBe(1);
 
   await toggle(tenPage).click();
-  await expect(workspaceList(tenPage)).toBeVisible();
+  await expect(invitation).toBeVisible();
   await expect
     .poll(() => zodWorkspaceAlerts(tenPage), { timeout: 15_000 })
     .toBe(0);

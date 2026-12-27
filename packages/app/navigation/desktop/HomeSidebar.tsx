@@ -215,28 +215,6 @@ export const HomeSidebar = memo(
       [navigateToGroup, navigateToChannel, onReopenList]
     );
 
-    const isFocused = useIsFocused();
-    // Behind the rail, invitations are out of sight and stay unread.
-    const showsInvites = isFocused && isListOut;
-    useEffect(() => {
-      if (!showsInvites) {
-        return;
-      }
-      const timeout = setTimeout(() => {
-        store.syncQueue.add(
-          'markInvitesRead',
-          { priority: store.SyncPriority.Medium },
-          async () => {
-            // left unawaited so the queue thread isn't held for the backoff
-            markInvitesRead().catch(
-              reportBackgroundFailure(logger, 'mark invites read')
-            );
-          }
-        );
-      }, 1000);
-      return () => clearTimeout(timeout);
-    }, [showsInvites]);
-
     useEffect(() => {
       if (previewGroupId) {
         setSelectedGroupId(previewGroupId);
@@ -311,6 +289,33 @@ export const HomeSidebar = memo(
       activeTab: 'home',
       listFilter: filterTabs.activeFilter,
     });
+
+    const isFocused = useIsFocused();
+    // Invitations behind the rail, or that the filter leaves out, stay unread.
+    const showsInvites =
+      isFocused &&
+      isListOut &&
+      displayData.some((section) =>
+        section.data.some((chat) => chat.type === 'group' && chat.isPending)
+      );
+    useEffect(() => {
+      if (!showsInvites) {
+        return;
+      }
+      const timeout = setTimeout(() => {
+        store.syncQueue.add(
+          'markInvitesRead',
+          { priority: store.SyncPriority.Medium },
+          async () => {
+            // left unawaited so the queue thread isn't held for the backoff
+            markInvitesRead().catch(
+              reportBackgroundFailure(logger, 'mark invites read')
+            );
+          }
+        );
+      }, 1000);
+      return () => clearTimeout(timeout);
+    }, [showsInvites]);
 
     // The rail has no filter tabs to show why a workspace is missing.
     const railData = useFilteredChats({
