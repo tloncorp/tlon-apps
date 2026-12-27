@@ -52,6 +52,16 @@ internal object ShipProfiles {
 
     fun session(id: String): String? = prefs.getString(sessionKey(id), null)
 
+    // The failed request can retry immediately, before the JS storage read
+    // completes. Update the active cookie jar and its durable copy together.
+    @Synchronized
+    fun refreshCookie(activation: Activation, ship: String, url: String, cookie: String): Boolean {
+        if (activation !== current) return false
+        val stored = session(activation.id)?.let { JSONObject(it) } ?: return false
+        if (stored.optString("ship") != ship || stored.optString("shipUrl") != url) return false
+        return save(activation, stored.put("authCookie", cookie).toString())
+    }
+
     private fun directory(): List<JSONObject> {
         val json = JSONArray(prefs.getString(DIRECTORY, "[]")!!)
         return List(json.length()) { json.getJSONObject(it) }

@@ -62,4 +62,14 @@ describe('ship login rules', () => {
       checkShipLogin('bud', 'hosted', { ...directory, adding: 'self' })
     ).toThrow('another sign-in method');
   });
+
+  it('checks the returned cookie before publishing the login', () => {
+    const selected = { ...directory, active: '1' };
+    expect(() =>
+      checkShipLogin('zod', 'hosted', selected, 'urbauth-~nec=other')
+    ).toThrow('another identity');
+    expect(() =>
+      checkShipLogin('~zod', 'hosted', selected, 'urbauth-~zod=match')
+    ).not.toThrow();
+  });
 });

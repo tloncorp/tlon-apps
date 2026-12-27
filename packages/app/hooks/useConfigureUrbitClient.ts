@@ -15,6 +15,7 @@ import { UrbitModuleSpec } from '../utils/urbitModule';
 // resetDb.native.ts file. We need to import the right one based on the
 // platform.
 import { resetDb } from '../lib/resetDb';
+import { shipProfiles } from '../lib/shipProfiles';
 import { initializePolyfills } from '../platform/polyfills';
 import { useHandleLogout } from './useHandleLogout';
 
@@ -90,9 +91,17 @@ function refreshAuthCookieCopies(
     return;
   }
 
+  if (
+    shipProfiles &&
+    !shipProfiles.refreshCookie(shipName, shipUrl, authCookie)
+  ) {
+    clientLogger.trackEvent(AnalyticsEvent.AuthCookieDropped, {
+      context: 'reauth did not match the selected native profile',
+    });
+    return;
+  }
+
   try {
-    // Synchronous and unconditional: nothing this function does afterwards can
-    // starve it, and native decides for itself whether to accept.
     UrbitModule?.setAuthCookie(shipName, shipUrl, authCookie);
   } catch (e) {
     // an older native binary under a newer JS bundle may not have the method

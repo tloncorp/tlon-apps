@@ -119,7 +119,7 @@ export const ShipProvider = ({
         return;
       }
 
-      checkShipLogin(ship, authType);
+      checkShipLogin(ship, authType, undefined, authCookie);
 
       // The passed shipUrl should already be normalized, but defensively ensure it is
       const normalizedShipUrl = transformShipURL(shipUrl);

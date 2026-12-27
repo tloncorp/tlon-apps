@@ -22,6 +22,7 @@ export type ShipDirectory = {
 
 interface ShipProfilesSpec extends TurboModule {
   getSnapshot(): string;
+  refreshCookie(ship: string, url: string, cookie: string): boolean;
   select(
     target: string,
     adding: ShipLoginType | null,
@@ -54,10 +55,14 @@ export function canRegisterPush(directory = getShipDirectory()) {
 export function checkShipLogin(
   ship: string,
   type: ShipLoginType,
-  directory = getShipDirectory()
+  directory = getShipDirectory(),
+  cookie?: string
 ) {
   if (!directory) return;
   const name = ship.replace(/^~/, '');
+  if (cookie && !cookie.startsWith(`urbauth-~${name}=`)) {
+    throw new Error('The ship returned credentials for another identity.');
+  }
   const current = directory.profiles.find(
     (entry) => entry.id === directory.active
   );

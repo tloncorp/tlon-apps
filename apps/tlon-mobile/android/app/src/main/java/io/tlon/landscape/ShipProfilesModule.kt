@@ -38,6 +38,10 @@ class ShipProfilesModule(context: ReactApplicationContext) : ReactContextBaseJav
     fun setSession(value: String): Boolean = ShipProfiles.save(activation, value)
 
     @ReactMethod(isBlockingSynchronousMethod = true)
+    fun refreshCookie(ship: String, url: String, cookie: String): Boolean =
+        ShipProfiles.refreshCookie(activation, ship, url, cookie)
+
+    @ReactMethod(isBlockingSynchronousMethod = true)
     fun consumeAlertTap(): Boolean = activation === ShipProfiles.current && ShipAlerts.consumeTap()
 
     @ReactMethod
