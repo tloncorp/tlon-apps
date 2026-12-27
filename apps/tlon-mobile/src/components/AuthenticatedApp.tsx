@@ -3,6 +3,7 @@ import { getShipDirectory, shipProfiles } from '@tloncorp/app/lib/shipProfiles';
 import { RECAPTCHA_SITE_KEY } from '@tloncorp/app/constants';
 import NetInfo, { useNetInfo } from '@react-native-community/netinfo';
 import { useShip } from '@tloncorp/app/contexts/ship';
+import { useShipSwitcher } from '@tloncorp/app/contexts/shipSwitcher';
 import {
   AppStatus,
   useAppStatusChange,
@@ -169,8 +170,9 @@ function AuthenticatedApp({
   const { maybeShowPrompt, promptSheet } =
     useTlonbotRevivalPrompt(requireHostingAuth);
   // Selecting another account is not a new app launch.
+  const switcher = useShipSwitcher();
   const { splashSheet: webAppSplashSheet } = useWebAppSplash(
-    !getShipDirectory()?.switched
+    !switcher?.multiple && !getShipDirectory()?.switched
   );
   useNotificationListener();
   useUpdatePresentedNotifications();

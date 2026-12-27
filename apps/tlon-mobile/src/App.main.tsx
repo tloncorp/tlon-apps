@@ -146,7 +146,7 @@ const MainApp = () => {
   const resetDb = useResetDb();
   const handleLogout = useHandleLogout({ resetDb });
   const handleSessionLogout = useCallback(async () => {
-    await db.clearSessionStorageItems();
+    if (!getShipDirectory()) await db.clearSessionStorageItems();
     await handleLogout();
   }, [handleLogout]);
 
