@@ -7,7 +7,7 @@ One installation can keep **one Tlon Hosting login and multiple self-hosted ship
 1. Build a new native binary. Sign in to a hosted ship with a password or connect a self-hosted ship with its reachable URL and `+code`. Prefer HTTPS.
 2. Tap the Workspaces title, the sending sigil in a chat, or **Settings → Switch or add a ship**. Add another ship. Back cancels an unfinished addition. A second Hosting slot and duplicate ship identities are blocked.
 3. Leave a draft on one ship and set different themes on two ships. Switch from both Workspaces and Settings. Verify the sender, tray palette, workspace list, draft and unread counts. Restart during a switch and during an unfinished addition.
-4. Try an unreachable ship or an expired session. Use **Switch ships** to get back to another account. Logging out removes the selected login. Reopen the app and check that the other sessions still work.
+4. Try an unreachable ship or an expired session. Use **Switch ships** to get back to another account. If a saved login cannot reconnect and Settings is unavailable, the picker offers a confirmed logout for that ship. Restart and check that the other sessions still work.
 
 Finish sends and uploads before switching. A change of runtime can interrupt work in flight. Revoked sessions can still require sign-in.
 
@@ -15,7 +15,7 @@ Finish sends and uploads before switching. A change of runtime can interrupt wor
 
 - The original login keeps the `legacy` profile, `tlon.sqlite` and existing storage keys. The shared storage adapter migrates the old `store` record only after native storage accepts it. Additional logins start in unique provisional profiles. Each has a separate database, key prefix, SecureStore Hosting credentials, drafts, navigation state and sync cursors. Database files retain the app's existing SQLite protection.
 - Android uses encrypted preferences in `storage/ShipProfiles.kt`. iOS writes the directory, selected ID and ship sessions as one app-only Keychain item in `ios/ShipProfiles/ShipKeychain.swift`. It is device-local and available after first unlock. An installation marker prevents a reinstall from recovering old sessions.
-- `packages/app/lib/changeShip.native.ts` drains pending credential writes and stops the current client. Native selection commits before the React host reloads. The incoming runtime captures one immutable profile before opening a database, including on background launch. Each activation has a new identity, so a late callback from the first visit to A cannot write after A → B → A. Sign-out queues deletion of the retired database after teardown.
+- `packages/app/lib/changeShip.native.ts` drains pending credential writes. Native code commits the selection before the outgoing client stops or clears any local data. A rejected selection leaves that session usable. The replacement React host captures one profile before opening a database, including on background launch. Each activation has a new identity, so a late callback from the first visit to A cannot write after A → B → A. Sign-out queues deletion of the retired database and its journals after teardown.
 - Android's cookie jar and the iOS fetch wrapper bind ship cookies to scheme, host **and port**. The login endpoint never gets an old ship cookie. iOS disables automatic cookie storage in Expo and React Native, blocks redirects carrying credentials and isolates the Hosting account WebView. The original single-login notification service can use a copy of that ship's cookie. The directory is never shared with extensions.
 - The tray follows the active ship's theme. Pending links from an earlier launch are skipped on switch. Incoming shares require choosing a destination and show the sending identity when several ships are saved. Legacy channel shortcuts lack a ship ID and are disabled on iOS after a change of identity.
 
@@ -31,7 +31,9 @@ On iOS, starting an addition or removing a profile writes a one-way marker in th
 
 Self-hosted ships without registered push get best-effort activity checks on activation, every two minutes in the foreground and during scheduled background sync. These requests use the existing activity registry paths, a separate credential per origin, bounded responses, deadlines and no redirects. The current foreground ship is skipped. A newer summary with a rising notification count can show **New** in the picker and a local alert. Only the `all` setting permits summary alerts because a count cannot prove that a specific event passed a narrower filter.
 
-Offline ships, expired sessions, unchanged counts and operating-system scheduling can delay or miss alerts. Hosting has no polling fallback. Reliable instant alerts on every ship need provider support for multiple device bindings, explicit recipients and individual revocation.
+iOS checks at most two ships at once with a shared 15-second deadline. If that expires, the next check in the same process starts at the first untried ship. Before first unlock the background task skips sync. Unlock the device and tap **Try again** if the app could not open the Keychain.
+
+Offline ships, expired sessions, unchanged counts and operating-system scheduling can delay or miss alerts. Hosting has no polling fallback. If the picker reports that push is unregistered, open the primary ship and check notification permissions. Reliable instant alerts on every ship need provider support for multiple device bindings, explicit recipients and individual revocation.
 
 ## Build and verification
 
