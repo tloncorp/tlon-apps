@@ -71,9 +71,14 @@ test('should allow viewing and syncing profiles across ships', async ({
   await expect(tenPage.getByText('Zod Testing status').first()).toBeVisible();
   await expect(tenPage.getByText('Zod Testing bio')).toBeVisible();
 
-  // A URL in the bio opens, without the sentence's full stop
+  // A URL in the bio opens from the keyboard, without the sentence's full stop
+  await tenSetup.context.route('https://example.com/**', (route) =>
+    route.fulfill({ body: '' })
+  );
   const popupPromise = tenPage.waitForEvent('popup');
-  await tenPage.getByText('https://example.com/zod', { exact: true }).click();
+  await tenPage
+    .getByRole('link', { name: 'https://example.com/zod', exact: true })
+    .press('Enter');
   const popup = await popupPromise;
   await expect(popup).toHaveURL('https://example.com/zod');
   await popup.close();

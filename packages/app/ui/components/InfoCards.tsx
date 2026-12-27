@@ -1,6 +1,7 @@
 // The pieces profiles and the workspace, channel and group chat info screens
 // are built from: a centered header, round action buttons, and white cards
 // on the gray page.
+import { AnalyticsEvent, trackEvent } from '@tloncorp/shared';
 import {
   Icon,
   type IconType,
@@ -9,9 +10,10 @@ import {
   triggerHaptic,
 } from '@tloncorp/ui';
 import { type ComponentProps, type ReactNode, useCallback } from 'react';
-import { View, XStack, YStack, getTokenValue, styled } from 'tamagui';
+import { Linking } from 'react-native';
+import { View, XStack, YStack, getTokenValue, isWeb, styled } from 'tamagui';
 
-import { InlineLink } from './PostContent/InlineRenderer';
+import { splitTextUrls } from '../../utils/string';
 import { WidgetPane } from './WidgetPane';
 
 export const PaddedBlock = styled(YStack, {
@@ -386,23 +388,43 @@ export type TextCardProps = {
   onLongPress?: () => void;
 } & ComponentProps<typeof WidgetPane>;
 
-// Leaves out punctuation that ends the sentence or parenthetical around a URL.
-const TEXT_URL_PATTERN = /(https?:\/\/\S*[^\s.,!?)])/i;
+// A real anchor on web, so that it takes keyboard focus and opens with Enter.
+const webLinkProps = (href: string) =>
+  isWeb
+    ? {
+        render: 'a',
+        href,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        color: 'inherit',
+      }
+    : undefined;
+
+function TextLink({ href }: { href: string }) {
+  const handlePress = useCallback(() => {
+    trackEvent(AnalyticsEvent.ExternalLinkOpened);
+    if (!isWeb) {
+      Linking.openURL(href);
+    }
+  }, [href]);
+
+  return (
+    <Text
+      role="link"
+      cursor="pointer"
+      textDecorationLine="underline"
+      onPress={handlePress}
+      {...webLinkProps(href)}
+    >
+      {href}
+    </Text>
+  );
+}
 
 function LinkifiedText({ text }: { text: string }) {
-  // Splitting on a capture group puts the URLs at the odd indices.
-  return text
-    .split(TEXT_URL_PATTERN)
-    .map((part, index) =>
-      index % 2 ? (
-        <InlineLink
-          key={index}
-          inline={{ type: 'link', href: part, text: part }}
-        />
-      ) : (
-        part
-      )
-    );
+  return splitTextUrls(text).map((part, index) =>
+    index % 2 ? <TextLink key={index} href={part} /> : part
+  );
 }
 
 /** A titled card of text, such as a status, a bio or a description. */
