@@ -2,6 +2,7 @@ package io.tlon.landscape.storage
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 
 /**
@@ -16,6 +17,7 @@ internal object ShipProfiles {
     private const val ADDING = "addingShip"
     private const val RETURN_TO = "beforeAddingShip"
     private const val RETIRED = "retiredProfile"
+    private const val RETIRED_DATABASES = "retiredProfileDatabases"
     private const val OWNER = "notificationOwner"
     private const val BOUND = "registeredPushOwner"
     private const val SEPARATE_ALERTS = "hasHadMultipleShips"
@@ -198,7 +200,7 @@ internal object ShipProfiles {
             }
         }
         if (remove) {
-            editor.remove(sessionKey(id)).putString(RETIRED, id)
+            editor.remove(sessionKey(id)).putStringSet(RETIRED_DATABASES, retiredIds() + id).remove(RETIRED)
             editor.putString(DIRECTORY, JSONArray(remaining).toString())
             editor.remove(checked(id)).remove(count(id)).remove(pending(id))
             if (owner == id) editor.putString(OWNER, pushOwner(remaining)).remove(BOUND)
@@ -214,15 +216,33 @@ internal object ShipProfiles {
         return true
     }
 
+    // Pick up any cleanup queued by the single-entry preview, too.
+    private fun retiredIds(): Set<String> =
+        prefs.getStringSet(RETIRED_DATABASES, emptySet()).orEmpty() +
+            listOfNotNull(prefs.getString(RETIRED, null))
+
     // Called by the incoming runtime, after op-sqlite has invalidated the old
     // bridge and released its handles. A crash leaves the cleanup queued.
     @Synchronized
     fun cleanRetiredDatabase(context: android.content.Context) {
-        val id = prefs.getString(RETIRED, null) ?: return
-        if (id == current.id) return
-        val file = if (id == ORIGINAL) "tlon.sqlite" else "tlon-$id.sqlite"
-        if (!context.getDatabasePath(file).exists() || context.deleteDatabase(file)) {
-            prefs.edit().remove(RETIRED).apply()
+        val queued = retiredIds()
+        if (queued.isEmpty()) return
+        val saved = directory().map { it.getString("id") }
+        // nativeDb.ts opens op-sqlite with location: 'default'. Android's
+        // deleteDatabase(name) only looks in the parent of that directory.
+        val remaining = queued.filterTo(mutableSetOf()) { id ->
+            id == current.id || id in saved || !removeDatabaseFiles(context::getDatabasePath, id)
+        }
+        prefs.edit().remove(RETIRED).putStringSet(RETIRED_DATABASES, remaining).apply()
+    }
+
+    internal fun removeDatabaseFiles(databasePath: (String) -> File, id: String): Boolean {
+        if (id != ORIGINAL && runCatching { UUID.fromString(id).toString() }.getOrNull() != id) return false
+        val location = databasePath("default")
+        val name = if (id == ORIGINAL) "tlon.sqlite" else "tlon-$id.sqlite"
+        return listOf("", "-journal", "-wal", "-shm").all { suffix ->
+            val file = File(location, name + suffix)
+            !file.exists() || (file.isFile && file.delete())
         }
     }
 }
