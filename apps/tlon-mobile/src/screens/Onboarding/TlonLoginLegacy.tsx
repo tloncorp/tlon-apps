@@ -1,3 +1,4 @@
+import { useLoginBack } from '../../hooks/useLoginBack';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { HostingError } from '@tloncorp/api';
 import {
@@ -37,6 +38,7 @@ type FormData = {
 const logger = createDevLogger('TlonLoginScreen', true);
 
 export const TlonLoginLegacy = ({ navigation }: Props) => {
+  const loginBack = useLoginBack(navigation);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [remoteError, setRemoteError] = useState<string | undefined>();
   const {
@@ -98,7 +100,7 @@ export const TlonLoginLegacy = ({ navigation }: Props) => {
         title="Sato Login"
         loadingSubtitle={isSubmitting ? 'Loading…' : null}
         backgroundColor="$background"
-        backAction={() => navigation.goBack()}
+        backAction={loginBack}
         rightControls={
           <ScreenHeader.TextButton disabled={!isValid} onPress={onSubmit}>
             Submit

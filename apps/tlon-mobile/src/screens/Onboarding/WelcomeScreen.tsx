@@ -1,3 +1,5 @@
+import { RECAPTCHA_SITE_KEY } from '@tloncorp/app/constants';
+import { shipProfiles } from '@tloncorp/app/lib/shipProfiles';
 import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useLureMetadata } from '@tloncorp/app/contexts/branch';
@@ -40,6 +42,7 @@ export const WelcomeScreen = ({ navigation }: Props) => {
   const isFocused = useIsFocused();
   const [screenHeight, setScreenHeight] = useState(0);
   const [actionsHeight, setActionsHeight] = useState(0);
+  const passwordLogin = !!shipProfiles && !RECAPTCHA_SITE_KEY;
   const [open, setOpen] = useState(false);
   const [signupOpen, setSignupOpen] = useState(false);
   const { isAuthenticated } = useShip();
@@ -262,35 +265,50 @@ export const WelcomeScreen = ({ navigation }: Props) => {
       </LineSheet>
       <LineSheet open={open} onOpenChange={setOpen} title="Log in">
         <ActionSheet.ActionGroup accent="neutral">
-          <ActionSheet.Action
-            action={{
-              title: 'Log in with phone number',
-              action: () => {
-                trackEvent(AnalyticsEvent.OnboardingPathSelected, {
-                  path: 'login',
-                });
-                setOpen(false);
-                navigation.navigate('TlonLogin', {
-                  initialLoginMethod: 'phone',
-                });
-              },
-            }}
-          />
-          <ActionSheet.Action
-            testID="log-in-with-email"
-            action={{
-              title: 'Log in with email',
-              action: () => {
-                trackEvent(AnalyticsEvent.OnboardingPathSelected, {
-                  path: 'login',
-                });
-                setOpen(false);
-                navigation.navigate('TlonLogin', {
-                  initialLoginMethod: 'email',
-                });
-              },
-            }}
-          />
+          {passwordLogin ? (
+            <ActionSheet.Action
+              testID="log-in-with-password"
+              action={{
+                title: 'Tlon Hosting · Email and password',
+                action: () => {
+                  setOpen(false);
+                  navigation.navigate('TlonLoginLegacy');
+                },
+              }}
+            />
+          ) : (
+            <>
+              <ActionSheet.Action
+                action={{
+                  title: 'Log in with phone number',
+                  action: () => {
+                    trackEvent(AnalyticsEvent.OnboardingPathSelected, {
+                      path: 'login',
+                    });
+                    setOpen(false);
+                    navigation.navigate('TlonLogin', {
+                      initialLoginMethod: 'phone',
+                    });
+                  },
+                }}
+              />
+              <ActionSheet.Action
+                testID="log-in-with-email"
+                action={{
+                  title: 'Log in with email',
+                  action: () => {
+                    trackEvent(AnalyticsEvent.OnboardingPathSelected, {
+                      path: 'login',
+                    });
+                    setOpen(false);
+                    navigation.navigate('TlonLogin', {
+                      initialLoginMethod: 'email',
+                    });
+                  },
+                }}
+              />
+            </>
+          )}
         </ActionSheet.ActionGroup>
         <ActionSheet.ContentBlock alignItems="center">
           <Pressable

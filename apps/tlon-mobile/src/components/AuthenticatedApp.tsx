@@ -1,3 +1,5 @@
+import { ShipRecovery } from './ShipSwitcher';
+import { getShipDirectory } from '@tloncorp/app/lib/shipProfiles';
 import NetInfo, { useNetInfo } from '@react-native-community/netinfo';
 import { useShip } from '@tloncorp/app/contexts/ship';
 import {
@@ -164,7 +166,10 @@ function AuthenticatedApp({
   const checkNodeStopped = useCheckNodeStopped();
   const { maybeShowPrompt, promptSheet } =
     useTlonbotRevivalPrompt(requireHostingAuth);
-  const { splashSheet: webAppSplashSheet } = useWebAppSplash();
+  // Selecting another account is not a new app launch.
+  const { splashSheet: webAppSplashSheet } = useWebAppSplash(
+    !getShipDirectory()?.switched
+  );
   useNotificationListener();
   useUpdatePresentedNotifications();
   useDeepLinkListener();
@@ -308,15 +313,17 @@ function AuthenticatedApp({
         // In place of the navigator rather than around it, so the node-stopped
         // and app-status handling above stays mounted: a paused or suspended
         // hosted node still kicks back to onboarding while this is up.
-        <DeskOutdatedScreen
-          currentVersion={deskCompat.current}
-          minimumVersion={deskCompat.minimum}
-          shipName={contactId ?? undefined}
-          isProbing={deskCompat.status === 'probing'}
-          isHosted={authType === 'hosted'}
-          onRetry={handleRetryDeskCompatibility}
-          onLogout={onLogout}
-        />
+        <ShipRecovery>
+          <DeskOutdatedScreen
+            currentVersion={deskCompat.current}
+            minimumVersion={deskCompat.minimum}
+            shipName={contactId ?? undefined}
+            isProbing={deskCompat.status === 'probing'}
+            isHosted={authType === 'hosted'}
+            onRetry={handleRetryDeskCompatibility}
+            onLogout={onLogout}
+          />
+        </ShipRecovery>
       ) : (
         <RootStack />
       )}
@@ -394,7 +401,11 @@ function AuthenticatedAppContent({
   }, [initializeSession]);
 
   if (!clientReady || isProbingColdStart) {
-    return <AppLoadingScreen />;
+    return (
+      <ShipRecovery delayed>
+        <AppLoadingScreen />
+      </ShipRecovery>
+    );
   }
 
   return (
@@ -509,7 +520,12 @@ export default function ConnectedAuthenticatedApp({
         authAttempt,
         isInternetReachable,
       });
-      if (!(await requireHostingAuth({ force: true })) || canceled) {
+      if (
+        !(await requireHostingAuth({
+          force: !getShipDirectory()?.switched || authAttempt > 0,
+        })) ||
+        canceled
+      ) {
         return;
       }
 
@@ -525,13 +541,15 @@ export default function ConnectedAuthenticatedApp({
 
   if (needsHostingReconnect) {
     return (
-      <HostingAuthReconnectScreen
-        profileId={contactId ?? ''}
-        profile={profile}
-        onRequestCode={requestReconnectCode}
-        onVerifyCode={verifyReconnectCode}
-        onLogout={onLogout}
-      />
+      <ShipRecovery>
+        <HostingAuthReconnectScreen
+          profileId={contactId ?? ''}
+          profile={profile}
+          onRequestCode={requestReconnectCode}
+          onVerifyCode={verifyReconnectCode}
+          onLogout={onLogout}
+        />
+      </ShipRecovery>
     );
   }
 
@@ -540,7 +558,11 @@ export default function ConnectedAuthenticatedApp({
   }
 
   if (hostingAuthState === 'checking' || !checkedConnection) {
-    return <AppLoadingScreen />;
+    return (
+      <ShipRecovery delayed>
+        <AppLoadingScreen />
+      </ShipRecovery>
+    );
   }
 
   if (authenticatedContent !== undefined) {

@@ -8,6 +8,7 @@ import * as store from '@tloncorp/shared/store';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getTokenValue } from 'tamagui';
 
+import { useShipSwitcher } from '../../contexts/shipSwitcher';
 import { TLON_EMPLOYEE_GROUP } from '../../constants';
 import { useChatListSettleTelemetry } from '../../hooks/useChatListSettleTelemetry';
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
@@ -355,6 +356,7 @@ export function ChatListScreenView({
     activeTab: COMBINED_CHAT_TAB,
     listFilter,
   });
+  const switcher = useShipSwitcher();
   const handleChatListLoad = useCallback(() => {
     if (chats) {
       reportChatListFirstPaint();
@@ -370,8 +372,13 @@ export function ChatListScreenView({
         <NavigationProvider focusedChannelId={focusedChannelId}>
           <View userSelect="none" flex={1} paddingTop={headerClearance}>
             <ScreenHeader
-              title="Workspaces"
-              subtitle={syncSubtitle}
+              title={
+                switcher?.multiple && switcher.ship
+                  ? switcher.ship
+                  : 'Workspaces'
+              }
+              onTitlePress={switcher?.open}
+              subtitle={syncSubtitle || switcher?.ship}
               loadingSubtitle={loadingSubtitle}
               showSubtitle={true}
               rightActions={[

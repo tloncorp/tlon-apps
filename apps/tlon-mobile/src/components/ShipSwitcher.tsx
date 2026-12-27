@@ -1,0 +1,326 @@
+import { useShip } from '@tloncorp/app/contexts/ship';
+import {
+  ShipSwitcherContext,
+  useShipSwitcher,
+} from '@tloncorp/app/contexts/shipSwitcher';
+import { useIsDarkMode } from '@tloncorp/app/hooks/useDarkMode';
+import { changeShip } from '@tloncorp/app/lib/changeShip.native';
+import {
+  getShipDirectory,
+  shipProfiles,
+  type ShipDirectory,
+} from '@tloncorp/app/lib/shipProfiles';
+import { UrbitSigil } from '@tloncorp/ui';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+import {
+  Alert,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+type Selection = Parameters<typeof changeShip>[0];
+
+function choose(selection: Selection) {
+  changeShip(selection).catch((error: Error) => {
+    Alert.alert('Couldn’t switch ships', error.message);
+  });
+}
+
+export function ShipSwitcherProvider({ children }: { children: ReactNode }) {
+  const { contactId, isLoading } = useShip();
+  const [directory, setDirectory] = useState<ShipDirectory>();
+  const open = useCallback(() => setDirectory(getShipDirectory()), []);
+  const value = useMemo(() => {
+    const snapshot = getShipDirectory();
+    if (!snapshot) return;
+    const active = snapshot.profiles.find(
+      (entry) => entry.id === snapshot.active
+    );
+    return {
+      open,
+      ship: contactId ?? (active && `~${active.ship}`),
+      multiple: snapshot.profiles.length > 1,
+    };
+  }, [contactId, open]);
+
+  useEffect(() => {
+    if (!shipProfiles || isLoading) return;
+    const frame = requestAnimationFrame(() => shipProfiles?.finishSwitch());
+    return () => cancelAnimationFrame(frame);
+  }, [isLoading]);
+
+  return (
+    <ShipSwitcherContext.Provider value={value}>
+      {children}
+      {directory && (
+        <ShipPicker
+          directory={directory}
+          onClose={() => setDirectory(undefined)}
+        />
+      )}
+    </ShipSwitcherContext.Provider>
+  );
+}
+
+// The normal Workspaces/Settings controls are unavailable on a connection,
+// desk, or Hosting gate. Keep an escape there without covering the navigator.
+export function ShipRecovery({
+  children,
+  delayed = false,
+}: {
+  children: ReactNode;
+  delayed?: boolean;
+}) {
+  const switcher = useShipSwitcher();
+  const [visible, setVisible] = useState(!delayed);
+
+  useEffect(() => {
+    if (!delayed || !switcher) return;
+    const timer = setTimeout(() => setVisible(true), 1200);
+    return () => clearTimeout(timer);
+  }, [delayed, switcher]);
+  if (!switcher || !visible || !getShipDirectory()?.profiles.length)
+    return children;
+  return <RecoveryView open={switcher.open}>{children}</RecoveryView>;
+}
+
+function RecoveryView({
+  children,
+  open,
+}: {
+  children: ReactNode;
+  open: () => void;
+}) {
+  const dark = useIsDarkMode();
+  const { bottom } = useSafeAreaInsets();
+  return (
+    <View style={styles.fill}>
+      <View style={styles.fill}>{children}</View>
+      <Pressable
+        style={[styles.recovery, { marginBottom: bottom }]}
+        onPress={open}
+        accessibilityRole="button"
+      >
+        <Text style={[styles.action, { color: dark ? '#9ABFFF' : '#245DB4' }]}>
+          Switch ships
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function ShipPicker({
+  directory,
+  onClose,
+}: {
+  directory: ShipDirectory;
+  onClose: () => void;
+}) {
+  const dark = useIsDarkMode();
+  const insets = useSafeAreaInsets();
+  const foreground = { color: dark ? '#F3F4F5' : '#18191B' };
+  const secondary = { color: dark ? '#A5A9AE' : '#676B73' };
+  const accent = { color: dark ? '#9ABFFF' : '#245DB4' };
+  const divider = { borderTopColor: dark ? '#37393C' : '#E6E7EB' };
+  const hasHosted = directory.profiles.some(
+    (profile) => profile.authType === 'hosted'
+  );
+  const select = (selection: Selection) => {
+    onClose();
+    choose(selection);
+  };
+
+  return (
+    <Modal
+      transparent
+      animationType="fade"
+      visible
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      <View style={styles.scrim}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityLabel="Close ship list"
+        />
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: dark ? '#1E2023' : 'white',
+              paddingBottom: insets.bottom + 14,
+            },
+          ]}
+        >
+          <View style={styles.heading}>
+            <Text accessibilityRole="header" style={[styles.title, foreground]}>
+              Your ships
+            </Text>
+            <Pressable
+              onPress={onClose}
+              hitSlop={12}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.action, accent]}>Done</Text>
+            </Pressable>
+          </View>
+          <ScrollView style={styles.ships} keyboardShouldPersistTaps="handled">
+            {directory.profiles.map(({ id, ship, authType }) => {
+              const active = id === directory.active;
+              const name = `~${ship}`;
+              return (
+                <Pressable
+                  key={id}
+                  testID={`SwitchShip-${name}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onPress={() =>
+                    active
+                      ? onClose()
+                      : select(
+                          directory.adding
+                            ? { remove: true, target: id }
+                            : { target: id }
+                        )
+                  }
+                  style={({ pressed }) => [
+                    styles.row,
+                    { opacity: pressed ? 0.55 : 1 },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.avatar,
+                      { backgroundColor: foreground.color },
+                    ]}
+                  >
+                    <UrbitSigil
+                      contactId={name}
+                      size={28}
+                      renderDetail
+                      colors={{
+                        backgroundColor: foreground.color,
+                        foregroundColor: dark ? '#15171A' : '#FFFFFF',
+                      }}
+                    />
+                  </View>
+                  <View style={styles.fill}>
+                    <Text style={[styles.name, foreground]}>{name}</Text>
+                    <Text style={[styles.detail, secondary]}>
+                      {authType === 'hosted' ? 'Tlon Hosting' : 'Self-hosted'}
+                      {directory.owner === id ? '  ·  Push notifications' : ''}
+                    </Text>
+                  </View>
+                  {active && (
+                    <Text
+                      style={[styles.check, accent]}
+                      accessibilityLabel="Current ship"
+                    >
+                      ✓
+                    </Text>
+                  )}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          <View style={[styles.actions, divider]}>
+            {directory.adding ? (
+              <Pressable
+                style={styles.add}
+                onPress={() => select({ remove: true })}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.action, accent]}>Cancel sign-in</Text>
+              </Pressable>
+            ) : (
+              <>
+                <Pressable
+                  testID="AddSelfHostedShip"
+                  style={styles.add}
+                  onPress={() => select({ adding: 'self' })}
+                  accessibilityRole="button"
+                >
+                  <Text style={[styles.action, accent]}>
+                    ＋ Add self-hosted ship
+                  </Text>
+                </Pressable>
+                {!hasHosted && (
+                  <Pressable
+                    testID="AddHostedShip"
+                    style={styles.add}
+                    onPress={() => select({ adding: 'hosted' })}
+                    accessibilityRole="button"
+                  >
+                    <Text style={[styles.action, accent]}>
+                      ＋ Sign in with Tlon Hosting
+                    </Text>
+                  </Pressable>
+                )}
+              </>
+            )}
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  scrim: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.4)',
+  },
+  sheet: {
+    maxHeight: '85%',
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    paddingHorizontal: 24,
+    paddingTop: 22,
+  },
+  heading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  title: { fontSize: 23, fontWeight: '600', letterSpacing: -0.6 },
+  ships: { flexShrink: 1 },
+  row: {
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  avatar: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 11,
+  },
+  name: { fontSize: 17, fontWeight: '600' },
+  detail: { fontSize: 13, marginTop: 4 },
+  check: { fontSize: 22, fontWeight: '600' },
+  actions: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 6,
+    marginTop: 10,
+  },
+  action: { fontSize: 16, fontWeight: '500' },
+  add: { minHeight: 50, justifyContent: 'center' },
+  recovery: { alignItems: 'center', paddingVertical: 16 },
+});

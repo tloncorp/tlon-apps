@@ -18,6 +18,7 @@ import { useHandleLogout } from '@tloncorp/app/hooks/useHandleLogout';
 import { useNavigationLogging } from '@tloncorp/app/hooks/useNavigationLogger';
 import { useRequiredUpdate } from '@tloncorp/app/hooks/useRequiredUpdate';
 import { useResetDb } from '@tloncorp/app/hooks/useResetDb';
+import { getShipDirectory } from '@tloncorp/app/lib/shipProfiles';
 import { useMigrations } from '@tloncorp/app/lib/nativeDb';
 import { splashScreenProgress } from '@tloncorp/app/lib/splashscreen';
 import { useAppNavigationTheme } from '@tloncorp/app/navigation/useAppNavigationTheme';
@@ -46,6 +47,7 @@ import { Platform, StatusBar } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { OnboardingStack } from './OnboardingStack';
+import { ShipRecovery, ShipSwitcherProvider } from './components/ShipSwitcher';
 import AuthenticatedApp from './components/AuthenticatedApp';
 import { useTopLevelRouting } from './hooks/useTopLevelRouting';
 import { registerBackgroundSyncTask } from './lib/backgroundSync';
@@ -115,7 +117,11 @@ const App = () => {
     );
   }
 
-  return <MainApp />;
+  return (
+    <ShipSwitcherProvider>
+      <MainApp />
+    </ShipSwitcherProvider>
+  );
 };
 
 const MainApp = () => {
@@ -130,6 +136,11 @@ const MainApp = () => {
     hostingBotEnabled,
     handleClearSplash,
   } = useTopLevelRouting();
+  const restoringNode =
+    !showAuthenticatedApp &&
+    getShipDirectory()?.profiles.some(
+      (profile) => profile.id === db.activeProfile.id
+    );
   const authenticatedNavigatorVisible =
     connected && !isLoading && !showSplashSequence && showAuthenticatedApp;
   const resetDb = useResetDb();
@@ -163,22 +174,24 @@ const MainApp = () => {
     />
   );
   const offline = (
-    <YStack
-      height="100%"
-      padding="$l"
-      gap="$3xl"
-      justifyContent="center"
-      alignItems="center"
-    >
-      <Text textAlign="center" fontSize="$xl" color="$primaryText">
-        You are offline. Please connect to the internet and try again.
-      </Text>
-      <EmailSupportLink
-        size="$label/l"
-        prompt="Back online and still stuck? Email"
-        subject="Help! I can't connect to Sato."
-      />
-    </YStack>
+    <ShipRecovery>
+      <YStack
+        height="100%"
+        padding="$l"
+        gap="$3xl"
+        justifyContent="center"
+        alignItems="center"
+      >
+        <Text textAlign="center" fontSize="$xl" color="$primaryText">
+          You are offline. Please connect to the internet and try again.
+        </Text>
+        <EmailSupportLink
+          size="$label/l"
+          prompt="Back online and still stuck? Email"
+          subject="Help! I can't connect to Sato."
+        />
+      </YStack>
+    </ShipRecovery>
   );
   const splashReplacesAuthenticatedApp =
     showSplashSequence &&
@@ -228,6 +241,10 @@ const MainApp = () => {
           authenticatedContent={authenticatedContent}
           authenticatedOverlay={authenticatedOverlay}
         />
+      ) : connected && restoringNode ? (
+        <ShipRecovery>
+          <OnboardingStack />
+        </ShipRecovery>
       ) : connected ? (
         <OnboardingStack />
       ) : (
@@ -291,6 +308,7 @@ function ConnectedNavigationContent({
           db.shipInfo.getValue(),
         ]);
         if (
+          !getShipDirectory()?.switched &&
           saved != null &&
           isRestorableNavigationState(saved, Date.now(), shipInfo?.ship ?? null)
         ) {
