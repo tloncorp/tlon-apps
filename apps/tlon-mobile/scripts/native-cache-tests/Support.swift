@@ -6,6 +6,11 @@ extension UserDefaults {
     static var forDefaultAppGroup: UserDefaults { .standard }
 }
 
+// The real routing marker lives in the app group's shared container.
+enum ShipAlertRouting {
+    static var separate = false
+}
+
 class PocketAPI {
     static let shared = PocketAPI()
     func fetchChangesSince(_: Date) async throws -> ChangesResult {
