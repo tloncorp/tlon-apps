@@ -23,6 +23,7 @@ import branch from 'react-native-branch';
 import { BRANCH_DOMAIN, MCP_OAUTH_COMPLETION_PATH } from '../constants';
 import { useGroupNavigation } from '../hooks/useGroupNavigation';
 import { resolveDeferredInvite } from '../lib/deferredInvite';
+import { getShipDirectory } from '../lib/shipProfiles';
 import { getPathFromWer } from '../utils/string';
 import { useShip } from './ship';
 
@@ -296,7 +297,10 @@ export const BranchProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     console.debug('[branch] Subscribing to Branch listener');
 
-    // Subscribe to Branch deep link listener
+    // The new runtime isn't a new launch. Cached Branch events and the
+    // original URL belong to the ship that was open when the link arrived.
+    const switched = getShipDirectory()?.switched;
+    if (switched) branch.skipCachedEvents();
     const unsubscribe = branch.subscribe({
       onOpenComplete: async ({ params }) => {
         const nonBranchLink = params?.['+non_branch_link'];
@@ -406,7 +410,7 @@ export const BranchProvider = ({ children }: { children: ReactNode }) => {
         // synchronously before handleInviteUrl's first await, so by the time
         // the restore below decides, fresher intent is already visible
         try {
-          const url = await Linking.getInitialURL();
+          const url = switched ? null : await Linking.getInitialURL();
           if (url) {
             void handleInviteUrl(url, 'expo_linking');
           }

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { useBranch } from '@tloncorp/app/contexts/branch';
+import { useShipSwitcher } from '@tloncorp/app/contexts/shipSwitcher';
+import { getShipDirectory } from '@tloncorp/app/lib/shipProfiles';
 import {
   createTypedReset,
   useTypedReset,
@@ -37,6 +39,13 @@ jest.mock('@tloncorp/app/contexts/branch', () => {
 
 jest.mock('@tloncorp/app/contexts/ship', () => ({
   useShip: () => ({ ship: '~zod' }),
+}));
+
+jest.mock('@tloncorp/app/contexts/shipSwitcher', () => ({
+  useShipSwitcher: jest.fn(),
+}));
+jest.mock('@tloncorp/app/lib/shipProfiles', () => ({
+  getShipDirectory: jest.fn(),
 }));
 
 jest.mock('@tloncorp/app/lib/notifications', () => ({
@@ -599,6 +608,8 @@ describe('launch targets while the desk verdict is not ok (TLON-6531)', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.mocked(useShipSwitcher).mockReturnValue(undefined);
+    jest.mocked(getShipDirectory).mockReturnValue(undefined);
     store.updateSession(null);
     nativeResponse = {
       notification: {
@@ -632,6 +643,28 @@ describe('launch targets while the desk verdict is not ok (TLON-6531)', () => {
       id: 'chat/~sampel-palnet/test',
       groupId: null,
     } as never);
+  });
+
+  it('opens the picker for a delayed rich push without querying the current ship', async () => {
+    const open = jest.fn();
+    jest.mocked(useShipSwitcher).mockReturnValue({ open, multiple: true });
+    jest.mocked(getShipDirectory).mockReturnValue({
+      active: 'two',
+      separateAlerts: true,
+      profiles: [
+        { id: 'one', ship: 'bus', authType: 'hosted' },
+        { id: 'two', ship: 'zod', authType: 'self' },
+      ],
+    });
+    store.updateSession({ deskCompat: { status: 'ok' } });
+    renderHook(() => useNotificationListener());
+    await act(async () => {});
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(
+      notifications.clearLastNotificationResponseAsync
+    ).toHaveBeenCalledTimes(1);
+    expect(db.getChannelWithRelations).not.toHaveBeenCalled();
+    expect(typedReset).not.toHaveBeenCalled();
   });
 
   it('holds a tapped notification until ok, then consumes it once', async () => {
