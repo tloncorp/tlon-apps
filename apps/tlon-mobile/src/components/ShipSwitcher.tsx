@@ -22,6 +22,7 @@ import {
   Alert,
   AppState,
   DeviceEventEmitter,
+  Keyboard,
   Modal,
   Pressable,
   ScrollView,
@@ -44,7 +45,10 @@ function choose(selection: Selection) {
 export function ShipSwitcherProvider({ children }: { children: ReactNode }) {
   const { contactId, isLoading } = useShip();
   const [directory, setDirectory] = useState<ShipDirectory>();
-  const open = useCallback(() => setDirectory(getShipDirectory()), []);
+  const open = useCallback(() => {
+    Keyboard.dismiss();
+    setDirectory(getShipDirectory());
+  }, []);
   const value = useMemo(() => {
     const snapshot = getShipDirectory();
     if (!snapshot) return;
@@ -251,18 +255,35 @@ function ShipPicker({
                       { backgroundColor: foreground.color },
                     ]}
                   >
-                    <UrbitSigil
-                      contactId={name}
-                      size={28}
-                      renderDetail
-                      colors={{
-                        backgroundColor: foreground.color,
-                        foregroundColor: dark ? '#15171A' : '#FFFFFF',
-                      }}
-                    />
+                    {name.length > 14 ? (
+                      <Text
+                        style={[
+                          styles.detail,
+                          { color: dark ? '#15171A' : '#FFFFFF' },
+                        ]}
+                      >
+                        {name.slice(-3)}
+                      </Text>
+                    ) : (
+                      <UrbitSigil
+                        contactId={name}
+                        size={28}
+                        renderDetail
+                        colors={{
+                          backgroundColor: foreground.color,
+                          foregroundColor: dark ? '#15171A' : '#FFFFFF',
+                        }}
+                      />
+                    )}
                   </View>
                   <View style={styles.fill}>
-                    <Text style={[styles.name, foreground]}>{name}</Text>
+                    <Text
+                      numberOfLines={2}
+                      ellipsizeMode="middle"
+                      style={[styles.name, foreground]}
+                    >
+                      {name}
+                    </Text>
                     <Text style={[styles.detail, secondary]}>
                       {authType === 'hosted' ? 'Tlon Hosting' : 'Self-hosted'}
                       {directory.owner === id ? '  ·  Primary for push' : ''}
