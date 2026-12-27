@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { useBranch } from '@tloncorp/app/contexts/branch';
-import { useShipSwitcher } from '@tloncorp/app/contexts/shipSwitcher';
 import { getShipDirectory } from '@tloncorp/app/lib/shipProfiles';
 import {
   createTypedReset,
@@ -41,9 +40,6 @@ jest.mock('@tloncorp/app/contexts/ship', () => ({
   useShip: () => ({ ship: '~zod' }),
 }));
 
-jest.mock('@tloncorp/app/contexts/shipSwitcher', () => ({
-  useShipSwitcher: jest.fn(),
-}));
 jest.mock('@tloncorp/app/lib/shipProfiles', () => ({
   getShipDirectory: jest.fn(),
 }));
@@ -608,7 +604,6 @@ describe('launch targets while the desk verdict is not ok (TLON-6531)', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.mocked(useShipSwitcher).mockReturnValue(undefined);
     jest.mocked(getShipDirectory).mockReturnValue(undefined);
     store.updateSession(null);
     nativeResponse = {
@@ -645,9 +640,7 @@ describe('launch targets while the desk verdict is not ok (TLON-6531)', () => {
     } as never);
   });
 
-  it('opens the picker for a delayed rich push without querying the current ship', async () => {
-    const open = jest.fn();
-    jest.mocked(useShipSwitcher).mockReturnValue({ open, multiple: true });
+  it('leaves delayed rich pushes for the picker without querying the current ship', async () => {
     jest.mocked(getShipDirectory).mockReturnValue({
       active: 'two',
       separateAlerts: true,
@@ -659,10 +652,9 @@ describe('launch targets while the desk verdict is not ok (TLON-6531)', () => {
     store.updateSession({ deskCompat: { status: 'ok' } });
     renderHook(() => useNotificationListener());
     await act(async () => {});
-    expect(open).toHaveBeenCalledTimes(1);
     expect(
       notifications.clearLastNotificationResponseAsync
-    ).toHaveBeenCalledTimes(1);
+    ).not.toHaveBeenCalled();
     expect(db.getChannelWithRelations).not.toHaveBeenCalled();
     expect(typedReset).not.toHaveBeenCalled();
   });

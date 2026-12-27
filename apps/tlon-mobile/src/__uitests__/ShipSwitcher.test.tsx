@@ -1,7 +1,10 @@
-import { expect, it, jest } from '@jest/globals';
+import { beforeEach, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { changeShip } from '@tloncorp/app/lib/changeShip.native';
+import { getShipDirectory } from '@tloncorp/app/lib/shipProfiles';
 import { appLoading } from '@tloncorp/app/ui/components/appLoading';
 import { config, themes } from '@tloncorp/ui/config';
+import * as notifications from 'expo-notifications';
 import { useLayoutEffect } from 'react';
 import { Platform, StyleSheet, Text } from 'react-native';
 import { TamaguiProvider } from 'tamagui';
@@ -9,20 +12,77 @@ import { TamaguiProvider } from 'tamagui';
 import { ShipRecovery, ShipSwitcherProvider } from '../components/ShipSwitcher';
 
 jest.mock('@tloncorp/app/contexts/ship', () => ({
-  useShip: () => ({ contactId: '~zod', isLoading: false }),
+  useShip: () => ({ isLoading: false }),
 }));
-jest.mock('@tloncorp/app/lib/changeShip.native', () => ({}));
+jest.mock('@tloncorp/app/lib/changeShip.native', () => ({
+  changeShip: jest.fn(),
+}));
 jest.mock('@tloncorp/app/lib/shipProfiles', () => ({
-  getShipDirectory: () => ({
+  getShipDirectory: jest.fn(),
+}));
+jest.mock('expo-notifications', () => ({
+  useLastNotificationResponse: jest.fn(),
+  clearLastNotificationResponseAsync: jest.fn(),
+}));
+jest.mock('../lib/shipAlerts', () => ({ checkOtherShips: async () => {} }));
+jest.mock('@tloncorp/ui', () => ({ UrbitSigil: () => null }));
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.mocked(notifications.useLastNotificationResponse).mockReturnValue(null);
+  jest
+    .mocked(notifications.clearLastNotificationResponseAsync)
+    .mockResolvedValue(undefined);
+  jest.mocked(changeShip).mockResolvedValue(undefined);
+  jest.mocked(getShipDirectory).mockReturnValue({
     active: 'one',
     profiles: [
       { id: 'one', ship: 'zod', authType: 'hosted' },
       { id: 'two', ship: 'nec', authType: 'self', hasActivity: true },
     ],
-  }),
-}));
-jest.mock('../lib/shipAlerts', () => ({ checkOtherShips: async () => {} }));
-jest.mock('@tloncorp/ui', () => ({ UrbitSigil: () => null }));
+  });
+});
+
+it('opens saved ships on an unaddressed tap during sign-in', () => {
+  jest.mocked(getShipDirectory).mockReturnValue({
+    active: 'pending',
+    adding: 'self',
+    separateAlerts: true,
+    profiles: [{ id: 'one', ship: 'zod', authType: 'hosted' }],
+  });
+  jest.mocked(notifications.useLastNotificationResponse).mockReturnValue({
+    actionIdentifier: 'default',
+  } as notifications.NotificationResponse);
+  render(
+    <TamaguiProvider config={config} defaultTheme="light">
+      <ShipSwitcherProvider>
+        <Text>Sign in</Text>
+      </ShipSwitcherProvider>
+    </TamaguiProvider>
+  );
+  expect(
+    notifications.clearLastNotificationResponseAsync
+  ).toHaveBeenCalledTimes(1);
+  fireEvent.press(screen.getByText('~zod'));
+  expect(changeShip).toHaveBeenCalledWith({ remove: true, target: 'one' });
+});
+
+it('leaves ordinary taps for the authenticated notification listener', () => {
+  jest.mocked(notifications.useLastNotificationResponse).mockReturnValue({
+    actionIdentifier: 'default',
+  } as notifications.NotificationResponse);
+  render(
+    <TamaguiProvider config={config} defaultTheme="light">
+      <ShipSwitcherProvider>
+        <Text>Chats</Text>
+      </ShipSwitcherProvider>
+    </TamaguiProvider>
+  );
+  expect(screen.queryByTestId('ShipPicker')).toBeNull();
+  expect(
+    notifications.clearLastNotificationResponseAsync
+  ).not.toHaveBeenCalled();
+});
 
 function textColor(label: string) {
   return StyleSheet.flatten(screen.getByText(label).props.style).color;
