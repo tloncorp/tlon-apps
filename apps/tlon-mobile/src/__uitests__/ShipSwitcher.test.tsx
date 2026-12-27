@@ -1,6 +1,8 @@
 import { expect, it, jest } from '@jest/globals';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { appLoading } from '@tloncorp/app/ui/components/appLoading';
 import { config, themes } from '@tloncorp/ui/config';
+import { useLayoutEffect } from 'react';
 import { Platform, StyleSheet, Text } from 'react-native';
 import { TamaguiProvider } from 'tamagui';
 
@@ -25,6 +27,39 @@ jest.mock('@tloncorp/ui', () => ({ UrbitSigil: () => null }));
 function textColor(label: string) {
   return StyleSheet.flatten(screen.getByText(label).props.style).color;
 }
+
+it('releases the full-screen loading overlay before offering recovery', () => {
+  function Loading() {
+    useLayoutEffect(() => appLoading.hold(), []);
+    return null;
+  }
+  jest.useFakeTimers();
+  try {
+    render(
+      <TamaguiProvider config={config} defaultTheme="light">
+        <ShipSwitcherProvider>
+          <ShipRecovery delayed>
+            <Loading />
+          </ShipRecovery>
+        </ShipSwitcherProvider>
+      </TamaguiProvider>
+    );
+    expect(appLoading.getState().phase).toBe('loading');
+    expect(screen.queryByText('Switch ships')).toBeNull();
+    act(() => {
+      jest.advanceTimersByTime(1200);
+    });
+    act(() => {
+      jest.advanceTimersByTime(800);
+    });
+    expect(appLoading.getState().phase).toBe('hidden');
+    expect(screen.getByLabelText('Connecting to ship')).toBeTruthy();
+    fireEvent.press(screen.getByText('Switch ships'));
+    expect(screen.getByTestId('ShipPicker')).toBeTruthy();
+  } finally {
+    jest.useRealTimers();
+  }
+});
 
 it.each(['gruvbox', 'dracula', 'light'] as const)(
   'uses the active %s theme for the ship tray',

@@ -18,6 +18,7 @@ import {
   useState,
 } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   AppState,
   DeviceEventEmitter,
@@ -142,7 +143,13 @@ export function ShipRecovery({
     !getShipDirectory()?.profiles.length
   )
     return children;
-  return <RecoveryView open={switcher.open}>{children}</RecoveryView>;
+  // The full-screen loading overlay holds touches until AppLoadingScreen
+  // unmounts. Keep a local spinner once the recovery button is available.
+  return (
+    <RecoveryView open={switcher.open}>
+      {delayed ? null : children}
+    </RecoveryView>
+  );
 }
 
 function RecoveryView({
@@ -155,8 +162,16 @@ function RecoveryView({
   const theme = useTheme();
   const { bottom } = useSafeAreaInsets();
   return (
-    <View style={styles.fill}>
-      <View style={styles.fill}>{children}</View>
+    <View style={[styles.fill, { backgroundColor: theme.background.val }]}>
+      <View style={styles.fill}>
+        {children ?? (
+          <ActivityIndicator
+            style={styles.fill}
+            accessibilityLabel="Connecting to ship"
+            color={theme.secondaryText.val}
+          />
+        )}
+      </View>
       <Pressable
         style={[styles.recovery, { marginBottom: bottom }]}
         onPress={open}
