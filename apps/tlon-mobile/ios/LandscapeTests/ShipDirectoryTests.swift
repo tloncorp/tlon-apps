@@ -1,0 +1,145 @@
+import Foundation
+import XCTest
+
+final class ShipDirectoryTests: XCTestCase {
+    private let first = #"{"ship":"zod","shipUrl":"https://test.local:8443","authType":"self","authCookie":"urbauth-~zod=first; Path=/","needsSplashSequence":false}"#
+    private let other = #"{"ship":"~bus","shipUrl":"https://test.local:9443","authType":"self","authCookie":"urbauth-~bus=second"}"#
+    private let hosted = #"{"ship":"nec","shipUrl":"https://nec.example","authType":"hosted","authCookie":"urbauth-~nec=third"}"#
+
+    private func decode(_ raw: String) throws -> [String: Any] {
+        try XCTUnwrap(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+    }
+
+    func testOriginalLoginAndSafeSnapshot() throws {
+        var state = ShipDirectory()
+        try state.save(first, now: 1)
+        XCTAssertEqual(state.active, "legacy")
+        XCTAssertEqual(state.selected?.session, first)
+        XCTAssertFalse(state.separateAlerts)
+        let snapshot = try state.snapshot(switched: false)
+        XCTAssertFalse(snapshot.contains("urbauth"))
+        XCTAssertFalse(snapshot.contains("test.local"))
+        XCTAssertEqual(try decode(snapshot)["owner"] as? String, "legacy")
+        XCTAssertThrowsError(try state.save(other, now: 1))
+        XCTAssertThrowsError(try state.save(first.replacingOccurrences(of: "self", with: "hosted"), now: 1))
+        XCTAssertThrowsError(try state.save(first.replacingOccurrences(of: "~zod", with: "~bus"), now: 1))
+        XCTAssertEqual(state.selected?.session, first)
+    }
+
+    func testSwitchRestoresDirectoryAfterRestartAndRejectsSecondHostingLogin() throws {
+        var state = ShipDirectory()
+        try state.save(first, now: 1)
+        state.noteRegistration()
+        try state.select(target: "", adding: "self", remove: false, now: 2)
+        let second = state.active
+        XCTAssertNil(state.selected)
+        XCTAssertThrowsError(try state.save(first, now: 2))
+        XCTAssertThrowsError(try state.save(hosted, now: 2))
+        try state.save(other, now: 3)
+        XCTAssertEqual(state.selected?.ship, "bus")
+        XCTAssertEqual(state.owner, "legacy")
+        XCTAssertTrue(state.pushRegistered)
+        try state.select(target: "", adding: "hosted", remove: false, now: 4)
+        try state.save(hosted, now: 5)
+        let owner = state.active
+        XCTAssertEqual(state.owner, owner)
+        XCTAssertFalse(state.pushRegistered)
+        state.noteRegistration()
+        try state.select(target: second, adding: nil, remove: false, now: 6)
+        let restored = try JSONDecoder().decode(ShipDirectory.self, from: JSONEncoder().encode(state))
+        XCTAssertEqual(restored.owner, owner)
+        XCTAssertEqual(restored.selected?.session, other)
+        XCTAssertEqual(restored.profiles.count, 3)
+        XCTAssertTrue(restored.pushRegistered)
+        XCTAssertThrowsError(try state.select(target: "", adding: "hosted", remove: false, now: 7))
+        XCTAssertThrowsError(try state.select(target: "bogus", adding: nil, remove: true, now: 8))
+        XCTAssertEqual(state.active, second)
+        XCTAssertEqual(state.profiles.count, 3)
+    }
+
+    func testPauseCancelAndLogoutNeverReuseAProfile() throws {
+        var state = ShipDirectory()
+        try state.save(hosted, now: 1)
+        try state.save("null", now: 2)
+        XCTAssertNil(state.selected?.session)
+        XCTAssertEqual(state.selected?.authType, .hosted)
+        XCTAssertThrowsError(try state.save(first, now: 2))
+        try state.save(hosted, now: 3)
+        try state.select(target: "", adding: "self", remove: false, now: 4)
+        let cancelled = state.active
+        XCTAssertEqual(state.returnTo, "legacy")
+        XCTAssertThrowsError(try state.select(target: "legacy", adding: nil, remove: false, now: 5))
+        try state.select(target: "legacy", adding: nil, remove: true, now: 6)
+        XCTAssertEqual(state.selected?.session, hosted)
+        XCTAssertNil(state.returnTo)
+        try state.select(target: "", adding: nil, remove: true, now: 7)
+        XCTAssertFalse(state.retired.contains(state.active))
+        XCTAssertEqual(state.retired, [cancelled, "legacy"])
+        XCTAssertTrue(state.profiles.isEmpty)
+        XCTAssertTrue(state.separateAlerts)
+        XCTAssertNil(state.owner)
+    }
+
+    func testExactOriginAndCredentialRefresh() throws {
+        var state = ShipDirectory()
+        try state.save(first, now: 1)
+        let auth = try XCTUnwrap(state.selected?.credential)
+        let url = "https://test.local:8443"
+        XCTAssertEqual(auth.header(for: URL(string: url + "/~/channel/1")!), "urbauth-~zod=first")
+        for address in [url + "/~/login", "https://test.local:9443", "http://test.local:8443",
+                        "https://test.local.evil:8443", "https://other@test.local:8443"] {
+            XCTAssertNil(auth.header(for: URL(string: address)!))
+        }
+        XCTAssertThrowsError(try state.refresh(ship: "bus", url: url, cookie: auth.cookie))
+        XCTAssertThrowsError(try state.refresh(ship: "zod", url: url + "0", cookie: auth.cookie))
+        XCTAssertThrowsError(try state.refresh(ship: "zod", url: url, cookie: "urbauth-~zod=1\r\nX: 2"))
+        XCTAssertThrowsError(try state.refresh(ship: "zod", url: url, cookie: "urbauth-~bus=2"))
+        try state.refresh(ship: "zod", url: url, cookie: "urbauth-~zod=new")
+        XCTAssertEqual(state.selected?.credential?.cookie, "urbauth-~zod=new")
+        XCTAssertEqual(try decode(XCTUnwrap(state.selected?.session))["needsSplashSequence"] as? Bool, false)
+    }
+
+    func testFailedCommitAndOldActivationAfterRoundTrip() throws {
+        var fail = false
+        let store = ShipProfileStore(ShipDirectory()) { _ in
+            if fail { throw CocoaError(.fileWriteOutOfSpace) }
+        }
+        let initial = store.activation
+        try store.update(initial) { try $0.save(first, now: 1) }
+        fail = true
+        XCTAssertThrowsError(try store.update(initial) {
+            try $0.select(target: "", adding: "self", remove: false, now: 2)
+        })
+        XCTAssertTrue(store.activation === initial)
+        XCTAssertEqual(store.read(initial)?.selected?.session, first)
+        fail = false
+        try store.update(initial) { try $0.select(target: "", adding: "self", remove: false, now: 3) }
+        let second = store.activation
+        try store.update(second) { try $0.save(other, now: 4) }
+        try store.update(second) { try $0.select(target: "legacy", adding: nil, remove: false, now: 5) }
+        XCTAssertNil(store.read(initial))
+        XCTAssertNil(store.cookie(initial, for: URL(string: "https://test.local:8443")!))
+        XCTAssertThrowsError(try store.update(initial) { try $0.save("null", now: 6) })
+        XCTAssertEqual(store.read(store.activation)?.selected?.session, first)
+        XCTAssertTrue(store.activation.switched)
+    }
+
+    func testOnlyNewInactiveActivityIsDelivered() throws {
+        var state = ShipDirectory()
+        try state.save(first, now: 1)
+        let credential = try XCTUnwrap(state.selected?.credential)
+        try state.select(target: "", adding: "hosted", remove: false, now: 5)
+        try state.save(hosted, now: 6)
+        XCTAssertFalse(state.shouldCheck(try XCTUnwrap(state.selected), background: true))
+        XCTAssertNil(state.record(id: "legacy", credential: credential, background: false, newest: 4, count: 2))
+        XCTAssertEqual(state.record(id: "legacy", credential: credential, background: false, newest: 7, count: 3), true)
+        XCTAssertNil(state.record(id: "legacy", credential: credential, background: false, newest: 7, count: 3))
+        XCTAssertTrue(state.profiles[0].hasActivity)
+        try state.select(target: "legacy", adding: nil, remove: false, now: 8)
+        XCTAssertFalse(state.profiles[0].hasActivity)
+        XCTAssertNil(state.record(id: "legacy", credential: credential, background: false, newest: 9, count: 4))
+        XCTAssertEqual(state.record(id: "legacy", credential: credential, background: true, newest: 9, count: 4), true)
+        try state.select(target: state.owner!, adding: nil, remove: true, now: 10)
+        XCTAssertNil(state.record(id: "legacy", credential: credential, background: true, newest: 11, count: 5))
+    }
+}
