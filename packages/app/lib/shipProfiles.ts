@@ -21,6 +21,7 @@ export type ShipDirectory = {
 };
 
 interface ShipProfilesSpec extends TurboModule {
+  retryUnlock?(): void;
   getSnapshot(): string;
   setSession(value: string): boolean;
   cookieForURL?(url: string): string;

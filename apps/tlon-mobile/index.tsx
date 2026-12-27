@@ -26,8 +26,17 @@ import * as db from '@tloncorp/shared/db';
 import '@tloncorp/ui/config';
 import { registerRootComponent } from 'expo';
 import 'expo-dev-client';
+import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useRef } from 'react';
-import { AppState, Platform, TurboModuleRegistry } from 'react-native';
+import {
+  AppState,
+  Button,
+  Platform,
+  PlatformColor as platformColor,
+  Text,
+  TurboModuleRegistry,
+  View,
+} from 'react-native';
 import 'react-native-get-random-values';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { featureFlags as screensFeatureFlags } from 'react-native-screens';
@@ -107,17 +116,48 @@ function useJsHeartbeat(enabled: boolean) {
   }, [enabled]);
 }
 
+function retryUnlock() {
+  shipProfiles?.retryUnlock?.();
+}
+
+function LockedShips() {
+  useEffect(() => {
+    void SplashScreen.hideAsync();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') retryUnlock();
+    });
+    return () => subscription.remove();
+  }, []);
+
+  return (
+    <View
+      style={{
+        flex: 1,
+        justifyContent: 'center',
+        padding: 32,
+        backgroundColor: platformColor('systemBackground'),
+      }}
+    >
+      <Text
+        style={{
+          color: platformColor('label'),
+          textAlign: 'center',
+          marginBottom: 16,
+        }}
+      >
+        Couldn’t open your saved ships. Unlock your device and try again.
+      </Text>
+      <Button title="Try again" onPress={retryUnlock} />
+    </View>
+  );
+}
+
 function MainInner() {
   const { dbInitError, isDbReady } = useDbReady();
 
   if (dbInitError) {
     shipProfiles?.finishSwitch();
     throw dbInitError;
-  }
-  if (db.activeProfile.id === 'locked') {
-    throw new Error(
-      'Could not read saved ships. Unlock your phone and reopen the app.'
-    );
   }
 
   useEffect(() => {
@@ -138,7 +178,7 @@ function Main() {
   return (
     <RootErrorBoundary>
       <KeyboardProvider>
-        <MainInner />
+        {db.activeProfile.id === 'locked' ? <LockedShips /> : <MainInner />}
       </KeyboardProvider>
     </RootErrorBoundary>
   );

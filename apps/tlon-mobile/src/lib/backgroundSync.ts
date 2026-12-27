@@ -4,6 +4,7 @@ import {
   ensureDbReadyForBackgroundSync,
 } from '@tloncorp/app/lib/nativeDb';
 import { discoverContactsAndNotify } from '@tloncorp/app/lib/notifications';
+import { getShipDirectory } from '@tloncorp/app/lib/shipProfiles';
 import {
   SyncPriority,
   createDevLogger,
@@ -236,6 +237,10 @@ export function initializeBackgroundSync() {
       }
 
       try {
+        // A background launch before first unlock has no selected database.
+        if (getShipDirectory()?.active === 'locked') {
+          return BackgroundTask.BackgroundTaskResult.Success;
+        }
         const [result] = await Promise.all([performSync(), checkOtherShips()]);
         return result;
       } catch (err) {

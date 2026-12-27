@@ -10,6 +10,24 @@ final class ShipDirectoryTests: XCTestCase {
         try XCTUnwrap(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
     }
 
+    func testLockedKeychainCanRetryAndPreservesOneActivationHistory() throws {
+        var attempts = 0
+        let loader = ShipProfileStore.Loader {
+            attempts += 1
+            if attempts == 1 { throw CocoaError(.fileReadNoPermission) }
+            return ShipProfileStore(ShipDirectory()) { _ in }
+        }
+        XCTAssertNil(loader.load())
+        let store = try XCTUnwrap(loader.load())
+        let initial = store.activation
+        try store.update(initial) { try $0.save(first, now: 1) }
+        try store.update(initial) { try $0.select(target: "", adding: "self", remove: false, now: 2) }
+        let next = try XCTUnwrap(loader.load())
+        XCTAssertTrue(store === next)
+        XCTAssertNil(next.read(initial))
+        XCTAssertEqual(attempts, 2)
+    }
+
     func testOriginalLoginAndSafeSnapshot() throws {
         var state = ShipDirectory()
         try state.save(first, now: 1)

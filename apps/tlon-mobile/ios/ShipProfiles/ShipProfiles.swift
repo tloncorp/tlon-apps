@@ -5,7 +5,8 @@ import UserNotifications
 
 @objc(ShipProfiles)
 final class ShipProfiles: NSObject {
-    private static let store = try? ShipKeychain.open()
+    private static let loader = ShipProfileStore.Loader(open: ShipKeychain.open)
+    private static var store: ShipProfileStore? { loader.load() }
     private let activation = ShipProfiles.store?.activation
     @MainActor private static var cover: UIWindow?
     @MainActor private var pendingSelection: ShipProfileStore.Activation?
@@ -18,6 +19,14 @@ final class ShipProfiles: NSObject {
     private static var now: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
     @objc func getProfileId() -> String { activation?.id ?? "locked" }
+
+    @objc func retryUnlock() {
+        // JS chooses its database and storage prefix once per host.
+        guard activation == nil, Self.store != nil else { return }
+        DispatchQueue.main.async {
+            RCTTriggerReloadCommandListeners("Reopen saved ships after unlock")
+        }
+    }
 
     @objc func getSession() -> String { state?.selected?.session ?? "" }
 

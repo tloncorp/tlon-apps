@@ -3,6 +3,26 @@ import Foundation
 /// Each React host holds the activation it started with. Comparing the object,
 /// not the ship ID, rejects a stale callback even after A → B → A.
 final class ShipProfileStore {
+    /// All React hosts must share one activation history. A Keychain error
+    /// before the first unlock isn't a store and must be retryable.
+    final class Loader {
+        private let lock = NSLock()
+        private let open: () throws -> ShipProfileStore
+        private var loaded: ShipProfileStore?
+
+        init(open: @escaping () throws -> ShipProfileStore) {
+            self.open = open
+        }
+
+        func load() -> ShipProfileStore? {
+            lock.withLock {
+                if let loaded { return loaded }
+                loaded = try? open()
+                return loaded
+            }
+        }
+    }
+
     final class Activation {
         let id: String
         let switched: Bool
