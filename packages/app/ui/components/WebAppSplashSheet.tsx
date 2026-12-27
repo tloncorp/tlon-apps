@@ -13,10 +13,11 @@ export function openTlonWebApp() {
   return Linking.openURL(TLON_WEB_URL);
 }
 
-export function useWebAppSplash() {
+export function useWebAppSplash(enabled = true) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     async function maybeOpenSplash() {
       const settings = await db.getSettings();
@@ -37,7 +38,7 @@ export function useWebAppSplash() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [enabled]);
 
   const dismiss = useCallback(() => {
     setOpen(false);

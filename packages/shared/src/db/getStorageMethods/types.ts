@@ -9,5 +9,5 @@ export interface StorageMethods<V = string> {
 }
 
 export type GetStorageMethods = <T>(
-  config: Pick<StorageItemConfig<T>, 'isSecure' | 'isLarge'>
+  config: Pick<StorageItemConfig<T>, 'isSecure' | 'isLarge'> & { key?: string }
 ) => StorageMethods;

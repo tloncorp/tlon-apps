@@ -28,7 +28,7 @@ export function useRecaptcha(enabled = true) {
 
   // Continuously attempt to initialize reCAPTCHA until success or unmount
   useEffect(() => {
-    if (!enabled) {
+    if (!enabled || !RECAPTCHA_SITE_KEY) {
       return;
     }
 
@@ -83,7 +83,7 @@ export function useRecaptcha(enabled = true) {
 
   const getToken = useCallback(
     async (action: 'login' | 'request_otp' = 'login') => {
-      if (!enabled) {
+      if (!enabled || !RECAPTCHA_SITE_KEY) {
         throw new Error('reCAPTCHA is disabled');
       }
       await initialize();

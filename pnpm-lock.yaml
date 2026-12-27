@@ -34,7 +34,7 @@ patchedDependencies:
   '@expo/ui@58.0.19': 1a3d305eb55f9b19ed9f5c5fde10eb1296853613e289e5bfbf4727b5d77fbe7b
   '@legendapp/list@3.3.3': 9cdd7b0c82b10f6509b643828b59ab7c826094a361d09c5c51970836095b8368
   '@mattermost/react-native-paste-input@2.0.1': be2614ef9b3732a54bda5c8f8d8a4346b8a729d569a8221d2a88649a725017c5
-  '@op-engineering/op-sqlite@15.2.5': d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b
+  '@op-engineering/op-sqlite@15.2.5': 7a75c75380fd76411eaaf86bbba5c06704a775f68a1a7dbcedc894997670a059
   '@react-native-cookies/cookies@6.2.1': f253213b0c58e56f0c955b5130bebeb1b79888bc6114166ba0e450a2f8646813
   '@simform_solutions/react-native-audio-waveform': af72fc5c183530a26f093004261c71c1d7797475d7beeb6d52b5f10a55a5cee2
   '@tamagui/build@2.4.2': 2c9ac378e036ceb51f164dac598653eec27980928059fb1e6d79a998b8ad3613
@@ -42,13 +42,13 @@ patchedDependencies:
   any-ascii: da390b07ef364cab531a1ea4865ebbf7d5a9b47c085ee6c75dde58ffc593f388
   drizzle-orm: bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6
   expo-background-task@58.0.11: 44bf28504dcc84c32412d9970d0815c626824da470651b295865f3f129f09ac2
-  expo-modules-core@58.0.20: a18514cd112d03757eac301cc36efe30aff52614309811d253253ea679b6f29d
+  expo-modules-core@58.0.20: a450da9f62de8e6f804a9d6fe7d0921c9a9053e862584f50a4a64519778a306d
   expo-share-intent@8.0.1: 41e1a73ae34e0f26d25624a4d516710d4faafddd5618cfb84d5ff34684386fec
   react-cosmos: 658acdaf59c16d70e54b6b0b9d522593cd973839891ed5446a3dd3045d4e37eb
   react-native-branch@5.9.2: 39d64a6069c02d7c08e6ec3c29fac44f45e4da04ab905eab878197ccfc3b9fcf
   react-native-country-codes-picker: af6c5c204e199c8a9536f528b6891647dca6528ed5b190b652c828e1cca0f37a
   react-native-keyboard-controller@1.22.7: 5710d30ed334274ab369045ea0c044bcda165d3ff97db81bfa6ecc77b6713486
-  react-native-reanimated@4.7.1: e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da
+  react-native-reanimated@4.7.1: 3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea
   react-native-screens@4.30.0: 5202d4374938e1fb7d9560f9f5381c6adf1e9b617fe64a60f682364a3fb6d855
 
 importers:
@@ -154,7 +154,7 @@ importers:
         version: 2.0.1(patch_hash=be2614ef9b3732a54bda5c8f8d8a4346b8a729d569a8221d2a88649a725017c5)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       '@op-engineering/op-sqlite':
         specifier: 15.2.5
-        version: 15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+        version: 15.2.5(patch_hash=7a75c75380fd76411eaaf86bbba5c06704a775f68a1a7dbcedc894997670a059)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       '@react-native-async-storage/async-storage':
         specifier: 2.2.0
         version: 2.2.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))
@@ -193,7 +193,7 @@ importers:
         version: 2.3.2(@babel/runtime@7.28.6)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       '@shopify/react-native-skia':
         specifier: 2.14.0
-        version: 2.14.0(react-native-reanimated@4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+        version: 2.14.0(react-native-reanimated@4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       '@simform_solutions/react-native-audio-waveform':
         specifier: ^2.1.6
         version: 2.1.6(patch_hash=af72fc5c183530a26f093004261c71c1d7797475d7beeb6d52b5f10a55a5cee2)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
@@ -232,7 +232,7 @@ importers:
         version: 11.0.7
       drizzle-orm:
         specifier: 0.39.3
-        version: 0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6)
+        version: 0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=7a75c75380fd76411eaaf86bbba5c06704a775f68a1a7dbcedc894997670a059)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6)
       expo:
         specifier: ~58.0.12
         version: 58.0.12(@babel/core@7.29.0)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.2(encoding@0.1.13)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-webview@14.0.1(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@7.0.2)
@@ -391,10 +391,10 @@ importers:
         version: 1.11.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))
       react-native-keyboard-controller:
         specifier: 1.22.7
-        version: 1.22.7(patch_hash=5710d30ed334274ab369045ea0c044bcda165d3ff97db81bfa6ecc77b6713486)(react-native-reanimated@4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+        version: 1.22.7(patch_hash=5710d30ed334274ab369045ea0c044bcda165d3ff97db81bfa6ecc77b6713486)(react-native-reanimated@4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       react-native-reanimated:
         specifier: 4.7.1
-        version: 4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+        version: 4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       react-native-safe-area-context:
         specifier: ~5.10.1
         version: 5.10.1(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
@@ -403,7 +403,7 @@ importers:
         version: 4.30.0(patch_hash=5202d4374938e1fb7d9560f9f5381c6adf1e9b617fe64a60f682364a3fb6d855)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       react-native-sortables:
         specifier: ^1.10.0
-        version: 1.10.0(react-native-gesture-handler@3.4.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-reanimated@4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+        version: 1.10.0(react-native-gesture-handler@3.4.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-reanimated@4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       react-native-sse:
         specifier: ^1.2.1
         version: 1.2.1
@@ -749,7 +749,7 @@ importers:
         version: 0.21.2(encoding@0.1.13)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       sqlocal:
         specifier: ^0.14.1
-        version: 0.14.2(drizzle-orm@0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6))(kysely@0.29.6)
+        version: 0.14.2(drizzle-orm@0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=7a75c75380fd76411eaaf86bbba5c06704a775f68a1a7dbcedc894997670a059)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6))(kysely@0.29.6)
       urbit-ob:
         specifier: ^5.0.1
         version: 5.0.1
@@ -1054,7 +1054,7 @@ importers:
         version: 4.8.0
       sqlocal:
         specifier: ^0.14.1
-        version: 0.14.2(drizzle-orm@0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6))(kysely@0.29.6)
+        version: 0.14.2(drizzle-orm@0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=7a75c75380fd76411eaaf86bbba5c06704a775f68a1a7dbcedc894997670a059)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6))(kysely@0.29.6)
     devDependencies:
       '@types/react':
         specifier: ~19.3.0
@@ -1182,7 +1182,7 @@ importers:
         version: 3.0.0
       drizzle-orm:
         specifier: 0.39.3
-        version: 0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6)
+        version: 0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=7a75c75380fd76411eaaf86bbba5c06704a775f68a1a7dbcedc894997670a059)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6)
       exponential-backoff:
         specifier: ^3.1.1
         version: 3.1.3
@@ -1304,13 +1304,13 @@ importers:
         version: 4.17.23
       moti:
         specifier: ^0.28.1
-        version: 0.28.1(react-dom@19.3.0(react@19.3.0))(react-native-reanimated@4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react@19.3.0)
+        version: 0.28.1(react-dom@19.3.0(react@19.3.0))(react-native-reanimated@4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react@19.3.0)
       react-hook-form:
         specifier: ^7.85.0
         version: 7.85.0(react@19.3.0)
       react-native-gesture-image-viewer:
         specifier: 2.4.0
-        version: 2.4.0(react-native-gesture-handler@3.4.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-reanimated@4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+        version: 2.4.0(react-native-gesture-handler@3.4.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-reanimated@4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       react-qr-code:
         specifier: ^2.0.18
         version: 2.0.18(react@19.3.0)
@@ -18069,7 +18069,7 @@ snapshots:
       mkdirp: 1.0.4
       rimraf: 3.0.2
 
-  '@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)':
+  '@op-engineering/op-sqlite@15.2.5(patch_hash=7a75c75380fd76411eaaf86bbba5c06704a775f68a1a7dbcedc894997670a059)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)':
     dependencies:
       react: 19.3.0
       react-native: 0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0)
@@ -18916,9 +18916,9 @@ snapshots:
       color: 4.2.3
       react: 19.3.0
       react-native: 0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0)
-      react-native-drawer-layout: 4.2.12(react-native-gesture-handler@3.4.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-reanimated@4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+      react-native-drawer-layout: 4.2.12(react-native-gesture-handler@3.4.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-reanimated@4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       react-native-gesture-handler: 3.4.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
-      react-native-reanimated: 4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+      react-native-reanimated: 4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       react-native-safe-area-context: 5.10.1(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       react-native-screens: 4.30.0(patch_hash=5202d4374938e1fb7d9560f9f5381c6adf1e9b617fe64a60f682364a3fb6d855)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       use-latest-callback: 0.2.6(react@19.3.0)
@@ -19525,7 +19525,7 @@ snapshots:
       react: 19.3.0
       react-native: 0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0)
 
-  '@shopify/react-native-skia@2.14.0(react-native-reanimated@4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)':
+  '@shopify/react-native-skia@2.14.0(react-native-reanimated@4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)':
     dependencies:
       canvaskit-wasm: 0.41.0
       react: 19.3.0
@@ -19536,7 +19536,7 @@ snapshots:
       react-reconciler: 0.31.0(react@19.3.0)
     optionalDependencies:
       react-native: 0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0)
-      react-native-reanimated: 4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+      react-native-reanimated: 4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       react-native-worklets: 0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
 
   '@sideway/address@4.1.5':
@@ -23278,9 +23278,9 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  drizzle-orm@0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6):
+  drizzle-orm@0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=7a75c75380fd76411eaaf86bbba5c06704a775f68a1a7dbcedc894997670a059)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6):
     optionalDependencies:
-      '@op-engineering/op-sqlite': 15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+      '@op-engineering/op-sqlite': 15.2.5(patch_hash=7a75c75380fd76411eaaf86bbba5c06704a775f68a1a7dbcedc894997670a059)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       '@opentelemetry/api': 1.9.1
       '@types/better-sqlite3': 7.6.9
       better-sqlite3: 11.8.1
@@ -23887,7 +23887,7 @@ snapshots:
       - supports-color
       - typescript
 
-  expo-modules-core@58.0.20(patch_hash=a18514cd112d03757eac301cc36efe30aff52614309811d253253ea679b6f29d)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
+  expo-modules-core@58.0.20(patch_hash=a450da9f62de8e6f804a9d6fe7d0921c9a9053e862584f50a4a64519778a306d)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
     dependencies:
       expo-modules-jsi: 58.0.14(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))
       expo-modules-macros: 0.20.0
@@ -24013,7 +24013,7 @@ snapshots:
       expo-font: 58.0.8(expo@58.0.12(@babel/core@7.29.0)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.2(encoding@0.1.13)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-webview@14.0.1(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@7.0.2))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       expo-keep-awake: 58.0.3(expo@58.0.12(@babel/core@7.29.0)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.2(encoding@0.1.13)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-webview@14.0.1(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@7.0.2))(react@19.3.0)
       expo-modules-autolinking: 58.0.13(typescript@7.0.2)
-      expo-modules-core: 58.0.20(patch_hash=a18514cd112d03757eac301cc36efe30aff52614309811d253253ea679b6f29d)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+      expo-modules-core: 58.0.20(patch_hash=a450da9f62de8e6f804a9d6fe7d0921c9a9053e862584f50a4a64519778a306d)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       pretty-format: 29.7.0
       react: 19.3.0
       react-native: 0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0)
@@ -26744,10 +26744,10 @@ snapshots:
       pkg-types: 1.0.3
       ufo: 1.4.0
 
-  moti@0.28.1(react-dom@19.3.0(react@19.3.0))(react-native-reanimated@4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react@19.3.0):
+  moti@0.28.1(react-dom@19.3.0(react@19.3.0))(react-native-reanimated@4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react@19.3.0):
     dependencies:
       framer-motion: 6.5.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      react-native-reanimated: 4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+      react-native-reanimated: 4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
     transitivePeerDependencies:
       - react
       - react-dom
@@ -27888,13 +27888,13 @@ snapshots:
     dependencies:
       react-native: 0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0)
 
-  react-native-drawer-layout@4.2.12(react-native-gesture-handler@3.4.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-reanimated@4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
+  react-native-drawer-layout@4.2.12(react-native-gesture-handler@3.4.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-reanimated@4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
     dependencies:
       color: 4.2.3
       react: 19.3.0
       react-native: 0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0)
       react-native-gesture-handler: 3.4.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
-      react-native-reanimated: 4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+      react-native-reanimated: 4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       use-latest-callback: 0.2.6(react@19.3.0)
 
   react-native-ease@0.8.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
@@ -27914,12 +27914,12 @@ snapshots:
       react: 19.3.0
       react-native: 0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0)
 
-  react-native-gesture-image-viewer@2.4.0(react-native-gesture-handler@3.4.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-reanimated@4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
+  react-native-gesture-image-viewer@2.4.0(react-native-gesture-handler@3.4.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-reanimated@4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
     dependencies:
       react: 19.3.0
       react-native: 0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0)
       react-native-gesture-handler: 3.4.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
-      react-native-reanimated: 4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+      react-native-reanimated: 4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       react-native-worklets: 0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
 
   react-native-get-random-values@1.11.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0)):
@@ -27937,14 +27937,14 @@ snapshots:
       react: 19.3.0
       react-native: 0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0)
 
-  react-native-keyboard-controller@1.22.7(patch_hash=5710d30ed334274ab369045ea0c044bcda165d3ff97db81bfa6ecc77b6713486)(react-native-reanimated@4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
+  react-native-keyboard-controller@1.22.7(patch_hash=5710d30ed334274ab369045ea0c044bcda165d3ff97db81bfa6ecc77b6713486)(react-native-reanimated@4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
     dependencies:
       react: 19.3.0
       react-native: 0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0)
       react-native-is-edge-to-edge: 1.3.1(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
-      react-native-reanimated: 4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+      react-native-reanimated: 4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
 
-  react-native-reanimated@4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
+  react-native-reanimated@4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
     dependencies:
       react: 19.3.0
       react-native: 0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0)
@@ -27972,12 +27972,12 @@ snapshots:
 
   react-native-skia-apple-tvos@154.0.0: {}
 
-  react-native-sortables@1.10.0(react-native-gesture-handler@3.4.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-reanimated@4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
+  react-native-sortables@1.10.0(react-native-gesture-handler@3.4.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-reanimated@4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
     dependencies:
       react: 19.3.0
       react-native: 0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0)
       react-native-gesture-handler: 3.4.0(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
-      react-native-reanimated: 4.7.1(patch_hash=e8d416240ed59dae2a462f71d1c6a6748eaae9342628cfef788cb1c3ad70e4da)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+      react-native-reanimated: 4.7.1(patch_hash=3b6a776ec5bc2866da3d065d5655589d8bc66309d71d761bd85366927ab595ea)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
     optionalDependencies:
       react-native-haptic-feedback: 2.3.3(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))
 
@@ -28860,12 +28860,12 @@ snapshots:
       sqlite-vec-windows-x64: 0.1.9
     optional: true
 
-  sqlocal@0.14.2(drizzle-orm@0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6))(kysely@0.29.6):
+  sqlocal@0.14.2(drizzle-orm@0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=7a75c75380fd76411eaaf86bbba5c06704a775f68a1a7dbcedc894997670a059)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6))(kysely@0.29.6):
     dependencies:
       '@sqlite.org/sqlite-wasm': 3.50.1-build1
       coincident: 1.2.3
     optionalDependencies:
-      drizzle-orm: 0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6)
+      drizzle-orm: 0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=7a75c75380fd76411eaaf86bbba5c06704a775f68a1a7dbcedc894997670a059)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6)
       kysely: 0.29.6
     transitivePeerDependencies:
       - bufferutil

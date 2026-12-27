@@ -17,6 +17,8 @@ import { ENABLED_LOGGERS } from '@tloncorp/app/constants';
 // Setup custom dev menu items
 import '@tloncorp/app/lib/devMenuItems';
 import { initializeNotifications } from '@tloncorp/app/lib/notifications';
+import { createShipFetch } from '@tloncorp/app/lib/shipFetch';
+import { shipProfiles } from '@tloncorp/app/lib/shipProfiles';
 import { setStorage } from '@tloncorp/app/ui';
 import { addCustomEnabledLoggers, useDebugStore } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
@@ -24,8 +26,17 @@ import * as db from '@tloncorp/shared/db';
 import '@tloncorp/ui/config';
 import { registerRootComponent } from 'expo';
 import 'expo-dev-client';
+import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useRef } from 'react';
-import { AppState, Platform, TurboModuleRegistry } from 'react-native';
+import {
+  AppState,
+  Button,
+  Platform,
+  PlatformColor as platformColor,
+  Text,
+  TurboModuleRegistry,
+  View,
+} from 'react-native';
 import 'react-native-get-random-values';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { featureFlags as screensFeatureFlags } from 'react-native-screens';
@@ -52,10 +63,15 @@ screensFeatureFlags.experiment.androidResetScreenShadowStateOnOrientationChangeE
   return Number(this);
 };
 
-// Modifies fetch to support server sent events which
-// are required for Urbit client subscriptions
+// Install once per React host before any foreground or background sync.
+if (Platform.OS === 'ios' && shipProfiles?.cookieForURL) {
+  globalThis.fetch = createShipFetch(
+    globalThis.fetch,
+    (url) => shipProfiles?.cookieForURL?.(url) ?? ''
+  );
+}
 addCustomEnabledLoggers(ENABLED_LOGGERS);
-setStorage(AsyncStorage);
+setStorage(db.activeProfile.scope(AsyncStorage));
 
 // This is the default configuration
 configureReanimatedLogger({
@@ -88,7 +104,7 @@ function useJsHeartbeat(enabled: boolean) {
 
     const subscription = AppState.addEventListener('change', (nextAppState) => {
       if (
-        appStateRef.current.match(/inactive|background/) &&
+        appStateRef.current?.match(/inactive|background/) &&
         nextAppState === 'active'
       ) {
         signalJsReady();
@@ -100,10 +116,47 @@ function useJsHeartbeat(enabled: boolean) {
   }, [enabled]);
 }
 
+function retryUnlock() {
+  shipProfiles?.retryUnlock?.();
+}
+
+function LockedShips() {
+  useEffect(() => {
+    void SplashScreen.hideAsync();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') retryUnlock();
+    });
+    return () => subscription.remove();
+  }, []);
+
+  return (
+    <View
+      style={{
+        flex: 1,
+        justifyContent: 'center',
+        padding: 32,
+        backgroundColor: platformColor('systemBackground'),
+      }}
+    >
+      <Text
+        style={{
+          color: platformColor('label'),
+          textAlign: 'center',
+          marginBottom: 16,
+        }}
+      >
+        Couldn’t open your saved ships. Unlock your device and try again.
+      </Text>
+      <Button title="Try again" onPress={retryUnlock} />
+    </View>
+  );
+}
+
 function MainInner() {
   const { dbInitError, isDbReady } = useDbReady();
 
   if (dbInitError) {
+    shipProfiles?.finishSwitch();
     throw dbInitError;
   }
 
@@ -125,7 +178,7 @@ function Main() {
   return (
     <RootErrorBoundary>
       <KeyboardProvider>
-        <MainInner />
+        {db.activeProfile.id === 'locked' ? <LockedShips /> : <MainInner />}
       </KeyboardProvider>
     </RootErrorBoundary>
   );

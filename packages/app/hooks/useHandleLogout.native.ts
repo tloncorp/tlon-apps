@@ -9,6 +9,8 @@ import { useBranch } from '../contexts/branch';
 import { useShip } from '../contexts/ship';
 import { resetUploadQueue } from '../features/buckets/bucketUploadQueue';
 import { resetBotSettingsDraft } from '../features/settings/bot/useBotSettingsDraft';
+import { changeShip } from '../lib/changeShip.native';
+import { shipProfiles } from '../lib/shipProfiles';
 import { cancelNodeResumeNudge } from '../lib/notifications';
 import { resetNavigationRestored } from '../navigation/navigationRestore';
 import { useClearTelemetryConfig } from './useTelemetry';
@@ -21,6 +23,17 @@ export function useHandleLogout({ resetDb }: { resetDb: () => void }) {
   const clearTelemetry = useClearTelemetryConfig();
 
   const handleLogout = useCallback(async () => {
+    if (shipProfiles) {
+      // Native retires this host after committing the selection. Its in-memory
+      // state goes away with it. Only do the external cleanup after that commit.
+      await changeShip({ remove: true }, (outgoing) => {
+        trackEvent(AnalyticsEvent.LogoutCompleted);
+        void clearTelemetry();
+        void cancelNodeResumeNudge(outgoing);
+        resetUploadQueue();
+      });
+      return;
+    }
     // A target held while the desk notice was up must not be consumed by the
     // next login (TLON-6531).
     try {

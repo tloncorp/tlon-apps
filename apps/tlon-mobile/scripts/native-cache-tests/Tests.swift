@@ -15,7 +15,18 @@ enum NativeCacheTests {
                           end: Date(timeIntervalSince1970: end), changes: changes)
     }
 
-    static func main() throws {
+    static func main() async throws {
+        // Without the guard this tries to open the missing app container
+        // or invokes the network stub, both errors in the test executable.
+        ShipAlertRouting.separate = true
+        let cached = try ChangesLoader.retrieve()
+        check(cached == nil, "A different ship must not read the cache")
+        let acknowledged = try ChangesLoader.acknowledge("other")
+        check(!acknowledged, "A different ship must not acknowledge the cache")
+        try await ChangesLoader.sync()
+        ShipAlertRouting.separate = false
+        print("PASS: multi-ship skips the single-login changes cache")
+
         let parent: [String: Any] = ["seal": ["meta": ["replyCount": 2], "replies": ["reply": ["content": "test"]]]]
         let original = changes(["channel": ["parent": parent]])
         for delta in [[String: Any](), ["other": ["content": "new"]]] {

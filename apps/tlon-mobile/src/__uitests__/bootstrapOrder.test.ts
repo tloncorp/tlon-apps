@@ -65,6 +65,7 @@ jest.mock('@tloncorp/shared', () => ({
   ...(jest.requireActual('@tloncorp/shared/debug') as object),
 }));
 jest.mock('@tloncorp/shared/db', () => ({
+  activeProfile: { scope: (storage: unknown) => storage },
   appInfo: { getValue: jest.fn() },
 }));
 

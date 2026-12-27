@@ -15,6 +15,7 @@ import { UrbitModuleSpec } from '../utils/urbitModule';
 // resetDb.native.ts file. We need to import the right one based on the
 // platform.
 import { resetDb } from '../lib/resetDb';
+import { shipProfiles } from '../lib/shipProfiles';
 import { initializePolyfills } from '../platform/polyfills';
 import { useHandleLogout } from './useHandleLogout';
 
@@ -90,9 +91,17 @@ function refreshAuthCookieCopies(
     return;
   }
 
+  if (
+    shipProfiles &&
+    !shipProfiles.refreshCookie(shipName, shipUrl, authCookie)
+  ) {
+    clientLogger.trackEvent(AnalyticsEvent.AuthCookieDropped, {
+      context: 'reauth did not match the selected native profile',
+    });
+    return;
+  }
+
   try {
-    // Synchronous and unconditional: nothing this function does afterwards can
-    // starve it, and native decides for itself whether to accept.
     UrbitModule?.setAuthCookie(shipName, shipUrl, authCookie);
   } catch (e) {
     // an older native binary under a newer JS bundle may not have the method
@@ -171,14 +180,8 @@ export function configureUrbitClient({
     onChannelStatusChange: sync.handleChannelStatusChange,
     getCode: async () => {
       clientLogger.log('Client getting access code');
-      // use stored access code to reauth if we have it
-      const accessCode = await db.nodeAccessCode.getValue();
-      if (accessCode) {
-        clientLogger.trackEvent('Recovered Auth Code from Storage');
-        return accessCode;
-      }
-
-      // if missing and they're hosted, try to fetch it
+      // Only Hosting persists an access code. Never return it to an
+      // independently configured self-hosted origin, even during migration.
       if (authType === 'self') {
         const message = 'Self hosted user has no stored access code';
         clientLogger.trackEvent(AnalyticsEvent.AuthFailedToGetCode, {
@@ -186,6 +189,12 @@ export function configureUrbitClient({
           context: message,
         });
         throw new Error(message);
+      }
+
+      const accessCode = await db.nodeAccessCode.getValue();
+      if (accessCode) {
+        clientLogger.trackEvent('Recovered Auth Code from Storage');
+        return accessCode;
       }
 
       if (!ship) {

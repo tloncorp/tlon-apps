@@ -1,5 +1,9 @@
+import { ShipRecovery } from './ShipSwitcher';
+import { getShipDirectory, shipProfiles } from '@tloncorp/app/lib/shipProfiles';
+import { RECAPTCHA_SITE_KEY } from '@tloncorp/app/constants';
 import NetInfo, { useNetInfo } from '@react-native-community/netinfo';
 import { useShip } from '@tloncorp/app/contexts/ship';
+import { useShipSwitcher } from '@tloncorp/app/contexts/shipSwitcher';
 import {
   AppStatus,
   useAppStatusChange,
@@ -66,6 +70,7 @@ import {
   selectRecaptchaPlatform,
 } from '../lib/hostingAuth';
 import { HostingAuthReconnectScreen } from '../screens/HostingAuthReconnectScreen';
+import { HostingLoginForm } from '../screens/Onboarding/HostingLoginForm';
 import { AutomatedTestSyncScreen } from '../screens/e2e/AutomatedTestSyncScreen';
 import { ShareIntentForwardSheetProvider } from './ShareIntentForwardSheetProvider';
 import { useTlonbotRevivalPrompt } from './TlonbotRevivalPromptSheet';
@@ -164,7 +169,11 @@ function AuthenticatedApp({
   const checkNodeStopped = useCheckNodeStopped();
   const { maybeShowPrompt, promptSheet } =
     useTlonbotRevivalPrompt(requireHostingAuth);
-  const { splashSheet: webAppSplashSheet } = useWebAppSplash();
+  // Selecting another account is not a new app launch.
+  const switcher = useShipSwitcher();
+  const { splashSheet: webAppSplashSheet } = useWebAppSplash(
+    !switcher?.multiple && !getShipDirectory()?.switched
+  );
   useNotificationListener();
   useUpdatePresentedNotifications();
   useDeepLinkListener();
@@ -308,15 +317,17 @@ function AuthenticatedApp({
         // In place of the navigator rather than around it, so the node-stopped
         // and app-status handling above stays mounted: a paused or suspended
         // hosted node still kicks back to onboarding while this is up.
-        <DeskOutdatedScreen
-          currentVersion={deskCompat.current}
-          minimumVersion={deskCompat.minimum}
-          shipName={contactId ?? undefined}
-          isProbing={deskCompat.status === 'probing'}
-          isHosted={authType === 'hosted'}
-          onRetry={handleRetryDeskCompatibility}
-          onLogout={onLogout}
-        />
+        <ShipRecovery>
+          <DeskOutdatedScreen
+            currentVersion={deskCompat.current}
+            minimumVersion={deskCompat.minimum}
+            shipName={contactId ?? undefined}
+            isProbing={deskCompat.status === 'probing'}
+            isHosted={authType === 'hosted'}
+            onRetry={handleRetryDeskCompatibility}
+            onLogout={onLogout}
+          />
+        </ShipRecovery>
       ) : (
         <RootStack />
       )}
@@ -394,7 +405,11 @@ function AuthenticatedAppContent({
   }, [initializeSession]);
 
   if (!clientReady || isProbingColdStart) {
-    return <AppLoadingScreen />;
+    return (
+      <ShipRecovery delayed>
+        <AppLoadingScreen />
+      </ShipRecovery>
+    );
   }
 
   return (
@@ -489,13 +504,20 @@ export default function ConnectedAuthenticatedApp({
     });
   }, [getRecaptchaToken]);
 
-  const verifyReconnectCode = useCallback(async (otp: string) => {
-    await store.confirmHostingAuthReconnectCode(otp);
+  const completeReconnect = useCallback(async () => {
     await clearHostingNativeCookie();
     hostingAuthLogger.trackEvent('Hosting Reconnect Succeeded');
     setHostingAuthState('checking');
     setAuthAttempt((attempt) => attempt + 1);
   }, []);
+
+  const verifyReconnectCode = useCallback(
+    async (otp: string) => {
+      await store.confirmHostingAuthReconnectCode(otp);
+      await completeReconnect();
+    },
+    [completeReconnect]
+  );
 
   useEffect(() => {
     let canceled = false;
@@ -524,14 +546,31 @@ export default function ConnectedAuthenticatedApp({
   }, [authAttempt, connected, isInternetReachable, requireHostingAuth]);
 
   if (needsHostingReconnect) {
+    if (shipProfiles && !RECAPTCHA_SITE_KEY) {
+      return (
+        <ShipRecovery>
+          <HostingLoginForm
+            reconnect
+            ship={contactId ?? 'this ship'}
+            logout={onLogout}
+            onLogin={async (login) => {
+              await store.reconnectHostingUser(login);
+              await completeReconnect();
+            }}
+          />
+        </ShipRecovery>
+      );
+    }
     return (
-      <HostingAuthReconnectScreen
-        profileId={contactId ?? ''}
-        profile={profile}
-        onRequestCode={requestReconnectCode}
-        onVerifyCode={verifyReconnectCode}
-        onLogout={onLogout}
-      />
+      <ShipRecovery>
+        <HostingAuthReconnectScreen
+          profileId={contactId ?? ''}
+          profile={profile}
+          onRequestCode={requestReconnectCode}
+          onVerifyCode={verifyReconnectCode}
+          onLogout={onLogout}
+        />
+      </ShipRecovery>
     );
   }
 
@@ -540,7 +579,11 @@ export default function ConnectedAuthenticatedApp({
   }
 
   if (hostingAuthState === 'checking' || !checkedConnection) {
-    return <AppLoadingScreen />;
+    return (
+      <ShipRecovery delayed>
+        <AppLoadingScreen />
+      </ShipRecovery>
+    );
   }
 
   if (authenticatedContent !== undefined) {

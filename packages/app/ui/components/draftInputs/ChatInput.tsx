@@ -1,8 +1,9 @@
 import * as store from '@tloncorp/shared/store';
-import { useIsWindowNarrow } from '@tloncorp/ui';
+import { Pressable, Text, UrbitSigil, useIsWindowNarrow } from '@tloncorp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { isWeb } from 'tamagui';
+import { isWeb, useTheme } from 'tamagui';
 
+import { useShipSwitcher } from '../../../contexts/shipSwitcher';
 import { useBotCommandList } from '../../../features/botCommands/useBotCommandLists';
 import { useBotModelTrigger } from '../../../features/botModels/useBotModelTrigger';
 import BareChatInput from '../BareChatInput';
@@ -38,6 +39,8 @@ export function ChatInput({
     publishedCommands
   );
   const botModel = useBotModelTrigger(channel);
+  const switcher = useShipSwitcher();
+  const sender = switcher?.multiple ? switcher.ship : undefined;
 
   return (
     // ConversationComposerPlacement owns the native bottom safe-area inset.
@@ -46,6 +49,7 @@ export function ChatInput({
     >
       <BareChatInput
         ref={draftInputRef}
+        placeholder={sender ? `Message as ${sender}` : undefined}
         shouldBlur={shouldBlur}
         setShouldBlur={setShouldBlur}
         sendPostFromDraft={sendPostFromDraft}
@@ -66,7 +70,9 @@ export function ChatInput({
         showBotMentionTooltip={showBotMentionTooltip}
         slashCommandManifest={slashCommandManifest}
         beforeSend={
-          isWeb && !isWindowNarrow && channel.type === 'dm' ? (
+          sender && switcher ? (
+            <SenderButton ship={sender} open={switcher.open} />
+          ) : isWeb && !isWindowNarrow && channel.type === 'dm' ? (
             <DmContextGauge key={channel.id} channelId={channel.id} />
           ) : null
         }
@@ -74,5 +80,38 @@ export function ChatInput({
       />
       {botModel.sheet}
     </SafeAreaView>
+  );
+}
+
+// Keep the sending identity visible after the placeholder disappears.
+function SenderButton({ ship, open }: { ship: string; open: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Sending as ${ship}. Switch ships`}
+      onPress={open}
+      width={36}
+      height={48}
+      alignItems="center"
+      justifyContent="center"
+      pressStyle={{ opacity: 0.5 }}
+    >
+      {ship.length <= 14 ? (
+        <UrbitSigil
+          contactId={ship}
+          renderDetail
+          size={22}
+          colors={{
+            foregroundColor: theme.secondaryText.val,
+            backgroundColor: theme.secondaryBackground.val,
+          }}
+        />
+      ) : (
+        <Text size="$label/s" color="$secondaryText">
+          {ship.slice(-3)}
+        </Text>
+      )}
+    </Pressable>
   );
 }

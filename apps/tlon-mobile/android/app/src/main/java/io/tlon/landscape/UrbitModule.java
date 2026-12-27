@@ -9,8 +9,14 @@ import com.facebook.react.bridge.ReactMethod;
 import java.util.Random;
 import io.tlon.landscape.notifications.NotificationPresentationState;
 import io.tlon.landscape.storage.SecureStorage;
+import io.tlon.landscape.storage.ShipProfiles;
 
 public class UrbitModule extends ReactContextBaseJavaModule {
+    private final ShipProfiles.Activation activation = ShipProfiles.INSTANCE.getCurrent();
+
+    private boolean useSingleShipStorage() {
+        return activation == ShipProfiles.INSTANCE.getCurrent() && !ShipProfiles.separateAlerts();
+    }
 
     UrbitModule(ReactApplicationContext context) {
         super(context);
@@ -25,6 +31,7 @@ public class UrbitModule extends ReactContextBaseJavaModule {
 
     @ReactMethod
     public void setUrbit(String shipName, String shipUrl, String authCookie) {
+        if (!useSingleShipStorage()) return;
         SharedPreferences.Editor editor = SecureStorage.sharedPreferences.edit();
         editor.putString(SecureStorage.SHIP_NAME_KEY, shipName);
         editor.putString(SecureStorage.SHIP_URL_KEY, shipUrl);
@@ -53,6 +60,7 @@ public class UrbitModule extends ReactContextBaseJavaModule {
     // it with the stored url is what breaks every push fetch.
     @ReactMethod
     public void setAuthCookie(String shipName, String shipUrl, String authCookie) {
+        if (!useSingleShipStorage()) return;
         String currentShipName = SecureStorage.getString(SecureStorage.SHIP_NAME_KEY);
         String currentShipUrl = SecureStorage.getString(SecureStorage.SHIP_URL_KEY);
         if (!shipName.equals(currentShipName) || !shipUrl.equals(currentShipUrl)) {
@@ -65,12 +73,14 @@ public class UrbitModule extends ReactContextBaseJavaModule {
 
     @ReactMethod
     public void clearUrbit() {
+        if (activation != ShipProfiles.INSTANCE.getCurrent()) return;
         NotificationPresentationState.setActiveChannelId(null);
         SecureStorage.clear();
     }
 
     @ReactMethod
     public void setActiveNotificationChannel(@Nullable String channelId) {
+        if (!useSingleShipStorage()) return;
         NotificationPresentationState.setActiveChannelId(channelId);
     }
 
@@ -79,6 +89,7 @@ public class UrbitModule extends ReactContextBaseJavaModule {
     // (activity-event) fetch without scrying for a version itself.
     @ReactMethod
     public void setActivitySupportsReactions(boolean supported) {
+        if (!useSingleShipStorage()) return;
         SharedPreferences.Editor editor = SecureStorage.sharedPreferences.edit();
         editor.putBoolean(SecureStorage.ACTIVITY_SUPPORTS_REACTIONS_KEY, supported);
         editor.apply();
@@ -87,6 +98,7 @@ public class UrbitModule extends ReactContextBaseJavaModule {
     // Same pattern for notes activity: gates the v10 (activity-event-2) fetch.
     @ReactMethod
     public void setActivitySupportsNotes(boolean supported) {
+        if (!useSingleShipStorage()) return;
         SharedPreferences.Editor editor = SecureStorage.sharedPreferences.edit();
         editor.putBoolean(SecureStorage.ACTIVITY_SUPPORTS_NOTES_KEY, supported);
         editor.apply();

@@ -99,6 +99,7 @@ export {
   awaitBotRunning,
 } from './hostingApi';
 export type {
+  HostingLogin,
   HostingLoginOtpInfo,
   HostingRecaptchaPlatform,
 } from './hostingApi';

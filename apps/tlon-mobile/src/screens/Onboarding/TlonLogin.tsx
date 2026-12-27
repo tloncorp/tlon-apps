@@ -1,3 +1,4 @@
+import { useLoginBack } from '../../hooks/useLoginBack';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { HostingError } from '@tloncorp/api';
 import {
@@ -45,6 +46,7 @@ export const TlonLoginScreen = ({ navigation, route }: Props) => {
   const [otpMethod, setOtpMethod] = useState<'phone' | 'email'>(
     route.params?.initialLoginMethod ?? 'phone'
   );
+  const loginBack = useLoginBack(navigation);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [remoteError, setRemoteError] = useState<string | undefined>();
   const { hostingApi } = useOnboardingContext();
@@ -177,8 +179,8 @@ export const TlonLoginScreen = ({ navigation, route }: Props) => {
 
   const goBack = useCallback(() => {
     signupContext.clear();
-    navigation.goBack();
-  }, [navigation, signupContext]);
+    loginBack();
+  }, [loginBack, signupContext]);
 
   return (
     <View flex={1} backgroundColor="$background">

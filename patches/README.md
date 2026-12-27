@@ -235,7 +235,25 @@ start date, or if we stop relying on frequent background refresh.
 Local patch:
 `patches/expo-modules-core@58.0.20.patch`
 
-The patch makes two independent changes.
+### Swift compiler crash when building Expo from source
+
+Xcode 26.6 on an Intel runner crashed while lowering the consuming
+`Result` switch in `AsyncFunctionDefinition.build(appContext:)` for iOS.
+The failure occurs before the app target compiles. The patch applies the
+[one-line fix from Expo](https://github.com/expo/expo/pull/52631). Binding
+the failure directly passes the same error to `promise.reject`.
+
+Drop this hunk when the pinned module includes that fix. Verify a source
+build of ExpoModulesCore for both an iPhone and a simulator.
+
+### Reuse Android Fabric view handles on host reload
+
+Fabric identifies each Expo view by its name pointer. Allocating a new name
+on every ship switch added another provider to every surviving registry.
+The patch interns one immutable name per view and refreshes its prop map
+under the registry lock. When upgrading, check that repeated switches keep
+the number of view handles stable. Drop this hunk when Expo reuses handles
+or releases the registry on teardown.
 
 ### Empty runtime `global.js`
 
@@ -601,6 +619,19 @@ Remove when upstream can hold its end alignment across a resize.
 
 ## react-native-reanimated@4.7.1
 
+### Release native animations across React Native reloads
+
+The CSS registries own their operations loop. A strong reference back to
+the updates manager retained the old Fabric tree after switching ships.
+The native patch keeps a weak reference and acquires it for one frame at
+a time. A queued frame stops if its manager has gone away.
+
+Check memory and animations after repeated switches on both platforms.
+Remove this hunk when upstream breaks the ownership cycle and handles a
+late frame after teardown.
+
+### Web updater guards
+
 Why:
 - Fixes production-only web crashes in Reanimated's JS web updater
   (`ReanimatedModule/js-reanimated/index.js`) when animated refs resolve to
@@ -644,7 +675,7 @@ Validation:
   that falls back to `.current?.host`
 
 Removal:
-Remove this patch once we upgrade to a Reanimated version that includes an
+Remove the web changes once we upgrade to a Reanimated version that includes an
 upstream fix for the web JS updater path and confirm production web no longer
 needs the local guards or transform fallback.
 
@@ -774,6 +805,13 @@ implements that method, so this reaches the same runtime the cast did on
 0.86. Android is unchanged; it still builds against 0.88's
 `catalystInstance` shim, as op-sqlite 18 does.
 
+On iOS a ship switch also reloads the React host. React Native invalidates
+the old modules on the old JS thread while starting the new instance.
+op-sqlite 15 keeps a process-wide database list, so a late invalidation
+could close the new login's handles. The patched iOS module waits for its
+predecessor to release that list before installing, with the same ten-second
+limit as React Native's teardown. Only the owning module may clear it.
+
 Upstream:
 - [OP-Engineering/op-sqlite#433](https://github.com/OP-Engineering/op-sqlite/pull/433),
   released in 18.1.0
@@ -788,8 +826,10 @@ Validation:
 - The iOS app builds, opens its database, and loads the chat list.
 
 Removal:
-Drop the patch when we upgrade to op-sqlite 18.1.0 or later together with a
-drizzle-orm that reads `rawRows`.
+Drop the bridge fix when we upgrade to op-sqlite 18.1.0 or later together
+with a drizzle-orm that reads `rawRows`. Drop the reload guard once database
+handles are scoped to their runtime. Test rapid switches during sync and
+check that the selected ship can still read and write.
 
 ## react-native-country-codes-picker@2.3.5
 

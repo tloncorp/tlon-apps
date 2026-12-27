@@ -1,5 +1,6 @@
 import { NavigationProp, useNavigation } from '@react-navigation/native';
 import { APP_SCHEME } from '@tloncorp/app/constants';
+import { useShipSwitcher } from '@tloncorp/app/contexts/shipSwitcher';
 import { RootStackParamList } from '@tloncorp/app/navigation/types';
 import { screenNameFromChannelId } from '@tloncorp/app/navigation/utils';
 import type { ChannelShareIntent } from '@tloncorp/app/types/shareIntent';
@@ -35,6 +36,7 @@ export function ShareIntentForwardSheetProvider({
   enabled = true,
 }: ShareIntentForwardSheetProviderProps) {
   const navigation = useNavigation<NavigationProp<RootStackParamList>>();
+  const switcher = useShipSwitcher();
   const [isOpen, setIsOpen] = useState(false);
   const [pendingShare, setPendingShare] = useState<ChannelShareIntent | null>(
     null
@@ -208,7 +210,11 @@ export function ShareIntentForwardSheetProvider({
         onNativeDismissed={onNativeDismissed}
         keepMounted={keepMounted}
         title="Send to channel"
-        subtitle="Select where to send it"
+        subtitle={
+          switcher?.multiple && switcher.ship
+            ? `Sending as ${switcher.ship}`
+            : 'Select where to send it'
+        }
         onChannelSelected={handleChannelSelected}
         channelFilter={(channel) => channel.type !== 'notebook'}
         footerComponent={renderFooter}

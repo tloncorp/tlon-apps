@@ -18,6 +18,7 @@ import { useHandleLogout } from '@tloncorp/app/hooks/useHandleLogout';
 import { useNavigationLogging } from '@tloncorp/app/hooks/useNavigationLogger';
 import { useRequiredUpdate } from '@tloncorp/app/hooks/useRequiredUpdate';
 import { useResetDb } from '@tloncorp/app/hooks/useResetDb';
+import { getShipDirectory, shipProfiles } from '@tloncorp/app/lib/shipProfiles';
 import { useMigrations } from '@tloncorp/app/lib/nativeDb';
 import { splashScreenProgress } from '@tloncorp/app/lib/splashscreen';
 import { useAppNavigationTheme } from '@tloncorp/app/navigation/useAppNavigationTheme';
@@ -46,6 +47,7 @@ import { Platform, StatusBar } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { OnboardingStack } from './OnboardingStack';
+import { ShipRecovery, ShipSwitcherProvider } from './components/ShipSwitcher';
 import AuthenticatedApp from './components/AuthenticatedApp';
 import { useTopLevelRouting } from './hooks/useTopLevelRouting';
 import { registerBackgroundSyncTask } from './lib/backgroundSync';
@@ -105,6 +107,15 @@ const useSplashHider = () => {
 const App = () => {
   const isDarkMode = useIsDarkMode();
   const updateRequired = useRequiredUpdate();
+  const { isLoading } = useShip();
+
+  // A required update replaces the whole navigator, including the picker.
+  // Release the transition window as soon as either screen is ready.
+  useEffect(() => {
+    if (!shipProfiles || (isLoading && !updateRequired)) return;
+    const frame = requestAnimationFrame(() => shipProfiles?.finishSwitch());
+    return () => cancelAnimationFrame(frame);
+  }, [isLoading, updateRequired]);
 
   if (updateRequired) {
     return (
@@ -130,12 +141,17 @@ const MainApp = () => {
     hostingBotEnabled,
     handleClearSplash,
   } = useTopLevelRouting();
+  const restoringNode =
+    !showAuthenticatedApp &&
+    getShipDirectory()?.profiles.some(
+      (profile) => profile.id === db.activeProfile.id
+    );
   const authenticatedNavigatorVisible =
     connected && !isLoading && !showSplashSequence && showAuthenticatedApp;
   const resetDb = useResetDb();
   const handleLogout = useHandleLogout({ resetDb });
   const handleSessionLogout = useCallback(async () => {
-    await db.clearSessionStorageItems();
+    if (!getShipDirectory()) await db.clearSessionStorageItems();
     await handleLogout();
   }, [handleLogout]);
 
@@ -163,22 +179,24 @@ const MainApp = () => {
     />
   );
   const offline = (
-    <YStack
-      height="100%"
-      padding="$l"
-      gap="$3xl"
-      justifyContent="center"
-      alignItems="center"
-    >
-      <Text textAlign="center" fontSize="$xl" color="$primaryText">
-        You are offline. Please connect to the internet and try again.
-      </Text>
-      <EmailSupportLink
-        size="$label/l"
-        prompt="Back online and still stuck? Email"
-        subject="Help! I can't connect to Sato."
-      />
-    </YStack>
+    <ShipRecovery>
+      <YStack
+        height="100%"
+        padding="$l"
+        gap="$3xl"
+        justifyContent="center"
+        alignItems="center"
+      >
+        <Text textAlign="center" fontSize="$xl" color="$primaryText">
+          You are offline. Please connect to the internet and try again.
+        </Text>
+        <EmailSupportLink
+          size="$label/l"
+          prompt="Back online and still stuck? Email"
+          subject="Help! I can't connect to Sato."
+        />
+      </YStack>
+    </ShipRecovery>
   );
   const splashReplacesAuthenticatedApp =
     showSplashSequence &&
@@ -218,23 +236,29 @@ const MainApp = () => {
     ) : undefined;
 
   return (
-    <View height={'100%'} width={'100%'} backgroundColor="$background">
-      {isLoading ? (
-        <AppLoadingScreen />
-      ) : showAuthenticatedApp ? (
-        <AuthenticatedApp
-          connected={connected}
-          onLogout={handleSessionLogout}
-          authenticatedContent={authenticatedContent}
-          authenticatedOverlay={authenticatedOverlay}
-        />
-      ) : connected ? (
-        <OnboardingStack />
-      ) : (
-        offline
-      )}
-      <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
-    </View>
+    <ShipSwitcherProvider onLogout={handleSessionLogout}>
+      <View height={'100%'} width={'100%'} backgroundColor="$background">
+        {isLoading ? (
+          <AppLoadingScreen />
+        ) : showAuthenticatedApp ? (
+          <AuthenticatedApp
+            connected={connected}
+            onLogout={handleSessionLogout}
+            authenticatedContent={authenticatedContent}
+            authenticatedOverlay={authenticatedOverlay}
+          />
+        ) : connected && restoringNode ? (
+          <ShipRecovery>
+            <OnboardingStack />
+          </ShipRecovery>
+        ) : connected ? (
+          <OnboardingStack />
+        ) : (
+          offline
+        )}
+        <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
+      </View>
+    </ShipSwitcherProvider>
   );
 };
 
@@ -291,6 +315,7 @@ function ConnectedNavigationContent({
           db.shipInfo.getValue(),
         ]);
         if (
+          !getShipDirectory()?.switched &&
           saved != null &&
           isRestorableNavigationState(saved, Date.now(), shipInfo?.ship ?? null)
         ) {

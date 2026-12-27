@@ -28,6 +28,8 @@ object NotificationPresentationState {
     @Volatile
     private var activeChannelId: String? = null
 
+    fun isForeground() = appIsForeground
+
     @JvmStatic
     fun setAppIsForeground(isForeground: Boolean) {
         appIsForeground = isForeground

@@ -6,6 +6,7 @@ import { AppState, Linking, Platform } from 'react-native';
 
 import { useCurrentUserId } from '../../hooks/useCurrentUser';
 import { mcpProviderQueryKeys } from '../../lib/mcpProviders';
+import { getShipDirectory } from '../../lib/shipProfiles';
 import { trackTlonbotSettingUpdated } from './bot/botSettingsTelemetry';
 import {
   MCP_TELEMETRY_EVENTS,
@@ -215,11 +216,13 @@ export function useMcpConnections({
   );
 
   useEffect(() => {
-    Linking.getInitialURL().then((initialUrl) => {
-      if (initialUrl) {
-        handleOAuthCompletion(initialUrl);
-      }
-    });
+    if (!getShipDirectory()?.switched) {
+      Linking.getInitialURL().then((initialUrl) => {
+        if (initialUrl) {
+          handleOAuthCompletion(initialUrl);
+        }
+      });
+    }
 
     if (Platform.OS !== 'android') {
       return;

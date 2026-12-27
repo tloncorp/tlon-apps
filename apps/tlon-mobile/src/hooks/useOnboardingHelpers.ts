@@ -1,3 +1,4 @@
+import { getShipDirectory } from '@tloncorp/app/lib/shipProfiles';
 import { NavigationProp, useNavigation } from '@react-navigation/native';
 import * as api from '@tloncorp/api';
 import { useShip } from '@tloncorp/app/contexts/ship';
@@ -141,6 +142,19 @@ export function useOnboardingHelpers() {
       if (!eulaAgreed) {
         throw new Error(
           'Please agree to the End User License Agreement to continue.'
+        );
+      }
+
+      const directory = getShipDirectory();
+      if (
+        directory &&
+        (directory.adding === 'self' ||
+          directory.profiles.some(
+            (item) => item.authType === 'hosted' && item.id !== directory.active
+          ))
+      ) {
+        throw new Error(
+          'Only one Tlon Hosting login is supported on this device.'
         );
       }
 

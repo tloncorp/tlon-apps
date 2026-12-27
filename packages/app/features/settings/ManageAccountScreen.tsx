@@ -2,7 +2,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { checkIfAccountDeleted } from '@tloncorp/api';
 import * as db from '@tloncorp/shared/db';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import { useHandleLogout } from '../../hooks/useHandleLogout';
@@ -101,12 +101,16 @@ export function ManageAccountScreen(props: Props) {
         <View flex={1}>
           <WebView
             webview={webview}
+            incognito={Platform.OS === 'ios'}
+            sharedCookiesEnabled={false}
             source={{
               uri: MANAGE_ACCOUNT_URL,
             }}
             injectedJavaScriptBeforeContentLoaded={`
-              document.cookie= "${hostingSession.cookie}";
-              localStorage.setItem("X-SESSION-ID", "${hostingSession.userId}");
+              if (location.origin === "https://tlon.network") {
+                document.cookie = ${JSON.stringify(hostingSession.cookie)};
+                localStorage.setItem("X-SESSION-ID", ${JSON.stringify(hostingSession.userId)});
+              }
               true;
             `}
           />

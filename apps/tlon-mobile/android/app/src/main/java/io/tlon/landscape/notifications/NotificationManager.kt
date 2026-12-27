@@ -19,6 +19,7 @@ import io.tlon.landscape.api.TalkApi
 import io.tlon.landscape.api.TalkObjectCallback
 import io.tlon.landscape.R
 import io.tlon.landscape.storage.SecureStorage
+import io.tlon.landscape.storage.ShipProfiles
 import io.tlon.landscape.utils.UvParser
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -59,6 +60,8 @@ object NotificationMessagesCache {
     fun clearConversation(groupingKey: String) {
         cache.remove(groupingKey)
     }
+
+    fun clear() = cache.clear()
 
     fun removeMessageWithId(id: String) {
         cache.forEach { (groupingKey, messages) ->
@@ -126,6 +129,7 @@ suspend fun processNotification(context: Context, uid: String, id: String) {
     if (activityEvent == null) {
         throw ActivityEventMissing(uid);
     }
+    if (ShipProfiles.separateAlerts()) return
 
     val activityEventJSON = activityEvent.toString()
     val preview = try {
@@ -224,7 +228,9 @@ private fun showRichNotification(context: Context, uid: String, preview: Activit
         )
     }
 
-    NotificationManagerCompat.from(context).notify(notificationId, builder.build())
+    if (!ShipProfiles.separateAlerts()) {
+        NotificationManagerCompat.from(context).notify(notificationId, builder.build())
+    }
 }
 
 private fun buildMarkAsReadIntent(
@@ -277,7 +283,9 @@ fun showGenericNotification(
         .setContentText(message)
         .setStyle(NotificationCompat.BigTextStyle().bigText(message))
 
-    NotificationManagerCompat.from(context).notify(id, builder.build())
+    if (!ShipProfiles.separateAlerts()) {
+        NotificationManagerCompat.from(context).notify(id, builder.build())
+    }
     NotificationLogger.logDelivery(mapOf(
         "uid" to identifier,
         "message" to "Generic notification delivered successfully"

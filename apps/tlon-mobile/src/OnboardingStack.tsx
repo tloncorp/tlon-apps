@@ -1,3 +1,5 @@
+import { getShipDirectory } from '@tloncorp/app/lib/shipProfiles';
+import { RECAPTCHA_SITE_KEY } from '@tloncorp/app/constants';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useScreenOptions } from '@tloncorp/app/hooks/useScreenOptions';
 
@@ -28,6 +30,15 @@ export const OnboardingStackNavigator =
 
 export function OnboardingStack() {
   const screenOptions = useScreenOptions();
+  const adding = getShipDirectory()?.adding;
+  const initialRoute =
+    adding === 'self'
+      ? 'ShipLogin'
+      : adding === 'hosted'
+        ? RECAPTCHA_SITE_KEY
+          ? 'TlonLogin'
+          : 'TlonLoginLegacy'
+        : 'InitialStateCheck';
 
   const onboardingScreenOptions = {
     ...screenOptions,
@@ -36,7 +47,7 @@ export function OnboardingStack() {
 
   return (
     <OnboardingStackNavigator.Navigator
-      initialRouteName="InitialStateCheck"
+      initialRouteName={initialRoute}
       screenOptions={onboardingScreenOptions}
     >
       <OnboardingStackNavigator.Screen

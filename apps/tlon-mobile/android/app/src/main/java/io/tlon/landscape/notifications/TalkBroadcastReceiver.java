@@ -8,6 +8,7 @@ import android.util.Log;
 import org.json.JSONException;
 
 import io.tlon.landscape.api.TalkApi;
+import io.tlon.landscape.storage.ShipProfiles;
 
 public class TalkBroadcastReceiver extends BroadcastReceiver {
 
@@ -17,7 +18,7 @@ public class TalkBroadcastReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (!MARK_AS_READ_ACTION.equals(intent.getAction())) {
+        if (ShipProfiles.separateAlerts() || !MARK_AS_READ_ACTION.equals(intent.getAction())) {
             return;
         }
 

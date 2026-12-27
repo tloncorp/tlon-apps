@@ -5,6 +5,7 @@ import type { ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { setupReactTestEnvironment } from '../../../test/sheetTestUtils';
+import { ShipSwitcherContext } from '../../../contexts/shipSwitcher';
 
 import { ChatInput } from './ChatInput';
 
@@ -67,27 +68,41 @@ afterEach(() => {
   mocks.model = null;
 });
 
-function mount() {
+function mount(switcher?: React.ContextType<typeof ShipSwitcherContext>) {
   const channel = { id: '~bus', type: 'dm', contactId: '~bus', groupId: null };
   act(() => {
     renderer = create(
       <QueryClientProvider client={new QueryClient()}>
-        <ChatInput
-          draftInputContext={
-            {
-              channel,
-              group: null,
-              draftInputRef: { current: null },
-              shouldBlur: false,
-              setShouldBlur: vi.fn(),
-            } as never
-          }
-        />
+        <ShipSwitcherContext.Provider value={switcher}>
+          <ChatInput
+            draftInputContext={
+              {
+                channel,
+                group: null,
+                draftInputRef: { current: null },
+                shouldBlur: false,
+                setShouldBlur: vi.fn(),
+              } as never
+            }
+          />
+        </ShipSwitcherContext.Provider>
       </QueryClientProvider>
     );
   });
   return mocks.composers.at(-1)!;
 }
+
+it('identifies the sender only for multiple saved ships', () => {
+  const props = mount({ ship: '~bud', multiple: true, open: vi.fn() });
+  expect(props.placeholder).toBe('Message as ~bud');
+  expect(props.beforeSend).toBeTruthy();
+});
+
+it('leaves the single-ship composer alone', () => {
+  const props = mount({ ship: '~bud', multiple: false, open: vi.fn() });
+  expect(props.placeholder).toBeUndefined();
+  expect(props.beforeSend).toBeNull();
+});
 
 it('gives the composer the model trigger in the owner’s DM with their bot', () => {
   const choice = { provider: 'openrouter', model: 'vendor/model-a' };

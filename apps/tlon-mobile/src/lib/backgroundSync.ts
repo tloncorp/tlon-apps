@@ -4,6 +4,7 @@ import {
   ensureDbReadyForBackgroundSync,
 } from '@tloncorp/app/lib/nativeDb';
 import { discoverContactsAndNotify } from '@tloncorp/app/lib/notifications';
+import { getShipDirectory } from '@tloncorp/app/lib/shipProfiles';
 import {
   SyncPriority,
   createDevLogger,
@@ -17,6 +18,7 @@ import * as TaskManager from 'expo-task-manager';
 import { v4 as uuidv4 } from 'uuid';
 
 import { refreshHostingAuth } from './hostingAuth';
+import { checkOtherShips } from './shipAlerts';
 
 const logger = createDevLogger('backgroundSync', true);
 
@@ -235,7 +237,12 @@ export function initializeBackgroundSync() {
       }
 
       try {
-        return await performSync();
+        // A background launch before first unlock has no selected database.
+        if (getShipDirectory()?.active === 'locked') {
+          return BackgroundTask.BackgroundTaskResult.Success;
+        }
+        const [result] = await Promise.all([performSync(), checkOtherShips()]);
+        return result;
       } catch (err) {
         logger.trackError('Failed background task', {
           error: err instanceof Error ? err : undefined,

@@ -1,3 +1,5 @@
+import { useLoginBack } from '../../hooks/useLoginBack';
+import { checkShipLogin } from '@tloncorp/app/lib/shipProfiles';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { getLandscapeAuthCookie } from '@tloncorp/api';
 import {
@@ -36,6 +38,7 @@ type FormData = {
 };
 
 export const ShipLoginScreen = ({ navigation }: Props) => {
+  const loginBack = useLoginBack(navigation);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formattedShipUrl, setFormattedShipUrl] = useState<
     string | undefined
@@ -93,8 +96,9 @@ export const ShipLoginScreen = ({ navigation }: Props) => {
         accessCode.trim()
       );
       if (authCookie) {
-        await setFinishingSelfHostedLogin(true);
         const shipId = getShipFromCookie(authCookie);
+        checkShipLogin(shipId, 'self');
+        await setFinishingSelfHostedLogin(true);
 
         navigation.navigate('SetTelemetry');
 
@@ -146,9 +150,12 @@ export const ShipLoginScreen = ({ navigation }: Props) => {
         backgroundColor="$background"
         title="Connect Ship"
         loadingSubtitle={isSubmitting ? 'Loading…' : null}
-        backAction={() => navigation.goBack()}
+        backAction={loginBack}
         rightControls={
-          <ScreenHeader.TextButton disabled={!isValid} onPress={onSubmit}>
+          <ScreenHeader.TextButton
+            disabled={!isValid || isSubmitting}
+            onPress={onSubmit}
+          >
             Connect
           </ScreenHeader.TextButton>
         }

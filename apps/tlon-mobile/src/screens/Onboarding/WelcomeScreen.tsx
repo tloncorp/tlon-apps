@@ -1,3 +1,5 @@
+import { RECAPTCHA_SITE_KEY } from '@tloncorp/app/constants';
+import { shipProfiles } from '@tloncorp/app/lib/shipProfiles';
 import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useLureMetadata } from '@tloncorp/app/contexts/branch';
@@ -40,6 +42,7 @@ export const WelcomeScreen = ({ navigation }: Props) => {
   const isFocused = useIsFocused();
   const [screenHeight, setScreenHeight] = useState(0);
   const [actionsHeight, setActionsHeight] = useState(0);
+  const manualLogin = !!shipProfiles && !RECAPTCHA_SITE_KEY;
   const [open, setOpen] = useState(false);
   const [signupOpen, setSignupOpen] = useState(false);
   const { isAuthenticated } = useShip();
@@ -147,7 +150,13 @@ export const WelcomeScreen = ({ navigation }: Props) => {
       >
         <YStack gap={4} paddingHorizontal="$2xl" width={'100%'}>
           <YStack gap="$2xl">
-            {lureMeta ? (
+            {manualLogin ? (
+              <OnboardingButton
+                onPress={() => navigation.navigate('TlonLoginLegacy')}
+                label="Sign in with Tlon Hosting"
+                testID="log-in-with-password"
+              />
+            ) : lureMeta ? (
               <Pressable
                 borderRadius="$2xl"
                 pressStyle={{
@@ -184,7 +193,9 @@ export const WelcomeScreen = ({ navigation }: Props) => {
               pressStyle={{
                 backgroundColor: '$transparent',
               }}
-              onPress={() => setOpen(true)}
+              onPress={() =>
+                manualLogin ? navigation.navigate('ShipLogin') : setOpen(true)
+              }
             >
               <TlonText.Text
                 fontSize={17}
@@ -192,7 +203,9 @@ export const WelcomeScreen = ({ navigation }: Props) => {
                 letterSpacing={-0.2}
                 color="$primaryText"
               >
-                Have an account? Log in
+                {manualLogin
+                  ? 'Connect a self-hosted ship'
+                  : 'Have an account? Log in'}
               </TlonText.Text>
             </Pressable>
           </XStack>

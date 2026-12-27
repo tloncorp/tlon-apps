@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { Alert } from 'react-native';
 import { View, isWeb } from 'tamagui';
 
+import { useShipSwitcher } from '../../contexts/shipSwitcher';
 import { useContactName } from './ContactNameV2';
 import { ScreenHeader } from './ScreenHeader';
 import {
@@ -135,16 +136,23 @@ function useSettingsSections(
     onPromptFilesPressed,
   } = props;
 
+  const switcher = useShipSwitcher();
   return useMemo(() => {
     const handleLogoutPressed = () => {
-      Alert.alert('Log out from Sato', 'Are you sure you want to log out?', [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Log out now',
-          style: 'destructive',
-          onPress: onLogoutPressed,
-        },
-      ]);
+      Alert.alert(
+        switcher?.ship ? `Log out of ${switcher.ship}?` : 'Log out from Sato',
+        switcher
+          ? 'This removes this ship’s login, local history and drafts from this device. Other ships stay signed in.'
+          : 'Are you sure you want to log out?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Log out now',
+            style: 'destructive',
+            onPress: onLogoutPressed,
+          },
+        ]
+      );
     };
 
     const profileRows: SettingsRowModel[] = [];
@@ -169,6 +177,16 @@ function useSettingsSections(
           : undefined,
         isFocused: focusedRouteName === 'UserProfile',
         testID: 'SettingsProfileRow',
+      });
+    }
+    if (switcher) {
+      profileRows.push({
+        key: 'switch-ship',
+        title: 'Switch or add a ship',
+        subtitle: switcher.ship,
+        leading: { kind: 'icon', icon: 'Contacts' },
+        onPress: switcher.open,
+        testID: 'SettingsShips',
       });
     }
     if (props.onInvitePressed) {
@@ -366,6 +384,7 @@ function useSettingsSections(
 
     return sections.filter((section) => section.rows.length > 0);
   }, [
+    switcher,
     botEnabled,
     botSections,
     focusedRouteName,

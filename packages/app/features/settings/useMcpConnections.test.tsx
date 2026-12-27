@@ -8,6 +8,8 @@ import { useMcpConnections } from './useMcpConnections';
 
 const mocks = vi.hoisted(() => ({
   platform: { OS: 'ios' },
+  initialURL: vi.fn(async () => null),
+  switched: false,
   appStateListeners: new Set<(state: string) => void>(),
   urlListeners: new Set<(event: { url: string }) => void>(),
   onEvent: vi.fn(),
@@ -37,10 +39,13 @@ vi.mock('../../constants', () => ({
   MCP_OAUTH_COMPLETION_PATH: 'mcp-oauth/complete',
 }));
 vi.mock('./openOAuthUrl', () => ({ openOAuthUrl: vi.fn() }));
+vi.mock('../../lib/shipProfiles', () => ({
+  getShipDirectory: () => ({ switched: mocks.switched }),
+}));
 vi.mock('react-native', () => ({
   Platform: mocks.platform,
   Linking: {
-    getInitialURL: async () => null,
+    getInitialURL: mocks.initialURL,
     addEventListener: (
       _event: string,
       listener: (event: { url: string }) => void
@@ -75,11 +80,21 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   mocks.platform.OS = 'ios';
+  mocks.switched = false;
 });
 afterEach(() => {
   if (tree) act(() => tree.unmount());
   expect(mocks.urlListeners.size).toBe(0);
   vi.unstubAllGlobals();
+});
+
+it('does not replay an OAuth launch from the previous ship', async () => {
+  mocks.switched = true;
+  await act(async () => {
+    tree = create(<Harness />);
+  });
+  expect(mocks.initialURL).not.toHaveBeenCalled();
+  expect(mocks.onEvent).not.toHaveBeenCalled();
 });
 
 it.each(['ios', 'android'])(

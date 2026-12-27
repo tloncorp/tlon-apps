@@ -5,6 +5,7 @@ import {
   isGroupDmChannelId,
 } from '@tloncorp/api/client/apiUtils';
 import { getCurrentUserId } from '@tloncorp/api/client/urbit';
+import { getShipDirectory } from '@tloncorp/app/lib/shipProfiles';
 import {
   connectNotifications,
   presentContactMatchNotification,
@@ -196,6 +197,8 @@ export default function useNotificationListener() {
 
   const notificationResponse = useLastNotificationResponse();
   useEffect(() => {
+    // ShipSwitcherProvider handles these even before authentication.
+    if (notificationResponse && getShipDirectory()?.separateAlerts) return;
     if (deskOk && notificationResponse != null) {
       try {
         const data = payloadFromNotification(notificationResponse.notification);
@@ -257,7 +260,7 @@ export default function useNotificationListener() {
   // race the response-clearing in the routing effect and drop a cold-start
   // tap. Best-effort: a throw here (incl. an uninitialized client) is swallowed.
   useEffect(() => {
-    if (notificationResponse == null) {
+    if (notificationResponse == null || getShipDirectory()?.separateAlerts) {
       return;
     }
     try {

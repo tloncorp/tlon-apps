@@ -1,6 +1,14 @@
 package io.tlon.landscape
 
+import android.graphics.Color
 import android.os.Build
+import android.os.SystemClock
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
 import android.os.Bundle
 import android.content.Intent
 import android.util.Log
@@ -15,6 +23,7 @@ import expo.modules.ReactActivityDelegateWrapper
 import expo.modules.constants.ConstantsService
 import io.branch.rnbranch.RNBranchModule
 import io.tlon.landscape.notifications.NotificationPresentationState
+import io.tlon.landscape.notifications.ShipAlerts
 import org.json.JSONObject
 
 class MainActivity : ReactActivity() {
@@ -24,12 +33,47 @@ class MainActivity : ReactActivity() {
     private val initLock = Any()
   }
 
+  // This view belongs to the Activity so it survives the React host handoff.
+  // Never leave a tappable frame of the outgoing account over the new one.
+  private var switchCover: View? = null
+  private var switchStarted = 0L
+
+  fun beginShipSwitch(title: String, dark: Boolean) {
+    finishShipSwitch()
+    switchStarted = SystemClock.elapsedRealtime()
+    val cover = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      gravity = Gravity.CENTER
+      isClickable = true
+      setBackgroundColor(if (dark) Color.rgb(20, 20, 20) else Color.WHITE)
+      addView(ProgressBar(this@MainActivity))
+      addView(TextView(this@MainActivity).apply {
+        text = title
+        textSize = 19f
+        gravity = Gravity.CENTER
+        setTextColor(if (dark) Color.WHITE else Color.BLACK)
+        setPadding(0, (16 * resources.displayMetrics.density).toInt(), 0, 0)
+      })
+    }
+    switchCover = cover
+    addContentView(cover, ViewGroup.LayoutParams(-1, -1))
+    cover.postDelayed({ if (switchCover === cover) finishShipSwitch() }, 5000)
+  }
+
+  fun finishShipSwitch() {
+    val cover = switchCover ?: return
+    switchCover = null
+    (cover.parent as? ViewGroup)?.removeView(cover)
+    Log.i("ShipSwitch", "React handoff: ${SystemClock.elapsedRealtime() - switchStarted}ms")
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     // Set the theme to AppTheme BEFORE onCreate to support
     // coloring the background, status bar, and navigation bar.
     // This is required for expo-splash-screen.
     setTheme(R.style.AppTheme)
     super.onCreate(null)
+    ShipAlerts.handleTap(this, intent)
     ensurePostHogInitialized()
     captureLifecycleEvent("App Created")
   }
@@ -48,6 +92,7 @@ class MainActivity : ReactActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    ShipAlerts.handleTap(this, intent)
     captureLifecycleEvent("App New Intent")
     RNBranchModule.onNewIntent(intent)
   }

@@ -12,6 +12,7 @@ import {
   ensureDbReadyForBackgroundSync,
 } from '@tloncorp/app/lib/nativeDb';
 import { discoverContactsAndNotify } from '@tloncorp/app/lib/notifications';
+import { getShipDirectory } from '@tloncorp/app/lib/shipProfiles';
 import { createDevLogger, syncSince } from '@tloncorp/shared';
 import { storage, type ShipInfo } from '@tloncorp/shared/db';
 import * as TaskManager from 'expo-task-manager';
@@ -21,6 +22,10 @@ import {
   initializeBackgroundSync,
 } from '../lib/backgroundSync';
 import { refreshHostingAuth } from '../lib/hostingAuth';
+
+jest.mock('@tloncorp/app/lib/shipProfiles', () => ({
+  getShipDirectory: jest.fn(),
+}));
 
 jest.mock('@tloncorp/app/hooks/useConfigureUrbitClient', () => ({
   configureUrbitClient: jest.fn(),
@@ -94,6 +99,15 @@ describe('background sync session ownership', () => {
   });
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  it('does not open a database while the ship Keychain is locked', async () => {
+    jest
+      .mocked(getShipDirectory)
+      .mockReturnValueOnce({ active: 'locked', profiles: [] });
+    expect(await runTask()).toBe('success');
+    expect(ensureDbReadyForBackgroundSync).not.toHaveBeenCalled();
+    expect(syncSince).not.toHaveBeenCalled();
   });
 
   it.each([

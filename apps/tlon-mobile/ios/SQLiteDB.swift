@@ -56,6 +56,8 @@ struct SQLiteDB {
 
 extension SQLiteDB {
     static func openApplicationDatabase() -> SQLiteDB? {
+        // Existing Siri identifiers contain a channel ID but no ship.
+        guard !ShipAlertRouting.separate else { return nil }
         // This behavior is partially defined in op-sqlite, and partially configured in Tlon app code:
         // https://github.com/OP-Engineering/op-sqlite/blob/cf5509d02d70460987ee48565dcea06d5b1436e7/cpp/libsql/bridge.cpp#L34
         // https://github.com/tloncorp/tlon-apps/blob/97bdb35a6a1745c5c208200ae9364f498715a064/packages/app/lib/nativeDb.ts#L22
