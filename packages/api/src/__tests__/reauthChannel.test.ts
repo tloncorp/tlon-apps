@@ -1068,6 +1068,70 @@ describe('channel identity mismatch', () => {
 });
 
 describe('seamlessReset', () => {
+  function rejectFirstTwoStreams() {
+    vi.useFakeTimers();
+    const streams: string[] = [];
+    const writes: [string, string][] = [];
+    const fetch = vi.fn(async (url: unknown, options?: RequestInit) => {
+      if (String(url).endsWith('/~/name')) return new Response('~zod');
+      if (options?.method === 'POST')
+        return new Response(null, { status: 204 });
+      if (options?.method === 'PUT') {
+        writes.push([String(url), JSON.parse(String(options.body))[0].action]);
+        return new Response(null, { status: 204 });
+      }
+      streams.push(String(url));
+      if (streams.length <= 2) return new Response(null, { status: 406 });
+      return new Response(new ReadableStream());
+    });
+    const client = new Urbit(
+      'http://example.test',
+      undefined,
+      undefined,
+      fetch
+    );
+    internalConfigureClient({ shipName: '~zod', shipUrl: client.url, client });
+    const original = `${client.url}/~/channel/${client.channelId}`;
+    const subscribed = client.subscribe({ app: 'a', path: '/watch' });
+    const poke = client.poke({ app: 'a', mark: 'm', json: {} }).catch((e) => e);
+    return { client, original, subscribed, poke, streams, writes };
+  }
+
+  test('a 406 rotates the stream, replays only watches and backs off on another 406', async () => {
+    const { client, original, subscribed, poke, streams, writes } =
+      rejectFirstTwoStreams();
+    await vi.advanceTimersByTimeAsync(0);
+    const replacement = `${client.url}/~/channel/${client.channelId}`;
+    expect(replacement).not.toBe(original);
+    expect(streams).toEqual([original, replacement]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(streams).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const healthy = `${client.url}/~/channel/${client.channelId}`;
+    expect(healthy).not.toBe(replacement);
+    expect(streams).toEqual([original, replacement, healthy]);
+    expect(writes).toEqual([
+      [original, 'subscribe'],
+      [original, 'poke'],
+      [replacement, 'subscribe'],
+      [healthy, 'subscribe'],
+    ]);
+    expect(await poke).toBeInstanceOf(ReapError);
+    await expect(subscribed).resolves.toBe(1);
+  });
+
+  test('closing during 406 backoff cancels the pending rotation', async () => {
+    const { client, streams, subscribed } = rejectFirstTwoStreams();
+    await vi.advanceTimersByTimeAsync(0);
+    const channel = client.channelId;
+    const closed = expect(subscribed).rejects.toBeInstanceOf(ReapError);
+    await client.delete();
+    await closed;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.channelId).toBe(channel);
+    expect(streams).toHaveLength(2);
+  });
+
   test('a stale subscribe PUT failing after a reset leaves the new subscription alone', async () => {
     let rejectStale!: (err: unknown) => void;
     const fetch = vi
@@ -1159,16 +1223,28 @@ describe('seamlessReset', () => {
     await expect(opening).rejects.toBeInstanceOf(ReapError);
   });
 
-  test('a noun PUT failure carries the status', async () => {
-    const fetch = vi.fn(async () => new Response('forbidden', { status: 403 }));
-    const urbit = new Urbit('http://example.test', undefined, undefined, fetch);
-    urbit.nodeId = '~zod';
+  test('a standalone noun opens in JSON and preserves the JAM PUT failure status', async () => {
+    vi.useFakeTimers();
+    const puts: string[] = [];
+    const client = new Urbit(
+      'http://example.test',
+      undefined,
+      undefined,
+      async (url, options) => {
+        if (String(url).endsWith('/~/name')) return new Response('~ten');
+        if (options?.method === 'POST')
+          return new Response(null, { status: 204 });
+        if (options?.method !== 'PUT')
+          return new Response(new ReadableStream());
+        puts.push(String(options.body));
+        return new Response(null, { status: puts.length === 1 ? 204 : 403 });
+      }
+    );
+    internalConfigureClient({ shipName: '~ten', shipUrl: client.url, client });
     await expect(
-      (urbit as any).sendNounsToChannel(
-        { id: 1, action: 'poke', app: 'a', mark: 'm' },
-        new Atom(0n)
-      )
+      client.pokeNoun({ app: 'a', mark: 'm', noun: new Atom(0n) })
     ).rejects.toMatchObject({ name: 'ChannelPutError', status: 403 });
+    expect(puts).toEqual(['[]', expect.stringMatching(/^0w/)]);
   });
 });
 
