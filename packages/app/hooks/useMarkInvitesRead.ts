@@ -3,13 +3,15 @@ import { createDevLogger } from '@tloncorp/shared';
 import * as store from '@tloncorp/shared/store';
 import { useEffect } from 'react';
 
+import { startForegroundTimeout } from '../lib/foregroundTimeout';
 import type { SectionedChatData } from './useFilteredChats';
 
 const logger = createDevLogger('useMarkInvitesRead', false);
 
 /**
- * Marks workspace invitations read once the list has shown one for a second.
- * One the list's filter leaves out, or behind a hidden list, stays unread.
+ * Marks workspace invitations read once the list has shown one for a second,
+ * with the app in the foreground. One the list's filter leaves out, or behind
+ * a hidden list, stays unread.
  */
 export function useMarkInvitesRead({
   displayData,
@@ -18,16 +20,20 @@ export function useMarkInvitesRead({
   displayData: SectionedChatData;
   isVisible: boolean;
 }) {
-  const showsInvites =
-    isVisible &&
-    displayData.some((section) =>
-      section.data.some((chat) => chat.type === 'group' && chat.isPending)
-    );
+  // Names the invitations on show, so another one arriving starts again.
+  const shownInvites = isVisible
+    ? displayData
+        .flatMap((section) => section.data)
+        .filter((chat) => chat.type === 'group' && chat.group.haveInvite)
+        .map((chat) => chat.id)
+        .sort()
+        .join()
+    : '';
   useEffect(() => {
-    if (!showsInvites) {
+    if (!shownInvites) {
       return;
     }
-    const timeout = setTimeout(() => {
+    const timeout = startForegroundTimeout(1000, () => {
       store.syncQueue.add(
         'markInvitesRead',
         { priority: store.SyncPriority.Medium },
@@ -38,7 +44,7 @@ export function useMarkInvitesRead({
           );
         }
       );
-    }, 1000);
-    return () => clearTimeout(timeout);
-  }, [showsInvites]);
+    });
+    return timeout.cancel;
+  }, [shownInvites]);
 }
