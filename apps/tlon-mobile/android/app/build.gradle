@@ -4,6 +4,10 @@ apply plugin: "com.facebook.react"
 apply plugin: "com.google.gms.google-services"
 apply plugin: "com.google.firebase.crashlytics"
 
+// A directly installed development APK must not load a published JS bundle
+// with a different session/storage contract.
+def standaloneShipPreview = findProperty("standaloneShipPreview") == "true"
+
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
 
 // monorepo root; contains `packages/`, `apps/`, etc
@@ -169,6 +173,7 @@ android {
 
     namespace "io.tlon.landscape"
     defaultConfig {
+        manifestPlaceholders["expoUpdatesEnabled"] = "true"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         compileSdk rootProject.ext.compileSdkVersion
@@ -203,7 +208,7 @@ android {
             // Caution! In production, you need to generate your own keystore file.
             // see https://reactnative.dev/docs/signed-apk-android.
             signingConfig signingConfigs.debug
-            manifestPlaceholders["crashlyticsAutoCollectionEnabled"] = "true"
+            manifestPlaceholders["crashlyticsAutoCollectionEnabled"] = standaloneShipPreview ? "false" : "true"
             shrinkResources (findProperty('android.enableShrinkResourcesInReleaseBuilds')?.toBoolean() ?: false)
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
@@ -219,7 +224,8 @@ android {
                 // Nothing wires the upload into assemble/bundle, so a build has to ask
                 // for :app:uploadCrashlyticsSymbolFile<Variant> by name — see the
                 // Android gradleCommand entries in eas.json.
-                nativeSymbolUploadEnabled true
+                nativeSymbolUploadEnabled !standaloneShipPreview
+                mappingFileUploadEnabled !standaloneShipPreview
             }
         }
         releaseDebuggable {
@@ -249,6 +255,10 @@ android {
         preview {
             dimension "profile"
             applicationId "io.tlon.groups.preview"
+            if (standaloneShipPreview) {
+                manifestPlaceholders["expoUpdatesEnabled"] = "false"
+                versionNameSuffix "-multiship.1"
+            }
         }
     }
 }
