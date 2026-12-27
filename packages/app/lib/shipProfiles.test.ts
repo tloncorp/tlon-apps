@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { checkShipLogin, type ShipDirectory } from './shipProfiles';
+import {
+  canRegisterPush,
+  checkShipLogin,
+  type ShipDirectory,
+} from './shipProfiles';
 
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
 
@@ -13,6 +17,17 @@ const directory: ShipDirectory = {
 };
 
 describe('ship login rules', () => {
+  it('keeps push registration with its owner through a switch and an add', () => {
+    expect(canRegisterPush()).toBe(true);
+    expect(canRegisterPush({ ...directory, owner: '1', active: '1' })).toBe(
+      true
+    );
+    expect(canRegisterPush({ ...directory, owner: '1', active: '2' })).toBe(
+      false
+    );
+    expect(canRegisterPush({ ...directory, adding: 'hosted' })).toBe(false);
+  });
+
   it('permits additional independent self-hosted ships', () => {
     expect(() =>
       checkShipLogin('~bud', 'self', { ...directory, adding: 'self' })

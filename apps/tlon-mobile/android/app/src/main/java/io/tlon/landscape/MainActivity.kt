@@ -23,6 +23,7 @@ import expo.modules.ReactActivityDelegateWrapper
 import expo.modules.constants.ConstantsService
 import io.branch.rnbranch.RNBranchModule
 import io.tlon.landscape.notifications.NotificationPresentationState
+import io.tlon.landscape.notifications.ShipAlerts
 import org.json.JSONObject
 
 class MainActivity : ReactActivity() {
@@ -72,6 +73,7 @@ class MainActivity : ReactActivity() {
     // This is required for expo-splash-screen.
     setTheme(R.style.AppTheme)
     super.onCreate(null)
+    ShipAlerts.handleTap(this, intent)
     ensurePostHogInitialized()
     captureLifecycleEvent("App Created")
   }
@@ -90,6 +92,7 @@ class MainActivity : ReactActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    ShipAlerts.handleTap(this, intent)
     captureLifecycleEvent("App New Intent")
     RNBranchModule.onNewIntent(intent)
   }

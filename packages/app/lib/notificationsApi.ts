@@ -3,6 +3,7 @@ import { createDevLogger } from '@tloncorp/shared';
 import { Platform } from 'react-native';
 
 import { NOTIFY_PROVIDER, NOTIFY_SERVICE } from '../constants';
+import { canRegisterPush, shipProfiles } from './shipProfiles';
 
 const logger = createDevLogger('notificationsApi', true);
 
@@ -19,6 +20,7 @@ const logger = createDevLogger('notificationsApi', true);
 export const PUSH_CAPABILITIES: string[] = [];
 
 export const connectNotifyProvider = async (address: string) => {
+  if (!canRegisterPush()) return;
   await pokeRequest(base.notifyClientAction)({
     'connect-provider-with-binding': {
       who: NOTIFY_PROVIDER,
@@ -28,8 +30,8 @@ export const connectNotifyProvider = async (address: string) => {
       caps: PUSH_CAPABILITIES,
     },
   });
+  shipProfiles?.notePushRegistration();
   logger.trackEvent('Registered push notifications token with provider', {
-    address,
     provider: NOTIFY_PROVIDER,
     service: NOTIFY_SERVICE,
     caps: PUSH_CAPABILITIES,

@@ -15,6 +15,8 @@ import com.posthog.PostHog
 import com.posthog.android.PostHogAndroid
 import com.posthog.android.PostHogAndroidConfig
 import io.tlon.landscape.storage.SecureStorage
+import io.tlon.landscape.storage.ShipProfiles
+import io.tlon.landscape.notifications.ShipAlerts
 import org.json.JSONObject
 import expo.modules.constants.ConstantsService
 import io.tlon.landscape.notifications.DismissSourceMissing
@@ -90,6 +92,10 @@ class TalkMessagingService : FirebaseMessagingService() {
      * @param remoteMessage Object representing the message received from Firebase Cloud Messaging.
      */
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
+            if (ShipProfiles.separateAlerts()) {
+                ShipAlerts.push(this, remoteMessage.data["action"])
+                return
+            }
             // Check if message contains a data payload.
             if (remoteMessage.data.isNotEmpty()) {
                 val data = remoteMessage.data
@@ -164,6 +170,7 @@ class TalkMessagingService : FirebaseMessagingService() {
         exception: NotificationException,
         originalPayload: RemoteMessage
     ) {
+        if (ShipProfiles.separateAlerts()) return
         val uid = exception.uid
         val id = UvParser.getIntCompatibleFromUv(uid)
         // Check permissions

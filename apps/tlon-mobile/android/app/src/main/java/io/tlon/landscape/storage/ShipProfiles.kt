@@ -17,8 +17,13 @@ internal object ShipProfiles {
     private const val RETURN_TO = "beforeAddingShip"
     private const val RETIRED = "retiredProfile"
     private const val OWNER = "notificationOwner"
+    private const val BOUND = "registeredPushOwner"
+    private const val SEPARATE_ALERTS = "hasHadMultipleShips"
     private val prefs get() = SecureStorage.sharedPreferences
     private fun sessionKey(id: String) = "login.$id"
+    private fun checked(id: String) = "checked.$id"
+    private fun count(id: String) = "count.$id"
+    private fun pending(id: String) = "pending.$id"
 
     // Compare by reference. Even returning to the same ship creates a new lease.
     class Activation(val id: String, val switched: Boolean = false) {
@@ -33,6 +38,11 @@ internal object ShipProfiles {
 
     fun initialize() {
         current = load(prefs.getString(ACTIVE, null) ?: ORIGINAL)
+        if (directory().size > 1) {
+            prefs.edit().putBoolean(SEPARATE_ALERTS, true)
+                .putString(OWNER, pushOwner(directory())).apply()
+        }
+        if (separateAlerts()) SecureStorage.clear()
     }
 
     private fun login(info: JSONObject): ShipLogin? {
@@ -48,12 +58,67 @@ internal object ShipProfiles {
     }
 
     val owner: String? get() = prefs.getString(OWNER, null)
+    val profileCount: Int get() = directory().size
+    private val bound: String? get() = prefs.getString(BOUND, null)
+
+    // Hosting can pause an inactive node. Give it the single push binding
+    // instead of polling it. For all-self setups the first ship keeps push.
+    private fun pushOwner(entries: List<JSONObject>): String? =
+        (entries.find { it.getString("authType") == "hosted" } ?: entries.firstOrNull())?.getString("id")
+
+    // An old provider may deliver delayed messages after logout. Never go
+    // back to trusting unaddressed rich payloads after a change of identity.
+    @JvmStatic
+    fun separateAlerts(): Boolean = prefs.getBoolean(SEPARATE_ALERTS, false) || prefs.contains(ADDING)
+
+    @Synchronized
+    fun registered(activation: Activation) {
+        if (activation === current && activation.id == owner) {
+            prefs.edit().putString(BOUND, activation.id).apply()
+        }
+    }
+
+    class AlertTarget(val id: String, val login: ShipLogin, val activation: Activation)
+
+    @Synchronized
+    fun alertTargets(background: Boolean): List<AlertTarget> {
+        val entries = directory()
+        if (entries.size < 2) return emptyList()
+        return entries.mapNotNull { entry ->
+            val id = entry.getString("id")
+            if (entry.getString("authType") != "self" || (!background && current.id == id) ||
+                (owner == id && bound == id)) return@mapNotNull null
+            val credentials = session(id)?.let { login(JSONObject(it)) } ?: return@mapNotNull null
+            AlertTarget(id, credentials, current)
+        }
+    }
+
+    @Synchronized
+    fun updateActivity(target: AlertTarget, newest: Long, total: Int, background: Boolean,
+                       deliver: (Boolean) -> Unit) {
+        val id = target.id
+        if (current !== target.activation || (!background && current.id == id) ||
+            (owner == id && bound == id) || session(id) == null) return
+        val before = prefs.getLong(checked(id), System.currentTimeMillis())
+        val oldCount = prefs.getInt(count(id), -1)
+        val alert = total > 0 && newest > before && total > oldCount
+        val editor = prefs.edit().putLong(checked(id), maxOf(before, newest)).putInt(count(id), total)
+        if (alert || total == 0) {
+            editor.putBoolean(pending(id), alert)
+            deliver(alert)
+        }
+        editor.apply()
+    }
 
     @Synchronized
     fun snapshot(): String = JSONObject()
         .put("active", current.id)
         .put("switched", current.switched)
-        .put("profiles", JSONArray(directory()))
+        .put("profiles", JSONArray(directory().map {
+            it.put("hasActivity", prefs.getBoolean(pending(it.getString("id")), false))
+        }))
+        .put("separateAlerts", separateAlerts())
+        .put("pushRegistered", owner != null && owner == bound)
         .put("adding", prefs.getString(ADDING, null))
         .put("returnTo", prefs.getString(RETURN_TO, null))
         .put("owner", owner)
@@ -88,7 +153,10 @@ internal object ShipProfiles {
             if (authType == "hosted" && entries.any { it.getString("authType") == "hosted" }) return false
             val item = JSONObject().put("id", id).put("ship", ship).put("authType", authType)
             editor.putString(DIRECTORY, JSONArray(entries + item).toString()).remove(ADDING).remove(RETURN_TO)
-            if (owner == null) editor.putString(OWNER, id)
+            if (entries.isNotEmpty()) editor.putBoolean(SEPARATE_ALERTS, true)
+            val nextOwner = pushOwner(entries + item)
+            if (owner != nextOwner) editor.putString(OWNER, nextOwner).remove(BOUND)
+            editor.putLong(checked(id), System.currentTimeMillis())
         }
         activation.login = credentials
         editor.putString(sessionKey(id), raw).apply()
@@ -122,9 +190,15 @@ internal object ShipProfiles {
         if (remove) {
             editor.remove(sessionKey(id)).putString(RETIRED, id)
             editor.putString(DIRECTORY, JSONArray(remaining).toString())
-            if (owner == id) editor.putString(OWNER, remaining.firstOrNull()?.getString("id"))
+            editor.remove(checked(id)).remove(count(id)).remove(pending(id))
+            if (owner == id) editor.putString(OWNER, pushOwner(remaining)).remove(BOUND)
+            if (entries.any { it.getString("id") == id }) editor.putBoolean(SEPARATE_ALERTS, true)
+        } else {
+            editor.putLong(checked(id), System.currentTimeMillis()).remove(count(id))
         }
+        editor.remove(pending(nextId))
         if (!editor.putString(ACTIVE, nextId).commit()) return false
+        SecureStorage.clear()
         activation.login = null
         current = load(nextId, switched = true)
         return true

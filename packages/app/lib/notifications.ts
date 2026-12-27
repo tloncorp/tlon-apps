@@ -16,6 +16,7 @@ import { Linking, Platform } from 'react-native';
 
 import { AppStatus, useAppStatusChange } from '../hooks/useAppStatusChange';
 import { connectNotifyProvider } from './notificationsApi';
+import { canRegisterPush, getShipDirectory } from './shipProfiles';
 
 const logger = createDevLogger('notifications', true);
 
@@ -178,11 +179,11 @@ export const requestNotificationToken = async () => {
 
   // Get device push token
   const { data: token } = await Notifications.getDevicePushTokenAsync();
-  console.debug('Received push notifications token:', token);
   return token as string;
 };
 
 export const connectNotifications = async () => {
+  if (!canRegisterPush()) return false;
   let token: string | undefined;
   try {
     token = await requestNotificationToken();
@@ -239,6 +240,8 @@ const channelIdFromNotification = (notif: Notifications.Notification) => {
  * We should move to a serverside badge + dismiss notification system, and remove this.
  */
 async function updatePresentedNotifications() {
+  // Multi-ship alerts don't belong to the active channel database.
+  if (getShipDirectory()?.separateAlerts) return;
   if (store.getSession()?.channelStatus !== 'active') {
     // If the session is not active, we can't be sure that our "fully-read"
     // status is up-to-date - e.g. we may have messages that we've received

@@ -6,6 +6,7 @@ export type SavedShip = {
   id: string;
   ship: string;
   authType: ShipLoginType;
+  hasActivity?: boolean;
 };
 
 export type ShipDirectory = {
@@ -13,6 +14,8 @@ export type ShipDirectory = {
   profiles: SavedShip[];
   adding?: ShipLoginType;
   owner?: string;
+  pushRegistered?: boolean;
+  separateAlerts?: boolean;
   returnTo?: string;
   switched?: boolean;
 };
@@ -26,6 +29,9 @@ interface ShipProfilesSpec extends TurboModule {
     dark: boolean
   ): Promise<void>;
   finishSwitch(): void;
+  consumeAlertTap(): boolean;
+  notePushRegistration(): void;
+  checkActivity(notifiedPath: string, allowedPath: string): Promise<void>;
 }
 
 export const shipProfiles =
@@ -35,6 +41,14 @@ export const shipProfiles =
 
 export function getShipDirectory(): ShipDirectory | undefined {
   return shipProfiles ? JSON.parse(shipProfiles.getSnapshot()) : undefined;
+}
+
+// A single FCM address must not follow the foreground ship. Registering it
+// with another ship can replace the provider's existing binding.
+export function canRegisterPush(directory = getShipDirectory()) {
+  if (!directory) return true;
+  if (directory.adding) return false;
+  return !directory.owner || directory.active === directory.owner;
 }
 
 export function checkShipLogin(

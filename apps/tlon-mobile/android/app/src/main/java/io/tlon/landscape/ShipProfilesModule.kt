@@ -6,11 +6,18 @@ import io.tlon.landscape.notifications.NotificationPresentationState
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import io.tlon.landscape.storage.ShipProfiles
+import io.tlon.landscape.notifications.ShipAlerts
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class ShipProfilesModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     // Immutable for the life of this bridge. Do not re-read the active selector
     // from an async completion, which may belong to an outgoing runtime.
     private val activation = ShipProfiles.current
+    private val checks = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {
         ShipProfiles.cleanRetiredDatabase(context)
@@ -30,6 +37,31 @@ class ShipProfilesModule(context: ReactApplicationContext) : ReactContextBaseJav
     @ReactMethod(isBlockingSynchronousMethod = true)
     fun setSession(value: String): Boolean = ShipProfiles.save(activation, value)
 
+    @ReactMethod(isBlockingSynchronousMethod = true)
+    fun consumeAlertTap(): Boolean = activation === ShipProfiles.current && ShipAlerts.consumeTap()
+
+    @ReactMethod
+    fun notePushRegistration() = ShipProfiles.registered(activation)
+
+    @ReactMethod
+    fun checkActivity(notifiedPath: String, allowedPath: String, promise: Promise) {
+        checks.launch {
+            try {
+                if (activation === ShipProfiles.current) {
+                    ShipAlerts.check(reactApplicationContext, notifiedPath, allowedPath)
+                }
+                promise.resolve(null)
+            } catch (_: Exception) {
+                promise.reject("E_CHECK", "Could not check other ships.")
+            }
+        }
+    }
+
+    override fun invalidate() {
+        checks.cancel()
+        super.invalidate()
+    }
+
     @ReactMethod
     fun select(target: String, adding: String?, remove: Boolean, dark: Boolean, promise: Promise) {
         val activity = reactApplicationContext.currentActivity as? MainActivity
@@ -44,6 +76,7 @@ class ShipProfilesModule(context: ReactApplicationContext) : ReactContextBaseJav
             else -> login?.cookie?.name?.removePrefix("urbauth-") ?: "Your ships"
         }
         NotificationPresentationState.setActiveChannelId(null)
+        ShipAlerts.onSelection(reactApplicationContext, activation.id, adding != null, remove)
         activity.runOnUiThread {
             activity.beginShipSwitch(title, dark)
             promise.resolve(null)
