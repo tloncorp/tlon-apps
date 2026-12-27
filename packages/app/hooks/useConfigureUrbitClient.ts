@@ -171,14 +171,8 @@ export function configureUrbitClient({
     onChannelStatusChange: sync.handleChannelStatusChange,
     getCode: async () => {
       clientLogger.log('Client getting access code');
-      // use stored access code to reauth if we have it
-      const accessCode = await db.nodeAccessCode.getValue();
-      if (accessCode) {
-        clientLogger.trackEvent('Recovered Auth Code from Storage');
-        return accessCode;
-      }
-
-      // if missing and they're hosted, try to fetch it
+      // Only Hosting persists an access code. Never return it to an
+      // independently configured self-hosted origin, even during migration.
       if (authType === 'self') {
         const message = 'Self hosted user has no stored access code';
         clientLogger.trackEvent(AnalyticsEvent.AuthFailedToGetCode, {
@@ -186,6 +180,12 @@ export function configureUrbitClient({
           context: message,
         });
         throw new Error(message);
+      }
+
+      const accessCode = await db.nodeAccessCode.getValue();
+      if (accessCode) {
+        clientLogger.trackEvent('Recovered Auth Code from Storage');
+        return accessCode;
       }
 
       if (!ship) {
