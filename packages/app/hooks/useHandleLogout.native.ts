@@ -9,6 +9,8 @@ import { useBranch } from '../contexts/branch';
 import { useShip } from '../contexts/ship';
 import { resetUploadQueue } from '../features/buckets/bucketUploadQueue';
 import { resetBotSettingsDraft } from '../features/settings/bot/useBotSettingsDraft';
+import { changeShip } from '../lib/changeShip.native';
+import { shipProfiles } from '../lib/shipProfiles';
 import { cancelNodeResumeNudge } from '../lib/notifications';
 import { resetNavigationRestored } from '../navigation/navigationRestore';
 import { useClearTelemetryConfig } from './useTelemetry';
@@ -38,7 +40,7 @@ export function useHandleLogout({ resetDb }: { resetDb: () => void }) {
     clearDeepLink();
     trackEvent(AnalyticsEvent.LogoutCompleted);
     clearTelemetry();
-    clearSessionStorageItems();
+    if (!shipProfiles) clearSessionStorageItems();
     store.updateSession(null);
     store.clearSyncStartLock();
     cancelNodeResumeNudge();
@@ -46,6 +48,10 @@ export function useHandleLogout({ resetDb }: { resetDb: () => void }) {
     resetNavigationRestored();
     // Queued Bucket uploads belong to this account; the next must not run them.
     resetUploadQueue();
+    if (shipProfiles) {
+      await changeShip({ remove: true });
+      return;
+    }
     if (!resetDb) {
       logger.trackError('could not reset db on logout');
       return;

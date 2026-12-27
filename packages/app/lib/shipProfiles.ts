@@ -1,0 +1,69 @@
+import { Platform, type TurboModule, TurboModuleRegistry } from 'react-native';
+
+export type ShipLoginType = 'self' | 'hosted';
+
+export type SavedShip = {
+  id: string;
+  ship: string;
+  authType: ShipLoginType;
+};
+
+export type ShipDirectory = {
+  active: string;
+  profiles: SavedShip[];
+  adding?: ShipLoginType;
+  owner?: string;
+  returnTo?: string;
+  switched?: boolean;
+};
+
+interface ShipProfilesSpec extends TurboModule {
+  getSnapshot(): string;
+  select(
+    target: string,
+    adding: ShipLoginType | null,
+    remove: boolean,
+    dark: boolean
+  ): Promise<void>;
+  finishSwitch(): void;
+}
+
+export const shipProfiles =
+  Platform.OS === 'android'
+    ? TurboModuleRegistry.get<ShipProfilesSpec>('ShipProfiles')
+    : null;
+
+export function getShipDirectory(): ShipDirectory | undefined {
+  return shipProfiles ? JSON.parse(shipProfiles.getSnapshot()) : undefined;
+}
+
+export function checkShipLogin(
+  ship: string,
+  type: ShipLoginType,
+  directory = getShipDirectory()
+) {
+  if (!directory) return;
+  const name = ship.replace(/^~/, '');
+  const current = directory.profiles.find(
+    (entry) => entry.id === directory.active
+  );
+  if (current && (current.ship !== name || current.authType !== type)) {
+    throw new Error('Sign out of this ship before replacing its login.');
+  }
+  if (directory.adding && directory.adding !== type) {
+    throw new Error('Return to your ships to choose another sign-in method.');
+  }
+  for (const entry of directory.profiles) {
+    if (entry.id === directory.active) continue;
+    if (entry.ship === name) {
+      throw new Error(
+        `~${name} is already signed in. Select it from your ships.`
+      );
+    }
+    if (entry.authType === 'hosted' && type === 'hosted') {
+      throw new Error(
+        'Only one Tlon Hosting login is supported on this device.'
+      );
+    }
+  }
+}

@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { Platform, TurboModuleRegistry } from 'react-native';
 
+import { checkShipLogin } from '../lib/shipProfiles';
 import { cancelNodeResumeNudge } from '../lib/notifications';
 import { transformShipURL } from '../utils/string';
 import { UrbitModuleSpec } from '../utils/urbitModule';
@@ -117,6 +118,8 @@ export const ShipProvider = ({
         }
         return;
       }
+
+      checkShipLogin(ship, authType);
 
       // The passed shipUrl should already be normalized, but defensively ensure it is
       const normalizedShipUrl = transformShipURL(shipUrl);

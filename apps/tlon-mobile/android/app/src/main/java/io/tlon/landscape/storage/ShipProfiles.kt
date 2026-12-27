@@ -14,19 +14,20 @@ internal object ShipProfiles {
     private const val ACTIVE = "activeProfile"
     private const val DIRECTORY = "shipDirectory"
     private const val ADDING = "addingShip"
+    private const val RETURN_TO = "beforeAddingShip"
     private const val RETIRED = "retiredProfile"
     private const val OWNER = "notificationOwner"
     private val prefs get() = SecureStorage.sharedPreferences
     private fun sessionKey(id: String) = "login.$id"
 
     // Compare by reference. Even returning to the same ship creates a new lease.
-    class Activation(val id: String) {
+    class Activation(val id: String, val switched: Boolean = false) {
         @Volatile var login: ShipLogin? = null
     }
     @Volatile lateinit var current: Activation
         private set
 
-    private fun load(id: String) = Activation(id).also {
+    private fun load(id: String, switched: Boolean = false) = Activation(id, switched).also {
         it.login = session(id)?.let { raw -> login(JSONObject(raw)) }
     }
 
@@ -51,8 +52,10 @@ internal object ShipProfiles {
     @Synchronized
     fun snapshot(): String = JSONObject()
         .put("active", current.id)
+        .put("switched", current.switched)
         .put("profiles", JSONArray(directory()))
         .put("adding", prefs.getString(ADDING, null))
+        .put("returnTo", prefs.getString(RETURN_TO, null))
         .put("owner", owner)
         .toString()
 
@@ -84,7 +87,7 @@ internal object ShipProfiles {
             if (entries.any { it.getString("ship") == ship }) return false
             if (authType == "hosted" && entries.any { it.getString("authType") == "hosted" }) return false
             val item = JSONObject().put("id", id).put("ship", ship).put("authType", authType)
-            editor.putString(DIRECTORY, JSONArray(entries + item).toString()).remove(ADDING)
+            editor.putString(DIRECTORY, JSONArray(entries + item).toString()).remove(ADDING).remove(RETURN_TO)
             if (owner == null) editor.putString(OWNER, id)
         }
         activation.login = credentials
@@ -100,13 +103,13 @@ internal object ShipProfiles {
         val id = activation.id
         val entries = directory()
         val remaining = if (remove) entries.filterNot { it.getString("id") == id } else entries
-        val editor = prefs.edit().remove(ADDING)
+        val editor = prefs.edit().remove(ADDING).remove(RETURN_TO)
         val nextId = when {
             adding != null -> {
                 if (remove || entries.none { it.getString("id") == id }) return false
                 if (adding != "self" && adding != "hosted") return false
                 if (adding == "hosted" && entries.any { it.getString("authType") == "hosted" }) return false
-                editor.putString(ADDING, adding)
+                editor.putString(ADDING, adding).putString(RETURN_TO, id)
                 UUID.randomUUID().toString()
             }
             remove && remaining.isEmpty() -> UUID.randomUUID().toString()
@@ -123,7 +126,7 @@ internal object ShipProfiles {
         }
         if (!editor.putString(ACTIVE, nextId).commit()) return false
         activation.login = null
-        current = load(nextId)
+        current = load(nextId, switched = true)
         return true
     }
 
