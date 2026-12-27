@@ -1,3 +1,43 @@
+diff --git a/android/src/main/cpp/fabric/FabricComponentsRegistry.cpp b/android/src/main/cpp/fabric/FabricComponentsRegistry.cpp
+index 61a8f7fb5ec6c690a6bb19eccc2cc11239ee2793..ea373318685843de595be47a853249304e69f7c1 100644
+--- a/android/src/main/cpp/fabric/FabricComponentsRegistry.cpp
++++ b/android/src/main/cpp/fabric/FabricComponentsRegistry.cpp
+@@ -42,8 +42,8 @@
+   auto frontendConverterProvider = FrontendConverterProvider::instance();
+ 
+   for (size_t i = 0; i < size; ++i) {
+-    auto flavor = std::make_shared<std::string const>(componentNames->getElement(i)->toStdString());
+-    auto componentName = react::ComponentName{flavor->c_str()};
++    const auto name = componentNames->getElement(i)->toStdString();
++    std::shared_ptr<const std::string> flavor;
+ 
+     std::unordered_map<std::string, std::shared_ptr<FrontendConverter>> propMap;
+ 
+@@ -61,12 +61,20 @@
+     {
+       // Released before `add` below, which constructs descriptors that take the shared lock.
+       std::unique_lock lock(statePropMapMutex);
+-      statePropMap.insert_or_assign(
+-        flavor,
+-        propMap
+-      );
++      // RN's process-wide registry deduplicates by handle, which is the
++      // name pointer, not its text. Keep one immutable name per Expo view
++      // across React hosts. Otherwise every reload adds a new set of views
++      // to every surviving registry, including their raw props parsers.
++      static std::unordered_map<std::string, std::shared_ptr<const std::string>> flavors;
++      auto &entry = flavors[name];
++      if (!entry) {
++        entry = std::make_shared<const std::string>(name);
++      }
++      flavor = entry;
++      statePropMap.insert_or_assign(flavor, std::move(propMap));
+     }
+ 
++    auto componentName = react::ComponentName{flavor->c_str()};
+     providerRegistry->add(react::ComponentDescriptorProvider{
+       reinterpret_cast<react::ComponentHandle>(componentName),
+       componentName,
 diff --git a/android/src/main/java/expo/modules/kotlin/AppContext.kt b/android/src/main/java/expo/modules/kotlin/AppContext.kt
 index eec38de858ec307cbec442dd12540018396c1ee2..c11e9011f86e4de8ce4bbfcf2c1d2ebd98359675 100644
 --- a/android/src/main/java/expo/modules/kotlin/AppContext.kt
