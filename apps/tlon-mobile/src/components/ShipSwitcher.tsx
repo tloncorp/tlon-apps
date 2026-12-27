@@ -23,6 +23,7 @@ import {
   DeviceEventEmitter,
   Keyboard,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -69,10 +70,10 @@ export function ShipSwitcherProvider({ children }: { children: ReactNode }) {
   }, [isLoading]);
 
   useEffect(() => {
-    if (!shipProfiles || isLoading) return;
+    if (!shipProfiles?.consumeAlertTap || isLoading) return;
     const handleTap = () => {
       if (
-        shipProfiles?.consumeAlertTap() &&
+        shipProfiles?.consumeAlertTap?.() &&
         getShipDirectory()?.profiles.length
       )
         open();
@@ -308,9 +309,10 @@ function ShipPicker({
           </ScrollView>
           {directory.profiles.length > 1 && (
             <Text style={[styles.caption, secondary]}>
-              {directory.pushRegistered
-                ? 'Other ships are checked periodically when Android allows.'
-                : 'Push isn’t registered yet. Self-hosted ships are checked periodically when Android allows.'}
+              {!directory.pushRegistered && 'Push isn’t registered yet. '}
+              {directory.pushRegistered ? 'Other' : 'Self-hosted'} ships are
+              checked periodically when{' '}
+              {Platform.OS === 'ios' ? 'iOS' : 'Android'} allows.
             </Text>
           )}
           <View style={[styles.actions, divider]}>

@@ -6,7 +6,7 @@ export interface NativeProfileStore {
   setSession(value: string): boolean;
 }
 
-// Android keeps the ship credential in the same encrypted transaction as the
+// Native keeps the ship credential in the same encrypted transaction as the
 // account directory. Migrate the old AsyncStorage record only after it has
 // been accepted. An interrupted migration can safely run again.
 export function profileSessionStorage(

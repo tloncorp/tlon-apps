@@ -30,8 +30,7 @@ class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {
     // passes a link that cold-starts the app to Branch.
     RNBranch.initSession(launchOptions: launchOptions, isReferrable: true)
 
-    // Setup cookie storage forwarding
-    HTTPCookieStorage.shared.forwardChanges(to: HTTPCookieStorage.forDefaultAppGroup())
+    ShipCookies.configure()
 
     // Setup shortcuts
     ShortcutsManager.setup()

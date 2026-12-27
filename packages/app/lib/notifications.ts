@@ -46,7 +46,8 @@ export function initializeNotifications(
           shouldShowBanner: !shouldSuppress,
           shouldShowList: !shouldSuppress,
           shouldPlaySound: false,
-          shouldSetBadge: !shouldSuppress,
+          shouldSetBadge:
+            !shouldSuppress && !getShipDirectory()?.separateAlerts,
         };
       },
     });

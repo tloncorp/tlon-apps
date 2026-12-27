@@ -58,7 +58,7 @@ beforeEach(() => {
   };
 });
 
-describe('switching Android runtimes', () => {
+describe('switching native runtimes', () => {
   it('allows a single handoff and never runs sign-out cleanup on a switch', async () => {
     const { changeShip } = await import('./changeShip.native');
     await Promise.all([

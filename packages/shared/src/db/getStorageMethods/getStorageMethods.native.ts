@@ -13,8 +13,9 @@ export const getStorageMethods: GetStorageMethods = ({ isSecure, key }) => {
     return activeProfile.scope({
       getItem: SecureStore.getItemAsync,
       setItem: async (key: string, value: string) => {
-        // iOS migration for keychainAccessible (expo/expo#23924). A runtime
-        // switch must not interrupt an Android write between delete and set.
+        // Legacy clients used delete/set for the iOS accessibility migration.
+        // The bundled SecureStore updates accessibility in place. Never leave
+        // a window where a runtime switch can interrupt a credential write.
         if (!profiles) {
           try {
             await SecureStore.deleteItemAsync(key);

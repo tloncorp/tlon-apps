@@ -17,6 +17,8 @@ import { ENABLED_LOGGERS } from '@tloncorp/app/constants';
 // Setup custom dev menu items
 import '@tloncorp/app/lib/devMenuItems';
 import { initializeNotifications } from '@tloncorp/app/lib/notifications';
+import { shipProfiles } from '@tloncorp/app/lib/shipProfiles';
+import { initializePolyfills } from '@tloncorp/app/platform/polyfills';
 import { setStorage } from '@tloncorp/app/ui';
 import { addCustomEnabledLoggers, useDebugStore } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
@@ -52,8 +54,8 @@ screensFeatureFlags.experiment.androidResetScreenShadowStateOnOrientationChangeE
   return Number(this);
 };
 
-// Modifies fetch to support server sent events which
-// are required for Urbit client subscriptions
+// Background tasks can run before the first client hook mounts.
+initializePolyfills();
 addCustomEnabledLoggers(ENABLED_LOGGERS);
 setStorage(db.activeProfile.scope(AsyncStorage));
 
@@ -88,7 +90,7 @@ function useJsHeartbeat(enabled: boolean) {
 
     const subscription = AppState.addEventListener('change', (nextAppState) => {
       if (
-        appStateRef.current.match(/inactive|background/) &&
+        appStateRef.current?.match(/inactive|background/) &&
         nextAppState === 'active'
       ) {
         signalJsReady();
@@ -104,7 +106,13 @@ function MainInner() {
   const { dbInitError, isDbReady } = useDbReady();
 
   if (dbInitError) {
+    shipProfiles?.finishSwitch();
     throw dbInitError;
+  }
+  if (db.activeProfile.id === 'locked') {
+    throw new Error(
+      'Could not read saved ships. Unlock your phone and reopen the app.'
+    );
   }
 
   useEffect(() => {

@@ -13,7 +13,7 @@ import {
 } from 'react';
 import { Platform, TurboModuleRegistry } from 'react-native';
 
-import { checkShipLogin } from '../lib/shipProfiles';
+import { checkShipLogin, shipProfiles } from '../lib/shipProfiles';
 import { cancelNodeResumeNudge } from '../lib/notifications';
 import { transformShipURL } from '../utils/string';
 import { UrbitModuleSpec } from '../utils/urbitModule';
@@ -132,7 +132,15 @@ export const ShipProvider = ({
         splashSequenceMode,
       };
 
-      // Save to React Native stoage
+      // StorageItem queues its writes. On iOS the first request can start
+      // before the queue drains, so install the checked credential first.
+      if (
+        Platform.OS === 'ios' &&
+        shipProfiles &&
+        !shipProfiles.setSession(JSON.stringify(nextShipInfo))
+      ) {
+        throw new Error('Could not save the login for this ship.');
+      }
       storage.shipInfo.setValue(nextShipInfo);
 
       // Save context state

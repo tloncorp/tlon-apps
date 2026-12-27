@@ -24,7 +24,7 @@ function fixture(id: string, accept = true) {
   return { session, storage, original, current: () => current };
 }
 
-describe('Android session migration', () => {
+describe('native session migration', () => {
   it('adopts the legacy session, preferring an already migrated record on retry', async () => {
     const { session, storage, original, current } = fixture('legacy');
     expect(await session.getItem('store')).toBe(original);

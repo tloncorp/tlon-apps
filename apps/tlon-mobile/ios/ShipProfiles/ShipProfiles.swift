@@ -29,6 +29,7 @@ final class ShipProfiles: NSObject {
 
     @objc func setSession(_ session: String) -> NSNumber {
         guard let activation, let store = Self.store else { return false }
+        if session == state?.selected?.session { return true }
         do {
             try store.update(activation) { try $0.save(session, now: Self.now) }
             return true

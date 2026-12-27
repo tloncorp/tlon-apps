@@ -22,6 +22,8 @@ export type ShipDirectory = {
 
 interface ShipProfilesSpec extends TurboModule {
   getSnapshot(): string;
+  setSession(value: string): boolean;
+  cookieForURL?(url: string): string;
   refreshCookie(ship: string, url: string, cookie: string): boolean;
   select(
     target: string,
@@ -30,13 +32,13 @@ interface ShipProfilesSpec extends TurboModule {
     dark: boolean
   ): Promise<void>;
   finishSwitch(): void;
-  consumeAlertTap(): boolean;
+  consumeAlertTap?(): boolean;
   notePushRegistration(): void;
   checkActivity(notifiedPath: string, allowedPath: string): Promise<void>;
 }
 
 export const shipProfiles =
-  Platform.OS === 'android'
+  Platform.OS === 'android' || Platform.OS === 'ios'
     ? TurboModuleRegistry.get<ShipProfilesSpec>('ShipProfiles')
     : null;
 
@@ -44,11 +46,11 @@ export function getShipDirectory(): ShipDirectory | undefined {
   return shipProfiles ? JSON.parse(shipProfiles.getSnapshot()) : undefined;
 }
 
-// A single FCM address must not follow the foreground ship. Registering it
+// A single FCM or APNs address must not follow the foreground ship. Registering it
 // with another ship can replace the provider's existing binding.
 export function canRegisterPush(directory = getShipDirectory()) {
   if (!directory) return true;
-  if (directory.adding) return false;
+  if (directory.adding || directory.active === 'locked') return false;
   return !directory.owner || directory.active === directory.owner;
 }
 

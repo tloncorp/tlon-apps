@@ -1,7 +1,7 @@
 import { expect, it, jest } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { config, themes } from '@tloncorp/ui/config';
-import { StyleSheet, Text } from 'react-native';
+import { Platform, StyleSheet, Text } from 'react-native';
 import { TamaguiProvider } from 'tamagui';
 
 import { ShipRecovery, ShipSwitcherProvider } from '../components/ShipSwitcher';
@@ -42,6 +42,8 @@ it.each(['gruvbox', 'dracula', 'light'] as const)(
 
     expect(textColor('Switch ships')).toBe(theme.positiveActionText);
     fireEvent.press(screen.getByText('Switch ships'));
+    const os = Platform.OS === 'ios' ? 'iOS' : 'Android';
+    expect(screen.getByText(new RegExp('when ' + os + ' allows'))).toBeTruthy();
     expect(
       StyleSheet.flatten(screen.getByTestId('ShipPicker').props.style)
     ).toMatchObject({

@@ -8,7 +8,7 @@ type ProfileModule = TurboModule & NativeProfileStore;
 // Evaluated exactly once per React runtime, including headless background work.
 // A late write cannot follow a mutable pointer into the next ship's store.
 export const profiles =
-  Platform.OS === 'android'
+  Platform.OS === 'android' || Platform.OS === 'ios'
     ? TurboModuleRegistry.get<ProfileModule>('ShipProfiles')
     : null;
 
