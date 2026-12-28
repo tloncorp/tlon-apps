@@ -4,16 +4,26 @@ import { ThreadResponseBodyError } from '../http-api';
 import type { Group } from '../types/models';
 import {
   createGroup,
+  revokeGroupMemberInvites,
   subscribeGroups,
   toGroupsUpdate,
   updateGroupMeta,
 } from './groupsApi';
-import { scry, subscribe, thread, trackedPoke } from './urbit';
+import {
+  getCurrentUserId,
+  poke,
+  scry,
+  subscribe,
+  thread,
+  trackedPoke,
+} from './urbit';
 
 vi.mock('./urbit', async () => {
   const actual = await vi.importActual<typeof import('./urbit')>('./urbit');
   return {
     ...actual,
+    getCurrentUserId: vi.fn(),
+    poke: vi.fn(),
     scry: vi.fn(),
     thread: vi.fn(),
     subscribe: vi.fn(),
@@ -36,6 +46,64 @@ const group: Group = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+const invitation = { groupId: '~zod/private', contactIds: ['~ten'] };
+
+test('hosts still revoke by removing the pending seat', async () => {
+  vi.mocked(getCurrentUserId).mockReturnValue('~zod');
+  await revokeGroupMemberInvites(invitation);
+  expect(scryMock).not.toHaveBeenCalled();
+  expect(vi.mocked(poke).mock.calls[0][0].json).toEqual({
+    group: {
+      flag: invitation.groupId,
+      'a-group': {
+        entry: { pending: { ships: ['~ten'], 'a-pending': { del: null } } },
+      },
+    },
+  });
+});
+
+test.each([{ forever: null }, { personal: '~bud' }, undefined])(
+  'a non-host cannot revoke a shared, unrelated or missing token (%j)',
+  async (scheme) => {
+    vi.mocked(getCurrentUserId).mockReturnValue('~bus');
+    scryMock.mockResolvedValueOnce({
+      admissions: {
+        invited: { '~ten': { token: '0v1' } },
+        tokens: scheme ? { '0v1': { scheme } } : {},
+      },
+    });
+
+    await expect(revokeGroupMemberInvites(invitation)).rejects.toThrow(
+      'No personal invitation'
+    );
+    expect(poke).not.toHaveBeenCalled();
+    expect(trackedPokeMock).not.toHaveBeenCalled();
+  }
+);
+
+test('an admin waits for the matching token deletion from the right group', async () => {
+  vi.mocked(getCurrentUserId).mockReturnValue('~bus');
+  scryMock.mockResolvedValueOnce({
+    admissions: {
+      invited: { '~ten': { token: '0v1' } },
+      tokens: { '0v1': { scheme: { personal: '~ten' } } },
+    },
+  });
+  await revokeGroupMemberInvites(invitation);
+  const [request, , matches] = trackedPokeMock.mock.calls[0];
+  expect(request.redactPayload).toBe(true);
+  expect(request.json.group['a-group']).toEqual({
+    entry: { token: { del: '0v1' } },
+  });
+  const deleted = (flag: string, token: string) => ({
+    flag,
+    'r-group': { entry: { token: { del: { token } } } },
+  });
+  expect(matches(deleted(invitation.groupId, '0v2'))).toBe(false);
+  expect(matches(deleted('~zod/other', '0v1'))).toBe(false);
+  expect(matches(deleted(invitation.groupId, '0v1'))).toBe(true);
 });
 
 test('createGroup does not recover when the thread times out before headers', async () => {

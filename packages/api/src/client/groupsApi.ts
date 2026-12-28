@@ -26,8 +26,10 @@ import {
 } from './requests';
 import {
   BadResponseError,
+  getClientGeneration,
   getCurrentUserId,
   getDeskCountsAllSeats,
+  getDeskServesRosterPages,
 } from './urbit';
 
 const logger = createDevLogger('groupsApi', false);
@@ -144,13 +146,64 @@ export function inviteGroupMembers({
   );
 }
 
-export function revokeGroupMemberInvites({
+export async function revokeGroupMemberInvites({
   groupId,
   contactIds,
 }: {
   groupId: string;
   contactIds: string[];
 }) {
+  // Deleting a pending seat revokes only invitations sent by the host.
+  // Other admins hold their own outgoing invitations. Read the tokens only
+  // when revoking, and never invalidate a link shared with other people.
+  if (parseGroupId(groupId).host !== getCurrentUserId()) {
+    const generation = getClientGeneration();
+    const { admissions } = getDeskServesRosterPages()
+      ? await scryRequest(groups.uiGroupLight)<ub.GroupV11>({ groupId })
+      : await scryRequest(groups.uiGroup)<ub.GroupV11>({ groupId });
+    if (generation !== getClientGeneration()) {
+      throw new Error('Account changed.');
+    }
+    const tokens = contactIds.map((ship) => {
+      const token = admissions.invited[ship]?.token;
+      const scheme = token && admissions.tokens[token]?.scheme;
+      if (
+        !token ||
+        !scheme ||
+        !('personal' in scheme) ||
+        scheme.personal !== ship
+      ) {
+        throw new Error('No personal invitation to revoke.');
+      }
+      return token;
+    });
+
+    await Promise.all(
+      tokens.map((token) =>
+        trackedPokeRequest(groups.action, groups.updates)<ub.GroupResponse>(
+          groupAction({
+            group: {
+              flag: groupId,
+              'a-group': { entry: { token: { del: token } } },
+            },
+          }),
+          {},
+          (event) => {
+            if (!('r-group' in event) || event.flag !== groupId) return false;
+            const change = event['r-group'];
+            return (
+              'entry' in change &&
+              'token' in change.entry &&
+              'del' in change.entry.token &&
+              change.entry.token.del.token === token
+            );
+          },
+          { tag: 'revokeGroupMemberInvites', redactPayload: true }
+        )
+      )
+    );
+    return;
+  }
   return pokeRequest(groups.action)(
     groupAction({
       group: {
