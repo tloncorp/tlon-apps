@@ -5,6 +5,7 @@ import { expect, test } from 'vitest';
 import { combineSearchHits, type SearchFilters } from '../store/searchResults';
 import { getClient, setupDatabaseTestSuite } from '../test/helpers';
 import {
+  canReadChannelReference,
   getChats,
   getGroup,
   getThreadPosts,
@@ -104,6 +105,7 @@ test('a joined admin keeps a restricted channel until the group revokes admin au
     });
   const visible = async (allowed: boolean) => {
     const expected = allowed ? [channelId] : [];
+    expect(await canReadChannelReference(channelId)).toBe(allowed);
     const directory = await getSearchDirectory(viewer);
     expect(directory.rooms.map((room) => room.id)).toEqual(expected);
     const workspace = await getGroup({ id: groupId });
@@ -165,6 +167,9 @@ test('a role downgrade hides the cached channel and its last post in both sideba
   const queryKey = ['live', groupId];
   const verify = async (allowed: boolean) => {
     const visible = allowed ? [archive, channelId] : [channelId];
+    expect(await canReadChannelReference(archive)).toBe(allowed);
+    expect(await canReadChannelReference(channelId)).toBe(true);
+    expect(await canReadChannelReference('chat/~bus/unseen')).toBe(true);
     const directory = await getSearchDirectory(viewer);
     expect(directory.rooms.map((c) => c.id).sort()).toEqual(visible);
     const group = await getGroup({ id: groupId, queryKey });

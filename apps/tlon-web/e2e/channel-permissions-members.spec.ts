@@ -75,21 +75,6 @@ async function openGeneralAsMember(zodPage: Page, tenPage: Page) {
   return message;
 }
 
-async function changeGeneralAccess(
-  zodPage: Page,
-  level: 'Can view' | 'No access'
-) {
-  await helpers.openGroupSettings(zodPage);
-  await zodPage.getByTestId('GroupChannels').click();
-  await zodPage
-    .getByTestId(/^ChannelItem-General-/)
-    .getByTestId('EditChannelButton')
-    .click();
-  await zodPage.getByTestId('ChannelPrivacy').click();
-  await helpers.setAccessLevel(zodPage, 'Everyone', level);
-  await zodPage.getByTestId('ChannelPrivacySaveButton').click();
-}
-
 test('revoking read access hides an open channel and its thread', async ({
   zodPage,
   tenPage,
@@ -98,7 +83,7 @@ test('revoking read access hides an open channel and its thread', async ({
   const reply = 'A reply posted before read access was removed';
   await helpers.startThread(tenPage, message);
   await helpers.sendThreadReply(tenPage, reply);
-  await changeGeneralAccess(zodPage, 'No access');
+  await helpers.changeGeneralAccess(zodPage, 'No access');
 
   await expect(
     tenPage
@@ -114,7 +99,7 @@ test('message actions respect a change to read-only access', async ({
   tenPage,
 }) => {
   const message = await openGeneralAsMember(zodPage, tenPage);
-  await changeGeneralAccess(zodPage, 'Can view');
+  await helpers.changeGeneralAccess(zodPage, 'Can view');
   await expect(tenPage.getByTestId('read-only-notice-read-only')).toBeVisible({
     timeout: 15000,
   });

@@ -471,6 +471,25 @@ export const getUnjoinedGroupChannels = createReadQuery(
   channelJoinTables
 );
 
+// Unseen channels can still have public previews. A known restriction, on
+// the other hand, applies even to references cached in a different chat.
+export const canReadChannelReference = createReadQuery(
+  'canReadChannelReference',
+  async (channelId: string, ctx: QueryCtx) => {
+    const [channel] = await ctx.db
+      .select({
+        readable:
+          sql<boolean>`${canReadCachedChannel(ctx.db, getCurrentUserId())}`.mapWith(
+            Boolean
+          ),
+      })
+      .from($channels)
+      .where(eq($channels.id, channelId));
+    return channel?.readable ?? true;
+  },
+  channelJoinTables
+);
+
 export const getChannelJoinState = createReadQuery(
   'getChannelJoinState',
   async (channelId: string, ctx: QueryCtx) => {
