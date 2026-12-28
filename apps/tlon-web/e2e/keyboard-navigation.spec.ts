@@ -29,6 +29,10 @@ test('dialogs contain Tab, return focus and leave the profile draft alone', asyn
   await page.keyboard.press('Control+k');
   const search = page.getByRole('dialog', { name: 'Search conversations' });
   await expect(search.getByRole('textbox')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(search.getByRole('button', { name: 'Close' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(search.getByRole('textbox')).toBeFocused();
   await page.keyboard.type('search text');
   await page.keyboard.press('Escape');
   await expect(nickname).toBeFocused();
@@ -64,6 +68,7 @@ test('the last conversation and search hints fit in a short window', async ({
     await dialog.getByRole('textbox').fill('Match ');
     const rows = dialog.getByTestId(/^ChannelListItem-Match /);
     await expect(rows).toHaveCount(4);
+    await expect(dialog.getByRole('textbox')).toBeFocused();
     await expect(rows.first()).toBeInViewport({ ratio: 0.95 });
     for (let i = 0; i < 3; i++) {
       await page.keyboard.press('ArrowDown');

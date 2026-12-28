@@ -152,6 +152,7 @@ test('opening a workspace channel from the command palette shows the workspace s
   await expect(page.getByTestId('ChannelListItem-Palette Target')).toBeVisible({
     timeout: 5_000,
   });
+  await expect(paletteInput).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(paletteInput).not.toBeVisible();
 

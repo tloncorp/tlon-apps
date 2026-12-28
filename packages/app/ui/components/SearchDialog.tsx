@@ -24,32 +24,39 @@ export function SearchDialog({
           backgroundColor="rgba(0, 0, 0, 0.5)"
           testID={testID ? `${testID}Scrim` : undefined}
         />
-        <Dialog.Content
-          {...focus}
-          onKeyDown={(event: KeyboardEvent<HTMLElement> | KeyDownEvent) => {
-            if ('key' in event && event.key === 'Escape') {
-              event.preventDefault();
-              onOpenChange(false);
-            }
-          }}
-          testID={testID}
-          aria-describedby={undefined}
-          borderRadius="$l"
-          backgroundColor="$background"
-          padding="$l"
-          width="90%"
-          maxWidth={maxWidth}
-          maxHeight="92%"
-          gap="$l"
-          borderWidth="$2xs"
-          borderColor="$activeBorder"
-          overflow="hidden"
+        {/* Delayed autofocus can move from an already active input to Close
+            after typing starts, sending Enter to the wrong control. */}
+        <Dialog.FocusScope
+          focusOnIdle={false}
+          onMountAutoFocus={focus.onOpenAutoFocus}
+          onUnmountAutoFocus={focus.onCloseAutoFocus}
         >
-          <VisuallyHidden>
-            <Dialog.Title>{title}</Dialog.Title>
-          </VisuallyHidden>
-          {children}
-        </Dialog.Content>
+          <Dialog.Content
+            onKeyDown={(event: KeyboardEvent<HTMLElement> | KeyDownEvent) => {
+              if ('key' in event && event.key === 'Escape') {
+                event.preventDefault();
+                onOpenChange(false);
+              }
+            }}
+            testID={testID}
+            aria-describedby={undefined}
+            borderRadius="$l"
+            backgroundColor="$background"
+            padding="$l"
+            width="90%"
+            maxWidth={maxWidth}
+            maxHeight="92%"
+            gap="$l"
+            borderWidth="$2xs"
+            borderColor="$activeBorder"
+            overflow="hidden"
+          >
+            <VisuallyHidden>
+              <Dialog.Title>{title}</Dialog.Title>
+            </VisuallyHidden>
+            {children}
+          </Dialog.Content>
+        </Dialog.FocusScope>
       </Dialog.Portal>
     </Dialog>
   );
