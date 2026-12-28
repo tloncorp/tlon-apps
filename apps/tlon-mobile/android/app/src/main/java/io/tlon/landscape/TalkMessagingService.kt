@@ -90,17 +90,18 @@ class TalkMessagingService : FirebaseMessagingService() {
      * @param remoteMessage Object representing the message received from Firebase Cloud Messaging.
      */
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
-            // Check if message contains a data payload.
+            val owner = SecureStorage.getString(SecureStorage.SHIP_NAME_KEY) ?: return
             if (remoteMessage.data.isNotEmpty()) {
                 val data = remoteMessage.data
                 if (data["action"] == "notify") {
                     try {
                         data["uid"]?.let { uid ->
                             data["id"]?.let { id ->
-                                processNotificationBlocking(this, uid, id)
+                                processNotificationBlocking(this, uid, id, owner)
                             }
                         }
                     } catch (e: NotificationException) {
+                        if (SecureStorage.getString(SecureStorage.SHIP_NAME_KEY) != owner) return
                         NotificationLogger.logError(e)
                         showFallbackNotification(this, e, remoteMessage)
                     }

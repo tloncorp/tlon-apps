@@ -23,13 +23,17 @@ import io.tlon.landscape.utils.UvParser
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.util.Date
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
 
 object NotificationMessagesCache {
     private const val MAX_CACHED_CONVERSATION_LENGTH = 15
-    private val cache = HashMap<String, Array<NotificationCompat.MessagingStyle.Message>>()
+    private val cache = ConcurrentHashMap<String, Array<NotificationCompat.MessagingStyle.Message>>()
+
+    @JvmStatic
+    fun clear() = cache.clear()
 
     fun getCachedConversation(groupingKey: String): Array<NotificationCompat.MessagingStyle.Message> =
         cache[groupingKey] ?: emptyArray()
@@ -108,7 +112,7 @@ private fun getNotificationId(identifier: String): Int {
     }
 }
 
-suspend fun processNotification(context: Context, uid: String, id: String) {
+private suspend fun processNotification(context: Context, uid: String, id: String, owner: String) {
     val api = TalkApi(context)
     var activityEvent: JSONObject? = null
 
@@ -138,6 +142,8 @@ suspend fun processNotification(context: Context, uid: String, id: String) {
         throw PreviewEmpty(uid, activityEventJSON)
     }
 
+    // Both the event and the preview can finish after a logout or switch.
+    if (SecureStorage.getString(SecureStorage.SHIP_NAME_KEY) != owner) return
     if (NotificationPresentationState.shouldSuppress(preview.groupingKey)) {
         Log.d(
             NOTIFICATION_MANAGER,
@@ -330,8 +336,8 @@ fun NotificationCompat.Builder.buildMessagingTappable(context: Context, id: Int,
     return builder
 }
 
-fun processNotificationBlocking(context: Context, uid: String, id: String) =
-    runBlocking { processNotification(context, uid, id) }
+fun processNotificationBlocking(context: Context, uid: String, id: String, owner: String) =
+    runBlocking { processNotification(context, uid, id, owner) }
 
 /**
  * Constructed only through the subclasses below: `message` and `uid` are both
