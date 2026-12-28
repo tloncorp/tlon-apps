@@ -1,11 +1,26 @@
-import type { TlawnHarnessPermissions } from '@tloncorp/api';
+import * as api from '@tloncorp/api';
 
-import { normalizeChannelRuleKey } from './helpers';
+import { type BotGroupMembership, normalizeChannelRuleKey } from './helpers';
 
-export const harnessPermissionsKey = (ship: string) =>
-  ['tlonbot', 'harness-permissions', ship] as const;
+export const channelPolicyKey = (ship: string) =>
+  ['tlonbot', 'channel-policy', ship] as const;
 
-export function indexHarnessChannels(policy: TlawnHarnessPermissions) {
+// The bot's profile may not be cached. Hosting routes chat settings by
+// the running bot's spec and reports an unavailable spec as a 200.
+export async function getChannelPolicy(ship: string) {
+  const info = await api.getTlawnBotInfo(ship);
+  if (!info.specAvailable || !info.enabled) return 'error' as const;
+  return info.disableOpenclaw ? api.getTlawnHarnessPermissions(ship) : null;
+}
+
+export function indexChannelPolicy(
+  policy: Awaited<ReturnType<typeof getChannelPolicy>>
+) {
+  if (policy === null || policy === 'error') return policy;
+  return indexHarnessChannels(policy);
+}
+
+export function indexHarnessChannels(policy: api.TlawnHarnessPermissions) {
   return {
     enabled: policy.enabled,
     response: policy.response,
@@ -34,8 +49,11 @@ export function harnessChannelLabel(
   policy: ChannelPolicy,
   key: string,
   hasRule: boolean,
-  hadRule: boolean
+  hadRule: boolean,
+  membership: BotGroupMembership = 'member'
 ) {
+  if (membership === 'departed') return 'Paused';
+  if (membership === 'not-member') return 'Not joined';
   if (policy === 'loading') return 'Checking…';
   if (policy === 'error') return 'Unavailable';
   if (!policy.enabled) return 'Replies disabled';

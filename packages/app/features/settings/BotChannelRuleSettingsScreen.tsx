@@ -381,7 +381,8 @@ export function BotChannelRuleSettingsScreen(props: Props) {
                     harness,
                     channelKey,
                     Boolean(rule),
-                    Boolean(baselineRule)
+                    Boolean(baselineRule),
+                    membership
                   )
                 : rule
                   ? 'Listening for prompts'

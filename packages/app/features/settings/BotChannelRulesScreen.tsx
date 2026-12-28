@@ -458,19 +458,15 @@ export function BotChannelRulesScreen(props: Props) {
             harness,
             channel.key,
             Boolean(rule),
-            Boolean(baselineDrafts[channel.key])
+            Boolean(baselineDrafts[channel.key]),
+            isUnknownGroup ? 'unknown' : membership
           );
         groupRows.push({
           key: channel.key,
           title: channel.label,
           subtitle:
             response && rule ? `${channel.key} · ${access}` : channel.key,
-          value:
-            isDeparted && rule
-              ? 'Paused'
-              : harness && membership === 'not-member'
-                ? 'Not joined'
-                : (response ?? (rule ? access : 'Off')),
+          value: response ?? (!rule ? 'Off' : isDeparted ? 'Paused' : access),
           pending: ruleChanged(rule, baselineDrafts[channel.key]),
           // Only block navigation when membership is truly unknown. A group
           // already resolved as a member stays editable even while the moon

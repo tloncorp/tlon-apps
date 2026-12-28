@@ -9,12 +9,14 @@ import * as api from '@tloncorp/api';
 import { desig, preSig } from '@tloncorp/api/lib/urbit';
 import { createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
-import { parseBotInfo } from '@tloncorp/shared/domain';
 import * as store from '@tloncorp/shared/store';
 import { useCallback, useMemo } from 'react';
 
-import { useContact } from '../../../ui/contexts/appDataContext';
-import { harnessPermissionsKey, indexHarnessChannels } from './harnessChannels';
+import {
+  channelPolicyKey,
+  getChannelPolicy,
+  indexChannelPolicy,
+} from './harnessChannels';
 import { useVaultLogins } from '../vault/useVaultLogins';
 import { useCurrentUserId } from '../../../hooks/useCurrentUser';
 import { useFullGroupRosters } from '../../../hooks/useFullGroupRosters';
@@ -213,23 +215,19 @@ export function useBotSettingsQueries() {
 
 export type BotSettingsQueries = ReturnType<typeof useBotSettingsQueries>;
 
-export function useHarnessChannelPolicy({ ship, moon }: BotSettingsQueries) {
+export function useHarnessChannelPolicy({ ship }: BotSettingsQueries) {
   const focused = useIsFocused();
-  const bot = useContact(moon ?? api.getBotUserIdForUser(ship));
-  const isHarness = parseBotInfo(bot?.botInfo)?.harness === 'harness';
-  const permissions = useQuery({
-    queryKey: harnessPermissionsKey(ship),
-    queryFn: () => api.getTlawnHarnessPermissions(ship),
-    select: indexHarnessChannels,
+  const policy = useQuery({
+    queryKey: channelPolicyKey(ship),
+    queryFn: () => getChannelPolicy(ship),
+    select: indexChannelPolicy,
     staleTime: 60 * 1000,
-    enabled: Boolean(ship) && isHarness && focused,
+    enabled: Boolean(ship) && focused,
     retry: false,
   });
 
-  if (!isHarness) return null;
-  if (permissions.isFetching) return 'loading';
-  if (permissions.isError) return 'error';
-  return permissions.data ?? 'loading';
+  if (policy.isError) return 'error';
+  return policy.data === undefined ? 'loading' : policy.data;
 }
 
 /**

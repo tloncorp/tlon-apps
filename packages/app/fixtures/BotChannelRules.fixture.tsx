@@ -19,7 +19,6 @@ import {
 import { mcpProviderQueryKeys } from '../lib/mcpProviders';
 import { RootStackParamList } from '../navigation/types';
 import { FixtureWrapper } from './FixtureWrapper';
-import { claimBotContact } from './fakeData';
 
 const SHIP = 'zod';
 const USER = '~zod';
@@ -55,23 +54,29 @@ const config = normalizeTlonbotConfig({
   },
 });
 
-const harnessBot = {
-  ...claimBotContact,
-  id: MOON,
-  botInfo: JSON.stringify({ v: 1, harness: 'harness', version: '1.0.0' }),
-};
-
-function seedBotQueries() {
-  queryClient.setQueryData<TlawnHarnessPermissions>(
-    ['tlonbot', 'harness-permissions', SHIP],
-    {
-      enabled: true,
-      response: 'mentions',
-      channels: [
-        { channel: 'chat/~zod/general', response: 'all', everyone: true },
-        { channel: 'chat/~zod/quiet', response: 'off', everyone: false },
-      ],
-    }
+function seedBotQueries(harness: boolean) {
+  queryClient.setQueryData<TlawnHarnessPermissions | null>(
+    ['tlonbot', 'channel-policy', SHIP],
+    harness
+      ? {
+          enabled: true,
+          response: 'mentions',
+          channels: [
+            { channel: 'chat/~zod/general', response: 'all', everyone: true },
+            { channel: 'chat/~zod/quiet', response: 'off', everyone: false },
+            {
+              channel: 'chat/~zod/plots',
+              response: 'mentions',
+              everyone: false,
+            },
+            {
+              channel: 'chat/~zod/seeds',
+              response: 'mentions',
+              everyone: true,
+            },
+          ],
+        }
+      : null
   );
   queryClient.setQueryData(['tlonbot', 'ready', SHIP], true);
   queryClient.setQueryData(
@@ -146,8 +151,9 @@ async function seedRoster(kicked: boolean) {
 
 function SeededBot({
   kicked,
+  harness,
   children,
-}: PropsWithChildren<{ kicked: boolean }>) {
+}: PropsWithChildren<{ kicked: boolean; harness: boolean }>) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -155,7 +161,7 @@ function SeededBot({
     const previousSession = store.getSession();
     window.our = USER;
     store.updateSession({ startTime: SESSION_START });
-    seedBotQueries();
+    seedBotQueries(harness);
     seedRoster(kicked).then(() => setReady(true));
     return () => {
       window.our = previousCurrentUserId;
@@ -165,7 +171,7 @@ function SeededBot({
         store.updateSession(null);
       }
     };
-  }, [kicked]);
+  }, [kicked, harness]);
 
   return ready ? <>{children}</> : null;
 }
@@ -181,12 +187,8 @@ function BotChannelRulesFixture({ harness = false }: { harness?: boolean }) {
   const { height } = useWindowDimensions();
 
   return (
-    <FixtureWrapper
-      fillWidth
-      fillHeight
-      contacts={harness ? [harnessBot] : undefined}
-    >
-      <SeededBot kicked={scenario === 'kicked from Garden'}>
+    <FixtureWrapper fillWidth fillHeight>
+      <SeededBot harness={harness} kicked={scenario === 'kicked from Garden'}>
         <View style={{ height }}>
           <Stack.Navigator screenOptions={{ headerShown: false }}>
             <Stack.Screen

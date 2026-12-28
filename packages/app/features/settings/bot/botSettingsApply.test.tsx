@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query';
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,11 +11,10 @@ import {
 import { useApplyBotSettings } from './useBotSettingsDraft';
 import type { BotSettingsQueries } from './useBotSettingsData';
 
+const queryClient = new QueryClient();
 const mocks = vi.hoisted(() => ({
   chat: vi.fn(),
   model: vi.fn(),
-  setQueryData: vi.fn(),
-  invalidateQueries: vi.fn(),
   setProviderConfig: vi.fn(),
 }));
 vi.mock('@tloncorp/api', async (importOriginal) => ({
@@ -26,10 +26,7 @@ vi.mock('./botSettingsTelemetry', () => ({
 }));
 vi.mock('./useBotSettingsData', () => ({
   useBotSettingsMutations: () => ({
-    queryClient: {
-      setQueryData: mocks.setQueryData,
-      invalidateQueries: mocks.invalidateQueries,
-    },
+    queryClient,
     setProviderConfig: mocks.setProviderConfig,
     savePrimaryModel: { mutateAsync: mocks.model },
   }),
@@ -79,6 +76,7 @@ async function mount(serverConfig = chatConfig) {
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.clearAllMocks();
+  queryClient.clear();
   resetBotSettingsDraft();
   useBotSettingsDraftStore
     .getState()
@@ -109,7 +107,16 @@ describe('bot settings apply', () => {
     expect(apply.hasChanges).toBe(false);
   });
 
-  it('refreshes the ship’s response policy after a channel rule save', async () => {
+  it('does not let a late policy read undo a channel rule save', async () => {
+    const queryKey = ['tlonbot', 'channel-policy', 'sampel-palnet'];
+    let resolve!: (value: string) => void;
+    const oldPolicy = new Promise<string>((done) => {
+      resolve = done;
+    });
+    const read = queryClient.prefetchQuery({
+      queryKey,
+      queryFn: () => oldPolicy,
+    });
     useBotSettingsDraftStore.getState().commitDraft((current) => ({
       ...current,
       chat: {
@@ -124,9 +131,9 @@ describe('bot settings apply', () => {
       await apply.applyChanges();
     });
     expect(apply.applyError).toBeNull();
-    expect(mocks.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: ['tlonbot', 'harness-permissions', 'sampel-palnet'],
-    });
+    resolve('old policy');
+    await read;
+    expect(queryClient.getQueryData(queryKey)).toBeUndefined();
   });
 
   it('forwards the server autoAcceptDmInvites value on an unrelated save', async () => {

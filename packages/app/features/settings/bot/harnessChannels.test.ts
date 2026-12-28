@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import * as api from '@tloncorp/api';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { harnessChannelLabel, indexHarnessChannels } from './harnessChannels';
+import {
+  getChannelPolicy,
+  harnessChannelLabel,
+  indexHarnessChannels,
+} from './harnessChannels';
 
 const key = 'chat/~zod/lobby';
 const policy = indexHarnessChannels({
@@ -13,6 +18,55 @@ const policy = indexHarnessChannels({
 });
 
 describe('Harness channel replies', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('distinguishes a missing spec from a confirmed OpenClaw bot', async () => {
+    vi.spyOn(api, 'getTlawnBotInfo')
+      .mockResolvedValueOnce({
+        specAvailable: false,
+        enabled: false,
+        disableOpenclaw: false,
+      })
+      .mockResolvedValueOnce({
+        specAvailable: true,
+        enabled: true,
+        disableOpenclaw: false,
+      })
+      .mockResolvedValueOnce({
+        specAvailable: true,
+        enabled: true,
+        disableOpenclaw: true,
+      });
+    const permissions = vi
+      .spyOn(api, 'getTlawnHarnessPermissions')
+      .mockResolvedValue({
+        enabled: true,
+        response: 'mentions',
+        channels: [],
+      });
+    await expect(getChannelPolicy('zod')).resolves.toBe('error');
+    await expect(getChannelPolicy('zod')).resolves.toBeNull();
+    expect(permissions).not.toHaveBeenCalled();
+    await expect(getChannelPolicy('zod')).resolves.toMatchObject({
+      response: 'mentions',
+    });
+    expect(permissions).toHaveBeenCalledWith('zod');
+  });
+
+  it('shows known departures and unjoined groups before inherited replies', () => {
+    expect(harnessChannelLabel(policy, key, false, false, 'departed')).toBe(
+      'Paused'
+    );
+    expect(harnessChannelLabel(policy, key, false, false, 'not-member')).toBe(
+      'Not joined'
+    );
+    expect(harnessChannelLabel(policy, key, false, false, 'unknown')).toBe(
+      'Default · Mentions'
+    );
+  });
+
   it('distinguishes two channels omitted by chat config', () => {
     expect(harnessChannelLabel(policy, key, false, false)).toBe(
       'Default · Mentions'
