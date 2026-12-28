@@ -1,3 +1,4 @@
+import { FocusScope } from '@tamagui/focus-scope';
 import {
   ActionSheetContext,
   Icon,
@@ -251,7 +252,7 @@ const ActionSheetComponent = ({
   // listen for escape key to close the sheet
   // this is helpful for e2e tests
   useEffect(() => {
-    if (Platform.OS === 'web' && mode !== 'dialog') {
+    if (Platform.OS === 'web' && mode === 'sheet') {
       const handleEscape = (event: KeyboardEvent) => {
         if (event.key === 'Escape') {
           onOpenChange(false);
@@ -286,6 +287,7 @@ const ActionSheetComponent = ({
       >
         {trigger ? <Popover.Trigger asChild>{trigger}</Popover.Trigger> : null}
         <Popover.Content
+          {...dialogFocus}
           {...desktopFlyoutContentProps}
           ref={labelPopover(title ?? 'Actions')}
           maxHeight={popoverMaxHeight}
@@ -439,17 +441,31 @@ const ActionSheetComponent = ({
     >
       <Sheet.Overlay transition="quick" />
       <Sheet.Frame pressStyle={{}}>
-        <Sheet.Handle />
-        <ActionSheetContext.Provider value={actionSheetContextValue}>
-          {forcedMode === 'popover' ? (
-            <ActionSheet.ScrollableContent>
-              <ActionSheet.ContentBlock>{children}</ActionSheet.ContentBlock>
-            </ActionSheet.ScrollableContent>
-          ) : (
-            children
-          )}
-        </ActionSheetContext.Provider>
-        {footerComponent && footerComponent({})}
+        {/* Sheet.Frame copies its props onto a decorative overflow cover. */}
+        <FocusScope enabled={open} loop trapped={open}>
+          <YStack
+            flexGrow={1}
+            flexShrink={1}
+            role="dialog"
+            aria-label={title ?? 'Actions'}
+            aria-modal={props.modal}
+            {...(!open && { inert: true, 'aria-hidden': true })}
+          >
+            <Sheet.Handle />
+            <ActionSheetContext.Provider value={actionSheetContextValue}>
+              {forcedMode === 'popover' ? (
+                <ActionSheet.ScrollableContent>
+                  <ActionSheet.ContentBlock>
+                    {children}
+                  </ActionSheet.ContentBlock>
+                </ActionSheet.ScrollableContent>
+              ) : (
+                children
+              )}
+            </ActionSheetContext.Provider>
+            {footerComponent && footerComponent({})}
+          </YStack>
+        </FocusScope>
       </Sheet.Frame>
     </Sheet>
   );
@@ -457,7 +473,7 @@ const ActionSheetComponent = ({
   return (
     <>
       {trigger}
-      {sheetContent}
+      {(useBottomSheet || hasOpened.current) && sheetContent}
     </>
   );
 };

@@ -547,7 +547,12 @@ function BucketRow({
         testID={`BucketsItem-${item.id}`}
       >
         <BucketItemIcon item={item} />
-        <ListItem.MainContent minWidth={0} height="auto" minHeight="$4xl">
+        <ListItem.MainContent
+          minWidth={0}
+          height="auto"
+          minHeight="$4xl"
+          gap="$xs"
+        >
           <ListItem.Title
             color="$primaryText"
             fontWeight="400"
@@ -585,7 +590,7 @@ function BucketRow({
           />
         ) : (
           <NotesActionMenu
-            key={presentationKey}
+            key={Platform.OS === 'web' ? undefined : presentationKey}
             groups={groups}
             header={{
               icon: item.kind === 'folder' ? 'Folder' : 'Attachment',
@@ -947,6 +952,7 @@ function BucketItemIcon({ item }: { item: BucketItem }) {
 
   return (
     <YStack
+      aria-hidden
       width="$4xl"
       height="$4xl"
       alignItems="center"
