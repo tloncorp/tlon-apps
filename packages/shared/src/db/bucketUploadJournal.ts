@@ -14,6 +14,8 @@ export type BucketUploadCheckpoint = {
   grantExpiresAt?: string;
   cancelRequestId?: string;
   retryAt?: number;
+  // Dismissal hides the row without forgetting an unresolved reservation.
+  dismissed?: boolean;
   // A transfer failure releases the reservation but keeps a retryable row.
   keepForRetry?: boolean;
 };
