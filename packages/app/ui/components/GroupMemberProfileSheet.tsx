@@ -1,3 +1,4 @@
+import { useToast } from '@tloncorp/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useGroupContext } from '../../hooks/useGroupContext';
@@ -18,6 +19,7 @@ export function GroupMemberProfileSheet({
   onPressGoToProfile?: (contactId: string) => void;
 }) {
   const currentUserId = useCurrentUserId();
+  const showToast = useToast();
   const currentUserIsAdmin = useIsAdmin(groupId, currentUserId);
   const {
     group,
@@ -111,7 +113,15 @@ export function GroupMemberProfileSheet({
       onPressKick={() => kickUser(selectedContact)}
       onPressBan={() => banUser(selectedContact)}
       onPressUnban={() => unbanUser(selectedContact)}
-      onPressRevokeInvite={() => revokeInvite(selectedContact)}
+      onPressRevokeInvite={async () => {
+        if ((await revokeInvite(selectedContact)) === false) {
+          showToast({
+            message:
+              'Could not confirm revocation. This invite may still work.',
+            duration: 4000,
+          });
+        }
+      }}
       onPressGoToProfile={
         onPressGoToProfile ? handlePressGoToProfile : undefined
       }
