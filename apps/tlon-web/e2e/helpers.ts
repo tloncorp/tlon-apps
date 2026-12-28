@@ -291,8 +291,8 @@ export async function leaveGroup(page: Page, groupName: string) {
 
 export async function openGroupOptionsSheet(page: Page) {
   const clicked = await clickFirstVisibleTestId(page, [
-    'GroupOptionsSheetTrigger',
     'GroupChannelsHeaderTrigger',
+    'GroupOptionsSheetTrigger',
   ]);
   if (!clicked) {
     throw new Error('Could not find a visible group options trigger');
