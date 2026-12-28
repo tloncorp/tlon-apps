@@ -7,10 +7,9 @@ import { View, isWeb } from 'tamagui';
 import { useNavigation } from '../../contexts/navigation';
 import * as utils from '../../utils';
 import { Badge } from '../Badge';
-import { ChatOptionsSheet } from '../ChatOptionsSheet';
+import { ChatOptionsSheet, useChatRowMenu } from '../ChatOptionsSheet';
 import { ContactName } from '../ContactNameV2';
 import { ListItem, type ListItemProps } from '../ListItem';
-import { useRowOptionsMenu } from './useRowOptionsMenu';
 
 // Its own component so only notes rows — and only when this is the
 // subtitle that wins — subscribe to the shared notes counts query. Read
@@ -57,6 +56,8 @@ const ChannelRow = React.memo(function ChannelRow({
   customSubtitle,
   onPress,
   onLongPress,
+  accessibilityActions,
+  onAccessibilityAction,
   EndContent,
   dimmed,
   disableOptions = false,
@@ -67,18 +68,6 @@ const ChannelRow = React.memo(function ChannelRow({
   hoverStyle,
   ...props
 }: ChannelListItemProps & { isFocused: boolean }) {
-  const {
-    containerRef,
-    open,
-    onOpenChange,
-    isHovered,
-    showTrigger,
-    hoverHandlers,
-  } = useRowOptionsMenu({
-    type: 'channel',
-    id: model.id,
-    disabled: disableOptions,
-  });
   const unreadCount = model.unread?.count ?? 0;
   const notified = model.unread?.notify ?? false;
   const title = utils.useChannelTitle(model);
@@ -94,6 +83,16 @@ const ChannelRow = React.memo(function ChannelRow({
   // Three lines don't fit the two-line row's spacing, as in search results
   // that name the workspace too.
   const isThreeLines = hasPreview && hasSubtitle;
+
+  const {
+    open,
+    containerRef,
+    showMenu,
+    onEscapeKeyDown,
+    handleHoverIn,
+    handleHoverOut,
+    handleOpenChange,
+  } = useChatRowMenu(model.id, 'channel', disableOptions);
 
   const handlePress = logic.useMutableCallback(() => {
     onPress?.(model);
@@ -118,11 +117,19 @@ const ChannelRow = React.memo(function ChannelRow({
   const showsFocus = isFocused && !disableFocusedStyle;
 
   return (
-    <View ref={containerRef}>
+    <View
+      ref={containerRef}
+      onMouseEnter={handleHoverIn}
+      onMouseLeave={handleHoverOut}
+    >
       <Pressable
+        accessible={!!(onPress || onLongPress || accessibilityActions)}
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityActions={accessibilityActions}
+        onAccessibilityAction={onAccessibilityAction}
         borderRadius="$xl"
-        onPress={open ? undefined : handlePress}
-        onLongPress={isWeb ? undefined : handleLongPress}
+        onPress={open || !onPress ? undefined : handlePress}
+        onLongPress={isWeb || !onLongPress ? undefined : handleLongPress}
         backgroundColor={showsFocus ? '$shadow' : undefined}
         {...(isWeb && !disableFocusedStyle && onPress
           ? { pressStyle: { backgroundColor: '$shadow' } }
@@ -132,7 +139,6 @@ const ChannelRow = React.memo(function ChannelRow({
             ? { backgroundColor: '$shadow' }
             : (hoverStyle ?? { backgroundColor: '$secondaryBackground' })
         }
-        {...hoverHandlers}
       >
         <ListItem
           onLayout={onLayout}
@@ -219,7 +225,7 @@ const ChannelRow = React.memo(function ChannelRow({
                   <Badge text="Invite" />
                 ) : (
                   <ListItem.Count
-                    opacity={isHovered ? 0 : 1}
+                    opacity={showMenu ? 0 : 1}
                     notified={notified}
                     count={unreadCount}
                     muted={logic.isMuted(
@@ -232,16 +238,18 @@ const ChannelRow = React.memo(function ChannelRow({
               </ListItem.ChatEndContent>
             ) : null)}
         </ListItem>
-        {showTrigger && (
-          <View position="absolute" right={10} top="$3xl">
-            <ChatOptionsSheet
-              open={open}
-              onOpenChange={onOpenChange}
-              chat={{ type: 'channel', id: model.id }}
-            />
-          </View>
-        )}
       </Pressable>
+      {showMenu && (
+        <View position="absolute" right={10} top="$3xl">
+          <ChatOptionsSheet
+            onEscapeKeyDown={onEscapeKeyDown}
+            triggerLabel={`Actions for ${title}`}
+            open={open}
+            onOpenChange={handleOpenChange}
+            chat={{ type: 'channel', id: model.id }}
+          />
+        </View>
+      )}
     </View>
   );
 });

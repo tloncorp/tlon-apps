@@ -46,15 +46,21 @@ const logger = createDevLogger('imageViewer', false);
 const GESTURE_VIEWER_ANIMATION_DURATION = 300;
 
 function MediaViewerModal({
+  label,
   dismiss,
   children,
 }: PropsWithChildren<{
+  label: string;
   dismiss?: () => void;
 }>) {
   if (isWeb) {
     // On web, wrap in a modal so the lightbox can escape the drawer navigators.
     return (
-      <Modal animationType="none" onRequestClose={dismiss}>
+      <Modal
+        accessibilityLabel={label}
+        animationType="none"
+        onRequestClose={dismiss}
+      >
         {children}
       </Modal>
     );
@@ -77,7 +83,11 @@ function ImageViewerContainer({
 }: PropsWithChildren<{
   dismiss?: () => void;
 }>) {
-  return <MediaViewerModal dismiss={dismiss}>{children}</MediaViewerModal>;
+  return (
+    <MediaViewerModal label="Image viewer" dismiss={dismiss}>
+      {children}
+    </MediaViewerModal>
+  );
 }
 
 async function downloadMedia({
@@ -449,7 +459,7 @@ function VideoViewer({
 
   if (isWeb) {
     return (
-      <MediaViewerModal dismiss={goBack}>
+      <MediaViewerModal label="Video viewer" dismiss={goBack}>
         <View
           flex={1}
           width="100%"
@@ -458,6 +468,8 @@ function VideoViewer({
           backgroundColor="$black"
         >
           <Pressable
+            accessible={false}
+            aria-hidden
             onPress={goBack}
             position="absolute"
             top={0}
@@ -522,12 +534,19 @@ function VideoViewer({
               alignItems="center"
             >
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Download video"
                 onPress={handleDownloadVideo}
                 activeOpacity={0.8}
               >
                 <OverlayIconButton icon="ArrowDown" />
               </TouchableOpacity>
-              <Pressable onPress={goBack} testID="MediaViewerCloseButton">
+              <Pressable
+                accessibilityLabel="Close viewer"
+                accessibilityRole="button"
+                onPress={goBack}
+                testID="MediaViewerCloseButton"
+              >
                 <OverlayIconButton icon="Close" />
               </Pressable>
             </XStack>
@@ -602,12 +621,18 @@ function VideoViewer({
                 alignItems="center"
               >
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Download video"
                   onPress={handleDownloadVideo}
                   activeOpacity={0.8}
                 >
                   <OverlayIconButton icon="ArrowDown" />
                 </TouchableOpacity>
-                <Pressable onPress={dismiss}>
+                <Pressable
+                  accessibilityLabel="Close viewer"
+                  accessibilityRole="button"
+                  onPress={dismiss}
+                >
                   <OverlayIconButton icon="Close" />
                 </Pressable>
               </XStack>
@@ -684,6 +709,8 @@ function ImageViewer(props: {
                   gap="$m"
                 >
                   <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Download image"
                     onPress={handleDownloadImage}
                     activeOpacity={0.8}
                   >
@@ -691,6 +718,8 @@ function ImageViewer(props: {
                   </TouchableOpacity>
 
                   <TouchableOpacity
+                    accessibilityLabel="Close viewer"
+                    accessibilityRole="button"
                     onPress={dismiss}
                     activeOpacity={0.8}
                     testID="MediaViewerCloseButton"

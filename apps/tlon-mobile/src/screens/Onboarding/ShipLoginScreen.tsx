@@ -189,6 +189,7 @@ export const ShipLoginScreen = ({ navigation }: Props) => {
                   paddingTop="$m"
                 >
                   <TextInput
+                    accessibilityLabel="Ship URL"
                     testID="textInput shipUrl"
                     placeholder="https://sampel-palnet.arvo.network"
                     onBlur={() => {
@@ -220,6 +221,7 @@ export const ShipLoginScreen = ({ navigation }: Props) => {
               render={({ field: { onChange, onBlur, value } }) => (
                 <Field label="Access Code" error={errors.accessCode?.message}>
                   <TextInput
+                    accessibilityLabel="Access code"
                     testID="textInput accessCode"
                     placeholder="xxxxxx-xxxxxx-xxxxxx-xxxxxx"
                     onBlur={() => {

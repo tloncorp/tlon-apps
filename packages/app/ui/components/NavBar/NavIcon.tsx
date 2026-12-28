@@ -42,6 +42,9 @@ export function AvatarNavIcon({
   return (
     <Pressable
       testID="AvatarNavIcon"
+      accessibilityRole="button"
+      accessibilityLabel="Contacts"
+      accessibilityState={{ selected: focused }}
       onPress={onPress}
       onLongPress={onLongPress}
       alignItems="center"
@@ -61,6 +64,7 @@ export function AvatarNavIcon({
 
 export default function NavIcon({
   testID,
+  label,
   type,
   activeType,
   imageUrl,
@@ -72,6 +76,7 @@ export default function NavIcon({
   shouldShowUnreads = true,
 }: {
   testID?: string;
+  label: string;
   type: IconType;
   activeType?: IconType;
   /** Shown in place of the glyph, which remains the fallback. */
@@ -100,6 +105,9 @@ export default function NavIcon({
   return (
     <Pressable
       testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: isActive }}
       alignItems="center"
       onPress={onPress}
       borderRadius="$s"

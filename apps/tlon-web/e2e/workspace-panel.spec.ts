@@ -40,6 +40,16 @@ test('a workspace puts its panel on the right and swaps the list for a rail', as
     'Untitled workspace'
   );
 
+  // Its menu has no button to hand focus back to, so the icon takes it.
+  await railIcon(page).click({ button: 'right' });
+  const menu = page.getByRole('dialog', {
+    name: 'Actions for Untitled workspace',
+  });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).not.toBeVisible();
+  await expect(railIcon(page)).toBeFocused();
+
   // Hovering the button shows the list over the workspace, which stays put.
   const messageInput = page.getByTestId('MessageInput');
   const beforeHover = await messageInput.boundingBox();

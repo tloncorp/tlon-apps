@@ -5,10 +5,9 @@ import { View, isWeb } from 'tamagui';
 import { useNavigation } from '../../contexts/navigation';
 import { getChannelRowIcon, useChannelTitle } from '../../utils';
 import { Badge } from '../Badge';
-import { ChatOptionsSheet } from '../ChatOptionsSheet';
+import { ChatOptionsSheet, useChatRowMenu } from '../ChatOptionsSheet';
 import { ListItem } from '../ListItem';
-import { PanelRow } from '../PanelRow';
-import { useRowOptionsMenu } from './useRowOptionsMenu';
+import { PANEL_ROW_EDGE, PanelRow } from '../PanelRow';
 
 /**
  * A channel in the workspace panel beside the chat, on wide web: the mobile
@@ -27,27 +26,36 @@ export function ChannelPanelRow({
 }) {
   const selected = useNavigation().focusedChannelId === channel.id;
   const channelTitle = useChannelTitle(channel) ?? '';
-  const { containerRef, open, onOpenChange, showTrigger, hoverHandlers } =
-    useRowOptionsMenu({ type: 'channel', id: channel.id, disabled: false });
+  const title = isMainChat ? 'Home' : channelTitle;
+  const {
+    open,
+    containerRef,
+    showMenu,
+    onEscapeKeyDown,
+    handleHoverIn,
+    handleHoverOut,
+    handleOpenChange,
+  } = useChatRowMenu(channel.id, 'channel', false);
   const unreadCount = channel.unread?.count ?? 0;
   const muted = logic.isMuted(channel.volumeSettings?.level, 'channel');
 
   return (
-    <View ref={containerRef} {...hoverHandlers}>
+    <View
+      ref={containerRef}
+      onMouseEnter={handleHoverIn}
+      onMouseLeave={handleHoverOut}
+    >
       <PanelRow
         icon={getChannelRowIcon(channel)}
-        title={isMainChat ? 'Home' : channelTitle}
+        title={title}
         selected={selected}
         onPress={open ? undefined : () => onPress(channel)}
         onLongPress={isWeb ? undefined : () => onLongPress(channel)}
         testID={`ChannelListItem-${channel.title}`}
         end={
-          showTrigger ? (
-            <ChatOptionsSheet
-              open={open}
-              onOpenChange={onOpenChange}
-              chat={{ type: 'channel', id: channel.id }}
-            />
+          showMenu ? (
+            // Holds the title clear of the menu's button.
+            <View width="$2xl" />
           ) : unreadCount > 0 || muted ? (
             <ListItem.Count
               count={unreadCount}
@@ -57,6 +65,23 @@ export function ChannelPanelRow({
           ) : null
         }
       />
+      {showMenu && (
+        <View
+          position="absolute"
+          right={PANEL_ROW_EDGE}
+          top={0}
+          bottom={0}
+          justifyContent="center"
+        >
+          <ChatOptionsSheet
+            onEscapeKeyDown={onEscapeKeyDown}
+            triggerLabel={`Actions for ${title}`}
+            open={open}
+            onOpenChange={handleOpenChange}
+            chat={{ type: 'channel', id: channel.id }}
+          />
+        </View>
+      )}
     </View>
   );
 }

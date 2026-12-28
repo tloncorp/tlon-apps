@@ -41,8 +41,8 @@ export const ChatListItem = React.memo(function ChatListItemComponent({
   if (model.type === 'group') {
     return (
       <GroupListItem
-        onPress={handlePress}
-        onLongPress={handleLongPress}
+        onPress={onPress ? handlePress : undefined}
+        onLongPress={onLongPress ? handleLongPress : undefined}
         model={model.group}
         onLayout={onLayout}
         recencyOverride={groupRecencyOverride}
@@ -53,8 +53,8 @@ export const ChatListItem = React.memo(function ChatListItemComponent({
     return (
       <ChannelListItem
         model={model.channel}
-        onPress={handlePress}
-        onLongPress={handleLongPress}
+        onPress={onPress ? handlePress : undefined}
+        onLongPress={onLongPress ? handleLongPress : undefined}
         onLayout={onLayout}
         customSubtitle={customSubtitle}
         {...props}

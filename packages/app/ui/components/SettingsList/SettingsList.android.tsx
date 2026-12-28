@@ -308,6 +308,7 @@ function PlainRow({
       ) : null}
       {row.toggle ? (
         <Switch
+          modifiers={[semantics({ contentDescription: row.title })]}
           value={row.toggle.value}
           enabled={!row.disabled}
           onCheckedChange={row.toggle.onValueChange}

@@ -12,9 +12,11 @@ import {
 } from '../../hooks/useWorkspacePreview';
 import { useNavigation } from '../../ui';
 import { useContact } from '../../ui/contexts/appDataContext';
-import { ChatOptionsSheet } from '../../ui/components/ChatOptionsSheet';
+import {
+  ChatOptionsSheet,
+  useChatRowMenu,
+} from '../../ui/components/ChatOptionsSheet';
 import { GroupAvatar } from '../../ui/components/GroupAvatar';
-import { useRowOptionsMenu } from '../../ui/components/listItems/useRowOptionsMenu';
 import { numberWithMax, useGroupTitle } from '../../ui/utils';
 import {
   type RailItem,
@@ -136,11 +138,8 @@ const RailIcon = memo(function RailIcon({
 }) {
   const { group } = chat;
   const title = useGroupTitle(group, useContact(group.hostUserId)) ?? '';
-  const { containerRef, open, onOpenChange } = useRowOptionsMenu({
-    type: 'group',
-    id: group.id,
-    disabled: chat.isPending,
-  });
+  const { containerRef, open, onEscapeKeyDown, handleOpenChange } =
+    useChatRowMenu(group.id, 'group', chat.isPending);
   const handlePress = useCallback(() => onPress(chat), [chat, onPress]);
   const { count, notify } = getWorkspaceUnread(
     group,
@@ -177,18 +176,20 @@ const RailIcon = memo(function RailIcon({
             <RailUnreadBadge count={unreadCount} notify={notify} />
           ) : null}
           {muted ? <RailMutedOverlay /> : null}
-          {open ? (
-            // The menu's anchor: its trigger has no room here.
-            <View position="absolute" right={0} top="$2xl" opacity={0}>
-              <ChatOptionsSheet
-                open={open}
-                onOpenChange={onOpenChange}
-                chat={{ type: 'group', id: group.id }}
-              />
-            </View>
-          ) : null}
         </Pressable>
       </RailTooltip>
+      {open ? (
+        // The menu's anchor: its trigger has no room here.
+        <View position="absolute" right={0} top="$2xl" opacity={0}>
+          <ChatOptionsSheet
+            onEscapeKeyDown={onEscapeKeyDown}
+            triggerLabel={`Actions for ${title}`}
+            open={open}
+            onOpenChange={handleOpenChange}
+            chat={{ type: 'group', id: group.id }}
+          />
+        </View>
+      ) : null}
     </View>
   );
 });

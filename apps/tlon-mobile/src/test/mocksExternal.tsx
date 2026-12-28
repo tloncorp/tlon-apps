@@ -22,6 +22,7 @@ jest.doMock('react-native-safe-area-context', () => RNSafeAreaContextMock);
 jest.mock('expo-clipboard', () => ({
   getStringAsync: jest.fn(async () => ''),
   setStringAsync: jest.fn(async () => {}),
+  hasUrlAsync: jest.fn(async () => false),
   hasStringAsync: jest.fn(async () => false),
   getImageAsync: jest.fn(async () => null),
   hasImageAsync: jest.fn(async () => false),

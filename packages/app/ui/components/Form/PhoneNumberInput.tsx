@@ -58,7 +58,8 @@ export function PhoneNumberInput({ form, shouldFocus = true }: Props) {
         control={form.control}
         rules={{
           required: 'Please enter a valid phone number.',
-          validate: (value) => isValidPhoneNumber(value),
+          validate: (value) =>
+            isValidPhoneNumber(value) || 'Please enter a valid phone number.',
         }}
         render={({ field: { onChange } }) => (
           <Field
@@ -78,6 +79,8 @@ export function PhoneNumberInput({ form, shouldFocus = true }: Props) {
               }}
             >
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Change country code, +${getCallingCode(country)}`}
                 onPress={() => setShowCountryPicker(true)}
                 style={{ paddingVertical: 16, paddingRight: 8 }}
               >
@@ -86,7 +89,11 @@ export function PhoneNumberInput({ form, shouldFocus = true }: Props) {
               <TransformerTextInput
                 ref={inputRef}
                 transformer={transformer}
-                defaultValue={`+${getCallingCode(defaultCountry)} `}
+                accessibilityLabel="Phone number"
+                defaultValue={
+                  form.getValues('phoneNumber') ||
+                  `+${getCallingCode(defaultCountry)} `
+                }
                 keyboardType="phone-pad"
                 onChangeText={(text) => {
                   const { country, e164 } = parsePhoneInput(text);

@@ -177,7 +177,7 @@ export function ChatAuthorRow({
         )}
         {firstRole && <RoleBadge role={firstRole} />}
       </XStack>
-      {!!deliveryStatus && deliveryStatus !== 'failed' ? (
+      {deliveryStatus ? (
         <ChatMessageDeliveryStatus status={deliveryStatus} />
       ) : null}
     </XStack>

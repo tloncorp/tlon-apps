@@ -17,10 +17,9 @@ import { useContact } from '../../contexts/appDataContext';
 import { useNavigation } from '../../contexts/navigation';
 import { useGroupTitle } from '../../utils';
 import { Badge } from '../Badge';
-import { ChatOptionsSheet } from '../ChatOptionsSheet';
+import { ChatOptionsSheet, useChatRowMenu } from '../ChatOptionsSheet';
 import { ListItem, ListItemProps } from '../ListItem';
 import { getGroupStatus } from './listItemUtils';
-import { useRowOptionsMenu } from './useRowOptionsMenu';
 import type { GroupRecencyOverride } from './chatListRecency';
 
 function NotesActivitySubtitle({
@@ -39,6 +38,8 @@ export const GroupListItem = ({
   model,
   onPress,
   onLongPress,
+  accessibilityActions,
+  onAccessibilityAction,
   customSubtitle,
   recencyOverride,
   disableOptions = false,
@@ -50,20 +51,18 @@ export const GroupListItem = ({
 } & ListItemProps<db.Group>) => {
   const isFocused = useNavigation().focusedGroupId === model.id;
   const { isPending, label: statusLabel, isErrored } = getGroupStatus(model);
-  const {
-    containerRef,
-    open,
-    onOpenChange,
-    isHovered,
-    showTrigger,
-    hoverHandlers,
-  } = useRowOptionsMenu({
-    type: 'group',
-    id: model.id,
-    disabled: disableOptions || isPending,
-  });
   const hostContact = useContact(model.hostUserId);
   const title = useGroupTitle(model, hostContact);
+
+  const {
+    open,
+    containerRef,
+    showMenu,
+    onEscapeKeyDown,
+    handleHoverIn,
+    handleHoverOut,
+    handleOpenChange,
+  } = useChatRowMenu(model.id, 'group', isPending || disableOptions);
 
   const handlePress = logic.useMutableCallback(() => {
     onPress?.(model);
@@ -97,20 +96,27 @@ export const GroupListItem = ({
   ]);
 
   return (
-    <View ref={containerRef}>
+    <View
+      ref={containerRef}
+      data-group-id={model.id}
+      testID={`GroupListItem-${model.title || 'Untitled workspace'}-${model.pin ? 'pinned' : 'unpinned'}`}
+      onMouseEnter={handleHoverIn}
+      onMouseLeave={handleHoverOut}
+    >
       <Pressable
-        data-group-id={model.id}
+        accessible={!!(onPress || onLongPress || accessibilityActions)}
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityActions={accessibilityActions}
+        onAccessibilityAction={onAccessibilityAction}
         borderRadius="$xl"
-        onPress={open ? undefined : handlePress}
-        onLongPress={isWeb ? undefined : handleLongPress}
+        onPress={open || !onPress ? undefined : handlePress}
+        onLongPress={isWeb || !onLongPress ? undefined : handleLongPress}
         backgroundColor={isFocused ? '$shadow' : undefined}
         hoverStyle={
           isFocused
             ? { backgroundColor: '$shadow' }
             : (hoverStyle ?? { backgroundColor: '$secondaryBackground' })
         }
-        {...hoverHandlers}
-        testID={`GroupListItem-${model.title || 'Untitled workspace'}-${model.pin ? 'pinned' : 'unpinned'}`}
       >
         <ListItem
           {...props}
@@ -161,7 +167,7 @@ export const GroupListItem = ({
                     time={recencyOverride?.timestamp ?? model.lastPostAt}
                   />
                   <ListItem.Count
-                    opacity={isHovered ? 0 : 1}
+                    opacity={showMenu ? 0 : 1}
                     notified={unread.notify}
                     count={unread.count}
                     muted={logic.isMuted(model.volumeSettings?.level, 'group')}
@@ -173,16 +179,18 @@ export const GroupListItem = ({
             </ListItem.ChatEndContent>
           )}
         </ListItem>
-        {showTrigger && (
-          <View position="absolute" right={10} top="$3xl">
-            <ChatOptionsSheet
-              open={open}
-              onOpenChange={onOpenChange}
-              chat={{ type: 'group', id: model.id }}
-            />
-          </View>
-        )}
       </Pressable>
+      {showMenu && (
+        <View position="absolute" right={10} top="$3xl">
+          <ChatOptionsSheet
+            onEscapeKeyDown={onEscapeKeyDown}
+            triggerLabel={`Actions for ${title}`}
+            open={open}
+            onOpenChange={handleOpenChange}
+            chat={{ type: 'group', id: model.id }}
+          />
+        </View>
+      )}
     </View>
   );
 };

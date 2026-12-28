@@ -117,16 +117,18 @@ test('should customize group name, icon, and description', async ({
   const subtitleBox = (await subtitle.boundingBox())!;
   expect(titleBox.x + titleBox.width).toBeLessThan(subtitleBox.x);
 
-  // Optionally verify the description was saved by opening customization again
+  // Reopen the saved workspace and check the form has no pending changes.
   await helpers.openGroupSettings(page);
   await page
     .locator(
       '[data-testid="ChatDetailsHeader"] [data-testid="DetailsEditButton"]'
     )
     .click();
-  const descriptionField = page.getByTestId('GroupDescriptionInput');
-  if (await descriptionField.isVisible()) {
-    await expect(descriptionField).toHaveValue(description);
-  }
-  await page.getByText('Save').click();
+  await expect(page.getByTestId('GroupDescriptionInput')).toHaveValue(
+    description
+  );
+  await expect(
+    page.getByRole('button', { name: 'Save', exact: true })
+  ).toBeDisabled();
+  await helpers.navigateBack(page);
 });

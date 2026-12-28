@@ -5,6 +5,8 @@ import * as store from '@tloncorp/shared/store';
 import { HEADER_HEIGHT, Text } from '@tloncorp/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import type { TamaguiWebElement } from 'tamagui';
+
 import { TLON_EMPLOYEE_GROUP } from '../../constants';
 import { ChatList } from '../../features/chat-list/ChatList';
 import { ChatListFilterTabs } from '../../features/chat-list/ChatListFilterTabs';
@@ -193,6 +195,7 @@ export const HomeSidebar = memo(
     // pressing it makes room for the list instead.
     const isPeeking = isHovered && !showsList;
     const isListOut = showsList || isPeeking;
+    const createChatButton = useRef<TamaguiWebElement>(null);
     const createChatSheetRef = useRef<CreateChatSheetMethods | null>(null);
     const onPressChat = useCallback(
       async (item: db.Chat) => {
@@ -361,12 +364,19 @@ export const HomeSidebar = memo(
                         <>
                           <ScreenHeader.IconButton
                             testID="HomeSearchTrigger"
+                            aria-label="Search chats"
                             type="Search"
                             onPress={handleSearch}
                           />
                           <CreateChatSheet
                             ref={createChatSheetRef}
-                            trigger={<ScreenHeader.IconButton type="Add" />}
+                            trigger={
+                              <ScreenHeader.IconButton
+                                ref={createChatButton}
+                                type="Add"
+                                aria-label="Start a conversation"
+                              />
+                            }
                           />
                         </>
                       }
@@ -406,7 +416,9 @@ export const HomeSidebar = memo(
                         </>
                       )}
                     </View>
-                    <MobileAppPromoBanner />
+                    <MobileAppPromoBanner
+                      onDismiss={() => createChatButton.current?.focus()}
+                    />
                   </>
                 ) : null}
               </View>

@@ -1,23 +1,17 @@
-import {
-  DndContext,
-  DragEndEvent,
-  MouseSensor,
-  TouchSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core';
+import { DndContext, closestCenter } from '@dnd-kit/core';
 import {
   SortableContext,
   arrayMove,
-  useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
-import { Icon } from '@tloncorp/ui';
-import { CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
-import { View, YStack } from 'tamagui';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { YStack } from 'tamagui';
 
+import {
+  SortableRow,
+  sortAnnouncements,
+  useSortSensors,
+} from '../SortableRow.web';
 import { useDuplicateMembershipRepair } from '../../../hooks/useDuplicateMembershipRepair';
 import {
   SortableListItem,
@@ -28,6 +22,7 @@ import {
   ManageChannelsProvider,
   ManageChannelsScreenViewProps,
   SectionHeader,
+  defaultSectionTitle,
   useManageChannelsContext,
 } from './ManageChannelsShared';
 
@@ -72,7 +67,7 @@ export function ManageChannelsScreenView({
     };
   }, []);
 
-  const sensors = useSensors(useSensor(MouseSensor), useSensor(TouchSensor));
+  const sensors = useSortSensors();
 
   return (
     <ManageChannelsProvider
@@ -99,111 +94,6 @@ export function ManageChannelsScreenView({
   );
 }
 
-function SortableItem({
-  id,
-  children,
-}: {
-  id: string;
-  children: (dragHandleProps: any) => React.ReactNode;
-}) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id });
-
-  const style: CSSProperties = {
-    transform: CSS.Translate.toString(transform),
-    transition,
-    opacity: isDragging ? 0.3 : 1,
-    width: '100%',
-  };
-
-  const dragHandleProps = {
-    ref: setActivatorNodeRef,
-    ...attributes,
-    ...listeners,
-  };
-
-  return (
-    <div ref={setNodeRef} style={style}>
-      {children(dragHandleProps)}
-    </div>
-  );
-}
-
-function SortableSectionHeader({
-  item,
-  isEditMode,
-  onOpenMenu,
-}: {
-  item: Extract<SortableListItem, { type: 'section-header' }>;
-  isEditMode: boolean;
-  onOpenMenu: () => void;
-}) {
-  return (
-    <SortableItem id={item.id}>
-      {(dragHandleProps) => (
-        <SectionHeader
-          index={item.sectionIndex}
-          section={item.section}
-          isDefault={item.isDefault}
-          isEditMode={isEditMode}
-          dragHandle={
-            <View
-              {...dragHandleProps}
-              cursor="grab"
-              testID={`SectionDragHandle-${item.sectionTitle}-${item.sectionIndex}`}
-            >
-              <Icon color="$tertiaryText" type="Sorter" size="$m" />
-            </View>
-          }
-          onOpenMenu={onOpenMenu}
-        />
-      )}
-    </SortableItem>
-  );
-}
-
-function SortableChannelItem({
-  item,
-  onPress,
-  onEdit,
-  isEditMode,
-}: {
-  item: Extract<SortableListItem, { type: 'channel' }>;
-  onPress: () => void;
-  onEdit: () => void;
-  isEditMode: boolean;
-}) {
-  return (
-    <SortableItem id={item.id}>
-      {(dragHandleProps) => (
-        <ChannelItem
-          channel={item.channel}
-          onPress={onPress}
-          onEdit={onEdit}
-          index={item.channelIndex}
-          isEditMode={isEditMode}
-          dragHandle={
-            <View
-              {...dragHandleProps}
-              cursor="grab"
-              testID={`ChannelDragHandle-${item.channel.title}-${item.channelIndex}`}
-            >
-              <Icon color="$tertiaryText" type="Sorter" size="$m" />
-            </View>
-          }
-        />
-      )}
-    </SortableItem>
-  );
-}
-
 function ManageChannelsContent({
   goToChannel,
   goToChannelDetails,
@@ -220,29 +110,26 @@ function ManageChannelsContent({
   setLocalItems: (items: SortableListItem[]) => void;
   isUpdatingRef: React.MutableRefObject<boolean>;
   timeoutRef: React.MutableRefObject<NodeJS.Timeout | null>;
-  sensors: ReturnType<typeof useSensors>;
+  sensors: ReturnType<typeof useSortSensors>;
   handleActiveItemDropped: ReturnType<
     typeof useChannelOrdering
   >['handleActiveItemDropped'];
 }) {
   const { setSectionMenuSection, isEditMode } = useManageChannelsContext();
 
-  const handleDragEnd = useCallback(
-    async (event: DragEndEvent) => {
-      const { active, over } = event;
-
-      if (!over || active.id === over.id) {
-        return;
-      }
-
-      const activeIndex = localItems.findIndex((item) => item.id === active.id);
-      const overIndex = localItems.findIndex((item) => item.id === over.id);
-
-      if (activeIndex === -1 || overIndex === -1) {
-        return;
-      }
+  const moveItem = useCallback(
+    async (activeIndex: number, overIndex: number) => {
+      if (activeIndex === overIndex || activeIndex < 0 || overIndex < 0) return;
 
       const reordered = arrayMove(localItems, activeIndex, overIndex);
+      // As on native, channels above the first heading belong to that
+      // section. The persistence layer only reads channels after a heading.
+      const firstHeading = reordered.findIndex(
+        (item) => item.type === 'section-header'
+      );
+      if (firstHeading > 0) {
+        reordered.unshift(...reordered.splice(firstHeading, 1));
+      }
 
       // Recalculate sectionIndex and channelIndex values based on new positions
       let sectionCounter = 0;
@@ -300,49 +187,88 @@ function ManageChannelsContent({
   );
 
   const draggableIds = localItems.map((item) => item.id);
-  const activeSensors = isEditMode ? sensors : [];
 
   return (
     <DndContext
-      sensors={activeSensors}
+      accessibility={{ announcements: sortAnnouncements }}
+      sensors={sensors}
       collisionDetection={closestCenter}
-      onDragEnd={handleDragEnd}
+      onDragEnd={({ active, over }) => {
+        if (over)
+          void moveItem(
+            draggableIds.indexOf(String(active.id)),
+            draggableIds.indexOf(String(over.id))
+          );
+      }}
     >
       <SortableContext
         items={draggableIds}
         strategy={verticalListSortingStrategy}
       >
         <YStack width="100%" flex={1} overflow="hidden" gap="$xs">
-          {localItems.map((item) => {
-            if (item.type === 'section-header') {
-              return (
-                <SortableSectionHeader
-                  key={item.id}
-                  item={item}
-                  isEditMode={isEditMode}
-                  onOpenMenu={() =>
-                    setSectionMenuSection({
-                      section: item.section,
-                      isEmpty: item.isEmpty,
-                    })
-                  }
-                />
-              );
-            }
-
-            if (item.type === 'channel') {
-              return (
-                <SortableChannelItem
-                  key={item.id}
-                  item={item}
-                  onPress={() => goToChannel(item.channel.id)}
-                  onEdit={() => goToChannelDetails(item.channel.id)}
-                  isEditMode={isEditMode}
-                />
-              );
-            }
-
-            return null;
+          {localItems.map((item, index) => {
+            const section = item.type === 'section-header';
+            const label = section
+              ? item.isDefault
+                ? defaultSectionTitle
+                : `${item.sectionTitle} section`
+              : item.channel.title;
+            const handleTestID = section
+              ? `SectionDragHandle-${item.sectionTitle}-${item.sectionIndex}`
+              : `ChannelDragHandle-${item.channel.title}-${item.channelIndex}`;
+            // Moving the first heading below its own channels does nothing
+            // until it crosses the next heading.
+            const down =
+              index === 0
+                ? localItems.findIndex(
+                    (row, i) => i > 0 && row.type === 'section-header'
+                  )
+                : index + 1;
+            return (
+              <SortableRow
+                key={item.id}
+                id={item.id}
+                label={label}
+                handleTestID={handleTestID}
+                onMoveUp={
+                  index > (section ? 0 : 1)
+                    ? () => void moveItem(index, index - 1)
+                    : undefined
+                }
+                onMoveDown={
+                  down > 0 && down < localItems.length
+                    ? () => void moveItem(index, down)
+                    : undefined
+                }
+              >
+                {(controls) =>
+                  section ? (
+                    <SectionHeader
+                      index={item.sectionIndex}
+                      section={item.section}
+                      isDefault={item.isDefault}
+                      isEditMode={isEditMode}
+                      dragHandle={controls}
+                      onOpenMenu={() =>
+                        setSectionMenuSection({
+                          section: item.section,
+                          isEmpty: item.isEmpty,
+                        })
+                      }
+                    />
+                  ) : (
+                    <ChannelItem
+                      channel={item.channel}
+                      index={item.channelIndex}
+                      onPress={() => goToChannel(item.channel.id)}
+                      onEdit={() => goToChannelDetails(item.channel.id)}
+                      isEditMode={isEditMode}
+                      dragHandle={controls}
+                    />
+                  )
+                }
+              </SortableRow>
+            );
           })}
         </YStack>
       </SortableContext>

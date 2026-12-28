@@ -1,12 +1,13 @@
 import { useNotesSearch } from '@tloncorp/shared';
 import { noteSearchQueryIsCurrent } from '@tloncorp/shared/logic';
-import { Pressable, TlonText } from '@tloncorp/ui';
+import { TlonText } from '@tloncorp/ui';
 import { debounce } from 'lodash';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { TextInputKeyPressEvent } from 'react-native';
-import { Portal, View, XStack, YStack } from 'tamagui';
+import { XStack, YStack } from 'tamagui';
 
 import { TextInput } from '../Form';
+import { SearchDialog } from '../SearchDialog';
 import {
   type NotesSearchResultNote,
   NotesSearchResults,
@@ -157,9 +158,6 @@ export function NotesSearchModal({
         case 'ArrowUp':
           moveSelection(-1);
           break;
-        case 'Escape':
-          close();
-          break;
         case 'Enter': {
           if (!queryIsCurrent) {
             // Mid-debounce the current results are hidden because they belong
@@ -179,7 +177,6 @@ export function NotesSearchModal({
       }
     },
     [
-      close,
       commitQuery,
       inputValue,
       moveSelection,
@@ -193,106 +190,60 @@ export function NotesSearchModal({
   const handleKeyPress = useCallback(
     (e: TextInputKeyPressEvent) => {
       const key = e.nativeEvent.key;
-      if (
-        key === 'ArrowDown' ||
-        key === 'ArrowUp' ||
-        key === 'Enter' ||
-        key === 'Escape'
-      ) {
+      if (key === 'Escape') {
+        e.preventDefault();
+        close();
+      } else if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Enter') {
         e.preventDefault();
         handleNavigationKey(key);
       }
     },
-    [handleNavigationKey]
+    [close, handleNavigationKey]
   );
 
   if (!open) return null;
 
-  // Portalled to the app root: rendered in place it would only cover the
-  // notebook's own pane, leaving the sidebar and drawer unmasked beside it.
   return (
-    <Portal>
-      <View
-        alignItems="center"
-        bottom={0}
-        justifyContent="center"
-        left={0}
-        position="absolute"
-        // Tamagui's Portal wraps its children in a `box-none` view, which
-        // compiles to `pointer-events: none` with only direct children handed
-        // `auto` back. Claiming it explicitly keeps wheel and drag gestures on
-        // the overlay instead of letting them fall through to the page behind.
-        pointerEvents="auto"
-        right={0}
-        top={0}
-        zIndex={100}
-      >
-        <Pressable
-          onPress={close}
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.5)',
-          }}
-          testID="NotesSearchModalScrim"
+    <SearchDialog
+      title="Search notes"
+      maxWidth={640}
+      onOpenChange={onOpenChange}
+      testID="NotesSearchModal"
+    >
+      <TextInput
+        aria-label="Search notes"
+        autoCapitalize="none"
+        autoCorrect={false}
+        icon="Search"
+        onChangeText={handleChangeText}
+        onKeyPress={handleKeyPress}
+        placeholder="Search notes"
+        rightControls={<TextInput.InnerButton label="Close" onPress={close} />}
+        spellCheck={false}
+        testID="NotesSearchInput"
+        value={inputValue}
+      />
+
+      <YStack height={400} flexShrink={1} minHeight={0}>
+        <NotesSearchResults
+          getFolderPath={getFolderPath}
+          notes={visibleNotes}
+          query={inputValue.trim()}
+          search={visibleSearch}
+          selectedNoteId={selectedNoteId}
+          onPressNote={selectNote}
         />
+      </YStack>
 
-        <YStack
-          borderRadius="$l"
-          backgroundColor="$background"
-          padding="$l"
-          width="90%"
-          maxWidth={640}
-          maxHeight="70%"
-          gap="$l"
-          borderWidth="$2xs"
-          borderColor="$activeBorder"
-          // Clips to the capped height so the results list is what scrolls,
-          // rather than the card growing past its own rounded corners.
-          overflow="hidden"
-          testID="NotesSearchModal"
-        >
-          <TextInput
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoFocus
-            icon="Search"
-            onChangeText={handleChangeText}
-            onKeyPress={handleKeyPress}
-            placeholder="Search notes"
-            rightControls={
-              <TextInput.InnerButton label="Close" onPress={close} />
-            }
-            spellCheck={false}
-            testID="NotesSearchInput"
-            value={inputValue}
-          />
-
-          <YStack flex={1} minHeight={0}>
-            <NotesSearchResults
-              getFolderPath={getFolderPath}
-              notes={visibleNotes}
-              query={inputValue.trim()}
-              search={visibleSearch}
-              selectedNoteId={selectedNoteId}
-              onPressNote={selectNote}
-            />
-          </YStack>
-
-          <XStack justifyContent="center" gap="$l" paddingTop="$xs">
-            <KeyHint keys={['↑↓']} label="to navigate" />
-            <KeyHint keys={['enter']} label="to open" />
-            <KeyHint
-              keys={[isMacPlatform ? '⌘⇧F' : 'Ctrl+Shift+F']}
-              label="to toggle"
-            />
-          </XStack>
-        </YStack>
-      </View>
-    </Portal>
+      <XStack justifyContent="center" gap="$l" paddingTop="$xs">
+        <KeyHint keys={['↑↓']} label="to navigate" />
+        <KeyHint keys={['enter']} label="to open" />
+        <KeyHint
+          keys={[isMacPlatform ? '⌘⇧F' : 'Ctrl+Shift+F']}
+          label="to toggle"
+        />
+      </XStack>
+    </SearchDialog>
   );
 }
 
