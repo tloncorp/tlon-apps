@@ -51,7 +51,8 @@ export async function forgetBucketUploads(ids: string[]) {
 }
 
 registerStorageItemForReset({
-  config: {},
+  // A later login to the same ship must still be able to release its quota.
+  config: { persistAfterLogout: true },
   async resetValue() {
     const pending = await keys();
     if (pending.length) await AsyncStorage.multiRemove(pending);

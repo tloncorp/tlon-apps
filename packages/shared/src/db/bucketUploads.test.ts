@@ -57,6 +57,7 @@ test('checkpoints survive a stale SQLite snapshot only for their own account', a
   };
   await db.saveBucketUploads([job]);
   await db.deleteBucketUploads(['file']);
+  await db.clearSessionStorageItems();
   expect(await db.getPendingBucketUploads('~ten')).toEqual([]);
   expect(await db.getPendingBucketUploads('~zod')).toEqual([job]);
   await db.forgetBucketUploads(['file']);
