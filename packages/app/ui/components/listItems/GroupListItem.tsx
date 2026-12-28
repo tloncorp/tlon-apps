@@ -13,11 +13,10 @@ import { useWorkspacePreview } from '../../../hooks/useWorkspacePreview';
 import { useContact } from '../../contexts/appDataContext';
 import { useGroupTitle } from '../../utils';
 import { Badge } from '../Badge';
-import { ChatOptionsSheet } from '../ChatOptionsSheet';
+import { ChatOptionsSheet, useChatRowMenu } from '../ChatOptionsSheet';
 import { ListItem, ListItemProps } from '../ListItem';
 import { getGroupStatus } from './listItemUtils';
 import type { GroupRecencyOverride } from './chatListRecency';
-import { useChatRowMenu } from './useChatRowMenu';
 
 function NotesActivitySubtitle({
   override,
@@ -35,6 +34,8 @@ export const GroupListItem = ({
   model,
   onPress,
   onLongPress,
+  accessibilityActions,
+  onAccessibilityAction,
   customSubtitle,
   recencyOverride,
   disableOptions = false,
@@ -49,14 +50,15 @@ export const GroupListItem = ({
   const title = useGroupTitle(model, hostContact);
 
   const {
-    onContextMenu,
-    isHovered,
-    handleHoverIn,
-    handleHoverOut,
     open,
     contextMenu,
+    containerRef,
+    showMenu,
+    onEscapeKeyDown,
+    handleHoverIn,
+    handleHoverOut,
     handleOpenChange,
-  } = useChatRowMenu('group', model.id, disableOptions || isPending);
+  } = useChatRowMenu(model.id, 'group', isPending || disableOptions);
 
   const handlePress = logic.useMutableCallback(() => {
     onPress?.(model);
@@ -94,16 +96,22 @@ export const GroupListItem = ({
   ]);
 
   return (
-    <View onContextMenu={onContextMenu}>
+    <View
+      ref={containerRef}
+      data-group-id={model.id}
+      testID={`GroupListItem-${model.title || 'Untitled workspace'}-${model.pin ? 'pinned' : 'unpinned'}`}
+      onMouseEnter={handleHoverIn}
+      onMouseLeave={handleHoverOut}
+    >
       <Pressable
-        data-group-id={model.id}
+        accessible={!!(onPress || onLongPress || accessibilityActions)}
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityActions={accessibilityActions}
+        onAccessibilityAction={onAccessibilityAction}
         borderRadius="$xl"
-        onPress={open ? undefined : handlePress}
-        onLongPress={isWeb ? undefined : handleLongPress}
+        onPress={open || !onPress ? undefined : handlePress}
+        onLongPress={isWeb || !onLongPress ? undefined : handleLongPress}
         hoverStyle={hoverStyle ?? { backgroundColor: '$secondaryBackground' }}
-        onMouseEnter={handleHoverIn}
-        onMouseLeave={handleHoverOut}
-        testID={`GroupListItem-${model.title || 'Untitled workspace'}-${model.pin ? 'pinned' : 'unpinned'}`}
       >
         <ListItem
           {...props}
@@ -154,7 +162,7 @@ export const GroupListItem = ({
                     time={recencyOverride?.timestamp ?? model.lastPostAt}
                   />
                   <ListItem.Count
-                    opacity={isHovered ? 0 : 1}
+                    opacity={showMenu ? 0 : 1}
                     notified={notified}
                     count={unreadCount}
                     muted={logic.isMuted(model.volumeSettings?.level, 'group')}
@@ -166,17 +174,19 @@ export const GroupListItem = ({
             </ListItem.ChatEndContent>
           )}
         </ListItem>
-        {isWeb && !isPending && !disableOptions && (isHovered || open) && (
-          <View position="absolute" right={10} top="$3xl">
-            <ChatOptionsSheet
-              open={open}
-              contextMenu={contextMenu}
-              onOpenChange={handleOpenChange}
-              chat={{ type: 'group', id: model.id }}
-            />
-          </View>
-        )}
       </Pressable>
+      {showMenu && (
+        <View position="absolute" right={10} top="$3xl">
+          <ChatOptionsSheet
+            contextMenu={contextMenu}
+            onEscapeKeyDown={onEscapeKeyDown}
+            triggerLabel={`Actions for ${title}`}
+            open={open}
+            onOpenChange={handleOpenChange}
+            chat={{ type: 'group', id: model.id }}
+          />
+        </View>
+      )}
     </View>
   );
 };

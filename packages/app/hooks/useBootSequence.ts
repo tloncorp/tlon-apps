@@ -267,8 +267,6 @@ export function useBootSequence() {
     // CHECKING_FOR_INVITE [optional]: wait for signup DMs/groups to arrive
     //
     if (bootPhase === NodeBootPhase.CHECKING_FOR_INVITE) {
-      const signedUpWithInvite = Boolean(lureMeta?.id);
-
       // always add the inviter as a contact first
       if (lureMeta?.inviterUserId) {
         const contact = await db.getContact({ id: lureMeta.inviterUserId });
@@ -277,7 +275,7 @@ export function useBootSequence() {
         }
       }
 
-      const { invitedDm, invitedGroup, tlonTeamDM, botHomeGroup } =
+      const { ready, invitedDm, invitedGroup, tlonTeamDM, botHomeGroup } =
         await BootHelpers.getInvitedGroupAndDm(lureMeta);
       logger.trackEvent(AnalyticsEvent.InviteDebug, {
         context: 'invites to look for',
@@ -290,15 +288,12 @@ export function useBootSequence() {
         store.pinGroup(botHomeGroup);
       }
 
-      const requiredInvites = signedUpWithInvite
-        ? lureMeta?.inviteType === 'user'
-          ? invitedDm
-          : invitedGroup && invitedDm
-        : tlonTeamDM;
-
-      if (requiredInvites) {
+      if (ready) {
         logger.trackEvent(AnalyticsEvent.InviteDebug, {
-          context: 'confirmed node has signup DMs/invites',
+          context:
+            invitedDm || tlonTeamDM
+              ? 'confirmed node has signup DMs/invites'
+              : 'no signup invites after initial sync',
         });
         return NodeBootPhase.ACCEPTING_INVITES;
       }
@@ -313,16 +308,11 @@ export function useBootSequence() {
     // ACCEPTING_INVITES [optional]: accept signup DMs and join invited groups
     //
     if (bootPhase === NodeBootPhase.ACCEPTING_INVITES) {
-      const signedUpWithInvite = Boolean(lureMeta?.id);
-      const { invitedDm, invitedGroup, tlonTeamDM } =
+      const { ready, invitedDm, invitedGroup, tlonTeamDM } =
         await BootHelpers.getInvitedGroupAndDm(lureMeta);
 
       // if expected items aren't there, re-run this step
-      if (
-        !tlonTeamDM ||
-        (signedUpWithInvite &&
-          (!invitedDm || (lureMeta?.inviteType === 'group' && !invitedGroup)))
-      ) {
+      if (!ready) {
         return NodeBootPhase.ACCEPTING_INVITES;
       }
 

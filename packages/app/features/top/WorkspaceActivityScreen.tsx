@@ -78,7 +78,7 @@ export function WorkspaceActivityScreen({ route, navigation }: Props) {
         useHorizontalTitleLayout={!isWindowNarrow}
         backAction={navigation.goBack}
       />
-      <Tabs>
+      <Tabs aria-label="Workspace activity filters">
         <ActivityTab name="all" title="All" active={tab} onPress={setTab} />
         <ActivityTab
           name="mentions"

@@ -125,7 +125,7 @@ function AppNavigation({
   const titleBar = useContext(DesktopTitleBarContext);
   const createChat = useRef<CreateChatSheetMethods>(null);
   if (!host || !titleBar) return null;
-  const { sidebarVisible, setSidebarVisible } = titleBar;
+  const { sidebarVisible, setSidebarVisible, createChatButton } = titleBar;
   const sidebarLabel = sidebarVisible ? 'Hide sidebar' : 'Show sidebar';
   return createPortal(
     <>
@@ -233,6 +233,7 @@ function AppNavigation({
       <CreateChatSheet ref={createChat} />
       <div className="bar-tools">
         <button
+          ref={createChatButton}
           type="button"
           className="bar-new"
           title="New message or workspace"
@@ -303,8 +304,14 @@ export function DesktopWindow({ children }: { children: ReactNode }) {
   const mac = isMac();
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [sidebarVisible, setSidebarVisible] = useState(true);
+  const createChatButton = useRef<HTMLButtonElement>(null);
   const titleBar = useMemo(
-    () => ({ sidebarVisible, setSidebarVisible, Navigation: AppNavigation }),
+    () => ({
+      sidebarVisible,
+      setSidebarVisible,
+      createChatButton,
+      Navigation: AppNavigation,
+    }),
     [sidebarVisible]
   );
 

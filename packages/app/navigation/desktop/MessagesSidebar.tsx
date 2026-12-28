@@ -185,7 +185,10 @@ export const MessagesSidebar = memo(
               loadingSubtitle={loadingSubtitle}
               leftControls={
                 <MessagesFilterMenu>
-                  <ScreenHeader.IconButton type="Filter" />
+                  <ScreenHeader.IconButton
+                    type="Filter"
+                    aria-label="Filter messages"
+                  />
                 </MessagesFilterMenu>
               }
               rightControls={
@@ -193,10 +196,16 @@ export const MessagesSidebar = memo(
                   <>
                     <ScreenHeader.IconButton
                       type="Search"
+                      aria-label="Search messages"
                       onPress={handleSearch}
                     />
                     <CreateChatSheet
-                      trigger={<ScreenHeader.IconButton type="Add" />}
+                      trigger={
+                        <ScreenHeader.IconButton
+                          type="Add"
+                          aria-label="Start a conversation"
+                        />
+                      }
                     />
                   </>
                 )

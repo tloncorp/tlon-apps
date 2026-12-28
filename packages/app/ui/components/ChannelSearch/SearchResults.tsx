@@ -44,7 +44,7 @@ export function SearchResults({
   const insets = useSafeAreaInsets();
 
   const onEndReached = useCallback(() => {
-    if (!search.loading && search.hasMore) {
+    if (!search.loading && !search.errored && search.hasMore) {
       search.loadMore();
     }
   }, [search]);
@@ -97,7 +97,7 @@ export function SearchResults({
                   No results found
                 </SizableText>
               )}
-              <SearchStatus search={search} color="$tertiaryText" />
+              <SearchStatus search={search} />
             </YStack>
           )}
 

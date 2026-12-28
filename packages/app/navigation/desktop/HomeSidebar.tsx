@@ -14,6 +14,8 @@ import {
   useState,
 } from 'react';
 
+import type { TamaguiWebElement } from 'tamagui';
+
 import { TLON_EMPLOYEE_GROUP } from '../../constants';
 import { ChatList } from '../../features/chat-list/ChatList';
 import { CreateChatSheet } from '../../features/top/CreateChatSheet';
@@ -173,6 +175,7 @@ export const HomeSidebar = memo(
     const { navigateToGroup, navigateToChannel } = useRootNavigation();
 
     const titleBar = useContext(DesktopTitleBarContext);
+    const createChatButton = useRef<TamaguiWebElement>(null);
     const onPressChat = useCallback(
       async (item: db.Chat) => {
         if (item.type === 'group') {
@@ -301,11 +304,18 @@ export const HomeSidebar = memo(
                   <>
                     <ScreenHeader.IconButton
                       testID="HomeSearchTrigger"
+                      aria-label="Search chats"
                       type="Search"
                       onPress={handleSearch}
                     />
                     <CreateChatSheet
-                      trigger={<ScreenHeader.IconButton type="Add" />}
+                      trigger={
+                        <ScreenHeader.IconButton
+                          ref={createChatButton}
+                          type="Add"
+                          aria-label="Start a conversation"
+                        />
+                      }
                     />
                   </>
                 )
@@ -343,7 +353,13 @@ export const HomeSidebar = memo(
                 />
               )}
             </View>
-            <MobileAppPromoBanner />
+            <MobileAppPromoBanner
+              onDismiss={() =>
+                (
+                  titleBar?.createChatButton ?? createChatButton
+                ).current?.focus()
+              }
+            />
             <GroupPreviewSheet
               open={groupPreviewSheetOpen}
               onOpenChange={handleGroupPreviewSheetOpenChange}

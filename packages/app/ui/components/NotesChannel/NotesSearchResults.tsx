@@ -6,7 +6,12 @@ import {
   noteSearchListState,
   noteTimestampMs,
 } from '@tloncorp/shared/logic';
-import { LoadingSpinner, Pressable, useIsWindowNarrow } from '@tloncorp/ui';
+import {
+  LoadingSpinner,
+  Pressable,
+  pluralize,
+  useIsWindowNarrow,
+} from '@tloncorp/ui';
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { FlatList, type ViewStyle } from 'react-native';
 import { SizableText, View, XStack, YStack } from 'tamagui';
@@ -180,7 +185,9 @@ export function NotesSearchStatus({
     <XStack alignItems="center" justifyContent="center" gap="$s">
       {!search.searchComplete ? <LoadingSpinner size="small" /> : null}
       <SizableText size="$s" color="$secondaryText">
-        {numResults > 0 ? `${numResults} results  ·  ` : ''}
+        {numResults > 0
+          ? `${numResults} ${pluralize(numResults, 'result')}  ·  `
+          : ''}
         {search.searchComplete ? 'Searched all notes' : 'Searching…'}
       </SizableText>
     </XStack>

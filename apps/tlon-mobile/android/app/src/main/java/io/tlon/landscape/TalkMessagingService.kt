@@ -90,19 +90,21 @@ class TalkMessagingService : FirebaseMessagingService() {
      * @param remoteMessage Object representing the message received from Firebase Cloud Messaging.
      */
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
-            // Check if message contains a data payload.
+            val owner = SecureStorage.getString(SecureStorage.SHIP_NAME_KEY) ?: return
             if (remoteMessage.data.isNotEmpty()) {
                 val data = remoteMessage.data
                 if (data["action"] == "notify") {
                     try {
                         data["uid"]?.let { uid ->
                             data["id"]?.let { id ->
-                                processNotificationBlocking(this, uid, id)
+                                processNotificationBlocking(this, uid, id, owner)
                             }
                         }
                     } catch (e: NotificationException) {
-                        NotificationLogger.logError(e)
-                        showFallbackNotification(this, e, remoteMessage)
+                        NotificationMessagesCache.withCurrentAccount(owner) {
+                            NotificationLogger.logError(e)
+                            showFallbackNotification(this, e, remoteMessage)
+                        }
                     }
                 }
 
@@ -111,13 +113,15 @@ class TalkMessagingService : FirebaseMessagingService() {
                     val message = data["message"] ?: bundle.getString("body")
                     if (message != null) {
                         val notificationIdentifier = data["id"] ?: remoteMessage.messageId ?: "generic-message-${message.hashCode()}"
-                        showGenericNotification(
-                            this,
-                            notificationIdentifier,
-                            bundle.getString("title") ?: getString(R.string.app_name),
-                            message,
-                            bundle
-                        )
+                        NotificationMessagesCache.withCurrentAccount(owner) {
+                            showGenericNotification(
+                                this,
+                                notificationIdentifier,
+                                bundle.getString("title") ?: getString(R.string.app_name),
+                                message,
+                                bundle
+                            )
+                        }
                     }
                 }
 
@@ -125,9 +129,11 @@ class TalkMessagingService : FirebaseMessagingService() {
                     try {
                         data["dismissSource"]?.let { source ->
                             data["id"]?.let { id ->
-                                dismissNotifications(this, source) { notification ->
-                                    val notifId = notification.notification.extras.getString("id", "0")
-                                    notification.notification.group == source && id >= notifId
+                                NotificationMessagesCache.withCurrentAccount(owner) {
+                                    dismissNotifications(this, source) { notification ->
+                                        val notifId = notification.notification.extras.getString("id", "0")
+                                        notification.notification.group == source && id >= notifId
+                                    }
                                 }
                             }
                         }

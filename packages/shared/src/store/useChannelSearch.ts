@@ -28,6 +28,7 @@ export function useChannelSearch(
     parentAuthorIds,
     isFetching: apiLoading,
     isError: apiError,
+    refetch,
     hasNextPage,
     fetchNextPage,
   } = useInfiniteChannelSearch(channelId, token);
@@ -36,6 +37,7 @@ export function useChannelSearch(
     posts,
     loading: contactsLoading,
     errored: contactsError,
+    retry: retryContacts,
   } = useAttachAuthorToPosts(results, token === query ? undefined : query);
   const loading = apiLoading || contactsLoading;
   const errored = apiError || contactsError;
@@ -60,6 +62,16 @@ export function useChannelSearch(
     errored,
     hasMore: hasNextPage,
     loadMore: () => fetchNextPage({ cancelRefetch: false }),
+    retry: () => {
+      if (loading) return;
+      if (contactsError) retryContacts({ cancelRefetch: false });
+      // A failed cursor request must not discard the loaded pages.
+      if (apiError && hasNextPage) {
+        fetchNextPage({ cancelRefetch: false });
+      } else if (apiError) {
+        refetch({ cancelRefetch: false });
+      }
+    },
   };
 }
 

@@ -20,6 +20,7 @@ import type {
   TlawnChatConfigInfo,
   TlawnChatConfigUpdate,
   TlawnConfig,
+  TlawnHarnessPermissions,
   TlawnLLMAuthFlowResponse,
   TlawnLLMAuthProvider,
   TlawnLLMAuthStatus,
@@ -46,6 +47,7 @@ export type {
   TlawnChatConfigInfo,
   TlawnChatConfigUpdate,
   TlawnConfig,
+  TlawnHarnessPermissions,
   TlawnLLMAuthFlow,
   TlawnLLMAuthFlowResponse,
   TlawnLLMAuthFlowStatus,
@@ -862,6 +864,13 @@ export async function getTlawnSettings(
 ): Promise<Partial<TlawnConfig>> {
   return hostingFetch<Partial<TlawnConfig>>(
     `/v1/tlawn/ships/${normalizeTlawnShipId(ship)}/settings`
+  );
+}
+
+// The shared chat config omits both inherited channels and explicit off rules.
+export function getTlawnHarnessPermissions(ship: string) {
+  return hostingFetch<TlawnHarnessPermissions>(
+    `/v1/tlawn/ships/${normalizeTlawnShipId(ship)}/harness/permissions`
   );
 }
 

@@ -39,5 +39,6 @@ export function useAttachAuthorToPosts(posts: db.Post[], phrase?: string) {
     posts: results,
     loading: contacts.isLoading,
     errored: contacts.isError,
+    retry: contacts.refetch,
   };
 }

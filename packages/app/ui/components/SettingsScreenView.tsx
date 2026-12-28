@@ -275,7 +275,9 @@ function useSettingsSections(
       {
         key: 'notifications',
         title: 'Notifications',
-        value: props.notificationsLabel,
+        ...(isWeb
+          ? { subtitle: props.notificationsLabel }
+          : { value: props.notificationsLabel }),
         leading: { kind: 'icon', icon: 'Notifications' },
         onPress: props.onNotificationSettingsPressed,
         isFocused: focusedRouteName === 'PushNotificationSettings',

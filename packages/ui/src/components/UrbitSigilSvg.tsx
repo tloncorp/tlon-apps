@@ -6,6 +6,7 @@ import sigil from '@urbit/sigil-js';
 export const makeSigil = sigil;
 
 export const UrbitSigilSvg = function ({ xml }: { xml: string }) {
-  // Not tested, probably doesn't work, sorry!!
-  return <img src={`data:image/svg+xml;utf8,${encodeURIComponent(xml)}`} />;
+  return (
+    <img alt="" src={`data:image/svg+xml;utf8,${encodeURIComponent(xml)}`} />
+  );
 };

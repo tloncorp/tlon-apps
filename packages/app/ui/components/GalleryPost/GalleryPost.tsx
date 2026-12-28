@@ -19,7 +19,7 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { View, XStack, styled } from 'tamagui';
+import { View, XStack, styled, isWeb } from 'tamagui';
 
 import { RootStackParamList } from '../../../navigation/types';
 import { getPostImageViewerId } from '../../../utils/mediaViewer';
@@ -113,14 +113,6 @@ export function GalleryPost({
     setIsHovered(false);
   }, []);
 
-  const handleOverflowPress = useCallback(
-    (e: { stopPropagation: () => void }) => {
-      // Stop propagation to prevent parent onPress from firing
-      e.stopPropagation();
-    },
-    []
-  );
-
   const handleEditPressed = useCallback(() => {
     onPressEdit?.(post);
   }, [onPressEdit, post]);
@@ -154,9 +146,7 @@ export function GalleryPost({
           // fallthrough - we don't hide gallery posts(?)
           case 'ok':
             return (
-              <Pressable
-                onPress={handlePress}
-                onLongPress={handleLongPress}
+              <View
                 onMouseEnter={onHoverIn}
                 onMouseLeave={onHoverOut}
                 flex={1}
@@ -164,74 +154,78 @@ export function GalleryPost({
                 onContextMenu={onContextMenu}
                 position="relative"
               >
-                <GalleryPostFrame {...rest}>
-                  {showHeaderFooter && <GalleryPostHeader post={post} />}
-                  {hasFileUpload && (
-                    <GalleryPostRow>
-                      <XStack alignItems="center" gap="$xs">
-                        <Icon
-                          type="ChannelNote"
-                          color="$tertiaryText"
-                          customSize={['$l', '$l']}
-                        />
-                        <GalleryPostRow.Text>File upload</GalleryPostRow.Text>
-                      </XStack>
-                      <Reference.ActionIcon />
-                    </GalleryPostRow>
-                  )}
-                  <GalleryContentRenderer
-                    testID="GalleryPostContentPreview"
-                    post={post}
-                    pointerEvents="none"
-                    size={size}
-                    embedded={embedded}
-                    isPreview={true}
-                  />
-                  {showHeaderFooter && (
-                    <GalleryPostFooter
-                      post={post}
-                      deliveryFailed={deliveryFailed}
-                      onPressRetry={handleRetryPressed}
-                    />
-                  )}
-                  {!hideOverflowMenu && (menu || isHovered) && (
-                    <Pressable
-                      position="absolute"
-                      top={36}
-                      right={4}
-                      onPress={handleOverflowPress}
-                    >
-                      <HoverMessageActions
-                        post={post}
-                        onDismiss={() => {
-                          setMenu(false);
-                          setIsHovered(false);
-                        }}
-                        open={menu}
-                        onOpenChange={setMenu}
-                        onReply={handlePress}
-                        onViewReactions={setViewReactionsPost}
-                        onShowEmojiPicker={
-                          onShowEmojiPicker && (() => onShowEmojiPicker(post))
-                        }
-                        onEdit={handleEditPressed}
-                        trigger={
-                          <Button
-                            icon="Overflow"
-                            fill="ghost"
-                            type="secondary"
-                            size="small"
-                            width={32}
-                            height={32}
-                            borderRadius="$m"
-                            testID="MessageActionsTrigger"
+                <Pressable
+                  flex={1}
+                  onPress={handlePress}
+                  onLongPress={handleLongPress}
+                >
+                  <GalleryPostFrame {...rest}>
+                    {showHeaderFooter && <GalleryPostHeader post={post} />}
+                    {hasFileUpload && (
+                      <GalleryPostRow>
+                        <XStack alignItems="center" gap="$xs">
+                          <Icon
+                            type="ChannelNote"
+                            color="$tertiaryText"
+                            customSize={['$l', '$l']}
                           />
-                        }
+                          <GalleryPostRow.Text>File upload</GalleryPostRow.Text>
+                        </XStack>
+                        <Reference.ActionIcon />
+                      </GalleryPostRow>
+                    )}
+                    <GalleryContentRenderer
+                      testID="GalleryPostContentPreview"
+                      post={post}
+                      pointerEvents="none"
+                      size={size}
+                      embedded={embedded}
+                      isPreview={true}
+                    />
+                    {showHeaderFooter && (
+                      <GalleryPostFooter
+                        post={post}
+                        deliveryFailed={deliveryFailed}
+                        onPressRetry={handleRetryPressed}
                       />
-                    </Pressable>
-                  )}
-                </GalleryPostFrame>
-              </Pressable>
+                    )}
+                  </GalleryPostFrame>
+                </Pressable>
+                {isWeb && !hideOverflowMenu && (
+                  <View position="absolute" top={36} right={4}>
+                    <HoverMessageActions
+                      hovered={isHovered}
+                      label="Gallery post actions"
+                      post={post}
+                      onDismiss={() => {
+                        setMenu(false);
+                        setIsHovered(false);
+                      }}
+                      open={menu}
+                      onOpenChange={setMenu}
+                      onReply={handlePress}
+                      onViewReactions={setViewReactionsPost}
+                      onShowEmojiPicker={
+                        onShowEmojiPicker && (() => onShowEmojiPicker(post))
+                      }
+                      onEdit={handleEditPressed}
+                      trigger={
+                        <Button
+                          icon="Overflow"
+                          accessibilityLabel="Gallery post actions"
+                          fill="ghost"
+                          type="secondary"
+                          size="small"
+                          width={32}
+                          height={32}
+                          borderRadius="$m"
+                          testID="MessageActionsTrigger"
+                        />
+                      }
+                    />
+                  </View>
+                )}
+              </View>
             );
         }
       }}
@@ -259,7 +253,7 @@ function GalleryPostRow({ children }: PropsWithChildren) {
 }
 GalleryPostRow.Text = styled(Text, {
   size: '$label/m',
-  color: '$tertiaryText',
+  color: '$secondaryText',
 });
 
 export function GalleryPostHeader({ post }: { post: db.Post }) {
@@ -269,7 +263,7 @@ export function GalleryPostHeader({ post }: { post: db.Post }) {
         userId={post.authorId}
         showNickname
         size="$label/m"
-        color="$tertiaryText"
+        color="$secondaryText"
       />
       <GalleryPostRow.Text>
         {differenceInDays(new Date(), new Date(post.receivedAt)) > 30

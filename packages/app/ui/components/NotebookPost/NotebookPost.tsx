@@ -3,7 +3,7 @@ import { usePostWithRelations } from '@tloncorp/shared/store';
 import { Button, Pressable, Text, useIsWindowNarrow } from '@tloncorp/ui';
 import { useCallback, useState } from 'react';
 import { Platform } from 'react-native';
-import { XStack } from 'tamagui';
+import { View, XStack, isWeb } from 'tamagui';
 
 import { getPostImageViewerId } from '../../../utils/mediaViewer';
 import type { MinimalRenderItemProps } from '../../contexts/componentsKits/componentsKits';
@@ -93,14 +93,6 @@ export function NotebookPost({
     setIsHovered(false);
   }, []);
 
-  const handleOverflowPress = useCallback(
-    (e: { stopPropagation: () => void }) => {
-      // Stop propagation to prevent parent onPress from firing
-      e.stopPropagation();
-    },
-    []
-  );
-
   return (
     <PostModeration post={post} disableBypassHiddenContent>
       {(moderation) => {
@@ -149,15 +141,11 @@ export function NotebookPost({
                   </XStack>
                 </Pressable>
               ) : null}
-              {!hideOverflowMenu && (menu || isHovered) && (
-                <Pressable
-                  position="absolute"
-                  zIndex={1000}
-                  top={12}
-                  right={12}
-                  onPress={handleOverflowPress}
-                >
+              {isWeb && !hideOverflowMenu && (
+                <View position="absolute" zIndex={1000} top={12} right={12}>
                   <HoverMessageActions
+                    hovered={isHovered}
+                    label="Post actions"
                     post={post}
                     onDismiss={() => {
                       setMenu(false);
@@ -174,6 +162,7 @@ export function NotebookPost({
                     trigger={
                       <Button
                         icon="Overflow"
+                        accessibilityLabel="Post actions"
                         fill="ghost"
                         type="secondary"
                         size="small"
@@ -184,7 +173,7 @@ export function NotebookPost({
                       />
                     }
                   />
-                </Pressable>
+                </View>
               )}
             </NotebookPostContentContainer>
           </NotebookPostFramePressable>

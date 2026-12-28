@@ -6,7 +6,7 @@ import {
 import { NavigationContext } from '@react-navigation/native';
 import * as db from '@tloncorp/shared/db';
 import { useContact } from '@tloncorp/shared/store';
-import { useIsWindowNarrow } from '@tloncorp/ui';
+import { pluralize, useIsWindowNarrow } from '@tloncorp/ui';
 import {
   Fragment,
   ReactElement,
@@ -286,9 +286,8 @@ export function ChannelHeader({
     // Viewing a post (PostScreenView with a single post/thread)
     if (post) {
       const channelName = channel.title ?? chatTitle ?? 'channel';
-      const preview = post.textContent?.slice(0, 50) ?? '';
-      const ellipsis = (post.textContent?.length ?? 0) > 50 ? '…' : '';
-      return `Post in ${channelName}${preview ? `: ${preview}${ellipsis}` : ''}`;
+      const preview = post.textContent;
+      return `Post in ${channelName}${preview ? `: ${preview}` : ''}`;
     }
 
     // DM (1:1) - Show contact's status if available, otherwise "Direct message"
@@ -302,7 +301,7 @@ export function ChannelHeader({
     // Group DM (multi-DM) - "Chat with N members"
     if (channel.type === 'groupDm') {
       const memberCount = channel.members?.length ?? 0;
-      const result = `Chat with ${memberCount} members`;
+      const result = `Chat with ${memberCount} ${pluralize(memberCount, 'member')}`;
       return result;
     }
 
@@ -318,7 +317,7 @@ export function ChannelHeader({
         }
         // If it's a single-channel group without explicit title/description, show member count
         const memberCount = getGroupMemberCount(group);
-        const result = `Chat with ${memberCount} members`;
+        const result = `Chat with ${memberCount} ${pluralize(memberCount, 'member')}`;
         return result;
       }
 

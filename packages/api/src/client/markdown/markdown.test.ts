@@ -470,6 +470,23 @@ describe('markdownToStory', () => {
   });
 
   describe('image conversion', () => {
+    it('splits a paragraph around images and keeps nested images wire-legal', () => {
+      const url = 'https://example.com/chart.png';
+      const image = '![chart][ref]';
+      const link = { link: { href: url, content: 'chart' } };
+      expect(
+        markdownToStory(
+          `left ${image} right\n\n# ${image}\n\n**${image}**\n\n[ref]: ${url}`
+        )
+      ).toEqual([
+        { inline: ['left '] },
+        { block: { image: { src: url, alt: 'chart', height: 0, width: 0 } } },
+        { inline: [' right'] },
+        { block: { header: { tag: 'h1', content: [link] } } },
+        { inline: [{ bold: [link] }] },
+      ]);
+    });
+
     it('converts standalone image to VerseBlock', () => {
       const result = markdownToStory('![alt text](image.png)');
       expect(result).toEqual([
@@ -482,7 +499,86 @@ describe('markdownToStory', () => {
     });
   });
 
+  it('resolves full, collapsed and shortcut references from the first definition', () => {
+    const href = 'https://example.com/first';
+    const story = markdownToStory(
+      'See **[the *guide*][D]**, [d][] and [d]. [missing]\n\n' +
+        `> Source\n>\n> [d]: ${href}\n\n[D]: https://example.com/second`
+    );
+    expect(story).toEqual([
+      {
+        inline: [
+          'See ',
+          { bold: [{ link: { href, content: 'the guide' } }] },
+          ', ',
+          { link: { href, content: 'd' } },
+          ' and ',
+          { link: { href, content: 'd' } },
+          '. [missing]',
+        ],
+      },
+      { inline: [{ blockquote: ['Source'] }] },
+    ]);
+  });
+
   describe('list conversion', () => {
+    it('keeps text following a nested list in the same checked item, in order', () => {
+      const story = markdownToStory(
+        '- [x] read\n  - chapter\n\n  discuss\n  1. next\n\n  finish'
+      );
+      expect(story[0]).toHaveProperty(
+        'block.listing.list.items.0.item.0.task',
+        {
+          checked: true,
+          content: [
+            'read',
+            { break: null },
+            '* ',
+            'chapter',
+            { break: null },
+            'discuss',
+            { break: null },
+            '1. ',
+            'next',
+            { break: null },
+            'finish',
+          ],
+        }
+      );
+    });
+
+    it('keeps a final sublist structured when followed by metadata', () => {
+      const story = markdownToStory(
+        '- parent\n  - [child][d]\n\n  [d]: https://example.com\n\n  <!-- hidden -->'
+      );
+      expect(story[0]).toHaveProperty('block.listing.list.items.0.list.items', [
+        { item: [{ link: { href: 'https://example.com', content: 'child' } }] },
+      ]);
+    });
+
+    it('keeps mentions and links active in a checklist before a continuation', () => {
+      const story = markdownToStory(
+        '- parent\n  - [x] ~zod @admin [doc][d]\n  - [ ] next\n\n  tail\n\n[d]: https://example.com',
+        { roleMentions: { roleIds: new Set(['admin']) } }
+      );
+      expect(story[0]).toHaveProperty('block.listing.list.items.0.item', [
+        'parent',
+        { break: null },
+        '* [x] ',
+        { ship: '~zod' },
+        ' ',
+        { sect: 'admin' },
+        ' ',
+        { link: { href: 'https://example.com', content: 'doc' } },
+        { break: null },
+        '* [ ] ',
+        'next',
+        { break: null },
+        'tail',
+      ]);
+      expect(storyToMarkdown(story, { strict: true })).toContain('tail');
+    });
+
     it('converts unordered list to VerseBlock', () => {
       const result = markdownToStory('- item1\n- item2');
       expect(result).toEqual([

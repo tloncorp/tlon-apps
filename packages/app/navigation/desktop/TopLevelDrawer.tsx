@@ -2,7 +2,10 @@ import {
   DrawerContentComponentProps,
   createDrawerNavigator,
 } from '@react-navigation/drawer';
-import { DrawerNavigationState } from '@react-navigation/native';
+import {
+  DrawerNavigationState,
+  NavigationContainerRefContext,
+} from '@react-navigation/native';
 import { AnalyticsEvent, trackEvent } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
@@ -88,6 +91,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
   // const { data: baseUnread } = store.useBaseUnread();
   const haveUnreadUnseenActivity = store.useHaveUnreadUnseenActivity();
   const { webAppNeedsUpdate, triggerWebAppUpdate } = useWebAppUpdate();
+  const container = useContext(NavigationContainerRefContext);
   const lastHomeStateRef =
     useRef<DrawerNavigationState<RootDrawerParamList> | null>(null);
   const { isOpen, setIsOpen } = useGlobalSearch();
@@ -105,10 +109,15 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
 
   const saveHomeState = useCallback(() => {
     if (isRouteActive('Home')) {
-      lastHomeStateRef.current =
-        props.state as DrawerNavigationState<RootDrawerParamList>;
+      // Drawer props can still hold the initial params of a nested screen.
+      // Only the container gathers the current state from each child navigator.
+      const drawer = container
+        ?.getRootState()
+        ?.routes.find((route) => route.state?.key === props.state.key)?.state;
+      lastHomeStateRef.current = (drawer ??
+        props.navigation.getState()) as DrawerNavigationState<RootDrawerParamList>;
     }
-  }, [props.state, isRouteActive]);
+  }, [container, props.navigation, props.state.key, isRouteActive]);
 
   const trackTabSelection = (tab: keyof RootDrawerParamList) => {
     if (!isRouteActive(tab)) {
@@ -202,6 +211,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
       <YStack gap="$xl" alignItems="center">
         <NavIcon
           type="Home"
+          label="Home"
           activeType="HomeFilled"
           isActive={isRouteActive('Home')}
           // hasUnreads={(unreadCount?.channels ?? 0) > 0}
@@ -212,6 +222,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
         />
         <NavIcon
           type="Messages"
+          label="Messages"
           activeType="MessagesFilled"
           isActive={isRouteActive('Messages')}
           shouldShowUnreads={false}
@@ -220,6 +231,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
         />
         <NavIcon
           type="Notifications"
+          label="Activity"
           activeType="NotificationsFilled"
           hasUnreads={haveUnreadUnseenActivity}
           isActive={isRouteActive('Activity')}
@@ -229,6 +241,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
         {botDm.enabled && (
           <NavIcon
             type="SmushStar"
+            label="Sato"
             imageUrl={botContact?.avatarImage ?? undefined}
             sigilContactId={botContact?.id}
             isActive={isRouteActive('BotChat')}
@@ -241,6 +254,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
           <NavIcon
             backgroundColor="$yellow"
             type="Bang"
+            label="Update app"
             isActive={true}
             onPress={triggerWebAppUpdate}
             shouldShowUnreads={false}
@@ -255,6 +269,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
         />
         <NavIcon
           type="AddPerson"
+          label="Invite people"
           isActive={false}
           shouldShowUnreads={false}
           onPress={handlePersonalInvitePress}
@@ -262,6 +277,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
         />
         <NavIcon
           type="Settings"
+          label="Settings"
           testID="SettingsNavIcon"
           isActive={isRouteActive('Settings')}
           shouldShowUnreads={false}
@@ -269,6 +285,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
         />
         <NavIcon
           type="Command"
+          label="Search"
           isActive={isOpen}
           shouldShowUnreads={false}
           onPress={() => setIsOpen(!isOpen)}

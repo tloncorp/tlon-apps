@@ -1,69 +1,52 @@
-import {
-  DndContext,
-  DragEndEvent,
-  MouseSensor,
-  TouchSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core';
+import { DndContext, closestCenter } from '@dnd-kit/core';
 import {
   SortableContext,
   arrayMove,
-  useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
-import { Icon } from '@tloncorp/ui';
-import React, {
-  CSSProperties,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'tamagui';
 
+import {
+  SortableRow,
+  sortAnnouncements,
+  useSortSensors,
+} from '../../ui/components/SortableRow.web';
+import { useChatTitle } from '../../ui/utils/channelUtils';
 import type { SortablePinnedItem } from '../../hooks/usePinnedChatOrdering';
 import { ChatListItem } from '../../ui';
 
-// The dnd item id is the `pin.itemId` (TLON-5948), so reordered ids are
-// persistable as-is. The `data-testid` lives on the raw `div` wrapper so
-// Playwright's `getByTestId` can anchor order assertions per row.
-function SortableRow({
-  id,
-  children,
+function PinnedRow({
+  item,
+  onMoveUp,
+  onMoveDown,
 }: {
-  id: string;
-  children: (dragHandleProps: Record<string, unknown>) => React.ReactNode;
+  item: SortablePinnedItem;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
 }) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id });
-
-  const style: CSSProperties = {
-    transform: CSS.Translate.toString(transform),
-    transition,
-    opacity: isDragging ? 0.3 : 1,
-    width: '100%',
-  };
-
-  const dragHandleProps = {
-    ref: setActivatorNodeRef,
-    ...attributes,
-    ...listeners,
-  };
-
+  const title = useChatTitle(
+    item.chat.type === 'channel' ? item.chat.channel : null,
+    item.chat.type === 'group' ? item.chat.group : null
+  );
   return (
-    <div ref={setNodeRef} style={style} data-testid={`PinnedSortable-${id}`}>
-      {children(dragHandleProps)}
-    </div>
+    <SortableRow
+      id={item.id}
+      label={title ?? item.id}
+      testID={`PinnedSortable-${item.id}`}
+      handleTestID={`PinnedDragHandle-${item.id}`}
+      onMoveUp={onMoveUp}
+      onMoveDown={onMoveDown}
+    >
+      {(controls) => (
+        <View flexDirection="row" alignItems="center" width="100%">
+          <View flex={1} minWidth={0}>
+            <ChatListItem model={item.chat} disableOptions />
+          </View>
+          {controls}
+        </View>
+      )}
+    </SortableRow>
   );
 }
 
@@ -114,24 +97,15 @@ export function SortablePinnedChats({
 
   // Constant-size sensor array — never swap it for `[]`, or dnd-kit's internal
   // useEffect dep array changes size between renders (React warning).
-  const sensors = useSensors(useSensor(MouseSensor), useSensor(TouchSensor));
+  const sensors = useSortSensors();
 
-  const handleDragEnd = useCallback(
-    async (event: DragEndEvent) => {
-      const { active, over } = event;
-      if (!over || active.id === over.id) {
-        return;
-      }
+  const moveItem = useCallback(
+    async (from: number, to: number) => {
       // Ignore a drop while a reorder is still in flight (serialize).
       if (isReorderingRef.current) {
         return;
       }
-      const from = localItems.findIndex((item) => item.id === active.id);
-      const to = localItems.findIndex((item) => item.id === over.id);
-      if (from === -1 || to === -1) {
-        return;
-      }
-
+      if (from === -1 || to === -1 || from === to) return;
       const reordered = arrayMove(localItems, from, to);
       setLocalItems(reordered);
       isUpdatingRef.current = true;
@@ -175,34 +149,34 @@ export function SortablePinnedChats({
 
   return (
     <DndContext
+      accessibility={{ announcements: sortAnnouncements }}
       sensors={sensors}
       collisionDetection={closestCenter}
-      onDragEnd={handleDragEnd}
+      onDragEnd={({ active, over }) => {
+        if (over)
+          void moveItem(
+            draggableIds.indexOf(String(active.id)),
+            draggableIds.indexOf(String(over.id))
+          );
+      }}
     >
       <SortableContext
         items={draggableIds}
         strategy={verticalListSortingStrategy}
       >
-        {localItems.map((item) => (
-          <SortableRow key={item.id} id={item.id}>
-            {(dragHandleProps) => (
-              <View flexDirection="row" alignItems="center" width="100%">
-                <View flex={1}>
-                  {/* In sort mode: no press handler (suppress navigation) and
-                      disableOptions (suppress hover-overflow + contextmenu). */}
-                  <ChatListItem model={item.chat} disableOptions />
-                </View>
-                <View
-                  {...dragHandleProps}
-                  cursor="grab"
-                  paddingHorizontal="$m"
-                  testID={`PinnedDragHandle-${item.id}`}
-                >
-                  <Icon color="$tertiaryText" type="Sorter" size="$m" />
-                </View>
-              </View>
-            )}
-          </SortableRow>
+        {localItems.map((item, index) => (
+          <PinnedRow
+            key={item.id}
+            item={item}
+            onMoveUp={
+              index > 0 ? () => void moveItem(index, index - 1) : undefined
+            }
+            onMoveDown={
+              index < localItems.length - 1
+                ? () => void moveItem(index, index + 1)
+                : undefined
+            }
+          />
         ))}
       </SortableContext>
     </DndContext>

@@ -86,6 +86,7 @@ export function NotesBanner({
         paddingVertical="$s"
       >
         <Text
+          role={isNegative ? 'alert' : 'status'}
           flex={1}
           minWidth={0}
           size="$label/s"

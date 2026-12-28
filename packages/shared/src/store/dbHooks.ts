@@ -937,6 +937,20 @@ export const usePostReference = ({
   replyId?: string;
   enabled?: boolean;
 }) => {
+  const isGroupChannel = api.isGroupChannelId(channelId);
+  // Share the role check across all the cards from this channel. Per-post
+  // invalidation alone cannot see a change in the viewer's membership.
+  const access = useQuery({
+    queryKey: [
+      ['channelReferenceAccess', channelId],
+      useKeyFromQueryDeps(db.getChannelReferenceAccess),
+    ],
+    gcTime: 0,
+    enabled: enabled && !!postId && isGroupChannel,
+    queryFn: () => db.getChannelReferenceAccess(channelId),
+  });
+  const readable = isGroupChannel ? access.data : true;
+  const id = referenceLookupId({ postId, replyId });
   const postQuery = useQuery({
     // Share the ['post', id] prefix with usePostWithRelations /
     // usePostWithThreadUnreads so changeListener's per-post invalidations
@@ -944,20 +958,26 @@ export const usePostReference = ({
     // prefix semantics. The 'reference' suffix keeps this a distinct cache
     // entry from the plain per-post hooks, since the queryFn has a
     // syncPostReference fallback that the others don't.
-    queryKey: ['post', referenceLookupId({ postId, replyId }), 'reference'],
+    queryKey: [
+      'post',
+      id,
+      'reference',
+      channelId,
+      readable === null ? 'external' : !!readable,
+    ],
     gcTime: PER_POST_GC_TIME_MS,
-    enabled: enabled && !!postId,
+    enabled: enabled && !!postId && (readable === true || readable === null),
     queryFn: async () => {
-      if (!postId) {
-        return null;
+      if (readable === null) {
+        // Resolve external previews without reviving a cached private post.
+        return api.getPostReference({ postId, channelId, replyId });
       }
-      const id = referenceLookupId({ postId, replyId });
-      const post = await db.getPostWithRelations({ id });
-      if (post) {
-        return post;
+      let post = await db.getPostWithRelations({ id });
+      if (!post) {
+        await syncPostReference({ postId, channelId, replyId });
+        post = await db.getPostWithRelations({ id });
       }
-      await syncPostReference({ postId, channelId, replyId });
-      return db.getPostWithRelations({ id });
+      return post?.channelId === channelId ? post : null;
     },
   });
   return postQuery;

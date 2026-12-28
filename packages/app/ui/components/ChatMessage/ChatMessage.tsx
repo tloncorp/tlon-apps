@@ -190,9 +190,11 @@ const ChatMessage = ({
                   : undefined,
               }}
             />
-            {!hideOverflowMenu && (isHovered || menu) && (
+            {isWeb && !hideOverflowMenu && (
               <View position="absolute" top={showAuthor ? 8 : 2} right={12}>
                 <HoverMessageActions
+                  hovered={isHovered}
+                  label="Message actions"
                   post={post}
                   onDismiss={() => {
                     setMenu(false);
@@ -206,7 +208,10 @@ const ChatMessage = ({
                   onViewBotRun={onPressBotRun}
                   onShowEmojiPicker={handleEmojiPickerPressed}
                   trigger={
-                    <OverflowTriggerButton testID="MessageActionsTrigger" />
+                    <OverflowTriggerButton
+                      accessibilityLabel="Message actions"
+                      testID="MessageActionsTrigger"
+                    />
                   }
                 />
               </View>

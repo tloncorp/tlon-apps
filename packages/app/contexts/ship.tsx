@@ -157,25 +157,22 @@ export const ShipProvider = ({
           UrbitModule.setUrbit(ship, normalizedShipUrl, authCookie);
         }
       } else {
-        // Run this in the background
-        (async () => {
-          // Fetch the root ship URL and parse headers
-          const response = await fetch(normalizedShipUrl, {
-            credentials: 'include',
-          });
-          const fetchedAuthCookie = response.headers.get('set-cookie');
-          if (fetchedAuthCookie) {
-            applyShipInfo({ ...nextShipInfo, authCookie: fetchedAuthCookie });
-            storage.shipInfo.setValue({
-              ...nextShipInfo,
-              authCookie: fetchedAuthCookie,
+        // Don't let a late cookie restore a logged-out or replaced session.
+        const login = sessionIdRef.current;
+        void fetch(normalizedShipUrl, { credentials: 'include' })
+          .then((response) => {
+            const cookie = response.headers.get('set-cookie');
+            if (!cookie || login !== sessionIdRef.current) return;
+            const updated = { ...shipInfoRef.current, authCookie: cookie };
+            applyShipInfo(updated);
+            UrbitModule?.setUrbit(ship, normalizedShipUrl, cookie);
+            return storage.shipInfo.setValue(updated);
+          })
+          .catch((error) => {
+            logger.trackError('Failed to save the ship login cookie', {
+              error,
             });
-            // Save to native storage (only in native platforms)
-            if (UrbitModule) {
-              UrbitModule.setUrbit(ship, normalizedShipUrl, fetchedAuthCookie);
-            }
-          }
-        })();
+          });
       }
 
       logger.trackEvent(AnalyticsEvent.NodeAuthSaved);
@@ -208,10 +205,7 @@ export const ShipProvider = ({
     loadConnection();
   }, [initialShipInfo, setShip]);
 
-  const clearShip = useCallback(() => {
-    applyShipInfo(emptyShip, { newSession: true });
-    storage.shipInfo.resetValue();
-  }, [applyShipInfo]);
+  const clearShip = useCallback(() => setShip(emptyShip), [setShip]);
 
   const startSplashSequence = useCallback(
     (mode: NonNullable<ShipInfo['splashSequenceMode']>) => {

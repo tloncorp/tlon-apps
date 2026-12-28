@@ -69,16 +69,16 @@ const logger = createDevLogger('CreateChatSheet', true);
 
 function createTypeActions(
   onSelectType: (type: ChatType) => void,
-  hasAgent: boolean
+  agentId: string | null
 ): Action[] {
   // A user with a bot creates workspaces with it in them; one without creates
   // a custom workspace. Never both.
-  const workspaceAction: Action = hasAgent
+  const workspaceAction: Action = agentId
     ? {
         title: CHAT_TYPE_CONFIG.agent.actionTitle,
         description: CHAT_TYPE_CONFIG.agent.actionDescription,
         action: () => onSelectType('agent'),
-        startIcon: <ListItem.SystemIcon icon="SmushStar" />,
+        startIcon: <ListItem.ContactIcon contactId={agentId} />,
       }
     : {
         title: CHAT_TYPE_CONFIG.group.actionTitle,
@@ -92,7 +92,7 @@ function createTypeActions(
     action: () => onSelectType('dm'),
     startIcon: <ListItem.SystemIcon icon="Send" />,
   };
-  return hasAgent ? [workspaceAction, dmAction] : [dmAction, workspaceAction];
+  return agentId ? [workspaceAction, dmAction] : [dmAction, workspaceAction];
 }
 
 const CHAT_TYPE_CONFIG = {
@@ -459,6 +459,7 @@ export const CreateChatSheet = forwardRef(function CreateChatSheet(
     <>
       {triggerWithOnPress}
       <ActionSheet
+        title="Start a conversation"
         open={step === 'selectType'}
         onOpenChange={handleOpenChange}
         mode="dialog"
@@ -481,6 +482,7 @@ export const CreateChatSheet = forwardRef(function CreateChatSheet(
         onSubmitTitle={handleTitleSubmitted}
       />
       <ActionSheet
+        title={CHAT_TYPE_CONFIG.joinGroup.title}
         open={step === 'createJoinGroup'}
         onOpenChange={handleOpenChange}
         mode="dialog"
@@ -496,6 +498,7 @@ export const CreateChatSheet = forwardRef(function CreateChatSheet(
         </View>
       </ActionSheet>
       <ActionSheet
+        title={CHAT_TYPE_CONFIG[chatType].title}
         open={step === 'createDm' || step === 'createGroup'}
         onOpenChange={handleOpenChange}
         mode="dialog"
@@ -554,11 +557,11 @@ function TypeSelectionContent({
   onSelectType: (type: ChatType) => void;
 }) {
   const isWindowNarrow = useIsWindowNarrow();
-  const { hasBot: hasAgent } = store.useOwnBot(useCurrentUserId());
-  const hasAvailableAgent = Boolean(AGENT_SHIP_OVERRIDE) || hasAgent;
+  const { botId } = store.useOwnBot(useCurrentUserId());
+  const agentId = AGENT_SHIP_OVERRIDE || botId;
   const actions = useMemo(
-    () => createTypeActions(onSelectType, hasAvailableAgent),
-    [hasAvailableAgent, onSelectType]
+    () => createTypeActions(onSelectType, agentId),
+    [agentId, onSelectType]
   );
   return (
     <>

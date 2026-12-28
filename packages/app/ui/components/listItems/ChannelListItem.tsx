@@ -7,10 +7,9 @@ import { View, isWeb } from 'tamagui';
 import { useNavigation } from '../../contexts/navigation';
 import * as utils from '../../utils';
 import { Badge } from '../Badge';
-import { ChatOptionsSheet } from '../ChatOptionsSheet';
+import { ChatOptionsSheet, useChatRowMenu } from '../ChatOptionsSheet';
 import { ContactName } from '../ContactNameV2';
 import { ListItem, type ListItemProps } from '../ListItem';
-import { useChatRowMenu } from './useChatRowMenu';
 
 // Its own component so only notes rows — and only when this is the
 // subtitle that wins — subscribe to the shared notes counts query. Read
@@ -57,6 +56,8 @@ const ChannelRow = React.memo(function ChannelRow({
   customSubtitle,
   onPress,
   onLongPress,
+  accessibilityActions,
+  onAccessibilityAction,
   EndContent,
   dimmed,
   disableOptions = false,
@@ -84,14 +85,15 @@ const ChannelRow = React.memo(function ChannelRow({
   const isThreeLines = hasPreview && hasSubtitle;
 
   const {
-    onContextMenu,
-    isHovered,
-    handleHoverIn,
-    handleHoverOut,
     open,
     contextMenu,
+    containerRef,
+    showMenu,
+    onEscapeKeyDown,
+    handleHoverIn,
+    handleHoverOut,
     handleOpenChange,
-  } = useChatRowMenu('channel', model.id, disableOptions);
+  } = useChatRowMenu(model.id, 'channel', disableOptions);
 
   const handlePress = logic.useMutableCallback(() => {
     onPress?.(model);
@@ -114,11 +116,19 @@ const ChannelRow = React.memo(function ChannelRow({
   const dmMembers = isDmType ? model.members : [];
 
   return (
-    <View onContextMenu={onContextMenu}>
+    <View
+      ref={containerRef}
+      onMouseEnter={handleHoverIn}
+      onMouseLeave={handleHoverOut}
+    >
       <Pressable
+        accessible={!!(onPress || onLongPress || accessibilityActions)}
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityActions={accessibilityActions}
+        onAccessibilityAction={onAccessibilityAction}
         borderRadius="$xl"
-        onPress={open ? undefined : handlePress}
-        onLongPress={isWeb ? undefined : handleLongPress}
+        onPress={open || !onPress ? undefined : handlePress}
+        onLongPress={isWeb || !onLongPress ? undefined : handleLongPress}
         backgroundColor={
           !disableFocusedStyle && isFocused ? '$shadow' : undefined
         }
@@ -126,8 +136,6 @@ const ChannelRow = React.memo(function ChannelRow({
           ? { pressStyle: { backgroundColor: '$shadow' } }
           : {})}
         hoverStyle={hoverStyle ?? { backgroundColor: '$secondaryBackground' }}
-        onMouseEnter={handleHoverIn}
-        onMouseLeave={handleHoverOut}
       >
         <ListItem
           onLayout={onLayout}
@@ -214,7 +222,7 @@ const ChannelRow = React.memo(function ChannelRow({
                   <Badge text="Invite" />
                 ) : (
                   <ListItem.Count
-                    opacity={isHovered ? 0 : 1}
+                    opacity={showMenu ? 0 : 1}
                     notified={notified}
                     count={unreadCount}
                     muted={logic.isMuted(
@@ -227,17 +235,19 @@ const ChannelRow = React.memo(function ChannelRow({
               </ListItem.ChatEndContent>
             ) : null)}
         </ListItem>
-        {isWeb && !disableOptions && (isHovered || open) && (
-          <View position="absolute" right={10} top="$3xl">
-            <ChatOptionsSheet
-              open={open}
-              contextMenu={contextMenu}
-              onOpenChange={handleOpenChange}
-              chat={{ type: 'channel', id: model.id }}
-            />
-          </View>
-        )}
       </Pressable>
+      {showMenu && (
+        <View position="absolute" right={10} top="$3xl">
+          <ChatOptionsSheet
+            contextMenu={contextMenu}
+            onEscapeKeyDown={onEscapeKeyDown}
+            triggerLabel={`Actions for ${title}`}
+            open={open}
+            onOpenChange={handleOpenChange}
+            chat={{ type: 'channel', id: model.id }}
+          />
+        </View>
+      )}
     </View>
   );
 });

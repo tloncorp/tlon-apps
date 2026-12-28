@@ -1,6 +1,7 @@
 ::  Requests from ships without access, and the card that tells the owner.
-::  The card is the OpenClaw plugin's approval card; its buttons send
-::  ordinary owner commands and approve nothing themselves.
+::  The card is the OpenClaw plugin's approval card, with the app's hints
+::  for what it shows once answered; its buttons send ordinary owner
+::  commands and approve nothing themselves.
 /-  t=harness-tlon, g=groups, c=channels, d=story
 /+  p=harness-tlon-policy, work-card=harness-tlon-work-card,
     command=harness-command, cj=channel-json, spec=harness-tlon-tool,
@@ -448,12 +449,44 @@
       ['component' %s component]
       ['children' %a (turn children |=(c=@t [%s c]))]
   ==
+::  +results: what the app says in place of a request's buttons once the
+::  owner answers Allow, Reject or Block, naming .ship and, on a request's
+::  own card for a channel or a group, .name as its title names it
+::
+::    A /pending row (%listed) names only the ship: its own lines say what
+::    was asked and where.
+::
+++  results
+  |=  [ship=@t kind=?(%listed %dm %channel %group) name=@t]
+  ^-  [allow=@t reject=@t block=@t]
+  :+  ?-  kind
+        %listed  (rap 3 'You allowed ' ship '.' ~)
+        %dm  (rap 3 'You allowed ' ship ' to DM the bot.' ~)
+        %channel  (rap 3 'You let the bot reply to ' ship ' in ' name '.' ~)
+        %group  (rap 3 'You let the bot join ' name '.' ~)
+      ==
+    ?:  ?=(%group kind)  (rap 3 'You declined the invite to ' name '.' ~)
+    (rap 3 'You rejected ' ship '\'s request.' ~)
+  (rap 3 'You blocked ' ship '.' ~)
+::  +answered: the button for answer .act, as +labelled:work-card makes
+::  it, with what the app shows once it is used: .result in place of the
+::  buttons, the answer's status, and for Block a red label
+::
+++  answered
+  |=  [parts=(list json) result=@t act=?(%allow %reject %ban)]
+  ^-  (list json)
+  =/  status  ?-(act %allow 'Allowed', %reject 'Rejected', %ban 'Blocked')
+  =/  hints=(list [@t json])  ~[['resultLabel' %s result] ['statusLabel' %s status]]
+  %+  hinted:work-card  parts
+  ?.  ?=(%ban act)  hints
+  [['tone' %s 'destructive'] hints]
 ::  +pending-card: OpenClaw's card for /pending, a row with Allow, Reject
-::  and Block buttons for each of .shown
+::  and Block buttons for each of .shown, hinted as +answered
 ::
 ::    The buttons send each request's token, as its own card's do. The
 ::    labels are shared, which keeps four rows within the app's limit on a
-::    card's components.
+::    card's components. Each row is a card of its own, so that answering
+::    one replaces only its buttons; the cards' borders part the rows.
 ::
 ++  pending-card
   |=  shown=(list [id=@t =approval:t where=(unit (list inline:d))])
@@ -461,9 +494,9 @@
   =*  words  text:work-card
   =/  count  (lent shown)
   =/  button
-    |=  [id=@t label=@t variant=(unit @t) command=@t]
+    |=  [id=@t label=@t variant=(unit @t) command=@t result=@t act=?(%allow %reject %ban)]
     ^-  json
-    (snag 0 (labelled:work-card id label '' command variant))
+    (snag 0 (answered (labelled:work-card id label '' command variant) result act))
   =/  rows=(list [prefix=@t id=@t =approval:t where=(unit (list inline:d))])
     %+  turn  (gulf 1 count)
     |=  n=@ud
@@ -472,9 +505,7 @@
     :+  'eyebrow'  'title'
     :-  'titleDivider'
     %+  roll  (flop rows)
-    |=  [[prefix=@t *] kids=(list @t)]
-    ?:  =('item0' prefix)  [prefix kids]
-    [(cat 3 prefix 'Divider') prefix kids]
+    |=([[prefix=@t *] kids=(list @t)] [(cat 3 prefix 'Card') kids])
   =/  head-parts=(list json)
     :~  (pairs:enjs:format ~[['id' %s 'root'] ['component' %s 'Card'] ['child' %s 'body']])
         (column 'body' 'Column' children)
@@ -494,8 +525,11 @@
     =/  ship  (scot %p who.approval)
     =/  token  (scot %uv (button-token id approval))
     =/  part  |=(name=@t (cat 3 prefix name))
+    =/  label  ?~(where '' (inlines-to-text:story u.where))
+    =/  said  (results ship %listed '')
     =/  own=(list json)
-      :~  (column prefix 'Column' (turn `(list @t)`~['Title' 'Context' 'Actions'] part))
+      :~  (pairs:enjs:format ~[['id' %s (part 'Card')] ['component' %s 'Card'] ['child' %s prefix]])
+          (column prefix 'Column' (turn `(list @t)`~['Title' 'Context' 'Actions'] part))
           %^  words  (part 'Title')
             ?~  where  (cat 3 'DM from ' ship)
             ?:  ?=(%group -.topic.approval)  (cat 3 'Group invite from ' ship)
@@ -503,18 +537,21 @@
           `'h4'
           %^  words  (part 'Context')
             ?~  where  (cat 3 'Sender: ' ship)
-            =/  label  (inlines-to-text:story u.where)
             ?:  ?=(%group -.topic.approval)  (cat 3 'Group: ' label)
             (cat 3 'Channel: ' label)
           `'caption'
           (column (part 'Actions') 'Row' (turn `(list @t)`~['Allow' 'Reject' 'Block'] part))
-          (button (part 'Allow') 'allowLabel' `'primary' (rap 3 '/allow ' id ' ' token ~))
-          (button (part 'Reject') 'rejectLabel' ~ (rap 3 '/reject ' id ' ' token ~))
-          (button (part 'Block') 'blockLabel' `'borderless' (rap 3 '/ban ' id ' ' token ~))
+          %:  button  (part 'Allow')  'allowLabel'  `'primary'
+            (rap 3 '/allow ' id ' ' token ~)  allow.said  %allow
+          ==
+          %:  button  (part 'Reject')  'rejectLabel'  ~
+            (rap 3 '/reject ' id ' ' token ~)  reject.said  %reject
+          ==
+          %:  button  (part 'Block')  'blockLabel'  `'borderless'
+            (rap 3 '/ban ' id ' ' token ~)  block.said  %ban
+          ==
       ==
-    =.  parts  (weld own parts)
-    ?:  =('item0' prefix)  parts
-    [(divider (part 'Divider')) parts]
+    (weld own parts)
   (surface:work-card 'pending-approvals' (weld head-parts row-parts) |)
 ::  +blocked-text: OpenClaw's reply to /banned
 ::
@@ -849,7 +886,7 @@
   =/  ship  (scot %p who.approval)
   =/  token  (scot %uv (button-token id approval))
   =*  words  text:work-card
-  =/  [notice=(list inline:d) eyebrow=@t title=@t lines=(list @t) note=@t]
+  =/  [notice=(list inline:d) eyebrow=@t title=@t lines=(list @t) note=@t said=[allow=@t reject=@t block=@t]]
     ?-    -.named
         %dm
       :*  `(list inline:d)`~['DM request from ' [%ship who.approval]]
@@ -857,6 +894,7 @@
           (rap 3 'Allow ' ship ' to DM the bot?' ~)
           ~[(cat 3 'Sender: ' ship)]
           'The bot will be able to read and reply to future DMs from this user.'
+          (results ship %dm '')
       ==
     ::
         %channel
@@ -867,6 +905,7 @@
             ~[(cat 3 'Sender: ' ship) (cat 3 'Channel: ' channel.named)]
           ?~(group.named ~ ~[(cat 3 'Group: ' u.group.named)])
           'The bot will be able to read and reply to this user in this channel.'
+          (results ship %channel channel.named)
       ==
     ::
         %group
@@ -877,6 +916,7 @@
           (rap 3 'Let the bot join ' (fall title.named shown) '?' ~)
           ~[(cat 3 'Inviter: ' ship) (cat 3 'Group: ' shown)]
           'The bot will be able to read and respond in channels it joins.'
+          (results ship %group (fall title.named shown))
       ==
     ==
   =/  context-ids=(list @t)
@@ -885,8 +925,8 @@
     ?~  preview  ~
     `(rap 3 'Message: "' u.preview '"' ~)
   =/  button
-    |=  [id=@t label=@t variant=(unit @t) command=@t]
-    (labelled:work-card id (cat 3 id 'Label') label command variant)
+    |=  [id=@t label=@t variant=(unit @t) command=@t result=@t act=?(%allow %reject %ban)]
+    (answered (labelled:work-card id (cat 3 id 'Label') label command variant) result act)
   =/  children=(list @t)
     ;:  weld
       `(list @t)`~['eyebrow' 'title' 'titleDivider']
@@ -898,7 +938,11 @@
     ;:  weld
       :~  (pairs:enjs:format ~[['id' %s 'root'] ['component' %s 'Card'] ['child' %s 'body']])
           (column 'body' 'Column' children)
-          (words 'eyebrow' eyebrow `'caption')
+          ::  The app shows the answer's status beside a kicker; an app
+          ::  without the role draws a caption.
+          =/  kicker  (words 'eyebrow' eyebrow `'caption')
+          ?>  ?=(%o -.kicker)
+          [%o (~(put by p.kicker) 'role' [%s 'kicker'])]
           (words 'title' title `'h3')
           (divider 'titleDivider')
       ==
@@ -910,9 +954,9 @@
           (words 'allowNote' note `'caption')
           (column 'actions' 'Row' ~['allow' 'reject' 'ban'])
       ==
-      (button 'allow' 'Allow' `'primary' (rap 3 '/allow ' id ' ' token ~))
-      (button 'reject' 'Reject' ~ (rap 3 '/reject ' id ' ' token ~))
-      (button 'ban' 'Block' `'borderless' (rap 3 '/ban ' id ' ' token ~))
+      (button 'allow' 'Allow' `'primary' (rap 3 '/allow ' id ' ' token ~) allow.said %allow)
+      (button 'reject' 'Reject' ~ (rap 3 '/reject ' id ' ' token ~) reject.said %reject)
+      (button 'ban' 'Block' `'borderless' (rap 3 '/ban ' id ' ' token ~) block.said %ban)
     ==
   [(paragraphs:story ~[notice]) (surface:work-card (cat 3 'approval-' id) components |)]
 ::

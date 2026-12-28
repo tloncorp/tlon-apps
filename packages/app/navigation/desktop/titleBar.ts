@@ -1,5 +1,10 @@
 import { DESKTOP_SIDEBAR_WIDTH } from '@tloncorp/ui';
-import { createContext, useContext, type ComponentType } from 'react';
+import {
+  createContext,
+  useContext,
+  type ComponentType,
+  type RefObject,
+} from 'react';
 import { getVariableValue, useTheme } from 'tamagui';
 
 import type { RootDrawerParamList } from '../types';
@@ -20,6 +25,7 @@ export type DesktopNavigation = {
 // providers live inside the drawer.
 export const DesktopTitleBarContext = createContext<{
   Navigation: ComponentType<DesktopNavigation>;
+  createChatButton: RefObject<HTMLButtonElement | null>;
   sidebarVisible: boolean;
   setSidebarVisible: (visible: boolean) => void;
 } | null>(null);

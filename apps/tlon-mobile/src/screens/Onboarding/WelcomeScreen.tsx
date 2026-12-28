@@ -181,6 +181,8 @@ export const WelcomeScreen = ({ navigation }: Props) => {
           </YStack>
           <XStack justifyContent="center" height={44} alignItems="center">
             <Pressable
+              accessible
+              accessibilityRole="button"
               pressStyle={{
                 backgroundColor: '$transparent',
               }}
@@ -294,6 +296,8 @@ export const WelcomeScreen = ({ navigation }: Props) => {
         </ActionSheet.ActionGroup>
         <ActionSheet.ContentBlock alignItems="center">
           <Pressable
+            accessible
+            accessibilityRole="button"
             onPress={() => {
               trackEvent(AnalyticsEvent.OnboardingPathSelected, {
                 path: 'connect_ship',
