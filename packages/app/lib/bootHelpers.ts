@@ -61,12 +61,13 @@ async function getInvitedGroupAndDm(lureMeta: AppInvite | null): Promise<{
   const synced = store.getSession()?.startTime !== undefined;
   const tlonTeam = `~wittyr-witbes`;
   const tlonTeamDM = await db.getChannel({ id: tlonTeam });
+  const welcomeChecked = !!tlonTeamDM || synced;
   const personalGroup = await db.getPersonalGroup();
   const botHomeGroup = await db.getBotHomeGroup();
 
   if (!lureMeta) {
     return {
-      ready: synced || !!tlonTeamDM,
+      ready: welcomeChecked,
       invitedDm: null,
       invitedGroup: null,
       tlonTeamDM,
@@ -93,7 +94,13 @@ async function getInvitedGroupAndDm(lureMeta: AppInvite | null): Promise<{
     : await db.getGroup({ id: invitedGroupId! });
 
   return {
-    ready: !!invitedDm && (isPersonalInvite || !!invitedGroup),
+    // A cached group preview alone cannot be joined from this step.
+    ready:
+      welcomeChecked &&
+      !!invitedDm &&
+      (isPersonalInvite ||
+        !!invitedGroup?.haveInvite ||
+        !!invitedGroup?.currentUserIsMember),
     invitedDm,
     invitedGroup,
     tlonTeamDM,

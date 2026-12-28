@@ -6,7 +6,7 @@ const state = vi.hoisted(() => ({
   started: false,
   team: false,
   inviter: false,
-  group: false,
+  group: null as null | 'preview' | 'invited' | 'joined',
 }));
 vi.mock('@tloncorp/api', () => ({}));
 vi.mock('@tloncorp/shared', () => ({ createDevLogger: () => ({}) }));
@@ -19,7 +19,13 @@ vi.mock('@tloncorp/shared/db', () => ({
       ? { id, isDmInvite: true }
       : null,
   getGroup: async ({ id }: { id: string }) =>
-    state.group ? { id, haveInvite: true } : null,
+    state.group
+      ? {
+          id,
+          haveInvite: state.group === 'invited',
+          currentUserIsMember: state.group === 'joined',
+        }
+      : null,
   getPersonalGroup: async () => null,
   getBotHomeGroup: async () => null,
 }));
@@ -31,7 +37,7 @@ beforeEach(() => {
   state.started = false;
   state.team = false;
   state.inviter = false;
-  state.group = false;
+  state.group = null;
 });
 
 test('without a link, waits for the welcome DM or the initial DM snapshot', async () => {
@@ -48,6 +54,9 @@ test('the inviter DM can be accepted even if the welcome DM never arrives', asyn
   const link = { ...inviter, inviteType: 'user' as const };
   expect((await check(link)).ready).toBe(false);
   state.inviter = true;
+  state.started = false;
+  expect((await check(link)).ready).toBe(false);
+  state.started = true;
   expect(await check(link)).toMatchObject({
     ready: true,
     invitedDm: { id: '~ten' },
@@ -64,9 +73,13 @@ test('a workspace invite still requires both the group and its inviter', async (
   };
   state.inviter = true;
   expect((await check(link)).ready).toBe(false);
-  state.group = true;
+  state.group = 'preview';
+  expect((await check(link)).ready).toBe(false);
+  state.group = 'invited';
   state.inviter = false;
   expect((await check(link)).ready).toBe(false);
   state.inviter = true;
+  expect((await check(link)).ready).toBe(true);
+  state.group = 'joined';
   expect((await check(link)).ready).toBe(true);
 });
