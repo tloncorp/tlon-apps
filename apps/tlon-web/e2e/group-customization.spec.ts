@@ -9,17 +9,19 @@ test('should customize group name, icon, and description', async ({
   const page = zodPage;
 
   // Assert that we're on the Home page
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group
   await helpers.createGroup(page);
 
   // Navigate back to Home and verify group creation
   await helpers.navigateBack(page);
-  if (await page.getByText('Home').isVisible()) {
-    await expect(page.getByText('Untitled workspace')).toBeVisible();
-    await page.getByText('Untitled workspace').click();
-    await expect(page.getByText('Untitled workspace').first()).toBeVisible();
+  if (await page.getByTestId('HomeSidebarHeader').isVisible()) {
+    await expect(
+      page.getByTestId('GroupListItem-Untitled workspace-unpinned')
+    ).toBeVisible();
+    await page.getByTestId('GroupListItem-Untitled workspace-unpinned').click();
+    await expect(page.getByTestId('GroupChannelsHeaderTrigger')).toBeVisible();
   }
 
   // Verify we're in the blank channel state (Welcome to your group! message)
@@ -36,7 +38,7 @@ test('should customize group name, icon, and description', async ({
 
   // Navigate back and verify name change on Home screen
   await helpers.navigateBack(page);
-  if (await page.getByText('Home').isVisible()) {
+  if (await page.getByTestId('HomeSidebarHeader').isVisible()) {
     await expect(page.getByText('My Group')).toBeVisible();
     await page.getByText('My Group').click();
   }

@@ -9,8 +9,12 @@ import { Pressable } from '@tloncorp/ui';
 import { View, isWeb } from 'tamagui';
 
 import { useMemo } from 'react';
-import { useWorkspacePreview } from '../../../hooks/useWorkspacePreview';
+import {
+  getWorkspaceUnread,
+  useWorkspacePreview,
+} from '../../../hooks/useWorkspacePreview';
 import { useContact } from '../../contexts/appDataContext';
+import { useNavigation } from '../../contexts/navigation';
 import { useGroupTitle } from '../../utils';
 import { Badge } from '../Badge';
 import { ChatOptionsSheet, useChatRowMenu } from '../ChatOptionsSheet';
@@ -45,6 +49,7 @@ export const GroupListItem = ({
   customSubtitle?: string;
   recencyOverride?: GroupRecencyOverride | null;
 } & ListItemProps<db.Group>) => {
+  const isFocused = useNavigation().focusedGroupId === model.id;
   const { isPending, label: statusLabel, isErrored } = getGroupStatus(model);
   const hostContact = useContact(model.hostUserId);
   const title = useGroupTitle(model, hostContact);
@@ -69,11 +74,7 @@ export const GroupListItem = ({
   });
 
   const preview = useWorkspacePreview(model);
-  // A workspace with a main chat counts what it shows there.
-  const unreadCount = preview
-    ? preview.unreadCount
-    : (model.unread?.count ?? 0);
-  const notified = preview ? preview.notify : (model.unread?.notify ?? false);
+  const unread = getWorkspaceUnread(model, preview);
 
   const wayfindingProgress = db.wayfindingProgress.useValue();
   const shouldHighlight = useMemo(() => {
@@ -111,7 +112,12 @@ export const GroupListItem = ({
         borderRadius="$xl"
         onPress={open || !onPress ? undefined : handlePress}
         onLongPress={isWeb || !onLongPress ? undefined : handleLongPress}
-        hoverStyle={hoverStyle ?? { backgroundColor: '$secondaryBackground' }}
+        backgroundColor={isFocused ? '$shadow' : undefined}
+        hoverStyle={
+          isFocused
+            ? { backgroundColor: '$shadow' }
+            : (hoverStyle ?? { backgroundColor: '$secondaryBackground' })
+        }
       >
         <ListItem
           {...props}
@@ -163,8 +169,8 @@ export const GroupListItem = ({
                   />
                   <ListItem.Count
                     opacity={showMenu ? 0 : 1}
-                    notified={notified}
-                    count={unreadCount}
+                    notified={unread.notify}
+                    count={unread.count}
                     muted={logic.isMuted(model.volumeSettings?.level, 'group')}
                     marginTop={isWeb ? 3 : 'unset'}
                     testID="UnreadCount"

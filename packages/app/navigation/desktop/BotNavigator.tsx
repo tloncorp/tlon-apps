@@ -24,6 +24,7 @@ import PostScreen from '../../features/top/PostScreen';
 import { UserProfileScreen } from '../../features/top/UserProfileScreen';
 import { ensureBotDmChannel, useBotDmTab } from '../../hooks/useBotDmTab';
 import { useCurrentUserId } from '../../hooks/useCurrentUser';
+import { DESKTOP_CHAT_MAX_WIDTH } from '../../ui';
 import {
   DesktopBotStackParamList,
   RootDrawerParamList,
@@ -36,15 +37,13 @@ const logger = createDevLogger('BotNavigator', false);
 const BotStackNavigator =
   createNativeStackNavigator<DesktopBotStackParamList>();
 
-const BOT_DM_CONTENT_MAX_WIDTH = 896;
-
 function BotChannelScreen(
   props: NativeStackScreenProps<DesktopBotStackParamList, 'ChannelRoot'>
 ) {
   return (
     <ChannelScreen
       {...(props as unknown as ComponentProps<typeof ChannelScreen>)}
-      contentMaxWidth={BOT_DM_CONTENT_MAX_WIDTH}
+      contentMaxWidth={DESKTOP_CHAT_MAX_WIDTH}
     />
   );
 }

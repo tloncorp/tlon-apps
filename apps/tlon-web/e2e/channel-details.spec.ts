@@ -8,7 +8,7 @@ test('should display channel details screen with all expected elements', async (
 }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group and add a second channel (multi-channel groups show channel details)
   await helpers.createGroup(page);
@@ -55,7 +55,7 @@ test('should navigate to channel edit settings from channel details', async ({
 }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   await helpers.createGroup(page);
   await helpers.setupMultiChannelGroup(page);
@@ -85,7 +85,7 @@ test('should navigate to channel edit settings from channel details', async ({
 test('should toggle pin/unpin from channel details', async ({ zodPage }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   await helpers.createGroup(page);
   await helpers.setupMultiChannelGroup(page);
@@ -124,7 +124,7 @@ test('should navigate to channel privacy settings from channel details', async (
 }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   await helpers.createGroup(page);
   await helpers.setupMultiChannelGroup(page);
@@ -158,7 +158,7 @@ test('channel privacy back button returns to channel details', async ({
 }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   await helpers.createGroup(page);
   await helpers.setupMultiChannelGroup(page);
@@ -210,7 +210,7 @@ test('channel edit meta back button returns to channel details with sidebar cont
 }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   await helpers.createGroup(page);
   await helpers.setupMultiChannelGroup(page);
@@ -259,7 +259,7 @@ test('channel header title navigates to channel details with sidebar context', a
 }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   await helpers.createGroup(page);
   await helpers.setupMultiChannelGroup(page);
@@ -292,7 +292,7 @@ test('channel overflow menu: Channel info & settings maintains sidebar context',
 }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   await helpers.createGroup(page);
   await helpers.setupMultiChannelGroup(page);
@@ -330,7 +330,7 @@ test('multi-channel group: notifications back button returns to channel details'
 }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   await helpers.createGroup(page);
   await helpers.setupMultiChannelGroup(page);
@@ -367,7 +367,7 @@ test('single-channel group: notifications back button returns to group details',
 }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group (single channel - only General)
   await helpers.createGroup(page);
@@ -414,7 +414,7 @@ test('channel details back button returns to channel conversation', async ({
 }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   await helpers.createGroup(page);
   await helpers.setupMultiChannelGroup(page);
@@ -457,7 +457,7 @@ test('group details back button returns to channel conversation (single-channel)
 }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group (single channel - only General)
   await helpers.createGroup(page);

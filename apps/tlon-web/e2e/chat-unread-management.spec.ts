@@ -11,7 +11,7 @@ test('should show and clear unread message counts', async ({
   const tenPage = tenSetup.page;
 
   // Assert that we're on the Home page
-  await expect(zodPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group
   await helpers.createGroup(zodPage);
@@ -26,7 +26,7 @@ test('should show and clear unread message counts', async ({
   });
 
   // Navigate to the group as ~ten
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Accept the group invitation
   await helpers.acceptGroupInvite(tenPage, groupName);
@@ -34,7 +34,7 @@ test('should show and clear unread message counts', async ({
   // Navigate ~ten to home BEFORE message is sent (so it will be unread)
   await tenPage.getByTestId('HomeNavIcon').click();
   await tenPage.waitForTimeout(1000);
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Wait for the group to appear in the home list (group sync)
   await expect(
@@ -83,11 +83,44 @@ test('should show and clear unread message counts', async ({
     tenPage
       .getByTestId('ChannelListItem-General')
       .getByTestId('UnreadCountNumber')
-  ).toHaveText('0');
+  ).toHaveCount(0);
+
+  // The rail badges the open workspace too, while its chat is out of view.
+  const railIcon = tenPage.getByTestId(`WorkspaceRailIcon-${groupName}`);
+  const badge = railIcon.getByTestId('WorkspaceRailAlertBadge');
+  await expect(railIcon).toBeVisible();
+  await expect(badge).toHaveCount(0);
+  await tenPage.getByTestId('GroupChannelsSearch').click();
+  await expect(tenPage.getByTestId('MessageInput')).not.toBeVisible();
+  await helpers.sendMessage(zodPage, 'Counted on the rail');
+  await expect(badge).toHaveText('1', { timeout: 15000 });
+
+  // Muted, it says so, and new messages no longer alert.
+  await railIcon.click({ button: 'right' });
+  await tenPage.getByText('Workspace notifications').click();
+  await tenPage.getByText('Mentions and replies', { exact: true }).click();
+  await tenPage.keyboard.press('Escape');
+  await expect(railIcon.getByTestId('WorkspaceRailMuted')).toBeVisible();
+
+  await railIcon.click();
+  await expect(
+    tenPage.getByTestId('Post').getByText('Counted on the rail')
+  ).toBeVisible({ timeout: 15000 });
+  await expect(badge).toHaveCount(0);
+
+  await tenPage.getByTestId('GroupChannelsSearch').click();
+  await expect(tenPage.getByTestId('MessageInput')).not.toBeVisible();
+  await helpers.sendMessage(zodPage, 'Counted quietly');
+  await expect(railIcon.getByTestId('WorkspaceRailUnreadBadge')).toHaveText(
+    '1',
+    { timeout: 15000 }
+  );
+  await railIcon.click();
+  await expect(railIcon.getByTestId('WorkspaceRailUnreadBadge')).toHaveCount(0);
 
   // Navigate back to home and verify unread count is cleared
   await tenPage.getByTestId('HomeNavIcon').click();
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
   await helpers.verifyChatUnreadCount(
     tenPage,
     'Untitled workspace',

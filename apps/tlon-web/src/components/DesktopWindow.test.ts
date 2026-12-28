@@ -2,7 +2,7 @@
 import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { DesktopTitleBarContext } from '@tloncorp/app/navigation/desktop/titleBar';
-import { createElement, useContext } from 'react';
+import { createElement, useContext, useEffect, useState } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { DesktopWindow } from './DesktopWindow';
@@ -81,11 +81,40 @@ test('drawer controls move into the title bar and leave with the drawer', () => 
   fireEvent.click(screen.getByLabelText('Quick jump'));
   expect(onSearch).toHaveBeenCalledTimes(1);
   expect(onQuickJump).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByLabelText('Hide sidebar'));
-  expect(
-    screen.getByLabelText('Show sidebar').getAttribute('aria-expanded')
-  ).toBe('false');
   view.rerender(createElement(DesktopWindow));
   expect(screen.queryByLabelText('Main navigation')).toBeNull();
   expect(screen.getByLabelText('Close')).toBeTruthy();
+});
+
+test('the sidebar button appears only in a workspace, and expands its rail', () => {
+  function Drawer({ inWorkspace }: { inWorkspace: boolean }) {
+    const bar = useContext(DesktopTitleBarContext)!;
+    const { setWorkspaceSidebar } = bar;
+    const [expanded, setExpanded] = useState(false);
+    useEffect(() => {
+      if (!inWorkspace) return;
+      setWorkspaceSidebar({ expanded, toggle: () => setExpanded(!expanded) });
+      return () => setWorkspaceSidebar(null);
+    }, [expanded, inWorkspace, setWorkspaceSidebar]);
+    return createElement(bar.Navigation, {
+      activeTab: 'Home',
+      userId: '~zod',
+      botUnread: false,
+      activityUnread: false,
+      onSelectTab: vi.fn(),
+      onSearch: vi.fn(),
+      onQuickJump: vi.fn(),
+      onInvite: vi.fn(),
+    });
+  }
+  const app = (inWorkspace: boolean) =>
+    createElement(DesktopWindow, null, createElement(Drawer, { inWorkspace }));
+  const view = render(app(false));
+  expect(screen.queryByTestId('ToggleDesktopSidebar')).toBeNull();
+  view.rerender(app(true));
+  fireEvent.click(screen.getByLabelText('Expand workspaces'));
+  fireEvent.click(screen.getByLabelText('Collapse workspaces'));
+  expect(screen.getByLabelText('Expand workspaces')).toBeTruthy();
+  view.rerender(app(false));
+  expect(screen.queryByTestId('ToggleDesktopSidebar')).toBeNull();
 });

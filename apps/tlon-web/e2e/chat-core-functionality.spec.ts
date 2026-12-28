@@ -14,7 +14,7 @@ test('should test comprehensive chat functionality', async ({
   const tenPage = tenSetup.page;
 
   // Assert that we're on the Home page
-  await expect(zodPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group
   await helpers.createGroup(zodPage);
@@ -62,7 +62,7 @@ test('should test comprehensive chat functionality', async ({
   await helpers.sendMessage(zodPage, 'Hide this message');
 
   // Navigate to the group as ~ten
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Accept the group invitation
   await helpers.acceptGroupInvite(tenPage, groupName);
@@ -191,7 +191,7 @@ test('should require confirmation before deleting a message (cancel prevents del
   const zodPage = zodSetup.page;
 
   // Assert that we're on the Home page
-  await expect(zodPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group
   await helpers.createGroup(zodPage);
@@ -224,7 +224,7 @@ test('should allow admin to delete another user message with confirmation', asyn
   const tenPage = tenSetup.page;
 
   // Assert that we're on the Home page
-  await expect(zodPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group
   await helpers.createGroup(zodPage);
@@ -239,7 +239,7 @@ test('should allow admin to delete another user message with confirmation', asyn
   });
 
   // ~ten accepts group invite and sends a message
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
   await helpers.acceptGroupInvite(tenPage, groupName);
   await helpers.navigateToChannel(tenPage, 'General');
   await helpers.sendMessage(tenPage, 'Admin delete target message');

@@ -16,7 +16,7 @@ test.describe('Scroll to new message after sending', () => {
     const page = zodPage;
 
     // Assert that we're on the Home page
-    await expect(page.getByText('Home')).toBeVisible();
+    await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
     // Create a new group
     await helpers.createGroup(page);
@@ -78,7 +78,7 @@ test.describe('Scroll to new message after sending', () => {
     const page = zodPage;
 
     // Assert that we're on the Home page
-    await expect(page.getByText('Home')).toBeVisible();
+    await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
     // Create a new group
     await helpers.createGroup(page);

@@ -33,8 +33,8 @@ test('should never show duplicate thumb reaction chips after stale refresh', asy
 });
 
 async function setupGroupWithMessage(zodPage: Page, tenPage: Page) {
-  await expect(zodPage.getByText('Home')).toBeVisible();
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   await helpers.createGroup(zodPage);
   await helpers.inviteMembersToGroup(zodPage, ['ten']);
@@ -59,7 +59,9 @@ async function reloadFromHome(page: Page) {
   await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   await page.reload();
-  await expect(page.getByText('Home')).toBeVisible({ timeout: 30000 });
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible({
+    timeout: 30000,
+  });
   await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible({
     timeout: 10000,
   });

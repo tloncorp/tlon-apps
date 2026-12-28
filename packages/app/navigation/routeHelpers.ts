@@ -315,6 +315,53 @@ export function getDesktopGroupInviteRoute(groupId: string) {
 }
 
 /**
+ * What a Home drawer route has open, for the sidebars beside it: the workspace
+ * whose channels to list, the channel to mark, and the screen within them. A
+ * chat outside any workspace has only a channel.
+ *
+ * Channel routes carry their params directly, in a nested navigator payload,
+ * or both; ChatDetails and ChatVolume name their chat instead.
+ */
+export function getHomeRouteFocus(route: NestedRouteLike): {
+  groupId?: string;
+  channelId?: string;
+  screen?: string;
+} {
+  const params = toRecord(route.params);
+
+  if (route.name === 'ChatDetails' || route.name === 'ChatVolume') {
+    const chatId = stringParam(params, 'chatId');
+    return params.chatType === 'group'
+      ? { groupId: chatId }
+      : { groupId: stringParam(params, 'groupId'), channelId: chatId };
+  }
+
+  const nested = toRecord(params.params);
+  const source = stringParam(params, 'groupId') ? params : nested;
+  // The params name the screen the route was opened on; once its stack has
+  // mounted, only the stack's state knows which one is showing.
+  const { routes, index = 0 } = route.state ?? {};
+  const screen = routes ? routes[index]?.name : params.screen;
+  return {
+    groupId: stringParam(source, 'groupId'),
+    channelId:
+      stringParam(source, 'channelId') ?? stringParam(params, 'channelId'),
+    screen: typeof screen === 'string' ? screen : undefined,
+  };
+}
+
+function toRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function stringParam(params: Record<string, unknown>, key: string) {
+  const value = params[key];
+  return typeof value === 'string' && value ? value : undefined;
+}
+
+/**
  * Extract the group-invite preview state that the desktop drawer content must
  * pass to HomeSidebar. Keeping this as a pure helper makes it harder for the
  * notification marker to drift out of sync with the nested route shape.

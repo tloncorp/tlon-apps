@@ -8,6 +8,7 @@ import { GroupChannelsScreenView } from './GroupChannelsScreenView';
 
 const mocks = vi.hoisted(() => ({
   sortBy: 'arranged' as 'recency' | 'arranged',
+  isAdmin: true,
   flashListData: [] as Array<{
     id: string;
     type?: string;
@@ -33,14 +34,6 @@ vi.mock('@tloncorp/shared/db', () => ({
 
 vi.mock('@tloncorp/ui', () => ({
   LoadingSpinner: () => null,
-  Pressable: ({
-    children,
-    testID,
-  }: {
-    children?: React.ReactNode;
-    testID?: string;
-  }) => React.createElement('Pressable', { testID }, children),
-  SectionListHeader: Object.assign(() => null, { Text: () => null }),
   Text: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   pluralize: (_count: number, word: string) => word,
   useIsWindowNarrow: () => false,
@@ -53,9 +46,6 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('tamagui', () => ({
   View: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   YStack: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
-  getTokenValue: () => 0,
-  getVariableValue: () => '#000',
-  useTheme: () => ({ secondaryText: '#666' }),
 }));
 
 vi.mock('../../features/top/useShipConnectionStatus', () => ({
@@ -80,39 +70,32 @@ vi.mock('../contexts/chatOptions', () => ({
 
 vi.mock('../utils/channelUtils', () => ({
   useGroupTitle: (group: db.Group | null) => group?.title ?? '',
-  useIsAdmin: () => true,
+  useIsAdmin: () => mocks.isAdmin,
 }));
 
 vi.mock('../utils/groupUtils', () => ({
   getGroupMemberCount: () => 2,
 }));
 
-vi.mock('./Badge', () => ({ Badge: () => null }));
 vi.mock('./GroupAvatar', () => ({ GroupAvatar: () => null }));
-vi.mock('./ListItem', () => ({
-  ListItem: Object.assign(
-    ({ children }: { children?: React.ReactNode }) => <>{children}</>,
-    {
-      SystemIcon: () => null,
-      MainContent: ({ children }: { children?: React.ReactNode }) => (
-        <>{children}</>
-      ),
-      Title: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
-    }
-  ),
+vi.mock('./PanelRow', () => ({
+  PANEL_ROW_EDGE: 10,
+  PanelRow: (props: object) => React.createElement('PanelRow', props),
+  PanelSection: () => null,
 }));
-vi.mock('./ManageChannels/CreateChannelSheet', () => ({
-  CreateChannelSheet: () => null,
+vi.mock('./ScreenHeader', () => ({
+  ScreenHeader: (props: { backAction?: () => void }) =>
+    React.createElement('ScreenHeader', props),
 }));
-vi.mock('./ScreenHeader', () => ({ ScreenHeader: () => null }));
 vi.mock('./SystemNotices', () => ({
   default: { ConnectedJoinRequestNotice: () => null },
 }));
 vi.mock('./Wayfinding/Notices', () => ({
   default: { GroupChannels: () => null },
 }));
-vi.mock('./listItems/ChannelListItem', () => ({
-  ChannelListItem: () => null,
+vi.mock('./listItems/ChannelPanelRow', () => ({
+  AvailableChannelRow: () => null,
+  ChannelPanelRow: () => null,
 }));
 vi.mock('./useScreenScrollProps', () => ({
   useScreenScrollProps: () => ({}),
@@ -163,7 +146,10 @@ function makeGroup(channels: db.Channel[], mainChat?: string): db.Group {
   } as unknown as db.Group;
 }
 
-function renderSidebar(group: db.Group) {
+function renderSidebar(
+  group: db.Group,
+  props: Partial<React.ComponentProps<typeof GroupChannelsScreenView>> = {}
+) {
   mocks.flashListData = [];
   let renderer!: ReactTestRenderer;
   act(() => {
@@ -176,20 +162,30 @@ function renderSidebar(group: db.Group) {
         onGoToGroupMembers={vi.fn()}
         onPressManageChannels={vi.fn()}
         onPressActivity={vi.fn()}
+        {...props}
       />
     );
   });
-  const hasActivity =
-    renderer.root.findAllByProps({ testID: 'GroupChannelsActivity' }).length >
-    0;
+  const row = (testID: string) =>
+    renderer.root.findAll(
+      (node) =>
+        (node.type as unknown) === 'PanelRow' && node.props.testID === testID
+    )[0]?.props;
+  const hasActivity = !!row('GroupChannelsActivity');
+  const activitySelected = row('GroupChannelsActivity')?.selected;
+  const newChannel = row('GroupChannelsNewChannel');
+  const hasBack = !!renderer.root.find(
+    (node) => (node.type as unknown) === 'ScreenHeader'
+  ).props.backAction;
   const items = mocks.flashListData;
   act(() => renderer.unmount());
-  return { hasActivity, items };
+  return { hasActivity, activitySelected, newChannel, hasBack, items };
 }
 
 describe('GroupChannelsScreenView main chat placement', () => {
   beforeEach(() => {
     mocks.sortBy = 'arranged';
+    mocks.isAdmin = true;
   });
 
   it('places the main chat directly below Activity, ahead of section headers', () => {
@@ -227,6 +223,8 @@ describe('GroupChannelsScreenView main chat placement', () => {
 
     expect(items.map((item) => item.id)).toEqual([
       general.id,
+      // Untitled: the gap that sets the main chat apart, as on mobile.
+      'section-recent',
       notes.id,
       flooring.id,
     ]);
@@ -236,5 +234,45 @@ describe('GroupChannelsScreenView main chat placement', () => {
     const { items } = renderSidebar(makeGroup([general]));
 
     expect(items.map((item) => item.id)).toEqual([general.id]);
+  });
+});
+
+describe('GroupChannelsScreenView controls', () => {
+  beforeEach(() => {
+    mocks.sortBy = 'arranged';
+    mocks.isAdmin = true;
+  });
+
+  it('has a back button only when it has somewhere to go back to', () => {
+    const group = makeGroup([general]);
+
+    expect(renderSidebar(group).hasBack).toBe(true);
+    expect(renderSidebar(group, { onBackPressed: undefined }).hasBack).toBe(
+      false
+    );
+  });
+
+  it('offers a new channel to admins only', () => {
+    const onPressCreateChannel = vi.fn();
+    const group = makeGroup([general]);
+
+    const { newChannel } = renderSidebar(group, { onPressCreateChannel });
+    newChannel?.onPress?.();
+    expect(onPressCreateChannel).toHaveBeenCalledWith(group.id);
+
+    mocks.isAdmin = false;
+    expect(
+      renderSidebar(group, { onPressCreateChannel }).newChannel
+    ).toBeUndefined();
+  });
+
+  it('marks Activity while its screen is showing', () => {
+    const group = makeGroup([general]);
+
+    expect(renderSidebar(group).activitySelected).toBe(false);
+    expect(
+      renderSidebar(group, { focusedScreen: 'WorkspaceActivity' })
+        .activitySelected
+    ).toBe(true);
   });
 });
