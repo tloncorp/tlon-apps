@@ -495,7 +495,7 @@ describe('posts send', () => {
   it('fails loudly when the message converts to nothing', async () => {
     const context = makeDeps();
     const exitCode = await run(
-      ['send', 'chat/~host/channel', '<div>hello</div>'],
+      ['send', 'chat/~host/channel', '<!-- hidden -->'],
       context.deps
     );
 
@@ -508,7 +508,7 @@ describe('posts send', () => {
   it('fails loudly when the message converts to an empty wrapper shell', async () => {
     const context = makeDeps();
     const exitCode = await run(
-      ['send', 'chat/~host/channel', '> [l][i]\n\n[i]: https://x'],
+      ['send', 'chat/~host/channel', '> **<span></span>**'],
       context.deps
     );
 
@@ -531,30 +531,45 @@ describe('posts send', () => {
     expect(context.calls.sendPost).toEqual([]);
   });
 
-  it('refuses an image mixed into a text line', async () => {
+  it('sends a caption followed by its own image block', async () => {
     const context = makeDeps();
     const exitCode = await run(
       ['send', 'chat/~host/channel', 'caption ![alt](https://x/y.png)'],
       context.deps
     );
 
-    expect(exitCode).toBe(1);
-    expect(context.stdout()).toBe('');
-    expect(context.stderr()).toContain('own line');
-    expect(context.calls.sendPost).toEqual([]);
+    expect(exitCode).toBe(0);
+    expect(context.calls.sendPost[0].content).toEqual([
+      { inline: ['caption '] },
+      {
+        block: {
+          image: { src: 'https://x/y.png', alt: 'alt', width: 0, height: 0 },
+        },
+      },
+    ]);
   });
 
-  it('refuses an image inside header content', async () => {
+  it('sends an image in a heading as a link', async () => {
     const context = makeDeps();
     const exitCode = await run(
       ['send', 'chat/~host/channel', '# head ![a](https://u/i.png)'],
       context.deps
     );
 
-    expect(exitCode).toBe(1);
-    expect(context.stdout()).toBe('');
-    expect(context.stderr()).toContain('own line');
-    expect(context.calls.sendPost).toEqual([]);
+    expect(exitCode).toBe(0);
+    expect(context.calls.sendPost[0].content).toEqual([
+      {
+        block: {
+          header: {
+            tag: 'h1',
+            content: [
+              'head ',
+              { link: { href: 'https://u/i.png', content: 'a' } },
+            ],
+          },
+        },
+      },
+    ]);
   });
 
   it('refuses a standalone image with a relative target', async () => {
@@ -1778,7 +1793,7 @@ describe('posts edit', () => {
     const context = makeDeps({ getChannelPosts: lookupSucceeds() });
 
     const exitCode = await run(
-      ['edit', 'chat/~host/channel', '170.141.184', '<div>hello</div>'],
+      ['edit', 'chat/~host/channel', '170.141.184', '<!-- hidden -->'],
       context.deps
     );
 
@@ -1792,12 +1807,7 @@ describe('posts edit', () => {
     const context = makeDeps({ getChannelPosts: withExistingPost(existing) });
 
     const exitCode = await run(
-      [
-        'edit',
-        'chat/~host/channel',
-        '170.141.184',
-        '**[label][id]**\n\n[id]: https://example.com',
-      ],
+      ['edit', 'chat/~host/channel', '170.141.184', '**<span></span>**'],
       context.deps
     );
 
