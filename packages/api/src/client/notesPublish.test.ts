@@ -2,6 +2,26 @@ import { expect, test } from 'vitest';
 
 import { renderPublishedNoteHtml } from './notesPublish';
 
+test('publishes reference links and literal HTML without exposing comments or activating markup', () => {
+  const html = renderPublishedNoteHtml({
+    title: 'Meeting',
+    body: [
+      'See [notes][n]<br />and <span>details</span>.',
+      '<div>Room A & B</div>',
+      '<!-- draft only -->',
+      '![map][m]',
+      '[n]: https://example.com/notes\n[m]: https://example.com/map.png',
+    ].join('\n\n'),
+  });
+
+  expect(html).toContain(
+    '<a href="https://example.com/notes">notes</a><br>and details.'
+  );
+  expect(html).toContain('&lt;div&gt;Room A &amp; B&lt;/div&gt;');
+  expect(html).not.toContain('draft only');
+  expect(html).toContain('<img src="https://example.com/map.png" alt="map">');
+});
+
 test('renderPublishedNoteHtml credits Sato in the footer and keeps the tlon.io link', () => {
   const html = renderPublishedNoteHtml({
     title: 'Published note',

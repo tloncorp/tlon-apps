@@ -1,17 +1,21 @@
 import type {
   BlockContent,
+  Definition,
   Delete,
   Emphasis,
   Heading,
+  Html,
+  ImageReference,
+  LinkReference,
   Blockquote as MdastBlockquote,
   Code as MdastCode,
-  Image as MdastImage,
   InlineCode as MdastInlineCode,
   Link as MdastLink,
   List as MdastList,
   ListItem as MdastListItem,
   Paragraph,
   PhrasingContent,
+  Root,
   RootContent,
   Strong,
   Text,
@@ -32,24 +36,57 @@ import {
   Code,
   Header,
   HeaderLevel,
-  Image,
   Inline,
   InlineCode,
   Italics,
   Link,
   List,
-  ListItem,
   Listing,
   ListingBlock,
   Rule,
   Sect,
   Ship,
   Strikethrough,
-  Task,
 } from '../../urbit/content';
+import { visit, visitAll } from './astUtils';
 import type { GroupMention } from './groupMentionPlugin';
 import { separateShipMentionsFromFusableSiblings } from './serialize';
 import type { ShipMention } from './shipMentionPlugin';
+
+const HTML_BREAK = /^<br\s*\/?>$/i;
+
+// Definitions apply to the whole document, including earlier paragraphs,
+// quotes and tables. Remark normalizes the identifiers. The first match wins.
+function resolveReferences(tree: Root) {
+  const definitions = new Map<string, Definition>();
+  visitAll<Definition>(tree, 'definition', (node) => {
+    if (!definitions.has(node.identifier)) {
+      definitions.set(node.identifier, node);
+    }
+  });
+  if (!definitions.size) return;
+
+  visit<LinkReference>(tree, 'linkReference', (node, index, parent) => {
+    const definition = definitions.get(node.identifier);
+    if (!definition || !parent || index === undefined) return;
+    parent.children[index] = {
+      type: 'link',
+      url: definition.url,
+      title: definition.title,
+      children: node.children,
+    };
+  });
+  visit<ImageReference>(tree, 'imageReference', (node, index, parent) => {
+    const definition = definitions.get(node.identifier);
+    if (!definition || !parent || index === undefined) return;
+    parent.children[index] = {
+      type: 'image',
+      url: definition.url,
+      title: definition.title,
+      alt: node.alt,
+    };
+  });
+}
 
 const tableMentionHandlers = {
   handlers: {
@@ -106,11 +143,9 @@ function linkLabelToText(nodes: PhrasingContent[]): string {
         // remark parses inline HTML inside a label as `html` nodes holding the
         // raw tags, with the visible text as a sibling `text` node. Emitting
         // `node.value` here would put `<span>label</span>` in the link rather
-        // than `label`. Story link content is a plain string with nowhere to
-        // put markup, and inline HTML is skipped everywhere else in this
-        // converter, so drop the tags and keep the sibling text.
+        // than `label`. Story link content is a plain string.
         case 'html':
-          return '';
+          return HTML_BREAK.test(node.value) ? '\n' : '';
         case 'break':
           return '\n';
         case 'image':
@@ -203,8 +238,12 @@ function blockChildrenToInlines(
         break;
       }
 
-      case 'heading':
       case 'html':
+        if (!child.value.trim()) continue;
+        blockInlines = [child.value];
+        break;
+
+      case 'heading':
       case 'list':
       case 'table':
       case 'thematicBreak': {
@@ -212,9 +251,6 @@ function blockChildrenToInlines(
         break;
       }
 
-      // Reference definitions and footnotes are deliberately outside this
-      // round's scope. Keep their existing behavior isolated from the
-      // exhaustive BlockContent conversion above.
       case 'definition':
       case 'footnoteDefinition':
         continue;
@@ -316,17 +352,19 @@ export function phrasingToInlines(nodes: PhrasingContent[]): Inline[] {
       }
 
       case 'image': {
-        // Inline images - convert to Image block (will be handled specially)
-        const img = node as MdastImage;
-        const image: Image = {
-          image: {
-            src: img.url,
-            alt: img.alt || '',
-            width: 0,
-            height: 0,
+        // Only paragraphs can split around an image block. Keep a link
+        // inside a heading, quote, list item or formatting span.
+        result.push({
+          link: {
+            href: mdastNode.url,
+            content: mdastNode.alt || mdastNode.url,
           },
-        };
-        result.push(image as unknown as Inline);
+        });
+        break;
+      }
+
+      case 'html': {
+        if (HTML_BREAK.test(mdastNode.value)) result.push({ break: null });
         break;
       }
 
@@ -337,7 +375,6 @@ export function phrasingToInlines(nodes: PhrasingContent[]): Inline[] {
       }
 
       default:
-        // Skip unknown inline types (html, etc.)
         break;
     }
   }
@@ -348,62 +385,36 @@ export function phrasingToInlines(nodes: PhrasingContent[]): Inline[] {
 /**
  * Convert mdast list items to Story Listing array.
  */
-function listItemsToListings(
-  items: MdastListItem[],
-  listType: 'ordered' | 'unordered' | 'tasklist'
-): Listing[] {
-  const listings: Listing[] = [];
-
-  for (const item of items) {
-    // Check for nested list
-    const nestedListIndex = item.children.findIndex(
-      (child) => child.type === 'list'
+function listItemsToListings(items: MdastListItem[]): Listing[] {
+  return items.map((item): Listing => {
+    // A Story item can only end with a child list. Keep earlier lists as
+    // visible Markdown in place, so following paragraphs stay in this item.
+    const children = item.children.filter(
+      (child) =>
+        child.type !== 'definition' &&
+        child.type !== 'footnoteDefinition' &&
+        (child.type !== 'html' || child.value.trim())
     );
-
-    if (nestedListIndex >= 0) {
-      // Has nested list - get content before nested list
-      const contentNodes = item.children.slice(0, nestedListIndex);
-      const nestedList = item.children[nestedListIndex] as MdastList;
-
-      let contentInlines = blockChildrenToInlines(contentNodes);
-
-      // Handle task list with nested items
-      if (listType === 'tasklist' && isTaskListItem(item)) {
-        const task: Task = {
-          task: { checked: item.checked, content: contentInlines },
-        };
-        contentInlines = [task];
-      }
-
-      // Convert nested list
-      const nestedListType = getListType(nestedList);
-
-      const list: List = {
-        list: {
-          type: nestedListType,
-          contents: contentInlines,
-          items: listItemsToListings(nestedList.children, nestedListType),
-        },
-      };
-      listings.push(list);
-    } else {
-      const inlines = blockChildrenToInlines(item.children);
-
-      // Handle task list item
-      if (listType === 'tasklist' && isTaskListItem(item)) {
-        const task: Task = {
-          task: { checked: item.checked, content: inlines },
-        };
-        const listItem: ListItem = { item: [task] };
-        listings.push(listItem);
-      } else {
-        const listItem: ListItem = { item: inlines };
-        listings.push(listItem);
-      }
+    const last = children.at(-1);
+    const nested = last?.type === 'list' ? last : undefined;
+    const content = blockChildrenToInlines(
+      nested ? children.slice(0, -1) : children
+    );
+    const contents: Inline[] = isTaskListItem(item)
+      ? [{ task: { checked: item.checked, content } }]
+      : content;
+    if (!nested) {
+      return { item: contents };
     }
-  }
 
-  return listings;
+    return {
+      list: {
+        type: getListType(nested),
+        contents,
+        items: listItemsToListings(nested.children),
+      },
+    };
+  });
 }
 
 /**
@@ -445,7 +456,7 @@ function nodeToBlock(node: RootContent): Block | null {
       const list = node as MdastList;
       const listType = getListType(list);
 
-      const items = listItemsToListings(list.children, listType);
+      const items = listItemsToListings(list.children);
 
       const storyList: List = {
         list: {
@@ -463,35 +474,29 @@ function nodeToBlock(node: RootContent): Block | null {
   }
 }
 
-/**
- * Convert a mdast paragraph to either a VerseInline or VerseBlock (for standalone images).
- */
-function paragraphToVerse(paragraph: Paragraph): Verse | null {
-  // Check if paragraph contains only a single image
-  if (
-    paragraph.children.length === 1 &&
-    paragraph.children[0].type === 'image'
-  ) {
-    const img = paragraph.children[0] as MdastImage;
-    const image: Image = {
-      image: {
-        src: img.url,
-        alt: img.alt || '',
-        width: 0,
-        height: 0,
+function appendParagraph(verses: Story, { children }: Paragraph) {
+  let start = 0;
+  function flushText(end: number) {
+    if (end === start) return;
+    const inline = phrasingToInlines(
+      start === 0 && end === children.length
+        ? children
+        : children.slice(start, end)
+    );
+    if (inline.length) verses.push({ inline });
+  }
+
+  for (const [index, child] of children.entries()) {
+    if (child.type !== 'image') continue;
+    flushText(index);
+    verses.push({
+      block: {
+        image: { src: child.url, alt: child.alt ?? '', width: 0, height: 0 },
       },
-    };
-    const verseBlock: VerseBlock = { block: image };
-    return verseBlock;
+    });
+    start = index + 1;
   }
-
-  const inlines = phrasingToInlines(paragraph.children);
-  if (inlines.length === 0) {
-    return null;
-  }
-
-  const verseInline: VerseInline = { inline: inlines };
-  return verseInline;
+  flushText(children.length);
 }
 
 /**
@@ -530,15 +535,24 @@ function tableToVerse(node: RootContent): VerseInline | null {
  * Convert mdast Root content to Story (Verse[]).
  */
 export function mdastToStory(nodes: RootContent[]): Story {
+  const tree: Root = { type: 'root', children: nodes };
+  resolveReferences(tree);
+  // Keep author comments and invisible separators out of published notes,
+  // even inside blocks that fall back to visible Markdown.
+  visitAll<Html>(tree, 'html', (node) => {
+    node.value = node.value.replace(/<!--[\s\S]*?(?:-->|$)/g, '');
+  });
   const verses: Verse[] = [];
 
   for (const node of nodes) {
     switch (node.type) {
       case 'paragraph': {
-        const verse = paragraphToVerse(node as Paragraph);
-        if (verse) {
-          verses.push(verse);
-        }
+        appendParagraph(verses, node);
+        break;
+      }
+
+      case 'html': {
+        if (node.value.trim()) verses.push({ inline: [node.value] });
         break;
       }
 
@@ -569,7 +583,6 @@ export function mdastToStory(nodes: RootContent[]): Story {
       }
 
       default:
-        // Skip html, yaml frontmatter, etc.
         break;
     }
   }
