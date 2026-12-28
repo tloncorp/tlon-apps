@@ -11,7 +11,7 @@ test('should create a notebook channel and add a post', async ({
   const tenPage = tenSetup.page;
 
   // Assert that we're on the Home page
-  await expect(zodPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group
   await helpers.createGroup(zodPage);
@@ -90,7 +90,7 @@ test('should create a notebook channel and add a post', async ({
   await zodPage.getByText(postText).first().click({ force: true });
 
   // Verify navigation and recover if needed
-  await helpers.verifyNavigation(zodPage, 'Home', {
+  await helpers.verifyNavigation(zodPage, 'HomeSidebarHeader', {
     timeout: 3000,
     fallbackAction: async () => {
       // Try to navigate back to the group and channel
@@ -126,7 +126,7 @@ test('should create a notebook channel and add a post', async ({
   });
 
   // Navigate to the group as ~ten
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Accept the group invitation using the helper
   await helpers.acceptGroupInvite(tenPage, groupName);

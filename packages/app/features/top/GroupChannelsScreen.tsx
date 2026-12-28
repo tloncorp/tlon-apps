@@ -13,7 +13,9 @@ import { getTopLevelTabRoute } from '../../navigation/topLevelTabs';
 import type { RootStackParamList } from '../../navigation/types';
 import {
   useNavigateToWorkspaceActivity,
+  useOpenUniversalSearch,
   useRootNavigation,
+  useUsesRootStack,
 } from '../../navigation/utils';
 import {
   ChatOptionsProvider,
@@ -57,11 +59,15 @@ export function GroupChannelsScreen({ route, navigation }: Props) {
 export function GroupChannelsScreenContent({
   groupId: id,
   focusedChannelId,
+  focusedScreen,
 }: {
   groupId: string;
   focusedChannelId?: string;
+  /** The screen showing within the workspace. */
+  focusedScreen?: string;
 }) {
   const isWindowNarrow = useIsWindowNarrow();
+  const usesRootStack = useUsesRootStack();
   const { group } = useGroupContext({ groupId: id });
   const [inviteSheetGroup, setInviteSheetGroup] = useState<string | null>(null);
   const { data: unjoinedChannels } = store.useUnjoinedGroupChannels(
@@ -75,6 +81,11 @@ export function GroupChannelsScreenContent({
       navigateToWorkspaceActivity(group.id, mainChat.id);
     }
   }, [group, mainChat, navigateToWorkspaceActivity]);
+
+  const openSearch = useOpenUniversalSearch();
+  const handlePressSearch = useCallback(() => {
+    openSearch({ groupId: id });
+  }, [id, openSearch]);
 
   const handleGoToGroupMembers = useCallback(() => {
     if (group) {
@@ -99,17 +110,9 @@ export function GroupChannelsScreenContent({
   );
 
   const handleGoBackPressed = useCallback(() => {
-    if (isWindowNarrow) {
-      const route = getTopLevelTabRoute('ChatList');
-      navigation.navigate(route.name, route.params, { pop: true });
-    } else {
-      // Reset is necessary on desktop to ensure that the ChannelStack is cleared
-      navigation.reset({
-        index: 0,
-        routes: [{ name: 'Home' }],
-      });
-    }
-  }, [navigation, isWindowNarrow]);
+    const route = getTopLevelTabRoute('ChatList');
+    navigation.navigate(route.name, route.params, { pop: true });
+  }, [navigation]);
 
   const handleJoinChannel = useCallback(
     async (channel: db.Channel) => {
@@ -162,14 +165,22 @@ export function GroupChannelsScreenContent({
       {...chatSettingsNav}
       onLeaveChannel={handleLeaveChannel}
     >
-      <NavigationProvider focusedChannelId={focusedChannelId}>
+      <NavigationProvider
+        focusedChannelId={
+          focusedScreen === 'WorkspaceActivity' ? undefined : focusedChannelId
+        }
+      >
         <GroupChannelsScreenView
           onChannelPressed={handleChannelSelected}
-          onBackPressed={handleGoBackPressed}
+          // On desktop this is a sidebar, which the icon rail leads out of.
+          onBackPressed={usesRootStack ? handleGoBackPressed : undefined}
           onJoinChannel={handleJoinChannel}
           onGoToGroupMembers={handleGoToGroupMembers}
           onPressManageChannels={chatSettingsNav.onPressManageChannels}
           onPressActivity={mainChat ? handlePressActivity : undefined}
+          onPressSearch={handlePressSearch}
+          onPressCreateChannel={chatSettingsNav.onPressCreateChannel}
+          focusedScreen={focusedScreen}
           group={group}
           unjoinedChannels={unjoinedChannels}
         />

@@ -7,6 +7,7 @@ import {
 import {
   type DesktopNavigation,
   DesktopTitleBarContext,
+  type WorkspaceSidebar,
 } from '@tloncorp/app/navigation/desktop/titleBar';
 import { ContactAvatar, Icon } from '@tloncorp/app/ui';
 import { createDevLogger } from '@tloncorp/shared';
@@ -27,6 +28,7 @@ import '../styles/desktopWindow.css';
 const logger = createDevLogger('DesktopWindow', false);
 const isMac = () => navigator.platform.includes('Mac');
 const NavigationHost = createContext<HTMLDivElement | null>(null);
+const WorkspaceSidebarContext = createContext<WorkspaceSidebar | null>(null);
 
 function reportWindowError(error: unknown) {
   logger.trackError('Desktop window action failed', { error });
@@ -123,44 +125,49 @@ function AppNavigation({
   const mac = isMac();
   const host = useContext(NavigationHost);
   const titleBar = useContext(DesktopTitleBarContext);
+  const workspaceSidebar = useContext(WorkspaceSidebarContext);
   const createChat = useRef<CreateChatSheetMethods>(null);
   if (!host || !titleBar) return null;
-  const { sidebarVisible, setSidebarVisible, createChatButton } = titleBar;
-  const sidebarLabel = sidebarVisible ? 'Hide sidebar' : 'Show sidebar';
+  const { createChatButton } = titleBar;
+  const sidebarLabel = workspaceSidebar?.expanded
+    ? 'Collapse workspaces'
+    : 'Expand workspaces';
   return createPortal(
     <>
       <nav aria-label="Main navigation">
-        {activeTab !== 'BotChat' && (
-          <button
-            type="button"
-            title={sidebarLabel}
-            aria-label={sidebarLabel}
-            aria-expanded={sidebarVisible}
-            onClick={() => setSidebarVisible(!sidebarVisible)}
-            data-testid="ToggleDesktopSidebar"
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
+        {workspaceSidebar && (
+          <>
+            <button
+              type="button"
+              title={sidebarLabel}
+              aria-label={sidebarLabel}
+              aria-expanded={workspaceSidebar.expanded}
+              onClick={workspaceSidebar.toggle}
+              data-testid="ToggleDesktopSidebar"
             >
-              <rect x="1.75" y="3" width="16.5" height="14" rx="2.5" />
-              <path d="M7 3v14" />
-              {sidebarVisible && (
-                <path
-                  d="M3 5h3v10H3z"
-                  fill="currentColor"
-                  stroke="none"
-                  opacity=".25"
-                />
-              )}
-            </svg>
-          </button>
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              >
+                <rect x="1.75" y="3" width="16.5" height="14" rx="2.5" />
+                <path d="M7 3v14" />
+                {workspaceSidebar.expanded && (
+                  <path
+                    d="M3 5h3v10H3z"
+                    fill="currentColor"
+                    stroke="none"
+                    opacity=".25"
+                  />
+                )}
+              </svg>
+            </button>
+            <span className="bar-divider" />
+          </>
         )}
-        {activeTab !== 'BotChat' && <span className="bar-divider" />}
         {tabs.map(([tab, icon, selected]) => (
           <button
             key={tab}
@@ -303,16 +310,16 @@ function AppNavigation({
 export function DesktopWindow({ children }: { children: ReactNode }) {
   const mac = isMac();
   const [host, setHost] = useState<HTMLDivElement | null>(null);
-  const [sidebarVisible, setSidebarVisible] = useState(true);
+  const [workspaceSidebar, setWorkspaceSidebar] =
+    useState<WorkspaceSidebar | null>(null);
   const createChatButton = useRef<HTMLButtonElement>(null);
   const titleBar = useMemo(
     () => ({
-      sidebarVisible,
-      setSidebarVisible,
+      setWorkspaceSidebar,
       createChatButton,
       Navigation: AppNavigation,
     }),
-    [sidebarVisible]
+    []
   );
 
   return (
@@ -353,7 +360,9 @@ export function DesktopWindow({ children }: { children: ReactNode }) {
           )}
         </header>
         <NavigationHost.Provider value={host}>
-          <div className="window-content">{children}</div>
+          <WorkspaceSidebarContext.Provider value={workspaceSidebar}>
+            <div className="window-content">{children}</div>
+          </WorkspaceSidebarContext.Provider>
         </NavigationHost.Provider>
       </div>
     </DesktopTitleBarContext.Provider>

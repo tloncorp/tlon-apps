@@ -7,13 +7,7 @@ import {
 } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
-import {
-  DESKTOP_SIDEBAR_WIDTH,
-  DESKTOP_TOPLEVEL_SIDEBAR_WIDTH,
-  LoadingSpinner,
-  Modal,
-  useIsWindowNarrow,
-} from '@tloncorp/ui';
+import { LoadingSpinner, Modal, useIsWindowNarrow } from '@tloncorp/ui';
 import { isEqual } from 'lodash';
 import React, {
   ComponentPropsWithoutRef,
@@ -23,7 +17,6 @@ import React, {
   createRef,
   forwardRef,
   useCallback,
-  useContext,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -46,13 +39,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { View, getTokens, styled, useStyle, useTheme } from 'tamagui';
 
 import { useLivePost } from '../../../hooks/useLivePost';
-import { DesktopTitleBarContext } from '../../../navigation/desktop/titleBar';
 import { useCanWrite } from '../../utils/channelUtils';
 import { useCurrentUserId } from '../../contexts/appDataContext';
 import type {
   A2UIActionCompletion,
   RenderItemType,
 } from '../../contexts/componentsKits';
+import { useDesktopSidebarsWidth } from '../../contexts/desktopSidebars';
 import { useSetConversationScrollToBottomControl } from '../../contexts/scroll';
 import useOnEmojiSelect from '../../hooks/useOnEmojiSelect';
 import { ChatMessageActions } from '../ChatMessage/ChatMessageActions/Component';
@@ -213,16 +206,13 @@ const Scroller = forwardRef(
     const { width } = useWindowDimensions();
     const isWindowNarrow = useIsWindowNarrow();
     const setScrollToBottomControl = useSetConversationScrollToBottomControl();
-    const titleBar = useContext(DesktopTitleBarContext);
-    const railWidth =
-      titleBar || isWindowNarrow ? 0 : DESKTOP_TOPLEVEL_SIDEBAR_WIDTH;
-    const sidebarWidth =
-      isWindowNarrow || titleBar?.sidebarVisible === false
-        ? 0
-        : DESKTOP_SIDEBAR_WIDTH;
-    const availableSpace = Math.floor(
-      width - railWidth - sidebarWidth - 2 * getTokens().space.m.val
-    );
+    const desktopSidebarsWidth = useDesktopSidebarsWidth();
+    const availableSpace = useMemo(() => {
+      const sidebarsTotalWidth = isWindowNarrow ? 0 : desktopSidebarsWidth;
+      return Math.floor(
+        width - sidebarsTotalWidth - 2 * getTokens().space.m.val
+      );
+    }, [desktopSidebarsWidth, isWindowNarrow, width]);
 
     const columns = useMemo(() => {
       const gap = getTokens().space.l.val;

@@ -115,6 +115,8 @@ const ChannelRow = React.memo(function ChannelRow({
   const isDmType = model.type === 'dm' || model.type === 'groupDm';
   const dmMembers = isDmType ? model.members : [];
 
+  const showsFocus = isFocused && !disableFocusedStyle;
+
   return (
     <View
       ref={containerRef}
@@ -129,13 +131,15 @@ const ChannelRow = React.memo(function ChannelRow({
         borderRadius="$xl"
         onPress={open || !onPress ? undefined : handlePress}
         onLongPress={isWeb || !onLongPress ? undefined : handleLongPress}
-        backgroundColor={
-          !disableFocusedStyle && isFocused ? '$shadow' : undefined
-        }
+        backgroundColor={showsFocus ? '$shadow' : undefined}
         {...(isWeb && !disableFocusedStyle && onPress
           ? { pressStyle: { backgroundColor: '$shadow' } }
           : {})}
-        hoverStyle={hoverStyle ?? { backgroundColor: '$secondaryBackground' }}
+        hoverStyle={
+          showsFocus
+            ? { backgroundColor: '$shadow' }
+            : (hoverStyle ?? { backgroundColor: '$secondaryBackground' })
+        }
       >
         <ListItem
           onLayout={onLayout}

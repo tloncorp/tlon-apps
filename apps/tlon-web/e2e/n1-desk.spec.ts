@@ -223,8 +223,8 @@ test('current client interoperates with a ship on the N-1 desk', async ({
     // app on a ship one desk release behind and it rendered the home screen
     // rather than a compatibility gate. MIN_GROUPS_VERSION is the floor, not
     // below it, so ~bud must be treated as supported.
-    await expect(zodPage.getByText('Home')).toBeVisible();
-    await expect(budPage.getByText('Home')).toBeVisible();
+    await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
+    await expect(budPage.getByTestId('HomeSidebarHeader')).toBeVisible();
   });
 
   await test.step('the version boundary is real', async () => {

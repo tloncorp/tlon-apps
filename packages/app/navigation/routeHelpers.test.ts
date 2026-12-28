@@ -5,11 +5,14 @@ import {
   getActiveTopLevelDrawerRouteName,
   getActivityBackTargetName,
   getDesktopBotChannelRoute,
+  getDesktopChannelRoute,
   getDesktopGroupEntryRoute,
   getDesktopGroupInvitePreviewProps,
   getDesktopGroupInviteRoute,
+  getDesktopGroupRoute,
   getDesktopPostRoute,
   getDesktopWorkspaceActivityRoute,
+  getHomeRouteFocus,
   focusedTabPin,
   getProjectChannelStack,
   tabShowsWorkspace,
@@ -621,5 +624,111 @@ describe('withFadeInTop', () => {
       main,
     ]);
     expect(withFadeInTop([tabs], [tabs, main, panel])).toEqual([tabs]);
+  });
+});
+
+describe('getHomeRouteFocus', () => {
+  const groupId = '~zod/project';
+  const channelId = 'chat/~zod/project/general';
+  // What the drawer hands its sidebars: the Home route's nested payload.
+  const drawerRoute = (route: {
+    params: { screen: string; params: object };
+  }) => ({
+    name: route.params.screen,
+    params: route.params.params,
+  });
+
+  test('a workspace channel opens its workspace', () => {
+    const route = drawerRoute(
+      getDesktopChannelRoute('Home', channelId, groupId)
+    );
+    expect(getHomeRouteFocus(route)).toEqual({
+      groupId,
+      channelId,
+      screen: 'ChannelRoot',
+    });
+  });
+
+  test('a thread keeps its workspace and channel', () => {
+    const route = drawerRoute(
+      getDesktopPostRoute('Home', {
+        postId: '1',
+        authorId: '~zod',
+        channelId,
+        groupId,
+      })
+    );
+    expect(getHomeRouteFocus(route)).toMatchObject({ groupId, channelId });
+  });
+
+  test('a workspace with no channel to open still shows its channels', () => {
+    const route = drawerRoute(getDesktopGroupRoute(groupId));
+    expect(getHomeRouteFocus(route).groupId).toBe(groupId);
+  });
+
+  test('a DM has no workspace', () => {
+    const route = drawerRoute(getDesktopChannelRoute('Home', '~ten'));
+    expect(getHomeRouteFocus(route)).toEqual({
+      groupId: undefined,
+      channelId: '~ten',
+      screen: 'ChannelRoot',
+    });
+  });
+
+  test('search stays in the workspace it searches', () => {
+    expect(
+      getHomeRouteFocus({
+        name: 'Find',
+        params: { screen: 'UniversalSearch', params: { groupId } },
+      })
+    ).toMatchObject({ groupId, screen: 'UniversalSearch' });
+    expect(
+      getHomeRouteFocus({
+        name: 'Find',
+        params: { screen: 'UniversalSearch', params: {} },
+      }).groupId
+    ).toBeUndefined();
+  });
+
+  test('the mounted stack says which screen is showing, not the params', () => {
+    const route = drawerRoute(
+      getDesktopWorkspaceActivityRoute(groupId, channelId)
+    );
+    expect(getHomeRouteFocus(route).screen).toBe('WorkspaceActivity');
+    expect(
+      getHomeRouteFocus({
+        ...route,
+        state: { index: 0, routes: [{ name: 'ChannelRoot' }] },
+      }).screen
+    ).toBe('ChannelRoot');
+  });
+
+  test.each(['ChatDetails', 'ChatVolume'])('%s names its chat', (name) => {
+    expect(
+      getHomeRouteFocus({
+        name,
+        params: { chatType: 'group', chatId: groupId },
+      })
+    ).toEqual({ groupId });
+    expect(
+      getHomeRouteFocus({
+        name,
+        params: { chatType: 'channel', chatId: channelId, groupId },
+      })
+    ).toEqual({ groupId, channelId });
+    expect(
+      getHomeRouteFocus({
+        name,
+        params: { chatType: 'channel', chatId: '~ten' },
+      })
+    ).toEqual({ groupId: undefined, channelId: '~ten' });
+  });
+
+  test('the chat list has nothing open', () => {
+    expect(getHomeRouteFocus({ name: 'ChatList' })).toEqual({
+      groupId: undefined,
+      channelId: undefined,
+      screen: undefined,
+    });
   });
 });

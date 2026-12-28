@@ -78,9 +78,12 @@ export function useChatRowMenu(
   React.useLayoutEffect(() => {
     if (!open && restoreFocus.current) {
       restoreFocus.current = false;
-      containerRef.current
-        ?.querySelector<HTMLElement>('[aria-haspopup="dialog"]')
-        ?.focus({ preventScroll: true });
+      const row = containerRef.current;
+      // The rail's button goes away with its menu, leaving only the icon.
+      const target =
+        row?.querySelector<HTMLElement>('[aria-haspopup="dialog"]') ??
+        row?.querySelector<HTMLElement>('[role="button"]');
+      target?.focus({ preventScroll: true });
     }
   }, [open]);
   useEffect(() => {
