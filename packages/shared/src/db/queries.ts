@@ -63,7 +63,6 @@ import {
   noteChangeFromEvent,
 } from '../logic/workspaceActivity';
 import * as domain from '../domain';
-import { reduceUrls } from '../errorReporting';
 import { appendContactIdToReplies, noteTimestampMs } from '../logic';
 import { perfTime } from '../perfLog';
 import { omit } from '../utils/omit';
@@ -2129,23 +2128,13 @@ export const insertMembers = createWriteQuery(
     for (let i = 0; i < params.members.length; i += batchSize) {
       const batch = params.members.slice(i, i + batchSize);
       if (!batch.length) continue;
-      try {
-        await ctx.db
-          .insert($chatMembers)
-          .values(batch)
-          .onConflictDoUpdate({
-            target: [$chatMembers.chatId, $chatMembers.contactId],
-            set: conflictUpdateSetAll($chatMembers),
-          });
-      } catch (e) {
-        logger.trackEvent(domain.AnalyticsEvent.ErrorDatabaseQuery, {
-          context: 'failed to insert chat members batch',
-          count: batch.length,
-          // No stack: this event is PostHog-only, so it never passes through
-          // the Sentry scrubber, and a raw stack can carry ship origins.
-          errorMessage: reduceUrls(e instanceof Error ? e.message : String(e)),
+      await ctx.db
+        .insert($chatMembers)
+        .values(batch)
+        .onConflictDoUpdate({
+          target: [$chatMembers.chatId, $chatMembers.contactId],
+          set: conflictUpdateSetAll($chatMembers),
         });
-      }
     }
   },
   ({ members }) => (members.length ? ['groups', 'chatMembers'] : [])
@@ -3622,16 +3611,7 @@ export const insertGroupMembersPage = createWriteQuery(
   ) => {
     if (members.length === 0) return;
     return withTransactionCtx(ctx, async (txCtx) => {
-      // not insertMembers, which logs a failed batch and carries on: a page
-      // whose members didn't land must fail, or its cursor moves on and the
-      // page is never fetched again
-      await txCtx.db
-        .insert($chatMembers)
-        .values(members)
-        .onConflictDoUpdate({
-          target: [$chatMembers.chatId, $chatMembers.contactId],
-          set: conflictUpdateSetAll($chatMembers),
-        });
+      await insertMembers({ members }, txCtx);
       await txCtx.db.delete($chatMemberGroupRoles).where(
         and(
           eq($chatMemberGroupRoles.groupId, groupId),
