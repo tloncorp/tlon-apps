@@ -77,16 +77,29 @@ Development mode, unpackaged Linux binaries and Mac binaries outside an
 
 ## Releases
 
-Keep `package.json` and `src-tauri/Cargo.toml` at the same version and update
-`src-tauri/Cargo.lock` with Cargo. Pushing a matching `desktop-v<version>` tag
-runs the [desktop workflow](../../.github/workflows/desktop.yml). It publishes
-a universal macOS DMG, a Windows x64 NSIS installer and a Linux x64 AppImage
-together on [GitHub Releases](https://github.com/tloncorp/tlon-apps/releases).
+Desktop releases follow the same path as the web app's ring deploys.
 
-| Example tag | GitHub release | Feeds advanced if newer |
-| --- | --- | --- |
-| `desktop-v0.3.1-testing.1` | Prerelease | Testing |
-| `desktop-v0.3.1` | Release | Stable and Testing |
+| Track | When it ships | Example tag | Feeds advanced if newer |
+| --- | --- | --- | --- |
+| Testing | Each merge to `develop` ([`desktop-testing.yml`](../../.github/workflows/desktop-testing.yml)) | `desktop-v0.3.1-testing.1` | Testing |
+| Stable | By hand ([`desktop-release.yml`](../../.github/workflows/desktop-release.yml)) | `desktop-v0.3.1` | Stable and Testing |
+
+If several merges land during a testing build, only the newest is built next.
+
+To ship a stable release, pick a testing release that works, then run
+**Release Desktop (stable)** from `develop` with its tag. The workflow rebuilds
+that commit under the stable version: `desktop-v0.3.1-testing.12` ships as
+`0.3.1`. Later merges start at `0.3.2-testing.1`.
+
+The workflows choose the version and create the tag, so patch releases need no
+version commit. For a minor or major release, raise the version in
+`package.json` and `src-tauri/Cargo.toml` and update `src-tauri/Cargo.lock`
+with Cargo.
+
+Both call the [desktop workflow](../../.github/workflows/desktop.yml), which
+publishes a universal macOS DMG, a Windows x64 NSIS installer and a Linux x64
+AppImage together on
+[GitHub Releases](https://github.com/tloncorp/tlon-apps/releases).
 
 The workflow verifies the signed Mac app archive, NSIS installer and AppImage
 before publishing. Each versioned release includes a Tauri `latest.json`

@@ -1,0 +1,17 @@
+name: Deploy Desktop (testing)
+on:
+  push:
+    branches: ["develop"]
+permissions:
+  contents: read
+# Let a running build finish and publish. Of the merges that land meanwhile,
+# only the newest is built next.
+concurrency:
+  group: desktop-testing
+  cancel-in-progress: false
+jobs:
+  testing:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/desktop.yml
+    secrets: inherit
