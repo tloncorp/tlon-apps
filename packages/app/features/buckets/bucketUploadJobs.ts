@@ -1048,13 +1048,15 @@ function isCleaning(row: Row) {
   );
 }
 
-function needsDestination({ cachePath, row }: Checkpoint) {
-  return (
-    cachePath &&
-    !row.sessionId &&
-    !row.openRequestId &&
-    (row.state === 'queued' || row.state === 'failed')
-  );
+function retryableCopy({ cachePath, row, keepForRetry }: Checkpoint) {
+  if (isCleaning(row)) return keepForRetry ? cachePath : undefined;
+  if (
+    row.state === 'completed' ||
+    row.state === 'interrupted' ||
+    (row.sessionId && row.openRequestId)
+  )
+    return;
+  return cachePath;
 }
 
 async function restore(session: number) {
@@ -1064,13 +1066,12 @@ async function restore(session: number) {
     session === getClientGeneration() && uploads.generation === session;
   if (!active()) return;
   const stored = new Map(rows.map((row) => [row.id, row]));
-  const restoreJobs: Job[] = [];
+  const restoreJobs: { job: Job; cachePath?: string }[] = [];
   try {
     await withPendingUploads(owner, rows, async (owned) => {
       if (!active()) return;
       const ids = owned.some(
-        ({ record }) =>
-          record.bucketId !== undefined && needsDestination(record)
+        ({ record }) => record.bucketId !== undefined && retryableCopy(record)
       )
         ? await hostedBucketIds(owner)
         : undefined;
@@ -1101,29 +1102,30 @@ async function restore(session: number) {
         if (cached?.sessionId === row.sessionId && cached.state === row.state) {
           row.progress = Math.max(cached.progress, row.progress);
         }
-        // A browser refresh can interrupt the entire waiting list. Show it in
-        // the initial batch instead of invalidating the list once per file.
+        // Keep the path on the checkpoint for deletion. Only a verified copy
+        // can become a source, including after an old session is released.
+        const cachePath =
+          record.bucketId !== undefined &&
+          ids?.get(row.channelId) === record.bucketId
+            ? retryableCopy(record)
+            : undefined;
+        // Interrupt the waiting list in one batch. Outstanding requests
+        // still need reconciliation even when we cannot reuse the file.
         if (
-          needsDestination(record) &&
-          (record.bucketId === undefined ||
-            ids?.get(row.channelId) !== record.bucketId)
-        ) {
-          row.state = 'interrupted';
-          row.parentId = null;
-          row.error =
-            'Destination unverified. Select the file again to upload here.';
-          changed.push(record);
-        } else if (
-          !record.cachePath &&
+          !cachePath &&
           !row.openRequestId &&
           !row.sessionId &&
-          row.state === 'queued'
+          (row.state === 'queued' ||
+            (record.cachePath && row.state === 'failed'))
         ) {
           row.state = 'interrupted';
-          row.error = INTERRUPTED;
+          if (record.cachePath) row.parentId = null;
+          row.error = record.cachePath
+            ? 'Destination unverified. Select the file again to upload here.'
+            : INTERRUPTED;
           changed.push(record);
         }
-        restoreJobs.push(remember(record, flag, batch));
+        restoreJobs.push({ job: remember(record, flag, batch), cachePath });
       }
       // A retired job or another tab's live job can be in this SQLite snapshot.
       const stale = rows.filter((row) => {
@@ -1135,21 +1137,21 @@ async function restore(session: number) {
       if (changed.length) await db.saveBucketUploads(changed);
       if (!active()) return;
       await db.upsertBucketUploads(
-        restoreJobs.flatMap(({ record }) =>
+        restoreJobs.flatMap(({ job: { record } }) =>
           record.dismissed ? [] : [record.row]
         )
       );
     });
   } catch (cause) {
-    restoreJobs.forEach(forget);
+    restoreJobs.forEach(({ job }) => forget(job));
     throw cause;
   }
 
-  for (const job of restoreJobs) {
+  for (const { job, cachePath } of restoreJobs) {
     if (!active()) return;
     if (!uploading(job)) continue;
     try {
-      await resume(job);
+      await resume(job, cachePath);
     } catch (cause) {
       report('recover upload', cause);
     }
@@ -1157,8 +1159,8 @@ async function restore(session: number) {
   logger.trackEvent('Bucket uploads recovered', { count: restoreJobs.length });
 }
 
-async function resume(job: Job) {
-  const { row, cachePath, keepForRetry } = job.record;
+async function resume(job: Job, cachePath?: string) {
+  const { row } = job.record;
   if (
     row.state === 'completed' ||
     (row.sessionId && row.openRequestId && row.progress === 100)
@@ -1174,7 +1176,7 @@ async function resume(job: Job) {
     resumeFinish(job);
     return;
   }
-  if (cachePath && (!cleaning || keepForRetry)) {
+  if (cachePath) {
     const uri = await restorePickerFile(cachePath, row.size).catch((cause) => {
       report('check cached copy', cause);
       return undefined;

@@ -292,6 +292,32 @@ test('a queued picker copy cannot follow a reused Bucket slug to a new workspace
   expect(api.getBuckets).toHaveBeenCalledTimes(2);
 });
 
+test.each([
+  { bucketId: 2, expected: 'interrupted', retries: 0 },
+  { bucketId: 1, expected: 'failed', retries: 1 },
+])(
+  'after a lost PUT to Bucket 1, cleanup leaves the file $expected in Bucket $bucketId',
+  async ({ bucketId, expected, retries }) => {
+    state.cache = 'DocumentPicker/copy.txt';
+    checkpoint({ parentId: null }, { cachePath: state.cache, bucketId: 1 });
+    vi.mocked(api.getBuckets).mockResolvedValue([summary(bucketId)]);
+    send.mockRejectedValueOnce(
+      new api.BucketsActionFailed('not-found', 'expired')
+    );
+
+    await recoverBucketUploads();
+    await until(expected);
+    expect(send.mock.calls[0][0]).toMatchObject({
+      type: 'cancel-upload',
+      sessionId: grant.session,
+    });
+    await retryUpload(first());
+    if (retries) await until('completed');
+    expect(open).toHaveBeenCalledTimes(retries);
+    expect(transfer).toHaveBeenCalledTimes(retries);
+  }
+);
+
 test.each(['unavailable', 'unknown', 'remote'])(
   'a fresh destination is required when the Bucket identity is %s',
   async (identity) => {
