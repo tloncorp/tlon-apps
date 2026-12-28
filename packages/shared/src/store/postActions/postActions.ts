@@ -169,20 +169,21 @@ export function isGalleryPostTooLarge(
   draft: domain.PostDataDraft,
   post?: db.Post
 ) {
-  // Media and file posts upload separately. Their local URIs are not sent.
-  const { attachments } = draft;
-  if (
-    draft.channelType !== 'gallery' ||
-    draft.replyToPostId != null ||
-    !attachments.every((a) => a.type === 'reference' || a.type === 'link')
-  ) {
+  if (draft.channelType !== 'gallery' || draft.replyToPostId != null) {
     return false;
   }
 
-  // A pasted image can be nested inside a quote or a list.
+  // A shared file can accompany pasted images in the text. Its upload URL
+  // isn't known yet, and the local URI won't be part of the request.
+  const pendingImage = draft.attachments.some(
+    (a) => a.type === 'image' && a.file.uri === draft.image
+  );
   const { story, metadata, blob } = logic.toPostData({
     ...draft,
-    attachments,
+    attachments: draft.attachments.filter(
+      (a) => a.type === 'reference' || a.type === 'link'
+    ),
+    image: pendingImage ? undefined : draft.image,
   });
   if (draft.isEdit && post) {
     return api.isChannelPostTooLarge({

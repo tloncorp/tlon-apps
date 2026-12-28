@@ -120,6 +120,25 @@ describe('gallery post size', () => {
     expect(isGalleryPostTooLarge(draft)).toBe(false);
   });
 
+  test('counts pasted images alongside a pending file on send and retry', () => {
+    const draft = gallery(JSONToInlines(image(540_000)));
+    draft.attachments.push({
+      type: 'file',
+      localFile: 'file:///shared.pdf',
+      size: 32,
+    });
+    expect(isGalleryPostTooLarge(draft)).toBe(true);
+    const post = db.buildPost({
+      authorId: api.getCurrentUserId(),
+      channel: db.buildChannel({ id: channelId, type: 'gallery' }),
+      sequenceNum: 1,
+      content: toPostData({ ...draft, attachments: [] }).story,
+      deliveryStatus: 'failed',
+      draft,
+    });
+    expect(isFailedGalleryPostTooLarge(post)).toBe(true);
+  });
+
   test('counts nested and multiple images but allows a smaller paste', () => {
     const large = image(540_000);
     const quote = JSONToInlines({ type: 'blockquote', content: [large] });
