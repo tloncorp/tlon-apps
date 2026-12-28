@@ -138,6 +138,10 @@ test('a joined admin keeps a restricted channel until the group revokes admin au
 test('a former member only sees public references and no stale activity', async () => {
   const db = await seed();
   const contactId = getCurrentUserId();
+  expect(await getActivityChannelIds()).toEqual([channelId]);
+  await db.update(s.channels).set({ currentUserIsMember: false });
+  expect(await getActivityChannelIds()).toEqual([]);
+  await db.update(s.channels).set({ currentUserIsMember: true });
   await db
     .update(s.groups)
     .set({ privacy: 'private', currentUserIsMember: false });
