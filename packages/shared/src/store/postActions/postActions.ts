@@ -151,6 +151,81 @@ export function finalizePostDraftUsingLocalAttachments(
   }
 }
 
+function originalPostFields(post: db.Post) {
+  return {
+    authorId: post.authorId,
+    sentAt: post.sentAt,
+    blob: post.blob ?? undefined, // The blob isn't editable.
+    parentId: post.parentId ?? undefined,
+    // An edit resubmits the whole essay, so the post's authorship shape has
+    // to be carried back in: without this a bot-authored post is rewritten
+    // to a bare ship author and loses its "Bot" tag. Display values come
+    // from contact sync, so only the shape is preserved.
+    ...(post.isBot ? { botProfile: { nickname: null, avatar: null } } : {}),
+  };
+}
+
+export function isGalleryPostTooLarge(
+  draft: domain.PostDataDraft,
+  post?: db.Post
+) {
+  // Media and file posts upload separately. Their local URIs are not sent.
+  const { attachments } = draft;
+  if (
+    draft.channelType !== 'gallery' ||
+    draft.replyToPostId != null ||
+    !attachments.every((a) => a.type === 'reference' || a.type === 'link')
+  ) {
+    return false;
+  }
+
+  // A pasted image can be nested inside a quote or a list.
+  const { story, metadata, blob } = logic.toPostData({
+    ...draft,
+    attachments,
+  });
+  if (draft.isEdit && post) {
+    return api.isChannelPostTooLarge({
+      ...originalPostFields(post),
+      channelId: draft.channelId,
+      postId: draft.editTargetPostId,
+      content: story,
+      metadata,
+    });
+  }
+  return api.isChannelPostTooLarge({
+    channelId: draft.channelId,
+    authorId: api.getCurrentUserId(),
+    sentAt: post?.sentAt ?? Date.now(),
+    content: story,
+    metadata,
+    blob: appendPostClientMetadata(blob),
+  });
+}
+
+export function isFailedGalleryPostTooLarge(post: db.Post) {
+  if (post.deliveryStatus === 'failed' && PostDataDraft.isValid(post.draft)) {
+    return isGalleryPostTooLarge(post.draft, post);
+  }
+  if (
+    post.editStatus === 'failed' &&
+    typeof post.lastEditContent === 'string'
+  ) {
+    const metadata =
+      post.lastEditTitle || post.lastEditImage
+        ? { title: post.lastEditTitle, image: post.lastEditImage }
+        : undefined;
+    return api.isChannelPostTooLarge({
+      ...originalPostFields(post),
+      channelId: post.channelId,
+      postId: post.id,
+      content: JSON.parse(post.lastEditContent),
+      metadata,
+    });
+  }
+  return false;
+}
+
 export type PostSendOptions = {
   /** Called after the optimistic post has been added to the session queue. */
   onEnqueued?: () => void;
@@ -776,21 +851,11 @@ async function _editPost({
         editStatus: 'pending',
       });
       return api.editPost({
+        ...originalPostFields(postBeforeEdit),
         channelId: finalized.channelId,
         postId: finalized.editTargetPostId,
-        authorId: postBeforeEdit.authorId,
-        sentAt: postBeforeEdit.sentAt,
-        blob: postBeforeEdit.blob ?? undefined, // NB: blob is not editable - so you can't e.g. change or remove a file attachment
         content: finalized.content,
         metadata: finalized.metadata,
-        parentId: postBeforeEdit.parentId ?? undefined,
-        // An edit resubmits the whole essay, so the post's authorship shape has
-        // to be carried back in: without this a bot-authored post is rewritten
-        // to a bare ship author and loses its "Bot" tag. Display values come
-        // from contact sync, so only the shape is preserved.
-        ...(postBeforeEdit.isBot
-          ? { botProfile: { nickname: null, avatar: null } }
-          : {}),
       });
     });
     logger.log('editPost api call done');
