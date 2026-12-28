@@ -781,3 +781,23 @@ test('a queued native cancellation stays canceled if picker cleanup fails before
   expect(open).toHaveBeenCalledTimes(3);
   expect(transfer).not.toHaveBeenCalled();
 });
+
+test('Fast Refresh keeps the same live native transfer and worker', async () => {
+  const put = Promise.withResolvers<void>();
+  state.cache = 'DocumentPicker/live';
+  transfer.mockReturnValueOnce({ upload: put.promise, cancel: async () => {} });
+  await addUploads(flag, [file], null);
+  await vi.waitFor(() => expect(transfer).toHaveBeenCalledOnce());
+  vi.resetModules();
+  const refreshed = await import('./bucketUploadJobs');
+  await refreshed.recoverBucketUploads();
+  expect(refreshed.hasUploadJob(first().id)).toBe(true);
+  expect(first().state).toBe('uploading');
+  expect(send).not.toHaveBeenCalled();
+  put.resolve();
+  await until('completed');
+  expect(transfer).toHaveBeenCalledOnce();
+  expect(send.mock.calls.map(([action]) => action.type)).toEqual([
+    'finish-upload',
+  ]);
+});

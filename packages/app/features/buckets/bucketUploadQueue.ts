@@ -1,3 +1,5 @@
+import { type Run, uploads } from './bucketUploadRuntime';
+
 /**
  * One queue for every Bucket upload this client runs.
  *
@@ -21,15 +23,8 @@ const MAX_BACKOFF_MS = 60_000;
 /** Refusals one upload can take before it is left failed. */
 export const MAX_BEGIN_REFUSALS = 8;
 
-type Run = () => Promise<unknown>;
-
-const runs = new Map<string, Run>();
-const waiting: string[] = [];
-const active = new Map<string, Run>();
-const refusals = new Map<string, number>();
-let backoffLevel = 0;
-let pausedUntil = 0;
-let wakeTimer: ReturnType<typeof setTimeout> | null = null;
+const { queue } = uploads;
+const { runs, waiting, active, refusals } = queue;
 
 /**
  * Queue an upload, or do nothing if it is already queued or running.
@@ -75,20 +70,20 @@ export function requeueRefusedUpload(id: string, retryAfterMs?: number) {
 // automatically creating a second reservation for this one.
 export function holdUploadQueue(retryAfterMs?: number) {
   const now = Date.now();
-  if (pausedUntil <= now) {
+  if (queue.pausedUntil <= now) {
     // Only the first refusal of a hold escalates it. The uploads running
     // beside this one were refused by the same limit in the same moment, and
     // doubling for each of them held the queue far longer than the limit.
     const backoff = Math.min(
       MAX_BACKOFF_MS,
-      BASE_BACKOFF_MS * 2 ** backoffLevel
+      BASE_BACKOFF_MS * 2 ** queue.backoffLevel
     );
-    backoffLevel += 1;
+    queue.backoffLevel += 1;
     const wait = Math.max(retryAfterMs ?? 0, backoff);
     // Jittered so several clients held by one limit do not return together.
-    pausedUntil = now + wait + Math.random() * 0.2 * wait;
+    queue.pausedUntil = now + wait + Math.random() * 0.2 * wait;
   } else if (retryAfterMs !== undefined) {
-    pausedUntil = Math.max(pausedUntil, now + retryAfterMs);
+    queue.pausedUntil = Math.max(queue.pausedUntil, now + retryAfterMs);
   }
 }
 
@@ -99,7 +94,7 @@ export function holdUploadQueue(retryAfterMs?: number) {
  */
 export function noteUploadOpened(id: string) {
   refusals.delete(id);
-  if (pausedUntil <= Date.now()) backoffLevel = 0;
+  if (queue.pausedUntil <= Date.now()) queue.backoffLevel = 0;
 }
 
 // A native cancellation can settle before the transfer promise does.
@@ -111,7 +106,7 @@ export function releaseUploadSlot(id: string) {
 
 /** When the queue next starts work, if it is holding; null otherwise. */
 export function uploadQueuePausedUntil() {
-  return pausedUntil > Date.now() ? pausedUntil : null;
+  return queue.pausedUntil > Date.now() ? queue.pausedUntil : null;
 }
 
 /** Forget everything, for logout: the next account must not run these. */
@@ -120,10 +115,10 @@ export function resetUploadQueue() {
   active.clear();
   runs.clear();
   refusals.clear();
-  backoffLevel = 0;
-  pausedUntil = 0;
-  if (wakeTimer) clearTimeout(wakeTimer);
-  wakeTimer = null;
+  queue.backoffLevel = 0;
+  queue.pausedUntil = 0;
+  if (queue.wakeTimer) clearTimeout(queue.wakeTimer);
+  queue.wakeTimer = null;
 }
 
 function forgetRun(id: string) {
@@ -133,12 +128,12 @@ function forgetRun(id: string) {
 
 function pump() {
   const now = Date.now();
-  if (pausedUntil > now) {
-    if (!wakeTimer) {
-      wakeTimer = setTimeout(() => {
-        wakeTimer = null;
+  if (queue.pausedUntil > now) {
+    if (!queue.wakeTimer) {
+      queue.wakeTimer = setTimeout(() => {
+        queue.wakeTimer = null;
         pump();
-      }, pausedUntil - now);
+      }, queue.pausedUntil - now);
     }
     return;
   }

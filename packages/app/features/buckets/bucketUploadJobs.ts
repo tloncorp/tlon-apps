@@ -44,6 +44,7 @@ import {
   releaseUploadSlot,
   resetUploadQueue,
 } from './bucketUploadQueue';
+import { type Job, uploads } from './bucketUploadRuntime';
 import { createBucketUploadTask } from './bucketUploadTask';
 import type { BucketUploadTask } from './bucketUploadTask.types';
 
@@ -54,22 +55,9 @@ const INTERRUPTED = 'Interrupted — select the file again';
 
 type Row = db.BucketUpload;
 type Checkpoint = db.BucketUploadCheckpoint;
-type Job = {
-  record: Checkpoint;
-  batch: UploadBatch;
-  flag: BucketsFlag;
-  generation: number;
-  source?: BucketUploadCandidate;
-  task?: BucketUploadTask;
-  opening?: boolean;
-  stopping?: boolean;
-  retiring?: boolean;
-  writing?: Promise<unknown>;
-};
-
 // One run per local id across every pane. A stale callback holds the old
 // object even when the same account logs back in and recovers the same id.
-const jobs = new Map<string, Job>();
+const { jobs, pending, resolving, listeners } = uploads;
 
 function owns(job: Job) {
   return (
@@ -250,7 +238,7 @@ export async function addUploads(
   const batchId = mintRequestId();
   const batch = await claimUploadBatch(batchId);
   if (!batch) throw new Error('This selection is already being uploaded');
-  if (session !== getClientGeneration() || session !== generation) {
+  if (session !== getClientGeneration() || session !== uploads.generation) {
     batch.release?.();
     return;
   }
@@ -500,10 +488,6 @@ async function confirm(job: Job) {
 
 // Releasing quota must not occupy a transfer slot while an offline host
 // times out. One bounded pool covers abandoned sessions and bulk dismissal.
-const pending = new Map<Job, { at: number; attempt: number }>();
-const resolving = new Set<Job>();
-let timer: ReturnType<typeof setTimeout> | undefined;
-
 function schedule(job: Job) {
   if (!current(job) || job.opening || resolving.has(job) || pending.has(job))
     return;
@@ -512,7 +496,7 @@ function schedule(job: Job) {
 }
 
 function drain() {
-  if (timer) clearTimeout(timer);
+  if (uploads.timer) clearTimeout(uploads.timer);
   let next = Infinity;
   for (const [job, { at, attempt }] of pending) {
     if (resolving.size >= MAX_CONCURRENT_UPLOADS) break;
@@ -573,7 +557,7 @@ function drain() {
       });
   }
   if (next < Infinity)
-    timer = setTimeout(drain, Math.max(0, next - Date.now()));
+    uploads.timer = setTimeout(drain, Math.max(0, next - Date.now()));
 }
 
 async function release(job: Job, { keepForRetry = false } = {}) {
@@ -848,32 +832,27 @@ export async function reselectUpload(
   }
 }
 
-let recovery: Promise<void> | undefined;
-let generation: number | undefined;
-let restored = false;
-const listeners = new Set<() => void>();
-
 export function onUploadRecoveryChange(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-export const hasRecoveredUploads = () => restored;
+export const hasRecoveredUploads = () => uploads.restored;
 
 function setRestored(value: boolean) {
-  if (value === restored) return;
-  restored = value;
+  if (value === uploads.restored) return;
+  uploads.restored = value;
   for (const listener of listeners) listener();
 }
 
 export function resetBucketUploads() {
-  generation = undefined;
-  recovery = undefined;
+  uploads.generation = undefined;
+  uploads.recovery = undefined;
   resetUploadQueue();
   pending.clear();
   resolving.clear();
-  if (timer) clearTimeout(timer);
-  timer = undefined;
+  if (uploads.timer) clearTimeout(uploads.timer);
+  uploads.timer = undefined;
   for (const job of jobs.values()) {
     void job.task?.cancel().catch((cause) => report('abort on logout', cause));
     forget(job);
@@ -929,15 +908,16 @@ export async function logoutBucketUploads(owner?: string) {
 
 function enterSession() {
   const session = getClientGeneration();
-  if (generation !== undefined && generation !== session) resetBucketUploads();
-  generation = session;
+  if (uploads.generation !== undefined && uploads.generation !== session)
+    resetBucketUploads();
+  uploads.generation = session;
   return session;
 }
 
 export async function recoverBucketUploads() {
   const session = enterSession();
-  if (recovery) return recovery;
-  if (restored) {
+  if (uploads.recovery) return uploads.recovery;
+  if (uploads.restored) {
     // Reconnect wakes exhausted work without scanning either store again.
     for (const job of jobs.values()) {
       if (job.record.row.state === 'cleanup-pending') schedule(job);
@@ -945,12 +925,12 @@ export async function recoverBucketUploads() {
     return;
   }
   const run = restore(session);
-  recovery = run;
+  uploads.recovery = run;
   try {
     await run;
-    if (recovery === run) setRestored(true);
+    if (uploads.recovery === run) setRestored(true);
   } finally {
-    if (recovery === run) recovery = undefined;
+    if (uploads.recovery === run) uploads.recovery = undefined;
   }
 }
 
@@ -958,7 +938,7 @@ async function restore(session: number) {
   const owner = getCurrentUserId();
   const rows = await db.getAllBucketUploads(undefined);
   const active = () =>
-    session === getClientGeneration() && generation === session;
+    session === getClientGeneration() && uploads.generation === session;
   if (!active()) return;
   const stored = new Map(rows.map((row) => [row.id, row]));
   const restoreJobs: Job[] = [];
