@@ -80,9 +80,11 @@ test('Home opens Everywhere with quick workspace matches on wide web', async ({
     .filter({ hasText: 'Untitled workspace' })
     .first();
   await expect(workspace).toBeVisible();
-  await page.getByRole('tab', { name: 'Files' }).click();
+  // The workspace list beside the page has its own All tab.
+  const filters = page.getByRole('tablist', { name: 'Search filters' });
+  await filters.getByRole('tab', { name: 'Files' }).click();
   await expect(workspace).toHaveCount(0);
-  await page.getByRole('tab', { name: 'All', exact: true }).click();
+  await filters.getByRole('tab', { name: 'All', exact: true }).click();
   await workspace.click();
   await expect(page.getByTestId('ChannelListItem-General')).toBeVisible();
 });

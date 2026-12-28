@@ -688,7 +688,7 @@ function UniversalSearchView({
             keyboardShouldPersistTaps="handled"
             showsHorizontalScrollIndicator={false}
           >
-            <XStack gap="$xl" role="tablist">
+            <XStack gap="$xl" role="tablist" aria-label="Search filters">
               {(Object.keys(categories) as SearchKind[])
                 .filter((k) => showDm || k !== 'dms')
                 .map((k) => (
