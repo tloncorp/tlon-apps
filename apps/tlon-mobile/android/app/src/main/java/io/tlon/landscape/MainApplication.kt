@@ -2,6 +2,7 @@ package io.tlon.landscape
 
 import android.app.Application
 import android.content.res.Configuration
+import android.util.Log
 import androidx.annotation.NonNull
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.facebook.react.PackageList
@@ -22,6 +23,12 @@ import java.security.GeneralSecurityException
 
 class MainApplication : Application(), ReactApplication {
 
+  companion object {
+    /** Set when the native libraries are missing, so [IncompleteInstallActivity] replaces the app. */
+    var isInstallIncomplete = false
+      private set
+  }
+
   override val reactHost: ReactHost by lazy {
     ExpoReactHostFactory.getDefaultReactHost(
       context = applicationContext,
@@ -34,16 +41,15 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
-    if (IncompleteInstallActivity.isCurrentProcess()) {
-      return
-    }
     // Crashlytics installed its handler from a content provider, before this.
     ThreadExhaustionDiagnostics.install()
     DefaultNewArchitectureEntryPoint.releaseLevel = ReleaseLevel.STABLE
     try {
       loadReactNative(this)
     } catch (e: SoLoaderDSONotFoundError) {
-      IncompleteInstallActivity.replaceApp(this, e)
+      Log.e("MainApplication", "Native libraries are missing", e)
+      isInstallIncomplete = true
+      return
     }
 
     ApplicationLifecycleDispatcher.onApplicationCreate(this)

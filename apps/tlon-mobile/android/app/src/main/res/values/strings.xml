@@ -8,4 +8,5 @@
   <string name="incomplete_install_title">This copy of Sato is incomplete</string>
   <string name="incomplete_install_message">Some of the app’s files are missing, so it can’t open. Install Sato from Google Play to fix this.</string>
   <string name="incomplete_install_open_store">Open Google Play</string>
+  <string name="incomplete_install_store_unavailable">Couldn’t open Google Play.</string>
 </resources>
