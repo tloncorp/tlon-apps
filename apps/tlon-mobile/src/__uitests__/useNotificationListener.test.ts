@@ -438,6 +438,20 @@ describe('parseNotificationPayload', () => {
     });
   });
 
+  it('keeps the specific destination when only the preview failed', () => {
+    expect(
+      parseNotificationPayload({
+        ...payloadFor({ 'group-invite': { group: '~zod/test' } }),
+        uid: '0v1',
+        fallbackReason: 'Preview render failed',
+      })
+    ).toMatchObject({ type: 'groupInvite', groupId: '~zod/test' });
+  });
+
+  it('does not treat an arbitrary push with a uid as a fallback', () => {
+    expect(parseNotificationPayload({ uid: '0v1' })?.type).toBe('unrecognized');
+  });
+
   it('ignores malformed activity JSON without throwing', () => {
     expect(() =>
       parseNotificationPayload({ activityEventJsonString: '{' })
@@ -652,6 +666,38 @@ describe('launch targets while the desk verdict is not ok (TLON-6531)', () => {
       notifications.clearLastNotificationResponseAsync
     ).toHaveBeenCalledTimes(1);
     expect(db.getChannelWithRelations).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens Activity once for an Android fallback without an event', async () => {
+    nativeResponse = {
+      notification: {
+        request: {
+          trigger: null,
+          content: {
+            data: {
+              uid: '0v1',
+              'google.message_id': '0v1',
+              fallbackReason: 'Activity event fetch failed',
+            },
+          },
+        },
+      },
+    };
+    store.updateSession({ deskCompat: gated });
+    renderHook(() => useNotificationListener());
+    expect(typedReset).not.toHaveBeenCalled();
+
+    await act(async () =>
+      store.updateSession({ deskCompat: { status: 'ok' } })
+    );
+    expect(typedReset).toHaveBeenCalledTimes(1);
+    expect(typedReset).toHaveBeenCalledWith([
+      { name: 'MainTabs', params: { screen: 'Activity' } },
+    ]);
+    expect(db.getChannelWithRelations).not.toHaveBeenCalled();
+    expect(
+      notifications.clearLastNotificationResponseAsync
+    ).toHaveBeenCalledTimes(1);
   });
 
   it('holds a deep link until ok, then handles it once', async () => {
