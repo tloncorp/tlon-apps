@@ -366,7 +366,7 @@ export function BotChannelRuleSettingsScreen(props: Props) {
         ? 'Sato is no longer in this workspace, so this channel is paused. Join again from Channel rules to resume it.'
         : !groupJoined
           ? 'Join this workspace to enable Sato in this channel.'
-          : harness
+          : typeof harness === 'object' && harness?.enabled
             ? 'Turning off an existing rule stops replies to others here. Sato may still respond to you, even without a mention.'
             : undefined,
       rows: [

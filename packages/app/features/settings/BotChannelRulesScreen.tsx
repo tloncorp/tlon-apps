@@ -298,7 +298,7 @@ export function BotChannelRulesScreen(props: Props) {
       key: 'filter',
       footer:
         joinError ??
-        (harness
+        (typeof harness === 'object' && harness?.enabled
           ? 'Default channels follow your bot’s reply setting. Sato can still respond to you in some channels, even without a mention.'
           : undefined),
       rows: [
