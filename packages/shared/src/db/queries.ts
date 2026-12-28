@@ -7799,13 +7799,18 @@ const workspaceActivityPreviewText = sql<
 >`substr(${$posts.textContent}, 1, ${WORKSPACE_ACTIVITY_PREVIEW_CHARS})`;
 
 async function getJoinedChannelIds(groupId: string, ctx: QueryCtx) {
-  const channels = await ctx.db.query.channels.findMany({
-    where: and(
-      eq($channels.groupId, groupId),
-      eq($channels.currentUserIsMember, true)
-    ),
-    columns: { id: true },
-  });
+  const channels = await ctx.db
+    .select({ id: $channels.id })
+    .from($channels)
+    .innerJoin($groups, eq($groups.id, $channels.groupId))
+    .where(
+      and(
+        eq($channels.groupId, groupId),
+        eq($groups.currentUserIsMember, true),
+        eq($channels.currentUserIsMember, true),
+        canReadCachedChannel(ctx.db, getCurrentUserId())
+      )
+    );
   return channels.map((channel) => channel.id);
 }
 
@@ -7905,7 +7910,7 @@ export const getWorkspaceActivityPosts = createReadQuery(
       )
       .orderBy(asc($posts.sentAt), asc($posts.id));
   },
-  ['posts', 'channels', 'contacts']
+  ['posts', ...channelJoinTables, 'contacts']
 );
 
 /** A file added to one of a workspace's Buckets. Times are in seconds. */
@@ -8074,7 +8079,7 @@ export const getWorkspaceActivityItems = createReadQuery(
     'activityEvents',
     'threadUnreads',
     'notesActivityEventTombstones',
-    'channels',
+    ...channelJoinTables,
     'contacts',
   ]
 );
@@ -8185,7 +8190,10 @@ export const getWorkspaceActivitySummary = createReadQuery(
             .from($posts)
             // One JSON parameter, however many rows there are.
             .where(
-              sql`${$posts.id} IN (SELECT value FROM json_each(${JSON.stringify(previewIds)}))`
+              and(
+                inArray($posts.channelId, channelIds),
+                sql`${$posts.id} IN (SELECT value FROM json_each(${JSON.stringify(previewIds)}))`
+              )
             ),
           currentUserId
             ? ctx.db
@@ -8220,7 +8228,7 @@ export const getWorkspaceActivitySummary = createReadQuery(
       latestSentAt: row?.latestSentAt ?? null,
     };
   },
-  ['posts', 'channels', 'contacts']
+  ['posts', ...channelJoinTables, 'contacts']
 );
 
 /** A group's joined channel and thread unread rows, for tinting its activity. */
@@ -8241,7 +8249,7 @@ export const getWorkspaceUnreads = createReadQuery(
     ]);
     return { channels: channelRows, threads: threadRows };
   },
-  ['channelUnreads', 'threadUnreads', 'channels']
+  ['channelUnreads', 'threadUnreads', ...channelJoinTables]
 );
 
 export const clearThreadUnread = createWriteQuery(

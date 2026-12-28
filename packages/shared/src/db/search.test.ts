@@ -7,6 +7,8 @@ import { getClient, setupDatabaseTestSuite } from '../test/helpers';
 import {
   getChats,
   getGroup,
+  getWorkspaceActivityPosts,
+  getWorkspaceActivitySummary,
   insertGroups,
   removeChatMembersFromRoles,
 } from './queries';
@@ -178,6 +180,18 @@ test('a role downgrade hides the cached channel and its last post in both sideba
       allowed ? 'private' : 'public'
     );
     expect(workspace?.group?.channels?.[0].id).toBe(visible[0]);
+
+    const activity = { groupId, since: 0, currentUserId: viewer };
+    const rows = await getWorkspaceActivityPosts(activity);
+    expect(rows.map((row) => row.channelId).sort()).toEqual(visible);
+    const summary = await getWorkspaceActivitySummary({
+      ...activity,
+      upTo: 20,
+      previewIds: ['10', '20'],
+    });
+    expect(summary.previews.map((post) => post.id).sort()).toEqual(
+      allowed ? ['10', '20'] : ['10']
+    );
   };
   await verify(true);
   for (const roleId of roles) {
