@@ -1,23 +1,11 @@
-import { isPokeBodyTooLarge } from '@tloncorp/api/http-api/utils';
-import { constructStory, isImage } from '@tloncorp/api/urbit';
 import type { PostSendOptions } from '@tloncorp/shared';
 import type { Attachment, PostDataDraft } from '@tloncorp/shared/domain';
 
-export function getGalleryPostSizeError({
-  channelType,
-  content,
-}: Pick<PostDataDraft, 'channelType' | 'content'>) {
-  // Pasted images travel in the story itself. Attachments upload separately.
-  if (
-    channelType === 'gallery' &&
-    content.some(
-      (item) => isImage(item) && /^\s*data:/i.test(item.image.src)
-    ) &&
-    isPokeBodyTooLarge(JSON.stringify(constructStory(content)))
-  ) {
-    return 'This post is too large. Remove pasted images and upload them separately with Media or File.';
-  }
-}
+export const galleryPostSizeWarning = {
+  message:
+    'This post is too large. Shorten the text or send images separately with Media or File.',
+  duration: 5000,
+};
 
 export function buildGalleryAttachmentPostDrafts({
   attachments,

@@ -7,7 +7,6 @@ import {
   makePrettyShortDate,
 } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
-import { PostDataDraft } from '@tloncorp/shared/domain';
 import { parsePostBlob } from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
 import { omit } from '@tloncorp/shared/utils';
@@ -42,7 +41,7 @@ import { createContentRenderer } from '../PostContent/ContentRenderer';
 import { usePostContent } from '../PostContent/contentUtils';
 import { PostModeration } from '../PostModeration';
 import { UnreadDot } from '../UnreadDot';
-import { getGalleryPostSizeError } from '../draftInputs/galleryPost';
+import { galleryPostSizeWarning } from '../draftInputs/galleryPost';
 import { useBoundHandler } from '../listItems/listItemUtils';
 import { GalleryContentRenderer } from './GalleryContentRenderer';
 
@@ -277,14 +276,11 @@ function GalleryPostRetry({ post, onPressRetry }: GalleryRetryProps) {
   const isWindowNarrow = useIsWindowNarrow();
   const showToast = useToast();
   const handleRetryPressed = useCallback(async () => {
-    if (post.deliveryStatus === 'failed' && PostDataDraft.isValid(post.draft)) {
-      const sizeError = getGalleryPostSizeError(post.draft);
-      if (sizeError) {
-        showToast({ message: sizeError, duration: 5000 });
+    try {
+      if (store.isFailedGalleryPostTooLarge(post)) {
+        showToast(galleryPostSizeWarning);
         return;
       }
-    }
-    try {
       await onPressRetry?.(post);
     } catch (e) {
       console.error('Failed to retry post', e);

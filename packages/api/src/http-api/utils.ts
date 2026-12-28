@@ -2,10 +2,6 @@ import { Noun, cue_bytes } from '@urbit/nockjs';
 
 import { jamBytes } from './nounEncoding';
 
-export function isPokeBodyTooLarge(body: string) {
-  return body.length > 512 * 1024;
-}
-
 export function camelize(str: string) {
   return str
     .replace(/\s(.)/g, function ($1: string) {
