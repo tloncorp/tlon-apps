@@ -113,6 +113,7 @@ vi.mock('../automations/useScheduledTasksEntry', () => ({
 }));
 vi.mock('../../ui', () => ({
   Channel: () => null,
+  channelHasPosts: (value: db.Channel) => value.id !== bucket.id,
   ChatOptionsProvider: Passthrough,
   InviteUsersSheet: () => null,
   useIsWindowNarrow: () => mocks.platform.OS !== 'web',

@@ -49,6 +49,7 @@ import {
 import {
   Channel,
   ChannelLoadingHeader,
+  channelHasPosts,
   hasGroupChannelAccess,
   ChatOptionsProvider,
   InviteUsersSheet,
@@ -196,11 +197,10 @@ export default function ChannelScreen(props: Props) {
       });
     }
   });
-  // A Bucket can open before %buckets reports membership. Its own gate
-  // handles ships without Bucket support.
+  // Channels without posts handle access and rejoining in their own views.
   const canRead =
     !channel?.groupId ||
-    channel.type === 'buckets' ||
+    !channelHasPosts(channel) ||
     hasGroupChannelAccess(group, channel);
   const visitReady = channelReady && !groupIsLoading && canRead;
   useFocusEffect(
