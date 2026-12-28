@@ -101,9 +101,10 @@ class TalkMessagingService : FirebaseMessagingService() {
                             }
                         }
                     } catch (e: NotificationException) {
-                        if (SecureStorage.getString(SecureStorage.SHIP_NAME_KEY) != owner) return
-                        NotificationLogger.logError(e)
-                        showFallbackNotification(this, e, remoteMessage)
+                        NotificationMessagesCache.withCurrentAccount(owner) {
+                            NotificationLogger.logError(e)
+                            showFallbackNotification(this, e, remoteMessage)
+                        }
                     }
                 }
 
@@ -112,13 +113,15 @@ class TalkMessagingService : FirebaseMessagingService() {
                     val message = data["message"] ?: bundle.getString("body")
                     if (message != null) {
                         val notificationIdentifier = data["id"] ?: remoteMessage.messageId ?: "generic-message-${message.hashCode()}"
-                        showGenericNotification(
-                            this,
-                            notificationIdentifier,
-                            bundle.getString("title") ?: getString(R.string.app_name),
-                            message,
-                            bundle
-                        )
+                        NotificationMessagesCache.withCurrentAccount(owner) {
+                            showGenericNotification(
+                                this,
+                                notificationIdentifier,
+                                bundle.getString("title") ?: getString(R.string.app_name),
+                                message,
+                                bundle
+                            )
+                        }
                     }
                 }
 
@@ -126,9 +129,11 @@ class TalkMessagingService : FirebaseMessagingService() {
                     try {
                         data["dismissSource"]?.let { source ->
                             data["id"]?.let { id ->
-                                dismissNotifications(this, source) { notification ->
-                                    val notifId = notification.notification.extras.getString("id", "0")
-                                    notification.notification.group == source && id >= notifId
+                                NotificationMessagesCache.withCurrentAccount(owner) {
+                                    dismissNotifications(this, source) { notification ->
+                                        val notifId = notification.notification.extras.getString("id", "0")
+                                        notification.notification.group == source && id >= notifId
+                                    }
                                 }
                             }
                         }

@@ -23,16 +23,22 @@ import io.tlon.landscape.utils.UvParser
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.util.Date
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
 
 object NotificationMessagesCache {
     private const val MAX_CACHED_CONVERSATION_LENGTH = 15
-    private val cache = ConcurrentHashMap<String, Array<NotificationCompat.MessagingStyle.Message>>()
+    private val cache = HashMap<String, Array<NotificationCompat.MessagingStyle.Message>>()
 
-    @JvmStatic
+    // Serialize posting with logout so a late preview cannot refill the cache
+    // or post another notification after clearUrbit dismissed the tray.
+    @Synchronized
+    fun withCurrentAccount(owner: String, action: () -> Unit) {
+        if (SecureStorage.getString(SecureStorage.SHIP_NAME_KEY) == owner) action()
+    }
+
+    @Synchronized
     fun clear() = cache.clear()
 
     fun getCachedConversation(groupingKey: String): Array<NotificationCompat.MessagingStyle.Message> =
@@ -60,10 +66,12 @@ object NotificationMessagesCache {
         cache[preview.groupingKey] = nextCachedList
     }
 
+    @Synchronized
     fun clearConversation(groupingKey: String) {
         cache.remove(groupingKey)
     }
 
+    @Synchronized
     fun removeMessageWithId(id: String) {
         cache.forEach { (groupingKey, messages) ->
             val filteredMessages = messages.filter { message ->
@@ -76,6 +84,7 @@ object NotificationMessagesCache {
         }
     }
 
+    @Synchronized
     fun removeMessagesOlderThan(grouping: String, id: String) {
         val messages = cache[grouping]
         if (messages == null) {
@@ -142,8 +151,6 @@ private suspend fun processNotification(context: Context, uid: String, id: Strin
         throw PreviewEmpty(uid, activityEventJSON)
     }
 
-    // Both the event and the preview can finish after a logout or switch.
-    if (SecureStorage.getString(SecureStorage.SHIP_NAME_KEY) != owner) return
     if (NotificationPresentationState.shouldSuppress(preview.groupingKey)) {
         Log.d(
             NOTIFICATION_MANAGER,
@@ -159,8 +166,10 @@ private suspend fun processNotification(context: Context, uid: String, id: Strin
         extras.putString("uid", uid)
         extras.putString("activityEventJsonString", activityEventJSON)
 
-        showRichNotification(context, uid, preview, extras)
-        NotificationLogger.logDelivery(mapOf("uid" to uid, "message" to "Rich notification delivered successfully"))
+        NotificationMessagesCache.withCurrentAccount(owner) {
+            showRichNotification(context, uid, preview, extras)
+            NotificationLogger.logDelivery(mapOf("uid" to uid, "message" to "Rich notification delivered successfully"))
+        }
     } catch (e: Exception) {
         throw RichNotificationDisplayFailed(uid, activityEventJSON, e);
     }

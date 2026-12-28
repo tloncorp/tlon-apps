@@ -3,6 +3,7 @@ package io.tlon.landscape;
 import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.app.NotificationManagerCompat;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
@@ -68,7 +69,8 @@ public class UrbitModule extends ReactContextBaseJavaModule {
     public void clearUrbit() {
         NotificationPresentationState.setActiveChannelId(null);
         SecureStorage.clear();
-        NotificationMessagesCache.clear();
+        NotificationMessagesCache.INSTANCE.clear();
+        NotificationManagerCompat.from(getReactApplicationContext()).cancelAll();
     }
 
     @ReactMethod
