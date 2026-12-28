@@ -1,4 +1,4 @@
-import { PLACEHOLDER_ASSET_URI, createDevLogger } from '@tloncorp/shared';
+import { createDevLogger } from '@tloncorp/shared';
 import { Image as BaseImage, ImageErrorEventData } from 'expo-image';
 import { ReactElement, useCallback, useMemo, useState } from 'react';
 import { SizableText, View, styled } from 'tamagui';
@@ -44,19 +44,12 @@ export const Image = StyledBaseImage.styleable<{
       [onError]
     );
 
-    const parsedSource = useMemo(
-      () => ({
-        isPlaceholder: isPlaceholderAsset(props.source),
-        isInvalid: !isValidImageSource(props.source),
-      }),
+    const validSource = useMemo(
+      () => isValidImageSource(props.source),
       [props.source]
     );
 
-    if (parsedSource.isPlaceholder) {
-      return null;
-    }
-
-    if (parsedSource.isInvalid || hasErrored) {
+    if (!validSource || hasErrored) {
       return fallback === undefined ? <DefaultImageFallback /> : fallback;
     }
 
@@ -112,12 +105,4 @@ function isValidImageSource(source: any) {
     });
   }
   return false;
-}
-
-function isPlaceholderAsset(source: any) {
-  return (
-    source != null &&
-    typeof source === 'object' &&
-    source.uri === PLACEHOLDER_ASSET_URI
-  );
 }

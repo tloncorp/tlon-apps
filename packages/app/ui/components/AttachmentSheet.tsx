@@ -1,7 +1,6 @@
 import {
   AnalyticsEvent,
   Attachment,
-  PLACEHOLDER_ASSET_URI,
   VoiceMemoAttachment,
   createDevLogger,
   trackEvent,
@@ -71,39 +70,8 @@ export default function AttachmentSheet({
       onOpenChange,
     });
 
-  const {
-    attachAssets,
-    addAttachment,
-    clearAttachments,
-    removeAttachment,
-    uploadAssets,
-  } = useAttachmentContext();
-
-  const placeholderUploadIntent: Attachment.UploadIntent = useMemo(
-    () =>
-      Attachment.UploadIntent.fromImagePickerAsset({
-        assetId: 'placeholder-asset-id',
-        uri: PLACEHOLDER_ASSET_URI,
-        width: 300,
-        height: 300,
-        fileName: 'camera-image.jpg',
-        fileSize: 0,
-        type: 'image',
-        duration: undefined,
-        exif: undefined,
-        base64: undefined,
-      }),
-    []
-  );
-
-  const removePlaceholderAttachment = useCallback(() => {
-    const placeholderToRemove = {
-      type: 'image' as const,
-      file: { uri: PLACEHOLDER_ASSET_URI } as ImagePicker.ImagePickerAsset,
-    };
-
-    removeAttachment(placeholderToRemove);
-  }, [removeAttachment]);
+  const { attachAssets, addAttachment, runAttachmentTask, uploadAssets } =
+    useAttachmentContext();
 
   const useVideoInMediaPicker = allowVideoInMediaPicker ?? mediaType === 'all';
   const pickerMediaTypes: ImagePicker.MediaType[] = useMemo(
@@ -141,19 +109,13 @@ export default function AttachmentSheet({
 
   const takePicture = useCallback(
     (cameraMediaTypes: ImagePicker.MediaType[] = pickerMediaTypes) => {
-      dismissThenRun(async () => {
+      const openCamera = async () => {
         try {
           if (cameraPermissionStatus?.granted === false) {
             const permissionResult = await requestCameraPermission();
             if (!permissionResult.granted) {
               return;
             }
-          }
-
-          // Immediately set the placeholder attachment to show in the UI
-          // skip on web, the browser doesn't like trying to load a file that doesn't exist
-          if (attachToContext && Platform.OS !== 'web') {
-            attachAssets([placeholderUploadIntent]);
           }
 
           const result = await ImagePicker.launchCameraAsync({
@@ -163,40 +125,26 @@ export default function AttachmentSheet({
           });
 
           if (!result.canceled) {
-            // Replace the placeholder with the real image data
-            const realAsset = result.assets[0];
-
-            removePlaceholderAttachment();
             await attachNormalizedUploadIntents([
-              pickedAssetToUploadIntent(realAsset),
+              pickedAssetToUploadIntent(result.assets[0]),
             ]);
-          } else {
-            // If user canceled, remove the placeholder
-            if (attachToContext) {
-              clearAttachments();
-            }
           }
         } catch (e) {
-          console.error('Error taking picture', e);
           logger.trackError('Error taking picture', e);
-          // In case of error, remove the placeholder
-          if (attachToContext) {
-            clearAttachments();
-          }
         }
+      };
+
+      dismissThenRun(() => {
+        void runAttachmentTask(openCamera);
       });
     },
     [
-      attachAssets,
-      attachToContext,
-      clearAttachments,
       dismissThenRun,
       cameraPermissionStatus,
       pickerMediaTypes,
       requestCameraPermission,
-      placeholderUploadIntent,
       attachNormalizedUploadIntents,
-      removePlaceholderAttachment,
+      runAttachmentTask,
     ]
   );
 
@@ -271,12 +219,6 @@ export default function AttachmentSheet({
           }
         }
 
-        // Show loading placeholder as soon as the sheet closes, before waiting
-        // on the native media picker round-trip.
-        if (attachToContext && Platform.OS !== 'web') {
-          attachAssets([placeholderUploadIntent]);
-        }
-
         const result = await ImagePicker.launchImageLibraryAsync({
           mediaTypes: pickerMediaTypes,
           allowsEditing: false,
@@ -287,54 +229,26 @@ export default function AttachmentSheet({
         });
 
         if (!result.canceled) {
-          const { uploadIntents: normalizedUploadIntents, errorMessage } =
-            await normalizeUploadIntents(
-              result.assets.map(pickedAssetToUploadIntent)
-            );
-
-          // Remove placeholder before attaching the selected media so validation
-          // does not reject the real attachment as "extra".
-          removePlaceholderAttachment();
-
-          if (errorMessage) {
-            showAttachmentError(errorMessage);
-          }
-
-          if (normalizedUploadIntents.length > 0) {
-            attachUploadIntents(normalizedUploadIntents);
-          }
-        } else {
-          // If user canceled, remove the placeholder
-          if (attachToContext) {
-            clearAttachments();
-          }
+          await attachNormalizedUploadIntents(
+            result.assets.map(pickedAssetToUploadIntent)
+          );
         }
       } catch (e) {
-        console.error('Error picking image', e);
         logger.trackError('Error picking image', e);
-
-        // In case of error, remove the placeholder
-        if (attachToContext) {
-          clearAttachments();
-        }
       }
     };
 
     dismissThenRun(() => {
-      void openImagePicker();
+      void runAttachmentTask(openImagePicker);
     });
   }, [
-    attachAssets,
-    attachUploadIntents,
-    attachToContext,
-    clearAttachments,
+    attachNormalizedUploadIntents,
     dismissThenRun,
     mediaLibraryPermissionStatus,
     allowMultipleSelection,
     pickerMediaTypes,
     requestMediaLibraryPermission,
-    placeholderUploadIntent,
-    removePlaceholderAttachment,
+    runAttachmentTask,
   ]);
 
   const startFilePicker = useCallback(() => {
