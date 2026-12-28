@@ -36,6 +36,9 @@ export async function withPendingUploads(
     owned: { record: db.BucketUploadCheckpoint; batch: UploadBatch }[]
   ) => Promise<void>
 ) {
+  // A fresh selection can run in a lockless browser, but an existing
+  // checkpoint could belong to a live PUT in another tab.
+  if (typeof document !== 'undefined' && !navigator.locks) return;
   let records = await db.getPendingBucketUploads(owner, rows);
   const batches = new Map<string, UploadBatch>();
   try {

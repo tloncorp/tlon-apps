@@ -1,58 +1,100 @@
-import { expect } from '@playwright/test';
+import { expect, type Route } from '@playwright/test';
 import type { BucketUploadCheckpoint } from '@tloncorp/shared/db';
 
 import { test } from './test-fixtures';
+
+const queued: BucketUploadCheckpoint = {
+  owner: '~zod',
+  batchId: 'test',
+  row: {
+    id: 'bucket-upload-queued',
+    channelId: 'buckets/~zod/files',
+    parentId: null,
+    name: 'example.txt',
+    size: 12,
+    mime: 'text/plain',
+    startedAt: 1,
+    progress: 0,
+    state: 'queued',
+    sessionId: null,
+    serverEntryId: null,
+    openRequestId: null,
+    error: null,
+  },
+};
+const stopping: BucketUploadCheckpoint = {
+  ...queued,
+  row: {
+    ...queued.row,
+    id: 'bucket-upload-stopping',
+    state: 'canceling',
+    sessionId: '0v1',
+    serverEntryId: 1,
+  },
+};
+const otherShip = {
+  ...stopping,
+  owner: '~ten',
+  row: { ...stopping.row, id: 'bucket-upload-other', sessionId: '0v2' },
+};
+const uploading: BucketUploadCheckpoint = {
+  ...stopping,
+  batchId: 'other-tab',
+  row: {
+    ...stopping.row,
+    id: 'bucket-upload-active',
+    sessionId: '0v3',
+    state: 'uploading',
+  },
+};
+
+test('a second tab without Web Locks leaves a live PUT alone at Home', async ({
+  zodPage: page,
+}) => {
+  const put = Promise.withResolvers<Route>();
+  await page.route('**/active-upload', (route) => put.resolve(route));
+  await page.evaluate((job) => {
+    Object.defineProperty(navigator, 'locks', { value: undefined });
+    localStorage.setItem('bucketUpload:' + job.row.id, JSON.stringify(job));
+    void fetch('/active-upload', { method: 'PUT', body: 'example file' });
+  }, uploading);
+  const pending = await put.promise;
+  const tab = await page.context().newPage();
+  // Wait for connected recovery to check ownership, even on a slow startup.
+  await tab.addInitScript(() => {
+    Object.defineProperty(navigator, 'locks', {
+      get() {
+        performance.mark('checked-upload-locks');
+        return undefined;
+      },
+    });
+  });
+  const requests: string[] = [];
+  await tab.route('**/buckets/~/v1', async (route) => {
+    const { action, requestId } = route.request().postDataJSON();
+    requests.push(action.type);
+    await route.fulfill({ json: { requestId, body: { ok: null } } });
+  });
+  await tab.goto(page.url());
+  await expect(tab.getByText('Home')).toBeVisible();
+  await tab.waitForFunction(
+    () => performance.getEntriesByName('checked-upload-locks').length > 0
+  );
+  await pending.fulfill({ status: 200 });
+  const stored = await tab.evaluate(
+    (id) => localStorage.getItem('bucketUpload:' + id),
+    uploading.row.id
+  );
+  expect(stored).toEqual(JSON.stringify(uploading));
+  expect(requests).toEqual([]);
+  await tab.close();
+});
 
 test('reload reconciles this account’s uploads without opening a Bucket', async ({
   zodPage: page,
 }) => {
   await expect(page.getByText('Home')).toBeVisible();
 
-  // Neither the browser File nor the last SQLite snapshot survived the tab.
-  const queued: BucketUploadCheckpoint = {
-    owner: '~zod',
-    batchId: 'test',
-    row: {
-      id: 'bucket-upload-queued',
-      channelId: 'buckets/~zod/files',
-      parentId: null,
-      name: 'example.txt',
-      size: 12,
-      mime: 'text/plain',
-      startedAt: Date.now(),
-      progress: 0,
-      state: 'queued',
-      sessionId: null,
-      serverEntryId: null,
-      openRequestId: null,
-      error: null,
-    },
-  };
-  const stopping: BucketUploadCheckpoint = {
-    ...queued,
-    row: {
-      ...queued.row,
-      id: 'bucket-upload-stopping',
-      state: 'canceling',
-      sessionId: '0v1',
-      serverEntryId: 1,
-    },
-  };
-  const otherShip = {
-    ...stopping,
-    owner: '~ten',
-    row: { ...stopping.row, id: 'bucket-upload-other', sessionId: '0v2' },
-  };
-  const uploading: BucketUploadCheckpoint = {
-    ...stopping,
-    batchId: 'other-tab',
-    row: {
-      ...stopping.row,
-      id: 'bucket-upload-active',
-      sessionId: '0v3',
-      state: 'uploading',
-    },
-  };
   const holder = await page.context().newPage();
   await holder.route('**/hold-upload', (route) =>
     route.fulfill({

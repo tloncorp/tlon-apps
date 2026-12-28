@@ -10,6 +10,8 @@ export type BucketUploadCheckpoint = {
   owner: string;
   batchId: string;
   row: BucketUpload;
+  // A host can reuse a deleted Bucket's name for another workspace.
+  bucketId?: number;
   cachePath?: string;
   grantExpiresAt?: string;
   cancelRequestId?: string;

@@ -5,6 +5,7 @@ import {
   type BucketsFlag,
   type BucketsUploadGrant,
   formatBucketsChannelId,
+  getBuckets,
   getBucketsRequest,
   getClientGeneration,
   getCurrentUserId,
@@ -52,6 +53,8 @@ const logger = createDevLogger('BucketUploads', false);
 const PROGRESS_WRITE_INTERVAL_MS = 250;
 const RETRY_DELAYS = [5000, 15000, 60000];
 const INTERRUPTED = 'Interrupted — select the file again';
+const SAVE_ERROR =
+  'Could not save upload progress. Check device storage and retry.';
 
 type Row = db.BucketUpload;
 type Checkpoint = db.BucketUploadCheckpoint;
@@ -145,8 +148,7 @@ function write(
       // user check a grant or finish once the device has room again.
       const failed = {
         state: job.stopping ? 'cleanup-pending' : 'failed',
-        error:
-          'Could not save upload progress. Check device storage and retry.',
+        error: SAVE_ERROR,
       } as const;
       Object.assign(job.record.row, failed);
       await db.updateBucketUpload({ id, from: state, ...failed });
@@ -227,6 +229,21 @@ function start(job: Job) {
   );
 }
 
+// A local replica may still describe a deleted remote Bucket. Only the
+// host's own summaries can authorize restarting a saved picker copy.
+async function hostedBucketIds(owner: string) {
+  const ids = new Map<string, number>();
+  try {
+    for (const { flag, state } of await getBuckets()) {
+      if (flag.host === owner)
+        ids.set(formatBucketsChannelId(flag), state.bucket.id);
+    }
+  } catch (cause) {
+    report('verify upload destination', cause);
+  }
+  return ids;
+}
+
 export async function addUploads(
   flag: BucketsFlag,
   candidates: BucketUploadCandidate[],
@@ -236,6 +253,12 @@ export async function addUploads(
   const session = enterSession();
   const owner = getCurrentUserId();
   const batchId = mintRequestId();
+  const channelId = formatBucketsChannelId(flag);
+  const paths = candidates.map((candidate) => pickerCachePath(candidate.uri));
+  const bucketId =
+    flag.host === owner && paths.some(Boolean)
+      ? (await hostedBucketIds(owner)).get(channelId)
+      : undefined;
   const batch = await claimUploadBatch(batchId);
   if (!batch) throw new Error('This selection is already being uploaded');
   if (session !== getClientGeneration() || session !== uploads.generation) {
@@ -249,10 +272,11 @@ export async function addUploads(
       {
         owner,
         batchId,
-        cachePath: pickerCachePath(candidate.uri),
+        cachePath: paths[index],
+        bucketId,
         row: {
           id: `bucket-upload-${batchId}-${index}`,
-          channelId: formatBucketsChannelId(flag),
+          channelId,
           parentId,
           name: candidate.name,
           mime: candidate.mimeType ?? null,
@@ -456,6 +480,12 @@ async function run(job: Job) {
   await confirm(job);
 }
 
+function retryDeadline(cause: unknown) {
+  return cause instanceof BadResponseError && cause.retryAfterMs
+    ? Date.now() + cause.retryAfterMs
+    : undefined;
+}
+
 async function confirm(job: Job) {
   const { sessionId, openRequestId } = job.record.row;
   if (!sessionId || !openRequestId || !uploading(job)) return;
@@ -476,7 +506,11 @@ async function confirm(job: Job) {
       // start another PUT until the original session has been checked.
       await release(job, { keepForRetry: true });
     } else {
-      await write(job, { state: 'failed', error: FINISH_UNCONFIRMED });
+      await write(
+        job,
+        { state: 'failed', error: FINISH_UNCONFIRMED },
+        { retryAt: retryDeadline(cause) }
+      );
     }
     report('finish', cause);
     return;
@@ -506,6 +540,11 @@ function drain() {
     }
     pending.delete(job);
     if (!current(job)) continue;
+    if (!job.stopping) {
+      // A deferred finish rejoins the transfer queue only at its deadline.
+      resumeFinish(job);
+      continue;
+    }
     resolving.add(job);
     void resolveUpload(job)
       .catch(async (cause) => {
@@ -519,10 +558,7 @@ function drain() {
           ? cause.type !== 'unknown'
           : status >= 400 && status < 500 && ![408, 429].includes(status);
         const delay = RETRY_DELAYS[attempt];
-        const retryAt =
-          cause instanceof BadResponseError && cause.retryAfterMs
-            ? Date.now() + cause.retryAfterMs
-            : undefined;
+        const retryAt = retryDeadline(cause);
         await write(
           job,
           {
@@ -565,6 +601,7 @@ async function release(job: Job, { keepForRetry = false } = {}) {
   job.stopping = true;
   const { id } = job.record.row;
   dequeueUpload(id);
+  pending.delete(job);
   // Even a queued native selection must stop being restartable before a
   // cache deletion can fail or the process can exit.
   // The user can cancel before a grant arrives. The runner that owns that
@@ -584,7 +621,7 @@ async function release(job: Job, { keepForRetry = false } = {}) {
     changed = await write(
       job,
       { state: 'canceling', error: null },
-      { keepForRetry }
+      { keepForRetry, retryAt: undefined }
     );
     if (!keepForRetry) job.source = undefined;
   } catch (cause) {
@@ -747,6 +784,7 @@ export async function removeFailedUploads(ids: string[]) {
     const job = jobs.get(id);
     if (!job || !uploading(job) || job.record.row.state !== 'failed') continue;
     job.stopping = true;
+    pending.delete(job);
     selected.set(id, job);
   }
   if (!selected.size) return 0;
@@ -759,20 +797,38 @@ export async function removeFailedUploads(ids: string[]) {
       if (!job || !current(job)) continue;
       selected.delete(row.id);
       dequeueUpload(row.id);
-      job.record = { ...job.record, row };
+      job.record = {
+        ...job.record,
+        row,
+        keepForRetry: false,
+        retryAt: undefined,
+      };
       job.source = undefined;
       if (row.state === 'canceling') cleanup.push(job);
       else removed.push(job);
     }
-    await db.saveBucketUploads(cleanup.map((job) => job.record));
-    cleanup.forEach(schedule);
-    for (const job of removed) {
-      if (current(job) && job.record.cachePath)
-        await removePickerFile(job.record.cachePath);
-    }
-    await db.forgetBucketUploads(removed.map((job) => job.record.row.id));
-    for (const job of removed) {
-      forget(job);
+    try {
+      await db.saveBucketUploads(cleanup.map((job) => job.record));
+      cleanup.forEach(schedule);
+    } catch (cause) {
+      // A partial batch write can leave an old finish in the journal. Save
+      // each cancellation independently. Even if storage stays full, write
+      // leaves a retryable cleanup row in SQLite.
+      const results = await Promise.allSettled(
+        cleanup.map((job) =>
+          write(job, { state: 'cleanup-pending', error: SAVE_ERROR })
+        )
+      );
+      throw (
+        results.find((result) => result.status === 'rejected')?.reason ?? cause
+      );
+    } finally {
+      for (const job of removed) {
+        if (current(job) && job.record.cachePath)
+          await removePickerFile(job.record.cachePath);
+      }
+      await db.forgetBucketUploads(removed.map((job) => job.record.row.id));
+      removed.forEach(forget);
     }
     return removed.length;
   } finally {
@@ -834,6 +890,10 @@ export async function retryUpload(row: Row) {
 }
 
 function resumeFinish(job: Job) {
+  if (job.record.retryAt && job.record.retryAt > Date.now()) {
+    schedule(job);
+    return;
+  }
   enqueueUpload(job.record.row.id, () =>
     confirm(job).catch((cause) => report('confirm', cause))
   );
@@ -980,6 +1040,23 @@ export async function recoverBucketUploads() {
   }
 }
 
+function isCleaning(row: Row) {
+  return (
+    row.state === 'canceling' ||
+    row.state === 'cleanup-pending' ||
+    row.state === 'cleanup-blocked'
+  );
+}
+
+function needsDestination({ cachePath, row }: Checkpoint) {
+  return (
+    cachePath &&
+    !row.sessionId &&
+    !row.openRequestId &&
+    (row.state === 'queued' || row.state === 'failed')
+  );
+}
+
 async function restore(session: number) {
   const owner = getCurrentUserId();
   const rows = await db.getAllBucketUploads(undefined);
@@ -991,6 +1068,13 @@ async function restore(session: number) {
   try {
     await withPendingUploads(owner, rows, async (owned) => {
       if (!active()) return;
+      const ids = owned.some(
+        ({ record }) =>
+          record.bucketId !== undefined && needsDestination(record)
+      )
+        ? await hostedBucketIds(owner)
+        : undefined;
+      if (!active()) return;
       const changed: Checkpoint[] = [];
       for (const { record, batch } of owned) {
         const row = record.row;
@@ -999,12 +1083,37 @@ async function restore(session: number) {
         if (!flag) continue;
         const cached = stored.get(row.id);
         if (cached?.state === 'completed') row.state = 'completed';
+        // Bulk Remove commits to SQLite first. Honor that cancellation even
+        // if the journal is still full. Cleanup checkpoints before sending.
+        if (
+          cached &&
+          isCleaning(cached) &&
+          !isCleaning(row) &&
+          row.state !== 'completed' &&
+          cached.sessionId === row.sessionId &&
+          cached.openRequestId === row.openRequestId
+        ) {
+          row.state = cached.state;
+          row.error = cached.error;
+          record.keepForRetry = false;
+          record.retryAt = undefined;
+        }
         if (cached?.sessionId === row.sessionId && cached.state === row.state) {
           row.progress = Math.max(cached.progress, row.progress);
         }
         // A browser refresh can interrupt the entire waiting list. Show it in
         // the initial batch instead of invalidating the list once per file.
         if (
+          needsDestination(record) &&
+          (record.bucketId === undefined ||
+            ids?.get(row.channelId) !== record.bucketId)
+        ) {
+          row.state = 'interrupted';
+          row.parentId = null;
+          row.error =
+            'Destination unverified. Select the file again to upload here.';
+          changed.push(record);
+        } else if (
           !record.cachePath &&
           !row.openRequestId &&
           !row.sessionId &&
@@ -1058,11 +1167,8 @@ async function resume(job: Job) {
     return;
   }
   if ((await published(job)) || !uploading(job)) return;
-  if (row.state === 'interrupted' && row.openRequestId) return;
-  const cleaning =
-    row.state === 'canceling' ||
-    row.state === 'cleanup-pending' ||
-    row.state === 'cleanup-blocked';
+  if (row.state === 'interrupted') return;
+  const cleaning = isCleaning(row);
   if (!cleaning && row.sessionId && row.openRequestId) {
     // Repeat only the same finish, never the PUT or the grant.
     resumeFinish(job);
@@ -1089,11 +1195,7 @@ async function resume(job: Job) {
     await release(job, { keepForRetry: true });
   } else if (job.source && row.state === 'queued') {
     start(job);
-  } else if (
-    !job.source &&
-    row.state !== 'interrupted' &&
-    !uploadCandidateProblem(row)
-  ) {
+  } else if (!job.source && !uploadCandidateProblem(row)) {
     await write(job, { state: 'interrupted', error: INTERRUPTED });
   }
 }

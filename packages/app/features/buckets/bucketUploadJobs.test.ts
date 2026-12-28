@@ -34,6 +34,7 @@ vi.mock('@tloncorp/api', async (importOriginal) => ({
   getClientGeneration: () => state.generation,
   requestBucketsUpload: vi.fn(),
   sendBucketsAction: vi.fn(),
+  getBuckets: vi.fn(),
   getBucketsRequest: vi.fn(),
 }));
 
@@ -75,7 +76,9 @@ vi.mock('@tloncorp/shared/db', () => ({
       return [updated];
     }),
   getPendingBucketUploads: async (owner: string) =>
-    [...state.pending.values()].filter((job) => job.owner === owner),
+    structuredClone(
+      [...state.pending.values()].filter((job) => job.owner === owner)
+    ),
   saveBucketUploads: async (records: db.BucketUploadCheckpoint[]) =>
     records.forEach((job) =>
       state.pending.set(job.row.id, structuredClone(job))
@@ -91,6 +94,22 @@ vi.mock('./bucketUploadCache', () => ({
 }));
 
 const flag = { host: '~zod', name: 'files' };
+const summary = (id: number): api.BucketsSummary => ({
+  flag,
+  state: {
+    bucket: {
+      id,
+      title: 'Files',
+      createdBy: flag.host,
+      createdAt: 1,
+      updatedBy: flag.host,
+      updatedAt: 1,
+    },
+    group: flag,
+    revision: 1,
+    writers: [],
+  },
+});
 const file = { name: 'example.txt', size: 12 };
 const grant = {
   session: 'session',
@@ -111,6 +130,7 @@ beforeEach(() => {
   state.owner = '~zod';
   state.entries = [];
   state.cache = undefined;
+  vi.mocked(api.getBuckets).mockResolvedValue([summary(1)]);
   open.mockResolvedValue(grant);
   vi.mocked(removePickerFile).mockResolvedValue(undefined);
   transfer.mockReturnValue({
@@ -125,6 +145,7 @@ afterEach(() => {
   state.rows.clear();
   state.pending.clear();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.resetAllMocks();
 });
@@ -234,7 +255,7 @@ test('restores only verified native copies and never puts the same file twice', 
   state.cache = 'file://cache/DocumentPicker/copy.txt';
   checkpoint(
     { state: 'queued', progress: 0, sessionId: null, serverEntryId: null },
-    { cachePath: 'DocumentPicker/copy.txt' }
+    { cachePath: 'DocumentPicker/copy.txt', bucketId: 1 }
   );
   await Promise.all([recoverBucketUploads(), recoverBucketUploads()]);
   await until('completed');
@@ -252,6 +273,72 @@ test('restores only verified native copies and never puts the same file twice', 
   expect(state.pending.size).toBe(0);
 });
 
+test('a queued picker copy cannot follow a reused Bucket slug to a new workspace', async () => {
+  state.cache = 'DocumentPicker/copy.txt';
+  const gate = Promise.withResolvers<typeof grant>();
+  open.mockReturnValue(gate.promise);
+  await addUploads(flag, Array(4).fill(file), null);
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(3));
+  const queued = [...state.rows.values()][3];
+  expect(state.pending.get(queued.id)?.bucketId).toBe(1);
+  resetBucketUploads();
+  gate.resolve(grant);
+  lookup.mockResolvedValue({ upload: grant });
+  vi.mocked(api.getBuckets).mockResolvedValue([summary(2)]);
+  await recoverBucketUploads();
+  expect(state.rows.get(queued.id)?.state).toBe('interrupted');
+  expect(open).toHaveBeenCalledTimes(3);
+  expect(transfer).not.toHaveBeenCalled();
+  expect(api.getBuckets).toHaveBeenCalledTimes(2);
+});
+
+test.each(['unavailable', 'unknown', 'remote'])(
+  'a fresh destination is required when the Bucket identity is %s',
+  async (identity) => {
+    state.cache = 'DocumentPicker/copy.txt';
+    checkpoint(
+      {
+        state: 'queued',
+        sessionId: null,
+        serverEntryId: null,
+        channelId:
+          identity === 'remote'
+            ? 'buckets/~ten/files'
+            : api.formatBucketsChannelId(flag),
+      },
+      {
+        cachePath: state.cache,
+        bucketId: identity === 'unknown' ? undefined : 1,
+      }
+    );
+    if (identity === 'unavailable')
+      vi.mocked(api.getBuckets).mockRejectedValue(new Error('offline'));
+    if (identity === 'remote')
+      vi.mocked(api.getBuckets).mockResolvedValue([
+        { ...summary(1), flag: { ...flag, host: '~ten' } },
+      ]);
+    await recoverBucketUploads();
+    expect(first()).toMatchObject({ state: 'interrupted', parentId: null });
+    expect(open).not.toHaveBeenCalled();
+    expect(transfer).not.toHaveBeenCalled();
+  }
+);
+
+test('a lockless web tab leaves another tab’s PUT alone on recovery and logout', async () => {
+  vi.stubGlobal('document', {});
+  vi.stubGlobal('navigator', {});
+  const row = checkpoint({});
+  await recoverBucketUploads();
+  expect(state.rows.size).toBe(0);
+  await addUploads(flag, [file], null);
+  await until('completed');
+  await logoutBucketUploads(state.owner);
+  expect(state.pending.get(row.id)?.row).toEqual(row);
+  expect(send.mock.calls.map(([action]) => action.type)).toEqual([
+    'finish-upload',
+  ]);
+});
+
 test('browser reload and evicted native cache require matching reselection into a fresh job', async () => {
   const row = checkpoint({
     state: 'queued',
@@ -260,7 +347,7 @@ test('browser reload and evicted native cache require matching reselection into 
   });
   checkpoint(
     { ...row, id: 'evicted' },
-    { cachePath: 'ImagePicker/missing.txt' }
+    { cachePath: 'ImagePicker/missing.txt', bucketId: 1 }
   );
   await recoverBucketUploads();
   expect([...state.rows.values()].map((x) => x.state)).toEqual([
@@ -434,6 +521,40 @@ test('missing begin receipt stays visible and can be checked without another gra
   expect(send).toHaveBeenCalledOnce();
 });
 
+test('Check and restart both honor the original finish retry deadline', async () => {
+  vi.useFakeTimers();
+  send.mockRejectedValueOnce(new api.BadResponseError(503, 'busy', 45_000));
+  await addUploads(flag, [file], null);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(first().state).toBe('failed');
+  await retryUpload(first());
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(send).toHaveBeenCalledOnce();
+  resetBucketUploads();
+  await recoverBucketUploads();
+  await vi.advanceTimersByTimeAsync(34_999);
+  expect(send).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(send.mock.calls).toEqual([send.mock.calls[0], send.mock.calls[0]]);
+  expect(transfer).toHaveBeenCalledOnce();
+  expect(first().state).toBe('completed');
+});
+
+test('removing a deferred finish cancels the session and its scheduled Check', async () => {
+  vi.useFakeTimers();
+  checkpoint(
+    { state: 'failed', openRequestId: 'finish' },
+    { retryAt: Date.now() + 45_000 }
+  );
+  await recoverBucketUploads();
+  await removeFailedUploads([first().id]);
+  await vi.advanceTimersByTimeAsync(45_000);
+  expect(send.mock.calls.map(([action]) => action.type)).toEqual([
+    'cancel-upload',
+  ]);
+  expect(state.pending.size).toBe(0);
+});
+
 test('cleanup honors Retry-After across process restarts and manual retries', async () => {
   vi.useFakeTimers();
   checkpoint({ state: 'canceling' });
@@ -460,6 +581,48 @@ test('an auth failure after reauthentication needs manual intervention', async (
   expect(send).toHaveBeenCalledOnce();
   expect(first().state).toBe('cleanup-blocked');
 });
+
+test.each(['restart', 'reconnect', 'stale snapshot', 'storage still full'])(
+  'bulk removal survives a journal failure and %s without repeating finish',
+  async (next) => {
+    send.mockRejectedValueOnce(new api.BadResponseError(403, 'denied'));
+    await recoverBucketUploads();
+    await addUploads(flag, [file], null);
+    await until('failed');
+    const row = first();
+    const save = vi.spyOn(db, 'saveBucketUploads');
+    if (next === 'stale snapshot')
+      save.mockRejectedValueOnce(new Error('quota'));
+    else save.mockRejectedValue(new Error('quota'));
+    await expect(removeFailedUploads([row.id])).rejects.toThrow('quota');
+    expect(first()).toMatchObject({
+      state: 'cleanup-pending',
+      error: expect.stringContaining('storage'),
+    });
+    if (next === 'stale snapshot') state.rows.clear();
+    else expect(state.pending.get(row.id)?.row.state).toBe('failed');
+    if (next === 'storage still full') {
+      vi.useFakeTimers();
+      resetBucketUploads();
+      await recoverBucketUploads();
+      await vi.advanceTimersByTimeAsync(0);
+      vi.useRealTimers();
+      expect(lookup).toHaveBeenCalledOnce();
+      expect(first().state).toBe('cleanup-pending');
+      expect(send).toHaveBeenCalledOnce();
+    }
+    save.mockRestore();
+    if (next === 'restart' || next === 'stale snapshot') resetBucketUploads();
+    await recoverBucketUploads();
+    await vi.waitFor(() => expect(state.pending.size).toBe(0));
+    expect(send.mock.calls.map(([action]) => action.type)).toEqual([
+      'finish-upload',
+      'cancel-upload',
+    ]);
+    expect(send.mock.calls[1][0]).toMatchObject({ sessionId: grant.session });
+    expect(transfer).toHaveBeenCalledOnce();
+  }
+);
 
 test('a bulk dismissal targets only captured failures and bounds remote work', async () => {
   const active = Promise.withResolvers<void>();
