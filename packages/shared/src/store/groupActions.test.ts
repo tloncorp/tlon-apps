@@ -1,11 +1,18 @@
 import * as api from '@tloncorp/api';
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { getGroupPreviews } from '../db/queries';
+import {
+  addChatMembers,
+  addGroupInvites,
+  getChatMember,
+  getGroupInvites,
+  getGroupPreviews,
+} from '../db/queries';
 import * as schema from '../db/schema';
 import { getClient, setupDatabaseTestSuite } from '../test/helpers';
 import {
   createGroupFromTemplate,
+  revokeGroupMemberInvites,
   updateGroupBlob,
   updateWorkspaceConfig,
 } from './groupActions';
@@ -33,6 +40,38 @@ function mockShipBlob(blob: string | null) {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+test('a failed revocation keeps the invite and a later revoke cannot remove a joined member', async () => {
+  await insertGroup(null);
+  const args = { groupId, contactIds: ['~ten'] };
+  const member = { chatId: groupId, contactId: '~ten' };
+  await addGroupInvites(args);
+  await addChatMembers({
+    chatId: groupId,
+    type: 'group',
+    contactIds: args.contactIds,
+    joinStatus: 'invited',
+  });
+  const revoke = vi
+    .spyOn(api, 'revokeGroupMemberInvites')
+    .mockRejectedValueOnce(new Error('offline'));
+
+  expect(await revokeGroupMemberInvites(args)).toBe(false);
+  expect(await getGroupInvites(groupId)).toHaveLength(1);
+  expect((await getChatMember(member))?.status).toBe('invited');
+
+  revoke.mockImplementationOnce(async () => {
+    await addChatMembers({
+      chatId: groupId,
+      type: 'group',
+      contactIds: args.contactIds,
+      joinStatus: 'joined',
+    });
+  });
+  expect(await revokeGroupMemberInvites(args)).toBe(true);
+  expect(await getGroupInvites(groupId)).toHaveLength(0);
+  expect((await getChatMember(member))?.status).toBe('joined');
 });
 
 // The host's %blob arm short-circuits when the value is unchanged, emitting no

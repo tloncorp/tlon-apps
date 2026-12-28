@@ -3529,7 +3529,11 @@ export const removeChatMembersFromRoles = createWriteQuery(
 export const removeChatMembers = createWriteQuery(
   'removeChatMembers',
   async (
-    { chatId, contactIds }: { chatId: string; contactIds: string[] },
+    {
+      chatId,
+      contactIds,
+      onlyInvited,
+    }: { chatId: string; contactIds: string[]; onlyInvited?: boolean },
     ctx: QueryCtx
   ) => {
     if (contactIds.length === 0) return;
@@ -3538,7 +3542,8 @@ export const removeChatMembers = createWriteQuery(
       .where(
         and(
           eq($chatMembers.chatId, chatId),
-          inArray($chatMembers.contactId, contactIds)
+          inArray($chatMembers.contactId, contactIds),
+          onlyInvited ? eq($chatMembers.status, 'invited') : undefined
         )
       );
   },

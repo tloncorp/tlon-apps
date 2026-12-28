@@ -15,6 +15,7 @@ import { AnalyticsEvent } from '../domain';
 import * as logic from '../logic';
 import { getRandomId } from '../logic';
 import { createChannel } from './channelActions';
+import { getClientGeneration } from './session';
 
 const logger = createDevLogger('groupActions', false);
 
@@ -332,21 +333,24 @@ export async function revokeGroupMemberInvites({
 }) {
   logger.log('revoking group member invites', groupId, contactIds);
 
-  // optimistic update - remove from invites table and chat members
-  await db.deleteGroupInvites({ groupId, contactIds });
-  await db.removeChatMembers({ chatId: groupId, contactIds });
-
+  const generation = getClientGeneration();
   try {
     await api.revokeGroupMemberInvites({ groupId, contactIds });
+    if (generation !== getClientGeneration()) {
+      return;
+    }
+    // The recipient could have joined while the host was processing the revoke.
+    await batchEffects('revokeGroupMemberInvites', async (ctx) => {
+      await db.deleteGroupInvites({ groupId, contactIds }, ctx);
+      await db.removeChatMembers(
+        { chatId: groupId, contactIds, onlyInvited: true },
+        ctx
+      );
+    });
+    return true;
   } catch (e) {
     logger.trackError('Failed to revoke group member invites', e);
-    // rollback optimistic update
-    await db.addChatMembers({
-      chatId: groupId,
-      type: 'group',
-      contactIds,
-      joinStatus: 'invited',
-    });
+    return false;
   }
 }
 
