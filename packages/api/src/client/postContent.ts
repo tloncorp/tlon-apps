@@ -654,7 +654,6 @@ function convertTopLevelInline(verse: ub.VerseInline): BlockData[] {
         content: inline.code,
       });
     } else if (ub.isImage(inline)) {
-      // markdownToStory leaves images that share a line with text inline
       flushCurrentBlock();
       blocks.push(convertBlock(inline));
     } else {

@@ -326,12 +326,23 @@ export function trackedPokeRequest<E extends PokeReg, S extends SubscribeReg>(
     json: PayloadOf<E>,
     watchParams: Params<S['path']>,
     predicate: (event: R) => boolean,
-    ...config: [requestConfig?: { tag?: string; timeout?: number }]
+    ...config: [
+      requestConfig?: {
+        tag?: string;
+        timeout?: number;
+        redactPayload?: boolean;
+      },
+    ]
   ) => {
     assertGuard(entry);
     assertGuard(watch);
     return trackedPoke<T, R>(
-      { app: entry.agent, mark: entry.mark, json },
+      {
+        app: entry.agent,
+        mark: entry.mark,
+        json,
+        ...(config[0]?.redactPayload ? { redactPayload: true } : {}),
+      },
       { app: watch.agent, path: fillPath(watch, watchParams) },
       predicate,
       ...config

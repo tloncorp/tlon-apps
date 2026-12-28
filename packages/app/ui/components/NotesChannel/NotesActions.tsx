@@ -38,6 +38,7 @@ export function NotesActionMenu({
 
   return (
     <ActionSheet
+      title={header ? `Actions for ${header.title}` : undefined}
       open={open}
       onOpenChange={onOpenChange}
       onNativeDismissed={onNativeDismissed}

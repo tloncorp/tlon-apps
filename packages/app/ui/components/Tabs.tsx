@@ -1,11 +1,14 @@
-import { Text } from '@tloncorp/ui';
+import { Pressable, Text } from '@tloncorp/ui';
 import { ReactNode } from 'react';
-import { XStack, styled, withStaticProperties } from 'tamagui';
+import { XStack, styled, withStaticProperties, isWeb } from 'tamagui';
 
 import { useBoundHandler } from './listItems/listItemUtils';
+import { handleSelectionKey } from './selectionKeys';
 
 const TabsWrapper = styled(XStack, {
   width: '100%',
+  role: 'tablist',
+  onKeyDown: isWeb ? handleSelectionKey : undefined,
 });
 
 const TabTitleComponent = styled(Text, {
@@ -24,7 +27,8 @@ const TabTitleComponent = styled(Text, {
   } as const,
 });
 
-const TabFrame = styled(XStack, {
+const TabFrame = styled(Pressable, {
+  flexDirection: 'row',
   flexBasis: 1,
   flexGrow: 1,
   justifyContent: 'center',
@@ -54,7 +58,13 @@ const TabComponent = <T extends string>({
 }) => {
   const handlePress = useBoundHandler(name, onTabPress);
   return (
-    <TabFrame active={activeTab === name} onPress={handlePress}>
+    <TabFrame
+      active={activeTab === name}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: activeTab === name }}
+      tabIndex={isWeb ? (activeTab === name ? 0 : -1) : undefined}
+      onPress={handlePress}
+    >
       {children}
     </TabFrame>
   );

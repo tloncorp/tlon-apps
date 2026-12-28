@@ -15,7 +15,7 @@ export function ChatListFilterTabs({
   filters: ChatListFilter[];
 }) {
   return (
-    <Tabs>
+    <Tabs aria-label="Chat filters">
       {filters.map((filter) => (
         <Tabs.Tab
           key={filter}

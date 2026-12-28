@@ -77,6 +77,7 @@ export default function AddGalleryPost({
   return (
     <>
       <SimpleActionSheet
+        title="New gallery post"
         open={route === 'add-post'}
         onOpenChange={onClose}
         actions={actions}

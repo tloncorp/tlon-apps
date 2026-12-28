@@ -8,6 +8,7 @@ import { Badge } from '../Badge';
 import { TextInput } from '../Form';
 import { ListItem } from '../ListItem';
 import { SettingsDivider, SettingsSection } from '../SettingsSection';
+import { handleSelectionKey } from '../selectionKeys';
 import { SettingsRowLeading } from './SettingsRowLeading';
 import type { SettingsRowModel, SettingsSectionModel } from './types';
 
@@ -34,12 +35,7 @@ export function SettingsSectionsView({
             description={section.footer}
             variant={surface === 'sheet' ? 'sheet' : 'bordered'}
           >
-            {section.rows.map((row, index) => (
-              <Fragment key={row.key}>
-                {index > 0 ? <SettingsDivider /> : null}
-                <SettingsRow row={row} />
-              </Fragment>
-            ))}
+            <SettingsRows section={section} />
           </SettingsSection>
         )
       )}
@@ -47,7 +43,39 @@ export function SettingsSectionsView({
   );
 }
 
-function SettingsRow({ row }: { row: SettingsRowModel }) {
+function SettingsRows({ section }: { section: SettingsSectionModel }) {
+  const radios = section.rows.filter(
+    (row) => row.selected !== undefined && !row.multiple
+  );
+  const enabled = radios.filter((row) => !row.disabled);
+  const tabStop = enabled.find((row) => row.selected) ?? enabled[0];
+  const rows = section.rows.map((row, index) => (
+    <Fragment key={row.key}>
+      {index > 0 ? <SettingsDivider /> : null}
+      <SettingsRow row={row} tabStop={row === tabStop} />
+    </Fragment>
+  ));
+
+  return radios.length ? (
+    <YStack
+      role="radiogroup"
+      aria-label={section.title ?? section.footer}
+      onKeyDown={handleSelectionKey}
+    >
+      {rows}
+    </YStack>
+  ) : (
+    <>{rows}</>
+  );
+}
+
+function SettingsRow({
+  row,
+  tabStop,
+}: {
+  row: SettingsRowModel;
+  tabStop: boolean;
+}) {
   if (row.textField) {
     return (
       <TextInput
@@ -116,7 +144,10 @@ function SettingsRow({ row }: { row: SettingsRowModel }) {
           {row.title}
         </ListItem.Title>
         {row.subtitle ? (
-          <ListItem.Subtitle numberOfLines={row.expanded ? undefined : 2}>
+          <ListItem.Subtitle
+            color="$secondaryText"
+            numberOfLines={row.expanded ? undefined : 2}
+          >
             {row.subtitle}
           </ListItem.Subtitle>
         ) : null}
@@ -133,7 +164,7 @@ function SettingsRow({ row }: { row: SettingsRowModel }) {
         {row.value ? (
           <Text
             size="$label/m"
-            color="$tertiaryText"
+            color="$secondaryText"
             numberOfLines={1}
             maxWidth={160}
           >
@@ -151,6 +182,7 @@ function SettingsRow({ row }: { row: SettingsRowModel }) {
         {row.picker ? <RowPicker row={row} /> : null}
         {row.toggle ? (
           <Switch
+            accessibilityLabel={row.title}
             value={row.toggle.value}
             disabled={row.disabled}
             onValueChange={row.toggle.onValueChange}
@@ -227,6 +259,7 @@ function SettingsRow({ row }: { row: SettingsRowModel }) {
       // DOM through Tamagui.
       role={isChoice ? (row.multiple ? 'checkbox' : 'radio') : undefined}
       aria-checked={isChoice ? Boolean(row.selected) : undefined}
+      tabIndex={isChoice && !row.multiple ? (tabStop ? 0 : -1) : undefined}
       disabled={row.disabled}
       onPress={row.disabled ? undefined : row.onPress}
       onLongPress={row.contextActions?.[0]?.onPress}
@@ -239,11 +272,10 @@ function SettingsRow({ row }: { row: SettingsRowModel }) {
   );
 }
 
-// Drops the browser's own select arrow and focus ring. React Native's style
+// Drops the browser's own select arrow. React Native's style
 // types do not list these CSS properties; react-native-web passes them on.
 const bareSelectStyle = {
   appearance: 'none',
-  outlineStyle: 'none',
 } as unknown as TextStyle;
 
 /**
@@ -266,7 +298,7 @@ function RowPicker({ row }: { row: SettingsRowModel }) {
             // The open list of options takes these too, so it follows the
             // app's theme rather than the system's.
             backgroundColor: theme.background.val,
-            color: theme.tertiaryText.val,
+            color: theme.secondaryText.val,
             fontFamily: String(getConfig().fonts.body?.family),
             fontSize: desktopTypeStyles['$label/m'].fontSize,
             textAlign: 'right',

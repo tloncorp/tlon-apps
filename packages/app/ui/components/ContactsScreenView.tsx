@@ -101,7 +101,7 @@ export function ContactsScreenView(props: Props) {
           contactId={item.id}
           showNickname
           testID="ContactListItem"
-          aria-label={`ContactListItem-${item.id}`}
+          data-contact-id={item.id}
           showEndContent
           endContent={
             item.isContactSuggestion && !isSelf ? (

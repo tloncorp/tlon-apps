@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import * as api from '@tloncorp/api';
 import { useMemo } from 'react';
 
@@ -7,11 +7,13 @@ import { queryClient } from '../db/reactQuery';
 import { createDevLogger } from '../debug';
 import * as logic from '../logic';
 import { persistUnreads } from './activityActions';
+import { useKeyFromQueryDeps } from './useKeyFromQueryDeps';
 
 const logger = createDevLogger('useInfiniteBucketedActivity', false);
 
 export interface ActivityFetcher {
   canFetchMoreActivity: boolean;
+  canFillFilteredPage: boolean;
   fetchMoreActivity: () => void;
   isFetching: boolean;
   activity: logic.SourceActivityEvents[];
@@ -132,15 +134,43 @@ export function useInfiniteBucketedActivity(
     [infiniteQuery.isFetchingNextPage]
   );
 
+  // Activity pages outlive membership changes. Share one local read across
+  // all tabs and keep the original pages intact for pagination and rejoining.
+  const { data: accessIds } = useQuery({
+    queryKey: [
+      'activityAccessIds',
+      useKeyFromQueryDeps(db.getActivityAccessIds),
+    ],
+    queryFn: () => db.getActivityAccessIds(),
+    gcTime: 0,
+  });
+  const sources = useMemo(
+    () => infiniteQuery.data?.pages.flat() ?? [],
+    [infiniteQuery.data?.pages]
+  );
   const activity = useMemo(() => {
-    const allActivitySources = infiniteQuery.data?.pages.flat() ?? [];
-    return allActivitySources.sort(
-      (a, b) => b.newest.timestamp - a.newest.timestamp
-    );
-  }, [infiniteQuery.data?.pages]);
+    const joined = new Set(accessIds);
+    // Moderation reports from different channels can share a group source.
+    return sources
+      .flatMap((source) => {
+        const all = source.all.filter(
+          (event) =>
+            !event.groupId || joined.has(event.channelId ?? event.groupId)
+        );
+        const newest = all[0];
+        return newest ? [{ ...source, all, newest, type: newest.type }] : [];
+      })
+      .sort((a, b) => b.newest.timestamp - a.newest.timestamp);
+  }, [sources, accessIds]);
 
   return {
     canFetchMoreActivity,
+    canFillFilteredPage:
+      !!accessIds &&
+      sources.length > activity.length &&
+      canFetchMoreActivity &&
+      !infiniteQuery.isFetching &&
+      !infiniteQuery.isError,
     fetchMoreActivity,
     isFetching,
     activity,

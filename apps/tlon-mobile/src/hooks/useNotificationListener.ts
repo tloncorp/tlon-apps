@@ -287,8 +287,8 @@ export default function useNotificationListener() {
       return true;
     }
 
-    async function goToChatList() {
-      createTypedReset(navigation)([getTopLevelTabRoute('ChatList')]);
+    async function goToTab(tab: 'ChatList' | 'Activity') {
+      createTypedReset(navigation)([getTopLevelTabRoute(tab)]);
       setNotifToProcess(null);
       return true;
     }
@@ -427,13 +427,20 @@ export default function useNotificationListener() {
       const notificationData = notifToProcess;
       const handleNavigate = (() => {
         switch (notificationData.type) {
+          case 'activityFallback':
+            return () => {
+              logger.trackEvent(AnalyticsEvent.ActionTappedPushNotif, {
+                notificationType: notificationData.type,
+              });
+              return goToTab('Activity');
+            };
           case 'groupJoinRequest':
             return () => goToGroupMembers(notificationData.groupId);
           case 'groupMembers':
             // we were kicked: the group and its members screen are gone
             return () =>
               notificationData.ship === getCurrentUserId()
-                ? goToChatList()
+                ? goToTab('ChatList')
                 : goToGroupMembers(notificationData.groupId);
           case 'groupInvite':
             return () => goToGroupInvite(notificationData.groupId);

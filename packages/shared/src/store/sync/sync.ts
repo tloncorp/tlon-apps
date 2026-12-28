@@ -45,7 +45,10 @@ import {
 import { createBatchHandler, createHandler } from '../bufferedSubscription';
 import * as LocalCache from '../cachedData';
 import { addContacts, updateContactMetadata } from '../contactActions';
-import { updateChannelSections } from '../groupActions';
+import {
+  handleGroupTokenDeletion,
+  updateChannelSections,
+} from '../groupActions';
 import { verifyUserInviteLink } from '../inviteActions';
 import {
   discoverContacts,
@@ -1482,6 +1485,9 @@ export async function handleGroupUpdate(
         },
         ctx
       );
+      break;
+    case 'deleteGroupToken':
+      await handleGroupTokenDeletion(update.groupId, update.token, ctx);
       break;
     case 'revokeGroupMemberInvites':
       await db.deleteGroupInvites(

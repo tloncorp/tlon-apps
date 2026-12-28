@@ -30,6 +30,8 @@ import {
 } from 'react';
 import {
   AppState,
+  Platform,
+  useWindowDimensions,
   NativeScrollEvent,
   NativeSyntheticEvent,
   type ScrollViewInstance,
@@ -374,12 +376,16 @@ function useNotePreviewMode(
 // of a 3,671-character note never being drawn, at any scroll position.
 // Erring long only leaves blank space below the text; erring short hides it,
 // so every ambiguity here rounds towards more lines.
-export function estimateBodyInputHeight(body: string, inputWidth: number) {
+export function estimateBodyInputHeight(
+  body: string,
+  inputWidth: number,
+  fontScale = 1
+) {
   if (!inputWidth) return MIN_BODY_INPUT_HEIGHT;
 
   const charsPerLine = Math.max(
     1,
-    Math.floor(inputWidth / BODY_MONO_CHAR_WIDTH)
+    Math.floor(inputWidth / (BODY_MONO_CHAR_WIDTH * fontScale))
   );
   let lineCount = 0;
   for (const paragraph of body.split('\n')) {
@@ -424,7 +430,7 @@ export function estimateBodyInputHeight(body: string, inputWidth: number) {
 
   return Math.max(
     MIN_BODY_INPUT_HEIGHT,
-    Math.ceil(lineCount * BODY_LINE_HEIGHT)
+    Math.ceil(lineCount * BODY_LINE_HEIGHT * fontScale)
   );
 }
 
@@ -730,10 +736,16 @@ export function NotesNoteDetail({
   // fakes the centered note column with horizontal padding. Native keeps
   // the grow-to-content textarea inside the page scroll.
   const useWebEditorPane = isWeb && !isPreviewing;
+  const { fontScale } = useWindowDimensions();
+  // The Android view accepts sp and the web editor follows browser zoom.
+  // The iOS view takes point sizes for both typed text and its placeholder.
+  const bodyScale = Platform.OS === 'ios' ? fontScale : 1;
   const bodyInputHeight = useMemo(
     () =>
-      useWebEditorPane ? 0 : estimateBodyInputHeight(bodyDraft, bodyInputWidth),
-    [bodyDraft, bodyInputWidth, useWebEditorPane]
+      useWebEditorPane
+        ? 0
+        : estimateBodyInputHeight(bodyDraft, bodyInputWidth, fontScale),
+    [bodyDraft, bodyInputWidth, fontScale, useWebEditorPane]
   );
   const bodyEditorPadding = useMemo(() => {
     const basePadding = getTokenValue('$xl', 'space');
@@ -2065,7 +2077,7 @@ export function NotesNoteDetail({
                   placeholder="Note body"
                   placeholderTextColor="$tertiaryText"
                   fontFamily="$mono"
-                  fontSize={BODY_FONT_SIZE}
+                  fontSize={BODY_FONT_SIZE * bodyScale}
                   color="$primaryText"
                   backgroundColor="$background"
                   borderWidth={0}
@@ -2082,7 +2094,7 @@ export function NotesNoteDetail({
                   scrollEnabled={useWebEditorPane}
                   textAlignVertical="top"
                   focusVisibleStyle={{ outlineWidth: 0 }}
-                  style={{ lineHeight: BODY_LINE_HEIGHT }}
+                  style={{ lineHeight: BODY_LINE_HEIGHT * bodyScale }}
                   testID="NotesBodyInput"
                 />
               </YStack>

@@ -291,8 +291,8 @@ export async function leaveGroup(page: Page, groupName: string) {
 
 export async function openGroupOptionsSheet(page: Page) {
   const clicked = await clickFirstVisibleTestId(page, [
-    'GroupOptionsSheetTrigger',
     'GroupChannelsHeaderTrigger',
+    'GroupOptionsSheetTrigger',
   ]);
   if (!clicked) {
     throw new Error('Could not find a visible group options trigger');
@@ -1157,6 +1157,18 @@ const accessLevelValues = {
 
 type AccessLevel = keyof typeof accessLevelValues;
 
+export async function changeGeneralAccess(page: Page, level: AccessLevel) {
+  await openGroupSettings(page);
+  await page.getByTestId('GroupChannels').click();
+  await page
+    .getByTestId(/^ChannelItem-General-/)
+    .getByTestId('EditChannelButton')
+    .click();
+  await page.getByTestId('ChannelPrivacy').click();
+  await setAccessLevel(page, 'Everyone', level);
+  await page.getByTestId('ChannelPrivacySaveButton').click();
+}
+
 /**
  * Picks an access level on the channel permissions screen, for 'Everyone' or
  * a role by its title. A role only has a choice while everyone has less than
@@ -1974,11 +1986,7 @@ export async function threadQuoteReply(
   replyText: string,
   isDM = false
 ) {
-  // Use the thread-specific message interaction
-  await page.getByText(originalMessage).first().click();
-  await page.waitForTimeout(500);
-  await page.getByTestId('MessageActionsTrigger').click();
-  await page.waitForTimeout(500);
+  await longPressMessage(page, originalMessage);
   await page.getByText('Quote', { exact: true }).click();
 
   // In DM threads, there's no "Chat Post" text, just quoted content in reply input
@@ -2194,21 +2202,20 @@ export async function editMessage(
 }
 
 /**
- * Sends a message whose body is a line of prose followed by a fenced code
- * block, opens it for editing, and re-sends it unchanged. Both the edit input
- * and the re-sent post must still carry the code block.
+ * Send a single-line fence. The edit input expands it to a multiline block
+ * that must still carry the code when re-sent.
  */
 export async function editMessageWithCodeBlock(
   page: Page,
   { lead, code }: { lead: string; code: string }
 ) {
-  const fencedCode = ['```', code, '```'].join('\n');
+  const fencedCode = ['```', code, '```'];
 
   await waitForSessionStability(page);
   await page.getByTestId('MessageInput').click();
   await page.fill(
     '[data-testid="MessageInput"]',
-    [lead, fencedCode].join('\n')
+    [lead, fencedCode.join('')].join('\n')
   );
   await page.getByTestId('MessageInputSendButton').click();
 
@@ -2222,7 +2229,7 @@ export async function editMessageWithCodeBlock(
     .poll(() => page.getByTestId('MessageInput').inputValue(), {
       timeout: 10000,
     })
-    .toContain(fencedCode);
+    .toContain(fencedCode.join('\n'));
 
   // Re-send untouched: the code block should come back out the way it went in.
   await page.getByTestId('MessageInputSendButton').click();
@@ -2406,22 +2413,13 @@ export async function retryInteraction<T>(
 }
 
 /**
- * Interact with a hidden post element (which doesn't have data-testid="Post")
+ * Open actions on the hidden post, even when other posts have menus.
  */
 export async function interactWithHiddenPost(
   page: Page,
   action: 'Show post' | 'Delete post' | 'Report post'
 ) {
-  const hiddenPostMessage = page
-    .getByText('You have hidden or reported this post')
-    .first();
-  await expect(hiddenPostMessage).toBeVisible({ timeout: 10000 });
-  await hiddenPostMessage.hover({ force: true });
-
-  // Wait for message actions trigger to appear
-  const actionsTrigger = page.getByTestId('MessageActionsTrigger');
-  await expect(actionsTrigger).toBeVisible({ timeout: 5000 });
-  await actionsTrigger.click();
+  await longPressMessage(page, 'You have hidden or reported this post.');
 
   // Click the requested action
   await expect(page.getByText(action)).toBeVisible({ timeout: 5000 });
@@ -2565,22 +2563,13 @@ export async function getAllContacts(page: Page): Promise<string[]> {
   // Wait for contacts to load
   await page.waitForTimeout(1000);
 
-  // Try to get ship IDs from aria-labels (more reliable than text content)
-  const contactElements = await page
-    .locator('[aria-label^="ContactListItem-"]')
-    .all();
+  // Contact names can change while the ship ID stays the same.
+  const contactElements = await page.locator('[data-contact-id]').all();
 
   for (const element of contactElements) {
-    const ariaLabel = await element.getAttribute('aria-label');
-    if (ariaLabel) {
-      // Extract ship ID from aria-label (e.g., "ContactListItem-~zod" -> "~zod")
-      const shipId = ariaLabel.replace('ContactListItem-', '');
-      if (shipId && shipId.startsWith('~')) {
-        // Skip own ship
-        if (shipId !== ownShipForPage(page)) {
-          contacts.push(shipId);
-        }
-      }
+    const shipId = await element.getAttribute('data-contact-id');
+    if (shipId?.startsWith('~') && shipId !== ownShipForPage(page)) {
+      contacts.push(shipId);
     }
   }
 
@@ -2608,10 +2597,8 @@ export async function removeContact(page: Page, shipId: string) {
   await page.getByTestId('AvatarNavIcon').click();
   await expect(page.getByText('Contacts')).toBeVisible({ timeout: 5000 });
 
-  // Use aria-label selector for ship IDs (more reliable when nicknames change)
-  const contactElement = page.locator(
-    `[aria-label="ContactListItem-${shipId}"]`
-  );
+  // Use a stable ship ID (more reliable when nicknames change)
+  const contactElement = page.locator(`[data-contact-id="${shipId}"]`);
 
   if (await contactElement.isVisible({ timeout: 2000 }).catch(() => false)) {
     // Check if this is the "You" contact (skip removal)
@@ -2695,10 +2682,8 @@ export async function clearContactNickname(
   let contactElement;
 
   if (isShipId) {
-    // Use aria-label selector for ship IDs (more reliable when nicknames change)
-    contactElement = page.locator(
-      `[aria-label="ContactListItem-${contactNameOrId}"]`
-    );
+    // Use a stable ship ID (more reliable when nicknames change)
+    contactElement = page.locator(`[data-contact-id="${contactNameOrId}"]`);
   } else {
     // Fall back to text-based search for contact names
     contactElement = page.getByText(contactNameOrId).first();

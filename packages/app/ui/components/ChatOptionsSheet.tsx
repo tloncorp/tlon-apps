@@ -13,7 +13,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import { Popover, isWeb } from 'tamagui';
+import { Popover, type TamaguiWebElement, isWeb } from 'tamagui';
 
 import { useCurrentUserId } from '../contexts/appDataContext';
 import { ChatOptionsContext } from '../contexts/chatOptions/context';
@@ -34,6 +34,7 @@ import {
   desktopFlyoutPopoverProps,
 } from './ActionSheet';
 import { ListItem } from './ListItem';
+import { labelPopover } from './useDialogFocus';
 import { OverflowTriggerButton } from './OverflowMenuButton';
 import { ExpoUIActionContent, ExpoUIPaneStack } from './ExpoUISheet';
 
@@ -52,7 +53,84 @@ function getNotificationTitle(
   return `${defaultLevelName} (app default)`;
 }
 
+// Keep the menu mounted while focus moves from a chat to its sibling button.
+export function useChatRowMenu(
+  id: string,
+  type: 'channel' | 'group',
+  disabled: boolean
+) {
+  const { setChat } = useChatOptions(disabled);
+  const [open, setOpen] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const containerRef = React.useRef<TamaguiWebElement>(null);
+  const restoreFocus = React.useRef(false);
+  const onEscapeKeyDown = useCallback(() => {
+    restoreFocus.current = true;
+    setFocused(true);
+  }, []);
+  React.useLayoutEffect(() => {
+    if (!open && restoreFocus.current) {
+      restoreFocus.current = false;
+      containerRef.current
+        ?.querySelector<HTMLElement>('[aria-haspopup="dialog"]')
+        ?.focus({ preventScroll: true });
+    }
+  }, [open]);
+  useEffect(() => {
+    const row = containerRef.current;
+    if (!isWeb || disabled || !row) return;
+    const onFocus = () => setFocused(true);
+    const onBlur = (event: FocusEvent) => {
+      if (
+        !(
+          event.relatedTarget instanceof Node &&
+          row.contains(event.relatedTarget)
+        )
+      ) {
+        setFocused(false);
+      }
+    };
+    const onContextMenu = (event: MouseEvent) => {
+      event.preventDefault();
+      setOpen(true);
+      setChat({ id, type });
+    };
+    row.addEventListener('focusin', onFocus);
+    row.addEventListener('focusout', onBlur);
+    row.addEventListener('contextmenu', onContextMenu);
+    return () => {
+      row.removeEventListener('focusin', onFocus);
+      row.removeEventListener('focusout', onBlur);
+      row.removeEventListener('contextmenu', onContextMenu);
+    };
+  }, [disabled, id, setChat, type]);
+
+  const handleOpenChange = useCallback(
+    (isOpen: boolean) => {
+      setOpen(isOpen);
+      if (!isOpen) {
+        setChat(null);
+        setHovered(false);
+      }
+    },
+    [setChat]
+  );
+
+  return {
+    open,
+    handleOpenChange,
+    containerRef,
+    onEscapeKeyDown,
+    showMenu: isWeb && !disabled && (open || hovered || focused),
+    handleHoverIn: isWeb ? () => setHovered(true) : undefined,
+    handleHoverOut: isWeb ? () => setHovered(false) : undefined,
+  };
+}
+
 type ChatOptionsSheetProps = {
+  triggerLabel?: string;
+  onEscapeKeyDown?: () => void;
   // Make open/onOpenChange optional since we can use context
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -65,6 +143,8 @@ type ChatOptionsSheetProps = {
 
 export const ChatOptionsSheet = React.memo(function ChatOptionsSheet({
   chat,
+  triggerLabel,
+  onEscapeKeyDown,
   open: propOpen,
   onOpenChange: propOnOpenChange,
   onNativeDismissed,
@@ -137,6 +217,8 @@ export const ChatOptionsSheet = React.memo(function ChatOptionsSheet({
   // popover on hover also runs its positioning work on a normal row click.
   const trigger = (
     <OverflowTriggerButton
+      aria-haspopup="dialog"
+      aria-label={triggerLabel ?? 'Chat actions'}
       paddingRight="$s"
       marginHorizontal="$-m"
       role="button"
@@ -161,7 +243,11 @@ export const ChatOptionsSheet = React.memo(function ChatOptionsSheet({
       {...desktopFlyoutPopoverProps}
     >
       <Popover.Trigger asChild>{trigger}</Popover.Trigger>
-      <Popover.Content {...desktopFlyoutContentProps}>
+      <Popover.Content
+        ref={labelPopover(triggerLabel ?? 'Chat actions')}
+        onEscapeKeyDown={onEscapeKeyDown}
+        {...desktopFlyoutContentProps}
+      >
         {content}
       </Popover.Content>
     </Popover>

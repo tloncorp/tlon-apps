@@ -68,6 +68,11 @@ export const MessageInputEditor = () => {
     ],
     tiptapOptions: {
       editorProps: {
+        attributes: {
+          role: 'textbox',
+          'aria-label': 'Message',
+          'aria-multiline': 'true',
+        },
         handlePaste,
       },
     },
