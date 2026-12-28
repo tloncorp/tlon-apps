@@ -43,15 +43,13 @@ function notebookRow(page: Page) {
   return page.getByTestId(`ChannelListItem-${notebookTitle}`);
 }
 
-// Joining lands the notebook's snapshot, which fills in the row's subtitle and
-// settles its place in the list; wait for that before pointing at the row.
+// Joining moves the row up from the channels that can be joined; wait for that
+// before pointing at it.
 async function expectNotebookJoined(page: Page, groupId: string) {
-  await expect(notebookRow(page).getByText('No notes')).toBeVisible({
-    timeout: 15000,
-  });
+  await expect(notebookRow(page)).toBeVisible({ timeout: 15000 });
   await expect(
     notebookRow(page).getByText('Join', { exact: true })
-  ).not.toBeVisible();
+  ).not.toBeVisible({ timeout: 15000 });
   await expect
     .poll(() => notebookIsActiveOnShip(page, groupId), { timeout: 15000 })
     .toBe(true);
@@ -74,7 +72,7 @@ test('a member who does not host a notebook can leave it', async ({
   const tenPage = tenSetup.page;
   const groupName = '~ten, ~zod';
 
-  await expect(zodPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   await helpers.createGroup(zodPage);
   await helpers.inviteMembersToGroup(zodPage, ['ten']);
@@ -88,7 +86,7 @@ test('a member who does not host a notebook can leave it', async ({
   await helpers.createChannel(zodPage, notebookTitle, 'notes');
   const groupId = helpers.groupIdFromUrl(zodPage);
 
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
   await helpers.acceptGroupInvite(tenPage, groupName);
   await expectNotebookJoined(tenPage, groupId);
 

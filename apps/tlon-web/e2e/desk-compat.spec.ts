@@ -66,7 +66,9 @@ test('blocks startup when the ship reports an outdated %groups desk', async ({
     await page.getByTestId('desk-outdated-retry').click();
 
     // Recovers in place, with no reload.
-    await expect(page.getByText('Home')).toBeVisible({ timeout: 30000 });
+    await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible({
+      timeout: 30000,
+    });
     await expect(page.getByTestId('desk-outdated-screen')).toHaveCount(0);
     expect(initRequests.length).toBeGreaterThan(0);
   } finally {

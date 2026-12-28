@@ -3,7 +3,7 @@ import {
   createDrawerNavigator,
 } from '@react-navigation/drawer';
 import { NavigationState } from '@react-navigation/routers';
-import { View, getVariableValue, useTheme } from '@tamagui/core';
+import { View } from '@tamagui/core';
 import { AnalyticsEvent, trackEvent } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
@@ -23,12 +23,12 @@ import { ScheduledTasksScreen } from '../../features/automations/ScheduledTasksS
 import { useMarkMatchesSeen } from '../../hooks/useMarkMatchesSeen';
 import {
   ContactsScreenView,
-  DESKTOP_SIDEBAR_WIDTH,
   ScreenHeader,
   getDisplayName,
   isWeb,
 } from '../../ui';
 import { ProfileDrawerParamList } from '../types';
+import { useDesktopSidebarStyle } from './titleBar';
 
 const ProfileDrawer = createDrawerNavigator<ProfileDrawerParamList>();
 
@@ -118,11 +118,7 @@ export const ProfileNavigator = () => {
       screenOptions={{
         headerShown: false,
         drawerType: 'permanent',
-        drawerStyle: {
-          width: DESKTOP_SIDEBAR_WIDTH,
-          backgroundColor: getVariableValue(useTheme().background),
-          borderRightColor: getVariableValue(useTheme().border),
-        },
+        drawerStyle: useDesktopSidebarStyle(),
       }}
       id="ProfileDrawer"
       backBehavior="history"

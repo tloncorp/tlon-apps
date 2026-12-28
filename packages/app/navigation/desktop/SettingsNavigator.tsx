@@ -2,7 +2,6 @@ import {
   DrawerContentComponentProps,
   createDrawerNavigator,
 } from '@react-navigation/drawer';
-import { getVariableValue, useTheme } from '@tamagui/core';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
 import { useCallback, useEffect, useState } from 'react';
@@ -43,8 +42,9 @@ import { useCurrentUserId } from '../../hooks/useCurrentUser';
 import { useHandleLogout } from '../../hooks/useHandleLogout';
 import { useResetDb } from '../../hooks/useResetDb';
 import { useScheduledTasksEntry } from '../../features/automations/useScheduledTasksEntry';
-import { DESKTOP_SIDEBAR_WIDTH, SettingsScreenView } from '../../ui';
+import { SettingsScreenView } from '../../ui';
 import { openExternalBotSettings } from '../../utils/botSettings';
+import { useDesktopSidebarStyle } from './titleBar';
 
 const SettingsDrawer = createDrawerNavigator<SettingsDrawerParamList>();
 
@@ -154,11 +154,7 @@ export const SettingsNavigator = () => {
       screenOptions={{
         headerShown: false,
         drawerType: 'permanent',
-        drawerStyle: {
-          width: DESKTOP_SIDEBAR_WIDTH,
-          backgroundColor: getVariableValue(useTheme().background),
-          borderRightColor: getVariableValue(useTheme().border),
-        },
+        drawerStyle: useDesktopSidebarStyle(),
       }}
     >
       <SettingsDrawer.Screen

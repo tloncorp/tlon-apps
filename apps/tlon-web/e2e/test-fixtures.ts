@@ -37,6 +37,9 @@ async function performCleanup(page: Page, shipName: string) {
       // No modal present, continue
     }
 
+    // What needs cleaning up is found in the workspace list.
+    await helpers.goHome(page);
+
     if (shipName === 'zod') {
       if (await page.getByTestId('ChannelListItem-~ten').isVisible()) {
         await helpers.leaveDM(page, '~ten');
@@ -69,6 +72,7 @@ async function performCleanup(page: Page, shipName: string) {
       }
       await helpers.rejectGroupInvite(page);
       await helpers.leaveGroup(page, '~ten, ~zod');
+      await helpers.cleanupExistingGroup(page);
     } else if (shipName === 'bus') {
       if (await page.getByTestId('ChannelListItem-~zod').isVisible()) {
         await helpers.leaveDM(page, '~zod');
@@ -122,7 +126,9 @@ const shipFixture =
     }
 
     await page.goto(`${ship.webUrl}/apps/groups/`);
-    await page.waitForSelector('text=Home', { state: 'visible' });
+    await page.waitForSelector('[data-testid="HomeSidebarHeader"]', {
+      state: 'visible',
+    });
     // Only development builds start with the query devtools enabled.
     // Enabling them in production covers the composer's send button.
     if (process.env.USE_PRODUCTION_BUILD !== 'true') {
@@ -140,7 +146,9 @@ const shipFixture =
     // left the root stack mounted instead.
     if (viewport && page.viewportSize()?.width !== viewport.width) {
       await page.setViewportSize(viewport);
-      await page.waitForSelector('text=Home', { state: 'visible' });
+      await page.waitForSelector('[data-testid="HomeNavIcon"]', {
+        state: 'visible',
+      });
     }
 
     await performCleanup(page, ship.ship);

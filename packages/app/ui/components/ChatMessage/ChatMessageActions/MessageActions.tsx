@@ -10,6 +10,7 @@ import { useCallback, useMemo } from 'react';
 import { Alert, Platform } from 'react-native';
 import { isWeb } from 'tamagui';
 
+import { confirmWeb } from '../../../../platform/confirmWeb';
 import { useCurrentUserId } from '../../../contexts/appDataContext';
 import { useAttachmentContext } from '../../../contexts/attachment';
 import {
@@ -389,9 +390,7 @@ function confirmDeleteAction(postTerm: string, onConfirm: () => void) {
   const message = 'This action cannot be undone.';
 
   if (isWeb) {
-    if (window.confirm(`${title}\n\n${message}`)) {
-      onConfirm();
-    }
+    confirmWeb(`${title}\n\n${message}`, onConfirm);
     return;
   }
 

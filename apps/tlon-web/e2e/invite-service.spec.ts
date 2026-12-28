@@ -37,10 +37,16 @@ test('should generate an invite link and be able to redeem group/personal invite
   // Create a new group, get it's ID, give it a name
   await helpers.createGroup(zodPage);
   await helpers.navigateBack(zodPage);
-  if (await zodPage.getByText('Home').isVisible()) {
-    await expect(zodPage.getByText('Untitled workspace')).toBeVisible();
-    await zodPage.getByText('Untitled workspace').click();
-    await expect(zodPage.getByText('Untitled workspace').first()).toBeVisible();
+  if (await zodPage.getByTestId('HomeSidebarHeader').isVisible()) {
+    await expect(
+      zodPage.getByTestId('GroupListItem-Untitled workspace-unpinned')
+    ).toBeVisible();
+    await zodPage
+      .getByTestId('GroupListItem-Untitled workspace-unpinned')
+      .click();
+    await expect(
+      zodPage.getByTestId('GroupChannelsHeaderTrigger')
+    ).toBeVisible();
   }
 
   await helpers.openGroupCustomization(zodPage);

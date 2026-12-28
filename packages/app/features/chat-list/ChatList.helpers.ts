@@ -79,3 +79,20 @@ export function buildChatListFlashListProps({
   }
   return { data: items };
 }
+
+export type WorkspaceChat = Extract<db.Chat, { type: 'group' }>;
+export type RailItem = WorkspaceChat | { type: 'line'; id: string };
+
+/** The workspaces of each section, with a line where the next one starts. */
+export function buildRailItems(sections: SectionedChatData): RailItem[] {
+  return sections
+    .map(({ title, data }) => ({
+      title,
+      workspaces: data.filter((chat) => chat.type === 'group'),
+    }))
+    .filter(({ workspaces }) => workspaces.length > 0)
+    .flatMap(({ title, workspaces }, index) => [
+      ...(index > 0 ? [{ type: 'line' as const, id: title }] : []),
+      ...workspaces,
+    ]);
+}

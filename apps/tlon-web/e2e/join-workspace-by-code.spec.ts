@@ -26,7 +26,7 @@ test('should preview a workspace from a pasted flag or group reference, after on
   await helpers.openGroupSettings(zodPage);
   await helpers.setGroupPrivacy(zodPage, 'public');
 
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
   const joinButton = tenPage.getByTestId('ActionButton-Join workspace');
 
   await previewByCode(tenPage, groupId);

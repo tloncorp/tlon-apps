@@ -32,7 +32,10 @@ import { RootStackParamList } from '../../../navigation/types';
 import { getPostImageViewerId } from '../../../utils/mediaViewer';
 import type { MinimalRenderItemProps } from '../../contexts/componentsKits';
 import { DetailViewAuthorRow } from '../AuthorRow';
-import { HoverMessageActions } from '../ChatMessage/ChatMessageActions/HoverMessageActions';
+import {
+  HoverMessageActions,
+  useMessageMenu,
+} from '../ChatMessage/ChatMessageActions/HoverMessageActions';
 import { ReactionsDisplay } from '../ChatMessage/ReactionsDisplay';
 import { ViewReactionsSheet } from '../ChatMessage/ViewReactionsSheet';
 import ContactName from '../ContactName';
@@ -59,6 +62,8 @@ export function GalleryPost({
   post,
   onPress,
   onPressEdit,
+  onShowEmojiPicker,
+  setViewReactionsPost,
   onLongPress,
   onPressRetry,
   showAuthor = true,
@@ -69,7 +74,9 @@ export function GalleryPost({
   Omit<ComponentProps<typeof GalleryPostFrame>, 'onPress' | 'onLongPress'> & {
     hideOverflowMenu?: boolean;
   }) {
-  const [isPopoverOpen, setIsPopoverOpen] = useState(false);
+  const { menu, setMenu, onContextMenu } = useMessageMenu(
+    !hideOverflowMenu && !!onLongPress && post.type !== 'notice'
+  );
   const [isHovered, setIsHovered] = useState(false);
   const showHeaderFooter = showAuthor && !post.hidden && !post.isDeleted;
   const hasFileUpload = useMemo(() => {
@@ -115,12 +122,10 @@ export function GalleryPost({
   const rest = useMemo(
     () =>
       omit(props, [
-        'onShowEmojiPicker',
         'onPressImage',
         'editPost',
         'isHighlighted',
         'showReplies',
-        'setViewReactionsPost',
         'onPressReplies',
         'onPressDelete',
         // @ts-expect-error - this gets passed despite not being in props
@@ -146,6 +151,7 @@ export function GalleryPost({
                 onMouseLeave={onHoverOut}
                 flex={1}
                 testID="Post"
+                onContextMenu={onContextMenu}
                 position="relative"
               >
                 <Pressable
@@ -192,12 +198,16 @@ export function GalleryPost({
                       label="Gallery post actions"
                       post={post}
                       onDismiss={() => {
-                        setIsPopoverOpen(false);
+                        setMenu(false);
                         setIsHovered(false);
                       }}
-                      open={isPopoverOpen}
-                      onOpenChange={setIsPopoverOpen}
+                      open={menu}
+                      onOpenChange={setMenu}
                       onReply={handlePress}
+                      onViewReactions={setViewReactionsPost}
+                      onShowEmojiPicker={
+                        onShowEmojiPicker && (() => onShowEmojiPicker(post))
+                      }
                       onEdit={handleEditPressed}
                       trigger={
                         <Button

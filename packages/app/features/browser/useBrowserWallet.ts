@@ -1,3 +1,4 @@
+import { isTauri } from '@tauri-apps/api/core';
 import {
   browserWalletRequest,
   type WalletView,
@@ -95,7 +96,8 @@ export function useBrowserWallet(
       const url = new URL(view.action.url);
       if (url.protocol !== 'https:' || url.username || url.password)
         throw new Error('Invalid Link action.');
-      if (isWeb) {
+      // Tauri hands the URL to the OS and deliberately denies the popup.
+      if (isWeb && !isTauri()) {
         const popup = window.open(url.href, '_blank');
         if (!popup) throw new Error('Allow pop-ups, then open Link again.');
         popup.opener = null;

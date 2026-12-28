@@ -11,7 +11,7 @@ import {
   releaseHtmlPreview,
 } from './BucketFileViewer.shared';
 
-const mocks = vi.hoisted(() => ({ isElectron: false }));
+const mocks = vi.hoisted(() => ({ inDesktopApp: false }));
 
 vi.mock('@tloncorp/ui', () => {
   const FilePreview = () => null;
@@ -61,8 +61,8 @@ vi.mock('../ScreenHeader', () => {
   return { ScreenHeader };
 });
 
-vi.mock('../../../hooks/useIsElectron', () => ({
-  useIsElectron: () => mocks.isElectron,
+vi.mock('@tauri-apps/api/core', () => ({
+  isTauri: () => mocks.inDesktopApp,
 }));
 
 const htmlFile: BucketFileViewerItem = {
@@ -107,7 +107,7 @@ function enableScriptsButton(renderer: ReactTestRenderer) {
 }
 
 afterEach(() => {
-  mocks.isElectron = false;
+  mocks.inDesktopApp = false;
 });
 
 describe('BucketFileViewer html preview (web)', () => {
@@ -173,11 +173,19 @@ describe('BucketFileViewer html preview (web)', () => {
     }
   });
 
-  // The desktop shell disables web security, which defeats the opaque origin,
-  // so there scripts never run: links are aimed at popups in the markup, our
-  // inert link script is left out, and a noscript holds markup.
-  it('never runs scripts under Electron, and aims its links at popups', () => {
-    mocks.isElectron = true;
+  it('keeps a PDF grant out of the desktop navigation handler', () => {
+    const pdf = {
+      ...htmlFile,
+      name: 'report.pdf',
+      mimeType: 'application/pdf',
+    };
+    expect(frames(render(pdf))).toHaveLength(1);
+    mocks.inDesktopApp = true;
+    expect(frames(render(pdf))).toHaveLength(0);
+  });
+
+  it('never runs scripts in the desktop app, and aims its links at popups', () => {
+    mocks.inDesktopApp = true;
     const renderer = render({
       ...htmlFile,
       textContent: `${offlinePage}<a href="https://tlon.io" target="_self">brief</a><script>x()</script>`,

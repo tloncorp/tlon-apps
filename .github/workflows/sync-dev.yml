@@ -24,7 +24,7 @@ jobs:
           git pull
           # desk.docket-0 conflicts on every sync (each branch carries its own glob
           # hash), so the merge must not abort the step (bash -e) before the
-          # --theirs recovery below. Only the docket may conflict: anything else
+          # recovery below. Only the docket may conflict: anything else
           # is a real merge conflict that needs a human, so stop here rather than
           # commit conflict markers to develop.
           git merge staging || true
@@ -35,7 +35,14 @@ jobs:
             exit 1
           fi
           if [ "$unmerged" = "desk/desk.docket-0" ]; then
-            git checkout --theirs desk/desk.docket-0
+            # Merge it line by line, and keep develop's line where both sides
+            # changed one. Taking staging's whole file would also undo a version
+            # bump that only develop has.
+            git show :1:desk/desk.docket-0 > "$RUNNER_TEMP/docket-base"
+            git show :3:desk/desk.docket-0 > "$RUNNER_TEMP/docket-staging"
+            git checkout --ours desk/desk.docket-0
+            git merge-file --ours desk/desk.docket-0 \
+              "$RUNNER_TEMP/docket-base" "$RUNNER_TEMP/docket-staging"
           fi
           git add -A
           git diff-index --quiet HEAD || git commit -n --no-edit

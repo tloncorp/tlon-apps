@@ -7,13 +7,7 @@ import {
 } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
-import {
-  DESKTOP_SIDEBAR_WIDTH,
-  DESKTOP_TOPLEVEL_SIDEBAR_WIDTH,
-  LoadingSpinner,
-  Modal,
-  useIsWindowNarrow,
-} from '@tloncorp/ui';
+import { LoadingSpinner, Modal, useIsWindowNarrow } from '@tloncorp/ui';
 import { isEqual } from 'lodash';
 import React, {
   ComponentPropsWithoutRef,
@@ -51,6 +45,7 @@ import type {
   A2UIActionCompletion,
   RenderItemType,
 } from '../../contexts/componentsKits';
+import { useDesktopSidebarsWidth } from '../../contexts/desktopSidebars';
 import { useSetConversationScrollToBottomControl } from '../../contexts/scroll';
 import useOnEmojiSelect from '../../hooks/useOnEmojiSelect';
 import { ChatMessageActions } from '../ChatMessage/ChatMessageActions/Component';
@@ -211,14 +206,13 @@ const Scroller = forwardRef(
     const { width } = useWindowDimensions();
     const isWindowNarrow = useIsWindowNarrow();
     const setScrollToBottomControl = useSetConversationScrollToBottomControl();
+    const desktopSidebarsWidth = useDesktopSidebarsWidth();
     const availableSpace = useMemo(() => {
-      const sidebarsTotalWidth = isWindowNarrow
-        ? 0
-        : DESKTOP_TOPLEVEL_SIDEBAR_WIDTH + DESKTOP_SIDEBAR_WIDTH;
+      const sidebarsTotalWidth = isWindowNarrow ? 0 : desktopSidebarsWidth;
       return Math.floor(
         width - sidebarsTotalWidth - 2 * getTokens().space.m.val
       );
-    }, [width]);
+    }, [desktopSidebarsWidth, isWindowNarrow, width]);
 
     const columns = useMemo(() => {
       const gap = getTokens().space.l.val;

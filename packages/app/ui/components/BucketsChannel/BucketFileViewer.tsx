@@ -1,8 +1,8 @@
+import { isTauri } from '@tauri-apps/api/core';
 import { FilePreview, Pressable, Text } from '@tloncorp/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, Spinner, View, YStack } from 'tamagui';
 
-import { useIsElectron } from '../../../hooks/useIsElectron';
 import { ScreenHeader } from '../ScreenHeader';
 import { BucketAudioPreview } from './BucketAudioPreview';
 import { BucketFilePager } from './BucketFilePager';
@@ -50,16 +50,19 @@ export function BucketFileViewer({
   onRetry?: () => void;
 }) {
   const previewKind = getBucketPreviewKind(item);
-  const isElectron = Boolean(useIsElectron());
-  // Under Electron the frame runs no scripts, so the page's title is read as
+  const inDesktopApp = isTauri();
+  // A remote iframe would hand the read grant to the system browser on
+  // WebKit. Offer the explicit Open action there instead.
+  const embedPdf = previewKind === 'pdf' && !inDesktopApp;
+  // In the desktop app the frame runs no scripts, so the page's title is read as
   // such a frame reads it.
-  const heading = bucketFileViewerHeading(item, { scripting: !isElectron });
+  const heading = bucketFileViewerHeading(item, { scripting: !inDesktopApp });
   const previewKey = useMemo(() => htmlPreviewKey(), []);
   const previewNonce = useMemo(() => htmlPreviewKey(), []);
   // A page's scripts run on web only once the reader asks, file by file: in a
   // browser they share the app's thread, so a page whose script never
   // returns would freeze the whole tab the moment it was opened. Until then
-  // only our link script runs (htmlPreviewHeldPolicy). Under Electron no
+  // only our link script runs (htmlPreviewHeldPolicy). In the desktop app no
   // script runs (htmlPreviewSandboxes).
   const [scriptsRunFor, setScriptsRunFor] = useState<string>();
   // A file the preview cannot read is not rendered: it gets the unsupported
@@ -69,24 +72,25 @@ export function BucketFileViewer({
   const html =
     previewKind === 'html' &&
     item.textContent !== undefined &&
-    htmlPreviewReadable(item.textContent, { scripting: !isElectron })
+    htmlPreviewReadable(item.textContent, { scripting: !inDesktopApp })
       ? item.textContent
       : undefined;
   const pageHasScripts = useMemo(
-    () => !isElectron && html !== undefined && htmlPreviewHasScripts(html),
-    [isElectron, html]
+    () => !inDesktopApp && html !== undefined && htmlPreviewHasScripts(html),
+    [inDesktopApp, html]
   );
   const fileId = item.uri ?? item.name;
-  const runScripts = !isElectron && pageHasScripts && scriptsRunFor === fileId;
+  const runScripts =
+    !inDesktopApp && pageHasScripts && scriptsRunFor === fileId;
   // Offered only over a page on screen: not while it loads, nor over an error.
   const offerScripts =
-    !isElectron &&
+    !inDesktopApp &&
     pageHasScripts &&
     !runScripts &&
     !loading &&
     !error &&
     Boolean(item.uri);
-  const scripts: HtmlPreviewScripts = isElectron
+  const scripts: HtmlPreviewScripts = inDesktopApp
     ? 'none'
     : runScripts
       ? 'all'
@@ -131,9 +135,7 @@ export function BucketFileViewer({
         retainActivePage={
           !loading &&
           !error &&
-          (previewKind === 'image' ||
-            previewKind === 'pdf' ||
-            previewKind === 'text')
+          (previewKind === 'image' || embedPdf || previewKind === 'text')
         }
       >
         <BucketPreviewContent
@@ -170,7 +172,7 @@ export function BucketFileViewer({
               onError={onPreviewError}
               onRetry={onRetry}
             />
-          ) : previewKind === 'pdf' ? (
+          ) : embedPdf ? (
             <YStack flex={1} minHeight={0}>
               <iframe
                 src={item.uri}

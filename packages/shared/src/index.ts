@@ -40,7 +40,6 @@ export * from './debug';
 export * from './errorReporting';
 export * from './compositeLogger';
 export * from './analytics';
-export * from './electrtonAuth';
 export * from '@urbit/aura';
 export * from './store/dbHooks';
 export * from './utils';

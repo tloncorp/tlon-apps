@@ -153,7 +153,7 @@ export function useTelemetry(): TelemetryClient {
   );
 
   const captureAppActive = useCallback(
-    async (platform?: 'web' | 'mobile' | 'electron') => {
+    async (platform?: 'web' | 'mobile' | 'desktop') => {
       const eventId =
         platform && platform === 'web'
           ? AnalyticsEvent.WebAppOpened

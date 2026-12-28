@@ -4,13 +4,15 @@ import { useMutableRef } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import { useCallback } from 'react';
-import { Platform } from 'react-native';
 
 import { getTopLevelTabRoute } from '../navigation/topLevelTabs';
 import type { RootStackParamList } from '../navigation/types';
 import { GroupSettingsStackParamList } from '../navigation/types';
-import { useRootNavigation, useTypedReset } from '../navigation/utils';
-import { useIsWindowNarrow } from '../ui';
+import {
+  useRootNavigation,
+  useTypedReset,
+  useUsesRootStack,
+} from '../navigation/utils';
 
 export const useHandleGoBack = (
   navigation: NativeStackNavigationProp<
@@ -24,20 +26,20 @@ export const useHandleGoBack = (
   }
 ) => {
   const { groupId, fromChatDetails, fromBlankChannel } = params;
-  const isWindowNarrow = useIsWindowNarrow();
+  const usesRootStack = useUsesRootStack();
 
   return useCallback(() => {
     if (fromBlankChannel) {
       navigation.goBack();
     } else if (fromChatDetails) {
-      // On narrow (mobile) under React Navigation v7, the old
+      // In the root stack (mobile) under React Navigation v7, the old
       // navigate('ChatDetails', ...) call pushed a duplicate ChatDetails
       // route instead of popping to the existing one, which caused the
       // TLON-5647 back-navigation loop. Popping the GroupSettings stack
       // with goBack() returns to the sibling ChatDetails directly.
-      // Wide (desktop) keeps the pre-existing cross-navigator navigate,
+      // Desktop keeps the pre-existing cross-navigator navigate,
       // which already worked correctly for the same flow.
-      if (isWindowNarrow) {
+      if (usesRootStack) {
         navigation.goBack();
       } else {
         navigation.getParent()?.navigate('ChatDetails', {
@@ -48,7 +50,7 @@ export const useHandleGoBack = (
     } else {
       navigation.goBack();
     }
-  }, [navigation, fromChatDetails, fromBlankChannel, groupId, isWindowNarrow]);
+  }, [navigation, fromChatDetails, fromBlankChannel, groupId, usesRootStack]);
 };
 
 export const useChatSettingsNavigation = () => {
@@ -65,14 +67,14 @@ export const useChatSettingsNavigation = () => {
     resetToChannel,
   } = useRootNavigation();
   const reset = useTypedReset();
-  const isWindowNarrow = useIsWindowNarrow();
+  const usesRootStack = useUsesRootStack();
 
   const navigateToGroupSettings = useCallback(
     async <T extends keyof GroupSettingsStackParamList>(
       screen: T,
       params: GroupSettingsStackParamList[T]
     ) => {
-      if (!isWindowNarrow && 'groupId' in params && params.groupId) {
+      if (!usesRootStack && 'groupId' in params && params.groupId) {
         // Navigate directly to Channel > GroupSettings in a single call.
         // The old 2-step approach (navigateToGroup + setTimeout) breaks in
         // React Navigation v7 because 'Home' is ambiguous (matches
@@ -103,7 +105,7 @@ export const useChatSettingsNavigation = () => {
         },
       } as NavigatorScreenParams<GroupSettingsStackParamList>);
     },
-    [navigation, isWindowNarrow]
+    [navigation, usesRootStack]
   );
 
   const onPressGroupMeta = useCallback(
@@ -131,6 +133,16 @@ export const useChatSettingsNavigation = () => {
   const onPressManageChannels = useCallback(
     (groupId: string, fromChatDetails?: boolean) => {
       navigateToGroupSettings('ManageChannels', { groupId, fromChatDetails });
+    },
+    [navigateToGroupSettings]
+  );
+
+  const onPressCreateChannel = useCallback(
+    (groupId: string) => {
+      navigateToGroupSettings('ManageChannels', {
+        groupId,
+        createChannel: true,
+      });
     },
     [navigateToGroupSettings]
   );
@@ -215,14 +227,14 @@ export const useChatSettingsNavigation = () => {
   );
 
   const onLeaveGroup = useCallback(() => {
-    if (Platform.OS !== 'web' || isWindowNarrow) {
+    if (usesRootStack) {
       const route = getTopLevelTabRoute('ChatList');
       navigationRef.current.navigate(route.name, route.params, { pop: true });
     } else {
       // Desktop: Reset navigation stack to clean Home state
       reset([{ name: 'Home' }]);
     }
-  }, [navigationRef, isWindowNarrow, reset]);
+  }, [navigationRef, usesRootStack, reset]);
 
   const onLeaveChannel = useCallback(
     async (groupId: string, leavingChannelId: string) => {
@@ -262,6 +274,7 @@ export const useChatSettingsNavigation = () => {
     onPressGroupMeta,
     onPressGroupMembers,
     onPressManageChannels,
+    onPressCreateChannel,
     onPressGroupPrivacy,
     onPressChatDetails: navigateToChatDetails,
     onPressChatVolume,
