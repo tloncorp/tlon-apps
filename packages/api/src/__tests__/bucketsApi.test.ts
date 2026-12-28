@@ -115,7 +115,7 @@ test('checks a lost upload answer without opening another session', async () => 
     '/buckets/~/v1/request/0v5',
     'GET',
     undefined,
-    { reauthStatuses: [401, 403] }
+    { reauthStatuses: [401, 403], signal: expect.any(AbortSignal) }
   );
 
   vi.mocked(requestJson)
@@ -123,6 +123,32 @@ test('checks a lost upload answer without opening another session', async () => 
     .mockRejectedValueOnce(new BadResponseError(503, 'unavailable'));
   await expect(getBucketsRequest('0v5')).resolves.toBeNull();
   await expect(getBucketsRequest('0v5')).rejects.toMatchObject({ status: 503 });
+});
+
+test('an upload action releases a worker on a silent connection', async () => {
+  vi.useFakeTimers();
+  try {
+    vi.mocked(requestJson).mockImplementationOnce(
+      (_path, _method, _body, options) =>
+        new Promise((_, reject) => {
+          options?.signal?.addEventListener('abort', () =>
+            reject(new Error('deadline'))
+          );
+        })
+    );
+    const result = expect(
+      sendBucketsAction({
+        type: 'cancel-upload',
+        flag,
+        sessionId: '0v1',
+        reason: 'Stopped',
+      })
+    ).rejects.toThrow('deadline');
+    await vi.advanceTimersByTimeAsync(150_000);
+    await result;
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test('sendBucketsAction submits over the v1 endpoint and returns the answer', async () => {
