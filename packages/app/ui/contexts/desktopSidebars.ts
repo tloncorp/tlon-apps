@@ -6,14 +6,12 @@ import { createContext, useContext } from 'react';
 
 import { DesktopTitleBarContext } from '../../navigation/desktop/titleBar';
 
-const DesktopSidebarsWidthContext = createContext<number | null>(null);
+const DesktopSidebarsWidthContext = createContext(DESKTOP_SIDEBAR_WIDTH);
 
 /** How much of a wide window the sidebars around this screen take. */
 export function useDesktopSidebarsWidth() {
   const titleBar = useContext(DesktopTitleBarContext);
-  const defaultWidth =
-    titleBar?.sidebarVisible === false ? 0 : DESKTOP_SIDEBAR_WIDTH;
-  const sidebarsWidth = useContext(DesktopSidebarsWidthContext) ?? defaultWidth;
+  const sidebarsWidth = useContext(DesktopSidebarsWidthContext);
   // The desktop title bar replaces the top-level rail.
   return sidebarsWidth + (titleBar ? 0 : DESKTOP_TOPLEVEL_SIDEBAR_WIDTH);
 }

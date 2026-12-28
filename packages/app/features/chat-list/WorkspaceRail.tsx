@@ -30,9 +30,12 @@ const getItemType = (item: RailItem) => item.type;
 /** The workspace list as a column of icons, beside an open workspace. */
 export function WorkspaceRail({
   sections,
+  hasHeader = true,
   onPressItem,
 }: {
   sections: SectionedChatData;
+  /** Leaves room above the icons for the sidebar's button. */
+  hasHeader?: boolean;
   onPressItem: (chat: db.Chat) => void;
 }) {
   const items = useMemo(() => buildRailItems(sections), [sections]);
@@ -72,8 +75,7 @@ export function WorkspaceRail({
 
   return (
     <>
-      {/* The sidebar's button sits here. */}
-      <View height={HEADER_HEIGHT} />
+      {hasHeader ? <View height={HEADER_HEIGHT} /> : null}
       <View flex={1}>
         <FlashList
           ref={listRef}
@@ -83,7 +85,11 @@ export function WorkspaceRail({
           renderItem={renderItem}
           onLoad={showFocused}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 6, paddingBottom: 6 }}
+          contentContainerStyle={{
+            paddingHorizontal: 6,
+            paddingTop: hasHeader ? 0 : 6,
+            paddingBottom: 6,
+          }}
           maintainVisibleContentPosition={{ disabled: true }}
           testID="WorkspaceRail"
         />

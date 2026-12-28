@@ -300,10 +300,23 @@ export const HomeSidebar = memo(
     });
 
     const isFocused = useIsFocused();
-    useMarkInvitesRead({
-      displayData,
-      isVisible: isFocused && isListOut && titleBar?.sidebarVisible !== false,
-    });
+    useMarkInvitesRead({ displayData, isVisible: isFocused && isListOut });
+
+    const setWorkspaceSidebar = titleBar?.setWorkspaceSidebar;
+    useEffect(() => {
+      if (!setWorkspaceSidebar || !isFocused || !focusedGroupId) return;
+      setWorkspaceSidebar({
+        expanded: showsList,
+        toggle: () => onReopenList(showsList ? null : focusedGroupId),
+      });
+      return () => setWorkspaceSidebar(null);
+    }, [
+      focusedGroupId,
+      isFocused,
+      onReopenList,
+      setWorkspaceSidebar,
+      showsList,
+    ]);
 
     // The rail has no filter tabs to show why a workspace is missing.
     const railData = useFilteredChats({
@@ -439,14 +452,16 @@ export const HomeSidebar = memo(
               <View width={DESKTOP_WORKSPACE_RAIL_WIDTH}>
                 {isRailMounted ? (
                   <WorkspaceRail
+                    hasHeader={!titleBar}
                     sections={railData}
                     onPressItem={onPressChat}
                   />
                 ) : null}
               </View>
             </XStack>
-            {/* Over the strip, so that it stays put under the pointer. */}
-            {focusedGroupId ? (
+            {/* Over the strip, so that it stays put under the pointer. The
+                desktop title bar has its own sidebar button. */}
+            {focusedGroupId && !titleBar ? (
               <View
                 position="absolute"
                 top={0}

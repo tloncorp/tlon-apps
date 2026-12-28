@@ -5,7 +5,7 @@ import {
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { isEqual } from 'lodash';
-import { memo, useCallback, useContext, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import type { ViewStyle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { View, XStack, useWindowDimensions } from 'tamagui';
@@ -56,7 +56,7 @@ import {
   slideWidth,
   usePresentUntilClosed,
 } from './sidebarSlide';
-import { DesktopTitleBarContext, useDesktopSidebarStyle } from './titleBar';
+import { useDesktopSidebarStyle } from './titleBar';
 
 // The narrowest window that leaves the chat a comfortable column between the
 // chat list and the workspace panel.
@@ -74,7 +74,6 @@ type HomeRoute = Parameters<typeof getHomeRouteFocus>[0];
 function useHomeSidebars(reopenedFor: string | null) {
   const fitsBoth =
     useWindowDimensions().width >= BOTH_SIDEBARS_MIN_WINDOW_WIDTH;
-  const isHidden = useContext(DesktopTitleBarContext)?.sidebarVisible === false;
 
   return useCallback(
     (route: HomeRoute) => {
@@ -88,12 +87,10 @@ function useHomeSidebars(reopenedFor: string | null) {
         showsList,
         listWidth,
         showsPanel,
-        width:
-          (isHidden ? 0 : listWidth) +
-          (showsPanel ? DESKTOP_WORKSPACE_PANEL_WIDTH : 0),
+        width: listWidth + (showsPanel ? DESKTOP_WORKSPACE_PANEL_WIDTH : 0),
       };
     },
-    [fitsBoth, isHidden, reopenedFor]
+    [fitsBoth, reopenedFor]
   );
 }
 

@@ -169,7 +169,6 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
       const current = props.state.routes[props.state.index];
       if (alreadyOnBot && (current.state?.index ?? 0) === 0) return;
     } else {
-      titleBar?.setSidebarVisible(true);
       trackTabSelection(tab);
       if (tab === 'Home') {
         restoreHomeState();
