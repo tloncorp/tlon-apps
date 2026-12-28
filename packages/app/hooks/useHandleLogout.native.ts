@@ -5,8 +5,10 @@ import * as store from '@tloncorp/shared/store';
 import {
   clearLastNotificationResponseAsync,
   dismissAllNotificationsAsync,
+  setBadgeCountAsync,
 } from 'expo-notifications';
 import { useCallback } from 'react';
+import { Platform } from 'react-native';
 
 import { useBranch } from '../contexts/branch';
 import { useShip } from '../contexts/ship';
@@ -27,12 +29,19 @@ export function useHandleLogout({ resetDb }: { resetDb: () => void }) {
   const clearTelemetry = useClearTelemetryConfig();
 
   const handleLogout = useCallback(async () => {
+    resetQueryCache();
+    store.removeClient();
+    clearShip();
+    unregisterNotificationToken();
+
     // A target held while the desk notice was up must not be consumed by the
     // next login (TLON-6531).
     try {
       await Promise.all([
         clearLastNotificationResponseAsync(),
-        dismissAllNotificationsAsync(),
+        // Android dismisses in clearUrbit, serialized with native posting.
+        Platform.OS === 'ios' && dismissAllNotificationsAsync(),
+        Platform.OS === 'ios' && setBadgeCountAsync(0),
       ]);
     } catch (error) {
       logger.trackError(AnalyticsEvent.ErrorNotificationService, {
@@ -40,10 +49,6 @@ export function useHandleLogout({ resetDb }: { resetDb: () => void }) {
         error,
       });
     }
-    resetQueryCache();
-    store.removeClient();
-    clearShip();
-    unregisterNotificationToken();
     clearLure();
     clearDeepLink();
     trackEvent(AnalyticsEvent.LogoutCompleted);
