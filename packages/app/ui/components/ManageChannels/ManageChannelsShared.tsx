@@ -103,7 +103,12 @@ export function ChannelItem({
           <View paddingVertical="$xs">{dragHandle}</View>
         )}
         {!isEditMode && (
-          <Pressable onPress={onEdit} testID="EditChannelButton">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Edit ${channel.title}`}
+            onPress={onEdit}
+            testID="EditChannelButton"
+          >
             <View paddingVertical="$xs">
               <Icon color="$secondaryText" type="Overflow" size="$m" />
             </View>
@@ -164,7 +169,12 @@ export function SectionHeader({
             {menuIcon}
           </IconMenu>
         ) : !isDefault && !isEditMode ? (
-          <Pressable onPress={onOpenMenu} testID="SectionMenuButton">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Edit ${section.title} section`}
+            onPress={onOpenMenu}
+            testID="SectionMenuButton"
+          >
             {menuIcon}
           </Pressable>
         ) : null}

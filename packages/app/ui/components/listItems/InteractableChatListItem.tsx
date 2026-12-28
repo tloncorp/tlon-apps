@@ -10,7 +10,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { StyleSheet } from 'react-native';
+import { type AccessibilityActionEvent, StyleSheet } from 'react-native';
 import Swipeable, {
   SwipeableMethods,
 } from 'react-native-gesture-handler/ReanimatedSwipeable';
@@ -75,11 +75,15 @@ function BaseInteractableChatRow({
     return logic.isMuted(model.volumeSettings?.level, model.type);
   }, [model]);
 
+  const isPinned = !!model.pin;
+  const hasUnread = model.unreadCount > 0;
+
   // prevent color flicker when unmuting
   const [mutedState, setMutedState] = useState(isMuted);
   useEffect(() => {
     if (mutedState === false && isMuted === true) {
-      setTimeout(() => setMutedState(isMuted), 500);
+      const timer = setTimeout(() => setMutedState(isMuted), 500);
+      return () => clearTimeout(timer);
     } else {
       setMutedState(isMuted);
     }
@@ -114,8 +118,6 @@ function BaseInteractableChatRow({
 
   const renderLeftActions = useCallback(
     (progress: SharedValue<number>, drag: SharedValue<number>) => {
-      const hasUnread = model.unreadCount > 0;
-
       if (!hasUnread) {
         return <View />;
       }
@@ -128,7 +130,7 @@ function BaseInteractableChatRow({
         />
       );
     },
-    [model.unreadCount, handleAction]
+    [hasUnread, handleAction]
   );
 
   const renderRightActions = useCallback(
@@ -138,11 +140,12 @@ function BaseInteractableChatRow({
           progress={progress}
           drag={drag}
           isMuted={mutedState}
+          isPinned={isPinned}
           handleAction={handleAction}
         />
       );
     },
-    [handleAction, mutedState]
+    [handleAction, mutedState, isPinned]
   );
 
   if (!isWeb) {
@@ -164,6 +167,23 @@ function BaseInteractableChatRow({
         overshootRight={false}
       >
         <ChatListItem
+          accessibilityActions={[
+            { name: 'pin', label: isPinned ? 'Unpin' : 'Pin' },
+            { name: 'mute', label: isMuted ? 'Unmute' : 'Mute' },
+            ...(hasUnread ? [{ name: 'markRead', label: 'Mark read' }] : []),
+          ]}
+          onAccessibilityAction={({
+            nativeEvent,
+          }: AccessibilityActionEvent) => {
+            const { actionName } = nativeEvent;
+            if (
+              actionName === 'pin' ||
+              actionName === 'mute' ||
+              (actionName === 'markRead' && hasUnread)
+            ) {
+              handleAction(actionName);
+            }
+          }}
           model={model}
           onPress={onPress}
           onLongPress={onLongPress}
@@ -215,6 +235,7 @@ function BaseLeftActions({
         <Action
           backgroundColor="$positiveBackground"
           color="$darkBackground"
+          label="Mark read"
           iconType="Checkmark"
           handleAction={handleRead}
         />
@@ -226,11 +247,13 @@ function BaseLeftActions({
 export const LeftActions = React.memo(BaseLeftActions);
 
 function BaseRightActions({
+  isPinned,
   isMuted,
   drag,
   handleAction,
 }: {
   isMuted: boolean;
+  isPinned: boolean;
   progress: SharedValue<number>;
   drag: SharedValue<number>;
   handleAction: (actionId: 'pin' | 'mute') => void;
@@ -256,6 +279,7 @@ function BaseRightActions({
         <Action
           backgroundColor="$systemNoticeBackground"
           color="$darkBackground"
+          label={isPinned ? 'Unpin' : 'Pin'}
           iconType="Pin"
           handleAction={handlePin}
         />
@@ -266,6 +290,7 @@ function BaseRightActions({
               : '$secondaryBackground') as ColorTokens
           }
           color={'$secondaryText' as ColorTokens}
+          label={isMuted ? 'Unmute' : 'Mute'}
           iconType={isMuted ? 'Notifications' : 'Muted'}
           handleAction={handleMute}
         />
@@ -277,6 +302,7 @@ function BaseRightActions({
 export const RightActions = React.memo(BaseRightActions);
 
 function Action({
+  label,
   backgroundColor,
   handleAction,
   color,
@@ -284,12 +310,16 @@ function Action({
 }: ComponentProps<typeof View> & {
   backgroundColor: string;
   color: string;
+  label: string;
   iconType: IconType;
   handleAction?: () => void;
 }) {
   return (
     <View flex={1}>
       <Icon
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={label}
         minWidth={80}
         type={iconType}
         color={color as ColorTokens}

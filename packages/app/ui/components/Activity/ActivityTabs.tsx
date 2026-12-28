@@ -11,7 +11,7 @@ function ActivityTabsRaw({
   onTabPress: (tab: db.ActivityBucket) => void;
 }) {
   return (
-    <Tabs>
+    <Tabs aria-label="Activity filters">
       <Tabs.Tab
         activeTab={activeTab}
         onTabPress={() => onTabPress('all')}

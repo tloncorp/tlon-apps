@@ -83,7 +83,9 @@ export function HeaderTextButton({
 }>) {
   return (
     <TlonPressable
+      accessible
       accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
       alignItems="center"
       cursor={disabled ? 'default' : 'pointer'}
       disabled={disabled}

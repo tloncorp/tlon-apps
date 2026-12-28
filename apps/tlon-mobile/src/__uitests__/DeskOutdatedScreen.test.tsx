@@ -3,7 +3,12 @@ import {
   NavigationContainer,
   NavigationIndependentTree,
 } from '@react-navigation/native';
-import { render, screen, userEvent } from '@testing-library/react-native';
+import {
+  cleanup,
+  render,
+  screen,
+  userEvent,
+} from '@testing-library/react-native';
 import '@testing-library/react-native/extend-expect';
 import { DESK_UPDATE_HELP_URL, SUPPORT_EMAIL } from '@tloncorp/app/constants';
 import { DeskOutdatedScreen } from '@tloncorp/app/features/DeskOutdatedScreen';
@@ -20,6 +25,11 @@ import {
 // under jest and nothing on this screen touches them.
 jest.mock('expo-contacts', () => ({}));
 jest.mock('expo-speech-recognition', () => ({}));
+// The provider starts a splash timeout even though this screen has no splash.
+jest.mock('@tloncorp/app/lib/splashscreen', () => ({
+  SplashScreenTask: { loadTheme: 'loadTheme' },
+  splashScreenProgress: { complete: jest.fn() },
+}));
 
 type ScreenProps = ComponentProps<typeof DeskOutdatedScreen>;
 
@@ -58,7 +68,9 @@ describe('DeskOutdatedScreen', () => {
   });
 
   afterEach(() => {
-    jest.runOnlyPendingTimers();
+    cleanup();
+    queryClient.clear();
+    jest.clearAllTimers();
     jest.useRealTimers();
     jest.restoreAllMocks();
   });

@@ -1,3 +1,4 @@
+import { FocusScope } from '@tamagui/focus-scope';
 import {
   ActionSheetContext,
   Icon,
@@ -20,7 +21,7 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
+  useState,
 } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -47,6 +48,7 @@ import {
 import { BottomSheetWrapperProps } from './BottomSheetWrapper.types';
 import { ExpoUISheet } from './ExpoUISheet';
 import { ListItem } from './ListItem';
+import { labelPopover, useDialogFocus } from './useDialogFocus';
 
 type Accent = 'positive' | 'negative' | 'neutral' | 'disabled';
 
@@ -217,6 +219,7 @@ const ActionSheetComponent = ({
     >
 >) => {
   const mode = useAdaptiveMode(forcedMode);
+  const dialogFocus = useDialogFocus();
   const isInsideSheet = useContext(ActionSheetContext).isInsideSheet;
   const nativePresentation =
     Platform.OS !== 'web' &&
@@ -224,7 +227,7 @@ const ActionSheetComponent = ({
     nativeExpoUI &&
     !isInsideSheet &&
     !footerComponent;
-  const hasOpened = useRef(open);
+  const [hasOpened, setHasOpened] = useState(open);
   const { bottom } = useSafeAreaInsets();
   const { height } = useWindowDimensions();
 
@@ -249,7 +252,7 @@ const ActionSheetComponent = ({
   // listen for escape key to close the sheet
   // this is helpful for e2e tests
   useEffect(() => {
-    if (Platform.OS === 'web') {
+    if (Platform.OS === 'web' && mode === 'sheet') {
       const handleEscape = (event: KeyboardEvent) => {
         if (event.key === 'Escape') {
           onOpenChange(false);
@@ -264,14 +267,14 @@ const ActionSheetComponent = ({
         window.removeEventListener('keydown', handleEscape);
       };
     }
-  }, [onOpenChange, open]);
+  }, [mode, onOpenChange, open]);
 
-  if (!hasOpened.current && open) {
-    hasOpened.current = true;
+  if (!hasOpened && open) {
+    setHasOpened(true);
   }
 
   // Sheets/dialogs are heavy; we don't want to render until we need to
-  if (!hasOpened.current && trigger === undefined) {
+  if (!hasOpened && trigger === undefined) {
     return null;
   }
 
@@ -284,7 +287,10 @@ const ActionSheetComponent = ({
       >
         {trigger ? <Popover.Trigger asChild>{trigger}</Popover.Trigger> : null}
         <Popover.Content
+          onOpenAutoFocus={dialogFocus.onMountAutoFocus}
+          onCloseAutoFocus={dialogFocus.onUnmountAutoFocus}
           {...desktopFlyoutContentProps}
+          ref={labelPopover(title ?? 'Actions')}
           maxHeight={popoverMaxHeight}
         >
           <ScrollView
@@ -304,62 +310,71 @@ const ActionSheetComponent = ({
   if (mode === 'dialog') {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <Dialog.Portal>
-          <VisuallyHidden>
-            <Dialog.Title>{title}</Dialog.Title>
-          </VisuallyHidden>
+        <Dialog.Portal render="div" aria-modal={undefined}>
           <Dialog.Overlay
             backgroundColor="$darkOverlay"
             key="overlay"
             opacity={0.5}
           />
-          <Dialog.Content
-            borderWidth={1}
-            borderColor="$border"
-            borderRadius={'$2xl'}
-            padding={0}
-            width="50%"
-            maxWidth={800}
-            minWidth={400}
-            key="content"
-            // prevent the modal from going off screen
-            maxHeight={maxHeight}
-            marginVertical="$2xl"
-            overflow="hidden"
-            {...dialogContentProps}
-          >
-            {closeButton && (
-              <XStack
-                justifyContent="center"
-                alignItems="center"
-                position="absolute"
-                width="$3xl"
-                height={44}
-                top="$l"
-                right="$m"
-                zIndex={1}
-                cursor="pointer"
-              >
-                <Dialog.Close asChild>
-                  <Icon type="Close" size="$m" tabIndex={-1} />
-                </Dialog.Close>
-              </XStack>
-            )}
-            {dialogScrollEnabled ? (
-              <ScrollView flex={1} showsVerticalScrollIndicator={true}>
-                <ActionSheetContext.Provider value={actionSheetContextValue}>
-                  {children}
-                </ActionSheetContext.Provider>
-              </ScrollView>
-            ) : (
-              <YStack flex={1}>
-                <ActionSheetContext.Provider value={actionSheetContextValue}>
-                  {children}
-                </ActionSheetContext.Provider>
-              </YStack>
-            )}
-            {footerComponent && footerComponent({})}
-          </Dialog.Content>
+          <Dialog.FocusScope {...dialogFocus}>
+            <Dialog.Content
+              aria-describedby={undefined}
+              borderWidth={1}
+              borderColor="$border"
+              borderRadius={'$2xl'}
+              padding={0}
+              width="50%"
+              maxWidth={800}
+              minWidth={400}
+              key="content"
+              // prevent the modal from going off screen
+              maxHeight={maxHeight}
+              marginVertical="$2xl"
+              overflow="hidden"
+              {...dialogContentProps}
+            >
+              <VisuallyHidden>
+                <Dialog.Title aria-label={title ?? 'Actions'} />
+              </VisuallyHidden>
+              {closeButton && (
+                <XStack
+                  justifyContent="center"
+                  alignItems="center"
+                  position="absolute"
+                  width="$3xl"
+                  height={44}
+                  top="$l"
+                  right="$m"
+                  zIndex={1}
+                  cursor="pointer"
+                >
+                  <Dialog.Close
+                    aria-label="Close"
+                    padding={0}
+                    backgroundColor="transparent"
+                    borderWidth={0}
+                    cursor="pointer"
+                  >
+                    <Icon type="Close" size="$m" />
+                  </Dialog.Close>
+                </XStack>
+              )}
+              {dialogScrollEnabled ? (
+                <ScrollView flex={1} showsVerticalScrollIndicator={true}>
+                  <ActionSheetContext.Provider value={actionSheetContextValue}>
+                    {children}
+                  </ActionSheetContext.Provider>
+                </ScrollView>
+              ) : (
+                <YStack flex={1}>
+                  <ActionSheetContext.Provider value={actionSheetContextValue}>
+                    {children}
+                  </ActionSheetContext.Provider>
+                </YStack>
+              )}
+              {footerComponent && footerComponent({})}
+            </Dialog.Content>
+          </Dialog.FocusScope>
         </Dialog.Portal>
       </Dialog>
     );
@@ -428,17 +443,31 @@ const ActionSheetComponent = ({
     >
       <Sheet.Overlay transition="quick" />
       <Sheet.Frame pressStyle={{}}>
-        <Sheet.Handle />
-        <ActionSheetContext.Provider value={actionSheetContextValue}>
-          {forcedMode === 'popover' ? (
-            <ActionSheet.ScrollableContent>
-              <ActionSheet.ContentBlock>{children}</ActionSheet.ContentBlock>
-            </ActionSheet.ScrollableContent>
-          ) : (
-            children
-          )}
-        </ActionSheetContext.Provider>
-        {footerComponent && footerComponent({})}
+        {/* Sheet.Frame copies its props onto a decorative overflow cover. */}
+        <FocusScope enabled={open} loop trapped={open}>
+          <YStack
+            flexGrow={1}
+            flexShrink={1}
+            role="dialog"
+            aria-label={title ?? 'Actions'}
+            aria-modal={props.modal}
+            {...(!open && { inert: true, 'aria-hidden': true })}
+          >
+            <Sheet.Handle />
+            <ActionSheetContext.Provider value={actionSheetContextValue}>
+              {forcedMode === 'popover' ? (
+                <ActionSheet.ScrollableContent>
+                  <ActionSheet.ContentBlock>
+                    {children}
+                  </ActionSheet.ContentBlock>
+                </ActionSheet.ScrollableContent>
+              ) : (
+                children
+              )}
+            </ActionSheetContext.Provider>
+            {footerComponent && footerComponent({})}
+          </YStack>
+        </FocusScope>
       </Sheet.Frame>
     </Sheet>
   );
@@ -446,7 +475,7 @@ const ActionSheetComponent = ({
   return (
     <>
       {trigger}
-      {sheetContent}
+      {(useBottomSheet || hasOpened) && sheetContent}
     </>
   );
 };
@@ -828,6 +857,7 @@ const ActionSheetAction = ActionSheetActionFrame.styleable<{
       testID={testID}
       accessible
       accessibilityRole="button"
+      disabled={accent === 'disabled' || action.disabled || !action.action}
       accessibilityLabel={action.title}
     >
       <ActionSheetActionFrame
@@ -899,11 +929,13 @@ const ActionSheetActionIcon = styled(Icon, {
 export const SimpleActionSheetHeader = ({
   title,
   subtitle,
+  subtitleLines = 1,
   icon,
   alignWithAvatars = false,
 }: {
   title?: string | null;
   subtitle?: string;
+  subtitleLines?: number;
   icon?: ReactElement;
   /**
    * Starts a title that has no icon where an icon would start, for a sheet
@@ -916,10 +948,18 @@ export const SimpleActionSheetHeader = ({
     <ActionSheet.Header leadingIcon={!!icon || alignWithAvatars}>
       {icon ? icon : null}
       <ListItem.MainContent
+        height={subtitleLines > 1 ? 'auto' : undefined}
         alignItems={isWindowNarrow ? 'flex-start' : 'center'}
       >
         <ListItem.Title>{title}</ListItem.Title>
-        {subtitle ? <ListItem.Subtitle>{subtitle}</ListItem.Subtitle> : null}
+        {subtitle ? (
+          <ListItem.Subtitle
+            color="$secondaryText"
+            numberOfLines={subtitleLines}
+          >
+            {subtitle}
+          </ListItem.Subtitle>
+        ) : null}
       </ListItem.MainContent>
     </ActionSheet.Header>
   );
@@ -949,6 +989,7 @@ export const SimpleActionSheet = ({
       open={open}
       onOpenChange={onOpenChange}
       modal={modal}
+      title={title}
       compact={!title && !subtitle}
     >
       {title || subtitle ? (
