@@ -1,7 +1,7 @@
 import { Picker } from '@react-native-picker/picker';
 import { Icon, Pressable, Text, desktopTypeStyles } from '@tloncorp/ui';
-import { Fragment } from 'react';
-import { Switch, type TextStyle } from 'react-native';
+import { Fragment, useRef } from 'react';
+import { Switch, type TextInputInstance, type TextStyle } from 'react-native';
 import { View, XStack, YStack, getConfig, useTheme } from 'tamagui';
 
 import { Badge } from '../Badge';
@@ -48,12 +48,37 @@ export function SettingsSectionsView({
 }
 
 function SettingsRow({ row }: { row: SettingsRowModel }) {
+  const inputRef = useRef<TextInputInstance>(null);
   if (row.textField) {
     return (
       <TextInput
+        ref={inputRef}
         // The section's card is the field's border, so the field fills the
         // row, and its text starts where the other rows' titles do.
         frameStyle={{ borderWidth: 0, paddingLeft: '$l' }}
+        icon={row.textField.search ? 'Search' : undefined}
+        rightControls={
+          row.textField.search && row.textField.value ? (
+            <button
+              type="button"
+              aria-label="Clear search"
+              disabled={row.disabled}
+              onClick={() => {
+                row.textField?.onChangeText('');
+                inputRef.current?.focus();
+              }}
+              style={{
+                display: 'flex',
+                padding: 8,
+                border: 0,
+                background: 'transparent',
+                cursor: row.disabled ? 'default' : 'pointer',
+              }}
+            >
+              <Icon type="Close" size="$m" color="$secondaryText" />
+            </button>
+          ) : null
+        }
         value={row.textField.value}
         placeholder={row.textField.placeholder}
         secureTextEntry={row.textField.secure}
@@ -68,7 +93,13 @@ function SettingsRow({ row }: { row: SettingsRowModel }) {
         onFocus={() => row.textField?.onFocusChange?.(true)}
         onBlur={() => row.textField?.onFocusChange?.(false)}
         onSubmitEditing={row.textField.onSubmit}
-        returnKeyType={row.textField.onSubmit ? 'done' : undefined}
+        returnKeyType={
+          row.textField.search
+            ? 'search'
+            : row.textField.onSubmit
+              ? 'done'
+              : undefined
+        }
         testID={row.testID}
       />
     );

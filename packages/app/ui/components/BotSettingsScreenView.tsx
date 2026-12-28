@@ -34,6 +34,7 @@ export function BotSettingsScreenView({
   refreshing,
   showUnavailableNotice,
 }: BotSettingsScreenViewProps) {
+  const [search, setSearch] = useState('');
   // The provider outlives the dialog's open state, so its name stays in the
   // title while the dialog animates closed.
   const [disconnectTarget, setDisconnectTarget] =
@@ -83,6 +84,14 @@ export function BotSettingsScreenView({
 
     const connected = providers.filter((p) => p.status === 'connected');
     const others = providers.filter((p) => p.status !== 'connected');
+    const query = search.trim().toLowerCase();
+    const matches = query
+      ? others.filter(
+          ({ displayName, id }) =>
+            displayName.toLowerCase().includes(query) ||
+            id.toLowerCase().includes(query)
+        )
+      : others;
     const result: SettingsSectionModel[] = [
       ...(connected.length > 0
         ? [
@@ -96,9 +105,27 @@ export function BotSettingsScreenView({
       ...(others.length > 0
         ? [
             {
+              key: 'search',
+              rows: [
+                {
+                  key: 'search',
+                  title: 'Search available services',
+                  testID: 'SearchAvailableServices',
+                  textField: {
+                    search: true,
+                    placeholder: 'Search',
+                    value: search,
+                    onChangeText: setSearch,
+                  },
+                },
+              ],
+            },
+            {
               key: 'available',
               title: 'Available',
-              rows: others.map(providerRow),
+              rows: matches.length
+                ? matches.map(providerRow)
+                : [{ key: 'no-matches', title: 'No matching services' }],
             },
           ]
         : []),
@@ -116,6 +143,7 @@ export function BotSettingsScreenView({
     busyProviderId,
     onConnectProvider,
     providers,
+    search,
     showUnavailableNotice,
   ]);
 
