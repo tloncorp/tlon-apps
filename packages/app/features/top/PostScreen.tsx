@@ -18,8 +18,11 @@ import {
   AttachmentProvider,
   ChatOptionsProvider,
   PostScreenView,
+  ScreenHeader,
+  hasGroupChannelAccess,
   useCurrentUserId,
 } from '../../ui';
+import { ReadOnlyNotice } from '../../ui/components/Channel/ReadOnlyNotice';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Post'>;
 
@@ -60,7 +63,7 @@ export default function PostScreen(props: Props) {
         {post && (
           <PostScreenContent
             post={post}
-            channelId={channelId}
+            channelId={post.channelId}
             authorId={authorId}
             selectedPostId={selectedPostId}
           />
@@ -82,13 +85,19 @@ function PostScreenContent({
 }) {
   const postId = post.id;
   const navigation = useNavigation();
-  const { group, channel, negotiationStatus, editingPost, setEditingPost } =
-    store.useChannelContext({
-      channelId: channelId,
-      draftKey: store.draftKeyFor.thread({
-        parentPostId: postId,
-      }),
-    });
+  const {
+    group,
+    groupIsLoading,
+    channel,
+    negotiationStatus,
+    editingPost,
+    setEditingPost,
+  } = store.useChannelContext({
+    channelId: channelId,
+    draftKey: store.draftKeyFor.thread({
+      parentPostId: postId,
+    }),
+  });
 
   const {
     navigateToImage,
@@ -174,6 +183,21 @@ function PostScreenContent({
     // OR navigate back to Activity if we came from there
     navigateBackFromPost(channel!, postId);
   }, [channel, postId, navigation, navigateBackFromPost]);
+
+  if (channel?.groupId && !hasGroupChannelAccess(group, channel.id)) {
+    return (
+      <>
+        <ScreenHeader
+          title="Thread"
+          backAction={navigation.goBack}
+          borderBottom
+        />
+        {!groupIsLoading && (
+          <ReadOnlyNotice type={group ? 'no-longer-read' : 'group-deleted'} />
+        )}
+      </>
+    );
+  }
 
   return currentUserId && channel && post && !shouldHideDeletedPost ? (
     <PostScreenView

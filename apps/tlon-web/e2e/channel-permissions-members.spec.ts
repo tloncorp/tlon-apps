@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import * as helpers from './helpers';
 import { test } from './test-fixtures';
@@ -56,10 +56,7 @@ test('Everyone can see and post by default on channel permissions', async ({
   await expect(page.getByTestId('ChannelPermissionsNewRole')).toBeVisible();
 });
 
-test('message actions respect a change to read-only access', async ({
-  zodPage,
-  tenPage,
-}) => {
+async function openGeneralAsMember(zodPage: Page, tenPage: Page) {
   const group = '~ten, ~zod';
   const message = 'Changing access to the general channel';
   await helpers.createGroup(zodPage);
@@ -72,7 +69,16 @@ test('message actions respect a change to read-only access', async ({
   await helpers.acceptGroupInvite(tenPage, group);
   await helpers.navigateToChannel(tenPage, 'General');
   await expect(tenPage.getByTestId('MessageInput')).toBeVisible();
+  await expect(
+    tenPage.getByText(message, { exact: true }).first()
+  ).toBeVisible();
+  return message;
+}
 
+async function changeGeneralAccess(
+  zodPage: Page,
+  level: 'Can view' | 'No access'
+) {
   await helpers.openGroupSettings(zodPage);
   await zodPage.getByTestId('GroupChannels').click();
   await zodPage
@@ -80,8 +86,35 @@ test('message actions respect a change to read-only access', async ({
     .getByTestId('EditChannelButton')
     .click();
   await zodPage.getByTestId('ChannelPrivacy').click();
-  await helpers.setAccessLevel(zodPage, 'Everyone', 'Can view');
+  await helpers.setAccessLevel(zodPage, 'Everyone', level);
   await zodPage.getByTestId('ChannelPrivacySaveButton').click();
+}
+
+test('revoking read access hides an open channel and its thread', async ({
+  zodPage,
+  tenPage,
+}) => {
+  const message = await openGeneralAsMember(zodPage, tenPage);
+  const reply = 'A reply posted before read access was removed';
+  await helpers.startThread(tenPage, message);
+  await helpers.sendThreadReply(tenPage, reply);
+  await changeGeneralAccess(zodPage, 'No access');
+
+  await expect(
+    tenPage
+      .getByTestId('read-only-notice-no-longer-read')
+      .filter({ visible: true })
+  ).toBeVisible({ timeout: 15000 });
+  await expect(tenPage.getByText(message, { exact: true })).toHaveCount(0);
+  await expect(tenPage.getByText(reply, { exact: true })).toHaveCount(0);
+});
+
+test('message actions respect a change to read-only access', async ({
+  zodPage,
+  tenPage,
+}) => {
+  const message = await openGeneralAsMember(zodPage, tenPage);
+  await changeGeneralAccess(zodPage, 'Can view');
   await expect(tenPage.getByTestId('read-only-notice-read-only')).toBeVisible({
     timeout: 15000,
   });

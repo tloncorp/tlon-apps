@@ -49,6 +49,7 @@ import {
 import {
   Channel,
   ChannelLoadingHeader,
+  hasGroupChannelAccess,
   ChatOptionsProvider,
   InviteUsersSheet,
   useIsWindowNarrow,
@@ -57,6 +58,7 @@ import {
   EditingAttachmentProvider,
   ScopedAttachmentProvider,
 } from '../../ui/contexts/attachment';
+import { ReadOnlyNotice } from '../../ui/components/Channel/ReadOnlyNotice';
 import { ConversationSkeleton } from '../../ui/components/Channel/ConversationSkeleton';
 import { isAgentGroupSetupActive } from '../../ui/components/Channel/postVisibility';
 import {
@@ -194,7 +196,8 @@ export default function ChannelScreen(props: Props) {
       });
     }
   });
-  const visitReady = channelReady && !groupIsLoading;
+  const canRead = !channel?.groupId || hasGroupChannelAccess(group, channel.id);
+  const visitReady = channelReady && !groupIsLoading && canRead;
   useFocusEffect(
     useCallback(() => {
       if (visitReady) {
@@ -1058,7 +1061,7 @@ export default function ChannelScreen(props: Props) {
 
   const holdPosts =
     !isChannelReady || (isInitialFillPending && !showingPreview);
-  if (!channel || (!isChannelReady && !isIosChat)) {
+  if (!channel || !canRead || (!isChannelReady && !isIosChat)) {
     return withProjectPanel(
       <>
         {channel?.groupId ? (
@@ -1070,7 +1073,7 @@ export default function ChannelScreen(props: Props) {
                 ? navigationRef.current.goBack
                 : undefined
             }
-            goToChatDetails={handleChatDetailsPressed}
+            goToChatDetails={canRead ? handleChatDetailsPressed : undefined}
             goToSearch={navigateToSearch}
             goToScheduledTasks={
               scheduledTasks.visible ? handleGoToScheduledTasks : undefined
@@ -1079,7 +1082,9 @@ export default function ChannelScreen(props: Props) {
             projectPanel={project?.panel}
           />
         ) : null}
-        {Platform.OS === 'ios' ? (
+        {channel && !canRead && !groupIsLoading ? (
+          <ReadOnlyNotice type={group ? 'no-longer-read' : 'group-deleted'} />
+        ) : Platform.OS === 'ios' ? (
           <ConversationSkeleton fullScreen={!channel?.groupId} />
         ) : (
           <View

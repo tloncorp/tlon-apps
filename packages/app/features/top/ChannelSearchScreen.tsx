@@ -27,6 +27,7 @@ import {
   View,
   XStack,
   YStack,
+  hasGroupChannelAccess,
   useChannelTitle,
   useContacts,
   useGroupTitle,
@@ -46,13 +47,10 @@ export default function ChannelSearchScreen(props: Props) {
   const groupQuery = useGroup({
     id: groupId,
   });
-  // The channel row and its infinite-query pages can outlive a reader role.
-  // The joined group list already checks the current user's access.
   const canSearch =
     channelQuery.data != null &&
     (groupId
-      ? groupQuery.data?.currentUserIsMember &&
-        groupQuery.data.channels.some((channel) => channel.id === channelId)
+      ? hasGroupChannelAccess(groupQuery.data, channelId)
       : channelQuery.data.type === 'dm' ||
         channelQuery.data.type === 'groupDm');
   const isSingleChannelGroup = groupQuery.data?.channels.length === 1;
