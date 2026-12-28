@@ -23,6 +23,7 @@ import {
   MIN_BODY_INPUT_HEIGHT,
   estimateBodyInputHeight,
 } from './NotesNoteDetail';
+import { NotebookGateMessage, NotesMessage } from './NotesData';
 
 const mocks = vi.hoisted(() => ({
   draftStashes: {} as Record<string, Record<string, unknown>>,
@@ -281,6 +282,44 @@ describe('NotesNoteDetail note switching', () => {
 
       expect(useRegisterChannelHeaderLoadingSubtitle).toHaveBeenLastCalledWith(
         isWeb ? null : 'Loading note…'
+      );
+      act(() => renderer.unmount());
+    }
+  );
+
+  it.each([
+    [true, 'Loading note…', false],
+    [false, null, true],
+  ])(
+    'a note the stored notebook lacks: refreshing=%s',
+    async (refreshing, subtitle, showsNotFound) => {
+      mocks.isWeb = false;
+      mocks.useNotebookData.mockReturnValue({
+        folders: [],
+        notes: [note(2, 'Other')],
+        canEdit: true,
+        rootFolderId: 0,
+        gate: null,
+        refreshing,
+      });
+      let renderer!: ReactTestRenderer;
+      await act(async () => {
+        renderer = create(
+          <NotesNoteDetail noteId={1} notebookFlag="~zod/notebook" />
+        );
+      });
+
+      expect(
+        vi.mocked(useRegisterChannelHeaderLoadingSubtitle).mock.lastCall?.[0] ??
+          null
+      ).toBe(subtitle);
+      expect(
+        renderer.root
+          .findAllByType(NotesMessage)
+          .some((node) => node.props.title === 'Note not found')
+      ).toBe(showsNotFound);
+      expect(renderer.root.findAllByType(NotebookGateMessage).length > 0).toBe(
+        !showsNotFound
       );
       act(() => renderer.unmount());
     }
