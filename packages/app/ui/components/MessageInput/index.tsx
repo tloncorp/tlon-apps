@@ -41,6 +41,7 @@ import {
   XStack,
   YStack,
   getTokenValue,
+  isWeb,
   useTheme,
   useWindowDimensions,
 } from 'tamagui';
@@ -825,6 +826,8 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
             style={{ width: '100%' }}
           >
             <RichText
+              accessibilityLabel="Message editor"
+              {...(isWeb ? { title: 'Message editor' } : {})}
               testID={editorState.isReady ? testID : undefined}
               style={{
                 maxHeight: bigInput ? bigInputHeight : maxInputHeight,

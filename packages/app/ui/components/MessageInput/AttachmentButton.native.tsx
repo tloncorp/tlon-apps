@@ -19,6 +19,8 @@ export default function AttachmentButton({
   return (
     <>
       <IconButton
+        accessibilityLabel="Add attachment"
+        accessibilityRole="button"
         backgroundColor="unset"
         onPress={() => setShowInputSelector(true)}
       >
