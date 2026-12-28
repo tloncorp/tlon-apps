@@ -427,37 +427,98 @@
     ?:  (~(has by docs.ix) p.n.ps)  &
     ?:  $(ps l.ps)  &
     $(ps r.ps)
-  ::  +sweep: reclaim dead postings up to a posting-check budget, always
-  ::  processing at least one term. returns updated index and remaining keys.
+  ::  +next-term: first term strictly after .cur in +gor order
+  ::
+  ++  next-term
+    |=  [m=(map key:v1:se postings:v1:se) cur=(unit key:v1:se)]
+    ^-  (unit key:v1:se)
+    |-  ^-  (unit key:v1:se)
+    ?~  m  ~
+    ?~  cur
+      ?~  l.m  `p.n.m
+      $(m l.m)
+    ?:  &(!=(u.cur p.n.m) (gor u.cur p.n.m))
+      =/  left  $(m l.m)
+      ?^  left  left
+      `p.n.m
+    $(m r.m)
+  ::  +take-postings: up to .lim doc ids strictly after .cur in +gor
+  ::  order, returned in descending +gor order (head is the max visited)
+  ::  paired with the unused budget.
+  ::
+  ++  take-postings
+    |=  [m=postings:v1:se cur=(unit did:v1:se) lim=@ud]
+    ^-  [(list did:v1:se) @ud]
+    =|  acc=(list did:v1:se)
+    =/  rem=@ud  lim
+    |-  ^-  [(list did:v1:se) @ud]
+    ?:  |(?=(~ m) =(0 rem))  [acc rem]
+    ?~  cur
+      =/  r1  $(m l.m)
+      =.  acc  -.r1
+      =.  rem  +.r1
+      ?:  =(0 rem)  [acc rem]
+      =.  acc  [p.n.m acc]
+      =.  rem  (dec rem)
+      ?:  =(0 rem)  [acc rem]
+      $(m r.m)
+    ?:  &(!=(u.cur p.n.m) (gor u.cur p.n.m))
+      =/  r1  $(m l.m)
+      =.  acc  -.r1
+      =.  rem  +.r1
+      ?:  =(0 rem)  [acc rem]
+      =.  acc  [p.n.m acc]
+      =.  rem  (dec rem)
+      ?:  =(0 rem)  [acc rem]
+      $(m r.m, cur ~)
+    $(m r.m)
+  ::  +sweep: incrementally reclaim dead postings up to a posting-check
+  ::  budget, resuming from .cur without materializing the full vocabulary
+  ::  or any full posting map. returns updated index and next cursor (~
+  ::  when the sweep is complete).
   ::
   ++  sweep
-    |=  [kl=(list key:v1:se) budget=@ud]
-    ^-  [index:v1:se (list key:v1:se)]
-    =/  res
-      =/  ts=(map key:v1:se postings:v1:se)  terms.ix
-      =/  gone=(set key:v1:se)  ~
-      =/  spent=@ud  0
-      |-  ^-  [(map key:v1:se postings:v1:se) (set key:v1:se) (list key:v1:se)]
-      ?~  kl  [ts gone ~]
-      ?:  &((gth spent 0) (gte spent budget))  [ts gone kl]
-      ?~  ups=(~(get by ts) i.kl)
-        $(kl t.kl, spent +(spent))
-      =/  cost=@ud  (max 1 ~(wyt by u.ups))
-      =/  clean=[p=postings:v1:se c=?]
-        =/  ps=postings:v1:se  u.ups
-        =/  pl=(list [id=did:v1:se r=rank:v1:se])  ~(tap by ps)
-        =/  changed=?  |
-        |-  ^-  [postings:v1:se ?]
-        ?~  pl  [ps changed]
-        ?:  (~(has by docs.ix) id.i.pl)  $(pl t.pl)
-        $(pl t.pl, ps (~(del by ps) id.i.pl), changed &)
-      ?.  c.clean  $(kl t.kl, spent (add spent cost))
-      ?~  p.clean
-        $(kl t.kl, ts (~(del by ts) i.kl), gone (~(put in gone) i.kl), spent (add spent cost))
-      $(kl t.kl, ts (~(put by ts) i.kl p.clean), spent (add spent cost))
-    =.  terms.ix  -.res
-    =.  grams.ix  (shed +<.res)
-    [ix +>.res]
+    |=  [cur=sweep-cursor:v1:se budget=@ud]
+    ^-  [index:v1:se (unit sweep-cursor:v1:se)]
+    =/  rem=@ud  (max 1 budget)
+    =/  ts=(map key:v1:se postings:v1:se)  terms.ix
+    =/  gone=(set key:v1:se)  ~
+    |-  ^-  [index:v1:se (unit sweep-cursor:v1:se)]
+    ?:  =(0 rem)
+      =.  terms.ix  ts
+      =.  grams.ix  (shed gone)
+      [ix `cur]
+    =/  target=(unit [k=key:v1:se after=(unit did:v1:se)])
+      ?^  post.cur
+        ?~(term.cur ~ `[u.term.cur post.cur])
+      ?~  nxt=(next-term ts term.cur)  ~
+      `[u.nxt ~]
+    ?~  target
+      =.  terms.ix  ts
+      =.  grams.ix  (shed gone)
+      [ix ~]
+    =/  k=key:v1:se  k.u.target
+    ?~  ups=(~(get by ts) k)
+      $(rem (dec rem), cur [`k ~])
+    =/  [ids=(list did:v1:se) left=@ud]  (take-postings u.ups after.u.target rem)
+    =/  clean=[p=postings:v1:se c=?]
+      =/  p=postings:v1:se  u.ups
+      =/  l=(list did:v1:se)  ids
+      =/  c=?  |
+      |-  ^-  [postings:v1:se ?]
+      ?~  l  [p c]
+      ?:  (~(has by docs.ix) i.l)  $(l t.l)
+      $(l t.l, p (~(del by p) i.l), c &)
+    =.  ts
+      ?.  c.clean  ts
+      ?~  p.clean  (~(del by ts) k)
+      (~(put by ts) k p.clean)
+    =?  gone  &(c.clean ?=(~ p.clean))  (~(put in gone) k)
+    ?:  |(?=(~ p.clean) (gth left 0))
+      $(rem ?:(=(left rem) (dec rem) left), cur [`k ~])
+    ?~  ids
+      $(rem (dec rem), cur [`k ~])
+    $(rem 0, cur [`k `i.ids])
   ::  +nearby: stored terms sharing enough trigrams with .term
   ::
   ++  nearby
@@ -589,7 +650,8 @@
     %+  sort  hits
     |=  [a=match:v1:se b=match:v1:se]
     ?.  =(score.a score.b)  (gth score.a score.b)
-    (gth time.meta.a time.meta.b)
+    ?.  =(time.meta.a time.meta.b)  (gth time.meta.a time.meta.b)
+    (gor target.meta.a target.meta.b)
   --
 ::  producer helpers
 ::

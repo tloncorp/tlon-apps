@@ -137,6 +137,12 @@
 ::  $match: an unresolved hit returned by +seek before live resolution
 ::
 +$  match  [=meta score=@ud]
+::  $sweep-cursor: resumable position for incremental tombstone compaction
+::
++$  sweep-cursor
+  $:  term=(unit key)
+      post=(unit did)
+  ==
 ::  $hit: a scored result
 ::
 +$  hit  [=doc score=@ud]

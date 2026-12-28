@@ -30,7 +30,7 @@
       frontiers=(list frontier:v1:se)
       paused=(list frontier:v1:se)
       unseeded=(set source:v1:se)
-      sweep=(list key:v1:se)
+      sweep=(unit sweep-cursor:v1:se)
       ::  .pending tracks queue depth; $qeu has no size arm and counting
       ::  it per submission would be the one expensive thing on the hot path
       ::
@@ -327,11 +327,12 @@
   |=  budget=@ud
   ^+  cor
   =?  cor  should-sweep
-    =.  sweep       ~(tap in ~(key by terms.index))
+    =.  sweep       `[~ ~]
     =.  dead.index  0
     cor
-  ?:  =(~ sweep)  cor
-  =^  ix  sweep  (~(sweep dex:sl index) sweep budget)
+  =/  sw  sweep
+  ?~  sw  cor
+  =^  ix  sweep  (~(sweep dex:sl index) u.sw budget)
   cor(index ix)
 ::  +rebuild: seed newest-first backfill frontiers from running producers
 ::
