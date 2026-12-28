@@ -97,6 +97,7 @@ export type PokeParams = {
   mark: string;
   json: any;
   signal?: AbortSignal;
+  redactPayload?: boolean;
   /**
    * Never send this poke a second time. A poke retried after a channel
    * rotation or a login lands on a new channel, where whatever was waiting
@@ -1260,8 +1261,15 @@ export async function pokeNoun<T>({ app, mark, noun, signal }: NounPokeParams) {
   }
 }
 
-export async function poke({ app, mark, json, signal, sendOnce }: PokeParams) {
-  logger.log('poke', app, mark, json);
+export async function poke({
+  app,
+  mark,
+  json,
+  signal,
+  sendOnce,
+  redactPayload,
+}: PokeParams) {
+  logger.log('poke', app, mark, redactPayload ? '[redacted]' : json);
   const trackDuration = createDurationTracker(AnalyticsEvent.Poke, {
     app,
     mark,
@@ -1384,7 +1392,9 @@ export async function trackedPoke<T, R = T>(
     if (e instanceof TimeoutError) {
       logger.trackEvent(AnalyticsEvent.ErrorTrackedPokeTimeout, {
         requestTag: requestConfig?.tag,
-        pokeParams: params,
+        pokeParams: params.redactPayload
+          ? { app: params.app, mark: params.mark }
+          : params,
         subEndpoint: printEndpoint(endpoint),
         connectionStatus: config.lastStatus,
         timeoutDuration: e.timeoutDuration,

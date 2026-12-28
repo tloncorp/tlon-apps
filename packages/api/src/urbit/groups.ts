@@ -384,7 +384,7 @@ export type GroupResponseBan =
 
 export type GroupResponseToken =
   | { add: { token: string; meta: TokenMeta } }
-  | { del: string }; // token
+  | { del: { token: string } };
 
 export type GroupResponsePending =
   | { add: { ships: string[]; roles: string[] } }
@@ -492,7 +492,7 @@ export interface GroupPreviewV7 {
 export type ClaimScheme =
   | { forever: null }
   | { limited: { count: number } }
-  | { personal: { ship: string } };
+  | { personal: string };
 
 export interface TokenMeta {
   scheme: ClaimScheme;

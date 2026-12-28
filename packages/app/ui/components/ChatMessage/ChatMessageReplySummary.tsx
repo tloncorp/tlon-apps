@@ -1,7 +1,6 @@
 import * as db from '@tloncorp/shared/db';
 import { resolveThreadUnread } from '@tloncorp/shared/logic';
-import { Icon, Pressable, useIsWindowNarrow } from '@tloncorp/ui';
-import { Text } from '@tloncorp/ui';
+import { Icon, Pressable, Text } from '@tloncorp/ui';
 import { formatDistanceToNow } from 'date-fns';
 import React, { useMemo } from 'react';
 import { ColorTokens, View, XStack, styled } from 'tamagui';
@@ -35,7 +34,6 @@ export const ChatMessageReplySummary = React.memo(
     const threadUnread = resolveThreadUnread(threadUnreads, post);
     const hasUnreads = !!threadUnread?.count;
     const isNotify = threadUnread?.notify ?? false;
-    const isWindowNarrow = useIsWindowNarrow();
     const time = useMemo(() => {
       return replyTime ? formatDistanceToNow(replyTime) : '';
     }, [replyTime]);
@@ -48,21 +46,6 @@ export const ChatMessageReplySummary = React.memo(
 
     const content = (
       <XStack gap="$m" alignItems="center">
-        {deliveryFailed && (
-          <Pressable
-            onPress={(e) => {
-              e?.stopPropagation();
-              onPressRetry?.();
-            }}
-          >
-            <XStack gap="$xs" alignItems="center">
-              <Icon type="Redo" size="$s" color="$negativeActionText" />
-              <Text size="$label/m" color="$negativeActionText">
-                Send failed, {isWindowNarrow ? 'tap' : 'click'} to retry
-              </Text>
-            </XStack>
-          </Pressable>
-        )}
         {hasReplies && <AvatarPreviewStack contactIds={replyContactIds} />}
         {hasReplies && (
           <Text
@@ -94,10 +77,34 @@ export const ChatMessageReplySummary = React.memo(
       </XStack>
     );
 
-    return onPress ? (
-      <Pressable onPress={onPress}>{content}</Pressable>
-    ) : (
-      content
+    const summary =
+      onPress && hasReplies ? (
+        <Pressable onPress={onPress}>{content}</Pressable>
+      ) : (
+        content
+      );
+
+    if (!deliveryFailed) return summary;
+
+    // Keep retry independent of the button that opens the thread.
+    return (
+      <XStack gap="$m" alignItems="center" flexWrap="wrap">
+        <Pressable
+          accessibilityLabel="Retry sending message"
+          onPress={(event) => {
+            event.stopPropagation();
+            onPressRetry?.();
+          }}
+        >
+          <XStack gap="$xs" alignItems="center">
+            <Icon type="Redo" size="$s" color="$negativeActionText" />
+            <Text size="$label/m" color="$negativeActionText">
+              Send failed. Retry
+            </Text>
+          </XStack>
+        </Pressable>
+        {(hasReplies || showEditedIndicator) && summary}
+      </XStack>
     );
   }
 );

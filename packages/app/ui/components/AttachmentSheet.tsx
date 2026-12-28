@@ -105,6 +105,7 @@ export default function AttachmentSheet({
     removeAttachment(placeholderToRemove);
   }, [removeAttachment]);
 
+  const allowVoiceMemo = mediaType === 'all' && !isWeb;
   const useVideoInMediaPicker = allowVideoInMediaPicker ?? mediaType === 'all';
   const pickerMediaTypes: ImagePicker.MediaType[] = useMemo(
     () => (useVideoInMediaPicker ? ['images', 'videos'] : ['images']),
@@ -390,12 +391,11 @@ export default function AttachmentSheet({
             description: 'Upload files from your device',
             action: startFilePicker,
           },
-          mediaType === 'all' &&
-            !isWeb && {
-              title: 'Voice Memo',
-              description: 'Record an audio message',
-              action: startRecordingVoiceMemo,
-            },
+          allowVoiceMemo && {
+            title: 'Voice Memo',
+            description: 'Record an audio message',
+            action: startRecordingVoiceMemo,
+          },
         ],
         showClearOption && [
           'negative',
@@ -416,6 +416,7 @@ export default function AttachmentSheet({
       takeVideo,
       takePicture,
       mediaType,
+      allowVoiceMemo,
       useVideoInMediaPicker,
     ]
   );
@@ -465,7 +466,7 @@ export default function AttachmentSheet({
           <ActionSheet.SimpleActionGroupList actionGroups={actionGroups} />
         </ActionSheet.Content>
       </ActionSheet>
-      {audioRecorder.mount()}
+      {allowVoiceMemo && audioRecorder.mount()}
     </>
   );
 }

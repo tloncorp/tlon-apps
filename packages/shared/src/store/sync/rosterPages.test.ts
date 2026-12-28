@@ -127,7 +127,6 @@ describe('syncGroup on a big group', () => {
     expect(getGroupLight).not.toHaveBeenCalled();
   });
 
-  // insertMembers logs a dropped batch rather than throwing
   test('a whole roster that did not fully land is fetched again', async () => {
     await queries.insertGroups({ groups: [group({ memberCount: 600 })] });
     const getGroup = vi
@@ -590,8 +589,6 @@ describe('syncGroupMembersPage while the roster changes', () => {
     expect((await queries.getGroup({ id: groupId }))?.memberCount).toBe(600);
   });
 
-  // unlike insertMembers, which logs a failed batch and carries on, so the
-  // page's cursor would move past members that never landed
   test('a page write that fails throws', async () => {
     const unwritable = {
       ...member('~wes'),

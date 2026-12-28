@@ -462,12 +462,12 @@ export const activityEventContactGroupRelations = relations(
 
 export const activityRelations = relations(activityEvents, ({ one, many }) => ({
   post: one(posts, {
-    fields: [activityEvents.postId],
-    references: [posts.id],
+    fields: [activityEvents.postId, activityEvents.channelId],
+    references: [posts.id, posts.channelId],
   }),
   parent: one(posts, {
-    fields: [activityEvents.parentId],
-    references: [posts.id],
+    fields: [activityEvents.parentId, activityEvents.channelId],
+    references: [posts.id, posts.channelId],
   }),
   channel: one(channels, {
     fields: [activityEvents.channelId],

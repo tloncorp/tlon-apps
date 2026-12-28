@@ -172,7 +172,12 @@ export function CreateChannelSheet({
 
   return (
     <FormProvider {...form}>
-      <ActionSheet open onOpenChange={onOpenChange} {...sheetProps}>
+      <ActionSheet
+        open
+        title="Create a new channel"
+        onOpenChange={onOpenChange}
+        {...sheetProps}
+      >
         <ActionSheet.SimpleHeader title="Create a new channel" />
         <ActionSheet.ScrollableContent keyboardShouldPersistTaps="handled">
           <ActionSheet.FormBlock>

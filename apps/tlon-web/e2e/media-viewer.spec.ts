@@ -47,9 +47,11 @@ test('should open and close the gallery image media viewer on web', async ({
   await expect(page.getByTestId('image-viewer')).toBeVisible({
     timeout: 10000,
   });
-  await expect(page.getByTestId('MediaViewerCloseButton')).toBeVisible();
-
-  await page.getByTestId('MediaViewerCloseButton').click();
+  const viewer = page.getByRole('dialog', { name: 'Image viewer' });
+  await expect(
+    viewer.getByRole('button', { name: 'Download image' })
+  ).toBeVisible();
+  await viewer.getByRole('button', { name: 'Close viewer' }).press('Enter');
 
   await expect(page.getByTestId('image-viewer')).not.toBeVisible({
     timeout: 10000,

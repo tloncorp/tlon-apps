@@ -79,6 +79,34 @@ describe('contentToTextAndMentions / textAndMentionsToContent round-trip', () =>
 });
 
 describe('textAndMentionsToContent closing fences', () => {
+  test('keeps backticks inside a single-line fence and mentions after it', () => {
+    const text = '```const x = `foo````   ~zod';
+    const result = textAndMentionsToContent(text, [
+      {
+        id: '~zod',
+        display: '~zod',
+        start: text.indexOf('~zod'),
+        end: text.length,
+      },
+    ]);
+    expect(result.content).toEqual([
+      {
+        type: 'codeBlock',
+        content: [{ type: 'text', text: 'const x = `foo`' }],
+        attrs: { language: 'plaintext' },
+      },
+      {
+        type: 'paragraph',
+        content: [{ type: 'mention', attrs: { id: '~zod' } }],
+      },
+    ]);
+  });
+
+  test('allows a shorter run of backticks inside a longer fence', () => {
+    const result = textAndMentionsToContent('````a```b````', []);
+    expect(result.content?.[0].content?.[0].text).toBe('a```b');
+  });
+
   test('keeps prose typed directly onto the closing fence', () => {
     expect(
       textAndMentionsToContent('```\nconst x = 42;\n```after', [])

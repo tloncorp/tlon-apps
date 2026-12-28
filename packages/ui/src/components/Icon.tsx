@@ -3,10 +3,13 @@ import React, { useMemo } from 'react';
 import {
   ColorTokens,
   SizeTokens,
+  isWeb,
   View,
   styled,
   withStaticProperties,
 } from 'tamagui';
+
+import { webPressableProps } from './webPressableProps';
 
 export type IconType = keyof typeof icons;
 
@@ -27,7 +30,14 @@ const RawIconGraphic = React.memo(
       throw new Error('no icon found for ' + type);
     }
     return (
-      <IconComponent color={color} width={width} height={height} ref={ref} />
+      <IconComponent
+        aria-hidden={true}
+        focusable={false}
+        color={color}
+        width={width}
+        height={height}
+        ref={ref}
+      />
     );
   })
 );
@@ -78,7 +88,9 @@ const IconComponent = View.styleable<{
       height={frameSize}
       alignItems="center"
       justifyContent="center"
-      {...props}
+      {...(isWeb && (props.onPress || props.onClick || props.accessibilityLabel)
+        ? webPressableProps(props, !!(props.onPress || props.onClick))
+        : props)}
     >
       <IconGraphic
         type={type}

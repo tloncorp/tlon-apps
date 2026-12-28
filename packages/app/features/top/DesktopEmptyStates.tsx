@@ -28,6 +28,7 @@ export function HomeEmptyState() {
     <EmptyStateBase>
       <YStack gap="$3xl" alignItems="center" maxWidth={280}>
         <ArvosDiscussing
+          aria-hidden
           color="$tertiaryText"
           maxHeight={200}
           aspectRatio={911 / 755}
@@ -36,7 +37,7 @@ export function HomeEmptyState() {
           <TlonText.Text size="$label/2xl" color="$primaryText">
             Start messaging!
           </TlonText.Text>
-          <TlonText.Text size="$label/m" color="$tertiaryText">
+          <TlonText.Text size="$label/m" color="$secondaryText">
             Your chats will appear here.
           </TlonText.Text>
         </YStack>

@@ -38,11 +38,11 @@
   $(entries t.entries, ix (~(catalog dex:sl ix) i.entries))
 ::
 ++  hit-ids
-  |=  hits=(list hit:v1:se)
+  |=  hits=(list match:v1:se)
   ^-  (list @ud)
   %+  turn  hits
-  |=  h=hit:v1:se
-  ?>(?=([%note *] target.doc.h) id.target.doc.h)
+  |=  h=match:v1:se
+  ?>(?=([%note *] target.meta.h) id.target.meta.h)
 ::
 ++  seek-ids
   |=  [ix=index:v1:se query=@t]
@@ -203,8 +203,7 @@
     %+  expect-eq  !>(1)  !>(~(wyt by docs.ix))
   ==
 ::
-::  erasing retracts the document and, with it, every term only it used —
-::  otherwise vocabulary would leak as content churns
+::  erasing the last document drops terms and grams immediately
 ::
 ++  test-erase-retracts-terms
   =/  ix  (index-of ~[(ent 1 '' 'solitary vocabulary')])
@@ -212,10 +211,144 @@
   ;:  weld
     %+  expect-eq  !>(`(list @ud)`~)  !>((seek-ids ix 'solitary'))
     %+  expect-eq  !>(0)  !>(~(wyt by docs.ix))
+    %+  expect-eq  !>(0)  !>(~(wyt by by-tid.ix))
     %+  expect-eq  !>(0)  !>(~(wyt by terms.ix))
     %+  expect-eq  !>(0)  !>(~(wyt by grams.ix))
-    %+  expect-eq  !>(0)  !>(~(wyt by trail.ix))
+    %+  expect-eq  !>(0)  !>(dead.ix)
   ==
+::
+::  +sweep reclaims dead postings and drops emptied terms from .terms and .grams
+::
+++  test-sweep-reclaims-dead-postings
+  =/  ix
+    %-  index-of
+    ~[(ent 1 '' 'shared alpha') (ent 2 '' 'shared beta')]
+  =.  ix  (~(erase dex:sl ix) (bt 1))
+  =/  before-dead  dead.ix
+  =/  [swept=index:v1:se rem=(unit sweep-cursor:v1:se)]
+    (~(sweep dex:sl ix) [~ ~] 100)
+  ;:  weld
+    %+  expect-eq  !>(1)  !>(before-dead)
+    %+  expect-eq  !>(`(unit sweep-cursor:v1:se)`~)  !>(rem)
+    %+  expect-eq  !>(`(list @ud)`~)     !>((seek-ids ix 'alpha'))
+    %+  expect-eq  !>(`(list @ud)`~[2])  !>((seek-ids ix 'shared'))
+    %+  expect-eq  !>(|)  !>((~(has by terms.swept) 'alpha'))
+    %+  expect-eq  !>(&)  !>((~(has by terms.swept) 'beta'))
+    %+  expect-eq  !>(1)  !>(~(wyt by (~(got by terms.swept) 'shared')))
+    %+  expect-eq  !>(|)  !>((~(has ju grams.swept) 'alp' 'alpha'))
+  ==
+::
+::  re-cataloging tombstones the old doc id so +sweep cleans old terms
+::
+++  test-recatalog-sweep-cleans-old-terms
+  =/  ix
+    %-  index-of
+    ~[(ent 1 '' 'obsolete wording') (ent 2 '' 'unrelated note')]
+  =.  ix  (~(catalog dex:sl ix) (ent 1 '' 'fresh wording'))
+  =/  [swept=index:v1:se rem=(unit sweep-cursor:v1:se)]
+    (~(sweep dex:sl ix) [~ ~] 100)
+  ;:  weld
+    %+  expect-eq  !>(`(unit sweep-cursor:v1:se)`~)  !>(rem)
+    %+  expect-eq  !>(`(list @ud)`~)     !>((seek-ids swept 'obsolete'))
+    %+  expect-eq  !>(`(list @ud)`~[1])  !>((seek-ids swept 'fresh'))
+    %+  expect-eq  !>(|)  !>((~(has by terms.swept) 'obsolete'))
+    %+  expect-eq  !>(1)  !>(~(wyt by (~(got by terms.swept) 'wording')))
+  ==
+::
+::  dead vocabulary must not crowd out a live fuzzy match under fuzzy-cap
+::
+++  test-dead-vocab-does-not-hide-live-fuzzy
+  =/  dead-words=@t
+    %+  rap  3
+    %+  join  ' '
+    %+  turn  (gulf 1 32)
+    |=(i=@ud (cat 3 'abcdef' (scot %ud i)))
+  =/  ix
+    %-  index-of
+    :~  (ent 1 '' 'abcdezz')
+        (ent 2 '' dead-words)
+    ==
+  =.  ix  (~(erase dex:sl ix) (bt 2))
+  %+  expect-eq  !>(`(list @ud)`~[1])  !>((seek-ids ix 'abcdef'))
+::
+::  +sweep bounds work inside a single posting map larger than budget
+::
+++  test-sweep-bounded-within-single-term
+  =/  ix
+    %-  index-of
+    %+  turn  (gulf 1 20)
+    |=(i=@ud (ent i '' 'project'))
+  =.  ix
+    =/  i=@ud  1
+    |-  ^+  ix
+    ?:  (gth i 10)  ix
+    $(i +(i), ix (~(erase dex:sl ix) (bt i)))
+  =/  [ix1=index:v1:se c1=(unit sweep-cursor:v1:se)]
+    (~(sweep dex:sl ix) [~ ~] 7)
+  =/  after1  ~(wyt by (~(got by terms.ix1) 'project'))
+  =/  done=[ix=index:v1:se steps=@ud]
+    =/  cur  c1
+    =/  acc  ix1
+    =/  steps=@ud  1
+    |-  ^-  [index:v1:se @ud]
+    ?~  cur  [acc steps]
+    ?:  (gte steps 10)  [acc steps]
+    =/  [nxt=index:v1:se nc=(unit sweep-cursor:v1:se)]
+      (~(sweep dex:sl acc) u.cur 7)
+    $(acc nxt, cur nc, steps +(steps))
+  ;:  weld
+    %+  expect-eq  !>(&)  !>(?=(^ c1))
+    %+  expect-eq  !>(&)  !>((gte after1 13))
+    %+  expect-eq  !>(&)  !>((lte steps.done 4))
+    %+  expect-eq  !>(10)  !>(~(wyt by (~(got by terms.ix.done) 'project')))
+  ==
+::
+::  +sweep resumes incrementally across many small terms without tapping vocab
+::
+++  test-sweep-bounded-many-small-terms
+  =/  ix
+    %-  index-of
+    %+  turn  (gulf 1 20)
+    |=(i=@ud (ent i '' (cat 3 'unique' (scot %ud i))))
+  =.  ix
+    =/  i=@ud  1
+    |-  ^+  ix
+    ?:  (gth i 10)  ix
+    $(i +(i), ix (~(erase dex:sl ix) (bt i)))
+  =/  [ix1=index:v1:se c1=(unit sweep-cursor:v1:se)]
+    (~(sweep dex:sl ix) [~ ~] 7)
+  =/  after1  ~(wyt by terms.ix1)
+  =/  done=[ix=index:v1:se steps=@ud]
+    =/  cur  c1
+    =/  acc  ix1
+    =/  steps=@ud  1
+    |-  ^-  [index:v1:se @ud]
+    ?~  cur  [acc steps]
+    ?:  (gte steps 10)  [acc steps]
+    =/  [nxt=index:v1:se nc=(unit sweep-cursor:v1:se)]
+      (~(sweep dex:sl acc) u.cur 7)
+    $(acc nxt, cur nc, steps +(steps))
+  ;:  weld
+    %+  expect-eq  !>(&)  !>(?=(^ c1))
+    %+  expect-eq  !>(&)  !>((gte after1 13))
+    %+  expect-eq  !>(&)  !>((lte steps.done 5))
+    %+  expect-eq  !>(10)  !>(~(wyt by terms.ix.done))
+  ==
+::
+::  equal-score, equal-time hits keep a stable order across re-cataloging
+::
+++  test-tie-break-stable-across-recatalog
+  =/  ix
+    %-  index-of
+    :~  (ent 1 '' 'horizon')
+        (ent 2 '' 'horizon')
+        (ent 3 '' 'horizon')
+        (ent 4 '' 'horizon')
+    ==
+  =/  before  (seek-ids ix 'horizon')
+  =.  ix  (~(catalog dex:sl ix) (ent 2 '' 'horizon'))
+  =/  after  (seek-ids ix 'horizon')
+  %+  expect-eq  !>(before)  !>(after)
 ::
 ::  a term shared with a surviving document must not be dropped with it
 ::

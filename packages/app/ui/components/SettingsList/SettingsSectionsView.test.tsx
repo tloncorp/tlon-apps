@@ -12,7 +12,7 @@ vi.mock('tamagui', () => ({
   getConfig: () => ({ fonts: { body: { family: 'Inter' } } }),
   useTheme: () => ({
     background: { val: '#fff' },
-    tertiaryText: { val: '#999' },
+    secondaryText: { val: '#666' },
   }),
 }));
 vi.mock('react-native', () => ({ Switch: 'Switch' }));

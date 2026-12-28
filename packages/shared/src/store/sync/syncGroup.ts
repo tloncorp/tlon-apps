@@ -84,9 +84,7 @@ export async function syncGroup(
           },
           queryCtx
         );
-        // written like a roster page, which fails outright when its write
-        // does, so a sync that didn't land isn't counted done below. Each
-        // light seat carries all of its roles, as a page's do.
+        // Each light seat carries all of its roles, just like a roster page.
         if (getClientGeneration() !== generation) return;
         await db.insertGroupMembersPage({ groupId: id, members }, queryCtx);
       });
@@ -144,9 +142,8 @@ export async function syncGroup(
           ctx
         );
         if (clientChanged()) return;
-        // syncedAt marks the stored roster as complete (see
-        // buildBotGroupMembershipResolver), and insertMembers logs failed
-        // batches rather than throwing, so only claim it once every seat landed.
+        // buildBotGroupMembershipResolver treats syncedAt as a complete
+        // roster, so only set it once every seat is present.
         const storedIds = new Set(
           await db.getGroupMemberIds({ groupId: id }, ctx)
         );
