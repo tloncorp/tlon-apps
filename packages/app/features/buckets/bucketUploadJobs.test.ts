@@ -1,0 +1,525 @@
+import * as api from '@tloncorp/api';
+import * as db from '@tloncorp/shared/db';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+import { createBucketUploadTask } from './bucketUploadTask';
+import {
+  addUploads,
+  cancelUpload,
+  recoverBucketUploads,
+  resetBucketUploads,
+  retryUpload,
+  removeFailedUploads,
+  reselectUpload,
+  observePublishedUpload,
+} from './bucketUploadJobs';
+
+const state = vi.hoisted(() => ({
+  owner: '~zod',
+  generation: 1,
+  rows: new Map<string, db.BucketUpload>(),
+  pending: new Map<string, db.BucketUploadCheckpoint>(),
+  entries: [] as { entryId: number; status: string }[],
+  cache: undefined as string | undefined,
+}));
+
+vi.mock('@tloncorp/shared', () => ({
+  createDevLogger: () => ({ trackError: vi.fn(), trackEvent: vi.fn() }),
+}));
+vi.mock('@tloncorp/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof api>()),
+  getCurrentUserId: () => state.owner,
+  getClientGeneration: () => state.generation,
+  requestBucketsUpload: vi.fn(),
+  sendBucketsAction: vi.fn(),
+  getBucketsRequest: vi.fn(),
+}));
+
+vi.mock('@tloncorp/shared/db', () => ({
+  getAllBucketUploads: async () => [...state.rows.values()],
+  isBucketEntryReady: async ({ entryId }: { entryId: number }) =>
+    state.entries.some(
+      (entry) => entry.entryId === entryId && entry.status === 'ready'
+    ),
+  upsertBucketUploads: async (rows: db.BucketUpload[]) =>
+    rows.forEach((row) => state.rows.set(row.id, { ...row })),
+  updateBucketUpload: async ({
+    id,
+    from,
+    ...patch
+  }: Partial<db.BucketUpload> & { id: string; from?: string }) => {
+    const row = state.rows.get(id);
+    if (!row || (from && row.state !== from)) return;
+    const updated = { ...row, ...patch };
+    state.rows.set(id, updated);
+    return updated;
+  },
+  deleteBucketUploads: async (ids: string[]) =>
+    ids.forEach((id) => state.rows.delete(id)),
+  dismissFailedBucketUploads: async (ids: string[]) =>
+    ids.flatMap((id) => {
+      const row = state.rows.get(id);
+      if (row?.state !== 'failed') return [];
+      if (!row.openRequestId && !row.sessionId) {
+        state.rows.delete(id);
+        return [row];
+      }
+      const updated: db.BucketUpload = {
+        ...row,
+        state: 'canceling',
+        error: null,
+      };
+      state.rows.set(id, updated);
+      return [updated];
+    }),
+  getPendingBucketUploads: async (owner: string) =>
+    [...state.pending.values()].filter((job) => job.owner === owner),
+  saveBucketUploads: async (records: db.BucketUploadCheckpoint[]) =>
+    records.forEach((job) =>
+      state.pending.set(job.row.id, structuredClone(job))
+    ),
+  forgetBucketUploads: async (ids: string[]) =>
+    ids.forEach((id) => state.pending.delete(id)),
+}));
+vi.mock('./bucketUploadTask', () => ({ createBucketUploadTask: vi.fn() }));
+vi.mock('./bucketUploadCache', () => ({
+  pickerCachePath: () => state.cache,
+  restorePickerFile: async () => state.cache,
+  removePickerFile: vi.fn(),
+}));
+
+const flag = { host: '~zod', name: 'files' };
+const file = { name: 'example.txt', size: 12 };
+const grant = {
+  session: 'session',
+  entryId: 7,
+  url: 'PRIVATE',
+  headers: [],
+  expiresAt: 'expiry',
+};
+const open = vi.mocked(api.requestBucketsUpload);
+const send = vi.mocked(api.sendBucketsAction);
+const lookup = vi.mocked(api.getBucketsRequest);
+const transfer = vi.mocked(createBucketUploadTask);
+const first = () => [...state.rows.values()][0];
+const until = async (phase: string) =>
+  vi.waitFor(() => expect(first()?.state).toBe(phase));
+
+beforeEach(() => {
+  state.owner = '~zod';
+  state.entries = [];
+  state.cache = undefined;
+  open.mockResolvedValue(grant);
+  transfer.mockReturnValue({
+    cancel: vi.fn().mockResolvedValue(undefined),
+    upload: Promise.resolve(),
+  });
+  send.mockResolvedValue({ ok: null });
+});
+
+afterEach(() => {
+  resetBucketUploads();
+  state.rows.clear();
+  state.pending.clear();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.resetAllMocks();
+});
+
+test('a queued cancel never opens a grant and a late grant is released exactly once', async () => {
+  const gate = Promise.withResolvers<typeof grant>();
+  open.mockReturnValue(gate.promise);
+  await addUploads(flag, Array(4).fill(file), null);
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(3));
+  const [active, , , queued] = [...state.rows.values()];
+  await cancelUpload(queued);
+  expect(state.rows.has(queued.id)).toBe(false);
+  await Promise.all([cancelUpload(active), cancelUpload(active)]);
+  gate.resolve(grant);
+  await vi.waitFor(() => expect(state.rows.has(active.id)).toBe(false));
+  expect(open).toHaveBeenCalledTimes(3);
+  expect(transfer).toHaveBeenCalledTimes(2);
+  expect(
+    send.mock.calls.filter(([action]) => action.type === 'cancel-upload')
+  ).toHaveLength(1);
+});
+
+test('aborts an active PUT, ignores late progress and preserves the session across offline restart', async () => {
+  const next = Promise.withResolvers<void>();
+  const cancel = vi.fn(async () => next.reject(new Error('aborted')));
+  transfer.mockReturnValue({ upload: next.promise, cancel });
+  send.mockRejectedValueOnce(new api.BadResponseError(503, 'unavailable'));
+  await addUploads(flag, [file], null);
+  await vi.waitFor(() => expect(transfer).toHaveBeenCalled());
+  const row = first();
+  await cancelUpload(row);
+  await until('cleanup-pending');
+  expect(cancel).toHaveBeenCalledTimes(1);
+  transfer.mock.calls[0][3](90);
+  expect(first().progress).toBe(row.progress);
+  expect(state.pending.get(row.id)?.row.sessionId).toBe(grant.session);
+  expect(JSON.stringify([...state.pending.values()])).not.toContain(grant.url);
+  resetBucketUploads();
+  state.rows.clear();
+  await Promise.all([recoverBucketUploads(), recoverBucketUploads()]);
+  await vi.waitFor(() => expect(state.pending.size).toBe(0));
+  expect(send.mock.calls.map(([action]) => action.type)).toEqual([
+    'cancel-upload',
+    'cancel-upload',
+  ]);
+  expect(send.mock.calls[0][1]).toBe(send.mock.calls[1][1]);
+});
+
+test('a published file wins over a lost finish, dismissal and late callbacks', async () => {
+  const response = Promise.withResolvers<api.BucketsResponseBody>();
+  send.mockImplementation(async (action) =>
+    action.type === 'finish-upload' ? response.promise : { ok: null }
+  );
+  await addUploads(flag, [file], null);
+  await vi.waitFor(() => expect(send).toHaveBeenCalled());
+  const row = first();
+  state.entries = [{ entryId: 7, status: 'ready' }];
+  await Promise.all([cancelUpload(row), observePublishedUpload(row)]);
+  response.reject(new Error('lost'));
+  await vi.waitFor(() => expect(state.pending.size).toBe(0));
+  expect(send.mock.calls.map(([action]) => action.type)).toEqual([
+    'finish-upload',
+  ]);
+  expect(open).toHaveBeenCalledTimes(1);
+});
+
+test('a late grant after logout cannot transfer or cancel as the next ship', async () => {
+  const gate = Promise.withResolvers<typeof grant>();
+  open.mockReturnValue(gate.promise);
+  await addUploads(flag, [file], null);
+  await vi.waitFor(() => expect(open).toHaveBeenCalled());
+  resetBucketUploads();
+  state.owner = '~ten';
+  state.generation++;
+  gate.resolve(grant);
+  await recoverBucketUploads();
+  expect(transfer).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+  expect(lookup).not.toHaveBeenCalled();
+});
+
+function checkpoint(
+  patch: Partial<db.BucketUpload>,
+  extra: Partial<db.BucketUploadCheckpoint> = {}
+) {
+  const row: db.BucketUpload = {
+    id: 'saved',
+    channelId: api.formatBucketsChannelId(flag),
+    parentId: 12,
+    name: file.name,
+    size: file.size,
+    mime: null,
+    startedAt: 1,
+    state: 'uploading',
+    progress: 45,
+    error: null,
+    sessionId: grant.session,
+    serverEntryId: grant.entryId,
+    openRequestId: null,
+    ...patch,
+  };
+  state.pending.set(row.id, { row, owner: '~zod', batchId: 'batch', ...extra });
+  return row;
+}
+
+test('restores only verified native copies and never puts the same file twice', async () => {
+  state.cache = 'file://cache/DocumentPicker/copy.txt';
+  checkpoint(
+    { state: 'queued', progress: 0, sessionId: null, serverEntryId: null },
+    { cachePath: 'DocumentPicker/copy.txt' }
+  );
+  await Promise.all([recoverBucketUploads(), recoverBucketUploads()]);
+  await until('completed');
+  await recoverBucketUploads();
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(open.mock.calls[0][0]).toMatchObject({
+    name: file.name,
+    parentId: 12,
+  });
+  expect(transfer.mock.calls[0][1]).toMatchObject({
+    ...file,
+    uri: state.cache,
+  });
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(state.pending.size).toBe(0);
+});
+
+test('browser reload and evicted native cache require matching reselection into a fresh job', async () => {
+  const row = checkpoint({
+    state: 'queued',
+    sessionId: null,
+    serverEntryId: null,
+  });
+  checkpoint(
+    { ...row, id: 'evicted' },
+    { cachePath: 'ImagePicker/missing.txt' }
+  );
+  await recoverBucketUploads();
+  expect([...state.rows.values()].map((x) => x.state)).toEqual([
+    'interrupted',
+    'interrupted',
+  ]);
+  expect(open).not.toHaveBeenCalled();
+  const interrupted = first();
+  await expect(
+    reselectUpload(interrupted, { ...file, size: 13 })
+  ).rejects.toThrow('original name and size');
+  await expect(
+    reselectUpload(interrupted, { ...file, name: 'other' })
+  ).rejects.toThrow('original name and size');
+  await Promise.all([
+    reselectUpload(interrupted, file),
+    reselectUpload(interrupted, file),
+  ]);
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(state.rows.has(row.id)).toBe(false);
+  expect(state.rows.get('evicted')?.state).toBe('interrupted');
+});
+
+test('a lost begin is looked up without reserving again, then released before reselection', async () => {
+  checkpoint({ sessionId: null, serverEntryId: null, openRequestId: 'begin' });
+  lookup.mockResolvedValue({ upload: grant });
+  await recoverBucketUploads();
+  await until('interrupted');
+  expect(lookup).toHaveBeenCalledWith('begin');
+  expect(open).not.toHaveBeenCalled();
+  expect(send.mock.calls[0][0]).toMatchObject({
+    type: 'cancel-upload',
+    sessionId: grant.session,
+  });
+  expect(first()).toMatchObject({
+    sessionId: null,
+    serverEntryId: null,
+    openRequestId: null,
+  });
+});
+
+test.each(['confirming', 'failed'] as const)(
+  'reconciles a %s finish with the same request and no second transfer',
+  async (stateName) => {
+    checkpoint({ state: stateName, progress: 96, openRequestId: 'finish' });
+    await recoverBucketUploads();
+    await until('completed');
+    expect(send.mock.calls).toEqual([
+      [{ type: 'finish-upload', flag, sessionId: grant.session }, 'finish'],
+    ]);
+    expect(open).not.toHaveBeenCalled();
+    expect(transfer).not.toHaveBeenCalled();
+  }
+);
+
+test('a published manifest wins on restart even if the previous process died while canceling', async () => {
+  checkpoint({ state: 'canceling', openRequestId: 'finish' });
+  state.entries = [{ entryId: 7, status: 'ready' }];
+  await recoverBucketUploads();
+  await until('completed');
+  expect(send).not.toHaveBeenCalled();
+  expect(state.pending.size).toBe(0);
+});
+
+test('a successful finish reply overtakes Cancel before the manifest arrives', async () => {
+  const receipt = Promise.withResolvers<api.BucketsResponseBody>();
+  const check = Promise.withResolvers<api.BucketsResponseBody | null>();
+  lookup.mockReturnValue(check.promise);
+  send.mockReturnValueOnce(receipt.promise);
+  await addUploads(flag, [file], null);
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  await cancelUpload(first());
+  await vi.waitFor(() => expect(lookup).toHaveBeenCalledTimes(1));
+  receipt.resolve({ ok: null });
+  await until('completed');
+  check.resolve(null);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(state.pending.size).toBe(0);
+});
+
+test('revoked permission retains the session, stops automatic attempts and allows explicit retry', async () => {
+  checkpoint({});
+  send.mockRejectedValueOnce(
+    new api.BucketsActionFailed('not-authorized', 'revoked')
+  );
+  await recoverBucketUploads();
+  await until('cleanup-blocked');
+  expect(first().error).toContain('Access revoked');
+  resetBucketUploads();
+  await recoverBucketUploads();
+  await recoverBucketUploads();
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(first().sessionId).toBe(grant.session);
+  await Promise.all([retryUpload(first()), retryUpload(first())]);
+  await until('interrupted');
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+test('cancel frees a native slot even if the PUT never settles', async () => {
+  const stalled = Promise.withResolvers<void>();
+  transfer.mockReturnValue({
+    cancel: async () => {},
+    upload: stalled.promise,
+  });
+  await addUploads(flag, Array(4).fill(file), null);
+  await vi.waitFor(() => expect(transfer).toHaveBeenCalledTimes(3));
+  const row = first();
+  await cancelUpload(row);
+  await vi.waitFor(() => expect(transfer).toHaveBeenCalledTimes(4));
+  expect(state.rows.has(row.id)).toBe(false);
+  stalled.resolve();
+  await vi.waitFor(() => expect(state.pending.size).toBe(0));
+  expect(
+    send.mock.calls.filter(([a]) => a.type === 'finish-upload')
+  ).toHaveLength(3);
+});
+
+test('cancel during a grant checkpoint retains the session and never starts the PUT', async () => {
+  const barrier = Promise.withResolvers<void>();
+  const save = db.saveBucketUploads;
+  vi.spyOn(db, 'saveBucketUploads').mockImplementation(async (records) => {
+    if (records[0].row.sessionId) await barrier.promise;
+    await save(records);
+  });
+  const gate = Promise.withResolvers<api.BucketsResponseBody>();
+  send.mockReturnValue(gate.promise);
+  await addUploads(flag, [file], null);
+  await vi.waitFor(() => expect(db.saveBucketUploads).toHaveBeenCalledTimes(3));
+  const cancel = cancelUpload(first());
+  barrier.resolve();
+  await cancel;
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  expect(transfer).not.toHaveBeenCalled();
+  expect(state.pending.get(first().id)).toMatchObject({
+    cancelRequestId: send.mock.calls[0][1],
+    row: { sessionId: grant.session, state: 'canceling' },
+  });
+  gate.resolve({ ok: null });
+  await vi.waitFor(() => expect(state.pending.size).toBe(0));
+});
+
+test('a retry racing removal cannot requeue the captured failure', async () => {
+  open.mockRejectedValueOnce(
+    new api.BucketsActionFailed('not-authorized', 'denied')
+  );
+  await addUploads(flag, [file], null);
+  await until('failed');
+  const row = first();
+  const retry = retryUpload(row);
+  await Promise.all([retry, cancelUpload(row), retryUpload(row)]);
+  expect(state.rows.size).toBe(0);
+  expect(state.pending.size).toBe(0);
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(send).not.toHaveBeenCalled();
+});
+
+test('missing begin receipt stays visible and can be checked without another grant', async () => {
+  checkpoint({
+    sessionId: null,
+    serverEntryId: null,
+    openRequestId: 'missing',
+  });
+  lookup.mockResolvedValueOnce(null).mockResolvedValueOnce({ upload: grant });
+  await recoverBucketUploads();
+  await until('cleanup-pending');
+  expect(first().openRequestId).toBe('missing');
+  await retryUpload(first());
+  await until('interrupted');
+  expect(open).not.toHaveBeenCalled();
+  expect(send).toHaveBeenCalledOnce();
+});
+
+test('cleanup honors Retry-After across process restarts and manual retries', async () => {
+  vi.useFakeTimers();
+  checkpoint({ state: 'canceling' });
+  send.mockRejectedValueOnce(new api.BadResponseError(503, 'busy', 45_000));
+  await recoverBucketUploads();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(first().state).toBe('cleanup-pending');
+  resetBucketUploads();
+  await recoverBucketUploads();
+  await retryUpload(first());
+  await vi.advanceTimersByTimeAsync(44_999);
+  expect(send).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(state.pending.size).toBe(0);
+});
+
+test('an auth failure after reauthentication needs manual intervention', async () => {
+  vi.useFakeTimers();
+  checkpoint({ state: 'canceling' });
+  send.mockRejectedValueOnce(new Response(null, { status: 403 }));
+  await recoverBucketUploads();
+  await vi.advanceTimersByTimeAsync(90_000);
+  expect(send).toHaveBeenCalledOnce();
+  expect(first().state).toBe('cleanup-blocked');
+});
+
+test('a bulk dismissal targets only captured failures and bounds remote work', async () => {
+  const active = Promise.withResolvers<void>();
+  transfer.mockReturnValueOnce({
+    upload: active.promise,
+    cancel: async () => {},
+  });
+  await addUploads(flag, [file], null);
+  await vi.waitFor(() => expect(transfer).toHaveBeenCalled());
+  const failed = Array(6).fill(file);
+  open.mockRejectedValue(new Error('offline'));
+  await addUploads(flag, failed, null);
+  await vi.waitFor(() =>
+    expect(
+      [...state.rows.values()].filter((r) => r.state === 'failed')
+    ).toHaveLength(6)
+  );
+  await addUploads(flag, Array(1081).fill({ ...file, size: 0 }), null);
+  const ids = [...state.rows.keys()];
+  const gate = Promise.withResolvers<api.BucketsResponseBody>();
+  lookup.mockReturnValue(gate.promise);
+  const dismiss = removeFailedUploads(ids);
+  await addUploads(flag, [{ ...file, name: 'late', size: 0 }], null);
+  expect(await removeFailedUploads(ids)).toBe(0);
+  expect(await dismiss).toBe(1081);
+  await vi.waitFor(() => expect(lookup).toHaveBeenCalledTimes(3));
+  gate.resolve({ upload: grant });
+  await vi.waitFor(() => expect(state.rows.size).toBe(2));
+  expect(send.mock.calls.map(([a]) => a.type)).toEqual(
+    Array(6).fill('cancel-upload')
+  );
+  active.resolve();
+  await until('completed');
+  expect([...state.rows.values()].at(-1)?.name).toBe('late');
+});
+
+test('cancel during the local begin write needs no host or receipt lookup', async () => {
+  const barrier = Promise.withResolvers<void>();
+  const update = db.updateBucketUpload;
+  vi.spyOn(db, 'updateBucketUpload').mockImplementationOnce(async (patch) => {
+    await barrier.promise;
+    return update(patch);
+  });
+  await addUploads(flag, [file], null);
+  await vi.waitFor(() => expect(db.updateBucketUpload).toHaveBeenCalledOnce());
+  const cancel = cancelUpload(first());
+  barrier.resolve();
+  await cancel;
+  await vi.waitFor(() => expect(state.pending.size).toBe(0));
+  expect(lookup).not.toHaveBeenCalled();
+  expect(open).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
+
+test('a cancel during a pending finish withdraws only that session', async () => {
+  checkpoint({ state: 'canceling', openRequestId: 'finish' });
+  lookup.mockResolvedValueOnce({ pending: null });
+  await recoverBucketUploads();
+  await vi.waitFor(() => expect(state.pending.size).toBe(0));
+  expect(send.mock.calls.map(([action]) => action)).toEqual([
+    expect.objectContaining({
+      type: 'cancel-upload',
+      sessionId: grant.session,
+    }),
+  ]);
+});

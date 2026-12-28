@@ -25,7 +25,7 @@ type Run = () => Promise<unknown>;
 
 const runs = new Map<string, Run>();
 const waiting: string[] = [];
-const active = new Set<string>();
+const active = new Map<string, Run>();
 const refusals = new Map<string, number>();
 let backoffLevel = 0;
 let pausedUntil = 0;
@@ -49,10 +49,6 @@ export function dequeueUpload(id: string) {
   const index = waiting.indexOf(id);
   if (index !== -1) waiting.splice(index, 1);
   if (!active.has(id)) forgetRun(id);
-}
-
-export function isUploadQueued(id: string) {
-  return waiting.includes(id);
 }
 
 /**
@@ -100,6 +96,13 @@ export function noteUploadOpened(id: string) {
   if (pausedUntil <= Date.now()) backoffLevel = 0;
 }
 
+// A native cancellation can settle before the transfer promise does.
+export function releaseUploadSlot(id: string) {
+  if (!active.delete(id)) return;
+  if (!waiting.includes(id)) forgetRun(id);
+  pump();
+}
+
 /** When the queue next starts work, if it is holding; null otherwise. */
 export function uploadQueuePausedUntil() {
   return pausedUntil > Date.now() ? pausedUntil : null;
@@ -141,7 +144,7 @@ function pump() {
     const [id] = waiting.splice(index, 1);
     const run = runs.get(id);
     if (!run) continue;
-    active.add(id);
+    active.set(id, run);
     // A run's own failures are its business: it records them on its row.
     // The slot is released however it ends, and only then is the next one
     // started -- so a requeue made from inside the run waits its turn.
@@ -149,9 +152,7 @@ function pump() {
       .then(run)
       .catch(() => undefined)
       .finally(() => {
-        if (!active.delete(id)) return;
-        if (!waiting.includes(id)) forgetRun(id);
-        pump();
+        if (active.get(id) === run) releaseUploadSlot(id);
       });
   }
 }

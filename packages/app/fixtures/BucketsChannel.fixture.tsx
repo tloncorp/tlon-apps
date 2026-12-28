@@ -217,6 +217,50 @@ const sampleUploadQueue: BucketItem[] = [
     uploadSize: 8.1 * 1024 * 1024,
     uploadState: 'failed',
   },
+  {
+    ...file(
+      'upload-map',
+      'field-map.jpg',
+      '~zod',
+      'Interrupted',
+      '3 MB',
+      'image/jpeg'
+    ),
+    uploadState: 'interrupted',
+  },
+  {
+    ...file(
+      'upload-brochure',
+      'brochure.pdf',
+      '~zod',
+      'Canceling',
+      '8 MB',
+      'application/pdf'
+    ),
+    uploadState: 'canceling',
+  },
+  {
+    ...file(
+      'upload-audio',
+      'interview.mp3',
+      '~zod',
+      'Cleanup pending',
+      '5 MB',
+      'audio/mpeg'
+    ),
+    uploadState: 'cleanup-pending',
+  },
+  {
+    ...file(
+      'upload-summary',
+      'summary.pdf',
+      '~zod',
+      'Finishing',
+      '1 MB',
+      'application/pdf'
+    ),
+    uploadState: 'confirming',
+  },
 ];
 
 const fakeChannel = {
