@@ -114,10 +114,13 @@ export function GroupMemberProfileSheet({
       onPressBan={() => banUser(selectedContact)}
       onPressUnban={() => unbanUser(selectedContact)}
       onPressRevokeInvite={async () => {
-        if ((await revokeInvite(selectedContact)) === false) {
+        const result = await revokeInvite(selectedContact);
+        if (result) {
           showToast({
             message:
-              'Could not confirm revocation. This invite may still work.',
+              result === 'unsupported'
+                ? 'This invite can’t be withdrawn. It may still work.'
+                : 'Could not confirm revocation. This invite may still work.',
             duration: 4000,
           });
         }

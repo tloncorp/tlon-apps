@@ -26,7 +26,6 @@ import {
 } from './requests';
 import {
   BadResponseError,
-  getClientGeneration,
   getCurrentUserId,
   getDeskCountsAllSeats,
   getDeskServesRosterPages,
@@ -146,64 +145,54 @@ export function inviteGroupMembers({
   );
 }
 
-export async function revokeGroupMemberInvites({
+// Non-host admins issue their own invitations. Only a personal token can
+// be revoked without invalidating other recipients' links.
+export async function getPersonalInviteToken(
+  groupId: string,
+  contactId: string
+) {
+  const { admissions } = getDeskServesRosterPages()
+    ? await scryRequest(groups.uiGroupLight)<ub.GroupV11>({ groupId })
+    : await scryRequest(groups.uiGroup)<ub.GroupV11>({ groupId });
+  const invitation = admissions.invited[contactId];
+  if (!invitation) return undefined;
+  const token = invitation.token;
+  const scheme = token && admissions.tokens[token]?.scheme;
+  return scheme && 'personal' in scheme && scheme.personal === contactId
+    ? token
+    : null;
+}
+
+export function revokePersonalGroupInvite(groupId: string, token: string) {
+  return trackedPokeRequest(groups.action, groups.updates)<ub.GroupResponse>(
+    groupAction({
+      group: {
+        flag: groupId,
+        'a-group': { entry: { token: { del: token } } },
+      },
+    }),
+    {},
+    (event) => {
+      if (!('r-group' in event) || event.flag !== groupId) return false;
+      const change = event['r-group'];
+      return (
+        'entry' in change &&
+        'token' in change.entry &&
+        'del' in change.entry.token &&
+        change.entry.token.del.token === token
+      );
+    },
+    { tag: 'revokeGroupMemberInvites', redactPayload: true }
+  );
+}
+
+export function revokeGroupMemberInvites({
   groupId,
   contactIds,
 }: {
   groupId: string;
   contactIds: string[];
 }) {
-  // Deleting a pending seat revokes only invitations sent by the host.
-  // Other admins hold their own outgoing invitations. Read the tokens only
-  // when revoking, and never invalidate a link shared with other people.
-  if (parseGroupId(groupId).host !== getCurrentUserId()) {
-    const generation = getClientGeneration();
-    const { admissions } = getDeskServesRosterPages()
-      ? await scryRequest(groups.uiGroupLight)<ub.GroupV11>({ groupId })
-      : await scryRequest(groups.uiGroup)<ub.GroupV11>({ groupId });
-    if (generation !== getClientGeneration()) {
-      throw new Error('Account changed.');
-    }
-    const tokens = contactIds.map((ship) => {
-      const token = admissions.invited[ship]?.token;
-      const scheme = token && admissions.tokens[token]?.scheme;
-      if (
-        !token ||
-        !scheme ||
-        !('personal' in scheme) ||
-        scheme.personal !== ship
-      ) {
-        throw new Error('No personal invitation to revoke.');
-      }
-      return token;
-    });
-
-    await Promise.all(
-      tokens.map((token) =>
-        trackedPokeRequest(groups.action, groups.updates)<ub.GroupResponse>(
-          groupAction({
-            group: {
-              flag: groupId,
-              'a-group': { entry: { token: { del: token } } },
-            },
-          }),
-          {},
-          (event) => {
-            if (!('r-group' in event) || event.flag !== groupId) return false;
-            const change = event['r-group'];
-            return (
-              'entry' in change &&
-              'token' in change.entry &&
-              'del' in change.entry.token &&
-              change.entry.token.del.token === token
-            );
-          },
-          { tag: 'revokeGroupMemberInvites', redactPayload: true }
-        )
-      )
-    );
-    return;
-  }
   return pokeRequest(groups.action)(
     groupAction({
       group: {
@@ -1394,6 +1383,7 @@ export type GroupUpdate =
   | GroupRevokeJoinRequests
   | GroupInviteMembers
   | GroupRevokeMemberInvites
+  | { type: 'deleteGroupToken'; groupId: string; token: string }
   | GroupBanMembers
   | GroupUnbanMembers
   | GroupBanAzimuthRanks
@@ -1667,6 +1657,14 @@ export const toGroupsUpdate = (
           groupId,
         };
       }
+    }
+
+    if ('token' in entry && 'del' in entry.token) {
+      return {
+        type: 'deleteGroupToken',
+        groupId,
+        token: entry.token.del.token,
+      };
     }
 
     // Handle pending invitations

@@ -283,6 +283,46 @@ export async function rescindGroupInvitationRequest(group: db.Group) {
   }
 }
 
+// Token deletion can arrive after the tracked poke times out. Keep the
+// recipient only for this session and only until the next invitation.
+const pendingRevokes = new Map<
+  string,
+  { groupId: string; contactId: string; token?: string }
+>();
+api.onClientSessionChange(() => pendingRevokes.clear());
+
+function revokeKey(groupId: string, contactId: string) {
+  return `${groupId}/${contactId}`;
+}
+
+async function clearInvitation(
+  groupId: string,
+  contactId: string,
+  ctx: QueryCtx
+) {
+  const contactIds = [contactId];
+  await db.deleteGroupInvites({ groupId, contactIds }, ctx);
+  // A join can win the race with revocation.
+  await db.removeChatMembers(
+    { chatId: groupId, contactIds, onlyInvited: true },
+    ctx
+  );
+}
+
+export async function handleGroupTokenDeletion(
+  groupId: string,
+  token: string,
+  ctx: QueryCtx
+) {
+  for (const [key, pending] of pendingRevokes) {
+    if (pending.groupId === groupId && pending.token === token) {
+      pendingRevokes.delete(key);
+      await clearInvitation(groupId, pending.contactId, ctx);
+      return;
+    }
+  }
+}
+
 export async function inviteGroupMembers({
   groupId,
   contactIds,
@@ -291,6 +331,9 @@ export async function inviteGroupMembers({
   contactIds: string[];
 }) {
   logger.log('inviting group members', groupId, contactIds);
+  for (const contactId of contactIds) {
+    pendingRevokes.delete(revokeKey(groupId, contactId));
+  }
 
   const existingGroup = await db.getGroup({ id: groupId });
 
@@ -324,33 +367,45 @@ export async function inviteGroupMembers({
   }
 }
 
-export async function revokeGroupMemberInvites({
-  groupId,
-  contactIds,
-}: {
-  groupId: string;
-  contactIds: string[];
-}) {
-  logger.log('revoking group member invites', groupId, contactIds);
-
+export async function revokeGroupMemberInvite(
+  groupId: string,
+  contactId: string
+) {
+  const key = revokeKey(groupId, contactId);
+  const attempt = { groupId, contactId, token: pendingRevokes.get(key)?.token };
+  pendingRevokes.set(key, attempt);
+  let awaitingConfirmation = false;
   const generation = getClientGeneration();
+  const current = () =>
+    pendingRevokes.get(key) === attempt && generation === getClientGeneration();
   try {
-    await api.revokeGroupMemberInvites({ groupId, contactIds });
-    if (generation !== getClientGeneration()) {
-      return;
+    if (api.parseGroupId(groupId).host === api.getCurrentUserId()) {
+      await api.revokeGroupMemberInvites({ groupId, contactIds: [contactId] });
+    } else {
+      const token = await api.getPersonalInviteToken(groupId, contactId);
+      if (!current()) return;
+      if (token === null) return 'unsupported' as const;
+      if (token) {
+        attempt.token = token;
+        awaitingConfirmation = true;
+        // The groups subscription clears the invitation on confirmation.
+        await api.revokePersonalGroupInvite(groupId, token);
+        return;
+      }
+      // A retry can miss the deletion event while offline. Absence alone
+      // is inconclusive for a newly sent invitation awaiting its first token.
+      if (!attempt.token) throw new Error('Invitation not found.');
     }
-    // The recipient could have joined while the host was processing the revoke.
     await batchEffects('revokeGroupMemberInvites', async (ctx) => {
-      await db.deleteGroupInvites({ groupId, contactIds }, ctx);
-      await db.removeChatMembers(
-        { chatId: groupId, contactIds, onlyInvited: true },
-        ctx
-      );
+      if (current()) await clearInvitation(groupId, contactId, ctx);
     });
-    return true;
   } catch (e) {
-    logger.trackError('Failed to revoke group member invites', e);
-    return false;
+    logger.trackError('Failed to revoke group member invite', e);
+    awaitingConfirmation = !!attempt.token && e instanceof api.TimeoutError;
+    return 'failed' as const;
+  } finally {
+    if (!awaitingConfirmation && pendingRevokes.get(key) === attempt)
+      pendingRevokes.delete(key);
   }
 }
 

@@ -4,7 +4,9 @@ import { ThreadResponseBodyError } from '../http-api';
 import type { Group } from '../types/models';
 import {
   createGroup,
+  getPersonalInviteToken,
   revokeGroupMemberInvites,
+  revokePersonalGroupInvite,
   subscribeGroups,
   toGroupsUpdate,
   updateGroupMeta,
@@ -75,9 +77,7 @@ test.each([{ forever: null }, { personal: '~bud' }, undefined])(
       },
     });
 
-    await expect(revokeGroupMemberInvites(invitation)).rejects.toThrow(
-      'No personal invitation'
-    );
+    expect(await getPersonalInviteToken(invitation.groupId, '~ten')).toBeNull();
     expect(poke).not.toHaveBeenCalled();
     expect(trackedPokeMock).not.toHaveBeenCalled();
   }
@@ -91,7 +91,8 @@ test('an admin waits for the matching token deletion from the right group', asyn
       tokens: { '0v1': { scheme: { personal: '~ten' } } },
     },
   });
-  await revokeGroupMemberInvites(invitation);
+  expect(await getPersonalInviteToken(invitation.groupId, '~ten')).toBe('0v1');
+  await revokePersonalGroupInvite(invitation.groupId, '0v1');
   const [request, , matches] = trackedPokeMock.mock.calls[0];
   expect(request.redactPayload).toBe(true);
   expect(request.json.group['a-group']).toEqual({
@@ -103,7 +104,13 @@ test('an admin waits for the matching token deletion from the right group', asyn
   });
   expect(matches(deleted(invitation.groupId, '0v2'))).toBe(false);
   expect(matches(deleted('~zod/other', '0v1'))).toBe(false);
-  expect(matches(deleted(invitation.groupId, '0v1'))).toBe(true);
+  const event = deleted(invitation.groupId, '0v1');
+  expect(matches(event)).toBe(true);
+  expect(toGroupsUpdate(event)).toEqual({
+    type: 'deleteGroupToken',
+    groupId: invitation.groupId,
+    token: '0v1',
+  });
 });
 
 test('createGroup does not recover when the thread times out before headers', async () => {
