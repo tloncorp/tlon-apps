@@ -1892,6 +1892,13 @@ const chatChannelFields = sql.join(
   sql`, `
 );
 
+function memberGroupIds(db: QueryCtx['db']) {
+  return db
+    .select({ id: $groups.id })
+    .from($groups)
+    .where(eq($groups.currentUserIsMember, true));
+}
+
 function prepareChatQueries(db: QueryCtx['db'], user: string) {
   const groups = db.query.groups
     .findMany({
@@ -1920,7 +1927,13 @@ function prepareChatQueries(db: QueryCtx['db'], user: string) {
     .prepare();
   const query = db.query.channels.findMany({
     ...chatChannelSelection,
-    where: canReadCachedChannel(db, user),
+    where: and(
+      or(
+        isNull($channels.groupId),
+        inArray($channels.groupId, memberGroupIds(db))
+      ),
+      canReadCachedChannel(db, user)
+    ),
   });
   const channels = query.prepare();
   if (!(channels instanceof RemotePreparedQuery)) {
@@ -7845,8 +7858,8 @@ const workspaceActivityPreviewText = sql<
   string | null
 >`substr(${$posts.textContent}, 1, ${WORKSPACE_ACTIVITY_PREVIEW_CHARS})`;
 
-async function getJoinedChannelIds(groupId: string | undefined, ctx: QueryCtx) {
-  const channels = await ctx.db
+function joinedChannelIds(ctx: QueryCtx, groupId?: string) {
+  return ctx.db
     .select({ id: $channels.id })
     .from($channels)
     .innerJoin($groups, eq($groups.id, $channels.groupId))
@@ -7858,14 +7871,12 @@ async function getJoinedChannelIds(groupId: string | undefined, ctx: QueryCtx) {
         canReadCachedChannel(ctx.db, getCurrentUserId())
       )
     );
-  return channels.map((channel) => channel.id);
 }
 
-export const getActivityChannelIds = createReadQuery(
-  'getActivityChannelIds',
-  (ctx: QueryCtx) => getJoinedChannelIds(undefined, ctx),
-  channelJoinTables
-);
+async function getJoinedChannelIds(groupId: string, ctx: QueryCtx) {
+  const channels = await joinedChannelIds(ctx, groupId);
+  return channels.map((channel) => channel.id);
+}
 
 /**
  * Whether `authorId` is someone the viewer blocked. Activity leaves their
@@ -8449,6 +8460,28 @@ export const getLatestActivityEvent = createReadQuery(
   ['activityEvents']
 );
 
+// A group alert can target the workspace itself (a join request) or a
+// particular channel (a flag). Give each event the narrowest applicable scope.
+function joinedActivityIds(ctx: QueryCtx) {
+  return memberGroupIds(ctx.db).unionAll(joinedChannelIds(ctx));
+}
+
+export const getActivityAccessIds = createReadQuery(
+  'getActivityAccessIds',
+  async (ctx: QueryCtx) => (await joinedActivityIds(ctx)).map(({ id }) => id),
+  channelJoinTables
+);
+
+function visibleActivityEvent(ctx: QueryCtx) {
+  return or(
+    isNull($activityEvents.groupId),
+    inArray(
+      sql<string>`coalesce(${$activityEvents.channelId}, ${$activityEvents.groupId})`,
+      joinedActivityIds(ctx)
+    )
+  );
+}
+
 export const getUnreadUnseenActivityEvents = createReadQuery(
   'getUnreadUnseenActivityEvents',
   async ({ seenMarker }: { seenMarker: number }, ctx: QueryCtx) => {
@@ -8489,6 +8522,7 @@ export const getUnreadUnseenActivityEvents = createReadQuery(
       .where(
         and(
           gt($activityEvents.timestamp, seenMarker),
+          visibleActivityEvent(ctx),
           or(
             eq($activityEvents.type, 'contact'),
             and(
@@ -8538,7 +8572,13 @@ export const getUnreadUnseenActivityEvents = createReadQuery(
   // the predicate reads all three unread tables, so clearing an unread
   // (e.g. reading a note) must re-run this even when no activity event
   // row changed
-  ['activityEvents', 'channelUnreads', 'threadUnreads', 'groupUnreads']
+  [
+    'activityEvents',
+    'channelUnreads',
+    'threadUnreads',
+    'groupUnreads',
+    ...channelJoinTables,
+  ]
 );
 
 export const checkActivityEmpty = createReadQuery(
@@ -8547,11 +8587,12 @@ export const checkActivityEmpty = createReadQuery(
     const first = await ctx.db
       .select({ id: $activityEvents.id })
       .from($activityEvents)
+      .where(visibleActivityEvent(ctx))
       .limit(1)
       .get();
     return !first;
   },
-  ['activityEvents']
+  ['activityEvents', ...channelJoinTables]
 );
 
 export type BucketedActivity = {

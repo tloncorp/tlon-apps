@@ -13,6 +13,7 @@ const logger = createDevLogger('useInfiniteBucketedActivity', false);
 
 export interface ActivityFetcher {
   canFetchMoreActivity: boolean;
+  canFillFilteredPage: boolean;
   fetchMoreActivity: () => void;
   isFetching: boolean;
   activity: logic.SourceActivityEvents[];
@@ -135,29 +136,41 @@ export function useInfiniteBucketedActivity(
 
   // Activity pages outlive membership changes. Share one local read across
   // all tabs and keep the original pages intact for pagination and rejoining.
-  const { data: channelIds } = useQuery({
+  const { data: accessIds } = useQuery({
     queryKey: [
-      'activityChannelIds',
-      useKeyFromQueryDeps(db.getActivityChannelIds),
+      'activityAccessIds',
+      useKeyFromQueryDeps(db.getActivityAccessIds),
     ],
-    queryFn: () => db.getActivityChannelIds(),
+    queryFn: () => db.getActivityAccessIds(),
     gcTime: 0,
   });
+  const sources = useMemo(
+    () => infiniteQuery.data?.pages.flat() ?? [],
+    [infiniteQuery.data?.pages]
+  );
   const activity = useMemo(() => {
-    const joined = new Set(channelIds);
-    const sources = infiniteQuery.data?.pages.flat() ?? [];
+    const joined = new Set(accessIds);
+    // Moderation reports from different channels can share a group source.
     return sources
-      .filter(
-        ({ newest: { channelId } }) =>
-          !channelId ||
-          !api.isGroupChannelId(channelId) ||
-          joined.has(channelId)
-      )
+      .flatMap((source) => {
+        const all = source.all.filter(
+          (event) =>
+            !event.groupId || joined.has(event.channelId ?? event.groupId)
+        );
+        const newest = all[0];
+        return newest ? [{ ...source, all, newest, type: newest.type }] : [];
+      })
       .sort((a, b) => b.newest.timestamp - a.newest.timestamp);
-  }, [infiniteQuery.data?.pages, channelIds]);
+  }, [sources, accessIds]);
 
   return {
     canFetchMoreActivity,
+    canFillFilteredPage:
+      !!accessIds &&
+      sources.length > activity.length &&
+      canFetchMoreActivity &&
+      !infiniteQuery.isFetching &&
+      !infiniteQuery.isError,
     fetchMoreActivity,
     isFetching,
     activity,

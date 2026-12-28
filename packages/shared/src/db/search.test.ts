@@ -5,7 +5,7 @@ import { expect, test } from 'vitest';
 import { combineSearchHits, type SearchFilters } from '../store/searchResults';
 import { getClient, setupDatabaseTestSuite } from '../test/helpers';
 import {
-  getActivityChannelIds,
+  getActivityAccessIds,
   getChannelReferenceAccess,
   getChats,
   getGroup,
@@ -107,7 +107,7 @@ test('a joined admin keeps a restricted channel until the group revokes admin au
   const visible = async (allowed: boolean) => {
     const expected = allowed ? [channelId] : [];
     expect(await getChannelReferenceAccess(channelId)).toBe(allowed);
-    expect(await getActivityChannelIds()).toEqual(expected);
+    expect(await getActivityAccessIds()).toEqual([groupId, ...expected]);
     const directory = await getSearchDirectory(viewer);
     expect(directory.rooms.map((room) => room.id)).toEqual(expected);
     const workspace = await getGroup({ id: groupId });
@@ -138,14 +138,21 @@ test('a joined admin keeps a restricted channel until the group revokes admin au
 test('a former member only sees public references and no stale activity', async () => {
   const db = await seed();
   const contactId = getCurrentUserId();
-  expect(await getActivityChannelIds()).toEqual([channelId]);
+  await db
+    .insert(s.pins)
+    .values({ itemId: channelId, type: 'channel', index: 0 });
+  expect((await getChats({})).pinned.map((chat) => chat.id)).toEqual([
+    channelId,
+  ]);
+  expect(await getActivityAccessIds()).toEqual([groupId, channelId]);
   await db.update(s.channels).set({ currentUserIsMember: false });
-  expect(await getActivityChannelIds()).toEqual([]);
+  expect(await getActivityAccessIds()).toEqual([groupId]);
   await db.update(s.channels).set({ currentUserIsMember: true });
   await db
     .update(s.groups)
     .set({ privacy: 'private', currentUserIsMember: false });
-  expect(await getActivityChannelIds()).toEqual([]);
+  expect(await getActivityAccessIds()).toEqual([]);
+  expect((await getChats({})).pinned).toEqual([]);
   expect(await getChannelReferenceAccess(channelId)).toBe(false);
   expect(await getChannelReferenceAccess('chat/~bus/unseen')).toBeNull();
 
@@ -201,7 +208,9 @@ test('a role downgrade hides the cached channel and its last post in both sideba
     const visible = allowed ? [archive, channelId] : [channelId];
     expect(await getChannelReferenceAccess(archive)).toBe(allowed);
     expect(await getChannelReferenceAccess(channelId)).toBe(true);
-    expect((await getActivityChannelIds()).sort()).toEqual(visible);
+    expect((await getActivityAccessIds()).sort()).toEqual(
+      [...visible, groupId].sort()
+    );
     const directory = await getSearchDirectory(viewer);
     expect(directory.rooms.map((c) => c.id).sort()).toEqual(visible);
     const group = await getGroup({ id: groupId, queryKey });

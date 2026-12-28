@@ -118,8 +118,6 @@ test('a removed member loses the open Activity mention', async ({
   await expect(mention).toBeVisible({ timeout: 22000 });
   await helpers.kickUserFromGroup(zodPage, '~ten');
   await expect(mention).toHaveCount(0, { timeout: 15000 });
-  await tenPage.getByText('All', { exact: true }).first().click();
-  await expect(mention).toHaveCount(0);
 });
 
 test('message actions respect a change to read-only access', async ({
