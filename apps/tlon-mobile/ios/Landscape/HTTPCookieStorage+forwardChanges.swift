@@ -1,19 +1,27 @@
 import Foundation
 
 extension HTTPCookieStorage {
-    private func copy(to otherCookieStorage: HTTPCookieStorage) {
-        cookies?.forEach { cookie in
-            if !(otherCookieStorage.cookies ?? []).contains(where: { $0 == cookie }) {
-                otherCookieStorage.setCookie(cookie)
-            }
-        }
-    }
-
     @objc func forwardChanges(to otherCookieStorage: HTTPCookieStorage) {
-        copy(to: otherCookieStorage)
-        NotificationCenter.default.addObserver(forName: .NSHTTPCookieManagerCookiesChanged, object: nil, queue: nil) { [weak self] _ in
+        let lock = NSLock()
+        var forwarded = Set<HTTPCookie>()
+
+        // Setting a cookie on the other storage posts this same notification, so
+        // compare with what was last forwarded, not with what the other storage
+        // holds: it may not give back a cookie equal to the one it was given, and
+        // each copy would then set off the next.
+        let forward = { [weak self] in
             guard let self else { return }
-            copy(to: otherCookieStorage)
+            let current = Set(cookies ?? [])
+            let changed = lock.withLock {
+                defer { forwarded = current }
+                return current.subtracting(forwarded)
+            }
+            changed.forEach(otherCookieStorage.setCookie)
+        }
+
+        forward()
+        NotificationCenter.default.addObserver(forName: .NSHTTPCookieManagerCookiesChanged, object: nil, queue: nil) { _ in
+            forward()
         }
     }
 }
