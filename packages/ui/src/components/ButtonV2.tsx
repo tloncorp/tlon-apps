@@ -490,9 +490,12 @@ const ButtonImpl = React.forwardRef<
             ? 'small'
             : undefined
         }
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled: !isInteractive, busy: loading }}
         pointerEvents={isInteractive ? 'auto' : 'none'}
         disabled={!isInteractive}
-        aria-busy={loading || undefined}
         dimmed={disabled && fill !== 'solid'}
         shadow={shadow}
         glow={glow}
