@@ -48,12 +48,17 @@ export async function checkNodeBooted(): Promise<boolean> {
 }
 
 async function getInvitedGroupAndDm(lureMeta: AppInvite | null): Promise<{
+  ready: boolean;
   invitedDm: db.Channel | null;
   tlonTeamDM: db.Channel | null;
   invitedGroup: db.Group | null;
   personalGroup: db.Group | null;
   botHomeGroup: db.Group | null;
 }> {
+  // The initial sync writes both existing and invited DMs before setting
+  // startTime. Read the marker first so a concurrent sync cannot make an
+  // earlier empty result look definitive.
+  const synced = store.getSession()?.startTime !== undefined;
   const tlonTeam = `~wittyr-witbes`;
   const tlonTeamDM = await db.getChannel({ id: tlonTeam });
   const personalGroup = await db.getPersonalGroup();
@@ -61,6 +66,7 @@ async function getInvitedGroupAndDm(lureMeta: AppInvite | null): Promise<{
 
   if (!lureMeta) {
     return {
+      ready: synced || !!tlonTeamDM,
       invitedDm: null,
       invitedGroup: null,
       tlonTeamDM,
@@ -86,5 +92,12 @@ async function getInvitedGroupAndDm(lureMeta: AppInvite | null): Promise<{
     ? null
     : await db.getGroup({ id: invitedGroupId! });
 
-  return { invitedDm, invitedGroup, tlonTeamDM, personalGroup, botHomeGroup };
+  return {
+    ready: !!invitedDm && (isPersonalInvite || !!invitedGroup),
+    invitedDm,
+    invitedGroup,
+    tlonTeamDM,
+    personalGroup,
+    botHomeGroup,
+  };
 }
