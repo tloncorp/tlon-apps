@@ -10,6 +10,7 @@ import { PropsWithChildren, useEffect, useState } from 'react';
 import { useFixtureSelect } from 'react-cosmos/client';
 import { View, useWindowDimensions } from 'react-native';
 
+import { ShipProvider } from '../contexts/ship';
 import { BotChannelRuleSettingsScreen } from '../features/settings/BotChannelRuleSettingsScreen';
 import { BotChannelRulesScreen } from '../features/settings/BotChannelRulesScreen';
 import {
@@ -173,7 +174,19 @@ function SeededBot({
     };
   }, [kicked, harness]);
 
-  return ready ? <>{children}</> : null;
+  // Native reads the current user from ShipProvider, web from window.our.
+  return ready ? (
+    <ShipProvider
+      initialShipInfo={{
+        authType: 'self',
+        ship: SHIP,
+        shipUrl: 'http://127.0.0.1',
+        authCookie: undefined,
+      }}
+    >
+      {children}
+    </ShipProvider>
+  ) : null;
 }
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
