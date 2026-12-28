@@ -1,3 +1,4 @@
+import '@tloncorp/ui/config';
 import {
   afterEach,
   beforeAll,
@@ -22,6 +23,37 @@ import {
 import { act } from 'react-test-renderer';
 
 import App from '../App.main';
+
+// These bridges don't have a native implementation in the Jest app shell.
+jest.mock('@react-native-cookies/cookies', () => ({
+  clearAll: jest.fn(),
+  get: jest.fn(),
+}));
+jest.mock('@shopify/react-native-skia', () => ({}));
+jest.mock('react-native-keyboard-controller', () =>
+  require('react-native-keyboard-controller/jest')
+);
+jest.mock('react-native-transformer-text-input', () => ({
+  TransformerTextInput: require('react-native').TextInput,
+}));
+jest.mock(
+  '@mattermost/react-native-paste-input',
+  () => require('react-native').TextInput
+);
+jest.mock('expo-blob', () => ({ Blob: globalThis.Blob }));
+jest.mock('@tloncorp/app/ui/components/BrushFlower', () => ({
+  BrushFlower: () => null,
+}));
+jest.mock('expo-audio', () => {
+  const player = {
+    addListener: () => ({ remove: jest.fn() }),
+    pause: jest.fn(),
+    replace: jest.fn(),
+  };
+  return { useAudioPlayer: () => player, setIsAudioActiveAsync: jest.fn() };
+});
+jest.mock('expo-contacts', () => ({}));
+jest.mock('expo-speech-recognition', () => ({}));
 
 describe('App', () => {
   beforeAll(() => {
@@ -51,7 +83,8 @@ describe('App', () => {
       );
     });
 
-    await user.press(await app.findByText('Configure self-hosted'));
+    await user.press(await app.findByText('Have an account? Log in'));
+    await user.press(await app.findByText('Or configure self hosted'));
 
     await user.type(
       screen.getByTestId('textInput shipUrl'),
@@ -79,12 +112,11 @@ describe('App', () => {
       await jest.runAllTimersAsync();
     });
 
-    const eulaLabel = screen.queryByText(/End-User License Agreement/);
-    expect(eulaLabel).not.toBeNull();
-
-    await user.press(screen.getByText('I Agree'));
-
-    // Wait for animations to complete
+    const telemetry = await screen.findByLabelText(
+      'Enable anonymous usage stats'
+    );
+    expect(telemetry.props.value).toBe(false);
+    await user.press(screen.getByText('Next'));
     await act(async () => {
       await jest.runAllTimersAsync();
     });
