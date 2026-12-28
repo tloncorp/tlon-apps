@@ -28,7 +28,7 @@ import {
   Thread,
   headers,
 } from './types';
-import { hexString, unpackJamBytes } from './utils';
+import { hexString, isPokeBodyTooLarge, unpackJamBytes } from './utils';
 
 const logger = createDevLogger('UrbitHttpApi', false);
 const DEFAULT_POKE_ACK_TIMEOUT = 30000;
@@ -823,7 +823,7 @@ export class Urbit {
    * @param body The body to validate.
    */
   validatePokeBodySize(body: string) {
-    if (body.length / 1024 > 512) {
+    if (isPokeBodyTooLarge(body)) {
       logger.trackError('Body too large to send to channel');
       throw new Error('Body too large to send to channel');
     }
