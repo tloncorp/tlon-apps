@@ -114,6 +114,7 @@ export async function syncThreadPosts(
   try {
     const database = await db.getThreadPostDiagnostics({
       parentId: response.id,
+      channelId,
     });
     const databaseIds = new Set(database.map((reply) => reply.id));
     const replies = response.replies ?? [];

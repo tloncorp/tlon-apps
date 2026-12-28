@@ -49,11 +49,13 @@ vi.mock('@tloncorp/shared', async () => ({
   createDevLogger: () => ({ sensitiveCrumb: vi.fn() }),
   isChatChannel: () => true,
   useChannelContext: ({ channelId }: { channelId: string }) => ({
-    channel: { ...channel, id: channelId },
+    channel: channelId === bucket.id ? bucket : { ...channel, id: channelId },
     negotiationStatus: {},
   }),
 }));
-vi.mock('@tloncorp/shared/db', () => ({}));
+vi.mock('@tloncorp/shared/db', () => ({
+  lastVisitedChannelId: () => ({ setValue: vi.fn() }),
+}));
 vi.mock('@tloncorp/shared/store', () => ({
   ...mocks,
   SyncPriority: { High: 1 },
@@ -112,6 +114,7 @@ vi.mock('../automations/useScheduledTasksEntry', () => ({
 }));
 vi.mock('../../ui', () => ({
   Channel: () => null,
+  channelHasPosts: (value: db.Channel) => value.id !== bucket.id,
   ChatOptionsProvider: Passthrough,
   InviteUsersSheet: () => null,
   useIsWindowNarrow: () => mocks.platform.OS !== 'web',
@@ -123,6 +126,12 @@ vi.mock('../../ui/contexts/attachment', () => ({
 
 setupReactTestEnvironment();
 const channel = { id: 'chat/~zod/general', type: 'chat' } as db.Channel;
+const bucket = {
+  id: 'bucket/~zod/files',
+  type: 'buckets',
+  groupId: '~zod/test',
+  currentUserIsMember: false,
+};
 const cached = [{ id: 'cached' }];
 let tree: ReactTestRenderer;
 afterEach(() => {
@@ -180,6 +189,22 @@ function reopen(cachedUnread: null | undefined, platform = 'ios') {
     view: () => ({ ...tree.root.findByType(Channel).props }),
   };
 }
+
+it('lets an unjoined Bucket render its own compatibility notice', () => {
+  mocks.useChannelPosts.mockReturnValue(page([], false));
+  const props = {
+    route: {
+      key: bucket.id,
+      name: 'ChannelRoot',
+      params: { channelId: bucket.id },
+    },
+    navigation,
+  } as unknown as React.ComponentProps<typeof ChannelScreen>;
+  act(() => {
+    tree = create(<ChannelScreen {...props} />);
+  });
+  expect(tree.root.findByType(Channel).props.channel).toEqual(bucket);
+});
 
 it('holds cached iOS posts behind the skeleton until a missing unread snapshot arrives', async () => {
   const { unread, props, view } = reopen(undefined);

@@ -147,7 +147,23 @@ class NotificationService: UNNotificationServiceExtension {
         return notification
     }
 
-    override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
+    override func didReceive(_ request: UNNotificationRequest, withContentHandler deliver: @escaping (UNNotificationContent) -> Void) {
+        let owner = try? LoginStore().read()?.shipName
+        let stillCurrent = {
+            owner != nil && owner == (try? LoginStore().read()?.shipName)
+        }
+        // The fetch or avatar lookup can outlive a login. APNs requires a
+        // visible alert, but never forward another account's content or tap.
+        let contentHandler: (UNNotificationContent) -> Void = { content in
+            guard stillCurrent() else {
+                let fallback = UNMutableNotificationContent()
+                fallback.title = "Sato"
+                fallback.body = "You have a new notification."
+                deliver(fallback)
+                return
+            }
+            deliver(content)
+        }
         self.contentHandler = contentHandler
         bestAttemptContent = (request.content.mutableCopy() as? UNMutableNotificationContent)
       // use the provided timeslice as an opportunity to cache fresh /changes data
@@ -167,6 +183,10 @@ class NotificationService: UNNotificationServiceExtension {
         let parsedNotification = await PushNotificationManager.parseNotificationUserInfo(request.content.userInfo)
           switch parsedNotification {
           case .notify(let uid, let event):
+              guard stillCurrent() else {
+                  contentHandler(request.content)
+                  return
+              }
               var notifContent = bestAttemptContent ?? UNNotificationContent()
               let notification = notifContent.mutableCopy() as! UNMutableNotificationContent
               print("[notifications] badge count \(notifContent.badge ?? NSNumber(0))")

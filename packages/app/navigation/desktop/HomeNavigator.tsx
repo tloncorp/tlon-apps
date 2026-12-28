@@ -5,16 +5,10 @@ import {
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { isEqual } from 'lodash';
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useContext, useEffect, useState } from 'react';
 import type { ViewStyle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
-import {
-  View,
-  XStack,
-  getVariableValue,
-  useTheme,
-  useWindowDimensions,
-} from 'tamagui';
+import { View, XStack, useWindowDimensions } from 'tamagui';
 
 import { ChannelMembersScreen } from '../../features/channels/ChannelMembersScreen';
 import { ChannelMetaScreen } from '../../features/channels/ChannelMetaScreen';
@@ -45,7 +39,6 @@ import { GroupSettingsStack } from '../../navigation/GroupSettingsStack';
 import {
   DESKTOP_WORKSPACE_RAIL_WIDTH,
   DESKTOP_SIDEBAR_WIDTH,
-  DESKTOP_TOPLEVEL_SIDEBAR_WIDTH,
   DESKTOP_WORKSPACE_PANEL_WIDTH,
   useGlobalSearch,
 } from '../../ui';
@@ -63,6 +56,7 @@ import {
   slideWidth,
   usePresentUntilClosed,
 } from './sidebarSlide';
+import { DesktopTitleBarContext, useDesktopSidebarStyle } from './titleBar';
 
 // The narrowest window that leaves the chat a comfortable column between the
 // chat list and the workspace panel.
@@ -80,6 +74,7 @@ type HomeRoute = Parameters<typeof getHomeRouteFocus>[0];
 function useHomeSidebars(reopenedFor: string | null) {
   const fitsBoth =
     useWindowDimensions().width >= BOTH_SIDEBARS_MIN_WINDOW_WIDTH;
+  const isHidden = useContext(DesktopTitleBarContext)?.sidebarVisible === false;
 
   return useCallback(
     (route: HomeRoute) => {
@@ -93,19 +88,20 @@ function useHomeSidebars(reopenedFor: string | null) {
         showsList,
         listWidth,
         showsPanel,
-        width: listWidth + (showsPanel ? DESKTOP_WORKSPACE_PANEL_WIDTH : 0),
+        width:
+          (isHidden ? 0 : listWidth) +
+          (showsPanel ? DESKTOP_WORKSPACE_PANEL_WIDTH : 0),
       };
     },
-    [fitsBoth, reopenedFor]
+    [fitsBoth, isHidden, reopenedFor]
   );
 }
 
 const HomeDrawer = createDrawerNavigator<HomeDrawerParamList>();
 
 export const HomeNavigator = () => {
-  const theme = useTheme();
+  const drawerStyle = useDesktopSidebarStyle();
   const { setLastOpenTab } = useGlobalSearch();
-  const backgroundColor = getVariableValue(theme.background);
   const slideMs = useReducedMotion() ? 0 : SIDEBAR_SLIDE_MS;
   // The workspace the list was reopened over. Opening a workspace closes the
   // list, so it is open only for the one it was asked for in.
@@ -145,8 +141,8 @@ export const HomeNavigator = () => {
           drawerType: 'permanent',
           headerShown: false,
           drawerStyle: {
+            ...drawerStyle,
             width: getSidebars(route).listWidth,
-            backgroundColor,
             // HomeSidebar draws it, and reaches past the drawer on hover.
             borderRightWidth: 0,
             ...slideStyle(
@@ -157,9 +153,7 @@ export const HomeNavigator = () => {
         };
       }}
       screenLayout={({ route, children }) => (
-        <DesktopSidebarsWidthProvider
-          value={DESKTOP_TOPLEVEL_SIDEBAR_WIDTH + getSidebars(route).width}
-        >
+        <DesktopSidebarsWidthProvider value={getSidebars(route).width}>
           {children}
         </DesktopSidebarsWidthProvider>
       )}

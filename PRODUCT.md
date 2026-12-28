@@ -31,9 +31,9 @@ Everyone has their own bot, and it runs on a computer that's theirs. Other produ
 ## Operating Context
 
 - **Phone (iOS, Android):** the bottom tabs are Bot, Workspaces, Activity, and Settings. On a fresh start, hosted accounts with a bot open on the Bot tab and everyone else on Workspaces. Within a day of last use, the app reopens the screen the user left instead. iOS uses native SwiftUI controls, the native tab bar, and Liquid Glass where available. Android uses Compose-backed sheets and settings lists. The phone relies on press-and-hold menus, swipes, and pull to refresh.
-- **Desktop app (Electron) and web:** a left icon rail (Home, Messages, Activity, Contacts, invite, Settings, search), a sidebar list, and a main pane. A wide window has no Bot tab, so the bot's chat is an ordinary DM. Bot settings open a web page at tlon.network/tlonbot. Below 768px wide, the window switches to the phone layout.
+- **Desktop app (Tauri) and web:** a left icon rail (Home, Messages, Activity, Contacts, invite, Settings, search), a sidebar list, and a main pane. A wide window has no Bot tab, so the bot's chat is an ordinary DM. Bot settings open a web page at tlon.network/tlonbot. Below 768px wide, the window switches to the phone layout. The desktop app also offers `Log out` in Settings.
 - **Separate navigation trees, chosen by window width.** Phones, and desktop or web windows under 768px, use `RootStack`; wider windows use `TopLevelDrawer`. A screen that exists in both usually needs work in both.
-- **Phone-only features:** first-run bot onboarding, the bot settings screens, camera and voice memos, address-book sync, push notifications while the app is closed, `Manage Tlon account`, and `Log out`.
+- **Phone-only features:** first-run bot onboarding, the bot settings screens, camera and voice memos, address-book sync, push notifications while the app is closed, and `Manage Tlon account`.
 - **Hosted and self-hosted accounts see different things.** The Bot tab, bot settings, `New Workspace` with a bot, and the Tlon Support DM all depend on a hosted bot.
 - **Node states the app must handle:** waking up, needs repair, needs an update, offline, and session expired.
 - **Bots in conversation:** the Bot badge, a "working on a reply" indicator, approval cards and buttons in chat, reply ratings, and Context Lens for inspecting a bot's past runs.

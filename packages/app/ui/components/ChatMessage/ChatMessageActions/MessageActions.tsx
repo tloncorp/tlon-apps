@@ -10,6 +10,7 @@ import { useCallback, useMemo } from 'react';
 import { Alert, Platform } from 'react-native';
 import { isWeb } from 'tamagui';
 
+import { confirmWeb } from '../../../../platform/confirmWeb';
 import { useCurrentUserId } from '../../../contexts/appDataContext';
 import { useAttachmentContext } from '../../../contexts/attachment';
 import {
@@ -45,7 +46,7 @@ const ENABLE_COPY_JSON = __DEV__;
 
 type DraftTextTarget = Pick<
   DraftInputContext,
-  'getDraft' | 'startDraft' | 'storeDraft'
+  'focusInput' | 'getDraft' | 'startDraft' | 'storeDraft'
 >;
 
 type RunAfterDismiss = (action: () => void) => void;
@@ -331,6 +332,7 @@ export function useMessageActionModel({
         addAttachment,
         draftTextTarget: draftInputContext
           ? {
+              focusInput: draftInputContext.focusInput,
               getDraft: draftInputContext.getDraft,
               startDraft: draftInputContext.startDraft,
               storeDraft: draftInputContext.storeDraft,
@@ -388,9 +390,7 @@ function confirmDeleteAction(postTerm: string, onConfirm: () => void) {
   const message = 'This action cannot be undone.';
 
   if (isWeb) {
-    if (window.confirm(`${title}\n\n${message}`)) {
-      onConfirm();
-    }
+    confirmWeb(`${title}\n\n${message}`, onConfirm);
     return;
   }
 
@@ -464,6 +464,7 @@ export async function handleAction({
       } else {
         // For other channel types, use reference attachment
         addAttachment({ type: 'reference', reference, path });
+        draftTextTarget?.focusInput?.();
       }
       break;
     case 'replyToComment':

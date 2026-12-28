@@ -6,5 +6,7 @@ export const useLivePost = (initialPost: db.Post): db.Post => {
     { id: initialPost.id },
     initialPost
   );
-  return updatedPost ?? initialPost;
+  return updatedPost?.channelId === initialPost.channelId
+    ? updatedPost
+    : initialPost;
 };

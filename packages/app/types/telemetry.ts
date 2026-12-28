@@ -11,5 +11,5 @@ export interface TelemetryClient {
     eventId: string;
     properties?: Record<string, unknown>;
   }) => Promise<void>;
-  captureAppActive: (platform?: 'web' | 'mobile' | 'electron') => void;
+  captureAppActive: (platform?: 'web' | 'mobile' | 'desktop') => void;
 }

@@ -50,6 +50,12 @@ export interface DraftInputHandle {
   startDraft?: (mode?: 'text' | 'link') => void;
 
   /**
+   * Focus the text box without reloading the saved draft, which could replace
+   * text the user has already entered.
+   */
+  focusInput?: () => void;
+
+  /**
    * @deprecated
    * We are using this to implement a weird navigation pattern where we present
    * draft input in a modal-like presentation, and reuse the container screen's
@@ -70,6 +76,7 @@ export interface DraftInputContext {
   configuration?: Record<string, JSONValue>;
   draftInputRef?: React.Ref<DraftInputHandle>;
   editingPost?: db.Post;
+  focusInput?: DraftInputHandle['focusInput'];
   getDraft: (draftType?: GalleryDraftType) => Promise<JSONContent | null>;
   group: db.Group | null;
 

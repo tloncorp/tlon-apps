@@ -1000,6 +1000,10 @@ function SinglePostView({
     replyDraftInputRef.current?.startDraft?.(mode);
   }, []);
 
+  const focusReplyInput = useCallback(() => {
+    replyDraftInputRef.current?.focusInput?.();
+  }, []);
+
   const canRenderReplyInput =
     negotiationMatch &&
     canWrite &&
@@ -1025,6 +1029,7 @@ function SinglePostView({
       clearDraft,
       draftInputRef: replyDraftInputRef,
       editingPost,
+      focusInput: focusReplyInput,
       getDraft,
       group,
       sendPostFromDraft: sendFromThreadComposer,
@@ -1040,6 +1045,7 @@ function SinglePostView({
       channel,
       clearDraft,
       editingPost,
+      focusReplyInput,
       getDraft,
       group,
       sendFromThreadComposer,

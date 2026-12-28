@@ -29,6 +29,7 @@ export function ChannelPanelRow({
   const title = isMainChat ? 'Home' : channelTitle;
   const {
     open,
+    contextMenu,
     containerRef,
     showMenu,
     onEscapeKeyDown,
@@ -77,6 +78,7 @@ export function ChannelPanelRow({
             onEscapeKeyDown={onEscapeKeyDown}
             triggerLabel={`Actions for ${title}`}
             open={open}
+            contextMenu={contextMenu}
             onOpenChange={handleOpenChange}
             chat={{ type: 'channel', id: channel.id }}
           />

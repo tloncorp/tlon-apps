@@ -1,5 +1,5 @@
 // Notification title/body copy, shared by the browser (`useBrowserNotifications`)
-// and Electron (`useDesktopNotifications`) surfaces. Mobile push copy lives in
+// and desktop (`useDesktopNotifications`) surfaces. Mobile push copy lives in
 // `packages/scripts/src/index.ts` instead, because the native extensions run it
 // as a standalone JS bundle and cannot import from this package.
 

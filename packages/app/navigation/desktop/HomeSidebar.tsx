@@ -3,7 +3,15 @@ import { AnalyticsEvent, createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
 import { HEADER_HEIGHT, Text } from '@tloncorp/ui';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import type { TamaguiWebElement } from 'tamagui';
 
@@ -11,10 +19,7 @@ import { TLON_EMPLOYEE_GROUP } from '../../constants';
 import { ChatList } from '../../features/chat-list/ChatList';
 import { ChatListFilterTabs } from '../../features/chat-list/ChatListFilterTabs';
 import { WorkspaceRail } from '../../features/chat-list/WorkspaceRail';
-import {
-  CreateChatSheet,
-  CreateChatSheetMethods,
-} from '../../features/top/CreateChatSheet';
+import { CreateChatSheet } from '../../features/top/CreateChatSheet';
 import {
   getGroupInviteSheetState,
   isGroupInviteReady,
@@ -51,6 +56,7 @@ import {
   slideWidth,
   usePresentUntilClosed,
 } from './sidebarSlide';
+import { DesktopTitleBarContext } from './titleBar';
 
 const logger = createDevLogger('HomeSidebar', false);
 
@@ -191,12 +197,12 @@ export const HomeSidebar = memo(
     const { navigateToGroup, navigateToChannel } = useRootNavigation();
 
     const [isHovered, setIsHovered] = useState(false);
+    const titleBar = useContext(DesktopTitleBarContext);
     // Hovering the rail's button slides the list out over the workspace;
     // pressing it makes room for the list instead.
     const isPeeking = isHovered && !showsList;
     const isListOut = showsList || isPeeking;
     const createChatButton = useRef<TamaguiWebElement>(null);
-    const createChatSheetRef = useRef<CreateChatSheetMethods | null>(null);
     const onPressChat = useCallback(
       async (item: db.Chat) => {
         if (!item.isPending) {
@@ -294,7 +300,10 @@ export const HomeSidebar = memo(
     });
 
     const isFocused = useIsFocused();
-    useMarkInvitesRead({ displayData, isVisible: isFocused && isListOut });
+    useMarkInvitesRead({
+      displayData,
+      isVisible: isFocused && isListOut && titleBar?.sidebarVisible !== false,
+    });
 
     // The rail has no filter tabs to show why a workspace is missing.
     const railData = useFilteredChats({
@@ -361,24 +370,25 @@ export const HomeSidebar = memo(
                       showSubtitle={true}
                       testID="HomeSidebarHeader"
                       rightControls={
-                        <>
-                          <ScreenHeader.IconButton
-                            testID="HomeSearchTrigger"
-                            aria-label="Search chats"
-                            type="Search"
-                            onPress={handleSearch}
-                          />
-                          <CreateChatSheet
-                            ref={createChatSheetRef}
-                            trigger={
-                              <ScreenHeader.IconButton
-                                ref={createChatButton}
-                                type="Add"
-                                aria-label="Start a conversation"
-                              />
-                            }
-                          />
-                        </>
+                        !titleBar && (
+                          <>
+                            <ScreenHeader.IconButton
+                              testID="HomeSearchTrigger"
+                              aria-label="Search chats"
+                              type="Search"
+                              onPress={handleSearch}
+                            />
+                            <CreateChatSheet
+                              trigger={
+                                <ScreenHeader.IconButton
+                                  ref={createChatButton}
+                                  type="Add"
+                                  aria-label="Start a conversation"
+                                />
+                              }
+                            />
+                          </>
+                        )
                       }
                     />
                     <View flex={1}>
@@ -417,7 +427,11 @@ export const HomeSidebar = memo(
                       )}
                     </View>
                     <MobileAppPromoBanner
-                      onDismiss={() => createChatButton.current?.focus()}
+                      onDismiss={() =>
+                        (
+                          titleBar?.createChatButton ?? createChatButton
+                        ).current?.focus()
+                      }
                     />
                   </>
                 ) : null}

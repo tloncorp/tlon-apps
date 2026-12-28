@@ -138,7 +138,7 @@ const RailIcon = memo(function RailIcon({
 }) {
   const { group } = chat;
   const title = useGroupTitle(group, useContact(group.hostUserId)) ?? '';
-  const { containerRef, open, onEscapeKeyDown, handleOpenChange } =
+  const { containerRef, open, contextMenu, onEscapeKeyDown, handleOpenChange } =
     useChatRowMenu(group.id, 'group', chat.isPending);
   const handlePress = useCallback(() => onPress(chat), [chat, onPress]);
   const { count, notify } = getWorkspaceUnread(
@@ -185,6 +185,7 @@ const RailIcon = memo(function RailIcon({
             onEscapeKeyDown={onEscapeKeyDown}
             triggerLabel={`Actions for ${title}`}
             open={open}
+            contextMenu={contextMenu}
             onOpenChange={handleOpenChange}
             chat={{ type: 'group', id: group.id }}
           />

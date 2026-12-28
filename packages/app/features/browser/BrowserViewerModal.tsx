@@ -1,3 +1,4 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { browserCardKey } from './browserCardKey';
 import { createDevLogger } from '@tloncorp/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -27,6 +28,7 @@ export function BrowserViewerModal({
 }: BrowserViewerModalProps) {
   const { width, height } = useWindowDimensions();
   const [url, setUrl] = useState(() => trustedBrowserViewerUrl(viewerUrl));
+  const [frameUrl, setFrameUrl] = useState<string>();
   const retryRequest = useRef<AbortController | null>(null);
   useEffect(() => () => retryRequest.current?.abort(), []);
   const cache = browserPreviewCache.useValue();
@@ -36,6 +38,25 @@ export function BrowserViewerModal({
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const frame = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    // WebKit checks iframe navigations against the desktop navigation policy.
+    invoke('set_viewer', { url })
+      .then(() => {
+        if (active) setFrameUrl(url);
+      })
+      .catch(() => {
+        logger.trackError('Failed to register browser viewer');
+        if (active) setFailure('unavailable');
+      });
+    return () => {
+      active = false;
+      invoke('set_viewer', { url: null }).catch(() => {
+        logger.trackError('Failed to unregister browser viewer');
+      });
+    };
+  }, [url]);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const closeSupported = useRef(false);
@@ -235,27 +256,29 @@ export function BrowserViewerModal({
                   />
                 </YStack>
               )}
-              <iframe
-                key={attempt}
-                onError={() => {
-                  setFailure('unavailable');
-                  setLoading(false);
-                }}
-                ref={frame}
-                onLoad={() => {
-                  setLoading(false);
-                  closeSupported.current = false;
-                  frame.current?.contentWindow?.postMessage(
-                    { type: 'tlon.browser.status' },
-                    origin
-                  );
-                }}
-                title="Live browser"
-                src={url}
-                allow="autoplay; clipboard-read; clipboard-write"
-                referrerPolicy="no-referrer"
-                style={{ flex: 1, minHeight: 0, width: '100%', border: 0 }}
-              />
+              {(!isTauri() || frameUrl === url) && (
+                <iframe
+                  key={attempt}
+                  onError={() => {
+                    setFailure('unavailable');
+                    setLoading(false);
+                  }}
+                  ref={frame}
+                  onLoad={() => {
+                    setLoading(false);
+                    closeSupported.current = false;
+                    frame.current?.contentWindow?.postMessage(
+                      { type: 'tlon.browser.status' },
+                      origin
+                    );
+                  }}
+                  title="Live browser"
+                  src={url}
+                  allow="autoplay; clipboard-read; clipboard-write"
+                  referrerPolicy="no-referrer"
+                  style={{ flex: 1, minHeight: 0, width: '100%', border: 0 }}
+                />
+              )}
             </>
           )}
         </Dialog.Content>

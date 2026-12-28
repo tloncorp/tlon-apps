@@ -5,6 +5,21 @@ export function getGroupHost(groupId: string) {
   return groupId.split('/')[0];
 }
 
+// A cached channel and its posts can outlive read access. The joined
+// channels from useGroup already account for the host and admin roles.
+export function hasGroupChannelAccess(
+  group: db.Group | null | undefined,
+  channel: db.Channel
+): boolean {
+  if (!group?.currentUserIsMember) return false;
+  // A channel link can open a preview before membership syncs. Only
+  // unrestricted previews are readable without a confirmed role.
+  if (channel.currentUserIsMember == null && !channel.readerRoles?.length) {
+    return true;
+  }
+  return !!group.channels?.some((joined) => joined.id === channel.id);
+}
+
 export function groupChannelsBySection(
   channels: db.Channel[],
   navSections: db.GroupNavSection[]

@@ -31,6 +31,16 @@ object NotificationMessagesCache {
     private const val MAX_CACHED_CONVERSATION_LENGTH = 15
     private val cache = HashMap<String, Array<NotificationCompat.MessagingStyle.Message>>()
 
+    // Serialize posting with logout so a late preview cannot refill the cache
+    // or post another notification after clearUrbit dismissed the tray.
+    @Synchronized
+    fun withCurrentAccount(owner: String, action: () -> Unit) {
+        if (SecureStorage.getString(SecureStorage.SHIP_NAME_KEY) == owner) action()
+    }
+
+    @Synchronized
+    fun clear() = cache.clear()
+
     fun getCachedConversation(groupingKey: String): Array<NotificationCompat.MessagingStyle.Message> =
         cache[groupingKey] ?: emptyArray()
 
@@ -56,10 +66,12 @@ object NotificationMessagesCache {
         cache[preview.groupingKey] = nextCachedList
     }
 
+    @Synchronized
     fun clearConversation(groupingKey: String) {
         cache.remove(groupingKey)
     }
 
+    @Synchronized
     fun removeMessageWithId(id: String) {
         cache.forEach { (groupingKey, messages) ->
             val filteredMessages = messages.filter { message ->
@@ -72,6 +84,7 @@ object NotificationMessagesCache {
         }
     }
 
+    @Synchronized
     fun removeMessagesOlderThan(grouping: String, id: String) {
         val messages = cache[grouping]
         if (messages == null) {
@@ -108,7 +121,7 @@ private fun getNotificationId(identifier: String): Int {
     }
 }
 
-suspend fun processNotification(context: Context, uid: String, id: String) {
+private suspend fun processNotification(context: Context, uid: String, id: String, owner: String) {
     val api = TalkApi(context)
     var activityEvent: JSONObject? = null
 
@@ -153,8 +166,10 @@ suspend fun processNotification(context: Context, uid: String, id: String) {
         extras.putString("uid", uid)
         extras.putString("activityEventJsonString", activityEventJSON)
 
-        showRichNotification(context, uid, preview, extras)
-        NotificationLogger.logDelivery(mapOf("uid" to uid, "message" to "Rich notification delivered successfully"))
+        NotificationMessagesCache.withCurrentAccount(owner) {
+            showRichNotification(context, uid, preview, extras)
+            NotificationLogger.logDelivery(mapOf("uid" to uid, "message" to "Rich notification delivered successfully"))
+        }
     } catch (e: Exception) {
         throw RichNotificationDisplayFailed(uid, activityEventJSON, e);
     }
@@ -330,8 +345,8 @@ fun NotificationCompat.Builder.buildMessagingTappable(context: Context, id: Int,
     return builder
 }
 
-fun processNotificationBlocking(context: Context, uid: String, id: String) =
-    runBlocking { processNotification(context, uid, id) }
+fun processNotificationBlocking(context: Context, uid: String, id: String, owner: String) =
+    runBlocking { processNotification(context, uid, id, owner) }
 
 /**
  * Constructed only through the subclasses below: `message` and `uid` are both

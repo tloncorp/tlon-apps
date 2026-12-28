@@ -8,6 +8,7 @@ import {
   Attachment,
   createDevLogger,
   extractContentTypesFromPost,
+  isGalleryPostTooLarge,
   markdownToStory,
   storyToContent,
   storyToMarkdown,
@@ -52,6 +53,7 @@ import {
   TlonEditorBridge,
   ToolbarItem,
 } from './MessageInput/toolbarActions';
+import { galleryPostSizeWarning } from './draftInputs/galleryPost';
 
 const logger = createDevLogger('BigInput', false);
 
@@ -376,6 +378,11 @@ export function BigInput({
     };
 
     try {
+      if (isGalleryPostTooLarge(draft, editingPost)) {
+        showToast(galleryPostSizeWarning);
+        return;
+      }
+
       // Store the channel type for later use after async operations
       const currentChannelType = channelType;
       const isGalleryText = currentChannelType === 'gallery';

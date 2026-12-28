@@ -749,7 +749,7 @@ The SQLite proxy in `patches/drizzle-orm@0.39.3.patch` emits fixed, nonnegative
 safe integer limits as SQL literals. Rebinding a LIMIT parameter makes the web
 worker's SQLite recompile prepared reads, including each nested one-to-one
 relation with a fixed limit of one. Placeholders still use bound parameters.
-This applies only to the proxy used by web and Electron.
+This applies only to the proxy used by web and desktop.
 
 This is a local optimization with no upstream PR. Remove the proxy dialect
 override when Drizzle emits fixed limits itself or SQLite stops recompiling

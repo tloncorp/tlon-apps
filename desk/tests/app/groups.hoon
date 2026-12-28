@@ -67,6 +67,18 @@
       [%gx ship=@ %groups now=@ %~.~ %negotiate %status ship=@ agent=@ %noun ~]
     `!>(%match)
   ==
+::  +clash-scry-gate: like +my-scry-gate, but .who is a known version mismatch
+::
+++  clash-scry-gate
+  |=  who=ship
+  |=  =path
+  ^-  (unit vase)
+  =/  =(pole knot)  path
+  ?.  ?=([%gx @ %groups @ %~.~ %negotiate %status ship=@ @ %noun ~] pole)
+    (my-scry-gate path)
+  ?.  =(ship.pole (scot %p who))
+    (my-scry-gate path)
+  `!>(%clash)
 ++  do-groups-init
   =/  m  (mare ,(list card))
   ^-  form:m
@@ -870,6 +882,99 @@
     ==
   ::  verify records on the invited list
   ::
+  ;<  peek=cage  bind:m
+    (got-peek /x/v3/groups/(scot %p p:my-flag)/[q:my-flag])
+  =+  group=!<(group:g q.peek)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((~(get by invited.admissions.group) ~fun))
+    !>(~)
+  (pure:m ~)
+::  +test-invites-deleted-token-clash: no revocation for a mismatching ship
+::
+::  lib negotiate crashes on a poke to a ship we know mismatches. were we
+::  to send the revocation, the update would fail, the subscription would
+::  close, and we would be stuck on the same update on every retry.
+::
+++  test-invites-deleted-token-clash
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  do-groups-init
+  ;<  *  bind:m  do-join-group
+  ;<  ~  bind:m  (jab-bowl |=(=bowl bowl(src ~dev)))
+  ;<  =bowl:gall  bind:m  get-bowl
+  ;<  *  bind:m
+    =/  =update:g
+      [now.bowl %entry %privacy %private]
+    (do-agent (weld go-area /updates) [~zod my-agent] %fact group-update+!>(update))
+  ::  invite ~fun to a private group
+  ::
+  ;<  *  bind:m  ((do-as ~dev) (do-a-groups [%invite my-flag (sy ~fun ~) ~ ~]))
+  ;<  *  bind:m
+    =/  =update:g
+      [now.bowl %entry %token %add 0v123 [personal+~fun (add now.bowl ~d365) ~]]
+    (do-agent (weld go-area /updates) [~zod my-agent] %fact group-update+!>(update))
+  ;<  *  bind:m
+    (do-agent (weld go-area /invite/~fun/token) [~zod my-agent] %fact group-token+!>(`0v123))
+  ;<  *  bind:m
+    (do-agent (weld go-area /invite/~fun/token) [~zod my-agent] %kick ~)
+  ::  ~fun becomes a known mismatch
+  ::
+  ;<  ~  bind:m  (set-scry-gate (clash-scry-gate ~fun))
+  ::  token is deleted. the record is dropped, but ~fun is not poked.
+  ::
+  ;<  =bowl:gall  bind:m  get-bowl
+  ;<  caz=(list card)  bind:m
+    =/  =update:g
+      [now.bowl %entry %token %del 0v123]
+    (do-agent (weld go-area /updates) [~zod my-agent] %fact group-update+!>(update))
+  ;<  ~  bind:m
+    %+  ex-cards-r-groups  caz
+    :~  |+[my-flag [%entry %token %del 0v123]]
+    ==
+  ;<  peek=cage  bind:m
+    (got-peek /x/v3/groups/(scot %p p:my-flag)/[q:my-flag])
+  =+  group=!<(group:g q.peek)
+  ;<  ~  bind:m  (ex-equal !>(invited.admissions.group) !>(~))
+  (pure:m ~)
+::  +test-invites-banned-clash: no revocation for a banned mismatching ship
+::
+++  test-invites-banned-clash
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  do-groups-init
+  ;<  *  bind:m  do-join-group
+  ;<  ~  bind:m  (jab-bowl |=(=bowl bowl(src ~dev)))
+  ;<  =bowl:gall  bind:m  get-bowl
+  ;<  *  bind:m
+    =/  =update:g
+      [now.bowl %entry %privacy %private]
+    (do-agent (weld go-area /updates) [~zod my-agent] %fact group-update+!>(update))
+  ::  invite ~fun to a private group
+  ::
+  ;<  *  bind:m  ((do-as ~dev) (do-a-groups [%invite my-flag (sy ~fun ~) ~ ~]))
+  ;<  *  bind:m
+    =/  =update:g
+      [now.bowl %entry %token %add 0v123 [personal+~fun (add now.bowl ~d365) ~]]
+    (do-agent (weld go-area /updates) [~zod my-agent] %fact group-update+!>(update))
+  ;<  *  bind:m
+    (do-agent (weld go-area /invite/~fun/token) [~zod my-agent] %fact group-token+!>(`0v123))
+  ;<  *  bind:m
+    (do-agent (weld go-area /invite/~fun/token) [~zod my-agent] %kick ~)
+  ::  ~fun becomes a known mismatch
+  ::
+  ;<  ~  bind:m  (set-scry-gate (clash-scry-gate ~fun))
+  ::  ban ~fun. the personal token is deleted, but ~fun is not poked.
+  ::
+  ;<  =bowl:gall  bind:m  get-bowl
+  ;<  caz=(list card)  bind:m
+    =/  =update:g
+      [now.bowl %entry %ban %add-ships (sy ~fun ~)]
+    (do-agent (weld go-area /updates) [~zod my-agent] %fact group-update+!>(update))
+  ;<  ~  bind:m
+    %+  ex-cards-r-groups  caz
+    :~  |+[my-flag [%entry %ban %add-ships (sy ~fun ~)]]
+        &+(ex-c-group %entry %token %del 0v123)
+    ==
   ;<  peek=cage  bind:m
     (got-peek /x/v3/groups/(scot %p p:my-flag)/[q:my-flag])
   =+  group=!<(group:g q.peek)

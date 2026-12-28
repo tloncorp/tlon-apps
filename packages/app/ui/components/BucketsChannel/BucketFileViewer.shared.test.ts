@@ -398,7 +398,7 @@ describe('htmlPreviewTitle', () => {
     expect(htmlPreviewTitle(html)).toBe(expected);
   });
 
-  // Where no script runs, as under Electron, a noscript holds markup.
+  // Where no script runs, as in the desktop app, a noscript holds markup.
   it('reads a title in noscript in a frame without scripts', () => {
     expect(
       htmlPreviewTitle('<noscript><title>Offline</title></noscript>', {
@@ -438,7 +438,7 @@ describe('bucketFileViewerHeading', () => {
 
 describe('htmlPreviewSandboxes', () => {
   // Never the app's origin, forms, dialogs or the top. The file's frame opens
-  // no window, which it could with no tap; under Electron, where web security
+  // no window, which it could with no tap; in the desktop app, where web security
   // is off, neither frame runs a script.
   it('grants scripts or popups by mode, and nothing more', () => {
     const scripted = {
@@ -971,7 +971,7 @@ describe('htmlPreviewDocument', () => {
   });
 });
 
-// Under Electron no script runs in the frame, so the markup itself aims every
+// In the desktop app no script runs in the frame, so the markup itself aims every
 // link at _blank, and a popup escaping the sandbox may carry only a web, mail
 // or phone address, computed here.
 describe('htmlPreviewDocument without scripts', () => {
@@ -1013,7 +1013,7 @@ describe('htmlPreviewDocument without scripts', () => {
     ['<base href="/docs/"><a href="/~/logout">x</a>', '<a target="_blank">x</a>'],
     ['<template><base href="https://t.example/"></template><a href="help.html">x</a>', '<a target="_blank">x</a>'],
     [`<head><meta http-equiv="Content-Security-Policy" content="base-uri 'none'"></head><base href="https://t.example/"><a href="help.html">x</a>`, '<a target="_blank">x</a>'],
-    // Electron's Chromium matches 'self' against the app's own file: origin,
+    // Chromium matches 'self' against the app's local origin,
     // which no web base shares.
     [`<head><meta http-equiv="Content-Security-Policy" content="base-uri 'self'"></head><base href="https://t.example/"><a href="help.html">x</a>`, '<a target="_blank">x</a>'],
     [`<head><meta http-equiv="Content-Security-Policy" content="base-uri 'self' https:"></head><base href="https://t.example/"><a href="help.html">x</a>`, '<a target="_blank" href="https://t.example/help.html">x</a>'],
@@ -1023,7 +1023,7 @@ describe('htmlPreviewDocument without scripts', () => {
     ['<div><template shadowrootmode="open"><a href="tlon://open" target="_self">x</a></template></div>', '<a target="_blank">x</a>'],
     ['<svg><base href="https://t.example/"/></svg><a href="help.html">x</a>', '<a target="_blank">x</a>'],
     ['<math><base href="https://t.example/"></base></math><a href="help.html">x</a>', '<a target="_blank">x</a>'],
-    // Electron's parser, like WebKit's, drops a base inside a select.
+    // The desktop webview's parser, like WebKit's, drops a base inside a select.
     ['<select><base href="https://t.example/"></select><a href="help.html">x</a>', '<a target="_blank">x</a>'],
     // An input closes the select, so a base after it is the document's.
     ['<select><input><base href="https://t.example/"><a href="help.html">x</a>', '<a target="_blank" href="https://t.example/help.html">x</a>'],
