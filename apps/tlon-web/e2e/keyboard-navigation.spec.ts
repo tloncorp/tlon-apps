@@ -163,11 +163,17 @@ test('a gallery editor and post menu keep their names and focus', async ({
   const editor = page
     .frameLocator('iframe[title="Message editor"]')
     .getByRole('textbox', { name: 'Message' });
-  await editor.getByRole('paragraph').fill('Review this design');
   await expect(editor).toHaveAttribute('aria-multiline', 'true');
+  await expect(editor).toBeFocused();
+  const text = 'Review this design';
+  await page.keyboard.type(text);
+  await expect(editor).toHaveText(text);
   const post = page.getByRole('button', { name: 'Post', exact: true });
   await expect(post).toBeEnabled();
   await post.press('Enter');
+  await expect(page.getByTestId('GalleryPostContentPreview')).toContainText(
+    text
+  );
   const menu = page.getByRole('button', { name: 'Gallery post actions' });
   await menu.press('Space');
   await expect(

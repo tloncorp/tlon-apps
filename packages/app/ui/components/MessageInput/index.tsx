@@ -256,21 +256,21 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
             setHasSetInitialContent(true);
             return;
           }
+          let cancelled = false;
           getDraft(draftType).then((draft) => {
-            if (!editingPost && draft) {
-              messageInputLogger.log(
-                'Not editing and we have draft content',
-                draft
-              );
-              editorWithJsonContent.setContent(draft);
-              setEditorIsEmpty(false);
-              messageInputLogger.log(
-                'set has set initial content, not editing'
-              );
+            if (cancelled) return;
+            if (!editingPost) {
+              if (draft) {
+                editorWithJsonContent.setContent(draft);
+                setEditorIsEmpty(false);
+              }
+              // An empty draft completes initialization too. Otherwise every
+              // editor update can restore an earlier copy of the text being typed.
               setHasSetInitialContent(true);
+              return;
             }
 
-            if (editingPost && editingPost.content) {
+            if (editingPost.content) {
               messageInputLogger.log('Editing post', editingPost.content);
               const { story, attachments, isEmpty } = hydrateEditPost(
                 editingPost,
@@ -302,7 +302,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
               setHasSetInitialContent(true);
             }
 
-            if (editingPost?.image) {
+            if (editingPost.image) {
               addAttachment({
                 type: 'image',
                 file: {
@@ -313,12 +313,16 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
               });
             }
           });
+          return () => {
+            cancelled = true;
+          };
         } catch (e) {
           messageInputLogger.error('Error getting draft', e);
         }
       }
     }, [
-      editor,
+      editorWithJsonContent,
+      attachments.length,
       getDraft,
       draftType,
       hasSetInitialContent,
@@ -402,6 +406,8 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
       if (!editor) return;
 
       editor._onContentUpdate = async () => {
+        // Keep edits made while the initial draft read is still pending.
+        setHasSetInitialContent(true);
         messageInputLogger.log(
           'Content updated, update draft and check for mention text'
         );
