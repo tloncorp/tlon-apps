@@ -7,6 +7,7 @@ import {
   getChatMember,
   getGroupInvites,
   getGroupPreviews,
+  insertMembers,
 } from '../db/queries';
 import { batchEffects } from '../db/query';
 import * as schema from '../db/schema';
@@ -123,6 +124,41 @@ test('absence confirms a timed-out revoke, never an invite still being issued', 
   await revokeGroupMemberInvite(groupId, '~ten');
   expect(revoke).toHaveBeenCalledTimes(1);
   expect(await getGroupInvites(groupId)).toHaveLength(0);
+});
+
+test('a second device can clear a revoked invitation but not a fresh re-invite', async () => {
+  await insertGroup(null);
+  vi.spyOn(api, 'getCurrentUserId').mockReturnValue('~zod');
+  vi.spyOn(api, 'inviteGroupMembers').mockResolvedValue(1);
+  vi.spyOn(api, 'getPersonalInviteToken').mockResolvedValue(undefined);
+  const member = { chatId: groupId, contactId: '~ten' };
+  const issued = {
+    ...member,
+    membershipType: 'group' as const,
+    status: 'invited' as const,
+    joinedAt: 0,
+  };
+  await insertMembers({ members: [issued] });
+  await revokeGroupMemberInvite(groupId, '~ten');
+  expect(await getChatMember(member)).toBeNull();
+  await insertMembers({ members: [issued] });
+  await inviteGroupMembers({ groupId, contactIds: ['~ten'] });
+  expect(await revokeGroupMemberInvite(groupId, '~ten')).toBe('failed');
+  expect((await getChatMember(member))?.status).toBe('invited');
+});
+
+test('reopening the sheet while revocation is in flight sends one delete', async () => {
+  await insertGroup(null);
+  vi.spyOn(api, 'getCurrentUserId').mockReturnValue('~zod');
+  vi.spyOn(api, 'getPersonalInviteToken').mockResolvedValue('0v1');
+  const revoke = vi
+    .spyOn(api, 'revokePersonalGroupInvite')
+    .mockResolvedValue(undefined);
+  await Promise.all([
+    revokeGroupMemberInvite(groupId, '~ten'),
+    revokeGroupMemberInvite(groupId, '~ten'),
+  ]);
+  expect(revoke).toHaveBeenCalledTimes(1);
 });
 
 test('a tokenless invitation stays visible with a specific warning', async () => {

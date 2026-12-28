@@ -3278,6 +3278,8 @@ export const addChatMembers = createWriteQuery(
           target: [$chatMembers.chatId, $chatMembers.contactId],
           set: {
             status: joinStatus as 'invited' | 'joined',
+            // A re-invite is an optimistic send again until it appears on the ship.
+            ...(joinStatus === 'invited' ? { joinedAt: null } : {}),
           },
         });
     });

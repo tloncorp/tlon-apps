@@ -287,7 +287,7 @@ export async function rescindGroupInvitationRequest(group: db.Group) {
 // recipient only for this session and only until the next invitation.
 const pendingRevokes = new Map<
   string,
-  { groupId: string; contactId: string; token?: string }
+  { groupId: string; contactId: string; token?: string; timedOut: boolean }
 >();
 api.onClientSessionChange(() => pendingRevokes.clear());
 
@@ -372,9 +372,15 @@ export async function revokeGroupMemberInvite(
   contactId: string
 ) {
   const key = revokeKey(groupId, contactId);
-  const attempt = { groupId, contactId, token: pendingRevokes.get(key)?.token };
+  const previous = pendingRevokes.get(key);
+  if (previous && !previous.timedOut) return;
+  const attempt = {
+    groupId,
+    contactId,
+    token: previous?.token,
+    timedOut: false,
+  };
   pendingRevokes.set(key, attempt);
-  let awaitingConfirmation = false;
   const generation = getClientGeneration();
   const current = () =>
     pendingRevokes.get(key) === attempt && generation === getClientGeneration();
@@ -387,25 +393,28 @@ export async function revokeGroupMemberInvite(
       if (token === null) return 'unsupported' as const;
       if (token) {
         attempt.token = token;
-        awaitingConfirmation = true;
-        // The groups subscription clears the invitation on confirmation.
         await api.revokePersonalGroupInvite(groupId, token);
-        return;
+      } else if (!attempt.token) {
+        // Another device may have revoked it. A roster-sourced invitation
+        // has joinedAt = 0. A local send still waiting for a token has null.
+        const cached = await db.getChatMember({ chatId: groupId, contactId });
+        if (cached?.status !== 'invited' || cached.joinedAt !== 0) {
+          throw new Error('Invitation not found.');
+        }
       }
-      // A retry can miss the deletion event while offline. Absence alone
-      // is inconclusive for a newly sent invitation awaiting its first token.
-      if (!attempt.token) throw new Error('Invitation not found.');
     }
+    if (!current()) return;
     await batchEffects('revokeGroupMemberInvites', async (ctx) => {
       if (current()) await clearInvitation(groupId, contactId, ctx);
     });
   } catch (e) {
     logger.trackError('Failed to revoke group member invite', e);
-    awaitingConfirmation = !!attempt.token && e instanceof api.TimeoutError;
+    attempt.timedOut = !!attempt.token && e instanceof api.TimeoutError;
     return 'failed' as const;
   } finally {
-    if (!awaitingConfirmation && pendingRevokes.get(key) === attempt)
+    if (!attempt.timedOut && pendingRevokes.get(key) === attempt) {
       pendingRevokes.delete(key);
+    }
   }
 }
 
