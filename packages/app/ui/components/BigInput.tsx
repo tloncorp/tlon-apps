@@ -456,7 +456,11 @@ export function BigInput({
     showToast,
   ]);
 
-  const postDisabled = !isButtonEnabled || isSending || preparingAttachments;
+  // Gallery drops are posted separately from the text draft.
+  const postDisabled =
+    !isButtonEnabled ||
+    isSending ||
+    (channelType === 'notebook' && preparingAttachments);
   // Register the "Post" button in the header
   useRegisterChannelHeaderItem(
     useMemo(
