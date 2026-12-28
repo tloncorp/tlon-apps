@@ -8,6 +8,7 @@ import {
   disconnectTlawnLLMAuth,
   getHostingHeartBeat,
   getTlawnBotInfo,
+  getTlawnHarnessPermissions,
   getTlawnProviderKeys,
   getTlawnBrowserService,
   setTlawnBrowserService,
@@ -62,6 +63,23 @@ describe('Tlawn provider auth', () => {
         setValue: async () => undefined,
       },
     });
+  });
+
+  it('reads explicit off rules and the Harness default from the owner endpoint', async () => {
+    const policy = {
+      enabled: true,
+      response: 'mentions',
+      channels: [
+        { channel: 'chat/~zod/quiet', response: 'off', everyone: false },
+      ],
+    };
+    const fetchMock = vi.fn().mockImplementation(() => respond(policy));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(getTlawnHarnessPermissions('~zod')).resolves.toEqual(policy);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://hosting.test/v1/tlawn/ships/zod/harness/permissions',
+      expect.objectContaining({ credentials: 'include' })
+    );
   });
 
   it('starts and validates an OpenAI device flow', async () => {

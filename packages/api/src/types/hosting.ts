@@ -216,6 +216,16 @@ export interface TlawnBotInfo {
   moon?: string;
 }
 
+export interface TlawnHarnessPermissions {
+  enabled: boolean;
+  response: 'off' | 'mentions' | 'all';
+  channels: {
+    channel: string;
+    response: TlawnHarnessPermissions['response'];
+    everyone: boolean;
+  }[];
+}
+
 export interface TlawnConfig {
   dmAllowlist: string[];
   defaultAuthorizedShips: string[];
