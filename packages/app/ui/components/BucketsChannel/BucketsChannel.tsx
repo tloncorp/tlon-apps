@@ -1218,7 +1218,15 @@ function BucketsUploadTray({
   onRetryUpload?: (item: BucketItem) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const failedItems = items.filter((item) => uploadStateFor(item) === 'failed');
+  // Unconfirmed uploads may already have published. Include them in
+  // session-only removal, never in the action that restarts file transfers.
+  const removable = items.filter((item) => {
+    const state = uploadStateFor(item);
+    return state === 'failed' || state === 'unconfirmed';
+  });
+  const failedItems = removable.filter(
+    (item) => uploadStateFor(item) === 'failed'
+  );
   const activeItems = items.filter((item) => {
     const state = uploadStateFor(item);
     return (
@@ -1293,15 +1301,23 @@ function BucketsUploadTray({
             : 'You can keep browsing'}
         </Text>
       </YStack>
-      {failedItems.length > 0 && onRemoveFailedUploads ? (
+      {removable.length > 0 && onRemoveFailedUploads ? (
         <UploadAction
           accessibilityLabel={
-            failedItems.length === 1
-              ? 'Remove failed upload'
-              : 'Remove failed uploads'
+            removable.length !== failedItems.length
+              ? 'Remove failed and unconfirmed uploads'
+              : failedItems.length === 1
+                ? 'Remove failed upload'
+                : 'Remove failed uploads'
           }
-          label={failedItems.length === 1 ? 'Remove' : 'Remove failed'}
-          onPress={() => onRemoveFailedUploads(failedItems)}
+          label={
+            removable.length === 1
+              ? 'Remove'
+              : removable.length === failedItems.length
+                ? 'Remove failed'
+                : 'Remove stalled'
+          }
+          onPress={() => onRemoveFailedUploads(removable)}
           testID="BucketsRemoveFailedUploads"
         />
       ) : null}

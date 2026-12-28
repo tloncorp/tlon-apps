@@ -581,15 +581,14 @@ async function release(job: Job, { keepForRetry = false } = {}) {
   job.stopping = true;
   const { id } = job.record.row;
   dequeueUpload(id);
-  if (
-    !job.opening &&
-    !job.record.row.sessionId &&
-    !job.record.row.openRequestId
-  )
-    return released(job);
+  // Even a queued native selection must stop being restartable before a
+  // cache deletion can fail or the process can exit.
   // The user can cancel before a grant arrives. The runner that owns that
   // call records the returned session and hands it to the same worker.
   const task = job.task;
+  // A held begin or finish may outlive Cancel. Its callback still owns the
+  // original request id, but it must not block the next file.
+  if (!task) releaseUploadSlot(id);
   const stop = task
     ?.cancel()
     .then(() => {
@@ -684,7 +683,12 @@ async function resolveUpload(job: Job) {
     );
   } catch (cause) {
     if (!current(job) || (await published(job))) return;
-    if (!(cause instanceof BucketsActionFailed && cause.type === 'not-found'))
+    // For a remote Bucket the local replica can be missing after a leave.
+    // Its not-found says nothing about the reservation still on the host.
+    if (
+      job.flag.host !== job.record.owner ||
+      !(cause instanceof BucketsActionFailed && cause.type === 'not-found')
+    )
       throw cause;
   }
   if (current(job)) await released(job);
@@ -909,6 +913,7 @@ export async function logoutBucketUploads(owner?: string) {
           },
         });
       }
+      await db.forgetBucketUploads(local.map(({ row }) => row.id));
       await db.saveBucketUploads(cleanup);
       for (const { cachePath } of local) {
         if (cachePath)
@@ -916,7 +921,6 @@ export async function logoutBucketUploads(owner?: string) {
             report('remove cached copy', cause)
           );
       }
-      await db.forgetBucketUploads(local.map(({ row }) => row.id));
     });
   } catch (cause) {
     report('stop uploads on logout', cause);

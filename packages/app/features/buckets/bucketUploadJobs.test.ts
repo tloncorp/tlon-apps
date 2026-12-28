@@ -736,3 +736,48 @@ test('dismissing a revoked upload never retries the refusal in the background', 
   expect(state.pending.get('saved')?.row.sessionId).toBe(grant.session);
   expect(send).not.toHaveBeenCalled();
 });
+
+test('a canceled grant releases its slot before a late reply', async () => {
+  const gate = Promise.withResolvers<typeof grant>();
+  open.mockReturnValue(gate.promise);
+  await addUploads(flag, Array(4).fill(file), null);
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(3));
+  await cancelUpload(first());
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(4));
+  gate.resolve(grant);
+  await vi.waitFor(() => expect(state.pending.size).toBe(0));
+  expect(
+    send.mock.calls.filter(([action]) => action.type === 'cancel-upload')
+  ).toHaveLength(1);
+  expect(transfer).toHaveBeenCalledTimes(3);
+});
+
+test('a remote Bucket disappearing locally cannot confirm release of a host session', async () => {
+  checkpoint({ channelId: 'buckets/~ten/files', state: 'canceling' });
+  send.mockRejectedValueOnce(
+    new api.BucketsActionFailed('not-found', 'no such bucket')
+  );
+  await recoverBucketUploads();
+  await until('cleanup-blocked');
+  expect(state.pending.get('saved')?.row.sessionId).toBe(grant.session);
+  expect(removePickerFile).not.toHaveBeenCalled();
+});
+
+test('a queued native cancellation stays canceled if picker cleanup fails before restart', async () => {
+  const gate = Promise.withResolvers<typeof grant>();
+  open.mockReturnValue(gate.promise);
+  state.cache = 'DocumentPicker/queued';
+  await addUploads(flag, Array(4).fill(file), null);
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(3));
+  const queued = [...state.rows.values()][3];
+  vi.mocked(removePickerFile).mockRejectedValueOnce(new Error('cache busy'));
+  await expect(cancelUpload(queued)).rejects.toThrow('cache busy');
+  expect(state.pending.get(queued.id)?.row.state).toBe('canceling');
+  resetBucketUploads();
+  gate.resolve(grant);
+  lookup.mockResolvedValue({ upload: grant });
+  await recoverBucketUploads();
+  await vi.waitFor(() => expect(state.pending.has(queued.id)).toBe(false));
+  expect(open).toHaveBeenCalledTimes(3);
+  expect(transfer).not.toHaveBeenCalled();
+});

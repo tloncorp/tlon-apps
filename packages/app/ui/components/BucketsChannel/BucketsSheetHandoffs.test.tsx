@@ -158,6 +158,52 @@ describe('buckets new-sheet handoffs', () => {
   );
 });
 
+it('can remove unconfirmed and failed local uploads together but retries only failures', () => {
+  const item = (state?: BucketItem['uploadState']): BucketItem => ({
+    id: state ?? 'published',
+    name: 'example.txt',
+    kind: 'file',
+    author: '~zod',
+    modifiedLabel: 'now',
+    uploadState: state,
+  });
+  const failed = item('failed');
+  const lost = item('unconfirmed');
+  const remove = vi.fn();
+  const retry = vi.fn();
+  let tree: ReturnType<typeof create>;
+  act(() => {
+    tree = create(
+      <BucketsPane
+        canEdit
+        items={[
+          item('uploading'),
+          failed,
+          item(),
+          lost,
+          item('cleanup-pending'),
+          item('remote'),
+        ]}
+        onRemoveFailedUploads={remove}
+        onRetryUpload={retry}
+        onOpenItem={vi.fn()}
+      />
+    );
+  });
+  act(() => {
+    tree.root
+      .findByProps({ testID: 'BucketsRemoveFailedUploads' })
+      .props.onPress();
+    tree.root
+      .findByProps({ testID: 'BucketsRetryFailedUploads' })
+      .props.onPress();
+  });
+  expect(remove).toHaveBeenCalledWith([failed, lost]);
+  expect(retry).toHaveBeenCalledOnce();
+  expect(retry).toHaveBeenCalledWith(failed);
+  act(() => tree.unmount());
+});
+
 describe('buckets row-menu handoffs', () => {
   const item: BucketItem = {
     id: '7',
