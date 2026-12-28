@@ -152,6 +152,20 @@ test('notebook search and the compact tree preserve the open draft', async ({
     .poll(async () => (await body.boundingBox())?.width)
     .toBeGreaterThan(300);
   await tree.press('Enter');
+  // Only the tree is visible, but the editor remains mounted with its draft.
+  const createPath = '**/notes/~/v1/notebooks/*/*/notes';
+  await page.route(createPath, (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 503, body: 'Notebook unavailable' })
+      : route.continue()
+  );
+  await page.getByTestId('NotesRootNewHeaderAction').click();
+  await page.getByText('New note', { exact: true }).last().click();
+  const error = page
+    .getByRole('alert')
+    .filter({ hasText: 'Notebook unavailable' });
+  await expect(error).toBeVisible();
+  await page.unroute(createPath);
   await page.getByText('Untitled', { exact: true }).first().click();
   await expect(body).toHaveValue(draft);
   await page.setViewportSize(originalSize);

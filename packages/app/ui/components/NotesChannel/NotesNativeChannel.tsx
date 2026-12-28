@@ -1275,7 +1275,7 @@ export function NotesNativeChannel({
           </ScreenHeader.TextButton>
         </XStack>
       )}
-      {banners}
+      {!treeOnly && banners}
       {selectedNoteId === null ? (
         <NotesEmptyDetailPane
           canEdit={canEdit}
@@ -1327,6 +1327,7 @@ export function NotesNativeChannel({
                 backAction={sidebarIsNested ? handleSidebarBack : undefined}
                 rightActions={headerActions ?? undefined}
               />
+              {treeOnly && banners}
               {notesTreePane}
             </ChannelNestedSidebar>
           )}
