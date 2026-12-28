@@ -184,7 +184,7 @@ function PostScreenContent({
     navigateBackFromPost(channel!, postId);
   }, [channel, postId, navigation, navigateBackFromPost]);
 
-  if (channel?.groupId && !hasGroupChannelAccess(group, channel.id)) {
+  if (channel?.groupId && !hasGroupChannelAccess(group, channel)) {
     return (
       <>
         <ScreenHeader

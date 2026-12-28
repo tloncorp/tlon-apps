@@ -196,7 +196,12 @@ export default function ChannelScreen(props: Props) {
       });
     }
   });
-  const canRead = !channel?.groupId || hasGroupChannelAccess(group, channel.id);
+  // A Bucket can open before %buckets reports membership. Its own gate
+  // handles ships without Bucket support.
+  const canRead =
+    !channel?.groupId ||
+    channel.type === 'buckets' ||
+    hasGroupChannelAccess(group, channel);
   const visitReady = channelReady && !groupIsLoading && canRead;
   useFocusEffect(
     useCallback(() => {

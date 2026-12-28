@@ -310,18 +310,6 @@ export function useCanWrite(
   return canWrite;
 }
 
-// A cached channel and its posts can outlive read access. The joined
-// channels from useGroup already account for the host and admin roles.
-export function hasGroupChannelAccess(
-  group: db.Group | null | undefined,
-  channelId: string
-): boolean {
-  return (
-    !!group?.currentUserIsMember &&
-    !!group.channels?.some((channel) => channel.id === channelId)
-  );
-}
-
 export function useCanRead(channel: db.Channel, userId: string): boolean {
   const readers = useMemo(
     () => channel.readerRoles?.map((role) => role.roleId) ?? [],

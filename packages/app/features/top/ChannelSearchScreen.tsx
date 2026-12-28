@@ -50,7 +50,8 @@ export default function ChannelSearchScreen(props: Props) {
   const canSearch =
     channelQuery.data != null &&
     (groupId
-      ? hasGroupChannelAccess(groupQuery.data, channelId)
+      ? channelQuery.data.currentUserIsMember &&
+        hasGroupChannelAccess(groupQuery.data, channelQuery.data)
       : channelQuery.data.type === 'dm' ||
         channelQuery.data.type === 'groupDm');
   const isSingleChannelGroup = groupQuery.data?.channels.length === 1;
