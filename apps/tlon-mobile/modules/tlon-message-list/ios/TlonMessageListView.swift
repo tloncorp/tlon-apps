@@ -198,11 +198,11 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         collectionView.addGestureRecognizer(keyboardTouch)
         menu.install(on: collectionView, tap: tap)
         menu.rowAt = { [weak self] point in
-            guard let self, !isOnHostedRow(point), let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count,
-                  rows[indexPath.item].noMenu != true,
+            guard let self, !isOnHostedRow(point), let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < shownRows.count,
+                  shownRows[indexPath.item].noMenu != true,
                   let cell = collectionView.cellForItem(at: indexPath) as? MessageListCell
             else { return nil }
-            return (rows[indexPath.item].key, cell)
+            return (shownRows[indexPath.item].key, cell)
         }
         menu.request = { [weak self] key, kind in
             self?.onLongPressRow(["key": key, "kind": kind])
@@ -461,7 +461,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             measurer.retainOnly(Set(indexByKey.keys))
             if restyled || !applyChanges(measured, anchor: anchor) {
                 layouts = measured
-                shownKeys = rows.map(\.key)
+                shownRows = rows
                 layout.setHeights(layouts.map(\.height))
                 collectionView.reloadData()
             }
@@ -508,8 +508,11 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         scrollStateChanged()
     }
 
-    /// The keys of the rows the collection view shows, in order.
-    private var shownKeys: [String] = []
+    /// The rows the collection view shows, in order: the ones `layouts` was
+    /// measured from. An index path is an index into these, not into `rows`,
+    /// which already holds the next rows while the collection view lays out
+    /// the last ones before a batch update.
+    private var shownRows: [MessageRow] = []
 
     /// Tells the collection view which rows came, went or changed, so rows
     /// that stay keep their cells and their drawing; reloading every cell
@@ -517,6 +520,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     /// False when the change has to be a reload instead.
     private func applyChanges(_ measured: [MessageRowLayout], anchor: Anchor?) -> Bool {
         let keys = rows.map(\.key)
+        let shownKeys = shownRows.map(\.key)
         guard hasPlaced, collectionView.numberOfItems(inSection: 0) == shownKeys.count else { return false }
         let difference = keys.difference(from: shownKeys)
         var removed: [IndexPath] = []
@@ -540,7 +544,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         UIView.performWithoutAnimation {
             collectionView.performBatchUpdates {
                 layouts = measured
-                shownKeys = keys
+                shownRows = rows
                 layout.setHeights(measured.map(\.height))
                 // Rows held on screen stay where they were through the
                 // update, so the collection view keeps their cells.
@@ -1193,7 +1197,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     }
 
     private func scrollStateChanged() {
-        guard hasPlaced, !isUpdating, !rows.isEmpty else { return }
+        guard hasPlaced, !isUpdating, !shownRows.isEmpty else { return }
         let offsetY = collectionView.contentOffset.y
         let threshold = collectionView.bounds.height * 1.5
         let resting = projectedOffsetY ?? offsetY
@@ -1208,11 +1212,11 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
 
         let insets = layout.viewportInsets
         // Past the rows, the footer alone is on screen, below the last of them.
-        let first = layout.firstIndex(below: offsetY + insets.top) ?? rows.count - 1
-        let last = layout.firstIndex(below: offsetY + insets.top + visibleHeight - 0.5) ?? rows.count - 1
+        let first = layout.firstIndex(below: offsetY + insets.top) ?? shownRows.count - 1
+        let last = layout.firstIndex(below: offsetY + insets.top + visibleHeight - 0.5) ?? shownRows.count - 1
         let visible: [String: Any] = [
-            "firstKey": rows[first].key,
-            "lastKey": rows[last].key,
+            "firstKey": shownRows[first].key,
+            "lastKey": shownRows[last].key,
             // Easing to the end counts as being there.
             "isAtEnd": isAtEnd || isFollowingEnd,
             // Within a screen of the end, where the React list counts itself
@@ -1259,7 +1263,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             for: indexPath
         ) as! MessageListCell
         cells.add(cell)
-        let row = rows[indexPath.item]
+        let row = shownRows[indexPath.item]
         cell.configure(
             layouts[indexPath.item],
             offset: layout.offset(at: indexPath.item),
@@ -1304,8 +1308,8 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     }
 
     private func showHighlight(in cell: MessageListCell, at index: Int) {
-        guard index < rows.count, index < layouts.count else { return }
-        let start = highlightStarts[rows[index].key]
+        guard index < shownRows.count, index < layouts.count else { return }
+        let start = highlightStarts[shownRows[index].key]
         cell.showHighlight(
             in: layouts[index].messageFrame,
             color: theme.positiveBackground,
@@ -1318,7 +1322,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         guard recognizer.state == .ended, !collectionView.isDragging, !collectionView.isDecelerating else { return }
         let point = recognizer.location(in: collectionView)
         guard !isOnHostedContent(point) else { return }
-        if let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count {
+        if let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < shownRows.count {
             if rowTapsHandled { return }
             if let cell = collectionView.cellForItem(at: indexPath) as? MessageListCell,
                cell.tapTarget(at: collectionView.convert(point, to: cell)) != nil
@@ -1332,9 +1336,9 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
         let point = recognizer.location(in: collectionView)
         guard !isOnHostedContent(point),
-              let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count
+              let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < shownRows.count
         else { return }
-        let key = rows[indexPath.item].key
+        let key = shownRows[indexPath.item].key
         if let cell = collectionView.cellForItem(at: indexPath) as? MessageListCell {
             let local = collectionView.convert(point, to: cell)
             if let target = cell.tapTarget(at: local) {
@@ -1401,7 +1405,7 @@ extension TlonMessageListView {
     func scrubTarget(for recognizer: UIGestureRecognizer) -> (key: String, frame: CGRect, id: String)? {
         let point = recognizer.location(in: collectionView)
         guard !isOnHostedContent(point),
-              let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count,
+              let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < shownRows.count,
               let cell = collectionView.cellForItem(at: indexPath) as? MessageListCell,
               let hit = cell.tapTargetFrame(at: collectionView.convert(point, to: cell)),
               hit.id.hasPrefix("row:seek:")
@@ -1411,7 +1415,7 @@ extension TlonMessageListView {
             let velocity = pan.velocity(in: collectionView)
             guard abs(velocity.x) > abs(velocity.y) else { return nil }
         }
-        return (rows[indexPath.item].key, cell.convert(hit.frame, to: collectionView), String(hit.id.dropFirst("row:seek:".count)))
+        return (shownRows[indexPath.item].key, cell.convert(hit.frame, to: collectionView), String(hit.id.dropFirst("row:seek:".count)))
     }
 
     @objc func handleScrub(_ recognizer: UIPanGestureRecognizer) {
