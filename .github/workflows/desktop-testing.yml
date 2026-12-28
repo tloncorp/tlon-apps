@@ -2,6 +2,26 @@ name: Deploy Desktop (testing)
 on:
   push:
     branches: ["develop"]
+    # Skip merges that can't change the app, so testers don't download an
+    # identical build. A new path ships unless it's listed here.
+    paths:
+      - "**"
+      - "!**/*.md"
+      - "!.agents/**"
+      - "!.github/**"
+      - ".github/workflows/desktop*.yml"
+      - "!desk/**"
+      - "!docs/**"
+      - "!apps/onboarding-sandbox/**"
+      - "!apps/tlon-mobile/**"
+      - "!apps/tlon-web/e2e/**"
+      - "!apps/tlon-web/rube/**"
+      - "!packages/doc-inspector-mcp/**"
+      - "!packages/harness/**"
+      - "!packages/hermes-tlon-adapter/**"
+      - "!packages/openclaw/**"
+      - "!packages/tlon-bot-e2e/**"
+      - "!packages/tlon-skill/**"
 permissions:
   contents: read
 # Let a running build finish and publish. Of the merges that land meanwhile,

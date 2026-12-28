@@ -14,7 +14,7 @@ workflow, that workflow's trigger is the authority for when it runs.
 | livenet      | the tag is deployed to `~sogryp-dister-dozzod-dozzod`               | `deploy-livenet.yml`            |
 | master sync  | on a completed livenet deploy, `staging` merges into `master`       | `sync.yml` (`workflow_run`)     |
 | mobile       | EAS builds are cut separately                                       | `mobile-build.yml`              |
-| desktop testing | each `develop` push publishes a build to the Testing track | `desktop-testing.yml` |
+| desktop testing | each `develop` push that can change the app publishes a build to the Testing track | `desktop-testing.yml` |
 | desktop stable | a testing release's commit is rebuilt and published as stable, **by hand** | `desktop-release.yml` |
 
 `vX.Y.Z` tags are **desk** version tags: the tag matches `desk.docket-0`'s

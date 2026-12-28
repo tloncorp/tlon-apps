@@ -81,7 +81,7 @@ Desktop releases follow the same path as the web app's ring deploys.
 
 | Track | When it ships | Example tag | Feeds advanced if newer |
 | --- | --- | --- | --- |
-| Testing | Each merge to `develop` ([`desktop-testing.yml`](../../.github/workflows/desktop-testing.yml)) | `desktop-v0.3.1-testing.1` | Testing |
+| Testing | Each merge to `develop` that can change the app ([`desktop-testing.yml`](../../.github/workflows/desktop-testing.yml)) | `desktop-v0.3.1-testing.1` | Testing |
 | Stable | By hand ([`desktop-release.yml`](../../.github/workflows/desktop-release.yml)) | `desktop-v0.3.1` | Stable and Testing |
 
 If several merges land during a testing build, only the newest is built next.
