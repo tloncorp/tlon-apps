@@ -43,7 +43,11 @@ const roles: Partial<
 
 // Tamagui View renders a div on web and passes React Native's accessibility
 // props through as literal attributes. Keep layout-only wrappers out of Tab.
-type WebViewProps = ViewProps & { tag?: string; 'aria-pressed'?: boolean };
+type WebViewProps = ViewProps & {
+  tag?: string;
+  'aria-pressed'?: boolean;
+  'aria-description'?: string;
+};
 export function webPressableProps(
   props: WebViewProps,
   hasPress: boolean
@@ -53,12 +57,14 @@ export function webPressableProps(
     accessibilityRole,
     accessibilityLabel,
     accessibilityState: state,
-    accessibilityValue: _value,
-    accessibilityHint: _hint,
-    accessibilityActions: _actions,
-    onAccessibilityAction: _onAction,
+    accessibilityHint,
     ...rest
   } = props;
+  // Native custom actions and values are represented by the web controls
+  // themselves. Avoid forwarding the native objects as DOM attributes.
+  delete rest.accessibilityActions;
+  delete rest.onAccessibilityAction;
+  delete rest.accessibilityValue;
   const role =
     props.role ??
     (accessibilityRole ? roles[accessibilityRole] : undefined) ??
@@ -77,6 +83,7 @@ export function webPressableProps(
     disabled,
     role,
     'aria-label': props['aria-label'] ?? accessibilityLabel,
+    'aria-description': props['aria-description'] ?? accessibilityHint,
     'aria-disabled': props['aria-disabled'] ?? (disabled || undefined),
     'aria-expanded': props['aria-expanded'] ?? state?.expanded,
     'aria-busy': props['aria-busy'] ?? state?.busy,

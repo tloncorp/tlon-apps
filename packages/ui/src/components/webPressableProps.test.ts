@@ -28,6 +28,7 @@ describe('web press targets', () => {
         {
           accessibilityRole: 'radio',
           accessibilityLabel: 'Light',
+          accessibilityHint: 'Use light colors',
           accessibilityState: { checked: false },
           tabIndex: -1,
         },
@@ -36,6 +37,7 @@ describe('web press targets', () => {
     ).toMatchObject({
       role: 'radio',
       'aria-label': 'Light',
+      'aria-description': 'Use light colors',
       'aria-checked': false,
       tabIndex: -1,
     });

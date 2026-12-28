@@ -297,7 +297,7 @@ function ChatMessageLayout({
         />
       )}
 
-      {!!post.deliveryStatus ? (
+      {post.deliveryStatus ? (
         <View
           pointerEvents="none"
           position="absolute"

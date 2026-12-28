@@ -21,7 +21,7 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
+  useState,
 } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -227,7 +227,7 @@ const ActionSheetComponent = ({
     nativeExpoUI &&
     !isInsideSheet &&
     !footerComponent;
-  const hasOpened = useRef(open);
+  const [hasOpened, setHasOpened] = useState(open);
   const { bottom } = useSafeAreaInsets();
   const { height } = useWindowDimensions();
 
@@ -269,12 +269,12 @@ const ActionSheetComponent = ({
     }
   }, [mode, onOpenChange, open]);
 
-  if (!hasOpened.current && open) {
-    hasOpened.current = true;
+  if (!hasOpened && open) {
+    setHasOpened(true);
   }
 
   // Sheets/dialogs are heavy; we don't want to render until we need to
-  if (!hasOpened.current && trigger === undefined) {
+  if (!hasOpened && trigger === undefined) {
     return null;
   }
 
@@ -473,7 +473,7 @@ const ActionSheetComponent = ({
   return (
     <>
       {trigger}
-      {(useBottomSheet || hasOpened.current) && sheetContent}
+      {(useBottomSheet || hasOpened) && sheetContent}
     </>
   );
 };

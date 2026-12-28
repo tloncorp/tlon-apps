@@ -194,7 +194,7 @@ export const CheckOTPScreen = ({ navigation, route: { params } }: Props) => {
       navigation,
       params.mode,
       signupContext,
-      inviteMetadata?.id,
+      inviteMetadata,
     ]
   );
 
