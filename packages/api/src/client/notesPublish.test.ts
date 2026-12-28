@@ -7,9 +7,10 @@ test('publishes reference links and literal HTML without exposing comments or ac
     title: 'Meeting',
     body: [
       'See [notes][n]<br />and <span>details</span>.',
+      '**Room<br>** directions',
       '<div>Room A & B</div>',
       '<!-- draft only -->',
-      '![map][m]',
+      '![map<!-- draft only -->][m]',
       '[n]: https://example.com/notes\n[m]: https://example.com/map.png',
     ].join('\n\n'),
   });
@@ -18,6 +19,7 @@ test('publishes reference links and literal HTML without exposing comments or ac
     '<a href="https://example.com/notes">notes</a><br>and details.'
   );
   expect(html).toContain('&lt;div&gt;Room A &amp; B&lt;/div&gt;');
+  expect(html).toContain('Room</strong><br> directions');
   expect(html).not.toContain('draft only');
   expect(html).toContain('<img src="https://example.com/map.png" alt="map">');
 });

@@ -1,14 +1,13 @@
 import type {
   BlockContent,
   Definition,
-  Delete,
-  Emphasis,
   Heading,
   Html,
   ImageReference,
   LinkReference,
   Blockquote as MdastBlockquote,
   Code as MdastCode,
+  Image as MdastImage,
   InlineCode as MdastInlineCode,
   Link as MdastLink,
   List as MdastList,
@@ -17,7 +16,6 @@ import type {
   PhrasingContent,
   Root,
   RootContent,
-  Strong,
   Text,
   ThematicBreak,
 } from 'mdast';
@@ -47,13 +45,19 @@ import {
   Sect,
   Ship,
   Strikethrough,
+  isBreak,
 } from '../../urbit/content';
 import { visit, visitAll } from './astUtils';
 import type { GroupMention } from './groupMentionPlugin';
 import { separateShipMentionsFromFusableSiblings } from './serialize';
 import type { ShipMention } from './shipMentionPlugin';
+import { liftBreaksThroughMarks } from './storyToMdast';
 
 const HTML_BREAK = /^<br\s*\/?>$/i;
+
+function stripComments(value: string) {
+  return value.replace(/<!--[\s\S]*?(?:-->|$)/g, '');
+}
 
 // Definitions apply to the whole document, including earlier paragraphs,
 // quotes and tables. Remark normalizes the identifiers. The first match wins.
@@ -202,7 +206,8 @@ function blockContentToMarkdown(node: BlockContent): string {
  * Story list and blockquote content cannot contain Blocks.
  */
 function blockChildrenToInlines(
-  children: MdastBlockquote['children'] | MdastListItem['children']
+  parent: MdastBlockquote | MdastListItem,
+  children = parent.children
 ): Inline[] {
   const inlines: Inline[] = [];
 
@@ -217,9 +222,7 @@ function blockChildrenToInlines(
 
       case 'blockquote': {
         const blockquote: Blockquote = {
-          blockquote: blockChildrenToInlines(
-            (child as MdastBlockquote).children
-          ),
+          blockquote: blockChildrenToInlines(child),
         };
         blockInlines = [blockquote];
         break;
@@ -243,8 +246,25 @@ function blockChildrenToInlines(
         blockInlines = [child.value];
         break;
 
+      case 'list': {
+        if (parent.type === 'blockquote') {
+          blockInlines = [blockContentToMarkdown(child)];
+          break;
+        }
+        // A sublist before more prose cannot be a child Listing. Only its
+        // markers become text so links, mentions and line breaks still work.
+        blockInlines = [];
+        for (const [index, item] of child.children.entries()) {
+          if (index > 0) blockInlines.push({ break: null });
+          const marker = child.ordered
+            ? `${(child.start ?? 1) + index}. `
+            : '* ';
+          blockInlines.push(marker, ...listItemContent(item));
+        }
+        break;
+      }
+
       case 'heading':
-      case 'list':
       case 'table':
       case 'thematicBreak': {
         blockInlines = [blockContentToMarkdown(child)];
@@ -307,27 +327,22 @@ export function phrasingToInlines(nodes: PhrasingContent[]): Inline[] {
         break;
       }
 
-      case 'strong': {
-        const strong = node as Strong;
-        const inner = phrasingToInlines(strong.children);
-        const bold: Bold = { bold: inner };
-        result.push(bold);
-        break;
-      }
-
-      case 'emphasis': {
-        const emphasis = node as Emphasis;
-        const inner = phrasingToInlines(emphasis.children);
-        const italics: Italics = { italics: inner };
-        result.push(italics);
-        break;
-      }
-
+      case 'strong':
+      case 'emphasis':
       case 'delete': {
-        const del = node as Delete;
-        const inner = phrasingToInlines(del.children);
-        const strike: Strikethrough = { strike: inner };
-        result.push(strike);
+        const inner = phrasingToInlines(mdastNode.children);
+        const mark: Bold | Italics | Strikethrough =
+          mdastNode.type === 'strong'
+            ? { bold: inner }
+            : mdastNode.type === 'emphasis'
+              ? { italics: inner }
+              : { strike: inner };
+        // The renderer trims a final break in each span as a paragraph end.
+        if (isBreak(inner.at(-1))) {
+          result.push(...liftBreaksThroughMarks([mark]));
+        } else {
+          result.push(mark);
+        }
         break;
       }
 
@@ -382,13 +397,19 @@ export function phrasingToInlines(nodes: PhrasingContent[]): Inline[] {
   return result;
 }
 
-/**
- * Convert mdast list items to Story Listing array.
- */
+function listItemContent(
+  item: MdastListItem,
+  children = item.children
+): Inline[] {
+  const content = blockChildrenToInlines(item, children);
+  return isTaskListItem(item)
+    ? [{ task: { checked: item.checked, content } }]
+    : content;
+}
+
 function listItemsToListings(items: MdastListItem[]): Listing[] {
   return items.map((item): Listing => {
-    // A Story item can only end with a child list. Keep earlier lists as
-    // visible Markdown in place, so following paragraphs stay in this item.
+    // A Story item can only end with a child list. Metadata after it is hidden.
     const children = item.children.filter(
       (child) =>
         child.type !== 'definition' &&
@@ -397,12 +418,10 @@ function listItemsToListings(items: MdastListItem[]): Listing[] {
     );
     const last = children.at(-1);
     const nested = last?.type === 'list' ? last : undefined;
-    const content = blockChildrenToInlines(
+    const contents = listItemContent(
+      item,
       nested ? children.slice(0, -1) : children
     );
-    const contents: Inline[] = isTaskListItem(item)
-      ? [{ task: { checked: item.checked, content } }]
-      : content;
     if (!nested) {
       return { item: contents };
     }
@@ -504,7 +523,7 @@ function appendParagraph(verses: Story, { children }: Paragraph) {
  */
 function blockquoteToVerse(blockquote: MdastBlockquote): VerseInline {
   const bq: Blockquote = {
-    blockquote: blockChildrenToInlines(blockquote.children),
+    blockquote: blockChildrenToInlines(blockquote),
   };
   return { inline: [bq] };
 }
@@ -534,13 +553,20 @@ function tableToVerse(node: RootContent): VerseInline | null {
 /**
  * Convert mdast Root content to Story (Verse[]).
  */
-export function mdastToStory(nodes: RootContent[]): Story {
+export function mdastToStory(
+  nodes: RootContent[],
+  validateImageUrl?: (url: string) => void
+): Story {
   const tree: Root = { type: 'root', children: nodes };
   resolveReferences(tree);
   // Keep author comments and invisible separators out of published notes,
   // even inside blocks that fall back to visible Markdown.
   visitAll<Html>(tree, 'html', (node) => {
-    node.value = node.value.replace(/<!--[\s\S]*?(?:-->|$)/g, '');
+    node.value = stripComments(node.value);
+  });
+  visitAll<MdastImage>(tree, 'image', (node) => {
+    validateImageUrl?.(node.url);
+    if (node.alt) node.alt = stripComments(node.alt);
   });
   const verses: Verse[] = [];
 

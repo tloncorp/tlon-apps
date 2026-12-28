@@ -533,11 +533,13 @@ describe('markdownToStory', () => {
           content: [
             'read',
             { break: null },
-            '* chapter',
+            '* ',
+            'chapter',
             { break: null },
             'discuss',
             { break: null },
-            '1. next',
+            '1. ',
+            'next',
             { break: null },
             'finish',
           ],
@@ -551,6 +553,28 @@ describe('markdownToStory', () => {
       );
       expect(story[0]).toHaveProperty('block.listing.list.items.0.list.items', [
         { item: [{ link: { href: 'https://example.com', content: 'child' } }] },
+      ]);
+    });
+
+    it('keeps mentions and links active in a sublist before a continuation', () => {
+      const story = markdownToStory(
+        '- parent\n  - ~zod @admin [doc][d]\n  - next\n\n  tail\n\n[d]: https://example.com',
+        { roleMentions: { roleIds: new Set(['admin']) } }
+      );
+      expect(story[0]).toHaveProperty('block.listing.list.items.0.item', [
+        'parent',
+        { break: null },
+        '* ',
+        { ship: '~zod' },
+        ' ',
+        { sect: 'admin' },
+        ' ',
+        { link: { href: 'https://example.com', content: 'doc' } },
+        { break: null },
+        '* ',
+        'next',
+        { break: null },
+        'tail',
       ]);
     });
 
