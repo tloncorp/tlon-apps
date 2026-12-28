@@ -2194,21 +2194,20 @@ export async function editMessage(
 }
 
 /**
- * Sends a message whose body is a line of prose followed by a fenced code
- * block, opens it for editing, and re-sends it unchanged. Both the edit input
- * and the re-sent post must still carry the code block.
+ * Send a single-line fence. The edit input expands it to a multiline block
+ * that must still carry the code when re-sent.
  */
 export async function editMessageWithCodeBlock(
   page: Page,
   { lead, code }: { lead: string; code: string }
 ) {
-  const fencedCode = ['```', code, '```'].join('\n');
+  const fencedCode = ['```', code, '```'];
 
   await waitForSessionStability(page);
   await page.getByTestId('MessageInput').click();
   await page.fill(
     '[data-testid="MessageInput"]',
-    [lead, fencedCode].join('\n')
+    [lead, fencedCode.join('')].join('\n')
   );
   await page.getByTestId('MessageInputSendButton').click();
 
@@ -2222,7 +2221,7 @@ export async function editMessageWithCodeBlock(
     .poll(() => page.getByTestId('MessageInput').inputValue(), {
       timeout: 10000,
     })
-    .toContain(fencedCode);
+    .toContain(fencedCode.join('\n'));
 
   // Re-send untouched: the code block should come back out the way it went in.
   await page.getByTestId('MessageInputSendButton').click();

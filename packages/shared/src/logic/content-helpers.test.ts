@@ -384,6 +384,22 @@ describe('chat edit round-trip', () => {
     expect(editText('```\nconst x = 42;\n```')).toBe('```\nconst x = 42;\n```');
   });
 
+  test('expands a single-line fence for editing and preserves it on resend', () => {
+    const edited = editText('```const x = 42;```');
+    expect(edited).toBe('```\nconst x = 42;\n```');
+    expect(editText(edited)).toBe(edited);
+  });
+
+  test('keeps surrounding prose outside a single-line fence', () => {
+    expect(editText('before\n```x```\nafter')).toBe(
+      'before \n```\nx\n```\nafter '
+    );
+  });
+
+  test('keeps the language hint out of a multiline code block', () => {
+    expect(editText('```js\nlet x = 42;\n```')).toBe('```\nlet x = 42;\n```');
+  });
+
   test('preserves a multiline code block', () => {
     expect(editText('```\nconst x = 42;\nconst y = x + 1;\n```')).toBe(
       '```\nconst x = 42;\nconst y = x + 1;\n```'
