@@ -30,6 +30,9 @@ vi.mock('../../../features/settings/bot/useBotSettingsData', () => ({
   useBotSettingsIds: () => ({ hostingUserId: '', ship: 'zod' }),
   providerConfigQuery: () => ({ queryKey: ['unused'] }),
 }));
+vi.mock('@react-navigation/native', () => ({
+  useIsFocused: () => true,
+}));
 vi.mock('@tloncorp/ui', () => ({
   useIsWindowNarrow: () => true,
   useToast: () => vi.fn(),
