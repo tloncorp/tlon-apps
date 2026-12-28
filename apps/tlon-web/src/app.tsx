@@ -18,6 +18,7 @@ import useBrowserNotifications from '@tloncorp/app/hooks/useBrowserNotifications
 import { useConfigureUrbitClient } from '@tloncorp/app/hooks/useConfigureUrbitClient';
 import { useCurrentUserId } from '@tloncorp/app/hooks/useCurrentUser';
 import useDesktopNotifications from '@tloncorp/app/hooks/useDesktopNotifications';
+import { useBucketUploadRecovery } from '@tloncorp/app/hooks/useBucketUploadRecovery';
 import { useFindSuggestedContacts } from '@tloncorp/app/hooks/useFindSuggestedContacts';
 import { useHandleLogout } from '@tloncorp/app/hooks/useHandleLogout';
 import { useNavigationLogging } from '@tloncorp/app/hooks/useNavigationLogger';
@@ -210,6 +211,7 @@ function MobileBrowserNotifications() {
 
 function AppRoutes() {
   useFindSuggestedContacts();
+  useBucketUploadRecovery();
   const { needsUpdate, triggerUpdate } = useAppUpdates();
   const navigationRef = useNavigationContainerRef<
     MobileBasePathStackParamList | DesktopBasePathStackParamList
