@@ -115,7 +115,8 @@ export type NounPokeParams = {
 export class BadResponseError extends Error {
   constructor(
     public status: number,
-    public body: string
+    public body: string,
+    public readonly retryAfterMs?: number
   ) {
     const prefix = status > 0 ? `HTTP ${status}` : 'HTTP request failed';
     const detail = body.trim();
@@ -1726,8 +1727,20 @@ export async function requestJson<T = any>(
       return await send();
     }
     const errorBody = await responseErrorBody(res);
-    throw new BadResponseError(res?.status ?? 0, errorBody);
+    throw new BadResponseError(
+      res?.status ?? 0,
+      errorBody,
+      retryAfterMs(res?.headers?.get?.('retry-after'))
+    );
   }
+}
+
+function retryAfterMs(value?: string | null) {
+  if (!value) return;
+  const delay = /^\d+$/.test(value)
+    ? Number(value) * 1000
+    : Date.parse(value) - Date.now();
+  if (Number.isFinite(delay) && delay > 0) return delay;
 }
 
 // Reading a rejected response's body is purely diagnostic, and the request's
