@@ -85,24 +85,34 @@ export function useLiveBucket(requestedFlag: BucketsFlag) {
     uploadJobs.onUploadRecoveryChange,
     uploadJobs.hasRecoveredUploads
   );
-  const uploads = useMemo(
-    () =>
-      (uploadRows ?? []).filter(
-        (row) => row.state === 'completed' || uploadJobs.hasUploadJob(row.id)
-      ),
-    [uploadRows, recovered]
-  );
-  const published = useMemo(
-    () =>
-      new Set(
-        entries.flatMap((entry) =>
-          entry.kind === 'file' && entry.file.status === 'ready'
-            ? [entry.id]
-            : []
-        )
-      ),
-    [entries]
-  );
+  const manifestKnown = bucket != null;
+  const { folders, published } = useMemo(() => {
+    const folders = new Set<number>();
+    const published = new Set<number>();
+    for (const entry of entries) {
+      if (entry.kind === 'folder') folders.add(entry.id);
+      else if (entry.file.status === 'ready') published.add(entry.id);
+    }
+    return { folders, published };
+  }, [entries]);
+  const uploads = useMemo(() => {
+    const visible: db.BucketUpload[] = [];
+    for (const row of uploadRows ?? []) {
+      if (row.state !== 'completed' && !uploadJobs.hasUploadJob(row.id))
+        continue;
+      // The pane and reselection must agree if a folder disappeared while
+      // the tab was closed. Leave the saved destination intact.
+      const missingFolder =
+        manifestKnown &&
+        row.parentId !== null &&
+        (row.state === 'interrupted' ||
+          row.state === 'cleanup-pending' ||
+          row.state === 'cleanup-blocked') &&
+        !folders.has(row.parentId);
+      visible.push(missingFolder ? { ...row, parentId: null } : row);
+    }
+    return visible;
+  }, [uploadRows, recovered, manifestKnown, folders]);
 
   // Sync may deliver the manifest before the grant or before finish returns.
   // Always show the real file immediately, even while its row is settling.
@@ -308,7 +318,7 @@ export function useLiveBucket(requestedFlag: BucketsFlag) {
     // False until the subscription has reduced this Bucket's first snapshot:
     // the local read finishes either way, so only this says an entry missing
     // from the manifest is gone rather than not yet heard of.
-    manifestKnown: bucket != null,
+    manifestKnown,
     revision: bucket?.revision ?? 0,
     uploadAggregateProgress,
     uploads,
