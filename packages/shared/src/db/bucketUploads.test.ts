@@ -64,6 +64,18 @@ test('checkpoints survive a stale SQLite snapshot only for their own account', a
   expect(await db.getPendingBucketUploads('~zod')).toEqual([]);
 });
 
+test('an old SQLite row cannot transfer ownership of a journaled upload', async () => {
+  const id = 'local-upload-issued';
+  await db.upsertBucketUploads([upload(id, 'uploading')]);
+  const row = (await getUpload(id))!;
+  const jobs = await db.getPendingBucketUploads('~zod', [row]);
+  expect(jobs).toEqual([{ owner: '~zod', batchId: 'legacy-1', row }]);
+  await db.saveBucketUploads(jobs);
+  expect(await db.getPendingBucketUploads('~ten', [row])).toEqual([]);
+  expect(await db.getPendingBucketUploads('~zod', [row])).toEqual(jobs);
+  await db.forgetBucketUploads([id]);
+});
+
 test('dismissal keeps unresolved sessions and cannot revoke a retry', async () => {
   await db.upsertBucketUploads([upload('failed', 'failed')]);
   await db.upsertBucketUploads([upload('failed-locally', 'failed')]);

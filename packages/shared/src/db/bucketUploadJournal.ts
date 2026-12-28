@@ -37,15 +37,30 @@ export async function saveBucketUploads(records: BucketUploadCheckpoint[]) {
   );
 }
 
-export async function getPendingBucketUploads(owner: string) {
+export async function getPendingBucketUploads(
+  owner: string,
+  snapshot: BucketUpload[] = []
+) {
   const pending = await keys();
-  if (!pending.length) return [];
-  const records = await AsyncStorage.multiGet(pending);
-  return records.flatMap(([, value]) => {
+  const records = pending.length ? await AsyncStorage.multiGet(pending) : [];
+  const owned = records.flatMap(([, value]) => {
     if (!value) return [];
     const record: BucketUploadCheckpoint = JSON.parse(value);
     return record.owner === owner ? [record] : [];
   });
+  // Older clients only kept the account's SQLite row. A stale snapshot
+  // cannot override an id already claimed by any account's journal.
+  const claimed = new Set(pending);
+  for (const row of snapshot) {
+    if (
+      row.id.startsWith('local-upload-') &&
+      row.state !== 'completed' &&
+      !claimed.has(prefix + row.id)
+    ) {
+      owned.push({ owner, batchId: 'legacy-' + row.startedAt, row });
+    }
+  }
+  return owned;
 }
 
 export async function forgetBucketUploads(ids: string[]) {
