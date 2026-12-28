@@ -46,6 +46,37 @@ test('dialogs contain Tab, return focus and leave the profile draft alone', asyn
   await expect(selected).toHaveAttribute('aria-checked', 'true');
 });
 
+test('the last conversation and search hints fit in a short window', async ({
+  zodPage: page,
+}) => {
+  await helpers.createGroup(page);
+  for (const name of ['Match one', 'Match two', 'Match three', 'Match four']) {
+    await page.getByTestId('edit-channels').click();
+    await helpers.createChannel(page, name);
+    await expect(page.getByTestId(`ChannelListItem-${name}`)).toBeVisible();
+  }
+  await page.getByTestId('MessagesNavIcon').click();
+  const originalSize = page.viewportSize()!;
+  try {
+    await page.setViewportSize({ width: 915, height: 360 });
+    await page.keyboard.press('Control+k');
+    const dialog = page.getByRole('dialog', { name: 'Search conversations' });
+    await dialog.getByRole('textbox').fill('Match ');
+    const rows = dialog.getByTestId(/^ChannelListItem-Match /);
+    await expect(rows).toHaveCount(4);
+    await expect(rows.first()).toBeInViewport({ ratio: 0.95 });
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press('ArrowDown');
+    }
+    await expect(rows.last()).toBeInViewport({ ratio: 0.95 });
+    await expect(dialog.getByText('to close')).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(dialog).not.toBeVisible();
+  } finally {
+    await page.setViewportSize(originalSize);
+  }
+});
+
 test('appearance has a named switch and one tab stop per choice group', async ({
   zodPage: page,
 }) => {
@@ -53,9 +84,15 @@ test('appearance has a named switch and one tab stop per choice group', async ({
     .getByRole('button', { name: 'Settings', exact: true })
     .press('Space');
   await page.getByText('Appearance', { exact: true }).first().click();
-  await expect(
-    page.getByRole('switch', { name: 'Show deleted messages' })
-  ).toBeVisible();
+  const showDeleted = page.getByRole('switch', {
+    name: 'Show deleted messages',
+  });
+  await expect(showDeleted).toBeVisible();
+  const wasChecked = await showDeleted.isChecked();
+  await showDeleted.press('Space');
+  await expect(showDeleted).toBeChecked({ checked: !wasChecked });
+  await showDeleted.press('Space');
+  await expect(showDeleted).toBeChecked({ checked: wasChecked });
   const group = page.getByRole('radiogroup', { name: 'Theme' });
   const selected = group.locator('[role=radio][tabindex="0"]');
   await expect(selected).toHaveCount(1);
@@ -186,6 +223,13 @@ test('channels can be moved with buttons and a keyboard drag', async ({
   const handle = page.getByRole('button', { name: 'Reorder Second' });
   await handle.press('Space');
   await expect(handle).toHaveAttribute('aria-pressed', 'true');
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Picked up Second' })
+  ).toHaveCount(1);
+  // dnd-kit attaches its keydown listener in the next task after pickup.
+  await page.evaluate(
+    () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+  );
   await page.keyboard.press('ArrowUp');
   await expect(
     page.getByRole('status').filter({ hasText: 'Moving Second over General' })
