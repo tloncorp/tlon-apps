@@ -759,3 +759,53 @@ test('current client interoperates with a ship on the N-1 desk', async ({
     await budPage.getByTestId('HomeNavIcon').click();
   });
 });
+
+test('a non-owner admin can revoke a private invitation to an N-1 ship', async ({
+  zodPage: host,
+  tenPage: admin,
+  budPage: recipient,
+}) => {
+  async function invite(from: Page, ship: string) {
+    await helpers.openInvitePeople(from);
+    await from.getByPlaceholder('Filter by nickname, @p').fill(ship);
+    await from
+      .getByTestId('ContactRow')
+      .getByText(ship, { exact: true })
+      .click();
+    await from.getByText('Invite 1 and continue').click();
+  }
+
+  await helpers.createGroup(host);
+  await helpers.openGroupSettings(host);
+  await helpers.setGroupPrivacy(host, 'private');
+  await invite(host, '~ten');
+  await helpers.acceptGroupInvite(admin);
+  await helpers.openGroupSettings(host);
+  await host.getByTestId('GroupMembers').click();
+  await helpers.assignRoleToMember(
+    host,
+    'Admin',
+    await memberRowIndex(host, 'ten')
+  );
+
+  await helpers.openGroupSettings(admin);
+  await expect(admin.getByTestId('GroupChannels')).toBeVisible({
+    timeout: 20000,
+  });
+  await invite(admin, '~bud');
+  const pending = recipient.getByTestId(
+    'GroupListItem-Untitled workspace-unpinned'
+  );
+  await expect(pending).toBeVisible({ timeout: 30000 });
+  await admin.getByTestId('GroupMembers').click();
+  const invited = admin.getByTestId('MemberRow').filter({ hasText: '~bud' });
+  await invited.click();
+  await admin.getByText('Revoke Invite', { exact: true }).click();
+  await expect(invited).toBeHidden({ timeout: 30000 });
+  await expect(pending).toBeHidden({ timeout: 30000 });
+  await recipient.reload();
+  await expect(recipient.getByTestId('HomeNavIcon')).toBeVisible({
+    timeout: 30000,
+  });
+  await expect(pending).toBeHidden();
+});

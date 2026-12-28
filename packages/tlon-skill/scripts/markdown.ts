@@ -3,6 +3,7 @@ import {
   markdownToStory as apiMarkdownToStory,
   roleMentionCandidates,
 } from '@tloncorp/api/client/markdown';
+import { isValidUrl } from '@tloncorp/api/lib/utils';
 
 import { commandError } from './commands/command';
 
@@ -24,8 +25,7 @@ function hasRenderableInline(inline: Inline): boolean {
     'ship' in inline ||
     'sect' in inline ||
     'inline-code' in inline ||
-    'code' in inline ||
-    'image' in inline
+    'code' in inline
   ) {
     return true;
   }
@@ -94,89 +94,16 @@ function hasRenderableStory(story: Story): boolean {
   });
 }
 
-function hasImageInline(inline: Inline): boolean {
-  if (typeof inline === 'string') {
-    return false;
-  }
-  if ('image' in inline) {
-    return true;
-  }
-  if ('bold' in inline) {
-    return hasImageInlineList(inline.bold);
-  }
-  if ('italics' in inline) {
-    return hasImageInlineList(inline.italics);
-  }
-  if ('strike' in inline) {
-    return hasImageInlineList(inline.strike);
-  }
-  if ('blockquote' in inline) {
-    return hasImageInlineList(inline.blockquote);
-  }
-  if ('task' in inline) {
-    return hasImageInlineList(inline.task.content);
-  }
-  return false;
-}
-
-function hasImageInlineList(inlines: Inline[]): boolean {
-  return inlines.some((inline) => hasImageInline(inline));
-}
-
-function hasImageListing(listing: Listing): boolean {
-  if ('item' in listing) {
-    return hasImageInlineList(listing.item);
-  }
-  if ('list' in listing) {
-    return (
-      hasImageInlineList(listing.list.contents) ||
-      listing.list.items.some((item) => hasImageListing(item))
+function validateImageUrl(url: string) {
+  if (!isValidUrl(url)) {
+    throw commandError(
+      'markdown image targets must be http(s) URLs; upload the file first (tlon upload) or use --image'
     );
   }
-  return false;
 }
 
-function hasImageBlock(block: Block): boolean {
-  if ('header' in block) {
-    return hasImageInlineList(block.header.content);
-  }
-  if ('listing' in block) {
-    return hasImageListing(block.listing);
-  }
-  return false;
-}
-
-function hasImageInInlinePosition(story: Story): boolean {
-  return story.some((verse) => {
-    if ('inline' in verse) {
-      return hasImageInlineList(verse.inline);
-    }
-    if ('block' in verse) {
-      return hasImageBlock(verse.block);
-    }
-    return false;
-  });
-}
-
-function hasNonHttpImageBlock(story: Story): boolean {
-  return story.some((verse) => {
-    if ('block' in verse && 'image' in verse.block) {
-      return !/^https?:\/\//i.test(verse.block.image.src);
-    }
-    return false;
-  });
-}
-
-// Fail loud instead of posting nothing: the shared converter drops mdast
-// nodes it can't represent (raw HTML blocks, reference-style links/images),
-// so real input can convert to [] — or to an empty wrapper shell (e.g. a bold
-// whose only child was a dropped link) that renders as nothing. Sending
-// either would post/edit a blank.
-//
-// The backend wire schema only allows %image as a block — the inline JSON
-// decoder has no image arm — so an image alongside text fails mark conversion
-// and the whole poke is rejected. A standalone image line converts to a block
-// verse and is fine.
+// A comment or empty formatting can leave no visible content. Never let
+// a nonempty message silently erase a post on edit.
 //
 // With `mentions`, `@all` and `@<id>` for ids in `roleIds` become %sect
 // mentions; without it every `@word` stays text.
@@ -184,23 +111,13 @@ export function markdownToStory(
   markdown: string,
   mentions?: { roleIds: ReadonlySet<string> }
 ): Story {
-  const story: Story = apiMarkdownToStory(
-    markdown,
-    mentions ? { roleMentions: mentions } : undefined
-  );
-  if (hasImageInInlinePosition(story)) {
-    throw commandError(
-      'images inside a text line are not supported by the backend; put the image on its own line or use --image'
-    );
-  }
-  if (hasNonHttpImageBlock(story)) {
-    throw commandError(
-      'markdown image targets must be http(s) URLs; upload the file first (tlon upload) or use --image'
-    );
-  }
+  const story = apiMarkdownToStory(markdown, {
+    roleMentions: mentions,
+    validateImageUrl,
+  });
   if (markdown.trim() !== '' && !hasRenderableStory(story)) {
     throw commandError(
-      'message text produced no sendable content (unsupported Markdown, e.g. a raw HTML block or reference-style link); rephrase using inline Markdown'
+      'message text produced no sendable content (unsupported Markdown or empty formatting); rephrase using inline Markdown'
     );
   }
   return story;

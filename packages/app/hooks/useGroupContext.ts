@@ -367,10 +367,7 @@ export const useGroupContext = ({
   const revokeInvite = useCallback(
     async (contactId: string) => {
       if (group) {
-        await store.revokeGroupMemberInvites({
-          groupId: group.id,
-          contactIds: [contactId],
-        });
+        return store.revokeGroupMemberInvite(group.id, contactId);
       }
     },
     [group]

@@ -1,11 +1,22 @@
 import * as api from '@tloncorp/api';
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { getGroupPreviews } from '../db/queries';
+import {
+  addChatMembers,
+  addGroupInvites,
+  getChatMember,
+  getGroupInvites,
+  getGroupPreviews,
+  insertMembers,
+} from '../db/queries';
+import { batchEffects } from '../db/query';
 import * as schema from '../db/schema';
 import { getClient, setupDatabaseTestSuite } from '../test/helpers';
 import {
   createGroupFromTemplate,
+  handleGroupTokenDeletion,
+  inviteGroupMembers,
+  revokeGroupMemberInvite,
   updateGroupBlob,
   updateWorkspaceConfig,
 } from './groupActions';
@@ -33,6 +44,132 @@ function mockShipBlob(blob: string | null) {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+test('a failed revocation keeps the invite and a later revoke cannot remove a joined member', async () => {
+  await insertGroup(null);
+  const args = { groupId, contactIds: ['~ten'] };
+  const member = { chatId: groupId, contactId: '~ten' };
+  await addGroupInvites(args);
+  await addChatMembers({
+    chatId: groupId,
+    type: 'group',
+    contactIds: args.contactIds,
+    joinStatus: 'invited',
+  });
+  vi.spyOn(api, 'getCurrentUserId').mockReturnValue('~bus');
+  const revoke = vi
+    .spyOn(api, 'revokeGroupMemberInvites')
+    .mockRejectedValueOnce(new Error('offline'));
+
+  expect(await revokeGroupMemberInvite(groupId, '~ten')).toBe('failed');
+  expect(await getGroupInvites(groupId)).toHaveLength(1);
+  expect((await getChatMember(member))?.status).toBe('invited');
+
+  revoke.mockImplementationOnce(async () => {
+    await addChatMembers({
+      chatId: groupId,
+      type: 'group',
+      contactIds: args.contactIds,
+      joinStatus: 'joined',
+    });
+    return 1;
+  });
+  await revokeGroupMemberInvite(groupId, '~ten');
+  expect(await getGroupInvites(groupId)).toHaveLength(0);
+  expect((await getChatMember(member))?.status).toBe('joined');
+});
+
+test.each([false, true])(
+  'a late token deletion only clears the original invitation (re-invited: %s)',
+  async (reinvite) => {
+    await insertGroup(null);
+    vi.spyOn(api, 'getCurrentUserId').mockReturnValue('~zod');
+    vi.spyOn(api, 'inviteGroupMembers').mockResolvedValue(1);
+    vi.spyOn(api, 'getPersonalInviteToken').mockResolvedValue('0v1');
+    vi.spyOn(api, 'revokePersonalGroupInvite').mockRejectedValue(
+      new api.TimeoutError({ timeoutDuration: 20000 })
+    );
+    const args = { groupId, contactIds: ['~ten'] };
+    const status = async () =>
+      (await getChatMember({ chatId: groupId, contactId: '~ten' }))?.status;
+    await inviteGroupMembers(args);
+    expect(await revokeGroupMemberInvite(groupId, '~ten')).toBe('failed');
+    await batchEffects('unrelated', (ctx) =>
+      handleGroupTokenDeletion(groupId, '0v2', ctx)
+    );
+    expect(await status()).toBe('invited');
+    if (reinvite) await inviteGroupMembers(args);
+    await batchEffects('late', (ctx) =>
+      handleGroupTokenDeletion(groupId, '0v1', ctx)
+    );
+    expect(await status()).toBe(reinvite ? 'invited' : undefined);
+  }
+);
+
+test('absence confirms a timed-out revoke, never an invite still being issued', async () => {
+  await insertGroup(null);
+  vi.spyOn(api, 'getCurrentUserId').mockReturnValue('~zod');
+  vi.spyOn(api, 'getPersonalInviteToken')
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce('0v1')
+    .mockResolvedValueOnce(undefined);
+  const revoke = vi
+    .spyOn(api, 'revokePersonalGroupInvite')
+    .mockRejectedValue(new api.TimeoutError({ timeoutDuration: 20000 }));
+  await addGroupInvites({ groupId, contactIds: ['~ten'] });
+  expect(await revokeGroupMemberInvite(groupId, '~ten')).toBe('failed');
+  expect(await getGroupInvites(groupId)).toHaveLength(1);
+  expect(await revokeGroupMemberInvite(groupId, '~ten')).toBe('failed');
+  await revokeGroupMemberInvite(groupId, '~ten');
+  expect(revoke).toHaveBeenCalledTimes(1);
+  expect(await getGroupInvites(groupId)).toHaveLength(0);
+});
+
+test('a second device can clear a revoked invitation but not a fresh re-invite', async () => {
+  await insertGroup(null);
+  vi.spyOn(api, 'getCurrentUserId').mockReturnValue('~zod');
+  vi.spyOn(api, 'inviteGroupMembers').mockResolvedValue(1);
+  vi.spyOn(api, 'getPersonalInviteToken').mockResolvedValue(undefined);
+  const member = { chatId: groupId, contactId: '~ten' };
+  const issued = {
+    ...member,
+    membershipType: 'group' as const,
+    status: 'invited' as const,
+    joinedAt: 0,
+  };
+  await insertMembers({ members: [issued] });
+  await revokeGroupMemberInvite(groupId, '~ten');
+  expect(await getChatMember(member)).toBeNull();
+  await insertMembers({ members: [issued] });
+  await inviteGroupMembers({ groupId, contactIds: ['~ten'] });
+  expect(await revokeGroupMemberInvite(groupId, '~ten')).toBe('failed');
+  expect((await getChatMember(member))?.status).toBe('invited');
+});
+
+test('reopening the sheet while revocation is in flight sends one delete', async () => {
+  await insertGroup(null);
+  vi.spyOn(api, 'getCurrentUserId').mockReturnValue('~zod');
+  vi.spyOn(api, 'getPersonalInviteToken').mockResolvedValue('0v1');
+  const revoke = vi
+    .spyOn(api, 'revokePersonalGroupInvite')
+    .mockResolvedValue(undefined);
+  await Promise.all([
+    revokeGroupMemberInvite(groupId, '~ten'),
+    revokeGroupMemberInvite(groupId, '~ten'),
+  ]);
+  expect(revoke).toHaveBeenCalledTimes(1);
+});
+
+test('a tokenless invitation stays visible with a specific warning', async () => {
+  await insertGroup(null);
+  vi.spyOn(api, 'getCurrentUserId').mockReturnValue('~zod');
+  vi.spyOn(api, 'getPersonalInviteToken').mockResolvedValue(null);
+  const revoke = vi.spyOn(api, 'revokePersonalGroupInvite');
+  await addGroupInvites({ groupId, contactIds: ['~ten'] });
+  expect(await revokeGroupMemberInvite(groupId, '~ten')).toBe('unsupported');
+  expect(revoke).not.toHaveBeenCalled();
+  expect(await getGroupInvites(groupId)).toHaveLength(1);
 });
 
 // The host's %blob arm short-circuits when the value is unchanged, emitting no

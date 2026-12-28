@@ -465,8 +465,14 @@ export function textAndMentionsToContent(
   const content: JSONContent[] = [];
   let currentLines: Line[] = [];
   let inCodeBlock = false;
-  let currentCodeBlock: Line[] = [];
-  const language = 'plaintext';
+  let currentCodeBlock: string[] = [];
+  const pushCodeBlock = (code: string) => {
+    content.push({
+      type: 'codeBlock',
+      content: [{ type: 'text', text: code }],
+      attrs: { language: 'plaintext' },
+    });
+  };
   const normalizedLines: Line[] = [];
   let absoluteStart = 0;
   lines.forEach((line) => {
@@ -487,70 +493,48 @@ export function textAndMentionsToContent(
 
   normalizedLines.forEach((line) => {
     const { text } = line;
-    if (text.startsWith('```')) {
-      if (!inCodeBlock) {
+    const fence = text.match(/^`{3,}/)?.[0];
+    if (fence) {
+      let end = fence.length;
+      if (inCodeBlock) {
+        pushCodeBlock(currentCodeBlock.join('\n'));
+        currentCodeBlock = [];
+        inCodeBlock = false;
+      } else {
         if (currentLines.length > 0) {
           content.push(...processTextLines(currentLines));
           currentLines = [];
         }
 
-        inCodeBlock = true;
-      } else {
-        inCodeBlock = false;
-        content.push({
-          type: 'codeBlock',
-          content: [
-            {
-              type: 'text',
-              text: currentCodeBlock.map((line) => line.text).join('\n'),
-            },
-          ],
-          attrs: {
-            language,
-          },
-        });
-        currentCodeBlock = [];
-
-        // Only the opening fence carries an info string. Anything typed after
-        // a closing fence is prose, so carry it over to the next text line
-        // rather than dropping the rest of the line on the floor. `processLine`
-        // trims what it is given, so drop the gap between the fence and the
-        // prose here too, or the mention offsets land a character early.
-        const fence = text.match(/^`+\s*/)![0];
-        const trailing = text.slice(fence.length);
-        if (trailing !== '') {
-          currentLines.push({
-            text: trailing,
-            mentions: line.mentions
-              .filter((mention) => mention.start >= fence.length)
-              .map((mention) => ({
-                ...mention,
-                start: mention.start - fence.length,
-                end: mention.end - fence.length,
-              })),
-          });
+        // Prefer the full opener so longer fences can enclose shorter ones.
+        let closing = text.indexOf(fence, fence.length);
+        if (closing === -1 && fence.length > 3) {
+          closing = text.indexOf('```', fence.length);
         }
+        if (closing === -1) {
+          inCodeBlock = true;
+          return;
+        }
+
+        // A template literal can touch either fence. Only paired ticks delimit it.
+        end = closing + 3;
+        while (text[end] === '`') end++;
+        const width = Math.min(fence.length, end - closing);
+        pushCodeBlock(text.slice(width, end - width));
+      }
+
+      if (text.slice(end).trimStart()) {
+        currentLines.push(skipLinePrefix(line, end));
       }
     } else if (inCodeBlock) {
-      currentCodeBlock.push(line);
+      currentCodeBlock.push(text);
     } else {
       currentLines.push(line);
     }
   });
 
   if (inCodeBlock && currentCodeBlock.length > 0) {
-    content.push({
-      type: 'codeBlock',
-      content: [
-        {
-          type: 'text',
-          text: currentCodeBlock.map((line) => line.text).join('\n'),
-        },
-      ],
-      attrs: {
-        language,
-      },
-    });
+    pushCodeBlock(currentCodeBlock.join('\n'));
   }
 
   if (currentLines.length > 0) {
