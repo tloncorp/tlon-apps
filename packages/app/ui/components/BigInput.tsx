@@ -231,7 +231,8 @@ export function BigInput({
     editorRef,
     showToast,
   });
-  const { attachments, clearAttachments } = useAttachmentContext();
+  const { attachments, clearAttachments, preparingAttachments } =
+    useAttachmentContext();
 
   const handleEditorContentChanged = useCallback(
     (content?: object) => {
@@ -455,6 +456,7 @@ export function BigInput({
     showToast,
   ]);
 
+  const postDisabled = !isButtonEnabled || isSending || preparingAttachments;
   // Register the "Post" button in the header
   useRegisterChannelHeaderItem(
     useMemo(
@@ -464,10 +466,10 @@ export function BigInput({
           text: editingPost ? 'Save' : 'Post',
           onPress: handleSend,
           testID: 'BigInputPostButton',
-          disabled: !isButtonEnabled || isSending,
+          disabled: postDisabled,
         },
       ],
-      [handleSend, editingPost, isButtonEnabled, isSending]
+      [handleSend, editingPost, postDisabled]
     )
   );
 

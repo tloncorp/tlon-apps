@@ -346,6 +346,7 @@ function BareChatInput(
     clearAttachments,
     resetAttachments,
     removeAttachment,
+    preparingAttachments,
     runAttachmentTask,
   } = useAttachmentContext();
   const [controlledText, setControlledText] = useState('');
@@ -524,7 +525,9 @@ function BareChatInput(
   const [linkMetaLoading, setLinkMetaLoading] = useState(false);
   // Track current input session to cancel stale link previews
   const inputSessionRef = useRef(0);
-  const disableSend = controlledText.trim() === '' && attachments.length === 0;
+  const disableSend =
+    preparingAttachments ||
+    (controlledText.trim() === '' && attachments.length === 0);
 
   // Debounced text for URL watching - syncs link attachments with URLs in text
   const debouncedText = useDebouncedValue(controlledText, 500);
@@ -1054,6 +1057,7 @@ function BareChatInput(
 
   const submit = useCallback(
     (isEdit: boolean) => {
+      if (disableSend) return;
       if (Platform.OS !== 'ios') {
         runSendMessage(isEdit);
         return;
@@ -1070,7 +1074,7 @@ function BareChatInput(
         }
       }, AUTOCORRECT_FLUSH_TIMEOUT_MS);
     },
-    [runSendMessage]
+    [disableSend, runSendMessage]
   );
 
   // React batches setQueuedSend with the state updates in handleTextChange, so

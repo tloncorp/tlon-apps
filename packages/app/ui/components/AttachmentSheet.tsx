@@ -107,9 +107,18 @@ export default function AttachmentSheet({
     [attachUploadIntents]
   );
 
+  const dismissThenPick = useCallback(
+    (pick: () => Promise<void>) => {
+      dismissThenRun(() => {
+        void (attachToContext ? runAttachmentTask(pick) : pick());
+      });
+    },
+    [attachToContext, dismissThenRun, runAttachmentTask]
+  );
+
   const takePicture = useCallback(
     (cameraMediaTypes: ImagePicker.MediaType[] = pickerMediaTypes) => {
-      const openCamera = async () => {
+      dismissThenPick(async () => {
         try {
           if (cameraPermissionStatus?.granted === false) {
             const permissionResult = await requestCameraPermission();
@@ -132,19 +141,14 @@ export default function AttachmentSheet({
         } catch (e) {
           logger.trackError('Error taking picture', e);
         }
-      };
-
-      dismissThenRun(() => {
-        void runAttachmentTask(openCamera);
       });
     },
     [
-      dismissThenRun,
+      dismissThenPick,
       cameraPermissionStatus,
       pickerMediaTypes,
       requestCameraPermission,
       attachNormalizedUploadIntents,
-      runAttachmentTask,
     ]
   );
 
@@ -210,7 +214,7 @@ export default function AttachmentSheet({
   }, [dismissThenRun, audioRecorder]);
 
   const pickImage = useCallback(() => {
-    const openImagePicker = async () => {
+    dismissThenPick(async () => {
       try {
         if (mediaLibraryPermissionStatus?.granted === false) {
           const permissionResult = await requestMediaLibraryPermission();
@@ -236,23 +240,18 @@ export default function AttachmentSheet({
       } catch (e) {
         logger.trackError('Error picking image', e);
       }
-    };
-
-    dismissThenRun(() => {
-      void runAttachmentTask(openImagePicker);
     });
   }, [
     attachNormalizedUploadIntents,
-    dismissThenRun,
+    dismissThenPick,
     mediaLibraryPermissionStatus,
     allowMultipleSelection,
     pickerMediaTypes,
     requestMediaLibraryPermission,
-    runAttachmentTask,
   ]);
 
   const startFilePicker = useCallback(() => {
-    dismissThenRun(async () => {
+    dismissThenPick(async () => {
       const { uploadIntents, errorMessage } = await pickFile(
         ['*/*'],
         allowMultipleSelection
@@ -262,7 +261,7 @@ export default function AttachmentSheet({
       }
       await attachNormalizedUploadIntents(uploadIntents);
     });
-  }, [allowMultipleSelection, attachNormalizedUploadIntents, dismissThenRun]);
+  }, [allowMultipleSelection, attachNormalizedUploadIntents, dismissThenPick]);
 
   const actionGroups: ActionGroup[] = useMemo(
     () =>

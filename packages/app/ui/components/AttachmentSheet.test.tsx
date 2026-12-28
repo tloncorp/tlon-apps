@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   library: vi.fn(async () => ({ canceled: true })),
   file: vi.fn(async () => ({ uploadIntents: [] })),
   attachAssets: vi.fn(() => 1),
+  runAttachmentTask: vi.fn((task: () => Promise<void>) => task()),
   clearAttachments: vi.fn(),
   removeAttachment: vi.fn(),
   trackError: vi.fn(),
@@ -96,7 +97,7 @@ vi.mock('../contexts/attachment', () => ({
     attachAssets: mocks.attachAssets,
     clearAttachments: mocks.clearAttachments,
     removeAttachment: mocks.removeAttachment,
-    runAttachmentTask: (task: () => Promise<void>) => task(),
+    runAttachmentTask: mocks.runAttachmentTask,
   }),
 }));
 vi.mock('./draftInputs/shared', () => ({ useDraftInputContext: () => null }));
@@ -219,6 +220,7 @@ describe.each([
     const sheet = renderSheet();
     sheet.choose(title);
     sheet.completeDismissal();
+    expect(mocks.runAttachmentTask).toHaveBeenCalledTimes(1);
     expect(mocks.attachAssets).not.toHaveBeenCalled();
     await act(async () => {});
     expect(mocks.attachAssets).toHaveBeenCalledTimes(1);
