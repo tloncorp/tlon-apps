@@ -151,6 +151,22 @@ export async function submitBucketsAction(
   return { requestId, body: await sendBucketsAction(action, requestId) };
 }
 
+/** A lost begin can be looked up without opening a new session after expiry. */
+export async function getBucketsRequest(
+  requestId: string
+): Promise<BucketsResponseBody | null> {
+  try {
+    const response = await httpRequest(buckets.request)<BucketsRequestResponse>(
+      { requestId },
+      { options: { reauthStatuses: BUCKETS_AUTH_FAILURE_STATUSES } }
+    );
+    return response.body;
+  } catch (cause) {
+    if (cause instanceof BadResponseError && cause.status === 404) return null;
+    throw cause;
+  }
+}
+
 export async function sendBucketsAction(
   action: BucketsAction,
   requestId: string = mintRequestId()
