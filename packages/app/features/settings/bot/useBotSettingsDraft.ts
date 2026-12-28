@@ -1,6 +1,7 @@
 import * as api from '@tloncorp/api';
 import { useCallback, useEffect, useMemo } from 'react';
 
+import { harnessPermissionsKey } from './harnessChannels';
 import { getChangeLabels } from './botSettingsDraftHelpers';
 import { BASIC_PROVIDER_ID } from './constants';
 import {
@@ -473,6 +474,9 @@ export function useApplyBotSettings(queries: BotSettingsQueries) {
           });
         }
         if (draft.pending.channelRules) {
+          void mutations.queryClient.invalidateQueries({
+            queryKey: harnessPermissionsKey(queries.ship),
+          });
           trackTlonbotSettingUpdated({
             setting: 'channel_rules',
             action: 'updated',

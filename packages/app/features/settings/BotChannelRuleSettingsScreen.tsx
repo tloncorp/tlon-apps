@@ -31,8 +31,10 @@ import {
 import {
   useAllProviderModels,
   useBotGroupMembership,
+  useHarnessChannelPolicy,
   useBotSettingsQueries,
 } from './bot/useBotSettingsData';
+import { harnessChannelLabel } from './bot/harnessChannels';
 import {
   useBotSettingsDraft,
   useSyncBotSettingsDraft,
@@ -64,6 +66,7 @@ export function BotChannelRuleSettingsScreen(props: Props) {
   } = props.route.params;
   const isWindowNarrow = useIsWindowNarrow();
   const queries = useBotSettingsQueries();
+  const harness = useHarnessChannelPolicy(queries);
   // Sync the draft from the server before editing: a restored stack / deep link
   // can mount this per-channel screen without the list having initialized the
   // store, and enabling this channel from an empty draft would drop the rest of
@@ -363,16 +366,26 @@ export function BotChannelRuleSettingsScreen(props: Props) {
         ? 'Sato is no longer in this workspace, so this channel is paused. Join again from Channel rules to resume it.'
         : !groupJoined
           ? 'Join this workspace to enable Sato in this channel.'
-          : undefined,
+          : harness
+            ? 'Turning off an existing rule stops replies to others here. Sato may still respond to you, even without a mention.'
+            : undefined,
       rows: [
         {
           key: 'enable',
-          title: 'Enable Sato here',
-          subtitle: !rule
-            ? 'Sato will ignore this channel'
-            : groupDeparted
+          title: harness ? 'Use a channel rule' : 'Enable Sato here',
+          subtitle:
+            groupDeparted && rule
               ? 'Paused'
-              : 'Listening for prompts',
+              : harness
+                ? harnessChannelLabel(
+                    harness,
+                    channelKey,
+                    Boolean(rule),
+                    Boolean(baselineRule)
+                  )
+                : rule
+                  ? 'Listening for prompts'
+                  : 'Sato will ignore this channel',
           disabled: switchDisabled,
           toggle: { value: Boolean(rule), onValueChange: toggleRule },
         },
@@ -385,7 +398,7 @@ export function BotChannelRuleSettingsScreen(props: Props) {
         key: mode.id,
         title: mode.label,
         subtitle: mode.description,
-        selected: currentRule.mode === mode.id,
+        selected: (!harness || Boolean(rule)) && currentRule.mode === mode.id,
         disabled: controlsDisabled,
         onPress: () => patch({ mode: mode.id }),
       })),

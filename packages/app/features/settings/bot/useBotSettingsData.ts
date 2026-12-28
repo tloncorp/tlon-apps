@@ -9,9 +9,12 @@ import * as api from '@tloncorp/api';
 import { desig, preSig } from '@tloncorp/api/lib/urbit';
 import { createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
+import { parseBotInfo } from '@tloncorp/shared/domain';
 import * as store from '@tloncorp/shared/store';
 import { useCallback, useMemo } from 'react';
 
+import { useContact } from '../../../ui/contexts/appDataContext';
+import { harnessPermissionsKey, indexHarnessChannels } from './harnessChannels';
 import { useVaultLogins } from '../vault/useVaultLogins';
 import { useCurrentUserId } from '../../../hooks/useCurrentUser';
 import { useFullGroupRosters } from '../../../hooks/useFullGroupRosters';
@@ -209,6 +212,25 @@ export function useBotSettingsQueries() {
 }
 
 export type BotSettingsQueries = ReturnType<typeof useBotSettingsQueries>;
+
+export function useHarnessChannelPolicy({ ship, moon }: BotSettingsQueries) {
+  const focused = useIsFocused();
+  const bot = useContact(moon ?? api.getBotUserIdForUser(ship));
+  const isHarness = parseBotInfo(bot?.botInfo)?.harness === 'harness';
+  const permissions = useQuery({
+    queryKey: harnessPermissionsKey(ship),
+    queryFn: () => api.getTlawnHarnessPermissions(ship),
+    select: indexHarnessChannels,
+    staleTime: 60 * 1000,
+    enabled: Boolean(ship) && isHarness && focused,
+    retry: false,
+  });
+
+  if (!isHarness) return null;
+  if (permissions.isFetching) return 'loading';
+  if (permissions.isError) return 'error';
+  return permissions.data ?? 'loading';
+}
 
 /**
  * Whether the bot moon is in a given group, from the user's local copy of the

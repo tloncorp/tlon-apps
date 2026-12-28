@@ -1,5 +1,8 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import type { TlawnChannelGroups } from '@tloncorp/api';
+import type {
+  TlawnChannelGroups,
+  TlawnHarnessPermissions,
+} from '@tloncorp/api';
 import { queryClient } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
@@ -16,6 +19,7 @@ import {
 import { mcpProviderQueryKeys } from '../lib/mcpProviders';
 import { RootStackParamList } from '../navigation/types';
 import { FixtureWrapper } from './FixtureWrapper';
+import { claimBotContact } from './fakeData';
 
 const SHIP = 'zod';
 const USER = '~zod';
@@ -27,7 +31,7 @@ const userChannels: TlawnChannelGroups = {
   [USER]: {
     lounge: {
       title: 'Lounge',
-      channels: { general: 'General', random: 'Random' },
+      channels: { general: 'General', random: 'Random', quiet: 'Quiet' },
     },
     garden: { title: 'Garden', channels: { plots: 'Plots', seeds: 'Seeds' } },
     studio: { title: 'Studio', channels: { sketches: 'Sketches' } },
@@ -51,7 +55,24 @@ const config = normalizeTlonbotConfig({
   },
 });
 
+const harnessBot = {
+  ...claimBotContact,
+  id: MOON,
+  botInfo: JSON.stringify({ v: 1, harness: 'harness', version: '1.0.0' }),
+};
+
 function seedBotQueries() {
+  queryClient.setQueryData<TlawnHarnessPermissions>(
+    ['tlonbot', 'harness-permissions', SHIP],
+    {
+      enabled: true,
+      response: 'mentions',
+      channels: [
+        { channel: 'chat/~zod/general', response: 'all', everyone: true },
+        { channel: 'chat/~zod/quiet', response: 'off', everyone: false },
+      ],
+    }
+  );
   queryClient.setQueryData(['tlonbot', 'ready', SHIP], true);
   queryClient.setQueryData(
     ['tlonbot', 'provider-config', '', SHIP],
@@ -151,7 +172,7 @@ function SeededBot({
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-function BotChannelRulesFixture() {
+function BotChannelRulesFixture({ harness = false }: { harness?: boolean }) {
   const [scenario] = useFixtureSelect('bot membership', {
     options: ['kicked from Garden', 'member of Garden'],
   });
@@ -160,7 +181,11 @@ function BotChannelRulesFixture() {
   const { height } = useWindowDimensions();
 
   return (
-    <FixtureWrapper fillWidth fillHeight>
+    <FixtureWrapper
+      fillWidth
+      fillHeight
+      contacts={harness ? [harnessBot] : undefined}
+    >
       <SeededBot kicked={scenario === 'kicked from Garden'}>
         <View style={{ height }}>
           <Stack.Navigator screenOptions={{ headerShown: false }}>
@@ -181,4 +206,5 @@ function BotChannelRulesFixture() {
 
 export default {
   'Channel rules': <BotChannelRulesFixture />,
+  'Harness defaults': <BotChannelRulesFixture harness />,
 };

@@ -14,18 +14,22 @@ const mocks = vi.hoisted(() => ({
   chat: vi.fn(),
   model: vi.fn(),
   setQueryData: vi.fn(),
+  invalidateQueries: vi.fn(),
   setProviderConfig: vi.fn(),
 }));
-vi.mock('@tloncorp/api', () => ({
+vi.mock('@tloncorp/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tloncorp/api')>()),
   setTlawnChatConfig: mocks.chat,
-  nestToFlag: vi.fn(),
 }));
 vi.mock('./botSettingsTelemetry', () => ({
   trackTlonbotSettingUpdated: vi.fn(),
 }));
 vi.mock('./useBotSettingsData', () => ({
   useBotSettingsMutations: () => ({
-    queryClient: { setQueryData: mocks.setQueryData },
+    queryClient: {
+      setQueryData: mocks.setQueryData,
+      invalidateQueries: mocks.invalidateQueries,
+    },
     setProviderConfig: mocks.setProviderConfig,
     savePrimaryModel: { mutateAsync: mocks.model },
   }),
@@ -103,6 +107,26 @@ describe('bot settings apply', () => {
     });
     expect(mocks.chat).toHaveBeenCalledOnce();
     expect(apply.hasChanges).toBe(false);
+  });
+
+  it('refreshes the ship’s response policy after a channel rule save', async () => {
+    useBotSettingsDraftStore.getState().commitDraft((current) => ({
+      ...current,
+      chat: {
+        ...current.chat,
+        channelRuleDrafts: {
+          'chat/~zod/general': { mode: 'open', allowedShips: '' },
+        },
+      },
+    }));
+    await mount();
+    await act(async () => {
+      await apply.applyChanges();
+    });
+    expect(apply.applyError).toBeNull();
+    expect(mocks.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['tlonbot', 'harness-permissions', 'sampel-palnet'],
+    });
   });
 
   it('forwards the server autoAcceptDmInvites value on an unrelated save', async () => {
