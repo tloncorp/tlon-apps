@@ -17,6 +17,7 @@ import { ContactName } from '../ContactNameV2';
 import { usePostContent } from '../PostContent/contentUtils';
 import { SentTimeText } from '../SentTimeText';
 import { ChannelDivider } from './ChannelDivider';
+import type { ActivityListRow } from './PostList/shared';
 
 type Row = logic.WorkspaceActivityRow;
 
@@ -69,6 +70,36 @@ export const WorkspaceActivityListItem = React.memo(
     prev.unreadCount === next.unreadCount &&
     prev.channel === next.channel
 );
+
+/** A conversation's activity row, as both conversation lists draw it. */
+export function ActivityRowItem({
+  item,
+  showDividers,
+  unreadCount,
+}: {
+  item: ActivityListRow;
+  showDividers: boolean;
+  unreadCount?: number | null;
+}) {
+  return (
+    <WorkspaceActivityListItem
+      row={item.row}
+      channel={item.channel}
+      signature={item.signature}
+      divider={
+        !showDividers
+          ? null
+          : item.opensUnread
+            ? 'unread'
+            : item.opensDay
+              ? 'day'
+              : null
+      }
+      opensDay={item.opensDay}
+      unreadCount={unreadCount ?? 0}
+    />
+  );
+}
 
 /**
  * Activity from a workspace's other channels, shown in its main chat as quiet

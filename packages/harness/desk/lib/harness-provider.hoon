@@ -5,7 +5,8 @@
 /+  hl=harness, ht=harness-tools, failure=harness-failure,
     context=harness-context, memory=harness-memory, capture=harness-memory-capture,
     w=harness-provider-wire, anthropic=harness-anthropic, text=harness-text
-/+  runner=harness-runner, tg=harness-tlon-guide, tc=harness-tool-context
+/+  runner=harness-runner, tg=harness-tlon-guide, tc=harness-tool-context,
+    calendar=harness-cron
 |%
 +$  model-info  [id=@t context=(unit @ud) preferred=(unit @ud)]
 ::  $guide: whether a request gets +with-guide's additions, in which form
@@ -1317,6 +1318,61 @@
 ++  parse-model-list
   |=  jon=json
   ^-  (list model-info)
+  %+  murn  (model-rows jon)
+  |=  item=json
+  ^-  (unit model-info)
+  ?.  (language-model item)  ~
+  ?.  ?=([%o *] item)  ~
+  =/  name  (row-id p.item)
+  ?~  name  ~
+  =/  capacity  (model-context p.item)
+  =/  preferred  (json-ud (~(get by p.item) 'context_window'))
+  `[u.name capacity preferred]
+::  +parse-model-catalog: the language models of a catalog as
+::  +parse-model-list finds them, in its order, each with its name, '' for
+::  none, and its price per token where the row gives both of
+::  pricing.prompt and pricing.completion as strings, as OpenRouter does.
+::
+++  parse-model-catalog
+  |=  jon=json
+  ^-  (list catalog-entry:h)
+  %+  murn  (model-rows jon)
+  |=  item=json
+  ^-  (unit catalog-entry:h)
+  ?.  (language-model item)  ~
+  ?.  ?=([%o *] item)  ~
+  =/  id  (row-id p.item)
+  ?~  id  ~
+  =/  name  (first-json p.item ~['name' 'display_name'])
+  =/  pricing  (~(get by p.item) 'pricing')
+  =/  price=(unit [prompt=@t completion=@t])
+    ?.  ?=([~ %o *] pricing)  ~
+    =/  prompt  (~(get by p.u.pricing) 'prompt')
+    =/  completion  (~(get by p.u.pricing) 'completion')
+    ?.  &(?=([~ %s *] prompt) ?=([~ %s *] completion))  ~
+    `[p.u.prompt p.u.completion]
+  `[u.id ?:(?=([~ %s *] name) p.u.name '') price]
+::  +parse-eligible-models: the model ids an endpoint list names, as
+::  OpenRouter's list of endpoints that meet zero data retention gives them
+::
+++  parse-eligible-models
+  |=  jon=json
+  ^-  (set @t)
+  ?>  ?=([%o *] jon)
+  =/  data  (~(get by p.jon) 'data')
+  ?>  ?=([~ %a *] data)
+  %-  silt
+  %+  murn  p.u.data
+  |=  item=json
+  ^-  (unit @t)
+  ?.  ?=([%o *] item)  ~
+  =/  id  (~(get by p.item) 'model_id')
+  ?.(?=([~ %s *] id) ~ `p.u.id)
+::  A catalog's rows, under data or models. A catalog with none is refused.
+::
+++  model-rows
+  |=  jon=json
+  ^-  (list json)
   ?>  ?=([%o *] jon)
   =/  data  (~(get by p.jon) 'data')
   =/  models  (~(get by p.jon) 'models')
@@ -1325,22 +1381,16 @@
     ?:  ?=([~ %a *] models)  p.u.models
     ~
   ?>  ?=(^ rows)
-  %+  murn  rows
-  |=  item=json
-  ^-  (unit model-info)
-  ?.  (language-model item)  ~
-  ?.  ?=([%o *] item)  ~
-  =/  id  (~(get by p.item) 'id')
-  =/  slug  (~(get by p.item) 'slug')
-  =/  model  (~(get by p.item) 'model')
-  =/  name=(unit @t)
-    ?:  ?=([~ %s *] id)  `p.u.id
-    ?:  ?=([~ %s *] slug)  `p.u.slug
-    ?:(?=([~ %s *] model) `p.u.model ~)
-  ?~  name  ~
-  =/  capacity  (model-context p.item)
-  =/  preferred  (json-ud (~(get by p.item) 'context_window'))
-  `[u.name capacity preferred]
+  rows
+++  row-id
+  |=  row=(map @t json)
+  ^-  (unit @t)
+  =/  id  (~(get by row) 'id')
+  =/  slug  (~(get by row) 'slug')
+  =/  model  (~(get by row) 'model')
+  ?:  ?=([~ %s *] id)  `p.u.id
+  ?:  ?=([~ %s *] slug)  `p.u.slug
+  ?:(?=([~ %s *] model) `p.u.model ~)
 ::  Subscription catalogs also advertise image/audio backends. Only language
 ::  models can serve a Harness conversation through the Responses transport.
 ::
@@ -1359,6 +1409,22 @@
   ?~  backend  &
   ?.  ?=(%s -.u.backend)  |
   (~(has in (silt ~['responses' 'chat' 'language'])) p.u.backend)
+::  +openai-conversation-model: whether .id, from OpenAI's API-key model
+::  list, names a model a conversation can run on. That list's rows say
+::  nothing of what a model does, so only a gpt- model is taken, and none
+::  whose name marks it as an image, audio, realtime, transcription,
+::  speech, search or completion model.
+::
+++  openai-conversation-model
+  |=  id=@t
+  ^-  ?
+  =/  parts  (split:calendar id '-')
+  ?.  ?=([%gpt ^] parts)  |
+  =/  others
+    %-  silt
+    ^-  (list @t)
+    ~['image' 'audio' 'live' 'realtime' 'transcribe' 'tts' 'search' 'instruct']
+  !(lien `(list @t)`t.parts |=(part=@t (~(has in others) part)))
 ::
 ++  model-context
   |=  row=(map @t json)

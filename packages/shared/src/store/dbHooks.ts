@@ -1121,6 +1121,18 @@ export const useDeskSupportsBotCommands = (): boolean | null =>
   );
 
 /**
+ * Whether the user's own desk mirrors its trusted bots' models and relays a
+ * change to one, as the client capability has it: null until sync start has
+ * set it. Like useDeskSupportsBotCommands it does not read the stored app
+ * info, so nothing goes to the models module before sync start.
+ */
+export const useDeskSupportsBotModels = (): boolean | null =>
+  useSyncExternalStore(
+    api.onDeskSupportsBotModelsChange,
+    api.getDeskSupportsBotModelsState
+  );
+
+/**
  * One Bucket's manifest, as reduced from the %buckets subscription.
  *
  * Invalidated by the tables the reducer writes, so an update arriving on that

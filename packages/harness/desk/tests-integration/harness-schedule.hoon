@@ -262,6 +262,59 @@
   ;<  ~  bind:m  (ex-equal !>(schedule-wake.next) !>(schedule-wake.ready))
   ;<  ~  bind:m  (ex-equal !>((lent read)) !>(2))
   (ex-equal !>(ack) !>(~))
+++  test-unrelated-publication-claim-and-receipt-do-not-poll-schedules
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =/  j  job
+  =.  schedules.s  (my ~[[0v1 j(hand 'tlon')]])
+  =.  bindings.hands.s
+    (~(put by bindings.hands.s) 'guest' ['fixture-chat' 'other' 'guest' ~['bob'] &])
+  =.  sessions.s  (~(put by sessions.s) 'guest' [~[[%config-replaced (pin:hl defaults.s)]] 1])
+  ;<  ~  bind:m  (setup s)
+  ;<  ready=current-state  bind:m  get-state
+  ::  Even checking whether the scheduled hand is online fails this step.
+  ;<  ~  bind:m  (set-scry-gate |=(path ~))
+  =/  id  (input-id:hd 'guest' 'notice')
+  =/  notify=request:hh  ['post' [%notify 'guest' 'notice' 'bob' 'Reply']]
+  =/  claim=request:hh  ['claim' [%claim 'fixture-chat' id 'worker']]
+  =/  receipt=request:hh  ['done' [%receipt 'fixture-chat' id 'worker' %delivered 'sent']]
+  ;<  *  bind:m  (do-poke %harness-hand !>(notify))
+  ;<  *  bind:m  (do-poke %harness-hand !>(claim))
+  ;<  *  bind:m  (do-poke %harness-hand !>(receipt))
+  ;<  next=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(status:(~(got by outbox.hands.next) id)) !>(%delivered))
+  ;<  ~  bind:m  (ex-equal !>(schedules.next) !>(schedules.ready))
+  (ex-equal !>(schedule-wake.next) !>(schedule-wake.ready))
+++  test-receipt-for-due-busy-job-admits-next-run-without-wake
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =.  on.proactivity.s  |
+  =/  j  job
+  =.  schedules.s  (my ~[[0v1 j]])
+  ;<  ~  bind:m  (setup s)
+  =/  prior  (input-id:hd 'schedule-0v1' 'prior')
+  =/  notify=request:hh  ['post' [%notify 'schedule-0v1' 'prior' 'alice' 'Prior']]
+  =/  claim=request:hh  ['claim' [%claim 'fixture-chat' prior 'worker']]
+  =/  receipt=request:hh  ['done' [%receipt 'fixture-chat' prior 'worker' %delivered 'sent']]
+  ;<  *  bind:m  (do-poke %harness-hand !>(notify))
+  ;<  *  bind:m  (do-poke %harness-hand !>(claim))
+  ;<  ~  bind:m  (wait ~m1)
+  ;<  before-wake=current-state  bind:m  get-state
+  =/  wake  (need schedule-wake.before-wake)
+  ;<  *  bind:m  (do-arvo /schedules/(scot %da wake) [%behn %wake ~])
+  ;<  held=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(remaining:(~(got by schedules.held) 0v1)) !>(`(unit @ud)``2))
+  ;<  ~  bind:m  (ex-equal !>(schedule-wake.held) !>(`(unit @da)``(add next.j ~s30)))
+  ::  Delivering the blocking receipt releases the due run in the same event.
+  ;<  *  bind:m  (do-poke %harness-hand !>(receipt))
+  ;<  released=current-state  bind:m  get-state
+  =/  updated  (~(got by schedules.released) 0v1)
+  ;<  ~  bind:m  (ex-equal !>(remaining.updated) !>(`(unit @ud)``1))
+  (ex-equal !>(?=(^ last.updated)) !>(&))
 ++  test-overdue-tlon-schedule-waits-while-adapter-is-stopped
   %-  eval-mare
   =/  m  (mare ,~)

@@ -11,20 +11,11 @@ import { ContextLensButton } from '../Channel/ContextLens/ContextLensButton';
 import { triggerHaptic } from '../../utils';
 import { BotFeedbackSheet } from './BotFeedbackSheet';
 
-export function BotFeedbackRow({
-  post,
-  currentUserId,
-  onPressBotRun,
-  visible = true,
-}: {
-  post: db.Post;
-  currentUserId: string;
-  onPressBotRun?: (post: db.Post) => void;
-  visible?: boolean;
-}) {
-  const isWeb = Platform.OS === 'web';
-  // Rating feedback only applies to the user's Tlon-hosted bot; other owned
-  // bots mount this row solely for the Context Lens action.
+/**
+ * A rating of the user's own bot's reply: the saved vote, changing it, and
+ * the sheet that asks for details after a vote.
+ */
+export function useBotFeedback(post: db.Post, currentUserId: string) {
   const canRate = api.isBotUserIdForUser(post.authorId, currentUserId);
   const telemetry = useTelemetry();
   const messageId = store.getBotReplyMessageId(post);
@@ -101,6 +92,42 @@ export function BotFeedbackRow({
     }
   };
 
+  return {
+    // Rating feedback only applies to the user's Tlon-hosted bot; other owned
+    // bots mount this row solely for the Context Lens action.
+    canRate,
+    rating: feedback?.rating ?? null,
+    changing,
+    handleRating,
+    sheet: {
+      open: sheetOpen,
+      rating: sheetRating,
+      onOpenChange: setSheetOpen,
+      onRatingChange: handleSheetRatingChange,
+      onSubmit: handleDetails,
+    },
+  };
+}
+
+export function BotFeedbackRow({
+  post,
+  currentUserId,
+  onPressBotRun,
+  visible = true,
+}: {
+  post: db.Post;
+  currentUserId: string;
+  onPressBotRun?: (post: db.Post) => void;
+  visible?: boolean;
+}) {
+  const isWeb = Platform.OS === 'web';
+  const {
+    canRate,
+    rating: savedRating,
+    changing,
+    handleRating,
+    sheet,
+  } = useBotFeedback(post, currentUserId);
   return (
     <>
       <XStack
@@ -113,7 +140,7 @@ export function BotFeedbackRow({
         {visible &&
           canRate &&
           (['up', 'down'] as const).map((rating) => {
-            const selected = feedback?.rating === rating;
+            const selected = savedRating === rating;
             return (
               <Pressable
                 key={rating}
@@ -157,13 +184,7 @@ export function BotFeedbackRow({
             );
           })}
       </XStack>
-      <BotFeedbackSheet
-        open={sheetOpen}
-        rating={sheetRating}
-        onOpenChange={setSheetOpen}
-        onRatingChange={handleSheetRatingChange}
-        onSubmit={handleDetails}
-      />
+      <BotFeedbackSheet {...sheet} />
     </>
   );
 }

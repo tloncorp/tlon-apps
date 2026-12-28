@@ -1,3 +1,4 @@
+import { createDeferred } from '@tloncorp/shared/utils/deferred';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WEB_DB_INDEXES } from './dbIndexes';
@@ -35,7 +36,9 @@ const sqlocalRuntime = vi.hoisted(() => {
       },
       driver: { __driver: true },
       sql: vi.fn((query: unknown) => sqlBehavior(query)),
-      createCallbackFunction: vi.fn(async () => undefined),
+      createCallbackFunction: vi.fn(
+        async (_name: string, _fn: () => void) => undefined
+      ),
       getDatabaseInfo: vi.fn(async () => ({
         databasePath: ':memory:',
         databaseSizeBytes: 1024,
@@ -44,7 +47,7 @@ const sqlocalRuntime = vi.hoisted(() => {
         mutationLockLeaked ? never() : Promise.resolve()
       ),
       deleteDatabaseFile: vi.fn(() => deleteBehavior()),
-      getDatabaseFile: vi.fn(async () => null),
+      getDatabaseFile: vi.fn(async () => new Blob(['snapshot'])),
       destroy: vi.fn(() => {
         if (!instance.connected) {
           mutationLockLeaked = true;
@@ -101,6 +104,7 @@ const loggerSpies = vi.hoisted(() => ({
 const sharedDbSpies = vi.hoisted(() => ({
   setClient: vi.fn(),
   getSqliteContent: vi.fn(async () => null as ArrayBuffer | null),
+  saveSqliteContent: vi.fn(async () => undefined),
   resetValue: vi.fn(async () => undefined),
 }));
 
@@ -115,7 +119,10 @@ vi.mock('sqlocal/drizzle', () => ({
 }));
 
 vi.mock('drizzle-orm/sqlite-proxy', () => ({
-  drizzle: vi.fn(() => ({ __client: true })),
+  drizzle: vi.fn(() => ({
+    __client: true,
+    delete: () => ({ returning: async () => [] }),
+  })),
 }));
 
 vi.mock('@tloncorp/shared', () => ({
@@ -137,7 +144,7 @@ vi.mock('@tloncorp/shared/db', () => ({
   setClient: sharedDbSpies.setClient,
   sqliteContent: {
     getValue: sharedDbSpies.getSqliteContent,
-    setValue: vi.fn(async () => undefined),
+    setValue: sharedDbSpies.saveSqliteContent,
     resetValue: sharedDbSpies.resetValue,
   },
   userHasCompletedFirstSync: { resetValue: sharedDbSpies.resetValue },
@@ -172,6 +179,7 @@ describe('WebDb', () => {
     loggerSpies.warn.mockClear();
     sharedDbSpies.setClient.mockClear();
     sharedDbSpies.getSqliteContent.mockResolvedValue(null);
+    sharedDbSpies.saveSqliteContent.mockClear();
     webMigratorSpies.migrate.mockClear();
     webMigratorSpies.migrate.mockResolvedValue({ applied: [] });
   });
@@ -190,6 +198,102 @@ describe('WebDb', () => {
     expect(sharedDbSpies.setClient).toHaveBeenCalledTimes(1);
     expect(sqlocalRuntime.instances[0].bypassMutationLock).toBe(true);
     expect(errorEvents()).toHaveLength(0);
+  });
+
+  async function setupSnapshot() {
+    vi.useFakeTimers();
+    const tab = Object.assign(new EventTarget(), { hidden: false });
+    vi.stubGlobal('window', tab);
+    vi.stubGlobal('document', tab);
+    const db = new WebDb();
+    await db.setupDb();
+    const [client] = sqlocalRuntime.instances;
+    const [, change] = client.createCallbackFunction.mock.calls[0];
+    sqlocalRuntime.setSqlBehavior(async () => [
+      { page_count: 4000, freelist_count: 2000, page_size: 4096 },
+    ]);
+    change();
+    await vi.advanceTimersByTimeAsync(0);
+    return { tab, db, client, change };
+  }
+
+  it('yields compaction and export to a channel click without scheduling saves for input alone', async () => {
+    const { tab, client } = await setupSnapshot();
+    await vi.advanceTimersByTimeAsync(950);
+    tab.dispatchEvent(new Event('pointerdown'));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(client.sql).not.toHaveBeenCalledWith('VACUUM');
+    expect(client.getDatabaseFile).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(900);
+    expect(client.sql).toHaveBeenCalledWith('VACUUM');
+    tab.dispatchEvent(new Event('popstate'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sharedDbSpies.saveSqliteContent).toHaveBeenCalledOnce();
+  });
+
+  it('defers an export when input arrives during the free-page check', async () => {
+    const { tab, client } = await setupSnapshot();
+    const stats = createDeferred<unknown[]>();
+    client.sql.mockReturnValueOnce(stats.promise);
+    await vi.advanceTimersByTimeAsync(1000);
+    tab.dispatchEvent(new Event('pointerdown'));
+    stats.resolve([
+      { page_count: 4000, freelist_count: 2000, page_size: 4096 },
+    ]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(client.sql).not.toHaveBeenCalledWith('VACUUM');
+    expect(client.getDatabaseFile).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(900);
+    expect(sharedDbSpies.saveSqliteContent).toHaveBeenCalledOnce();
+  });
+
+  it('saves without compacting during continuous input and when the tab hides', async () => {
+    const { tab, client, change } = await setupSnapshot();
+    for (let i = 0; i < 9; i++) {
+      await vi.advanceTimersByTimeAsync(500);
+      tab.dispatchEvent(new Event('keydown'));
+    }
+    expect(client.getDatabaseFile).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sharedDbSpies.saveSqliteContent).toHaveBeenCalledOnce();
+
+    change();
+    await vi.advanceTimersByTimeAsync(0);
+    tab.hidden = true;
+    tab.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sharedDbSpies.saveSqliteContent).toHaveBeenCalledTimes(2);
+    expect(client.sql).not.toHaveBeenCalledWith('VACUUM');
+  });
+
+  it('coalesces changes made during an outstanding snapshot into one more save', async () => {
+    const { client, change } = await setupSnapshot();
+    const snapshot = createDeferred<Blob>();
+    client.getDatabaseFile.mockReturnValueOnce(snapshot.promise);
+    await vi.advanceTimersByTimeAsync(1000);
+    change();
+    await vi.advanceTimersByTimeAsync(500);
+    change();
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(client.getDatabaseFile).toHaveBeenCalledOnce();
+    snapshot.resolve(new Blob(['first']));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sharedDbSpies.saveSqliteContent).toHaveBeenCalledTimes(2);
+  });
+
+  it('discards an outstanding export and queued changes on reset', async () => {
+    const { db, client, change } = await setupSnapshot();
+    const snapshot = createDeferred<Blob>();
+    client.getDatabaseFile.mockReturnValueOnce(snapshot.promise);
+    await vi.advanceTimersByTimeAsync(1000);
+    change();
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(client.getDatabaseFile).toHaveBeenCalledOnce();
+    await db.resetDb();
+    snapshot.resolve(new Blob(['old session']));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sharedDbSpies.saveSqliteContent).not.toHaveBeenCalled();
+    expect(client.getDatabaseFile).toHaveBeenCalledOnce();
   });
 
   it('retries a blocked worker on the main thread with the persisted snapshot', async () => {

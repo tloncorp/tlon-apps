@@ -61,6 +61,18 @@ export function useBotSettingsIds() {
   return { ship, hostingUserId };
 }
 
+/**
+ * The account's provider keys and models with `ship`'s own Tlon Default, as
+ * every reader of them asks.
+ */
+export const providerConfigQuery = (hostingUserId: string, ship: string) => ({
+  queryKey: ['tlonbot', 'provider-config', hostingUserId, ship],
+  queryFn: async () =>
+    normalizeProviderConfig(
+      await api.getTlawnProviderKeys(hostingUserId, ship)
+    ),
+});
+
 export function useBotSettingsQueries() {
   const { ship, hostingUserId } = useBotSettingsIds();
   // Gate polling on screen focus so leaving the bot settings tree stops the
@@ -81,12 +93,8 @@ export function useBotSettingsQueries() {
   // While the gateway is coming up these endpoints can 409/504; poll until
   // the bot is ready and we have data. Inlined per query so react-query's
   // data-type inference stays intact.
-  const providerConfigQuery = useQuery({
-    queryKey: ['tlonbot', 'provider-config', hostingUserId, ship],
-    queryFn: async () =>
-      normalizeProviderConfig(
-        await api.getTlawnProviderKeys(hostingUserId, ship)
-      ),
+  const providerConfig = useQuery({
+    ...providerConfigQuery(hostingUserId, ship),
     enabled: Boolean(hostingUserId && ship) && isFocused,
     // This can 409/504 while tlawn is starting. Since draft readiness gates on
     // its success, poll until it resolves instead of getting stuck in an error
@@ -186,9 +194,9 @@ export function useBotSettingsQueries() {
     hostingUserId,
     botReady,
     readyQuery,
-    providerConfigQuery,
+    providerConfigQuery: providerConfig,
     browserServiceQuery,
-    providerConfig: providerConfigQuery.data ?? EMPTY_PROVIDER_CONFIG,
+    providerConfig: providerConfig.data ?? EMPTY_PROVIDER_CONFIG,
     configQuery,
     nicknameQuery,
     channelsQuery,
@@ -358,20 +366,30 @@ export function useAllProviderModels(
 
 export type AllProviderModels = ReturnType<typeof useAllProviderModels>;
 
+/** OpenRouter's recommended models, as every reader of them asks. */
+export const openRouterRecommendedModelsQuery = (hostingUserId: string) => ({
+  queryKey: ['tlonbot', 'openrouter-recommended-models', hostingUserId],
+  queryFn: () => api.getTlawnOpenRouterRecommendedModels(hostingUserId),
+});
+
+/** OpenRouter's zero data retention endpoints, as every reader of them asks. */
+export const openRouterZdrEndpointsQuery = (hostingUserId: string) => ({
+  queryKey: ['tlonbot', 'openrouter-zdr-endpoints', hostingUserId],
+  queryFn: () => api.getTlawnOpenRouterZdrEndpoints(hostingUserId),
+});
+
 export function useOpenRouterModelMetadata(enabled: boolean) {
   const { hostingUserId } = useBotSettingsIds();
   const isFocused = useIsFocused();
   const queryEnabled = Boolean(hostingUserId && enabled && isFocused);
   const recommendedModelsQuery = useQuery({
-    queryKey: ['tlonbot', 'openrouter-recommended-models', hostingUserId],
-    queryFn: () => api.getTlawnOpenRouterRecommendedModels(hostingUserId),
+    ...openRouterRecommendedModelsQuery(hostingUserId),
     enabled: queryEnabled,
     retry: false,
     staleTime: 5 * 60 * 1000,
   });
   const zdrEndpointsQuery = useQuery({
-    queryKey: ['tlonbot', 'openrouter-zdr-endpoints', hostingUserId],
-    queryFn: () => api.getTlawnOpenRouterZdrEndpoints(hostingUserId),
+    ...openRouterZdrEndpointsQuery(hostingUserId),
     enabled: queryEnabled,
     retry: false,
     staleTime: 5 * 60 * 1000,

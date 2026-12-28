@@ -95,6 +95,27 @@ async function checkPreview(
       await expect(newest).toBeInViewport();
       await expect(input).toHaveValue('In progress');
       await expect(input).toBeFocused();
+
+      await reader.getByTestId('HomeNavIcon').click();
+      await expect(workspace).toBeVisible();
+      await expect(newest).toHaveCount(0);
+      // A locator assertion after the click misses a one-frame loader.
+      const sawLoader = await reader.evaluateHandle(() => {
+        let seen = false;
+        const observer = new MutationObserver(() => {
+          seen ||= !!document.querySelector(
+            '[data-testid="ConversationLoading"]'
+          );
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+        return () => {
+          observer.disconnect();
+          return seen;
+        };
+      });
+      await workspace.click();
+      await expect(newest).toBeInViewport();
+      expect(await sawLoader.evaluate((stop) => stop())).toBe(false);
     });
   } finally {
     releaseHistory();

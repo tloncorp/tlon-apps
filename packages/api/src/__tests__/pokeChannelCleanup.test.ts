@@ -5,7 +5,7 @@ import {
   internalRemoveClient,
   poke,
 } from '../client/urbit';
-import { ReapError } from '../http-api';
+import { ChannelPutError, ReapError } from '../http-api';
 import { Urbit } from '../http-api/Urbit';
 import type { FetchEventSourceInit } from '../http-api/fetch-event-source';
 
@@ -81,4 +81,68 @@ test('a late old-channel PUT preserves the replacement poke acknowledgement hand
   });
   await vi.advanceTimersByTimeAsync(30000);
   expect(await second).toBe(1);
+});
+
+test('an aborted poke drops its acknowledgement handler and timer', async () => {
+  vi.useFakeTimers();
+  const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+  const client = new Urbit('http://example.test', undefined, undefined, fetch);
+  (client as any).sseClientInitialized = true;
+  const controller = new AbortController();
+  const failure = new Error('cancelled');
+  const poking = client
+    .poke({ app: 'a', mark: 'm', json: 1, signal: controller.signal })
+    .catch((e) => e);
+  await vi.advanceTimersByTimeAsync(0);
+  expect((client as any).outstandingPokes.size).toBe(1);
+
+  controller.abort(failure);
+  expect(await poking).toBe(failure);
+  expect((client as any).outstandingPokes.size).toBe(0);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('an already aborted poke sends nothing', async () => {
+  const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+  const client = new Urbit('http://example.test', undefined, undefined, fetch);
+  (client as any).sseClientInitialized = true;
+  const controller = new AbortController();
+  controller.abort();
+  await expect(
+    client.poke({ app: 'a', mark: 'm', json: 1, signal: controller.signal })
+  ).rejects.toBeDefined();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test('a send-once poke is not sent again after a 403 rotates the channel', async () => {
+  vi.useFakeTimers();
+  const fetch = vi.fn((_url: unknown, options?: RequestInit) =>
+    Promise.resolve(
+      options?.method === 'PUT'
+        ? new Response(null, { status: 403 })
+        : new Response('~sampel-palnet', { status: 200 })
+    )
+  );
+  const client = new Urbit('http://example.test', undefined, undefined, fetch);
+  internalConfigureClient({
+    shipName: '~sampel-palnet',
+    shipUrl: client.url,
+    client,
+    getCode: async () => 'code',
+  });
+  (client as any).sseClientInitialized = true;
+  const originalChannel = client.channelId;
+
+  const result = await poke({
+    app: 'a',
+    mark: 'm',
+    json: 1,
+    sendOnce: true,
+  }).catch((e) => e);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(result).toBeInstanceOf(ChannelPutError);
+  expect(client.channelId).not.toBe(originalChannel);
+  expect(
+    fetch.mock.calls.filter(([, options]) => options?.method === 'PUT')
+  ).toHaveLength(1);
 });

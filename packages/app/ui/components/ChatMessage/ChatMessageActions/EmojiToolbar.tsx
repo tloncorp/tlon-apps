@@ -116,7 +116,11 @@ export function EmojiToolbar({
           handlePress={handleFrequentPress}
           testID="EmojiToolbarButton-last"
         />
-        <Pressable padding="$xs" onPress={handleSheetOpen}>
+        <Pressable
+          testID="EmojiToolbarButton-more"
+          padding="$xs"
+          onPress={handleSheetOpen}
+        >
           <Icon type="ChevronDown" size="$l" />
         </Pressable>
       </XStack>

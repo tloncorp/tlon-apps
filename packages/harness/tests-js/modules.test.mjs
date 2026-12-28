@@ -89,7 +89,7 @@ test('pending DM requests from ships with access reconcile at boot and permissio
   const reconcile = agent.split('++  accept-granted-invitations\n')[1].split('\n++  accept-invitation')[0]
   assert.match(reconcile, /granted-invitations:messenger \|=\(who=@p \?=\(\^ \(place-grants who ~\)\)\)/)
   const configure = agent.split('++  configure\n')[1].split('\n++  agent')[0]
-  assert.match(configure, /policy  updated-policy[\s\S]+schedule:accept-granted-invitations/)
+  assert.match(configure, /policy  updated-policy[\s\S]+\baccept-granted-invitations\b/)
   const maintenance = agent.split('++  maintain\n')[1].split('\n++  recover')[0]
   assert.doesNotMatch(maintenance, /accept-granted-invitations/)
   const projection = code('harness-tlon-io').split('++  granted-invitations\n')[1].split('\n++  accept-invitation')[0]
@@ -200,12 +200,14 @@ test('scheduler maintenance is change-driven without caching effect authority', 
   const head = await readFile(new URL('../desk/app/harness.hoon', import.meta.url), 'utf8')
   const arm = (name) => head.split(`++  ${name}\n`)[1]?.split('\n++  ')[0]
   assert.match(head, /before-scheduler\s+schedule-inputs:hc/)
-  assert.match(head, /maintenance-needed:schedule-lib\s+schedules\s+schedule-wake\s+now\.bowl\s+!=\(before-scheduler schedule-inputs:hc\)/)
+  assert.match(head, /maintenance-needed:schedule-lib\s+schedules\s+schedule-wake\s+now\.bowl\s+\?\|\s+!=\(before-scheduler schedule-inputs:hc\)/)
+  assert.match(head, /work-changed:schedule-lib\s+schedules\s+now\.bowl\s+before-sessions\s+sessions\s+\[before-hands before-index\]\s+\[hands hand-index\]/)
   const inputs = arm('schedule-inputs').split('\n').filter((line) => !line.trimStart().startsWith('::')).join('\n')
-  for (const input of ['schedules', 'sessions', 'hands', 'rehearsals', 'peers', 'peer-limits', 'announced-access', 'tools.defaults']) {
+  for (const input of ['schedules', 'mcp-servers', 'rehearsals', 'peers', 'peer-limits', 'announced-access', 'tools.defaults', 'proactive-live', 'due.proactivity']) {
     assert.ok(inputs.includes(input), `Missing scheduler invalidation input: ${input}`)
   }
-  assert.doesNotMatch(inputs, /\.\^\(|acp-through|model-requests|streams/)
+  assert.doesNotMatch(inputs, /\.\^\(|acp-through|model-requests|streams|\b(?:sessions|hands)\b/)
+  assert.match(arm('hand-call'), /\(schedule-live u\.scheduled\)/)
   assert.match(arm('poll-schedules'), /\(schedule-live job\)/)
   assert.match(arm('granted-tools-as'), /\(schedule-live u\.scheduled\)/)
   assert.match(head, /\[%x %cron-authority @ ~\][\s\S]*?\(schedule-live:hc u\.job\)/)

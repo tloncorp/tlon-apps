@@ -237,7 +237,7 @@ function PlainRow({
                 ? [clickable(onClick)]
                 : []),
         padding(16, row.prominent ? 16 : 12, 16, row.prominent ? 16 : 12),
-        ...(row.disabled ? [alpha(0.5)] : []),
+        ...(row.disabled && !row.fullContrast ? [alpha(0.5)] : []),
         ...(row.testID ? [testID(row.testID)] : []),
       ]}
     >

@@ -5,7 +5,6 @@ import {
   SizableEmoji,
   View,
   getNativeEmoji,
-  searchEmojis,
   usePreloadedEmojis,
 } from '@tloncorp/ui';
 import React, { ComponentProps, useCallback, useMemo, useState } from 'react';
@@ -76,9 +75,8 @@ export function EmojiPickerSheet(
   }
 ) {
   const [query, setQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<string[]>([]);
   const { onEmojiSelect, ...rest } = props;
-  const ALL_EMOJIS = usePreloadedEmojis();
+  const listData = usePreloadedEmojis({ open: props.open, query });
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
   // Estimate list container size to enable immediate rendering (native only)
@@ -90,15 +88,6 @@ export function EmojiPickerSheet(
       height: screenHeight * 0.6 - 100,
     };
   }, [screenWidth, screenHeight]);
-
-  const listData = useMemo(() => {
-    return query ? searchResults : ALL_EMOJIS;
-  }, [query, searchResults, ALL_EMOJIS]);
-
-  const handleQueryChange = useCallback((query: string) => {
-    setQuery(query);
-    setSearchResults(searchEmojis(query).map((emoj) => emoj.id));
-  }, []);
 
   const handleEmojiSelect = useCallback(
     (shortCode: string) => {
@@ -143,7 +132,7 @@ export function EmojiPickerSheet(
           <SearchBar
             debounceTime={300}
             marginHorizontal="$m"
-            onChangeQuery={handleQueryChange}
+            onChangeQuery={setQuery}
             inputProps={{ spellCheck: false, autoComplete: 'off' }}
           />
           <View style={{ height: 480, width: '100%' }}>
@@ -160,7 +149,7 @@ export function EmojiPickerSheet(
           <SearchBar
             debounceTime={300}
             marginHorizontal="$m"
-            onChangeQuery={handleQueryChange}
+            onChangeQuery={setQuery}
             inputProps={{ spellCheck: false, autoComplete: 'off' }}
           />
           <NativeEmojiList

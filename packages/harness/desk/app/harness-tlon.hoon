@@ -61,9 +61,10 @@
 =|  heartbeat-wake=(unit @da)
 ::  A successful liveness check can serve the local callbacks of one event.
 =|  checked=(unit [at=@da owner=@p renew=@da])
-::  Whether this load reported that Steward refused the models feed. An
-::  older Steward refuses it on every retry.
+::  Whether this load reported that Steward refused the models feed, or
+::  the model catalog feed. An older Steward refuses them on every retry.
 =|  models-refused=$~(| ?)
+=|  catalog-refused=$~(| ?)
 =|  state-14:t
 =*  state  -
 ^-  agent:gall
@@ -83,6 +84,7 @@
         =.  heartbeat-wake  ~
         =.  models-refused  |
         =.  checked  ~
+        =.  catalog-refused  |
         =?  watching  !enabled.policy  |
         =/  engine  (retire-dropped:cor dropped)
         =^  cards  state
@@ -237,7 +239,7 @@
     ::  refuses the list, is reported once per load, not every heartbeat.
     ?:  ?|  ?=(?([%claims ~] [%steward ?(%lease %project %finalize) ~]) wire)
             ?=([%steward %commands ?(%boot %beat) ~] wire)
-            ?=([%steward %models ?(%project %finalize) ~] wire)
+            ?=([%steward %models ?(%project %finalize %reply) ~] wire)
         ==
       ?^  error=?:(?=(%poke-ack -.sign) p.sign ~)
         ?:  =(/steward/commands/beat wire)  `this
@@ -252,6 +254,7 @@
             [%steward %finalize ~]  'steward_finalize'
             [%steward %commands %boot ~]  'steward_commands'
             [%steward %models %finalize ~]  'steward_models_finalize'
+            [%steward %models %reply ~]  'steward_models_reply'
           ==
         [(dispatch:observe bowl ~[(adapter-rejected:observe bowl hook)]) this]
       ?.  =(/steward/lease wire)  `this
@@ -297,6 +300,13 @@
       %-  (slog 'harness-tlon: steward models feed refused' u.p.sign)
       :-  (dispatch:observe bowl ~[(adapter-rejected:observe bowl 'steward_models')])
       this(models-refused &)
+    ::  The model catalog feed's ack, as the models feed's.
+    ?:  &(=(/steward/models/catalog wire) ?=(%watch-ack -.sign))
+      ?~  p.sign  `this
+      ?:  catalog-refused  `this
+      %-  (slog 'harness-tlon: steward model catalog feed refused' u.p.sign)
+      :-  (dispatch:observe bowl ~[(adapter-rejected:observe bowl 'steward_model_catalog')])
+      this(catalog-refused &)
     ::  Only the watch's ack builds effects: it is how a Steward that starts
     ::  late gets the owner and the lease. Steward gives a fact in answer to
     ::  the lease poke, so a fact that took the lease would poke without end.
@@ -323,15 +333,16 @@
             =(at.u.checked now.bowl)
             =(`owner.u.checked owner.policy.engine)
         ==
-      =^  cards  state  finish:(schedule-at:engine | `renew.u.checked)
+      =^  cards  state  finish:(set-wake:engine (next-wake:engine & `renew.u.checked))
       [cards this]
-    =/  synced  sync-liveness:engine
-    =/  renew  lease-renewal:synced
+    =/  live  readiness:engine
+    =/  synced  (sync-liveness:engine online.live lease.live)
+    =/  renew  (renewal-at:synced lease.live)
     ::  A new claim or lease still needs its ack. Always recompute local deadlines.
     =.  checked
       ?.  &(?=(^ renew) =(cards.synced cards.engine))  ~
       `[now.bowl (need owner.policy.engine) u.renew]
-    =^  cards  state  finish:(schedule-at:synced !head-live:synced renew)
+    =^  cards  state  finish:(set-wake:synced (next-wake:synced ready.live renew))
     [cards this]
   ::
   ++  on-arvo
@@ -432,7 +443,7 @@
   state(cuts (~(put by cuts) u.owner.policy now.bowl))
 ::  +abet: schedule maintenance and return the cards in dispatch order
 ::
-++  abet  finish:schedule:sync-liveness
+++  abet  finish:(schedule-with &)
 ::
 ++  finish
   =/  engine  cor
@@ -443,7 +454,7 @@
 ::  +abet without the liveness sync: only Behn cards, never a Steward poke.
 ::
 ++  rearm
-  =/  engine  schedule
+  =/  engine  (schedule-with |)
   [(flop cards.engine) state.engine]
 ::  What the log says when a poke whose ack sends nothing is refused.
 ::
@@ -457,15 +468,16 @@
     [%steward %finalize ~]   'harness-tlon: steward edit answer refused'
     [%steward %commands %boot ~]  'harness-tlon: steward command list refused'
     [%steward %models %finalize ~]  'harness-tlon: steward model answer refused'
+    [%steward %models %reply ~]  'harness-tlon: steward model catalog answer refused'
   ==
 ::
 ++  sync-liveness
+  |=  [online=? lease=(unit @da)]
   ^+  cor
   ::  The in-ship hand publishes readiness and its bot-info claim through
   ::  Contacts; the native subscriptions determine readiness. It also holds
   ::  Steward's gateway lease.
-  =/  online  &(enabled.policy watching head-live)
-  =?  cor  online  hold-steward-lease
+  =?  cor  online  (hold-steward-lease lease)
   =.  cor  watch-steward
   =/  effect  (mole |.((claims:messenger online)))
   ?~  effect  cor
@@ -528,19 +540,26 @@
     ==
   ?:  (lien cards |=(=card =(card configure)))  cor
   (emit configure)
-::  Renew the Steward lease before it expires, while the hand is online.
+::  Status and maintenance agree on when to read the lease. A live
+::  head needs no retry even when Activity is down.
 ::
-++  lease-renewal
+++  readiness
+  ^-  [ready=? online=? lease=(unit @da)]
+  =/  ready  &(enabled.policy head-live)
+  =/  online  &(ready watching)
+  [ready online ?:(online steward-lease ~)]
+::
+++  renewal-at
+  |=  lease=(unit @da)
   ^-  (unit @da)
-  =/  lease  ?:(&(enabled.policy watching head-live) steward-lease ~)
   ?~  lease  ~
   =/  at  (sub u.lease (min u.lease ~m5))
   ?.  (gth at now.bowl)  ~
   `at
 ::
 ++  hold-steward-lease
+  |=  lease=(unit @da)
   ^+  cor
-  =/  lease  steward-lease
   ?~  lease  cor
   ?:  (gth u.lease (add now.bowl ~m5))  cor
   ::  The owner goes with the lease, so a Steward that starts after this hand
@@ -1189,30 +1208,39 @@
 ::  that stops being the owner is sent nothing more.
 ::
 ++  models-feed  `wire`/steward/models/feed
+::  The owner's reads of the bot's model catalog come on a feed of their
+::  own, watched and left with the models feed.
+::
+++  catalog-feed  `wire`/steward/models/catalog
 ::
 ++  watch-models
   ^+  cor
   ?:  =(~ owner.policy)  cor
   ?.  steward-running  cor
-  (watch-once models-feed %steward /v1/models/harness)
+  =.  cor  (watch-once models-feed %steward /v1/models/harness)
+  (watch-once catalog-feed %steward /v1/models/catalog/harness)
 ::
 ++  leave-models
   ^+  cor
+  =?  cor  (~(has by wex.bowl) catalog-feed our.bowl %steward)
+    (emit [%pass catalog-feed %agent [our.bowl %steward] %leave ~])
   ?.  (~(has by wex.bowl) models-feed our.bowl %steward)  cor
   (emit [%pass models-feed %agent [our.bowl %steward] %leave ~])
 ::
 ++  models-ready  (steward-acked models-feed)
 ::
 ::  +models-beat: the heartbeat's models cards. Steward is told the owner
-::  again while the feed is down, as when it refused the feed or gained the
-::  module since, and the feed is watched on that acknowledgement: the
-::  feed's own says nothing of who the owner is.
+::  again while either feed is down, as when it refused the feed or gained
+::  the module since, and the feeds are watched on that acknowledgement:
+::  a feed's own says nothing of who the owner is.
 ::
 ++  models-beat
   ^-  (list card)
   =/  engine  publish-models
   =?  engine  ?&  enabled.policy
-                  !(~(has by wex.bowl) models-feed our.bowl %steward)
+                  ?|  !(~(has by wex.bowl) models-feed our.bowl %steward)
+                      !(~(has by wex.bowl) catalog-feed our.bowl %steward)
+                  ==
               ==
     configure-steward:engine
   (flop cards.engine)
@@ -1354,6 +1382,112 @@
       !>(`action:v1:sm`[%finalize id requester body])
   ==
 ::
+++  agent-steward-catalog
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?+  -.sign  cor
+    %kick  configure-steward
+  ::
+      %fact
+    ?.  =(%steward-models-question-1 p.cage.sign)  cor
+    (take-question !<(question:v1:sm q.cage.sign))
+  ==
+::
+::  +take-question: answer a read of the bot's models that Steward relays
+::  from the owner, with exactly one +reply-catalog. Only the owner may
+::  read them. The head answers for the conversation's session, and for
+::  the defaults when the hand has none for the address. A read is its
+::  watch's token: an id comes again with a new token when its reader left
+::  and another opened, and is answered under that token, while a question
+::  whose token has a read out already is dropped, so that read keeps its
+::  answer. Each reply echoes the token, and Steward drops one whose watch
+::  has gone.
+::
+++  take-question
+  |=  =question:v1:sm
+  ^+  cor
+  =/  id  id.question
+  =/  token  token.question
+  ?:  (~(has by wex.bowl) (read-wire id token) our.bowl %harness)  cor
+  ?.  =(`requester.question owner.policy)
+    (reply-catalog id token [%error %refused refused:command])
+  ?.  &(enabled.policy head-live)
+    (reply-catalog id token [%error %unavailable ''])
+  =/  [address=@t inquiry=catalog-inquiry:h]
+    ?-  -.inquiry.question
+      %providers  [address.inquiry.question [%providers ~]]
+      %models     [address.inquiry.question [%models provider.inquiry.question]]
+    ==
+  =/  to  (place:automation-lib address)
+  ?~  to
+    (reply-catalog id token [%error %refused 'This is not a conversation address.'])
+  (ask-catalog id token (~(get by identities) u.to) inquiry)
+::
+::  The wire of the read of watch .token, which also names .id for the
+::  reply.
+::
+++  read-wire
+  |=  [id=request-id:v1:sm token=@uv]
+  ^-  wire
+  /steward/models/read/(scot %uv token)/(scot %uv id)
+::
+::  +ask-catalog: ask the head for the read of watch .token, under the
+::  token's text, so two reads of one id are two requests. As for a change,
+::  the watch goes first, since the head can answer during the poke.
+::
+++  ask-catalog
+  |=  [id=request-id:v1:sm token=@uv sid=(unit @t) inquiry=catalog-inquiry:h]
+  ^+  cor
+  =/  =wire  (read-wire id token)
+  =/  request=@t  (scot %uv token)
+  =.  cor  (emit [%pass wire %agent [our.bowl %harness] %watch /model-catalogs/[request]])
+  %-  emit
+  :*  %pass  wire  %agent  [our.bowl %harness]  %poke  %harness-catalog
+      !>(`catalog-request:h`[request sid inquiry])
+  ==
+::
+::  The head's answer to a read, as +agent-model-edit takes a change's: a
+::  fact or a refused poke ends the watch, and only the first sign answers.
+::  A listing comes in a later event than the poke's acknowledgement.
+::
+++  agent-model-catalog
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%steward %models %read @ @ ~] wire)
+  =/  token  (slav %uv i.t.t.t.wire)
+  =/  id  (slav %uv i.t.t.t.t.wire)
+  =/  held  (~(has by wex.bowl) wire our.bowl %harness)
+  =/  leave  [%pass wire %agent [our.bowl %harness] %leave ~]
+  =/  failed=catalog:v1:sm  [%error %refused 'The bot could not list its models.']
+  ?-  -.sign
+      %poke-ack
+    ?~  p.sign  cor
+    ?.  held  cor
+    (reply-catalog:(emit leave) id token failed)
+  ::
+      %watch-ack
+    ?~  p.sign  cor
+    (reply-catalog id token failed)
+  ::
+      %kick  (reply-catalog id token failed)
+  ::
+      %fact
+    ?.  =(%noun p.cage.sign)  cor
+    %^  reply-catalog:(emit leave)  id  token
+    (answer:models-lib !<((each model-catalog:h @t) q.cage.sign))
+  ==
+::
+::  As +finalize-model: sent whether or not Steward is running.
+::
+++  reply-catalog
+  |=  [id=request-id:v1:sm token=@uv =catalog:v1:sm]
+  ^+  cor
+  %-  emit
+  :*  %pass  /steward/models/reply  %agent  [our.bowl %steward]  %poke
+      %steward-models-reply-1
+      !>(`reply:v1:sm`[id token catalog])
+  ==
+::
 ++  refresh-peers
   ^+  cor
   ?.  .^(? %gu /(scot %p our.bowl)/harness/(scot %da now.bowl)/$)  cor
@@ -1374,16 +1508,15 @@
   =/  subscription  (~(get by wex.bowl) /activity our.bowl %activity)
   ?:  &(?=(^ subscription) =(/v6 path.u.subscription))
     =.  watching  acked.u.subscription
-    ?.  watching  schedule
-    schedule:catch-up(error '')
+    ?.  watching  cor
+    catch-up(error '')
   ::  Only /v6 carries reactions. A watch on another path, as an earlier
   ::  build left it, is replaced on the same wire: Gall refuses a second
   ::  watch there until the first is left.
   =?  cor  ?=(^ subscription)
     (emit [%pass /activity %agent [our.bowl %activity] %leave ~])
   =.  watching  |
-  =.  cor  (emit [%pass /activity %agent [our.bowl %activity] %watch /v6])
-  schedule
+  (emit [%pass /activity %agent [our.bowl %activity] %watch /v6])
 ::
 ++  watch-head
   ^+  cor
@@ -1504,29 +1637,50 @@
   =.  cor  (emit [%pass /poll %arvo %b %rest (need wake)])
   cor(wake ~)
 ::
-++  schedule
-  (schedule-at &(enabled.policy !head-live) lease-renewal)
+::  +abet and +rearm schedule after a callback finishes; +on-load uses
+::  +schedule-local. A lease poke takes effect after this callback. Its
+::  ack reads the new expiry, so liveness and scheduling can share this
+::  callback's reading.
+::
+++  schedule-with
+  |=  sync=?
+  ^+  cor
+  =/  live  readiness
+  =?  cor  sync  (sync-liveness online.live lease.live)
+  (set-wake (next-wake ready.live (renewal-at lease.live)))
 ::  +schedule-local: arm maintenance from local state alone, without scrying
 ::
 ++  schedule-local
-  (schedule-at | ~)
+  (set-wake (deadline:clock now.bowl state))
 ::
-++  schedule-at
-  |=  [head-retry=? renew=(unit @da)]
-  ^+  cor
-  ::  Presence leases, tool timeouts and watch recovery need clocks.
-  ::  Head invalidations and receipts drive message delivery.
-  =/  deadline
-    ?:  head-retry  `(add now.bowl ~s5)
-    (deadline:clock now.bowl state)
-  =?  deadline  ?&(?=(^ renew) |(?=(~ deadline) (lth u.renew (need deadline))))
-    renew
+++  settle-wake
+  |=  deadline=(unit @da)
+  ^-  (unit @da)
   ::  A busy feed must not keep postponing a one-second seat check.
   ?:  ?&  ?=(^ wake)  ?=(^ deadline)
-          (lte u.wake (need deadline))
+          (lte u.wake u.deadline)
           (lte u.wake (add now.bowl ~s1))
       ==
-    cor
+    wake
+  deadline
+::
+++  next-wake
+  |=  [ready=? renew=(unit @da)]
+  ^-  (unit @da)
+  ::  Presence leases, tool timeouts and watch recovery need clocks.
+  ::  Head invalidations and receipts drive message delivery.
+  =/  deadline=(unit @da)
+    ?:  &(enabled.policy !ready)  `(add now.bowl ~s5)
+    =/  local  (deadline:clock now.bowl state)
+    ?~  renew  local
+    ?~  local  renew
+    `(min u.renew u.local)
+  (settle-wake deadline)
+::
+++  set-wake
+  |=  deadline=(unit @da)
+  ^+  cor
+  =.  deadline  (settle-wake deadline)
   ?:  =(deadline wake)  cor
   =.  cor  reset-wake
   =.  wake  deadline
@@ -1563,8 +1717,16 @@
   ==
 ::
 ++  status
+  (status-with |)
+::  An ACP reply precedes +abet. Report the deadline +abet will arm from
+::  this state, while a status scry shows the actual saved wake.
+::
+++  status-with
+  |=  configured=?
   ^-  json
-  =/  head-watch  (~(get by wex.bowl) /head our.bowl %harness)
+  =/  live  readiness
+  =/  renew  (renewal-at lease.live)
+  =/  next  ?:(configured (next-wake ready.live renew) wake)
   %-  pairs:enjs:format
   :~  ['policy' (policy-json:p policy)]
       ['revision' %s (revision:permissions policy epoch)]
@@ -1575,13 +1737,13 @@
       ==
       ['siblingMoonOwners' %b sibling-moon-owners]
       ['connected' %b watching]
-      ['headConnected' %b &(head-live ?~(head-watch | acked.u.head-watch))]
+      ['headConnected' %b ?:(enabled.policy ready.live head-live)]
       ['publicationsConnected' %b publications-connected]
       ['deliveryMode' %s 'events']
       ['lens' lens-status]
       ['automationHeld' %b held]
-      ['maintenanceWake' ?~(wake ~ [%s (scot %da u.wake)])]
-      ['leaseRenewal' =/(renew lease-renewal ?~(renew ~ [%s (scot %da u.renew)]))]
+      ['maintenanceWake' ?~(next ~ [%s (scot %da u.next)])]
+      ['leaseRenewal' ?~(renew ~ [%s (scot %da u.renew)])]
       ['error' %s error]
       ['pending' (numb:enjs:format ~(wyt by jobs))]
       ['delivering' (numb:enjs:format ~(wyt by deliveries))]
@@ -1648,7 +1810,7 @@
   |^
     ?+  method.inbound  owner-method
         %'harness/tlon'
-      (emit (reply status))
+      (emit (reply (status-with &)))
         %'harness/tlon/permissions'
       (permission-reply inbound 'permissions')
         %'harness/tlon/channels'
@@ -1663,7 +1825,7 @@
         :*  %pass  /client/[connection.inbound]  %agent  [our.bowl %acp]  %watch
             /v1/[connection.inbound]/client
         ==
-      (emit (reply status))
+      (emit (reply (status-with &)))
         %'harness/tlon/contacts'
       =/  found  (mule |.(contacts:messenger))
       ?:  ?=(%| -.found)
@@ -1715,7 +1877,7 @@
         &(?=(~ owner.updated-policy) !siblings.u.parsed)
         |
       =.  cor  (configure updated-policy siblings.u.parsed)
-      (emit (reply status))
+      (emit (reply (status-with &)))
         %'harness/tlon/configure'
       =/  expected-revision  (acp-param-json:wire-codec params.inbound 'expectedRevision')
       ?:  ?&  ?=(^ expected-revision)
@@ -1733,7 +1895,7 @@
           '-32602'
         'Owner changed; reload Tlon settings. Use the ownership endpoint to change administrators.'
       =.  cor  (configure p.parsed sibling-moon-owners)
-      (emit (reply status))
+      (emit (reply (status-with &)))
     ::
     ::  One channel's own rule, set or removed, leaving every other part of
     ::  the policy as saved.
@@ -1768,7 +1930,7 @@
       ?:  (gth ~(wyt by channels) 256)
         (emit (fail '-32602' 'At most 256 channels can have their own rule'))
       =.  cor  (configure policy(channels channels) sibling-moon-owners)
-      (emit (reply status))
+      (emit (reply (status-with &)))
     ==
   ++  lens-method
     ?+  method.inbound  work-method
@@ -1785,7 +1947,7 @@
         (emit (fail '-32602' 'Set an explicit owner before syncing Context Lens'))
       =.  lens  [-.u.parsed owner.policy now.bowl ~ '']
       =.  cor  boot-lens
-      (emit (reply status))
+      (emit (reply (status-with &)))
         %'harness/tlon/lens/retry'
       ?.  &(enabled.lens =(owner.lens owner.policy))
         (emit (fail '-32602' 'Enable Context Lens for the current owner first'))
@@ -1796,7 +1958,7 @@
         record(attempts 0, next `now.bowl)
       =.  error.lens  ''
       =.  cor  send-lenses:boot-lens
-      (emit (reply status))
+      (emit (reply (status-with &)))
     ==
   ++  work-method
     ?+  method.inbound  (emit (fail '-32601' 'Unknown Tlon method'))
@@ -3617,9 +3779,12 @@
 ++  delivery-lane
   |=  sid=@t
   ^-  (unit lane:t)
-  =/  job  (scheduled sid)
-  ?~  job  (~(get by lanes) sid)
-  (~(get by lanes) sid.u.job)
+  (delivery-lane-for sid (scheduled sid))
+::
+++  delivery-lane-for
+  |=  [sid=@t job=(unit schedule:cr)]
+  ^-  (unit lane:t)
+  (~(get by lanes) ?~(job sid sid.u.job))
 ::
 ++  cron-lane-live
   |=  sid=@t
@@ -3697,7 +3862,7 @@
 ++  lane-live
   |=  [sid=@t job=(unit schedule:cr)]
   ^-  ?
-  =/  lane  (~(get by lanes) ?~(job sid sid.u.job))
+  =/  lane  (delivery-lane-for sid job)
   ?~  lane  |
   ?&  (lane-open to.u.lane)
       (route-ready-for sid job)
@@ -3755,7 +3920,7 @@
   ^-  hand-authority:ad
   ::  Reuse only within this calculation; the next check reads fresh authority.
   =/  job  (scheduled sid)
-  =/  lane  (~(get by lanes) ?~(job sid sid.u.job))
+  =/  lane  (delivery-lane-for sid job)
   ?~  lane  [| ~]
   ?.  (lane-live sid job)  [| ~]
   =?  speaker  &(?=(^ job) ?=(~ speaker))  (slaw %p actor.u.job)
@@ -4327,12 +4492,11 @@
   ::  Retire the previous owner's feed before configuring the next one.
   =?  cor  !=(owner.before owner.updated-policy)
     configure-steward:leave-models:leave-automation
-  ?:  =(enabled.before enabled.updated-policy)  schedule:accept-granted-invitations
+  ?:  =(enabled.before enabled.updated-policy)  accept-granted-invitations
   ?:  enabled.updated-policy  boot
   =?  cor  (~(has by wex.bowl) /activity our.bowl %activity)
     (emit [%pass /activity %agent [our.bowl %activity] %leave ~])
-  =.  watching  |
-  schedule
+  cor(watching |)
 ++  agent
   |=  [wire=wire sign=sign:agent:gall]
   ^+  cor
@@ -4343,6 +4507,8 @@
     [%steward %rezone @ ~]  (agent-rezone wire sign)
     [%steward %models %feed ~]  (agent-steward-models wire sign)
     [%steward %models %edit @ @ ~]  (agent-model-edit wire sign)
+    [%steward %models %catalog ~]  (agent-steward-catalog wire sign)
+    [%steward %models %read @ @ ~]  (agent-model-catalog wire sign)
     [%lens %events ~]  (agent-lens-events wire sign)
     [%lens %send @ @ @ ~]  (agent-lens-send wire sign)
     [%channel-join @ @ @ ~]  (agent-channel-join wire sign)
@@ -4972,7 +5138,7 @@
   ?+  -.sign  cor
       %watch-ack
     ?~  p.sign  catch-up(watching &, error '')
-    schedule(watching |, error 'Activity subscription failed; retrying.')
+    cor(watching |, error 'Activity subscription failed; retrying.')
     %kick  boot
       %fact
     ?.  enabled.policy  cor
@@ -7058,17 +7224,16 @@
 ++  maintain
   ^+  cor
   =.  cor  poll-tools
-  ?.  enabled.policy  schedule
-  ?.  head-live  schedule
+  ?.  enabled.policy  cor
+  ?.  head-live  cor
   ?.  watching  boot
   =?  cor  catching-up  catch-up
   =.  cor  (sync-presence ledger)
-  =.  cor  send-lenses
-  schedule
+  send-lenses
 ::
 ++  recover
   ^+  cor
-  ?.  head-live  schedule
+  ?.  head-live  cor
   ::  A ready route has at most one deferred bind. Resume it ahead of
   ::  new Activity even if its Behn wake is lost across a reload.
   =.  cor
@@ -7171,14 +7336,13 @@
 ++  reconcile
   ^+  cor
   ?.  enabled.policy  cor
-  ?.  head-live  schedule
+  ?.  head-live  cor
   =.  cor  poll-tools
   =/  hands  ledger
   =/  indexed=indexed:hh  [hands hand-index]
   =.  cor  (sync-lenses indexed)
   =.  state  (detach-routes:continuity state hands)
   =.  cor  (sync-presence hands)
-  =.  cor  schedule
   ::  Honor explicit reconciliation and retirement in the shared ledger.
   ::  Uncertain sends still block their destination; only the owner can decide
   ::  their outcome. A confirmed failure followed by retry is a fresh claim.
@@ -7284,8 +7448,9 @@
       engine
     =/  binding  (~(got by bindings.hands) binding.observation)
     =/  sid  sid.binding
-    =/  lane  (delivery-lane:engine sid)
-    ?.  &(?=(^ lane) (lane-live:engine sid (scheduled:engine sid)))  engine
+    =/  job  (scheduled:engine sid)
+    =/  lane  (delivery-lane-for:engine sid job)
+    ?.  &(?=(^ lane) (lane-live:engine sid job))  engine
     =/  snapshot
       %-  mole
       |.

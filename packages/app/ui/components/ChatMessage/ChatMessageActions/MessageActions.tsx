@@ -181,6 +181,17 @@ export function useMessageActionModel({
     onViewBotRun && getOwnContextLensStamp(post, ownedBotShips ?? [])
   );
 
+  // A thread's mute is kept on its root post, also when a reply is held. The
+  // root is on screen in its thread, so its live post is already cached when
+  // the menu, presented from its first render, asks.
+  const { data: threadRoot } = store.usePostWithRelations(
+    post.parentId ? { id: post.parentId } : null
+  );
+  const isThreadMuted = logic.isMuted(
+    (post.parentId ? threadRoot : post)?.volumeSettings?.level,
+    'thread'
+  );
+
   const contentKey = messageContentKey(post);
   const actionContentKey = messageActionContentKey(post);
   const uploadedFileUrls = useMemo(() => uploadedFileUrlsOfPost(post), [post]);
@@ -199,6 +210,7 @@ export function useMessageActionModel({
             canStartDraft,
             channelType: channel.type,
             pinnedPostId,
+            isThreadMuted,
             post: {
               id: post.id,
               authorId: post.authorId,
@@ -218,6 +230,7 @@ export function useMessageActionModel({
           currentUserId,
           currentUserIsAdmin,
           uploadedFileCount: uploadedFileUrls.length,
+          isThreadMuted,
         });
         const descriptor = {
           id,
@@ -278,6 +291,7 @@ export function useMessageActionModel({
     currentUserIsAdmin,
     pinnedPostId,
     draftInputContext?.canStartDraft,
+    isThreadMuted,
   ]);
 
   const performAction = useCallback(
@@ -308,7 +322,7 @@ export function useMessageActionModel({
         uploadedFileUrls,
         userId: currentUserId,
         channel,
-        isMuted: logic.isMuted(post.volumeSettings?.level, 'thread'),
+        isMuted: isThreadMuted,
         dismiss,
         onReply,
         onEdit,
@@ -341,6 +355,7 @@ export function useMessageActionModel({
       dismiss,
       draftInputContext,
       forwardPost,
+      isThreadMuted,
       onEdit,
       onReply,
       onViewBotRun,
@@ -595,18 +610,19 @@ export function displaySpecForChannelActionId(
     currentUserId,
     currentUserIsAdmin,
     uploadedFileCount = 0,
+    isThreadMuted = false,
   }: {
     post: db.Post;
     channel: db.Channel;
     currentUserId: string;
     currentUserIsAdmin: boolean;
     uploadedFileCount?: number;
+    isThreadMuted?: boolean;
   }
 ): {
   label: string;
   postTerm: string;
 } {
-  const isMuted = logic.isMuted(post.volumeSettings?.level, 'thread');
   const postTerm = postTermForChannel(channel);
 
   const spec = (() => {
@@ -655,7 +671,7 @@ export function displaySpecForChannelActionId(
         };
 
       case 'muteThread':
-        return { label: isMuted ? 'Unmute thread' : 'Mute thread' };
+        return { label: isThreadMuted ? 'Unmute thread' : 'Mute thread' };
 
       case 'quote':
         return { label: 'Quote' };

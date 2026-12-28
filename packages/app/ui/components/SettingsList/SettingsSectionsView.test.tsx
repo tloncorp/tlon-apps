@@ -238,4 +238,29 @@ describe('SettingsSectionsView', () => {
     expect(disabled.props.disabled).toBe(true);
     expect(disabled.props.onPress).toBeUndefined();
   });
+
+  it('dims a disabled row, but not the current choice, which still cannot be pressed', () => {
+    const onPress = vi.fn();
+    const choice: SettingsRowModel = {
+      key: 'row',
+      title: 'Model A',
+      selected: true,
+      disabled: true,
+      onPress,
+    };
+    const drawn = (r: SettingsRowModel) => {
+      const root = render(r);
+      return {
+        opacity: root.findByType('ListItem' as never).props.opacity,
+        press: root.findByType('Pressable' as never).props,
+      };
+    };
+
+    expect(drawn(choice).opacity).toBe(0.6);
+    const current = drawn({ ...choice, fullContrast: true });
+    expect(current.opacity).toBe(1);
+    expect(current.press.disabled).toBe(true);
+    expect(current.press.onPress).toBeUndefined();
+    expect(current.press['aria-checked']).toBe(true);
+  });
 });

@@ -144,8 +144,9 @@ delete the owner's accepted records or the head's journal.
 
 The adapter retains the latest 64 eligible runs for sync recovery. When a
 final record's publication hash is unchanged, the adapter skips the route
-lookups for rebuilding that record. Each send, including a retry, still checks
-that the delivery lane is live.
+lookups for rebuilding that record. For other records it reads the schedule
+once to find the conversation and check that the run can still use it. Each
+send, including a retry, still checks that the delivery lane is live.
 
 Steward updates are idempotent. The adapter limits automatic attempts.
 **Retry sync** retries pending records without rerunning inference or
@@ -2458,7 +2459,7 @@ subscriptions (`/head`, `/publications`, `/activity`, Steward), liveness sync,
 and Activity catch-up.
 
 Tlon maintenance timers are reserved for presence-lease renewal, tool
-acknowledgement timeouts, Activity subscription recovery, bounded catch-up and
+acknowledgement timeouts, head and Activity subscription recovery, bounded catch-up and
 renewing Steward's gateway lease. Schedule deadlines belong to the head's shared
 scheduler. An otherwise idle, connected Tlon hand has no maintenance wake but
 that renewal, which comes about every ten minutes while the hand has an owner
@@ -2466,6 +2467,16 @@ and Steward runs. Status exposes `deliveryMode: "events"`, `headConnected`,
 `publicationsConnected`, `automationHeld` (see Scheduled Tasks in Tlon
 Messenger), and nullable `maintenanceWake` and `leaseRenewal`; `connected`
 continues to describe the Activity subscription.
+
+While the head is disconnected, an enabled hand rechecks head readiness every five seconds. With
+the head live, a disconnected Activity watch has its own two-second retry.
+A disabled hand schedules neither retry. Status and maintenance use the
+same rule for Steward renewal. The hand must be enabled with both
+subscriptions live.
+
+The adapter schedules maintenance once after processing a callback.
+ACP status replies report the wake the callback will arm or clear.
+A status scry reports the wake already saved.
 
 Activity catch-up uses a durable native ingestion-time cursor
 (`activityThrough`) plus per-conversation deferred ranges. Each wake is
@@ -3021,6 +3032,80 @@ ends. The model name is not checked against the provider's model list, as
 with a change from Settings. A typed `/model` that is still waiting, behind
 a turn or on the provider's list, is applied when its turn comes, after a
 change made from the app meanwhile.
+
+#### The model catalog
+
+The owner's clients also read, for one conversation, what it can be switched
+to, so their model sheet lists only models the bot can use there. Steward
+relays each read from the owner as a question `[id token requester
+inquiry]`, its mark `%steward-models-question-1`, on a feed of its own,
+`/v1/models/catalog/harness`. The hand watches it with the models feed, on
+the same acknowledgement of `%configure`, and leaves it with that feed when
+the owner changes. Each heartbeat tells Steward the owner again while either
+feed is down. A refused catalog feed is reported once per load as
+`harness.adapter.rejected` with hook `steward_model_catalog`.
+
+The hand answers each question with one `%steward-models-reply-1` poke, `[id
+token catalog]`, echoing the question's id and token. The token is the
+watch's: the owner's Steward mints one for each watch it opens, and the bot's
+Steward gives a reply only on the open watch with both that id and that
+token, so an answer that comes after its reader left reaches no newer read
+under the same id. The hand keys a read by its token, so a question with the
+same id and a new token is a read of its own, while one whose token has a
+read out already is dropped unanswered, so that read keeps its answer.
+Otherwise:
+
+1. The requester is not the hand's owner: `refused`, with `/model`'s text,
+   "Only the owner can change this conversation's settings."
+2. The hand is disabled, or the head is not connected: `unavailable`.
+3. The address is not one the hand reads back as a conversation: `refused`,
+   "This is not a conversation address."
+4. Otherwise the hand looks the address up among its conversations, watches
+   the head's `/model-catalogs/<token>` and pokes it `%harness-catalog`, its
+   request id the token's text, on `/steward/models/read/<token>/<id>` with
+   the conversation's session id, or none
+   for an address it has no conversation for, whose read is the defaults'.
+   The head's answer (see `hands.md`) goes to Steward, and its refusal as
+   `refused` with the head's text. A refused request or watch, or a dropped
+   watch, as when the head loads while a listing is out, answers `refused`,
+   "The bot could not list its models." The hand leaves the watch after the
+   answer.
+
+What a read gives, by kind of bot:
+
+| Bot | `providers` | A listing |
+| --- | --- | --- |
+| Tlon Default with only its included key | none | nothing to list |
+| Tlon Default with a personal OpenRouter key | `openrouter` | OpenRouter's models, through that key |
+| Own provider keys | each connected provider that can be listed | that provider's models, through its key; for OpenAI, its conversation models (see `hands.md`) |
+| A device sign-in | the signed-in provider | its models, by the sign-in's own route |
+| A custom endpoint | only the providers otherwise connected | a custom endpoint's models are never listed |
+
+A bot with nothing to list answers `providers` with an empty list, and
+whether zero data retention applies; a listing read for a provider it cannot
+list is `refused` with `/models`'s text, such as "xai is not connected. Send
+/models to see the connected providers."
+
+`zdr` says whether zero data retention applies to the conversation. When it
+does, only OpenRouter is offered, and its listing is filtered: the head also
+reads OpenRouter's public list of endpoints that meet zero data retention,
+with no credential, and keeps only the models it names. A model counts as
+eligible when any of its endpoints is listed. If that read fails, the
+listing fails; it never falls back to the unfiltered list. A listing keeps
+the provider's order, and gives each model's name and, from OpenRouter, its
+prompt and completion prices as OpenRouter writes them.
+
+An answer stays within Steward's limits: at most eight providers of 1 to 64
+bytes; at most 1,024 models, the first in the provider's order with the
+conversation's current model kept, marked `partial` when some were cut; a
+model whose id `/model` would not take is left out; a name is cut to 128
+bytes, and a price with a string that is empty or over 32 bytes is dropped;
+a message is cut to 1,024 bytes. A listing reads what one request to the
+provider returns, as `/models` does, and is given up as timed out after
+about 20 seconds, though a provider answer that arrives just after, before
+the timer fires, is still taken; at most eight listings wait at once. A failed
+listing is reported as `harness.models.catalog-failed`, with the provider and
+the reason, as `/models` reports one.
 
 ## Testing
 

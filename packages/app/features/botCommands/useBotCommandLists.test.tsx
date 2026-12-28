@@ -27,7 +27,7 @@ const mocks = vi.hoisted(() => {
     subscriptions: [] as {
       onUpdate: (update: Update, id?: number) => void;
       onRejected?: (error: unknown) => void;
-      onQuit?: () => void;
+      onQuit?: (landed?: Promise<void>) => void;
       resolve: (id: number) => void;
       reject: (error: unknown) => void;
     }[],
@@ -49,7 +49,7 @@ vi.mock('@tloncorp/api', () => ({
   subscribeToStewardCommands: (
     onUpdate: (update: Update, id?: number) => void,
     onRejected?: (error: unknown) => void,
-    onQuit?: () => void
+    onQuit?: (landed?: Promise<void>) => void
   ) =>
     new Promise<number>((resolve, reject) =>
       mocks.subscriptions.push({
@@ -247,7 +247,7 @@ describe('useBotCommandList', () => {
     mocks.reads[0].resolve({ '~bus': [HELP] });
     await settle();
 
-    act(() => mocks.subscriptions[0].onQuit?.());
+    act(() => mocks.subscriptions[0].onQuit?.(Promise.resolve()));
     await settle();
     expect(mocks.reads).toHaveLength(2);
     mocks.reads[1].resolve({ '~bus': [HELP, FORGET] });
@@ -260,6 +260,33 @@ describe('useBotCommandList', () => {
     renderer = null;
     await settle();
     expect(mocks.unsubscribe).not.toHaveBeenCalled();
+  });
+
+  it('reads again only once the replayed watch has landed', async () => {
+    mount();
+    await settle();
+    mocks.subscriptions[0].resolve(4);
+    await settle();
+    mocks.reads[0].resolve({ '~bus': [HELP] });
+    await settle();
+
+    let land!: () => void;
+    act(() =>
+      mocks.subscriptions[0].onQuit?.(
+        new Promise<void>((resolve) => (land = resolve))
+      )
+    );
+    await settle();
+    // The ship can change the list before the replayed watch is on it; a
+    // read sent now could miss that change, and the feed would not send it.
+    expect(mocks.reads).toHaveLength(1);
+
+    land();
+    await settle();
+    expect(mocks.reads).toHaveLength(2);
+    mocks.reads[1].resolve({ '~bus': [HELP, FORGET] });
+    await settle();
+    expect(latest).toEqual([HELP, FORGET]);
   });
 
   it('reads again when the DM reopens while the first read is out', async () => {
@@ -293,7 +320,7 @@ describe('useBotCommandList', () => {
     await settle();
     expect(mocks.reads).toHaveLength(1);
 
-    act(() => mocks.subscriptions[0].onQuit?.());
+    act(() => mocks.subscriptions[0].onQuit?.(Promise.resolve()));
     await settle();
     mocks.reads[0].resolve({ '~bus': [HELP] });
     await settle();

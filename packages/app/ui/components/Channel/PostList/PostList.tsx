@@ -1,7 +1,6 @@
 import { KeyboardAwareLegendList } from '@legendapp/list/keyboard';
 import { type LegendListRef } from '@legendapp/list/react-native';
 import { AnimatedLegendList } from '@legendapp/list/reanimated';
-import { NavigationContext } from '@react-navigation/native';
 import { layoutForType } from '@tloncorp/shared';
 import * as React from 'react';
 import {
@@ -39,12 +38,13 @@ import {
 import { ConversationViewport } from '../ConversationViewport';
 import { useFloatingComposer } from './useFloatingComposer';
 import { PostList as PostListFlatList } from './PostListFlatList';
+import { useIsScreenFocused } from './useIsScreenFocused';
 import { usePostArrivalAnimation } from './usePostArrivalAnimation';
 import { useComposerSendTransition } from './useComposerSendTransition';
 import {
   getPostListAnchorKey,
-  getPostListInitialization,
   getPostListScopeKey,
+  usePostListInitialization,
 } from './postListInitialization';
 import {
   PostListComponent,
@@ -64,7 +64,6 @@ import {
   useLegendListScrollDiagnostics,
 } from './useScrollDiagnostics';
 
-const ANCHOR_RESOLUTION_TIMEOUT_MS = 2_000;
 const ESTIMATED_ITEM_SIZE = 120;
 // A 120 pt estimate scrolls past the end of short text chats before iOS measures the rows.
 const ESTIMATED_CHAT_ITEM_SIZE = 56;
@@ -181,31 +180,6 @@ function useConversationKeyboardListProps(
       keyboardDismissMode: 'on-drag' as const,
     };
   }, [composerContentInset]);
-}
-
-// Whether this list's screen is the one in front. Without a navigator (a
-// fixture), it always is.
-function useIsScreenFocused() {
-  const navigation = React.useContext(NavigationContext);
-  const subscribe = React.useCallback(
-    (onStoreChange: () => void) => {
-      if (!navigation) {
-        return () => {};
-      }
-      const offFocus = navigation.addListener('focus', onStoreChange);
-      const offBlur = navigation.addListener('blur', onStoreChange);
-      return () => {
-        offFocus();
-        offBlur();
-      };
-    },
-    [navigation]
-  );
-  const getSnapshot = React.useCallback(
-    () => navigation?.isFocused() ?? true,
-    [navigation]
-  );
-  return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
 function useLegendListIsNearEnd(
@@ -450,39 +424,16 @@ function useConversationListInitialization({
     return findPostRowIndex(rows, anchor.postId);
   }, [anchor?.postId, rows]);
   const anchorKey = getPostListAnchorKey(anchor);
-  const anchorScopeKey = getPostListScopeKey(channel.id, anchor);
-  const [timedOutAnchorScopeKey, setTimedOutAnchorScopeKey] = React.useState<
-    string | null
-  >(null);
-  const didTimeoutWaitingForAnchor = timedOutAnchorScopeKey === anchorScopeKey;
   const {
     mountKey: anchorResolutionMountKey,
     isAnchorReady: isInitialAnchorReady,
-    shouldStartAnchorTimeout,
-  } = getPostListInitialization({
+    didTimeoutWaitingForAnchor,
+  } = usePostListInitialization({
+    scopeKey: getPostListScopeKey(channel.id, anchor),
     anchorKey,
     anchorIndex,
-    didTimeoutWaitingForAnchor,
     isLoading,
   });
-
-  React.useEffect(() => {
-    if (!shouldStartAnchorTimeout) {
-      return;
-    }
-
-    // Query failures switch ChannelScreen back to newest mode. A cache-backed
-    // query can appear settled while its around-cursor fetch and cache updates
-    // are still arriving, so wait briefly before falling back here.
-    const timeout = setTimeout(() => {
-      setTimedOutAnchorScopeKey(anchorScopeKey);
-    }, ANCHOR_RESOLUTION_TIMEOUT_MS);
-    return () => clearTimeout(timeout);
-  }, [anchorScopeKey, shouldStartAnchorTimeout]);
-
-  React.useLayoutEffect(() => {
-    setTimedOutAnchorScopeKey(null);
-  }, [anchorScopeKey]);
 
   return {
     anchorIndex,

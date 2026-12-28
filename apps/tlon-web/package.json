@@ -144,6 +144,7 @@
   },
   "devDependencies": {
     "@babel/plugin-proposal-export-namespace-from": "^7.18.9",
+    "@emoji-mart/data": "^1.1.2",
     "@faker-js/faker": "^8.4.1",
     "@playwright/test": "^1.60.0",
     "@sentry/vite-plugin": "^2.22.0",

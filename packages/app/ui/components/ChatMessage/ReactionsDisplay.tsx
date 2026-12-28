@@ -16,9 +16,37 @@ import { useCurrentUserId } from '../../contexts/appDataContext';
 import useOnEmojiSelect from '../../hooks/useOnEmojiSelect';
 import { triggerHaptic } from '../../utils';
 import { useCanWrite } from '../../utils/channelUtils';
-import { ReactionListItem, useReactionDetails } from '../../utils/postUtils';
+import {
+  ReactionListItem,
+  computeReactionDetails,
+  useReactionDetails,
+} from '../../utils/postUtils';
 import { useContactName } from '../ContactNameV2';
 import { EmojiPickerSheet } from '../Emoji';
+
+/**
+ * A press on a reaction: takes back the user's own reaction when it is this
+ * one, and otherwise reacts with it.
+ */
+export function modifyOwnReaction(
+  post: db.Post,
+  value: string,
+  currentUserId: string
+) {
+  triggerHaptic('baseButtonClick');
+  const { self } = computeReactionDetails(post.reactions ?? [], currentUserId);
+  if (self.didReact && self.value === value) {
+    store.removePostReaction(post, currentUserId);
+  } else {
+    // Convert legacy shortcodes to native emojis before adding reaction
+    const nativeEmoji = getNativeEmoji(value);
+    if (nativeEmoji) {
+      store.addPostReaction(post, nativeEmoji, currentUserId);
+    }
+    // If nativeEmoji is undefined, it means the input was an invalid shortcode
+    // and we should not add the reaction
+  }
+}
 
 const TOOLTIP_USER_DISPLAY_COUNT = 3;
 const TOOLTIP_MAX_WIDTH_PX = 320;
@@ -120,29 +148,9 @@ export function ReactionsDisplay({
       if (!canWrite) {
         return;
       }
-      triggerHaptic('baseButtonClick');
-      if (
-        reactionDetails.self.didReact &&
-        reactionDetails.self.value === value
-      ) {
-        store.removePostReaction(post, currentUserId);
-      } else {
-        // Convert legacy shortcodes to native emojis before adding reaction
-        const nativeEmoji = getNativeEmoji(value);
-        if (nativeEmoji) {
-          store.addPostReaction(post, nativeEmoji, currentUserId);
-        }
-        // If nativeEmoji is undefined, it means the input was an invalid shortcode
-        // and we should not add the reaction
-      }
+      modifyOwnReaction(post, value, currentUserId);
     },
-    [
-      currentUserId,
-      post,
-      reactionDetails.self.didReact,
-      reactionDetails.self.value,
-      canWrite,
-    ]
+    [currentUserId, post, canWrite]
   );
 
   if (minimal) {

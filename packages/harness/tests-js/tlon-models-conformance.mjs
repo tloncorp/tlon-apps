@@ -1,11 +1,13 @@
 // Two-ship test of the models mirror and relay against a real Steward with
 // the models module: the owner (the peer) trusts the bot through Steward,
 // reads the bot's models and changes the model of its DM with the bot as the
-// app does, through Steward's JSON interface. Both ships run this
-// checkout's %groups. Controlled inference: the only model request goes to the
-// local fixture provider, and the OpenRouter key it sets, which a change to
-// OpenRouter requires, is a placeholder no request is made with. Restores
-// policy, defaults and that credential.
+// app does, through Steward's JSON interface, and reads what the bot can be
+// switched to. Both ships run this checkout's %groups. Controlled inference:
+// the only model request goes to the local fixture provider, and the
+// OpenRouter key it sets, which a change to OpenRouter requires, is a
+// placeholder no request is made with. No provider's model list is read: the
+// listing read here is one the bot refuses. Restores policy, defaults and
+// that credential.
 import assert from 'node:assert/strict'
 import { text as readText } from 'node:stream/consumers'
 import { createServer } from 'node:http'
@@ -58,6 +60,8 @@ async function say(text) {
   await poke(owner, 'chat', 'chat-dm-action-2', { ship, diff: { id: `${peer}/${da(stamp)}`, delta: { add: { essay, time: null } } } })
 }
 
+// A request id as Steward writes one, (scot %uv id).
+const mint = () => `0v${(1 + Math.floor(Math.random() * 31)).toString(32)}${randomUUID().replace(/[^0-9a-v]/g, '').slice(0, 4)}`
 // The messages for one Eyre channel subscription, read from the channel's
 // event stream as the app reads them.
 async function watch(who, app, path) {
@@ -86,7 +90,7 @@ async function watch(who, app, path) {
 // ship for .target: the answer path is watched first, then the edit is
 // poked. Gives Steward's answer.
 async function relay(who, target, action) {
-  const requestId = `0v${(1 + Math.floor(Math.random() * 31)).toString(32)}${randomUUID().replace(/[^0-9a-v]/g, '').slice(0, 4)}`
+  const requestId = mint()
   const answers = await watch(who, 'steward', `/v1/models/request/${target}/${requestId}`)
   try {
     const acked = await until('the answer path is watched', () => answers.facts.find((f) => f.response === 'subscribe'))
@@ -99,6 +103,20 @@ async function relay(who, target, action) {
   } finally { await answers.close() }
 }
 const set = (provider, model) => ({ set: { address, choice: { provider, model } } })
+// A text path segment as Hoon's (scot %t) writes it.
+const knot = (text) => '~~' + [...text].map((c) => /[a-z0-9-]/.test(c) ? c : c === ' ' ? '.' : c === '.' ? '~.' : c === '~' ? '~~' : `~${c.codePointAt(0).toString(16)}.`).join('')
+// A one-shot read of .target's catalog from .who's Steward, as the app makes
+// it: the first message on the local path answers it. Gives the answer, or
+// how the read was refused.
+async function read(who, target, tail) {
+  const id = mint()
+  const answers = await watch(who, 'steward', `/v1/models/catalog/${target}/${id}/${tail}`)
+  try {
+    const first = await until(`${tail} answered`, () => answers.facts.find((f) => f.response === 'diff' || f.response === 'quit' || (f.response === 'subscribe' && f.err)), 90_000)
+    console.log(`read ${tail}: ${JSON.stringify(first)}`)
+    return first.response === 'diff' ? first.json : { refused: first.response }
+  } finally { await answers.close() }
+}
 
 try {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve)); await client.start()
@@ -149,6 +167,20 @@ try {
   assert.deepEqual(await entry(), unchanged, '(4) nothing changes')
   assert.deepEqual(await client.call('harness/session/config', { sessionId: sid }), kept, '(4) the DM keeps its settings')
   console.log('PASS (4) a provider the bot has no key for is refused')
+
+  // (6) The owner reads what its DM can be switched to: OpenRouter, through
+  // the placeholder key, and the fixture provider, a custom endpoint, not.
+  assert.deepEqual(await read(owner, ship, `providers/${knot(address)}`), { providers: { providers: ['openrouter'], zdr: false } }, '(6) the providers')
+  console.log('PASS (6) the owner reads the providers its DM can be switched to')
+
+  // (7) A listing the bot refuses comes back with /models's reason.
+  assert.deepEqual(await read(owner, ship, `models/${knot('xai')}/${knot(address)}`), { error: { type: 'refused', message: 'xai is not connected. Send /models to see the connected providers.' } }, '(7) the refused listing')
+  console.log('PASS (7) a listing the bot cannot make is refused with its reason')
+
+  // (8) The bot's own ship is not its owner: the bot's Steward refuses the
+  // watch, and the asking Steward answers that refusal as unavailable.
+  assert.deepEqual(await read(bot, ship, `providers/${knot(address)}`), { error: { type: 'unavailable', message: '' } }, '(8) a read from a ship that is not the owner')
+  console.log('PASS (8) a ship that is not the owner is refused')
 
   // (5) The bot's own ship is not its owner: its change gets no ok.
   const stranger = await relay(bot, ship, { clear: { address } })

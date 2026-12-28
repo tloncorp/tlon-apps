@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
-import { getNativeEmoji, searchEmojis } from './data';
+import { ALL_EMOJIS, getNativeEmoji } from './data';
+import { searchEmojis } from './emojiSearch';
 
 describe('getNativeEmoji', () => {
   test('resolves shortcodes to native glyphs', () => {
@@ -34,8 +35,13 @@ describe('getNativeEmoji', () => {
   });
 });
 
+test('the picker keeps numeric shortcodes in their usual positions', () => {
+  expect(ALL_EMOJIS[0]).toBe('grinning');
+  expect(ALL_EMOJIS[ALL_EMOJIS.indexOf('boom') + 1]).toBe('100');
+  expect(ALL_EMOJIS[ALL_EMOJIS.indexOf('abcd') + 1]).toBe('1234');
+});
+
 test('emoji search resolves shortcodes and keywords after loading the picker', () => {
-  expect(searchEmojis('').length).toBeGreaterThan(0);
-  expect(searchEmojis('rocket').map((emoji) => emoji.id)).toContain('rocket');
-  expect(searchEmojis('thumb').map((emoji) => emoji.id)).toContain('+1');
+  expect(searchEmojis('rocket', ALL_EMOJIS)).toContain('rocket');
+  expect(searchEmojis('thumb', ALL_EMOJIS)).toContain('+1');
 });

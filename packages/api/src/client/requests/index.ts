@@ -20,6 +20,7 @@ import {
   scryNoun,
   subscribe,
   subscribeOnce,
+  type SubscribeOptions,
   thread,
   trackedPoke,
   trackedPokeNoun,
@@ -254,7 +255,7 @@ export function scryNounRequest<E extends ScryReg>(entry: One<E>) {
 
 type SubscribeRest = [
   onRejected?: (error: unknown) => void,
-  options?: { onQuit?: () => void },
+  options?: SubscribeOptions,
 ];
 
 export function subscribeRequest<E extends SubscribeReg>(entry: One<E>) {
@@ -292,9 +293,20 @@ export function subscribeOnceRequest<E extends SubscribeReg>(entry: One<E>) {
 }
 
 export function pokeRequest<E extends PokeReg>(entry: One<E>) {
-  return (json: PayloadOf<E>) => {
+  return (
+    json: PayloadOf<E>,
+    options?: { signal?: AbortSignal; sendOnce?: boolean }
+  ) => {
     assertGuard(entry);
-    return poke({ app: entry.agent, mark: entry.mark, json });
+    // Only the options given, so a plain poke sees the same object it did.
+    const { signal, sendOnce } = options ?? {};
+    return poke({
+      app: entry.agent,
+      mark: entry.mark,
+      json,
+      ...(signal ? { signal } : {}),
+      ...(sendOnce ? { sendOnce } : {}),
+    });
   };
 }
 

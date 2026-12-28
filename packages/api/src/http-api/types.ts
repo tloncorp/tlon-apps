@@ -77,6 +77,11 @@ export interface Poke<Action> {
    * Vase of the cage of to be poked, as JSON
    */
   json: Action;
+  /**
+   * Stops waiting for the poke's acknowledgement. A PUT already sent may
+   * still reach the ship.
+   */
+  signal?: AbortSignal;
 }
 
 export interface NounPoke {
@@ -190,9 +195,11 @@ export interface SubscriptionInterface {
    */
   event?(data: any, mark: string, id: number): void;
   /**
-   * Handle %kick
+   * Handle %kick, or the end of a channel. With `resubOnQuit`, `replaced`
+   * settles once the subscription opened in its place has been accepted,
+   * with what closes it, and rejects when that request fails.
    */
-  quit?(data: any): void;
+  quit?(data: any, replaced?: Promise<() => Promise<void>>): void;
 }
 
 export type OnceSubscriptionErr = 'quit' | 'nack' | 'timeout';

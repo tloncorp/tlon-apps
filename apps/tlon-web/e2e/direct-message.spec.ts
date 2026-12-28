@@ -1,5 +1,7 @@
 import { expect } from '@playwright/test';
 
+import { COMPOSER_MODEL_TRIGGER_TEST_ID } from '@tloncorp/app/ui/components/MessageInput/composerModelTriggerTestId';
+
 import * as helpers from './helpers';
 import { test } from './test-fixtures';
 
@@ -18,6 +20,12 @@ test('should test comprehensive direct message functionality between ~zod and ~t
 
   // ~zod sends the first message
   await helpers.sendMessage(zodPage, 'Hello, ~ten!');
+
+  // Only the owner's DM with their own Harness bot shows a model trigger.
+  await expect(zodPage.getByTestId('MessageInput')).toBeVisible();
+  await expect(zodPage.getByTestId(COMPOSER_MODEL_TRIGGER_TEST_ID)).toHaveCount(
+    0
+  );
 
   if (await helpers.isMobileViewport(zodPage)) {
     await helpers.navigateBack(zodPage);

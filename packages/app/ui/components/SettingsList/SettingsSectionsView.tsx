@@ -90,7 +90,7 @@ function SettingsRow({ row }: { row: SettingsRowModel }) {
   const unwrappedTestID = pressable ? undefined : row.testID;
   const content = (
     <ListItem
-      opacity={row.disabled ? 0.6 : 1}
+      opacity={row.disabled && !row.fullContrast ? 0.6 : 1}
       testID={row.toggle || row.picker ? undefined : unwrappedTestID}
     >
       <SettingsRowLeading row={row} />

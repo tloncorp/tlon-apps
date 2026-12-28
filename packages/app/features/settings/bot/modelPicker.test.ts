@@ -251,3 +251,43 @@ describe('buildDefaultModelSections', () => {
     expect(titles(sections[0].rows)).toEqual(['No providers configured.']);
   });
 });
+
+describe('buildDefaultModelSections for a conversation', () => {
+  const openRouter = provider('openrouter', 'OpenRouter', ['a', 'b']);
+
+  it('checks nothing without a selection', () => {
+    const { sections } = build({
+      providers: [openRouter],
+      selection: null,
+    });
+    expect(
+      sections.flatMap((section) => section.rows).filter((row) => row.selected)
+    ).toEqual([]);
+  });
+
+  it('leaves out only the zero data retention switch without its handler', () => {
+    const zdr = {
+      enabled: true,
+      loading: false,
+      error: null,
+      modelIds: new Set(['b']),
+      prices: new Map(),
+    };
+    const withSwitch = build({ providers: [openRouter], zdr }).sections;
+    const without = build({
+      providers: [openRouter],
+      zdr,
+      onToggleZdr: undefined,
+    }).sections;
+    // Compared as data: each build makes its own handlers.
+    expect(JSON.stringify(without)).toBe(
+      JSON.stringify(
+        withSwitch.map((section) => ({
+          ...section,
+          rows: section.rows.filter((row) => !row.toggle),
+        }))
+      )
+    );
+    expect(titles(without[0].rows)).toEqual(['Model b']);
+  });
+});

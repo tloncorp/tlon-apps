@@ -125,6 +125,23 @@ export const steward = {
     since: '12.7.0',
     guardedBy: 'deskSupportsBotModels',
   },
+  // What one of a bot's conversations can be switched to, read from the bot
+  // through the owner's ship: one answer, then the path is closed. `address`
+  // and `provider` are single segments, written as (scot %t).
+  modelsCatalogProviders: {
+    kind: 'subscribe',
+    agent: 'steward',
+    path: '/v1/models/catalog/{bot}/{requestId}/providers/{address}',
+    since: '12.7.0',
+    guardedBy: 'deskSupportsBotModels',
+  },
+  modelsCatalogListing: {
+    kind: 'subscribe',
+    agent: 'steward',
+    path: '/v1/models/catalog/{bot}/{requestId}/models/{provider}/{address}',
+    since: '12.7.0',
+    guardedBy: 'deskSupportsBotModels',
+  },
   lensFeed: {
     kind: 'subscribe',
     agent: 'steward',
