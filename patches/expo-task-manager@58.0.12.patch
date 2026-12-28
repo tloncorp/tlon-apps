@@ -1,0 +1,109 @@
+diff --git a/ios/EXTaskManager/EXTaskExecutionRequest.m b/ios/EXTaskManager/EXTaskExecutionRequest.m
+index aabdb68f878bbe1ec39a819697cd10a65fa8937a..babdb77d78618476c368059817450e3f0f6238b5 100644
+--- a/ios/EXTaskManager/EXTaskExecutionRequest.m
++++ b/ios/EXTaskManager/EXTaskExecutionRequest.m
+@@ -23,52 +23,52 @@
+   return self;
+ }
+ 
++// Requests are evaluated on the queue that launched the tasks (BGTaskScheduler's, for background
++// tasks) while tasks finish on another one, so the state below is only touched under the lock.
++
+ - (void)addTask:(nonnull id<EXTaskInterface>)task
+ {
+-  [_tasks addObject:task];
++  @synchronized (self) {
++    [_tasks addObject:task];
++  }
+ }
+ 
+ - (void)task:(nonnull id<EXTaskInterface>)task didFinishWithResult:(id)result
+ {
+-  [_tasks removeObject:task];
+-  [_results addObject:result];
++  @synchronized (self) {
++    [_tasks removeObject:task];
++    [_results addObject:result];
++  }
+   [self maybeEvaluate];
+ }
+ 
+ - (BOOL)isIncludingTask:(nullable id<EXTaskInterface>)task
+ {
+-  return task && [_tasks containsObject:task];
+-}
+-
+-- (void)maybeEvaluate
+-{
+-  if ([_tasks count] == 0) {
+-    [self _maybeExecuteCallback];
++  @synchronized (self) {
++    return task && [_tasks containsObject:task];
+   }
+ }
+ 
+-# pragma mark - helpers
+-
+-- (void)_maybeExecuteCallback
++- (void)maybeEvaluate
+ {
+-  if (_callback) {
+-    // Make a strong pointer to self before executing a callback as the request may be deallocated there,
+-    // due to this fact `_callback = nil;` was crashing on older versions of iOS (below 12.0).
+-    __strong EXTaskExecutionRequest *strongSelf = self;
+-
+-    // Capture the callback and results, then clear the request state before invoking. The callback is a
+-    // one-shot completion that unregisters this request and breaks the retain cycle keeping its captured
+-    // state alive, so a re-entrant or duplicated evaluation (e.g. a task finishing during a foreground
+-    // transition) must not pass the `_callback` guard again and fire against freed memory.
+-    void (^callback)(NSArray *) = _callback;
+-    NSArray *results = _results;
++  void (^callback)(NSArray *);
++  NSArray *results;
++
++  @synchronized (self) {
++    if (!_callback || [_tasks count] > 0) {
++      return;
++    }
++    // The callback is a one-shot completion that unregisters this request and breaks the retain
++    // cycle keeping its captured state alive. Clearing the state before invoking it keeps a
++    // re-entrant or duplicated evaluation from firing it again.
++    callback = _callback;
++    results = _results;
+     _callback = nil;
+     _tasks = nil;
+     _results = nil;
+-
+-    callback(results);
+-    strongSelf = nil;
+   }
++
++  callback(results);
+ }
+ 
+ @end
+diff --git a/ios/EXTaskManager/EXTaskService.m b/ios/EXTaskManager/EXTaskService.m
+index 1fc73e88d18529a38156452fff6b358f8716a8dd..a4ddb94a98d3f7a38fd7503b19c12f7aaec1fb7d 100644
+--- a/ios/EXTaskManager/EXTaskService.m
++++ b/ios/EXTaskManager/EXTaskService.m
+@@ -589,14 +589,18 @@
+     [_requests addObject:request];
+   }
+ 
++  // A task may finish on another thread before this method returns, and the callback above then
++  // clears `request`. Keep our own reference, taken before any task can start.
++  EXTaskExecutionRequest *pendingRequest = request;
++
+   [self _iterateTasksUsingBlock:^(id<EXTaskInterface> task) {
+     if ([task.consumer.class respondsToSelector:@selector(supportsLaunchReason:)] && [task.consumer.class supportsLaunchReason:launchReason]) {
+-      [self _addTask:task toRequest:request withInfo:userInfo];
++      [self _addTask:task toRequest:pendingRequest withInfo:userInfo];
+     }
+   }];
+   
+   // Evaluate request immediately if no tasks were added.
+-  [request maybeEvaluate];
++  [pendingRequest maybeEvaluate];
+ }
+ 
+ - (void)_loadAppWithId:(nonnull NSString *)appId
