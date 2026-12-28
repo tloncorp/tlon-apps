@@ -1,0 +1,27 @@
+diff --git a/android/src/main/java/expo/modules/notifications/notifications/NotificationManager.kt b/android/src/main/java/expo/modules/notifications/notifications/NotificationManager.kt
+index bda6f2303f7b4b0d7f10391fcc49e032b3da7f03..9507b835c7a87ad6269d4b3a8869a526ca07a243 100644
+--- a/android/src/main/java/expo/modules/notifications/notifications/NotificationManager.kt
++++ b/android/src/main/java/expo/modules/notifications/notifications/NotificationManager.kt
+@@ -5,15 +5,19 @@ import expo.modules.notifications.notifications.interfaces.NotificationListener
+ import expo.modules.notifications.notifications.model.Notification
+ import expo.modules.notifications.notifications.model.NotificationResponse
+ import expo.modules.notifications.service.delegates.ExpoHandlingDelegate
++import java.util.concurrent.CopyOnWriteArrayList
++import java.util.concurrent.CopyOnWriteArraySet
+ 
+ object NotificationManager {
+   /**
+    * Set of registered listeners. Used to check quickly whether given listener
+    * is already registered and to iterate over on new token.
+    */
+-  private val listeners = mutableSetOf<NotificationListener>()
+-  private val pendingNotificationResponses = mutableListOf<NotificationResponse>()
+-  private val pendingNotificationResponsesFromExtras = mutableListOf<Bundle>()
++  // Modules add and remove listeners as React instances come and go, on other threads than the ones
++  // that deliver notifications, so these must be safe to change while they are iterated.
++  private val listeners = CopyOnWriteArraySet<NotificationListener>()
++  private val pendingNotificationResponses = CopyOnWriteArrayList<NotificationResponse>()
++  private val pendingNotificationResponsesFromExtras = CopyOnWriteArrayList<Bundle>()
+ 
+   init {
+     // TODO @vonovak there's a chain of listeners:

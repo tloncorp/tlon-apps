@@ -296,6 +296,38 @@ Removal:
 Drop this part once expo-modules-core quits the `AsyncFunctionQueue` looper in
 `AppContext.onDestroy()`.
 
+## expo-notifications@58.1.4
+
+Local patch:
+`patches/expo-notifications@58.1.4.patch`
+
+Why:
+`NotificationManager` is a process-wide singleton that keeps its listeners in a
+plain set. Modules add and remove their listeners on a module thread as React
+instances start and stop, while the main thread iterates the set to deliver a
+notification tap. Opening the app from a notification while a background sync's
+React instance is starting or stopping can throw
+`ConcurrentModificationException` in `MainActivity.onCreate` (TLON-7706).
+
+What it does:
+Keeps the listeners, and the responses waiting for one, in copy-on-write
+collections, which can change while they are iterated.
+
+The mobile package lists `expo-notifications` in `buildFromSource` on Android,
+so the patched source is compiled instead of the prebuilt artifact.
+
+Upstream:
+- none filed; 58.1.12 still uses the plain collections
+
+Validation:
+- Rebuild Android so the patched source is compiled in. Tapping a notification
+  still opens its channel, both with the app in the background and after it was
+  killed.
+
+Removal:
+Drop the patch once expo-notifications makes `NotificationManager` safe to use
+from several threads.
+
 ## expo-share-intent@8.0.1
 
 Local patch:
