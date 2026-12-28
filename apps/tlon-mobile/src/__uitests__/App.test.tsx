@@ -1,5 +1,6 @@
 import '@tloncorp/ui/config';
 import {
+  afterAll,
   afterEach,
   beforeAll,
   beforeEach,
@@ -64,13 +65,17 @@ jest.mock('expo-audio', () => {
 jest.mock('expo-contacts', () => ({}));
 jest.mock('expo-speech-recognition', () => ({}));
 
+// The splash screen starts its fallback timer during module initialization.
+jest.useFakeTimers();
+const { default: App } =
+  jest.requireActual<typeof import('../App.main')>('../App.main');
+
 describe('App', () => {
   beforeAll(() => {
     setupDb();
   });
 
   beforeEach(() => {
-    jest.useFakeTimers();
     fetchMock.resetMocks();
   });
 
@@ -79,15 +84,15 @@ describe('App', () => {
     cleanup();
     queryClient.clear();
     jest.clearAllTimers();
+  });
+
+  afterAll(() => {
     jest.useRealTimers();
   });
 
   it('signs in to a self-hosted account with anonymous stats off by default', async () => {
     fetchMock.enableMocks();
 
-    // The splash screen starts its fallback timer during module initialization.
-    const { default: App } =
-      jest.requireActual<typeof import('../App.main')>('../App.main');
     const user = userEvent.setup();
 
     const app = await waitFor(() => {
