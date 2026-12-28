@@ -1,6 +1,7 @@
 import * as api from '@tloncorp/api';
 import { useCallback, useEffect, useMemo } from 'react';
 
+import { channelPolicyKey } from './harnessChannels';
 import { getChangeLabels } from './botSettingsDraftHelpers';
 import { BASIC_PROVIDER_ID } from './constants';
 import {
@@ -473,6 +474,11 @@ export function useApplyBotSettings(queries: BotSettingsQueries) {
           });
         }
         if (draft.pending.channelRules) {
+          // A permissions read can still be running after leaving the editor.
+          // Reset cancels it even when the screen is no longer observing.
+          void mutations.queryClient.resetQueries({
+            queryKey: channelPolicyKey(queries.ship),
+          });
           trackTlonbotSettingUpdated({
             setting: 'channel_rules',
             action: 'updated',

@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query';
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,22 +11,22 @@ import {
 import { useApplyBotSettings } from './useBotSettingsDraft';
 import type { BotSettingsQueries } from './useBotSettingsData';
 
+const queryClient = new QueryClient();
 const mocks = vi.hoisted(() => ({
   chat: vi.fn(),
   model: vi.fn(),
-  setQueryData: vi.fn(),
   setProviderConfig: vi.fn(),
 }));
-vi.mock('@tloncorp/api', () => ({
+vi.mock('@tloncorp/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tloncorp/api')>()),
   setTlawnChatConfig: mocks.chat,
-  nestToFlag: vi.fn(),
 }));
 vi.mock('./botSettingsTelemetry', () => ({
   trackTlonbotSettingUpdated: vi.fn(),
 }));
 vi.mock('./useBotSettingsData', () => ({
   useBotSettingsMutations: () => ({
-    queryClient: { setQueryData: mocks.setQueryData },
+    queryClient,
     setProviderConfig: mocks.setProviderConfig,
     savePrimaryModel: { mutateAsync: mocks.model },
   }),
@@ -75,6 +76,7 @@ async function mount(serverConfig = chatConfig) {
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.clearAllMocks();
+  queryClient.clear();
   resetBotSettingsDraft();
   useBotSettingsDraftStore
     .getState()
@@ -103,6 +105,35 @@ describe('bot settings apply', () => {
     });
     expect(mocks.chat).toHaveBeenCalledOnce();
     expect(apply.hasChanges).toBe(false);
+  });
+
+  it('does not let a late policy read undo a channel rule save', async () => {
+    const queryKey = ['tlonbot', 'channel-policy', 'sampel-palnet'];
+    let resolve!: (value: string) => void;
+    const oldPolicy = new Promise<string>((done) => {
+      resolve = done;
+    });
+    const read = queryClient.prefetchQuery({
+      queryKey,
+      queryFn: () => oldPolicy,
+    });
+    useBotSettingsDraftStore.getState().commitDraft((current) => ({
+      ...current,
+      chat: {
+        ...current.chat,
+        channelRuleDrafts: {
+          'chat/~zod/general': { mode: 'open', allowedShips: '' },
+        },
+      },
+    }));
+    await mount();
+    await act(async () => {
+      await apply.applyChanges();
+    });
+    expect(apply.applyError).toBeNull();
+    resolve('old policy');
+    await read;
+    expect(queryClient.getQueryData(queryKey)).toBeUndefined();
   });
 
   it('forwards the server autoAcceptDmInvites value on an unrelated save', async () => {
