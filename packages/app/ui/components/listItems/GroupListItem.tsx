@@ -97,6 +97,7 @@ export const GroupListItem = ({
   return (
     <View
       ref={containerRef}
+      data-group-id={model.id}
       testID={`GroupListItem-${model.title || 'Untitled workspace'}-${model.pin ? 'pinned' : 'unpinned'}`}
       onMouseEnter={handleHoverIn}
       onMouseLeave={handleHoverOut}
@@ -106,7 +107,6 @@ export const GroupListItem = ({
         accessibilityRole={onPress ? 'button' : undefined}
         accessibilityActions={accessibilityActions}
         onAccessibilityAction={onAccessibilityAction}
-        data-group-id={model.id}
         borderRadius="$xl"
         onPress={open || !onPress ? undefined : handlePress}
         onLongPress={isWeb || !onLongPress ? undefined : handleLongPress}

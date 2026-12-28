@@ -1974,11 +1974,7 @@ export async function threadQuoteReply(
   replyText: string,
   isDM = false
 ) {
-  // Use the thread-specific message interaction
-  await page.getByText(originalMessage).first().click();
-  await page.waitForTimeout(500);
-  await page.getByTestId('MessageActionsTrigger').click();
-  await page.waitForTimeout(500);
+  await longPressMessage(page, originalMessage);
   await page.getByText('Quote', { exact: true }).click();
 
   // In DM threads, there's no "Chat Post" text, just quoted content in reply input
@@ -2406,22 +2402,13 @@ export async function retryInteraction<T>(
 }
 
 /**
- * Interact with a hidden post element (which doesn't have data-testid="Post")
+ * Open actions on the hidden post, even when other posts have menus.
  */
 export async function interactWithHiddenPost(
   page: Page,
   action: 'Show post' | 'Delete post' | 'Report post'
 ) {
-  const hiddenPostMessage = page
-    .getByText('You have hidden or reported this post')
-    .first();
-  await expect(hiddenPostMessage).toBeVisible({ timeout: 10000 });
-  await hiddenPostMessage.hover({ force: true });
-
-  // Wait for message actions trigger to appear
-  const actionsTrigger = page.getByTestId('MessageActionsTrigger');
-  await expect(actionsTrigger).toBeVisible({ timeout: 5000 });
-  await actionsTrigger.click();
+  await longPressMessage(page, 'You have hidden or reported this post.');
 
   // Click the requested action
   await expect(page.getByText(action)).toBeVisible({ timeout: 5000 });
