@@ -87,6 +87,7 @@ function DrawerContent(props: DrawerContentComponentProps) {
           <ScreenHeader.IconButton
             type="Add"
             testID="ContactsAddButton"
+            aria-label="Add contacts"
             onPress={() => navigate('AddContacts')}
           />
         }

@@ -6,6 +6,8 @@ import * as store from '@tloncorp/shared/store';
 import { Text } from '@tloncorp/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import type { TamaguiWebElement } from 'tamagui';
+
 import { TLON_EMPLOYEE_GROUP } from '../../constants';
 import { ChatList } from '../../features/chat-list/ChatList';
 import {
@@ -166,6 +168,7 @@ export const HomeSidebar = memo(
     const resolvedChats = useResolvedChats(chats);
     const { navigateToGroup, navigateToChannel } = useRootNavigation();
 
+    const createChatButton = useRef<TamaguiWebElement>(null);
     const createChatSheetRef = useRef<CreateChatSheetMethods | null>(null);
     const onPressChat = useCallback(
       async (item: db.Chat) => {
@@ -294,12 +297,19 @@ export const HomeSidebar = memo(
                 <>
                   <ScreenHeader.IconButton
                     testID="HomeSearchTrigger"
+                    aria-label="Search chats"
                     type="Search"
                     onPress={handleSearch}
                   />
                   <CreateChatSheet
                     ref={createChatSheetRef}
-                    trigger={<ScreenHeader.IconButton type="Add" />}
+                    trigger={
+                      <ScreenHeader.IconButton
+                        ref={createChatButton}
+                        type="Add"
+                        aria-label="Start a conversation"
+                      />
+                    }
                   />
                 </>
               }
@@ -336,7 +346,9 @@ export const HomeSidebar = memo(
                 />
               )}
             </View>
-            <MobileAppPromoBanner />
+            <MobileAppPromoBanner
+              onDismiss={() => createChatButton.current?.focus()}
+            />
             <GroupPreviewSheet
               open={groupPreviewSheetOpen}
               onOpenChange={handleGroupPreviewSheetOpenChange}

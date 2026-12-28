@@ -446,13 +446,13 @@ const ButtonImpl = React.forwardRef<
 
   const handlePress = React.useCallback(
     (e: ButtonPressEvent) => {
-      if (disabled) return;
+      if (!isInteractive) return;
       if (!disableHaptic) {
         triggerHaptic('baseButtonClick');
       }
       onPress?.(e);
     },
-    [disabled, disableHaptic, onPress]
+    [isInteractive, disableHaptic, onPress]
   );
 
   const leading = React.useMemo(
@@ -491,7 +491,8 @@ const ButtonImpl = React.forwardRef<
             : undefined
         }
         pointerEvents={isInteractive ? 'auto' : 'none'}
-        disabled={disabled}
+        disabled={!isInteractive}
+        aria-busy={loading || undefined}
         dimmed={disabled && fill !== 'solid'}
         shadow={shadow}
         glow={glow}

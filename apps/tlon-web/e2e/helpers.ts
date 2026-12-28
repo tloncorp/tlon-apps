@@ -2565,22 +2565,13 @@ export async function getAllContacts(page: Page): Promise<string[]> {
   // Wait for contacts to load
   await page.waitForTimeout(1000);
 
-  // Try to get ship IDs from aria-labels (more reliable than text content)
-  const contactElements = await page
-    .locator('[aria-label^="ContactListItem-"]')
-    .all();
+  // Contact names can change while the ship ID stays the same.
+  const contactElements = await page.locator('[data-contact-id]').all();
 
   for (const element of contactElements) {
-    const ariaLabel = await element.getAttribute('aria-label');
-    if (ariaLabel) {
-      // Extract ship ID from aria-label (e.g., "ContactListItem-~zod" -> "~zod")
-      const shipId = ariaLabel.replace('ContactListItem-', '');
-      if (shipId && shipId.startsWith('~')) {
-        // Skip own ship
-        if (shipId !== ownShipForPage(page)) {
-          contacts.push(shipId);
-        }
-      }
+    const shipId = await element.getAttribute('data-contact-id');
+    if (shipId?.startsWith('~') && shipId !== ownShipForPage(page)) {
+      contacts.push(shipId);
     }
   }
 
@@ -2608,10 +2599,8 @@ export async function removeContact(page: Page, shipId: string) {
   await page.getByTestId('AvatarNavIcon').click();
   await expect(page.getByText('Contacts')).toBeVisible({ timeout: 5000 });
 
-  // Use aria-label selector for ship IDs (more reliable when nicknames change)
-  const contactElement = page.locator(
-    `[aria-label="ContactListItem-${shipId}"]`
-  );
+  // Use a stable ship ID (more reliable when nicknames change)
+  const contactElement = page.locator(`[data-contact-id="${shipId}"]`);
 
   if (await contactElement.isVisible({ timeout: 2000 }).catch(() => false)) {
     // Check if this is the "You" contact (skip removal)
@@ -2695,10 +2684,8 @@ export async function clearContactNickname(
   let contactElement;
 
   if (isShipId) {
-    // Use aria-label selector for ship IDs (more reliable when nicknames change)
-    contactElement = page.locator(
-      `[aria-label="ContactListItem-${contactNameOrId}"]`
-    );
+    // Use a stable ship ID (more reliable when nicknames change)
+    contactElement = page.locator(`[data-contact-id="${contactNameOrId}"]`);
   } else {
     // Fall back to text-based search for contact names
     contactElement = page.getByText(contactNameOrId).first();

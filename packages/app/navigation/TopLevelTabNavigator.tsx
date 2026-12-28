@@ -75,6 +75,7 @@ function ReactTopLevelTabBar({ state, navigation }: BottomTabBarProps) {
       {hasBotDmTab && (
         <NavIcon
           type="SmushStar"
+          label="Sato"
           imageUrl={botContact?.avatarImage ?? undefined}
           sigilContactId={botContact?.id}
           isActive={activeRouteName === 'BotChat'}
@@ -89,12 +90,14 @@ function ReactTopLevelTabBar({ state, navigation }: BottomTabBarProps) {
       )}
       <NavIcon
         type="Home"
+        label="Home"
         activeType="HomeFilled"
         isActive={activeRouteName === 'ChatList'}
         onPress={() => pressTab('ChatList')}
       />
       <NavIcon
         type="Notifications"
+        label="Activity"
         isActive={activeRouteName === 'Activity'}
         hasUnreads={unseenActivityCount > 0}
         onPress={() => pressTab('Activity')}
@@ -102,6 +105,7 @@ function ReactTopLevelTabBar({ state, navigation }: BottomTabBarProps) {
       />
       <NavIcon
         type="Settings"
+        label="Settings"
         isActive={activeRouteName === 'Settings'}
         hasUnreads={false}
         onPress={() => pressTab('Settings')}

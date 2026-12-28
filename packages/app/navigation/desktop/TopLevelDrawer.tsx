@@ -154,6 +154,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
       <YStack gap="$xl" alignItems="center">
         <NavIcon
           type="Home"
+          label="Home"
           activeType="HomeFilled"
           isActive={isRouteActive('Home')}
           // hasUnreads={(unreadCount?.channels ?? 0) > 0}
@@ -167,6 +168,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
         />
         <NavIcon
           type="Messages"
+          label="Messages"
           activeType="MessagesFilled"
           isActive={isRouteActive('Messages')}
           shouldShowUnreads={false}
@@ -182,6 +184,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
         />
         <NavIcon
           type="Notifications"
+          label="Activity"
           activeType="NotificationsFilled"
           hasUnreads={haveUnreadUnseenActivity}
           isActive={isRouteActive('Activity')}
@@ -198,6 +201,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
         {botDm.enabled && (
           <NavIcon
             type="SmushStar"
+            label="Sato"
             imageUrl={botContact?.avatarImage ?? undefined}
             sigilContactId={botContact?.id}
             isActive={isRouteActive('BotChat')}
@@ -227,6 +231,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
           <NavIcon
             backgroundColor="$yellow"
             type="Bang"
+            label="Update app"
             isActive={true}
             onPress={triggerWebAppUpdate}
             shouldShowUnreads={false}
@@ -248,6 +253,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
         />
         <NavIcon
           type="AddPerson"
+          label="Invite people"
           isActive={false}
           shouldShowUnreads={false}
           onPress={handlePersonalInvitePress}
@@ -255,6 +261,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
         />
         <NavIcon
           type="Settings"
+          label="Settings"
           testID="SettingsNavIcon"
           isActive={isRouteActive('Settings')}
           shouldShowUnreads={false}
@@ -269,6 +276,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
         />
         <NavIcon
           type="Command"
+          label="Search"
           isActive={isOpen}
           shouldShowUnreads={false}
           onPress={() => setIsOpen(!isOpen)}
