@@ -640,8 +640,27 @@ async function resolveUpload(job: Job) {
       // session. A late completion remains a real file.
     } else if (result && 'upload' in result) {
       if (!(await granted(job, result.upload))) return;
-    } else if (result && 'error' in result && result.error.type !== 'unknown') {
-      return released(job);
+    } else if (result && 'error' in result) {
+      if (result.error.type !== 'unknown') return released(job);
+      // A terminal error never turns into a grant. No PUT was possible,
+      // but the forwarding ship cannot prove the host released quota.
+      const interrupted = job.record.keepForRetry && !job.record.dismissed;
+      if (
+        await write(
+          job,
+          {
+            state: interrupted ? 'interrupted' : 'cleanup-blocked',
+            error: interrupted
+              ? 'No upload link received. Select the file again.'
+              : 'No upload link received. Cleanup unconfirmed.',
+          },
+          { keepForRetry: false }
+        )
+      ) {
+        job.source = undefined;
+        job.stopping = !interrupted;
+      }
+      return;
     } else {
       throw new Error('The host has not confirmed the grant');
     }
@@ -678,20 +697,37 @@ async function resolveUpload(job: Job) {
   if (current(job)) await released(job);
 }
 
+function dismissNotice(job: Job, row: Row) {
+  return serialize(job, async () => {
+    if (!current(job) || job.record.row.state !== row.state) return;
+    const record: Checkpoint = {
+      ...job.record,
+      dismissed: true,
+      keepForRetry: false,
+    };
+    if (row.state !== 'cleanup-pending' && record.cachePath) {
+      // The user removed the selection and no transfer can still read the
+      // temporary copy. Its contents are never needed to check a session.
+      await removePickerFile(record.cachePath);
+      record.cachePath = undefined;
+    }
+    await db.saveBucketUploads([record]);
+    if (!current(job)) return;
+    job.record = record;
+    job.source = undefined;
+    await db.deleteBucketUploads([row.id]);
+  });
+}
+
 export async function cancelUpload(row: Row) {
   const job = jobs.get(row.id);
   if (!job || !current(job)) return;
-  if (row.state === 'cleanup-pending' || row.state === 'cleanup-blocked') {
-    return serialize(job, async () => {
-      if (!current(job) || job.record.row.state !== row.state) return;
-      const record = { ...job.record, dismissed: true, keepForRetry: false };
-      await db.saveBucketUploads([record]);
-      if (!current(job)) return;
-      job.record = record;
-      job.source = undefined;
-      await db.deleteBucketUploads([row.id]);
-    });
-  }
+  if (
+    row.state === 'cleanup-pending' ||
+    row.state === 'cleanup-blocked' ||
+    (row.state === 'interrupted' && row.openRequestId)
+  )
+    return dismissNotice(job, row);
   if (job.stopping) return;
   if (
     (row.state === 'failed' || row.state === 'interrupted') &&
@@ -826,7 +862,8 @@ export async function reselectUpload(
   job.stopping = true;
   try {
     await addUploads(job.flag, [candidate], row.parentId);
-    await retire(job, false);
+    if (row.openRequestId) await dismissNotice(job, row);
+    else await retire(job, false);
   } finally {
     job.stopping = false;
   }
@@ -882,13 +919,22 @@ export async function logoutBucketUploads(owner?: string) {
         cleanup.push({
           ...record,
           keepForRetry: false,
+          // A new login can restore write access. Offer a manual check of
+          // blocked sessions again without retrying the refusal on a timer.
+          dismissed:
+            row.sessionId && row.state === 'cleanup-blocked'
+              ? false
+              : record.dismissed,
           row: {
             ...row,
             name: 'Previous upload',
             mime: null,
             parentId: null,
             size: 0,
-            state: row.state === 'cleanup-blocked' ? row.state : 'canceling',
+            state:
+              row.state === 'cleanup-blocked' || row.state === 'interrupted'
+                ? 'cleanup-blocked'
+                : 'canceling',
           },
         });
       }
@@ -1012,6 +1058,7 @@ async function resume(job: Job) {
     return;
   }
   if ((await published(job)) || !uploading(job)) return;
+  if (row.state === 'interrupted' && row.openRequestId) return;
   const cleaning =
     row.state === 'canceling' ||
     row.state === 'cleanup-pending' ||

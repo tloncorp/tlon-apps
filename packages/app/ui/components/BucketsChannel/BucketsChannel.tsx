@@ -1063,7 +1063,7 @@ function BucketItemMetadata({
       confirming: 'Finishing…',
       'cleanup-pending': item.uploadError ?? 'Cleanup pending',
       'cleanup-blocked': item.uploadError ?? 'Cleanup could not be confirmed',
-      interrupted: 'Interrupted — select the file again',
+      interrupted: item.uploadError ?? 'Interrupted — select the file again',
       remote: item.uploadError ?? 'Upload pending',
       unconfirmed: item.uploadError ?? 'Awaiting confirmation',
     }[uploadState];

@@ -566,10 +566,8 @@ test('logout stops local selections and retains only this ship’s cleanup until
   expect(removePickerFile).toHaveBeenCalledWith('DocumentPicker/issued');
 });
 
-test('a lost forwarded answer stays bound to the same request through Check and Remove', async () => {
-  open.mockRejectedValueOnce(
-    new api.BucketsActionFailed('unknown', 'no reply')
-  );
+test('a lost HTTP response stays bound to the same request through Check and Remove', async () => {
+  open.mockRejectedValue(new Error('offline'));
   lookup.mockResolvedValueOnce({ upload: grant });
   await addUploads(flag, [file], null);
   await until('failed');
@@ -584,7 +582,7 @@ test('a lost forwarded answer stays bound to the same request through Check and 
     sessionId: grant.session,
   });
   await cancelUpload(first());
-  expect(open).toHaveBeenCalledOnce();
+  expect(open.mock.calls.map(([, id]) => id)).toEqual([requestId, requestId]);
   expect(state.pending.size).toBe(0);
 });
 
@@ -727,14 +725,26 @@ test('dismissal after bounded attempts keeps one cleanup id and no visible row a
 });
 
 test('dismissing a revoked upload never retries the refusal in the background', async () => {
-  checkpoint({ state: 'cleanup-blocked', error: 'Access revoked' });
+  checkpoint(
+    { state: 'cleanup-blocked', error: 'Access revoked' },
+    { cachePath: 'DocumentPicker/blocked' }
+  );
   await recoverBucketUploads();
   await cancelUpload(first());
   resetBucketUploads();
   await recoverBucketUploads();
   expect(state.rows.size).toBe(0);
   expect(state.pending.get('saved')?.row.sessionId).toBe(grant.session);
+  expect(removePickerFile).toHaveBeenCalledWith('DocumentPicker/blocked');
+  expect(state.pending.get('saved')?.cachePath).toBeUndefined();
   expect(send).not.toHaveBeenCalled();
+  await logoutBucketUploads(state.owner);
+  state.generation++;
+  await recoverBucketUploads();
+  expect(first().state).toBe('cleanup-blocked');
+  expect(send).not.toHaveBeenCalled();
+  await retryUpload(first());
+  await vi.waitFor(() => expect(state.pending.size).toBe(0));
 });
 
 test('a canceled grant releases its slot before a late reply', async () => {
@@ -800,4 +810,32 @@ test('Fast Refresh keeps the same live native transfer and worker', async () => 
   expect(send.mock.calls.map(([action]) => action.type)).toEqual([
     'finish-upload',
   ]);
+});
+
+test('a terminal unknown grant only starts over after explicit reselection', async () => {
+  vi.useFakeTimers();
+  open.mockRejectedValueOnce(
+    new api.BucketsActionFailed('unknown', 'no reply')
+  );
+  lookup.mockResolvedValue({ error: { type: 'unknown', message: 'no reply' } });
+  await addUploads(flag, [file], null);
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(open).toHaveBeenCalledOnce();
+  const original = first();
+  await retryUpload(original);
+  await vi.advanceTimersByTimeAsync(180000);
+  expect(first().state).toBe('interrupted');
+  expect(lookup).toHaveBeenCalledOnce();
+  expect(transfer).not.toHaveBeenCalled();
+  resetBucketUploads();
+  await recoverBucketUploads();
+  expect(lookup).toHaveBeenCalledOnce();
+  await reselectUpload(first(), file);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(transfer).toHaveBeenCalledOnce();
+  expect(open.mock.calls[1][1]).not.toBe(original.openRequestId);
+  expect(state.pending.get(original.id)).toMatchObject({
+    dismissed: true,
+    row: { openRequestId: original.openRequestId },
+  });
 });
