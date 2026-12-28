@@ -2828,24 +2828,45 @@ export const restoreBucket = createWriteQuery(
   ['buckets', 'bucketEntries', 'bucketUploads']
 );
 
-export const upsertBucketUpload = createWriteQuery(
-  'upsertBucketUpload',
-  async (upload: typeof $bucketUploads.$inferInsert, ctx: QueryCtx) => {
-    await ctx.db
-      .insert($bucketUploads)
-      .values(upload)
-      .onConflictDoUpdate({ target: $bucketUploads.id, set: upload });
-  },
-  ['bucketUploads']
-);
-
 export type BucketUpload = typeof $bucketUploads.$inferSelect;
 
-export const getBucketUpload = createReadQuery(
-  'getBucketUpload',
-  async (id: string, ctx: QueryCtx) =>
-    ctx.db.query.bucketUploads.findFirst({ where: eq($bucketUploads.id, id) }),
-  ['bucketUploads']
+export const upsertBucketUploads = createWriteQuery(
+  'upsertBucketUploads',
+  async (rows: (typeof $bucketUploads.$inferInsert)[], ctx: QueryCtx) =>
+    batchAction(
+      rows,
+      async (batch) => {
+        await ctx.db
+          .insert($bucketUploads)
+          .values(batch)
+          .onConflictDoUpdate({
+            target: $bucketUploads.id,
+            set: conflictUpdateSetAll($bucketUploads),
+          });
+      },
+      50
+    ),
+  (rows) => (rows.length ? ['bucketUploads'] : [])
+);
+
+// Match the manifest's compound key. Reading a whole Bucket per job makes
+// restarting a large batch quadratic.
+export const isBucketEntryReady = createReadQuery(
+  'isBucketEntryReady',
+  async (
+    { channelId, entryId }: { channelId: string; entryId: number },
+    ctx: QueryCtx
+  ) => {
+    const entry = await ctx.db.query.bucketEntries.findFirst({
+      columns: { status: true },
+      where: and(
+        eq($bucketEntries.channelId, channelId),
+        eq($bucketEntries.entryId, entryId)
+      ),
+    });
+    return entry?.status === 'ready';
+  },
+  ['bucketEntries']
 );
 
 // Test and transition together. A stale Retry, a progress callback, or a
@@ -2874,12 +2895,15 @@ export const updateBucketUpload = createWriteQuery(
   (_, changed) => (changed ? ['bucketUploads'] : [])
 );
 
-export const deleteBucketUpload = createWriteQuery(
-  'deleteBucketUpload',
-  async (id: string, ctx: QueryCtx) => {
-    await ctx.db.delete($bucketUploads).where(eq($bucketUploads.id, id));
-  },
-  ['bucketUploads']
+export const deleteBucketUploads = createWriteQuery(
+  'deleteBucketUploads',
+  async (ids: string[], ctx: QueryCtx) =>
+    batchAction(ids, async (batch) => {
+      await ctx.db
+        .delete($bucketUploads)
+        .where(inArray($bucketUploads.id, batch));
+    }),
+  (ids) => (ids.length ? ['bucketUploads'] : [])
 );
 
 /**
@@ -2891,9 +2915,9 @@ export const dismissFailedBucketUploads = createWriteQuery(
   'dismissFailedBucketUploads',
   async (ids: string[], ctx: QueryCtx) => {
     const targets: BucketUpload[] = [];
-    for (let i = 0; i < ids.length; i += 500) {
+    await batchAction(ids, async (batch) => {
       const selected = and(
-        inArray($bucketUploads.id, ids.slice(i, i + 500)),
+        inArray($bucketUploads.id, batch),
         eq($bucketUploads.state, 'failed')
       );
       targets.push(
@@ -2913,7 +2937,7 @@ export const dismissFailedBucketUploads = createWriteQuery(
           .where(selected)
           .returning())
       );
-    }
+    });
     return targets;
   },
   (_, targets) => (targets.length ? ['bucketUploads'] : [])

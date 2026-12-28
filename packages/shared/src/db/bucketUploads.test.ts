@@ -22,11 +22,17 @@ setupDatabaseTestSuite();
 
 const channelId = 'buckets/~zod/files';
 
+async function getUpload(id: string) {
+  return (await db.getBucketUploads({ channelId })).find(
+    (row) => row.id === id
+  );
+}
+
 function upload(
   id: string,
   state: 'queued' | 'uploading' | 'failed' | 'completed'
 ) {
-  return db.upsertBucketUpload({
+  return {
     id,
     channelId,
     parentId: null,
@@ -37,12 +43,12 @@ function upload(
     state,
     sessionId: `session-${id}`,
     startedAt: 1,
-  });
+  };
 }
 
 test('checkpoints survive a stale SQLite snapshot only for their own account', async () => {
-  await upload('file', 'uploading');
-  const row = await db.getBucketUpload('file');
+  await db.upsertBucketUploads([upload('file', 'uploading')]);
+  const row = await getUpload('file');
   const job = {
     owner: '~zod',
     batchId: 'batch',
@@ -50,7 +56,7 @@ test('checkpoints survive a stale SQLite snapshot only for their own account', a
     grantExpiresAt: 'expiry',
   };
   await db.saveBucketUploads([job]);
-  await db.deleteBucketUpload('file');
+  await db.deleteBucketUploads(['file']);
   expect(await db.getPendingBucketUploads('~ten')).toEqual([]);
   expect(await db.getPendingBucketUploads('~zod')).toEqual([job]);
   await db.forgetBucketUploads(['file']);
@@ -58,12 +64,12 @@ test('checkpoints survive a stale SQLite snapshot only for their own account', a
 });
 
 test('dismissal keeps unresolved sessions and cannot revoke a retry', async () => {
-  await upload('failed', 'failed');
-  await upload('failed-locally', 'failed');
+  await db.upsertBucketUploads([upload('failed', 'failed')]);
+  await db.upsertBucketUploads([upload('failed-locally', 'failed')]);
   await db.updateBucketUpload({ id: 'failed-locally', sessionId: null });
-  await upload('retried', 'queued');
-  await upload('new', 'failed');
-  await upload('published', 'completed');
+  await db.upsertBucketUploads([upload('retried', 'queued')]);
+  await db.upsertBucketUploads([upload('new', 'failed')]);
+  await db.upsertBucketUploads([upload('published', 'completed')]);
 
   const ids = ['failed', 'failed-locally', 'retried', 'published'];
   const removed = await db.dismissFailedBucketUploads(ids);
@@ -72,8 +78,8 @@ test('dismissal keeps unresolved sessions and cannot revoke a retry', async () =
     'failed-locally',
   ]);
   expect(await db.dismissFailedBucketUploads(ids)).toEqual([]);
-  expect(await db.getBucketUpload('failed-locally')).toBeUndefined();
-  expect(await db.getBucketUpload('failed')).toMatchObject({
+  expect(await getUpload('failed-locally')).toBeUndefined();
+  expect(await getUpload('failed')).toMatchObject({
     state: 'canceling',
     sessionId: 'session-failed',
   });
@@ -84,31 +90,31 @@ test('dismissal keeps unresolved sessions and cannot revoke a retry', async () =
       state: 'queued',
     })
   ).toBeUndefined();
-  expect(await db.getBucketUpload('retried')).toMatchObject({
+  expect(await getUpload('retried')).toMatchObject({
     state: 'queued',
   });
-  expect(await db.getBucketUpload('new')).toMatchObject({ state: 'failed' });
-  expect(await db.getBucketUpload('published')).toMatchObject({
+  expect(await getUpload('new')).toMatchObject({ state: 'failed' });
+  expect(await getUpload('published')).toMatchObject({
     state: 'completed',
   });
 });
 
 test('dismissing 1,087 failures captures each target once, across SQLite batches', async () => {
   const ids = Array.from({ length: 1087 }, (_, i) => String(i));
-  for (const id of ids) await upload(id, 'failed');
+  await db.upsertBucketUploads(ids.map((id) => upload(id, 'failed')));
   await db.updateBucketUpload({
     id: '1000',
     sessionId: null,
     openRequestId: 'begin',
   });
-  await upload('other', 'uploading');
+  await db.upsertBucketUploads([upload('other', 'uploading')]);
   const targets = await db.dismissFailedBucketUploads([...ids, ids[0]]);
   expect(targets).toHaveLength(ids.length);
-  expect(await db.getBucketUpload('1000')).toMatchObject({
+  expect(await getUpload('1000')).toMatchObject({
     state: 'canceling',
     openRequestId: 'begin',
   });
-  expect(await db.getBucketUpload('other')).toMatchObject({
+  expect(await getUpload('other')).toMatchObject({
     state: 'uploading',
   });
 });

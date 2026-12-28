@@ -877,17 +877,19 @@ test('deleteChannel restores a Bucket manifest and its uploads when the host ref
       },
     ] as unknown as Parameters<typeof db.replaceBucketEntries>[0]['entries'],
   });
-  await db.upsertBucketUpload({
-    id: 'local-upload-1',
-    channelId: bucketChannelId,
-    parentId: null,
-    name: 'pending.txt',
-    size: 4,
-    progress: 40,
-    state: 'uploading',
-    sessionId: '0vsession',
-    startedAt: 1,
-  });
+  await db.upsertBucketUploads([
+    {
+      id: 'local-upload-1',
+      channelId: bucketChannelId,
+      parentId: null,
+      name: 'pending.txt',
+      size: 4,
+      progress: 40,
+      state: 'uploading',
+      sessionId: '0vsession',
+      startedAt: 1,
+    },
+  ]);
 
   vi.spyOn(api, 'sendBucketsAction').mockRejectedValue(
     new Error('the host refused')
