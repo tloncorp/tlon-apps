@@ -396,6 +396,18 @@ describe('chat edit round-trip', () => {
     );
   });
 
+  test('keeps a leading template literal and prose after the fence', () => {
+    const sent = ['Lead\n', '```', '`foo` + 1', '``` after'].join('');
+    const edited = editText(sent);
+    expect(edited).toBe('Lead \n```\n`foo` + 1\n```\nafter ');
+    expect(editText(edited)).toBe(edited);
+  });
+
+  test('treats equal runs as fences and preserves literal ticks on their own line', () => {
+    expect(editText('````foo````')).toBe('```\nfoo\n```');
+    expect(editText('```\n`foo`\n```')).toBe('```\n`foo`\n```');
+  });
+
   test('keeps the language hint out of a multiline code block', () => {
     expect(editText('```js\nlet x = 42;\n```')).toBe('```\nlet x = 42;\n```');
   });

@@ -506,16 +506,21 @@ export function textAndMentionsToContent(
           currentLines = [];
         }
 
-        const closing = text.indexOf(fence, fence.length);
+        // Prefer the full opener so longer fences can enclose shorter ones.
+        let closing = text.indexOf(fence, fence.length);
+        if (closing === -1 && fence.length > 3) {
+          closing = text.indexOf('```', fence.length);
+        }
         if (closing === -1) {
           inCodeBlock = true;
           return;
         }
 
-        // A final literal backtick (e.g. a template string) can touch the fence.
-        end = closing + fence.length;
+        // A template literal can touch either fence. Only paired ticks delimit it.
+        end = closing + 3;
         while (text[end] === '`') end++;
-        pushCodeBlock(text.slice(fence.length, end - fence.length));
+        const width = Math.min(fence.length, end - closing);
+        pushCodeBlock(text.slice(width, end - width));
       }
 
       if (text.slice(end).trimStart()) {
