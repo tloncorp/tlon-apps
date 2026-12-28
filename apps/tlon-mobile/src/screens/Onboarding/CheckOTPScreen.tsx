@@ -201,7 +201,7 @@ export const CheckOTPScreen = ({ navigation, route: { params } }: Props) => {
   const handleCodeChanged = useCallback(
     (nextCode: string[]) => {
       // The input can fire again before React commits the disabled state.
-      if (inFlight.current || nextCode.join('') === otp.join('')) {
+      if (inFlight.current) {
         return;
       }
       setError(undefined);
@@ -211,7 +211,7 @@ export const CheckOTPScreen = ({ navigation, route: { params } }: Props) => {
         void handleSubmit(nextCode.join(''));
       }
     },
-    [codeLength, handleSubmit, otp]
+    [codeLength, handleSubmit]
   );
 
   const handleResend = async () => {

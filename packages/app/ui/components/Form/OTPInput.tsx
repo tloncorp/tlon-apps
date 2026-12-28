@@ -36,7 +36,15 @@ export function OTPInput({
   const handleChangeText = useCallback(
     (text: string) => {
       lastNativeTextRef.current = text;
-      const sanitizedText = text.replace(/\D/g, '').slice(0, length);
+      const digits = text.replace(/\D/g, '');
+      // The native cursor can stay at the end after a failed request. A
+      // complete code pasted there replaces the old one, even on a retry.
+      const appendedCode =
+        fullValue.length === length &&
+        digits.length === 2 * length &&
+        digits.startsWith(fullValue);
+      const input = appendedCode ? digits.slice(length) : digits;
+      const sanitizedText = input.slice(0, length);
       if (!isWeb && text !== sanitizedText) {
         // Left alone, stray characters (separators in a pasted code, typing
         // past a full code) would linger invisibly in the uncontrolled
@@ -45,13 +53,17 @@ export function OTPInput({
         lastNativeTextRef.current = sanitizedText;
         setReseedKey((key) => key + 1);
       }
+      // Typing past the last box must not resubmit a completed code.
+      if (input.length > length && sanitizedText === fullValue) {
+        return;
+      }
       const nextCode = sanitizedText.split('');
       while (nextCode.length < length) {
         nextCode.push('');
       }
       onChange?.(nextCode);
     },
-    [onChange, length]
+    [onChange, length, fullValue]
   );
 
   useEffect(() => {

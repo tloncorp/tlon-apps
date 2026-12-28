@@ -15,12 +15,14 @@ import { RequestPhoneVerifyScreen } from '../screens/Onboarding/RequestPhoneVeri
 import { TlonLoginScreen } from '../screens/Onboarding/TlonLogin';
 
 const mockRequestCode = jest.fn<() => Promise<void>>();
+const mockPhoneVerify = jest.fn<(phone: string) => Promise<void>>();
 const mockVerify = jest.fn<() => Promise<void>>();
 const navigate = jest.fn();
 
 jest.mock('../lib/OnboardingContext', () => ({
   useOnboardingContext: () => ({
     hostingApi: { requestLoginOtp: mockRequestCode },
+    requestPhoneVerify: mockPhoneVerify,
   }),
 }));
 jest.mock('../lib/signupContext', () => ({ useSignupContext: () => ({}) }));
@@ -37,7 +39,9 @@ jest.mock('@tloncorp/app/contexts/branch', () => ({
   useLureMetadata: () => undefined,
   useSignupParams: () => ({}),
 }));
-jest.mock('@tloncorp/app/utils/posthog', () => ({}));
+jest.mock('@tloncorp/app/utils/posthog', () => ({
+  trackOnboardingAction: jest.fn(),
+}));
 jest.mock('@tloncorp/app/constants', () => ({ EMAIL_REGEX: /.+@.+/ }));
 jest.mock('@tloncorp/shared', () => ({
   createDevLogger: () => ({ trackEvent: jest.fn(), trackError: jest.fn() }),
@@ -150,6 +154,7 @@ const failure = (status: number) =>
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockPhoneVerify.mockReset();
   mockVerify.mockReset();
   mockRequestCode.mockReset();
 });
@@ -221,6 +226,29 @@ it('verifies once per completed code and accepts a correction after failure', as
   );
 });
 
+it.each([
+  ['123456', '123456'],
+  ['123456123456', '123456'],
+  ['123456654321', '654321'],
+])(
+  'accepts a pasted code after a temporary verification failure (%s)',
+  async (input, expected) => {
+    mockVerify.mockRejectedValueOnce(failure(503));
+    render(<CheckOTPScreen {...codeProps} />);
+    fireEvent.changeText(code(), '123456');
+    await screen.findByText('Request failed');
+    fireEvent.changeText(code(), '1234567');
+    expect(mockVerify).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Request failed')).toBeTruthy();
+    fireEvent.changeText(code(), input);
+    await waitFor(() => expect(mockVerify).toHaveBeenCalledTimes(2));
+    expect(mockVerify).toHaveBeenLastCalledWith(
+      expect.objectContaining({ otp: expected })
+    );
+    expect(screen.queryByText('Request failed')).toBeNull();
+  }
+);
+
 it('only clears the input after a successful resend', async () => {
   mockRequestCode
     .mockRejectedValueOnce(failure(503))
@@ -241,8 +269,23 @@ it('explains incomplete phone numbers when requesting verification', async () =>
     route: { params: { mode: 'login' } },
   } as unknown as ComponentProps<typeof RequestPhoneVerifyScreen>;
   render(<RequestPhoneVerifyScreen {...props} />);
-  fireEvent.changeText(phone(), '+1 202');
+  for (const value of ['', '+1 202']) {
+    await act(async () => {
+      fireEvent.changeText(phone(), value);
+      fireEvent.press(screen.getByText('Next'));
+    });
+    expect(screen.getByText('Please enter a valid phone number.')).toBeTruthy();
+    expect(mockPhoneVerify).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  }
+  fireEvent.changeText(phone(), number);
   fireEvent.press(screen.getByText('Next'));
-  await screen.findByText('Please enter a valid phone number.');
-  expect(navigate).not.toHaveBeenCalled();
+  await waitFor(() =>
+    expect(navigate).toHaveBeenCalledWith('CheckVerify', {
+      phoneNumber: number,
+      mode: 'login',
+    })
+  );
+  expect(mockPhoneVerify).toHaveBeenCalledTimes(1);
+  expect(mockPhoneVerify).toHaveBeenCalledWith(number);
 });
