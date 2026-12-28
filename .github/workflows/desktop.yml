@@ -1,13 +1,18 @@
+# Tests pull requests, and builds, signs and publishes the app for
+# desktop-testing.yml and desktop-release.yml.
 name: Sato Desktop
 
 on:
   pull_request:
     paths:
       - 'apps/tlon-desktop/**'
-      - '.github/workflows/desktop.yml'
-  push:
-    tags:
-      - 'desktop-v*'
+      - '.github/workflows/desktop*.yml'
+  workflow_call:
+    inputs:
+      promote:
+        type: string
+        default: ''
+        description: Tag of the testing release to ship as stable. Without one, the caller's commit ships to testing.
 
 permissions:
   contents: read
@@ -31,9 +36,31 @@ jobs:
       - run: cargo test --locked
         working-directory: apps/tlon-desktop/src-tauri
 
+  plan:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - id: plan
+        name: Choose the version and commit to build
+        run: node apps/tlon-desktop/scripts/release.mjs plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROMOTE: ${{ inputs.promote }}
+
   build:
-    if: github.event_name == 'push'
+    needs: plan
     runs-on: ${{ matrix.os }}
+    # A stuck notarization must not hold up later testing builds.
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -56,16 +83,18 @@ jobs:
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - name: Verify tag matches the desktop version
+      # tauri.conf.json reads the app's version from here.
+      - name: Set the version
         shell: bash
-        run: |
-          version=$(node apps/tlon-desktop/scripts/release.mjs)
-          echo "VERSION=$version" >> "$GITHUB_ENV"
+        working-directory: apps/tlon-desktop
+        run: npm pkg set version="$VERSION"
 
       - name: Use Git Bash for pnpm scripts
         if: runner.os == 'Windows'
@@ -105,6 +134,21 @@ jobs:
           APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
           APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_ID_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+          # The web client's settings, as in deploy.yml.
+          VITE_BROWSER_SERVICE_ENDPOINT: ${{ secrets.BROWSER_SERVICE_ENDPOINT }}
+          VITE_BRANCH_DOMAIN_PROD: ${{ secrets.VITE_BRANCH_DOMAIN_PROD }}
+          VITE_BRANCH_DOMAIN_TEST: ${{ secrets.VITE_BRANCH_DOMAIN_TEST }}
+          VITE_BRANCH_KEY_PROD: ${{ secrets.VITE_BRANCH_KEY_PROD }}
+          VITE_BRANCH_KEY_TEST: ${{ secrets.VITE_BRANCH_KEY_TEST }}
+          VITE_INVITE_PROVIDER: ${{ secrets.VITE_INVITE_PROVIDER }}
+          VITE_INVITE_SERVICE_ENDPOINT: ${{ secrets.VITE_INVITE_SERVICE_ENDPOINT }}
+          VITE_POST_HOG_API_KEY: ${{ secrets.VITE_POST_HOG_API_KEY }}
+          VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
+          VITE_SENTRY_ENVIRONMENT: ${{ inputs.promote && 'desktop-stable' || 'desktop-testing' }}
+          VITE_GIT_HASH: ${{ needs.plan.outputs.sha }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_WEB_PROJECT: ${{ secrets.SENTRY_WEB_PROJECT }}
         run: pnpm --filter tlon-desktop build --config scripts/release.conf.json ${{ matrix.args }}
       - name: Verify notarization
         if: runner.os == 'macOS'
@@ -129,9 +173,12 @@ jobs:
           retention-days: 5
 
   release:
-    needs: build
+    needs: [plan, build]
     runs-on: ubuntu-latest
-    # Serialize the feed reads and writes across all desktop version tags.
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      SHA: ${{ needs.plan.outputs.sha }}
+    # Serialize the feed reads and writes across all desktop releases.
     concurrency:
       group: desktop-releases
       queue: max
@@ -139,6 +186,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
@@ -153,7 +202,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y minisign
-          version=$(node apps/tlon-desktop/scripts/release.mjs)
           key="$RUNNER_TEMP/updater.pub"
           sig="$RUNNER_TEMP/updater.minisig"
           jq -er '.plugins.updater.pubkey' apps/tlon-desktop/src-tauri/tauri.conf.json | base64 --decode > "$key"
@@ -161,11 +209,17 @@ jobs:
             echo "Verifying $asset"
             base64 --decode "$asset.sig" > "$sig"
             comment=$(minisign -VQm "$asset" -p "$key" -x "$sig")
-            if [[ "$comment" != *$'\t'"version:$version" ]]; then
-              echo "Expected a signed version of $version for $asset" >&2
+            if [[ "$comment" != *$'\t'"version:$VERSION" ]]; then
+              echo "Expected a signed version of $VERSION for $asset" >&2
               exit 1
             fi
           done
+      # GitHub refuses to let the workflow's own token tag a commit whose
+      # workflow files differ from develop's, which a promoted one's can.
+      - name: Tag the release
+        run: |
+          git fetch --depth=1 origin "$SHA"
+          git push origin "$SHA:refs/tags/desktop-v$VERSION"
       - name: Publish installers and advance desktop update feeds
         run: node apps/tlon-desktop/scripts/release.mjs publish
         env:

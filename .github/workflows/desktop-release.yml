@@ -1,0 +1,21 @@
+name: Release Desktop (stable)
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        type: string
+        required: true
+        description: Testing release to ship as stable, such as desktop-v0.3.0-testing.12
+permissions:
+  contents: read
+concurrency:
+  group: desktop-stable
+  cancel-in-progress: false
+jobs:
+  stable:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/desktop.yml
+    with:
+      promote: ${{ inputs.tag }}
+    secrets: inherit
