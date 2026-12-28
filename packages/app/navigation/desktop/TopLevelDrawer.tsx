@@ -2,11 +2,14 @@ import {
   DrawerContentComponentProps,
   createDrawerNavigator,
 } from '@react-navigation/drawer';
-import { DrawerNavigationState } from '@react-navigation/native';
+import {
+  DrawerNavigationState,
+  NavigationContainerRefContext,
+} from '@react-navigation/native';
 import { AnalyticsEvent, trackEvent } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { getVariableValue, useTheme } from 'tamagui';
 
 import { GlobalSearch } from '../../features/chat-list/GlobalSearch';
@@ -85,6 +88,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
   // const { data: baseUnread } = store.useBaseUnread();
   const haveUnreadUnseenActivity = store.useHaveUnreadUnseenActivity();
   const { webAppNeedsUpdate, triggerWebAppUpdate } = useWebAppUpdate();
+  const container = useContext(NavigationContainerRefContext);
   const lastHomeStateRef =
     useRef<DrawerNavigationState<RootDrawerParamList> | null>(null);
   const { isOpen, setIsOpen } = useGlobalSearch();
@@ -102,10 +106,15 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
 
   const saveHomeState = useCallback(() => {
     if (isRouteActive('Home')) {
-      lastHomeStateRef.current =
-        props.state as DrawerNavigationState<RootDrawerParamList>;
+      // Drawer props can still hold the initial params of a nested screen.
+      // Only the container gathers the current state from each child navigator.
+      const drawer = container
+        ?.getRootState()
+        ?.routes.find((route) => route.state?.key === props.state.key)?.state;
+      lastHomeStateRef.current = (drawer ??
+        props.navigation.getState()) as DrawerNavigationState<RootDrawerParamList>;
     }
-  }, [props.state, isRouteActive]);
+  }, [container, props.navigation, props.state.key, isRouteActive]);
 
   const trackTabSelection = (tab: keyof RootDrawerParamList) => {
     if (!isRouteActive(tab)) {

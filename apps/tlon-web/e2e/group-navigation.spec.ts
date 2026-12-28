@@ -3,6 +3,27 @@ import { expect } from '@playwright/test';
 import * as helpers from './helpers';
 import { test } from './test-fixtures';
 
+test('Home restores the workspace channel editor after switching tabs', async ({
+  zodPage: page,
+}) => {
+  await helpers.createGroup(page);
+  await page.getByTestId('edit-channels').click();
+  const channel = page.getByTestId('ChannelItem-General-0');
+  await expect(channel).toBeVisible();
+  const editorPath = new URL(page.url()).pathname;
+
+  for (const tab of ['Settings', 'Messages']) {
+    await page.getByTestId(`${tab}NavIcon`).click();
+    await expect(channel).not.toBeVisible();
+    await page.getByTestId('HomeNavIcon').click();
+    await expect(channel).toBeVisible();
+    await expect(page.getByTestId('GroupChannelsHeaderTrigger')).toContainText(
+      'Untitled workspace'
+    );
+    await expect(page).toHaveURL((url) => url.pathname === editorPath);
+  }
+});
+
 test('workspace menu opens from the overflow button and right-click', async ({
   zodPage: page,
 }) => {
