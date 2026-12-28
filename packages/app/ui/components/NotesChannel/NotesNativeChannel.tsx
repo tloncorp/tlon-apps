@@ -26,10 +26,19 @@ import {
 } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import { collectDescendantFolderIds } from '@tloncorp/shared/logic/notesTree';
-import { useIsWindowNarrow, useToast } from '@tloncorp/ui';
+import {
+  DESKTOP_SIDEBAR_WIDTH,
+  useIsWindowNarrow,
+  useToast,
+} from '@tloncorp/ui';
 import * as Clipboard from 'expo-clipboard';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type LayoutChangeEvent,
+  Linking,
+  Platform,
+  View as NativeView,
+} from 'react-native';
 import { XStack, YStack } from 'tamagui';
 
 import { useShip } from '../../../contexts/ship';
@@ -164,6 +173,17 @@ export function NotesNativeChannel({
   const isWindowNarrow = useIsWindowNarrow();
   const showToast = useToast();
   const useDesktopSplit = Platform.OS === 'web' && !isWindowNarrow;
+  // Measure the channel pane after the app sidebar has taken its share.
+  // Keep the editor mounted across resizes so a draft and caret survive.
+  const [compact, setCompact] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
+  const measurePane = useCallback((event: LayoutChangeEvent) => {
+    const width = event.nativeEvent.layout.width;
+    if (!width) return;
+    const collapse = width < DESKTOP_SIDEBAR_WIDTH + 360;
+    setCompact(collapse);
+    if (!collapse) setBrowsing(false);
+  }, []);
   const [desktopFolderId, setDesktopFolderId] = useState<number | null>(
     folderId ?? null
   );
@@ -477,6 +497,7 @@ export function NotesNativeChannel({
     }
   );
   const selectNoteInPane = useMutableCallback((noteId: number | null) => {
+    setBrowsing(false);
     setSelectedNoteId(noteId);
   });
 
@@ -662,8 +683,8 @@ export function NotesNativeChannel({
       }
     };
 
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => document.removeEventListener('keydown', handleKeyDown, true);
   }, [isFocused, openSearch, searchOpen, searchSupported, useDesktopSplit]);
 
   const openFolder = useMutableCallback((folder: db.NotesFolder) => {
@@ -1236,8 +1257,24 @@ export function NotesNativeChannel({
       </YStack>
     ) : null;
 
+  const treeOnly = compact && (browsing || selectedNoteId === null);
   const noteDetailPane = (
-    <YStack flex={1} minWidth={0} backgroundColor="$background">
+    <YStack
+      flex={1}
+      minWidth={0}
+      backgroundColor="$background"
+      display={treeOnly ? 'none' : 'flex'}
+    >
+      {compact && (
+        <XStack paddingHorizontal="$l">
+          <ScreenHeader.TextButton
+            onPress={() => setBrowsing(true)}
+            testID="NotesShowTree"
+          >
+            All notes
+          </ScreenHeader.TextButton>
+        </XStack>
+      )}
       {banners}
       {selectedNoteId === null ? (
         <NotesEmptyDetailPane
@@ -1248,7 +1285,7 @@ export function NotesNativeChannel({
       ) : (
         <NotesNoteDetail
           autoFocusTitle={focusTitleNoteId === selectedNoteId}
-          headerActionsPlacement="channel-header"
+          headerActionsPlacement={treeOnly ? 'none' : 'channel-header'}
           noteId={selectedNoteId}
           notebookFlag={notebookFlag}
           onDraftChange={handleNoteDraftChange}
@@ -1271,23 +1308,30 @@ export function NotesNativeChannel({
       {...dropImportProps}
     >
       {useDesktopSplit ? (
-        <XStack flex={1} minHeight={0}>
-          <ChannelNestedSidebar>
-            <ScreenHeader
-              borderBottom
-              testID="NotesSidebarHeader"
-              title={
-                sidebarIsNested
-                  ? getFolderLabel(activeSidebarFolder)
-                  : (channelTitle ?? 'Notebook')
-              }
-              backAction={sidebarIsNested ? handleSidebarBack : undefined}
-              rightActions={headerActions ?? undefined}
-            />
-            {notesTreePane}
-          </ChannelNestedSidebar>
+        <NativeView
+          style={{ flex: 1, minHeight: 0, flexDirection: 'row' }}
+          onLayout={measurePane}
+        >
+          {(!compact || treeOnly) && (
+            <ChannelNestedSidebar
+              width={compact ? '100%' : DESKTOP_SIDEBAR_WIDTH}
+            >
+              <ScreenHeader
+                borderBottom
+                testID="NotesSidebarHeader"
+                title={
+                  sidebarIsNested
+                    ? getFolderLabel(activeSidebarFolder)
+                    : (channelTitle ?? 'Notebook')
+                }
+                backAction={sidebarIsNested ? handleSidebarBack : undefined}
+                rightActions={headerActions ?? undefined}
+              />
+              {notesTreePane}
+            </ChannelNestedSidebar>
+          )}
           {noteDetailPane}
-        </XStack>
+        </NativeView>
       ) : (
         <>
           {banners}
