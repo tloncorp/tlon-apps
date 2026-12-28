@@ -2,14 +2,20 @@ import { AnalyticsEvent, createDevLogger, trackEvent } from '@tloncorp/shared';
 import { resetQueryCache } from '@tloncorp/shared';
 import { clearSessionStorageItems } from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
-import { clearLastNotificationResponseAsync } from 'expo-notifications';
+import {
+  clearLastNotificationResponseAsync,
+  dismissAllNotificationsAsync,
+} from 'expo-notifications';
 import { useCallback } from 'react';
 
 import { useBranch } from '../contexts/branch';
 import { useShip } from '../contexts/ship';
 import { resetUploadQueue } from '../features/buckets/bucketUploadQueue';
 import { resetBotSettingsDraft } from '../features/settings/bot/useBotSettingsDraft';
-import { cancelNodeResumeNudge } from '../lib/notifications';
+import {
+  cancelNodeResumeNudge,
+  unregisterNotificationToken,
+} from '../lib/notifications';
 import { resetNavigationRestored } from '../navigation/navigationRestore';
 import { useClearTelemetryConfig } from './useTelemetry';
 
@@ -24,16 +30,20 @@ export function useHandleLogout({ resetDb }: { resetDb: () => void }) {
     // A target held while the desk notice was up must not be consumed by the
     // next login (TLON-6531).
     try {
-      await clearLastNotificationResponseAsync();
+      await Promise.all([
+        clearLastNotificationResponseAsync(),
+        dismissAllNotificationsAsync(),
+      ]);
     } catch (error) {
       logger.trackError(AnalyticsEvent.ErrorNotificationService, {
-        context: 'Failed to clear last notification response on logout',
+        context: 'Failed to clear notifications on logout',
         error,
       });
     }
     resetQueryCache();
     store.removeClient();
     clearShip();
+    unregisterNotificationToken();
     clearLure();
     clearDeepLink();
     trackEvent(AnalyticsEvent.LogoutCompleted);
