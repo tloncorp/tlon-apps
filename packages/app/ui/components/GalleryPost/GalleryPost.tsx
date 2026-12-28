@@ -7,10 +7,18 @@ import {
   makePrettyShortDate,
 } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
+import { PostDataDraft } from '@tloncorp/shared/domain';
 import { parsePostBlob } from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
 import { omit } from '@tloncorp/shared/utils';
-import { Button, Icon, Pressable, Text, useIsWindowNarrow } from '@tloncorp/ui';
+import {
+  Button,
+  Icon,
+  Pressable,
+  Text,
+  useIsWindowNarrow,
+  useToast,
+} from '@tloncorp/ui';
 import { differenceInDays } from 'date-fns';
 import {
   ComponentProps,
@@ -34,6 +42,7 @@ import { createContentRenderer } from '../PostContent/ContentRenderer';
 import { usePostContent } from '../PostContent/contentUtils';
 import { PostModeration } from '../PostModeration';
 import { UnreadDot } from '../UnreadDot';
+import { getGalleryPostSizeError } from '../draftInputs/galleryPost';
 import { useBoundHandler } from '../listItems/listItemUtils';
 import { GalleryContentRenderer } from './GalleryContentRenderer';
 
@@ -78,14 +87,6 @@ export function GalleryPost({
     () => JSONValue.asString(contentRendererConfiguration?.contentSize, '$s'),
     [contentRendererConfiguration]
   ) as '$s' | '$l';
-
-  const handleRetryPressed = useCallback(async () => {
-    try {
-      await onPressRetry?.(post);
-    } catch (e) {
-      console.error('Failed to retry post', e);
-    }
-  }, [onPressRetry, post]);
 
   const deliveryFailed =
     post.deliveryStatus === 'failed' ||
@@ -185,7 +186,7 @@ export function GalleryPost({
                     <GalleryPostFooter
                       post={post}
                       deliveryFailed={deliveryFailed}
-                      onPressRetry={handleRetryPressed}
+                      onPressRetry={onPressRetry}
                     />
                   )}
                   {!hideOverflowMenu && (isPopoverOpen || isHovered) && (
@@ -270,25 +271,43 @@ export function GalleryPostHeader({ post }: { post: db.Post }) {
   );
 }
 
+type GalleryRetryProps = Pick<MinimalRenderItemProps, 'post' | 'onPressRetry'>;
+
+function GalleryPostRetry({ post, onPressRetry }: GalleryRetryProps) {
+  const isWindowNarrow = useIsWindowNarrow();
+  const showToast = useToast();
+  const handleRetryPressed = useCallback(async () => {
+    if (post.deliveryStatus === 'failed' && PostDataDraft.isValid(post.draft)) {
+      const sizeError = getGalleryPostSizeError(post.draft);
+      if (sizeError) {
+        showToast({ message: sizeError, duration: 5000 });
+        return;
+      }
+    }
+    try {
+      await onPressRetry?.(post);
+    } catch (e) {
+      console.error('Failed to retry post', e);
+    }
+  }, [onPressRetry, post, showToast]);
+
+  return (
+    <Pressable pointerEvents="auto" onPress={handleRetryPressed}>
+      <Text color="$negativeActionText" size="$label/s">
+        {isWindowNarrow ? 'Tap' : 'Click'} to retry
+      </Text>
+    </Pressable>
+  );
+}
+
 export function GalleryPostFooter({
   post,
   deliveryFailed,
   onPressRetry,
   ...props
-}: {
-  post: db.Post;
+}: GalleryRetryProps & {
   deliveryFailed?: boolean;
-  onPressRetry?: () => void;
 } & ComponentProps<typeof XStack>) {
-  const isWindowNarrow = useIsWindowNarrow();
-  const retryVerb = useMemo(() => {
-    if (isWindowNarrow) {
-      return 'Tap';
-    } else {
-      return 'Click';
-    }
-  }, [isWindowNarrow]);
-
   // Ride the ['post', id] per-post invalidation channel instead of the
   // table-wide one — the gallery grid mounts one footer per post, so a
   // table-level invalidation would refetch every footer on any thread_unreads
@@ -318,11 +337,7 @@ export function GalleryPostFooter({
           <ReactionsDisplay post={post} minimal={true} />
         </View>
         {deliveryFailed ? (
-          <Pressable pointerEvents="auto" onPress={onPressRetry}>
-            <Text color="$negativeActionText" size="$label/s">
-              {retryVerb} to retry
-            </Text>
-          </Pressable>
+          <GalleryPostRetry post={post} onPressRetry={onPressRetry} />
         ) : (
           <XStack alignItems="center" gap="$xs" justifyContent="center">
             {unreadCount > 0 && (

@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest';
 import {
   buildGalleryAttachmentPostDrafts,
   enqueueGalleryAttachmentPosts,
+  getGalleryPostSizeError,
 } from './galleryPost';
 
 const image = (uri: string): Attachment => ({
@@ -25,6 +26,27 @@ const video = (name: string): Attachment => ({
   name,
   size: 1_000,
   mimeType: 'video/mp4',
+});
+
+test('checks the whole gallery story when it contains pasted image data', () => {
+  const embedded = {
+    image: {
+      src: 'data:image/png;base64,' + 'A'.repeat(270_000),
+      alt: '',
+      width: 100,
+      height: 100,
+    },
+  };
+  const content = [embedded, 'caption', embedded];
+  expect(
+    getGalleryPostSizeError({ channelType: 'gallery', content: [embedded] })
+  ).toBeUndefined();
+  expect(
+    getGalleryPostSizeError({ channelType: 'gallery', content })
+  ).toContain('Media or File');
+  expect(
+    getGalleryPostSizeError({ channelType: 'notebook', content })
+  ).toBeUndefined();
 });
 
 test('builds one gallery post per attachment in selection order', () => {

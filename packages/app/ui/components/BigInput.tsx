@@ -52,6 +52,7 @@ import {
   TlonEditorBridge,
   ToolbarItem,
 } from './MessageInput/toolbarActions';
+import { getGalleryPostSizeError } from './draftInputs/galleryPost';
 
 const logger = createDevLogger('BigInput', false);
 
@@ -374,6 +375,13 @@ export function BigInput({
             editTargetPostId: editingPost.id,
           }),
     };
+
+    const sizeError = getGalleryPostSizeError(draft);
+    if (sizeError) {
+      showToast({ message: sizeError, duration: 5000 });
+      setIsSending(false);
+      return;
+    }
 
     try {
       // Store the channel type for later use after async operations
