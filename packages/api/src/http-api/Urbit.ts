@@ -28,13 +28,17 @@ import {
   Thread,
   headers,
 } from './types';
-import { hexString, isPokeBodyTooLarge, unpackJamBytes } from './utils';
+import { hexString, unpackJamBytes } from './utils';
 
 const logger = createDevLogger('UrbitHttpApi', false);
 const DEFAULT_POKE_ACK_TIMEOUT = 30000;
 const SPIN_RESPONSE_TIMEOUT_MS = 25000;
 const isBrowser =
   typeof window !== 'undefined' && typeof window.document !== 'undefined';
+
+function isPokeBodyTooLarge(body: string) {
+  return body.length > 512 * 1024;
+}
 
 /**
  * A thread response began, but its successful response body could not be read.
@@ -960,6 +964,20 @@ export class Urbit {
     });
   }
 
+  private pokeMessage(params: PokeInterface<unknown>, id: number): Message {
+    const { app, mark, json, ship } = {
+      ship: desig(this.nodeId ?? ''),
+      ...params,
+    };
+    return { id, action: 'poke', ship, app, mark, json };
+  }
+
+  // A composer can check the next request without consuming its event ID.
+  isPokeTooLarge(params: PokeInterface<unknown>) {
+    const message = this.pokeMessage(params, this.lastEventId + 1);
+    return isPokeBodyTooLarge(JSON.stringify([message]));
+  }
+
   /**
    * Pokes a ship with data.
    *
@@ -968,10 +986,9 @@ export class Urbit {
    * @param json The data to send
    */
   async poke<T>(params: PokeInterface<T>): Promise<number> {
-    const { app, mark, json, ship, signal, onSuccess, onError } = {
+    const { signal, onSuccess, onError } = {
       onSuccess: () => {},
       onError: () => {},
-      ship: desig(this.nodeId ?? ''),
       ...params,
     };
     if (signal?.aborted) throw signal.reason ?? new Error('Request aborted');
@@ -980,14 +997,7 @@ export class Urbit {
       this.emit('status-update', { status: 'opening' });
     }
 
-    const message: Message = {
-      id: this.getEventId(),
-      action: 'poke',
-      ship,
-      app,
-      mark,
-      json,
-    };
+    const message = this.pokeMessage(params, this.getEventId());
 
     return new Promise((resolve, reject) => {
       const cleanup = () => {

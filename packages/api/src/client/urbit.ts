@@ -1259,6 +1259,10 @@ export async function pokeNoun<T>({ app, mark, noun, signal }: NounPokeParams) {
   }
 }
 
+export function isPokeTooLarge(params: PokeParams) {
+  return client.isPokeTooLarge(params);
+}
+
 export async function poke({ app, mark, json, signal, sendOnce }: PokeParams) {
   logger.log('poke', app, mark, json);
   const trackDuration = createDurationTracker(AnalyticsEvent.Poke, {
