@@ -166,6 +166,7 @@ function write(
     }
     if (!current(job)) return false;
     job.record = record;
+    if (record.dismissed) return true;
     const changed = await db.updateBucketUpload({ id, from: state, ...patch });
     return !!changed && current(job);
   });
@@ -546,7 +547,9 @@ function drain() {
               ? 'Access revoked. Cleanup could not be confirmed.'
               : permanent
                 ? 'The host could not confirm cleanup'
-                : null,
+                : delay === undefined
+                  ? 'Cleanup pending. Automatic retries paused.'
+                  : null,
           },
           {
             retryAt,
@@ -635,6 +638,7 @@ async function released(job: Job) {
       }
     )
   ) {
+    if (job.record.dismissed) return retire(job, false);
     job.stopping = false;
   }
 }
@@ -688,7 +692,19 @@ async function resolveUpload(job: Job) {
 
 export async function cancelUpload(row: Row) {
   const job = jobs.get(row.id);
-  if (!job || !current(job) || job.stopping) return;
+  if (!job || !current(job)) return;
+  if (row.state === 'cleanup-pending' || row.state === 'cleanup-blocked') {
+    return serialize(job, async () => {
+      if (!current(job) || job.record.row.state !== row.state) return;
+      const record = { ...job.record, dismissed: true, keepForRetry: false };
+      await db.saveBucketUploads([record]);
+      if (!current(job)) return;
+      job.record = record;
+      job.source = undefined;
+      await db.deleteBucketUploads([row.id]);
+    });
+  }
+  if (job.stopping) return;
   if (
     (row.state === 'failed' || row.state === 'interrupted') &&
     job.record.row.state !== row.state
@@ -971,12 +987,19 @@ async function restore(session: number) {
         restoreJobs.push(remember(record, flag, batch));
       }
       // A retired job or another tab's live job can be in this SQLite snapshot.
-      const stale = rows.filter((row) => !jobs.has(row.id));
+      const stale = rows.filter((row) => {
+        const job = jobs.get(row.id);
+        return !job || job.record.dismissed;
+      });
       if (stale.length) await db.deleteBucketUploads(stale.map(({ id }) => id));
       if (!active() || !restoreJobs.length) return;
       if (changed.length) await db.saveBucketUploads(changed);
       if (!active()) return;
-      await db.upsertBucketUploads(restoreJobs.map((job) => job.record.row));
+      await db.upsertBucketUploads(
+        restoreJobs.flatMap(({ record }) =>
+          record.dismissed ? [] : [record.row]
+        )
+      );
     });
   } catch (cause) {
     restoreJobs.forEach(forget);

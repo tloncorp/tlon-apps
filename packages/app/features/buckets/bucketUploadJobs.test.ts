@@ -687,3 +687,52 @@ test('when a grant cannot be saved, the failed row can still release it by its d
   });
   expect(open).toHaveBeenCalledOnce();
 });
+
+test('dismissal after bounded attempts keeps one cleanup id and no visible row across restart', async () => {
+  vi.useFakeTimers();
+  checkpoint({ state: 'canceling' }, { cachePath: 'DocumentPicker/failed' });
+  send.mockRejectedValue(new Error('offline'));
+  await recoverBucketUploads();
+  await vi.advanceTimersByTimeAsync(180000);
+  expect(send).toHaveBeenCalledTimes(4);
+  expect(first().error).toContain('retries paused');
+  const id = send.mock.calls[0][1];
+  expect(send.mock.calls.map(([, requestId]) => requestId)).toEqual([
+    id,
+    id,
+    id,
+    id,
+  ]);
+  const stale = first();
+  await cancelUpload(stale);
+  expect(state.rows.size).toBe(0);
+  expect(state.pending.get(stale.id)).toMatchObject({
+    dismissed: true,
+    cancelRequestId: id,
+  });
+  expect(removePickerFile).not.toHaveBeenCalled();
+
+  resetBucketUploads();
+  state.rows.set(stale.id, stale);
+  const gate = Promise.withResolvers<api.BucketsResponseBody>();
+  send.mockReturnValue(gate.promise);
+  await recoverBucketUploads();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(state.rows.size).toBe(0);
+  expect(send.mock.calls[4][1]).toBe(id);
+  gate.resolve({ ok: null });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(state.pending.size).toBe(0);
+  expect(removePickerFile).toHaveBeenCalledWith('DocumentPicker/failed');
+});
+
+test('dismissing a revoked upload never retries the refusal in the background', async () => {
+  checkpoint({ state: 'cleanup-blocked', error: 'Access revoked' });
+  await recoverBucketUploads();
+  await cancelUpload(first());
+  resetBucketUploads();
+  await recoverBucketUploads();
+  expect(state.rows.size).toBe(0);
+  expect(state.pending.get('saved')?.row.sessionId).toBe(grant.session);
+  expect(send).not.toHaveBeenCalled();
+});

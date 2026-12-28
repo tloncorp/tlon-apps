@@ -617,12 +617,22 @@ function BucketRow({
             </XStack>
           ) : uploadState === 'cleanup-blocked' ||
             uploadState === 'cleanup-pending' ? (
-            <UploadAction
-              accessibilityLabel={`Retry cleanup of ${item.name}`}
-              label="Retry"
-              onPress={() => onRetryUpload?.(item)}
-              testID={`BucketsRetryCleanup-${item.id}`}
-            />
+            <XStack alignItems="center" gap="$xs">
+              {item.uploadError && (
+                <UploadAction
+                  accessibilityLabel={`Dismiss cleanup notice for ${item.name}`}
+                  label="Dismiss"
+                  onPress={() => onCancelUpload?.(item)}
+                  testID={`BucketsDismissCleanup-${item.id}`}
+                />
+              )}
+              <UploadAction
+                accessibilityLabel={`Retry cleanup of ${item.name}`}
+                label="Retry"
+                onPress={() => onRetryUpload?.(item)}
+                testID={`BucketsRetryCleanup-${item.id}`}
+              />
+            </XStack>
           ) : uploadState === 'canceling' ||
             uploadState === 'remote' ? null : uploadState ? (
             <UploadAction
