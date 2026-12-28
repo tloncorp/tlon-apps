@@ -67,7 +67,11 @@ import { reduceUrls } from '../errorReporting';
 import { appendContactIdToReplies, noteTimestampMs } from '../logic';
 import { perfTime } from '../perfLog';
 import { omit } from '../utils/omit';
-import { canReadCachedChannel, canReadGroupChannel } from './channelAccess';
+import {
+  canReadCachedChannel,
+  canReadGroupChannel,
+  hasNoChannelReaders,
+} from './channelAccess';
 import { processBatchOperation } from './dbUtils';
 import { createDmChannelsForNewContacts } from './modelBuilders';
 import {
@@ -469,6 +473,43 @@ export const getUnjoinedGroupChannels = createReadQuery(
     });
   },
   channelJoinTables
+);
+
+// A missing channel may be a public preview or a workspace we left. Only
+// the ship can resolve that case. Don't trust an orphaned post in SQLite.
+export const getChannelReferenceAccess = createReadQuery(
+  'getChannelReferenceAccess',
+  async (channelId: string, ctx: QueryCtx) => {
+    const user = getCurrentUserId();
+    const [channel] = await ctx.db
+      .select({
+        member: $groups.currentUserIsMember,
+        privacy: $groups.privacy,
+        banned: $groupMemberBans.contactId,
+        readable: sql<boolean>`${canReadCachedChannel(ctx.db, user)}`.mapWith(
+          Boolean
+        ),
+        open: sql<boolean>`${hasNoChannelReaders(ctx.db)}`.mapWith(Boolean),
+      })
+      .from($channels)
+      .innerJoin($groups, eq($groups.id, $channels.groupId))
+      .leftJoin(
+        $groupMemberBans,
+        and(
+          eq($groupMemberBans.groupId, $groups.id),
+          eq($groupMemberBans.contactId, user)
+        )
+      )
+      .where(eq($channels.id, channelId));
+    if (!channel) return null;
+    if (channel.banned) return false;
+    // Removing a member can leave old roles cached. Nonmembers only have
+    // access to unrestricted channels in public workspaces.
+    return channel.member
+      ? channel.readable
+      : channel.privacy === 'public' && channel.open;
+  },
+  [...channelJoinTables, 'groupMemberBans']
 );
 
 export const getChannelJoinState = createReadQuery(
@@ -1851,6 +1892,13 @@ const chatChannelFields = sql.join(
   sql`, `
 );
 
+function memberGroupIds(db: QueryCtx['db']) {
+  return db
+    .select({ id: $groups.id })
+    .from($groups)
+    .where(eq($groups.currentUserIsMember, true));
+}
+
 function prepareChatQueries(db: QueryCtx['db'], user: string) {
   const groups = db.query.groups
     .findMany({
@@ -1879,7 +1927,13 @@ function prepareChatQueries(db: QueryCtx['db'], user: string) {
     .prepare();
   const query = db.query.channels.findMany({
     ...chatChannelSelection,
-    where: canReadCachedChannel(db, user),
+    where: and(
+      or(
+        isNull($channels.groupId),
+        inArray($channels.groupId, memberGroupIds(db))
+      ),
+      canReadCachedChannel(db, user)
+    ),
   });
   const channels = query.prepare();
   if (!(channels instanceof RemotePreparedQuery)) {
@@ -3094,13 +3148,19 @@ export const getChannelHasBotPost = createReadQuery(
   ['posts']
 );
 
+type ThreadQuery = { channelId: string; parentId: string };
+
+function repliesInThread({ channelId, parentId }: ThreadQuery) {
+  return and(eq($posts.parentId, parentId), eq($posts.channelId, channelId));
+}
+
 // Content-free, unjoined read for thread sync diagnostics. This reads SQLite
 // directly so it can detect a stale React Query result without refreshing it.
 export const getThreadPostDiagnostics = createReadQuery(
   'getThreadPostDiagnostics',
-  ({ parentId }: { parentId: string }, ctx: QueryCtx) =>
+  (thread: ThreadQuery, ctx: QueryCtx) =>
     ctx.db.query.posts.findMany({
-      where: eq($posts.parentId, parentId),
+      where: repliesInThread(thread),
       columns: { id: true, isDeleted: true, deliveryStatus: true },
     }),
   ['posts']
@@ -3108,9 +3168,9 @@ export const getThreadPostDiagnostics = createReadQuery(
 
 export const getThreadPosts = createReadQuery(
   'getThreadPosts',
-  ({ parentId }: { parentId: string }, ctx: QueryCtx) => {
+  (thread: ThreadQuery, ctx: QueryCtx) => {
     return ctx.db.query.posts.findMany({
-      where: eq($posts.parentId, parentId),
+      where: repliesInThread(thread),
       with: {
         author: true,
         reactions: {
@@ -7805,14 +7865,23 @@ const workspaceActivityPreviewText = sql<
   string | null
 >`substr(${$posts.textContent}, 1, ${WORKSPACE_ACTIVITY_PREVIEW_CHARS})`;
 
+function joinedChannelIds(ctx: QueryCtx, groupId?: string) {
+  return ctx.db
+    .select({ id: $channels.id })
+    .from($channels)
+    .innerJoin($groups, eq($groups.id, $channels.groupId))
+    .where(
+      and(
+        groupId === undefined ? undefined : eq($channels.groupId, groupId),
+        eq($groups.currentUserIsMember, true),
+        eq($channels.currentUserIsMember, true),
+        canReadCachedChannel(ctx.db, getCurrentUserId())
+      )
+    );
+}
+
 async function getJoinedChannelIds(groupId: string, ctx: QueryCtx) {
-  const channels = await ctx.db.query.channels.findMany({
-    where: and(
-      eq($channels.groupId, groupId),
-      eq($channels.currentUserIsMember, true)
-    ),
-    columns: { id: true },
-  });
+  const channels = await joinedChannelIds(ctx, groupId);
   return channels.map((channel) => channel.id);
 }
 
@@ -7912,7 +7981,7 @@ export const getWorkspaceActivityPosts = createReadQuery(
       )
       .orderBy(asc($posts.sentAt), asc($posts.id));
   },
-  ['posts', 'channels', 'contacts']
+  ['posts', ...channelJoinTables, 'contacts']
 );
 
 /** A file added to one of a workspace's Buckets. Times are in seconds. */
@@ -8081,7 +8150,7 @@ export const getWorkspaceActivityItems = createReadQuery(
     'activityEvents',
     'threadUnreads',
     'notesActivityEventTombstones',
-    'channels',
+    ...channelJoinTables,
     'contacts',
   ]
 );
@@ -8192,7 +8261,10 @@ export const getWorkspaceActivitySummary = createReadQuery(
             .from($posts)
             // One JSON parameter, however many rows there are.
             .where(
-              sql`${$posts.id} IN (SELECT value FROM json_each(${JSON.stringify(previewIds)}))`
+              and(
+                inArray($posts.channelId, channelIds),
+                sql`${$posts.id} IN (SELECT value FROM json_each(${JSON.stringify(previewIds)}))`
+              )
             ),
           currentUserId
             ? ctx.db
@@ -8227,7 +8299,7 @@ export const getWorkspaceActivitySummary = createReadQuery(
       latestSentAt: row?.latestSentAt ?? null,
     };
   },
-  ['posts', 'channels', 'contacts']
+  ['posts', ...channelJoinTables, 'contacts']
 );
 
 /** A group's joined channel and thread unread rows, for tinting its activity. */
@@ -8248,7 +8320,7 @@ export const getWorkspaceUnreads = createReadQuery(
     ]);
     return { channels: channelRows, threads: threadRows };
   },
-  ['channelUnreads', 'threadUnreads', 'channels']
+  ['channelUnreads', 'threadUnreads', ...channelJoinTables]
 );
 
 export const clearThreadUnread = createWriteQuery(
@@ -8395,6 +8467,28 @@ export const getLatestActivityEvent = createReadQuery(
   ['activityEvents']
 );
 
+// A group alert can target the workspace itself (a join request) or a
+// particular channel (a flag). Give each event the narrowest applicable scope.
+function joinedActivityIds(ctx: QueryCtx) {
+  return memberGroupIds(ctx.db).unionAll(joinedChannelIds(ctx));
+}
+
+export const getActivityAccessIds = createReadQuery(
+  'getActivityAccessIds',
+  async (ctx: QueryCtx) => (await joinedActivityIds(ctx)).map(({ id }) => id),
+  channelJoinTables
+);
+
+function visibleActivityEvent(ctx: QueryCtx) {
+  return or(
+    isNull($activityEvents.groupId),
+    inArray(
+      sql<string>`coalesce(${$activityEvents.channelId}, ${$activityEvents.groupId})`,
+      joinedActivityIds(ctx)
+    )
+  );
+}
+
 export const getUnreadUnseenActivityEvents = createReadQuery(
   'getUnreadUnseenActivityEvents',
   async ({ seenMarker }: { seenMarker: number }, ctx: QueryCtx) => {
@@ -8435,6 +8529,7 @@ export const getUnreadUnseenActivityEvents = createReadQuery(
       .where(
         and(
           gt($activityEvents.timestamp, seenMarker),
+          visibleActivityEvent(ctx),
           or(
             eq($activityEvents.type, 'contact'),
             and(
@@ -8484,7 +8579,13 @@ export const getUnreadUnseenActivityEvents = createReadQuery(
   // the predicate reads all three unread tables, so clearing an unread
   // (e.g. reading a note) must re-run this even when no activity event
   // row changed
-  ['activityEvents', 'channelUnreads', 'threadUnreads', 'groupUnreads']
+  [
+    'activityEvents',
+    'channelUnreads',
+    'threadUnreads',
+    'groupUnreads',
+    ...channelJoinTables,
+  ]
 );
 
 export const checkActivityEmpty = createReadQuery(
@@ -8493,11 +8594,12 @@ export const checkActivityEmpty = createReadQuery(
     const first = await ctx.db
       .select({ id: $activityEvents.id })
       .from($activityEvents)
+      .where(visibleActivityEvent(ctx))
       .limit(1)
       .get();
     return !first;
   },
-  ['activityEvents']
+  ['activityEvents', ...channelJoinTables]
 );
 
 export type BucketedActivity = {

@@ -11,6 +11,18 @@ import {
 
 type ChannelRef = Pick<typeof channels, 'id' | 'groupId'>;
 
+export function hasNoChannelReaders(
+  db: QueryCtx['db'],
+  channel: ChannelRef = channels
+) {
+  return notExists(
+    db
+      .select({ id: channelReaders.roleId })
+      .from(channelReaders)
+      .where(eq(channelReaders.channelId, channel.id))
+  );
+}
+
 // A role id is local to a group. A stored assignment only grants access
 // while the group still defines that role.
 export function canReadGroupChannel(
@@ -20,12 +32,7 @@ export function canReadGroupChannel(
 ) {
   const forChannel = eq(channelReaders.channelId, channel.id);
   return or(
-    notExists(
-      db
-        .select({ id: channelReaders.roleId })
-        .from(channelReaders)
-        .where(forChannel)
-    ),
+    hasNoChannelReaders(db, channel),
     exists(
       db
         .select({ id: channelReaders.roleId })

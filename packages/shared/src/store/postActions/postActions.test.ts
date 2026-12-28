@@ -1190,7 +1190,10 @@ describe('clearing a failed optimistic post', () => {
     await deletePost({ post: failedReply });
 
     expect(await fetchPost(failedReply.id)).toBeUndefined();
-    const threadPosts = await db.getThreadPosts({ parentId: parent.id });
+    const threadPosts = await db.getThreadPosts({
+      parentId: parent.id,
+      channelId: parent.channelId,
+    });
     expect(threadPosts.map((p) => p.id)).not.toContain(failedReply.id);
 
     const parentAfter = await fetchPost(parent.id);
@@ -1246,7 +1249,10 @@ describe('clearing a failed optimistic post', () => {
     await deleteFailedPost({ post: failedReply });
 
     expect(await fetchPost(failedReply.id)).toBeUndefined();
-    const threadPosts = await db.getThreadPosts({ parentId: parent.id });
+    const threadPosts = await db.getThreadPosts({
+      parentId: parent.id,
+      channelId: parent.channelId,
+    });
     expect(threadPosts.map((p) => p.id)).not.toContain(failedReply.id);
 
     // Parent reply summary restored (no stale count/time/contacts).

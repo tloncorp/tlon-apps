@@ -1157,6 +1157,18 @@ const accessLevelValues = {
 
 type AccessLevel = keyof typeof accessLevelValues;
 
+export async function changeGeneralAccess(page: Page, level: AccessLevel) {
+  await openGroupSettings(page);
+  await page.getByTestId('GroupChannels').click();
+  await page
+    .getByTestId(/^ChannelItem-General-/)
+    .getByTestId('EditChannelButton')
+    .click();
+  await page.getByTestId('ChannelPrivacy').click();
+  await setAccessLevel(page, 'Everyone', level);
+  await page.getByTestId('ChannelPrivacySaveButton').click();
+}
+
 /**
  * Picks an access level on the channel permissions screen, for 'Everyone' or
  * a role by its title. A role only has a choice while everyone has less than
