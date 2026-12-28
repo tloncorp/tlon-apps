@@ -36,31 +36,20 @@ export async function withPendingUploads(
     owned: { record: db.BucketUploadCheckpoint; batch: UploadBatch }[]
   ) => Promise<void>
 ) {
-  let records = await db.getPendingBucketUploads(owner);
-  const legacy = rows.filter(
-    (row) => row.state !== 'completed' && row.id.startsWith('local-upload-')
-  );
+  let records = await db.getPendingBucketUploads(owner, rows);
   const batches = new Map<string, UploadBatch>();
   try {
     const ids = new Set(records.map((record) => record.batchId));
-    for (const row of legacy) ids.add('legacy-' + row.startedAt);
     for (const id of ids) {
       const batch = await claimUploadBatch(id);
       if (batch) batches.set(id, batch);
     }
     if ([...batches.values()].some((batch) => batch.release)) {
       // A different tab could have finished while we were acquiring its lock.
-      records = await db.getPendingBucketUploads(owner);
-    }
-    const byId = new Map(records.map((record) => [record.row.id, record]));
-    for (const row of legacy) {
-      // Older versions kept only the account's SQLite row.
-      if (!byId.has(row.id)) {
-        byId.set(row.id, { owner, batchId: 'legacy-' + row.startedAt, row });
-      }
+      records = await db.getPendingBucketUploads(owner, rows);
     }
     await visit(
-      [...byId.values()].flatMap((record) => {
+      records.flatMap((record) => {
         const batch = batches.get(record.batchId);
         return batch ? [{ record, batch }] : [];
       })
