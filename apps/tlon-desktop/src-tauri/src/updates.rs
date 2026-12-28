@@ -1,4 +1,4 @@
-use std::{fs, path::Path, time::Duration};
+use std::{fs, path::Path, sync::Mutex, time::Duration};
 
 use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult};
 use tauri::{
@@ -10,6 +10,10 @@ use tokio::{sync::mpsc, time::timeout};
 
 const RELEASES: &str = "https://github.com/tloncorp/tlon-apps/releases/download";
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+const CHECK_LABEL: &str = "Check for Updates…";
+// Both live in the app's cache directory.
+const PACKAGE: &str = "update-package";
+const ATTEMPT: &str = "update-attempt";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Track {
@@ -67,47 +71,97 @@ fn dialog(message: &str) -> AsyncMessageDialog {
         .set_description(message)
 }
 
-async fn offer_update(
+type Error = Box<dyn std::error::Error + Send + Sync>;
+
+// The downloaded update that will install when the app exits. Its package waits
+// on disk because the app can stay open for days.
+#[derive(Default)]
+struct Ready(Mutex<Option<Update>>);
+
+impl Ready {
+    fn version(&self) -> Option<String> {
+        self.0.lock().unwrap().as_ref().map(|u| u.version.clone())
+    }
+
+    fn clear(&self) {
+        *self.0.lock().unwrap() = None;
+    }
+}
+
+async fn download(
     app: &AppHandle,
-    track: Track,
     mut update: Update,
-    deferred: &mut Option<String>,
     menu: &Submenu<tauri::Wry>,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<(), Error> {
+    let ready = app.state::<Ready>();
+    if ready.version().as_ref() == Some(&update.version) {
+        return Ok(());
+    }
     let url = format!("{RELEASES}/desktop-v{}/", update.version);
     if !update.download_url.as_str().starts_with(&url) {
         return Err("Unexpected desktop update URL".into());
     }
-    const INSTALL: &str = "Update and restart";
-    let response = dialog(&format!(
-        "Sato {} is available on {}.\n\nThe app will restart after the download. Save your work first.",
-        update.version, track.label()
-    ))
-    .set_buttons(MessageButtons::OkCancelCustom(INSTALL.into(), "Later".into()))
-    .show()
-    .await;
-    if response != MessageDialogResult::Custom(INSTALL.into()) {
-        *deferred = Some(update.version);
-        return Ok(());
-    }
     menu.set_text("Downloading update…")?;
     // An AppImage can take much longer to download than the manifest.
     update.timeout = Some(Duration::from_secs(20 * 60));
-    update.download_and_install(|_, _| {}, || {}).await?;
-    app.request_restart();
+    let package = update.download(|_, _| {}, || {}).await?;
+    let dir = app.path().app_cache_dir()?;
+    fs::create_dir_all(&dir)?;
+    // Exiting waits for this lock, so it never sees a half-written package.
+    let mut ready = ready.0.lock().unwrap();
+    *ready = None;
+    fs::write(dir.join(PACKAGE), package)?;
+    *ready = Some(update);
     Ok(())
+}
+
+pub fn install_on_exit(app: &AppHandle, restarting: bool) {
+    // Updates can be unavailable in this build.
+    let Some(ready) = app.try_state::<Ready>() else {
+        return;
+    };
+    let Some(update) = ready.0.lock().unwrap().take() else {
+        return;
+    };
+    let install = || -> Result<(), Error> {
+        let dir = app.path().app_cache_dir()?;
+        let package = fs::read(dir.join(PACKAGE))?;
+        fs::write(dir.join(ATTEMPT), &update.version)?;
+        // Checks the signature again. On Windows this exits the process and
+        // leaves the installer to reopen the app.
+        update.restart_after_install(restarting).install(package)?;
+        Ok(())
+    };
+    // The next launch reports the failure, when a dialog can be seen.
+    if let Err(error) = install() {
+        eprintln!("Could not install desktop update: {error}");
+    }
+}
+
+// Returns the version that the last exit failed to install.
+fn failed_attempt(dir: &Path, current: &str) -> Option<String> {
+    let marker = dir.join(ATTEMPT);
+    let version = fs::read_to_string(&marker).ok()?;
+    for file in [marker, dir.join(PACKAGE)] {
+        if let Err(error) = fs::remove_file(&file)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            eprintln!("Could not remove {}: {error}", file.display());
+        }
+    }
+    (version != current).then_some(version)
 }
 
 async fn check(
     app: &AppHandle,
     track: Track,
     manual: bool,
-    deferred: &mut Option<String>,
+    failed: Option<&String>,
     menu: &Submenu<tauri::Wry>,
 ) {
     let label = track.label();
     let result = async { track.updater(app)?.check().await }.await;
-    match result {
+    let update = match result {
         Err(error) => {
             eprintln!("Could not check for desktop updates: {error}");
             if manual {
@@ -117,22 +171,48 @@ async fn check(
                 .show()
                 .await;
             }
+            return;
         }
-        Ok(None) if manual => {
-            dialog(&format!(
-                "No newer release is available on {label}.\n\nInstalled version {}",
-                app.package_info().version
-            ))
-            .show()
-            .await;
-        }
-        Ok(Some(update)) if manual || deferred.as_ref() != Some(&update.version) => {
-            if let Err(error) = offer_update(app, track, update, deferred, menu).await {
-                eprintln!("Could not install desktop update: {error}");
-                dialog("The update could not be installed. Try again or download a new installer from GitHub Releases.").show().await;
+        Ok(None) => {
+            if manual {
+                dialog(&format!(
+                    "No newer release is available on {label}.\n\nInstalled version {}",
+                    app.package_info().version
+                ))
+                .show()
+                .await;
             }
+            return;
         }
-        _ => {}
+        Ok(Some(update)) => update,
+    };
+    let version = update.version.clone();
+    if !manual && failed == Some(&version) {
+        return;
+    }
+    if let Err(error) = download(app, update, menu).await {
+        eprintln!("Could not download desktop update: {error}");
+        if manual {
+            dialog("The update could not be downloaded. Try again later.")
+                .show()
+                .await;
+        }
+        return;
+    }
+    const RESTART: &str = "Restart now";
+    if manual
+        && dialog(&format!(
+            "Sato {version} is ready. It will install when you quit the app."
+        ))
+        .set_buttons(MessageButtons::OkCancelCustom(
+            RESTART.into(),
+            "Later".into(),
+        ))
+        .show()
+        .await
+            == MessageDialogResult::Custom(RESTART.into())
+    {
+        app.request_restart();
     }
 }
 
@@ -185,7 +265,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     }
     let marker = app.path().app_config_dir()?.join("testing-updates");
     let mut track = Track::load(&marker)?;
-    let check_item = MenuItem::new(app, "Check for Updates…", true, None::<&str>)?;
+    let check_item = MenuItem::new(app, CHECK_LABEL, true, None::<&str>)?;
     let stable = CheckMenuItem::new(app, "Stable", true, track == Track::Stable, None::<&str>)?;
     let testing = CheckMenuItem::new(
         app,
@@ -210,6 +290,11 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         menu.append(&updates)?;
     }
     app.manage(UpdatesMenu(updates.clone()));
+    app.manage(Ready::default());
+    let failed = failed_attempt(
+        &app.path().app_cache_dir()?,
+        &app.package_info().version.to_string(),
+    );
 
     // Keep timer checks, manual checks and track changes on one worker.
     let (send, mut actions) = mpsc::unbounded_channel();
@@ -227,8 +312,15 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     });
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
+        if let Some(version) = &failed {
+            dialog(&format!(
+                "Sato {version} could not be installed. Check for updates to try again or download a new installer from GitHub Releases."
+            ))
+            .show()
+            .await;
+        }
+        let ready = app.state::<Ready>();
         let mut wait = Duration::from_secs(10);
-        let mut deferred = None;
         loop {
             let action = timeout(wait, actions.recv()).await;
             wait = CHECK_INTERVAL;
@@ -240,7 +332,8 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
                     match next.save(&marker) {
                         Ok(()) => {
                             track = next;
-                            deferred = None;
+                            // Don't install a preview after leaving Testing.
+                            ready.clear();
                             true
                         }
                         Err(error) => {
@@ -249,6 +342,10 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
                             false
                         }
                     }
+                }
+                Ok(Some(Action::Check)) if ready.version().is_some() => {
+                    app.request_restart();
+                    false
                 }
                 Ok(Some(Action::Check)) | Err(_) => true,
             };
@@ -267,10 +364,14 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
             {
                 eprintln!("Failed to display update status: {error}");
             }
-            check(&app, track, manual, &mut deferred, &updates).await;
+            check(&app, track, manual, failed.as_ref(), &updates).await;
+            let label = ready.version().map_or(CHECK_LABEL.into(), |version| {
+                format!("Restart to Update to {version}")
+            });
             if let Err(error) = updates
                 .set_enabled(true)
                 .and_then(|_| updates.set_text("Updates"))
+                .and_then(|_| check_item.set_text(label))
             {
                 eprintln!("Failed to restore update menu: {error}");
             }
@@ -294,6 +395,20 @@ mod tests {
         assert!(!in_mac_bundle(Path::new(
             "target/release/Contents/MacOS/Sato"
         )));
+    }
+
+    #[test]
+    fn an_update_that_did_not_install_is_reported_once() {
+        let dir = std::env::temp_dir().join(format!("sato-attempt-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        assert_eq!(failed_attempt(&dir, "0.3.0"), None);
+        for (current, failed) in [("0.3.0", Some("0.3.1".into())), ("0.3.1", None)] {
+            fs::write(dir.join(ATTEMPT), "0.3.1").unwrap();
+            fs::write(dir.join(PACKAGE), "package").unwrap();
+            assert_eq!(failed_attempt(&dir, current), failed);
+            assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+        }
+        fs::remove_dir(&dir).unwrap();
     }
 
     #[test]
