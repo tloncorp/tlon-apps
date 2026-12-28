@@ -1,4 +1,6 @@
-import { expect } from '@playwright/test';
+import { expect, type Route } from '@playwright/test';
+import type { PostEssay } from '@tloncorp/api/urbit';
+import path from 'node:path';
 
 import * as helpers from './helpers';
 import { test } from './test-fixtures';
@@ -47,12 +49,40 @@ test('should edit a notebook post', async ({ zodSetup, tenSetup }) => {
 
   await zodPage.getByTestId('ChannelListItem-Test Notebook').click();
 
-  // create a new notebook post
+  // Seed an already published image on the creating poke. Editing the post
+  // must work even when the author has no upload provider configured.
+  const header = 'https://images.example.test/header.jpg';
+  for (const page of [zodPage, tenPage]) {
+    await page.route(header, (route) =>
+      route.fulfill({
+        path: path.join(__dirname, 'assets', 'test-group-icon.jpg'),
+      })
+    );
+  }
+  const seedHeader = async (route: Route) => {
+    const request = route.request();
+    if (
+      request.method() !== 'PUT' ||
+      !request.postData()?.includes('New notebook post')
+    ) {
+      return route.continue();
+    }
+    const events = request.postDataJSON();
+    for (const { json } of events) {
+      const post: PostEssay | undefined = json?.channel?.action?.post?.add;
+      if (post?.meta?.title === 'New notebook post') post.meta.image = header;
+    }
+    await route.continue({ postData: JSON.stringify(events) });
+  };
+  await zodPage.route('**/~/channel/**', seedHeader);
+
   await helpers.createNotebookPost(
     zodPage,
     'New notebook post',
     'Some text...'
   );
+
+  await zodPage.unroute('**/~/channel/**', seedHeader);
 
   // Wait for the notebook post to appear - it might show content as title
   // Due to a possible UI bug, the title might not save correctly
@@ -141,6 +171,8 @@ test('should edit a notebook post', async ({ zodSetup, tenSetup }) => {
       .or(zodPage.locator('input[type="text"]').first())
   ).toBeVisible({ timeout: 5000 });
 
+  await expect(zodPage.getByText('Edit header image')).toBeVisible();
+
   // Verify we're still in the correct context (not navigated to Home)
   const homeVisible = await zodPage
     .getByText('Home')
@@ -215,6 +247,9 @@ test('should edit a notebook post', async ({ zodSetup, tenSetup }) => {
     zodPage.getByTestId('NotebookPostContent').getByText('Edited text...')
   ).toBeVisible();
 
+  await expect(zodPage.getByTestId('MessageInput')).toBeVisible();
+  await expect(zodPage.getByLabel('Remove attachment')).toHaveCount(0);
+
   // Navigate to the group as ~ten
   await expect(tenPage.getByText('Home')).toBeVisible();
 
@@ -236,4 +271,5 @@ test('should edit a notebook post', async ({ zodSetup, tenSetup }) => {
       .getByTestId('NotebookPostContentSummary')
       .getByText('Edited text...')
   ).toBeVisible({ timeout: 5000 });
+  await expect(tenPage.locator(`img[src="${header}"]`).first()).toBeAttached();
 });

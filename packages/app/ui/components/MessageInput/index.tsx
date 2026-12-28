@@ -301,7 +301,15 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
               setHasSetInitialContent(true);
             }
 
-            if (editingPost?.image) {
+            // BigInput already keeps a published notebook header in metadata.
+            // Adding it to the composer would upload it again on a text edit.
+            if (
+              editingPost?.image &&
+              !(
+                channelType === 'notebook' &&
+                domain.Attachment.isRemoteUri(editingPost.image)
+              )
+            ) {
               addAttachment({
                 type: 'image',
                 file: {
@@ -323,6 +331,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
       hasSetInitialContent,
       editorState.isReady,
       editingPost,
+      channelType,
       resetAttachments,
       addAttachment,
     ]);
