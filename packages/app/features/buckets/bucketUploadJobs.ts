@@ -1104,27 +1104,33 @@ async function restore(session: number) {
         }
         // Keep the path on the checkpoint for deletion. Only a verified copy
         // can become a source, including after an old session is released.
-        const cachePath =
+        const copy = retryableCopy(record);
+        const verified =
           record.bucketId !== undefined &&
-          ids?.get(row.channelId) === record.bucketId
-            ? retryableCopy(record)
-            : undefined;
+          ids?.get(row.channelId) === record.bucketId;
+        const cachePath = verified ? copy : undefined;
+        const lostFolder = copy && !verified && row.parentId !== null;
+        if (lostFolder) {
+          // Show the controls at the root without making it a retry target
+          // if a subsequent restart can reach the original host again.
+          row.parentId = null;
+          record.bucketId = undefined;
+        }
         // Interrupt the waiting list in one batch. Outstanding requests
         // still need reconciliation even when we cannot reuse the file.
-        if (
+        const interrupted =
           !cachePath &&
           !row.openRequestId &&
           !row.sessionId &&
           (row.state === 'queued' ||
-            (record.cachePath && row.state === 'failed'))
-        ) {
+            (record.cachePath && row.state === 'failed'));
+        if (interrupted) {
           row.state = 'interrupted';
-          if (record.cachePath) row.parentId = null;
           row.error = record.cachePath
             ? 'Destination unverified. Select the file again to upload here.'
             : INTERRUPTED;
-          changed.push(record);
         }
+        if (lostFolder || interrupted) changed.push(record);
         restoreJobs.push({ job: remember(record, flag, batch), cachePath });
       }
       // A retired job or another tab's live job can be in this SQLite snapshot.

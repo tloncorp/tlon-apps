@@ -293,13 +293,13 @@ test('a queued picker copy cannot follow a reused Bucket slug to a new workspace
 });
 
 test.each([
-  { bucketId: 2, expected: 'interrupted', retries: 0 },
-  { bucketId: 1, expected: 'failed', retries: 1 },
+  { bucketId: 2, expected: 'interrupted', parentId: null, retries: 0 },
+  { bucketId: 1, expected: 'failed', parentId: 42, retries: 1 },
 ])(
   'after a lost PUT to Bucket 1, cleanup leaves the file $expected in Bucket $bucketId',
-  async ({ bucketId, expected, retries }) => {
+  async ({ bucketId, expected, parentId, retries }) => {
     state.cache = 'DocumentPicker/copy.txt';
-    checkpoint({ parentId: null }, { cachePath: state.cache, bucketId: 1 });
+    checkpoint({ parentId: 42 }, { cachePath: state.cache, bucketId: 1 });
     vi.mocked(api.getBuckets).mockResolvedValue([summary(bucketId)]);
     send.mockRejectedValueOnce(
       new api.BucketsActionFailed('not-found', 'expired')
@@ -311,12 +311,28 @@ test.each([
       type: 'cancel-upload',
       sessionId: grant.session,
     });
+    expect(first().parentId).toBe(parentId);
+    expect(state.pending.get(first().id)?.row.parentId).toBe(parentId);
     await retryUpload(first());
     if (retries) await until('completed');
     expect(open).toHaveBeenCalledTimes(retries);
     expect(transfer).toHaveBeenCalledTimes(retries);
   }
 );
+
+test('finding the original Bucket again cannot retry a folder upload at the root', async () => {
+  state.cache = 'DocumentPicker/copy.txt';
+  checkpoint({ parentId: 42 }, { cachePath: state.cache, bucketId: 1 });
+  vi.mocked(api.getBuckets).mockRejectedValueOnce(new Error('offline'));
+  send.mockRejectedValueOnce(new Error('offline'));
+  await recoverBucketUploads();
+  await until('cleanup-pending');
+  resetBucketUploads();
+  await recoverBucketUploads();
+  await until('interrupted');
+  expect(first().parentId).toBeNull();
+  expect(open).not.toHaveBeenCalled();
+});
 
 test.each(['unavailable', 'unknown', 'remote'])(
   'a fresh destination is required when the Bucket identity is %s',
