@@ -24,13 +24,7 @@ export function SearchDialog({
           backgroundColor="rgba(0, 0, 0, 0.5)"
           testID={testID ? `${testID}Scrim` : undefined}
         />
-        {/* Delayed autofocus can move from an already active input to Close
-            after typing starts, sending Enter to the wrong control. */}
-        <Dialog.FocusScope
-          focusOnIdle={false}
-          onMountAutoFocus={focus.onOpenAutoFocus}
-          onUnmountAutoFocus={focus.onCloseAutoFocus}
-        >
+        <Dialog.FocusScope {...focus}>
           <Dialog.Content
             onKeyDown={(event: KeyboardEvent<HTMLElement> | KeyDownEvent) => {
               if ('key' in event && event.key === 'Escape') {

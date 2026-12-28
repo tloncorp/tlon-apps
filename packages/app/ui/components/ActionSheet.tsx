@@ -287,7 +287,8 @@ const ActionSheetComponent = ({
       >
         {trigger ? <Popover.Trigger asChild>{trigger}</Popover.Trigger> : null}
         <Popover.Content
-          {...dialogFocus}
+          onOpenAutoFocus={dialogFocus.onMountAutoFocus}
+          onCloseAutoFocus={dialogFocus.onUnmountAutoFocus}
           {...desktopFlyoutContentProps}
           ref={labelPopover(title ?? 'Actions')}
           maxHeight={popoverMaxHeight}
@@ -315,64 +316,65 @@ const ActionSheetComponent = ({
             key="overlay"
             opacity={0.5}
           />
-          <Dialog.Content
-            {...dialogFocus}
-            aria-describedby={undefined}
-            borderWidth={1}
-            borderColor="$border"
-            borderRadius={'$2xl'}
-            padding={0}
-            width="50%"
-            maxWidth={800}
-            minWidth={400}
-            key="content"
-            // prevent the modal from going off screen
-            maxHeight={maxHeight}
-            marginVertical="$2xl"
-            overflow="hidden"
-            {...dialogContentProps}
-          >
-            <VisuallyHidden>
-              <Dialog.Title aria-label={title ?? 'Actions'} />
-            </VisuallyHidden>
-            {closeButton && (
-              <XStack
-                justifyContent="center"
-                alignItems="center"
-                position="absolute"
-                width="$3xl"
-                height={44}
-                top="$l"
-                right="$m"
-                zIndex={1}
-                cursor="pointer"
-              >
-                <Dialog.Close
-                  aria-label="Close"
-                  padding={0}
-                  backgroundColor="transparent"
-                  borderWidth={0}
+          <Dialog.FocusScope {...dialogFocus}>
+            <Dialog.Content
+              aria-describedby={undefined}
+              borderWidth={1}
+              borderColor="$border"
+              borderRadius={'$2xl'}
+              padding={0}
+              width="50%"
+              maxWidth={800}
+              minWidth={400}
+              key="content"
+              // prevent the modal from going off screen
+              maxHeight={maxHeight}
+              marginVertical="$2xl"
+              overflow="hidden"
+              {...dialogContentProps}
+            >
+              <VisuallyHidden>
+                <Dialog.Title aria-label={title ?? 'Actions'} />
+              </VisuallyHidden>
+              {closeButton && (
+                <XStack
+                  justifyContent="center"
+                  alignItems="center"
+                  position="absolute"
+                  width="$3xl"
+                  height={44}
+                  top="$l"
+                  right="$m"
+                  zIndex={1}
                   cursor="pointer"
                 >
-                  <Icon type="Close" size="$m" />
-                </Dialog.Close>
-              </XStack>
-            )}
-            {dialogScrollEnabled ? (
-              <ScrollView flex={1} showsVerticalScrollIndicator={true}>
-                <ActionSheetContext.Provider value={actionSheetContextValue}>
-                  {children}
-                </ActionSheetContext.Provider>
-              </ScrollView>
-            ) : (
-              <YStack flex={1}>
-                <ActionSheetContext.Provider value={actionSheetContextValue}>
-                  {children}
-                </ActionSheetContext.Provider>
-              </YStack>
-            )}
-            {footerComponent && footerComponent({})}
-          </Dialog.Content>
+                  <Dialog.Close
+                    aria-label="Close"
+                    padding={0}
+                    backgroundColor="transparent"
+                    borderWidth={0}
+                    cursor="pointer"
+                  >
+                    <Icon type="Close" size="$m" />
+                  </Dialog.Close>
+                </XStack>
+              )}
+              {dialogScrollEnabled ? (
+                <ScrollView flex={1} showsVerticalScrollIndicator={true}>
+                  <ActionSheetContext.Provider value={actionSheetContextValue}>
+                    {children}
+                  </ActionSheetContext.Provider>
+                </ScrollView>
+              ) : (
+                <YStack flex={1}>
+                  <ActionSheetContext.Provider value={actionSheetContextValue}>
+                    {children}
+                  </ActionSheetContext.Provider>
+                </YStack>
+              )}
+              {footerComponent && footerComponent({})}
+            </Dialog.Content>
+          </Dialog.FocusScope>
         </Dialog.Portal>
       </Dialog>
     );

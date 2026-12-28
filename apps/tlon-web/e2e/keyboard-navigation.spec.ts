@@ -119,7 +119,9 @@ test('a chat can be sent, managed and opened as a thread without a pointer', asy
   const text =
     'The volunteer orientation will start at 4:30 pm. 📌 See you there.';
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill(text);
-  await page.getByRole('button', { name: 'Send message' }).press('Space');
+  const send = page.getByRole('button', { name: 'Send message' });
+  await expect(send).toBeEnabled();
+  await send.press('Space');
   const menu = page.getByRole('button', {
     name: 'Message actions',
     exact: true,
@@ -150,15 +152,22 @@ test('a gallery editor and post menu keep their names and focus', async ({
   await page.getByTestId('ChannelListItem-Designs').click();
   await page.getByTestId('AddGalleryPost').press('Enter');
   const dialog = page.getByRole('dialog', { name: 'New gallery post' });
-  await dialog
-    .getByRole('button', { name: 'Text', exact: true })
-    .press('Space');
+  await expect(
+    dialog.getByRole('button', { name: 'Media or File' })
+  ).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(
+    dialog.getByRole('button', { name: 'Text', exact: true })
+  ).toBeFocused();
+  await page.keyboard.press('Space');
   const editor = page
     .frameLocator('iframe[title="Message editor"]')
     .getByRole('textbox', { name: 'Message' });
   await editor.getByRole('paragraph').fill('Review this design');
   await expect(editor).toHaveAttribute('aria-multiline', 'true');
-  await page.getByRole('button', { name: 'Post', exact: true }).press('Enter');
+  const post = page.getByRole('button', { name: 'Post', exact: true });
+  await expect(post).toBeEnabled();
+  await post.press('Enter');
   const menu = page.getByRole('button', { name: 'Gallery post actions' });
   await menu.press('Space');
   await expect(

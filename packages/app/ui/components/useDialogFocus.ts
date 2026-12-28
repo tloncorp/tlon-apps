@@ -15,13 +15,13 @@ export function labelPopover(label: string) {
 // has no ref to give focus back to when the focus scope unmounts.
 export function useDialogFocus() {
   const trigger = useRef<HTMLElement | null>(null);
-  const onOpenAutoFocus = useCallback(() => {
+  const onMountAutoFocus = useCallback(() => {
     trigger.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
   }, []);
-  const onCloseAutoFocus = useCallback((event: Event) => {
+  const onUnmountAutoFocus = useCallback((event: Event) => {
     const element = trigger.current;
     trigger.current = null;
     if (element?.isConnected && element !== document.body) {
@@ -29,5 +29,7 @@ export function useDialogFocus() {
       element.focus({ preventScroll: true });
     }
   }, []);
-  return { onOpenAutoFocus, onCloseAutoFocus };
+  // A delayed initial focus can steal the next keystroke after the user
+  // has already selected an action or started typing in a search field.
+  return { focusOnIdle: false, onMountAutoFocus, onUnmountAutoFocus };
 }
