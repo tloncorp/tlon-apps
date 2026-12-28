@@ -211,6 +211,8 @@ export interface TlawnLLMAuthStatus {
 
 export interface TlawnBotInfo {
   enabled: boolean;
+  specAvailable: boolean;
+  disableOpenclaw: boolean;
   provider?: string;
   model?: string;
   moon?: string;
