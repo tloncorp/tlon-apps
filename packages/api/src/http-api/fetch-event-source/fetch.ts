@@ -152,14 +152,10 @@ export function fetchEventSource(
           }
         }
 
+        if (inputSignal?.aborted) return;
         if (response.status === 404) {
           dispose();
           onerror?.(new ReapError('Channel reaped'));
-          resolve();
-          return;
-        } else if (response.status === 500) {
-          dispose();
-          onerror?.(new SSEBadResponseError('Server error', 500));
           resolve();
           return;
         }
@@ -172,10 +168,20 @@ export function fetchEventSource(
           const statusText = response.statusText
             ? ` ${response.statusText}`
             : '';
-          throw new SSEBadResponseError(
-            `Invalid server response: ${response.status}${statusText}`,
+          const error = new SSEBadResponseError(
+            response.status === 500
+              ? 'Server error'
+              : `Invalid server response: ${response.status}${statusText}`,
             response.status
           );
+          if (response.status === 406 || response.status === 500) {
+            // The channel owner handles replacement. Never retry this URL.
+            dispose();
+            onerror?.(error);
+            resolve();
+            return;
+          }
+          throw error;
         }
 
         await onopen(response, isReconnect);
