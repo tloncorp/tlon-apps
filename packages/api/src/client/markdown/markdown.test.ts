@@ -556,26 +556,27 @@ describe('markdownToStory', () => {
       ]);
     });
 
-    it('keeps mentions and links active in a sublist before a continuation', () => {
+    it('keeps mentions and links active in a checklist before a continuation', () => {
       const story = markdownToStory(
-        '- parent\n  - ~zod @admin [doc][d]\n  - next\n\n  tail\n\n[d]: https://example.com',
+        '- parent\n  - [x] ~zod @admin [doc][d]\n  - [ ] next\n\n  tail\n\n[d]: https://example.com',
         { roleMentions: { roleIds: new Set(['admin']) } }
       );
       expect(story[0]).toHaveProperty('block.listing.list.items.0.item', [
         'parent',
         { break: null },
-        '* ',
+        '* [x] ',
         { ship: '~zod' },
         ' ',
         { sect: 'admin' },
         ' ',
         { link: { href: 'https://example.com', content: 'doc' } },
         { break: null },
-        '* ',
+        '* [ ] ',
         'next',
         { break: null },
         'tail',
       ]);
+      expect(storyToMarkdown(story, { strict: true })).toContain('tail');
     });
 
     it('converts unordered list to VerseBlock', () => {

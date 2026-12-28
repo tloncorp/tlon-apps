@@ -256,10 +256,11 @@ function blockChildrenToInlines(
         blockInlines = [];
         for (const [index, item] of child.children.entries()) {
           if (index > 0) blockInlines.push({ break: null });
-          const marker = child.ordered
-            ? `${(child.start ?? 1) + index}. `
-            : '* ';
-          blockInlines.push(marker, ...listItemContent(item));
+          let marker = child.ordered ? `${(child.start ?? 1) + index}. ` : '* ';
+          // A structured task would make the editor treat the whole parent
+          // as one task and discard its other children.
+          if (isTaskListItem(item)) marker += item.checked ? '[x] ' : '[ ] ';
+          blockInlines.push(marker, ...blockChildrenToInlines(item));
         }
         break;
       }
@@ -397,16 +398,6 @@ export function phrasingToInlines(nodes: PhrasingContent[]): Inline[] {
   return result;
 }
 
-function listItemContent(
-  item: MdastListItem,
-  children = item.children
-): Inline[] {
-  const content = blockChildrenToInlines(item, children);
-  return isTaskListItem(item)
-    ? [{ task: { checked: item.checked, content } }]
-    : content;
-}
-
 function listItemsToListings(items: MdastListItem[]): Listing[] {
   return items.map((item): Listing => {
     // A Story item can only end with a child list. Metadata after it is hidden.
@@ -418,10 +409,13 @@ function listItemsToListings(items: MdastListItem[]): Listing[] {
     );
     const last = children.at(-1);
     const nested = last?.type === 'list' ? last : undefined;
-    const contents = listItemContent(
+    const content = blockChildrenToInlines(
       item,
       nested ? children.slice(0, -1) : children
     );
+    const contents: Inline[] = isTaskListItem(item)
+      ? [{ task: { checked: item.checked, content } }]
+      : content;
     if (!nested) {
       return { item: contents };
     }
