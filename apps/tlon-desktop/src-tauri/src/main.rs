@@ -6,7 +6,9 @@ mod ship;
 mod updates;
 
 use std::sync::{Arc, Mutex};
-use tauri::{Manager, Url, WebviewWindowBuilder, webview::NewWindowResponse};
+use tauri::{
+    Manager, RESTART_EXIT_CODE, RunEvent, Url, WebviewWindowBuilder, webview::NewWindowResponse,
+};
 
 fn app_url(url: &Url, dev_url: Option<&Url>) -> bool {
     if let Some(dev_url) = dev_url {
@@ -59,6 +61,7 @@ async fn confirm_dialog(message: String) -> bool {
 }
 
 fn main() {
+    let mut restarting = false;
     tauri::Builder::default()
         // Two processes must never write the same cache under different logins.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -118,8 +121,15 @@ fn main() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("Failed to run Sato");
+        .build(tauri::generate_context!())
+        .expect("Failed to run Sato")
+        .run(move |app, event| match event {
+            RunEvent::ExitRequested { code, .. } => {
+                restarting = code == Some(RESTART_EXIT_CODE);
+            }
+            RunEvent::Exit => updates::install_on_exit(app, restarting),
+            _ => {}
+        });
 }
 
 #[cfg(test)]

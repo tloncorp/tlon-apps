@@ -68,10 +68,12 @@ controls. The choice applies to all ships for this OS user and survives restarts
   newer stable release without downgrading.
 
 The app checks GitHub Releases shortly after startup, every six hours and
-when you change tracks. **Update and restart** downloads the full update,
-verifies its signature and version, installs it and restarts the app.
-**Later** defers that version until you restart or select
-**Check for Updates…**. Checks run in the native shell, even before sign-in.
+when you change tracks. It downloads new versions in the background and
+installs the latest one when you quit, so the next launch is up to date. To
+get it sooner, choose **Restart to Update** in the Updates menu. The app
+checks the update's signature and version after the download and again before
+installing. If an install fails, the next launch says so. Checks run in the
+native shell, even before sign-in.
 Development mode, unpackaged Linux binaries and Mac binaries outside an
 `.app` bundle skip updates. Install the first updater-enabled build manually.
 
