@@ -36,6 +36,10 @@ const SPIN_RESPONSE_TIMEOUT_MS = 25000;
 const isBrowser =
   typeof window !== 'undefined' && typeof window.document !== 'undefined';
 
+function isPokeBodyTooLarge(body: string) {
+  return body.length > 512 * 1024;
+}
+
 /**
  * A thread response began, but its successful response body could not be read.
  * Consumers may safely treat this as a lost response only because the server
@@ -853,7 +857,7 @@ export class Urbit {
    * @param body The body to validate.
    */
   validatePokeBodySize(body: string) {
-    if (body.length / 1024 > 512) {
+    if (isPokeBodyTooLarge(body)) {
       logger.trackError('Body too large to send to channel');
       throw new Error('Body too large to send to channel');
     }
@@ -990,6 +994,20 @@ export class Urbit {
     });
   }
 
+  private pokeMessage(params: PokeInterface<unknown>, id: number): Message {
+    const { app, mark, json, ship } = {
+      ship: desig(this.nodeId ?? ''),
+      ...params,
+    };
+    return { id, action: 'poke', ship, app, mark, json };
+  }
+
+  // A composer can check the next request without consuming its event ID.
+  isPokeTooLarge(params: PokeInterface<unknown>) {
+    const message = this.pokeMessage(params, this.lastEventId + 1);
+    return isPokeBodyTooLarge(JSON.stringify([message]));
+  }
+
   /**
    * Pokes a ship with data.
    *
@@ -998,10 +1016,9 @@ export class Urbit {
    * @param json The data to send
    */
   async poke<T>(params: PokeInterface<T>): Promise<number> {
-    const { app, mark, json, ship, signal, onSuccess, onError } = {
+    const { signal, onSuccess, onError } = {
       onSuccess: () => {},
       onError: () => {},
-      ship: desig(this.nodeId ?? ''),
       ...params,
     };
     if (signal?.aborted) throw signal.reason ?? new Error('Request aborted');
@@ -1010,14 +1027,7 @@ export class Urbit {
       this.emit('status-update', { status: 'opening' });
     }
 
-    const message: Message = {
-      id: this.getEventId(),
-      action: 'poke',
-      ship,
-      app,
-      mark,
-      json,
-    };
+    const message = this.pokeMessage(params, this.getEventId());
 
     return new Promise((resolve, reject) => {
       const cleanup = () => {

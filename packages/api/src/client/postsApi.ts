@@ -56,7 +56,7 @@ import {
   pokeRequest,
   scryRequest,
 } from './requests';
-import { subscribeOnce } from './urbit';
+import { isPokeTooLarge, subscribeOnce } from './urbit';
 
 export { contentReferenceToCite, toContentReference } from './references';
 
@@ -183,15 +183,7 @@ function assertBrowserHandoffDestination(channelId: string, blob?: string) {
   }
 }
 
-export const sendPost = async ({
-  channelId,
-  authorId,
-  sentAt,
-  content,
-  blob,
-  metadata,
-  botProfile,
-}: {
+type ChannelPostParams = {
   channelId: string;
   authorId: string;
   sentAt: number;
@@ -199,7 +191,44 @@ export const sendPost = async ({
   blob?: string;
   metadata?: db.PostMetadata;
   botProfile?: AuthorProfile;
-}) => {
+};
+
+function buildChannelPost(
+  { channelId, metadata, ...post }: ChannelPostParams,
+  postId?: string
+) {
+  const essay = toPostEssay({
+    ...post,
+    channelType: getChannelType(channelId),
+    metadata: metadata
+      ? {
+          title: metadata.title || '',
+          image: metadata.image || '',
+          description: metadata.description || '',
+          cover: metadata.cover || '',
+        }
+      : undefined,
+  });
+
+  return channelPostAction(
+    channelId,
+    postId == null ? { add: essay } : { edit: { id: postId, essay } }
+  );
+}
+
+export function isChannelPostTooLarge(
+  params: ChannelPostParams & { postId?: string }
+) {
+  const { json } = buildChannelPost(params, params.postId);
+  return isPokeTooLarge({
+    app: channels.action.agent,
+    mark: channels.action.mark,
+    json,
+  });
+}
+
+export const sendPost = async (params: ChannelPostParams) => {
+  const { channelId, authorId, sentAt, content, blob, botProfile } = params;
   assertBrowserHandoffDestination(channelId, blob);
   logger.log('sending post', { channelId, authorId, sentAt, content });
   const channelType = getChannelType(channelId);
@@ -229,58 +258,29 @@ export const sendPost = async ({
     return;
   }
 
-  const essay = toPostEssay({
-    content,
-    blob,
-    authorId,
-    sentAt,
-    channelType,
-    metadata: metadata
-      ? {
-          title: metadata.title || '',
-          image: metadata.image || '',
-          description: metadata.description || '',
-          cover: metadata.cover || '',
-        }
-      : undefined,
-    botProfile,
-  });
-
-  const action = channelPostAction(channelId, {
-    add: essay,
-  });
-
+  const action = buildChannelPost(params);
   await pokeRequest(channels.action)(action.json);
   logger.log('post sent', { channelId, authorId, sentAt, content });
 };
 
-export const editPost = async ({
-  channelId,
-  postId,
-  authorId,
-  sentAt,
-  content,
-  parentId,
-  metadata,
-  blob,
-  botProfile,
-}: {
-  channelId: string;
-  postId: string;
-  authorId: string;
-  sentAt: number;
-  content: Story;
-  parentId?: string;
-  metadata?: db.PostMetadata;
-  blob?: string;
-  // The %edit arm stores the submitted essay wholesale, so an edit that omits
-  // this would rewrite a bot-authored post to a bare ship author and drop its
-  // Bot tag. Callers pass the existing post's authorship shape back in.
-  botProfile?: AuthorProfile;
-}) => {
+// The %edit arm stores the submitted essay wholesale, so an edit that omits
+// botProfile would rewrite a bot-authored post to a bare ship author and drop
+// its Bot tag. Callers pass the existing post's authorship shape back in.
+export const editPost = async (
+  params: ChannelPostParams & { postId: string; parentId?: string }
+) => {
+  const {
+    channelId,
+    postId,
+    authorId,
+    sentAt,
+    content,
+    parentId,
+    blob,
+    botProfile,
+  } = params;
   assertBrowserHandoffDestination(channelId, blob);
   logger.log('editing post', { channelId, postId, authorId, sentAt, content });
-  const channelType = getChannelType(channelId);
   if (isDmChannelId(channelId) || isGroupDmChannelId(channelId)) {
     logger.error('Cannot edit a post in a DM or group DM');
     throw new Error('Cannot edit a post in a DM or group DM');
@@ -317,30 +317,7 @@ export const editPost = async ({
 
   logger.log('editing a post');
 
-  const essay = toPostEssay({
-    content,
-    authorId,
-    sentAt,
-    channelType,
-    blob,
-    metadata: metadata
-      ? {
-          title: metadata.title || '',
-          image: metadata.image || '',
-          description: metadata.description || '',
-          cover: metadata.cover || '',
-        }
-      : undefined,
-    botProfile,
-  });
-
-  const action = channelPostAction(channelId, {
-    edit: {
-      id: postId,
-      essay,
-    },
-  });
-
+  const action = buildChannelPost(params, postId);
   logger.log('sending action', action);
   await pokeRequest(channels.action)(action.json);
   logger.log('action sent');
