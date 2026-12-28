@@ -72,5 +72,6 @@
         <data android:scheme="https" android:host="invite.tlon.io"/>
       </intent-filter>
     </activity>
+    <activity android:name=".IncompleteInstallActivity" android:process=":incomplete_install" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" android:excludeFromRecents="true" android:exported="false"/>
   </application>
 </manifest>

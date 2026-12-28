@@ -10,6 +10,7 @@ import com.facebook.react.ReactHost
 import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
 import com.facebook.react.common.ReleaseLevel
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint
+import com.facebook.soloader.SoLoaderDSONotFoundError
 import expo.modules.ApplicationLifecycleDispatcher
 import expo.modules.ExpoReactHostFactory
 import io.tlon.landscape.images.GlideGifDecoders
@@ -33,10 +34,17 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
+    if (IncompleteInstallActivity.isCurrentProcess()) {
+      return
+    }
     // Crashlytics installed its handler from a content provider, before this.
     ThreadExhaustionDiagnostics.install()
     DefaultNewArchitectureEntryPoint.releaseLevel = ReleaseLevel.STABLE
-    loadReactNative(this)
+    try {
+      loadReactNative(this)
+    } catch (e: SoLoaderDSONotFoundError) {
+      IncompleteInstallActivity.replaceApp(this, e)
+    }
 
     ApplicationLifecycleDispatcher.onApplicationCreate(this)
     ProcessLifecycleOwner.get().lifecycle.addObserver(AppLifecycleManager(this))
