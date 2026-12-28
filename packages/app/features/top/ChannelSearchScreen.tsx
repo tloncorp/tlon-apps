@@ -88,6 +88,7 @@ export default function ChannelSearchScreen(props: Props) {
     errored,
     hasMore,
     loadMore,
+    retry,
     searchedThroughDate,
     parentAuthorIds,
   } = useChannelSearch(channelId, canSearch ? query : '', contacts);
@@ -207,6 +208,7 @@ export default function ChannelSearchScreen(props: Props) {
                 errored: !pending && errored,
                 hasMore,
                 loadMore,
+                retry,
                 searchComplete: !pending && !loading && !hasMore && !errored,
                 numResults: pending ? 0 : posts.length,
                 searchedThroughDate: pending ? null : searchedThroughDate,
