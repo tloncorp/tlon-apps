@@ -10,6 +10,7 @@ export function OTPInput({
   mode = 'email',
   onChange,
   error,
+  editable = true,
   variant = 'default',
 }: {
   length: number;
@@ -17,6 +18,7 @@ export function OTPInput({
   value: string[];
   onChange?: (value: string[]) => void;
   error?: string;
+  editable?: boolean;
   variant?: 'default' | 'prominent';
 }) {
   const inputRef = useRef<TextInputInstance>(null);
@@ -130,6 +132,7 @@ export function OTPInput({
           <RNTextInput
             ref={inputRef}
             accessibilityLabel={helperText}
+            editable={editable}
             // Remounting is the only race-free way to rewrite the uncontrolled
             // native buffer (see handleChangeText).
             key={reseedKey}

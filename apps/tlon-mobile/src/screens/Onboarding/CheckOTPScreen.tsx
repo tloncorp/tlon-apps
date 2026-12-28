@@ -13,8 +13,7 @@ import {
 } from '@tloncorp/shared';
 import { storage } from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
-import { useCallback, useMemo, useState } from 'react';
-import { Platform } from 'react-native';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { OTPInput } from '../../components/OnboardingInputs';
 import { useOnboardingHelpers } from '../../hooks/useOnboardingHelpers';
@@ -37,7 +36,14 @@ const logger = createDevLogger('CheckOTP', true);
 export const CheckOTPScreen = ({ navigation, route: { params } }: Props) => {
   const [otp, setOtp] = useState<string[]>([]);
   const [error, setError] = useState<string | undefined>(undefined);
+  const inFlight = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [notice, setNotice] = useState(
+    params.useRecentCode
+      ? 'We can’t send a new code yet. Enter the most recent code you received.'
+      : undefined
+  );
   const { hostingApi, signUpHostedUser } = useOnboardingContext();
   const signupContext = useSignupContext();
   const signupParams = useSignupParams();
@@ -130,9 +136,10 @@ export const CheckOTPScreen = ({ navigation, route: { params } }: Props) => {
 
   const handleSubmit = useCallback(
     async (code: string) => {
+      inFlight.current = true;
       setIsSubmitting(true);
-      await storage.eulaAgreed.setValue(true);
       try {
+        await storage.eulaAgreed.setValue(true);
         if (mode === 'signup') {
           const maybeAccountIssue = await handleSignup(code);
           if (
@@ -175,6 +182,7 @@ export const CheckOTPScreen = ({ navigation, route: { params } }: Props) => {
           );
         }
       } finally {
+        inFlight.current = false;
         setIsSubmitting(false);
       }
     },
@@ -186,25 +194,35 @@ export const CheckOTPScreen = ({ navigation, route: { params } }: Props) => {
       navigation,
       params.mode,
       signupContext,
-      store.HostingAccountIssue.NoInventory,
-      store.HostingAccountIssue.RequiresVerification,
+      inviteMetadata?.id,
     ]
   );
 
   const handleCodeChanged = useCallback(
     (nextCode: string[]) => {
+      // The input can fire again before React commits the disabled state.
+      if (inFlight.current || nextCode.join('') === otp.join('')) {
+        return;
+      }
+      setError(undefined);
+      setNotice(undefined);
       setOtp(nextCode);
       if (nextCode.length === codeLength && nextCode.every(Boolean)) {
-        handleSubmit(nextCode.join(''));
+        void handleSubmit(nextCode.join(''));
       }
     },
-    [codeLength, handleSubmit]
+    [codeLength, handleSubmit, otp]
   );
 
   const handleResend = async () => {
+    if (inFlight.current) {
+      return;
+    }
+    inFlight.current = true;
+    setIsResending(true);
+    setError(undefined);
+    setNotice(undefined);
     try {
-      setError(undefined);
-      setOtp([]);
       const recaptchaToken = await recaptcha.getToken();
       if (!recaptchaToken) {
         setError(`We're having trouble confirming you're human. (reCAPTCHA)`);
@@ -214,29 +232,24 @@ export const CheckOTPScreen = ({ navigation, route: { params } }: Props) => {
         mode === 'signup'
           ? hostingApi.requestSignupOtp
           : hostingApi.requestLoginOtp;
-      if (otpMethod === 'email') {
-        await apiCall({
-          email: params.email ?? signupContext.email!,
-          recaptchaToken,
-          platform: selectRecaptchaPlatform(),
-        });
-      } else {
-        await apiCall({
-          phoneNumber: params.phoneNumber ?? signupContext.phoneNumber!,
-          recaptchaToken,
-          platform: selectRecaptchaPlatform(),
-        });
-      }
+      await apiCall({
+        ...accountCreds,
+        recaptchaToken,
+        platform: selectRecaptchaPlatform(),
+      });
+      setOtp([]);
+      setNotice('A new code was sent.');
     } catch (err) {
-      if (err instanceof HostingError) {
-        if (err.details.status === 429) {
-          logger.trackEvent('OTP re-request rate limited');
-          setError('Must wait before requesting another code.');
-        }
+      if (err instanceof HostingError && err.details.status === 429) {
+        logger.trackEvent('OTP re-request rate limited');
+        setError('Please wait before requesting another code.');
       } else {
-        setError('An error occurred. Please try again.');
+        setError('We couldn’t send a new code. Please try again.');
         logger.trackError('Error requesting OTP resend', err);
       }
+    } finally {
+      inFlight.current = false;
+      setIsResending(false);
     }
   };
 
@@ -255,14 +268,22 @@ export const CheckOTPScreen = ({ navigation, route: { params } }: Props) => {
           onChange={handleCodeChanged}
           mode={otpMethod}
           error={error}
+          editable={!isSubmitting && !isResending}
         />
+        {notice && (
+          <TlonText.Text aria-live="polite" size="$body" textAlign="center">
+            {notice}
+          </TlonText.Text>
+        )}
         <TlonText.Text
+          accessibilityRole="button"
+          disabled={isSubmitting || isResending}
           size="$label/m"
           textAlign="center"
           onPress={handleResend}
           pressStyle={{ opacity: 0.5 }}
         >
-          Request a new code
+          {isResending ? 'Sending…' : 'Request a new code'}
         </TlonText.Text>
       </YStack>
     </View>
