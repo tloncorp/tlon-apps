@@ -53,7 +53,7 @@ export default function AttachmentSheet({
   showClearOption?: boolean;
   onClearAttachments?: () => void;
   onOpenChange: (open: boolean) => void;
-  onAttach?: (assets: Attachment.UploadIntent[]) => void;
+  onAttach?: (assets: Attachment.UploadIntent[]) => void | Promise<void>;
   mediaType: 'image' | 'all';
   allowVideoInMediaPicker?: boolean;
   allowMultipleSelection?: boolean;
@@ -79,32 +79,25 @@ export default function AttachmentSheet({
     [useVideoInMediaPicker]
   );
 
-  const attachUploadIntents = useCallback(
-    (uploadIntents: Attachment.UploadIntent[]) => {
+  const attachNormalizedUploadIntents = useCallback(
+    async (intents: Attachment.UploadIntent[]) => {
+      const { uploadIntents, errorMessage } =
+        await normalizeUploadIntents(intents);
+
+      if (errorMessage) {
+        showAttachmentError(errorMessage);
+      }
+      if (!uploadIntents.length) return;
+
       const didAttach =
         (attachToContext && attachAssets(uploadIntents) > 0) || !!onAttach;
-      onAttach?.(uploadIntents);
+      // Inline images join the draft only after the editor gets the upload URL.
+      await onAttach?.(uploadIntents);
       if (didAttach && trackAttachmentAdded) {
         trackEvent(AnalyticsEvent.AttachmentAdded);
       }
     },
     [attachAssets, attachToContext, onAttach, trackAttachmentAdded]
-  );
-
-  const attachNormalizedUploadIntents = useCallback(
-    async (uploadIntents: Attachment.UploadIntent[]) => {
-      const { uploadIntents: normalizedUploadIntents, errorMessage } =
-        await normalizeUploadIntents(uploadIntents);
-
-      if (errorMessage) {
-        showAttachmentError(errorMessage);
-      }
-
-      if (normalizedUploadIntents.length > 0) {
-        attachUploadIntents(normalizedUploadIntents);
-      }
-    },
-    [attachUploadIntents]
   );
 
   const dismissThenPick = useCallback(

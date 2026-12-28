@@ -134,7 +134,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function renderSheet() {
+function renderSheet(
+  onAttach?: React.ComponentProps<typeof AttachmentSheet>['onAttach']
+) {
   let tree: ReturnType<typeof create>;
   let open = true;
   const onOpenChange = vi.fn((next: boolean) => {
@@ -144,6 +146,7 @@ function renderSheet() {
     <AttachmentSheet
       isOpen={open}
       onOpenChange={onOpenChange}
+      onAttach={onAttach}
       mediaType="all"
     />
   );
@@ -227,6 +230,26 @@ describe.each([
     expect(mocks.attachAssets).toHaveBeenCalledWith(result.assets);
     sheet.unmount();
   });
+});
+
+it('keeps the draft busy until the inline image callback finishes', async () => {
+  const image = Promise.withResolvers<void>();
+  const onAttach = vi.fn(() => image.promise);
+  const finished = vi.fn();
+  const result = { canceled: false, assets: [{ uri: 'file:///inline' }] };
+  mocks.library.mockResolvedValueOnce(result);
+  const sheet = renderSheet(onAttach);
+  sheet.choose('Media Library');
+  sheet.completeDismissal();
+  const task = mocks.runAttachmentTask.mock.results[0].value.then(finished);
+  await act(async () => {});
+  expect(onAttach).toHaveBeenCalledWith(result.assets);
+  expect(finished).not.toHaveBeenCalled();
+
+  image.resolve();
+  await act(async () => task);
+  expect(finished).toHaveBeenCalledOnce();
+  sheet.unmount();
 });
 
 describe('AttachmentSheet modal handoffs', () => {
