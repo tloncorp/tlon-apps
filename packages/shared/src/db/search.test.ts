@@ -7,6 +7,7 @@ import { getClient, setupDatabaseTestSuite } from '../test/helpers';
 import {
   getChats,
   getGroup,
+  getThreadPosts,
   getWorkspaceActivityPosts,
   getWorkspaceActivitySummary,
   insertGroups,
@@ -211,6 +212,23 @@ test('a role downgrade hides the cached channel and its last post in both sideba
   await verify(false);
   await db.update(s.groups).set({ currentUserIsHost: true });
   await verify(true);
+});
+
+test('a matching parent id cannot pull another channel’s replies into a thread', async () => {
+  const db = await seed();
+  const archive = 'chat/~bus/archive';
+  await db.insert(s.channels).values({ ...base, id: archive });
+  await db
+    .insert(s.channelReaders)
+    .values({ channelId: archive, roleId: 'design' });
+  const post = { channelId, authorId: user, sentAt: 10, receivedAt: 10 };
+  await db.insert(s.posts).values([
+    { ...post, id: '10', type: 'chat' },
+    { ...post, id: '11', parentId: '10', type: 'reply' },
+    { ...post, id: '12', parentId: '10', type: 'reply', channelId: archive },
+  ]);
+  const thread = { parentId: '10', channelId };
+  expect((await getThreadPosts(thread)).map((p) => p.id)).toEqual(['11']);
 });
 
 test('a matching post id cannot leak a private snippet through a public channel', async () => {

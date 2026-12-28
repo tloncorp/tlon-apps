@@ -3094,13 +3094,19 @@ export const getChannelHasBotPost = createReadQuery(
   ['posts']
 );
 
+type ThreadQuery = { channelId: string; parentId: string };
+
+function repliesInThread({ channelId, parentId }: ThreadQuery) {
+  return and(eq($posts.parentId, parentId), eq($posts.channelId, channelId));
+}
+
 // Content-free, unjoined read for thread sync diagnostics. This reads SQLite
 // directly so it can detect a stale React Query result without refreshing it.
 export const getThreadPostDiagnostics = createReadQuery(
   'getThreadPostDiagnostics',
-  ({ parentId }: { parentId: string }, ctx: QueryCtx) =>
+  (thread: ThreadQuery, ctx: QueryCtx) =>
     ctx.db.query.posts.findMany({
-      where: eq($posts.parentId, parentId),
+      where: repliesInThread(thread),
       columns: { id: true, isDeleted: true, deliveryStatus: true },
     }),
   ['posts']
@@ -3108,9 +3114,9 @@ export const getThreadPostDiagnostics = createReadQuery(
 
 export const getThreadPosts = createReadQuery(
   'getThreadPosts',
-  ({ parentId }: { parentId: string }, ctx: QueryCtx) => {
+  (thread: ThreadQuery, ctx: QueryCtx) => {
     return ctx.db.query.posts.findMany({
-      where: eq($posts.parentId, parentId),
+      where: repliesInThread(thread),
       with: {
         author: true,
         reactions: {
