@@ -76,7 +76,7 @@ test('a second tab without Web Locks leaves a live PUT alone at Home', async ({
     await route.fulfill({ json: { requestId, body: { ok: null } } });
   });
   await tab.goto(page.url());
-  await expect(tab.getByText('Home')).toBeVisible();
+  await expect(tab.getByTestId('HomeSidebarHeader')).toBeVisible();
   await tab.waitForFunction(
     () => performance.getEntriesByName('checked-upload-locks').length > 0
   );
@@ -93,7 +93,7 @@ test('a second tab without Web Locks leaves a live PUT alone at Home', async ({
 test('reload reconciles this account’s uploads without opening a Bucket', async ({
   zodPage: page,
 }) => {
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   const holder = await page.context().newPage();
   await holder.route('**/hold-upload', (route) =>
