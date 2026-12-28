@@ -34,6 +34,8 @@ class UrbitModule: NSObject {
 
     @objc func clearUrbit() {
         try? UrbitModule.loginStore.delete()
+        UserDefaults.forDefaultAppGroup.removeObject(forKey: "latest-notification")
+        UserDefaults.forDefaultAppGroup.removeObject(forKey: "latest-badge-count")
         // clear cached backend capabilities so a later login to an older
         // backend doesn't keep fetching newer notification marks (404s)
         UserDefaults.forDefaultAppGroup.removeObject(
