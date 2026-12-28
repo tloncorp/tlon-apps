@@ -572,18 +572,25 @@ describe('posts send', () => {
     ]);
   });
 
-  it('refuses a standalone image with a relative target', async () => {
-    const context = makeDeps();
-    const exitCode = await run(
-      ['send', 'chat/~host/channel', '![plot](./plot.png)'],
-      context.deps
-    );
+  it.each([
+    '![plot](./plot.png)',
+    '# ![plot](./plot.png)',
+    '**![plot][ref]**\n\n[ref]: file:///tmp/plot.png',
+  ])(
+    'rejects a local image before converting it to a block or link: %s',
+    async (text) => {
+      const context = makeDeps();
+      const exitCode = await run(
+        ['send', 'chat/~host/channel', text],
+        context.deps
+      );
 
-    expect(exitCode).toBe(1);
-    expect(context.stdout()).toBe('');
-    expect(context.stderr()).toContain('http(s)');
-    expect(context.calls.sendPost).toEqual([]);
-  });
+      expect(exitCode).toBe(1);
+      expect(context.stdout()).toBe('');
+      expect(context.stderr()).toContain('http(s)');
+      expect(context.calls.sendPost).toEqual([]);
+    }
+  );
 
   it('refuses a standalone image with a file:// target', async () => {
     const context = makeDeps();

@@ -3,6 +3,7 @@ import {
   markdownToStory as apiMarkdownToStory,
   roleMentionCandidates,
 } from '@tloncorp/api/client/markdown';
+import { isValidUrl } from '@tloncorp/api/lib/utils';
 
 import { commandError } from './commands/command';
 
@@ -93,13 +94,12 @@ function hasRenderableStory(story: Story): boolean {
   });
 }
 
-function hasNonHttpImageBlock(story: Story): boolean {
-  return story.some((verse) => {
-    if ('block' in verse && 'image' in verse.block) {
-      return !/^https?:\/\//i.test(verse.block.image.src);
-    }
-    return false;
-  });
+function validateImageUrl(url: string) {
+  if (!isValidUrl(url)) {
+    throw commandError(
+      'markdown image targets must be http(s) URLs; upload the file first (tlon upload) or use --image'
+    );
+  }
 }
 
 // A comment or empty formatting can leave no visible content. Never let
@@ -111,15 +111,10 @@ export function markdownToStory(
   markdown: string,
   mentions?: { roleIds: ReadonlySet<string> }
 ): Story {
-  const story: Story = apiMarkdownToStory(
-    markdown,
-    mentions ? { roleMentions: mentions } : undefined
-  );
-  if (hasNonHttpImageBlock(story)) {
-    throw commandError(
-      'markdown image targets must be http(s) URLs; upload the file first (tlon upload) or use --image'
-    );
-  }
+  const story = apiMarkdownToStory(markdown, {
+    roleMentions: mentions,
+    validateImageUrl,
+  });
   if (markdown.trim() !== '' && !hasRenderableStory(story)) {
     throw commandError(
       'message text produced no sendable content (unsupported Markdown or empty formatting); rephrase using inline Markdown'
