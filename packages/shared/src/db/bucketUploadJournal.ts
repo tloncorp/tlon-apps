@@ -13,8 +13,9 @@ export type BucketUploadCheckpoint = {
   cachePath?: string;
   grantExpiresAt?: string;
   cancelRequestId?: string;
+  retryAt?: number;
   // A transfer failure releases the reservation but keeps a retryable row.
-  afterCleanup?: 'failed' | 'interrupted';
+  keepForRetry?: boolean;
 };
 
 // A key per outstanding job keeps the cost of a grant independent of the
