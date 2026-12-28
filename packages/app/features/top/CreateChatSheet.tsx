@@ -459,6 +459,7 @@ export const CreateChatSheet = forwardRef(function CreateChatSheet(
     <>
       {triggerWithOnPress}
       <ActionSheet
+        title="Start a conversation"
         open={step === 'selectType'}
         onOpenChange={handleOpenChange}
         mode="dialog"
@@ -481,6 +482,7 @@ export const CreateChatSheet = forwardRef(function CreateChatSheet(
         onSubmitTitle={handleTitleSubmitted}
       />
       <ActionSheet
+        title={CHAT_TYPE_CONFIG.joinGroup.title}
         open={step === 'createJoinGroup'}
         onOpenChange={handleOpenChange}
         mode="dialog"
@@ -496,6 +498,7 @@ export const CreateChatSheet = forwardRef(function CreateChatSheet(
         </View>
       </ActionSheet>
       <ActionSheet
+        title={CHAT_TYPE_CONFIG[chatType].title}
         open={step === 'createDm' || step === 'createGroup'}
         onOpenChange={handleOpenChange}
         mode="dialog"

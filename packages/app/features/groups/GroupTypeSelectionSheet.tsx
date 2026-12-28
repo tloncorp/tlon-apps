@@ -1,7 +1,7 @@
 import { GroupTemplateId, groupTemplates } from '@tloncorp/shared';
 import { IconType, Text } from '@tloncorp/ui';
 import { useCallback, useState } from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, View as NativeView } from 'react-native';
 import Animated, {
   interpolateColor,
   useAnimatedStyle,
@@ -11,7 +11,6 @@ import Animated, {
 import { ScrollView, View, XStack, YStack, getTokens, useTheme } from 'tamagui';
 
 import { ActionSheet, ListItem, useIsWindowNarrow } from '../../ui';
-import { useSheetBottomInset } from '../../ui/hooks/useSheetBottomInset';
 
 export type GroupType = 'quick' | 'custom' | 'template';
 
@@ -29,14 +28,18 @@ const GroupTypeCard = ({
   onPress,
 }: GroupTypeCardProps) => {
   return (
-    <Pressable onPress={onPress} style={{ cursor: 'pointer' }}>
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={{ cursor: 'pointer' }}
+    >
       {({ pressed }) => (
         <YStack
           borderWidth={1}
           borderColor="$border"
           borderRadius="$l"
           padding="$2xl"
-          height={180}
+          minHeight={180}
           backgroundColor={pressed ? '$secondaryBackground' : '$background'}
           justifyContent="space-between"
         >
@@ -59,9 +62,15 @@ const GroupTypeCard = ({
               })}
             </XStack>
           </YStack>
-          <ListItem.MainContent flex={0}>
+          <ListItem.MainContent flex={0} height="auto" minHeight="$4xl">
             <ListItem.Title trimmed={false}>{title}</ListItem.Title>
-            <ListItem.Subtitle trimmed={false}>{subtitle}</ListItem.Subtitle>
+            <ListItem.Subtitle
+              trimmed={false}
+              color="$secondaryText"
+              numberOfLines={0}
+            >
+              {subtitle}
+            </ListItem.Subtitle>
           </ListItem.MainContent>
         </YStack>
       )}
@@ -88,6 +97,10 @@ const CarouselArrow = ({ direction, onPress }: CarouselArrowProps) => {
       ]}
     >
       <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          direction === 'left' ? 'Previous template' : 'Next template'
+        }
         onPress={(e) => {
           e.stopPropagation();
           onPress();
@@ -254,7 +267,7 @@ const TemplateCarousel = ({ onPress }: TemplateCarouselProps) => {
   const activeTemplate = groupTemplates[templateIndex];
 
   return (
-    <YStack
+    <NativeView
       onLayout={(event) => {
         setContainerWidth(event.nativeEvent.layout.width);
       }}
@@ -310,7 +323,7 @@ const TemplateCarousel = ({ onPress }: TemplateCarouselProps) => {
         total={groupTemplates.length}
         activeIndex={templateIndex}
       />
-    </YStack>
+    </NativeView>
   );
 };
 
@@ -323,32 +336,34 @@ export function GroupTypeSelectionSheet({
   onOpenChange: (open: boolean) => void;
   onSelectGroupType: (type: GroupType, templateId?: GroupTemplateId) => void;
 }) {
-  const bottom = useSheetBottomInset();
   const isWindowNarrow = useIsWindowNarrow();
 
   const content = (
-    <YStack flex={1} gap="$l" paddingBottom={bottom}>
+    <YStack flex={1} gap="$l">
       <ActionSheet.SimpleHeader
         title="Create a workspace"
+        subtitleLines={2}
         subtitle="Choose how you'd like to set up your workspace"
       />
-      <YStack gap="$m" paddingHorizontal="$xl">
-        <GroupTypeCard
-          icons={['ChannelTalk']}
-          title="Quick workspace"
-          subtitle="Start chatting right away with default settings"
-          onPress={() => onSelectGroupType('quick')}
-        />
-        <GroupTypeCard
-          icons={['ChannelTalk', 'ChannelGalleries', 'ChannelNotebooks']}
-          title="Basic workspace"
-          subtitle="Workspace with chat, gallery, and notebook channels"
-          onPress={() => onSelectGroupType('template', 'basic-group')}
-        />
-        <TemplateCarousel
-          onPress={(templateId) => onSelectGroupType('template', templateId)}
-        />
-      </YStack>
+      <ActionSheet.ScrollableContent>
+        <YStack gap="$m" paddingHorizontal="$xl">
+          <GroupTypeCard
+            icons={['ChannelTalk']}
+            title="Quick workspace"
+            subtitle="Start chatting right away with default settings"
+            onPress={() => onSelectGroupType('quick')}
+          />
+          <GroupTypeCard
+            icons={['ChannelTalk', 'ChannelGalleries', 'ChannelNotebooks']}
+            title="Basic workspace"
+            subtitle="Workspace with chat, gallery, and notebook channels"
+            onPress={() => onSelectGroupType('template', 'basic-group')}
+          />
+          <TemplateCarousel
+            onPress={(templateId) => onSelectGroupType('template', templateId)}
+          />
+        </YStack>
+      </ActionSheet.ScrollableContent>
     </YStack>
   );
 
@@ -358,6 +373,7 @@ export function GroupTypeSelectionSheet({
         open={open}
         onOpenChange={onOpenChange}
         mode="dialog"
+        title="Create a workspace"
         closeButton
         dialogContentProps={{ width: 600 }}
       >

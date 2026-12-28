@@ -47,6 +47,7 @@ import {
 import { BottomSheetWrapperProps } from './BottomSheetWrapper.types';
 import { ExpoUISheet } from './ExpoUISheet';
 import { ListItem } from './ListItem';
+import { labelPopover, useDialogFocus } from './useDialogFocus';
 
 type Accent = 'positive' | 'negative' | 'neutral' | 'disabled';
 
@@ -217,6 +218,7 @@ const ActionSheetComponent = ({
     >
 >) => {
   const mode = useAdaptiveMode(forcedMode);
+  const dialogFocus = useDialogFocus();
   const isInsideSheet = useContext(ActionSheetContext).isInsideSheet;
   const nativePresentation =
     Platform.OS !== 'web' &&
@@ -249,7 +251,7 @@ const ActionSheetComponent = ({
   // listen for escape key to close the sheet
   // this is helpful for e2e tests
   useEffect(() => {
-    if (Platform.OS === 'web') {
+    if (Platform.OS === 'web' && mode !== 'dialog') {
       const handleEscape = (event: KeyboardEvent) => {
         if (event.key === 'Escape') {
           onOpenChange(false);
@@ -264,7 +266,7 @@ const ActionSheetComponent = ({
         window.removeEventListener('keydown', handleEscape);
       };
     }
-  }, [onOpenChange, open]);
+  }, [mode, onOpenChange, open]);
 
   if (!hasOpened.current && open) {
     hasOpened.current = true;
@@ -285,6 +287,7 @@ const ActionSheetComponent = ({
         {trigger ? <Popover.Trigger asChild>{trigger}</Popover.Trigger> : null}
         <Popover.Content
           {...desktopFlyoutContentProps}
+          ref={labelPopover(title ?? 'Actions')}
           maxHeight={popoverMaxHeight}
         >
           <ScrollView
@@ -304,16 +307,15 @@ const ActionSheetComponent = ({
   if (mode === 'dialog') {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <Dialog.Portal>
-          <VisuallyHidden>
-            <Dialog.Title>{title}</Dialog.Title>
-          </VisuallyHidden>
+        <Dialog.Portal render="div" aria-modal={undefined}>
           <Dialog.Overlay
             backgroundColor="$darkOverlay"
             key="overlay"
             opacity={0.5}
           />
           <Dialog.Content
+            {...dialogFocus}
+            aria-describedby={undefined}
             borderWidth={1}
             borderColor="$border"
             borderRadius={'$2xl'}
@@ -328,6 +330,9 @@ const ActionSheetComponent = ({
             overflow="hidden"
             {...dialogContentProps}
           >
+            <VisuallyHidden>
+              <Dialog.Title aria-label={title ?? 'Actions'} />
+            </VisuallyHidden>
             {closeButton && (
               <XStack
                 justifyContent="center"
@@ -340,8 +345,14 @@ const ActionSheetComponent = ({
                 zIndex={1}
                 cursor="pointer"
               >
-                <Dialog.Close asChild>
-                  <Icon type="Close" size="$m" tabIndex={-1} />
+                <Dialog.Close
+                  aria-label="Close"
+                  padding={0}
+                  backgroundColor="transparent"
+                  borderWidth={0}
+                  cursor="pointer"
+                >
+                  <Icon type="Close" size="$m" />
                 </Dialog.Close>
               </XStack>
             )}
@@ -828,6 +839,7 @@ const ActionSheetAction = ActionSheetActionFrame.styleable<{
       testID={testID}
       accessible
       accessibilityRole="button"
+      disabled={accent === 'disabled' || action.disabled || !action.action}
       accessibilityLabel={action.title}
     >
       <ActionSheetActionFrame
@@ -899,11 +911,13 @@ const ActionSheetActionIcon = styled(Icon, {
 export const SimpleActionSheetHeader = ({
   title,
   subtitle,
+  subtitleLines = 1,
   icon,
   alignWithAvatars = false,
 }: {
   title?: string | null;
   subtitle?: string;
+  subtitleLines?: number;
   icon?: ReactElement;
   /**
    * Starts a title that has no icon where an icon would start, for a sheet
@@ -916,10 +930,18 @@ export const SimpleActionSheetHeader = ({
     <ActionSheet.Header leadingIcon={!!icon || alignWithAvatars}>
       {icon ? icon : null}
       <ListItem.MainContent
+        height={subtitleLines > 1 ? 'auto' : undefined}
         alignItems={isWindowNarrow ? 'flex-start' : 'center'}
       >
         <ListItem.Title>{title}</ListItem.Title>
-        {subtitle ? <ListItem.Subtitle>{subtitle}</ListItem.Subtitle> : null}
+        {subtitle ? (
+          <ListItem.Subtitle
+            color="$secondaryText"
+            numberOfLines={subtitleLines}
+          >
+            {subtitle}
+          </ListItem.Subtitle>
+        ) : null}
       </ListItem.MainContent>
     </ActionSheet.Header>
   );
@@ -949,6 +971,7 @@ export const SimpleActionSheet = ({
       open={open}
       onOpenChange={onOpenChange}
       modal={modal}
+      title={title}
       compact={!title && !subtitle}
     >
       {title || subtitle ? (
