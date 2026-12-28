@@ -12,7 +12,7 @@ import {
   useIsWindowNarrow,
 } from '@tloncorp/ui';
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
-import { View, XStack, YStack, getTokenValue } from 'tamagui';
+import { View, XStack, YStack, getTokenValue, isWeb } from 'tamagui';
 
 import { useContact, useCurrentUserId } from '../contexts/appDataContext';
 import { useGroups } from '../contexts/groups';
@@ -23,6 +23,7 @@ import { avatarColorPresets, useImageInput } from './Form';
 import { GroupSelectorSheet } from './GroupSelectorSheet';
 import { IconEditor, editorAvatar, imageMenuItems } from './IconEditor';
 import { ListItem } from './ListItem';
+import { handleSelectionKey } from './selectionKeys';
 import {
   SETTINGS_LIST_COLUMN_WIDTH,
   type SettingsRowModel,
@@ -502,6 +503,10 @@ function AvatarColorDots({
   onChange: (color: string) => void;
   hasPhoto: boolean;
 }) {
+  // Older profiles can have a custom color outside the current presets.
+  const hasPreset = avatarColorPresets.some(
+    ([, token]) => getTokenValue(token, 'color') === value
+  );
   return (
     <YStack alignItems="center" gap="$s">
       <Text size="$label/s" color="$secondaryText">
@@ -512,6 +517,9 @@ function AvatarColorDots({
       {/* Close enough for all ten to fit one line on a 360-point phone. */}
       <XStack
         justifyContent="center"
+        role="radiogroup"
+        aria-label="Avatar color"
+        onKeyDown={isWeb ? handleSelectionKey : undefined}
         gap={dotGap}
         flexWrap="wrap"
         opacity={hasPhoto ? 0.4 : 1}
@@ -519,6 +527,7 @@ function AvatarColorDots({
         <ColorDot
           name="default"
           selected={!value}
+          tabStop={!hasPreset}
           onPress={() => onChange('')}
           testID="ProfileColorSwatch-default"
         >
@@ -572,12 +581,14 @@ function AvatarColorDots({
 function ColorDot({
   name,
   selected,
+  tabStop = selected,
   onPress,
   testID,
   children,
 }: {
   name: string;
   selected: boolean;
+  tabStop?: boolean;
   onPress: () => void;
   testID: string;
   children: ReactNode;
@@ -587,6 +598,7 @@ function ColorDot({
       onPress={onPress}
       testID={testID}
       accessibilityRole="radio"
+      tabIndex={isWeb ? (tabStop ? 0 : -1) : undefined}
       accessibilityState={{ checked: selected }}
       accessibilityLabel={`Profile avatar color ${name}`}
     >

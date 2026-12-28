@@ -158,7 +158,28 @@ export const useNotificationPermissions = (): domain.NotifPerms => {
   };
 };
 
+// Unregister this device only. Removing the ship's notify provider would
+// turn pushes off on its other devices too. FCM deletion can need the
+// network, so the next registration waits for it, never logout itself.
+let tokenReset = Promise.resolve();
+let pendingToken: Promise<Notifications.DevicePushToken> | undefined;
+
+export function unregisterNotificationToken() {
+  if (domain.getConstants().AUTOMATED_TEST) return;
+  // Expo shares a pending device-token request with subsequent callers.
+  // The caller reports any failure. Wait for settlement even on rejection.
+  tokenReset = Promise.allSettled([tokenReset, pendingToken])
+    .then(() => Notifications.unregisterForNotificationsAsync())
+    .catch((error) => {
+      logger.trackError(AnalyticsEvent.ErrorNotificationService, {
+        context: 'Failed to unregister notifications on logout',
+        error,
+      });
+    });
+}
+
 export const requestNotificationToken = async () => {
+  const registration = tokenReset;
   const isGranted = await requestNotificationPermissionsIfNeeded();
   const env = domain.getConstants();
 
@@ -176,10 +197,17 @@ export const requestNotificationToken = async () => {
     return undefined;
   }
 
-  // Get device push token
-  const { data: token } = await Notifications.getDevicePushTokenAsync();
-  console.debug('Received push notifications token:', token);
-  return token as string;
+  await registration;
+  if (registration !== tokenReset) return undefined;
+  const request = Notifications.getDevicePushTokenAsync();
+  pendingToken = request;
+  try {
+    const { data: token } = await request;
+    // A logout may have happened while the OS was obtaining the token.
+    return registration === tokenReset ? (token as string) : undefined;
+  } finally {
+    if (request === pendingToken) pendingToken = undefined;
+  }
 };
 
 export const connectNotifications = async () => {

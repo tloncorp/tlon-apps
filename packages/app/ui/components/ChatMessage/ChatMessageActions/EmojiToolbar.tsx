@@ -117,6 +117,7 @@ export function EmojiToolbar({
           testID="EmojiToolbarButton-last"
         />
         <Pressable
+          accessibilityLabel="More reactions"
           testID="EmojiToolbarButton-more"
           padding="$xs"
           onPress={handleSheetOpen}
@@ -157,6 +158,10 @@ function EmojiToolbarButton({
           ? '$positiveBackground'
           : undefined
       }
+      accessibilityLabel={`React with ${native}`}
+      accessibilityState={{
+        selected: details.self.didReact && details.self.value === native,
+      }}
       onPress={() => handlePress(shortCode)}
       testID={testID}
     >

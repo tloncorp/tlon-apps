@@ -71,12 +71,16 @@ const RATING_OPTIONS: ToggleGroupInputOption<BotReplyFeedbackRating>[] = [
 export function BotFeedbackSheet({
   open,
   rating,
+  changingRating,
+  ratingFailed,
   onOpenChange,
   onRatingChange,
   onSubmit,
 }: {
   open: boolean;
   rating: BotReplyFeedbackRating;
+  changingRating: boolean;
+  ratingFailed: boolean;
   onOpenChange: (open: boolean) => void;
   onRatingChange: (rating: BotReplyFeedbackRating) => Promise<void>;
   onSubmit: (categories: string[], details: string) => Promise<void>;
@@ -85,7 +89,6 @@ export function BotFeedbackSheet({
   const [categories, setCategories] = useState<string[]>([]);
   const [details, setDetails] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [changingRating, setChangingRating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -94,7 +97,7 @@ export function BotFeedbackSheet({
       setDetails('');
       setError(null);
     }
-  }, [open, rating]);
+  }, [open]);
 
   const toggleCategory = (category: string) => {
     setCategories((current) =>
@@ -104,20 +107,19 @@ export function BotFeedbackSheet({
     );
   };
 
-  const handleRatingChange = async (next: BotReplyFeedbackRating) => {
-    if (next === rating || changingRating) return;
-    setChangingRating(true);
+  const handleRatingChange = (next: BotReplyFeedbackRating) => {
+    if (next === rating || changingRating || submitting) return;
+    setCategories([]);
     setError(null);
-    try {
-      await onRatingChange(next);
-    } catch {
-      setError('Feedback could not be updated. Please try again.');
-    } finally {
-      setChangingRating(false);
-    }
+    void onRatingChange(next);
   };
 
   const handleSubmit = async () => {
+    if (changingRating || submitting) return;
+    if (ratingFailed) {
+      await onRatingChange(rating);
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -145,11 +147,11 @@ export function BotFeedbackSheet({
     <Button
       preset="primary"
       size={isWindowNarrow ? 'medium' : 'small'}
-      label="Send feedback"
+      label={ratingFailed ? 'Retry rating' : 'Send feedback'}
       centered
       width={isWindowNarrow ? '100%' : 'auto'}
       minWidth={isWindowNarrow ? undefined : 128}
-      disabled={submitting}
+      disabled={changingRating || submitting}
       onPress={handleSubmit}
       testID="BotFeedbackDone"
     />
@@ -202,7 +204,7 @@ export function BotFeedbackSheet({
             options={RATING_OPTIONS}
             value={rating}
             disabled={changingRating || submitting}
-            onChange={(nextRating) => void handleRatingChange(nextRating)}
+            onChange={handleRatingChange}
           />
 
           <XStack
@@ -271,6 +273,7 @@ export function BotFeedbackSheet({
             value={details}
             onChangeText={setDetails}
             maxLength={4_000}
+            accessibilityLabel="Share details (optional)"
             placeholder="Share details (optional)"
             frameStyle={{
               minHeight: isWindowNarrow ? 88 : 96,
@@ -279,9 +282,11 @@ export function BotFeedbackSheet({
             testID="BotFeedbackDetails"
           />
 
-          {error ? (
-            <Text size="$label/s" color="$negativeActionText">
-              {error}
+          {ratingFailed || error ? (
+            <Text role="alert" size="$label/s" color="$negativeActionText">
+              {ratingFailed
+                ? 'Your rating couldn’t be saved. Please try again.'
+                : error}
             </Text>
           ) : null}
 

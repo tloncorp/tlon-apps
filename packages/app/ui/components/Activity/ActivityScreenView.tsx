@@ -242,11 +242,21 @@ export function ActivityScreenView({
     events.length,
   ]);
 
+  // With most of a page hidden, there may be no list to scroll. Continue
+  // from the unfiltered cursor until the visible tab can paginate normally.
+  const shortPage = events.length <= 10;
+  const { canFillFilteredPage, fetchMoreActivity } = currentFetcher;
+  useEffect(() => {
+    if (isFocused && shortPage && canFillFilteredPage) {
+      fetchMoreActivity();
+    }
+  }, [isFocused, shortPage, canFillFilteredPage, fetchMoreActivity]);
+
   const handleEndReached = useCallback(() => {
-    if (events.length > 10 && currentFetcher.canFetchMoreActivity) {
+    if (!shortPage && currentFetcher.canFetchMoreActivity) {
       currentFetcher.fetchMoreActivity();
     }
-  }, [currentFetcher, events.length]);
+  }, [currentFetcher, shortPage]);
 
   const [refreshing, setRefreshing] = React.useState(false);
   const onRefresh = React.useCallback(async () => {

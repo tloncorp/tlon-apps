@@ -65,7 +65,11 @@ export const SetTelemetryScreen = (_: Props) => {
           <SizableText color="$primaryText">
             Enable anonymous usage stats
           </SizableText>
-          <Switch value={isEnabled} onValueChange={setIsEnabled} />
+          <Switch
+            accessibilityLabel="Enable anonymous usage stats"
+            value={isEnabled}
+            onValueChange={setIsEnabled}
+          />
         </XStack>
       </YStack>
     </View>

@@ -52,10 +52,6 @@ export const TlonLoginScreen = ({ navigation, route }: Props) => {
   const signupContext = useSignupContext();
   const recaptcha = useRecaptcha();
 
-  const handlePressEmailSignup = useCallback(() => {
-    setOtpMethod((curr) => (curr === 'phone' ? 'email' : 'phone'));
-  }, []);
-
   const handlePressEula = useCallback(() => {
     navigation.navigate('EULA');
   }, [navigation]);
@@ -85,95 +81,88 @@ export const TlonLoginScreen = ({ navigation, route }: Props) => {
     control: emailForm.control,
   });
 
+  const toggleLoginMethod = useCallback(() => {
+    if (isSubmitting) {
+      return;
+    }
+    setRemoteError(undefined);
+    phoneForm.reset();
+    emailForm.reset();
+    setOtpMethod((method) => (method === 'phone' ? 'email' : 'phone'));
+  }, [emailForm, isSubmitting, phoneForm]);
+
   const onSubmit = useCallback(async () => {
+    if (isSubmitting) {
+      return;
+    }
+    setRemoteError(undefined);
     setIsSubmitting(true);
     try {
-      const recaptchaToken = await recaptcha.getToken();
-      if (!recaptchaToken) {
-        setRemoteError(
-          `We're having trouble confirming you're human. (reCAPTCHA)`
-        );
-        return;
-      }
-
-      if (otpMethod === 'phone') {
-        await phoneForm.handleSubmit(async ({ phoneNumber }) => {
-          try {
-            await hostingApi.requestLoginOtp({
-              phoneNumber,
-              recaptchaToken,
-              platform: selectRecaptchaPlatform(),
-            });
-          } catch (err) {
-            if (err instanceof HostingError) {
-              if (err.details.status === 429) {
-                // Rate limited, must have received one recently so proceed
-              }
-              if (err.details.status === 404) {
-                setRemoteError(
-                  `There's no phone number associated with this account.`
-                );
-                return;
-              }
-            }
-            setRemoteError('Something went wrong. Please try again.');
-            return;
-          }
-
-          logger.trackEvent('Initiated login', { type: 'phone', phoneNumber });
-          navigation.navigate('CheckOTP', {
-            mode: 'login',
-            otpMethod: 'phone',
-            phoneNumber,
-          });
-        })();
-      } else {
-        await emailForm.handleSubmit(async ({ email }) => {
-          try {
-            await hostingApi.requestLoginOtp({
-              email,
-              recaptchaToken,
-              platform: selectRecaptchaPlatform(),
-            });
-          } catch (err) {
-            if (err instanceof HostingError) {
-              if (err.details.status === 429) {
-                // Rate limited, must have received one recently so proceed
-              }
-              if (err.details.status === 404) {
-                setRemoteError(
-                  'There is no account associated with this email.'
-                );
-                return;
-              }
-            }
-            setRemoteError('Something went wrong. Please try again.');
-            return;
-          }
-          logger.trackEvent('Initiated login', { type: 'email', email });
-          navigation.navigate('CheckOTP', {
-            mode: 'login',
-            otpMethod: 'email',
-            email,
-          });
-        })();
-      }
-    } catch (err) {
-      if (err instanceof HostingError) {
-        if (err.details.status === 404) {
+      const requestCode = async (
+        destination: PhoneFormData | EmailFormData
+      ) => {
+        const recaptchaToken = await recaptcha.getToken();
+        if (!recaptchaToken) {
           setRemoteError(
-            `Cannot log in. Are you sure you signed up with this ${otpMethod === 'phone' ? 'phone number' : 'email'}?`
+            `We're having trouble confirming you're human. (reCAPTCHA)`
           );
           return;
         }
+
+        let useRecentCode = false;
+        try {
+          await hostingApi.requestLoginOtp({
+            ...destination,
+            recaptchaToken,
+            platform: selectRecaptchaPlatform(),
+          });
+        } catch (err) {
+          if (!(err instanceof HostingError) || err.details.status !== 429) {
+            throw err;
+          }
+          // Tlon won't send another code yet, but the previous one may still work.
+          useRecentCode = true;
+        }
+
+        logger.trackEvent('Initiated login', {
+          type: otpMethod,
+          ...destination,
+        });
+        navigation.navigate('CheckOTP', {
+          mode: 'login',
+          otpMethod,
+          ...destination,
+          useRecentCode,
+        });
+      };
+      if (otpMethod === 'phone') {
+        await phoneForm.handleSubmit(requestCode)();
       } else {
-        logger.trackError('Error initializing Tlon login', err);
+        await emailForm.handleSubmit(requestCode)();
       }
+    } catch (err) {
+      if (err instanceof HostingError && err.details.status === 404) {
+        setRemoteError(
+          otpMethod === 'phone'
+            ? `There's no phone number associated with this account.`
+            : 'There is no account associated with this email.'
+        );
+        return;
+      }
+      logger.trackError('Error initializing Tlon login', err);
       setRemoteError('Something went wrong. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
-  }, [emailForm, hostingApi, otpMethod, navigation, phoneForm, recaptcha]);
+  }, [
+    emailForm,
+    hostingApi,
+    isSubmitting,
+    otpMethod,
+    navigation,
+    phoneForm,
+    recaptcha,
+  ]);
 
   const goBack = useCallback(() => {
     signupContext.clear();
@@ -195,7 +184,11 @@ export const TlonLoginScreen = ({ navigation, route }: Props) => {
               Enter the {otpMethod === 'phone' ? 'phone number' : 'email'}{' '}
               associated with your Sato account.
             </TlonText.Text>
-            <TlonText.Text size="$body" color="$negativeActionText">
+            <TlonText.Text
+              size="$body"
+              color="$negativeActionText"
+              role="alert"
+            >
               {remoteError}
             </TlonText.Text>
           </OnboardingTextBlock>
@@ -215,6 +208,7 @@ export const TlonLoginScreen = ({ navigation, route }: Props) => {
                 render={({ field: { onChange, onBlur, value } }) => (
                   <Field label="Email" error={emailErrors.email?.message}>
                     <TextInput
+                      accessibilityLabel="Email"
                       placeholder="Email Address"
                       onBlur={() => {
                         onBlur();
@@ -298,7 +292,9 @@ export const TlonLoginScreen = ({ navigation, route }: Props) => {
                 </Pressable>
                 <TlonText.Text
                   color="$secondaryText"
-                  onPress={handlePressEmailSignup}
+                  onPress={toggleLoginMethod}
+                  disabled={isSubmitting}
+                  accessibilityRole="button"
                   marginTop="$xl"
                   textDecorationLine="underline"
                   textDecorationDistance={10}
@@ -312,7 +308,9 @@ export const TlonLoginScreen = ({ navigation, route }: Props) => {
                 size="$label/s"
                 color="$secondaryText"
                 textAlign="center"
-                onPress={handlePressEmailSignup}
+                onPress={toggleLoginMethod}
+                disabled={isSubmitting}
+                accessibilityRole="button"
                 marginTop="$xl"
                 textDecorationLine="underline"
                 textDecorationDistance={10}

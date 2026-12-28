@@ -437,6 +437,8 @@ function BareChatInput(
     });
   }, [clearDraft, getDraft]);
   const hasAutoFocused = useRef(false);
+  const lastAutoFocusedChannelId = useRef<string | undefined>(channelId);
+  const lastAutoFocusedEditId = useRef<string | undefined>(undefined);
   const [needsHeightAdjustmentAfterLoad, setNeedsHeightAdjustmentAfterLoad] =
     useState(false);
 
@@ -1101,8 +1103,29 @@ function BareChatInput(
   }, [submit, editingPost, disableSend]);
 
   useEffect(() => {
-    if (shouldBlur || !shouldAutoFocus || hasAutoFocused.current) return;
-    if (!isWeb || editingPost) {
+    if (lastAutoFocusedChannelId.current !== channelId) {
+      lastAutoFocusedChannelId.current = channelId;
+      hasAutoFocused.current = false;
+      lastAutoFocusedEditId.current = undefined;
+    }
+    if (!editingPost) {
+      lastAutoFocusedEditId.current = undefined;
+    }
+    if (!shouldAutoFocus) {
+      hasAutoFocused.current = false;
+      lastAutoFocusedEditId.current = undefined;
+      return;
+    }
+    if (shouldBlur) return;
+    if (editingPost) {
+      if (lastAutoFocusedEditId.current === editingPost.id) return;
+      lastAutoFocusedEditId.current = editingPost.id;
+      hasAutoFocused.current = true;
+      inputRef.current?.focus();
+      return;
+    }
+    if (hasAutoFocused.current) return;
+    if (!isWeb) {
       hasAutoFocused.current = true;
       inputRef.current?.focus();
       return;
@@ -1122,7 +1145,10 @@ function BareChatInput(
     };
     const focus = () => {
       cancel();
-      if (document.activeElement === previous) inputRef.current?.focus();
+      const active = document.activeElement;
+      if (!active || active === document.body || active === previous) {
+        inputRef.current?.focus();
+      }
     };
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(focus);
@@ -1143,7 +1169,7 @@ function BareChatInput(
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('pointerdown', cancel, true);
     return cleanup;
-  }, [shouldBlur, shouldAutoFocus, editingPost]);
+  }, [channelId, shouldBlur, shouldAutoFocus, editingPost]);
 
   // Blur input when needed
   useEffect(() => {
@@ -1345,6 +1371,7 @@ function BareChatInput(
     () => ({
       exitFullscreen: () => {},
       startDraft: () => void reloadDraft(),
+      focusInput: () => inputRef.current?.focus(),
     }),
     [reloadDraft]
   );

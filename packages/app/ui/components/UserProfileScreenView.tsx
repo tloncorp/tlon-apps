@@ -703,7 +703,7 @@ export function BioDisplay({
   bio,
   ...rest
 }: { bio: string } & Omit<TextCardProps, 'title' | 'text'>) {
-  return <TextCard title="About" text={bio} {...rest} />;
+  return <TextCard title="About" text={bio} linkify {...rest} />;
 }
 
 export function StatusDisplay({

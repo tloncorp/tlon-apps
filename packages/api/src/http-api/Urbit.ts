@@ -36,6 +36,10 @@ const SPIN_RESPONSE_TIMEOUT_MS = 25000;
 const isBrowser =
   typeof window !== 'undefined' && typeof window.document !== 'undefined';
 
+function isPokeBodyTooLarge(body: string) {
+  return body.length > 512 * 1024;
+}
+
 /**
  * A thread response began, but its successful response body could not be read.
  * Consumers may safely treat this as a lost response only because the server
@@ -113,6 +117,7 @@ export class Urbit {
    * SSE Client is null for now; we don't want to start polling until it the channel exists
    */
   private sseClientInitialized: boolean = false;
+  private openingPut?: Promise<void>;
 
   /**
    * Cookie gets set when we log in.
@@ -615,17 +620,33 @@ export class Urbit {
           }
           if (!(error instanceof FatalError)) {
             const context: any = {};
-            if (error instanceof SSEBadResponseError) {
-              if (error.status === 500) {
-                this.seamlessReset();
-                return;
-              }
-              context.message = error.message;
-              context.requestStatus = error.status;
+            const status =
+              error instanceof SSEBadResponseError ? error.status : undefined;
+            if (status === 500) {
+              this.seamlessReset();
+              return;
             }
+            if (status !== undefined) context.requestStatus = status;
             context.message = error.message;
             this.emit('status-update', { status: 'reconnecting', context });
-            return Math.min(5000, Math.pow(2, this.errorCount - 1) * 750);
+            const retryDelay = Math.min(
+              5000,
+              Math.pow(2, this.errorCount - 1) * 750
+            );
+            if (status !== 406) return retryDelay;
+
+            // Eyre fixed this channel to another format. Replace it once
+            // immediately, then back off if fresh channels also fail.
+            if (signal.aborted) return;
+            if (this.errorCount === 1) {
+              this.seamlessReset();
+              return;
+            }
+            const timer = setTimeout(() => this.seamlessReset(), retryDelay);
+            signal.addEventListener('abort', () => clearTimeout(timer), {
+              once: true,
+            });
+            return;
           }
           this.emit('status-update', { status: 'errored' });
           throw error;
@@ -666,6 +687,7 @@ export class Urbit {
     // callers handle the rotation
     this.sseAbort.abort();
     this.sseAbort = new AbortController();
+    this.openingPut = undefined;
     this.uid = `${Math.floor(Date.now() / 1000)}-${hexString(6)}`;
     this.emit('seamless-reset', { uid: this.uid });
     this.emit('status-update', { status: 'initial' });
@@ -744,6 +766,17 @@ export class Urbit {
     const body = jamToUw(dejs.list([noun]));
     this.validatePokeBodySize(body);
 
+    // Eyre fixes the stream format on the first PUT. Let the JSON watch
+    // land before its JAM query, or open with an empty JSON batch if the
+    // noun is the first operation on this channel.
+    if (!this.sseClientInitialized) {
+      const channel = this.sseAbort.signal;
+      await (this.openingPut ?? this.sendJSONtoChannel());
+      if (channel.aborted)
+        throw new ReapError('Channel rotated before noun PUT');
+      if (signal?.aborted) throw signal.reason ?? new Error('Request aborted');
+    }
+
     const channelSignal = this.channelAbort.signal;
     const requestAbort = signal ? new AbortController() : undefined;
     const abort = () => requestAbort?.abort();
@@ -767,25 +800,13 @@ export class Urbit {
         );
         throw new ChannelPutError(response.status, response.statusText);
       }
-      if (!this.sseClientInitialized) {
-        if (this.verbose) {
-          console.log('initializing event source');
-        }
-        await Promise.all([this.getOurName(), this.getShipName()]);
-
-        if (this.our !== this.nodeId) {
-          throw new AuthError('invalid session');
-        }
-
-        await this.eventSource();
-      }
     } finally {
       signal?.removeEventListener('abort', abort);
       channelSignal.removeEventListener('abort', abort);
     }
   }
 
-  private async sendJSONtoChannel(...json: (Message | Ack)[]): Promise<void> {
+  private async putJSON(json: (Message | Ack)[]): Promise<void> {
     const body = JSON.stringify(json);
     this.validatePokeBodySize(body);
 
@@ -799,11 +820,22 @@ export class Urbit {
     if (!response.ok) {
       throw new ChannelPutError(response.status, response.statusText);
     }
-    if (!this.sseClientInitialized) {
+  }
+
+  private async sendJSONtoChannel(...json: (Message | Ack)[]): Promise<void> {
+    const channel = this.sseAbort.signal;
+    const put = this.putJSON(json);
+    if (this.sseClientInitialized) return put;
+
+    this.openingPut = put;
+    try {
+      await put;
+      if (channel.aborted || this.sseClientInitialized) return;
       if (this.verbose) {
         console.log('initializing event source');
       }
       await Promise.all([this.getOurName(), this.getShipName()]);
+      if (channel.aborted) return;
 
       if (this.our !== this.nodeId) {
         console.log('our name does not match ship name');
@@ -814,6 +846,8 @@ export class Urbit {
       }
 
       await this.eventSource();
+    } finally {
+      if (this.openingPut === put) this.openingPut = undefined;
     }
   }
 
@@ -823,7 +857,7 @@ export class Urbit {
    * @param body The body to validate.
    */
   validatePokeBodySize(body: string) {
-    if (body.length / 1024 > 512) {
+    if (isPokeBodyTooLarge(body)) {
       logger.trackError('Body too large to send to channel');
       throw new Error('Body too large to send to channel');
     }
@@ -960,6 +994,20 @@ export class Urbit {
     });
   }
 
+  private pokeMessage(params: PokeInterface<unknown>, id: number): Message {
+    const { app, mark, json, ship } = {
+      ship: desig(this.nodeId ?? ''),
+      ...params,
+    };
+    return { id, action: 'poke', ship, app, mark, json };
+  }
+
+  // A composer can check the next request without consuming its event ID.
+  isPokeTooLarge(params: PokeInterface<unknown>) {
+    const message = this.pokeMessage(params, this.lastEventId + 1);
+    return isPokeBodyTooLarge(JSON.stringify([message]));
+  }
+
   /**
    * Pokes a ship with data.
    *
@@ -968,10 +1016,9 @@ export class Urbit {
    * @param json The data to send
    */
   async poke<T>(params: PokeInterface<T>): Promise<number> {
-    const { app, mark, json, ship, signal, onSuccess, onError } = {
+    const { signal, onSuccess, onError } = {
       onSuccess: () => {},
       onError: () => {},
-      ship: desig(this.nodeId ?? ''),
       ...params,
     };
     if (signal?.aborted) throw signal.reason ?? new Error('Request aborted');
@@ -980,14 +1027,7 @@ export class Urbit {
       this.emit('status-update', { status: 'opening' });
     }
 
-    const message: Message = {
-      id: this.getEventId(),
-      action: 'poke',
-      ship,
-      app,
-      mark,
-      json,
-    };
+    const message = this.pokeMessage(params, this.getEventId());
 
     return new Promise((resolve, reject) => {
       const cleanup = () => {
@@ -1149,6 +1189,7 @@ export class Urbit {
     this.channelAbort = new AbortController();
     this.sseAbort.abort();
     this.sseAbort = new AbortController();
+    this.openingPut = undefined;
     const body = JSON.stringify([
       {
         id: this.getEventId(),

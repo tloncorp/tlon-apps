@@ -21,8 +21,10 @@ import {
 } from './bot/helpers';
 import {
   useBotGroupMembership,
+  useHarnessChannelPolicy,
   useBotSettingsQueries,
 } from './bot/useBotSettingsData';
+import { harnessChannelLabel } from './bot/harnessChannels';
 import {
   useBotSettingsDraft,
   useSyncBotSettingsDraft,
@@ -50,6 +52,7 @@ const ruleChanged = (
 
 export function BotChannelRulesScreen(props: Props) {
   const queries = useBotSettingsQueries();
+  const harness = useHarnessChannelPolicy(queries);
   // Sync the draft from the server before editing so reaching this screen
   // directly (cold launch / deep link) doesn't start from an empty draft and
   // wipe existing chat settings on save. Gate edits on `initialized`.
@@ -293,11 +296,15 @@ export function BotChannelRulesScreen(props: Props) {
 
     const filterSection: SettingsSectionModel = {
       key: 'filter',
-      footer: joinError ?? undefined,
+      footer:
+        joinError ??
+        (typeof harness === 'object' && harness?.enabled
+          ? 'Default channels follow your bot’s reply setting. Sato can still respond to you in some channels, even without a mention.'
+          : undefined),
       rows: [
         {
           key: 'enabled-only',
-          title: 'Enabled only',
+          title: harness ? 'Active rules only' : 'Enabled only',
           toggle: { value: enabledOnly, onValueChange: setEnabledOnly },
         },
       ],
@@ -308,12 +315,16 @@ export function BotChannelRulesScreen(props: Props) {
           {
             key: 'disable-everywhere',
             footer: canUndoDisableEverywhere
-              ? 'Restore the channels that were previously enabled.'
-              : allChannelsDisabled
-                ? 'No channels are enabled.'
-                : `Turn off ${enabledChannelCount} enabled ${
-                    enabledChannelCount === 1 ? 'channel' : 'channels'
-                  }.`,
+              ? harness
+                ? 'Restore the previous channel rules.'
+                : 'Restore the channels that were previously enabled.'
+              : harness
+                ? 'Channels using the default will stay unchanged.'
+                : allChannelsDisabled
+                  ? 'No channels are enabled.'
+                  : `Turn off ${enabledChannelCount} enabled ${
+                      enabledChannelCount === 1 ? 'channel' : 'channels'
+                    }.`,
             rows: [
               canUndoDisableEverywhere
                 ? {
@@ -324,7 +335,9 @@ export function BotChannelRulesScreen(props: Props) {
                   }
                 : {
                     key: 'disable-all',
-                    title: 'Disable all channels',
+                    title: harness
+                      ? 'Turn off active rules'
+                      : 'Disable all channels',
                     destructive: true,
                     disabled: allChannelsDisabled,
                     onPress: handleDisableEverywhereToggle,
@@ -348,7 +361,9 @@ export function BotChannelRulesScreen(props: Props) {
                   groups.length === 0
                     ? 'No channels found on this node yet.'
                     : enabledOnly
-                      ? 'No enabled channels.'
+                      ? harness
+                        ? 'No active rules.'
+                        : 'No enabled channels.'
                       : 'No channels match.'
                 ),
           ],
@@ -433,17 +448,25 @@ export function BotChannelRulesScreen(props: Props) {
             ? 'Basic'
             : providerLabel(rule.modelOverrideProvider)
           : 'Default';
+        const access =
+          modelLabel === 'Default'
+            ? accessLabel
+            : `${accessLabel} · ${modelLabel}`;
+        const response =
+          harness &&
+          harnessChannelLabel(
+            harness,
+            channel.key,
+            Boolean(rule),
+            Boolean(baselineDrafts[channel.key]),
+            isUnknownGroup ? 'unknown' : membership
+          );
         groupRows.push({
           key: channel.key,
           title: channel.label,
-          subtitle: channel.key,
-          value: !rule
-            ? 'Off'
-            : isDeparted
-              ? 'Paused'
-              : modelLabel === 'Default'
-                ? accessLabel
-                : `${accessLabel} · ${modelLabel}`,
+          subtitle:
+            response && rule ? `${channel.key} · ${access}` : channel.key,
+          value: response ?? (!rule ? 'Off' : isDeparted ? 'Paused' : access),
           pending: ruleChanged(rule, baselineDrafts[channel.key]),
           // Only block navigation when membership is truly unknown. A group
           // already resolved as a member stays editable even while the moon
@@ -462,9 +485,10 @@ export function BotChannelRulesScreen(props: Props) {
       return {
         key: groupKey,
         title: groupLabel,
-        footer: isGroupMember
-          ? `${path} · ${enabledCount}/${group.channels.length} enabled`
-          : path,
+        footer:
+          isGroupMember && !harness
+            ? `${path} · ${enabledCount}/${group.channels.length} enabled`
+            : path,
         rows: groupRows,
       };
     });
@@ -483,6 +507,7 @@ export function BotChannelRulesScreen(props: Props) {
     groups.length,
     handleClearGroupRulesToggle,
     handleDisableEverywhereToggle,
+    harness,
     joinError,
     joiningGroups,
     loading,

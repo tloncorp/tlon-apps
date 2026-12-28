@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import Animated, {
   Easing,
+  cancelAnimation,
+  useReducedMotion,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -31,10 +33,12 @@ export function SegmentedSpinner({
   const dashLength = segmentLength * 0.55;
   const gapLength = segmentLength - dashLength;
 
+  const reduceMotion = useReducedMotion();
   const rotation = useSharedValue(0);
 
   useEffect(() => {
     rotation.value = 0;
+    if (reduceMotion) return;
     rotation.value = withRepeat(
       withTiming(360, {
         duration: durationMs,
@@ -43,7 +47,8 @@ export function SegmentedSpinner({
       -1,
       false
     );
-  }, [durationMs, rotation]);
+    return () => cancelAnimation(rotation);
+  }, [durationMs, reduceMotion, rotation]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${rotation.value}deg` }],

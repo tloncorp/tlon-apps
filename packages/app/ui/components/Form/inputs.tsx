@@ -206,6 +206,8 @@ const InnerButton = ({
   return (
     <View padding="$l" flexShrink={0} paddingRight={0} {...props}>
       <Pressable
+        accessible
+        accessibilityRole="button"
         onPress={onPress}
         height="$3xl"
         paddingHorizontal="$l"

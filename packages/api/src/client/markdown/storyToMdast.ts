@@ -949,7 +949,7 @@ export function inlinesToMdast(
   return result;
 }
 
-function liftBreaksThroughMarks(inlines: Inline[]): Inline[] {
+export function liftBreaksThroughMarks(inlines: Inline[]): Inline[] {
   const result: Inline[] = [];
 
   for (const inline of inlines) {

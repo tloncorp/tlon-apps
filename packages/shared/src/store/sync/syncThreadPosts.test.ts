@@ -72,6 +72,7 @@ test('correlates the fetch, database readback and active-thread evidence', async
   expect(db.insertChannelPosts).toHaveBeenCalledWith({ posts: [root, reply] });
   expect(db.getThreadPostDiagnostics).toHaveBeenCalledWith({
     parentId: 'root',
+    channelId: options.channelId,
   });
   expect(outcome()[1]).toMatchObject({
     outcome: 'succeeded',

@@ -42,10 +42,10 @@ export const useThreadPosts = ({
 
   return useQuery({
     queryKey: [
-      ['thread', postId, authorId],
+      ['thread', postId, authorId, channelId],
       useKeyFromQueryDeps(db.getThreadPosts),
     ],
-    queryFn: () => db.getThreadPosts({ parentId: postId }),
+    queryFn: () => db.getThreadPosts({ parentId: postId, channelId }),
   });
 };
 
@@ -78,7 +78,7 @@ export function useThreadCatchupTelemetry({
     const threadKey = JSON.stringify([channelId, postId]);
     monitor.current = monitorThreadCatchup(
       { channelId, postId },
-      () => db.getThreadPostDiagnostics({ parentId: postId }),
+      () => db.getThreadPostDiagnostics({ parentId: postId, channelId }),
       () => latest.current.view,
       () => latest.current.active && latest.current.isForeground(),
       previousThread.current === threadKey ? activationTrigger.current : 'focus'

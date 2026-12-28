@@ -1,3 +1,4 @@
+import { Pressable } from '@tloncorp/ui';
 import { ComponentProps, PropsWithChildren } from 'react';
 import { styled, withStaticProperties } from 'tamagui';
 
@@ -30,7 +31,7 @@ function Action(
     disabled?: boolean;
   }
 ) {
-  const { children, actionType, disabled, ...rest } = props;
+  const { children, actionType, disabled, onPress, ...rest } = props;
 
   const textColor = disabled
     ? '$secondaryText'
@@ -39,9 +40,11 @@ function Action(
       : '$primaryText';
 
   return (
-    <ActionFrame cursor="pointer" userSelect="none" {...rest}>
-      <ListItem.Title color={textColor}>{children}</ListItem.Title>
-    </ActionFrame>
+    <Pressable disabled={disabled} onPress={onPress}>
+      <ActionFrame cursor="pointer" userSelect="none" {...rest}>
+        <ListItem.Title color={textColor}>{children}</ListItem.Title>
+      </ActionFrame>
+    </Pressable>
   );
 }
 

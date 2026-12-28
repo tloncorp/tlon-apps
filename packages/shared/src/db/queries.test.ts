@@ -5813,11 +5813,69 @@ function makeActivityPostEvents(channelIds: string[]) {
   );
 }
 
+test('a stale mention cannot expose a post from another channel or badge a lost role', async () => {
+  const groupId = activityMembershipGroupId;
+  const channelId = 'chat/~zod/general';
+  const other = 'chat/~zod/other';
+  await insertActivityMembershipFixtures(
+    [channelId, other].map((id) => ({
+      id,
+      type: 'chat' as const,
+      groupId,
+      currentUserIsMember: true,
+    }))
+  );
+  const db = getClient()!;
+  await db.insert(schema.posts).values(
+    ['10', '11'].map((id) => ({
+      id,
+      channelId: other,
+      type: 'chat' as const,
+      authorId: '~bus',
+      sentAt: Number(id),
+      receivedAt: Number(id),
+      textContent: 'private',
+    }))
+  );
+  const [event] = makeActivityPostEvents([channelId]);
+  await queries.insertActivityEvents([
+    {
+      ...event,
+      bucketId: 'mentions',
+      shouldNotify: true,
+      postId: '11',
+      parentId: '10',
+    },
+  ]);
+  await queries.insertChannelUnreads([
+    makeChannelUnread({ channelId, count: 1 }),
+  ]);
+  const badge = async () =>
+    countUnseenActivity(
+      await queries.getUnreadUnseenActivityEvents({ seenMarker: 0 })
+    );
+  const [mention] = await queries.getMentionEvents({});
+  expect(mention.post).toBeNull();
+  expect(mention.parent).toBeNull();
+  expect(await badge()).toBe(1);
+  expect(await queries.checkActivityEmpty()).toBe(false);
+  await db
+    .insert(schema.channelReaders)
+    .values({ channelId, roleId: 'design' });
+  expect(await badge()).toBe(0);
+  expect(await queries.checkActivityEmpty()).toBe(true);
+});
+
 test('unseen activity excludes posts in groups with their own tab badge', async () => {
   const channelId = 'chat/~zod/pinned/general';
   const ids = [channelId, '~bus'];
   await insertActivityMembershipFixtures([
-    { id: channelId, type: 'chat', groupId: activityMembershipGroupId },
+    {
+      id: channelId,
+      type: 'chat',
+      groupId: activityMembershipGroupId,
+      currentUserIsMember: true,
+    },
     { id: '~bus', type: 'dm' },
   ]);
   await queries.insertActivityEvents(

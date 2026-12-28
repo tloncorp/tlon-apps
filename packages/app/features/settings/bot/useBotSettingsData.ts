@@ -12,6 +12,11 @@ import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
 import { useCallback, useMemo } from 'react';
 
+import {
+  channelPolicyKey,
+  getChannelPolicy,
+  indexChannelPolicy,
+} from './harnessChannels';
 import { useVaultLogins } from '../vault/useVaultLogins';
 import { useCurrentUserId } from '../../../hooks/useCurrentUser';
 import { useFullGroupRosters } from '../../../hooks/useFullGroupRosters';
@@ -209,6 +214,21 @@ export function useBotSettingsQueries() {
 }
 
 export type BotSettingsQueries = ReturnType<typeof useBotSettingsQueries>;
+
+export function useHarnessChannelPolicy({ ship }: BotSettingsQueries) {
+  const focused = useIsFocused();
+  const policy = useQuery({
+    queryKey: channelPolicyKey(ship),
+    queryFn: () => getChannelPolicy(ship),
+    select: indexChannelPolicy,
+    staleTime: 60 * 1000,
+    enabled: Boolean(ship) && focused,
+    retry: false,
+  });
+
+  if (policy.isError) return 'error';
+  return policy.data === undefined ? 'loading' : policy.data;
+}
 
 /**
  * Whether the bot moon is in a given group, from the user's local copy of the

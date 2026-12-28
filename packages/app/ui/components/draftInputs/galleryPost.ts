@@ -1,6 +1,12 @@
 import type { PostSendOptions } from '@tloncorp/shared';
 import type { Attachment, PostDataDraft } from '@tloncorp/shared/domain';
 
+export const galleryPostSizeWarning = {
+  message:
+    'This post is too large. Shorten the text or send images separately with Media or File.',
+  duration: 5000,
+};
+
 export function buildGalleryAttachmentPostDrafts({
   attachments,
   caption,

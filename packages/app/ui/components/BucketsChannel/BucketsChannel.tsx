@@ -426,8 +426,6 @@ function BucketRow({
   onRenameItem?: (item: BucketItem) => void;
   onRetryUpload?: (item: BucketItem) => void;
 }) {
-  const [isHovered, setIsHovered] = useState(false);
-  const [isFocused, setIsFocused] = useState(false);
   const [open, setOpen] = useState(false);
   const isWindowNarrow = useIsWindowNarrow();
   const authorName = useContactName(item.author);
@@ -440,11 +438,6 @@ function BucketRow({
       onOpenChange: setOpen,
       waitForDismissal: Platform.OS !== 'web',
     });
-  // Focus counts as well as hover. Keeping the trigger out of the DOM until
-  // a pointer arrives put every action behind it -- delete included -- out of
-  // reach of the keyboard and of anything driving the page through one.
-  const showOverflow =
-    Platform.OS !== 'web' || isWindowNarrow || isHovered || isFocused || open;
   const uploadState = uploadStateFor(item);
   const groups = useMemo(
     () =>
@@ -515,11 +508,9 @@ function BucketRow({
       >
         <OverflowMenuLabel paddingHorizontal="$xs" paddingVertical="$xs" />
       </IconMenu>
-    ) : showOverflow ? (
+    ) : (
       <OverflowTriggerButton
         aria-label={`Actions for ${item.name}`}
-        onFocus={() => setIsFocused(true)}
-        onBlur={() => setIsFocused(false)}
         onPress={(event) => {
           event.stopPropagation();
           if (isWindowNarrow) {
@@ -530,36 +521,38 @@ function BucketRow({
         paddingVertical="$xs"
         testID={`BucketsItemActions-${item.id}`}
       />
-    ) : null;
+    );
 
   return (
-    <Pressable
-      aria-label={`${item.kind === 'folder' ? 'Folder' : 'File'} ${item.name}`}
-      onLongPress={() => {
-        if (!uploadState) setOpen(true);
-      }}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      // The row takes focus before the trigger does, so revealing it only on
-      // the trigger's own focus would mean tab could never reach it.
-      onFocus={() => setIsFocused(true)}
-      onBlur={() => setIsFocused(false)}
-      onPress={() => {
-        if (!uploadState) onOpenItem(item);
-      }}
-      testID={`BucketsItem-${item.id}`}
+    <ListItem
+      alignItems="center"
+      backgroundColor={selected ? '$shadow' : '$transparent'}
+      hoverStyle={{ backgroundColor: '$secondaryBackground' }}
+      minHeight={bucketRowHeight}
     >
-      <ListItem
-        alignItems="stretch"
-        backgroundColor={selected ? '$shadow' : '$transparent'}
-        borderRadius="$xl"
+      <Pressable
+        aria-label={
+          uploadState
+            ? undefined
+            : `${item.kind === 'folder' ? 'Folder' : 'File'} ${item.name}`
+        }
+        flex={1}
+        minWidth={0}
+        flexDirection="row"
+        alignItems="center"
         gap="$l"
-        hoverStyle={{ backgroundColor: '$secondaryBackground' }}
-        minHeight={bucketRowHeight}
-        padding="$l"
+        cursor={uploadState ? 'default' : 'pointer'}
+        onLongPress={uploadState ? undefined : () => setOpen(true)}
+        onPress={uploadState ? undefined : () => onOpenItem(item)}
+        testID={`BucketsItem-${item.id}`}
       >
         <BucketItemIcon item={item} />
-        <ListItem.MainContent minWidth={0}>
+        <ListItem.MainContent
+          minWidth={0}
+          height="auto"
+          minHeight="$4xl"
+          gap="$xs"
+        >
           <ListItem.Title
             color="$primaryText"
             fontWeight="400"
@@ -570,51 +563,49 @@ function BucketRow({
           </ListItem.Title>
           <BucketItemMetadata authorName={authorName} item={item} />
         </ListItem.MainContent>
-        <ListItem.EndContent minWidth="$3xl">
-          {uploadState === 'failed' ? (
-            <XStack alignItems="center" gap="$xs">
-              <UploadAction
-                accessibilityLabel={`Remove ${item.name} from uploads`}
-                label="Remove"
-                onPress={() => onCancelUpload?.(item)}
-                testID={`BucketsRemoveUpload-${item.id}`}
-              />
-              <UploadAction
-                accessibilityLabel={`Retry uploading ${item.name}`}
-                accent="positive"
-                label="Retry"
-                onPress={() => onRetryUpload?.(item)}
-                testID={`BucketsRetryUpload-${item.id}`}
-              />
-            </XStack>
-          ) : uploadState ? (
+      </Pressable>
+      <ListItem.EndContent minWidth="$3xl">
+        {uploadState === 'failed' ? (
+          <XStack alignItems="center" gap="$xs">
             <UploadAction
-              accessibilityLabel={`Cancel uploading ${item.name}`}
-              label="Cancel"
+              accessibilityLabel={`Remove ${item.name} from uploads`}
+              label="Remove"
               onPress={() => onCancelUpload?.(item)}
-              testID={`BucketsCancelUpload-${item.id}`}
+              testID={`BucketsRemoveUpload-${item.id}`}
             />
-          ) : showOverflow ? (
-            <NotesActionMenu
-              key={presentationKey}
-              groups={groups}
-              header={{
-                icon: item.kind === 'folder' ? 'Folder' : 'Attachment',
-                subtitle: metadataLabel(item, authorName),
-                title: item.name,
-              }}
-              open={open}
-              onAction={(action) => dismissThenRun(() => action?.())}
-              onOpenChange={setOpen}
-              onNativeDismissed={onDismissed}
-              trigger={trigger}
+            <UploadAction
+              accessibilityLabel={`Retry uploading ${item.name}`}
+              accent="positive"
+              label="Retry"
+              onPress={() => onRetryUpload?.(item)}
+              testID={`BucketsRetryUpload-${item.id}`}
             />
-          ) : item.kind === 'folder' ? (
-            <Icon color="$tertiaryText" size="$m" type="ChevronRight" />
-          ) : null}
-        </ListItem.EndContent>
-      </ListItem>
-    </Pressable>
+          </XStack>
+        ) : uploadState ? (
+          <UploadAction
+            accessibilityLabel={`Cancel uploading ${item.name}`}
+            label="Cancel"
+            onPress={() => onCancelUpload?.(item)}
+            testID={`BucketsCancelUpload-${item.id}`}
+          />
+        ) : (
+          <NotesActionMenu
+            key={Platform.OS === 'web' ? undefined : presentationKey}
+            groups={groups}
+            header={{
+              icon: item.kind === 'folder' ? 'Folder' : 'Attachment',
+              subtitle: metadataLabel(item, authorName),
+              title: item.name,
+            }}
+            open={open}
+            onAction={(action) => dismissThenRun(() => action?.())}
+            onOpenChange={setOpen}
+            onNativeDismissed={onDismissed}
+            trigger={trigger}
+          />
+        )}
+      </ListItem.EndContent>
+    </ListItem>
   );
 }
 
@@ -961,6 +952,7 @@ function BucketItemIcon({ item }: { item: BucketItem }) {
 
   return (
     <YStack
+      aria-hidden
       width="$4xl"
       height="$4xl"
       alignItems="center"
@@ -996,12 +988,9 @@ function BucketItemMetadata({
   const uploadState = uploadStateFor(item);
   if (uploadState === 'failed') {
     return (
-      <XStack alignItems="center" gap="$xs" minWidth={0}>
-        <Text color="$negativeActionText" numberOfLines={1} size="$label/m">
-          Upload failed
-          {item.uploadError ? ` · ${item.uploadError}` : ''}
-        </Text>
-      </XStack>
+      <Text color="$negativeActionText" size="$label/m">
+        Upload failed{item.uploadError ? ` · ${item.uploadError}` : ''}
+      </Text>
     );
   }
 
@@ -1204,7 +1193,7 @@ function BucketsUploadTray({
         </Text>
         <Text color="$tertiaryText" numberOfLines={1} size="$label/s">
           {failedItems.length > 0
-            ? `${failedItems.length} needs attention`
+            ? `${failedItems.length} ${failedItems.length === 1 ? 'needs' : 'need'} attention`
             : 'You can keep browsing'}
         </Text>
       </YStack>
@@ -1212,7 +1201,7 @@ function BucketsUploadTray({
         <UploadAction
           accessibilityLabel={
             failedItems.length === 1
-              ? 'Remove failed upload'
+              ? `Remove ${failedItems[0].name} from uploads`
               : 'Remove failed uploads'
           }
           label={failedItems.length === 1 ? 'Remove' : 'Remove failed'}
@@ -1224,7 +1213,7 @@ function BucketsUploadTray({
         <UploadAction
           accessibilityLabel={
             failedItems.length === 1
-              ? 'Retry failed upload'
+              ? `Retry uploading ${failedItems[0].name}`
               : 'Retry all failed uploads'
           }
           accent="negative"

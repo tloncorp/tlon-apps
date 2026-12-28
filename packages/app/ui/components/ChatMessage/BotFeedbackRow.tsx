@@ -1,7 +1,7 @@
 import * as api from '@tloncorp/api';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
-import { Icon, Pressable } from '@tloncorp/ui';
+import { Icon, Pressable, useToast } from '@tloncorp/ui';
 import { useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { XStack } from 'tamagui';
@@ -24,38 +24,48 @@ export function useBotFeedback(post: db.Post, currentUserId: string) {
     useState<api.BotReplyFeedbackRating>('up');
   const [sheetOpen, setSheetOpen] = useState(false);
   const [changing, setChanging] = useState(false);
-  const pendingVote = useRef<Promise<unknown> | null>(null);
+  const [ratingFailed, setRatingFailed] = useState(false);
+  const changingRef = useRef(false);
+  const showToast = useToast();
 
-  const handleRating = async (rating: api.BotReplyFeedbackRating) => {
-    if (changing) return;
-    triggerHaptic('baseButtonClick');
-    const clearing = feedback?.rating === rating;
-    if (!clearing) {
+  const saveRating = async (rating: api.BotReplyFeedbackRating | null) => {
+    if (changingRef.current) return;
+    changingRef.current = true;
+    setChanging(true);
+    setRatingFailed(false);
+    if (rating) {
       setSheetRating(rating);
       setSheetOpen(true);
     }
-
-    setChanging(true);
     try {
-      const change = store.changeBotReplyFeedback({
+      await store.changeBotReplyFeedback({
         post,
-        action: clearing ? 'clear' : 'set',
-        rating: clearing ? undefined : rating,
+        action: rating ? 'set' : 'clear',
+        rating: rating ?? undefined,
         captureMandatoryEvent: telemetry.captureMandatoryEvent,
       });
-      pendingVote.current = change;
-      await change;
     } catch (error) {
-      if (!clearing) setSheetOpen(false);
+      if (rating) {
+        // Keep the attempted choice and comment together for an explicit retry.
+        setRatingFailed(true);
+      } else {
+        showToast({
+          message: 'Could not remove your rating. Please try again.',
+        });
+      }
       console.error('Failed to save bot reply feedback', error);
     } finally {
-      pendingVote.current = null;
+      changingRef.current = false;
       setChanging(false);
     }
   };
 
+  const handleRating = async (rating: api.BotReplyFeedbackRating) => {
+    triggerHaptic('baseButtonClick');
+    await saveRating(feedback?.rating === rating ? null : rating);
+  };
+
   const handleDetails = async (categories: string[], details: string) => {
-    await pendingVote.current;
     await store.submitBotReplyFeedbackDetails({
       post,
       rating: sheetRating,
@@ -64,32 +74,6 @@ export function useBotFeedback(post: db.Post, currentUserId: string) {
       currentUserId,
       captureMandatoryEvent: telemetry.captureMandatoryEvent,
     });
-  };
-
-  const handleSheetRatingChange = async (
-    rating: api.BotReplyFeedbackRating
-  ) => {
-    if (rating === sheetRating || changing) return;
-    const previousRating = sheetRating;
-    setSheetRating(rating);
-    setChanging(true);
-    try {
-      const change = store.changeBotReplyFeedback({
-        post,
-        action: 'set',
-        rating,
-        captureMandatoryEvent: telemetry.captureMandatoryEvent,
-      });
-      pendingVote.current = change;
-      await change;
-    } catch (error) {
-      setSheetRating(previousRating);
-      console.error('Failed to update bot reply feedback', error);
-      throw error;
-    } finally {
-      pendingVote.current = null;
-      setChanging(false);
-    }
   };
 
   return {
@@ -103,7 +87,9 @@ export function useBotFeedback(post: db.Post, currentUserId: string) {
       open: sheetOpen,
       rating: sheetRating,
       onOpenChange: setSheetOpen,
-      onRatingChange: handleSheetRatingChange,
+      changingRating: changing,
+      ratingFailed,
+      onRatingChange: saveRating,
       onSubmit: handleDetails,
     },
   };
