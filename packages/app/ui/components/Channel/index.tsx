@@ -787,6 +787,10 @@ export function Channel({
     draftInputRef.current?.startDraft?.(mode);
   }, []);
 
+  const focusDraftInput = useCallback(() => {
+    draftInputRef.current?.focusInput?.();
+  }, []);
+
   const draftInputContext = useMemo(
     (): DraftInputContext => ({
       canStartDraft,
@@ -799,6 +803,7 @@ export function Channel({
               .configuration,
       draftInputRef,
       editingPost,
+      focusInput: focusDraftInput,
       getDraft,
       group: stableGroup,
       onPresentationModeChange: setDraftInputPresentationMode,
@@ -823,6 +828,7 @@ export function Channel({
       channel,
       clearDraft,
       editingPost,
+      focusDraftInput,
       getDraft,
       stableGroup,
       handleOpenDraft,

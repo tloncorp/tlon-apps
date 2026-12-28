@@ -1367,6 +1367,7 @@ function BareChatInput(
     () => ({
       exitFullscreen: () => {},
       startDraft: () => void reloadDraft(),
+      focusInput: () => inputRef.current?.focus(),
     }),
     [reloadDraft]
   );

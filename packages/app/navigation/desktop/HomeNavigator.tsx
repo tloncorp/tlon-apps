@@ -7,7 +7,6 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { NavigationState } from '@react-navigation/routers';
 import { isEqual } from 'lodash';
 import { memo, useEffect } from 'react';
-import { getVariableValue, useTheme } from 'tamagui';
 
 import { ChannelMembersScreen } from '../../features/channels/ChannelMembersScreen';
 import { ChannelMetaScreen } from '../../features/channels/ChannelMetaScreen';
@@ -35,19 +34,18 @@ import { ScheduledTaskRunScreen } from '../../features/automations/ScheduledTask
 import { ScheduledTaskRunsScreen } from '../../features/automations/ScheduledTaskRunsScreen';
 import { ScheduledTasksScreen } from '../../features/automations/ScheduledTasksScreen';
 import { GroupSettingsStack } from '../../navigation/GroupSettingsStack';
-import { DESKTOP_SIDEBAR_WIDTH, useGlobalSearch } from '../../ui';
+import { useGlobalSearch } from '../../ui';
 import { getDesktopGroupInvitePreviewProps } from '../routeHelpers';
 import { DesktopChannelStackParamList, HomeDrawerParamList } from '../types';
 import { mediaViewerScreenOptions } from '../utils';
 import { HomeSidebar } from './HomeSidebar';
+import { useDesktopSidebarStyle } from './titleBar';
 
 const HomeDrawer = createDrawerNavigator<HomeDrawerParamList>();
 
 export const HomeNavigator = () => {
-  const theme = useTheme();
+  const drawerStyle = useDesktopSidebarStyle();
   const { setLastOpenTab } = useGlobalSearch();
-  const backgroundColor = getVariableValue(theme.background);
-  const borderColor = getVariableValue(theme.border);
 
   useEffect(() => {
     setLastOpenTab('Home');
@@ -61,11 +59,7 @@ export const HomeNavigator = () => {
         return {
           drawerType: 'permanent',
           headerShown: false,
-          drawerStyle: {
-            width: DESKTOP_SIDEBAR_WIDTH,
-            backgroundColor,
-            borderRightColor: borderColor,
-          },
+          drawerStyle,
         };
       }}
     >

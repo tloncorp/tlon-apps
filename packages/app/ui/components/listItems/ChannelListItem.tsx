@@ -86,6 +86,7 @@ const ChannelRow = React.memo(function ChannelRow({
 
   const {
     open,
+    contextMenu,
     containerRef,
     showMenu,
     onEscapeKeyDown,
@@ -238,6 +239,7 @@ const ChannelRow = React.memo(function ChannelRow({
       {showMenu && (
         <View position="absolute" right={10} top="$3xl">
           <ChatOptionsSheet
+            contextMenu={contextMenu}
             onEscapeKeyDown={onEscapeKeyDown}
             triggerLabel={`Actions for ${title}`}
             open={open}

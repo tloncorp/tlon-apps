@@ -27,12 +27,6 @@ packageExtensions:
     dependencies:
       typescript: ~5.9.2
 
-peerDependencyRules:
-  ignoreMissing:
-    # Peer of app-builder-lib, only required for the Windows "squirrel"
-    # target; our Windows builds use nsis.
-    - electron-builder-squirrel-windows
-
 patchedDependencies:
   "@tamagui/build@2.4.2": patches/@tamagui__build@2.4.2.patch
   "@types/testing-library__jest-dom": patches/@types__testing-library__jest-dom@5.14.5.patch
@@ -65,10 +59,6 @@ blockExoticSubdeps: true
 minimumReleaseAge: 0
 
 overrides:
-  # electron-builder's @electron/rebuild pins this to a git commit; the
-  # registry publishes the same version, and a registry resolution is required
-  # by blockExoticSubdeps.
-  "@electron/node-gyp": 10.2.0-electron.1
   typescript: 7.0.2
   # Tamagui's static extractor uses the legacy compiler API to resolve imports.
   # Keep that build-time dependency on TS 5; project type checks still use TS 7.
@@ -104,8 +94,6 @@ allowBuilds:
   "@tloncorp/mock-http-api": true
   better-sqlite3: true
   core-js: true
-  electron: true
-  electron-winstaller: true
   esbuild: true
   koffi: true
   msw: true

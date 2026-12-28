@@ -12,7 +12,7 @@ import * as db from '../../db';
 import { batchEffects } from '../../db/query';
 import { useDebugStore } from '../../debug';
 import { AnalyticsEvent } from '../../domain';
-import { toPostData } from '../../logic';
+import { JSONToInlines, toPostData } from '../../logic';
 import { getClient, setupDatabaseTestSuite } from '../../test/helpers';
 import {
   clearPresenceState,
@@ -34,6 +34,8 @@ import {
   forwardChannel,
   forwardGroup,
   forwardPost,
+  isFailedGalleryPostTooLarge,
+  isGalleryPostTooLarge,
   retrySendPost,
 } from './postActions';
 import { verifyPostDelivery } from './verifyPostDelivery';
@@ -66,6 +68,94 @@ function buildTestDraft(
 }
 
 setupDatabaseTestSuite();
+
+describe('gallery post size', () => {
+  const channelId = 'heap/~zod/gallery';
+  const image = (size: number) => ({
+    type: 'image',
+    attrs: { src: 'data:image/png;base64,' + 'A'.repeat(size) },
+  });
+  const gallery = (content: PostDataDraft['content']) =>
+    buildTestDraft({ channelId, channelType: 'gallery', content });
+
+  beforeEach(() => {
+    const client = new api.Urbit('http://example.test');
+    client.nodeId = api.getCurrentUserId();
+    api.setClientResolver(() => client);
+    return () => api.setClientResolver(null);
+  });
+
+  test('includes the enclosing request on send and retry without consuming an event ID', () => {
+    const draft = gallery(JSONToInlines(image(524_128)));
+    const { story } = toPostData({ ...draft, attachments: [] });
+    expect(JSON.stringify(story).length).toBeLessThan(512 * 1024);
+    expect(isGalleryPostTooLarge(draft)).toBe(true);
+    const post = db.buildPost({
+      authorId: api.getCurrentUserId(),
+      channel: db.buildChannel({ id: channelId, type: 'gallery' }),
+      sequenceNum: 1,
+      content: story,
+    });
+    expect(
+      isFailedGalleryPostTooLarge({ ...post, deliveryStatus: 'failed', draft })
+    ).toBe(true);
+    expect(
+      isFailedGalleryPostTooLarge({
+        ...post,
+        editStatus: 'failed',
+        lastEditContent: JSON.stringify(story),
+      })
+    ).toBe(true);
+    expect(api.client.channelOpened).toBe(false);
+  });
+
+  test('ignores image attachments that will be uploaded separately', () => {
+    const uri = image(540_000).attrs.src;
+    const draft = buildTestDraft({
+      channelId,
+      channelType: 'gallery',
+      image: uri,
+      attachments: [{ type: 'image', file: { uri, width: 1, height: 1 } }],
+    });
+    expect(isGalleryPostTooLarge(draft)).toBe(false);
+  });
+
+  test('counts pasted images alongside a pending file on send and retry', () => {
+    const draft = gallery(JSONToInlines(image(540_000)));
+    draft.attachments.push({
+      type: 'file',
+      localFile: 'file:///shared.pdf',
+      size: 32,
+    });
+    expect(isGalleryPostTooLarge(draft)).toBe(true);
+    const post = db.buildPost({
+      authorId: api.getCurrentUserId(),
+      channel: db.buildChannel({ id: channelId, type: 'gallery' }),
+      sequenceNum: 1,
+      content: toPostData({ ...draft, attachments: [] }).story,
+      deliveryStatus: 'failed',
+      draft,
+    });
+    expect(isFailedGalleryPostTooLarge(post)).toBe(true);
+  });
+
+  test('counts nested and multiple images but allows a smaller paste', () => {
+    const large = image(540_000);
+    const quote = JSONToInlines({ type: 'blockquote', content: [large] });
+    const list = JSONToInlines({
+      type: 'bulletList',
+      content: [{ type: 'listItem', content: [large] }],
+    });
+    const small = JSONToInlines(image(270_000));
+    expect(isGalleryPostTooLarge(gallery(quote))).toBe(true);
+    expect(isGalleryPostTooLarge(gallery(list))).toBe(true);
+    expect(isGalleryPostTooLarge(gallery([...small, ...small]))).toBe(true);
+    expect(isGalleryPostTooLarge(gallery(small))).toBe(false);
+    expect(isGalleryPostTooLarge(buildTestDraft({ content: quote }))).toBe(
+      false
+    );
+  });
+});
 
 describe('sendPost', () => {
   beforeEach(async () => {

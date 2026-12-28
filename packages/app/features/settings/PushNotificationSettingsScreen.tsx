@@ -11,6 +11,7 @@ import { useCallback, useMemo } from 'react';
 import { Alert, Platform } from 'react-native';
 import { isWeb } from 'tamagui';
 
+import { confirmWeb } from '../../platform/confirmWeb';
 import { useBrowserNotificationPermission } from '../../hooks/useBrowserNotificationPermission';
 import { RootStackParamList } from '../../navigation/types';
 import {
@@ -88,9 +89,9 @@ export function PushNotificationSettingsScreen({ navigation }: Props) {
     (exception: db.Group | db.Channel, title: string) => {
       const message = `Notifications for ${title} will follow your default setting again.`;
       if (isWeb) {
-        if (window.confirm(`Remove this override? ${message}`)) {
-          removeException(exception);
-        }
+        confirmWeb(`Remove this override? ${message}`, () =>
+          removeException(exception)
+        );
         return;
       }
       Alert.alert('Remove this override?', message, [

@@ -23,6 +23,7 @@ import React, {
   createRef,
   forwardRef,
   useCallback,
+  useContext,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -45,6 +46,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { View, getTokens, styled, useStyle, useTheme } from 'tamagui';
 
 import { useLivePost } from '../../../hooks/useLivePost';
+import { DesktopTitleBarContext } from '../../../navigation/desktop/titleBar';
 import { useCanWrite } from '../../utils/channelUtils';
 import { useCurrentUserId } from '../../contexts/appDataContext';
 import type {
@@ -211,14 +213,16 @@ const Scroller = forwardRef(
     const { width } = useWindowDimensions();
     const isWindowNarrow = useIsWindowNarrow();
     const setScrollToBottomControl = useSetConversationScrollToBottomControl();
-    const availableSpace = useMemo(() => {
-      const sidebarsTotalWidth = isWindowNarrow
+    const titleBar = useContext(DesktopTitleBarContext);
+    const railWidth =
+      titleBar || isWindowNarrow ? 0 : DESKTOP_TOPLEVEL_SIDEBAR_WIDTH;
+    const sidebarWidth =
+      isWindowNarrow || titleBar?.sidebarVisible === false
         ? 0
-        : DESKTOP_TOPLEVEL_SIDEBAR_WIDTH + DESKTOP_SIDEBAR_WIDTH;
-      return Math.floor(
-        width - sidebarsTotalWidth - 2 * getTokens().space.m.val
-      );
-    }, [width]);
+        : DESKTOP_SIDEBAR_WIDTH;
+    const availableSpace = Math.floor(
+      width - railWidth - sidebarWidth - 2 * getTokens().space.m.val
+    );
 
     const columns = useMemo(() => {
       const gap = getTokens().space.l.val;

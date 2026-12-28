@@ -8,7 +8,10 @@ vi.mock('../http-api/nounEncoding', async (original) => {
   return { ...actual, jamToUw: vi.fn(actual.jamToUw) };
 });
 
-import { discoverContacts } from '../client/lanyardApi';
+import {
+  discoverContacts,
+  discoverContactsWithShipCursor,
+} from '../client/lanyardApi';
 import {
   internalConfigureClient,
   internalRemoveClient,
@@ -63,6 +66,53 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+function setupColdWatch() {
+  const watch = deferred<Response>();
+  const puts: string[] = [];
+  const { state, respond } = setup(async (url, options) => {
+    if (String(url).endsWith('/~/name')) return new Response('~sampel-palnet');
+    if (options?.method === 'PUT') {
+      const body = String(options.body);
+      puts.push(body);
+      if (body.includes('"action":"subscribe"')) return watch.promise;
+    } else if (options?.method !== 'POST') {
+      return new Response(new ReadableStream());
+    }
+    return new Response(null, { status: 204 });
+  });
+  state.sseClientInitialized = false;
+  return { watch, puts, respond };
+}
+
+test('on a fresh channel the JSON watch must land before the JAM query', async () => {
+  const { watch, puts, respond } = setupColdWatch();
+  const result = discoverContacts(['+12025550123']);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(puts).toHaveLength(1);
+  expect(puts[0]).toContain('"action":"subscribe"');
+
+  watch.resolve(new Response(null, { status: 204 }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(puts).toHaveLength(2);
+  expect(puts[1]).toMatch(/^0w/);
+  respond({ 'next-salt': '0x1', results: {} });
+  await expect(result).resolves.toEqual({ matches: [], nextSalt: '0x1' });
+});
+
+test('a watch landing after the discovery deadline cannot send the JAM query', async () => {
+  const { watch, puts } = setupColdWatch();
+  const result = expect(
+    discoverContactsWithShipCursor(['+12025550123'])
+  ).rejects.toBe('timeout');
+  await vi.advanceTimersByTimeAsync(60_000);
+  await result;
+
+  watch.resolve(new Response(null, { status: 204 }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(puts).toHaveLength(2);
+  expect(puts[1]).toContain('"action":"unsubscribe"');
 });
 
 test('a serialization failure rejects promptly and removes the live watch and poke', async () => {

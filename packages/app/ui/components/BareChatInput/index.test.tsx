@@ -690,6 +690,49 @@ test('finishing a send leaves the next draft and its mentions intact', async () 
   expect(await storage.getDraft()).toEqual(nextDraft);
 });
 
+test.each([
+  ['failed', null],
+  [
+    'stale',
+    {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'Older text' }] },
+      ],
+    },
+  ],
+] as [string, JSONContent | null][])(
+  'focusing after a quote keeps the text and mentions despite a %s draft read',
+  async (_kind, savedDraft) => {
+    const storage = draftStorage();
+    const ref = React.createRef<React.ComponentRef<typeof BareChatInput>>();
+    await mount({ ...storage, ref });
+    act(() => input().props.onChangeText('~jam'));
+    act(() =>
+      container().props.onSelectMention({
+        id: '~sampel-palnet',
+        title: 'James M',
+        type: 'contact',
+        priority: 1,
+      })
+    );
+    const typed = await storage.getDraft();
+    storage.getDraft.mockResolvedValue(savedDraft);
+    mocks.input.focus.mockClear();
+
+    await act(async () => {
+      mocks.addAttachment(reference);
+      ref.current?.focusInput?.();
+    });
+
+    expect(mocks.input.focus).toHaveBeenCalledTimes(1);
+    expect(storage.storeDraft).toHaveBeenLastCalledWith({
+      ...typed,
+      referenceAttachments: [reference],
+    });
+  }
+);
+
 // A send pressed right after typing must not hit a disabled button: no render
 // may show the new text with send still disabled.
 test('enables send in the same render as the typed text', async () => {

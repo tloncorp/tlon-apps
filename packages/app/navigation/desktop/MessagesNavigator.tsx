@@ -7,7 +7,6 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { NavigationState } from '@react-navigation/routers';
 import { isEqual } from 'lodash';
 import { memo, useEffect } from 'react';
-import { getVariableValue, useTheme } from 'tamagui';
 
 import { ChannelMembersScreen } from '../../features/channels/ChannelMembersScreen';
 import { ChannelMetaScreen } from '../../features/channels/ChannelMetaScreen';
@@ -31,19 +30,18 @@ import { ScheduledTaskEditorScreen } from '../../features/automations/ScheduledT
 import { ScheduledTaskRunScreen } from '../../features/automations/ScheduledTaskRunScreen';
 import { ScheduledTaskRunsScreen } from '../../features/automations/ScheduledTaskRunsScreen';
 import { ScheduledTasksScreen } from '../../features/automations/ScheduledTasksScreen';
-import { DESKTOP_SIDEBAR_WIDTH, useGlobalSearch } from '../../ui';
+import { useGlobalSearch } from '../../ui';
 import { GroupSettingsStack } from '../GroupSettingsStack';
 import { DesktopChannelStackParamList, HomeDrawerParamList } from '../types';
 import { mediaViewerScreenOptions } from '../utils';
 import { MessagesSidebar } from './MessagesSidebar';
+import { useDesktopSidebarStyle } from './titleBar';
 
 const MessagesDrawer = createDrawerNavigator<HomeDrawerParamList>();
 
 export const MessagesNavigator = () => {
-  const theme = useTheme();
+  const drawerStyle = useDesktopSidebarStyle();
   const { setLastOpenTab } = useGlobalSearch();
-  const backgroundColor = getVariableValue(theme.background);
-  const borderColor = getVariableValue(theme.border);
 
   useEffect(() => {
     setLastOpenTab('Messages');
@@ -57,11 +55,7 @@ export const MessagesNavigator = () => {
         return {
           drawerType: 'permanent',
           headerShown: false,
-          drawerStyle: {
-            width: DESKTOP_SIDEBAR_WIDTH,
-            backgroundColor,
-            borderRightColor: borderColor,
-          },
+          drawerStyle,
         };
       }}
     >

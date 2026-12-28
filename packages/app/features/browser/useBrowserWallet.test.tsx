@@ -63,10 +63,17 @@ it.each(['payment', 'connect'] as const)(
   }
 );
 
-it.each(['payment', 'connect'] as const)(
-  'opens mobile %s links through the system link handler',
-  async (kind) => {
-    platform.isWeb = false;
+it.each([
+  ['mobile', 'payment'],
+  ['mobile', 'connect'],
+  ['desktop', 'payment'],
+  ['desktop', 'connect'],
+] as const)(
+  'opens %s %s links through the system link handler without a popup handle',
+  async (client, kind) => {
+    platform.isWeb = client === 'desktop';
+    vi.stubGlobal('isTauri', client === 'desktop');
+    vi.stubGlobal('window', { open: vi.fn(() => null) });
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.mocked(browserWalletRequest).mockResolvedValue({
       request_id: 'request',
@@ -84,9 +91,30 @@ it.each(['payment', 'connect'] as const)(
     expect(Linking.openURL).toHaveBeenCalledWith(
       'https://link.example/approve'
     );
+    expect(wallet.error).toBe('');
     expect(browserWalletRequest).toHaveBeenCalledTimes(1);
   }
 );
+
+it('reports a blocked popup in a browser', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('window', { open: vi.fn(() => null) });
+  vi.mocked(browserWalletRequest).mockResolvedValue({
+    request_id: 'request',
+    kind: 'connect',
+    status: 'pending',
+    expires_at: Date.now() + 60000,
+    action: { name: 'link_oauth', url: 'https://link.example/authorize' },
+  });
+  await act(async () => {
+    tree = create(<Harness />);
+  });
+  await act(async () => {
+    wallet.onOpenLink();
+  });
+  expect(wallet.error).toBe('Allow pop-ups, then open Link again.');
+  expect(Linking.openURL).not.toHaveBeenCalled();
+});
 
 it('sends saved-method approval without a Link payment-method id', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
