@@ -34,6 +34,16 @@ test('workspace menu opens from the overflow button and right-click', async ({
   const workspace = page.getByTestId(
     'GroupListItem-Untitled workspace-unpinned'
   );
+  await workspace.getByRole('button').first().focus();
+  await page.keyboard.press('Tab');
+  const actions = page.getByRole('button', {
+    name: 'Actions for Untitled workspace',
+  });
+  await expect(actions).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Sort channels', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(actions).toBeFocused();
   await workspace.hover();
   await workspace.getByTestId('GroupOptionsSheetTrigger').click();
   await expect(page.getByText('Sort channels', { exact: true })).toBeVisible();
