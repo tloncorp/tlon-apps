@@ -26,6 +26,7 @@ import manifest from './src/manifest';
 
 // https://vitejs.dev/config/
 export default ({ mode }: { mode: string }) => {
+  const desktop = mode === 'desktop';
   process.env.VITE_STORAGE_VERSION =
     mode === 'dev' ? Date.now().toString() : packageJson.version;
 
@@ -67,8 +68,8 @@ export default ({ mode }: { mode: string }) => {
       return '';
     }
 
-    if (mode === 'electron') {
-      return './';
+    if (desktop) {
+      return '/';
     }
 
     return '/apps/groups/';
@@ -89,33 +90,10 @@ export default ({ mode }: { mode: string }) => {
       ];
     }
 
-    if (mode === 'electron') {
-      return [
-        exportingRawText(/\.sql$/),
-        expo52PatchPlugin(), // Fix Expo 52 static name assignments
-        react({
-          babel: {
-            plugins: [
-              'babel-plugin-react-compiler',
-              '@babel/plugin-proposal-export-namespace-from',
-              'react-native-worklets/plugin',
-            ],
-          },
-          jsxImportSource: wdyrJsxImportSource,
-        }) as PluginOption[],
-        svgr({
-          include: '**/*.svg',
-        }) as Plugin,
-        reactNativeWeb(),
-        tamaguiPlugin({
-          config: './tamagui.config.ts',
-          platform: 'web',
-        }) as Plugin,
-      ];
-    }
-
     return [
-      process.env.SSL === 'true' ? (basicSsl() as PluginOption) : null,
+      !desktop && process.env.SSL === 'true'
+        ? (basicSsl() as PluginOption)
+        : null,
       exportingRawText(/\.sql$/),
       {
         name: 'tentap-editor-html',
@@ -134,12 +112,13 @@ export default ({ mode }: { mode: string }) => {
         },
       },
       expo52PatchPlugin(), // Fix Expo 52 static name assignments
-      urbitPlugin({
-        base: 'groups',
-        target: targetShipUrl,
-        changeOrigin: true,
-        secure: false,
-      }) as PluginOption[],
+      !desktop &&
+        (urbitPlugin({
+          base: 'groups',
+          target: targetShipUrl,
+          changeOrigin: true,
+          secure: false,
+        }) as PluginOption[]),
       {
         name: 'preload-app',
         apply: 'build',
@@ -187,32 +166,33 @@ export default ({ mode }: { mode: string }) => {
       svgr({
         include: '**/*.svg',
       }) as Plugin,
-      reactNativeWeb(),
+      reactNativeWeb({ desktop }),
       tamaguiPlugin({
         config: './tamagui.config.ts',
         platform: 'web',
       }) as Plugin,
-      VitePWA({
-        base: '/apps/groups/',
-        manifest,
-        injectRegister: 'inline',
-        registerType: 'prompt',
-        strategies: 'injectManifest',
-        srcDir: 'src',
-        filename: 'sw-1.ts',
-        useCredentials: true,
-        devOptions: {
-          enabled: mode === 'sw',
-          type: 'module',
-        },
-        injectManifest: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm}'],
-          // MSW's public dev worker is copied verbatim and never ships in Clay.
-          globIgnores: ['**/mockServiceWorker.js'],
-          maximumFileSizeToCacheInBytes: 100000000,
-          plugins: [reactNativeWeb()],
-        },
-      }),
+      !desktop &&
+        VitePWA({
+          base: '/apps/groups/',
+          manifest,
+          injectRegister: 'inline',
+          registerType: 'prompt',
+          strategies: 'injectManifest',
+          srcDir: 'src',
+          filename: 'sw-1.ts',
+          useCredentials: true,
+          devOptions: {
+            enabled: mode === 'sw',
+            type: 'module',
+          },
+          injectManifest: {
+            globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm}'],
+            // MSW's public dev worker is copied verbatim and never ships in Clay.
+            globIgnores: ['**/mockServiceWorker.js'],
+            maximumFileSizeToCacheInBytes: 100000000,
+            plugins: [reactNativeWeb()],
+          },
+        }),
       // Sentry source map upload - only enabled in CI
       sentryVitePlugin({
         org: process.env.SENTRY_ORG,
@@ -240,7 +220,7 @@ export default ({ mode }: { mode: string }) => {
 
   const rollupOptions = {
     external:
-      mode === 'mock' || mode === 'staging' || mode === 'electron'
+      mode === 'mock' || mode === 'staging' || desktop
         ? ['react-native-device-info']
         : ['@urbit/sigil-js/dist/core', 'react-native-device-info'],
     output: {
@@ -359,10 +339,10 @@ export default ({ mode }: { mode: string }) => {
       //      as a workaround for this, we rewrite the path going into the
       //      proxy to "hide" the empty path segments, and then rewrite the
       //      path coming "out" of the proxy to obtain the original path.
-      proxy: urbitProxy,
+      proxy: desktop ? undefined : urbitProxy,
     },
     preview: {
-      proxy: urbitProxy,
+      proxy: desktop ? undefined : urbitProxy,
     },
     build:
       mode !== 'profile'
@@ -396,6 +376,13 @@ export default ({ mode }: { mode: string }) => {
       conditions: ['tlon-source'],
       dedupe: ['@tanstack/react-query'],
       alias: {
+        ...(desktop
+          ? {
+              '@/logic/useAppUpdates': fileURLToPath(
+                new URL('./src/logic/useAppUpdatesStub.ts', import.meta.url)
+              ),
+            }
+          : {}),
         '@': fileURLToPath(new URL('./src', import.meta.url)),
         // The root pnpm override pins the version; this keeps Vite from resolving
         // a stale nested copy before the patched top-level package.
@@ -408,26 +395,10 @@ export default ({ mode }: { mode: string }) => {
             import.meta.url
           )
         ),
-        ...(mode === 'electron'
-          ? {
-              'virtual:pwa-register/react': fileURLToPath(
-                new URL('./src/logic/useAppUpdatesStub.ts', import.meta.url)
-              ),
-              '@react-native-firebase/crashlytics': fileURLToPath(
-                new URL('./src/crashlytics-stub.ts', import.meta.url)
-              ),
-              'expo-notifications': fileURLToPath(
-                new URL('./src/notifications-stub.ts', import.meta.url)
-              ),
-            }
-          : {}),
       },
     },
     optimizeDeps: {
-      exclude: [
-        'sqlocal',
-        ...(mode === 'electron' ? ['virtual:pwa-register/react'] : []),
-      ],
+      exclude: ['sqlocal'],
     },
     test: {
       globals: true,

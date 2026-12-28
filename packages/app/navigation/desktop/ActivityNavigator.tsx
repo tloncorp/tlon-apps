@@ -3,7 +3,6 @@ import {
   createDrawerNavigator,
 } from '@react-navigation/drawer';
 import { useIsFocused } from '@react-navigation/native';
-import { getVariableValue, useTheme } from '@tamagui/core';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
 import { useCallback, useMemo } from 'react';
@@ -19,9 +18,10 @@ import { BotPromptFilesScreen } from '../../features/settings/BotPromptFilesScre
 import { UserProfileScreen } from '../../features/top/UserProfileScreen';
 import { useGroupActions } from '../../hooks/useGroupActions';
 import { GroupSettingsStack } from '../../navigation/GroupSettingsStack';
-import { ActivityScreenView, DESKTOP_SIDEBAR_WIDTH } from '../../ui';
+import { ActivityScreenView } from '../../ui';
 import { useRootNavigation } from '../utils';
 import { ActivityDrawerParamList } from '../types';
+import { useDesktopSidebarStyle } from './titleBar';
 
 const ActivityDrawer = createDrawerNavigator<ActivityDrawerParamList>();
 
@@ -110,11 +110,7 @@ export const ActivityNavigator = () => {
       screenOptions={{
         headerShown: false,
         drawerType: 'permanent',
-        drawerStyle: {
-          width: DESKTOP_SIDEBAR_WIDTH,
-          backgroundColor: getVariableValue(useTheme().background),
-          borderRightColor: getVariableValue(useTheme().border),
-        },
+        drawerStyle: useDesktopSidebarStyle(),
       }}
     >
       <ActivityDrawer.Screen

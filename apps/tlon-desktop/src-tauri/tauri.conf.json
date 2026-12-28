@@ -1,0 +1,73 @@
+{
+  "$schema": "../../../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Sato",
+  "mainBinaryName": "Sato",
+  "identifier": "io.tlon.desktop",
+  "version": "../package.json",
+  "build": {
+    "devUrl": "http://localhost:1420",
+    "beforeDevCommand": "pnpm run dev:web",
+    "frontendDist": "../../tlon-web/dist-desktop",
+    "beforeBuildCommand": "pnpm run build:web"
+  },
+  "app": {
+    "windows": [
+      {
+        "create": false,
+        "label": "main",
+        "title": "Sato",
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 14, "y": 20 },
+        "width": 1200,
+        "height": 800,
+        "minWidth": 440,
+        "minHeight": 480,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "main",
+          "windows": ["main"],
+          "permissions": [
+            "core:event:allow-listen",
+            "core:event:allow-unlisten",
+            "core:menu:allow-new",
+            "core:menu:allow-popup",
+            "core:resources:allow-close",
+            "core:window:allow-start-dragging",
+            "core:window:allow-internal-toggle-maximize",
+            "core:window:allow-is-maximized",
+            "core:window:allow-toggle-maximize",
+            "core:window:allow-minimize",
+            "core:window:allow-close",
+            "notification:allow-is-permission-granted"
+          ]
+        }
+      ]
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZEQ0RERjIyOEU2MjM1NDYKUldSR05XS09JdC9OYmZob2FqQTJEWTlnVUxuN1FIOElHNEFwenV5eDdaUXJjMC8yaytWUEVuM3AK",
+      "requireSignedVersion": true
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "appimage", "dmg"],
+    "category": "SocialNetworking",
+    "linux": { "appimage": { "bundleMediaFramework": true } },
+    "macOS": { "minimumSystemVersion": "13.3" },
+    "icon": [
+      "../resources/icons/png/256x256.png",
+      "../resources/icons/png/32x32.png",
+      "../resources/icons/png/128x128.png",
+      "../resources/icons/png/512x512.png",
+      "../resources/icons/mac/icon.icns",
+      "../resources/icons/win/icon.ico"
+    ]
+  }
+}

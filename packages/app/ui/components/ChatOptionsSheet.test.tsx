@@ -1,3 +1,4 @@
+import { LogicalPosition } from '@tauri-apps/api/dpi';
 import React from 'react';
 import type * as db from '@tloncorp/shared/db';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
@@ -5,10 +6,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setupReactTestEnvironment } from '../../test/sheetTestUtils';
 import type { ActionGroup } from './ActionSheet';
-import { ChannelOptionsSheetContent } from './ChatOptionsSheet';
+import {
+  ChatOptionsSheet,
+  ChannelOptionsSheetContent,
+} from './ChatOptionsSheet';
 
 const mocks = vi.hoisted(() => ({
   isWeb: true,
+  newMenu: vi.fn(),
+  updateVolume: vi.fn(),
+  setChannelSortPreference: vi.fn(),
+  loadingVolume: false,
   isWindowNarrow: false,
   projectPinActions: [] as Array<{
     id: 'pin' | 'unpin' | 'moveToFront' | 'setMainChat';
@@ -36,7 +44,11 @@ vi.mock('@tloncorp/api/urbit', () => ({
   NotificationNamesShort: { default: 'All activity' },
 }));
 
-vi.mock('@tloncorp/shared/db', () => ({}));
+vi.mock('@tauri-apps/api/menu', () => ({ Menu: { new: mocks.newMenu } }));
+
+vi.mock('@tloncorp/shared/db', () => ({
+  channelSortPreference: { useValue: () => 'recency' },
+}));
 
 vi.mock('@tloncorp/shared/store', () => ({
   useChannelHooksPreview: () => ({ data: null }),
@@ -61,6 +73,7 @@ vi.mock('../contexts/chatOptions/context', () => ({
 vi.mock('../contexts/chatOptions/useChatOptions', () => ({
   useChatOptions: () => ({
     group: mocks.group,
+    setChannelSortPreference: mocks.setChannelSortPreference,
     onPressChatDetails: vi.fn(),
     onPressChannelMembers: vi.fn(),
     onPressChannelMeta: vi.fn(),
@@ -73,9 +86,13 @@ vi.mock('../contexts/chatOptions/useChatOptions', () => ({
 
 vi.mock('../contexts/chatOptions/useChatVolumeOptions', () => ({
   useChatVolumeOptions: () => ({
-    currentLevel: 'default',
-    options: [],
-    updateVolume: vi.fn(),
+    isLoading: mocks.loadingVolume,
+    currentLevel: 'loud',
+    options: [
+      { title: 'All activity', value: 'loud' },
+      { title: 'Mute', value: 'hush' },
+    ],
+    updateVolume: mocks.updateVolume,
   }),
 }));
 
@@ -99,6 +116,7 @@ vi.mock('../hooks/useIsNativeSheet', () => ({
 }));
 
 vi.mock('../utils', () => ({
+  useIsAdmin: () => false,
   useChannelTitle: (channel: db.Channel) => channel.title,
   useGroupTitle: (group: db.Group | null | undefined) => group?.title,
   getGroupMemberCount: () => 2,
@@ -266,4 +284,66 @@ describe('ChannelOptionsSheetContent project pin options', () => {
     expect(titles).toContain('Add to tab bar');
     expect(mocks.tabBarToggleId).toBe(channel.id);
   });
+});
+
+it('opens one native workspace menu after the settings load and releases it on dismissal', async () => {
+  const position = new LogicalPosition(40, 80);
+  let dismiss!: () => void;
+  const popup = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        dismiss = resolve;
+      })
+  );
+  const close = vi.fn().mockResolvedValue(undefined);
+  const onOpenChange = vi.fn();
+  mocks.newMenu.mockResolvedValue({ popup, close });
+  mocks.isWeb = true;
+  mocks.isWindowNarrow = true;
+  mocks.loadingVolume = true;
+  const render = () => (
+    <ChatOptionsSheet
+      open
+      contextMenu={position}
+      chat={{ type: 'group', id: mocks.group.id }}
+      onOpenChange={(open) => onOpenChange(open)}
+    />
+  );
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(render());
+  });
+  expect(mocks.newMenu).not.toHaveBeenCalled();
+  mocks.loadingVolume = false;
+  await act(async () => {
+    tree.update(render());
+  });
+  await act(async () => {
+    tree.update(render());
+  });
+  expect(mocks.newMenu).toHaveBeenCalledTimes(1);
+  expect(popup).toHaveBeenCalledWith(position);
+  expect(close).not.toHaveBeenCalled();
+  const { items } = mocks.newMenu.mock.calls[0][0];
+  expect(items).toContainEqual(
+    expect.objectContaining({ text: 'Invites disabled', enabled: false })
+  );
+  expect(items).toContainEqual({ item: 'Separator' });
+  const submenu = (title: string) =>
+    items.find((item: { text: string }) => item.text === title).items;
+  const levels = submenu('Workspace notifications');
+  expect(levels.map((level: { checked: boolean }) => level.checked)).toEqual([
+    true,
+    false,
+  ]);
+  levels[1].action('menu-id');
+  expect(mocks.updateVolume).toHaveBeenCalledWith('hush');
+  const sort = submenu('Sort channels');
+  expect(sort[0].checked).toBe(true);
+  sort[1].action('menu-id');
+  expect(mocks.setChannelSortPreference).toHaveBeenCalledWith('arranged');
+  await act(async () => dismiss());
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+  act(() => tree.unmount());
 });

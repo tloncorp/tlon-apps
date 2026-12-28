@@ -3,7 +3,11 @@ import { useCopy, useToast } from '@tloncorp/ui';
 import { useCallback } from 'react';
 
 export function useCopyChannelLink(channelId: string) {
-  const { doCopy } = useCopy(logic.getChannelReferencePath(channelId));
+  return useCopyLink(logic.getChannelReferencePath(channelId));
+}
+
+export function useCopyLink(link: string) {
+  const { doCopy } = useCopy(link);
   const toast = useToast();
   return useCallback(async () => {
     let copied = false;

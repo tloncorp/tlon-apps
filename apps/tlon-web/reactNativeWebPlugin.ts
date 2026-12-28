@@ -69,9 +69,11 @@ const esbuildPlugin = (): ESBuildPlugin => ({
   },
 });
 
-const reactNativeWeb = (
-  /*options: ViteReactNativeWebOptions = {}*/
-): VitePlugin => ({
+const contactCache = fileURLToPath(
+  new URL('../../packages/shared/src/store/cachedData', import.meta.url)
+);
+
+const reactNativeWeb = ({ desktop = false } = {}): VitePlugin => ({
   enforce: 'pre',
   name: 'react-native-web',
 
@@ -156,6 +158,10 @@ const reactNativeWeb = (
 
       const dir = path.dirname(importer);
       const resolved = path.resolve(dir, source);
+
+      // Desktop persists SQLite. The browser snapshot shares one origin
+      // across all desktop accounts and would import the last ship's contacts.
+      if (desktop && resolved === contactCache) return `${resolved}.ts`;
 
       // Check if the resolved path is a directory with web-specific index files
       const webExtensions = ['.web.tsx', '.web.ts', '.web.jsx', '.web.js'];

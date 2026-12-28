@@ -58,8 +58,6 @@ COPY ../../../apps/tlon-desktop/package.json /workspace/apps/tlon-desktop/
 COPY ../../../patches/ /workspace/patches/
 
 # Install dependencies.
-# Ignore lifecycle scripts in this dependency-only layer to avoid running
-# desktop postinstall hooks (electron native rebuilds) during web E2E image build.
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
 # Install Playwright browsers and dependencies (before source copy for better caching)

@@ -51,6 +51,7 @@ export const GroupListItem = ({
 
   const {
     open,
+    contextMenu,
     containerRef,
     showMenu,
     onEscapeKeyDown,
@@ -177,6 +178,7 @@ export const GroupListItem = ({
       {showMenu && (
         <View position="absolute" right={10} top="$3xl">
           <ChatOptionsSheet
+            contextMenu={contextMenu}
             onEscapeKeyDown={onEscapeKeyDown}
             triggerLabel={`Actions for ${title}`}
             open={open}
