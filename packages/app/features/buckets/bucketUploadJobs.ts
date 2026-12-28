@@ -38,6 +38,7 @@ import {
   MAX_CONCURRENT_UPLOADS,
   dequeueUpload,
   enqueueUpload,
+  holdUploadQueue,
   noteUploadOpened,
   requeueRefusedUpload,
   releaseUploadSlot,
@@ -148,7 +149,21 @@ function write(
     const record = { ...job.record, ...metadata, row };
     // Persist intent first. On a crash the journal can rebuild a missing
     // or older row, even if the browser never saved its SQLite snapshot.
-    await db.saveBucketUploads([record]);
+    try {
+      await db.saveBucketUploads([record]);
+    } catch (cause) {
+      if (!current(job)) throw cause;
+      // Stop before the next host call. The last durable id still lets the
+      // user check a grant or finish once the device has room again.
+      const failed = {
+        state: job.stopping ? 'cleanup-pending' : 'failed',
+        error:
+          'Could not save upload progress. Check device storage and retry.',
+      } as const;
+      Object.assign(job.record.row, failed);
+      await db.updateBucketUpload({ id, from: state, ...failed });
+      throw cause;
+    }
     if (!current(job)) return false;
     job.record = record;
     const changed = await db.updateBucketUpload({ id, from: state, ...patch });
@@ -273,7 +288,13 @@ export async function addUploads(
     if (!current(selected[0])) return;
     await db.upsertBucketUploads(rows.map(({ row }) => row));
   } catch (cause) {
-    selected.forEach(forget);
+    // AsyncStorage can reject partway through a multiSet. No grant has
+    // been requested, so none of this selection should run on next launch.
+    try {
+      await db.forgetBucketUploads(rows.map(({ row }) => row.id));
+    } finally {
+      selected.forEach(forget);
+    }
     throw cause;
   }
   logger.trackEvent('Bucket uploads selected', { count: selected.length });
@@ -293,6 +314,13 @@ async function granted(job: Job, grant: BucketsUploadGrant) {
     },
     { grantExpiresAt: grant.expiresAt }
   );
+}
+
+// A failed reauth can surface a raw response rather than BadResponseError.
+function responseStatus(cause: unknown) {
+  return cause instanceof BadResponseError || cause instanceof Response
+    ? cause.status
+    : 0;
 }
 
 async function begin(job: Job) {
@@ -328,40 +356,42 @@ async function begin(job: Job) {
     );
 
   let grant: BucketsUploadGrant;
+  let repeated = !!row.openRequestId;
   try {
     grant = await open().catch((cause) => {
       if (!uploading(job) || !canRepeatUploadRequest(cause)) throw cause;
+      repeated = true;
       return open();
     });
   } catch (cause) {
     if (!current(job)) return;
     const refused = cause instanceof BucketsActionFailed;
+    const status = responseStatus(cause);
+    const denied = !repeated && BUCKETS_AUTH_FAILURE_STATUSES.includes(status);
+    const definite = (refused && cause.type !== 'unknown') || denied;
     if (job.stopping) {
-      if (refused && cause.type !== 'unknown')
-        await write(job, { openRequestId: null });
+      if (definite) await write(job, { openRequestId: null });
       return;
     }
-    // A typed refusal is replayed under its id. For a transport error keep
-    // the id so the next attempt cannot reserve the same quota twice.
+    // A forwarded request can also answer "unknown" after losing a grant.
+    // Check its receipt on Retry or Remove. Never mint another id for it.
     const retryAfter =
       cause instanceof BadResponseError ? cause.retryAfterMs : undefined;
+    if (refused && !definite) holdUploadQueue();
     if (
-      ((refused && cause.type === 'unknown') || retryAfter) &&
+      (status === 429 || (status === 503 && retryAfter)) &&
       requeueRefusedUpload(row.id, retryAfter)
     ) {
-      await write(job, {
-        state: 'queued',
-        openRequestId: refused ? null : openRequestId,
-        progress: 0,
-      });
+      await write(job, { state: 'queued', progress: 0 });
     } else {
       await write(job, {
         state: 'failed',
-        error:
-          refused && cause.type !== 'unknown'
+        error: denied
+          ? 'Access denied'
+          : refused && definite
             ? cause.message
             : 'The host did not confirm the upload request',
-        openRequestId: refused ? null : openRequestId,
+        openRequestId: definite ? null : openRequestId,
       });
       report('begin', cause);
     }
@@ -496,11 +526,7 @@ function drain() {
       .catch(async (cause) => {
         if (!current(job)) return;
         const refused = cause instanceof BucketsActionFailed;
-        // A failed reauth retry throws the raw HTTP response.
-        const status =
-          cause instanceof BadResponseError || cause instanceof Response
-            ? cause.status
-            : 0;
+        const status = responseStatus(cause);
         const denied =
           (refused && cause.type === 'not-authorized') ||
           BUCKETS_AUTH_FAILURE_STATUSES.includes(status);
@@ -552,6 +578,12 @@ async function release(job: Job, { keepForRetry = false } = {}) {
   job.stopping = true;
   const { id } = job.record.row;
   dequeueUpload(id);
+  if (
+    !job.opening &&
+    !job.record.row.sessionId &&
+    !job.record.row.openRequestId
+  )
+    return released(job);
   // The user can cancel before a grant arrives. The runner that owns that
   // call records the returned session and hands it to the same worker.
   const task = job.task;
@@ -570,7 +602,7 @@ async function release(job: Job, { keepForRetry = false } = {}) {
     );
     if (!keepForRetry) job.source = undefined;
   } catch (cause) {
-    job.stopping = false;
+    job.stopping = job.record.row.state === 'cleanup-pending';
     throw cause;
   }
   await stop;
@@ -583,6 +615,8 @@ async function release(job: Job, { keepForRetry = false } = {}) {
 async function released(job: Job) {
   if (!current(job)) return;
   if (!job.record.keepForRetry) return retire(job, false);
+  // Keep the entry id. A pruned session can precede a late manifest from
+  // a lost finish, which must still win over an explicit retry.
   const state = job.source ? 'failed' : 'interrupted';
   if (
     await write(
@@ -591,7 +625,6 @@ async function released(job: Job) {
         state,
         sessionId: null,
         openRequestId: null,
-        serverEntryId: null,
         error: state === 'failed' ? 'Transfer interrupted' : INTERRUPTED,
       },
       {
@@ -731,7 +764,8 @@ export async function retryUpload(row: Row) {
       resumeFinish(job);
     return;
   }
-  if (row.sessionId) return release(job, { keepForRetry: true });
+  if (row.sessionId || row.openRequestId)
+    return release(job, { keepForRetry: true });
   if (uploadCandidateProblem(row)) return;
   if (!job.source) {
     await write(
@@ -770,7 +804,13 @@ export async function reselectUpload(
   candidate: BucketUploadCandidate
 ) {
   const job = jobs.get(row.id);
-  if (!job || !uploading(job) || job.record.row.state !== 'interrupted') {
+  if (
+    !job ||
+    !uploading(job) ||
+    job.record.row.state !== 'interrupted' ||
+    (await published(job)) ||
+    !uploading(job)
+  ) {
     await removePickerFile(pickerCachePath(candidate.uri));
     return;
   }

@@ -1051,11 +1051,11 @@ function BucketItemMetadata({
     const label = {
       canceling: 'Canceling…',
       confirming: 'Finishing…',
-      'cleanup-pending': 'Cleanup pending',
+      'cleanup-pending': item.uploadError ?? 'Cleanup pending',
       'cleanup-blocked': item.uploadError ?? 'Cleanup could not be confirmed',
       interrupted: 'Interrupted — select the file again',
       remote: item.uploadError ?? 'Upload pending',
-      unconfirmed: 'Uploaded · Awaiting confirmation',
+      unconfirmed: item.uploadError ?? 'Awaiting confirmation',
     }[uploadState];
     return (
       <Text

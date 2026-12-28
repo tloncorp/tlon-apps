@@ -298,7 +298,7 @@ test('a lost begin is looked up without reserving again, then released before re
   });
   expect(first()).toMatchObject({
     sessionId: null,
-    serverEntryId: null,
+    serverEntryId: grant.entryId,
     openRequestId: null,
   });
 });
@@ -564,4 +564,126 @@ test('logout stops local selections and retains only this ship’s cleanup until
   ]);
   expect(open).not.toHaveBeenCalled();
   expect(removePickerFile).toHaveBeenCalledWith('DocumentPicker/issued');
+});
+
+test('a lost forwarded answer stays bound to the same request through Check and Remove', async () => {
+  open.mockRejectedValueOnce(
+    new api.BucketsActionFailed('unknown', 'no reply')
+  );
+  lookup.mockResolvedValueOnce({ upload: grant });
+  await addUploads(flag, [file], null);
+  await until('failed');
+  const requestId = open.mock.calls[0][1];
+  expect(first().openRequestId).toEqual(requestId);
+  await retryUpload(first());
+  await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+  await until('failed');
+  expect(lookup).toHaveBeenCalledWith(requestId);
+  expect(send.mock.calls[0][0]).toMatchObject({
+    type: 'cancel-upload',
+    sessionId: grant.session,
+  });
+  await cancelUpload(first());
+  expect(open).toHaveBeenCalledOnce();
+  expect(state.pending.size).toBe(0);
+});
+
+test('auth denied before dispatch creates no cleanup obligation', async () => {
+  open.mockRejectedValueOnce(new Response(null, { status: 403 }));
+  await addUploads(flag, [file], null);
+  await until('failed');
+  expect(first().openRequestId).toBeNull();
+  await cancelUpload(first());
+  expect(lookup).not.toHaveBeenCalled();
+  expect(state.pending.size).toBe(0);
+});
+
+test('a rate limit pauses and retries the original grant id', async () => {
+  vi.useFakeTimers();
+  open.mockRejectedValueOnce(new api.BadResponseError(429, '', 25000));
+  await addUploads(flag, [file], null);
+  await vi.advanceTimersByTimeAsync(24000);
+  expect(open).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(6500);
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(open.mock.calls[1][1]).toBe(open.mock.calls[0][1]);
+  expect(transfer).toHaveBeenCalledOnce();
+});
+
+test('a late manifest after a missing session wins over reselection', async () => {
+  checkpoint(
+    { openRequestId: 'finish', state: 'cleanup-pending' },
+    { keepForRetry: true }
+  );
+  lookup.mockResolvedValue(null);
+  send.mockRejectedValueOnce(
+    new api.BucketsActionFailed('not-found', 'expired')
+  );
+  await recoverBucketUploads();
+  await until('interrupted');
+  state.entries.push({ entryId: grant.entryId, status: 'ready' });
+  await reselectUpload(first(), file);
+  await until('completed');
+  expect(open).not.toHaveBeenCalled();
+  expect(transfer).not.toHaveBeenCalled();
+});
+
+test('a failed local cache removal does not prevent recovery of the next session', async () => {
+  checkpoint(
+    { id: 'settled', state: 'completed' },
+    { cachePath: 'DocumentPicker/old' }
+  );
+  checkpoint({
+    id: 'other',
+    state: 'canceling',
+    sessionId: 'another',
+    serverEntryId: 9,
+  });
+  vi.mocked(removePickerFile).mockRejectedValueOnce(new Error('busy'));
+  await recoverBucketUploads();
+  await vi.waitFor(() => expect(state.pending.has('other')).toBe(false));
+  expect(state.pending.has('settled')).toBe(true);
+  expect(send.mock.calls[0][0]).toMatchObject({
+    type: 'cancel-upload',
+    sessionId: 'another',
+  });
+});
+
+test('a partial selection write cannot start a surprise upload on restart', async () => {
+  const save = db.saveBucketUploads;
+  vi.spyOn(db, 'saveBucketUploads').mockImplementationOnce(async (records) => {
+    await save(records.slice(0, 1));
+    throw new Error('quota');
+  });
+  state.cache = 'DocumentPicker/queued';
+  await expect(addUploads(flag, [file, file], null)).rejects.toThrow('quota');
+  resetBucketUploads();
+  await recoverBucketUploads();
+  expect(state.pending.size).toBe(0);
+  expect(open).not.toHaveBeenCalled();
+});
+
+test('when a grant cannot be saved, the failed row can still release it by its durable id', async () => {
+  const save = db.saveBucketUploads;
+  let full = true;
+  vi.spyOn(db, 'saveBucketUploads').mockImplementation(async (records) => {
+    if (full && records[0]?.row.sessionId) throw new Error('quota');
+    await save(records);
+  });
+  await addUploads(flag, [file], null);
+  await until('failed');
+  expect(transfer).not.toHaveBeenCalled();
+  const id = open.mock.calls[0][1];
+  expect(first().error).toContain('storage');
+  expect(state.pending.get(first().id)?.row.openRequestId).toBe(id);
+  full = false;
+  lookup.mockResolvedValue({ upload: grant });
+  await cancelUpload(first());
+  await vi.waitFor(() => expect(state.pending.size).toBe(0));
+  expect(lookup).toHaveBeenCalledWith(id);
+  expect(send.mock.calls[0][0]).toMatchObject({
+    type: 'cancel-upload',
+    sessionId: grant.session,
+  });
+  expect(open).toHaveBeenCalledOnce();
 });

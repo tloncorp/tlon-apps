@@ -66,6 +66,14 @@ export function requeueRefusedUpload(id: string, retryAfterMs?: number) {
     refusals.delete(id);
     return false;
   }
+  holdUploadQueue(retryAfterMs);
+  if (!waiting.includes(id)) waiting.unshift(id);
+  return true;
+}
+
+// An ambiguous response can be a rate limit. Slow other uploads without
+// automatically creating a second reservation for this one.
+export function holdUploadQueue(retryAfterMs?: number) {
   const now = Date.now();
   if (pausedUntil <= now) {
     // Only the first refusal of a hold escalates it. The uploads running
@@ -82,8 +90,6 @@ export function requeueRefusedUpload(id: string, retryAfterMs?: number) {
   } else if (retryAfterMs !== undefined) {
     pausedUntil = Math.max(pausedUntil, now + retryAfterMs);
   }
-  if (!waiting.includes(id)) waiting.unshift(id);
-  return true;
 }
 
 /**

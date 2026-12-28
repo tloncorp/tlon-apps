@@ -148,9 +148,7 @@ export function useLiveBucket(requestedFlag: BucketsFlag) {
             uploadError: upload.error ?? undefined,
             uploadProgress: upload.progress,
             uploadState:
-              upload.state === 'failed' &&
-              upload.sessionId &&
-              upload.openRequestId
+              upload.state === 'failed' && upload.openRequestId
                 ? 'unconfirmed'
                 : upload.state,
           },
