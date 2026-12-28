@@ -2839,21 +2839,39 @@ export const upsertBucketUpload = createWriteQuery(
   ['bucketUploads']
 );
 
+export type BucketUpload = typeof $bucketUploads.$inferSelect;
+
+export const getBucketUpload = createReadQuery(
+  'getBucketUpload',
+  async (id: string, ctx: QueryCtx) =>
+    ctx.db.query.bucketUploads.findFirst({ where: eq($bucketUploads.id, id) }),
+  ['bucketUploads']
+);
+
+// Test and transition together. A stale Retry, a progress callback, or a
+// delayed host answer must not revive a canceled or completed upload.
 export const updateBucketUpload = createWriteQuery(
   'updateBucketUpload',
   async (
     {
       id,
+      from,
       ...patch
-    }: { id: string } & Partial<typeof $bucketUploads.$inferInsert>,
+    }: { id: string; from?: BucketUpload['state'] } & Partial<
+      typeof $bucketUploads.$inferInsert
+    >,
     ctx: QueryCtx
-  ) => {
-    await ctx.db
+  ): Promise<BucketUpload | undefined> => {
+    const [changed] = await ctx.db
       .update($bucketUploads)
       .set(patch)
-      .where(eq($bucketUploads.id, id));
+      .where(
+        and(eq($bucketUploads.id, id), from && eq($bucketUploads.state, from))
+      )
+      .returning();
+    return changed;
   },
-  ['bucketUploads']
+  (_, changed) => (changed ? ['bucketUploads'] : [])
 );
 
 export const deleteBucketUpload = createWriteQuery(
@@ -2865,33 +2883,40 @@ export const deleteBucketUpload = createWriteQuery(
 );
 
 /**
- * Delete the given upload rows that are still failed, and return them.
- *
- * Checked and deleted in one statement, so a row retried in the meantime is
- * not swept up with the failures. One write, so dismissing a thousand
- * failures invalidates the readers once rather than a thousand times.
- * Chunked to stay under SQLite's bound-parameter limit.
+ * Dismiss only the failures selected, still failed when the write runs.
+ * Rows with work outstanding *are* the cleanup record. A crash between this
+ * write and the first host call must leave their identifiers intact.
  */
-export const deleteFailedBucketUploads = createWriteQuery(
-  'deleteFailedBucketUploads',
+export const dismissFailedBucketUploads = createWriteQuery(
+  'dismissFailedBucketUploads',
   async (ids: string[], ctx: QueryCtx) => {
-    const deleted: (typeof $bucketUploads.$inferSelect)[] = [];
+    const targets: BucketUpload[] = [];
     for (let i = 0; i < ids.length; i += 500) {
-      deleted.push(
+      const selected = and(
+        inArray($bucketUploads.id, ids.slice(i, i + 500)),
+        eq($bucketUploads.state, 'failed')
+      );
+      targets.push(
         ...(await ctx.db
           .delete($bucketUploads)
           .where(
             and(
-              inArray($bucketUploads.id, ids.slice(i, i + 500)),
-              eq($bucketUploads.state, 'failed')
+              selected,
+              isNull($bucketUploads.sessionId),
+              isNull($bucketUploads.openRequestId)
             )
           )
+          .returning()),
+        ...(await ctx.db
+          .update($bucketUploads)
+          .set({ state: 'canceling', error: null })
+          .where(selected)
           .returning())
       );
     }
-    return deleted;
+    return targets;
   },
-  ['bucketUploads']
+  (_, targets) => (targets.length ? ['bucketUploads'] : [])
 );
 
 export const getBucketUploads = createReadQuery(
@@ -2905,13 +2930,7 @@ export const getBucketUploads = createReadQuery(
   ['bucketUploads']
 );
 
-/**
- * Every upload row, whichever Bucket it belongs to.
- *
- * Read once at startup: a row with no transfer behind it is one this process
- * did not start, so its bytes are unreachable and its host session wants
- * cancelling.
- */
+/** Recovery runs across all Buckets, including ones without a mounted pane. */
 export const getAllBucketUploads = createReadQuery(
   'getAllBucketUploads',
   async (_: undefined, ctx: QueryCtx) => {

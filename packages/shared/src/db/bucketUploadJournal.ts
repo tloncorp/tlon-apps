@@ -1,0 +1,58 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import type { BucketUpload } from './queries';
+import { registerStorageItemForReset } from './storageItem';
+
+// SQLite is a disposable cache. On web its snapshot can lag a write by
+// several seconds. Save the recovery point before each call that can reserve
+// quota or publish a file. Progress ticks only update the UI's SQLite row.
+export type BucketUploadCheckpoint = {
+  owner: string;
+  batchId: string;
+  row: BucketUpload;
+  cachePath?: string;
+  grantExpiresAt?: string;
+  cancelRequestId?: string;
+  // A transfer failure releases the reservation but keeps a retryable row.
+  afterCleanup?: 'failed' | 'interrupted';
+};
+
+// A key per outstanding job keeps the cost of a grant independent of the
+// length of the waiting list. No File, signed URL, or headers go here.
+const prefix = 'bucketUpload:';
+
+async function keys() {
+  return (await AsyncStorage.getAllKeys()).filter((key) =>
+    key.startsWith(prefix)
+  );
+}
+
+export async function saveBucketUploads(records: BucketUploadCheckpoint[]) {
+  if (!records.length) return;
+  await AsyncStorage.multiSet(
+    records.map((record) => [prefix + record.row.id, JSON.stringify(record)])
+  );
+}
+
+export async function getPendingBucketUploads(owner: string) {
+  const pending = await keys();
+  if (!pending.length) return [];
+  const records = await AsyncStorage.multiGet(pending);
+  return records.flatMap(([, value]) => {
+    if (!value) return [];
+    const record: BucketUploadCheckpoint = JSON.parse(value);
+    return record.owner === owner ? [record] : [];
+  });
+}
+
+export async function forgetBucketUploads(ids: string[]) {
+  if (ids.length) await AsyncStorage.multiRemove(ids.map((id) => prefix + id));
+}
+
+registerStorageItemForReset({
+  config: {},
+  async resetValue() {
+    const pending = await keys();
+    if (pending.length) await AsyncStorage.multiRemove(pending);
+  },
+});
