@@ -10,7 +10,7 @@ import * as store from '@tloncorp/shared/store';
 import { useCallback } from 'react';
 
 import { useShip } from '../contexts/ship';
-import { resetBucketUploads } from '../features/buckets/bucketUploadJobs';
+import { logoutBucketUploads } from '../features/buckets/bucketUploadJobs';
 import { resetBotSettingsDraft } from '../features/settings/bot/useBotSettingsDraft';
 import { cancelNodeResumeNudge } from '../lib/notifications';
 import { resetNavigationRestored } from '../navigation/navigationRestore';
@@ -18,10 +18,11 @@ import { resetNavigationRestored } from '../navigation/navigationRestore';
 const logger = createDevLogger('logout', true);
 
 export function useHandleLogout({ resetDb }: { resetDb?: () => void }) {
-  const { clearShip } = useShip();
+  const { clearShip, contactId } = useShip();
 
   const handleLogout = useCallback(async () => {
     logger.info('Logging out');
+    const stoppingUploads = logoutBucketUploads(contactId);
     resetQueryCache();
     store.removeClient();
     clearShip();
@@ -31,8 +32,7 @@ export function useHandleLogout({ resetDb }: { resetDb?: () => void }) {
     cancelNodeResumeNudge();
     resetBotSettingsDraft();
     resetNavigationRestored();
-    // Queued Bucket uploads belong to this account; the next must not run them.
-    resetBucketUploads();
+    await stoppingUploads;
 
     // Clear Electron stored credentials if in Electron environment
     if (isElectronEnv()) {
@@ -56,7 +56,7 @@ export function useHandleLogout({ resetDb }: { resetDb?: () => void }) {
     if (typeof window !== 'undefined') {
       window.location.reload();
     }
-  }, [clearShip, resetDb]);
+  }, [clearShip, contactId, resetDb]);
 
   return handleLogout;
 }

@@ -17,7 +17,7 @@ import {
 } from '@tloncorp/api';
 import * as db from '@tloncorp/shared/db';
 import { useBucket, useBucketUploads } from '@tloncorp/shared/store';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 
 import type { BucketItem, BucketUploadCandidate } from '../../ui';
 import { calculateBucketUploadProgress } from '../../utils/bucketUploadProgress';
@@ -79,7 +79,19 @@ export function useLiveBucket(requestedFlag: BucketsFlag) {
   const entriesRef = useRef<BucketsEntry[]>([]);
   entriesRef.current = entries;
   const { data: uploadRows } = useBucketUploads({ channelId });
-  const uploads = useMemo(() => uploadRows ?? [], [uploadRows]);
+  // An old snapshot can precede authentication or belong to a second tab.
+  // Only offer controls once this process can act on the job.
+  const recovered = useSyncExternalStore(
+    uploadJobs.onUploadRecoveryChange,
+    uploadJobs.hasRecoveredUploads
+  );
+  const uploads = useMemo(
+    () =>
+      (uploadRows ?? []).filter(
+        (row) => row.state === 'completed' || uploadJobs.hasUploadJob(row.id)
+      ),
+    [uploadRows, recovered]
+  );
   const published = useMemo(
     () =>
       new Set(

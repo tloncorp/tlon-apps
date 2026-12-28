@@ -7,7 +7,7 @@ import { useCallback } from 'react';
 
 import { useBranch } from '../contexts/branch';
 import { useShip } from '../contexts/ship';
-import { resetBucketUploads } from '../features/buckets/bucketUploadJobs';
+import { logoutBucketUploads } from '../features/buckets/bucketUploadJobs';
 import { resetBotSettingsDraft } from '../features/settings/bot/useBotSettingsDraft';
 import { cancelNodeResumeNudge } from '../lib/notifications';
 import { resetNavigationRestored } from '../navigation/navigationRestore';
@@ -16,7 +16,7 @@ import { useClearTelemetryConfig } from './useTelemetry';
 const logger = createDevLogger('logout', true);
 
 export function useHandleLogout({ resetDb }: { resetDb: () => void }) {
-  const { clearShip } = useShip();
+  const { clearShip, contactId } = useShip();
   const { clearLure, clearDeepLink } = useBranch();
   const clearTelemetry = useClearTelemetryConfig();
 
@@ -31,6 +31,7 @@ export function useHandleLogout({ resetDb }: { resetDb: () => void }) {
         error,
       });
     }
+    const stoppingUploads = logoutBucketUploads(contactId);
     resetQueryCache();
     store.removeClient();
     clearShip();
@@ -44,15 +45,14 @@ export function useHandleLogout({ resetDb }: { resetDb: () => void }) {
     cancelNodeResumeNudge();
     resetBotSettingsDraft();
     resetNavigationRestored();
-    // Queued Bucket uploads belong to this account; the next must not run them.
-    resetBucketUploads();
+    await stoppingUploads;
     if (!resetDb) {
       logger.trackError('could not reset db on logout');
       return;
     }
     // delay DB reset to next tick to avoid race conditions
     setTimeout(() => resetDb());
-  }, [clearDeepLink, clearLure, clearShip, resetDb, clearTelemetry]);
+  }, [clearDeepLink, clearLure, clearShip, contactId, resetDb, clearTelemetry]);
 
   return handleLogout;
 }

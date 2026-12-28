@@ -2,9 +2,11 @@ import * as api from '@tloncorp/api';
 import * as db from '@tloncorp/shared/db';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import { removePickerFile } from './bucketUploadCache';
 import { createBucketUploadTask } from './bucketUploadTask';
 import {
   addUploads,
+  logoutBucketUploads,
   cancelUpload,
   recoverBucketUploads,
   resetBucketUploads,
@@ -110,6 +112,7 @@ beforeEach(() => {
   state.entries = [];
   state.cache = undefined;
   open.mockResolvedValue(grant);
+  vi.mocked(removePickerFile).mockResolvedValue(undefined);
   transfer.mockReturnValue({
     cancel: vi.fn().mockResolvedValue(undefined),
     upload: Promise.resolve(),
@@ -193,7 +196,7 @@ test('a late grant after logout cannot transfer or cancel as the next ship', asy
   open.mockReturnValue(gate.promise);
   await addUploads(flag, [file], null);
   await vi.waitFor(() => expect(open).toHaveBeenCalled());
-  resetBucketUploads();
+  await logoutBucketUploads(state.owner);
   state.owner = '~ten';
   state.generation++;
   gate.resolve(grant);
@@ -522,4 +525,43 @@ test('a cancel during a pending finish withdraws only that session', async () =>
       sessionId: grant.session,
     }),
   ]);
+});
+
+test('logout stops local selections and retains only this ship’s cleanup until its next login', async () => {
+  state.cache = 'DocumentPicker/queued';
+  checkpoint(
+    { id: 'selected', state: 'queued', sessionId: null, serverEntryId: null },
+    { cachePath: state.cache }
+  );
+  checkpoint(
+    { id: 'issued', state: 'confirming', openRequestId: 'finish' },
+    { cachePath: 'DocumentPicker/issued' }
+  );
+  checkpoint(
+    { id: 'other', state: 'queued', sessionId: null },
+    { owner: '~ten', batchId: 'theirs' }
+  );
+  await logoutBucketUploads(state.owner);
+  expect(state.pending.has('selected')).toBe(false);
+  expect(state.pending.get('issued')?.row).toMatchObject({
+    state: 'canceling',
+    sessionId: grant.session,
+    openRequestId: 'finish',
+  });
+  expect(state.pending.get('issued')?.row.name).not.toBe(file.name);
+  expect(state.pending.get('other')?.row.state).toBe('queued');
+  expect(removePickerFile).toHaveBeenCalledOnce();
+  expect(removePickerFile).toHaveBeenCalledWith(state.cache);
+  expect(send).not.toHaveBeenCalled();
+
+  state.generation++;
+  lookup.mockResolvedValue(null);
+  await recoverBucketUploads();
+  await vi.waitFor(() => expect(state.pending.has('issued')).toBe(false));
+  expect(lookup).toHaveBeenCalledWith('finish');
+  expect(send.mock.calls.map(([action]) => action.type)).toEqual([
+    'cancel-upload',
+  ]);
+  expect(open).not.toHaveBeenCalled();
+  expect(removePickerFile).toHaveBeenCalledWith('DocumentPicker/issued');
 });

@@ -406,19 +406,23 @@ export function BucketsLiveChannel({
     const result = await DocumentPicker.getDocumentAsync({
       copyToCacheDirectory: true,
       multiple: !reselectId,
+      base64: false,
       type: '*/*',
     });
     if (!result.assets?.length) return;
     // On web the picker hands back the real File. Dropping it would make the
     // upload task fetch(uri).blob() first, buffering the whole file in memory
     // before the PUT can start -- drag-and-drop already streams the File.
-    const candidates: BucketUploadCandidate[] = result.assets.map((asset) => ({
-      file: typeof File === 'undefined' ? undefined : asset.file,
-      mimeType: asset.mimeType ?? undefined,
-      name: asset.name,
-      size: asset.size ?? -1,
-      uri: asset.uri,
-    }));
+    const candidates: BucketUploadCandidate[] = result.assets.map((asset) => {
+      if (asset.file) URL.revokeObjectURL(asset.uri);
+      return {
+        file: asset.file,
+        mimeType: asset.mimeType ?? undefined,
+        name: asset.name,
+        size: asset.size ?? -1,
+        uri: asset.file ? undefined : asset.uri,
+      };
+    });
     if (reselectId) {
       await live.reselectUpload(reselectId, candidates[0]);
     } else {
