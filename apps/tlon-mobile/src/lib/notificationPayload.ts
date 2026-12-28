@@ -27,6 +27,10 @@ export interface DMInviteNotificationData extends BaseNotificationData {
   whomType: 'ship' | 'club';
 }
 
+export interface ActivityFallbackNotificationData extends BaseNotificationData {
+  type: 'activityFallback';
+}
+
 export interface UnrecognizedNotificationData extends BaseNotificationData {
   type: 'unrecognized';
 }
@@ -65,6 +69,7 @@ export type NotificationData =
   | GroupInviteNotificationData
   | ContactMatchedNotificationData
   | ContactsMatchedNotificationData
+  | ActivityFallbackNotificationData
   | UnrecognizedNotificationData;
 
 export type ProcessableNotificationData = Exclude<
@@ -299,6 +304,16 @@ export function parseNotificationPayload(
     } catch {
       return null;
     }
+  }
+
+  // Android keeps the event when only the preview failed. Use Activity
+  // only for a fallback whose event could not be fetched.
+  if (
+    notificationPayload.activityEventJsonString == null &&
+    typeof notificationPayload.uid === 'string' &&
+    typeof notificationPayload.fallbackReason === 'string'
+  ) {
+    return { ...baseNotificationData, type: 'activityFallback' };
   }
 
   return {
