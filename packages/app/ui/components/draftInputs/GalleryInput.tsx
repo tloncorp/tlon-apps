@@ -1,8 +1,5 @@
 import { JSONContent } from '@tloncorp/api/urbit';
-import {
-  PLACEHOLDER_ASSET_URI,
-  extractContentTypesFromPost,
-} from '@tloncorp/shared';
+import { extractContentTypesFromPost } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as domain from '@tloncorp/shared/domain';
 import * as logic from '@tloncorp/shared/logic';
@@ -36,9 +33,6 @@ import {
 } from './galleryPost';
 import { DraftInputContext, GalleryRoute } from './shared';
 
-const isPlaceholderImageAttachment = (attachment: domain.Attachment) =>
-  attachment.type === 'image' && attachment.file.uri === PLACEHOLDER_ASSET_URI;
-
 const getDraftText = (draft: JSONContent | null): string =>
   draft?.content?.[0]?.content?.[0]?.text || '';
 
@@ -67,15 +61,6 @@ export function GalleryInput({
     attachAssets,
     uploadAssets,
   } = useAttachmentContext();
-  // Attachment review is postable whenever there is a real attachment, but we
-  // still ignore the placeholder image we attach during media selection.
-  const hasRealAttachments = useMemo(
-    () =>
-      attachments.some(
-        (attachment) => !isPlaceholderImageAttachment(attachment)
-      ),
-    [attachments]
-  );
 
   const [route, setRoute] = useState<GalleryRoute>('gallery');
   const [caption, setCaption] = useState('');
@@ -219,9 +204,6 @@ export function GalleryInput({
     [attachAssets, channel.id, channel.type, sendPostFromDraft, uploadAssets]
   );
 
-  // For image/video picks we often attach a placeholder immediately and then
-  // normalize metadata (e.g. poster generation) asynchronously. Move to review
-  // as soon as any attachment exists so UI does not wait on normalization.
   useEffect(() => {
     if (editingPost) {
       return;
@@ -431,7 +413,7 @@ export function GalleryInput({
           caption={caption}
           setCaption={setCaption}
           onPostSent={onAttachmentPostSent}
-          canPost={hasRealAttachments}
+          canPost={attachments.length > 0}
           flex={1}
           width={'100%'}
           bottom={safeAreaInsets.bottom}
@@ -495,11 +477,8 @@ function ReviewAttachment({
     try {
       setIsPosting(true);
 
-      const postableAttachments = attachments.filter(
-        (attachment) => !isPlaceholderImageAttachment(attachment)
-      );
       const drafts = buildGalleryAttachmentPostDrafts({
-        attachments: postableAttachments,
+        attachments,
         caption,
         channelId: channel.id,
         channelType: channel.type,

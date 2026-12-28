@@ -41,6 +41,7 @@ export type AttachmentState = {
   ) => Promise<FinalizedAttachment[]>;
   runAttachmentTask: <T>(task: () => Promise<T>) => Promise<T>;
   canUpload: boolean;
+  preparingAttachments: boolean;
   preparingEdit?: boolean;
 };
 
@@ -55,6 +56,7 @@ const defaultState: AttachmentState = {
   waitForAttachmentUploads: async () => [],
   runAttachmentTask: (task) => task(),
   canUpload: true,
+  preparingAttachments: false,
 };
 
 const Context = createContext(defaultState);
@@ -307,6 +309,7 @@ export const AttachmentProvider = ({
 }>) => {
   const [state, setState] = useState<Attachment[]>(initialAttachments ?? []);
   const [pendingTasks, setPendingTasks] = useState(0);
+  const [backgroundUploads, setBackgroundUploads] = useState(0);
   const stateRef = useRef(state);
   const previewUrisToRevokeRef = useRef(new Set<string>());
 
@@ -437,16 +440,20 @@ export const AttachmentProvider = ({
     [state]
   );
 
-  // Preparation (paste dimensions, video previews) must keep an otherwise
-  // empty draft alive just like an upload does.
-  const runAttachmentTask = useCallback(async <T,>(task: () => Promise<T>) => {
-    setPendingTasks((count) => count + 1);
-    try {
-      return await task();
-    } finally {
-      setPendingTasks((count) => count - 1);
-    }
-  }, []);
+  // Both kinds of work retain the draft. Only work that will add to it
+  // should block Send, so a voice memo uploading separately doesn't.
+  const runAttachmentTask = useCallback(
+    async <T,>(task: () => Promise<T>, background = false) => {
+      const setCount = background ? setBackgroundUploads : setPendingTasks;
+      setCount((count) => count + 1);
+      try {
+        return await task();
+      } finally {
+        setCount((count) => count - 1);
+      }
+    },
+    []
+  );
 
   const handleUploadAssets = useCallback(
     async (
@@ -490,7 +497,7 @@ export const AttachmentProvider = ({
           }
         }
         return out;
-      });
+      }, skipAddToAttachmentList);
     },
     [uploadAsset, runAttachmentTask]
   );
@@ -528,10 +535,13 @@ export const AttachmentProvider = ({
         waitForAttachmentUploads: handleWaitForUploads,
         uploadAssets: handleUploadAssets,
         canUpload,
+        preparingAttachments: pendingTasks > 0,
         runAttachmentTask,
       }}
     >
-      <PendingAttachmentTasksContext.Provider value={pendingTasks > 0}>
+      <PendingAttachmentTasksContext.Provider
+        value={pendingTasks > 0 || backgroundUploads > 0}
+      >
         {children}
       </PendingAttachmentTasksContext.Provider>
     </Context.Provider>

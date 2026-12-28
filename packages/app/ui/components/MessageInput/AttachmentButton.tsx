@@ -15,7 +15,7 @@ export default function AttachmentButton({
   setShouldBlur: (shouldBlur: boolean) => void;
 }) {
   const [showInputSelector, setShowInputSelector] = useState(false);
-  const { attachAssets } = useAttachmentContext();
+  const { attachAssets, runAttachmentTask } = useAttachmentContext();
 
   useEffect(() => {
     if (showInputSelector) {
@@ -23,17 +23,18 @@ export default function AttachmentButton({
     }
   }, [showInputSelector, setShouldBlur]);
 
-  const handlePress = async () => {
+  const handlePress = () => {
     // On web, skip the sheet and go straight to the system file picker.
     if (isWeb) {
-      const { uploadIntents, errorMessage } = await pickFile(['*/*'], true);
-      if (errorMessage) {
-        showAttachmentError(errorMessage);
-      }
-      if (attachAssets(uploadIntents) > 0) {
-        trackEvent(AnalyticsEvent.AttachmentAdded);
-      }
-      return;
+      return runAttachmentTask(async () => {
+        const { uploadIntents, errorMessage } = await pickFile(['*/*'], true);
+        if (errorMessage) {
+          showAttachmentError(errorMessage);
+        }
+        if (attachAssets(uploadIntents) > 0) {
+          trackEvent(AnalyticsEvent.AttachmentAdded);
+        }
+      });
     }
     setShowInputSelector(true);
   };

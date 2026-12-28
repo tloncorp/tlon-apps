@@ -1,8 +1,6 @@
 import {
-  Attachment,
   FileAttachment,
   ImageAttachment,
-  PLACEHOLDER_ASSET_URI,
   VideoAttachment,
   videoPosterUri,
 } from '@tloncorp/shared';
@@ -14,12 +12,6 @@ import { Spinner, View } from 'tamagui';
 import { useAttachmentContext } from '../../contexts/attachment';
 import { FileUploadLockup } from '../FileUploadPreview';
 
-function isPlaceholderImageAttachment(attachment: Attachment) {
-  return (
-    attachment.type === 'image' && attachment.file.uri === PLACEHOLDER_ASSET_URI
-  );
-}
-
 function AttachmentPreview() {
   const { attachments } = useAttachmentContext();
 
@@ -30,10 +22,7 @@ function AttachmentPreview() {
         'Multiple attachments found, but we only support displaying one. Displaying the first attachment...'
       );
     }
-    const nonPlaceholderAttachment = attachments.find(
-      (attachment) => !isPlaceholderImageAttachment(attachment)
-    );
-    return nonPlaceholderAttachment ?? attachments[0];
+    return attachments[0];
   }, [attachments]);
 
   switch (focusedAttachment?.type) {
@@ -65,20 +54,6 @@ function ContentImage({
 }: {
   imageAttachment: ImageAttachment;
 }) {
-  if (imageAttachment.file.uri === PLACEHOLDER_ASSET_URI) {
-    return (
-      <View
-        width="100%"
-        height="100%"
-        alignItems="center"
-        justifyContent="center"
-        backgroundColor="$secondaryBackground"
-      >
-        <Spinner size="small" color="$primaryText" />
-      </View>
-    );
-  }
-
   return (
     <ImageBackground
       source={{ uri: imageAttachment?.file.uri }}
