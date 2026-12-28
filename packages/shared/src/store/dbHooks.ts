@@ -943,12 +943,13 @@ export const usePostReference = ({
   const access = useQuery({
     queryKey: [
       ['channelReferenceAccess', channelId],
-      useKeyFromQueryDeps(db.canReadChannelReference),
+      useKeyFromQueryDeps(db.getChannelReferenceAccess),
     ],
+    gcTime: 0,
     enabled: enabled && !!postId && isGroupChannel,
-    queryFn: () => db.canReadChannelReference(channelId),
+    queryFn: () => db.getChannelReferenceAccess(channelId),
   });
-  const readable = !isGroupChannel || access.data === true;
+  const readable = isGroupChannel ? access.data : true;
   const id = referenceLookupId({ postId, replyId });
   const postQuery = useQuery({
     // Share the ['post', id] prefix with usePostWithRelations /
@@ -957,10 +958,20 @@ export const usePostReference = ({
     // prefix semantics. The 'reference' suffix keeps this a distinct cache
     // entry from the plain per-post hooks, since the queryFn has a
     // syncPostReference fallback that the others don't.
-    queryKey: ['post', id, 'reference', channelId, readable],
+    queryKey: [
+      'post',
+      id,
+      'reference',
+      channelId,
+      readable === null ? 'external' : !!readable,
+    ],
     gcTime: PER_POST_GC_TIME_MS,
-    enabled: enabled && !!postId && readable,
+    enabled: enabled && !!postId && (readable === true || readable === null),
     queryFn: async () => {
+      if (readable === null) {
+        // Resolve external previews without reviving a cached private post.
+        return api.getPostReference({ postId, channelId, replyId });
+      }
       let post = await db.getPostWithRelations({ id });
       if (!post) {
         await syncPostReference({ postId, channelId, replyId });

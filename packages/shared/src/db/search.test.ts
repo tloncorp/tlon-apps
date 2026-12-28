@@ -5,7 +5,8 @@ import { expect, test } from 'vitest';
 import { combineSearchHits, type SearchFilters } from '../store/searchResults';
 import { getClient, setupDatabaseTestSuite } from '../test/helpers';
 import {
-  canReadChannelReference,
+  getActivityChannelIds,
+  getChannelReferenceAccess,
   getChats,
   getGroup,
   getThreadPosts,
@@ -105,7 +106,8 @@ test('a joined admin keeps a restricted channel until the group revokes admin au
     });
   const visible = async (allowed: boolean) => {
     const expected = allowed ? [channelId] : [];
-    expect(await canReadChannelReference(channelId)).toBe(allowed);
+    expect(await getChannelReferenceAccess(channelId)).toBe(allowed);
+    expect(await getActivityChannelIds()).toEqual(expected);
     const directory = await getSearchDirectory(viewer);
     expect(directory.rooms.map((room) => room.id)).toEqual(expected);
     const workspace = await getGroup({ id: groupId });
@@ -131,6 +133,32 @@ test('a joined admin keeps a restricted channel until the group revokes admin au
     roleIds: ['owners'],
   });
   await visible(false);
+});
+
+test('a former member only sees public references and no stale activity', async () => {
+  const db = await seed();
+  const contactId = getCurrentUserId();
+  await db
+    .update(s.groups)
+    .set({ privacy: 'private', currentUserIsMember: false });
+  expect(await getActivityChannelIds()).toEqual([]);
+  expect(await getChannelReferenceAccess(channelId)).toBe(false);
+  expect(await getChannelReferenceAccess('chat/~bus/unseen')).toBeNull();
+
+  await db.update(s.groups).set({ privacy: 'public' });
+  expect(await getChannelReferenceAccess(channelId)).toBe(true);
+  await db.insert(s.groupMemberBans).values({ groupId, contactId });
+  expect(await getChannelReferenceAccess(channelId)).toBe(false);
+  await db.delete(s.groupMemberBans);
+
+  // A leftover admin assignment doesn't make a removed member an admin.
+  const roleId = 'admin';
+  await db.insert(s.groupRoles).values({ groupId, id: roleId, isAdmin: true });
+  await db
+    .insert(s.chatMemberGroupRoles)
+    .values({ groupId, contactId, roleId });
+  await db.insert(s.channelReaders).values({ channelId, roleId });
+  expect(await getChannelReferenceAccess(channelId)).toBe(false);
 });
 
 test('a role downgrade hides the cached channel and its last post in both sidebars', async () => {
@@ -167,9 +195,9 @@ test('a role downgrade hides the cached channel and its last post in both sideba
   const queryKey = ['live', groupId];
   const verify = async (allowed: boolean) => {
     const visible = allowed ? [archive, channelId] : [channelId];
-    expect(await canReadChannelReference(archive)).toBe(allowed);
-    expect(await canReadChannelReference(channelId)).toBe(true);
-    expect(await canReadChannelReference('chat/~bus/unseen')).toBe(true);
+    expect(await getChannelReferenceAccess(archive)).toBe(allowed);
+    expect(await getChannelReferenceAccess(channelId)).toBe(true);
+    expect((await getActivityChannelIds()).sort()).toEqual(visible);
     const directory = await getSearchDirectory(viewer);
     expect(directory.rooms.map((c) => c.id).sort()).toEqual(visible);
     const group = await getGroup({ id: groupId, queryKey });

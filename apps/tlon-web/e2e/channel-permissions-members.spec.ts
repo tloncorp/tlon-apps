@@ -94,6 +94,34 @@ test('revoking read access hides an open channel and its thread', async ({
   await expect(tenPage.getByText(reply, { exact: true })).toHaveCount(0);
 });
 
+test('a removed member loses the open Activity mention', async ({
+  zodPage,
+  tenPage,
+}) => {
+  await openGeneralAsMember(zodPage, tenPage);
+  const message = 'Earlier confidential mention';
+  await helpers.sendMentionMessage(zodPage, {
+    inputText: message + ' @ten',
+    suggestionTestId: '~ten-contact',
+    selectedMentionTestId: 'SelectedMention-~ten',
+    expectedInputText: new RegExp('^' + message + ' [@~]ten$'),
+    expectedPostText: new RegExp(message + '\\s+~ten', 'i'),
+    expectedMentionInline: { ship: '~ten' },
+    postMentionTestId: 'PostMention-~ten',
+  });
+  await expect(tenPage.getByTestId('PostMention-~ten').first()).toBeVisible({
+    timeout: 19000,
+  });
+  await tenPage.getByTestId('ActivityNavIcon').click();
+  await tenPage.getByText('Mentions', { exact: true }).click();
+  const mention = tenPage.getByText(new RegExp(message)).first();
+  await expect(mention).toBeVisible({ timeout: 22000 });
+  await helpers.kickUserFromGroup(zodPage, '~ten');
+  await expect(mention).toHaveCount(0, { timeout: 15000 });
+  await tenPage.getByText('All', { exact: true }).first().click();
+  await expect(mention).toHaveCount(0);
+});
+
 test('message actions respect a change to read-only access', async ({
   zodPage,
   tenPage,

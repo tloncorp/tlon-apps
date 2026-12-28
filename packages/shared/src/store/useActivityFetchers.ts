@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import * as api from '@tloncorp/api';
 import { useMemo } from 'react';
 
@@ -7,6 +7,7 @@ import { queryClient } from '../db/reactQuery';
 import { createDevLogger } from '../debug';
 import * as logic from '../logic';
 import { persistUnreads } from './activityActions';
+import { useKeyFromQueryDeps } from './useKeyFromQueryDeps';
 
 const logger = createDevLogger('useInfiniteBucketedActivity', false);
 
@@ -132,12 +133,28 @@ export function useInfiniteBucketedActivity(
     [infiniteQuery.isFetchingNextPage]
   );
 
+  // Activity pages outlive membership changes. Share one local read across
+  // all tabs and keep the original pages intact for pagination and rejoining.
+  const { data: channelIds } = useQuery({
+    queryKey: [
+      'activityChannelIds',
+      useKeyFromQueryDeps(db.getActivityChannelIds),
+    ],
+    queryFn: () => db.getActivityChannelIds(),
+    gcTime: 0,
+  });
   const activity = useMemo(() => {
-    const allActivitySources = infiniteQuery.data?.pages.flat() ?? [];
-    return allActivitySources.sort(
-      (a, b) => b.newest.timestamp - a.newest.timestamp
-    );
-  }, [infiniteQuery.data?.pages]);
+    const joined = new Set(channelIds);
+    const sources = infiniteQuery.data?.pages.flat() ?? [];
+    return sources
+      .filter(
+        ({ newest: { channelId } }) =>
+          !channelId ||
+          !api.isGroupChannelId(channelId) ||
+          joined.has(channelId)
+      )
+      .sort((a, b) => b.newest.timestamp - a.newest.timestamp);
+  }, [infiniteQuery.data?.pages, channelIds]);
 
   return {
     canFetchMoreActivity,

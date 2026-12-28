@@ -30,9 +30,13 @@ export default function PostScreen(props: Props) {
   const { postId, channelId, authorId, selectedPostId } = props.route.params;
   const chatOptionsNavProps = useChatSettingsNavigation();
   const canUpload = store.useCanUpload();
-  const { data: post, isLoading } = store.usePostWithThreadUnreads({
+  const { data: cachedPost, isLoading } = store.usePostWithThreadUnreads({
     id: postId,
   });
+  // Search links can omit the channel. A channel-specific link must never
+  // open a different conversation that happens to have the same post ID.
+  const post =
+    !channelId || cachedPost?.channelId === channelId ? cachedPost : null;
 
   useEffect(() => {
     // if we don't already have the post in the DB, make sure we sync it
@@ -52,7 +56,7 @@ export default function PostScreen(props: Props) {
 
   return (
     <ChatOptionsProvider
-      initialChat={{ type: 'channel', id: channelId }}
+      initialChat={{ type: 'channel', id: post?.channelId ?? channelId }}
       {...chatOptionsNavProps}
     >
       <AttachmentProvider

@@ -67,7 +67,11 @@ import { reduceUrls } from '../errorReporting';
 import { appendContactIdToReplies, noteTimestampMs } from '../logic';
 import { perfTime } from '../perfLog';
 import { omit } from '../utils/omit';
-import { canReadCachedChannel, canReadGroupChannel } from './channelAccess';
+import {
+  canReadCachedChannel,
+  canReadGroupChannel,
+  hasNoChannelReaders,
+} from './channelAccess';
 import { processBatchOperation } from './dbUtils';
 import { createDmChannelsForNewContacts } from './modelBuilders';
 import {
@@ -471,23 +475,41 @@ export const getUnjoinedGroupChannels = createReadQuery(
   channelJoinTables
 );
 
-// Unseen channels can still have public previews. A known restriction, on
-// the other hand, applies even to references cached in a different chat.
-export const canReadChannelReference = createReadQuery(
-  'canReadChannelReference',
+// A missing channel may be a public preview or a workspace we left. Only
+// the ship can resolve that case. Don't trust an orphaned post in SQLite.
+export const getChannelReferenceAccess = createReadQuery(
+  'getChannelReferenceAccess',
   async (channelId: string, ctx: QueryCtx) => {
+    const user = getCurrentUserId();
     const [channel] = await ctx.db
       .select({
-        readable:
-          sql<boolean>`${canReadCachedChannel(ctx.db, getCurrentUserId())}`.mapWith(
-            Boolean
-          ),
+        member: $groups.currentUserIsMember,
+        privacy: $groups.privacy,
+        banned: $groupMemberBans.contactId,
+        readable: sql<boolean>`${canReadCachedChannel(ctx.db, user)}`.mapWith(
+          Boolean
+        ),
+        open: sql<boolean>`${hasNoChannelReaders(ctx.db)}`.mapWith(Boolean),
       })
       .from($channels)
+      .innerJoin($groups, eq($groups.id, $channels.groupId))
+      .leftJoin(
+        $groupMemberBans,
+        and(
+          eq($groupMemberBans.groupId, $groups.id),
+          eq($groupMemberBans.contactId, user)
+        )
+      )
       .where(eq($channels.id, channelId));
-    return channel?.readable ?? true;
+    if (!channel) return null;
+    if (channel.banned) return false;
+    // Removing a member can leave old roles cached. Nonmembers only have
+    // access to unrestricted channels in public workspaces.
+    return channel.member
+      ? channel.readable
+      : channel.privacy === 'public' && channel.open;
   },
-  channelJoinTables
+  [...channelJoinTables, 'groupMemberBans']
 );
 
 export const getChannelJoinState = createReadQuery(
@@ -7823,14 +7845,14 @@ const workspaceActivityPreviewText = sql<
   string | null
 >`substr(${$posts.textContent}, 1, ${WORKSPACE_ACTIVITY_PREVIEW_CHARS})`;
 
-async function getJoinedChannelIds(groupId: string, ctx: QueryCtx) {
+async function getJoinedChannelIds(groupId: string | undefined, ctx: QueryCtx) {
   const channels = await ctx.db
     .select({ id: $channels.id })
     .from($channels)
     .innerJoin($groups, eq($groups.id, $channels.groupId))
     .where(
       and(
-        eq($channels.groupId, groupId),
+        groupId === undefined ? undefined : eq($channels.groupId, groupId),
         eq($groups.currentUserIsMember, true),
         eq($channels.currentUserIsMember, true),
         canReadCachedChannel(ctx.db, getCurrentUserId())
@@ -7838,6 +7860,12 @@ async function getJoinedChannelIds(groupId: string, ctx: QueryCtx) {
     );
   return channels.map((channel) => channel.id);
 }
+
+export const getActivityChannelIds = createReadQuery(
+  'getActivityChannelIds',
+  (ctx: QueryCtx) => getJoinedChannelIds(undefined, ctx),
+  channelJoinTables
+);
 
 /**
  * Whether `authorId` is someone the viewer blocked. Activity leaves their
