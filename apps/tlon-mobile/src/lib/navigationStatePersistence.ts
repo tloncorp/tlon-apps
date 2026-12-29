@@ -176,6 +176,22 @@ export function getFocusedTopLevelTab(state: unknown): string | null {
   return tabs?.routes?.[tabs.index ?? 0]?.name ?? null;
 }
 
+// A workspace's main chat can sit below the open channel. Back must have
+// somewhere to go even when the top route still exists.
+export async function canRestoreChannels(
+  state: unknown,
+  channelsExist: (channelIds: string[]) => Promise<boolean>
+): Promise<boolean> {
+  const ids = new Set<string>();
+  for (const route of (state as StateSnapshot).routes ?? []) {
+    if (route.name !== 'Channel') continue;
+    const id = route.params?.channelId;
+    if (typeof id !== 'string') return false;
+    ids.add(id);
+  }
+  return ids.size === 0 || channelsExist([...ids]);
+}
+
 /**
  * Whether a saved state should be handed to the navigator as its initial
  * state. Rejects anything malformed rather than throwing: the value survives

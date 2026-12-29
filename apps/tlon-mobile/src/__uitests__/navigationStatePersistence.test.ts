@@ -1,7 +1,8 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 
 import {
   NAVIGATION_STATE_MAX_AGE_MS,
+  canRestoreChannels,
   getFocusedTopLevelTab,
   isPersistableNavigationState,
   isRestorableNavigationState,
@@ -281,6 +282,38 @@ describe('getFocusedTopLevelTab', () => {
     expect(
       getFocusedTopLevelTab({ index: 0, routes: [{ name: 'MainTabs' }] })
     ).toBeNull();
+  });
+});
+
+describe('canRestoreChannels', () => {
+  it('checks the channels in the back stack as well as the current route', async () => {
+    const first = 'chat/~zod/main';
+    const second = 'chat/~zod/side';
+    const state = mainTabsState({
+      index: 2,
+      routes: [
+        { name: 'MainTabs' },
+        { name: 'Channel', params: { channelId: first, groupId: '~zod/work' } },
+        { name: 'Channel', params: { channelId: second } },
+      ],
+    });
+    const exists = jest.fn(async (ids: string[]) => !ids.includes(first));
+    expect(await canRestoreChannels(state, exists)).toBe(false);
+    expect(exists).toHaveBeenCalledWith([first, second]);
+    expect(await canRestoreChannels(state, async () => true)).toBe(true);
+  });
+
+  it('keeps tabs and direct messages out of the workspace lookup', async () => {
+    const exists = jest.fn(async () => false);
+    const state = mainTabsState({
+      index: 1,
+      routes: [
+        { name: 'MainTabs' },
+        { name: 'DM', params: { channelId: '~bus' } },
+      ],
+    });
+    expect(await canRestoreChannels(state, exists)).toBe(true);
+    expect(exists).not.toHaveBeenCalled();
   });
 });
 
