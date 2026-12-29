@@ -1440,6 +1440,60 @@ describe('seamlessReset', () => {
         .outstandingSubscriptions.size
     ).toBe(1);
   });
+
+  test('a sibling replay failure does not downgrade an already-live SSE channel', async () => {
+    vi.useFakeTimers();
+    let failSecond = false;
+    let resolveSecond!: (res: Response) => void;
+    const statuses: string[] = [];
+
+    const fetch = vi.fn(async (url: unknown, options?: RequestInit) => {
+      if (String(url).endsWith('/~/name')) return new Response('~zod');
+      if (options?.method === 'POST')
+        return new Response(null, { status: 204 });
+      if (options?.method === 'PUT') {
+        const [{ path }] = JSON.parse(String(options.body));
+        if (failSecond && path === '/second') {
+          failSecond = false;
+          return new Promise<Response>((r) => {
+            resolveSecond = r;
+          });
+        }
+        return new Response(null, { status: 204 });
+      }
+      return new Response(new ReadableStream());
+    });
+
+    const client = new Urbit(
+      'http://example.test',
+      undefined,
+      undefined,
+      fetch
+    );
+    client.on('status-update', ({ status }) => statuses.push(status));
+    internalConfigureClient({ shipName: '~zod', shipUrl: client.url, client });
+
+    await client.subscribe({ app: 'a', path: '/first' });
+    await client.subscribe({ app: 'a', path: '/second' });
+
+    // On reset, /first succeeds and opens SSE while /second fails with 504 later.
+    failSecond = true;
+    client.seamlessReset();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(statuses.at(-1)).toBe('active');
+
+    resolveSecond(new Response(null, { status: 504 }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(statuses.at(-1)).toBe('active');
+
+    // /second recovers on retry and both subscriptions are live.
+    await vi.advanceTimersByTimeAsync(750);
+    expect(statuses.at(-1)).toBe('active');
+    expect(
+      (client as unknown as { outstandingSubscriptions: Map<number, unknown> })
+        .outstandingSubscriptions.size
+    ).toBe(2);
+  });
 });
 
 describe('AuthFailureError', () => {

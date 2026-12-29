@@ -703,12 +703,16 @@ export class Urbit {
     channelSignal: AbortSignal
   ) {
     let attempt = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cancelTimer = () => clearTimeout(timer);
+    channelSignal.addEventListener('abort', cancelTimer, { once: true });
 
     const run = () => {
       if (channelSignal.aborted) return;
       this.pendingReplays.delete(sub);
       this.subscribe(sub).then(
         (id) => {
+          channelSignal.removeEventListener('abort', cancelTimer);
           pending.landing.resolve(this.closer(id, sub.event));
           pending.resolve(id);
         },
@@ -733,13 +737,15 @@ export class Urbit {
             msg: JSON.stringify(error),
             error,
           });
-          this.emit('status-update', { status: 'reconnecting', context });
+          // Once the event stream is initialized, it owns status-update
+          // transitions; an individual replay PUT retrying must not downgrade
+          // a live stream to `reconnecting`.
+          if (!this.sseClientInitialized) {
+            this.emit('status-update', { status: 'reconnecting', context });
+          }
 
           const retryDelay = Math.min(5000, Math.pow(2, attempt - 1) * 750);
-          const timer = setTimeout(run, retryDelay);
-          channelSignal.addEventListener('abort', () => clearTimeout(timer), {
-            once: true,
-          });
+          timer = setTimeout(run, retryDelay);
         }
       );
     };
