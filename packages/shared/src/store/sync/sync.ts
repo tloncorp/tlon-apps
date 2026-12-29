@@ -1474,8 +1474,7 @@ export async function handleGroupUpdate(
       await db.updateGroup({ id: update.groupId, blob: update.blob }, ctx);
       break;
     case 'deleteGroup':
-      await db.deletePinnedItem({ itemId: update.groupId }, ctx);
-      await db.deleteGroup(update.groupId, ctx);
+      await db.deleteGroupWithPins(update.groupId, ctx);
       break;
     case 'inviteGroupMembers':
       await db.addGroupInvites(

@@ -10,6 +10,32 @@ import { handleGroupUpdate } from './sync';
 
 setupDatabaseTestSuite();
 
+test('a workspace deleted on another client loses its channel pins', async () => {
+  const db = getClient()!;
+  db.run($.sql`PRAGMA foreign_keys = OFF`);
+  const groupId = '~bus/work';
+  const channelId = 'chat/~bus/general';
+  await queries.insertGroups({
+    groups: [
+      {
+        id: groupId,
+        hostUserId: '~bus',
+        currentUserIsHost: false,
+        currentUserIsMember: true,
+        channels: [
+          { id: channelId, groupId, type: 'chat', currentUserIsMember: true },
+        ],
+      },
+    ],
+  });
+  await queries.insertPinnedItem({ itemId: channelId, type: 'channel' });
+  await batchEffects('delete group', (ctx) =>
+    handleGroupUpdate({ type: 'deleteGroup', groupId }, ctx)
+  );
+  expect(await queries.getPinnedItems()).toEqual([]);
+  expect(await queries.groupChannelsExist([channelId])).toBe(false);
+});
+
 test('admin role changes update only the named roles in this group', async () => {
   const db = getClient()!;
   const groupId = '~bus/first';

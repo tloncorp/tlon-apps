@@ -2487,6 +2487,26 @@ export const deleteGroup = createWriteQuery(
   ['groups', 'channels']
 );
 
+export const deleteGroupWithPins = createWriteQuery(
+  'deleteGroupWithPins',
+  async (groupId: string, ctx: QueryCtx) =>
+    withTransactionCtx(ctx, async (txCtx) => {
+      // Pins have no foreign key. Resolve them before deleting the group
+      // can cascade to its channels.
+      const channels = txCtx.db
+        .select({ id: $channels.id })
+        .from($channels)
+        .where(eq($channels.groupId, groupId));
+      const pins = await txCtx.db
+        .delete($pins)
+        .where(or(eq($pins.itemId, groupId), inArray($pins.itemId, channels)))
+        .returning();
+      await deleteGroup(groupId, txCtx);
+      return pins;
+    }),
+  (_, pins) => (pins.length ? ['pins'] : [])
+);
+
 export const insertUnjoinedGroups = createWriteQuery(
   'insertUnjoinedGroups',
   async (groups: Group[], ctx: QueryCtx) => {
@@ -4078,6 +4098,21 @@ export const getThreadActivity = createReadQuery(
     });
   },
   ['channelUnreads', 'threadUnreads']
+);
+
+// Navigation restores before the API client has a user. Check the cached
+// workspace as well, since a channel row can outlive it.
+export const groupChannelsExist = createReadQuery(
+  'groupChannelsExist',
+  async (channelIds: string[], ctx: QueryCtx) => {
+    const found = await ctx.db
+      .select({ id: $channels.id })
+      .from($channels)
+      .innerJoin($groups, eq($groups.id, $channels.groupId))
+      .where(inArray($channels.id, channelIds));
+    return found.length === channelIds.length;
+  },
+  ['channels', 'groups']
 );
 
 export const getChannel = createReadQuery(
