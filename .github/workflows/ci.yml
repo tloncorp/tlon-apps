@@ -94,6 +94,9 @@ jobs:
       - name: Check native navigation icons
         run: pnpm check:native-navigation-icons
 
+      - name: Test mobile release tagging
+        run: node --test scripts/tag-mobile-builds.test.mjs
+
       - name: Check formatting
         run: pnpm format:check
 
