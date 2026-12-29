@@ -2487,6 +2487,26 @@ export const deleteGroup = createWriteQuery(
   ['groups', 'channels']
 );
 
+export const deleteGroupWithPins = createWriteQuery(
+  'deleteGroupWithPins',
+  async (groupId: string, ctx: QueryCtx) =>
+    withTransactionCtx(ctx, async (txCtx) => {
+      // Pins have no foreign key. Resolve them before deleting the group
+      // can cascade to its channels.
+      const channels = txCtx.db
+        .select({ id: $channels.id })
+        .from($channels)
+        .where(eq($channels.groupId, groupId));
+      const pins = await txCtx.db
+        .delete($pins)
+        .where(or(eq($pins.itemId, groupId), inArray($pins.itemId, channels)))
+        .returning();
+      await deleteGroup(groupId, txCtx);
+      return pins;
+    }),
+  (_, pins) => (pins.length ? ['pins'] : [])
+);
+
 export const insertUnjoinedGroups = createWriteQuery(
   'insertUnjoinedGroups',
   async (groups: Group[], ctx: QueryCtx) => {
@@ -4121,6 +4141,39 @@ export const getThreadActivity = createReadQuery(
     });
   },
   ['channelUnreads', 'threadUnreads']
+);
+
+// Navigation restores before the API client has a user. Init can leave the
+// workspace and its channels cached after marking the membership inactive.
+export const workspaceTargetsExist = createReadQuery(
+  'workspaceTargetsExist',
+  async (
+    { channelIds, groupIds }: { channelIds: string[]; groupIds: string[] },
+    ctx: QueryCtx
+  ) => {
+    const channels = ctx.db
+      .select({ id: $channels.id })
+      .from($channels)
+      .innerJoin($groups, eq($groups.id, $channels.groupId))
+      .where(
+        and(
+          inArray($channels.id, channelIds),
+          eq($groups.currentUserIsMember, true)
+        )
+      );
+    const groups = ctx.db
+      .select({ id: $groups.id })
+      .from($groups)
+      .where(
+        and(
+          inArray($groups.id, groupIds),
+          eq($groups.currentUserIsMember, true)
+        )
+      );
+    const found = await channels.unionAll(groups);
+    return found.length === channelIds.length + groupIds.length;
+  },
+  ['channels', 'groups']
 );
 
 export const getChannel = createReadQuery(

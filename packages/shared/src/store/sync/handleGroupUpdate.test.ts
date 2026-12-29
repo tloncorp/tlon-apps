@@ -10,6 +10,53 @@ import { handleGroupUpdate } from './sync';
 
 setupDatabaseTestSuite();
 
+async function insertWorkspace() {
+  const groupId = '~bus/work';
+  const channelId = 'chat/~bus/general';
+  await queries.insertGroups({
+    groups: [
+      {
+        id: groupId,
+        hostUserId: '~bus',
+        currentUserIsHost: false,
+        currentUserIsMember: true,
+        channels: [
+          { id: channelId, groupId, type: 'chat', currentUserIsMember: true },
+        ],
+      },
+    ],
+  });
+  return { groupId, channelId };
+}
+
+test('a workspace deleted on another client loses its channel pins', async () => {
+  const db = getClient()!;
+  db.run($.sql`PRAGMA foreign_keys = OFF`);
+  const { groupId, channelId } = await insertWorkspace();
+  await queries.insertPinnedItem({ itemId: channelId, type: 'channel' });
+  await batchEffects('delete group', (ctx) =>
+    handleGroupUpdate({ type: 'deleteGroup', groupId }, ctx)
+  );
+  expect(await queries.getPinnedItems()).toEqual([]);
+  expect(
+    await queries.workspaceTargetsExist({
+      channelIds: [channelId],
+      groupIds: [],
+    })
+  ).toBe(false);
+});
+
+test('cached workspace screens stop restoring when init reports a lost membership', async () => {
+  const { groupId, channelId } = await insertWorkspace();
+  const group = { channelIds: [], groupIds: [groupId] };
+  const channel = { channelIds: [channelId], groupIds: [] };
+  expect(await queries.workspaceTargetsExist(group)).toBe(true);
+  expect(await queries.workspaceTargetsExist(channel)).toBe(true);
+  await queries.setLeftGroups({ joinedGroupIds: [] });
+  expect(await queries.workspaceTargetsExist(group)).toBe(false);
+  expect(await queries.workspaceTargetsExist(channel)).toBe(false);
+});
+
 test('admin role changes update only the named roles in this group', async () => {
   const db = getClient()!;
   const groupId = '~bus/first';
