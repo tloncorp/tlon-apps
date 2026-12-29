@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -34,12 +34,13 @@ function setup(t) {
   function run(builds, profile = 'production', platform = 'all') {
     return spawnSync(process.execPath, [script, profile, platform], {
       cwd,
+      env: { ...process.env, PATH: `${cwd}:${process.env.PATH}` },
       input: JSON.stringify(builds),
       encoding: 'utf8',
     });
   }
   const tags = () => git('ls-remote', '--tags', 'origin');
-  return { git, commit, build, run, tags };
+  return { cwd, git, commit, build, run, tags };
 }
 
 test('tags the exact production receipts by platform and permits retries', (t) => {
@@ -61,6 +62,31 @@ test('publishes only the selected preview platform', (t) => {
   const result = run([build('IOS', '802', 'preview')], 'preview', 'ios');
   assert.equal(result.status, 0, result.stderr);
   assert.equal(tags(), `${commit}\trefs/tags/ios-preview-802`);
+});
+
+test('refreshes a pending auto-submit receipt by ID and requires a finished match', (t) => {
+  const { cwd, commit, build, run, tags } = setup(t);
+  const android = build('ANDROID', '461');
+  const pending = { ...android, status: 'IN_QUEUE', appBuildVersion: null };
+  writeFileSync(
+    join(cwd, 'eas'),
+    `#!/bin/bash
+[[ "$*" == "build:view build-ANDROID --json" ]] || exit 1
+cat build.json
+`,
+    { mode: 0o755 }
+  );
+  function refresh(result) {
+    writeFileSync(join(cwd, 'build.json'), JSON.stringify(result));
+    return run([pending], 'production', 'android');
+  }
+  assert.notEqual(refresh(pending).status, 0);
+  assert.notEqual(refresh({ ...android, id: 'other' }).status, 0);
+  assert.notEqual(refresh({ ...android, platform: 'IOS' }).status, 0);
+  assert.equal(tags(), '');
+  const result = refresh(android);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(tags(), `${commit}\trefs/tags/android-production-461`);
 });
 
 test('rejects incomplete, ambiguous or mismatched receipts before publishing', (t) => {

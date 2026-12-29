@@ -62,5 +62,6 @@ jobs:
             "${{ env.PROFILE == 'preview' &&
             'tlon-preview-release' || 'groups-native' }}"
       - name: Tag completed builds
+        working-directory: ./apps/tlon-mobile
         run: |
-          node scripts/tag-mobile-builds.mjs "$PROFILE" "$PLATFORM" < "$RUNNER_TEMP/builds.json"
+          node ../../scripts/tag-mobile-builds.mjs "$PROFILE" "$PLATFORM" < "$RUNNER_TEMP/builds.json"

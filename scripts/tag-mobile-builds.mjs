@@ -20,10 +20,32 @@ if (!Array.isArray(builds) || builds.length !== platforms.length) {
   );
 }
 
+// Auto-submit can return the cached status from before EAS waited for the build.
+function refreshPendingBuild(build) {
+  if (!['NEW', 'IN_QUEUE', 'IN_PROGRESS'].includes(build.status)) {
+    return build;
+  }
+  const result = JSON.parse(
+    execFileSync('eas', ['build:view', build.id, '--json'], {
+      encoding: 'utf8',
+    })
+  );
+  if (result.id !== build.id) {
+    throw new Error(`Expected EAS build ${build.id}, received ${result.id}`);
+  }
+  return result;
+}
+
 const refs = platforms.map((os) => {
-  const build = builds.find((result) => result?.platform === os.toUpperCase());
+  const receipt = builds.find(
+    (result) => result?.platform === os.toUpperCase()
+  );
+  if (!receipt?.id) {
+    throw new Error(`Missing EAS build ID for ${os}`);
+  }
+  const build = refreshPendingBuild(receipt);
   if (
-    !build ||
+    build.platform !== receipt.platform ||
     build.status !== 'FINISHED' ||
     build.buildProfile !== profile ||
     build.gitCommitHash !== commit
