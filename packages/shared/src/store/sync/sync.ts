@@ -1459,7 +1459,7 @@ export async function handleGroupUpdate(
   ctx: QueryCtx
 ) {
   logger.log('received group update', update.type);
-  noteGroupUpdate(update);
+  await noteGroupUpdate(update);
   updateLastActivityTime();
 
   let channelNavSection: db.GroupNavSectionChannel | null | undefined;

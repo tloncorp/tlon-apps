@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import * as dbIndex from '../../db';
 import * as queries from '../../db/queries';
-import { batchEffects } from '../../db/query';
+import { batchEffects, withTransactionCtx } from '../../db/query';
 import type * as db from '../../db/types';
 import { getClient, setupDatabaseTestSuite } from '../../test/helpers';
+import { createDeferred } from '../../utils/deferred';
 import { updateInitializedClient, updateSession } from '../session';
 import { SyncPriority } from '../syncQueue';
 import { compareShips, syncGroupMembersPage } from './rosterPages';
@@ -58,6 +59,12 @@ async function storedMemberIds() {
   return (await queries.getGroupMemberIds({ groupId })).sort(compareShips);
 }
 
+function applyUpdates(...updates: api.GroupUpdate[]) {
+  return batchEffects('live changes', async (ctx) => {
+    for (const update of updates) await handleGroupUpdate(update, ctx);
+  });
+}
+
 beforeEach(() => {
   api.setDeskServesRosterPages(true);
 });
@@ -68,6 +75,74 @@ afterEach(() => {
 });
 
 describe('live changes during group sync', () => {
+  test('a role deleted while a snapshot waits for SQLite stays deleted', async () => {
+    await queries.insertGroups({ groups: [group()] });
+    const unlock = createDeferred<void>();
+    const held = batchEffects('hold writer', (ctx) =>
+      withTransactionCtx(ctx, () => unlock.promise)
+    );
+    const fetch = vi
+      .spyOn(api, 'getGroup')
+      .mockResolvedValueOnce(group())
+      .mockResolvedValue(group({ roles: [] }));
+    const sync = syncGroup(groupId);
+    try {
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+      await applyUpdates({ type: 'deleteRole', groupId, roleId: 'admin' });
+    } finally {
+      unlock.resolve();
+    }
+    await Promise.all([held, sync]);
+    expect((await queries.getGroup({ id: groupId }))?.roles).toHaveLength(0);
+  });
+
+  test('a live delete follows a snapshot already writing to SQLite', async () => {
+    getClient()!.run(sql`PRAGMA foreign_keys = OFF`);
+    await queries.insertGroups({ groups: [group()] });
+    const start = createDeferred<void>();
+    const resume = createDeferred<void>();
+    const insert = dbIndex.insertGroups;
+    vi.spyOn(dbIndex, 'insertGroups').mockImplementationOnce(
+      async (...args) => {
+        start.resolve();
+        await resume.promise;
+        return insert(...args);
+      }
+    );
+    const fetch = vi.spyOn(api, 'getGroup').mockResolvedValue(group());
+    const sync = syncGroup(groupId);
+    await start.promise;
+    const remove = applyUpdates({ type: 'deleteGroup', groupId });
+    resume.resolve();
+    await Promise.all([sync, remove]);
+    expect(await queries.getGroupSyncState({ groupId })).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('closing a roster screen does not cancel an independent forced refresh', async () => {
+    const before = group({ memberCount: 600 });
+    await queries.insertGroups({ groups: [before] });
+    const controller = new AbortController();
+    const finish = createDeferred<db.Group>();
+    const fetch = vi.spyOn(api, 'getGroup').mockReturnValueOnce(finish.promise);
+    vi.spyOn(api, 'getGroupLight').mockResolvedValue({
+      ...before,
+      title: 'New',
+    });
+    const whole = syncGroup(
+      groupId,
+      { priority: SyncPriority.Medium, abortSignal: controller.signal },
+      { wholeRoster: true }
+    );
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    const refresh = syncGroup(groupId, undefined, { force: true });
+    controller.abort();
+    await expect(whole).rejects.toThrow('Operation aborted');
+    finish.resolve(before);
+    await refresh;
+    expect((await queries.getGroup({ id: groupId }))?.title).toBe('New');
+  });
+
   test('only a live edit to the group being read invalidates the response', async () => {
     const otherId = '~zod/other';
     const before = group({ title: 'Before', memberCount: 600 });
@@ -75,12 +150,11 @@ describe('live changes during group sync', () => {
       groups: [before, group({ id: otherId, roles: [] })],
     });
     const edit = (id: string) =>
-      batchEffects('edit', (ctx) =>
-        handleGroupUpdate(
-          { type: 'editGroup', groupId: id, meta: { title: 'After' } },
-          ctx
-        )
-      );
+      applyUpdates({
+        type: 'editGroup',
+        groupId: id,
+        meta: { title: 'After' },
+      });
     const fetch = vi
       .spyOn(api, 'getGroupLight')
       .mockImplementationOnce(async () => {
@@ -96,28 +170,14 @@ describe('live changes during group sync', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  test('a deleted group is neither restored nor fetched again', async () => {
-    getClient()!.run(sql`PRAGMA foreign_keys = OFF`);
-    await queries.insertGroups({ groups: [group()] });
-    const fetch = vi.spyOn(api, 'getGroup').mockImplementationOnce(async () => {
-      await batchEffects('delete', (ctx) =>
-        handleGroupUpdate({ type: 'deleteGroup', groupId }, ctx)
-      );
-      return group();
-    });
-    await syncGroup(groupId);
-    expect(await queries.getGroupSyncState({ groupId })).toBeUndefined();
-    expect(fetch).toHaveBeenCalledTimes(1);
-  });
-
-  test('coalesces overlapping forced reads and ignores ordinary requests', async () => {
+  test('coalesces forced refreshes even when the first read fails', async () => {
     await queries.insertGroups({ groups: [group({ memberCount: 600 })] });
     const fetch = vi
       .spyOn(api, 'getGroupLight')
       .mockImplementationOnce(async () => {
         await syncGroup(groupId, undefined, { force: true });
         await syncGroup(groupId, undefined, { force: true });
-        return group({ title: 'Before', memberCount: 600 });
+        throw new Error('superseded read failed');
       })
       .mockImplementationOnce(async () => {
         await syncGroup(groupId);
@@ -153,20 +213,11 @@ describe('live changes during group sync', () => {
       const fetch = vi
         .spyOn(api, method)
         .mockImplementationOnce(async () => {
-          await batchEffects('live changes', async (ctx) => {
-            await handleGroupUpdate(
-              { type: 'addChannel', channel: added },
-              ctx
-            );
-            await handleGroupUpdate(
-              { type: 'editGroup', groupId, meta: { title: 'After' } },
-              ctx
-            );
-            await handleGroupUpdate(
-              { type: 'deleteRole', groupId, roleId: 'admin' },
-              ctx
-            );
-          });
+          await applyUpdates(
+            { type: 'addChannel', channel: added },
+            { type: 'editGroup', groupId, meta: { title: 'After' } },
+            { type: 'deleteRole', groupId, roleId: 'admin' }
+          );
           return before;
         })
         .mockResolvedValue({
@@ -535,28 +586,44 @@ describe('syncGroupMembersPage while the roster changes', () => {
   });
 
   // the page snapshots the roster before a live event lands, then arrives
+  test('an old page cannot restore a role missing from a fresh roster', async () => {
+    const page = { total: 600, next: '~nec' };
+    vi.spyOn(api, 'getGroupMembersPage')
+      .mockImplementationOnce(async () => {
+        await applyUpdates({
+          type: 'addGroup',
+          group: group({ members: [member('~nec')] }),
+        });
+        return pageOf({
+          ...page,
+          members: [member('~nec', { roleIds: ['admin'] })],
+        });
+      })
+      .mockResolvedValue(pageOf({ ...page, members: [member('~nec')] }));
+    await syncGroupMembersPage({ groupId, after: '~zod' });
+    const roles = await queries.getGroupMemberRoles({ groupId });
+    expect(roles.some((role) => role.contactId === '~nec')).toBe(false);
+  });
+
   test('a ship that joined and left during the fetch stays out of the page', async () => {
     vi.spyOn(api, 'getGroupMembersPage')
       .mockImplementationOnce(async () => {
-        await batchEffects('transient member', async (ctx) => {
-          const ships = ['~let'];
-          await handleGroupUpdate(
-            { type: 'addGroupMembers', groupId, ships },
-            ctx
-          );
-          await handleGroupUpdate(
-            { type: 'removeGroupMembers', groupId, ships },
-            ctx
-          );
-        });
+        const ships = ['~let'];
+        await applyUpdates(
+          { type: 'addGroupMembers', groupId, ships },
+          { type: 'removeGroupMembers', groupId, ships }
+        );
         return pageOf({ total: 601, members: [member('~let')], next: '~let' });
       })
       .mockResolvedValue(
         pageOf({ total: 600, members: [member('~ful')], next: '~ful' })
       );
 
-    await syncGroupMembersPage({ groupId, after: '~bud' });
-    expect(await storedMemberIds()).not.toContain('~let');
+    const page = await syncGroupMembersPage({ groupId, after: '~bud' });
+    expect(page.next).toBe('~ful');
+    const ids = await storedMemberIds();
+    expect(ids).toContain('~ful');
+    expect(ids).not.toContain('~let');
     expect((await queries.getGroupSyncState({ groupId }))?.memberCount).toBe(
       600
     );

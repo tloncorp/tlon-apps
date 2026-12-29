@@ -2,7 +2,7 @@ import * as api from '@tloncorp/api';
 import { tryParse } from '@urbit/aura';
 
 import * as db from '../../db';
-import { QueryCtx, batchEffects } from '../../db/query';
+import type { QueryCtx } from '../../db/query';
 import {
   PAGED_ROSTER_THRESHOLD,
   compareShips,
@@ -111,7 +111,7 @@ export async function syncGroupMembersPage(
   },
   ctx?: SyncCtx
 ): Promise<api.GroupMembersPage> {
-  return readLatestGroup(groupId, ctx, 'page', async (stale) => {
+  return readLatestGroup(groupId, ctx, 'page', async ({ stale, store }) => {
     // only seats and roles stored before the fetch are reconciled, so the
     // older page drops nothing a live event added while it was in flight
     const snapshot = await snapshotRoster(groupId);
@@ -119,7 +119,7 @@ export async function syncGroupMembersPage(
       api.getGroupMembersPage({ groupId, limit, after, roleId })
     );
     if (stale()) return page;
-    await batchEffects('syncGroupMembersPage', async (ctx) => {
+    await store(async (ctx) => {
       const members = await fitToLiveChanges(
         groupId,
         snapshot,

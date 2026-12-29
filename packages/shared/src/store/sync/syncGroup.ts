@@ -1,10 +1,10 @@
 import * as api from '@tloncorp/api';
 
 import * as db from '../../db';
-import { batchEffects } from '../../db/query';
 import { getClientGeneration, getSession } from '../session';
 import { SyncCtx, SyncPriority, syncQueue } from '../syncQueue';
 import {
+  type GroupReadCtx,
   type GroupSyncOptions,
   coalesceGroupSync,
   readLatestGroup,
@@ -24,9 +24,9 @@ export async function syncGroup(
   // management, bot settings) still get every seat of a big group
   config?: GroupSyncOptions
 ) {
-  if (coalesceGroupSync(id, config)) return;
+  if (coalesceGroupSync(id, ctx, config)) return;
   const syncKey = `${getClientGeneration()}:${id}`;
-  const sync = async (stale: () => boolean, refresh: boolean) => {
+  const sync = async ({ stale, refresh, store }: GroupReadCtx) => {
     const group = await db.getGroupSyncState({ groupId: id });
     if (stale()) return;
     const session = refresh || config?.force ? null : getSession();
@@ -48,7 +48,7 @@ export async function syncGroup(
         api.getGroupLight(id)
       );
       if (stale()) return;
-      await batchEffects('syncGroup', async (queryCtx) => {
+      await store(async (queryCtx) => {
         const members = await fitToLiveChanges(
           id,
           snapshot,
@@ -96,9 +96,10 @@ export async function syncGroup(
     // The store runs inside the queued job, so a caller's retry also covers a
     // roster that didn't fully land, not only the fetch.
     await syncQueue.add('syncGroup', ctx, async () => {
+      if (stale()) return;
       const response = await api.getGroup(id);
       if (stale()) return;
-      await batchEffects('syncGroup', async (ctx) => {
+      await store(async (ctx) => {
         // Seats a live removal event cleared while the fetch was in flight: the
         // older snapshot must not bring them back.
         const stored = new Set(
