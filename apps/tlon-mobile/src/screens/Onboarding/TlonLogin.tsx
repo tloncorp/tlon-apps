@@ -256,7 +256,7 @@ export const TlonLoginScreen = ({ navigation, route }: Props) => {
                 textDecorationDistance={10}
                 onPress={handlePressEula}
               >
-                Terms of Service
+                End-User License Agreement
               </TlonText.RawText>
             </TlonText.Text>
           </YStack>
