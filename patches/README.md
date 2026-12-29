@@ -328,6 +328,37 @@ Validation:
 Removal:
 Drop this part once expo-modules-core registers its views once per process.
 
+## expo-task-manager@58.0.12
+
+Local patch:
+`patches/expo-task-manager@58.0.12.patch`
+
+Why:
+On iOS, `BGTaskScheduler` launches our background sync on its own queue, and
+`EXTaskService` evaluates the `EXTaskExecutionRequest` there right after
+starting the tasks. The tasks finish on another queue, which evaluates the same
+request, clears its state and drops the last reference to it. Nothing guards
+that state, so when a task finishes early the launching queue can message a set
+or a request that was just freed: `SIGSEGV` in
+`-[EXTaskExecutionRequest maybeEvaluate]` (TLON-7411, TLON-7697).
+
+What it does:
+- `EXTaskExecutionRequest` reads and changes its state under a lock, and calls
+  its callback after releasing it.
+- `EXTaskService` holds its own reference to the request until it has evaluated
+  it.
+
+Upstream:
+- none filed; 58.0.17 ships the same two files
+
+Validation:
+- Build iOS and force the background task from Xcode's debugger
+  (`_simulateLaunchForTaskWithIdentifier:`). The sync runs and reports its
+  completion once.
+
+Removal:
+Drop the patch once expo-task-manager guards `EXTaskExecutionRequest` itself.
+
 ## expo-share-intent@8.0.1
 
 Local patch:
