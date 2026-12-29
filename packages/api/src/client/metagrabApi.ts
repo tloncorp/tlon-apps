@@ -43,14 +43,12 @@ export async function getLinkMetadata(
     return parsed;
   } catch (error) {
     // The request rejects with the HTTP response for a non-2xx answer. The
-    // ship answers 400 only for a malformed request or a target its address
-    // guard refuses (private or local-only addresses), so report that as a
-    // refusal and the caller won't hand the URL to the hosted fallback. (The
-    // `status` inside a 200 body is the upstream site's, not the ship's.)
+    // ship answers 403 when its address guard refuses the target (a private
+    // address or localhost); the caller must not hand that URL to the hosted
+    // fallback either. (The `status` inside a 200 body is the upstream
+    // site's, not the ship's.)
     if (isShipRefusal(error)) {
-      logger.trackEvent(domain.AnalyticsEvent.FetchLinkMetadata, {
-        refused: true,
-      });
+      logger.log('ship refused link target');
       return { type: 'error', reason: 'refused' };
     }
     logger.trackError(domain.AnalyticsEvent.ErrorFetchLinkMetadata, error);
@@ -63,7 +61,7 @@ function isShipRefusal(error: unknown): boolean {
     typeof error === 'object' &&
     error !== null &&
     'status' in error &&
-    (error as { status: unknown }).status === 400
+    (error as { status: unknown }).status === 403
   );
 }
 

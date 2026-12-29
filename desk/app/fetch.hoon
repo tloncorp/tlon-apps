@@ -11,28 +11,22 @@
 ::    hands back distilled, structured data -- never the upstream response
 ::    itself, which would be served from (and act on) our own origin.
 ::
+::    /apps/groups/~/metagrab/[@uw-url] serves %meta too, under the path
+::    %metagrab used.
+::
 ::    %meta issues its own HEAD (escalating to GET for html) and parses the
 ::    body; see /lib/metagrab for what it pulls out of it. results are
 ::    cached, and redirects are resolved here rather than by iris, so that
 ::    we can detect loops -- see the proof above +on-poke.
 ::
-::    %image fetches a url that must be a raster image, and returns its
-::    bytes under headers we set ourselves. nothing from the caller's
-::    request goes upstream, and nothing from upstream's headers comes
-::    back. svg is refused, because it can carry script. not cached.
+::    %image probes with HEAD, then fetches a url that must be a raster
+::    image, and returns its bytes under headers we set ourselves. nothing
+::    from the caller's request goes upstream, and nothing from upstream's
+::    headers comes back. svg is refused, because it can carry script. not
+::    cached.
 ::
-::    new modes (oembed is next) follow the same shape: fetch, check or
-::    parse, and return content we vouch for -- never a relay.
-::
-::    this agent is NOT the outbound half of the hook layer, and the two
-::    should not be merged later. that path talks to *our own* services,
-::    authenticates with a per-ship credential, and needs a retry queue and
-::    idempotency keys. this one talks to arbitrary untrusted urls, carries
-::    no credential, and needs an address guard instead. opposite problems.
-::
-::    supersedes %metagrab, whose old endpoint is still bound here so that
-::    clients keep working; that binding can go once no client uses it.
-::    %dumb-proxy's raw relay is retired, not absorbed.
+::    every target and every redirect hop passes +unsafe-target:metagrab.
+::    a refused target is answered 403; a malformed one, 400.
 ::
 /+  de-html, mg=metagrab, hutils=http-utils,
     logs, dbug, verb
@@ -47,18 +41,11 @@
 ::
 +$  mode  ?(%meta %image)
 ::
-::  $target: a mode and the url it applies to
-::
-::    the same url means different things in different modes, so the cache
-::    and the pending-request map are keyed by both.
-::
-+$  target  [=mode url=@t]
-::
 +$  state-0
   $:  %0
-      cache=(map target response)  ::  cached results (%meta only)
-      await=(jug target @ta)       ::  pending, w/ response targets
-      trail=(jug @t @t)            ::  redirection trail for policy
+      cache=(map @t response)  ::  cached %meta results
+      await=(jug @t @ta)       ::  pending %meta, w/ response targets
+      trail=(jug @t @t)        ::  redirection trail for policy
   ==
 ::
 +$  result
@@ -82,8 +69,9 @@
 ++  cache-time  ~m5
 ::  +max-image: cap on an %image body we will hand back
 ::
-::    iris hands us the whole body at once, so this cannot stop the ship
-::    from *fetching* something huge -- only from passing it on to eyre.
+::    checked against the HEAD probe's content-length before the GET, and
+::    against the body after it: a host that omits or misstates the length
+::    still gets its whole body fetched before we can refuse it.
 ::
 ++  max-image  ^~((mul 10 (bex 20)))  ::  10MiB
 ++  max-image-hops  5
@@ -102,55 +90,6 @@
       'image/avif'
   ==
 ++  user-agent  'chrome/123.0.0.0'  ::  fallback user-agent string
-::  +private-ip: is this v4 address one we refuse to fetch from?
-::
-++  private-ip
-  |=  ip=@if
-  ^-  ?
-  =/  a  (cut 3 [3 1] ip)
-  =/  b  (cut 3 [2 1] ip)
-  ?|  =(0 a)                              ::  0.0.0.0/8
-      =(10 a)                             ::  10.0.0.0/8
-      =(127 a)                            ::  loopback
-      &(=(169 a) =(254 b))                ::  link-local
-      &(=(100 a) &((gte b 64) (lte b 127)))  ::  100.64.0.0/10, cgnat / tailscale
-      &(=(172 a) &((gte b 16) (lte b 31)))  ::  172.16.0.0/12
-      &(=(192 a) =(168 b))                ::  192.168.0.0/16
-      &(=(198 a) |(=(18 b) =(19 b)))       ::  198.18.0.0/15, benchmarking
-      (gte a 224)                          ::  multicast and reserved
-  ==
-::
-::  +unsafe-target: why we refuse to fetch this url, if we do
-::
-::    this blocks the obvious server-side request forgery shapes: an ip
-::    literal in private space, and a hostname in a local-only tld. it
-::    cannot stop a public hostname that *resolves* to a private address,
-::    because resolution happens in the runtime and we never see the
-::    result. treat this as raising the floor, not as a boundary.
-::
-++  unsafe-target
-  |=  url=@t
-  ^-  (unit @t)
-  ?~  pur=(de-purl:html url)
-    `'target not parseable'
-  =/  hos  r.p.u.pur
-  ?-  -.hos
-      %|
-    ?.  (private-ip p.hos)  ~
-    `'target resolves to a private address'
-  ::
-      %&
-    ?~  dom=p.hos  `'target has no host'
-    ::  a $turf is stored tld-first, so the head is the tld
-    ::
-    ?.  ?|  =('localhost' i.dom)
-            =('internal' i.dom)
-            =('local' i.dom)
-        ==
-      ~
-    `'target is a local-only host'
-  ==
-::
 ++  give-response
   |=  [ids=(set @ta) response]
   ^-  (list card)
@@ -227,15 +166,17 @@
 ::
 ::  +fetch-image: issue an %image request
 ::
-::    a plain GET carrying nothing of the caller's. iris follows no
-::    redirects, so each hop comes back here and passes the address guard.
+::    carries nothing of the caller's. iris follows no redirects, so each
+::    hop comes back here and passes the address guard.
 ::
 ++  fetch-image
-  |=  [eid=@ta hops=@ud url=@t]
+  |=  [eid=@ta hops=@ud met=?(%head %get) url=@t]
   ^-  card
   =/  =request:http
-    [%'GET' url ~[['accept' 'image/*'] ['user-agent' user-agent]] ~]
-  [%pass /image/[eid]/(scot %ud hops)/(scot %t url) %arvo %i %request request redirects=0 retries=3]
+    :^  ?-(met %head %'HEAD', %get %'GET')  url
+      ~[['accept' 'image/*'] ['user-agent' user-agent]]
+    ~
+  [%pass /image/[eid]/(scot %ud hops)/[met]/(scot %t url) %arvo %i %request request redirects=0 retries=3]
 ::  +image-refused: answer an %image request with an error status
 ::
 ++  image-refused
@@ -256,10 +197,6 @@
       ==
   ^-  [report=? result]
   =*  cod  status-code
-  ::  redirects
-  ::
-  ?:  &((gte cod 300) (lth cod 400))
-    [| %300 (get-header:http 'location' headers)]
   ::  error responses
   ::
   ?:  &((gte cod 400) (lth cod 600))
@@ -412,9 +349,6 @@
 ++  on-init
   ^-  (quip card _this)
   :_  this
-  ::  the legacy binding keeps %metagrab's endpoint working for clients
-  ::  that have not moved to /fetch yet.
-  ::
   :~  [%pass /eyre/bind/fetch %arvo %e %connect [~ /apps/groups/~/fetch] dap.bowl]
       [%pass /eyre/bind/metagrab %arvo %e %connect [~ /apps/groups/~/metagrab] dap.bowl]
   ==
@@ -492,8 +426,7 @@
   ?+  mark  ~|([%strange-mark mark=mark] !!)
       %noun
     =+  url=!<(@t vase)
-    ?>  ?=(^ (de-purl:html url))
-    ?^  why=(unsafe-target url)  ~|([%unsafe-target u.why] !!)
+    ?^  why=(unsafe-target:mg url)  ~|([%unsafe-target u.why] !!)
     [[(fetch %head url ['user-agent' user-agent]~) ~] this]
   ::
       %handle-http-request
@@ -505,9 +438,7 @@
         [404 ~]
       `(as-octs:mimes:html (cat 3 'bad route into ' dap.bowl))
     =/  site  t.t.t.site  ::  tmi
-    ::  resolve the endpoint into a $mode and the encoded target string.
-    ::  /metagrab is the pre-%fetch endpoint, kept alive until no client
-    ::  uses it.
+    ::  resolve the endpoint into a $mode and the encoded target string
     ::
     =/  route=(unit [=mode raw=@ta])
       ?+  site  ~
@@ -517,45 +448,47 @@
       ==
     ?~  route
       [(spout:hutils id [404 ~] `(as-octs:mimes:html 'bad path')) this]
+    ?.  =(%'GET' method.request)
+      [(spout:hutils id [405 ~] `(as-octs:mimes:html 'GET only')) this]
     =|  msg=@t
     =*  bad-req
-      %-  (tell:l %warn msg url.request ~)
+      %-  (tell:l %warn msg ~)
       [(spout:hutils id [400 ~] `(as-octs:mimes:html msg)) this]
     ?~  target=(slaw %uw raw.u.route)
       =.  msg  'target not @uw'
       bad-req
-    ::  refuse targets we should not be reaching at all
-    ::
-    ?^  why=(unsafe-target u.target)
-      =.  msg  u.why
+    ?~  (de-purl:html u.target)
+      =.  msg  'target not parseable'
       bad-req
+    ::  a refusal has a status of its own: the client must not pass the url
+    ::  on to any other service either
+    ::
+    ?^  why=(unsafe-target:mg u.target)
+      %-  (tell:l %info u.why ~)
+      [(spout:hutils id [403 ~] `(as-octs:mimes:html u.why)) this]
     ?:  ?=(%image mode.u.route)
-      ?.  =(%'GET' method.request)
-        =.  msg  'image fetches are GET only'
-        bad-req
-      [[(fetch-image id 0 u.target)]~ this]
+      [[(fetch-image id 0 %head u.target)]~ this]
     ::TODO  special-case x.com/twitter.com links
     ::TODO  deduplicate with +on-arvo somehow?
-    |-
-    ::  a cached redirect must not be a way around the address guard
     ::
-    ?^  why=(unsafe-target u.target)
-      =.  msg  u.why
-      bad-req
+    ::  redirects are guarded before they are cached, so a cached hop needs
+    ::  no second check
+    ::
+    |-
     ::  if we already started a fetch, simply await the result
     ::
-    ?:  (~(has by await) [%meta u.target])
-      =.  await  (~(put ju await) [%meta u.target] id)
+    ?:  (~(has by await) u.target)
+      =.  await  (~(put ju await) u.target id)
       [~ this]
     ::  we aren't currently fetching it, but maybe we have a cache entry
     ::
-    =/  entry  (~(get by cache) [%meta u.target])
+    =/  entry  (~(get by cache) u.target)
     ?:  ?|  ?=(~ entry)
             (gth (sub now.bowl wen.u.entry) cache-time)
         ==
       ::  no valid cache entry for this target, start a new fetch
       ::
-      =.  await  (~(put ju await) [%meta u.target] id)
+      =.  await  (~(put ju await) u.target id)
       ::  [trail 1] every request to be resolved is a beginning of a
       ::            new trail.
       =.  trail  (~(put ju trail) u.target u.target)
@@ -599,31 +532,50 @@
     ?>  ?=(%bound +<.sign)
     ?:  accepted.sign  [~ this]
     %-  (tell:l %error 'failed to eyre-bind' i.t.t.wire ~)
-    %-  (slog dap.bowl 'failed to eyre-bind' ~)
     [~ this]
   ::
-  ::  %image: follow redirects through the guard, then check the type
+  ::  %image: follow redirects through the guard, probe with HEAD, then
+  ::  GET and check what came back
   ::
-      [%image @ @ @ ~]
+      [%image @ @ ?(%head %get) @ ~]
     =/  eid=@ta   i.t.wire
     =/  hops=@ud  (slav %ud i.t.t.wire)
-    =/  url=@t    (slav %t i.t.t.t.wire)
+    =/  met       i.t.t.t.wire
+    =/  url=@t    (slav %t i.t.t.t.t.wire)
     =.  url.log  `url
     ?>  ?=([%iris %http-response *] sign)
     =*  res  client-response.sign
     ?.  ?=(%finished -.res)
       [(image-refused eid 502 'upstream request did not finish') this]
+    =*  hes  headers.response-header.res
     =*  cod  status-code.response-header.res
     ?:  &((gte cod 300) (lth cod 400))
-      ?~  loc=(get-header:http 'location' headers.response-header.res)
+      ?~  loc=(get-header:http 'location' hes)
         [(image-refused eid 502 'redirect without a location') this]
       =/  nex  (expand-url:mg url u.loc)
-      ?^  why=(unsafe-target nex)
-        %-  (tell:l %warn 'unsafe image redirect' nex ~)
-        [(image-refused eid 400 u.why) this]
+      ?~  (de-purl:html nex)
+        [(image-refused eid 502 'unparsable redirect') this]
+      ?^  why=(unsafe-target:mg nex)
+        %-  (tell:l %warn 'unsafe image redirect' ~)
+        [(image-refused eid 403 u.why) this]
       ?:  (gte hops max-image-hops)
         [(image-refused eid 502 'too many redirects') this]
-      [[(fetch-image eid +(hops) nex)]~ this]
+      [[(fetch-image eid +(hops) %head nex)]~ this]
+    ?:  ?=(%head met)
+      ::  a host that does not answer HEAD gets the GET, checked after
+      ::
+      ?:  |(=(405 cod) =(501 cod))
+        [[(fetch-image eid hops %get url)]~ this]
+      ?.  =(200 cod)
+        [(image-refused eid 502 'upstream did not answer 200') this]
+      =/  typ  (get-header:http 'content-type' hes)
+      ?:  &(?=(^ typ) !(~(has in image-types) (image-type u.typ)))
+        [(image-refused eid 415 'not a raster image') this]
+      =/  len=(unit @ud)
+        (biff (get-header:http 'content-length' hes) (curr rush dum:ag))
+      ?:  &(?=(^ len) (gth u.len max-image))
+        [(image-refused eid 413 'image too large') this]
+      [[(fetch-image eid hops %get url)]~ this]
     ?.  =(200 cod)
       [(image-refused eid 502 'upstream did not answer 200') this]
     ?~  full-file.res
@@ -650,7 +602,6 @@
     =.  url.log  `url
     =/  hes=header-list:http
       ?~  coin=(rush i.t.t.wire nuck:so)  ~
-      ?:  ?=([%$ %t @] u.coin)  ['user-agent' q.p.u.coin]~  ::  legacy
       ?.  ?=(%blob -.u.coin)    ~
       (fall ((soft header-list:http) p.u.coin) ~)
     =/  met      i.t.t.t.wire
@@ -668,7 +619,7 @@
     ::
     =*  finalize
       %=  this
-        await  (~(del by await) [%meta url])
+        await  (~(del by await) url)
         trail  (~(del by trail) orig-url)
       ==
     ::  %progress responses are unexpected, the runtime doesn't support them
@@ -676,16 +627,14 @@
     ::
     %-  ?.  ?=(%progress -.res)  same
         (tell:l %warn 'strange iris %progress response' ~)
-    =?  res  ?=(%progress -.res)
-      ~&  [dap.bowl %strange-iris-progress-response]
-      [%cancel ~]
+    =?  res  ?=(%progress -.res)  [%cancel ~]
     ::  we might get a %cancel if the runtime was restarted during our
     ::  request. it's unlikely but possible that we are somehow the cause
     ::  of the runtime restart. in an abundance of caution, drop the request.
     ::  (inbound requests _should_ have gotten closed during restart, anyway.)
     ::
     ?:  ?=(%cancel -.res)
-      :-  (give-response (~(get ju await) [%meta url]) now.bowl %bad 'cancelled')
+      :-  (give-response (~(get ju await) url) now.bowl %bad 'cancelled')
       finalize
     ::
     ?>  ?=(%finished -.res)
@@ -709,8 +658,8 @@
         (extract-data url [response-header full-file]:res)
       %-  ?.  report  same
           (tell:l %warn 'failed to parse' url ~)
-      =.  cache  (~(put by cache) [%meta url] now.bowl result)
-      :-  (give-response (~(get ju await) [%meta url]) now.bowl result)
+      =.  cache  (~(put by cache) url now.bowl result)
+      :-  (give-response (~(get ju await) url) now.bowl result)
       finalize
     ::  handle redirects specially
     ::
@@ -722,20 +671,14 @@
     ::  a redirect must not be a way around the address guard. check before
     ::  caching it: a cached redirect is followed without a new request.
     ::
-    =/  bad=(unit [to=@t why=@t])
-      ?~  nex  ~
-      (bind (unsafe-target u.nex) (lead u.nex))
-    ?^  bad
-      %-  (tell:l %warn 'unsafe redirect' to.u.bad ~)
-      :-  (give-response (~(get ju await) [%meta url]) now.bowl %500 `why.u.bad)
+    =/  why=(unit @t)  ?~(nex ~ (unsafe-target:mg u.nex))
+    ?^  why
+      %-  (tell:l %warn 'unsafe redirect' ~)
+      :-  (give-response (~(get ju await) url) now.bowl %500 why)
       finalize
-    =.  cache  (~(put by cache) [%meta url] now.bowl %300 nex)
+    =.  cache  (~(put by cache) url now.bowl %300 nex)
     ?~  nex
-      :-  (give-response (~(get ju await) [%meta url]) now.bowl %300 ~)
-      finalize
-    ?~  (de-purl:html u.nex)
-      %-  (tell:l %warn 'unparsable redirect' u.nex ~)
-      :-  (give-response (~(get ju await) [%meta url]) now.bowl %300 nex)
+      :-  (give-response (~(get ju await) url) now.bowl %300 ~)
       finalize
     ::TODO  deduplicate with %handle-http-request somehow?
     ::
@@ -743,39 +686,31 @@
     ::
     =*  max-redir  10
     |-  ^-  (quip card _this)
-    ::  cached hops are followed without a request, so guard each one, and
-    ::  drop the cache entry that pointed at a refused target.
-    ::
-    ?^  why=(unsafe-target u.nex)
-      %-  (tell:l %warn 'unsafe redirect' u.nex ~)
-      :-  (give-response (~(get ju await) [%meta url]) now.bowl %500 `u.why)
-      =.  this  finalize
-      this(cache (~(del by cache) [%meta url]))
     ?:  (~(has ju trail) orig-url u.nex)
       ::  [trail 3]: when a request resolves back to the trail, forming a
       ::             loop, we detect it and return an error.
       ::
       %-  (tell:l %warn 'redirection loop' orig-url u.nex ~)
-      :-  (give-response (~(get ju await) [%meta url]) now.bowl %500 `'redirection loop')
+      :-  (give-response (~(get ju await) url) now.bowl %500 `'redirection loop')
       =.  this  finalize
-      this(cache (~(del by cache) [%meta url]))
+      this(cache (~(del by cache) url))
     ?:  (gth ~(wyt in (~(get ju trail) orig-url)) max-redir)
       %-  (tell:l %warn 'max redirections exceeded' orig-url u.nex ~)
-      :-  (give-response (~(get ju await) [%meta url]) now.bowl %500 `'max redirections exceeded')
+      :-  (give-response (~(get ju await) url) now.bowl %500 `'max redirections exceeded')
       =.  this  finalize
       ::  important: protect against cache poisoning due to
       ::  two separate trails forming a loop.
       ::
-      this(cache (~(del by cache) [%meta url]))
+      this(cache (~(del by cache) url))
     ::  move awaiters over to the next target
     ::
     =.  await
       %-  ~(gas ju await)
-      (turn ~(tap in (~(get ju await) [%meta url])) (lead [%meta u.nex]))
-    =?  await  !=(u.nex url)  (~(del by await) [%meta url])
+      (turn ~(tap in (~(get ju await) url)) (lead u.nex))
+    =?  await  !=(u.nex url)  (~(del by await) url)
     ::  check the cache for the target
     ::
-    =/  entry  (~(get by cache) [%meta u.nex])
+    =/  entry  (~(get by cache) u.nex)
     ?:  ?|  ?=(~ entry)
             (gth (sub now.bowl wen.u.entry) cache-time)
         ==
@@ -798,9 +733,9 @@
       ==
     ::  otherwise, serve the response from cache
     ::
-    :-  (give-response (~(get ju await) [%meta u.nex]) u.entry)
+    :-  (give-response (~(get ju await) u.nex) u.entry)
     %=  this
-      await  (~(del by await) [%meta u.nex])
+      await  (~(del by await) u.nex)
       trail  (~(del by trail) orig-url)  ::  [trail 2]
     ==
   ==

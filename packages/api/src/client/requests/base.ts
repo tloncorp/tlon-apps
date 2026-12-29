@@ -115,7 +115,7 @@ export const base = {
     mark: 'notify-client-action',
     since: '12.2.0',
   },
-  // Served by %fetch from 13.0.0, which keeps this path as an alias for
+  // Served by %fetch from 12.7.0, which keeps this path as an alias for
   // its /fetch/meta endpoint (docs/backend/desk/app/fetch.md).
   metagrab: {
     kind: 'raw',

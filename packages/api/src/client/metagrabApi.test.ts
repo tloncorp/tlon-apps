@@ -12,15 +12,24 @@ beforeEach(() => {
   vi.mocked(request).mockReset();
 });
 
-test("the ship's HTTP 400 is a refusal", async () => {
+test("the ship's HTTP 403 is a refusal", async () => {
   // Urbit.request rejects with the Response for a non-2xx answer
   vi.mocked(request).mockRejectedValue(
-    new Response('target is a local-only host', { status: 400 })
+    new Response('target is a private address', { status: 403 })
   );
-  expect(await getLinkMetadata('https://docs.internal/report')).toEqual({
+  expect(await getLinkMetadata('http://192.168.1.10/admin')).toEqual({
     type: 'error',
     reason: 'refused',
   });
+});
+
+test("a URL the ship can't parse still gets the fallback", async () => {
+  vi.mocked(request).mockRejectedValue(
+    new Response('target not parseable', { status: 400 })
+  );
+  expect(
+    await getLinkMetadata('https://en.wikipedia.org/wiki/Urbit#History')
+  ).toEqual({ type: 'error', reason: 'unknown error' });
 });
 
 test("an upstream site's 400 is an ordinary failure, not a refusal", async () => {

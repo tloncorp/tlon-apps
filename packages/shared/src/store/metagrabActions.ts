@@ -30,7 +30,7 @@ export async function getLinkMetaWithFallback(url: string) {
   logger.trackEvent('Attempting metagrab link preview');
   let response = await getLinkMetadata(url);
 
-  // The ship refused this destination as private or local-only. Never send
+  // The ship refused this destination as a private address. Never send
   // it to the hosted fallback: that would leak an internal URL off-ship.
   if (response.type === 'error' && response.reason === 'refused') {
     return response;
