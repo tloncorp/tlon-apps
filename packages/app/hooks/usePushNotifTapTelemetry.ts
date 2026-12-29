@@ -9,12 +9,14 @@ import {
 export function usePushNotifTapTelemetry({
   channelId,
   posts,
+  pageHeadSequenceNum,
   isFocused,
   cursorPostId,
   channelMode,
 }: {
   channelId: string;
   posts: db.Post[] | null | undefined;
+  pageHeadSequenceNum: number | null | undefined;
   isFocused: boolean;
   cursorPostId?: string | null;
   channelMode?: string | null;
@@ -25,7 +27,7 @@ export function usePushNotifTapTelemetry({
   );
 
   const renderContext = useMemo(() => {
-    if (!posts || posts.length === 0) {
+    if (!posts) {
       return null;
     }
     // posts are ordered newest-first
@@ -41,22 +43,19 @@ export function usePushNotifTapTelemetry({
     }
 
     return {
+      pageHeadSequenceNum,
       newestSequenceNum,
       oldestSequenceNum,
       cursorSequenceNum,
       channelMode: channelMode ?? null,
     };
-  }, [posts, cursorPostId, channelMode]);
+  }, [posts, pageHeadSequenceNum, cursorPostId, channelMode]);
 
   useEffect(() => {
-    if (!isFocused || !channelId || renderedPostIds.length === 0) {
+    if (!isFocused || !channelId || !renderContext) {
       return;
     }
-    reportPushNotifChannelRendered(
-      channelId,
-      renderedPostIds,
-      renderContext ?? undefined
-    );
+    reportPushNotifChannelRendered(channelId, renderedPostIds, renderContext);
   }, [channelId, isFocused, renderedPostIds, renderContext]);
 
   // When the channel loses focus, emit a fail if measurement is still active

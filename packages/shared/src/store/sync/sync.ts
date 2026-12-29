@@ -83,7 +83,10 @@ import {
   recordThreadPostsReceived,
   recordThreadPostDeleted,
 } from '../threadSyncTelemetry';
-import { clearChannelPostsQueries } from '../useChannelPosts/queries';
+import {
+  clearChannelPostsQueries,
+  queryKeyPrefix,
+} from '../useChannelPosts/queries';
 import {
   addToChannelPosts,
   hasNewPostListener,
@@ -2577,6 +2580,51 @@ export async function syncInitialPosts(config: {
       errorMessage: err.toString(),
     });
   }
+}
+
+// The push check and the channel's first SQLite read race. Keep the response
+// available until the screen can tell whether it actually needs a refresh.
+export async function fetchPushTapHead(channelId: string) {
+  const generation = getClientGeneration();
+  const page = await syncQueue.add(
+    'push tap head',
+    { priority: SyncPriority.High },
+    () => api.getChannelPosts({ channelId, mode: 'newest', count: 1 })
+  );
+  const post = page.posts[0];
+  return {
+    postId: post?.id ?? null,
+    newestSequenceNum: page.newestSequenceNum ?? null,
+    refresh: async () => {
+      if (
+        !post?.sequenceNum ||
+        post.isDeleted ||
+        generation !== getClientGeneration()
+      )
+        return;
+      const source = await batchEffects('push tap head', (ctx) =>
+        withTransactionCtx(ctx, async (tx) => {
+          if (
+            generation !== getClientGeneration() ||
+            !(await db.getChannel({ id: channelId }, tx))
+          )
+            return;
+          // Native handoff or a subscription may already have stored a
+          // newer edit or tombstone while the request was in flight.
+          if (await db.getPost({ postId: post.id }, tx)) return 'cached';
+          await db.insertChannelPosts({ posts: [post] }, tx);
+          return 'inserted';
+        })
+      );
+      if (source) {
+        await queryClient.invalidateQueries({
+          queryKey: [...queryKeyPrefix, channelId, undefined],
+          type: 'active',
+        });
+      }
+      return source;
+    },
+  };
 }
 
 export async function syncPosts(

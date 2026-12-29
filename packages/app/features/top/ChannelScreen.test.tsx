@@ -5,6 +5,7 @@ import { Pressable } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { startPushNotifTapMeasurement } from '../../lib/pushNotifTapTelemetry';
 import { useRootNavigation } from '../../navigation/utils';
 import {
   Passthrough,
@@ -16,6 +17,8 @@ import ChannelScreen from './ChannelScreen';
 const navigation = { navigate: vi.fn() };
 const mocks = vi.hoisted(() => ({
   platform: { OS: 'ios' },
+  fetchPushTapHead: vi.fn(),
+  trackEvent: vi.fn(),
   prefetchChannel: vi.fn(),
   getCachedChannelUnread: vi.fn(),
   fetchChannelUnread: vi.fn(),
@@ -46,7 +49,10 @@ vi.mock('@tloncorp/api', () => ({
 vi.mock('@tloncorp/shared', async () => ({
   ...(await import('@tloncorp/shared/logic/utilHooks')),
   configurationFromChannel: () => ({}),
-  createDevLogger: () => ({ sensitiveCrumb: vi.fn() }),
+  createDevLogger: () => ({
+    sensitiveCrumb: vi.fn(),
+    trackEvent: mocks.trackEvent,
+  }),
   isChatChannel: () => true,
   useChannelContext: ({ channelId }: { channelId: string }) => ({
     channel: channelId === bucket.id ? bucket : { ...channel, id: channelId },
@@ -86,8 +92,8 @@ vi.mock('../../hooks/useChatSettingsNavigation', () => ({
   useChatSettingsNavigation: () => ({}),
 }));
 vi.mock('../../hooks/useGroupActions', () => ({ useGroupActions: () => ({}) }));
-vi.mock('../../hooks/usePushNotifTapTelemetry', () => ({
-  usePushNotifTapTelemetry: vi.fn(),
+vi.mock('@react-native-community/netinfo', () => ({
+  fetch: async () => ({}),
 }));
 vi.mock('../../navigation/useFloatingHeaderHeight', () => ({}));
 vi.mock('../../navigation/nativeHeaderHost', () => ({
@@ -303,4 +309,44 @@ it.each(['ios', 'web'])('%s honors a fresh unread anchor', async (os) => {
     posts: null,
     showingPreview: false,
   });
+});
+
+it('repairs a newest page containing only a hidden deletion after a push tap', async () => {
+  const refresh = vi.fn(async () => 'inserted');
+  mocks.fetchPushTapHead.mockResolvedValue({
+    postId: 'live',
+    newestSequenceNum: 2,
+    refresh,
+  });
+  startPushNotifTapMeasurement({
+    channelId: channel.id,
+    initialLastPostId: 'deleted',
+  });
+  const { unread, props } = reopen(undefined);
+  const deleted = { id: 'deleted', isDeleted: true, sequenceNum: 1 };
+  mocks.useChannelPosts.mockReturnValue({
+    ...page([deleted], true),
+    posts: [],
+  });
+  await act(async () => unread.resolve(null));
+  expect(refresh).not.toHaveBeenCalled();
+
+  mocks.useChannelPosts.mockReturnValue({
+    ...page([deleted], false),
+    posts: [],
+  });
+  await act(async () => tree.update(<ChannelScreen {...props} />));
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(mocks.trackEvent).not.toHaveBeenCalled();
+
+  const live = { id: 'live', sequenceNum: 2 };
+  mocks.useChannelPosts.mockReturnValue(page([live], false));
+  act(() => tree.update(<ChannelScreen {...props} />));
+  expect(mocks.trackEvent).toHaveBeenCalledWith(
+    'Push Tap Correctness Check',
+    expect.objectContaining({
+      outcome: 'success',
+      renderedNewestSequenceNum: 2,
+    })
+  );
 });

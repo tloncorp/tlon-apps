@@ -1,3 +1,4 @@
+import { QueryObserver } from '@tanstack/react-query';
 import * as api from '@tloncorp/api';
 import {
   StructuredChannelDescriptionPayload,
@@ -67,6 +68,7 @@ import * as threadSyncTelemetry from '../threadSyncTelemetry';
 import {
   clearSyncStartLock,
   ensureDmInviteChannel,
+  fetchPushTapHead,
   prefetchMissingBotDm,
   syncChannelThreadUnreads,
   handleAddPost,
@@ -792,6 +794,66 @@ test('syncs pins', async () => {
   );
   expect(savedItems).toEqual(outputData);
 });
+
+test.each(['cached', 'inserted'])(
+  'refreshes a stale push tap from the %s head',
+  async (source) => {
+    const channelId = 'chat/~zod/push';
+    const post: db.Post = {
+      id: 'push-head',
+      channelId,
+      type: 'chat',
+      authorId: '~zod',
+      sequenceNum: 38,
+      sentAt: 38,
+      receivedAt: 38,
+    };
+    await db.insertChannels([{ id: channelId, type: 'chat' }]);
+    await db.insertChannelPosts({
+      posts: [
+        {
+          ...post,
+          id: 'previous',
+          sequenceNum: 37,
+          sentAt: 37,
+          receivedAt: 37,
+        },
+      ],
+    });
+    const page = vi.spyOn(api, 'getChannelPosts').mockResolvedValue({
+      posts: [post],
+      deletedPosts: [],
+      numStubs: 0,
+      numDeletes: 0,
+      newestSequenceNum: 38,
+    });
+    const observer = new QueryObserver(queryClient, {
+      queryKey: ['channelPosts', channelId, undefined, true, 123],
+      queryFn: () =>
+        db.getSequencedChannelPosts({ channelId, mode: 'newest', count: 2 }),
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      await observer.refetch();
+      const head = await fetchPushTapHead(channelId);
+      if (source === 'cached') {
+        await db.insertChannelPosts({
+          posts: [{ ...post, textContent: 'edited' }],
+        });
+      }
+      expect(observer.getCurrentResult().data?.[0].sequenceNum).toBe(37);
+      expect(await head.refresh()).toBe(source);
+      const posts = observer.getCurrentResult().data;
+      expect(posts?.map((p) => p.sequenceNum)).toEqual([38, 37]);
+      if (source === 'cached') expect(posts?.[0].textContent).toBe('edited');
+      expect(page).toHaveBeenCalledOnce();
+    } finally {
+      unsubscribe();
+      page.mockRestore();
+      queryClient.clear();
+    }
+  }
+);
 
 test('records cached change reply evidence before inserting it', async () => {
   const reply = {

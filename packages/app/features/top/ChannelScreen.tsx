@@ -714,7 +714,8 @@ export default function ChannelScreen(props: Props) {
 
   usePushNotifTapTelemetry({
     channelId: currentChannelId,
-    posts: filteredPosts,
+    posts: postsQuery.isPlaceholderData ? null : filteredPosts,
+    pageHeadSequenceNum: postsQuery.data?.pages[0]?.posts[0]?.sequenceNum,
     isFocused,
     cursorPostId: cursor || null,
     channelMode: cursor && !clearedCursor ? 'around' : 'newest',
