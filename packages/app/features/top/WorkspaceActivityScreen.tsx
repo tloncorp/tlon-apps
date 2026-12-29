@@ -93,7 +93,7 @@ export function WorkspaceActivityScreen({ route, navigation }: Props) {
         renderItem={renderItem}
         renderSectionHeader={renderDayHeader}
         stickySectionHeadersEnabled={false}
-        contentContainerStyle={{ padding: 4 }}
+        contentContainerStyle={listContentStyle}
         ListEmptyComponent={
           <View padding="$2xl" alignItems="center">
             <Text size="$label/m" color="$tertiaryText">
@@ -107,6 +107,9 @@ export function WorkspaceActivityScreen({ route, navigation }: Props) {
     </YStack>
   );
 }
+
+// The main Activity feed's list spacing.
+const listContentStyle = { padding: 12, gap: 12 };
 
 type DaySection = { day: string; data: logic.WorkspaceActivityRow[] };
 
@@ -131,7 +134,7 @@ function renderDayHeader({
   section: SectionListData<logic.WorkspaceActivityRow, DaySection>;
 }) {
   return (
-    <SectionListHeader paddingTop="$l">
+    <SectionListHeader paddingTop="$l" paddingBottom={0}>
       <SectionListHeader.Text>{section.day}</SectionListHeader.Text>
     </SectionListHeader>
   );

@@ -126,7 +126,7 @@ export function ActivityListItemContent({
         <ActivitySummaryHeader
           unreadCount={unreadCount}
           title={title}
-          sentTime={newestPost.timestamp}
+          time={`${logic.makePrettyRelativeDate(new Date(newestPost.timestamp))} · ${logic.makePrettyTime(new Date(newestPost.timestamp))}`}
         >
           <ActivitySummaryTitleIcon channel={channel} group={group} />
         </ActivitySummaryHeader>
@@ -164,15 +164,15 @@ function ActivitySummaryTitleIcon({
   );
 }
 
-function ActivitySummaryHeader({
+export function ActivitySummaryHeader({
   title,
   unreadCount,
-  sentTime,
+  time,
   children,
 }: PropsWithChildren<{
   title: string;
   unreadCount: number;
-  sentTime?: number;
+  time: string;
 }>) {
   return (
     <XStack alignItems="center" gap="$s">
@@ -190,12 +190,9 @@ function ActivitySummaryHeader({
       >
         {title}
       </Text>
-      {sentTime && (
-        <Text size="$label/m" color="$tertiaryText" flexShrink={0}>
-          {logic.makePrettyRelativeDate(new Date(sentTime))} ·{' '}
-          {logic.makePrettyTime(new Date(sentTime))}
-        </Text>
-      )}
+      <Text size="$label/m" color="$tertiaryText" flexShrink={0}>
+        {time}
+      </Text>
     </XStack>
   );
 }

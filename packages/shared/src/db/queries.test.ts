@@ -2150,8 +2150,8 @@ test('getWorkspaceActivityPosts reads the countable posts of joined channels', a
       }),
       post('long', {
         sentAt: refDate + 3,
-        textContent: 'x'.repeat(300),
-        content: JSON.stringify([{ inline: ['x'.repeat(300)] }]),
+        textContent: 'x'.repeat(500),
+        content: JSON.stringify([{ inline: ['x'.repeat(500)] }]),
       }),
       post('deleted', { isDeleted: true }),
       post('failed', { deliveryStatus: 'failed' }),
@@ -2173,7 +2173,7 @@ test('getWorkspaceActivityPosts reads the countable posts of joined channels', a
 
   expect(posts.map((p) => p.id)).toEqual(['mention', 'everyone', 'long']);
   expect(posts.map((p) => p.mentionsViewer)).toEqual([true, true, false]);
-  expect(posts[2].textContent).toHaveLength(200);
+  expect(posts[2].textContent).toHaveLength(400);
   expect(posts[1]).toMatchObject({ type: 'reply', parentId: 'mention' });
 });
 

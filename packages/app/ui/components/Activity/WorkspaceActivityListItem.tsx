@@ -1,16 +1,32 @@
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
-import { Pressable, Text } from '@tloncorp/ui';
-import React, { useCallback } from 'react';
+import * as store from '@tloncorp/shared/store';
+import { Pressable } from '@tloncorp/ui';
+import React, { useCallback, useMemo } from 'react';
+import { View, YStack } from 'tamagui';
 
+import { ChannelProvider } from '../../contexts/channel';
 import { useChannelTitle } from '../../utils';
+import { ChannelTypeAvatar, ContactAvatar } from '../Avatar';
 import { ContactName } from '../ContactNameV2';
-import { ListItem, ListItemTimeText } from '../ListItem';
-import { UnreadDot } from '../UnreadDot';
+import {
+  ActivitySummaryContent,
+  ActivitySummaryFrame,
+  ActivitySummaryHeader,
+} from './ActivityListItem';
+import { ActivityPostStrip } from './ActivitySourceContent';
+import {
+  ActivitySummaryAuthorList,
+  SummaryText,
+} from './ActivitySummaryMessage';
+
+// A busy gallery can add far more in one row than anyone scrolls through.
+const STRIP_POSTS = 10;
 
 /**
- * A row of a workspace's Activity screen, shaped like the channel list row it
- * leads to: where it happened, the newest message, and how much there is.
+ * A row of a workspace's Activity screen, drawn like a block of the main
+ * Activity feed: who was last to post, where, who else did, and what they
+ * posted.
  */
 export const WorkspaceActivityListItem = React.memo(
   function WorkspaceActivityListItem({
@@ -40,86 +56,99 @@ export const WorkspaceActivityListItem = React.memo(
         hoverStyle={{ backgroundColor: '$secondaryBackground' }}
         testID="WorkspaceActivityRow"
       >
-        <ListItem alignItems="flex-start">
-          {row.parentId ? (
-            <ListItem.SystemIcon icon="Reply" />
-          ) : channel ? (
-            <ListItem.ChannelIcon model={channel} useTypeIcon />
-          ) : (
-            <ListItem.SystemIcon icon="ChannelTalk" />
-          )}
-          <ListItem.MainContent height="auto" gap="$xs">
-            <ListItem.Title>
-              {channelTitle}
-              {row.parentId ? (
-                <Text color="$tertiaryText" size="$label/l">
-                  {' › Thread'}
-                </Text>
+        <ActivitySummaryFrame>
+          <ContactAvatar
+            size="$3.5xl"
+            innerSigilSize={16}
+            contactId={newest.authorId}
+          />
+          <ActivitySummaryContent>
+            <ActivitySummaryHeader
+              title={row.parentId ? `${channelTitle} › Thread` : channelTitle}
+              unreadCount={isUnread ? 1 : 0}
+              time={logic.makePrettyTime(new Date(row.lastAt))}
+            >
+              {channel ? (
+                <ChannelTypeAvatar channel={channel} size="$xl" />
               ) : null}
-            </ListItem.Title>
-            <ListItem.PostPreview
-              post={{
-                authorId: newest.authorId,
-                textContent: newest.textContent || newest.title,
-                hidden: newest.hidden ?? false,
-              }}
-            />
-            <RowSummary row={row} />
-          </ListItem.MainContent>
-          <ListItem.EndContent justifyContent="flex-start" gap="$s">
-            <ListItemTimeText>
-              {logic.makePrettyTime(new Date(row.lastAt))}
-            </ListItemTimeText>
-            {isUnread ? <UnreadDot testID="WorkspaceActivityUnread" /> : null}
-          </ListItem.EndContent>
-        </ListItem>
+            </ActivitySummaryHeader>
+            <YStack>
+              <RowSummary row={row} />
+              {channel && (row.kind === 'posts' || row.kind === 'notes') ? (
+                <RowPosts row={row} channel={channel} onPress={handlePress} />
+              ) : (
+                <SummaryText numberOfLines={2}>
+                  <ContactName contactId={newest.authorId} />
+                  {`: ${newest.textContent || newest.title || ''}`}
+                </SummaryText>
+              )}
+            </YStack>
+          </ActivitySummaryContent>
+        </ActivitySummaryFrame>
       </Pressable>
     );
   }
 );
 
-/** How much the row holds, when the preview alone doesn't say. */
+/** Who posted and how much, when the content below doesn't say. */
 function RowSummary({ row }: { row: logic.WorkspaceActivityRow }) {
-  if (row.isMention) {
-    return <ListItem.Subtitle>Mentioned you</ListItem.Subtitle>;
-  }
   const count = row.posts.length;
-  if (count === 1) {
+  const showsAuthor = row.kind !== 'posts' && row.kind !== 'notes';
+  if (count === 1 && showsAuthor && !row.isMention) {
     return null;
   }
-  const noun =
-    row.kind === 'replies'
-      ? 'replies'
-      : row.kind === 'messages'
-        ? 'messages'
-        : 'posts';
   return (
-    <ListItem.Subtitle>
-      {`${count} ${noun}`}
-      {row.authorIds.length > 1 ? (
-        <>
-          {' from '}
-          <AuthorNames contactIds={row.authorIds} />
-        </>
-      ) : null}
-    </ListItem.Subtitle>
+    <SummaryText>
+      <ActivitySummaryAuthorList contactIds={row.authorIds} />
+      {row.isMention
+        ? ' mentioned you:'
+        : ` ${describePosts(row.kind, count)}:`}
+    </SummaryText>
   );
 }
 
-function AuthorNames({ contactIds }: { contactIds: string[] }) {
-  const shown = contactIds.slice(0, 2);
-  const others = contactIds.length - shown.length;
+function describePosts(kind: logic.WorkspaceActivityKind, count: number) {
+  switch (kind) {
+    case 'messages':
+      return count === 1 ? 'sent a message' : `sent ${count} messages`;
+    case 'replies':
+      return count === 1 ? 'sent a reply' : `sent ${count} replies`;
+    default:
+      return count === 1 ? 'added a post' : `added ${count} posts`;
+  }
+}
+
+/** A gallery or notebook row's posts, the newest first. */
+function RowPosts({
+  row,
+  channel,
+  onPress,
+}: {
+  row: logic.WorkspaceActivityRow;
+  channel: db.Channel;
+  onPress: () => void;
+}) {
+  const ids = useMemo(
+    () =>
+      row.posts
+        .slice(-STRIP_POSTS)
+        .reverse()
+        .map((post) => post.id),
+    [row.posts]
+  );
+  const { data: posts } = store.usePostsByIds(ids);
+  const channelContext = useMemo(() => ({ channel }), [channel]);
+  if (!posts) {
+    // Holds the strip's place, so the list doesn't shift as its posts load.
+    return <View height={128} marginVertical="$m" />;
+  }
   return (
-    <>
-      {shown.map((id, i) => (
-        <React.Fragment key={id}>
-          {i > 0 ? (others > 0 ? ', ' : ' and ') : null}
-          <ContactName contactId={id} color="$tertiaryText" />
-        </React.Fragment>
-      ))}
-      {others > 0
-        ? ` and ${others} ${others === 1 ? 'other' : 'others'}`
-        : null}
-    </>
+    <ChannelProvider value={channelContext}>
+      <ActivityPostStrip
+        posts={posts}
+        isNote={row.kind === 'notes'}
+        onPress={onPress}
+      />
+    </ChannelProvider>
   );
 }

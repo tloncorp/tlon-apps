@@ -154,8 +154,25 @@ function NotebookOrGalleryContentRenderer({
   pressHandler,
 }: ActivitySourceContentProps) {
   const posts = useUniqueSummaryPosts(summary);
-  const isNote = summary.newest.channel?.type === 'notebook';
+  return (
+    <ActivityPostStrip
+      posts={posts}
+      isNote={summary.newest.channel?.type === 'notebook'}
+      onPress={pressHandler}
+    />
+  );
+}
 
+/** Gallery or notebook posts side by side, scrolling when they don't fit. */
+export function ActivityPostStrip({
+  posts,
+  isNote,
+  onPress,
+}: {
+  posts: db.Post[];
+  isNote: boolean;
+  onPress?: () => void;
+}) {
   return (
     <ScrollView
       marginVertical="$m"
@@ -172,13 +189,13 @@ function NotebookOrGalleryContentRenderer({
             post={post}
             contentSize="$s"
             aspectRatio={1.5}
-            onPress={pressHandler}
+            onPress={onPress}
           />
         ) : (
           <GalleryPost
             key={post.id}
             post={post}
-            onPress={pressHandler}
+            onPress={onPress}
             width={128}
             showAuthor={false}
           />
