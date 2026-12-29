@@ -321,85 +321,130 @@
     %+  murn  ~(tap by ov)
     |=  [[ww=whom:c *] e=entry]
     ?:(=(w ww) `e ~)
-  ::  +load-reacts: SQL query for reactions on a writ or reply
+  ::  +in-placeholders: build '?, ?, ...' for SQL IN clause
   ::
-  ++  load-reacts
-    |=  [w=whom:c kind=@t tid=@t]
-    ^-  reacts:c
-    =/  rs=(list row:quel)
-      %^  rows:ql  bowl
-        'SELECT author_jam, react_jam FROM chatreacts WHERE whom = ? AND target_type = ? AND tid = ?;'
-      ~[(t:en:ql (whom-key w)) (t:en:ql kind) (t:en:ql tid)]
-    %-  ~(gas by *reacts:c)
-    %+  turn  rs
-    |=  r=row:quel
-    =/  [ab=octs rb=octs]  ((at-2:de:ql bl:de:ql bl:de:ql) r)
-    [;;(author:c (cue q.ab)) ;;(react:c (cue q.rb))]
-  ::  +load-reply-meta: pure-SQL reply-meta aggregate (zero reply essay cues!)
+  ++  in-placeholders
+    |=  n=@ud
+    ^-  @t
+    ?:  =(0 n)  ''
+    =/  acc=tape  "?"
+    =/  i=@ud  1
+    |-
+    ?:  (gte i n)  (crip acc)
+    $(i +(i), acc (weld acc ", ?"))
+  ::  +load-reacts-batch: fetch reactions for a batch of target IDs in 1 SQL query
   ::
-  ++  load-reply-meta
-    |=  [w=whom:c parent-id=@t]
-    ^-  reply-meta:v7:cv
-    =/  agg=(unit row:quel)
-      %^  one:ql  bowl
-        'SELECT COUNT(*), MAX(time_hex) FROM chatreplies WHERE whom = ? AND parent_id = ? AND deleted = 0;'
-      ~[(t:en:ql (whom-key w)) (t:en:ql parent-id)]
-    ?~  agg  [0 ~ ~]
-    =/  cnt=@ud  (nu:de:ql (snag 0 u.agg))
-    ?:  =(0 cnt)  [0 ~ ~]
-    =/  last-v=val:quel  (snag 1 u.agg)
-    =/  last-t=(unit time)
-      ?.  ?=(%text -.last-v)  ~
-      `(hex-da p.last-v)
-    ::  Up to 3 most recent distinct repliers
-    =/  ars=(list row:quel)
-      %^  rows:ql  bowl
-        'SELECT author_jam FROM chatreplies WHERE whom = ? AND parent_id = ? AND deleted = 0 ORDER BY time_hex DESC LIMIT 25;'
-      ~[(t:en:ql (whom-key w)) (t:en:ql parent-id)]
-    =/  repliers=(set author:c)
-      =|  acc=(set author:c)
-      |-
-      ?~  ars  acc
-      ?:  =(3 ~(wyt in acc))  acc
-      =/  ab=octs  (bl:de:ql (head i.ars))
-      =/  a=author:c  ;;(author:c (cue q.ab))
-      $(ars t.ars, acc (~(put in acc) a))
-    [cnt repliers last-t]
-  ::  +load-replies: SQL query for all replies of a writ (used in %heavy mode / single writ)
+  ++  load-reacts-batch
+    |=  [w=whom:c kind=@t tids=(list @t)]
+    ^-  (map @t reacts:c)
+    ?:  =(~ tids)  ~
+    =/  sql=@t
+      %:  rap  3
+        'SELECT tid, author_jam, react_jam FROM chatreacts WHERE whom = ? AND target_type = ? AND tid IN ('
+        (in-placeholders (lent tids))
+        ');'
+        ~
+      ==
+    =/  params=params:quel
+      [(t:en:ql (whom-key w)) (t:en:ql kind) (turn tids t:en:ql)]
+    =/  rs=(list row:quel)  (rows:ql bowl sql params)
+    %+  roll  rs
+    |=  [r=row:quel acc=(map @t reacts:c)]
+    =/  tid=@t       (so:de:ql (snag 0 r))
+    =/  aut=author:c  ;;(author:c (cue q:(bl:de:ql (snag 1 r))))
+    =/  rct=react:c   ;;(react:c (cue q:(bl:de:ql (snag 2 r))))
+    =/  cur=reacts:c  (~(gut by acc) tid *reacts:c)
+    (~(put by acc) tid (~(put by cur) aut rct))
+  ::  +load-reply-metas-batch: compute reply-meta for a batch of parent IDs in 1 SQL query
   ::
-  ++  load-replies
-    |=  [w=whom:c parent-id=@t]
-    ^-  replies:c
-    =/  rs=(list row:quel)
-      %^  rows:ql  bowl
-        '''
-        SELECT time_hex, id, author_jam, deleted, deleted_at_hex, essay_jam
-        FROM chatreplies
-        WHERE whom = ? AND parent_id = ?
-        ORDER BY time_hex ASC;
-        '''
-      ~[(t:en:ql (whom-key w)) (t:en:ql parent-id)]
-    %+  gas:on:replies:c  *replies:c
-    %+  turn  rs
-    |=  r=row:quel
-    =/  rt=time      (hex-da (so:de:ql (snag 0 r)))
-    =/  rik=@t       (so:de:ql (snag 1 r))
+  ++  load-reply-metas-batch
+    |=  [w=whom:c pids=(list @t)]
+    ^-  (map @t reply-meta:v7:cv)
+    ?:  =(~ pids)  ~
+    =/  sql=@t
+      %:  rap  3
+        'SELECT parent_id, time_hex, author_jam FROM chatreplies WHERE whom = ? AND deleted = 0 AND parent_id IN ('
+        (in-placeholders (lent pids))
+        ') ORDER BY parent_id, time_hex DESC;'
+        ~
+      ==
+    =/  params=params:quel
+      [(t:en:ql (whom-key w)) (turn pids t:en:ql)]
+    =/  rs=(list row:quel)  (rows:ql bowl sql params)
+    %+  roll  rs
+    |=  [r=row:quel acc=(map @t reply-meta:v7:cv)]
+    =/  pid=@t  (so:de:ql (snag 0 r))
+    =/  t=time  (hex-da (so:de:ql (snag 1 r)))
+    =/  cur=reply-meta:v7:cv  (~(gut by acc) pid [0 ~ ~])
+    =/  new-last=(unit time)
+      ?~(last-reply.cur `t last-reply.cur)
+    =/  new-repliers=(set author:c)
+      ?:  (gte ~(wyt in last-repliers.cur) 3)
+        last-repliers.cur
+      =/  aut=author:c  ;;(author:c (cue q:(bl:de:ql (snag 2 r))))
+      (~(put in last-repliers.cur) aut)
+    (~(put by acc) pid [+(reply-count.cur) new-repliers new-last])
+  ::  +load-replies-batch: fetch all replies + reply reacts for a batch of parent IDs in 1-2 SQL queries
+  ::
+  ++  load-replies-batch
+    |=  [w=whom:c pids=(list @t)]
+    ^-  (map @t replies:c)
+    ?:  =(~ pids)  ~
+    =/  sql=@t
+      %:  rap  3
+        'SELECT parent_id, time_hex, id, author_jam, deleted, deleted_at_hex, essay_jam FROM chatreplies WHERE whom = ? AND parent_id IN ('
+        (in-placeholders (lent pids))
+        ') ORDER BY time_hex ASC;'
+        ~
+      ==
+    =/  params=params:quel
+      [(t:en:ql (whom-key w)) (turn pids t:en:ql)]
+    =/  rs=(list row:quel)  (rows:ql bowl sql params)
+    ::  Collect live reply IDs for a single batched reply-reacts query
+    =/  rids=(list @t)
+      %+  murn  rs
+      |=  r=row:quel
+      ?:((bo:de:ql (snag 4 r)) ~ `(so:de:ql (snag 2 r)))
+    =/  rmap=(map @t reacts:c)  (load-reacts-batch w 'reply' rids)
+    %+  roll  rs
+    |=  [r=row:quel acc=(map @t replies:c)]
+    =/  pik=@t       (so:de:ql (snag 0 r))
+    =/  rt=time      (hex-da (so:de:ql (snag 1 r)))
+    =/  rik=@t       (so:de:ql (snag 2 r))
     =/  rid=id:c     (parse-id-key rik)
-    =/  pid=id:c     (parse-id-key parent-id)
-    =/  aut=author:c  ;;(author:c (cue q:(bl:de:ql (snag 2 r))))
-    =/  del=?        (bo:de:ql (snag 3 r))
-    ?:  del
-      =/  dat=time  (hex-da (so:de:ql (snag 4 r)))
-      [rt %| [rid 0 rt aut dat]]
-    =/  ess=reply-essay:v10:dv  ;;(reply-essay:v10:dv (cue q:(bl:de:ql (snag 5 r))))
-    =/  rct=reacts:c  (load-reacts w 'reply' rik)
-    [rt %& [[rid pid rt rct] ess]]
-  ::  +decode-writ-row: assemble [time (may:c writ:c)] from chatwrits row.
-  ::  In %light mode, skips loading chatreplies essays and uses SQL reply-meta!
+    =/  pid=id:c     (parse-id-key pik)
+    =/  aut=author:c  ;;(author:c (cue q:(bl:de:ql (snag 3 r))))
+    =/  del=?        (bo:de:ql (snag 4 r))
+    =/  cur=replies:c  (~(gut by acc) pik *replies:c)
+    =/  val=(may:c reply:c)
+      ?:  del
+        =/  dat=time  (hex-da (so:de:ql (snag 5 r)))
+        [%| [rid 0 rt aut dat]]
+      =/  ess=reply-essay:v10:dv  ;;(reply-essay:v10:dv (cue q:(bl:de:ql (snag 6 r))))
+      =/  rct=reacts:c  (~(gut by rmap) rik *reacts:c)
+      [%& [[rid pid rt rct] ess]]
+    (~(put by acc) pik (put:on:replies:c cur rt val))
+  ::  +decode-writ-rows: batch-decode a page of chatwrits rows in O(1) SQL queries
+  ::  (3 queries total in %light mode, 3-4 queries total in %heavy mode — zero N+1!)
   ::
-  ++  decode-writ-row
-    |=  [w=whom:c light=? r=row:quel]
-    ^-  entry
+  ++  decode-writ-rows
+    |=  [w=whom:c light=? rs=(list row:quel)]
+    ^-  (list entry)
+    ?:  =(~ rs)  ~
+    =/  live-ids=(list @t)
+      %+  murn  rs
+      |=  r=row:quel
+      ?:((bo:de:ql (snag 4 r)) ~ `(so:de:ql (snag 1 r)))
+    =/  react-map=(map @t reacts:c)  (load-reacts-batch w 'writ' live-ids)
+    =/  rep-map=(map @t replies:c)
+      ?:(light ~ (load-replies-batch w live-ids))
+    =/  meta-map=(map @t reply-meta:v7:cv)
+      ?:  light
+        (load-reply-metas-batch w live-ids)
+      %-  ~(run by rep-map)
+      recompute-reply-meta
+    %+  turn  rs
+    |=  r=row:quel
     =/  t=time       (hex-da (so:de:ql (snag 0 r)))
     =/  ik=@t        (so:de:ql (snag 1 r))
     =/  id=id:c      (parse-id-key ik)
@@ -410,10 +455,16 @@
       =/  dat=time  (hex-da (so:de:ql (snag 5 r)))
       [t %| [id seq t aut dat]]
     =/  ess=essay:c  ;;(essay:c (cue q:(bl:de:ql (snag 6 r))))
-    =/  rct=reacts:c  (load-reacts w 'writ' ik)
-    =/  rm=reply-meta:v7:cv  (load-reply-meta w ik)
-    =/  reps=replies:c  ?:(light *replies:c (load-replies w ik))
+    =/  rct=reacts:c  (~(gut by react-map) ik *reacts:c)
+    =/  rm=reply-meta:v7:cv  (~(gut by meta-map) ik [0 ~ ~])
+    =/  reps=replies:c  ?:(light *replies:c (~(gut by rep-map) ik *replies:c))
     [t %& [[id seq t rct reps rm] ess]]
+  ::  +decode-writ-row: single-row convenience wrapper around decode-writ-rows
+  ::
+  ++  decode-writ-row
+    |=  [w=whom:c light=? r=row:quel]
+    ^-  entry
+    (head (decode-writ-rows w light ~[r]))
   ::  +writ-select: standard column list for decode-writ-row
   ::
   ++  writ-cols
@@ -549,7 +600,7 @@
     ?:  del
       `[rt %| [rid 0 rt aut (hex-da (so:de:ql (snag 3 u.r)))]]
     =/  ess=reply-essay:v10:dv  ;;(reply-essay:v10:dv (cue q:(bl:de:ql (snag 4 u.r))))
-    =/  rct=reacts:c  (load-reacts w 'reply' rik)
+    =/  rct=reacts:c  (~(gut by (load-reacts-batch w 'reply' ~[rik])) rik *reacts:c)
     `[rt %& [[rid parent rt rct] ess]]
   ::  +reduce: apply delta:writs:c with targeted SQL writes (no full-writ re-jams!)
   ::
@@ -796,7 +847,7 @@
       %^  rows:ql  bowl
         (rap 3 'SELECT ' writ-cols ' FROM chatwrits WHERE whom = ? ORDER BY time_hex DESC LIMIT ?;' ~)
       ~[(t:en:ql (whom-key w)) (i:en:ql count)]
-    (flop (turn rs |=(r=row:quel (decode-writ-row w light r))))
+    (flop (decode-writ-rows w light rs))
   ::  +older: up to count entries strictly older than start (oldest-first)
   ::
   ++  older
@@ -812,7 +863,7 @@
       %^  rows:ql  bowl
         (rap 3 'SELECT ' writ-cols ' FROM chatwrits WHERE whom = ? AND time_hex < ? ORDER BY time_hex DESC LIMIT ?;' ~)
       ~[(t:en:ql (whom-key w)) (t:en:ql (da-hex start)) (i:en:ql count)]
-    (flop (turn rs |=(r=row:quel (decode-writ-row w light r))))
+    (flop (decode-writ-rows w light rs))
   ::  +newer: up to count entries strictly newer than start (oldest-first)
   ::
   ++  newer
@@ -828,28 +879,26 @@
       %^  rows:ql  bowl
         (rap 3 'SELECT ' writ-cols ' FROM chatwrits WHERE whom = ? AND time_hex > ? ORDER BY time_hex ASC LIMIT ?;' ~)
       ~[(t:en:ql (whom-key w)) (t:en:ql (da-hex start)) (i:en:ql count)]
-    (turn rs |=(r=row:quel (decode-writ-row w light r)))
-  ::  +next-newer / +next-older: cursor probes
+    (decode-writ-rows w light rs)
+  ::  +page-cursors: fetch both next-newer and next-older cursors in 1 SQL query
   ::
-  ++  next-newer
-    |=  [w=whom:c t=@da]
-    ^-  (unit time)
+  ++  page-cursors
+    |=  [w=whom:c oldest=@da newest=@da]
+    ^-  [newer=(unit time) older=(unit time)]
+    =/  wk=@t  (whom-key w)
     =/  r=(unit row:quel)
       %^  one:ql  bowl
-        'SELECT time_hex FROM chatwrits WHERE whom = ? AND time_hex > ? ORDER BY time_hex ASC LIMIT 1;'
-      ~[(t:en:ql (whom-key w)) (t:en:ql (da-hex t))]
-    ?~  r  ~
-    `(hex-da (so:de:ql (head u.r)))
-  ::
-  ++  next-older
-    |=  [w=whom:c t=@da]
-    ^-  (unit time)
-    =/  r=(unit row:quel)
-      %^  one:ql  bowl
-        'SELECT time_hex FROM chatwrits WHERE whom = ? AND time_hex < ? ORDER BY time_hex DESC LIMIT 1;'
-      ~[(t:en:ql (whom-key w)) (t:en:ql (da-hex t))]
-    ?~  r  ~
-    `(hex-da (so:de:ql (head u.r)))
+        '''
+        SELECT
+          (SELECT time_hex FROM chatwrits WHERE whom = ? AND time_hex > ? ORDER BY time_hex ASC LIMIT 1),
+          (SELECT time_hex FROM chatwrits WHERE whom = ? AND time_hex < ? ORDER BY time_hex DESC LIMIT 1);
+        '''
+      ~[(t:en:ql wk) (t:en:ql (da-hex newest)) (t:en:ql wk) (t:en:ql (da-hex oldest))]
+    ?~  r  [~ ~]
+    =/  nv=val:quel  (snag 0 u.r)
+    =/  ov=val:quel  (snag 1 u.r)
+    :-  ?.(?=(%text -.nv) ~ `(hex-da p.nv))
+    ?.(?=(%text -.ov) ~ `(hex-da p.ov))
   ::  +give-paged-writs: SQLite-backed equivalent of give-paged-writs:pac
   ::
   ++  give-paged-writs
@@ -867,12 +916,9 @@
     =/  lat=@ud
       ?~  lt=(ram:on:writs:c writs)  0
       ?:(?=(%| -.val.u.lt) seq.val.u.lt seq.val.u.lt)
-    =/  new=(unit time)
-      ?~  ls  ~
-      (next-newer w time:(rear ls))
-    =/  old=(unit time)
-      ?~  ls  ~
-      (next-older w time.i.ls)
+    =/  [new=(unit time) old=(unit time)]
+      ?~  ls  [~ ~]
+      (page-cursors w time.i.ls time:(rear ls))
     [writs new old lat (wyt:on:writs:c writs)]
   ::  +get-around: SQLite-backed equivalent of get-around:pac
   ::
@@ -897,7 +943,7 @@
         (rap 3 'SELECT ' writ-cols ' FROM chatwrits WHERE whom = ? AND updated_hex > ? ORDER BY time_hex ASC;' ~)
       ~[(t:en:ql (whom-key w)) (t:en:ql (da-hex since))]
     ?~  rs  ~
-    `(gas:on:writs:c *writs:c (turn rs |=(r=row:quel (decode-writ-row w %.n r))))
+    `(gas:on:writs:c *writs:c (decode-writ-rows w %.n rs))
   ::  +peek: SQLite-backed drop-in for peek:pac
   ::
   ++  peek
@@ -929,7 +975,7 @@
         %^  rows:ql  bowl
           (rap 3 'SELECT ' writ-cols ' FROM chatwrits WHERE whom = ? AND seq BETWEEN ? AND ? ORDER BY time_hex ASC;' ~)
         ~[(t:en:ql (whom-key w)) (i:en:ql s) (i:en:ql e)]
-      (give-paged-writs w mode.pole ver (turn rs |=(r=row:quel (decode-writ-row w light r))))
+      (give-paged-writs w mode.pole ver (decode-writ-rows w light rs))
     ::
         [%writ %id ship=@ time=@ ~]
       =/  id=id:c  [(slav %p ship.pole) `@da`(slav %ud time.pole)]
