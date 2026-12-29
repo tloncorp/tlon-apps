@@ -420,6 +420,7 @@ export const createNewGroupDefaultChannel = async ({
   );
 };
 
+/** @deprecated Use searchIndex with a conversation scope on desks with %search. */
 export const searchChannel = async (params: {
   channelId: string;
   query: string;
@@ -452,8 +453,6 @@ export const searchChannel = async (params: {
         : await scryRequest(chat.clubSearch)<ub.ChatScam>(searchParams);
   }
 
-  // note: we avoid incurring the cost of sorting here since the main consumer (useChannelSearch)
-  // aggregates results across multiple pages
   const parentAuthorIds: Record<string, string> = {};
   const posts: db.Post[] = response.scan
     .map((scanItem) => {
