@@ -1,5 +1,5 @@
 import { fetch as fetchNetInfo } from '@react-native-community/netinfo';
-import { getChannelPosts } from '@tloncorp/api';
+import { fetchPushTapHead } from '@tloncorp/shared/store';
 import { createDevLogger } from '@tloncorp/shared';
 
 const logger = createDevLogger('PushNotifTapTelemetry', false);
@@ -12,6 +12,8 @@ type PushNotifMeasurement = {
   serverNewestPostId: string | null;
   serverNewestSequenceNum: number | null;
   serverFetchCompleted: boolean;
+  refresh?: Awaited<ReturnType<typeof fetchPushTapHead>>['refresh'];
+  refreshSource?: string;
   lastRenderedPostIds: string[];
   firstPaintedAtMs: number | null;
   networkType: string | null;
@@ -61,6 +63,7 @@ function captureEvent(
     serverNewestPostId: current.serverNewestPostId,
     serverNewestSequenceNum: current.serverNewestSequenceNum,
     serverNewestPostDisplayed,
+    refreshSource: current.refreshSource,
     firstPaintedAtMs: current.firstPaintedAtMs
       ? current.firstPaintedAtMs - current.startedAt
       : null,
@@ -80,11 +83,30 @@ function captureEvent(
   });
 }
 
-function maybeEmitSuccess(current: PushNotifMeasurement) {
+function checkPushTapHead(current: PushNotifMeasurement) {
   if (!current.serverFetchCompleted || current.serverNewestPostId == null) {
     return false;
   }
   if (!current.lastRenderedPostIds.includes(current.serverNewestPostId)) {
+    if (
+      current.refresh &&
+      current.channelMode === 'newest' &&
+      current.renderedNewestSequenceNum != null &&
+      current.serverNewestSequenceNum != null &&
+      current.renderedNewestSequenceNum < current.serverNewestSequenceNum
+    ) {
+      const refresh = current.refresh;
+      current.refresh = undefined;
+      current.refreshSource = 'pending';
+      void refresh()
+        .then((source) => {
+          current.refreshSource = source ?? 'skipped';
+        })
+        .catch((error) => {
+          current.refreshSource = 'error';
+          logger.trackError('failed to refresh push tap head', error);
+        });
+    }
     return false;
   }
   if (!current.firstPaintedAtMs) {
@@ -126,17 +148,19 @@ export function startPushNotifTapMeasurement({
     syncSinceNeededLatestPosts: null,
   };
 
-  getChannelPosts({ channelId, mode: 'newest', count: 1 })
+  fetchPushTapHead(channelId)
     .then((response) => {
       if (measurement && measurement.startedAt === startedAt) {
-        measurement.serverNewestPostId = response.posts[0]?.id ?? null;
+        measurement.serverNewestPostId = response.postId;
+        measurement.refresh = response.refresh;
         measurement.serverNewestSequenceNum =
           response.newestSequenceNum ?? null;
         measurement.serverFetchCompleted = true;
-        maybeEmitSuccess(measurement);
+        checkPushTapHead(measurement);
       }
     })
-    .catch(() => {
+    .catch((error) => {
+      logger.trackError('failed to fetch push tap head', error);
       if (measurement && measurement.startedAt === startedAt) {
         measurement.serverFetchCompleted = true;
       }
@@ -191,7 +215,7 @@ export function reportPushNotifChannelRendered(
     current.cursorSequenceNum = renderContext.cursorSequenceNum;
     current.channelMode = renderContext.channelMode;
   }
-  maybeEmitSuccess(current);
+  checkPushTapHead(current);
 }
 
 export function reportPushNotifChannelUnfocused(channelId: string) {
