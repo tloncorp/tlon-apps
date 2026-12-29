@@ -79,6 +79,8 @@ let testRooms: (typeof chat)[];
 let testPeople: Directory['people'];
 let selected: { groupId?: string; channelId?: string; from?: string };
 let prefetchChannel: boolean;
+let disableNicknames: boolean;
+let enabled: boolean;
 let current: ReturnType<typeof useUniversalSearch>;
 function Search({ input }: { input: string }) {
   const search = useUniversalSearch(
@@ -90,7 +92,7 @@ function Search({ input }: { input: string }) {
       since: 0,
       ...selected,
     },
-    { prefetchChannel }
+    { prefetchChannel, disableNicknames, enabled }
   );
   React.useLayoutEffect(() => {
     current = search;
@@ -126,6 +128,8 @@ beforeEach(async () => {
   testPeople = [];
   selected = {};
   prefetchChannel = false;
+  disableNicknames = false;
+  enabled = true;
   updateSession({ hiddenPostIds: new Set() });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers({
@@ -149,7 +153,10 @@ afterEach(() => {
 });
 
 test('a multiword @mention uses one ship ID for the preview, SQLite and the ship index', async () => {
-  testPeople = [{ id: '~zod', name: 'Astra Moon', blocked: false }];
+  testPeople = [
+    { id: '~zod', name: 'Astra Moon', blocked: false },
+    { id: '~ten', name: 'Alice', blocked: false },
+  ];
   const cached = {
     ...matchPage.hits[0],
     author: '~ten',
@@ -170,6 +177,14 @@ test('a multiword @mention uses one ship ID for the preview, SQLite and the ship
     expect.objectContaining({ words: ['~zod'] })
   );
   expect(vi.mocked(searchIndex).mock.calls[0][0]).toBe('~zod');
+
+  disableNicknames = true;
+  render('@Astra Moon');
+  expect(current.results[0]).toMatchObject({
+    author: '~ten',
+    snippet: 'bright violet ~zod',
+  });
+  disableNicknames = false;
 
   testPeople = [{ id: '~zod', name: 'Orion Finch', blocked: false }];
   await act(async () => {
@@ -209,6 +224,22 @@ test.each(['notesNotes', 'notesNotebooks', 'posts'] as const)(
     expect(renderer?.toJSON()).toBe('empty');
   }
 );
+
+test('a covered search refreshes invalidated hits only when it regains focus', async () => {
+  vi.mocked(searchIndex).mockResolvedValueOnce(matchPage);
+  render('search');
+  await advance(300);
+  enabled = false;
+  render('search');
+  invalidateTables(new Set(['posts']));
+  await advance(300);
+  expect(searchIndex).toHaveBeenCalledTimes(1);
+  enabled = true;
+  render('search');
+  await advance(300);
+  expect(searchIndex).toHaveBeenCalledTimes(2);
+  expect(current.results).toEqual([]);
+});
 
 test('a failed refresh does not restore the old indexed result', async () => {
   vi.mocked(searchIndex)

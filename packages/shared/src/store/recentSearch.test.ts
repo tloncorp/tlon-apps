@@ -217,6 +217,29 @@ test('corrected replies retain navigation and respect date, author, blocked cont
   }
 });
 
+test.each(['dm', 'groupDm'] as const)(
+  '%s replies need the parent author to open a thread',
+  (type) => {
+    const channelId = type === 'dm' ? '~bus' : '0v4';
+    const room = { ...directory.rooms[0], id: channelId, groupId: null, type };
+    const hit = { ...find('samples', false)[0], channelId };
+    const cached = { ...hit, parentAuthor: undefined };
+    const search = (indexed: (typeof hit)[]) =>
+      combineSearchHits(
+        { ...directory, rooms: [room] },
+        { ...all, channelId },
+        'samples',
+        [],
+        indexed,
+        [cached]
+      );
+    expect(search([])).toEqual([]);
+    expect(search([hit])).toMatchObject([
+      { parentId: '10', parentAuthor: '~bus', authorId: '~zod' },
+    ]);
+  }
+);
+
 test('a chat outline updates the same post once without dropping live replies', () => {
   const initial = searchPreview([{ ...post, replies: [reply] }, other]);
   expect(mergeChannelPreview(initial, undefined)).toBe(initial);

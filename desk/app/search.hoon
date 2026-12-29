@@ -435,8 +435,12 @@
 ++  page
   |=  [query=@t src=(unit source:v1:se) scope=@t who=(unit ship) since=(unit @da) skip=@ud count=@ud]
   ^-  result:v1:se
-  =/  sc=scope:v1:se  (parse-scope:sl scope)
+  =/  sc  (parse-scope:sl scope)
   ?:  ?=(%bad -.sc)  [query ~ 0 skip]
+  ::  +matches-scope checks the exact whom before resolution. the v1
+  ::  %chat resolver takes %all and still checks live access to that target.
+  ::
+  =/  live-scope=scope:v1:se  ?:(?=(%chat -.sc) [%all ~] sc)
   =/  hits=(list match:v1:se)  (~(seek dex:sl index) query src)
   =/  out=(list hit:v1:se)  ~
   =/  seen=@ud  0
@@ -451,7 +455,7 @@
   =*  t  target.meta.i.hits
   =/  owner  (owner:sl t)
   =?  readers  !(~(has by readers) owner)
-    (~(put by readers) owner (get-resolver owner sc))
+    (~(put by readers) owner (get-resolver owner live-scope))
   ?~  resolve=(~(got by readers) owner)  $(hits t.hits)
   ?~  res=(u.resolve t)  $(hits t.hits)
   =^  ok=?  cache

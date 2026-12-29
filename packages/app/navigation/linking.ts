@@ -6,6 +6,7 @@ import {
 } from './types';
 
 const BASE_PATH = '/apps/groups/';
+const searchStringify = { initialQuery: () => '', continuation: () => '' };
 
 type MobileLinkingOptions = LinkingOptions<MobileBasePathStackParamList>;
 type DesktopLinkingOptions = LinkingOptions<DesktopBasePathStackParamList>;
@@ -72,7 +73,7 @@ export const getMobileLinkingConfig = (): MobileLinkingOptions => ({
           },
           UniversalSearch: {
             path: 'search',
-            stringify: { initialQuery: () => '' },
+            stringify: searchStringify,
           },
           ChannelSearch: { path: 'channel/:channelId/search' },
           NotesSearch: {
@@ -199,7 +200,7 @@ export const getDesktopLinkingConfig = (): DesktopLinkingOptions => ({
                 screens: {
                   UniversalSearch: {
                     path: '',
-                    stringify: { initialQuery: () => '' },
+                    stringify: searchStringify,
                   },
                   ChannelRoot: 'channel/:channelId',
                   Post: 'thread/:postId',

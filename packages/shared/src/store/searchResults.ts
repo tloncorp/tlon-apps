@@ -139,8 +139,15 @@ export function combineSearchHits(
   files: FileRow[],
   indexed: IndexedHit[],
   local: IndexedHit[],
-  mentions?: ReadonlySet<string>,
-  hiddenPostIds?: ReadonlySet<string>
+  {
+    mentions,
+    hiddenPostIds,
+    disableNicknames,
+  }: {
+    mentions?: ReadonlySet<string>;
+    hiddenPostIds?: ReadonlySet<string>;
+    disableNicknames?: boolean;
+  } = {}
 ): SearchResult[] {
   const { query, words, phrase } = searchTerms(input);
   if (!query) return [];
@@ -160,6 +167,15 @@ export function combineSearchHits(
   for (const hit of [...fileHits(files), ...local, ...indexed]) {
     const room = rooms.get(hit.channelId);
     if (!room || hit.time < filters.since) continue;
+    // A DM writ is addressed by its author's ship and time. A cached
+    // reply can arrive alone, before the index supplies the parent's ship.
+    if (
+      hit.kind === 'message' &&
+      hit.parentId &&
+      !hit.parentAuthor &&
+      (room.type === 'dm' || room.type === 'groupDm')
+    )
+      continue;
     if (
       hit.kind === 'message' &&
       (hiddenPostIds?.has(hit.id) ||
@@ -226,19 +242,24 @@ export function combineSearchHits(
     if (previous && previous.score >= score) continue;
     const location = [
       room.groupTitle,
-      room.title || (room.type === 'dm' ? name(room.id) : room.id),
+      room.type === 'dm' && disableNicknames
+        ? room.id
+        : room.title || (room.type === 'dm' ? name(room.id) : room.id),
     ]
       .filter(Boolean)
       .join(' › ');
     results.set(key, {
       ...hit,
       key,
-      author,
+      author: disableNicknames ? (hit.author ?? '') : author,
       authorId: hit.author ?? undefined,
       score,
       groupId: room.groupId ?? undefined,
       location,
-      snippet: matchExcerpt(snippet, [query, ...words]),
+      snippet:
+        disableNicknames && mentions?.size
+          ? matchExcerpt(hit.snippet, [...mentions, ...words])
+          : matchExcerpt(snippet, [query, ...words]),
     });
   }
   return [...results.values()].sort(

@@ -28,7 +28,7 @@ async function holdFirstPage(page: Page, query: string) {
 async function lookup(
   page: Page,
   word: string,
-  source: 'channels' | 'notes' = 'channels'
+  source: 'channels' | 'chat' | 'notes' = 'channels'
 ) {
   const url = new URL(
     '/~/scry/search/v1/matches/' +
@@ -130,6 +130,12 @@ test('the phone panel searches the whole workspace from a secondary channel', as
   await expect(
     page.getByTestId('ChannelHeaderTitle').getByText('Flooring').last()
   ).toBeVisible({ timeout: 10000 });
+  await page.getByTestId('channel-search').last().click();
+  await page.getByPlaceholder('Search Flooring').fill('juniper');
+  await expect(
+    page.getByText('No matches. Try another search or change the filters.')
+  ).toBeVisible();
+  await helpers.navigateBack(page);
   await menu.click();
   await page.getByTestId('ProjectPanelSearch').click();
   const input = page.getByTestId('universalSearchInput');
@@ -148,6 +154,87 @@ test('the phone panel searches the whole workspace from a secondary channel', as
     .click();
   await expect(page.getByText('Everywhere ▾', { exact: true })).toBeVisible();
   await expect(input).toHaveValue('juniper');
+});
+
+test('repeating a channel search replaces edits in Everywhere on wide web', async ({
+  zodPage: page,
+}) => {
+  await helpers.createGroup(page);
+  const input = page
+    .getByTestId('universalSearchInput')
+    .filter({ visible: true });
+  const widen = async () => {
+    await page.getByTestId('channel-search').click();
+    await input.fill('juniper');
+    await page.getByRole('tab', { name: 'Search everywhere' }).click();
+    await expect(page.getByText('Everywhere ▾', { exact: true })).toBeVisible();
+    await expect(input).toHaveValue('juniper');
+  };
+  await widen();
+  await input.fill('planning');
+  await page.getByText('Untitled workspace', { exact: true }).first().click();
+  await widen();
+});
+
+test('DM search opens the matching reply and only widens on Search everywhere', async ({
+  zodPage: page,
+  tenPage: peer,
+}) => {
+  test.setTimeout(120_000);
+  const word = 'apricot';
+  const outside = 'Reserve apricot samples for the team';
+  const parent = 'What should I bring?';
+  const reply = 'One jar of apricot jam';
+  await helpers.createGroup(page);
+  await helpers.sendMessage(page, outside);
+  await page.getByTestId('HomeNavIcon').click();
+  await helpers.createDirectMessage(page, '~ten');
+  await helpers.sendMessage(page, parent);
+  await peer.getByTestId('ChannelListItem-~zod').click();
+  await peer.getByText('Accept', { exact: true }).click();
+  await helpers.startThread(peer, parent);
+  await helpers.sendThreadReply(peer, reply);
+
+  // Check the ship's reply, since a cached hit can hide an empty index page.
+  await expect
+    .poll(() => lookup(page, word, 'chat'), { timeout: 20000 })
+    .toEqual([reply]);
+  await page.getByTestId('channel-search').click();
+  const firstPage = page.waitForResponse(
+    /\/search\/v1\/matches\/chat\/~~~~ten\//
+  );
+  const input = page
+    .getByTestId('universalSearchInput')
+    .filter({ visible: true });
+  const rows = page
+    .getByTestId('universalSearchResult')
+    .filter({ visible: true });
+  await input.fill(word);
+  const response = await firstPage;
+  expect(await response.text()).toContain(reply);
+  await expect(rows).toContainText(reply);
+  await expect(page.getByText('This workspace')).toBeHidden();
+  await rows.click();
+  const posts = page.getByTestId('Post').filter({ visible: true });
+  await expect(posts.filter({ hasText: parent })).toBeVisible();
+  await expect(posts.filter({ hasText: reply })).toBeVisible();
+  await page.goBack();
+  await expect(input).toHaveValue(word);
+  await page.getByRole('button', { name: 'From ▾' }).click();
+  const from = page.getByPlaceholder('Name or ship');
+  await from.fill('~ten');
+  await from.press('Enter');
+  await page.getByRole('button', { name: 'Date ▾' }).click();
+  await page.getByRole('button', { name: '7 days' }).click();
+  await page.getByRole('tab', { name: 'Search everywhere' }).click();
+  await expect(page.getByText('Everywhere ▾', { exact: true })).toBeVisible();
+  await expect(input).toHaveValue(word);
+  await expect(page.getByRole('button', { name: '7 days ▾' })).toBeVisible();
+  await expect(rows).toContainText(reply);
+  await page.getByRole('button', { name: '~ten ▾' }).click();
+  await from.clear();
+  await expect(rows.filter({ hasText: outside })).toBeVisible();
+  await expect(rows.filter({ hasText: reply })).toBeVisible();
 });
 
 test('an open search follows another member editing and deleting a note', async ({
@@ -414,11 +501,15 @@ test('losing access to the selected channel returns search to its workspace', as
     reader
   );
   await reader.getByTestId('channel-search').click();
-  // Widen immediately, while the channel's debounced query may still be empty.
+  // Widen immediately, before the first response arrives.
   await reader.getByPlaceholder('Search Archive').fill(word);
   await reader.getByText('This workspace', { exact: true }).click();
-  const input = reader.getByTestId('universalSearchInput');
-  const rows = reader.getByTestId('universalSearchResult');
+  const input = reader
+    .getByTestId('universalSearchInput')
+    .filter({ visible: true });
+  const rows = reader
+    .getByTestId('universalSearchResult')
+    .filter({ visible: true });
   const workspace = reader.getByText('~ten, ~zod ▾', { exact: true });
   const picker = reader.getByLabel('Search locations');
   await expect(input).toHaveValue(word);
@@ -450,13 +541,12 @@ test('losing a reader role clears an open channel search and its preview', async
     reader
   );
   await reader.getByTestId('channel-search').click();
-  // Replay the first page, not the empty page at the end of the scan.
-  const firstPage = reader.waitForResponse(/\/search\/bounded\/text\/\//);
+  const firstPage = reader.waitForResponse(/\/search\/v1\/matches\/channels\//);
   await reader.getByPlaceholder('Search Archive').fill(word);
   const response = await firstPage;
   expect(await response.text()).toContain(restricted);
   const result = reader
-    .getByTestId('Post')
+    .getByTestId('universalSearchResult')
     .filter({ hasText: restricted, visible: true });
   await expect(result).toBeVisible();
 
@@ -464,7 +554,7 @@ test('losing a reader role clears an open channel search and its preview', async
   await check(reader, word, [general]);
   const replay = await reader.request.get(response.url());
   expect(replay.ok()).toBeTruthy();
-  expect(await replay.json()).toMatchObject({ scan: [], last: null });
+  expect(await replay.json()).toMatchObject({ hits: [], total: 0 });
   await expect(
     reader
       .getByTestId('read-only-notice-no-longer-read')

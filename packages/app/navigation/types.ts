@@ -64,6 +64,12 @@ export type RootStackParamList = {
     groupId?: string;
     channelId?: string;
     initialQuery?: string;
+    continuation?: {
+      from: string;
+      since: number;
+      days: number;
+      openedAt: number;
+    };
   };
   ChannelSearch: {
     channelId: string;

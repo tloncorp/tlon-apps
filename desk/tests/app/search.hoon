@@ -698,4 +698,40 @@
     |=  h=hit:v1:se
     ?>(?=([%note *] target.doc.h) id.target.doc.h)
   (ex-equal !>(ids) !>(`(list @ud)`~[1]))
+::
+::  the same sender can appear in several chats. scope on the conversation
+::  before paging, even when the matching document is a reply.
+::
+++  test-chat-scope
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  =/  dm=entry:v1:se
+    [[%chat [%ship ~ten] [sid ~2026.1.1] ~] '' '' 'juniper' `sid ~2026.1.1 ~]
+  =/  club=entry:v1:se
+    [[%chat [%club 0v1] [~ten ~2026.1.2] `[sid ~2026.1.3]] '' '' 'juniper' `sid ~2026.1.3 ~]
+  =/  other  dm(target [%chat [%ship ~bus] [sid ~2026.1.4] ~])
+  ;<  *  bind:m  (do-poke (act [%touch ~[dm club other]]))
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  pax=path
+    ?.  ?=([%gx @ %chat @ %v1 %search-entry %noun ~] pax)  (producers-up pax)
+    :-  ~
+    !>  ^-  resolver:v1:se
+        |=  sc=scope:v1:se
+        ?>  ?=(%all -.sc)
+        |=  t=target:v1:se
+        ^-  (unit resolved:v1:se)
+        ?>  !=(t target.other)
+        `[~ |.(?:(=(t target.dm) dm club))]
+  ;<  a=cage  bind:m  (mock-peek /x/v1/matches/chat/(scot %t '~ten')/all/all/0/1/juniper)
+  ;<  b=cage  bind:m  (mock-peek /x/v1/matches/chat/(scot %t '0v1')/all/all/0/1/juniper)
+  =+  !<(one=result:v1:se q.a)
+  =+  !<(two=result:v1:se q.b)
+  =/  target-of  |=(h=hit:v1:se target.doc.h)
+  ;<  ~  bind:m  (ex-equal !>([total.one total.two]) !>([1 1]))
+  ;<  ~  bind:m  (ex-equal !>((turn hits.one target-of)) !>(~[target.dm]))
+  (ex-equal !>((turn hits.two target-of)) !>(~[target.club]))
 --

@@ -1,6 +1,7 @@
 import {
   UniversalSearchQuickMatches,
   UniversalSearchRow,
+  UniversalSearchTabs,
 } from '../features/top/UniversalSearchScreen';
 import { FixtureWrapper } from './FixtureWrapper';
 import {
@@ -16,8 +17,9 @@ const common = {
   score: 2,
   time: 1700000000000,
 };
-export default (
+const Everywhere = (
   <FixtureWrapper fillWidth>
+    <UniversalSearchTabs kind="all" onSelect={() => {}} />
     <UniversalSearchQuickMatches
       chats={[
         groupWithLongTitle,
@@ -79,3 +81,28 @@ export default (
     />
   </FixtureWrapper>
 );
+
+const InChannel = (
+  <FixtureWrapper fillWidth>
+    <UniversalSearchTabs
+      groupId="~bus/product"
+      kind="messages"
+      onSelect={() => {}}
+      onWiden={() => {}}
+    />
+    <UniversalSearchRow
+      hit={{
+        ...common,
+        kind: 'message',
+        id: '3',
+        key: 'message',
+        title: '',
+        snippet: 'Any updates on onboarding?',
+      }}
+      input="onboarding"
+      onOpen={() => {}}
+    />
+  </FixtureWrapper>
+);
+
+export default { Everywhere, InChannel };
