@@ -1,19 +1,26 @@
 import Foundation
 
 extension HTTPCookieStorage {
-    private func copy(to otherCookieStorage: HTTPCookieStorage) {
-        cookies?.forEach { cookie in
-            if !(otherCookieStorage.cookies ?? []).contains(where: { $0 == cookie }) {
-                otherCookieStorage.setCookie(cookie)
-            }
-        }
-    }
-
     @objc func forwardChanges(to otherCookieStorage: HTTPCookieStorage) {
-        copy(to: otherCookieStorage)
-        NotificationCenter.default.addObserver(forName: .NSHTTPCookieManagerCookiesChanged, object: nil, queue: nil) { [weak self] _ in
+        // Cookies change on any thread. Forward on one queue, reading them again each
+        // time, so that an older cookie is never written over a newer one.
+        let queue = DispatchQueue(label: "io.tlon.cookie-forwarding")
+        var forwarded = Set<HTTPCookie>()
+
+        // Setting a cookie on the other storage posts this same notification, so
+        // compare with what was last forwarded, not with what the other storage
+        // holds: it may not give back a cookie equal to the one it was given, and
+        // each copy would then set off the next.
+        let forward = { [weak self] in
             guard let self else { return }
-            copy(to: otherCookieStorage)
+            let current = Set(cookies ?? [])
+            current.subtracting(forwarded).forEach(otherCookieStorage.setCookie)
+            forwarded = current
         }
+
+        NotificationCenter.default.addObserver(forName: .NSHTTPCookieManagerCookiesChanged, object: nil, queue: nil) { _ in
+            queue.async { forward() }
+        }
+        queue.async { forward() }
     }
 }
