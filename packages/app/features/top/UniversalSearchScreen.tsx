@@ -486,6 +486,7 @@ export function UniversalSearchView({
   const { navigation, navigateToGroup, navigateToChannel } =
     useRootNavigation();
   const openSearch = useOpenUniversalSearch();
+  const { disableNicknames } = useCalm();
   const mobile = useUsesRootStack();
   const user = useCurrentUserId();
   const [input, setInput] = useState(params?.initialQuery ?? '');
@@ -512,6 +513,7 @@ export function UniversalSearchView({
     retry,
   } = useUniversalSearch(user, input, filters, {
     prefetchChannel: Platform.OS === 'android',
+    disableNicknames,
   });
   // Android won't start a native scroll when the first page fits. Take
   // the responder from the pressed row on a vertical drag, so releasing
