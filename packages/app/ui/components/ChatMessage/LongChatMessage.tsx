@@ -2,8 +2,10 @@ import {
   type PostContent,
   plaintextPreviewOf,
 } from '@tloncorp/api/client/postContent';
-import { Pressable, Text } from '@tloncorp/ui';
-import { type PropsWithChildren, useCallback, useMemo, useState } from 'react';
+import { Text } from '@tloncorp/ui';
+import { type PropsWithChildren, useMemo, useState } from 'react';
+
+import { ExpandToggle } from '../ExpandableContent';
 
 // Android can mount a window of messages before it has measured any of them.
 // Use the stored JSON length to account for nested lists and styled text
@@ -50,7 +52,6 @@ export function LongChatMessage({
   children,
 }: PropsWithChildren<{ content: PostContent }>) {
   const [expanded, setExpanded] = useState(false);
-  const toggle = useCallback(() => setExpanded((value) => !value), []);
   const preview = useMemo(() => {
     let text = '';
     for (const block of content.slice(0, 4)) {
@@ -74,17 +75,7 @@ export function LongChatMessage({
           {preview ? `${preview}…` : 'Long message'}
         </Text>
       )}
-      <Pressable
-        role="button"
-        aria-expanded={expanded}
-        onPress={toggle}
-        minHeight={44}
-        justifyContent="center"
-      >
-        <Text size="$label/m" color="$positiveActionText">
-          {expanded ? 'Show less' : 'Show more'}
-        </Text>
-      </Pressable>
+      <ExpandToggle expanded={expanded} setExpanded={setExpanded} />
     </>
   );
 }

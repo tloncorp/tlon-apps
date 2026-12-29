@@ -19,6 +19,9 @@ vi.mock('@tloncorp/shared', () => ({ createDevLogger: () => ({}) }));
 vi.mock('@tloncorp/shared/store', () => ({}));
 vi.mock('@tloncorp/shared/logic', () => ({}));
 vi.mock('@tloncorp/ui', () => ({ Pressable: 'Pressable', Text: 'Text' }));
+vi.mock('tamagui/linear-gradient', () => ({
+  LinearGradient: 'LinearGradient',
+}));
 vi.mock('tamagui', () => ({
   YStack: 'YStack',
   XStack: 'XStack',
@@ -95,8 +98,30 @@ it('defers the rich body for each oversized Android row until individually expan
     false
   );
   expect(buttons[1].props['aria-expanded']).toBe(true);
-  act(() => buttons[1].props.onPress());
+  const perform = (actionName: string) =>
+    act(() => {
+      buttons[1].props.onAccessibilityAction({ nativeEvent: { actionName } });
+    });
+  perform('collapse');
   expect(buttons[1].props['aria-expanded']).toBe(false);
+  perform('expand');
+  expect(buttons[1].props['aria-expanded']).toBe(true);
+  act(() => tree.unmount());
+});
+
+it('collapses a recycled Android row when the next post is also large', () => {
+  platform.OS = 'android';
+  const row = (id: string) => (
+    <StaticChatMessage post={post(id, longStory)} hideSentAtTimestamp />
+  );
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(row('first'));
+  });
+  act(() => tree.root.findByProps({ role: 'button' }).props.onPress());
+  renderBody.mockClear();
+  act(() => tree.update(row('second')));
+  expect(renderBody).not.toHaveBeenCalled();
   act(() => tree.unmount());
 });
 
