@@ -1246,6 +1246,200 @@ describe('seamlessReset', () => {
     ).rejects.toMatchObject({ name: 'ChannelPutError', status: 403 });
     expect(puts).toEqual(['[]', expect.stringMatching(/^0w/)]);
   });
+
+  test('retries failed replay PUTs with backoff and reopens SSE once the ship recovers', async () => {
+    vi.useFakeTimers();
+    let busy = false;
+    let replayPuts = 0;
+    const streams: string[] = [];
+    const statuses: string[] = [];
+
+    const fetch = vi.fn(async (url: unknown, options?: RequestInit) => {
+      if (String(url).endsWith('/~/name')) return new Response('~zod');
+      if (options?.method === 'POST')
+        return new Response(null, { status: 204 });
+      if (options?.method === 'PUT') {
+        if (busy) {
+          replayPuts += 1;
+          return new Response(null, { status: 504 });
+        }
+        return new Response(null, { status: 204 });
+      }
+      streams.push(String(url));
+      return new Response(new ReadableStream());
+    });
+
+    const client = new Urbit(
+      'http://example.test',
+      undefined,
+      undefined,
+      fetch
+    );
+    client.on('status-update', ({ status }) => statuses.push(status));
+    internalConfigureClient({ shipName: '~zod', shipUrl: client.url, client });
+
+    await client.subscribe({ app: 'a', path: '/watch' });
+    expect(streams).toHaveLength(1);
+
+    // Ship becomes busy right as a reset happens: initial replay PUTs fail.
+    busy = true;
+    client.seamlessReset();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(replayPuts).toBe(1);
+    expect(statuses.at(-1)).toBe('reconnecting');
+    expect(streams).toHaveLength(1);
+
+    // Still busy on the first backoff retry (750ms).
+    await vi.advanceTimersByTimeAsync(750);
+    expect(replayPuts).toBe(2);
+    expect(streams).toHaveLength(1);
+
+    // Ship finishes and accepts the next backoff retry (1500ms).
+    busy = false;
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(streams).toHaveLength(2);
+    expect(statuses.at(-1)).toBe('active');
+    expect(
+      (client as unknown as { outstandingSubscriptions: Map<number, unknown> })
+        .outstandingSubscriptions.size
+    ).toBe(1);
+  });
+
+  test('carries pending backoff replays onto a new channel on a subsequent reset', async () => {
+    vi.useFakeTimers();
+    let failPuts = false;
+    const putChannels: string[] = [];
+    const streams: string[] = [];
+
+    const fetch = vi.fn(async (url: unknown, options?: RequestInit) => {
+      if (String(url).endsWith('/~/name')) return new Response('~zod');
+      if (options?.method === 'POST')
+        return new Response(null, { status: 204 });
+      if (options?.method === 'PUT') {
+        putChannels.push(String(url));
+        return new Response(null, { status: failPuts ? 503 : 204 });
+      }
+      streams.push(String(url));
+      return new Response(new ReadableStream());
+    });
+
+    const client = new Urbit(
+      'http://example.test',
+      undefined,
+      undefined,
+      fetch
+    );
+    internalConfigureClient({ shipName: '~zod', shipUrl: client.url, client });
+    await client.subscribe({ app: 'a', path: '/watch' });
+
+    // First reset fails PUT and parks the subscription in backoff.
+    failPuts = true;
+    client.seamlessReset();
+    await vi.advanceTimersByTimeAsync(0);
+    const failedChannel = `${client.url}/~/channel/${client.channelId}`;
+    expect(putChannels.at(-1)).toBe(failedChannel);
+
+    // Second reset happens while the subscription is waiting on its backoff timer.
+    failPuts = false;
+    client.seamlessReset();
+    const recoveredChannel = `${client.url}/~/channel/${client.channelId}`;
+    await vi.advanceTimersByTimeAsync(0);
+
+    // The subscription is replayed once on the new channel and SSE reopens.
+    expect(putChannels.filter((u) => u === recoveredChannel)).toHaveLength(1);
+    expect(streams).toHaveLength(2);
+    expect(streams[1]).toBe(recoveredChannel);
+
+    // Advancing past the old backoff timer does not send a duplicate PUT.
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(putChannels.filter((u) => u === recoveredChannel)).toHaveLength(1);
+  });
+
+  test('closing during replay backoff cancels pending retries', async () => {
+    vi.useFakeTimers();
+    let failPuts = false;
+    let putCount = 0;
+
+    const fetch = vi.fn(async (url: unknown, options?: RequestInit) => {
+      if (String(url).endsWith('/~/name')) return new Response('~zod');
+      if (options?.method === 'POST')
+        return new Response(null, { status: 204 });
+      if (options?.method === 'PUT') {
+        putCount += 1;
+        return new Response(null, { status: failPuts ? 503 : 204 });
+      }
+      return new Response(new ReadableStream());
+    });
+
+    const client = new Urbit(
+      'http://example.test',
+      undefined,
+      undefined,
+      fetch
+    );
+    internalConfigureClient({ shipName: '~zod', shipUrl: client.url, client });
+    await client.subscribe({ app: 'a', path: '/watch' });
+
+    failPuts = true;
+    client.seamlessReset();
+    await vi.advanceTimersByTimeAsync(0);
+    const countAfterFirstFailure = putCount;
+
+    await client.delete();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(putCount).toBe(countAfterFirstFailure);
+  });
+
+  test('replay AuthError triggers reauth and restores subscriptions on the authenticated channel', async () => {
+    vi.useFakeTimers();
+    let authenticated = true;
+    const streams: string[] = [];
+
+    const fetch = vi.fn(async (url: unknown, options?: RequestInit) => {
+      if (String(url).endsWith('/~/name')) {
+        return new Response(authenticated ? '~zod' : '~comet-guest');
+      }
+      if (String(url).endsWith('/~/login')) {
+        authenticated = true;
+        return loginResponse();
+      }
+      if (options?.method === 'POST')
+        return new Response(null, { status: 204 });
+      if (options?.method === 'PUT') return new Response(null, { status: 204 });
+      streams.push(String(url));
+      return new Response(new ReadableStream());
+    });
+
+    vi.stubGlobal('fetch', fetch);
+    const client = new Urbit(
+      'http://example.test',
+      undefined,
+      undefined,
+      fetch
+    );
+    internalConfigureClient({
+      shipName: '~zod',
+      shipUrl: client.url,
+      getCode: vi.fn(async () => 'code'),
+      client,
+    });
+
+    await client.subscribe({ app: 'a', path: '/watch' });
+    expect(streams).toHaveLength(1);
+
+    // Session expires before a channel reap triggers seamlessReset.
+    authenticated = false;
+    client.seamlessReset();
+    await vi.advanceTimersByTimeAsync(0);
+
+    // Reauth runs, rotates the channel, replays the pending subscription, and opens SSE.
+    expect(authenticated).toBe(true);
+    expect(streams).toHaveLength(2);
+    expect(
+      (client as unknown as { outstandingSubscriptions: Map<number, unknown> })
+        .outstandingSubscriptions.size
+    ).toBe(1);
+  });
 });
 
 describe('AuthFailureError', () => {

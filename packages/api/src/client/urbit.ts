@@ -705,6 +705,16 @@ export function internalConfigureClient({
 
   client.on('error', (error) => {
     logger.log('client error', error);
+    const session = config.session;
+    if (
+      error.error instanceof AuthError &&
+      session &&
+      session.client === client &&
+      !session.loggingOut &&
+      session.getCode
+    ) {
+      reauth(session).catch(() => {});
+    }
   });
 
   client.on('channel-reaped', () => {
