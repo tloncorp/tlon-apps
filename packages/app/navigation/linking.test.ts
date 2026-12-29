@@ -99,7 +99,7 @@ describe('desktop linking', () => {
 test('universal search omits the query and filters from mobile and desktop URLs', () => {
   const check = (config: Parameters<typeof getStateFromPath>[1]) => {
     const path =
-      '/apps/groups/search?initialQuery=private-query&initialFilters=private-filter';
+      '/apps/groups/search?initialQuery=private-query&continuation=private-filter';
     const state = getStateFromPath(path, config)!;
     expect(routesFor(path, config).at(-1)).toMatchObject({
       name: 'UniversalSearch',

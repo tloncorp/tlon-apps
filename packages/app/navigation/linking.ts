@@ -6,7 +6,7 @@ import {
 } from './types';
 
 const BASE_PATH = '/apps/groups/';
-const searchStringify = { initialQuery: () => '', initialFilters: () => '' };
+const searchStringify = { initialQuery: () => '', continuation: () => '' };
 
 type MobileLinkingOptions = LinkingOptions<MobileBasePathStackParamList>;
 type DesktopLinkingOptions = LinkingOptions<DesktopBasePathStackParamList>;

@@ -491,13 +491,13 @@ export function UniversalSearchView({
   const [input, setInput] = useState(params?.initialQuery ?? '');
   const [filters, setFilters] = useState<SearchFilters>({
     kind: conversation?.kind ?? 'all',
-    from: params?.initialFilters?.from ?? '',
-    since: params?.initialFilters?.since ?? 0,
+    from: params?.continuation?.from ?? '',
+    since: params?.continuation?.since ?? 0,
     groupId: params?.groupId,
     channelId: params?.channelId,
   });
   const [panel, setPanel] = useState<'scope' | 'from' | 'date' | null>(null);
-  const [days, setDays] = useState(params?.initialFilters?.days ?? 0);
+  const [days, setDays] = useState(params?.continuation?.days ?? 0);
   const {
     results,
     rooms,
@@ -574,7 +574,14 @@ export function UniversalSearchView({
     openSearch({
       groupId,
       initialQuery: input.trim(),
-      initialFilters: { from: filters.from, since: filters.since, days },
+      // The desktop drawer keeps Find mounted. Repeating the same search
+      // must replace any edits made since the last handoff.
+      continuation: {
+        from: filters.from,
+        since: filters.since,
+        days,
+        openedAt: Date.now(),
+      },
     });
   const remember = () => {
     const query = input.trim();
