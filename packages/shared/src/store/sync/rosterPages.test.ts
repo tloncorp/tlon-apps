@@ -8,8 +8,9 @@ import { batchEffects, withTransactionCtx } from '../../db/query';
 import type * as db from '../../db/types';
 import { getClient, setupDatabaseTestSuite } from '../../test/helpers';
 import { createDeferred } from '../../utils/deferred';
+import { revokeGroupMemberInvite } from '../groupActions';
 import { updateInitializedClient, updateSession } from '../session';
-import { SyncPriority } from '../syncQueue';
+import { SyncPriority, syncQueue } from '../syncQueue';
 import { compareShips, syncGroupMembersPage } from './rosterPages';
 import { handleGroupUpdate } from './sync';
 import { syncGroup } from './syncGroup';
@@ -75,6 +76,207 @@ afterEach(() => {
 });
 
 describe('live changes during group sync', () => {
+  const channel = (id: string) => ({
+    id: `chat/~zod/${id}`,
+    groupId,
+    type: 'chat' as const,
+    currentUserIsMember: true,
+  });
+
+  beforeEach(() => {
+    vi.spyOn(api, 'getGroupAndChannelUnreads').mockResolvedValue({
+      groupUnreads: [],
+      channelUnreads: [],
+      threadActivity: [],
+    });
+  });
+
+  test('a revoked personal invitation stays revoked when an older response arrives', async () => {
+    const before = group({ members: [member('~nec', { status: 'invited' })] });
+    await queries.insertGroups({ groups: [before] });
+    vi.spyOn(api, 'getCurrentUserId').mockReturnValue('~bus');
+    vi.spyOn(api, 'getPersonalInviteToken').mockResolvedValue('0v1');
+    vi.spyOn(api, 'revokePersonalGroupInvite').mockImplementationOnce(
+      (groupId, token) =>
+        applyUpdates({ type: 'deleteGroupToken', groupId, token })
+    );
+    vi.spyOn(api, 'getGroup')
+      .mockImplementationOnce(async () => {
+        await revokeGroupMemberInvite(groupId, '~nec');
+        return before;
+      })
+      .mockResolvedValue(group());
+    await syncGroup(groupId);
+    expect(await storedMemberIds()).not.toContain('~nec');
+  });
+
+  test('a caller waiting for a whole roster can retry two superseded reads', async () => {
+    await queries.insertGroups({ groups: [group({ memberCount: 600 })] });
+    const outdated = async () => {
+      await applyUpdates({
+        type: 'editGroup',
+        groupId,
+        meta: { title: 'New' },
+      });
+      return group();
+    };
+    const fetch = vi
+      .spyOn(api, 'getGroup')
+      .mockImplementationOnce(outdated)
+      .mockImplementationOnce(outdated)
+      .mockResolvedValue(group({ title: 'New', members: [member('~nec')] }));
+    await syncGroup(
+      groupId,
+      { priority: SyncPriority.High, retry: { startingDelay: 1 } },
+      { wholeRoster: true }
+    );
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(
+      (await queries.getGroupSyncState({ groupId }))?.syncedAt
+    ).toBeTruthy();
+    expect(await storedMemberIds()).toContain('~nec');
+  });
+
+  test('an edit before the first queued fetch does not require a second read', async () => {
+    await queries.insertGroups({ groups: [group()] });
+    const pending = createDeferred<void>();
+    const start = syncQueue.add.bind(syncQueue);
+    const queued = vi
+      .spyOn(syncQueue, 'add')
+      .mockImplementationOnce(async (...args) => {
+        await pending.promise;
+        return start(...args);
+      });
+    const fetch = vi
+      .spyOn(api, 'getGroup')
+      .mockResolvedValue(group({ title: 'New' }));
+    const sync = syncGroup(groupId);
+    await vi.waitFor(() => expect(queued).toHaveBeenCalledOnce());
+    await applyUpdates({ type: 'editGroup', groupId, meta: { title: 'New' } });
+    pending.resolve();
+    await sync;
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  test('a live edit lets a started sync prune departed members and finish', async () => {
+    await queries.insertGroups({
+      groups: [group({ members: [member('~zod'), member('~nec')] })],
+    });
+    const fetch = vi
+      .spyOn(api, 'getGroup')
+      .mockResolvedValue(group({ title: 'Before', members: [member('~zod')] }));
+    let edit: Promise<void> | undefined;
+    const insert = dbIndex.insertGroups;
+    vi.spyOn(dbIndex, 'insertGroups').mockImplementationOnce(
+      async (...args) => {
+        const result = await insert(...args);
+        edit = applyUpdates({
+          type: 'editGroup',
+          groupId,
+          meta: { title: 'After' },
+        });
+        return result;
+      }
+    );
+    await syncGroup(groupId);
+    await edit;
+    expect(await storedMemberIds()).toEqual(['~zod']);
+    const stored = await queries.getGroup({ id: groupId });
+    expect(stored?.syncedAt).toBeTruthy();
+    expect(stored?.title).toBe('After');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('a channel event and its own refresh invalidate a snapshot once', async () => {
+    const before = group({ title: 'Before' });
+    const added = channel('new');
+    await queries.insertGroups({ groups: [before] });
+    const finish = createDeferred<db.Group>();
+    const fetch = vi
+      .spyOn(api, 'getGroup')
+      .mockReturnValueOnce(finish.promise)
+      .mockResolvedValue({ ...before, title: 'After', channels: [added] });
+    const sync = syncGroup(groupId);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    const update = applyUpdates({ type: 'addChannel', channel: added });
+    finish.resolve(before);
+    await Promise.all([sync, update]);
+    expect((await queries.getGroup({ id: groupId }))?.title).toBe('After');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  test('a forced refresh during a write still reads the new state', async () => {
+    await queries.insertGroups({ groups: [group()] });
+    const fetch = vi
+      .spyOn(api, 'getGroup')
+      .mockResolvedValueOnce(group({ title: 'Before' }))
+      .mockResolvedValue(group({ title: 'After' }));
+    let refresh: Promise<void> | undefined;
+    const insert = dbIndex.insertGroups;
+    vi.spyOn(dbIndex, 'insertGroups').mockImplementationOnce(
+      async (...args) => {
+        refresh = syncGroup(groupId, undefined, { force: true });
+        return insert(...args);
+      }
+    );
+    await syncGroup(groupId);
+    await refresh;
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect((await queries.getGroup({ id: groupId }))?.title).toBe('After');
+  });
+
+  test.each([25, 600])(
+    'an independent refresh replaces an abortable whole read (%i members)',
+    async (memberCount) => {
+      const before = group({ title: 'Before', memberCount });
+      await queries.insertGroups({ groups: [before] });
+      const light = vi
+        .spyOn(api, 'getGroupLight')
+        .mockResolvedValue({ ...before, title: 'After' });
+      const finish = createDeferred<db.Group>();
+      const fetch = vi
+        .spyOn(api, 'getGroup')
+        .mockReturnValueOnce(finish.promise)
+        .mockResolvedValue({ ...before, title: 'After' });
+      const first = syncGroup(
+        groupId,
+        {
+          priority: SyncPriority.Low,
+          abortSignal: new AbortController().signal,
+        },
+        { wholeRoster: true }
+      );
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+      await syncGroup(groupId, undefined, { force: true });
+      finish.resolve(before);
+      await first;
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(light).not.toHaveBeenCalled();
+      expect((await queries.getGroup({ id: groupId }))?.title).toBe('After');
+    }
+  );
+
+  test('a second live edit cannot hide a failed follow-up read', async () => {
+    await queries.insertGroups({ groups: [group()] });
+    const failure = new Error('refresh failed');
+    const edit = () =>
+      applyUpdates({ type: 'editGroup', groupId, meta: { title: 'New' } });
+    const fetch = vi
+      .spyOn(api, 'getGroup')
+      .mockImplementationOnce(async () => {
+        await edit();
+        return group();
+      })
+      .mockImplementationOnce(async () => {
+        await edit();
+        throw failure;
+      })
+      .mockResolvedValue(group());
+    await expect(syncGroup(groupId)).rejects.toBe(failure);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect((await queries.getGroup({ id: groupId }))?.title).toBe('New');
+  });
+
   test('a role deleted while a snapshot waits for SQLite stays deleted', async () => {
     await queries.insertGroups({ groups: [group()] });
     const unlock = createDeferred<void>();
@@ -86,13 +288,14 @@ describe('live changes during group sync', () => {
       .mockResolvedValueOnce(group())
       .mockResolvedValue(group({ roles: [] }));
     const sync = syncGroup(groupId);
+    let remove: Promise<void> | undefined;
     try {
       await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
-      await applyUpdates({ type: 'deleteRole', groupId, roleId: 'admin' });
+      remove = applyUpdates({ type: 'deleteRole', groupId, roleId: 'admin' });
     } finally {
       unlock.resolve();
     }
-    await Promise.all([held, sync]);
+    await Promise.all([held, sync, remove]);
     expect((await queries.getGroup({ id: groupId }))?.roles).toHaveLength(0);
   });
 
@@ -191,12 +394,6 @@ describe('live changes during group sync', () => {
   test.each(['getGroup', 'getGroupLight'] as const)(
     '%s leaves a live channel, metadata edit and role deletion intact',
     async (method) => {
-      const channel = (id: string) => ({
-        id: `chat/~zod/${id}`,
-        groupId,
-        type: 'chat' as const,
-        currentUserIsMember: true,
-      });
       const original = channel('general');
       const added = channel('new');
       const before = group({
@@ -205,11 +402,6 @@ describe('live changes during group sync', () => {
         title: 'Before',
       });
       await queries.insertGroups({ groups: [before] });
-      vi.spyOn(api, 'getGroupAndChannelUnreads').mockResolvedValue({
-        groupUnreads: [],
-        channelUnreads: [],
-        threadActivity: [],
-      });
       const fetch = vi
         .spyOn(api, method)
         .mockImplementationOnce(async () => {
@@ -328,30 +520,34 @@ describe('syncGroup on a big group', () => {
     expect((await queries.getGroup({ id: groupId }))?.syncedAt).toBeTruthy();
   });
 
-  test('a light sync in flight does not stand in for a whole one', async () => {
-    await queries.insertGroups({ groups: [group({ memberCount: 600 })] });
-    let finishLight = () => {};
-    vi.spyOn(api, 'getGroupLight').mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finishLight = () => resolve(group({ memberCount: 600 }));
-        })
-    );
-    const getGroup = vi
-      .spyOn(api, 'getGroup')
-      .mockResolvedValue(
-        group({ memberCount: 600, members: [member('~zod')] })
-      );
+  test.each([false, true])(
+    'a whole sync covers an earlier light read (forced: %s)',
+    async (force) => {
+      await queries.insertGroups({ groups: [group({ memberCount: 600 })] });
+      const finish = createDeferred<db.Group>();
+      const getLight = vi
+        .spyOn(api, 'getGroupLight')
+        .mockReturnValueOnce(finish.promise)
+        .mockResolvedValue(group({ memberCount: 600, title: 'New' }));
+      const getGroup = vi
+        .spyOn(api, 'getGroup')
+        .mockResolvedValue(
+          group({ memberCount: 600, title: 'New', members: [member('~zod')] })
+        );
 
-    const light = syncGroup(groupId);
-    await vi.waitFor(() => expect(api.getGroupLight).toHaveBeenCalled());
-    await syncGroup(groupId, undefined, { wholeRoster: true });
-    finishLight();
-    await light;
+      const light = syncGroup(groupId);
+      await vi.waitFor(() => expect(getLight).toHaveBeenCalled());
+      await syncGroup(groupId, undefined, { force, wholeRoster: true });
+      finish.resolve(group({ memberCount: 600, title: 'Before' }));
+      await light;
 
-    expect(getGroup).toHaveBeenCalledWith(groupId);
-    expect((await queries.getGroup({ id: groupId }))?.syncedAt).toBeTruthy();
-  });
+      expect(getGroup).toHaveBeenCalledWith(groupId);
+      expect(getLight).toHaveBeenCalledTimes(1);
+      const stored = await queries.getGroup({ id: groupId });
+      expect(stored?.title).toBe('New');
+      expect(stored?.syncedAt).toBeTruthy();
+    }
+  );
 
   test('a light sync leaves seats and counts that moved while it was in flight', async () => {
     await queries.insertGroups({
@@ -406,9 +602,15 @@ describe('syncGroup on a big group', () => {
   });
 
   test('a light sync stops writing once the account changes', async () => {
-    await queries.insertGroups({ groups: [group({ memberCount: 600 })] });
+    await queries.insertGroups({
+      groups: [group({ memberCount: 600, title: 'Before' })],
+    });
     vi.spyOn(api, 'getGroupLight').mockResolvedValue(
-      group({ memberCount: 600, members: [member('~zod'), member('~nec')] })
+      group({
+        title: 'After',
+        memberCount: 600,
+        members: [member('~zod'), member('~nec')],
+      })
     );
     const insert = dbIndex.insertGroups;
     vi.spyOn(dbIndex, 'insertGroups').mockImplementation(async (...args) => {
@@ -421,6 +623,7 @@ describe('syncGroup on a big group', () => {
     await syncGroup(groupId);
 
     expect(writeMembers).not.toHaveBeenCalled();
+    expect((await queries.getGroup({ id: groupId }))?.title).toBe('Before');
   });
 
   test('syncs whole when the desk serves no pages', async () => {
@@ -586,6 +789,28 @@ describe('syncGroupMembersPage while the roster changes', () => {
   });
 
   // the page snapshots the roster before a live event lands, then arrives
+  test('a repeatedly superseded page never advances the cursor', async () => {
+    const stale = async () => {
+      await applyUpdates({
+        type: 'removeGroupMembers',
+        groupId,
+        ships: ['~let'],
+      });
+      return pageOf({ total: 600, next: '~let', members: [member('~let')] });
+    };
+    const fetch = vi
+      .spyOn(api, 'getGroupMembersPage')
+      .mockImplementationOnce(stale)
+      .mockImplementationOnce(stale)
+      .mockResolvedValue(pageOf({ total: 600, next: null, members: [] }));
+
+    await expect(
+      syncGroupMembersPage({ groupId, after: '~bud' })
+    ).rejects.toThrow(/roster changed/i);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(await storedMemberIds()).not.toContain('~let');
+  });
+
   test('an old page cannot restore a role missing from a fresh roster', async () => {
     const page = { total: 600, next: '~nec' };
     vi.spyOn(api, 'getGroupMembersPage')
@@ -821,7 +1046,11 @@ describe('syncGroupMembersPage while the roster changes', () => {
 
   test('stops writing once the account changes mid-page', async () => {
     vi.spyOn(api, 'getGroupMembersPage').mockResolvedValue(
-      pageOf({ total: 598, members: [member('~zod')], next: '~nec' })
+      pageOf({
+        total: 598,
+        members: [member('~zod'), member('~wes')],
+        next: '~wes',
+      })
     );
     const insert = dbIndex.insertGroupMembersPage;
     vi.spyOn(dbIndex, 'insertGroupMembersPage').mockImplementation(

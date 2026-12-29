@@ -5,52 +5,33 @@ import {
   batchEffects,
   withTransactionCtx,
 } from '../../db/query';
-import { createDeferred } from '../../utils/deferred';
 import { getClientGeneration } from '../session';
-import type { SyncCtx } from '../syncQueue';
+import { type SyncCtx, syncQueue } from '../syncQueue';
 
-type GroupRead = {
-  groupId: string;
-  kind: 'group' | 'whole' | 'page';
-  generation: number;
-  changed: boolean;
-  deleted: boolean;
+type GroupSync = {
   signal: SyncCtx['abortSignal'];
-  writing?: Promise<void>;
+  writing: boolean;
 };
 
-const pending = new Set<GroupRead>();
+type GroupReads = {
+  generation: number;
+  version: number;
+  rosterVersion: number;
+  lightSyncedAt: number;
+  light?: GroupSync;
+  whole?: GroupSync;
+};
 
-function abandoned(read: GroupRead) {
-  return (
-    read.deleted ||
-    read.signal?.aborted ||
-    read.generation !== getClientGeneration()
-  );
-}
+const groups = new Map<string, GroupReads>();
 
-export type GroupSyncOptions = { force?: boolean; wholeRoster?: boolean };
-
-export function coalesceGroupSync(
-  groupId: string,
-  ctx: SyncCtx | undefined,
-  { force, wholeRoster }: GroupSyncOptions = {}
-) {
-  let covered = false;
-  for (const read of pending) {
-    if (read.groupId !== groupId || read.kind === 'page' || abandoned(read)) {
-      continue;
-    }
-    // A whole sync serves any caller, but a light one can't serve a caller
-    // that needs every seat. Both can be in flight when a change lands.
-    if (force) {
-      read.changed = true;
-      // Closing a screen must not cancel a refresh requested by a live event.
-      if (read.signal && read.signal !== ctx?.abortSignal) continue;
-    }
-    if (!wholeRoster || read.kind === 'whole') covered = true;
+export function groupReads(id: string) {
+  const generation = getClientGeneration();
+  let reads = groups.get(id);
+  if (reads?.generation !== generation) {
+    reads = { generation, version: 0, rosterVersion: 0, lightSyncedAt: 0 };
+    groups.set(id, reads);
   }
-  return covered;
+  return reads;
 }
 
 function updatedGroupId(update: GroupUpdate) {
@@ -62,109 +43,115 @@ function updatedGroupId(update: GroupUpdate) {
       return update.group.id;
     case 'groupJoinRequest':
       return update.request.groupId;
-    // These events don't overwrite fields reconciled by insertGroups.
+    case 'setUnjoinedGroups':
+    case 'unknown':
     case 'joinChannel':
+    case 'leaveChannel':
     case 'flagGroupPost':
-    case 'deleteGroupToken':
       return;
     default:
-      return 'groupId' in update ? update.groupId : undefined;
+      return update.groupId;
   }
 }
 
-export async function noteGroupUpdate(update: GroupUpdate) {
-  if (!pending.size) return;
-  const groupId = updatedGroupId(update);
-  const rosterChanged =
-    update.type === 'addGroup' ||
-    update.type === 'addGroupMembers' ||
-    update.type === 'removeGroupMembers' ||
-    update.type === 'banGroupMembers' ||
-    update.type === 'addGroupMembersToRole' ||
-    update.type === 'removeGroupMembersFromRole' ||
-    update.type === 'deleteRole';
-  const writes: Promise<void>[] = [];
-  for (const read of pending) {
-    if (read.groupId !== groupId || read.generation !== getClientGeneration()) {
-      continue;
-    }
-    if (
-      read.kind === 'page' &&
-      !rosterChanged &&
-      update.type !== 'deleteGroup'
-    ) {
-      continue;
-    }
-    if (update.type === 'deleteGroup') {
-      read.deleted = true;
-    } else {
-      read.changed = true;
-    }
-    if (read.writing) writes.push(read.writing);
+export function noteGroupUpdate(update: GroupUpdate) {
+  const id = updatedGroupId(update);
+  if (!id) return;
+  const reads = groups.get(id);
+  if (!reads) return;
+  switch (update.type) {
+    case 'deleteGroup':
+      groups.delete(id);
+      return;
+    case 'addGroup':
+    case 'addGroupMembers':
+    case 'removeGroupMembers':
+    case 'banGroupMembers':
+    case 'addGroupMembersToRole':
+    case 'removeGroupMembersFromRole':
+    case 'deleteRole':
+      // A join and a leave can leave identical snapshots on either side of
+      // a page that still contains the departed member.
+      reads.rosterVersion++;
   }
-  // A live delete can be a plain SQL statement. Wait for an active write
-  // to commit or roll back so the delete wins, without waiting for a fetch.
-  if (writes.length) await Promise.all(writes);
+  reads.version++;
 }
 
 export type GroupReadCtx = {
-  stale: () => boolean;
-  refresh: boolean;
-  store: (write: (ctx: QueryCtx) => Promise<void>) => Promise<void>;
+  abandoned: () => boolean;
+  clientChanged: () => boolean;
+  store: (write: (ctx: QueryCtx) => Promise<void>) => Promise<boolean>;
 };
 
-// A burst of events during one request needs one fresh read. Comparing rows
-// alone misses changes that cancel each other out, such as a member joining
-// and leaving while a page that includes them is in flight.
-export async function readLatestGroup<T>(
-  groupId: string,
+const clientChange = new Error('Account changed during a group write');
+
+export async function readGroup<T>(
+  id: string,
   ctx: SyncCtx | undefined,
-  kind: GroupRead['kind'],
+  kind: 'light' | 'whole' | 'page',
   run: (ctx: GroupReadCtx) => Promise<T>
 ): Promise<T> {
-  const read: GroupRead = {
-    groupId,
-    generation: getClientGeneration(),
-    signal: ctx?.abortSignal,
-    kind,
-    changed: false,
-    deleted: false,
-  };
-  const stale = () => read.changed || abandoned(read);
+  const reads = groupReads(id);
+  const request = { signal: ctx?.abortSignal, writing: false };
+  if (kind !== 'page') reads[kind] = request;
+  const clientChanged = () => reads.generation !== getClientGeneration();
+  const abandoned = () =>
+    clientChanged() ||
+    ctx?.abortSignal?.aborted ||
+    groups.get(id) !== reads ||
+    (kind !== 'page' && reads[kind] !== request);
+  const version = () => (kind === 'page' ? reads.rosterVersion : reads.version);
   const label = kind === 'page' ? 'syncGroupMembersPage' : 'syncGroup';
-  const store: GroupReadCtx['store'] = async (write) => {
-    const finished = createDeferred<void>();
-    try {
-      await batchEffects(label, (ctx) =>
+
+  async function attempt(mayRetry: boolean): Promise<T> {
+    request.writing = false;
+    const before = version();
+    const stale = () => version() !== before || abandoned();
+    const superseded = () =>
+      !request.writing && !abandoned() && version() !== before;
+    const store: GroupReadCtx['store'] = async (write) => {
+      if (stale()) return false;
+      return batchEffects(label, (ctx) =>
         withTransactionCtx(ctx, async (tx) => {
-          // Updates can land while this response waits for the writer.
-          if (stale()) return;
-          read.writing = finished.promise;
+          // A live write can queue while a response waits for SQLite. Once
+          // admitted, the entire snapshot lands before the next live write.
+          if (stale()) return false;
+          request.writing = true;
+          // A whole response also covers any earlier light request. Keep
+          // that request alive until the whole sync can no longer be cancelled.
+          if (kind === 'whole') delete reads.light;
           await write(tx);
+          if (clientChanged()) throw clientChange;
+          return true;
         })
-      );
-    } finally {
-      read.writing = undefined;
-      finished.resolve();
-    }
-  };
-  pending.add(read);
-  try {
-    let refresh = false;
-    for (;;) {
-      read.changed = false;
-      try {
-        const result = await run({ stale, refresh, store });
-        if (!read.changed || abandoned(read)) return result;
-      } catch (error) {
-        // A failed, superseded request still owes its caller the fresh read.
-        if (!read.changed || abandoned(read)) throw error;
+      ).catch((error) => {
+        // Roll back a write interrupted by logout without retrying on the new account.
+        if (error === clientChange) return false;
+        throw error;
+      });
+    };
+    try {
+      const result = await run({ abandoned, clientChanged, store });
+      if (!superseded()) return result;
+      if (!mayRetry) {
+        // Don't advance a page cursor or report a complete roster to a
+        // caller waiting for every seat when the response wasn't stored.
+        if (kind === 'page')
+          throw new Error('Roster changed while loading a page');
+        if (ctx?.retry) throw new Error('Group changed while syncing');
+        return result;
       }
-      refresh = true;
+    } catch (error) {
+      if (!mayRetry || !superseded()) throw error;
     }
+    return attempt(false);
+  }
+
+  try {
+    // Start the version check when the queue actually runs the job. Callers
+    // with a retry policy already have a bounded budget for stale reads.
+    return await syncQueue.add(label, ctx, () => attempt(!ctx?.retry));
   } finally {
-    // The queue can reject on abort while its action is still writing.
-    if (read.writing) await read.writing;
-    pending.delete(read);
+    if (kind !== 'page' && reads[kind] === request) delete reads[kind];
   }
 }

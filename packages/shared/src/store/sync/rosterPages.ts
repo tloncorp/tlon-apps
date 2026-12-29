@@ -7,8 +7,8 @@ import {
   PAGED_ROSTER_THRESHOLD,
   compareShips,
 } from '../../logic/rosterPagesSupport';
-import { SyncCtx, syncQueue } from '../syncQueue';
-import { readLatestGroup } from './groupReads';
+import type { SyncCtx } from '../syncQueue';
+import { readGroup } from './groupReads';
 
 export { compareShips };
 
@@ -111,14 +111,15 @@ export async function syncGroupMembersPage(
   },
   ctx?: SyncCtx
 ): Promise<api.GroupMembersPage> {
-  return readLatestGroup(groupId, ctx, 'page', async ({ stale, store }) => {
-    // only seats and roles stored before the fetch are reconciled, so the
-    // older page drops nothing a live event added while it was in flight
+  return readGroup(groupId, ctx, 'page', async ({ clientChanged, store }) => {
+    // Optimistic actions and whole syncs can change seats without a live event.
     const snapshot = await snapshotRoster(groupId);
-    const page = await syncQueue.add('syncGroupMembersPage', ctx, () =>
-      api.getGroupMembersPage({ groupId, limit, after, roleId })
-    );
-    if (stale()) return page;
+    const page = await api.getGroupMembersPage({
+      groupId,
+      limit,
+      after,
+      roleId,
+    });
     await store(async (ctx) => {
       const members = await fitToLiveChanges(
         groupId,
@@ -126,7 +127,7 @@ export async function syncGroupMembersPage(
         page.members,
         ctx
       );
-      if (stale()) return;
+      if (clientChanged()) return;
       await db.insertGroupMembersPage({ groupId, members }, ctx);
       const onPage = new Set(page.members.map((member) => member.contactId));
       if (roleId) {
@@ -141,7 +142,7 @@ export async function syncGroupMembersPage(
               isInPage(contactId, after, page.next)
           )
           .map(([contactId]) => contactId);
-        if (stale()) return;
+        if (clientChanged()) return;
         if (lostRole.length) {
           await db.removeChatMembersFromRoles(
             { groupId, contactIds: lostRole, roleIds: [roleId] },
@@ -155,7 +156,7 @@ export async function syncGroupMembersPage(
         (contactId) =>
           !onPage.has(contactId) && isInPage(contactId, after, page.next)
       );
-      if (stale()) return;
+      if (clientChanged()) return;
       if (departed.length) {
         await db.removeChatMembers(
           { chatId: groupId, contactIds: departed },
@@ -166,7 +167,7 @@ export async function syncGroupMembersPage(
       // page's total, which may predate it
       const countNow =
         (await db.getGroupSyncState({ groupId }, ctx))?.memberCount ?? null;
-      if (stale() || countNow !== snapshot.count) return;
+      if (clientChanged() || countNow !== snapshot.count) return;
       await db.updateGroup({ id: groupId, memberCount: page.total }, ctx);
     });
     return page;
