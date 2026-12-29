@@ -51,7 +51,7 @@ import { useTopLevelRouting } from './hooks/useTopLevelRouting';
 import { registerBackgroundSyncTask } from './lib/backgroundSync';
 import { inviteSystemContacts } from './lib/contactsHelpers';
 import {
-  canRestoreChannels,
+  canRestoreWorkspaces,
   getFocusedTopLevelTab,
   isRestorableNavigationState,
   sanitizeNavigationStateForPersistence,
@@ -298,7 +298,7 @@ function ConnectedNavigationContent({
             Date.now(),
             shipInfo?.ship ?? null
           ) &&
-          (await canRestoreChannels(saved.state, db.groupChannelsExist))
+          (await canRestoreWorkspaces(saved.state, db.workspaceTargetsExist))
         ) {
           initialState = saved.state as NavigationState;
           markNavigationRestored(getFocusedTopLevelTab(initialState));

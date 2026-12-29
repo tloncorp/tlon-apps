@@ -10,8 +10,8 @@ import {
   getGroupInvites,
   getGroupPreviews,
   getPinnedItems,
-  groupChannelsExist,
   insertMembers,
+  workspaceTargetsExist,
 } from '../db/queries';
 import { batchEffects } from '../db/query';
 import * as schema from '../db/schema';
@@ -81,17 +81,21 @@ test('deleting a workspace removes its pins only and a refused delete preserves 
     pins
   );
   expect(unpin).not.toHaveBeenCalled();
-  expect(await groupChannelsExist([channelId])).toBe(true);
-  expect(await groupChannelsExist([channelId, 'chat/~bus/missing'])).toBe(
-    false
-  );
+  const targets = { channelIds: [channelId], groupIds: [groupId] };
+  expect(await workspaceTargetsExist(targets)).toBe(true);
+  expect(
+    await workspaceTargetsExist({
+      channelIds: [channelId, 'chat/~bus/missing'],
+      groupIds: [],
+    })
+  ).toBe(false);
 
   remove.mockResolvedValueOnce(undefined);
   await deleteGroup(group);
   expect(await getPinnedItems()).toEqual([other]);
   expect(unpin).toHaveBeenCalledWith(channelId);
   expect(unpin).toHaveBeenCalledWith(groupId);
-  expect(await groupChannelsExist([channelId])).toBe(false);
+  expect(await workspaceTargetsExist(targets)).toBe(false);
 });
 
 test('a failed revocation keeps the invite and a later revoke cannot remove a joined member', async () => {

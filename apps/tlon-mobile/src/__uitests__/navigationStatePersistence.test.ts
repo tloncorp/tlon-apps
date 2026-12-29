@@ -2,7 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 
 import {
   NAVIGATION_STATE_MAX_AGE_MS,
-  canRestoreChannels,
+  canRestoreWorkspaces,
   getFocusedTopLevelTab,
   isPersistableNavigationState,
   isRestorableNavigationState,
@@ -285,7 +285,7 @@ describe('getFocusedTopLevelTab', () => {
   });
 });
 
-describe('canRestoreChannels', () => {
+describe('canRestoreWorkspaces', () => {
   it('checks the channels in the back stack as well as the current route', async () => {
     const first = 'chat/~zod/main';
     const second = 'chat/~zod/side';
@@ -297,10 +297,37 @@ describe('canRestoreChannels', () => {
         { name: 'Channel', params: { channelId: second } },
       ],
     });
-    const exists = jest.fn(async (ids: string[]) => !ids.includes(first));
-    expect(await canRestoreChannels(state, exists)).toBe(false);
-    expect(exists).toHaveBeenCalledWith([first, second]);
-    expect(await canRestoreChannels(state, async () => true)).toBe(true);
+    const exists = jest.fn(async () => false);
+    expect(await canRestoreWorkspaces(state, exists)).toBe(false);
+    expect(exists).toHaveBeenCalledWith({
+      channelIds: [first, second],
+      groupIds: ['~zod/work'],
+    });
+    expect(await canRestoreWorkspaces(state, async () => true)).toBe(true);
+  });
+
+  it('checks direct thread links and workspace screens without an entry channel', async () => {
+    const channelId = 'chat/~zod/side';
+    const groupId = '~zod/work';
+    const exists = jest.fn(async () => false);
+    for (const route of [
+      { name: 'Post', params: { channelId } },
+      { name: 'GroupChannels', params: { groupId } },
+    ]) {
+      const state = mainTabsState({
+        index: 1,
+        routes: [{ name: 'MainTabs' }, route],
+      });
+      expect(await canRestoreWorkspaces(state, exists)).toBe(false);
+    }
+    expect(exists).toHaveBeenCalledWith({
+      channelIds: [channelId],
+      groupIds: [],
+    });
+    expect(exists).toHaveBeenCalledWith({
+      channelIds: [],
+      groupIds: [groupId],
+    });
   });
 
   it('keeps tabs and direct messages out of the workspace lookup', async () => {
@@ -310,9 +337,10 @@ describe('canRestoreChannels', () => {
       routes: [
         { name: 'MainTabs' },
         { name: 'DM', params: { channelId: '~bus' } },
+        { name: 'Post', params: { channelId: '~bus' } },
       ],
     });
-    expect(await canRestoreChannels(state, exists)).toBe(true);
+    expect(await canRestoreWorkspaces(state, exists)).toBe(true);
     expect(exists).not.toHaveBeenCalled();
   });
 });
