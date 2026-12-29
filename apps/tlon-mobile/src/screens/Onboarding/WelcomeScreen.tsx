@@ -239,7 +239,7 @@ export const WelcomeScreen = ({ navigation }: Props) => {
           </Pressable>
           <XStack justifyContent="center" flexWrap="wrap">
             <TlonText.Text fontSize={13} lineHeight={18} color="$secondaryText">
-              By signing up you agree to the{' '}
+              By signing up you agree to Tlon&rsquo;s{' '}
             </TlonText.Text>
             <Pressable
               onPress={() => {
@@ -253,7 +253,7 @@ export const WelcomeScreen = ({ navigation }: Props) => {
                 color="$secondaryText"
                 textDecorationLine="underline"
               >
-                Terms of Service
+                End-User License Agreement
               </TlonText.Text>
             </Pressable>
             <TlonText.Text fontSize={13} lineHeight={18} color="$secondaryText">

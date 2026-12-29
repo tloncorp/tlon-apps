@@ -20,13 +20,12 @@ export const EULAScreen = ({ navigation }: Props) => {
             End-User License Agreement (&ldquo;Agreement&rdquo;)
           </SizableText>
           <SizableText>
-            Our EULA was last updated on August 29, 2024
+            Our EULA was last updated on December 29, 2026
           </SizableText>
 
           <SizableText>
             Please read this End-User License Agreement carefully before
-            checking the &ldquo;I have read and agree to the End User License
-            Agreement&rdquo; checkbox, downloading or using Sato.
+            downloading or using Sato.
           </SizableText>
 
           <SizableText>Interpretation and Definitions</SizableText>

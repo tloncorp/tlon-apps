@@ -258,7 +258,7 @@ export const ShipLoginScreen = ({ navigation }: Props) => {
                 textDecorationDistance={10}
                 onPress={handlePressEula}
               >
-                Terms of Service
+                End-User License Agreement
               </TlonText.RawText>
             </TlonText.Text>
           </View>
