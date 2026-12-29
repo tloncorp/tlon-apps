@@ -481,7 +481,13 @@ describe('buildNativeMessageRows', () => {
     });
     expect(build()[0]).toBe(loading[0]);
 
-    data = { status: 'post', post: quoted, isLoading: false, isError: false };
+    data = {
+      status: 'post',
+      post: quoted,
+      channelTitle: null,
+      isLoading: false,
+      isError: false,
+    };
     const loaded = build();
     expect(loaded[0].blocks[0]).toEqual({
       type: 'reference',
@@ -496,6 +502,19 @@ describe('buildNativeMessageRows', () => {
     });
     expect(loaded[0]).not.toBe(loading[0]);
     expect(loaded[1]).toBe(loading[1]);
+
+    data = { ...data, channelTitle: 'General' };
+    const titled = build();
+    expect(titled[0].blocks[0]).toMatchObject({
+      header: { label: 'General', icon: 'chat' },
+    });
+    expect(titled[1]).toBe(loaded[1]);
+
+    data = { ...data, post: null };
+    expect(build()[0].blocks[0]).toMatchObject({
+      header: { label: 'Chat Post', icon: 'chat' },
+      skeleton: { message: 'Content not available' },
+    });
   });
 
   it('leaves a quote inside a quote out, keeping its wrapper', () => {
@@ -518,6 +537,7 @@ describe('buildNativeMessageRows', () => {
         currentUserId,
         lookupReference: () => ({
           status: 'post',
+          channelTitle: 'Photos',
           post: quoted,
           isLoading: false,
           isError: false,
@@ -525,7 +545,7 @@ describe('buildNativeMessageRows', () => {
       }
     );
     expect(row.blocks[0]).toMatchObject({
-      header: { label: 'Gallery Post', icon: 'gallery' },
+      header: { label: 'Photos', icon: 'gallery' },
       content: { blocks: [{ type: 'empty' }, { type: 'text' }] },
     });
   });

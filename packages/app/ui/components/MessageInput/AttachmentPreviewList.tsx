@@ -183,6 +183,7 @@ export function AttachmentPreview({
           showSpinner={uploading}
         >
           <ContentReferenceLoader
+            testID="AttachmentReference"
             position="absolute"
             contentSize="$s"
             top={0}

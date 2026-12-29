@@ -169,6 +169,7 @@ function NotebookOrGalleryContentRenderer({
           <PostReference
             key={post.id}
             channelId={post.channelId}
+            channelTitle={summary.newest.channel?.title}
             post={post}
             contentSize="$s"
             aspectRatio={1.5}

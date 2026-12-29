@@ -1245,16 +1245,19 @@ final class MessageRowMeasurer {
         let space = style.space
         let border: CGFloat = 1
         let innerWidth = width - border * 2
+        let iconSize = style.iconSize
+        // ReferenceActionIcon: 15pt, with -1pt margins above and below.
+        let actionSize: CGFloat = 15
+        let titleX = icon == nil ? 0 : iconSize + space.s
+        let trailingWidth = action ? actionSize : (trailingIcon == nil ? 0 : iconSize)
+        let titleWidth = innerWidth - 2 * space.l - titleX - trailingWidth
         let titleText = RNText(
             NSAttributedString(string: title, attributes: style.labelM.attributes(color: theme.tertiaryText)),
-            maxWidth: innerWidth,
+            maxWidth: max(1, titleWidth),
             maxLines: 1,
             scale: scale
         )
-        let iconSize = style.iconSize
         let titleHeight = max(icon == nil ? 0 : iconSize, trimmedHeight(titleText, style.labelM))
-        // ReferenceActionIcon: 15pt, with -1pt margins above and below.
-        let actionSize: CGFloat = 15
         let contentHeight = max(
             titleHeight,
             action ? actionSize - 2 : 0,
@@ -1264,7 +1267,6 @@ final class MessageRowMeasurer {
         // centres its children (VoiceMemoBlock's does).
         let rowHeight = centered ? titleHeight : contentHeight
         var titleChildren: [RowNode] = []
-        var titleX: CGFloat = 0
         if let icon {
             titleChildren.append(RowNode(
                 y: (rowHeight - iconSize) / 2,
@@ -1272,7 +1274,6 @@ final class MessageRowMeasurer {
                 height: iconSize,
                 content: .icon(icon, theme.tertiaryText)
             ))
-            titleX = iconSize + space.s
         }
         titleChildren.append(trimmed(
             titleText,

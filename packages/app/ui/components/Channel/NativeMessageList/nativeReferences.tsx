@@ -171,9 +171,10 @@ function PostResolver({
       onPressGroupRef?.(group);
     }
   });
+  const channelTitle = channel?.title ?? null;
   const result = useMemo<NativeReferenceData>(
-    () => ({ status: 'post', post, isLoading, isError }),
-    [post, isLoading, isError]
+    () => ({ status: 'post', post, channelTitle, isLoading, isError }),
+    [post, channelTitle, isLoading, isError]
   );
   useReport(refKey, result, onResult);
   return null;

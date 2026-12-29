@@ -68,16 +68,27 @@ function RefList(props: {
 }) {
   return (
     <Wrapper>
-      {[chatRef, galleryRef, notebookRef].map((p, i) => {
-        return (
-          <PostReference
-            key={i}
-            channelId={p.channelId}
-            post={props.hasData ? p : null}
-            {...props}
-          />
-        );
-      })}
+      {[
+        { post: chatRef, channelTitle: 'General' },
+        { post: galleryRef, channelTitle: 'Photos' },
+        { post: notebookRef },
+      ].map(({ post, channelTitle }) => (
+        <PostReference
+          key={post.channelId}
+          channelId={post.channelId}
+          channelTitle={channelTitle}
+          post={props.hasData ? post : null}
+          {...props}
+        />
+      ))}
+      <PostReference
+        channelId={notebookRef.channelId}
+        channelTitle="Weekly reading group notes and recommendations"
+        post={props.hasData ? notebookRef : null}
+        contentSize="$s"
+        width={192}
+        {...props}
+      />
       <GroupReference data={props.hasData ? group : null} {...props} />
       {[tlonLocalIntros, tlonLocalBulletinBoard].map((channel) => (
         <ChannelLinkReference

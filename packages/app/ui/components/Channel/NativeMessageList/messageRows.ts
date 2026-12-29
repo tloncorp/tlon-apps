@@ -249,6 +249,7 @@ export type NativeReferenceData =
   | { status: 'loading' }
   | {
       status: 'post';
+      channelTitle: string | null;
       post: db.Post | null;
       isLoading: boolean;
       isError: boolean;
@@ -1016,9 +1017,10 @@ function toNativeReference(
         REFERENCE_HEADERS[getChannelType(reference.channelId)] ??
         REFERENCE_HEADERS.chat;
       const post = data.status === 'post' ? data.post : null;
+      const title = data.status === 'post' && post && data.channelTitle?.trim();
       return withoutUndefined({
         type: 'reference',
-        header,
+        header: title ? { ...header, label: title } : header,
         content: post ? postContent(post, context) : undefined,
         skeleton: referenceSkeleton({
           isLoading: loading || (data.status === 'post' && data.isLoading),
