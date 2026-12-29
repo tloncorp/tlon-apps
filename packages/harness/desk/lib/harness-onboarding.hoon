@@ -3,6 +3,16 @@
 ::  their conversations untouched. Gall serializes simultaneous first opens.
 /-  h=harness, *harness-store
 |%
+::  Hosting posts this once in the owner's home workspace, independently
+::  of the GUI session. Its duplicate check uses the first 30 characters.
+::
+++  home-workspace-welcome
+  ^-  @t
+  %+  rap  3
+  :~  'Welcome! This is your private workspace with me, your Tlonbot. '
+      'You can @ me here anytime and I will respond. '
+      'Invite some friends, and they can @ me too—we can all chat together.'
+  ==
 ++  message
   ^-  @t
   %+  rap  3

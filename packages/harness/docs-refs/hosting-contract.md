@@ -83,6 +83,14 @@ provisioning snapshot, `hosted-provision` also enables Context Lens sync on
 state on re-provision, and leaving Lens off if no owner is set), returning the
 adapter's envelope if that step fails.
 
+## Home workspace greeting
+
+`hosted-capabilities` returns `homeWorkspaceWelcome`, the default text for
+the bot's first post in the owner's `home-group-chat`. Hosting handles delivery
+after the moon joins and checks for the first 30 characters before posting.
+Keep the prefix `Welcome! This is your private ` stable across upgrades.
+The greeting is separate from the owner DM and the bot's ordinary join message.
+
 ## Soul, shared skills and owner timezone
 
 Authenticated Spider requests use `POST /spider/harness/json/hosted-soul/json.json`,
