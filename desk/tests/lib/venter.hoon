@@ -174,40 +174,53 @@
 ::
 ++  test-await-fact-lifecycle
   =/  b=bowl:gall  (mk-bowl ~zod ~zod t0 0v1)
+  =/  bus=dock  [~bus %remote]
   =/  st=(state:venter bod-val)  *(state:venter bod-val)
   =^  *  st  (track:(mk-eng b st) rid-a `'e1')
-  =^  acards  st  (await:(mk-eng b st) rid-a [~bus %remote] ~s15)
-  =/  watch=card:agent:gall
-    :*  %pass  (watch-wire:venter [~bus %remote] rid-a)
-        %agent  [~bus %remote]  %watch  (host-path:venter ~zod rid-a)
-    ==
+  =^  acards  st  (await:(mk-eng b st) rid-a bus ~s15)
   =/  timer=card:agent:gall
-    [%pass (wake-wire:venter [~bus %remote] rid-a) %arvo %b %wait (add t0 ~s15)]
+    [%pass (wake-wire:venter bus rid-a) %arvo %b %wait (add t0 ~s15)]
   =/  fact-res
-    (on-agent:(mk-eng b st) (watch-wire:venter [~bus %remote] rid-a) [%fact %noun !>(%ans)])
+    (on-agent:(mk-eng b st) (sub-wire:venter bus) [%fact %noun !>(%ans)])
   ?>  ?=(%fact -.fact-res)
+  ::  a different host cannot claim rid-a
+  =/  forged  (accept:(mk-eng b st) [~dev %remote] rid-a)
+  ::  the awaited host claims rid-a and cancels its timer without leaving the sub
+  =/  acc  (accept:(mk-eng b st) dock.fact-res rid-a)
+  ?>  ?=(%ok -.acc)
+  =/  rest=card:agent:gall
+    [%pass (wake-wire:venter bus rid-a) %arvo %b %rest (add t0 ~s15)]
   ;:  weld
-    (expect-eq !>(`(list card:agent:gall)`~[watch timer]) !>(acards))
-    (expect-eq !>(rid-a) !>(id.fact-res))
-    (expect-eq !>(|) !>((~(has by pending.st.fact-res) rid-a)))
+    (expect-eq !>(`(list card:agent:gall)`~[timer]) !>(acards))
+    (expect-eq !>(bus) !>(dock.fact-res))
+    (expect-eq !>(%pass) !>(-.forged))
+    (expect-eq !>(`(list card:agent:gall)`~[rest]) !>(cards.acc))
+    (expect-eq !>(|) !>((~(has by pending.st.acc) rid-a)))
   ==
 ::
 ++  test-await-kick-and-timeout-modes
   =/  b=bowl:gall  (mk-bowl ~zod ~zod t0 0v1)
-  ::  %kick while pending abandons with error
+  =/  bus=dock  [~bus %remote]
+  ::  %kick on standing sub abandons pending requests and arms delayed resubscribe
   =/  st=(state:venter bod-val)  *(state:venter bod-val)
   =^  *  st  (track:(mk-eng b st) rid-a `'e1')
-  =^  *  st  (await:(mk-eng b st) rid-a [~bus %remote] ~m2)
+  =^  *  st  (await:(mk-eng b st) rid-a bus ~m2)
   =/  kres
-    (on-agent:(mk-eng b st) (watch-wire:venter [~bus %remote] rid-a) [%kick ~])
+    (on-agent:(mk-eng b st) (sub-wire:venter bus) [%kick ~])
   ?>  ?=(%done -.kres)
   =/  rec-k=(incoming:venter bod-val)  (~(got by requests.st.kres) rid-a)
+  ::  delayed resubscribe timer reopens the standing sub
+  =/  rres
+    (on-arvo:(mk-eng b st.kres) (resub-wire:venter bus) [%behn %wake ~] %pending)
+  ?>  ?=(%done -.rres)
+  =/  rewatch=card:agent:gall
+    [%pass (sub-wire:venter bus) %agent bus %watch (host-path:venter ~zod)]
   ::  %pending timeout answers HTTP with %pending and keeps pending live
   =/  stp=(state:venter bod-val)  *(state:venter bod-val)
   =^  *  stp  (track:(mk-eng b stp) rid-b `'e2')
-  =^  *  stp  (await:(mk-eng b stp) rid-b [~bus %remote] ~m2)
+  =^  *  stp  (await:(mk-eng b stp) rid-b bus ~m2)
   =/  wres
-    (on-arvo:(mk-eng b stp) (wake-wire:venter [~bus %remote] rid-b) [%behn %wake ~] %pending)
+    (on-arvo:(mk-eng b stp) (wake-wire:venter bus rid-b) [%behn %wake ~] %pending)
   ?>  ?=(%done -.wres)
   =/  rec-p=(incoming:venter bod-val)  (~(got by requests.st.wres) rid-b)
   ::  retrying HTTP POST after %pending timeout replies immediately instead of hanging
@@ -227,8 +240,10 @@
   =/  rec-l=(incoming:venter bod-val)  (~(got by requests.st.wres) rid-b)
   ;:  weld
     (expect-eq !>(|) !>((~(has by pending.st.kres) rid-a)))
+    (expect-eq !>(~[rid-a]) !>(failed.kres))
     (expect-eq !>(~) !>(http-id.rec-k))
     (expect-eq !>(&) !>(?=([~ %error %unknown *] result.rec-k)))
+    (expect-eq !>(`(list card:agent:gall)`~[rewatch]) !>(cards.rres))
     (expect-eq !>(`200) !>((http-code cards.wres)))
     (expect-eq !>(~) !>(http-id.rec-p))
     (expect-eq !>(&) !>(?=([~ %pending %sending] result.rec-p)))
@@ -237,7 +252,7 @@
     (expect-eq !>(&) !>(?=([~ %ok %late] result.rec-l)))
     (expect-eq !>(|) !>((~(has by pending.st.wres) rid-b)))
   ==
-::  a host that never answers is given up on, so its subscription closes
+::  a request that never answers is evicted from pending after max-age
 ::
 ++  test-sweep-pending
   =/  b=bowl:gall  (mk-bowl ~zod ~zod t0 0v1)
@@ -249,14 +264,12 @@
   ?>  ?=(%done -.wres)
   =/  later=bowl:gall  (mk-bowl ~zod ~zod (add t0 ~h25) 0v2)
   =^  cards  st  (track:(mk-eng later st.wres) rid-b ~)
-  =/  leave=card:agent:gall
-    [%pass (watch-wire:venter [~bus %remote] rid-a) %agent [~bus %remote] %leave ~]
   ;:  weld
-    (expect-eq !>(`(list card:agent:gall)`~[leave]) !>(cards))
+    (expect-eq !>(~) !>(cards))
     (expect-eq !>(|) !>((~(has by pending.st) rid-a)))
   ==
-::  a host is asked once whether it answers, and not sent requests until
-::  it says so. a host that nacked is asked again later, as it may upgrade
+::  a host is asked once whether it answers; when the probe acks we open
+::  one standing response sub and mark the host ready once that sub acks
 ::
 ++  test-probe
   =/  b=bowl:gall  (mk-bowl ~zod ~zod t0 0v1)
@@ -275,11 +288,17 @@
   =^  soon  st.no  (probe:(mk-eng b st.no) bus)
   =/  later=bowl:gall  (mk-bowl ~zod ~zod (add t0 ~d1) 0v2)
   =^  retry  st.no  (probe:(mk-eng later st.no) bus)
-  ::  a current host acks, and we stop watching
-  =/  yes  (on-agent:(mk-eng later st.no) (probe-wire:venter bus) [%watch-ack ~])
-  ?>  ?=(%done -.yes)
+  ::  probe ack leaves the probe wire and opens the standing response sub
+  =/  probed  (on-agent:(mk-eng later st.no) (probe-wire:venter bus) [%watch-ack ~])
+  ?>  ?=(%done -.probed)
   =/  leave=card:agent:gall
     [%pass (probe-wire:venter bus) %agent bus %leave ~]
+  =/  open=card:agent:gall
+    [%pass (sub-wire:venter bus) %agent bus %watch (host-path:venter ~zod)]
+  ::  still not ready until the standing sub itself acks
+  =/  pre-sub=?  (answers:(mk-eng later st.probed) bus)
+  =/  yes  (on-agent:(mk-eng later st.probed) (sub-wire:venter bus) [%watch-ack ~])
+  ?>  ?=(%done -.yes)
   =^  known  st.yes  (probe:(mk-eng later st.yes) bus)
   ;:  weld
     (expect-eq !>(|) !>(unknown))
@@ -289,7 +308,8 @@
     (expect-eq !>(|) !>(refused))
     (expect-eq !>(~) !>(soon))
     (expect-eq !>(`(list card:agent:gall)`~[ask]) !>(retry))
-    (expect-eq !>(`(list card:agent:gall)`~[leave]) !>(cards.yes))
+    (expect-eq !>(`(list card:agent:gall)`~[leave open]) !>(cards.probed))
+    (expect-eq !>(|) !>(pre-sub))
     (expect-eq !>(&) !>((answers:(mk-eng later st.yes) bus)))
     (expect-eq !>(~) !>(known))
     (expect-eq !>(&) !>((answers:(mk-eng b st) [~zod %remote])))
@@ -327,16 +347,17 @@
   =/  st=(state:venter bod-val)  *(state:venter bod-val)
   =^  *  st  (host-settle:(mk-eng b-bus st) ~bus rid-a [%ok 'for-bus'])
   =^  *  st  (host-settle:(mk-eng b-dev st) ~dev rid-a [%ok 'for-dev'])
-  ::  late watch from ~bus gets cached answer + kick immediately
-  =/  w-bus  (on-watch:(mk-eng b-bus st) (host-path:venter ~bus rid-a))
+  ::  standing watch from ~bus replays only ~bus's cached answer without kicking
+  =/  w-bus  (on-watch:(mk-eng b-bus st) (host-path:venter ~bus))
   ?>  ?=(%done -.w-bus)
-  ::  watch for unknown id does not invent a hosted entry
-  =/  w-miss  (on-watch:(mk-eng b-bus st) (host-path:venter ~bus rid-b))
+  ::  standing watch from a ship with no cached answers emits nothing
+  =/  b-nec=bowl:gall  (mk-bowl ~zod ~nec t0 0v3)
+  =/  w-miss  (on-watch:(mk-eng b-nec st) (host-path:venter ~nec))
   ?>  ?=(%done -.w-miss)
   ;:  weld
-    (expect-eq !>(2) !>((lent cards.w-bus)))
+    (expect-eq !>(1) !>((lent cards.w-bus)))
     (expect-eq !>(~) !>(cards.w-miss))
-    (expect-eq !>(|) !>((~(has by hosted.st.w-miss) [~bus rid-b])))
+    (expect-eq !>(|) !>((~(has by hosted.st.w-miss) [~nec rid-b])))
   ==
 ::  sweeps tolerate now stepping backward without subtracting underflow
 ::
@@ -369,6 +390,6 @@
   ?>  ?=(%done -.h3)
   ;:  weld
     (expect-eq !>(~) !>(cards.h2))
-    (expect-eq !>(2) !>((lent cards.h3)))
+    (expect-eq !>(1) !>((lent cards.h3)))
   ==
 --

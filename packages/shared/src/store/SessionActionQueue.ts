@@ -1,21 +1,30 @@
 import { logger } from './postActions/logger';
 import { Session, getSession, subscribeToSession } from './session';
 
-type OperationMetadata = Record<string, unknown>;
+type OperationMetadata = Record<string, unknown> & {
+  channelId?: string;
+};
 
-class SessionActionQueue {
+interface QueuedOperation {
+  action: () => Promise<unknown>;
+  resolve: (result: unknown) => void;
+  reject: (err: unknown) => void;
+  metadata?: OperationMetadata;
+  enqueuedAt: number;
+}
+
+interface QueueLane {
+  pending: QueuedOperation[];
+  isProcessing: boolean;
+  loggedOfflineBlock: boolean;
+}
+
+const DEFAULT_QUEUE_KEY = '__default__';
+
+export class SessionActionQueue {
   connected: boolean = true;
 
-  pendingOperations: {
-    action: () => Promise<unknown>;
-    resolve: (result: unknown) => void;
-    reject: (err: unknown) => void;
-    metadata?: OperationMetadata;
-    enqueuedAt: number;
-  }[] = [];
-
-  private isProcessing: boolean = false;
-  private loggedOfflineBlock: boolean = false;
+  private lanes = new Map<string, QueueLane>();
 
   constructor() {
     this.setConnectedFromSession(getSession());
@@ -30,54 +39,78 @@ class SessionActionQueue {
       session?.channelStatus === 'active' ||
       session?.channelStatus === 'reconnected';
     if (this.connected) {
-      this.loggedOfflineBlock = false;
+      for (const lane of this.lanes.values()) {
+        lane.loggedOfflineBlock = false;
+      }
     }
   }
 
+  private getOrCreateLane(key: string): QueueLane {
+    let lane = this.lanes.get(key);
+    if (!lane) {
+      lane = { pending: [], isProcessing: false, loggedOfflineBlock: false };
+      this.lanes.set(key, lane);
+    }
+    return lane;
+  }
+
   add<T>(action: () => Promise<T>, metadata?: OperationMetadata) {
+    const key =
+      typeof metadata?.channelId === 'string' && metadata.channelId.length > 0
+        ? metadata.channelId
+        : DEFAULT_QUEUE_KEY;
+
     return new Promise<T>((resolve, reject) => {
-      const operation = {
+      const operation: QueuedOperation = {
         enqueuedAt: Date.now(),
         action: action as () => Promise<unknown>,
         resolve: (result: unknown) => resolve(result as T),
         reject,
         metadata,
       };
-      this.pendingOperations.push(operation);
-      if (this.pendingOperations.length === 1) {
-        queueMicrotask(() => this.flushPending());
+      const lane = this.getOrCreateLane(key);
+      lane.pending.push(operation);
+      if (lane.pending.length === 1 && !lane.isProcessing) {
+        queueMicrotask(() => this.flushLane(key));
       }
     });
   }
 
-  async flushPending() {
-    if (this.isProcessing) {
-      logger.log('queue is already processing, skipping flush');
+  flushPending() {
+    for (const key of Array.from(this.lanes.keys())) {
+      void this.flushLane(key);
+    }
+  }
+
+  private async flushLane(key: string) {
+    const lane = this.lanes.get(key);
+    if (!lane || lane.isProcessing) {
       return;
     }
 
     try {
-      this.isProcessing = true;
+      lane.isProcessing = true;
 
-      while (this.pendingOperations.length > 0) {
+      while (lane.pending.length > 0) {
         if (!this.connected) {
           logger.log('not connected, quitting queue processing');
-          if (!this.loggedOfflineBlock) {
-            this.loggedOfflineBlock = true;
-            this.trackQueueEvent('blocked_offline', this.pendingOperations[0]);
+          if (!lane.loggedOfflineBlock) {
+            lane.loggedOfflineBlock = true;
+            this.trackQueueEvent('blocked_offline', lane, lane.pending[0]);
           }
           return;
         }
 
-        const operation = this.pendingOperations.shift();
+        const operation = lane.pending.shift();
         if (operation) {
           const promise = operation.action();
 
-          // awaiting here means that we're forced to run tasks serially
+          // Awaiting per lane keeps actions within one channel/DM strictly FIFO
+          // without letting a slow or offline host block unrelated conversations.
           try {
             operation.resolve(await promise);
           } catch (e) {
-            this.trackQueueEvent('failed', operation, {
+            this.trackQueueEvent('failed', lane, operation, {
               errorType: e instanceof Error ? e.name : typeof e,
               errorMessage: e instanceof Error ? e.message : String(e),
             });
@@ -86,19 +119,23 @@ class SessionActionQueue {
         }
       }
     } finally {
-      this.isProcessing = false;
+      lane.isProcessing = false;
+      if (lane.pending.length === 0) {
+        this.lanes.delete(key);
+      }
     }
   }
 
   private trackQueueEvent(
     phase: string,
-    operation?: (typeof this.pendingOperations)[number],
+    lane: QueueLane,
+    operation?: QueuedOperation,
     extra?: OperationMetadata
   ) {
     const session = getSession();
     logger.trackEvent('Session Action Queue Debug', {
       phase,
-      queueDepth: this.pendingOperations.length,
+      queueDepth: lane.pending.length,
       connected: this.connected,
       channelStatus: session?.channelStatus ?? null,
       queuedMs: operation ? Date.now() - operation.enqueuedAt : undefined,

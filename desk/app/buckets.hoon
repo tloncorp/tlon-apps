@@ -538,7 +538,7 @@
 ++  host-req-path
   |=  [who=ship rid=request-id:b]
   ^-  path
-  (host-path:venter who rid)
+  /v1/request/(scot %p who)/(scot %uv rid)
 ::
 ::  +answer-paths: where the answer to one requester's action goes.
 ::

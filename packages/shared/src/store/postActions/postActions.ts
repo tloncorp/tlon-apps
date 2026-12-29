@@ -462,8 +462,9 @@ async function _sendPost({
         }
       },
       {
-        operation: cachePost.parentId == null ? 'sendPost' : 'sendReply',
         ...debug,
+        operation: cachePost.parentId == null ? 'sendPost' : 'sendReply',
+        channelId: channel.id,
       }
     );
     onEnqueued?.();
@@ -844,21 +845,24 @@ async function _editPost({
   logger.log('editPost optimistic update done');
 
   try {
-    await sessionActionQueue.add(async () => {
-      const finalized = await buildFinalizedPostData();
+    await sessionActionQueue.add(
+      async () => {
+        const finalized = await buildFinalizedPostData();
 
-      await db.updatePost({
-        id: finalized.editTargetPostId,
-        editStatus: 'pending',
-      });
-      return api.editPost({
-        ...originalPostFields(postBeforeEdit),
-        channelId: finalized.channelId,
-        postId: finalized.editTargetPostId,
-        content: finalized.content,
-        metadata: finalized.metadata,
-      });
-    });
+        await db.updatePost({
+          id: finalized.editTargetPostId,
+          editStatus: 'pending',
+        });
+        return api.editPost({
+          ...originalPostFields(postBeforeEdit),
+          channelId: finalized.channelId,
+          postId: finalized.editTargetPostId,
+          content: finalized.content,
+          metadata: finalized.metadata,
+        });
+      },
+      { operation: 'editPost', channelId: postBeforeEdit.channelId }
+    );
     logger.log('editPost api call done');
     await db.updatePost({
       id: postBeforeEdit.id,
@@ -892,7 +896,10 @@ export async function hidePost({ post }: { post: db.Post }) {
   await db.updatePost({ id: post.id, hidden: true });
 
   try {
-    await sessionActionQueue.add(() => api.hidePost(post));
+    await sessionActionQueue.add(() => api.hidePost(post), {
+      operation: 'hidePost',
+      channelId: post.channelId,
+    });
   } catch (e) {
     logger.trackError('Failed to hide post', e);
 
@@ -906,7 +913,10 @@ export async function showPost({ post }: { post: db.Post }) {
   await db.updatePost({ id: post.id, hidden: false });
 
   try {
-    await sessionActionQueue.add(() => api.showPost(post));
+    await sessionActionQueue.add(() => api.showPost(post), {
+      operation: 'showPost',
+      channelId: post.channelId,
+    });
   } catch (e) {
     console.error('Failed to show post', e);
 
@@ -1007,17 +1017,19 @@ export async function deletePost({ post }: { post: db.Post }) {
 
   try {
     await db.updatePost({ id: post.id, deleteStatus: 'pending' });
-    await sessionActionQueue.add(() =>
-      post.parentId
-        ? api.deleteReply({
-            channelId: post.channelId,
-            postId: post.id,
-            authorId: post.authorId,
-            parentId: post.parentId!,
-            parentAuthorId:
-              post.parent?.authorId || existingParent?.authorId || '',
-          })
-        : api.deletePost(post.channelId, post.id, post.authorId)
+    await sessionActionQueue.add(
+      () =>
+        post.parentId
+          ? api.deleteReply({
+              channelId: post.channelId,
+              postId: post.id,
+              authorId: post.authorId,
+              parentId: post.parentId!,
+              parentAuthorId:
+                post.parent?.authorId || existingParent?.authorId || '',
+            })
+          : api.deletePost(post.channelId, post.id, post.authorId),
+      { operation: 'deletePost', channelId: post.channelId }
     );
     await db.updatePost({ id: post.id, deleteStatus: 'sent' });
   } catch (e) {
@@ -1113,8 +1125,9 @@ export async function reportPost({
   await db.updatePost({ id: post.id, hidden: true });
   const groupId = post.groupId;
   try {
-    await sessionActionQueue.add(() =>
-      api.reportPost(userId, groupId, post.channelId, post)
+    await sessionActionQueue.add(
+      () => api.reportPost(userId, groupId, post.channelId, post),
+      { operation: 'reportPost', channelId: post.channelId }
     );
     await hidePost({ post });
     trackEvent(AnalyticsEvent.PostReported);
@@ -1184,16 +1197,18 @@ export async function addPostReaction(
     : undefined;
 
   try {
-    await sessionActionQueue.add(() =>
-      api.addReaction({
-        channelId: post.channelId,
-        postId: post.id,
-        emoji,
-        our: currentUserId,
-        postAuthor: post.authorId,
-        parentId: post.parentId || undefined,
-        parentAuthorId: parentPost?.authorId || undefined,
-      })
+    await sessionActionQueue.add(
+      () =>
+        api.addReaction({
+          channelId: post.channelId,
+          postId: post.id,
+          emoji,
+          our: currentUserId,
+          postAuthor: post.authorId,
+          parentId: post.parentId || undefined,
+          parentAuthorId: parentPost?.authorId || undefined,
+        }),
+      { operation: 'addReaction', channelId: post.channelId }
     );
   } catch (e) {
     console.error('Failed to add post reaction', e);
@@ -1223,15 +1238,17 @@ export async function removePostReaction(post: db.Post, currentUserId: string) {
     : undefined;
 
   try {
-    await sessionActionQueue.add(() =>
-      api.removeReaction({
-        channelId: post.channelId,
-        postId: post.id,
-        our: currentUserId,
-        postAuthor: post.authorId,
-        parentId: post.parentId || undefined,
-        parentAuthorId: parentPost?.authorId || undefined,
-      })
+    await sessionActionQueue.add(
+      () =>
+        api.removeReaction({
+          channelId: post.channelId,
+          postId: post.id,
+          our: currentUserId,
+          postAuthor: post.authorId,
+          parentId: post.parentId || undefined,
+          parentAuthorId: parentPost?.authorId || undefined,
+        }),
+      { operation: 'removeReaction', channelId: post.channelId }
     );
   } catch (e) {
     logger.trackEvent(AnalyticsEvent.ErrorUnreact, {

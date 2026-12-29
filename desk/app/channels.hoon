@@ -58,8 +58,6 @@
             %channel-simple-reply
             %channel-unread-update
             %channel-unreads
-            %channel-venter-action-1
-            %channel-venter-response-1
             %channels
             %channels-3
             %channels-4
@@ -1508,18 +1506,25 @@
         %done
       =.  reqs  st.vres
       =.  cor  (emit-venter cards.vres)
-      ?~  parsed=(parse-wire:venter pole)  cor
-      ?~  rec=(~(get by requests.reqs) id.u.parsed)  cor
-      ?~  result.u.rec  cor
-      (venter-settle-dupes id.u.parsed u.result.u.rec)
+      =/  fids=(list request-id:venter)  failed.vres
+      |-
+      ?~  fids  cor
+      ?~  rec=(~(get by requests.reqs) i.fids)
+        $(fids t.fids)
+      ?~  result.u.rec
+        $(fids t.fids)
+      =.  cor  (venter-settle-dupes i.fids u.result.u.rec)
+      $(fids t.fids)
     ::
         %fact
-      =.  reqs  st.vres
-      =.  cor  (emit-venter cards.vres)
       ?.  =(%channel-venter-response-1 p.cage.vres)
         cor
       =+  !<(res=(response:venter venter-body) q.cage.vres)
-      (venter-settle id.vres body.res)
+      =/  acc  (accept:ve dock.vres id.res)
+      ?:  ?=(%pass -.acc)  cor
+      =.  reqs  st.acc
+      =.  cor  (emit-venter cards.acc)
+      (venter-settle id.res body.res)
     ==
   ::
       [%kiln *]

@@ -27,9 +27,6 @@
             %chat-dm-action-1
             %chat-dm-diff
             %chat-dm-diff-1
-            %chat-venter-dm-action-1
-            %chat-venter-dm-diff-1
-            %chat-venter-response-1
             %chat-heads
             %chat-heads-1
             %chat-heads-2
@@ -95,7 +92,7 @@
         ::
           [/http-response/$ ~]
           [/v1/request/$ %chat-venter-response-1 ~]
-          [/v1/request/$/$ %chat-venter-response-1 ~]
+          [/v1/responses/$ %chat-venter-response-1 ~]
       ==
     ::  scries
     ::
@@ -1436,12 +1433,14 @@
       (emit-venter cards.vres)
     ::
         %fact
-      =.  reqs  st.vres
-      =.  cor  (emit-venter cards.vres)
       ?.  =(%chat-venter-response-1 p.cage.vres)
         cor
       =+  !<(res=(response:venter venter-body) q.cage.vres)
-      (venter-finish our.bowl id.vres body.res &)
+      =/  acc  (accept:ve dock.vres id.res)
+      ?:  ?=(%pass -.acc)  cor
+      =.  reqs  st.acc
+      =.  cor  (emit-venter cards.acc)
+      (venter-finish our.bowl id.res body.res &)
     ==
   ::
       [%migrate ~]

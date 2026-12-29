@@ -411,21 +411,19 @@
   ;<  caz-ok=(list card)  bind:m
     ((do-as ~zod) (do-poke %channel-venter-command-1 !>([rid-ok `c-channels:c`[%create cre]])))
   ;<  w-ok=(list card)  bind:m
-    ((do-as ~zod) (do-watch (host-path:venter ~zod rid-ok)))
+    ((do-as ~zod) (do-watch (host-path:venter ~zod)))
   ;<  ~  bind:m
     %+  ex-cards  caz-nf
-    :~  (ex-fact ~[(host-path:venter ~zod rid-nf)] %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-nf [%error %not-found 'channel not found']]))
-        (ex-card [%give %kick ~[(host-path:venter ~zod rid-nf)] ~])
+    :~  (ex-fact ~[(host-path:venter ~zod)] %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-nf [%error %not-found 'channel not found']]))
     ==
   ;<  ~  bind:m
     %+  ex-cards  caz-un
-    :~  (ex-fact ~[(host-path:venter ~dev rid-un)] %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-un [%error %not-authorized 'only host can create channels']]))
-        (ex-card [%give %kick ~[(host-path:venter ~dev rid-un)] ~])
+    :~  (ex-fact ~[(host-path:venter ~dev)] %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-un [%error %not-authorized 'only host can create channels']]))
     ==
   ;<  ~  bind:m
     %+  ex-cards  w-ok
-    :~  (ex-fact ~ %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-ok [%ok ~]]))
-        (ex-card [%give %kick ~ ~])
+    :~  (ex-fact ~ %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-nf [%error %not-found 'channel not found']]))
+        (ex-fact ~ %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-ok [%ok ~]]))
     ==
   ::  editing a missing post settles with %not-found instead of %ok
   ::
@@ -434,8 +432,7 @@
   ;<  caz-ep=(list card)  bind:m
     ((do-as ~zod) (do-poke %channel-venter-command-1 !>([rid-ep `c-channels:c`[%channel nest %post %edit ~2025.8.7 essay]])))
   %+  ex-cards  caz-ep
-  :~  (ex-fact ~[(host-path:venter ~zod rid-ep)] %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-ep [%error %not-found 'post not found']]))
-      (ex-card [%give %kick ~[(host-path:venter ~zod rid-ep)] ~])
+  :~  (ex-fact ~[(host-path:venter ~zod)] %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-ep [%error %not-found 'post not found']]))
   ==
 ::  hook-denied post and reply deletions record the reason via lib/logs
 ::  and return the hook's explanation instead of crashing or returning %ok

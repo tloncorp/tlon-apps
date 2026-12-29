@@ -532,11 +532,11 @@
   =/  rid-blk=request-id:venter  0v2.34567.89abc
   =/  =verse:ch  [%inline ~['hello']]
   =/  dif=diff:dm:c  (dm-message-from ~zod now.bw verse)
-  ::  unblocked peer diff succeeds with %ok and replays on late watch
+  ::  unblocked peer diff succeeds with %ok and replays on standing watch
   ;<  caz-ok=(list card)  bind:m
     (do-poke %chat-venter-dm-diff-1 !>([rid-ok dif]))
   ;<  w-ok=(list card)  bind:m
-    (do-watch (host-path:venter ~zod rid-ok))
+    (do-watch (host-path:venter ~zod))
   ::  block ~zod, then next diff settles with %not-authorized
   ;<  ~  bind:m  (set-src ~dev)
   ;<  *  bind:m  (do-poke %chat-block-ship !>(~zod))
@@ -546,11 +546,9 @@
   ;<  ~  bind:m
     %+  ex-cards  w-ok
     :~  (ex-fact ~ %chat-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-ok [%ok ~]]))
-        (ex-card [%give %kick ~ ~])
     ==
   %+  ex-cards  caz-blk
-  :~  (ex-fact ~[(host-path:venter ~zod rid-blk)] %chat-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-blk [%error %not-authorized 'blocked by recipient']]))
-      (ex-card [%give %kick ~[(host-path:venter ~zod rid-blk)] ~])
+  :~  (ex-fact ~[(host-path:venter ~zod)] %chat-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-blk [%error %not-authorized 'blocked by recipient']]))
   ==
 ::
 ++  rid-1  `request-id:venter`0v1.11111
@@ -559,9 +557,7 @@
 ++  negotiate  /~/negotiate/inner-watch/~zod/[dap]
 ++  proxy-wire  /dm/~zod/proxy/diff
 ++  probe-wire  (weld negotiate (probe-wire:venter zod))
-++  answer-wire
-  |=  rid=request-id:venter
-  (weld negotiate (watch-wire:venter zod rid))
+++  venter-sub-wire  (weld negotiate (sub-wire:venter zod))
 ++  is-answer
   |=  res=(response:venter (body:venter ~))
   (is-fact (local-path:venter id.res) %chat-venter-response-1 res)
@@ -606,18 +602,22 @@
   ;<  ~  bind:m  (set-scry-gate scries)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~dev, src ~dev)))
   ;<  *  bind:m  (do-dm rid-1 [%inline ~['hi']])
-  ;<  *  bind:m  (do-agent probe-wire zod %watch-ack ~)
+  ;<  caz-p=(list card)  bind:m  (do-agent probe-wire zod %watch-ack ~)
+  ;<  ~  bind:m
+    %^  ex-some  "standing sub"  caz-p
+    (is-watch venter-sub-wire zod (host-path:venter ~dev))
+  ;<  *  bind:m  (do-agent venter-sub-wire zod %watch-ack ~)
   ;<  caz=(list card)  bind:m  (do-dm rid-2 [%inline ~['again']])
   ;<  ~  bind:m  (ex-some "request" caz (is-poke proxy-wire zod %chat-venter-dm-diff-1))
   ;<  ~  bind:m  (ex-none "legacy diff" caz (is-poke proxy-wire zod %chat-dm-diff-2))
   ;<  ~  bind:m
-    %^  ex-some  "answer watch"  caz
-    (is-watch (answer-wire rid-2) zod (host-path:venter ~dev rid-2))
+    %^  ex-none  "no per-write watch"  caz
+    |=(car=card ?=([%pass * %agent * %watch *] car))
   ;<  ~  bind:m  (ex-none "early answer" caz (is-answer rid-2 %ok ~))
   =/  no=(response:venter (body:venter ~))
     [rid-2 %error %not-authorized 'blocked by recipient']
   ;<  caz=(list card)  bind:m
-    (do-agent (answer-wire rid-2) zod [%fact %chat-venter-response-1 !>(no)])
+    (do-agent venter-sub-wire zod [%fact %chat-venter-response-1 !>(no)])
   (ex-some "peer's answer" caz (is-answer no))
 ::  replying to a dm we were invited to accepts the invite
 ::

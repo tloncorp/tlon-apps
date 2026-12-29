@@ -1424,8 +1424,8 @@
   ;<  ~  bind:m  (ex-some "ok" caz (is-answer rid-2 %ok ~))
   %^  ex-none  "probe"  caz
   (is-watch (probe-wire:venter host) host /~/negotiate/version/[protocol:venter])
-::  a host that answers gets the request on the same wire as the plain
-::  command, and its answer settles the request
+::  a host that answers opens one standing response sub and receives
+::  subsequent requests without opening a new watch per write
 ::
 ++  test-venter-command-to-answering-host
   %-  eval-mare
@@ -1433,20 +1433,41 @@
   ;<  *  bind:m  do-groups-init
   ;<  *  bind:m  do-join-group
   ;<  *  bind:m  (do-venter-meta rid-1 'one')
-  ;<  *  bind:m  (do-agent (probe-wire:venter host) host %watch-ack ~)
+  ;<  caz-p=(list card)  bind:m  (do-agent (probe-wire:venter host) host %watch-ack ~)
+  ;<  ~  bind:m
+    %^  ex-some  "standing sub"  caz-p
+    (is-watch (sub-wire:venter host) host (host-path:venter ~dev))
+  ;<  *  bind:m  (do-agent (sub-wire:venter host) host %watch-ack ~)
   ;<  caz=(list card)  bind:m  (do-venter-meta rid-2 'two')
-  ;<  ~  bind:m  (ex-some "request" caz (is-poke meta-wire host %group-venter-command-1))
+  =/  req-wire=wire  (snoc meta-wire (scot %uv rid-2))
+  ;<  ~  bind:m  (ex-some "request" caz (is-poke req-wire host %group-venter-command-1))
   ;<  ~  bind:m  (ex-none "legacy command" caz (is-poke meta-wire host %group-command))
   ;<  ~  bind:m
-    %^  ex-some  "answer watch"  caz
-    (is-watch (watch-wire:venter host rid-2) host (host-path:venter ~dev rid-2))
+    %^  ex-none  "no per-write watch"  caz
+    |=(car=card ?=([%pass * %agent * %watch *] car))
   ;<  ~  bind:m  (ex-none "early answer" caz (is-answer rid-2 %ok ~))
   =/  no=(response:venter (body:venter ~))
     [rid-2 %error %not-authorized 'not authorized']
   ;<  caz=(list card)  bind:m
-    %^  do-agent  (watch-wire:venter host rid-2)  host
+    %^  do-agent  (sub-wire:venter host)  host
     [%fact %group-venter-response-1 !>(no)]
   (ex-some "host's answer" caz (is-answer no))
+::  a nacked group venter command settles immediately with an error instead
+::  of waiting 15 seconds for %pending
+::
+++  test-venter-command-nack-settles-error
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  do-groups-init
+  ;<  *  bind:m  do-join-group
+  ;<  *  bind:m  (do-venter-meta rid-1 'one')
+  ;<  *  bind:m  (do-agent (probe-wire:venter host) host %watch-ack ~)
+  ;<  *  bind:m  (do-agent (sub-wire:venter host) host %watch-ack ~)
+  ;<  *  bind:m  (do-venter-meta rid-2 'two')
+  =/  req-wire=wire  (snoc meta-wire (scot %uv rid-2))
+  ;<  caz=(list card)  bind:m
+    (do-agent req-wire host %poke-ack `~[leaf+"se-c-seat-delete-channel-host"])
+  (ex-some "nack error" caz (is-answer rid-2 %error %unknown 'command rejected by host'))
 ::  retrying a local venter action with the same request id skips
 ::  re-dispatch and replays the cached answer
 ::

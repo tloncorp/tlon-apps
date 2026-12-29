@@ -498,9 +498,7 @@
   =/  key  sec:ex:(pit:nu:cric:crypto 8 ~dev %b ~)
   `!>((jam `feed:jael`[[%2 ~] ~dev 0 [1 key] ~]))
 ++  probe-wire  (weld negotiate (probe-wire:venter the-dock))
-++  answer-wire
-  |=  rid=request-id:venter
-  (weld negotiate (watch-wire:venter the-dock rid))
+++  venter-sub-wire  (weld negotiate (sub-wire:venter the-dock))
 ++  a-post
   |=  sent=@da
   ^-  a-channels:v10:cv
@@ -553,6 +551,10 @@
   ;<  ~  bind:m
     %^  ex-some  "probe leave"  caz
     |=(car=card ?=([%pass * %agent * %leave *] car))
+  ;<  ~  bind:m
+    %^  ex-some  "standing sub"  caz
+    (is-watch venter-sub-wire the-dock (host-path:venter ~dev))
+  ;<  *  bind:m  (do-agent venter-sub-wire the-dock %watch-ack ~)
   ;<  caz=(list card)  bind:m
     (do-poke %channel-venter-action-1 !>([rid-2 (a-post ~2025.8.8)]))
   ;<  ~  bind:m
@@ -560,8 +562,8 @@
   ;<  ~  bind:m
     (ex-none "legacy command" caz (is-poke sub-wire the-dock %channel-command))
   ;<  ~  bind:m
-    %^  ex-some  "answer watch"  caz
-    (is-watch (answer-wire rid-2) the-dock (host-path:venter ~dev rid-2))
+    %^  ex-none  "no per-write watch"  caz
+    |=(car=card ?=([%pass * %agent * %watch *] car))
   ;<  ~  bind:m
     (ex-none "early answer" caz (is-answer rid-2 %ok ~))
   ::  a resend of the same post is dropped without settling early, and shares
@@ -578,12 +580,12 @@
   =/  no=(response:venter (body:venter ~))
     [rid-2 %error %not-authorized 'not authorized']
   ;<  caz=(list card)  bind:m
-    %^  do-agent  (answer-wire rid-2)  the-dock
+    %^  do-agent  venter-sub-wire  the-dock
     [%fact %channel-venter-response-1 !>(no)]
   ;<  ~  bind:m
     (ex-some "host's answer" caz (is-answer no))
   (ex-some "duplicate gets refusal" caz (is-answer rid-3 %error %not-authorized 'not authorized'))
-::  when the remote watch is rejected or closed, any queued debounced
+::  when the standing response sub is rejected or closed, any queued debounced
 ::  duplicate settles with the same terminal error
 ::
 ++  test-venter-debounced-watch-rejection-and-close
@@ -594,29 +596,32 @@
   ;<  *  bind:m
     (do-poke %channel-venter-action-1 !>([rid-1 (a-post ~2025.8.7)]))
   ;<  *  bind:m  (do-agent probe-wire the-dock %watch-ack ~)
-  ::  case 1: remote %watch-ack nack settles both original and debounced duplicate
+  ;<  *  bind:m  (do-agent venter-sub-wire the-dock %watch-ack ~)
+  ::  case 1: standing sub %kick settles both original and debounced duplicate
   ;<  *  bind:m
     (do-poke %channel-venter-action-1 !>([rid-2 (a-post ~2025.8.8)]))
   ;<  *  bind:m
     (do-poke %channel-venter-action-1 !>([rid-3 (a-post ~2025.8.8)]))
-  ;<  caz-nack=(list card)  bind:m
-    (do-agent (answer-wire rid-2) the-dock %watch-ack `~[leaf+"no"])
+  ;<  caz-kick=(list card)  bind:m
+    (do-agent venter-sub-wire the-dock %kick ~)
   ;<  ~  bind:m
-    (ex-some "orig settled on watch nack" caz-nack (is-answer rid-2 %error %unknown 'remote watch rejected'))
+    (ex-some "orig settled on kick" caz-kick (is-answer rid-2 %error %unknown 'remote host closed request'))
   ;<  ~  bind:m
-    (ex-some "dupe settled on watch nack" caz-nack (is-answer rid-3 %error %unknown 'remote watch rejected'))
-  ::  case 2: remote %kick settles both original and debounced duplicate
+    (ex-some "dupe settled on kick" caz-kick (is-answer rid-3 %error %unknown 'remote host closed request'))
+  ::  case 2: reconnect acks, then a standing sub %watch-ack nack settles both
+  ;<  *  bind:m  (do-arvo (resub-wire:venter the-dock) %behn %wake ~)
+  ;<  *  bind:m  (do-agent venter-sub-wire the-dock %watch-ack ~)
   =/  rid-4=request-id:venter  0v4.44444
   =/  rid-5=request-id:venter  0v5.55555
   ;<  *  bind:m
     (do-poke %channel-venter-action-1 !>([rid-4 (a-post ~2025.8.9)]))
   ;<  *  bind:m
     (do-poke %channel-venter-action-1 !>([rid-5 (a-post ~2025.8.9)]))
-  ;<  caz-kick=(list card)  bind:m
-    (do-agent (answer-wire rid-4) the-dock %kick ~)
+  ;<  caz-nack=(list card)  bind:m
+    (do-agent venter-sub-wire the-dock %watch-ack `~[leaf+"no"])
   ;<  ~  bind:m
-    (ex-some "orig settled on kick" caz-kick (is-answer rid-4 %error %unknown 'remote host closed request'))
-  (ex-some "dupe settled on kick" caz-kick (is-answer rid-5 %error %unknown 'remote host closed request'))
+    (ex-some "orig settled on watch nack" caz-nack (is-answer rid-4 %error %unknown 'remote watch rejected'))
+  (ex-some "dupe settled on watch nack" caz-nack (is-answer rid-5 %error %unknown 'remote watch rejected'))
 ::  a host that is slow to answer leaves the request pending, not failed,
 ::  and its answer still settles it
 ::
@@ -628,6 +633,7 @@
   ;<  *  bind:m
     (do-poke %channel-venter-action-1 !>([rid-1 (a-post ~2025.8.7)]))
   ;<  *  bind:m  (do-agent probe-wire the-dock %watch-ack ~)
+  ;<  *  bind:m  (do-agent venter-sub-wire the-dock %watch-ack ~)
   ;<  *  bind:m
     (do-poke %channel-venter-action-1 !>([rid-2 (a-post ~2025.8.8)]))
   ;<  caz=(list card)  bind:m
@@ -635,7 +641,7 @@
   ;<  ~  bind:m
     (ex-some "pending" caz (is-answer rid-2 %pending %sending))
   ;<  caz=(list card)  bind:m
-    %^  do-agent  (answer-wire rid-2)  the-dock
+    %^  do-agent  venter-sub-wire  the-dock
     [%fact %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-2 %ok ~])]
   (ex-some "late ok" caz (is-answer rid-2 %ok ~))
 ::  creating a channel on its host goes through the usual create flow, and
@@ -702,6 +708,7 @@
   ;<  *  bind:m
     (do-poke %channel-venter-action-1 !>([rid-1 (a-post ~2025.8.7)]))
   ;<  *  bind:m  (do-agent probe-wire the-dock %watch-ack ~)
+  ;<  *  bind:m  (do-agent venter-sub-wire the-dock %watch-ack ~)
   ;<  *  bind:m  (do-watch /http-response/eyre-post)
   =/  body-txt=@t
     %-  en:json:html
@@ -724,7 +731,7 @@
     %^  ex-none  "early http response"  caz
     |=(car=card ?=([%give %fact [[%http-response *] ~] *] car))
   ;<  caz=(list card)  bind:m
-    %^  do-agent  (answer-wire rid-2)  the-dock
+    %^  do-agent  venter-sub-wire  the-dock
     [%fact %channel-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-2 %ok ~])]
   %^  ex-some  "http response"  caz
   |=(car=card ?=([%give %fact [[%http-response %eyre-post ~] ~] %http-response-header *] car))

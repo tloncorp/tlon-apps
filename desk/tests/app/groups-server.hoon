@@ -1271,9 +1271,9 @@
   ::  admin command settles with %ok and updates group meta
   ;<  caz-ok=(list card)  bind:m
     ((do-as ~zod) (do-poke %group-venter-command-1 !>([rid-ok cmd])))
-  ::  late watch from ~zod receives cached %ok fact and kick
+  ::  standing watch from ~zod replays cached %ok fact without kicking
   ;<  w-ok=(list card)  bind:m
-    ((do-as ~zod) (do-watch (host-path:venter ~zod rid-ok)))
+    ((do-as ~zod) (do-watch (host-path:venter ~zod)))
   ::  non-admin command settles with %not-authorized without crashing
   ;<  caz-no=(list card)  bind:m
     ((do-as ~dev) (do-poke %group-venter-command-1 !>([rid-no cmd])))
@@ -1283,11 +1283,9 @@
   ;<  ~  bind:m
     %+  ex-cards  w-ok
     :~  (ex-fact ~ %group-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-ok [%ok ~]]))
-        (ex-card [%give %kick ~ ~])
     ==
   %+  ex-cards  caz-no
-  :~  (ex-fact ~[(host-path:venter ~dev rid-no)] %group-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-no [%error %not-authorized 'not authorized']]))
-      (ex-card [%give %kick ~[(host-path:venter ~dev rid-no)] ~])
+  :~  (ex-fact ~[(host-path:venter ~dev)] %group-venter-response-1 !>(`(response:venter (body:venter ~))`[rid-no [%error %not-authorized 'not authorized']]))
   ==
 ::  +test-venter-http-post-and-get: HTTP POST /groups/~/v1 and GET /request/<uv>
 ::

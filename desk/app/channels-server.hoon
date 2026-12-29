@@ -13,9 +13,7 @@
 %-  %-  discipline
     :+  ::  unchanging marks
         ::
-        :~  %channel-venter-command-1
-            %channel-venter-response-1
-        ==
+        ~
       ::  facts
       ::
       :~  [/$/$/checkpoint %channel-checkpoint ~]
@@ -28,7 +26,7 @@
           [/v0/hooks/preview %hook-channel-preview ~]
           [/v0/hooks/template %hook-template ~]
         ::
-          [/v1/request/$/$ %channel-venter-response-1 ~]
+          [/v1/responses/$ %channel-venter-response-1 ~]
       ==
     ::  scries
     ::

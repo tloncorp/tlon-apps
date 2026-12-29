@@ -68,23 +68,22 @@
       final=(unit @da)
       fetched=?
   ==
-::  $pending-remote: a request awaiting a host's answer.
+::  $pending-remote: a request awaiting a host's answer on its standing sub.
 ::
-::  Tracked in state rather than read from wex.bowl because Gall drops
-::  the subscription before delivering %kick. .until is cleared once the
-::  timeout fires in %pending mode so a later close skips %rest. .made
-::  lets +sweep-pending give up on a host that never answers.
+::  .until is cleared once the timeout fires in %pending mode so a later
+::  answer skips %rest. .made lets +sweep-pending give up on a host that
+::  never answers.
 ::
 +$  pending-remote
   $:  =dock
       until=(unit @da)
       made=@da
   ==
-::  $peer: whether a remote agent answers venter requests.
+::  $peer: whether a remote agent has an open standing response subscription.
 ::
-::  %wait while the probe is unanswered, during which the host is treated
-::  as not answering. %no is asked again after probe-retry, since a host
-::  may upgrade.
+::  %wait while the probe or standing subscription is being established
+::  (or reconnecting after %kick), during which the host is treated as not
+::  answering. %no is asked again after probe-retry, since a host may upgrade.
 ::
 +$  peer
   $%  [%wait ~]
@@ -111,6 +110,7 @@
 ++  ok-grace  ~m5
 ++  max-age  ~d1
 ++  probe-retry  ~h12
+++  resub-delay  ~s30
 ::  +protocol: the lib negotiate protocol a venter host exposes.
 ::
 ::  an agent wrapped by lib negotiate nacks a watch for a protocol it does
@@ -123,18 +123,40 @@
   |=  id=request-id
   ^-  path
   /v1/request/(scot %uv id)
-::  +host-path: SSE path for a remote requester on the host.
+::  +host-path: standing per-requester response path on the host.
 ::
 ++  host-path
-  |=  [src=ship id=request-id]
+  |=  src=ship
   ^-  path
-  /v1/request/(scot %p src)/(scot %uv id)
-::  +watch-wire: wire for the watch on a host's answer.
+  /v1/responses/(scot %p src)
+::  +sub-wire: wire for the standing response subscription to a host.
 ::
-++  watch-wire
-  |=  [=dock id=request-id]
+++  sub-wire
+  |=  =dock
   ^-  wire
-  /~/venter/req/(scot %p p.dock)/[q.dock]/(scot %uv id)/watch
+  /~/venter/sub/(scot %p p.dock)/[q.dock]
+::  +parse-sub-wire: decode a standing response subscription wire.
+::
+++  parse-sub-wire
+  |=  =wire
+  ^-  (unit dock)
+  ?.  ?=([%~.~ %venter %sub @ @ ~] wire)  ~
+  ?~  who=(slaw %p i.t.t.t.wire)  ~
+  `[u.who i.t.t.t.t.wire]
+::  +resub-wire: wire for the delayed resubscribe timer after %kick.
+::
+++  resub-wire
+  |=  =dock
+  ^-  wire
+  /~/venter/resub/(scot %p p.dock)/[q.dock]
+::  +parse-resub-wire: decode a delayed resubscribe wire into its dock.
+::
+++  parse-resub-wire
+  |=  =wire
+  ^-  (unit dock)
+  ?.  ?=([%~.~ %venter %resub @ @ ~] wire)  ~
+  ?~  who=(slaw %p i.t.t.t.wire)  ~
+  `[u.who i.t.t.t.t.wire]
 ::  +probe-wire: wire for asking a remote agent whether it answers.
 ::
 ++  probe-wire
@@ -314,7 +336,9 @@
     ^-  (state bod)
     ?~  req=(~(get by requests.st) id)  st
     st(requests (~(put by requests.st) id u.req(poke-status status)))
-  ::  +close-remote: drop the watch on a host's answer and cancel its timer if armed.
+  ::  +close-remote: drop pending tracking for a request and cancel its timer.
+  ::
+  ::  The standing per-host response subscription stays open for later writes.
   ::
   ++  close-remote
     |=  id=request-id
@@ -322,12 +346,24 @@
     ?~  got=(~(get by pending.st) id)
       [~ st]
     =.  pending.st  (~(del by pending.st) id)
-    =/  cards=(list card)
-      ~[[%pass (watch-wire dock.u.got id) %agent dock.u.got %leave ~]]
-    =?  cards  ?=(^ until.u.got)
-      :_  cards
-      [%pass (wake-wire dock.u.got id) %arvo %b %rest u.until.u.got]
-    [cards st]
+    ?~  until.u.got
+      [~ st]
+    :_  st
+    [%pass (wake-wire dock.u.got id) %arvo %b %rest u.until.u.got]~
+  ::  +accept: claim an answer arriving on .dock's standing response sub.
+  ::
+  ::  Returns %pass if .id is not awaiting .dock, preventing a host from
+  ::  forging answers for another host or re-settling an already-settled id.
+  ::
+  ++  accept
+    |=  [=dock id=request-id]
+    ^-  $%([%pass ~] [%ok cards=(list card) st=(state bod)])
+    ?~  got=(~(get by pending.st) id)
+      [%pass ~]
+    ?.  =(dock dock.u.got)
+      [%pass ~]
+    =^  cards  st  (close-remote id)
+    [%ok cards st]
   ::  +settle: record a terminal answer, notify SSE and any held HTTP POST.
   ::
   ++  settle
@@ -384,10 +420,27 @@
     ?.  (~(has by pending.st) id)
       [~ st]
     (reject id err msg)
+  ::  +abandon-dock: fail every pending request awaiting .dock.
+  ::
+  ++  abandon-dock
+    |=  [=dock err=action-error msg=@t]
+    ^-  [(list request-id) (list card) (state bod)]
+    =/  ids=(list request-id)
+      %+  murn  ~(tap by pending.st)
+      |=  [id=request-id rem=pending-remote]
+      ?.  =(dock dock.rem)  ~
+      `id
+    =|  cards=(list card)
+    =/  cur=(list request-id)  ids
+    |-
+    ?~  cur  [ids cards st]
+    =^  caz  st  (abandon i.cur err msg)
+    $(cur t.cur, cards (weld cards caz))
   ::  +host-track: register an incoming remote request on the host.
   ::
   ::  Deduplicates retries: an already-settled [src id] replays its
-  ::  cached answer without re-executing; an in-flight one is a no-op.
+  ::  cached answer on the requester's standing response path without
+  ::  re-executing; an in-flight one is a no-op.
   ::
   ++  host-track
     |=  [src=ship id=request-id]
@@ -396,16 +449,12 @@
     ?^  rec=(~(get by hosted.st) key)
       ?~  result.u.rec
         [%done ~ st]
-      =/  pax=path  (host-path src id)
+      =/  pax=path  (host-path src)
       =/  res=(response bod)  [id u.result.u.rec]
-      :+  %done
-        :~  [%give %fact ~[pax] (to-cage res)]
-            [%give %kick ~[pax] ~]
-        ==
-      st
+      [%done ~[[%give %fact ~[pax] (to-cage res)]] st]
     =.  hosted.st  (sweep-hosted now.bowl hosted.st)
     [%run st(hosted (~(put by hosted.st) key [~ ~]))]
-  ::  +host-settle: cache a host answer, fact the requester's path, and kick.
+  ::  +host-settle: cache a host answer and fact the requester's standing path.
   ::
   ++  host-settle
     |=  [src=ship id=request-id res-bod=bod]
@@ -413,23 +462,20 @@
     =/  key=hosted-key  [src id]
     =.  hosted.st  (sweep-hosted now.bowl hosted.st)
     =.  hosted.st  (~(put by hosted.st) key [`res-bod `now.bowl])
-    =/  pax=path  (host-path src id)
+    =/  pax=path  (host-path src)
     =/  res=(response bod)  [id res-bod]
     :_  st
-    :~  [%give %fact ~[pax] (to-cage res)]
-        [%give %kick ~[pax] ~]
-    ==
+    [%give %fact ~[pax] (to-cage res)]~
   ::  +host-reject: settle a hosted request with %error.
   ::
   ++  host-reject
     |=  [src=ship id=request-id err=action-error msg=@t]
     ^-  [(list card) (state bod)]
     (host-settle src id (mk-error.hk err msg))
-  ::  +await: watch for a remote host's answer and arm a timeout.
+  ::  +await: record a pending remote request and arm its soft-timeout timer.
   ::
-  ::  the caller pokes the host itself. the watch and the poke travel on
-  ::  different flows, so the host may see either first: +host-settle
-  ::  caches the answer for a watch that arrives late.
+  ::  Answers arrive on the standing per-host response subscription opened
+  ::  when +probe confirmed the host; no per-write %watch is created.
   ::
   ++  await
     |=  [id=request-id =dock timeout=@dr]
@@ -437,9 +483,7 @@
     =/  until=@da  (add now.bowl timeout)
     =.  pending.st  (~(put by pending.st) id [dock `until now.bowl])
     :_  st
-    :~  [%pass (watch-wire dock id) %agent dock %watch (host-path our.bowl id)]
-        [%pass (wake-wire dock id) %arvo %b %wait until]
-    ==
+    [%pass (wake-wire dock id) %arvo %b %wait until]~
   ::  +answers: whether a remote agent is known to answer venter requests.
   ::
   ++  answers
@@ -484,69 +528,82 @@
       :-  %done
       :_  st
       ~[[%give %fact ~ (to-cage [id u.result.u.req])]]
-    ?:  ?=([%v1 %request @ @ ~] path)
+    ?:  ?=([%v1 %responses @ ~] path)
       =/  who=ship  (slav %p i.t.t.path)
       ?>  =(src.bowl who)
-      =/  id=request-id  (slav %uv i.t.t.t.path)
-      ?~  rec=(~(get by hosted.st) [who id])
-        [%done ~ st]
-      ?~  result.u.rec
-        [%done ~ st]
-      :-  %done
-      :_  st
-      :~  [%give %fact ~ (to-cage [id u.result.u.rec])]
-          [%give %kick ~ ~]
-      ==
+      =/  cards=(list card)
+        %+  murn  ~(tap by hosted.st)
+        |=  [key=hosted-key rec=(hosted bod)]
+        ^-  (unit card)
+        ?.  =(who src.key)  ~
+        ?~  result.rec  ~
+        `[%give %fact ~ (to-cage [id.key u.result.rec])]
+      [%done cards st]
     [%pass ~]
-  ::  +on-agent: handle remote watch/poke acks, kicks, and facts.
+  ::  +on-agent: handle probe and standing response subscription signs.
   ::
   ++  on-agent
     |=  [=wire =sign:agent:gall]
     ^-  $%  [%pass ~]
-            [%done cards=(list card) st=(state bod)]
-            [%fact cards=(list card) st=(state bod) id=request-id =cage]
+            [%done cards=(list card) st=(state bod) failed=(list request-id)]
+            [%fact =dock =cage]
         ==
     ?^  asked=(parse-probe-wire wire)
       =*  dock  u.asked
-      ?+    -.sign  [%done ~ st]
+      ?+    -.sign  [%done ~ st ~]
           %kick
-        [%done ~ st(peers (~(del by peers.st) dock))]
+        [%done ~ st(peers (~(del by peers.st) dock)) ~]
       ::
           %watch-ack
         ?^  p.sign
-          [%done ~ st(peers (~(put by peers.st) dock [%no now.bowl]))]
+          [%done ~ st(peers (~(put by peers.st) dock [%no now.bowl])) ~]
         :+  %done
-          [%pass wire %agent dock %leave ~]~
-        st(peers (~(put by peers.st) dock [%yes ~]))
+          :~  [%pass wire %agent dock %leave ~]
+              [%pass (sub-wire dock) %agent dock %watch (host-path our.bowl)]
+          ==
+        [st ~]
       ==
-    ?~  parsed=(parse-wire wire)
-      [%pass ~]
-    =*  id    id.u.parsed
-    =*  kind  kind.u.parsed
-    ?-    -.sign
-        %poke-ack  [%done ~ st]
-    ::
-        %watch-ack
-      ?.  =(%watch kind)  [%done ~ st]
-      ?~  p.sign  [%done ~ st]
-      =^  cards  st  (abandon id %unknown 'remote watch rejected')
-      [%done cards st]
-    ::
-        %kick
-      ?.  =(%watch kind)  [%done ~ st]
-      =^  cards  st  (abandon id %unknown 'remote host closed request')
-      [%done cards st]
-    ::
-        %fact
-      ?.  =(%watch kind)  [%done ~ st]
-      =^  cards  st  (close-remote id)
-      [%fact cards st id cage.sign]
-    ==
-  ::  +on-arvo: handle per-request Behn timeouts.
+    ?^  sub=(parse-sub-wire wire)
+      =*  dock  u.sub
+      ?-    -.sign
+          %poke-ack  [%done ~ st ~]
+      ::
+          %watch-ack
+        ?~  p.sign
+          [%done ~ st(peers (~(put by peers.st) dock [%yes ~])) ~]
+        =.  peers.st  (~(put by peers.st) dock [%no now.bowl])
+        =/  [failed=(list request-id) cards=(list card) next-st=(state bod)]
+          (abandon-dock dock %unknown 'remote watch rejected')
+        [%done cards next-st failed]
+      ::
+          %kick
+        =.  peers.st  (~(put by peers.st) dock [%wait ~])
+        =/  [failed=(list request-id) cards=(list card) next-st=(state bod)]
+          (abandon-dock dock %unknown 'remote host closed request')
+        =/  resub=card
+          [%pass (resub-wire dock) %arvo %b %wait (add now.bowl resub-delay)]
+        [%done (snoc cards resub) next-st failed]
+      ::
+          %fact
+        [%fact dock cage.sign]
+      ==
+    [%pass ~]
+  ::  +on-arvo: handle delayed resubscribes and per-request Behn timeouts.
   ::
   ++  on-arvo
     |=  [=wire =sign-arvo mode=timeout-mode]
     ^-  $%([%pass ~] [%done cards=(list card) st=(state bod)])
+    ?^  resub=(parse-resub-wire wire)
+      ?.  ?=([%behn %wake *] sign-arvo)
+        [%pass ~]
+      =*  dock  u.resub
+      ?.  ?=([~ %wait ~] (~(get by peers.st) dock))
+        [%done ~ st]
+      ?:  (~(has by wex.bowl) [(sub-wire dock) dock])
+        [%done ~ st]
+      :+  %done
+        [%pass (sub-wire dock) %agent dock %watch (host-path our.bowl)]~
+      st
     ?~  parsed=(parse-wire wire)
       [%pass ~]
     ?.  ?&(=(%wake kind.u.parsed) ?=([%behn %wake *] sign-arvo))

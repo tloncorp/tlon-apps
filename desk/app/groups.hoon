@@ -57,9 +57,6 @@
           %group-action-3
           %group-action-4
           %group-action-5
-          %group-venter-action-1
-          %group-venter-command-1
-          %group-venter-response-1
           %group-channel-active
           %group-channel-join
           %group-channel-leave
@@ -92,7 +89,7 @@
       ::
         [/http-response/$ ~]
         [/v1/request/$ %group-venter-response-1 ~]
-        [/v1/request/$/$ %group-venter-response-1 ~]
+        [/v1/responses/$ %group-venter-response-1 ~]
     ==
   ::  scries
   ::
@@ -1720,12 +1717,14 @@
       (emit-venter cards.vres)
     ::
         %fact
-      =.  reqs  st.vres
-      =.  cor  (emit-venter cards.vres)
       ?.  =(%group-venter-response-1 p.cage.vres)
         cor
       =+  !<(res=[id=request-id:venter body=venter-body] q.cage.vres)
-      (venter-finish our.bowl id.vres body.res &)
+      =/  acc  (accept:ve dock.vres id.res)
+      ?:  ?=(%pass -.acc)  cor
+      =.  reqs  st.acc
+      =.  cor  (emit-venter cards.acc)
+      (venter-finish our.bowl id.res body.res &)
     ==
   ::
       ~   cor
@@ -1753,8 +1752,8 @@
     ?:  ?&  !(~(has by groups) ship name.pole)
             ?|  ?=(%kick -.sign)
               ::
-                ?=([%command %leave ~] rest.pole)
-                ?=([%command %delete ~] rest.pole)
+                ?=([%command %leave *] rest.pole)
+                ?=([%command %delete *] rest.pole)
                 ?=([%leave-channels ~] rest.pole)
                 ?=([%invite %revoke @ ~] rest.pole)
                 ?=([%invite %send @ ~] rest.pole)
@@ -4126,7 +4125,7 @@
       =.  cor  (venter-probe:(venter-finish our.bowl rid [%ok ~] &) host)
       (go-send-command wire c-group)
     =.  cor  (venter-await rid host)
-    =/  =^wire  (weld go-area wire)
+    =/  =^wire  (snoc (weld go-area wire) (scot %uv rid))
     =/  =rail  [%group-venter-command-1 rid `c-groups:g`[%group flag c-group]]
     (emit %pass wire %agent host %poke rail)
   ::  +go-a-navigation: process navigation action
@@ -4205,6 +4204,17 @@
       ?>  ?=(%poke-ack -.sign)
       ?~  p.sign  go-core
       =.  cor  (fail:l %error ~[leaf+"group command {<cmd.i.t.wire>} failed"] u.p.sign)
+      go-core
+    ::
+        [%command cmd=@t rid=@t ~]
+      ?>  ?=(%poke-ack -.sign)
+      =/  id=request-id:venter  (slav %uv i.t.t.wire)
+      ?~  p.sign
+        =.  reqs  (set-poke-status:ve id %acked)
+        go-core
+      =.  cor  (fail:l %error ~[leaf+"group command {<cmd.i.t.wire>} failed"] u.p.sign)
+      =.  reqs  (set-poke-status:ve id %nacked)
+      =.  cor  (venter-finish our.bowl id [%error %unknown 'command rejected by host'] &)
       go-core
     ::
         ::  invited a ship to the group
