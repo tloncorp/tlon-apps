@@ -2284,7 +2284,7 @@ export const handleChannelsUpdate = async (
       break;
     }
     case 'markPostSent':
-      await db.updatePost({ id: update.cacheId, deliveryStatus: 'sent' }, ctx);
+      await db.markPostSent(update.cacheId, ctx);
       break;
     case 'initialPostsOnChannelJoin':
       await db.insertChannelPosts(
