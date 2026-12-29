@@ -10,6 +10,7 @@ import {
   useEffect,
   useMemo,
 } from 'react';
+import { Platform } from 'react-native';
 import { View, XStack, YStack, isWeb } from 'tamagui';
 
 import {
@@ -31,6 +32,7 @@ import { SentTimeText } from '../SentTimeText';
 import { ChatMessageDeliveryStatus } from './ChatMessageDeliveryStatus';
 import { ChatMessageHighlight } from './ChatMessageHighlight';
 import { ChatMessageReplySummary } from './ChatMessageReplySummary';
+import { LongChatMessage, shouldPreviewMessage } from './LongChatMessage';
 import { ReactionsDisplay } from './ReactionsDisplay';
 import {
   selectA2UIPostContent,
@@ -218,6 +220,15 @@ function ChatMessageLayout({
   contentProps: ComponentProps<typeof ChatContentRenderer>;
 }) {
   const isNotice = post.type === 'notice';
+  const Body =
+    Platform.OS === 'android' &&
+    !isNotice &&
+    shouldPreviewMessage(
+      contentProps.content,
+      post.editStatus === 'failed' ? post.lastEditContent : post.content
+    )
+      ? PreviewChatContent
+      : ChatContentRenderer;
   if (isNotice) {
     showAuthor = false;
   }
@@ -327,7 +338,7 @@ function ChatMessageLayout({
             )}
           </Text>
         ) : (
-          <ChatContentRenderer
+          <Body
             {...contentProps}
             isNotice={isNotice}
             onPressImage={handleImagePressed}
@@ -394,7 +405,7 @@ const WebChatVideoRenderer: DefaultRendererProps['video'] = {
   maxHeight: 400,
 };
 
-const ChatContentRenderer = createContentRenderer({
+const chatRendererOptions = {
   renderBrowserSessionCards: true,
   blockRenderers: {
     a2ui: A2UIBlock,
@@ -431,4 +442,23 @@ const ChatContentRenderer = createContentRenderer({
       maxWidth: CHAT_REF_LIKE_MAX_WIDTH,
     },
   },
+} satisfies Parameters<typeof createContentRenderer>[0];
+
+const ChatContentRenderer = createContentRenderer(chatRendererOptions);
+
+// Expanding a code-heavy message should not create a Text node per token.
+const ExpandedChatContentRenderer = createContentRenderer({
+  ...chatRendererOptions,
+  blockSettings: {
+    ...chatRendererOptions.blockSettings,
+    code: { ...chatRendererOptions.blockSettings.code, highlight: false },
+  },
 });
+
+function PreviewChatContent(props: ComponentProps<typeof ChatContentRenderer>) {
+  return (
+    <LongChatMessage content={props.content}>
+      <ExpandedChatContentRenderer {...props} />
+    </LongChatMessage>
+  );
+}

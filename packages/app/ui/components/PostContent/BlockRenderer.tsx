@@ -243,9 +243,11 @@ export const LineText = styled(Text, {
 
 export function CodeBlock({
   block,
+  highlight = true,
   textProps,
   ...props
 }: { block: cn.CodeBlockData } & ComponentProps<typeof Reference.Frame> & {
+    highlight?: boolean;
     textProps?: ComponentProps<typeof Text>;
   }) {
   const { doCopy, didCopy } = useCopy(block.content);
@@ -269,7 +271,11 @@ export function CodeBlock({
           onStartShouldSetResponder={handleStartShouldSetResponder}
         >
           <Text size={'$mono/m'} padding="$l" {...textProps}>
-            <HighlightedCode code={block.content} lang={block.lang} />
+            {highlight ? (
+              <HighlightedCode code={block.content} lang={block.lang} />
+            ) : (
+              block.content
+            )}
           </Text>
         </Reference.Body>
       </ScrollView>
