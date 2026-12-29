@@ -3,10 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "generate": "node generate.mjs"
+    "generate": "node generate.mjs",
+    "test": "npm run generate && node --test contract.test.mjs"
   },
   "dependencies": {
     "@apidevtools/swagger-parser": "13.1.0",
+    "ajv": "8.20.0",
     "ts-json-schema-generator": "2.10.0",
     "typescript": "6.0.3"
   }

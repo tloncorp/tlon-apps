@@ -9,6 +9,9 @@ type Mark = Extract<Entry, { kind: 'poke' }>['mark'] | 'ui-action';
 // Export the reachable schema graph, including each registered poke's payload.
 export interface GroupsContract {
   pokes: { [K in Mark]: PokePayloads[K] };
+  legacyGroup: G.Group;
+  legacyUpdate: G.GroupUpdate;
+  gangs: G.Gangs;
   create: G.GroupCreateThreadInput;
   group: G.GroupV11;
   groups: G.GroupsV11;
