@@ -156,6 +156,7 @@
     =/  cur=tape  ~
     =/  out=(list @t)  ~
     |-
+    ^-  (list @t)
     ?~  t  (flop [(crip (flop cur)) out])
     ?:  =(31 i.t)
       $(t t.t, cur ~, out [(crip (flop cur)) out])
@@ -164,8 +165,8 @@
   =/  nk=@t    (snag 1 parts)
   =/  av=@t    (snag 2 parts)
   :*  sh
-      ?:(=('1' (end 3 nk)) `(rsh 3 nk) ~)
-      ?:(=('1' (end 3 av)) `(rsh 3 av) ~)
+      ?:(=('1' (end 3 nk)) ``@t`(rsh 3 nk) ~)
+      ?:(=('1' (end 3 av)) ``@t`(rsh 3 av) ~)
   ==
 ::  +en-react: lossless plain-TEXT encoding for react:c (no jam!)
 ::    Normal emoji -> '🔥'
@@ -182,7 +183,7 @@
   |=  raw=@t
   ^-  react:c
   ?:  =(31 (end 3 raw))
-    [%any (rsh 3 raw)]
+    [%any `@t`(rsh 3 raw)]
   raw
 ::  +jam-octs: jam any noun into octs for SQLite BLOB
 ::

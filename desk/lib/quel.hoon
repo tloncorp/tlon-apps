@@ -3,13 +3,13 @@
 ::
 |%
 +$  card  card:agent:gall
-::  +query: synchronous parameterized read-only SQL query via %quel scry
+::  +query: direct read-only parameterized SQL query via jetted +query:sql
+::    (zero jam/scot/slaw/cue or Arvo scry path overhead; read-only enforced in C)
 ::
 ++  query
-  |=  [=bowl:gall sql=@t =params:quel]
+  |=  [=bowl:gall qry=@t =params:quel]
   ^-  qres:quel
-  =/  key=@ta  (scot %uw (jam [sql params]))
-  .^(qres:quel %qx /(scot %p our.bowl)/[%$]/(scot %da now.bowl)/q/[key])
+  (query:sql qry params)
 ::  +rows: synchronous query returning rows (crashes with SQLite error on fail)
 ::
 ++  rows
