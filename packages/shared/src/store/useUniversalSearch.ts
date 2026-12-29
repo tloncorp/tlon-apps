@@ -45,7 +45,7 @@ export function useUniversalSearch(
   user: string,
   input: string,
   filters: SearchFilters,
-  { prefetchChannel = false } = {}
+  { prefetchChannel = false, disableNicknames = false } = {}
 ) {
   const { value: info } = db.appInfo.useStorageItem();
   const support = deskVersionSupportsSearch(info?.groupsVersion);
@@ -341,8 +341,7 @@ export function useUniversalSearch(
         ? (remote.data?.pages.flatMap((p) => p.hits) ?? [])
         : [],
       local,
-      mentions,
-      hiddenPostIds
+      { mentions, hiddenPostIds, disableNicknames }
     );
   }, [
     active,
@@ -352,6 +351,7 @@ export function useUniversalSearch(
     lookup,
     mentions,
     hiddenPostIds,
+    disableNicknames,
     phrase,
     messages.data,
     notes.data,
