@@ -235,7 +235,7 @@ start date, or if we stop relying on frequent background refresh.
 Local patch:
 `patches/expo-modules-core@58.0.20.patch`
 
-The patch makes two independent changes.
+The patch makes three independent changes.
 
 ### Empty runtime `global.js`
 
@@ -296,42 +296,37 @@ Removal:
 Drop this part once expo-modules-core quits the `AsyncFunctionQueue` looper in
 `AppContext.onDestroy()`.
 
-## expo-notifications@58.1.4
-
-Local patch:
-`patches/expo-notifications@58.1.4.patch`
+### Android: register each Expo view with React Native once per process
 
 Why:
-`NotificationManager` is a process-wide singleton that keeps its listeners in a
-plain set. Modules add and remove their listeners on a module thread as React
-instances start and stop, while the main thread iterates the set to deliver a
-notification tap. Opening the app from a notification while a background sync's
-React instance is starting or stopping can throw
-`ConcurrentModificationException` in `MainActivity.onCreate` (TLON-7706). It
-can also call a listener whose module Expo has already destroyed, which throws
-`IllegalArgumentException`.
+Every React instance creates a `FabricComponentsRegistry`, which adds a
+provider for each Expo view to React Native's process-wide
+`CoreComponentsRegistry`. React Native skips a provider whose handle it already
+has, but the handle is the address of a name string that Expo allocates anew
+each time, so nothing is ever skipped and nothing is removed. The Kth React
+instance in a process builds K descriptors per Expo view. Background sync
+starts an instance per run, so native memory grows with the square of the
+number of runs until an allocation fails and the app aborts (TLON-7139,
+TLON-7140; TLON-7656 is the same exhaustion seen by another allocation).
 
 What it does:
-Makes every `NotificationManager` method hold the same lock, so removing a
-listener waits for a delivery in progress. The listeners must not wait for
-another thread; they only post events to JS.
-
-The mobile package lists `expo-notifications` in `buildFromSource` on Android,
-so the patched source is compiled instead of the prebuilt artifact.
+Keeps one name string per component for the life of the process, so the second
+and later instances reuse the providers already registered.
 
 Upstream:
-- none filed; 58.1.12 still uses the plain collections
+- none filed; 58.2.4 registers views the same way
 
 Validation:
-- `NotificationManagerTest` in `apps/tlon-mobile/android` covers a listener
-  removed during a delivery.
-- Rebuild Android so the patched source is compiled in. Tapping a notification
-  still opens its channel, both with the app in the background and after it was
-  killed.
+- With a `previewReleaseDebuggable` build, open the app once, send it to the
+  background and run `adb shell am kill <package>`, so that the next run starts
+  the process without an activity. Then force the background task repeatedly
+  (`adb shell cmd jobscheduler run -f <package> <job id>`) and read the native
+  heap with `adb shell dumpsys meminfo <package>`. On an API 36 emulator the
+  unpatched app reached 1.6 GB after 27 runs and aborted on the 28th; the
+  patched one was at 143 MB after 27 and still running after 45.
 
 Removal:
-Drop the patch once expo-notifications makes `NotificationManager` safe to use
-from several threads.
+Drop this part once expo-modules-core registers its views once per process.
 
 ## expo-share-intent@8.0.1
 
@@ -371,6 +366,43 @@ Validation:
 Removal:
 Drop the patch once expo-share-intent stops force-unwrapping the decode in
 `ios/ExpoShareIntentModule.swift`.
+
+## expo-notifications@58.1.4
+
+Local patch:
+`patches/expo-notifications@58.1.4.patch`
+
+Why:
+`NotificationManager` is a process-wide singleton that keeps its listeners in a
+plain set. Modules add and remove their listeners on a module thread as React
+instances start and stop, while the main thread iterates the set to deliver a
+notification tap. Opening the app from a notification while a background sync's
+React instance is starting or stopping can throw
+`ConcurrentModificationException` in `MainActivity.onCreate` (TLON-7706). It
+can also call a listener whose module Expo has already destroyed, which throws
+`IllegalArgumentException`.
+
+What it does:
+Makes every `NotificationManager` method hold the same lock, so removing a
+listener waits for a delivery in progress. The listeners must not wait for
+another thread; they only post events to JS.
+
+The mobile package lists `expo-notifications` in `buildFromSource` on Android,
+so the patched source is compiled instead of the prebuilt artifact.
+
+Upstream:
+- none filed; 58.1.12 still uses the plain collections
+
+Validation:
+- `NotificationManagerTest` in `apps/tlon-mobile/android` covers a listener
+  removed during a delivery.
+- Rebuild Android so the patched source is compiled in. Tapping a notification
+  still opens its channel, both with the app in the background and after it was
+  killed.
+
+Removal:
+Drop the patch once expo-notifications makes `NotificationManager` safe to use
+from several threads.
 
 ## @10play/tentap-editor@0.5.21
 

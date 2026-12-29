@@ -15,17 +15,19 @@ const mocks = vi.hoisted(() => ({
   camera: vi.fn(async () => ({ canceled: true })),
   library: vi.fn(async () => ({ canceled: true })),
   file: vi.fn(async () => ({ uploadIntents: [] })),
+  attachAssets: vi.fn(() => 1),
+  runAttachmentTask: vi.fn((task: () => Promise<void>) => task()),
+  clearAttachments: vi.fn(),
+  removeAttachment: vi.fn(),
+  trackError: vi.fn(),
   requestCamera: vi.fn(async () => ({ granted: true })),
   requestLibrary: vi.fn(async () => ({ granted: true })),
 }));
 
 vi.mock('@tloncorp/shared', () => ({
   AnalyticsEvent: {},
-  Attachment: {
-    UploadIntent: { fromImagePickerAsset: (asset: unknown) => asset },
-  },
-  PLACEHOLDER_ASSET_URI: 'placeholder',
-  createDevLogger: () => ({ trackError: vi.fn(), log: vi.fn() }),
+  Attachment: {},
+  createDevLogger: () => ({ trackError: mocks.trackError, log: vi.fn() }),
   trackEvent: vi.fn(),
 }));
 vi.mock('@tloncorp/ui', () => ({
@@ -92,9 +94,10 @@ vi.mock('../../utils/imagePickerAsset', () => ({}));
 vi.mock('../contexts/attachment', () => ({
   useAttachmentContext: () => ({
     attachments: [],
-    attachAssets: vi.fn(),
-    clearAttachments: vi.fn(),
-    removeAttachment: vi.fn(),
+    attachAssets: mocks.attachAssets,
+    clearAttachments: mocks.clearAttachments,
+    removeAttachment: mocks.removeAttachment,
+    runAttachmentTask: mocks.runAttachmentTask,
   }),
 }));
 vi.mock('./draftInputs/shared', () => ({ useDraftInputContext: () => null }));
@@ -131,7 +134,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function renderSheet() {
+function renderSheet(
+  onAttach?: React.ComponentProps<typeof AttachmentSheet>['onAttach']
+) {
   let tree: ReturnType<typeof create>;
   let open = true;
   const onOpenChange = vi.fn((next: boolean) => {
@@ -141,6 +146,7 @@ function renderSheet() {
     <AttachmentSheet
       isOpen={open}
       onOpenChange={onOpenChange}
+      onAttach={onAttach}
       mediaType="all"
     />
   );
@@ -178,6 +184,73 @@ function renderSheet() {
     },
   };
 }
+
+describe.each([
+  ['ios', 'Capture Photo or Video', mocks.camera],
+  ['ios', 'Media Library', mocks.library],
+  ['android', 'Capture photo', mocks.camera],
+  ['android', 'Capture video', mocks.camera],
+  ['android', 'Media Library', mocks.library],
+] as const)('%s %s', (platform, title, picker) => {
+  beforeEach(() => {
+    mocks.platform.OS = platform;
+  });
+
+  it.each(['cancel', 'error'])(
+    'leaves the draft untouched on %s',
+    async (outcome) => {
+      if (outcome === 'error') {
+        picker.mockRejectedValueOnce(new Error('Picker failed'));
+      }
+      const sheet = renderSheet();
+      sheet.choose(title);
+      sheet.completeDismissal();
+      expect(picker).toHaveBeenCalledTimes(1);
+      await act(async () => {});
+      expect(mocks.clearAttachments).not.toHaveBeenCalled();
+      expect(mocks.attachAssets).not.toHaveBeenCalled();
+      expect(mocks.removeAttachment).not.toHaveBeenCalled();
+      expect(mocks.trackError).toHaveBeenCalledTimes(
+        outcome === 'error' ? 1 : 0
+      );
+      sheet.unmount();
+    }
+  );
+
+  it('only attaches the selected media once the picker returns', async () => {
+    const result = { canceled: false, assets: [{ uri: 'file:///selected' }] };
+    picker.mockResolvedValueOnce(result);
+    const sheet = renderSheet();
+    sheet.choose(title);
+    sheet.completeDismissal();
+    expect(mocks.runAttachmentTask).toHaveBeenCalledTimes(1);
+    expect(mocks.attachAssets).not.toHaveBeenCalled();
+    await act(async () => {});
+    expect(mocks.attachAssets).toHaveBeenCalledTimes(1);
+    expect(mocks.attachAssets).toHaveBeenCalledWith(result.assets);
+    sheet.unmount();
+  });
+});
+
+it('keeps the draft busy until the inline image callback finishes', async () => {
+  const image = Promise.withResolvers<void>();
+  const onAttach = vi.fn(() => image.promise);
+  const finished = vi.fn();
+  const result = { canceled: false, assets: [{ uri: 'file:///inline' }] };
+  mocks.library.mockResolvedValueOnce(result);
+  const sheet = renderSheet(onAttach);
+  sheet.choose('Media Library');
+  sheet.completeDismissal();
+  const task = mocks.runAttachmentTask.mock.results[0].value.then(finished);
+  await act(async () => {});
+  expect(onAttach).toHaveBeenCalledWith(result.assets);
+  expect(finished).not.toHaveBeenCalled();
+
+  image.resolve();
+  await act(async () => task);
+  expect(finished).toHaveBeenCalledOnce();
+  sheet.unmount();
+});
 
 describe('AttachmentSheet modal handoffs', () => {
   it.each([

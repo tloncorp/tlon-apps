@@ -14,6 +14,7 @@ import { storage } from '@tloncorp/shared/db';
 import * as BackgroundFetch from 'expo-background-fetch';
 import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
+import { Platform } from 'react-native';
 import { v4 as uuidv4 } from 'uuid';
 
 import { refreshHostingAuth } from './hostingAuth';
@@ -251,6 +252,13 @@ export async function registerBackgroundSyncTask() {
   await removeLegacyTasks();
 
   try {
+    // A background run starts React without an activity. expo-dev-launcher
+    // crashes a development build that is opened while that instance is alive.
+    if (__DEV__ && Platform.OS === 'android') {
+      await BackgroundTask.unregisterTaskAsync(TASK_ID);
+      return;
+    }
+
     if (await TaskManager.isTaskRegisteredAsync(TASK_ID)) {
       logger.trackEvent('Background sync task is registered');
     } else {
