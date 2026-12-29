@@ -21,6 +21,7 @@ type PushNotifMeasurement = {
   networkInternetReachable: boolean | null;
   cellularGeneration: string | null;
   // useChannelPosts render context
+  pageHeadSequenceNum?: number | null;
   renderedNewestSequenceNum: number | null;
   renderedOldestSequenceNum: number | null;
   cursorSequenceNum: number | null;
@@ -88,12 +89,15 @@ function checkPushTapHead(current: PushNotifMeasurement) {
     return false;
   }
   if (!current.lastRenderedPostIds.includes(current.serverNewestPostId)) {
+    // A page of hidden deletions still has a local sequence to compare.
+    const localSequenceNum =
+      current.renderedNewestSequenceNum ?? current.pageHeadSequenceNum;
     if (
       current.refresh &&
       current.channelMode === 'newest' &&
-      current.renderedNewestSequenceNum != null &&
+      localSequenceNum != null &&
       current.serverNewestSequenceNum != null &&
-      current.renderedNewestSequenceNum < current.serverNewestSequenceNum
+      localSequenceNum < current.serverNewestSequenceNum
     ) {
       const refresh = current.refresh;
       current.refresh = undefined;
@@ -197,6 +201,7 @@ export function reportPushNotifChannelRendered(
   channelId: string,
   renderedPostIds: string[],
   renderContext?: {
+    pageHeadSequenceNum?: number | null;
     newestSequenceNum: number | null;
     oldestSequenceNum: number | null;
     cursorSequenceNum: number | null;
@@ -210,6 +215,7 @@ export function reportPushNotifChannelRendered(
 
   current.lastRenderedPostIds = renderedPostIds;
   if (renderContext) {
+    current.pageHeadSequenceNum = renderContext.pageHeadSequenceNum;
     current.renderedNewestSequenceNum = renderContext.newestSequenceNum;
     current.renderedOldestSequenceNum = renderContext.oldestSequenceNum;
     current.cursorSequenceNum = renderContext.cursorSequenceNum;
