@@ -1,7 +1,7 @@
 import * as api from '@tloncorp/api';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
-import { Icon, Pressable } from '@tloncorp/ui';
+import { Icon, Pressable, useToast } from '@tloncorp/ui';
 import { useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { XStack } from 'tamagui';
@@ -10,6 +10,90 @@ import { useTelemetry } from '../../../hooks/useTelemetry';
 import { ContextLensButton } from '../Channel/ContextLens/ContextLensButton';
 import { triggerHaptic } from '../../utils';
 import { BotFeedbackSheet } from './BotFeedbackSheet';
+
+/**
+ * A rating of the user's own bot's reply: the saved vote, changing it, and
+ * the sheet that asks for details after a vote.
+ */
+export function useBotFeedback(post: db.Post, currentUserId: string) {
+  const canRate = api.isBotUserIdForUser(post.authorId, currentUserId);
+  const telemetry = useTelemetry();
+  const messageId = store.getBotReplyMessageId(post);
+  const { data: feedback } = store.useBotReplyFeedback(messageId);
+  const [sheetRating, setSheetRating] =
+    useState<api.BotReplyFeedbackRating>('up');
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const [ratingFailed, setRatingFailed] = useState(false);
+  const changingRef = useRef(false);
+  const showToast = useToast();
+
+  const saveRating = async (rating: api.BotReplyFeedbackRating | null) => {
+    if (changingRef.current) return;
+    changingRef.current = true;
+    setChanging(true);
+    setRatingFailed(false);
+    if (rating) {
+      setSheetRating(rating);
+      setSheetOpen(true);
+    }
+    try {
+      await store.changeBotReplyFeedback({
+        post,
+        action: rating ? 'set' : 'clear',
+        rating: rating ?? undefined,
+        captureMandatoryEvent: telemetry.captureMandatoryEvent,
+      });
+    } catch (error) {
+      if (rating) {
+        // Keep the attempted choice and comment together for an explicit retry.
+        setRatingFailed(true);
+      } else {
+        showToast({
+          message: 'Could not remove your rating. Please try again.',
+        });
+      }
+      console.error('Failed to save bot reply feedback', error);
+    } finally {
+      changingRef.current = false;
+      setChanging(false);
+    }
+  };
+
+  const handleRating = async (rating: api.BotReplyFeedbackRating) => {
+    triggerHaptic('baseButtonClick');
+    await saveRating(feedback?.rating === rating ? null : rating);
+  };
+
+  const handleDetails = async (categories: string[], details: string) => {
+    await store.submitBotReplyFeedbackDetails({
+      post,
+      rating: sheetRating,
+      categories,
+      details,
+      currentUserId,
+      captureMandatoryEvent: telemetry.captureMandatoryEvent,
+    });
+  };
+
+  return {
+    // Rating feedback only applies to the user's Tlon-hosted bot; other owned
+    // bots mount this row solely for the Context Lens action.
+    canRate,
+    rating: feedback?.rating ?? null,
+    changing,
+    handleRating,
+    sheet: {
+      open: sheetOpen,
+      rating: sheetRating,
+      onOpenChange: setSheetOpen,
+      changingRating: changing,
+      ratingFailed,
+      onRatingChange: saveRating,
+      onSubmit: handleDetails,
+    },
+  };
+}
 
 export function BotFeedbackRow({
   post,
@@ -23,84 +107,13 @@ export function BotFeedbackRow({
   visible?: boolean;
 }) {
   const isWeb = Platform.OS === 'web';
-  // Rating feedback only applies to the user's Tlon-hosted bot; other owned
-  // bots mount this row solely for the Context Lens action.
-  const canRate = api.isBotUserIdForUser(post.authorId, currentUserId);
-  const telemetry = useTelemetry();
-  const messageId = store.getBotReplyMessageId(post);
-  const { data: feedback } = store.useBotReplyFeedback(messageId);
-  const [sheetRating, setSheetRating] =
-    useState<api.BotReplyFeedbackRating>('up');
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [changing, setChanging] = useState(false);
-  const pendingVote = useRef<Promise<unknown> | null>(null);
-
-  const handleRating = async (rating: api.BotReplyFeedbackRating) => {
-    if (changing) return;
-    triggerHaptic('baseButtonClick');
-    const clearing = feedback?.rating === rating;
-    if (!clearing) {
-      setSheetRating(rating);
-      setSheetOpen(true);
-    }
-
-    setChanging(true);
-    try {
-      const change = store.changeBotReplyFeedback({
-        post,
-        action: clearing ? 'clear' : 'set',
-        rating: clearing ? undefined : rating,
-        captureMandatoryEvent: telemetry.captureMandatoryEvent,
-      });
-      pendingVote.current = change;
-      await change;
-    } catch (error) {
-      if (!clearing) setSheetOpen(false);
-      console.error('Failed to save bot reply feedback', error);
-    } finally {
-      pendingVote.current = null;
-      setChanging(false);
-    }
-  };
-
-  const handleDetails = async (categories: string[], details: string) => {
-    await pendingVote.current;
-    await store.submitBotReplyFeedbackDetails({
-      post,
-      rating: sheetRating,
-      categories,
-      details,
-      currentUserId,
-      captureMandatoryEvent: telemetry.captureMandatoryEvent,
-    });
-  };
-
-  const handleSheetRatingChange = async (
-    rating: api.BotReplyFeedbackRating
-  ) => {
-    if (rating === sheetRating || changing) return;
-    const previousRating = sheetRating;
-    setSheetRating(rating);
-    setChanging(true);
-    try {
-      const change = store.changeBotReplyFeedback({
-        post,
-        action: 'set',
-        rating,
-        captureMandatoryEvent: telemetry.captureMandatoryEvent,
-      });
-      pendingVote.current = change;
-      await change;
-    } catch (error) {
-      setSheetRating(previousRating);
-      console.error('Failed to update bot reply feedback', error);
-      throw error;
-    } finally {
-      pendingVote.current = null;
-      setChanging(false);
-    }
-  };
-
+  const {
+    canRate,
+    rating: savedRating,
+    changing,
+    handleRating,
+    sheet,
+  } = useBotFeedback(post, currentUserId);
   return (
     <>
       <XStack
@@ -113,7 +126,7 @@ export function BotFeedbackRow({
         {visible &&
           canRate &&
           (['up', 'down'] as const).map((rating) => {
-            const selected = feedback?.rating === rating;
+            const selected = savedRating === rating;
             return (
               <Pressable
                 key={rating}
@@ -157,13 +170,7 @@ export function BotFeedbackRow({
             );
           })}
       </XStack>
-      <BotFeedbackSheet
-        open={sheetOpen}
-        rating={sheetRating}
-        onOpenChange={setSheetOpen}
-        onRatingChange={handleSheetRatingChange}
-        onSubmit={handleDetails}
-      />
+      <BotFeedbackSheet {...sheet} />
     </>
   );
 }

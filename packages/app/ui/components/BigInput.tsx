@@ -8,6 +8,7 @@ import {
   Attachment,
   createDevLogger,
   extractContentTypesFromPost,
+  isGalleryPostTooLarge,
   markdownToStory,
   storyToContent,
   storyToMarkdown,
@@ -52,6 +53,7 @@ import {
   TlonEditorBridge,
   ToolbarItem,
 } from './MessageInput/toolbarActions';
+import { galleryPostSizeWarning } from './draftInputs/galleryPost';
 
 const logger = createDevLogger('BigInput', false);
 
@@ -231,7 +233,8 @@ export function BigInput({
     editorRef,
     showToast,
   });
-  const { attachments, clearAttachments } = useAttachmentContext();
+  const { attachments, clearAttachments, preparingAttachments } =
+    useAttachmentContext();
 
   const handleEditorContentChanged = useCallback(
     (content?: object) => {
@@ -376,6 +379,11 @@ export function BigInput({
     };
 
     try {
+      if (isGalleryPostTooLarge(draft, editingPost)) {
+        showToast(galleryPostSizeWarning);
+        return;
+      }
+
       // Store the channel type for later use after async operations
       const currentChannelType = channelType;
       const isGalleryText = currentChannelType === 'gallery';
@@ -455,6 +463,11 @@ export function BigInput({
     showToast,
   ]);
 
+  // Gallery drops are posted separately from the text draft.
+  const postDisabled =
+    !isButtonEnabled ||
+    isSending ||
+    (channelType === 'notebook' && preparingAttachments);
   // Register the "Post" button in the header
   useRegisterChannelHeaderItem(
     useMemo(
@@ -464,10 +477,10 @@ export function BigInput({
           text: editingPost ? 'Save' : 'Post',
           onPress: handleSend,
           testID: 'BigInputPostButton',
-          disabled: !isButtonEnabled || isSending,
+          disabled: postDisabled,
         },
       ],
-      [handleSend, editingPost, isButtonEnabled, isSending]
+      [handleSend, editingPost, postDisabled]
     )
   );
 

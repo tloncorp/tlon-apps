@@ -8,7 +8,7 @@
     g=groups-ver, h=harness, ad=harness-adapter
 /+  *test-agent, policy=harness-tlon-policy, continuity=harness-tlon-continuity,
     codec=harness-acp, hd=harness-hand, workspace-plan=harness-tlon-workspace-plan,
-    paths=harness-tlon-paths
+    paths=harness-tlon-paths, onboarding=harness-tlon-onboarding
 /=  adapter  /app/harness-tlon
 /=  channel-read  /tests-integration/harness-tlon-channel-read
 |%
@@ -516,6 +516,17 @@
   |=  out=outcome
   ^-  (list @t)
   (turn ~(val by jobs.saved.out) |=(=job:t text.input.job))
+++  test-an-empty-owner-dm-starts-setup-only-with-the-receipt
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  event=incoming-event:v8:a
+    [%dm-post [[~nec message-at] message-at] [%ship ~nec] ~ |]
+  ;<  setup=outcome  bind:m  (run-full ~ fixture event ~ `setup-receipt)
+  ;<  blank=outcome  bind:m  (run-full ~ fixture event ~ ~)
+  =/  prompt  (need (request:onboarding ~nec `setup-receipt))
+  ;<  ~  bind:m  (ex-equal !>((texts setup)) !>(`(list @t)`~[prompt]))
+  (ex-equal !>((texts blank)) !>(`(list @t)`~))
 ++  test-a-dm-of-only-a-voice-memo-starts-a-turn-with-its-transcript
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1579,6 +1590,83 @@
   |=  [who=@p at=@da]
   ^-  [@da incoming-event:v8:a]
   [at [%dm-post [[who at] at] [%ship who] ~[[%inline ~['hello']]] |]]
+::  A live Activity fact wakes the adapter after the initial catch-up.
+++  live-dm
+  |=  at=@da
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  =/  row  (dm-row ~nec at)
+  ;<  ~  bind:m  (set-scry-gate (gate (stream-of ~[row]) &))
+  %+  do-agent  /activity
+  :+  [~zod %activity]  %fact
+  :-  %activity-update-6
+  !>(`update:v10:a`[%add [%dm %ship ~nec] at [;;(incoming-event:v10:a +.row) | |]])
+::
+++  bind-wires
+  |=  caz=(list card)
+  ^-  (list wire)
+  %+  murn  caz
+  |=  =card
+  ?.  ?=([%pass [%hand %bind @ ~] %agent * %watch *] card)  ~
+  `+<.card
+::
+++  test-a-live-dm-shows-computing-before-binding-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup (with-lane fixture ~nec owner-dm) ~)
+  ;<  first=(list card)  bind:m  (live-dm (second 5))
+  ;<  s=state-14:t  bind:m  saved
+  =/  pending  ~(tap by jobs.s)
+  ?>  ?=([* ~] pending)
+  =/  id  (scot %uv p.i.pending)
+  =/  wake  /wake-job/[id]
+  ?>  %+  lien  first
+      |=(=card ?=([%pass [%presence ~] %agent [@ %presence] %poke %presence-action-1 *] card))
+  ?>  (lien first |=(=card ?=([%pass [%wake-job @ ~] %arvo %b %wait *] card)))
+  ;<  ~  bind:m  (ex-equal !>((hand-requests first)) !>(`(list action:hh)`~))
+  ;<  woke=(list card)  bind:m  (do-arvo wake [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((bind-wires woke)) !>(`(list wire)`~[/hand/bind/[id]]))
+  ;<  again=(list card)  bind:m  (do-arvo wake [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((hand-requests again)) !>(`(list action:hh)`~))
+  ;<  denied=(list card)  bind:m  (refuse %bind p.i.pending)
+  ?>  (lien denied |=(=card ?=([%pass [%presence ~] %agent *] card)))
+  ;<  done=state-14:t  bind:m  saved
+  (ex-equal !>(~(wyt by computing.done)) !>(0))
+::
+++  test-a-second-live-dm-flushes-the-first-bind-in-order
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup (with-lane fixture ~nec owner-dm) ~)
+  ;<  *  bind:m  (live-dm (second 5))
+  ;<  s=state-14:t  bind:m  saved
+  =/  pending  ~(tap by jobs.s)
+  ?>  ?=([* ~] pending)
+  =/  id  (scot %uv p.i.pending)
+  ;<  next=(list card)  bind:m  (live-dm (second 6))
+  =/  wires  (bind-wires next)
+  ?>  ?=([* * ~] wires)
+  ?>  !=(i.wires i.t.wires)
+  ;<  ~  bind:m  (ex-equal !>(i.wires) !>(`wire`/hand/bind/[id]))
+  ;<  late=(list card)  bind:m  (do-arvo /wake-job/[id] [%behn %wake ~])
+  (ex-equal !>((hand-requests late)) !>(`(list action:hh)`~))
+::
+++  test-reloading-resumes-a-live-dm-without-waiting-for-its-timer
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup (with-lane fixture ~nec owner-dm) ~)
+  ;<  *  bind:m  (live-dm (second 5))
+  ;<  s=state-14:t  bind:m  saved
+  =/  pending  ~(tap by jobs.s)
+  ?>  ?=([* ~] pending)
+  =/  id  (scot %uv p.i.pending)
+  ;<  resumed=(list card)  bind:m  (setup s ~)
+  ;<  ~  bind:m  (ex-equal !>((bind-wires resumed)) !>(`(list wire)`~[/hand/bind/[id]]))
+  ;<  late=(list card)  bind:m  (do-arvo /wake-job/[id] [%behn %wake ~])
+  (ex-equal !>((hand-requests late)) !>(`(list action:hh)`~))
+::
 ::  .gate, with the head running when .up and holding sessions .sids.
 ++  head-gate
   |=  [=stream:v10:a up=? sids=(list @t)]

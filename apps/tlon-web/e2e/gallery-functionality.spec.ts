@@ -1,14 +1,61 @@
 import { expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import * as helpers from './helpers';
 import { test } from './test-fixtures';
+
+test('keeps a gallery draft open after an oversized pasted image', async ({
+  zodPage: page,
+}) => {
+  await helpers.createGroupWithTemplate(page, 'basic');
+  await page.getByTestId('ChannelListItem-Gallery').click();
+  await page.getByTestId('AddGalleryPost').click();
+  await page.getByTestId('AddGalleryPostText').click();
+  const editor = page.locator('iframe').contentFrame().locator('.ProseMirror');
+  await editor.click();
+  const jpeg = readFileSync(
+    join(__dirname, 'assets', 'test-group-icon.jpg')
+  ).toString('base64');
+  await editor.evaluate((input, bytes) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData(
+      'text/html',
+      `<p>Planning a trip</p><img src="data:image/jpeg;base64,${bytes}">`
+    );
+    input.dispatchEvent(
+      new ClipboardEvent('paste', {
+        bubbles: true,
+        cancelable: true,
+        clipboardData,
+      })
+    );
+  }, jpeg);
+  const image = editor.locator('img');
+  await expect(image).toBeVisible();
+  const post = page.getByTestId('BigInputPostButton');
+  await post.click();
+  await expect(page.getByTestId('ToastMessage')).toContainText(
+    'This post is too large'
+  );
+  await expect(image).toBeVisible();
+  await expect(editor).toContainText('Planning a trip');
+
+  await image.click();
+  await page.keyboard.press('Backspace');
+  await expect(image).toHaveCount(0);
+  await post.click();
+  await expect(page.getByTestId('GalleryPostContentPreview')).toHaveText(
+    'Planning a trip'
+  );
+});
 
 test('should test gallery functionality', async ({ zodSetup, tenSetup }) => {
   const zodPage = zodSetup.page;
   const tenPage = tenSetup.page;
 
   // Assert that we're on the Home page
-  await expect(zodPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group
   await helpers.createGroup(zodPage);
@@ -39,8 +86,8 @@ test('should test gallery functionality', async ({ zodSetup, tenSetup }) => {
 
   // Navigate to the post
   await zodPage
+    .getByTestId('Post')
     .getByText('Test Gallery Post Content')
-    .nth(1)
     .click({ force: true });
   await zodPage.waitForTimeout(2000);
   await expect(
@@ -146,7 +193,7 @@ test('should test gallery functionality', async ({ zodSetup, tenSetup }) => {
   ).toBeVisible();
 
   // Navigate to the group as ~ten
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Accept the group invitation
   await helpers.acceptGroupInvite(tenPage, groupName);

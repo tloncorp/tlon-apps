@@ -51,6 +51,10 @@ async function until(label, check) {
   throw new Error(`Timed out: ${label}`)
 }
 const presence = async () => (await scry('presence/v1/init')).init?.[`/dm/${ship}`]?.computing?.[ship]
+const usage = async () => {
+  const entry = (await scry('presence/v1/init')).init?.[`/dm/${ship}`]?.other?.[ship]
+  return entry && JSON.parse(entry.display.blob)
+}
 const snapshot = () => client.call('harness/session/snapshot', { sessionId })
 const answer = (res, content, calls) => res.end(JSON.stringify({ choices: [{ finish_reason: calls ? 'tool_calls' : 'stop', message: {
   role: 'assistant', content, ...(calls ? { tool_calls: calls } : {}),
@@ -165,6 +169,37 @@ try {
   assert.ok(!(await snapshot()).entries.some((e) => e.body?.includes('LATE_TOOL_RESULT')))
   assert.ok(!JSON.stringify(await scry(`chat/v4/dm/${ship}/writs/newest/32/light`)).includes(said), 'the commentary is not posted')
   console.log('PASS only final answers are posted')
+  const before = await until('the DM keeps a context estimate while idle', usage)
+  assert.equal(before.protocol, 'tlon.context-usage.v1')
+  assert.equal(before.budget, 67904)
+  assert.ok(before.used > 0)
+
+  await send('/compact')
+  const summary = await until('the peer sees compaction in the Thinking row', async () => {
+    const current = await presence()
+    return current?.display.text === 'Compacting…' && requests[5]
+  })
+  assert.equal(JSON.parse((await presence()).display.blob).thinking, true)
+  const text = 'Summary of the completed exchanges.'
+  answer(summary.res, summary.body.messages[0].content.includes('Return one JSON object with summary')
+    ? JSON.stringify({ summary: text, memories: [] }) : text)
+  await until('compaction clears computing and refreshes the estimate', async () => {
+    const after = await usage()
+    return after && after.used !== before.used && !await presence()
+  })
+  assert.ok((await snapshot()).compactions > 0)
+
+  const wide = { ...config, 'max-context': 872000 }
+  await client.call('harness/defaults/configure', { config: wide })
+  await send('/context default')
+  await until('default gauge uses the working input budget', async () => (await usage())?.budget === 240704)
+  await send('/context long')
+  await until('long mode uses the larger input budget', async () => (await usage())?.budget === 780704)
+  await send('/context default')
+  await until('the gauge returns to the default budget', async () => (await usage())?.budget === 240704)
+  const priorUsage = await usage()
+  await send('/new')
+  await until('a new conversation refreshes the estimate', async () => (await usage())?.used < priorUsage.used)
 } finally {
   if (policy) await client.call('harness/tlon/configure', policy)
   if (defaults) await client.call('harness/defaults/configure', { config: { ...defaults, key: '' } })

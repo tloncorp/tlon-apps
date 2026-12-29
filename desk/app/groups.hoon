@@ -3989,9 +3989,7 @@
     =.  go-core
       %+  roll  ~(tap by invited.ad)
       |=  [[=ship [at=@da tok=(unit token:g)]] =_go-core]
-      =+  status=(read-status:neg bowl [ship dap.bowl])
-      ?:  ?=(%clash status)  go-core
-      (emit:go-core (revoke-invite:go-pass ship tok))
+      (go-pass-revoke:go-core ship tok)
     go-core(gone &)
   ::  +go-preview: generate the preview of the group
   ::
@@ -4058,6 +4056,19 @@
     =.  invited.ad
       (~(put by invited.ad) ship [now.bowl token.invite])
     (emit (send-invite:go-pass ship invite))
+  ::  +go-pass-revoke: tell a ship its invite is revoked, if it can hear it
+  ::
+  ::  lib negotiate crashes on a poke to a ship we know mismatches. most
+  ::  revocations are sent while applying a group update, where a crash
+  ::  closes the subscription and leaves us retrying the same update
+  ::  forever. a mismatching ship could not act on the revocation anyway,
+  ::  so we skip it.
+  ::
+  ++  go-pass-revoke
+    |=  [=ship tok=(unit token:g)]
+    ^+  go-core
+    ?:  ?=(%clash (read-status:neg bowl [ship dap.bowl]))  go-core
+    (emit (revoke-invite:go-pass ship tok))
   ::  +go-revoke-invite: revoke a previously issued invite
   ::
   ::  if the ship has been issued a personal invite, we
@@ -4073,7 +4084,7 @@
     ::
     ?~  invited  go-core
     =*  token  token.u.invited
-    =.  go-core  (emit (revoke-invite:go-pass ship token))
+    =.  go-core  (go-pass-revoke ship token)
     ::  request to delete personal token if found
     ::
     ?~  token  go-core
@@ -4519,14 +4530,14 @@
       ?~  invited  go-core
       ?.  =(`token token.u.invited)  go-core
       =.  invited.ad  (~(del by invited.ad) owner)
-      (emit (revoke-invite:go-pass owner `token))
+      (go-pass-revoke owner `token)
     %+  roll  ~(tap by invited.ad)
     |=  [[=ship [at=@da tok=(unit token:g)]] =_go-core]
     ?~  tok  go-core
     ?.  =(u.tok token)  go-core
     =.  invited.admissions.group.go-core
       (~(del by invited.admissions.group.go-core) ship)
-    (emit:go-core (revoke-invite:go-pass:go-core ship tok))
+    (go-pass-revoke:go-core ship tok)
   ::  +go-u-entry-pending: apply entry pending update
   ::
   ++  go-u-entry-pending

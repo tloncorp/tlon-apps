@@ -40,6 +40,7 @@ import {
 import { type DraftSendOptions, GalleryDraftType } from '../draftInputs/shared';
 import AttachmentButton from './AttachmentButton';
 import { ComposerAction } from './ComposerAction';
+import type { ComposerModelTriggerConfig } from './ComposerModelTrigger';
 import InputMentionPopup from './InputMentionPopup';
 import InputSlashCommandPopup from './InputSlashCommandPopup';
 
@@ -71,6 +72,9 @@ export interface MessageInputProps {
   // When present, the input offers bot slash commands. Consumers that omit it
   // (e.g. threads via PostScreenView) get no slash commands.
   slashCommandManifest?: SlashCommandManifest | null;
+  beforeSend?: ReactNode;
+  // A bot chat's model, as a caption under the text. Hidden while editing.
+  modelTrigger?: ComposerModelTriggerConfig;
   floatingActionButton?: boolean;
   paddingHorizontal?: SpaceTokens;
   backgroundColor?: ThemeTokens;
@@ -101,6 +105,7 @@ export interface MessageInputProps {
 export const MessageInputContainer = memo(
   ({
     children,
+    beforeSend,
     onPressSend,
     setShouldBlur,
     containerHeight,
@@ -128,8 +133,11 @@ export const MessageInputContainer = memo(
     slashCommandRef,
     frameless = false,
     contentBackgroundColor,
+    modelCaptionHeight = 0,
+    centerControls = false,
   }: PropsWithChildren<{
     setShouldBlur: (shouldBlur: boolean) => void;
+    beforeSend?: ReactNode;
     onPressSend: () => void;
     containerHeight: number;
     sendError: boolean;
@@ -156,6 +164,13 @@ export const MessageInputContainer = memo(
     slashCommandRef?: SlashCommandPopupRef;
     frameless?: boolean;
     contentBackgroundColor?: ThemeTokens;
+    /** How much a model caption under the text adds to the input. */
+    modelCaptionHeight?: number;
+    /**
+     * Centers the controls beside the input on its height, for a one-line
+     * draft that a model caption makes taller than they are.
+     */
+    centerControls?: boolean;
   }>) => {
     const { canUpload } = useAttachmentContext();
     const theme = useTheme();
@@ -169,6 +184,8 @@ export const MessageInputContainer = memo(
     // accessible even if the user writes a huge multi-line draft.
     const [measuredInputHeight, setMeasuredInputHeight] =
       useState(containerHeight);
+    // A caption is part of even a one-line input, so the popups clear it.
+    const popupClearance = containerHeight + modelCaptionHeight;
     const handleInputHeightChange = (height: number) => {
       setMeasuredInputHeight(height);
     };
@@ -193,7 +210,7 @@ export const MessageInputContainer = memo(
         )}
       </View>
     ) : (
-      <MessageInputChromeSendAction>
+      <MessageInputChromeSendAction centered={centerControls}>
         <ComposerAction
           label={sendLabel}
           onPress={send}
@@ -226,7 +243,7 @@ export const MessageInputContainer = memo(
         editingBackgroundColor={secondaryBackgroundColor}
       >
         <InputMentionPopup
-          containerHeight={containerHeight}
+          containerHeight={popupClearance}
           inputBarHeight={measuredInputHeight}
           isMentionModeActive={isMentionModeActive}
           mentionText={mentionText}
@@ -237,7 +254,7 @@ export const MessageInputContainer = memo(
         />
         {onSelectSlashCommand ? (
           <InputSlashCommandPopup
-            containerHeight={containerHeight}
+            containerHeight={popupClearance}
             inputBarHeight={measuredInputHeight}
             isSlashCommandModeActive={isSlashCommandModeActive}
             options={slashCommandOptions}
@@ -247,9 +264,12 @@ export const MessageInputContainer = memo(
           />
         ) : null}
         {!frameless ? (
-          <MessageInputChromeRow onHeightChange={handleInputHeightChange}>
+          <MessageInputChromeRow
+            onHeightChange={handleInputHeightChange}
+            centered={centerControls}
+          >
             {goBack ? (
-              <MessageInputChromeAction>
+              <MessageInputChromeAction centered={centerControls}>
                 <ComposerAction label="Go back" onPress={goBack}>
                   <MessageInputChromeButton
                     preset="secondary"
@@ -260,7 +280,7 @@ export const MessageInputContainer = memo(
             ) : null}
 
             {isEditing ? (
-              <MessageInputChromeAction>
+              <MessageInputChromeAction centered={centerControls}>
                 <ComposerAction
                   label="Cancel editing"
                   onPress={cancelEditing}
@@ -271,12 +291,13 @@ export const MessageInputContainer = memo(
               </MessageInputChromeAction>
             ) : null}
             {canUpload && showAttachmentButton ? (
-              <MessageInputChromeAction>
+              <MessageInputChromeAction centered={centerControls}>
                 <AttachmentButton setShouldBlur={setShouldBlur} />
               </MessageInputChromeAction>
             ) : null}
             <MessageInputChromeBody
               isEditing={isEditing}
+              centered={centerControls}
               editingTintColor={secondaryBackgroundColor}
               overlay={
                 floatingActionButton ? null : (
@@ -292,6 +313,7 @@ export const MessageInputContainer = memo(
               >
                 {children}
               </MessageInputContentFrame>
+              {!isEditing && beforeSend}
               {!separateGlassSend && sendAction}
             </MessageInputChromeBody>
             {separateGlassSend && sendAction}
@@ -322,6 +344,17 @@ const usesAndroidMaterialChrome = Platform.OS === 'android';
 const materialChromeAlignment = usesAndroidMaterialChrome
   ? 'flex-end'
   : 'center';
+// iOS's glass row already centers its controls; the others bottom-align them
+// so they stay by the last line as a draft grows.
+// On web the 44pt controls are nudged down to center them on the 40pt input
+// they bottom-align with; centered on it, they need no nudge.
+const webControlNudge = (centered: boolean) => (centered ? 0 : 2);
+const controlAlignment = (centered: boolean) =>
+  centered
+    ? 'center'
+    : usesFloatingChrome
+      ? materialChromeAlignment
+      : 'flex-end';
 
 const materialSurfaceProps = usesAndroidMaterialChrome
   ? ({ backgroundColor: '$secondaryBackground' } as const)
@@ -359,8 +392,10 @@ function MessageInputChromeRoot({
 function MessageInputChromeRow({
   children,
   onHeightChange,
+  centered,
 }: PropsWithChildren<{
   onHeightChange: (height: number) => void;
+  centered: boolean;
 }>) {
   const scrollToBottomControl = useConversationScrollToBottomControl();
   const showsScrollToBottomControl = scrollToBottomControl?.visible;
@@ -400,7 +435,7 @@ function MessageInputChromeRow({
     return (
       <XStack
         width="100%"
-        alignItems={materialChromeAlignment}
+        alignItems={controlAlignment(centered)}
         gap={metrics.rowGap}
         paddingHorizontal={metrics.rowPaddingHorizontal}
         paddingVertical={metrics.rowPaddingVertical}
@@ -417,7 +452,7 @@ function MessageInputChromeRow({
       paddingVertical="$s"
       paddingHorizontal="$xl"
       gap="$l"
-      alignItems="flex-end"
+      alignItems={controlAlignment(centered)}
       justifyContent="space-between"
       backgroundColor="$background"
       disableOptimization
@@ -428,7 +463,10 @@ function MessageInputChromeRow({
   );
 }
 
-function MessageInputChromeAction({ children }: PropsWithChildren) {
+function MessageInputChromeAction({
+  children,
+  centered,
+}: PropsWithChildren<{ centered: boolean }>) {
   if (usesIOSGlass) {
     return (
       <GlassSurface isInteractive style={inputChromeStyles.action}>
@@ -453,16 +491,18 @@ function MessageInputChromeAction({ children }: PropsWithChildren) {
     );
   }
 
-  return <View top={2}>{children}</View>;
+  return <View top={webControlNudge(centered)}>{children}</View>;
 }
 
 function MessageInputChromeBody({
   children,
   isEditing,
+  centered,
   editingTintColor,
   overlay,
 }: PropsWithChildren<{
   isEditing: boolean;
+  centered: boolean;
   editingTintColor: string;
   overlay: ReactNode;
 }>) {
@@ -487,7 +527,7 @@ function MessageInputChromeBody({
           flex={1}
           minHeight={metrics.controlSize}
           borderRadius={metrics.controlRadius}
-          alignItems={materialChromeAlignment}
+          alignItems={controlAlignment(centered)}
           gap={metrics.rowGap}
           backgroundColor={
             isEditing ? '$positiveBackground' : '$secondaryBackground'
@@ -502,7 +542,7 @@ function MessageInputChromeBody({
   }
 
   return (
-    <XStack flex={1} gap="$l" alignItems="flex-end">
+    <XStack flex={1} gap="$l" alignItems={controlAlignment(centered)}>
       {children}
       {overlay}
     </XStack>
@@ -546,7 +586,10 @@ function MessageInputChromeButton(props: ComponentProps<typeof Button>) {
   );
 }
 
-function MessageInputChromeSendAction({ children }: PropsWithChildren) {
+function MessageInputChromeSendAction({
+  children,
+  centered,
+}: PropsWithChildren<{ centered: boolean }>) {
   if (usesIOSGlass) {
     return (
       <GlassSurface
@@ -560,8 +603,8 @@ function MessageInputChromeSendAction({ children }: PropsWithChildren) {
   }
   return (
     <View
-      top={usesFloatingChrome ? undefined : 2}
-      alignSelf={usesFloatingChrome ? materialChromeAlignment : undefined}
+      top={usesFloatingChrome ? undefined : webControlNudge(centered)}
+      alignSelf={usesFloatingChrome ? controlAlignment(centered) : undefined}
     >
       {children}
     </View>

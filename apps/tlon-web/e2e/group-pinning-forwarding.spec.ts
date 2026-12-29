@@ -8,7 +8,7 @@ test('should handle group pinning/unpinning and forwarding', async ({
 }) => {
   const page = zodPage;
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group
   await helpers.createGroup(page);
@@ -20,10 +20,12 @@ test('should handle group pinning/unpinning and forwarding', async ({
 
   // Navigate back to Home and verify group creation
   await helpers.navigateBack(page);
-  if (await page.getByText('Home').isVisible()) {
-    await expect(page.getByText('Untitled workspace').first()).toBeVisible();
-    await page.getByText('Untitled workspace').first().click();
-    await expect(page.getByText('Untitled workspace').first()).toBeVisible();
+  if (await page.getByTestId('HomeSidebarHeader').isVisible()) {
+    await expect(
+      page.getByTestId('GroupListItem-Untitled workspace-unpinned')
+    ).toBeVisible();
+    await page.getByTestId('GroupListItem-Untitled workspace-unpinned').click();
+    await expect(page.getByTestId('GroupChannelsHeaderTrigger')).toBeVisible();
   }
 
   // Open group settings
@@ -39,7 +41,9 @@ test('should handle group pinning/unpinning and forwarding', async ({
   }
 
   // Return to group settings and toggle pin again
-  await page.getByText('Untitled workspace').first().click();
+  await page
+    .getByTestId(`GroupListItem-Untitled workspace-${pinStatus}`)
+    .click();
   await helpers.openGroupSettings(page);
   const unpinStatus = await helpers.toggleChatPin(page);
 
@@ -49,7 +53,9 @@ test('should handle group pinning/unpinning and forwarding', async ({
   }
 
   // Return to group settings for forwarding test
-  await page.getByText('Untitled workspace').first().click();
+  await page
+    .getByTestId(`GroupListItem-Untitled workspace-${unpinStatus}`)
+    .click();
   await helpers.openGroupSettings(page);
   await expect(page.getByText('Workspace info')).toBeVisible();
 

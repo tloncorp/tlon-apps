@@ -10,6 +10,7 @@ import { useCallback, useMemo } from 'react';
 import { Alert, Platform } from 'react-native';
 import { isWeb } from 'tamagui';
 
+import { confirmWeb } from '../../../../platform/confirmWeb';
 import { useCurrentUserId } from '../../../contexts/appDataContext';
 import { useAttachmentContext } from '../../../contexts/attachment';
 import {
@@ -45,7 +46,7 @@ const ENABLE_COPY_JSON = __DEV__;
 
 type DraftTextTarget = Pick<
   DraftInputContext,
-  'getDraft' | 'startDraft' | 'storeDraft'
+  'focusInput' | 'getDraft' | 'startDraft' | 'storeDraft'
 >;
 
 type RunAfterDismiss = (action: () => void) => void;
@@ -181,6 +182,17 @@ export function useMessageActionModel({
     onViewBotRun && getOwnContextLensStamp(post, ownedBotShips ?? [])
   );
 
+  // A thread's mute is kept on its root post, also when a reply is held. The
+  // root is on screen in its thread, so its live post is already cached when
+  // the menu, presented from its first render, asks.
+  const { data: threadRoot } = store.usePostWithRelations(
+    post.parentId ? { id: post.parentId } : null
+  );
+  const isThreadMuted = logic.isMuted(
+    (post.parentId ? threadRoot : post)?.volumeSettings?.level,
+    'thread'
+  );
+
   const contentKey = messageContentKey(post);
   const actionContentKey = messageActionContentKey(post);
   const uploadedFileUrls = useMemo(() => uploadedFileUrlsOfPost(post), [post]);
@@ -199,6 +211,7 @@ export function useMessageActionModel({
             canStartDraft,
             channelType: channel.type,
             pinnedPostId,
+            isThreadMuted,
             post: {
               id: post.id,
               authorId: post.authorId,
@@ -218,6 +231,7 @@ export function useMessageActionModel({
           currentUserId,
           currentUserIsAdmin,
           uploadedFileCount: uploadedFileUrls.length,
+          isThreadMuted,
         });
         const descriptor = {
           id,
@@ -278,6 +292,7 @@ export function useMessageActionModel({
     currentUserIsAdmin,
     pinnedPostId,
     draftInputContext?.canStartDraft,
+    isThreadMuted,
   ]);
 
   const performAction = useCallback(
@@ -308,7 +323,7 @@ export function useMessageActionModel({
         uploadedFileUrls,
         userId: currentUserId,
         channel,
-        isMuted: logic.isMuted(post.volumeSettings?.level, 'thread'),
+        isMuted: isThreadMuted,
         dismiss,
         onReply,
         onEdit,
@@ -317,6 +332,7 @@ export function useMessageActionModel({
         addAttachment,
         draftTextTarget: draftInputContext
           ? {
+              focusInput: draftInputContext.focusInput,
               getDraft: draftInputContext.getDraft,
               startDraft: draftInputContext.startDraft,
               storeDraft: draftInputContext.storeDraft,
@@ -341,6 +357,7 @@ export function useMessageActionModel({
       dismiss,
       draftInputContext,
       forwardPost,
+      isThreadMuted,
       onEdit,
       onReply,
       onViewBotRun,
@@ -373,9 +390,7 @@ function confirmDeleteAction(postTerm: string, onConfirm: () => void) {
   const message = 'This action cannot be undone.';
 
   if (isWeb) {
-    if (window.confirm(`${title}\n\n${message}`)) {
-      onConfirm();
-    }
+    confirmWeb(`${title}\n\n${message}`, onConfirm);
     return;
   }
 
@@ -449,6 +464,7 @@ export async function handleAction({
       } else {
         // For other channel types, use reference attachment
         addAttachment({ type: 'reference', reference, path });
+        draftTextTarget?.focusInput?.();
       }
       break;
     case 'replyToComment':
@@ -595,18 +611,19 @@ export function displaySpecForChannelActionId(
     currentUserId,
     currentUserIsAdmin,
     uploadedFileCount = 0,
+    isThreadMuted = false,
   }: {
     post: db.Post;
     channel: db.Channel;
     currentUserId: string;
     currentUserIsAdmin: boolean;
     uploadedFileCount?: number;
+    isThreadMuted?: boolean;
   }
 ): {
   label: string;
   postTerm: string;
 } {
-  const isMuted = logic.isMuted(post.volumeSettings?.level, 'thread');
   const postTerm = postTermForChannel(channel);
 
   const spec = (() => {
@@ -655,7 +672,7 @@ export function displaySpecForChannelActionId(
         };
 
       case 'muteThread':
-        return { label: isMuted ? 'Unmute thread' : 'Mute thread' };
+        return { label: isThreadMuted ? 'Unmute thread' : 'Mute thread' };
 
       case 'quote':
         return { label: 'Quote' };

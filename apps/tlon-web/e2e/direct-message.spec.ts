@@ -1,5 +1,7 @@
 import { expect } from '@playwright/test';
 
+import { COMPOSER_MODEL_TRIGGER_TEST_ID } from '@tloncorp/app/ui/components/MessageInput/composerModelTriggerTestId';
+
 import * as helpers from './helpers';
 import { test } from './test-fixtures';
 
@@ -11,13 +13,19 @@ test('should test comprehensive direct message functionality between ~zod and ~t
   const tenPage = tenSetup.page;
 
   // Assert that we're on the Home page
-  await expect(zodPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // ~zod creates a direct message with ~ten
   await helpers.createDirectMessage(zodPage, '~ten');
 
   // ~zod sends the first message
   await helpers.sendMessage(zodPage, 'Hello, ~ten!');
+
+  // Only the owner's DM with their own Harness bot shows a model trigger.
+  await expect(zodPage.getByTestId('MessageInput')).toBeVisible();
+  await expect(zodPage.getByTestId(COMPOSER_MODEL_TRIGGER_TEST_ID)).toHaveCount(
+    0
+  );
 
   if (await helpers.isMobileViewport(zodPage)) {
     await helpers.navigateBack(zodPage);
@@ -28,6 +36,9 @@ test('should test comprehensive direct message functionality between ~zod and ~t
 
   // ~ten receives the DM and accepts it
   await tenPage.reload();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible({
+    timeout: 15000,
+  });
   await expect(tenPage.getByTestId('ChannelListItem-~zod')).toBeVisible();
   await tenPage.getByTestId('ChannelListItem-~zod').click();
 

@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as api from '@tloncorp/api';
 import { Story } from '@tloncorp/api/urbit';
-import { LoadingSpinner } from '@tloncorp/ui';
+import { DESKTOP_CHAT_MAX_WIDTH, LoadingSpinner } from '@tloncorp/ui';
 import { View } from 'tamagui';
 import {
   configurationFromChannel,
@@ -49,6 +49,8 @@ import {
 import {
   Channel,
   ChannelLoadingHeader,
+  channelHasPosts,
+  hasGroupChannelAccess,
   ChatOptionsProvider,
   InviteUsersSheet,
   useIsWindowNarrow,
@@ -57,6 +59,8 @@ import {
   EditingAttachmentProvider,
   ScopedAttachmentProvider,
 } from '../../ui/contexts/attachment';
+import { ReadOnlyNotice } from '../../ui/components/Channel/ReadOnlyNotice';
+import { ConversationSkeleton } from '../../ui/components/Channel/ConversationSkeleton';
 import { isAgentGroupSetupActive } from '../../ui/components/Channel/postVisibility';
 import {
   ProjectPanelDrawer,
@@ -104,6 +108,14 @@ type Props = {
   navigation: NativeStackNavigationProp<RootStackParamList, 'Channel'>;
   contentMaxWidth?: number;
 };
+
+// Only preview the newest page. A fresh focus read still owns the divider and read receipts.
+function cachedReadSnapshot(channelId: string): ChannelUnreadSnapshot | null {
+  const unread = store.getCachedChannelUnread(channelId);
+  return unread !== undefined && !unread?.countWithoutThreads
+    ? { channelId, unread }
+    : null;
+}
 
 export default function ChannelScreen(props: Props) {
   const {
@@ -185,7 +197,12 @@ export default function ChannelScreen(props: Props) {
       });
     }
   });
-  const visitReady = channelReady && !groupIsLoading;
+  // Channels without posts handle access and rejoining in their own views.
+  const canRead =
+    !channel?.groupId ||
+    !channelHasPosts(channel) ||
+    hasGroupChannelAccess(group, channel);
+  const visitReady = channelReady && !groupIsLoading && canRead;
   useFocusEffect(
     useCallback(() => {
       if (visitReady) {
@@ -284,7 +301,10 @@ export default function ChannelScreen(props: Props) {
   // move as the channel is marked read; see nextChannelUnreadSnapshot for when
   // a return to the channel takes a new one.
   const [initialChannelUnreadSnapshot, setInitialChannelUnreadSnapshot] =
-    React.useState<ChannelUnreadSnapshot | null>(null);
+    React.useState<ChannelUnreadSnapshot | null>(() => {
+      if (Platform.OS !== 'ios' || selectedPostId || !channel) return null;
+      return cachedReadSnapshot(currentChannelId);
+    });
   const [unreadSnapshotIsFresh, setUnreadSnapshotIsFresh] =
     React.useState(false);
   const [clearedCursor, setClearedCursor] = React.useState(false);
@@ -535,6 +555,7 @@ export default function ChannelScreen(props: Props) {
   const {
     posts,
     query: postsQuery,
+    hasCachedInitialPage,
     loadNewer,
     loadOlder,
     isLoading: isLoadingPosts,
@@ -637,7 +658,6 @@ export default function ChannelScreen(props: Props) {
     canLoadPosts,
   ]);
 
-  const opensAtLatestOnWeb = isWideWebChat && !usesCursor;
   const isInitialFillPending = useInitialPostFill({
     scopeKey: `${currentChannelId}:${usesCursor ? cursor : 'newest'}`,
     // A cached preview has no page boundaries. Start the fill timeout only
@@ -656,15 +676,21 @@ export default function ChannelScreen(props: Props) {
     () => (includeDeletedPosts ? posts : posts?.filter((p) => !p.isDeleted)),
     [posts, includeDeletedPosts]
   );
-  // The web list pins the newest row while history is prepended. A cursor
-  // needs both sides of its anchor before it can be positioned.
+  const isIosChat =
+    Platform.OS === 'ios' && !!channel && isChatChannel(channel);
+  const canPreviewCachedPage =
+    isIosChat && hasCachedInitialPage && hasUnreadSnapshot;
+  // A cursor needs both sides of its anchor before it can be positioned.
   const showingPreview = Boolean(
     isInitialFillPending &&
-    opensAtLatestOnWeb &&
+    !usesCursor &&
+    (isWideWebChat || canPreviewCachedPage) &&
     postsQuery.data &&
     !postsQuery.hasPreviousPage &&
     filteredPosts?.length
   );
+  const showingCachedWebPage =
+    isWideWebChat && hasCachedInitialPage && showingPreview && !selectedPostId;
   const agentGroupSetupActive = useMemo(() => {
     return isAgentGroupSetupActive(
       filteredPosts,
@@ -781,6 +807,7 @@ export default function ChannelScreen(props: Props) {
   }, [currentChannelId, groupId, handlePanelOpenChange, navigation]);
   const handlePressProjectPin = useCallback(
     (pinned: db.Channel) => {
+      if (Platform.OS === 'ios') void store.prefetchChannel(pinned.id);
       if (isTabRoot) {
         navigation.navigate('Channel', {
           channelId: pinned.id,
@@ -939,8 +966,12 @@ export default function ChannelScreen(props: Props) {
     navigation.setOptions({ gestureEnabled: !projectPanelOpen });
   }, [isTabRoot, navigation, projectPanelOpen]);
   const closeProjectPanel = useCallback(() => setProjectPanelOpen(false), []);
+  // Wide web can display the cached page while focus reads SQLite. Leave the
+  // posts query and read receipts gated on the real snapshot.
   const isChannelReady =
-    !!channel && initialChannelUnreadSnapshot?.channelId === currentChannelId;
+    !!channel &&
+    (hasUnreadSnapshot ||
+      (showingCachedWebPage && cachedReadSnapshot(currentChannelId) !== null));
   // The one writer of this screen's native header: the channel's header and
   // the panel over it declare what they want, and the panel's layout follows
   // the header that is actually installed.
@@ -1033,7 +1064,9 @@ export default function ChannelScreen(props: Props) {
     </NativeHeaderHostProvider>
   );
 
-  if (!channel || !isChannelReady) {
+  const holdPosts =
+    !isChannelReady || (isInitialFillPending && !showingPreview);
+  if (!channel || !canRead || (!isChannelReady && !isIosChat)) {
     return withProjectPanel(
       <>
         {channel?.groupId ? (
@@ -1045,7 +1078,7 @@ export default function ChannelScreen(props: Props) {
                 ? navigationRef.current.goBack
                 : undefined
             }
-            goToChatDetails={handleChatDetailsPressed}
+            goToChatDetails={canRead ? handleChatDetailsPressed : undefined}
             goToSearch={navigateToSearch}
             goToScheduledTasks={
               scheduledTasks.visible ? handleGoToScheduledTasks : undefined
@@ -1054,16 +1087,22 @@ export default function ChannelScreen(props: Props) {
             projectPanel={project?.panel}
           />
         ) : null}
-        <View
-          flex={1}
-          alignItems="center"
-          justifyContent="center"
-          testID="ConversationLoading"
-          accessibilityRole="progressbar"
-          accessibilityLabel="Loading conversation"
-        >
-          <LoadingSpinner />
-        </View>
+        {channel && !canRead && !groupIsLoading ? (
+          <ReadOnlyNotice type={group ? 'no-longer-read' : 'group-deleted'} />
+        ) : Platform.OS === 'ios' ? (
+          <ConversationSkeleton fullScreen={!channel?.groupId} />
+        ) : (
+          <View
+            flex={1}
+            alignItems="center"
+            justifyContent="center"
+            testID="ConversationLoading"
+            accessibilityRole="progressbar"
+            accessibilityLabel="Loading conversation"
+          >
+            <LoadingSpinner />
+          </View>
+        )}
       </>
     );
   }
@@ -1089,18 +1128,28 @@ export default function ChannelScreen(props: Props) {
             onFirstScreenShown={
               showingPreview ? undefined : handleFirstScreenShown
             }
-            isLoadingPosts={isLoadingPosts || isInitialFillPending}
+            isLoadingPosts={
+              isLoadingPosts ||
+              (isIosChat || showingCachedWebPage
+                ? holdPosts
+                : isInitialFillPending)
+            }
+            showConversationSkeleton={
+              isIosChat &&
+              !canPreviewCachedPage &&
+              !firstScreenShown &&
+              !postsQueryNeverRuns &&
+              !postsQuery.isError &&
+              (holdPosts || !!filteredPosts?.length) &&
+              !usesCursor
+            }
             loadPostsError={postsQuery.error}
             hasNewerPosts={postsQuery.hasPreviousPage}
             // An older page that failed may never arrive.
             hasOlderPosts={postsQuery.hasNextPage && !postsQuery.isError}
             group={group}
             groupIsLoading={groupIsLoading}
-            posts={
-              isInitialFillPending && !showingPreview
-                ? null
-                : (filteredPosts ?? null)
-            }
+            posts={holdPosts ? null : (filteredPosts ?? null)}
             selectedPostId={
               clearedCursor || cursorPostIsHidden ? undefined : selectedPostId
             }
@@ -1142,7 +1191,15 @@ export default function ChannelScreen(props: Props) {
             startDraft={startDraft}
             onPressScrollToBottom={handleScrollToBottom}
             project={project}
-            contentMaxWidth={props.contentMaxWidth}
+            contentMaxWidth={
+              props.contentMaxWidth ??
+              // A workspace's chats on wide web; DMs have types of their own.
+              (Platform.OS === 'web' &&
+              !isWindowNarrow &&
+              channel.type === 'chat'
+                ? DESKTOP_CHAT_MAX_WIDTH
+                : undefined)
+            }
           />
         </EditingAttachmentProvider>
       </ScopedAttachmentProvider>

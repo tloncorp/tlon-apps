@@ -3,6 +3,27 @@ import { expect } from '@playwright/test';
 import * as helpers from './helpers';
 import { test } from './test-fixtures';
 
+test('Home restores the workspace channel editor after switching tabs', async ({
+  zodPage: page,
+}) => {
+  await helpers.createGroup(page);
+  await page.getByTestId('edit-channels').click();
+  const channel = page.getByTestId('ChannelItem-General-0');
+  await expect(channel).toBeVisible();
+  const editorPath = new URL(page.url()).pathname;
+
+  for (const tab of ['Settings', 'Messages']) {
+    await page.getByTestId(`${tab}NavIcon`).click();
+    await expect(channel).not.toBeVisible();
+    await page.getByTestId('HomeNavIcon').click();
+    await expect(channel).toBeVisible();
+    await expect(page.getByTestId('GroupChannelsHeaderTrigger')).toContainText(
+      'Untitled workspace'
+    );
+    await expect(page).toHaveURL((url) => url.pathname === editorPath);
+  }
+});
+
 test('workspace menu opens from the overflow button and right-click', async ({
   zodPage: page,
 }) => {
@@ -13,6 +34,16 @@ test('workspace menu opens from the overflow button and right-click', async ({
   const workspace = page.getByTestId(
     'GroupListItem-Untitled workspace-unpinned'
   );
+  await workspace.getByRole('button').first().focus();
+  await page.keyboard.press('Tab');
+  const actions = page.getByRole('button', {
+    name: 'Actions for Untitled workspace',
+  });
+  await expect(actions).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Sort channels', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(actions).toBeFocused();
   await workspace.hover();
   await workspace.getByTestId('GroupOptionsSheetTrigger').click();
   await expect(page.getByText('Sort channels', { exact: true })).toBeVisible();
@@ -37,7 +68,7 @@ test('returning to a group preserves the last selected channel instead of reopen
   await page.getByTestId('GroupChannels').getByText('Channels').click();
 
   await page.getByText('New', { exact: true }).click();
-  await page.getByText('New channel').first().click();
+  await page.getByTestId('ActionSheetAction-New channel').click();
   await helpers.fillFormField(page, 'ChannelTitleInput', 'Project Notebook');
   await page.getByText('Notebook', { exact: true }).click();
   await page.getByText('Create channel').click();
@@ -98,7 +129,7 @@ test('opening a workspace channel from the command palette shows the workspace s
   await page.getByTestId('GroupChannels').getByText('Channels').click();
 
   await page.getByText('New', { exact: true }).click();
-  await page.getByText('New channel').first().click();
+  await page.getByTestId('ActionSheetAction-New channel').click();
   await helpers.fillFormField(page, 'ChannelTitleInput', 'Palette Target');
   await page.getByText('Create channel').click();
   await expect(page.getByTestId('ChannelListItem-Palette Target')).toBeVisible({
@@ -121,6 +152,7 @@ test('opening a workspace channel from the command palette shows the workspace s
   await expect(page.getByTestId('ChannelListItem-Palette Target')).toBeVisible({
     timeout: 5_000,
   });
+  await expect(paletteInput).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(paletteInput).not.toBeVisible();
 

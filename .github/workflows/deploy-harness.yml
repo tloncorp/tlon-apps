@@ -1,8 +1,9 @@
 name: Deploy Harness
-# Publishes one commit's %harness desk on ~wannec-dozzod-marnus, from which
-# hosted moons install it; packages/harness/README.md has the setup. A moon
-# takes every commit published here, so a person picks when.
 on:
+  workflow_run:
+    workflows: ["Harness CI (Hoon and E2E Tests)"]
+    branches: [develop]
+    types: [completed]
   workflow_dispatch:
     inputs:
       ref:
@@ -12,35 +13,50 @@ on:
 permissions:
   contents: read
   actions: read
-# deploy.yml's group, so that this never runs while a %groups deploy uses the
-# ship's lens port, which takes one request at a time. The group matches only
-# for a run from develop. A push to develop cancels a run here in progress
-# (deploy.yml cancels in progress); the next run remounts the desk, so run
-# this again.
-concurrency:
-  group: ${{ format('{0}-{1}', github.ref, 'deploy') }}
-  cancel-in-progress: false
 jobs:
-  gate:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
-    name: "Require a green Harness CI run"
-    outputs:
-      sha: ${{ steps.gate.outputs.sha }}
+    name: "Publish %harness on ~wannec-dozzod-marnus"
+    # Check freshness inside the publish job so retries and queued runs
+    # both check after acquiring the ship's single lens port.
+    concurrency:
+      group: wannec-dozzod-marnus-publish
+      queue: max
+    timeout-minutes: 30
     steps:
-      - name: Require a run from develop
+      - id: auto
+        if: github.event_name == 'workflow_run'
+        name: Select the latest successful Harness CI push to develop
         env:
-          RUN_REF: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          if [ "$RUN_REF" != refs/heads/develop ]; then
-            echo "::error::Run this workflow from develop, not $RUN_REF: only there does it share deploy.yml's concurrency group, which keeps it from running during a %groups deploy."
-            exit 1
+          # Rerunning an old CI job must not roll back the desk. Unrelated
+          # pushes (including glob commits) have no Harness CI run.
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/harness-ci.yml/runs?branch=develop&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha')
+          [[ $latest =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No green Harness CI push found"; exit 1; }
+          if [[ $SHA != "$latest" ]]; then
+            echo "Skipping $SHA because $latest is the latest green Harness CI push."
+            exit 0
           fi
-      - id: gate
+          echo "DESK_SHA=$SHA" >> "$GITHUB_ENV"
+      - id: manual
+        if: github.event_name == 'workflow_dispatch'
         name: Resolve the ref and find its Harness CI run on develop
         env:
+          RUN_REF: ${{ github.ref }}
           GH_TOKEN: ${{ github.token }}
           REF: ${{ inputs.ref }}
         run: |
+          if [ "$RUN_REF" != refs/heads/develop ]; then
+            echo "::error::Run this workflow from develop."
+            exit 1
+          fi
           sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$REF" --jq .sha) || {
             echo "::error::$REF is not a commit, tag or branch of $GITHUB_REPOSITORY"
             exit 1
@@ -54,30 +70,25 @@ jobs:
             echo "::error::No successful Harness CI (Hoon and E2E Tests) run from a push to develop for $sha. Harness CI runs only on commits that change its paths, and develop's tip is often an 'update glob [skip actions]' commit with no run: pick the pull request's merge commit on develop."
             exit 1
           fi
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-  deploy:
-    runs-on: ubuntu-latest
-    needs: gate
-    name: "Publish %harness on ~wannec-dozzod-marnus"
-    # The build, the upload through the tunnel, and the ship's waits: one
-    # minute for the mount and ten for the commit.
-    timeout-minutes: 30
-    steps:
+          echo "DESK_SHA=$sha" >> "$GITHUB_ENV"
       # The workflow's own commit, whose deploy.sh reads the variables below.
-      - uses: actions/checkout@a37ce9120846195fa4ece8f58b268e6043cb2f26 # v3
+      - if: env.DESK_SHA != ''
+        uses: actions/checkout@a37ce9120846195fa4ece8f58b268e6043cb2f26 # v3
       - id: "auth"
+        if: env.DESK_SHA != ''
         uses: "google-github-actions/auth@3a3c4c57d294ef65efaaee4ff17b22fa88dd3c69" # v1
         with:
           credentials_json: "${{ secrets.GCP_SERVICE_KEY }}"
       - name: "Set up Cloud SDK"
+        if: env.DESK_SHA != ''
         uses: "google-github-actions/setup-gcloud@e30db14379863a8c79331b04a9969f4c1e225e0b" # v1
       - id: deploy
+        if: env.DESK_SHA != ''
         name: Deploy
         run:
           ./.github/helpers/deploy.sh tloncorp/tlon-apps harness
-          wannec-dozzod-marnus us-central1-a mainnet-tlon-other-2d "$SHA"
+          wannec-dozzod-marnus us-central1-a mainnet-tlon-other-2d "$DESK_SHA"
         env:
-          SHA: ${{ needs.gate.outputs.sha }}
           DESK_JUSTFILE: packages/harness/justfile
           DESK_REF_SHA: "1"
           DESK_TARBALL: janeway-harness.tgz

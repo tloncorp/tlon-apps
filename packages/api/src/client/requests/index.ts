@@ -23,6 +23,7 @@ import {
   scryNoun,
   subscribe,
   subscribeOnce,
+  type SubscribeOptions,
   thread,
   trackedPoke,
   trackedPokeNoun,
@@ -266,7 +267,7 @@ export function scryNounRequest<E extends ScryReg>(entry: One<E>) {
 
 type SubscribeRest = [
   onRejected?: (error: unknown) => void,
-  options?: { onQuit?: () => void },
+  options?: SubscribeOptions,
 ];
 
 export function subscribeRequest<E extends SubscribeReg>(entry: One<E>) {
@@ -386,14 +387,29 @@ export function pollVenterRequest<TOk = null>(
 }
 
 export function pokeRequest<E extends PokeReg>(entry: One<E>) {
-  return (json: PayloadOf<E>) => {
+  return (
+    json: PayloadOf<E>,
+    options?: { signal?: AbortSignal; sendOnce?: boolean }
+  ) => {
     assertGuard(entry);
+    const { signal, sendOnce } = options ?? {};
     const upgraded = venterUpgradeFor(entry);
     if (upgraded) {
       assertGuard(upgraded);
-      return sendVenterAction(upgraded, json).then(() => undefined);
+      return sendVenterAction(
+        upgraded,
+        json,
+        signal ? { requestOptions: { signal } } : undefined
+      ).then(() => undefined);
     }
-    return poke({ app: entry.agent, mark: entry.mark, json });
+    // Only the options given, so a plain poke sees the same object it did.
+    return poke({
+      app: entry.agent,
+      mark: entry.mark,
+      json,
+      ...(signal ? { signal } : {}),
+      ...(sendOnce ? { sendOnce } : {}),
+    });
   };
 }
 
@@ -413,7 +429,13 @@ export function trackedPokeRequest<E extends PokeReg, S extends SubscribeReg>(
     json: PayloadOf<E>,
     watchParams: Params<S['path']>,
     predicate: (event: R) => boolean,
-    ...config: [requestConfig?: { tag?: string; timeout?: number }]
+    ...config: [
+      requestConfig?: {
+        tag?: string;
+        timeout?: number;
+        redactPayload?: boolean;
+      },
+    ]
   ) => {
     assertGuard(entry);
     assertGuard(watch);
@@ -422,7 +444,12 @@ export function trackedPokeRequest<E extends PokeReg, S extends SubscribeReg>(
     // The host's answer says the action was accepted. Callers go on to read
     // what it changed, so they still wait for the event that carries it.
     return trackedPoke<T, R>(
-      { app: entry.agent, mark: entry.mark, json },
+      {
+        app: entry.agent,
+        mark: entry.mark,
+        json,
+        ...(config[0]?.redactPayload ? { redactPayload: true } : {}),
+      },
       { app: watch.agent, path: fillPath(watch, watchParams) },
       predicate,
       config[0],

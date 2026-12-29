@@ -152,7 +152,7 @@ const ListItemChatSubtitle = styled(ListItemSubtitle, {
 export const ListItemTimeText = styled(Text, {
   name: 'ListItemTimeText',
   numberOfLines: 1,
-  color: '$tertiaryText',
+  color: '$secondaryText',
   size: '$label/m',
   paddingBottom: '$xs',
 });

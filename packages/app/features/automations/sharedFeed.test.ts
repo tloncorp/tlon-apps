@@ -329,6 +329,46 @@ describe('createSharedFeed for a feed that sends nothing on subscribe', () => {
     expect(ship.close).not.toHaveBeenCalled();
   });
 
+  it('lets a read wait until the replacement of a replaced subscription has landed', async () => {
+    const ship = fakeShip();
+    const retain = feedOn(ship);
+    retain();
+    ship.attempts[0].resolve(3);
+    await vi.advanceTimersByTimeAsync(0);
+
+    let land!: () => void;
+    ship.attempts[0].onReplaced(
+      new Promise((resolve) => (land = () => resolve(() => {})))
+    );
+    let ready = false;
+    void retain.ready().then(() => {
+      ready = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ready).toBe(false);
+
+    land();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ready).toBe(true);
+  });
+
+  it('does not hold a read up when the replacement fails to land, and opens again', async () => {
+    const ship = fakeShip();
+    const retain = feedOn(ship);
+    retain();
+    ship.attempts[0].resolve(3);
+    await vi.advanceTimersByTimeAsync(0);
+    ship.attempts[0].onReplaced(Promise.reject(new Error('PUT failed')));
+    await expect(retain.ready()).resolves.toBeUndefined();
+    expect(ship.onGap).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(DELAYS[0]);
+    expect(ship.open).toHaveBeenCalledTimes(2);
+    ship.attempts[1].resolve(5);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ship.onGap).toHaveBeenCalledTimes(2);
+  });
+
   it('closes a replaced subscription once an update has named it', async () => {
     const ship = fakeShip();
     const release = feedOn(ship)();
@@ -339,6 +379,61 @@ describe('createSharedFeed for a feed that sends nothing on subscribe', () => {
     release();
     await vi.runAllTimersAsync();
     expect(ship.close).toHaveBeenCalledWith(8);
+  });
+
+  it('closes a quiet replaced subscription with what its landing handed over, and opens one again', async () => {
+    const ship = fakeShip();
+    const retain = feedOn(ship);
+    const release = retain();
+    ship.attempts[0].resolve(3);
+    await vi.advanceTimersByTimeAsync(0);
+    const closeReplacement = vi.fn();
+    ship.attempts[0].onReplaced(Promise.resolve(closeReplacement));
+    await vi.advanceTimersByTimeAsync(0);
+
+    release();
+    await vi.runAllTimersAsync();
+    expect(closeReplacement).toHaveBeenCalledTimes(1);
+    expect(ship.close).not.toHaveBeenCalled();
+
+    retain();
+    expect(ship.open).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes a replacement released before it landed once it lands', async () => {
+    const ship = fakeShip();
+    const release = feedOn(ship)();
+    ship.attempts[0].resolve(3);
+    await vi.advanceTimersByTimeAsync(0);
+    let land!: () => void;
+    const closeReplacement = vi.fn();
+    ship.attempts[0].onReplaced(
+      new Promise((resolve) => (land = () => resolve(closeReplacement)))
+    );
+
+    release();
+    await vi.runAllTimersAsync();
+    expect(closeReplacement).not.toHaveBeenCalled();
+    land();
+    await vi.runAllTimersAsync();
+    expect(closeReplacement).toHaveBeenCalledTimes(1);
+    expect(ship.close).not.toHaveBeenCalled();
+  });
+
+  it('closes a replacement an update has named by that id only', async () => {
+    const ship = fakeShip();
+    const release = feedOn(ship)();
+    ship.attempts[0].resolve(3);
+    await vi.advanceTimersByTimeAsync(0);
+    const closeReplacement = vi.fn();
+    ship.attempts[0].onReplaced(Promise.resolve(closeReplacement));
+    ship.attempts[0].onUpdate('set', 8);
+
+    release();
+    await vi.runAllTimersAsync();
+    expect(ship.close).toHaveBeenCalledTimes(1);
+    expect(ship.close).toHaveBeenCalledWith(8);
+    expect(closeReplacement).not.toHaveBeenCalled();
   });
 });
 

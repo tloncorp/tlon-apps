@@ -46,7 +46,10 @@ import {
 import { createBatchHandler, createHandler } from '../bufferedSubscription';
 import * as LocalCache from '../cachedData';
 import { addContacts, updateContactMetadata } from '../contactActions';
-import { updateChannelSections } from '../groupActions';
+import {
+  handleGroupTokenDeletion,
+  updateChannelSections,
+} from '../groupActions';
 import { verifyUserInviteLink } from '../inviteActions';
 import {
   discoverContacts,
@@ -61,7 +64,11 @@ import {
   recheckNotesNotebookJoined,
 } from '../notesActions';
 import { verifyPostDelivery } from '../postActions/verifyPostDelivery';
-import { clearPresenceState, handlePresenceEvent } from '../presence';
+import {
+  clearPresenceState,
+  getOptimisticThinkingCancelForReply,
+  handlePresenceEvent,
+} from '../presence';
 import { searchPreviewKey } from '../recentSearch';
 import {
   getClientGeneration,
@@ -1482,6 +1489,9 @@ export async function handleGroupUpdate(
         ctx
       );
       break;
+    case 'deleteGroupToken':
+      await handleGroupTokenDeletion(update.groupId, update.token, ctx);
+      break;
     case 'revokeGroupMemberInvites':
       await db.deleteGroupInvites(
         {
@@ -2195,7 +2205,7 @@ export const handleChannelsUpdate = async (
   updateLastActivityTime();
   switch (update.type) {
     case 'addPost':
-      await handleAddPost(update.post, undefined, ctx);
+      await handleAddPost(update.post, update.replyMeta, ctx);
       break;
     case 'updateWriters':
       await db.updateChannel(
@@ -2331,9 +2341,21 @@ export const handleChatUpdate = async (
         ctx
       );
       break;
-    case 'addPost':
-      await handleAddPost(update.post, update.replyMeta, ctx);
+    case 'addPost': {
+      const { post } = update;
+      const cancelThinking =
+        post.authorId === post.channelId
+          ? getOptimisticThinkingCancelForReply(post.channelId, post.sentAt)
+          : undefined;
+      // Replayed DM posts can look new when the bot's clock runs ahead.
+      const cached =
+        cancelThinking && (await db.getPost({ postId: post.id }, ctx));
+      await handleAddPost(post, update.replyMeta, ctx);
+      if (!cached) {
+        cancelThinking?.();
+      }
       break;
+    }
     case 'deletePost':
       recordThreadPostDeleted(update.postId);
       removeDmFromSearchPreview(update.channelId, update.postId);
@@ -2446,7 +2468,9 @@ export async function handleAddPost(
               },
               txCtx
             );
-            if (!cachedReply) {
+            // The host's reply summary is authoritative, so it applies to a
+            // reply already cached too: an edit, or a deletion's tombstone.
+            if (!cachedReply || replyMeta) {
               await perfTime('handleAddPost.addReplyToPost', () =>
                 db.addReplyToPost(
                   {

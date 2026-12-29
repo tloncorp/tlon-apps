@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { formatPhoneNumber, transformShipURL } from './string';
+import { formatPhoneNumber, splitTextUrls, transformShipURL } from './string';
 
 test('formats phone number without country code', () => {
   expect(formatPhoneNumber('5555555555')).toBe('(555) 555-5555');
@@ -58,4 +58,37 @@ test('if a ship url is an ip address without a port, it is returned as is', () =
 
 test('if a ship url is http://localhost, it is returned as is', () => {
   expect(transformShipURL('http://localhost')).toBe('http://localhost');
+});
+
+test.each([
+  ['"https://example.com/zod"', 'https://example.com/zod'],
+  ["'https://example.com/zod'", 'https://example.com/zod'],
+  ['“https://example.com/zod”', 'https://example.com/zod'],
+  ['<https://example.com/zod>', 'https://example.com/zod'],
+  ['(https://example.com/zod).', 'https://example.com/zod'],
+  ['[https://example.com/zod]', 'https://example.com/zod'],
+  ['at https://example.com/zod, and', 'https://example.com/zod'],
+  ['https://example.com/a?b=1&c=(2)#d', 'https://example.com/a?b=1&c=(2)#d'],
+  [
+    '(see https://en.wikipedia.org/wiki/Foo_(bar))',
+    'https://en.wikipedia.org/wiki/Foo_(bar)',
+  ],
+])('finds the URL in %s', (text, url) => {
+  const parts = splitTextUrls(text);
+  expect(parts).toHaveLength(3);
+  expect(parts[1]).toBe(url);
+  expect(parts.join('')).toBe(text);
+});
+
+test('splits text around each URL and leaves other text alone', () => {
+  expect(splitTextUrls('a https://b.co\nhttp://c.co/ d')).toEqual([
+    'a ',
+    'https://b.co',
+    '\n',
+    'http://c.co/',
+    ' d',
+  ]);
+  expect(splitTextUrls('example.com https://')).toEqual([
+    'example.com https://',
+  ]);
 });

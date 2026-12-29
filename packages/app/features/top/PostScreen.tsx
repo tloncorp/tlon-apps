@@ -18,8 +18,11 @@ import {
   AttachmentProvider,
   ChatOptionsProvider,
   PostScreenView,
+  ScreenHeader,
+  hasGroupChannelAccess,
   useCurrentUserId,
 } from '../../ui';
+import { ReadOnlyNotice } from '../../ui/components/Channel/ReadOnlyNotice';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Post'>;
 
@@ -27,9 +30,13 @@ export default function PostScreen(props: Props) {
   const { postId, channelId, authorId, selectedPostId } = props.route.params;
   const chatOptionsNavProps = useChatSettingsNavigation();
   const canUpload = store.useCanUpload();
-  const { data: post, isLoading } = store.usePostWithThreadUnreads({
+  const { data: cachedPost, isLoading } = store.usePostWithThreadUnreads({
     id: postId,
   });
+  // Search links can omit the channel. A channel-specific link must never
+  // open a different conversation that happens to have the same post ID.
+  const post =
+    !channelId || cachedPost?.channelId === channelId ? cachedPost : null;
 
   useEffect(() => {
     // if we don't already have the post in the DB, make sure we sync it
@@ -49,7 +56,7 @@ export default function PostScreen(props: Props) {
 
   return (
     <ChatOptionsProvider
-      initialChat={{ type: 'channel', id: channelId }}
+      initialChat={{ type: 'channel', id: post?.channelId ?? channelId }}
       {...chatOptionsNavProps}
     >
       <AttachmentProvider
@@ -60,7 +67,7 @@ export default function PostScreen(props: Props) {
         {post && (
           <PostScreenContent
             post={post}
-            channelId={channelId}
+            channelId={post.channelId}
             authorId={authorId}
             selectedPostId={selectedPostId}
           />
@@ -82,13 +89,19 @@ function PostScreenContent({
 }) {
   const postId = post.id;
   const navigation = useNavigation();
-  const { group, channel, negotiationStatus, editingPost, setEditingPost } =
-    store.useChannelContext({
-      channelId: channelId,
-      draftKey: store.draftKeyFor.thread({
-        parentPostId: postId,
-      }),
-    });
+  const {
+    group,
+    groupIsLoading,
+    channel,
+    negotiationStatus,
+    editingPost,
+    setEditingPost,
+  } = store.useChannelContext({
+    channelId: channelId,
+    draftKey: store.draftKeyFor.thread({
+      parentPostId: postId,
+    }),
+  });
 
   const {
     navigateToImage,
@@ -174,6 +187,21 @@ function PostScreenContent({
     // OR navigate back to Activity if we came from there
     navigateBackFromPost(channel!, postId);
   }, [channel, postId, navigation, navigateBackFromPost]);
+
+  if (channel?.groupId && !hasGroupChannelAccess(group, channel)) {
+    return (
+      <>
+        <ScreenHeader
+          title="Thread"
+          backAction={navigation.goBack}
+          borderBottom
+        />
+        {!groupIsLoading && (
+          <ReadOnlyNotice type={group ? 'no-longer-read' : 'group-deleted'} />
+        )}
+      </>
+    );
+  }
 
   return currentUserId && channel && post && !shouldHideDeletedPost ? (
     <PostScreenView

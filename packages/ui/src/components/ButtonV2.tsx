@@ -126,7 +126,8 @@ type ButtonColors = {
   foreground: ButtonColor;
 };
 
-function resolveColors(
+/** A button's colours for its intent and fill; for renderers that draw it themselves. */
+export function resolveColors(
   intent: ButtonIntent,
   fill: ButtonStyle,
   disabled: boolean
@@ -445,13 +446,13 @@ const ButtonImpl = React.forwardRef<
 
   const handlePress = React.useCallback(
     (e: ButtonPressEvent) => {
-      if (disabled) return;
+      if (!isInteractive) return;
       if (!disableHaptic) {
         triggerHaptic('baseButtonClick');
       }
       onPress?.(e);
     },
-    [disabled, disableHaptic, onPress]
+    [isInteractive, disableHaptic, onPress]
   );
 
   const leading = React.useMemo(
@@ -489,8 +490,12 @@ const ButtonImpl = React.forwardRef<
             ? 'small'
             : undefined
         }
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled: !isInteractive, busy: loading }}
         pointerEvents={isInteractive ? 'auto' : 'none'}
-        disabled={disabled}
+        disabled={!isInteractive}
         dimmed={disabled && fill !== 'solid'}
         shadow={shadow}
         glow={glow}

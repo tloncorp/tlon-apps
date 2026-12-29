@@ -3,9 +3,38 @@ import { describe, expect, it } from 'vitest';
 
 import {
   getGroupMemberCount,
+  hasGroupChannelAccess,
   groupChannelsBySection,
   pagedMembers,
 } from './groupUtils';
+
+it('only opens unrestricted previews before membership syncs', () => {
+  const group = {
+    id: '~bus/work',
+    hostUserId: '~bus',
+    currentUserIsHost: false,
+    currentUserIsMember: true,
+    channels: [],
+  } satisfies db.Group;
+  const preview = {
+    id: 'chat/~bus/general',
+    groupId: group.id,
+    type: 'chat',
+  } as const;
+  expect(hasGroupChannelAccess(group, preview)).toBe(true);
+  expect(
+    hasGroupChannelAccess(group, {
+      ...preview,
+      readerRoles: [{ channelId: preview.id, roleId: 'reader' }],
+    })
+  ).toBe(false);
+  expect(
+    hasGroupChannelAccess(group, { ...preview, currentUserIsMember: false })
+  ).toBe(false);
+  expect(
+    hasGroupChannelAccess({ ...group, currentUserIsMember: false }, preview)
+  ).toBe(false);
+});
 
 it('orders joined channels by section, keeping ties stable and ungrouped channels separate', () => {
   const channels = ['a', 'b', 'c', 'd'].map((id) => ({

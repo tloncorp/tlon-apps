@@ -4,6 +4,21 @@
   color-scheme: light dark;
 }
 
+/* Keep focus visible inside clipped cards and scroll containers. */
+[tabindex]:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--primaryText, currentColor);
+  outline-offset: -2px;
+}
+
+/* Touch devices have no hover path to the message menu. */
+@media (hover: hover) and (pointer: fine) {
+  .post-actions-resting:not(:focus-within) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
 @supports selector(::-webkit-scrollbar) {
   ::-webkit-scrollbar {
     width: 8px;

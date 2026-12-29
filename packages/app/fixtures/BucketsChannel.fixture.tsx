@@ -53,7 +53,7 @@ const searchRevealFiles = Array.from({ length: 48 }, (_, index) =>
 
 // A self-contained page, as an export or a generated report would be. Where
 // the preview runs scripts the count reads "3"; "three" means they were
-// held: on web until Enable is pressed, and always under Electron.
+// held: on web until Enable is pressed, and always in the desktop app.
 const launchRecapHtml = `<!doctype html>
 <html lang="en">
   <head>
@@ -216,6 +216,50 @@ const sampleUploadQueue: BucketItem[] = [
     uploadError: 'Connection lost',
     uploadSize: 8.1 * 1024 * 1024,
     uploadState: 'failed',
+  },
+  {
+    ...file(
+      'upload-map',
+      'field-map.jpg',
+      '~zod',
+      'Interrupted',
+      '3 MB',
+      'image/jpeg'
+    ),
+    uploadState: 'interrupted',
+  },
+  {
+    ...file(
+      'upload-brochure',
+      'brochure.pdf',
+      '~zod',
+      'Canceling',
+      '8 MB',
+      'application/pdf'
+    ),
+    uploadState: 'canceling',
+  },
+  {
+    ...file(
+      'upload-audio',
+      'interview.mp3',
+      '~zod',
+      'Cleanup pending',
+      '5 MB',
+      'audio/mpeg'
+    ),
+    uploadState: 'cleanup-pending',
+  },
+  {
+    ...file(
+      'upload-summary',
+      'summary.pdf',
+      '~zod',
+      'Finishing',
+      '1 MB',
+      'application/pdf'
+    ),
+    uploadState: 'confirming',
   },
 ];
 

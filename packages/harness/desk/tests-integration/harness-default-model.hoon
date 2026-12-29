@@ -309,12 +309,27 @@
   ;<  ~  bind:m  (ex-equal !>(system.config.view) !>('Session system.'))
   (ex-equal !>(tools.config.view) !>(`(list tool-grant:h)`~[%web]))
 ::
+++  choose-listed
+  |=  arg=@t
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  sent=(list card)  bind:m  (do-send (cat 3 '/model ' arg))
+  =/  request
+    %+  snag  0
+    %+  murn  sent
+    |=  c=card
+    ^-  (unit http-card:renew)
+    ?.  ?=([%pass [%models %direct %fixture @ %openrouter @ ~] %arvo %i %request *] c)  ~
+    `c
+  =/  catalog  (reply '{"data":[{"id":"chosen"},{"id":"vendor/model"}]}')
+  (do-arvo wire.request [%iris %http-response catalog])
+::
 ++  test-model-command-pins-and-a-later-default-change-does-not-move-it
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (setup (fixture following))
-  ;<  *  bind:m  (do-send '/model chosen')
+  ;<  *  bind:m  (choose-listed 'chosen')
   ;<  log=(list event:h)  bind:m  get-log
   ;<  *  bind:m  set-defaults
   ;<  [primary=http-card:renew backup=http-card:renew]  bind:m  turn-and-fallback
@@ -1489,7 +1504,7 @@
   ;<  log=(list event:h)  bind:m  get-log
   ;<  defaulted=http-card:renew  bind:m  (first-request 'Reply with hello')
   ;<  *  bind:m  (ends defaulted)
-  ;<  *  bind:m  (do-send '/model chosen')
+  ;<  *  bind:m  (choose-listed 'chosen')
   ;<  chosen=http-card:renew  bind:m  (first-request 'Again')
   ;<  *  bind:m  (ends chosen)
   ;<  *  bind:m  (do-rpc 1 'harness/session/use-default-model' '{"sessionId":"fixture"}')
@@ -1512,7 +1527,7 @@
   =/  saved  (fixture following)
   =.  zdr.defaults.saved  &
   ;<  ~  bind:m  (setup saved)
-  ;<  *  bind:m  (do-send '/model chosen')
+  ;<  *  bind:m  (choose-listed 'chosen')
   ;<  *  bind:m  (with-zdr |)
   ;<  sent=http-card:renew  bind:m  (first-request 'Reply with hello')
   ;<  after=?  bind:m  own-zdr
@@ -1559,7 +1574,7 @@
   ;<  ~  bind:m  (setup (fixture own(zdr &)))
   ;<  read=(list card)  bind:m  (do-rpc 1 'harness/session/config' '{"sessionId":"fixture"}')
   =/  record  (result read)
-  ;<  *  bind:m  (do-send '/model chosen')
+  ;<  *  bind:m  (choose-listed 'chosen')
   ;<  chosen=view:h  bind:m  (get-head 'fixture')
   ;<  *  bind:m  (do-rpc 2 'harness/session/configure' (configure-params record))
   ;<  restored=view:h  bind:m  (get-head 'fixture')

@@ -19,6 +19,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { View, useTheme } from 'tamagui';
 
 import { useIsDarkMode } from '../../hooks/useDarkMode';
+import {
+  desktopMenuPosition,
+  showDesktopMenu,
+} from '../../platform/desktopMenu';
 import type { HoldMenuProps } from './HoldMenu.types';
 
 export type { HoldMenuItem } from './HoldMenu.types';
@@ -106,13 +110,21 @@ export function HoldMenu({
       return;
     }
     const element = anchorRef.current as unknown as HTMLElement | null;
-    const handleContextMenu = (event: MouseEvent) => {
+    const handleContextMenu = async (event: MouseEvent) => {
       event.preventDefault();
+      const position = desktopMenuPosition(event);
+      if (position) {
+        const actions = items.map(({ title, onPress }) => ({
+          title,
+          action: onPress,
+        }));
+        if (await showDesktopMenu(position, [{ actions }])) return;
+      }
       open();
     };
     element?.addEventListener('contextmenu', handleContextMenu);
     return () => element?.removeEventListener('contextmenu', handleContextMenu);
-  }, [hasItems, open]);
+  }, [hasItems, items, open]);
 
   // iOS can't present what an item opens until the menu is gone.
   const runAfterClose = useCallback(() => {

@@ -3,11 +3,14 @@ import { usePostWithRelations } from '@tloncorp/shared/store';
 import { Button, Pressable, Text, useIsWindowNarrow } from '@tloncorp/ui';
 import { useCallback, useState } from 'react';
 import { Platform } from 'react-native';
-import { XStack } from 'tamagui';
+import { View, XStack, isWeb } from 'tamagui';
 
 import { getPostImageViewerId } from '../../../utils/mediaViewer';
 import type { MinimalRenderItemProps } from '../../contexts/componentsKits/componentsKits';
-import { HoverMessageActions } from '../ChatMessage/ChatMessageActions/HoverMessageActions';
+import {
+  HoverMessageActions,
+  useMessageMenu,
+} from '../ChatMessage/ChatMessageActions/HoverMessageActions';
 import { ReactionsDisplay } from '../ChatMessage/ReactionsDisplay';
 import { ViewReactionsSheet } from '../ChatMessage/ViewReactionsSheet';
 import { createContentRenderer } from '../PostContent/ContentRenderer';
@@ -28,6 +31,8 @@ export function NotebookPost({
   post,
   onPress,
   onPressEdit,
+  onShowEmojiPicker,
+  setViewReactionsPost,
   onLongPress,
   onPressRetry,
   showReplies = true,
@@ -43,7 +48,9 @@ export function NotebookPost({
   size?: '$l' | '$s' | '$xs';
   hideOverflowMenu?: boolean;
 }) {
-  const [isPopoverOpen, setIsPopoverOpen] = useState(false);
+  const { menu, setMenu, onContextMenu } = useMessageMenu(
+    !hideOverflowMenu && !!onLongPress && post.type !== 'notice'
+  );
   const [isHovered, setIsHovered] = useState(false);
   const isWindowNarrow = useIsWindowNarrow();
 
@@ -86,14 +93,6 @@ export function NotebookPost({
     setIsHovered(false);
   }, []);
 
-  const handleOverflowPress = useCallback(
-    (e: { stopPropagation: () => void }) => {
-      // Stop propagation to prevent parent onPress from firing
-      e.stopPropagation();
-    },
-    []
-  );
-
   return (
     <PostModeration post={post} disableBypassHiddenContent>
       {(moderation) => {
@@ -117,6 +116,7 @@ export function NotebookPost({
             alignSelf="center"
             flex={1}
             testID="Post"
+            onContextMenu={onContextMenu}
             disabled={viewMode === 'activity'}
           >
             <NotebookPostContentContainer size={size}>
@@ -141,27 +141,28 @@ export function NotebookPost({
                   </XStack>
                 </Pressable>
               ) : null}
-              {!hideOverflowMenu && (isPopoverOpen || isHovered) && (
-                <Pressable
-                  position="absolute"
-                  zIndex={1000}
-                  top={12}
-                  right={12}
-                  onPress={handleOverflowPress}
-                >
+              {isWeb && !hideOverflowMenu && (
+                <View position="absolute" zIndex={1000} top={12} right={12}>
                   <HoverMessageActions
+                    hovered={isHovered}
+                    label="Post actions"
                     post={post}
                     onDismiss={() => {
-                      setIsPopoverOpen(false);
+                      setMenu(false);
                       setIsHovered(false);
                     }}
-                    open={isPopoverOpen}
-                    onOpenChange={setIsPopoverOpen}
+                    open={menu}
+                    onOpenChange={setMenu}
                     onEdit={handleEditPostPressed}
                     onReply={handlePress}
+                    onViewReactions={setViewReactionsPost}
+                    onShowEmojiPicker={
+                      onShowEmojiPicker && (() => onShowEmojiPicker(post))
+                    }
                     trigger={
                       <Button
                         icon="Overflow"
+                        accessibilityLabel="Post actions"
                         fill="ghost"
                         type="secondary"
                         size="small"
@@ -172,7 +173,7 @@ export function NotebookPost({
                       />
                     }
                   />
-                </Pressable>
+                </View>
               )}
             </NotebookPostContentContainer>
           </NotebookPostFramePressable>

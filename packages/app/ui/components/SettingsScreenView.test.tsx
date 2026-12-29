@@ -1,3 +1,4 @@
+import { mockIPC } from '@tauri-apps/api/mocks';
 import { act, create } from 'react-test-renderer';
 import type { ReactTestRenderer } from 'react-test-renderer';
 import { describe, expect, it, vi } from 'vitest';
@@ -53,6 +54,31 @@ const findSection = (tree: ReactTestRenderer, key: string) =>
 
 const botLinkRows = (tree: ReactTestRenderer): Row[] =>
   findSection(tree, 'bot-link')?.rows ?? [];
+
+it('offers logout only in the desktop shell on web and waits for confirmation', async () => {
+  const onLogoutPressed = vi.fn();
+  const browser = await render({ onLogoutPressed });
+  expect(findSection(browser, 'logout')).toBeUndefined();
+
+  vi.stubGlobal('isTauri', true);
+  vi.stubGlobal('window', {});
+  try {
+    const dialog = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    mockIPC(dialog);
+    const desktop = await render({ onLogoutPressed });
+    const press = findSection(desktop, 'logout')!.rows[0].onPress!;
+    await act(async () => press());
+    expect(dialog.mock.calls[0][0]).toBe('confirm_dialog');
+    expect(onLogoutPressed).not.toHaveBeenCalled();
+    await act(async () => press());
+    expect(onLogoutPressed).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 describe('SettingsScreenView prompt files row', () => {
   it('follows Scheduled tasks where the bot card is not shown', async () => {

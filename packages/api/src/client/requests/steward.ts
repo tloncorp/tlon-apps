@@ -83,14 +83,14 @@ export const steward = {
     kind: 'scry',
     agent: 'steward',
     path: '/v1/commands',
-    since: '12.6.0',
+    since: '12.7.0',
     guardedBy: 'deskSupportsBotCommands',
   },
   commandsFeed: {
     kind: 'subscribe',
     agent: 'steward',
     path: '/v1/commands/lists',
-    since: '12.6.0',
+    since: '12.7.0',
     guardedBy: 'deskSupportsBotCommands',
   },
   // Every bot's default and pinned models the owner's ship holds, the local
@@ -101,28 +101,45 @@ export const steward = {
     kind: 'scry',
     agent: 'steward',
     path: '/v1/models',
-    since: '12.6.0',
+    since: '12.7.0',
     guardedBy: 'deskSupportsBotModels',
   },
   modelsFeed: {
     kind: 'subscribe',
     agent: 'steward',
     path: '/v1/models/entries',
-    since: '12.6.0',
+    since: '12.7.0',
     guardedBy: 'deskSupportsBotModels',
   },
   modelsRequest: {
     kind: 'subscribe',
     agent: 'steward',
     path: '/v1/models/request/{bot}/{requestId}',
-    since: '12.6.0',
+    since: '12.7.0',
     guardedBy: 'deskSupportsBotModels',
   },
   modelsAction: {
     kind: 'poke',
     agent: 'steward',
     mark: 'steward-models-action-1',
-    since: '12.6.0',
+    since: '12.7.0',
+    guardedBy: 'deskSupportsBotModels',
+  },
+  // What one of a bot's conversations can be switched to, read from the bot
+  // through the owner's ship: one answer, then the path is closed. `address`
+  // and `provider` are single segments, written as (scot %t).
+  modelsCatalogProviders: {
+    kind: 'subscribe',
+    agent: 'steward',
+    path: '/v1/models/catalog/{bot}/{requestId}/providers/{address}',
+    since: '12.7.0',
+    guardedBy: 'deskSupportsBotModels',
+  },
+  modelsCatalogListing: {
+    kind: 'subscribe',
+    agent: 'steward',
+    path: '/v1/models/catalog/{bot}/{requestId}/models/{provider}/{address}',
+    since: '12.7.0',
     guardedBy: 'deskSupportsBotModels',
   },
   lensFeed: {

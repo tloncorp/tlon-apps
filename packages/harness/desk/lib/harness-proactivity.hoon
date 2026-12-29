@@ -4,7 +4,17 @@
 /-  pv=harness-proactivity, work=harness-workspace
 /+  text=harness-text, tz=harness-timezone, reminder=harness-reminder,
     automation=harness-tlon-automation
+/*  reviewer  %txt  /prompts/proactivity/txt
 |%
+++  default-wording  (of-wain:format reviewer)
+++  reviewer-wording
+  |=  st=state:pv
+  ^-  @t
+  ?~(wording.st default-wording u.wording.st)
+++  live
+  |=  st=state:pv
+  ^-  ?
+  &(on.st !=(`'' wording.st))
 +$  fact  [name=@t body=@t at=@da]
 +$  send  [id=@uv body=@t]
 +$  task-item  [id=@t =task:work =origin:pv]
@@ -150,8 +160,8 @@
         '\0aTime zone: '
         (fall zone 'not set, so no review runs. Tell me here where you are.')
         '\0aReviewer wording: '
-        ?:  =('' wording.st)  'not installed, so no review runs'
-        (cat 3 'installed, ' (scot %uv (sham wording.st)))
+        ?:  =(`'' wording.st)  'not installed, so no review runs'
+        (cat 3 'installed, ' (scot %uv (sham (reviewer-wording st))))
         '\0aYour preferences: '
         ?:  =('' preferences.st)
           'none. Tell me here what to bring you, what never to raise and when.'

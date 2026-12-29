@@ -847,7 +847,11 @@ omits the breakdown when a reload interrupts the clocks.
 
 Compactions emit
 `harness.compaction.completed` with `reason`, `before_tokens`, `after_tokens`,
-`duration_ms`, and token usage. `%harness-tlon` emits
+`duration_ms`, and token usage. The reason is `manual` for a `/compact`
+command, `size_recovery` after a provider size rejection in the same turn,
+and `threshold` otherwise.
+
+`%harness-tlon` emits
 `harness.approval.requested`, `harness.approval.resolved`,
 `harness.input.refused`, and `harness.adapter.rejected` (for refused Steward,
 schedule-feed, refusal-notice, and publication acks), and both `%harness` and

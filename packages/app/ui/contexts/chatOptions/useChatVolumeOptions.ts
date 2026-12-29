@@ -16,12 +16,10 @@ import { useChatOptions } from './useChatOptions';
 export function useChatVolumeOptions() {
   const { updateVolume, group, channel } = useChatOptions();
 
-  const { data: currentChannelVolume } = store.useChannelVolumeLevel(
-    channel?.id ?? ''
-  );
-  const { data: currentGroupVolume } = store.useGroupVolumeLevel(
-    group?.id ?? ''
-  );
+  const { data: currentChannelVolume, isLoading: channelLoading } =
+    store.useChannelVolumeLevel(channel?.id ?? '');
+  const { data: currentGroupVolume, isLoading: groupLoading } =
+    store.useGroupVolumeLevel(group?.id ?? '');
   const baseVolume = store.useBaseVolumeLevel();
   const rawLevel = channel?.id ? currentChannelVolume : currentGroupVolume;
 
@@ -53,5 +51,10 @@ export function useChatVolumeOptions() {
     [currentLevel, isInheriting, rawLevel, updateVolume]
   );
 
-  return { currentLevel, options, updateVolume: setVolume };
+  return {
+    currentLevel,
+    options,
+    updateVolume: setVolume,
+    isLoading: channel?.id ? channelLoading : groupLoading,
+  };
 }

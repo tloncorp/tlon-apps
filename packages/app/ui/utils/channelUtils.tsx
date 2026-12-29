@@ -325,6 +325,13 @@ export function useCanRead(channel: db.Channel, userId: string): boolean {
   return canRead;
 }
 
+/** A channel's icon in a list of its workspace's channels. */
+export function getChannelRowIcon(channel: db.Channel): IconType {
+  return channel.type === 'chat' && channel.readerRoles?.length
+    ? 'Lock'
+    : getChannelTypeIcon(channel.type);
+}
+
 export function getChannelTypeIcon(type: db.Channel['type']): IconType {
   switch (type) {
     case 'dm':

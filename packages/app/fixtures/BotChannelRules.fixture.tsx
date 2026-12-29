@@ -1,5 +1,8 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import type { TlawnChannelGroups } from '@tloncorp/api';
+import type {
+  TlawnChannelGroups,
+  TlawnHarnessPermissions,
+} from '@tloncorp/api';
 import { queryClient } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
@@ -7,6 +10,7 @@ import { PropsWithChildren, useEffect, useState } from 'react';
 import { useFixtureSelect } from 'react-cosmos/client';
 import { View, useWindowDimensions } from 'react-native';
 
+import { ShipProvider } from '../contexts/ship';
 import { BotChannelRuleSettingsScreen } from '../features/settings/BotChannelRuleSettingsScreen';
 import { BotChannelRulesScreen } from '../features/settings/BotChannelRulesScreen';
 import {
@@ -27,7 +31,7 @@ const userChannels: TlawnChannelGroups = {
   [USER]: {
     lounge: {
       title: 'Lounge',
-      channels: { general: 'General', random: 'Random' },
+      channels: { general: 'General', random: 'Random', quiet: 'Quiet' },
     },
     garden: { title: 'Garden', channels: { plots: 'Plots', seeds: 'Seeds' } },
     studio: { title: 'Studio', channels: { sketches: 'Sketches' } },
@@ -51,10 +55,33 @@ const config = normalizeTlonbotConfig({
   },
 });
 
-function seedBotQueries() {
+function seedBotQueries(harness: boolean) {
+  queryClient.setQueryData<TlawnHarnessPermissions | null>(
+    ['tlonbot', 'channel-policy', SHIP],
+    harness
+      ? {
+          enabled: true,
+          response: 'mentions',
+          channels: [
+            { channel: 'chat/~zod/general', response: 'all', everyone: true },
+            { channel: 'chat/~zod/quiet', response: 'off', everyone: false },
+            {
+              channel: 'chat/~zod/plots',
+              response: 'mentions',
+              everyone: false,
+            },
+            {
+              channel: 'chat/~zod/seeds',
+              response: 'mentions',
+              everyone: true,
+            },
+          ],
+        }
+      : null
+  );
   queryClient.setQueryData(['tlonbot', 'ready', SHIP], true);
   queryClient.setQueryData(
-    ['tlonbot', 'provider-config', ''],
+    ['tlonbot', 'provider-config', '', SHIP],
     normalizeProviderConfig({})
   );
   queryClient.setQueryData(['tlonbot', 'settings', SHIP], config);
@@ -125,8 +152,9 @@ async function seedRoster(kicked: boolean) {
 
 function SeededBot({
   kicked,
+  harness,
   children,
-}: PropsWithChildren<{ kicked: boolean }>) {
+}: PropsWithChildren<{ kicked: boolean; harness: boolean }>) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -134,7 +162,7 @@ function SeededBot({
     const previousSession = store.getSession();
     window.our = USER;
     store.updateSession({ startTime: SESSION_START });
-    seedBotQueries();
+    seedBotQueries(harness);
     seedRoster(kicked).then(() => setReady(true));
     return () => {
       window.our = previousCurrentUserId;
@@ -144,14 +172,26 @@ function SeededBot({
         store.updateSession(null);
       }
     };
-  }, [kicked]);
+  }, [kicked, harness]);
 
-  return ready ? <>{children}</> : null;
+  // Native reads the current user from ShipProvider, web from window.our.
+  return ready ? (
+    <ShipProvider
+      initialShipInfo={{
+        authType: 'self',
+        ship: SHIP,
+        shipUrl: 'http://127.0.0.1',
+        authCookie: undefined,
+      }}
+    >
+      {children}
+    </ShipProvider>
+  ) : null;
 }
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-function BotChannelRulesFixture() {
+function BotChannelRulesFixture({ harness = false }: { harness?: boolean }) {
   const [scenario] = useFixtureSelect('bot membership', {
     options: ['kicked from Garden', 'member of Garden'],
   });
@@ -161,7 +201,7 @@ function BotChannelRulesFixture() {
 
   return (
     <FixtureWrapper fillWidth fillHeight>
-      <SeededBot kicked={scenario === 'kicked from Garden'}>
+      <SeededBot harness={harness} kicked={scenario === 'kicked from Garden'}>
         <View style={{ height }}>
           <Stack.Navigator screenOptions={{ headerShown: false }}>
             <Stack.Screen
@@ -181,4 +221,5 @@ function BotChannelRulesFixture() {
 
 export default {
   'Channel rules': <BotChannelRulesFixture />,
+  'Harness defaults': <BotChannelRulesFixture harness />,
 };

@@ -16,7 +16,7 @@ afterEach(() => {
 
 test('a stored version decides the bot models until one is fetched', async () => {
   vi.spyOn(db.appInfo, 'getValue').mockResolvedValue({
-    groupsVersion: '12.6.0',
+    groupsVersion: '12.7.0',
     groupsHash: '',
     groupsSyncNode: '',
   });
@@ -29,7 +29,7 @@ test('a stored version decides the bot models until one is fetched', async () =>
 test('the version fetched now decides them', async () => {
   vi.mocked(scry).mockImplementation(async ({ app }) =>
     app === 'docket'
-      ? { initial: { groups: { version: '12.6.0', hash: '' } } }
+      ? { initial: { groups: { version: '12.7.0', hash: '' } } }
       : null
   );
 

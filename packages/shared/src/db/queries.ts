@@ -63,11 +63,14 @@ import {
   noteChangeFromEvent,
 } from '../logic/workspaceActivity';
 import * as domain from '../domain';
-import { reduceUrls } from '../errorReporting';
 import { appendContactIdToReplies, noteTimestampMs } from '../logic';
 import { perfTime } from '../perfLog';
 import { omit } from '../utils/omit';
-import { canReadCachedChannel, canReadGroupChannel } from './channelAccess';
+import {
+  canReadCachedChannel,
+  canReadGroupChannel,
+  hasNoChannelReaders,
+} from './channelAccess';
 import { processBatchOperation } from './dbUtils';
 import { createDmChannelsForNewContacts } from './modelBuilders';
 import {
@@ -469,6 +472,43 @@ export const getUnjoinedGroupChannels = createReadQuery(
     });
   },
   channelJoinTables
+);
+
+// A missing channel may be a public preview or a workspace we left. Only
+// the ship can resolve that case. Don't trust an orphaned post in SQLite.
+export const getChannelReferenceAccess = createReadQuery(
+  'getChannelReferenceAccess',
+  async (channelId: string, ctx: QueryCtx) => {
+    const user = getCurrentUserId();
+    const [channel] = await ctx.db
+      .select({
+        member: $groups.currentUserIsMember,
+        privacy: $groups.privacy,
+        banned: $groupMemberBans.contactId,
+        readable: sql<boolean>`${canReadCachedChannel(ctx.db, user)}`.mapWith(
+          Boolean
+        ),
+        open: sql<boolean>`${hasNoChannelReaders(ctx.db)}`.mapWith(Boolean),
+      })
+      .from($channels)
+      .innerJoin($groups, eq($groups.id, $channels.groupId))
+      .leftJoin(
+        $groupMemberBans,
+        and(
+          eq($groupMemberBans.groupId, $groups.id),
+          eq($groupMemberBans.contactId, user)
+        )
+      )
+      .where(eq($channels.id, channelId));
+    if (!channel) return null;
+    if (channel.banned) return false;
+    // Removing a member can leave old roles cached. Nonmembers only have
+    // access to unrestricted channels in public workspaces.
+    return channel.member
+      ? channel.readable
+      : channel.privacy === 'public' && channel.open;
+  },
+  [...channelJoinTables, 'groupMemberBans']
 );
 
 export const getChannelJoinState = createReadQuery(
@@ -1851,6 +1891,13 @@ const chatChannelFields = sql.join(
   sql`, `
 );
 
+function memberGroupIds(db: QueryCtx['db']) {
+  return db
+    .select({ id: $groups.id })
+    .from($groups)
+    .where(eq($groups.currentUserIsMember, true));
+}
+
 function prepareChatQueries(db: QueryCtx['db'], user: string) {
   const groups = db.query.groups
     .findMany({
@@ -1879,7 +1926,13 @@ function prepareChatQueries(db: QueryCtx['db'], user: string) {
     .prepare();
   const query = db.query.channels.findMany({
     ...chatChannelSelection,
-    where: canReadCachedChannel(db, user),
+    where: and(
+      or(
+        isNull($channels.groupId),
+        inArray($channels.groupId, memberGroupIds(db))
+      ),
+      canReadCachedChannel(db, user)
+    ),
   });
   const channels = query.prepare();
   if (!(channels instanceof RemotePreparedQuery)) {
@@ -2075,23 +2128,13 @@ export const insertMembers = createWriteQuery(
     for (let i = 0; i < params.members.length; i += batchSize) {
       const batch = params.members.slice(i, i + batchSize);
       if (!batch.length) continue;
-      try {
-        await ctx.db
-          .insert($chatMembers)
-          .values(batch)
-          .onConflictDoUpdate({
-            target: [$chatMembers.chatId, $chatMembers.contactId],
-            set: conflictUpdateSetAll($chatMembers),
-          });
-      } catch (e) {
-        logger.trackEvent(domain.AnalyticsEvent.ErrorDatabaseQuery, {
-          context: 'failed to insert chat members batch',
-          count: batch.length,
-          // No stack: this event is PostHog-only, so it never passes through
-          // the Sentry scrubber, and a raw stack can carry ship origins.
-          errorMessage: reduceUrls(e instanceof Error ? e.message : String(e)),
+      await ctx.db
+        .insert($chatMembers)
+        .values(batch)
+        .onConflictDoUpdate({
+          target: [$chatMembers.chatId, $chatMembers.contactId],
+          set: conflictUpdateSetAll($chatMembers),
         });
-      }
     }
   },
   ({ members }) => (members.length ? ['groups', 'chatMembers'] : [])
@@ -2828,70 +2871,119 @@ export const restoreBucket = createWriteQuery(
   ['buckets', 'bucketEntries', 'bucketUploads']
 );
 
-export const upsertBucketUpload = createWriteQuery(
-  'upsertBucketUpload',
-  async (upload: typeof $bucketUploads.$inferInsert, ctx: QueryCtx) => {
-    await ctx.db
-      .insert($bucketUploads)
-      .values(upload)
-      .onConflictDoUpdate({ target: $bucketUploads.id, set: upload });
-  },
-  ['bucketUploads']
+export type BucketUpload = typeof $bucketUploads.$inferSelect;
+
+export const upsertBucketUploads = createWriteQuery(
+  'upsertBucketUploads',
+  async (rows: (typeof $bucketUploads.$inferInsert)[], ctx: QueryCtx) =>
+    batchAction(
+      rows,
+      async (batch) => {
+        await ctx.db
+          .insert($bucketUploads)
+          .values(batch)
+          .onConflictDoUpdate({
+            target: $bucketUploads.id,
+            set: conflictUpdateSetAll($bucketUploads),
+          });
+      },
+      50
+    ),
+  (rows) => (rows.length ? ['bucketUploads'] : [])
 );
 
+// Match the manifest's compound key. Reading a whole Bucket per job makes
+// restarting a large batch quadratic.
+export const isBucketEntryReady = createReadQuery(
+  'isBucketEntryReady',
+  async (
+    { channelId, entryId }: { channelId: string; entryId: number },
+    ctx: QueryCtx
+  ) => {
+    const entry = await ctx.db.query.bucketEntries.findFirst({
+      columns: { status: true },
+      where: and(
+        eq($bucketEntries.channelId, channelId),
+        eq($bucketEntries.entryId, entryId)
+      ),
+    });
+    return entry?.status === 'ready';
+  },
+  ['bucketEntries']
+);
+
+// Test and transition together. A stale Retry, a progress callback, or a
+// delayed host answer must not revive a canceled or completed upload.
 export const updateBucketUpload = createWriteQuery(
   'updateBucketUpload',
   async (
     {
       id,
+      from,
       ...patch
-    }: { id: string } & Partial<typeof $bucketUploads.$inferInsert>,
+    }: { id: string; from?: BucketUpload['state'] } & Partial<
+      typeof $bucketUploads.$inferInsert
+    >,
     ctx: QueryCtx
-  ) => {
-    await ctx.db
+  ): Promise<BucketUpload | undefined> => {
+    const [changed] = await ctx.db
       .update($bucketUploads)
       .set(patch)
-      .where(eq($bucketUploads.id, id));
+      .where(
+        and(eq($bucketUploads.id, id), from && eq($bucketUploads.state, from))
+      )
+      .returning();
+    return changed;
   },
-  ['bucketUploads']
+  (_, changed) => (changed ? ['bucketUploads'] : [])
 );
 
-export const deleteBucketUpload = createWriteQuery(
-  'deleteBucketUpload',
-  async (id: string, ctx: QueryCtx) => {
-    await ctx.db.delete($bucketUploads).where(eq($bucketUploads.id, id));
-  },
-  ['bucketUploads']
+export const deleteBucketUploads = createWriteQuery(
+  'deleteBucketUploads',
+  async (ids: string[], ctx: QueryCtx) =>
+    batchAction(ids, async (batch) => {
+      await ctx.db
+        .delete($bucketUploads)
+        .where(inArray($bucketUploads.id, batch));
+    }),
+  (ids) => (ids.length ? ['bucketUploads'] : [])
 );
 
 /**
- * Delete the given upload rows that are still failed, and return them.
- *
- * Checked and deleted in one statement, so a row retried in the meantime is
- * not swept up with the failures. One write, so dismissing a thousand
- * failures invalidates the readers once rather than a thousand times.
- * Chunked to stay under SQLite's bound-parameter limit.
+ * Dismiss only the failures selected, still failed when the write runs.
+ * Rows with work outstanding *are* the cleanup record. A crash between this
+ * write and the first host call must leave their identifiers intact.
  */
-export const deleteFailedBucketUploads = createWriteQuery(
-  'deleteFailedBucketUploads',
+export const dismissFailedBucketUploads = createWriteQuery(
+  'dismissFailedBucketUploads',
   async (ids: string[], ctx: QueryCtx) => {
-    const deleted: (typeof $bucketUploads.$inferSelect)[] = [];
-    for (let i = 0; i < ids.length; i += 500) {
-      deleted.push(
+    const targets: BucketUpload[] = [];
+    await batchAction(ids, async (batch) => {
+      const selected = and(
+        inArray($bucketUploads.id, batch),
+        eq($bucketUploads.state, 'failed')
+      );
+      targets.push(
         ...(await ctx.db
           .delete($bucketUploads)
           .where(
             and(
-              inArray($bucketUploads.id, ids.slice(i, i + 500)),
-              eq($bucketUploads.state, 'failed')
+              selected,
+              isNull($bucketUploads.sessionId),
+              isNull($bucketUploads.openRequestId)
             )
           )
+          .returning()),
+        ...(await ctx.db
+          .update($bucketUploads)
+          .set({ state: 'canceling', error: null })
+          .where(selected)
           .returning())
       );
-    }
-    return deleted;
+    });
+    return targets;
   },
-  ['bucketUploads']
+  (_, targets) => (targets.length ? ['bucketUploads'] : [])
 );
 
 export const getBucketUploads = createReadQuery(
@@ -2905,13 +2997,7 @@ export const getBucketUploads = createReadQuery(
   ['bucketUploads']
 );
 
-/**
- * Every upload row, whichever Bucket it belongs to.
- *
- * Read once at startup: a row with no transfer behind it is one this process
- * did not start, so its bytes are unreachable and its host session wants
- * cancelling.
- */
+/** Recovery runs across all Buckets, including ones without a mounted pane. */
 export const getAllBucketUploads = createReadQuery(
   'getAllBucketUploads',
   async (_: undefined, ctx: QueryCtx) => {
@@ -3094,13 +3180,19 @@ export const getChannelHasBotPost = createReadQuery(
   ['posts']
 );
 
+type ThreadQuery = { channelId: string; parentId: string };
+
+function repliesInThread({ channelId, parentId }: ThreadQuery) {
+  return and(eq($posts.parentId, parentId), eq($posts.channelId, channelId));
+}
+
 // Content-free, unjoined read for thread sync diagnostics. This reads SQLite
 // directly so it can detect a stale React Query result without refreshing it.
 export const getThreadPostDiagnostics = createReadQuery(
   'getThreadPostDiagnostics',
-  ({ parentId }: { parentId: string }, ctx: QueryCtx) =>
+  (thread: ThreadQuery, ctx: QueryCtx) =>
     ctx.db.query.posts.findMany({
-      where: eq($posts.parentId, parentId),
+      where: repliesInThread(thread),
       columns: { id: true, isDeleted: true, deliveryStatus: true },
     }),
   ['posts']
@@ -3108,9 +3200,9 @@ export const getThreadPostDiagnostics = createReadQuery(
 
 export const getThreadPosts = createReadQuery(
   'getThreadPosts',
-  ({ parentId }: { parentId: string }, ctx: QueryCtx) => {
+  (thread: ThreadQuery, ctx: QueryCtx) => {
     return ctx.db.query.posts.findMany({
-      where: eq($posts.parentId, parentId),
+      where: repliesInThread(thread),
       with: {
         author: true,
         reactions: {
@@ -3278,6 +3370,8 @@ export const addChatMembers = createWriteQuery(
           target: [$chatMembers.chatId, $chatMembers.contactId],
           set: {
             status: joinStatus as 'invited' | 'joined',
+            // A re-invite is an optimistic send again until it appears on the ship.
+            ...(joinStatus === 'invited' ? { joinedAt: null } : {}),
           },
         });
     });
@@ -3529,7 +3623,11 @@ export const removeChatMembersFromRoles = createWriteQuery(
 export const removeChatMembers = createWriteQuery(
   'removeChatMembers',
   async (
-    { chatId, contactIds }: { chatId: string; contactIds: string[] },
+    {
+      chatId,
+      contactIds,
+      onlyInvited,
+    }: { chatId: string; contactIds: string[]; onlyInvited?: boolean },
     ctx: QueryCtx
   ) => {
     if (contactIds.length === 0) return;
@@ -3538,7 +3636,8 @@ export const removeChatMembers = createWriteQuery(
       .where(
         and(
           eq($chatMembers.chatId, chatId),
-          inArray($chatMembers.contactId, contactIds)
+          inArray($chatMembers.contactId, contactIds),
+          onlyInvited ? eq($chatMembers.status, 'invited') : undefined
         )
       );
   },
@@ -3555,16 +3654,7 @@ export const insertGroupMembersPage = createWriteQuery(
   ) => {
     if (members.length === 0) return;
     return withTransactionCtx(ctx, async (txCtx) => {
-      // not insertMembers, which logs a failed batch and carries on: a page
-      // whose members didn't land must fail, or its cursor moves on and the
-      // page is never fetched again
-      await txCtx.db
-        .insert($chatMembers)
-        .values(members)
-        .onConflictDoUpdate({
-          target: [$chatMembers.chatId, $chatMembers.contactId],
-          set: conflictUpdateSetAll($chatMembers),
-        });
+      await insertMembers({ members }, txCtx);
       await txCtx.db.delete($chatMemberGroupRoles).where(
         and(
           eq($chatMemberGroupRoles.groupId, groupId),
@@ -4183,6 +4273,7 @@ export const getPostActionChannel = createReadQuery(
         isPendingChannel: true,
       },
       with: {
+        contact: { columns: { id: true, botInfo: true, botLiveness: true } },
         group: {
           columns: { id: true, privacy: true },
           // getModelAnalytics only distinguishes single and multi-topic
@@ -4198,7 +4289,7 @@ export const getPostActionChannel = createReadQuery(
       },
     });
   },
-  ['channels', 'groups']
+  ['channels', 'groups', 'contacts']
 );
 
 export const getChannelWithRelations = createReadQuery(
@@ -7797,14 +7888,23 @@ const workspaceActivityPreviewText = sql<
   string | null
 >`substr(${$posts.textContent}, 1, ${WORKSPACE_ACTIVITY_PREVIEW_CHARS})`;
 
+function joinedChannelIds(ctx: QueryCtx, groupId?: string) {
+  return ctx.db
+    .select({ id: $channels.id })
+    .from($channels)
+    .innerJoin($groups, eq($groups.id, $channels.groupId))
+    .where(
+      and(
+        groupId === undefined ? undefined : eq($channels.groupId, groupId),
+        eq($groups.currentUserIsMember, true),
+        eq($channels.currentUserIsMember, true),
+        canReadCachedChannel(ctx.db, getCurrentUserId())
+      )
+    );
+}
+
 async function getJoinedChannelIds(groupId: string, ctx: QueryCtx) {
-  const channels = await ctx.db.query.channels.findMany({
-    where: and(
-      eq($channels.groupId, groupId),
-      eq($channels.currentUserIsMember, true)
-    ),
-    columns: { id: true },
-  });
+  const channels = await joinedChannelIds(ctx, groupId);
   return channels.map((channel) => channel.id);
 }
 
@@ -7904,7 +8004,7 @@ export const getWorkspaceActivityPosts = createReadQuery(
       )
       .orderBy(asc($posts.sentAt), asc($posts.id));
   },
-  ['posts', 'channels', 'contacts']
+  ['posts', ...channelJoinTables, 'contacts']
 );
 
 /** A file added to one of a workspace's Buckets. Times are in seconds. */
@@ -8073,7 +8173,7 @@ export const getWorkspaceActivityItems = createReadQuery(
     'activityEvents',
     'threadUnreads',
     'notesActivityEventTombstones',
-    'channels',
+    ...channelJoinTables,
     'contacts',
   ]
 );
@@ -8184,7 +8284,10 @@ export const getWorkspaceActivitySummary = createReadQuery(
             .from($posts)
             // One JSON parameter, however many rows there are.
             .where(
-              sql`${$posts.id} IN (SELECT value FROM json_each(${JSON.stringify(previewIds)}))`
+              and(
+                inArray($posts.channelId, channelIds),
+                sql`${$posts.id} IN (SELECT value FROM json_each(${JSON.stringify(previewIds)}))`
+              )
             ),
           currentUserId
             ? ctx.db
@@ -8219,7 +8322,7 @@ export const getWorkspaceActivitySummary = createReadQuery(
       latestSentAt: row?.latestSentAt ?? null,
     };
   },
-  ['posts', 'channels', 'contacts']
+  ['posts', ...channelJoinTables, 'contacts']
 );
 
 /** A group's joined channel and thread unread rows, for tinting its activity. */
@@ -8240,7 +8343,7 @@ export const getWorkspaceUnreads = createReadQuery(
     ]);
     return { channels: channelRows, threads: threadRows };
   },
-  ['channelUnreads', 'threadUnreads', 'channels']
+  ['channelUnreads', 'threadUnreads', ...channelJoinTables]
 );
 
 export const clearThreadUnread = createWriteQuery(
@@ -8387,6 +8490,28 @@ export const getLatestActivityEvent = createReadQuery(
   ['activityEvents']
 );
 
+// A group alert can target the workspace itself (a join request) or a
+// particular channel (a flag). Give each event the narrowest applicable scope.
+function joinedActivityIds(ctx: QueryCtx) {
+  return memberGroupIds(ctx.db).unionAll(joinedChannelIds(ctx));
+}
+
+export const getActivityAccessIds = createReadQuery(
+  'getActivityAccessIds',
+  async (ctx: QueryCtx) => (await joinedActivityIds(ctx)).map(({ id }) => id),
+  channelJoinTables
+);
+
+function visibleActivityEvent(ctx: QueryCtx) {
+  return or(
+    isNull($activityEvents.groupId),
+    inArray(
+      sql<string>`coalesce(${$activityEvents.channelId}, ${$activityEvents.groupId})`,
+      joinedActivityIds(ctx)
+    )
+  );
+}
+
 export const getUnreadUnseenActivityEvents = createReadQuery(
   'getUnreadUnseenActivityEvents',
   async ({ seenMarker }: { seenMarker: number }, ctx: QueryCtx) => {
@@ -8427,6 +8552,7 @@ export const getUnreadUnseenActivityEvents = createReadQuery(
       .where(
         and(
           gt($activityEvents.timestamp, seenMarker),
+          visibleActivityEvent(ctx),
           or(
             eq($activityEvents.type, 'contact'),
             and(
@@ -8476,7 +8602,13 @@ export const getUnreadUnseenActivityEvents = createReadQuery(
   // the predicate reads all three unread tables, so clearing an unread
   // (e.g. reading a note) must re-run this even when no activity event
   // row changed
-  ['activityEvents', 'channelUnreads', 'threadUnreads', 'groupUnreads']
+  [
+    'activityEvents',
+    'channelUnreads',
+    'threadUnreads',
+    'groupUnreads',
+    ...channelJoinTables,
+  ]
 );
 
 export const checkActivityEmpty = createReadQuery(
@@ -8485,11 +8617,12 @@ export const checkActivityEmpty = createReadQuery(
     const first = await ctx.db
       .select({ id: $activityEvents.id })
       .from($activityEvents)
+      .where(visibleActivityEvent(ctx))
       .limit(1)
       .get();
     return !first;
   },
-  ['activityEvents']
+  ['activityEvents', ...channelJoinTables]
 );
 
 export type BucketedActivity = {

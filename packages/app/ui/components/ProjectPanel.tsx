@@ -1,28 +1,25 @@
 import type * as db from '@tloncorp/shared/db';
 import type * as logic from '@tloncorp/shared/logic';
-import {
-  Icon,
-  type IconType,
-  LoadingSpinner,
-  Pressable,
-  Text,
-} from '@tloncorp/ui';
-import { Fragment, type ReactNode } from 'react';
+import { LoadingSpinner } from '@tloncorp/ui';
+import { Fragment } from 'react';
 import { StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScrollView, View, YStack } from 'tamagui';
 
 import { useProjectChannelMenu } from '../../hooks/useProjectChannelMenu';
-import { getChannelTypeIcon, useChannelTitle, useGroupTitle } from '../utils';
+import {
+  getChannelRowIcon,
+  getChannelTypeIcon,
+  useChannelTitle,
+  useGroupTitle,
+} from '../utils';
 import { Badge } from './Badge';
 import { GroupAvatar } from './GroupAvatar';
 import { HoldMenu } from './HoldMenu';
 import { ListItem } from './ListItem';
+import { PANEL_ROW_EDGE, PanelRow, PanelSection } from './PanelRow';
 import { ScreenHeader, ScreenHeaderPausedProvider } from './ScreenHeader';
 import SystemNotices from './SystemNotices';
-
-const PANEL_EDGE = 20;
-const ROW_EDGE = 10;
 
 export interface ProjectPanelProps {
   onPressBack: () => void;
@@ -129,7 +126,7 @@ export function ProjectPanel({
           />
           {onPressSearch ? <PanelSearchRow onPress={onPressSearch} /> : null}
           {onPressActivity ? (
-            <View marginHorizontal={ROW_EDGE}>
+            <View marginHorizontal={PANEL_ROW_EDGE}>
               <PanelRow
                 icon="Notifications"
                 title="Activity"
@@ -156,7 +153,7 @@ export function ProjectPanel({
           {canEditChannels ? (
             // Channels read from the top; New channel stays at the bottom,
             // where a thumb reaches it.
-            <View marginHorizontal={ROW_EDGE} marginTop="auto">
+            <View marginHorizontal={PANEL_ROW_EDGE} marginTop="auto">
               <PanelRow
                 icon="Add"
                 title="New channel"
@@ -171,79 +168,9 @@ export function ProjectPanel({
   );
 }
 
-function PanelSection({ title }: { title: string }) {
-  if (!title) {
-    return <View height="$m" />;
-  }
-  return (
-    <Text
-      size="$label/m"
-      marginTop={0}
-      marginBottom={0}
-      paddingHorizontal={PANEL_EDGE}
-      paddingTop={14}
-      paddingBottom="$xs"
-      lineHeight={18}
-      color="$tertiaryText"
-      numberOfLines={1}
-    >
-      {title}
-    </Text>
-  );
-}
-
-function PanelRow({
-  icon,
-  title,
-  selected,
-  end,
-  onPress,
-  onLongPress,
-  testID,
-}: {
-  icon: IconType;
-  title: string;
-  selected?: boolean;
-  end?: ReactNode;
-  onPress?: () => void;
-  onLongPress?: () => void;
-  testID?: string;
-}) {
-  return (
-    <Pressable
-      paddingHorizontal={ROW_EDGE}
-      height={44}
-      borderRadius="$l"
-      flexDirection="row"
-      alignItems="center"
-      gap="$l"
-      backgroundColor={selected ? '$secondaryBackground' : undefined}
-      pressStyle={{ backgroundColor: '$secondaryBackground' }}
-      onPress={onPress}
-      onLongPress={onLongPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      testID={testID}
-    >
-      <Icon type={icon} customSize={[20, 20]} color="$secondaryText" />
-      <Text
-        flex={1}
-        minWidth={0}
-        size="$label/l"
-        lineHeight={21}
-        color="$primaryText"
-        numberOfLines={1}
-      >
-        {title}
-      </Text>
-      {end}
-    </Pressable>
-  );
-}
-
 function PanelSearchRow({ onPress }: { onPress: () => void }) {
   return (
-    <View marginHorizontal={ROW_EDGE}>
+    <View marginHorizontal={PANEL_ROW_EDGE}>
       <PanelRow
         icon="Search"
         title="Search"
@@ -272,10 +199,7 @@ function PanelChannelRow({
   const title = isMainChat ? 'Home' : channelTitle;
   const unreadCount = channel.unread?.count ?? 0;
   const row = {
-    icon:
-      channel.type === 'chat' && channel.readerRoles?.length
-        ? ('Lock' as const)
-        : getChannelTypeIcon(channel.type),
+    icon: getChannelRowIcon(channel),
     title,
     end:
       unreadCount > 0 ? (
@@ -317,7 +241,7 @@ function PanelAvailableRow({
 }) {
   const title = useChannelTitle(channel) ?? '';
   return (
-    <View marginHorizontal={ROW_EDGE}>
+    <View marginHorizontal={PANEL_ROW_EDGE}>
       <PanelRow
         icon={getChannelTypeIcon(channel.type)}
         title={title}
@@ -333,6 +257,6 @@ function PanelAvailableRow({
 // on web they pass `style` through as CSS, which has no marginHorizontal.
 const styles = StyleSheet.create({
   row: {
-    marginHorizontal: ROW_EDGE,
+    marginHorizontal: PANEL_ROW_EDGE,
   },
 });

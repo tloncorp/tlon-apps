@@ -12,6 +12,12 @@
   ?:  =('anthropic' name)  'https://api.anthropic.com/v1/messages'
   ?:  =('xai' name)  'https://api.x.ai/v1/chat/completions'
   ''
+::  +named: a model as its provider's name and its id, as /model takes them
+++  named
+  |=  [url=@t model=@t]
+  ^-  model-choice:h
+  :_  model
+  ?:(=(basic-url:provider url) 'basic' (provider-for-url:provider url))
 ::  An explicit OpenRouter model leaves the managed preset and its fallbacks.
 ++  personal-model
   |=  [settings=model-settings:h model=@t has-key=?]

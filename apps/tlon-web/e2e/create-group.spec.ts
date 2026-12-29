@@ -22,7 +22,7 @@ async function testGroupCreation({
   }>;
   hasWelcomeMessage?: boolean;
 }) {
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   await helpers.createGroupWithTemplate(page, groupType);
 
@@ -35,16 +35,15 @@ async function testGroupCreation({
     await page.waitForTimeout(2000);
   }
 
-  const homeVisible = await page.getByText('Home').isVisible();
+  const homeVisible = await page.getByTestId('HomeSidebarHeader').isVisible();
   if (!homeVisible) {
     await page.getByTestId('HomeNavIcon').click();
   }
 
-  await expect(page.getByText(expectedTitle)).toBeVisible({
-    timeout: 10000,
-  });
+  const workspace = page.getByTestId(`GroupListItem-${expectedTitle}-unpinned`);
+  await expect(workspace).toBeVisible({ timeout: 10000 });
 
-  await page.getByText(expectedTitle).click();
+  await workspace.click();
   await page.waitForTimeout(1000);
 
   await helpers.verifyGroupChannels(page, expectedChannels);
@@ -58,7 +57,7 @@ async function testGroupCreation({
     expectedTitle !== 'Untitled workspace' ? expectedTitle : undefined
   );
 
-  await expect(page.getByText('Home')).toBeVisible();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
   await expect(page.getByText(expectedTitle)).not.toBeVisible();
 }
 

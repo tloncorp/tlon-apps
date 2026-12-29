@@ -271,9 +271,18 @@ export const useChannelPosts = (options: UseChannelPostsParams) => {
     options.cursorPostId
   );
 
+  // The first local read clears isPlaceholderData even while older posts are still loading.
+  const hasCachedInitialPage = placeholderData !== undefined;
   return useMemo(
-    () => ({ posts, query, loadOlder, loadNewer, isLoading }),
-    [posts, query, loadOlder, loadNewer, isLoading]
+    () => ({
+      posts,
+      query,
+      loadOlder,
+      loadNewer,
+      isLoading,
+      hasCachedInitialPage,
+    }),
+    [posts, query, loadOlder, loadNewer, isLoading, hasCachedInitialPage]
   );
 };
 

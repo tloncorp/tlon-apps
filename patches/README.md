@@ -235,7 +235,7 @@ start date, or if we stop relying on frequent background refresh.
 Local patch:
 `patches/expo-modules-core@58.0.20.patch`
 
-The patch makes two independent changes.
+The patch makes three independent changes.
 
 ### Empty runtime `global.js`
 
@@ -296,6 +296,69 @@ Removal:
 Drop this part once expo-modules-core quits the `AsyncFunctionQueue` looper in
 `AppContext.onDestroy()`.
 
+### Android: register each Expo view with React Native once per process
+
+Why:
+Every React instance creates a `FabricComponentsRegistry`, which adds a
+provider for each Expo view to React Native's process-wide
+`CoreComponentsRegistry`. React Native skips a provider whose handle it already
+has, but the handle is the address of a name string that Expo allocates anew
+each time, so nothing is ever skipped and nothing is removed. The Kth React
+instance in a process builds K descriptors per Expo view. Background sync
+starts an instance per run, so native memory grows with the square of the
+number of runs until an allocation fails and the app aborts (TLON-7139,
+TLON-7140; TLON-7656 is the same exhaustion seen by another allocation).
+
+What it does:
+Keeps one name string per component for the life of the process, so the second
+and later instances reuse the providers already registered.
+
+Upstream:
+- none filed; 58.2.4 registers views the same way
+
+Validation:
+- With a `previewReleaseDebuggable` build, open the app once, send it to the
+  background and run `adb shell am kill <package>`, so that the next run starts
+  the process without an activity. Then force the background task repeatedly
+  (`adb shell cmd jobscheduler run -f <package> <job id>`) and read the native
+  heap with `adb shell dumpsys meminfo <package>`. On an API 36 emulator the
+  unpatched app reached 1.6 GB after 27 runs and aborted on the 28th; the
+  patched one was at 143 MB after 27 and still running after 45.
+
+Removal:
+Drop this part once expo-modules-core registers its views once per process.
+
+## expo-task-manager@58.0.12
+
+Local patch:
+`patches/expo-task-manager@58.0.12.patch`
+
+Why:
+On iOS, `BGTaskScheduler` launches our background sync on its own queue, and
+`EXTaskService` evaluates the `EXTaskExecutionRequest` there right after
+starting the tasks. The tasks finish on another queue, which evaluates the same
+request, clears its state and drops the last reference to it. Nothing guards
+that state, so when a task finishes early the launching queue can message a set
+or a request that was just freed: `SIGSEGV` in
+`-[EXTaskExecutionRequest maybeEvaluate]` (TLON-7411, TLON-7697).
+
+What it does:
+- `EXTaskExecutionRequest` reads and changes its state under a lock, and calls
+  its callback after releasing it.
+- `EXTaskService` holds its own reference to the request until it has evaluated
+  it.
+
+Upstream:
+- none filed; 58.0.17 ships the same two files
+
+Validation:
+- Build iOS and force the background task from Xcode's debugger
+  (`_simulateLaunchForTaskWithIdentifier:`). The sync runs and reports its
+  completion once.
+
+Removal:
+Drop the patch once expo-task-manager guards `EXTaskExecutionRequest` itself.
+
 ## expo-share-intent@8.0.1
 
 Local patch:
@@ -334,6 +397,43 @@ Validation:
 Removal:
 Drop the patch once expo-share-intent stops force-unwrapping the decode in
 `ios/ExpoShareIntentModule.swift`.
+
+## expo-notifications@58.1.4
+
+Local patch:
+`patches/expo-notifications@58.1.4.patch`
+
+Why:
+`NotificationManager` is a process-wide singleton that keeps its listeners in a
+plain set. Modules add and remove their listeners on a module thread as React
+instances start and stop, while the main thread iterates the set to deliver a
+notification tap. Opening the app from a notification while a background sync's
+React instance is starting or stopping can throw
+`ConcurrentModificationException` in `MainActivity.onCreate` (TLON-7706). It
+can also call a listener whose module Expo has already destroyed, which throws
+`IllegalArgumentException`.
+
+What it does:
+Makes every `NotificationManager` method hold the same lock, so removing a
+listener waits for a delivery in progress. The listeners must not wait for
+another thread; they only post events to JS.
+
+The mobile package lists `expo-notifications` in `buildFromSource` on Android,
+so the patched source is compiled instead of the prebuilt artifact.
+
+Upstream:
+- none filed; 58.1.12 still uses the plain collections
+
+Validation:
+- `NotificationManagerTest` in `apps/tlon-mobile/android` covers a listener
+  removed during a delivery.
+- Rebuild Android so the patched source is compiled in. Tapping a notification
+  still opens its channel, both with the app in the background and after it was
+  killed.
+
+Removal:
+Drop the patch once expo-notifications makes `NotificationManager` safe to use
+from several threads.
 
 ## @10play/tentap-editor@0.5.21
 
@@ -749,7 +849,7 @@ The SQLite proxy in `patches/drizzle-orm@0.39.3.patch` emits fixed, nonnegative
 safe integer limits as SQL literals. Rebinding a LIMIT parameter makes the web
 worker's SQLite recompile prepared reads, including each nested one-to-one
 relation with a fixed limit of one. Placeholders still use bound parameters.
-This applies only to the proxy used by web and Electron.
+This applies only to the proxy used by web and desktop.
 
 This is a local optimization with no upstream PR. Remove the proxy dialect
 override when Drizzle emits fixed limits itself or SQLite stops recompiling

@@ -102,12 +102,15 @@ installed there, so its agents do not run on that ship:
 |public %harness
 ```
 
-The [Deploy Harness](../../.github/workflows/deploy-harness.yml) workflow,
-run by hand from `develop` with a commit SHA, tag or branch, publishes that
-commit's desk there. It refuses a commit without a successful Harness CI run
-from a push to `develop`, and fails unless the ship ends up holding the commit.
-It never runs alongside the `%groups` deploy to that ship; a push to `develop`
-cancels it, and then it needs running again.
+[Deploy Harness](../../.github/workflows/deploy-harness.yml) publishes the
+tested commit when [Harness CI](../../.github/workflows/harness-ci.yml) passes
+on a push to `develop`. It queues with the `%groups` publish on the same ship,
+skips superseded commits, and verifies the commit on the ship. Pull requests
+and manual CI runs do not publish.
+
+To republish a specific build, run Deploy Harness from `develop` with a commit
+SHA, tag or branch. Its commit must have a successful Harness CI run from a
+push to `develop`.
 
 On a moon, in Dojo:
 

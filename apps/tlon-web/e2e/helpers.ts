@@ -34,7 +34,10 @@ export async function navigateToChannel(page: Page, channelName: string) {
   await expect(page.getByTestId(`ChannelListItem-${channelName}`)).toBeVisible({
     timeout: 10000,
   });
-  await page.getByTestId(`ChannelListItem-${channelName}`).click();
+  const row = page.getByTestId(`ChannelListItem-${channelName}`);
+  // Pressing a row that hasn't joined yet joins it, without opening it.
+  await expect(row.getByText('Join', { exact: true })).toBeHidden();
+  await row.click();
   await channelIsLoaded(page);
 }
 
@@ -91,6 +94,9 @@ export async function createGroup(page: Page) {
       timeout: 5000,
     });
   }
+
+  // The workspace list slides shut behind the new workspace.
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeHidden();
 }
 
 /**
@@ -253,7 +259,7 @@ async function clickVisibleTestId(page: Page, testId: string, timeout = 1000) {
       `Expected exactly one visible element for testID "${testId}", found ${count}`
     );
   }
-  await locator.click({ force: true });
+  await locator.click();
   return true;
 }
 
@@ -290,9 +296,11 @@ export async function leaveGroup(page: Page, groupName: string) {
 }
 
 export async function openGroupOptionsSheet(page: Page) {
+  // The open workspace's panel first: a hovered row's trigger goes away with
+  // the workspace list as the workspace opens.
   const clicked = await clickFirstVisibleTestId(page, [
-    'GroupOptionsSheetTrigger',
     'GroupChannelsHeaderTrigger',
+    'GroupOptionsSheetTrigger',
   ]);
   if (!clicked) {
     throw new Error('Could not find a visible group options trigger');
@@ -449,10 +457,6 @@ export async function rejectGroupInvite(page: Page) {
     await page.getByText('Workspace invitation').isVisible({ timeout: 10000 })
   ) {
     await page.getByText('Workspace invitation').click();
-  }
-
-  // If there's a reject invitation button, click it
-  if (await page.getByText('Reject invite').isVisible({ timeout: 10000 })) {
     await page.getByText('Reject invite').click();
   }
 }
@@ -673,6 +677,23 @@ export async function cleanupExistingGroup(page: Page, groupName?: string) {
     await openGroupSettings(page);
     await deleteGroup(page, groupName);
   }
+}
+
+/**
+ * Leaves whatever is open for the workspace list. From another tab, Home first
+ * returns to the workspace that was open there, and only then to the list.
+ */
+export async function goHome(page: Page) {
+  const list = page.getByTestId('HomeSidebarHeader');
+  // Only there with a workspace open, whose list may still be sliding shut.
+  const listToggle = page.getByTestId('WorkspaceListToggle');
+  await expect(async () => {
+    if (!(await list.isVisible()) || (await listToggle.isVisible())) {
+      await page.getByTestId('HomeNavIcon').click();
+    }
+    await expect(listToggle).toBeHidden({ timeout: 1000 });
+    await expect(list).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10000 });
 }
 
 /**
@@ -939,11 +960,11 @@ export async function createChannel(
   // Click the "New" button in the header
   await page.getByText('New', { exact: true }).click();
 
-  // Click "New channel" from the action sheet (use .first() to avoid strict mode violation)
-  await expect(page.getByText('New channel').first()).toBeVisible({
+  // Click "New channel" from the action sheet, not the workspace panel
+  await expect(page.getByTestId('ActionSheetAction-New channel')).toBeVisible({
     timeout: 5000,
   });
-  await page.getByText('New channel').first().click();
+  await page.getByTestId('ActionSheetAction-New channel').click();
 
   await expect(
     page.getByText('Create a new channel', { exact: true })
@@ -1156,6 +1177,18 @@ const accessLevelValues = {
 } as const;
 
 type AccessLevel = keyof typeof accessLevelValues;
+
+export async function changeGeneralAccess(page: Page, level: AccessLevel) {
+  await openGroupSettings(page);
+  await page.getByTestId('GroupChannels').click();
+  await page
+    .getByTestId(/^ChannelItem-General-/)
+    .getByTestId('EditChannelButton')
+    .click();
+  await page.getByTestId('ChannelPrivacy').click();
+  await setAccessLevel(page, 'Everyone', level);
+  await page.getByTestId('ChannelPrivacySaveButton').click();
+}
 
 /**
  * Picks an access level on the channel permissions screen, for 'Everyone' or
@@ -1521,15 +1554,10 @@ export async function createGalleryImagePost(
 
   await page.getByTestId('GalleryPostButton').click();
   await page.waitForTimeout(1500);
+  // The tile shows only the image; the caption is in the opened post.
   await expect(page.getByTestId('GalleryPostContentPreview')).toBeVisible({
     timeout: 15000,
   });
-
-  if (caption) {
-    await expect(page.getByText(caption).first()).toBeVisible({
-      timeout: 45000,
-    });
-  }
 }
 
 // Chat-related helper functions
@@ -1957,7 +1985,7 @@ export async function quoteReply(
   }
 
   const messageInput = page.getByTestId('MessageInput');
-  await messageInput.click();
+  await expect(messageInput).toBeFocused();
 
   if (isDM) {
     // In DMs, the quote is already inserted as "> originalMessage"
@@ -1985,11 +2013,7 @@ export async function threadQuoteReply(
   replyText: string,
   isDM = false
 ) {
-  // Use the thread-specific message interaction
-  await page.getByText(originalMessage).first().click();
-  await page.waitForTimeout(500);
-  await page.getByTestId('MessageActionsTrigger').click();
-  await page.waitForTimeout(500);
+  await longPressMessage(page, originalMessage);
   await page.getByText('Quote', { exact: true }).click();
 
   // In DM threads, there's no "Chat Post" text, just quoted content in reply input
@@ -2000,7 +2024,7 @@ export async function threadQuoteReply(
 
   // Use thread-specific reply input
   const replyInput = page.getByPlaceholder('Reply');
-  await replyInput.click();
+  await expect(replyInput).toBeFocused();
 
   if (isDM) {
     // In DM threads, the quote is already inserted as "> originalMessage"
@@ -2205,21 +2229,20 @@ export async function editMessage(
 }
 
 /**
- * Sends a message whose body is a line of prose followed by a fenced code
- * block, opens it for editing, and re-sends it unchanged. Both the edit input
- * and the re-sent post must still carry the code block.
+ * Send a single-line fence. The edit input expands it to a multiline block
+ * that must still carry the code when re-sent.
  */
 export async function editMessageWithCodeBlock(
   page: Page,
   { lead, code }: { lead: string; code: string }
 ) {
-  const fencedCode = ['```', code, '```'].join('\n');
+  const fencedCode = ['```', code, '```'];
 
   await waitForSessionStability(page);
   await page.getByTestId('MessageInput').click();
   await page.fill(
     '[data-testid="MessageInput"]',
-    [lead, fencedCode].join('\n')
+    [lead, fencedCode.join('')].join('\n')
   );
   await page.getByTestId('MessageInputSendButton').click();
 
@@ -2233,7 +2256,7 @@ export async function editMessageWithCodeBlock(
     .poll(() => page.getByTestId('MessageInput').inputValue(), {
       timeout: 10000,
     })
-    .toContain(fencedCode);
+    .toContain(fencedCode.join('\n'));
 
   // Re-send untouched: the code block should come back out the way it went in.
   await page.getByTestId('MessageInputSendButton').click();
@@ -2241,7 +2264,8 @@ export async function editMessageWithCodeBlock(
 }
 
 /**
- * Verifies message preview on Home screen
+ * Verifies the open chat's message preview in the chat list. A workspace puts
+ * the list away, so it is opened for the check and closed again.
  */
 export async function verifyMessagePreview(
   page: Page,
@@ -2249,16 +2273,18 @@ export async function verifyMessagePreview(
   isDM = false,
   channelTitle: string
 ) {
-  await page.waitForTimeout(500);
-  if (!isDM) {
+  if (isDM) {
     await expect(
       page.getByTestId(`ChannelListItem-${channelTitle}`).getByText(messageText)
     ).toBeVisible({ timeout: 15000 });
-  } else {
-    await expect(
-      page.getByTestId(`ChannelListItem-${channelTitle}`).getByText(messageText)
-    ).toBeVisible({ timeout: 15000 });
+    return;
   }
+  await page.getByLabel('Show workspaces').click();
+  await expect(
+    page.getByTestId('HomeSidebarChatScroller').getByText(messageText)
+  ).toBeVisible({ timeout: 15000 });
+  await page.getByLabel('Hide workspaces').click();
+  await expect(page.getByTestId('HomeSidebarHeader')).toBeHidden();
 }
 
 /**
@@ -2417,22 +2443,13 @@ export async function retryInteraction<T>(
 }
 
 /**
- * Interact with a hidden post element (which doesn't have data-testid="Post")
+ * Open actions on the hidden post, even when other posts have menus.
  */
 export async function interactWithHiddenPost(
   page: Page,
   action: 'Show post' | 'Delete post' | 'Report post'
 ) {
-  const hiddenPostMessage = page
-    .getByText('You have hidden or reported this post')
-    .first();
-  await expect(hiddenPostMessage).toBeVisible({ timeout: 10000 });
-  await hiddenPostMessage.hover({ force: true });
-
-  // Wait for message actions trigger to appear
-  const actionsTrigger = page.getByTestId('MessageActionsTrigger');
-  await expect(actionsTrigger).toBeVisible({ timeout: 5000 });
-  await actionsTrigger.click();
+  await longPressMessage(page, 'You have hidden or reported this post.');
 
   // Click the requested action
   await expect(page.getByText(action)).toBeVisible({ timeout: 5000 });
@@ -2466,7 +2483,7 @@ export async function verifyNavigation(
   // Check if we ended up on an unexpected page
   if (expectedNotVisible) {
     const unexpectedVisible = await page
-      .getByText(expectedNotVisible)
+      .getByTestId(expectedNotVisible)
       .isVisible()
       .catch(() => false);
     if (unexpectedVisible && fallbackAction) {
@@ -2576,22 +2593,13 @@ export async function getAllContacts(page: Page): Promise<string[]> {
   // Wait for contacts to load
   await page.waitForTimeout(1000);
 
-  // Try to get ship IDs from aria-labels (more reliable than text content)
-  const contactElements = await page
-    .locator('[aria-label^="ContactListItem-"]')
-    .all();
+  // Contact names can change while the ship ID stays the same.
+  const contactElements = await page.locator('[data-contact-id]').all();
 
   for (const element of contactElements) {
-    const ariaLabel = await element.getAttribute('aria-label');
-    if (ariaLabel) {
-      // Extract ship ID from aria-label (e.g., "ContactListItem-~zod" -> "~zod")
-      const shipId = ariaLabel.replace('ContactListItem-', '');
-      if (shipId && shipId.startsWith('~')) {
-        // Skip own ship
-        if (shipId !== ownShipForPage(page)) {
-          contacts.push(shipId);
-        }
-      }
+    const shipId = await element.getAttribute('data-contact-id');
+    if (shipId?.startsWith('~') && shipId !== ownShipForPage(page)) {
+      contacts.push(shipId);
     }
   }
 
@@ -2619,10 +2627,8 @@ export async function removeContact(page: Page, shipId: string) {
   await page.getByTestId('AvatarNavIcon').click();
   await expect(page.getByText('Contacts')).toBeVisible({ timeout: 5000 });
 
-  // Use aria-label selector for ship IDs (more reliable when nicknames change)
-  const contactElement = page.locator(
-    `[aria-label="ContactListItem-${shipId}"]`
-  );
+  // Use a stable ship ID (more reliable when nicknames change)
+  const contactElement = page.locator(`[data-contact-id="${shipId}"]`);
 
   if (await contactElement.isVisible({ timeout: 2000 }).catch(() => false)) {
     // Check if this is the "You" contact (skip removal)
@@ -2706,10 +2712,8 @@ export async function clearContactNickname(
   let contactElement;
 
   if (isShipId) {
-    // Use aria-label selector for ship IDs (more reliable when nicknames change)
-    contactElement = page.locator(
-      `[aria-label="ContactListItem-${contactNameOrId}"]`
-    );
+    // Use a stable ship ID (more reliable when nicknames change)
+    contactElement = page.locator(`[data-contact-id="${contactNameOrId}"]`);
   } else {
     // Fall back to text-based search for contact names
     contactElement = page.getByText(contactNameOrId).first();

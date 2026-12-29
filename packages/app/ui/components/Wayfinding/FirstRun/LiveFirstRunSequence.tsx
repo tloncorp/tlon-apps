@@ -134,9 +134,9 @@ function useLiveModels(setupReady: boolean): FirstRunModelsAdapter {
       ]);
       if (cancelled) return;
       setIds({ userId, shipId });
-      if (!userId) return;
+      if (!userId || !shipId) return;
       try {
-        const config = await api.getTlawnProviderKeys(userId);
+        const config = await api.getTlawnProviderKeys(userId, shipId);
         if (!cancelled) setProviderConfig(config);
       } catch (error) {
         logger.trackError('First run could not load the model config', {

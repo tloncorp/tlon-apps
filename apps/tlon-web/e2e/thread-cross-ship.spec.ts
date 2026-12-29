@@ -11,8 +11,8 @@ test('should test cross-ship thread functionality', async ({
   const tenPage = tenSetup.page;
 
   // Assert that we're on the Home page for both ships
-  await expect(zodPage.getByText('Home')).toBeVisible();
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // Create a new group as ~zod
   await helpers.createGroup(zodPage);
@@ -23,7 +23,7 @@ test('should test cross-ship thread functionality', async ({
 
   // Navigate back to Home and verify group creation
   await helpers.navigateBack(zodPage);
-  if (await zodPage.getByText('Home').isVisible()) {
+  if (await zodPage.getByTestId('HomeSidebarHeader').isVisible()) {
     await expect(
       zodPage.getByTestId('GroupListItem-Untitled workspace-unpinned')
     ).toBeVisible({

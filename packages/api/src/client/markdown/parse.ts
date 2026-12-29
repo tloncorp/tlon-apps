@@ -29,6 +29,8 @@ export interface MarkdownToStoryOptions {
    * `@all` alone. Without this option every `@word` stays text.
    */
   roleMentions?: { roleIds: ReadonlySet<string> };
+  /** Reject unsupported image sources before nested images become links. */
+  validateImageUrl?: (url: string) => void;
 }
 
 function parseTree(markdown: string): Root {
@@ -105,7 +107,7 @@ export function markdownToStory(
     transformRoleMentions(tree, options.roleMentions.roleIds, source);
   }
 
-  return mdastToStory(tree.children);
+  return mdastToStory(tree.children, options?.validateImageUrl);
 }
 
 /**

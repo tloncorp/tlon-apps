@@ -305,7 +305,7 @@ function SettingsRow({
     // The rows set their own text colors, which SwiftUI won't dim for them.
     // Always present, so enabling a row doesn't rebuild it and drop the
     // React Native view hosted in its leading slot.
-    opacity(row.disabled ? 0.5 : 1),
+    opacity(row.disabled && !row.fullContrast ? 0.5 : 1),
     ...(row.testID ? [accessibilityIdentifier(row.testID)] : []),
   ];
 

@@ -76,6 +76,30 @@ export function McpConnectControl({
   ) => void | Promise<void>;
   onNavigate?: (action: A2UI.NavigateAction) => void | Promise<void>;
 }) {
+  const { failed, loading, providersLoaded, providers, refreshProviders } =
+    useMcpProviders();
+  return (
+    <McpConnectMenu
+      component={component}
+      selectionsPending={selectionsPending}
+      surfaceId={surfaceId}
+      configuredProviderIds={configuredProviderIds}
+      failed={failed}
+      loading={loading}
+      providersLoaded={providersLoaded}
+      completionConsumed={completionConsumed}
+      completionSelection={completionSelection}
+      onConfigure={onConfigure}
+      onComplete={onComplete}
+      onNavigate={onNavigate}
+      onRefreshProviders={refreshProviders}
+      providers={providers}
+    />
+  );
+}
+
+/** The services an account can connect and which it has, for the menu. */
+export function useMcpProviders() {
   const currentUserId = useCurrentUserId();
   const providersQuery = useQuery({
     ...mcpProvidersQuery,
@@ -120,42 +144,16 @@ export function McpConnectControl({
     (providersQuery.isError && !hasProviderData) ||
     (statusQuery.isError && !hasStatusData);
 
-  return (
-    <McpConnectMenu
-      component={component}
-      selectionsPending={selectionsPending}
-      surfaceId={surfaceId}
-      configuredProviderIds={configuredProviderIds}
-      failed={failed}
-      loading={!failed && (!hasProviderData || !hasStatusData)}
-      providersLoaded={hasProviderData && hasStatusData}
-      completionConsumed={completionConsumed}
-      completionSelection={completionSelection}
-      onConfigure={onConfigure}
-      onComplete={onComplete}
-      onNavigate={onNavigate}
-      onRefreshProviders={refreshProviders}
-      providers={providers}
-    />
-  );
+  return {
+    failed,
+    loading: !failed && (!hasProviderData || !hasStatusData),
+    providersLoaded: hasProviderData && hasStatusData,
+    providers,
+    refreshProviders,
+  };
 }
 
-export function McpConnectMenu({
-  component,
-  selectionsPending = false,
-  surfaceId,
-  configuredProviderIds,
-  completionConsumed = false,
-  completionSelection,
-  failed = false,
-  loading = false,
-  providersLoaded = true,
-  onConfigure,
-  onComplete,
-  onNavigate,
-  onRefreshProviders,
-  providers,
-}: {
+export type McpConnectMenuProps = {
   component: A2UI.McpConnect;
   selectionsPending?: boolean;
   surfaceId: string;
@@ -175,7 +173,28 @@ export function McpConnectMenu({
   onNavigate?: (action: A2UI.NavigateAction) => void | Promise<void>;
   onRefreshProviders?: () => Promise<boolean>;
   providers: McpProviderRow[];
-}) {
+};
+
+/**
+ * The service menu's state: which services are picked, the authorization
+ * round trip, and configuring and completing.
+ */
+export function useMcpConnectMenu({
+  component,
+  selectionsPending = false,
+  surfaceId,
+  configuredProviderIds,
+  completionConsumed = false,
+  completionSelection,
+  failed = false,
+  loading = false,
+  providersLoaded = true,
+  onConfigure,
+  onComplete,
+  onNavigate,
+  onRefreshProviders,
+  providers,
+}: McpConnectMenuProps) {
   const selectionKey = `${component.configureAction.event.context.groupId}\u0000${component.configureAction.event.context.provisionId}\u0000${surfaceId}\u0000${component.id}`;
   const storedSelection = pendingProviderSelections.get(selectionKey);
   const [selectedProviderIds, setSelectedProviderIds] = useState<string[]>(
@@ -501,6 +520,82 @@ export function McpConnectMenu({
     ]
   );
 
+  const providerRows = visibleProviders.map((provider) => {
+    const connected = provider.status === 'connected';
+    const selected = selectedProviderIds.includes(provider.id);
+    const selectionLimitReached =
+      connected &&
+      !selected &&
+      selectedProviderIds.length >= MAX_PROVIDER_SELECTIONS;
+    const enabled = connected
+      ? Boolean(onConfigure) &&
+        !submitting &&
+        !completionLocked &&
+        !selectionLimitReached
+      : Boolean(onNavigate) && !submitting && !completionLocked;
+    const disabled = connected
+      ? !onConfigure || submitting || completionLocked || selectionLimitReached
+      : !onNavigate || submitting || completionLocked;
+    return { provider, connected, selected, enabled, disabled };
+  });
+  const seeAllDisabled = !onNavigate || submitting || completionLocked;
+  const showSubmit = !loading && !failed && connectedProviderIds.length > 0;
+  const submitDisabled = !onConfigure || submitting || completionLocked;
+  const completionLabel = component.completionAction
+    ? component.completionLabel
+    : undefined;
+  const showCompletion = Boolean(completionLabel);
+  // Reserve the visible providers plus the usual “See all” row while queries
+  // load so the conversation does not jump when they resolve.
+  const loadingMinHeight = loading
+    ? (component.maxVisible + 1) * ROW_HEIGHT
+    : undefined;
+
+  return {
+    component,
+    loading,
+    failed,
+    providerRows,
+    showSeeAll,
+    seeAllDisabled,
+    toggleProvider,
+    navigate,
+    onNavigate,
+    showSubmit,
+    showCompletion,
+    submitDisabled,
+    submitting,
+    configure,
+    completionLabel,
+    completionDisabled,
+    completionAction,
+    complete,
+    loadingMinHeight,
+  };
+}
+
+export function McpConnectMenu(props: McpConnectMenuProps) {
+  const {
+    component,
+    loading,
+    failed,
+    providerRows,
+    showSeeAll,
+    seeAllDisabled,
+    toggleProvider,
+    navigate,
+    onNavigate,
+    showSubmit,
+    showCompletion,
+    submitDisabled,
+    submitting,
+    configure,
+    completionLabel,
+    completionDisabled,
+    completionAction,
+    complete,
+    loadingMinHeight,
+  } = useMcpConnectMenu(props);
   const rows = loading ? (
     <XStack
       minHeight={ROW_HEIGHT}
@@ -511,33 +606,12 @@ export function McpConnectMenu({
     >
       <LoadingSpinner size="small" />
     </XStack>
-  ) : failed || visibleProviders.length === 0 ? (
-    <ProviderFallbackRow
-      disabled={!onNavigate || submitting || completionLocked}
-      onPress={() => navigate()}
-    />
+  ) : failed || providerRows.length === 0 ? (
+    <ProviderFallbackRow disabled={seeAllDisabled} onPress={() => navigate()} />
   ) : (
     <>
-      {visibleProviders.map((provider, index) => {
-        const connected = provider.status === 'connected';
-        const selected = selectedProviderIds.includes(provider.id);
-        const selectionLimitReached =
-          connected &&
-          !selected &&
-          selectedProviderIds.length >= MAX_PROVIDER_SELECTIONS;
-        const enabled = connected
-          ? Boolean(onConfigure) &&
-            !submitting &&
-            !completionLocked &&
-            !selectionLimitReached
-          : Boolean(onNavigate) && !submitting && !completionLocked;
-        const disabled = connected
-          ? !onConfigure ||
-            submitting ||
-            completionLocked ||
-            selectionLimitReached
-          : !onNavigate || submitting || completionLocked;
-        return (
+      {providerRows.map(
+        ({ provider, connected, selected, enabled, disabled }, index) => (
           <A2UIMenuRow
             key={provider.id}
             testID={`A2UIMcpConnect-${provider.id}`}
@@ -556,7 +630,7 @@ export function McpConnectMenu({
             }
             minHeight={ROW_HEIGHT}
             paddingVertical={6}
-            dividerAfter={index < visibleProviders.length - 1 || showSeeAll}
+            dividerAfter={index < providerRows.length - 1 || showSeeAll}
             dimmed={!enabled}
             label={provider.displayName}
             subtitle={connected ? 'Connected' : undefined}
@@ -576,15 +650,15 @@ export function McpConnectMenu({
               )
             }
           />
-        );
-      })}
+        )
+      )}
       {showSeeAll ? (
         <A2UIMenuRow
           testID="A2UIMcpConnectSeeAll"
           accessibilityLabel={component.seeAllLabel}
-          disabled={!onNavigate || submitting || completionLocked}
+          disabled={seeAllDisabled}
           onPress={() => navigate()}
-          dimmed={!onNavigate || submitting || completionLocked}
+          dimmed={seeAllDisabled}
           label={component.seeAllLabel}
           labelWeight="500"
           minHeight={ROW_HEIGHT}
@@ -599,18 +673,6 @@ export function McpConnectMenu({
       ) : null}
     </>
   );
-  const showSubmit = !loading && !failed && connectedProviderIds.length > 0;
-  const submitDisabled = !onConfigure || submitting || completionLocked;
-  const completionLabel = component.completionAction
-    ? component.completionLabel
-    : undefined;
-  const showCompletion = Boolean(completionLabel);
-  // Reserve the visible providers plus the usual “See all” row while queries
-  // load so the conversation does not jump when they resolve.
-  const loadingMinHeight = loading
-    ? (component.maxVisible + 1) * ROW_HEIGHT
-    : undefined;
-
   return (
     <A2UIOptionCard
       footerDirection="column"

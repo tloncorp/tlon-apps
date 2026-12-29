@@ -1,11 +1,11 @@
 import { KeyboardAwareLegendList } from '@legendapp/list/keyboard';
 import { type LegendListRef } from '@legendapp/list/react-native';
 import { AnimatedLegendList } from '@legendapp/list/reanimated';
-import { NavigationContext } from '@react-navigation/native';
 import { layoutForType } from '@tloncorp/shared';
 import * as React from 'react';
 import {
   Platform,
+  useWindowDimensions,
   type LayoutChangeEvent,
   type ScrollViewInstance,
 } from 'react-native';
@@ -38,12 +38,13 @@ import {
 import { ConversationViewport } from '../ConversationViewport';
 import { useFloatingComposer } from './useFloatingComposer';
 import { PostList as PostListFlatList } from './PostListFlatList';
+import { useIsScreenFocused } from './useIsScreenFocused';
 import { usePostArrivalAnimation } from './usePostArrivalAnimation';
 import { useComposerSendTransition } from './useComposerSendTransition';
 import {
   getPostListAnchorKey,
-  getPostListInitialization,
   getPostListScopeKey,
+  usePostListInitialization,
 } from './postListInitialization';
 import {
   PostListComponent,
@@ -63,14 +64,16 @@ import {
   useLegendListScrollDiagnostics,
 } from './useScrollDiagnostics';
 
-const ANCHOR_RESOLUTION_TIMEOUT_MS = 2_000;
 const ESTIMATED_ITEM_SIZE = 120;
+// A 120 pt estimate scrolls past the end of short text chats before iOS measures the rows.
+const ESTIMATED_CHAT_ITEM_SIZE = 56;
 // How far ahead rows are rendered once the reader has scrolled the list. A
 // fast fling outruns LegendList's default 250 pt and shows blank space. Until
-// the first drag the list keeps the default: rendering more while a chat opens
-// slows the open and moves the post it lands on. Switching once, as the first
-// drag starts, avoids re-rendering the list mid-fling.
+// the first drag, a smaller buffer limits work and anchor movement during
+// initial positioning. Switch at the first drag to avoid re-rendering mid-fling.
 const SCROLLED_DRAW_DISTANCE = 750;
+// Keep the initial buffer to about one short message until the reader scrolls.
+const INITIAL_DRAW_DISTANCE = 50;
 const MAX_ANCHOR_SETTLE_ATTEMPTS = 2;
 const ANCHOR_SETTLE_TOLERANCE = 2;
 const nextFrame = () =>
@@ -177,31 +180,6 @@ function useConversationKeyboardListProps(
       keyboardDismissMode: 'on-drag' as const,
     };
   }, [composerContentInset]);
-}
-
-// Whether this list's screen is the one in front. Without a navigator (a
-// fixture), it always is.
-function useIsScreenFocused() {
-  const navigation = React.useContext(NavigationContext);
-  const subscribe = React.useCallback(
-    (onStoreChange: () => void) => {
-      if (!navigation) {
-        return () => {};
-      }
-      const offFocus = navigation.addListener('focus', onStoreChange);
-      const offBlur = navigation.addListener('blur', onStoreChange);
-      return () => {
-        offFocus();
-        offBlur();
-      };
-    },
-    [navigation]
-  );
-  const getSnapshot = React.useCallback(
-    () => navigation?.isFocused() ?? true,
-    [navigation]
-  );
-  return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
 function useLegendListIsNearEnd(
@@ -446,39 +424,16 @@ function useConversationListInitialization({
     return findPostRowIndex(rows, anchor.postId);
   }, [anchor?.postId, rows]);
   const anchorKey = getPostListAnchorKey(anchor);
-  const anchorScopeKey = getPostListScopeKey(channel.id, anchor);
-  const [timedOutAnchorScopeKey, setTimedOutAnchorScopeKey] = React.useState<
-    string | null
-  >(null);
-  const didTimeoutWaitingForAnchor = timedOutAnchorScopeKey === anchorScopeKey;
   const {
     mountKey: anchorResolutionMountKey,
     isAnchorReady: isInitialAnchorReady,
-    shouldStartAnchorTimeout,
-  } = getPostListInitialization({
+    didTimeoutWaitingForAnchor,
+  } = usePostListInitialization({
+    scopeKey: getPostListScopeKey(channel.id, anchor),
     anchorKey,
     anchorIndex,
-    didTimeoutWaitingForAnchor,
     isLoading,
   });
-
-  React.useEffect(() => {
-    if (!shouldStartAnchorTimeout) {
-      return;
-    }
-
-    // Query failures switch ChannelScreen back to newest mode. A cache-backed
-    // query can appear settled while its around-cursor fetch and cache updates
-    // are still arriving, so wait briefly before falling back here.
-    const timeout = setTimeout(() => {
-      setTimedOutAnchorScopeKey(anchorScopeKey);
-    }, ANCHOR_RESOLUTION_TIMEOUT_MS);
-    return () => clearTimeout(timeout);
-  }, [anchorScopeKey, shouldStartAnchorTimeout]);
-
-  React.useLayoutEffect(() => {
-    setTimedOutAnchorScopeKey(null);
-  }, [anchorScopeKey]);
 
   return {
     anchorIndex,
@@ -650,12 +605,14 @@ function useConversationAnchorTarget({
 
 function useInitialConversationScroll({
   anchorTarget,
+  nativeFollowsEnd,
   isInitialAnchorReady,
   isLoading,
   itemCount,
   onInitialScrollCompleted,
 }: {
   anchorTarget: ReturnType<typeof useConversationAnchorTarget>;
+  nativeFollowsEnd: boolean;
   isInitialAnchorReady: boolean;
   isLoading: boolean;
   itemCount: number;
@@ -710,6 +667,11 @@ function useInitialConversationScroll({
   // next-frame buffer expansion, so wait through two layout opportunities
   // before applying the exact target from measured row sizes.
   const scheduleInitialScroll = React.useCallback(() => {
+    // The docked iOS viewport follows growth during buffer expansion at the end.
+    if (nativeFollowsEnd && anchorPosition === 'end') {
+      completeInitialScroll();
+      return;
+    }
     if (initialScrollFrameRef.current !== undefined) {
       cancelAnimationFrame(initialScrollFrameRef.current);
     }
@@ -719,7 +681,7 @@ function useInitialConversationScroll({
         completeInitialScroll();
       });
     });
-  }, [completeInitialScroll]);
+  }, [anchorPosition, completeInitialScroll, nativeFollowsEnd]);
 
   React.useLayoutEffect(() => {
     attemptIsActiveRef.current = true;
@@ -843,7 +805,9 @@ const ConversationPostListAttempt = React.forwardRef<
     const dockedBottomInsetRef = React.useRef(0);
     // The docked scroll view's content height, as native layout last sized it.
     const dockedContentHeightRef = React.useRef(0);
+    const windowSize = useWindowDimensions();
     const nativeBottomAligned = docked && anchorToEnd && Platform.OS === 'ios';
+    const opensAtNativeEnd = nativeBottomAligned && !anchor;
     const scrollToConversationEnd = React.useCallback(
       (animated = false) =>
         scrollConversationToEnd(listRef, {
@@ -1129,6 +1093,7 @@ const ConversationPostListAttempt = React.forwardRef<
       scheduleInitialScroll,
     } = useInitialConversationScroll({
       anchorTarget,
+      nativeFollowsEnd,
       isInitialAnchorReady,
       isLoading,
       itemCount: rows.length,
@@ -1472,10 +1437,13 @@ const ConversationPostListAttempt = React.forwardRef<
       onScrolledToBottom,
       onScrolledAwayFromBottom,
     });
-    const isListHidden = !(
-      isInitialAnchorReady &&
-      (didFinishInitialScroll || (isLoading && rows.length === 0))
-    );
+    // The iOS viewport holds the newest row while measurements settle. Indexed jumps still need the exact target.
+    const isListHidden =
+      !opensAtNativeEnd &&
+      !(
+        isInitialAnchorReady &&
+        (didFinishInitialScroll || (isLoading && rows.length === 0))
+      );
     React.useLayoutEffect(() => {
       if (!scrollDiagnostics.enabled) {
         return;
@@ -1564,9 +1532,17 @@ const ConversationPostListAttempt = React.forwardRef<
         keyExtractor={getPostListKey}
         renderItem={renderAnimatedItem}
         getItemType={getPostRowType}
-        estimatedItemSize={ESTIMATED_ITEM_SIZE}
+        // Fabric starts with a zero-length viewport until the first native layout.
+        estimatedListSize={opensAtNativeEnd ? windowSize : undefined}
+        estimatedItemSize={
+          opensAtNativeEnd ? ESTIMATED_CHAT_ITEM_SIZE : ESTIMATED_ITEM_SIZE
+        }
         drawDistance={
-          anchorToEnd && hasUserScrolled ? SCROLLED_DRAW_DISTANCE : undefined
+          anchorToEnd && hasUserScrolled
+            ? SCROLLED_DRAW_DISTANCE
+            : opensAtNativeEnd
+              ? INITIAL_DRAW_DISTANCE
+              : undefined
         }
         // Chat rows are stateful and highly variable-height; recycling them can
         // briefly reuse stale row state and measurements for another post.

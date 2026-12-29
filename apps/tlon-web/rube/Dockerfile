@@ -58,8 +58,6 @@ COPY ../../../apps/tlon-desktop/package.json /workspace/apps/tlon-desktop/
 COPY ../../../patches/ /workspace/patches/
 
 # Install dependencies.
-# Ignore lifecycle scripts in this dependency-only layer to avoid running
-# desktop postinstall hooks (electron native rebuilds) during web E2E image build.
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
 # Install Playwright browsers and dependencies (before source copy for better caching)
@@ -73,10 +71,10 @@ WORKDIR /workspace
 RUN mkdir -p /opt/ships && cd /opt/ships && \
     echo "Downloading ship archives and Urbit binary in parallel..." && \
     printf "%s\n" \
-        "https://bootstrap.urbit.org/rube-zod61.tgz zod.tgz" \
+        "https://bootstrap.urbit.org/rube-zod63.tgz zod.tgz" \
         "https://bootstrap.urbit.org/rube-bus9.tgz bus.tgz" \
-        "https://bootstrap.urbit.org/rube-ten61.tgz ten.tgz" \
-        "https://bootstrap.urbit.org/rube-mug61.tgz mug.tgz" \
+        "https://bootstrap.urbit.org/rube-ten63.tgz ten.tgz" \
+        "https://bootstrap.urbit.org/rube-mug63.tgz mug.tgz" \
         "https://github.com/urbit/vere/releases/latest/download/linux-x86_64.tgz urbit.tgz" \
     | xargs -P 5 -n 2 sh -c 'curl -fSL -o "$1" "$0" || exit 255' && \
     echo "All downloads complete, extracting..." && \

@@ -2,6 +2,8 @@ import { forwardRef, useMemo } from 'react';
 import { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
 import { View, ViewProps, isWeb } from 'tamagui';
 
+import { webPressableProps } from './webPressableProps';
+
 type PressHandler = ((event: GestureResponderEvent) => void) | undefined | null;
 
 type PressableProps = Omit<
@@ -29,7 +31,7 @@ const StackComponent = forwardRef<any, PressableProps>(
           // eslint-disable-next-line tlon/no-stack-press
           onPress={onPress ?? undefined}
           cursor={stackProps.cursor || 'pointer'}
-          {...stackProps}
+          {...webPressableProps(stackProps, !!(onPress || stackProps.onClick))}
         >
           {children}
         </View>

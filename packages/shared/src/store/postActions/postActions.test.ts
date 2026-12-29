@@ -9,10 +9,16 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import * as db from '../../db';
+import { batchEffects } from '../../db/query';
 import { useDebugStore } from '../../debug';
 import { AnalyticsEvent } from '../../domain';
-import { toPostData } from '../../logic';
+import { JSONToInlines, toPostData } from '../../logic';
 import { getClient, setupDatabaseTestSuite } from '../../test/helpers';
+import {
+  clearPresenceState,
+  isOptimisticallyThinking,
+  startOptimisticThinking,
+} from '../presence';
 import { updateSession } from '../session';
 import { setUploadState } from '../storage';
 import * as storage from '../storage';
@@ -28,6 +34,8 @@ import {
   forwardChannel,
   forwardGroup,
   forwardPost,
+  isFailedGalleryPostTooLarge,
+  isGalleryPostTooLarge,
   retrySendPost,
 } from './postActions';
 import { verifyPostDelivery } from './verifyPostDelivery';
@@ -61,6 +69,94 @@ function buildTestDraft(
 
 setupDatabaseTestSuite();
 
+describe('gallery post size', () => {
+  const channelId = 'heap/~zod/gallery';
+  const image = (size: number) => ({
+    type: 'image',
+    attrs: { src: 'data:image/png;base64,' + 'A'.repeat(size) },
+  });
+  const gallery = (content: PostDataDraft['content']) =>
+    buildTestDraft({ channelId, channelType: 'gallery', content });
+
+  beforeEach(() => {
+    const client = new api.Urbit('http://example.test');
+    client.nodeId = api.getCurrentUserId();
+    api.setClientResolver(() => client);
+    return () => api.setClientResolver(null);
+  });
+
+  test('includes the enclosing request on send and retry without consuming an event ID', () => {
+    const draft = gallery(JSONToInlines(image(524_128)));
+    const { story } = toPostData({ ...draft, attachments: [] });
+    expect(JSON.stringify(story).length).toBeLessThan(512 * 1024);
+    expect(isGalleryPostTooLarge(draft)).toBe(true);
+    const post = db.buildPost({
+      authorId: api.getCurrentUserId(),
+      channel: db.buildChannel({ id: channelId, type: 'gallery' }),
+      sequenceNum: 1,
+      content: story,
+    });
+    expect(
+      isFailedGalleryPostTooLarge({ ...post, deliveryStatus: 'failed', draft })
+    ).toBe(true);
+    expect(
+      isFailedGalleryPostTooLarge({
+        ...post,
+        editStatus: 'failed',
+        lastEditContent: JSON.stringify(story),
+      })
+    ).toBe(true);
+    expect(api.client.channelOpened).toBe(false);
+  });
+
+  test('ignores image attachments that will be uploaded separately', () => {
+    const uri = image(540_000).attrs.src;
+    const draft = buildTestDraft({
+      channelId,
+      channelType: 'gallery',
+      image: uri,
+      attachments: [{ type: 'image', file: { uri, width: 1, height: 1 } }],
+    });
+    expect(isGalleryPostTooLarge(draft)).toBe(false);
+  });
+
+  test('counts pasted images alongside a pending file on send and retry', () => {
+    const draft = gallery(JSONToInlines(image(540_000)));
+    draft.attachments.push({
+      type: 'file',
+      localFile: 'file:///shared.pdf',
+      size: 32,
+    });
+    expect(isGalleryPostTooLarge(draft)).toBe(true);
+    const post = db.buildPost({
+      authorId: api.getCurrentUserId(),
+      channel: db.buildChannel({ id: channelId, type: 'gallery' }),
+      sequenceNum: 1,
+      content: toPostData({ ...draft, attachments: [] }).story,
+      deliveryStatus: 'failed',
+      draft,
+    });
+    expect(isFailedGalleryPostTooLarge(post)).toBe(true);
+  });
+
+  test('counts nested and multiple images but allows a smaller paste', () => {
+    const large = image(540_000);
+    const quote = JSONToInlines({ type: 'blockquote', content: [large] });
+    const list = JSONToInlines({
+      type: 'bulletList',
+      content: [{ type: 'listItem', content: [large] }],
+    });
+    const small = JSONToInlines(image(270_000));
+    expect(isGalleryPostTooLarge(gallery(quote))).toBe(true);
+    expect(isGalleryPostTooLarge(gallery(list))).toBe(true);
+    expect(isGalleryPostTooLarge(gallery([...small, ...small]))).toBe(true);
+    expect(isGalleryPostTooLarge(gallery(small))).toBe(false);
+    expect(isGalleryPostTooLarge(buildTestDraft({ content: quote }))).toBe(
+      false
+    );
+  });
+});
+
 describe('sendPost', () => {
   beforeEach(async () => {
     // insert channel so we avoid a "missing channel" error
@@ -70,6 +166,7 @@ describe('sendPost', () => {
   });
 
   afterEach(() => {
+    clearPresenceState();
     vi.useRealTimers();
     vi.mocked(scry).mockClear();
     vi.mocked(poke).mockClear();
@@ -237,6 +334,104 @@ describe('sendPost', () => {
       })
     ).rejects.toThrow('channel missing-channel is missing');
   });
+
+  test.each([
+    ['~pinser-botter-sampel', null, null, true],
+    [
+      '~nec',
+      JSON.stringify({ v: 1, harness: 'harness', version: '1' }),
+      null,
+      true,
+    ],
+    ['~bus', null, null, false],
+    [
+      '~pinser-botter-sampel',
+      null,
+      JSON.stringify({ v: 1, state: 'offline' }),
+      false,
+    ],
+  ] as const)(
+    'optimistic thinking during a DM send to %s (bot info %s, liveness %s) rolls back on failure',
+    async (id, botInfo, botLiveness, expected) => {
+      await db.insertContacts([{ id, botInfo, botLiveness }]);
+      await db.insertChannels([
+        db.buildChannel({ id, contactId: id, type: 'dm' }),
+      ]);
+      updateSession({ startTime: Date.now(), channelStatus: 'active' });
+      vi.mocked(poke).mockRejectedValueOnce(new Error('send failed'));
+      let thinkingAtSend: boolean | undefined;
+      await finalizeAndSendPost(
+        buildTestDraft({ channelId: id, channelType: 'dm' }),
+        {
+          onEnqueued: () => {
+            thinkingAtSend = isOptimisticallyThinking(id);
+          },
+        }
+      );
+      expect(thinkingAtSend).toBe(expected);
+      expect(isOptimisticallyThinking(id)).toBe(false);
+    }
+  );
+
+  test('a fast bot reply ends thinking once, even if replayed after another send', async () => {
+    const id = '~pinser-botter-sampel';
+    const channel = db.buildChannel({ id, contactId: id, type: 'dm' });
+    await db.insertChannels([channel]);
+    updateSession({ startTime: Date.now(), channelStatus: 'active' });
+    const send = () => {
+      vi.mocked(poke).mockResolvedValueOnce(0);
+      return finalizeAndSendPost(
+        buildTestDraft({ channelId: id, channelType: 'dm' })
+      );
+    };
+    await send();
+    expect(isOptimisticallyThinking(id)).toBe(true);
+    const post = db.buildPost({
+      authorId: id,
+      author: null,
+      channel,
+      sequenceNum: 2,
+      content: [{ inline: ['Done'] }],
+      deliveryStatus: 'sent',
+    });
+    // A bot clock ahead of ours makes the replay look fresh by timestamp alone.
+    post.sentAt += 10_000;
+    const deliver = () =>
+      batchEffects('test:botReply', (ctx) =>
+        sync.handleChatUpdate({ type: 'addPost', post }, ctx)
+      );
+    await deliver();
+    expect(isOptimisticallyThinking(id)).toBe(false);
+    await send();
+    await deliver();
+    expect(isOptimisticallyThinking(id)).toBe(true);
+  });
+
+  test.each(['delayed', 'in flight'])(
+    'keeps the next indicator when the previous bot reply is %s',
+    async (timing) => {
+      const id = '~pinser-botter-sampel';
+      const channel = db.buildChannel({ id, contactId: id, type: 'dm' });
+      await db.insertChannels([channel]);
+      const post = db.buildPost({
+        authorId: id,
+        channel,
+        sequenceNum: 2,
+        content: [{ inline: ['Done'] }],
+        deliveryStatus: 'sent',
+      });
+      startOptimisticThinking(id);
+      post.sentAt = Date.now() - (timing === 'delayed' ? 10_000 : 0);
+      await batchEffects('test:previousBotReply', async (ctx) => {
+        const pending = sync.handleChatUpdate({ type: 'addPost', post }, ctx);
+        if (timing === 'in flight') {
+          startOptimisticThinking(id);
+        }
+        await pending;
+      });
+      expect(isOptimisticallyThinking(id)).toBe(true);
+    }
+  );
 
   test('tracks whether a sent post is going to a bot DM', async () => {
     const botDmId = '~pinser-botter-sampel';
@@ -1085,7 +1280,10 @@ describe('clearing a failed optimistic post', () => {
     await deletePost({ post: failedReply });
 
     expect(await fetchPost(failedReply.id)).toBeUndefined();
-    const threadPosts = await db.getThreadPosts({ parentId: parent.id });
+    const threadPosts = await db.getThreadPosts({
+      parentId: parent.id,
+      channelId: parent.channelId,
+    });
     expect(threadPosts.map((p) => p.id)).not.toContain(failedReply.id);
 
     const parentAfter = await fetchPost(parent.id);
@@ -1141,7 +1339,10 @@ describe('clearing a failed optimistic post', () => {
     await deleteFailedPost({ post: failedReply });
 
     expect(await fetchPost(failedReply.id)).toBeUndefined();
-    const threadPosts = await db.getThreadPosts({ parentId: parent.id });
+    const threadPosts = await db.getThreadPosts({
+      parentId: parent.id,
+      channelId: parent.channelId,
+    });
     expect(threadPosts.map((p) => p.id)).not.toContain(failedReply.id);
 
     // Parent reply summary restored (no stale count/time/contacts).

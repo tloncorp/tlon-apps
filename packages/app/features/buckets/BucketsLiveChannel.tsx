@@ -108,12 +108,7 @@ export function toItem(
         ? 'The object was not finalized'
         : undefined,
     uploadProgress: entry.file.status === 'pending' ? 0 : undefined,
-    uploadState:
-      entry.file.status === 'pending'
-        ? 'uploading'
-        : entry.file.status === 'failed'
-          ? 'failed'
-          : undefined,
+    uploadState: entry.file.status === 'ready' ? undefined : 'remote',
   };
 }
 
@@ -220,7 +215,13 @@ export function BucketsLiveChannel({
     [live.uploads]
   );
   const serverEntries = useMemo(
-    () => entries.filter((entry) => !suppressedIds.has(entry.id)),
+    () =>
+      entries.filter(
+        (entry) =>
+          entry.kind === 'folder' ||
+          entry.file.status === 'ready' ||
+          !suppressedIds.has(entry.id)
+      ),
     [entries, suppressedIds]
   );
   // The Bucket's title is its channel's, which %groups maintains -- so it is
@@ -401,24 +402,32 @@ export function BucketsLiveChannel({
     void preview.load(item);
   };
 
-  const chooseUploads = async () => {
+  const chooseUploads = async (reselectId?: string) => {
     const result = await DocumentPicker.getDocumentAsync({
       copyToCacheDirectory: true,
-      multiple: true,
+      multiple: !reselectId,
+      base64: false,
       type: '*/*',
     });
     if (!result.assets?.length) return;
     // On web the picker hands back the real File. Dropping it would make the
     // upload task fetch(uri).blob() first, buffering the whole file in memory
     // before the PUT can start -- drag-and-drop already streams the File.
-    const candidates: BucketUploadCandidate[] = result.assets.map((asset) => ({
-      file: typeof File === 'undefined' ? undefined : asset.file,
-      mimeType: asset.mimeType ?? undefined,
-      name: asset.name,
-      size: asset.size ?? -1,
-      uri: asset.uri,
-    }));
-    live.addUploads(candidates, activeFolderId);
+    const candidates: BucketUploadCandidate[] = result.assets.map((asset) => {
+      if (asset.file) URL.revokeObjectURL(asset.uri);
+      return {
+        file: asset.file,
+        mimeType: asset.mimeType ?? undefined,
+        name: asset.name,
+        size: asset.size ?? -1,
+        uri: asset.file ? undefined : asset.uri,
+      };
+    });
+    if (reselectId) {
+      await live.reselectUpload(reselectId, candidates[0]);
+    } else {
+      await live.addUploads(candidates, activeFolderId);
+    }
   };
 
   const choosePhotos = async () => {
@@ -446,7 +455,7 @@ export function BucketsLiveChannel({
       });
       if (result.canceled || !result.assets.length) return;
 
-      live.addUploads(
+      await live.addUploads(
         imagePickerAssetsToBucketUploadCandidates(result.assets),
         activeFolderId
       );
@@ -542,7 +551,8 @@ export function BucketsLiveChannel({
     state: live.loading ? ('loading' as const) : ('populated' as const),
     uploadAggregateProgress: live.uploadAggregateProgress,
     uploadItems: live.localItems,
-    onCancelUpload: (item: BucketItem) => void live.cancelUpload(item.id),
+    onCancelUpload: (item: BucketItem) =>
+      void reportOperation(live.cancelUpload(item.id)),
     onNavigateRoot: () => {
       setActiveFolderId(null);
       setSelectedItemId(null);
@@ -583,21 +593,28 @@ export function BucketsLiveChannel({
         );
     },
     onFilesDropped: (files: BucketUploadCandidate[]) =>
-      live.addUploads(files, activeFolderId),
+      void reportOperation(live.addUploads(files, activeFolderId)),
     onOpenItem: (item: BucketItem) => void openItem(item),
     onRemoveFailedUploads: (items: BucketItem[]) =>
-      void live
-        .removeFailedUploads(items.map((item) => item.id))
-        .then((removed) => {
-          if (removed === 0) return;
-          showToast({
-            message:
-              removed === 1
-                ? 'Failed upload removed'
-                : `${removed.toLocaleString()} failed uploads removed`,
-          });
-        }),
-    onRetryUpload: (item: BucketItem) => void live.retryUpload(item.id),
+      void reportOperation(
+        live
+          .removeFailedUploads(items.map((item) => item.id))
+          .then((removed) => {
+            if (removed === 0) return;
+            showToast({
+              message:
+                removed === 1
+                  ? 'Failed upload removed'
+                  : `${removed.toLocaleString()} failed uploads removed`,
+            });
+          })
+      ),
+    onRetryUpload: (item: BucketItem) =>
+      void reportOperation(
+        item.uploadState === 'interrupted'
+          ? chooseUploads(item.id)
+          : live.retryUpload(item.id)
+      ),
   };
 
   const newSheet = (
@@ -608,11 +625,11 @@ export function BucketsLiveChannel({
       }
       onOpenChange={setNewSheetOpen}
       onChoosePhotos={() => void choosePhotos()}
-      onUploadFiles={() => void chooseUploads()}
+      onUploadFiles={() => void reportOperation(chooseUploads())}
     />
   );
 
-  const errorMessage = operationError ?? live.error;
+  const errorMessage = operationError;
 
   return (
     <YStack

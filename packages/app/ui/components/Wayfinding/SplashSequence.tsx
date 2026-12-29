@@ -298,7 +298,7 @@ function SplashSequenceComponent(props: {
             await Promise.all([
               api.getTlawnBotInfo(shipId).catch(() => null),
               userId
-                ? api.getTlawnProviderKeys(userId).catch(() => null)
+                ? api.getTlawnProviderKeys(userId, shipId).catch(() => null)
                 : null,
               db.getContact({ id: `~${shipId}` }).catch(() => null),
               db.splashNickname.getValue().catch(() => null),

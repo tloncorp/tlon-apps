@@ -1,8 +1,8 @@
-:~  title+'Sato'
-    info+'Start, host, and cultivate communities. Own your communications, organize your resources, and share documents. Sato is a decentralized platform that offers a full, communal suite of tools for messaging, writing and sharing media with others.'
+:~  title+'Tlon'
+    info+'Start, host, and cultivate communities. Own your communications, organize your resources, and share documents. Tlon is a decentralized platform that offers a full, communal suite of tools for messaging, writing and sharing media with others.'
     color+0xde.dede
-    image+'https://bootstrap.urbit.org/sato.svg?v=1'
-    glob-http+['https://bootstrap.urbit.org/glob-0v6.ac9dj.sah3b.7vqcu.qudus.ddplp.glob' 0v6.ac9dj.sah3b.7vqcu.qudus.ddplp]
+    image+'https://bootstrap.urbit.org/tlon.svg?v=1'
+    glob-http+['https://bootstrap.urbit.org/glob-0v5.kkfjl.dctki.rinis.il0ak.1pttr.glob' 0v5.kkfjl.dctki.rinis.il0ak.1pttr]
     base+'groups'
     version+[12 7 0]
     website+'https://tlon.io'

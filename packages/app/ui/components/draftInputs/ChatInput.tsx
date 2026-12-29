@@ -1,10 +1,13 @@
+import { useIsFocused } from '@react-navigation/native';
 import * as store from '@tloncorp/shared/store';
 import { useIsWindowNarrow } from '@tloncorp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { isWeb } from 'tamagui';
 
 import { useBotCommandList } from '../../../features/botCommands/useBotCommandLists';
+import { useBotModelTrigger } from '../../../features/botModels/useBotModelTrigger';
 import BareChatInput from '../BareChatInput';
+import { DmContextGauge } from '../MessageInput/ContextGauge';
 import { DraftInputContext } from './shared';
 
 export function ChatInput({
@@ -26,6 +29,7 @@ export function ChatInput({
     storeDraft,
   } = draftInputContext;
 
+  const isFocused = useIsFocused();
   const isWindowNarrow = useIsWindowNarrow();
   const showWayfindingTooltip = store.useShowChatInputWayfinding(channel.id);
   const showBotMentionTooltip = store.useShowBotMentionWayfinding(channel.id);
@@ -35,6 +39,7 @@ export function ChatInput({
     group,
     publishedCommands
   );
+  const botModel = useBotModelTrigger(channel);
 
   return (
     // ConversationComposerPlacement owns the native bottom safe-area inset.
@@ -56,13 +61,22 @@ export function ChatInput({
         editingPost={editingPost}
         setEditingPost={setEditingPost}
         channelType={channel.type}
-        shouldAutoFocus={!!editingPost || (isWeb && !isWindowNarrow)}
+        shouldAutoFocus={
+          isFocused && (!!editingPost || (isWeb && !isWindowNarrow))
+        }
         showInlineAttachments
         showAttachmentButton
         showWayfindingTooltip={showWayfindingTooltip}
         showBotMentionTooltip={showBotMentionTooltip}
         slashCommandManifest={slashCommandManifest}
+        beforeSend={
+          isWeb && !isWindowNarrow && channel.type === 'dm' ? (
+            <DmContextGauge key={channel.id} channelId={channel.id} />
+          ) : null
+        }
+        modelTrigger={botModel.trigger}
       />
+      {botModel.sheet}
     </SafeAreaView>
   );
 }

@@ -19,6 +19,10 @@
 ::  The current head holds a checkpoint for the isolated job.
 ++  populated
   ^-  current-state
+  =/  p  head-11
+  [%12 +:p(wording.proactivity `'Reviewer wording.')]
+++  head-11
+  ^-  state-11
   [%11 model-contexts:head-10 (sy ~['alpha']) checkpoints +:head-10]
 ++  checkpoints
   ^-  (map @t (unit [checked=@da report=@t]))
@@ -57,7 +61,7 @@
 ::  An owner's proactivity, off because on is the default, with a decision, a
 ::  hold, a review in flight, a task origin and a waiting post.
 ++  proactivity
-  ^-  state:pv
+  ^-  state:pv:v5:hv
   :*  |
       `~nec
       'Reviewer wording.'
@@ -631,6 +635,15 @@
   =/  e  expected-c0
   e(runners *state:runner)
 ::
+++  test-state-11-keeps-custom-wording-and-owner-opt-out
+  (expect-reload !>(head-11) expected-current)
+++  test-state-11-gets-the-desk-reviewer-without-changing-the-owner-choice
+  =/  p  head-11
+  =/  e  expected-current
+  ;:  weld
+      (expect-reload !>(p(wording.proactivity '')) e(wording.proactivity ~))
+      (expect-reload !>(p(wording.proactivity '', on.proactivity &)) e(wording.proactivity ~, on.proactivity &))
+  ==
 ++  test-populated-state-is-populated
   ;:  weld
       (expect-eq !>(~) !>((unexplained (defaults !>(populated) *current-state))))
@@ -662,7 +675,7 @@
   =/  loaded  (load:storage !>(head-9))
   ;:  weld
       (expect-reload !>(head-9) expected-9)
-      (expect-eq !>(%11) !>(-.loaded))
+      (expect-eq !>(%12) !>(-.loaded))
       (expect-eq !>(`(unit @ud)`~) !>(remaining:(~(got by schedules.loaded) 0v7e)))
       %+  expect-eq
         !>((~(run by saved) |=(job=schedule:cron:v1:hv [fingerprint.job next.job %announce])))
@@ -751,7 +764,7 @@
   =/  model=model-settings:h
     [~ 'https://openrouter.ai/api/v1/chat/completions' 'model' ~ 1.000]
   ;:  weld
-      (expect-eq !>(%11) !>(-.loaded))
+      (expect-eq !>(%12) !>(-.loaded))
       (expect-eq !>(basic-preset.saved) !>(basic-preset.loaded))
       (expect-eq !>((own `model &)) !>(log:(~(got by sessions.loaded) 'on')))
       (expect-eq !>((own `model |)) !>(log:(~(got by sessions.loaded) 'off')))

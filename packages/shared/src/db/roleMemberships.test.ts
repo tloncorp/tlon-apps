@@ -63,6 +63,21 @@ test('a refreshed seat drops a revoked role without clearing other seats or grou
   expect(await memberships()).toContainEqual(membership);
 });
 
+test('a rolled-back member write stops the snapshot before it replaces roles', async () => {
+  await queries.insertGroups({ groups: [group] });
+  // A disk I/O error can end the transaction inside SQLite. Another write
+  // would then commit on its own, outside the failed snapshot.
+  await getClient()!
+    .run($.sql`CREATE TRIGGER reject_member BEFORE INSERT ON group_members
+    BEGIN SELECT RAISE(ROLLBACK, 'member write failed'); END`);
+
+  const seat = { ...group.members![0], roles: [] };
+  await expect(
+    queries.insertGroups({ groups: [{ ...group, members: [seat] }] })
+  ).rejects.toThrow('member write failed');
+  expect(await memberships()).toEqual([membership]);
+});
+
 describe('addChatMembersToRoles', () => {
   test.each(['optimistic assignment', 'group snapshot'])(
     'accepts a repeated assignment after %s',

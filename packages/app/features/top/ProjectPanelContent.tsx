@@ -3,6 +3,7 @@ import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
 import { useCallback, useMemo } from 'react';
+import { Platform } from 'react-native';
 
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
 import { useCurrentUserId } from '../../hooks/useCurrentUser';
@@ -62,6 +63,7 @@ export function ProjectPanelContent({
         onBack();
         return;
       }
+      if (Platform.OS === 'ios') void store.prefetchChannel(channel.id);
       onSelectChannel(channel);
     },
     [channelId, onBack, onSelectChannel]

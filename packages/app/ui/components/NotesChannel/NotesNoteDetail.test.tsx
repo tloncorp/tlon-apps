@@ -27,6 +27,7 @@ import {
 const mocks = vi.hoisted(() => ({
   draftStashes: {} as Record<string, Record<string, unknown>>,
   floatingHeaderHeight: 0,
+  fontScale: 1,
   getDraftStashes: vi.fn(),
   isWeb: true,
   notes: [] as Array<Record<string, unknown>>,
@@ -64,6 +65,8 @@ vi.mock('@tloncorp/shared/store', () => ({ useCanUpload: () => true }));
 vi.mock('@tloncorp/ui', () => ({ Text: 'Text' }));
 
 vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+  useWindowDimensions: () => ({ fontScale: mocks.fontScale }),
   AppState: {
     addEventListener: vi.fn(() => ({ remove: vi.fn() })),
   },
@@ -285,6 +288,32 @@ describe('NotesNoteDetail note switching', () => {
       act(() => renderer.unmount());
     }
   );
+
+  it('applies the iOS text size to the body and line height', async () => {
+    mocks.isWeb = false;
+    mocks.fontScale = 1.5;
+    let renderer!: ReactTestRenderer;
+    try {
+      await act(async () => {
+        renderer = create(
+          <NotesNoteDetail
+            noteId={1}
+            notebookFlag="~zod/notebook"
+            startInEdit
+          />
+        );
+      });
+      expect(
+        renderer.root.findByProps({ testID: 'NotesBodyInput' }).props
+      ).toMatchObject({
+        fontSize: 21,
+        style: { lineHeight: 33 },
+      });
+    } finally {
+      mocks.fontScale = 1;
+      act(() => renderer?.unmount());
+    }
+  });
 
   it('registers native actions that switch between editing and preview', async () => {
     let renderer!: ReactTestRenderer;
@@ -2193,6 +2222,11 @@ describe('estimateBodyInputHeight', () => {
   const TEN_COLUMNS = 8.68 * 10 + 0.1;
   const lines = (count: number) =>
     Math.max(MIN_BODY_INPUT_HEIGHT, count * BODY_LINE_HEIGHT);
+
+  it('accounts for fewer columns and taller lines at larger text sizes', () => {
+    const body = Array(20).fill('abcdefghij').join('\n');
+    expect(estimateBodyInputHeight(body, TEN_COLUMNS, 2)).toBe(lines(80));
+  });
 
   it('falls back to the minimum before the input has a width', () => {
     expect(estimateBodyInputHeight('anything', 0)).toBe(MIN_BODY_INPUT_HEIGHT);

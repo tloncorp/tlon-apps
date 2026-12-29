@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Alert, Platform } from 'react-native';
 import { ScrollView, XStack, YStack } from 'tamagui';
 
+import { confirmWeb } from '../../../platform/confirmWeb';
+
 export const NOTES_PENDING_WRITE_MESSAGE =
   '%notes write request is still pending';
 
@@ -39,10 +41,7 @@ export function confirmNotesDestructiveAction({
   webMessage: string;
 }) {
   if (Platform.OS === 'web') {
-    const confirm = (globalThis as { confirm?: (message: string) => boolean })
-      .confirm;
-    if (typeof confirm === 'function' && !confirm(webMessage)) return;
-    action();
+    confirmWeb(webMessage, action);
     return;
   }
 
@@ -87,6 +86,7 @@ export function NotesBanner({
         paddingVertical="$s"
       >
         <Text
+          role={isNegative ? 'alert' : 'status'}
           flex={1}
           minWidth={0}
           size="$label/s"

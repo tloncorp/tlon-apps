@@ -28,8 +28,8 @@ fetched directly with `useQuery`.) Keep logic in store and sync, not in leaf com
 - Edit `db/schema.ts`, then run `pnpm generate:migration`, which regenerates
   `db/migrations/` from scratch. Never hand-write or hand-edit migration files.
   Tests build their db from that folder, so a stale migration breaks them.
-- SQLite runs on SQLocal (web), op-sqlite (mobile) and better-sqlite3
-  (desktop, tests); platform adapters live in `packages/app/lib/*Db.ts`.
+- SQLite runs on SQLocal (web), op-sqlite (mobile) and rusqlite
+  (desktop). Tests use better-sqlite3. Platform adapters live in `packages/app/lib/*Db.ts`.
 - The db is a disposable cache of ship state: a failed migration purges it and
   resyncs. Anything that must survive a purge belongs on the ship, or in a
   `createStorageItem` (`db/keyValue.ts`).

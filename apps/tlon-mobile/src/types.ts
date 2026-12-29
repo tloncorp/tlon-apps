@@ -9,6 +9,7 @@ export type OnboardingStackParamList = {
     mode: 'signup' | 'login';
     email?: string;
     phoneNumber?: string;
+    useRecentCode?: boolean;
   };
   EULA: undefined;
   JoinWaitList: { email?: string };

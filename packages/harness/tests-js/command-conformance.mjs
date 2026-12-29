@@ -35,7 +35,7 @@ async function make(name) {
   const { sessionId } = await client.call('session/new', { name })
   sessions.push(sessionId)
   await client.call('harness/session/configure', { sessionId, config: {
-    url, model: 'fixture-model', key: '', headers: [], 'max-context': 123456,
+    url, model: 'fixture-model', key: '', headers: [], 'max-context': 800000,
     system: 'Keep my instructions.', tools: [],
   } })
   return sessionId
@@ -56,7 +56,7 @@ try {
   // The fixture provider is a custom URL; /model list answers as /models and
   // keeps the model.
   const providers = /^custom \(current, its models cannot be listed\)\n/
-  const unchecked = (model) => new RegExp(`^Model set to: custom / ${model}\nThe model name was not checked: custom models cannot be listed here\\.$`)
+  const unchecked = /^Model unchanged\. Could not check the model name because custom models cannot be listed here\.$/
   assert.equal((await prompt(sid, '/model list')).stopReason, 'end_turn')
   assert.match((await snapshot(sid)).entries.at(-1).body, providers)
   assert.equal((await client.call('harness/session/config', { sessionId: sid })).model, 'fixture-model')
@@ -64,7 +64,7 @@ try {
     ['/help', /\/model default/], ['/help', /\/models/], ['/models', providers],
     ['/models openai', /^openai is not connected\. Send \/models to see the connected providers\.$/],
     ['/status', /Tool grants: [1-9]\d* \(owner turn: saved grants do not limit it\)\nRecorded tokens: 0 input, 0 output/],
-    ['/model', /fixture-model/], ['/model vendor/other', unchecked('vendor/other')],
+    ['/model', /fixture-model/], ['/model vendor/other', unchecked],
     ['/context', /Context estimate: [\d.]+ tokens/],
     ['/context long', /Working window: 800\.000[\s\S]*Mode: long/],
     ['/context', /Mode: long/], ['/context invalid', /Usage: \/context/],
@@ -81,7 +81,7 @@ try {
     assert.match((await snapshot(sid)).entries.at(-1).body, reply)
   }
   let config = await client.call('harness/session/config', { sessionId: sid })
-  assert.equal(config.model, 'vendor/other')
+  assert.equal(config.model, 'fixture-model')
   assert.equal(config.system, 'Keep my instructions.')
   assert.deepEqual(config.tools, [])
   assert.equal(config.url, url)
@@ -105,7 +105,7 @@ try {
   // That record names zdr, which is not a model field, so sending it back
   // after a model was chosen returns the session to the defaults.
   const following = config
-  await prompt(sid, '/model vendor/again')
+  await client.call('harness/session/configure', { sessionId: sid, config: { ...following, key: '', model: 'vendor/again' } })
   assert.equal((await client.call('harness/session/config', { sessionId: sid })).model, 'vendor/again')
   await client.call('harness/session/configure', { sessionId: sid, config: { ...following, key: '' } })
   config = await client.call('harness/session/config', { sessionId: sid })
@@ -163,10 +163,10 @@ try {
   assert.match(pubs.find((p) => p.inputId === help.inputId).text, /\/status/)
   const listed = await observe('models', '/models')
   assert.match((await hand.outbox()).find((p) => p.inputId === listed.inputId).text, providers)
-  // A custom endpoint has no catalog to check a name against, so a hand's
-  // /model is set at once and says so.
-  const chosen = await observe('model', '/model hand-model')
-  assert.match((await hand.outbox()).find((p) => p.inputId === chosen.inputId).text, unchecked('hand-model'))
+  // A custom endpoint has no catalog to check a name against.
+  const chosen = await observe('model', '/model gpt-sol')
+  assert.match((await hand.outbox()).find((p) => p.inputId === chosen.inputId).text, unchecked)
+  assert.equal((await client.call('harness/session/config', { sessionId: handSid })).model, 'fixture-model')
   // Event ids under models/ are Harness's own; a hand cannot use them.
   const reserved = /models\/ event prefix is reserved/
   await assert.rejects(observe('models/forged', 'Hello'), reserved)
@@ -178,6 +178,7 @@ try {
   await assert.rejects(observe('forbidden-note', `/remember ${tag}-hand Intrusion.`, 'mallory'), /Actor/)
   await observe('work', 'Hold hand inference')
   await until('hand inference', () => requests.length === 2)
+  assert.equal(requests[1].body.model, 'fixture-model', 'a refused /model keeps the next turn on the working model')
   await observe('queued', 'This must be cancelled, not started')
   await assert.rejects(observe('forbidden-stop', '/stop', 'mallory'), /Actor/)
   assert.equal((await snapshot(handSid)).phase, 'thinking')

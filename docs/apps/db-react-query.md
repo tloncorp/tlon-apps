@@ -37,7 +37,7 @@ Known deviation: `usePostBySentAt` (`store/dbHooks.ts`) places `deps` last, so i
 
 ## Invalidation channel 2: per-row post events
 
-`handleChange` in `packages/shared/src/db/changeListener.ts` receives row events from `BaseDb.processChanges` draining `__change_log` (`packages/app/lib/baseDb.ts`) or the desktop update hook (`electronDb.ts`). It collects affected post IDs from `posts`, `post_reactions`, `thread_unreads`, and thread-scoped `volume_settings`. Each batch schedules its own flush, including when the change log arrives after the table invalidation has already run.
+`handleChange` in `packages/shared/src/db/changeListener.ts` receives row events from `BaseDb.processChanges` draining `__change_log` (`packages/app/lib/baseDb.ts`) on web and desktop or the mobile update hook (`nativeDb.ts`). It collects affected post IDs from `posts`, `post_reactions`, `thread_unreads`, and thread-scoped `volume_settings`. Each batch schedules its own flush, including when the change log arrives after the table invalidation has already run.
 
 The predicate matches a flat `['post', id]` prefix, including `['post', id, 'reference']`. Per-post hooks deliberately use this prefix and omit table dependencies so a write to one post only refreshes that post and its references.
 

@@ -19,9 +19,8 @@ the owner in a channel, gets a refusal and nothing changes.
 | `/proactive on` | Turns proactive messages back on. The first check is an hour later. |
 | `/proactive off` | Turns them off and clears the stored decisions, the holds, the last reviewed hash, a review in flight and the waiting list. The preferences stay. |
 
-Proactivity is on by default and does nothing until the reviewer wording is
-installed: a ship without it keeps no hourly wake, runs no check and notes no
-posts. No review runs without the owner's time zone either; `/proactive` then
+Proactivity is on by default. The desk includes the reviewer and checks
+hourly. No review runs without the owner's time zone. `/proactive` then
 asks the owner to say where they are in the DM, which the bot saves with its
 `set_timezone` tool. That time zone is the owner timezone the head
 keeps for `current_time` and schedules (see [capabilities](capabilities.md)):
@@ -61,15 +60,24 @@ message.
 
 ## Reviewer wording
 
-The reviewer's wording is everything the model sees besides the packet,
-including the reply format below. It is ship configuration, stored beside the
-default-instructions layers but never composed into a conversation, and
-readers of `%harness-prompts-1` do not see it. A same-ship agent sets it with
-the `%harness-action` poke `[%proactive-wording body]`; empty text removes it.
-A text over 65,536 bytes is refused with a nack. With no wording installed no
-review runs, and `/proactive` says so. Each decision records the hash of the
-wording it was made with, so changed wording needs no desk release and shows
-in later decisions.
+The desk ships the [reviewer's instructions](../desk/prompts/proactivity.txt)
+and reply format as the review's system prompt. The prompt stays out of
+ordinary conversations and the `%harness-prompts-1` map. Each decision
+records the hash of the text used for that review.
+
+A same-ship agent can override the text with the `%harness-action` poke
+`[%proactive-wording body]`. A body over 65,536 bytes gets a nack. Sending
+the current desk text restores the default and follows future desk updates.
+Sending empty text disables checks, the hourly wake and waiting-post
+collection across reloads. If checks have only skipped during setup,
+reinstalling the wording after a clear makes the first check due immediately.
+After the first review, reinstalling keeps the hourly cadence. The owner's
+`/proactive off` choice is separate.
+
+Upgrading from state 11 preserves the owner's setting and any nonempty
+custom text. That version stored the same empty value for an untouched
+reviewer and one cleared by an operator. Both adopt the desk default.
+Operators who need to keep reviews disabled can clear the text again.
 
 ## Task origin
 

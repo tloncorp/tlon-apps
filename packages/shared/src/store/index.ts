@@ -33,6 +33,7 @@ export * from './systemContactActions';
 export * from './blockingActions';
 export * from './metagrabActions';
 export * from './lensActions';
+export * from './botModelActions';
 export * from './botReplyFeedback';
 export { useChannelContext } from './useChannelContext';
 export * from './useUniversalSearch';

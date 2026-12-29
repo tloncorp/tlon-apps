@@ -3,8 +3,10 @@
 ::  answered by the fixture's scries; its pokes stay in the fixture.
 /-  t=harness-tlon, ad=harness-adapter, hh=harness-hand, hosted=harness-hosted,
     h=harness, a=activity-ver, steward, steward-gateway, sa=steward-automation,
-    deputy=steward-deputy, notes, cv=chat-ver, gv=groups-ver, steward-commands
-/+  *test-agent, oc=harness-tlon-owner-confirm
+    deputy=steward-deputy, notes, cv=chat-ver, gv=groups-ver, steward-commands,
+    sm=steward-models
+/+  *test-agent, oc=harness-tlon-owner-confirm, p=harness-tlon-policy,
+    command=harness-command, hj=harness-json
 /+  project=harness-tlon-project, tlon-commands=harness-tlon-commands
 /=  adapter  /app/harness-tlon
 /=  observed  /tests/harness-observe
@@ -22,6 +24,16 @@
 ::
 ++  boot
   |=  [owner=(unit @p) lens=? running=?]
+  (boot-with (saved owner lens) (scries running))
+::  Loads .old, online, with the fixture's scries .gate, and returns the
+::  cards of loading.
+::
+++  boot-with
+  |=  [old=state-14:t gate=scry]
+  (boot-head old & gate)
+::
+++  boot-head
+  |=  [old=state-14:t head=? gate=scry]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now ~2026.10.1..00.00.10))
@@ -30,12 +42,12 @@
     |=  b=bowl
     %=  b  wex
       %-  ~(gas by wex.b)
-      :~  [[/head ~zod %harness] [& /hand-events]]
+      :~  [[/head ~zod %harness] [head /hand-events]]
           [[/activity ~zod %activity] [& /v6]]
       ==
     ==
-  ;<  ~  bind:m  (set-scry-gate (scries running))
-  ;<  *  bind:m  (do-load adapter `!>((saved owner lens)))
+  ;<  ~  bind:m  (set-scry-gate gate)
+  ;<  *  bind:m  (do-load adapter `!>(old))
   (do-arvo /boot [%behn %wake ~])
 ::
 ++  scries
@@ -144,6 +156,25 @@
   ;<  caz=(list card)  bind:m  (boot `~nec | &)
   ;<  ~  bind:m  (ex-equal !>((owners caz)) !>(~[~nec]))
   (ex-equal !>((leases caz)) !>(1))
+::
+++  test-an-offline-hand-takes-no-steward-lease
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  initial  (saved `~nec |)
+  ;<  disabled=(list card)  bind:m  (boot-head initial(enabled.policy |) & (leased & ~))
+  ;<  ~  bind:m  (ex-equal !>((owners disabled)) !>(`(list @p)`~))
+  ;<  ~  bind:m  (ex-equal !>((leases disabled)) !>(0))
+  ::  Even an unexpired lease from before disabling must not arm a renewal.
+  ;<  ~  bind:m  (set-scry-gate (leased & `~2026.10.1..00.15.10))
+  ;<  *  bind:m  (do-agent /command [~zod %harness] [%poke-ack ~])
+  ;<  wake=(unit @da)  bind:m  saved-wake
+  ;<  ~  bind:m  (ex-equal !>(wake) !>(`(unit @da)`~))
+  ::  An enabled hand still configures Steward at boot, but takes no lease
+  ::  until its head watch is live.
+  ;<  pending=(list card)  bind:m  (boot-head initial | (leased & ~))
+  ;<  ~  bind:m  (ex-equal !>((owners pending)) !>(~[~nec]))
+  (ex-equal !>((leases pending)) !>(0))
 ::
 ++  test-a-ship-without-steward-gets-no-steward-pokes
   %-  eval-mare
@@ -287,6 +318,63 @@
     (ex-equal !>(caz) !>(`(list card)`~[[%pass /poll %arvo %b %wait ~2026.10.1..00.11.00]]))
   ;<  wake=(unit @da)  bind:m  saved-wake
   (ex-equal !>(wake) !>(`(unit @da)``~2026.10.1..00.11.00))
+::
+++  test-a-command-ack-shares-the-lease-check-only-within-its-event
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  valid  (leased & `~2026.10.1..00.15.10)
+  ;<  *  bind:m  (boot-with (saved `~nec |) valid)
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
+  ;<  *  bind:m  (do-agent /command [~zod %harness] [%poke-ack ~])
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?<  ?=([%gx @ %steward @ %v1 %gateway %status %noun ~] path)
+    (valid path)
+  ;<  *  bind:m  (do-agent /presence [~zod %presence] [%poke-ack ~])
+  ;<  wake=(unit @da)  bind:m  saved-wake
+  ;<  ~  bind:m  (ex-equal !>(wake) !>(`(unit @da)``~2026.10.1..00.10.10))
+  ;<  ~  bind:m  (set-scry-gate (scries &))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now +(now.b))))
+  ;<  caz=(list card)  bind:m  (do-agent /command [~zod %harness] [%poke-ack ~])
+  (ex-equal !>((leases caz)) !>(1))
+::
+++  test-a-gateway-event-invalidates-the-shared-check
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot-with (saved `~nec |) (leased & `~2026.10.1..00.15.10))
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
+  ;<  *  bind:m  (do-agent /presence [~zod %presence] [%poke-ack ~])
+  ;<  ~  bind:m  (set-scry-gate (scries &))
+  ;<  *  bind:m  (do-agent /steward/gateway [~zod %steward] [%kick ~])
+  ;<  caz=(list card)  bind:m  (do-agent /command [~zod %harness] [%poke-ack ~])
+  (ex-equal !>((leases caz)) !>(1))
+::
+++  test-status-distinguishes-head-connection-from-lease-renewal
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  initial  (saved `~nec |)
+  ;<  *  bind:m  (boot-head initial(enabled.policy |) & (scries &))
+  ;<  ~  bind:m  (set-scry-gate (leased & `~2026.10.1..00.15.10))
+  ;<  off-cage=cage  bind:m  (got-peek /x/status)
+  =/  off  !<(json q.off-cage)
+  ?>  ?=(%o -.off)
+  ;<  ~  bind:m  (ex-equal !>((~(got by p.off) 'headConnected')) !>(`json`[%b &]))
+  ;<  ~  bind:m  (ex-equal !>((~(got by p.off) 'leaseRenewal')) !>(`json`~))
+  ;<  *  bind:m  (boot `~nec | &)
+  ;<  ~  bind:m  (set-scry-gate (leased & `~2026.10.1..00.15.10))
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
+  ;<  wake=(unit @da)  bind:m  saved-wake
+  ;<  on-cage=cage  bind:m  (got-peek /x/status)
+  =/  on  !<(json q.on-cage)
+  ?>  ?=(%o -.on)
+  %+  ex-equal
+    !>((~(got by p.on) 'leaseRenewal'))
+  !>(`json`[%s (scot %da (need wake))])
 ::
 ++  test-the-first-lease-ack-arms-its-renewal
   %-  eval-mare
@@ -1309,4 +1397,1155 @@
 ::
 ++  test-a-steward-refusing-at-load-gets-the-command-list-on-the-next-heartbeat
   (eval-mare (retried &))
+::
+::  The models module. The hand tells Steward the bot's default model and the
+::  model pinned in each conversation it has, and answers a change Steward
+::  relays from the owner by asking the head.
+::
+::  The owner ~nec has a DM with the bot and a thread in it, and the bot
+::  talks in a channel and a thread under it. ~bus's DM has a session id with
+::  no session behind it.
+::
+++  owner-dm  `destination:t`[%dm ~nec ~]
+++  dm-thread  `destination:t`[%dm ~nec `[~nec ~2026.9.1]]
+++  room  `destination:t`[%channel [%chat ~zod %general] ~]
+++  room-thread  `destination:t`[%channel [%chat ~zod %general] `~2026.9.1]
+++  rotated  `destination:t`[%dm ~bus ~]
+++  conversations
+  ^-  (map destination:t @t)
+  %-  my
+  :~  [owner-dm 'nec-dm']
+      [dm-thread 'nec-thread']
+      [room 'room']
+      [room-thread 'room-thread']
+      [rotated 'bus-dm-stable']
+  ==
+++  pinned
+  ^-  model-pins:h
+  :-  ['openrouter' 'default-model']
+  %-  my
+  :~  ['nec-dm' ['anthropic' 'claude-x']]
+      ['nec-thread' ['openai' 'gpt-x']]
+      ['room-thread' ['basic' 'managed']]
+      ['schedule-0v1' ['xai' 'grok-x']]
+  ==
+::  The sessions the head has: all but ~bus's.
+::
+++  live-sessions  `(list @t)`~['nec-dm' 'nec-thread' 'room' 'room-thread']
+++  conversing
+  |=  owner=(unit @p)
+  ^-  state-14:t
+  =/  old  (saved owner |)
+  old(identities conversations)
+::  The fixture's scries, with the head's pins .pins and sessions .live.
+::
+++  modeled
+  |=  [running=? pins=model-pins:h live=(list @t)]
+  |=  =path
+  ^-  (unit vase)
+  ?:  ?=([%gx @ %harness @ %model-pins %noun ~] path)  `!>(pins)
+  ?:  ?=([%gx @ %harness @ %sessions %json ~] path)
+    `!>(`json`[%a (turn live |=(sid=@t `json`[%s sid]))])
+  ?:  ?=([%gx @ %harness @ %head @ %noun ~] path)
+    `!>(`[@ud view:h (unit step:h)]`[0 *view:h ~])
+  ::  A new conversation is set up on the owner's defaults.
+  ?:  ?=([%gx @ %harness @ %defaults %json ~] path)
+    `!>((config-json:hj %*(. *config:h tools ~[%web])))
+  ((leased running ~) path)
+::  Loads .old as +boot does, with the head's pins and sessions as given.
+::
+++  start
+  |=  [old=state-14:t running=? pins=model-pins:h live=(list @t)]
+  (boot-with old (modeled running pins live))
+++  configured
+  |=  owner=@p
+  (do-agent /steward/configure/(scot %p owner) [~zod %steward] [%poke-ack ~])
+++  feed-acked  (do-agent /steward/models/feed [~zod %steward] [%watch-ack ~])
+++  head-acked  (do-agent /head [~zod %harness] [%watch-ack ~])
+::  The hand, up: Steward took the owner ~nec, the head's watch and the
+::  models feed are acknowledged. Gives the cards of all of it.
+::
+++  up
+  |=  [pins=model-pins:h live=(list @t)]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  a=(list card)  bind:m  (start (conversing `~nec) & pins live)
+  ;<  b=(list card)  bind:m  (configured ~nec)
+  ;<  c=(list card)  bind:m  head-acked
+  ;<  d=(list card)  bind:m  feed-acked
+  (pure:m :(weld a b c d))
+::  How many times .cards watch, and leave, Steward's models feed.
+::
+++  feed
+  |=  cards=(list card)
+  ^-  [watches=@ud leaves=@ud]
+  =/  watch=card  [%pass /steward/models/feed %agent [~zod %steward] %watch /v1/models/harness]
+  =/  leave=card  [%pass /steward/models/feed %agent [~zod %steward] %leave ~]
+  :-  (lent (skim cards |=(=card =(card watch))))
+  (lent (skim cards |=(=card =(card leave))))
+::  The entries .cards give Steward.
+::
+++  projections
+  |=  cards=(list card)
+  ^-  (list models:v1:sm)
+  %+  murn  cards
+  |=  =card
+  ^-  (unit models:v1:sm)
+  ?.  ?=([%pass [%steward %models %project ~] %agent [@ %steward] %poke %steward-models-action-1 *] card)
+    ~
+  =/  [* * * * * * data=vase]  card
+  =/  =action:v1:sm  !<(action:v1:sm data)
+  ?>  ?=(%project -.action)
+  `models.action
+++  projected
+  |=  cards=(list card)
+  =/  m  (mare ,models:v1:sm)
+  ^-  form:m
+  =/  sent  (projections cards)
+  ;<  ~  bind:m  (ex-equal !>((lent sent)) !>(1))
+  ?>  ?=(^ sent)
+  (pure:m i.sent)
+++  ex-none
+  |=  cards=(list card)
+  (ex-equal !>((projections cards)) !>(`(list models:v1:sm)`~))
+::  The answers .cards give Steward.
+::
+++  answers
+  |=  cards=(list card)
+  ^-  (list [request-id:v1:sm @p body:v1:sm])
+  %+  murn  cards
+  |=  =card
+  ^-  (unit [request-id:v1:sm @p body:v1:sm])
+  ?.  ?=([%pass [%steward %models %finalize ~] %agent [@ %steward] %poke %steward-models-action-1 *] card)
+    ~
+  =/  [* * * * * * data=vase]  card
+  =/  =action:v1:sm  !<(action:v1:sm data)
+  ?>  ?=(%finalize -.action)
+  `[id requester body]:action
+::  The requests .cards make of the head, with their wires.
+::
+++  edits
+  |=  cards=(list card)
+  ^-  (list [wire model-request:h])
+  %+  murn  cards
+  |=  =card
+  ^-  (unit [wire model-request:h])
+  ?.  ?=([%pass * %agent [@ %harness] %poke %harness-model *] card)  ~
+  =/  [* =wire * * * * data=vase]  card
+  `[wire !<(model-request:h data)]
+::  The sessions .cards ask the head to create.
+::
+++  creations
+  |=  cards=(list card)
+  ^-  (list @t)
+  %+  murn  cards
+  |=  =card
+  ^-  (unit @t)
+  ?.  ?=([%pass [%route @ @ %create ~] %agent [@ %harness] %poke %harness-action-1 *] card)
+    ~
+  =/  [* * * * * * data=vase]  card
+  =/  =action:h  !<(action:h data)
+  ?.  ?=(%new-with-suffix -.action)  ~
+  `sid.action
+++  relay
+  |=  [id=@uv requester=@p =edit:v1:sm]
+  %+  do-agent  /steward/models/feed
+  :-  [~zod %steward]
+  [%fact %steward-models-dispatch-1 !>(`dispatch:v1:sm`[id requester edit])]
+++  edit-wire
+  |=  id=@uv
+  `wire`/steward/models/edit/(scot %uv id)/(scot %p ~nec)
+++  result
+  |=  [id=@uv answer=(each @t @t)]
+  (do-agent (edit-wire id) [~zod %harness] [%fact %noun !>(answer)])
+::  .edit is answered at once with .body, and nothing goes to the head.
+::
+++  ex-answered
+  |=  [id=@uv requester=@p =edit:v1:sm =body:v1:sm]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (relay id requester edit)
+  ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(~[[id requester body]]))
+  (ex-equal !>((edits caz)) !>(`(list [wire model-request:h])`~))
+::
+::  Feed
+::
+::  As the automation feed: Steward gives its feed to the owner it was last
+::  told, so the hand watches it once Steward took the current owner.
+::
+++  test-the-models-feed-opens-when-steward-takes-the-owner
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start (conversing `~nec) & pinned live-sessions)
+  ;<  ~  bind:m  (ex-equal !>((feed caz)) !>([0 0]))
+  ;<  caz=(list card)  bind:m  (configured ~nec)
+  (ex-equal !>((feed caz)) !>([1 0]))
+::
+++  test-an-owner-change-or-clear-leaves-the-models-feed
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  caz=(list card)  bind:m  (set-owner `~bus `~nec)
+  ;<  ~  bind:m  (ex-equal !>((feed caz)) !>([0 1]))
+  ;<  ~  bind:m  (ex-equal !>((owners caz)) !>(~[~bus]))
+  ;<  caz=(list card)  bind:m  (configured ~bus)
+  ;<  ~  bind:m  (ex-equal !>((feed caz)) !>([1 0]))
+  ;<  *  bind:m  feed-acked
+  ;<  caz=(list card)  bind:m  (set-owner ~ `~bus)
+  ;<  ~  bind:m  (ex-equal !>((feed caz)) !>([0 1]))
+  (ex-equal !>((owners caz)) !>(`(list @p)`~))
+::
+::  An older Steward refuses the feed. That is reported once per load, and
+::  each heartbeat tells Steward the owner again, which a Steward that
+::  gained the module answers by letting the feed open.
+::
+++  test-a-refused-models-feed-is-reported-once-per-load-and-retried-each-heartbeat
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  refused=sign:agent:gall  [%watch-ack `~[leaf+"bad-watch-path"]]
+  =/  hooks
+    |=  cards=(list card)
+    %+  turn  (told:observed cards)
+    |=([name=@t fields=(map @t json)] [name (~(get by fields) 'hook')])
+  ;<  *  bind:m  (start (conversing `~nec) & pinned live-sessions)
+  ;<  *  bind:m  (configured ~nec)
+  ;<  caz=(list card)  bind:m  (do-agent /steward/models/feed [~zod %steward] refused)
+  ;<  ~  bind:m
+    (ex-equal !>((hooks caz)) !>(~[['harness.adapter.rejected' `[%s 'steward_models']]]))
+  ;<  caz=(list card)  bind:m  (beat first-beat)
+  ;<  ~  bind:m  (ex-equal !>((owners caz)) !>(~[~nec]))
+  ;<  caz=(list card)  bind:m  (configured ~nec)
+  ;<  ~  bind:m  (ex-equal !>((feed caz)) !>([1 0]))
+  ;<  caz=(list card)  bind:m  (do-agent /steward/models/feed [~zod %steward] refused)
+  ;<  ~  bind:m  (ex-equal !>(caz) !>(`(list card)`~))
+  ;<  caz=(list card)  bind:m  (beat (add first-beat ~h1))
+  ;<  ~  bind:m  (ex-equal !>((owners caz)) !>(~[~nec]))
+  ;<  *  bind:m  (configured ~nec)
+  ;<  *  bind:m  head-acked
+  ;<  caz=(list card)  bind:m  feed-acked
+  ;<  ~  bind:m  (ex-equal !>((lent (projections caz))) !>(1))
+  ::  With the feed up, a heartbeat does not tell Steward the owner again.
+  ;<  caz=(list card)  bind:m  (beat (add first-beat ~h2))
+  (ex-equal !>((owners caz)) !>(`(list @p)`~))
+::
+++  test-a-ship-without-steward-gets-no-models-feed-or-entry
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start (conversing `~nec) | pinned live-sessions)
+  ;<  ~  bind:m  (ex-equal !>((feed caz)) !>([0 0]))
+  ;<  caz=(list card)  bind:m  head-acked
+  ;<  ~  bind:m  (ex-none caz)
+  ;<  caz=(list card)  bind:m  (beat first-beat)
+  ;<  ~  bind:m  (ex-equal !>((feed caz)) !>([0 0]))
+  ;<  ~  bind:m  (ex-equal !>((owners caz)) !>(`(list @p)`~))
+  (ex-none caz)
+::
+::  Publish
+::
+::  Pinned conversations by address: the owner's DM as dm/~nec, a thread
+::  with its suffix, Tlon Default as basic. A conversation with no pin, a
+::  scheduled run's session, which is in no conversation, and an identity
+::  with no session are left out.
+::
+++  test-the-entry-names-each-pinned-conversation-by-its-address
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (up pinned live-sessions)
+  ;<  got=models:v1:sm  bind:m  (projected caz)
+  %+  ex-equal  !>(got)
+  !>  ^-  models:v1:sm
+      :+  ['openrouter' 'default-model']
+        %-  my
+        :~  [(address:p owner-dm) ['anthropic' 'claude-x']]
+            [(address:p dm-thread) ['openai' 'gpt-x']]
+            [(address:p room-thread) ['basic' 'managed']]
+        ==
+      |
+::
+::  At boot either watch can be acknowledged first; the entry goes out
+::  when both are.
+::
+++  test-the-entry-goes-out-when-the-head-and-the-feed-are-both-acknowledged
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (start (conversing `~nec) & pinned live-sessions)
+  ;<  *  bind:m  (configured ~nec)
+  ;<  caz=(list card)  bind:m  feed-acked
+  ;<  ~  bind:m  (ex-none caz)
+  ;<  caz=(list card)  bind:m  head-acked
+  ;<  ~  bind:m  (ex-equal !>((lent (projections caz))) !>(1))
+  ;<  *  bind:m  (start (conversing `~nec) & pinned live-sessions)
+  ;<  caz=(list card)  bind:m  head-acked
+  ;<  ~  bind:m  (ex-none caz)
+  ;<  *  bind:m  (configured ~nec)
+  ;<  caz=(list card)  bind:m  feed-acked
+  (ex-equal !>((lent (projections caz))) !>(1))
+::
+::  A reload keeps the feed, whose acknowledgement does not come again; the
+::  head's watch, renewed at boot, sends the entry.
+::
+++  test-a-reload-with-the-feed-up-sends-the-entry-when-the-head-answers
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  *  bind:m  (do-load adapter ~)
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((feed caz)) !>([0 0]))
+  ;<  caz=(list card)  bind:m  head-acked
+  (ex-equal !>((lent (projections caz))) !>(1))
+::
+::  The head says when a model changed; a %changed fact that changes no
+::  conversation sends nothing.
+::
+++  test-a-models-fact-sends-the-entry-again
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (up pinned live-sessions)
+  =/  moved=model-pins:h  pinned
+  =.  default.moved  ['anthropic' 'claude-y']
+  ;<  ~  bind:m  (set-scry-gate (modeled & moved live-sessions))
+  ;<  caz=(list card)  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
+  ;<  ~  bind:m  (ex-none caz)
+  ;<  caz=(list card)  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%models)])
+  ;<  got=models:v1:sm  bind:m  (projected caz)
+  (ex-equal !>(default.got) !>(`choice:v1:sm`['anthropic' 'claude-y']))
+::
+++  test-each-heartbeat-sends-the-entry
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  caz=(list card)  bind:m  (beat first-beat)
+  ;<  ~  bind:m  (ex-equal !>((lent (projections caz))) !>(1))
+  ;<  caz=(list card)  bind:m  (beat (add first-beat ~h1))
+  (ex-equal !>((lent (projections caz))) !>(1))
+::
+::  A conversation whose binding the head disabled gets a new session id,
+::  and its pin is no longer its conversation's.
+::
+++  test-a-rotated-conversation-sends-the-entry-without-its-old-pin
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  old  (conversing `~nec)
+  =.  old
+    %=  old
+      routes  (my ~[['nec-dm' ['owner-dm' %ready]]])
+      lanes  (my ~[['nec-dm' [owner-dm 0 ~]]])
+    ==
+  ;<  *  bind:m  (start old & pinned live-sessions)
+  ;<  *  bind:m  (configured ~nec)
+  ;<  *  bind:m  head-acked
+  ;<  caz=(list card)  bind:m  feed-acked
+  ;<  before=models:v1:sm  bind:m  (projected caz)
+  ;<  ~  bind:m  (ex-equal !>((~(has by pinned.before) 'dm/~nec')) !>(&))
+  =/  hands  *state:hh
+  =.  bindings.hands  (my ~[['owner-dm' ['tlon' 'dm/~nec' 'nec-dm' ~['~nec'] |]]])
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(hands)
+    ((modeled & pinned live-sessions) path)
+  ;<  caz=(list card)  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
+  ;<  got=models:v1:sm  bind:m  (projected caz)
+  (ex-equal !>((~(has by pinned.got) 'dm/~nec')) !>(|))
+::
+::  The owner's DM with no session is opened for a relayed change; the
+::  conversation it adds sends the entry.
+::
+++  test-an-opened-conversation-sends-the-entry
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  old  (conversing `~nec)
+  ;<  *  bind:m  (start old(identities (~(del by identities.old) owner-dm)) & pinned ~)
+  ;<  *  bind:m  (configured ~nec)
+  ;<  *  bind:m  head-acked
+  ;<  *  bind:m  feed-acked
+  ;<  caz=(list card)  bind:m  (relay 0v1 ~nec [%clear 'dm/~nec'])
+  (ex-equal !>((lent (projections caz))) !>(1))
+::
+::  Nothing goes out before the feed is up, from a disabled hand whose
+::  watches are still up, or once the owner is cleared.
+::
+++  test-no-entry-before-the-feed-or-while-disabled-or-ownerless
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  models-fact  (do-agent /head [~zod %harness] [%fact %noun !>(%models)])
+  ;<  *  bind:m  (start (conversing `~nec) & pinned live-sessions)
+  ;<  caz=(list card)  bind:m  head-acked
+  ;<  ~  bind:m  (ex-none caz)
+  ;<  caz=(list card)  bind:m  models-fact
+  ;<  ~  bind:m  (ex-none caz)
+  ;<  caz=(list card)  bind:m  (beat first-beat)
+  ;<  ~  bind:m  (ex-none caz)
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  *  bind:m
+    %+  do-poke  %noun
+    !>  ^-  request:ad
+    :*  'fixture'  [%n '1']  'harness/tlon/configure'
+        `(policy-json:p =/(old (saved `~nec |) policy.old(enabled |)))
+    ==
+  ;<  =bowl  bind:m  get-bowl
+  ;<  ~  bind:m
+    (ex-equal !>((~(has by wex.bowl) [/steward/models/feed ~zod %steward])) !>(&))
+  ;<  caz=(list card)  bind:m  models-fact
+  ;<  ~  bind:m  (ex-none caz)
+  ::  Loading again armed the first heartbeat anew.
+  ;<  caz=(list card)  bind:m  (beat first-beat)
+  ;<  ~  bind:m  (ex-equal !>((lien caz |=(=card =(card (beat-wait (add first-beat ~h1)))))) !>(&))
+  ;<  ~  bind:m  (ex-none caz)
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  *  bind:m  (set-owner ~ `~nec)
+  ;<  caz=(list card)  bind:m  models-fact
+  (ex-none caz)
+::
+::  Steward's limits: a conversation whose model is empty or over 256
+::  bytes is left out, and the entry says it is partial.
+::
+++  test-a-model-outside-stewards-limits-is-left-out-and-the-entry-is-partial
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  long  (fil 3 257 'm')
+  =/  pins=model-pins:h  pinned
+  =.  pins.pins
+    %-  my
+    :~  ['nec-dm' ['anthropic' 'claude-x']]
+        ['room' ['openai' '']]
+        ['nec-thread' ['openai' long]]
+    ==
+  ;<  caz=(list card)  bind:m  (up pins live-sessions)
+  ;<  got=models:v1:sm  bind:m  (projected caz)
+  ;<  ~  bind:m  (ex-equal !>(partial.got) !>(&))
+  %+  ex-equal  !>(pinned.got)
+  !>(`(map @t choice:v1:sm)`(my ~[['dm/~nec' ['anthropic' 'claude-x']]]))
+::
+::  Over 256 pinned conversations, the owner's DM is kept, then other DMs,
+::  channels, and threads last.
+::
+++  test-over-the-cap-the-owners-dm-is-kept-and-threads-go-first
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  choice  `model-choice:h`['openai' 'gpt-x']
+  =/  numbered
+    |=  [n=@ud make=$-(@ud destination:t)]
+    ^-  (list [destination:t @t])
+    %+  turn  (gulf 1 n)
+    |=(i=@ud [(make i) (cat 3 (scot %ud i) (scot %tas -:(make i)))])
+  =/  dms  (numbered 150 |=(i=@ud `destination:t`[%dm (add ~marzod i) ~]))
+  =/  rooms
+    %+  weld
+      (numbered 49 |=(i=@ud `destination:t`[%channel [%chat ~zod (crip "room-{(a-co:co i)}")] ~]))
+    ~[[`destination:t`[%notes [~zod %book]] 'book']]
+  =/  threads
+    (numbered 99 |=(i=@ud `destination:t`[%channel [%chat ~zod %general] `(add ~2026.9.1 i)]))
+  =/  all=(list [destination:t @t])
+    [[owner-dm 'nec-dm'] :(weld threads rooms dms)]
+  =/  pins
+    ^-  model-pins:h
+    [['openrouter' 'default-model'] (malt (turn all |=([* sid=@t] [sid choice])))]
+  =/  old  (conversing `~nec)
+  ;<  *  bind:m  (start old(identities (malt all)) & pins (turn all tail))
+  ;<  *  bind:m  (configured ~nec)
+  ;<  *  bind:m  head-acked
+  ;<  caz=(list card)  bind:m  feed-acked
+  ;<  got=models:v1:sm  bind:m  (projected caz)
+  =/  thread-addresses=(list @t)
+    (sort (turn threads |=([to=destination:t *] (address:p to))) aor)
+  ;<  ~  bind:m  (ex-equal !>(partial.got) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by pinned.got)) !>(256))
+  ;<  ~  bind:m  (ex-equal !>((~(has by pinned.got) 'dm/~nec')) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((levy (weld dms rooms) |=([to=destination:t *] (~(has by pinned.got) (address:p to)))))
+    !>(&)
+  ;<  ~  bind:m
+    (ex-equal !>((levy (scag 55 thread-addresses) ~(has by pinned.got))) !>(&))
+  (ex-equal !>((lien (slag 55 thread-addresses) ~(has by pinned.got))) !>(|))
+::
+::  The owner's DM is kept by its rank alone, even when more than 256 other
+::  DMs sort ahead of it.
+::
+++  test-over-the-cap-the-owners-dm-is-kept-ahead-of-every-other-dm
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  choice  `model-choice:h`['openai' 'gpt-x']
+  =/  ahead=(list [destination:t @t])
+    %+  scag  300
+    %+  murn  (gulf 1 1.000)
+    |=  i=@ud
+    ^-  (unit [destination:t @t])
+    =/  to=destination:t  [%dm (add ~marzod i) ~]
+    ?.  (aor (address:p to) (address:p owner-dm))  ~
+    `[to (cat 3 'dm-' (scot %ud i))]
+  ;<  ~  bind:m  (ex-equal !>((lent ahead)) !>(300))
+  =/  all=(list [destination:t @t])  [[owner-dm 'nec-dm'] ahead]
+  =/  pins
+    ^-  model-pins:h
+    [['openrouter' 'default-model'] (malt (turn all |=([* sid=@t] [sid choice])))]
+  =/  old  (conversing `~nec)
+  ;<  *  bind:m  (start old(identities (malt all)) & pins (turn all tail))
+  ;<  *  bind:m  (configured ~nec)
+  ;<  *  bind:m  head-acked
+  ;<  caz=(list card)  bind:m  feed-acked
+  ;<  got=models:v1:sm  bind:m  (projected caz)
+  ;<  ~  bind:m  (ex-equal !>(partial.got) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by pinned.got)) !>(256))
+  (ex-equal !>((~(has by pinned.got) 'dm/~nec')) !>(&))
+::
+::  Relay
+::
+++  test-a-relayed-change-goes-to-the-head-and-success-answers-ok
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  caz=(list card)  bind:m  (relay 0v1 ~nec [%set 'chat/~zod/general' ['openai' 'gpt-x']])
+  =/  wire  (edit-wire 0v1)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((edits caz))
+    !>(`(list [^wire model-request:h])`~[[wire ['0v1' 'room' [%set ['openai' 'gpt-x']]]]])
+  ::  The head answers during the poke, so the watch goes ahead of it.
+  =/  to-head
+    %+  skim  caz
+    |=(=card ?=([%pass * %agent [@ %harness] ?(%watch %poke) *] card))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((turn to-head |=(=card ^-(@tas ?>(?=([%pass * %agent * *] card) -.task.q.card)))))
+    !>(`(list @tas)`~[%watch %poke])
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((lien caz |=(=card =(card [%pass wire %agent [~zod %harness] %watch /model-edits/'0v1']))))
+    !>(&)
+  ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(`(list [request-id:v1:sm @p body:v1:sm])`~))
+  ;<  caz=(list card)  bind:m  (result 0v1 [%& 'Model set to: openai / gpt-x'])
+  ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(~[[0v1 ~nec [%ok '']]]))
+  ;<  ~  bind:m
+    (ex-equal !>((lien caz |=(=card =(card [%pass wire %agent [~zod %harness] %leave ~])))) !>(&))
+  ::  A later sign on the wire is ignored.
+  ;<  caz=(list card)  bind:m  (do-agent wire [~zod %harness] [%poke-ack `~[leaf+"late"]])
+  (ex-equal !>((answers caz)) !>(`(list [request-id:v1:sm @p body:v1:sm])`~))
+::
+::  The head's refusal is the answer, cut to Steward's 1,024 bytes.
+::
+++  test-a-refusal-is-the-answer-cut-to-stewards-limit
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  *  bind:m  (relay 0v1 ~nec [%clear 'dm/~nec'])
+  ;<  caz=(list card)  bind:m  (result 0v1 [%| (fil 3 1.100 'x')])
+  (ex-equal !>((answers caz)) !>(~[[0v1 ~nec [%error %refused (fil 3 1.024 'x')]]]))
+::
+::  A head that refused the request or the watch, or dropped the watch,
+::  could not apply the change, and is answered so once.
+::
+++  test-a-head-that-cannot-answer-refuses-the-change-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  failed=body:v1:sm  [%error %refused 'The bot could not apply the change.']
+  =/  wire  (edit-wire 0v1)
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  *  bind:m  (relay 0v1 ~nec [%clear 'dm/~nec'])
+  ;<  caz=(list card)  bind:m  (do-agent wire [~zod %harness] [%poke-ack `~[leaf+"crash"]])
+  ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(~[[0v1 ~nec failed]]))
+  ;<  ~  bind:m
+    (ex-equal !>((lien caz |=(=card =(card [%pass wire %agent [~zod %harness] %leave ~])))) !>(&))
+  ;<  *  bind:m  (relay 0v1 ~nec [%clear 'dm/~nec'])
+  ;<  caz=(list card)  bind:m  (do-agent wire [~zod %harness] [%watch-ack `~[leaf+"crash"]])
+  ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(~[[0v1 ~nec failed]]))
+  ;<  caz=(list card)  bind:m  (do-agent wire [~zod %harness] [%poke-ack `~[leaf+"crash"]])
+  ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(`(list [request-id:v1:sm @p body:v1:sm])`~))
+  ;<  *  bind:m  (relay 0v2 ~nec [%clear 'dm/~nec'])
+  ;<  caz=(list card)  bind:m  (do-agent (edit-wire 0v2) [~zod %harness] [%kick ~])
+  (ex-equal !>((answers caz)) !>(~[[0v2 ~nec failed]]))
+::
+::  A disabled hand, or one whose head is not running, is offline.
+::
+++  test-an-offline-hand-answers-harness-offline-and-asks-the-head-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  edit=edit:v1:sm  [%clear 'dm/~nec']
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gu @ %harness @ %$ ~] path)  `!>(|)
+    ((modeled & pinned live-sessions) path)
+  ;<  ~  bind:m  (ex-answered 0v1 ~nec edit [%error %harness-offline ''])
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  *  bind:m
+    %+  do-poke  %noun
+    !>  ^-  request:ad
+    :*  'fixture'  [%n '1']  'harness/tlon/configure'
+        `(policy-json:p =/(old (saved `~nec |) policy.old(enabled |)))
+    ==
+  (ex-answered 0v2 ~nec edit [%error %harness-offline ''])
+::
+++  test-a-change-from-another-ship-is-refused-as-model-refuses-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (up pinned live-sessions)
+  (ex-answered 0v1 ~bus [%clear 'dm/~nec'] [%error %refused refused:command])
+::
+++  test-an-address-that-is-not-a-conversation-is-invalid
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (up pinned live-sessions)
+  (ex-answered 0v1 ~nec [%clear 'nowhere'] [%error %invalid ''])
+::
+::  An identity with no session, as a conversation given a new one, has not
+::  started; nor has a conversation the hand does not have.
+::
+++  test-a-conversation-with-no-session-has-not-started
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  body=body:v1:sm  [%error %refused 'This conversation has not started yet.']
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  ~  bind:m  (ex-answered 0v1 ~nec [%clear 'dm/~bus'] body)
+  (ex-answered 0v2 ~nec [%clear 'chat/~zod/elsewhere'] body)
+::
+::  The owner's DM with no session is opened and the owner asked to try
+::  again. A retry before it is ready asks the head to create the same
+::  session again, which the head refuses, and records no second
+::  conversation; one after it is ready goes to the head.
+::
+++  test-the-owners-dm-without-a-session-is-opened-for-a-retry
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  opening=body:v1:sm
+    [%error %refused 'The bot is opening this conversation. Try again in a moment.']
+  =/  old  (conversing `~nec)
+  =/  others  (~(del by identities.old) owner-dm)
+  ;<  *  bind:m  (start old(identities others) & pinned ~)
+  ;<  *  bind:m  (configured ~nec)
+  ;<  *  bind:m  head-acked
+  ;<  *  bind:m  feed-acked
+  ;<  caz=(list card)  bind:m  (relay 0v1 ~nec [%clear 'dm/~nec'])
+  ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(~[[0v1 ~nec opening]]))
+  ;<  first=vase  bind:m  get-save
+  =/  opened  !<(state-14:t first)
+  =/  sid  (~(got by identities.opened) owner-dm)
+  ;<  ~  bind:m  (ex-equal !>((creations caz)) !>(~[sid]))
+  ;<  ~  bind:m  (ex-equal !>((edits caz)) !>(`(list [wire model-request:h])`~))
+  ;<  caz=(list card)  bind:m  (relay 0v2 ~nec [%clear 'dm/~nec'])
+  ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(~[[0v2 ~nec opening]]))
+  ;<  ~  bind:m  (ex-equal !>((creations caz)) !>(~[sid]))
+  ;<  ~  bind:m  (ex-equal !>((edits caz)) !>(`(list [wire model-request:h])`~))
+  ;<  later=vase  bind:m  get-save
+  =/  again  !<(state-14:t later)
+  ;<  ~  bind:m  (ex-equal !>(identities.again) !>(identities.opened))
+  ;<  ~  bind:m  (ex-equal !>(lanes.again) !>(lanes.opened))
+  ;<  ~  bind:m  (set-scry-gate (modeled & pinned ~[sid]))
+  ;<  caz=(list card)  bind:m  (relay 0v3 ~nec [%clear 'dm/~nec'])
+  %+  ex-equal  !>((edits caz))
+  !>(`(list [wire model-request:h])`~[[/steward/models/edit/'0v3'/'~nec' ['0v3' sid [%clear ~]]]])
+::
+::  A thread's address, as the entry gives it, reads back to its
+::  conversation.
+::
+++  test-a-change-to-a-thread-by-its-published-address-reaches-its-session
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (up pinned live-sessions)
+  ;<  got=models:v1:sm  bind:m  (projected caz)
+  =/  address  (address:p dm-thread)
+  ;<  ~  bind:m  (ex-equal !>((~(has by pinned.got) address)) !>(&))
+  ;<  caz=(list card)  bind:m  (relay 0v1 ~nec [%clear address])
+  %+  ex-equal  !>((edits caz))
+  !>(`(list [wire model-request:h])`~[[(edit-wire 0v1) ['0v1' 'nec-thread' [%clear ~]]]])
+::
+::  As the automation feed's, a kicked models feed tells Steward the owner
+::  again, and the feed reopens on that acknowledgement.
+::
+++  test-a-kicked-models-feed-configures-steward-again
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (up pinned live-sessions)
+  ::  With a live lease, the lease renewal sends Steward nothing.
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gx @ %steward @ %v1 %gateway %status %noun ~] path)
+      `!>(`[status:v1:steward-gateway (unit @da)]`[%up `~2026.10.2])
+    ((modeled & pinned live-sessions) path)
+  ;<  caz=(list card)  bind:m  (do-agent /steward/models/feed [~zod %steward] [%kick ~])
+  ;<  ~  bind:m  (ex-equal !>((owners caz)) !>(~[~nec]))
+  ;<  caz=(list card)  bind:m  (configured ~nec)
+  (ex-equal !>((feed caz)) !>([1 0]))
+::
+++  test-a-fact-on-the-models-feed-under-another-mark-is-ignored
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (up pinned live-sessions)
+  =/  =dispatch:v1:sm  [0v1 ~nec [%clear 'dm/~nec']]
+  ;<  caz=(list card)  bind:m
+    (do-agent /steward/models/feed [~zod %steward] [%fact %noun !>(dispatch)])
+  ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(`(list [request-id:v1:sm @p body:v1:sm])`~))
+  (ex-equal !>((edits caz)) !>(`(list [wire model-request:h])`~))
+::
+::  With DMs and channels over the cap together, every DM is kept and the
+::  channels and notebooks are cut in address order; a notebook ranks with
+::  the channels, and threads go before either.
+::
+++  test-over-the-cap-dms-are-kept-ahead-of-channels-cut-in-address-order
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  choice  `model-choice:h`['openai' 'gpt-x']
+  =/  numbered
+    |=  [n=@ud tag=@t make=$-(@ud destination:t)]
+    ^-  (list [destination:t @t])
+    %+  turn  (gulf 1 n)
+    |=(i=@ud [(make i) (rap 3 tag '-' (scot %ud i) ~)])
+  =/  dms  (numbered 200 'dm' |=(i=@ud `destination:t`[%dm (add ~marzod i) ~]))
+  =/  rooms
+    %+  weld
+      (numbered 80 'room' |=(i=@ud `destination:t`[%channel [%chat ~zod (crip "room-{(a-co:co i)}")] ~]))
+    ~[[`destination:t`[%notes [~zod %book]] 'book']]
+  =/  threads
+    (numbered 10 'thread' |=(i=@ud `destination:t`[%channel [%chat ~zod %general] `(add ~2026.9.1 i)]))
+  =/  all=(list [destination:t @t])
+    [[owner-dm 'nec-dm'] :(weld threads rooms dms)]
+  =/  pins
+    ^-  model-pins:h
+    [['openrouter' 'default-model'] (malt (turn all |=([* sid=@t] [sid choice])))]
+  =/  old  (conversing `~nec)
+  ;<  *  bind:m  (start old(identities (malt all)) & pins (turn all tail))
+  ;<  *  bind:m  (configured ~nec)
+  ;<  *  bind:m  head-acked
+  ;<  caz=(list card)  bind:m  feed-acked
+  ;<  got=models:v1:sm  bind:m  (projected caz)
+  =/  kept  |=(to=destination:t (~(has by pinned.got) (address:p to)))
+  =/  room-addresses=(list @t)
+    (sort (turn rooms |=([to=destination:t *] (address:p to))) aor)
+  ;<  ~  bind:m  (ex-equal !>(partial.got) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by pinned.got)) !>(256))
+  ;<  ~  bind:m  (ex-equal !>((~(has by pinned.got) 'dm/~nec')) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((levy dms |=([to=destination:t *] (kept to)))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((lien threads |=([to=destination:t *] (kept to)))) !>(|))
+  ;<  ~  bind:m
+    (ex-equal !>((levy (scag 55 room-addresses) ~(has by pinned.got))) !>(&))
+  (ex-equal !>((lien (slag 55 room-addresses) ~(has by pinned.got))) !>(|))
+::
+::  The model catalog. Steward relays the owner's read of what the bot can
+::  be switched to as a question on a feed of its own; the hand asks the
+::  head for the conversation's session and pokes the answer back, within
+::  Steward's limits.
+::
+++  catalog-feed
+  |=  cards=(list card)
+  ^-  [watches=@ud leaves=@ud]
+  =/  watch=card
+    [%pass /steward/models/catalog %agent [~zod %steward] %watch /v1/models/catalog/harness]
+  =/  leave=card  [%pass /steward/models/catalog %agent [~zod %steward] %leave ~]
+  :-  (lent (skim cards |=(=card =(card watch))))
+  (lent (skim cards |=(=card =(card leave))))
+::  The token the fixture's Steward gives the watch that asks read .id.
+::
+++  token
+  |=  id=@uv
+  ^-  @uv
+  (mix id 0v7.77777)
+++  question
+  |=  [id=@uv requester=@p =inquiry:v1:sm]
+  (asked id (token id) requester inquiry)
+++  asked
+  |=  [id=@uv token=@uv requester=@p =inquiry:v1:sm]
+  %+  do-agent  /steward/models/catalog
+  :-  [~zod %steward]
+  [%fact %steward-models-question-1 !>(`question:v1:sm`[id token requester inquiry])]
+::  The answers .cards poke to Steward.
+::
+++  replies
+  |=  cards=(list card)
+  ^-  (list reply:v1:sm)
+  %+  murn  cards
+  |=  =card
+  ^-  (unit reply:v1:sm)
+  ?.  ?=([%pass [%steward %models %reply ~] %agent [@ %steward] %poke %steward-models-reply-1 *] card)
+    ~
+  =/  [* * * * * * data=vase]  card
+  `!<(reply:v1:sm data)
+::  The reads .cards ask of the head, with their wires.
+::
+++  reads
+  |=  cards=(list card)
+  ^-  (list [wire catalog-request:h])
+  %+  murn  cards
+  |=  =card
+  ^-  (unit [wire catalog-request:h])
+  ?.  ?=([%pass * %agent [@ %harness] %poke %harness-catalog *] card)  ~
+  =/  [* =wire * * * * data=vase]  card
+  `[wire !<(catalog-request:h data)]
+++  read-wire
+  |=  id=@uv
+  (read-of id (token id))
+++  read-of
+  |=  [id=@uv token=@uv]
+  `wire`/steward/models/read/(scot %uv token)/(scot %uv id)
+::  The head's request id for read .id.
+::
+++  head-id
+  |=  id=@uv
+  (scot %uv (token id))
+++  head-answers
+  |=  [id=@uv answer=(each model-catalog:h @t)]
+  (do-agent (read-wire id) [~zod %harness] [%fact %noun !>(answer)])
+::  .inquiry is answered at once with .catalog, and the head is asked
+::  nothing.
+::
+++  ex-replied
+  |=  [id=@uv requester=@p =inquiry:v1:sm =catalog:v1:sm]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (question id requester inquiry)
+  ;<  ~  bind:m  (ex-equal !>((replies caz)) !>(`(list reply:v1:sm)`~[[id (token id) catalog]]))
+  (ex-equal !>((reads caz)) !>(`(list [wire catalog-request:h])`~))
+++  could-not  `catalog:v1:sm`[%error %refused 'The bot could not list its models.']
+::
+++  test-the-catalog-feed-opens-and-closes-with-the-models-feed
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start (conversing `~nec) & pinned live-sessions)
+  ;<  ~  bind:m  (ex-equal !>((catalog-feed caz)) !>([0 0]))
+  ;<  caz=(list card)  bind:m  (configured ~nec)
+  ;<  ~  bind:m  (ex-equal !>((catalog-feed caz)) !>([1 0]))
+  ;<  *  bind:m  head-acked
+  ;<  *  bind:m  feed-acked
+  ;<  caz=(list card)  bind:m  (set-owner `~bus `~nec)
+  (ex-equal !>((catalog-feed caz)) !>([0 1]))
+::
+::  With the models feed up and the catalog feed refused, as by a Steward
+::  without the catalog, the refusal is reported once per load and each
+::  heartbeat tells Steward the owner again.
+::
+++  test-a-refused-catalog-feed-alone-is-retried-each-heartbeat
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  refused=sign:agent:gall  [%watch-ack `~[leaf+"bad-watch-path"]]
+  =/  hooks
+    |=  cards=(list card)
+    %+  turn  (told:observed cards)
+    |=([name=@t fields=(map @t json)] [name (~(get by fields) 'hook')])
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  caz=(list card)  bind:m  (do-agent /steward/models/catalog [~zod %steward] refused)
+  ;<  ~  bind:m
+    (ex-equal !>((hooks caz)) !>(~[['harness.adapter.rejected' `[%s 'steward_model_catalog']]]))
+  ;<  caz=(list card)  bind:m  (beat first-beat)
+  ;<  ~  bind:m  (ex-equal !>((owners caz)) !>(~[~nec]))
+  ;<  caz=(list card)  bind:m  (configured ~nec)
+  ;<  ~  bind:m  (ex-equal !>((catalog-feed caz)) !>([1 0]))
+  ;<  ~  bind:m  (ex-equal !>((feed caz)) !>([0 0]))
+  ;<  caz=(list card)  bind:m  (do-agent /steward/models/catalog [~zod %steward] refused)
+  ;<  ~  bind:m  (ex-equal !>(caz) !>(`(list card)`~))
+  ;<  *  bind:m  (beat (add first-beat ~h1))
+  ;<  *  bind:m  (configured ~nec)
+  ;<  *  bind:m  (do-agent /steward/models/catalog [~zod %steward] [%watch-ack ~])
+  ;<  caz=(list card)  bind:m  (beat (add first-beat ~h2))
+  (ex-equal !>((owners caz)) !>(`(list @p)`~))
+::
+::  The owner's read goes to the head for the conversation's session, the
+::  watch ahead of the poke, and the head's answer goes to Steward; the
+::  hand then leaves the head's path, and a later sign there is ignored.
+::
+++  test-a-read-goes-to-the-head-and-its-answer-to-steward
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  caz=(list card)  bind:m  (question 0v1 ~nec [%providers 'dm/~nec'])
+  =/  wire  (read-wire 0v1)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((reads caz))
+    !>(`(list [^wire catalog-request:h])`~[[wire [(head-id 0v1) `'nec-dm' [%providers ~]]]])
+  =/  to-head
+    %+  skim  caz
+    |=(=card ?=([%pass * %agent [@ %harness] ?(%watch %poke) *] card))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((turn to-head |=(=card ^-(@tas ?>(?=([%pass * %agent * *] card) -.task.q.card)))))
+    !>(`(list @tas)`~[%watch %poke])
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((lien caz |=(=card =(card [%pass wire %agent [~zod %harness] %watch /model-catalogs/(head-id 0v1)]))))
+    !>(&)
+  ;<  ~  bind:m  (ex-equal !>((replies caz)) !>(`(list reply:v1:sm)`~))
+  ;<  caz=(list card)  bind:m  (do-agent wire [~zod %harness] [%poke-ack ~])
+  ;<  ~  bind:m  (ex-equal !>((replies caz)) !>(`(list reply:v1:sm)`~))
+  ;<  caz=(list card)  bind:m  (head-answers 0v1 [%& %providers ~['openrouter'] &])
+  ;<  ~  bind:m
+    (ex-equal !>((replies caz)) !>(`(list reply:v1:sm)`~[[0v1 (token 0v1) [%providers ~['openrouter'] &]]]))
+  ;<  ~  bind:m
+    (ex-equal !>((lien caz |=(=card =(card [%pass wire %agent [~zod %harness] %leave ~])))) !>(&))
+  ;<  caz=(list card)  bind:m  (do-agent wire [~zod %harness] [%poke-ack `~[leaf+"late"]])
+  (ex-equal !>((replies caz)) !>(`(list reply:v1:sm)`~))
+::
+::  A provider's models, read for a channel thread by its address, and the
+::  defaults for an address the hand has no conversation for.
+::
+++  test-a-models-read-names-the-provider-and-the-session-or-none
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  caz=(list card)  bind:m
+    (question 0v1 ~nec [%models 'openrouter' (address:p room-thread)])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((reads caz))
+    !>(`(list [wire catalog-request:h])`~[[(read-wire 0v1) [(head-id 0v1) `'room-thread' [%models 'openrouter']]]])
+  ;<  caz=(list card)  bind:m  (question 0v2 ~nec [%models 'openrouter' 'chat/~zod/elsewhere'])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((reads caz))
+    !>(`(list [wire catalog-request:h])`~[[(read-wire 0v2) [(head-id 0v2) ~ [%models 'openrouter']]]])
+  =/  listing=model-catalog:h
+    [%models 'openrouter' ~[['vendor/a' 'A' `['0.1' '0.2']]] | &]
+  ;<  caz=(list card)  bind:m  (head-answers 0v1 [%& listing])
+  %+  ex-equal  !>((replies caz))
+  !>  ^-  (list reply:v1:sm)
+      ~[[0v1 (token 0v1) [%models 'openrouter' ~[['vendor/a' 'A' `['0.1' '0.2']]] | &]]]
+::
+::  The head's refusal is the answer, cut to Steward's 1,024 bytes.
+::
+++  test-a-head-refusal-is-the-answer-cut-to-stewards-limit
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  *  bind:m  (question 0v1 ~nec [%models 'openrouter' 'dm/~nec'])
+  ;<  caz=(list card)  bind:m  (head-answers 0v1 [%| (fil 3 1.100 'x')])
+  %+  ex-equal  !>((replies caz))
+  !>(`(list reply:v1:sm)`~[[0v1 (token 0v1) [%error %refused (fil 3 1.024 'x')]]])
+::
+::  Only the owner may read the bot's models, whatever the hand's state.
+::
+++  test-a-read-from-another-ship-is-refused-as-model-refuses-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  ~  bind:m
+    (ex-replied 0v1 ~bus [%providers 'dm/~nec'] [%error %refused refused:command])
+  (ex-replied 0v2 ~bus [%models 'openrouter' 'dm/~nec'] [%error %refused refused:command])
+::
+::  A disabled hand, or one whose head is not running, cannot answer.
+::
+++  test-an-offline-hand-answers-unavailable-and-asks-the-head-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  =inquiry:v1:sm  [%providers 'dm/~nec']
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gu @ %harness @ %$ ~] path)  `!>(|)
+    ((modeled & pinned live-sessions) path)
+  ;<  ~  bind:m  (ex-replied 0v1 ~nec inquiry [%error %unavailable ''])
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  *  bind:m
+    %+  do-poke  %noun
+    !>  ^-  request:ad
+    :*  'fixture'  [%n '1']  'harness/tlon/configure'
+        `(policy-json:p =/(old (saved `~nec |) policy.old(enabled |)))
+    ==
+  (ex-replied 0v2 ~nec inquiry [%error %unavailable ''])
+::
+++  test-an-address-that-is-not-a-conversation-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (up pinned live-sessions)
+  %^  ex-replied  0v1  ~nec
+  [[%providers 'nowhere'] [%error %refused 'This is not a conversation address.']]
+::
+::  A head that refused the read or the watch, or dropped the watch, as a
+::  load does, could not list, and is answered so once.
+::
+++  test-a-head-that-cannot-answer-refuses-the-read-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  wire  (read-wire 0v1)
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  *  bind:m  (question 0v1 ~nec [%providers 'dm/~nec'])
+  ;<  caz=(list card)  bind:m  (do-agent wire [~zod %harness] [%poke-ack `~[leaf+"crash"]])
+  ;<  ~  bind:m  (ex-equal !>((replies caz)) !>(~[[0v1 (token 0v1) could-not]]))
+  ;<  ~  bind:m
+    (ex-equal !>((lien caz |=(=card =(card [%pass wire %agent [~zod %harness] %leave ~])))) !>(&))
+  ;<  *  bind:m  (question 0v1 ~nec [%providers 'dm/~nec'])
+  ;<  caz=(list card)  bind:m  (do-agent wire [~zod %harness] [%watch-ack `~[leaf+"crash"]])
+  ;<  ~  bind:m  (ex-equal !>((replies caz)) !>(~[[0v1 (token 0v1) could-not]]))
+  ;<  caz=(list card)  bind:m  (do-agent wire [~zod %harness] [%poke-ack `~[leaf+"crash"]])
+  ;<  ~  bind:m  (ex-equal !>((replies caz)) !>(`(list reply:v1:sm)`~))
+  ;<  *  bind:m  (question 0v2 ~nec [%models 'openrouter' 'dm/~nec'])
+  ;<  caz=(list card)  bind:m  (do-agent (read-wire 0v2) [~zod %harness] [%kick ~])
+  (ex-equal !>((replies caz)) !>(~[[0v2 (token 0v2) could-not]]))
+::
+::  Within Steward's limits: an id /model would not take is left out, a
+::  name is cut to 128 bytes on a character boundary, a price with a string
+::  over 32 bytes or empty is dropped, and over 1,024 models the listing is
+::  cut and partial; over eight providers, or one over 64 bytes, likewise.
+::
+++  test-an-answer-is-kept-within-stewards-limits
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ::  127 bytes and a two-byte character.
+  =/  name  (cat 3 (fil 3 127 'n') `@t`0xa9c3)
+  =/  entries=(list catalog-entry:h)
+    :~  ['vendor/a' name `['1' (fil 3 33 '9')]]
+        ['two words' 'Bad' ~]
+        [(fil 3 257 'm') 'Long' ~]
+        ['vendor/b' 'B' `['' '1']]
+        ['vendor/c' 'C' `[(fil 3 32 '1') '2']]
+    ==
+  =/  many=(list catalog-entry:h)
+    (turn (gulf 1 1.030) |=(i=@ud [(cat 3 'vendor/m' (scot %ud i)) '' ~]))
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  *  bind:m  (question 0v1 ~nec [%models 'openrouter' 'dm/~nec'])
+  ;<  caz=(list card)  bind:m  (head-answers 0v1 [%& %models 'openrouter' entries | |])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((replies caz))
+    !>  ^-  (list reply:v1:sm)
+        :~  :+  0v1  (token 0v1)
+            :^  %models  'openrouter'
+              :~  ['vendor/a' (fil 3 127 'n') ~]
+                  ['vendor/b' 'B' ~]
+                  ['vendor/c' 'C' `[(fil 3 32 '1') '2']]
+              ==
+            [| |]
+        ==
+  ;<  *  bind:m  (question 0v2 ~nec [%models 'openrouter' 'dm/~nec'])
+  ;<  caz=(list card)  bind:m  (head-answers 0v2 [%& %models 'openrouter' many | &])
+  =/  got  (replies caz)
+  ?>  ?=([[* * %models * *] ~] got)
+  ;<  ~  bind:m  (ex-equal !>((lent models.listing.catalog.i.got)) !>(1.024))
+  ;<  ~  bind:m  (ex-equal !>(partial.listing.catalog.i.got) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(zdr.listing.catalog.i.got) !>(&))
+  =/  names=(list @t)  ~['a' 'b' 'c' 'd' 'e' 'f' 'g' 'h' 'i']
+  ;<  *  bind:m  (question 0v3 ~nec [%providers 'dm/~nec'])
+  ;<  caz=(list card)  bind:m
+    (head-answers 0v3 [%& %providers [(fil 3 65 'p') names] |])
+  %+  ex-equal  !>((replies caz))
+  !>(`(list reply:v1:sm)`~[[0v3 (token 0v3) [%providers (scag 8 names) |]]])
+::
+::  A question under another mark is ignored.
+::
+++  test-a-fact-on-the-catalog-feed-under-another-mark-is-ignored
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (up pinned live-sessions)
+  =/  =question:v1:sm  [0v1 (token 0v1) ~nec [%providers 'dm/~nec']]
+  ;<  caz=(list card)  bind:m
+    (do-agent /steward/models/catalog [~zod %steward] [%fact %noun !>(question)])
+  ;<  ~  bind:m  (ex-equal !>((replies caz)) !>(`(list reply:v1:sm)`~))
+  (ex-equal !>((reads caz)) !>(`(list [wire catalog-request:h])`~))
+::
+::  A question whose id has a read out is dropped: nothing goes to the head
+::  or to Steward, and the first read is still answered.
+::
+++  test-a-second-question-with-a-read-out-is-dropped
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  *  bind:m  (question 0v1 ~nec [%providers 'dm/~nec'])
+  ;<  caz=(list card)  bind:m  (question 0v1 ~nec [%models 'openrouter' 'dm/~nec'])
+  ;<  ~  bind:m  (ex-equal !>((reads caz)) !>(`(list [wire catalog-request:h])`~))
+  ;<  ~  bind:m  (ex-equal !>((replies caz)) !>(`(list reply:v1:sm)`~))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((lien caz |=(=card ?=([%pass [%steward %models %read *] *] card))))
+    !>(|)
+  ;<  caz=(list card)  bind:m  (head-answers 0v1 [%& %providers ~['openrouter'] |])
+  %+  ex-equal  !>((replies caz))
+  !>(`(list reply:v1:sm)`~[[0v1 (token 0v1) [%providers ~['openrouter'] |]]])
+::
+::  A hand upgraded from a build without the catalog loads with the models
+::  feed up and no catalog feed. Its boot tells Steward the owner, and the
+::  catalog feed is watched on that acknowledgement, before any heartbeat.
+::
+++  test-an-upgraded-hand-watches-the-catalog-feed-at-boot
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now ~2026.10.1..00.00.10))
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=  b=bowl
+    %=  b  wex
+      %-  ~(gas by wex.b)
+      :~  [[/head ~zod %harness] [& /hand-events]]
+          [[/activity ~zod %activity] [& /v6]]
+          [[/steward/models/feed ~zod %steward] [& /v1/models/harness]]
+      ==
+    ==
+  ;<  ~  bind:m  (set-scry-gate (modeled & pinned live-sessions))
+  ;<  *  bind:m  (do-load adapter `!>((conversing `~nec)))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((owners caz)) !>(~[~nec]))
+  ;<  ~  bind:m  (ex-equal !>((catalog-feed caz)) !>([0 0]))
+  ;<  caz=(list card)  bind:m  (configured ~nec)
+  ;<  ~  bind:m  (ex-equal !>((catalog-feed caz)) !>([1 0]))
+  (ex-equal !>((feed caz)) !>([0 0]))
+::
+::  An id read again under a new token, while its first read is out, is a
+::  read of its own: both reach the head as separate requests, and each
+::  answer is replied with its own read's token.
+::
+++  test-one-id-under-two-tokens-is-two-reads-each-answered-with-its-token
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  [a=@uv b=@uv]  [0vaaa 0vbbb]
+  ;<  *  bind:m  (up pinned live-sessions)
+  ;<  first=(list card)  bind:m  (asked 0v1 a ~nec [%models 'openrouter' 'dm/~nec'])
+  ;<  second=(list card)  bind:m
+    (asked 0v1 b ~nec [%models 'openrouter' (address:p room-thread)])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((reads (weld first second)))
+    !>  ^-  (list [wire catalog-request:h])
+        :~  [(read-of 0v1 a) [(scot %uv a) `'nec-dm' [%models 'openrouter']]]
+            [(read-of 0v1 b) [(scot %uv b) `'room-thread' [%models 'openrouter']]]
+        ==
+  =/  listing
+    |=  id=@t
+    ^-  model-catalog:h
+    [%models 'openrouter' ~[[id '' ~]] | |]
+  ;<  caz=(list card)  bind:m
+    (do-agent (read-of 0v1 a) [~zod %harness] [%fact %noun !>(`(each model-catalog:h @t)`[%& (listing 'for-a')])])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((replies caz))
+    !>(`(list reply:v1:sm)`~[[0v1 a [%models 'openrouter' ~[['for-a' '' ~]] | |]]])
+  ;<  caz=(list card)  bind:m
+    (do-agent (read-of 0v1 b) [~zod %harness] [%fact %noun !>(`(each model-catalog:h @t)`[%& (listing 'for-b')])])
+  %+  ex-equal  !>((replies caz))
+  !>(`(list reply:v1:sm)`~[[0v1 b [%models 'openrouter' ~[['for-b' '' ~]] | |]]])
 --

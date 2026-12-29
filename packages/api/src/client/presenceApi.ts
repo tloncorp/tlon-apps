@@ -26,6 +26,31 @@ export interface PresenceDisplayInput {
   blob?: string | null;
 }
 
+export interface ContextUsage {
+  used: number;
+  budget: number;
+}
+
+// The "other" topic can carry arbitrary data from the DM peer.
+export function parseContextUsage(blob: string | null): ContextUsage | null {
+  if (!blob) return null;
+  try {
+    const value = JSON.parse(blob);
+    if (
+      value?.protocol === 'tlon.context-usage.v1' &&
+      Number.isSafeInteger(value.used) &&
+      value.used >= 0 &&
+      Number.isSafeInteger(value.budget) &&
+      value.budget > 0
+    ) {
+      return { used: value.used, budget: value.budget };
+    }
+  } catch {
+    // Opaque presence blobs need not be JSON.
+  }
+  return null;
+}
+
 export interface PresenceTiming {
   since: number;
   timeout: string | null;

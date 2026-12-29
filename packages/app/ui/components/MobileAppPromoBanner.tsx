@@ -1,3 +1,4 @@
+import { isTauri } from '@tauri-apps/api/core';
 import * as store from '@tloncorp/shared/store';
 import { Icon, Image, TlonText } from '@tloncorp/ui';
 import { useCallback, useEffect, useState } from 'react';
@@ -6,7 +7,11 @@ import { View, XStack, YStack } from 'tamagui';
 
 import { TLON_APP_STORE_URL, TLON_PLAY_STORE_URL } from '../../constants';
 
-export function MobileAppPromoBanner() {
+export function MobileAppPromoBanner({
+  onDismiss,
+}: {
+  onDismiss?: () => void;
+}) {
   const [isVisible, setIsVisible] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const isE2eRun = (globalThis as any).TLON_IS_E2E === true;
@@ -41,7 +46,8 @@ export function MobileAppPromoBanner() {
     setIsVisible(false);
     setDismissed(true);
     store.dismissMobileAppPromo();
-  }, []);
+    onDismiss?.();
+  }, [onDismiss]);
 
   const handleLinkPress = useCallback((url: string) => {
     if (typeof window !== 'undefined') {
@@ -69,21 +75,33 @@ export function MobileAppPromoBanner() {
             Get Sato for iOS and Android
           </TlonText.Text>
           <XStack gap="$l">
-            <Pressable onPress={() => handleLinkPress(TLON_APP_STORE_URL)}>
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => handleLinkPress(TLON_APP_STORE_URL)}
+            >
               <TlonText.Text size="$label/m" color="$positiveActionText">
                 App Store
               </TlonText.Text>
             </Pressable>
-            <Pressable onPress={() => handleLinkPress(TLON_PLAY_STORE_URL)}>
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => handleLinkPress(TLON_PLAY_STORE_URL)}
+            >
               <TlonText.Text size="$label/m" color="$positiveActionText">
                 Play Store
               </TlonText.Text>
             </Pressable>
           </XStack>
           <Image
+            accessible={false}
+            aria-hidden
             style={{ width: '100%', height: 150 }}
             contentFit={'cover'}
-            source={`/apps/groups/mobile-banner.png`}
+            source={
+              isTauri()
+                ? '/mobile-banner.png'
+                : '/apps/groups/mobile-banner.png'
+            }
           />
         </YStack>
         <Pressable
@@ -93,6 +111,8 @@ export function MobileAppPromoBanner() {
             right: 0,
             padding: 4,
           }}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss mobile app promotion"
           onPress={handleDismiss}
         >
           <Icon type="Close" cursor="pointer" />

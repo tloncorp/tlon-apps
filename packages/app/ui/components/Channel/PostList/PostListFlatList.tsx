@@ -18,14 +18,6 @@ import {
   usePostListBottomCallbacks,
 } from './shared';
 
-function getPostId(row: ConversationRow) {
-  if (row.kind === 'activity') {
-    return getPostListKey(row);
-  }
-  const { post } = row;
-  return post.id;
-}
-
 export const PostList: PostListComponent = React.forwardRef(
   (
     {
@@ -144,7 +136,7 @@ export const PostList: PostListComponent = React.forwardRef(
         scrollEnabled={scrollEnabled}
         renderItem={renderItemWithExtraProps}
         ListEmptyComponent={renderEmptyComponent}
-        keyExtractor={getPostId}
+        keyExtractor={getPostListKey}
         keyboardDismissMode="on-drag"
         // Conversation composers float above these fallback notebook/gallery
         // lists, so iOS must add the keyboard to the scrollable inset too.

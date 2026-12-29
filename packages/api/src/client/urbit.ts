@@ -97,6 +97,14 @@ export type PokeParams = {
   app: string;
   mark: string;
   json: any;
+  signal?: AbortSignal;
+  redactPayload?: boolean;
+  /**
+   * Never send this poke a second time. A poke retried after a channel
+   * rotation or a login lands on a new channel, where whatever was waiting
+   * for its answer on the old one is gone.
+   */
+  sendOnce?: boolean;
 };
 
 export type NounPokeParams = {
@@ -109,7 +117,8 @@ export type NounPokeParams = {
 export class BadResponseError extends Error {
   constructor(
     public status: number,
-    public body: string
+    public body: string,
+    public readonly retryAfterMs?: number
   ) {
     const prefix = status > 0 ? `HTTP ${status}` : 'HTTP request failed';
     const detail = body.trim();
@@ -875,6 +884,43 @@ async function reauthOnce(sent: SendContext) {
   await reauth(sent.session);
 }
 
+/**
+ * Settles once the watch opened in place of an ended one is on the ship, with
+ * what closes it, and rejects when it could not be opened. Its id is not
+ * passed on: a feed that sends nothing on subscribe would otherwise have no
+ * way to close it.
+ */
+export type ReplacementLanding = Promise<() => Promise<void>>;
+
+// The replacement is on the client of the session it was opened in. Once that
+// session has ended its close does nothing: its channel is gone.
+function closingWithin(
+  session: Session | null,
+  landed: ReplacementLanding
+): ReplacementLanding {
+  const guarded = landed.then((close) => async () => {
+    if (config.session === session) await close();
+  });
+  guarded.catch(() => {});
+  return guarded;
+}
+
+export interface SubscribeOptions {
+  /**
+   * Hears the watch end, with the ReplacementLanding of the watch opened in
+   * its place; a one-shot gets none.
+   */
+  onQuit?: (landed?: ReplacementLanding) => void;
+  /**
+   * A watch that serves one request: never replayed after a kick or a
+   * channel reset, never sent again after a failure, and its end is not
+   * reported to the app as a gap. `onQuit` and `onRejected` still hear it.
+   */
+  oneShot?: boolean;
+  /** Stops a watch still waiting on a login from being sent. */
+  signal?: AbortSignal;
+}
+
 export async function subscribe<T>(
   endpoint: UrbitEndpoint,
   handler: (update: T, id?: number) => void,
@@ -882,11 +928,13 @@ export async function subscribe<T>(
   // below have given up on it. This resolves when the channel PUT lands, so a
   // nack arriving later on the event stream has no promise left to reject.
   onRejected?: (error: unknown) => void,
-  options?: { onQuit?: () => void }
+  options?: SubscribeOptions
 ): Promise<number> {
   // the account this is for. As in poke, the send and any retry go to it,
   // never to an account that replaced it mid-flight
   const session = config.session;
+  const oneShot = options?.oneShot === true;
+  const signal = options?.signal;
   let sent = captureSendContext(config.client);
   const doSub = async (err?: (error: any, id: string) => void) => {
     if (!session) {
@@ -895,11 +943,13 @@ export async function subscribe<T>(
     if (session.pendingAuth) {
       await session.pendingAuth;
     }
+    if (signal?.aborted) throw signal.reason ?? new Error('Request aborted');
     logger.log('subscribing to', printEndpoint(endpoint));
     sent = captureSendContext(session.client);
     return session.client.subscribe({
       app: endpoint.app,
       path: endpoint.path,
+      ...(oneShot ? { resubOnQuit: false } : {}),
       event: (event: any, mark: string, id?: number) => {
         logger.debug(
           `got subscription event on ${printEndpoint(endpoint)}:`,
@@ -929,12 +979,16 @@ export async function subscribe<T>(
         // then pass the event along to the subscription handler
         handler(event, id);
       },
-      quit: () => {
+      quit: (_data, landed) => {
         logger.log('subscription quit on', printEndpoint(endpoint));
-        config.onQuitOrReset?.('subscriptionQuit', printEndpoint(endpoint));
+        // A one-shot is not opened again, so its end leaves no gap for the
+        // app to resync.
+        if (!oneShot) {
+          config.onQuitOrReset?.('subscriptionQuit', printEndpoint(endpoint));
+        }
         // The client resubscribes, but facts emitted in the gap are gone.
         // Let stateful callers request their own backfill.
-        options?.onQuit?.();
+        options?.onQuit?.(landed && closingWithin(session, landed));
       },
       err: (error, id) => {
         logger.trackError('subscribe error', {
@@ -966,9 +1020,12 @@ export async function subscribe<T>(
         sent,
         `subscribe ${printEndpoint(endpoint)}`
       );
+      // A one-shot is never sent again: its caller owns the request it
+      // serves.
+      if (oneShot) throw err;
       return doSub(onWatchError);
     }
-    if (!(err instanceof AuthError)) {
+    if (oneShot || !(err instanceof AuthError)) {
       throw err;
     }
 
@@ -979,6 +1036,10 @@ export async function subscribe<T>(
   };
 
   const onWatchError = (error: any) => {
+    if (oneShot) {
+      onRejected?.(error);
+      return;
+    }
     const retried = retry(error);
     if (onRejected) {
       retried.catch(onRejected);
@@ -1123,12 +1184,21 @@ export async function subscribeOnce<T>(
   return attempt(false);
 }
 
-export async function unsubscribe(id: number) {
+export async function unsubscribe(
+  id: number,
+  // Asked after any wait for a login and just before the request is sent: a
+  // login rotates the channel, after which `id` may name another
+  // subscription.
+  stillOurs?: () => boolean
+) {
   if (!config.client) {
     throw new Error('Client not initialized');
   }
   if (config.session?.pendingAuth) {
     await config.session.pendingAuth;
+  }
+  if (stillOurs && !stillOurs()) {
+    return;
   }
   // See subscribeOnce: `return` handed the promise out of the try, so this
   // catch never ran and the AuthError retry it contained was dead code.
@@ -1208,8 +1278,19 @@ export async function pokeNoun<T>({ app, mark, noun, signal }: NounPokeParams) {
   }
 }
 
-export async function poke({ app, mark, json }: PokeParams) {
-  logger.log('poke', app, mark, json);
+export function isPokeTooLarge(params: PokeParams) {
+  return client.isPokeTooLarge(params);
+}
+
+export async function poke({
+  app,
+  mark,
+  json,
+  signal,
+  sendOnce,
+  redactPayload,
+}: PokeParams) {
+  logger.log('poke', app, mark, redactPayload ? '[redacted]' : json);
   const trackDuration = createDurationTracker(AnalyticsEvent.Poke, {
     app,
     mark,
@@ -1224,11 +1305,18 @@ export async function poke({ app, mark, json }: PokeParams) {
     if (activeClient === config.client && config.session?.pendingAuth) {
       await config.session.pendingAuth;
     }
+    if (signal?.aborted) throw signal.reason ?? new Error('Request aborted');
     sent = captureSendContext(activeClient);
-    return activeClient.poke({ app, mark, json });
+    return activeClient.poke(
+      signal ? { app, mark, json, signal } : { app, mark, json }
+    );
   };
   const fail = (err: any) => {
     const session = config.session;
+    if (signal?.aborted) {
+      trackDuration('error');
+      throw err;
+    }
     logger.trackError('bad poke', {
       ...describeError(err),
       app,
@@ -1269,7 +1357,8 @@ export async function poke({ app, mark, json }: PokeParams) {
     }
     if (isChannelIdentityMismatch(err)) {
       rotateChannelOnce(activeClient, sent, `poke ${app}/${mark}`);
-    } else if (err instanceof AuthError) {
+      if (sendOnce) return fail(err);
+    } else if (err instanceof AuthError && !sendOnce) {
       await reauthOnce(sent);
     } else {
       // this includes a ReapError from a rotation that swept the poke while
@@ -1326,7 +1415,9 @@ export async function trackedPoke<T, R = T>(
     if (e instanceof TimeoutError) {
       logger.trackEvent(AnalyticsEvent.ErrorTrackedPokeTimeout, {
         requestTag: requestConfig?.tag,
-        pokeParams: params,
+        pokeParams: params.redactPayload
+          ? { app: params.app, mark: params.mark }
+          : params,
         subEndpoint: printEndpoint(endpoint),
         connectionStatus: config.lastStatus,
         timeoutDuration: e.timeoutDuration,
@@ -1669,8 +1760,20 @@ export async function requestJson<T = any>(
       return await send();
     }
     const errorBody = await responseErrorBody(res);
-    throw new BadResponseError(res?.status ?? 0, errorBody);
+    throw new BadResponseError(
+      res?.status ?? 0,
+      errorBody,
+      retryAfterMs(res?.headers?.get?.('retry-after'))
+    );
   }
+}
+
+function retryAfterMs(value?: string | null) {
+  if (!value) return;
+  const delay = /^\d+$/.test(value)
+    ? Number(value) * 1000
+    : Date.parse(value) - Date.now();
+  if (Number.isFinite(delay) && delay > 0) return delay;
 }
 
 // Reading a rejected response's body is purely diagnostic, and the request's

@@ -1,6 +1,5 @@
 import { RouteProp, useIsFocused, useRoute } from '@react-navigation/native';
 import { FlashListRef } from '@shopify/flash-list';
-import { markInvitesRead, reportBackgroundFailure } from '@tloncorp/api';
 import { AnalyticsEvent, createDevLogger, trackEvent } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
@@ -11,13 +10,10 @@ import { getTokenValue } from 'tamagui';
 import { TLON_EMPLOYEE_GROUP } from '../../constants';
 import { useChatListSettleTelemetry } from '../../hooks/useChatListSettleTelemetry';
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
-import { type ChatListFilter } from '../../hooks/chatListFilters';
-import { useChatListFilterSelection } from '../../hooks/useChatListFilterSelection';
-import {
-  useFilteredChats,
-  useVisibleChatListFilters,
-} from '../../hooks/useFilteredChats';
+import { useChatListFilters } from '../../hooks/useChatListFilters';
+import { useFilteredChats } from '../../hooks/useFilteredChats';
 import { useGroupActions } from '../../hooks/useGroupActions';
+import { useMarkInvitesRead } from '../../hooks/useMarkInvitesRead';
 import { useScrollToTabTop } from '../../hooks/useScrollToTabTop';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
 import { reportChatListFirstPaint } from '../../lib/chatListSettleTelemetry';
@@ -284,23 +280,6 @@ export function ChatListScreenView({
     );
   }, [resolvedChats]);
 
-  useEffect(() => {
-    if (isFocused) {
-      setTimeout(() => {
-        store.syncQueue.add(
-          'markInvitesRead',
-          { priority: store.SyncPriority.Medium },
-          async () => {
-            // left unawaited so the queue thread isn't held for the backoff
-            markInvitesRead().catch(
-              reportBackgroundFailure(logger, 'mark invites read')
-            );
-          }
-        );
-      }, 1000);
-    }
-  }, [isFocused]);
-
   useChatListSettleTelemetry({ chats, isFocused });
 
   useEffect(() => {
@@ -326,9 +305,8 @@ export function ChatListScreenView({
     [performGroupAction]
   );
 
-  const visibleFilters = useVisibleChatListFilters(resolvedChats);
-  const { listFilter, selectFilter } = useChatListFilterSelection({
-    visibleFilters,
+  const filterTabs = useChatListFilters({
+    chats: resolvedChats,
     loaded: !!chats,
   });
   // The top-level tabs share one native header, and it stays opaque until a
@@ -341,20 +319,13 @@ export function ChatListScreenView({
   // list, so the clearance has to be layout on the column rather than a
   // scroll inset on the list — nothing here scrolls under the header.
   const headerClearance = useFloatingHeaderHeight();
-  const handlePressFilter = useCallback(
-    (filter: ChatListFilter) => {
-      if (filter === listFilter) return;
-      trackEvent(AnalyticsEvent.HomeFilterSelected, { tab: filter });
-      selectFilter(filter);
-    },
-    [listFilter, selectFilter]
-  );
   const displayData = useFilteredChats({
     ...resolvedChats,
     searchQuery: '',
     activeTab: COMBINED_CHAT_TAB,
-    listFilter,
+    listFilter: filterTabs.activeFilter,
   });
+  useMarkInvitesRead({ displayData, isVisible: isFocused });
   const handleChatListLoad = useCallback(() => {
     if (chats) {
       reportChatListFirstPaint();
@@ -401,11 +372,7 @@ export function ChatListScreenView({
             <View flex={1}>
               {hasChats ? (
                 <>
-                  <ChatListFilterTabs
-                    filters={visibleFilters}
-                    activeFilter={listFilter}
-                    onPressFilter={handlePressFilter}
-                  />
+                  <ChatListFilterTabs {...filterTabs} />
                   <ChatList
                     data={displayData}
                     allPinnedChats={resolvedChats.pinned}

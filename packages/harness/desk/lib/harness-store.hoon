@@ -2,7 +2,7 @@
 ::  current one.
 /-  *harness-store, hv=harness-ver
 /-  h=harness, c=harness-corpus
-/-  runner=harness-runner, memory=harness-memory, pv=harness-proactivity
+/-  runner=harness-runner, memory=harness-memory
 /+  mem=harness-memory, policy=harness-defaults, index=harness-memory-index,
     hl=harness
 |%
@@ -352,8 +352,17 @@
   =?  old  ?=(%9 -.old)  (state-9-to-10 old)
   ::  Existing schedules keep continuous context, including after edits.
   =?  old  ?=(%10 -.old)  [%11 ~ ~ ~ +.old]
-  ?>  ?=(%11 -.old)
+  =?  old  ?=(%11 -.old)  (state-11-to-12 old)
+  ?>  ?=(%12 -.old)
   (migrate-memory-prefixes old)
+::  An empty legacy prompt was also the factory setting. Keep the owner's
+::  on/off choice and any installed text.
+++  state-11-to-12
+  |=  old=state-11
+  ^-  state-12
+  =/  text  wording.proactivity.old
+  =/  override=(unit @t)  ?:(=('' text) ~ `text)
+  [%12 +:old(wording.proactivity override)]
 ::  Every saved schedule posted its runs' replies, and keeps every other
 ::  field, its fingerprint included.
 ++  state-9-to-10
@@ -459,13 +468,13 @@
   ?^  standard  [%7 ~ +.u.standard]
   =/  shape  [%6 *(unit hosted-preset:h:v6:hv) +:*state-5]
   =/  hosted  !<(_shape saved)
-  [%7 +<.hosted *state:pv +>.hosted]
+  [%7 +<.hosted *state:pv:v5:hv +>.hosted]
 ::  Owner proactivity starts as a new ship's does: on, with no
 ::  wording, task origins or counts.
 ++  state-5-to-6
   |=  old=state-5
   ^-  state-6
-  [%6 *state:pv +.old]
+  [%6 *state:pv:v5:hv +.old]
 ::  Usage counted before the ledger existed is unknown, so it starts empty,
 ::  and no timezone is saved until the owner or their app sets one.
 ++  state-0-to-1

@@ -28,6 +28,16 @@ export const formatPhoneNumber = (phoneNumber: string) => {
   return [intlCode, '(', match[2], ') ', match[3], '-', match[4]].join('');
 };
 
+// Leaves out quotes and brackets around a URL and punctuation after it, but
+// keeps parentheses that are balanced within it, as in /wiki/Foo_(bar).
+const TEXT_URL_PATTERN =
+  /(https?:\/\/(?:[^\s"“”<>()]|\([^\s"“”<>()]*\))*(?:[^\s"“”<>().,!?;:'’\]}]|\([^\s"“”<>()]*\)))/i;
+
+/**
+ * Splits text around its http(s) URLs. The URLs are at the odd indices.
+ */
+export const splitTextUrls = (text: string) => text.split(TEXT_URL_PATTERN);
+
 /**
  * Returns a properly formatted ship url.
  * @param shipUrl Ship URL to format.

@@ -3,7 +3,7 @@
 Owns the React that web, mobile and desktop share: screens (`features/`),
 navigation (`navigation/`), app hooks (`hooks/`), views (`ui/components/`,
 `ui/contexts/`), providers (`provider/`), platform db adapters
-(`lib/webDb.ts`, `nativeDb.ts`, `electronDb.ts`) and feature flags
+(`lib/webDb.ts`, `nativeDb.ts`, `desktopDb.ts`) and feature flags
 (`lib/featureFlags.ts`).
 
 ## Data access

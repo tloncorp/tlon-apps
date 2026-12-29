@@ -17,6 +17,30 @@ const FADE_HEIGHT = 72;
 const EXPAND_ACTIONS = [{ name: 'expand' }, { name: 'collapse' }];
 
 /**
+ * Over the bottom of clipped content, fading it into `color`: the surface it
+ * sits on, as a resolved color rather than a theme token.
+ */
+export function BottomFade({
+  color,
+  height,
+}: {
+  color: string;
+  height: number;
+}) {
+  return (
+    <LinearGradient
+      pointerEvents="none"
+      position="absolute"
+      left={0}
+      right={0}
+      bottom={0}
+      height={height}
+      colors={[transparentize(color, 1), color]}
+    />
+  );
+}
+
+/**
  * Content cut to `collapsedHeight` under a fade, with a toggle to show the
  * rest. `fadeColor` is the surface it sits on, as a resolved color rather
  * than a theme token. Content that would lose less than the fade's own height
@@ -80,15 +104,7 @@ export function ExpandableContent({
             its layout. */}
         <View onLayout={handleLayout}>{children}</View>
         {overflows && !expanded ? (
-          <LinearGradient
-            pointerEvents="none"
-            position="absolute"
-            left={0}
-            right={0}
-            bottom={0}
-            height={FADE_HEIGHT}
-            colors={[transparentize(fadeColor, 1), fadeColor]}
-          />
+          <BottomFade color={fadeColor} height={FADE_HEIGHT} />
         ) : null}
       </YStack>
       {overflows ? (

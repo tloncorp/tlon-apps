@@ -63,7 +63,11 @@ export const Field = FieldFrame.styleable<{
           </FieldLabel>
         ) : null}
         {renderInputContainer ? renderInputContainer({ children }) : children}
-        {error && <FieldErrorMessage>{error}</FieldErrorMessage>}
+        {error && (
+          <FieldErrorMessage role="alert" aria-live="polite">
+            {error}
+          </FieldErrorMessage>
+        )}
       </FieldFrame>
     );
   },

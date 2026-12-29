@@ -15,7 +15,12 @@ import { ThinkingState } from './ThinkingState';
 
 const mocks = vi.hoisted(() => ({
   computing: null as ConversationComputingState | null,
+  optimistic: false,
   fontScale: 1,
+}));
+
+vi.mock('@tloncorp/shared', () => ({
+  useOptimisticThinking: () => mocks.optimistic,
 }));
 
 vi.mock('./useConversationComputingState', () => ({
@@ -63,7 +68,27 @@ describe('ThinkingState', () => {
 
   beforeEach(() => {
     mocks.computing = null;
+    mocks.optimistic = false;
     mocks.fontScale = 1;
+  });
+
+  it('shows optimistic thinking without holding the row after expiry', () => {
+    const row = () => <ThinkingState conversationId="~bot" channelType="dm" />;
+    let renderer!: ReactTestRenderer;
+    mocks.optimistic = true;
+    act(() => {
+      renderer = create(row());
+    });
+    const labels = () =>
+      renderer.root
+        .findAll((node) => (node.type as unknown) === 'Text')
+        .map((node) => node.props.children);
+    expect(labels()).toEqual(['Thinking...']);
+
+    mocks.optimistic = false;
+    act(() => renderer.update(row()));
+    expect(labels()).toEqual([]);
+    act(() => renderer.unmount());
   });
 
   it('sizes the visible row for two label lines at the device font scale', async () => {

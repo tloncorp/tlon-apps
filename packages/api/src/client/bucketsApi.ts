@@ -1,3 +1,4 @@
+import { createTimeoutSignal } from '../lib/timeoutSignal';
 import type {
   BucketsAction,
   BucketsActionError,
@@ -109,17 +110,50 @@ export async function submitBucketsAction(
   return { requestId, body: await sendBucketsAction(action, requestId) };
 }
 
+/** A lost begin can be looked up without opening a new session after expiry. */
+export async function getBucketsRequest(
+  requestId: string
+): Promise<BucketsResponseBody | null> {
+  const signal = createTimeoutSignal(30_000);
+  try {
+    const response = await httpRequest(buckets.request)<BucketsRequestResponse>(
+      { requestId },
+      { options: { reauthStatuses: BUCKETS_AUTH_FAILURE_STATUSES, signal } }
+    );
+    return response.body;
+  } catch (cause) {
+    if (cause instanceof BadResponseError && cause.status === 404) return null;
+    throw cause;
+  } finally {
+    signal.cleanup();
+  }
+}
+
 export async function sendBucketsAction(
   action: BucketsAction,
   requestId: string = mintRequestId()
 ): Promise<BucketsResponseBody> {
-  const res = await httpRequest(buckets.action)<BucketsRequestResponse>(
-    {},
-    {
-      body: { action, requestId },
-      options: { reauthStatuses: BUCKETS_AUTH_FAILURE_STATUSES },
-    }
-  );
+  // The subscriber waits up to two minutes for a remote host (the desk's
+  // +request-timeout). Leave room for its answer, but never strand a queue
+  // slot on a connection that stopped delivering responses.
+  const signal =
+    action.type === 'begin-upload' ||
+    action.type === 'finish-upload' ||
+    action.type === 'cancel-upload'
+      ? createTimeoutSignal(150_000)
+      : undefined;
+  let res: BucketsRequestResponse;
+  try {
+    res = await httpRequest(buckets.action)<BucketsRequestResponse>(
+      {},
+      {
+        body: { action, requestId },
+        options: { reauthStatuses: BUCKETS_AUTH_FAILURE_STATUSES, signal },
+      }
+    );
+  } finally {
+    signal?.cleanup();
+  }
   const body = res?.body;
   if (!body) {
     throw new Error('%buckets response missing body');

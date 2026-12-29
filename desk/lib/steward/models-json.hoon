@@ -81,5 +81,44 @@
     :~  ['requestId' s+(scot %uv id.response)]
         ['body' (body body.response)]
     ==
+  ::
+  ++  catalog
+    |=  =catalog:v1:m
+    ^-  json
+    ?-  -.catalog
+        %providers
+      %+  frond  'providers'
+      %-  pairs
+      :~  ['providers' a+(turn providers.offer.catalog |=(p=@t `json`s+p))]
+          ['zdr' b+zdr.offer.catalog]
+      ==
+    ::
+        %models
+      %+  frond  'models'
+      %-  pairs
+      :~  ['provider' s+provider.catalog]
+          ['models' a+(turn models.listing.catalog listed)]
+          ['partial' b+partial.listing.catalog]
+          ['zdr' b+zdr.listing.catalog]
+      ==
+    ::
+        %error
+      %+  frond  'error'
+      (pairs ~[['type' s+type.catalog] ['message' s+message.catalog]])
+    ==
+  ::
+  ++  listed
+    |=  =entry:v1:m
+    ^-  json
+    %-  pairs
+    :~  ['id' s+id.entry]
+        ['name' s+name.entry]
+        :-  'price'
+        ?~  price.entry  ~
+        %-  pairs
+        :~  ['prompt' s+prompt.u.price.entry]
+            ['completion' s+completion.u.price.entry]
+        ==
+    ==
   --
 --

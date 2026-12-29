@@ -10,7 +10,14 @@ import * as db from '@tloncorp/shared/db';
 import { parsePostBlob } from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
 import { omit } from '@tloncorp/shared/utils';
-import { Button, Icon, Pressable, Text, useIsWindowNarrow } from '@tloncorp/ui';
+import {
+  Button,
+  Icon,
+  Pressable,
+  Text,
+  useIsWindowNarrow,
+  useToast,
+} from '@tloncorp/ui';
 import { differenceInDays } from 'date-fns';
 import {
   ComponentProps,
@@ -19,13 +26,16 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { View, XStack, styled } from 'tamagui';
+import { View, XStack, styled, isWeb } from 'tamagui';
 
 import { RootStackParamList } from '../../../navigation/types';
 import { getPostImageViewerId } from '../../../utils/mediaViewer';
 import type { MinimalRenderItemProps } from '../../contexts/componentsKits';
 import { DetailViewAuthorRow } from '../AuthorRow';
-import { HoverMessageActions } from '../ChatMessage/ChatMessageActions/HoverMessageActions';
+import {
+  HoverMessageActions,
+  useMessageMenu,
+} from '../ChatMessage/ChatMessageActions/HoverMessageActions';
 import { ReactionsDisplay } from '../ChatMessage/ReactionsDisplay';
 import { ViewReactionsSheet } from '../ChatMessage/ViewReactionsSheet';
 import ContactName from '../ContactName';
@@ -34,6 +44,7 @@ import { createContentRenderer } from '../PostContent/ContentRenderer';
 import { usePostContent } from '../PostContent/contentUtils';
 import { PostModeration } from '../PostModeration';
 import { UnreadDot } from '../UnreadDot';
+import { galleryPostSizeWarning } from '../draftInputs/galleryPost';
 import { useBoundHandler } from '../listItems/listItemUtils';
 import { GalleryContentRenderer } from './GalleryContentRenderer';
 
@@ -51,6 +62,8 @@ export function GalleryPost({
   post,
   onPress,
   onPressEdit,
+  onShowEmojiPicker,
+  setViewReactionsPost,
   onLongPress,
   onPressRetry,
   showAuthor = true,
@@ -61,7 +74,9 @@ export function GalleryPost({
   Omit<ComponentProps<typeof GalleryPostFrame>, 'onPress' | 'onLongPress'> & {
     hideOverflowMenu?: boolean;
   }) {
-  const [isPopoverOpen, setIsPopoverOpen] = useState(false);
+  const { menu, setMenu, onContextMenu } = useMessageMenu(
+    !hideOverflowMenu && !!onLongPress && post.type !== 'notice'
+  );
   const [isHovered, setIsHovered] = useState(false);
   const showHeaderFooter = showAuthor && !post.hidden && !post.isDeleted;
   const hasFileUpload = useMemo(() => {
@@ -78,14 +93,6 @@ export function GalleryPost({
     () => JSONValue.asString(contentRendererConfiguration?.contentSize, '$s'),
     [contentRendererConfiguration]
   ) as '$s' | '$l';
-
-  const handleRetryPressed = useCallback(async () => {
-    try {
-      await onPressRetry?.(post);
-    } catch (e) {
-      console.error('Failed to retry post', e);
-    }
-  }, [onPressRetry, post]);
 
   const deliveryFailed =
     post.deliveryStatus === 'failed' ||
@@ -106,14 +113,6 @@ export function GalleryPost({
     setIsHovered(false);
   }, []);
 
-  const handleOverflowPress = useCallback(
-    (e: { stopPropagation: () => void }) => {
-      // Stop propagation to prevent parent onPress from firing
-      e.stopPropagation();
-    },
-    []
-  );
-
   const handleEditPressed = useCallback(() => {
     onPressEdit?.(post);
   }, [onPressEdit, post]);
@@ -123,12 +122,10 @@ export function GalleryPost({
   const rest = useMemo(
     () =>
       omit(props, [
-        'onShowEmojiPicker',
         'onPressImage',
         'editPost',
         'isHighlighted',
         'showReplies',
-        'setViewReactionsPost',
         'onPressReplies',
         'onPressDelete',
         // @ts-expect-error - this gets passed despite not being in props
@@ -149,79 +146,86 @@ export function GalleryPost({
           // fallthrough - we don't hide gallery posts(?)
           case 'ok':
             return (
-              <Pressable
-                onPress={handlePress}
-                onLongPress={handleLongPress}
+              <View
                 onMouseEnter={onHoverIn}
                 onMouseLeave={onHoverOut}
                 flex={1}
                 testID="Post"
+                onContextMenu={onContextMenu}
                 position="relative"
               >
-                <GalleryPostFrame {...rest}>
-                  {showHeaderFooter && <GalleryPostHeader post={post} />}
-                  {hasFileUpload && (
-                    <GalleryPostRow>
-                      <XStack alignItems="center" gap="$xs">
-                        <Icon
-                          type="ChannelNote"
-                          color="$tertiaryText"
-                          customSize={['$l', '$l']}
-                        />
-                        <GalleryPostRow.Text>File upload</GalleryPostRow.Text>
-                      </XStack>
-                      <Reference.ActionIcon />
-                    </GalleryPostRow>
-                  )}
-                  <GalleryContentRenderer
-                    testID="GalleryPostContentPreview"
-                    post={post}
-                    pointerEvents="none"
-                    size={size}
-                    embedded={embedded}
-                    isPreview={true}
-                  />
-                  {showHeaderFooter && (
-                    <GalleryPostFooter
-                      post={post}
-                      deliveryFailed={deliveryFailed}
-                      onPressRetry={handleRetryPressed}
-                    />
-                  )}
-                  {!hideOverflowMenu && (isPopoverOpen || isHovered) && (
-                    <Pressable
-                      position="absolute"
-                      top={36}
-                      right={4}
-                      onPress={handleOverflowPress}
-                    >
-                      <HoverMessageActions
-                        post={post}
-                        onDismiss={() => {
-                          setIsPopoverOpen(false);
-                          setIsHovered(false);
-                        }}
-                        open={isPopoverOpen}
-                        onOpenChange={setIsPopoverOpen}
-                        onReply={handlePress}
-                        onEdit={handleEditPressed}
-                        trigger={
-                          <Button
-                            icon="Overflow"
-                            fill="ghost"
-                            type="secondary"
-                            size="small"
-                            width={32}
-                            height={32}
-                            borderRadius="$m"
-                            testID="MessageActionsTrigger"
+                <Pressable
+                  flex={1}
+                  onPress={handlePress}
+                  onLongPress={handleLongPress}
+                >
+                  <GalleryPostFrame {...rest}>
+                    {showHeaderFooter && <GalleryPostHeader post={post} />}
+                    {hasFileUpload && (
+                      <GalleryPostRow>
+                        <XStack alignItems="center" gap="$xs">
+                          <Icon
+                            type="ChannelNote"
+                            color="$tertiaryText"
+                            customSize={['$l', '$l']}
                           />
-                        }
+                          <GalleryPostRow.Text>File upload</GalleryPostRow.Text>
+                        </XStack>
+                        <Reference.ActionIcon />
+                      </GalleryPostRow>
+                    )}
+                    <GalleryContentRenderer
+                      testID="GalleryPostContentPreview"
+                      post={post}
+                      pointerEvents="none"
+                      size={size}
+                      embedded={embedded}
+                      isPreview={true}
+                    />
+                    {showHeaderFooter && (
+                      <GalleryPostFooter
+                        post={post}
+                        deliveryFailed={deliveryFailed}
+                        onPressRetry={onPressRetry}
                       />
-                    </Pressable>
-                  )}
-                </GalleryPostFrame>
-              </Pressable>
+                    )}
+                  </GalleryPostFrame>
+                </Pressable>
+                {isWeb && !hideOverflowMenu && (
+                  <View position="absolute" top={36} right={4}>
+                    <HoverMessageActions
+                      hovered={isHovered}
+                      label="Gallery post actions"
+                      post={post}
+                      onDismiss={() => {
+                        setMenu(false);
+                        setIsHovered(false);
+                      }}
+                      open={menu}
+                      onOpenChange={setMenu}
+                      onReply={handlePress}
+                      onViewReactions={setViewReactionsPost}
+                      onShowEmojiPicker={
+                        onShowEmojiPicker && (() => onShowEmojiPicker(post))
+                      }
+                      onEdit={handleEditPressed}
+                      trigger={
+                        <Button
+                          icon="Overflow"
+                          accessibilityLabel="Gallery post actions"
+                          fill="ghost"
+                          type="secondary"
+                          size="small"
+                          width={32}
+                          height={32}
+                          borderRadius="$m"
+                          testID="MessageActionsTrigger"
+                        />
+                      }
+                    />
+                  </View>
+                )}
+              </View>
             );
         }
       }}
@@ -249,7 +253,7 @@ function GalleryPostRow({ children }: PropsWithChildren) {
 }
 GalleryPostRow.Text = styled(Text, {
   size: '$label/m',
-  color: '$tertiaryText',
+  color: '$secondaryText',
 });
 
 export function GalleryPostHeader({ post }: { post: db.Post }) {
@@ -259,7 +263,7 @@ export function GalleryPostHeader({ post }: { post: db.Post }) {
         userId={post.authorId}
         showNickname
         size="$label/m"
-        color="$tertiaryText"
+        color="$secondaryText"
       />
       <GalleryPostRow.Text>
         {differenceInDays(new Date(), new Date(post.receivedAt)) > 30
@@ -270,25 +274,40 @@ export function GalleryPostHeader({ post }: { post: db.Post }) {
   );
 }
 
+type GalleryRetryProps = Pick<MinimalRenderItemProps, 'post' | 'onPressRetry'>;
+
+function GalleryPostRetry({ post, onPressRetry }: GalleryRetryProps) {
+  const isWindowNarrow = useIsWindowNarrow();
+  const showToast = useToast();
+  const handleRetryPressed = useCallback(async () => {
+    try {
+      if (store.isFailedGalleryPostTooLarge(post)) {
+        showToast(galleryPostSizeWarning);
+        return;
+      }
+      await onPressRetry?.(post);
+    } catch (e) {
+      console.error('Failed to retry post', e);
+    }
+  }, [onPressRetry, post, showToast]);
+
+  return (
+    <Pressable pointerEvents="auto" onPress={handleRetryPressed}>
+      <Text color="$negativeActionText" size="$label/s">
+        {isWindowNarrow ? 'Tap' : 'Click'} to retry
+      </Text>
+    </Pressable>
+  );
+}
+
 export function GalleryPostFooter({
   post,
   deliveryFailed,
   onPressRetry,
   ...props
-}: {
-  post: db.Post;
+}: GalleryRetryProps & {
   deliveryFailed?: boolean;
-  onPressRetry?: () => void;
 } & ComponentProps<typeof XStack>) {
-  const isWindowNarrow = useIsWindowNarrow();
-  const retryVerb = useMemo(() => {
-    if (isWindowNarrow) {
-      return 'Tap';
-    } else {
-      return 'Click';
-    }
-  }, [isWindowNarrow]);
-
   // Ride the ['post', id] per-post invalidation channel instead of the
   // table-wide one — the gallery grid mounts one footer per post, so a
   // table-level invalidation would refetch every footer on any thread_unreads
@@ -318,11 +337,7 @@ export function GalleryPostFooter({
           <ReactionsDisplay post={post} minimal={true} />
         </View>
         {deliveryFailed ? (
-          <Pressable pointerEvents="auto" onPress={onPressRetry}>
-            <Text color="$negativeActionText" size="$label/s">
-              {retryVerb} to retry
-            </Text>
-          </Pressable>
+          <GalleryPostRetry post={post} onPressRetry={onPressRetry} />
         ) : (
           <XStack alignItems="center" gap="$xs" justifyContent="center">
             {unreadCount > 0 && (

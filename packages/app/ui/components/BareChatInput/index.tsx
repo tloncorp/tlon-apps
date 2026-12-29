@@ -48,6 +48,7 @@ import {
 } from 'react';
 import {
   Keyboard,
+  type LayoutChangeEvent,
   Platform,
   type TextInputInstance,
   type TextInputSelectionChangeEvent,
@@ -77,6 +78,7 @@ import {
   MessageInputContainer,
   MessageInputProps,
 } from '../MessageInput/MessageInputBase';
+import { ComposerModelTrigger } from '../MessageInput/ComposerModelTrigger';
 import { hydrateEditPost } from '../MessageInput/helpers';
 import { type SlashCommandController } from '../SlashCommandPopup';
 import type { DraftInputHandle } from '../draftInputs/shared';
@@ -326,7 +328,9 @@ function BareChatInput(
     showWayfindingTooltip,
     showBotMentionTooltip,
     slashCommandManifest,
+    beforeSend,
     sendPostFromDraft,
+    modelTrigger,
   }: MessageInputProps,
   ref: ForwardedRef<DraftInputHandle>
 ) {
@@ -342,6 +346,7 @@ function BareChatInput(
     clearAttachments,
     resetAttachments,
     removeAttachment,
+    preparingAttachments,
     runAttachmentTask,
   } = useAttachmentContext();
   const [controlledText, setControlledText] = useState('');
@@ -400,6 +405,14 @@ function BareChatInput(
     [registerSentMessageShown]
   );
   const [inputHeight, setInputHeight] = useState(initialHeight);
+  const [modelCaptionHeight, setModelCaptionHeight] = useState(0);
+  const [contentHeight, setContentHeight] = useState(0);
+  const shownModelTrigger = editingPost ? undefined : modelTrigger;
+  const handleContentLayout = useCallback(
+    (event: LayoutChangeEvent) =>
+      setContentHeight(event.nativeEvent.layout.height),
+    []
+  );
   const [sendError, setSendError] = useState(false);
   const [initializedDraft, setInitializedDraft] = useState<{
     getDraft: MessageInputProps['getDraft'];
@@ -424,6 +437,8 @@ function BareChatInput(
     });
   }, [clearDraft, getDraft]);
   const hasAutoFocused = useRef(false);
+  const lastAutoFocusedChannelId = useRef<string | undefined>(channelId);
+  const lastAutoFocusedEditId = useRef<string | undefined>(undefined);
   const [needsHeightAdjustmentAfterLoad, setNeedsHeightAdjustmentAfterLoad] =
     useState(false);
 
@@ -512,7 +527,9 @@ function BareChatInput(
   const [linkMetaLoading, setLinkMetaLoading] = useState(false);
   // Track current input session to cancel stale link previews
   const inputSessionRef = useRef(0);
-  const disableSend = controlledText.trim() === '' && attachments.length === 0;
+  const disableSend =
+    preparingAttachments ||
+    (controlledText.trim() === '' && attachments.length === 0);
 
   // Debounced text for URL watching - syncs link attachments with URLs in text
   const debouncedText = useDebouncedValue(controlledText, 500);
@@ -1042,6 +1059,7 @@ function BareChatInput(
 
   const submit = useCallback(
     (isEdit: boolean) => {
+      if (disableSend) return;
       if (Platform.OS !== 'ios') {
         runSendMessage(isEdit);
         return;
@@ -1058,7 +1076,7 @@ function BareChatInput(
         }
       }, AUTOCORRECT_FLUSH_TIMEOUT_MS);
     },
-    [runSendMessage]
+    [disableSend, runSendMessage]
   );
 
   // React batches setQueuedSend with the state updates in handleTextChange, so
@@ -1085,8 +1103,29 @@ function BareChatInput(
   }, [submit, editingPost, disableSend]);
 
   useEffect(() => {
-    if (shouldBlur || !shouldAutoFocus || hasAutoFocused.current) return;
-    if (!isWeb || editingPost) {
+    if (lastAutoFocusedChannelId.current !== channelId) {
+      lastAutoFocusedChannelId.current = channelId;
+      hasAutoFocused.current = false;
+      lastAutoFocusedEditId.current = undefined;
+    }
+    if (!editingPost) {
+      lastAutoFocusedEditId.current = undefined;
+    }
+    if (!shouldAutoFocus) {
+      hasAutoFocused.current = false;
+      lastAutoFocusedEditId.current = undefined;
+      return;
+    }
+    if (shouldBlur) return;
+    if (editingPost) {
+      if (lastAutoFocusedEditId.current === editingPost.id) return;
+      lastAutoFocusedEditId.current = editingPost.id;
+      hasAutoFocused.current = true;
+      inputRef.current?.focus();
+      return;
+    }
+    if (hasAutoFocused.current) return;
+    if (!isWeb) {
       hasAutoFocused.current = true;
       inputRef.current?.focus();
       return;
@@ -1106,7 +1145,10 @@ function BareChatInput(
     };
     const focus = () => {
       cancel();
-      if (document.activeElement === previous) inputRef.current?.focus();
+      const active = document.activeElement;
+      if (!active || active === document.body || active === previous) {
+        inputRef.current?.focus();
+      }
     };
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(focus);
@@ -1127,7 +1169,7 @@ function BareChatInput(
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('pointerdown', cancel, true);
     return cleanup;
-  }, [shouldBlur, shouldAutoFocus, editingPost]);
+  }, [channelId, shouldBlur, shouldAutoFocus, editingPost]);
 
   // Blur input when needed
   useEffect(() => {
@@ -1329,6 +1371,7 @@ function BareChatInput(
     () => ({
       exitFullscreen: () => {},
       startDraft: () => void reloadDraft(),
+      focusInput: () => inputRef.current?.focus(),
     }),
     [reloadDraft]
   );
@@ -1606,6 +1649,7 @@ function BareChatInput(
 
   return (
     <MessageInputContainer
+      beforeSend={beforeSend}
       onPressSend={handleSend}
       setShouldBlur={setShouldBlur}
       containerHeight={MESSAGE_INPUT_CONTAINER_HEIGHT}
@@ -1630,8 +1674,17 @@ function BareChatInput(
       onPressEdit={handleEdit}
       goBack={goBack}
       contentBackgroundColor={backgroundColor}
+      modelCaptionHeight={shownModelTrigger ? modelCaptionHeight : 0}
+      // One line of text and the caption, with nothing above them: the
+      // controls center on the input, as they sit when there is no caption.
+      centerControls={
+        Boolean(shownModelTrigger) &&
+        contentHeight > 0 &&
+        contentHeight <= minimumInputHeight + modelCaptionHeight + 1
+      }
     >
       <YStack
+        onLayout={shownModelTrigger ? handleContentLayout : undefined}
         flex={1}
         paddingHorizontal={paddingHorizontal}
         maxHeight={maxInputHeight}
@@ -1756,6 +1809,14 @@ function BareChatInput(
               </View>
             )}
         </AnimatedInputHeight>
+        {shownModelTrigger ? (
+          // Outside AnimatedInputHeight, which holds and snaps the input's
+          // height around a send.
+          <ComposerModelTrigger
+            {...shownModelTrigger}
+            onHeightChange={setModelCaptionHeight}
+          />
+        ) : null}
       </YStack>
     </MessageInputContainer>
   );

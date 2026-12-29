@@ -131,6 +131,7 @@ async function unpinAndDeleteGroup(page: Page, title: string) {
       return;
     }
     await row.click();
+    await expect(page.getByTestId('ChannelListItem-General')).toBeVisible();
     await helpers.openGroupSettings(page);
     if (
       await page
@@ -163,7 +164,7 @@ test('pinned chats can be reordered by drag and the new order persists', async (
   };
 
   try {
-    await expect(page.getByText('Home')).toBeVisible();
+    await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible();
 
     // Setup: three uniquely-named groups, pinned in TITLES order so the initial
     // pinned order is [Alpha, Bravo, Charlie] (new pins append).
@@ -200,7 +201,9 @@ test('pinned chats can be reordered by drag and the new order persists', async (
     // Force a fresh mount: the reordered order must survive a reload (proves it
     // persisted to the backend/cache, not just the optimistic local state).
     await page.reload();
-    await page.waitForSelector('text=Home', { state: 'visible' });
+    await page.waitForSelector('[data-testid="HomeSidebarHeader"]', {
+      state: 'visible',
+    });
     await expect(page.getByTestId('HomeSidebarHeader')).toBeVisible({
       timeout: 10000,
     });
@@ -213,6 +216,22 @@ test('pinned chats can be reordered by drag and the new order persists', async (
       'PReorder-Charlie',
       'PReorder-Alpha',
     ]);
+    // The explicit move buttons work without dragging and use the same
+    // persistence path. Move Alpha one step up from the end.
+    await page.getByTestId('PinnedSortToggle').press('Enter');
+    await page
+      .getByRole('button', { name: 'Move PReorder-Alpha up' })
+      .press('Space');
+    const keyboardOrder = [
+      'PReorder-Bravo',
+      'PReorder-Alpha',
+      'PReorder-Charlie',
+    ];
+    await expect.poll(() => visibleOrder(page, TITLES)).toEqual(keyboardOrder);
+    await page.getByTestId('PinnedSortToggle').press('Enter');
+    await page.reload();
+    await expect(page.getByText('Pinned', { exact: true })).toBeVisible();
+    await expect.poll(() => visibleOrder(page, TITLES)).toEqual(keyboardOrder);
   } finally {
     // Reverse order is irrelevant here (no ordering dependency between deletes),
     // but unpin-then-delete each created group so no pinned fixtures leak.

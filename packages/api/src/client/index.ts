@@ -96,6 +96,7 @@ export {
   getTlawnConfig,
   setTlawnConfig,
   getTlawnSettings,
+  getTlawnHarnessPermissions,
   setTlawnChatConfig,
   getTlawnChannels,
   getTlawnMoon,
@@ -124,6 +125,7 @@ export type {
   TlawnChatConfigInfo,
   TlawnChatConfigUpdate,
   TlawnConfig,
+  TlawnHarnessPermissions,
   TlawnProviderModel,
   TlawnOpenRouterZdrEndpoint,
   TlawnOAuthGrant,
@@ -153,3 +155,4 @@ export * from './stewardAutomationApi';
 export * from './lensApi';
 export * from './stewardPromptsApi';
 export * from './stewardCommandsApi';
+export * from './stewardModelsApi';

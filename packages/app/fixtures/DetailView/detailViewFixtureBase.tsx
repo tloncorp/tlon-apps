@@ -1,5 +1,6 @@
 import * as db from '@tloncorp/shared/db';
 
+import { ShipProvider } from '../../contexts/ship';
 import { AppDataContextProvider } from '../../ui';
 import { PostScreenView } from '../../ui';
 import { FixtureWrapper } from '../FixtureWrapper';
@@ -28,26 +29,40 @@ export const DetailViewFixture = ({
   group?: db.Group;
 }) => {
   return (
-    <FixtureWrapper fillWidth fillHeight>
-      <AppDataContextProvider contacts={Object.values(content.exampleContacts)}>
-        <PostScreenView
-          parentPost={{
-            ...post,
-            ...replyData,
-            channelId: channel.id,
-            channel,
-          }}
-          channel={channel}
-          group={group || null}
-          onPressRetry={async () => {}}
-          onPressDelete={() => {}}
-          negotiationMatch={true}
-          goBack={() => {}}
-          handleGoToUserProfile={() => {}}
-          onGroupAction={() => {}}
-          goToDm={() => {}}
-        />
-      </AppDataContextProvider>
-    </FixtureWrapper>
+    // The thread reads the current user from the ship, which a logged-out
+    // native app does not have, so the fixture signs in as a fixture ship.
+    <ShipProvider
+      initialShipInfo={{
+        authType: 'hosted',
+        ship: 'zod',
+        shipUrl: 'https://zod.test',
+        authCookie: 'fixture',
+        needsSplashSequence: false,
+      }}
+    >
+      <FixtureWrapper fillWidth fillHeight>
+        <AppDataContextProvider
+          contacts={Object.values(content.exampleContacts)}
+        >
+          <PostScreenView
+            parentPost={{
+              ...post,
+              ...replyData,
+              channelId: channel.id,
+              channel,
+            }}
+            channel={channel}
+            group={group || null}
+            onPressRetry={async () => {}}
+            onPressDelete={() => {}}
+            negotiationMatch={true}
+            goBack={() => {}}
+            handleGoToUserProfile={() => {}}
+            onGroupAction={() => {}}
+            goToDm={() => {}}
+          />
+        </AppDataContextProvider>
+      </FixtureWrapper>
+    </ShipProvider>
   );
 };

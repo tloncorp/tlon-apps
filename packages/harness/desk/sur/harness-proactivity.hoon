@@ -38,7 +38,8 @@
 +$  state
   $:  on=$~(& ?)
       owner=(unit @p)
-      wording=@t
+      ::  No override follows the desk. An explicitly empty one disarms it.
+      wording=(unit @t)
       preferences=@t
       decisions=(list decision)
       holds=(list hold)

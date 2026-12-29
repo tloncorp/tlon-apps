@@ -10,8 +10,8 @@ test('should clear DM thread unreads while user is viewing the thread', async ({
   test.setTimeout(120000); // 2 minutes for cross-ship DM operations
 
   // Assert that we're on the Home page for both ships
-  await expect(zodPage.getByText('Home')).toBeVisible();
-  await expect(tenPage.getByText('Home')).toBeVisible();
+  await expect(zodPage.getByTestId('HomeSidebarHeader')).toBeVisible();
+  await expect(tenPage.getByTestId('HomeSidebarHeader')).toBeVisible();
 
   // ~zod creates a DM with ~ten
   await helpers.createDirectMessage(zodPage, '~ten');

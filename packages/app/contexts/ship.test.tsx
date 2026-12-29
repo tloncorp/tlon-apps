@@ -3,6 +3,7 @@ import { ReactTestRenderer, act, create } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ShipInfo } from '@tloncorp/shared/db';
+import { createDeferred } from '@tloncorp/shared/utils/deferred';
 
 vi.hoisted(() => {
   (
@@ -13,6 +14,8 @@ vi.hoisted(() => {
 const mocks = vi.hoisted(() => ({
   setValue: vi.fn(),
   resetValue: vi.fn(),
+  clearUrbit: vi.fn(),
+  setUrbit: vi.fn(),
 }));
 
 vi.mock('@react-native-firebase/crashlytics', () => ({
@@ -25,6 +28,7 @@ vi.mock('@tloncorp/shared', () => ({
   AnalyticsEvent: { NodeAuthSaved: 'Node Auth Saved' },
   createDevLogger: () => ({
     error: vi.fn(),
+    trackError: vi.fn(),
     trackEvent: vi.fn(),
   }),
 }));
@@ -40,8 +44,10 @@ vi.mock('@tloncorp/shared/db', () => ({
 }));
 
 vi.mock('react-native', () => ({
-  Platform: { OS: 'web' },
-  TurboModuleRegistry: { get: vi.fn() },
+  Platform: { OS: 'android' },
+  TurboModuleRegistry: {
+    get: () => ({ clearUrbit: mocks.clearUrbit, setUrbit: mocks.setUrbit }),
+  },
 }));
 
 vi.mock('../lib/notifications', () => ({
@@ -86,9 +92,40 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   if (renderer) {
     act(() => renderer?.unmount());
   }
+});
+
+describe('ShipProvider notification account', () => {
+  it('clears the native login when the signed-in ship is cleared', () => {
+    renderProvider();
+    act(() => currentShip.clearShip());
+
+    expect(currentShip.isAuthenticated).toBe(false);
+    expect(mocks.resetValue).toHaveBeenCalledOnce();
+    expect(mocks.clearUrbit).toHaveBeenCalledOnce();
+  });
+
+  it('never restores the old login when its cookie arrives after logout', async () => {
+    const response = createDeferred<Response>();
+    vi.stubGlobal('fetch', () => response.promise);
+    renderProvider();
+    act(() => currentShip.setShip({ ...initialShip, authCookie: undefined }));
+    act(() => currentShip.clearShip());
+    mocks.setValue.mockClear();
+
+    await act(async () => {
+      response.resolve(
+        new Response(null, { headers: { 'set-cookie': 'old' } })
+      );
+    });
+
+    expect(currentShip.isAuthenticated).toBe(false);
+    expect(mocks.setValue).not.toHaveBeenCalled();
+    expect(mocks.setUrbit).not.toHaveBeenCalled();
+  });
 });
 
 describe('ShipProvider splash sequence updates', () => {

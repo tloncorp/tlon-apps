@@ -159,7 +159,7 @@ export const themes = {
   dracula: {
     primaryText: '#F8F8F2',
     color: '#F8F8F2',
-    secondaryText: '#6272A4',
+    secondaryText: '#B2BAD2',
     background: '#282A36',
     transparentBackground: 'rgba(40, 42, 54, 0)',
     secondaryBackground: '#44475A',
@@ -186,7 +186,7 @@ export const themes = {
   gruvbox: {
     primaryText: '#ebdbb2',
     color: '#ebdbb2',
-    secondaryText: '#a89984',
+    secondaryText: '#AEA398',
     background: '#282828',
     transparentBackground: 'rgba(40, 40, 40, 0)',
     secondaryBackground: '#3c3836',
@@ -238,9 +238,9 @@ export const themes = {
     mediaScrim: tokens.color.mediaScrim.val,
   },
   solarized: {
-    primaryText: '#839496',
-    color: '#839496',
-    secondaryText: '#586e75',
+    primaryText: '#A9B5B7',
+    color: '#A9B5B7',
+    secondaryText: '#8F9FA4',
     background: '#002b36',
     transparentBackground: 'rgba(0, 43, 54, 0)',
     secondaryBackground: '#073642',
@@ -319,9 +319,9 @@ export const themes = {
     mediaScrim: tokens.color.mediaScrim.val,
   },
   peony: {
-    primaryText: '#d14790',
-    color: '#d14790',
-    secondaryText: '#e358a1',
+    primaryText: '#7F2B58',
+    color: '#7F2B58',
+    secondaryText: '#94406C',
     background: '#ffe4f5',
     transparentBackground: 'rgba(255, 228, 245, 0)',
     secondaryBackground: '#ffcceb',

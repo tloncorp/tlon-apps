@@ -46,24 +46,36 @@ public class TlonMessageContextMenuModule: Module {
     }
 }
 
-struct TlonMessageMenuAction: Record {
-    @Field var id: String = ""
-    @Field var title: String = ""
-    @Field var systemImage: String? = nil
-    @Field var destructive: Bool = false
-    @Field var token: String = ""
+// Public, with the presentation view, so the native message list can show
+// the same menu from its own rows.
+public struct TlonMessageMenuAction: Record {
+    public init() {}
+    @Field public var id: String = ""
+    @Field public var title: String = ""
+    @Field public var systemImage: String? = nil
+    @Field public var destructive: Bool = false
+    @Field public var token: String = ""
 }
 
-struct TlonMessageMenuReaction: Record {
-    @Field var value: String = ""
-    @Field var selected: Bool = false
-    @Field var token: String = ""
+public struct TlonMessageMenuReaction: Record {
+    public init() {}
+    @Field public var value: String = ""
+    @Field public var selected: Bool = false
+    @Field public var token: String = ""
 }
 
-struct TlonMessageMenuColors {
-    var background: UIColor = .secondarySystemBackground
-    var foreground: UIColor = .label
-    var destructive: UIColor = .systemRed
+public struct TlonMessageMenuColors {
+    public var background: UIColor = .secondarySystemBackground
+    public var foreground: UIColor = .label
+    public var destructive: UIColor = .systemRed
+
+    public init() {}
+
+    public init(background: UIColor, foreground: UIColor, destructive: UIColor) {
+        self.background = background
+        self.foreground = foreground
+        self.destructive = destructive
+    }
 
     // Derived from the foreground so they stay visible on any theme's surface.
     var separator: UIColor { foreground.withAlphaComponent(0.14) }
@@ -71,17 +83,17 @@ struct TlonMessageMenuColors {
     var selection: UIColor { foreground.withAlphaComponent(0.14) }
 }
 
-enum TlonMessageMenuAlignment {
+public enum TlonMessageMenuAlignment {
     case leading
     case trailing
 }
 
-enum TlonMessageMenuSelection {
+public enum TlonMessageMenuSelection {
     case action(id: String, token: String)
     case reaction(value: String, token: String)
     case moreReactions(token: String)
 
-    var eventPayload: [String: String] {
+    public var eventPayload: [String: String] {
         switch self {
         case let .action(id, token):
             ["kind": "action", "value": id, "token": token]

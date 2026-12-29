@@ -237,7 +237,7 @@ function PlainRow({
                 ? [clickable(onClick)]
                 : []),
         padding(16, row.prominent ? 16 : 12, 16, row.prominent ? 16 : 12),
-        ...(row.disabled ? [alpha(0.5)] : []),
+        ...(row.disabled && !row.fullContrast ? [alpha(0.5)] : []),
         ...(row.testID ? [testID(row.testID)] : []),
       ]}
     >
@@ -308,6 +308,7 @@ function PlainRow({
       ) : null}
       {row.toggle ? (
         <Switch
+          modifiers={[semantics({ contentDescription: row.title })]}
           value={row.toggle.value}
           enabled={!row.disabled}
           onCheckedChange={row.toggle.onValueChange}

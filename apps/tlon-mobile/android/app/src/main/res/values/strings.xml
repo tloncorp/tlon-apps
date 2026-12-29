@@ -5,4 +5,8 @@
   <string name="landscape_notification_channel_name">Sato Notifications</string>
   <string name="landscape_notification_channel_description">Channel for receiving push notifications from your Sato app.</string>
   <string name="landscape_notification_mark_as_read">Mark as read</string>
+  <string name="incomplete_install_title">This copy of Sato is incomplete</string>
+  <string name="incomplete_install_message">Some of the app’s files are missing, so it can’t open. Install Sato from Google Play to fix this.</string>
+  <string name="incomplete_install_open_store">Open Google Play</string>
+  <string name="incomplete_install_store_unavailable">Couldn’t open Google Play.</string>
 </resources>

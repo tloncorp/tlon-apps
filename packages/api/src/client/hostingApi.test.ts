@@ -8,6 +8,8 @@ import {
   disconnectTlawnLLMAuth,
   getHostingHeartBeat,
   getTlawnBotInfo,
+  getTlawnHarnessPermissions,
+  getTlawnProviderKeys,
   getTlawnBrowserService,
   setTlawnBrowserService,
   getTlawnLLMAuthFlow,
@@ -61,6 +63,23 @@ describe('Tlawn provider auth', () => {
         setValue: async () => undefined,
       },
     });
+  });
+
+  it('reads explicit off rules and the Harness default from the owner endpoint', async () => {
+    const policy = {
+      enabled: true,
+      response: 'mentions',
+      channels: [
+        { channel: 'chat/~zod/quiet', response: 'off', everyone: false },
+      ],
+    };
+    const fetchMock = vi.fn().mockImplementation(() => respond(policy));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(getTlawnHarnessPermissions('~zod')).resolves.toEqual(policy);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://hosting.test/v1/tlawn/ships/zod/harness/permissions',
+      expect.objectContaining({ credentials: 'include' })
+    );
   });
 
   it('starts and validates an OpenAI device flow', async () => {
@@ -202,6 +221,19 @@ describe('Tlawn provider auth', () => {
       'https://hosting.test/v1/tlawn/ships/zod/llm-auth/providers/openai',
       expect.objectContaining({ method: 'DELETE' })
     );
+  });
+
+  it('requests the selected ship’s model defaults for the owner', async () => {
+    const fetchMock = vi.fn().mockImplementation(() => respond(providerConfig));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getTlawnProviderKeys('user-1', '~zod');
+    await getTlawnProviderKeys('user-1', 'nec');
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      'https://hosting.test/v1/tlawn/users/user-1/provider-keys?ship=zod',
+      'https://hosting.test/v1/tlawn/users/user-1/provider-keys?ship=nec',
+    ]);
   });
 
   it('passes ship when deleting an OpenAI API key', async () => {

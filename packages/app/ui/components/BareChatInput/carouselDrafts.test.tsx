@@ -63,7 +63,7 @@ vi.mock('@tloncorp/shared', async () => ({
   },
   useDebouncedValue: (value: unknown, delay: number) =>
     delay === 10 ? value : '',
-  JSONToInlines: () => [],
+  JSONToInlines: (await import('@tloncorp/shared/logic/tiptap')).JSONToInlines,
   diaryMixedToJSON: () => ({
     type: 'doc',
     content: [
@@ -327,6 +327,7 @@ beforeEach(() => {
   mocks.drafts.clear();
   mocks.visiblePostIds = null;
   mocks.isWeb = false;
+  mocks.platform = 'ios';
   mocks.realFileDrop = false;
   mocks.isWindowNarrow = true;
   mocks.deferredRead = null;
@@ -977,6 +978,72 @@ test.each(mediaAttachments)(
     await act(async () => renderer.update(carouselScreen()));
     expect(attachmentState(0).attachments).toEqual(savedAttachments);
     expect(attachmentState(1).attachments).toEqual([]);
+  }
+);
+
+test.each(['ios', 'web'])(
+  'a pending photo pick blocks only its own caption on %s',
+  async (platform) => {
+    mocks.platform = platform;
+    mocks.isWeb = platform === 'web';
+    vi.stubGlobal('document', {
+      addEventListener: mocks.noop,
+      removeEventListener: mocks.noop,
+    });
+    await mountCarousel();
+    const input = (index: number) =>
+      renderer.root.findAllByType('PasteableTextInput' as React.ElementType)[
+        index
+      ];
+    act(() => {
+      input(0).props.onChangeText('Caption');
+      input(1).props.onChangeText('Other draft');
+    });
+
+    let finishPick!: () => void;
+    const picked = new Promise<void>((resolve) => {
+      finishPick = resolve;
+    });
+    const draft = attachmentState(0);
+    act(() => {
+      void draft.runAttachmentTask(async () => {
+        await picked;
+        draft.addAttachment(mediaAttachments[0]);
+      });
+    });
+
+    const send = () =>
+      act(async () => {
+        if (mocks.isWeb) {
+          input(0).props.onKeyPress({
+            nativeEvent: { key: 'Enter' },
+            preventDefault: mocks.noop,
+          });
+        } else {
+          await composer(0).props.onPressSend();
+        }
+        await vi.advanceTimersByTimeAsync(250);
+      });
+    await send();
+    expect(mocks.finalizeAndSendPost).not.toHaveBeenCalled();
+    expect(composer(0).props.disableSend).toBe(true);
+    expect(composer(1).props.disableSend).toBe(false);
+    expect(mocks.drafts.get('first')).toMatchObject({
+      editor: { text: 'Caption' },
+    });
+
+    await act(async () => finishPick());
+    expect(composer(0).props.disableSend).toBe(false);
+    await send();
+    expect(mocks.finalizeAndSendPost).toHaveBeenCalledTimes(1);
+    expect(mocks.finalizeAndSendPost).toHaveBeenCalledWith(
+      expect.objectContaining({
+        replyToPostId: 'first',
+        content: expect.arrayContaining([expect.stringContaining('Caption')]),
+        attachments: [expect.objectContaining(mediaAttachments[0])],
+      }),
+      expect.anything()
+    );
   }
 );
 

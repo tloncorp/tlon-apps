@@ -462,12 +462,12 @@ export const activityEventContactGroupRelations = relations(
 
 export const activityRelations = relations(activityEvents, ({ one, many }) => ({
   post: one(posts, {
-    fields: [activityEvents.postId],
-    references: [posts.id],
+    fields: [activityEvents.postId, activityEvents.channelId],
+    references: [posts.id, posts.channelId],
   }),
   parent: one(posts, {
-    fields: [activityEvents.parentId],
-    references: [posts.id],
+    fields: [activityEvents.parentId, activityEvents.channelId],
+    references: [posts.id, posts.channelId],
   }),
   channel: one(channels, {
     fields: [activityEvents.channelId],
@@ -920,13 +920,8 @@ export const bucketEntriesRelations = relations(bucketEntries, ({ one }) => ({
 /**
  * An upload in flight, as far as it can be written down.
  *
- * The bytes cannot be: the source is a File handle or a local URI belonging to
- * the process that picked it, so it lives in a module-level registry
- * alongside the transfer task. What is here is everything else -- enough for
- * a second pane to show the upload, for it to survive leaving the Bucket,
- * and, if the app is closed mid-transfer, for the next launch to find the
- * abandoned session and cancel it rather than leaving the host holding a
- * reservation and its quota until they lapse.
+ * Panes read these rows. Live file handles and transfers stay in memory.
+ * A checkpoint at each host operation survives a delayed web DB snapshot.
  */
 export const bucketUploads = sqliteTable(
   'bucket_uploads',
@@ -943,7 +938,17 @@ export const bucketUploads = sqliteTable(
     // one the moment it finished shrank the total and made the bar jump --
     // which is what a second parallel structure used to exist to avoid.
     state: text('state')
-      .$type<'queued' | 'uploading' | 'failed' | 'completed'>()
+      .$type<
+        | 'queued'
+        | 'uploading'
+        | 'confirming'
+        | 'failed'
+        | 'interrupted'
+        | 'canceling'
+        | 'cleanup-pending'
+        | 'cleanup-blocked'
+        | 'completed'
+      >()
       .notNull()
       .default('queued'),
     error: text('error'),

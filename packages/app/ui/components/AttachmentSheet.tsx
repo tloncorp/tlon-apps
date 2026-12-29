@@ -1,7 +1,6 @@
 import {
   AnalyticsEvent,
   Attachment,
-  PLACEHOLDER_ASSET_URI,
   VoiceMemoAttachment,
   createDevLogger,
   trackEvent,
@@ -54,7 +53,7 @@ export default function AttachmentSheet({
   showClearOption?: boolean;
   onClearAttachments?: () => void;
   onOpenChange: (open: boolean) => void;
-  onAttach?: (assets: Attachment.UploadIntent[]) => void;
+  onAttach?: (assets: Attachment.UploadIntent[]) => void | Promise<void>;
   mediaType: 'image' | 'all';
   allowVideoInMediaPicker?: boolean;
   allowMultipleSelection?: boolean;
@@ -71,51 +70,30 @@ export default function AttachmentSheet({
       onOpenChange,
     });
 
-  const {
-    attachAssets,
-    addAttachment,
-    clearAttachments,
-    removeAttachment,
-    uploadAssets,
-  } = useAttachmentContext();
+  const { attachAssets, addAttachment, runAttachmentTask, uploadAssets } =
+    useAttachmentContext();
 
-  const placeholderUploadIntent: Attachment.UploadIntent = useMemo(
-    () =>
-      Attachment.UploadIntent.fromImagePickerAsset({
-        assetId: 'placeholder-asset-id',
-        uri: PLACEHOLDER_ASSET_URI,
-        width: 300,
-        height: 300,
-        fileName: 'camera-image.jpg',
-        fileSize: 0,
-        type: 'image',
-        duration: undefined,
-        exif: undefined,
-        base64: undefined,
-      }),
-    []
-  );
-
-  const removePlaceholderAttachment = useCallback(() => {
-    const placeholderToRemove = {
-      type: 'image' as const,
-      file: { uri: PLACEHOLDER_ASSET_URI } as ImagePicker.ImagePickerAsset,
-    };
-
-    removeAttachment(placeholderToRemove);
-  }, [removeAttachment]);
-
+  const allowVoiceMemo = mediaType === 'all' && !isWeb;
   const useVideoInMediaPicker = allowVideoInMediaPicker ?? mediaType === 'all';
   const pickerMediaTypes: ImagePicker.MediaType[] = useMemo(
     () => (useVideoInMediaPicker ? ['images', 'videos'] : ['images']),
     [useVideoInMediaPicker]
   );
 
-  const attachUploadIntents = useCallback(
-    (uploadIntents: Attachment.UploadIntent[]) => {
+  const attachNormalizedUploadIntents = useCallback(
+    async (intents: Attachment.UploadIntent[]) => {
+      const { uploadIntents, errorMessage } =
+        await normalizeUploadIntents(intents);
+
+      if (errorMessage) {
+        showAttachmentError(errorMessage);
+      }
+      if (!uploadIntents.length) return;
+
       const didAttach =
         (attachToContext && attachAssets(uploadIntents) > 0) || !!onAttach;
-      onAttach?.(uploadIntents);
+      // Inline images join the draft only after the editor gets the upload URL.
+      await onAttach?.(uploadIntents);
       if (didAttach && trackAttachmentAdded) {
         trackEvent(AnalyticsEvent.AttachmentAdded);
       }
@@ -123,37 +101,24 @@ export default function AttachmentSheet({
     [attachAssets, attachToContext, onAttach, trackAttachmentAdded]
   );
 
-  const attachNormalizedUploadIntents = useCallback(
-    async (uploadIntents: Attachment.UploadIntent[]) => {
-      const { uploadIntents: normalizedUploadIntents, errorMessage } =
-        await normalizeUploadIntents(uploadIntents);
-
-      if (errorMessage) {
-        showAttachmentError(errorMessage);
-      }
-
-      if (normalizedUploadIntents.length > 0) {
-        attachUploadIntents(normalizedUploadIntents);
-      }
+  const dismissThenPick = useCallback(
+    (pick: () => Promise<void>) => {
+      dismissThenRun(() => {
+        void (attachToContext ? runAttachmentTask(pick) : pick());
+      });
     },
-    [attachUploadIntents]
+    [attachToContext, dismissThenRun, runAttachmentTask]
   );
 
   const takePicture = useCallback(
     (cameraMediaTypes: ImagePicker.MediaType[] = pickerMediaTypes) => {
-      dismissThenRun(async () => {
+      dismissThenPick(async () => {
         try {
           if (cameraPermissionStatus?.granted === false) {
             const permissionResult = await requestCameraPermission();
             if (!permissionResult.granted) {
               return;
             }
-          }
-
-          // Immediately set the placeholder attachment to show in the UI
-          // skip on web, the browser doesn't like trying to load a file that doesn't exist
-          if (attachToContext && Platform.OS !== 'web') {
-            attachAssets([placeholderUploadIntent]);
           }
 
           const result = await ImagePicker.launchCameraAsync({
@@ -163,40 +128,21 @@ export default function AttachmentSheet({
           });
 
           if (!result.canceled) {
-            // Replace the placeholder with the real image data
-            const realAsset = result.assets[0];
-
-            removePlaceholderAttachment();
             await attachNormalizedUploadIntents([
-              pickedAssetToUploadIntent(realAsset),
+              pickedAssetToUploadIntent(result.assets[0]),
             ]);
-          } else {
-            // If user canceled, remove the placeholder
-            if (attachToContext) {
-              clearAttachments();
-            }
           }
         } catch (e) {
-          console.error('Error taking picture', e);
           logger.trackError('Error taking picture', e);
-          // In case of error, remove the placeholder
-          if (attachToContext) {
-            clearAttachments();
-          }
         }
       });
     },
     [
-      attachAssets,
-      attachToContext,
-      clearAttachments,
-      dismissThenRun,
+      dismissThenPick,
       cameraPermissionStatus,
       pickerMediaTypes,
       requestCameraPermission,
-      placeholderUploadIntent,
       attachNormalizedUploadIntents,
-      removePlaceholderAttachment,
     ]
   );
 
@@ -262,19 +208,13 @@ export default function AttachmentSheet({
   }, [dismissThenRun, audioRecorder]);
 
   const pickImage = useCallback(() => {
-    const openImagePicker = async () => {
+    dismissThenPick(async () => {
       try {
         if (mediaLibraryPermissionStatus?.granted === false) {
           const permissionResult = await requestMediaLibraryPermission();
           if (!permissionResult.granted) {
             return;
           }
-        }
-
-        // Show loading placeholder as soon as the sheet closes, before waiting
-        // on the native media picker round-trip.
-        if (attachToContext && Platform.OS !== 'web') {
-          attachAssets([placeholderUploadIntent]);
         }
 
         const result = await ImagePicker.launchImageLibraryAsync({
@@ -287,58 +227,25 @@ export default function AttachmentSheet({
         });
 
         if (!result.canceled) {
-          const { uploadIntents: normalizedUploadIntents, errorMessage } =
-            await normalizeUploadIntents(
-              result.assets.map(pickedAssetToUploadIntent)
-            );
-
-          // Remove placeholder before attaching the selected media so validation
-          // does not reject the real attachment as "extra".
-          removePlaceholderAttachment();
-
-          if (errorMessage) {
-            showAttachmentError(errorMessage);
-          }
-
-          if (normalizedUploadIntents.length > 0) {
-            attachUploadIntents(normalizedUploadIntents);
-          }
-        } else {
-          // If user canceled, remove the placeholder
-          if (attachToContext) {
-            clearAttachments();
-          }
+          await attachNormalizedUploadIntents(
+            result.assets.map(pickedAssetToUploadIntent)
+          );
         }
       } catch (e) {
-        console.error('Error picking image', e);
         logger.trackError('Error picking image', e);
-
-        // In case of error, remove the placeholder
-        if (attachToContext) {
-          clearAttachments();
-        }
       }
-    };
-
-    dismissThenRun(() => {
-      void openImagePicker();
     });
   }, [
-    attachAssets,
-    attachUploadIntents,
-    attachToContext,
-    clearAttachments,
-    dismissThenRun,
+    attachNormalizedUploadIntents,
+    dismissThenPick,
     mediaLibraryPermissionStatus,
     allowMultipleSelection,
     pickerMediaTypes,
     requestMediaLibraryPermission,
-    placeholderUploadIntent,
-    removePlaceholderAttachment,
   ]);
 
   const startFilePicker = useCallback(() => {
-    dismissThenRun(async () => {
+    dismissThenPick(async () => {
       const { uploadIntents, errorMessage } = await pickFile(
         ['*/*'],
         allowMultipleSelection
@@ -348,7 +255,7 @@ export default function AttachmentSheet({
       }
       await attachNormalizedUploadIntents(uploadIntents);
     });
-  }, [allowMultipleSelection, attachNormalizedUploadIntents, dismissThenRun]);
+  }, [allowMultipleSelection, attachNormalizedUploadIntents, dismissThenPick]);
 
   const actionGroups: ActionGroup[] = useMemo(
     () =>
@@ -390,12 +297,11 @@ export default function AttachmentSheet({
             description: 'Upload files from your device',
             action: startFilePicker,
           },
-          mediaType === 'all' &&
-            !isWeb && {
-              title: 'Voice Memo',
-              description: 'Record an audio message',
-              action: startRecordingVoiceMemo,
-            },
+          allowVoiceMemo && {
+            title: 'Voice Memo',
+            description: 'Record an audio message',
+            action: startRecordingVoiceMemo,
+          },
         ],
         showClearOption && [
           'negative',
@@ -416,6 +322,7 @@ export default function AttachmentSheet({
       takeVideo,
       takePicture,
       mediaType,
+      allowVoiceMemo,
       useVideoInMediaPicker,
     ]
   );
@@ -465,7 +372,7 @@ export default function AttachmentSheet({
           <ActionSheet.SimpleActionGroupList actionGroups={actionGroups} />
         </ActionSheet.Content>
       </ActionSheet>
-      {audioRecorder.mount()}
+      {allowVoiceMemo && audioRecorder.mount()}
     </>
   );
 }

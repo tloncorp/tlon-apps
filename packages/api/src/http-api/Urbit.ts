@@ -36,6 +36,10 @@ const SPIN_RESPONSE_TIMEOUT_MS = 25000;
 const isBrowser =
   typeof window !== 'undefined' && typeof window.document !== 'undefined';
 
+function isPokeBodyTooLarge(body: string) {
+  return body.length > 512 * 1024;
+}
+
 /**
  * A thread response began, but its successful response body could not be read.
  * Consumers may safely treat this as a lost response only because the server
@@ -48,6 +52,23 @@ export class ThreadResponseBodyError extends Error {
     super('Thread response body could not be read', { cause });
     this.name = 'ThreadResponseBodyError';
   }
+}
+
+/**
+ * Settles once the subscription that replaces an ended one has been accepted,
+ * with what closes it, or rejects when its request fails. Handed to the ended
+ * one's `quit`, which runs before the replacement is sent; it never rejects
+ * unhandled.
+ */
+function replacementLanding() {
+  let resolve!: (close: () => Promise<void>) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<() => Promise<void>>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  promise.catch(() => {});
+  return { promise, resolve, reject };
 }
 
 export class SpinAbortedError extends Error {
@@ -96,6 +117,7 @@ export class Urbit {
    * SSE Client is null for now; we don't want to start polling until it the channel exists
    */
   private sseClientInitialized: boolean = false;
+  private openingPut?: Promise<void>;
 
   /**
    * Cookie gets set when we log in.
@@ -560,17 +582,23 @@ export class Urbit {
               this.outstandingSubscriptions.has(data.id)
             ) {
               const sub = this.outstandingSubscriptions.get(data.id);
-              sub?.quit?.(data);
+              const landing = sub?.resubOnQuit ? replacementLanding() : null;
+              sub?.quit?.(data, ...(landing ? [landing.promise] : []));
               this.outstandingSubscriptions.delete(data.id);
               this.emit('subscription', {
                 id: data.id,
                 status: 'close',
               });
-              if (sub?.resubOnQuit) {
+              if (sub && landing) {
                 // `subscribe` re-throws a failed PUT, and this callback
                 // returns void — same hazard the replay path in
                 // seamlessReset() already guards against.
-                this.subscribe(sub).catch(() => {});
+                const replay = this.subscribe(sub);
+                replay.then(
+                  (id) => landing.resolve(this.closer(id, sub.event)),
+                  landing.reject
+                );
+                replay.catch(() => {});
               }
             } else if (this.verbose) {
               console.log([...this.outstandingSubscriptions.keys()]);
@@ -592,17 +620,33 @@ export class Urbit {
           }
           if (!(error instanceof FatalError)) {
             const context: any = {};
-            if (error instanceof SSEBadResponseError) {
-              if (error.status === 500) {
-                this.seamlessReset();
-                return;
-              }
-              context.message = error.message;
-              context.requestStatus = error.status;
+            const status =
+              error instanceof SSEBadResponseError ? error.status : undefined;
+            if (status === 500) {
+              this.seamlessReset();
+              return;
             }
+            if (status !== undefined) context.requestStatus = status;
             context.message = error.message;
             this.emit('status-update', { status: 'reconnecting', context });
-            return Math.min(5000, Math.pow(2, this.errorCount - 1) * 750);
+            const retryDelay = Math.min(
+              5000,
+              Math.pow(2, this.errorCount - 1) * 750
+            );
+            if (status !== 406) return retryDelay;
+
+            // Eyre fixed this channel to another format. Replace it once
+            // immediately, then back off if fresh channels also fail.
+            if (signal.aborted) return;
+            if (this.errorCount === 1) {
+              this.seamlessReset();
+              return;
+            }
+            const timer = setTimeout(() => this.seamlessReset(), retryDelay);
+            signal.addEventListener('abort', () => clearTimeout(timer), {
+              once: true,
+            });
+            return;
           }
           this.emit('status-update', { status: 'errored' });
           throw error;
@@ -643,6 +687,7 @@ export class Urbit {
     // callers handle the rotation
     this.sseAbort.abort();
     this.sseAbort = new AbortController();
+    this.openingPut = undefined;
     this.uid = `${Math.floor(Date.now() / 1000)}-${hexString(6)}`;
     this.emit('seamless-reset', { uid: this.uid });
     this.emit('status-update', { status: 'initial' });
@@ -653,17 +698,25 @@ export class Urbit {
     const oldSubs = [...this.outstandingSubscriptions.entries()];
     this.outstandingSubscriptions = new Map();
     oldSubs.forEach(([id, sub]) => {
-      sub.quit?.({
-        id,
-        response: 'quit',
-      });
+      const landing = sub.resubOnQuit ? replacementLanding() : null;
+      sub.quit?.(
+        {
+          id,
+          response: 'quit',
+        },
+        ...(landing ? [landing.promise] : [])
+      );
       this.emit('subscription', {
         id,
         status: 'close',
       });
 
-      if (sub.resubOnQuit) {
+      if (landing) {
         const replay = this.subscribe(sub);
+        replay.then(
+          (id) => landing.resolve(this.closer(id, sub.event)),
+          landing.reject
+        );
         replay.catch(() => {});
         this.replayedSubscriptions.set(sub, replay);
       }
@@ -713,6 +766,17 @@ export class Urbit {
     const body = jamToUw(dejs.list([noun]));
     this.validatePokeBodySize(body);
 
+    // Eyre fixes the stream format on the first PUT. Let the JSON watch
+    // land before its JAM query, or open with an empty JSON batch if the
+    // noun is the first operation on this channel.
+    if (!this.sseClientInitialized) {
+      const channel = this.sseAbort.signal;
+      await (this.openingPut ?? this.sendJSONtoChannel());
+      if (channel.aborted)
+        throw new ReapError('Channel rotated before noun PUT');
+      if (signal?.aborted) throw signal.reason ?? new Error('Request aborted');
+    }
+
     const channelSignal = this.channelAbort.signal;
     const requestAbort = signal ? new AbortController() : undefined;
     const abort = () => requestAbort?.abort();
@@ -736,25 +800,13 @@ export class Urbit {
         );
         throw new ChannelPutError(response.status, response.statusText);
       }
-      if (!this.sseClientInitialized) {
-        if (this.verbose) {
-          console.log('initializing event source');
-        }
-        await Promise.all([this.getOurName(), this.getShipName()]);
-
-        if (this.our !== this.nodeId) {
-          throw new AuthError('invalid session');
-        }
-
-        await this.eventSource();
-      }
     } finally {
       signal?.removeEventListener('abort', abort);
       channelSignal.removeEventListener('abort', abort);
     }
   }
 
-  private async sendJSONtoChannel(...json: (Message | Ack)[]): Promise<void> {
+  private async putJSON(json: (Message | Ack)[]): Promise<void> {
     const body = JSON.stringify(json);
     this.validatePokeBodySize(body);
 
@@ -768,11 +820,22 @@ export class Urbit {
     if (!response.ok) {
       throw new ChannelPutError(response.status, response.statusText);
     }
-    if (!this.sseClientInitialized) {
+  }
+
+  private async sendJSONtoChannel(...json: (Message | Ack)[]): Promise<void> {
+    const channel = this.sseAbort.signal;
+    const put = this.putJSON(json);
+    if (this.sseClientInitialized) return put;
+
+    this.openingPut = put;
+    try {
+      await put;
+      if (channel.aborted || this.sseClientInitialized) return;
       if (this.verbose) {
         console.log('initializing event source');
       }
       await Promise.all([this.getOurName(), this.getShipName()]);
+      if (channel.aborted) return;
 
       if (this.our !== this.nodeId) {
         console.log('our name does not match ship name');
@@ -783,6 +846,8 @@ export class Urbit {
       }
 
       await this.eventSource();
+    } finally {
+      if (this.openingPut === put) this.openingPut = undefined;
     }
   }
 
@@ -792,7 +857,7 @@ export class Urbit {
    * @param body The body to validate.
    */
   validatePokeBodySize(body: string) {
-    if (body.length / 1024 > 512) {
+    if (isPokeBodyTooLarge(body)) {
       logger.trackError('Body too large to send to channel');
       throw new Error('Body too large to send to channel');
     }
@@ -829,13 +894,7 @@ export class Urbit {
           // Only unsubscribe once the watch PUT has landed, or Eyre can see the
           // unsubscribe first and keep the watch. A reset since then may have
           // reused the id, so check the slot still holds this one-shot.
-          subscribed
-            .then((id) => {
-              if (this.outstandingSubscriptions.get(id)?.event === event) {
-                return this.unsubscribe(id);
-              }
-            })
-            .catch(() => {});
+          subscribed.then((id) => this.closer(id, event)()).catch(() => {});
         }
         return true;
       };
@@ -935,6 +994,20 @@ export class Urbit {
     });
   }
 
+  private pokeMessage(params: PokeInterface<unknown>, id: number): Message {
+    const { app, mark, json, ship } = {
+      ship: desig(this.nodeId ?? ''),
+      ...params,
+    };
+    return { id, action: 'poke', ship, app, mark, json };
+  }
+
+  // A composer can check the next request without consuming its event ID.
+  isPokeTooLarge(params: PokeInterface<unknown>) {
+    const message = this.pokeMessage(params, this.lastEventId + 1);
+    return isPokeBodyTooLarge(JSON.stringify([message]));
+  }
+
   /**
    * Pokes a ship with data.
    *
@@ -943,34 +1016,32 @@ export class Urbit {
    * @param json The data to send
    */
   async poke<T>(params: PokeInterface<T>): Promise<number> {
-    const { app, mark, json, ship, onSuccess, onError } = {
+    const { signal, onSuccess, onError } = {
       onSuccess: () => {},
       onError: () => {},
-      ship: desig(this.nodeId ?? ''),
       ...params,
     };
+    if (signal?.aborted) throw signal.reason ?? new Error('Request aborted');
 
     if (this.lastEventId === 0) {
       this.emit('status-update', { status: 'opening' });
     }
 
-    const message: Message = {
-      id: this.getEventId(),
-      action: 'poke',
-      ship,
-      app,
-      mark,
-      json,
-    };
+    const message = this.pokeMessage(params, this.getEventId());
 
     return new Promise((resolve, reject) => {
       const cleanup = () => {
         clearTimeout(ackTimer);
+        signal?.removeEventListener('abort', abort);
         // A reset reuses numeric ids while old PUTs can still finish. Only
         // remove this poke, not a replacement that now occupies its slot.
         if (this.outstandingPokes.get(message.id) === entry) {
           this.outstandingPokes.delete(message.id);
         }
+      };
+      const abort = () => {
+        cleanup();
+        reject(signal?.reason ?? new Error('Request aborted'));
       };
       const entry: PokeHandlers = {
         onSuccess: () => {
@@ -992,6 +1063,7 @@ export class Urbit {
         onError(err);
         reject(err);
       }, DEFAULT_POKE_ACK_TIMEOUT);
+      signal?.addEventListener('abort', abort, { once: true });
 
       this.sendJSONtoChannel(message).catch((err) => {
         cleanup();
@@ -1079,6 +1151,19 @@ export class Urbit {
   }
 
   /**
+   * Closes subscription `id` while it is still the one `event` handles. A
+   * reset restarts the id sequence, so by the time this runs `id` may name
+   * another subscription, which is left alone.
+   */
+  private closer(id: number, event: SubscriptionRequestInterface['event']) {
+    return async () => {
+      if (this.outstandingSubscriptions.get(id)?.event === event) {
+        await this.unsubscribe(id);
+      }
+    };
+  }
+
+  /**
    * Unsubscribes to a given subscription.
    *
    * @param subscription
@@ -1104,6 +1189,7 @@ export class Urbit {
     this.channelAbort = new AbortController();
     this.sseAbort.abort();
     this.sseAbort = new AbortController();
+    this.openingPut = undefined;
     const body = JSON.stringify([
       {
         id: this.getEventId(),

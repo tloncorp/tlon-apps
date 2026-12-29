@@ -211,9 +211,21 @@ export interface TlawnLLMAuthStatus {
 
 export interface TlawnBotInfo {
   enabled: boolean;
+  specAvailable: boolean;
+  disableOpenclaw: boolean;
   provider?: string;
   model?: string;
   moon?: string;
+}
+
+export interface TlawnHarnessPermissions {
+  enabled: boolean;
+  response: 'off' | 'mentions' | 'all';
+  channels: {
+    channel: string;
+    response: TlawnHarnessPermissions['response'];
+    everyone: boolean;
+  }[];
 }
 
 export interface TlawnConfig {

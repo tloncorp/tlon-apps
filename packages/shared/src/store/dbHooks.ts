@@ -394,6 +394,16 @@ const channelUnreadOptions = (channelId?: string | null) => ({
     (await db.getChannelUnread({ channelId: channelId ?? '' })) ?? null,
 });
 
+// A missing cache entry and a checked channel with no unread row are distinct.
+export function getCachedChannelUnread(channelId: string) {
+  const entry = db.queryClient.getQueryState<db.ChannelUnread | null>(
+    channelUnreadOptions(channelId).queryKey
+  );
+  return entry?.status === 'success' && !entry.isInvalidated
+    ? entry.data
+    : undefined;
+}
+
 // The entry snapshot and the live observer mount together. Share the first
 // read, but always ask SQLite again when returning to a cached channel.
 export const fetchChannelUnread = (channelId: string) => {
@@ -927,6 +937,20 @@ export const usePostReference = ({
   replyId?: string;
   enabled?: boolean;
 }) => {
+  const isGroupChannel = api.isGroupChannelId(channelId);
+  // Share the role check across all the cards from this channel. Per-post
+  // invalidation alone cannot see a change in the viewer's membership.
+  const access = useQuery({
+    queryKey: [
+      ['channelReferenceAccess', channelId],
+      useKeyFromQueryDeps(db.getChannelReferenceAccess),
+    ],
+    gcTime: 0,
+    enabled: enabled && !!postId && isGroupChannel,
+    queryFn: () => db.getChannelReferenceAccess(channelId),
+  });
+  const readable = isGroupChannel ? access.data : true;
+  const id = referenceLookupId({ postId, replyId });
   const postQuery = useQuery({
     // Share the ['post', id] prefix with usePostWithRelations /
     // usePostWithThreadUnreads so changeListener's per-post invalidations
@@ -934,20 +958,26 @@ export const usePostReference = ({
     // prefix semantics. The 'reference' suffix keeps this a distinct cache
     // entry from the plain per-post hooks, since the queryFn has a
     // syncPostReference fallback that the others don't.
-    queryKey: ['post', referenceLookupId({ postId, replyId }), 'reference'],
+    queryKey: [
+      'post',
+      id,
+      'reference',
+      channelId,
+      readable === null ? 'external' : !!readable,
+    ],
     gcTime: PER_POST_GC_TIME_MS,
-    enabled: enabled && !!postId,
+    enabled: enabled && !!postId && (readable === true || readable === null),
     queryFn: async () => {
-      if (!postId) {
-        return null;
+      if (readable === null) {
+        // Resolve external previews without reviving a cached private post.
+        return api.getPostReference({ postId, channelId, replyId });
       }
-      const id = referenceLookupId({ postId, replyId });
-      const post = await db.getPostWithRelations({ id });
-      if (post) {
-        return post;
+      let post = await db.getPostWithRelations({ id });
+      if (!post) {
+        await syncPostReference({ postId, channelId, replyId });
+        post = await db.getPostWithRelations({ id });
       }
-      await syncPostReference({ postId, channelId, replyId });
-      return db.getPostWithRelations({ id });
+      return post?.channelId === channelId ? post : null;
     },
   });
   return postQuery;
@@ -1111,6 +1141,18 @@ export const useDeskSupportsBotCommands = (): boolean | null =>
   );
 
 /**
+ * Whether the user's own desk mirrors its trusted bots' models and relays a
+ * change to one, as the client capability has it: null until sync start has
+ * set it. Like useDeskSupportsBotCommands it does not read the stored app
+ * info, so nothing goes to the models module before sync start.
+ */
+export const useDeskSupportsBotModels = (): boolean | null =>
+  useSyncExternalStore(
+    api.onDeskSupportsBotModelsChange,
+    api.getDeskSupportsBotModelsState
+  );
+
+/**
  * One Bucket's manifest, as reduced from the %buckets subscription.
  *
  * Invalidated by the tables the reducer writes, so an update arriving on that
@@ -1190,11 +1232,13 @@ const getChannelQueryOptions = (id?: string) => ({
 });
 
 export const useChannel = ({ id }: { id?: string }) => {
-  return useQuery({
-    ...getChannelQueryOptions(id),
-    enabled: !!id,
-  });
+  const options = useMemo(() => getChannelQueryOptions(id), [id]);
+  return useQuery({ ...options, enabled: !!id });
 };
+
+// Start the same local read as the destination, once the tap has chosen a channel.
+export const prefetchChannel = (id: string) =>
+  db.queryClient.prefetchQuery(getChannelQueryOptions(id));
 
 /** Reads a channel into the cache useChannel reads from. */
 export const fetchChannel = (id: string) =>

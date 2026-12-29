@@ -82,9 +82,25 @@
       knowledge=state:memory-types
       owner-timezone=(unit @t)
   ==
+::  A local catalog read waiting on its provider: the provider and the
+::  credential it lists through, the session's current model there, which
+::  a cut listing keeps, whether zero data retention applies, when the read
+::  expires, each of its two reads once it has returned, and the wire its
+::  listing request last went out on.
+::
++$  catalog-read
+  $:  provider=@t
+      credential=@t
+      current=(unit @t)
+      zdr=?
+      deadline=@da
+      models=(unit (list catalog-entry:h))
+      eligible=(unit (set @t))
+      sent=(unit wire)
+  ==
 ::  The hand index, browser frames, running Tlon turns' references, inputs
-::  whose images a provider refused and trace clocks are transient.
-::  +on-save keeps only the current-state.
+::  whose images a provider refused, trace clocks and catalog reads are
+::  transient. +on-save keeps only the current-state.
 ::
 +$  live-state
   $:  current-state
@@ -93,12 +109,14 @@
       references=(map session-id:h [id=input-id:h body=@t])
       unseen=(map session-id:h input-id:h)
       trace-clocks=active:observe
+      model-checks=(map session-id:h [id=input-id:h identity=@uv])
       scheduler-load=(unit card)
       schedule-delays=delays:observe
       heartbeat-wake=(unit @da)
       binding-count=@ud
       codex-catalog=(unit [expires=@da url=@t])
       codex-refresh=(unit [dest=wire at=@da])
+      catalog-reads=(map @t catalog-read)
   ==
 --
 %-  agent:dbug
@@ -127,8 +145,10 @@
         =/  before-workspace  workspace
         =/  before-notes  workspace-notes
         =/  before-sessions  sessions
+        =/  before-defaults  defaults
         =/  before-listed  listed-sessions:hc
         =/  before-hands  hands
+        =/  before-index  hand-index
         =/  before-schedules  schedules
         =/  armed  schedule-wake
         =/  before-prompts  prompts
@@ -152,7 +172,12 @@
                     schedules
                     schedule-wake
                     now.bowl
-                    !=(before-scheduler schedule-inputs:hc)
+                    ?|  !=(before-scheduler schedule-inputs:hc)
+                        %:  work-changed:schedule-lib
+                          schedules  now.bowl  before-sessions  sessions
+                          [before-hands before-index]  [hands hand-index]
+                        ==
+                    ==
                   ==
                   proactive-due:hc
               ==
@@ -197,6 +222,13 @@
           |(!=(before-hands hands) !=(before-sessions sessions) !=(before-schedules schedules))
         =?  cards  changed
           (snoc cards [%give %fact ~[/hand-events] %noun !>(%changed)])
+        ::  No one arm sees every model change, so the state before and after
+        ::  the event is compared.
+        =?  cards
+            ?|  !=((named:routing [url model]:before-defaults) (named:routing [url model]:defaults))
+                &(!=(before-sessions sessions) (pins-changed:hc before-sessions sessions))
+            ==
+          (snoc cards [%give %fact ~[/hand-events] %noun !>(%models)])
         ::  Every schedule write, including maintenance above, lands before
         ::  this comparison. The store holds at most 64 schedules, which
         ::  bounds how many rows a full snapshot carries.
@@ -227,6 +259,11 @@
           ==
         =.  trace-clocks  (dispatched:observe trace-clocks cards)
         =^  cards  codex-refresh  (arm-codex-lookups:hc cards)
+        ::  Login renewal can hold a listing or rename its wire, so a read's
+        ::  wire is taken from the cards as they leave: before renewal, the
+        ::  one a held request waits under, then the one it goes out on.
+        =?  catalog-reads  !=(~ catalog-reads)
+          (catalog-sent:hc (weld -.result cards))
         [(dispatch:observe bowl (weld cards spans)) this]
   ::
       install
@@ -237,7 +274,7 @@
         ::  When upkeep is due, wake one tick later, after every agent has loaded.
         =/  upkeep=(unit @da)
           ?.  ?|  (maintenance-needed:schedule-lib schedules.new ~ now.bowl |)
-                  &(on.proactivity.new !=('' wording.proactivity.new))
+                  (live:pa proactivity.new)
               ==
             ~
           `+(now.bowl)
@@ -250,6 +287,8 @@
         =.  browser-images  ~
         =.  codex-catalog  ~
         =.  codex-refresh  ~
+        =.  catalog-reads  ~
+        =.  model-checks  ~
         =.  trace-clocks  ~
         =.  schedule-delays  ~
         =/  beat=@da  (add now.bowl ~h1)
@@ -317,6 +356,14 @@
         ::  The schedule feed is served on /v2 only. A subscriber to /v1, the
         ::  hand as an earlier release left it, is kicked and watches again.
         =.  base  (snoc base [%give %kick ~[/v1/schedule-events] ~])
+        ::  A catalog read did not survive the load, so its watcher is told
+        ::  now rather than left to wait.
+        =/  reads=(list path)
+          %+  murn  ~(val by sup.bowl)
+          |=  [* =path]
+          ^-  (unit ^path)
+          ?.(?=([%model-catalogs @ ~] path) ~ `path)
+        =?  base  ?=(^ reads)  (snoc base [%give %kick ~(tap in (silt reads)) ~])
         =?  base  ?=(^ pending.workspace-notes)
           =/  rid  (request-id:notes-lib u.pending.workspace-notes)
           %+  snoc
@@ -469,6 +516,17 @@
         :_  this(state new.handled)
         %+  snoc  cards.handled
         [%give %fact ~[/crons/[id.request]] %noun !>(result.handled)]
+          %harness-model
+        ?>  =(src.bowl our.bowl)
+        =/  request  !<(model-request:h vase)
+        =/  handled  (model-edit:hc [sid edit]:request)
+        :_  this(state new.handled)
+        %+  snoc  cards.handled
+        [%give %fact ~[/model-edits/[id.request]] %noun !>(result.handled)]
+          %harness-catalog
+        ?>  =(src.bowl our.bowl)
+        =^  cards  state  (catalog-ask:hc !<(catalog-request:h vase))
+        [cards this]
           %harness-tool
         ?>  =(src.bowl our.bowl)
         =/  request  !<(tool-request:adapter vase)
@@ -551,6 +609,8 @@
       [%session @ ~]  `this
       [%hands @ ~]  `this
       [%crons @ ~]  `this
+      [%model-edits @ ~]  `this
+      [%model-catalogs @ ~]  `this
       [%hosted @ ~]  `this
       [%tools @ ~]  `this
     ==
@@ -599,6 +659,9 @@
           [%x %hand-index ~]
         ``noun+!>(hand-index)
       ::
+          [%x %model-pins ~]
+        ``noun+!>(model-pins:hc)
+      ::
           [%x %work-card @ ~]
         ``noun+!>((work-card:hc (slav %uv i.t.t.path)))
           [%x %run @ @ ~]
@@ -640,6 +703,9 @@
         =/  ses  (~(get by sessions) sid)
         ?~  ses  [~ ~]
         ``json+!>((snapshot:hs u.ses ~ (memory-view:hc sid (replay:hc sid log.u.ses))))
+      ::
+          [%x %context-usage @ ~]
+        ``noun+!>((context-usage:hc i.t.t.path))
       ::
           [%x %head @ ~]
         =/  sid=session-id:h  i.t.t.path
@@ -1037,6 +1103,10 @@
                 !(~(has by model-requests) (slav %ud i.t.dest))
             ==
           [~[cleanup] this]
+        ?:  ?&  ?=([%models %catalog @ ~] dest)
+                !(catalog-fetching:hc i.t.t.dest)
+            ==
+          [~[cleanup] this]
         [~[cleanup (codex-card:hc dest url)] this]
       ::
           [?(%models %model-context) %codex-catalog @ @ *]
@@ -1055,6 +1125,8 @@
                 (version-rejected:auth client-response.sign)
             ==
             `[expires.u.codex-catalog device-models:auth]
+          ?:  &(?=([%models %catalog @ ~] dest) !(catalog-fetching:hc i.t.t.dest))
+            `this
           [~[(model-list-card:hc dest 'openai-device' device-models:auth)] this]
         request-response(wire dest)
       ::
@@ -1064,9 +1136,24 @@
         =^  cards  state  (handle-model-response:hc req client-response.sign)
         [cards this]
       ::
-          ?([%models %list @ @ @ @ @ ~] [%models %check @ @ @ @ ~])
+          ?([%models ?(%list %check) @ @ @ @ @ ~] [%models ?(%check %direct) @ @ @ @ ~])
         ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
         =^  cards  state  (models-response:hc t.wire client-response.sign)
+        [cards this]
+      ::
+          [%models %catalog @ ~]
+        ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
+        =^  cards  state  (catalog-listed:hc i.t.t.wire client-response.sign)
+        [cards this]
+      ::
+          [%catalog-eligible @ ~]
+        ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
+        =^  cards  state  (catalog-eligible:hc i.t.wire client-response.sign)
+        [cards this]
+      ::
+          [%catalog-deadline @ @ ~]
+        ?.  ?=([%behn %wake *] sign)  (on-arvo:def wire sign)
+        =^  cards  state  (catalog-expired:hc i.t.wire (slav %da i.t.t.wire))
         [cards this]
       ::
           [%model-context @ @ ~]
@@ -2655,6 +2742,18 @@
   ?~  report  ~
   `(with-delivery:run-report u.report (~(get by outbox.hands) id))
 ::
+++  context-usage
+  |=  sid=session-id:h
+  ^-  (unit [used=@ud budget=@ud])
+  =/  ses  (~(get by sessions) sid)
+  ?~  ses  ~
+  =/  view  (memory-view sid (replay sid log.u.ses))
+  =.  tools.config.view  (execution-tools sid tools.config.view)
+  =/  window  ((window-for sid) config.view)
+  =/  guide  (guide-form sid %turn tools.config.view)
+  =/  used  (est-tokens:hp view (skills-visible sid skills) log.u.ses ~ guide)
+  `[used (input-budget:context window)]
+::
 ++  work-card
   |=  id=@uv
   ^-  (unit @t)
@@ -3453,7 +3552,7 @@
 ++  schedule-inputs
   ::  Local invalidation only: never perform trust scries to decide whether
   ::  maintenance is needed. Peer refresh publishes changes in announced-access.
-  :*  schedules  sessions  hands  rehearsals  peers  peer-limits  announced-access
+  :*  schedules  mcp-servers  rehearsals  peers  peer-limits  announced-access
       tools.defaults  proactive-live  due.proactivity
   ==
 ++  poll-schedules
@@ -3539,7 +3638,7 @@
     ?.  =(%active state.job)  ~
     :-  ~
     ?:  |((lte next.job now.bowl) (busy:schedule-lib (job-value:schedule-lib job) [hands hand-index]))
-      (max next.job (add now.bowl ~s30))
+      (max next.job (add now.bowl retry-delay:schedule-lib))
     next.job
   ::  Owner proactivity's hourly check shares this wake.
   =?  times  proactive-live
@@ -3651,11 +3750,9 @@
   |=  sid=session-id:h
   ^-  ?
   |(=(proactive-sid sid) (~(has by sessions) sid))
-::  Proactivity is on by default and does nothing until the reviewer's wording
-::  is installed, so a ship without it keeps no hourly wake.
 ++  proactive-live
   ^-  ?
-  &(on.proactivity !=('' wording.proactivity))
+  (live:pa proactivity)
 ::  A check waits for the armed wake, as schedule upkeep does: a reload arms
 ::  one a tick ahead, so no check reads a hand that has not reloaded yet.
 ++  proactive-due
@@ -3805,7 +3902,8 @@
   ?^  (missing:auth provider-keys config)
     ?.  (proactive-zdr-blocked config)  (proactive-skip %no-provider)
     (proactive-skip %zdr)
-  =.  config  config(system wording.proactivity, tools review-tools:ht)
+  =/  wording  (reviewer-wording:pa proactivity)
+  =.  config  config(system wording, tools review-tools:ht)
   =/  own=session-config:h  (pin:hl config)
   =.  zdr.own  zdr.config
   ::  A timer is the ship's own input, so the turn sees memory as the owner's
@@ -3822,7 +3920,7 @@
   =.  pending.proactivity
     :-  ~
     :*  (need owner.proactivity)  hash.built  (citable:pa proactivity built)
-        (sham wording.proactivity)  now.bowl
+        (sham wording)  now.bowl
     ==
   =.  running.proactivity  &
   =/  run  (need (trace-resolver proactive-sid log.review))
@@ -3867,6 +3965,38 @@
   ?~  log  ~
   ?:  ?=(%config-replaced -.i.log)  model.config.i.log
   $(log t.log)
+::  The model the newest settings record in .log chose, as /model names it.
+++  own-named
+  |=  log=(list event:h)
+  ^-  (unit model-choice:h)
+  (bind (own-model log) |=(own=model-settings:h (named:routing url.own model.own)))
+::  The default model and every pinned session's own, as /model names them.
+++  model-pins
+  ^-  model-pins:h
+  :-  (named:routing url.defaults model.defaults)
+  %-  ~(gas by *(map session-id:h model-choice:h))
+  %+  murn  ~(tap by sessions)
+  |=  [sid=session-id:h =session:h]
+  ^-  (unit [session-id:h model-choice:h])
+  (bind (own-named log.session) |=(=model-choice:h [sid model-choice]))
+::  Whether any session's own named model differs between .before and
+::  .after. A log that only grew, by events that record no settings, keeps
+::  it, and is not walked.
+++  pins-changed
+  |=  [before=(map session-id:h session:h) after=(map session-id:h session:h)]
+  ^-  ?
+  %+  lien  ~(tap in (~(uni in ~(key by before)) ~(key by after)))
+  |=  sid=session-id:h
+  =/  old  (~(get by before) sid)
+  =/  new  (~(get by after) sid)
+  =/  grown
+    ?.  &(?=(^ old) ?=(^ new))  ~
+    (delta:corpus-lib log.u.new log.u.old)
+  ?:  ?&  ?=(^ grown)
+          !(lien u.grown |=(=event:h ?=(%config-replaced -.event)))
+      ==
+    |
+  !=(?~(old ~ (own-named log.u.old)) ?~(new ~ (own-named log.u.new)))
 ::  The review's turn has ended, and its conversation goes with it: what is
 ::  kept is the decision. A turn whose review was withdrawn decides nothing.
 ++  proactive-settled
@@ -3925,7 +4055,7 @@
   |=  [pending=pending:pv body=@t work=review-work]
   ^-  (quip card _state)
   ?.  ?&  on.proactivity
-          =((sham wording.proactivity) wording.pending)
+          =((sham (reviewer-wording:pa proactivity)) wording.pending)
           =((mole |.(owner:~(. peer-trust bowl))) ``owner.pending)
       ==
     (proactive-discard %dropped work)
@@ -4502,6 +4632,16 @@
   =?  openai-auth  =('openai' provider)  oauth.renewal
   =?  xai-auth  =('xai' provider)  oauth.renewal
   =/  changed  !=(provider-keys keys.renewal)
+  ::  A verified refresh can release catalog requests held for this login.
+  ::  Never rebind a check that belonged to a different login.
+  =?  model-checks  changed
+    =/  slot  (slot:hosted-auth provider)
+    =/  prior  (model-check-identity slot)
+    =.  provider-keys  keys.renewal
+    =/  renewed  (model-check-identity slot)
+    %-  ~(run by model-checks)
+    |=  check=[id=input-id:h identity=@uv]
+    ?:(=(identity.check prior) check(identity renewed) check)
   =.  provider-keys  keys.renewal
   =/  cards  cards.renewal
   =?  cards  changed
@@ -4526,9 +4666,12 @@
           cards
         (acp-error-card:wire-codec connection.u.pending request-id.u.pending '-32603' message)
     ==
-  ?:  ?=(?([%models %list @ @ @ @ @ ~] [%models %check @ @ @ @ ~]) wire)
+  ?:  ?=(?([%models ?(%list %check) @ @ @ @ @ ~] [%models ?(%check %direct) @ @ @ @ ~]) wire)
     =^  delivered  state  (deliver-models t.wire [%| message])
     $(failed t.failed, cards (weld cards delivered))
+  ?:  ?=([%models %catalog @ ~] wire)
+    =^  ended  state  (catalog-unsent i.t.t.wire message)
+    $(failed t.failed, cards (weld cards ended))
   ?.  ?=([%llm @ @ @ ~] wire)  $(failed t.failed)
   =/  sid=session-id:h  i.t.wire
   =/  request-id  (slav %ud i.t.t.wire)
@@ -5508,6 +5651,7 @@
   ::  Keep this conversation's instructions, history and tool authority.
   =/  config  config:(play:hl log.u.current)
   =.  model.config  ~
+  =.  model-checks  (~(del by model-checks) u.sid)
   =^  configured  state  (handle-action [%config u.sid config])
   =/  in-use  config:(replay u.sid log:(need-session u.sid))
   (acp-respond rpc configured (session-config-json:hj config in-use))
@@ -5847,6 +5991,12 @@
   ?~  current  `state
   =/  view  (replay sid log.u.current)
   ?:  |(?=(^ pending.view) !=(~ wait.view))  `state
+  ::  A direct catalog lookup has no pending model turn. Keep hand replies
+  ::  queued until its own command can settle the prompt.
+  ?:  ?&  |((~(has by acp-prompts) sid) (~(has by model-checks) sid))
+          ?=(^ (pending-direct-model log.u.current))
+      ==
+    `state
   =/  id  (next:hd hands sid)
   ?~  id  `state
   =/  observation  (need (~(get by observations.hands) u.id))
@@ -5929,11 +6079,12 @@
       %long  (~(put in long-contexts) sid)
       %default  (~(del in long-contexts) sid)
     ==
-  ::  A hand can take a later reply, so its /models <provider> and its
-  ::  /model <id> wait for the provider's catalog.
+  ::  Every named choice needs a catalog check. Only hands page through
+  ::  the catalog by command.
   =/  catalog=(unit [check=? request=catalog-request:command])
-    ?.  &(?=(^ parsed-command) ?=(%hand -.source))  ~
+    ?~  parsed-command  ~
     ?:  =('models' name.u.parsed-command)
+      ?.  ?=(%hand -.source)  ~
       =/  request
         %:  models-request:command
           arg.u.parsed-command
@@ -5957,7 +6108,20 @@
     =/  credential  (catalog-for:command p.change credential-saved)
     ?.  ?=(%& -.credential)  ~
     `[& provider.p.change 1 p.credential]
-  ?^  catalog  (models-fetch sid session id.input.event u.catalog)
+  ?^  catalog
+    ::  Only the latest admitted choice can use its lookup. Keep the
+    ::  account fingerprint out of the command history and hand queue.
+    =?  model-checks  check.u.catalog
+      =/  identity  (model-check-identity credential.request.u.catalog)
+      (~(put by model-checks) sid [id.input.event identity])
+    ?:  ?=(%hand -.source)  (models-fetch sid session id.input.event u.catalog)
+    =/  request  request.u.catalog
+    =/  url  (need (endpoint:model-context credential.request))
+    =/  =wire
+      /models/direct/[sid]/(scot %uv id.input.event)/[provider.request]/[credential.request]
+    =^  recorded  session  (record-all sid session ~[event])
+    =.  sessions  (~(put by sessions) sid session)
+    [(weld recorded (model-list-cards wire credential.request url)) state]
   ::  The reset is recorded ahead of the input, so the new context begins
   ::  with this exchange and its reply stays the newest event.
   ?:  =(`['new' ''] parsed-command)
@@ -6075,6 +6239,12 @@
     %+  snoc
       (weld events events.result)
     [%command-completed id.input.event name.u.parsed-command body.result]
+  =?  model-checks
+    ?&  ?=(^ parsed-command)
+        =(['model' 'default'] u.parsed-command)
+        (lien events |=(e=event:h ?=(%config-replaced -.e)))
+    ==
+    (~(del by model-checks) sid)
   =^  recorded  session  (record-all sid session events)
   =^  driven  state  (drive-put sid session)
   [(weld recorded driven) state]
@@ -6116,7 +6286,8 @@
   =/  url  (need (endpoint:model-context credential.request))
   =/  length  (scot %ud (lent log.session))
   =/  =wire
-    ?:  check  /models/check/[sid]/(scot %uv id)/[provider.request]/[length]
+    ?:  check
+      /models/check/[sid]/(scot %uv id)/[provider.request]/[credential.request]/[length]
     :~  %models  %list  sid  (scot %uv id)  provider.request
         (scot %ud page.request)  length
     ==
@@ -6132,18 +6303,256 @@
 ++  catalog-ids
   |=  response=client-response:iris
   ^-  (each (list @t) @t)
+  =/  body  (catalog-body response)
+  ?:  ?=(%| -.body)  [%| p.body]
+  =/  parsed  (mole |.((parse-model-list:hp p.body)))
+  ?~  parsed  [%| catalog-invalid]
+  [%& (turn u.parsed |=(model=model-info:hp id.model))]
+::
+++  catalog-invalid  'the response was not a model catalog'
+::  A provider's finished response as JSON, or why it is not.
+::
+++  catalog-body
+  |=  response=client-response:iris
+  ^-  (each json @t)
   ?:  ?=(%cancel -.response)  [%| 'the request was cancelled']
   ?>  ?=(%finished -.response)
   =/  status  status-code.response-header.response
   ?.  &((gte status 200) (lth status 300))  [%| (cat 3 'HTTP ' (crip (a-co:co status)))]
-  =/  invalid  'the response was not a model catalog'
-  ?~  full-file.response  [%| invalid]
+  ?~  full-file.response  [%| catalog-invalid]
   ?:  (gth p.data.u.full-file.response 16.777.216)  [%| 'the response was too large']
   =/  body  (de:json:html q.data.u.full-file.response)
-  ?~  body  [%| invalid]
-  =/  parsed  (mole |.((parse-model-list:hp u.body)))
-  ?~  parsed  [%| invalid]
-  [%& (turn u.parsed |=(model=model-info:hp id.model))]
+  ?~  body  [%| catalog-invalid]
+  [%& u.body]
+::
+::  Catalog reads: a local request for what a session can be switched to,
+::  answered at once, or for one provider's models, answered when the
+::  provider's list returns. Each read is held until then, at most
+::  +catalog-cap at a time and for 20 seconds; what is still out when one
+::  fails or expires is cancelled, and a response for a read that has
+::  ended is ignored.
+::
+++  catalog-cap  8
+++  catalog-limit  1.024
+++  eligible-url  'https://openrouter.ai/api/v1/endpoints/zdr'
+::
+++  catalog-answer
+  |=  [id=@t result=(each model-catalog:h @t)]
+  ^-  card
+  [%give %fact ~[/model-catalogs/[id]] %noun !>(result)]
+::  The session's view with the settings its next turn would use, which a
+::  model change also starts from, not those of a turn under way; and
+::  whether its source requires zero data retention. The defaults' for none.
+::
+++  catalog-view
+  |=  sid=(unit session-id:h)
+  ^-  [view:h ?]
+  =/  none  [(resolve-view:hs (play:hl ~) defaults) |]
+  ?~  sid  none
+  =/  session  (~(get by sessions) u.sid)
+  ?~  session  none
+  [(resolve-with:hs (play:hl log.u.session) (base u.sid) ~) (source-zdr u.sid log.u.session)]
+::  +catalog-ask: a provider is offered, and listed, when /models <provider>
+::  all would list it in the session with no turn under way: each is asked
+::  as that command, so a provider of more than one word is refused as the
+::  command refuses it.
+::  Under zero data retention only OpenRouter passes, and its models are
+::  kept only when OpenRouter's list of endpoints that meet it names them.
+::  That list is public, so it is read with no credential.
+::
+++  catalog-ask
+  |=  request=catalog-request:h
+  ^-  (quip card _state)
+  =*  id  id.request
+  ::  An answer on the id's path would reach the original's watcher.
+  ?:  (~(has by catalog-reads) id)
+    ~|('A read with this id is already under way.' !!)
+  =/  [=view:h source=?]  (catalog-view sid.request)
+  =/  zdr  |(zdr.own.view zdr.defaults source)
+  =/  listing
+    |=  provider=@t
+    (models-request:command (cat 3 provider ' all') view defaults source credential-saved)
+  ?-    -.inquiry.request
+      %providers
+    =/  names  (skim listable:command |=(name=@t =(%& -:(listing name))))
+    [~[(catalog-answer id [%& %providers names zdr])] state]
+  ::
+      %models
+    =/  checked  (listing provider.inquiry.request)
+    ?:  ?=(%| -.checked)  [~[(catalog-answer id [%| p.checked])] state]
+    =/  provider  provider.p.checked
+    ?:  (gte ~(wyt by catalog-reads) catalog-cap)
+      :_  state
+      ~[(catalog-answer id [%| 'The bot is loading too many model lists. Try again shortly.'])]
+    =/  credential  credential.p.checked
+    =/  current=(unit @t)
+      =/  named  (named:routing url.config.view model.config.view)
+      ?.(=(provider provider.named) ~ `model.named)
+    =/  deadline  (add now.bowl ~s20)
+    =.  catalog-reads
+      (~(put by catalog-reads) id [provider credential current zdr deadline ~ ~ ~])
+    =/  url  (need (endpoint:model-context credential))
+    =/  eligibility=(list card)
+      ?.  zdr  ~
+      :_  ~
+      :*  %pass  /catalog-eligible/[id]  %arvo  %i  %request
+          [%'GET' eligible-url ~[['accept' 'application/json']] ~]  [0 3]
+      ==
+    :_  state
+    %+  weld  (model-list-cards /models/catalog/[id] credential url)
+    %+  snoc  eligibility
+    [%pass /catalog-deadline/[id]/(scot %da deadline) %arvo %b %wait deadline]
+  ==
+::  Whether read .id still waits on its provider's list.
+::
+++  catalog-fetching
+  |=  id=@t
+  ^-  ?
+  =/  read  (~(get by catalog-reads) id)
+  &(?=(^ read) ?=(~ models.u.read))
+::
+++  catalog-listed
+  |=  [id=@t response=client-response:iris]
+  ^-  (quip card _state)
+  ?:  ?=(%progress -.response)  `state
+  =/  read  (~(get by catalog-reads) id)
+  ?~  read  `state
+  ?^  models.u.read  `state
+  =/  body  (catalog-body response)
+  =/  parsed=(each (list catalog-entry:h) @t)
+    ?:  ?=(%| -.body)  [%| p.body]
+    =/  rows  (mole |.((parse-model-catalog:hp p.body)))
+    ?~(rows [%| catalog-invalid] [%& u.rows])
+  ?:  ?=(%| -.parsed)  (catalog-end id u.read(models `~) [%| p.parsed])
+  (catalog-settle id u.read(models `p.parsed))
+::
+++  catalog-eligible
+  |=  [id=@t response=client-response:iris]
+  ^-  (quip card _state)
+  ?:  ?=(%progress -.response)  `state
+  =/  read  (~(get by catalog-reads) id)
+  ?~  read  `state
+  ?^  eligible.u.read  `state
+  =/  body  (catalog-body response)
+  =/  parsed=(each (set @t) @t)
+    ?:  ?=(%| -.body)  [%| p.body]
+    =/  ids  (mole |.((parse-eligible-models:hp p.body)))
+    ?~(ids [%| 'unexpected response format'] [%& u.ids])
+  ?:  ?=(%| -.parsed)
+    %^  catalog-end  id  u.read(eligible `~)
+    :-  %|
+    %+  rap  3
+    ~['could not verify zero data retention models (' p.parsed ')']
+  (catalog-settle id u.read(eligible `p.parsed))
+::  A read whose listing the login renewal refused never went out.
+::
+++  catalog-unsent
+  |=  [id=@t reason=@t]
+  ^-  (quip card _state)
+  =/  read  (~(get by catalog-reads) id)
+  ?~  read  `state
+  (catalog-end id u.read(models `~) [%| reason])
+::
+++  catalog-expired
+  |=  [id=@t at=@da]
+  ^-  (quip card _state)
+  =/  read  (~(get by catalog-reads) id)
+  ?~  read  `state
+  ?.  =(at deadline.u.read)  `state
+  (catalog-end id u.read [%| 'timed out'])
+::  Answer .read once both of its reads are in: the language models /model
+::  would take; by an OpenAI API key, whose list says nothing of what a
+::  model does, only conversation models (+openai-conversation-model:hp);
+::  those that meet zero data retention when it applies; cut. Every row is
+::  one the owner may pick, the current model included only when it passes:
+::  a client cannot tell a row kept because it is current from one it may
+::  offer, and shows the current model from its own state.
+::
+++  catalog-settle
+  |=  [id=@t read=catalog-read]
+  ^-  (quip card _state)
+  ?:  |(?=(~ models.read) &(zdr.read ?=(~ eligible.read)))
+    =.  catalog-reads  (~(put by catalog-reads) id read)
+    `state
+  =/  listed  (skim (fall models.read ~) |=(entry=catalog-entry:h (selectable:command id.entry)))
+  =?  listed  =('openai' credential.read)
+    %+  skim  listed
+    |=(entry=catalog-entry:h (openai-conversation-model:hp id.entry))
+  =?  listed  zdr.read
+    =/  eligible  (fall eligible.read ~)
+    (skim listed |=(entry=catalog-entry:h (~(has in eligible) id.entry)))
+  =/  [kept=(list catalog-entry:h) partial=?]  (catalog-cut listed current.read)
+  (catalog-end id read [%& %models provider.read kept partial zdr.read])
+::  Over +catalog-limit, the first models in the provider's order, with the
+::  session's current model last in place of the one before it when it
+::  would be cut.
+::
+++  catalog-cut
+  |=  [listed=(list catalog-entry:h) current=(unit @t)]
+  ^-  [(list catalog-entry:h) ?]
+  ?:  (lte (lent listed) catalog-limit)  [listed |]
+  =/  kept  (scag catalog-limit listed)
+  ?~  current  [kept &]
+  ?:  (lien kept |=(entry=catalog-entry:h =(id.entry u.current)))  [kept &]
+  =/  mine
+    (skim (slag catalog-limit listed) |=(entry=catalog-entry:h =(id.entry u.current)))
+  ?~  mine  [kept &]
+  [(snoc (scag (dec catalog-limit) listed) i.mine) &]
+::  End .read with .result, a failure as /models words it, and cancel its
+::  timer and what it still has out.
+::
+++  catalog-end
+  |=  [id=@t read=catalog-read result=(each model-catalog:h @t)]
+  ^-  (quip card _state)
+  =.  catalog-reads  (~(del by catalog-reads) id)
+  =/  answer=(each model-catalog:h @t)
+    ?:  ?=(%& -.result)  result
+    [%| (models-failure:command provider.read p.result)]
+  =/  cancels=(list card)
+    (turn (catalog-out id read) |=(=wire [%pass wire %arvo %i %cancel-request ~]))
+  =?  cancels  ?=(%| -.result)
+    :_  cancels
+    %^  local-log:observe  bowl  %warn
+    ['harness.models.catalog-failed' ~[['provider' %s provider.read] ['reason' %s p.result]]]
+  :_  state
+  :*  (catalog-answer id answer)
+      [%pass /catalog-deadline/[id]/(scot %da deadline.read) %arvo %b %rest deadline.read]
+      cancels
+  ==
+::  The wires .read still has a request out on: its listing's, unless it
+::  returned, and its eligibility list's. A sign-in's release lookup is not
+::  one: it ends on its own timer, and its answer finds no read.
+::
+++  catalog-out
+  |=  [id=@t read=catalog-read]
+  ^-  (list wire)
+  %+  weld
+    ^-  (list wire)
+    ?^  models.read  ~
+    ?~(sent.read ~ ~[u.sent.read])
+  ^-  (list wire)
+  ?.  &(zdr.read ?=(~ eligible.read))  ~
+  ~[/catalog-eligible/[id]]
+::  .catalog-reads with each listing request among .cards as the wire its
+::  read's listing last went out on.
+::
+++  catalog-sent
+  |=  cards=(list card)
+  ^+  catalog-reads
+  =/  reads  catalog-reads
+  |-
+  ?~  cards  reads
+  =/  hit=(unit [id=@t =wire])
+    =*  card  i.cards
+    ?.  ?=([%pass * %arvo %i %request *] card)  ~
+    ?+  p.card  ~
+      [%models %catalog @ ~]  `[i.t.t.p.card p.card]
+      [%models %codex-catalog @ @ %catalog @ ~]  `[i.t.t.t.t.t.p.card p.card]
+    ==
+  =/  read  ?~(hit ~ (~(get by reads) id.u.hit))
+  ?~  read  $(cards t.cards)
+  ?>  ?=(^ hit)
+  $(cards t.cards, reads (~(put by reads) id.u.hit u.read(sent `wire.u.hit)))
 ::  Queue a catalog's reply, a /model name's verdict, or the catalog's
 ::  failure as an input of the hand that heard the command, unless the
 ::  command's record or conversation is gone or a /stop came after it.
@@ -6151,11 +6560,13 @@
 ++  deliver-models
   |=  [=wire ids=(each (list @t) @t)]
   ^-  (quip card _state)
-  ?>  ?=([?(%list %check) @ @ @ @ *] wire)
+  ?>  ?=([?(%list %check %direct) @ @ @ @ *] wire)
   =/  check  ?=(%check i.wire)
   =/  sid=session-id:h  i.t.wire
   =/  id  (slav %uv i.t.t.wire)
   =/  provider  i.t.t.t.wire
+  ?:  ?=(%direct i.wire)
+    (direct-model-verdict sid id provider i.t.t.t.t.wire ids)
   =/  length  (slav %ud (rear `path`wire))
   =/  tell
     |=  [name=@t data=(list [@t json])]
@@ -6187,10 +6598,11 @@
   ::  A paused schedule or a speaker no longer allowed refuses it, as meant.
   ?.  &(enabled.u.config (actor-allowed:hd actors.u.config actor.u.observation))
     [failed state]
-  ::  A verdict travels in the event id, with a failure's reason as the text.
+  ::  A listed verdict carries the credential slot whose catalog we read.
   =/  [slot=@t text=@t]
     ?:  check
-      ?:(?=(%& -.outcome) [p.outcome p.outcome] ['unchecked' p.outcome])
+      ?:  ?=(%| -.outcome)  ['unchecked' p.outcome]
+      [p.outcome i.t.t.t.t.wire]
     :-  (crip (a-co:co (slav %ud i.t.t.t.t.wire)))
     ?:(?=(%& -.outcome) p.outcome (models-failure:command provider p.outcome))
   =/  event  (rap 3 models-prefix:hd (scot %uv id) '/' provider '/' slot ~)
@@ -6281,6 +6693,77 @@
     :+  %info  'harness.models.delivered'
     [['provider' %s provider.u.asked] ['page' %n (scot %ud u.page)] ~]
   [:(weld recorded driven ~[delivered]) state]
+::  Consume a check only for the input that started it. A delayed reply
+::  must leave a newer lookup intact, including across clients.
+::
+++  take-model-check
+  |=  [sid=session-id:h id=input-id:h]
+  ^-  [(unit @uv) _model-checks]
+  =/  check  (~(get by model-checks) sid)
+  ?.  &(?=(^ check) =(id id.u.check))  `model-checks
+  [`identity.u.check (~(del by model-checks) sid)]
+::  Recompute the proposed config at commit time, including for queued hands.
+::
+++  model-verdict
+  |=  $:  sid=session-id:h  identity=(unit @uv)  arg=@t  =view:h  required=?  provider=@t
+          slot=?(%listed %unlisted %unchecked)  detail=@t
+      ==
+  ^-  [verdict=@t own=(unit session-config:h) body=@t]
+  =/  change  (change-model:command arg view defaults (main-model sid) required credential-saved)
+  ?:  ?=(%| -.change)  ['refused' ~ p.change]
+  =/  catalog  (catalog-for:command p.change credential-saved)
+  ?:  ?=(%| -.catalog)  ['unchecked' ~ (unchecked:command p.catalog)]
+  ?:  |(!=(provider provider.p.change) &(?=(%listed slot) !=(detail p.catalog)))
+    ['unchecked' ~ (unchecked:command 'the provider changed while its models loaded')]
+  ?~  identity  ['superseded' ~ 'Model unchanged. The selection is no longer current.']
+  ?.  =(u.identity (model-check-identity p.catalog))
+    ['unchecked' ~ (unchecked:command 'the credential changed while its models loaded')]
+  ?-  slot
+    %listed  ['listed' `own.p.change (model-set:command config.p.change)]
+    %unlisted  ['unlisted' ~ (unlisted:command provider)]
+    %unchecked  ['unchecked' ~ (unchecked:command (catalog-failed:command provider detail))]
+  ==
+::  Direct commands wait in the log for their catalog. A settings edit
+::  can arrive meanwhile and must not drive the command as ordinary text.
+::
+++  pending-direct-model
+  |=  log=(list event:h)
+  ^-  (unit [id=input-id:h arg=@t])
+  ?~  log  ~
+  ?:  ?=(?(%config-replaced %prompt-suffix %prompt-pinned) -.i.log)  $(log t.log)
+  ?.  ?=(%input-received -.i.log)  ~
+  =/  input  input.i.log
+  ?.  &(?=(?(%acp %poke) -.source.input) ?=(%user -.item.input))  ~
+  =/  parsed  (parse:command body.item.input)
+  ?.  &(?=(^ parsed) (choosing:command u.parsed))  ~
+  `[id.input arg.u.parsed]
+::  A direct client's command is already recorded. A later input or a
+::  cancellation supersedes it while the catalog is in flight.
+::
+++  direct-model-verdict
+  |=  [sid=session-id:h id=input-id:h provider=@t credential=@t ids=(each (list @t) @t)]
+  ^-  (quip card _state)
+  =/  found  (~(get by sessions) sid)
+  ?~  found  `state
+  =/  session  u.found
+  =^  identity  model-checks  (take-model-check sid id)
+  =/  choice  (pending-direct-model log.session)
+  ?.  &(?=(^ choice) =(id id.u.choice))  `state
+  =/  slot
+    ?:  ?=(%| -.ids)  %unchecked
+    =/  asked  model:(model-target:command arg.u.choice)
+    ?:((lien p.ids |=(name=@t =(name asked))) %listed %unlisted)
+  =/  result
+    %:  model-verdict
+      sid  identity  arg.u.choice  (replay sid log.session)  (source-zdr sid log.session)
+      provider  slot  ?:(?=(%| -.ids) p.ids credential)
+    ==
+  =/  changed=(list event:h)  ?~(own.result ~ ~[[%config-replaced u.own.result]])
+  =^  recorded  session
+    %^  record-all  sid  session
+    (snoc changed [%command-completed id 'model' body.result])
+  =^  driven  state  (drive-put sid session)
+  [(weld recorded driven) state]
 ::  A /model command whose name the provider's catalog was asked about. It
 ::  is evaluated again against the conversation as it is now, so a refusal
 ::  that has become true wins; the verdict decides only a change to the
@@ -6304,35 +6787,17 @@
     (settle-silent sid)
   ?.  (speaker-configures sid source.input.event |)  (settle-silent sid)
   =/  required  (source-zdr sid log.session)
-  ?:  (model-superseded sid (replay sid log.session) required u.original)  (settle-silent sid)
-  =/  change
-    %:  change-model:command
-      arg.u.parsed
-      (replay sid log.session)
-      defaults
-      (main-model sid)
-      required
-      credential-saved
+  =^  identity  model-checks  (take-model-check sid id.asked)
+  ::  Even a refusal would append an answer to the direct client's prompt.
+  ?:  &(?=(~ identity) ?=(^ (pending-direct-model log.session)))  (settle-silent sid)
+  =/  result
+    %:  model-verdict
+      sid  identity  arg.u.parsed  (replay sid log.session)  required
+      provider.asked  slot.asked  body.item.input.event
     ==
-  =/  verdict=@t
-    ?:  ?=(%| -.change)  'refused'
-    ?.  =(provider.asked provider.p.change)  'unchecked'
-    slot.asked
-  =/  result=[own=(unit session-config:h) body=@t]
-    ?:  ?=(%| -.change)  [~ p.change]
-    =/  set  (model-set:command config.p.change)
-    ?.  =(provider.asked provider.p.change)
-      :-  `own.p.change
-      (cat 3 set (unchecked:command 'the provider changed while its models loaded'))
-    ?-  slot.asked
-      %listed  [`own.p.change set]
-      %unlisted  [`own.p.change (cat 3 set (unlisted:command provider.asked))]
-    ::
-        %unchecked
-      :-  `own.p.change
-      %^  cat  3  set
-      (unchecked:command (catalog-failed:command provider.asked body.item.input.event))
-    ==
+  ?:  =('superseded' verdict.result)  (settle-silent sid)
+  =?  body.result  =('unlisted' verdict.result)
+    (rap 3 body.result ' Send /models ' provider.asked ' to see available models.' ~)
   =/  changed=(list event:h)  ?~(own.result ~ ~[[%config-replaced u.own.result]])
   =/  events=(list event:h)
     :-  [%input-received input.event(item [%user text.u.original])]
@@ -6342,29 +6807,8 @@
   =/  checked
     %^  tell:observe  bowl  sid
     :+  %info  'harness.models.model-checked'
-    [['provider' %s provider.asked] ['verdict' %s verdict] ~]
+    [['provider' %s provider.asked] ['verdict' %s verdict.result] ~]
   [:(weld recorded driven ~[checked]) state]
-::  Whether .sid heard a /model command after .original that changes its
-::  model: not cancelled, from a speaker who may change it, and not refused
-::  against .view.
-::  A pending /model records nothing, so its observation's time orders it.
-::
-++  model-superseded
-  |=  [sid=session-id:h =view:h source=? original=observation:hh]
-  ^-  ?
-  %-  ~(any by observations.hands)
-  |=  newer=observation:hh
-  ?.  (gth at.newer at.original)  |
-  ?:  ?=(?(%cancelled %failed) phase.newer)  |
-  =/  config  (~(get by bindings.hands) binding.newer)
-  ?~  config  |
-  ?.  =(sid sid.u.config)  |
-  =/  parsed  (parse:command text.newer)
-  ?~  parsed  |
-  ?.  (changes-model:command u.parsed view defaults (main-model sid) source credential-saved)  |
-  %^  speaker-configures  sid
-    [%hand binding.newer hand.u.config address.u.config event.newer actor.newer]
-  |
 ++  models-reserved  'The models/ event prefix is reserved for Harness'
 ::  End the hand's active input in .sid with nothing recorded or published.
 ::
@@ -6688,6 +7132,9 @@
   =^  stopped  state  (stop-command sid.action text.action ~)
   =/  session  (need-session sid.action)
   ?>  !(~(has by active.hands) sid.action)
+  ::  Catalog lookups have no pending inference. A native input would
+  ::  settle the ACP prompt with its own reply before the catalog arrives.
+  ?<  &((~(has by acp-prompts) sid.action) ?=(^ (pending-direct-model log.session)))
   =/  view  (replay sid.action log.session)
   ?>  ?|  ?=(~ (parse:command text.action))
           &(?=(~ pending.view) =(~ wait.view))
@@ -6938,6 +7385,7 @@
   =.  sessions  (~(del by sessions) sid)
   =.  schedule-checkpoints  (~(del by schedule-checkpoints) sid)
   =.  long-contexts  (~(del in long-contexts) sid)
+  =.  model-checks  (~(del by model-checks) sid)
   ::  End the pending ACP request and close session subscriptions.
   =/  prompt  (~(get by acp-prompts) sid)
   =?  cards  ?=(^ prompt)
@@ -6975,9 +7423,17 @@
   ^-  (quip card _state)
   ?>  ?=(%config -.action)
   =/  session  (need-session sid.action)
+  =?  model-checks
+    ?&  (~(has by model-checks) sid.action)
+        !=(model.config.action model:config:(play:hl log.session))
+    ==
+    (~(del by model-checks) sid.action)
   =^  recorded  session
     (record-all sid.action session ~[[%config-replaced config.action]])
-  =^  driven  state  (drive-put sid.action session)
+  =^  driven  state
+    ?^  (pending-direct-model log.session)
+      `state(sessions (~(put by sessions) sid.action session))
+    (drive-put sid.action session)
   [:(weld recorded driven (refresh-model-config (fill:hl config.action defaults))) state]
 ::
 ++  action-spawn
@@ -7190,13 +7646,22 @@
   ?>  (lte (met 3 body.action) prompt-limit:policy)
   ?>  (prompt-fits:policy prompts name.action body.action)
   `(set-prompt name.action body.action)
-::  The reviewer's wording is stored like a layer but never composed.
+::  Install an override, or send the current desk text to resume following it.
 ++  action-proactive-wording
   |=  action=action:h
   ^-  (quip card _state)
   ?>  ?=(%proactive-wording -.action)
   ?>  (lte (met 3 body.action) prompt-limit:policy)
-  `state(wording.proactivity body.action)
+  =/  override=(unit @t)  ?:(=(body.action default-wording:pa) ~ `body.action)
+  ::  A check skipped during setup must not delay the first review when
+  ::  the operator re-arms it. Keep the cadence once a review has started.
+  =?  due.proactivity  ?&  =(`'' wording.proactivity)
+                           !=('' body.action)
+                           =(0 next.proactivity)
+                           !running.proactivity
+                       ==
+    now.bowl
+  `state(wording.proactivity override)
 ::  The single-text surfaces (Settings, harness/defaults and hosted-soul) read
 ::  and write the AGENTS.md layer; new conversations copy the composition.
 ++  editable-defaults
@@ -7973,6 +8438,13 @@
   =/  stored=@t  (key:auth provider-keys provider)
   ?:  !=('' stored)  stored
   ?:(=('openrouter' provider) api-key '')
+++  model-check-identity
+  |=  credential=@t
+  ^-  @uv
+  ?+  credential  (sham [credential (provider-key credential)])
+    %openai-device  (sham [credential (identity:oauth provider-keys 'openai')])
+    %xai-device     (sham [credential (identity:oauth provider-keys 'xai')])
+  ==
 ++  credential-saved
   |=(slot=@t !=('' (provider-key slot)))
 ++  refresh-model-config
@@ -8050,6 +8522,43 @@
         (record-all sid session ~[[%config-replaced own(model `after)]])
       =.  sessions  (~(put by sessions) sid session)
       $(remaining t.remaining, cards (weld cards recorded))
+::  +model-edit: set or clear .sid's own model as /model would there, and
+::  give /model's reply or refusal. Only the settings are recorded: no
+::  input, reply or reset, and nothing is driven, so a turn under way keeps
+::  its model. A provider /model would read as part of the model's name is
+::  refused here.
+::
+++  model-edit
+  |=  [sid=session-id:h edit=model-edit:h]
+  ^-  [result=(each @t @t) cards=(list card) new=_state]
+  =/  session  (~(get by sessions) sid)
+  ?~  session  [[%| 'This conversation does not exist.'] ~ state]
+  =/  arg=(each @t @t)
+    ?-  -.edit
+      %clear  [%& 'default']
+        %set
+      =*  choice  model-choice.edit
+      ?:  =('' (endpoint:routing provider.choice))
+        [%| (cat 3 'Unknown provider: ' provider.choice)]
+      [%& (rap 3 provider.choice '/' model.choice ~)]
+    ==
+  ?:  ?=(%| -.arg)  [arg ~ state]
+  =/  view  (replay sid log.u.session)
+  =/  result
+    %:  run:command
+      ['model' p.arg]
+      view
+      defaults
+      (main-model sid)
+      (source-zdr sid log.u.session)
+      credential-saved
+    ==
+  ?~  config.result  [[%| body.result] ~ state]
+  ?:  =(u.config.result own.view)  [[%& body.result] ~ state]
+  =/  [recorded=(list card) =session:h]
+    (record-all sid u.session ~[[%config-replaced u.config.result]])
+  =.  sessions  (~(put by sessions) sid session)
+  [[%& body.result] recorded state]
 ::  Put every conversation that may follow the default model back on it, as
 ::  /model default in each would, keeping its stored instructions and tools.
 ::  Nothing is driven: a turn under way keeps the settings it started with.
@@ -8083,11 +8592,18 @@
         ?:  (~(has in cleared) u.main.i.remaining)  ~
         (own-model log:(~(got by sessions) u.main.i.remaining))
       ?-  (model-reset sid session own followed)
-        ?(%follows %keeps)  $(remaining t.remaining)
+          %follows
+        ::  There is no pin to count yet, but a pending choice can create one.
+        =?  model-checks
+          &(!dry (~(has by model-checks) sid) !(keeps-model sid session own))
+          (~(del by model-checks) sid)
+        $(remaining t.remaining)
+        %keeps  $(remaining t.remaining)
         %refused  $(remaining t.remaining, refused +(refused))
           %reset
         =.  cleared  (~(put in cleared) sid)
         ?:  dry  $(remaining t.remaining, reset +(reset))
+        =.  model-checks  (~(del by model-checks) sid)
         =^  recorded  session
           (record-all sid session ~[[%config-replaced own(model ~)]])
         =.  sessions  (~(put by sessions) sid session)

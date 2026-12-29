@@ -2,6 +2,8 @@ import { TlonText } from '@tloncorp/ui';
 import { useEffect, useState } from 'react';
 import Animated, {
   Easing,
+  cancelAnimation,
+  useReducedMotion,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -23,12 +25,14 @@ export function FadingTextCarousel({
   fadeMs = 600,
   travelDistance = 12,
 }: FadingTextCarouselProps) {
+  const reduceMotion = useReducedMotion();
+  const isStatic = reduceMotion || messages.length < 2;
   const [index, setIndex] = useState(0);
   const opacity = useSharedValue(0);
   const translateY = useSharedValue(travelDistance);
 
   useEffect(() => {
-    if (messages.length === 0) {
+    if (isStatic) {
       return;
     }
 
@@ -60,7 +64,12 @@ export function FadingTextCarousel({
         )
       )
     );
+    return () => {
+      cancelAnimation(opacity);
+      cancelAnimation(translateY);
+    };
   }, [
+    isStatic,
     index,
     messages.length,
     holdMs,
@@ -79,11 +88,14 @@ export function FadingTextCarousel({
     return null;
   }
 
-  return (
-    <Animated.View style={animatedStyle}>
-      <TlonText.Text textAlign="center" color="$secondaryText">
-        {messages[index]}
-      </TlonText.Text>
-    </Animated.View>
+  const message = (
+    <TlonText.Text textAlign="center" color="$secondaryText">
+      {messages[isStatic ? 0 : index % messages.length]}
+    </TlonText.Text>
+  );
+  return isStatic ? (
+    message
+  ) : (
+    <Animated.View style={animatedStyle}>{message}</Animated.View>
   );
 }

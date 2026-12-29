@@ -3,8 +3,9 @@ import type { Attachment } from '@tloncorp/shared';
 import type { Post } from '@tloncorp/shared/db';
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+import { COMPOSER_MODEL_TRIGGER_TEST_ID } from '../MessageInput/composerModelTriggerTestId';
 import BareChatInput from './index';
 
 const mocks = vi.hoisted(() => ({
@@ -96,6 +97,8 @@ vi.mock('@tloncorp/shared/store', () => ({
 }));
 vi.mock('@tloncorp/ui', () => ({
   HEADER_HEIGHT: 48,
+  Icon: 'Icon',
+  Pressable: 'Pressable',
   LoadingSpinner: 'LoadingSpinner',
   RawText: 'RawText',
   Text: 'Text',
@@ -116,8 +119,11 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 vi.mock('tamagui', () => ({
   View: 'View',
+  XStack: 'XStack',
   YStack: 'YStack',
-  isWeb: false,
+  get isWeb() {
+    return mocks.platform === 'web';
+  },
   getFontSize: () => 16,
   getTokenValue: () => 8,
   getVariableValue: (value: unknown) => value,
@@ -684,6 +690,49 @@ test('finishing a send leaves the next draft and its mentions intact', async () 
   expect(await storage.getDraft()).toEqual(nextDraft);
 });
 
+test.each([
+  ['failed', null],
+  [
+    'stale',
+    {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'Older text' }] },
+      ],
+    },
+  ],
+] as [string, JSONContent | null][])(
+  'focusing after a quote keeps the text and mentions despite a %s draft read',
+  async (_kind, savedDraft) => {
+    const storage = draftStorage();
+    const ref = React.createRef<React.ComponentRef<typeof BareChatInput>>();
+    await mount({ ...storage, ref });
+    act(() => input().props.onChangeText('~jam'));
+    act(() =>
+      container().props.onSelectMention({
+        id: '~sampel-palnet',
+        title: 'James M',
+        type: 'contact',
+        priority: 1,
+      })
+    );
+    const typed = await storage.getDraft();
+    storage.getDraft.mockResolvedValue(savedDraft);
+    mocks.input.focus.mockClear();
+
+    await act(async () => {
+      mocks.addAttachment(reference);
+      ref.current?.focusInput?.();
+    });
+
+    expect(mocks.input.focus).toHaveBeenCalledTimes(1);
+    expect(storage.storeDraft).toHaveBeenLastCalledWith({
+      ...typed,
+      referenceAttachments: [reference],
+    });
+  }
+);
+
 // A send pressed right after typing must not hit a disabled button: no render
 // may show the new text with send still disabled.
 test('enables send in the same render as the typed text', async () => {
@@ -1240,3 +1289,250 @@ test.each([
     );
   }
 );
+
+function stubWebGlobals(initialActiveElement: unknown) {
+  const body = { tagName: 'BODY' };
+  const doc = {
+    body,
+    activeElement: initialActiveElement ?? body,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  };
+  const win = {
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  };
+  const pending = new Map<number, FrameRequestCallback>();
+  let nextId = 1;
+  vi.stubGlobal('document', doc);
+  vi.stubGlobal('window', win);
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    const id = nextId++;
+    pending.set(id, callback);
+    return id;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+    pending.delete(id);
+  });
+  const flushFrame = () => {
+    const entries = [...pending.entries()];
+    pending.clear();
+    for (const [, callback] of entries) {
+      callback(0);
+    }
+  };
+  return { body, doc, win, flushFrame };
+}
+
+test('web autofocuses when the previous active element unmounts to body', async () => {
+  mocks.platform = 'web';
+  const oldSidebarItem = { tagName: 'DIV' };
+  const { body, doc, flushFrame } = stubWebGlobals(oldSidebarItem);
+
+  await mount({ shouldAutoFocus: true });
+  // Simulate the outgoing sidebar/search element unmounting before paint settles.
+  doc.activeElement = body;
+  act(() => {
+    flushFrame();
+    flushFrame();
+  });
+
+  expect(mocks.input.focus).toHaveBeenCalledTimes(1);
+});
+
+test('web does not steal focus when another control takes focus before autofocus runs', async () => {
+  mocks.platform = 'web';
+  const { doc, flushFrame } = stubWebGlobals(null);
+
+  await mount({ shouldAutoFocus: true });
+  doc.activeElement = { tagName: 'INPUT' };
+  act(() => {
+    flushFrame();
+    flushFrame();
+  });
+
+  expect(mocks.input.focus).not.toHaveBeenCalled();
+});
+
+test('web autofocuses again when returning to a kept-alive channel screen', async () => {
+  mocks.platform = 'web';
+  const { flushFrame } = stubWebGlobals(null);
+
+  await mount({ shouldAutoFocus: true });
+  act(() => {
+    flushFrame();
+    flushFrame();
+  });
+  expect(mocks.input.focus).toHaveBeenCalledTimes(1);
+
+  const props = renderer.root.findByType(BareChatInput)
+    .props as React.ComponentProps<typeof BareChatInput>;
+
+  await act(async () => {
+    renderer.update(<BareChatInput {...props} shouldAutoFocus={false} />);
+  });
+  await act(async () => {
+    renderer.update(<BareChatInput {...props} shouldAutoFocus={true} />);
+  });
+  act(() => {
+    flushFrame();
+    flushFrame();
+  });
+
+  expect(mocks.input.focus).toHaveBeenCalledTimes(2);
+});
+
+test('web autofocuses again when channelId changes on a mounted input', async () => {
+  mocks.platform = 'web';
+  const { flushFrame } = stubWebGlobals(null);
+
+  await mount({ channelId: 'chat-a', shouldAutoFocus: true });
+  act(() => {
+    flushFrame();
+    flushFrame();
+  });
+  expect(mocks.input.focus).toHaveBeenCalledTimes(1);
+
+  const props = renderer.root.findByType(BareChatInput)
+    .props as React.ComponentProps<typeof BareChatInput>;
+
+  await act(async () => {
+    renderer.update(<BareChatInput {...props} channelId="chat-b" />);
+  });
+  act(() => {
+    flushFrame();
+    flushFrame();
+  });
+
+  expect(mocks.input.focus).toHaveBeenCalledTimes(2);
+});
+
+test('web focuses when entering edit mode after initial autofocus', async () => {
+  mocks.platform = 'web';
+  const { flushFrame } = stubWebGlobals(null);
+
+  await mount({ shouldAutoFocus: true });
+  act(() => {
+    flushFrame();
+    flushFrame();
+  });
+  expect(mocks.input.focus).toHaveBeenCalledTimes(1);
+
+  const props = renderer.root.findByType(BareChatInput)
+    .props as React.ComponentProps<typeof BareChatInput>;
+
+  await act(async () => {
+    renderer.update(
+      <BareChatInput {...props} editingPost={makeEditingPost()} />
+    );
+  });
+
+  expect(mocks.input.focus).toHaveBeenCalledTimes(2);
+});
+
+test('web refocuses a retained edit when returning to a kept-alive channel screen', async () => {
+  mocks.platform = 'web';
+  stubWebGlobals(null);
+  const editingPost = makeEditingPost();
+
+  await mount({ shouldAutoFocus: true, editingPost });
+  expect(mocks.input.focus).toHaveBeenCalledTimes(1);
+
+  const props = renderer.root.findByType(BareChatInput)
+    .props as React.ComponentProps<typeof BareChatInput>;
+
+  await act(async () => {
+    renderer.update(<BareChatInput {...props} shouldAutoFocus={false} />);
+  });
+  await act(async () => {
+    renderer.update(<BareChatInput {...props} shouldAutoFocus={true} />);
+  });
+
+  expect(mocks.input.focus).toHaveBeenCalledTimes(2);
+});
+
+describe('the model trigger', () => {
+  const modelTrigger = { label: 'Model A', onPress: vi.fn() };
+
+  // What the web E2E suite finds by its test id: the trigger's <button>.
+  function triggerButtons() {
+    return renderer.root.findAll(
+      (node) =>
+        node.type === 'button' &&
+        node.props['data-testid'] === COMPOSER_MODEL_TRIGGER_TEST_ID
+    );
+  }
+
+  beforeEach(() => {
+    mocks.platform = 'web';
+  });
+  afterEach(() => {
+    mocks.platform = 'ios';
+  });
+
+  test('shows under the text as a button named for the model', async () => {
+    await mount({ modelTrigger });
+    const [button] = triggerButtons();
+    expect(button.props['aria-label']).toBe('Model: Model A');
+    act(() => button.props.onClick());
+    expect(modelTrigger.onPress).toHaveBeenCalledTimes(1);
+  });
+
+  test('is absent without one, and while a message is edited', async () => {
+    await mount();
+    expect(triggerButtons()).toHaveLength(0);
+    act(() => renderer.unmount());
+    await mount({ modelTrigger, editingPost: makeEditingPost() });
+    expect(triggerButtons()).toHaveLength(0);
+    expect(container().props.modelCaptionHeight).toBe(0);
+  });
+
+  test('tells the container the height it adds, for the popups', async () => {
+    await mount({ modelTrigger });
+    expect(container().props.modelCaptionHeight).toBe(0);
+    const caption = renderer.root.find(
+      (node) =>
+        (node.type as unknown) === 'XStack' && Boolean(node.props.onLayout)
+    );
+    // Its line and the room under it, about as much as above the text.
+    expect(caption.props.paddingBottom).toBe(11);
+    act(() =>
+      caption.props.onLayout({ nativeEvent: { layout: { height: 28 } } })
+    );
+    // Less the 4pt it tucks into the input's own padding.
+    expect(container().props.modelCaptionHeight).toBe(24);
+  });
+
+  test('centers the controls for one line of text, not for more', async () => {
+    await mount({ modelTrigger });
+    const caption = renderer.root.find(
+      (node) =>
+        (node.type as unknown) === 'XStack' && Boolean(node.props.onLayout)
+    );
+    act(() =>
+      caption.props.onLayout({ nativeEvent: { layout: { height: 28 } } })
+    );
+    const column = renderer.root.find(
+      (node) =>
+        (node.type as unknown) === 'YStack' && Boolean(node.props.onLayout)
+    );
+    const layOut = (height: number) =>
+      act(() => column.props.onLayout({ nativeEvent: { layout: { height } } }));
+    // The input's 44pt single line and the 24pt the caption adds.
+    layOut(68);
+    expect(container().props.centerControls).toBe(true);
+    layOut(86);
+    expect(container().props.centerControls).toBe(false);
+  });
+
+  test('leaves the controls where they were without a caption', async () => {
+    await mount();
+    expect(container().props.centerControls).toBe(false);
+    expect(
+      renderer.root.findAll(
+        (node) =>
+          (node.type as unknown) === 'YStack' && Boolean(node.props.onLayout)
+      )
+    ).toHaveLength(0);
+  });
+});
