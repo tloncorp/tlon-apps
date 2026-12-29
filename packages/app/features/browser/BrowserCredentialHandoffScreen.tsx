@@ -356,7 +356,9 @@ export function BrowserCredentialHandoffContent({
       try {
         const state = await readReceipt(viewerUrl, receipt.signal);
         if (receipt.signal.aborted || signal.aborted) return;
-        if (state) {
+        // A receipt can expire while a fill started before expiry is still
+        // returning. Let the submission response settle that attempt.
+        if (state === 'used' || (state && !submittingRef.current)) {
           settleCodeEntry(viewerUrl, state);
           return;
         }

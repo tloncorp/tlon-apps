@@ -774,7 +774,9 @@ describe('secure browser form screen', () => {
         renderer.root.findByProps({ label: 'Submitting…' }).props.disabled
       ).toBe(true);
       mocks.fetchSecureEntryState.mockResolvedValueOnce('used');
-      await act(() => vi.advanceTimersByTimeAsync(2000));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
       expect(navigation.goBack).toHaveBeenCalledOnce();
       expect(mocks.submitCredentials.mock.calls[0][2].aborted).toBe(true);
       await act(async () => {
@@ -819,7 +821,9 @@ describe('secure browser form screen', () => {
           ).toBeTruthy();
           await act(submit);
           mocks.fetchSecureEntryState.mockResolvedValueOnce('used');
-          await act(() => vi.advanceTimersByTimeAsync(2000));
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(2000);
+          });
         }
         expect(navigation.goBack).toHaveBeenCalledOnce();
         expect(mocks.submitCredentials).toHaveBeenCalledOnce();
@@ -830,6 +834,41 @@ describe('secure browser form screen', () => {
       }
     }
   );
+
+  it('lets the pending OTP response confirm a fill after the receipt expires', async () => {
+    vi.useFakeTimers();
+    mocks.beginHandoff.mockResolvedValue(form([code]));
+    let finish!: (value: { submitted: boolean }) => void;
+    mocks.submitCredentials.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    const { renderer, navigation } = await render();
+    try {
+      act(() => enter(renderer, code.label, '123456'));
+      let pending!: Promise<void>;
+      act(() => {
+        pending = renderer.root
+          .findByProps({ label: 'Continue' })
+          .props.onPress();
+      });
+      mocks.fetchSecureEntryState.mockResolvedValueOnce('expired');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(navigation.goBack).not.toHaveBeenCalled();
+      expect(mocks.submitCredentials.mock.calls[0][2].aborted).toBe(false);
+      await act(async () => {
+        finish({ submitted: false });
+        await pending;
+      });
+      expect(navigation.goBack).toHaveBeenCalledOnce();
+    } finally {
+      act(() => renderer.unmount());
+      vi.useRealTimers();
+    }
+  });
 
   it('finishes saved-login approval without inspecting the subsequent page', async () => {
     mocks.beginHandoff
