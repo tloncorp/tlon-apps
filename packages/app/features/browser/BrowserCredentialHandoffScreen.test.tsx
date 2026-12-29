@@ -870,6 +870,28 @@ describe('secure browser form screen', () => {
     }
   });
 
+  it('shows recovery guidance when an OTP receipt confirms the request ended', async () => {
+    mocks.beginHandoff.mockResolvedValue(form([code]));
+    mocks.submitCredentials.mockRejectedValueOnce(new Error('Connection lost'));
+    const { renderer, navigation } = await render();
+    try {
+      act(() => enter(renderer, code.label, '123456'));
+      mocks.fetchSecureEntryState.mockResolvedValueOnce('ended');
+      await press(renderer);
+      expect(navigation.goBack).not.toHaveBeenCalled();
+      expect(JSON.stringify(renderer.toJSON())).toContain(
+        'This secure-entry request has ended. Return to the conversation'
+      );
+      expect(renderer.root.findAllByProps({ label: 'Continue' })).toHaveLength(
+        0
+      );
+      await press(renderer, 'Return to conversation');
+      expect(navigation.goBack).toHaveBeenCalledOnce();
+    } finally {
+      act(() => renderer.unmount());
+    }
+  });
+
   it('finishes saved-login approval without inspecting the subsequent page', async () => {
     mocks.beginHandoff
       .mockResolvedValueOnce(form(undefined, { vault }))

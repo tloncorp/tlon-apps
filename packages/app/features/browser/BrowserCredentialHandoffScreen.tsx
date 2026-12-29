@@ -39,6 +39,8 @@ import {
 const logger = createDevLogger('BrowserCredentialHandoffScreen', false);
 const OTP_RECEIPT_INTERVAL_MS = 2000;
 const OTP_SUBMISSION_TIMEOUT_MS = 20000;
+const OTP_RECOVERY =
+  'Return to the conversation and ask your bot to check the page or request a new code.';
 
 const SAVE_NOTICES = {
   saved: 'Login saved for this bot.',
@@ -338,6 +340,7 @@ export function BrowserCredentialHandoffContent({
       } else {
         setTerminalState(state);
         setEnded(true);
+        setError(OTP_RECOVERY);
       }
     },
     [finishHandoff]
@@ -462,7 +465,7 @@ export function BrowserCredentialHandoffContent({
           'Verification code submission could not be confirmed'
         );
         setError(
-          'Could not confirm that your code was entered. Return to the conversation and ask your bot to check the page or request a new code.'
+          `Could not confirm that your code was entered. ${OTP_RECOVERY}`
         );
       } else {
         setHandoff(undefined);
@@ -912,7 +915,9 @@ export function BrowserCredentialHandoffContent({
                   }
                 >
                   {terminalState
-                    ? secureEntryMessages[terminalState]
+                    ? [secureEntryMessages[terminalState], error]
+                        .filter(Boolean)
+                        .join(' ')
                     : (error ??
                       (noSecureForm
                         ? 'No secure form is available. Ask your bot for a new form.'
