@@ -48,6 +48,7 @@ vi.mock('expo-image-manipulator', () => ({
 
 vi.mock('../db/getStorageMethods', () => {
   return {
+    largeBinaryStorage: undefined,
     getStorageMethods() {
       return {
         getItem(key: string) {},

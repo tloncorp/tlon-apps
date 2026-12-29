@@ -36,6 +36,14 @@ export const buckets = {
     since: '12.3.0',
     guardedBy: 'deskSupportsBuckets',
   },
+  request: {
+    kind: 'http',
+    agent: 'buckets',
+    method: 'GET',
+    path: '/buckets/~/v1/request/{requestId}',
+    since: '12.3.0',
+    guardedBy: 'deskSupportsBuckets',
+  },
   action: {
     kind: 'http',
     agent: 'buckets',

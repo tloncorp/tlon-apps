@@ -5,6 +5,7 @@ import {
   useAppStatusChange,
 } from '@tloncorp/app/hooks/useAppStatusChange';
 import { useConfigureUrbitClient } from '@tloncorp/app/hooks/useConfigureUrbitClient';
+import { useBucketUploadRecovery } from '@tloncorp/app/hooks/useBucketUploadRecovery';
 import { useFindSuggestedContacts } from '@tloncorp/app/hooks/useFindSuggestedContacts';
 import { useNetworkLogger } from '@tloncorp/app/hooks/useNetworkLogger';
 import { useTelemetry } from '@tloncorp/app/hooks/useTelemetry';
@@ -172,6 +173,7 @@ function AuthenticatedApp({
   useNetworkLogger();
   useCheckAppUpdated();
   useFindSuggestedContacts();
+  useBucketUploadRecovery();
   useSyncAppBadge();
   useSyncReactionCapability();
   const checkForCachedChanges = useCachedChanges();

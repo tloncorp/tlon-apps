@@ -1,5 +1,9 @@
-import { BucketsActionFailed, type BucketsFlag } from '@tloncorp/api';
-import { sendBucketsAction } from '@tloncorp/api';
+import {
+  BadResponseError,
+  BucketsActionFailed,
+  type BucketsFlag,
+  sendBucketsAction,
+} from '@tloncorp/api';
 
 /**
  * The error a row carries when its bytes are up but the answer to
@@ -10,16 +14,22 @@ export const FINISH_UNCONFIRMED =
   'Uploaded, but the host has not confirmed it yet';
 
 /**
- * Whether a finish-upload failure means the file was not published.
- *
- * Only a typed refusal says so, and not every typed refusal: `unknown` is
- * also what this ship answers when a Bucket's host never replied, and what
- * the host answers for a storage failure it cannot classify. Either way the
- * outcome is unknown, so the row keeps its request id rather than starting
- * over and uploading a second copy.
+ * A classified refusal ends this request. It does not prove that a
+ * previous finish failed: a completed session is no longer pending.
  */
 export function isFinishRefusal(cause: unknown) {
   return cause instanceof BucketsActionFailed && cause.type !== 'unknown';
+}
+
+// Both begin and finish can re-ask once after losing a response. Typed
+// answers would just replay. Leave auth failures and host delays alone.
+export function canRepeatUploadRequest(cause: unknown) {
+  if (cause instanceof BucketsActionFailed) return false;
+  if (cause instanceof BadResponseError && cause.retryAfterMs) return false;
+  if (cause instanceof BadResponseError || cause instanceof Response) {
+    return cause.status === 0 || cause.status === 408 || cause.status >= 500;
+  }
+  return true;
 }
 
 /**
@@ -40,7 +50,7 @@ export async function finishUpload(
   const finish = () =>
     send({ type: 'finish-upload', flag, sessionId }, requestId);
   await finish().catch((cause) => {
-    if (cause instanceof BucketsActionFailed) throw cause;
+    if (!canRepeatUploadRequest(cause)) throw cause;
     return finish();
   });
 }

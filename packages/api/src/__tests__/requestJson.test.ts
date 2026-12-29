@@ -180,6 +180,34 @@ describe('client requestJson wrapper', () => {
     }
   });
 
+  test('keeps the host retry delay on a failed JSON request', async () => {
+    const client = {
+      requestJson: vi.fn().mockRejectedValue(
+        new Response('', {
+          status: 503,
+          headers: { 'Retry-After': '45' },
+        })
+      ),
+      delete: vi.fn(),
+      on: vi.fn(),
+    };
+    internalConfigureClient({
+      shipName: '~zod',
+      shipUrl: 'http://example.test',
+      client: client as any,
+    });
+    try {
+      await expect(
+        requestJson('/buckets/~/v1/action', 'POST')
+      ).rejects.toMatchObject({
+        status: 503,
+        retryAfterMs: 45_000,
+      });
+    } finally {
+      internalRemoveClient();
+    }
+  });
+
   test('turns blank HTTP failures into a nonblank BadResponseError message', async () => {
     const client = {
       requestJson: vi.fn(async () => {

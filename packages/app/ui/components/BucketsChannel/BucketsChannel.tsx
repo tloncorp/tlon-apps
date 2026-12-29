@@ -1,4 +1,5 @@
 import { FlashList, FlashListRef } from '@shopify/flash-list';
+import type { BucketUpload } from '@tloncorp/shared/db';
 import { formatBucketContents } from '@tloncorp/shared/logic';
 import {
   Button,
@@ -36,7 +37,10 @@ import { SearchBar } from '../SearchBar';
 import { BucketsDropTarget } from './BucketsDropTarget';
 import { BucketUploadCandidate } from './BucketsDropTarget.types';
 
-export type BucketUploadState = 'queued' | 'uploading' | 'failed';
+export type BucketUploadState =
+  | Exclude<BucketUpload['state'], 'completed'>
+  | 'remote'
+  | 'unconfirmed';
 
 export type BucketItem = {
   id: string;
@@ -576,7 +580,9 @@ function BucketRow({
         </ListItem.MainContent>
       </Pressable>
       <ListItem.EndContent minWidth="$3xl">
-        {uploadState === 'failed' ? (
+        {uploadState === 'failed' ||
+        uploadState === 'interrupted' ||
+        uploadState === 'unconfirmed' ? (
           <XStack alignItems="center" gap="$xs">
             <UploadAction
               accessibilityLabel={`Remove ${item.name} from uploads`}
@@ -585,14 +591,45 @@ function BucketRow({
               testID={`BucketsRemoveUpload-${item.id}`}
             />
             <UploadAction
-              accessibilityLabel={`Retry uploading ${item.name}`}
+              accessibilityLabel={
+                uploadState === 'interrupted'
+                  ? `Select ${item.name} again`
+                  : uploadState === 'unconfirmed'
+                    ? `Check upload of ${item.name}`
+                    : `Retry uploading ${item.name}`
+              }
               accent="positive"
-              label="Retry"
+              label={
+                uploadState === 'interrupted'
+                  ? 'Select file'
+                  : uploadState === 'unconfirmed'
+                    ? 'Check'
+                    : 'Retry'
+              }
               onPress={() => onRetryUpload?.(item)}
               testID={`BucketsRetryUpload-${item.id}`}
             />
           </XStack>
-        ) : uploadState ? (
+        ) : uploadState === 'cleanup-blocked' ||
+          uploadState === 'cleanup-pending' ? (
+          <XStack alignItems="center" gap="$xs">
+            {item.uploadError && (
+              <UploadAction
+                accessibilityLabel={`Dismiss cleanup notice for ${item.name}`}
+                label="Dismiss"
+                onPress={() => onCancelUpload?.(item)}
+                testID={`BucketsDismissCleanup-${item.id}`}
+              />
+            )}
+            <UploadAction
+              accessibilityLabel={`Retry cleanup of ${item.name}`}
+              label="Retry"
+              onPress={() => onRetryUpload?.(item)}
+              testID={`BucketsRetryCleanup-${item.id}`}
+            />
+          </XStack>
+        ) : uploadState === 'canceling' ||
+          uploadState === 'remote' ? null : uploadState ? (
           <UploadAction
             accessibilityLabel={`Cancel uploading ${item.name}`}
             label="Cancel"
@@ -999,8 +1036,30 @@ function BucketItemMetadata({
   const uploadState = uploadStateFor(item);
   if (uploadState === 'failed') {
     return (
-      <Text color="$negativeActionText" size="$label/m">
+      <Text aria-live="polite" color="$negativeActionText" size="$label/m">
         Upload failed{item.uploadError ? ` · ${item.uploadError}` : ''}
+      </Text>
+    );
+  }
+
+  if (uploadState && uploadState !== 'queued' && uploadState !== 'uploading') {
+    const label = {
+      canceling: 'Canceling…',
+      confirming: 'Finishing…',
+      'cleanup-pending': item.uploadError ?? 'Cleanup pending',
+      'cleanup-blocked': item.uploadError ?? 'Cleanup could not be confirmed',
+      interrupted: item.uploadError ?? 'Interrupted — select the file again',
+      remote: item.uploadError ?? 'Upload pending',
+      unconfirmed: item.uploadError ?? 'Awaiting confirmation',
+    }[uploadState];
+    return (
+      <Text
+        aria-live="polite"
+        color="$tertiaryText"
+        numberOfLines={3}
+        size="$label/m"
+      >
+        {label}
       </Text>
     );
   }
@@ -1144,8 +1203,22 @@ function BucketsUploadTray({
   onRetryUpload?: (item: BucketItem) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const failedItems = items.filter((item) => uploadStateFor(item) === 'failed');
-  const activeItems = items.filter((item) => uploadStateFor(item) !== 'failed');
+  // Unconfirmed uploads may already have published. Include them in
+  // session-only removal, never in the action that restarts file transfers.
+  const removable = items.filter((item) => {
+    const state = uploadStateFor(item);
+    return state === 'failed' || state === 'unconfirmed';
+  });
+  const failedItems = removable.filter(
+    (item) => uploadStateFor(item) === 'failed'
+  );
+  const activeItems = items.filter((item) => {
+    const state = uploadStateFor(item);
+    return (
+      state === 'queued' || state === 'uploading' || state === 'confirming'
+    );
+  });
+  const pendingCount = items.length - activeItems.length - failedItems.length;
   const activeProgress =
     aggregateProgress ??
     calculateBucketUploadProgress(
@@ -1156,16 +1229,14 @@ function BucketsUploadTray({
     );
   const title =
     activeItems.length > 0
-      ? `${activeItems.length} ${
-          activeItems.length === 1 ? 'upload' : 'uploads'
-        } in progress`
-      : `${failedItems.length} ${
-          failedItems.length === 1 ? 'upload' : 'uploads'
-        } failed`;
+      ? `${activeItems.length} ${activeItems.length === 1 ? 'upload' : 'uploads'} in progress`
+      : failedItems.length > 0
+        ? `${failedItems.length} ${failedItems.length === 1 ? 'upload' : 'uploads'} failed`
+        : 'Upload status';
 
   return (
     <XStack
-      accessibilityLiveRegion="polite"
+      aria-live="polite"
       alignItems="center"
       borderTopColor="$border"
       borderTopWidth={1}
@@ -1203,20 +1274,36 @@ function BucketsUploadTray({
           {title}
         </Text>
         <Text color="$tertiaryText" numberOfLines={1} size="$label/s">
-          {failedItems.length > 0
-            ? `${failedItems.length} ${failedItems.length === 1 ? 'needs' : 'need'} attention`
+          {pendingCount || failedItems.length
+            ? [
+                pendingCount && `${pendingCount} pending`,
+                failedItems.length &&
+                  (activeItems.length
+                    ? `${failedItems.length} failed`
+                    : `${failedItems.length} ${failedItems.length === 1 ? 'needs' : 'need'} attention`),
+              ]
+                .filter(Boolean)
+                .join(' · ')
             : 'You can keep browsing'}
         </Text>
       </YStack>
-      {failedItems.length > 0 && onRemoveFailedUploads ? (
+      {removable.length > 0 && onRemoveFailedUploads ? (
         <UploadAction
           accessibilityLabel={
-            failedItems.length === 1
-              ? `Remove ${failedItems[0].name} from uploads`
-              : 'Remove failed uploads'
+            removable.length === 1
+              ? `Remove ${removable[0].name} from uploads`
+              : removable.length === failedItems.length
+                ? 'Remove failed uploads'
+                : 'Remove failed and unconfirmed uploads'
           }
-          label={failedItems.length === 1 ? 'Remove' : 'Remove failed'}
-          onPress={() => onRemoveFailedUploads(failedItems)}
+          label={
+            removable.length === 1
+              ? 'Remove'
+              : removable.length === failedItems.length
+                ? 'Remove failed'
+                : 'Remove stalled'
+          }
+          onPress={() => onRemoveFailedUploads(removable)}
           testID="BucketsRemoveFailedUploads"
         />
       ) : null}
@@ -1232,9 +1319,9 @@ function BucketsUploadTray({
           onPress={() => failedItems.forEach((item) => onRetryUpload?.(item))}
           testID="BucketsRetryFailedUploads"
         />
-      ) : (
+      ) : activeItems.length ? (
         <UploadProgress progress={activeProgress} />
-      )}
+      ) : null}
     </XStack>
   );
 }
@@ -1254,8 +1341,11 @@ function UploadAction({
 }) {
   return (
     <Pressable
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityRole="button"
+      render={Platform.OS === 'web' ? 'button' : undefined}
+      aria-label={accessibilityLabel ?? label}
+      role="button"
+      borderWidth={0}
+      backgroundColor="transparent"
       alignItems="center"
       justifyContent="center"
       minHeight={44}
