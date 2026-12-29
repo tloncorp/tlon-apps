@@ -5,6 +5,7 @@ import {
   getBucket,
   getBucketReadToken,
   getBuckets,
+  getBucketsRequest,
   mintRequestId,
   requestBucketReadToken,
   requestBucketsGrant,
@@ -103,6 +104,51 @@ test('getBucket raises a read failure rather than calling it missing', async () 
   vi.mocked(scry).mockRejectedValueOnce(new BadResponseError(500, 'boom'));
 
   await expect(getBucket(flag)).rejects.toThrow(BadResponseError);
+});
+
+test('checks a lost upload answer without opening another session', async () => {
+  const body = { pending: null };
+  vi.mocked(requestJson).mockResolvedValueOnce({ requestId: '0v5', body });
+
+  await expect(getBucketsRequest('0v5')).resolves.toEqual(body);
+  expect(requestJson).toHaveBeenCalledWith(
+    '/buckets/~/v1/request/0v5',
+    'GET',
+    undefined,
+    { reauthStatuses: [401, 403], signal: expect.any(AbortSignal) }
+  );
+
+  vi.mocked(requestJson)
+    .mockRejectedValueOnce(new BadResponseError(404, 'no such request'))
+    .mockRejectedValueOnce(new BadResponseError(503, 'unavailable'));
+  await expect(getBucketsRequest('0v5')).resolves.toBeNull();
+  await expect(getBucketsRequest('0v5')).rejects.toMatchObject({ status: 503 });
+});
+
+test('an upload action releases a worker on a silent connection', async () => {
+  vi.useFakeTimers();
+  try {
+    vi.mocked(requestJson).mockImplementationOnce(
+      (_path, _method, _body, options) =>
+        new Promise((_, reject) => {
+          options?.signal?.addEventListener('abort', () =>
+            reject(new Error('deadline'))
+          );
+        })
+    );
+    const result = expect(
+      sendBucketsAction({
+        type: 'cancel-upload',
+        flag,
+        sessionId: '0v1',
+        reason: 'Stopped',
+      })
+    ).rejects.toThrow('deadline');
+    await vi.advanceTimersByTimeAsync(150_000);
+    await result;
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test('sendBucketsAction submits over the v1 endpoint and returns the answer', async () => {

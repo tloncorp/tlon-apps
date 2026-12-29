@@ -15,14 +15,14 @@ import { useToast } from '@tloncorp/ui';
 import { useCallback } from 'react';
 
 import { useShip } from '../contexts/ship';
-import { resetUploadQueue } from '../features/buckets/bucketUploadQueue';
+import { logoutBucketUploads } from '../features/buckets/bucketUploadJobs';
 import { resetBotSettingsDraft } from '../features/settings/bot/useBotSettingsDraft';
 import { resetNavigationRestored } from '../navigation/navigationRestore';
 
 const logger = createDevLogger('logout', true);
 
 export function useHandleLogout({ resetDb }: { resetDb?: () => void }) {
-  const { clearShip } = useShip();
+  const { clearShip, contactId } = useShip();
   const showToast = useToast();
 
   const handleLogout = useCallback(async () => {
@@ -39,6 +39,7 @@ export function useHandleLogout({ resetDb }: { resetDb?: () => void }) {
         return;
       }
     }
+    const stoppingUploads = logoutBucketUploads(contactId);
     resetQueryCache();
     store.removeClient();
     clearShip();
@@ -47,8 +48,7 @@ export function useHandleLogout({ resetDb }: { resetDb?: () => void }) {
     store.clearSyncStartLock();
     resetBotSettingsDraft();
     resetNavigationRestored();
-    // Queued Bucket uploads belong to this account; the next must not run them.
-    resetUploadQueue();
+    await stoppingUploads;
 
     if (!resetDb) {
       logger.trackError('could not reset db on logout');
@@ -71,7 +71,7 @@ export function useHandleLogout({ resetDb }: { resetDb?: () => void }) {
     if (typeof window !== 'undefined') {
       window.location.reload();
     }
-  }, [clearShip, resetDb, showToast]);
+  }, [clearShip, contactId, resetDb, showToast]);
 
   return handleLogout;
 }

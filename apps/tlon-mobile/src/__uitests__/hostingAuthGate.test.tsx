@@ -35,6 +35,9 @@ jest.mock('@tloncorp/app/contexts/ship', () => ({
 jest.mock('@tloncorp/app/hooks/useAppStatusChange', () => ({
   useAppStatusChange: jest.fn(),
 }));
+jest.mock('@tloncorp/app/hooks/useBucketUploadRecovery', () => ({
+  useBucketUploadRecovery: jest.fn(),
+}));
 jest.mock('@tloncorp/app/hooks/useConfigureUrbitClient', () => {
   const configure = jest.fn();
   return { useConfigureUrbitClient: () => configure };

@@ -156,6 +156,20 @@ describe('bucketUploadQueue', () => {
     expect(uploadQueuePausedUntil()).toBe(Date.now() + 5_000);
   });
 
+  it('honors the longest retry delay from concurrent refusals', async () => {
+    const started: string[] = [];
+    const jobs = ['a', 'b'].map((id) => controllable(started, id));
+    jobs.forEach((job, i) => enqueueUpload(['a', 'b'][i], job.run));
+    await flush();
+    requeueRefusedUpload('a', 30_000);
+    requeueRefusedUpload('b', 45_000);
+    jobs.forEach(({ release }) => release());
+    await vi.advanceTimersByTimeAsync(44_999);
+    expect(started).toEqual(['a', 'b']);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(started).toEqual(['a', 'b', 'b', 'a']);
+  });
+
   it('escalates once for uploads refused together', async () => {
     const jobs = ['a', 'b', 'c'].map((id) => controllable([], id));
     jobs.forEach((job, i) => enqueueUpload(['a', 'b', 'c'][i], job.run));

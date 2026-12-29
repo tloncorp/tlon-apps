@@ -1,4 +1,8 @@
-import { BucketsActionFailed, type sendBucketsAction } from '@tloncorp/api';
+import {
+  BadResponseError,
+  BucketsActionFailed,
+  type sendBucketsAction,
+} from '@tloncorp/api';
 import { describe, expect, it, vi } from 'vitest';
 
 import { finishUpload, isFinishRefusal } from './bucketUploadFinish';
@@ -39,6 +43,16 @@ describe('finishUpload', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it('does not re-ask immediately when the host supplied a retry delay', async () => {
+    const busy = new BadResponseError(503, 'busy', 45_000);
+    const send = sender(busy);
+
+    await expect(finishUpload(flag, 'session-1', 'rid-1', send)).rejects.toBe(
+      busy
+    );
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it('gives up with the second error', async () => {
     const last = new Error('still down');
     const send = sender(new Error('down'), last);
@@ -51,7 +65,7 @@ describe('finishUpload', () => {
 });
 
 describe('isFinishRefusal', () => {
-  it('treats a classified refusal as the file not being published', () => {
+  it('distinguishes a classified refusal from a lost answer', () => {
     expect(
       isFinishRefusal(
         new BucketsActionFailed(
