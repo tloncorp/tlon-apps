@@ -1,7 +1,8 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 
 import {
   NAVIGATION_STATE_MAX_AGE_MS,
+  canRestoreWorkspaces,
   getFocusedTopLevelTab,
   isPersistableNavigationState,
   isRestorableNavigationState,
@@ -281,6 +282,66 @@ describe('getFocusedTopLevelTab', () => {
     expect(
       getFocusedTopLevelTab({ index: 0, routes: [{ name: 'MainTabs' }] })
     ).toBeNull();
+  });
+});
+
+describe('canRestoreWorkspaces', () => {
+  it('checks the channels in the back stack as well as the current route', async () => {
+    const first = 'chat/~zod/main';
+    const second = 'chat/~zod/side';
+    const state = mainTabsState({
+      index: 2,
+      routes: [
+        { name: 'MainTabs' },
+        { name: 'Channel', params: { channelId: first, groupId: '~zod/work' } },
+        { name: 'Channel', params: { channelId: second } },
+      ],
+    });
+    const exists = jest.fn(async () => false);
+    expect(await canRestoreWorkspaces(state, exists)).toBe(false);
+    expect(exists).toHaveBeenCalledWith({
+      channelIds: [first, second],
+      groupIds: ['~zod/work'],
+    });
+    expect(await canRestoreWorkspaces(state, async () => true)).toBe(true);
+  });
+
+  it('checks direct thread links and workspace screens without an entry channel', async () => {
+    const channelId = 'chat/~zod/side';
+    const groupId = '~zod/work';
+    const exists = jest.fn(async () => false);
+    for (const route of [
+      { name: 'Post', params: { channelId } },
+      { name: 'GroupChannels', params: { groupId } },
+    ]) {
+      const state = mainTabsState({
+        index: 1,
+        routes: [{ name: 'MainTabs' }, route],
+      });
+      expect(await canRestoreWorkspaces(state, exists)).toBe(false);
+    }
+    expect(exists).toHaveBeenCalledWith({
+      channelIds: [channelId],
+      groupIds: [],
+    });
+    expect(exists).toHaveBeenCalledWith({
+      channelIds: [],
+      groupIds: [groupId],
+    });
+  });
+
+  it('keeps tabs and direct messages out of the workspace lookup', async () => {
+    const exists = jest.fn(async () => false);
+    const state = mainTabsState({
+      index: 1,
+      routes: [
+        { name: 'MainTabs' },
+        { name: 'DM', params: { channelId: '~bus' } },
+        { name: 'Post', params: { channelId: '~bus' } },
+      ],
+    });
+    expect(await canRestoreWorkspaces(state, exists)).toBe(true);
+    expect(exists).not.toHaveBeenCalled();
   });
 });
 

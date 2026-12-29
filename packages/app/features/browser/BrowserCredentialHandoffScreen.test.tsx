@@ -711,7 +711,9 @@ describe('secure browser form screen', () => {
       });
       expect(mocks.submitCredentials).toHaveBeenCalledOnce();
       expect(
-        renderer.root.findByProps({ label: 'Continue' }).props.disabled
+        renderer.root.findByProps({
+          label: field === code ? 'Submitting…' : 'Continue',
+        }).props.disabled
       ).toBe(true);
       await act(async () => {
         finish({ submitted: true });
@@ -748,6 +750,147 @@ describe('secure browser form screen', () => {
       expect(mocks.cancel).not.toHaveBeenCalled();
     }
   );
+
+  it('closes on a filled OTP receipt while the HTTP response is pending', async () => {
+    vi.useFakeTimers();
+    mocks.beginHandoff.mockResolvedValue(form([code]));
+    let rejectSubmission!: (error: Error) => void;
+    mocks.submitCredentials.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        rejectSubmission = reject;
+      })
+    );
+    const { renderer, navigation } = await render();
+    try {
+      act(() => enter(renderer, code.label, '123456'));
+      const submit = renderer.root.findByProps({ label: 'Continue' }).props
+        .onPress;
+      let pending!: Promise<void>;
+      act(() => {
+        pending = submit();
+        void submit();
+      });
+      expect(
+        renderer.root.findByProps({ label: 'Submitting…' }).props.disabled
+      ).toBe(true);
+      mocks.fetchSecureEntryState.mockResolvedValueOnce('used');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(navigation.goBack).toHaveBeenCalledOnce();
+      expect(mocks.submitCredentials.mock.calls[0][2].aborted).toBe(true);
+      await act(async () => {
+        rejectSubmission(new Error('Connection lost'));
+        await pending;
+        await submit();
+      });
+      expect(mocks.submitCredentials).toHaveBeenCalledOnce();
+      expect(navigation.goBack).toHaveBeenCalledOnce();
+    } finally {
+      act(() => renderer.unmount());
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([true, false])(
+    'reconciles an ambiguous OTP response with a filled receipt (immediate=%s)',
+    async (immediate) => {
+      vi.useFakeTimers();
+      mocks.beginHandoff.mockResolvedValue(form([code]));
+      mocks.submitCredentials.mockRejectedValueOnce(
+        new Error('Connection lost')
+      );
+      const { renderer, navigation } = await render();
+      try {
+        act(() => enter(renderer, code.label, '123456'));
+        if (immediate)
+          mocks.fetchSecureEntryState.mockResolvedValueOnce('used');
+        const submit = renderer.root.findByProps({ label: 'Continue' }).props
+          .onPress;
+        await act(submit);
+        if (!immediate) {
+          expect(navigation.goBack).not.toHaveBeenCalled();
+          expect(JSON.stringify(renderer.toJSON())).toContain(
+            'Could not confirm that your code was entered'
+          );
+          expect(
+            renderer.root.findAllByProps({ label: 'Continue' })
+          ).toHaveLength(0);
+          expect(
+            renderer.root.findByProps({ label: 'Return to conversation' })
+          ).toBeTruthy();
+          await act(submit);
+          mocks.fetchSecureEntryState.mockResolvedValueOnce('used');
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(2000);
+          });
+        }
+        expect(navigation.goBack).toHaveBeenCalledOnce();
+        expect(mocks.submitCredentials).toHaveBeenCalledOnce();
+        expect(JSON.stringify(renderer.toJSON())).not.toContain('123456');
+      } finally {
+        act(() => renderer.unmount());
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('lets the pending OTP response confirm a fill after the receipt expires', async () => {
+    vi.useFakeTimers();
+    mocks.beginHandoff.mockResolvedValue(form([code]));
+    let finish!: (value: { submitted: boolean }) => void;
+    mocks.submitCredentials.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    const { renderer, navigation } = await render();
+    try {
+      act(() => enter(renderer, code.label, '123456'));
+      let pending!: Promise<void>;
+      act(() => {
+        pending = renderer.root
+          .findByProps({ label: 'Continue' })
+          .props.onPress();
+      });
+      mocks.fetchSecureEntryState.mockResolvedValueOnce('expired');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(navigation.goBack).not.toHaveBeenCalled();
+      expect(mocks.submitCredentials.mock.calls[0][2].aborted).toBe(false);
+      await act(async () => {
+        finish({ submitted: false });
+        await pending;
+      });
+      expect(navigation.goBack).toHaveBeenCalledOnce();
+    } finally {
+      act(() => renderer.unmount());
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows recovery guidance when an OTP receipt confirms the request ended', async () => {
+    mocks.beginHandoff.mockResolvedValue(form([code]));
+    mocks.submitCredentials.mockRejectedValueOnce(new Error('Connection lost'));
+    const { renderer, navigation } = await render();
+    try {
+      act(() => enter(renderer, code.label, '123456'));
+      mocks.fetchSecureEntryState.mockResolvedValueOnce('ended');
+      await press(renderer);
+      expect(navigation.goBack).not.toHaveBeenCalled();
+      expect(JSON.stringify(renderer.toJSON())).toContain(
+        'This secure-entry request has ended. Return to the conversation'
+      );
+      expect(renderer.root.findAllByProps({ label: 'Continue' })).toHaveLength(
+        0
+      );
+      await press(renderer, 'Return to conversation');
+      expect(navigation.goBack).toHaveBeenCalledOnce();
+    } finally {
+      act(() => renderer.unmount());
+    }
+  });
 
   it('finishes saved-login approval without inspecting the subsequent page', async () => {
     mocks.beginHandoff

@@ -90,5 +90,102 @@ export function wireSchemas() {
   }
   variant('GroupResponseToken', 'del').del = object({ token: string });
   variant('GroupResponseSection', 'set').set = object({ set: array(string) });
-  return { schemas, payloads: pokes.properties };
+  // Before v2 the UI group carried negotiation state, then a roster count.
+  schemas.GroupV2 = structuredClone(schemas.Group);
+  omit(schemas.GroupV2, 'saga');
+  schemas.GroupV5 = object({
+    ...schemas.GroupV2.properties,
+    'active-channels': array(string),
+  });
+  schemas.GroupUiV5 = object({
+    ...schemas.GroupV5.properties,
+    init: { type: 'boolean' },
+    count: { type: 'integer' },
+  });
+  schemas.GroupV9 = structuredClone(group);
+  omit(schemas.GroupV9, 'blob');
+
+  // Legacy writes supply a diff. The desk assigns its timestamp and
+  // additionally emits create and bloc changes on /groups/ui.
+  const input = schemas.GroupDiff.anyOf.filter(
+    (option) => option.$ref !== ref('GroupCreateDiff').$ref
+  );
+  const update = object({ diff: { anyOf: input }, time: string });
+  update.required = ['diff'];
+  schemas.GroupActionV3 = object({ flag: string, update });
+  schemas.GroupCreateDiff = object({ create: ref('GroupV2') });
+  schemas.GroupDiff.anyOf.push(
+    object({
+      bloc: {
+        oneOf: [object({ add: array(string) }), object({ del: array(string) })],
+      },
+    })
+  );
+  schemas.LegacyUpdate = object({ flag: string, update: ref('GroupUpdate') });
+
+  // group-action-4 predates blob. The first two response marks also
+  // encode a v9 group on creation and only the second sends active-channel.
+  function withoutVariants(name, ...fields) {
+    return {
+      anyOf: schemas[name].anyOf.filter(
+        (option) => !fields.some((field) => field in (option.properties ?? {}))
+      ),
+    };
+  }
+  schemas.GroupActionV4 = structuredClone(schemas.GroupActionV5);
+  variant('GroupActionV4', 'group').group.properties['a-group'] =
+    withoutVariants('GroupAction', 'blob');
+  for (const version of [1, 2]) {
+    const data = 'GroupResponseDataV' + version;
+    schemas[data] = structuredClone(
+      withoutVariants(
+        'GroupResponseData',
+        'blob',
+        ...(version === 1 ? ['active-channel'] : [])
+      )
+    );
+    variant(data, 'create').create = ref('GroupV9');
+    schemas['GroupResponseV' + version] = object({
+      flag: string,
+      'r-group': ref(data),
+    });
+  }
+
+  // ++a-foreigns:v9 deliberately excludes the ship-to-ship invite.
+  const token = nullable(string);
+  schemas.ForeignAction = {
+    oneOf: [
+      object({
+        foreign: object({
+          flag: string,
+          'a-foreign': {
+            oneOf: [
+              object({ join: token }),
+              object({ ask: nullable(ref('Story')) }),
+              object({ cancel: { type: 'null' } }),
+              object({ decline: token }),
+            ],
+          },
+        }),
+      }),
+      object({ revoke: object({ flag: string, token }) }),
+      object({ reject: string }),
+    ],
+  };
+  schemas.PreviewUpdate = object({ preview: nullable(ref('GroupPreviewV7')) });
+  schemas.PreviewIndex = {
+    type: 'object',
+    additionalProperties: ref('GroupPreviewV7'),
+  };
+  return {
+    schemas,
+    payloads: pokes.properties,
+    deskPokes: {
+      'reset-group-perms': string,
+      'group-action-3': ref('GroupActionV3'),
+      'group-action-4': ref('GroupActionV4'),
+      'group-invite': ref('Invite'),
+      'group-foreign-2': ref('ForeignAction'),
+    },
+  };
 }

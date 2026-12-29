@@ -641,24 +641,34 @@ export async function deleteGroup(group: db.Group) {
     logic.getModelAnalytics({ group })
   );
 
-  if (group.pin) {
-    await db.deletePinnedItem(group.pin);
-  }
-
-  // optimistic update
-  await db.deleteGroup(group.id);
+  const generation = getClientGeneration();
+  const pins = await db.deleteGroupWithPins(group.id);
+  if (getClientGeneration() !== generation) return;
 
   try {
     await api.deleteGroup(group.id);
   } catch (e) {
-    logger.error('Failed to delete group', e);
-    // rollback optimistic update
+    logger.trackError('Failed to delete group', e);
+    if (getClientGeneration() !== generation) return;
     await db.insertGroups({ groups: [group] });
-    // restore pin if it was removed
-    if (group.pin) {
-      await db.insertPinnedItem(group.pin);
+    for (const pin of pins) {
+      if (getClientGeneration() !== generation) return;
+      await db.insertPinnedItem(pin);
     }
+    return;
   }
+
+  // %groups-ui stores pins separately and returns them at the next init.
+  if (getClientGeneration() !== generation) return;
+  await Promise.all(
+    pins.map(async ({ itemId }) => {
+      try {
+        await api.unpinItem(itemId);
+      } catch (error) {
+        logger.trackError('Failed to unpin deleted workspace item', error);
+      }
+    })
+  );
 }
 
 export async function addNavSection(

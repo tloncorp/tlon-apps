@@ -37,6 +37,10 @@ import {
 } from './browserSecureEntryState';
 
 const logger = createDevLogger('BrowserCredentialHandoffScreen', false);
+const OTP_RECEIPT_INTERVAL_MS = 2000;
+const OTP_SUBMISSION_TIMEOUT_MS = 20000;
+const OTP_RECOVERY =
+  'Return to the conversation and ask your bot to check the page or request a new code.';
 
 const SAVE_NOTICES = {
   saved: 'Login saved for this bot.',
@@ -48,6 +52,20 @@ function errorMessage(error: unknown): string {
   return error instanceof Error
     ? error.message
     : 'Could not connect to the browser form.';
+}
+
+async function readReceipt(url: string, signal?: AbortSignal) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  signal?.addEventListener('abort', abort, { once: true });
+  const timeout = setTimeout(abort, 10000);
+  try {
+    return await fetchSecureEntryState(url, controller.signal);
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener('abort', abort);
+  }
 }
 
 export function BrowserCredentialHandoffContent({
@@ -90,7 +108,11 @@ export function BrowserCredentialHandoffContent({
   const activeHandoffs = useRef(new Set<string>());
   const outcomes = useRef(new Map<string, 'completed' | 'canceled'>());
   const submittingRef = useRef(false);
+  const codeAttempted = useRef(false);
   const requestController = useRef<AbortController | undefined>(undefined);
+  const enteringCode = handoff?.fields.some(
+    (field) => field.purpose === 'one-time-code'
+  );
   const vaultEligible = !!handoff?.vault && supportsSavedLogins(handoff);
   const approvingSavedLogin = !!loginApproval;
   const vaultAuth =
@@ -215,23 +237,16 @@ export function BrowserCredentialHandoffContent({
       try {
         trustedUrl = trustedBrowserViewerUrl(viewerUrl);
         let state: SecureEntryState | undefined;
-        const receipt = new AbortController();
-        const abortReceipt = () => receipt.abort();
-        signal?.addEventListener('abort', abortReceipt, { once: true });
-        const timeout = setTimeout(abortReceipt, 10000);
         try {
           const cached = await secureEntryCache.getValue();
           state =
             cached?.[browserCardKey(trustedUrl)]?.state ??
-            (await fetchSecureEntryState(trustedUrl, receipt.signal));
+            (await readReceipt(trustedUrl, signal));
         } catch {
           if (!signal?.aborted)
             logger.trackError(
               'Secure entry receipt unavailable; loading the form'
             );
-        } finally {
-          clearTimeout(timeout);
-          signal?.removeEventListener('abort', abortReceipt);
         }
         if (signal?.aborted) return;
         if (state) {
@@ -313,11 +328,67 @@ export function BrowserCredentialHandoffContent({
     if (activeHandoffs.current.has(handoffId)) onClose();
   }, [discard, handoffId, onClose]);
 
+  const settleCodeEntry = useCallback(
+    (viewerUrl: string, state: SecureEntryState) => {
+      requestController.current?.abort();
+      setValues({});
+      setHandoff(undefined);
+      setSubmitting(false);
+      void rememberSecureEntry(viewerUrl, state);
+      if (state === 'used') {
+        finishHandoff();
+      } else {
+        setTerminalState(state);
+        setEnded(true);
+        setError(OTP_RECOVERY);
+      }
+    },
+    [finishHandoff]
+  );
+
+  useEffect(() => {
+    if (!open || !enteringCode) return;
+    const viewerUrl = resolve(handoffId);
+    const signal = requestController.current?.signal;
+    if (!viewerUrl || !signal) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const receipt = new AbortController();
+    let reported = false;
+    const refresh = async () => {
+      if (signal.aborted) return;
+      try {
+        const state = await readReceipt(viewerUrl, receipt.signal);
+        if (receipt.signal.aborted || signal.aborted) return;
+        // A receipt can expire while a fill started before expiry is still
+        // returning. Let the submission response settle that attempt.
+        if (state === 'used' || (state && !submittingRef.current)) {
+          settleCodeEntry(viewerUrl, state);
+          return;
+        }
+      } catch {
+        if (!receipt.signal.aborted && !signal.aborted && !reported) {
+          logger.trackError('Verification code receipt could not load');
+          reported = true;
+        }
+      }
+      if (!receipt.signal.aborted && !signal.aborted)
+        timer = setTimeout(refresh, OTP_RECEIPT_INTERVAL_MS);
+    };
+    // Preparing the form already checked the receipt. Recheck while it is open.
+    timer = setTimeout(refresh, OTP_RECEIPT_INTERVAL_MS);
+    return () => {
+      clearTimeout(timer);
+      receipt.abort();
+    };
+  }, [open, enteringCode, resolve, handoffId, settleCodeEntry]);
+
   const fillFields = useCallback(async () => {
     const signal = requestController.current?.signal;
     if (
       !handoff ||
       submittingRef.current ||
+      outcomes.current.has(handoffId) ||
+      codeAttempted.current ||
       !signal ||
       signal.aborted ||
       !canSubmit
@@ -327,6 +398,15 @@ export function BrowserCredentialHandoffContent({
     setAttempted(true);
     setSubmitting(true);
     setError(undefined);
+    const codeViewerUrl = enteringCode ? resolve(handoffId) : undefined;
+    if (codeViewerUrl) codeAttempted.current = true;
+    const submission = codeViewerUrl ? new AbortController() : undefined;
+    const abortSubmission = () => submission?.abort();
+    const timeout = submission
+      ? setTimeout(abortSubmission, OTP_SUBMISSION_TIMEOUT_MS)
+      : undefined;
+    if (submission)
+      signal.addEventListener('abort', abortSubmission, { once: true });
     try {
       const result = await submitBrowserCredentials(
         handoff,
@@ -349,9 +429,13 @@ export function BrowserCredentialHandoffContent({
               }
             : {}),
         },
-        signal
+        submission?.signal ?? signal
       );
       if (signal.aborted) return;
+      if (codeViewerUrl) {
+        settleCodeEntry(codeViewerUrl, 'used');
+        return;
+      }
       setValues({});
       setHandoff(undefined);
       // The service reports this step to the agent, which inspects the page.
@@ -364,10 +448,32 @@ export function BrowserCredentialHandoffContent({
     } catch (nextError) {
       if (signal.aborted) return;
       setValues({});
-      setHandoff(undefined);
       setLoading(false);
-      setError(errorMessage(nextError));
+      if (codeViewerUrl) {
+        let state: SecureEntryState | undefined;
+        try {
+          state = await readReceipt(codeViewerUrl, signal);
+        } catch {
+          // The failure below covers an unavailable receipt as well.
+        }
+        if (signal.aborted) return;
+        if (state) {
+          settleCodeEntry(codeViewerUrl, state);
+          return;
+        }
+        logger.trackError(
+          'Verification code submission could not be confirmed'
+        );
+        setError(
+          `Could not confirm that your code was entered. ${OTP_RECOVERY}`
+        );
+      } else {
+        setHandoff(undefined);
+        setError(errorMessage(nextError));
+      }
     } finally {
+      clearTimeout(timeout);
+      signal.removeEventListener('abort', abortSubmission);
       submittingRef.current = false;
       if (!signal.aborted) setSubmitting(false);
     }
@@ -382,6 +488,8 @@ export function BrowserCredentialHandoffContent({
     vaultEligible,
     saveLabel,
     canSubmit,
+    enteringCode,
+    settleCodeEntry,
   ]);
 
   const reloadForm = useCallback(
@@ -575,7 +683,7 @@ export function BrowserCredentialHandoffContent({
                   onPress={cancel}
                 />
               </>
-            ) : handoff ? (
+            ) : handoff && !(enteringCode && attempted && error) ? (
               <>
                 <YStack gap="$xl">
                   <XStack alignItems="center" gap="$l">
@@ -779,7 +887,9 @@ export function BrowserCredentialHandoffContent({
                       ? 'Approve and fill'
                       : vaultEligible
                         ? 'Save and continue'
-                        : 'Continue'
+                        : enteringCode && submitting
+                          ? 'Submitting…'
+                          : 'Continue'
                   }
                   centered
                   loading={submitting}
@@ -805,7 +915,9 @@ export function BrowserCredentialHandoffContent({
                   }
                 >
                   {terminalState
-                    ? secureEntryMessages[terminalState]
+                    ? [secureEntryMessages[terminalState], error]
+                        .filter(Boolean)
+                        .join(' ')
                     : (error ??
                       (noSecureForm
                         ? 'No secure form is available. Ask your bot for a new form.'

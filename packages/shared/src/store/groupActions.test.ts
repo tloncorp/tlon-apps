@@ -1,19 +1,24 @@
 import * as api from '@tloncorp/api';
+import { sql } from 'drizzle-orm';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import {
   addChatMembers,
   addGroupInvites,
   getChatMember,
+  getGroup,
   getGroupInvites,
   getGroupPreviews,
+  getPinnedItems,
   insertMembers,
+  workspaceTargetsExist,
 } from '../db/queries';
 import { batchEffects } from '../db/query';
 import * as schema from '../db/schema';
 import { getClient, setupDatabaseTestSuite } from '../test/helpers';
 import {
   createGroupFromTemplate,
+  deleteGroup,
   handleGroupTokenDeletion,
   inviteGroupMembers,
   revokeGroupMemberInvite,
@@ -44,6 +49,53 @@ function mockShipBlob(blob: string | null) {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+test('deleting a workspace removes its pins only and a refused delete preserves their order', async () => {
+  const client = getClient()!;
+  // On native a channel can survive its group when cascades are off.
+  client.run(sql`PRAGMA foreign_keys = OFF`);
+  await insertGroup(null);
+  const channelId = 'chat/~bus/side';
+  await client.insert(schema.channels).values({
+    id: channelId,
+    groupId,
+    type: 'chat',
+    currentUserIsMember: true,
+  });
+  const other = { itemId: '~ten', type: 'dm', index: 1 } as const;
+  const pins = [
+    { itemId: groupId, type: 'group', index: 0 },
+    other,
+    { itemId: channelId, type: 'channel', index: 2 },
+  ] as const;
+  await client.insert(schema.pins).values([...pins]);
+  const group = (await getGroup({ id: groupId }))!;
+  const remove = vi
+    .spyOn(api, 'deleteGroup')
+    .mockRejectedValueOnce(new Error('offline'));
+  const unpin = vi.spyOn(api, 'unpinItem').mockResolvedValue(1);
+
+  await deleteGroup(group);
+  expect((await getPinnedItems()).sort((a, b) => a.index - b.index)).toEqual(
+    pins
+  );
+  expect(unpin).not.toHaveBeenCalled();
+  const targets = { channelIds: [channelId], groupIds: [groupId] };
+  expect(await workspaceTargetsExist(targets)).toBe(true);
+  expect(
+    await workspaceTargetsExist({
+      channelIds: [channelId, 'chat/~bus/missing'],
+      groupIds: [],
+    })
+  ).toBe(false);
+
+  remove.mockResolvedValueOnce(undefined);
+  await deleteGroup(group);
+  expect(await getPinnedItems()).toEqual([other]);
+  expect(unpin).toHaveBeenCalledWith(channelId);
+  expect(unpin).toHaveBeenCalledWith(groupId);
+  expect(await workspaceTargetsExist(targets)).toBe(false);
 });
 
 test('a failed revocation keeps the invite and a later revoke cannot remove a joined member', async () => {

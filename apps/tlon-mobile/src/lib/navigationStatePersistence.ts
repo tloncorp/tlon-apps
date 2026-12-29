@@ -1,3 +1,4 @@
+import { isGroupChannelId } from '@tloncorp/api';
 import type * as db from '@tloncorp/shared/db';
 
 /**
@@ -174,6 +175,32 @@ export function getFocusedTopLevelTab(state: unknown): string | null {
   }
   const tabs = root.state;
   return tabs?.routes?.[tabs.index ?? 0]?.name ?? null;
+}
+
+// Activity can open a thread directly, and Back can reveal a channel below
+// the current screen. Check the targets on the stack, including nested routes.
+export async function canRestoreWorkspaces(
+  state: unknown,
+  targetsExist: (targets: {
+    channelIds: string[];
+    groupIds: string[];
+  }) => Promise<boolean>
+): Promise<boolean> {
+  const channels = new Set<string>();
+  const groups = new Set<string>();
+  const routes = [...((state as StateSnapshot).routes ?? [])];
+  for (const route of routes) {
+    if (route.state?.routes) routes.push(...route.state.routes);
+    const { channelId, groupId, chatType, chatId } = route.params ?? {};
+    if (route.name === 'Channel' && typeof channelId !== 'string') return false;
+    const channel = chatType === 'channel' ? chatId : channelId;
+    const group = chatType === 'group' ? chatId : groupId;
+    if (typeof channel === 'string' && isGroupChannelId(channel))
+      channels.add(channel);
+    if (typeof group === 'string' && group) groups.add(group);
+  }
+  if (!channels.size && !groups.size) return true;
+  return targetsExist({ channelIds: [...channels], groupIds: [...groups] });
 }
 
 /**
