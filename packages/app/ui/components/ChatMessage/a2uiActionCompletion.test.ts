@@ -13,6 +13,7 @@ function post(overrides: Partial<db.Post>): db.Post {
   return {
     id: overrides.id ?? 'post',
     authorId: overrides.authorId ?? '~agent',
+    blob: '[]',
     ...overrides,
   } as db.Post;
 }
@@ -63,6 +64,19 @@ describe('getA2UIActionCompletions', () => {
       { sentMessageText: undefined },
       { sentMessageText: undefined },
     ]);
+  });
+
+  it('leaves posts that carry no card as they are when the owner sends', () => {
+    const posts = [
+      post({ id: 'surface' }),
+      post({ id: 'plain', blob: null }),
+      post({ id: 'choice', authorId: ownerId, textContent: 'Research' }),
+    ];
+    const before = getA2UIActionCompletions(posts.slice(0, 2), ownerId);
+    const after = getA2UIActionCompletions(posts, ownerId);
+
+    expect(after[0]).toEqual({ sentMessageText: 'Research' });
+    expect(after[1]).toBe(before[1]);
   });
 
   it('handles the newest-first order used by bottom-anchored chats', () => {

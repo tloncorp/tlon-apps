@@ -1,7 +1,7 @@
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { useWorkspaceLineClock } from '../../../hooks/useWorkspaceLineClock';
 import { useCurrentUserId } from '../../contexts/appDataContext';
@@ -12,26 +12,38 @@ import { isVisibleChannelPost } from './postVisibility';
 type Row = logic.WorkspaceActivityRow;
 
 /**
+ * How long a chat waits for its activity rows before it shows without them. A
+ * note change may have to be looked up on the ship.
+ */
+const MAX_WAIT_MS = 300;
+
+/**
  * The activity rows a workspace's main chat shows for what happened in its
  * other channels, its Buckets and Notes channels included, placed among the
  * `posts` the chat shows: before a post, or after the newest. Other chats get
- * none.
+ * none. `isPending` while the chat should wait for them, since rows that came
+ * in after it was shown would move its messages.
  */
 export function useWorkspaceActivityLines(
   channel: db.Channel,
   posts: db.Post[] | null | undefined,
   { hasOlderPosts }: { hasOlderPosts?: boolean } = {}
-): PlacedActivity | undefined {
-  const { data: group } = store.useGroup({ id: channel.groupId ?? '' });
+): { activity: PlacedActivity | undefined; isPending: boolean } {
+  const groupQuery = store.useGroup({ id: channel.groupId ?? '' });
+  const group = groupQuery.data;
   const currentUserId = useCurrentUserId();
   const mainChat = useProjectMainChat(group);
   const isMainChat = !!mainChat && mainChat.id === channel.id;
-  const postRows = store.useWorkspaceActivity(
-    isMainChat ? channel.groupId : null
-  );
-  const itemRows = store.useWorkspaceItemActivity(
-    isMainChat ? channel.groupId : null
-  );
+  const { data: postRows, isPending: arePostRowsPending } =
+    store.useWorkspaceActivity(isMainChat ? channel.groupId : null);
+  const { data: itemRows, isPending: areItemRowsPending } =
+    store.useWorkspaceItemActivity(isMainChat ? channel.groupId : null);
+  const hasWaited = useHasWaited(channel.id);
+  const isPending =
+    !hasWaited &&
+    (isMainChat
+      ? arePostRowsPending || areItemRowsPending
+      : !!channel.groupId && groupQuery.isPending);
   const rows = useMemo(
     () => (itemRows.length ? [...postRows, ...itemRows] : postRows),
     [itemRows, postRows]
@@ -56,7 +68,7 @@ export function useWorkspaceActivityLines(
     [group?.channels]
   );
 
-  return useMemo(() => {
+  const activity = useMemo(() => {
     if (!lines.length || !posts) {
       return undefined;
     }
@@ -102,6 +114,17 @@ export function useWorkspaceActivityLines(
     lines,
     posts,
   ]);
+  return { activity, isPending };
+}
+
+/** Whether `MAX_WAIT_MS` has passed since the chat with this id was opened. */
+function useHasWaited(channelId: string) {
+  const [waitedFor, setWaitedFor] = useState<string | null>(null);
+  useEffect(() => {
+    const timeout = setTimeout(() => setWaitedFor(channelId), MAX_WAIT_MS);
+    return () => clearTimeout(timeout);
+  }, [channelId]);
+  return waitedFor === channelId;
 }
 
 /**

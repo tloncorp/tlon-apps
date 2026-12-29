@@ -9,14 +9,17 @@ import { PostList as PostListFlatList } from './PostListFlatList';
 import { getPostListScopeKey } from './postListInitialization';
 import {
   PostListComponent,
-  type ConversationRow,
   getPostListKey,
   usePostListBottomCallbacks,
 } from './shared';
+import { WebScrollPosition } from './webScrollPosition';
 
-const FORCE_MANUAL_SCROLL_ANCHORING: boolean = false;
 const isWithinAnchorDistance = (distance: number) => distance < 100;
 const IS_FIREFOX = navigator.userAgent.includes('Firefox');
+// https://caniuse.com/css-overflow-anchor
+const ANCHORS_SCROLLING = CSS.supports('overflow-anchor', 'auto');
+// No scroll event for this long means the list has stopped.
+const SCROLL_END_MS = 150;
 // Keep the ChatMessageActions trigger from changing scroll height on hover.
 const rowStyle = { contain: 'layout' };
 
@@ -69,85 +72,49 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
     const scrollerContentContainerRef = useRef<HTMLDivElement>(null);
 
     const orderedData = orderedRows;
+    // See `WebScrollPosition`.
+    const laysOutFromEnd = anchorToEnd && !ANCHORS_SCROLLING;
+
+    const hasInFlightPost = React.useMemo(
+      () =>
+        orderedData.some(
+          (x) =>
+            x.kind === 'post' &&
+            (x.post.deliveryStatus === 'pending' ||
+              x.post.deliveryStatus === 'enqueued')
+        ),
+      [orderedData]
+    );
+    const position = useWebScrollPosition({
+      scrollerRef,
+      contentRef: scrollerContentContainerRef,
+      anchorToEnd,
+      // - If we don't have all the newest posts, we want to wait to autoscroll
+      //   to the newer messages until we've loaded everything - otherwise, we'll
+      //   scroll on each page that comes in, which is jarring.
+      // - However, we opt out of this behavior if the user sends a message
+      //   before load is completed: we definitely want to show and scroll to any
+      //   newly-sent message, regardless of channel load state. (If this case is
+      //   triggered during a long "catch up" load, we'll autoscroll on each page
+      //   load until the channel is fully loaded. It'd be better to only scroll
+      //   to the sent message once, but I don't see a robust way of doing that.)
+      followsEdge: !hasNewerPosts || hasInFlightPost,
+    });
 
     useScrollToAnchorOnMount({
       anchor,
       scrollerRef,
-      anchorToEnd,
+      position,
       onScrollCompleted: onInitialScrollCompleted,
       onScrollPending: onInitialScrollPending,
       contentKey: `${orderedData.length}:${orderedData[0] ? getPostListKey(orderedData[0]) : ''}:${orderedData.length ? getPostListKey(orderedData[orderedData.length - 1]) : ''}`,
       initializationKey: getPostListScopeKey(channel.id, anchor),
     });
 
-    useManualScrollAnchoring({
-      scrollerRef,
-      scrollerContentContainerRef,
-      scrollerContentsKey: orderedData,
-      needsAnchoring: React.useCallback(
-        (
-          prev: typeof orderedData,
-          next: typeof orderedData,
-          scrollTop: number
-        ) => {
-          // https://caniuse.com/css-overflow-anchor
-          const supportsScrollAnchoring = FORCE_MANUAL_SCROLL_ANCHORING
-            ? false
-            : CSS.supports('overflow-anchor', 'auto');
-
-          if (supportsScrollAnchoring) {
-            // If the browser natively implements scroll anchoring, use that
-            // implementation whenever possible. The case that browser-based
-            // scroll anchoring doesn't cover is when the user is already scrolled
-            // all the way to the top and more content loads in at the top (e.g.
-            // backfilling): in this case, we need to manually anchor the scroll.
-            return (
-              scrollTop === 0 &&
-              (prev[0] ? getPostListKey(prev[0]) : null) !==
-                (next[0] ? getPostListKey(next[0]) : null)
-            );
-          } else {
-            // If native scroll anchoring isn't available, manually anchor
-            // scroll every time the scroll height changes.
-            //
-            // We still only want to change scroll position when content above
-            // the viewport changed (pushing content down) - we avoid jumping
-            // in other cases by referencing a visible "anchor item", using the
-            // below `getAnchorItem`.
-            return true;
-          }
-        },
-        []
-      ),
-
-      getAnchorItem: React.useCallback(() => {
-        const scroller = scrollerRef.current!;
-        const container =
-          scrollerContentContainerRef.current!.firstElementChild!;
-        const rows = container.children;
-        // Rows are rendered in visual order. Find the row crossing the top
-        // without scanning the entire loaded history on every scroll.
-        let low = 0;
-        let high = rows.length;
-        const top = scroller.getBoundingClientRect().top;
-        while (low < high) {
-          const middle = (low + high) >>> 1;
-          if (rows[middle].getBoundingClientRect().bottom <= top) {
-            low = middle + 1;
-          } else {
-            high = middle;
-          }
-        }
-        const item = rows[low] as HTMLElement | undefined;
-        return item?.dataset.postid
-          ? { key: item.dataset.postid, offset: item.offsetTop }
-          : null;
-      }, []),
-    });
-
     const scrollHeight = useContentHeight(scrollerContentContainerRef.current);
     useBoundaryCallbacks({
       element: scrollerRef.current,
+      laysOutFromEnd,
       onEndReached,
       onEndReachedThreshold,
       onStartReached,
@@ -163,6 +130,7 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
           ? isWithinAnchorDistance
           : withinViewportRatioOfBoundary(onScrolledToBottomThreshold),
         side: 'bottom',
+        laysOutFromEnd,
       }
     );
     usePostListBottomCallbacks(insideScrolledToBottomBoundary, {
@@ -170,59 +138,21 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
       onScrolledAwayFromBottom,
     });
 
-    const viewportHeight = useContentHeight(scrollerRef.current);
-
-    const hasInFlightPost = React.useMemo(
-      () =>
-        orderedData.some(
-          (x) =>
-            x.kind === 'post' &&
-            (x.post.deliveryStatus === 'pending' ||
-              x.post.deliveryStatus === 'enqueued')
-        ),
-      [orderedData]
-    );
-    useStickToAnchorEdge({
-      scrollHeight,
-      orderedData,
-      // HACK: When the viewport shrinks in height, the browser prioritizes
-      // anchoring the content at the top of the viewport - so the content at
-      // the bottom of the viewport gets hidden "under the fold." To avoid
-      // this, we want to trigger "stick-to-anchor-edge" when the viewport
-      // height changes. This works for Chrome and Safari.
-      //
-      // Firefox triggers a mysterious scroll on the next keypress after
-      // the viewport height changes, which causes the scroll to unstick from
-      // bottom - not great!
-      // On Firefox, if we just avoid sticking to bottom while viewport is
-      // resizing, we keep stuck to the bottom _after_ the send (although the
-      // chat gets hidden during drafting), which is better than unsticking.
-      viewportHeight: IS_FIREFOX ? undefined : viewportHeight,
-      scrollerRef,
-      anchorToEnd,
-      // - If we don't have all the newest posts, we want to wait to autoscroll
-      //   to the newer messages until we've loaded everything - otherwise, we'll
-      //   scroll on each page that comes in, which is jarring.
-      // - However, we opt out of this behavior if the user sends a message
-      //   before load is completed: we definitely want to show and scroll to any
-      //   newly-sent message, regardless of channel load state. (If this case is
-      //   triggered during a long "catch up" load, we'll autoscroll on each page
-      //   load until the channel is fully loaded. It'd be better to only scroll
-      //   to the sent message once, but I don't see a robust way of doing that.)
-      disable: hasNewerPosts && !hasInFlightPost,
-    });
-
     React.useImperativeHandle(forwardedRef, () => ({
       scrollToStart: ({ animated = true }) => {
         if (scrollerRef.current) {
+          position.current?.letGo();
           scrollerRef.current.scrollTo({
-            top: 0,
+            top: laysOutFromEnd ? -scrollerRef.current.scrollHeight : 0,
             behavior: animated ? 'smooth' : 'instant',
           });
         }
       },
       scrollToEnd: ({ animated = true }) => {
-        if (scrollerRef.current) {
+        if (anchorToEnd) {
+          position.current?.followEdge({ animated });
+        } else if (scrollerRef.current) {
+          position.current?.letGo();
           scrollerRef.current.scrollTo({
             top: scrollerRef.current.scrollHeight,
             behavior: animated ? 'smooth' : 'instant',
@@ -234,6 +164,7 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
           `[data-postid="${postId}"]`
         ) as HTMLElement | null;
         if (element) {
+          position.current?.letGo();
           element.scrollIntoView({
             block: 'center',
             behavior: animated ? 'smooth' : 'instant',
@@ -263,7 +194,9 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
           style={{
             flex: 1,
             overflowY: scrollEnabled ? 'auto' : 'hidden',
-            overflowAnchor: FORCE_MANUAL_SCROLL_ANCHORING ? 'none' : undefined,
+            ...(laysOutFromEnd
+              ? { display: 'flex', flexDirection: 'column-reverse' }
+              : null),
           }}
         >
           <div
@@ -271,6 +204,7 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
             style={{
               display: 'flex',
               minHeight: '100%',
+              flexShrink: 0,
               flexDirection: 'column',
               alignItems: 'stretch',
               justifyContent: anchorToEnd ? 'flex-end' : 'flex-start',
@@ -293,24 +227,15 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
 );
 PostListSingleColumn.displayName = 'PostListSingleColumn';
 
-function isElementScrolledNearTop(
+function distanceFromBoundary(
   element: HTMLElement,
-  isNearBoundary: (distance: number, viewportHeight: number) => boolean
-): boolean {
-  const distanceFromTop = element.scrollTop;
-  const viewportHeight = element.clientHeight;
-  const isNearTop = isNearBoundary(distanceFromTop, viewportHeight);
-  return isNearTop;
-}
-function isElementScrolledNearBottom(
-  element: HTMLElement,
-  isNearBoundary: (distance: number, viewportHeight: number) => boolean
-): boolean {
-  const distanceFromBottom =
-    element.scrollHeight - (element.scrollTop + element.clientHeight);
-  const viewportHeight = element.clientHeight;
-  const isNearBottom = isNearBoundary(distanceFromBottom, viewportHeight);
-  return isNearBottom;
+  side: 'top' | 'bottom',
+  laysOutFromEnd: boolean
+) {
+  const { scrollTop } = element;
+  const scrollable = element.scrollHeight - element.clientHeight;
+  const fromTop = laysOutFromEnd ? scrollable + scrollTop : scrollTop;
+  return side === 'top' ? fromTop : scrollable - fromTop;
 }
 
 /**
@@ -349,19 +274,22 @@ function useScrollBoundary(
   {
     isNearBoundary,
     side,
+    laysOutFromEnd,
   }: {
     isNearBoundary: (distance: number, viewportHeight: number) => boolean;
     side: 'top' | 'bottom';
+    laysOutFromEnd: boolean;
   }
 ) {
   const checkInsideBoundary = React.useCallback(() => {
     if (element == null) {
       return null;
     }
-    const check =
-      side === 'top' ? isElementScrolledNearTop : isElementScrolledNearBottom;
-    return check(element, isNearBoundary);
-  }, [element, side, isNearBoundary]);
+    return isNearBoundary(
+      distanceFromBoundary(element, side, laysOutFromEnd),
+      element.clientHeight
+    );
+  }, [element, side, isNearBoundary, laysOutFromEnd]);
 
   const [insideBoundary, setInsideBoundary] = React.useState(
     () => checkInsideBoundary() ?? false
@@ -382,218 +310,69 @@ function useScrollBoundary(
   return [insideBoundary, checkInsideBoundary] as const;
 }
 
-class ManualScrollAnchorCoordinator<ContentKey, ItemKey> {
-  private resizeObserver: ResizeObserver | null = null;
-
-  /**
-   * Value of content key when scroll offset was last applied.
-   * Since `null` could be a valid `ContentKey` value, use an ad-hoc box type - null is empty.
-   */
-  private previousKey: [ContentKey] | null = null;
-  private currentKey: [ContentKey] | null = null;
-
-  private anchorItem: { offset: number; key: ItemKey } | null = null;
-
-  constructor(
-    public scroller: HTMLElement,
-    public contentContainer: HTMLElement,
-    public checkNeedsAnchor: (
-      prevKey: ContentKey,
-      nextKey: ContentKey,
-      /** Scroll offset of anchoring scroll element */
-      scrollTop: number
-    ) => boolean,
-
-    /** Return info about a list item that should maintain its visible position
-     * in case of a scroll height change (ideally the currently "most visible" item). */
-    public getAnchorItem: () => {
-      /** How far from the top of the scroll (i.e. `offsetTop`) is this item? */
-      offset: number;
-      key: ItemKey;
-    } | null,
-    public getItemOffsetAtKey: (key: ItemKey) => number | null
-  ) {}
-
-  setContentKey(contentKey: ContentKey) {
-    this.currentKey = [contentKey];
-  }
-
-  install() {
-    if (this.contentContainer == null) {
-      return;
-    }
-
-    const resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.target === this.contentContainer) {
-          this.checkAndApplyScrollOffset();
-        }
-      }
-    });
-    resizeObserver.observe(this.contentContainer);
-
-    this.resizeObserver = resizeObserver;
-
-    this.updateAnchorItem();
-    this.scroller.addEventListener('scroll', this.updateAnchorItem, {
-      passive: true,
-    });
-  }
-
-  uninstall() {
-    if (this.resizeObserver) {
-      this.resizeObserver.disconnect();
-      this.resizeObserver = null;
-    }
-    this.scroller.removeEventListener('scroll', this.updateAnchorItem);
-    this.previousKey = null;
-  }
-
-  private updateAnchorItem = () => {
-    this.anchorItem = this.getAnchorItem();
-  };
-
-  private checkAndApplyScrollOffset() {
-    const previousKey = this.previousKey;
-    const currentKey = this.currentKey;
-    this.previousKey = currentKey;
-
-    if (
-      previousKey == null ||
-      currentKey == null ||
-      this.scroller == null ||
-      this.checkNeedsAnchor == null
-    ) {
-      return;
-    }
-
-    const needsAnchor = this.checkNeedsAnchor(
-      previousKey[0],
-      currentKey[0],
-      this.scroller.scrollTop
-    );
-
-    if (needsAnchor) {
-      // To determine the scroll offset to apply, we'll find the change in
-      // position of the `anchorItem` that we recorded on the last pass of
-      // `checkAndApplyScrollOffset`. Scrolling by that amount should make
-      // `anchorItem` maintain its position w.r.t. the viewport.
-      const prevAnchorItem = this.anchorItem;
-
-      if (prevAnchorItem != null) {
-        // y-position of the previously-stored anchor item
-        const prevAnchorCurrentOffset = this.getItemOffsetAtKey(
-          prevAnchorItem.key
-        );
-        if (prevAnchorCurrentOffset != null) {
-          const scrollHeightChange =
-            prevAnchorCurrentOffset - prevAnchorItem.offset;
-
-          this.scroller.scrollBy({
-            top: scrollHeightChange,
-            behavior: 'instant',
-          });
-        }
-      }
-    }
-
-    // Store info about an anchor item that we'll use on next manual anchor.
-    this.updateAnchorItem();
-  }
-}
-
-function useManualScrollAnchoring<Data>({
+/** Gives the scroller its one owner; see `WebScrollPosition`. */
+function useWebScrollPosition({
   scrollerRef,
-  scrollerContentContainerRef,
-  scrollerContentsKey,
-  needsAnchoring: checkNeedsAnchor,
-  getAnchorItem,
-}: {
-  scrollerRef: React.RefObject<HTMLDivElement | null>;
-  scrollerContentContainerRef: React.RefObject<HTMLDivElement | null>;
-  /** This value must change when the scroll height of the scroller changes */
-  scrollerContentsKey: Data;
-  needsAnchoring: (
-    prevKey: Data,
-    nextKey: Data,
-    /** Scroll offset of anchoring scroll element */
-    scrollTop: number
-  ) => boolean;
-  /** See `ManualScrollAnchorCoordinator.getAnchorItem` */
-  getAnchorItem: () => { offset: number; key: string } | null;
-}) {
-  const coordinator = useRef(
-    new ManualScrollAnchorCoordinator(
-      scrollerRef.current!,
-      scrollerContentContainerRef.current!,
-      checkNeedsAnchor,
-      getAnchorItem,
-      (key) => {
-        const item = scrollerContentContainerRef.current!.querySelector(
-          `[data-postid="${key}"]`
-        );
-        if (!(item instanceof HTMLElement)) {
-          return null;
-        }
-        return item.offsetTop;
-      }
-    )
-  );
-
-  useEffect(() => {
-    const coord = coordinator.current;
-    coord.scroller = scrollerRef.current!;
-    coord.contentContainer = scrollerContentContainerRef.current!;
-    coord.install();
-    return () => coord.uninstall();
-  }, [scrollerContentContainerRef, scrollerRef]);
-
-  coordinator.current?.setContentKey(scrollerContentsKey);
-}
-
-function useStickToAnchorEdge({
+  contentRef,
   anchorToEnd,
-  scrollHeight,
-  viewportHeight,
-  orderedData,
-  scrollerRef,
-  disable,
+  followsEdge,
 }: {
-  anchorToEnd: boolean;
-  scrollHeight: number;
-  viewportHeight?: number;
-  orderedData: ConversationRow[];
   scrollerRef: React.RefObject<HTMLDivElement | null>;
-  disable: boolean;
+  contentRef: React.RefObject<HTMLDivElement | null>;
+  anchorToEnd: boolean;
+  followsEdge: boolean;
 }) {
-  const shouldStickToAnchorRef = useRef(false);
-
-  const [isAtAnchor] = useScrollBoundary(scrollerRef.current, {
-    isNearBoundary: isWithinAnchorDistance,
-    side: anchorToEnd ? 'bottom' : 'top',
-  });
-
-  // Use useLayoutEffect (not useEffect) so the sticky flag is updated
-  // synchronously before the scroll-to-bottom layoutEffect reads it.
-  // With useEffect, the flag could be set to false between renders during
-  // a message burst, causing the scroll to stop tracking.
-  useLayoutEffect(() => {
-    shouldStickToAnchorRef.current = !disable && isAtAnchor;
-  }, [isAtAnchor, disable]);
+  const positionRef = useRef<WebScrollPosition | null>(null);
 
   useLayoutEffect(() => {
     const scroller = scrollerRef.current;
-    if (!shouldStickToAnchorRef.current || scroller == null) {
-      return;
-    }
-    scroller.scrollTo({ top: anchorToEnd ? scroller.scrollHeight : 0 });
-  }, [anchorToEnd, scrollerRef, scrollHeight, viewportHeight, orderedData]);
+    const content = contentRef.current;
+    if (!scroller || !content) return;
+    const position = new WebScrollPosition(
+      scroller,
+      content,
+      () => content.firstElementChild?.children ?? [],
+      {
+        anchorsScrolling: ANCHORS_SCROLLING,
+        // Firefox triggers a mysterious scroll on the next keypress after the
+        // list's height changes with the composer's, which would unstick it
+        // from the bottom. Leaving it alone hides the end of the chat while
+        // drafting, but keeps to the bottom after the send.
+        ignoresFrameResize: IS_FIREFOX,
+      }
+    );
+    positionRef.current = position;
+    let end: ReturnType<typeof setTimeout> | undefined;
+    const onScroll = () => {
+      position.onScroll();
+      clearTimeout(end);
+      end = setTimeout(() => position.onScrollEnd(), SCROLL_END_MS);
+    };
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    const observer = new ResizeObserver(() => position.onResize());
+    observer.observe(scroller);
+    observer.observe(content);
+    return () => {
+      observer.disconnect();
+      clearTimeout(end);
+      scroller.removeEventListener('scroll', onScroll);
+      positionRef.current = null;
+    };
+  }, [scrollerRef, contentRef]);
+
+  useLayoutEffect(() => {
+    if (!positionRef.current) return;
+    positionRef.current.edge = anchorToEnd ? 'end' : 'start';
+    positionRef.current.followsEdge = followsEdge;
+  }, [anchorToEnd, followsEdge]);
+
+  return positionRef;
 }
 
 function useScrollToAnchorOnMount({
   anchor,
   scrollerRef,
-  anchorToEnd,
+  position,
   onScrollCompleted,
   onScrollPending,
   contentKey,
@@ -601,7 +380,7 @@ function useScrollToAnchorOnMount({
 }: {
   anchor: ScrollAnchor | null | undefined;
   scrollerRef: React.RefObject<HTMLDivElement | null>;
-  anchorToEnd: boolean;
+  position: React.RefObject<WebScrollPosition | null>;
   onScrollCompleted?: () => void;
   onScrollPending?: () => void;
   contentKey: string | number;
@@ -672,9 +451,7 @@ function useScrollToAnchorOnMount({
     if (!scroller) return;
 
     if (!anchor) {
-      if (anchorToEnd) {
-        scroller.scrollTo({ top: scroller.scrollHeight });
-      }
+      position.current?.followEdge();
       needsInitialScrollRef.current = false;
       onScrollCompleted?.();
       return;
@@ -685,12 +462,13 @@ function useScrollToAnchorOnMount({
     );
     if (anchorElement) {
       anchorElement.scrollIntoView({ block: 'center', behavior: 'instant' });
+      position.current?.holdRow(anchorElement);
       needsInitialScrollRef.current = false;
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
       onScrollCompleted?.();
     }
     // else: element not in DOM yet — do nothing, wait for next contentKey change
-  }, [scrollerRef, anchor, anchorToEnd, onScrollCompleted, contentKey]);
+  }, [scrollerRef, position, anchor, onScrollCompleted, contentKey]);
 }
 
 // Pass this to useDeduplicateInvocationBy().resetDeduplicateInvocation() to
@@ -707,6 +485,7 @@ const KEY_TO_PASSTHROUGH_NEXT_INVOCATION = Symbol();
  */
 function useBoundaryCallbacks({
   element,
+  laysOutFromEnd,
   onEndReached,
   onEndReachedThreshold,
   onStartReached,
@@ -714,6 +493,7 @@ function useBoundaryCallbacks({
   scrollerContentKey,
 }: {
   element: HTMLElement | null;
+  laysOutFromEnd: boolean;
   onEndReached?: () => void;
   onEndReachedThreshold: number;
   onStartReached?: () => void;
@@ -734,6 +514,7 @@ function useBoundaryCallbacks({
   const [reachedStart, getReachedStart] = useScrollBoundary(element, {
     isNearBoundary: withinViewportRatioOfBoundary(onStartReachedThreshold),
     side: 'top',
+    laysOutFromEnd,
   });
   useEffect(() => {
     if (canLoadStart && getReachedStart()) {
@@ -774,6 +555,7 @@ function useBoundaryCallbacks({
   const [reachedEnd, getReachedEnd] = useScrollBoundary(element, {
     isNearBoundary: withinViewportRatioOfBoundary(onEndReachedThreshold),
     side: 'bottom',
+    laysOutFromEnd,
   });
   useEffect(() => {
     if (canLoadEnd && getReachedEnd()) {

@@ -2,6 +2,8 @@ import * as db from '@tloncorp/shared/db';
 import { findPostBlobEntry } from '@tloncorp/shared/logic';
 import type { A2UIActionCompletion } from '../../contexts/componentsKits';
 
+const NO_COMPLETION: A2UIActionCompletion = {};
+
 /**
  * Compute the same suffix completion for every chronological post in one
  * reverse pass. The scroller previously sliced and rescanned the remainder of
@@ -19,11 +21,11 @@ export function getA2UIActionCompletions(
   const end = newestFirst ? posts.length : -1;
   const step = newestFirst ? 1 : -1;
   for (let index = start; index !== end; index += step) {
-    completions[index] = {
-      sentMessageText,
-    };
-
     const candidate = posts[index];
+    // Cards travel in the blob. Giving a completion to a post without one
+    // would redraw every message since the owner's last on each send.
+    completions[index] = candidate.blob ? { sentMessageText } : NO_COMPLETION;
+
     if (
       candidate.authorId !== currentUserId ||
       candidate.isDeleted ||

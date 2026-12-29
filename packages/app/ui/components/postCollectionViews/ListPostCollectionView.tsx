@@ -60,9 +60,10 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
       ? renderOrderedPosts?.[renderOrderedPosts.length - 1]
       : renderOrderedPosts?.[0];
     const latestPostId = latestPost?.id;
-    const activityLines = useWorkspaceActivityLines(ctx.channel, ctx.posts, {
-      hasOlderPosts: ctx.hasOlderPosts,
-    });
+    const { activity: activityLines, isPending: isActivityPending } =
+      useWorkspaceActivityLines(ctx.channel, ctx.posts, {
+        hasOlderPosts: ctx.hasOlderPosts,
+      });
     // Lines newer than every loaded post only belong at the bottom once the
     // newest page is loaded; otherwise they would sit inside older history.
     const activity = useMemo(
@@ -211,7 +212,7 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
         renderItem={ctx.LegacyPostView}
         renderEmptyComponent={renderEmptyComponent}
         anchor={scrollerAnchor}
-        posts={renderOrderedPosts}
+        posts={isActivityPending ? null : renderOrderedPosts}
         hasNewerPosts={ctx.hasNewerPosts}
         hasOlderPosts={ctx.hasOlderPosts}
         editingPost={ctx.editingPost}
