@@ -2,7 +2,9 @@ import Foundation
 
 extension HTTPCookieStorage {
     @objc func forwardChanges(to otherCookieStorage: HTTPCookieStorage) {
-        let lock = NSLock()
+        // Cookies change on any thread. Forward on one queue, reading them again each
+        // time, so that an older cookie is never written over a newer one.
+        let queue = DispatchQueue(label: "io.tlon.cookie-forwarding")
         var forwarded = Set<HTTPCookie>()
 
         // Setting a cookie on the other storage posts this same notification, so
@@ -12,16 +14,13 @@ extension HTTPCookieStorage {
         let forward = { [weak self] in
             guard let self else { return }
             let current = Set(cookies ?? [])
-            let changed = lock.withLock {
-                defer { forwarded = current }
-                return current.subtracting(forwarded)
-            }
-            changed.forEach(otherCookieStorage.setCookie)
+            current.subtracting(forwarded).forEach(otherCookieStorage.setCookie)
+            forwarded = current
         }
 
-        forward()
         NotificationCenter.default.addObserver(forName: .NSHTTPCookieManagerCookiesChanged, object: nil, queue: nil) { _ in
-            forward()
+            queue.async { forward() }
         }
+        queue.async { forward() }
     }
 }
