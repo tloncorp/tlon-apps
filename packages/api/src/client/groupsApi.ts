@@ -1164,6 +1164,7 @@ export type GroupChannelLeave = {
 
 export type GroupChannelDelete = {
   type: 'deleteChannel';
+  groupId: string;
   channelId: string;
 };
 
@@ -1185,11 +1186,13 @@ export type GroupNavSectionAdd = {
 
 export type GroupNavSectionDelete = {
   type: 'deleteNavSection';
+  groupId: string;
   navSectionId: string;
 };
 
 export type GroupNavSectionEdit = {
   type: 'editNavSection';
+  groupId: string;
   navSectionId: string;
   sectionId: string;
   clientMeta: db.ClientMeta;
@@ -1197,6 +1200,7 @@ export type GroupNavSectionEdit = {
 
 export type GroupNavSectionMove = {
   type: 'moveNavSection';
+  groupId: string;
   navSectionId: string;
   sectionId: string;
   index: number;
@@ -1718,7 +1722,7 @@ export const toGroupsUpdate = (
     }
 
     if ('del' in rChannel) {
-      return { type: 'deleteChannel', channelId };
+      return { type: 'deleteChannel', groupId, channelId };
     }
 
     if ('join' in rChannel) {
@@ -1772,12 +1776,13 @@ export const toGroupsUpdate = (
     }
 
     if ('del' in rSection) {
-      return { type: 'deleteNavSection', navSectionId };
+      return { type: 'deleteNavSection', groupId, navSectionId };
     }
 
     if ('edit' in rSection) {
       return {
         type: 'editNavSection',
+        groupId,
         navSectionId,
         sectionId,
         clientMeta: toClientMeta(rSection.edit),
@@ -1787,6 +1792,7 @@ export const toGroupsUpdate = (
     if ('move' in rSection) {
       return {
         type: 'moveNavSection',
+        groupId,
         navSectionId,
         sectionId,
         index: rSection.move.idx,

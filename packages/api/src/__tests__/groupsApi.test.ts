@@ -180,6 +180,28 @@ describe('toGroupsUpdate role responses', () => {
   });
 });
 
+test('channel and section deletions identify the group whose snapshot changed', () => {
+  const nest = 'chat/~solfer-magfed/general';
+  expect(
+    toGroupsUpdate({
+      flag,
+      'r-group': { channel: { nest, 'r-channel': { del: null } } },
+    })
+  ).toEqual({ type: 'deleteChannel', groupId: flag, channelId: nest });
+  expect(
+    toGroupsUpdate({
+      flag,
+      'r-group': {
+        section: { 'section-id': 'sec-a', 'r-section': { del: null } },
+      },
+    })
+  ).toEqual({
+    type: 'deleteNavSection',
+    groupId: flag,
+    navSectionId: `${flag}-sec-a`,
+  });
+});
+
 describe('toGroupsUpdate section-order responses', () => {
   // groups-json.hoon's `++r-group` wraps every delta in `frond -.r-group`, and
   // the %section-order arm adds its own `frond 'section-order'`, so the list
