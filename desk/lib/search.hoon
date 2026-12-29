@@ -224,11 +224,14 @@
   ?~  cs  ''
   ?:  &((gte i.cs 128) (lth i.cs 192))  $(cs t.cs)
   (clip size (crip cs))
+::  $query-scope: a chat's identity is part of the immutable target
+::
++$  query-scope  $%(scope:v1:se [%chat =whom:v1:se])
 ::  +parse-scope: parse a scope cord once for O(1) hit pre-filtering
 ::
 ++  parse-scope
   |=  raw=@t
-  ^-  scope:v1:se
+  ^-  query-scope
   ?:  =('' raw)  [%all ~]
   =/  bk
     %+  rush  raw
@@ -241,17 +244,20 @@
   =/  grp
     (rush raw ;~(plug ;~(pfix sig fed:ag) ;~(pfix fas sym)))
   ?^  grp  [%group u.grp]
+  ?^  peer=(slaw %p raw)  [%chat %ship u.peer]
+  ?^  club=(slaw %uv raw)  [%chat %club u.club]
   [%bad ~]
 ::  +matches-scope: check whether an indexed doc falls within a parsed scope
 ::
 ++  matches-scope
-  |=  [sc=scope:v1:se m=meta:v1:se]
+  |=  [sc=query-scope m=meta:v1:se]
   ^-  ?
   ?-  -.sc
     %all      &
     %bad      |
     %group    ?^(group.m =(u.group.m group.sc) ?=(%channel -.target.m))
     %channel  &(?=(%channel -.target.m) =(nest.target.m nest.sc))
+    %chat     &(?=(%chat -.target.m) =(whom.target.m whom.sc))
     %note     &(?=(%note -.target.m) =(book.target.m book.sc))
   ==
 ::  +parent-of: the post or message a reply hangs off, if this is one
