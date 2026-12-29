@@ -7,8 +7,8 @@ import {
   PAGED_ROSTER_THRESHOLD,
   compareShips,
 } from '../../logic/rosterPagesSupport';
-import { getClientGeneration } from '../session';
 import { SyncCtx, syncQueue } from '../syncQueue';
+import { readLatestGroup } from './groupReads';
 
 export { compareShips };
 
@@ -111,71 +111,66 @@ export async function syncGroupMembersPage(
   },
   ctx?: SyncCtx
 ): Promise<api.GroupMembersPage> {
-  const generation = getClientGeneration();
-  // check before every write: the database follows the current client, so a
-  // page from the previous one would land in the wrong account, and a page
-  // its caller gave up on (the members screen closed) may predate a leave
-  // and rejoin
-  const abandoned = () =>
-    getClientGeneration() !== generation || !!ctx?.abortSignal?.aborted;
-  // only seats and roles stored before the fetch are reconciled, so the
-  // older page drops nothing a live event added while it was in flight
-  const snapshot = await snapshotRoster(groupId);
-  const page = await syncQueue.add('syncGroupMembersPage', ctx, () =>
-    api.getGroupMembersPage({ groupId, limit, after, roleId })
-  );
-  if (abandoned()) return page;
-  await batchEffects('syncGroupMembersPage', async (ctx) => {
-    const members = await fitToLiveChanges(
-      groupId,
-      snapshot,
-      page.members,
-      ctx
+  return readLatestGroup(groupId, ctx, 'page', async (stale) => {
+    // only seats and roles stored before the fetch are reconciled, so the
+    // older page drops nothing a live event added while it was in flight
+    const snapshot = await snapshotRoster(groupId);
+    const page = await syncQueue.add('syncGroupMembersPage', ctx, () =>
+      api.getGroupMembersPage({ groupId, limit, after, roleId })
     );
-    if (abandoned()) return;
-    await db.insertGroupMembersPage({ groupId, members }, ctx);
-    const onPage = new Set(page.members.map((member) => member.contactId));
-    if (roleId) {
-      // a role page holds every holder of the role in its range, so a holder
-      // stored before the fetch that it lacks has lost the role (one granted
-      // since is newer than the page). It says nothing about seats.
-      const lostRole = [...snapshot.roles]
-        .filter(
-          ([contactId, roleIds]) =>
-            roleIds.has(roleId) &&
-            !onPage.has(contactId) &&
-            isInPage(contactId, after, page.next)
-        )
-        .map(([contactId]) => contactId);
-      if (abandoned()) return;
-      if (lostRole.length) {
-        await db.removeChatMembersFromRoles(
-          { groupId, contactIds: lostRole, roleIds: [roleId] },
+    if (stale()) return page;
+    await batchEffects('syncGroupMembersPage', async (ctx) => {
+      const members = await fitToLiveChanges(
+        groupId,
+        snapshot,
+        page.members,
+        ctx
+      );
+      if (stale()) return;
+      await db.insertGroupMembersPage({ groupId, members }, ctx);
+      const onPage = new Set(page.members.map((member) => member.contactId));
+      if (roleId) {
+        // a role page holds every holder of the role in its range, so a holder
+        // stored before the fetch that it lacks has lost the role (one granted
+        // since is newer than the page). It says nothing about seats.
+        const lostRole = [...snapshot.roles]
+          .filter(
+            ([contactId, roleIds]) =>
+              roleIds.has(roleId) &&
+              !onPage.has(contactId) &&
+              isInPage(contactId, after, page.next)
+          )
+          .map(([contactId]) => contactId);
+        if (stale()) return;
+        if (lostRole.length) {
+          await db.removeChatMembersFromRoles(
+            { groupId, contactIds: lostRole, roleIds: [roleId] },
+            ctx
+          );
+        }
+        return;
+      }
+      // a page that has a next one ends at it; the last runs to the end
+      const departed = snapshot.seats.filter(
+        (contactId) =>
+          !onPage.has(contactId) && isInPage(contactId, after, page.next)
+      );
+      if (stale()) return;
+      if (departed.length) {
+        await db.removeChatMembers(
+          { chatId: groupId, contactIds: departed },
           ctx
         );
       }
-      return;
-    }
-    // a page that has a next one ends at it; the last runs to the end
-    const departed = snapshot.seats.filter(
-      (contactId) =>
-        !onPage.has(contactId) && isInPage(contactId, after, page.next)
-    );
-    if (abandoned()) return;
-    if (departed.length) {
-      await db.removeChatMembers(
-        { chatId: groupId, contactIds: departed },
-        ctx
-      );
-    }
-    // a live seat event that moved the count mid-fetch is newer than the
-    // page's total, which may predate it
-    const countNow =
-      (await db.getGroupSyncState({ groupId }, ctx))?.memberCount ?? null;
-    if (abandoned() || countNow !== snapshot.count) return;
-    await db.updateGroup({ id: groupId, memberCount: page.total }, ctx);
+      // a live seat event that moved the count mid-fetch is newer than the
+      // page's total, which may predate it
+      const countNow =
+        (await db.getGroupSyncState({ groupId }, ctx))?.memberCount ?? null;
+      if (stale() || countNow !== snapshot.count) return;
+      await db.updateGroup({ id: groupId, memberCount: page.total }, ctx);
+    });
+    return page;
   });
-  return page;
 }
 
 function rolesByMember(rows: { contactId: string; roleId: string }[]) {

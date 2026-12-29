@@ -88,6 +88,7 @@ import {
   addToChannelPosts,
   hasNewPostListener,
 } from '../useChannelPosts/subscriptions';
+import { noteGroupUpdate } from './groupReads';
 import { logger } from './logger';
 import { syncContacts } from './syncContacts';
 import { syncGroup } from './syncGroup';
@@ -1458,6 +1459,7 @@ export async function handleGroupUpdate(
   ctx: QueryCtx
 ) {
   logger.log('received group update', update.type);
+  noteGroupUpdate(update);
   updateLastActivityTime();
 
   let channelNavSection: db.GroupNavSectionChannel | null | undefined;

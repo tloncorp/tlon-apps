@@ -4,15 +4,16 @@ import * as db from '../../db';
 import { batchEffects } from '../../db/query';
 import { getClientGeneration, getSession } from '../session';
 import { SyncCtx, SyncPriority, syncQueue } from '../syncQueue';
+import {
+  type GroupSyncOptions,
+  coalesceGroupSync,
+  readLatestGroup,
+} from './groupReads';
 import { logger } from './logger';
 import { fitToLiveChanges, isRosterPaged, snapshotRoster } from './rosterPages';
 import { updateLastActivityTime } from './updateLastActivityTime';
 
-// Keyed by client generation too: a previous account's sync of the same group
-// is abandoned once the client changes, so it mustn't swallow the new one.
-const groupSyncsInProgress = new Set<string>();
-
-// When each big group last synced light, by the same key. A light sync never
+// When each big group last synced light, by account and id. A light sync never
 // marks the roster complete, so syncedAt can't gate repeats of it.
 const lightSyncedAt = new Map<string, number>();
 
@@ -21,29 +22,18 @@ export async function syncGroup(
   ctx?: SyncCtx,
   // wholeRoster: callers that judge membership from the stored roster (role
   // management, bot settings) still get every seat of a big group
-  config?: { force?: boolean; wholeRoster?: boolean }
+  config?: GroupSyncOptions
 ) {
-  const generation = getClientGeneration();
-  const syncKey = `${generation}:${id}`;
-  // a whole sync in flight serves any caller, but a light one can't serve a
-  // caller that needs every seat
-  const wholeKey = `${syncKey}:whole`;
-  if (
-    groupSyncsInProgress.has(wholeKey) ||
-    (!config?.wholeRoster && groupSyncsInProgress.has(syncKey))
-  ) {
-    return;
-  }
-  const inProgressKey = config?.wholeRoster ? wholeKey : syncKey;
-  groupSyncsInProgress.add(inProgressKey);
-  try {
+  if (coalesceGroupSync(id, config)) return;
+  const syncKey = `${getClientGeneration()}:${id}`;
+  const sync = async (stale: () => boolean, refresh: boolean) => {
     const group = await db.getGroupSyncState({ groupId: id });
-    const session = getSession();
+    if (stale()) return;
+    const session = refresh || config?.force ? null : getSession();
     if (group && isRosterPaged(group) && !config?.wholeRoster) {
       if (
         session &&
-        (session.startTime ?? 0) < (lightSyncedAt.get(syncKey) ?? 0) &&
-        !config?.force
+        (session.startTime ?? 0) < (lightSyncedAt.get(syncKey) ?? 0)
       ) {
         return;
       }
@@ -53,10 +43,11 @@ export async function syncGroup(
       // sync or a live event can land while it is in flight, and this older
       // response must not undo either.
       const snapshot = await snapshotRoster(id);
+      if (stale()) return;
       const response = await syncQueue.add('syncGroup', ctx, () =>
         api.getGroupLight(id)
       );
-      if (getClientGeneration() !== generation) return;
+      if (stale()) return;
       await batchEffects('syncGroup', async (queryCtx) => {
         const members = await fitToLiveChanges(
           id,
@@ -67,7 +58,7 @@ export async function syncGroup(
         const countNow =
           (await db.getGroupSyncState({ groupId: id }, queryCtx))
             ?.memberCount ?? null;
-        if (getClientGeneration() !== generation) return;
+        if (stale()) return;
         await db.insertGroups(
           {
             groups: [
@@ -85,37 +76,28 @@ export async function syncGroup(
           queryCtx
         );
         // Each light seat carries all of its roles, just like a roster page.
-        if (getClientGeneration() !== generation) return;
+        if (stale()) return;
         await db.insertGroupMembersPage({ groupId: id, members }, queryCtx);
       });
-      if (getClientGeneration() !== generation) return;
+      if (stale()) return;
       lightSyncedAt.set(syncKey, Date.now());
       updateLastActivityTime();
       return;
     }
-    if (
-      group &&
-      session &&
-      (session.startTime ?? 0) < (group.syncedAt ?? 0) &&
-      !config?.force
-    ) {
+    if (group && session && (session.startTime ?? 0) < (group.syncedAt ?? 0)) {
       return;
     }
-    // If the account changed (logout, ship switch) since we started, this group
-    // belongs to the previous client: check before every write, since the
-    // database follows the current client.
-    const clientChanged = () => getClientGeneration() !== generation;
     // Only a whole roster fetch reconciles missing seats. Capture the
     // candidates before the request and leave optimistic invitations alone.
     const candidateIds = group
       ? await db.getGroupMemberIds({ groupId: id, seatedOnly: true })
       : [];
-    if (clientChanged()) return;
+    if (stale()) return;
     // The store runs inside the queued job, so a caller's retry also covers a
     // roster that didn't fully land, not only the fetch.
     await syncQueue.add('syncGroup', ctx, async () => {
       const response = await api.getGroup(id);
-      if (clientChanged()) return;
+      if (stale()) return;
       await batchEffects('syncGroup', async (ctx) => {
         // Seats a live removal event cleared while the fetch was in flight: the
         // older snapshot must not bring them back.
@@ -125,7 +107,7 @@ export async function syncGroup(
         const removed = new Set(
           candidateIds.filter((contactId) => !stored.has(contactId))
         );
-        if (clientChanged()) return;
+        if (stale()) return;
         await db.insertGroups({ groups: [response] }, ctx);
         // Unlike init and changes, this fetch carries the group's full roster,
         // so it can also clear out seats removed while we weren't listening.
@@ -136,17 +118,18 @@ export async function syncGroup(
         const rosterIds = keepIds.filter(
           (contactId) => !removed.has(contactId)
         );
-        if (clientChanged()) return;
+        if (stale()) return;
         await db.deleteAbsentGroupMembers(
           { groupId: id, keepIds: rosterIds, candidateIds },
           ctx
         );
-        if (clientChanged()) return;
+        if (stale()) return;
         // buildBotGroupMembershipResolver treats syncedAt as a complete
         // roster, so only set it once every seat is present.
         const storedIds = new Set(
           await db.getGroupMemberIds({ groupId: id }, ctx)
         );
+        if (stale()) return;
         const missing = rosterIds.filter(
           (contactId) => !storedIds.has(contactId)
         ).length;
@@ -159,6 +142,14 @@ export async function syncGroup(
         updateLastActivityTime();
       });
     });
+  };
+  try {
+    await readLatestGroup(
+      id,
+      ctx,
+      config?.wholeRoster ? 'whole' : 'group',
+      sync
+    );
   } catch (e) {
     // Callers cancel queued syncs on unmount; that is expected, not a failure.
     if (!ctx?.abortSignal?.aborted) {
@@ -166,8 +157,6 @@ export async function syncGroup(
       console.error(e);
     }
     throw e;
-  } finally {
-    groupSyncsInProgress.delete(inProgressKey);
   }
 }
 

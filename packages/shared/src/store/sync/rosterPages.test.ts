@@ -1,13 +1,16 @@
 import * as api from '@tloncorp/api';
+import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import * as dbIndex from '../../db';
 import * as queries from '../../db/queries';
+import { batchEffects } from '../../db/query';
 import type * as db from '../../db/types';
-import { setupDatabaseTestSuite } from '../../test/helpers';
+import { getClient, setupDatabaseTestSuite } from '../../test/helpers';
 import { updateInitializedClient, updateSession } from '../session';
 import { SyncPriority } from '../syncQueue';
 import { compareShips, syncGroupMembersPage } from './rosterPages';
+import { handleGroupUpdate } from './sync';
 import { syncGroup } from './syncGroup';
 
 setupDatabaseTestSuite();
@@ -62,6 +65,125 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   api.setDeskServesRosterPages(null);
+});
+
+describe('live changes during group sync', () => {
+  test('only a live edit to the group being read invalidates the response', async () => {
+    const otherId = '~zod/other';
+    const before = group({ title: 'Before', memberCount: 600 });
+    await queries.insertGroups({
+      groups: [before, group({ id: otherId, roles: [] })],
+    });
+    const edit = (id: string) =>
+      batchEffects('edit', (ctx) =>
+        handleGroupUpdate(
+          { type: 'editGroup', groupId: id, meta: { title: 'After' } },
+          ctx
+        )
+      );
+    const fetch = vi
+      .spyOn(api, 'getGroupLight')
+      .mockImplementationOnce(async () => {
+        await edit(groupId);
+        return before;
+      })
+      .mockImplementationOnce(async () => {
+        expect((await queries.getGroup({ id: groupId }))?.title).toBe('After');
+        await edit(otherId);
+        return { ...before, title: 'After' };
+      });
+    await syncGroup(groupId);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  test('a deleted group is neither restored nor fetched again', async () => {
+    getClient()!.run(sql`PRAGMA foreign_keys = OFF`);
+    await queries.insertGroups({ groups: [group()] });
+    const fetch = vi.spyOn(api, 'getGroup').mockImplementationOnce(async () => {
+      await batchEffects('delete', (ctx) =>
+        handleGroupUpdate({ type: 'deleteGroup', groupId }, ctx)
+      );
+      return group();
+    });
+    await syncGroup(groupId);
+    expect(await queries.getGroupSyncState({ groupId })).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('coalesces overlapping forced reads and ignores ordinary requests', async () => {
+    await queries.insertGroups({ groups: [group({ memberCount: 600 })] });
+    const fetch = vi
+      .spyOn(api, 'getGroupLight')
+      .mockImplementationOnce(async () => {
+        await syncGroup(groupId, undefined, { force: true });
+        await syncGroup(groupId, undefined, { force: true });
+        return group({ title: 'Before', memberCount: 600 });
+      })
+      .mockImplementationOnce(async () => {
+        await syncGroup(groupId);
+        return group({ title: 'After', memberCount: 600 });
+      });
+    await syncGroup(groupId, undefined, { force: true });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect((await queries.getGroup({ id: groupId }))?.title).toBe('After');
+  });
+
+  test.each(['getGroup', 'getGroupLight'] as const)(
+    '%s leaves a live channel, metadata edit and role deletion intact',
+    async (method) => {
+      const channel = (id: string) => ({
+        id: `chat/~zod/${id}`,
+        groupId,
+        type: 'chat' as const,
+        currentUserIsMember: true,
+      });
+      const original = channel('general');
+      const added = channel('new');
+      const before = group({
+        memberCount: method === 'getGroupLight' ? 600 : 10,
+        channels: [original],
+        title: 'Before',
+      });
+      await queries.insertGroups({ groups: [before] });
+      vi.spyOn(api, 'getGroupAndChannelUnreads').mockResolvedValue({
+        groupUnreads: [],
+        channelUnreads: [],
+        threadActivity: [],
+      });
+      const fetch = vi
+        .spyOn(api, method)
+        .mockImplementationOnce(async () => {
+          await batchEffects('live changes', async (ctx) => {
+            await handleGroupUpdate(
+              { type: 'addChannel', channel: added },
+              ctx
+            );
+            await handleGroupUpdate(
+              { type: 'editGroup', groupId, meta: { title: 'After' } },
+              ctx
+            );
+            await handleGroupUpdate(
+              { type: 'deleteRole', groupId, roleId: 'admin' },
+              ctx
+            );
+          });
+          return before;
+        })
+        .mockResolvedValue({
+          ...before,
+          title: 'After',
+          channels: [original, added],
+          roles: [],
+        });
+
+      await syncGroup(groupId, undefined, { force: true });
+      const stored = await queries.getGroup({ id: groupId });
+      expect(stored?.channels.map((c) => c.id)).toContain(added.id);
+      expect(stored?.title).toBe('After');
+      expect(stored?.roles).toHaveLength(0);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    }
+  );
 });
 
 describe('syncGroup on a big group', () => {
@@ -413,6 +535,33 @@ describe('syncGroupMembersPage while the roster changes', () => {
   });
 
   // the page snapshots the roster before a live event lands, then arrives
+  test('a ship that joined and left during the fetch stays out of the page', async () => {
+    vi.spyOn(api, 'getGroupMembersPage')
+      .mockImplementationOnce(async () => {
+        await batchEffects('transient member', async (ctx) => {
+          const ships = ['~let'];
+          await handleGroupUpdate(
+            { type: 'addGroupMembers', groupId, ships },
+            ctx
+          );
+          await handleGroupUpdate(
+            { type: 'removeGroupMembers', groupId, ships },
+            ctx
+          );
+        });
+        return pageOf({ total: 601, members: [member('~let')], next: '~let' });
+      })
+      .mockResolvedValue(
+        pageOf({ total: 600, members: [member('~ful')], next: '~ful' })
+      );
+
+    await syncGroupMembersPage({ groupId, after: '~bud' });
+    expect(await storedMemberIds()).not.toContain('~let');
+    expect((await queries.getGroupSyncState({ groupId }))?.memberCount).toBe(
+      600
+    );
+  });
+
   test('keeps a seat added while the page was in flight', async () => {
     vi.spyOn(api, 'getGroupMembersPage').mockImplementation(async () => {
       await queries.addChatMembers({
