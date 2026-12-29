@@ -484,24 +484,29 @@
     =.  pending.st  (~(put by pending.st) id [dock `until now.bowl])
     :_  st
     [%pass (wake-wire dock id) %arvo %b %wait until]~
-  ::  +answers: whether a remote agent is known to answer venter requests.
+  ::  +answers: whether a dock has an open standing response subscription.
   ::
   ++  answers
     |=  =dock
     ^-  ?
-    ?:  =(our.bowl p.dock)  &
     ?=([~ %yes ~] (~(get by peers.st) dock))
-  ::  +probe: ask a remote agent whether it answers, unless we know.
+  ::  +probe: open a standing response sub (after negotiate probe for remotes).
+  ::
+  ::  Same-ship agents (e.g. %channels -> %channels-server) run on the same
+  ::  desk release, so skip the negotiate probe and watch /v1/responses/<our>
+  ::  directly.
   ::
   ++  probe
     |=  =dock
     ^-  [(list card) (state bod)]
-    ?:  =(our.bowl p.dock)  [~ st]
     =/  known=(unit peer)  (~(get by peers.st) dock)
     ?:  ?=([~ ?(%wait %yes) ~] known)  [~ st]
     ?:  &(?=([~ %no @] known) (lth now.bowl (add at.u.known probe-retry)))
       [~ st]
     =.  peers.st  (~(put by peers.st) dock [%wait ~])
+    ?:  =(our.bowl p.dock)
+      :_  st
+      [%pass (sub-wire dock) %agent dock %watch (host-path our.bowl)]~
     :_  st
     [%pass (probe-wire dock) %agent dock %watch /~/negotiate/version/[protocol]]~
   ::  +on-watch: serve local and per-ship host request subscriptions.

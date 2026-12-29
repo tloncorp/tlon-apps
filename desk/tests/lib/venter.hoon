@@ -300,6 +300,14 @@
   =/  yes  (on-agent:(mk-eng later st.probed) (sub-wire:venter bus) [%watch-ack ~])
   ?>  ?=(%done -.yes)
   =^  known  st.yes  (probe:(mk-eng later st.yes) bus)
+  ::  same-ship agents skip negotiate probe and watch /v1/responses directly
+  =/  local=dock  [~zod %remote]
+  =/  local-pre=?  (answers:(mk-eng b st) local)
+  =^  local-cards  st  (probe:(mk-eng b st) local)
+  =/  local-open=card:agent:gall
+    [%pass (sub-wire:venter local) %agent local %watch (host-path:venter ~zod)]
+  =/  local-yes  (on-agent:(mk-eng b st) (sub-wire:venter local) [%watch-ack ~])
+  ?>  ?=(%done -.local-yes)
   ;:  weld
     (expect-eq !>(|) !>(unknown))
     (expect-eq !>(`(list card:agent:gall)`~[ask]) !>(first))
@@ -312,7 +320,9 @@
     (expect-eq !>(|) !>(pre-sub))
     (expect-eq !>(&) !>((answers:(mk-eng later st.yes) bus)))
     (expect-eq !>(~) !>(known))
-    (expect-eq !>(&) !>((answers:(mk-eng b st) [~zod %remote])))
+    (expect-eq !>(|) !>(local-pre))
+    (expect-eq !>(`(list card:agent:gall)`~[local-open]) !>(local-cards))
+    (expect-eq !>(&) !>((answers:(mk-eng b st.local-yes) local)))
   ==
 ::  eyre's watch for the response must be accepted locally and rejected from
 ::  foreign ships so remote peers cannot eavesdrop on held-open responses
