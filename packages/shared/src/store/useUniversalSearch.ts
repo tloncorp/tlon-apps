@@ -45,7 +45,7 @@ export function useUniversalSearch(
   user: string,
   input: string,
   filters: SearchFilters,
-  { prefetchChannel = false, disableNicknames = false } = {}
+  { prefetchChannel = false, disableNicknames = false, enabled = true } = {}
 ) {
   const { value: info } = db.appInfo.useStorageItem();
   const support = deskVersionSupportsSearch(info?.groupsVersion);
@@ -56,6 +56,7 @@ export function useUniversalSearch(
       user,
     ],
     queryFn: () => db.getSearchDirectory(user),
+    enabled,
     gcTime: 0,
   });
   const { query, words, phrase, lookup, mentions } = useMemo(() => {
@@ -89,7 +90,7 @@ export function useUniversalSearch(
   // local search or the ship's full index.
   const preview = useQuery({
     queryKey: searchPreviewKey(user),
-    enabled: support && !!ids.length,
+    enabled: enabled && support && !!ids.length,
     queryFn: async () =>
       searchPreview(await getInitialPosts({ channelCount: 4, postCount: 3 })),
     retry: false,
@@ -108,7 +109,7 @@ export function useUniversalSearch(
       : undefined;
   const outline = useQuery({
     queryKey: ['searchChannelPreview', user, channelId],
-    enabled: !!channelId,
+    enabled: enabled && !!channelId,
     queryFn: async () => {
       if (!channelId) return null;
       const { posts } = await getChannelPosts({
@@ -141,7 +142,7 @@ export function useUniversalSearch(
       outline.dataUpdatedAt,
       includePreview,
     ],
-    enabled: !!ids.length,
+    enabled: enabled && !!ids.length,
     queryFn: () =>
       db.getRecentSearchMessages({
         ids,
@@ -170,7 +171,7 @@ export function useUniversalSearch(
       fileIds,
     ],
     queryFn: () => db.getSearchFiles(fileIds),
-    enabled: active && !!fileIds.length,
+    enabled: enabled && active && !!fileIds.length,
     gcTime: 0,
   });
   // Fast typing can queue a full SQLite scan per character and briefly
@@ -205,7 +206,7 @@ export function useUniversalSearch(
     queryFn: () => db.getSearchMessages({ ...params, limit: limit + 1 }),
     placeholderData: (rows, previous) =>
       previous?.queryKey[2] === scope ? rows : undefined,
-    enabled: active && !waitingForLocal && !!ids.length,
+    enabled: enabled && active && !waitingForLocal && !!ids.length,
     gcTime: 0,
   });
   const noteParams = {
@@ -221,7 +222,7 @@ export function useUniversalSearch(
     queryFn: () => db.getSearchNotes({ ...noteParams, limit: limit + 1 }),
     placeholderData: (rows, previous) =>
       previous?.queryKey[2] === noteScope ? rows : undefined,
-    enabled: active && !waitingForLocal && !!noteIds.length,
+    enabled: enabled && active && !waitingForLocal && !!noteIds.length,
     gcTime: 0,
   });
   const needShip = active && support && !!(ids.length || noteIds.length);
@@ -247,7 +248,7 @@ export function useUniversalSearch(
   const status = useQuery({
     queryKey: ['searchStatus', user],
     queryFn: getSearchIndexStatus,
-    enabled: needShip,
+    enabled: enabled && needShip,
     retry: false,
     gcTime: 0,
     refetchInterval: (q) =>
@@ -273,7 +274,7 @@ export function useUniversalSearch(
       ids,
       noteIds,
     ],
-    enabled: needShip && shipReady,
+    enabled: enabled && needShip && shipReady,
     initialPageParam: 0,
     queryFn: async ({ pageParam, signal }) => {
       const count =
@@ -366,7 +367,7 @@ export function useUniversalSearch(
   // The first five can collapse to fewer rows after membership, phrase
   // or author filtering. Fill that first screen even without a scroll.
   const { hasNextPage, isFetching, fetchNextPage } = remote;
-  const firstPage = remote.data?.pages.length === 1;
+  const firstPage = enabled && remote.data?.pages.length === 1;
   useEffect(() => {
     if (
       needShip &&

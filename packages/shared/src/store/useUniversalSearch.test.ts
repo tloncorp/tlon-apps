@@ -80,6 +80,7 @@ let testPeople: Directory['people'];
 let selected: { groupId?: string; channelId?: string; from?: string };
 let prefetchChannel: boolean;
 let disableNicknames: boolean;
+let enabled: boolean;
 let current: ReturnType<typeof useUniversalSearch>;
 function Search({ input }: { input: string }) {
   const search = useUniversalSearch(
@@ -91,7 +92,7 @@ function Search({ input }: { input: string }) {
       since: 0,
       ...selected,
     },
-    { prefetchChannel, disableNicknames }
+    { prefetchChannel, disableNicknames, enabled }
   );
   React.useLayoutEffect(() => {
     current = search;
@@ -128,6 +129,7 @@ beforeEach(async () => {
   selected = {};
   prefetchChannel = false;
   disableNicknames = false;
+  enabled = true;
   updateSession({ hiddenPostIds: new Set() });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers({
@@ -222,6 +224,22 @@ test.each(['notesNotes', 'notesNotebooks', 'posts'] as const)(
     expect(renderer?.toJSON()).toBe('empty');
   }
 );
+
+test('a covered search refreshes invalidated hits only when it regains focus', async () => {
+  vi.mocked(searchIndex).mockResolvedValueOnce(matchPage);
+  render('search');
+  await advance(300);
+  enabled = false;
+  render('search');
+  invalidateTables(new Set(['posts']));
+  await advance(300);
+  expect(searchIndex).toHaveBeenCalledTimes(1);
+  enabled = true;
+  render('search');
+  await advance(300);
+  expect(searchIndex).toHaveBeenCalledTimes(2);
+  expect(current.results).toEqual([]);
+});
 
 test('a failed refresh does not restore the old indexed result', async () => {
   vi.mocked(searchIndex)
