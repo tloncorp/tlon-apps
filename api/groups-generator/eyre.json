@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Tlon Groups HTTP API",
-    "description": "Ship-side JSON HTTP contract for the Groups JavaScript client, group UI pin operations, and current group queries. Relative paths resolve against the ship origin. Authenticate with its Eyre session cookie (urbauth- followed by the ship name including ~). Pokes and watches share an Eyre channel. The group creation thread has a synchronous HTTP result."
+    "description": "JSON endpoints of the Groups agent, including versioned reads, group creation, and the Groups client’s pin operations. Use v3 for current group reads and v2 for foreign records. Noun-only Gall calls are internal. Relative paths resolve against the ship origin. Authenticate with its Eyre session cookie (urbauth- followed by the ship name including ~). Pokes and watches share an Eyre channel. Group creation threads return a synchronous HTTP result."
   },
   "servers": [
     {
@@ -90,7 +90,7 @@
       "get": {
         "operationId": "readGroupsChannelEvents",
         "summary": "Stream acknowledgements and subscription facts",
-        "description": "The SSE data field contains a JSON object. Match its id to the originating poke or subscription. A successful PUT alone does not confirm a successful poke.",
+        "description": "The SSE data field contains a JSON object. Match its id to the originating poke or subscription. A successful PUT alone does not confirm a successful poke. See GroupsChannelEvent for the decoded data and x-subscription-facts for the JSON schema by watch path.",
         "responses": {
           "200": {
             "description": "Eyre event stream",
