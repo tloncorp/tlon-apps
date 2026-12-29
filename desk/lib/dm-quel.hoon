@@ -30,7 +30,6 @@
     id TEXT NOT NULL,
     seq INTEGER NOT NULL,
     author TEXT NOT NULL,
-    author_jam BLOB NOT NULL,
     deleted INTEGER NOT NULL DEFAULT 0,
     deleted_at_hex TEXT NOT NULL DEFAULT '',
     updated_hex TEXT NOT NULL,
@@ -50,7 +49,6 @@
     time_hex TEXT NOT NULL,
     id TEXT NOT NULL,
     author TEXT NOT NULL,
-    author_jam BLOB NOT NULL,
     deleted INTEGER NOT NULL DEFAULT 0,
     deleted_at_hex TEXT NOT NULL DEFAULT '',
     body_text TEXT NOT NULL DEFAULT '',
@@ -65,10 +63,9 @@
     whom TEXT NOT NULL,
     target_type TEXT NOT NULL,
     tid TEXT NOT NULL,
-    author_key TEXT NOT NULL,
-    author_jam BLOB NOT NULL,
-    react_jam BLOB NOT NULL,
-    PRIMARY KEY (whom, target_type, tid, author_key)
+    author TEXT NOT NULL,
+    react TEXT NOT NULL,
+    PRIMARY KEY (whom, target_type, tid, author)
   );
   CREATE INDEX IF NOT EXISTS idx_cre_target ON chatreacts(whom, target_type, tid);
 
@@ -132,12 +129,61 @@
   ^-  id:c
   %+  rash  k
   ;~((glue fas) ;~(pfix sig fed:ag) dem:ag)
-::  +author-key: canonical text key for author:c
+::  +en-author: lossless plain-TEXT encoding for author:c (no jam!)
+::    Normal ship -> '~nec'
+::    Bot author  -> '!\x1f~nec\x1f<0|1><nick>\x1f<0|1><avatar>'
 ::
-++  author-key
+++  en-author
   |=  a=author:c
   ^-  @t
-  (scot %uw (jam a))
+  ?@  a  (scot %p a)
+  %:  rap  3
+    '!'  31
+    (scot %p ship.a)  31
+    ?~(nickname.a '0' (cat 3 '1' u.nickname.a))  31
+    ?~(avatar.a '0' (cat 3 '1' u.avatar.a))
+    ~
+  ==
+::  +de-author: decode plain-TEXT author:c (no cue!)
+::
+++  de-author
+  |=  raw=@t
+  ^-  author:c
+  ?.  =('!' (end 3 raw))
+    (slav %p raw)
+  =/  parts=(list @t)
+    =/  t=tape  (slag 2 (trip raw))
+    =/  cur=tape  ~
+    =/  out=(list @t)  ~
+    |-
+    ?~  t  (flop [(crip (flop cur)) out])
+    ?:  =(31 i.t)
+      $(t t.t, cur ~, out [(crip (flop cur)) out])
+    $(t t.t, cur [i.t cur])
+  =/  sh=ship  (slav %p (snag 0 parts))
+  =/  nk=@t    (snag 1 parts)
+  =/  av=@t    (snag 2 parts)
+  :*  sh
+      ?:(=('1' (end 3 nk)) `(rsh 3 nk) ~)
+      ?:(=('1' (end 3 av)) `(rsh 3 av) ~)
+  ==
+::  +en-react: lossless plain-TEXT encoding for react:c (no jam!)
+::    Normal emoji -> '🔥'
+::    [%any @t]    -> '\x1f<text>'
+::
+++  en-react
+  |=  r=react:c
+  ^-  @t
+  ?@  r  r
+  (cat 3 31 p.r)
+::  +de-react: decode plain-TEXT react:c (no cue!)
+::
+++  de-react
+  |=  raw=@t
+  ^-  react:c
+  ?:  =(31 (end 3 raw))
+    [%any (rsh 3 raw)]
+  raw
 ::  +jam-octs: jam any noun into octs for SQLite BLOB
 ::
 ++  jam-octs
@@ -205,15 +251,15 @@
     =/  ik=@t  (id-key id.wr)
     :~  :-  '''
             INSERT INTO chatwrits(
-              whom, time_hex, id, seq, author, author_jam,
+              whom, time_hex, id, seq, author,
               deleted, deleted_at_hex, updated_hex, is_notice, body_text, mentions, essay_jam
-            ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, 0, '', '', NULL)
+            ) VALUES (?, ?, ?, ?, ?, 1, ?, ?, 0, '', '', NULL)
             ON CONFLICT(whom, time_hex) DO UPDATE SET
               deleted = 1, deleted_at_hex = excluded.deleted_at_hex,
               updated_hex = excluded.updated_hex, essay_jam = NULL;
             '''
         :~  (t:en:ql wk)  (t:en:ql th)  (t:en:ql ik)  (i:en:ql seq.wr)
-            (p:en:ql (get-author-ship:cu author.wr))  (b:en:ql (jam-octs author.wr))
+            (t:en:ql (en-author author.wr))
             (t:en:ql (da-hex del-at.wr))  (t:en:ql uh)
         ==
     ==
@@ -224,16 +270,16 @@
   =/  stmts=(list stmt:quel)
     :~  :-  '''
             INSERT INTO chatwrits(
-              whom, time_hex, id, seq, author, author_jam,
+              whom, time_hex, id, seq, author,
               deleted, deleted_at_hex, updated_hex, is_notice, body_text, mentions, essay_jam
-            ) VALUES (?, ?, ?, ?, ?, ?, 0, '', ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, 0, '', ?, ?, ?, ?, ?)
             ON CONFLICT(whom, time_hex) DO UPDATE SET
               seq = excluded.seq, updated_hex = excluded.updated_hex,
               body_text = excluded.body_text, mentions = excluded.mentions,
               essay_jam = excluded.essay_jam;
             '''
         :~  (t:en:ql wk)  (t:en:ql th)  (t:en:ql ik)  (i:en:ql seq.wr)
-            (p:en:ql (get-author-ship:cu author.wr))  (b:en:ql (jam-octs author.wr))
+            (t:en:ql (en-author author.wr))
             (t:en:ql uh)  (bo:en:ql is-not)  (t:en:ql body)  (t:en:ql ments)
             (b:en:ql (jam-octs ess))
         ==
@@ -247,10 +293,8 @@
     %+  turn  ~(tap by reacts.wr)
     |=  [a=author:c r=react:c]
     ^-  stmt:quel
-    :-  'INSERT OR REPLACE INTO chatreacts(whom, target_type, tid, author_key, author_jam, react_jam) VALUES (?, \'writ\', ?, ?, ?, ?);'
-    :~  (t:en:ql wk)  (t:en:ql ik)  (t:en:ql (author-key a))
-        (b:en:ql (jam-octs a))  (b:en:ql (jam-octs r))
-    ==
+    :-  'INSERT OR REPLACE INTO chatreacts(whom, target_type, tid, author, react) VALUES (?, \'writ\', ?, ?, ?);'
+    ~[(t:en:ql wk) (t:en:ql ik) (t:en:ql (en-author a)) (t:en:ql (en-react r))]
   ::  Emit normalized reply + reply-react rows
   =/  reply-stmts=(list stmt:quel)
     %-  zing
@@ -261,12 +305,12 @@
       =/  rik=@t  (id-key id.rep)
       :~  :-  '''
               INSERT OR REPLACE INTO chatreplies(
-                whom, parent_id, time_hex, id, author, author_jam,
+                whom, parent_id, time_hex, id, author,
                 deleted, deleted_at_hex, body_text, mentions, essay_jam
-              ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, '', '', NULL);
+              ) VALUES (?, ?, ?, ?, ?, 1, ?, '', '', NULL);
               '''
           :~  (t:en:ql wk)  (t:en:ql ik)  (t:en:ql rth)  (t:en:ql rik)
-              (p:en:ql (get-author-ship:cu author.rep))  (b:en:ql (jam-octs author.rep))
+              (t:en:ql (en-author author.rep))
               (t:en:ql (da-hex del-at.rep))
           ==
       ==
@@ -276,12 +320,12 @@
     =/  rs=(list stmt:quel)
       :~  :-  '''
               INSERT OR REPLACE INTO chatreplies(
-                whom, parent_id, time_hex, id, author, author_jam,
+                whom, parent_id, time_hex, id, author,
                 deleted, deleted_at_hex, body_text, mentions, essay_jam
-              ) VALUES (?, ?, ?, ?, ?, ?, 0, '', ?, ?, ?);
+              ) VALUES (?, ?, ?, ?, ?, 0, '', ?, ?, ?);
               '''
           :~  (t:en:ql wk)  (t:en:ql ik)  (t:en:ql rth)  (t:en:ql rik)
-              (p:en:ql (get-author-ship:cu author.rep))  (b:en:ql (jam-octs author.rep))
+              (t:en:ql (en-author author.rep))
               (t:en:ql rbody)  (t:en:ql rments)  (b:en:ql (jam-octs ress))
           ==
           :-  'INSERT INTO chatfts(whom, kind, target_id, parent_id, time_hex, body_text, mentions) VALUES (?, \'reply\', ?, ?, ?, ?, ?);'
@@ -291,10 +335,8 @@
     %+  turn  ~(tap by reacts.rep)
     |=  [a=author:c r=react:c]
     ^-  stmt:quel
-    :-  'INSERT OR REPLACE INTO chatreacts(whom, target_type, tid, author_key, author_jam, react_jam) VALUES (?, \'reply\', ?, ?, ?, ?);'
-    :~  (t:en:ql wk)  (t:en:ql rik)  (t:en:ql (author-key a))
-        (b:en:ql (jam-octs a))  (b:en:ql (jam-octs r))
-    ==
+    :-  'INSERT OR REPLACE INTO chatreacts(whom, target_type, tid, author, react) VALUES (?, \'reply\', ?, ?, ?);'
+    ~[(t:en:ql wk) (t:en:ql rik) (t:en:ql (en-author a)) (t:en:ql (en-react r))]
   :(weld stmts react-stmts reply-stmts)
 ::  +migrate-pact: emit %tx card to move an in-loom pact:c into normalized tables
 ::
@@ -340,7 +382,7 @@
     ?:  =(~ tids)  ~
     =/  sql=@t
       %:  rap  3
-        'SELECT tid, author_jam, react_jam FROM chatreacts WHERE whom = ? AND target_type = ? AND tid IN ('
+        'SELECT tid, author, react FROM chatreacts WHERE whom = ? AND target_type = ? AND tid IN ('
         (in-placeholders (lent tids))
         ');'
         ~
@@ -351,8 +393,8 @@
     %+  roll  rs
     |=  [r=row:quel acc=(map @t reacts:c)]
     =/  tid=@t       (so:de:ql (snag 0 r))
-    =/  aut=author:c  ;;(author:c (cue q:(bl:de:ql (snag 1 r))))
-    =/  rct=react:c   ;;(react:c (cue q:(bl:de:ql (snag 2 r))))
+    =/  aut=author:c  (de-author (so:de:ql (snag 1 r)))
+    =/  rct=react:c   (de-react (so:de:ql (snag 2 r)))
     =/  cur=reacts:c  (~(gut by acc) tid *reacts:c)
     (~(put by acc) tid (~(put by cur) aut rct))
   ::  +load-reply-metas-batch: compute reply-meta for a batch of parent IDs in 1 SQL query
@@ -363,7 +405,7 @@
     ?:  =(~ pids)  ~
     =/  sql=@t
       %:  rap  3
-        'SELECT parent_id, time_hex, author_jam FROM chatreplies WHERE whom = ? AND deleted = 0 AND parent_id IN ('
+        'SELECT parent_id, time_hex, author FROM chatreplies WHERE whom = ? AND deleted = 0 AND parent_id IN ('
         (in-placeholders (lent pids))
         ') ORDER BY parent_id, time_hex DESC;'
         ~
@@ -381,7 +423,7 @@
     =/  new-repliers=(set author:c)
       ?:  (gte ~(wyt in last-repliers.cur) 3)
         last-repliers.cur
-      =/  aut=author:c  ;;(author:c (cue q:(bl:de:ql (snag 2 r))))
+      =/  aut=author:c  (de-author (so:de:ql (snag 2 r)))
       (~(put in last-repliers.cur) aut)
     (~(put by acc) pid [+(reply-count.cur) new-repliers new-last])
   ::  +load-replies-batch: fetch all replies + reply reacts for a batch of parent IDs in 1-2 SQL queries
@@ -392,7 +434,7 @@
     ?:  =(~ pids)  ~
     =/  sql=@t
       %:  rap  3
-        'SELECT parent_id, time_hex, id, author_jam, deleted, deleted_at_hex, essay_jam FROM chatreplies WHERE whom = ? AND parent_id IN ('
+        'SELECT parent_id, time_hex, id, author, deleted, deleted_at_hex, essay_jam FROM chatreplies WHERE whom = ? AND parent_id IN ('
         (in-placeholders (lent pids))
         ') ORDER BY time_hex ASC;'
         ~
@@ -413,7 +455,7 @@
     =/  rik=@t       (so:de:ql (snag 2 r))
     =/  rid=id:c     (parse-id-key rik)
     =/  pid=id:c     (parse-id-key pik)
-    =/  aut=author:c  ;;(author:c (cue q:(bl:de:ql (snag 3 r))))
+    =/  aut=author:c  (de-author (so:de:ql (snag 3 r)))
     =/  del=?        (bo:de:ql (snag 4 r))
     =/  cur=replies:c  (~(gut by acc) pik *replies:c)
     =/  val=(may:c reply:c)
@@ -449,7 +491,7 @@
     =/  ik=@t        (so:de:ql (snag 1 r))
     =/  id=id:c      (parse-id-key ik)
     =/  seq=@ud      (nu:de:ql (snag 2 r))
-    =/  aut=author:c  ;;(author:c (cue q:(bl:de:ql (snag 3 r))))
+    =/  aut=author:c  (de-author (so:de:ql (snag 3 r)))
     =/  del=?        (bo:de:ql (snag 4 r))
     ?:  del
       =/  dat=time  (hex-da (so:de:ql (snag 5 r)))
@@ -468,7 +510,7 @@
   ::  +writ-select: standard column list for decode-writ-row
   ::
   ++  writ-cols
-    'time_hex, id, seq, author_jam, deleted, deleted_at_hex, essay_jam'
+    'time_hex, id, seq, author, deleted, deleted_at_hex, essay_jam'
   ::  +max-seq: highest seq number in whom (overlay + SQLite)
   ::
   ++  max-seq
@@ -588,14 +630,14 @@
     =/  r=(unit row:quel)
       %^  one:ql  bowl
         '''
-        SELECT time_hex, author_jam, deleted, deleted_at_hex, essay_jam
+        SELECT time_hex, author, deleted, deleted_at_hex, essay_jam
         FROM chatreplies
         WHERE whom = ? AND parent_id = ? AND id = ? LIMIT 1;
         '''
       ~[(t:en:ql (whom-key w)) (t:en:ql pid) (t:en:ql rik)]
     ?~  r  ~
     =/  rt=time       (hex-da (so:de:ql (snag 0 u.r)))
-    =/  aut=author:c  ;;(author:c (cue q:(bl:de:ql (snag 1 u.r))))
+    =/  aut=author:c  (de-author (so:de:ql (snag 1 u.r)))
     =/  del=?         (bo:de:ql (snag 2 u.r))
     ?:  del
       `[rt %| [rid 0 rt aut (hex-da (so:de:ql (snag 3 u.r)))]]
@@ -633,12 +675,12 @@
       =/  stmts=(list stmt:quel)
         :~  :-  '''
                 INSERT INTO chatwrits(
-                  whom, time_hex, id, seq, author, author_jam,
+                  whom, time_hex, id, seq, author,
                   deleted, deleted_at_hex, updated_hex, is_notice, body_text, mentions, essay_jam
-                ) VALUES (?, ?, ?, ?, ?, ?, 0, '', ?, ?, ?, ?, ?);
+                ) VALUES (?, ?, ?, ?, ?, 0, '', ?, ?, ?, ?, ?);
                 '''
             :~  (t:en:ql wk)  (t:en:ql th)  (t:en:ql ik)  (i:en:ql seq)
-                (p:en:ql (get-author-ship:cu author.ess))  (b:en:ql (jam-octs author.ess))
+                (t:en:ql (en-author author.ess))
                 (t:en:ql uh)  (bo:en:ql is-not)  (t:en:ql body)  (t:en:ql ments)
                 (b:en:ql (jam-octs ess))
             ==
@@ -675,14 +717,12 @@
       ?:  ?=(%| -.writ.u.ex)  [~ ov ex]
       =/  stmts=(list stmt:quel)
         :~  :-  '''
-                INSERT INTO chatreacts(whom, target_type, tid, author_key, author_jam, react_jam)
-                VALUES (?, 'writ', ?, ?, ?, ?)
-                ON CONFLICT(whom, target_type, tid, author_key)
-                DO UPDATE SET react_jam = excluded.react_jam;
+                INSERT INTO chatreacts(whom, target_type, tid, author, react)
+                VALUES (?, 'writ', ?, ?, ?)
+                ON CONFLICT(whom, target_type, tid, author)
+                DO UPDATE SET react = excluded.react;
                 '''
-            :~  (t:en:ql wk)  (t:en:ql ik)  (t:en:ql (author-key author.del))
-                (b:en:ql (jam-octs author.del))  (b:en:ql (jam-octs react.del))
-            ==
+            ~[(t:en:ql wk) (t:en:ql ik) (t:en:ql (en-author author.del)) (t:en:ql (en-react react.del))]
             :-  'UPDATE chatwrits SET updated_hex = ? WHERE whom = ? AND id = ?;'
             ~[(t:en:ql uh) (t:en:ql wk) (t:en:ql ik)]
         ==
@@ -696,8 +736,8 @@
       ?~  ex  [~ ov ~]
       ?:  ?=(%| -.writ.u.ex)  [~ ov ex]
       =/  stmts=(list stmt:quel)
-        :~  :-  'DELETE FROM chatreacts WHERE whom = ? AND target_type = \'writ\' AND tid = ? AND author_key = ?;'
-            ~[(t:en:ql wk) (t:en:ql ik) (t:en:ql (author-key author.del))]
+        :~  :-  'DELETE FROM chatreacts WHERE whom = ? AND target_type = \'writ\' AND tid = ? AND author = ?;'
+            ~[(t:en:ql wk) (t:en:ql ik) (t:en:ql (en-author author.del))]
             :-  'UPDATE chatwrits SET updated_hex = ? WHERE whom = ? AND id = ?;'
             ~[(t:en:ql uh) (t:en:ql wk) (t:en:ql ik)]
         ==
@@ -733,12 +773,12 @@
         =/  stmts=(list stmt:quel)
           :~  :-  '''
                   INSERT INTO chatreplies(
-                    whom, parent_id, time_hex, id, author, author_jam,
+                    whom, parent_id, time_hex, id, author,
                     deleted, deleted_at_hex, body_text, mentions, essay_jam
-                  ) VALUES (?, ?, ?, ?, ?, ?, 0, '', ?, ?, ?);
+                  ) VALUES (?, ?, ?, ?, ?, 0, '', ?, ?, ?);
                   '''
               :~  (t:en:ql wk)  (t:en:ql ik)  (t:en:ql rth)  (t:en:ql rik)
-                  (p:en:ql (get-author-ship:cu author.ress))  (b:en:ql (jam-octs author.ress))
+                  (t:en:ql (en-author author.ress))
                   (t:en:ql rbody)  (t:en:ql rments)  (b:en:ql (jam-octs ress))
               ==
               :-  'INSERT INTO chatfts(whom, kind, target_id, parent_id, time_hex, body_text, mentions) VALUES (?, \'reply\', ?, ?, ?, ?, ?);'
@@ -779,14 +819,12 @@
         ?:  ?=(%| -.reply.u.rex)  [~ ov ex]
         =/  stmts=(list stmt:quel)
           :~  :-  '''
-                  INSERT INTO chatreacts(whom, target_type, tid, author_key, author_jam, react_jam)
-                  VALUES (?, 'reply', ?, ?, ?, ?)
-                  ON CONFLICT(whom, target_type, tid, author_key)
-                  DO UPDATE SET react_jam = excluded.react_jam;
+                  INSERT INTO chatreacts(whom, target_type, tid, author, react)
+                  VALUES (?, 'reply', ?, ?, ?)
+                  ON CONFLICT(whom, target_type, tid, author)
+                  DO UPDATE SET react = excluded.react;
                   '''
-              :~  (t:en:ql wk)  (t:en:ql rik)  (t:en:ql (author-key author.rdel))
-                  (b:en:ql (jam-octs author.rdel))  (b:en:ql (jam-octs react.rdel))
-              ==
+              ~[(t:en:ql wk) (t:en:ql rik) (t:en:ql (en-author author.rdel)) (t:en:ql (en-react react.rdel))]
               :-  'UPDATE chatwrits SET updated_hex = ? WHERE whom = ? AND id = ?;'
               ~[(t:en:ql uh) (t:en:ql wk) (t:en:ql ik)]
           ==
@@ -801,8 +839,8 @@
         ?~  rex  [~ ov ex]
         ?:  ?=(%| -.reply.u.rex)  [~ ov ex]
         =/  stmts=(list stmt:quel)
-          :~  :-  'DELETE FROM chatreacts WHERE whom = ? AND target_type = \'reply\' AND tid = ? AND author_key = ?;'
-              ~[(t:en:ql wk) (t:en:ql rik) (t:en:ql (author-key author.rdel))]
+          :~  :-  'DELETE FROM chatreacts WHERE whom = ? AND target_type = \'reply\' AND tid = ? AND author = ?;'
+              ~[(t:en:ql wk) (t:en:ql rik) (t:en:ql (en-author author.rdel))]
               :-  'UPDATE chatwrits SET updated_hex = ? WHERE whom = ? AND id = ?;'
               ~[(t:en:ql uh) (t:en:ql wk) (t:en:ql ik)]
           ==
