@@ -1,7 +1,6 @@
 export * from './dbHooks';
 export * from './sync';
 export * from './useChannelPosts';
-export * from './useChannelSearch';
 export * from './useUpdateChannel';
 export * from './useChannelHooksPreview';
 export * from './useBotSlashCommandManifest';

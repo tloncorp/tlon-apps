@@ -29,8 +29,6 @@ import { hasCustomS3Creds, hasHostingUploadCreds } from './storage';
 import { syncChannelPreivews, syncPostReference } from './sync';
 import { keyFromQueryDeps, useKeyFromQueryDeps } from './useKeyFromQueryDeps';
 
-export * from './useChannelSearch';
-
 export type CustomQueryConfig<T> = Pick<
   UseQueryOptions<T, Error, T>,
   'enabled'
