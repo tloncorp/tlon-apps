@@ -1441,10 +1441,62 @@ describe('seamlessReset', () => {
     ).toBe(1);
   });
 
-  test('a sibling replay failure does not downgrade an already-live SSE channel', async () => {
+  test('batches all replayed subscriptions into one PUT and one /~/name check', async () => {
     vi.useFakeTimers();
-    let failSecond = false;
-    let resolveSecond!: (res: Response) => void;
+    let nameCalls = 0;
+    const putBatches: { action: string; path: string }[][] = [];
+    const streams: string[] = [];
+
+    const fetch = vi.fn(async (url: unknown, options?: RequestInit) => {
+      if (String(url).endsWith('/~/name')) {
+        nameCalls += 1;
+        return new Response('~zod');
+      }
+      if (options?.method === 'POST')
+        return new Response(null, { status: 204 });
+      if (options?.method === 'PUT') {
+        putBatches.push(JSON.parse(String(options.body)));
+        return new Response(null, { status: 204 });
+      }
+      streams.push(String(url));
+      return new Response(new ReadableStream());
+    });
+
+    const client = new Urbit(
+      'http://example.test',
+      undefined,
+      undefined,
+      fetch
+    );
+    internalConfigureClient({ shipName: '~zod', shipUrl: client.url, client });
+
+    await client.subscribe({ app: 'a', path: '/first' });
+    await client.subscribe({ app: 'b', path: '/second' });
+    await client.subscribe({ app: 'c', path: '/third' });
+    putBatches.length = 0;
+    nameCalls = 0;
+
+    client.seamlessReset();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(putBatches).toHaveLength(1);
+    expect(putBatches[0].map((m) => m.path)).toEqual([
+      '/first',
+      '/second',
+      '/third',
+    ]);
+    expect(nameCalls).toBe(1);
+    expect(streams).toHaveLength(2);
+    expect(
+      (client as unknown as { outstandingSubscriptions: Map<number, unknown> })
+        .outstandingSubscriptions.size
+    ).toBe(3);
+  });
+
+  test('a replay batch failure does not downgrade a channel opened concurrently', async () => {
+    vi.useFakeTimers();
+    let deferReplay = false;
+    let resolveReplay!: (res: Response) => void;
     const statuses: string[] = [];
 
     const fetch = vi.fn(async (url: unknown, options?: RequestInit) => {
@@ -1452,11 +1504,10 @@ describe('seamlessReset', () => {
       if (options?.method === 'POST')
         return new Response(null, { status: 204 });
       if (options?.method === 'PUT') {
-        const [{ path }] = JSON.parse(String(options.body));
-        if (failSecond && path === '/second') {
-          failSecond = false;
+        if (deferReplay) {
+          deferReplay = false;
           return new Promise<Response>((r) => {
-            resolveSecond = r;
+            resolveReplay = r;
           });
         }
         return new Response(null, { status: 204 });
@@ -1474,19 +1525,20 @@ describe('seamlessReset', () => {
     internalConfigureClient({ shipName: '~zod', shipUrl: client.url, client });
 
     await client.subscribe({ app: 'a', path: '/first' });
-    await client.subscribe({ app: 'a', path: '/second' });
 
-    // On reset, /first succeeds and opens SSE while /second fails with 504 later.
-    failSecond = true;
+    // Reset starts a replay batch that stalls; a new subscribe opens SSE first.
+    deferReplay = true;
     client.seamlessReset();
+    await client.subscribe({ app: 'b', path: '/fresh' });
     await vi.advanceTimersByTimeAsync(0);
     expect(statuses.at(-1)).toBe('active');
 
-    resolveSecond(new Response(null, { status: 504 }));
+    // The stalled replay batch fails with 504; status must stay active.
+    resolveReplay(new Response(null, { status: 504 }));
     await vi.advanceTimersByTimeAsync(0);
     expect(statuses.at(-1)).toBe('active');
 
-    // /second recovers on retry and both subscriptions are live.
+    // Replay recovers on retry and both subscriptions are live.
     await vi.advanceTimersByTimeAsync(750);
     expect(statuses.at(-1)).toBe('active');
     expect(
