@@ -627,7 +627,7 @@ export function ChannelLoadingHeader({
       goToScheduledTasks={goToScheduledTasks}
       isProjectMainChat={isProjectMainChat}
       projectPanel={projectPanel}
-      showSearchButton={isChatChannel(channel) && !projectPanel}
+      showSearchButton={isChatChannel(channel)}
     />
   );
 }

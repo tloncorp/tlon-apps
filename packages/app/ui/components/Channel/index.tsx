@@ -1142,8 +1142,7 @@ export function Channel({
                             showSpinner={
                               showHeaderLoading && !showConversationSkeleton
                             }
-                            // A workspace's panel has the search row.
-                            showSearchButton={isChatChannel && !project?.panel}
+                            showSearchButton={isChatChannel}
                           />
                         )}
                         {showOnboardingBackTooltip && inView ? (

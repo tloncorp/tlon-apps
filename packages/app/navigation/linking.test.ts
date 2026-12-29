@@ -96,15 +96,16 @@ describe('desktop linking', () => {
   });
 });
 
-test('universal search opens on both layouts without serializing the query', () => {
+test('universal search omits the query and filters from mobile and desktop URLs', () => {
   const check = (config: Parameters<typeof getStateFromPath>[1]) => {
-    const path = '/apps/groups/search?initialQuery=private-query';
+    const path =
+      '/apps/groups/search?initialQuery=private-query&initialFilters=private-filter';
     const state = getStateFromPath(path, config)!;
     expect(routesFor(path, config).at(-1)).toMatchObject({
       name: 'UniversalSearch',
       params: { initialQuery: 'private-query' },
     });
-    expect(getPathFromState(state, config)).not.toContain('private-query');
+    expect(getPathFromState(state, config)).not.toContain('private-');
   };
   check(getMobileLinkingConfig().config);
   check(getDesktopLinkingConfig().config);

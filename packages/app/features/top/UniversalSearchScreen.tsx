@@ -40,6 +40,7 @@ import { useChatSearch } from '../../hooks/useChatSearch';
 import type { RootStackParamList } from '../../navigation/types';
 import {
   screenNameFromChannelId,
+  useOpenUniversalSearch,
   useRootNavigation,
   useUsesRootStack,
 } from '../../navigation/utils';
@@ -97,6 +98,85 @@ function Chip({
         </Text>
       </XStack>
     </Pressable>
+  );
+}
+
+export function UniversalSearchTabs({
+  groupId,
+  kind,
+  onSelect,
+  onWiden,
+}: {
+  groupId?: string;
+  kind: SearchKind;
+  onSelect: (kind: SearchKind) => void;
+  onWiden?: (groupId?: string) => void;
+}) {
+  const tabs = onWiden
+    ? [
+        {
+          label: groupId ? 'This channel' : 'This chat',
+          selected: true,
+          onPress: () => onSelect(kind),
+        },
+        ...(groupId
+          ? [
+              {
+                label: 'This workspace',
+                selected: false,
+                onPress: () => onWiden(groupId),
+              },
+            ]
+          : []),
+        {
+          label: 'Search everywhere',
+          selected: false,
+          onPress: () => onWiden(),
+        },
+      ]
+    : (Object.keys(categories) as SearchKind[])
+        .filter((k) => !groupId || k !== 'dms')
+        .map((k) => ({
+          label: categories[k],
+          selected: kind === k,
+          onPress: () => onSelect(k),
+        }));
+  return (
+    <XStack>
+      <ScrollView
+        horizontal
+        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={false}
+      >
+        <XStack
+          gap="$xl"
+          role="tablist"
+          aria-label={onWiden ? 'Search scope' : 'Search filters'}
+        >
+          {tabs.map(({ label, selected, onPress }) => (
+            <Pressable
+              key={label}
+              role="tab"
+              aria-selected={selected}
+              onPress={onPress}
+            >
+              <YStack
+                paddingVertical="$m"
+                borderBottomWidth={2}
+                borderColor={selected ? '$primaryText' : '$background'}
+              >
+                <Text
+                  size="$label/l"
+                  color={selected ? '$primaryText' : '$secondaryText'}
+                >
+                  {label}
+                </Text>
+              </YStack>
+            </Pressable>
+          ))}
+        </XStack>
+      </ScrollView>
+    </XStack>
   );
 }
 
@@ -161,10 +241,12 @@ const resultTextStyle = { marginTop: 0, marginBottom: 0 };
 
 export const UniversalSearchRow = memo(function UniversalSearchRow({
   hit,
+  location = hit.location,
   input,
   onOpen,
 }: {
   hit: SearchResult;
+  location?: string;
   input: string;
   onOpen: (hit: SearchResult) => void;
 }) {
@@ -199,7 +281,7 @@ export const UniversalSearchRow = memo(function UniversalSearchRow({
             style={resultTextStyle}
             color="$secondaryText"
           >
-            {[hit.location, label].join(' · ')}
+            {[location, label].join(' · ')}
           </Text>
           <Text
             size="$label/m"
@@ -211,7 +293,7 @@ export const UniversalSearchRow = memo(function UniversalSearchRow({
             {hit.time ? new Date(hit.time).toLocaleDateString() : ''}
           </Text>
         </XStack>
-        {hit.title || (hit.author && hit.author !== hit.location) ? (
+        {hit.title || (hit.author && hit.author !== location) ? (
           <Text
             size="$label/l"
             style={resultTextStyle}
@@ -288,7 +370,8 @@ function useSearchDestinations(
       ? input.trim()
       : '';
   const { data: chats } = useCurrentChats({
-    enabled: !!quickQuery || !!filters.groupId || pickingScope,
+    enabled:
+      !!quickQuery || (!!filters.groupId && !filters.channelId) || pickingScope,
   });
   const { disableNicknames } = useCalm();
   const allChats = useMemo(
@@ -393,25 +476,28 @@ export function UniversalSearchScreen() {
   );
 }
 
-function UniversalSearchView({
+export function UniversalSearchView({
   params,
+  conversation,
 }: {
   params: RootStackParamList['UniversalSearch'];
+  conversation?: { title: string; kind: 'messages' | 'dms' };
 }) {
   const { navigation, navigateToGroup, navigateToChannel } =
     useRootNavigation();
+  const openSearch = useOpenUniversalSearch();
   const mobile = useUsesRootStack();
   const user = useCurrentUserId();
   const [input, setInput] = useState(params?.initialQuery ?? '');
   const [filters, setFilters] = useState<SearchFilters>({
-    kind: 'all',
-    from: '',
-    since: 0,
+    kind: conversation?.kind ?? 'all',
+    from: params?.initialFilters?.from ?? '',
+    since: params?.initialFilters?.since ?? 0,
     groupId: params?.groupId,
     channelId: params?.channelId,
   });
   const [panel, setPanel] = useState<'scope' | 'from' | 'date' | null>(null);
-  const [days, setDays] = useState(0);
+  const [days, setDays] = useState(params?.initialFilters?.days ?? 0);
   const {
     results,
     rooms,
@@ -453,7 +539,7 @@ function UniversalSearchView({
     setValue: saveHistory,
     resetValue: clearHistory,
   } = db.recentSearches.useStorageItem();
-  const recent = history.user === user ? history.queries : [];
+  const recent = !conversation && history.user === user ? history.queries : [];
   const { flags, onViewableItemsChanged } = useVisibleNotebooks(results);
   const selected = rooms.find((room) => room.id === filters.channelId);
   const { groups, quickMatches } = useSearchDestinations(
@@ -463,9 +549,9 @@ function UniversalSearchView({
     directoryReady,
     panel === 'scope'
   );
-  // A deleted or unreadable channel leaves the picker. Drop its filter
-  // too, but never infer lost access from a pending or failed read.
-  if (filters.channelId && directoryReady && !selected) {
+  // Only a picker selection can fall back to its workspace. A search
+  // opened from a conversation must never widen when access changes.
+  if (!conversation && filters.channelId && directoryReady && !selected) {
     setFilters({ ...filters, channelId: undefined });
   }
   const scope =
@@ -474,16 +560,25 @@ function UniversalSearchView({
     (filters.groupId
       ? groups.get(filters.groupId) || 'Workspace'
       : 'Everywhere');
+  const opened = conversation
+    ? AnalyticsEvent.ChannelSearchOpened
+    : AnalyticsEvent.GlobalSearchOpened;
   useEffect(() => {
-    trackEvent(AnalyticsEvent.GlobalSearchOpened);
-  }, []);
+    trackEvent(opened);
+  }, [opened]);
   const changeScope = (groupId?: string, channelId?: string) => {
     setFilters({ ...filters, groupId, channelId, kind: 'all' });
     setPanel(null);
   };
+  const widen = (groupId?: string) =>
+    openSearch({
+      groupId,
+      initialQuery: input.trim(),
+      initialFilters: { from: filters.from, since: filters.since, days },
+    });
   const remember = () => {
     const query = input.trim();
-    if (query)
+    if (!conversation && query)
       void saveHistory({
         user,
         queries: [query, ...recent.filter((q) => q !== query)].slice(0, 8),
@@ -501,7 +596,13 @@ function UniversalSearchView({
   const open = useMutableCallback((hit: SearchResult) => {
     Keyboard.dismiss();
     remember();
-    trackEvent(AnalyticsEvent.GlobalSearchResultSelected, { type: hit.kind });
+    if (conversation && hit.kind === 'message') {
+      trackEvent(AnalyticsEvent.ChannelSearchResultSelected, {
+        type: hit.parentId ? 'reply' : 'post',
+      });
+    } else {
+      trackEvent(AnalyticsEvent.GlobalSearchResultSelected, { type: hit.kind });
+    }
     const base = { channelId: hit.channelId, groupId: hit.groupId };
     if (hit.kind === 'file')
       navigation.dispatch(
@@ -538,14 +639,14 @@ function UniversalSearchView({
     navigation.canGoBack()
       ? navigation.goBack()
       : navigation.navigate('Home', { screen: 'ChatList' });
-  const showDm = !filters.groupId;
+  const conversationTitle = conversation && `Search ${conversation.title}`;
   return (
     <YStack flex={1} backgroundColor="$background">
       {[...flags].map((flag) => (
         <SearchNotebook key={flag} flag={flag} />
       ))}
       <ScreenHeader
-        title="Search"
+        title={conversationTitle ?? 'Search'}
         backAction={back}
         borderBottom
         useHorizontalTitleLayout={!mobile}
@@ -564,9 +665,10 @@ function UniversalSearchView({
           icon="Search"
           maxLength={200}
           placeholder={
-            filters.groupId || filters.channelId || filters.kind !== 'all'
+            conversationTitle ??
+            (filters.groupId || filters.channelId || filters.kind !== 'all'
               ? 'Messages, files and notes'
-              : 'Search everywhere'
+              : 'Search everywhere')
           }
           value={input}
           onChangeText={setInput}
@@ -592,11 +694,13 @@ function UniversalSearchView({
             showsHorizontalScrollIndicator={false}
           >
             <XStack gap="$s">
-              <Chip
-                label={scope + ' ▾'}
-                selected={!!filters.groupId || !!filters.channelId}
-                onPress={() => setPanel(panel === 'scope' ? null : 'scope')}
-              />
+              {!conversation && (
+                <Chip
+                  label={scope + ' ▾'}
+                  selected={!!filters.groupId || !!filters.channelId}
+                  onPress={() => setPanel(panel === 'scope' ? null : 'scope')}
+                />
+              )}
               <Chip
                 label={(filters.from || 'From') + ' ▾'}
                 selected={!!filters.from}
@@ -682,46 +786,15 @@ function UniversalSearchView({
             </YStack>
           </ScrollView>
         ) : null}
-        <XStack>
-          <ScrollView
-            horizontal
-            keyboardShouldPersistTaps="handled"
-            showsHorizontalScrollIndicator={false}
-          >
-            <XStack gap="$xl" role="tablist" aria-label="Search filters">
-              {(Object.keys(categories) as SearchKind[])
-                .filter((k) => showDm || k !== 'dms')
-                .map((k) => (
-                  <Pressable
-                    key={k}
-                    role="tab"
-                    aria-selected={filters.kind === k}
-                    onPress={() => {
-                      setFilters({ ...filters, kind: k });
-                      setPanel(null);
-                    }}
-                  >
-                    <YStack
-                      paddingVertical="$m"
-                      borderBottomWidth={2}
-                      borderColor={
-                        filters.kind === k ? '$primaryText' : '$background'
-                      }
-                    >
-                      <Text
-                        size="$label/l"
-                        color={
-                          filters.kind === k ? '$primaryText' : '$secondaryText'
-                        }
-                      >
-                        {categories[k]}
-                      </Text>
-                    </YStack>
-                  </Pressable>
-                ))}
-            </XStack>
-          </ScrollView>
-        </XStack>
+        <UniversalSearchTabs
+          groupId={filters.groupId}
+          kind={filters.kind}
+          onSelect={(kind) => {
+            setFilters({ ...filters, kind });
+            setPanel(null);
+          }}
+          onWiden={conversation ? widen : undefined}
+        />
         {!input.trim() ? (
           <YStack gap="$l">
             <Text color="$secondaryText" size="$label/m">
@@ -784,7 +857,16 @@ function UniversalSearchView({
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               renderItem={({ item }) => (
-                <UniversalSearchRow hit={item} input={input} onOpen={open} />
+                <UniversalSearchRow
+                  hit={item}
+                  location={
+                    conversation?.kind === 'dms'
+                      ? conversation.title
+                      : undefined
+                  }
+                  input={input}
+                  onOpen={open}
+                />
               )}
               ListEmptyComponent={
                 !quickMatches.length && !loading && !error && !partial ? (
