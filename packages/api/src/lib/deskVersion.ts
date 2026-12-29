@@ -104,6 +104,13 @@ export const BOT_COMMANDS_MIN_GROUPS_VERSION = '12.6.0';
 // changes.
 export const BOT_MODELS_MIN_GROUPS_VERSION = '12.6.0';
 
+// The first %groups release with %fetch's image mode (/fetch/image), which
+// web uploads of pasted image links read through when the host sends no CORS
+// headers (TLON-6047). Guarded registry entries name it as their `since`.
+// Must move in lockstep with desk/desk.docket-0's version if the release
+// number changes.
+export const FETCH_IMAGE_MIN_GROUPS_VERSION = '12.7.0';
+
 // The first %groups release whose %lanyard keeps the contact discovery cursor
 // and takes a whole address book (%lanyard-query-2's %whose-set). Below it,
 // the client keeps the cursor itself. Guarded registry entries name it as

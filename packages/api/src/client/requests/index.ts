@@ -12,6 +12,7 @@ import {
   getDeskKeepsDiscoveryCursorState,
   getDeskSupportsBotCommandsState,
   getDeskSupportsBotModelsState,
+  getDeskServesFetchImageState,
   poke,
   pokeNoun,
   request,
@@ -123,6 +124,7 @@ const GUARD_FNS: Record<GuardName, () => boolean | null> = {
   deskKeepsDiscoveryCursor: () => getDeskKeepsDiscoveryCursorState(),
   deskSupportsBotCommands: () => getDeskSupportsBotCommandsState(),
   deskSupportsBotModels: () => getDeskSupportsBotModelsState(),
+  deskServesFetchImage: () => getDeskServesFetchImageState(),
 };
 
 // Refuses a guarded request before anything is sent once its capability is
@@ -386,6 +388,15 @@ export function httpRequest<E extends HttpReg>(entry: One<E>) {
 
 // The plain `request` transport, for routes declared `kind: 'raw'`. The
 // method is the entry's; the caller supplies the rest of the fetch init.
+// For a raw entry whose response isn't JSON (binary bodies), callers fetch
+// the path themselves rather than going through the client's request.
+export function rawRequestPath<E extends RawReg>(entry: One<E>) {
+  return (params: Params<E['path']>): string => {
+    assertGuard(entry);
+    return fillPath(entry, params);
+  };
+}
+
 export function rawRequest<E extends RawReg>(entry: One<E>) {
   return <T = unknown>(
     params: Params<E['path']>,

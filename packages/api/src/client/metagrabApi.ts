@@ -5,9 +5,20 @@ import { createDevLogger } from '../lib/logger';
 import * as domain from '../types';
 import { getConstants } from '../types';
 import * as ub from '../urbit';
-import { base, rawRequest } from './requests';
+import { base, rawRequest, rawRequestPath } from './requests';
+import { getConfiguredShipUrl } from './urbit';
 
 const logger = createDevLogger('metagrabApi', false);
+
+// The ship's %fetch image endpoint for a remote image url. The ship fetches it
+// server-side and returns the bytes only if they are a raster image, so hosts
+// that send no CORS headers still work. Throws DeskUnsupportedError on desks
+// before %groups 12.7.0.
+export function getFetchImageUrl(url: string): string {
+  const encodedUrl = render('uw', Atom.fromCord(url).number);
+  const path = rawRequestPath(base.fetchImage)({ url: encodedUrl });
+  return `${getConfiguredShipUrl() ?? ''}${path}`;
+}
 
 export async function getLinkMetadata(
   url: string

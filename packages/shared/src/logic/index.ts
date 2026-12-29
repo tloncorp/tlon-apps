@@ -15,6 +15,7 @@ export * from './taskRunsSupport';
 export * from './stewardBotsSupport';
 export * from './botCommandsSupport';
 export * from './botModelsSupport';
+export * from './fetchImageSupport';
 export * from './projectWorkspace';
 export * from './workspaceActivity';
 export * from './tabBarPins';
