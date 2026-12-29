@@ -23,8 +23,6 @@ import {
 
 const logger = createDevLogger('storageActions', false);
 
-export const PLACEHOLDER_ASSET_URI = 'placeholder-asset-id';
-
 function getVideoPosterMimeType(posterUri: string): string {
   const normalizedUri = posterUri.toLowerCase();
   if (normalizedUri.endsWith('.png')) {
@@ -97,11 +95,6 @@ export async function uploadAsset(
 ) {
   switch (intent.type) {
     case 'image': {
-      const asset = intent.asset;
-      if (asset.uri === PLACEHOLDER_ASSET_URI) {
-        logger.log('placeholder image, skipping upload');
-        return;
-      }
       await uploadImageAsset(intent, isWeb);
       break;
     }

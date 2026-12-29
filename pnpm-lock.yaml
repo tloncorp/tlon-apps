@@ -41,7 +41,7 @@ patchedDependencies:
   any-ascii: da390b07ef364cab531a1ea4865ebbf7d5a9b47c085ee6c75dde58ffc593f388
   drizzle-orm: bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6
   expo-background-task@58.0.11: 44bf28504dcc84c32412d9970d0815c626824da470651b295865f3f129f09ac2
-  expo-modules-core@58.0.20: a18514cd112d03757eac301cc36efe30aff52614309811d253253ea679b6f29d
+  expo-modules-core@58.0.20: be2e5b4509ca829af4751261c62d19e171ef02b72112c840c1daf49a328ceef3
   expo-share-intent@8.0.1: 41e1a73ae34e0f26d25624a4d516710d4faafddd5618cfb84d5ff34684386fec
   expo-task-manager@58.0.12: c017639f746e5d066432473ea581412a9a55d5f1ccb6cabf06fb53a83c99daa4
   react-cosmos: 658acdaf59c16d70e54b6b0b9d522593cd973839891ed5446a3dd3045d4e37eb
@@ -22799,7 +22799,7 @@ snapshots:
       - supports-color
       - typescript
 
-  expo-modules-core@58.0.20(patch_hash=a18514cd112d03757eac301cc36efe30aff52614309811d253253ea679b6f29d)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
+  expo-modules-core@58.0.20(patch_hash=be2e5b4509ca829af4751261c62d19e171ef02b72112c840c1daf49a328ceef3)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
     dependencies:
       expo-modules-jsi: 58.0.14(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))
       expo-modules-macros: 0.20.0
@@ -22925,7 +22925,7 @@ snapshots:
       expo-font: 58.0.8(expo@58.0.12(@babel/core@7.29.0)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-webview@14.0.1(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@7.0.2))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       expo-keep-awake: 58.0.3(expo@58.0.12(@babel/core@7.29.0)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-webview@14.0.1(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@7.0.2))(react@19.3.0)
       expo-modules-autolinking: 58.0.13(typescript@7.0.2)
-      expo-modules-core: 58.0.20(patch_hash=a18514cd112d03757eac301cc36efe30aff52614309811d253253ea679b6f29d)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+      expo-modules-core: 58.0.20(patch_hash=be2e5b4509ca829af4751261c62d19e171ef02b72112c840c1daf49a328ceef3)(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       pretty-format: 29.7.0
       react: 19.3.0
       react-native: 0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0)

@@ -1,3 +1,54 @@
+diff --git a/android/src/main/cpp/fabric/FabricComponentsRegistry.cpp b/android/src/main/cpp/fabric/FabricComponentsRegistry.cpp
+index 61a8f7fb5ec6c690a6bb19eccc2cc11239ee2793..f80967f9a3889fa858607625dea4a1ba6c31d883 100644
+--- a/android/src/main/cpp/fabric/FabricComponentsRegistry.cpp
++++ b/android/src/main/cpp/fabric/FabricComponentsRegistry.cpp
+@@ -6,11 +6,33 @@
+ #include <CoreComponentsRegistry.h>
+ #include <react/renderer/componentregistry/ComponentDescriptorProvider.h>
+ 
++#include <mutex>
++#include <unordered_map>
++
+ namespace jni = facebook::jni;
+ namespace react = facebook::react;
+ 
+ namespace expo {
+ 
++namespace {
++
++// React Native identifies a provider by its flavor's address and never removes one from the
++// process-wide registry. This class is created once per React instance, so a component has to
++// keep the same flavor across instances to be registered only once.
++react::ComponentDescriptor::Flavor flavorForComponent(const std::string &componentName) {
++  static std::mutex mutex;
++  static std::unordered_map<std::string, react::ComponentDescriptor::Flavor> flavors;
++
++  std::lock_guard lock(mutex);
++  auto &flavor = flavors[componentName];
++  if (!flavor) {
++    flavor = std::make_shared<std::string const>(componentName);
++  }
++  return flavor;
++}
++
++} // namespace
++
+ // static
+ void FabricComponentsRegistry::registerNatives() {
+   registerHybrid({
+@@ -42,8 +64,10 @@ void FabricComponentsRegistry::registerComponentsRegistry(
+   auto frontendConverterProvider = FrontendConverterProvider::instance();
+ 
+   for (size_t i = 0; i < size; ++i) {
+-    auto flavor = std::make_shared<std::string const>(componentNames->getElement(i)->toStdString());
+-    auto componentName = react::ComponentName{flavor->c_str()};
++    auto flavor = flavorForComponent(componentNames->getElement(i)->toStdString());
++    auto componentName = react::ComponentName{
++      std::static_pointer_cast<std::string const>(flavor)->c_str()
++    };
+ 
+     std::unordered_map<std::string, std::shared_ptr<FrontendConverter>> propMap;
+ 
 diff --git a/android/src/main/java/expo/modules/kotlin/AppContext.kt b/android/src/main/java/expo/modules/kotlin/AppContext.kt
 index eec38de858ec307cbec442dd12540018396c1ee2..c11e9011f86e4de8ce4bbfcf2c1d2ebd98359675 100644
 --- a/android/src/main/java/expo/modules/kotlin/AppContext.kt
