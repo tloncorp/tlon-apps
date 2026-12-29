@@ -307,11 +307,14 @@ plain set. Modules add and remove their listeners on a module thread as React
 instances start and stop, while the main thread iterates the set to deliver a
 notification tap. Opening the app from a notification while a background sync's
 React instance is starting or stopping can throw
-`ConcurrentModificationException` in `MainActivity.onCreate` (TLON-7706).
+`ConcurrentModificationException` in `MainActivity.onCreate` (TLON-7706). It
+can also call a listener whose module Expo has already destroyed, which throws
+`IllegalArgumentException`.
 
 What it does:
-Keeps the listeners, and the responses waiting for one, in copy-on-write
-collections, which can change while they are iterated.
+Makes every `NotificationManager` method hold the same lock, so removing a
+listener waits for a delivery in progress. The listeners must not wait for
+another thread; they only post events to JS.
 
 The mobile package lists `expo-notifications` in `buildFromSource` on Android,
 so the patched source is compiled instead of the prebuilt artifact.
@@ -320,6 +323,8 @@ Upstream:
 - none filed; 58.1.12 still uses the plain collections
 
 Validation:
+- `NotificationManagerTest` in `apps/tlon-mobile/android` covers a listener
+  removed during a delivery.
 - Rebuild Android so the patched source is compiled in. Tapping a notification
   still opens its channel, both with the app in the background and after it was
   killed.

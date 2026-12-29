@@ -1,27 +1,61 @@
 diff --git a/android/src/main/java/expo/modules/notifications/notifications/NotificationManager.kt b/android/src/main/java/expo/modules/notifications/notifications/NotificationManager.kt
-index bda6f2303f7b4b0d7f10391fcc49e032b3da7f03..9507b835c7a87ad6269d4b3a8869a526ca07a243 100644
+index bda6f2303f7b4b0d7f10391fcc49e032b3da7f03..683adfc1bf1a7f60f01e962281679db30e2ecf45 100644
 --- a/android/src/main/java/expo/modules/notifications/notifications/NotificationManager.kt
 +++ b/android/src/main/java/expo/modules/notifications/notifications/NotificationManager.kt
-@@ -5,15 +5,19 @@ import expo.modules.notifications.notifications.interfaces.NotificationListener
- import expo.modules.notifications.notifications.model.Notification
- import expo.modules.notifications.notifications.model.NotificationResponse
- import expo.modules.notifications.service.delegates.ExpoHandlingDelegate
-+import java.util.concurrent.CopyOnWriteArrayList
-+import java.util.concurrent.CopyOnWriteArraySet
- 
- object NotificationManager {
-   /**
+@@ -11,6 +11,9 @@ object NotificationManager {
     * Set of registered listeners. Used to check quickly whether given listener
     * is already registered and to iterate over on new token.
     */
--  private val listeners = mutableSetOf<NotificationListener>()
--  private val pendingNotificationResponses = mutableListOf<NotificationResponse>()
--  private val pendingNotificationResponsesFromExtras = mutableListOf<Bundle>()
 +  // Modules add and remove listeners as React instances come and go, on other threads than the ones
-+  // that deliver notifications, so these must be safe to change while they are iterated.
-+  private val listeners = CopyOnWriteArraySet<NotificationListener>()
-+  private val pendingNotificationResponses = CopyOnWriteArrayList<NotificationResponse>()
-+  private val pendingNotificationResponsesFromExtras = CopyOnWriteArrayList<Bundle>()
++  // that deliver notifications. Every method below holds the same lock, so a listener is never called
++  // once it has been removed: Expo clears its module from the registry next, and it would throw.
+   private val listeners = mutableSetOf<NotificationListener>()
+   private val pendingNotificationResponses = mutableListOf<NotificationResponse>()
+   private val pendingNotificationResponsesFromExtras = mutableListOf<Bundle>()
+@@ -30,6 +33,7 @@ object NotificationManager {
+    *
+    * @param listener Listener to be notified of new messages.
+    */
++  @Synchronized
+   fun addListener(listener: NotificationListener) {
+     if (listeners.contains(listener)) {
+       return
+@@ -60,6 +64,7 @@ object NotificationManager {
+    *
+    * @param listener Listener previously registered with [addListener].
+    */
++  @Synchronized
+   fun removeListener(listener: NotificationListener) {
+     listeners.remove(listener)
+   }
+@@ -74,6 +79,7 @@ object NotificationManager {
+    *
+    * @param notification Notification received
+    */
++  @Synchronized
+   fun onNotificationReceived(notification: Notification) {
+     for (listener in listeners) {
+       listener.onNotificationReceived(notification)
+@@ -86,6 +92,7 @@ object NotificationManager {
+    *
+    * @param response Notification response received
+    */
++  @Synchronized
+   fun onNotificationResponseReceived(response: NotificationResponse) {
+     if (listeners.isEmpty()) {
+       pendingNotificationResponses.add(response)
+@@ -100,12 +107,14 @@ object NotificationManager {
+    * Used by [expo.modules.notifications.service.delegates.ExpoSchedulingDelegate] to notify of message deletion event.
+    * Calls [NotificationListener.onNotificationsDropped] on all registered [listeners].
+    */
++  @Synchronized
+   fun onNotificationsDropped() {
+     for (listener in listeners) {
+       listener.onNotificationsDropped()
+     }
+   }
  
-   init {
-     // TODO @vonovak there's a chain of listeners:
++  @Synchronized
+   fun onNotificationResponseFromExtras(extras: Bundle) {
+     // We're going to be passed in extras from either
+     // a killed state (ExpoNotificationLifecycleListener::onCreate)
