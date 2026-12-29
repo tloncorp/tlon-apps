@@ -77,10 +77,10 @@ test('should test comprehensive thread interactions', async ({ zodPage }) => {
     );
   await helpers.navigateBack(page);
   await page.getByTestId('channel-search').click();
-  await page.getByPlaceholder(/^Search /).fill('Edited reply');
+  await page.getByTestId('universalSearchInput').fill('Edited reply');
   await page
-    .getByTestId('Post')
-    .getByText('Edited reply', { exact: true })
+    .getByTestId('universalSearchResult')
+    .filter({ hasText: 'Edited reply' })
     .click();
   await expect(page).toHaveURL(
     (url) => url.searchParams.get('selectedPostId') === replyId

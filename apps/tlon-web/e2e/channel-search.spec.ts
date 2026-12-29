@@ -3,54 +3,54 @@ import { expect } from '@playwright/test';
 import * as helpers from './helpers';
 import { test } from './test-fixtures';
 
-test('channel search reports a delayed match, recovers from failure and distinguishes no matches', async ({
+test('channel search shows local hits while the index loads and recovers from failure', async ({
   zodPage: page,
 }) => {
   await helpers.createGroup(page);
   await helpers.sendMessage(page, 'Juniper needles');
   await page.getByTestId('channel-search').click();
-  const input = page.getByRole('textbox', { name: /Search/ });
-  const complete = page.getByText('Searched all channel history');
-  const empty = page.getByText('No results found');
-  const path = '**/search/bounded/text/**';
-  let fail = false;
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
+  const input = page.getByTestId('universalSearchInput');
+  const empty = page.getByText(
+    'No matches. Try another search or change the filters.'
+  );
+  const results = page.getByTestId('universalSearchResult');
+  // Indexing a new message can refetch the same page while we're typing.
+  const delayed = '**/search/v1/matches/channels/**/~~juniper.json';
+  const gate = Promise.withResolvers<void>();
+  await page.route(delayed, async (route) => {
+    await gate.promise;
+    await route.continue();
   });
-  await page.route(path, async (route) => {
-    await gate;
-    if (fail) {
-      await route.fulfill({ status: 503, body: 'Service unavailable' });
-    } else {
-      await route.continue();
-    }
-  });
+  const pending = page.waitForRequest(delayed);
   await input.fill('juniper');
+  await pending;
   try {
-    await expect(page.getByText('Searching...')).toBeVisible();
+    await expect(page.getByText('Searching…')).toBeVisible();
+    await expect(results).toContainText('Juniper needles');
     await expect(empty).toBeHidden();
-    await expect(complete).toBeHidden();
   } finally {
-    release();
+    gate.resolve();
   }
-  await expect(complete).toBeVisible();
-  await expect(page.getByText(/1 result\s+·/)).toBeVisible();
+  await expect(page.getByText('Searching…')).toBeHidden();
+  await expect(results).toHaveCount(1);
 
-  fail = true;
+  const failed = '**/search/v1/matches/channels/**/~~needles.json';
+  await page.route(failed, (route) =>
+    route.fulfill({ status: 503, body: 'Service unavailable' })
+  );
   await input.fill('needles');
-  const retry = page.getByRole('button', { name: 'Retry' });
+  const retry = page.getByText('Some results are unavailable. Retry');
   await expect(retry).toBeVisible({ timeout: 30000 });
   await expect(empty).toBeHidden();
-  await expect(complete).toBeHidden();
-  fail = false;
-  await retry.press('Enter');
+  await page.unroute(failed);
+  const retried = page.waitForResponse(failed);
+  await retry.click();
+  expect((await retried).ok()).toBeTruthy();
   await expect(input).toHaveValue('needles');
-  await expect(complete).toBeVisible();
   await expect(retry).toBeHidden();
-  await expect(empty).toBeHidden();
+  await expect(results).toHaveCount(1);
 
   await input.fill('unmatchedword');
   await expect(empty).toBeVisible();
-  await expect(complete).toBeVisible();
+  await expect(results).toHaveCount(0);
 });
