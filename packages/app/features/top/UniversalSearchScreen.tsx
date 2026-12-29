@@ -330,8 +330,7 @@ function SearchNotebook({ flag }: { flag: string }) {
 
 // Only watch notebooks with a result on screen. Track visible positions,
 // since changing the query can replace a row without moving the viewport.
-function useVisibleNotebooks(results: SearchResult[]) {
-  const focused = useIsFocused();
+function useVisibleNotebooks(results: SearchResult[], focused: boolean) {
   const [indices, setIndices] = useState<number[]>([]);
   const onViewableItemsChanged = useCallback<
     NonNullable<FlatListProps<SearchResult>['onViewableItemsChanged']>
@@ -487,6 +486,7 @@ export function UniversalSearchView({
     useRootNavigation();
   const openSearch = useOpenUniversalSearch();
   const { disableNicknames } = useCalm();
+  const focused = useIsFocused();
   const mobile = useUsesRootStack();
   const user = useCurrentUserId();
   const [input, setInput] = useState(params?.initialQuery ?? '');
@@ -512,6 +512,8 @@ export function UniversalSearchView({
     error,
     retry,
   } = useUniversalSearch(user, input, filters, {
+    // Widening the search leaves this screen mounted behind the next one.
+    enabled: focused,
     prefetchChannel: Platform.OS === 'android',
     disableNicknames,
   });
@@ -542,7 +544,10 @@ export function UniversalSearchView({
     resetValue: clearHistory,
   } = db.recentSearches.useStorageItem();
   const recent = !conversation && history.user === user ? history.queries : [];
-  const { flags, onViewableItemsChanged } = useVisibleNotebooks(results);
+  const { flags, onViewableItemsChanged } = useVisibleNotebooks(
+    results,
+    focused
+  );
   const selected = rooms.find((room) => room.id === filters.channelId);
   const { groups, quickMatches } = useSearchDestinations(
     input,
