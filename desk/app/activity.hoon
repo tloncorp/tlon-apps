@@ -658,7 +658,10 @@
       ``activity-summary-6+!>(`activity:v10:av`stripped)
     ==
   ::
-      [%x ver=?(%v4 %v5 %v6) %activity %full ~]
+      [%x %v6 %activity %full ~]
+    ``activity-summary-6+!>(`activity:v10:av`activity)
+  ::
+      [%x ver=?(%v4 %v5) %activity %full ~]
     =/  legacy=activity:a  (deduct-notes-activity activity)
     ?-    ver.pole
         %v4
@@ -666,9 +669,6 @@
     ::
         %v5
       ``activity-summary-5+!>((v9:activity:v10:ac legacy))
-    ::
-        %v6
-      ``activity-summary-6+!>(`activity:v10:av`activity)
     ==
   ::
       [%x ver=?(%v4 %v5 %v6) %activity %threads host=@ group=@ kind=?(%chat %heap %diary) ship=@ name=@ ~]
