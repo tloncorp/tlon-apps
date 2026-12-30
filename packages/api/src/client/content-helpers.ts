@@ -793,6 +793,24 @@ export const PostClientMetadataSchema = z.object({
 
 export type PostClientMetadata = z.infer<typeof PostClientMetadataSchema>;
 
+const QUOTE_METADATA_KEY = 'tlon.quote';
+
+const canonicalPostIdSchema = z.string().regex(/^\d{1,3}(\.\d{3})*$/);
+
+/**
+ * The DM post a leading blockquote quotes. It omits the channel, since each
+ * side of a DM knows it by a different id.
+ */
+export const PostQuoteMetadataSchema = z.object({
+  version: z.literal(1),
+  authorId: z.string().regex(/^~[a-z-]+$/),
+  postId: canonicalPostIdSchema,
+  /** Set when the quoted post is a thread reply; postId is then its parent. */
+  replyId: canonicalPostIdSchema.optional(),
+});
+
+export type PostQuoteMetadata = z.infer<typeof PostQuoteMetadataSchema>;
+
 export const PostBlobDataEntryContextLensSchema = definePostBlobDataEntrySchema(
   'tlon-context-lens',
   1,
@@ -1079,6 +1097,23 @@ export function appendVideoToPostBlob(
   });
 }
 
+/**
+ * The posts quoted by a post's leading blockquotes, in order. An entry this
+ * build can't read is null, so the others still line up.
+ */
+export function getQuoteMetadata(
+  blob: ClientPostBlobData
+): (PostQuoteMetadata | null)[] {
+  return blob.flatMap((entry) =>
+    entry.type === 'metadata' && QUOTE_METADATA_KEY in entry.data
+      ? [
+          PostQuoteMetadataSchema.safeParse(entry.data[QUOTE_METADATA_KEY])
+            .data ?? null,
+        ]
+      : []
+  );
+}
+
 /** Client-side parsed representation of PostBlob data */
 export type ClientPostBlobData = Array<
   PostBlobDataEntry | UnknownPostBlobDataEntry
@@ -1164,6 +1199,7 @@ export function toPostData({
   image?: string;
 }): { story: Story; metadata: PostMetadata; blob?: string } {
   const blocks: Block[] = [];
+  const quotes: Inline[] = [];
   let blob = initialBlob;
 
   attachments
@@ -1177,6 +1213,24 @@ export function toPostData({
     .forEach((attachment) => {
       switch (attachment.type) {
         case 'reference': {
+          const { quotedPost, reference } = attachment;
+          if (quotedPost && reference.referenceType === 'channel') {
+            // The text stays in the story for bots and older clients.
+            quotes.push(createBlockquote(quotedPost.text));
+            blob = appendToPostBlob(blob, {
+              type: 'metadata',
+              version: 1,
+              data: {
+                [QUOTE_METADATA_KEY]: {
+                  version: 1,
+                  authorId: quotedPost.authorId,
+                  postId: reference.postId,
+                  replyId: reference.replyId,
+                } satisfies PostQuoteMetadata,
+              },
+            });
+            break;
+          }
           const block = createReferenceBlock(attachment);
           if (block) {
             blocks.push(block);
@@ -1257,6 +1311,8 @@ export function toPostData({
     }
   }
 
+  story.unshift(...quotes.map((quote) => ({ inline: [quote] })));
+
   const metadata: PostMetadata = { title };
 
   if (image) {
@@ -1327,6 +1383,14 @@ function createLinkBlock(attachment: LinkAttachment): Block {
         previewImageWidth: attachment.previewImageWidth,
       },
     },
+  };
+}
+
+function createBlockquote(text: string): Inline {
+  return {
+    blockquote: text
+      .split('\n')
+      .flatMap((line, i): Inline[] => (i ? [{ break: null }, line] : [line])),
   };
 }
 
