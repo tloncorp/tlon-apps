@@ -19,6 +19,11 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     name: Create mobile builds
+    permissions:
+      contents: write
+    env:
+      PROFILE: ${{ inputs.profile || 'preview' }}
+      PLATFORM: ${{ inputs.platform || 'all' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -33,19 +38,13 @@ jobs:
           token: ${{ secrets.EXPO_TOKEN }}
       - name: Setup PNPM
         uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3
-      - name: Setup jq
-        uses: dcarbone/install-jq-action@b7ef57d46ece78760b4019dbc4080a1ba2a40b45 # v3
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Create build vars
-        id: vars
-        run: |
-          echo "profile=${{ inputs.profile || 'preview' }}" >> $GITHUB_OUTPUT
       - name: Build for selected platforms
         working-directory: ./apps/tlon-mobile
-        run:
-          eas build --profile ${{ steps.vars.outputs.profile }} --platform ${{
-          inputs.platform || 'all' }} --non-interactive --auto-submit
+        run: |
+          eas build --profile "$PROFILE" --platform "$PLATFORM" \
+            --non-interactive --auto-submit --wait --json > "$RUNNER_TEMP/builds.json"
         env:
           EXPO_APPLE_ID: ${{ secrets.EXPO_APPLE_ID }}
           EXPO_APPLE_PASSWORD: ${{ secrets.EXPO_APPLE_PASSWORD }}
@@ -55,35 +54,14 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
-          APP_VARIANT: ${{ steps.vars.outputs.profile }}
+          APP_VARIANT: ${{ env.PROFILE }}
           NOTIFY_PROVIDER:
-            "${{ steps.vars.outputs.profile == 'preview' &&
+            "${{ env.PROFILE == 'preview' &&
             'binnec-dozzod-marnus' || 'rivfur-livmet' }}"
           NOTIFY_SERVICE:
-            "${{ steps.vars.outputs.profile == 'preview' &&
+            "${{ env.PROFILE == 'preview' &&
             'tlon-preview-release' || 'groups-native' }}"
-      - name: Extract version and build numbers
-        id: version_info
+      - name: Tag completed builds
         working-directory: ./apps/tlon-mobile
         run: |
-          CONFIG=$(eas build:version:get --profile preview --json --non-interactive --platform all)
-          ANDROID_BUILD=$(echo "$CONFIG" | jq -r '.versionCode')
-          IOS_BUILD=$(echo "$CONFIG" | jq -r '.buildNumber')
-          echo "android_build=$ANDROID_BUILD" >> $GITHUB_OUTPUT
-          echo "ios_build=$IOS_BUILD" >> $GITHUB_OUTPUT
-      - name: Create git tags
-        run: |
-          PROFILE=${{ steps.vars.outputs.profile }}
-          PLATFORM="${{ inputs.platform || 'all' }}"
-
-          if [ "$PLATFORM" = "all" ] || [ "$PLATFORM" = "android" ]; then
-            ANDROID_BUILD=${{ steps.version_info.outputs.android_build }}
-            git tag -f "android-${PROFILE}-${ANDROID_BUILD}"
-          fi
-
-          if [ "$PLATFORM" = "all" ] || [ "$PLATFORM" = "ios" ]; then
-            IOS_BUILD=${{ steps.version_info.outputs.ios_build }}
-            git tag -f "ios-${PROFILE}-${IOS_BUILD}"
-          fi
-
-          git push origin --tags --force
+          node ../../scripts/tag-mobile-builds.mjs "$PROFILE" "$PLATFORM" < "$RUNNER_TEMP/builds.json"
