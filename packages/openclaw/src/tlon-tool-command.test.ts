@@ -483,7 +483,6 @@ describe('owner-by-default identity selection', () => {
       channels: 'channels groups',
       contacts: 'contacts self',
       dms: 'dms react ~alice 170.1 👍',
-      expose: 'expose list',
       groups: 'groups list',
       hooks: 'hooks list',
       messages: 'messages dm ~alice',
@@ -665,10 +664,6 @@ describe('owner-by-default identity selection', () => {
         ['buckets', 'upload', '~h/g', 'a.png', '--help'],
       ],
       ['upload a.png --help', ['upload', 'a.png', '--help']],
-      [
-        'expose show chat/~h/c --help',
-        ['expose', 'show', 'chat/~h/c', '--help'],
-      ],
       [
         'posts send ~alice hi --bot --help',
         ['posts', 'send', '~alice', 'hi', '--bot', '--help'],
@@ -1836,7 +1831,6 @@ describe('owner-by-default identity selection', () => {
       'contacts update-profile --nickname x',
       'dms react 0v1.abc 170.1 👍',
       'dms send 0v1.abc hi',
-      'expose show chat/~h/c/170.1',
       'groups invite-link ~h/g',
       'notes note-publish notes/~h/b 12',
       'posts react chat/~h/c 170.1 👍',
@@ -3654,7 +3648,6 @@ describe('checkBlockedTlonOperation', () => {
 
   it.each([
     ['messages', 'channel', 'diary/~zod/log', '--help'],
-    ['expose', 'check', 'diary/~zod/log/170.141', '--help'],
     ['posts', 'react', 'diary/~zod/log', '170.141', '--help'],
   ])('allows packaged CLI help precedence for %s', (...args) => {
     expect(checkBlockedTlonOperation(args)).toBeNull();
@@ -3819,7 +3812,6 @@ const documentedActionOperations = {
     'update-profile',
   ],
   dms: ['send', 'reply', 'react', 'unreact', 'delete', 'accept', 'decline'],
-  expose: ['list', 'show', 'hide', 'check', 'url'],
   groups: [
     'list',
     'create',
@@ -4470,35 +4462,6 @@ describe('tlon tool telemetry summarizer', () => {
     });
 
     expect(JSON.stringify(summary)).not.toContain('chat/~zod/quiet-launch');
-  });
-
-  it('captures channel kinds from full expose cite paths', () => {
-    const summary = summarizeTlonCommand(
-      'expose show /1/chan/heap/~zod/quiet-launch/curio/170.141'
-    );
-
-    expect(summary).toMatchObject({
-      summaryKey: 'expose.show',
-      intent: 'admin',
-      channelKind: 'heap',
-    });
-
-    const serialized = JSON.stringify(summary);
-    expect(serialized).not.toContain('/1/chan/heap');
-    expect(serialized).not.toContain('~zod/quiet-launch');
-    expect(serialized).not.toContain('170.141');
-  });
-
-  it('does not report deprecated diary cite paths as a CLI-managed channel kind', () => {
-    const summary = summarizeTlonCommand(
-      'expose check /1/chan/diary/~zod/quiet-launch/note/170.141'
-    );
-
-    expect(summary).toMatchObject({
-      summaryKey: 'expose.check',
-      intent: 'read',
-    });
-    expect(summary.channelKind).toBeUndefined();
   });
 
   it('classifies channel renames as writes without leaking the new title', () => {

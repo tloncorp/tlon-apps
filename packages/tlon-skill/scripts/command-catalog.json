@@ -29,11 +29,6 @@
     "reference": "references/reading.md",
     "toolGuidance": "Use message for sending/replying; other DM operations remain available."
   },
-  "expose": {
-    "summary": "Public content exposure",
-    "reference": "references/groups-channels.md",
-    "toolGuidance": "Changes public visibility; expose only content requested by the user."
-  },
   "groups": {
     "summary": "Workspaces (Sato groups), roles, membership, and channel sections",
     "reference": "references/groups-channels.md",

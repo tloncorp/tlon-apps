@@ -75,7 +75,3 @@ Empty reader lists mean every group member can read. Empty writer lists mean eve
 `groups invite-link <group-flag>` is owner-bound: it retrieves the owner's invite link, so invitees onboard attributed to the owner (the tool description says how to retrieve the bot's). Do not switch identities to work around a permission error.
 
 Use the returned canonical invite URL; never compose or guess one. Retrieving a link may mint it if none exists. For private/secret groups, the acting ship must be the host or an admin.
-
-## Expose content publicly
-
-Use `help expose` for supported targets and `expose check <nest>` to inspect status. Exposure changes public visibility; use it only for content the user asked to make public. Return the URL supplied by the command, not a fabricated link. Ordinary group access does not imply clearweb exposure.

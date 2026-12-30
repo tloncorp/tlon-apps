@@ -1,6 +1,6 @@
 ---
 name: tlon
-description: Read Sato activity and message history; manage workspaces (Sato groups), channels, Markdown notes, shared Bucket files, contacts, profiles, settings, and channel hooks; expose content publicly; send hosted-browser sharing and secure-entry cards. Use for operating Sato, not general product explanations or ordinary outbound messaging.
+description: Read Sato activity and message history; manage workspaces (Sato groups), channels, Markdown notes, shared Bucket files, contacts, profiles, settings, and channel hooks; send hosted-browser sharing and secure-entry cards. Use for operating Sato, not general product explanations or ordinary outbound messaging.
 ---
 
 # Operate Sato
@@ -30,7 +30,7 @@ Resolve these links relative to this skill's discovered directory. Use the locat
 | Task | Reference |
 | --- | --- |
 | Read activity, mark chats read, search history (shows image, link and file URLs and gallery titles), manage reactions, pins, notification levels, or existing posts | [Reading](references/reading.md) |
-| Workspaces (groups), membership, permissions, channels, channel sections, public exposure | [Groups and channels](references/groups-channels.md) |
+| Workspaces (groups), membership, permissions, channels, channel sections | [Groups and channels](references/groups-channels.md) |
 | Find notebooks, create/edit Markdown notes, and publish them | [Notes](references/notes.md) |
 | Shared group files and folders, what users call "shared files" (deleting a file is off during the preview) | [Buckets](references/buckets.md) |
 | Upload media for messages or profiles; post an image, file, video or link to a Gallery (`heap/` channel) | [Media](references/media.md) |

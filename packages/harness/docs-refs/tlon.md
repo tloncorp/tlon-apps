@@ -748,18 +748,6 @@ or remove hooks explicitly. Native Hoon can stall the ship; hooks have no CPU sa
 
 ### Public web publishing
 
-`publish_post`/`unpublish_post` use native `%expose` for an exact, existing channel
-post citation; `get_publication`/`list_publications` inspect exposure. Only root
-chat, diary and heap posts are supported, not DMs, replies, arbitrary desks or
-groups. Publishing also advertises the citation through native Contacts/profile
-integration. It can make private group content public, so obtain explicit approval
-for the exact content and repeat its full citation in `confirm`.
-`get_publication` also accepts `channel` plus a history `message_id` to derive
-that citation without publishing. Native citations contain ungrouped decimal
-post IDs, unlike dotted IDs in native scry paths.
-Native `%expose` can refresh the public page when the post changes; later edits
-to an exposed post can therefore become public too.
-
 `publish_note`/`unpublish_note` manage native Notes public HTML snapshots, with
 `get_note_publication` and `list_published_notes` for inspection. Confirmation is
 `<notebook>/note/<note_id>`; publication also requires the current note revision.
@@ -773,7 +761,7 @@ Returned paths are relative to the ship's HTTP origin; the tool does not invent
 a public domain or configure hosting. Public reachability depends on existing
 hosting. Notes publications are snapshots, not live Markdown; republish after
 editing. Unpublishing removes local serving but cannot erase third-party copies
-or caches. Neither form grants access to other unpublished ship content.
+or caches. Publishing grants no access to other unpublished ship content.
 
 ## Models and failures
 

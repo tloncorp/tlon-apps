@@ -212,11 +212,6 @@ async function main() {
         await mod.main();
         break;
       }
-      case 'expose': {
-        process.argv = ['tlon', command, ...scriptArgs];
-        const mod = await import('./expose');
-        break;
-      }
       case 'groups': {
         process.argv = ['tlon', command, ...scriptArgs];
         const mod = await import('./groups');

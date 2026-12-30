@@ -103,7 +103,7 @@
     %'delete_role'  `'group,role,confirm=role'
     %'activity_inbox'  `'filter=all|mentions|replies|unreads,cursor?,offset?'
     %'mark_read'  `'ship OR club OR group OR channel, or scope=all,account=owner?'
-    ?(%'get_notification_levels' %'list_hooks' %'list_publications')  `'offset?'
+    ?(%'get_notification_levels' %'list_hooks')  `'offset?'
     %'list_published_notes'  `'offset?'
     ?(%'mute' %'unmute')  `'ship OR club OR group OR channel,account=owner?'
       %'set_notification_level'
@@ -156,8 +156,6 @@
     %'configure_hook'  `'hook_id,channel,config,confirm=hook_id'
     %'schedule_hook'  `'hook_id,schedule,channel?,config?,confirm=hook_id'
     %'stop_hook'  `'hook_id,channel?,confirm=hook_id'
-    %'get_publication'  `'citation OR channel+message_id'
-    ?(%'publish_post' %'unpublish_post')  `'citation,confirm=citation'
     %'publish_note'  `'notebook,note_id,revision,html?,confirm=notebook/note/note_id'
     %'unpublish_note'  `'notebook,note_id,confirm=notebook/note/note_id'
     %'list_bucket_files'  `'bucket,folder_id?'
@@ -277,7 +275,6 @@
       %'publishing'
     %+  rap  3
     :~
-      'Public channel posts: list_publications(offset?); get_publication(citation OR channel+message_id); publish_post(citation,confirm=citation); unpublish_post(citation,confirm=citation). get_publication can derive the canonical citation from a channel history message_id without publishing. Citations are /1/chan/{chat|diary|heap}/~ship/name/{msg|note|curio}/{decimal post id without separators}; no DMs, replies, groups or arbitrary desk paths. Publishing can expose private-channel content and announce its reference in this ship Contacts profile; obtain explicit authorization for that exact content and public audience first. '
       'Public Notes: list_published_notes(offset?); get_note_publication(notebook,note_id); publish_note(notebook,note_id,revision,html?,confirm=notebook/note/note_id); unpublish_note(notebook,note_id,confirm=notebook/note/note_id). Publishing requires the current note revision. Omitted html publishes escaped Markdown text; optional html is a well-formed inert HTML fragment with formatting, tables, and HTTP(S) links/images only (close all tags, including br/img). Scripts, styles, forms, embeds and event attributes are rejected. Public Notes are snapshots: edit the note then explicitly republish to update. Public paths are relative to this ship HTTP origin, not an invented hosting domain. Unpublishing cannot erase third-party copies or caches. '
     ==
       %'files'
