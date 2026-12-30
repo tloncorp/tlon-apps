@@ -61,6 +61,9 @@ test('should test DM thread creation and initial interactions', async ({
     zodPage.getByText('Ten responds: Ready for DM thread testing!').first()
   ).toBeVisible({ timeout: 20000 });
   await helpers.startThread(zodPage, "Hello ~ten! Let's test threads in DMs.");
+  await expect(zodPage).toHaveURL(
+    /\/apps\/groups\/dm\/~ten\/post\/~zod\/[\d.]+$/
+  );
 
   // ZOD: Send a reply in the thread
   await helpers.sendThreadReply(
@@ -80,4 +83,13 @@ test('should test DM thread creation and initial interactions', async ({
 
   // TEN: Verify thread indicator is visible (cross-ship sync) - longer timeout for cross-ship operation
   await expect(tenPage.getByText('1 reply')).toBeVisible({ timeout: 20000 });
+
+  if (!(await helpers.isMobileViewport(zodPage))) {
+    await zodPage.getByTestId('MessagesNavIcon').click();
+    await expect(zodPage).toHaveURL(/\/apps\/groups\/messages$/);
+    await zodPage.getByTestId('ChannelListItem-~ten').click();
+    await expect(zodPage).toHaveURL(/\/apps\/groups\/messages\/dm\/~ten$/);
+    await zodPage.reload();
+    await expect(zodPage.getByText('1 reply')).toBeVisible({ timeout: 15000 });
+  }
 });
