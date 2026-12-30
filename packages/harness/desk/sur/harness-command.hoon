@@ -1,41 +1,62 @@
-:: harness slash commands
+::  harness slash commands: how each one is declared, and what a message
+::  that is one reads as
 ::
-:: harness needs to 
-:: - declare commands: command name, argument list. each argument
-::   list should carry a type and a help string
-:: -
+::    every command is declared once in +commands, with its arguments.
+::    lib/harness-command-parser builds a parser from those declarations
+::    and reads a message into a $command, which the harness carries out
+::
 /-  c=channels
 |%
+::  $arg-type: what one argument of a command may be
+::
 +$  arg-type
   $~  %line
-  $@  $?  %line  :: text
-          %word  :: word
-          %numb  :: number
-          %ship  :: ship
+  $@  $?  %line                                  ::  the rest of the message
+          %word                                  ::  one word
+          %numb                                  ::  a number
+          %ship                                  ::  a ship, sig or not
       ==
-  $%  [%tell p=@t]  :: word constant
-      [%fork p=(list arg-type)]  :: choice
-      [%cmd p=(list command-entry)]  :: subcommand
+  $%  [%tell p=@t]                               ::  this exact word
+      [%fork p=(list arg-type)]                  ::  one of these
+      [%cmd p=(list command-entry)]              ::  one of these subcommands
   ==
+::  $command-arg-entry: one declared argument
+::
+::    .help: what the argument is, in a few words
+::    .opt: it may be left out
+::
 +$  command-arg-entry  [=arg-type help=@t opt=_|]
+::  $command-entry: one declared command or subcommand
+::
+::    .name: without the leading slash
+::    .help: what it does, in one line
+::    .args: its arguments in order, which run to the end of the message
+::
 +$  command-entry
   $:  name=@tas
       help=@t
       args=(list command-arg-entry)
   ==
-::  One argument as read from a message, tagged as its declaration is. A
-::  fork gives the alternative that matched.
+::  $command-arg: one argument as read from a message, tagged as its
+::  declaration is
+::
+::    a fork gives the alternative that read, and a subcommand its name
+::    with its own arguments
+::
 +$  command-arg
   $~  [%line p='']
-  $%  [%line p=@t]  :: text
-      [%word p=@t]  :: word
-      [%tell p=@t]  :: word constant
-      [%numb p=@ud] :: number
-      [%ship p=@p]  :: ship
-      [%cmd name=@tas args=(list command-arg)]  :: subcommand
+  $%  [%line p=@t]
+      [%word p=@t]
+      [%tell p=@t]
+      [%numb p=@ud]
+      [%ship p=@p]
+      [%cmd name=@tas args=(list command-arg)]
   ==
-::  A command to carry out. Each case holds one form the command accepts,
-::  so text that reads as none of them is not a command.
+::  $command: a command to carry out
+::
+::    each case holds one form the command accepts, so text that reads as
+::    none of them is not a command
+::
 +$  command
   $%  ::  head
       ::
@@ -62,44 +83,59 @@
       [%reject =answer]
       [%ban =answer]
       [%unban who=@p]
+      ::  with no place, the ship's only grant
       [%revoke who=@p where=(unit $@(%dm nest:c))]
       [%owner-listen what=$@(%all nest:c) set=(unit ?)]
   ==
-::  The line and column where a message stopped reading as a command.
-+$  parse-error  hair
-::  Why a message is not a command: the declared command it names, if it
-::  names one, and where it stopped reading.
-+$  command-failure  $%([%fail name=(unit @tas) =parse-error])
-::  /model: show it, list the providers, follow the default, put every
-::  conversation back on the default (a preview unless .confirm), or pick one.
+::  $model: what /model asks for
+::
+::    show it, list the providers, follow the default, put every
+::    conversation back on the default (a preview unless .confirm), or
+::    pick one
+::
 +$  model
   $@  ?(%show %list %default)
   $%  [%reset confirm=?]
       [%pick id=@t]
   ==
-::  /memory: switch it for the conversation, or search it; '' samples.
+::  $memory: switch shared memory for the conversation, or search it; ''
+::  samples
+::
 +$  memory
   $%  [%turn on=?]
       [%find query=@t]
   ==
-::  The named actions of /work.
+::  $work-action: the named actions of /work
+::
 +$  work-action
   $?  %help  %projects  %project  %tasks  %task  %proposals  %proposal
       %artifact  %project-new  %task-new  %task-send  %finish  %more
       %accept  %decline  %result  %confirm  %reject  %details
   ==
-::  /work: the overview, a named action with the text after it, or a
-::  Workspace action by name with its JSON.
+::  $work: the overview, a named action with the text after it, or a
+::  Workspace action by name with its JSON
+::
 +$  work
   $@  ~
   $%  [work-action text=@t]
       [%act action=@t args=@t]
   ==
-::  The request an /allow, /reject or /ban names, and its card's token. With
-::  no id it is the only open request.
+::  $answer: the request an /allow, /reject or /ban names, and its card's
+::  token. with no id it is the only open request
+::
 +$  answer  [id=(unit @t) token=(unit @uv)]
-::  What /model default is, and what may follow it: all, which previews
-::  putting every conversation back on the default, and then confirm.
+::  $parse-error: the line and column where a message stopped reading as a
+::  command
+::
++$  parse-error  hair
+::  $command-failure: why a message is not a command: the declared command
+::  it names, if it names one, and where it stopped reading
+::
++$  command-failure  $%([%fail name=(unit @tas) =parse-error])
+::  +model-commands: what /model default is, and what may follow it: all,
+::  which previews putting every conversation back on the default, and
+::  then confirm
+::
 ++  model-commands
   ^-  (list command-entry)
   :~  :+  %default  'Follow the default model, including later changes'
@@ -110,7 +146,8 @@
   :~  :+  %all  'Preview putting every conversation back on the default'
       ~[[tell+'confirm' 'apply it' &]]
   ==
-::  The actions of /work, each with the text it takes.
+::  +work-commands: the actions of /work, each with the text it takes
+::
 ++  work-commands
   ^-  (list command-entry)
   :~  [%help 'Explain the work commands' ~[[%line 'topic' &]]]
@@ -133,7 +170,8 @@
       [%reject 'Cancel a prepared change' ~[[%line 'request' &]]]
       [%details 'Show a prepared change in full' ~[[%line 'request' &]]]
   ==
-::  The declared commands: the head's, then the tlon hand's.
+::  +commands: every declared command: the head's, then the tlon hand's
+::
 ++  commands
   ^-  (list command-entry)
   :~  ::  head
