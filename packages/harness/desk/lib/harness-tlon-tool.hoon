@@ -1,8 +1,12 @@
 ::  Public Tlon tool contract and strict identifier/argument decoding.
-/-  t=harness-tlon
+/-  t=harness-tlon, cite
 |%
 ++  sending-guidance
   'Your final reply is automatically delivered to the current DM/channel/thread. Do not use send_dm or send_channel to answer that conversation. Use them for other DMs or parallel channels. To post elsewhere, such as in General or "the main chat", find it with list_channels and use send_channel.'
+++  note-guidance
+  'To share a note, copy the citation returned by create_note onto its own line, without a prefix, backticks or Markdown.'
+++  reference-guidance
+  'For a group or channel card, put /1/group/<group> or /1/chan/<channel> on its own line. Use the exact ID from list_groups or list_channels, including the channel kind. For a post or reply, copy the citation from resolve_citation.'
 ::  The conversation's own search tools sit beside this one in the catalog
 ::  and look like the obvious choice, so name what they miss.
 ++  search-guidance
@@ -15,6 +19,8 @@
   =/  fields  (action-fields topic)
   ?~  fields  (topic-help (topic-alias topic))
   =/  signature  (rap 3 topic '(' u.fields ')' ~)
+  ?:  =('create_note' topic)
+    (rap 3 signature ' returns note_id, revision and citation. ' note-guidance ~)
   ?:  =('search_notes' topic)
     %^  cat  3  signature
     %+  rap  3
@@ -206,6 +212,8 @@
       %'messages'
     %+  rap  3
     :~  'send_dm(ship,text); send_channel(channel,text). '
+        reference-guidance
+        ' '
         'A full ~ship name in text, such as ~sampel-palnet, becomes a mention that notifies that ship: to tag or ping someone, include theirs. forward_message(channel,message_id,parent?,to) posts a reference card to that post in to (a ~ship DM, or a joined chat/gallery channel); it adds no text. pin_message(channel,message_id) pins a root post to the top of the channel, unpin_message(channel,message_id) removes it; pinning needs the channel host or a group admin. Attachments: send_channel and send_dm take file or video, a public https URL, sent with or without text; a gallery (heap) post takes one attachment and an optional title. link(http(s) URL) with an optional title posts a bare link card to a gallery channel, with no text. Images are standalone ![description](https://url) lines in text. Conversation actions: list_dms(offset?) includes nickname, last_message and unread; history(parent?,cursor?) and search_history(query,parent?,cursor?) default to the current conversation and thread, as do get_message and history_around. Pass scope=here or supply ship or channel for an explicit target. search_history(query,scope=all) searches every DM, group DM and joined chat or gallery channel, the newest 500 messages and their replies in each, and returns the 20 newest matches with where each was. '
         'react(ship OR channel,message_id,emoji,parent?); unreact(ship OR channel,message_id,parent?). '
         'send_dm/send_channel also accept parent to message a thread in another conversation. '
@@ -226,7 +234,8 @@
     ==
       %'groups'
     %+  rap  3
-    :~  'list_contacts; list_groups (member_count, my_roles, is_admin); get_group(group); '
+    :~  reference-guidance
+        ' list_contacts; list_groups (member_count, my_roles, is_admin); get_group(group); '
         'list_channels(group?) lists one group\'s channels, or with no group every channel in every joined group with its group. create_group(name,title,description?,privacy?,owner?) makes a group this ship hosts. One made for your owner belongs on their ship, so pass account=owner, which makes it there with you as an admin; create_channel, create_notebook, create_bucket and delete_group take account=owner too, for groups your owner hosts. delete_group, with account=owner or without, deletes only on your owner\'s own tap: the first call posts a card in your DM with them and deletes nothing, and you call it again once you are told they tapped Delete. A rejected: result from account=owner is your owner\'s ship refusing and is final: never do the same thing by another route. An expired: result means the command reached them too late and was dropped, so it can be sent again, and misconfigured: means this ship\'s own Steward is not set up for your owner, which is not a refusal. Only an unavailable: result means their Tlon lacks the command; then check the MCP servers listed in your context (or run list_mcp_servers when none are listed), and when one acts on your owner\'s account, create the group there instead. '
         'invite_to_group(group,ship); create_invite_link(group) makes a shareable https://invite.tlon.io link: waits up to ten seconds for %reel, returning status=pending if still waiting; private and secret groups need the host or an admin. Joining through someone else\'s link is not supported here. join_group(group); leave_group(group); create_channel(group,name,title,description?,kind=chat|diary|heap?) or create_channel(group,title,kind=notes,readers?). Channel kinds in the app: Chat is chat, Gallery is heap, Notebook is notes. Sections arrange a group\'s channels: list_sections(group); create_section(group,title); rename_section(group,section,title); delete_section(group,section) for an empty section other than default; move_channel(group,channel,section,index?) puts a channel last in another section, and with index (0 first) reorders it within its own; order_sections(group,order) takes every section ID once. Arranging needs the group host or an admin. join_channel(channel) and leave_channel(channel) join or leave one chat or gallery channel without leaving the group. '
         'Groups: list_members(group); update_group(group,title?,description?,image?,cover?); update_channel(group,channel,title?,description?,image?,cover?); image and cover are an http(s) URL or a color. '
@@ -265,7 +274,9 @@
       'Diary migration: plan_notes_migration(channel,notebook?,folder_id?); migrate_notes(channel,notebook,folder_id?,revision,confirm,allow_write_widening?). First preview the locally hosted diary; create_notebook using its suggested_title, group and exact readers; then re-plan with the target notebook. Target must be locally hosted in the same group with identical readers. Use the returned revision/confirm; each application imports at most 64 notes or 128KiB, then re-plan until complete=true. Up to 5000 source rows/8MiB converted content; oversized data is rejected, never clipped. write_widening=true means former readers may gain editing rights (including open public groups); proceed only with explicit user consent and allow_write_widening="true". Source and target/permission changes invalidate the plan. Exact previously imported notes are skipped; edited/moved imports or changed source posts conflict and require manual resolution. The original diary, comments, reactions and revision history are retained unchanged, never automatically renamed/deleted; native references become readable links/text, original attribution/timestamps stay in Markdown. Never retry an uncertain batch automatically; inspect/re-plan first. '
       'For create_folder, folder_id identifies the existing parent. Notes assigns the new folder ID. '
       'create_folder(notebook,folder_id,title); rename_folder(notebook,folder_id,title); move_folder(notebook,folder_id,new_parent); delete_folder(notebook,folder_id,recursive?,confirm=folder_id). '
-      'create_note(notebook,folder_id,title,text?) returns note_id and revision; edit_note(notebook,note_id,revision,text); rename_note(notebook,note_id,title); move_note(notebook,note_id,folder_id); delete_note(notebook,note_id,confirm=note_id); restore_note(notebook,note_id,revision). '
+      'create_note(notebook,folder_id,title,text?) returns note_id, revision and citation. '
+      note-guidance
+      ' edit_note(notebook,note_id,revision,text); rename_note(notebook,note_id,title); move_note(notebook,note_id,folder_id); delete_note(notebook,note_id,confirm=note_id); restore_note(notebook,note_id,revision). '
       'Use exact notebook flags and decimal-string IDs from native reads. For new items use root_folder_id or an existing folder_id; do not guess IDs. edit_note requires the latest revision from get_note, and a stale revision fails. Notes writes await a native result, not just a dispatch acknowledgement. Never repeat an uncertain write automatically. '
     ==
       %'hooks'
@@ -348,7 +359,14 @@
       ['group' (field 'Exact ~ship/name group ID from list_groups')]
       :-  'text'
       %-  field
-      (cat 3 sending-guidance ' A full ~ship name in text mentions and notifies that ship.')
+      %+  rap  3
+      :~  sending-guidance
+          ' A full ~ship name in text mentions and notifies that ship. '
+          reference-guidance
+          ' '
+          note-guidance
+          ' Put a bare web URL on its own line for a link card.'
+      ==
   ==
 ::
 ++  group-fields
@@ -620,6 +638,53 @@
   ^-  (unit @ud)
   ?^  plain=(rush value dum:ag)  plain
   (slaw %ud value)
+::
+::  +native-cite: a group or channel reference with a canonical ship and
+::  a name the native tools can address. the caller checks the location.
+::
+++  native-cite
+  |=  where=(unit path)
+  ^-  (unit cite:cite)
+  ?.  ?=([~ ^] where)  ~
+  =/  ref  (purse:cite u.where)
+  ?.  &(?=(^ ref) =(u.where (print:cite u.ref)))  ~
+  ?.  ?=(?(%group %chan) -.u.ref)  ~
+  ?:  &(?=(%chan -.u.ref) ?=(~ (rush p.nest.u.ref sym)))  ~
+  =/  [name=@tas target=@t]
+    ?:  ?=(%group -.u.ref)
+      [q.flag.u.ref (flag-id flag.u.ref)]
+    [q.q.nest.u.ref (nest-id nest.u.ref)]
+  ?.  &(?=(^ (mole |.((slug name)))) (lte (met 3 target) 256))  ~
+  ref
+::
+::  +citation-ids: a note, post or reply location shared by readers and
+::  writers. Keep a bad id distinct so resolve_citation can explain it.
+::
+++  citation-ids
+  |=  [kind=@tas wer=path]
+  ^-  (each [root=@ud reply=(unit @ud)] ?(%invalid %bad-id))
+  ?.  ?=([?(%msg %note %curio) @ *] wer)  |+%invalid
+  ?:  =(%notes kind)
+    ?.  ?=([%note @ ~] wer)  |+%invalid
+    =/  id  (citation-id i.t.wer 1.000.000.000)
+    ?~  id  |+%bad-id
+    &+[u.id ~]
+  ?.  ?=(?(%chat %diary %heap) kind)  |+%invalid
+  =/  limit  (dec (bex 128))
+  =/  root  (citation-id i.t.wer limit)
+  ?~  root  |+%bad-id
+  ?~  t.t.wer  &+[u.root ~]
+  ?^  t.t.t.wer  |+%invalid
+  =/  reply  (citation-id i.t.t.wer limit)
+  ?~  reply  |+%bad-id
+  &+[u.root reply]
+::
+++  citation-id
+  |=  [value=@ta limit=@ud]
+  ^-  (unit @ud)
+  =/  number  (decimal value)
+  ?.  &(?=(^ number) !=(0 u.number) (lte u.number limit))  ~
+  number
 ::
 ++  directory
   |=  [args=json rows=(list json)]

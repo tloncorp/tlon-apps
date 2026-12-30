@@ -18,6 +18,9 @@
           (find-sub:ht search (invalid-call:spec 'search_notes'))
           !(find-sub:ht 'PRIVATE' (invalid-call:spec 'PRIVATE'))
           (find-sub:ht 'notebook and note_id' search)
+          (find-sub:ht 'note_id, revision and citation' (help:spec 'create_note'))
+          (find-sub:ht 'copy the citation' (help:spec 'notes'))
+          (find-sub:ht 'copy the citation' text)
           (find-sub:ht '"note_id":"42"' (help:spec 'get_note'))
           (find-sub:ht '"revision":"3"' (help:spec 'edit_note'))
           (find-sub:ht '"name":"design-files"' (help:spec 'create_bucket'))
@@ -32,6 +35,13 @@
   !>  :*  =(%o -.jon)  (find-sub:ht 'automatically delivered' text)
           (find-sub:ht 'parallel channels' text)
           (find-sub:ht 'Do not use send_dm or send_channel to answer that conversation' text)
+      ==
+++  test-the-model-knows-how-to-share-a-group-or-channel
+  =/  instructions  '/1/group/<group> or /1/chan/<channel>'
+  %-  expect
+  !>  ?&  (find-sub:ht instructions (en:json:html schema:spec))
+          (find-sub:ht instructions (help:spec 'groups'))
+          (find-sub:ht instructions (help:spec 'messages'))
       ==
 ++  test-cross-chat-search-guidance
   =/  text  (en:json:html schema:spec)

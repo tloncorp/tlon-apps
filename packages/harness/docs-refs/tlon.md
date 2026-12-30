@@ -590,7 +590,11 @@ For `accept_notebook_invite` and `decline_notebook_invite`, copy the
 to a notebook that does not yet appear in `list_notebooks`.
 
 `create_note` returns the assigned `note_id` and `revision` as decimal strings
-from the native creation update. Use them for the next read or edit.
+from the native creation update. Use them for the next read or edit. To share
+the note, copy the returned `citation` (for example,
+`/1/chan/notes/~zod/work/note/42`) onto its own line in the reply.
+The recipient still needs access to the notebook.
+
 Actions targeting a note require its positive decimal-string `note_id`.
 A missing or malformed ID returns `invalid_arg(note_id)`. Recover the ID from
 `list_notes` for a live note. For `get_note_publication`, use
@@ -2204,8 +2208,16 @@ messages and replies are normalized once, using the durable source message key.
 Channel replies retain their parent activity time; DM replies retain the author's
 writ id, **not** its local activity timestamp. Styled input retains text, links,
 ship mentions, code, lists and image descriptions. Replies translate Markdown
-paragraphs, emphasis, headings, quotes, links, standalone images and fenced code into Story. This is
-a small codec, not a complete CommonMark renderer; unsupported syntax remains text. A
+paragraphs, emphasis, headings, quotes, links, standalone images and fenced code
+into Story. To share a group or channel, put `/1/group/<group>` or
+`/1/chan/<channel>` on its own line. Use the exact ID from `list_groups`
+or `list_channels`, including the channel kind (for example,
+`/1/chan/chat/~zod/general`). A channel path on its own links to the
+channel. A citation that includes a post, reply or note links to that item.
+The adapter also accepts `ref:` before a native path and the `[citation: …]`
+form used in incoming messages. A bare HTTP or HTTPS URL on its own line becomes a
+link card. In a sentence it becomes an inline link. Code examples stay literal.
+Unsupported Markdown remains text. A
 `/models` list, or the reply to a `/model` checked against the catalog, is not
 translated: its lines are posted as plain text, since the model ids in it come
 from the provider or the speaker.
