@@ -919,7 +919,8 @@
   ;<  ~  bind:m
     %+  ex-equal  !>(&)
     !>((lien caz |=(c=card ?=([%pass [%logs ~] %agent [@ %logs] %poke *] c))))
-  ::  a flag-shaped v1 link is unknown: no bite, a 404
+  ::  a flag-shaped v1 link is answered 200 (ylem's signup relies on
+  ::  it) but sends no bite
   ::
   ;<  *  bind:m  ((do-as ~sampel-botnet-dozzod-dozzod) (do-watch /http-response/0vdef))
   =.  url.request.inbound-request  '/lure/~sampel-palnet/sunrise'
@@ -932,6 +933,6 @@
     %+  skim  caz
     |=(c=card ?=([%give %fact * %http-response-header *] c))
   ?>  ?=([[%give %fact * %http-response-header *] ~] head)
-  %+  ex-equal  !>(404)
+  %+  ex-equal  !>(200)
   !>(status-code:!<(response-header:http q.cage.p.i.head))
 --

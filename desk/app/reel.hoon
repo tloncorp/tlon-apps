@@ -686,6 +686,16 @@
         ?~  ext.full-line  i.line
         (crip "{(trip i.line)}.{(trip u.ext.full-line)}")
       =*  log  ~(. l bowl 'flow'^s+'lure' 'lure-id'^s+token 'lure-joiner'^s+(scot %p joiner) ~)
+      ::  a flag-shaped v1 link (/lure/~host/name) used to send the inviter
+      ::  a %bite-1, which no inviter has acted on since %bite-2. answer it
+      ::  as before without sending one: ylem's hosting signup still POSTs
+      ::  these and fails the signup step on a non-2xx.
+      ::
+      ?:  ?=([@ @ ~] line)
+        %-  %^  tell:log  %info  ~[leaf+"{<joiner>} used legacy lure link {<token>}"]
+            ~['event'^s+'Legacy Lure Redeemed']
+        :_  this
+        (give (manx-response:gen:server (sent-page joiner)))
       =;  [bite=(unit bite:reel) inviter=(unit ship)]
         ?~  bite
           %-  %^  tell:log  %error  ~[leaf+"invite token {<token>} not found"]
@@ -706,9 +716,6 @@
             ==
           (give (manx-response:gen:server (sent-page joiner)))
         ==
-      ::  flag-shaped v1 links (/lure/~host/name) built %bite-1, which no
-      ::  inviter has acted on since %bite-2; they fall through as unknown.
-      ::
       =/  =metadata:reel  (~(gut by served) token *metadata:reel)
       ?~  type=(~(get by fields.metadata) %'bite-type')
         [~ ~]

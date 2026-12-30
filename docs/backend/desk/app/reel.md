@@ -27,7 +27,7 @@ Every ship runs all three roles; the serve state is only populated on a provider
 
 The marks are unchanged: the provider still takes `bait-*` and answers with `reel-*`, but at `[civ %reel]` rather than `[civ %bait]`. The bite used to reach `%grouper` over `%reel`'s `/bites` subscription; redeem is now a function call inside the `%reel-bite` handler, and `/bites` is gone. Redeem logs malformed bite fields (an `inviterUserId` that isn't a `@p`, an `invitedGroupId` that isn't a flag) instead of crashing, so the provider's poke acks. If an inviter nacks a bite anyway, the provider logs it with `+fail` on the `/bite` wire.
 
-The provider no longer builds `%bite-1`. A POST to a flag-shaped v1 path (`/lure/~host/name`) is answered 404 like any unknown token; no inviter has acted on `%bite-1` since `%bite-2`.
+The provider no longer builds `%bite-1`, which no inviter has acted on since `%bite-2`. A POST to a flag-shaped v1 path (`/lure/~host/name`) is still answered 200 with the "invite sent" page and logged, but sends nothing: ylem's hosting signup (`sendLureCaughtShip`) still POSTs these links and treats a non-2xx as a failed signup step.
 
 ## version boundary
 
