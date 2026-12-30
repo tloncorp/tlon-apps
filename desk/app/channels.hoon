@@ -2901,6 +2901,7 @@
           ?:  ?=(%| -.reply.u-reply)  reply.u-reply
           &+(uv-reply-4:utils id-post +.reply.u-reply)
         =?  ca-core  ?=(%& -.reply.u-reply)
+          =.  ca-core  (ca-heed ~[author.reply.u-reply])
           (on-reply:ca-activity post +.reply.u-reply)
         =?  pending.channel  ?=(%& -.reply.u-reply)
           =/  reply-essay  +>+.reply.u-reply

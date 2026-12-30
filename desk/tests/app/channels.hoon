@@ -59,6 +59,32 @@
   =/  updates-retry  (weld /~/retry (weld sub-wire /checkpoint))
   ;<  *  bind:m  (do-agent updates-wire the-dock %watch-ack ~)
   (check-subscription-loop updates-wire chk-wire the-dock chk-path updates-retry)
+::
+::  a thread reply can be our first encounter with a bot's ship
+::
+++  test-heed-new-reply-author
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  ~  bind:m  (set-scry-gate scry)
+  ;<  *  bind:m  channel-join
+  ;<  bw=bowl  bind:m  get-bowl
+  =*  pid  now.bw
+  =/  post=v-post:c  [[pid 1 pid ~ ~] 0 [[~ ~dev pid] /chat ~ ~]]
+  =/  chk  *u-checkpoint:c
+  =.  posts.chk  (put:on-v-posts:c posts.chk pid &+post)
+  ;<  *  bind:m  (do-agent chk-wire the-dock %fact %channel-checkpoint !>(chk))
+  =/  wire  (weld negotiate-wire /updates)
+  ;<  *  bind:m  (do-agent wire the-dock %watch-ack ~)
+  =/  rid  (add pid 1)
+  =/  bot=bot-meta:c  [~bud `'Bot' `'https://example.com/avatar.png']
+  =/  reply=v-reply:c  [[rid ~] 0 [[~ bot rid] ~]]
+  =/  =update:c  [rid %post pid %reply rid %set &+reply]
+  ;<  caz=(list card)  bind:m
+    (do-agent wire the-dock %fact %channel-update !>(update))
+  =/  heeds  (skim caz |=(car=card ?=([%pass [%contacts %heed ~] *] car)))
+  %+  ex-cards  heeds
+  ~[(ex-poke /contacts/heed [~dev %contacts] contact-action-0+!>([%heed ~[~bud]]))]
+::
 ++  test-backlog-sub
   %-  eval-mare
   =/  m  (mare ,~)
