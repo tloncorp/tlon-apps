@@ -441,6 +441,17 @@ export default {
   Mention: <SinglePostFixture post={postWithMention} />,
   Blockquote: <SinglePostFixture post={postWithBlockquote} />,
   Code: <SinglePostFixture post={postWithCode} />,
+  LongBotReply: (
+    <SinglePostFixture
+      post={makePost(exampleContacts.hooncell, [
+        content.verse.inline('Here are six examples.'),
+        ...Array.from({ length: 6 }, (_, i) =>
+          content.block.code(`const result = ${i};`, 'javascript')
+        ),
+        content.verse.inline('End of examples.'),
+      ])}
+    />
+  ),
   List: <SinglePostFixture post={postWithList} />,
   ChatReference: <SinglePostFixture post={postWithChatReference} />,
   ImageAndText: <SinglePostFixture post={postWithImageAndText} />,

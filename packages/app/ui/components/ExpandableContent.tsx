@@ -1,6 +1,12 @@
 import { Pressable, Text } from '@tloncorp/ui';
 import { transparentize } from 'color2k';
-import { PropsWithChildren, useCallback, useState } from 'react';
+import {
+  type Dispatch,
+  type SetStateAction,
+  PropsWithChildren,
+  useCallback,
+  useState,
+} from 'react';
 import {
   AccessibilityActionEvent,
   KeyDownEvent,
@@ -68,28 +74,6 @@ export function ExpandableContent({
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
     setContentHeight(event.nativeEvent.layout.height);
   }, []);
-  const toggle = useCallback(() => setExpanded((value) => !value), []);
-  const handleKeyDown = useCallback(
-    // On web this is React DOM's keyboard event, which carries `key` and
-    // `repeat` itself; React Native's own key event does not.
-    (event: KeyDownEvent & { key?: string; repeat?: boolean }) => {
-      if (event.key !== 'Enter' && event.key !== ' ') {
-        return;
-      }
-      event.preventDefault();
-      if (!event.repeat) {
-        toggle();
-      }
-    },
-    [toggle]
-  );
-  const handleAccessibilityAction = useCallback(
-    (event: AccessibilityActionEvent) => {
-      setExpanded(event.nativeEvent.actionName === 'expand');
-    },
-    []
-  );
-
   return (
     <YStack>
       <YStack
@@ -108,30 +92,73 @@ export function ExpandableContent({
         ) : null}
       </YStack>
       {overflows ? (
-        <Pressable
-          onPress={toggle}
-          role="button"
-          aria-expanded={expanded}
-          // Focusable on web; on native it makes the toggle one accessibility
-          // element, so screen readers announce a button and its state.
-          tabIndex={0}
-          onKeyDown={handleKeyDown}
-          {...(Platform.OS === 'web'
-            ? null
-            : {
-                accessibilityActions: EXPAND_ACTIONS,
-                onAccessibilityAction: handleAccessibilityAction,
-              })}
-          minHeight={44}
-          justifyContent="center"
-          paddingHorizontal="$l"
+        <ExpandToggle
+          expanded={expanded}
+          setExpanded={setExpanded}
           testID={testID ? `${testID}Toggle` : undefined}
-        >
-          <Text size="$label/m" color="$positiveActionText">
-            {expanded ? 'Show less' : 'Show more'}
-          </Text>
-        </Pressable>
+        />
       ) : null}
     </YStack>
+  );
+}
+
+export function ExpandToggle({
+  expanded,
+  setExpanded,
+  testID,
+}: {
+  expanded: boolean;
+  setExpanded: Dispatch<SetStateAction<boolean>>;
+  testID?: string;
+}) {
+  const toggle = useCallback(
+    () => setExpanded((value) => !value),
+    [setExpanded]
+  );
+  const handleKeyDown = useCallback(
+    // On web this is React DOM's keyboard event, which carries `key` and
+    // `repeat` itself; React Native's own key event does not.
+    (event: KeyDownEvent & { key?: string; repeat?: boolean }) => {
+      if (event.key !== 'Enter' && event.key !== ' ') {
+        return;
+      }
+      event.preventDefault();
+      if (!event.repeat) {
+        toggle();
+      }
+    },
+    [toggle]
+  );
+  const handleAccessibilityAction = useCallback(
+    (event: AccessibilityActionEvent) => {
+      setExpanded(event.nativeEvent.actionName === 'expand');
+    },
+    [setExpanded]
+  );
+
+  return (
+    <Pressable
+      onPress={toggle}
+      role="button"
+      aria-expanded={expanded}
+      // Focusable on web; on native it makes the toggle one accessibility
+      // element, so screen readers announce a button and its state.
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+      {...(Platform.OS === 'web'
+        ? null
+        : {
+            accessibilityActions: EXPAND_ACTIONS,
+            onAccessibilityAction: handleAccessibilityAction,
+          })}
+      minHeight={44}
+      justifyContent="center"
+      paddingHorizontal="$l"
+      testID={testID}
+    >
+      <Text size="$label/m" color="$positiveActionText">
+        {expanded ? 'Show less' : 'Show more'}
+      </Text>
+    </Pressable>
   );
 }
