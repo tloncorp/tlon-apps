@@ -1,4 +1,8 @@
-import { NavigationState, PartialState } from '@react-navigation/core';
+import {
+  NavigationState,
+  PartialState,
+  findFocusedRoute,
+} from '@react-navigation/core';
 
 import {
   BASE_PATH,
@@ -30,6 +34,7 @@ export type NavigationIntent =
         groupId: string;
         channelId: string;
         rootPostId: string;
+        selectedPostId?: string;
         authorId: string;
       }
     >
@@ -44,6 +49,13 @@ export function getNavigationIntentFromState(
     | PartialState<NavigationState<CombinedParamList>>,
   _navigatorType: 'mobile' | 'desktop'
 ): NavigationIntent {
+  // Desktop links put the selected message on the focused screen and
+  // the channel ID on the parent drawer route.
+  const selectedPostId = getParamValue<string>(
+    findFocusedRoute(state),
+    'selectedPostId'
+  );
+
   function getNavigationIntentFromRoute(
     // would be nice to make these types simpler!
     // it's not even giving us that much safety (since I had to drop the
@@ -66,7 +78,7 @@ export function getNavigationIntentFromState(
           feature: 'dm',
           params: {
             channelId: getChannelId(route),
-            selectedPostId: getSelectedPostId(route),
+            selectedPostId,
           },
         };
       }
@@ -76,7 +88,7 @@ export function getNavigationIntentFromState(
           feature: 'group-dm',
           params: {
             channelId: getChannelId(route),
-            selectedPostId: getSelectedPostId(route),
+            selectedPostId,
           },
         };
       }
@@ -87,7 +99,7 @@ export function getNavigationIntentFromState(
           params: {
             channelId: getChannelId(route),
             groupId: getGroupId(route),
-            selectedPostId: getSelectedPostId(route),
+            selectedPostId,
           },
         };
 
@@ -99,6 +111,7 @@ export function getNavigationIntentFromState(
             channelId: getChannelId(route),
             groupId: getGroupId(route),
             rootPostId: getPostId(route),
+            selectedPostId,
           },
         };
 
@@ -167,6 +180,7 @@ function pathFromNavigationIntent(
         channelId,
         authorId,
         postId: rootPostId,
+        selectedPostId: intent.params.selectedPostId,
       });
     }
     case 'bot-chat':
@@ -208,9 +222,6 @@ function getPostId(route: any): string {
 }
 function getGroupId(route: any): string {
   return getParamValue<string>(route, 'groupId') ?? '';
-}
-function getSelectedPostId(route: any): string | undefined {
-  return getParamValue<string>(route, 'selectedPostId');
 }
 function getParamValue<T>(
   route: any,

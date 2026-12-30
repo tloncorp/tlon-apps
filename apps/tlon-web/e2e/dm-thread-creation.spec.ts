@@ -86,6 +86,7 @@ test('should test DM thread creation and initial interactions', async ({
 
   if (!(await helpers.isMobileViewport(zodPage))) {
     await zodPage.getByTestId('MessagesNavIcon').click();
+    await expect(zodPage).toHaveURL(/\/apps\/groups\/messages$/);
     await zodPage.getByTestId('ChannelListItem-~ten').click();
     await expect(zodPage).toHaveURL(/\/apps\/groups\/messages\/dm\/~ten$/);
     await zodPage.reload();

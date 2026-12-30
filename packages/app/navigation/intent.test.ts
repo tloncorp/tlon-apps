@@ -50,9 +50,9 @@ describe('getNavigationIntentFromRoute', () => {
     checkIsConversionStable({
       feature: 'channel',
       params: {
-        groupId: '~my-group',
-        channelId: '~my-channel',
-        selectedPostId: undefined,
+        groupId: '~zod/kitchen',
+        channelId: 'chat/~zod/main',
+        selectedPostId: '123.456',
       },
     });
 
@@ -102,7 +102,7 @@ describe('getNavigationIntentFromRoute', () => {
   test('dm', () => {
     checkIsConversionStable({
       feature: 'dm',
-      params: { channelId: '~some-user' },
+      params: { channelId: '~ten', selectedPostId: '~ten/123.456' },
     });
     expect(getRouteFromPath('/apps/groups/dm/~some-user', 'desktop')).toEqual({
       feature: 'dm',
@@ -141,6 +141,7 @@ describe('getNavigationIntentFromRoute', () => {
         channelId: '~ten',
         authorId: '~zod',
         rootPostId: '123.456',
+        selectedPostId: '123.457',
       },
     });
   });

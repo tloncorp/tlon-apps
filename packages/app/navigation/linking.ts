@@ -152,7 +152,7 @@ export const getMobileLinkingConfig = () => ({
           MainTabs: {
             screens: {
               BotChat: 'bot',
-              ChatList: 'ChatList',
+              ChatList: { path: 'ChatList', alias: [messagesPrefix] },
               Activity: 'activity',
               Settings: 'settings',
             },
@@ -254,6 +254,7 @@ export const getDesktopLinkingConfig = () => ({
           Messages: {
             path: messagesPrefix,
             screens: {
+              ChatList: { path: '', screens: { Messages: '' } },
               DM: desktopChat(dmPath, messagesPrefix),
               GroupDM: desktopChat(groupDmPath, messagesPrefix),
               Channel: desktopChat(channelPath, messagesPrefix),

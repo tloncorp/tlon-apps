@@ -65,6 +65,12 @@ test('should test comprehensive direct message functionality between ~zod and ~t
   await helpers.sendMessage(tenPage, 'Hello, ~zod!');
   await expect(tenPage.getByText('Hello, ~zod!').first()).toBeVisible();
 
+  // An incoming reply moves the first message out from under the pointer.
+  await expect(
+    zodPage.getByTestId('Post').getByText('Hello, ~zod!', { exact: true })
+  ).toBeVisible({ timeout: 15000 });
+  await expect(zodPage).toHaveURL(/\/apps\/groups\/dm\/~ten$/);
+
   // Start a thread from the original message
   await helpers.startThread(zodPage, 'Hello, ~ten!');
 
