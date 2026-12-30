@@ -409,7 +409,8 @@
     (ex-refused (private fixture:hm) 'openai' zdr-refusal:command)
   ::
     %-  eval-mare
-    (ex-refused fixture:hm 'openrouter 2' models-usage:command)
+    %^  ex-refused  fixture:hm  'openrouter 2'
+    'Unknown provider: openrouter 2. Send /models to see the connected providers.'
   ==
 ::  A catalog over 16 MiB, though it is one.
 ::

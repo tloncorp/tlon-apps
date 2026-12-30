@@ -18,7 +18,7 @@
 ++  xai-catalog  'https://api.x.ai/v1/models'
 ++  xai-device-catalog  'https://cli-chat-proxy.grok.com/v1/models'
 ++  refusal  'Only the owner can change this conversation\'s settings.'
-++  usage  'Usage: /models [provider] [page|all]'
+++  usage  'Usage: /models [provider] [all|page]'
 ++  unavailable
   'Listing a provider\'s models is not available in this client. Send /models to see the connected providers.'
 ::

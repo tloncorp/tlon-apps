@@ -128,7 +128,7 @@
       (expect-eq !>(~) !>((read-hand:ask 'allow d1234')))
       (expect-eq !>(~) !>((read-hand:ask '/Allow d1234')))
   ==
-::  +hand-commands, which the bot tells people about, declares every hand
+::  +hand-commands:hc, which the bot tells people about, declares every hand
 ::  command and no others: each name alone reads as that command, or names
 ::  it without reading as it.
 ::
@@ -136,7 +136,7 @@
   ^-  (list hand-name:ask)
   ~[%allow %reject %ban %pending %banned %unban %revoke %owner-listen]
 ++  test-the-command-list-names-every-hand-command
-  =/  names  (turn hand-commands:ask |=(=command-entry:hc name.command-entry))
+  =/  names  (turn hand-commands:hc |=(=command-entry:hc name.command-entry))
   ;:  weld
       %-  expect
       !>  %+  levy  names

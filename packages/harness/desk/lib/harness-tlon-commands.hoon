@@ -21,12 +21,7 @@
 ++  owner-only
   |=  name=@tas
   ^-  ?
-  ?|  (~(has in hand) name)
+  ?|  (lien hand-commands:hc |=(=command-entry:hc =(name name.command-entry)))
       (owner-only:command name)
   ==
-++  hand
-  ^-  (set @tas)
-  %-  silt
-  ^-  (list @tas)
-  ~[%pending %banned %allow %reject %ban %unban %revoke %owner-listen]
 --

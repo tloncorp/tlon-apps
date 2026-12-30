@@ -38,7 +38,7 @@
 ::  Turned on again after being off, the first check is an hour later.
 ++  test-turning-proactivity-back-on-checks-an-hour-later
   =/  off  *state:pv
-  =/  result  (command:pa off(on |) 'on' t0 ~)
+  =/  result  (command:pa off(on |) `& t0 ~)
   ;:  weld
       (expect !>(on.st.result))
       (expect-eq !>((add t0 ~h1)) !>(due.st.result))
@@ -51,7 +51,7 @@
       (found 'not set, so no review runs. Tell me here where you are.' (report:pa *state:pv t0 ~))
   ==
 ++  test-turning-off-clears-decisions-holds-and-the-waiting-list
-  =/  result  (command:pa running 'off' t0 chicago)
+  =/  result  (command:pa running `| t0 chicago)
   ;:  weld
       (expect !>(!on.st.result))
       (expect-eq !>(~) !>(decisions.st.result))

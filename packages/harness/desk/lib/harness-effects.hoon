@@ -205,11 +205,9 @@
       '\0a\0aThe owner\'s approval commands, which count only in their DM '
       'with the bot:\0a'
       %+  rap  3
-      %+  turn  hand-commands:ask
+      %+  turn  hand-commands:hc
       |=  =command-entry:hc
-      =/  args  (hint:command-json args.command-entry)
-      =*  name  name.command-entry
-      (rap 3 ~['/' name ?:(=('' args) '' (cat 3 ' ' args)) ' — ' help.command-entry '\0a'])
+      (cat 3 (line:command-json command-entry) '\0a')
   ==
 ::  +guide-file: the desk file under +root:tg that a guide skill name reads:
 ::  skill.txt for the guide itself, and for a name the guide gives a file,

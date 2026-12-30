@@ -137,11 +137,6 @@
   =/  given=command:hc  p.read
   ?.  ?=(hand given)  ~
   `[%& given]
-::  +hand-commands: the declarations of the commands +read-hand reads
-::
-++  hand-commands
-  ^-  (list command-entry:hc)
-  (skim commands:hc |=(=command-entry:hc ?=(hand-name name.command-entry)))
 ::  +usage: the reply to text that names hand command .name but does not
 ::  read as it: OpenClaw's where it has one, else the declared arguments
 ::
@@ -151,9 +146,7 @@
   ?:  ?=(%unban name)  unban-usage
   ?:  ?=(%revoke name)  revoke-usage
   ?:  ?=(%owner-listen name)  listen-usage
-  =/  found  (skim hand-commands |=(=command-entry:hc =(name name.command-entry)))
-  =/  hint  ?~(found '' (hint:command-json args.i.found))
-  (rap 3 'Usage: /' name ?:(=('' hint) '' (cat 3 ' ' hint)) ~)
+  (usage:command-json hand-commands:hc name)
 ::  +revoke-place: the place a /revoke names as a grant's place, ~ when it
 ::  names none
 ::

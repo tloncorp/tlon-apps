@@ -89,8 +89,8 @@ there, answers as an unknown skill does, and nothing outside that directory is
 read. A visible skill with the same name is listed and read instead. Read
 from the desk, `tlon-product-guide/product/tlonbot.md`, which names OpenClaw's
 slash commands, ends with a section listing this bot's: the text `/help`
-prints and the owner's approval commands (`+orders` in
-`desk/lib/harness-tlon-approval.hoon`); the guide's entry tells the model that
+prints and the owner's approval commands (`+hand-commands` in
+`desk/sur/harness-command.hoon`); the guide's entry tells the model that
 a slash command not in that list does not exist here. Only the
 entry is in the catalog; its description is `description` in
 `desk/lib/harness-tlon-guide.hoon`, which the feature map's tests keep equal to
@@ -2963,7 +2963,8 @@ on refresh.
 The hand gives this ship's Steward the bot's slash commands, and Steward
 mirrors them to the owner's ship for the owner's clients to list. The list is
 every command declared in `+commands` of `desk/sur/harness-command.hoon`, the
-runtime's and then the owner's approval commands, in that order, built by
+runtime's (`+head-commands`) and then the owner's approval commands
+(`+hand-commands`), in that order, built by
 `desk/lib/harness-tlon-commands.hoon`. Each carries its declared help as its
 description, its arguments as JSON for the client to complete, and a hint
 made from them for a client that does not (`desk/lib/harness-command-json.hoon`).

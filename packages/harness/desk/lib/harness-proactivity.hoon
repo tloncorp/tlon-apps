@@ -53,9 +53,6 @@
 ++  refused
   ^-  @t
   'Only the owner can use /proactive, in their own DM with this bot.'
-++  usage
-  ^-  @t
-  'Usage: /proactive, /proactive on or /proactive off'
 ::  +follow: a new owner starts with nothing of the last owner's reviews
 ::  or preferences, on as it is by default. Wording, task origins and counts
 ::  belong to the ship.
@@ -124,22 +121,20 @@
   %+  sort
     (skim entries |=(=waiting:pv (gth (add at.waiting waiting-for) now)))
   |=([a=waiting:pv b=waiting:pv] (gth at.a at.b))
-::  +command: /proactive and its arguments. .zone is the owner's time zone
-::  as the head keeps it.
+::  +command: /proactive, with on or off in .set or the report without.
+::  .zone is the owner's time zone as the head keeps it.
 ++  command
-  |=  [st=state:pv arg=@t now=@da zone=(unit @t)]
+  |=  [st=state:pv set=(unit ?) now=@da zone=(unit @t)]
   ^-  [st=state:pv body=@t]
-  ?:  =('' arg)  [st (report st now zone)]
-  ?:  =('on' arg)
+  ?~  set  [st (report st now zone)]
+  ?:  u.set
     :-  st(on &, due ?:(on.st due.st (add now every)))
     %+  rap  3
     :~  'Proactive messages are on. Once an hour I review our DM and may '
         'send you one message here. Send /proactive to see what I decided.'
     ==
-  ?:  =('off' arg)
-    :-  (clear st(on |, pending ~, waiting ~))
-    'Proactive messages are off. The decisions, holds and waiting list are cleared.'
-  [st usage]
+  :-  (clear st(on |, pending ~, waiting ~))
+  'Proactive messages are off. The decisions, holds and waiting list are cleared.'
 ::
 ::  +report: what /proactive shows.
 ++  report

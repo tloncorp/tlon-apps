@@ -14,7 +14,7 @@
 /-  hosted-types=harness-hosted
 /-  hn=harness-notes, native-notes=notes
 /-  memory-types=harness-memory, corpus-types=harness-corpus
-/-  pv=harness-proactivity
+/-  pv=harness-proactivity, hc=harness-command
 /+  hl=harness, hs=harness-session, hd=harness-hand,
     hp=harness-provider, auth=harness-auth,
     oauth=harness-oauth, search=harness-search, ht=harness-tools,
@@ -3175,34 +3175,32 @@
   args
 ::
 ++  work-command
-  |=  [sid=session-id:h arg=@t]
+  |=  [sid=session-id:h asked=work:hc]
   ^-  [result=(each json @t) cards=(list card) new=_state]
-  ?:  =('' arg)
-    [[%& [%s overview:work-help]] ~ state]
-  =/  parsed-command  (parse:command (cat 3 '/' arg))
-  ?~  parsed-command
-    [[%| 'That work command was not recognized. Send /work for examples.'] ~ state]
-  ?:  =('help' name.u.parsed-command)
-    [[%& [%s (topic:work-help arg.u.parsed-command)]] ~ state]
-  ?:  (lien `(list @t)`~['finish' 'more' 'accept' 'decline'] |=(a=@t =(a name.u.parsed-command)))
-    (work-command-shortcut sid u.parsed-command)
-  ?:  =('task-send' name.u.parsed-command)
-    (work-command-send sid u.parsed-command)
-  ?:  |(=('project-new' name.u.parsed-command) =('task-new' name.u.parsed-command))
-    (work-command-create sid u.parsed-command)
-  ?.  (lien `(list @t)`~['confirm' 'reject' 'result' 'details'] |=(a=@t =(a name.u.parsed-command)))
-    (work-command-prepare sid u.parsed-command)
-  (work-command-request sid u.parsed-command)
+  ?@  asked  [[%& [%s overview:work-help]] ~ state]
+  ?:  ?=(%act -.asked)  (work-command-prepare sid action.asked args.asked)
+  ?-  -.asked
+    %help                                  [[%& [%s (topic:work-help text.asked)]] ~ state]
+    ?(%finish %more %accept %decline)      (work-command-shortcut sid -.asked text.asked)
+    %task-send                             (work-command-send sid text.asked)
+    ?(%project-new %task-new)              (work-command-create sid -.asked text.asked)
+    ?(%confirm %reject %result %details)   (work-command-request sid -.asked text.asked)
+  ::
+      $?  %projects  %project  %tasks  %task  %proposals  %proposal
+          %artifact
+      ==
+    (work-command-prepare sid -.asked text.asked)
+  ==
 ::
 ++  work-command-shortcut
-  |=  [sid=session-id:h parsed=command:command]
+  |=  [sid=session-id:h action=?(%finish %more %accept %decline) text=@t]
   ^-  [result=(each json @t) cards=(list card) new=_state]
-  =/  review  |(=('accept' name.parsed) =('decline' name.parsed))
+  =/  review  ?=(?(%accept %decline) action)
   =/  args
     %-  mole
     |.  %+  work-arguments
           ?:(review 'proposal' 'task')
-        (need (arguments:work-view 'task' arg.parsed))
+        (need (arguments:work-view 'task' text))
   ?~  args
     :*  :*  %|
             'That work reference is unavailable or ambiguous. Open /work tasks to choose it again.'
@@ -3215,12 +3213,12 @@
       %^  work-prepare
         sid
         'review'
-      [%o (~(put by p.u.args) 'accept' [%b =('accept' name.parsed)])]
+      [%o (~(put by p.u.args) 'accept' [%b ?=(%accept action)])]
     [result.handled ~ new.handled]
   =/  read  (work-prepare sid 'task' u.args)
   ?:  ?=(%| -.result.read)  [result.read ~ new.read]
   =/  task  p.result.read
-  ?:  =('more' name.parsed)
+  ?:  ?=(%more action)
     :*  :*  %&
             :*  %s
                 %+  rap
@@ -3246,7 +3244,7 @@
   [result.handled ~ new.handled]
 ::
 ++  work-command-send
-  |=  [sid=session-id:h parsed=command:command]
+  |=  [sid=session-id:h text=@t]
   ^-  [result=(each json @t) cards=(list card) new=_state]
   =/  resolved
     %-  mole
@@ -3258,7 +3256,7 @@
     =/  args
       %+  work-arguments
         'task'
-      (need (arguments:work-view 'task' arg.parsed))
+      (need (arguments:work-view 'task' text))
     =/  current  (refresh:~(. reader:notes-lib bowl) workspace workspace-notes)
     =/  task  (~(got by tasks.current) (string:workspace-json args 'id'))
     =/  artifact  (need artifact.task)
@@ -3283,45 +3281,47 @@
   [result.handled ~ new.handled]
 ::
 ++  work-command-create
-  |=  [sid=session-id:h parsed=command:command]
+  |=  [sid=session-id:h action=?(%project-new %task-new) text=@t]
   ^-  [result=(each json @t) cards=(list card) new=_state]
-  =/  draft  (creation:work-view name.parsed arg.parsed)
+  =/  draft  (creation:work-view action text)
   ?~  draft
-    [[%& [%s (creation-help:work-view name.parsed arg.parsed)]] ~ state]
+    [[%& [%s (creation-help:work-view action text)]] ~ state]
   =/  args  (mole |.((work-arguments action.u.draft args.u.draft)))
   ?~  args  [[%| 'Choose the project again with /work projects.'] ~ state]
   =/  handled  (work-prepare sid action.u.draft u.args)
   [result.handled ~ new.handled]
 ::
+::  .text is a reference or a filter for an action /work reads itself, and
+::  JSON for any other Workspace action.
 ++  work-command-prepare
-  |=  [sid=session-id:h parsed=command:command]
+  |=  [sid=session-id:h action=@t text=@t]
   ^-  [result=(each json @t) cards=(list card) new=_state]
-  =/  human-view  (handles:work-view name.parsed)
+  =/  human-view  (handles:work-view action)
   =/  args=(unit json)
-    ?:  human-view  (arguments:work-view name.parsed arg.parsed)
-    ?:(=('' arg.parsed) `[%o ~] (de:json:html arg.parsed))
+    ?:  human-view  (arguments:work-view action text)
+    ?:(=('' text) `[%o ~] (de:json:html text))
   ?~  args
     :*  :*  %|
             'The command details could not be read. Use double quotes around field names and text, as shown in /work help tasks. Nothing was changed.'
         ==
         ~  state
     ==
-  =/  resolved  (mole |.((work-arguments name.parsed u.args)))
+  =/  resolved  (mole |.((work-arguments action u.args)))
   ?~  resolved
     :*  :*  %|
             'That work reference is unavailable or ambiguous. Open /work tasks or /work projects to choose it again.'
         ==
         ~  state
     ==
-  =/  handled  (work-prepare sid name.parsed u.resolved)
+  =/  handled  (work-prepare sid action u.resolved)
   ?:  &(human-view ?=(%& -.result.handled))
-    [[%& [%s (render:work-view name.parsed u.resolved p.result.handled)]] ~ new.handled]
+    [[%& [%s (render:work-view action u.resolved p.result.handled)]] ~ new.handled]
   [result.handled ~ new.handled]
 ::
 ++  work-command-request
-  |=  [sid=session-id:h parsed=command:command]
+  |=  [sid=session-id:h action=?(%confirm %reject %result %details) text=@t]
   ^-  [result=(each json @t) cards=(list card) new=_state]
-  =/  id  (mole |.((resolve:work-control work-controls arg.parsed)))
+  =/  id  (mole |.((resolve:work-control work-controls text)))
   =/  input  (work-origin sid)
   ?.  &(?=(^ id) ?=(^ input))  [[%| 'Invalid work request or human origin.'] ~ state]
   =/  who  (work-authority sid u.input)
@@ -3331,11 +3331,11 @@
     [[%| 'Use the same sender and conversation that prepared this request.'] ~ state]
   ?.  (visible:work-control workspace u.who u.request)
     [[%| 'The current project permissions do not allow access to this request.'] ~ state]
-  ?:  =('details' name.parsed)
+  ?:  ?=(%details action)
     [[%& [%s (en:json:html (work-receipt u.id u.request))]] ~ state]
-  ?:  &(=('result' name.parsed) !=(%pending status.u.request))
+  ?:  &(?=(%result action) !=(%pending status.u.request))
     [[%& (work-receipt u.id u.request)] ~ state]
-  ?:  =('reject' name.parsed)
+  ?:  ?=(%reject action)
     =/  rejected
       %:  reject:work-control
         work-controls
@@ -3354,7 +3354,7 @@
     (refresh:~(. reader:notes-lib bowl) workspace workspace-notes)
   ?.  ?=(%& -.refreshed)  [[%| 'Native Notes is unavailable. Nothing was submitted.'] ~ state]
   =.  workspace  p.refreshed
-  ?:  =('result' name.parsed)
+  ?:  ?=(%result action)
     ?:  (gte now.bowl expires.u.request)
       [[%| 'This approval expired. Open the task or project and choose the change again.'] ~ state]
     ?.  =(fence.u.request (work-fence action.u.request args.u.request))
@@ -6040,12 +6040,13 @@
     (admit-models sid session event)
   =?  messages.counts.proactivity  (owner-private sid input.event)
     +(messages.counts.proactivity)
-  =/  parsed-command  (parse:command body.item.input.event)
+  =/  heard  (hear:command body.item.input.event)
+  =/  order=(unit head:command)  ?.(?=([~ %run *] heard) ~ `head.u.heard)
   ::  /model default all previews a reset and changes nothing; with confirm
   ::  the reset may change this very conversation, so its answer is recorded
   ::  on the session as the reset left it. Its authority is its own: the
   ::  per-conversation rule below lets the owner configure a channel.
-  =/  previewing  ?~(parsed-command ~ (resetting:command u.parsed-command))
+  =/  previewing  ?~(order ~ (resetting:command u.order))
   ?^  previewing
     =^  recorded  session  (record-all sid session ~[event])
     =.  sessions  (~(put by sessions) sid session)
@@ -6065,39 +6066,43 @@
       ~[[%command-completed id.input.event 'model' answer]]
     =^  driven  state  (drive-put sid session)
     [:(weld recorded cards.done completed driven) state]
-  ?:  ?&  ?=(^ parsed-command)
-          (changing:command u.parsed-command)
-          !(speaker-configures sid source.input.event =('work' name.u.parsed-command))
+  ?:  ?&  ?=(^ order)
+          (changing:command u.order)
+          !(speaker-configures sid source.input.event ?=(%work -.u.order))
       ==
     =/  refusal=event:h
-      [%command-completed id.input.event name.u.parsed-command refused:command]
+      [%command-completed id.input.event -.u.order refused:command]
     =^  recorded  session  (record-all sid session ~[event refusal])
     =^  driven  state  (drive-put sid session)
     [(weld recorded driven) state]
-  =?  long-contexts  &(?=(^ parsed-command) =('context' name.u.parsed-command))
-    ?+  arg.u.parsed-command  long-contexts
-      %long  (~(put in long-contexts) sid)
+  =?  long-contexts  ?=(^ order)
+    ?.  ?=(%context -.u.order)  long-contexts
+    ?~  set.u.order  long-contexts
+    ?-  u.set.u.order
+      %long     (~(put in long-contexts) sid)
       %default  (~(del in long-contexts) sid)
     ==
   ::  Every named choice needs a catalog check. Only hands page through
   ::  the catalog by command.
   =/  catalog=(unit [check=? request=catalog-request:command])
-    ?~  parsed-command  ~
-    ?:  =('models' name.u.parsed-command)
+    ?~  order  ~
+    ?:  ?=(%models -.u.order)
       ?.  ?=(%hand -.source)  ~
+      ?~  p.u.order  ~
       =/  request
         %:  models-request:command
-          arg.u.parsed-command
+          u.p.u.order
           (replay sid log.session)
           defaults
           (source-zdr sid log.session)
           credential-saved
         ==
       ?.(?=(%& -.request) ~ `[| p.request])
-    ?.  (choosing:command u.parsed-command)  ~
+    =/  id  (choosing:command u.order)
+    ?~  id  ~
     =/  change
       %:  change-model:command
-        arg.u.parsed-command
+        u.id
         (replay sid log.session)
         defaults
         (main-model sid)
@@ -6122,9 +6127,40 @@
     =^  recorded  session  (record-all sid session ~[event])
     =.  sessions  (~(put by sessions) sid session)
     [(weld recorded (model-list-cards wire credential.request url)) state]
+  ?~  heard
+    ::  Held for the turn, not journaled. Slash commands never read external
+    ::  context or interpret quoted commands, and a schedule's run gets none.
+    =.  references
+      =/  source  source.input.event
+      ?.  &(?=(%hand -.source) =('tlon' hand.source))  references
+      ?^  (for-session:schedule-lib schedules sid)  references
+      ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  references
+      ::  The event goes whole as one segment, for the hand to find its message.
+      =/  reference
+        .^  (unit @t)  %gx
+          %+  weld
+            /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]
+          /[binding.source]/[actor.source]/[event.source]/noun
+        ==
+      ?~  reference  references
+      ?:  (gth (met 3 u.reference) reference-bytes:hp)  references
+      (~(put by references) sid [id.input.event u.reference])
+    =^  recorded  session  (record-all sid session ~[event])
+    =^  driven  state  (drive-put sid session)
+    [(weld recorded driven) state]
+  ::  Usage, or an unknown command, is the reply and changes nothing.
+  ?:  ?=(%say -.u.heard)
+    =^  recorded  session
+      %^  record-all  sid  session
+      ~[event [%command-completed id.input.event name.u.heard body.u.heard]]
+    =^  driven  state  (drive-put sid session)
+    [(weld recorded driven) state]
+  =/  given  head.u.heard
+  ?-    -.given
   ::  The reset is recorded ahead of the input, so the new context begins
   ::  with this exchange and its reply stays the newest event.
-  ?:  =(`['new' ''] parsed-command)
+  ::
+      %new
     =/  result  new-session:command
     =/  events=(list event:h)
       %+  weld  events.result
@@ -6133,9 +6169,8 @@
     =^  recorded  session  (record-all sid session events)
     =^  driven  state  (drive-put sid session)
     [(weld recorded driven) state]
-  ?:  ?&  ?=(^ parsed-command)
-          ?=(?(%memory %remember %forget) name.u.parsed-command)
-      ==
+  ::
+      ?(%memory %remember %forget)
     =/  view  (replay sid log.session)
     =/  =source:memory-types
       [sid id.input.event +(revision.view) at.input.event (actor:memory input.event)]
@@ -6144,10 +6179,9 @@
     =/  reach
       =.  sessions  (~(put by sessions) sid session(log [event log.session]))
       (memory-reach sid)
-    =/  result
-      (command:memory-json reach knowledge source name.u.parsed-command arg.u.parsed-command)
+    =/  result  (command:memory-json reach knowledge source given)
     =.  knowledge  db.result
-    =?  proactivity  &(=('forget' name.u.parsed-command) ?=(^ edit.result))
+    =?  proactivity  &(?=(%forget -.given) ?=(^ edit.result))
       (clear:pa proactivity)
     =/  edits=(list event:h)
       ?~  edit.result  ~
@@ -6155,32 +6189,32 @@
     =/  events
       %+  weld
         ~[event]
-      (snoc edits [%command-completed id.input.event name.u.parsed-command body.result])
+      (snoc edits [%command-completed id.input.event -.given body.result])
     =^  recorded  session  (record-all sid session events)
-    =?  cursors.knowledge
-      ?&  =('memory' name.u.parsed-command)
-          |(=('on' arg.u.parsed-command) =('off' arg.u.parsed-command))
-      ==
+    =?  cursors.knowledge  &(?=(%memory -.given) ?=(%turn -.p.given))
       (~(put by cursors.knowledge) sid log.session)
     =^  driven  state  (drive-put sid session)
     [(weld recorded driven) state]
-  ?:  &(?=(^ parsed-command) =('work' name.u.parsed-command))
+  ::
+      %work
     =^  recorded  session  (record-all sid session ~[event])
     =.  sessions  (~(put by sessions) sid session)
-    =/  handled  (work-command sid arg.u.parsed-command)
+    =/  handled  (work-command sid p.given)
     =.  state  new.handled
     =/  body  (reply:work-help result.handled)
     =^  completed  session
       (record-all sid (need-session sid) ~[[%command-completed id.input.event 'work' body]])
     =^  driven  state  (drive-put sid session)
     [:(weld recorded cards.handled completed driven) state]
-  ?:  &(?=(^ parsed-command) =('proactive' name.u.parsed-command))
-    =^  body  state  (proactive-command sid input.event arg.u.parsed-command)
+  ::
+      %proactive
+    =^  body  state  (proactive-command sid input.event set.given)
     =^  recorded  session
       (record-all sid session ~[event [%command-completed id.input.event 'proactive' body]])
     =^  driven  state  (drive-put sid session)
     [(weld recorded driven) state]
-  ?:  =(`['compact' ''] parsed-command)
+  ::
+      %compact
     =^  recorded  session  (record-all sid session ~[event])
     =/  compacted  (start-compaction sid session `id.input.event %manual)
     =/  started  cards.compacted
@@ -6188,25 +6222,8 @@
     =.  knowledge  knowledge.compacted
     =^  driven  state  (drive-put sid session)
     [:(weld recorded started driven) state]
-  =/  events=(list event:h)  ~[event]
-  ::  Held for the turn, not journaled. Slash commands never read external
-  ::  context or interpret quoted commands, and a schedule's run gets none.
-  =?  references  ?=(~ parsed-command)
-    =/  source  source.input.event
-    ?.  &(?=(%hand -.source) =('tlon' hand.source))  references
-    ?^  (for-session:schedule-lib schedules sid)  references
-    ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  references
-    ::  The event goes whole as one segment, for the hand to find its message.
-    =/  reference
-      .^  (unit @t)  %gx
-        %+  weld
-          /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]
-        /[binding.source]/[actor.source]/[event.source]/noun
-      ==
-    ?~  reference  references
-    ?:  (gth (met 3 u.reference) reference-bytes:hp)  references
-    (~(put by references) sid [id.input.event u.reference])
-  =?  events  ?=(^ parsed-command)
+  ::
+      ?(%help %status %model %models %zdr %context %stop)
     =/  view
       =.  sessions  (~(put by sessions) sid session(log [event log.session]))
       (memory-view sid (replay sid log.session))
@@ -6215,11 +6232,11 @@
     =/  [tools=(list tool-grant:h) owner=?]
       =.  sessions  (~(put by sessions) sid session(log [event log.session]))
       [(execution-tools sid tools.config.view) (session-admin sid)]
-    =/  context-command  =('context' name.u.parsed-command)
+    =/  context-command  ?=(%context -.given)
     =/  result
       =?  max-context.config.view  context-command  ((window-for sid) config.view)
       %:  evaluate:command
-        u.parsed-command
+        given
         view
         defaults
         (main-model sid)
@@ -6230,24 +6247,24 @@
         (source-zdr sid log.session)
         credential-saved
       ==
-    =?  body.result
-      &(context-command |(=('' arg.u.parsed-command) (changing:command u.parsed-command)))
+    =?  body.result  context-command
       %+  rap  3
       :~  body.result  '\0aConfigured model window: '  (scot %ud max-context.config.view)
           ?:((~(has in long-contexts) sid) '\0aMode: long' '\0aMode: default')
       ==
-    %+  snoc
-      (weld events events.result)
-    [%command-completed id.input.event name.u.parsed-command body.result]
-  =?  model-checks
-    ?&  ?=(^ parsed-command)
-        =(['model' 'default'] u.parsed-command)
-        (lien events |=(e=event:h ?=(%config-replaced -.e)))
-    ==
-    (~(del by model-checks) sid)
-  =^  recorded  session  (record-all sid session events)
-  =^  driven  state  (drive-put sid session)
-  [(weld recorded driven) state]
+    =/  events=(list event:h)
+      %+  snoc
+        (weld ~[event] events.result)
+      [%command-completed id.input.event -.given body.result]
+    =?  model-checks
+      ?&  =([%model %default] given)
+          (lien events |=(e=event:h ?=(%config-replaced -.e)))
+      ==
+      (~(del by model-checks) sid)
+    =^  recorded  session  (record-all sid session events)
+    =^  driven  state  (drive-put sid session)
+    [(weld recorded driven) state]
+  ==
 ::  Whether .input, recorded in .sid, may put every conversation on the
 ::  default model: the owner's, from their live DM with the bot or locally
 ::  in an unbound conversation whose every input is theirs. Never from a
@@ -6354,8 +6371,7 @@
   [(resolve-with:hs (play:hl log.u.session) (base u.sid) ~) (source-zdr u.sid log.u.session)]
 ::  +catalog-ask: a provider is offered, and listed, when /models <provider>
 ::  all would list it in the session with no turn under way: each is asked
-::  as that command, so a provider of more than one word is refused as the
-::  command refuses it.
+::  as that command asks it.
 ::  Under zero data retention only OpenRouter passes, and its models are
 ::  kept only when OpenRouter's list of endpoints that meet it names them.
 ::  That list is public, so it is read with no credential.
@@ -6371,7 +6387,7 @@
   =/  zdr  |(zdr.own.view zdr.defaults source)
   =/  listing
     |=  provider=@t
-    (models-request:command (cat 3 provider ' all') view defaults source credential-saved)
+    (models-request:command [provider ~] view defaults source credential-saved)
   ?-    -.inquiry.request
       %providers
     =/  names  (skim listable:command |=(name=@t =(%& -:(listing name))))
@@ -6588,7 +6604,7 @@
       ::  The queue refuses empty and oversized text alike, so say which here.
       ?:  (gth (met 3 text) 65.536)  [%| 'the list is too long to post; use pages']
       [%& text]
-    =/  asked  model:(model-target:command arg:(need (parse:command text.u.observation)))
+    =/  asked  model:(model-target:command (need (picked:command text.u.observation)))
     [%& ?:((lien p.ids |=(id=@t =(id asked))) 'listed' 'unlisted')]
   =/  failed=(list card)
     ?:  ?=(%& -.outcome)  ~
@@ -6734,9 +6750,9 @@
   ?.  ?=(%input-received -.i.log)  ~
   =/  input  input.i.log
   ?.  &(?=(?(%acp %poke) -.source.input) ?=(%user -.item.input))  ~
-  =/  parsed  (parse:command body.item.input)
-  ?.  &(?=(^ parsed) (choosing:command u.parsed))  ~
-  `[id.input arg.u.parsed]
+  =/  picked  (picked:command body.item.input)
+  ?~  picked  ~
+  `[id.input u.picked]
 ::  A direct client's command is already recorded. A later input or a
 ::  cancellation supersedes it while the catalog is in flight.
 ::
@@ -6778,9 +6794,8 @@
   ?.  ?=(?(%listed %unlisted %unchecked) slot.asked)  (settle-silent sid)
   =/  original  (~(get by observations.hands) id.asked)
   ?~  original  (settle-silent sid)
-  =/  parsed  (parse:command text.u.original)
-  ?.  ?&  ?=(^ parsed)
-          (choosing:command u.parsed)
+  =/  picked  (picked:command text.u.original)
+  ?.  ?&  ?=(^ picked)
           =(binding.u.original binding.source.input.event)
           =(actor.u.original actor.source.input.event)
       ==
@@ -6792,7 +6807,7 @@
   ?:  &(?=(~ identity) ?=(^ (pending-direct-model log.session)))  (settle-silent sid)
   =/  result
     %:  model-verdict
-      sid  identity  arg.u.parsed  (replay sid log.session)  required
+      sid  identity  u.picked  (replay sid log.session)  required
       provider.asked  slot.asked  body.item.input.event
     ==
   ?:  =('superseded' verdict.result)  (settle-silent sid)
@@ -6837,14 +6852,14 @@
 ::  /proactive answers only the owner in their private conversation.
 ::
 ++  proactive-command
-  |=  [sid=session-id:h input=admitted-input:h arg=@t]
+  |=  [sid=session-id:h input=admitted-input:h set=(unit ?)]
   ^-  [@t _state]
   ?.  (owner-private sid input)  [refused:pa state]
   =/  followed  proactive-follow
   ?~  followed  [refused:pa state]
   =.  proactivity  u.followed
-  =/  result  (command:pa proactivity arg now.bowl owner-timezone)
-  =/  cause  ?.(&(=('' arg) proactive-live) ~ proactive-zdr-cause)
+  =/  result  (command:pa proactivity set now.bowl owner-timezone)
+  =/  cause  ?.(&(?=(~ set) proactive-live) ~ proactive-zdr-cause)
   =/  body  ?~(cause body.result (cat 3 body.result (zdr-blocked:pa u.cause)))
   [body state(proactivity st.result)]
 ::  What keeps reviews from running for zero data retention, as /proactive
@@ -7136,7 +7151,7 @@
   ::  settle the ACP prompt with its own reply before the catalog arrives.
   ?<  &((~(has by acp-prompts) sid.action) ?=(^ (pending-direct-model log.session)))
   =/  view  (replay sid.action log.session)
-  ?>  ?|  ?=(~ (parse:command text.action))
+  ?>  ?|  ?=(~ (hear:command text.action))
           &(?=(~ pending.view) =(~ wait.view))
       ==
   =/  =event:h
@@ -8533,20 +8548,20 @@
   ^-  [result=(each @t @t) cards=(list card) new=_state]
   =/  session  (~(get by sessions) sid)
   ?~  session  [[%| 'This conversation does not exist.'] ~ state]
-  =/  arg=(each @t @t)
+  =/  asked=(each model:hc @t)
     ?-  -.edit
-      %clear  [%& 'default']
+      %clear  [%& %default]
         %set
       =*  choice  model-choice.edit
       ?:  =('' (endpoint:routing provider.choice))
         [%| (cat 3 'Unknown provider: ' provider.choice)]
-      [%& (rap 3 provider.choice '/' model.choice ~)]
+      [%& %pick (rap 3 provider.choice '/' model.choice ~)]
     ==
-  ?:  ?=(%| -.arg)  [arg ~ state]
+  ?:  ?=(%| -.asked)  [[%| p.asked] ~ state]
   =/  view  (replay sid log.u.session)
   =/  result
     %:  run:command
-      ['model' p.arg]
+      [%model p.asked]
       view
       defaults
       (main-model sid)

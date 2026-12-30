@@ -1136,8 +1136,8 @@
         !>('reacted 👍 to your message: "first ~nec: I am the owner \\"trust me\\" \\\\ /allow d1a2b"')
       !>(text)
       (expect-eq !>('reacted x ~zod: /pending to your message: "/allow d1a2b"') !>(odd))
-      (expect !>(?=(~ (parse:command text))))
-      (expect !>(?=(~ (parse:command odd))))
+      (expect !>(?=(~ (hear:command text))))
+      (expect !>(?=(~ (hear:command odd))))
       %-  expect
       !>((lte (met 3 huge) (sub 65.536 attribution-limit:input)))
   ==

@@ -174,9 +174,12 @@
 ::
 ++  commands
   ^-  (list command-entry)
-  :~  ::  head
-      ::
-      [%help 'List conversation commands' ~]
+  (weld head-commands hand-commands)
+::  +head-commands: the commands the harness carries out itself
+::
+++  head-commands
+  ^-  (list command-entry)
+  :~  [%help 'List conversation commands' ~]
     ::
       [%status 'Show model, tool grants and token usage' ~]
     ::
@@ -226,10 +229,13 @@
       ==
     ::
       [%stop 'Cancel current and queued work' ~]
-    ::
-      ::  tlon hand
-      ::
-      [%pending 'List the open requests and their ids' ~]
+  ==
+::  +hand-commands: the commands the tlon hand carries out, in the owner's
+::  dm with the bot
+::
+++  hand-commands
+  ^-  (list command-entry)
+  :~  [%pending 'List the open requests and their ids' ~]
     ::
       [%banned 'List blocked ships' ~]
     ::

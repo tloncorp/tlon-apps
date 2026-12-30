@@ -1,6 +1,7 @@
 ::  Declared slash commands as the owner's clients read them: each
 ::  argument as JSON, for completion, and a hint, for a client that shows
-::  the command without completing it.
+::  the command without completing it, and the usage and list lines made
+::  from that hint.
 /-  c=harness-command
 |%
 ::  +args: the arguments in declared order, each {type, help, optional}.
@@ -72,6 +73,25 @@
     ?~  args.command-entry  name.command-entry
     (rap 3 ~[name.command-entry ' ' (hint args.command-entry)])
   ==
+::  +usage: the reply to text that names command .name among .entries but
+::  does not read as it: the name and its hint
+++  usage
+  |=  [entries=(list command-entry:c) name=@tas]
+  ^-  @t
+  (cat 3 'Usage: ' (form (skim entries |=(=command-entry:c =(name name.command-entry))) name))
+::  +line: a command as a list of commands shows it, its form and what it
+::  does
+++  line
+  |=  =command-entry:c
+  ^-  @t
+  (rap 3 ~[(form ~[command-entry] name.command-entry) ' — ' help.command-entry])
+::  The command as it is typed: its name with a slash and its hint, taken
+::  from the first of .found.
+++  form
+  |=  [found=(list command-entry:c) name=@tas]
+  ^-  @t
+  =/  hint  ?~(found '' (hint args.i.found))
+  (rap 3 ~['/' name ?:(=('' hint) '' (cat 3 ' ' hint))])
 ::  Whether a type offers more subcommands than a hint can list.
 ++  crowded
   |=  =arg-type:c
