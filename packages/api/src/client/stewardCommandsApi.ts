@@ -3,6 +3,9 @@ import { scryRequest, steward, subscribeRequest } from './requests';
 import type { ReplacementLanding } from './urbit';
 
 export type StewardCommand = ub.StewardCommand;
+export type StewardCommandArg = ub.StewardCommandArg;
+export type StewardCommandArgType = ub.StewardCommandArgType;
+export type StewardSubcommand = ub.StewardSubcommand;
 export type StewardCommandLists = ub.StewardCommandLists;
 
 export type StewardCommandsUpdate =

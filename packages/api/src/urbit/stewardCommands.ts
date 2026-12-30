@@ -1,12 +1,46 @@
 /**
+ * What one declared argument may be: the rest of the message (`line`), one
+ * word, a number, a ship, one exact word (`tell`), one of several types in
+ * order of preference (`fork`), or one of several subcommands (`cmd`). A bot
+ * may send a type this client does not know.
+ */
+export type StewardCommandArgType =
+  | 'line'
+  | 'word'
+  | 'numb'
+  | 'ship'
+  | { tell: string }
+  | { fork: StewardCommandArgType[] }
+  | { cmd: StewardSubcommand[] };
+
+/** One declared argument; `help` says what it is in a few words. */
+export interface StewardCommandArg {
+  type: StewardCommandArgType;
+  help: string;
+  optional: boolean;
+}
+
+/**
+ * A subcommand: its name, what it does, and its own arguments, which run to
+ * the end of the message.
+ */
+export interface StewardSubcommand {
+  name: string;
+  description: string;
+  args: StewardCommandArg[];
+}
+
+/**
  * One slash command a bot publishes: `name` has no leading slash, and `hint`
- * is left out when the command takes no input.
+ * is left out when the command takes no input. `args` declares its arguments
+ * in order; a bot that predates declarations sends none.
  */
 export interface StewardCommand {
   name: string;
   description: string;
   hint?: string;
   ownerOnly: boolean;
+  args?: StewardCommandArg[];
 }
 
 /**
