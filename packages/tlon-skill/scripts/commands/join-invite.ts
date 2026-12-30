@@ -199,9 +199,9 @@ function tokenFromQuery(input: string): string | null {
 }
 
 function classifyToken(token: string): InviteTarget | null {
-  // A flag-shaped token is a legacy v1 link: biting it builds %bite-1, which
-  // the inviter's grouper rejects, so it is verified on the provider and the
-  // flag is joined directly.
+  // A flag-shaped token is a legacy v1 link: the provider no longer routes
+  // bites for it, so it is verified on the provider and the flag is joined
+  // directly.
   if (isGroupFlag(token)) return { kind: 'legacy-flag', flag: token };
   if (UV_TOKEN.test(token)) return { kind: 'token', token };
   return null;

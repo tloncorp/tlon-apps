@@ -1,6 +1,6 @@
 ::  Shareable group invite links, as the production CLI makes them. %reel
 ::  mints a token through the invite provider ship and keeps one per group;
-::  the hand waits for that token before enabling %grouper.
+::  the hand waits for that token before enabling the group at %reel.
 /-  g=groups-ver, reel
 /+  spec=harness-tlon-tool, group-tool=harness-tlon-group-tool,
     policy=harness-tlon-group-policy
@@ -29,7 +29,7 @@
   ?>  ?=(%s -.url)
   =/  token  (last-segment p.url)
   ?:  =('0v' (end 3^2 token))
-    :_  `[%pass wire %agent [our.bowl %grouper] %poke %grouper-enable !>(`cord`+.flag)]
+    :_  `[%pass wire %agent [our.bowl %reel] %poke %grouper-enable !>(`cord`+.flag)]
     %-  en:json:html
     %-  pairs:enjs:format
     :~  ['link' %s (cat 3 'https://invite.tlon.io/' token)]

@@ -44,9 +44,9 @@
   ;<  ~  bind:m  (ex-equal !>(wait) !>(~[wake]))
   ;<  ~  bind:m  (set-scry-gate (link-scries 'https://invite.tlon.io/0v1'))
   ;<  enable=(list card)  bind:m  (do-arvo timer [%behn %wake ~])
-  =/  poke=card  [%pass ack %agent [~zod %grouper] %poke %grouper-enable !>(`cord`%test)]
+  =/  poke=card  [%pass ack %agent [~zod %reel] %poke %grouper-enable !>(`cord`%test)]
   ;<  ~  bind:m  (ex-equal !>(enable) !>(~[poke]))
-  ;<  *  bind:m  (do-agent ack [~zod %grouper] [%poke-ack ~])
+  ;<  *  bind:m  (do-agent ack [~zod %reel] [%poke-ack ~])
   ;<  =vase  bind:m  get-save
   =/  state  !<(state-14:t vase)
   =/  result  (~(got by tool-receipts.state) key)
