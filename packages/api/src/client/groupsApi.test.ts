@@ -137,15 +137,70 @@ test('createGroup recovers only when a response body stalls after headers', asyn
   });
 });
 
-test('createGroup sends the group description in the create thread', async () => {
-  threadMock.mockRejectedValue(new Error('stop after the request'));
+async function createGroupBody(params: Parameters<typeof createGroup>[0]) {
+  threadMock.mockRejectedValueOnce(new Error('stop after the request'));
+  await expect(createGroup(params)).rejects.toThrow('stop after the request');
+  return threadMock.mock.calls[0][0].body;
+}
 
-  await expect(
-    createGroup({ group: { ...group, description: 'Shared work' } })
-  ).rejects.toThrow('stop after the request');
+test('createGroup sends explicit metadata in place of the group fields', async () => {
+  const meta = {
+    title: 'Design',
+    description: 'Shared work',
+    image: 'https://example.com/icon.png',
+    cover: '#123456',
+  };
+  const body = await createGroupBody({ group, meta, placeHolderTitle: 'Zod' });
 
-  expect(threadMock.mock.calls[0][0].body.meta.description).toBe('Shared work');
+  expect(body.meta).toEqual(meta);
 });
+
+test('createGroup converts group and channel images and colors to metadata', async () => {
+  const channel = {
+    id: 'chat/~zod/general',
+    title: 'General',
+    description: 'Introductions',
+    iconImage: 'https://example.com/chat.png',
+    coverImageColor: '#abcdef',
+  };
+  const body = await createGroupBody({
+    group: {
+      ...group,
+      description: 'Shared work',
+      iconImageColor: '#123456',
+      coverImage: 'https://example.com/cover.png',
+      channels: [channel],
+    },
+  });
+
+  expect(body.meta).toEqual({
+    title: group.title,
+    description: 'Shared work',
+    image: '#123456',
+    cover: 'https://example.com/cover.png',
+  });
+  expect(body.channels[0].meta).toEqual({
+    title: channel.title,
+    description: channel.description,
+    image: channel.iconImage,
+    cover: channel.coverImageColor,
+  });
+});
+
+test.each([
+  ['Zod, Bus', 'Zod, Bus\u2060'],
+  [undefined, ''],
+])(
+  'createGroup defaults missing metadata with placeholder %s',
+  async (placeHolderTitle, title) => {
+    const body = await createGroupBody({
+      group: { ...group, title: '' },
+      placeHolderTitle,
+    });
+
+    expect(body.meta).toEqual({ title, description: '', image: '', cover: '' });
+  }
+);
 
 test('toGroupsUpdate maps blob responses to editGroupBlob', () => {
   expect(

@@ -12,7 +12,12 @@ import {
   extractGroupPrivacy,
   getChannelType,
 } from '../urbit';
-import { parseGroupChannelId, parseGroupId, toClientMeta } from './apiUtils';
+import {
+  fromClientMeta,
+  parseGroupChannelId,
+  parseGroupId,
+  toClientMeta,
+} from './apiUtils';
 import { StructuredChannelDescriptionPayload } from './channelContentConfig';
 import {
   groups,
@@ -402,32 +407,29 @@ const GENERATED_GROUP_TITLE_END_CHAR = '\u2060';
 
 export const createGroup = async ({
   group,
+  meta,
   placeHolderTitle,
   memberIds,
 }: {
   group: db.Group;
+  /** Overrides the group's metadata, including any generated title. */
+  meta?: ub.GroupMeta;
   memberIds?: string[];
   placeHolderTitle?: string;
 }): Promise<db.Group> => {
+  const generatedTitle = placeHolderTitle
+    ? placeHolderTitle + GENERATED_GROUP_TITLE_END_CHAR
+    : '';
   const payload: ub.GroupCreateThreadInput = {
     groupId: group.id,
-    meta: {
-      title: group.title
-        ? group.title
-        : placeHolderTitle + GENERATED_GROUP_TITLE_END_CHAR,
-      description: group.description ?? '',
-      image: group.iconImage ?? '',
-      cover: '',
+    meta: meta ?? {
+      ...fromClientMeta(group),
+      title: group.title || generatedTitle,
     },
     guestList: memberIds ?? [],
     channels: (group.channels ?? []).map((channel) => ({
       channelId: channel.id,
-      meta: {
-        title: channel.title ?? '',
-        description: channel.description ?? '',
-        image: '',
-        cover: '',
-      },
+      meta: fromClientMeta(channel),
     })),
   };
 
