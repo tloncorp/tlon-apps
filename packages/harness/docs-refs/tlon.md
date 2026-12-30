@@ -2951,14 +2951,24 @@ on refresh.
 
 The hand gives this ship's Steward the bot's slash commands, and Steward
 mirrors them to the owner's ship for the owner's clients to list. The list is
-the commands the runtime advertises to ACP clients, then the owner's approval
-commands (`+orders` in `desk/lib/harness-tlon-approval.hoon`), built from those
-two tables by `desk/lib/harness-tlon-commands.hoon`. A command is marked
-owner-only when every form of it is the owner's alone: `/models`, `/compact`,
-`/new`, `/remember`, `/forget` and every approval command. `/work` is not,
-since a DM partner keeps it under their own Workspace permissions, nor are
-`/model` and `/memory`, whose bare forms only read. `/zdr` and `/proactive`
-are not listed.
+every command declared in `+commands` of `desk/sur/harness-command.hoon`, the
+runtime's and then the owner's approval commands, in that order, built by
+`desk/lib/harness-tlon-commands.hoon`. Each carries its declared help as its
+description, its arguments as JSON for the client to complete, and a hint
+made from them for a client that does not (`desk/lib/harness-command-json.hoon`).
+An argument is `{type, help, optional}`, where `type` is `"line"`, `"word"`,
+`"numb"`, `"ship"`, `{"tell": word}`, `{"fork": [type, ...]}` or
+`{"cmd": [{name, description, args}, ...]}`. The hint brackets an optional
+argument and angle-brackets a required one, lists a choice's alternatives
+between bars, and summarises a choice of more than four subcommands, such as
+`/work`'s, by its help. `desk/tests/fixtures/commands/published.json` is the
+whole list as Steward serves it.
+
+A command is marked owner-only when every form of it is the owner's alone:
+`/models`, `/compact`, `/new`, `/remember`, `/forget` and every approval
+command. `/work` is not, since a DM partner keeps it under their own Workspace
+permissions, nor are `/model`, `/memory`, `/zdr` and `/proactive`, whose bare
+forms only read.
 
 While the hand is enabled and Steward runs, it pokes Steward
 `%steward-commands-action-1` `%project` with the whole list once per load, on

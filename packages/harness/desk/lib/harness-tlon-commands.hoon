@@ -1,24 +1,32 @@
 ::  The bot's slash commands as %steward mirrors them to the owner's
-::  clients: the runtime's, then the owner's approval commands. Both come
-::  from the tables the bot answers from, so the list cannot drift from them.
-/-  sc=steward-commands
-/+  command=harness-command, ask=harness-tlon-approval
+::  clients: every declared command, the runtime's and then the Tlon
+::  hand's, with its arguments and a hint made from them. They come from
+::  the declarations the bot reads commands with, so the list cannot drift
+::  from them.
+/-  sc=steward-commands, hc=harness-command
+/+  command=harness-command, cj=harness-command-json
 |%
 ++  published
   ^-  commands:v1:sc
-  %+  weld
-    %+  turn  listed:command
-    |=  [name=@t description=@t hint=@t]
-    [name description hint (owner-only:command name)]
-  %+  turn  orders:ask
-  |=  [name=@tas args=@t does=@t]
-  [name (capital does) args &]
-::  +orders describes each command as the clause after its name in
-::  +bot-commands; a list shows it as a sentence.
-++  capital
-  |=  text=@t
-  ^-  @t
-  =/  first  (end 3 text)
-  ?.  &((gte first 'a') (lte first 'z'))  text
-  (cat 3 (sub first 32) (rsh 3 text))
+  %+  turn  commands:hc
+  |=  entry=command-entry:hc
+  :*  name.entry
+      help.entry
+      (hint:cj args.entry)
+      (owner-only name.entry)
+      (args:cj args.entry)
+  ==
+::  The Tlon hand's commands are all the owner's. A runtime command is the
+::  owner's when every form of it is, as +owner-only in harness-command says.
+++  owner-only
+  |=  name=@tas
+  ^-  ?
+  ?|  (~(has in hand) name)
+      (owner-only:command name)
+  ==
+++  hand
+  ^-  (set @tas)
+  %-  silt
+  ^-  (list @tas)
+  ~[%pending %banned %allow %reject %ban %unban %revoke %owner-listen]
 --
