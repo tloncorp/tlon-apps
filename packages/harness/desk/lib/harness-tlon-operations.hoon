@@ -258,26 +258,21 @@
       (ifix [;~(plug white (jest '[citation: ')) ;~(plug (just ']') white)] stap)
       (ifix [white white] stap)
     ==
-  ?~  where  invalid
-  ?:  ?=(~ u.where)  invalid
-  =/  ref  (purse:cite u.where)
-  ::  The round trip refuses a ship that +slaw reads but does not print back.
-  ?.  &(?=(^ ref) =(u.where (print:cite u.ref)))  invalid
+  =/  ref  (native-cite:spec where)
+  ?~  ref  invalid
   ?:  ?=(%group -.u.ref)
     =/  target  (group-id flag.u.ref)
-    ?.  (named q.flag.u.ref target)  invalid
     &+(pairs:enjs:format ~[['action' %s 'get_group'] ['group' %s target]])
   ?.  ?=(%chan -.u.ref)  invalid
   =/  kind  p.nest.u.ref
   ?.  ?=(?(%chat %diary %heap %notes) kind)  invalid
   =/  target  (channel-id [kind q.nest.u.ref])
-  ?.  (named q.q.nest.u.ref target)  invalid
   =/  wer  wer.u.ref
   ?~  wer
     |+'error: that citation names a whole channel, not a post; read the channel with history'
   ?:  =(%notes kind)
     ?.  ?=([%note @ ~] wer)  invalid
-    =/  note-id  (id i.t.wer 1.000.000.000)
+    =/  note-id  (citation-id:spec i.t.wer 1.000.000.000)
     ?~  note-id  bad-id
     :-  %&
     %-  pairs:enjs:format
@@ -287,7 +282,7 @@
         ['offset' %s (scot %ud (offset:spec args))]
     ==
   ?.  ?=([?(%msg %note %curio) @ *] wer)  invalid
-  =/  root  (id i.t.wer (dec (bex 128)))
+  =/  root  (citation-id:spec i.t.wer (dec (bex 128)))
   ?~  root  bad-id
   =/  fields=(list [@t json])
     :~  ['action' %s 'get_message']
@@ -297,7 +292,7 @@
   ?~  t.t.wer
     &+(pairs:enjs:format (snoc fields ['message_id' %s (scot %da u.root)]))
   ?^  t.t.t.wer  invalid
-  =/  reply  (id i.t.t.wer (dec (bex 128)))
+  =/  reply  (citation-id:spec i.t.t.wer (dec (bex 128)))
   ?~  reply  bad-id
   :-  %&
   %-  pairs:enjs:format
@@ -313,21 +308,6 @@
   ++  bad-id
     ^-  (each json @t)
     |+'error: the id in that citation is not a valid post, reply or note id; ids are positive decimal numbers'
-  ::  +named: whether name is a native name and the read's target fits its
-  ::  argument limit
-  ::
-  ++  named
-    |=  [name=@tas target=@t]
-    ^-  ?
-    &(?=(^ (mole |.((slug:spec name)))) (lte (met 3 target) 256))
-  ::  +id: a post, reply or note id, from 1 to limit
-  ::
-  ++  id
-    |=  [value=@ta limit=@ud]
-    ^-  (unit @ud)
-    =/  number  (decimal:spec value)
-    ?.  &(?=(^ number) !=(0 u.number) (lte u.number limit))  ~
-    number
   --
 ::
 ::  +resolve: read what a native reference names. The reads it reaches crash

@@ -256,11 +256,24 @@ try {
   await invoke('rename_folder', { notebook, folder_id: folder.folder_id, title: 'Writing' }, 'saved')
   const createdNote = await invoke('create_note', { notebook, folder_id: folder.folder_id, title: 'Fixture note', text: '# Original\nNative Notes' }, 'read')
   const notes = await invoke('list_notes', { notebook }, 'read'), note = notes.items.find((n) => n.title === 'Fixture note'); assert.ok(note)
-  assert.deepEqual(createdNote, { note_id: note.note_id, revision: note.revision })
+  const noteNest = `notes/${notebook}`, noteWhere = `/note/${note.note_id.replaceAll('.', '')}`
+  const noteCitation = `/1/chan/${noteNest}${noteWhere}`
+  assert.deepEqual(createdNote, { note_id: note.note_id, revision: note.revision, citation: noteCitation })
+  const saved = `Saved ${slug}`
+  await invoke('send_channel', { channel, text: `${saved}\n\n${createdNote.citation}` })
+  await until('created note shared as a native citation', async () => {
+    const shared = await scry(`channels/v5/${channel}/posts/newest/20/post`)
+    const post = Object.values(shared.posts).find((p) => p.essay?.content[0]?.inline?.[0] === saved)
+    if (!post) return false
+    assert.deepEqual(post.essay.content, [
+      { inline: [saved] },
+      { block: { cite: { chan: { nest: noteNest, where: noteWhere } } } },
+    ])
+    return true
+  })
   await invoke('edit_note', { notebook, note_id: note.note_id, revision: note.revision, text: '# Revised\nSaved once' }, 'saved')
   await invoke('edit_note', { notebook, note_id: note.note_id, revision: note.revision, text: 'Must not overwrite' }, 'error')
   assert.equal((await invoke('get_note', { notebook, note_id: note.note_id }, 'read')).body.text, '# Revised\nSaved once')
-  const noteCitation = `/1/chan/notes/${notebook}/note/${note.note_id}`
   assert.equal((await invoke('resolve_citation', { citation: noteCitation }, 'read')).body.text, '# Revised\nSaved once')
   await refused({ citation: `/1/chan/notes/${notebook}/msg/${note.note_id}` }, 'error: not a supported native reference; pass /1/group/~ship/name, /1/chan/<kind>/~ship/name/msg/<post id>[/<reply id>] or /1/chan/notes/~ship/name/note/<note id>, alone or as the whole [citation: ...] text')
   const revisions = await invoke('note_revisions', { notebook, note_id: note.note_id }, 'read'); assert.ok(revisions.items.length)

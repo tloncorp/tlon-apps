@@ -4,7 +4,7 @@
 ::  are accepted only on our subscription to the local activity agent.
 /-  t=harness-tlon, h=harness, hh=harness-hand, ad=harness-adapter,
     a=activity-ver, dv=channels-ver, gv=groups-ver, ac=acp, cr=harness-cron
-/-  notes, b=buckets
+/-  notes, b=buckets, cite
 /-  hooks
 /-  hosted=harness-hosted
 /-  pv=harness-proactivity, chat=chat-ver, d=story
@@ -5032,11 +5032,14 @@
               ?=([%update * @ %note @ %created *] r-notes.body.response)
           ==
         'saved: native Notes confirmed the action'
-      =/  item  note.u-note.u-notebook.update.r-notes.body.response
+      =*  item  note.u-note.u-notebook.update.r-notes.body.response
+      =*  book  flag.r-notes.body.response
+      =/  where  /note/(crip (a-co:co id.item))
       %-  en:json:html
       %-  pairs:enjs:format
       :~  ['note_id' %s (scot %ud id.item)]
           ['revision' %s (scot %ud revision.item)]
+          ['citation' %s (spat (print:cite [%chan [%notes book] where]))]
       ==
         %error
       ?+  type.body.response  (cat 3 'failed: native Notes reported ' type.body.response)

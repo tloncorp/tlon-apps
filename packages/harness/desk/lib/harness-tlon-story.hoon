@@ -1,6 +1,7 @@
 ::  Convert text and a small Markdown subset to native Story, and back to text.
 ::
 /-  d=story, cite
+/+  spec=harness-tlon-tool
 |%
 ::
 ::  +story-to-text: extract plain text from a story
@@ -141,7 +142,9 @@
       %inline-code  p.i.inlines
       %code  p.i.inlines
       %ship  (scot %p p.i.inlines)
-      %link  (rap 3 q.i.inlines ' (' p.i.inlines ')' ~)
+        %link
+      ?:  =(p.i.inlines q.i.inlines)  p.i.inlines
+      (rap 3 q.i.inlines ' (' p.i.inlines ')' ~)
       %break  '\0a'
     ==
   =/  rest=@t  $(inlines t.inlines)
@@ -251,11 +254,11 @@
 ++  prose-to-story
   |=  text=@t
   ^-  story:d
-  (murn (split-paragraphs text) paragraph-to-verse)
+  (zing (turn (split-paragraphs text) paragraph-to-story))
 ::
-++  paragraph-to-verse
+++  paragraph-to-story
   |=  text=@t
-  ^-  (unit verse:d)
+  ^-  story:d
   =/  paragraph  (trip text)
   ::  Headers consume at most six leading hashes and one optional space.
   ?:  &(?=(^ paragraph) =(i.paragraph '#'))
@@ -275,41 +278,44 @@
       ?:  =(4 level)  %h4
       ?:  =(5 level)  %h5
       %h6
-    `[%block %header tag inlines]
+    ~[[%block %header tag inlines]]
   ?:  &(?=(^ paragraph) =(i.paragraph '>'))
     =/  rest  t.paragraph
     =?  rest  &(?=(^ rest) =(i.rest ' '))  t.rest
     =/  inlines  (parse-inlines (crip rest))
     ?~  inlines  ~
-    `[%inline `(list inline:d)`~[`inline:d`[%blockquote inlines]]]
-  =/  inlines  (parse-inlines text)
-  ?~  inlines  ~
-  `[%inline inlines]
+    ~[[%inline ~[[%blockquote inlines]]]]
+  =/  parsed  (parse-prose paragraph &)
+  ?~  inlines.parsed  verses.parsed
+  (snoc verses.parsed [%inline inlines.parsed])
 ::
-::  +split-paragraphs: split text on double-newlines
+::  +split-paragraphs: split on blank lines and after a heading, so a
+::  card on the next line does not become part of the heading.
 ::
 ++  split-paragraphs
   |=  text=@t
   ^-  (list @t)
   =/  chars=tape  (trip text)
+  =/  heading  ?=([%'#' *] chars)
   =/  reversed-paragraphs=(list @t)  ~
   =/  reversed-paragraph=tape  ~
   |-
   ?~  chars
     ?~  reversed-paragraph  (flop reversed-paragraphs)
     (flop [(crip (flop reversed-paragraph)) reversed-paragraphs])
-  ?:  &(=(i.chars 10) ?=(^ t.chars) =(i.t.chars 10))
-    ::  double newline: emit paragraph, skip both newlines
-    =/  rest=tape  t.t.chars
-    ::  skip any additional newlines
+  ?:  &(=(i.chars 10) |(heading ?=([%10 *] t.chars)))
+    =/  rest=tape  t.chars
     |-
     ?~  rest  ^$(chars ~)
-    ?.  =(i.rest 10)
-      ?~  reversed-paragraph  ^$(chars rest)
-      %=  ^$  chars  rest  reversed-paragraphs
-          [(crip (flop reversed-paragraph)) reversed-paragraphs]  reversed-paragraph  ~
-      ==
-    $(rest t.rest)
+    ?:  =(i.rest 10)  $(rest t.rest)
+    %=  ^$
+      chars  rest
+      heading  ?=([%'#' *] rest)
+      reversed-paragraphs
+        ?~  reversed-paragraph  reversed-paragraphs
+        [(crip (flop reversed-paragraph)) reversed-paragraphs]
+      reversed-paragraph  ~
+    ==
   $(chars t.chars, reversed-paragraph [i.chars reversed-paragraph])
 ::
 ::  +flush-buf: prepend buffered text to the reversed inline list
@@ -369,12 +375,50 @@
 ++  parse-inlines
   |=  text=@t
   ^-  (list inline:d)
-  =/  chars=tape  (trip text)
+  +:(parse-prose (trip text) |)
+::
+::  +parse-prose: a card ends the current run of inlines. headings and
+::  quotes can only hold inlines, so do not make cards there.
+::
+++  parse-prose
+  |=  [chars=tape cards=?]
+  ^-  [verses=story:d inlines=(list inline:d)]
+  =|  verses=story:d
   =/  reversed-inlines=(list inline:d)  ~
   =/  reversed-text=tape  ~
   |-
   ?~  chars
-    (flop (flush-buf reversed-text reversed-inlines))
+    [(flop verses) (flop (flush-buf reversed-text reversed-inlines))]
+  =/  line-start  |(?=(~ reversed-inlines) ?=([[%break ~] *] reversed-inlines))
+  =/  link
+    ?.  ?=(?(%'h' %'/' %'r' %'R' %'[') i.chars)  ~
+    =/  boundary
+      ?~  reversed-text  line-start
+      |((lte i.reversed-text 32) ?=(^ (find ~[i.reversed-text] "('\"<")))
+    ?.  boundary  ~
+    (bare-link chars cards &(line-start ?=(~ (skip-padding reversed-text))))
+  ?^  link
+    =*  value  value.u.link
+    ?@  value
+      $(chars rest.u.link, reversed-text (weld (flop (trip value)) reversed-text))
+    =/  before  (skip-padding reversed-text)
+    =/  after  (skip-padding rest.u.link)
+    =/  alone  &(line-start ?=(~ before) ?=(?(~ [%10 *]) after))
+    ?:  &(?=(%link -.value) !&(cards alone))
+      %=  $
+        chars  rest.u.link
+        reversed-text  ~
+        reversed-inlines  [[%link url.value url.value] (flush-buf reversed-text reversed-inlines)]
+      ==
+    =/  prior  (flush-buf before reversed-inlines)
+    =?  prior  ?=([[%break ~] *] prior)  t.prior
+    =?  verses  ?=(^ prior)  [[%inline (flop prior)] verses]
+    %=  $
+      chars  ?:(?=([%10 *] after) t.after after)
+      verses  [[%block value] verses]
+      reversed-text  ~
+      reversed-inlines  ~
+    ==
   =/  parsed  (parse-inline chars)
   ?~  parsed
     $(chars t.chars, reversed-text [i.chars reversed-text])
@@ -383,6 +427,71 @@
     reversed-text  ~
     reversed-inlines  [value.u.parsed (flush-buf reversed-text reversed-inlines)]
   ==
+::
+++  skip-padding
+  |=  text=tape
+  ^-  tape
+  ?.  ?=([?(%9 %13 %32) *] text)  text
+  $(text t.text)
+::
+::  +bare-link: take a complete web address or note reference before the
+::  inline parser can turn a host in the path into a ship mention.
+::
+++  bare-link
+  |=  [chars=tape cards=? first-on-line=?]
+  ^-  (unit [value=?(cord block:d) rest=tape])
+  =/  web  |(=("https://" (scag 8 chars)) =("http://" (scag 7 chars)))
+  =/  bracket  =("[citation: " (scag 11 chars))
+  =/  prefix
+    ?:  bracket  11
+    ?.  =("ref:" (cass (scag 4 chars)))  0
+    ?:(?=([%' ' *] (slag 4 chars)) 5 4)
+  =/  start  (slag prefix chars)
+  ?.  |(web =("/1/chan/notes/" (scag 14 start)))  ~
+  =/  [word=tape rest=tape]  (link-word start &(web first-on-line))
+  =/  raw  (crip word)
+  =/  literal  [(cat 3 (crip (scag prefix chars)) raw) rest]
+  ?:  (gth (met 3 raw) 2.048)  `literal
+  ?:  web
+    =/  parsed  (rush (encode-url raw |) aurf:de-purl:html)
+    ?~  parsed  `literal
+    ::  +de-purl accepts ports above the limit the app's URL parser allows.
+    ?:  (gth (fall q.p.p.u.parsed 0) 65.535)  `literal
+    `[[%link raw ~] rest]
+  ?:  &(bracket ?=([%']' %'(' *] rest))  ~
+  =/  ref  (native-cite:spec (rush raw stap))
+  ?.  ?&  cards
+          |(!bracket ?=([%']' *] rest))
+          ?=([~ %chan [%notes *] %note @ ~] ref)
+          ?=(^ (citation-id:spec i.t.wer.u.ref 1.000.000.000))
+      ==
+    `literal
+  `[[%cite u.ref] ?:(bracket (slag 1 rest) rest)]
+::
+::  +link-word: keep paired delimiters in URLs, leaving closing brackets
+::  around a citation or link and sentence punctuation in the prose.
+::
+++  link-word
+  |=  [chars=tape first-url=?]
+  ^-  [tape tape]
+  =|  reversed=tape
+  =|  closers=tape
+  |-
+  ?:  ?&  ?=(^ chars)  (gth i.chars 32)
+          ?=(~ (find ~[i.chars] "<>\"`"))
+          |(!?=(?(%')' %']') i.chars) &(?=(^ closers) =(i.chars i.closers)))
+      ==
+    =?  closers  =('(' i.chars)  [')' closers]
+    =?  closers  =('[' i.chars)  [']' closers]
+    =?  closers  ?=(?(%')' %']') i.chars)  (slag 1 closers)
+    $(chars t.chars, reversed [i.chars reversed])
+  ::  A URL on its own line can end in punctuation, as in /wiki/Yahoo!
+  ?:  &(first-url ?=(?(~ [%10 *]) (skip-padding chars)))  [(flop reversed) chars]
+  |-
+  ?:  &(?=(^ reversed) ?=(^ (find ~[i.reversed] ".,;:!?'(")))
+    $(reversed t.reversed, chars [i.reversed chars])
+  [(flop reversed) chars]
+::
 ::  Recognize one inline at the cursor; failed delimiters remain plain text.
 ::
 ++  parse-inline

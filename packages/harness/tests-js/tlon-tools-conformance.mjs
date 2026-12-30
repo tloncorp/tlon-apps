@@ -116,7 +116,7 @@ const server = createServer(async (req, res) => {
     if (mode === 'workspace-plan') {
       if (!current.length) return answer(res, '', [call(mode, 'tlon_workspace_plan', plan)])
       assert.match(current[0].content, /^Posted /)
-      return answer(res, `## ${slug}\n\n**Visit** [Lisbon](https://example.com/trip)\n\n![Map](https://example.com/map.png)`)
+      return answer(res, `## ${slug}\n\n**Visit** [Lisbon](https://example.com/trip)\n\nref:/1/chan/notes/${group}/note/42\n\nhttps://example.com/itinerary\n\n![Map](https://example.com/map.png)`)
     }
     if (mode === 'workspace-create') {
       const steps = [
@@ -220,6 +220,8 @@ try {
   const story = reply.essay.content
   assert.ok(story.some((v) => v.inline?.some((i) => i.bold)))
   assert.ok(story.some((v) => v.inline?.some((i) => i.link?.href === 'https://example.com/trip')))
+  assert.deepEqual(story.find((v) => v.block?.cite)?.block.cite, { chan: { nest: `notes/${group}`, where: '/note/42' } })
+  assert.ok(story.some((v) => v.block?.link?.url === 'https://example.com/itinerary'))
   assert.ok(story.some((v) => v.block?.image?.src === 'https://example.com/map.png'))
   const card = (await ownerDM()).find((p) => p.essay?.blob?.includes(slug))
   const { updateComponents: surface } = JSON.parse(card.essay.blob)[0].messages.find((m) => m.updateComponents)

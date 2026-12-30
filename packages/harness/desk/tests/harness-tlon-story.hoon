@@ -1,6 +1,82 @@
 /-  d=story
 /+  *test, story=harness-tlon-story
 |%
+++  test-a-note-path-is-a-cite-not-a-mention-of-its-host
+  =/  expected=story:d  ~[[%block %cite %chan [%notes ~zod %work] /note/42]]
+  =/  forms=(list @t)
+    :~  '/1/chan/notes/~zod/work/note/42'
+        'ref:/1/chan/notes/~zod/work/note/42'
+        'Ref: /1/chan/notes/~zod/work/note/42'
+        (story-to-text:story expected)
+    ==
+  %+  expect-eq
+    !>((reap (lent forms) expected))
+  !>((turn forms text-to-story:story))
+++  test-a-note-card-keeps-the-text-and-styling-around-it
+  =/  expected=story:d
+    :~  [%inline ~[[%bold ~['Saved']] ' here:']]
+        [%block %cite %chan [%notes ~nec %trip] /note/1.234]
+        [%inline ~['Next steps']]
+    ==
+  %+  expect-eq  !>(expected)
+  !>((text-to-story:story '**Saved** here: ref:/1/chan/notes/~nec/trip/note/1.234\0a\0aNext steps'))
+++  test-malformed-note-paths-and-web-addresses-stay-text
+  =/  cases=(list @t)
+    :~  'ref:/this/that/note'
+        '/1/chan/notes/~zod/work/note/0'
+        '/1/chan/notes/~zod/work/note/3/4'
+        '/1/chan/notes/~zod/work/note/1.2'
+        '/1/chan/notes/~zod/9work/note/42'
+        '/1/chan/notes/~notaship/work/note/42'
+        'https://'
+        'https://user:pass@example.com/path'
+        'https://example.com:80800/test'
+        'prefixhttps://example.com'
+        'javascript:alert(1)'
+    ==
+  %-  zing
+  %+  turn  cases
+  |=  text=@t
+  (expect-eq !>(`story:d`~[[%inline ~[text]]]) !>((text-to-story:story text)))
+++  test-a-url-on-its-own-line-is-a-link-card
+  =/  url  'https://linear.app/tlon/issue/TLON-7712/harness-bot-written-note-references'
+  =/  expected=story:d
+    :~  [%inline ~['Here is the issue link:']]
+        [%block %link url ~]
+        [%inline ~[[%bold ~['TLON-7712']]]]
+    ==
+  %+  expect-eq  !>(expected)
+  !>((text-to-story:story (rap 3 'Here is the issue link:\0a\0a' url '\0a\0a**TLON-7712**' ~)))
+++  test-adjacent-cards-keep-their-place-between-lines
+  =/  url  'https://example.com:8080/path_(section)?key=abc==#part'
+  =/  text  (rap 3 '## First\0a  /1/chan/notes/~zod/work/note/42 \0a' url '\0d\0aLast' ~)
+  =/  expected=story:d
+    :~  [%block %header %h2 ~['First']]
+        [%block %cite %chan [%notes ~zod %work] /note/42]
+        [%block %link url ~]
+        [%inline ~['Last']]
+    ==
+  (expect-eq !>(expected) !>((text-to-story:story text)))
+++  test-only-sentence-punctuation-is-left-out-of-a-link
+  =/  url  'https://en.wikipedia.org/wiki/Yahoo!'
+  =/  other  'https://example.com/page'
+  =/  expected=story:d  ~[[%block %link url ~] [%inline ~['See ' [%link other other] '.']]]
+  %+  expect-eq  !>(expected)
+  !>((text-to-story:story (rap 3 url '\0aSee ' other '.' ~)))
+++  test-a-url-in-prose-keeps-its-destination-and-leaves-punctuation-outside
+  =/  url  'http://example.com/1/chan/notes/~zod/work/note/42?q[]=yes#top'
+  =/  text  (rap 3 'See (' url '), please.' ~)
+  =/  expected=story:d  ~[[%inline ~['See (' [%link url url] '), please.']]]
+  ;:  weld
+      (expect-eq !>(expected) !>((text-to-story:story text)))
+      (expect-eq !>(text) !>((story-to-text:story expected)))
+  ==
+++  test-code-examples-do-not-create-cards
+  =/  sample  'ref:/1/chan/notes/~zod/work/note/42\0ahttps://example.com\0aend'
+  =/  expected=story:d
+    ~[[%inline ~[[%inline-code sample]]] [%block %code (cat 3 sample '\0a') 'md']]
+  %+  expect-eq  !>(expected)
+  !>((text-to-story:story (rap 3 '`' sample '`\0a\0a```md\0a' sample '\0a```' ~)))
 ++  test-inline-parser-preserves-plain-text-and-empty-input
   ;:  weld
       (expect-eq !>(`(list inline:d)`~) !>((parse-inlines:story '')))
