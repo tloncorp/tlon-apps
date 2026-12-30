@@ -99,9 +99,10 @@ test('returning to a group preserves the last selected channel instead of reopen
   await expect(page).toHaveTitle('General');
 
   const viewport = page.viewportSize()!;
-  // The desktop navigator also puts its nested route params in the query.
-  const channelPath = new URL(page.url()).pathname;
-  const sameChannel = (url: URL) => url.pathname === channelPath;
+  await expect(page).toHaveURL(
+    /\/apps\/groups\/group\/~zod\/[a-z0-9-]+\/channel\/chat\/~zod\/[a-z0-9-]+$/
+  );
+  const sameChannel = page.url();
   await page.setViewportSize({ ...viewport, width: 390 });
   await expect(page.getByTestId('HomeNavIcon')).toHaveCount(0);
   await expect(page.getByTestId('MessageInput')).toBeVisible();

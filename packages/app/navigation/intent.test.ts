@@ -133,6 +133,18 @@ describe('getNavigationIntentFromRoute', () => {
     });
   });
 
+  test('a DM thread keeps the conversation when switching layouts', () => {
+    checkIsConversionStable({
+      feature: 'post',
+      params: {
+        groupId: '',
+        channelId: '~ten',
+        authorId: '~zod',
+        rootPostId: '123.456',
+      },
+    });
+  });
+
   test('bot chat', () => {
     checkIsConversionStable({ feature: 'bot-chat' });
     expect(getRouteFromPath('/apps/groups/bot', 'desktop')).toEqual({

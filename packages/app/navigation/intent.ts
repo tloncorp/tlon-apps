@@ -1,11 +1,11 @@
-import {
-  NavigationState,
-  PartialState,
-  getStateFromPath,
-} from '@react-navigation/core';
+import { NavigationState, PartialState } from '@react-navigation/core';
 
-import { getDesktopLinkingConfig, getMobileLinkingConfig } from './linking';
-import { CombinedParamList } from './types';
+import {
+  BASE_PATH,
+  getDesktopLinkingConfig,
+  getMobileLinkingConfig,
+} from './linking';
+import { CombinedParamList, RootStackParamList } from './types';
 
 type BuildNavigationIntent<
   Feature extends string,
@@ -134,79 +134,51 @@ export function getNavigationIntentFromState(
   return findMatchDepthfirst(state) ?? { feature: 'unknown' };
 }
 
-/** Acts like a normal template literal, but all interpolations are URI-encoded. */
-function uri(
-  strings: TemplateStringsArray,
-  ...values: (string | number | boolean)[]
-): string {
-  return strings.reduce((result, str, i) => {
-    const value = i < values.length ? encodeURIComponent(values[i]) : '';
-    return result + str + value;
-  }, '');
+// React Navigation caches the compiled path matchers by config identity.
+const mobile = getMobileLinkingConfig();
+const desktop = getDesktopLinkingConfig();
+
+// Narrow web has one route per conversation. Both layouts read these URLs.
+function conversationPath<T extends 'DM' | 'GroupDM' | 'Channel' | 'Post'>(
+  name: T,
+  params: RootStackParamList[T]
+) {
+  const state = {
+    routes: [{ name: 'Root', state: { routes: [{ name, params }] } }],
+  };
+  return mobile.getPathFromState(state, mobile.config);
 }
 
 function pathFromNavigationIntent(
   intent: NavigationIntent,
   navigatorType: 'mobile' | 'desktop'
 ): string | null {
-  const mobileOrDesktop = <T>(mobileOption: T, desktopOption: T) =>
-    navigatorType === 'mobile' ? mobileOption : desktopOption;
-
-  // it feels like there should be utilities to actually use the linking config here instead of hoping they match...
-  const withoutPrefix = (() => {
-    switch (intent.feature) {
-      case 'dm': {
-        return mobileOrDesktop(
-          uri`/dm/${intent.params.channelId}/${intent.params.selectedPostId ?? ''}`,
-          uri`/dm/${intent.params.channelId}`
-        );
-      }
-
-      case 'bot-chat': {
-        return '/bot';
-      }
-
-      case 'channel-list': {
-        return mobileOrDesktop('/ChatList', '/');
-      }
-
-      case 'channel': {
-        return mobileOrDesktop(
-          uri`/group/${intent.params.groupId}/channel/${intent.params.channelId}/${intent.params.selectedPostId ?? ''}`,
-          uri`/group/${intent.params.groupId}/channel/${intent.params.channelId}`
-        );
-      }
-
-      case 'settings': {
-        return `/settings`;
-      }
-
-      case 'group-dm': {
-        return mobileOrDesktop(
-          uri`/group-dm/${intent.params.channelId}/${intent.params.selectedPostId ?? ''}`,
-          uri`/group-dm/${intent.params.channelId}`
-        );
-      }
-
-      case 'post': {
-        return mobileOrDesktop(
-          uri`/group/${intent.params.groupId}/channel/${intent.params.channelId}/post/${intent.params.authorId}/${intent.params.rootPostId}`,
-          uri`/group/${intent.params.groupId}/channel/${intent.params.channelId}/post/${intent.params.authorId}/${intent.params.rootPostId}`
-        );
-      }
-
-      case 'unknown': {
-        return null;
-      }
+  switch (intent.feature) {
+    case 'dm':
+      return conversationPath('DM', intent.params);
+    case 'group-dm':
+      return conversationPath('GroupDM', intent.params);
+    case 'channel':
+      return conversationPath('Channel', intent.params);
+    case 'post': {
+      const { groupId, channelId, authorId, rootPostId } = intent.params;
+      return conversationPath('Post', {
+        groupId: groupId || undefined,
+        channelId,
+        authorId,
+        postId: rootPostId,
+      });
     }
-  })();
-
-  return withoutPrefix == null ? null : `/apps/groups${withoutPrefix}`;
+    case 'bot-chat':
+      return `${BASE_PATH}bot`;
+    case 'channel-list':
+      return navigatorType === 'mobile' ? `${BASE_PATH}ChatList` : BASE_PATH;
+    case 'settings':
+      return `${BASE_PATH}settings`;
+    case 'unknown':
+      return null;
+  }
 }
-
-// React Navigation caches the compiled path matchers by config identity.
-const mobilePaths = getMobileLinkingConfig().config;
-const desktopPaths = getDesktopLinkingConfig().config;
 
 export function getStateFromNavigationIntent(
   intent: NavigationIntent,
@@ -219,8 +191,8 @@ export function getStateFromNavigationIntent(
 
   return (
     navigatorType === 'mobile'
-      ? (getStateFromPath(url, mobilePaths) ?? null)
-      : (getStateFromPath(url, desktopPaths) ?? null)
+      ? (mobile.getStateFromPath(url, mobile.config) ?? null)
+      : (desktop.getStateFromPath(url, desktop.config) ?? null)
   ) as PartialState<NavigationState<CombinedParamList>> | null;
 }
 
