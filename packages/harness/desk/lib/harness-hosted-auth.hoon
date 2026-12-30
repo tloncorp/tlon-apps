@@ -2,7 +2,7 @@
 ::  No provider response body is published as an error or transcript event.
 /-  *harness-hosted, renew=harness-oauth
 /+  auth=harness-auth, oauth=harness-oauth,
-    hp=harness-provider, j=harness-workspace-json
+    hp=harness-provider, j=harness-workspace-json, onboarding=harness-onboarding
 |%
 +$  card  card:agent:gall
 +$  result  [db=state keys=(map @t @t) cards=(list card) response=json]
@@ -105,6 +105,7 @@
   :-  200
   %-  pairs:enjs:format
   :~  ['runtime' %s 'harness']
+      ['homeWorkspaceWelcome' %s home-workspace-welcome:onboarding]
       ['providers' %a ~[[%s 'openai'] [%s 'anthropic'] [%s 'xai']]]
       ['apiKeyProviders' %a ~[[%s 'openai'] [%s 'anthropic'] [%s 'xai'] [%s 'openrouter']]]
       ['tlonDefault' %b &]

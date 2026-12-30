@@ -2,6 +2,10 @@
 /+  *test, hosted=harness-hosted-auth, j=harness-workspace-json, auth=harness-auth,
     storage=harness-store, renewal=harness-oauth
 |%
+++  test-hosting-gets-the-private-workspace-greeting
+  =/  body  (need (get:j capabilities:hosted 'body'))
+  =/  greeting  (string:j body 'homeWorkspaceWelcome')
+  (expect !>(=(`0 (find "Welcome! This is your private workspace with me, Sato." (trip greeting)))))
 ++  now  ~2026.9.17
 ++  args
   |=(provider=@t (pairs:enjs:format ~[['provider' %s provider] ['requestId' %s 'test-login']]))
