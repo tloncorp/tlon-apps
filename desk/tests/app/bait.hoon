@@ -7,6 +7,12 @@
   $:  %2
       token-metadata=(map token:reel metadata:v0:reel)
   ==
++$  state-3
+  $:  %3
+      token-metadata=(map token:reel metadata:v1:reel)
+      stable-id=(jug cord token:reel)
+      branch-secret=@t
+  ==
 +$  state-4
   $:  %4
       pending=(unit [tokens=(map token:reel metadata:v1:reel) ids=(jug cord token:reel) secret=@t])
@@ -21,9 +27,9 @@
       [%'invitedGroupId' '~sampel-palnet/sunrise']
       [%'bite-type' '2']
   ==
-::  +test-load-migrates-and-imports: old state reaches %reel as state-3
+::  +test-load-migrates-and-imports: older state is migrated first
 ::
-::  the v2 -> v3 migration still runs, so the import carries the
+::  the v2 -> v3 migration still runs, so the pending import holds the
 ::  stable-id index: a group with two links, and no index entry for
 ::  the personal link. the 0v2 link's old 'group' field is migrated.
 ::
@@ -76,6 +82,36 @@
   ;<  *  bind:m  (do-agent /import [our.bowl %reel] %poke-ack ~)
   ;<  save=vase  bind:m  get-save
   (ex-equal save !>([%4 ~]))
+::  +test-import-retry: the provider's registry and secret reach %reel
+::
+::  a state-3 provider sends its tokens, stable-id index and branch.io
+::  secret. a refused import is logged and sent again on the next load;
+::  once %reel acks, a load sends nothing.
+::
+++  test-import-retry
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  tokens  (my [~.0v1 group-invite-meta] ~)
+  =/  ids  (my ['~sampel-palnet/sunrise' (sy ~.0v1 ~)] ~)
+  =/  old=state-3  [%3 tokens ids 'secret']
+  =/  imp  [%import-bait tokens ids 'secret']
+  ;<  =bowl  bind:m  get-bowl
+  ;<  *  bind:m  (do-init dap bait-agent)
+  ;<  caz=(list card)  bind:m  (do-load bait-agent `!>(old))
+  ;<  ~  bind:m
+    (ex-cards caz ~[(ex-poke /import [our.bowl %reel] %noun !>(imp))])
+  ;<  caz=(list card)  bind:m
+    (do-agent /import [our.bowl %reel] %poke-ack `~[leaf+"nope"])
+  ;<  ~  bind:m
+    %+  ex-equal  !>(&)
+    !>((lien caz |=(c=card ?=([%pass [%logs ~] %agent [@ %logs] %poke *] c))))
+  ;<  caz=(list card)  bind:m  (do-load bait-agent ~)
+  ;<  ~  bind:m
+    (ex-cards caz ~[(ex-poke /import [our.bowl %reel] %noun !>(imp))])
+  ;<  *  bind:m  (do-agent /import [our.bowl %reel] %poke-ack ~)
+  ;<  caz=(list card)  bind:m  (do-load bait-agent ~)
+  (ex-cards caz ~)
 ::  +test-refuses: ships poke the provider's %reel now
 ::
 ++  test-refuses

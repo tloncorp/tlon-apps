@@ -20,7 +20,6 @@
       civ=ship
       our-profile=contact:t
       our-metadata=(map token:reel metadata:reel)
-      open-link-requests=(set (pair ship cord))
       open-describes=(map token:reel ?)
       stable-id=(map cord token:reel)
       =^subs:s
@@ -730,8 +729,7 @@
   ;<  ~  bind:m  (set-src provider)
   ;<  caz=(list card)  bind:m  (do-poke reel-bite+!>(bite))
   %+  ex-cards  caz
-  :~  (ex-fact-paths ~[/bites])
-      (ex-poke /dm/(scot %p joiner)/0v1 [our.bowl %chat] (bite-dm bowl joiner))
+  :~  (ex-poke /dm/(scot %p joiner)/0v1 [our.bowl %chat] (bite-dm bowl joiner))
   ==
 ::  +test-group-bite: redeeming a group invite
 ::
@@ -759,11 +757,54 @@
     =/  note=story:story
       ~[inline+~['lure invite ~.0v1']]
     [%invite ~sampel-palnet^%sunrise (sy joiner ~) [~ `note]]
+  ;<  ~  bind:m
+    %+  %*(. ex-cards drop-logs |)  caz
+    :~  (ex-poke-wire /logs)
+        (ex-poke /invite [our.bowl %groups] group-action-4+!>(a-groups))
+        (ex-poke /dm/(scot %p joiner)/0v1 [our.bowl %chat] (bite-dm bowl joiner))
+    ==
+  ::  once disabled, a bite still sends the DM but no group invite
+  ::
+  ;<  ~  bind:m  (set-src ~sampel-palnet)
+  ;<  *  bind:m  (do-poke grouper-disable+!>('sunrise'))
+  ;<  ~  bind:m  (set-src provider)
+  ;<  caz=(list card)  bind:m  (do-poke reel-bite+!>(bite))
   %+  %*(. ex-cards drop-logs |)  caz
-  :~  (ex-fact-paths ~[/bites])
-      (ex-poke-wire /logs)
-      (ex-poke /invite [our.bowl %groups] group-action-4+!>(a-groups))
+  :~  (ex-poke-wire /logs)
       (ex-poke /dm/(scot %p joiner)/0v1 [our.bowl %chat] (bite-dm bowl joiner))
+  ==
+::  +test-malformed-bite: bad fields are logged, never crashed on
+::
+::  a crash would nack the provider's poke and lose the reason. a group
+::  id that isn't a flag still sends the DM; an inviter that isn't a @p
+::  sends nothing. both are logged.
+::
+++  test-malformed-bite
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (set-scry-gate bite-scry)
+  ;<  ~  bind:m  (jab-bowl |=(=bowl bowl(our ~sampel-palnet)))
+  ;<  =bowl  bind:m  get-bowl
+  ;<  *  bind:m  (do-init dap reel-agent)
+  =+  joiner=~sampel-botnet
+  ;<  ~  bind:m  (set-src provider)
+  =/  bad-group=metadata:reel  group-invite-meta
+  =.  fields.bad-group  (~(put by fields.bad-group) %'invitedGroupId' 'sunrise')
+  ;<  caz=(list card)  bind:m
+    (do-poke reel-bite+!>(`bite:reel`[%bite-2 ~.0v1 joiner bad-group]))
+  ;<  ~  bind:m
+    %+  %*(. ex-cards drop-logs |)  caz
+    :~  (ex-poke-wire /logs)
+        (ex-poke /dm/(scot %p joiner)/0v1 [our.bowl %chat] (bite-dm bowl joiner))
+    ==
+  =/  bad-inviter=metadata:reel  group-invite-meta
+  =.  fields.bad-inviter  (~(put by fields.bad-inviter) %'inviterUserId' 'nobody')
+  ;<  caz=(list card)  bind:m
+    (do-poke reel-bite+!>(`bite:reel`[%bite-2 ~.0v1 joiner bad-inviter]))
+  %+  %*(. ex-cards drop-logs |)  caz
+  :~  (ex-poke-wire /logs)
+      (ex-poke-wire /logs)
   ==
 ::  +test-serve-describe: registering a link as provider
 ::
@@ -859,16 +900,38 @@
     ==
   =/  =inbound-request:eyre
     [authenticated=| secure=& ipv4+.127.0.0.1 request]
-  ;<  =bowl  bind:m  get-bowl
-  ;<  ~  bind:m  (set-src our.bowl)
   ;<  caz=(list card)  bind:m
+    %-  (do-as ~sampel-botnet-dozzod-dozzod)
     (do-poke handle-http-request+!>([~.0vabc inbound-request]))
   =/  =bite:reel  [%bite-2 ~.0v1 ~sampel-botnet group-invite-meta]
-  %+  %*(. ex-cards drop-logs |)  caz
-  :~  (ex-poke-wire /logs)
-      (ex-poke /bite [~sampel-palnet %reel] reel-bite+!>(bite))
-      (ex-fact-paths ~[/http-response/0vabc])
-      (ex-fact-paths ~[/http-response/0vabc])
-      (ex-kick ~[/http-response/0vabc] ~)
-  ==
+  ;<  ~  bind:m
+    %+  %*(. ex-cards drop-logs |)  caz
+    :~  (ex-poke-wire /logs)
+        (ex-poke /bite [~sampel-palnet %reel] reel-bite+!>(bite))
+        (ex-fact-paths ~[/http-response/0vabc])
+        (ex-fact-paths ~[/http-response/0vabc])
+        (ex-kick ~[/http-response/0vabc] ~)
+    ==
+  ::  an inviter refusing the bite is logged
+  ::
+  ;<  caz=(list card)  bind:m
+    (do-agent /bite [~sampel-palnet %reel] %poke-ack `~[leaf+"nope"])
+  ;<  ~  bind:m
+    %+  ex-equal  !>(&)
+    !>((lien caz |=(c=card ?=([%pass [%logs ~] %agent [@ %logs] %poke *] c))))
+  ::  a flag-shaped v1 link is unknown: no bite, a 404
+  ::
+  ;<  *  bind:m  ((do-as ~sampel-botnet-dozzod-dozzod) (do-watch /http-response/0vdef))
+  =.  url.request.inbound-request  '/lure/~sampel-palnet/sunrise'
+  ;<  caz=(list card)  bind:m
+    %-  (do-as ~sampel-botnet-dozzod-dozzod)
+    (do-poke handle-http-request+!>([~.0vdef inbound-request]))
+  =/  bites  (skim caz |=(c=card ?=([%pass [%bite ~] *] c)))
+  ;<  ~  bind:m  (ex-equal !>(bites) !>(*(list card)))
+  =/  head
+    %+  skim  caz
+    |=(c=card ?=([%give %fact * %http-response-header *] c))
+  ?>  ?=([[%give %fact * %http-response-header *] ~] head)
+  %+  ex-equal  !>(404)
+  !>(status-code:!<(response-header:http q.cage.p.i.head))
 --

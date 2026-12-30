@@ -20,7 +20,7 @@
 ::
 /-  reel, groups-ver, c=chat, cv=chat-ver, ch=channels, story
 /+  default-agent, verb, dbug, logs, server, *reel, s=subscriber,
-    t=contacts, gj=groups-json
+    t=contacts
 /=  ted-branch-update  /ted/branch-update
 |%
 +$  card  card:agent:gall
@@ -116,7 +116,8 @@
       stable-id=(map cord token:reel)
       =^subs:s
   ==
-::  state-9 adds the redeem and serve roles.
+::  state-9 adds the redeem and serve roles, and drops open-link-requests
+::  with the v0 token-link protocol it served.
 ::
 ::  enabled-groups: our groups that accept lure joiners (was %grouper)
 ::  served: token -> metadata for links we serve as provider (was %bait)
@@ -142,7 +143,6 @@
       civ=ship
       our-profile=contact:t
       our-metadata=(map token:reel metadata:v1:reel)
-      open-link-requests=(set (pair ship cord))
       open-describes=(map token:reel ?)
       stable-id=(map cord token:reel)
       =^subs:s
@@ -241,8 +241,9 @@
 ::  +redeem: act on a bite for one of our links
 ::
 ::    DM the joiner and, for group links, invite them to the group if we
-::    enabled lure joins for it. this is what %grouper did when it heard
-::    a bite on our /bites path.
+::    enabled lure joins for it. this is what %grouper did with the bites
+::    %reel used to forward it. malformed fields are logged, not crashed
+::    on, so the provider's bite always acks.
 ::
 ++  redeem
   |=  [=bowl:gall enabled=(set cord) =bite:reel]
@@ -267,8 +268,8 @@
   =/  caz=(list card)
     ?~  inviter=(~(get by fields.metadata.bite) %'inviterUserId')
       (note ~ %error 'DM Invite Fail' ~['inviter field missing in lure bite'])
-    ?.  =((slav %p u.inviter) our.bowl)
-      (note ~ %error 'DM Invite Fail' ~[leaf+"inviter {<u.inviter>} is foreign"])
+    ?.  =(`our.bowl (slaw %p u.inviter))
+      (note ~ %error 'DM Invite Fail' ~[leaf+"inviter {<u.inviter>} is not us"])
     =/  =id:c  [our now]:bowl
     =/  =memo:ch
       [~[[%inline ~[[%ship joiner.bite] ' has joined the network']]] id]
@@ -285,7 +286,9 @@
   =*  fail  'Group Invite Fail'
   ?~  group=(~(get by fields.metadata.bite) %'invitedGroupId')
     (note caz %warn fail 'group field missing' ~)
-  =/  =flag:groups-ver  (flag:dejs:gj s+u.group)
+  ?~  parsed=(rush u.group flag)
+    (note caz %warn fail ~[leaf+"group field {<u.group>} is not a flag"])
+  =/  =flag:groups-ver  u.parsed
   ?.  (~(has in enabled) q.flag)
     %:  note  caz  %warn  fail
       ~[leaf+"invites for group {<p.flag>}/{(trip q.flag)} not enabled"]
@@ -395,7 +398,6 @@
             civ.old
             our-profile.old
             our-metadata.old
-            open-link-requests.old
             open-describes.old
             stable-id.old
             subs.old
@@ -491,8 +493,7 @@
       %reel-bite
     ?>  =(civ src.bowl)
     =+  !<(=bite:reel vase)
-    :_  this
-    [[%give %fact ~[/bites] mark !>(bite)] (redeem bowl enabled-groups bite)]
+    [(redeem bowl enabled-groups bite) this]
   ::
       %reel-describe
     ?>  =(our.bowl src.bowl)
@@ -623,27 +624,6 @@
         ~['event'^s+'Invite Link Removed' 'lure-id'^s+token]
     :_  this(our-metadata (~(del by our-metadata) token))
     ~[[%pass /bait %agent [civ %reel] %poke %bait-undescribe !>(token)]]
-  ::  old pokes for getting links, we no longer use these because all links
-  ::  are unique to that ship/user and can be scried out
-  ::
-      %reel-want-token-link
-    =+  !<(=token:reel vase)
-    :_  this
-    =/  full-token
-      ?^  (rush token flag)  token
-      (rap 3 (scot %p our.bowl) '/' token ~)
-    =/  result=(unit [cord cord])
-      ?.  (~(has by our-metadata) full-token)  `[full-token '']
-      `[full-token (url-for-token vic full-token)]
-    ~[[%pass [%token-link-want token ~] %agent [src dap]:bowl %poke %reel-give-token-link !>(result)]]
-  ::
-      %reel-give-token-link
-    =+  !<(result=(unit [cord cord]) vase)
-    ?~  result  `this
-    :_  this
-    =/  [token=cord url=cord]  u.result
-    =/  path  (stab (cat 3 '/token-link/' token))
-    ~[[%give %fact ~[path] %json !>(?:(=('' url) ~ s+url))]]
   ::
   ::  redeem
   ::
@@ -656,31 +636,6 @@
     ?>  =(our.bowl src.bowl)
     =+  !<(name=cord vase)
     `this(enabled-groups (~(del in enabled-groups) name))
-  ::
-      %grouper-check-link
-    ?>  =(our.bowl src.bowl)
-    =+  !<(=(pole knot) vase)
-    ?>  ?=([%check-link rest=*] pole)
-    ::  it really is necessary to double-encode this, make sure we strip
-    ::  the leading slash before encoding
-    =/  end  (en-urlt:html (en-urlt:html +:(spud rest.pole)))
-    =/  url
-      ?.  =(vic 'https://tlon.network/lure/')
-        (crip "{(trip vic)}{end}")
-      (crip "https://tlon.network/v1/policies/lure/{end}")
-    :_  this
-    :~  :*  %pass  pole
-          %arvo  %k  %fard
-          q.byk.bowl  %lure-check-link  %noun
-          !>(`[url pole])
-        ==
-    ==
-  ::
-      %grouper-link-checked
-    ?>  =(our.bowl src.bowl)
-    =+  !<([good=? =path] vase)
-    :_  this
-    ~[[%give %fact ~[path] %json !>(b+good)]]
   ::
   ::  serve
   ::
@@ -751,11 +706,9 @@
             ==
           (give (manx-response:gen:server (sent-page joiner)))
         ==
-      ?:  ?=([@ @ ~] line)
-        =/  inviter  (slav %p i.line)
-        =/  old-token  i.t.line
-        :_  `inviter
-        `[%bite-1 old-token joiner inviter]
+      ::  flag-shaped v1 links (/lure/~host/name) built %bite-1, which no
+      ::  inviter has acted on since %bite-2; they fall through as unknown.
+      ::
       =/  =metadata:reel  (~(gut by served) token *metadata:reel)
       ?~  type=(~(get by fields.metadata) %'bite-type')
         [~ ~]
@@ -888,6 +841,14 @@
     ?>  ?=(%poke-ack -.sign)
     ?~  p.sign  `this
     %-  (fail:log %error ~['bait operation failed'] u.p.sign)
+    `this
+  ::
+      ::  a bite we routed to an inviter as provider
+      ::
+      [%bite ~]
+    ?>  ?=(%poke-ack -.sign)
+    ?~  p.sign  `this
+    %-  (fail:log %error ~[leaf+"{<src.bowl>} refused a lure bite"] u.p.sign)
     `this
   ::
       [%dm joiner=@ token=@ ~]
@@ -1056,12 +1017,6 @@
       :_  this
       [%pass /bait %agent [civ %reel] %poke bait-update-group+!>([flag update])]~
     ==
-  ::
-      [%token-link @ name=@ ~]
-    ?+  -.sign  (on-agent:def wire sign)
-        %poke-ack
-      `this(open-link-requests (~(del in open-link-requests) [src.bowl name.pole]))
-    ==
   ==
 ::
 ++  on-watch
@@ -1073,41 +1028,7 @@
   ::
   ?:  ?=([%http-response *] pole)  `this
   ?>  =(our.bowl src.bowl)
-  ::  redeem: check that a lure link resolves
-  ::
-  ?:  ?=([%check-link @ @ ~] pole)
-    :_  this
-    ~[[%pass pole %agent [our dap]:bowl %poke %grouper-check-link !>(`path`pole)]]
-  ?:  ?=([%v1 %check-link url=@ ~] pole)
-    =/  url  (slav %t url.pole)
-    :_  this
-    :~  :*  %pass  pole
-          %arvo  %k  %fard
-          q.byk.bowl  %lure-check-link  %noun
-          !>(`[url `path`pole])
-        ==
-    ==
-  ::  create
-  ::
-  =/  any  ?(%v0 %v1)
-  =?  pole  !?=([any *] pole)
-    [%v0 pole]
   ?+  pole  ~|("bad pole: {<pole>}" (on-watch:def pole))
-    [any %bites ~]  `this
-  ::  old subscription for getting links, we no longer use these because all
-  ::  links are unique to that ship/user and can be scried out
-  ::
-      [%v0 %token-link ship=@ token=@ ~]
-    =/  ship  (slav %p ship.pole)
-    =/  key  [ship token.pole]
-    ?~  (~(has in open-link-requests) key)  `this
-    :_  this(open-link-requests (~(put in open-link-requests) key))
-    =/  =dock  [ship dap.bowl]
-    =/  =cage  reel-want-token-link+!>(token.pole)
-    :~  [%pass +.pole %agent dock %poke cage]
-        [%pass /expire/[ship.pole]/[token.pole] %arvo %b [%wait (add ~h1 now.bowl)]]
-    ==
-  ::
       [%v1 %id-link id=*]
     =/  id  (crip +:(spud id.pole))
     ?~  token=(~(get by stable-id) id)  `this
@@ -1129,10 +1050,6 @@
   ?+  pole  [~ ~]
     [%x any %service ~]  ``noun+!>(vic)
     [%x any %bait ~]  ``reel-bait+!>([vic civ])
-  ::
-      [%x %v0 %outstanding-poke ship=@ name=@ ~]
-    =/  has  (~(has in open-link-requests) [(slav %p ship.pole) name.pole])
-    ``json+!>([%b has])
   ::
       [%x %v1 %metadata ship=@ name=@ ~]
     =/  id  (rap 3 ship.pole '/' name.pole ~)
@@ -1184,26 +1101,6 @@
     ?:  ?=(%.n -.p.sign-arvo)
       %-  (tell:log %warn ~['fetch bait ship failed'] ~)
       `this
-    `this
-  ::
-      [%expire @ @ ~]
-    ?+  sign-arvo  (on-arvo:def wire sign-arvo)
-        [%behn %wake *]
-      =/  target  (slav %p i.t.wire)
-      =/  group   i.t.t.wire
-      ?~  error.sign-arvo
-        :_  this(open-link-requests (~(del in open-link-requests) [target group]))
-        =/  path  (welp /token-link t.wire)
-        ~[[%give %kick ~[path] ~]]
-      (on-arvo:def wire sign-arvo)
-    ==
-  ::
-      ::  lure-check-link reports by poking us; nothing to do on completion
-      ::
-      ?([%check-link *] [%v1 %check-link *])
-    ?>  ?=([%khan %arow *] sign-arvo)
-    ?:  ?=(%& -.p.sign-arvo)  `this
-    %-  (fail:log %warn ~['lure link check failed'] tang.p.p.sign-arvo)
     `this
   ::
       [%branch token=@ ~]

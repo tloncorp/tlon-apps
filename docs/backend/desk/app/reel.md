@@ -25,7 +25,9 @@ Every ship runs all three roles; the serve state is only populated on a provider
   (redeem) ── DM, group invite ──► %chat, %groups
 ```
 
-The marks are unchanged: the provider still takes `bait-*` and answers with `reel-*`, but at `[civ %reel]` rather than `[civ %bait]`. The bite used to reach `%grouper` over `%reel`'s `/bites` subscription; redeem is now a function call inside the `%reel-bite` handler. `/bites` still accepts subscribers and still gets the fact.
+The marks are unchanged: the provider still takes `bait-*` and answers with `reel-*`, but at `[civ %reel]` rather than `[civ %bait]`. The bite used to reach `%grouper` over `%reel`'s `/bites` subscription; redeem is now a function call inside the `%reel-bite` handler, and `/bites` is gone. Redeem logs malformed bite fields (an `inviterUserId` that isn't a `@p`, an `invitedGroupId` that isn't a flag) instead of crashing, so the provider's poke acks. If an inviter nacks a bite anyway, the provider logs it with `+fail` on the `/bite` wire.
+
+The provider no longer builds `%bite-1`. A POST to a flag-shaped v1 path (`/lure/~host/name`) is answered 404 like any unknown token; no inviter has acted on `%bite-1` since `%bite-2`.
 
 ## version boundary
 
@@ -33,17 +35,25 @@ The marks are unchanged: the provider still takes `bait-*` and answers with `ree
 
 - **Provider first.** Ships on 12.7.0 poke `[civ %reel]` with `bait-*`, which only a 12.7.0 provider serves. Deploy `~loshut-lonreg` before the release reaches user ships, or their link creation nacks until it does.
 - **Older ships.** A ship on an older release pokes `[civ %bait]`, which a 12.7.0 provider refuses. Those ships cannot create or refresh links until they upgrade. Existing links keep serving and redeeming: the provider's served registry moved into `%reel`, and bites still go to `[inviter %reel]`.
-- **The cross-ship enabled-ask protocol is gone.** `grouper-ask-enabled` and `grouper-answer-enabled`, which only a client watching `/group-enabled` ever triggered, are not served by anyone on 12.7.0.
+- **Dead protocols are gone.** None of these has had a client caller for over a year (checked at v12.2.0, v12.5.0 and this head), and 12.7.0 serves none of them:
+  - the cross-ship enabled ask (`grouper-ask-enabled`, `grouper-answer-enabled`), which only a client watching `/group-enabled` triggered;
+  - the link check (`grouper-check-link`, `grouper-link-checked`, `/check-link/…`, `/v1/check-link/<url>`, `ted/lure-check-link`);
+  - the v0 token-link protocol (`reel-want-token-link`, `reel-give-token-link`, `/token-link/…`, `/v0/outstanding-poke/…`, the `/expire` timer);
+  - `/bites`, whose only subscriber was `%grouper`.
+
+  Their marks are deleted too, along with `bait-acknowledge` and `reel-description`, which nothing referenced.
 - **Clients** poke `grouper-enable` at `%reel` on 12.7.0 and at `%grouper` below it, guarded by `deskServesLureOnReel` (`LURE_ON_REEL_MIN_GROUPS_VERSION`). While the desk version is unknown, `enableGroup` tries `%reel` and falls back to `%grouper`. Released mobile builds that predate this still poke `%grouper`, which refuses on 12.7.0: enabling a group's invites fails there until the user updates. Group invites created before the upgrade are unaffected, because the enabled set is imported.
 
 ## state
 
-`%reel` is at `state-9`: `state-8` plus
+`%reel` is at `state-9`: `state-8` without `open-link-requests` (it only tracked the v0 token-link protocol), plus
 
-- `enabled-groups` and `open-asks` (from `%grouper`);
+- `enabled-groups` (from `%grouper`);
 - `served`, `served-ids` and `branch-secret` (from `%bait`).
 
-On upgrade, `%reel` starts the new fields empty. `%grouper` and `%bait` are import-only shims for this release: each one's `on-load` runs its old migration chain and sends what it had to `%reel` as an `%import-grouper` or `%import-bait` `%noun` poke. It keeps that payload as `pending` until `%reel` acks it, and retries on the next load if `%reel` nacked. Imports are unions, so a retry is harmless. The shims refuse every poke, watch and scry.
+`%grouper`'s `outstanding-pokes` is not imported: it tracked asks of the dead enabled-ask protocol.
+
+On upgrade, `%reel` starts the new fields empty. The 8→9 step also re-sends every describe still waiting on a token to `[civ %reel]`. A describe the old code sent to the provider's `%bait` after the provider had already upgraded was nacked, and nothing would ever retry it, so its link would stay pending forever. Replaying one that did land only leaves the provider an unused token. `%grouper` and `%bait` are import-only shims for this release: each one's `on-load` runs its old migration chain and sends what it had to `%reel` as an `%import-grouper` or `%import-bait` `%noun` poke. It keeps that payload as `pending` until `%reel` acks it, and retries on the next load if `%reel` nacked. Imports are unions, so a retry is harmless. The shims refuse every poke, watch and scry.
 
 They have to stay in the bill for this one release. An agent removed from the bill is only suspended: its new code never loads, and nothing else can read a suspended agent's state. **Delete both, and drop them from `desk.bill`, in the release after 12.7.0.**
 
@@ -51,13 +61,13 @@ They have to stay in the bill for this one release. An agent removed from the bi
 
 ## surface
 
-Pokes: the `reel-*`, `bait-*`, `grouper-enable`, `grouper-disable`, `grouper-check-link` and `grouper-link-checked` marks, `handle-http-request`, `%bind-slash`, `%unbind-slash`, and `%noun` for `[%branch-secret @t]` and the two imports.
+Pokes: `reel-command`, `reel-describe`, `reel-undescribe`, `reel-confirmation`, `reel-bite`, the `bait-*` marks, `grouper-enable`, `grouper-disable`, `handle-http-request`, `%bind-slash`, `%unbind-slash`, and `%noun` for `[%branch-secret @t]` and the two imports.
 
-Authorization tightened in the merge: `grouper-enable`, `grouper-disable`, `grouper-check-link`, `grouper-link-checked`, `%bind-slash`, `%unbind-slash` and the imports now require `src = our`. `%grouper` accepted enable and disable from anyone.
+Authorization tightened in the merge: `grouper-enable`, `grouper-disable`, `%bind-slash`, `%unbind-slash` and the imports now require `src = our`. `%grouper` accepted enable and disable from anyone.
 
-Scries, new under `/v1`: `/enabled/<name>` (json), `/served` and `/served/<token>` (noun), `/branch-secret` (noun). The existing `/v0` and `/v1` paths are unchanged. `ted/branch-update` reads the branch secret from `%reel`.
+Scries, new under `/v1`: `/enabled/<name>` (json), `/served` and `/served/<token>` (noun), `/branch-secret` (noun). `/v0/outstanding-poke` is gone; the other `/v0` and `/v1` paths are unchanged. `ted/branch-update` reads the branch secret from `%reel`.
 
-Watches: `/http-response/*` (eyre, allowed for guest identities — public `/lure` pages are unauthenticated), `/check-link/…`, `/v1/check-link/<url>`, plus the existing `/bites`, `/token-link/…` and `/v1/id-link/…`.
+Watches: `/http-response/*` (eyre, allowed for guest identities — public `/lure` pages are unauthenticated) and `/v1/id-link/…`.
 
 ## known issues carried over
 

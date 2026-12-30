@@ -456,7 +456,8 @@ The same grant also covers:
   admin; `move_channel` appends a channel to another section, or with `index`
   reorders it within its own.
 - `create_invite_link` waits up to ten seconds for `%reel` to mint a token,
-  enables `%grouper` and returns `https://invite.tlon.io/<token>`. If the
+  enables lure joins for the group on `%reel` and returns
+  `https://invite.tlon.io/<token>`. If the
   provider is still working, the result says `status=pending`. Check again later.
   Private and secret groups need the host or an admin. Joining through someone
   else's link needs the invite provider's HTTP API and is not offered.

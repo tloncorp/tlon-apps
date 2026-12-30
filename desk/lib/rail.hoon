@@ -39,7 +39,6 @@
 /%  activity-update-4           %activity-update-4
 /%  activity-update-5           %activity-update-5
 /%  aqua-effect                 %aqua-effect
-/%  bait-acknowledge            %bait-acknowledge
 /%  bait-describe               %bait-describe
 /%  bait-undescribe             %bait-undescribe
 /%  bait-update                 %bait-update
@@ -259,8 +258,6 @@
 /%  group-ui-2                  %group-ui-2
 /%  group-ui-3                  %group-ui-3
 /%  group-update                %group-update
-/%  grouper-answer-enabled      %grouper-answer-enabled
-/%  grouper-ask-enabled         %grouper-ask-enabled
 /%  grouper-disable             %grouper-disable
 /%  grouper-enable              %grouper-enable
 /%  groups                      %groups
@@ -314,11 +311,8 @@
 /%  reel-command                %reel-command
 /%  reel-confirmation           %reel-confirmation
 /%  reel-describe               %reel-describe
-/%  reel-description            %reel-description
-/%  reel-give-token-link        %reel-give-token-link
 /%  reel-metadata               %reel-metadata
 /%  reel-undescribe             %reel-undescribe
-/%  reel-want-token-link        %reel-want-token-link
 /%  release                     %release
 /%  reset-group-perms           %reset-group-perms
 /%  ship                        %ship
@@ -401,7 +395,6 @@
       $:  %activity-update-4           $+  activity-update-4           p=_*vale:activity-update-4           ==
       $:  %activity-update-5           $+  activity-update-5           p=_*vale:activity-update-5           ==
       $:  %aqua-effect                 $+  aqua-effect                 p=_*vale:aqua-effect                 ==
-      $:  %bait-acknowledge            $+  bait-acknowledge            p=_*vale:bait-acknowledge            ==
       $:  %bait-describe               $+  bait-describe               p=_*vale:bait-describe               ==
       $:  %bait-undescribe             $+  bait-undescribe             p=_*vale:bait-undescribe             ==
       $:  %bait-update                 $+  bait-update                 p=_*vale:bait-update                 ==
@@ -621,8 +614,6 @@
       $:  %group-ui-2                  $+  group-ui-2                  p=_*vale:group-ui-2                  ==
       $:  %group-ui-3                  $+  group-ui-3                  p=_*vale:group-ui-3                  ==
       $:  %group-update                $+  group-update                p=_*vale:group-update                ==
-      $:  %grouper-answer-enabled      $+  grouper-answer-enabled      p=_*vale:grouper-answer-enabled      ==
-      $:  %grouper-ask-enabled         $+  grouper-ask-enabled         p=_*vale:grouper-ask-enabled         ==
       $:  %grouper-disable             $+  grouper-disable             p=_*vale:grouper-disable             ==
       $:  %grouper-enable              $+  grouper-enable              p=_*vale:grouper-enable              ==
       $:  %groups                      $+  groups                      p=_*vale:groups                      ==
@@ -676,11 +667,8 @@
       $:  %reel-command                $+  reel-command                p=_*vale:reel-command                ==
       $:  %reel-confirmation           $+  reel-confirmation           p=_*vale:reel-confirmation           ==
       $:  %reel-describe               $+  reel-describe               p=_*vale:reel-describe               ==
-      $:  %reel-description            $+  reel-description            p=_*vale:reel-description            ==
-      $:  %reel-give-token-link        $+  reel-give-token-link        p=_*vale:reel-give-token-link        ==
       $:  %reel-metadata               $+  reel-metadata               p=_*vale:reel-metadata               ==
       $:  %reel-undescribe             $+  reel-undescribe             p=_*vale:reel-undescribe             ==
-      $:  %reel-want-token-link        $+  reel-want-token-link        p=_*vale:reel-want-token-link        ==
       $:  %release                     $+  release                     p=_*vale:release                     ==
       $:  %reset-group-perms           $+  reset-group-perms           p=_*vale:reset-group-perms           ==
       $:  %ship                        $+  ship                        p=_*vale:ship                        ==
@@ -765,7 +753,6 @@
     %activity-update-4           [-.rail !>(+.rail)]
     %activity-update-5           [-.rail !>(+.rail)]
     %aqua-effect                 [-.rail !>(+.rail)]
-    %bait-acknowledge            [-.rail !>(+.rail)]
     %bait-describe               [-.rail !>(+.rail)]
     %bait-undescribe             [-.rail !>(+.rail)]
     %bait-update                 [-.rail !>(+.rail)]
@@ -985,8 +972,6 @@
     %group-ui-2                  [-.rail !>(+.rail)]
     %group-ui-3                  [-.rail !>(+.rail)]
     %group-update                [-.rail !>(+.rail)]
-    %grouper-answer-enabled      [-.rail !>(+.rail)]
-    %grouper-ask-enabled         [-.rail !>(+.rail)]
     %grouper-disable             [-.rail !>(+.rail)]
     %grouper-enable              [-.rail !>(+.rail)]
     %groups                      [-.rail !>(+.rail)]
@@ -1040,11 +1025,8 @@
     %reel-command                [-.rail !>(+.rail)]
     %reel-confirmation           [-.rail !>(+.rail)]
     %reel-describe               [-.rail !>(+.rail)]
-    %reel-description            [-.rail !>(+.rail)]
-    %reel-give-token-link        [-.rail !>(+.rail)]
     %reel-metadata               [-.rail !>(+.rail)]
     %reel-undescribe             [-.rail !>(+.rail)]
-    %reel-want-token-link        [-.rail !>(+.rail)]
     %release                     [-.rail !>(+.rail)]
     %reset-group-perms           [-.rail !>(+.rail)]
     %ship                        [-.rail !>(+.rail)]
@@ -1127,7 +1109,6 @@
     %activity-update-4           [p !<(_*vale:activity-update-4 q)]
     %activity-update-5           [p !<(_*vale:activity-update-5 q)]
     %aqua-effect                 [p !<(_*vale:aqua-effect q)]
-    %bait-acknowledge            [p !<(_*vale:bait-acknowledge q)]
     %bait-describe               [p !<(_*vale:bait-describe q)]
     %bait-undescribe             [p !<(_*vale:bait-undescribe q)]
     %bait-update                 [p !<(_*vale:bait-update q)]
@@ -1347,8 +1328,6 @@
     %group-ui-2                  [p !<(_*vale:group-ui-2 q)]
     %group-ui-3                  [p !<(_*vale:group-ui-3 q)]
     %group-update                [p !<(_*vale:group-update q)]
-    %grouper-answer-enabled      [p !<(_*vale:grouper-answer-enabled q)]
-    %grouper-ask-enabled         [p !<(_*vale:grouper-ask-enabled q)]
     %grouper-disable             [p !<(_*vale:grouper-disable q)]
     %grouper-enable              [p !<(_*vale:grouper-enable q)]
     %groups                      [p !<(_*vale:groups q)]
@@ -1402,11 +1381,8 @@
     %reel-command                [p !<(_*vale:reel-command q)]
     %reel-confirmation           [p !<(_*vale:reel-confirmation q)]
     %reel-describe               [p !<(_*vale:reel-describe q)]
-    %reel-description            [p !<(_*vale:reel-description q)]
-    %reel-give-token-link        [p !<(_*vale:reel-give-token-link q)]
     %reel-metadata               [p !<(_*vale:reel-metadata q)]
     %reel-undescribe             [p !<(_*vale:reel-undescribe q)]
-    %reel-want-token-link        [p !<(_*vale:reel-want-token-link q)]
     %release                     [p !<(_*vale:release q)]
     %reset-group-perms           [p !<(_*vale:reset-group-perms q)]
     %ship                        [p !<(_*vale:ship q)]
@@ -1489,7 +1465,6 @@
       :-  %activity-update-4           -:!>(*vale:activity-update-4)
       :-  %activity-update-5           -:!>(*vale:activity-update-5)
       :-  %aqua-effect                 -:!>(*vale:aqua-effect)
-      :-  %bait-acknowledge            -:!>(*vale:bait-acknowledge)
       :-  %bait-describe               -:!>(*vale:bait-describe)
       :-  %bait-undescribe             -:!>(*vale:bait-undescribe)
       :-  %bait-update                 -:!>(*vale:bait-update)
@@ -1709,8 +1684,6 @@
       :-  %group-ui-2                  -:!>(*vale:group-ui-2)
       :-  %group-ui-3                  -:!>(*vale:group-ui-3)
       :-  %group-update                -:!>(*vale:group-update)
-      :-  %grouper-answer-enabled      -:!>(*vale:grouper-answer-enabled)
-      :-  %grouper-ask-enabled         -:!>(*vale:grouper-ask-enabled)
       :-  %grouper-disable             -:!>(*vale:grouper-disable)
       :-  %grouper-enable              -:!>(*vale:grouper-enable)
       :-  %groups                      -:!>(*vale:groups)
@@ -1764,11 +1737,8 @@
       :-  %reel-command                -:!>(*vale:reel-command)
       :-  %reel-confirmation           -:!>(*vale:reel-confirmation)
       :-  %reel-describe               -:!>(*vale:reel-describe)
-      :-  %reel-description            -:!>(*vale:reel-description)
-      :-  %reel-give-token-link        -:!>(*vale:reel-give-token-link)
       :-  %reel-metadata               -:!>(*vale:reel-metadata)
       :-  %reel-undescribe             -:!>(*vale:reel-undescribe)
-      :-  %reel-want-token-link        -:!>(*vale:reel-want-token-link)
       :-  %release                     -:!>(*vale:release)
       :-  %reset-group-perms           -:!>(*vale:reset-group-perms)
       :-  %ship                        -:!>(*vale:ship)
