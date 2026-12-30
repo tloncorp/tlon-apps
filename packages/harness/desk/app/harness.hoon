@@ -111,6 +111,9 @@
       trace-clocks=active:observe
       model-checks=(map session-id:h [id=input-id:h identity=@uv])
       scheduler-load=(unit card)
+      ::  The count a load's conversion reports, held so a reload does not scry
+      ::  the log sink; it is sent at the next settled event.
+      zdr-load=(unit card)
       schedule-delays=delays:observe
       heartbeat-wake=(unit @da)
       binding-count=@ud
@@ -264,7 +267,11 @@
         ::  one a held request waits under, then the one it goes out on.
         =?  catalog-reads  !=(~ catalog-reads)
           (catalog-sent:hc (weld -.result cards))
-        [(dispatch:observe bowl (weld cards spans)) this]
+        ::  A load's count leaves with the first event that may log, once.
+        =^  converted  zdr-load
+          ?.  settle-live  [~ zdr-load]
+          [(drop zdr-load) ~]
+        [(dispatch:observe bowl :(weld cards spans converted)) this]
   ::
       install
         |=  new=current-state
@@ -402,7 +409,8 @@
   ::
   ++  on-load
     |=  old-vase=vase
-    =/  saved  (load:storage old-vase)
+    =/  [cleared=(unit @ud) saved=current-state]  (load-told:storage old-vase)
+    =.  zdr-load  (bind cleared |=(count=@ud (zdr-cleared:observe bowl count)))
     =.  scheduler-load
       ?~  schedules.saved  ~
       :-  ~
@@ -804,7 +812,7 @@
         %:  scheduler-loaded:observe  bowl  'restore'  schedules.saved
           ?=(~ (missing:auth provider-keys.saved defaults.saved))
         ==
-      :_  this(state saved(scheduler-load ~), restored `ticket.u.waiting)
+      :_  this(state saved(scheduler-load ~, zdr-load ~), restored `ticket.u.waiting)
       (weld effects.u.waiting (dispatch:observe bowl ~[notice]))
     ::  Logging is best-effort; even a missing sink must not feed back into work.
     ?:  =(/telemetry wire)  `this
