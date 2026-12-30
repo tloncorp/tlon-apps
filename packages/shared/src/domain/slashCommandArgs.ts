@@ -196,13 +196,17 @@ export function completeSlashCommandArgument(
   const { help, candidates } = offers(states);
   if (help === null && candidates.length === 0) return null;
   const typed = query.toLowerCase();
+  const fitting = candidates.filter((c) => c.value.startsWith(typed));
+  // A word typed out in full needs no list, and one left open would take the
+  // Enter that should send the message.
+  if (fitting.length === 1 && fitting[0].value === query) return null;
   return {
     command: command.command,
     help,
     query,
     start,
     end,
-    candidates: candidates.filter((c) => c.value.startsWith(typed)),
+    candidates: fitting,
     total: candidates.length,
   };
 }

@@ -254,4 +254,12 @@ describe('applySlashCommandArgument', () => {
       cursorPosition: 15,
     });
   });
+
+  test('offers nothing for a word that is typed out in full', () => {
+    expect(completeSlashCommandArgument('/zdr on', 7, commands)).toBeNull();
+    expect(completeSlashCommandArgument('/zdr o', 6, commands)).not.toBeNull();
+    expect(
+      completeSlashCommandArgument('/model default', 14, commands)
+    ).toBeNull();
+  });
 });

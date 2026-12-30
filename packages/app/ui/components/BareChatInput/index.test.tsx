@@ -883,9 +883,8 @@ describe('slash command arguments', () => {
         container().props.slashCommandArgument.candidates[0]
       )
     );
+    // A word typed out in full closes the list, so Enter sends.
     expect(inputText()).toBe('/model default all');
-    expect(container().props.isSlashCommandModeActive).toBe(true);
-    act(() => input().props.onChangeText('/model default all '));
     expect(container().props.isSlashCommandModeActive).toBe(false);
   });
 
