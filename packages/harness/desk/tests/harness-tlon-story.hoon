@@ -1,6 +1,39 @@
 /-  d=story
 /+  *test, story=harness-tlon-story
 |%
+++  test-group-and-channel-cards-survive-a-round-trip
+  =/  cards=story:d
+    :~  [%block %cite %group ~zod %work]
+        [%block %cite %chan [%chat ~nec %general] ~]
+        [%block %cite %chan [%diary ~zod %blog] ~]
+        [%block %cite %chan [%heap ~zod %gallery] ~]
+        [%block %cite %chan [%notes ~zod %book] ~]
+    ==
+  =/  text
+    %+  rap  3
+    :~  '/1/group/~zod/work\0aref:/1/chan/chat/~nec/general\0a'
+        '/1/chan/diary/~zod/blog\0a/1/chan/heap/~zod/gallery\0a/1/chan/notes/~zod/book'
+    ==
+  ;:  weld
+      (expect-eq !>(cards) !>((text-to-story:story text)))
+      (expect-eq !>(cards) !>((text-to-story:story (story-to-text:story cards))))
+  ==
+++  test-channel-references-keep-the-post-and-reply-they-name
+  =/  cards=story:d
+    :~  [%block %cite %chan [%chat ~nec %general] /msg/123/456]
+        [%block %cite %chan [%heap ~zod %gallery] /curio/1.234]
+        [%block %cite %chan [%diary ~zod %blog] /note/123]
+    ==
+  (expect-eq !>(cards) !>((text-to-story:story (story-to-text:story cards))))
+++  test-prose-around-a-group-or-channel-keeps-real-mentions
+  =/  expected=story:d
+    :~  [%inline ~[[%ship ~bud] ', join']]
+        [%block %cite %group ~zod %work]
+        [%inline ~['then open']]
+        [%block %cite %chan [%chat ~zod %general] ~]
+    ==
+  %+  expect-eq  !>(expected)
+  !>((text-to-story:story '~bud, join ref:/1/group/~zod/work then open /1/chan/chat/~zod/general/'))
 ++  test-a-note-path-is-a-cite-not-a-mention-of-its-host
   =/  expected=story:d  ~[[%block %cite %chan [%notes ~zod %work] /note/42]]
   =/  forms=(list @t)
@@ -20,9 +53,16 @@
     ==
   %+  expect-eq  !>(expected)
   !>((text-to-story:story '**Saved** here: ref:/1/chan/notes/~nec/trip/note/1.234\0a\0aNext steps'))
-++  test-malformed-note-paths-and-web-addresses-stay-text
+++  test-malformed-citations-and-web-addresses-stay-text
   =/  cases=(list @t)
     :~  'ref:/this/that/note'
+        '/1/group/~zod/work/extra'
+        'ref:/1/group/~zod/9work'
+        '/1/chan/chat/~zod'
+        '/1/chan/2chat/~zod/general'
+        '/1/chan/chat/~zod/general/msg/0'
+        '/1/chan/chat/~zod/general/msg/1/2/3'
+        '[citation: /1/chan/chat/~zod/general'
         '/1/chan/notes/~zod/work/note/0'
         '/1/chan/notes/~zod/work/note/3/4'
         '/1/chan/notes/~zod/work/note/1.2'
@@ -72,7 +112,7 @@
       (expect-eq !>(text) !>((story-to-text:story expected)))
   ==
 ++  test-code-examples-do-not-create-cards
-  =/  sample  'ref:/1/chan/notes/~zod/work/note/42\0ahttps://example.com\0aend'
+  =/  sample  '/1/group/~zod/work\0a/1/chan/chat/~zod/general\0aref:/1/chan/notes/~zod/work/note/42\0ahttps://example.com\0aend'
   =/  expected=story:d
     ~[[%inline ~[[%inline-code sample]]] [%block %code (cat 3 sample '\0a') 'md']]
   %+  expect-eq  !>(expected)

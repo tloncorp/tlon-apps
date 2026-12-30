@@ -434,7 +434,7 @@
   ?.  ?=([?(%9 %13 %32) *] text)  text
   $(text t.text)
 ::
-::  +bare-link: take a complete web address or note reference before the
+::  +bare-link: take a complete web address or native reference before the
 ::  inline parser can turn a host in the path into a ship mention.
 ::
 ++  bare-link
@@ -447,7 +447,7 @@
     ?.  =("ref:" (cass (scag 4 chars)))  0
     ?:(?=([%' ' *] (slag 4 chars)) 5 4)
   =/  start  (slag prefix chars)
-  ?.  |(web =("/1/chan/notes/" (scag 14 start)))  ~
+  ?.  |(web =("/1/group/" (scag 9 start)) =("/1/chan/" (scag 8 start)))  ~
   =/  [word=tape rest=tape]  (link-word start &(web first-on-line))
   =/  raw  (crip word)
   =/  literal  [(cat 3 (crip (scag prefix chars)) raw) rest]
@@ -459,11 +459,13 @@
     ?:  (gth (fall q.p.p.u.parsed 0) 65.535)  `literal
     `[[%link raw ~] rest]
   ?:  &(bracket ?=([%']' %'(' *] rest))  ~
-  =/  ref  (native-cite:spec (rush raw stap))
-  ?.  ?&  cards
-          |(!bracket ?=([%']' *] rest))
-          ?=([~ %chan [%notes *] %note @ ~] ref)
-          ?=(^ (citation-id:spec i.t.wer.u.ref 1.000.000.000))
+  ?.  &(cards |(!bracket ?=([%']' *] rest)))  `literal
+  =/  target  ?:(=('/' (rear word)) (crip (snip word)) raw)
+  =/  ref  (native-cite:spec (rush target stap))
+  ?~  ref  `literal
+  ?:  ?&  ?=(%chan -.u.ref)
+          ?=(^ wer.u.ref)
+          ?=([%| *] (citation-ids:spec p.nest.u.ref wer.u.ref))
       ==
     `literal
   `[[%cite u.ref] ?:(bracket (slag 1 rest) rest)]

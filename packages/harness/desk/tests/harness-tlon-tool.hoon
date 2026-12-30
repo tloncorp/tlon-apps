@@ -36,6 +36,13 @@
           (find-sub:ht 'parallel channels' text)
           (find-sub:ht 'Do not use send_dm or send_channel to answer that conversation' text)
       ==
+++  test-the-model-knows-how-to-share-a-group-or-channel
+  =/  instructions  '/1/group/<group> or /1/chan/<channel>'
+  %-  expect
+  !>  ?&  (find-sub:ht instructions (en:json:html schema:spec))
+          (find-sub:ht instructions (help:spec 'groups'))
+          (find-sub:ht instructions (help:spec 'messages'))
+      ==
 ++  test-cross-chat-search-guidance
   =/  text  (en:json:html schema:spec)
   =/  msg-help  (help:spec 'messages')

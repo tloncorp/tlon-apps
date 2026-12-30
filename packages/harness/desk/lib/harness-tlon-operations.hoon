@@ -270,35 +270,30 @@
   =/  wer  wer.u.ref
   ?~  wer
     |+'error: that citation names a whole channel, not a post; read the channel with history'
+  =/  ids  (citation-ids:spec kind wer)
+  ?:  ?=(%| -.ids)  ?:(=(%bad-id p.ids) bad-id invalid)
+  =*  root  root.p.ids
+  =*  reply  reply.p.ids
   ?:  =(%notes kind)
-    ?.  ?=([%note @ ~] wer)  invalid
-    =/  note-id  (citation-id:spec i.t.wer 1.000.000.000)
-    ?~  note-id  bad-id
     :-  %&
     %-  pairs:enjs:format
     :~  ['action' %s 'get_note']
         ['notebook' %s (group-id q.nest.u.ref)]
-        ['note_id' %s (scot %ud u.note-id)]
+        ['note_id' %s (scot %ud root)]
         ['offset' %s (scot %ud (offset:spec args))]
     ==
-  ?.  ?=([?(%msg %note %curio) @ *] wer)  invalid
-  =/  root  (citation-id:spec i.t.wer (dec (bex 128)))
-  ?~  root  bad-id
   =/  fields=(list [@t json])
     :~  ['action' %s 'get_message']
         ['channel' %s target]
         ['offset' %s (scot %ud (offset:spec args))]
     ==
-  ?~  t.t.wer
-    &+(pairs:enjs:format (snoc fields ['message_id' %s (scot %da u.root)]))
-  ?^  t.t.t.wer  invalid
-  =/  reply  (citation-id:spec i.t.t.wer (dec (bex 128)))
-  ?~  reply  bad-id
+  ?~  reply
+    &+(pairs:enjs:format (snoc fields ['message_id' %s (scot %da root)]))
   :-  %&
   %-  pairs:enjs:format
   %+  weld  fields
   ^-  (list [@t json])
-  :~  ['parent' %s (scot %da u.root)]
+  :~  ['parent' %s (scot %da root)]
       ['message_id' %s (scot %da u.reply)]
   ==
   ::

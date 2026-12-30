@@ -15,7 +15,7 @@ const row = (await readFile(process.env.PEER_COOKIE, 'utf8')).split('\n').find((
 const peerCookie = `${row[5]}=${row[6]}`, peer = row[5].slice('urbauth-'.length)
 const ship = cookie.split('=')[0].slice('urbauth-'.length), client = new Client()
 const marker = `hand-tools-${randomUUID()}`, channel = marker, failures = [], receipts = [], schedules = []
-let event = 0, defaults, policy, mode = 'unbound', sourceSid, scheduledSid, targetId, held, scheduledRequests = 0, unbound, broadened = false, managed, citeResult, catalog
+let event = 0, defaults, policy, mode = 'unbound', sourceSid, scheduledSid, targetId, held, scheduledRequests = 0, unbound, broadened = false, managed, cited, catalog
 const slug = `trip-${randomUUID().slice(0, 8)}`, group = `${ship}/${slug}`, chat = `chat/${group}`
 const plan = { intro: 'A place for the itinerary.', title: slug, description: 'May trip', channels: [{ kind: 'chat', title: 'Planning', purpose: 'Day by day' }] }
 let proposal
@@ -116,7 +116,11 @@ const server = createServer(async (req, res) => {
     if (mode === 'workspace-plan') {
       if (!current.length) return answer(res, '', [call(mode, 'tlon_workspace_plan', plan)])
       assert.match(current[0].content, /^Posted /)
-      return answer(res, `## ${slug}\n\n**Visit** [Lisbon](https://example.com/trip)\n\nref:/1/chan/notes/${group}/note/42\n\nhttps://example.com/itinerary\n\n![Map](https://example.com/map.png)`)
+      return answer(res, [
+        `## ${slug}`, '**Visit** [Lisbon](https://example.com/trip)',
+        `ref:/1/group/${group}`, `/1/chan/${chat}`, `ref:/1/chan/notes/${group}/note/42`,
+        'https://example.com/itinerary', '![Map](https://example.com/map.png)',
+      ].join('\n\n'))
     }
     if (mode === 'workspace-create') {
       const steps = [
@@ -134,7 +138,10 @@ const server = createServer(async (req, res) => {
       return answer(res, '', [call('catalog-clay', 'read_desk_file', { path: '/harness/sys/kelvin' }), call('catalog-peer', 'ask_peer', { ship: '~bud', prompt: 'Hello' })])
     }
     if (mode === 'cite') {
-      if (current.length) { citeResult = current[0].content; return answer(res, `${marker}-cite-ok`) }
+      if (current.length) {
+        cited = JSON.parse(current[0].content)
+        return answer(res, `${marker}-cite-ok\n\n${cited.citation}`)
+      }
       assert.ok(body.tools.some((t) => t.function.name === 'tlon'), 'the owner is offered tlon')
       const turn = body.messages[lastUser], said = typeof turn.content === 'string' ? turn.content : JSON.stringify(turn.content)
       const citation = said.match(/\[citation: [^\]]+\]/)?.[0]
@@ -207,11 +214,12 @@ try {
   const [citedId] = Object.entries((await page(true)).posts).find(([, p]) => p.essay?.author === peer && JSON.stringify(p.essay.content).includes(`${marker}-channel-react`))
   const where = `/msg/${citedId.replaceAll('.', '')}`
   await send('', false, [{ block: { cite: { chan: { nest, where } } } }])
-  await until('reference-only message resolved and answered', async () => JSON.stringify(await page(false, true)).includes(`${marker}-cite-ok`))
-  const cited = JSON.parse(citeResult)
+  const answerPost = await until('reference-only message resolved and answered', async () =>
+    Object.values((await page(false, true)).writs).find((p) => p.essay?.content[0]?.inline?.[0] === `${marker}-cite-ok`))
+  assert.deepEqual(answerPost.essay.content[1], { block: { cite: { chan: { nest, where } } } })
   assert.ok(cited.text.includes(`${marker}-channel-react`), cited.text); assert.equal(cited.author, peer)
   assert.equal(cited.channel, nest); assert.equal(cited.citation, `/1/chan/${nest}${where}`); assert.equal(cited.parent, null)
-  console.log('PASS a reference-only message is resolved from the citation in its turn')
+  console.log('PASS a reference-only message resolves and the reply cites the same post')
   mode = 'workspace-plan'
   assert.ok(!(await scry('groups/v2/groups'))[group])
   await send(`Plan ${slug}`)
@@ -220,7 +228,9 @@ try {
   const story = reply.essay.content
   assert.ok(story.some((v) => v.inline?.some((i) => i.bold)))
   assert.ok(story.some((v) => v.inline?.some((i) => i.link?.href === 'https://example.com/trip')))
-  assert.deepEqual(story.find((v) => v.block?.cite)?.block.cite, { chan: { nest: `notes/${group}`, where: '/note/42' } })
+  assert.deepEqual(story.filter((v) => v.block?.cite).map((v) => v.block.cite), [
+    { group }, { chan: { nest: chat, where: '/' } }, { chan: { nest: `notes/${group}`, where: '/note/42' } },
+  ])
   assert.ok(story.some((v) => v.block?.link?.url === 'https://example.com/itinerary'))
   assert.ok(story.some((v) => v.block?.image?.src === 'https://example.com/map.png'))
   const card = (await ownerDM()).find((p) => p.essay?.blob?.includes(slug))

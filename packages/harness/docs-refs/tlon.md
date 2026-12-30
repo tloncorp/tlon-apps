@@ -2209,9 +2209,13 @@ Channel replies retain their parent activity time; DM replies retain the author'
 writ id, **not** its local activity timestamp. Styled input retains text, links,
 ship mentions, code, lists and image descriptions. Replies translate Markdown
 paragraphs, emphasis, headings, quotes, links, standalone images and fenced code
-into Story. In plain prose, a native note citation becomes a reference card.
-The adapter also accepts `ref:` before the path and the `[citation: …]` form
-used in incoming messages. A bare HTTP or HTTPS URL on its own line becomes a
+into Story. To share a group or channel, put `/1/group/<group>` or
+`/1/chan/<channel>` on its own line. Use the exact ID from `list_groups`
+or `list_channels`, including the channel kind (for example,
+`/1/chan/chat/~zod/general`). A channel path on its own links to the
+channel. A citation that includes a post, reply or note links to that item.
+The adapter also accepts `ref:` before a native path and the `[citation: …]`
+form used in incoming messages. A bare HTTP or HTTPS URL on its own line becomes a
 link card. In a sentence it becomes an inline link. Code examples stay literal.
 Unsupported Markdown remains text. A
 `/models` list, or the reply to a `/model` checked against the catalog, is not

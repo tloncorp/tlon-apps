@@ -260,13 +260,15 @@ try {
   const noteCitation = `/1/chan/${noteNest}${noteWhere}`
   assert.deepEqual(createdNote, { note_id: note.note_id, revision: note.revision, citation: noteCitation })
   const saved = `Saved ${slug}`
-  await invoke('send_channel', { channel, text: `${saved}\n\n${createdNote.citation}` })
-  await until('created note shared as a native citation', async () => {
+  await invoke('send_channel', { channel, text: `${saved}\n/1/group/${group}\n/1/chan/${channel}\n${createdNote.citation}` })
+  await until('group, channel and created note shared as native citations', async () => {
     const shared = await scry(`channels/v5/${channel}/posts/newest/20/post`)
     const post = Object.values(shared.posts).find((p) => p.essay?.content[0]?.inline?.[0] === saved)
     if (!post) return false
     assert.deepEqual(post.essay.content, [
       { inline: [saved] },
+      { block: { cite: { group } } },
+      { block: { cite: { chan: { nest: channel, where: '/' } } } },
       { block: { cite: { chan: { nest: noteNest, where: noteWhere } } } },
     ])
     return true
