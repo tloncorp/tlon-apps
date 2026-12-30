@@ -91,6 +91,7 @@ import {
   addToChannelPosts,
   hasNewPostListener,
 } from '../useChannelPosts/subscriptions';
+import { noteGroupUpdate } from './groupReads';
 import { logger } from './logger';
 import { syncContacts } from './syncContacts';
 import { syncGroup } from './syncGroup';
@@ -337,10 +338,10 @@ export const syncInitData = async (
   }
 };
 
-async function syncAddedGroupChannel(channel: db.Channel) {
+async function syncUpdatedGroupChannel(channel: db.Channel) {
   if (!channel.groupId) return;
 
-  await syncGroup(channel.groupId, undefined, { force: true });
+  await syncGroup(channel.groupId, undefined, { force: 'afterUpdate' });
   await syncUnreads();
 }
 
@@ -1462,7 +1463,17 @@ export async function handleGroupUpdate(
 ) {
   logger.log('received group update', update.type);
   updateLastActivityTime();
+  const generation = getClientGeneration();
+  noteGroupUpdate(update);
+  // A follow-up sync needs the same SQLite writer. Start it after commit.
+  const afterCommit = await withTransactionCtx(ctx, async (tx) => {
+    if (generation !== getClientGeneration()) return;
+    return writeGroupUpdate(update, tx);
+  });
+  if (generation === getClientGeneration()) await afterCommit?.();
+}
 
+async function writeGroupUpdate(update: api.GroupUpdate, ctx: QueryCtx) {
   let channelNavSection: db.GroupNavSectionChannel | null | undefined;
   const currentUserId = api.getCurrentUserId();
 
@@ -1668,21 +1679,13 @@ export async function handleGroupUpdate(
         ctx
       );
       break;
-    case 'addGroupMembersToRole': {
-      await db.addChatMembersToRoles(
-        {
-          groupId: update.groupId,
-          contactIds: update.ships,
-          roleIds: update.roles,
-        },
-        ctx
-      );
-      await syncGroup(update.groupId);
-      await syncUnreads();
-      break;
-    }
+    case 'addGroupMembersToRole':
     case 'removeGroupMembersFromRole': {
-      await db.removeChatMembersFromRoles(
+      const write =
+        update.type === 'addGroupMembersToRole'
+          ? db.addChatMembersToRoles
+          : db.removeChatMembersFromRoles;
+      await write(
         {
           groupId: update.groupId,
           contactIds: update.ships,
@@ -1690,14 +1693,14 @@ export async function handleGroupUpdate(
         },
         ctx
       );
-      await syncGroup(update.groupId);
-      await syncUnreads();
-      break;
+      return async () => {
+        await syncGroup(update.groupId);
+        await syncUnreads();
+      };
     }
     case 'addChannel': {
       await db.insertChannels([update.channel], ctx);
-      await syncAddedGroupChannel(update.channel);
-      break;
+      return () => syncUpdatedGroupChannel(update.channel);
     }
     case 'updateChannel': {
       // A channel edit (metadata / readers) must not redefine the current
@@ -1711,11 +1714,7 @@ export async function handleGroupUpdate(
       };
       delete channelUpdate.currentUserIsMember;
       await db.updateChannel(channelUpdate, ctx);
-      if (update.channel.groupId) {
-        await syncGroup(update.channel.groupId, undefined, { force: true });
-        await syncUnreads();
-      }
-      break;
+      return () => syncUpdatedGroupChannel(update.channel);
     }
     case 'deleteChannel':
       channelNavSection = await db.getChannelNavSection(
@@ -1739,12 +1738,10 @@ export async function handleGroupUpdate(
       break;
     case 'joinChannel':
       await db.addJoinedGroupChannel({ channelId: update.channelId }, ctx);
-      void recheckNotesNotebookJoined(update.channelId);
-      break;
+      return () => void recheckNotesNotebookJoined(update.channelId);
     case 'leaveChannel':
       await db.removeJoinedGroupChannel({ channelId: update.channelId }, ctx);
-      void recheckNotesNotebookJoined(update.channelId);
-      break;
+      return () => void recheckNotesNotebookJoined(update.channelId);
     case 'addNavSection':
       logger.log('adding nav section', update);
       await db.addNavSectionToGroup(
@@ -1789,10 +1786,13 @@ export async function handleGroupUpdate(
       break;
     case 'moveChannel':
       logger.log('moving channel', update);
-      await updateChannelSections({
-        ...update,
-        navSectionId: update.sectionId,
-      });
+      await updateChannelSections(
+        {
+          ...update,
+          navSectionId: update.sectionId,
+        },
+        ctx
+      );
       break;
     case 'addChannelToNavSection':
       logger.log('adding channel to nav section', update);
@@ -1812,23 +1812,21 @@ export async function handleGroupUpdate(
       // `navSectionId` (`${groupId}-${sectionId}`, which is the local PK
       // and the FK target on `group_nav_section_channels`). All DB writes
       // here use `navSectionId`.
-      await withTransactionCtx(ctx, async (txCtx) => {
-        await db.removeChannelFromOtherNavSections(
-          {
-            channelId: update.channelId,
-            keepInSectionId: update.navSectionId,
-          },
-          txCtx
-        );
-        await db.addChannelToNavSection(
-          {
-            channelId: update.channelId,
-            groupNavSectionId: update.navSectionId,
-            index: 0,
-          },
-          txCtx
-        );
-      });
+      await db.removeChannelFromOtherNavSections(
+        {
+          channelId: update.channelId,
+          keepInSectionId: update.navSectionId,
+        },
+        ctx
+      );
+      await db.addChannelToNavSection(
+        {
+          channelId: update.channelId,
+          groupNavSectionId: update.navSectionId,
+          index: 0,
+        },
+        ctx
+      );
       break;
     case 'setUnjoinedGroups':
       await db.insertUnjoinedGroups(update.groups, ctx);

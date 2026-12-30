@@ -719,138 +719,131 @@ export async function addNavSection(
   }
 }
 
-export async function updateChannelSections({
-  groupId,
-  navSectionId,
-  channelId,
-  index,
-}: {
-  groupId: string;
-  navSectionId: string;
-  channelId: string;
-  index: number;
-}): Promise<{
+export async function updateChannelSections(
+  {
+    groupId,
+    navSectionId,
+    channelId,
+    index,
+  }: {
+    groupId: string;
+    navSectionId: string;
+    channelId: string;
+    index: number;
+  },
+  ctx: QueryCtx
+): Promise<{
   sectionChannels: db.GroupNavSectionChannel[];
   group: db.Group;
 } | null> {
-  try {
-    const group = await db.getGroup({ id: groupId });
-    if (!group) {
-      logger.error('Group not found');
-      return null;
+  const group = await db.getGroup({ id: groupId }, ctx);
+  if (!group) {
+    logger.error('Group not found');
+    return null;
+  }
+
+  const navSections = group.navSections ?? [];
+  const navSection = navSections.find(
+    (section) => section.sectionId === navSectionId
+  );
+
+  if (!navSection && navSectionId !== 'default') {
+    logger.error('Nav section not found');
+    return null;
+  }
+
+  // Verify channel exists in this section
+  const sectionChannels = navSection?.channels ?? [];
+  const channelExists = sectionChannels.find((c) => c.channelId === channelId);
+
+  if (!channelExists) {
+    logger.error('Channel not found in this section');
+    return null;
+  }
+
+  // Validate index bounds
+  if (index < 0 || index > sectionChannels.length) {
+    logger.error('Invalid index');
+    return null;
+  }
+
+  const newNavSections = navSections.map((section) => {
+    if (section.sectionId !== navSectionId) {
+      logger.log('section', section.sectionId, 'not updated');
+      return section;
     }
 
-    const navSections = group.navSections ?? [];
-    const navSection = navSections.find(
-      (section) => section.sectionId === navSectionId
+    logger.log(
+      'section',
+      section.sectionId,
+      'updated',
+      'channels',
+      section.channels
     );
 
-    if (!navSection && navSectionId !== 'default') {
-      logger.error('Nav section not found');
-      return null;
-    }
+    const channels = [
+      ...(section.channels?.sort((a, b) => {
+        const aIndex = a.channelIndex ?? 0;
+        const bIndex = b.channelIndex ?? 0;
+        return aIndex - bIndex;
+      }) ?? []),
+    ];
+    const channelIndex = channels.findIndex((c) => c.channelId === channelId);
+    const [channel] = channels.splice(channelIndex, 1);
+    channels.splice(index, 0, channel);
 
-    // Verify channel exists in this section
-    const sectionChannels = navSection?.channels ?? [];
-    const channelExists = sectionChannels.find(
-      (c) => c.channelId === channelId
-    );
+    const updatedChannels = channels.map((c, idx) => ({
+      ...c,
+      channelIndex: idx,
+    }));
 
-    if (!channelExists) {
-      logger.error('Channel not found in this section');
-      return null;
-    }
+    return {
+      ...section,
+      channels: updatedChannels,
+    };
+  });
 
-    // Validate index bounds
-    if (index < 0 || index > sectionChannels.length) {
-      logger.error('Invalid index');
-      return null;
-    }
+  if (isEqual(newNavSections, navSections)) {
+    logger.log('No change in channel order');
+    return null;
+  }
 
-    const newNavSections = navSections.map((section) => {
-      if (section.sectionId !== navSectionId) {
-        logger.log('section', section.sectionId, 'not updated');
-        return section;
-      }
+  await db.updateGroup(
+    {
+      id: group.id,
+      navSections: newNavSections,
+    },
+    ctx
+  );
 
+  // Update the channel indices in the groupNavSectionChannels table
+  const updatedSection = newNavSections.find(
+    (section) => section.sectionId === navSectionId
+  );
+
+  if (updatedSection && updatedSection.channels) {
+    for (const channel of updatedSection.channels) {
+      if (!channel.channelId) continue;
       logger.log(
-        'section',
-        section.sectionId,
-        'updated',
-        'channels',
-        section.channels
+        'updating channel index',
+        channel.channelId,
+        channel.channelIndex
       );
-
-      const channels = [
-        ...(section.channels?.sort((a, b) => {
-          const aIndex = a.channelIndex ?? 0;
-          const bIndex = b.channelIndex ?? 0;
-          return aIndex - bIndex;
-        }) ?? []),
-      ];
-      const channelIndex = channels.findIndex((c) => c.channelId === channelId);
-      const [channel] = channels.splice(channelIndex, 1);
-      channels.splice(index, 0, channel);
-
-      const updatedChannels = channels.map((c, idx) => ({
-        ...c,
-        channelIndex: idx,
-      }));
-
-      return {
-        ...section,
-        channels: updatedChannels,
-      };
-    });
-
-    if (isEqual(newNavSections, navSections)) {
-      logger.log('No change in channel order');
-      return null;
-    }
-
-    await batchEffects('updateChannelSections', async (ctx) => {
-      // optimistic update
-      await db.updateGroup(
+      await db.updateNavSectionChannel(
         {
-          id: group.id,
-          navSections: newNavSections,
+          channelId: channel.channelId,
+          groupNavSectionId: updatedSection.id,
+          channelIndex: channel.channelIndex ?? 0,
         },
         ctx
       );
-
-      // Update the channel indices in the groupNavSectionChannels table
-      const updatedSection = newNavSections.find(
-        (section) => section.sectionId === navSectionId
-      );
-
-      if (updatedSection && updatedSection.channels) {
-        for (const channel of updatedSection.channels) {
-          if (!channel.channelId) continue;
-          logger.log(
-            'updating channel index',
-            channel.channelId,
-            channel.channelIndex
-          );
-          await db.updateNavSectionChannel(
-            {
-              channelId: channel.channelId,
-              groupNavSectionId: updatedSection.id,
-              channelIndex: channel.channelIndex ?? 0,
-            },
-            ctx
-          );
-        }
-      }
-    });
-
-    logger.trackEvent(AnalyticsEvent.ActionMoveChannel, {
-      message: 'success',
-    });
-    return { sectionChannels, group };
-  } catch (e) {
-    logger.trackError('Error updating channel sections', e);
-    return null;
+    }
   }
+
+  logger.trackEvent(AnalyticsEvent.ActionMoveChannel, {
+    message: 'success',
+  });
+  return { sectionChannels, group };
 }
 
 function buildChannelToSectionMap(
