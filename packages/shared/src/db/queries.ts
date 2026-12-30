@@ -6243,6 +6243,28 @@ export const updatePost = createWriteQuery(
   ['posts']
 );
 
+export const markPostSent = createWriteQuery(
+  'markPostSent',
+  async (postId: string, ctx: QueryCtx) => {
+    return withTransactionCtx(ctx, async (txCtx) => {
+      return txCtx.db
+        .update($posts)
+        .set({ deliveryStatus: 'sent' })
+        .where(
+          and(
+            eq($posts.id, postId),
+            inArray($posts.deliveryStatus, [
+              'enqueued',
+              'pending',
+              'needs_verification',
+            ])
+          )
+        );
+    });
+  },
+  ['posts']
+);
+
 export const deletePost = createWriteQuery(
   'deleteChannelPost',
   async (postId: string, ctx: QueryCtx) => {

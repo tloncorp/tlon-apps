@@ -13,6 +13,7 @@ import {
   subscribeRequest,
 } from './requests';
 import { type RequestJsonOptions, unsubscribe } from './urbit';
+import { VENTER_AUTH_FAILURE_STATUSES } from './venter';
 
 const logger = createDevLogger('notesApi', false);
 
@@ -468,7 +469,7 @@ export class NotesV1PendingWriteError extends Error {
   }
 }
 
-const NOTES_AUTH_FAILURE_STATUSES = [401, 403] as const;
+const NOTES_AUTH_FAILURE_STATUSES = VENTER_AUTH_FAILURE_STATUSES;
 
 // --- response normalization ------------------------------------------------
 

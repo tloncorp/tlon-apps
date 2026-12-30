@@ -2389,7 +2389,7 @@
       address=[%ipv4 .0.0.0.0]
       :*  method=%'POST'
           url='/buckets/~/v1'
-          header-list=~
+          header-list=~[['content-type' 'application/json']]
           body=`(as-octs:mimes:html body)
       ==
   ==

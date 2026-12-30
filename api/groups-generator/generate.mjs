@@ -56,6 +56,8 @@ const watches = {
   updatesV2: ['/v2/groups', 'GroupResponseV2'],
   legacyUpdates: ['/groups/ui', 'LegacyUpdate'],
   gangUpdates: ['/gangs/updates', 'Gangs'],
+  venterRequest: ['/v1/request/{requestId}', 'GroupVenterResponse'],
+  venterResponses: ['/v1/responses/{ship}', 'GroupVenterResponse'],
 };
 const desk = {};
 for (const [key, [path]] of Object.entries(watches))
@@ -118,6 +120,7 @@ const descriptions = {
   app: 'Agent name.',
   channelHost: 'Channel host including the leading ~.',
   channelName: 'Channel name.',
+  requestId: 'Client- or server-minted Urbit @uv request identifier.',
 };
 function addRead(path, id, summary, schema) {
   const prefix = '/~/scry/groups' + group + '/';
@@ -248,6 +251,40 @@ for (const [registry, entries] of Object.entries({ groups, groupsUi, desk })) {
           ].join('/')
         ] = { post: operation };
         break;
+      }
+      case 'http': {
+        if (key === 'venterAction') {
+          operation = {
+            operationId: 'sendGroupVenterAction',
+            summary:
+              'Submit a group action over HTTP and wait for its typed answer',
+            requestBody: {
+              required: true,
+              content: content(ref('GroupVenterActionRequest')),
+            },
+            responses: success(ref('GroupVenterResponse')),
+          };
+          spec.paths[path] = { post: operation };
+          break;
+        }
+        if (key === 'venterRequest') {
+          const parameters = [...path.matchAll(/{(\w+)}/g)].map(([, name]) => ({
+            name,
+            in: 'path',
+            required: true,
+            description: descriptions[name],
+            schema: string,
+          }));
+          operation = {
+            operationId: 'getGroupVenterRequest',
+            summary: 'Poll the status or settled answer of a group action',
+            parameters,
+            responses: success(ref('GroupVenterResponse')),
+          };
+          spec.paths[path] = { get: operation };
+          break;
+        }
+        throw new Error('Unsupported Groups HTTP entry ' + key);
       }
       default:
         throw new Error('Unsupported Groups registry entry ' + key);

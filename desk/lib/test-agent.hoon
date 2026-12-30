@@ -431,6 +431,67 @@
     (i.exes i.caz)
   $(exes t.exes, caz t.caz)
 ::
+::  +ex-some: expect a card that passes the test, among any others
+::
+++  ex-some
+  |=  [what=tape caz=(list card) hit=$-(card ?)]
+  =/  m  (mare ,~)
+  ^-  form:m
+  |=  s=state
+  ?:  (lien caz hit)  &+[~ s]
+  |+[leaf+"no card: {what}" (turn caz brief)]
+::  +ex-none: expect no card to pass the test
+::
+++  ex-none
+  |=  [what=tape caz=(list card) hit=$-(card ?)]
+  =/  m  (mare ,~)
+  ^-  form:m
+  |=  s=state
+  ?.  (lien caz hit)  &+[~ s]
+  |+[leaf+"unwanted card: {what}" (turn caz brief)]
+::  +brief: a card without its payload, for failure messages
+::
+++  brief
+  |=  car=card
+  ^-  tank
+  ?:  ?=([%pass * %agent * %poke *] car)
+    >[p.car [ship name]:q.car %poke p.cage.task.q.car]<
+  ?:  ?=([%pass * %agent * %watch *] car)
+    >[p.car [ship name]:q.car %watch path.task.q.car]<
+  ?:  ?=([%pass * %agent * %leave *] car)
+    >[p.car [ship name]:q.car %leave]<
+  ?:  ?=([%pass * %arvo *] car)  >[p.car %arvo]<
+  ?:  ?=([%give %fact *] car)  >[%fact paths.p.car p.cage.p.car]<
+  ?:  ?=([%give %kick *] car)  >[%kick paths.p.car]<
+  leaf+"other"
+::
+++  is-poke
+  |=  [=wire =gill:gall =mark]
+  |=  car=card
+  ?&  ?=([%pass * %agent * %poke *] car)
+      =(wire p.car)
+      =(gill [ship name]:q.car)
+      =(mark p.cage.task.q.car)
+  ==
+::
+++  is-watch
+  |=  [=wire =gill:gall =path]
+  |=  car=card
+  ?&  ?=([%pass * %agent * %watch *] car)
+      =(wire p.car)
+      =(gill [ship name]:q.car)
+      =(path path.task.q.car)
+  ==
+::
+++  is-fact
+  |=  [=path =mark val=*]
+  |=  car=card
+  ?&  ?=([%give %fact *] car)
+      =(~[path] paths.p.car)
+      =(mark p.cage.p.car)
+      =(val q.q.cage.p.car)
+  ==
+::
 ++  ex-card
   |=  caw=card
   |=  cav=card

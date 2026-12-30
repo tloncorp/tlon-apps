@@ -1062,6 +1062,87 @@ test('syncChannelWithBackoff keeps polling across the markPostSent catch-up wind
   ).not.toContain(catchUpId);
 });
 
+test('markPostSent transitions provisional rows to sent without overwriting failed or sequenced posts', async () => {
+  const channelId = 'mark-post-sent-channel';
+  await db.insertChannels([{ id: channelId, type: 'chat' }]);
+
+  const now = Date.now();
+  const basePost = {
+    type: 'chat' as const,
+    channelId,
+    authorId: '~zod',
+    sentAt: now,
+    receivedAt: now,
+    sequenceNum: 0,
+    content: JSON.stringify([{ inline: ['hello'] }]),
+    syncedAt: now,
+  };
+
+  await db.insertChannelPosts({
+    posts: [
+      {
+        ...basePost,
+        id: 'post-enqueued',
+        sentAt: now,
+        deliveryStatus: 'enqueued',
+      },
+      {
+        ...basePost,
+        id: 'post-pending',
+        sentAt: now + 1,
+        deliveryStatus: 'pending',
+      },
+      {
+        ...basePost,
+        id: 'post-needs-verification',
+        sentAt: now + 2,
+        deliveryStatus: 'needs_verification',
+      },
+      {
+        ...basePost,
+        id: 'post-failed',
+        sentAt: now + 3,
+        deliveryStatus: 'failed',
+      },
+      {
+        ...basePost,
+        id: 'post-sequenced',
+        sentAt: now + 4,
+        sequenceNum: 7,
+        deliveryStatus: null,
+      },
+    ] as unknown as db.Post[],
+  });
+
+  await batchEffects('markPostSentTest', async (ctx) => {
+    for (const cacheId of [
+      'post-enqueued',
+      'post-pending',
+      'post-needs-verification',
+      'post-failed',
+      'post-sequenced',
+    ]) {
+      await handleChannelsUpdate({ type: 'markPostSent', cacheId }, ctx);
+    }
+  });
+
+  expect((await db.getPost({ postId: 'post-enqueued' }))?.deliveryStatus).toBe(
+    'sent'
+  );
+  expect((await db.getPost({ postId: 'post-pending' }))?.deliveryStatus).toBe(
+    'sent'
+  );
+  expect(
+    (await db.getPost({ postId: 'post-needs-verification' }))?.deliveryStatus
+  ).toBe('sent');
+  expect((await db.getPost({ postId: 'post-failed' }))?.deliveryStatus).toBe(
+    'failed'
+  );
+  expect(
+    (await db.getPost({ postId: 'post-sequenced' }))?.deliveryStatus
+  ).toBeNull();
+});
+
 test('syncs contacts', async () => {
   setScryOutputs([contactsData, contactBookData, suggestionsData]);
   await syncContacts();

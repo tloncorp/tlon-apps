@@ -177,6 +177,43 @@ export function wireSchemas() {
     type: 'object',
     additionalProperties: ref('GroupPreviewV7'),
   };
+  schemas.GroupVenterError = object({
+    type: {
+      type: 'string',
+      enum: [
+        'not-authorized',
+        'not-found',
+        'invalid-input',
+        'conflict',
+        'request-too-large',
+        'timeout',
+        'unknown',
+      ],
+    },
+    message: string,
+  });
+  schemas.GroupVenterBody = {
+    oneOf: [
+      object({ ok: { type: 'null' } }),
+      object({
+        pending: { type: 'string', enum: ['sending', 'acked', 'nacked'] },
+      }),
+      object({ error: ref('GroupVenterError') }),
+    ],
+  };
+  schemas.GroupVenterActionRequest = {
+    type: 'object',
+    properties: {
+      action: ref('GroupActionV5'),
+      requestId: string,
+    },
+    required: ['action'],
+    additionalProperties: false,
+  };
+  schemas.GroupVenterResponse = object({
+    id: string,
+    body: ref('GroupVenterBody'),
+  });
   return {
     schemas,
     payloads: pokes.properties,

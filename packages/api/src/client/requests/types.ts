@@ -9,6 +9,7 @@ import {
   DISCOVERY_CURSOR_MIN_GROUPS_VERSION,
   BOT_COMMANDS_MIN_GROUPS_VERSION,
   BOT_MODELS_MIN_GROUPS_VERSION,
+  VENTER_MIN_GROUPS_VERSION,
 } from '../../lib/deskVersion';
 
 // Shape only: `${number}` admits '1e0'. The registry check re-validates every
@@ -34,6 +35,7 @@ export const GUARDS = {
   deskKeepsDiscoveryCursor: { since: DISCOVERY_CURSOR_MIN_GROUPS_VERSION },
   deskSupportsBotCommands: { since: BOT_COMMANDS_MIN_GROUPS_VERSION },
   deskSupportsBotModels: { since: BOT_MODELS_MIN_GROUPS_VERSION },
+  deskSupportsVenter: { since: VENTER_MIN_GROUPS_VERSION },
 } as const satisfies Record<string, { since: DeskVersion }>;
 export type GuardName = keyof typeof GUARDS;
 
