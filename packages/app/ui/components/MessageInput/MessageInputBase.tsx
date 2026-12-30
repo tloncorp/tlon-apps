@@ -21,6 +21,8 @@ import { useAttachmentContext } from '../../contexts/attachment';
 import { useConversationScrollToBottomControl } from '../../contexts/scroll';
 import { MentionOption } from '../BareChatInput/useMentions';
 import {
+  type SlashCommandArgumentCandidate,
+  type SlashCommandArgumentCompletion,
   type SlashCommandManifest,
   type SlashCommandOption,
 } from '../BareChatInput/useSlashCommands';
@@ -121,8 +123,10 @@ export const MessageInputContainer = memo(
     mentionText,
     mentionOptions,
     slashCommandOptions = [],
+    slashCommandArgument,
     onSelectMention,
     onSelectSlashCommand,
+    onSelectSlashCommandArgument,
     onDismissMentions,
     onDismissSlashCommands,
     isEditing = false,
@@ -152,8 +156,13 @@ export const MessageInputContainer = memo(
     mentionText?: string;
     mentionOptions: MentionOption[];
     slashCommandOptions?: SlashCommandOption[];
+    // The argument being typed after a command's name, when it has any.
+    slashCommandArgument?: SlashCommandArgumentCompletion | null;
     onSelectMention: (option: MentionOption) => void;
     onSelectSlashCommand?: (option: SlashCommandOption) => void;
+    onSelectSlashCommandArgument?: (
+      candidate: SlashCommandArgumentCandidate
+    ) => void;
     onDismissMentions?: () => void;
     onDismissSlashCommands?: () => void;
     isEditing?: boolean;
@@ -258,7 +267,9 @@ export const MessageInputContainer = memo(
             inputBarHeight={measuredInputHeight}
             isSlashCommandModeActive={isSlashCommandModeActive}
             options={slashCommandOptions}
+            argument={slashCommandArgument}
             onSelectSlashCommand={onSelectSlashCommand}
+            onSelectArgument={onSelectSlashCommandArgument}
             onDismiss={onDismissSlashCommands}
             ref={slashCommandRef}
           />

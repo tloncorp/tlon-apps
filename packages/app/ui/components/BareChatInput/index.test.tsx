@@ -807,6 +807,114 @@ test.each(['ios', 'android'])(
   }
 );
 
+describe('slash command arguments', () => {
+  const slashCommandManifest = {
+    agent: 'harness' as const,
+    commands: [
+      { command: '/status' as const, title: 'Status', priority: 1 },
+      {
+        command: '/model' as const,
+        title: 'Model',
+        priority: 2,
+        args: [
+          {
+            type: {
+              fork: [
+                { tell: 'list' },
+                {
+                  cmd: [
+                    {
+                      name: 'default',
+                      description: 'Follow the default model',
+                      args: [
+                        {
+                          type: { tell: 'all' },
+                          help: 'every conversation',
+                          optional: true,
+                        },
+                      ],
+                    },
+                  ],
+                },
+                'word' as const,
+              ],
+            },
+            help: 'model or provider/model',
+            optional: true,
+          },
+        ],
+      },
+    ],
+  };
+
+  const argumentValues = () =>
+    container().props.slashCommandArgument?.candidates.map(
+      (candidate: { value: string }) => candidate.value
+    );
+
+  test('picking a command offers its first argument, and so on', async () => {
+    mocks.platform = 'ios';
+    await mount({ slashCommandManifest });
+    act(() => input().props.onChangeText('/mo'));
+    act(() =>
+      container().props.onSelectSlashCommand(slashCommandManifest.commands[1])
+    );
+    expect(inputText()).toBe('/model ');
+    expect(container().props.isSlashCommandModeActive).toBe(true);
+    expect(container().props.slashCommandArgument.help).toBe(
+      'model or provider/model'
+    );
+    expect(argumentValues()).toEqual(['list', 'default']);
+
+    act(() => input().props.onChangeText('/model d'));
+    expect(argumentValues()).toEqual(['default']);
+    act(() =>
+      container().props.onSelectSlashCommandArgument(
+        container().props.slashCommandArgument.candidates[0]
+      )
+    );
+    expect(inputText()).toBe('/model default ');
+    expect(argumentValues()).toEqual(['all']);
+    act(() => frames.splice(0).forEach((callback) => callback(0)));
+    expect(mocks.input.setSelection).toHaveBeenLastCalledWith(15, 15);
+
+    act(() =>
+      container().props.onSelectSlashCommandArgument(
+        container().props.slashCommandArgument.candidates[0]
+      )
+    );
+    expect(inputText()).toBe('/model default all');
+    expect(container().props.isSlashCommandModeActive).toBe(true);
+    act(() => input().props.onChangeText('/model default all '));
+    expect(container().props.isSlashCommandModeActive).toBe(false);
+  });
+
+  test('a command without arguments closes the popup as before', async () => {
+    mocks.platform = 'ios';
+    await mount({ slashCommandManifest });
+    act(() => input().props.onChangeText('/sta'));
+    act(() =>
+      container().props.onSelectSlashCommand(slashCommandManifest.commands[0])
+    );
+    expect(inputText()).toBe('/status ');
+    expect(container().props.isSlashCommandModeActive).toBe(false);
+    expect(container().props.slashCommandArgument).toBeNull();
+  });
+
+  test('Escape keeps the arguments closed until the slash is gone', async () => {
+    mocks.platform = 'ios';
+    await mount({ slashCommandManifest });
+    act(() => input().props.onChangeText('/model '));
+    expect(argumentValues()).toEqual(['list', 'default']);
+    act(() => container().props.onDismissSlashCommands());
+    act(() => input().props.onChangeText('/model l'));
+    expect(container().props.isSlashCommandModeActive).toBe(false);
+    act(() => input().props.onChangeText(''));
+    act(() => input().props.onChangeText('/model '));
+    expect(argumentValues()).toEqual(['list', 'default']);
+  });
+});
+
 const channelLinkAttachment = {
   type: 'reference',
   path: '/1/chan/chat/~zod/test',

@@ -1,10 +1,19 @@
-import type {
-  SlashCommandManifest,
-  SlashCommandOption,
+import {
+  type SlashCommandArgumentCandidate,
+  type SlashCommandArgumentCompletion,
+  type SlashCommandManifest,
+  type SlashCommandOption,
+  applySlashCommandArgument,
+  completeSlashCommandArgument,
 } from '@tloncorp/shared/domain';
 import { useCallback, useMemo, useState } from 'react';
 
-export type { SlashCommandManifest, SlashCommandOption };
+export type {
+  SlashCommandArgumentCandidate,
+  SlashCommandArgumentCompletion,
+  SlashCommandManifest,
+  SlashCommandOption,
+};
 
 export interface SlashCommandState {
   isActive: boolean;
@@ -15,6 +24,9 @@ export interface SlashCommandSelection {
   text: string;
   delta: number;
   cursorPosition: number;
+  // Where the replaced text ended in the old text: what lay after it moved
+  // by `delta`.
+  replacedEnd: number;
 }
 
 // Commands trigger only at message start (index 0). The leading token runs from
@@ -129,6 +141,7 @@ export function applySlashCommandSelection(
     text: newText,
     delta: newText.length - text.length,
     cursorPosition,
+    replacedEnd: tokenLength,
   };
 }
 
@@ -154,31 +167,61 @@ export function getActiveCommandLength(
 
 const EMPTY_COMMANDS: SlashCommandOption[] = [];
 
+interface SlashCommandInput {
+  text: string;
+  cursorPosition?: number;
+}
+
 export function useSlashCommands({
   manifest,
 }: {
   manifest?: SlashCommandManifest | null;
 }) {
   const commands = manifest?.commands ?? EMPTY_COMMANDS;
-  const [isSlashCommandModeActive, setIsSlashCommandModeActive] =
-    useState(false);
-  const [slashCommandQuery, setSlashCommandQuery] = useState('');
+  // The text and cursor the popup follows; null while it is closed.
+  const [input, setInput] = useState<SlashCommandInput | null>(null);
   // Keep the popup closed after Escape until the leading slash is removed.
   const [wasDismissedByEscape, setWasDismissedByEscape] = useState(false);
 
-  const rankedSlashCommands = useMemo(
+  const nameState = useMemo(
     () =>
-      isSlashCommandModeActive
-        ? rankSlashCommands(commands, slashCommandQuery)
-        : [],
-    [isSlashCommandModeActive, commands, slashCommandQuery]
+      input ? computeSlashCommandState(input.text, input.cursorPosition) : null,
+    [input]
   );
 
-  const hasSlashCommandCandidates = rankedSlashCommands.length > 0;
+  // Past a command's name, its declared arguments, if it has any.
+  const argumentCompletion = useMemo(
+    () =>
+      input && !nameState?.isActive
+        ? completeSlashCommandArgument(
+            input.text,
+            input.cursorPosition ?? input.text.length,
+            commands
+          )
+        : null,
+    [input, nameState, commands]
+  );
+
+  const isNameModeActive = nameState?.isActive ?? false;
+  const isSlashCommandModeActive =
+    isNameModeActive || argumentCompletion !== null;
+  const slashCommandQuery = isNameModeActive ? (nameState?.query ?? '') : '';
+
+  const rankedSlashCommands = useMemo(
+    () =>
+      isNameModeActive ? rankSlashCommands(commands, slashCommandQuery) : [],
+    [isNameModeActive, commands, slashCommandQuery]
+  );
+
+  const hasSlashCommandCandidates =
+    rankedSlashCommands.length > 0 ||
+    (argumentCompletion?.candidates.length ?? 0) > 0;
+  // An argument with nothing to pick still shows its help.
+  const isSlashCommandPopupVisible =
+    hasSlashCommandCandidates || !!argumentCompletion?.help;
 
   const resetSlashCommandMode = useCallback(() => {
-    setIsSlashCommandModeActive(false);
-    setSlashCommandQuery('');
+    setInput(null);
     setWasDismissedByEscape(false);
   }, []);
 
@@ -187,34 +230,60 @@ export function useSlashCommands({
       // Escape suppression clears the moment the leading slash is gone.
       if (text[0] !== '/') {
         setWasDismissedByEscape(false);
-        setIsSlashCommandModeActive(false);
-        setSlashCommandQuery('');
+        setInput(null);
         return;
       }
 
       if (wasDismissedByEscape) {
-        setIsSlashCommandModeActive(false);
+        setInput(null);
         return;
       }
 
-      const state = computeSlashCommandState(text, cursorPosition);
-      setIsSlashCommandModeActive(state.isActive);
-      setSlashCommandQuery(state.query);
+      setInput({ text, cursorPosition });
     },
     [wasDismissedByEscape]
   );
 
+  // The popup follows the selection, so a command's first argument is
+  // offered as soon as its name is picked.
   const handleSelectSlashCommand = useCallback(
     (option: SlashCommandOption, text: string): SlashCommandSelection => {
       const selection = applySlashCommandSelection(text, option);
-      resetSlashCommandMode();
+      setInput({
+        text: selection.text,
+        cursorPosition: selection.cursorPosition,
+      });
+      setWasDismissedByEscape(false);
       return selection;
     },
-    [resetSlashCommandMode]
+    []
+  );
+
+  const handleSelectSlashCommandArgument = useCallback(
+    (
+      candidate: SlashCommandArgumentCandidate,
+      text: string
+    ): SlashCommandSelection | null => {
+      if (!argumentCompletion) {
+        return null;
+      }
+      const selection = applySlashCommandArgument(
+        text,
+        argumentCompletion,
+        candidate
+      );
+      setInput({
+        text: selection.text,
+        cursorPosition: selection.cursorPosition,
+      });
+      setWasDismissedByEscape(false);
+      return { ...selection, replacedEnd: argumentCompletion.end };
+    },
+    [argumentCompletion]
   );
 
   const handleSlashCommandEscape = useCallback(() => {
-    setIsSlashCommandModeActive(false);
+    setInput(null);
     setWasDismissedByEscape(true);
   }, []);
 
@@ -222,9 +291,12 @@ export function useSlashCommands({
     isSlashCommandModeActive,
     slashCommandQuery,
     rankedSlashCommands,
+    argumentCompletion,
     hasSlashCommandCandidates,
+    isSlashCommandPopupVisible,
     handleSlashCommandInput,
     handleSelectSlashCommand,
+    handleSelectSlashCommandArgument,
     handleSlashCommandEscape,
     resetSlashCommandMode,
   };

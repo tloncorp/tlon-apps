@@ -95,7 +95,9 @@ import {
   useMentions,
 } from './useMentions';
 import {
+  type SlashCommandArgumentCandidate,
   type SlashCommandOption,
+  type SlashCommandSelection,
   getActiveCommandLength,
   useSlashCommands,
 } from './useSlashCommands';
@@ -465,9 +467,12 @@ function BareChatInput(
   const {
     isSlashCommandModeActive,
     rankedSlashCommands,
+    argumentCompletion,
     hasSlashCommandCandidates,
+    isSlashCommandPopupVisible,
     handleSlashCommandInput,
     handleSelectSlashCommand,
+    handleSelectSlashCommandArgument,
     handleSlashCommandEscape,
     resetSlashCommandMode,
   } = useSlashCommands({ manifest: slashCommandManifest });
@@ -832,24 +837,26 @@ function BareChatInput(
     [handleSelectMention, controlledText, getWebSelectionStart]
   );
 
-  const onSlashCommandSelect = useCallback(
-    (option: SlashCommandOption) => {
-      const selection = handleSelectSlashCommand(option, controlledText);
+  const applySlashCommandEdit = useCallback(
+    (selection: SlashCommandSelection) => {
       textEditVersion.current += 1;
       const newText = selection.text;
 
-      // The command token sits at index 0 and contains no whitespace, so every
-      // mention starts after it — shift them all by the length delta. The
-      // slice-validity filter is a safety net against any drift.
+      // Mentions after the replaced text move with it. The slice-validity
+      // filter is a safety net against any drift.
       const updatedMentions =
         selection.delta === 0
           ? mentions
           : mentions
-              .map((mention) => ({
-                ...mention,
-                start: mention.start + selection.delta,
-                end: mention.end + selection.delta,
-              }))
+              .map((mention) =>
+                mention.start >= selection.replacedEnd
+                  ? {
+                      ...mention,
+                      start: mention.start + selection.delta,
+                      end: mention.end + selection.delta,
+                    }
+                  : mention
+              )
               .filter(
                 (mention) =>
                   mention.start >= 0 &&
@@ -875,7 +882,29 @@ function BareChatInput(
         });
       }
     },
-    [handleSelectSlashCommand, controlledText, mentions, setMentions]
+    [mentions, setMentions]
+  );
+
+  const onSlashCommandSelect = useCallback(
+    (option: SlashCommandOption) => {
+      applySlashCommandEdit(handleSelectSlashCommand(option, controlledText));
+    },
+    [applySlashCommandEdit, handleSelectSlashCommand, controlledText]
+  );
+
+  const onSlashCommandArgumentSelect = useCallback(
+    (candidate: SlashCommandArgumentCandidate) => {
+      const selection = handleSelectSlashCommandArgument(
+        candidate,
+        controlledText
+      );
+      if (selection) {
+        // Unlike a command name, an argument can sit before other text.
+        if (isWeb) pendingMentionCaret.current = selection.cursorPosition;
+        applySlashCommandEdit(selection);
+      }
+    },
+    [applySlashCommandEdit, handleSelectSlashCommandArgument, controlledText]
   );
 
   const sendMessage = useCallback(
@@ -1603,8 +1632,19 @@ function BareChatInput(
         }
       }
 
+      if (
+        keyEvent.key === 'Tab' &&
+        !keyEvent.shiftKey &&
+        isSlashCommandModeActive &&
+        hasSlashCommandCandidates
+      ) {
+        e.preventDefault();
+        slashCommandRef.current?.handleSlashCommandKey('Enter');
+        return;
+      }
+
       if (keyEvent.key === 'Escape') {
-        if (isSlashCommandModeActive && hasSlashCommandCandidates) {
+        if (isSlashCommandModeActive && isSlashCommandPopupVisible) {
           e.preventDefault();
           handleSlashCommandEscape();
           return;
@@ -1640,6 +1680,7 @@ function BareChatInput(
       hasMentionCandidates,
       waitingForMentionCandidates,
       hasSlashCommandCandidates,
+      isSlashCommandPopupVisible,
       editingPost,
       disableSend,
       handleEdit,
@@ -1662,10 +1703,12 @@ function BareChatInput(
       mentionText={mentionSearchText}
       mentionOptions={validOptions}
       slashCommandOptions={rankedSlashCommands}
+      slashCommandArgument={argumentCompletion}
       mentionRef={mentionRef}
       slashCommandRef={slashCommandRef}
       onSelectMention={onMentionSelect}
       onSelectSlashCommand={onSlashCommandSelect}
+      onSelectSlashCommandArgument={onSlashCommandArgumentSelect}
       onDismissMentions={handleMentionSoftDismiss}
       onDismissSlashCommands={handleSlashCommandEscape}
       showAttachmentButton={showAttachmentButton}
