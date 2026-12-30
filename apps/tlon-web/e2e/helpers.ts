@@ -1953,8 +1953,7 @@ export async function removeReaction(page: Page, emoji: string = '👍') {
 export async function quoteReply(
   page: Page,
   originalMessage: string,
-  replyText: string,
-  isDM = false
+  replyText: string
 ) {
   // Ensure session is stable before quote reply
   await waitForSessionStability(page);
@@ -1962,29 +1961,18 @@ export async function quoteReply(
   await longPressMessage(page, originalMessage);
   await page.getByText('Quote', { exact: true }).click();
 
-  // In DM context, there's no "Chat Post" text, just quoted content in input
-  if (!isDM) {
-    // The composer sits below the message list, so its quote preview is the
-    // last match on screen. Anchoring to it rather than to the whole page
-    // matters once the channel already holds a quote reply: that earlier reply
-    // renders its own "Chat Post" reference in the feed, which used to make
-    // these two locators resolve to several elements and fail strict mode.
-    await expect(page.getByText('Chat Post').last()).toBeVisible();
-    await expect(page.getByText(originalMessage).last()).toBeVisible(); // Quote shows original
-  }
+  // The composer sits below the message list, so its quote preview is the
+  // last match on screen. Anchoring to it rather than to the whole page
+  // matters once the channel already holds a quote reply: that earlier reply
+  // renders its own "Chat Post" reference in the feed, which used to make
+  // these two locators resolve to several elements and fail strict mode.
+  await expect(page.getByText('Chat Post').last()).toBeVisible();
+  await expect(page.getByText(originalMessage).last()).toBeVisible(); // Quote shows original
 
   const messageInput = page.getByTestId('MessageInput');
   await expect(messageInput).toBeFocused();
 
-  if (isDM) {
-    // In DMs, the quote is already inserted as "> originalMessage"
-    // We need to append our reply text to the existing quoted content
-    const currentValue = await messageInput.inputValue();
-    await messageInput.fill(currentValue + '\n' + replyText);
-  } else {
-    // In group channels, we can just fill the reply text
-    await messageInput.fill(replyText);
-  }
+  await messageInput.fill(replyText);
 
   await page.getByTestId('MessageInputSendButton').click();
 
@@ -1999,31 +1987,19 @@ export async function quoteReply(
 export async function threadQuoteReply(
   page: Page,
   originalMessage: string,
-  replyText: string,
-  isDM = false
+  replyText: string
 ) {
   await longPressMessage(page, originalMessage);
   await page.getByText('Quote', { exact: true }).click();
 
-  // In DM threads, there's no "Chat Post" text, just quoted content in reply input
-  if (!isDM) {
-    await expect(page.getByText('Chat Post')).toBeVisible();
-    await expect(page.getByText(originalMessage).nth(1)).toBeVisible(); // Quote shows original
-  }
+  await expect(page.getByText('Chat Post')).toBeVisible();
+  await expect(page.getByText(originalMessage).nth(1)).toBeVisible(); // Quote shows original
 
   // Use thread-specific reply input
   const replyInput = page.getByPlaceholder('Reply');
   await expect(replyInput).toBeFocused();
 
-  if (isDM) {
-    // In DM threads, the quote is already inserted as "> originalMessage"
-    // We need to append our reply text to the existing quoted content
-    const currentValue = await replyInput.inputValue();
-    await replyInput.fill(currentValue + '\n' + replyText);
-  } else {
-    // In group channels, we can just fill the reply text
-    await replyInput.fill(replyText);
-  }
+  await replyInput.fill(replyText);
 
   await page
     .locator('#reply-container')

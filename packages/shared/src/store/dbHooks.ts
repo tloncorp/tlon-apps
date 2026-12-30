@@ -928,11 +928,13 @@ export const usePostReference = ({
   channelId,
   postId,
   replyId,
+  authorId,
   enabled = true,
 }: {
   channelId: string;
   postId: string;
   replyId?: string;
+  authorId?: string;
   enabled?: boolean;
 }) => {
   const isGroupChannel = api.isGroupChannelId(channelId);
@@ -972,7 +974,7 @@ export const usePostReference = ({
       }
       let post = await db.getPostWithRelations({ id });
       if (!post) {
-        await syncPostReference({ postId, channelId, replyId });
+        await syncPostReference({ postId, channelId, replyId, authorId });
         post = await db.getPostWithRelations({ id });
       }
       return post?.channelId === channelId ? post : null;

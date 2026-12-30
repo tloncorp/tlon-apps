@@ -2,6 +2,7 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
+import { isChatChannel } from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
 import { useCallback } from 'react';
 
@@ -28,7 +29,7 @@ export const useChannelNavigation = ({ channelId }: { channelId: string }) => {
 
   const navigateToRef = useCallback(
     async (channel: db.Channel, post: db.Post) => {
-      if (channel.type === 'chat') {
+      if (isChatChannel(channel)) {
         // Chat thread reply: navigate to the parent thread with this reply
         // selected, instead of the main channel (where the reply is not
         // visible as a top-level post).
@@ -38,6 +39,8 @@ export const useChannelNavigation = ({ channelId }: { channelId: string }) => {
             // channels (the scope of this fix), authorId is not used in the
             // API path, so falling back to the reply's authorId is safe —
             // PostScreen.syncThreadPosts will fetch the parent from the API.
+            // A DM reply is only cited from its own thread, so its parent is
+            // already local.
             const parentPost = await db.getPost({ postId: post.parentId });
             const parentAuthorId = parentPost?.authorId ?? post.authorId;
             navigateToPost(

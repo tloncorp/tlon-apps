@@ -42,9 +42,9 @@ export function PostContentRenderer({
     if (!post.content || post.content == 'null') {
       return [];
     }
-    const content = convertContent(post.content, post.blob);
+    const content = convertContent(post.content, post.blob, post.channelId);
     return content;
-  }, [post.content, post.blob]);
+  }, [post.content, post.blob, post.channelId]);
 
   return (
     <BlockRendererProvider>

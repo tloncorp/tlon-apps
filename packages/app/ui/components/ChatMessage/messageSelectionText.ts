@@ -12,12 +12,15 @@ const config = {
 };
 
 export function messageSelectionText(
-  post: Pick<db.Post, 'content' | 'blob' | 'textContent' | 'isDeleted'>
+  post: Pick<
+    db.Post,
+    'channelId' | 'content' | 'blob' | 'textContent' | 'isDeleted'
+  >
 ): string {
   if (post.isDeleted) return '';
 
   try {
-    return convertContent(post.content, post.blob)
+    return convertContent(post.content, post.blob, post.channelId)
       .map((block) => {
         switch (block.type) {
           case 'paragraph':

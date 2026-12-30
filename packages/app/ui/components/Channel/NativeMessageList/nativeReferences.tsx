@@ -1,3 +1,4 @@
+import { isGroupChannelId } from '@tloncorp/api';
 import * as db from '@tloncorp/shared/db';
 import { noteSnippetContent } from '@tloncorp/shared/logic';
 import {
@@ -157,15 +158,18 @@ function PostResolver({
     channelId: reference.channelId,
     postId: reference.postId,
     replyId: reference.replyId,
+    authorId: reference.authorId,
   });
   const post = data ?? null;
-  // PostReferenceLoader's press: the post when the user is in its group,
+  // PostReferenceLoader's press: the post when the user is in its group or DM,
   // else the group.
   const { data: channel } = useChannelPreview({ id: reference.channelId });
   const { data: group } = useGroupPreview(channel?.groupId ?? '');
   const { onPressRef, onPressGroupRef } = useNavigation();
   useRegisterPress(refKey, registerPress, () => {
-    if (channel && post && group && group.currentUserIsMember) {
+    const canOpenPost =
+      !!group?.currentUserIsMember || !isGroupChannelId(reference.channelId);
+    if (channel && post && canOpenPost) {
       onPressRef?.(channel, post);
     } else if (group) {
       onPressGroupRef?.(group);

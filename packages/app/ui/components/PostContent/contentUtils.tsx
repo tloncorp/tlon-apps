@@ -5,15 +5,15 @@ import { useContext, useMemo } from 'react';
 import { createStyledContext } from 'tamagui';
 
 export function usePostContent(post: Post): BlockData[] {
-  const { content, blob } = post;
+  const { content, blob, channelId } = post;
   return useMemo(() => {
     try {
-      return convertContent(content, blob);
+      return convertContent(content, blob, channelId);
     } catch (e) {
       console.error('Failed to convert post content:', e);
       return [];
     }
-  }, [content, blob]);
+  }, [content, blob, channelId]);
 }
 
 export function usePostLastEditContent(post: Post): BlockData[] {
