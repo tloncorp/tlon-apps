@@ -171,6 +171,7 @@ test('createGroup converts group and channel images and colors to metadata', asy
       coverImage: 'https://example.com/cover.png',
       channels: [channel],
     },
+    placeHolderTitle: 'Zod',
   });
 
   expect(body.meta).toEqual({
