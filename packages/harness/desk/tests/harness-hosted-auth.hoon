@@ -5,7 +5,7 @@
 ++  test-hosting-gets-the-private-workspace-greeting
   =/  body  (need (get:j capabilities:hosted 'body'))
   =/  greeting  (string:j body 'homeWorkspaceWelcome')
-  (expect !>(=(`0 (find "Welcome! This is your private workspace with me" (trip greeting)))))
+  (expect !>(=(`0 (find "Welcome! This is your private workspace with me, Sato." (trip greeting)))))
 ++  now  ~2026.9.17
 ++  args
   |=(provider=@t (pairs:enjs:format ~[['provider' %s provider] ['requestId' %s 'test-login']]))
