@@ -121,17 +121,26 @@ test.each(['kick', 'reset'] as const)(
   }
 );
 
-test.each(['kick', 'reset'] as const)(
-  'after a %s, the landing fails when the replacement is refused',
-  async (how) => {
-    const client = setup();
-    const { onQuit, end } = await watch(client);
-    end(how);
-    const landed = onQuit.mock.calls[0][0] as Promise<void>;
-    replacementPut.resolve(new Response(null, { status: 500 }));
-    expect(await stateOf(landed)).toBe('failed');
-  }
-);
+test('after a kick, the landing fails when the replacement is refused', async () => {
+  const client = setup();
+  const { onQuit, end } = await watch(client);
+  end('kick');
+  const landed = onQuit.mock.calls[0][0] as Promise<void>;
+  replacementPut.resolve(new Response(null, { status: 500 }));
+  expect(await stateOf(landed)).toBe('failed');
+});
+
+test('after a reset, a failed replacement stays pending while retrying and fails on close', async () => {
+  const client = setup();
+  const { onQuit, end } = await watch(client);
+  end('reset');
+  const landed = onQuit.mock.calls[0][0] as Promise<void>;
+  replacementPut.resolve(new Response(null, { status: 500 }));
+  expect(await stateOf(landed)).toBe('pending');
+
+  await client.delete();
+  expect(await stateOf(landed)).toBe('failed');
+});
 
 test('an ignored landing that fails is not an unhandled rejection', async () => {
   const unhandled = vi.fn();

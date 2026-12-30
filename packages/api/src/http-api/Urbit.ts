@@ -71,6 +71,26 @@ function replacementLanding() {
   return { promise, resolve, reject };
 }
 
+type PendingReplay = {
+  landing: ReturnType<typeof replacementLanding>;
+  resolve: (id: number) => void;
+  reject: (error: unknown) => void;
+  promise: Promise<number>;
+};
+
+function createPendingReplay(
+  landing: ReturnType<typeof replacementLanding>
+): PendingReplay {
+  let resolve!: (id: number) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<number>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  promise.catch(() => {});
+  return { landing, resolve, reject, promise };
+}
+
 export class SpinAbortedError extends Error {
   constructor(message: string) {
     super(message);
@@ -167,6 +187,15 @@ export class Urbit {
     SubscriptionRequestInterface,
     Promise<number>
   >();
+
+  /**
+   * Subscriptions from a +seamlessReset whose replay PUT failed and is waiting
+   * on a backoff timer. Tracked here (only while not in outstandingSubscriptions)
+   * so a later +seamlessReset carries them onto the new channel instead of
+   * dropping them, and +reset/+delete cancels them cleanly.
+   */
+  private pendingReplays: Map<SubscriptionRequestInterface, PendingReplay> =
+    new Map();
 
   /**
    * Identity of the ship we're connected to
@@ -659,6 +688,159 @@ export class Urbit {
     });
   }
 
+  private clearPendingReplays(error: unknown) {
+    const pending = [...this.pendingReplays.values()];
+    this.pendingReplays = new Map();
+    pending.forEach((entry) => {
+      entry.landing.reject(error);
+      entry.reject(error);
+    });
+  }
+
+  private replayBatchWithRetry(
+    initialBatch: [SubscriptionRequestInterface, PendingReplay][],
+    channelSignal: AbortSignal
+  ) {
+    let batch = initialBatch;
+    let attempt = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cancelTimer = () => clearTimeout(timer);
+    channelSignal.addEventListener('abort', cancelTimer, { once: true });
+
+    const chainToReplay = (
+      pending: PendingReplay,
+      entry: SubscriptionRequestInterface,
+      replay: Promise<number>
+    ) => {
+      replay.then(
+        (id) => {
+          pending.landing.resolve(this.closer(id, entry.event));
+          pending.resolve(id);
+        },
+        (error) => {
+          pending.landing.reject(error);
+          pending.reject(error);
+        }
+      );
+    };
+
+    const run = () => {
+      if (channelSignal.aborted || batch.length === 0) return;
+      batch.forEach(([sub]) => this.pendingReplays.delete(sub));
+
+      if (this.lastEventId === 0) {
+        this.emit('status-update', { status: 'opening' });
+      }
+
+      const entries = batch.map(([sub, pending]) => {
+        const { app, path, ship, resubOnQuit, err, event, quit } = {
+          err: () => {},
+          event: () => {},
+          quit: () => {},
+          resubOnQuit: true,
+          ...sub,
+          ship: desig(sub.ship ?? this.nodeId ?? ''),
+        };
+        const message: Message = {
+          id: this.getEventId(),
+          action: 'subscribe',
+          ship,
+          app,
+          path,
+        };
+        const entry: SubscriptionRequestInterface = {
+          app,
+          path,
+          resubOnQuit,
+          err,
+          event,
+          quit,
+        };
+        this.outstandingSubscriptions.set(message.id, entry);
+        this.emit('subscription', {
+          id: message.id,
+          app,
+          path,
+          status: 'open',
+        });
+        return { sub, pending, message, entry };
+      });
+
+      this.sendJSONtoChannel(...entries.map((e) => e.message)).then(
+        () => {
+          channelSignal.removeEventListener('abort', cancelTimer);
+          entries.forEach(({ pending, message, entry }) => {
+            const replay = this.replayedSubscriptions.get(entry);
+            if (replay) {
+              this.replayedSubscriptions.delete(entry);
+              chainToReplay(pending, entry, replay);
+              return;
+            }
+            pending.landing.resolve(this.closer(message.id, entry.event));
+            pending.resolve(message.id);
+          });
+        },
+        (error) => {
+          const toRetry: [SubscriptionRequestInterface, PendingReplay][] = [];
+          entries.forEach(({ sub, pending, message, entry }) => {
+            const replay = this.replayedSubscriptions.get(entry);
+            if (replay) {
+              this.replayedSubscriptions.delete(entry);
+              chainToReplay(pending, entry, replay);
+              return;
+            }
+            const stillActive =
+              this.outstandingSubscriptions.get(message.id) === entry;
+            if (stillActive) {
+              this.outstandingSubscriptions.delete(message.id);
+              this.emit('subscription', { id: message.id, status: 'close' });
+            }
+            if (channelSignal.aborted || !stillActive) {
+              pending.landing.reject(error);
+              pending.reject(error);
+              return;
+            }
+            toRetry.push([sub, pending]);
+          });
+
+          if (toRetry.length === 0) {
+            channelSignal.removeEventListener('abort', cancelTimer);
+            return;
+          }
+
+          batch = toRetry;
+          attempt += 1;
+          batch.forEach(([sub, pending]) =>
+            this.pendingReplays.set(sub, pending)
+          );
+
+          const context: Record<string, unknown> = {
+            message: error instanceof Error ? error.message : String(error),
+          };
+          if (error instanceof ChannelPutError) {
+            context.requestStatus = error.status;
+          }
+          this.emit('error', {
+            time: Date.now(),
+            msg: JSON.stringify(error),
+            error,
+          });
+          // Once the event stream is initialized (e.g. opened by a concurrent
+          // request), it owns status-update transitions; a replay PUT retrying
+          // must not downgrade a live stream to `reconnecting`.
+          if (!this.sseClientInitialized) {
+            this.emit('status-update', { status: 'reconnecting', context });
+          }
+
+          const retryDelay = Math.min(5000, Math.pow(2, attempt - 1) * 750);
+          timer = setTimeout(run, retryDelay);
+        }
+      );
+    };
+
+    run();
+  }
+
   /**
    * Reset airlock, abandoning current subscriptions and wiping state
    *
@@ -685,8 +867,11 @@ export class Urbit {
     // the old channel url and would otherwise retry it forever. PUTs still in
     // flight are left alone; they fail or succeed on their own and their
     // callers handle the rotation
+    const carriedReplays = [...this.pendingReplays.entries()];
+    this.pendingReplays = new Map();
     this.sseAbort.abort();
     this.sseAbort = new AbortController();
+    const channelSignal = this.sseAbort.signal;
     this.openingPut = undefined;
     this.uid = `${Math.floor(Date.now() / 1000)}-${hexString(6)}`;
     this.emit('seamless-reset', { uid: this.uid });
@@ -697,6 +882,11 @@ export class Urbit {
     this.lastAcknowledgedEventId = -1;
     const oldSubs = [...this.outstandingSubscriptions.entries()];
     this.outstandingSubscriptions = new Map();
+
+    const batch: [SubscriptionRequestInterface, PendingReplay][] = [
+      ...carriedReplays,
+    ];
+
     oldSubs.forEach(([id, sub]) => {
       const landing = sub.resubOnQuit ? replacementLanding() : null;
       sub.quit?.(
@@ -712,15 +902,15 @@ export class Urbit {
       });
 
       if (landing) {
-        const replay = this.subscribe(sub);
-        replay.then(
-          (id) => landing.resolve(this.closer(id, sub.event)),
-          landing.reject
-        );
-        replay.catch(() => {});
-        this.replayedSubscriptions.set(sub, replay);
+        const pending = createPendingReplay(landing);
+        this.replayedSubscriptions.set(sub, pending.promise);
+        batch.push([sub, pending]);
       }
     });
+
+    if (batch.length > 0) {
+      this.replayBatchWithRetry(batch, channelSignal);
+    }
 
     this.outstandingPokes.forEach((poke) => {
       poke.onError?.(new ReapError('Channel was reaped'));
@@ -1185,6 +1375,7 @@ export class Urbit {
    * Deletes the connection to a channel.
    */
   async delete() {
+    this.clearPendingReplays(new ReapError('Channel closed'));
     this.channelAbort.abort();
     this.channelAbort = new AbortController();
     this.sseAbort.abort();
