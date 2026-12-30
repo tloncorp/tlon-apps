@@ -1,3 +1,4 @@
+import { valid } from '@urbit/aura';
 import type { Link as MarkdownLink, Nodes, Parent } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { toMarkdown } from 'mdast-util-to-markdown';
@@ -24,6 +25,7 @@ import {
   pathToCite,
 } from '../urbit';
 import { A2UI } from './a2ui';
+import { isCanonicalPostId } from './apiUtils';
 import {
   PostBlobDataEntryBrowserWalletSchema,
   PostBlobDataEntryBrowserSessionSchema,
@@ -795,7 +797,7 @@ export type PostClientMetadata = z.infer<typeof PostClientMetadataSchema>;
 
 const QUOTE_METADATA_KEY = 'tlon.quote';
 
-const canonicalPostIdSchema = z.string().regex(/^\d{1,3}(\.\d{3})*$/);
+const canonicalPostIdSchema = z.string().refine(isCanonicalPostId);
 
 /**
  * The DM post a leading blockquote quotes. It omits the channel, since each
@@ -803,7 +805,7 @@ const canonicalPostIdSchema = z.string().regex(/^\d{1,3}(\.\d{3})*$/);
  */
 export const PostQuoteMetadataSchema = z.object({
   version: z.literal(1),
-  authorId: z.string().regex(/^~[a-z-]+$/),
+  authorId: z.string().refine((id) => valid('p', id)),
   postId: canonicalPostIdSchema,
   /** Set when the quoted post is a thread reply; postId is then its parent. */
   replyId: canonicalPostIdSchema.optional(),

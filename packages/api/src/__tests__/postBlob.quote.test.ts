@@ -94,6 +94,7 @@ describe('DM quotes', () => {
     { version: 2 },
     { postId: '../../1' },
     { authorId: 'zod/writs' },
+    { authorId: '~notaship' },
     { replyId: 'x' },
   ])('keep the text of an unreadable entry in line: %o', (override) => {
     const { story, blob } = send(quoteOf('one'), quoteOf('two'));
