@@ -28,8 +28,8 @@
 ::            pokes cross-ship. explicit and ship-class-agnostic; an empty
 ::            set means only local pokes are accepted.
 ::
-+$  state-8
-  $:  %8
++$  state-9
+  $:  %9
       owner=(unit ship)
       bots=(set ship)
       lens=state:v1:sl
@@ -39,12 +39,24 @@
       commands=state:v1:sc
       models=state:v1:sm
   ==
-::  Persisted shapes used only by +on-load migrations. state-7 is the shape
-::  before the models module, state-6 the shape before the commands
-::  mirror, state-4 the shape before the prompt-file projection;
-::  gateway-1 has the notification latch and interaction timestamp, and
-::  gateway-0 omits them.
+::  Persisted shapes used only by +on-load migrations. state-8 is the shape
+::  before commands carried their arguments, state-7 the shape before the
+::  models module, state-6 the shape before the commands mirror, state-4
+::  the shape before the prompt-file projection; commands-8 is the
+::  commands slice before .args, gateway-1 has the notification latch and
+::  interaction timestamp, and gateway-0 omits them.
 ::
++$  state-8
+  $:  %8
+      owner=(unit ship)
+      bots=(set ship)
+      lens=state:v1:sl
+      gateway=state:v1:sg
+      automation=state:v1:sa
+      prompts=state:v1:sp
+      commands=commands-8
+      models=state:v1:sm
+  ==
 +$  state-7
   $:  %7
       owner=(unit ship)
@@ -53,7 +65,17 @@
       gateway=state:v1:sg
       automation=state:v1:sa
       prompts=state:v1:sp
-      commands=state:v1:sc
+      commands=commands-8
+  ==
++$  commands-8
+  $:  lists=(map ship (list command-8))
+      rewatch=(map ship [attempt=@ud wake=@da])
+  ==
++$  command-8
+  $:  name=@t
+      description=@t
+      hint=@t
+      owner-only=?
   ==
 +$  state-6
   $:  %6
@@ -137,7 +159,7 @@
       active-window=@dr
   ==
 +$  versioned-state
-  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6 state-7 state-8)
+  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6 state-7 state-8 state-9)
 ::  default cap on first install. conservative against the per-run ceiling:
 ::  3.000 runs * 512KB worst-case = ~1.5GB per bot, while typical runs are far
 ::  smaller. ships wanting more or less can poke %steward-lens-action-1
@@ -145,7 +167,7 @@
 ::
 ++  default-max-runs-per-bot  3.000
 --
-=|  state-8
+=|  state-9
 =*  state  -
 %-  agent:dbug
 %^  verb  |  %warn
@@ -245,7 +267,8 @@
   =?  old  ?=(%5 -.old)  (state-5-to-6 old)
   =?  old  ?=(%6 -.old)  (state-6-to-7 old)
   =?  old  ?=(%7 -.old)  (state-7-to-8 old)
-  ?>  ?=(%8 -.old)
+  =?  old  ?=(%8 -.old)  (state-8-to-9 old)
+  ?>  ?=(%9 -.old)
   =.  state  old
   ::  only a %5 owner can have dropped mirror snapshots for carrying
   ::  MEMORY.md: earlier shapes had no mirror, and anything they migrate
@@ -334,7 +357,7 @@
       gateway.old
       automation.old
       prompts.old
-      *state:v1:sc
+      *commands-8
   ==
 ::  %7 -> %8: the models module arrives with an empty slice. +reconcile
 ::  watches the bots already trusted
@@ -350,6 +373,26 @@
       prompts.old
       commands.old
       *state:v1:sm
+  ==
+::  %8 -> %9: each command gains .args, which starts as an empty array
+::  until its bot projects again
+++  state-8-to-9
+  |=  old=state-8
+  ^-  state-9
+  =/  lists=(map ship commands:v1:sc)
+    %-  ~(run by lists.commands.old)
+    |=  cs=(list command-8)
+    %+  turn  cs
+    |=(c=command-8 `command:v1:sc`[name.c description.c hint.c owner-only.c [%a ~]])
+  :*  %9
+      owner.old
+      bots.old
+      lens.old
+      gateway.old
+      automation.old
+      prompts.old
+      [lists rewatch.commands.old]
+      models.old
   ==
 ::  a %0 bot's gateway registered before the liveness claim existed, and
 ::  heartbeats only advertise on an up transition: seed the claim from the
@@ -3752,7 +3795,8 @@
   ::
   ::  v1's limits. an owner with narrower ones drops a bot's whole list,
   ::  so widening any of them needs every mirror refreshed, as
-  ::  +po-refresh-prompts does
+  ::  +po-refresh-prompts does. .args is not read, only its jammed size
+  ::  bounded
   ::
   ++  co-valid
     |=  =commands:v1:sc
@@ -3768,8 +3812,13 @@
             (gte (met 3 description.command) 1)
             (lte (met 3 description.command) 256)
             (lte (met 3 hint.command) 256)
+            (lte (met 3 (jam args.command)) co-args-max)
         ==
     ==
+  ::
+  ::  +co-args-max: the most bytes one command's jammed .args may take
+  ::
+  ++  co-args-max  8.192
   ::
   ++  co-poke-action
     |=  =action:v1:sc

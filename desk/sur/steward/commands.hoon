@@ -6,12 +6,15 @@
 ::    .name: without the leading slash
 ::    .hint: what the command takes, '' for nothing
 ::    .owner-only: every form of the command is the owner's alone
+::    .args: the bot runtime's description of the command's arguments.
+::    steward carries it unread and bounds only its size
 ::
 +$  command
   $:  name=@t
       description=@t
       hint=@t
       owner-only=?
+      args=json
   ==
 ::  $commands: a bot's whole list, in the order it shows them
 ::

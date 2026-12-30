@@ -9,6 +9,19 @@
 /=  update-mark  /mar/steward/commands/update-1
 /=  commands-mark  /mar/steward/commands-1
 |%
++$  state-9
+  $:  %9
+      owner=(unit ship)
+      bots=(set ship)
+      lens=state:v1:l
+      gateway=state:v1:g
+      automation=state:v1:au
+      prompts=state:v1:pr
+      commands=state:v1:sc
+      models=state:v1:sm
+  ==
+::  the shape before commands carried their arguments
+::
 +$  state-8
   $:  %8
       owner=(unit ship)
@@ -17,7 +30,10 @@
       gateway=state:v1:g
       automation=state:v1:au
       prompts=state:v1:pr
-      commands=state:v1:sc
+      $=  commands
+      $:  lists=(map ship (list [name=@t description=@t hint=@t owner-only=?]))
+          rewatch=(map ship [attempt=@ud wake=@da])
+      ==
       models=state:v1:sm
   ==
 ::  the shape before the commands module, as released
@@ -68,25 +84,30 @@
   ;<  *  bind:m  (trust peer)
   (pure:m ~)
 ++  got-state
-  =/  m  (mare ,state-8)
+  =/  m  (mare ,state-9)
   ^-  form:m
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  (pure:m !<(state-8 !<(vase q.res)))
+  (pure:m !<(state-9 !<(vase q.res)))
 ++  got-lists
   =/  m  (mare ,(map ship commands:v1:sc))
   ^-  form:m
-  ;<  st=state-8  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (pure:m lists.commands.st)
 ++  advance-clock
   |=  by=@dr
   (jab-bowl |=(b=bowl b(now (add now.b by))))
 ::
 ++  model  ^-  command:v1:sc
-  ['model' 'Show or change model and provider' 'model-id | provider/model-id' |]
+  :*  'model'  'Show or change model and provider'
+      'model-id | provider/model-id'  |
+      (need (de:json:html '[{"type":"word","help":"model","optional":true}]'))
+  ==
 ++  allow  ^-  command:v1:sc
-  ['allow' 'Approve a request' '<id>' &]
+  :*  'allow'  'Approve a request'  '<id>'  &
+      (need (de:json:html '[{"type":"word","help":"id","optional":false}]'))
+  ==
 ++  help  ^-  command:v1:sc
-  ['help' 'Show the commands' '' |]
+  ['help' 'Show the commands' '' | [%a ~]]
 ++  listed  ^-  commands:v1:sc  ~[model allow]
 ::
 ++  project
@@ -226,6 +247,7 @@
         ~[h(description '')]
         ~[h(description (bytes 257))]
         ~[h(hint (bytes 257))]
+        ~[h(args s+(bytes 8.192))]
         ~[h h]
         (turn (gulf 1 65) |=(i=@ud h(name (crip "c{(a-co:co i)}"))))
     ==
@@ -236,7 +258,12 @@
   ;<  lists=(map ship commands:v1:sc)  bind:m  got-lists
   ;<  ~  bind:m  (ex-equal !>(lists) !>((my ~[[~dev listed]])))
   =/  widest=commands:v1:sc
-    :-  h(name (bytes 32), description (bytes 256), hint (bytes 256))
+    :-  %=  h
+          name  (bytes 32)
+          description  (bytes 256)
+          hint  (bytes 256)
+          args  s+(bytes 8.180)
+        ==
     (turn (gulf 1 63) |=(i=@ud h(name (crip "c-{(a-co:co i)}"))))
   ;<  caz=(list card)  bind:m  (project widest)
   (ex-cards caz ~[(ex-update [%set ~dev widest])])
@@ -397,7 +424,7 @@
   ^-  form:m
   ;<  ~  bind:m  setup-owner
   ;<  *  bind:m  (bot-update [%set peer listed])
-  ;<  caz=(list card)  bind:m  (bot-update [%set peer ~[['Bad Name' 'x' '' |]]])
+  ;<  caz=(list card)  bind:m  (bot-update [%set peer ~[['Bad Name' 'x' '' | [%a ~]]]])
   ;<  ~  bind:m  (ex-equal !>((got-logs caz)) !>(~[[%warn 'Mirror Fact Rejected']]))
   ;<  lists=(map ship commands:v1:sc)  bind:m  got-lists
   (ex-equal !>(lists) !>((my ~[[peer listed]])))
@@ -418,7 +445,7 @@
         (ex-local [%gone peer])
         ex-models-leave
     ==
-  ;<  st=state-8  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>(commands.st) !>(*state:v1:sc))
 ::
 ::  a bot that never sent a list leaves no entry to report gone
@@ -482,7 +509,7 @@
   ;<  ~  bind:m  (advance-clock ~m2)
   ;<  *  bind:m  (do-rewatch-wake-at peer (add ~2024.1.1 ~m3))
   ;<  *  bind:m  (do-bot-sign peer [%watch-ack ~])
-  ;<  st=state-8  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>(rewatch.commands.st) !>(*(map ship [attempt=@ud wake=@da])))
 ::
 ::  a %trust-bot re-poked during the backoff watches again, and that
@@ -515,7 +542,7 @@
   ;<  caz=(list card)  bind:m  (do-load agent ~)
   (ex-cards caz ~[ex-eyre-connect (ex-list-watch peer)])
 ::
-::  a %6 state loads as %8 with every other slice as it was, and the bots
+::  a %6 state loads as %9 with every other slice as it was, and the bots
 ::  it already trusted get their watch. our own ship gets none
 ::
 ++  test-commands-migrate-state-6-watches-trusted-bots
@@ -523,7 +550,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup
-  ;<  st=state-8  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   =/  old=state-6
     [%6 `peer (sy ~[peer ~dev]) lens.st gateway.st automation.st prompts.st]
   ;<  caz=(list card)  bind:m  (do-load agent `!>(old))
@@ -535,10 +562,95 @@
         (ex-list-watch peer)
         ex-models-watch
     ==
-  ;<  after=state-8  bind:m  got-state
+  ;<  after=state-9  bind:m  got-state
   %+  ex-equal  !>(after)
-  !>  ^-  state-8
-  [%8 owner.old bots.old lens.old gateway.old automation.old prompts.old *state:v1:sc *state:v1:sm]
+  !>  ^-  state-9
+  [%9 owner.old bots.old lens.old gateway.old automation.old prompts.old *state:v1:sc *state:v1:sm]
+::
+::  a %8 state loads as %9 with every list and retry kept, each command
+::  given an empty .args, and every other slice as it was
+::
+++  test-commands-migrate-state-8-keeps-lists
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  st=state-9  bind:m  got-state
+  =/  retry  (my ~[[peer [2 ~2024.1.2]]])
+  =/  old=state-8
+    :*  %8  owner.st  bots.st  lens.st  gateway.st  automation.st
+        prompts.st
+        :_  retry
+        %-  my
+        :~  [~dev ~[['help' 'Show the commands' '' |]]]
+            [peer ~[['allow' 'Approve a request' '<id>' &]]]
+            [~zod ~]
+        ==
+        models.st
+    ==
+  ;<  *  bind:m  (do-load agent `!>(old))
+  ;<  after=state-9  bind:m  got-state
+  %+  ex-equal  !>(after)
+  !>  ^-  state-9
+  :*  %9  owner.st  bots.st  lens.st  gateway.st  automation.st
+      prompts.st
+      :_  retry
+      %-  my
+      :~  [~dev ~[['help' 'Show the commands' '' | [%a ~]]]]
+          [peer ~[['allow' 'Approve a request' '<id>' & [%a ~]]]]
+          [~zod ~]
+      ==
+      models.st
+  ==
+::
+::  .args is carried unread: whatever a bot declares reaches the scry
+::  json and the feed as it was given
+::
+++  test-commands-args-reach-scry-and-feed-unchanged
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  =/  args=json
+    %-  need  %-  de:json:html
+    '[{"type":{"fork":[{"tell":"on"},{"cmd":[{"name":"x","description":"y","args":[]}]}]},"help":"h","optional":true},{"future":1}]'
+  =/  h=command:v1:sc  help
+  =/  cmd=command:v1:sc  h(args args)
+  ;<  caz=(list card)  bind:m  (project ~[cmd])
+  ;<  ~  bind:m  (ex-cards caz ~[(ex-update [%set ~dev ~[cmd]])])
+  =/  encoded=json
+    %-  pairs:enjs:format
+    :~  ['name' s+'help']
+        ['description' s+'Show the commands']
+        ['ownerOnly' b+|]
+        ['args' args]
+    ==
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>(json:grow:~(. update-mark `update:v1:sc`[%set ~dev ~[cmd]]))
+    !>  %+  frond:enjs:format  'set'
+        (pairs:enjs:format ~[['ship' s+'~dev'] ['commands' a+~[encoded]]])
+  ;<  res=cage  bind:m  (got-peek /x/v1/commands)
+  =/  lists  !<((map ship commands:v1:sc) q.res)
+  %+  ex-equal  !>(json:grow:~(. commands-mark lists))
+  !>((pairs:enjs:format ~[['~dev' a+~[encoded]]]))
+::
+::  a command whose .args jams to more than the bound is refused on
+::  %project, and drops a mirrored list with a log line
+::
+++  test-commands-args-over-bound-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  =/  h=command:v1:sc  help
+  =/  big=command:v1:sc  h(args s+(bytes 8.192))
+  ;<  ~  bind:m  (ex-fail (project ~[big]))
+  ;<  *  bind:m  (bot-update [%set peer listed])
+  ;<  caz=(list card)  bind:m  (bot-update [%set peer ~[big]])
+  ;<  ~  bind:m  (ex-equal !>((got-logs caz)) !>(~[[%warn 'Mirror Fact Rejected']]))
+  ;<  lists=(map ship commands:v1:sc)  bind:m  got-lists
+  (ex-equal !>(lists) !>((my ~[[peer listed]])))
 ::
 ::  the scry serves every list under its own mark; its json is keyed by
 ::  ship, keeps each list's order and leaves an empty hint out
@@ -561,16 +673,23 @@
   '''
   {
     "~dev": [
-      { "name": "help", "description": "Show the commands", "ownerOnly": false },
+      { "name": "help", "description": "Show the commands", "ownerOnly": false, "args": [] },
       {
         "name": "model",
         "description": "Show or change model and provider",
         "hint": "model-id | provider/model-id",
-        "ownerOnly": false
+        "ownerOnly": false,
+        "args": [{ "type": "word", "help": "model", "optional": true }]
       }
     ],
     "~bus": [
-      { "name": "allow", "description": "Approve a request", "hint": "<id>", "ownerOnly": true }
+      {
+        "name": "allow",
+        "description": "Approve a request",
+        "hint": "<id>",
+        "ownerOnly": true,
+        "args": [{ "type": "word", "help": "id", "optional": false }]
+      }
     ]
   }
   '''
@@ -601,8 +720,14 @@
       "set": {
         "ship": "~bus",
         "commands": [
-          { "name": "help", "description": "Show the commands", "ownerOnly": false },
-          { "name": "allow", "description": "Approve a request", "hint": "<id>", "ownerOnly": true }
+          { "name": "help", "description": "Show the commands", "ownerOnly": false, "args": [] },
+          {
+            "name": "allow",
+            "description": "Approve a request",
+            "hint": "<id>",
+            "ownerOnly": true,
+            "args": [{ "type": "word", "help": "id", "optional": false }]
+          }
         ]
       }
     }
