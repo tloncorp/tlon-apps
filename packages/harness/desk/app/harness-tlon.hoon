@@ -29,6 +29,7 @@
 /+  hook-tool=harness-tlon-hook-tool, owner-tool=harness-tlon-owner-tool
 /+  owner-confirm=harness-tlon-owner-confirm
 /+  command=harness-command, tlon-commands=harness-tlon-commands
+/+  parser=harness-command-parser
 /+  hl=harness, failure=harness-failure
 /+  notes-migration=harness-tlon-notes-migration
 /+  membership=harness-tlon-membership
@@ -5221,7 +5222,7 @@
     ::  Text the head parses as a command stays as written, so it still runs.
     ::  Anything else, a path included, reaches the model with its speaker.
     =/  text
-      ?^  (parse:command text.input.u.job)  text.input.u.job
+      ?^  (slashed:parser text.input.u.job)  text.input.u.job
       =/  name  (nickname:messenger actor.input.u.job)
       (attribute:input actor.input.u.job name to.input.u.job text.input.u.job)
     [%observe binding.route event.input.u.job (scot %p actor.input.u.job) text]
@@ -5639,7 +5640,7 @@
   ^-  ?
   =/  order  (approval-order event)
   ?~  order  |
-  ?.  ?=(%allow -.order.u.order)  &
+  ?.  ?=([%& %allow *] order.u.order)  &
   ?=(~ (allow-to event))
 ::  +frontier-open: whether a frontier event targeting .to can be admitted now
 ::
@@ -5687,9 +5688,10 @@
   ^-  (unit destination:t)
   =/  order  (approval-order event)
   ?~  order  ~
-  ?.  ?=(%allow -.order.u.order)  ~
+  =/  given  order.u.order
+  ?.  ?=([%& %allow *] given)  ~
   ?.  (actor-owner who.u.order)  ~
-  =/  found  (pick:ask (live:ask approvals now.bowl) [id token]:order.u.order)
+  =/  found  (pick:ask (live:ask approvals now.bowl) [id token]:answer.p.given)
   ?~  found  ~
   ::  A group request hands on nothing.
   ?.  ?=(%place -.topic.approval.u.found)  ~
@@ -6064,10 +6066,10 @@
   ::  pointer to the DM instead, outside a turn, and changes nothing,
   ::  whoever wrote it. The cursor admits each post once, so it gets one.
   ::  It is noted as the job would have been, so it counts in a bot run.
-  =/  parsed  ?.(?=(%channel -.to.u.input) ~ (parse:command text.u.input))
-  ?:  &(?=(^ parsed) (~(has in dm-only:ask) name.u.parsed))
+  =/  named  ?.(?=(%channel -.to.u.input) ~ (slashed:parser text.u.input))
+  ?:  &(?=(^ named) (~(has in dm-only:ask) u.named))
     =.  cor  (note kind actor.u.input (address:p to.u.input) event.u.input)
-    (answer-story to.u.input (dm-pointer:ask name.u.parsed))
+    (answer-story to.u.input (dm-pointer:ask u.named))
   (enqueue kind u.input)
 ::  +enqueue: make .input a job, noted in the feed as .kind, and bind it or
 ::  set its conversation's route up
@@ -6093,7 +6095,7 @@
       ?:  ?&  live-add
               =(~ prior)
               !=('reaction' kind)
-              ?=(~ (parse:command text.input))
+              ?=(~ (slashed:parser text.input))
               !(~(has by computing) (context:presence to.input))
           ==
         =.  cor  (sync-presence ledger)
@@ -6356,7 +6358,8 @@
     ?~  owner.policy.engine  (decline-group:engine flag.topic.approval)
     (decline-request:engine %expire id approval [%dm u.owner.policy.engine ~])
   ==
-::  +approval-order: an approval command in a DM, and its author
+::  +approval-order: an approval command in a DM, or the one it names
+::  without reading as it, and its author
 ::
 ::    Only a DM: the network authenticates a DM's author, while a channel
 ::    post's is whatever the channel's host reports, so in a channel the
@@ -6366,7 +6369,7 @@
 ::
 ++  approval-order
   |=  event=incoming-event:v8:a
-  ^-  (unit [who=@p =order:ask])
+  ^-  (unit [who=@p order=(each hand:ask hand-name:ask)])
   =/  said=(unit [who=@p content=story:v9:dv])
     ?+  -.event  ~
       %dm-post  ?.(?=(%ship -.whom.event) ~ `[p.id.key.event content.event])
@@ -6376,15 +6379,16 @@
   ?:  =(our.bowl who.u.said)  ~
   ::  A command shown as code or quoted is talked about, not given.
   ?:  (quoted:story content.u.said)  ~
-  =/  order  (read-order:ask (story-to-text:story content.u.said))
+  =/  order  (read-hand:ask (story-to-text:story content.u.said))
   ?~(order ~ `[who.u.said u.order])
 ::  +carry-order: carry out the owner's approval command, answering in the
-::  DM it came from
+::  DM it came from; text that names one without reading as it gets the
+::  command's usage
 ::
 ::    Anyone else's is dropped unanswered.
 ::
 ++  carry-order
-  |=  [who=@p =order:ask event=incoming-event:v8:a]
+  |=  [who=@p order=(each hand:ask hand-name:ask) event=incoming-event:v8:a]
   ^+  cor
   ?.  (actor-owner who)  cor
   =/  heard  (normalize-owned:p our.bowl now.bowl policy event actor-owner)
@@ -6395,17 +6399,15 @@
   ::  catch-up reaches here before anything expires it. Expiring it here
   ::  instead could decline a DM after an accept this event already sent.
   =/  live  (live:ask approvals now.bowl)
-  ?:  ?=(%pending -.order)  (list-pending to live)
-  ?:  ?=(%banned -.order)  (answer-order to (blocked-text:ask blocked-ships:messenger))
-  ?:  ?=(%unban -.order)
-    ?~  who.order  (answer-order to unban-usage:ask)
-    (unban u.who.order to)
-  ?:  ?=(%revoke -.order)
-    ?~  target.order  (answer-order to revoke-usage:ask)
-    (revoke who.u.target.order where.u.target.order to)
-  ?:  ?=(%owner-listen -.order)
-    ?~  act.order  (answer-order to listen-usage:ask)
-    =/  [what=$@(%all nest:dv) set=(unit ?)]  u.act.order
+  ?:  ?=(%| -.order)  (answer-order to (usage:ask p.order))
+  =/  given  p.order
+  ?:  ?=(%pending -.given)  (list-pending to live)
+  ?:  ?=(%banned -.given)  (answer-order to (blocked-text:ask blocked-ships:messenger))
+  ?:  ?=(%unban -.given)  (unban who.given to)
+  ?:  ?=(%revoke -.given)  (revoke who.given (revoke-place:ask where.given) to)
+  ?:  ?=(%owner-listen -.given)
+    =/  what  what.given
+    =/  set  set.given
     ::  A settings save that changes the same fields moves the same cutoffs
     ::  and ends the same work.
     ?@  what
@@ -6422,18 +6424,18 @@
     ==
   ::  Among several, a bare command could act on a request the owner did
   ::  not mean, so it lists them instead.
-  ?:  &(?=(~ id.order) (gth ~(wyt by by-id.live) 1))
+  ?:  &(?=(~ id.answer.given) (gth ~(wyt by by-id.live) 1))
     (answer-story to (choices:ask live))
-  =/  found  (pick:ask live [id token]:order)
-  ?~  found  (answer-order to (unknown:ask id.order))
+  =/  found  (pick:ask live [id token]:answer.given)
+  ?~  found  (answer-order to (unknown:ask id.answer.given))
   =/  [id=@t =approval:t]  u.found
   =/  address  (address:ask approval)
   ::  An answer %groups has yet to acknowledge settles the request; another
   ::  sent meanwhile would act on it twice.
   ?:  (~(has in busy.approvals) id)  (answer-order to (in-flight:ask id))
-  ?:  ?=(%group -.topic.approval)  (carry-group -.order id approval to)
+  ?:  ?=(%group -.topic.approval)  (carry-group -.given id approval to)
   =/  =place:t  place.topic.approval
-  ?-    -.order
+  ?-    -.given
       %allow
     ::  The cutoff the request's attempts were judged by, before the grant
     ::  moves it.

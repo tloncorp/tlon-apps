@@ -279,6 +279,17 @@
     ;~(pose (called name.i.entries) $(entries t.entries))
   =/  vex  (;~(pfix (star white) fas any) [[1 1] (trip text)])
   ?~(q.vex ~ `p.u.q.vex)
+::  The slash word a message starts with, declared or not: a lower-case
+::  letter, then letters and hyphens, up to whitespace or the end. A path,
+::  a URL or a // escape has none.
+++  slashed
+  |=  text=@t
+  ^-  (unit @tas)
+  =/  name
+    %+  cook  |=(chars=tape ^-(@tas (rap 3 chars)))
+    ;~(plug low (star ;~(pose low hep)))
+  =/  vex  (;~(pfix (star white) fas ;~(sfix name stop)) [[1 1] (trip text)])
+  ?~(q.vex ~ `p.u.q.vex)
 ::  The command a message is, or the command it names and where it stopped
 ::  reading as one.
 ++  read

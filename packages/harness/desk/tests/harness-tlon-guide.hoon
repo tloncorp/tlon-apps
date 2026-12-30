@@ -294,7 +294,7 @@
       (expect-eq !>(file) !>((end [3 start] read-page)))
       (expect-eq !>((rap 3 ~[file '\0a' commands])) !>(read-page))
       (expect !>((find-sub:ht help:command read-page)))
-      (expect !>((find-sub:ht '/revoke <ship> [place] — ' read-page)))
+      (expect !>((find-sub:ht '/revoke <ship> [dm|dm or channel nest] — ' read-page)))
       (expect !>((find-sub:ht '/pending — ' read-page)))
   ==
 ++  test-another-page-of-the-guide-is-read-as-it-is

@@ -1408,7 +1408,18 @@ hand handles no message from its own ship.
   a heard post only answers with a pointer to the DM (below). OpenClaw takes them in a
   channel too; this differs on purpose. Catch-up carries out no command from
   before the owner's admission cutoff.
-- The id is the rest of the text, trimmed, matched as OpenClaw matches it:
+- Each command is read from its declaration in `sur/harness-command.hoon`:
+  its name and keywords in lower case, its arguments separated by any run of
+  spaces, tabs or newlines. Text that starts with one of these commands'
+  names but does not read as the command, as `/pending` with anything after
+  it or `/allow` with more than an id and a token, gets that command's usage,
+  from the owner, in place of the command: `/unban`, `/revoke` and
+  `/owner-listen` have the usage lines below, and the others `Usage: /<name>`
+  and their declared arguments, as `Usage: /allow [request id] [button
+  token]`.
+  A name in another case, as `/Allow`, names none of them and is read as
+  any other slash text.
+- The id is the word after the command, matched as OpenClaw matches it:
   the exact id, else the one open id it begins, case as typed. With no id the
   command acts on the open request only when it is the only one. With more
   than one open it acts on none, so that it cannot act on a request the owner
@@ -1432,8 +1443,8 @@ hand handles no message from its own ship.
 - A request's token is a hash of its id, ship, place and opening time, sent
   as `@uv` (`0v…`). No two requests share a ship and an opening time, since
   the denial limit lets a ship open at most one request per five minutes, so
-  a token names one request ever. When a token follows the id after one
-  space, as the card's buttons send it, the id must be exact, with no prefix
+  a token names one request ever. When a token follows the id, as the
+  card's buttons send it, the id must be exact, with no prefix
   match, and the token must be that request's; otherwise the command gets the
   unknown-id reply. A stale card's button therefore never acts on a later
   request that reused its id, the same ship's in another place included, or
@@ -1553,16 +1564,16 @@ not one of these commands.
   the ship is no longer blocked by then, as when two unbans are sent before
   the first is acknowledged: that is told as an unban. A ship that is not
   blocked is not unblocked again, and the reply is `~ship is not blocked.`
-  Without a ship, or with text that is not one, the reply is `Usage: /unban
-  ~ship-name`. Unblocking gives nothing back: the DM grant `/ban` removed and
+  Without a ship, with text that is not one, or with anything after it, the
+  reply is `Usage: /unban ~ship-name`. Unblocking gives nothing back: the DM grant `/ban` removed and
   the requests it closed stay gone, and the ship may simply ask again.
 
 `/revoke <ship> [place]` takes back one per-place grant a ship holds;
 OpenClaw has no such command. Like the other approval commands it counts
 only in the owner's DM with the bot, as a post or a thread reply; in a
 channel it is an ordinary message. Anyone else's in a DM is dropped as their
-`/allow` is. The ship is read as `/unban` reads it, and the place after it
-and one space is `dm` for the ship's DM grant or a channel's nest, as
+`/allow` is. The ship is read as `/unban` reads it, and the place after it,
+if any, is `dm` for the ship's DM grant or a channel's nest, as
 `chat/~host/name`.
 
 - Without a place, a ship that holds one per-place grant, its DM grant or
@@ -1616,9 +1627,9 @@ and one space is `dm` for the ship's DM grant or a channel's nest, as
 [owner-listen](#authority-and-conversation-scope): the switch, with `all`, or
 the owner's choice for one channel, with its nest written as
 `chat/~host/name`, `diary/~host/name` or `heap/~host/name`. The target
-always comes first and the action second, one space apart; this is not
+always comes first and the action second; this is not
 OpenClaw's grammar, whose `/owner-listen on all`, `list` and `status` forms it
-does not read. `all`, `on` and `off` are read in any case. It is read and
+does not read. `all`, `on` and `off` are lower case. It is read and
 gated as the other approval commands are: only the owner's, only in the
 owner's DM with the bot, as a post or a thread reply, not in a message that
 holds code or a quote, and dropped unanswered from any other ship. In a

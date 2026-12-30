@@ -447,6 +447,26 @@
     (fails '/HELP')
     (fails '/Model list')
   ==
+::  the slash word of any text shaped as a command, declared or not, and of
+::  nothing else
+::
+++  test-slashed
+  =/  word  |=(text=@t `[@t (unit @tas)]`[text (slashed:parser text)])
+  ;:  weld
+    (expect-eq !>(['/help' `%help]) !>((word '/help')))
+    (expect-eq !>([' \09/owner-listen ALL' `%owner-listen]) !>((word ' \09/owner-listen ALL')))
+    (expect-eq !>(['/foo bar' `%foo]) !>((word '/foo bar')))
+    (expect-eq !>(['/a-b\0ac' `%a-b]) !>((word '/a-b\0ac')))
+    (expect-eq !>(['/x-' `%x-]) !>((word '/x-')))
+    (expect-eq !>(['/Help' ~]) !>((word '/Help')))
+    (expect-eq !>(['/-x' ~]) !>((word '/-x')))
+    (expect-eq !>(['/a1' ~]) !>((word '/a1')))
+    (expect-eq !>(['/usr/bin' ~]) !>((word '/usr/bin')))
+    (expect-eq !>(['//help' ~]) !>((word '//help')))
+    (expect-eq !>(['/' ~]) !>((word '/')))
+    (expect-eq !>(['hello /help' ~]) !>((word 'hello /help')))
+    (expect-eq !>(['' ~]) !>((word '')))
+  ==
 ::  +parses: the arguments .decl declares read .text, all of it, as .want
 ::
 ++  parses

@@ -86,6 +86,20 @@
       (expect !>(?=(^ (browse:card *state:w who 0v4 '/work' text log))))
       (expect !>(?=(^ (browse:card *state:w who 0v4 '/work help {}' text log))))
   ==
+::  /work text is the overview, a named action or a Workspace action, each
+::  with the text after it; other text, and /work that does not read, is
+::  none
+::
+++  test-work-text-names-its-action
+  ;:  weld
+      (expect-eq !>(`~) !>((work:card '/work')))
+      (expect-eq !>(``['tasks' 'all']) !>((work:card '/work tasks all')))
+      (expect-eq !>(``['help' '']) !>((work:card ' /work\0ahelp')))
+      (expect-eq !>(``['task-create' '{}']) !>((work:card '/work task-create {}')))
+      (expect-eq !>(~) !>((work:card '/work Tasks')))
+      (expect-eq !>(~) !>((work:card '/model list')))
+      (expect-eq !>(~) !>((work:card 'work tasks')))
+  ==
 ++  test-navigation-utility-styling-does-not-relabel-records
   ;:  weld
       (expect-eq !>(`['New project' &]) !>((utility:card 'Create project' '/work project-new')))
