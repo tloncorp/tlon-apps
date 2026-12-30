@@ -456,16 +456,20 @@ export async function handleAction({
       onViewReactions?.(post);
       break;
     case 'quote':
-      if (
-        (channel.type === 'dm' || channel.type === 'groupDm') &&
-        post.textContent
-      ) {
-        await prependTextToDraft(draftTextTarget, `> ${post.textContent}\n`);
-      } else {
-        // For other channel types, use reference attachment
-        addAttachment({ type: 'reference', reference, path });
-        draftTextTarget?.focusInput?.();
-      }
+      addAttachment({
+        type: 'reference',
+        reference,
+        path,
+        ...(channel.type === 'dm' || channel.type === 'groupDm'
+          ? {
+              quotedPost: {
+                authorId: post.authorId,
+                text: getMessageText(post),
+              },
+            }
+          : {}),
+      });
+      draftTextTarget?.focusInput?.();
       break;
     case 'replyToComment':
       await prependMentionToDraft(draftTextTarget, post.authorId);
@@ -479,24 +483,9 @@ export async function handleAction({
     case 'copyFileUrl':
       await Clipboard.setStringAsync(uploadedFileUrls.join('\n'));
       break;
-    case 'copyText': {
-      let text: string;
-      try {
-        text = logic.plaintextPreviewOf(
-          logic.convertContent(post.content, post.blob),
-          {
-            ...logic.PlaintextPreviewConfig.defaultConfig,
-            includeRefTag: false,
-          }
-        );
-      } catch (e) {
-        // convertContent throws on unrecognized block types (e.g. content
-        // written by a newer client); fall back to the stored preview.
-        text = post.textContent ?? '';
-      }
-      await Clipboard.setStringAsync(text);
+    case 'copyText':
+      await Clipboard.setStringAsync(getMessageText(post));
       break;
-    }
     case 'delete':
       store.deletePost({ post });
       break;
@@ -522,31 +511,20 @@ export async function handleAction({
   dismiss();
 }
 
-async function prependTextToDraft(
-  ctx: DraftTextTarget | null | undefined,
-  text: string
-) {
-  // DM quote actions should be rendered with the active draft text target.
-  // Missing target means the provider wiring is wrong, not that we should fall back to refs.
-  if (!ctx) {
-    throw new Error('Cannot quote DM text without a draft input context');
+function getMessageText(post: db.Post) {
+  try {
+    return logic.plaintextPreviewOf(
+      logic.convertContent(post.content, post.blob, post.channelId),
+      {
+        ...logic.PlaintextPreviewConfig.defaultConfig,
+        includeRefTag: false,
+      }
+    );
+  } catch (e) {
+    // convertContent throws on unrecognized block types (e.g. content
+    // written by a newer client); fall back to the stored preview.
+    return post.textContent ?? '';
   }
-
-  const draft = await ctx.getDraft();
-  const { text: existing, mentions } = draft
-    ? logic.contentToTextAndMentions(draft)
-    : { text: '', mentions: [] };
-  await ctx.storeDraft(
-    logic.textAndMentionsToContent(
-      text + existing,
-      mentions.map((m) => ({
-        ...m,
-        start: m.start + text.length,
-        end: m.end + text.length,
-      }))
-    )
-  );
-  ctx.startDraft?.();
 }
 
 async function prependMentionToDraft(

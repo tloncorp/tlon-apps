@@ -164,6 +164,35 @@ payload versions, and invalid or missing renderer revisions do not establish
 card support. The stamp is a compatibility hint, never authorization. Gateway
 card gating is separate from stamping.
 
+#### `tlon.quote` v1
+
+Quoting a post in a DM or group DM appends one of these per quote. A Story cite
+can only address a group channel, so the quoted text goes in the story as a
+leading blockquote and this entry says which post it came from:
+
+```json
+{
+  "type": "metadata",
+  "version": 1,
+  "data": {
+    "tlon.quote": {
+      "version": 1,
+      "authorId": "~zod",
+      "postId": "170.141.184.506.828.851.385.935.487.131.294.105.600"
+    }
+  }
+}
+```
+
+For a quoted thread reply, `postId` is the parent and `replyId` the reply. The
+entry has no channel, because each side of a DM knows it by a different ID.
+
+`convertContent` matches the entries, in order, to the story's leading
+blockquotes. Given a DM's `channelId`, it draws each as the reference card group
+channels use. Bots, older clients and callers that pass no `channelId` keep the
+blockquote. The card loads the post from the reader's own copy of that DM, so an
+entry can't expose anything the reader doesn't have.
+
 ### `tlon-context-lens` v1
 
 Pointer to a bot run record ("context lens"). Written by the OpenClaw Tlon gateway when it stamps a bot reply; the client uses it to look up the full run record (trigger, tool calls, timings, output). The blob carries only the public-safe pointer — run data itself stays on the gateway (and later the owner's ship) with owner-only visibility.

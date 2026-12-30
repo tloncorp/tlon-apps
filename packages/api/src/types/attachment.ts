@@ -44,6 +44,8 @@ export type ReferenceAttachment = {
   type: 'reference';
   reference: ContentReference;
   path: string;
+  /** Set when quoting a DM post, which a Story cite can't address. */
+  quotedPost?: { authorId: string; text: string };
 };
 
 export interface ImageAsset {

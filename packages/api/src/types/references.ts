@@ -4,6 +4,8 @@ export interface ChannelReference {
   channelId: string;
   postId: string;
   replyId?: string;
+  /** The cited post's author, needed to fetch a DM post. */
+  authorId?: string;
 }
 
 /** A whole channel, cited as /1/chan/<nest> with no post. */

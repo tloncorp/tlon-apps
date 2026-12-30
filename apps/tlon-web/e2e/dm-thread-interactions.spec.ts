@@ -115,8 +115,7 @@ test('should test DM thread interactions and message operations', async ({
   await helpers.threadQuoteReply(
     zodPage,
     'Great! I can see your thread reply and respond to it.',
-    'Quoted your message in this DM thread!',
-    true
+    'Quoted your message in this DM thread!'
   );
 
   // TEN: Verify the quote reply is visible

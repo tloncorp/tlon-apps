@@ -806,7 +806,7 @@ function toNativeBlocks(
       // A failed edit shows the message as it was (StaticChatMessage).
       blocks = convertContent(post.lastEditContent, post.blob ?? undefined);
     } else {
-      blocks = convertContent(post.content, post.blob ?? undefined);
+      blocks = convertContent(post.content, post.blob, post.channelId);
       // A post with a browser card shows only its attachments
       // (selectA2UIPostContent).
       if (blocks.some((block) => block.type === 'browser-card')) {

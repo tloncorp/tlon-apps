@@ -83,7 +83,16 @@ test('should test comprehensive direct message functionality between ~zod and ~t
   await helpers.removeReaction(zodPage, '👍');
 
   // Quote reply to the message
-  await helpers.quoteReply(zodPage, 'Hello, ~ten!', 'Quote reply', true);
+  await helpers.quoteReply(zodPage, 'Hello, ~ten!', 'Quote reply');
+
+  // The other ship draws the same reference card
+  const quotePost = tenPage
+    .getByTestId('Post')
+    .filter({ hasText: 'Quote reply' });
+  await expect(quotePost.getByText('Chat Post')).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(quotePost.getByText('Hello, ~ten!')).toBeVisible();
 
   // Send a message and hide it
   await helpers.sendMessage(tenPage, 'Hide this message');

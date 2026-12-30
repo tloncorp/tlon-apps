@@ -4,12 +4,14 @@ import {
   PostBlobDataEntryFile,
   PostBlobDataEntryVideo,
   PostBlobDataEntryVoiceMemo,
+  getQuoteMetadata,
   parsePostBlob,
 } from '../client/content-helpers';
 import { assertNever } from '../lib/assertNever';
 import { VIDEO_REGEX, containsOnlyEmoji } from '../lib/utils';
 import type { ContentReference } from '../types/references';
 import * as ub from '../urbit';
+import { isDmChannelId, isGroupDmChannelId } from './apiUtils';
 import { extractTablesFromContent } from './markdown/extractTables';
 import { convertInlineContent } from './postContentInlines';
 import type { PostContent as ApiPostContent } from './postsApi';
@@ -440,15 +442,27 @@ function knownVideoDimensions(
  *
  * The format is very loosely inspired by ProseMirror's internal representation,
  * and could be converted to be compatible pretty easily.
+ *
+ * Pass the post's `channelId` to turn DM quotes into references. Without it
+ * they stay blockquotes, which is what readers that can't load a reference
+ * want.
  */
 export function convertContent(
   input: unknown,
-  blob: string | undefined | null
+  blob: string | undefined | null,
+  channelId?: string
 ): PostContent {
   const out: PostContent = [];
+  let quotes: ReturnType<typeof getQuoteMetadata> = [];
 
   if (blob != null) {
     const blobData = parsePostBlob(blob);
+    if (
+      channelId &&
+      (isDmChannelId(channelId) || isGroupDmChannelId(channelId))
+    ) {
+      quotes = getQuoteMetadata(blobData);
+    }
     for (const entry of blobData) {
       switch (entry.type) {
         case 'file': {
@@ -525,7 +539,22 @@ export function convertContent(
     return out;
   }
 
-  out.push(...convertContentSafe(story));
+  const storyBlocks = convertContentSafe(story).map((block, i) => {
+    const quote = quotes[i];
+    if (!quote || block.type !== 'blockquote') {
+      return block;
+    }
+    const { authorId, postId, replyId } = quote;
+    return {
+      type: 'reference' as const,
+      referenceType: 'channel' as const,
+      channelId: channelId!,
+      authorId,
+      postId,
+      replyId,
+    };
+  });
+  out.push(...storyBlocks);
   return extractTablesFromContent(out);
 }
 

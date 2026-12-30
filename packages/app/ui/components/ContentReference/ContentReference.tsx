@@ -1,6 +1,7 @@
 // tamagui-ignore
 import { useNavigation as useReactNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { isGroupChannelId } from '@tloncorp/api';
 import { getChannelType } from '@tloncorp/api/urbit';
 import * as db from '@tloncorp/shared/db';
 import { ContentReference } from '@tloncorp/shared/domain';
@@ -70,6 +71,7 @@ export const ContentReferenceLoader: ContentReferenceLoaderComponent = ({
         channelId={reference.channelId}
         postId={reference.postId}
         replyId={reference.replyId}
+        authorId={reference.authorId}
         {...props}
       />
     );
@@ -112,28 +114,33 @@ export function PostReferenceLoader({
   channelId,
   postId,
   replyId,
+  authorId,
   openOnPress = true,
   ...props
 }: ReferenceProps & {
   channelId: string;
   postId: string;
   replyId?: string;
+  authorId?: string;
 }) {
   const postQuery = usePostReference({
     channelId,
     postId,
     replyId,
+    authorId,
   });
   const { data: channel } = useChannelPreview({ id: channelId });
   const { data: group } = useGroupPreview(channel?.groupId ?? '');
   const { onPressRef, onPressGroupRef } = useNavigation();
   const handlePress = useCallback(async () => {
-    if (channel && postQuery.data && group && group.currentUserIsMember) {
+    const canOpenPost =
+      !!group?.currentUserIsMember || !isGroupChannelId(channelId);
+    if (channel && postQuery.data && canOpenPost) {
       onPressRef?.(channel, postQuery.data);
     } else if (group) {
       onPressGroupRef?.(group);
     }
-  }, [channel, onPressRef, postQuery.data, group, onPressGroupRef]);
+  }, [channel, channelId, onPressRef, postQuery.data, group, onPressGroupRef]);
 
   return (
     <>

@@ -94,6 +94,7 @@ import {
 import { logger } from './logger';
 import { syncContacts } from './syncContacts';
 import { syncGroup } from './syncGroup';
+import { syncThreadPosts } from './syncThreadPosts';
 import { updateLastActivityTime } from './updateLastActivityTime';
 
 // Used to keep track of which groups/channels we're a part of. If we
@@ -1328,7 +1329,18 @@ export async function syncPostReference(options: {
   postId: string;
   channelId: string;
   replyId?: string;
+  authorId?: string;
 }) {
+  // %channels only previews group posts. A quoted DM reply needs no fetch:
+  // it's quoted in its own thread, which loads its replies.
+  const { postId, channelId, replyId, authorId } = options;
+  if (!api.isGroupChannelId(channelId)) {
+    if (authorId && !replyId) {
+      await syncThreadPosts({ postId, authorId, channelId });
+    }
+    return;
+  }
+
   // We exclude this from the sync queue as these operations can take quite a
   // while; they're also not blocking as we're just waiting on a subscription
   // event.
@@ -1367,7 +1379,7 @@ export async function syncUpdatedPosts(
   return response;
 }
 
-export { syncThreadPosts } from './syncThreadPosts';
+export { syncThreadPosts };
 
 export const syncStorageSettings = (ctx?: SyncCtx) => {
   return Promise.all([
