@@ -15,4 +15,5 @@ export * from '@tloncorp/api/types/wayfinding';
 export * from './botConfig';
 export * from './botIdentity';
 export * from './botLiveness';
+export * from './slashCommandArgs';
 export * from './slashCommands';

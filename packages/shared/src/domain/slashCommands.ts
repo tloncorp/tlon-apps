@@ -1,4 +1,4 @@
-import type { StewardCommand } from '@tloncorp/api';
+import type { StewardCommand, StewardCommandArg } from '@tloncorp/api';
 
 export type BotAgentType = 'openclaw' | 'hermes' | 'harness';
 
@@ -20,6 +20,9 @@ export interface SlashCommandOption {
   hint?: string;
   // Answered only for the bot's owner. Set on the Harness list only.
   ownerOnly?: boolean;
+  // The arguments the bot declares, which the composer completes. Only a
+  // published Harness list has them.
+  args?: StewardCommandArg[];
 }
 
 export interface SlashCommandManifest {
@@ -674,6 +677,7 @@ export function buildPublishedHarnessManifest(
         priority: index + 1,
         hint: entry.hint,
         ownerOnly: entry.ownerOnly,
+        args: entry.args,
       };
     }),
   };

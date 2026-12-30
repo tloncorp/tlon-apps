@@ -1,0 +1,234 @@
+import type { StewardCommandArg, StewardCommandArgType } from '@tloncorp/api';
+
+// What the bot's parser separates words with
+// (packages/harness/desk/lib/harness-command-parser.hoon, `white`).
+const WHITE = /[ \t\n\r]/;
+const WORDS = /[^ \t\n\r]+/g;
+
+/** A command whose arguments can be completed. */
+export interface SlashCommandWithArgs {
+  command: `/${string}`;
+  args?: readonly StewardCommandArg[];
+}
+
+export interface SlashCommandArgumentCandidate {
+  value: string;
+  // A subcommand's description; a fixed word has none.
+  description?: string;
+  // Another argument may follow it, so selecting it adds a space.
+  more: boolean;
+}
+
+export interface SlashCommandArgumentCompletion {
+  command: `/${string}`;
+  // What the argument at the cursor is, as the bot describes it.
+  help: string | null;
+  // The word at the cursor, up to the cursor.
+  query: string;
+  // The whole word at the cursor, which a selection replaces.
+  start: number;
+  end: number;
+  // The candidates that start with `query`, in the bot's order of preference.
+  candidates: SlashCommandArgumentCandidate[];
+  // How many there are before `query` filters them.
+  total: number;
+}
+
+export interface SlashCommandArgumentSelection {
+  text: string;
+  delta: number;
+  cursorPosition: number;
+}
+
+// Where the parser stands after some words: the declared arguments still to
+// come, from `from` on, or inside a `line`, which runs to the end of the
+// message.
+type ParseState =
+  | { entries: readonly StewardCommandArg[]; from: number }
+  | 'line';
+
+function alternatives(type: StewardCommandArgType): StewardCommandArgType[] {
+  if (typeof type === 'object' && 'fork' in type) {
+    return type.fork.flatMap(alternatives);
+  }
+  return [type];
+}
+
+// A ship as `who` reads one: any case, with or without the sig. The syllables
+// themselves are not checked.
+function isShip(word: string): boolean {
+  return /^~?[a-z]{3}(?:[a-z]{3})?(?:-{1,2}[a-z]{6})*$/i.test(word);
+}
+
+// Whether a word reads as an argument of this type, whatever follows it. A
+// type this client does not know reads nothing.
+function reads(type: StewardCommandArgType, word: string): boolean {
+  if (type === 'line' || type === 'word') return true;
+  if (type === 'numb') return /^\d+$/.test(word);
+  if (type === 'ship') return isShip(word);
+  if (typeof type !== 'object') return false;
+  if ('tell' in type) return type.tell === word;
+  if ('cmd' in type) return type.cmd.some((sub) => sub.name === word);
+  return false;
+}
+
+// A subcommand's or a line's arguments run to the end of the message, so
+// whatever is declared after it can only be left out.
+function restIsOptional(
+  entries: readonly StewardCommandArg[],
+  index: number
+): boolean {
+  return entries.slice(index + 1).every((entry) => entry.optional);
+}
+
+// Every way the parser can read one more word, earlier alternatives first, as
+// `args` in the parser tries them: each alternative of an argument, then, if
+// it is optional, the arguments after it.
+function advance(state: ParseState, word: string): ParseState[] {
+  if (state === 'line') return ['line'];
+  const next: ParseState[] = [];
+  const { entries } = state;
+  for (let i = state.from; i < entries.length; i++) {
+    for (const type of alternatives(entries[i].type)) {
+      if (!reads(type, word)) continue;
+      if (type === 'line') {
+        if (restIsOptional(entries, i)) next.push('line');
+      } else if (typeof type === 'object' && 'cmd' in type) {
+        const sub = type.cmd.find((entry) => entry.name === word);
+        if (sub && restIsOptional(entries, i)) {
+          next.push({ entries: sub.args, from: 0 });
+        }
+      } else {
+        next.push({ entries, from: i + 1 });
+      }
+    }
+    if (!entries[i].optional) break;
+  }
+  return next;
+}
+
+function addCandidate(
+  out: SlashCommandArgumentCandidate[],
+  earlier: StewardCommandArgType[],
+  candidate: SlashCommandArgumentCandidate
+) {
+  // A word an earlier alternative reads would be read there instead.
+  if (earlier.some((type) => reads(type, candidate.value))) return;
+  out.push(candidate);
+}
+
+// What the parser could read next from each state, in order of preference.
+function offers(states: ParseState[]): {
+  help: string | null;
+  candidates: SlashCommandArgumentCandidate[];
+} {
+  let help: string | null = null;
+  const candidates: SlashCommandArgumentCandidate[] = [];
+  const earlier: StewardCommandArgType[] = [];
+  for (const state of states) {
+    if (state === 'line') continue;
+    const { entries } = state;
+    for (let i = state.from; i < entries.length; i++) {
+      const entry = entries[i];
+      const more = i + 1 < entries.length;
+      const subsRead = restIsOptional(entries, i);
+      for (const type of alternatives(entry.type)) {
+        if (typeof type === 'object' && 'tell' in type) {
+          addCandidate(candidates, earlier, { value: type.tell, more });
+        } else if (typeof type === 'object' && 'cmd' in type) {
+          if (!subsRead) continue;
+          for (const sub of type.cmd) {
+            addCandidate(candidates, earlier, {
+              value: sub.name,
+              description: sub.description,
+              more: sub.args.length > 0,
+            });
+          }
+        } else if (type === 'line') {
+          if (!subsRead) continue;
+        } else if (type !== 'word' && type !== 'numb' && type !== 'ship') {
+          continue;
+        }
+        help ??= entry.help || null;
+        earlier.push(type);
+      }
+      if (!entry.optional) break;
+    }
+  }
+  return { help, candidates };
+}
+
+/**
+ * What can be completed at the cursor once a slash command's name is typed:
+ * the declared argument the cursor is in, its help, and the fixed words and
+ * subcommands that fit there, mirroring the bot's parser
+ * (packages/harness/desk/lib/harness-command-parser.hoon). Null when the text
+ * is not a known command with arguments, the cursor is still in the name or
+ * in free text past a `line`'s first word, or nothing can follow.
+ */
+export function completeSlashCommandArgument(
+  text: string,
+  cursor: number,
+  commands: readonly SlashCommandWithArgs[]
+): SlashCommandArgumentCompletion | null {
+  if (text[0] !== '/') return null;
+  const head = text.slice(0, cursor);
+  const nameEnd = head.search(WHITE);
+  if (nameEnd === -1) return null;
+  const command = commands.find((c) => c.command === head.slice(0, nameEnd));
+  if (!command?.args?.length) return null;
+
+  const words = [...head.slice(nameEnd).matchAll(WORDS)].map((match) => ({
+    word: match[0],
+    start: nameEnd + (match.index ?? 0),
+  }));
+  const typing = WHITE.test(head[head.length - 1]) ? null : words.pop();
+  const start = typing?.start ?? cursor;
+  const query = typing?.word ?? '';
+  const end =
+    cursor + (text.slice(cursor).match(/^[^ \t\n\r]*/)?.[0].length ?? 0);
+
+  let states: ParseState[] = [{ entries: command.args, from: 0 }];
+  for (const { word } of words) {
+    states = states.flatMap((state) => advance(state, word));
+  }
+
+  const { help, candidates } = offers(states);
+  if (help === null && candidates.length === 0) return null;
+  const typed = query.toLowerCase();
+  return {
+    command: command.command,
+    help,
+    query,
+    start,
+    end,
+    candidates: candidates.filter((c) => c.value.startsWith(typed)),
+    total: candidates.length,
+  };
+}
+
+/**
+ * Replaces the word at the cursor with a candidate, adding a space when
+ * another argument may follow and none is there already. The cursor lands
+ * after the candidate and its space.
+ */
+export function applySlashCommandArgument(
+  text: string,
+  completion: Pick<SlashCommandArgumentCompletion, 'start' | 'end'>,
+  candidate: SlashCommandArgumentCandidate
+): SlashCommandArgumentSelection {
+  const before = text.slice(0, completion.start);
+  const after = text.slice(completion.end);
+  const spaced = candidate.more && !WHITE.test(after[0] ?? '');
+  const insert = spaced ? `${candidate.value} ` : candidate.value;
+  const newText = before + insert + after;
+  const following =
+    candidate.more && !spaced
+      ? (after.match(/^[ \t\n\r]+/)?.[0].length ?? 0)
+      : 0;
+  return {
+    text: newText,
+    delta: newText.length - text.length,
+    cursorPosition: before.length + insert.length + following,
+  };
+}

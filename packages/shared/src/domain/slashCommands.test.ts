@@ -308,6 +308,16 @@ describe('buildPublishedHarnessManifest', () => {
     ]);
   });
 
+  test('carries the declared arguments, and none from an older bot', () => {
+    const args = [{ type: 'word' as const, help: 'name', optional: false }];
+    const [forget, stop] = buildPublishedHarnessManifest([
+      { name: 'forget', description: 'Forget', ownerOnly: true, args },
+      { name: 'stop', description: 'Stop', ownerOnly: false },
+    ]).commands;
+    expect(forget.args).toEqual(args);
+    expect(stop.args).toBeUndefined();
+  });
+
   test('an empty list gives no commands', () => {
     expect(buildPublishedHarnessManifest([])).toEqual({
       agent: 'harness',
