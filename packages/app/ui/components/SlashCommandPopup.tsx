@@ -6,21 +6,14 @@ import type {
 import { Pressable, Text } from '@tloncorp/ui';
 import React, {
   PropsWithRef,
-  useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
   useRef,
   useState,
 } from 'react';
-import {
-  type LayoutChangeEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-  Platform,
-  ScrollView,
-} from 'react-native';
-import { View, XStack } from 'tamagui';
+import { Platform, ScrollView } from 'react-native';
+import { type TamaguiElement, View, XStack } from 'tamagui';
 
 import { ContactList } from './ContactList';
 import { ListItem } from './ListItem';
@@ -74,27 +67,30 @@ function SlashCommandOptionItem({
 function SlashCommandArgumentItem({
   selected,
   candidate,
-  index,
   matched,
   onPress,
-  onLayout,
 }: {
   selected: boolean;
   candidate: SlashCommandArgumentCandidate;
-  index: number;
   // How much of the value the typed word matched, shown in bold.
   matched: number;
   onPress: (candidate: SlashCommandArgumentCandidate) => void;
-  onLayout: (index: number, event: LayoutChangeEvent) => void;
 }) {
   const handlePress = useBoundHandler(candidate, onPress);
-  const handleLayout = useCallback(
-    (event: LayoutChangeEvent) => onLayout(index, event),
-    [index, onLayout]
-  );
+  const rowRef = useRef<TamaguiElement>(null);
+
+  // Arrow keys move the selection past the rows in view; keep it visible.
+  // A row is only ever selected on web, where it is a DOM element.
+  useEffect(() => {
+    if (selected) {
+      (rowRef.current as HTMLElement | null)?.scrollIntoView({
+        block: 'nearest',
+      });
+    }
+  }, [selected]);
 
   return (
-    <View onLayout={handleLayout}>
+    <View ref={rowRef}>
       <Pressable
         borderRadius="$xl"
         onPress={handlePress}
@@ -170,66 +166,22 @@ function SlashCommandArgumentList({
   selectedIndex: number;
   onPress: (candidate: SlashCommandArgumentCandidate) => void;
 }) {
-  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const rowsRef = useRef<{ y: number; height: number }[]>([]);
-  const viewportRef = useRef({ offset: 0, height: 0 });
-
-  const handleRowLayout = useCallback(
-    (index: number, event: LayoutChangeEvent) => {
-      const { y, height } = event.nativeEvent.layout;
-      rowsRef.current[index] = { y, height };
-    },
-    []
-  );
-
-  const handleLayout = useCallback((event: LayoutChangeEvent) => {
-    viewportRef.current.height = event.nativeEvent.layout.height;
-  }, []);
-
-  const handleScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      viewportRef.current.offset = event.nativeEvent.contentOffset.y;
-    },
-    []
-  );
-
-  // Arrow keys move the selection past the rows in view; keep it visible.
-  useEffect(() => {
-    const row = rowsRef.current[selectedIndex];
-    const { offset, height } = viewportRef.current;
-    if (!row || height === 0) return;
-    if (row.y < offset) {
-      scrollRef.current?.scrollTo({ y: row.y, animated: false });
-    } else if (row.y + row.height > offset + height) {
-      scrollRef.current?.scrollTo({
-        y: row.y + row.height - height,
-        animated: false,
-      });
-    }
-  }, [selectedIndex]);
-
   if (argument.candidates.length === 0) {
     return null;
   }
 
   return (
     <ScrollView
-      ref={scrollRef}
       style={{ maxHeight: ARGUMENT_LIST_MAX_HEIGHT }}
       keyboardShouldPersistTaps="handled"
-      onLayout={handleLayout}
-      onScroll={handleScroll}
-      scrollEventThrottle={16}
     >
       {argument.candidates.map((candidate, index) => (
         <SlashCommandArgumentItem
           key={candidate.value}
           selected={index === selectedIndex && Platform.OS === 'web'}
           candidate={candidate}
-          index={index}
           matched={argument.query.length}
           onPress={onPress}
-          onLayout={handleRowLayout}
         />
       ))}
     </ScrollView>
