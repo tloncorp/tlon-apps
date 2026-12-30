@@ -139,6 +139,7 @@ export function PostReferenceLoader({
     <>
       <PostReference
         channelId={channelId}
+        channelTitle={channel?.title}
         post={postQuery.data}
         isLoading={postQuery.isLoading}
         isError={postQuery.isError}
@@ -154,12 +155,20 @@ export function PostReferenceLoader({
 export const PostReference = ({
   post,
   channelId,
+  channelTitle,
   ...props
-}: ReferenceProps & { channelId: string; post?: db.Post | null }) => {
+}: ReferenceProps & {
+  channelId: string;
+  channelTitle?: string | null;
+  post?: db.Post | null;
+}) => {
   const channelType = getChannelType(channelId);
   return (
     <Reference {...props} hasData={!!post}>
-      <ContentReferenceHeader type={channelType} />
+      <ContentReferenceHeader
+        type={channelType}
+        label={post ? channelTitle?.trim() : undefined}
+      />
       <IsInsideReferenceContext.Provider value={true}>
         {post?.type === 'block' ? (
           <BlockReferenceContent post={post} />
@@ -626,17 +635,21 @@ const typeMeta: Record<string, { label: string; icon: IconType }> = {
 
 function ContentReferenceHeader({
   type,
+  label,
   icon,
 }: {
   type: keyof typeof typeMeta;
+  label?: string;
   icon?: IconType;
 }) {
   const meta = type in typeMeta ? typeMeta[type] : typeMeta['chat'];
   return (
     <Reference.Header>
-      <Reference.Title>
+      <Reference.Title flexShrink={1}>
         <Reference.TitleIcon type={icon ?? meta.icon} />
-        <Reference.TitleText>{meta.label}</Reference.TitleText>
+        <Reference.TitleText numberOfLines={1} flexShrink={1}>
+          {label || meta.label}
+        </Reference.TitleText>
       </Reference.Title>
       <Reference.ActionIcon />
     </Reference.Header>

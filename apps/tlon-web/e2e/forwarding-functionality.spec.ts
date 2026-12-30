@@ -87,8 +87,9 @@ test('Forward chat message from group channel to DM - verify toast and reference
   // Wait for DM to load
   await zodPage.waitForTimeout(2000);
 
-  // Verify it shows as a forwarded/referenced message with "Chat Post" header
-  await expect(zodPage.getByText('Chat Post')).toBeVisible({ timeout: 10000 });
+  await expect(
+    zodPage.getByTestId('Post').getByText('General', { exact: true })
+  ).toBeVisible({ timeout: 10000 });
   // Then verify the actual message content is visible
   await expect(zodPage.getByTestId('Post').getByText(testMessage)).toBeVisible({
     timeout: 10000,
@@ -109,9 +110,8 @@ test('Forward chat message from group channel to DM - verify toast and reference
   await tenPage.waitForTimeout(1000);
 
   // Step 4: ~ten verifies forwarded message appears as a reference/citation
-  // Verify it shows as a forwarded/referenced message with "Chat Post" header
   await expect(
-    tenPage.getByTestId('Post').getByText('Chat Post')
+    tenPage.getByTestId('Post').getByText('General', { exact: true })
   ).toBeVisible();
   // Then verify the actual message content is visible
   const forwarded = tenPage.getByTestId('Post').getByText(testMessage);
@@ -128,4 +128,7 @@ test('Forward chat message from group channel to DM - verify toast and reference
     tenPage.getByTestId('Post').getByText('Content not available')
   ).toBeVisible({ timeout: 15000 });
   await expect(forwarded).toHaveCount(0);
+  await expect(
+    tenPage.getByTestId('Post').getByText('Chat Post', { exact: true })
+  ).toBeVisible();
 });
