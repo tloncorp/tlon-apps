@@ -215,7 +215,8 @@
   ::TODO  or split url by / ? but that might break on query params...
   =+  b=(need (de-purl:html base))
   =+  u=(trip url)
-  =.  p.q.b  ~  ::  never preserve file extension
+  =/  ext  p.q.b
+  =.  p.q.b  ~  ::  never preserve file extension, except below
   =.    r.b  ~  ::  never preserve query params
   ::  arbitrary protocol
   ::
@@ -257,6 +258,10 @@
     ::  query params
     ::
       [%'?' *]
+    ::  a bare query keeps the base's file, extension and all. after ./ or
+    ::  ../ the base is now a directory, so it keeps that trailing slash.
+    ::
+    =.  b  ?:(rel b(q.q (snoc q.q.b %$)) b(p.q ext))
     (cat 3 (crip (en-purl:html b)) (crip u))
   ::
     ::  generic relative
@@ -267,5 +272,40 @@
     =?  q.q.b  |(rel =(~ q.q.b) !=(%$ (rear q.q.b)))
       (snoc q.q.b %$)  ::  ensure trailing / on base url
     (cat 3 (crip (en-purl:html b)) (crip u))
+  ==
+::
+::  +unsafe-target: why we refuse to fetch this url, if we do
+::
+::    for urls that point straight into the local network: a private or
+::    reserved ipv4 literal, or localhost. hostnames are taken at face
+::    value; a name that resolves to a private address passes, because
+::    resolution happens in the runtime and we never see the result.
+::
+++  unsafe-target
+  |=  url=@t
+  ^-  (unit @t)
+  ?~  pur=(de-purl:html url)
+    `'target not parseable'
+  =/  hos  r.p.u.pur
+  ?-  -.hos
+    %|  ?.((private-ip p.hos) ~ `'target is a private address')
+    %&  ?.(=(~['localhost'] p.hos) ~ `'target is localhost')
+  ==
+::  +private-ip: is this ipv4 address private or reserved?
+::
+++  private-ip
+  |=  ip=@if
+  ^-  ?
+  =/  a  (cut 3 [3 1] ip)
+  =/  b  (cut 3 [2 1] ip)
+  ?|  =(0 a)                                 ::  0.0.0.0/8
+      =(10 a)                                ::  10.0.0.0/8
+      =(127 a)                               ::  loopback
+      &(=(169 a) =(254 b))                   ::  link-local
+      &(=(100 a) &((gte b 64) (lte b 127)))  ::  100.64.0.0/10, cgnat
+      &(=(172 a) &((gte b 16) (lte b 31)))   ::  172.16.0.0/12
+      &(=(192 a) =(168 b))                   ::  192.168.0.0/16
+      &(=(198 a) |(=(18 b) =(19 b)))         ::  198.18.0.0/15
+      (gte a 224)                            ::  multicast and reserved
   ==
 --

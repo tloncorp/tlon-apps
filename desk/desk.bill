@@ -15,9 +15,8 @@
     %bark
     %genuine
     %lanyard
-    %dumb-proxy
     %expose
-    %metagrab
+    %fetch
     %presence
     %steward
     %buckets

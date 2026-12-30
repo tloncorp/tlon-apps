@@ -42,9 +42,27 @@ export async function getLinkMetadata(
     }
     return parsed;
   } catch (error) {
+    // The request rejects with the HTTP response for a non-2xx answer. The
+    // ship answers 403 when its address guard refuses the target (a private
+    // address or localhost); the caller must not hand that URL to the hosted
+    // fallback either. (The `status` inside a 200 body is the upstream
+    // site's, not the ship's.)
+    if (isShipRefusal(error)) {
+      logger.log('ship refused link target');
+      return { type: 'error', reason: 'refused' };
+    }
     logger.trackError(domain.AnalyticsEvent.ErrorFetchLinkMetadata, error);
     return { type: 'error', reason: 'unknown error' };
   }
+}
+
+function isShipRefusal(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'status' in error &&
+    (error as { status: unknown }).status === 403
+  );
 }
 
 function parseLinkMetadataResponse(

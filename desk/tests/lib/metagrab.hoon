@@ -112,8 +112,55 @@
   %+  expect-url-equivalence
     'http://example.com/blog/post?edit=true'
   (expand-url:mg 'http://example.com/blog/post' '?edit=true')
+++  test-expand-url-query-string-keeps-file-extension
+  %+  expect-url-equivalence
+    'https://example.com/catalog.json?page=2'
+  (expand-url:mg 'https://example.com/catalog.json?page=1' '?page=2')
+++  test-expand-url-dot-slash-query-is-the-directory
+  %+  expect-url-equivalence
+    'https://example.com/dir/?page=2'
+  (expand-url:mg 'https://example.com/dir/catalog.json?page=1' './?page=2')
+++  test-expand-url-dot-dot-slash-query-is-the-parent
+  %+  expect-url-equivalence
+    'https://example.com/a/?page=2'
+  (expand-url:mg 'https://example.com/a/b/catalog.json' '../?page=2')
 ++  test-expand-url-fragment-addition-to-root-url
   %+  expect-url-equivalence
     'http://example.com/#features'
   (expand-url:mg 'http://example.com' '#features')
+::  +test-unsafe-target: the address guard, one url at a time
+::
+++  test-unsafe-target
+  =/  cases=(list [url=@t refuse=?])
+    :~  ['http://127.0.0.1/' &]
+        ['http://0.0.0.0/' &]
+        ['http://10.1.2.3/' &]
+        ['http://169.254.169.254/latest/meta-data/' &]
+        ['http://100.64.0.1/' &]
+        ['http://100.127.255.255/' &]
+        ['http://172.16.0.1/' &]
+        ['http://172.31.255.255/' &]
+        ['http://192.168.1.1/' &]
+        ['http://198.18.0.1/' &]
+        ['http://224.0.0.1/' &]
+        ['http://255.255.255.255/' &]
+        ['http://localhost:8080/admin' &]
+        ['not a url' &]
+        ['https://example.com/' |]
+        ['http://1.1.1.1/' |]
+        ['http://100.63.255.255/' |]
+        ['http://100.128.0.1/' |]
+        ['http://172.15.255.255/' |]
+        ['http://172.32.0.1/' |]
+        ['http://192.169.0.1/' |]
+        ['http://198.20.0.1/' |]
+        ['http://223.255.255.255/' |]
+        ['http://intranet.localhost.example.com/' |]
+    ==
+  |-  ^-  tang
+  ?~  cases  ~
+  =/  why  (unsafe-target:mg url.i.cases)
+  ?:  =(refuse.i.cases ?=(^ why))  $(cases t.cases)
+  :-  leaf+"wrong guard answer for {(trip url.i.cases)}"
+  $(cases t.cases)
 --
